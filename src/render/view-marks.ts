@@ -185,7 +185,7 @@ const ramp = (r: RGB[], v: number): RGB => { const k = Math.min(0.9999, Math.max
 
 /** Paper tinted one colour in the shade and another in the light, see-through but with its near faces hiding its far ones. */
 function ghostMaterial(dark: RGB, light: RGB, strength: number): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.78, depthWrite: true });
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: true });
   m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ float l = clamp(sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * 1.25 - 0.1, 0.0, 1.0); vec3 t = mix(vec3(${dark.map(v => v.toFixed(4)).join()}), vec3(${light.map(v => v.toFixed(4)).join()}), l); diffuseColor.rgb = mix(diffuseColor.rgb, t, ${strength.toFixed(2)}); totalEmissiveRadiance += diffuseColor.rgb * 0.16; }`); };
   m.customProgramCacheKey = () => `mm-ghost-${strength}`; return m;
 }

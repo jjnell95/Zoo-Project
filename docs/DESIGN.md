@@ -1,44 +1,62 @@
-# Modern Menagerie: design
+# Zoo Director: design
 
-An original isometric zoo-building sim for the browser. The genre is the early-2000s zoo management game: build
-exhibits, please animals and guests, balance the books, with a marine wing and a prehistoric wing. Everything else is
-its own: name, setting, art, interface, scenarios, writing, music, and the mechanic at the centre. Never borrow names,
-layouts, scenario ideas, text, icons or sounds from an existing game.
+A classic zoo tycoon game for the browser, in the style of the early-2000s PC originals and their ocean and dinosaur expansions, all in one box.
+Build exhibits, adopt animals, keep them happy, please the guests, balance the books.
 
-## The idea
+**What it must feel like.** Somebody who loved those games opens this one and knows within five seconds what it is and what to do: a sunny isometric
+zoo with lions, elephants and giraffes in it, families on the paths, four big buttons to build with, and green and red faces over the animals when you place
+something. It is a ZOO from the first picture. Never a farm: no hay, barns, crops, windmills or farm fences, and no "yard".
 
-It is 1962. Zoos are leaving the era of bars and concrete. Heini Hediger has published the notion that every wild
-animal has a *flight distance*: come closer than that and it wants to be somewhere else. Carl Hagenbeck has shown that a
-hidden moat can replace a cage. The player is hired to build what comes next.
+**What we take and what we do not.** The genre's way of playing is free to use, and we follow it closely: draw a fence and it is an exhibit, adopt an animal and drop it in,
+match terrain, foliage, rocks, shelter and toys to the species, read the zookeeper's recommendations, watch the faces, hire staff, set prices, fund research, win scenarios or
+play freeform. What belongs to Microsoft stays theirs: the name "Zoo Tycoon", its logo, art, icons, sounds, music, scenario names and maps, and text. Never use, copy or trace those. All of ours is made here.
 
-**The central tension: animals need to be able to hide, and guests pay to see them.** Every barrier, plant, hide and
-path position trades one against the other. A bare paddock with a path on all four sides gives perfect views of a
-stressed animal. A thicket gives a calm animal nobody sees. Good zoos find the third answer: views from one side,
-setbacks, planted cover at the back, moats, viewing blinds.
+The game's name lives in one place, `src/core/brand.ts`. Change it there and it changes everywhere.
 
-Player promise: every number shown can be traced to something the player can change. No mystery meters.
+## Player promise
+
+1. It is simple to start: fence, animal, done. Depth comes from making the animals and guests happier.
+2. Feedback is instant and plain: faces over the animals, bars in panels, one or two sentences from the zookeeper.
+3. Animals are the stars. They are big on the screen, they move, play, sleep, swim and roar, and there is always one in view.
+4. Every number shown can be traced to something the player can change.
 
 ## Look
 
-A mid-century modern world's-fair zoo, built as a paper-sculpture model. Matte faceted forms, few planes, confident
-silhouettes, limited colour. Buildings are Googie and California modern: butterfly roofs, folded plates, breeze-block
-screens, globe lamps, starbursts, pylons. Animals are simplified and elegant, correct in proportion, never cute-faced
-or cartoonish. Four seasons change the land. Warm key light from the north-west, cool sky fill, soft long shadows.
+The reference pictures are `.shots/mock.png` (interface over the world) and `.shots/look-0.png` (the world). Match their spirit and beat their finish.
 
-Palette (also CSS variables): plum ink `#2B1B33`, chalk `#FFFFFF`, lagoon `#0B6E72`, flamingo `#F2476A`, citron
-`#E9D43A`, sky `#BFE3EA`, moss `#5E8C4A`, clay `#C9764A`. Lagoon dominates the interface, chalk panels carry text in plum ink,
-flamingo is the one sharp accent (selection, alarms, primary action), citron marks money and goals.
-Type: Josefin Sans 700 for signs and titles, Figtree for everything else, tabular numerals.
-No emoji anywhere. No all-caps labels. Icons are small inline SVG pictograms or live portraits of the 3D models.
+**World.** Sunny, saturated, rounded and detailed, like the pre-rendered 3D sprites of 2001 but sharp. Smooth shading (`soften` in kit.ts), textured ground, leafy trees with clumped foliage and
+two or three greens, natural rocks, real fur and stripe patterns. True isometric, quarter turns. Animals are drawn larger than life (`drawnLength`: 1.68 * size^0.548 tiles, so a lion is
+1.15 tiles long and an elephant 2.1). An adult guest stands about 0.6 tile tall. Buildings are cheerful theme-park and safari architecture: timber, thatch, fieldstone, bright striped awnings, big
+sculpted signs on the roof (a giant hot dog, a soda cup, an ice cream), a grand stone-and-timber entrance arch with ZOO on it. Guests dress for a zoo in the early 2000s: T-shirts, shorts, caps,
+sundresses, backpacks, strollers, balloons. Outside the fence: a parking lot with ordinary modern cars, a bus stop, park trees. Nothing from 1962 and nothing Googie.
+
+**Interface.** Chunky and friendly, like a good boxed PC game: carved wood frames, cream paper, raised buttons with a lit top edge and a darker foot, yellow lettering cut into the wood.
+Bark `#5B3A1E`, dark line `#3E2611`, wood `#9C6A39` to `#7C4F28`, tan `#E3C27C`, cream `#FFF6DC` to `#F6E5BB`, leaf button `#7CC04E` to `#3F8424`, deep green `#2C5F1E`, sun `#FFD02E`, red `#D8432B`, ink `#3A2A14`.
+Rounded corners 8 to 14 px. Type: Lilita One for signs, titles and buttons, Signika for everything else, tabular numerals. Contrast at least 4.5:1 for text. No emoji. No all-caps labels.
+
+**Layout** (1280x800 and up). Left edge, top: four big picture buttons, Build, Adopt, Buildings, Staff. Under them small square buttons: undo, clear, research, messages, goals, options. A button opens its panel beside
+the column: tabs on top, a grid of pictures with prices, and the chosen thing at the bottom with what it likes and a facts button. Bottom left corner: a diamond minimap with zoom and turn buttons round it.
+Along the bottom: pause and speed, date, cash, animals and their happiness bar, guests and theirs, exhibits, staff, zoo rating. Clicking anything in the world opens its panel at the right, with tabs. Messages
+appear one line at a time above the bottom bar and wait in the list. Phones and tablets get the same parts, folded.
+
+## Words
+
+Present day, never dated: the calendar reads "March, Year 1". Short, warm, plain American English, in the second person, for a ten-year-old and a parent alike. Say exhibit, path, guests, zookeeper, maintenance worker, tour guide, veterinarian,
+marine specialist, adopt. Never yard, walk (for a path), posting, visitors or public (for guests), composure, menagerie, or anything arch, wistful or period. Jokes are fine if a child gets them.
 
 ## Time, money
 
 10 ticks per second at 1x (speeds: pause, 1x, 3x, 8x). 20 ticks a day, 30 days a month, 600 ticks a month (1 minute at
-1x). Seasons follow the month: Dec-Feb winter, Mar-May spring, Jun-Aug summer, Sep-Nov autumn. No night cycle.
-Prices are 1962 dollars with cents: admission about $1.25, a snack 35c, a keeper $140 a month, a zebra $450, a lion $1,400,
-an elephant $4,800, a path tile $4, a chain-link edge $6. Postings start with $3,000 to $44,000, free play with $25,000. One good
-yard brings 110 to 250 visitors a month in its first summer, three bring 260 to 480, and a great zoo passes 2,500.
+1x). Seasons follow the month: Dec-Feb winter, Mar-May spring, Jun-Aug summer, Sep-Nov autumn. No night cycle. Games start in Year 1.
+**The sim counts money in tens of dollars** and every amount on the screen goes through `src/core/money.ts`, which multiplies by `DOLLARS` (10). So `cost: 450` is a $4,500 zebra, `price: 0.35` a $3.50 hot dog, and saves from before still
+balance. Never print an amount any other way, and in written text (goal labels, briefs) give the amount the player sees. On screen: admission about $12.50, a zookeeper $1,400 a month, a lion $14,000, an elephant $48,000, scenarios start
+with $30,000 to $440,000, freeform with up to $500,000 or unlimited.
 Refunds: demolishing gives back 100% in the month it was built if undone with undo(), otherwise 50%.
+
+## What makes an animal happy
+
+First and by far most: its exhibit (terrain, foliage, rocks, space, shelter, toys, company), then food, health and a clean exhibit. Some species are also shy and like a quiet corner away from the guests. That used to be the centre of the game.
+It is now one line of the zookeeper's advice, and only for the species that care. An ordinary animal in the right habitat is happy with paths on every side of it.
 
 ## Systems and formulas
 

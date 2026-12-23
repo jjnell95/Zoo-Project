@@ -2,7 +2,7 @@
 // A species is drawn in metres, side on, facing +x with its feet on y=0, exactly as it stands. Joints are given
 // in the same absolute coordinates, so a rig reads like a dimensioned side elevation.
 import * as THREE from 'three';
-import { Kit } from './kit.ts';
+import { Kit, soften } from './kit.ts';
 
 export type V2 = [number, number];
 export type V3 = [number, number, number];
@@ -309,5 +309,5 @@ function mirror(g: THREE.BufferGeometry): void {
   const p = g.attributes.position as THREE.BufferAttribute, c = g.attributes.color as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) p.setZ(i, -p.getZ(i));
   for (let i = 0; i < p.count; i += 3) for (const a of [p, c]) { const x = a.getX(i), y = a.getY(i), z = a.getZ(i); a.setXYZ(i, a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1)); a.setXYZ(i + 1, x, y, z); }
-  g.computeVertexNormals();
+  soften(g);
 }

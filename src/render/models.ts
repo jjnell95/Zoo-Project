@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { PropId, BuildingId, BarrierId } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { PROP_IDS, RELIC_IDS } from '../content/ids.ts';
-import { Kit, PAL } from './kit.ts';
+import { Kit, PAL, soften } from './kit.ts';
 import { seeded, lathe, orb, pipe, rod, needle, many, facet, type Season } from './models-util.ts';
 import { TREES, type Grow } from './models-trees.ts';
 import { PLANTS } from './models-plants.ts';
@@ -25,7 +25,7 @@ export function propModel(id: PropId, variant: number, season: Season): THREE.Bu
   GROW[id](k, v, season, seeded(ALL.indexOf(id) * 17 + v * 101 + 5));
   const g = k.build(), b = g.boundingBox!, reach = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), s = Math.min(1, reachOf(id) / reach);
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
-  g.scale(s, def.height / b.max.y, s); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  g.scale(s, def.height / b.max.y, s); soften(g); g.computeBoundingBox(); g.computeBoundingSphere();
   return g;
 }
 const BUILD: Record<BuildingId, Build> = { ...VENUES, ...WORKS };

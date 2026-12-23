@@ -23,7 +23,7 @@ export class Herd {
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
-    const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'transformed = (partMatrix() * vec4(position, 1.0)).xyz;', fragmentPars: 'varying vec3 vTint;', color: 'diffuseColor.rgb = vColor.rgb * vColor.rgb * vTint;',
+    const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'transformed = (partMatrix() * vec4(position, 1.0)).xyz;', fragmentPars: 'varying vec3 vTint;', color: 'diffuseColor.rgb = vColor.rgb * vColor.rgb * vTint;',
       // A pale edge along the back, as from an open sky behind, lifts a coat off ground of the same colour.
       light: '{ float edge = smoothstep(0.45, 0.95, 1.0 - abs(normal.z)) * smoothstep(-0.1, 0.75, normal.y); reflectedLight.directDiffuse += edge * (vec3(0.16, 0.155, 0.14) + diffuseColor.rgb * 0.35); }' });
     this.depth = shadowOnly('herd', v => v.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'), { uParts: this.parts });

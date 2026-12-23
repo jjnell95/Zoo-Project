@@ -1,6 +1,6 @@
 // The Sim object itself: state, lookups, events, money and the undo stack. What commands do lives in commands.ts.
 import type { Sim, GameState, ScenarioDef, SimEvents, Command, Outcome, Unlockable, SpeciesId, LedgerKey, Message, Ref, Prop, Building, Exhibit, Animal } from '../core/types.ts';
-import { SPECIES, RESEARCH } from '../content/index.ts';
+import { SPECIES, RESEARCH, PROPS, BUILDINGS } from '../content/index.ts';
 import { manyOf } from './animal-names.ts';
 import { derive, type DerivedCore } from './derive.ts';
 
@@ -55,10 +55,8 @@ const LOUDEST = 1.6;                         // however many people are talking,
 export const buzzOf = (s: GameState): number => Math.min(LOUDEST, (s.post?.buzz ?? []).reduce((n, b) => (b.until > s.tick ? n * b.pull : n), 1));
 
 export const cents = (v: number) => Math.round(v * 100) / 100;
-export const dollars = (v: number) => {
-  const a = Math.abs(v), t = a < 100 && Math.round(a * 100) % 100 ? a.toFixed(2) : Math.round(a).toString().replace(/\B(?=(\d{3})+$)/g, ',');
-  return `${v < 0 ? '-' : ''}$${t}`;
-};
+import { cash as dollars } from '../core/money.ts';
+export { dollars };
 /** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter. */
 export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
 export const cleanName = (v: unknown): string => cleanText(v, 40);
@@ -113,6 +111,15 @@ export class SimCore implements Sim {
   }
   unlocked(u: Unlockable): boolean { return !u.research || this.free || this.hasResearch(u.research); }
   /** Whether the zoo may keep a species at all. Whether it can pay is left to preview. */
+  liking(species: SpeciesId, what: Parameters<Sim['liking']>[1]): -1 | 0 | 1 {
+    const sp = SPECIES[species];
+    if ('terrain' in what) return (sp.terrain[what.terrain] ?? 0) > 0 ? 1 : -1;
+    if ('barrier' in what) return 0;
+    if ('prop' in what) { const p = PROPS[what.prop]; if (p.kind === 'rock') return sp.rocks > 0 ? 1 : 0; return p.biomes.includes(sp.biome) ? 1 : -1; }
+    const b = BUILDINGS[what.building];
+    if (b.shelter) return !sp.shelter.length ? 0 : sp.shelter.includes(b.shelter) ? 1 : -1;
+    return b.enrich && (b.likes === 'all' || b.likes?.includes(species)) ? 1 : 0;
+  }
   canBuy(species: SpeciesId): { ok: boolean; reason?: string } {
     const def = Object.prototype.hasOwnProperty.call(SPECIES, species) ? SPECIES[species] : undefined;
     if (!def) return { ok: false, reason: 'No dealer has heard of that animal.' };

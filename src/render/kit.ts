@@ -12,8 +12,25 @@ export const PAL = {
 export interface Place { p?: [number, number, number]; r?: [number, number, number]; s?: [number, number, number] | number; jitter?: number; top?: string }
 const tmp = new THREE.Color();
 
-/** One material for all opaque models. */
-export const modelMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+/** One material for all opaque models. Normals come from `soften`, so round things look round. */
+export const modelMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true });
+
+/** Smooth normals across every edge that bends less than `degrees`, and keep the sharper ones crisp. Triangles must not be indexed. */
+export function soften(g: THREE.BufferGeometry, degrees = 62): THREE.BufferGeometry {
+  const P = g.attributes.position; if (!P || !P.count) return g;
+  const a = P.array as Float32Array, n = P.count, face = new Float32Array(n), N = new Float32Array(n * 3), least = Math.cos(degrees * Math.PI / 180), at = new Map<number, number[]>(), key = (v: number) => Math.round(v * 2048) + 65536;
+  for (let i = 0; i < n * 3; i += 9) {
+    const ux = a[i + 3] - a[i], uy = a[i + 4] - a[i + 1], uz = a[i + 5] - a[i + 2], vx = a[i + 6] - a[i], vy = a[i + 7] - a[i + 1], vz = a[i + 8] - a[i + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z), t = i / 9;
+    face[t * 3] = l ? x / l : 0; face[t * 3 + 1] = l ? y / l : 1; face[t * 3 + 2] = l ? z / l : 0;
+    for (let k = 0; k < 9; k += 3) { const q = (key(a[i + k]) * 131072 + key(a[i + k + 1])) * 131072 + key(a[i + k + 2]), have = at.get(q); if (have) have.push(t); else at.set(q, [t]); }
+  }
+  for (let i = 0; i < n; i++) {
+    const t = Math.floor(i / 3) * 3, fx = face[t], fy = face[t + 1], fz = face[t + 2]; let x = 0, y = 0, z = 0;
+    for (const o of at.get((key(a[i * 3]) * 131072 + key(a[i * 3 + 1])) * 131072 + key(a[i * 3 + 2]))!) { const gx = face[o * 3], gy = face[o * 3 + 1], gz = face[o * 3 + 2]; if (gx * fx + gy * fy + gz * fz >= least) { x += gx; y += gy; z += gz; } }
+    const l = Math.sqrt(x * x + y * y + z * z); if (l > 1e-6) { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; } else { N[i * 3] = fx; N[i * 3 + 1] = fy; N[i * 3 + 2] = fz; }
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g;
+}
 
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
@@ -72,5 +89,5 @@ export class Kit {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); return this.add(g, color, o);
   }
   get empty() { return !this.parts.length; }
-  build(): THREE.BufferGeometry { const g = this.parts.length ? mergeGeometries(this.parts)! : new THREE.BufferGeometry(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
+  build(): THREE.BufferGeometry { const g = this.parts.length ? soften(mergeGeometries(this.parts)!) : new THREE.BufferGeometry(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
 }

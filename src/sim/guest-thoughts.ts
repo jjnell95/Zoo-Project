@@ -149,7 +149,8 @@ function spokenPlace(s: Sim, exhibit: number): string {
   return auto && SPOKEN[id] ? `the ${SPOKEN[id][0]} ${auto[2]}` : e.name;
 }
 export const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-export const money = (d: number) => (d < 0.995 ? `${Math.round(d * 100)} cents` : `$${d.toFixed(Math.round(d * 100) % 100 ? 2 : 0)}`);
+export { price as money } from '../core/money.ts';
+import { price as money } from '../core/money.ts';
 
 function word(s: Sim, token: string, a: About): string {
   switch (token) {

@@ -26,7 +26,7 @@ const toByte = (v: number) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.0
 export class Studio {
   private readonly scene = new THREE.Scene(); private readonly holder = new THREE.Group(); private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   private readonly sun: THREE.DirectionalLight; private readonly shade = new Shade(); private readonly mat = modelMaterial(); private readonly lit = new THREE.MeshBasicMaterial({ vertexColors: true });
-  private readonly pane = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+  private readonly pane = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
   private target: THREE.WebGLRenderTarget | null = null; private sheet: HTMLCanvasElement | null = null; private bytes = new Uint8Array(0);
   private animals: AnimalRenderer | null = null; private people: PeopleRenderer | null = null; private readonly done = new Map<string, string>(); private readonly blocks = new Map<number, { sim: Sim; root: THREE.Group; ground: Ground; water: Water }>();
   constructor(private gl: THREE.WebGLRenderer) {

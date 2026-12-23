@@ -63,7 +63,7 @@ const PLANT = `${DISSOLVE} diffuseColor.rgb *= vInst.rgb; ${DUST.replace('SNOWBI
 export class Stuff {
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade) {
-    const base = (cover = true) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, alphaToCoverage: cover });
+    const base = (cover = true) => new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: cover });
     this.plant = patch(base(), shade, { key: 'plant', vertexPars: GLSL_SWAY_PARS + INST_V, vertexBegin: GLSL_SWAY + INST_B, fragmentPars: INST_F, color: PLANT });
     this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,

@@ -3,21 +3,18 @@ import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts
 import type { AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
 
+import * as M from '../core/money.ts';
 const MINUS = '\u2212';
 /** Whole dollars with a true minus. */
-export function money(n: number): string { const r = Math.round(n); return (r < 0 ? MINUS : '') + '$' + Math.abs(r).toLocaleString('en-US'); }
+export const money = M.money;
 /** With a plus sign, for changes. */
-export const delta = (n: number) => (Math.round(n) > 0 ? '+' : '') + money(n);
-/** Prices people pay: 35¢, $1.25. */
-export function price(n: number): string {
-  if (n < 0) return MINUS + price(-n);
-  const c = Math.round(n * 100);
-  return c === 0 ? 'Free' : c < 100 ? `${c}¢` : `$${(c / 100).toFixed(2)}`;
-}
-/** Money in and out, on the ground: +$6.25, \u2212$276. Cents only matter on small change. */
-export const change = (n: number) => { const a = Math.abs(n), t = Math.round(a * 100) >= 1000 ? money(a) : price(a); return (n < 0 ? MINUS : '+') + t; };
+export const delta = (n: number) => (Math.round(n * 10) > 0 ? '+' : '') + money(n);
+/** Prices people pay: $3.50, $12.50. */
+export const price = (n: number): string => (Math.round(n * 1000) === 0 ? 'Free' : M.price(n));
+/** Money in and out, on the ground: +$62.50, \u2212$276. */
+export const change = (n: number) => { const a = Math.abs(n); return (n < 0 ? MINUS : '+') + M.cash(a); };
 /** Sums in a till: nothing is $0, not free, and whole dollars go without cents. */
-export const cash = (n: number) => Math.round(n * 100) % 100 === 0 || Math.abs(n) >= 1000 ? money(n) : price(n);
+export const cash = M.cash;
 export const num = (n: number) => Math.round(n).toLocaleString('en-US');
 const FEW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 /** A small count at the start of a sentence. */
@@ -79,7 +76,7 @@ export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: st
 };
 export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Three times speed' }, { v: 8, name: 'Eight times speed' }];
 
-const ACT: Record<AnimalAct, string> = { idle: 'Standing about', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Asleep', hide: 'Hiding from the crowd', pace: 'Pacing the fence', swim: 'Swimming', play: 'Playing', social: 'Keeping company', sit: 'Resting', enrich: 'Busy with a toy', court: 'Courting' };
+const ACT: Record<AnimalAct, string> = { idle: 'Standing about', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Asleep', hide: 'Hiding from the crowd', pace: 'Pacing the fence', swim: 'Swimming', play: 'Playing', social: 'Keeping company', sit: 'Resting', enrich: 'Busy with a toy', show: 'Performing', court: 'Courting' };
 export const actWord = (a: AnimalAct) => ACT[a];
 const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Taking food around', clean: 'Cleaning a yard', heal: 'Treating an animal', repair: 'Mending a fence', sweep: 'Sweeping up', empty: 'Emptying a bin', talk: 'Giving a talk', capture: 'Going after a loose animal', filter: 'Seeing to the water', patrol: 'Walking the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];
@@ -91,7 +88,7 @@ export const viewWords = (v: number) => level(v, ['no view through it', 'glimpse
 export const exposeWords = (v: number) => v >= 0.85 ? 'the animal feels all of the crowd' : v >= 0.6 ? 'the animal feels most of the crowd' : v >= 0.4 ? 'takes the edge off the crowd' : v >= 0.15 ? 'the animal barely feels the crowd' : 'the animal feels nobody';
 export const strengthWords = (s: number) => s >= 95 ? 'holds anything' : s >= 80 ? 'holds heavy animals' : s >= 60 ? 'holds big cats and apes' : s >= 40 ? 'holds medium animals' : 'holds calm grazers';
 export const months = (n: number) => plural(n, 'month');
-export const roleWord: Record<BuildingRole, string> = { entrance: 'Entrance', food: 'Food', drink: 'Drink', restroom: 'Comfort', firstaid: 'Comfort', shop: 'Shop', ride: 'Ride', teach: 'Teaching', view: 'Viewing', rest: 'Seating', bin: 'Litter', light: 'Lighting', decor: 'Scenery', staff: 'Service', vet: 'Service', research: 'Service', paleo: 'Service', filter: 'Service', shelter: 'Shelter', enrich: 'Enrichment' };
+export const roleWord: Record<BuildingRole, string> = { house: 'Animal house', show: 'Show', entrance: 'Entrance', food: 'Food', drink: 'Drink', restroom: 'Comfort', firstaid: 'Comfort', shop: 'Shop', ride: 'Ride', teach: 'Teaching', view: 'Viewing', rest: 'Seating', bin: 'Litter', light: 'Lighting', decor: 'Scenery', staff: 'Service', vet: 'Service', research: 'Service', paleo: 'Service', filter: 'Service', shelter: 'Shelter', enrich: 'Enrichment' };
 export const FACING: Record<Rot, string> = { 0: 'south', 1: 'west', 2: 'north', 3: 'east' };
 
 /** Real time ago, for saves. */

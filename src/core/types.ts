@@ -12,7 +12,8 @@ export const TICKS_PER_SEC = 10;      // at 1x speed
 export const TICKS_PER_DAY = 20;      // 2 s per day at 1x
 export const DAYS_PER_MONTH = 30;     // every month has 30 days. A year at 1x is 12 minutes
 export const TICKS_PER_MONTH = TICKS_PER_DAY * DAYS_PER_MONTH; // 600
-export const START_YEAR = 1962;
+export const START_YEAR = 1;           // the calendar reads "March, Year 1"
+export const DOLLARS = 10;            // the sim counts in tens of dollars. Show money only through src/core/money.ts
 export const TANK_DEPTH = 2.2;        // water column height in a glass tank, world units
 
 /** Rotation in quarter turns clockwise seen from above. 0 = front faces south (+y), 1 = west, 2 = north, 3 = east. */
@@ -62,7 +63,7 @@ export interface PropDef extends Unlockable {
   relic?: boolean;       // here before the zoo was: never for sale, free to clear, may stay as scenery. Listed in RELIC_IDS, not PROP_IDS
 }
 
-export type BuildingRole = 'entrance' | 'food' | 'drink' | 'restroom' | 'firstaid' | 'shop' | 'ride' | 'teach' | 'view' | 'rest' | 'bin' | 'light' | 'decor' | 'staff' | 'vet' | 'research' | 'paleo' | 'filter' | 'shelter' | 'enrich';
+export type BuildingRole = 'entrance' | 'house' | 'show' | 'food' | 'drink' | 'restroom' | 'firstaid' | 'shop' | 'ride' | 'teach' | 'view' | 'rest' | 'bin' | 'light' | 'decor' | 'staff' | 'vet' | 'research' | 'paleo' | 'filter' | 'shelter' | 'enrich';
 export interface BuildingDef extends Unlockable {
   id: BuildingId; name: string; blurb: string; role: BuildingRole; cost: number; upkeep: number; // upkeep per month
   w: number; d: number;           // footprint in tiles at rot 0 (w along x, d along y). Furniture is 1x1
@@ -167,6 +168,7 @@ export interface Prop { id: number; def: PropId; x: number; y: number; rot: numb
 export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   price: number; open: boolean; condition: number;               // 0..100
+  show?: { next: number; until: number; tank: number; performers: number[] };   // a show stadium: tick of the next show, end of the one running (0 = none), the tank exhibit it uses and who performs
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
 }
 
@@ -180,9 +182,11 @@ export interface Exhibit {
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
+  stars?: number;                                  // 0..5 in halves: how popular it is with guests
+  built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
 }
 
-export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court';
+export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show';
 export interface Animal {
   id: number; species: SpeciesId; name: string; sex: 'm' | 'f';
   born: number;                                    // tick of birth
@@ -271,6 +275,7 @@ export interface GameState {
   counters: { guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
+  awards?: { id: string; tick: number }[];         // won, oldest first. Defined in src/content/awards.ts
   letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
@@ -294,6 +299,7 @@ export type Command =
   | { type: 'fire'; id: number }
   | { type: 'assign'; staff: number; exhibits: number[] }
   | { type: 'moveStaff'; id: number; x: number; y: number }
+  | { type: 'moveGuest'; id: number; x: number; y: number }   // picked up and put down, anywhere. Yes, there too
   | { type: 'rename'; ref: Ref | 'zoo'; name: string }
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type: 'setAdmission'; price: number }
@@ -320,6 +326,8 @@ export interface SimEvents {
   thought: { group: number; tone: -1 | 0 | 1; text: string };
   birth: { animal: number }; death: { animal: number; name: string; species: SpeciesId; cause: string; x: number; y: number };
   escape: { animal: number }; month: MonthStat; goal: { index: number }; outcome: { outcome: 'won' | 'lost' };
+  reaction: { animals: number[]; tone: -1 | 0 | 1 };   // something was just placed in or taken from their exhibit: green face, no face, red face. The view draws them, the audio may chirp
+  award: { id: string };
   letter: { id: number; state: Letter['state'] };  // arrived, answered, finished or lapsed
   unlock: { node: string }; expedition: { site: string; found: Partial<Record<SpeciesId, number>> };
 }
@@ -345,6 +353,8 @@ export interface Sim {
   preview(cmd: Command): Outcome;                     // validity and cost, no mutation
   undo(): Outcome; canUndo(): boolean;                // last construction command
   unlocked(u: Unlockable): boolean;                   // research gate
+  /** Does this species like (1), not mind (0) or dislike (-1) such a thing in its exhibit? Used by the catalog, the ghost and the faces. */
+  liking(species: SpeciesId, what: { prop: PropId } | { building: BuildingId } | { terrain: TerrainId } | { barrier: BarrierId }): -1 | 0 | 1;
   canBuy(species: SpeciesId): { ok: boolean; reason?: string };
   on<K extends keyof SimEvents>(k: K, cb: (e: SimEvents[K]) => void): () => void;
   emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]): void;

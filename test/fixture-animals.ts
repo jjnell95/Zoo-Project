@@ -51,6 +51,7 @@ export class Bench implements Sim {
   run(n: number, each?: () => void): void { for (let i = 0; i < n; i++) { this.step(); each?.(); } }
   apply() { return { ok: false, cost: 0 }; } preview() { return { ok: false, cost: 0 }; } undo() { return { ok: false, cost: 0 }; } canUndo() { return false; }
   unlocked(u: { research?: string }) { return !u.research || this.state.research.done.includes(u.research); }
+  liking() { return 0 as const; }
   canBuy() { return { ok: true }; }
   on<K extends keyof SimEvents>(k: K, cb: (e: SimEvents[K]) => void) { this.on_.set(k, [...(this.on_.get(k) ?? []), cb as (e: never) => void]); return () => {}; }
   emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]) { this.events.push({ k, e }); for (const f of this.on_.get(k) ?? []) (f as (e: SimEvents[K]) => void)(e); }

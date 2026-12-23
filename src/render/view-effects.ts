@@ -35,7 +35,7 @@ const LEAFY: ReadonlySet<PropId> = new Set(['oak', 'maple', 'birch', 'willow', '
 const FALL = 6;
 export class Effects {
   private readonly sets = {} as Record<Kind, { mesh: THREE.InstancedMesh; live: Piece[]; free: Piece[]; tint: THREE.Color[] }>;
-  private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   private readonly marks = new THREE.MeshBasicMaterial({ vertexColors: true });
   private clock = 0; private nextBalloon = 12; private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly e = new THREE.Euler(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();
   /** Fewer, stiller effects for people who ask for less motion. */

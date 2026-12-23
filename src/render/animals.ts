@@ -46,7 +46,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
 /** Body length in tiles as drawn. True size down to 0.5, then compressed so the smallest still read at game zoom. */
 export function drawnLength(s: SpeciesId): number {
   const v = SPECIES[s]?.size ?? specOf(s).size;
-  return v >= 0.5 ? v : v >= 0.12 ? 0.32 + ((v - 0.12) / 0.38) * 0.18 : 0.32 * (v / 0.12) ** 0.25;
+  return 1.68 * v ** 0.548;
 }
 /** How much larger an animal is drawn when a tile is only `dots` device pixels: small ones would be lost from further off. Order of size is kept, and close to nothing changes. */
 export const fromAfar = (length: number, dots: number, swims = false): number => { const want = Math.min(1.7, (swims ? 50 : 45) / dots); return length >= want ? 1 : Math.min(1.7, (want / length) ** 0.5); };
