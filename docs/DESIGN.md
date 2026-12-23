@@ -222,18 +222,18 @@ Months the careful player takes against the deadline, on the map's own seed. Ano
 | scenario | level | months | deadline |
 |---|---|---|---|
 | Your First Zoo | Tutorial | 2 (novice 4) | none |
-| Bear Rescue | Beginner | 4 (novice 14) | 20 |
-| Safari Without Fences | Beginner | 9 (novice 9) | 22 |
-| Big Cat Country | Intermediate | 12 | 26 |
-| Snow Zoo | Intermediate | 16 | 34 |
+| Bear Rescue | Beginner | 4 (novice 8) | 20 |
+| Safari Without Fences | Beginner | 10 (novice 13) | 22 |
+| Big Cat Country | Intermediate | 13 | 26 |
+| Snow Zoo | Intermediate | 19 | 34 |
 | Zoo in Debt | Intermediate | 23 | 32 |
-| Ocean Park | Intermediate | 23 | 32 |
-| Into the Rainforest | Intermediate | 23 | 34 |
-| Downtown Zoo | Advanced | 15 | 28 |
-| Rare Babies | Advanced | 32 | 54 |
+| Ocean Park | Intermediate | 16 | 32 |
+| Into the Rainforest | Intermediate | 21 | 34 |
+| Downtown Zoo | Advanced | 13 | 28 |
+| Rare Babies | Advanced | 30 | 54 |
 | Shark Cove | Advanced | 16 | 34 |
-| Ice Age Zoo | Advanced | 22 | 38 |
-| Dinosaur Park | Expert | 33 | 52 |
+| Ice Age Zoo | Advanced | 21 | 38 |
+| Dinosaur Park | Expert | 31 | 52 |
 
 ## Buildings, fences and paths
 
