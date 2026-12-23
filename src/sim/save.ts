@@ -1,0 +1,148 @@
+// Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
+// repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
+import type { Exhibit, GameState, ScenarioDef, World } from '../core/types.ts';
+import { BARRIER_IDS, BUILDINGS, DIGS, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
+import { edgeCount, footprint } from '../core/grid.ts';
+import { freshBooks } from './sim-core.ts';
+
+const APP = 'modern-menagerie', VERSION = 1;
+
+/* ------------------------------------------------------------------ bytes */
+/** Run-length pairs when that is shorter, plain bytes otherwise. */
+function pack(a: Uint8Array): string {
+  const runs: number[] = [];
+  for (let i = 0; i < a.length;) { let n = 1; while (n < 255 && i + n < a.length && a[i + n] === a[i]) n++; runs.push(n, a[i]); i += n; }
+  const short = runs.length < a.length, bytes = short ? Uint8Array.from(runs) : a;
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 4096) s += String.fromCharCode(...bytes.subarray(i, i + 4096));
+  return (short ? 'r' : 'b') + btoa(s);
+}
+function unpack(s: unknown, length: number, what: string): Uint8Array {
+  const fail = () => new Error(`This save is damaged: the ${what} layer does not fit the map.`);
+  if (typeof s !== 'string') throw fail();
+  let raw: string;
+  try { raw = atob(s.slice(1)); } catch { throw fail(); }
+  const out = new Uint8Array(length);
+  if (s[0] === 'b') { if (raw.length !== length) throw fail(); for (let i = 0; i < length; i++) out[i] = raw.charCodeAt(i); return out; }
+  let at = 0;
+  for (let i = 0; i + 1 < raw.length; i += 2) { const n = raw.charCodeAt(i); if (at + n > length) throw fail(); out.fill(raw.charCodeAt(i + 1), at, at + n); at += n; }
+  if (at !== length) throw fail();
+  return out;
+}
+
+/* ------------------------------------------------------------------ values JSON would lose */
+// Negative zero, infinities and holes matter to an exact replay. They are written as '~' codes, and text that starts with '~' is escaped.
+const ODD: [string, number][] = [['~0', -0], ['~i', Infinity], ['~j', -Infinity], ['~n', NaN]];
+function pickle(v: unknown): unknown {
+  if (typeof v === 'number') return Object.is(v, -0) ? '~0' : Number.isFinite(v) ? v : ODD.find(o => Object.is(o[1], v))![0];
+  if (typeof v === 'string') return v[0] === '~' ? `~${v}` : v;
+  if (v === undefined) return '~u';
+  if (Array.isArray(v)) return v.map(pickle);
+  if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) if (x !== undefined) o[k] = pickle(x); return o; }
+  return v;
+}
+function unpickle(v: unknown): unknown {
+  if (typeof v === 'string') { if (v[0] !== '~') return v; if (v[1] === '~') return v.slice(1); return ODD.find(o => o[0] === v)?.[1]; }
+  if (Array.isArray(v)) return v.map(unpickle);
+  if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) if (k !== '__proto__') o[k] = unpickle(x); return o; }
+  return v;
+}
+interface Rows { keys: string[][]; rows: unknown[][] }
+/** Objects as rows: the first cell says which list of keys the rest belong to. */
+function toRows(list: object[]): Rows {
+  const keys: string[][] = [], known = new Map<string, number>(), rows: unknown[][] = [];
+  for (const o of list) {
+    const k = Object.keys(o).filter(x => (o as Record<string, unknown>)[x] !== undefined), sign = k.join();
+    let i = known.get(sign);
+    if (i === undefined) { known.set(sign, i = keys.length); keys.push(k); }
+    rows.push([i, ...k.map(x => pickle((o as Record<string, unknown>)[x]))]);
+  }
+  return { keys, rows };
+}
+function fromRows<T>(v: unknown, what: string): T[] {
+  const r = v as Rows | undefined;
+  if (!r || !Array.isArray(r.keys) || !Array.isArray(r.rows)) throw new Error(`This save is damaged: the list of ${what} is missing.`);
+  return r.rows.map(row => {
+    const keys = Array.isArray(row) ? r.keys[row[0] as number] : undefined;
+    if (!keys || row.length !== keys.length + 1) throw new Error(`This save is damaged: one of the ${what} cannot be read.`);
+    return Object.fromEntries(keys.map((k, i) => [k, unpickle(row[i + 1])])) as T;
+  });
+}
+const spans = (t: number[]) => { const out: number[] = []; for (const i of t) { const n = out.length; if (n && out[n - 2] + out[n - 1] === i) out[n - 1]++; else out.push(i, 1); } return out; };
+const unspan = (s: number[], limit: number) => { const out: number[] = []; for (let i = 0; i + 1 < s.length; i += 2) for (let k = 0; k < s[i + 1] && s[i] + k < limit; k++) out.push(s[i] + k); return out; };
+
+const LISTS = ['props', 'buildings', 'exhibits', 'animals', 'guests', 'staff', 'messages'] as const;
+const LAYERS = ['heights', 'terrain', 'path', 'barrier', 'barrierCond', 'litter', 'owned'] as const;
+
+/* ------------------------------------------------------------------ out */
+export function writeState(s: GameState): string {
+  const rest: Record<string, unknown> = { ...s };
+  delete rest.world;
+  for (const k of LISTS) delete rest[k];
+  const world: Record<string, unknown> = { w: s.world.w, h: s.world.h };
+  for (const k of LAYERS) world[k] = pack(s.world[k]);
+  const lists: Record<string, Rows> = {};
+  for (const k of LISTS) lists[k] = toRows(k === 'exhibits' ? s.exhibits.map(e => ({ ...e, tiles: spans(e.tiles) })) : s[k]);
+  return JSON.stringify({ app: APP, v: VERSION, ids: { terrain: TERRAIN_IDS, path: PATH_IDS, barrier: BARRIER_IDS }, world, lists, rest: pickle(rest) });
+}
+
+/* ------------------------------------------------------------------ in */
+const num = (v: unknown, or: number, lo = -Infinity, hi = Infinity) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : or);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const own = (o: object, k: unknown) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+
+/** Translate a layer of list positions through the names it was saved with, so content can be reordered or dropped between versions. */
+function remap(a: Uint8Array, was: string[], now: readonly string[], base: 0 | 1): void {
+  if (!was.length) was = [...now];
+  const map = new Uint8Array(256);
+  for (const [i, id] of was.entries()) { const k = now.indexOf(id); map[i + base] = k < 0 ? 0 : k + base; }
+  for (let i = 0; i < a.length; i++) a[i] = map[a[i]];
+}
+
+export interface Loaded { state: GameState; scenario: ScenarioDef }
+export function readState(text: string): Loaded {
+  let raw: Record<string, unknown>;
+  try { raw = JSON.parse(text); } catch { throw new Error('This is not a zoo that can be opened. The file is cut short or is something else.'); }
+  if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error('This file is not a Modern Menagerie save.');
+  if (raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
+  const rw = raw.world as Record<string, unknown> | undefined, lists = raw.lists as Record<string, unknown> | undefined, r = unpickle(raw.rest) as Partial<GameState> | undefined;
+  if (!rw || !lists || !r || typeof r !== 'object') throw new Error('This save is damaged: part of it is missing.');
+  const w = num(rw.w, 0), h = num(rw.h, 0);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 8 || h < 8 || w > 256 || h > 256) throw new Error('This save is damaged: the map has no sensible size.');
+  const n = w * h, e = edgeCount(w, h), size = { heights: (w + 1) * (h + 1), terrain: n, path: n, barrier: e, barrierCond: e, litter: n, owned: n };
+  const world = { w, h } as World;
+  for (const k of LAYERS) world[k] = unpack(rw[k], size[k], k);
+  const ids = (raw.ids ?? {}) as Record<string, unknown>;
+  remap(world.terrain, strings(ids.terrain), TERRAIN_IDS, 0); remap(world.path, strings(ids.path), PATH_IDS, 1); remap(world.barrier, strings(ids.barrier), BARRIER_IDS, 1);
+  for (let i = 0; i < e; i++) if (!world.barrier[i]) world.barrierCond[i] = 0;
+
+  const known = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario), scenario = known ?? SANDBOX;
+  const placed = <T extends { x: number; y: number }>(l: T[]) => l.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.x >= 0 && o.y >= 0 && o.x < w && o.y < h);
+  const byId = <T extends { id: number }>(l: T[]) => { const seen = new Set<number>(); return l.filter(o => Number.isInteger(o.id) && !seen.has(o.id) && !!seen.add(o.id)).sort((a, b) => a.id - b.id); };
+  const list = <T extends { id: number }>(k: typeof LISTS[number]) => byId(fromRows<T>(lists[k], k));
+  const done = strings(r.research?.done).filter(x => RESEARCH.some(d => d.id === x)), open = (x: unknown): x is string => RESEARCH.some(d => d.id === x) && !done.includes(x as string);
+  const state: GameState = {
+    ...(r as GameState),
+    version: 1, scenario: scenario.id, zooName: typeof r.zooName === 'string' && r.zooName ? r.zooName : 'The zoo',
+    rng: num(r.rng, 1) >>> 0, seed: num(r.seed, 1), nextId: Math.floor(num(r.nextId, 1, 1)), tick: Math.floor(num(r.tick, 0, 0)),
+    startMonth: Math.floor(num(r.startMonth, 3, 0, 11)), startYear: Math.floor(num(r.startYear, 1962)),
+    climate: r.climate && ['temperate', 'continental', 'arid', 'tropical', 'coastal'].includes(r.climate) ? r.climate : 'temperate', world,
+    props: placed(list<GameState['props'][number]>('props')).filter(p => own(PROPS, p.def)),
+    buildings: list<GameState['buildings'][number]>('buildings').filter(b => { if (!own(BUILDINGS, b.def) || ![0, 1, 2, 3].includes(b.rot) || !Number.isInteger(b.x) || !Number.isInteger(b.y)) return false; const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return b.x >= 0 && b.y >= 0 && b.x + fw <= w && b.y + fd <= h; }),
+    exhibits: list<Exhibit>('exhibits').map(x => ({ ...x, tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
+    animals: placed(list<GameState['animals'][number]>('animals')).filter(a => own(SPECIES, a.species)),
+    guests: placed(list<GameState['guests'][number]>('guests')), staff: placed(list<GameState['staff'][number]>('staff')), messages: list<GameState['messages'][number]>('messages'),
+    entrance: { x: Math.floor(num(r.entrance?.x, w >> 1, 0, w - 1)), y: Math.floor(num(r.entrance?.y, h - 3, 0, h - 1)) },
+    money: num(r.money, 0), loan: num(r.loan, 0, 0), loanLimit: num(r.loanLimit, 10000, 0), admission: num(r.admission, 1.25, 0, 20), marketing: Math.floor(num(r.marketing, 0, 0, 3)) as 0,
+    ledger: r.ledger ?? {}, history: Array.isArray(r.history) ? r.history : [],
+    research: { done, active: open(r.research?.active) ? r.research!.active : null, progress: num(r.research?.progress, 0, 0), budget: Math.floor(num(r.research?.budget, 0, 0, 3)) as 0, queue: strings(r.research?.queue).filter(open) },
+    fossils: Object.fromEntries(Object.entries(r.fossils ?? {}).filter(([k, v]) => own(SPECIES, k) && typeof v === 'number')),
+    expeditions: (Array.isArray(r.expeditions) ? r.expeditions : []).filter(x => DIGS.some(d => d.id === x?.site)),
+    rating: num(r.rating, 0, 0, 100), ratingParts: { welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0, ...r.ratingParts }, conservation: num(r.conservation, 0),
+    counters: { guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0, ...r.counters },
+    goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
+    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: { ...freshBooks(), ...r.books, due: { ...freshBooks().due, ...r.books?.due }, pull: r.books?.pull?.sum ? r.books.pull : freshBooks().pull },
+  };
+  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
+  return { state, scenario };
+}

@@ -1,11 +1,227 @@
+// All animals, instanced per part and animated procedurally.
+//
+// How to add a species
+//   1. Write a RigSpec (animals-motion.ts) in a file named animals-<group>.ts and spread the file into RIGS in animals-species.ts.
+//   2. Draw it in metres, side on, facing +x, feet on y=0 (swimmers centred on y=0). `len` is the length in that drawing which
+//      SPECIES[].size measures, so the model comes out true to size whatever the units.
+//   3. b.part(name, parent, joint, draw) adds a rigid part, parents first, starting with 'torso'. Joints and drawings share
+//      the same coordinates: nothing is drawn "relative" to anything. Names decide what moves a part: neck*, head, jaw,
+//      earR/earL, tail*, trunk*, wingR/wingL, fin*. Other names stay put unless plan.pose moves them. b.pair() draws the right side once.
+//   4. b.leg('front' | 'hind', ...) gives hip, middle joint and sole. The legs are solved to the ground, so gaits, crouching and
+//      lying down work without further help. `bend` is the side the middle joint points to: 1 back (elbow, hock), -1 forward (knee, carpus).
+//      Give `ankle` and `foot` as well for long flat feet. Bipeds have hind legs only.
+//   5. Set b.muzzle to the tip of the mouth. The neck angle for grazing and drinking is worked out from it.
+//   6. Shape (animals-rig.ts) draws: hull for trunks, limb for anything along a line, leaf for ears, plate for antlers, foil for fins, stud for
+//      armour, stamp to cut markings onto the surface and gaze to set eyes in it. hoofLeg and pawLeg (animals-limbs.ts) make whole legs from a few thicknesses.
+//      Where sexes or young differ in outline or colour, branch on b.v and give the part a `tag` so it gets its own mesh. A difference in
+//      size alone belongs in RigSpec.female and RigSpec.young. The render test fails if a tag is missing.
+//   7. `plan` holds only what is unusual about how it moves. For a biped with small arms, add them as a pair and move them in plan.pose, as the
+//      kangaroo does.
+//   8. Tank animals set plan.swimmer, which waves the segments named tail, tail2, tail3, pitches and banks the body and brings breathers to
+//      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
-import type { Sim, SpeciesId } from '../core/types.ts';
-/** All animals, instanced per species part, animated procedurally. */
+import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
+import { TANK_DEPTH } from '../core/types.ts';
+import { angDiff, groundY, inside, lerp } from '../core/grid.ts';
+import { hash2 } from '../core/rng.ts';
+import { SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { ageYears } from '../sim/animals.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { modelMaterial } from './kit.ts';
+import { Rig, animate, newPose, settle, strideOf, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
+import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
+
+/* ---- rigs, shared by every renderer and portrait ---- */
+interface Entry { spec: RigSpec; geometry: Map<string, THREE.BufferGeometry>; rigs: (Rig | undefined)[] }
+const entries = new Map<SpeciesId, Entry>();
+const specOf = (s: SpeciesId): RigSpec => RIGS[s] ?? (SPECIES[s]?.group === 'marine' ? PLAIN_SWIMMER : PLAIN);
+/** The jointed drawing of a species for one sex, grown or young. */
+export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
+  let e = entries.get(s); if (!e) entries.set(s, e = { spec: specOf(s), geometry: new Map(), rigs: [] });
+  const k = (male ? 1 : 0) + (young ? 2 : 0);
+  return e.rigs[k] ??= new Rig(e.spec, { male, young }, e.geometry);
+}
+/** Body length in tiles as drawn. True size down to 0.5, then compressed so the smallest still read at game zoom. */
+export function drawnLength(s: SpeciesId): number {
+  const v = SPECIES[s]?.size ?? specOf(s).size;
+  return v >= 0.5 ? v : v >= 0.12 ? 0.32 + ((v - 0.12) / 0.38) * 0.18 : 0.32 * (v / 0.12) ** 0.25;
+}
+/** Size against a grown male. */
+const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.young ?? 0.45; return (b + (1 - b) * grown) * (male ? 1 : 1 + ((spec.female ?? 1) - 1) * grown); };
+
+/** One mesh per part shape. Slots are refilled from zero every frame. */
+class Batch {
+  mesh: THREE.InstancedMesh; n = 0;
+  matrix!: Float32Array; color!: Float32Array;         // the live buffers, kept at hand for the inner loop
+  constructor(private scene: THREE.Object3D, private geo: THREE.BufferGeometry, private mat: THREE.Material, private cap = 8) { this.mesh = this.make(); }
+  private make(): THREE.InstancedMesh {
+    const m = new THREE.InstancedMesh(this.geo, this.mat, this.cap);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false; m.castShadow = true; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
+    this.matrix = m.instanceMatrix.array as Float32Array; this.color = m.instanceColor.array as Float32Array;
+    this.scene.add(m); return m;
+  }
+  /** Reserve the next slot. */
+  slot(): number {
+    if (this.n === this.cap) {
+      const old = this.mesh, m = this.matrix, c = this.color; this.cap *= 2; this.mesh = this.make();
+      this.matrix.set(m); this.color.set(c); this.scene.remove(old); old.dispose();
+    }
+    return this.n++;
+  }
+  flush(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true; } this.n = 0; }
+  drop(): void { this.scene.remove(this.mesh); this.mesh.dispose(); this.geo.dispose(); }
+}
+
+/** Everything remembered about one animal between frames. */
+interface Actor {
+  a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
+  x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number;
+  size: number; tone: [number, number, number];
+}
+
+const LOOK_RANGE = 6;          // tiles. Visitors further off are not worth turning for
+const POND_SURFACE = 0.1, POND_BED = 0.44;   // below the bank, as the ground is drawn (view-relief.ts)
+const TOP_CADENCE = 3.4;       // strides per second. At 8x speed legs would otherwise blur
+const root = new Float32Array(12);
+
+/** Writes model space into world space: heading, slope, size and place. */
+function setRoot(x: number, y: number, z: number, heading: number, slope: number, bank: number, scale: number): void {
+  const ch = Math.cos(heading), sh = Math.sin(heading), cs = Math.cos(slope), ss = Math.sin(slope), cb = Math.cos(bank), sb = Math.sin(bank);
+  const fx = ch * cs, fy = ss, fz = sh * cs; let rx = -sh * cb, ry = sb, rz = ch * cb;
+  let ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx; const l = Math.sqrt(ux * ux + uy * uy + uz * uz); ux /= l; uy /= l; uz /= l;
+  rx = fy * uz - fz * uy; ry = fz * ux - fx * uz; rz = fx * uy - fy * ux;
+  root[0] = fx * scale; root[1] = ux * scale; root[2] = rx * scale; root[3] = x; root[4] = fy * scale; root[5] = uy * scale; root[6] = ry * scale; root[7] = y; root[8] = fz * scale; root[9] = uz * scale; root[10] = rz * scale; root[11] = z;
+}
+/** Column-major 4x4 of root x part x own stretch. */
+function writeMatrix(out: Float32Array | number[], o: number, J: Joints, i: number): void {
+  const m = J.m, p = i * 12, x = J.sx[i], y = J.sy[i], z = J.sz[i];
+  const m0 = m[p] * x, m1 = m[p + 1] * y, m2 = m[p + 2] * z, m3 = m[p + 3], m4 = m[p + 4] * x, m5 = m[p + 5] * y, m6 = m[p + 6] * z, m7 = m[p + 7], m8 = m[p + 8] * x, m9 = m[p + 9] * y, m10 = m[p + 10] * z, m11 = m[p + 11];
+  for (let r = 0; r < 3; r++) {
+    const a = root[r * 4], b = root[r * 4 + 1], c = root[r * 4 + 2];
+    out[o + r] = a * m0 + b * m4 + c * m8; out[o + 4 + r] = a * m1 + b * m5 + c * m9; out[o + 8 + r] = a * m2 + b * m6 + c * m10; out[o + 12 + r] = a * m3 + b * m7 + c * m11 + root[r * 4 + 3];
+  }
+  out[o + 3] = 0; out[o + 7] = 0; out[o + 11] = 0; out[o + 15] = 1;
+}
+const waterAt = (w: World, x: number, y: number) => inside(w, Math.floor(x), Math.floor(y)) && !!TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(y) * w.w + Math.floor(x)]]]?.water;
+const newCue = (seed: number, male: boolean): Cue => ({ act: 'idle', t: 0, dt: Infinity, seed, style: seed, phase: seed, speed: 0, mv: 0, run: 0, turn: 0, climb: 0, air: 0, dry: 0, look: 0, grown: 1, male, slope: 0, bank: 0, droop: 0, p: newPose() });
+
 export class AnimalRenderer {
+  private mat = modelMaterial();
+  private batches = new Map<string, Batch>();
+  private actors = new Map<number, Actor>();
+  private stills = new Map<string, THREE.BufferGeometry>();
+  private frame = 0; private lastTick = -1; private lastAlpha = -1;
+  private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
+  /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
+  age: (sim: Sim, a: Animal) => number = ageYears;
   constructor(public scene: THREE.Scene) {}
-  sync(_sim: Sim, _alpha: number, _time: number, _dt: number): void {}
-  pick(_ray: THREE.Ray): { id: number; distance: number } | null { return null; }
-  /** Standing model for portraits and placement ghosts. Facing +x, feet on y=0 (swimmers centred on y=0). */
-  portraitModel(_s: SpeciesId, _sex?: 'm' | 'f', _young?: boolean): THREE.Object3D { return new THREE.Object3D(); }
-  dispose(): void {}
+
+  sync(sim: Sim, alpha: number, time: number, dt: number): void {
+    const st = sim.state, w = st.world, held = st.tick === this.lastTick && alpha === this.lastAlpha;  // paused: hold the stride, keep breathing
+    this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
+    for (const a of st.animals) {
+      let k = this.actors.get(a.id);
+      const grown = Math.min(1, Math.max(0, this.age(sim, a) / (SPECIES[a.species]?.maturity || 1))), young = grown < 0.6;
+      if (!k || k.a.species !== a.species) this.actors.set(a.id, k = this.join(a, grown, young));
+      else if (k.rig.variant.young !== young) { k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
+      k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
+      const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
+      let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
+      if (!L.swimmer && c.act !== 'swim') {
+        const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
+        slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
+      }
+      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink;
+      const J = animate(k.rig, c);
+      setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
+      const tr = k.tone[0], tg = k.tone[1], tb = k.tone[2];
+      for (let i = 0; i < k.batches.length; i++) {
+        const b = k.batches[i], n = b.slot(), t = b.color;
+        writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
+      }
+    }
+    if (this.actors.size > st.animals.length) for (const id of this.actors.keys()) if (this.actors.get(id)!.seen !== this.frame) this.actors.delete(id);
+    for (const b of this.batches.values()) b.flush();
+  }
+
+  /** A first sighting: no easing, straight into its present act. */
+  private join(a: Animal, grown: number, young: boolean): Actor {
+    const seed = hash2(a.id, 17), rig = rigOf(a.species, a.sex === 'm', young), v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
+    const cue = newCue(seed, a.sex === 'm'); cue.grown = grown;
+    return { a, rig, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, size: 0.96 + 0.08 * hash2(a.id, 3), tone: [v + warm, v, v - warm] };
+  }
+  private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
+    return rig.keys.map((k, i) => { const id = s + '|' + k; let b = this.batches.get(id); if (!b) this.batches.set(id, b = new Batch(this.scene, rig.geo[i], this.mat)); return b; });
+  }
+
+  /** Place, pace and mood for this frame. */
+  private move(k: Actor, a: Animal, sim: Sim, w: World, alpha: number, time: number, dt: number, held: boolean, grown: number): void {
+    const c = k.cue, r = k.rig, jump = Math.abs(a.x - a.px) + Math.abs(a.y - a.py) > 2;
+    const x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), y = jump ? a.z : lerp(a.pz, a.z, alpha);
+    const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.act;
+    k.scale = (drawnLength(a.species) / r.spec.len) * build(r.spec, grown, c.male) * k.size;
+    const turn = angDiff(k.heading, a.heading), old = k.heading;
+    k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' ? 13 : act === 'run' ? 9 : 6)));
+    if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
+    c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
+    const S = r.plan.swimmer, snap = c.dt === Infinity;
+    if (!held && !carried) {
+      const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
+      c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += ((act === 'run' || (act === 'play' && going) ? 1 : 0) - c.run) * (1 - Math.exp(-dt * 5));
+      if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
+      else c.phase = (c.phase + Math.min(gone / k.scale / strideOf(r, c.run, c.speed), TOP_CADENCE * dt)) % 1;
+      c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
+    }
+    k.x = x; k.z = z; k.y = y;
+    if (time >= k.nextLook || time < k.nextLook - 2) { // who is worth looking at, a little under twice a second
+      k.nextLook = time + 0.5 + 0.2 * c.seed; let best = LOOK_RANGE, look = 0;
+      for (const g of sim.state.guests) { const dx = g.x - x, dz = g.y - z; if (dx > best || dx < -best || dz > best || dz < -best) continue; const d = Math.sqrt(dx * dx + dz * dz); if (d >= best) continue; const b = angDiff(k.heading, Math.atan2(dz, dx)); if (Math.abs(b) < 1.9) { best = d; look = b; } }
+      c.look = look;
+    }
+    // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
+    const wet = !r.plan.swimmer && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
+    const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : 0;
+    c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
+    if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
+      const u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
+      c.dry += ((sim.d && !sim.d.byId.exhibit(a.exhibit)?.tank ? 1 : 0) - c.dry) * ease;
+      k.sink = lerp(-c.air * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
+    } else k.sink += (want - k.sink) * ease;
+    settle(r, c);
+  }
+
+  /** Nearest animal along a ray in world space. Generous with small animals. */
+  pick(ray: THREE.Ray): { id: number; distance: number } | null {
+    let best: { id: number; distance: number } | null = null;
+    for (const [id, k] of this.actors) {
+      const b = k.rig.box, s = k.scale, p = k.cue.p, pad = Math.max(0.03, 0.14 - (b.max.y - b.min.y) * s * 0.2), ch = Math.cos(k.heading), sh = Math.sin(k.heading);
+      const o = ray.origin, d = ray.direction, x = o.x - k.x, z = o.z - k.z, y = o.y - k.floor;
+      this.ray.origin.set(x * ch + z * sh, y, -x * sh + z * ch); this.ray.direction.set(d.x * ch + d.z * sh, d.y, -d.x * sh + d.z * ch);
+      this.box.min.set(b.min.x * s - pad, b.min.y * s - pad, b.min.z * s - pad); this.box.max.set(b.max.x * s + pad, b.max.y * s * (1 - 0.35 * Math.max(p.df, 0)) + pad, b.max.z * s + pad);
+      if (!this.ray.intersectBox(this.box, this.hit)) continue;
+      const dist = this.hit.distanceTo(this.ray.origin); if (!best || dist < best.distance) best = { id, distance: dist };
+    }
+    return best;
+  }
+
+  /** A still model: weight on staggered feet, head turned a little to the +z side, where a three-quarter camera stands. */
+  portraitModel(s: SpeciesId, sex: 'm' | 'f' = 'm', young = false): THREE.Object3D {
+    const id = `${s}|${sex}|${young}`; let g = this.stills.get(id);
+    if (!g) {
+      const rig = rigOf(s, sex === 'm', young), c = newCue(0.25, sex === 'm'); c.grown = young ? 0.15 : 1; c.p.nyaw = 0.22; c.p.hyaw = 0.2; c.p.still = 1; rig.spec.sitter?.(c);
+      if (rig.plan.walk !== 'hop' && rig.legs.length) { c.mv = 0.5; c.phase = 0.2; c.speed = rig.legH * 0.8; }
+      const J = animate(rig, c), scale = (drawnLength(s) / rig.spec.len) * build(rig.spec, c.grown, c.male), parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4();
+      setRoot(0, 0, 0, 0, 0, 0, scale);
+      rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); parts.push(q.clone().applyMatrix4(m)); } });
+      this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
+      if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer
+      g.computeBoundingBox(); g.computeBoundingSphere();
+    }
+    const o = new THREE.Group(), mesh = new THREE.Mesh(g, this.mat); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
+  }
+  dispose(): void {
+    for (const b of this.batches.values()) b.drop(); for (const g of this.stills.values()) g.dispose();
+    this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose();
+  }
 }

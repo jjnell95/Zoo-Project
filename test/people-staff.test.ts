@@ -1,0 +1,90 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { hireStaff, tickStaff, WAGES } from '../src/sim/staff.ts';
+import { spawnAnimal } from '../src/sim/animals.ts';
+import { SPECIES } from '../src/content/index.ts';
+import { idx } from '../src/core/grid.ts';
+import type { Animal, Sim } from '../src/core/types.ts';
+import { build, field, herd, hire, must, pave, smallZoo, yard } from './fixture-people.ts';
+
+const run = (s: Sim, n: number, each?: () => void) => { for (let i = 0; i < n; i++) { s.step(); each?.(); } };
+const loose = (a: Animal, x: number, y: number) => { a.x = a.px = a.tx = x; a.y = a.py = a.ty = y; a.exhibit = 0; a.escaped = true; };
+/** Three yards on one walk. */
+function threeYards(): Sim {
+  const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 12, 1, 12); pave(s, x - 16, y - 12, 34, 2);
+  yard(s, x - 16, y - 20, 10, 8, 'moat', 'savanna'); yard(s, x - 5, y - 20, 10, 8, 'moat', 'prairie'); yard(s, x + 6, y - 20, 10, 8, 'moat', 'savanna');
+  herd(s, 'zebra', x - 12, y - 17, 4); herd(s, 'bison', x - 1, y - 17, 3); herd(s, 'ostrich', x + 10, y - 17, 4);
+  return s;
+}
+
+test('hiring sets the wage and a place to stand', () => {
+  const s = field();
+  for (const role of ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator'] as const) { const p = hireStaff(s, role, s.state.entrance.x, s.state.entrance.y); assert.equal(p.wage, WAGES[role]); assert.ok(p.name.includes(' ')); assert.equal(s.d.byId.staff(p.id), p); assert.ok(p.skill > 0 && p.skill < 0.5); }
+  build(s, 'cafeteria', 20, 20); const p = hireStaff(s, 'keeper', 21, 20); assert.equal(s.d.buildingAt[idx(s.state.world, Math.floor(p.x), Math.floor(p.y))], 0);
+  assert.equal(new Set(s.state.staff.map(q => q.name)).size, 6);
+});
+test('one keeper keeps three exhibits fed and clean, and the feed bill is right', () => {
+  const s = threeYards(); hire(s, 'keeper'); for (const e of s.state.exhibits) e.dirt = 60; run(s, 600);
+  let empty = 0, dirt = 0, n = 0, bill = 0, worst = 100; s.on('money', e => { if (e.key === 'feed') bill -= e.delta; });
+  run(s, 2400, () => { for (const e of s.state.exhibits) { n++; dirt += e.dirt; if (e.food < 0.5) empty++; } for (const a of s.state.animals) worst = Math.min(worst, a.hunger); });
+  assert.ok(empty / n < 0.03, `no food ${(100 * empty / n).toFixed(1)}% of the time`); assert.ok(dirt / n < 45, `mean dirt ${(dirt / n).toFixed(0)}`); assert.ok(worst > 25, `hungriest ${worst.toFixed(0)}`);
+  const month = s.state.animals.reduce((a, b) => a + SPECIES[b.species].foodCost, 0); assert.ok(Math.abs(bill / 4 - month) < month * 0.35, `feed ${(bill / 4).toFixed(0)} a month against ${month}`);
+  assert.ok(s.state.staff[0].skill > 0.3); assert.ok(s.state.staff[0].done >= 0);
+});
+test('a vet darts an escaped wolf and brings it home, a keeper walks a capybara back', () => {
+  for (const [species, role] of [['gray_wolf', 'vet'], ['capybara', 'keeper']] as const) {
+    const s = smallZoo({ staff: false }), a = s.state.animals.find(q => q.species === species)!, home = a.exhibit; hire(s, role); run(s, 30);
+    loose(a, s.state.entrance.x + 0.5, s.state.entrance.y - 22.5); assert.equal(s.d.byId.animal(a.id), a);
+    let t = 0; while (t < 900 && a.exhibit !== home) { s.step(); t++; assert.ok(!a.exhibit || a.exhibit === home, `put in ${a.exhibit} instead of ${home}`); }
+    run(s, 60);
+    assert.equal(a.exhibit, home, species); assert.equal(a.escaped, false); assert.equal(s.d.exhibitAt[idx(s.state.world, Math.floor(a.x), Math.floor(a.y))], home);
+    assert.ok(s.state.messages.some(m => /brought .* back/.test(m.text))); run(s, 200); assert.ok(a.act !== 'sleep' || a.sedated <= s.state.tick);
+  }
+});
+test('a keeper leaves dangerous animals to the vet', () => {
+  const s = smallZoo({ staff: false }), p = hire(s, 'keeper'), a = s.state.animals.find(q => q.species === 'lion')!; loose(a, s.state.entrance.x + 0.5, s.state.entrance.y - 14.5);
+  run(s, 300, () => assert.notEqual(p.task.type, 'capture'));
+});
+test('with no exhibit to go to, a loose bear is put to sleep and the player is told once', () => {
+  const s = field(); hire(s, 'vet'); const { x, y } = s.state.entrance, a = spawnAnimal(s, 'brown_bear', 'f', x, y - 8); a.escaped = true; run(s, 900);
+  assert.ok(a.sedated > s.state.tick); assert.equal(s.state.messages.filter(m => /no exhibit to put it in/.test(m.text)).length, 1);
+});
+test('no two people take the same job', () => {
+  const s = smallZoo(); for (let i = 0; i < 3; i++) { hire(s, 'keeper'); hire(s, 'groundskeeper'); }
+  run(s, 1800, () => { const t = s.state.staff.filter(p => p.task.type !== 'none' && p.task.type !== 'patrol').map(p => `${p.task.type}:${p.task.id}`); assert.equal(new Set(t).size, t.length, t.join(' ')); });
+});
+test('a groundskeeper sweeps, empties bins and mends fences at the zoo\'s expense', () => {
+  const s = threeYards(), w = s.state.world, { x, y } = s.state.entrance, bin = build(s, 'bin', x - 3, y - 11); hire(s, 'groundskeeper');
+  bin.litterLoad = 90; const t = idx(w, x + 5, y - 11); w.litter[t] = 200; const e = w.barrier.findIndex(v => v > 0); w.barrierCond[e] = 40;
+  const before = s.state.ledger.upkeep ?? 0; run(s, 500);
+  assert.equal(w.litter[t], 0); assert.equal(bin.litterLoad, 0); assert.ok(w.barrierCond[e] > 95); assert.ok((s.state.ledger.upkeep ?? 0) < before - 1);
+});
+test('a vet heals, and twice as fast with a hospital', () => {
+  const time = (hospital: boolean) => { const s = threeYards(), { x, y } = s.state.entrance; if (hospital) build(s, 'vet_hospital', x + 3, y - 8); const v = hire(s, 'vet'); v.skill = 0.3; const a = s.state.animals[0]; a.sick = 'a cough'; a.health = 60;
+    let work = 0, t = 0; while (a.sick && t++ < 900) { s.step(); if (v.state === 'work') work++; } assert.equal(a.sick, null); assert.ok(a.health > 80); return work; };
+  const a = time(false), b = time(true); assert.ok(b <= a * 0.6, `${b} with, ${a} without`);
+});
+test('an aquarist looks after a tank, a keeper does not', () => {
+  const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 10, 1, 10); const e = yard(s, x + 1, y - 10, 8, 6, 'tank_glass'); assert.ok(e.tank); herd(s, 'sea_lion', x + 4, y - 7, 2); const k = hire(s, 'keeper');
+  run(s, 300); assert.equal(e.food, 0); assert.equal(k.task.type === 'feed', false);
+  e.waterQuality = 40; e.dirt = 60; hire(s, 'aquarist'); run(s, 400); assert.ok(e.food > 0); assert.ok(e.dirt < 60); assert.ok(e.waterQuality > 45, `${e.waterQuality}`);
+});
+test('assigned staff stay with their exhibits', () => {
+  const s = threeYards(), p = hire(s, 'keeper'), [a, b, c] = s.state.exhibits; must(s, { type: 'assign', staff: p.id, exhibits: [b.id] });
+  run(s, 700, () => { if (p.task.type === 'feed' || p.task.type === 'clean') assert.equal(p.task.id, b.id); });
+  assert.ok(b.food > 0); assert.equal(a.food + c.food, 0);
+});
+test('an exhibit nobody can walk to is still fed over the fence, and nobody freezes', () => {
+  const s = field(), { x, y } = s.state.entrance, e = yard(s, x - 12, y - 14, 10, 8, 'moat', 'savanna'); herd(s, 'zebra', x - 8, y - 11, 3);
+  must(s, { type: 'barrier', edges: [e.gate], barrier: 'stone_wall' }); const p = hire(s, 'keeper'); run(s, 400); assert.ok(e.food > 0); assert.ok(p.done > 0);
+});
+test('educators talk where the crowd is, and people learn from it', () => {
+  const learn = (n: number) => { const s = smallZoo({ staff: false }); if (n) for (let i = 0; i < 2; i++) hire(s, 'educator'); let talks = 0; s.on('thought', e => { if (/gave a talk|asked .* a question|answered nine|does not talk down/.test(e.text)) talks++; }); run(s, 1500); return { talks, l: s.state.guests.reduce((a, g) => a + g.learning, 0) / s.state.guests.length }; };
+  const a = learn(0), b = learn(2); assert.ok(b.l > a.l + 2, `${b.l.toFixed(1)} with, ${a.l.toFixed(1)} without`); assert.ok(b.talks > 0); assert.equal(a.talks, 0);
+});
+test('losing the job, the exhibit or the animal in mid-task is taken calmly', () => {
+  const s = smallZoo(); run(s, 200); const w = s.state.world;
+  s.state.animals.splice(0, 6); run(s, 30); w.barrier.fill(0); w.barrierCond.fill(0); s.state.exhibits.length = 0; s.d.exhibitAt.fill(0); s.d.versions.barriers++; s.d.versions.exhibits++;
+  for (const a of s.state.animals) { a.exhibit = 0; a.escaped = true; }
+  for (let i = 0; i < 300; i++) { s.state.tick++; tickStaff(s); }
+  for (const p of s.state.staff) assert.ok(Number.isFinite(p.x + p.y + p.heading + p.skill));
+});

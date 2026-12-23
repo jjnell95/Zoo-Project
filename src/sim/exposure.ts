@@ -1,8 +1,237 @@
-import type { Sim, Animal, Sighting } from '../core/types.ts';
-export function tickExposure(_s: Sim): void {}
+// The mechanic at the centre: how hard the crowd presses on each animal, and how well the crowd sees it.
+// Both questions walk the same line between two points, through barriers and planting.
+import type { Sim, Animal, GuestGroup, Sighting } from '../core/types.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, SPECIES } from '../content/index.ts';
+import { clamp, footprint, hEdge, vEdge } from '../core/grid.ts';
+import { perSim } from './animal-memory.ts';
+
+export const SIGHT = 7;                 // tiles. Nobody farther off matters, either way
+const DECK_BONUS = 3;
+const PRESS = 0.32;                     // turns summed pressure into the 0..100 scale. One group of three on the rail is about 35
+const BLIND = 0.1;
+const CROWD = Array.from({ length: 13 }, (_, n) => n ** 0.7);
+const VIEW = [1, ...BARRIER_IDS.map(b => BARRIERS[b].view)];
+const EXPOSE = [1, ...BARRIER_IDS.map(b => BARRIERS[b].expose)];
+const SMOOTH = 3;                       // exposure closes a third of the gap each time it is sampled
+const FEET = 13;                        // per tile, for text
+
+/* ------------------------------------------------------------------ the line */
+/** Result of the last cast(). One shared record keeps thousands of casts a second free of garbage. */
+export const line = { view: 1, expose: 1, planting: 0 };
+/** Walk the tiles from a visitor to an animal. Barriers multiply view and expose, planting between the two ends adds up. */
+export function cast(s: Sim, gx: number, gy: number, ax: number, ay: number): void {
+  const w = s.state.world, tall = s.d.tall, cover = s.d.cover, barrier = w.barrier;
+  let x = Math.floor(gx), y = Math.floor(gy);
+  const ex = Math.floor(ax), ey = Math.floor(ay), dx = ax - gx, dy = ay - gy;
+  const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+  const stepX = dx ? Math.abs(1 / dx) : Infinity, stepY = dy ? Math.abs(1 / dy) : Infinity;
+  let nextX = dx ? (sx > 0 ? x + 1 - gx : gx - x) * stepX : Infinity, nextY = dy ? (sy > 0 ? y + 1 - gy : gy - y) * stepY : Infinity;
+  let view = 1, expose = 1, open = 1;
+  for (let guard = 0; (x !== ex || y !== ey) && guard < 40; guard++) {
+    let edge: number;
+    // At an exact tie the end tile decides the axis, so rounding never walks past it.
+    if (y === ey || (x !== ex && nextX < nextY)) { edge = vEdge(w, sx > 0 ? x + 1 : x, y); x += sx; nextX += stepX; }
+    else { edge = hEdge(w, x, sy > 0 ? y + 1 : y); y += sy; nextY += stepY; }
+    const b = barrier[edge];
+    if (b) { view *= VIEW[b]; expose *= EXPOSE[b]; }
+    if (x === ex && y === ey) break;
+    if (x < 0 || y < 0 || x >= w.w || y >= w.h) continue;
+    // Low planting hides legs and bodies, not heads, so cover on the way counts for less than height does.
+    const i = y * w.w + x, block = Math.max(tall[i], cover[i] * 0.55);
+    if (block > 0) open *= 1 - 0.85 * block;
+  }
+  line.view = view; line.expose = expose; line.planting = 1 - open;
+}
+
+/* ------------------------------------------------------------------ blinds and decks */
+interface Post { x: number; y: number; r2: number }
+interface Posts { stamp: number; blinds: Post[]; decks: Post[] }
+const postCache = perSim<Posts>(() => ({ stamp: -1, blinds: [], decks: [] }));
+function posts(s: Sim): Posts {
+  const c = postCache(s), v = s.d.versions.buildings;
+  if (c.stamp === v) return c;
+  c.stamp = v; c.blinds = []; c.decks = [];
+  for (const b of s.state.buildings) {
+    if (b.def !== 'viewing_blind' && b.def !== 'overlook_deck') continue;
+    const def = BUILDINGS[b.def], [fw, fd] = footprint(def, b.rot), r = def.radius ?? 1.6;
+    (b.def === 'viewing_blind' ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
+  }
+  return c;
+}
+function near(list: Post[], x: number, y: number): boolean {
+  for (const p of list) { const dx = p.x - x, dy = p.y - y; if (dx * dx + dy * dy <= p.r2) return true; }
+  return false;
+}
+
+/* ------------------------------------------------------------------ pressure */
+const tileOf = (s: Sim, x: number, y: number) => {
+  const w = s.state.world;
+  return clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1);
+};
+/** Flight distance today: the species' own, less for a bold animal, less for one that has got used to visitors. */
+export const flightOf = (a: Animal) => SPECIES[a.species].flight * (1.35 - 0.7 * a.bold) * (1 - 0.4 * a.habit);
+const crowd = (g: GuestGroup) => CROWD[Math.min(g.members.length, CROWD.length - 1)];
+/** Pressure of one group on something at (x,y) with this flight distance. */
+function pressure(s: Sim, g: GuestGroup, blinds: Post[], x: number, y: number, flight: number, coverHere: number): number {
+  const reach = flight < SIGHT ? flight : SIGHT, dx = g.x - x, dy = g.y - y;
+  if (dx > reach || dx < -reach || dy > reach || dy < -reach) return 0;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d >= reach) return 0;
+  cast(s, g.x, g.y, x, y);
+  const cover = Math.min(1, coverHere + line.planting);
+  const p = crowd(g) * (1 - d / flight) * line.expose * (1 - 0.85 * cover);
+  return blinds.length && near(blinds, g.x, g.y) ? p * BLIND : p;
+}
+const scale = (sum: number) => 100 * (1 - Math.exp(-PRESS * sum));
+/** Pressure 0..100 that an animal with this flight distance would feel at a point. Used to pick hiding places. */
+export function pressureAt(s: Sim, x: number, y: number, flight: number): number {
+  const blinds = posts(s).blinds, here = s.d.cover[tileOf(s, x, y)];
+  let sum = 0;
+  for (const g of s.state.guests) sum += pressure(s, g, blinds, x, y, flight, here);
+  return scale(sum);
+}
+
+/** Who is pressing on this animal, strongest first. The amounts add up to the total. */
+export function exposureOn(s: Sim, a: Animal): { total: number; flight: number; sources: { group: number; distance: number; amount: number }[] } {
+  const flight = flightOf(a), blinds = posts(s).blinds, here = s.d.cover[tileOf(s, a.x, a.y)];
+  const sources: { group: number; distance: number; amount: number }[] = [];
+  let sum = 0;
+  for (const g of s.state.guests) {
+    const p = pressure(s, g, blinds, a.x, a.y, flight, here);
+    if (p <= 0) continue;
+    sum += p;
+    sources.push({ group: g.id, distance: Math.hypot(g.x - a.x, g.y - a.y), amount: p });
+  }
+  const total = scale(sum);
+  for (const x of sources) x.amount *= total / sum;
+  sources.sort((p, q) => q.amount - p.amount || p.group - q.group);
+  return { total, flight, sources };
+}
+
+/** Exposure, composure and habit. Each animal is looked at every fifth tick, a fifth of them per tick. */
+export function tickExposure(s: Sim): void {
+  const { tick, animals } = s.state, immersed = s.state.research.done.includes('immersion') ? 1.25 : 1;
+  for (const a of animals) {
+    if ((tick + a.id) % 5) continue;
+    const now = a.sedated > tick ? 0 : pressureAt(s, a.x, a.y, flightOf(a));
+    a.exposure += (now - a.exposure) / SMOOTH;
+    if (a.exposure < 0.01) a.exposure = 0;
+    const calm = 100 - a.exposure, gap = calm - a.composure;
+    // Nerves go in seconds and come back in half a minute, sooner behind something solid.
+    const rate = gap < 0 ? 0.09 : 0.016 * (1 + 1.5 * s.d.cover[tileOf(s, a.x, a.y)]) * immersed;
+    a.composure = clamp(a.composure + gap * rate, 0, 100);
+    if (a.exposure > 5 && a.exposure < 40) a.habit = Math.min(1, a.habit + 0.0004);
+  }
+}
+
+/* ------------------------------------------------------------------ what visitors see */
 /** What a guest standing at x,y can see now, clearest first. */
-export function sightings(_s: Sim, _x: number, _y: number): Sighting[] { return []; }
-/** Who is pressing on this animal, strongest first. */
-export function exposureOn(_s: Sim, _a: Animal): { total: number; flight: number; sources: { group: number; distance: number; amount: number }[] } { return { total: 0, flight: 0, sources: [] }; }
-/** Refresh d.exposure for the overlay. Called about once a second by the renderer while the overlay is on. */
-export function exposureField(_s: Sim): void {}
+export function sightings(s: Sim, x: number, y: number): Sighting[] {
+  const out: Sighting[] = [], p = posts(s), deck = p.decks.length > 0 && near(p.decks, x, y), range = SIGHT + (deck ? DECK_BONUS : 0);
+  for (const h of herds(s)) {
+    if (h.x0 - x > range || x - h.x1 > range || h.y0 - y > range || y - h.y1 > range) continue;
+    for (const a of h.animals) {
+      const dx = a.x - x, dy = a.y - y;
+      if (dx > range || dx < -range || dy > range || dy < -range) continue;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > range) continue;
+      // Bulk carries: an elephant across the yard is a sight, a lemur is a rumor.
+      const far = d / range, fade = 1 - far * far * (0.85 - 0.4 * Math.min(1, SPECIES[a.species].size / 1.2));
+      const cover = s.d.cover[tileOf(s, a.x, a.y)], best = fade * (1 - 0.8 * cover) * (a.act === 'hide' ? 0.35 : 1);
+      if (best < 0.04) continue;
+      cast(s, x, y, a.x, a.y);
+      const clarity = best * line.view * (1 - line.planting * (deck ? 0.5 : 1));
+      if (clarity >= 0.04) out.push({ animal: a, clarity, distance: d });
+    }
+  }
+  return out.length > 1 ? out.sort((q, r) => r.clarity - q.clarity || q.animal.id - r.animal.id) : out;
+}
+/** Residents grouped by exhibit with the box they currently occupy, built once a tick. */
+interface Herd { id: number; x0: number; y0: number; x1: number; y1: number; animals: Animal[] }
+interface Herds { tick: number; count: number; list: Herd[] }
+const herdCache = perSim<Herds>(() => ({ tick: -1, count: -1, list: [] }));
+function herds(s: Sim): Herd[] {
+  const c = herdCache(s), { tick, animals } = s.state;
+  if (c.tick === tick && c.count === animals.length) return c.list;
+  c.tick = tick; c.count = animals.length; c.list = [];
+  const byId = new Map<number, Herd>();
+  for (const a of animals) {
+    let h = byId.get(a.exhibit);
+    if (!h) { h = { id: a.exhibit, x0: a.x, y0: a.y, x1: a.x, y1: a.y, animals: [] }; byId.set(a.exhibit, h); c.list.push(h); }
+    h.animals.push(a);
+    // A little slack, because animals move between the first call of a tick and the last.
+    h.x0 = Math.min(h.x0, a.x - 0.5); h.x1 = Math.max(h.x1, a.x + 0.5); h.y0 = Math.min(h.y0, a.y - 0.5); h.y1 = Math.max(h.y1, a.y + 0.5);
+  }
+  return c.list;
+}
+
+/* ------------------------------------------------------------------ the overlay */
+const TYPICAL_FLIGHT = 4.5;
+interface Reach { tiles: Int32Array; weight: Float32Array }
+interface Field { stamp: string; reach: Map<number, Reach>; memory: Float32Array; seen: number }
+const fieldCache = perSim<Field>(() => ({ stamp: '', reach: new Map(), memory: new Float32Array(0), seen: -1 }));
+/** Share of a visitor's presence on tile `from` that arrives at each tile around it. Fixed until something is built. */
+function reachOf(s: Sim, from: number): Reach {
+  const w = s.state.world, fx = from % w.w, fy = (from / w.w) | 0, r = Math.ceil(TYPICAL_FLIGHT), tiles: number[] = [], weight: number[] = [];
+  for (let y = Math.max(0, fy - r); y <= Math.min(w.h - 1, fy + r); y++) for (let x = Math.max(0, fx - r); x <= Math.min(w.w - 1, fx + r); x++) {
+    const d = Math.hypot(x - fx, y - fy);
+    if (d >= TYPICAL_FLIGHT) continue;
+    cast(s, fx + 0.5, fy + 0.5, x + 0.5, y + 0.5);
+    const p = (1 - d / TYPICAL_FLIGHT) * line.expose * (1 - 0.85 * Math.min(1, s.d.cover[y * w.w + x] + line.planting));
+    if (p > 0.01) { tiles.push(y * w.w + x); weight.push(p); }
+  }
+  return { tiles: Int32Array.from(tiles), weight: Float32Array.from(weight) };
+}
+/** Refresh d.exposure for the overlay. Called about once a second by the renderer while the overlay is on.
+ *  Where people stood lately counts as much as where they stand now, so the picture shows habits and does not flicker. */
+export function exposureField(s: Sim): void {
+  const w = s.state.world, n = w.w * w.h, c = fieldCache(s), v = s.d.versions, out = s.d.exposure;
+  const stamp = `${v.barriers}/${v.props}/${v.buildings}/${n}`;
+  if (c.stamp !== stamp) { c.stamp = stamp; c.reach.clear(); }
+  if (c.memory.length !== n) { c.memory = new Float32Array(n); c.seen = -1; }
+  const first = c.seen < 0, now = new Float32Array(n), blinds = posts(s).blinds;
+  for (const g of s.state.guests) now[tileOf(s, g.x, g.y)] += crowd(g) * (blinds.length && near(blinds, g.x, g.y) ? BLIND : 1);
+  if (first || s.state.tick !== c.seen) {
+    const fresh = first ? 1 : 0.12;
+    for (let i = 0; i < n; i++) c.memory[i] += (now[i] - c.memory[i]) * fresh;
+    c.seen = s.state.tick;
+  }
+  out.fill(0);
+  for (let i = 0; i < n; i++) {
+    const people = 0.4 * now[i] + 0.6 * c.memory[i];
+    if (people < 0.02) continue;
+    let r = c.reach.get(i);
+    if (!r) { r = reachOf(s, i); c.reach.set(i, r); }
+    for (let k = 0; k < r.tiles.length; k++) out[r.tiles[k]] += r.weight[k] * people;
+  }
+  for (let i = 0; i < n; i++) if (out[i]) out[i] = 1 - Math.exp(-PRESS * out[i]);
+}
+
+/* ------------------------------------------------------------------ advice */
+const SIDES = ['east', 'south', 'west', 'north'] as const;
+export type Side = typeof SIDES[number];
+/** Compass side a direction points to. */
+export const sideOf = (dx: number, dy: number): Side => (Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'east' : 'west') : dy > 0 ? 'south' : 'north');
+/** Which sides the crowd presses from, strongest first, with each side's share 0..1. */
+export function pressedSides(s: Sim, a: Animal): { side: Side; share: number }[] {
+  const { total, sources } = exposureOn(s, a), by = new Map<Side, number>();
+  for (const x of sources) {
+    const g = s.d.byId.group(x.group);
+    if (g) { const k = sideOf(g.x - a.x, g.y - a.y); by.set(k, (by.get(k) ?? 0) + x.amount / total); }
+  }
+  return [...by].map(([side, share]) => ({ side, share })).sort((p, q) => q.share - p.share || SIDES.indexOf(p.side) - SIDES.indexOf(q.side));
+}
+/** One line on why an animal is on edge and what to build about it. Empty when it is calm. */
+export function calmAdvice(s: Sim, a: Animal): string {
+  if (a.composure >= 65 && a.exposure < 35) return '';
+  if (a.escaped) return 'It is loose, with nothing between it and the crowd. Get it home.';
+  const sides = pressedSides(s, a).filter(x => x.share > 0.12);
+  if (!sides.length) return 'It is still settling after a crowd. Give it a quiet spell.';
+  const ex = s.d.byId.exhibit(a.exhibit);
+  let refuge = 0;
+  for (const t of ex?.tiles ?? []) refuge = Math.max(refuge, s.d.cover[t]);
+  const from = sides[0].side;
+  if (sides.length >= 3) return `Visitors stand on ${sides.length === 4 ? 'all four' : 'three'} sides. Close one off with a stockade or a hedge, so it has a back wall.`;
+  if (refuge < 0.4) return `Nothing here blocks the view from the ${from} path. Plant cover or add a hide box.`;
+  return `The ${from} path is inside its flight distance of about ${Math.round(flightOf(a) * FEET / 5) * 5} feet. Move the path back, screen that side, or build a viewing blind.`;
+}

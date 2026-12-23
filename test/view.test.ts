@@ -1,0 +1,100 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
+import type { World, Sim, Animal } from '../src/core/types.ts'; import { edgeCount, groundY, hEdge, vEdge, edgeInfo } from '../src/core/grid.ts'; import { BARRIER_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
+import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
+import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from '../src/render/view-pick.ts'; import { MAX_SPAN, MIN_SPAN, Rig } from '../src/render/view-camera.ts';
+import { noiseAt, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
+
+const MOAT = BARRIER_IDS.indexOf('moat') + 1, FRESH = TERRAIN_IDS.indexOf('fresh');
+const land = (w = 20, h = 18): World => ({ w, h, heights: new Uint8Array((w + 1) * (h + 1)).fill(2), terrain: new Uint8Array(w * h), path: new Uint8Array(w * h), barrier: new Uint8Array(edgeCount(w, h)), barrierCond: new Uint8Array(edgeCount(w, h)).fill(100), litter: new Uint8Array(w * h), owned: new Uint8Array(w * h).fill(1) });
+const relief = (world: World): Relief => ({ world, exhibitAt: new Int32Array(world.w * world.h), tank: new Uint8Array(world.w * world.h), built: new Int32Array(world.w * world.h) });
+const bumpy = () => { const w = land(); for (let y = 0; y <= w.h; y++) for (let x = 0; x <= w.w; x++) w.heights[y * (w.w + 1) + x] = Math.round(2 + 2 * Math.sin(x * 0.45) * Math.cos(y * 0.5)); return w; };
+/** A yard with a moat all round, tiles x0..x1-1 by y0..y1-1. */
+const yard = (x0 = 4, y0 = 4, x1 = 10, y1 = 9) => { const w = land(), r = relief(w); for (let x = x0; x < x1; x++) w.barrier[hEdge(w, x, y0)] = w.barrier[hEdge(w, x, y1)] = MOAT; for (let y = y0; y < y1; y++) w.barrier[vEdge(w, x0, y)] = w.barrier[vEdge(w, x1, y)] = MOAT; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) r.exhibitAt[y * w.w + x] = 1; return { w, r }; };
+
+test('a click lands on the ground under it from every rotation, zoom and slope', () => {
+  const w = bumpy(), rig = new Rig(w.w, w.h, 1), p = new THREE.Vector3(); rig.resize(1280, 800); let tried = 0;
+  for (let rot = 0; rot < 4; rot++) for (const span of [9, 24, 60]) {
+    rig.place(9, 8, span, rot);
+    for (let i = 0; i < 40; i++) {
+      const x = 1 + (i * 7.31) % 17, y = 1 + (i * 3.77) % 15, up = groundY(w, x, y); p.set(x, up, y).project(rig.camera); if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1) continue;
+      const o = rig.camera.position.clone().addScaledVector(rig.right, p.x * span / 2).addScaledVector(rig.up, p.y * span / rig.aspect / 2), d = rig.toEye.clone().negate(), hit = hitGround(w, { ox: o.x, oy: o.y, oz: o.z, dx: d.x, dy: d.y, dz: d.z })!; tried++;
+      // Another slope may stand in front of the point. If not, the answer has to be exact.
+      const front = hit.t < p.set(x, up, y).sub(o).dot(d) - 0.02; if (!front) assert.ok(Math.hypot(hit.x - x, hit.y - y) < 0.02, `rot ${rot} span ${span} ${x},${y} got ${hit.x},${hit.y}`);
+    }
+  }
+  assert.ok(tried > 200);
+});
+test('a beam that misses the map still gives a point beside it', () => { const h = hitGround(land(), { ox: -30, oy: 20, oz: 5, dx: 0.6, dy: -0.8, dz: 0 })!; assert.ok(h.x < 0 && Math.abs(h.up - 1) < 0.01); });
+test('tanks are entered through the top or the side, whichever the beam meets first', () => {
+  const w = { w: 20, h: 18 }, tiles = new Set([5 * 20 + 5, 5 * 20 + 6]), b: Beam = { ox: 0, oy: 10, oz: 5.5, dx: 0.6, dy: -0.8, dz: 0 }, over = enterTank(b, w, tiles, 6, 12)!;
+  assert.equal(over.tile, 5 * 20 + 5); assert.ok(Math.abs(over.x - 5) < 0.06); assert.equal(enterTank(b, w, new Set([0]), 6, 12), null);
+});
+test('boxes are hit from outside, from within and not at all', () => { const b: Beam = { ox: 0, oy: 5, oz: 0, dx: 0, dy: -1, dz: 0 }; assert.equal(hitBox(b, -1, 0, -1, 1, 2, 1), 3); assert.equal(hitBox({ ...b, oy: 1 }, -1, 0, -1, 1, 2, 1), 0); assert.equal(hitBox({ ...b, ox: 4 }, -1, 0, -1, 1, 2, 1), -1); });
+test('nearest edge picks the closest side and stays on the map', () => { const w = { w: 7, h: 5 }; assert.equal(nearestEdge(w, 3.5, 2.1), hEdge(w, 3, 2)); assert.equal(nearestEdge(w, 3.9, 2.5), vEdge(w, 4, 2)); assert.equal(nearestEdge(w, -3, 2.5), vEdge(w, 0, 2)); assert.equal(nearestEdge(w, 3.5, 99), hEdge(w, 3, 5)); });
+
+test('dragging moves the land with the hand, and the view never leaves the map', () => {
+  const rig = new Rig(20, 18, 1), p = new THREE.Vector3(); rig.resize(1000, 600); rig.place(10, 9, 20, 1); p.set(10, 1, 9).project(rig.camera); const x0 = p.x, y0 = p.y; rig.pan(50, -30); p.set(10, 1, 9).project(rig.camera);
+  assert.ok(Math.abs((p.x - x0) * 500 - 50) < 0.01); assert.ok(Math.abs((p.y - y0) * 300 - 30) < 0.01); rig.pan(1e6, 1e6); assert.ok(rig.x >= 0 && rig.x <= 20 && rig.y >= 0 && rig.y <= 18);
+});
+test('zooming keeps the point under the cursor and respects its limits', () => {
+  const rig = new Rig(48, 48, 1); rig.resize(1200, 800); rig.place(24, 24, 30); const a = rig.plane(0.4, -0.3); rig.zoomBy(1.7, 0.4, -0.3); for (let i = 0; i < 90; i++) rig.update(1 / 60); const b = rig.plane(0.4, -0.3); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 1e-6);
+  rig.zoomBy(1e9); for (let i = 0; i < 200; i++) rig.update(1 / 60); assert.equal(rig.span, MIN_SPAN); rig.zoomBy(1e-9); for (let i = 0; i < 200; i++) rig.update(1 / 60); assert.equal(rig.span, MAX_SPAN); rig.zoomBy(NaN); rig.update(0.1); assert.equal(rig.span, MAX_SPAN);
+});
+test('four quarter turns come home, and turns can be chained mid-spin', () => { const rig = new Rig(20, 20, 0), yaw = rig.yaw; for (let i = 0; i < 4; i++) { const was = rig.yaw; rig.rotate(1); rig.update(0.1); assert.ok(rig.yaw < was, 'always onward'); } for (let i = 0; i < 60; i++) rig.update(1 / 30); assert.equal(rig.rot, 0); assert.ok(Math.abs(Math.sin(rig.yaw - yaw)) < 1e-9 && !rig.moving); });
+test('focus glides there, follow keeps up, reduced motion jumps', () => {
+  const rig = new Rig(40, 40, 1); rig.resize(900, 600); rig.focus(30, 2, 8, 15); for (let i = 0; i < 90; i++) rig.update(1 / 60); const p = new THREE.Vector3(30, 2, 8).project(rig.camera); assert.ok(Math.abs(p.x) < 1e-6 && Math.abs(p.y) < 1e-6 && rig.span === 15);
+  for (let i = 0; i < 240; i++) { rig.follow({ x: 12, up: 1, y: 20 }); rig.update(1 / 60); } p.set(12, 1, 20).project(rig.camera); assert.ok(Math.hypot(p.x, p.y) < 1e-3); rig.follow(null); rig.still = true; rig.focus(5, 1, 5); assert.ok(!rig.moving && Math.abs(rig.x - 5) < 1e-9);
+});
+
+test('ground chunks close without cracks and never face down', () => {
+  const w = bumpy(), r = relief(w); for (const i of [5 * 20 + 6, 5 * 20 + 7, 6 * 20 + 6]) w.terrain[i] = FRESH; w.barrier[hEdge(w, 12, 9)] = w.barrier[vEdge(w, 12, 9)] = MOAT; r.exhibitAt[9 * 20 + 12] = 1; w.path.fill(1, 14 * 20 + 2, 14 * 20 + 9);
+  const seen = new Map<string, number>(), key = (a: number[], b: number[]) => { const k = [a, b].map(v => v.map(n => Math.round(n * 1e4)).join()).sort(); return k.join('|'); };
+  for (const [cx, cy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const t = buildChunk(r, cx, cy); assert.ok(t.n % 3 === 0);
+    for (let i = 0; i < t.n; i += 3) { if (t.mat[i * 4] !== 0) { continue; } assert.ok(t.nor[i * 4 + 1] >= 0, 'soil faces up'); const v = [0, 1, 2].map(k => [...t.pos.subarray((i + k) * 3, (i + k) * 3 + 3)]); for (let k = 0; k < 3; k++) { const e = key(v[k], v[(k + 1) % 3]); seen.set(e, (seen.get(e) ?? 0) + 1); } }
+  }
+  // Every soil edge is shared by two triangles, except on the map rim and along the lip of a ditch, where a wall takes over.
+  for (const [e, n] of seen) { if (n === 2) continue; const [a, b] = e.split('|').map(s => s.split(',').map(Number)), rim = (k: number, m: number) => a[k] === b[k] && (a[k] === 0 || a[k] === m * 1e4), near = (v: number[]) => Math.hypot(v[0] / 1e4 - 12.5, v[2] / 1e4 - 9.5) < 2.2; assert.ok(n === 1 && (rim(0, 20) || rim(2, 18) || (near(a) && near(b))), `crack at ${e} x${n}`); }
+});
+test('water sinks its bed, dry land stays put', () => { const w = land(), r = relief(w); for (let y = 5; y < 9; y++) for (let x = 5; x < 9; x++) w.terrain[y * 20 + x] = FRESH; assert.ok(waterness(r, 7, 7) > 0.95 && waterness(r, 2, 2) === 0); assert.ok(reliefY(r, 7, 7, [], true) < 0.6 && nearWater(r, 4, 4) && !nearWater(r, 2, 2)); const s = shoreDistance(r); assert.ok(s[7 * 20 + 7] > s[5 * 20 + 5] && s[0] === 0); assert.deepEqual([...shoreDistance(relief(land()))].filter(Boolean), []); });
+test('a moat is dug on the animals\' side only', () => { const { w, r } = yard(), e = hEdge(w, 6, 4); assert.deepEqual(moatSides(r, e), [false, true]); assert.equal(ditches(r, 6, 3).length, 0); assert.ok(Math.abs(ditchDepth(ditches(r, 6, 4), 6.5, 4.05) - MOAT_DEPTH) < 1e-9); assert.equal(ditchDepth(ditches(r, 6, 6), 6.5, 6.5), 0); assert.deepEqual(moatSides({ ...r, exhibitAt: new Int32Array(360) }, e), [true, true]); });
+test('path slabs keep their outline in every arrangement of neighbours', () => { for (let m = 0; m < 256; m++) { const n = Array.from({ length: 8 }, (_, i) => !!(m >> i & 1)), o = slabOutline(n); assert.ok(o.length >= 4); let area = 0; o.forEach((a, i) => { const b = o[(i + 1) % o.length]; area += a.ox * b.oy - b.ox * a.oy; assert.ok(a.ox > -1e-9 && a.ox < 1 + 1e-9 && a.oy > -1e-9 && a.oy < 1 + 1e-9); }); assert.ok(-area / 2 > 0.7 && -area / 2 <= 1 + 1e-9, `mask ${m} area ${area / 2}`); } });
+
+test('seasons cross-fade and always add up', () => { for (let m = 0; m < 12; m += 0.13) { const w = seasonWeights(m); assert.ok(Math.abs(w.winter + w.spring + w.summer + w.autumn - 1) < 1e-9 && Object.values(w).every(v => v >= 0)); } assert.ok(seasonWeights(0.5).winter > 0.99 && seasonWeights(6.5).summer > 0.99 && seasonWeights(11.9).winter > 0.9); });
+test('snow falls only where it should', () => { assert.ok(snowCover(0.5, 'continental') > snowCover(0.5, 'temperate')); assert.equal(snowCover(6, 'continental'), 0); assert.equal(snowCover(0.5, 'tropical'), 0); assert.ok(Math.abs(snowCover(11.9, 'temperate') - snowCover(0.01, 'temperate')) < 0.1); });
+test('plants turn with the month and the climate', () => { assert.equal(plantSeason(9, 'temperate', 0), 'autumn'); assert.equal(plantSeason(0.5, 'tropical', 0), 'summer'); assert.notEqual(plantSeason(0.5, 'arid', 0), 'winter'); assert.equal(plantSeason(11.8, 'temperate', 0.4), 'winter'); });
+test('packed state keeps condition and opacity apart', () => { for (const c of [0, 35, 60, 100]) for (const o of [0, 0.22, 0.5, 1]) { const v = Math.fround(packState(c, o)); assert.equal(Math.floor(v), Math.round(c / 10)); assert.ok(Math.abs((v % 1) / 0.99 - o) < 0.02); } });
+test('noise repeats and stays in range', () => { for (let i = 0; i < 50; i++) { const v = noiseAt(i * 0.77 - 9, i * 1.3, i % 4); assert.ok(v >= 0 && v <= 1); assert.ok(Math.abs(v - noiseAt(i * 0.77 - 9 + 64, i * 1.3 - 64, i % 4)) < 1e-9); } });
+
+test('animals keep back from a ditch and are otherwise left alone', () => {
+  const { w, r } = yard(), [dx, dy] = stepBack(r, 4.1, 6.5); assert.ok(4.1 + dx >= 4.55 && dy === 0); assert.deepEqual(stepBack(r, 7.5, 6.5), [0, 0]); assert.deepEqual(stepBack(r, 3.9, 6.5), [0, 0]); assert.deepEqual(stepBack(r, -4, 99), [0, 0]);
+  const a = { id: 1, exhibit: 1, x: 4.1, y: 6.5, px: 4.1, py: 6.5 } as Animal, b = { ...a, id: 2, x: 7.5, px: 7.5 } as Animal, sim = { state: { world: w, animals: [a, b] } } as unknown as Sim, k = new Brink(sim, () => r), seen = k.update(1, 0.1);
+  assert.notEqual(seen, sim); assert.equal(seen.state.world, w); assert.ok(seen.state.animals[0].x >= 4.55 && a.x === 4.1); assert.equal(seen.state.animals[1], b); assert.ok(Math.abs(k.at(a, 1)[0] - seen.state.animals[0].x) < 1e-9);
+  w.barrier.fill(0); assert.equal(k.update(1, 0.1), sim);
+});
+test('barriers stand on both ends of a slope with upright posts', () => {
+  const w = bumpy(), sim = { state: { world: w } } as unknown as Sim, m = new THREE.Matrix4(), v = new THREE.Vector3();
+  for (const e of [hEdge(w, 5, 6), vEdge(w, 8, 3), hEdge(w, 0, 0), vEdge(w, 20, 17)]) for (const flip of [false, true]) { barrierMatrix(sim, e, m, 0, flip); const i = edgeInfo(w, e); for (const s of [-0.5, 0.5]) { v.set(s, 0, 0).applyMatrix4(m); assert.ok(Math.abs(v.y - groundY(w, v.x, v.z)) < 1e-3 && (i.horizontal ? v.z === i.y : v.x === i.x)); } v.set(0, 1, 0).transformDirection(m); assert.ok(v.y > 0.999 && m.determinant() > 0.99); }
+});
+
+/* The whole scene without a GPU: three.js only needs WebGL to draw. */
+import { Stage } from '../src/render/view.ts'; import { createSim } from '../src/sim/sim.ts'; import { SANDBOX } from '../src/content/index.ts'; import { idx } from '../src/core/grid.ts';
+const zoo = () => createSim({ scenario: { ...SANDBOX, size: [40, 40], seed: 3, setup: z => { z.path(z.entrance.x, z.entrance.y, z.entrance.x, 8, 'brick', 1); z.fence(5, 10, 8, 7, 'moat'); z.terrain(5, 10, 8, 7, 'savanna'); z.animals('zebra', 9, 13, 1, 2); z.fence(24, 10, 6, 5, 'tank_glass'); z.building('snack_kiosk', z.entrance.x + 1, 20, 1); z.scatter(6, 11, 5, 4, ['acacia', 'boulder'], 0.4); } }, zooName: 'Test', allResearch: true, freeBuild: true });
+const shown = (s: Stage) => { let n = 0; s.scene.traverse(o => { if (o instanceof THREE.Mesh && o.visible) n++; }); return n; };
+test('a zoo is staged, edited, undone and cleared away', () => {
+  const sim = zoo(), w = sim.state.world, s = new Stage(sim, false), go = (n = 1) => { for (let i = 0; i < n; i++) s.frame(1 / 30, 1, null, null); }; s.rig.resize(1200, 800); s.rig.place(20, 20, 60); go(3);
+  assert.equal(s.water.tanks.length, 1); assert.ok(shown(s) > 12); assert.ok(s.houses.get(sim.state.buildings[0].id)); const type = (e: number) => s.barriers.type(e), e = hEdge(w, 6, 10); assert.equal(type(e), MOAT);
+  // Take a pane out: the tank drains. Put it back: it fills.
+  const pane = hEdge(w, 25, 10); assert.ok(sim.apply({ type: 'barrier', edges: [pane], barrier: null }).ok); go(); assert.equal(s.water.tanks.length, 0); assert.equal(type(pane), 0); assert.ok(sim.undo().ok); go(); assert.equal(s.water.tanks.length, 1);
+  assert.ok(sim.apply({ type: 'building', def: 'research_lab', x: 32, y: 30, rot: 1 }).ok); go(); const lab = sim.state.buildings.find(b => b.def === 'research_lab')!; assert.ok(s.houses.get(lab.id)); assert.ok(sim.apply({ type: 'removeBuilding', id: lab.id }).ok); go(); assert.equal(s.houses.get(lab.id), undefined);
+  assert.ok(sim.apply({ type: 'terrain', tiles: [idx(w, 33, 33), idx(w, 34, 33)], terrain: 'jungle' }).ok); assert.ok(sim.apply({ type: 'sculpt', tiles: [idx(w, 34, 34)], op: 'raise' }).ok); go();
+  for (let i = 0; i < 40; i++) { sim.step(); go(); } sim.state.tick += 1800; go(40);
+  for (const o of ['exposure', 'cover', 'quality', 'litter', 'scenery', 'barriers', 'none'] as const) { s.marks.setOverlay(o); s.marks.selected = { type: 'animal', id: sim.state.animals[0].id }; go(); }
+  s.marks.selected = { type: 'animal', id: 99999 }; s.marks.selected = { type: 'exhibit', id: 99999 }; go(); assert.equal(s.where({ type: 'guest', id: 99999 }, 1), null);
+  s.dispose(); assert.equal(s.scene.children.length, 0); sim.apply({ type: 'terrain', tiles: [idx(w, 33, 33)], terrain: 'lawn' }); sim.emit('birth', { animal: sim.state.animals[0].id });
+});
+test('every kind of ghost can be shown, replaced and taken away', () => {
+  const sim = zoo(), w = sim.state.world, s = new Stage(sim, true); s.rig.resize(800, 600); const show = (g: Parameters<Stage['frame']>[2]) => { s.marks.setGhost(g); s.frame(1 / 30, 1, g, null); };
+  for (const ok of [true, false]) { show({ kind: 'building', def: 'carousel', x: 38, y: 38, rot: 3, ok }); show({ kind: 'prop', def: 'oak', items: [{ x: 3.5, y: 3.5 }, { x: 60, y: -4 }], ok }); show({ kind: 'prop', def: 'oak', items: [], ok }); show({ kind: 'animal', species: 'lion', x: 9, y: 12, ok }); show({ kind: 'staff', role: 'vet', x: 9, y: 12, ok }); }
+  show({ kind: 'edges', edges: [hEdge(w, 3, 3), vEdge(w, 40, 5)], bad: [hEdge(w, 3, 3)], barrier: 'moat' }); show({ kind: 'edges', edges: [hEdge(w, 3, 3)], barrier: null }); show({ kind: 'edges', edges: [], barrier: 'hedge' }); show({ kind: 'tiles', tiles: [0, 1, 1599], bad: [1] }); show({ kind: 'tiles', tiles: [] }); show(null); s.dispose(); assert.equal(s.scene.children.length, 0);
+});

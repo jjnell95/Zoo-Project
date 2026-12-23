@@ -1,0 +1,186 @@
+// Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
+// Swimmers never quite stop. They steer to one point after another and pick the next before reaching the last.
+import type { Sim, Animal, AnimalAct, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { TANK_DEPTH } from '../core/types.ts';
+import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
+import { angDiff, clamp } from '../core/grid.ts';
+import { chance, hash2, pick, rand } from '../core/rng.ts';
+import { grown } from './animal-memory.ts';
+import { advance, depthAt, tileAt, type Gait, type Region } from './animal-nav.ts';
+import { flightOf, pressureAt } from './exposure.ts';
+import { likedToys } from './suitability.ts';
+import { girth, growth, HIDE_BELOW, HUNGRY, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
+
+interface Style {
+  low: number; high: number;            // usual band, share of the water column
+  breath: number;                       // ticks between trips to the surface, 0 for gills
+  rest: 'surface' | 'floor' | 'cruise'; // how it sleeps
+  school: number;                       // 0..1 how closely it keeps to its own kind
+  sway: number;                         // variation in speed
+}
+const STYLE: Partial<Record<SpeciesId, Style>> = {
+  dolphin: { low: 0.2, high: 0.85, breath: 300, rest: 'surface', school: 0.75, sway: 0.4 },
+  beluga: { low: 0.15, high: 0.8, breath: 380, rest: 'surface', school: 0.6, sway: 0.25 },
+  sea_lion: { low: 0.15, high: 0.92, breath: 340, rest: 'surface', school: 0.4, sway: 0.5 },
+  sea_otter: { low: 0.1, high: 0.95, breath: 180, rest: 'surface', school: 0.45, sway: 0.4 },
+  sea_turtle: { low: 0.1, high: 0.75, breath: 700, rest: 'floor', school: 0, sway: 0.15 },
+  reef_shark: { low: 0.12, high: 0.6, breath: 0, rest: 'cruise', school: 0.35, sway: 0.2 },
+  hammerhead: { low: 0.15, high: 0.6, breath: 0, rest: 'cruise', school: 0.85, sway: 0.15 },
+  manta_ray: { low: 0.3, high: 0.8, breath: 0, rest: 'cruise', school: 0.4, sway: 0.15 },
+  sunfish: { low: 0.35, high: 0.92, breath: 0, rest: 'surface', school: 0, sway: 0.1 },
+  elasmosaurus: { low: 0.25, high: 0.75, breath: 620, rest: 'cruise', school: 0.2, sway: 0.2 },
+};
+/** Anything else that finds itself in deep water keeps its head up. */
+const PADDLER: Style = { low: 0.92, high: 0.95, breath: 40, rest: 'surface', school: 0, sway: 0.1 };
+const styleOf = (sp: SpeciesDef) => STYLE[sp.id] ?? PADDLER;
+const SURFACING = 70;                   // ticks set aside for each breath, enough to come up from the floor
+
+/** Is it this animal's time to breathe? Fixed by the clock and its id, so there is nothing to remember. */
+export const breathing = (s: Sim, a: Animal, st = styleOf(SPECIES[a.species])) => st.breath > 0 && (s.state.tick + a.id * 97) % st.breath < SURFACING;
+export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath ? 0.1 : 0.22 + sp.size * 0.08);
+
+/** Height of whatever stands on the tank floor here. Kelp and grass give way, coral, rock and machinery do not. */
+function floorAt(s: Sim, x: number, y: number): number {
+  const t = tileAt(s, x, y);
+  let h = 0;
+  for (const p of s.d.propsAt.get(t) ?? []) if (p.def !== 'kelp' && p.def !== 'seagrass') h = Math.max(h, PROPS[p.def].height);
+  const b = s.d.buildingAt[t] ? s.d.byId.building(s.d.buildingAt[t]) : undefined;
+  if (b && b.def !== 'float_toy') h = Math.max(h, BUILDINGS[b.def].height);
+  return Math.min(h, TANK_DEPTH * 0.6);
+}
+
+export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
+  if (sp.id === 'octopus') { crawl(s, a, sp, r, peers, was); return; }
+  const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a);
+  live(s, a, a.act === 'sleep');
+  if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
+  const famished = a.hunger < STARVED && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.act !== 'swim') a.actUntil = tick;
+  if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
+  // Resting animals drift. Everyone else keeps way on.
+  const act = a.act, sway = 1 + st.sway * Math.sin((tick + a.id * 31) * 0.021);
+  const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
+  const speed = sp.speed / 10 * drive * sway * (a.sick ? 0.65 : 1) * (0.93 + 0.14 * hash2(a.id, 9)), turn = clamp(0.13 / (0.4 + size), 0.045, 0.2);
+  const g: Gait = { mask: 0, speed, stop: act === 'eat' || act === 'enrich' || act === 'hide' ? 0.35 : Math.max(0.5, Math.min(1.4, speed / turn)), turn, glide: 0.4, direct: act === 'pace' || act === 'hide' || act === 'eat', clear: Math.max(0.3, Math.min(1.5, size * 0.5)), girth: Math.min(0.35, size * 0.2) };
+  if (advance(s, a, a.tx, a.ty, g, was, peers, girth) !== 'going') {
+    if (act === 'swim' || act === 'play' || act === 'pace') aim(s, a, sp, st, r, peers, scared);
+    else {
+      // Arrived somewhere it means to stay: circle slowly rather than stand on the spot.
+      const spin = a.heading + (a.id % 2 ? 0.9 : -0.9);
+      a.heading += clamp(angDiff(a.heading, spin), -turn * 0.25, turn * 0.25);
+    }
+  }
+  rise(s, a, sp, st, size, speed);
+}
+
+/** Move up or down with the same easing as a turn. */
+function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed: number): void {
+  const breath = breathing(s, a, st), top = ceiling(sp, st.breath > 0 || st.rest === 'surface');
+  const ahead = 0.4 + size * 0.5, floor = Math.max(floorAt(s, a.x, a.y), floorAt(s, a.x + Math.cos(a.heading) * ahead, a.y + Math.sin(a.heading) * ahead));
+  const low = Math.min(top, floor + 0.1 + size * 0.12), want = clamp(breath ? top : a.tz, low, top);
+  const vz = a.z - a.pz, limit = 0.02 + Math.min(0.045, speed * 0.45) + (breath ? 0.012 : 0), aimed = clamp((want - a.z) * 0.07, -limit, limit);
+  a.pz = a.z;
+  a.z = clamp(a.z + clamp(aimed, vz - 0.008, vz + 0.008), 0.02, TANK_DEPTH - 0.1);
+}
+
+const mid = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
+/** Pick the next point to swim to, and why. */
+function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: readonly Animal[], scared: boolean): void {
+  const g = s.state, ex = s.d.byId.exhibit(a.exhibit)!, tiles = ex.tiles, tick = g.tick, band = () => TANK_DEPTH * (st.low + rand(g) * (st.high - st.low));
+  const to = (act: AnimalAct, x: number, y: number, z: number, ticks: number) => { a.act = act; a.tx = x; a.ty = y; a.tz = z; a.actUntil = tick + ticks; a.plan = 'swim'; };
+  if (scared) {
+    const flight = flightOf(a);
+    let best = -1, top = -Infinity;
+    for (let i = 0; i < 12; i++) {
+      const t = i < 6 && r.cover.length ? pick(g, r.cover) : pick(g, tiles), c = mid(s, t), cover = s.d.cover[t];
+      const v = cover - pressureAt(s, c.x, c.y, flight) / 100 - Math.hypot(c.x - a.x, c.y - a.y) * 0.02 + Math.min(0.2, depthAt(s, t) * 0.05);
+      if (v > top) { top = v; best = t; }
+    }
+    if (a.composure < PACE_BELOW && s.d.cover[best] < REFUGE && pace(s, a, sp, r, true)) { a.tz = band(); return; }
+    const c = mid(s, best);
+    to('hide', c.x, c.y, TANK_DEPTH * st.low + 0.1, 90 + Math.round(rand(g) * 60));
+    return;
+  }
+  if (a.hunger < HUNGRY && served(s, a)) {
+    const c = mid(s, ex.foodAt);
+    if (Math.hypot(c.x - a.x, c.y - a.y) < 1.1) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
+    to('swim', c.x + rand(g) - 0.5, c.y + rand(g) - 0.5, band(), 160);
+    return;
+  }
+  if (a.energy < 34 || (a.sick && chance(g, 0.4))) {
+    const c = mid(s, open(s, a, sp, r, tiles, null));
+    to('sleep', c.x, c.y, st.rest === 'surface' ? TANK_DEPTH : st.rest === 'floor' ? 0 : TANK_DEPTH * st.low, 240 + Math.round(rand(g) * 160));
+    return;
+  }
+  const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def));
+  if (toys.length && chance(g, Math.max(0, 80 - a.stimulation) / 260)) {
+    const b = pick(g, toys);
+    to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
+    return;
+  }
+  const kin = peers.filter(b => b !== a && b.species === a.species), dam = grown(s, a) ? undefined : peers.find(b => b.id === a.dam);
+  const lively = dam || !grown(s, a) ? 0.22 : sp.id === 'sea_otter' ? 0.16 : sp.id === 'dolphin' || sp.id === 'sea_lion' ? 0.1 : 0;
+  if (sp.id === 'sea_otter' && chance(g, 0.35)) { to('sit', a.x, a.y, TANK_DEPTH, 60 + Math.round(rand(g) * 120)); return; }
+  // Schools follow whoever has been here longest, a little off to one side.
+  const lead = dam ?? (kin.length && chance(g, st.school) ? kin.reduce((p, q) => (p.id < q.id ? p : q)) : undefined);
+  if (lead && (dam || lead.id < a.id)) {
+    const side = (a.id % 2 ? 1 : -1) * (0.5 + 0.35 * (a.id % 3)) * (0.5 + sp.size), tx = lead.tx - Math.sin(lead.heading) * side, ty = lead.ty + Math.cos(lead.heading) * side;
+    const fair = s.d.exhibitAt[tileAt(s, tx, ty)] === a.exhibit;
+    to(chance(g, lively) ? 'play' : 'swim', fair ? tx : lead.tx, fair ? ty : lead.ty, clamp(lead.tz + (hash2(a.id, 4) - 0.5) * 0.7, 0, TANK_DEPTH), 90);
+    return;
+  }
+  const c = mid(s, open(s, a, sp, r, tiles, a.heading));
+  to(chance(g, lively) ? 'play' : 'swim', c.x + (rand(g) - 0.5) * 0.6, c.y + (rand(g) - 0.5) * 0.6, band(), 220);
+}
+/** A tile with room for its length, far enough off for a long line, and ahead rather than behind. */
+function open(s: Sim, a: Animal, sp: SpeciesDef, r: Region, tiles: readonly number[], heading: number | null): number {
+  const half = Math.min(sp.size * 0.5, r.deepest + 0.5), flight = flightOf(a);
+  let best = tiles[0], top = -Infinity;
+  for (let i = 0; i < 9; i++) {
+    const t = pick(s.state, tiles), c = mid(s, t), dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
+    let v = rand(s.state) * 0.5 + Math.min(1.2, d * 0.2) - Math.max(0, half - depthAt(s, t) - 0.5) * 2;
+    if (heading !== null && d > 0.1) v += 0.8 * Math.cos(angDiff(heading, Math.atan2(dy, dx)));
+    for (const g of s.state.guests) { const ox = g.x - c.x, oy = g.y - c.y; if (ox * ox + oy * oy < flight * flight) v -= 0.25; }
+    if (v > top) { top = v; best = t; }
+  }
+  return best;
+}
+
+/** An octopus walks. It sits in the rocks, goes for a look round, and now and then jets across the floor. */
+function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
+  const g = s.state, tick = g.tick, ex = s.d.byId.exhibit(a.exhibit)!, famished = a.hunger < STARVED && served(s, a), scared = !famished && a.composure < HIDE_BELOW;
+  if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.plan !== 'feed') a.actUntil = tick;
+  live(s, a, a.act === 'sleep' && s.d.cover[tileAt(s, a.x, a.y)] > 0.3);
+  const going = a.plan !== null && a.plan !== undefined && (a.act === 'walk' || a.act === 'swim' || a.act === 'pace');
+  const arrive = () => {
+    const cover = s.d.cover[tileAt(s, a.x, a.y)], plan = a.plan;
+    a.plan = null;
+    if (plan === 'feed') { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); settle(s, a, 'eat', 60, 110); }
+    else if (plan === 'toy') settle(s, a, 'enrich', 90, 180);
+    else if (a.composure < SETTLED_AT) settle(s, a, 'hide', 90, 180);
+    else if (a.energy < 40) settle(s, a, 'sleep', 250, 420);
+    else settle(s, a, cover > 0.3 ? 'sit' : 'idle', 80, 220);
+  };
+  if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
+    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = chance(g, scared ? 0.6 : 0.15);
+    let x: number, y: number;
+    if (!scared && a.hunger < HUNGRY && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
+    else if (!scared && toys.length && chance(g, Math.max(0, 85 - a.stimulation) / 150)) { const b = pick(g, toys); x = b.x + 0.5; y = b.y + 0.5; a.plan = 'toy'; }
+    else {
+      const flight = flightOf(a), list = r.cover.length && (scared || chance(g, 0.6)) ? r.cover : ex.tiles;
+      let best = list[0], top = -Infinity;
+      for (let i = 0; i < 8; i++) { const t = pick(g, list), c = mid(s, t), v = s.d.cover[t] * 0.6 - pressureAt(s, c.x, c.y, flight) / 100 - Math.hypot(c.x - a.x, c.y - a.y) * 0.04 + rand(g) * 0.3; if (v > top) { top = v; best = t; } }
+      ({ x, y } = mid(s, best)); a.plan = scared ? 'hide' : 'roam';
+    }
+    a.tx = x + (rand(g) - 0.5) * 0.5; a.ty = y + (rand(g) - 0.5) * 0.5; a.act = jet ? 'swim' : 'walk';
+    a.actUntil = tick + 60 + Math.round(Math.hypot(a.tx - a.x, a.ty - a.y) / sp.speed * 40);
+  } else if (going) {
+    const jet = a.act === 'swim';
+    const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12 };
+    if (advance(s, a, a.tx, a.ty, gait, was, peers, girth) !== 'going') arrive();
+  }
+  // It climbs over what is on the floor instead of swimming above it.
+  const want = Math.min(0.7, floorAt(s, a.x, a.y) * 0.8) + (a.act === 'swim' ? 0.35 : 0.02);
+  a.pz = a.z;
+  a.z = clamp(a.z + clamp((want - a.z) * 0.12, -0.03, 0.03), 0, TANK_DEPTH - 0.4);
+}

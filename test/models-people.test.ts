@@ -1,0 +1,41 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
+import { PeopleRenderer } from '../src/render/people.ts';
+import type { Sim, GuestKind, Rot, BuildingId } from '../src/core/types.ts';
+const N = 24;
+function world(over: Record<string, unknown> = {}) {
+  const buildings: { id: number; def: BuildingId; x: number; y: number; rot: Rot }[] = [], buildingAt = new Int32Array(N * N);
+  const state = { tick: 0, startMonth: 6, climate: 'temperate', guests: [] as any[], staff: [] as any[], buildings, world: { w: N, h: N, heights: new Uint8Array((N + 1) ** 2), path: new Uint8Array(N * N), terrain: new Uint8Array(N * N) }, ...over };
+  return { state, d: { buildingAt, byId: { building: (id: number) => buildings.find(b => b.id === id) } } } as unknown as Sim & { state: any };
+}
+const party = (id: number, x: number, y: number, kinds: GuestKind[], o: Record<string, unknown> = {}) => ({ id, x, y, px: x, py: y, heading: 0, state: 'walk', goal: { type: 'none', id: 0, tile: -1 }, carry: 'none', thoughtTone: 0, arrived: 0, members: kinds.map((kind, i) => ({ kind, look: id * 1001 + i * 77 })), ...o });
+const down = (x: number, z: number) => new THREE.Ray(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, -1, 0));
+const instances = (s: THREE.Scene) => s.children.filter((c): c is THREE.InstancedMesh => c instanceof THREE.InstancedMesh);
+const settle = (r: PeopleRenderer, s: Sim, from = 0, frames = 90) => { for (let i = 0; i < frames; i++) r.sync(s, 1, from + i / 30); };
+
+test('an empty zoo draws nobody and picks nobody', () => { const scene = new THREE.Scene(), r = new PeopleRenderer(scene); r.sync(world(), 0.5, 1); assert.ok(instances(scene).every(m => m.count === 0)); assert.equal(r.pick(down(5, 5)), null); r.dispose(); assert.equal(scene.children.length, 0); });
+test('six hundred people share at most twenty meshes and no matrix breaks', () => {
+  const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(); for (let i = 0; i < 150; i++) s.state.guests.push(party(i + 1, 1 + (i % 20) * 1.1, 1 + Math.floor(i / 20) * 2, ['adult', 'senior', 'child', 'child'], { state: ['walk', 'view', 'rest', 'use', 'flee', 'wander'][i % 6], carry: ['none', 'balloon', 'food', 'souvenir'][i % 4] }));
+  settle(r, s, 0, 20); const m = instances(scene); assert.ok(m.length <= 20, `${m.length} meshes`);
+  const heads = Math.max(...m.map(x => x.count)); assert.ok(heads >= 1200, 'two legs each');
+  for (const x of m) for (let i = 0; i < x.count * 16; i++) assert.ok(Number.isFinite(x.instanceMatrix.array[i])); r.dispose();
+});
+test('picking finds the right party and the right member of staff', () => {
+  const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(); s.state.guests.push(party(41, 5.5, 5.5, ['adult'], { state: 'view' })); s.state.staff.push({ id: 9, role: 'keeper', x: 8.5, y: 8.5, px: 8.5, py: 8.5, heading: 1, state: 'idle', task: { type: 'none', id: 0, tile: -1 } });
+  settle(r, s); assert.deepEqual([r.pick(down(5.5, 5.5))?.type, r.pick(down(5.5, 5.5))?.id], ['guest', 41]); assert.deepEqual([r.pick(down(8.5, 8.5))?.type, r.pick(down(8.5, 8.5))?.id], ['staff', 9]); assert.equal(r.pick(down(12, 3)), null);
+  s.state.guests.length = 0; r.sync(s, 1, 9); assert.equal(r.pick(down(5.5, 5.5)), null); r.dispose();
+});
+test('a resting party sits on the bench whichever way it faces', () => {
+  for (const [rot, dx, dz] of [[0, 0, -0.27], [1, 0.27, 0], [2, 0, 0.27], [3, -0.27, 0]] as const) {
+    const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(); s.state.buildings.push({ id: 7, def: 'bench', x: 5, y: 5, rot }); s.state.guests.push(party(1, 5.5, 5.5, ['adult'], { state: 'rest', goal: { type: 'building', id: 7, tile: 0 } }));
+    settle(r, s); assert.equal(r.pick(down(5.5 + dx * 1.15, 5.5 + dz * 1.15))?.id, 1, `rot ${rot}`); r.dispose();
+  }
+});
+test('people inside a restroom are out of sight, and seats in the theater are never shared', () => {
+  const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(); s.state.buildings.push({ id: 3, def: 'restroom', x: 2, y: 2, rot: 0 }, { id: 4, def: 'amphitheater', x: 8, y: 8, rot: 0 });
+  for (const i of [2, 3]) s.d.buildingAt[2 * N + i] = 3; for (let y = 8; y < 11; y++) for (let x = 8; x < 12; x++) s.d.buildingAt[y * N + x] = 4;
+  s.state.guests.push(party(1, 3, 2.5, ['adult', 'child'], { state: 'use' })); for (let i = 0; i < 10; i++) s.state.guests.push(party(10 + i, 9.5, 9.5, ['adult', 'adult', 'child'], { state: 'use' }));
+  settle(r, s); const torso = instances(scene).map(m => m.count); assert.ok(Math.max(...torso) === 60, `thirty people, two legs each: ${torso}`); assert.equal(r.pick(down(3, 2.5)), null);
+  const marks = (r as unknown as { marks: Float64Array; drawn: number }), seen = new Set<string>(); for (let i = 0; i < marks.drawn; i++) seen.add(`${marks.marks[i * 5].toFixed(2)},${marks.marks[i * 5 + 2].toFixed(2)}`); assert.equal(seen.size, 30); r.dispose();
+});
+test('a party that vanishes and one that changes size are both handled', () => { const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(), g = party(1, 4, 4, ['adult', 'child', 'child'], { carry: 'balloon' }); s.state.guests.push(g); settle(r, s, 0, 5); g.members.pop(); settle(r, s, 1, 5); g.members.length = 0; settle(r, s, 2, 5); s.state.guests.length = 0; settle(r, s, 3, 2); assert.ok(instances(scene).every(m => m.count === 0)); r.dispose(); });
+test('portraits stand on the ground at full height', () => { const r = new PeopleRenderer(new THREE.Scene()); for (const role of ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator', 'guest'] as const) { const b = new THREE.Box3().setFromObject(r.portraitModel(role)); assert.ok(b.min.y > -0.05 && b.min.y < 0.02, `${role} stands at ${b.min.y}`); assert.ok(b.max.y > 0.38 && b.max.y < 0.68, `${role} is ${b.max.y}`); } r.dispose(); });

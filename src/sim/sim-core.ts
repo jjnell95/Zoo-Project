@@ -1,0 +1,135 @@
+// The Sim object itself: state, lookups, events, money and the undo stack. What commands do lives in commands.ts.
+import type { Sim, GameState, ScenarioDef, SimEvents, Command, Outcome, Unlockable, SpeciesId, LedgerKey, Message, Ref, Prop, Building, Exhibit, Animal } from '../core/types.ts';
+import { SPECIES, RESEARCH } from '../content/index.ts';
+import { manyOf } from './animal-names.ts';
+import { derive, type DerivedCore } from './derive.ts';
+
+/** Book-keeping the contract has no field for. Plain data, saved with the rest. */
+export interface Books {
+  /** Running bills, charged at month end so hiring and closing mid-month come out fair. */
+  due: { wages: number; upkeep: number; research: number; marketing: number; interest: number };
+  mood: number;                              // of the visitors on site, smoothed, 0..100
+  learning: number;                          // what visitors take home, smoothed, 0..100
+  moodSum: number; moodDays: number;         // for the month's average
+  births: number; deaths: number;            // counters at the start of the month
+  overdrawn: number;                         // month ends in a row past the bank's patience
+  red: boolean;                              // told the player about being overdrawn
+  warned: number;                            // month index of the last cash warning, -1 never
+  grantBase: number;                         // conservation points already rewarded with a grant
+  /** Attendance factors as they were on an average day, this month so far (sums) and last month (means). */
+  pull: { days: number; sum: Demand }; demand: Demand | null;
+  parts: GameState['ratingParts'] | null;    // last month's rating parts
+  announced: boolean[];                      // goals already celebrated once
+}
+/** The separate reasons people come, multiplied together to give attendance. */
+export interface Demand { rating: number; price: number; season: number; marketing: number; members: number }
+declare module '../core/types.ts' { interface GameState { books?: Books } }
+export const freshPull = (): Books['pull'] => ({ days: 0, sum: { rating: 0, price: 0, season: 0, marketing: 0, members: 0 } });
+export const freshBooks = (): Books => ({
+  due: { wages: 0, upkeep: 0, research: 0, marketing: 0, interest: 0 }, mood: 50, learning: 0, moodSum: 0, moodDays: 0, births: 0, deaths: 0,
+  overdrawn: 0, red: false, warned: -1, grantBase: 0, pull: freshPull(), demand: null, parts: null, announced: [],
+});
+export const booksOf = (s: GameState): Books => (s.books ??= freshBooks());
+
+export const cents = (v: number) => Math.round(v * 100) / 100;
+export const dollars = (v: number) => {
+  const a = Math.abs(v), t = a < 100 && Math.round(a * 100) % 100 ? a.toFixed(2) : Math.round(a).toString().replace(/\B(?=(\d{3})+$)/g, ',');
+  return `${v < 0 ? '-' : ''}$${t}`;
+};
+export const MESSAGE_CAP = 160;
+export const UNDO_CAP = 60;
+
+/** Everything one construction command changed, enough to put it back exactly. */
+export interface Edit {
+  key: LedgerKey; booked: number; moved: number;   // what the ledger saw, and what the balance did
+  revBefore: number; revAfter: number; nextId: number; messages: number; escapes: number;
+  bytes: { a: Uint8Array; i: number; was: number }[];
+  log: (() => void)[];                             // puts props and buildings back, newest last
+  exhibits: Exhibit[];                             // copies from before
+  closed: Exhibit[];                               // the ones among them this edit did away with
+  animals: Map<number, Animal>; assigned: Map<number, number[]>;
+  touched: Touched;
+}
+/** What needs refreshing after a change. */
+export interface Touched { ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
+export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Set(), edges: new Set(), tiles: new Set(), gates: new Set(), propsIn: [], propsOut: [], buildingsIn: [], buildingsOut: [] });
+
+type Handler = (e: never) => void;
+export interface Engine {
+  apply(c: SimCore, cmd: Command): Outcome; preview(c: SimCore, cmd: Command): Outcome; undo(c: SimCore): Outcome; step(c: SimCore): void;
+}
+
+export class SimCore implements Sim {
+  d: DerivedCore;
+  /** While a scenario lays out its zoo: no prices, no research gates, no land limits, nothing to undo. */
+  free = false;
+  undos: Edit[] = [];
+  /** Counts everything that happens other than construction, so undo knows whether time has moved on. */
+  rev = 0;
+  readonly nodes = new Map(RESEARCH.map(r => [r.id, r]));
+  private handlers = new Map<string, Set<Handler>>();
+  private done = new Set<string>(); private doneCount = -1;
+
+  constructor(public state: GameState, public scenario: ScenarioDef, private engine: Engine) { this.d = derive(state); }
+
+  step(): void { this.engine.step(this); }
+  apply(cmd: Command): Outcome { return this.engine.apply(this, cmd); }
+  preview(cmd: Command): Outcome { return this.engine.preview(this, cmd); }
+  undo(): Outcome { return this.engine.undo(this); }
+  canUndo(): boolean { return this.undos.length > 0; }
+
+  hasResearch(node: string): boolean {
+    const list = this.state.research.done;
+    if (list.length !== this.doneCount) { this.done = new Set(list); this.doneCount = list.length; }
+    return this.done.has(node);
+  }
+  unlocked(u: Unlockable): boolean { return !u.research || this.free || this.hasResearch(u.research); }
+  /** Whether the zoo may keep a species at all. Whether it can pay is left to preview. */
+  canBuy(species: SpeciesId): { ok: boolean; reason?: string } {
+    const def = SPECIES[species];
+    if (!def) return { ok: false, reason: 'No dealer has heard of that animal.' };
+    if (this.free) return { ok: true };
+    if (this.scenario.only && !this.scenario.only.includes(species)) return { ok: false, reason: `The board will not have ${manyOf(def)} here.` };
+    if (!this.unlocked(def)) return { ok: false, reason: `Needs research: ${this.nodes.get(def.research!)?.name ?? def.research}.` };
+    if (def.group === 'prehistoric') {
+      const have = Math.floor(this.state.fossils[species] ?? 0);
+      if (have < 100) return { ok: false, reason: have ? `The specimen is ${have}% complete. It needs to be whole.` : 'Nobody has found one yet. Send an expedition.' };
+    }
+    return { ok: true };
+  }
+
+  on<K extends keyof SimEvents>(k: K, cb: (e: SimEvents[K]) => void): () => void {
+    let set = this.handlers.get(k);
+    if (!set) this.handlers.set(k, set = new Set());
+    set.add(cb as Handler);
+    return () => { set.delete(cb as Handler); };
+  }
+  emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]): void {
+    const set = this.handlers.get(k);
+    if (set?.size) for (const cb of [...set]) (cb as (e: SimEvents[K]) => void)(e);
+  }
+  book(key: LedgerKey, amount: number, x?: number, y?: number): void {
+    if (!Number.isFinite(amount)) throw new Error(`Bad amount booked under ${key}: ${amount}`);
+    const v = cents(amount), s = this.state;
+    if (!v) return;
+    const total = cents((s.ledger[key] ?? 0) + v);
+    if (total) s.ledger[key] = total; else delete s.ledger[key];
+    // With an unlimited purse the ledger still shows what things cost, but only income moves the balance.
+    if (v > 0 || !s.freeBuild) s.money = cents(s.money + v);
+    this.emit('money', { delta: v, key, x, y });
+  }
+  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref): void {
+    const m: Message = { id: this.id(), tick: this.state.tick, tone, text };
+    if (at) m.at = at;
+    if (ref) m.ref = ref;
+    this.state.messages.push(m);
+    this.emit('message', m);
+  }
+  id(): number { return this.state.nextId++; }
+
+  /** What a purchase is short by, as a sentence, or undefined when it can be paid. */
+  shortBy(cost: number): string | undefined {
+    if (this.free || this.state.freeBuild || cost <= 0 || cost <= this.state.money) return undefined;
+    return `Needs ${dollars(Math.ceil(cost - this.state.money))} more.`;
+  }
+}

@@ -1,0 +1,34 @@
+// What the parts of the interface know about each other.
+import type { Sim, Ref, Command, Outcome, OverlayId, View } from '../core/types.ts';
+import type { Game, Sfx } from '../core/game.ts';
+import type { Prefs } from './prefs.ts';
+import type { Tools } from './tools.ts';
+
+export type Category = 'barriers' | 'ground' | 'paths' | 'plants' | 'buildings' | 'animals' | 'staff' | 'clear';
+export type BookTab = 'reports' | 'research' | 'species' | 'expeditions' | 'zoo' | 'messages';
+export type Tone = 'good' | 'bad' | 'info';
+export type PortraitKind = Parameters<View['portrait']>[0];
+export interface Question { title: string; body: string; yes: string; no?: string; danger?: boolean }
+export interface App {
+  game: Game; root: HTMLElement; prefs: Prefs; tools: Tools;
+  /** The running zoo. Only in-play panels call this. */
+  sim(): Sim;
+  playing(): boolean;
+  sfx(s: Sfx, opts?: { species?: string }): void;
+  toast(text: string, tone?: Tone, go?: () => void, ms?: number): void;
+  ask(q: Question): Promise<boolean>;
+  /** Apply a command, make the right noise, and say why if it is refused. */
+  run(cmd: Command, sfx?: Sfx): Outcome;
+  selected(): Ref | null; select(ref: Ref | null, tab?: string): void;
+  /** Select and bring into view. */
+  show(ref: Ref): void;
+  go(x: number, y: number): void;
+  follow(ref: Ref | null): void; following(): Ref | null;
+  book(tab: BookTab | null, arg?: string): void; bookOpen(): BookTab | null;
+  dock(cat: Category | null, item?: string): void; dockOpen(): Category | null;
+  overlay(): OverlayId; setOverlay(o: OverlayId): void;
+  portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
+  menu(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
+  prefsChanged(): void;
+  touch(): boolean;
+}

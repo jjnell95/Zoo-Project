@@ -1,0 +1,88 @@
+// Small paper effects: dust when something is built, hearts, confetti, sleep marks and the odd escaped balloon.
+// One instanced mesh per shape, a fixed number of pieces each, no allocation while running.
+import * as THREE from 'three';
+import type { Sim } from '../core/types.ts';
+import { groundY, lerp } from '../core/grid.ts';
+import { BUILDINGS } from '../content/buildings.ts';
+import { SPECIES } from '../content/species.ts';
+import { Kit, PAL } from './kit.ts';
+import { itemModel } from './models.ts';
+import type { Rig } from './view-camera.ts';
+
+type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon';
+const CAP: Record<Kind, number> = { puff: 140, heart: 40, bit: 160, zed: 60, balloon: 8 };
+interface Piece { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; spin: number; turn: number; delay: number }
+const heart = () => new Kit().slab([[0, -0.5], [0.46, 0.02], [0.44, 0.32], [0.24, 0.44], [0, 0.24], [-0.24, 0.44], [-0.44, 0.32], [-0.46, 0.02]], 0.14, PAL.flamingo).build();
+const zed = () => new Kit().slab([[-0.36, 0.42], [0.36, 0.42], [0.36, 0.24], [-0.06, -0.24], [0.36, -0.24], [0.36, -0.42], [-0.36, -0.42], [-0.36, -0.24], [0.06, 0.24], [-0.36, 0.24]], 0.12, PAL.chalk).build();
+const bit = () => new Kit().sheet([[[-0.5, 0, -0.3], [0.5, 0, -0.3], [0.5, 0, 0.3], [-0.5, 0, 0.3]]], PAL.chalk).build();
+const puff = () => new Kit().ball(0.5, PAL.bone, { detail: 0 }).build();
+const CONFETTI = [PAL.flamingo, PAL.citron, PAL.lagoon, PAL.chalk, PAL.sky].map(c => new THREE.Color(c)), BALLOONS = [PAL.flamingo, PAL.citron, PAL.sky, PAL.chalk].map(c => new THREE.Color(c));
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+export class Effects {
+  private readonly sets = {} as Record<Kind, { mesh: THREE.InstancedMesh; live: Piece[]; free: Piece[]; tint: THREE.Color[] }>;
+  private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly marks = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private clock = 0; private nextBalloon = 12; private readonly m = new THREE.Matrix4(); private readonly q = new THREE.Quaternion(); private readonly e = new THREE.Euler(); private readonly p = new THREE.Vector3(); private readonly s = new THREE.Vector3();
+  /** Fewer, stiller effects for people who ask for less motion. */
+  calm = false;
+  constructor(private scene: THREE.Object3D) {
+    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, heart, bit, zed, balloon: () => itemModel('balloon').clone() };
+    for (const k of Object.keys(CAP) as Kind[]) {
+      const g = make[k](); if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      const mesh = new THREE.InstancedMesh(g, k === 'heart' || k === 'zed' ? this.marks : this.mat, CAP[k]); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
+      mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.castShadow = k === 'balloon'; scene.add(mesh);
+      this.sets[k] = { mesh, live: [], free: [], tint: [] };
+    }
+  }
+  private emit(k: Kind, x: number, y: number, z: number, o: Partial<Piece> & { color?: THREE.Color } = {}): void {
+    const s = this.sets[k]; if (s.live.length >= CAP[k]) return; const p = s.free.pop() ?? ({} as Piece);
+    p.x = x; p.y = y; p.z = z; p.vx = o.vx ?? 0; p.vy = o.vy ?? 0; p.vz = o.vz ?? 0; p.age = 0; p.life = o.life ?? 1; p.size = o.size ?? 0.1; p.spin = o.spin ?? 0; p.turn = o.turn ?? 0; p.delay = o.delay ?? 0; s.live.push(p); s.tint.push(o.color ?? CONFETTI[3]);
+  }
+  /** Dust kicked up round a footprint. */
+  dust(x: number, y: number, z: number, w: number, d: number): void {
+    if (this.calm) return; const n = Math.min(12, 4 + Math.round((w + d) * 1.4));
+    for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + rnd(-0.3, 0.3), c = Math.cos(a), s = Math.sin(a); this.emit('puff', x + c * w * 0.45, y + 0.05, z + s * d * 0.45, { vx: c * rnd(0.25, 0.6), vz: s * rnd(0.25, 0.6), vy: rnd(0.2, 0.55), life: rnd(0.4, 0.75), size: rnd(0.09, 0.18), spin: rnd(-2, 2), delay: rnd(0, 0.06) }); }
+  }
+  confetti(x: number, y: number, z: number): void {
+    if (this.calm) { this.emit('heart', x, y + 0.7, z, { life: 2.2, size: 0.2 }); return; }
+    for (let i = 0; i < 46; i++) { const a = rnd(0, 6.283), f = rnd(0.2, 1.1); this.emit('bit', x, y + 0.5, z, { vx: Math.cos(a) * f, vz: Math.sin(a) * f, vy: rnd(1.4, 2.9), life: rnd(1.6, 2.6), size: rnd(0.05, 0.09), spin: rnd(-9, 9), turn: rnd(0, 6), delay: rnd(0, 0.12), color: CONFETTI[i % CONFETTI.length] }); }
+  }
+  /** Marks over animals and the balloon cart. Runs a few times a second and only for what is in view. */
+  private watch(sim: Sim, alpha: number, rig: Rig): void {
+    const w = sim.state.world, far = rig.span > 44, near = (x: number, y: number) => { const dx = x - rig.x, dy = y - rig.y, u = dx * rig.right.x + dy * rig.right.z, v = (dx * rig.up.x + dy * rig.up.z); return Math.abs(u) < rig.span * 0.55 && Math.abs(v) < rig.span / rig.aspect * 0.6; };
+    if (!far) for (const a of sim.state.animals) {
+      if (a.act !== 'court' && a.act !== 'sleep') continue; if (Math.random() > (a.act === 'court' ? 0.36 : 0.24)) continue;
+      const x = lerp(a.px, a.x, alpha), z = lerp(a.py, a.y, alpha); if (!near(x, z)) continue; const size = SPECIES[a.species]?.size ?? 0.7, y = groundY(w, x, z) + lerp(a.pz, a.z, alpha) + Math.min(1.5, 0.28 + size * (a.act === 'sleep' ? 0.35 : 0.62));
+      if (a.act === 'court') this.emit('heart', x + rnd(-0.12, 0.12), y, z + rnd(-0.12, 0.12), { vy: this.calm ? 0 : 0.34, life: 1.7, size: rnd(0.13, 0.19), turn: rnd(0, 6) });
+      else this.emit('zed', x, y, z, { vy: this.calm ? 0 : 0.24, vx: this.calm ? 0 : rig.right.x * 0.1, vz: this.calm ? 0 : rig.right.z * 0.1, life: 2, size: rnd(0.1, 0.17), turn: rnd(0, 6) });
+    }
+    if (this.calm || (this.nextBalloon -= 0.25) > 0) return; this.nextBalloon = rnd(18, 45);
+    const carts = sim.state.buildings.filter(b => b.def === 'balloon_cart' && b.open), kids = sim.state.guests.filter(g => g.carry === 'balloon');
+    const from = kids.length && Math.random() < 0.6 ? kids[Math.floor(Math.random() * kids.length)] : null, cart = carts[Math.floor(Math.random() * carts.length)];
+    const at = from ? { x: from.x, y: from.y } : cart ? { x: cart.x + 0.5, y: cart.y + 0.5 } : null; if (!at) return;
+    this.emit('balloon', at.x, groundY(w, at.x, at.y) + (cart && !from ? BUILDINGS.balloon_cart.height * 0.8 : 0.45), at.y, { vy: 0.62, vx: 0.13, vz: 0.05, life: 14, size: 1, turn: rnd(0, 6), color: BALLOONS[Math.floor(Math.random() * BALLOONS.length)] });
+  }
+  frame(sim: Sim, alpha: number, dt: number, rig: Rig, running: boolean): void {
+    if (running && (this.clock += dt) > 0.25) { this.clock = 0; this.watch(sim, alpha, rig); }
+    const face = Math.atan2(rig.toEye.x, rig.toEye.z), big = Math.min(2.2, Math.max(1, rig.span / 22));
+    for (const k of Object.keys(CAP) as Kind[]) {
+      const s = this.sets[k]; if (!s.live.length) { s.mesh.visible = false; continue; } let n = 0;
+      for (let i = 0; i < s.live.length; i++) {
+        const p = s.live[i], c = s.tint[i]; if (p.delay > 0) p.delay -= dt; else p.age += dt;
+        if (p.age >= p.life) { s.free.push(p); const last = s.live.length - 1; s.live[i] = s.live[last]; s.tint[i] = s.tint[last]; s.live.pop(); s.tint.pop(); i--; continue; }
+        if (p.delay > 0) continue; const t = p.age / p.life; p.turn += p.spin * dt; let size = p.size, sx = 1, sy = 1;
+        if (k === 'puff') { p.vx *= 1 - 3.2 * dt; p.vz *= 1 - 3.2 * dt; p.vy *= 1 - 2.4 * dt; size *= Math.sin(Math.min(1, t * 1.15 + 0.18) * Math.PI) * 1.3; }
+        else if (k === 'bit') { p.vy = Math.max(-0.75, p.vy - 4.6 * dt); p.vx *= 1 - 1.3 * dt; p.vz *= 1 - 1.3 * dt; if (t > 0.85) size *= (1 - t) / 0.15; }
+        else if (k === 'balloon') { size *= Math.min(1, t * 20) * (t > 0.92 ? (1 - t) / 0.08 : 1); }
+        else { const pop = Math.min(1, t * 7), out = t > 0.75 ? (1 - t) / 0.25 : 1; size *= big * pop * out; if (k === 'heart' && !this.calm) sx = sy = 1 + Math.sin(p.age * 9) * 0.06; }
+        const sway = k === 'balloon' ? 0.22 : k === 'puff' || k === 'bit' || this.calm ? 0 : 0.05;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const wob = Math.sin(p.age * (k === 'balloon' ? 0.9 : 2.6) + p.turn) * sway;
+        if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit') this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
+        this.m.compose(this.p.set(p.x + rig.right.x * wob, p.y, p.z + rig.right.z * wob), this.q.setFromEuler(this.e), this.s.set(size * sx, size * sy, size)); s.mesh.setMatrixAt(n, this.m); s.mesh.setColorAt(n, c); n++;
+      }
+      s.mesh.count = n; s.mesh.visible = n > 0; if (n) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; }
+    }
+  }
+  dispose(): void { for (const s of Object.values(this.sets)) { this.scene.remove(s.mesh); s.mesh.dispose(); s.mesh.geometry.dispose(); } this.mat.dispose(); this.marks.dispose(); }
+}

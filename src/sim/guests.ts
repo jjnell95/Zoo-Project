@@ -1,5 +1,832 @@
-import type { Sim, GuestGroup } from '../core/types.ts';
-export function tickGuests(_s: Sim): void {}
-export function spawnGroup(_s: Sim): GuestGroup | null { return null; }
+// Visitors. Each party walks, looks, eats, tires and talks with one mind.
+import type { Animal, Exhibit, GuestGroup, GuestKind, GuestMember, LedgerKey, Sim, SpeciesId } from '../core/types.ts';
+import { TICKS_PER_DAY } from '../core/types.ts';
+import { BUILDINGS, PATH_IDS, PATHS, SPECIES, SPECIES_IDS } from '../content/index.ts';
+import { angDiff, clamp, dist, footprint, idx, inside, tx, ty } from '../core/grid.ts';
+import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
+import { isAdult } from './animals.ts';
+import { arrivalRate, fairPrice, season } from './economy.ts';
+import { sightings } from './exposure.ts';
+import { feel, FOR_GOOD, forgetOpinions, freshVisit, remark, shun, shuns, tallied, type Visit } from './guest-memory.ts';
+import { groupName } from './guest-names.ts';
+import { goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
+import type { Cause } from './guest-thoughts.ts';
+import { entranceTile, FAR, field, nearestPath, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable } from './paths.ts';
+import { groundRoute } from './staff-nav.ts';
+
+const MAX_GROUPS = 170;
+/** With the grounds full, each new party stands for up to this many like it: they pay, eat and count, but one is drawn. */
+const MAX_PARTIES = 12;
+const ARRIVAL_EVERY = 5;                       // ticks between looks at the turnstile
+const WALK = 0.21;                             // tiles per tick on level ground
+const LOOK_EVERY = 11;
+const DETOUR = 7;                              // extra tiles to see something new on the way to something better
+const LINE_REST = 160;                         // ticks before trying a building with a long line again
+const PER_SPOT = 5;                            // parties that fit on one tile at the rail
+const LAST_CALL = 1300;                        // ticks after which anybody is asked to go home
+const TOO_LONG = 2600;                         // and after which a stranded party is walked out by a keeper
+const NEEDS = ['bladder', 'thirst', 'hunger', 'energy'] as const;
+type Need = typeof NEEDS[number];
+const ACT_ON: Record<Need, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 40 };
+const UNMET: Record<Need, Cause> = { bladder: 'restroom', thirst: 'thirsty', hunger: 'hungry', energy: 'nobench' };
+const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
+const FAR_ENOUGH = 80;                         // tiles anybody will walk for a sandwich
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+/* ------------------------------------------------------------------ this tick */
+interface Draw { appeal: number; species: SpeciesId[] }
+/** Tallies of who is where, rebuilt each tick, and lookups that only change when something is built. */
+interface Day {
+  tick: number; draws: Map<number, Draw> | null; bound: Map<number, number>; inbound: Set<GuestGroup>; spot: Map<number, number>; loose: Animal[];
+  summer: boolean; winter: boolean; detours: number; out: Set<GuestGroup>;
+  rev: number; walks: number[];
+}
+const days = new WeakMap<Sim, Day>();
+function today(s: Sim): Day {
+  let d = days.get(s);
+  if (!d) days.set(s, d = { tick: -1, draws: null, bound: new Map(), inbound: new Set(), spot: new Map(), loose: [], summer: false, winter: false, detours: 0, out: new Set(), rev: -1, walks: [] });
+  if (d.tick === s.state.tick) return d;
+  d.tick = s.state.tick; d.draws = null; d.detours = 0; d.out.clear();
+  d.bound.clear(); d.inbound.clear(); d.spot.clear(); d.loose.length = 0;
+  for (const a of s.state.animals) if (!a.exhibit && a.escaped && a.sedated <= d.tick && SPECIES[a.species].danger >= 1) d.loose.push(a);
+  for (const g of s.state.guests) tally(d, g, 1);
+  const now = season(s);
+  d.summer = now === 'summer'; d.winter = now === 'winter';
+  return d;
+}
+/** `bound` counts everyone headed for or already at an exhibit, and everyone still on the way to a building. */
+function tally(d: Day, g: GuestGroup, by: 1 | -1): void {
+  if (g.goal.type === 'building') {
+    if (by > 0 ? g.state !== 'walk' || d.inbound.has(g) : !d.inbound.delete(g)) return;
+    if (by > 0) d.inbound.add(g);
+  } else if (g.goal.type !== 'exhibit') return;
+  d.bound.set(g.goal.id, (d.bound.get(g.goal.id) ?? 0) + by);
+  if (g.goal.type === 'exhibit') d.spot.set(g.goal.tile, (d.spot.get(g.goal.tile) ?? 0) + by);
+}
+function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number, tile: number): void {
+  const d = today(s);
+  tally(d, g, -1);
+  g.goal = { type, id, tile };
+  tally(d, g, 1);
+}
+/** What each exhibit has to offer, from the outside. */
+function draws(s: Sim): Map<number, Draw> {
+  const d = today(s);
+  if (d.draws) return d.draws;
+  const m = d.draws = new Map<number, Draw>();
+  for (const a of s.state.animals) {
+    if (!a.exhibit) continue;
+    let r = m.get(a.exhibit);
+    if (!r) m.set(a.exhibit, r = { appeal: 0, species: [] });
+    const def = SPECIES[a.species], young = !isAdult(s, a), pull = Math.min(120, def.popularity * (young ? 1 + (def.babyAppeal - 1) * 0.5 : 1));
+    if (!r.species.includes(a.species)) { r.species.push(a.species); r.appeal = Math.max(r.appeal, pull) + 0.22 * Math.min(r.appeal, pull); }
+    else if (pull > r.appeal) r.appeal = pull;
+  }
+  return m;
+}
+const spots = viewSpotInfo;
+const lookoutOpen = (s: Sim, p: ViewSpot) => p.via !== 0 && !!s.d.byId.building(p.via)?.open;
+const worth = (s: Sim, p: ViewSpot) => (lookoutOpen(s, p) ? p.quality : p.plain);
+
+/* ------------------------------------------------------------------ arriving */
+/** Middle of the front gate, where parties appear and vanish. */
+function gatePoint(s: Sim): { x: number; y: number } {
+  const e = s.state.entrance, b = s.state.buildings.find(x => BUILDINGS[x.def].role === 'entrance');
+  if (b) {
+    const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), x = b.x + fw / 2, y = b.y + fd / 2;
+    if (dist(x, y, e.x + 0.5, e.y + 0.5) < 5) return { x, y };
+  }
+  return { x: Math.floor(e.x) + 0.5, y: Math.floor(e.y) + 0.5 };
+}
+function party(s: Sim): GuestMember[] {
+  const r = s.state, roll = rand(r), out: GuestKind[] = [];
+  const add = (k: GuestKind, n: number) => { for (let i = 0; i < n; i++) out.push(k); };
+  if (roll < 0.1) add('adult', 1);
+  else if (roll < 0.33) add('adult', 2);
+  else if (roll < 0.44) add('senior', randInt(r, 1, 2));
+  else if (roll < 0.79) { add('adult', chance(r, 0.7) ? 2 : 1); add('child', randInt(r, 1, 3)); }
+  else if (roll < 0.91) { add('senior', randInt(r, 1, 2)); add('child', randInt(r, 1, 3)); }
+  else add('adult', randInt(r, 3, 5));
+  return out.map(kind => ({ kind, look: Math.floor(rand(r) * 1e9) }));
+}
+/** Two favourites. Half the time the zoo's own animals are the reason they came. */
+function favourites(s: Sim): SpeciesId[] {
+  const out: SpeciesId[] = [], a = s.state.animals;
+  while (out.length < 2) {
+    let best: SpeciesId = a.length && chance(s.state, 0.5) ? pick(s.state, a).species : pick(s.state, SPECIES_IDS);
+    const other = pick(s.state, SPECIES_IDS);
+    if (!a.length && SPECIES[other].popularity > SPECIES[best].popularity) best = other;
+    if (!out.includes(best)) out.push(best);
+    else if (chance(s.state, 0.4)) break;
+  }
+  return out;
+}
+
+export function spawnGroup(s: Sim): GuestGroup | null {
+  const st = s.state, gate = entranceTile(s);
+  if (st.guests.length >= MAX_GROUPS || !walkable(s, gate)) return null;
+  const members = party(s), from = gatePoint(s), x = from.x + (rand(st) - 0.5) * 0.7, y = from.y;
+  let money = 0;
+  for (const m of members) money += m.kind === 'child' ? 0.3 + rand(st) * 0.9 : m.kind === 'senior' ? 2.6 + rand(st) * 4 : 3 + rand(st) * 5.5;
+  const g: GuestGroup = {
+    id: s.id(), name: groupName(st, members), members, x, y, px: x, py: y, heading: Math.atan2(st.entrance.y + 0.5 - y, st.entrance.x + 0.5 - x),
+    state: 'arrive', until: 0, goal: { type: 'none', id: 0, tile: gate }, path: [gate],
+    hunger: 48 + rand(st) * 50, thirst: 48 + rand(st) * 50, bladder: 52 + rand(st) * 46, energy: 80 + rand(st) * 20, mood: 56 + rand(st) * 14, learning: rand(st) * 8,
+    money: cents(money), spent: 0, loves: favourites(s), seen: [], visited: [], thought: '', thoughtTone: 0, carry: 'none', arrived: st.tick,
+  };
+  g.visit = freshVisit(s, g, gate);
+  st.guests.push(g);
+  return g;
+}
+
+/** Turnstile arithmetic: fractions of a party accumulate, and nobody is lost when the grounds are full. */
+function arrivals(s: Sim): void {
+  const st = s.state;
+  if (st.tick % ARRIVAL_EVERY) return;
+  let due = Math.min(40, (st.arrivals ?? 0) + arrivalRate(s) * ARRIVAL_EVERY / TICKS_PER_DAY);
+  while (due > 0 && chance(st, Math.min(1, due))) {
+    const g = spawnGroup(s);
+    if (!g) break;
+    const full = st.guests.length >= MAX_GROUPS;
+    g.visit!.parties = full ? clamp(Math.round(due), 1, MAX_PARTIES) : 1;
+    due -= g.visit!.parties;
+  }
+  st.arrivals = due;
+}
+
+/** At the turnstile: pay, grumble and pay, or go home. */
+function atGate(s: Sim, g: GuestGroup, v: Visit): void {
+  const st = s.state, price = st.admission, fair = Math.max(0.25, fairPrice(s)), ratio = price / fair, bill = cents(price * g.members.length);
+  // Attendance already falls as the price climbs. These are the ones who come to see for themselves.
+  if (ratio > 1.3 + 1.4 * hash2(g.id, 3) || bill > g.money * 0.92) {
+    g.mood = Math.min(g.mood, 34);
+    remark(s, g, v, 'gate_no', { price }, 0, true);
+    goHome(s, g, v);
+    return;
+  }
+  const w = v.parties;
+  g.money = cents(g.money - bill); g.spent = cents(g.spent + bill);
+  s.book('admissions', bill * w, g.x, g.y);
+  st.counters.guestsTotal += g.members.length * w; st.counters.guestsThisMonth += g.members.length * w;
+  if (ratio > 1.12) { feel(g, -16 * Math.min(1.5, ratio - 1)); if (chance(st, 0.6)) remark(s, g, v, 'gate_dear', { price }, 4); }
+  else if (ratio < 0.62) { feel(g, 5); if (chance(st, 0.35)) remark(s, g, v, 'gate_fair', { price }); }
+  decide(s, g, v);
+}
+
+/* ------------------------------------------------------------------ walking */
+/** Point to walk through on a tile: a little right of centre, so two parties can pass. */
+function lane(s: Sim, g: GuestGroup, v: Visit, tile: number, next: number): [number, number] {
+  const w = s.state.world.w, x = tile % w, y = (tile / w) | 0;
+  if (v.off) return [x + 0.5, y + 0.5];
+  const off = 0.03 + 0.29 * hash2(g.id, 17);
+  let ox = 0, oy = 0;
+  const dx = x - v.at % w, dy = y - ((v.at / w) | 0);
+  if (Math.abs(dx) + Math.abs(dy) === 1) { ox -= dy * off; oy += dx * off; }
+  if (next >= 0) {
+    const nx = next % w - x, ny = ((next / w) | 0) - y;
+    if (nx !== dx || ny !== dy) { ox -= ny * off; oy += nx * off; }
+  }
+  return [x + 0.5 + clamp(ox, -0.36, 0.36), y + 0.5 + clamp(oy, -0.36, 0.36)];
+}
+const pace = (g: GuestGroup) => {
+  let p = 1;
+  for (const m of g.members) p = Math.min(p, m.kind === 'senior' ? 0.8 : m.kind === 'child' ? 0.92 : 1.06);
+  return p * (0.92 + 0.16 * hash2(g.id, 29));
+};
+function face(g: GuestGroup, x: number, y: number, rate = 0.4): void {
+  const dx = x - g.x, dy = y - g.y;
+  if (dx * dx + dy * dy < 1e-6) return;
+  g.heading += angDiff(g.heading, Math.atan2(dy, dx)) * rate;
+  if (g.heading > Math.PI) g.heading -= Math.PI * 2; else if (g.heading < -Math.PI) g.heading += Math.PI * 2;
+}
+/** Take this tick's steps. 'there' once nothing is left to walk, 'cut' when the path ahead has gone. */
+function advance(s: Sim, g: GuestGroup, v: Visit, speed: number): 'going' | 'there' | 'cut' {
+  let left = speed;
+  for (let hops = 0; hops < 6; hops++) {
+    let x: number, y: number, tile = -1;
+    if (g.path.length) {
+      tile = g.path[0];
+      if (!v.off && tile !== v.at && !stepOpen(s, v.at, tile)) return 'cut';
+      const w = s.state.world.w, last = g.path.length === 1 && v.sx >= 0 && Math.floor(v.sx) === tile % w && Math.floor(v.sy) === ((tile / w) | 0);
+      if (last) { x = v.sx; y = v.sy; } else [x, y] = lane(s, g, v, tile, g.path.length > 1 ? g.path[1] : -1);
+    } else if (v.sx >= 0) { x = v.sx; y = v.sy; } else return 'there';
+    const dx = x - g.x, dy = y - g.y, d = Math.sqrt(dx * dx + dy * dy);
+    if (d > left) { face(g, x, y); g.x += dx / d * left; g.y += dy / d * left; return 'going'; }
+    g.x = x; g.y = y; left -= d;
+    if (tile >= 0) { g.path.shift(); onTile(s, g, v, tile); }
+    else return 'there';
+    if (!g.path.length && v.sx < 0) return 'there';
+  }
+  return 'going';
+}
+/** What a new tile brings: scenery, litter, a bin for the wrapper. */
+function onTile(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
+  const w = s.state.world;
+  if (w.path[tile]) v.at = tile;
+  const pretty = s.d.scenery[tile], mess = w.litter[tile];
+  if (pretty > 3) {
+    feel(g, Math.min(0.3, pretty * 0.02)); v.plain = 0;
+    if (pretty > 6 && chance(s.state, 0.02)) { remark(s, g, v, 'scenery'); v.pause = s.state.tick + randInt(s.state, 6, 14); }
+  } else if (pretty < 0.6 && !mess && ++v.plain > 34) { v.plain = 0; feel(g, -1.5); if (chance(s.state, 0.3)) remark(s, g, v, 'bare', {}, 2); }
+  if (mess > 45) { feel(g, -0.5 * mess / 255); if (mess > 90 && chance(s.state, 0.05)) remark(s, g, v, 'litter', {}, 5); }
+  if (v.snack && s.state.tick >= v.snack) tidy(s, g, v, tile);
+}
+/** Done eating. Into a bin if one is near and has room, otherwise some people hold on to it and some do not. */
+function tidy(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
+  const w = s.state.world, x = tx(w, tile), y = ty(w, tile);
+  let full = false;
+  for (const { b, def } of services(s).bins) {
+    if (dist(b.x, b.y, x, y) > (def.radius ?? 3)) continue;
+    if (b.litterLoad >= 100) { full = true; continue; }
+    b.litterLoad = Math.min(100, b.litterLoad + 1.1 * g.members.length * v.parties);
+    b.used += g.members.length * v.parties;
+    done();
+    return;
+  }
+  if (full && chance(s.state, 0.3)) remark(s, g, v, 'fullbin', {}, 3);
+  if (s.state.tick < v.snack + 90 && !chance(s.state, 0.07)) return;
+  if (w.path[tile]) w.litter[tile] = Math.min(255, w.litter[tile] + 12 + 9 * g.members.length * Math.min(2, v.parties));
+  done();
+  function done() { v.snack = 0; if (g.carry === 'food') g.carry = 'none'; }
+}
+
+/** Set out along the path. False when there is no way there. */
+function walkTo(s: Sim, g: GuestGroup, v: Visit, tile: number, state: 'walk' | 'wander' | 'leave' | 'flee'): boolean {
+  const way = route(s, v.at, tile);
+  if (!way) return false;
+  // Step back out of whatever they are standing in before following the path.
+  if (Math.floor(g.x) !== tx(s.state.world, v.at) || Math.floor(g.y) !== ty(s.state.world, v.at)) way.unshift(v.at);
+  g.path = way; g.state = state; g.until = 0;
+  v.off = false; v.sx = v.sy = -1;
+  return true;
+}
+/** The path underfoot is gone. Cross the grass to the nearest piece that leads somewhere. */
+function crossGrass(s: Sim, g: GuestGroup, v: Visit): void {
+  const w = s.state.world, d = today(s), gate = entranceTile(s), home = g.state === 'leave';
+  aim(s, g, 'none', 0, v.at); v.sx = v.sy = -1; v.via = 0; v.line = 0; g.path = [];
+  g.state = home ? 'leave' : 'wander'; g.until = d.tick + randInt(s.state, 20, 45);
+  // Long looks across open ground are dear, so only a couple of parties work it out each tick. The rest stand and wait.
+  if (d.detours >= 2) { g.until = d.tick + 1; return; }
+  d.detours++;
+  const here = idx(w, clamp(Math.floor(g.x), 0, w.w - 1), clamp(Math.floor(g.y), 0, w.h - 1));
+  const near = nearestPath(s, g.x, g.y, 12), to = near >= 0 && pathDistance(s, near, gate) < Infinity ? near : walkable(s, gate) ? gate : -1;
+  // Fenced in by a new yard? A keeper opens the gate for them.
+  const way = to < 0 ? null : groundRoute(s, here, to, s.d.exhibitAt[here] !== 0);
+  if (!way) return;
+  v.off = true; g.path = way.length ? way : [to];
+  if (to === gate && way.length > 3) remark(s, g, v, 'stranded', {}, 6);
+}
+
+/* ------------------------------------------------------------------ making up their mind */
+const kids = (g: GuestGroup) => { let n = 0; for (const m of g.members) if (m.kind === 'child') n++; return n; };
+
+function decide(s: Sim, g: GuestGroup, v: Visit): void {
+  const st = s.state, now = st.tick;
+  v.via = 0; v.line = 0;
+  if (!walkable(s, v.at) || pathDistance(s, v.at, entranceTile(s)) === Infinity) { crossGrass(s, g, v); return; }
+  aim(s, g, 'none', 0, v.at);
+  if (g.mood < 15) { farewell(s, g, v, 'bye_bad'); return; }
+  if (now - g.arrived > LAST_CALL) { farewell(s, g, v, 'bye_done'); return; }
+
+  // Bodies first, the most pressing need before the others.
+  const wants = NEEDS.filter(n => g[n] < ACT_ON[n]).sort((a, b) => g[a] / ACT_ON[a] - g[b] / ACT_ON[b]);
+  let desperate = false;
+  for (const n of wants) {
+    const found = findService(s, g, v, n);
+    if (found && visitService(s, g, v, found)) return;
+    if (!found) {
+      // Annoying at once, and worse every time it comes up again.
+      feel(g, -(n === 'bladder' ? 8 : 6) * (1.5 - g[n] / ACT_ON[n]));
+      unserved(s, g, v, n);
+      if (g[n] < 9) desperate = true;
+    }
+  }
+  if (g.energy < 14) { farewell(s, g, v, 'bye_tired'); return; }
+  if (desperate && chance(st, 0.5)) { farewell(s, g, v, 'bye_bad'); return; }
+  if (g.money < 0.15 * g.members.length && Math.min(g.hunger, g.thirst) < 32) { farewell(s, g, v, 'bye_broke'); return; }
+
+  const crowded = st.guests.length > MAX_GROUPS * 0.85, over = now > v.plan - (crowded ? 80 : 0);
+  // One last treat on the way out, not a crawl round every counter in the place.
+  if ((over ? now < v.plan + 60 : g.visited.length > 1) && chance(st, over ? 0.6 : 0.3) && treat(s, g, v)) return;
+  if (over) { farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 34 ? 'bye_bad' : 'bye_done'); return; }
+  if (pickExhibit(s, g, v)) return;
+
+  // Nothing new left to see.
+  const stock = s.state.animals.length;
+  if (!stock) { feel(g, -7); remark(s, g, v, 'noanimals', {}, 9); }
+  if (now - g.arrived > 150 || !stock && now - g.arrived > 60) {
+    if (stock && g.seen.length < 4 && now - g.arrived < 330) { feel(g, -5); remark(s, g, v, 'small', {}, 5); }
+    farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 30 ? 'bye_bad' : 'bye_done');
+    return;
+  }
+  stroll(s, g, v);
+}
+
+/** Say why a need goes unmet: nothing of the kind within reach, too dear, or too long a line. */
+function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need): void {
+  const steps = field(s, v.at);
+  let near: Service | null = null, bd = FAR_ENOUGH;
+  for (const c of services(s).list) {
+    if ((c.def.relief?.[need] ?? 0) <= 0 || c.door < 0 || !c.b.open || c.def.role === 'ride' || c.def.role === 'teach') continue;
+    const far = steps[c.door];
+    if (far < bd) { bd = far; near = c; }
+  }
+  const heavy = need === 'bladder' ? 9 : 7;
+  if (!near || near.def.role === 'rest') remark(s, g, v, UNMET[need], {}, heavy);
+  else if (near.b.price > g.money || near.b.price > (near.def.price ?? 0) * 1.15) remark(s, g, v, 'pricey', { building: near.b.def, price: near.b.price }, heavy);
+  else remark(s, g, v, 'line', { building: near.b.def }, heavy);
+}
+/** Best place to deal with a need, or null when there is none worth walking to. */
+function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | null {
+  const d = today(s), steps = field(s, v.at), urgency = 1 - g[need] / 100;
+  let best: Service | null = null, top = 0;
+  for (const c of services(s).list) {
+    const gives = c.def.relief?.[need] ?? 0;
+    if (gives <= 0 || c.door < 0 || !c.b.open || shuns(s, v, c.b.id)) continue;
+    if (c.def.role === 'ride' || c.def.role === 'teach' && need !== 'energy') continue;
+    // Others with the same idea count as if they were already there, apart from those who will be done by then.
+    const cap = c.def.capacity ?? 1, ahead = c.serving.length + c.waiting.length + (d.bound.get(c.b.id) ?? 0);
+    if (ahead >= cap + lineLimit(c)) continue;
+    const far = steps[c.door];
+    if (far > FAR_ENOUGH) continue;
+    const base = c.def.price ?? 0, price = c.b.price;
+    if (price > 0 && price > g.money) continue;
+    let score = Math.min(gives, 100 - g[need]) * (0.6 + urgency) + 45 - far * 1.5 - Math.max(0, ahead - cap + 1) * 7 - (base > 0 ? Math.max(0, price / base - 1) * 24 : 0);
+    if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
+    score += rand(s.state) * 8;
+    if (score > top) { top = score; best = c; }
+  }
+  return best;
+}
+/** Things nobody needs and everybody wants: rides, shops, lessons. */
+function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
+  const n = kids(g), d = today(s), steps = field(s, v.at);
+  let best: Service | null = null, top = 14;
+  for (const c of services(s).list) {
+    const { def, b } = c;
+    if (c.door < 0 || !b.open || shuns(s, v, b.id)) continue;
+    const cap = def.capacity ?? 1, ahead = c.serving.length + c.waiting.length + (d.bound.get(b.id) ?? 0);
+    if (ahead >= cap + lineLimit(c)) continue;
+    let want = 0;
+    if (def.role === 'ride') want = n ? 60 : 24;
+    else if (b.def === 'balloon_cart') want = n && g.carry !== 'balloon' ? 46 : 0;
+    else if (def.role === 'shop') want = (g.visited.length > 2 ? 46 : 14) * g.mood / 70;
+    else if (b.def === 'info_booth') want = g.visited.length < 3 ? 38 : 8;
+    else if (b.def === 'amphitheater') want = s.state.staff.some(p => p.role === 'educator') ? 52 : 6;
+    else if (def.role === 'teach') want = 40;
+    else if (b.def === 'ice_cream_cart') want = d.summer ? 44 : d.winter ? 0 : 24;
+    if (want <= 0 || b.price > g.money) continue;
+    const score = want - steps[c.door] * 1.1 - Math.max(0, ahead - cap + 1) * 6 + rand(s.state) * 12;
+    if (score > top) { top = score; best = c; }
+  }
+  return !!best && visitService(s, g, v, best);
+}
+function visitService(s: Sim, g: GuestGroup, v: Visit, c: Service): boolean {
+  if (!walkTo(s, g, v, c.door, 'walk')) return false;
+  aim(s, g, 'building', c.b.id, c.door);
+  return true;
+}
+
+/** Choose an exhibit by draw, novelty, favourites, distance and how many others had the same idea. Few people walk
+ *  past something new to see something better, so anything worth a stop on the way there usually comes first. */
+function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
+  const d = today(s), have = draws(s), childish = kids(g) > 0, helped = nearBooth(s, g.x, g.y), blur = helped ? 5 : 15, steps = field(s, v.at);
+  const open: { e: Exhibit; tile: number; far: number; fresh: boolean; roomy: boolean }[] = [];
+  let best = -1, top = 7, unreachable: Exhibit | null = null;
+  for (const e of s.state.exhibits) {
+    const r = have.get(e.id), seen = g.visited.includes(e.id), list = spots(s, e.id);
+    let tile = -1, far = FAR;
+    for (const p of list) if (steps[p.tile] < far) { far = steps[p.tile]; tile = p.tile; }
+    if (tile < 0) { if (r && !seen) unreachable = e; continue; }
+    let u = r ? r.appeal : 9;
+    if (r) {
+      if (r.species.some(x => g.loves.includes(x))) u *= childish ? 1.5 : 1.3;
+      if (r.species.every(x => g.seen.includes(x))) u *= 0.6;
+    }
+    if (seen) u *= g.visited[g.visited.length - 1] === e.id ? 0 : 0.14;
+    const room = list.length * 2, over = Math.max(0, (d.bound.get(e.id) ?? 0) - room * 0.4) / Math.max(2, room * 0.4);
+    u /= 1 + over;
+    open.push({ e, tile, far, fresh: !!r && !seen && u > 18, roomy: over < 1 });
+    u += rand(s.state) * blur - far * 1.25;
+    if (u > top) { top = u; best = open.length - 1; }
+  }
+  if (unreachable && chance(s.state, 0.12)) {
+    // A path runs alongside but shows nothing, or no path comes near: different complaints, different cures.
+    const e = unreachable, w = s.state.world;
+    const close = e.tiles.some(t => nearestPath(s, tx(w, t) + 0.5, ty(w, t) + 0.5, 2.5) >= 0);
+    feel(g, -1.5);
+    remark(s, g, v, close ? 'blocked' : 'cutoff', { exhibit: e.id, species: have.get(e.id)?.species[0] }, 4);
+  }
+  if (best < 0) return false;
+  const goal = open[best], onward = field(s, goal.tile);
+  let stop = goal;
+  for (const o of open) if (o.fresh && o.roomy && o.far < stop.far && o.far + onward[o.tile] <= goal.far + DETOUR && chance(s.state, 0.75)) stop = o;
+  return takeSpot(s, g, v, stop.e) || (stop !== goal && takeSpot(s, g, v, goal.e));
+}
+/** Pick a place at the rail: good view, few people, not too far along, and close to where the animals are just now. */
+function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit): boolean {
+  const d = today(s), steps = field(s, v.at), herd = s.d.animalsIn(e.id);
+  let best: ViewSpot | null = null, top = -Infinity;
+  for (const p of spots(s, e.id)) {
+    const q = worth(s, p), n = d.spot.get(p.tile) ?? 0, far = steps[p.tile];
+    if (q <= 0.03 || far === FAR || n >= PER_SPOT + 2) continue;
+    let gap = herd.length ? Infinity : 0;
+    for (const a of herd) gap = Math.min(gap, dist(a.x, a.y, p.x, p.y));
+    const u = q * 46 - n * 11 - far * 0.8 - Math.min(40, Math.max(0, gap - 4) * 8) + rand(s.state) * 9;
+    if (u > top) { top = u; best = p; }
+  }
+  if (!best || !walkTo(s, g, v, best.tile, 'walk')) return false;
+  aim(s, g, 'exhibit', e.id, best.tile);
+  v.via = lookoutOpen(s, best) ? best.via : 0;
+  const taken = new Set<number>();
+  for (const o of s.state.guests) if (o !== g && o.goal.type === 'exhibit' && o.goal.tile === best.tile && o.visit) taken.add(o.visit.slot);
+  v.slot = 0;
+  while (taken.has(v.slot)) v.slot++;
+  [v.sx, v.sy] = standAt(s, best, v);
+  return true;
+}
+const ROW: [number, number][] = [[0, 0.2], [-0.31, 0.24], [0.31, 0.24], [-0.17, -0.16], [0.18, -0.18], [0.02, -0.34], [-0.36, -0.1]];   // [sideways, forward]
+function standAt(s: Sim, p: ViewSpot, v: Visit): [number, number] {
+  const cx = v.via ? p.x : tx(s.state.world, p.tile) + 0.5, cy = v.via ? p.y : ty(s.state.world, p.tile) + 0.5;
+  const dx = p.lookX - cx, dy = p.lookY - cy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, [side, fwd] = ROW[v.slot % ROW.length];
+  return [clamp(cx - uy * side + ux * fwd, Math.floor(cx) + 0.1, Math.floor(cx) + 0.9), clamp(cy + ux * side + uy * fwd, Math.floor(cy) + 0.1, Math.floor(cy) + 0.9)];
+}
+function nearBooth(s: Sim, x: number, y: number): boolean {
+  for (const c of services(s).booths) if (c.b.open && dist(c.b.x + 0.5, c.b.y + 0.5, x, y) <= (c.def.radius ?? 10)) return true;
+  return false;
+}
+function allPaths(s: Sim): number[] {
+  const d = today(s), rev = pathRevision(s);
+  if (d.rev !== rev) { d.rev = rev; d.walks = []; for (let i = 0; i < s.state.world.path.length; i++) if (walkable(s, i)) d.walks.push(i); }
+  return d.walks;
+}
+/** A turn around the grounds with nothing in mind. Prefers somewhere pleasant. */
+function stroll(s: Sim, g: GuestGroup, v: Visit): void {
+  const walks = allPaths(s);
+  let best = -1, top = -Infinity;
+  for (let k = 0; k < 4 && walks.length; k++) {
+    const t = pick(s.state, walks), far = pathDistance(s, v.at, t);
+    if (far > 24 || far < 2) continue;
+    const u = s.d.scenery[t] - far * 0.2;
+    if (u > top) { top = u; best = t; }
+  }
+  if (best < 0) best = openNeighbour(s, v.at, randInt(s.state, 0, 3));
+  if (best < 0 || !walkTo(s, g, v, best, 'wander')) { g.state = 'wander'; g.path = []; v.sx = v.sy = -1; g.until = s.state.tick + 12; return; }
+  aim(s, g, 'none', 0, best);
+}
+
+/* ------------------------------------------------------------------ watching animals */
+function beginView(s: Sim, g: GuestGroup, v: Visit): void {
+  const e = s.d.byId.exhibit(g.goal.id);
+  if (!e) { decide(s, g, v); return; }
+  const r = draws(s).get(e.id), d = today(s);
+  g.state = 'view'; v.best = 0; v.seen = []; v.looked = s.state.tick - LOOK_EVERY + 2;
+  const love = r?.species.some(x => g.loves.includes(x)) ? 18 : 0;
+  g.until = s.state.tick + (r ? 24 + Math.round(Math.min(26, r.appeal * 0.24)) + love + randInt(s.state, 0, 12) : 16);
+  e.viewers += g.members.length * v.parties;
+  if ((d.spot.get(g.goal.tile) ?? 0) > 4) { feel(g, -2); remark(s, g, v, 'packed', { exhibit: e.id }, 4); }
+  const p = spots(s, e.id).find(q => q.tile === g.goal.tile);
+  if (p) face(g, p.lookX, p.lookY, 0.8);
+}
+const NOTICE = 0.13;           // clarity at which an animal counts as seen
+const lineOf = (a: Animal): Cause | null => (a.act === 'eat' ? 'dinner' : a.act === 'play' || a.act === 'enrich' ? 'play' : a.act === 'swim' ? 'swim' : a.act === 'sleep' ? 'asleep' : null);
+
+/** One good look. New faces lift the mood, unhappy ones do the opposite. */
+function look(s: Sim, g: GuestGroup, v: Visit): void {
+  v.looked = s.state.tick;
+  const list = sightings(s, g.x, g.y), e = g.goal.id, helped = nearBooth(s, g.x, g.y) ? 1.3 : 1;
+  let faced = false;
+  for (const { animal: a, clarity } of list) {
+    if (a.exhibit === e && clarity > v.best) v.best = clarity;
+    if (clarity < NOTICE) continue;
+    if (!faced && a.exhibit === e) { faced = true; face(g, a.x, a.y, 0.6); }
+    if (v.seen.includes(a.species)) continue;
+    v.seen.push(a.species);
+    const def = SPECIES[a.species], first = !g.seen.includes(a.species), love = g.loves.includes(a.species), young = !isAdult(s, a), about = { species: a.species, exhibit: a.exhibit };
+    if (first) g.seen.push(a.species);
+    g.learning = Math.min(100, g.learning + (first ? 2.5 + 2.5 * clarity : 0.5) * helped);
+    if (a.act === 'pace') { feel(g, -5); remark(s, g, v, 'pacing', about, 8); continue; }
+    if (a.sick) { feel(g, -3); remark(s, g, v, 'sick', about, 7); continue; }
+    feel(g, (2 + 7.5 * def.popularity / 100) * Math.min(1, 0.25 + clarity) * (first ? 1 : 0.2) * (love ? 1.7 : 1) * (young ? 1 + 0.5 * (def.babyAppeal - 1) : 1));
+    if (!first && !love) continue;
+    const doing = lineOf(a), many = g.seen.length;
+    if (love && first) remark(s, g, v, 'favourite', about, 0, true);
+    else if (young && chance(s.state, 0.6)) remark(s, g, v, 'baby', about);
+    else if (v.via && chance(s.state, 0.6)) remark(s, g, v, s.d.byId.building(v.via)?.def === 'overlook_deck' ? 'deck' : 'blind', about);
+    else if (first && many >= 6 && many % 3 === 0) remark(s, g, v, 'many', { n: many });
+    else if (doing && chance(s.state, 0.5)) remark(s, g, v, doing, about);
+    else if (/^(EN|CR|EW|VU)$/.test(def.status) && chance(s.state, 0.2)) remark(s, g, v, 'rare', about);
+    else if (def.group === 'prehistoric' && first) remark(s, g, v, 'marvel', about);
+    else if (chance(s.state, 0.5)) remark(s, g, v, 'saw', about);
+  }
+}
+function endView(s: Sim, g: GuestGroup, v: Visit): void {
+  const st = s.state, e = s.d.byId.exhibit(g.goal.id), r = draws(s).get(g.goal.id);
+  if (e) {
+    const about = { exhibit: e.id, species: r?.species[0] };
+    if (!g.visited.includes(e.id)) g.visited.push(e.id); else g.visited.push(...g.visited.splice(g.visited.indexOf(e.id), 1));
+    if (!r) { feel(g, -3); remark(s, g, v, 'empty', about, 5); }
+    else if (v.best < NOTICE) {
+      feel(g, -2 - 3 * Math.min(1, r.appeal / 70));
+      remark(s, g, v, whyUnseen(s, g, e), about, 7);
+    } else {
+      if (e.quality > 0 && e.quality < 42) { feel(g, -2.5); if (chance(st, 0.45)) remark(s, g, v, 'cramped', about, 5); }
+      else if (e.quality > 78) { feel(g, 1.5); if (chance(st, 0.2)) remark(s, g, v, 'home', about); }
+      if (g.mood > 52 && chance(st, 0.1 + 0.3 * v.best + (g.learning > 40 ? 0.1 : 0))) donate(s, g, v, e, about);
+    }
+    if (e.dirt > 58) { feel(g, -2.5 * e.dirt / 100); if (chance(st, 0.5)) remark(s, g, v, 'dirty', about, 5); }
+  }
+  decide(s, g, v);
+}
+/** Nobody saw anything. Was it cover, the fence, or plain distance? Each has a different cure. */
+function whyUnseen(s: Sim, g: GuestGroup, e: Exhibit): Cause {
+  const w = s.state.world;
+  let near: Animal | null = null, bd = Infinity;
+  for (const a of s.state.animals) if (a.exhibit === e.id) {
+    if (a.act === 'hide') return 'hiding';
+    const d = dist(a.x, a.y, g.x, g.y);
+    if (d < bd) { bd = d; near = a; }
+  }
+  if (!near) return 'empty';
+  if (s.d.cover[idx(w, clamp(Math.floor(near.x), 0, w.w - 1), clamp(Math.floor(near.y), 0, w.h - 1))] > 0.55) return 'hiding';
+  return sightThrough(s, g.x, g.y, near.x, near.y) < 0.35 ? 'blocked' : 'distant';
+}
+/** Coins in the box by the rail. */
+function donate(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, about: { exhibit: number; species?: SpeciesId }): void {
+  const amount = Math.min(cents(pick(s.state, [0.05, 0.1, 0.25, 0.25, 0.5, 1]) * (g.mood > 80 ? 2 : 1)), cents(g.money * 0.4));
+  if (amount < 0.05) return;
+  const all = cents(amount * v.parties);
+  g.money = cents(g.money - amount); g.spent = cents(g.spent + amount);
+  e.donations = cents(e.donations + all); s.state.counters.donations = cents(s.state.counters.donations + all);
+  s.book('donations', all, g.x, g.y);
+  if (chance(s.state, 0.4)) remark(s, g, v, 'gave', about);
+}
+/** An educator is talking within earshot. Called while the talk goes on. */
+export function hearTalk(s: Sim, g: GuestGroup, staff: string, exhibit: number, skill: number): void {
+  const v = visitOf(s, g);
+  g.learning = Math.min(100, g.learning + 1.6 + 1.6 * skill);
+  feel(g, 0.7 + 0.5 * skill);
+  g.until = Math.max(g.until, s.state.tick + 14);
+  const species = draws(s).get(exhibit)?.species[0];
+  if (species && chance(s.state, 0.12)) remark(s, g, v, 'talk', { staff, species, exhibit });
+}
+
+/* ------------------------------------------------------------------ buying, resting, washing hands */
+const LEDGER: Partial<Record<string, LedgerKey>> = { food: 'food', drink: 'food', ride: 'rides' };
+
+/** How many in the party will pay this price for this. */
+function buyers(s: Sim, g: GuestGroup, c: Service): number {
+  const { def, b } = c, base = def.price ?? 0;
+  if (b.price <= 0) return g.members.length;
+  // Up to the usual price almost everybody buys. At double, hardly anybody does.
+  const ratio = base > 0 ? b.price / base : 1 + b.price * 4, will = clamp(1.95 - ratio * 0.95 + (g.mood - 60) / 250, 0, 1);
+  let n = 0;
+  for (const m of g.members) {
+    const child = m.kind === 'child';
+    let want = 0.95;
+    if (def.role === 'ride') want = child ? 0.95 : m.kind === 'senior' ? 0.2 : 0.4;
+    else if (b.def === 'balloon_cart') want = child ? 0.85 : 0.04;
+    else if (def.role === 'shop') want = (child ? 0.55 : 0.32) * clamp(g.mood / 65, 0.2, 1.3);
+    if (chance(s.state, want * will)) n++;
+  }
+  return Math.min(n, Math.floor(g.money / b.price + 1e-6));
+}
+function reachService(s: Sim, g: GuestGroup, v: Visit): void {
+  const c = services(s).byId.get(g.goal.id);
+  tally(today(s), g, -1);                                  // here now, so no longer on the way
+  if (!c || !c.b.open) { decide(s, g, v); return; }
+  if (c.serving.length < (c.def.capacity ?? 1) && !c.waiting.length) { serve(s, g, v, c); return; }
+  if (c.waiting.length >= lineLimit(c)) {
+    // Somebody else has the bench: try another. A full line is worth a remark.
+    if (c.def.role !== 'rest') { feel(g, -2.5); remark(s, g, v, 'line', { building: c.b.def }, 5); }
+    shun(s, v, c.b.id, LINE_REST);
+    decide(s, g, v);
+    return;
+  }
+  g.state = 'use'; v.line = s.state.tick; c.waiting.push(g);
+  g.until = s.state.tick + 110 + Math.floor(hash2(g.id, 5) * 90);
+  [v.sx, v.sy] = linePoint(s, c, c.waiting.length - 1);
+}
+function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
+  const { b, def } = c, price = b.price, n = buyers(s, g, c);
+  v.line = 0;
+  if (!n) {
+    shun(s, v, b.id, FOR_GOOD);
+    const base = def.price ?? 0;
+    if (price > base * 1.15 && price > 0) { feel(g, -3); remark(s, g, v, 'pricey', { building: b.def, price }, 5); }
+    decide(s, g, v);
+    return;
+  }
+  if (price > 0) {
+    const bill = cents(price * n), take = cents(bill * (def.margin ?? 1) * v.parties);
+    g.money = cents(g.money - bill); g.spent = cents(g.spent + bill);
+    b.income = cents(b.income + take);
+    s.book(LEDGER[def.role] ?? 'shops', take, g.x, g.y);
+    const ratio = def.price ? price / def.price : 1;
+    if (ratio > 1.25) { feel(g, -4 * Math.min(1, ratio - 1)); if (chance(s.state, 0.3)) remark(s, g, v, 'pricey', { building: b.def, price }, 3); }
+    else if (ratio < 0.72 && chance(s.state, 0.25)) remark(s, g, v, 'bargain', { building: b.def, price });
+  }
+  b.used += n * v.parties;
+  v.slot = 0;
+  while (c.serving.some(o => o.visit!.slot === v.slot)) v.slot++;
+  c.serving.push(g);
+  g.state = def.role === 'rest' ? 'rest' : 'use';
+  g.until = s.state.tick + Math.round((def.serveTicks ?? 10) * (0.85 + 0.3 * rand(s.state)));
+  [v.sx, v.sy] = servePoint(s, c, g, v.slot);
+}
+function finishService(s: Sim, g: GuestGroup, v: Visit): void {
+  const c = services(s).byId.get(g.goal.id), st = s.state;
+  if (c) {
+    const { b, def } = c, r = def.relief ?? {}, about = { building: b.def };
+    // The talk is only as good as whoever gives it.
+    const strength = b.def === 'amphitheater' && !st.staff.some(p => p.role === 'educator') ? 0.35 : 1;
+    for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
+    feel(g, (r.mood ?? 0) * strength);
+    if (def.role === 'food' || def.role === 'drink' && !def.onPath) {
+      if (b.def !== 'cafeteria') { v.snack = st.tick + randInt(st, 45, 80); if (g.carry === 'none') g.carry = 'food'; }
+      if (chance(st, 0.35)) remark(s, g, v, def.role === 'food' ? 'meal' : 'drink', about);
+    } else if (def.role === 'drink') { if (chance(st, 0.12)) remark(s, g, v, 'water'); }
+    else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief'); }
+    else if (def.role === 'rest') { if (chance(st, 0.25)) remark(s, g, v, 'bench'); }
+    else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
+    else {
+      shun(s, v, b.id, FOR_GOOD);
+      if (b.def === 'balloon_cart') { g.carry = 'balloon'; if (chance(st, 0.6)) remark(s, g, v, 'balloon', about); }
+      else if (def.role === 'shop') { if (g.carry !== 'balloon') g.carry = 'souvenir'; if (chance(st, 0.6)) remark(s, g, v, 'souvenir', about); }
+      else if (def.role === 'ride') { if (chance(st, 0.6)) remark(s, g, v, 'ride', about); }
+      else if (chance(st, 0.5) && strength === 1) remark(s, g, v, b.def === 'info_booth' ? 'directions' : b.def === 'amphitheater' ? 'theater' : 'taught', about);
+    }
+  }
+  decide(s, g, v);
+}
+/** Move lines up and put the head of each into a free place. */
+function moveLines(s: Sim): void {
+  for (const c of services(s).list) {
+    if (c.b.queue || c.waiting.length) {
+      c.waiting.sort((a, b) => a.visit!.line - b.visit!.line || a.id - b.id);
+      while (c.waiting.length && c.b.open && c.serving.length < (c.def.capacity ?? 1)) { const g = c.waiting.shift()!; serve(s, g, g.visit!, c); }
+      for (let i = 0; i < c.waiting.length; i++) [c.waiting[i].visit!.sx, c.waiting[i].visit!.sy] = linePoint(s, c, i);
+      c.b.queue = c.waiting.length;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ going home, in good order or otherwise */
+function farewell(s: Sim, g: GuestGroup, v: Visit, cause: Cause): void {
+  // A last look at the shop, if the day was good.
+  const c = cause === 'bye_bad' && !v.gripe ? 'bye_done' : cause;
+  remark(s, g, v, c, c === 'bye_bad' ? { gripe: v.gripe } : {}, 0, c === 'bye_good' || c === 'bye_bad' ? true : chance(s.state, 0.5));
+  goHome(s, g, v);
+}
+function goHome(s: Sim, g: GuestGroup, v: Visit): void {
+  const gate = entranceTile(s);
+  v.via = 0; v.line = 0;
+  if (!walkTo(s, g, v, gate, 'leave')) { g.state = 'leave'; crossGrass(s, g, v); return; }
+  aim(s, g, 'exit', 0, gate);
+  const p = gatePoint(s);
+  v.sx = p.x + (hash2(g.id, 41) - 0.5) * 0.7; v.sy = p.y;
+}
+const ALARM = 6.5, SAFE = 10;
+/** Is a dangerous animal close enough to run from? */
+function threat(s: Sim, g: GuestGroup, within: number): Animal | null {
+  let near: Animal | null = null, bd = within;
+  for (const a of today(s).loose) { const d = dist(a.x, a.y, g.x, g.y); if (d < bd) { bd = d; near = a; } }
+  return near;
+}
+function flee(s: Sim, g: GuestGroup, v: Visit, a: Animal): void {
+  const w = s.state.world, fresh = g.state !== 'flee';
+  if (fresh) {
+    feel(g, -9 * SPECIES[a.species].danger); g.energy = Math.max(0, g.energy - 4);
+    v.scared = s.state.tick; v.line = 0; v.via = 0;
+    remark(s, g, v, 'scare', { species: a.species }, 20, v.scared - v.spoke > 12);
+  }
+  if (!walkable(s, v.at)) { crossGrass(s, g, v); g.state = 'flee'; return; }
+  // Try the gate and a few places at random. Take the one that ends farthest away without running past the animal first.
+  let best = -1, top = -Infinity;
+  const walks = allPaths(s), here = dist(a.x, a.y, g.x, g.y);
+  const tries = [entranceTile(s)];
+  for (let k = 0; k < 8 && walks.length; k++) tries.push(pick(s.state, walks));
+  for (const t of tries) {
+    if (t < 0 || t >= w.path.length || t === v.at) continue;
+    const way = route(s, v.at, t);
+    if (!way || way.length > 45) continue;
+    let close = Infinity;
+    for (let i = 0; i < way.length; i++) close = Math.min(close, dist(tx(w, way[i]) + 0.5, ty(w, way[i]) + 0.5, a.x, a.y));
+    const u = Math.min(16, dist(tx(w, t), ty(w, t), a.x, a.y)) - (close < Math.min(5, here - 1) ? 14 : 0) - way.length * 0.05;
+    if (u > top) { top = u; best = t; }
+  }
+  if (best < 0) best = openNeighbour(s, v.at, randInt(s.state, 0, 3));
+  if (best >= 0 && walkTo(s, g, v, best, 'flee')) aim(s, g, 'none', 0, best);
+  else { g.state = 'flee'; g.path = []; v.sx = v.sy = -1; aim(s, g, 'none', 0, v.at); }
+}
+
+/* ------------------------------------------------------------------ every tick */
+function visitOf(s: Sim, g: GuestGroup): Visit {
+  if (g.visit) return g.visit;
+  const w = s.state.world, x = Math.floor(g.x), y = Math.floor(g.y);
+  return (g.visit = freshVisit(s, g, inside(w, x, y) ? idx(w, x, y) : entranceTile(s)));
+}
+function drain(g: GuestGroup, d: Day): void {
+  const walking = g.state === 'walk' || g.state === 'wander' || g.state === 'flee' || g.state === 'leave', hot = d.summer ? 1.35 : d.winter ? 0.8 : 1;
+  let load = 1;
+  for (const m of g.members) if (m.kind === 'senior') load = 1.25; else if (m.kind === 'child') load = Math.max(load, 1.12);
+  g.hunger = Math.max(0, g.hunger - 0.078);
+  g.thirst = Math.max(0, g.thirst - 0.095 * hot);
+  g.bladder = Math.max(0, g.bladder - 0.064);
+  g.energy = Math.max(0, g.energy - (walking ? 0.115 : g.state === 'rest' ? 0 : 0.05) * load);
+  if (g.hunger < 14) feel(g, -0.05);
+  if (g.thirst < 14) feel(g, -0.05);
+  if (g.bladder < 14) feel(g, -0.05);
+  if (g.energy < 14) feel(g, -0.05);
+}
+function act(s: Sim, g: GuestGroup, v: Visit): void {
+  const now = s.state.tick;
+  if (today(s).loose.length && g.state !== 'flee' && g.state !== 'arrive') { const a = threat(s, g, ALARM); if (a) flee(s, g, v, a); }
+  switch (g.state) {
+    case 'arrive': if (advance(s, g, v, WALK * pace(g)) !== 'going') atGate(s, g, v); return;
+    case 'view':
+      if (!s.d.byId.exhibit(g.goal.id) || !walkable(s, v.at)) { decide(s, g, v); return; }
+      if (v.looked + LOOK_EVERY <= now) look(s, g, v);
+      if (now >= g.until || (v.best < NOTICE && now > g.until - 18)) endView(s, g, v);
+      return;
+    case 'use': case 'rest': {
+      const c = services(s).byId.get(g.goal.id);
+      if (!c) { decide(s, g, v); return; }
+      if (v.line) {
+        feel(g, -0.012);
+        if (now >= g.until || !c.b.open) {
+          if (c.b.open) { feel(g, -5); remark(s, g, v, 'line', { building: c.b.def }, 6); }
+          c.waiting = c.waiting.filter(o => o !== g); shun(s, v, c.b.id, LINE_REST);
+          decide(s, g, v); return;
+        }
+      } else if (now >= g.until) { finishService(s, g, v); return; }
+      if (c.b.def === 'carousel' && !v.line) {
+        const [fw, fd] = footprint(c.def, c.b.rot), t = hash2(g.id, c.b.id) * Math.PI * 2 + now * 0.05;
+        v.sx = c.b.x + fw / 2 + Math.cos(t) * 0.95; v.sy = c.b.y + fd / 2 + Math.sin(t) * 0.95;
+      }
+      const dx = v.sx - g.x, dy = v.sy - g.y, d = Math.hypot(dx, dy);
+      if (d > 0.02) { const m = Math.min(d, WALK * 0.7); g.x += dx / d * m; g.y += dy / d * m; face(g, v.sx, v.sy); }
+      else if (!goInside(c.def) && !c.def.onPath) face(g, g.x - c.ox, g.y - c.oy);
+      return;
+    }
+    case 'flee': {
+      const r = advance(s, g, v, WALK * 1.9);
+      if (r === 'going') return;
+      const a = threat(s, g, SAFE);
+      if (a) { flee(s, g, v, a); return; }
+      if (now - v.scared < 26) return;                      // catch their breath
+      if (g.mood < 34 || chance(s.state, 0.3)) { farewell(s, g, v, 'bye_bad'); return; }
+      decide(s, g, v); return;
+    }
+    case 'leave': {
+      if (!g.path.length && g.goal.type !== 'exit') {       // still looking for a way back to the path
+        if (now >= g.until) goHome(s, g, v);
+        return;
+      }
+      const r = advance(s, g, v, WALK * pace(g) * 1.1 * PATH_SPEED[s.state.world.path[v.at]]);
+      if (r === 'cut' || (r === 'there' && v.off)) { v.off = false; goHome(s, g, v); return; }
+      if (r === 'there') today(s).out.add(g);
+      return;
+    }
+    default: {                                               // 'walk' and 'wander'
+      if (v.pause > now) return;
+      if (!g.path.length && g.state === 'wander' && v.sx < 0) { if (now >= g.until) decide(s, g, v); return; }
+      const r = advance(s, g, v, WALK * pace(g) * PATH_SPEED[s.state.world.path[v.at]] * (g.energy < 25 ? 0.82 : 1));
+      if (r === 'going') return;
+      if (r === 'cut' || v.off) { v.off = false; decide(s, g, v); return; }
+      if (g.goal.type === 'exhibit') { v.pause = 0; beginView(s, g, v); }
+      else if (g.goal.type === 'building') reachService(s, g, v);
+      else g.until = now + randInt(s.state, 10, 26);
+    }
+  }
+}
+
+export function tickGuests(s: Sim): void {
+  const st = s.state, list = st.guests, book = services(s);
+  arrivals(s);
+  const d = today(s);
+  for (const c of book.list) { c.serving.length = 0; c.waiting.length = 0; }
+  for (const g of list) {
+    if (g.state !== 'use' && g.state !== 'rest') continue;
+    const c = book.byId.get(g.goal.id);
+    if (c) { if (visitOf(s, g).line) c.waiting.push(g); else c.serving.push(g); }
+  }
+  moveLines(s);
+  for (const g of list) {
+    const v = visitOf(s, g);
+    g.px = g.x; g.py = g.y;
+    drain(g, d);
+    act(s, g, v);
+    // Whatever happened to the paths, nobody lives here.
+    if (st.tick - g.arrived > TOO_LONG) d.out.add(g);
+  }
+  if (d.out.size) {
+    let k = 0;
+    for (const g of list) if (!d.out.has(g)) list[k++] = g;
+    list.length = k;
+  }
+  if (st.tick % 100 === 0) forgetOpinions(s);
+}
+
 /** Most common current complaints and praises, for the reports panel. */
-export function opinion(_s: Sim): { text: string; tone: -1 | 0 | 1; count: number }[] { return []; }
+export function opinion(s: Sim): { text: string; tone: -1 | 0 | 1; count: number }[] { return tallied(s); }

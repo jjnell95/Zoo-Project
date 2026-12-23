@@ -1,0 +1,94 @@
+// What a party of visitors carries around beyond the core contract, and what the zoo remembers of their opinions.
+// Plain data, saved with the rest. A save without it still plays: parties simply start their visit afresh.
+import type { GuestGroup, Sim, SpeciesId } from '../core/types.ts';
+import { TICKS_PER_MONTH } from '../core/types.ts';
+import { hash2 } from '../core/rng.ts';
+import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, toneOf, voiceOf } from './guest-thoughts.ts';
+
+export interface Visit {
+  at: number;                    // path tile they are on, or last were
+  parties: number;               // how many like families this one stands for while the grounds are full
+  plan: number;                  // tick by which they mean to go home
+  sx: number; sy: number;        // where to stand once the walk is done, -1 for nowhere special
+  off: boolean;                  // crossing open ground because the path is gone
+  line: number;                  // tick they joined a line, 0 when not in one
+  slot: number; via: number;     // place at a view spot, lookout they are inside
+  best: number; seen: SpeciesId[]; looked: number;   // this stop: clearest look so far, species noticed, tick of the last look
+  snack: number;                 // tick the wrapper is finished with, 0 for none
+  pause: number;                 // tick a short halt ends
+  plain: number;                 // steps since the last pleasant stretch
+  spoke: number; told: string[]; // last remark, and subjects already covered
+  shun: [number, number][];      // buildings not worth another try, and until which tick
+  gripe: string; hurt: number;   // what spoiled the day most, and by how much
+  scared: number;                // tick of the last scare
+}
+/** One line of the reports panel. n holds pairs: [five-day period, families]. */
+export interface Tally { text: string; tone: Tone; n: [number, number][] }
+declare module '../core/types.ts' {
+  interface GuestGroup { visit?: Visit }
+  interface GameState { arrivals?: number; opinions?: Record<string, Tally> }
+}
+
+const PERIOD = 100, PERIODS = TICKS_PER_MONTH / PERIOD + 1;
+const QUIET = 45;                // ticks between two remarks from the same party
+const MAX_TOLD = 48;
+
+export const freshVisit = (s: Sim, g: GuestGroup, at: number): Visit => ({
+  at, parties: 1, plan: s.state.tick + 330 + Math.floor(hash2(g.id, 7) * 230), sx: -1, sy: -1, off: false, line: 0, slot: 0, via: 0, best: 0, seen: [], looked: 0,
+  snack: 0, pause: 0, plain: 0, spoke: -QUIET, told: [], shun: [], gripe: '', hurt: 0, scared: 0,
+});
+
+export const FOR_GOOD = 1e9;
+export const shuns = (s: Sim, v: Visit, building: number) => v.shun.some(e => e[0] === building && e[1] > s.state.tick);
+export function shun(s: Sim, v: Visit, building: number, ticks: number): void {
+  v.shun = v.shun.filter(e => e[0] !== building && e[1] > s.state.tick);
+  v.shun.push([building, s.state.tick + ticks]);
+}
+
+/** Good news lifts a gloomy party more than a happy one, and the other way round, so mood settles instead of sticking to the ends. */
+export function feel(g: GuestGroup, d: number): void {
+  g.mood += d > 0 ? d * Math.min(1, Math.max(0.12, (100 - g.mood) / 45)) : d * Math.min(1, Math.max(0.2, g.mood / 40));
+  g.mood = Math.min(100, Math.max(0, g.mood));
+}
+
+function count(s: Sim, key: string, text: string, tone: Tone, families: number): void {
+  const all = (s.state.opinions ??= {}), now = Math.floor(s.state.tick / PERIOD), t = (all[key] ??= { text, tone, n: [] });
+  t.text = text;               // exhibits get renamed
+  const last = t.n[t.n.length - 1];
+  if (last && last[0] === now) last[1] += families; else t.n.push([now, families]);
+}
+
+/** A party notices something. The report counts it once per party. It is said aloud when they have been quiet for a while, or `aloud` insists. */
+export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud = false): void {
+  const key = subject(cause, about), known = v.told.includes(key), tone = toneOf(cause);
+  if (!known) {
+    if (v.told.length < MAX_TOLD) v.told.push(key);
+    count(s, key, summary(s, cause, about), tone, v.parties);
+  }
+  const gripe = weight > 0 ? gripeOf(s, cause, about) : null;
+  if (gripe && weight > v.hurt) { v.hurt = weight; v.gripe = gripe; }
+  if (!aloud && (known || s.state.tick - v.spoke < QUIET)) return;
+  v.spoke = s.state.tick;
+  g.thought = phrase(s, cause, voiceOf(s, g), about); g.thoughtTone = tone;
+  s.emit('thought', { group: g.id, tone, text: g.thought });
+}
+
+/** Drop remarks older than a month. */
+export function forgetOpinions(s: Sim): void {
+  const all = s.state.opinions, oldest = Math.floor(s.state.tick / PERIOD) - PERIODS + 1;
+  if (!all) return;
+  for (const key of Object.keys(all)) {
+    all[key].n = all[key].n.filter(p => p[0] >= oldest);
+    if (!all[key].n.length) delete all[key];
+  }
+}
+/** Most common remarks of the last month, including families that have since gone home. */
+export function tallied(s: Sim): { text: string; tone: Tone; count: number }[] {
+  const oldest = Math.floor(s.state.tick / PERIOD) - PERIODS + 1, out: { text: string; tone: Tone; count: number }[] = [];
+  for (const t of Object.values(s.state.opinions ?? {})) {
+    let n = 0;
+    for (const [period, families] of t.n) if (period >= oldest) n += families;
+    if (n) out.push({ text: t.text, tone: t.tone, count: n });
+  }
+  return out.sort((a, b) => b.count - a.count || (a.text < b.text ? -1 : 1));
+}

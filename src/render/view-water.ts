@@ -1,0 +1,147 @@
+// Open water and glass tanks. Ponds are one see-through sheet over a sunk bed. A tank is a block of tinted water
+// that writes depth, so whatever stands behind it stays behind and the glass in front still reads.
+import * as THREE from 'three';
+import type { Sim } from '../core/types.ts';
+import { TANK_DEPTH } from '../core/types.ts';
+import { groundY } from '../core/grid.ts';
+import { Shade, patch, GLSL_NOISE } from './view-shade.ts';
+import { GLSL_TILES, type Ground } from './view-ground.ts';
+import { nearWater, WATER_DROP } from './view-relief.ts';
+
+export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
+
+const POND = /* glsl */`
+vec2 q = warp(vWorld.xz); Cell c = cellAt(q);
+float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6;
+float slosh = (nz0(vWorld.xz * 0.9 + vec2(uTime * 0.09, uTime * 0.05)).x - 0.5);
+float D = c.shore, wf = max(fwidth(c.wet), 0.004), df = max(fwidth(D), 0.006);
+int id = c.a >= 12 ? c.a : (c.b >= 12 ? c.b : 12);
+vec3 base = uTerA[id], deep = uTerB[id];
+vec3 col = mix(base, vec3(0.90, 0.95, 0.90), 0.34);
+col = mix(col, base, smoothstep(-df, df, D + slosh * 0.32 - 0.92));
+col = mix(col, deep * 0.90, smoothstep(-df, df, D + slosh * 0.5 - 1.75));
+col = mix(col, deep * 0.78, smoothstep(-df, df, D + slosh * 0.6 - 2.85));
+float foam = 1.0 - smoothstep(-wf, wf, c.wet - 0.60 - slosh * 0.13);
+float lap = 1.0 - smoothstep(0.012, 0.012 + wf * 2.0, abs(c.wet - 0.74 - slosh * 0.2));
+col = mix(col, vec3(0.93, 0.96, 0.93), max(foam * 0.85, lap * 0.42 * step(D, 1.3)));
+vec2 r = vec2(vWorld.x * 0.8 + vWorld.z * 0.8, (vWorld.x - vWorld.z) * 2.1);
+float gl = nz0(r + vec2(uTime * 0.11, sin(uTime * 0.3) * 0.2)).z * 0.6 + nz0(r * 2.1 - vec2(uTime * 0.17, 0.0)).y * 0.4 - 0.665, gf = max(fwidth(gl), 0.004);
+col = mix(col, vec3(0.94, 0.98, 0.97), smoothstep(-gf, gf, gl) * 0.5 * (1.0 - smoothstep(0.06, 0.16, fw)));
+diffuseColor.rgb = col;
+diffuseColor.a = smoothstep(-wf, wf, c.wet - 0.5) * mix(0.66, 0.88, clamp((D - 0.7) * 0.6, 0.0, 1.0));
+if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
+if (diffuseColor.a < 0.01) discard;
+`;
+
+const TANK_V = /* glsl */`
+attribute vec2 aFace; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime;
+void main(){ vec4 p = modelMatrix * vec4(position, 1.0); vWorld = p.xyz; vN = normal; vFace = aFace;
+  if (aFace.x < 0.5) p.y += sin(p.x * 2.1 + uTime * 1.1) * 0.012 + cos(p.z * 2.7 - uTime * 0.9) * 0.012;
+  gl_Position = projectionMatrix * viewMatrix * p; }
+`;
+const TANK_F = /* glsl */`
+precision highp float;
+${GLSL_NOISE}
+varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
+// Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
+void main(){
+  vec3 through = mix(uClear, uMurk, uDirt); float glow = mix(0.16, 0.62, uDirt), white = 0.0;
+  if (vFace.x < 0.5) {
+    vec2 p = vWorld.xz, r = vec2(p.x * 0.8 + p.y * 0.8, (p.x - p.y) * 2.1);
+    float swell = nz0(p * 0.75 + vec2(uTime * 0.11, uTime * 0.07)).x * 0.6 + nz0(p * 1.9 - vec2(uTime * 0.1, 0.0)).y * 0.4 - 0.58, sf = max(fwidth(swell), 0.003);
+    float gl = nz0(r + vec2(uTime * 0.13, sin(uTime * 0.3) * 0.2)).z * 0.6 + nz0(r * 2.1 - vec2(uTime * 0.17, 0.0)).y * 0.4 - 0.675, gf = max(fwidth(gl), 0.004);
+    white = smoothstep(-sf, sf, swell) * 0.09 + smoothstep(-gf, gf, gl) * 0.34;
+    white = max(white, (1.0 - smoothstep(0.045, 0.045 + fwidth(vFace.y) * 1.5, vFace.y)) * 0.55);
+  } else {
+    float lit = clamp(dot(normalize(vN.xz + 1e-5), uLamp), -1.0, 1.0), y = vFace.y;             // y: 0 at the surface, 1 on the floor
+    through *= mix(vec3(1.05), vec3(0.72, 0.86, 0.92), y) * mix(0.92, 1.04, lit * 0.5 + 0.5);
+    float along = dot(vWorld.xz, vec2(vN.z, -vN.x)), shaft = nz0(vec2(along * 1.1 + y * 0.8 + uTime * 0.05, 3.0)).x;
+    white = 0.10 * smoothstep(0.55, 0.62, shaft) * (1.0 - y) * (1.0 - uDirt);
+    white = max(white, (1.0 - smoothstep(0.014, 0.014 + fwidth(y), y)) * 0.7);
+  }
+  gl_FragColor = vec4(mix(through, vec3(0.86, 0.95, 0.94) * mix(1.0, 0.8, uDirt), white), mix(glow, 0.72, white));
+}
+`;
+// Raw screen values, not paint: these multiply the finished picture.
+const raw = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
+/** The far walls seen from inside: deep water, so the tank reads as a full volume and not as an empty frame. */
+const FAR_F = /* glsl */`
+precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
+void main(){ if (vFace.x < 0.5) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
+`;
+const CLEAR = { salt: raw(0.45, 0.79, 0.83), fresh: raw(0.56, 0.84, 0.78) }, MURK = raw(0.41, 0.44, 0.2);
+
+type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
+export interface Tank { key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
+
+export class Water {
+  readonly tanks: Tank[] = []; private readonly shelf: Coat[] = []; private wet: Uint8Array | null = null;
+  private pond: THREE.Mesh | null = null;
+  private readonly material: THREE.MeshLambertMaterial;
+  constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
+    this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
+      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}\nuniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND,
+    });
+  }
+  /** Lay the pond sheet over every tile that has water in or beside it. */
+  buildPonds(touched: number[] | null = null): void {
+    const r = this.ground.relief, w = r.world, pos: number[] = [], was = this.wet;
+    if (touched && was && !touched.some(i => was[i] || nearWater(r, i % w.w, (i / w.w) | 0))) return;
+    const wet = this.wet = new Uint8Array(w.w * w.h);
+    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+      if (!nearWater(r, x, y)) continue;
+      wet[y * w.w + x] = 1; if (r.tank[y * w.w + x]) continue;
+      for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+        const x0 = x + i / 2, y0 = y + j / 2, x1 = x0 + 0.5, y1 = y0 + 0.5, a = groundY(w, x0, y0) - WATER_DROP, b = groundY(w, x1, y0) - WATER_DROP, c = groundY(w, x0, y1) - WATER_DROP, d = groundY(w, x1, y1) - WATER_DROP;
+        pos.push(x0, a, y0, x0, c, y1, x1, d, y1, x0, a, y0, x1, d, y1, x1, b, y0);
+      }
+    }
+    if (!pos.length) { if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); this.pond = null; } return; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+    if (this.pond) { this.pond.geometry.dispose(); this.pond.geometry = g; }
+    else { this.pond = new THREE.Mesh(g, this.material); this.pond.renderOrder = ORDER.pond; this.pond.receiveShadow = true; this.scene.add(this.pond); }
+  }
+  /** Rebuild tanks whose floor plan or ground has changed. Materials go back on a shelf, not in the bin: a tank's shader is slow to compile. */
+  buildTanks(sim: Sim): void {
+    const w = sim.state.world, kept = new Map(this.tanks.map(t => [t.key, t])); this.tanks.length = 0;
+    for (const e of sim.state.exhibits) {
+      if (!e.tank || !e.tiles.length) continue;
+      const key = `${e.id}:${e.tiles.map(i => { const v = i + ((i / w.w) | 0); return `${i}.${w.heights[v]}${w.heights[v + 1]}${w.heights[v + w.w + 1]}${w.heights[v + w.w + 2]}`; }).join()}`, same = kept.get(key);
+      if (same) { this.tanks.push(same); kept.delete(key); continue; }
+      const tiles = new Set(e.tiles), pos: number[] = [], nor: number[] = [], face: number[] = [];
+      let low = Infinity, minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+      for (const i of tiles) { const x = i % w.w, y = (i / w.w) | 0; minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x + 1); maxY = Math.max(maxY, y + 1); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) low = Math.min(low, groundY(w, x + a, y + b)); }
+      const level = low + TANK_DEPTH, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && tiles.has(y * w.w + x), G = 0.035;
+      const put = (x: number, y: number, z: number, n: number[], f0: number, f1: number) => { pos.push(x - cx, y - level, z - cy); nor.push(...n); face.push(f0, f1); };
+      for (const i of tiles) {
+        const x = i % w.w, y = (i / w.w) | 0, W = has(x - 1, y), E = has(x + 1, y), N = has(x, y - 1), S = has(x, y + 1);
+        const edge = (px: number, py: number) => { let d = 9; if (!W) d = Math.min(d, px - x); if (!E) d = Math.min(d, x + 1 - px); if (!N) d = Math.min(d, py - y); if (!S) d = Math.min(d, y + 1 - py); return Math.max(0, d - G); };
+        const xs = [W ? x : x + G, x + 0.12, x + 0.5, x + 0.88, E ? x + 1 : x + 1 - G], ys = [N ? y : y + G, y + 0.12, y + 0.5, y + 0.88, S ? y + 1 : y + 1 - G];
+        for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) { const v = (a: number, b: number) => put(xs[a], level, ys[b], [0, 1, 0], 0, edge(xs[a], ys[b])); v(k, j); v(k, j + 1); v(k + 1, j + 1); v(k, j); v(k + 1, j + 1); v(k + 1, j); }
+        const wall = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
+          for (let q = 0; q < 2; q++) {
+            const x0 = ax + (bx - ax) * q / 2, y0 = ay + (by - ay) * q / 2, x1 = ax + (bx - ax) * (q + 1) / 2, y1 = ay + (by - ay) * (q + 1) / 2, h0 = groundY(w, x0, y0), h1 = groundY(w, x1, y1), n = [nx, 0, ny], d0 = (level - h0) / TANK_DEPTH, d1 = (level - h1) / TANK_DEPTH;
+            put(x0, level, y0, n, 1, 0); put(x0, h0, y0, n, 1, d0); put(x1, h1, y1, n, 1, d1); put(x0, level, y0, n, 1, 0); put(x1, h1, y1, n, 1, d1); put(x1, level, y1, n, 1, 0);
+          }
+        };
+        if (!W) wall(xs[0], ys[0], xs[0], ys[4], -1, 0); if (!S) wall(xs[0], ys[4], xs[4], ys[4], 0, 1); if (!E) wall(xs[4], ys[4], xs[4], ys[0], 1, 0); if (!N) wall(xs[4], ys[0], xs[0], ys[0], 0, -1);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aFace', new THREE.Float32BufferAttribute(face, 2)); g.computeBoundingSphere();
+      const [front, back] = this.shelf.pop() ?? this.coat(), mesh = new THREE.Mesh(g, front), far = new THREE.Mesh(g, back);
+      mesh.position.set(cx, level, cy); far.position.copy(mesh.position); mesh.renderOrder = ORDER.tank; far.renderOrder = ORDER.tank - 0.5; this.scene.add(far, mesh);
+      this.tanks.push({ key, id: e.id, level, tiles, minX, minY, maxX, maxY, mesh, far });
+    }
+    for (const t of kept.values()) this.drain(t);
+    this.tint(sim);
+  }
+  /** Water quality and salinity drift slowly; read them every frame, they cost nothing. */
+  tint(sim: Sim): void {
+    for (const t of this.tanks) { const e = sim.d.byId.exhibit(t.id); if (!e) continue; const u = t.mesh.material.uniforms, q = 1 - e.waterQuality / 100; u.uDirt.value = Math.min(1, Math.max(0, q * 1.15 - 0.08)); u.uClear.value = CLEAR[e.salinity]; }
+  }
+  private coat(): Coat {
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 } } });
+    return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
+  }
+  private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }
+  dispose(): void { for (const t of this.tanks) this.drain(t); this.tanks.length = 0; for (const c of this.shelf) for (const m of c) m.dispose(); this.shelf.length = 0; if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); } this.material.dispose(); }
+}
