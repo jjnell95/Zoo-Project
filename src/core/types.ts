@@ -1,0 +1,365 @@
+// The contract. Every module builds against this file. Change it only by adding.
+import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId } from '../content/ids.ts';
+export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId };
+
+/* ------------------------------------------------------------------ time and space
+ * Tile (x,y): integers, x east 0..w-1, y south 0..h-1. Tile centre is (x+.5, y+.5). One tile is about 4 m.
+ * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
+ * Ground height lives on vertices, integer levels 0..8, LEVEL_H world units each.
+ * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
+export const LEVEL_H = 0.5;
+export const TICKS_PER_SEC = 10;      // at 1x speed
+export const TICKS_PER_DAY = 20;      // 2 s per day at 1x
+export const DAYS_PER_MONTH = 30;     // every month has 30 days. A year at 1x is 12 minutes
+export const TICKS_PER_MONTH = TICKS_PER_DAY * DAYS_PER_MONTH; // 600
+export const START_YEAR = 1962;
+export const TANK_DEPTH = 2.2;        // water column height in a glass tank, world units
+
+/** Rotation in quarter turns clockwise seen from above. 0 = front faces south (+y), 1 = west, 2 = north, 3 = east. */
+export type Rot = 0 | 1 | 2 | 3;
+
+export interface World {
+  w: number; h: number;
+  heights: Uint8Array;        // (w+1)*(h+1) vertex levels
+  terrain: Uint8Array;        // w*h index into TERRAIN_IDS
+  path: Uint8Array;           // w*h 0 = none, else index+1 into PATH_IDS
+  barrier: Uint8Array;        // edgeCount(w,h), 0 = none, else index+1 into BARRIER_IDS (see grid.ts for edge ids)
+  barrierCond: Uint8Array;    // edgeCount, 0..100 condition
+  litter: Uint8Array;         // w*h 0..255
+  owned: Uint8Array;          // w*h 1 = buildable zoo land
+}
+
+/* ------------------------------------------------------------------ content definitions */
+export type Biome = 'savanna' | 'rainforest' | 'temperate' | 'prairie' | 'boreal' | 'alpine' | 'desert' | 'wetland' | 'polar' | 'coast' | 'reef' | 'mesozoic' | 'garden';
+export type Track = 'husbandry' | 'design' | 'hospitality' | 'marine' | 'deeptime';
+export interface Unlockable { research?: string }   // research node id that unlocks it. Absent = available from the start
+
+export interface TerrainDef { id: TerrainId; name: string; cost: number; color: string; colorB: string; water?: 'fresh' | 'salt'; biomes: Biome[] }
+export interface PathDef extends Unlockable { id: PathId; name: string; cost: number; color: string; speed: number; appeal: number }
+
+export interface BarrierDef extends Unlockable {
+  id: BarrierId; name: string; blurb: string; cost: number;  // per edge
+  height: number;        // metres. Animals with species.jump > height can clear it
+  strength: number;      // 0..100. Animals with species.force > strength * condition/100 can break it
+  climbable: boolean;    // species.climbs animals escape over climbable barriers under 4 m
+  view: number;          // 0..1 how well guests see through it
+  expose: number;        // 0..1 how much of the guests' presence reaches the animal (moat low, glass medium, rail high)
+  decay: number;         // condition lost per month
+  tank?: boolean;        // holds water: an enclosure made only of tank barriers is a tank
+  sunken?: boolean;      // drawn below ground (moat)
+}
+
+export interface PropDef extends Unlockable {
+  id: PropId; name: string; cost: number;
+  kind: 'tree' | 'shrub' | 'grass' | 'aquatic' | 'rock' | 'garden';
+  biomes: Biome[];       // which biomes it suits
+  size: 1 | 2;           // 1 = quarter tile, 2 = whole tile
+  cover: number;         // 0..1 how much it hides an animal standing on that tile
+  shade: number;         // 0..1
+  height: number;        // world units, for rendering and sightlines. Over 1.0 blocks sight partly
+  appeal: number;        // guest scenery value
+  needs?: 'land' | 'water' | 'tank' | 'any';  // default land. 'any' = land or water
+}
+
+export type BuildingRole = 'entrance' | 'food' | 'drink' | 'restroom' | 'firstaid' | 'shop' | 'ride' | 'teach' | 'view' | 'rest' | 'bin' | 'light' | 'decor' | 'staff' | 'vet' | 'research' | 'paleo' | 'filter' | 'shelter' | 'enrich';
+export interface BuildingDef extends Unlockable {
+  id: BuildingId; name: string; blurb: string; role: BuildingRole; cost: number; upkeep: number; // upkeep per month
+  w: number; d: number;           // footprint in tiles at rot 0 (w along x, d along y). Furniture is 1x1
+  height: number;                 // world units
+  place: 'grounds' | 'exhibit' | 'tank';  // where it may stand. 'exhibit' = inside any enclosure (or before one is closed), 'tank' = inside a tank
+  onPath?: boolean;               // furniture that sits on a path tile without blocking it (bench, bin, lamp, drinking fountain)
+  needsPath?: boolean;            // front (entrance side) must touch a path to work
+  capacity?: number;              // guests served at once, or animals sheltered (in space units)
+  serveTicks?: number;            // time a guest group spends
+  price?: number;                 // default price per guest
+  margin?: number;                // share of price that is profit, 0..1
+  relief?: Partial<Record<'hunger' | 'thirst' | 'bladder' | 'energy' | 'mood' | 'learning', number>>; // points restored per use
+  appeal: number;                 // scenery value
+  radius?: number;                // effect radius in tiles (bins, lamps, viewing blind, info booth)
+  enrich?: number;                // enrichment points for animals that like it
+  likes?: SpeciesId[] | 'all';    // which species benefit (shelter or enrichment)
+  shelter?: 'open' | 'den' | 'heated' | 'nest' | 'great'; // shelter kind
+  cover?: number;                 // 0..1 hiding value on its tiles
+}
+
+export type Diet = 'grazer' | 'browser' | 'omnivore' | 'carnivore' | 'piscivore' | 'insectivore' | 'filter';
+export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE';  // IUCN categories. Fossil taxa are 'EX'
+export interface SpeciesDef extends Unlockable {
+  id: SpeciesId; name: string; plural: string; latin: string;
+  group: 'land' | 'marine' | 'prehistoric';
+  biome: Biome; range: string;          // plain-English native range
+  status: Status; diet: Diet;
+  fact: string;                         // one checked, surprising sentence
+  designNote: string;                   // one sentence of husbandry or exhibit advice a player can act on
+  cost: number;                         // purchase price
+  release: number;                      // conservation value when offspring are transferred to a breeding programme
+  popularity: number;                   // 0..100 guest draw
+  babyAppeal: number;                   // multiplier for young, 1..2.5
+  lifespan: number;                     // years in game time (compressed, 6..40)
+  maturity: number;                     // years to adulthood (compressed, 0.5..5)
+  gestation: number;                    // months (compressed, 1..8)
+  litter: [number, number];
+  breed: number;                        // 0..1 monthly conception chance for a content pair with no crowding
+  size: number;                         // body length in tiles, 0.15..3.5
+  space: number;                        // tiles wanted for the first animal
+  spaceEach: number;                    // extra tiles per further animal
+  groupMin: number; groupMax: number;   // social group
+  terrain: Partial<Record<TerrainId, number>>; // ideal mix, sums to 1
+  foliage: number;                      // ideal cover per tile 0..1 (average PropDef.cover over exhibit)
+  rocks: number;                        // ideal rocks per 10 tiles
+  relief: number;                       // ideal elevation range in levels, 0..4
+  shelter: ('open' | 'den' | 'heated' | 'nest' | 'great')[]; // acceptable shelter kinds. Empty = none needed
+  coldHardy: boolean; heatHardy: boolean;   // false + bad season = needs shelter 'heated' or shade
+  water: 'none' | 'drink' | 'swim' | 'aquatic';  // aquatic = lives in a tank
+  salinity?: 'fresh' | 'salt';
+  flight: number;                       // flight distance in tiles: visitors closer than this stress an animal without cover
+  force: number; jump: number; climbs: boolean;  // versus barriers. jump in metres
+  danger: number;                       // 0..3 to guests if it gets out
+  prey: SpeciesId[] ;                   // species it would hunt if housed together
+  mixes: SpeciesId[];                   // species it lives happily alongside
+  foodCost: number;                     // per animal per month
+  speed: number;                        // tiles per second at a walk, 0.2..1.2. Run is 3x
+}
+
+export interface ResearchNode { id: string; name: string; track: Track; tier: 1 | 2 | 3 | 4; cost: number; needs: string[]; blurb: string }
+
+export interface DigSite { id: string; name: string; place: string; age: string; note: string; cost: number; months: number; yields: Partial<Record<SpeciesId, number>>; research?: string } // yields: average DNA/skeleton completeness points per expedition
+
+export type GoalKind = 'guests_month' | 'rating' | 'species_count' | 'have_species' | 'animal_happiness' | 'guest_happiness' | 'money' | 'births' | 'exhibit_quality' | 'conservation' | 'no_loan' | 'composure' | 'education';
+export interface Goal { kind: GoalKind; target: number; species?: SpeciesId; count?: number; label: string }
+export interface ScenarioDef {
+  id: string; name: string; place: string; brief: string; lesson: string; difficulty: 1 | 2 | 3 | 4 | 5;
+  size: [number, number]; seed: number; climate: 'temperate' | 'continental' | 'arid' | 'tropical' | 'coastal';
+  money: number; loan: number; startMonth: number; startYear: number; deadlineMonths: number | null; // null = no deadline
+  goals: Goal[]; research: string[];     // nodes already done
+  only?: SpeciesId[];                    // species allowed (absent = all)
+  noBarriers?: BarrierId[];              // barriers banned in this scenario
+  needs?: string[];                      // scenario ids to finish first
+  /** Lays out the starting zoo by issuing ordinary commands (cost-free) on a fresh sim. */
+  setup?: (z: SetupKit) => void;
+}
+/** Handed to ScenarioDef.setup. All coordinates are tiles. Everything is free and ignores research. */
+export interface SetupKit {
+  sim: Sim; w: number; h: number; entrance: { x: number; y: number };
+  terrain(x: number, y: number, w: number, h: number, t: TerrainId): void;
+  blob(cx: number, cy: number, r: number, t: TerrainId): void;       // wobbly circle
+  hill(cx: number, cy: number, r: number, level: number): void;
+  path(x0: number, y0: number, x1: number, y1: number, p?: PathId, width?: number): void; // axis-aligned run
+  fence(x: number, y: number, w: number, h: number, b: BarrierId): void; // rectangle perimeter
+  prop(p: PropId, x: number, y: number): void;
+  scatter(x: number, y: number, w: number, h: number, p: PropId[], perTile: number): void;
+  building(b: BuildingId, x: number, y: number, rot?: Rot): void;
+  animals(s: SpeciesId, x: number, y: number, males: number, females: number): void;
+  staff(role: StaffRole, x: number, y: number): void;
+}
+
+/* ------------------------------------------------------------------ live state (plain data, saved) */
+export interface Prop { id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
+export interface Building {
+  id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
+  price: number; open: boolean; condition: number;               // 0..100
+  queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
+}
+
+export interface Exhibit {
+  id: number; name: string; tiles: number[];       // tile indices
+  gate: number;                                    // edge id of the service gate, -1 if none
+  gateManual: boolean;
+  tank: boolean; salinity: 'fresh' | 'salt'; waterQuality: number; // 0..100, tanks and ponds
+  food: number;                                    // meals on hand, 0..
+  foodAt: number;                                  // tile index where keepers leave food
+  dirt: number;                                    // 0..100
+  donations: number; donationsLast: number; viewers: number; viewersLast: number;
+  quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
+}
+
+export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court';
+export interface Animal {
+  id: number; species: SpeciesId; name: string; sex: 'm' | 'f';
+  born: number;                                    // tick of birth
+  sire: number; dam: number;                       // 0 = founder
+  inbreeding: number;                              // 0..0.5 coefficient
+  bold: number;                                    // 0..1 temperament. Bold animals tolerate closer guests
+  habit: number;                                   // 0..1 habituation, grows slowly with calm exposure
+  exhibit: number;                                 // exhibit id, 0 = loose or homeless
+  x: number; y: number; z: number;                 // z = height above ground (swimming depth offset in tanks: 0 floor .. TANK_DEPTH surface)
+  px: number; py: number; pz: number;              // last tick, for interpolation
+  heading: number;
+  act: AnimalAct; actUntil: number;                // tick
+  tx: number; ty: number; tz: number;              // current movement target
+  hunger: number; energy: number; composure: number; social: number; stimulation: number; health: number; // 0..100, 100 is good
+  happiness: number;                               // 0..100 smoothed
+  suitability: number;                             // 0..100
+  exposure: number;                                // current visitor pressure 0..100, for the overlay and the inspector
+  sick: string | null; pregnant: number;           // tick due, 0 = not
+  sireOfYoung: number;
+  escaped: boolean; sedated: number;               // tick until
+  welfareLog: number[];                            // last 24 monthly happiness averages
+}
+
+export type GuestKind = 'adult' | 'child' | 'senior';
+export interface GuestMember { kind: GuestKind; look: number }  // look: seed for colours
+export interface GuestGroup {
+  id: number; name: string; members: GuestMember[];
+  x: number; y: number; px: number; py: number; heading: number;
+  state: 'arrive' | 'walk' | 'view' | 'use' | 'rest' | 'wander' | 'flee' | 'leave';
+  until: number;                                   // tick the current state ends
+  goal: { type: 'exhibit' | 'building' | 'exit' | 'none'; id: number; tile: number };
+  path: number[];                                  // remaining path tiles, next first
+  hunger: number; thirst: number; bladder: number; energy: number; mood: number; learning: number; // 0..100, 100 is good
+  money: number; spent: number;
+  loves: SpeciesId[];                              // favourites
+  seen: SpeciesId[]; visited: number[];            // species seen, exhibit ids visited
+  thought: string; thoughtTone: -1 | 0 | 1; carry: 'none' | 'balloon' | 'food' | 'souvenir';
+  arrived: number;
+}
+
+export type StaffRole = 'keeper' | 'aquarist' | 'vet' | 'groundskeeper' | 'educator';
+export interface Staff {
+  id: number; role: StaffRole; name: string; wage: number; hired: number; skill: number;   // skill 0..1
+  x: number; y: number; px: number; py: number; heading: number;
+  assigned: number[];                              // exhibit ids, empty = roams where needed
+  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'patrol'; id: number; tile: number };
+  state: 'idle' | 'walk' | 'work'; until: number; path: number[];
+  done: number;                                    // tasks completed this month
+}
+
+export type LedgerKey = 'admissions' | 'food' | 'shops' | 'rides' | 'donations' | 'grants' | 'transfers' | 'construction' | 'animals' | 'wages' | 'feed' | 'upkeep' | 'research' | 'expeditions' | 'interest' | 'marketing' | 'land' | 'refunds';
+export type Ledger = Partial<Record<LedgerKey, number>>;   // income positive, costs negative
+export interface MonthStat { month: number; money: number; guests: number; rating: number; animalHappiness: number; guestHappiness: number; composure: number; income: number; expense: number; ledger: Ledger; births: number; deaths: number }
+
+export interface Message { id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
+export type Ref = { type: 'animal' | 'exhibit' | 'building' | 'guest' | 'staff'; id: number };
+
+export interface Expedition { id: number; site: string; endsAt: number }
+
+export interface GameState {
+  version: 1; scenario: string; zooName: string; rng: number; seed: number; nextId: number;
+  tick: number;                                    // since start. Calendar offset in startMonth/startYear
+  startMonth: number; startYear: number; climate: ScenarioDef['climate'];
+  world: World;
+  props: Prop[]; buildings: Building[]; exhibits: Exhibit[]; animals: Animal[]; guests: GuestGroup[]; staff: Staff[];
+  entrance: { x: number; y: number };              // path tile just inside the gate
+  money: number; loan: number; loanLimit: number;
+  admission: number; marketing: 0 | 1 | 2 | 3;
+  ledger: Ledger; history: MonthStat[];
+  research: { done: string[]; active: string | null; progress: number; budget: 0 | 1 | 2 | 3; queue: string[] };
+  fossils: Partial<Record<SpeciesId, number>>;     // 0..100 completeness. 100 unlocks purchase
+  expeditions: Expedition[];
+  rating: number;                                  // 0..100
+  ratingParts: { welfare: number; variety: number; guests: number; grounds: number; mission: number }; // each 0..100
+  conservation: number;                            // cumulative points
+  counters: { guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
+  goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
+  messages: Message[];
+  sandbox: boolean;                                // free play: no goals
+  freeBuild: boolean;                              // money never runs out
+}
+
+/* ------------------------------------------------------------------ commands */
+export type Command =
+  | { type: 'terrain'; tiles: number[]; terrain: TerrainId }
+  | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' ; level?: number }
+  | { type: 'path'; tiles: number[]; path: PathId | null }
+  | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
+  | { type: 'prop'; items: { def: PropId; x: number; y: number }[] }
+  | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot }
+  | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
+  | { type: 'removeBuilding'; id: number }
+  | { type: 'moveGate'; exhibit: number; edge: number }
+  | { type: 'buyAnimal'; species: SpeciesId; sex: 'm' | 'f'; x: number; y: number }
+  | { type: 'moveAnimal'; id: number; x: number; y: number }
+  | { type: 'transferAnimal'; id: number }           // send to a partner programme: earns conservation points and a fee
+  | { type: 'hire'; role: StaffRole; x: number; y: number }
+  | { type: 'fire'; id: number }
+  | { type: 'assign'; staff: number; exhibits: number[] }
+  | { type: 'moveStaff'; id: number; x: number; y: number }
+  | { type: 'rename'; ref: Ref | 'zoo'; name: string }
+  | { type: 'setAdmission'; price: number }
+  | { type: 'setPrice'; building: number; price: number }
+  | { type: 'setOpen'; building: number; open: boolean }
+  | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }
+  | { type: 'setMarketing'; level: 0 | 1 | 2 | 3 }
+  | { type: 'setResearchBudget'; level: 0 | 1 | 2 | 3 }
+  | { type: 'research'; node: string | null }        // make active (also queues prerequisites)
+  | { type: 'expedition'; site: string }
+  | { type: 'loan'; amount: number }                 // positive borrows, negative repays
+  | { type: 'continue' };                            // play on after winning or losing
+
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[] } // cost > 0 is spending. bad: tiles or edges that failed validation
+
+export interface SimEvents {
+  terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
+  barriers: { edges: number[] };
+  props: { added: Prop[]; removed: Prop[] };
+  buildings: { added: Building[]; removed: Building[] };
+  exhibits: { ids: number[] };                     // created, changed shape or removed
+  message: Message;
+  money: { delta: number; key: LedgerKey; x?: number; y?: number };   // for floating numbers
+  thought: { group: number; tone: -1 | 0 | 1; text: string };
+  birth: { animal: number }; death: { animal: number; name: string; species: SpeciesId; cause: string; x: number; y: number };
+  escape: { animal: number }; month: MonthStat; goal: { index: number }; outcome: { outcome: 'won' | 'lost' };
+  unlock: { node: string }; expedition: { site: string; found: Partial<Record<SpeciesId, number>> };
+}
+
+/** Values recomputed from state, never saved. */
+export interface Derived {
+  exhibitAt: Int32Array;            // per tile, exhibit id or 0
+  buildingAt: Int32Array;           // per tile, building id or 0 (includes onPath furniture)
+  propsAt: Map<number, Prop[]>;     // by tile index
+  cover: Float32Array;              // per tile 0..1 from props and shelters
+  tall: Float32Array;               // per tile 0..1 how much it blocks a line of sight
+  scenery: Float32Array;            // per tile smoothed appeal
+  exposure: Float32Array;           // per tile 0..1 visitor pressure an average animal standing here would feel (overlay)
+  versions: { terrain: number; paths: number; barriers: number; props: number; buildings: number; exhibits: number };
+  byId: { exhibit(id: number): Exhibit | undefined; animal(id: number): Animal | undefined; building(id: number): Building | undefined; group(id: number): GuestGroup | undefined; staff(id: number): Staff | undefined };
+  animalsIn(exhibit: number): Animal[];
+}
+
+export interface Sim {
+  state: GameState; d: Derived; scenario: ScenarioDef;
+  step(): void;                                       // advance one tick
+  apply(cmd: Command): Outcome;
+  preview(cmd: Command): Outcome;                     // validity and cost, no mutation
+  undo(): Outcome; canUndo(): boolean;                // last construction command
+  unlocked(u: Unlockable): boolean;                   // research gate
+  canBuy(species: SpeciesId): { ok: boolean; reason?: string };
+  on<K extends keyof SimEvents>(k: K, cb: (e: SimEvents[K]) => void): () => void;
+  emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]): void;
+  /** Book money. Positive = income. Emits 'money'. */
+  book(key: LedgerKey, amount: number, x?: number, y?: number): void;
+  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref): void;
+  id(): number;                                       // next entity id
+}
+
+/* ------------------------------------------------------------------ analysis results shown in the UI */
+export interface SuitabilityPart { key: 'terrain' | 'foliage' | 'rocks' | 'relief' | 'space' | 'water' | 'shelter' | 'social' | 'company' | 'climate' | 'enrichment'; label: string; score: number; weight: number; advice: string } // score 0..100. advice: '' when fine
+export interface Suitability { score: number; parts: SuitabilityPart[] }
+export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
+
+/* ------------------------------------------------------------------ renderer */
+export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'litter' | 'scenery' | 'barriers';
+export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
+export type Ghost =
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string }
+  | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
+  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
+  | { kind: 'prop'; def: PropId; items: { x: number; y: number }[]; ok: boolean }
+  | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean }
+  | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
+export interface View {
+  setSim(sim: Sim): void;
+  frame(dt: number, alpha: number): void;             // dt real seconds, alpha 0..1 between last two ticks
+  resize(): void;
+  pick(clientX: number, clientY: number): Pick;
+  pan(dxPx: number, dyPx: number): void; zoomBy(factor: number, clientX?: number, clientY?: number): void; rotate(dir: 1 | -1): void;
+  focus(x: number, y: number, zoom?: number): void; follow(ref: Ref | null): void;
+  setGhost(g: Ghost | null): void; setOverlay(o: OverlayId): void; select(ref: Ref | null): void;
+  showGrid(on: boolean): void;
+  /** PNG data URL of a content model, cached. */
+  portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
+  project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
+  center(): { x: number; y: number; zoom: number; rot: number };
+  snapshot(): string;                                 // JPEG data URL of the current view
+  quality(q: 'low' | 'high'): void;
+}
