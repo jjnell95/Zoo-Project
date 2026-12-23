@@ -156,7 +156,7 @@ test('Atlas Gardens opens with the complete collection, staff, clear doors, shar
   const park = loadSim(await openStore().unpack(code));
   const { state: st } = park;
   assert.equal(st.zooName, 'Atlas Gardens');
-  assert.equal(st.animals.length, 249);
+  assert.equal(st.animals.length, 321);
   assert.ok(st.sandbox && st.freeBuild);
   assert.equal(st.exhibits.length, SPECIES_IDS.length);
   assert.deepEqual(new Set(st.animals.map(a => a.species)), new Set(SPECIES_IDS));

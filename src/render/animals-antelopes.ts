@@ -1,7 +1,7 @@
 // Gazelle, wildebeest, gemsbok and ibex. Drawn in metres from side elevations of adults.
 import type { SpeciesId } from '../core/types.ts';
 import type { RigSpec } from './animals-motion.ts';
-import { bands, shade, stripe, type Shape, type V3 } from './animals-rig.ts';
+import { bands, blot, shade, stripe, type Shape, type V3 } from './animals-rig.ts';
 import { hoofLeg } from './animals-limbs.ts';
 
 const INK = '#241E20', MILK = '#F8F2E6';
@@ -106,4 +106,81 @@ const ibex: RigSpec = {
   },
 };
 
-export const ANTELOPES: Partial<Record<SpeciesId, RigSpec>> = { gazelle, wildebeest, gemsbok, ibex };
+type Browser = 'red_deer' | 'bongo' | 'kudu' | 'scimitar_oryx';
+function antlers(s: Shape): void {
+  const bone = '#A77D54', ivory = '#E7C897';
+  // Beam, brow, bez, trez, and a branching crown.
+  horns(s, [[0.838, 1.55, 0.069], [0.824, 1.73, 0.133], [0.637, 1.945, 0.302], [0.405, 2.184, 0.398], [0.337, 2.443, 0.45]], [0.047, 0.044, 0.038, 0.033, 0.006], bone);
+  for (const [x, y, z, dx, dy] of [[0.83, 1.635, 0.112, 0.245, 0.14], [0.819, 1.74, 0.144, 0.16, 0.211], [0.655, 1.917, 0.282, 0.163, 0.243], [0.415, 2.165, 0.398, 0.138, 0.243], [0.413, 2.17, 0.397, -0.295, 0.123], [0.365, 2.306, 0.425, 0.021, 0.17]]) {
+    horns(s, [[x, y, z], [x + dx * 0.67, y + dy * 0.46, z + 0.031], [x + dx, y + dy, z + 0.048]], [0.029, 0.019, 0.003], ivory);
+  }
+}
+function spiral(s: Shape, long: boolean): void {
+  const line: V3[] = [], widths: number[] = [];
+  for (let i = 0; i <= 18; i++) {
+    const u = i / 18, theta = u * Math.PI * (long ? 4.7 : 2.56), r = (long ? 0.121 : 0.071) * Math.min(1, u * 5);
+    line.push([0.84 - u * (long ? 0.345 : 0.457) + Math.sin(theta) * r, 1.55 + u * (long ? 1.05 : 0.67), 0.061 + u * (long ? 0.29 : 0.155) - Math.cos(theta) * r]);
+    widths.push(0.004 + (1 - u ** 1.72) * 0.047);
+  }
+  horns(s, line, widths, long ? '#5F4940' : '#3A2923', 6);
+}
+function browsingDeer(kind: Browser): RigSpec {
+  const deer = kind === 'red_deer', kudu = kind === 'kudu', bongo = kind === 'bongo', oryx = kind === 'scimitar_oryx';
+  const wine = bongo ? '#A34026' : deer ? '#A5532A' : kudu ? '#96755F' : '#F1E2C9';
+  const umber = bongo ? '#6B281B' : deer ? '#613529' : kudu ? '#60534C' : '#B55639';
+  const neck = oryx ? '#C46B45' : deer ? '#77402C' : wine;
+  const broad = bongo ? 1.16 : deer ? 1.045 : 1;
+  const shoulder = kudu ? 1.32 : bongo ? 1.196 : 1.257;
+  return {
+    size: kudu ? 0.61 : bongo ? 0.57 : 0.55, len: 2.06, young: 0.385, female: deer ? 0.81 : kudu ? 0.87 : 0.96,
+    plan: { sleep: ['sternal'], chin: 0.33, walkNeck: -0.064, runNeck: -0.23, headDown: -0.44, stride: kudu ? 1.25 : 1.09, shy: 0.38 },
+    build(b) {
+      const tag = b.v.young ? 'calf' : b.v.male ? 'adultMale' : 'adultFemale';
+      const stock = deer && tag === 'adultMale';
+      b.part('torso', null, [0, 0.967, 0], s => {
+        s.hull([[-0.768, 1.066, 0.83, 0.079], [-0.648, 1.226, 0.746, 0.195 * broad], [-0.428, 1.29, 0.7, 0.248 * broad], [-0.05, shoulder - 0.043, 0.597, 0.296 * broad], [0.306, shoulder, 0.566, 0.247 * broad], [0.495, shoulder - 0.05, 0.63, 0.186], [0.658, 1.022, 0.771, 0.081]],
+          (a, i) => deer && i === 0 ? '#EED3A2' : a < 14 && !oryx ? umber : a < 126 ? wine : bongo ? '#D68652' : '#EFDABB', { soft: 3 });
+        if (bongo || kudu) {
+          const n = bongo ? 12 : 7;
+          for (let i = 0; i < n; i++) {
+            const x = -0.63 + i * 1.017 / (n - 1);
+            s.stamp(stripe([[x, 1.332], [x, 1.155], [x + 0.032, 0.967], [x + 0.068, 0.731 + 0.045 * Math.sin(i * 7)]], [0.018, 0.026, 0.024, 0]), MILK);
+          }
+        }
+        if (deer && b.v.young) for (let i = 0; i < 11; i++) for (let j = 0; j < 2; j++) s.stamp(blot(i * 0.105 - 0.584, 1.102 - j * 0.147 + 0.041 * Math.sin(11 * i + j), 0.029, 5, 0.13), MILK);
+      }, { tag: b.v.young && deer ? 'spots' : '' });
+      b.part('neck', 'torso', [0.415, 1.022, 0], s => {
+        s.limb([[0.327, 0.992, stock ? 0.315 : 0.244, 0.186], [0.573, 1.194, stock ? 0.246 : 0.183, 0.127], [0.806, 1.443, 0.138, 0.101]], a => a < 18 ? umber : neck, { seg: 7 });
+        if (kudu || stock) for (let i = 0; i < 5; i++) {
+          const x = 0.526 + 0.064 * i, y = 0.821 + 0.089 * i;
+          s.lock([x, y, 0], [x - 0.044, y - 0.22, 0], 0.177, [1, 0.35, 0], umber, '#513B2F');
+        }
+        if (bongo) s.stamp(stripe([[0.613, 0.93], [0.637, 1.036], [0.609, 1.237]], [0.065, 0.052, 0]), MILK);
+      }, { tag: stock ? 'mane' : '' });
+      b.part('head', 'neck', [0.8, 1.449, 0], s => {
+        s.limb([[0.719, 1.5, 0.078, 0.085], [0.838, 1.463, 0.14, 0.116], [0.963, 1.364, 0.098, 0.087], [1.11, 1.252, 0.089, 0.074], [1.177, 1.2, 0.075, 0.065], [1.20, 1.193, 0.053, 0.047]], (a, i) => i === 4 ? INK : a > 122 ? MILK : kudu ? umber : wine, { seg: 8, caps: 'end' });
+        if (!deer) {
+          s.stamp(stripe([[0.902, 1.603], [0.975, 1.436], [1.085, 1.393]], [0.05, 0.049, 0.019]), oryx ? umber : MILK);
+          s.stamp(blot(0.91, 1.343, 0.036, 6, 0), oryx ? umber : MILK);
+          if (bongo) s.stamp(blot(0.841, 1.328, 0.022, 5, 0.08), MILK);
+        }
+        s.gaze(0.921, 1.472, 0.023);
+        if (b.v.young) return;
+        if (stock) antlers(s);
+        if (bongo || kudu && b.v.male) spiral(s, kudu);
+        if (oryx) horns(s, [[0.836, 1.55, 0.053], [0.771, 1.758, 0.081], [0.627, 1.922, 0.11], [0.421, 2.049, 0.127], [0.139, 2.121, 0.148], [-0.12, 2.13, 0.153]], [0.042, 0.039, 0.034, 0.026, 0.016, 0.002], '#362E2D', 6);
+      }, { tag });
+      b.pair('ear', 'head', [0.774, 1.53, 0.08], s => s.leaf([0.774, 1.53, 0.08], [0.686, kudu ? 1.77 : 1.671, kudu || bongo ? 0.321 : 0.211], kudu || bongo ? 0.16 : 0.106, [0.81, 0, 0.51], umber, MILK, { broad: 0.39 }), { chiral: true });
+      b.part('tail', 'torso', [-0.718, 1.09, 0], s => {
+        if (deer) s.limb([[-0.685, 1.131, 0.052], [-0.772, 1.077, 0.056], [-0.813, 0.984, 0.021]], bands(wine, MILK), { seg: 5 });
+        else s.limb([[-0.694, 1.082, 0.039], [-0.791, 0.872, 0.033], [-0.827, 0.609, 0.058], [-0.814, 0.381, 0.014]], bands(wine, umber, INK), { seg: 5 });
+      });
+      const low = deer ? bands(wine, wine, umber, INK) : bands(bongo || kudu ? INK : wine, MILK, MILK, INK);
+      hoofLeg(b, 'front', { x: 0.406, y: 0.885, k: 0.466, z: 0.139, top: 0.165, wide: 0.102, arm: 0.085, bone: 0.039, hoof: 0.059, up: bands(wine, wine, bongo ? INK : wine), low });
+      hoofLeg(b, 'hind', { x: -0.465, y: 0.963, k: 0.495, z: 0.152, top: 0.236, wide: 0.126, arm: 0.1, bone: 0.042, hoof: 0.061, back: 0.142, foot: -0.076, up: bands(wine, wine, wine, bongo ? INK : wine), low });
+      b.muzzle = [1.2, 1.139];
+    },
+  };
+}
+
+export const ANTELOPES: Partial<Record<SpeciesId, RigSpec>> = { gazelle, wildebeest, gemsbok, ibex, red_deer: browsingDeer('red_deer'), bongo: browsingDeer('bongo'), kudu: browsingDeer('kudu'), scimitar_oryx: browsingDeer('scimitar_oryx') };

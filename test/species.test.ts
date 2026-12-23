@@ -13,23 +13,23 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 100);
+  assert.equal(all.length, 128);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 99, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 100);
+  assert.equal(new Set(all.map(s => s.latin)).size, 127, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 128);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
   const table: Record<string, SpeciesId[]> = {
-    '': ['red_fox', 'alpaca', 'lion', 'zebra', 'giraffe', 'brown_bear', 'camel', 'gray_wolf', 'flamingo', 'kangaroo', 'ostrich', 'bison', 'gazelle', 'wildebeest'],
-    grasslands: ['painted_dog', 'crowned_crane', 'fennec', 'aardvark', 'cheetah', 'warthog', 'pronghorn', 'white_rhino', 'gemsbok', 'hyena', 'meerkat'], forest_floor: ['raccoon', 'tapir', 'cassowary', 'lemur', 'okapi', 'giant_anteater', 'red_panda', 'black_bear', 'mandrill', 'capybara', 'peafowl'],
-    big_cats: ['tiger', 'jaguar', 'leopard', 'black_panther'], cold_country: ['moose', 'snow_leopard', 'penguin', 'polar_bear', 'ibex', 'emperor_penguin'],
-    reptile_house: ['crocodile', 'komodo_dragon', 'giant_tortoise'], giants: ['elephant', 'hippo'], primates: ['gorilla', 'orangutan', 'chimpanzee'], bamboo_programme: ['giant_panda'],
-    saltwater: ['manatee', 'sea_lion', 'sea_turtle', 'reef_shark'], kelp_forest: ['ribbon_seal', 'sea_otter', 'walrus'], reef_craft: ['sawfish', 'eagle_ray', 'manta_ray', 'octopus', 'sunfish'], open_ocean: ['whale_shark', 'narwhal', 'marlin', 'humpback', 'dolphin', 'beluga', 'hammerhead', 'orca', 'great_white'],
-    lost_worlds: ['mammoth', 'smilodon', 'megatherium', 'thylacine', 'dodo', 'woolly_rhino'], mesozoic: ['styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'triceratops', 'stegosaurus', 'parasaurolophus', 'ankylosaurus', 'velociraptor'], apex: ['carnotaurus', 'amargasaurus', 'mosasaurus', 'megalodon', 'tyrannosaurus', 'diplodocus', 'elasmosaurus', 'spinosaurus', 'brachiosaurus'],
+    '': ['red_deer', 'prairie_dog', 'emu', 'red_fox', 'alpaca', 'lion', 'zebra', 'giraffe', 'brown_bear', 'camel', 'gray_wolf', 'flamingo', 'kangaroo', 'ostrich', 'bison', 'gazelle', 'wildebeest'],
+    grasslands: ['kudu', 'scimitar_oryx', 'painted_dog', 'crowned_crane', 'fennec', 'aardvark', 'cheetah', 'warthog', 'pronghorn', 'white_rhino', 'gemsbok', 'hyena', 'meerkat'], forest_floor: ['bongo', 'sun_bear', 'tasmanian_devil', 'koala', 'raccoon', 'tapir', 'cassowary', 'lemur', 'okapi', 'giant_anteater', 'red_panda', 'black_bear', 'mandrill', 'capybara', 'peafowl'],
+    big_cats: ['cougar', 'clouded_leopard', 'tiger', 'jaguar', 'leopard', 'black_panther'], cold_country: ['lynx', 'moose', 'snow_leopard', 'penguin', 'polar_bear', 'ibex', 'emperor_penguin'],
+    reptile_house: ['crocodile', 'komodo_dragon', 'giant_tortoise'], giants: ['asian_elephant', 'indian_rhino', 'buffalo', 'elephant', 'hippo'], primates: ['gorilla', 'orangutan', 'chimpanzee'], bamboo_programme: ['giant_panda'],
+    saltwater: ['leatherback', 'manatee', 'sea_lion', 'sea_turtle', 'reef_shark'], kelp_forest: ['harbor_seal', 'ribbon_seal', 'sea_otter', 'walrus'], reef_craft: ['zebra_shark', 'bluespot', 'sawfish', 'eagle_ray', 'manta_ray', 'octopus', 'sunfish'], open_ocean: ['tiger_shark', 'pacific_dolphin', 'bluefin', 'whale_shark', 'narwhal', 'marlin', 'humpback', 'dolphin', 'beluga', 'hammerhead', 'orca', 'great_white'],
+    lost_worlds: ['mammoth', 'smilodon', 'megatherium', 'thylacine', 'dodo', 'woolly_rhino'], mesozoic: ['iguanodon', 'protoceratops', 'dimetrodon', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'triceratops', 'stegosaurus', 'parasaurolophus', 'ankylosaurus', 'velociraptor'], apex: ['allosaurus', 'therizinosaurus', 'ichthyosaurus', 'carnotaurus', 'amargasaurus', 'mosasaurus', 'megalodon', 'tyrannosaurus', 'diplodocus', 'elasmosaurus', 'spinosaurus', 'brachiosaurus'],
   };
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 100);
+  assert.equal(Object.values(table).flat().length, 128);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {

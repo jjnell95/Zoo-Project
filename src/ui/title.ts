@@ -52,7 +52,7 @@ export class Title {
     const { app } = this, medals = app.game.medals(), done = SCENARIOS.filter(s => medals[s.id]).length;
     const plank = (ic: IconId, name: string, f: () => void, cls = '', sub = '') => h('button', { class: `plank ${cls}`, onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, h('b', null, name), sub && h('small', null, sub)));
     const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
-    const open = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, 'main creative', '100 species · Unlimited funds');
+    const open = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, 'main creative', '128 species · Unlimited funds');
     const label = () => this.live ? 'Show cover art' : 'Meet the animals';
     const caption = h('span', null, label());
     this.sceneButton = h('button', { class: 'visit-stage', onclick: () => {

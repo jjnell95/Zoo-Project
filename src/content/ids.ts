@@ -17,6 +17,11 @@ export const SPECIES_IDS = [
   'red_fox', 'painted_dog', 'raccoon', 'tapir', 'alpaca', 'crowned_crane', 'cassowary', 'fennec', 'aardvark',
   'whale_shark', 'narwhal', 'manatee', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal',
   'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'mosasaurus', 'megalodon',
+  // Woodlands and plains, open water and fossil expeditions.
+  'asian_elephant', 'indian_rhino', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'cougar', 'clouded_leopard',
+  'lynx', 'sun_bear', 'prairie_dog', 'tasmanian_devil', 'emu', 'koala', 'buffalo',
+  'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot',
+  'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'ichthyosaurus',
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

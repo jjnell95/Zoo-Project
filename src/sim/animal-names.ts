@@ -23,6 +23,7 @@ const RANGE: Record<string, Names> = {
   stone: { m: 'Agate Basalt Cobble Flint Garnet Gneiss Granite Jasper Marl Onyx Schist Slate Tuff', f: 'Beryl Breccia Crystal Dolomite Gemma Ivory Jade Mica Opal Quartzite Sienna Topaz Umber' },
 };
 const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
+  asian_elephant: 'asia', indian_rhino: 'asia', red_deer: 'north', kudu: 'africa', scimitar_oryx: 'africa', bongo: 'africa', cougar: 'west', clouded_leopard: 'asia', lynx: 'north', sun_bear: 'asia', prairie_dog: 'west', tasmanian_devil: 'outback', emu: 'outback', koala: 'outback', buffalo: 'africa',
   red_fox: 'north', fennec: 'africa', painted_dog: 'africa', raccoon: 'west', tapir: 'asia', alpaca: 'south', crowned_crane: 'africa', cassowary: 'outback', aardvark: 'africa',
   zebra: 'africa', giraffe: 'africa', lion: 'africa', elephant: 'africa', white_rhino: 'africa', hippo: 'africa', cheetah: 'africa', ostrich: 'africa', warthog: 'africa', gorilla: 'africa', okapi: 'africa', crocodile: 'africa', penguin: 'africa', giant_tortoise: 'africa',
   lemur: 'madagascar', dodo: 'madagascar', orangutan: 'asia', tiger: 'asia', snow_leopard: 'asia', komodo_dragon: 'asia', peafowl: 'asia', red_panda: 'asia', giant_panda: 'east',
@@ -44,6 +45,10 @@ export function nameFor(s: Sim, sp: SpeciesDef, sex: 'm' | 'f'): string {
 }
 
 const YOUNG: Partial<Record<SpeciesId, string>> = {
+  asian_elephant: 'calf', indian_rhino: 'calf', red_deer: 'calf', kudu: 'calf', scimitar_oryx: 'calf', bongo: 'calf', cougar: 'cub',
+  clouded_leopard: 'cub', lynx: 'kitten', sun_bear: 'cub', prairie_dog: 'pup', tasmanian_devil: 'joey', emu: 'chick', koala: 'joey',
+  buffalo: 'calf', tiger_shark: 'pup', zebra_shark: 'pup', pacific_dolphin: 'calf', leatherback: 'hatchling', bluefin: 'fry', harbor_seal: 'pup',
+  bluespot: 'pup', allosaurus: 'hatchling', iguanodon: 'hatchling', protoceratops: 'hatchling', dimetrodon: 'hatchling', therizinosaurus: 'hatchling', ichthyosaurus: 'pup',
   red_fox: 'kit', fennec: 'kit', painted_dog: 'pup', raccoon: 'kit', tapir: 'calf', alpaca: 'cria', crowned_crane: 'chick', cassowary: 'chick', aardvark: 'cub',
   whale_shark: 'pup', narwhal: 'calf', manatee: 'calf', sawfish: 'pup', marlin: 'fry', eagle_ray: 'pup', humpback: 'calf', ribbon_seal: 'pup', mosasaurus: 'pup', megalodon: 'pup',
   zebra: 'foal', giraffe: 'calf', lion: 'cub', elephant: 'calf', white_rhino: 'calf', hippo: 'calf', cheetah: 'cub', ostrich: 'chick', warthog: 'piglet', gorilla: 'infant', lemur: 'infant', okapi: 'calf', orangutan: 'infant', tiger: 'cub', red_panda: 'cub', giant_panda: 'cub', snow_leopard: 'cub',
@@ -52,13 +57,15 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   gazelle: 'fawn', wildebeest: 'calf', gemsbok: 'calf', hyena: 'cub', meerkat: 'pup', black_bear: 'cub', mandrill: 'infant', chimpanzee: 'infant', leopard: 'cub', black_panther: 'cub', ibex: 'kid', emperor_penguin: 'chick', walrus: 'calf', orca: 'calf', great_white: 'pup', woolly_rhino: 'calf',
 };
 export const youngWord = (id: SpeciesId) => YOUNG[id] ?? 'hatchling';
-const EGGS = new Set<SpeciesId>(['crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
+const EGGS = new Set<SpeciesId>(['emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
 export const hatches = (id: SpeciesId) => EGGS.has(id);
 
 const HOOF = ['colic', 'a foot abscess', 'lungworm', 'foot rot'], CAT = ['a head cold', 'a tooth abscess', 'ringworm'], BEAR = ['a tooth abscess', 'a chest cold', 'mange'], DOG = ['mange', 'kennel cough', 'a tooth abscess'], APE = ['a chest cold', 'an ear infection', 'an upset stomach'];
 const BIRD = ['bumblefoot', 'a crop infection', 'a respiratory infection'], REPTILE = ['mouth rot', 'a chest infection', 'a gut parasite'], WHALE = ['pneumonia', 'a skin infection', 'an eye infection'], FISH = ['white spot', 'fin rot', 'a parasite'], SOFT = ['a skin infection', 'a bitten arm', 'a parasite'], GIANT = ['a bone infection', 'an upset stomach', 'a fever the textbooks do not cover'];
 const SMALL = ['a chest cold', 'mites', 'an upset stomach'];
 const AILMENT: Partial<Record<SpeciesId, string[]>> = {
+  cougar: CAT, lynx: CAT, clouded_leopard: CAT, sun_bear: BEAR, emu: BIRD, koala: SMALL, prairie_dog: SMALL, tasmanian_devil: SMALL,
+  pacific_dolphin: WHALE, harbor_seal: WHALE, tiger_shark: FISH, zebra_shark: FISH, bluefin: FISH, bluespot: FISH, ichthyosaurus: REPTILE, leatherback: REPTILE, dimetrodon: REPTILE,
   lion: CAT, cheetah: CAT, tiger: CAT, snow_leopard: CAT, jaguar: CAT, smilodon: CAT, gray_wolf: DOG, thylacine: DOG, brown_bear: BEAR, polar_bear: BEAR, sea_lion: WHALE, sea_otter: WHALE, dolphin: WHALE, beluga: WHALE,
   gorilla: APE, orangutan: APE, lemur: APE, ostrich: BIRD, flamingo: BIRD, penguin: BIRD, peafowl: BIRD, dodo: BIRD, crocodile: REPTILE, komodo_dragon: REPTILE, giant_tortoise: REPTILE, sea_turtle: REPTILE,
   reef_shark: FISH, hammerhead: FISH, manta_ray: FISH, octopus: SOFT, elasmosaurus: REPTILE, sunfish: FISH, red_panda: SMALL, giant_panda: SMALL, giant_anteater: SMALL, capybara: SMALL, kangaroo: SMALL, warthog: SMALL,
@@ -67,7 +74,7 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
 export const ailment = (s: Sim, sp: SpeciesDef): string => pick(s.state, AILMENT[sp.id] ?? (sp.group === 'prehistoric' && sp.biome === 'mesozoic' ? GIANT : HOOF));
 
 /** Species names inside a sentence: lower case, but places and genera keep their capitals. The interface uses this too. */
-const PROPER = new Set(['Nile', 'Komodo', 'Aldabra', 'African', 'American', 'Indian', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus', 'Spinosaurus', 'Spinosaurs', 'Brachiosaurus', 'Brachiosaurs', "Thomson's", 'Alpine']);
+const PROPER = new Set(['Asian', 'Eurasian', 'Atlantic', 'Tasmanian', 'Allosaurus', 'Iguanodon', 'Protoceratops', 'Dimetrodon', 'Therizinosaurus', 'Ichthyosaurus', 'Nile', 'Komodo', 'Aldabra', 'African', 'American', 'Indian', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus', 'Spinosaurus', 'Spinosaurs', 'Brachiosaurus', 'Brachiosaurs', "Thomson's", 'Alpine']);
 export const inline = (t: string) => t.split(' ').map(w => (PROPER.has(w) ? w : w.toLowerCase())).join(' ');
 export const oneOf = (sp: SpeciesDef) => inline(sp.name);
 export const manyOf = (sp: SpeciesDef) => inline(sp.plural);

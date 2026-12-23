@@ -71,6 +71,7 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  prairie_dog: 'colony', emu: 'flock', pacific_dolphin: 'pod', harbor_seal: 'colony', bluefin: 'school', bluespot: 'school', ichthyosaurus: 'pod',
   narwhal: 'pod', humpback: 'pod', eagle_ray: 'school', marlin: 'school', painted_dog: 'pack', red_fox: 'family', fennec: 'family', crowned_crane: 'flock', raccoon: 'family', ribbon_seal: 'colony',
   lion: 'pride', cheetah: 'group', ostrich: 'flock', warthog: 'group', gorilla: 'troop', lemur: 'troop', orangutan: 'family', gray_wolf: 'pack', flamingo: 'flock', kangaroo: 'mob', penguin: 'colony', peafowl: 'flock',
   dolphin: 'pod', beluga: 'pod', sea_lion: 'colony', sea_otter: 'raft', hammerhead: 'school', velociraptor: 'pack', smilodon: 'pride', dodo: 'flock', brown_bear: 'group', capybara: 'group', crocodile: 'group', giant_tortoise: 'group', manta_ray: 'group', reef_shark: 'group', hippo: 'pod',

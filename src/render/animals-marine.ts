@@ -21,30 +21,37 @@ function wing(j: Joints, name: string, up: number, fore: number, twist: number, 
 
 /* ------------------------------------------------------------------ whales */
 /* ---- bottlenose dolphin ---- */
-const CAPE = '#3F5768', FLANK = '#738E9C', MILK = '#EFEBE2';
-const dolphin: RigSpec = {
-  size: 0.7, len: 2.85, young: 0.4, female: 0.96,
-  plan: afloat({ axis: 'up', amp: 0.3, stride: 1, idle: 0.35, limber: 0.8, ride: -0.07, leap: 0.07 }, {
-    pose: (j, c) => { const s = Math.sin(c.phase * TAU + 0.6), t = c.turn * 0.2; wing(j, 'fin', -0.12 - 0.1 * s * c.mv + 0.35 * c.dry - t, -0.12 - 0.25 * c.mv + 0.3 * c.p.wing, 0.12 * s, -0.12 - 0.1 * s * c.mv + 0.35 * c.dry + t); if (c.p.limp > 0) { j.rz[j.at('tail')] += 0.16 * c.p.limp; j.rz[j.at('tail2')] += 0.2 * c.p.limp; } } }),   // resting at the surface the flukes hang
-  sitter: c => { c.p.roll = 0.15; c.climb = 0.3; c.phase = 0.7; c.mv = 1; },
-  build(b) {
-    const skin: Paint = a => (a < 46 ? CAPE : a < 74 ? '#57707F' : a < 104 ? FLANK : MILK);        // a dark cape that runs out into gray, and a pale belly
-    b.part('torso', null, [0, 0, 0], s => {
-      s.hull([[-0.62, 0.2, -0.18, 0.135], [-0.25, 0.275, -0.255, 0.21], [0.2, 0.3, -0.28, 0.24], [0.6, 0.275, -0.25, 0.22], [0.86, 0.225, -0.21, 0.185]], skin);
-      s.foil([[[0.14, 0.27, 0], [-0.24, 0.24, 0], 0.035], [[-0.04, 0.43, 0], [-0.24, 0.4, 0], 0.022], [[-0.22, 0.56, 0], [-0.28, 0.54, 0], 0.005]], SIDE, '#35495A');
-    });
-    b.part('head', 'torso', [0.8, 0, 0], s => {
-      s.hull([[0.74, 0.2, -0.18, 0.165], [0.86, 0.226, -0.209, 0.186], [0.98, 0.215, -0.165, 0.155], [1.1, 0.13, -0.135, 0.11], [1.16, 0.03, -0.085, 0.07], [1.4, -0.02, -0.075, 0.042], [1.43, -0.03, -0.065, 0.02]], (a, i) => (a > 100 ? MILK : a < 40 || i > 2 ? CAPE : FLANK));
-      s.stamp(stripe([[1.14, -0.01], [0.94, 0.02], [0.84, 0.0]], [0.02, 0.035, 0]), CAPE).gaze(0.95, 0.008, 0.026);
-    });
-    b.part('jaw', 'head', [1.1, -0.085, 0], s => s.hull([[1.06, -0.062, -0.145, 0.08], [1.2, -0.058, -0.12, 0.05], [1.42, -0.058, -0.1, 0.028]], a => (a < 25 ? '#D8A79C' : MILK), { seg: 6, flat: true }));
-    b.part('tail', 'torso', [-0.56, 0, 0], s => s.hull([[-0.95, 0.125, -0.1, 0.075], [-0.75, 0.165, -0.145, 0.11], [-0.62, 0.199, -0.179, 0.134], [-0.5, 0.19, -0.17, 0.125]], skin));
-    b.part('tail2', 'tail', [-0.92, 0, 0], s => s.hull([[-1.24, 0.045, -0.035, 0.035], [-1.08, 0.085, -0.07, 0.05], [-0.95, 0.1245, -0.0995, 0.0745], [-0.86, 0.118, -0.094, 0.068]], shade(CAPE, FLANK, FLANK, 40, 180)));
-    b.part('tail3', 'tail2', [-1.2, 0, 0], s => level(s, [[[-1.12, 0, 0], [-1.35, 0, 0], 0.028], [[-1.22, 0, 0.18], [-1.43, 0, 0.17], 0.016], [[-1.41, 0, 0.37], [-1.47, 0, 0.36], 0.004]], CAPE, FLANK));
-    b.pair('fin', 'torso', [0.5, -0.15, 0.17], s => s.foil([[[0.62, -0.15, 0.16], [0.38, -0.17, 0.16], 0.03], [[0.5, -0.24, 0.33], [0.32, -0.23, 0.32], 0.018], [[0.3, -0.31, 0.46], [0.24, -0.3, 0.44], 0.004]], [0, 1, 0.5], CAPE, FLANK), { chiral: true });
-    b.muzzle = [1.43, -0.06];
-  },
-};
+const MILK = '#EFEBE2';
+function oceanDolphin(pacific: boolean): RigSpec {
+  const CAPE = pacific ? '#1E3043' : '#3F5768', FLANK = pacific ? '#A6B5C1' : '#738E9C';
+  return {
+    size: pacific ? 0.58 : 0.7, len: pacific ? 2.694 : 2.85, young: 0.4, female: 0.96,
+    plan: afloat({ axis: 'up', amp: pacific ? 0.34 : 0.3, stride: pacific ? 1.18 : 1, idle: 0.35, limber: 0.8, ride: -0.07, leap: 0.07 }, {
+      pose: (j, c) => { const s = Math.sin(c.phase * TAU + 0.6), t = c.turn * 0.2; wing(j, 'fin', -0.12 - 0.1 * s * c.mv + 0.35 * c.dry - t, -0.12 - 0.25 * c.mv + 0.3 * c.p.wing, 0.12 * s, -0.12 - 0.1 * s * c.mv + 0.35 * c.dry + t); if (c.p.limp > 0) { j.rz[j.at('tail')] += 0.16 * c.p.limp; j.rz[j.at('tail2')] += 0.2 * c.p.limp; } } }),   // resting at the surface the flukes hang
+    sitter: c => { c.p.roll = 0.15; c.climb = 0.3; c.phase = 0.7; c.mv = 1; },
+    build(b) {
+      const skin: Paint = a => (a < 46 ? CAPE : a < 74 ? '#57707F' : a < 104 ? FLANK : MILK);        // a dark cape that runs out into gray, and a pale belly
+      b.part('torso', null, [0, 0, 0], s => {
+        s.hull([[-0.62, 0.2, -0.18, 0.135], [-0.25, 0.275, -0.255, 0.21], [0.2, 0.3, -0.28, 0.24], [0.6, 0.275, -0.25, 0.22], [0.86, 0.225, -0.21, 0.185]], skin);
+        if (pacific) {
+          s.stamp([[-0.57, 0.051], [-0.07, 0.226], [0.249, 0.252], [0.696, 0.117], [0.866, -0.008], [0.409, 0.079], [0.089, 0.067], [-0.35, 0.043]], '#C5D2D6');
+          s.stamp(stripe([[-0.57, 0.027], [-0.11, -0.019], [0.467, 0.032], [0.86, 0.071]], [0.013, 0.052, 0.123, 0.039]), MILK);
+          s.foil([[[0.202, 0.271, 0], [-0.263, 0.247, 0], 0.044], [[-0.019, 0.49, 0], [-0.236, 0.433, 0], 0.024], [[-0.296, 0.609, 0], [-0.344, 0.591, 0], 0.004]], SIDE, [CAPE, FLANK]);
+        } else s.foil([[[0.14, 0.27, 0], [-0.24, 0.24, 0], 0.035], [[-0.04, 0.43, 0], [-0.24, 0.4, 0], 0.022], [[-0.22, 0.56, 0], [-0.28, 0.54, 0], 0.005]], SIDE, '#35495A');
+      });
+      b.part('head', 'torso', [0.8, 0, 0], s => {
+        s.hull([[0.74, 0.2, -0.18, 0.165], [0.86, 0.226, -0.209, 0.186], [0.98, 0.215, -0.165, 0.155], [1.1, 0.13, -0.135, 0.11], [1.16, 0.03, -0.085, 0.07], [pacific ? 1.209 : 1.4, -0.02, -0.075, 0.042], [pacific ? 1.244 : 1.43, -0.03, -0.065, 0.02]], (a, i) => (a > 100 ? MILK : a < 40 || i > 2 ? CAPE : FLANK));
+        s.stamp(stripe([[1.14, -0.01], [0.94, 0.02], [0.84, 0.0]], [0.02, 0.035, 0]), CAPE).gaze(0.95, 0.008, 0.026);
+      });
+      b.part('jaw', 'head', [1.1, -0.085, 0], s => s.hull([[1.06, -0.062, -0.145, 0.08], [1.2, -0.058, -0.12, 0.05], [pacific ? 1.24 : 1.42, -0.058, -0.1, 0.028]], a => (a < 25 ? '#D8A79C' : MILK), { seg: 6, flat: true }));
+      b.part('tail', 'torso', [-0.56, 0, 0], s => s.hull([[-0.95, 0.125, -0.1, 0.075], [-0.75, 0.165, -0.145, 0.11], [-0.62, 0.199, -0.179, 0.134], [-0.5, 0.19, -0.17, 0.125]], skin));
+      b.part('tail2', 'tail', [-0.92, 0, 0], s => s.hull([[-1.24, 0.045, -0.035, 0.035], [-1.08, 0.085, -0.07, 0.05], [-0.95, 0.1245, -0.0995, 0.0745], [-0.86, 0.118, -0.094, 0.068]], shade(CAPE, FLANK, FLANK, 40, 180)));
+      b.part('tail3', 'tail2', [-1.2, 0, 0], s => level(s, [[[-1.12, 0, 0], [-1.35, 0, 0], 0.028], [[-1.22, 0, 0.18], [-1.43, 0, 0.17], 0.016], [[-1.41, 0, 0.37], [-1.47, 0, 0.36], 0.004]], CAPE, FLANK));
+      b.pair('fin', 'torso', [0.5, -0.15, 0.17], s => s.foil([[[0.62, -0.15, 0.16], [0.38, -0.17, 0.16], 0.03], [[0.5, -0.24, 0.33], [0.32, -0.23, 0.32], 0.018], [[0.3, -0.31, 0.46], [0.24, -0.3, 0.44], 0.004]], [0, 1, 0.5], CAPE, FLANK), { chiral: true });
+      b.muzzle = [pacific ? 1.244 : 1.43, -0.06];
+    },
+  };
+}
 
 /* ---- orca: drawn to the same measure as the dolphin, and stouter in everything. The bull's fin stands as tall as a man ---- */
 const JETTY = '#1B1D24', JETTY_L = '#2C3038', PURE = '#FBFAF5', SADDLE = '#8E97A0';
@@ -218,14 +225,14 @@ const sea_turtle: RigSpec = {
 };
 
 /* ------------------------------------------------------------------ sharks: one plan, two heads */
-interface Shark { k: number; girth: number; back: string; side: string; belly: string; tip: string[]; fin: number; hammer: boolean; lunate?: boolean; jaws?: boolean; soft?: number; mark?: (s: Shape, k: number) => void }
+interface Shark { k: number; girth: number; back: string; side: string; belly: string; tip: string[]; fin: number; hammer: boolean; lunate?: boolean; jaws?: boolean; blunt?: boolean; soft?: number; mark?: (s: Shape, k: number) => void }
 function shark(b: RigBuilder, o: Shark): void {
   const k = o.k, g = o.girth, skin = shade(o.back, o.side, o.belly, 40, 95), hull = (a: Slice[]): Slice[] => a.map(([x, t, u, w]) => [x * k, t * k * g, u * k * g, w * k * g]), O = { soft: o.soft };
   const p = (x: number, y: number, z = 0): V3 => [x * k, y * k, z * k], st = (a: [V3, V3, number][]): Blade[] => a.map(([u, v, t]) => [u, v, t * k]);
   b.part('torso', null, p(0.05, 0), s => {
-    s.hull(hull([[-0.1, 0.06, -0.053, 0.05], [0.06, 0.08, -0.066, 0.066], [0.2, 0.076, -0.07, 0.07], [0.32, 0.058, -0.06, 0.061], ...(o.hammer ? [[0.41, 0.03, -0.034, 0.045], [0.45, 0.014, -0.018, 0.03]] as Slice[] : [[0.42, 0.04, -0.045, 0.05], [0.48, 0.02, -0.026, 0.034], [0.5, 0.004, -0.012, 0.014]] as Slice[])]), skin, O);
+    s.hull(hull([[-0.1, 0.06, -0.053, 0.05], [0.06, 0.08, -0.066, 0.066], [0.2, 0.076, -0.07, 0.07], [0.32, 0.058, -0.06, 0.061], ...(o.hammer ? [[0.41, 0.03, -0.034, 0.045], [0.45, 0.014, -0.018, 0.03]] as Slice[] : o.blunt ? [[0.425, 0.041, -0.045, 0.061], [0.482, 0.025, -0.031, 0.052], [0.5, 0.006, -0.015, 0.034]] as Slice[] : [[0.42, 0.04, -0.045, 0.05], [0.48, 0.02, -0.026, 0.034], [0.5, 0.004, -0.012, 0.014]] as Slice[])]), skin, O);
     s.foil(st([[p(0.14, 0.068 * g), p(-0.005, 0.066 * g), 0.012], [p(0.075, 0.068 * g + 0.055 * o.fin), p(0.0, 0.068 * g + 0.045 * o.fin), 0.007], [p(0.02, 0.068 * g + 0.105 * o.fin), p(-0.018, 0.068 * g + 0.09 * o.fin), 0.002]]), SIDE, [o.side, o.tip[0]]);
-    for (let i = 0; i < 4; i++) s.stamp(stripe([[(0.262 + i * 0.017) * k, 0.024 * k * g], [(0.256 + i * 0.017) * k, -0.03 * k * g]], [0.004 * k, 0.0055 * k]), '#4A4746', { eps: 0.004 });
+    for (let i = 0; i < 5; i++) s.stamp(stripe([[(0.262 + i * 0.017) * k, 0.024 * k * g], [(0.256 + i * 0.017) * k, -0.03 * k * g]], [0.004 * k, 0.0055 * k]), '#4A4746', { eps: 0.004 });
     if (o.hammer) {
       level(s, st([[p(0.475, -0.002), p(0.36, -0.002), 0.024], [p(0.47, -0.002, 0.05), p(0.395, -0.002, 0.05), 0.016], [p(0.452, -0.002, 0.105), p(0.405, -0.002, 0.108), 0.011], [p(0.436, -0.002, 0.118), p(0.408, -0.002, 0.118), 0.006]]), o.side, o.belly);
       s.eye(0.43 * k, -0.001 * k, 0.117 * k, 0.0085 * k);
@@ -238,6 +245,10 @@ function shark(b: RigBuilder, o: Shark): void {
   });
   b.part('tail', 'torso', p(-0.07, 0), s => {
     s.hull(hull([[-0.255, 0.036, -0.032, 0.031], [-0.16, 0.05, -0.044, 0.042], [-0.1, 0.0598, -0.0528, 0.0498], [-0.05, 0.056, -0.049, 0.046]]), skin, O);
+    if (o.blunt) for (let i = 0; i < 4; i++) {
+      const x = -0.118 - 0.034 * i;
+      s.stamp(stripe([[x * k, 0.087 * k], [(x + 0.005) * k, 0.033 * k], [(x - 0.013) * k, -0.009 * k]], [0.013 * k, 0.011 * k, 0]), '#384244');
+    }
     level(s, st([[p(-0.12, -0.034 * g, 0.018), p(-0.17, -0.034 * g, 0.018), 0.006], [p(-0.165, -0.046 * g, 0.062), p(-0.19, -0.046 * g, 0.058), 0.002]]), o.side, o.belly);
   });
   b.part('tail2', 'tail', p(-0.24, 0), s => {
@@ -395,6 +406,49 @@ const elasmosaurus: RigSpec = {
   },
 };
 
-export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin, orca, beluga, sea_lion, walrus, sea_otter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
+const tiger_shark: RigSpec = {
+  size: 1.24, len: 4.96, young: 0.23, female: 1.11,
+  plan: afloat({ amp: 0.234, stride: 0.829, idle: 0.53, limber: 0.92 }, { pose: glide(-0.1) }),
+  sitter: c => { c.p.roll = 0.26; c.phase = 0.28; c.mv = 1; },
+  build: b => shark(b, {
+    k: 4.96, girth: 1.398, back: '#516462', side: '#98A9A3', belly: '#EDE7D1', tip: ['#4C5852'], fin: 0.915, hammer: false, jaws: true, blunt: true,
+    mark(s, k) {
+      for (let i = 0; i < 10; i++) {
+        const x = -0.067 + 0.034 * i, bottom = -0.019 + 0.018 * Math.sin(i * 8);
+        s.stamp(stripe([[x * k, 0.123 * k], [(x + 0.016) * k, 0.064 * k], [(x - 0.007) * k, 0.028 * k], [x * k, bottom * k]], [0.016 * k, 0.016 * k, 0.009 * k, 0]), '#394448');
+        if (i % 2 === 0) s.stamp(blot((x + 0.014) * k, bottom * k, 0.0055 * k, 6, 0.14), '#50595A');
+      }
+    },
+  }),
+};
+
+const leatherback: RigSpec = {
+  size: 0.66, len: 2.56, young: 0.18, plan: sea_turtle.plan, sitter: sea_turtle.sitter,
+  build(b) {
+    const charcoal = '#324251', slate = '#5B6D7A', shell = '#273743', pearl = '#DEDDD1';
+    b.part('torso', null, [0, 0, 0], s => {
+      s.hull([[-1.072, 0.02, -0.098, 0.063], [-0.804, 0.145, -0.133, 0.254], [-0.32, 0.304, -0.207, 0.526], [0.166, 0.365, -0.22, 0.61], [0.544, 0.276, -0.177, 0.514], [0.767, 0.131, -0.106, 0.311]], a => a > 99 ? pearl : shell, { seg: 12 });
+      // Seven raised keels run the length of the flexible carapace.
+      for (let i = -3; i <= 3; i++) {
+        const z = Math.sin(i * 0.455), h = Math.cos(i * 0.455);
+        s.tube([[-1.056, 0.059 * h - 0.041, z * 0.062], [-0.804, 0.145 * h + 0.008, z * 0.251], [-0.32, 0.261 * h + 0.048, z * 0.523], [0.166, 0.3 * h + 0.069, z * 0.608], [0.544, 0.23 * h + 0.051, z * 0.514], [0.756, 0.12 * h + 0.012, z * 0.309]], [0.005, 0.018, 0.026, 0.028, 0.022, 0.008], slate, 5);
+      }
+      for (let i = 0; i < 26; i++) s.stamp(blot(-0.765 + 0.053 * i, (0.18 + 0.0081 * i) * Math.sin(7.1 * i), 0.014 + (i % 4) * 0.005, 5, 0.121), pearl, { from: 'top', min: 0.44 });
+    });
+    b.part('neck', 'torso', [0.68, 0, 0], s => s.limb([[0.573, -0.022, 0.152, 0.23], [0.982, 0.024, 0.144, 0.164]], shade(charcoal, slate, pearl)));
+    b.part('head', 'neck', [0.927, 0.036, 0], s => {
+      s.hull([[0.866, 0.152, -0.096, 0.108], [1.046, 0.234, -0.124, 0.179], [1.191, 0.226, -0.112, 0.163], [1.31, 0.077, -0.084, 0.105], [1.333, 0.01, -0.063, 0.041]], shade(charcoal, slate, pearl));
+      s.stamp(blot(1.082, 0, 0.059, 8, 0.19), '#D3A293', { from: 'top' }).gaze(1.192, 0.123, 0.043);
+    });
+    b.pair('fin', 'torso', [0.474, -0.101, 0.421], s => {
+      s.foil([[[0.647, -0.062, 0.341], [0.287, -0.066, 0.388], 0.117], [[0.772, -0.103, 0.721], [0.336, -0.123, 0.783], 0.086], [[0.546, -0.131, 1.118], [0.237, -0.16, 1.105], 0.061], [[0.102, -0.18, 1.598], [0.037, -0.18, 1.568], 0.015]], UP, charcoal, pearl);
+      for (let i = 0; i < 7; i++) s.stamp(blot(0.564 - 0.04 * i + 0.049 * Math.cos(i * 3), 0.652 + 0.112 * i, 0.036, 6, 0.19), pearl, { from: 'top' });
+    }, { chiral: true });
+    b.pair('foot', 'torso', [-0.544, -0.042, 0.313], s => s.foil([[[-0.332, -0.094, 0.257], [-0.761, -0.065, 0.218], 0.079], [[-0.719, -0.147, 0.509], [-1.128, -0.108, 0.41], 0.06], [[-1.04, -0.157, 0.615], [-1.181, -0.144, 0.546], 0.019]], UP, slate, pearl), { chiral: true });
+    b.muzzle = [1.324, -0.055];
+  },
+};
+
+export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin: oceanDolphin(false), pacific_dolphin: oceanDolphin(true), tiger_shark, leatherback, orca, beluga, sea_lion, walrus, sea_otter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
 
 export { afloat, glide, wing, shark, level };

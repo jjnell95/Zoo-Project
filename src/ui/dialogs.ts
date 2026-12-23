@@ -120,7 +120,7 @@ export class Dialogs {
       const atlas = mode === 'load' && h('button', {
         class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(atlasGardens)),
       }, h('span', { class: 'sample-pic' }, app.portrait('species', 'triceratops'), app.portrait('species', 'giraffe')),
-      h('span', null, h('b', null, 'Atlas Gardens'), h('small', null, 'Bonus park · 249 animals · All 100 species'),
+      h('span', null, h('b', null, 'Atlas Gardens'), h('small', null, 'Bonus park · 321 animals · All 128 species'),
         h('small', null, '128 × 128 tiles. Best on a fast device.')), icon('play'));
       return [list, atlas, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;

@@ -16,36 +16,36 @@ import { patch } from '../src/content/grounds-kit.ts';
 
 // Each loop has a dirt or brick walk on the west and a boardwalk or cobblestones on the east.
 const rows: [north: number, south: number, west: SpeciesId[], east: SpeciesId[]][] = [
-  [2, 15, ['diplodocus', 'amargasaurus', 'brachiosaurus', 'parasaurolophus'], ['megalodon', 'mosasaurus', 'elasmosaurus', 'great_white']],
-  [15, 28, ['spinosaurus', 'dilophosaurus', 'velociraptor', 'tyrannosaurus', 'carnotaurus'], ['humpback', 'orca', 'narwhal', 'beluga']],
-  [28, 40, ['pachycephalosaurus', 'kentrosaurus', 'stegosaurus', 'ankylosaurus'], ['dolphin', 'sea_otter', 'sea_lion', 'walrus', 'ribbon_seal']],
-  [40, 51, ['styracosaurus', 'triceratops', 'dodo', 'thylacine'], ['hammerhead', 'sawfish', 'reef_shark', 'manta_ray', 'eagle_ray']],
-  [51, 62, ['mammoth', 'woolly_rhino', 'smilodon', 'megatherium'], ['whale_shark', 'sea_turtle', 'octopus', 'sunfish', 'manatee', 'marlin']],
-  [
-    66,
-    79,
-    ['elephant', 'hippo', 'white_rhino', 'ostrich', 'warthog'],
-    ['polar_bear', 'penguin', 'emperor_penguin', 'snow_leopard', 'ibex', 'alpaca'],
-  ],
-  [79, 89, ['painted_dog', 'hyena', 'leopard', 'lion', 'cheetah'], ['bison', 'pronghorn', 'moose', 'brown_bear', 'gray_wolf']],
-  [
-    89,
-    99,
-    ['gemsbok', 'camel', 'kangaroo', 'fennec', 'aardvark', 'meerkat'],
-    ['raccoon', 'black_bear', 'red_fox', 'red_panda', 'giant_panda', 'peafowl'],
-  ],
-  [
-    99,
-    109,
-    ['capybara', 'crocodile', 'crowned_crane', 'flamingo', 'giant_anteater'],
-    ['chimpanzee', 'mandrill', 'gorilla', 'orangutan', 'lemur', 'okapi'],
-  ],
-  [
-    109,
-    118,
-    ['giant_tortoise', 'komodo_dragon', 'gazelle', 'wildebeest', 'zebra', 'giraffe'],
-    ['tiger', 'jaguar', 'tapir', 'black_panther', 'cassowary'],
-  ],
+  [2, 15,
+    ['diplodocus', 'amargasaurus', 'brachiosaurus', 'parasaurolophus'],
+    ['megalodon', 'mosasaurus', 'elasmosaurus', 'tiger_shark', 'great_white', 'leatherback']],
+  [15, 28,
+    ['spinosaurus', 'dilophosaurus', 'velociraptor', 'tyrannosaurus', 'carnotaurus', 'allosaurus'],
+    ['humpback', 'orca', 'narwhal', 'beluga', 'ichthyosaurus']],
+  [28, 40,
+    ['pachycephalosaurus', 'kentrosaurus', 'stegosaurus', 'ankylosaurus', 'therizinosaurus'],
+    ['dolphin', 'sea_otter', 'sea_lion', 'walrus', 'ribbon_seal', 'pacific_dolphin', 'harbor_seal']],
+  [40, 51,
+    ['iguanodon', 'styracosaurus', 'triceratops', 'dimetrodon', 'protoceratops'],
+    ['hammerhead', 'sawfish', 'reef_shark', 'manta_ray', 'eagle_ray', 'zebra_shark', 'bluespot']],
+  [51, 62,
+    ['dodo', 'thylacine', 'mammoth', 'woolly_rhino', 'smilodon', 'megatherium'],
+    ['whale_shark', 'sea_turtle', 'octopus', 'sunfish', 'manatee', 'marlin', 'bluefin']],
+  [66, 79,
+    ['elephant', 'hippo', 'white_rhino', 'ostrich', 'warthog', 'indian_rhino'],
+    ['polar_bear', 'penguin', 'emperor_penguin', 'snow_leopard', 'ibex', 'alpaca', 'asian_elephant']],
+  [79, 89,
+    ['painted_dog', 'hyena', 'leopard', 'lion', 'cheetah', 'cougar', 'lynx'],
+    ['bison', 'pronghorn', 'moose', 'brown_bear', 'gray_wolf', 'red_deer', 'prairie_dog']],
+  [89, 99,
+    ['gemsbok', 'camel', 'kangaroo', 'fennec', 'aardvark', 'meerkat', 'scimitar_oryx', 'emu'],
+    ['raccoon', 'black_bear', 'red_fox', 'red_panda', 'giant_panda', 'peafowl', 'clouded_leopard']],
+  [99, 109,
+    ['capybara', 'crocodile', 'crowned_crane', 'flamingo', 'giant_anteater', 'kudu', 'bongo'],
+    ['chimpanzee', 'mandrill', 'gorilla', 'orangutan', 'lemur', 'okapi', 'sun_bear']],
+  [109, 118,
+    ['giant_tortoise', 'komodo_dragon', 'gazelle', 'wildebeest', 'zebra', 'giraffe', 'buffalo'],
+    ['tiger', 'jaguar', 'tapir', 'black_panther', 'cassowary', 'koala', 'tasmanian_devil']],
 ];
 
 // Keep a crossing between the paths, even when the neighbors are giant dinosaurs.
@@ -54,7 +54,7 @@ function layout(herd: SpeciesId[], height: number) {
     const d = SPECIES[id];
     const regular = dimensions(d, 'natural'),
       small = dimensions(d, 'box');
-    return { id, style: 'natural' as HabitatStyle, small, w: regular.width, h: regular.depth };
+    return { id, style: 'natural' as HabitatStyle, small, turned: false, w: regular.width, h: regular.depth };
   });
   const order = plots.slice().sort((a, b) => (b.h > height ? 50 : 0) - (a.h > height ? 50 : 0) + (b.w - b.small.width) - (a.w - a.small.width));
   const spare = () => 57 - plots.reduce((n, p) => n + p.w + 1, 0);
@@ -64,7 +64,16 @@ function layout(herd: SpeciesId[], height: number) {
       p.w = p.small.width;
       p.h = p.small.depth;
     }
-  assert(spare() >= 0, herd.join(' '));
+  // Fit long habitats north to south first. This leaves a crossing and
+  // a verge beside the rail without undersizing any animal's enclosure.
+  for (const p of plots.slice().sort((x, y) => (y.w - y.h) - (x.w - x.h))) {
+    if (spare() >= 4) break;
+    if (p.w <= height && p.w > p.h) {
+      [p.w, p.h] = [p.h, p.w];
+      p.turned = true;
+    }
+  }
+  assert(spare() >= 0 && plots.every(p => p.h <= height), herd.join(' '));
   return { plots, extra: spare() };
 }
 
@@ -111,9 +120,9 @@ function gardens(z: SetupKit) {
   for (const x of [3, 60, 68, 125]) z.path(x, 2, x, 118, x === 125 ? 'boardwalk' : x === 3 ? 'gravel' : 'cobblestone');
   for (const y of [2, ...rows.map((r) => r[1]), 66]) {
     const middle = y === 62 || y === 66 || y === 118;
-    z.path(3, y, 60, y, middle ? 'terrazzo' : y < 62 ? 'gravel' : 'brick');
+    z.path(3, y, 60, y, middle ? 'terrazzo' : y < 51 ? 'fossil_walk' : y < 62 ? 'gravel' : y < 99 ? 'terracotta' : 'brick');
     z.path(61, y, 67, y, 'terrazzo');
-    z.path(68, y, 125, y, middle ? 'terrazzo' : y < 62 ? 'boardwalk' : 'cobblestone');
+    z.path(68, y, 125, y, middle ? 'terrazzo' : y < 62 ? 'seaglass' : y < 99 ? 'flagstones' : 'endgrain');
   }
   const caretakers = (role: StaffRole, x: number, y: number, plots: number[]) => {
     z.staff(role, x, y);
@@ -136,7 +145,7 @@ function gardens(z: SetupKit) {
         const sp = SPECIES[p.id],
           x = start + (p.w >> 1),
           y = b - p.h + (p.h >> 1);
-        run({ type: 'habitat', species: p.id, style: p.style, variation: x * 3 + y, x, y, rot: i % 2 ? 2 : 0 });
+        run({ type: 'habitat', species: p.id, style: p.style, variation: x * 3 + y, x, y, rot: (p.turned ? i % 2 ? 3 : 1 : i % 2 ? 2 : 0) as Rot });
         const ex = s.d.byId.exhibit(s.d.exhibitAt[at(x, y)])!;
         assert(ex);
         ids.push(ex.id);

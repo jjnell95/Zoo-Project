@@ -80,16 +80,17 @@ const velociraptor: RigSpec = {
 /* ------------------------------------------------------------------ Triceratops */
 const SLATY = '#7CA8BC', SLATY_D = '#4C7A92', SHELLY = '#E9DDC2', FLAME = '#E0684A', HORN = '#E9DCC0';
 const FRILL: V2[] = [[0.42, -0.42], [0.86, -0.18], [1.12, 0.22], [1.14, 0.66], [0.92, 1.05], [0.5, 1.28], [0, 1.36], [-0.5, 1.28], [-0.92, 1.05], [-1.14, 0.66], [-1.12, 0.22], [-0.86, -0.18], [-0.42, -0.42]];
-function horned(spikes: boolean): RigSpec {
-  const [skinTone, shadow, crest] = spikes ? ['#C88235', '#8C4031', '#279D9B'] : [SLATY, SLATY_D, FLAME];
+function horned(kind: 'triceratops' | 'protoceratops' | 'styracosaurus'): RigSpec {
+  const spikes = kind === 'styracosaurus', beaked = kind === 'protoceratops';
+  const [skinTone, shadow, crest] = beaked ? ['#DDA45B', '#975339', '#A8392C'] : spikes ? ['#C88235', '#8C4031', '#279D9B'] : [SLATY, SLATY_D, FLAME];
   return {
-    size: spikes ? 1.36 : 2, len: 8, young: 0.26, female: 0.95,
+    size: beaked ? 0.52 : spikes ? 1.36 : 2, len: 8, young: 0.26, female: 0.95,
     plan: { ...DINO, walk: 'lateral', run: 'gallop', eat: 'graze', sleep: ['sternal'], sit: 'sternal', headDown: -0.55, neckMax: 1.4, stoop: [0.15, 0], tail: 'sway', stride: 1.15, lift: 0.8, shy: 0.18, look: 0.6, heave: 0.03, chin: 0.8 },
     build(b) {
-      const calf = b.v.young, skin = shade(shadow, skinTone, SHELLY, 40, 118), fs = calf ? 0.66 : 1;
+      const calf = b.v.young, skin = shade(shadow, skinTone, SHELLY, 40, 118), fs = (calf ? 0.66 : 1) * (beaked ? 0.81 : 1);
       b.part('torso', null, [-0.1, 1.85, 0], s => {
         s.hull([[-1.8, 2.35, 1.5, 0.36], [-1.4, 2.75, 1.12, 0.78], [-0.6, 2.98, 0.88, 1.1], [0.35, 2.82, 0.82, 1.15], [1.1, 2.5, 0.85, 0.96], [1.7, 2.25, 1.05, 0.66], [1.95, 2.05, 1.2, 0.42]], skin, { seg: 8 });
-        for (const [x, y, r] of [[-1.1, 2.15, 0.17], [-0.65, 2.45, 0.19], [-0.25, 2.0, 0.18], [0.2, 2.35, 0.19], [0.62, 1.9, 0.16], [0.95, 2.2, 0.15], [-0.75, 1.7, 0.14], [0.2, 1.62, 0.13]]) s.stamp(blot(x, y, r, 6, 0.15), '#A6CCD6', { min: 0.35 }).stamp(blot(x, y, r * 0.42, 5, 0.1), shadow, { min: 0.35, lift: 1.8 });
+        for (const [x, y, r] of [[-1.1, 2.15, 0.17], [-0.65, 2.45, 0.19], [-0.25, 2.0, 0.18], [0.2, 2.35, 0.19], [0.62, 1.9, 0.16], [0.95, 2.2, 0.15], [-0.75, 1.7, 0.14], [0.2, 1.62, 0.13]]) s.stamp(blot(x, y, r, 6, 0.15), beaked ? '#F3D193' : '#A6CCD6', { min: 0.35 }).stamp(blot(x, y, r * 0.42, 5, 0.1), shadow, { min: 0.35, lift: 1.8 });
       });
       b.part('neck', 'torso', [1.5, 1.7, 0], s => s.limb([[1.4, 1.68, 0.58, 0.6], [2.1, 1.7, 0.46, 0.44]], skin, { seg: 7, caps: 'none' }));
       b.part('head', 'neck', [2.0, 1.72, 0], s => {
@@ -99,6 +100,13 @@ function horned(spikes: boolean): RigSpec {
         const o: V3 = [2.12, 2.0, 0], cs = -0.62, sn = 0.785, bow = 0.16, m = 1.37 * fs, on = (u: number, v: number, lift: number): V3 => { const k = 0.05 + lift - bow * (u * u + v * v) * fs * fs / m; return [o[0] + cs * v * fs + sn * k, o[1] + sn * v * fs - cs * k, u * fs]; };
         s.plate(FRILL.map(([u, v]): V2 => [u * fs, v * fs]), o, [0, 0, 1], [cs, sn, 0], skinTone, { back: SHELLY, thick: 0.1, bow });
         if (!calf) for (const z of [1, -1]) for (const [u, v, r, c, l] of [[0.6, 0.62, 0.36, crest, 0.03], [0.6, 0.62, 0.19, INK, 0.055], [0.62, 0.64, 0.085, '#F4D06A', 0.075]] as [number, number, number, string, number][]) { const p = Array.from({ length: 7 }, (_, i): V3 => { const a = (-z * i * TAU) / 7; return on((u + Math.cos(a) * r * 0.85) * z, v + Math.sin(a) * r, l); }); s.face([p], c); }
+        if (beaked) {
+          // Protoceratops had a high beak and a low nasal boss, no brow horns.
+          s.hull([[2.89, 1.788, 1.319, 0.232], [3.174, 1.754, 1.167, 0.297], [3.471, 1.582, 1.026, 0.213], [3.712, 1.338, 0.87, 0.11], [3.815, 1.022, 0.73, 0.037]], (_, i) => i > 1 ? '#65513F' : skinTone);
+          s.gaze(2.718, 1.723, 0.106, '#3A241E').gaze(2.732, 1.76, 0.03, SHELLY);
+          s.stamp(stripe([[2.475, 2.064], [2.63, 1.905], [2.84, 1.891]], [0.124, 0.081, 0]), shadow);
+          return;
+        }
         if (spikes) {
           // Three pairs sweeping back from the edge of the frill and a single nasal horn.
           for (const sign of [-1, 1]) for (const [u, v, len] of [[0.216, 1.265, 1.15], [0.646, 1.092, 1.01], [0.947, 0.76, 0.84]]) {
@@ -115,7 +123,7 @@ function horned(spikes: boolean): RigSpec {
       }, { tag: calf ? 'calf' : '' });
       b.part('jaw', 'head', [2.45, 1.32, 0], s => s.hull([[2.35, 1.4, 1.08, 0.26], [2.9, 1.25, 0.9, 0.22], [3.45, 1.0, 0.78, 0.09], [3.62, 0.92, 0.78, 0.03]], (a, i) => (i > 1 ? '#8E7F6A' : a > 60 ? SHELLY : skinTone), { seg: 6 }));
       b.part('tail', 'torso', [-1.7, 1.95, 0], s => s.hull([[-2.95, 1.98, 1.4, 0.23], [-2.3, 2.2, 1.42, 0.32], [-1.8, 2.349, 1.501, 0.359], [-1.55, 2.3, 1.55, 0.33]], skin));
-      b.part('tail2', 'tail', [-2.9, 1.7, 0], s => s.hull([[-4.15, 1.5, 1.4, 0.02], [-3.5, 1.78, 1.38, 0.13], [-2.95, 1.979, 1.401, 0.229], [-2.75, 1.93, 1.44, 0.2]], skin));
+      b.part('tail2', 'tail', [-2.9, 1.7, 0], s => s.hull([[-4.15, 1.5, 1.4, 0.02], [-3.5, beaked ? 2.109 : 1.78, 1.38, 0.13], [-2.95, 1.979, 1.401, 0.229], [-2.75, 1.93, 1.44, 0.2]], skin));
       const low = bands(skinTone, shadow, '#93897A');
       pawLeg(b, 'front', { x: 1.12, y: 1.5, k: 0.82, z: 0.55, top: 0.44, wide: 0.27, arm: 0.24, bone: 0.17, paw: 0.22, toe: 1.25, back: 0.12, foot: 0.05, up: skinTone, low, seg: 7 });
       pawLeg(b, 'hind', { x: -0.95, y: 2.0, k: 1.02, z: 0.52, top: 0.68, wide: 0.36, arm: 0.28, bone: 0.2, paw: 0.24, toe: 1.25, flat: true, back: -0.18, foot: -0.12, up: skinTone, low, seg: 7 });
@@ -123,7 +131,7 @@ function horned(spikes: boolean): RigSpec {
     },
   };
 }
-const triceratops = horned(false), styracosaurus = horned(true);
+const triceratops = horned('triceratops'), styracosaurus = horned('styracosaurus'), protoceratops = horned('protoceratops');
 
 /* ------------------------------------------------------------------ Stegosaurus */
 const FERN = '#5D7A46', FERN_D = '#40552F', PRIMROSE = '#E9DFB4', ROSE = '#E27A62', ROSE_L = '#F5C08A';
@@ -230,30 +238,44 @@ const diplodocus: RigSpec = {
 };
 
 /* ------------------------------------------------------------------ Parasaurolophus: four feet for walking, two for leaving */
-const MAIZE = '#CE9C46', MAIZE_D = '#8A5F33', IVORY = '#F6E8C6', UMBER = '#5B3530', CORAL = '#E2526A';
-const parasaurolophus: RigSpec = {
-  size: 2.2, len: 8.8, young: 0.26, female: 0.94,
-  plan: { ...DINO, walk: 'lateral', run: 'sprint', eat: 'browse', browse: 0.12, sleep: ['sternal'], sit: 'sternal', neckMax: 1.7, headDown: -0.35, stride: 1.05, lift: 0.85, upright: 0.3, hand: [1.75, 1.35, 0.28], shy: 0.3, look: 1, heave: 0.02, tail: 'counter', waterline: 0.75, runNeck: 0.05 },
-  build(b) {
-    const calf = b.v.young, k = calf ? 0.28 : b.v.male ? 1 : 0.7, skin = shade(MAIZE_D, MAIZE, IVORY, 40, 112);
-    b.part('torso', null, [-0.1, 2.3, 0], s => {
-      s.hull([[-1.15, 2.72, 1.95, 0.34], [-0.6, 3.0, 1.66, 0.62], [0.2, 3.05, 1.44, 0.76], [1.0, 2.78, 1.3, 0.7], [1.7, 2.35, 1.3, 0.5], [2.05, 2.08, 1.42, 0.3]], skin);
-      bars(s, UMBER, [[-0.75, 2.9, 0.75, 0.2, 0.1], [-0.3, 3.0, 0.95, 0.22, 0.08], [0.18, 3.05, 1.05, 0.23, 0.05], [0.66, 2.92, 0.95, 0.22, 0], [1.1, 2.72, 0.8, 0.2, -0.05], [1.5, 2.46, 0.6, 0.17, -0.08]]);
-    });
-    b.part('neck', 'torso', [1.75, 1.82, 0], s => { s.limb([[1.62, 1.78, 0.46, 0.36], [2.2, 1.86, 0.32, 0.23], [2.62, 2.12, 0.25, 0.18], [2.88, 2.42, 0.2, 0.16]], skin, { seg: 8, caps: 'none' }); s.stamp(stripe([[1.9, 2.25], [2.1, 1.9]], [0.15, 0]), UMBER).stamp(stripe([[2.3, 2.3], [2.42, 1.98]], [0.12, 0]), UMBER); });
-    b.part('head', 'neck', [2.84, 2.42, 0], s => {
-      s.limb([[2.68, 2.48, 0.16, 0.15], [2.92, 2.5, 0.25, 0.18], [3.28, 2.36, 0.2, 0.13], [3.56, 2.22, 0.12, 0.13], [3.76, 2.12, 0.085, 0.165], [3.84, 2.07, 0.03, 0.12]], (a, i) => (i > 2 ? '#8C7A62' : a > 112 ? IVORY : a < 50 ? MAIZE_D : MAIZE), { seg: 8 });
-      // The horn section: nostril to nape and back again, one long hollow tube.
-      const L = 1.35 * k; s.limb([[3.34, 2.5, 0.05, 0.04], [2.98, 2.72, 0.13, 0.075], [2.84 - L * 0.25, 2.8 + L * 0.09, 0.14, 0.075], [2.84 - L * 0.62, 2.8 + L * 0.2, 0.13, 0.07], [2.84 - L, 2.8 + L * 0.24, 0.05, 0.04]], (a, i) => (a > 120 ? IVORY : i === 2 ? CORAL : i === 1 ? '#F0A15A' : CORAL), { seg: 6 });
-      s.gaze(3.05, 2.5, 0.045).stamp(stripe([[2.98, 2.3], [3.7, 2.06]], [0.02, 0.026]), MAIZE_D);
-    }, { tag: calf ? 'calf' : b.v.male ? 'bull' : '' });
-    b.part('tail', 'torso', [-1.05, 2.4, 0], s => { s.hull([[-3.0, 2.68, 2.18, 0.16], [-2.0, 2.74, 2.06, 0.25], [-1.15, 2.719, 1.951, 0.339], [-0.95, 2.65, 2.02, 0.3]], skin); bars(s, UMBER, [[-1.3, 2.75, 0.62, 0.2, 0.1], [-1.8, 2.75, 0.56, 0.19, 0.1], [-2.3, 2.72, 0.48, 0.18, 0.08], [-2.78, 2.68, 0.4, 0.17, 0.06]]); });
-    b.part('tail2', 'tail', [-2.95, 2.45, 0], s => { s.hull([[-4.95, 2.48, 2.4, 0.015], [-3.95, 2.6, 2.28, 0.09], [-3.0, 2.679, 2.181, 0.159], [-2.8, 2.65, 2.21, 0.14]], skin); bars(s, UMBER, [[-3.25, 2.64, 0.32, 0.17, 0.05], [-3.75, 2.6, 0.27, 0.16, 0.05], [-4.25, 2.55, 0.2, 0.15, 0.04]]); });
-    pawLeg(b, 'front', { x: 1.38, y: 1.62, k: 0.88, z: 0.3, top: 0.32, wide: 0.17, arm: 0.13, bone: 0.085, paw: 0.1, toe: 1.3, back: 0.2, foot: 0.02, up: MAIZE, low: bands(MAIZE, MAIZE_D, '#6E5B48') });
-    toeLeg(b, { hip: [-0.2, 2.35, 0.38], knee: [0.36, 1.45], ankle: [-0.28, 0.68], ball: [-0.06, 0.13], thigh: 0.56, wide: 0.29, calf: 0.25, shin: 0.13, bone: 0.12, toe: 0.42, tw: 0.075, up: MAIZE, low: bands(MAIZE, MAIZE, MAIZE_D), foot: MAIZE_D, claw: '#6E5B48', mark: s => bars(s, UMBER, [[-0.2, 2.45, 0.6, 0.15, 0.05], [0.18, 2.2, 0.55, 0.14, 0.02]]) });
-    b.muzzle = [3.84, 2.02];
-  },
-};
+function ornithopod(thumb: boolean): RigSpec {
+  const [MAIZE, MAIZE_D, UMBER] = thumb ? ['#7F9062', '#435839', '#304A3B'] : ['#CE9C46', '#8A5F33', '#5B3530'];
+  const IVORY = '#F6E8C6', CORAL = '#E2526A';
+  return {
+    size: thumb ? 2.28 : 2.2, len: 8.8, young: 0.26, female: 0.94,
+    plan: { ...DINO, walk: 'lateral', run: 'sprint', eat: 'browse', browse: 0.12, sleep: ['sternal'], sit: 'sternal', neckMax: 1.7, headDown: -0.35, stride: 1.05, lift: 0.85, upright: 0.3, hand: [1.75, 1.35, 0.28], shy: 0.3, look: 1, heave: 0.02, tail: 'counter', waterline: 0.75, runNeck: 0.05 },
+    build(b) {
+      const calf = b.v.young, k = calf ? 0.28 : b.v.male ? 1 : 0.7, skin = shade(MAIZE_D, MAIZE, IVORY, 40, 112);
+      b.part('torso', null, [-0.1, 2.3, 0], s => {
+        s.hull([[-1.15, 2.72, 1.95, 0.34], [-0.6, 3.0, 1.66, 0.62], [0.2, thumb ? 3.149 : 3.05, thumb ? 1.2 : 1.44, 0.76], [1.0, 2.78, thumb ? 1.118 : 1.3, 0.7], [1.7, 2.35, 1.3, 0.5], [2.05, 2.08, 1.42, 0.3]], skin);
+        if (thumb) {
+          s.stamp(stripe([[-1.175, 2.416], [-0.36, 2.495], [0.58, 2.419], [1.107, 2.281], [1.932, 1.93]], [0.08, 0.196, 0.203, 0.14, 0.038]), '#D6CC83');
+          for (let i = 0; i < 9; i++) s.stamp(blot(-0.753 + i * 0.281, 2.057 - i * 0.026, 0.1, 6, 0.112), UMBER);
+        } else bars(s, UMBER, [[-0.75, 2.9, 0.75, 0.2, 0.1], [-0.3, 3.0, 0.95, 0.22, 0.08], [0.18, 3.05, 1.05, 0.23, 0.05], [0.66, 2.92, 0.95, 0.22, 0], [1.1, 2.72, 0.8, 0.2, -0.05], [1.5, 2.46, 0.6, 0.17, -0.08]]);
+      });
+      b.part('neck', 'torso', [1.75, 1.82, 0], s => { s.limb([[1.62, 1.78, 0.46, 0.36], [2.2, 1.86, 0.32, 0.23], [2.62, 2.12, 0.25, 0.18], [2.88, 2.42, 0.2, 0.16]], skin, { seg: 8, caps: 'none' }); s.stamp(stripe([[1.9, 2.25], [2.1, 1.9]], [0.15, 0]), UMBER).stamp(stripe([[2.3, 2.3], [2.42, 1.98]], [0.12, 0]), UMBER); });
+      b.part('head', 'neck', [2.84, 2.42, 0], s => {
+        if (thumb) {
+          s.hull([[2.638, 2.674, 2.282, 0.163], [2.931, 2.79, 2.109, 0.251], [3.178, 2.694, 2.018, 0.229], [3.542, 2.51, 1.98, 0.185], [3.803, 2.341, 1.96, 0.143], [3.951, 2.08, 1.917, 0.078]], (a, i) => i > 3 ? '#7C6B54' : a < 52 ? MAIZE_D : a > 117 ? IVORY : MAIZE);
+          s.stamp(stripe([[3.036, 2.247], [3.524, 2.146], [3.969, 1.986]], [0.003, 0.045, 0.02]), UMBER);
+          s.gaze(3.055, 2.523, 0.067, '#D4A44E').gaze(3.065, 2.523, 0.041).gaze(3.719, 2.269, 0.029);
+          return;
+        }
+        s.limb([[2.68, 2.48, 0.16, 0.15], [2.92, 2.5, 0.25, 0.18], [3.28, 2.36, 0.2, 0.13], [3.56, 2.22, 0.12, 0.13], [3.76, 2.12, 0.085, 0.165], [3.84, 2.07, 0.03, 0.12]], (a, i) => (i > 2 ? '#8C7A62' : a > 112 ? IVORY : a < 50 ? MAIZE_D : MAIZE), { seg: 8 });
+        // The horn section: nostril to nape and back again, one long hollow tube.
+        const L = 1.35 * k; s.limb([[3.34, 2.5, 0.05, 0.04], [2.98, 2.72, 0.13, 0.075], [2.84 - L * 0.25, 2.8 + L * 0.09, 0.14, 0.075], [2.84 - L * 0.62, 2.8 + L * 0.2, 0.13, 0.07], [2.84 - L, 2.8 + L * 0.24, 0.05, 0.04]], (a, i) => (a > 120 ? IVORY : i === 2 ? CORAL : i === 1 ? '#F0A15A' : CORAL), { seg: 6 });
+        s.gaze(3.05, 2.5, 0.045).stamp(stripe([[2.98, 2.3], [3.7, 2.06]], [0.02, 0.026]), MAIZE_D);
+      }, { tag: calf ? 'calf' : b.v.male ? 'bull' : '' });
+      b.part('tail', 'torso', [-1.05, 2.4, 0], s => { s.hull([[-3.0, 2.68, 2.18, 0.16], [-2.0, 2.74, 2.06, 0.25], [-1.15, 2.719, 1.951, 0.339], [-0.95, 2.65, 2.02, 0.3]], skin); bars(s, UMBER, [[-1.3, 2.75, 0.62, 0.2, 0.1], [-1.8, 2.75, 0.56, 0.19, 0.1], [-2.3, 2.72, 0.48, 0.18, 0.08], [-2.78, 2.68, 0.4, 0.17, 0.06]]); });
+      b.part('tail2', 'tail', [-2.95, 2.45, 0], s => { s.hull([[-4.95, 2.48, 2.4, 0.015], [-3.95, 2.6, 2.28, 0.09], [-3.0, 2.679, 2.181, 0.159], [-2.8, 2.65, 2.21, 0.14]], skin); bars(s, UMBER, [[-3.25, 2.64, 0.32, 0.17, 0.05], [-3.75, 2.6, 0.27, 0.16, 0.05], [-4.25, 2.55, 0.2, 0.15, 0.04]]); });
+      pawLeg(b, 'front', { x: 1.38, y: 1.62, k: 0.88, z: 0.3, top: 0.32, wide: 0.17, arm: 0.13, bone: 0.085, paw: 0.1, toe: 1.3, back: 0.2, foot: 0.02, up: MAIZE, low: bands(MAIZE, MAIZE_D, '#6E5B48'), markLow: thumb ? s => {
+        s.tube([[1.422, 0.23, 0.343], [1.574, 0.26, 0.413], [1.712, 0.382, 0.539]], [0.097, 0.074, 0.003], IVORY, 6);
+      } : undefined });
+      toeLeg(b, { hip: [-0.2, 2.35, 0.38], knee: [0.36, 1.45], ankle: [-0.28, 0.68], ball: [-0.06, 0.13], thigh: 0.56, wide: 0.29, calf: 0.25, shin: 0.13, bone: 0.12, toe: 0.42, tw: 0.075, up: MAIZE, low: bands(MAIZE, MAIZE, MAIZE_D), foot: MAIZE_D, claw: '#6E5B48', mark: s => bars(s, UMBER, [[-0.2, 2.45, 0.6, 0.15, 0.05], [0.18, 2.2, 0.55, 0.14, 0.02]]) });
+      b.muzzle = thumb ? [3.926, 1.941] : [3.84, 2.02];
+    },
+  };
+}
 
 /* ------------------------------------------------------------------ Spinosaurus: a sail in front, a paddle behind, and the face of a crocodile */
 const TEAK = '#8B6A3F', TEAK_D = '#4F4630', RIVER = '#E9DBB0', EMBER = '#D9512C', EMBER_L = '#F0A048', MOSSY = '#3E4A3A';
@@ -316,4 +338,4 @@ const brachiosaurus: RigSpec = {
   },
 };
 
-export const DINOS: Partial<Record<SpeciesId, RigSpec>> = { tyrannosaurus, velociraptor, triceratops, styracosaurus, kentrosaurus, stegosaurus, ankylosaurus, diplodocus, parasaurolophus, spinosaurus, brachiosaurus };
+export const DINOS: Partial<Record<SpeciesId, RigSpec>> = { tyrannosaurus, velociraptor, triceratops, styracosaurus, kentrosaurus, stegosaurus, ankylosaurus, diplodocus, parasaurolophus: ornithopod(false), iguanodon: ornithopod(true), protoceratops, spinosaurus, brachiosaurus };

@@ -16,7 +16,7 @@ npm run build
 | Start here | What you get |
 |---|---|
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
-| **Load game → Atlas Gardens** | A bonus park with 249 animals, all 100 species, a railway, shows, rides and landscaped walks. It starts paused. Press Space to play. A faster device helps with this park. |
+| **Load game → Atlas Gardens** | A bonus park with 321 animals, all 128 species, a railway, shows, rides and landscaped walks. It starts paused. Press Space to play. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
@@ -35,7 +35,7 @@ For a custom enclosure, drag fences or aquarium glass under **Build**. Paint ter
 
 ## Give guests a day out
 
-There are 100 species across the three collections, 22 terrain choices, 76 plants, rocks and garden decorations, 14 barriers and seven path surfaces. The 80 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+There are 128 species across the three collections, 32 terrain choices, 76 plants, rocks and garden decorations, 14 barriers and 12 path surfaces. The 80 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
 

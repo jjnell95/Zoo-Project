@@ -11,7 +11,7 @@ export interface Cat {
   neck: V2; nr: number;                          // head joint, half depth of the neck
   S: number; nose?: number;                      // head length, muzzle length factor
   leg: number; paw: number;                      // half thickness of the forearm, half width of the paw
-  tail: Ringy; ears?: number;
+  tail: Ringy; ears?: number; tufts?: boolean;
   coat: Paint; main: string; pale: string; dark: string; inner: string;
   body?: (s: Shape) => void; face?: (s: Shape, x: number, y: number, S: number) => void; arm?: (s: Shape) => void; thigh?: (s: Shape) => void; nape?: (s: Shape) => void;
   tailPaint: Paint; tail2Paint: Paint; iris?: string; leather?: string;
@@ -26,7 +26,7 @@ export function cat(b: RigBuilder, o: Cat): void {
   b.part('torso', null, [0, H * 0.72, 0], s => {
     s.hull([[a, hr * 0.9, hr * 0.7, W * 0.3], [a + 0.09 * L, hr * 0.985, low + o.tuck * 1.25, W * 0.78], [a + 0.28 * L, hr, low + o.tuck, W * 0.92], [a + 0.55 * L, H * 0.955, low + o.tuck * 0.55, W * 0.97], [a + 0.78 * L, H, low, W], [a + 0.93 * L, H * 0.975, low + D * 0.08, W * 0.8], [e, H * 0.88, low + D * 0.36, W * 0.36]], o.coat);
     o.body?.(s);
-  });
+  }, { tag: o.tag });
   b.part('neck', 'torso', [e - 0.15 * L, H * 0.78, 0], s => { s.limb([[e - 0.17 * L, H * 0.76, o.nr * 1.0, o.nr * 0.94], [(e - 0.1 * L + hx) / 2 + 0.02, (H * 0.8 + hy) / 2, o.nr * 1.02, o.nr * 0.84], [hx - 0.12 * S, hy, o.nr * 0.82, o.nr * 0.76]], o.coat, { seg: 7 }); o.nape?.(s); }, { tag: o.tag });
   b.part('head', 'neck', [hx - 0.2 * S, hy, 0], s => {
     const m = o.nose ?? 1;
@@ -41,7 +41,10 @@ export function cat(b: RigBuilder, o: Cat): void {
     for (const z of [1, -1]) s.tube([[hx + (0.25 + 0.18 * m) * S, hy - 0.13 * S, 0.07 * S * z], [hx + (0.25 + 0.18 * m) * S, hy - 0.225 * S, 0.062 * S * z]], [0.022 * S, 0.004 * S], '#F7F0DE', 4);      // eyeteeth, out of sight until it yawns
   }, { tag: o.tag });
   const m0 = o.nose ?? 1; b.part('jaw', 'head', [hx + 0.02 * S, hy - 0.16 * S, 0], s => s.limb([[hx - 0.02 * S, hy - 0.215 * S, 0.075 * S, 0.17 * S], [hx + (0.18 + 0.08 * m0) * S, hy - 0.245 * S, 0.062 * S, 0.135 * S], [hx + (0.25 + 0.19 * m0) * S, hy - 0.245 * S, 0.04 * S, 0.085 * S]], a => (a < 38 ? '#A2504E' : o.pale), { seg: 7 }));
-  b.pair('ear', 'head', [hx - 0.16 * S, hy + 0.32 * S, 0.2 * S], s => s.leaf([hx - 0.16 * S, hy + 0.28 * S, 0.2 * S], [hx - 0.2 * S, hy + (0.28 + 0.24 * (o.ears ?? 1)) * S, 0.3 * S], 0.25 * S, [0.9, 0.1, 0.35], o.dark, o.pale, { broad: 0.62, foot: 0.9 }), { chiral: true });
+  b.pair('ear', 'head', [hx - 0.16 * S, hy + 0.32 * S, 0.2 * S], s => {
+    s.leaf([hx - 0.16 * S, hy + 0.28 * S, 0.2 * S], [hx - 0.2 * S, hy + (0.28 + 0.24 * (o.ears ?? 1)) * S, 0.3 * S], 0.25 * S, [0.9, 0.1, 0.35], o.dark, o.pale, { broad: o.tufts ? 0.25 : 0.62, foot: 0.9 });
+    if (o.tufts) s.tube([[hx - 0.196 * S, hy + 0.54 * S, 0.28 * S], [hx - 0.21 * S, hy + 0.67 * S, 0.31 * S], [hx - 0.27 * S, hy + 0.92 * S, 0.36 * S]], [0.048 * S, 0.039 * S, 0.001 * S], INK, 5);
+  }, { chiral: true });
   const mid = (o.tail.length - 1) >> 1;
   b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail.slice(0, mid + 1), o.tailPaint, { seg: 5, caps: 'none' }));
   b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail.slice(mid), o.tail2Paint, { seg: 5 }));
@@ -238,7 +241,7 @@ const hyena: RigSpec = {
 /* ------------------------------------------------------------------ bears */
 interface Bear {
   hull: Parameters<Shape['hull']>[0]; coat: Paint;
-  neck: Parameters<Shape['limb']>[0]; neckPaint: Paint; neckAt: V3;
+  neck: Parameters<Shape['limb']>[0]; neckPaint: Paint; neckAt: V3; bib?: (s: Shape) => void;
   head: Parameters<Shape['limb']>[0]; headPaint: Paint; headAt: V3;
   eye: [number, number, number]; ear: [V3, V3, number, string, string]; nose: V3; ns: number; face?: (s: Shape) => void;
   front: [number, number, number, number]; hind: [number, number, number, number];     // x, y, z, middle joint
@@ -247,7 +250,7 @@ interface Bear {
 const BEAR: Partial<Plan> = { run: 'gallop', eat: 'gnaw', sleep: ['side', 'sternal'], sit: 'dog', headDown: -0.7, walkNeck: -0.15, runNeck: -0.05, tail: 'still', tailRun: 0, heave: 0.055, stride: 1.05, waterline: 0.82, shy: 0.45, look: 1 };
 function bear(b: RigBuilder, o: Bear): void {
   b.part('torso', null, [0, o.front[1], 0], s => s.hull(o.hull, o.coat));
-  b.part('neck', 'torso', o.neckAt, s => s.limb(o.neck, o.neckPaint, { seg: 7 }));
+  b.part('neck', 'torso', o.neckAt, s => { s.limb(o.neck, o.neckPaint, { seg: 7 }); o.bib?.(s); });
   b.part('head', 'neck', o.headAt, s => { s.limb(o.head, o.headPaint, { seg: 8, caps: 'end' }).gaze(...o.eye); button(s, o.nose[0], o.nose[1], o.ns); o.face?.(s); });
   const [mx, my] = o.muzzle, q = mx - o.headAt[0]; b.part('jaw', 'head', [mx - q * 0.52, my + q * 0.1, 0], s => s.limb([[mx - q * 0.56, my + q * 0.07, q * 0.09, q * 0.17], [mx - q * 0.28, my + q * 0.035, q * 0.075, q * 0.13], [mx - q * 0.07, my + q * 0.035, q * 0.045, q * 0.085]], a => (a < 38 ? '#A2504E' : typeof o.headPaint === 'string' ? o.headPaint : o.headPaint(150, 3)), { seg: 7 }));
   b.pair('ear', 'head', [o.ear[0][0], o.ear[0][1], o.ear[0][2]], s => s.leaf(o.ear[0], [0, 1, 2].map(i => o.ear[0][i] + (o.ear[1][i] - o.ear[0][i]) * 0.72) as V3, o.ear[2] * 1.12, [0.9, 0, 0.45], o.ear[3], o.ear[4], { broad: 0.56, foot: 1 }), { chiral: true });
@@ -354,4 +357,85 @@ const meerkat: RigSpec = {
   },
 };
 
-export const HUNTERS: Partial<Record<SpeciesId, RigSpec>> = { lion, tiger, jaguar, leopard, black_panther, snow_leopard, cheetah, gray_wolf, hyena, brown_bear, black_bear, polar_bear, giant_panda, red_panda, meerkat };
+// A puma kitten keeps a spotted coat for the first few months. The broad
+// black upper lip and the dark end of the long balancing tail persist.
+const cougar: RigSpec = {
+  size: 0.64, len: 2.25, female: 0.83, young: 0.29, plan: { ...CAT, tailRest: 0.17 },
+  build(b) {
+    const tawny = '#BD804C', sand = '#F4DBAD', coffee = '#50332A';
+    cat(b, {
+      L: 1.32, H: 0.8, D: 0.41, W: 0.204, tuck: 0.095, rump: 1.05, neck: [0.893, 0.82], nr: 0.163, S: 0.415, leg: 0.055, paw: 0.069,
+      tail: [[-0.59, 0.71, 0.071], [-0.78, 0.61, 0.053], [-0.93, 0.39, 0.047], [-1.15, 0.25, 0.045], [-1.3, 0.255, 0.043], [-1.4, 0.34, 0.041], [-1.425, 0.42, 0.018]],
+      tailPaint: tawny, tail2Paint: bands(tawny, '#915338', coffee), coat: shade('#A7693D', tawny, sand, 40, 114),
+      main: tawny, pale: sand, dark: coffee, inner: sand, leather: '#724239', iris: '#DCBA70', tag: b.v.young ? 'spotted' : '',
+      body(s) {
+        if (!b.v.young) return;
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 2; j++) s.stamp(blot(-0.48 + 0.12 * i + 0.042 * j, 0.68 - 0.12 * j + 0.02 * Math.sin(i * 5), 0.039, 5, 0.21), coffee);
+      },
+      face(s, x, y) {
+        s.stamp([[x + 0.08, y + 0.018], [x + 0.121, y - 0.04], [x + 0.186, y - 0.048], [x + 0.118, y - 0.065], [x + 0.083, y - 0.05]], coffee);
+        s.stamp([[x + 0.072, y + 0.073], [x + 0.005, y + 0.09], [x + 0.055, y + 0.056]], sand);
+      },
+    });
+  },
+};
+const clouded_leopard: RigSpec = {
+  size: 0.48, len: 1.82, female: 0.84, young: 0.32, plan: { ...CAT, tailRest: 0.24, tailRun: 0.35 },
+  build(b) {
+    const buff = '#CA9959', ash = '#98714B', ink = '#302521';
+    cat(b, {
+      L: 0.86, H: 0.465, D: 0.25, W: 0.126, tuck: 0.039, rump: 1.09, neck: [0.548, 0.486], nr: 0.107, S: 0.296, leg: 0.04, paw: 0.054, ears: 0.85,
+      tail: [[-0.38, 0.42, 0.055], [-0.49, 0.37, 0.044], [-0.59, 0.27, 0.039], [-0.68, 0.189, 0.038], [-0.8, 0.139, 0.037], [-0.935, 0.13, 0.037], [-1.04, 0.151, 0.037], [-1.14, 0.226, 0.036], [-1.19, 0.34, 0.036], [-1.18, 0.432, 0.033], [-1.135, 0.477, 0.019]],
+      tailPaint: bands(ink, buff, ink, buff, ink), tail2Paint: bands(buff, ink, buff, ink, ink), coat: shade(ash, buff, SNOWY, 32, 119),
+      main: buff, pale: SNOWY, dark: ink, inner: SNOWY, iris: '#DCCA74',
+      body(s) {
+        for (const [x, y, w, h] of [[-0.352, 0.362, 0.091, 0.101], [-0.182, 0.373, 0.076, 0.083], [-0.035, 0.355, 0.062, 0.079], [0.113, 0.354, 0.072, 0.08], [0.25, 0.364, 0.049, 0.103], [0.353, 0.354, 0.036, 0.084]]) {
+          const patch = (k: number): V2[] => [[x - w * k, y], [x - w * k * 0.91, y + h * k], [x + w * 0.64 * k, y + h * k * 0.8], [x + w * k, y - h * k * 0.47], [x + w * 0.57 * k, y - h * k], [x - w * 0.7 * k, y - h * k * 0.68]];
+          s.stamp(patch(1), ink).stamp(patch(0.73), ash, { lift: 1.9 });
+        }
+        for (let i = 0; i < 11; i++) s.stamp(blot(i * 0.068 - 0.36, 0, 0.022, 5, 0.18), ink, { from: 'top' });
+      },
+      face(s, x, y) {
+        s.stamp(stripe([[x + 0.048, y + 0.02], [x - 0.022, y + 0.008], [x - 0.106, y + 0.008]], [0, 0.022, 0.01]), ink);
+        s.stamp(stripe([[x + 0.055, y - 0.012], [x + 0.02, y - 0.025], [x - 0.07, y - 0.039]], [0, 0.018, 0.006]), ink);
+      },
+    });
+  },
+};
+const lynx: RigSpec = {
+  size: 0.36, len: 1.15, female: 0.89, young: 0.32, plan: { ...CAT, tail: 'still', tailRun: 0.1 },
+  build(b) {
+    const fur = '#C28953', pearl = '#F6E7CD', spots = '#56382E';
+    cat(b, {
+      L: 0.791, H: 0.663, D: 0.321, W: 0.143, tuck: 0.06, rump: 1.055, neck: [0.45, 0.704], nr: 0.131, S: 0.32, leg: 0.048, paw: 0.068, ears: 1.43, tufts: true,
+      tail: [[-0.367, 0.63, 0.046], [-0.458, 0.55, 0.043], [-0.473, 0.461, 0.028]],
+      tailPaint: fur, tail2Paint: INK, coat: shade('#9E673F', fur, pearl, 33, 121),
+      main: fur, pale: pearl, dark: INK, inner: pearl, iris: '#DDB84F',
+      body(s) {
+        for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) s.stamp(blot(i * 0.074 - 0.32 + j * 0.02, 0.588 - 0.081 * j + 0.02 * Math.sin(i * 3 + j), 0.017 + (i % 3) * 0.002, 4, 0.11), spots);
+      },
+      face(s, x, y) {
+        for (const z of [1, -1]) for (let i = 0; i < 3; i++) s.lock([x - 0.055 + 0.03 * i, y + 0.01, z * 0.105], [x - 0.104 + 0.042 * i, y - 0.078 - 0.021 * i, z * (0.176 - i * 0.012)], 0.08, [0.24, 0, z], pearl, i === 1 ? INK : '#CCAE91');
+      },
+    });
+  },
+};
+const sun_bear: RigSpec = {
+  size: 0.36, len: 1.38, young: 0.34, female: 0.85, plan: { ...BEAR, headDown: -0.59, stride: 0.97 },
+  build(b) {
+    const jet = '#2F2827', gold = '#F6AC55', tawny = '#D8A76C';
+    bear(b, {
+      hull: [[-0.52, 0.61, 0.42, 0.064], [-0.44, 0.71, 0.305, 0.161], [-0.22, 0.75, 0.281, 0.214], [0.06, 0.74, 0.24, 0.235], [0.30, 0.77, 0.274, 0.199], [0.454, 0.61, 0.338, 0.12]], coat: shade('#463B36', jet, '#201D23', 31, 117),
+      neck: [[0.246, 0.532, 0.217, 0.207], [0.38, 0.597, 0.204, 0.207], [0.501, 0.68, 0.163, 0.14]], neckPaint: jet, neckAt: [0.28, 0.55, 0],
+      bib(s) {
+        s.stamp([[-0.18, 0.67], [-0.062, 0.525], [0.062, 0.525], [0.18, 0.67], [0.148, 0.515], [0, 0.388], [-0.148, 0.515]], gold, { from: 'front' });
+        s.stamp([[0.31, 0.651], [0.394, 0.485], [0.499, 0.417], [0.467, 0.517]], gold);
+      },
+      head: [[0.403, 0.73, 0.115, 0.118], [0.535, 0.746, 0.161, 0.152], [0.627, 0.703, 0.12, 0.133], [0.656, 0.681, 0.1, 0.086], [0.749, 0.652, 0.064, 0.059], [0.78, 0.642, 0.04, 0.05]], headPaint: (a, i) => i >= 3 || i === 2 && a > 52 ? tawny : jet, headAt: [0.473, 0.715, 0],
+      eye: [0.637, 0.743, 0.018], ear: [[0.482, 0.835, 0.112], [0.45, 0.935, 0.153], 0.098, jet, '#65534A'], nose: [0.768, 0.679, 0], ns: 0.044,
+      front: [0.281, 0.538, 0.135, 0.32], hind: [-0.309, 0.546, 0.139, 0.317], leg: 0.074, paw: 0.08, top: 0.156, arms: jet, legs: jet, armLow: '#221D20', legLow: '#221D20', tail: [[-0.491, 0.613, 0], [-0.546, 0.56, 0], 0.029, jet], muzzle: [0.757, 0.599],
+    });
+  },
+};
+
+export const HUNTERS: Partial<Record<SpeciesId, RigSpec>> = { cougar, clouded_leopard, lynx, sun_bear, lion, tiger, jaguar, leopard, black_panther, snow_leopard, cheetah, gray_wolf, hyena, brown_bear, black_bear, polar_bear, giant_panda, red_panda, meerkat };
