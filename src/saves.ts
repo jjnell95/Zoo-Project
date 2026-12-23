@@ -7,6 +7,9 @@ interface Host { use(n: string): Promise<unknown> }
 const STASH = 'mm-stash';
 const CHUNK = 180_000; // account documents are size-capped, so long saves are split
 
+/** Where one piece of a save lives. Kept apart from the list of saves, so showing the list does not fetch every zoo. */
+const part = (base: string, slot: string, i: number) => `${base}/parts/${slot}/${i}`;
+
 export function openStore() {
   const memory = new Map<string, { meta: SaveMeta; text: string }>(); let idb: Promise<IDBDatabase | null> | null = null, cloud: { db: Db; base: string } | null = null;
   const open = () => idb ??= new Promise(res => { try { const r = indexedDB.open('modern-menagerie', 1); r.onupgradeneeded = () => r.result.createObjectStore('saves'); r.onsuccess = () => res(r.result); r.onerror = () => res(null); r.onblocked = () => res(null); } catch { res(null); } });
@@ -23,7 +26,7 @@ export function openStore() {
     const t = text.replace(/\s+/g, ''); if (!t.startsWith('MM1.')) throw new Error('That is not a zoo code. Codes begin with MM1.');
     try { const raw = atob(t.slice(4)), b = Uint8Array.from(raw, c => c.charCodeAt(0)); return new TextDecoder().decode(await pump(b, new DecompressionStream('deflate-raw'))); } catch { throw new Error('That code is damaged. Copy the whole thing and try again.'); }
   }
-  const cloudPut = async (meta: SaveMeta, text: string) => { if (!cloud) return; const packed = await squeeze(text, 'pack'), n = Math.ceil(packed.length / CHUNK); for (let i = 0; i < n; i++) await cloud.db.doc(`${cloud.base}/${meta.slot}_${i}`).set({ part: packed.slice(i * CHUNK, (i + 1) * CHUNK) }); await cloud.db.doc(`${cloud.base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n }); };
+  const cloudPut = async (meta: SaveMeta, text: string) => { if (!cloud) return; const packed = await squeeze(text, 'pack'), n = Math.ceil(packed.length / CHUNK); for (let i = 0; i < n; i++) await cloud.db.doc(part(cloud.base, meta.slot, i)).set({ part: packed.slice(i * CHUNK, (i + 1) * CHUNK) }); await cloud.db.doc(`${cloud.base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n }); };
   let queue: Promise<unknown> = Promise.resolve();
   /** A zoo written down in a hurry as the page closed goes in with the others. */
   const settled = (async () => {
@@ -47,7 +50,7 @@ export function openStore() {
     async get(slot: string): Promise<string | null> {
       await settled;
       const here = await local.get(slot);
-      if (cloud) try { const d = await cloud.db.doc(`${cloud.base}/${slot}`).get(), v = d.exists ? d.data() as { meta: SaveMeta; parts: number } : null; if (v && (!here || v.meta.when > here.meta.when)) { let s = ''; for (let i = 0; i < v.parts; i++) s += (await cloud.db.doc(`${cloud.base}/${slot}_${i}`).get()).data()?.part ?? ''; return await squeeze(s, 'unpack'); } } catch { /* fall back to this browser */ }
+      if (cloud) try { const d = await cloud.db.doc(`${cloud.base}/${slot}`).get(), v = d.exists ? d.data() as { meta: SaveMeta; parts: number } : null; if (v && (!here || v.meta.when > here.meta.when)) { let s = ''; for (let i = 0; i < v.parts; i++) s += (await cloud.db.doc(part(cloud.base, slot, i)).get()).data()?.part ?? ''; return await squeeze(s, 'unpack'); } } catch { /* fall back to this browser */ }
       return here?.text ?? null;
     },
     async put(meta: SaveMeta, text: string) {
@@ -56,7 +59,7 @@ export function openStore() {
     },
     /** The database is too slow for a page that is closing, so keep one zoo where writing is immediate. */
     stash(meta: SaveMeta, text: string) { try { localStorage.setItem(STASH, JSON.stringify({ meta, text })); } catch { /* private window, or no room */ } },
-    async remove(slot: string) { await local.remove(slot); if (cloud) try { const d = await cloud.db.doc(`${cloud.base}/${slot}`).get(), n = Number(d.data()?.parts ?? 0); await cloud.db.doc(`${cloud.base}/${slot}`).delete(); for (let i = 0; i < n; i++) await cloud.db.doc(`${cloud.base}/${slot}_${i}`).delete(); } catch { /* already gone */ } },
+    async remove(slot: string) { await local.remove(slot); if (cloud) try { const d = await cloud.db.doc(`${cloud.base}/${slot}`).get(), n = Number(d.data()?.parts ?? 0); await cloud.db.doc(`${cloud.base}/${slot}`).delete(); for (let i = 0; i < n; i++) await cloud.db.doc(part(cloud.base, slot, i)).delete(); } catch { /* already gone */ } },
     medals(): Record<string, number> { try { return JSON.parse(localStorage.getItem('mm-medals') ?? '{}'); } catch { return {}; } },
     setMedals(m: Record<string, number>) { try { localStorage.setItem('mm-medals', JSON.stringify(m)); } catch { /* private window */ } },
     pack: (t: string) => squeeze(t, 'pack'), unpack: (t: string) => squeeze(t, 'unpack'),

@@ -73,6 +73,10 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   addEventListener('resize', () => view.resize()); addEventListener('pointerdown', () => audio.start(), { passive: true }); addEventListener('keydown', () => audio.start());
   const leaving = () => { if (!sim || stamp(sim) === kept || untouched(sim)) return; store.stash(meta(autoSlot, true), saveSim(sim)); void autosave(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); }); addEventListener('pagehide', leaving);
+  // When the host swaps in a newer build of this page, put the player back in the zoo they were in.
+  const hot = (globalThis as { claude?: { hot?: { snapshot(f: () => unknown): void; ready(f: (d: { slot?: string }) => void): void } } }).claude?.hot;
+  hot?.snapshot(() => { leaving(); return sim ? { slot: autoSlot } : {}; });
+  hot?.ready(d => { if (d?.slot) void game.load(d.slot); });
   return game;
 }
 export { SCENARIOS };
