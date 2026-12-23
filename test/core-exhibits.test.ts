@@ -3,6 +3,7 @@ import { land, rect, box, ok, fence, body, hash } from './core-util.ts';
 import { hEdge, vEdge, idx, edgeTiles } from '../src/core/grid.ts';
 import { TICKS_PER_DAY } from '../src/core/types.ts';
 import { collapse, tickExhibits } from '../src/sim/exhibits.ts';
+import { loadSim } from '../src/sim/sim.ts';
 import type { SimCore } from '../src/sim/sim-core.ts';
 import { settle } from '../src/sim/sim-edit.ts';
 
@@ -124,4 +125,12 @@ test('a yard cut down to a corner keeps its animal instead of trapping it outsid
 test('nothing about an exhibit changes when nothing about the fences does', () => {
   const s = land(); fence(s, 10, 10, 6, 4); ok(s, { type: 'barrier', edges: rect(s, 30, 30, 3, 3).slice(2), barrier: 'hedge' }); const before = JSON.stringify(s.state.exhibits);
   ok(s, { type: 'barrier', edges: [hEdge(s.state.world, 40, 40)], barrier: 'hedge' }); assert.equal(JSON.stringify(s.state.exhibits), before); assert.ok(hash(s));
+});
+test('planting that is fenced in counts for less as scenery at once, and in full again when the fence goes', () => {
+  for (const allResearch of [false, true]) {
+    const s = land({ allResearch }), w = s.state.world; s.apply({ type: 'bulldoze', tiles: box(s, 8, 8, 12, 12), what: 'props' }); ok(s, { type: 'prop', items: box(s, 10, 10, 6, 4).map(t => ({ def: 'oak' as const, x: t % w.w + 0.5, y: Math.floor(t / w.w) + 0.5 })) });
+    const at = 11 * w.w + 12, open = s.d.scenery[at], sound = () => assert.deepEqual([...s.d.scenery], [...loadSim(hash(s)).d.scenery]);
+    fence(s, 10, 10, 6, 4); if (allResearch) assert.equal(s.d.scenery[at], open); else assert.ok(s.d.scenery[at] < open * 0.6, `${s.d.scenery[at]} of ${open}`); sound();
+    ok(s, { type: 'barrier', edges: rect(s, 10, 10, 6, 4), barrier: null }); assert.equal(s.d.scenery[at], open); sound();
+  }
 });

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROP_IDS } from '../src/content/index.ts';
+import { PROP_IDS, SCENARIOS } from '../src/content/index.ts';
 import { TICKS_PER_MONTH } from '../src/core/types.ts';
-import { loadSim, saveSim } from '../src/sim/sim.ts';
+import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import type { MonthStat, Sim } from '../src/core/types.ts';
 import { box, dice } from './core-util.ts';
 import { smallZoo } from './fixture-people.ts';
@@ -63,6 +63,15 @@ test('ten years of a great zoo with thousands of plants is a small file', () => 
   s.state.tick += 118 * TICKS_PER_MONTH; const t0 = performance.now(), text = saveSim(s), t1 = performance.now(), t = loadSim(text), t2 = performance.now();
   assert.ok(text.length < 1.5e6, `${(text.length / 1024).toFixed(0)} KB`); assert.equal(saveSim(t), text); assert.deepEqual(audit(t), []);
   assert.ok(t1 - t0 < 600 && t2 - t1 < 2500, `${(t1 - t0).toFixed(0)} ms to save, ${(t2 - t1).toFixed(0)} to load`);
+});
+test('a game under way keeps the terms it was started on, whatever a later edition asks for', () => {
+  const at = (id: string) => SCENARIOS.find(x => x.id === id)!, s = createSim({ scenario: at('tar_and_ice'), zooName: 'T' }), fresh = saveSim(s); assert.equal(loadSim(fresh).scenario, at('tar_and_ice'));
+  // As the first edition left it: no mail, and not a word about terms. It gave four years, and the calendar here stands at the fortieth month.
+  const old = (id: string, months: number) => { const o = JSON.parse(saveSim(createSim({ scenario: at(id), zooName: 'T' }))) as Json; delete o.rest.letters; delete o.rest.post; delete o.rest.terms; o.rest.tick = months * TICKS_PER_MONTH - 10; return JSON.stringify(o); };
+  const t = loadSim(old('tar_and_ice', 40)); assert.equal(t.scenario.deadlineMonths, 48); assert.equal(t.scenario.goals[3].label, 'Zoo rating of 74'); assert.equal(t.scenario.goals[3].target, 74); run(t, 40); assert.equal(t.state.outcome, 'playing');
+  const again = loadSim(saveSim(t)); assert.equal(again.scenario.deadlineMonths, 48); assert.equal(again.scenario.goals[3].target, 74); assert.equal(saveSim(again), saveSim(t));
+  assert.equal(loadSim(old('no_fences', 3)).scenario.goals[2].label, '1,200 visitors in a month'); assert.equal(loadSim(old('pedigree', 3)).scenario, at('pedigree'));
+  for (const terms of [null, 5, { months: 'x', targets: [] }, { months: 3, targets: [1] }, { months: null, targets: [1, 2, 3, NaN] }]) { const o = JSON.parse(fresh) as Json; o.rest.terms = terms; assert.equal(loadSim(JSON.stringify(o)).scenario, at('tar_and_ice'), JSON.stringify(terms)); }
 });
 test('a refused save leaves the running game alone', () => {
   const s = smallZoo(); run(s, 40); const before = saveSim(s); assert.throws(() => loadSim(before.replace('"rows":', '"rows":5,"r":'))); assert.equal(saveSim(s), before);

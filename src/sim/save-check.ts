@@ -73,6 +73,20 @@ export function sound(o: Plain, k: Kind): boolean {
   return true;
 }
 
+/** The post. One that does not read like a letter is thrown away, and the zoo plays on without it. */
+export const LETTER: Kind = {
+  most: 200, need: {
+    id: ID, kind: text(40), from: text(200), title: text(200), body: text(2000), sent: TICK, expires: TICK, yes: text(100), no: text(100), gain: text(1000), state: of('open', 'taken', 'done', 'failed', 'declined', 'lapsed'),
+    data: maybe(table(v => num(0, 1e9)(v) || text(60)(v), 24)), task: maybe(shape({ label: text(300), due: TICK, progress: num(0, 1) })),
+  }, spare: { at: shape({ x: COORD, y: COORD }), ref: shape({ type: of('animal', 'exhibit', 'building', 'guest', 'staff'), id: REF }) },
+};
+/** And nothing besides. */
+const exactly = (need: Record<string, Check>): Check => v => shape(need)(v) && Object.keys(v as Plain).every(k => Object.prototype.hasOwnProperty.call(need, k));
+const POST = exactly({
+  next: TICK, sent: table(TICK, 200), buzz: list(shape({ pull: num(1, 1.5), until: TICK }), 50), shed: table(whole(0, 1e4), 200), feed: exactly({ left: num(0, 1e6), from: TICK, until: TICK }), peanuts: TICK,
+  risk: list(shape({ animal: REF, fine: num(0, 1e5), due: TICK }), 50),
+});
+
 /* ------------------------------------------------------------------ the books */
 export const LEDGER = table(num(), 60);
 export const HISTORY = list(shape({ month: num(), money: num(), guests: num(0), rating: num(), animalHappiness: num(), guestHappiness: num(), composure: num(), income: num(), expense: num(), ledger: LEDGER, births: num(), deaths: num() }), 5000);
@@ -80,7 +94,8 @@ export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK });
 /** Things other modules keep on the game itself. All of them can be lost without harm. */
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),
-  held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0),
+  held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
+  terms: shape({ months: v => v === null || whole(1, 1200)(v), targets: list(num(0, 1e9), 50) }),
   ruins: list(shape({ exhibit: v => isPlain(v) && sound(v, EXHIBIT), tick: TICK, crew: list(shape({ id: REF, was: list(REF, 5000), left: list(REF, 5000) }), 2000) }), 100),
   fallen: list(shape({ edge: whole(0, 1e6), barrier: whole(1, BARRIER_IDS.length), tick: TICK }), 50000),
 };

@@ -1,10 +1,11 @@
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
-import type { Exhibit, GameState, ScenarioDef, World } from '../core/types.ts';
+import type { Exhibit, GameState, Letter, ScenarioDef, World } from '../core/types.ts';
 import { BARRIER_IDS, BUILDINGS, DIGS, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { edgeCount, footprint } from '../core/grid.ts';
-import { EXPEDITION, EXTRAS, HISTORY, KINDS, LEDGER, mend, num as within, sound, whole } from './save-check.ts';
-import { cleanName, freshBooks, freshPull } from './sim-core.ts';
+import { EXPEDITION, EXTRAS, HISTORY, KINDS, LEDGER, LETTER, mend, num as within, sound, whole } from './save-check.ts';
+import { cleanName, cleanText, freshBooks, freshPull, type Books, type Terms } from './sim-core.ts';
+import { LETTERS } from '../content/letters.ts';
 import { MAX_LEVEL } from './world.ts';
 
 const APP = 'modern-menagerie', VERSION = 1;
@@ -109,6 +110,33 @@ function remap(a: Uint8Array, was: string[], now: readonly string[], base: 0 | 1
   for (let i = 0; i < a.length; i++) a[i] = map[a[i]];
 }
 
+/** The letters that are sound, in the words they came with. A request without a date, or an offer with one, is neither. */
+function mail(v: unknown): Letter[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<number>(), ok = v.filter((l): l is Letter => !!l && typeof l === 'object' && sound(l, LETTER) && own(LETTERS, l.kind) && !!LETTERS[l.kind as keyof typeof LETTERS].task === !!l.task && !seen.has(l.id) && !!seen.add(l.id));
+  for (const l of ok) {
+    for (const [k, most] of [['from', 200], ['title', 200], ['body', 2000], ['yes', 100], ['no', 100], ['gain', 1000]] as const) l[k] = cleanText(l[k], most);
+    if (l.task) l.task.label = cleanText(l.task.label, 300);
+  }
+  return ok.slice(-LETTER.most);
+}
+/** The books, with what a save from before there was any mail does not know about people talking: that nobody was. */
+function ledgers(v: Partial<Books> | undefined): Books {
+  const sum = freshPull().sum, books = { ...mend(freshBooks(), v), demand: v?.demand ? mend({ ...sum, press: 1 }, v.demand) : null, parts: v?.parts ? mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, v.parts) : null };
+  if (v?.pull && v.pull.sum?.press === undefined) books.pull.sum.press = books.pull.days;
+  return books;
+}
+/** What the first edition asked for, where that has changed since. Its saves do not say, and can be told by having no mail. */
+const FIRST_EDITION: Record<string, Terms> = {
+  the_pit: { months: 30, targets: [75, 2, 75, 52] }, no_fences: { months: 36, targets: [9, 78, 1200] }, long_winter: { months: 42, targets: [7, 15000, 1, 72] }, red_ink: { months: 30, targets: [1, 3500, 68] },
+  low_tide: { months: 32, targets: [2, 9, 60, 1700] }, tar_and_ice: { months: 48, targets: [2, 2, 75, 74] }, short_visit: { months: 44, targets: [2000, 72, 14, 72] }, deep_time: { months: 56, targets: [1, 3, 80, 2200, 78] },
+};
+const inWords = (v: number) => v.toLocaleString('en-US');
+/** The posting as it was when this game began. */
+function asAgreed(sc: ScenarioDef, t: Terms | undefined): ScenarioDef {
+  if (!t || t.targets.length !== sc.goals.length || (t.months === sc.deadlineMonths && sc.goals.every((g, i) => g.target === t.targets[i]))) return sc;
+  return { ...sc, deadlineMonths: t.months, goals: sc.goals.map((g, i) => (g.target === t.targets[i] ? g : { ...g, target: t.targets[i], label: g.label.replace(inWords(g.target), inWords(t.targets[i])) })) };
+}
 export interface Loaded { state: GameState; scenario: ScenarioDef }
 const LONGEST = 24e6;                    // characters. The largest zoo there is room for is a tenth of that
 export function readState(text: string): Loaded {
@@ -129,7 +157,7 @@ export function readState(text: string): Loaded {
   for (let i = 0; i < e; i++) world.barrierCond[i] = world.barrier[i] ? Math.min(100, world.barrierCond[i]) : 0;
   for (let i = 0; i < world.heights.length; i++) if (world.heights[i] > MAX_LEVEL) throw new Error('This save is damaged: the ground does not hold together.');
 
-  const known = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario), scenario = known ?? SANDBOX;
+  const known = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario);
   const placed = <T extends { x: number; y: number }>(l: T[]) => l.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.x >= 0 && o.y >= 0 && o.x < w && o.y < h);
   const byId = <T extends { id: number }>(l: T[]) => { const seen = new Set<number>(); return l.filter(o => Number.isInteger(o.id) && !seen.has(o.id) && !!seen.add(o.id)).sort((a, b) => a.id - b.id); };
   const list = <T extends { id: number }>(k: typeof LISTS[number]) => byId(fromRows<T>(lists[k], k)), named = <T extends { name: string }>(l: T[], or: string) => { for (const o of l) o.name = cleanName(o.name) || or; return l; };
@@ -137,6 +165,8 @@ export function readState(text: string): Loaded {
   must(r.ledger === undefined || LEDGER(r.ledger), 'the accounts cannot be read'); must(r.history === undefined || HISTORY(r.history), 'the accounts of past months cannot be read');
   must(whole(0, 1e9)(r.tick ?? 0) && whole(1, 2e9)(r.nextId ?? 1), 'its calendar cannot be read'); must([r.money ?? 0, r.loan ?? 0, r.loanLimit ?? 0].every(within()), 'the accounts cannot be read');
   for (const [k, ok] of Object.entries(EXTRAS)) if (k in r && !ok((r as Record<string, unknown>)[k])) delete (r as Record<string, unknown>)[k];
+  if (known && !r.terms && !r.letters && own(FIRST_EDITION, known.id)) r.terms = FIRST_EDITION[known.id];
+  const scenario = known ? asAgreed(known, r.terms) : SANDBOX;
   if (r.ruins) r.ruins = r.ruins.map(q => ({ ...q, exhibit: { ...q.exhibit, name: cleanName(q.exhibit.name) || 'Yard 1', tiles: unspan(q.exhibit.tiles, n) } })).filter(q => q.exhibit.tiles.length > 0);
   if (r.fallen) r.fallen = r.fallen.filter(f => f.edge < e && !world.barrier[f.edge]);
   const done = strings(r.research?.done).filter(x => RESEARCH.some(d => d.id === x)), open = (x: unknown): x is string => RESEARCH.some(d => d.id === x) && !done.includes(x as string);
@@ -160,8 +190,8 @@ export function readState(text: string): Loaded {
     rating: num(r.rating, 0, 0, 100), ratingParts: mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, r.ratingParts), conservation: num(r.conservation, 0, 0, 1e9),
     counters: mend({ guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 }, r.counters),
     goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
-    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: { ...mend(freshBooks(), r.books), demand: r.books?.demand ? mend(freshPull().sum, r.books.demand) : null, parts: r.books?.parts ? mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, r.books.parts) : null },
+    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters),
   };
-  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
+  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   return { state, scenario };
 }

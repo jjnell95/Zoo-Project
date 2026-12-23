@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BODY } from './people-parts.ts';
 import { JOINT, type Outfit } from './people-looks.ts';
 import { patch, type Shade } from './view-shade.ts';
+import { shadowOnly } from './view-light.ts';
 
 /** What moves a corner, and which of the wearer's colours it takes. */
 const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, head: 5, brim: 6, skirt: 7 }, DYE = { top: 0, leg: 1, skin: 2, crown: 3 };
@@ -55,15 +56,14 @@ export function tailor(o: Outfit): Float32Array {
 
 export class Figures {
   count = 0; private readonly form = shape(); private mesh!: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshLambertMaterial>; private data = new Float32Array(0); private buf!: THREE.InstancedInterleavedBuffer; private cap = 0;
-  private readonly material: THREE.MeshLambertMaterial; private readonly depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
+  private readonly material: THREE.MeshLambertMaterial; private readonly depth: THREE.MeshDepthMaterial;
   /** How plain a figure will do. At 0 jointed people are drawn instead, and the figures only throw their shadows. */
   level = 1;
   constructor(private scene: THREE.Object3D, shade: Shade | null) {
     const color = 'diffuseColor.rgb = vDye;', begin = `transformed = figure(position); { float c = aLimb.y < 0.5 ? aDye.x : aLimb.y < 1.5 ? aDye.y : aLimb.y < 2.5 ? aDye.z : aDye.w; vec3 k = floor(mod(vec3(c / 65536.0, c / 256.0, c), 256.0)) / 255.0; vDye = k * k; }`, m = this.material = new THREE.MeshLambertMaterial({ flatShading: true });
     if (shade) patch(m, shade, { key: 'figure', vertexPars: `${VERT}\nvarying vec3 vDye;`, vertexBegin: begin, fragmentPars: 'varying vec3 vDye;', color });
     // The shadow is cast from a little behind the body, seen from the lamp. It falls in the same place and the body stays out of it.
-    this.depth.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT}`).replace('#include <begin_vertex>', 'vec3 transformed = figure(position);').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.05 * abs(projectionMatrix[2][2]);'); };
-    this.depth.customProgramCacheKey = () => 'mm-figure-depth'; this.grow(64);
+    this.depth = shadowOnly('figure', v => v.replace('#include <common>', `#include <common>\n${VERT}`).replace('#include <begin_vertex>', 'vec3 transformed = figure(position);').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.05 * abs(projectionMatrix[2][2]);')); this.grow(64);
   }
   private grow(cap: number): void {
     const was = this.mesh as THREE.Mesh | undefined, data = new Float32Array(cap * STRIDE); data.set(this.data); this.data = data; this.cap = cap; const g = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(this.form.geometry.attributes)) { const a = this.form.geometry.attributes[k]; g.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize)); }

@@ -1,7 +1,12 @@
-// Small paper effects: dust when something is built, hearts, confetti, sleep marks and the odd escaped balloon.
+// Small paper effects: dust when something is built, hearts, confetti, sleep marks, feed flying from a bucket, what the season
+// sheds from the trees and the sky, and the odd escaped balloon.
 // One instanced mesh per shape, a fixed number of pieces each, no allocation while running.
 import * as THREE from 'three';
-import type { Sim } from '../core/types.ts';
+import type { Diet, PropId, Sim } from '../core/types.ts';
+import { TANK_DEPTH, TICKS_PER_DAY } from '../core/types.ts';
+import { PROPS } from '../content/props.ts';
+import { hash2 } from '../core/rng.ts';
+import { monthFloat, snowCover } from './view-shade.ts';
 import { groundY, lerp } from '../core/grid.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
@@ -9,16 +14,25 @@ import { Kit, PAL } from './kit.ts';
 import { itemModel } from './models.ts';
 import type { Rig } from './view-camera.ts';
 
-type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon';
-const CAP: Record<Kind, number> = { puff: 140, heart: 40, bit: 160, zed: 60, balloon: 8 };
-interface Piece { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; spin: number; turn: number; delay: number }
+type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon' | 'feed' | 'leaf';
+const CAP: Record<Kind, number> = { puff: 140, heart: 40, bit: 160, zed: 60, balloon: 8, feed: 72, leaf: 150 };
+interface Piece { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; spin: number; turn: number; delay: number; floor: number }
 const heart = () => new Kit().slab([[0, -0.5], [0.46, 0.02], [0.44, 0.32], [0.24, 0.44], [0, 0.24], [-0.24, 0.44], [-0.44, 0.32], [-0.46, 0.02]], 0.14, PAL.flamingo).build();
 const zed = () => new Kit().slab([[-0.36, 0.42], [0.36, 0.42], [0.36, 0.24], [-0.06, -0.24], [0.36, -0.24], [0.36, -0.42], [-0.36, -0.42], [-0.36, -0.24], [0.06, 0.24], [-0.36, 0.24]], 0.12, PAL.chalk).build();
 const bit = () => new Kit().sheet([[[-0.5, 0, -0.3], [0.5, 0, -0.3], [0.5, 0, 0.3], [-0.5, 0, 0.3]]], PAL.chalk).build();
 const puff = () => new Kit().ball(0.5, PAL.bone, { detail: 0 }).build();
 const CONFETTI = [PAL.flamingo, PAL.citron, PAL.lagoon, PAL.chalk, PAL.sky].map(c => new THREE.Color(c)), BALLOONS = [PAL.flamingo, PAL.citron, PAL.sky, PAL.chalk].map(c => new THREE.Color(c));
+const paint = (...l: string[]) => l.map(c => new THREE.Color(c));
+/** What is in the bucket, by diet. */
+const HAY = paint('#D3B45A', '#B8963E', '#8FA24C'), GREENS = paint('#7FA34A', '#5E8C4A', '#D98A3A'), MEAT = paint('#A8443C', '#8C342F', '#C9776A'), FISH = paint('#A9C0C6', '#8AA6AE', '#D5DEDD');
+const FEED: Record<Diet, THREE.Color[]> = { grazer: HAY, browser: GREENS, omnivore: GREENS, carnivore: MEAT, piscivore: FISH, insectivore: MEAT, filter: FISH };
+const SHED = { autumn: paint('#C8662B', '#D99A35', '#A8432C', '#B9862F'), spring: paint('#F6EDE6', '#F0C9CF', '#F6EDE6'), winter: paint('#FFFFFF', '#F2F7FA', '#E6EEF4') };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+/** Trees that turn and drop their leaves, and those that flower. */
+const LEAFY: ReadonlySet<PropId> = new Set(['oak', 'maple', 'birch', 'willow', 'ginkgo', 'larch']), BLOSSOM: ReadonlySet<PropId> = new Set(['berry_bush', 'acacia', 'kapok']);
+/** Pull on a thrown handful, tiles a second squared. */
+const FALL = 6;
 export class Effects {
   private readonly sets = {} as Record<Kind, { mesh: THREE.InstancedMesh; live: Piece[]; free: Piece[]; tint: THREE.Color[] }>;
   private readonly mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -27,7 +41,7 @@ export class Effects {
   /** Fewer, stiller effects for people who ask for less motion. */
   calm = false;
   constructor(private scene: THREE.Object3D) {
-    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, heart, bit, zed, balloon: () => itemModel('balloon').clone() };
+    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, heart, bit, zed, feed: puff, leaf: bit, balloon: () => itemModel('balloon').clone() };
     for (const k of Object.keys(CAP) as Kind[]) {
       const g = make[k](); if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
       const mesh = new THREE.InstancedMesh(g, k === 'heart' || k === 'zed' ? this.marks : this.mat, CAP[k]); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
@@ -37,7 +51,7 @@ export class Effects {
   }
   private emit(k: Kind, x: number, y: number, z: number, o: Partial<Piece> & { color?: THREE.Color } = {}): void {
     const s = this.sets[k]; if (s.live.length >= CAP[k]) return; const p = s.free.pop() ?? ({} as Piece);
-    p.x = x; p.y = y; p.z = z; p.vx = o.vx ?? 0; p.vy = o.vy ?? 0; p.vz = o.vz ?? 0; p.age = 0; p.life = o.life ?? 1; p.size = o.size ?? 0.1; p.spin = o.spin ?? 0; p.turn = o.turn ?? 0; p.delay = o.delay ?? 0; s.live.push(p); s.tint.push(o.color ?? CONFETTI[3]);
+    p.x = x; p.y = y; p.z = z; p.vx = o.vx ?? 0; p.vy = o.vy ?? 0; p.vz = o.vz ?? 0; p.age = 0; p.life = o.life ?? 1; p.size = o.size ?? 0.1; p.spin = o.spin ?? 0; p.turn = o.turn ?? 0; p.delay = o.delay ?? 0; p.floor = o.floor ?? -99; s.live.push(p); s.tint.push(o.color ?? CONFETTI[3]);
   }
   /** Dust kicked up round a footprint. */
   dust(x: number, y: number, z: number, w: number, d: number): void {
@@ -57,11 +71,29 @@ export class Effects {
       if (a.act === 'court') this.emit('heart', x + rnd(-0.12, 0.12), y, z + rnd(-0.12, 0.12), { vy: this.calm ? 0 : 0.34, life: 1.7, size: rnd(0.13, 0.19), turn: rnd(0, 6) });
       else this.emit('zed', x, y, z, { vy: this.calm ? 0 : 0.24, vx: this.calm ? 0 : rig.right.x * 0.1, vz: this.calm ? 0 : rig.right.z * 0.1, life: 2, size: rnd(0.1, 0.17), turn: rnd(0, 6) });
     }
+    if (rig.span < 34) for (const p of sim.state.staff) {
+      if (p.state !== 'work' || p.task.type !== 'feed' || !near(p.x, p.y)) continue; const e = sim.d.byId.exhibit(p.task.id), herd = e ? sim.d.animalsIn(e.id) : [], who = herd.reduce((a, b) => (Math.hypot(b.x - p.x, b.y - p.y) < Math.hypot(a.x - p.x, a.y - p.y) ? b : a), herd[0]); if (!e || !who) continue;
+      // It flies from the hand toward the trough, or toward whoever is waiting if the keeper stands at it, and never over the fence.
+      let dx = (e.foodAt % w.w) + 0.5 - p.x, dz = ((e.foodAt / w.w) | 0) + 0.5 - p.y; if (Math.hypot(dx, dz) < 0.35) { dx = who.x - p.x; dz = who.y - p.y; } const d = Math.max(0.01, Math.hypot(dx, dz)), reach = Math.min(1, 0.95 / d); dx *= reach; dz *= reach; const from = groundY(w, p.x, p.y) + 0.3, dye = FEED[SPECIES[who.species]?.diet ?? 'grazer'], T = 0.52;
+      for (let i = 0; i < 6; i++) { const x = p.x + dx * rnd(0.75, 1.15) + rnd(-0.16, 0.16), z = p.y + dz * rnd(0.75, 1.15) + rnd(-0.16, 0.16), t = Math.floor(z) * w.w + Math.floor(x), floor = groundY(w, x, z) + (e.tank ? TANK_DEPTH : 0) + 0.015; if (sim.d.exhibitAt[t] !== e.id) continue; this.emit('feed', p.x, from, p.y, { vx: (x - p.x) / T, vz: (z - p.y) / T, vy: (floor - from) / T + FALL * T / 2, floor, life: e.tank ? T : rnd(2, 3.4), size: rnd(0.045, 0.085), spin: rnd(-8, 8), turn: rnd(0, 6), delay: rnd(0, 0.22), color: dye[Math.floor(Math.random() * dye.length)] }); }
+    }
+    if (!this.calm && !far) this.shed(sim, rig);
     if (this.calm || (this.nextBalloon -= 0.25) > 0) return; this.nextBalloon = rnd(18, 45);
     const carts = sim.state.buildings.filter(b => b.def === 'balloon_cart' && b.open), kids = sim.state.guests.filter(g => g.carry === 'balloon');
     const from = kids.length && Math.random() < 0.6 ? kids[Math.floor(Math.random() * kids.length)] : null, cart = carts[Math.floor(Math.random() * carts.length)];
     const at = from ? { x: from.x, y: from.y } : cart ? { x: cart.x + 0.5, y: cart.y + 0.5 } : null; if (!at) return;
     this.emit('balloon', at.x, groundY(w, at.x, at.y) + (cart && !from ? BUILDINGS.balloon_cart.height * 0.8 : 0.45), at.y, { vy: 0.62, vx: 0.13, vz: 0.05, life: 14, size: 1, turn: rnd(0, 6), color: BALLOONS[Math.floor(Math.random() * BALLOONS.length)] });
+  }
+  /** Leaves in autumn, blossom in spring, and snow on some days of a winter that has any. */
+  private shed(sim: Sim, rig: Rig): void {
+    const w = sim.state.world, m = monthFloat(sim.state), day = Math.floor(sim.state.tick / TICKS_PER_DAY), at = (h: number) => { const u = rnd(-0.55, 0.55) * rig.span, v = rnd(-0.62, 0.62) * rig.span / rig.aspect / 0.577; return { x: rig.x + rig.right.x * u - rig.toEye.x * v / 0.816, z: rig.y + rig.right.z * u - rig.toEye.z * v / 0.816, h }; };
+    if (snowCover(m, sim.state.climate) > 0.02 && hash2(day >> 2, sim.state.seed, 61) < 0.4) for (let i = 0; i < 6; i++) { const p = at(2.6), y = groundY(w, p.x, p.z); this.emit('leaf', p.x, y + p.h, p.z, { vx: 0.16, vz: 0.07, vy: -0.62, floor: y + 0.02, life: 4.2, size: rnd(0.028, 0.045), spin: rnd(-1.5, 1.5), turn: rnd(0, 6), color: SHED.winter[i % 3] }); }
+    if (sim.state.climate === 'tropical' || sim.state.climate === 'arid') return; const autumn = m > 8.6 && m < 11.2, spring = m > 2.7 && m < 4.4; if (!autumn && !spring) return;
+    const list = sim.state.props; if (!list.length) return; let left = 4;
+    for (let tries = 0; tries < 90 && left > 0; tries++) {
+      const p = list[Math.floor(Math.random() * list.length)], D = PROPS[p.def], dx = p.x - rig.x, dz = p.y - rig.y; if (!D || !(autumn ? LEAFY : BLOSSOM).has(p.def) || Math.abs(dx * rig.right.x + dz * rig.right.z) > rig.span * 0.55 || Math.abs(dx * rig.up.x + dz * rig.up.z) > rig.span / rig.aspect * 0.6) continue;
+      const y = groundY(w, p.x, p.y), dye = autumn ? SHED.autumn : SHED.spring, r = D.size === 2 ? 0.6 : 0.4; left--; this.emit('leaf', p.x + rnd(-r, r), y + D.height * p.scale * rnd(0.45, 0.85), p.y + rnd(-r, r), { vx: rnd(0.08, 0.34), vz: rnd(0, 0.16), vy: rnd(-0.42, -0.26), floor: y + 0.012, life: rnd(4, 6.5), size: rnd(0.06, 0.1), spin: rnd(-5, 5), turn: rnd(0, 6), color: dye[Math.floor(Math.random() * dye.length)] });
+    }
   }
   frame(sim: Sim, alpha: number, dt: number, rig: Rig, running: boolean): void {
     if (running && (this.clock += dt) > 0.25) { this.clock = 0; this.watch(sim, alpha, rig); }
@@ -74,11 +106,13 @@ export class Effects {
         if (p.delay > 0) continue; const t = p.age / p.life; p.turn += p.spin * dt; let size = p.size, sx = 1, sy = 1;
         if (k === 'puff') { p.vx *= 1 - 3.2 * dt; p.vz *= 1 - 3.2 * dt; p.vy *= 1 - 2.4 * dt; size *= Math.sin(Math.min(1, t * 1.15 + 0.18) * Math.PI) * 1.3; }
         else if (k === 'bit') { p.vy = Math.max(-0.75, p.vy - 4.6 * dt); p.vx *= 1 - 1.3 * dt; p.vz *= 1 - 1.3 * dt; if (t > 0.85) size *= (1 - t) / 0.15; }
+        else if (k === 'feed') { if (p.y > p.floor || p.vy > 0) p.vy -= FALL * dt; else { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } if (t > 0.85) size *= (1 - t) / 0.15; }
+        else if (k === 'leaf') { if (p.y <= p.floor) { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } size *= Math.min(1, p.age * 4) * (t > 0.85 ? (1 - t) / 0.15 : 1); }
         else if (k === 'balloon') { size *= Math.min(1, t * 20) * (t > 0.92 ? (1 - t) / 0.08 : 1); }
         else { const pop = Math.min(1, t * 7), out = t > 0.75 ? (1 - t) / 0.25 : 1; size *= big * pop * out; if (k === 'heart' && !this.calm) sx = sy = 1 + Math.sin(p.age * 9) * 0.06; }
-        const sway = k === 'balloon' ? 0.22 : k === 'puff' || k === 'bit' || this.calm ? 0 : 0.05;
+        const sway = k === 'balloon' ? 0.22 : k === 'leaf' ? (p.y > p.floor ? 0.06 : 0) : k === 'puff' || k === 'bit' || k === 'feed' || this.calm ? 0 : 0.05;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const wob = Math.sin(p.age * (k === 'balloon' ? 0.9 : 2.6) + p.turn) * sway;
-        if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit') this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
+        if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit' || (k === 'leaf' && p.y > p.floor)) this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
         this.m.compose(this.p.set(p.x + rig.right.x * wob, p.y, p.z + rig.right.z * wob), this.q.setFromEuler(this.e), this.s.set(size * sx, size * sy, size)); s.mesh.setMatrixAt(n, this.m); s.mesh.setColorAt(n, c); n++;
       }
       s.mesh.count = n; s.mesh.visible = n > 0; if (n) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; }

@@ -1,26 +1,28 @@
 import * as THREE from 'three';
 import type { PropId, BuildingId, BarrierId } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
-import { PROP_IDS } from '../content/ids.ts';
+import { PROP_IDS, RELIC_IDS } from '../content/ids.ts';
 import { Kit, PAL } from './kit.ts';
 import { seeded, lathe, orb, pipe, rod, needle, many, facet, type Season } from './models-util.ts';
 import { TREES, type Grow } from './models-trees.ts';
 import { PLANTS } from './models-plants.ts';
 import { WATER } from './models-water.ts';
 import { ROCKS } from './models-rocks.ts';
+import { RELICS } from './models-relics.ts';
 import type { Build } from './models-parts.ts';
 import { VENUES, balloonShape } from './models-venues.ts';
 import { WORKS, crateInto } from './models-works.ts';
 import { buildBarrier } from './models-barriers.ts';
 
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS };
+const ALL: readonly PropId[] = [...PROP_IDS, ...RELIC_IDS];
+const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS, ...RELICS };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.size === 2 ? 0.6 : d.kind === 'tree' ? 0.46 : 0.35; };
 
 /** Standing on y=0, centred on x/z, true size in world units (1 = one tile). `season` lets trees turn. Cached by caller. */
 export function propModel(id: PropId, variant: number, season: Season): THREE.BufferGeometry {
   const v = ((variant % 3) + 3) % 3, k = new Kit(), def = PROPS[id];
-  GROW[id](k, v, season, seeded(PROP_IDS.indexOf(id) * 17 + v * 101 + 5));
+  GROW[id](k, v, season, seeded(ALL.indexOf(id) * 17 + v * 101 + 5));
   const g = k.build(), b = g.boundingBox!, reach = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z), s = Math.min(1, reachOf(id) / reach);
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
   g.scale(s, def.height / b.max.y, s); g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();

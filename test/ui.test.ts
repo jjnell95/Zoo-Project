@@ -4,7 +4,7 @@ import { ago, cash, change, delta, inline, join, money, monthYear, plural, price
 import { allItems, CATEGORIES, lockReason, matches, suits } from '../src/ui/catalogue.ts';
 import { ICON_IDS } from '../src/ui/icons.ts';
 import { ticks } from '../src/ui/chart.ts';
-import { CoachRun, STEPS, type Scene } from '../src/ui/coach.ts';
+import { CoachRun, STEPS, plantsIn, type Scene } from '../src/ui/coach.ts';
 import { exposureWords, ringWords } from '../src/ui/inspect.ts';
 import { pointsPerMonth, unlocks } from '../src/ui/books.ts';
 import { defaultName, seedFrom } from '../src/ui/title.ts';
@@ -76,7 +76,7 @@ test('the catalogue offers everything once, with a price and particulars', () =>
 test('locks name the research that opens them, and search finds habitats', () => {
   const sim = createSim({ scenario: SCENARIOS[0], zooName: 'T' }), get = (k: string) => allItems().find(i => i.key === k)!;
   assert.equal(lockReason(sim, get('b:split_rail')), ''); assert.match(lockReason(sim, get('b:moat')), /Natural barriers/); assert.notEqual(lockReason(sim, get('a:lion')), ''); assert.equal(lockReason(sim, get('a:zebra')), '');
-  assert.ok(matches(get('a:zebra'), 'SAVANNA zeb')); assert.ok(!matches(get('a:zebra'), 'penguin'));
+  assert.ok(matches(get('a:zebra'), 'SAVANNA zeb')); assert.ok(!matches(get('a:zebra'), 'penguin')); assert.ok(matches(get('u:research_lab'), 'Lab') && !matches(get('r:sandstone_slab'), 'lab'));
   assert.ok(suits(get('t:savanna'), SPECIES.zebra)); assert.ok(!suits(get('b:split_rail'), SPECIES.lion)); assert.ok(!suits(get('b:tank_glass'), SPECIES.zebra));
 });
 test('research cards list what they open', () => { const opened = new Set(RESEARCH.flatMap(r => unlocks(r.id).map(u => `${u.kind}:${u.id}`))); for (const id of SPECIES_IDS) if (SPECIES[id].research) assert.ok(opened.has('species:' + id), id); assert.equal(pointsPerMonth(2, 2), 33); assert.equal(pointsPerMonth(0, 3), 0); });
@@ -105,6 +105,7 @@ const scene = (o: Partial<Scene> = {}): Scene => ({ overlay: 'none', dock: null,
 test('the first-day tour follows the zoo, not a script', () => {
   const sim = createSim({ scenario: SCENARIOS[0], zooName: 'T' }), run = new CoachRun(sim), at = () => run.step()?.id, w = sim.state.world, { x, y } = sim.state.entrance, ok = (c: Parameters<typeof sim.apply>[0]) => { const o = sim.apply(c); assert.ok(o.ok, `${c.type}: ${o.reason}`); return o; };
   const after = (id: string, o: Partial<Scene> = {}, why?: string) => { run.check(scene(o)); assert.equal(at(), id, why); };
+  sim.apply({ type: 'bulldoze', tiles: rectTiles(w, { x: x - 13, y: y - 16 }, { x: x + 11, y: y - 1 }), what: 'props' });   // the county's own trees are not part of the lesson
   assert.ok(!run.check(scene({ moved: 0 }))); after('yard');
   ok({ type: 'barrier', edges: perimeter(w, { x: x + 8, y: y - 8, w: 2, h: 2 }), barrier: 'split_rail' }); after('yard', {}, 'a pen is not a yard'); assert.match(run.hint(scene()), /only 4 tiles/);
   const r = { x: x - 11, y: y - 10, w: 8, h: 6 }, tiles = rectTiles(w, r, { x: r.x + 7, y: r.y + 5 });
@@ -117,13 +118,31 @@ test('the first-day tour follows the zoo, not a script', () => {
   ok({ type: 'path', tiles: [idx(w, r.x + 8, r.y + 5), ...pathTiles(w, { x: r.x + 9, y: r.y + 5 }, { x, y: r.y + 5 }, true)], path: 'gravel' }); after('path'); assert.match(run.hint(scene()), /^1 tile beside the fence so far/, 'a path that arrives but is short says how short');
   ok({ type: 'path', tiles: pathTiles(w, { x: r.x + 1, y: r.y + 6 }, { x, y: r.y + 6 }, true), path: 'gravel' }); after('keeper');
   ok({ type: 'hire', role: 'keeper', x: x + 0.5, y: y - 2 }); after('clock'); assert.match(run.hint(scene()), /stopped/); assert.notEqual(run.hint(scene({ running: true })), run.hint(scene()));
-  sim.state.exhibits.find(e => e.tiles.length > 9)!.viewers = 3; after('overlay'); after('ring', { overlay: 'exposure' }); after('ring', { selected: { type: 'animal', id: 1 } }, 'the ring needs the overlay'); after('calm', { overlay: 'exposure', selected: { type: 'animal', id: 1 } });
-  after('calm', {}, 'the last lesson wants something changed'); assert.ok(run.hint(scene())); ok({ type: 'prop', items: [{ def: 'thorn_scrub', x: r.x + 6.25, y: r.y + 0.25 }] }); after('end'); assert.equal(run.at, STEPS.length - 1);
+  const yard = sim.state.exhibits.find(e => e.tiles.length > 9)!, [a, b] = sim.state.animals, on: Partial<Scene> = { overlay: 'exposure', selected: { type: 'animal', id: a.id }, running: true };
+  yard.viewers = 3; after('overlay'); after('ring', { overlay: 'exposure' }); after('ring', { selected: { type: 'animal', id: 1 } }, 'the ring needs the overlay'); after('fright', on);
+  // One party at the rail, and the number falls while the player looks on.
+  const stand = (id: number, px: number, py: number) => { sim.state.guests = [{ id, name: 'The Testers', members: Array.from({ length: 3 }, () => ({ kind: 'adult' as const, look: 1 })), x: px, y: py, px, py, heading: 0, state: 'view', until: 1e9, goal: { type: 'exhibit', id: yard.id, tile: 0 }, path: [], hunger: 90, thirst: 90, bladder: 90, energy: 90, mood: 60, learning: 0, money: 5, spent: 0, loves: [], seen: [], visited: [], thought: '', thoughtTone: 0, carry: 'none', arrived: 0 }]; };
+  sim.state.guests = []; a.composure = b.composure = 92; after('fright', on); assert.match(run.hint(scene(on)), new RegExp(`^${a.name} is at composure 92\\. Nobody is inside the ring`));
+  stand(9001, a.x, a.y + 2); after('fright', on, 'somebody close is not yet a fright'); assert.match(run.hint(scene(on)), /1 party inside the ring/);
+  a.composure = 80; after('fright', on, 'the fall is watched before it is talked about'); assert.equal(run.fright?.animal, a.id); a.composure = 58; after('fright', on); sim.state.tick += 30; after('ease', on);
+  assert.match(run.text(scene(on), false), new RegExp(`^${a.name} went from 92 to 58, with 1 party inside the ring`));
+  const rail = pathTiles(w, { x: r.x, y: r.y + 6 }, { x: x - 1, y: r.y + 6 }, true), link = r.x + 8;
+  ok({ type: 'bulldoze', tiles: rail, what: 'paths' }); ok({ type: 'bulldoze', tiles: [idx(w, link, r.y + 5), ...pathTiles(w, { x: r.x + 9, y: r.y + 5 }, { x: x - 1, y: r.y + 5 }, true)], what: 'paths' }); after('ease', on, 'a yard nobody can see is no answer'); assert.match(run.hint(scene(on)), /lay the gravel again/);
+  ok({ type: 'path', tiles: pathTiles(w, { x: r.x, y: r.y + 7 }, { x, y: r.y + 7 }, true), path: 'gravel' }); after('better', on); assert.match(run.text(scene(on), false), /went down to 58/);
+  sim.state.guests = []; after('better', on); assert.equal(run.better, null, 'not back at its ease yet'); a.composure = 86; after('better', on); assert.ok(run.better);
+  stand(9002, a.x, a.y + 4); after('better', on); a.composure = 50; after('better', on, 'a second fright is no cure'); assert.match(run.hint(scene(on)), /Down to 50 again\. \S/); a.composure = 86; after('better', on); assert.equal((run.better as { parties: number } | null)?.parties, 0, 'the count starts afresh');
+  after('better', on); stand(9003, a.x, a.y + 4); after('pair', on); assert.match(run.text(scene(on), false), new RegExp(`^${a.name} stayed at 86 or better this time, where it was 58 before`));
+  after('pair', { selected: { type: 'animal', id: a.id } }); after('end', { selected: { type: 'exhibit', id: yard.id } }); assert.equal(run.at, STEPS.length - 1);
+});
+test('the lesson about distance finishes whatever becomes of the animals', () => {
+  const sim = createSim({ scenario: SCENARIOS[0], zooName: 'T' }), run = new CoachRun(sim), words = () => { for (const touch of [false, true]) { const t = run.text(scene(), touch) + run.hint(scene()); assert.ok(t.length < 420 && !/undefined|NaN|Infinity/.test(t), t); } };
+  while (run.step()?.id !== 'end') { words(); run.next(scene()); run.check(scene()); } words();
 });
 test('steps done out of order are passed over, and every step says something', () => {
   const sim = createSim({ scenario: SCENARIOS[0], zooName: 'T' }), { x, y } = sim.state.entrance; sim.apply({ type: 'hire', role: 'keeper', x: x + 0.5, y: y - 2 }); const run = new CoachRun(sim);
-  for (const s of STEPS) { assert.ok(s.title && s.text.length < 300 && !/\u2014|!/.test(s.text + (s.touch ?? '')), s.id); assert.ok(s.cat ? allItems().some(i => i.key === s.item && i.cat === s.cat) : true, `${s.id} points at nothing`); }
-  while (run.step()?.id !== 'path') run.next(1); run.next(1); run.check(scene()); assert.equal(run.step()?.id, 'clock', 'the keeper is already here');
+  const bare = { ...scene(), sim, since: { props: 0, barriers: 0, paths: 0, buildings: 0, moved: 0, beside: 0, spots: 0, planted: 0 }, fright: null, better: null };
+  for (const s of STEPS) { for (const t of [s.text, s.touch ?? s.text]) { const w = typeof t === 'string' ? t : t(bare); assert.ok(s.title && w && w.length < 330 && !/\u2014|!/.test(w), s.id); } assert.ok(s.item ? allItems().some(i => i.key === s.item && i.cat === s.cat) : true, `${s.id} points at nothing`); }
+  while (run.step()?.id !== 'path') run.next(scene()); run.next(scene()); run.check(scene()); assert.equal(run.step()?.id, 'clock', 'the keeper is already here');
 });
 test('complaints, fences and what to do about them', () => {
   const part = (label: string, score: number, weight: number, advice = 'Do it.') => ({ key: 'space' as const, label, score, weight, advice });
@@ -149,4 +168,11 @@ test('a zoo written down as the page closes is there when it opens again', async
     const next = openStore(); assert.deepEqual((await next.list()).map(m => m.slot), ['auto-1']); assert.equal(await next.get('auto-1'), 'zoo');
     const text = 'x'.repeat(5000) + '\u00e9'; assert.equal(await next.unpack(await next.pack(text)), text); await assert.rejects(next.unpack('nonsense'), /MM1/);
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
+});
+test('the tour counts what the player plants, and does not send back a zoo that has learned the lesson', () => {
+  const sim = createSim({ scenario: SCENARIOS[0], zooName: 'T' }), w = sim.state.world, wild = sim.state.props.filter(p => Math.floor(p.y) < sim.state.entrance.y - 4), t = wild.map(p => Math.floor(p.y) * w.w + Math.floor(p.x));
+  assert.ok(wild.length > 6, 'the hayfield has things standing on it'); assert.equal(plantsIn(sim, [...new Set(t)]), 0);
+  const step = STEPS.find(s => s.id === 'path')!, c = { ...scene(), sim, since: { props: 0, barriers: 0, paths: 0, buildings: 0, moved: 0, beside: 0, spots: 0, planted: 0 }, fright: null, better: null }, { x, y } = sim.state.entrance, ok = (o: { ok: boolean; reason?: string }) => assert.ok(o.ok, o.reason);
+  const rect = rectOf(w, { x: x + 4, y: y - 9 }, { x: x + 11, y: y - 4 }); sim.apply({ type: 'bulldoze', tiles: rectTiles(w, { x: x + 1, y: y - 10 }, { x: x + 12, y: y - 1 }), what: 'props' }); ok(sim.apply({ type: 'barrier', edges: perimeter(w, rect), barrier: 'chain_link' })); ok(sim.apply({ type: 'buyAnimal', species: 'zebra', sex: 'f', x: x + 6.5, y: y - 6.5 }));
+  ok(sim.apply({ type: 'path', tiles: rectTiles(w, { x: x + 1, y: y - 2 }, { x: x + 11, y: y - 2 }), path: 'gravel' })); assert.equal(step.done(c), false, 'a tile back is not up to the fence'); sim.state.exhibits[0].viewers = 3; assert.equal(step.done(c), true, 'but people have been, and can see');
 });

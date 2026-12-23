@@ -49,7 +49,7 @@ export function drawnLength(s: SpeciesId): number {
   return v >= 0.5 ? v : v >= 0.12 ? 0.32 + ((v - 0.12) / 0.38) * 0.18 : 0.32 * (v / 0.12) ** 0.25;
 }
 /** How much larger an animal is drawn when a tile is only `dots` device pixels: small ones would be lost from further off. Order of size is kept, and close to nothing changes. */
-export const fromAfar = (length: number, dots: number, swims = false): number => { const want = Math.min(1.7, (swims ? 48 : 38) / dots); return length >= want ? 1 : Math.min(1.7, (want / length) ** 0.5); };
+export const fromAfar = (length: number, dots: number, swims = false): number => { const want = Math.min(1.7, (swims ? 50 : 45) / dots); return length >= want ? 1 : Math.min(1.7, (want / length) ** 0.5); };
 /** Size against a grown male. */
 const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.young ?? 0.45; return (b + (1 - b) * grown) * (male ? 1 : 1 + ((spec.female ?? 1) - 1) * grown); };
 
@@ -81,14 +81,18 @@ class Batch {
 interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
   x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
-  size: number; tone: [number, number, number];
+  size: number; tone: [number, number, number]; apart: number;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
 }
 
 const LOOK_RANGE = 6;          // tiles. Visitors further off are not worth turning for
 const POND_SURFACE = 0.1, POND_BED = 0.44;   // below the bank, as the ground is drawn (view-relief.ts)
-const TOP_CADENCE = 4.2, FULL_REACH = 1.45;       // strides per second, and how much longer than natural a step may be drawn. At 8x speed legs would otherwise blur
+const TOP_CADENCE = 4.2, FAR_REACH = 5;           // strides per second, and how much longer than natural a stride may get. At 8x speed legs would otherwise blur
 const root = new Float32Array(12), GROUND_LIGHT = TERRAIN_IDS.map(t => { const c = new THREE.Color(TERRAIN[t].color); return Math.sqrt(c.r * 0.3 + c.g * 0.6 + c.b * 0.1); });
 
+const groundLight = (w: World, x: number, y: number) => GROUND_LIGHT[w.terrain[Math.min(w.h - 1, Math.max(0, Math.floor(y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(x)))]];
+/** A lion on dry grass is meant to be hard to see, but not by the visitors who paid. A coat within CLEAR of the lightness of the ground is printed a little darker, or lighter if it is the lighter of the two by enough. */
+const CLEAR = 0.13;
+export function standOut(coat: number, ground: number): number { const d = coat - ground; if (Math.abs(d) >= CLEAR) return 1; const to = d > 0.05 ? ground + CLEAR : ground - CLEAR; return Math.min(1.25, Math.max(0.68, (to / coat) ** 2)); }
 /** Writes model space into world space: heading, slope, size and place. */
 function setRoot(x: number, y: number, z: number, heading: number, slope: number, bank: number, scale: number): void {
   const ch = Math.cos(heading), sh = Math.sin(heading), cs = Math.cos(slope), ss = Math.sin(slope), cb = Math.cos(bank), sb = Math.sin(bank);
@@ -143,7 +147,8 @@ export class AnimalRenderer {
       k.ground = L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
       const J = animate(k.rig, c);
       setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
-      const lit = L.swimmer ? 1 - c.dry : 0, tr = k.tone[0] * (1 + 0.75 * lit), tg = k.tone[1] * (1 + 0.32 * lit), tb = k.tone[2] * (1 + 0.28 * lit);      // tank water takes the red out of everything: put some back
+      if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
+      const lit = L.swimmer ? 1 - c.dry : 0, tr = k.tone[0] * (1 + 0.75 * lit) * k.apart, tg = k.tone[1] * (1 + 0.32 * lit) * k.apart, tb = k.tone[2] * (1 + 0.28 * lit) * k.apart;      // tank water takes the red out of everything: put some back
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
@@ -157,15 +162,15 @@ export class AnimalRenderer {
   ground(out: Blobs, dark: number, w: World): void {
     for (const k of this.actors.values()) {
       const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
-      if (k.sink > 0.05) continue; const here = GROUND_LIGHT[w.terrain[Math.min(w.h - 1, Math.max(0, Math.floor(k.z))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(k.x)))]], alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
-      out.add(k.x, k.ground, k.z, k.heading, long + 0.03, wide + 0.03, dark * (1 + 0.6 * alike) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
+      if (k.sink > 0.05) continue; const here = groundLight(w, k.x, k.z), alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
+      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, dark * (1 + 1.1 * alike) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */
   private join(a: Animal, grown: number, young: boolean): Actor {
     const seed = hash2(a.id, 17), rig = rigOf(a.species, a.sex === 'm', young), v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
     const cue = newCue(seed, a.sex === 'm'); cue.grown = grown;
-    return { a, rig, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), tone: [v + warm, v, v - warm] };
+    return { a, rig, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
   }
   private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
     return rig.keys.map((k, i) => { const id = s + '|' + k; let b = this.batches.get(id); if (!b) this.batches.set(id, b = new Batch(this.scene, rig.geo[i], this.mat)); return b; });
@@ -186,12 +191,14 @@ export class AnimalRenderer {
       const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
       c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += (Math.max(act === 'run' || (act === 'play' && going) ? 1 : 0, S || !going ? 0 : hurry(r, c.speed)) - c.run) * (1 - Math.exp(-dt * 5));
       if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
-      else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FULL_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(gone / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
+      else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(gone / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
     k.x = x; k.z = z; k.y = y;
     if (time >= k.nextLook || time < k.nextLook - 2) { // who is worth looking at, a little under twice a second
       k.nextLook = time + 0.5 + 0.2 * c.seed; let best = LOOK_RANGE, look = 0;
+      // Whoever brings the bucket is worth more attention than any visitor.
+      for (const p of sim.state.staff ?? []) { if (p.task.type !== 'feed' || p.task.id !== a.exhibit || p.state === 'idle') continue; const dx = p.x - x, dz = p.y - z, d = Math.hypot(dx, dz) * 0.25; if (d < best && d < 2.5) { best = d; look = Math.max(-1.6, Math.min(1.6, angDiff(k.heading, Math.atan2(dz, dx)))); } }
       for (const g of sim.state.guests) { const dx = g.x - x, dz = g.y - z; if (dx > best || dx < -best || dz > best || dz < -best) continue; const d = Math.sqrt(dx * dx + dz * dz); if (d >= best) continue; const b = angDiff(k.heading, Math.atan2(dz, dx)); if (Math.abs(b) < 1.9) { best = d; look = b; } }
       c.look = look;
     }

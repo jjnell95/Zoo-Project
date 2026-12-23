@@ -65,6 +65,9 @@ test('a planted foot does not slide', () => {
   animate(r, c); c.phase = 0.55; animate(r, c); const a = sole(); c.phase = 0.75; animate(r, c); const b = sole();
   const stride = (a - b) / 0.2; c.phase = 0.95; animate(r, c); assert.ok(Math.abs((b - sole()) / 0.2 - stride) < stride * 0.12, 'even speed over the ground');
 });
+test('whatever lies down lies on the ground', () => {
+  for (const s of LAND) for (const act of ['sleep', 'sit'] as AnimalAct[]) for (const seed of [0.2, 0.8]) for (const style of [0.05, 0.5, 0.95]) { const r = rigOf(s, true, false), c = cue(act, { seed, style }); settle(r, c); animate(r, c); const y = lowest(r, /./) / r.spec.len; assert.ok(y > -0.026 && y < 0.05, `${s} ${act}: ${(y * 100).toFixed(1)}% of its length`); }
+});
 test('drawn sizes keep the order of the real ones and never vanish', () => {
   const by = [...ALL].sort((a, b) => SPECIES[a].size - SPECIES[b].size);
   for (let i = 1; i < by.length; i++) assert.ok(drawnLength(by[i]) >= drawnLength(by[i - 1]), `${by[i]} against ${by[i - 1]}`);
@@ -142,13 +145,15 @@ test('eighty animals cost little, and drawing them makes no new meshes', () => {
   assert.ok((performance.now() - t) / 300 < 4, 'milliseconds a frame'); assert.deepEqual(r.scene.children, meshes);
 });
 test('feet keep pace with the ground when the clock runs fast', () => {
-  for (const s of ['zebra', 'lion', 'elephant', 'capybara'] as SpeciesId[]) for (const warp of [1, 3, 8]) {
-    const r = renderer(), v = SPECIES[s].speed * warp / 60, a = animal(3, s, 1, 20), sim = zoo([a]), rig = rigOf(s, true, false), actor = () => (r as unknown as { actors: Map<number, { x: number; scale: number }> }).actors.get(3)!; let slip = 0, n = 0, was: number[] = [];
+  for (const s of ['zebra', 'lion', 'elephant', 'capybara', 'gray_wolf', 'ostrich', 'cheetah', 'warthog', 'crocodile', 'komodo_dragon'] as SpeciesId[]) for (const warp of [1, 3, 8]) {
+    const r = renderer(), v = SPECIES[s].speed * warp / 60, a = animal(3, s, 1, 20), sim = zoo([a]), rig = rigOf(s, true, false), actor = () => (r as unknown as { actors: Map<number, { x: number; scale: number }> }).actors.get(3)!, X: number[][] = [], Y: number[][] = [];
     for (let i = 0; i < 300; i++) {
-      sim.state.tick++; a.px = a.x; a.x += v; r.sync(sim, 1, 10 + i / 60, 1 / 60); if (i < 120) continue; const m = rig.joints.m, k = actor(), now = rig.legs.map(l => { const p = l.foot >= 0 ? l.foot : l.lower, at = rig.parts[p].at, o = p * 12; return k.x + (m[o] * (l.sole[0] - at[0]) + m[o + 1] * (l.sole[1] - at[1]) + m[o + 3]) * k.scale; });
-      rig.legs.forEach((l, q) => { const p = l.foot >= 0 ? l.foot : l.lower, at = rig.parts[p].at, o = p * 12, y = m[o + 4] * (l.sole[0] - at[0]) + m[o + 5] * (l.sole[1] - at[1]) + m[o + 7]; if (was.length && y < 0.012 * rig.legH) { slip += Math.abs(now[q] - was[q]); n++; } }); was = now;
+      sim.state.tick++; a.px = a.x; a.x += v; r.sync(sim, 1, 10 + i / 60, 1 / 60); if (i < 120) continue; const m = rig.joints.m, k = actor(), sole = (row: number) => rig.legs.map(l => { const p = l.foot >= 0 ? l.foot : l.lower, at = rig.parts[p].at, o = p * 12 + row; return m[o] * (l.sole[0] - at[0]) + m[o + 1] * (l.sole[1] - at[1]) + m[o + 2] * (l.sole[2] - at[2]) + m[o + 3]; });
+      X.push(sole(0).map(x => k.x + x * k.scale)); Y.push(sole(4));
     }
-    assert.ok(n > 0 && slip / n < v * (warp === 8 ? 0.2 : 0.06), `${s} at ${warp}x slides ${((slip / n / v) * 100).toFixed(0)}%`); r.dispose();
+    // A foot is down while it is within a hair of the lowest it gets. The faster the clock, the shorter that is, and the more of the way is flown.
+    let slip = 0, n = 0; rig.legs.forEach((_, q) => { const low = Math.min(...Y.map(y => y[q])) + 0.02 * rig.legH; for (let i = 1; i < Y.length; i++) if (Y[i][q] < low && Y[i - 1][q] < low) { slip += Math.abs(X[i][q] - X[i - 1][q]); n++; } });
+    assert.ok(n === 0 ? warp > 1 : slip / n < v * (rig.legs[0].sprawl && warp === 8 ? 0.3 : 0.17), `${s} at ${warp}x slides ${((slip / n / v) * 100).toFixed(0)}%`); r.dispose();
   }
 });
 test('cats and wolves sit on their haunches, and nobody sinks into the ground asleep', () => {

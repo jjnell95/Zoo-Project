@@ -51,7 +51,17 @@ export const PROP_IDS = [
   // garden, for guests
   'flower_bed','topiary','clipped_hedge',
 ] as const;
-export type PropId = typeof PROP_IDS[number];
+/** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
+ *  PROP_IDS is what the catalog offers. Saves hold props by name. */
+export const RELIC_IDS = [
+  'hay_bale','field_gate','orchard_tree','fallen_wall','dead_snag',          // farm and woods
+  'rail_track','boxcar','water_tank','street_tree',                          // railroad and city
+  'salt_pump','salt_heap','dike_post',                                       // salt works
+  'garden_wall','brick_gatepost',                                            // estate
+  'tar_seep','dig_scaffold','survey_stake','hoodoo',                         // digs and badlands
+] as const;
+export type RelicId = typeof RELIC_IDS[number];
+export type PropId = typeof PROP_IDS[number] | RelicId;
 
 export const BUILDING_IDS = [
   'entrance',

@@ -21,15 +21,16 @@ export class Dock {
   constructor(private app: App, overlayPop: (from: HTMLElement) => void, toggleMap: () => void) {
     this.b = new Binds(() => !!app.game.sim);
     const cats = h('nav', { class: 'cats', 'aria-label': 'Build' }, CATEGORIES.map(c => {
-      const x = h('button', { class: `cat cat-${c.id}`, 'data-coach': 'cat-' + c.id, onclick: () => { const same = this.cat === c.id, folded = same && !this.tray.hidden && !this.tray.offsetHeight; app.sfx(same && !folded ? 'close' : 'open'); app.root.classList.remove('fold'); if (folded) this.showTray(); else app.dock(same ? null : c.id); }, title: c.name }, icon(c.icon), h('span', { class: 'long' }, c.name), h('span', { class: 'short', 'aria-hidden': 'true' }, c.short));
+      const x = h('button', { class: `cat cat-${c.id}`, 'data-coach': 'cat-' + c.id, onclick: (e: MouseEvent) => { const same = this.cat === c.id, folded = same && !this.tray.hidden && !this.tray.offsetHeight; app.sfx(same && !folded ? 'close' : 'open'); app.root.classList.remove('fold'); if (folded) this.showTray(); else app.dock(same ? null : c.id); if (!e.detail && this.cat && !this.tray.hidden) this.shelf.querySelector<HTMLElement>('.card')?.focus(); }, title: c.name }, icon(c.icon), h('span', { class: 'long' }, c.name), h('span', { class: 'short', 'aria-hidden': 'true' }, c.short));
       this.b.attr(x, 'aria-pressed', () => String(this.cat === c.id)); return x;
     }));
     const undo = iconBtn('undo', 'Undo the last piece of building (Ctrl Z)', () => app.tools.undo());
-    this.b.attr(undo, 'aria-disabled', () => String(!app.sim().canUndo()));
+    this.b.attr(undo, 'aria-disabled', () => String(!app.sim().canUndo())); for (const a of ['title', 'aria-label']) this.b.attr(undo, a, () => `Undo ${app.tools.undoing() || 'the last piece of building'} (Ctrl Z)`);
     const over = iconBtn('layers', 'Overlays (O)', e => overlayPop(e.currentTarget as HTMLElement)); over.dataset.coach = 'overlay'; this.b.attr(over, 'aria-pressed', () => String(app.overlay() !== 'none'));
+    const clear = iconBtn('spade', 'Clear', () => { app.sfx('open'); app.dock('clear'); }, 'cam-clear'); clear.dataset.coach = 'cat-clear';
     const map = iconBtn('map', 'Map (M)', () => { app.sfx('click'); toggleMap(); }, 'cam-map'); this.b.attr(map, 'aria-pressed', () => String(app.prefs.map));
     const v = app.game.view;
-    this.cam = h('div', { class: 'cam', role: 'group', 'aria-label': 'View' }, undo, iconBtn('spade', 'Clear', () => { app.sfx('open'); app.dock('clear'); }, 'cam-clear'), over, map, iconBtn('turnLeft', 'Turn the view left (Q)', () => v.rotate(-1)), iconBtn('turnRight', 'Turn the view right (E)', () => v.rotate(1)), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'cam-zoom'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'cam-zoom'));
+    this.cam = h('div', { class: 'cam', role: 'group', 'aria-label': 'View' }, undo, clear, over, map, iconBtn('turnLeft', 'Turn the view left (Q)', () => v.rotate(-1)), iconBtn('turnRight', 'Turn the view right (E)', () => v.rotate(1)), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'cam-zoom'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'cam-zoom'));
     this.search = h('input', { type: 'search', placeholder: 'Find', 'aria-label': 'Search the catalog', autocomplete: 'off', spellcheck: 'false', oninput: () => { this.q = this.search.value.trim(); this.fillShelf(); } });
     this.filters = h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter' });
     this.shelf = h('div', { class: 'shelf', role: 'listbox', 'aria-label': 'Items', onkeydown: (e: KeyboardEvent) => this.shelfKey(e) });
@@ -48,9 +49,9 @@ export class Dock {
     const same = cat === this.cat; if (!same) { this.group = ''; this.q = this.search.value = ''; this.suitsOn = false; this.peek = null; }
     this.cat = cat; this.tray.hidden = !cat || cat === 'clear'; this.app.root.classList.toggle('dock-open', !!cat && cat !== 'clear');
     if (!cat) { this.item = null; this.app.tools.set(null); }
-    else if (cat === 'clear') { this.item = null; this.app.tools.set({ kind: 'clear' }); }
+    else if (cat === 'clear') { this.item = null; if (itemKey) this.app.tools.setOpts({ clear: itemKey.slice(2) as ClearWhat }); this.app.tools.set({ kind: 'clear' }); }
     else {
-      if (!same) { this.item = null; this.app.tools.set(null); if (window.matchMedia('(min-width: 720px)').matches) setTimeout(() => this.shelf.scrollTo({ left: 0 })); }
+      if (!same) { const on = this.app.selected(), at = on?.type === 'exhibit' ? this.app.sim().d.byId.exhibit(on.id) : undefined; if (cat === 'animals' && at?.tank) this.group = 'marine'; this.item = null; this.app.tools.set(null); if (window.matchMedia('(min-width: 720px)').matches) setTimeout(() => this.shelf.scrollTo({ left: 0 })); }
       if (suited) { this.suitsOn = !!this.client(); this.group = ''; }
       this.shown = ''; this.fillFilters(); this.fillShelf(); if (itemKey) { const it = allItems().find(i => i.key === itemKey); if (it) this.pickItem(it); }
     }
@@ -82,7 +83,7 @@ export class Dock {
   }
   private card(it: Item) {
     let c = this.cards.get(it.key); if (c) return c;
-    const b = new Binds(), app = this.app, el = h('button', { class: `card card-${it.cat}`, role: 'option', 'data-coach': 'item-' + it.key, onclick: () => this.tap(it), onpointerenter: (e: PointerEvent) => { if (e.pointerType === 'mouse') { this.peek = it; this.drawSheet(); } }, onfocus: () => { this.peek = it; this.drawSheet(); } },
+    const b = new Binds(), app = this.app, el = h('button', { class: `card card-${it.cat}`, role: 'option', 'data-coach': 'item-' + it.key, onclick: (e: MouseEvent) => this.tap(it, !e.detail), onpointerenter: (e: PointerEvent) => { if (e.pointerType === 'mouse') { this.peek = it; this.drawSheet(); } }, onfocus: () => { this.peek = it; this.drawSheet(); } },
       h('span', { class: 'pic' }, 'icon' in it.pic ? icon(it.pic.icon) : app.portrait(it.pic.kind, it.pic.id), icon('lock', 'pic-lock')), h('span', { class: 'card-n' }, it.name), h('span', { class: 'card-c' }, it.cost));
     b.cls(el, 'locked', () => !!lockReason(app.sim(), it)); b.cls(el, 'dear', () => it.price > 0 && !app.sim().state.freeBuild && app.sim().state.money < it.price);
     b.attr(el, 'aria-selected', () => String(this.item?.key === it.key)); b.attr(el, 'aria-label', () => `${it.name}, ${it.cost}${lockReason(app.sim(), it) ? ', locked' : ''}`);
@@ -93,11 +94,13 @@ export class Dock {
     fill(this.shelf, list.length ? list.map(i => this.card(i).el) : h('p', { class: 'empty' }, this.q ? `Nothing in the catalog is called "${this.q}".` : 'Nothing here suits. Try another filter.'));
     this.shelf.scrollLeft = 0; for (const i of list) this.card(i).b.update();
   }
-  private tap(it: Item) { if (this.item?.key === it.key && this.app.tools.tool) { this.app.sfx('close'); this.app.tools.set(null); return; } this.pickItem(it); }
-  private pickItem(it: Item) {
+  /** `byKey`: a click that no pointer made. */
+  private tap(it: Item, byKey: boolean) { if (this.item?.key === it.key && this.app.tools.tool) { this.app.sfx('close'); this.app.tools.set(null); return; } this.pickItem(it, byKey); }
+  private pickItem(it: Item, byKey = false) {
     const lock = lockReason(this.app.sim(), it); this.item = it; this.peek = null;
     if (lock) { this.app.sfx('deny'); this.app.tools.set(null); this.item = it; this.drawSheet(); this.app.root.classList.add('show-sheet'); return; }
     this.app.root.classList.remove('show-sheet'); this.app.sfx(it.species ? 'animal' : 'click', it.species ? { species: it.species } : undefined); this.app.tools.set(it.tool); this.drawSheet();
+    const at = document.activeElement; if (at instanceof HTMLElement && at.matches('.card')) at.blur(); if (byKey) this.app.tools.step(null);   // the arrows are for the ground now
   }
   private shelfKey(e: KeyboardEvent) { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; const c = [...this.shelf.querySelectorAll<HTMLElement>('.card')], i = c.indexOf(document.activeElement as HTMLElement); if (i < 0) return; e.preventDefault(); e.stopPropagation(); c[(i + d + c.length) % c.length].focus(); }
 
@@ -127,7 +130,7 @@ export class Dock {
     if (t.kind === 'path') kids.push(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: String(v), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), h('span', { class: 'tip' }, 'Drag to lay a run. It turns one corner.'));
     if (t.kind === 'prop') { kids.push(segmented(b, 'Planting', [{ v: false, text: 'One by one' }, { v: true, text: [icon('scatter'), 'Scatter'] }], () => o.scatter, v => T.setOpts({ scatter: v })), b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: String(v), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter)); }
     if (t.kind === 'building') kids.push(btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }), b.text(h('span', { class: 'tip' }), () => `Its front faces ${FACING[o.rot]}.`));
-    if (t.kind === 'animal') kids.push(segmented(b, 'Sex', [{ v: 'm' as Sex, text: [icon('male'), 'Male'] }, { v: 'f' as Sex, text: [icon('female'), 'Female'] }, { v: 'pair' as Sex, text: [icon('pair'), 'Pair'] }], () => o.sex, v => T.setOpts({ sex: v })), h('span', { class: 'tip' }, 'Point at a yard to see how it would suit.'));
+    if (t.kind === 'animal') kids.push(segmented(b, 'Sex', [{ v: 'm' as Sex, text: [icon('male'), 'Male'] }, { v: 'f' as Sex, text: [icon('female'), 'Female'] }, { v: 'pair' as Sex, text: [icon('pair'), 'Pair'] }], () => o.sex, v => T.setOpts({ sex: v })), h('span', { class: 'tip' }, 'Point at a yard to see how it would suit. The dealer takes no returns.'));
     if (t.kind === 'clear') kids.push(segmented(b, 'What to clear', CLEAR.map(c => ({ v: c.v, text: c.name, title: c.blurb })), () => o.clear, v => T.setOpts({ clear: v })), b.text(h('span', { class: 'tip' }), () => CLEAR.find(c => c.v === o.clear)!.blurb));
     if (t.kind === 'gate') kids.push(h('span', { class: 'tip' }, 'Click a length of this yard\'s fence.')); if (t.kind === 'moveAnimal') kids.push(h('span', { class: 'tip' }, 'Click the yard it should go to.')); if (t.kind === 'moveStaff' || t.kind === 'staff') kids.push(h('span', { class: 'tip' }, 'Click where they should stand.'));
     const it = allItems().find(i => JSON.stringify(i.tool) === JSON.stringify(t));

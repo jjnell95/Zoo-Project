@@ -22,7 +22,7 @@ import { buildingSpot, facing } from './view-objects.ts';
 import { PATH_RISE } from './view-relief.ts';
 
 /* ------------------------------------------------------------------ who is where */
-interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; heading: number; phase: number; amp: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
+interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; heading: number; phase: number; amp: number; duty: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
 const TRAIL = 14, STEP = 0.07;
 interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number }
 interface Spot { x: number; y: number; z: number; heading: number; sit: boolean }
@@ -73,7 +73,7 @@ export class PeopleRenderer {
     crowd.end(!cull || cull.close); figures.flush();
   }
 
-  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
+  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, duty: 0.5, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
 
   /* ---------------------------------------------------------------- guests */
   private dress(sim: Sim, g: GuestGroup): Party {
@@ -169,7 +169,7 @@ export class PeopleRenderer {
       if (seated) ty -= BODY.hip * b.outfit.size;
       if (b.fresh) { b.heading = face; b.ex = b.ey = b.ez = 0; } else if (changed) { b.ex = b.x - tx; b.ey = b.y - ty; b.ez = b.z - tz; }
       const settle = Math.exp(-dt * 4.5); b.ex *= settle; b.ey *= settle; b.ez *= settle;
-      const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(6, Math.sqrt((nx - b.x) ** 2 + (nz - b.z) ** 2) / dt) : 0;
+      const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(24, Math.sqrt((nx - b.x) ** 2 + (nz - b.z) ** 2) / dt) : 0;
       b.y = b.fresh ? ny : b.y + (ny - b.y) * near(16, dt); b.x = nx; b.z = nz; b.fresh = false;
       b.heading += angDiff(b.heading, face) * near(8, dt);
       if (hidden) continue;
@@ -178,7 +178,7 @@ export class PeopleRenderer {
         const m = p.bodies[p.mount], top = riding ? (BODY.hip + BODY.shoulder + 0.022) * m.outfit.size - BODY.hip * b.outfit.size : 0; if (riding) { b.x = m.x; b.z = m.z; b.y = m.y; b.heading = m.heading; }
         this.figure(b, b.y + top, seated ? 1.5 : riding ? 1.2 : 0, g.state === 'flee' ? 2.4 : 0); this.mark(b.x, b.y + top, b.z, BODY.top * b.outfit.size, g.id); continue;
       }
-      rest(); if (b.amp > 0.01) walk(b.phase, b.amp);
+      rest(); if (b.amp > 0.01) walk(b.phase, b.amp, b.duty);
       const o = b.outfit; let y0 = b.y, tool: Piece | null = null;
       if (riding) {
         const m = p.bodies[p.mount], mo = m.outfit; b.x = m.x - Math.cos(m.heading) * 0.012; b.z = m.z - Math.sin(m.heading) * 0.012; b.heading = m.heading; b.y = m.y; y0 = m.y + (BODY.hip + BODY.shoulder + 0.022) * mo.size - BODY.hip * o.size;
@@ -190,11 +190,11 @@ export class PeopleRenderer {
     }
   }
 
-  /** Step length from the ground actually covered, so feet keep pace until the clock runs very fast. */
+  /** Steps from the ground actually covered. Up to a point people walk faster by longer and quicker steps. Past it they run: each foot is down only for as long as the leg can reach, and the rest of the way is flown. */
   private stride(b: Body, v: number, dt: number): void {
-    // With the clock at three or eight times they stride out, then run.
-    const want = v < 0.05 ? 0 : v < 1.6 ? clamp(0.27 + v * 0.27, 0, 0.74) : Math.min(1.02, 0.74 + (v - 1.6) * 0.22); b.amp += (want - b.amp) * near(10, dt);
-    if (v >= 0.05) b.phase = (b.phase + Math.min(15 + 11 * clamp(v - 1.2, 0, 1), (v * Math.PI * 2) / (4 * BODY.hip * b.outfit.size * Math.sin(Math.max(0.3, b.amp)))) * dt) % (Math.PI * 2);
+    const want = v < 0.05 ? 0 : clamp(0.27 + v * 0.22, 0, 0.62); b.amp += (want - b.amp) * near(10, dt); if (v < 0.05) return;
+    const reach = 2 * BODY.hip * b.outfit.size * Math.sin(Math.max(0.3, b.amp)), beat = Math.min(v / (reach * 2), (1.9 + 0.45 * Math.min(2.5, v) + 0.02 * Math.min(20, v)) / Math.sqrt(b.outfit.size));
+    b.duty = Math.min(0.5, (beat * reach) / v); b.phase = (b.phase + beat * Math.PI * 2 * dt) % (Math.PI * 2);
   }
   /** What people do with themselves while standing about. */
   private linger(g: GuestGroup, p: Party, b: Body, i: number, time: number): Piece | null {
@@ -227,11 +227,11 @@ export class PeopleRenderer {
     const weather = weatherAt(sim, sim.state.tick); let c = this.crew.get(s.id);
     if (!c) this.crew.set(s.id, c = { stamp: 0, weather, body: this.newBody(s.id * 8 + 7, staffOutfit(s.role, s.id, weather)) });
     if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
-    c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(6, Math.hypot(x - b.x, z - b.z) / dt) : 0;
+    c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
     b.y = b.fresh ? y : b.y + (y - b.y) * near(16, dt); if (b.fresh) b.heading = s.heading; b.x = x; b.z = z; b.fresh = false; b.heading += angDiff(b.heading, s.heading) * near(9, dt);
     this.stride(b, v, dt); if (this.cull && !this.cull.sees(b.x, b.y, b.z, -2)) { b.fresh = true; return; }
     if (this.far) { this.figure(b, b.y, 0, s.state === 'work' ? 0.7 : 0); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id); return; }
-    rest(); if (b.amp > 0.01) walk(b.phase, b.amp); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
+    rest(); if (b.amp > 0.01) walk(b.phase, b.amp, b.duty); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
     const tool = this.labour(s, time);
     this.crowd!.add(b.outfit, b.x, b.y, b.z, b.heading, b.extra, tool); this.shadow(b, b.y); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id);
   }

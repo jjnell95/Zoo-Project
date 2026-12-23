@@ -19,11 +19,12 @@ import { Marks } from './view-marks.ts';
 import { Effects } from './view-effects.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
 import { Blobs } from './view-blobs.ts';
+import { snap } from './view-sheet.ts';
 import { Pace, sharpness, type Step } from './view-pace.ts';
 import { Studio } from './view-portrait.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
-import { commonLevel, levelY } from './view-relief.ts';
-import { carve } from './view-lite.ts';
+import { APRON, commonLevel, levelY } from './view-relief.ts';
+import { carve, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['overlook_deck', 'amphitheater', 'carousel', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
@@ -37,7 +38,7 @@ export class Stage {
   dense = 1; private shadows = true; private stood = '';
   constructor(readonly sim: Sim, still: boolean) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
-    this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.u.uClouds.value = 0.08; this.shade.season(sim.state);
+    this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still;
@@ -49,7 +50,7 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; if (s.shadows) { this.standing.begin(); this.standing.end(); } }
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; if (s.shadows) { this.standing.begin(); this.standing.end(); } }
   /** Soft patches under animals always, and under everything else when the lamp throws no shadows. */
   private patches(): void {
     const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.5 : 0.34, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end(); if (!bare) return;
@@ -91,30 +92,31 @@ export class Stage {
     const [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)]; return { x, y: groundY(w, x, z) + ('pz' in p ? lerp(p.pz, p.z, alpha) : 0), z };
   }
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
-    const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000;
+    const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
     const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    carve(rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
+    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt); this.houses.tick(sim, dt, running, looks, rig.toEye);
     this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width * this.dense / rig.span, this.cull); this.herd.gather(this.cull.level); this.people.sync(sim, alpha, this.time, this.cull); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
-    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.sun.fit(rig);
+    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.sun.fit(rig, running);
   }
   dispose(): void {
     for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
-/** `info` is three's own tally of draw calls, triangles and live GPU objects. With `scene` it is there for tests and tuning. */
-export function createView(canvas: HTMLCanvasElement): View & { info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null } {
+/** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
+export interface Bench { info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
+export function createView(canvas: HTMLCanvasElement): View & Bench {
   let gl: THREE.WebGLRenderer; try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
-  const media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
+  const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
-  let stage: Stage | null = null, studio: Studio | null = null, high = true, pace = new Pace(1, true), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1;
+  let stage: Stage | null = null, studio: Studio | null = null, high = true, pace = new Pace(1, true), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const resize = () => { width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
   /** Start again from what this device should manage, or put into effect a change of pace. */
@@ -137,6 +139,13 @@ export function createView(canvas: HTMLCanvasElement): View & { info: THREE.WebG
     for (const h of sim.state.buildings) { const D = BUILDINGS[h.def]; if (!D) continue; const p = buildingSpot(sim, h.def, h.x, h.y, h.rot), m = D.onPath ? 0.08 : 0.04, t = hitBox(b, p.x - p.w / 2 + m, p.low, p.z - p.d / 2 + m, p.x + p.w / 2 - m, p.y + D.height * 0.92, p.z + p.d / 2 - m); if (t >= 0 && t < near) { near = t; hit = { id: h.id, t, open: D.onPath || OPEN.has(h.def) }; } }
     return hit;
   };
+  /** Put the present state of the stage on the canvas. */
+  const draw = (dt: number) => { const { scene, rig, ground } = stage!; snap(rig.camera, canvas.width, canvas.height); ground.show(gl, rig.camera, canvas.width, canvas.height, dt); gl.render(scene, rig.camera); };
+  /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
+  const watch = (start: number) => {
+    if (probe || !pace.wondering) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
+    const look = () => { if (!probe) return; const r = chip.isContextLost() ? chip.WAIT_FAILED : chip.clientWaitSync(probe, 0, 0), took = (performance.now() - start) / 1000; if (r === chip.TIMEOUT_EXPIRED && took < 2) { setTimeout(look, 2); return; } chip.deleteSync(probe); probe = null; spent = Math.max(spent, took); }; if (probe) setTimeout(look, 0);
+  };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
   const view: View = {
     setSim(sim) {
@@ -145,14 +154,14 @@ export function createView(canvas: HTMLCanvasElement): View & { info: THREE.WebG
       if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, Math.min(44, w.w * 0.8));
       next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
-      next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize();
+      next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
     },
     frame(dt, alpha) {
-      const step = Math.min(0.1, Math.max(0, dt)); last = alpha; gl.info.reset();
+      const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
-      if (pace.tick(dt)) suit();
-      stage.frame(step, alpha, ghost, chase); gl.render(stage.scene, stage.rig.camera);
+      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
+      stage.frame(step, alpha, ghost, chase); draw(step); spent = (performance.now() - start) / 1000; watch(start);
     },
     resize,
     pick(cx, cy) {
@@ -181,12 +190,13 @@ export function createView(canvas: HTMLCanvasElement): View & { info: THREE.WebG
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot() {
-      if (!stage) return ''; gl.render(stage.scene, stage.rig.camera); const k = Math.min(1, 960 / canvas.width), c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); if (!g) return ''; g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.86);
+      if (!stage) return ''; draw(0); const k = Math.min(1, 960 / canvas.width), c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); if (!g) return ''; g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.86);
     },
     quality(q) { high = q === 'high'; fresh(); },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
-  canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => suit());
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); suit(); });
   fresh();
-  return Object.defineProperty(Object.assign(view, { scene: () => stage?.scene ?? null }), 'info', { get: () => gl.info }) as View & { info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null };
+  const bench: Omit<Bench, 'info'> = { scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+  return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
 }

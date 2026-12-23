@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
+import { shadowOnly } from './view-light.ts';
 
 const PARS = /* glsl */`
 attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint;
@@ -25,9 +26,7 @@ export class Herd {
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'transformed = (partMatrix() * vec4(position, 1.0)).xyz;', fragmentPars: 'varying vec3 vTint;', color: 'diffuseColor.rgb = vColor.rgb * vColor.rgb * vTint;',
       // A pale edge along the back, as from an open sky behind, lifts a coat off ground of the same colour.
       light: '{ float edge = smoothstep(0.45, 0.95, 1.0 - abs(normal.z)) * smoothstep(-0.1, 0.75, normal.y); reflectedLight.directDiffuse += edge * (vec3(0.16, 0.155, 0.14) + diffuseColor.rgb * 0.35); }' });
-    this.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
-    this.depth.onBeforeCompile = s => { s.uniforms.uParts = this.parts; s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'); };
-    this.depth.customProgramCacheKey = () => 'mm-herd-depth';
+    this.depth = shadowOnly('herd', v => v.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'), { uParts: this.parts });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), m); this.mesh.customDepthMaterial = this.depth; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.mesh.onBeforeShadow = () => { if (this.cast) this.mesh.geometry.setDrawRange(this.main, this.cast); }; this.mesh.onAfterShadow = () => this.mesh.geometry.setDrawRange(0, this.main); scene.add(this.pen, this.mesh);
   }

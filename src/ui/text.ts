@@ -1,5 +1,6 @@
 // Numbers and codes turned into words. Everything here is pure, so it can be tested without a page.
-import type { AnimalAct, Biome, Diet, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
+import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
+import type { AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
 
 const MINUS = '\u2212';
@@ -18,6 +19,9 @@ export const change = (n: number) => { const a = Math.abs(n), t = Math.round(a *
 /** Sums in a till: nothing is $0, not free, and whole dollars go without cents. */
 export const cash = (n: number) => Math.round(n * 100) % 100 === 0 || Math.abs(n) >= 1000 ? money(n) : price(n);
 export const num = (n: number) => Math.round(n).toLocaleString('en-US');
+const FEW = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+/** A small count at the start of a sentence. */
+export const Few = (n: number) => FEW[n] ?? num(n);
 export const plural = (n: number, one: string, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const lower = (s: string) => /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
@@ -28,6 +32,15 @@ export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', '
 export const monthName = (m: number) => MONTHS[((m % 12) + 12) % 12];
 /** Month index since the calendar began (year * 12 + month) to "April 1962". */
 export const monthYear = (startMonth: number, startYear: number, elapsed: number) => { const t = startMonth + elapsed; return `${monthName(t)} ${startYear + Math.floor(t / 12)}`; };
+
+/** The day a tick falls on: April 14, 1962, or April 14 when `short`. */
+export function dayDate(s: Pick<GameState, 'startMonth' | 'startYear'>, tick: number, short = false): string {
+  const [m, y] = monthYear(s.startMonth, s.startYear, Math.floor(tick / TICKS_PER_MONTH)).split(' '), d = 1 + (Math.floor(tick / TICKS_PER_DAY) % DAYS_PER_MONTH);
+  return short ? `${m} ${d}` : `${m} ${d}, ${y}`;
+}
+
+/** What the zoo says when the post comes. The envelope on the screen says it better. */
+export const POST_LINE = /^A letter from /;
 
 export type Mark = 'good' | 'fair' | 'bad';
 export const mark = (n: number): Mark => (n >= 70 ? 'good' : n >= 45 ? 'fair' : 'bad');

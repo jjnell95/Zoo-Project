@@ -64,7 +64,8 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
     for (const id of changed) { const e = d.byId.exhibit(id); if (e?.tank) for (const i of e.tiles) for (const p of d.propsAt.get(i) ?? []) if ((PROPS[p.def].needs ?? 'land') === 'land') drowned.push(p); }
     if (drowned.length) { const from = t.propsOut.length; takeProps(c, ed, drowned); syncProps(c, t, t.propsOut.slice(from), []); }
   }
-  if (d.immersion && changed.size) for (const i of d.propsAt.keys()) t.tiles.add(i);
+  // Planting is worth more as scenery outside a fence than inside one, until the immersion research makes them equal.
+  if (!d.immersion && changed.size) for (const i of d.propsAt.keys()) t.tiles.add(i);
   for (const i of t.tiles) retile(state, d, i);
   if (t.tiles.size) smoothScenery(state, d);
   if (t.ground.size) v.terrain++;

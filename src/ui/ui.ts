@@ -6,7 +6,7 @@ import type { App, PortraitKind } from './app.ts';
 import { h, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
-import { Tools } from './tools.ts';
+import { Tools, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
 import { Dock } from './dock.ts';
 import { Inspector, ringWords } from './inspect.ts';
@@ -14,9 +14,11 @@ import { Books } from './books.ts';
 import { Dialogs } from './dialogs.ts';
 import { Title } from './title.ts';
 import { Coach } from './coach.ts';
+import { Post } from './post.ts';
 import { centreOf, refPoint } from './parts.ts';
 import { api } from './simapi.ts';
-import { OVERLAY } from './text.ts';
+import { notePairs, pairLine, readPair } from './pair.ts';
+import { OVERLAY, lower } from './text.ts';
 
 const REFRESH = 0.2, OVERLAYS = Object.keys(OVERLAY) as OverlayId[];
 
@@ -54,7 +56,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game, root, prefs, tools: null as unknown as Tools,
     sim: () => { if (!game.sim) throw new Error('No zoo is open.'); return game.sim; }, playing: () => playing && !!game.sim,
     sfx: (s: Sfx, o) => game.audio.play(s, o), toast: (t, tone, go, ms) => hud.toast(t, tone, go, ms), ask: q => dialogs.ask(q),
-    run(cmd: Command, sfx?: Sfx): Outcome { const o = app.sim().apply(cmd); if (o.ok) { if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'That cannot be done here.', 'bad'); } return o; },
+    run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'That cannot be done here.', 'bad'); } return o; },
     selected: () => inspect.current(),
     select(ref, tab) { if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
     show(ref) { const p = refPoint(app.sim(), ref); if (narrow()) books.open(null); app.select(ref); if (p) aim(p.x, p.y); },
@@ -63,7 +65,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     book: (t, a) => { hud.closePop(); books.open(t, a); }, bookOpen: () => books.current(),
     dock: (c, item, suits) => { books.open(null); makeRoom(() => dock.open(c, item, suits)); }, dockOpen: () => dock.category(),
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; const l = OVERLAY[o]; legend.replaceChildren(h('b', null, l.name), legendText, l.ramp ? h('span', { class: 'ramp' }, l.ends![0], h('i', { style: `background:linear-gradient(90deg,${l.ramp.join()})` }), l.ends![1]) : ''); legend.hidden = o === 'none'; explain(); },
-    portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
+    portrait: (k, id, cls) => portraits.make(k, id, cls), letter: id => post.open(id), postLog: b => post.history(b), menu: () => dialogs.menu(toTitle), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };
   const narrow = () => root.clientWidth < 1000;
@@ -93,18 +95,22 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   /** The words beside the colors. With an animal chosen, exposure is told from where that animal stands. */
   function explain() {
     if (overlay === 'none') return; const r = inspect.current(), a = overlay === 'exposure' && r?.type === 'animal' ? app.sim().d.byId.animal(r.id) : undefined;
-    const t = a && !a.escaped ? ringWords(a.name, api.exposureOn(app.sim(), a)) : overlay === 'exposure' && app.sim().state.animals.length ? `${OVERLAY[overlay].blurb} ${app.touch() ? 'Tap' : 'Click'} an animal to see its ring.` : OVERLAY[overlay].blurb;
+    const e = overlay === 'exposure' && r?.type === 'exhibit' ? app.sim().d.byId.exhibit(r.id) : undefined, p = e && readPair(app.sim(), e);
+    const t = e && p ? `${e.name}: ${lower(pairLine(p))}. Pink ground is where the crowd presses.` : a && !a.escaped ? ringWords(a.name, api.exposureOn(app.sim(), a)) : overlay === 'exposure' && app.sim().state.animals.length ? `${OVERLAY[overlay].blurb} ${app.touch() ? 'Tap' : 'Click'} an animal to see its ring.` : OVERLAY[overlay].blurb;
     if (legendText.textContent !== t) legendText.textContent = t;
   }
   app.tools = new Tools(app, world);
-  const hud = new Hud(app), dock = new Dock(app, from => hud.popover(from, 'Overlays', b => hud.overlayCard(b)), () => hud.toggleMap()), inspect = new Inspector(app), books = new Books(app, t => { if (t === 'messages') hud.read(); if (t) { hud.closePop(); if (dock.category()) makeRoom(() => dock.open(null)); if (narrow()) app.select(null); } }), dialogs = new Dialogs(app), coach = new Coach(app);
+  const hud = new Hud(app), dock = new Dock(app, from => hud.popover(from, 'Overlays', b => hud.overlayCard(b)), () => hud.toggleMap()), inspect = new Inspector(app), books = new Books(app, t => { if (t === 'messages') hud.read(); if (t) { hud.closePop(); if (dock.category()) makeRoom(() => dock.open(null)); if (narrow()) app.select(null); } }), dialogs = new Dialogs(app), coach = new Coach(app), post = new Post(app, dialogs);
   const title = new Title(app, dialogs, begin, loaded);
-  hud.left.insertBefore(coach.el, hud.left.children[1]); hud.rail.after(legend);
+  hud.left.children[0].after(post.el, coach.el); hud.rail.after(legend);
   root.append(inspect.el, books.el, dock.el, title.el);
 
   function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); }
-  /** A first day starts with the clock stopped. Otherwise the brief is read first, and opening the gate starts the clock. */
-  function begin(n: NewGame) { wanted = true; dialogs.release(); game.start(n); if (coach.active()) game.setSpeed(0); else if (n.scenario.goals.length) dialogs.brief(); }
+  /** A first day starts with the clock stopped, and so does a posting whose brief has just been `read` on the title page: there is a place to look over. Otherwise the brief comes first, and opening the gate starts the clock. */
+  function begin(n: NewGame, read = false) {
+    wanted = true; dialogs.release(); game.start(n);
+    if (coach.active()) game.setSpeed(0); else if (read) { game.setSpeed(0); hud.toast(`The gate of ${n.zooName} is still shut. Look the place over, and press play when you are ready.`, 'info', undefined, 9000); } else if (n.scenario.goals.length) dialogs.brief();
+  }
   function loaded() { if (!playing) { wanted = true; ui.simChanged(); } if (!game.speed()) hud.toast('The clock is stopped where you left it. Press play when you are ready.'); }
   function toTitle(next?: ScenarioDef) { game.quitToTitle(); enter(false, next); }
   /** Where to look first: from the gate towards the nearest yard, or over the empty ground beside the walk. */
@@ -113,13 +119,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     return near ? { x: (e.x + 2 * near.x) / 3, y: (e.y + 2 * near.y) / 3 } : narrow() ? { x: e.x - 1.5, y: e.y - 4.5 } : { x: e.x - 3, y: e.y - 8 };
   }
   function enter(play: boolean, next?: ScenarioDef) {
-    playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); raised = 0; hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following'); game.view.follow(null); inspect.open(null); if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
+    playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); raised = 0; hud.closePop(); app.setOverlay('none'); following = null; post.reset(); root.classList.remove('following'); game.view.follow(null); inspect.open(null); if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
     if (play) title.hide(); else { coach.stop(); hud.clearNews(); title.show(next); }
   }
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */
   const ui: Ui = {
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700))]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) { wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh(); const p = opening(game.sim); aim(p.x, p.y, Math.min(30, Math.max(14, root.clientWidth / 26))); }   // a finger needs bigger tiles than a mouse
     },
@@ -129,7 +135,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       pan(dt); app.tools.frame(dt); hud.frame(dt); portraits.pump(5); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
-  function refresh() { hud.update(); dock.update(); inspect.update(); books.update(); coach.update(); explain(); }
+  function refresh() { notePairs(app.sim()); post.update(); hud.update(); dock.update(); inspect.update(); books.update(); coach.update(); explain(); }
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */
@@ -141,6 +147,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const onButton = document.activeElement instanceof HTMLElement && document.activeElement.matches('button:focus-visible,summary:focus-visible,input:focus-visible');
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); app.tools.undo(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!onButton && app.tools.tool) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : e.key === 'Enter' && !e.repeat && app.tools.press()) { e.preventDefault(); return; } }
     const m = MOVE[e.code]; if (m && !(onButton && e.code.startsWith('Arrow'))) { keys.add(m); if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
     if (e.repeat) return;
     const v = game.view;

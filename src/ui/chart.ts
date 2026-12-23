@@ -1,7 +1,7 @@
 // Two small charts drawn as SVG: a sparkline, and a line chart with a crosshair you can drive by pointer or arrow keys.
 import { h } from './dom.ts';
 const NS = 'http://www.w3.org/2000/svg';
-const s = (tag: string, a: Record<string, string | number>, ...kids: (Node | string)[]) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); e.append(...kids); return e; };
+export const s = (tag: string, a: Record<string, string | number>, ...kids: (Node | string)[]) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, String(v)); e.append(...kids); return e; };
 
 /** A rough shape of the last months. Values run 0 to 100. */
 export function spark(vals: readonly number[]): Element {

@@ -78,8 +78,8 @@ test('an exhibit nobody can walk to is still fed over the fence, and nobody free
   must(s, { type: 'barrier', edges: [e.gate], barrier: 'stone_wall' }); const p = hire(s, 'keeper'); run(s, 400); assert.ok(e.food > 0); assert.ok(p.done > 0);
 });
 test('educators talk where the crowd is, and people learn from it', () => {
-  const learn = (n: number) => { const s = smallZoo({ staff: false }); if (n) for (let i = 0; i < 2; i++) hire(s, 'educator'); let talks = 0; s.on('thought', e => { if (/gave a talk|asked .* a question|answered nine|does not talk down/.test(e.text)) talks++; }); run(s, 1500); return { talks, l: s.state.guests.reduce((a, g) => a + g.learning, 0) / s.state.guests.length }; };
-  const a = learn(0), b = learn(2); assert.ok(b.l > a.l + 2, `${b.l.toFixed(1)} with, ${a.l.toFixed(1)} without`); assert.ok(b.talks > 0); assert.equal(a.talks, 0);
+  const learn = (n: number) => { const s = smallZoo({ staff: false }); if (n) for (let i = 0; i < 2; i++) hire(s, 'educator'); let talks = 0; s.on('thought', e => { if (/gave a talk|asked .* a question|answered nine|does not talk down/.test(e.text)) talks++; }); run(s, 1500); return { talks, l: s.state.books!.learning }; };   // what people went home with, which is steadier than who happens to be here now
+  const a = learn(0), b = learn(2); assert.ok(b.l > a.l + 3, `${b.l.toFixed(1)} with, ${a.l.toFixed(1)} without`); assert.ok(b.talks > 0); assert.equal(a.talks, 0);
 });
 test('losing the job, the exhibit or the animal in mid-task is taken calmly', () => {
   const s = smallZoo(); run(s, 200); const w = s.state.world;

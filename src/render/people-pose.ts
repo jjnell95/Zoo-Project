@@ -26,10 +26,21 @@ export function rest(): void {
   P.lean = P.twist = P.drop = P.legL = P.kneeL = P.legR = P.kneeR = P.spread = P.look = P.nod = P.skirt = P.tipL = P.tipR = P.itemSpin = 0;
   for (const a of [P.L, P.R]) { a.swing = 0.04; a.out = 0.13; a.turn = 0; a.bent = false; }
 }
-export function walk(phase: number, amp: number): void {
-  const s = Math.sin(phase), c = Math.cos(phase);
-  P.legR = s * amp; P.kneeR = Math.max(0, c) * amp * 1.25 + amp * 0.08; P.legL = -s * amp; P.kneeL = Math.max(0, -c) * amp * 1.25 + amp * 0.08;
-  P.L.swing += s * amp * 0.75; P.R.swing -= s * amp * 0.75; P.twist = s * amp * 0.12; P.lean += amp * 0.09 + Math.max(0, amp - 0.74) * 0.55; P.drop = (1 - Math.cos(s * amp)) * 0.16; P.skirt = 0;
+/** Least share of a stride a foot is drawn on the ground. When the clock runs so fast that it should be less, the runner clears the ground instead: a foot that never comes down cannot be seen to slide. */
+const TOUCH = 0.22;
+/** Angle of a leg and bend of its knee at `u`, the share of the stride since its foot came down. On the ground the foot goes back at an even pace. In the air the thigh comes up past where the foot will land, or it would scrape. */
+function leg(u: number, down: number, amp: number, out: { swing: number; knee: number }): void {
+  if (u < down) { out.swing = Math.asin((1 - (2 * u) / down) * Math.sin(amp)); out.knee = amp * 0.08; return; }
+  const w = (u - down) / (1 - down), up = Math.sin(Math.PI * w); out.swing = amp * (2 * w * w * (3 - 2 * w) - 1 + 0.55 * up); out.knee = amp * 0.08 + (amp * 1.7 + Math.max(0, 0.5 - down) * 3) * up;
+}
+const one = { swing: 0, knee: 0 }, two = { swing: 0, knee: 0 };
+/** `phase` runs once round a circle for two steps, `duty` is the share of it each foot spends on the ground: half at a walk, less at a run. */
+export function walk(phase: number, amp: number, duty = 0.5): void {
+  const down = Math.max(duty, TOUCH), run = Math.min(1, (0.5 - down) * 6), fly = Math.min(1, Math.max(0, (TOUCH - duty) * 9)), s = Math.sin(phase), turn = phase / (Math.PI * 2) - 0.25, u = turn - Math.floor(turn), v = (u + 0.5) % 1; leg(u, down, amp, one); leg(v, down, amp, two);
+  P.legR = one.swing; P.kneeR = one.knee; P.legL = two.swing; P.kneeL = two.knee; P.L.swing += s * amp * 0.75; P.R.swing -= s * amp * 0.75; if (run > 0.4) { P.L.bent = P.R.bent = true; P.L.swing += 0.25; P.R.swing += 0.25; }
+  // Whichever foot is down carries the hips. Between two steps they go up and over.
+  const at = Math.min(u, v), low = 1 - Math.cos(amp), held = u < down ? one.swing : v < down ? two.swing : NaN, w = (at - down) / (0.5 - down); P.drop = BODY.hip * (held === held ? 1 - Math.cos(held) : low) - (held === held ? 0 : 0.026 * run * 4 * w * (1 - w)) - fly * 0.024;
+  P.twist = s * amp * 0.12; P.lean += amp * 0.07 + run * 0.09; P.skirt = 0;
 }
 /** Ease an arm toward a gesture by weight w. */
 export function reach(a: Arm, w: number, swing: number, out: number, turn: number, bent: boolean): void { a.swing += (swing - a.swing) * w; a.out += (out - a.out) * w; a.turn += (turn - a.turn) * w; if (w > 0.2) a.bent = bent; }

@@ -10,7 +10,7 @@ import { immerse, type DerivedCore } from './derive.ts';
 import { calmAdvice } from './exposure.ts';
 import { checkGoals, checkRuin } from './goals.ts';
 import { entranceTile, FAR, field, viewSpots } from './paths.ts';
-import { booksOf, cents, dollars, freshPull, type Demand } from './sim-core.ts';
+import { booksOf, buzzOf, cents, dollars, freshPull, type Demand } from './sim-core.ts';
 export { goalProgress } from './goals.ts';
 
 export const MARKETING_COST = [0, 120, 300, 700] as const, MARKETING_PULL = [1, 1.12, 1.25, 1.4] as const;
@@ -25,6 +25,11 @@ const NODE = new Map(RESEARCH.map(n => [n.id, n]));
 export function calendar(s: Sim): { year: number; month: number; day: number; monthsElapsed: number } {
   const { tick, startMonth, startYear } = s.state, monthsElapsed = Math.floor(tick / TICKS_PER_MONTH), m = startMonth + monthsElapsed;
   return { year: startYear + Math.floor(m / 12), month: m % 12, day: 1 + Math.floor((tick % TICKS_PER_MONTH) / TICKS_PER_DAY), monthsElapsed };
+}
+/** "June 12", for the day a tick falls on. */
+export function dayWord(s: Sim, tick: number): string {
+  const m = s.state.startMonth + Math.floor(tick / TICKS_PER_MONTH);
+  return `${MONTHS[m % 12]} ${1 + Math.floor((tick % TICKS_PER_MONTH) / TICKS_PER_DAY)}`;
 }
 type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 const seasonOf = (month: number): Season => (month === 11 || month < 2 ? 'winter' : month < 5 ? 'spring' : month < 8 ? 'summer' : 'autumn');
@@ -80,7 +85,7 @@ export function demand(s: Sim): Demand {
   const st = s.state;
   return {
     show: collection(onShow(s).pull), rating: repute(st.rating), open: st.buildings.some(b => b.def === 'entrance' && !b.open) ? 0 : 1, price: priceFactor(st.admission, fairPrice(s)), season: CROWDS[st.climate][season(s)],
-    marketing: MARKETING_PULL[st.marketing], members: st.research.done.includes('members') ? 1.15 : 1,
+    marketing: MARKETING_PULL[st.marketing], members: st.research.done.includes('members') ? 1.15 : 1, press: buzzOf(st),
   };
 }
 /** Guest groups arriving per day right now. A closed gate lets nobody in, and a zoo without animals gets only the curious. */
@@ -184,7 +189,7 @@ function digs(s: Sim): void {
 const PART_WORDS = { welfare: 'how the animals are doing', variety: 'the range of species', guests: 'visitors\' moods', grounds: 'the state of the grounds', mission: 'teaching and conservation work' } as const;
 const BILL_WORDS: Partial<Record<LedgerKey, string>> = { construction: 'construction', animals: 'buying animals', wages: 'wages', feed: 'feed', upkeep: 'upkeep', research: 'research', expeditions: 'expeditions', interest: 'loan interest', marketing: 'advertising' };
 
-const KINDS = ['show', 'rating', 'price', 'season', 'marketing', 'members', 'open'] as const, PARTS = ['welfare', 'variety', 'guests', 'grounds', 'mission'] as const;
+const KINDS = ['show', 'rating', 'price', 'season', 'marketing', 'members', 'press', 'open'] as const, PARTS = ['welfare', 'variety', 'guests', 'grounds', 'mission'] as const;
 type Parts = GameState['ratingParts'];
 /** The rating part that did most to push the rating the way it went. */
 const mover = (now: Parts, was: Parts, way: number) => PARTS.reduce((a, b) => ((now[b] - was[b]) * RATING_WEIGHTS[b] * way > (now[a] - was[a]) * RATING_WEIGHTS[a] * way ? b : a));
@@ -200,6 +205,7 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
   if (top === 'season') return up ? `${when[0].toUpperCase()}${when.slice(1)} is a better time for a day out.` : `${when[0].toUpperCase()}${when.slice(1)} keeps people at home.`;
   if (top === 'price') return up ? 'The gate price looks fairer than it did.' : `The gate price is more than people think fair, which is about ${dollars(fairPrice(s))}.`;
   if (top === 'marketing') return up ? 'The advertising is bringing them in.' : 'There is less advertising than there was.';
+  if (top === 'press') return up ? 'People have been reading and talking about the zoo.' : 'People have stopped talking about the zoo and gone back to the weather.';
   if (top === 'members') return 'The members\' society is filling the walks.';
   const parts = booksOf(s.state).parts, about = parts ? PART_WORDS[mover(s.state.ratingParts, parts, up ? 1 : -1)] : 'the place';
   return up ? `Word is getting around about ${about}.` : `Word is getting around about ${about}, and it is not kind.`;

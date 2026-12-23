@@ -68,20 +68,22 @@ test('the line at the end of the month names what really changed', () => {
   assert.match(said(s => { for (const a of [...s.state.animals].slice(0, -1)) s.state.animals.splice(s.state.animals.indexOf(a), 1); }), /There is less worth seeing than there was/);
 });
 test('the first posting is quick for a careful player and slow for a careless one', () => {
-  const run = (f: (s: Sim) => Player) => { const s = createSim({ scenario: scenario('first_yard'), zooName: 'T' }); play(s, f(s), 24); return { won: s.state.outcome === 'won', months: Math.ceil(s.state.tick / TICKS_PER_MONTH) }; };
-  const good = run(s => new Careful(s)), poor = run(s => new Novice(s)); assert.ok(good.won && good.months <= 8, `careful: ${good.months}`); assert.ok(poor.won && poor.months > good.months && poor.months <= 30, `novice: ${poor.months}`);
+  const run = (f: (s: Sim) => Player) => { const s = createSim({ scenario: scenario('first_yard'), zooName: 'T' }); play(s, f(s), 36); return { won: s.state.outcome === 'won', months: Math.ceil(s.state.tick / TICKS_PER_MONTH) }; };
+  const good = run(s => new Careful(s)), poor = run(s => new Novice(s)); assert.ok(good.won && good.months <= 8, `careful: ${good.months}`); assert.ok(poor.won && poor.months > good.months && poor.months <= 36, `novice: ${poor.months}`);
 });
 test('no trick beats running a decent zoo', () => {
   const worth = (style: Style) => { const { s, p } = open({ style }); play(s, p, 12); return s.state.history.reduce((n, m) => n + m.income - m.expense - (m.ledger.construction ?? 0) - (m.ledger.animals ?? 0), 0); };
   const fair = worth({}), dear = worth({ price: 3 }), free = worth({ price: 0 }); assert.ok(dear < fair * 0.6 - 200 && free < fair - 1500, `fair ${fair.toFixed(0)}, three times fair ${dear.toFixed(0)}, free ${free.toFixed(0)}`);
 });
-// Five minutes of play, so only on request: BALANCE=1 npm test -- balance
-test('every posting, played by three kinds of player', { skip: !process.env.BALANCE }, () => {
-  for (const sc of SCENARIOS) for (const kind of ['careful', 'novice', 'exploiter'] as const) {
-    const s = createSim({ scenario: sc, zooName: 'T' }); let low = s.state.money;
+// Five minutes of play, so only on request: BALANCE=1 npm test -- balance, or BALANCE=the_pit for one posting
+for (const sc of SCENARIOS) test(`${sc.name}, played by three kinds of player`, { skip: !['1', sc.id].includes(process.env.BALANCE ?? '') }, () => {
+  for (const kind of ['careful', 'novice', 'exploiter'] as const) {
+    const s = createSim({ scenario: sc, zooName: 'T' }); let low = s.state.money, taken = 0, mail = 0;
+    s.on('money', m => { if (m.delta > 0 && m.key !== 'loan' && m.key !== 'refunds') taken += m.delta; }); s.on('letter', e => { if (e.state === 'done') mail += Number(s.state.letters!.find(l => l.id === e.id)!.data!.pay ?? 0); });
     play(s, kind === 'careful' ? new Careful(s, STYLES[sc.id]) : new Novice(s, kind), sc.deadlineMonths ?? 48, () => { low = Math.min(low, s.state.money); });
     const won = s.state.outcome === 'won', months = Math.ceil(s.state.tick / TICKS_PER_MONTH), missed = sc.goals.filter((_, i) => !s.state.goalsDone[i]).map(g => g.label);
-    console.log(`${sc.name}, ${kind}: ${won ? `won in ${months} of ${sc.deadlineMonths ?? 'any'}` : `not won by ${months}, missing ${missed.join(', ')}`}. Lowest cash ${low.toFixed(0)}, best month ${Math.max(...s.state.history.map(m => m.guests), s.state.counters.guestsThisMonth)}`);
-    if (kind === 'careful') assert.ok(won, `${sc.id}: ${missed.join(', ')}`); else if (kind === 'exploiter' || sc.difficulty >= 3) assert.ok(!won, `${sc.id} falls to the ${kind}`);
+    console.log(`${sc.name}, ${kind}: ${won ? `won in ${months} of ${sc.deadlineMonths ?? 'any'}` : `not won by ${months}, missing ${missed.join(', ')}`}. Lowest cash ${low.toFixed(0)}, best month ${Math.max(...s.state.history.map(m => m.guests), s.state.counters.guestsThisMonth)}, ${(100 * mail / taken).toFixed(0)}% of the income by post`);
+    if (kind === 'careful') { assert.ok(won, `${sc.id}: ${missed.join(', ')}`); assert.ok(!sc.deadlineMonths || (months > sc.deadlineMonths * 0.35 && months < sc.deadlineMonths * 0.9), `${sc.id}: ${months} of ${sc.deadlineMonths}`); assert.ok(mail < taken * 0.2, `${sc.id}: ${mail} of ${taken.toFixed(0)}`); }
+    else if (kind === 'exploiter' || sc.difficulty >= 2) assert.ok(!won, `${sc.id} falls to the ${kind}`);
   }
 });

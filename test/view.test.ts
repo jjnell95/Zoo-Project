@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import type { World, Sim, Animal } from '../src/core/types.ts'; import { edgeCount, groundY, hEdge, vEdge, edgeInfo } from '../src/core/grid.ts'; import { BARRIER_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
 import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from '../src/render/view-pick.ts'; import { MAX_SPAN, MIN_SPAN, Rig } from '../src/render/view-camera.ts';
-import { noiseAt, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
+import { noiseAt, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { Sun } from '../src/render/view-light.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, FRESH = TERRAIN_IDS.indexOf('fresh');
 const land = (w = 20, h = 18): World => ({ w, h, heights: new Uint8Array((w + 1) * (h + 1)).fill(2), terrain: new Uint8Array(w * h), path: new Uint8Array(w * h), barrier: new Uint8Array(edgeCount(w, h)), barrierCond: new Uint8Array(edgeCount(w, h)).fill(100), litter: new Uint8Array(w * h), owned: new Uint8Array(w * h).fill(1) });
@@ -105,7 +105,7 @@ test('every kind of ghost can be shown, replaced and taken away', () => {
 });
 
 /* Plain copies, pace and the land outside. */
-import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
+import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
 import { APRON, STREET, outerTerrain, outerY } from '../src/render/view-relief.ts'; import { wilds } from '../src/render/view-outskirts.ts'; import { fromAfar } from '../src/render/animals.ts'; import { createView } from '../src/render/view.ts';
 const box = (g: THREE.BufferGeometry) => { const b = new THREE.Box3(), v = new THREE.Vector3(), p = g.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i)); return b; };
 test('plain copies are much lighter, keep their outline, and stay in one piece', () => {
@@ -118,16 +118,29 @@ test('plain copies are much lighter, keep their outline, and stay in one piece',
   assert.ok(one < full * 0.5 && two < full * 0.42, `${full / 3} triangles, ${one / 3}, ${two / 3}`);
 });
 test('copies are made in the background, asked for once', () => { const g = propShape('oak', 1, 'summer'); while (carve(50)); assert.equal(plainer(g, 0.07), null); assert.equal(plainer(g, 0.07), null); assert.equal(carve(50), 0); assert.ok(plainer(g, 0.07) instanceof THREE.BufferGeometry); });
-test('slow frames make the picture plainer step by step, and a fast machine is left alone', () => {
-  const run = (p: Pace, dt: (p: Pace) => number, seconds: number) => { let t = 0; const log: number[] = []; while (t < seconds) { const d = dt(p); t += d; if (p.tick(d)) log.push(p.at); } return log; };
-  const quick = new Pace(2, true); assert.deepEqual(run(quick, () => 1 / 60, 30), []); assert.equal(quick.now.dots, 2);
-  // A chip that is held up by the number of pixels: it settles on the first step that runs smoothly.
-  const dense = new Pace(2, true); run(dense, p => (p.now.dots > 1.4 ? 0.034 : 1 / 60), 60); assert.ok(dense.now.dots <= 1.4 && dense.now.dots > 1 && dense.now.shadows);
-  // One that can never keep up goes all the way and stops there.
-  const weak = new Pace(1, true); run(weak, p => 0.09 - p.at * 0.02, 60); assert.equal(weak.at, weak.steps.length - 1); assert.ok(!weak.now.shadows);
-  // A screen that only shows thirty frames a second gains nothing, so nothing is given up.
-  const capped = new Pace(2, true); assert.ok(run(capped, () => 1 / 30, 60).length <= 3); assert.equal(capped.at, 0); assert.equal(capped.now.dots, 2);
-  const hidden = new Pace(2, true); assert.deepEqual(run(hidden, () => 1, 20), [], 'a hidden tab is not a slow machine'); assert.ok(PATIENCE > 1);
+/** Run a pretend machine: `cost` is the seconds of drawing a step takes, `beat` the time between refreshes of its screen. Logs when the picture changed and to what. */
+const drive = (p: Pace, cost: (s: Step, t: number) => number, seconds: number, beat = 1 / 60) => { let t = 0; const log: [number, number][] = []; while (t < seconds) { const work = cost(p.now, t), d = Math.max(1, Math.ceil(work / beat - 1e-6)) * beat; t += d; if (p.tick(d, work)) log.push([t, p.at]); } return log; };
+/** Pixels and corners, on a machine that needs `ms` for the full picture at one dot per pixel. */
+const chip = (ms: number) => (s: Step) => (ms / 1000) * (s.dots * s.dots * (s.shadows ? 0.6 : 0.4) + (s.shadows ? 0.4 : 0.22));
+test('slow drawing makes the picture plainer within two seconds, and then it stays as it is', () => {
+  const quick = new Pace(2, true); assert.deepEqual(drive(quick, chip(4), 60), []); assert.equal(quick.now.dots, 2);
+  // A chip held up by a dense screen gives up sharpness and nothing else.
+  const dense = new Pace(2, true), d = drive(dense, chip(9), 120); assert.ok(d.length >= 1 && d.length <= 2 && d[d.length - 1][0] < 2.5, JSON.stringify(d)); assert.ok(dense.now.dots < 1.7 && dense.now.shadows);
+  // Machines that can never keep up go to the end of the road at once, whether they show ten frames a second or one.
+  for (const [top, ms] of [[1, 90], [1, 200], [2, 60], [1.5, 400]]) { const p = new Pace(top, true), log = drive(p, chip(ms), 300); assert.equal(p.at, p.steps.length - 1, `${top} ${ms}`); assert.ok(log[log.length - 1][0] < 2.2 + 3 * chip(ms)(p.steps[0]), `${top} ${ms}: ${JSON.stringify(log)}`); }
+  // Building shaders again makes a hitch just after the change. It must not be taken for proof that the change was no use.
+  for (const ms of [150, 700]) { const p = new Pace(1, true); let t = 0, since = 9; const log: number[] = []; while (t < 60) { const d = (since++ === 0 ? 2.5 : 0) + chip(ms)(p.now); t += d; if (p.tick(d, d)) { log.push(p.at); since = 0; } } assert.deepEqual(log, [p.steps.length - 1], `${ms}`); }
+  assert.ok(PATIENCE < 1);
+});
+test('the picture never swings back and forth', () => {
+  // Whatever the machine, including one that comes and goes and one that is held up by something other than drawing: down, at most one step back, then still.
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 300; k++) { const p = new Pace([1, 1.35, 1.5, 2][k % 4], true), ms = 4 + rnd() * 80, wild = rnd() * 0.8, fixed = rnd() < 0.2 ? 0.03 : 0, log = drive(p, s => chip(ms)(s) * (1 + wild * (rnd() - 0.5)) + fixed, 90).map(l => l[1]), back = log.filter((v, i) => v < (i ? log[i - 1] : 0)).length; assert.ok(back <= 1 && log.length <= p.steps.length && (back === 0 || log[log.length - 1] < log[log.length - 2]), `${ms} ${log}`); }
+});
+test('late frames that are not the fault of the drawing change nothing', () => {
+  const capped = new Pace(2, true); assert.deepEqual(drive(capped, chip(3), 60, 1 / 30), [], 'a screen that shows thirty frames a second'); assert.deepEqual(drive(new Pace(1, true), chip(3), 60, 1 / 20), []);
+  const away = new Pace(2, true); let n = 0; for (let i = 0; i < 3000; i++) if (away.tick(i % 300 === 299 ? 4 : 1 / 60, 0.004)) n++; assert.equal(n, 0, 'a tab left for a while'); const busy = new Pace(1, true); for (let i = 0; i < 400; i++) assert.equal(busy.tick(0.05, 0.008), false, 'a clock running at eight times the speed');
+  const load = new Pace(1, true); load.pause(); for (let i = 0; i < 3; i++) assert.equal(load.tick(0.5), false, 'the first frames of a game');
   const low = new Pace(2, false), high = new Pace(2, true); assert.ok(low.now.dots === 1 && !low.now.shadows && low.now.plain > high.now.plain);
 });
 test('small and touch screens start less sharp', () => { assert.equal(sharpness({ ratio: 3, coarse: true, width: 390, height: 844 }), 1.5); assert.equal(sharpness({ ratio: 2, coarse: true, width: 1024, height: 1366 }), 1.35); assert.equal(sharpness({ ratio: 2, coarse: false, width: 1440, height: 900 }), 2); assert.equal(sharpness({ ratio: 1, coarse: false, width: 1920, height: 1080 }), 1); });
@@ -140,3 +153,9 @@ test('trees outside the map keep off it, off the road, and never touch the state
 test('hedges line up whatever turn they were planted with', () => { const sim = zoo(); sim.state.props.push({ id: 90001, def: 'clipped_hedge', x: 3.25, y: 3.25, rot: 1.9, scale: 0.87 }); sim.d.versions.props++; const s = new Stage(sim, true); s.rig.resize(900, 600); s.rig.place(4, 4, 20); s.frame(1 / 60, 1, null, null); let seen = 0; s.scene.traverse(o => { if (!(o instanceof THREE.InstancedMesh) || !o.visible) return; for (let i = 0; i < o.count; i++) { const m = o.instanceMatrix.array, k = i * 16; if (Math.abs(m[k + 12] - 3.25) < 1e-6 && Math.abs(m[k + 14] - 3.25) < 1e-6) { seen++; for (const v of [m[k], m[k + 2]]) assert.ok(Math.abs(v) < 1e-6 || Math.abs(Math.abs(v) - 1) < 1e-6); } } }); assert.equal(seen, 1); s.dispose(); });
 test('staff wade ponds and go down into ditches', () => { const sim = zoo(), s = new Stage(sim, true), w = sim.state.world; assert.ok(sim.apply({ type: 'terrain', tiles: [idx(w, 32, 32), idx(w, 33, 32), idx(w, 32, 33), idx(w, 33, 33), idx(w, 34, 32), idx(w, 34, 33), idx(w, 32, 34), idx(w, 33, 34), idx(w, 34, 34)], terrain: 'fresh' }).ok); s.frame(1 / 60, 1, null, null); const g = groundY(w, 33.5, 33.5) - s.ground.footing(33.5, 33.5); assert.ok(g > 0.2 && g < 0.3, `${g} down in a pond`); assert.ok(groundY(w, 6.5, 10.1) - s.ground.footing(6.5, 10.1) > 0.5, 'in the moat'); assert.ok(Math.abs(groundY(w, 20, 30) - s.ground.footing(20, 30)) < 0.06); s.dispose(); });
 test('animals are drawn a little larger from far off, never out of order', () => { for (const d of [20, 45, 80, 200]) { let last = 0; for (let l = 0.3; l < 3; l += 0.05) { const v = l * fromAfar(l, d); assert.ok(v >= last - 1e-9 && fromAfar(l, d) >= 1 && fromAfar(l, d) <= 1.7); last = v; } } assert.equal(fromAfar(0.35, 200), 1); });
+
+test('a lamp that throws no shadows still has a map for the shaders to hold, until they are built without', () => {
+  const rig = new Rig(20, 18, 1), sun = new Sun(new THREE.Scene()); rig.resize(800, 600); const map = () => sun.light.shadow.map;
+  sun.set(false, 2048); sun.fit(rig); assert.ok(map()?.depthTexture?.compareFunction, 'a map with a comparison'); assert.equal(map()!.width, 1); assert.ok(sun.light.shadow.needsUpdate, 'and it is drawn once');
+  sun.set(true, 2048); sun.fit(rig); assert.equal(map()!.width, 2048); sun.set(false, 2048, true); sun.fit(rig); assert.equal(map(), null); assert.ok(!sun.light.castShadow);
+});

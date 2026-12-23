@@ -32,10 +32,10 @@ interface Car { i: number; x: number; goal: number; op: number }
 export class Outskirts {
   private readonly land: THREE.Mesh; private readonly things: Batch; private readonly line: Pool; private readonly posts: Slot[] = [];
   private readonly parked: Car[] = []; private readonly bus: { i: number; x: number; wait: number; called: boolean }; private clock = 9; private readonly m = new THREE.Matrix4(); private stamp = ''; private range: [number, number] = [0, 0];
-  constructor(private scene: THREE.Object3D, stuff: Stuff, ground: Ground, private sim: Sim) {
-    this.bus = { i: -1, x: sim.state.world.w + APRON - 1.4, wait: 8, called: false }; this.land = new THREE.Mesh(new THREE.BufferGeometry(), ground.material); this.land.receiveShadow = this.land.castShadow = true; this.land.frustumCulled = false; scene.add(this.land);
+  constructor(private scene: THREE.Object3D, stuff: Stuff, private ground: Ground, private sim: Sim) {
+    this.bus = { i: -1, x: sim.state.world.w + APRON - 1.4, wait: 8, called: false }; this.land = new THREE.Mesh(new THREE.BufferGeometry(), ground.material); this.land.receiveShadow = this.land.castShadow = true; this.land.frustumCulled = false; this.land.customDepthMaterial = stuff.solidDepth; scene.add(this.land); ground.lay(this.land, () => Infinity);
     this.land.onBeforeShadow = () => this.land.geometry.setDrawRange(0, this.range[0]); this.land.onAfterShadow = () => this.land.geometry.setDrawRange(0, this.range[1]);
-    this.things = new Batch(scene, stuff.solid, { cast: true }); this.line = new Pool(scene, solidShape('street:boundary', boundaryModel)!, { material: stuff.solid, castTo: 0 });
+    this.things = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth }); this.line = new Pool(scene, solidShape('street:boundary', boundaryModel)!, { material: stuff.solid, depth: stuff.solidDepth, castTo: 0 });
     this.build(); this.furnish();
   }
   /** The land itself and the street on it. Again when the rim of the map has been reshaped. */
@@ -54,7 +54,7 @@ export class Outskirts {
     const mid = w.h + (S.near + S.park + S.far) / 2; for (let x = x0 + 0.3; x < x1 - 0.6; x += 1.5) flat(x, mid - 0.03, x + 0.75, mid + 0.03, 0.018, MODE.kerb, 1, 140); for (let x = x0 + 0.6; x < x1; x += S.bay) flat(x - 0.02, w.h + S.near + 0.02, x + 0.02, w.h + S.near + S.park - 0.1, 0.018, MODE.kerb, 1, 122);
     const gx = this.sim.state.entrance.x; flat(gx - 1, w.h - 1, gx + 2, w.h + S.walk, 0.056, MODE.kerb, 1, 120);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(t.pos.slice(0, t.n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(t.nor.slice(0, t.n * 4), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(t.mat.slice(0, t.n * 4), 4));
-    this.land.geometry.dispose(); this.land.geometry = g; this.range = [soil, t.n]; g.setDrawRange(0, t.n);
+    this.land.geometry.dispose(); this.land.geometry = g; this.range = [soil, t.n]; g.setDrawRange(0, t.n); this.ground.sheet.redo();
   }
   private put(key: string, make: () => THREE.BufferGeometry, x: number, up: number, z: number, turn = 0, glow = 0): number { const i = this.things.add(this.things.shape(key, () => solidShape(`street:${key}`, make, glow)!), this.m.makeRotationY(turn).setPosition(x, up, z)); this.things.look(i, 1, 1, 1, 20 + packState(100, 1)); return i; }
   private furnish(): void {

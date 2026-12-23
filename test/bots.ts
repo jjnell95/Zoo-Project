@@ -7,6 +7,7 @@ import { fairPrice, goalProgress } from '../src/sim/economy.ts';
 import { opinion } from '../src/sim/guests.ts';
 import { likedToys, shelterUnits, suitability } from '../src/sim/suitability.ts';
 import { transferValue } from '../src/sim/animals.ts';
+import { answerPost, askedFor, taken } from './bots-letters.ts';
 
 const sum = (v: number[]) => v.reduce((a, b) => a + b, 0), mean = (v: number[]) => (v.length ? sum(v) / v.length : 0);
 export interface Party { species: SpeciesId; n: number }
@@ -30,10 +31,14 @@ export class Builder {
   box(x: number, y: number, w: number, h: number) { const out: number[] = []; for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (i >= 0 && j >= 0 && i < this.w.w && j < this.w.h) out.push(this.at(i, j)); return out; }
   rim(x: number, y: number, w: number, h: number) { const m = this.w, out: number[] = []; for (let i = x; i < x + w; i++) out.push(hEdge(m, i, y), hEdge(m, i, y + h)); for (let j = y; j < y + h; j++) out.push(vEdge(m, x, j), vEdge(m, x + w, j)); return out; }
   free(t: number) { const w = this.w, d = this.s.d; return w.owned[t] === 1 && !w.path[t] && !d.buildingAt[t] && !d.exhibitAt[t] && !this.kept.has(t) && !TERRAIN[Object.keys(TERRAIN)[0] as TerrainId].water; }
+  steep(t: number) { const i = t + Math.floor(t / this.w.w), h = this.w.heights, l = [h[i], h[i + 1], h[i + this.w.w + 1], h[i + this.w.w + 2]]; return Math.max(...l) - Math.min(...l) > 2; }
   wet(t: number) { const id = Object.values(TERRAIN)[this.w.terrain[t]]; return !!id?.water; }
   clear(x: number, y: number, w: number, h: number) { return x >= 2 && y >= 2 && x + w <= this.w.w - 2 && y + h <= this.w.h - 1 && this.box(x, y, w, h).every(t => this.free(t) && !this.wet(t)); }
 
-  /** Nearest plot to the gate with room for a yard of this size and a strip of planting before it. */
+  /** Corners to be shifted, times levels, to bring a piece of ground to one height: the shovel work a hillside asks for. */
+  earth(x: number, y: number, w: number, h: number): number { const W = this.w.w + 1, l: number[] = []; for (let j = y; j <= y + h; j++) for (let i = x; i <= x + w; i++) l.push(this.w.heights[j * W + i]); const mid = [...l].sort((a, b) => a - b)[l.length >> 1]; return l.reduce((n, v) => n + Math.abs(v - mid), 0); }
+
+  /** The plot nearest the gate with room for a yard of this size and a strip of planting before it. Ten corners of digging count as one more tile to walk, and nobody cuts a yard out of a cliff. */
   plot(w: number, h: number): { lot: Lot; street: Street } | null {
     for (const street of this.streets) {
       let best: { lot: Lot; street: Street; far: number } | null = null;
@@ -44,14 +49,18 @@ export class Builder {
           if (x < 2 || x + w > this.w.w - 2) break;
           // A tile between neighbors, so that one fence never replaces a length of the other.
           const apart = [...this.box(x - 1, y, 1, h), ...this.box(x + w, y, 1, h)].every(t => !this.s.d.exhibitAt[t]);
-          if (apart && (!best || far < best.far) && this.clear(x, strip, w, h + 1)) { best = { lot: { x, y, w, h, front }, street, far }; break; }
+          if (!apart || (best && far >= best.far) || !this.clear(x, strip, w, h + 1)) continue;
+          const dig = this.earth(x, Math.min(y, strip), w, h + 1), cost = far + dig / 10;
+          if (dig < w * h * 1.6 && (!best || cost < best.far)) best = { lot: { x, y, w, h, front }, street, far: cost };
         }
       }
       if (best) return best;
     }
     return null;
   }
-  pave(tiles: number[]) { const need = tiles.filter(t => !this.w.path[t]); if (!need.length) return; const wet = need.filter(t => this.wet(t)); if (wet.length) this.do({ type: 'terrain', tiles: wet, terrain: 'lawn' }); this.do({ type: 'path', tiles: need, path: 'gravel' }); }
+  /** Can it stand there, leaving aside what it costs? */
+  fits(def: BuildingId, x: number, y: number, rot: Rot) { const o = this.s.preview({ type: 'building', def, x, y, rot }); return o.ok || /^Needs \$/.test(o.reason ?? ''); }
+  pave(tiles: number[]) { for (const t of tiles) if (this.steep(t)) this.do({ type: 'sculpt', tiles: [t], op: 'level' }); const need = tiles.filter(t => !this.w.path[t]); if (!need.length) return; const wet = need.filter(t => this.wet(t)); if (wet.length) this.do({ type: 'terrain', tiles: wet, terrain: 'lawn' }); this.do({ type: 'path', tiles: need, path: 'gravel' }); }
   /** Avenue up to this street, and the street as far as the plot. */
   reach(street: Street, x0: number, x1: number): number[] {
     const { y } = this.s.state.entrance, out = this.box(this.ax, street.row, 2, y - street.row + 1);
@@ -62,7 +71,7 @@ export class Builder {
   site(def: BuildingId, near: { x: number; y: number }, reach = 40): { x: number; y: number; rot: Rot } | null {
     const d = BUILDINGS[def], w = this.w; let best: { x: number; y: number; rot: Rot } | null = null, top = reach;
     if (!d.needsPath) {
-      for (let t = 0; t < w.path.length; t++) { const x = t % w.w, y = Math.floor(t / w.w), far = Math.hypot(x - near.x, y - near.y); if (far < top && this.clear(x, y, d.w, d.d)) { best = { x, y, rot: 0 }; top = far; } }
+      for (let t = 0; t < w.path.length; t++) { const x = t % w.w, y = Math.floor(t / w.w), far = Math.hypot(x - near.x, y - near.y); if (far < top && this.clear(x, y, d.w, d.d) && this.fits(def, x, y, 0)) { best = { x, y, rot: 0 }; top = far; } }
       return best;
     }
     for (let t = 0; t < w.path.length; t++) {
@@ -71,7 +80,7 @@ export class Builder {
       if (far >= top) continue;
       for (const rot of [0, 1, 2, 3] as Rot[]) {
         const [fw, fd] = footprint(d, rot), f = frontTile(d, 0, 0, rot), x = px - f.x, y = py - f.y;
-        if (this.clear(x, y, fw, fd)) { best = { x, y, rot }; top = far; break; }
+        if (this.clear(x, y, fw, fd) && this.fits(def, x, y, rot)) { best = { x, y, rot }; top = far; break; }
       }
     }
     return best;
@@ -79,7 +88,7 @@ export class Builder {
 }
 
 /** Do what one line of an exhibit's notes asks for. True when something was built. */
-export function mend(b: Builder, e: Exhibit, key: string, much = 1): boolean {
+export function mend(b: Builder, e: Exhibit, key: string, much = 1, advice = ''): boolean {
   const s = b.s, w = b.w, was = s.state.money, a = s.d.animalsIn(e.id)[0], open = e.tiles.filter(t => !s.d.buildingAt[t]), inside = new Set(e.tiles.map(t => s.d.byId.building(s.d.buildingAt[t])?.def));
   if (!a) return false;
   const sp = SPECIES[a.species], phase = Math.floor(s.state.tick / TICKS_PER_MONTH);
@@ -88,6 +97,10 @@ export function mend(b: Builder, e: Exhibit, key: string, much = 1): boolean {
     const mix = (Object.entries(sp.terrain) as [TerrainId, number][]).filter(([t]) => !TERRAIN[t].water).sort((x, y) => y[1] - x[1]), dry = open.filter(t => !b.wet(t)), cut = Math.round(dry.length * (mix[1] ? mix[0][1] / (mix[0][1] + mix[1][1]) : 1));
     if (much > 1 && mix[1]) b.do({ type: 'terrain', tiles: dry.slice(cut), terrain: mix[1][0] });
     b.do({ type: 'terrain', tiles: dry.slice(0, much > 1 ? cut : Math.ceil(dry.length * 0.6)), terrain: mix[0][0] });
+  } else if (/open ground|Take some out/.test(advice)) {
+    // Too much of a good thing: thin it, a tile here and there.
+    const planted = e.tiles.filter(t => s.d.propsAt.get(t)?.some(p => (PROPS[p.def].kind === 'rock') === (key === 'rocks')));
+    return b.do({ type: 'bulldoze', tiles: planted.filter((_, i) => i % 4 === 0), what: 'props' }).ok;
   } else if (key === 'foliage' || key === 'rocks') {
     const def = grows(key === 'rocks'), n = key === 'rocks' ? 3 : 8;
     if (def) b.do({ type: 'prop', items: open.filter((t, i) => i % 5 === phase % 5 && (def.needs === 'any' || !b.wet(t))).slice(0, n * much).map(t => ({ def: def.id, x: t % w.w + 0.6, y: Math.floor(t / w.w) + 0.4 })) });
@@ -97,7 +110,8 @@ export function mend(b: Builder, e: Exhibit, key: string, much = 1): boolean {
     const kinds = key === 'climate' ? ['heated', 'great'] : sp.shelter as string[];
     const roof = (Object.keys(BUILDINGS) as BuildingId[]).filter(d => BUILDINGS[d].shelter && kinds.includes(BUILDINGS[d].shelter!) && sp.shelter.includes(BUILDINGS[d].shelter!) && s.unlocked(BUILDINGS[d])).sort((x, y) => BUILDINGS[x].cost - BUILDINGS[y].cost)[0];
     if (roof) furnish(b, e, null, [roof], []);
-  } else if (key === 'enrichment') { const toy = likedToys(sp.id).find(d => s.unlocked(BUILDINGS[d]) && !inside.has(d)); if (toy) furnish(b, e, null, [], [toy]); }
+  } else if (key === 'social') { if (s.d.animalsIn(e.id).filter(q => q.species === a.species).length < sp.groupMin && s.canBuy(sp.id).ok) b.do({ type: 'buyAnimal', species: sp.id, sex: a.sex === 'm' ? 'f' : 'm', x: a.x, y: a.y }); }
+  else if (key === 'enrichment') { const toy = likedToys(sp.id).find(d => s.unlocked(BUILDINGS[d]) && !inside.has(d)); if (toy) furnish(b, e, null, [], [toy]); }
   return s.state.money < was;
 }
 
@@ -200,7 +214,8 @@ export function furnish(b: Builder, ex: Exhibit, lot: Lot | null, shelter: Build
 }
 
 /* ------------------------------------------------------------------ the careful player */
-export interface Style { wish?: SpeciesId[]; must?: Party[]; research?: string[]; reserve?: number; save?: number; most?: number; price?: number; streets?: number[]; dig?: SpeciesId[]; ads?: boolean; hurry?: boolean; only?: (id: SpeciesId) => boolean; opening?: (p: Careful) => void; monthly?: (p: Careful) => void }
+/** `share` names animals to house together where land is short, the hardest to please first. */
+export interface Style { wish?: SpeciesId[]; must?: Party[]; research?: string[]; reserve?: number; save?: number; most?: number; price?: number; streets?: number[]; dig?: SpeciesId[]; ads?: boolean; hurry?: boolean; only?: (id: SpeciesId) => boolean; share?: SpeciesId[][]; opening?: (p: Careful) => void; monthly?: (p: Careful) => void }
 export class Careful {
   b: Builder; log: string[] = []; built = 0;
   constructor(readonly s: Sim, readonly style: Style = {}) { this.b = new Builder(s, style.streets); style.opening?.(this); }
@@ -228,12 +243,15 @@ export class Careful {
   /** The next yard worth having: what the goals need first, then whatever pulls most for its price. */
   next(budget: number): Design | null {
     const have = this.species(), st = this.style, size = (id: SpeciesId): Party => { const d = SPECIES[id]; return { species: id, n: d.groupMax === 1 ? 1 : Math.max(d.groupMin, Math.min(2, d.groupMax)) }; };
-    for (const p of st.must ?? []) if (!have.has(p.species)) { const d = design(this.s, this.b.depth, [p]); if (d && this.b.plot(d.w, d.h)) return d; }
+    // Three dinosaurs can cost a year's takings. While that is out of reach, a small yard now brings it nearer.
+    const far = (d: Design) => d.cost > budget + 9 * Math.max(0, this.running());
+    for (const p of st.must ?? []) if (!have.has(p.species)) { const d = design(this.s, this.b.depth, [p]); if (d && this.b.plot(d.w, d.h)) { if (!far(d)) return d; budget = Math.min(budget, d.cost * 0.12); } }
     for (const id of st.wish ?? []) if (!have.has(id)) { const d = design(this.s, this.b.depth, [size(id)]); if (d && this.b.plot(d.w, d.h)) return d; }
+    for (const id of askedFor(this.st.letters)) if (!have.has(id) && st.only?.(id) !== false) { const d = design(this.s, this.b.depth, [size(id)]); if (d && d.cost <= budget && this.b.plot(d.w, d.h)) return d; }
     let best: Design | null = null, top = 0;
     for (const id of SPECIES_IDS) {
       if (have.has(id) || st.only?.(id) === false) continue;
-      const d = design(this.s, this.b.depth, [size(id)]);
+      const mates = st.share?.find(g => g.includes(id))?.filter(q => !have.has(q) && this.s.canBuy(q).ok) ?? [id], d = design(this.s, this.b.depth, mates.map(size));
       if (!d || d.cost > budget || (SPECIES[id].water === 'aquatic' && !this.species().size)) continue;
       const v = d.pull / (d.cost + 2500 + 40 * SPECIES[id].foodCost * d.party[0].n);
       if (v > top && this.b.plot(d.w, d.h)) { top = v; best = d; }
@@ -244,6 +262,7 @@ export class Careful {
     const st = this.st, last = st.history.at(-1), yards = this.yards(), land = yards.filter(e => !e.tank), tanks = yards.length - land.length, visitors = last?.guests ?? 0;
     this.do({ type: 'setAdmission', price: Math.round(fairPrice(this.s) * (this.style.price ?? 1.05) * 20) / 20 });
     this.style.monthly?.(this);
+    answerPost(this.b, true);
     // People. One keeper to three or four yards, somebody with a broom once there are crowds, a vet when there is a collection to lose.
     if (yards.length) {
       const hungry = st.animals.some(a => a.hunger < 30) || land.some(e => e.dirt > 60);
@@ -251,8 +270,9 @@ export class Careful {
       if (land.length) this.staff('keeper', keepers);
       if (tanks) this.staff('aquarist', Math.ceil(tanks / 3));
       this.staff('groundskeeper', visitors > 220 || yards.length >= 3 ? 1 + Math.floor(visitors / 900) : 0);
-      this.staff('vet', yards.length >= 6 || st.animals.some(a => a.sick) && st.money > 1500 ? 1 : 0);
-      this.staff('educator', this.goal('education') ? 1 + (visitors > 500 ? 1 : 0) : visitors > 500 ? 1 : 0);
+      const named = this.s.scenario.goals.map(g => g.species);       // an animal the board asked for by name is not left to get better by itself
+      this.staff('vet', yards.length >= 6 || st.animals.some(a => a.sick && (st.money > 1500 || named.includes(a.species))) ? 1 : 0);
+      this.staff('educator', this.goal('education') ? 1 + (visitors > 500 ? 1 : 0) : visitors > 500 || taken(this.b, 'learning') ? 1 : 0);
     }
     this.fix(visitors);
     this.expeditions();
@@ -282,12 +302,14 @@ export class Careful {
   /** Go round with the notes, worst yard first, and spend what can be spared on putting things right. */
   better(): void {
     const till = Math.max(this.st.money - Math.max(120, (this.st.money - 200) * 0.5), 100);
+    const mark = this.goal('exhibit_quality')?.target ?? 0;
     for (const e of [...this.yards()].sort((a, b) => a.quality - b.quality)) {
-      const herd = this.s.d.animalsIn(e.id);
+      // A yard the board would mark down is gone over until nothing in it is less than good.
+      const herd = this.s.d.animalsIn(e.id), good = e.quality < mark + 3 ? 95 : 75;
       if (mean(herd.map(x => x.composure)) < 70) this.calm(e);
-      for (const p of suitability(this.s, herd[0]).parts.filter(x => x.score < (x.key === 'enrichment' ? 99 : 75)).sort((p, q) => (100 - q.score) * q.weight - (100 - p.score) * p.weight)) {
+      for (const p of suitability(this.s, herd[0]).parts.filter(x => x.score < (x.key === 'enrichment' ? 99 : good)).sort((p, q) => (100 - q.score) * q.weight - (100 - p.score) * p.weight)) {
         if (this.st.money < till) return;
-        mend(this.b, e, p.key, 2);
+        mend(this.b, e, p.key, 2, p.advice);
       }
     }
   }
@@ -324,8 +346,11 @@ export class Careful {
         const years = (a: Animal) => (this.st.tick - a.born) / (12 * TICKS_PER_MONTH), value = (a: Animal) => transferValue(this.s, a);
         const extra = grown.filter(a => a.dam !== 0 && !a.sick).sort((p, q) => value(q).points - value(p).points);
         for (const a of extra.slice(0, Math.max(0, grown.length - cap))) this.do({ type: 'transferAnimal', id: a.id });
+        // A lodger that does not suit the yard goes somewhere that suits it, when the board counts every yard.
+        if (by.size > 1 && this.goal('exhibit_quality') && suitability(this.s, l[0]).score < 60) { for (const a of l) this.do({ type: 'transferAnimal', id: a.id }); continue; }
+        const marked = e.quality < (this.goal('exhibit_quality')?.target ?? 0) + 3;       // a crowded yard costs marks, whoever is in it
         // Young that will eat more than they will ever fetch go early, unless the zoo is in the business of breeding.
-        if (!this.goal('conservation')) for (const a of l.filter(x => x.dam !== 0 && !x.sick && years(x) < sp.maturity).slice(0, Math.max(0, l.length - cap))) if ((sp.maturity - years(a)) * 12 * sp.foodCost > Math.min(sp.cost * 0.5, sp.release * 12 + sp.popularity * 1.5) * 0.7) this.do({ type: 'transferAnimal', id: a.id });
+        if (!this.goal('conservation')) for (const a of l.filter(x => x.dam !== 0 && !x.sick && years(x) < sp.maturity).slice(0, Math.max(0, l.length - cap))) if (marked || (sp.maturity - years(a)) * 12 * sp.foodCost > Math.min(sp.cost * 0.5, sp.release * 12 + sp.popularity * 1.5) * 0.7) this.do({ type: 'transferAnimal', id: a.id });
       }
     }
   }

@@ -11,6 +11,7 @@ import { outline } from './geom.ts';
 import { FACING, ROLE, actWord, boldWord, cap, cash, composureWord, groupState, guestCount, happyWord, inline, inbreedingWord, join, mark, money, num, plural, price, roleWord, scoreWord, skillWord, taskWord } from './text.ts';
 import { spark } from './chart.ts';
 import { CATEGORIES, buildingFacts, buildingGroup, allItems } from './catalogue.ts';
+import { pairCard, trailOf, verdict, type Verdict } from './pair.ts';
 
 /** Why the animal feels the crowd the way it does, in one or two sentences. */
 export function exposureWords(sources: { distance: number; amount: number }[], flight: number, total: number, cover: number): string {
@@ -46,7 +47,7 @@ export class Inspector {
   private followBtn(r: Ref) { const x = btn('Follow', () => { const on = this.app.following()?.type === r.type && this.app.following()?.id === r.id; this.app.follow(on ? null : r); this.b.update(); }, { icon: 'crosshair' }); this.b.attr(x, 'aria-pressed', () => String(this.app.following()?.type === r.type && this.app.following()?.id === r.id)); return x; }
   private tabbed(label: string, defs: Parameters<typeof tabs>[2]) { if (!defs.some(d => d.id === this.tab)) this.tab = defs[0].id; return tabs(this.b, label, defs, () => this.tab, id => { this.tab = id; }, 'in-tabs'); }
   /** Straight to the part of the catalogue that answers a complaint. */
-  private toDock(c: Category) { return btn(`Open ${CATEGORIES.find(x => x.id === c)!.name.toLowerCase()}`, () => this.app.dock(c, undefined, true)); }
+  private toDock(c: Category, item?: string) { return btn(c === 'clear' ? item === 'c:paths' ? 'Lift the paving' : item === 'c:props' ? 'Thin the planting' : 'Start clearing' : `Open ${CATEGORIES.find(x => x.id === c)!.name.toLowerCase()}`, () => this.app.dock(c, item, true)); }
   private suit(b: Binds, get: () => Suitability): HTMLElement {
     return h('div', { class: 'suit' }, b.list(h('div'), () => [...get().parts].sort((x, y) => (100 - y.score) * y.weight - (100 - x.score) * x.weight), p => p.key, (g, bb) => {
       const el = h('div', { class: 'suit-row' }, meter(bb, '', () => g().score), bb.show(bb.text(h('p'), () => g().advice), () => !!g().advice && g().score < 75));
@@ -59,9 +60,11 @@ export class Inspector {
     const app = this.app, sim = app.sim(), A = () => sim.d.byId.animal(id)!, a = A(); if (!a) return null; const sp = SPECIES[a.species], b = this.b, me: Ref = { type: 'animal', id };
     const age = () => { const y = api.ageYears(sim, A()); return y < 1 ? `${Math.max(1, Math.round(y * 12))} months old` : `${plural(Math.floor(y), 'year')} old`; };
     const home = () => sim.d.byId.exhibit(A().exhibit);
-    const press = () => api.exposureOn(sim, A()), under = () => { const w = sim.state.world, x = Math.floor(A().x), y = Math.floor(A().y); return sim.d.cover[y * w.w + x] ?? 0; };
+    const feeder = sp.water === 'aquatic' ? 'aquarist' : 'keeper', press = () => api.exposureOn(sim, A()), under = () => { const w = sim.state.world, x = Math.floor(A().x), y = Math.floor(A().y); return sim.d.cover[y * w.w + x] ?? 0; };
     const head = this.head(app.portrait('species', a.species), editable(b, 'Rename', () => A().name, name => app.run({ type: 'rename', ref: me, name }), 'title'), () => `${A().sex === 'm' ? 'Male' : 'Female'} ${inline(sp.name)}, ${age()}${api.isAdult(sim, A()) ? '' : ', not yet grown'}`);
-    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), () => A().escaped ? `Out of its yard. ${sp.danger > 0 ? 'Send a veterinarian.' : 'A keeper or a veterinarian can walk it home.'}` : A().sick ? `Ill: ${A().sick}. ${sim.state.staff.some(s => s.role === 'vet') ? 'A veterinarian will see to it.' : 'There is no veterinarian on staff.'}` : '')), () => A().escaped || !!A().sick);
+    /** Whose job the trouble is, when the zoo has nobody to do it. */
+    const wanted = () => { const role = A().sick || A().escaped ? 'vet' : feeder; return sim.state.staff.some(s => s.role === role || (A().escaped && !A().sick && !sp.danger && s.role === 'keeper')) ? '' : role; };
+    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), h('div', null, b.text(h('span'), () => A().escaped ? `Out of its yard. ${sp.danger > 0 ? 'Send a veterinarian.' : 'A keeper or a veterinarian can walk it home.'}` : A().sick ? `Ill: ${A().sick}. ${sim.state.staff.some(s => s.role === 'vet') ? 'A veterinarian will see to it.' : 'There is no veterinarian on staff.'}` : `Going hungry. ${sim.state.staff.some(s => s.role === feeder) ? `No ${feeder} has got here with food for some time.` : `There is no ${feeder} to bring it food.`}`), b.swap(h('div'), wanted, () => { const role = wanted(); return role ? btn(`Hire ${role === 'aquarist' ? 'an' : 'a'} ${ROLE[role].name.toLowerCase()}`, () => app.dock('staff', `h:${role}`), { icon: 'person' }) : null; }))), () => A().escaped || !!A().sick || A().hunger < HUNGRY);
     const now = (bb: Binds) => [
       h('div', { class: 'pair-big' }, big(bb, 'heart', () => A().happiness, () => happyWord(A().happiness), 'happiness'), big(bb, 'eye', () => A().composure, () => composureWord(A().composure), 'composure')),
       h('div', { class: 'say' }, bb.text(h('b'), () => `${actWord(A().act)}.`), ' ', bb.text(h('span'), () => { const p = press(); return exposureWords(p.sources, p.flight || sp.flight, p.total, under()); }), bb.text(h('span', { class: 'say-advice' }), () => { const adv = api.calmAdvice(sim, A()); return adv && ' ' + adv; }),
@@ -89,17 +92,24 @@ export class Inspector {
     const people = () => headcount(sim.d.animalsIn(id));
     const face = b.swap(h('span', { class: 'face' }), () => people()[0]?.species ?? '', () => { const f = people()[0]; return f ? app.portrait('species', f.species) : icon(e.tank ? 'wave' : 'wall', 'big-ic'); });
     const head = this.head(face, editable(b, 'Rename', () => E().name, name => app.run({ type: 'rename', ref: me, name }), 'title'), () => `${E().tank ? 'Tank' : 'Yard'} of ${exhibitSize(E())}`, e.tank ? 'sea' : 'sky');
-    const care = () => { const c = carers(sim, E()), job = E().tank ? 'aquarist' : 'keeper'; return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `${plural(c.roaming.length, job)} on rounds` : `Nobody. Hire ${E().tank ? 'an aquarist' : 'a keeper'}`; };
+    const care = () => { const c = carers(sim, E()), job = E().tank ? 'aquarist' : 'keeper'; return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `${plural(c.roaming.length, job)} on rounds` : 'Nobody'; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return `${r.reason} Put up something stronger.`; } return ''; };
-    const now = (bb: Binds) => [
+    /** Calm against seen, what holds the lower one back, and one thing to do about it. */
+    const standing = (bb: Binds) => {
+      let v: Verdict | null = null; bb.add(() => { v = verdict(sim, E(), trailOf(sim, id)); });
+      return bb.show(h('div', { class: 'stand' }, pairCard(bb, sim, id), h('div', { class: 'say' }, bb.text(h('span'), () => v?.why ?? ''), ' ', bb.text(h('span', { class: 'say-advice' }), () => v?.tip ?? ''), bb.swap(h('div', { class: 'btns say-do' }), () => `${v?.cat}|${v?.item}`, () => v?.cat ? this.toDock(v.cat, v.item) : null))), () => !!v);
+    };
+    const now = (bb: Binds) => [standing(bb),
       section('Residents', bb.list(h('div', { class: 'res' }), people, p => p.species, (g, b2) => {
         const mean = (f: (x: Animal) => number) => { const l = g().animals; return l.reduce((n, x) => n + f(x), 0) / Math.max(1, l.length); };
         const open = h('details', { class: 'res-sp' }, h('summary', null, app.portrait('species', g().species), h('span', { class: 'res-n' }, b2.text(h('b'), () => `${g().animals.length} ${inline(speciesName(g().species, g().animals.length))}`), b2.text(h('small'), () => `${happyWord(mean(x => x.happiness))}, ${composureWord(mean(x => x.composure)).toLowerCase()}`)), b2.text(b2.attr(h('strong', { class: 'score' }), 'class', () => `score m-${mark(mean(x => x.happiness))}`), () => num(mean(x => x.happiness)))),
           b2.list(h('div', { class: 'res-list' }), () => g().animals, x => x.id, (an, b3) => { const r = refLink(app, () => ({ type: 'animal', id: an().id }), [icon(an().sex === 'm' ? 'male' : 'female'), b3.text(h('span'), () => an().name), b3.text(h('em'), () => an().sick ? 'Ill' : an().escaped ? 'Loose' : api.isAdult(sim, an()) ? '' : 'Young'), b3.text(h('b'), () => num(an().happiness))]); return r; }));
         return open;
       }, e.tank ? 'Nothing swims here yet.' : 'Nobody lives here yet. "Try a species" shows who would like it.')),
-      h('div', { class: 'meters' }, meter(bb, 'Quality', () => E().quality, { ic: 'star' }), meter(bb, 'Clean', () => 100 - E().dirt, { ic: 'spade' }), E().tank ? meter(bb, 'Water', () => E().waterQuality, { ic: 'drop' }) : null),
-      section('Upkeep', row(bb, 'Food on hand', () => plural(Math.floor(E().food), 'meal')), h('div', { class: 'kv' }, h('span', null, 'Looked after by'), bb.text(h('b', { class: 'wrap' }), care)),
+      h('div', { class: 'meters' }, bb.show(meter(bb, 'Quality', () => E().quality, { ic: 'star' }), () => people().length > 0), meter(bb, 'Clean', () => 100 - E().dirt, { ic: 'spade' }), E().tank ? meter(bb, 'Water', () => E().waterQuality, { ic: 'drop' }) : null),
+      section('Upkeep', row(bb, 'Food on hand', () => plural(Math.floor(E().food), 'meal')), h('div', { class: 'kv' }, h('span', null, 'Looked after by'), bb.text(h('b', { class: 'wrap' }), care)), bb.show(h('div', { class: 'btns hire' }, btn(`Hire ${e.tank ? 'an aquarist' : 'a keeper'}`, () => app.dock('staff', e.tank ? 'h:aquarist' : 'h:keeper'), { icon: 'person' })), () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; }),
+        E().tank ? row(bb, 'Filtered by', () => api.filtered(sim, E()) ? 'Filtration plant' : 'Nothing within 12 tiles') : null,
+        E().tank ? bb.show(h('div', { class: 'btns hire' }, btn('Build a filtration plant', () => app.dock('buildings', 'u:filtration_plant'), { icon: 'house' })), () => !api.filtered(sim, E())) : null,
         E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water type'), segmented(bb, 'Water type', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
         bb.show(bb.text(h('p', { class: 'note bad' }), () => leak()), () => !!leak())),
       section('Visitors', row(bb, 'Watching this month', () => num(E().viewers)), row(bb, 'Watching last month', () => num(E().viewersLast)), row(bb, 'Donations this month', () => cash(E().donations)), row(bb, 'Places to stand and look', () => { const n = api.viewSpots(sim, id).length; return n ? plural(n, 'path tile') : 'None. Lay a path beside it'; })),
@@ -175,5 +185,6 @@ export class Inspector {
       h('footer', { class: 'in-foot' }, this.followBtn(me), btn('Send to', () => app.tools.set({ kind: 'moveStaff', staff: id }), { icon: 'move' }), btn('Let go', async () => { if (await app.ask({ title: `Let ${P().name} go?`, body: `${ROLE[p.role].name}. ${skillWord(P().skill)}. A replacement starts from the beginning.`, yes: 'Let them go', no: 'Keep', danger: true })) app.run({ type: 'fire', id }, 'close'); }, { icon: 'out' }))];
   }
 }
+const HUNGRY = 15;                                           // fed this little, food comes before every other complaint
 const need = (n: number, w: [string, string, string, string]) => w[n >= 75 ? 0 : n >= 45 ? 1 : n >= 20 ? 2 : 3];
 const big = (b: Binds, ic: IconId, get: () => number, word: () => string, name: string) => h('div', { class: 'big-stat' }, b.attr(h('span', { class: 'big-num' }, icon(ic), b.text(h('strong'), () => num(get()))), 'class', () => `big-num m-${mark(get())}`), b.text(h('b'), word), h('small', null, name));

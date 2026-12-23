@@ -10,6 +10,7 @@ import { openingRating, tickEconomy } from './economy.ts';
 import { collapse, reconcile, settleGates, tickExhibits } from './exhibits.ts';
 import { tickExposure } from './exposure.ts';
 import { tickGuests } from './guests.ts';
+import { openingPost, tickLetters } from './letters.ts';
 import { readState, writeState } from './save.ts';
 import { setupKit } from './setup.ts';
 import { settle, undo } from './sim-edit.ts';
@@ -33,6 +34,7 @@ function step(c: SimCore): void {
   tickExposure(c);
   tickGuests(c);
   tickStaff(c);
+  tickLetters(c);
   if (s.messages.length > MESSAGE_CAP) s.messages.splice(0, s.messages.length - MESSAGE_CAP);
 }
 
@@ -48,8 +50,9 @@ export function createSim(o: SimOptions): Sim {
     research: { done: o.allResearch ? RESEARCH.map(r => r.id) : [...sc.research], active: null, progress: 0, budget: 0, queue: [] },
     fossils: {}, expeditions: [], rating: 0, ratingParts: { welfare: 0, variety: 0, guests: 50, grounds: 0, mission: 0 }, conservation: 0,
     counters: { guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 },
-    goalsDone: sc.goals.map(() => false), outcome: 'playing', messages: [], sandbox: !sc.goals.length, freeBuild: !!o.freeBuild, books: freshBooks(),
+    goalsDone: sc.goals.map(() => false), outcome: 'playing', messages: [], letters: [], post: openingPost(), sandbox: !sc.goals.length, freeBuild: !!o.freeBuild, books: freshBooks(),
   };
+  if (sc.goals.length) state.terms = { months: sc.deadlineMonths, targets: sc.goals.map(g => g.target) };
   if (o.allResearch) for (const s of Object.values(SPECIES)) if (s.group === 'prehistoric') state.fossils[s.id as SpeciesId] = 100;
   const gate: Building = { id: state.nextId++, def: 'entrance', ...land.gate, rot: 0, price: 0, open: true, condition: 100, queue: 0, used: 0, income: 0, incomeLast: 0, litterLoad: 0 };
   state.buildings.push(gate);

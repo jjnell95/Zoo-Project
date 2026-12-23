@@ -16,10 +16,11 @@ function fixPit(p: Careful): void {
 }
 export const STYLES: Record<string, Style> = {
   the_pit: { opening: fixPit, streets: [], reserve: 900 },
-  red_ink: { streets: [10, 9], reserve: 500, opening: p => { p.do({ type: 'loan', amount: 9000 }); }, research: ['shelter_design', 'souvenirs'] },
+  red_ink: { streets: [11, 9], reserve: 500, opening: p => { for (const x of p.st.buildings.filter(q => !q.open)) p.do({ type: 'removeBuilding', id: x.id }); p.do({ type: 'loan', amount: 9000 }); }, research: ['shelter_design', 'souvenirs'] },
   low_tide: { save: 3800, must: [{ species: 'sea_otter', n: 2 }], research: ['kelp_forest', 'souvenirs', 'interpretation', 'reef_craft', 'keeper_talks', 'shelter_design', 'menus'], hurry: true },
   pedigree: { must: [{ species: 'red_panda', n: 3 }, { species: 'snow_leopard', n: 2 }, { species: 'tiger', n: 2 }, { species: 'lemur', n: 6 }, { species: 'penguin', n: 10 }], research: ['enrichment_1', 'preventive_medicine', 'studbooks', 'enrichment_2', 'menus'] },
   tar_and_ice: { save: 9000, must: [{ species: 'smilodon', n: 2 }, { species: 'mammoth', n: 2 }], dig: ['smilodon', 'mammoth'], research: ['heavy_engineering', 'enrichment_1', 'grasslands', 'enrichment_2', 'menus', 'souvenirs'], hurry: true, reserve: 2000 },
-  short_visit: { research: ['shelter_design', 'souvenirs', 'cold_country', 'amusements', 'enrichment_1', 'big_cats', 'interpretation', 'members'] },
+  // No room to waste: the parking apron goes, and grazers that get along share a yard.
+  short_visit: { share: [['zebra', 'ostrich'], ['giraffe', 'warthog'], ['capybara', 'flamingo'], ['kangaroo', 'peafowl']], opening: p => { const { x, y } = p.st.entrance; p.do({ type: 'bulldoze', tiles: p.b.box(x + 2, 2, 12, y - 1), what: 'paths' }); }, research: ['shelter_design', 'souvenirs', 'cold_country', 'amusements', 'enrichment_1', 'big_cats', 'interpretation', 'members'] },
   deep_time: { save: 9000, must: [{ species: 'tyrannosaurus', n: 1 }, { species: 'triceratops', n: 3 }], dig: ['triceratops', 'tyrannosaurus'], research: ['mesozoic', 'apex', 'forest_floor', 'menus', 'souvenirs', 'enrichment_1', 'cold_country', 'big_cats', 'interpretation', 'amusements', 'members'], hurry: true, reserve: 2500 },
 };

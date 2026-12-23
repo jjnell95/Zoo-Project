@@ -1,7 +1,7 @@
 // Shared by the robustness tests: a strict audit of a running game, and a generator of commands that range from sensible to absurd.
 import { derive, type DerivedCore } from '../src/sim/derive.ts';
 import { scanRegions } from '../src/sim/exhibits.ts';
-import { BARRIER_IDS, BUILDING_IDS, DIGS, PATH_IDS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { BARRIER_IDS, BUILDING_IDS, DIGS, PATH_IDS, PROP_IDS, RELIC_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { edgeTiles, hEdge, vEdge } from '../src/core/grid.ts';
 import type { Command, Sim, StaffRole } from '../src/core/types.ts';
 import { dice } from './core-util.ts';
@@ -83,7 +83,7 @@ export function anyCommand(s: Sim, r: Dice): Command {
   if (roll < 20) return { type: 'terrain', tiles: box(), terrain: r.next() < 0.3 ? r.of(['fresh', 'salt']) : bogus(TERRAIN_IDS) };
   if (roll < 25) return { type: 'sculpt', tiles: box(), op: wrong ? bogus(['raise', 'lower', 'level']) : r.of(['raise', 'lower', 'level']), level: r.next() < 0.5 ? undefined : wrong ? odd() : r.int(9) };
   if (roll < 32) return { type: 'path', tiles: run(), path: r.next() < 0.15 ? null : bogus(PATH_IDS) };
-  if (roll < 38) { const items = Array.from({ length: 1 + r.int(20) }, () => ({ def: bogus(PROP_IDS), ...spot() })); return { type: 'prop', items }; }
+  if (roll < 38) { const items = Array.from({ length: 1 + r.int(20) }, () => ({ def: r.next() < 0.03 ? r.of(RELIC_IDS) as never : bogus(PROP_IDS), ...spot() })); return { type: 'prop', items }; }
   if (roll < 46) { const p = spot(); return { type: 'building', def: bogus(BUILDING_IDS), x: wrong ? p.x : Math.floor(p.x), y: wrong ? p.y : Math.floor(p.y), rot: (wrong ? odd() : r.int(4)) as 0 }; }
   if (roll < 51) return { type: 'bulldoze', tiles: box(), what: r.of([undefined, 'all', 'props', 'buildings', 'paths']) };
   if (roll < 53) return { type: 'removeBuilding', id: id(st.buildings) };
@@ -104,6 +104,7 @@ export function anyCommand(s: Sim, r: Dice): Command {
   if (roll < 93) return { type: 'setResearchBudget', level: (wrong ? odd() : r.int(4)) as 0 };
   if (roll < 95) return { type: 'research', node: r.next() < 0.1 ? null : bogus(RESEARCH.map(n => n.id)) };
   if (roll < 97) return { type: 'expedition', site: bogus(DIGS.map(q => q.id)) };
+  if (roll < 98) return { type: 'answerLetter', id: id(st.letters ?? []), accept: r.next() < 0.8 };
   if (roll < 99) return { type: 'loan', amount: wrong ? odd() : (r.next() - 0.5) * 9000 };
   return { type: 'continue' };
 }

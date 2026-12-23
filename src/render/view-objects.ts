@@ -15,6 +15,7 @@ import type { Ground } from './view-ground.ts';
 import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { ORDER } from './view-water.ts';
+import { shadowOnly } from './view-light.ts';
 
 /* ------------------------------------------------------------------ materials */
 const INST_V = /* glsl */`
@@ -59,23 +60,18 @@ totalEmissiveRadiance += diffuseColor.rgb * min(vGlow, 1.0) * 0.6 * vInst.r;
 `;
 const PLANT = `${DISSOLVE} diffuseColor.rgb *= vInst.rgb; ${DUST.replace('SNOWBIAS', '-0.12')}`;
 
-/** Wind also moves the shadow, so plants need their own depth material. */
-function swayDepth(shade: Shade): THREE.MeshDepthMaterial {
-  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking });
-  m.onBeforeCompile = sh => { sh.uniforms.uTime = shade.u.uTime; sh.uniforms.uWind = shade.u.uWind; sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}`); };
-  m.customProgramCacheKey = () => 'mm-sway-depth'; return m;
-}
 export class Stuff {
-  readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial;
+  readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade) {
     const base = (cover = true) => new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, alphaToCoverage: cover });
     this.plant = patch(base(), shade, { key: 'plant', vertexPars: GLSL_SWAY_PARS + INST_V, vertexBegin: GLSL_SWAY + INST_B, fragmentPars: INST_F, color: PLANT });
     this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
       color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
-    this.plantDepth = swayDepth(shade);
+    // Wind also moves the shadow.
+    this.plantDepth = shadowOnly('sway', v => v.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}`), { uTime: shade.u.uTime, uWind: shade.u.uWind });
   }
-  dispose(): void { for (const m of [this.plant, this.solid, this.glass, this.plantDepth]) m.dispose(); }
+  dispose(): void { for (const m of [this.plant, this.solid, this.glass, this.plantDepth, this.solidDepth]) m.dispose(); }
 }
 
 /* ------------------------------------------------------------------ shapes, built once and kept for the session */
@@ -235,7 +231,7 @@ export class Barriers {
   private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
     const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
     const f: Fence = { type, gate, flip, cond, body: { pool: null, i: -1 }, glass: null };
-    this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid }).add(f.body, m, t, t, t, st);
+    this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, t, t, t, st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
   }
@@ -261,7 +257,7 @@ export class Houses {
   private readonly piles = new Map<number, { i: number; at: number }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
-    this.solid = new Batch(scene, stuff.solid, { cast: true }); this.glass = new Batch(scene, stuff.glass, { cast: false, order: ORDER.glass });
+    this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth }); this.glass = new Batch(scene, stuff.glass, { cast: false, order: ORDER.glass });
     this.scrap = scalar(slim(new Kit().sheet([[[-0.045, 0.004, -0.03], [-0.005, 0.022, -0.035], [0, 0.02, 0.035], [-0.04, 0.004, 0.03]], [[-0.005, 0.022, -0.035], [0.045, 0.006, -0.025], [0.04, 0.004, 0.035], [0, 0.02, 0.035]]], '#FFFFFF').build()), 'aGlow', () => 0);
   }
   get(id: number): House | undefined { return this.all.get(id); }

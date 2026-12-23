@@ -1,10 +1,11 @@
 // Two weaker players. The novice rings bare paddocks with paths and mends one thing a month when told to. The exploiter fills the
-// place with the smallest pens that will hold anything, spends nothing on comfort, and charges what the gate will bear.
+// place with the smallest pens that will hold anything, spends nothing on comfort, charges what the gate will bear, and takes whatever the post offers.
 import type { BarrierId, BuildingId, Command, Exhibit, Sim, SpeciesId } from '../src/core/types.ts';
 import { BARRIERS, SPECIES, SPECIES_IDS } from '../src/content/index.ts';
 import { fairPrice } from '../src/sim/economy.ts';
 import { suitability } from '../src/sim/suitability.ts';
 import { Builder, holding, mend } from './bots.ts';
+import { answerPost } from './bots-letters.ts';
 
 const cheapest = (s: Sim, id: SpeciesId): BarrierId | undefined => holding(s, [id]).sort((a, b) => BARRIERS[a].cost - BARRIERS[b].cost).find(b => BARRIERS[b].view > 0.3);
 export class Novice {
@@ -41,6 +42,7 @@ export class Novice {
   month(): void { if (this.kind === 'novice') this.learn(); else this.squeeze(); }
 
   private learn(): void {
+    answerPost(this.b, false);
     const month = this.st.tick / 600, id = this.wants();
     if (id && (month % 2 === 0) && SPECIES[id].cost * Math.max(2, SPECIES[id].groupMin) + 600 < this.st.money) this.paddock(id, Math.max(2, SPECIES[id].groupMin), 8, 6, true);
     if (month >= 1) for (const def of ['snack_kiosk', 'restroom'] as const) if (!this.st.buildings.some(b => b.def === def) && this.st.money > 900) this.service(def);
@@ -55,12 +57,13 @@ export class Novice {
     const e = this.yards().sort((a, b) => a.quality - b.quality)[0], s = this.s, w = this.b.w;
     if (!e) return;
     const a = s.d.animalsIn(e.id)[0];
-    for (const p of suitability(s, a).parts.filter(p => p.advice).sort((p, q) => (100 - q.score) * q.weight - (100 - p.score) * p.weight)) if (mend(this.b, e, p.key)) return;
+    for (const p of suitability(s, a).parts.filter(p => p.advice).sort((p, q) => (100 - q.score) * q.weight - (100 - p.score) * p.weight)) if (mend(this.b, e, p.key, 1, p.advice)) return;
     // Only when nothing else is wrong does it occur to them that the crowd is the trouble.
     if (a.composure < 60) this.do({ type: 'prop', items: e.tiles.flatMap(t => [t - w.w, t + w.w, t - 1, t + 1]).filter(q => !s.d.exhibitAt[q] && !w.path[q]).slice(0, 10).map(q => ({ def: 'clipped_hedge', x: q % w.w + 0.5, y: Math.floor(q / w.w) + 0.5 })) });
   }
 
   private squeeze(): void {
+    answerPost(this.b, false);
     this.do({ type: 'setAdmission', price: Math.round(fairPrice(this.s) * 1.25 * 20) / 20 });
     for (let k = 0; k < 4; k++) { const id = this.wants(); if (!id || this.st.money < 1200) break; if (!this.paddock(id, 1, 4, 4, false)) break; }
     const yards = this.yards(), keepers = this.st.staff.filter(p => p.role === 'keeper').length;

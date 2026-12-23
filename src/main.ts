@@ -1,5 +1,5 @@
 // Wires sim, view, interface, audio and saves together and runs the clock.
-import type { Sim, View } from './core/types.ts';
+import type { Outcome, Sim, View } from './core/types.ts';
 import { TICKS_PER_MONTH, TICKS_PER_SEC } from './core/types.ts';
 import type { Game, NewGame, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
@@ -16,20 +16,28 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const view: View = createView(canvas), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
-  let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, acc = 0, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', bare = '', warned = false;
+  let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, acc = 0, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', orders = 0, fresh = false, warned = false;
   const changed = () => { for (const cb of listeners) cb(); };
   const medals = store.medals();
 
   /** Changes whenever there is something new to keep. */
-  const stamp = (s: Sim) => `${s.state.tick},${s.state.money},${built(s)}`;
-  const built = (s: Sim) => { const v = s.d.versions; return [s.state.animals.length, s.state.staff.length, v.terrain, v.paths, v.barriers, v.props, v.buildings].join(); };
+  const stamp = (s: Sim) => `${s.state.tick},${orders}`;
+  /** Orders are counted, because many cost nothing and can be given with the clock stopped: a new name, an animal moved, a letter answered. */
+  function heed(s: Sim) { const { apply, undo } = s, count = (o: Outcome) => { if (o.ok) orders++; return o; }; s.apply = c => count(apply.call(s, c)); s.undo = () => count(undo.call(s)); }
   /** A new zoo nobody has laid a hand on is not worth a place among the autosaves, where it would push out one that somebody has. */
-  const untouched = (s: Sim) => s.state.tick < TICKS_PER_MONTH && built(s) === bare;
+  const untouched = (s: Sim) => fresh && !orders && s.state.tick < TICKS_PER_MONTH;
+  /** A new posting opens on the part of the land that tells its story, nearer in on a narrow screen, and on a wide one slid along if that
+   *  would leave the gate out of the picture. A phone has no room for both. A zoo taken up again opens at its gate. */
+  const survey = (s: Sim) => {
+    const { x, y } = s.state.entrance, v = s.scenario.view ?? { x: x + 2, y: y - 8, span: 24 }, span = v.span * Math.min(1, Math.max(0.66, innerWidth / 900));
+    const slide = innerWidth < 720 ? 0 : Math.max(0, (x - v.x + y - v.y) / 2 - span * 0.27);       // right on the screen is south-east on the map
+    view.focus(v.x + 0.5 + slide, v.y + 0.5 + slide, span);
+  };
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
   function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`) {
     if (sim) void autosave();
-    sim = next; game.sim = next; acc = 0; autoSlot = slot; kept = stored = stamp(next); bare = ''; due = performance.now() + FIRST_SAVE; view.setSim(next);
-    const e = next.state.entrance; view.focus(e.x + 0.5, e.y - 7, 30);
+    sim = next; game.sim = next; acc = 0; orders = 0; fresh = false; heed(next); autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE; view.setSim(next);
+    const { x, y } = next.state.entrance; view.focus(x + 0.5, y - 7, 30);
     next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won') { const m = calendar(next).monthsElapsed, id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
     next.on('birth', () => audio.play('birth')); next.on('escape', () => audio.play('alarm')); next.on('unlock', () => audio.play('unlock')); next.on('goal', () => audio.play('good'));
     ui?.simChanged(); changed();
@@ -47,7 +55,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const game: Game = {
     sim: null, view, audio, speed: () => speed,
     setSpeed(s) { if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
-    start(n: NewGame) { const s = createSim(n); adopt(s); bare = built(s); game.setSpeed(1); }, quitToTitle() { void autosave(); game.setSpeed(0); },
+    start(n: NewGame) { const s = createSim(n); adopt(s); survey(s); fresh = true; game.setSpeed(1); }, quitToTitle() { void autosave(); game.setSpeed(0); },
     saves: () => store.list(),
     async save(slot = autoSlot) { if (!sim) return { ok: false, reason: 'There is no zoo to save.' }; return store.put(meta(slot, slot === autoSlot), saveSim(sim)); },
     load: slot => attempt(async () => { const text = await store.get(slot); if (!text) throw new Error('That save is gone.'); return loadSim(text); }, slot.startsWith('auto') ? slot : undefined),

@@ -1,12 +1,12 @@
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
 import type { BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PropId, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
 import type { Sfx } from '../core/game.ts';
-import { BARRIERS, BUILDINGS, PATHS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
-import { edgeTiles, footprint, frontTile, idx, inside } from '../core/grid.ts';
+import { BARRIERS, BUILDINGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { brushTiles, edgeRun, edgesIn, matePlace, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { api } from './simapi.ts';
 import { frontOpen, speciesName, topComplaint } from './parts.ts';
-import { FACING, ROLE, cap, inline, join, money, plural, scoreWord, mark } from './text.ts';
+import { FACING, ROLE, cap, inline, join, lower, money, plural, scoreWord, mark } from './text.ts';
 import { h } from './dom.ts';
 import type { App } from './app.ts';
 
@@ -34,6 +34,12 @@ const SOUND: Record<Tool['kind'], Sfx> = { barrier: 'fence', terrain: 'path', sc
 const single = (t: Tool) => t.kind === 'building' || t.kind === 'animal' || t.kind === 'moveAnimal' || t.kind === 'staff' || t.kind === 'moveStaff' || t.kind === 'gate';
 /** Put away after one use, so the next click on an animal looks at it and does not buy another. Shift keeps it in hand. */
 const once = (t: Tool) => single(t) && !(t.kind === 'building' && !t.move && BUILDINGS[t.id].onPath);
+/** What was last done, for the player who wants it back. Building can be taken back. What `stays` says why it cannot. */
+type Deed = { undo: string } | { stays: string };
+const DEEDS = 60;                                            // as many as the zoo itself remembers
+/** Which way on the ground an arrow key goes: the tile side whose direction on the screen is nearest to this one. */
+export type Arrow = 'l' | 'r' | 'u' | 'd';
+const ARROW: Record<Arrow, [number, number]> = { r: [2, 1], d: [-2, 1], l: [-2, -1], u: [2, -1] };
 const NOTHING: Readout = { cost: '', note: '', bad: '', warn: '', forecast: null, ready: false };
 
 export class Tools {
@@ -51,13 +57,15 @@ export class Tools {
   private salt = 1; private pinch: { d: number; x: number; y: number } | null = null;
   private plan: Plan | null = null; private keyFore = ''; private fore: Forecast | null = null;
   private tag: HTMLElement; private tagKey = ''; private listeners = new Set<() => void>();
-  private front: HTMLElement; private moves: { gone: number; made: number }[] = [];
+  private front: HTMLElement; private moves: { gone: number; made: number }[] = []; private deeds: Deed[] = [];
+  private cursor: Pt | null = null; private home: Pt | null = null;   // the tile the arrow keys are on, and where they were last
+  private aloud = h('div', { class: 'sr', role: 'status' });
 
   constructor(private app: App, private world: HTMLElement) {
-    this.tag = h('div', { class: 'tag', hidden: true, 'aria-hidden': 'true' }); this.front = h('div', { class: 'front-mark', hidden: true, 'aria-hidden': 'true' }, h('span')); app.root.append(this.front, this.tag);
+    this.tag = h('div', { class: 'tag', hidden: true, 'aria-hidden': 'true' }); this.front = h('div', { class: 'front-mark', hidden: true, 'aria-hidden': 'true' }, h('span')); app.root.append(this.front, this.tag, this.aloud);
     world.addEventListener('pointerdown', e => this.down(e)); world.addEventListener('pointermove', e => this.move(e));
     world.addEventListener('pointerup', e => this.up(e, true)); world.addEventListener('pointercancel', e => this.up(e, false));
-    world.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.ptrs.size) { this.at = null; this.clearGhost(); } });
+    world.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.ptrs.size && !this.cursor) { this.at = null; this.clearGhost(); } });
     world.addEventListener('contextmenu', e => e.preventDefault());
     world.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // or the click that follows a tap lands on the panel the tap has just opened
     world.addEventListener('wheel', e => { e.preventDefault(); if (!app.playing()) return; const px = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY; app.game.view.zoomBy(Math.exp(-px * 0.0016), e.clientX, e.clientY); this.dirty = true; }, { passive: false });
@@ -73,7 +81,7 @@ export class Tools {
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
-    this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
+    this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
   }
   /** Step back once: drop the stroke, then the tool. True if something was cancelled. */
   cancel(): boolean {
@@ -84,19 +92,60 @@ export class Tools {
   }
   rotate(d: 1 | -1 = 1) { this.opts.rot = ((this.opts.rot + d + 4) % 4) as Rot; this.opts.rotSet = true; this.dirty = true; this.changed(); this.app.sfx('click'); }
   setOpts(o: Partial<ToolOpts>) { Object.assign(this.opts, o); this.dirty = true; this.changed(); }
-  /** Take back the last piece of building. A moved building goes back in one step, though the zoo counts it as two. */
+  /** What undo would take back, for the button's label. */
+  undoing(): string { const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
+  /** Keep a note of something done, wherever it was ordered from. */
+  note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'the demolition' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has left for another zoo.` } : null; if (d) this.done(d); }
+  private done(d: Deed) { this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
+  /** Take back the last piece of building. A moved building goes back in one step, though the zoo counts it as two.
+   *  Animals and staff are nobody's to take back, so the first press says so, and only another one goes on to what was built before them. */
   undo(): boolean {
+    const top = this.deeds[this.deeds.length - 1];
+    if (top && 'stays' in top) { while (this.deeds.length && 'stays' in this.deeds[this.deeds.length - 1]) this.deeds.pop(); const next = this.undoing(); this.app.sfx('deny'); this.app.toast(`${top.stays} ${next ? `Undo again takes back ${next}, from before that.` : 'There is nothing else to undo.'}`); return false; }
     const sim = this.app.sim(), here = (id: number) => !!sim.d.byId.building(id), last = this.moves[this.moves.length - 1], was = !!last && here(last.made), o = sim.undo();
-    if (!o.ok) { this.app.sfx('deny'); this.app.toast(o.reason ?? 'There is nothing to undo.'); return false; }
+    if (!o.ok) { if (!sim.canUndo()) this.deeds = []; this.app.sfx('deny'); this.app.toast(o.reason ?? 'There is nothing to undo.'); return false; }
     if (was && !here(last.made)) { this.moves.pop(); if (!here(last.gone)) sim.undo(); }
-    this.app.sfx('demolish'); this.nudge(); return true;
+    this.deeds.pop(); this.app.sfx('demolish'); if (top) this.app.toast(`Took back ${(top as { undo: string }).undo}${o.cost < 0 ? `. ${money(-o.cost)} is back in the bank` : ''}.`, 'info', undefined, 2600); this.nudge(); return true;
   }
   /** Something else moved the world: look again. */
   nudge() { this.dirty = true; }
 
+  /* ---- keys ---- */
+  /** Move the tile cursor. The first press puts it on the ground: where it was last, or in the middle of the picture. False with empty hands. */
+  step(dir: Arrow | null, by = 1): boolean {
+    if (!this.tool || this.ptrs.size) return false; const w = this.app.sim().state.world, v = this.app.game.view;
+    this.touch = false; this.app.root.classList.remove('is-touch'); this.pinned = null; this.rest = null; this.work();
+    if (!this.cursor) { const c = v.center(), from = this.home ?? (this.at && this.safePick(this.at.x, this.at.y)?.tile) ?? { x: Math.floor(c.x), y: Math.floor(c.y) }; this.cursor = { x: clamp(from.x, 0, w.w - 1), y: clamp(from.y, 0, w.h - 1) }; }
+    else if (dir) {
+      const { x, y } = this.cursor, o = v.project(x, y), [ax, ay] = ARROW[dir], way = ([[1, 0], [0, 1], [-1, 0], [0, -1]] as const).map(([dx, dy]) => { const p = v.project(x + dx, y + dy); return { dx, dy, fit: (p.x - o.x) * ax + (p.y - o.y) * ay }; }).sort((p, q) => q.fit - p.fit)[0];
+      this.cursor = { x: clamp(x + way.dx * by, 0, w.w - 1), y: clamp(y + way.dy * by, 0, w.h - 1) };
+    }
+    this.home = this.cursor; this.inView(); this.refresh(); return true;
+  }
+  /** Enter: put it down, or begin a stroke and then end it. False with empty hands. */
+  press(): boolean {
+    const t = this.tool; if (!t) return false; if (!this.cursor) return this.step(null);
+    this.rest = null; this.look();
+    if (single(t) || this.stroke) { this.refresh(); this.commit(); this.stroke = null; } else this.begin();
+    if (this.tool) this.refresh(); return true;
+  }
+  byKey() { return !!this.cursor; }
+  /** Bring the picture along when the cursor nears its edge. */
+  private inView() {
+    const c = this.cursor!, v = this.app.game.view, p = v.project(c.x + 0.5, c.y + 0.5), all = this.world.getBoundingClientRect(), box = (q: string) => { const r = this.app.root.querySelector(q)?.getBoundingClientRect(); return r?.width ? r : null; };
+    const side = box('.inspect'), left = all.left + 90, right = (side && side.left > all.left + 40 ? side.left : all.right) - 90, top = (box('.rail')?.bottom ?? all.top) + 70, foot = (box('.dock')?.top ?? all.bottom) - 90;
+    const dx = p.x < left ? left - p.x : p.x > right ? right - p.x : 0, dy = p.y < top ? top - p.y : p.y > foot ? foot - p.y : 0; if (dx || dy) { this.app.follow(null); v.pan(dx, dy); }
+  }
+  /** What the pointer would report from the middle of the cursor's tile. Lines of fence run along its north side. */
+  private under(c: Pt): Pick {
+    const w = this.app.sim().state.world, t = this.tool, line = t?.kind === 'barrier' && this.opts.barrier === 'run', own = t?.kind === 'gate' ? t.exhibit : 0, d = this.app.sim().d;
+    const fenced = t?.kind === 'gate' || (t?.kind === 'clear' && this.opts.clear === 'barriers') ? tileEdges(w, c.x, c.y).find(e => w.barrier[e] && (!own || edgeTiles(w, e).some(q => q >= 0 && d.exhibitAt[q] === own))) : undefined;
+    return { tile: { ...c }, fx: c.x + (line ? 0 : 0.5), fy: c.y + (line ? 0 : 0.5), edge: fenced ?? hEdge(w, c.x, c.y), ref: null };
+  }
+
   /* ---- pointers ---- */
   private down(e: PointerEvent) {
-    if (!this.app.playing()) return;
+    if (!this.app.playing()) return; this.cursor = null;
     (document.activeElement as HTMLElement | null)?.blur?.();
     try { this.world.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     this.shift = e.shiftKey; this.touch = e.pointerType === 'touch'; this.app.root.classList.toggle('is-touch', this.touch);
@@ -106,14 +155,14 @@ export class Tools {
       this.stroke = null; for (const q of this.ptrs.values()) q.mode = 'pinch'; this.pinch = null; this.clearGhost(); return;
     }
     if (e.button !== 0 || !this.tool) { p.mode = 'pan'; this.app.follow(null); return; }
-    p.mode = 'tool'; this.work(); this.look();
+    p.mode = 'tool'; this.work(); if (!single(this.tool)) this.rest = null; this.look();
     if (!single(this.tool)) { this.begin(); this.drawing(!!this.stroke); }
     this.dirty = true;
   }
   private move(e: PointerEvent) {
     if (!this.app.playing()) return;
     const p = this.ptrs.get(e.pointerId);
-    if (!p) { if (e.pointerType !== 'touch') { this.at = { x: e.clientX, y: e.clientY }; this.dirty = !!this.tool; this.work(); } return; }
+    if (!p) { if (this.cursor && !e.movementX && !e.movementY) return; if (this.cursor) { this.cursor = null; this.stroke = null; } if (e.pointerType !== 'touch') { this.at = { x: e.clientX, y: e.clientY }; this.dirty = !!this.tool; this.work(); } return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     if (!p.moved && Math.hypot(p.x - p.sx, p.y - p.sy) > (p.type === 'touch' ? 9 : 4)) { p.moved = true; if (p.mode === 'pan') { this.app.game.view.pan(p.x - p.sx - dx, p.y - p.sy - dy); this.app.root.classList.add('panning'); } }
     if (p.mode === 'pan' && p.moved) { this.app.game.view.pan(dx, dy); return; }
@@ -129,6 +178,7 @@ export class Tools {
   }
   private up(e: PointerEvent, ok: boolean) {
     const p = this.ptrs.get(e.pointerId); if (!p) return; this.ptrs.delete(e.pointerId); this.app.root.classList.remove('panning'); this.drawing(false);
+    if (p.type === 'touch' && p.mode !== 'tool') this.at = null;   // a finger that has been lifted points at nothing
     if (p.mode === 'pinch') { this.pinch = null; for (const q of this.ptrs.values()) q.mode = 'none'; return; }
     if (!ok) { this.stroke = null; this.clearGhost(); return; }
     if (p.mode === 'pan') {
@@ -146,7 +196,7 @@ export class Tools {
     if (p.type === 'touch' && !this.pinned) { this.at = null; this.clearGhost(); } else this.dirty = true;
   }
   private safePick(x: number, y: number): Pick | null { try { return this.app.game.view.pick(x, y); } catch { return null; } }
-  private look() { if (this.at) this.pick = this.safePick(this.at.x, this.at.y); }
+  private look() { if (this.cursor) { this.pick = this.under(this.cursor); this.at = this.app.game.view.project(this.cursor.x + 0.5, this.cursor.y + 0.5); } else if (this.at) this.pick = this.safePick(this.at.x, this.at.y); }
 
   /* ---- strokes ---- */
   private begin() {
@@ -251,6 +301,12 @@ export class Tools {
     if (ok && cost > 0 && plan.cmds.length > 1 && !sim.state.freeBuild && cost > sim.state.money) { ok = false; reason = `That comes to ${money(cost)}. There is ${money(sim.state.money)} in the bank.`; }
     return { ok, cost, reason: ok ? caution : reason, bad };
   }
+  /** Refused only because the ground is as the player wants it already. */
+  private settled(out: Outcome): boolean {
+    const t = this.tool, cmd = this.plan?.cmds[0], w = this.app.sim().state.world; if (out.bad?.length) return false;
+    if (t?.kind === 'clear') return true;
+    return cmd?.type === 'terrain' ? cmd.tiles.every(i => w.terrain[i] === TERRAIN_IDS.indexOf(cmd.terrain)) : cmd?.type === 'path' ? cmd.tiles.every(i => w.path[i] === PATH_IDS.indexOf(cmd.path!) + 1) : false;
+  }
   private overOld(plan: Plan): boolean {
     const a = plan.cmds[0], b = plan.cmds[1]; if (a.type !== 'removeBuilding' || b.type !== 'building') return false;
     const old = this.app.sim().d.byId.building(a.id); if (!old) return false;
@@ -267,6 +323,10 @@ export class Tools {
     if (this.stroke && !this.pinned) this.extend();
     const plan = this.plan = this.planFor(p); if (!plan) return this.clearGhost();
     const out = plan.cmds.length ? this.judge(plan) : { ok: false, cost: 0 } as Outcome, g = plan.ghost;
+    if (!out.ok && this.settled(out)) {                      // nothing to do here, which is no mistake of the player's
+      if (g?.kind === 'tiles' || g?.kind === 'edges') g.bad = []; if (g?.kind === 'tiles') g.color = '#FFFFFF';
+      this.app.game.view.setGhost(g); this.readout = { ...NOTHING, note: out.reason ?? plan.note }; return this.drawTag();
+    }
     if (g) { if (g.kind === 'tiles' || g.kind === 'edges') g.bad = g.bad ?? (out.ok ? out.bad : out.bad?.length ? out.bad : g.kind === 'tiles' ? g.tiles : g.edges); else g.ok = out.ok; }
     this.app.game.view.setGhost(g);
     this.readout = { cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : plan.cmds.length ? 'No charge' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'It will not go there.', warn: out.ok ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
@@ -277,7 +337,7 @@ export class Tools {
   commit(): boolean {
     const plan = this.plan, t = this.tool; if (!plan || !t || !plan.cmds.length) return false;
     const sim = this.app.sim(), verdict = this.judge(plan), yards = new Set(sim.state.exhibits.map(e => e.id)), old = t.kind === 'building' && t.move ? { ...sim.d.byId.building(t.move) } : null;
-    if (!verdict.ok) { this.app.sfx('deny'); if (verdict.reason) this.app.toast(verdict.reason, 'bad'); return false; }
+    if (!verdict.ok) { this.app.sfx('deny'); if (verdict.reason) this.app.toast(verdict.reason, this.settled(verdict) ? 'info' : 'bad'); return false; }
     let done = 0, last: Outcome = verdict;
     for (const c of plan.cmds) { last = sim.apply(c); if (!last.ok) break; done++; }
     if (!last.ok) { if (done && t.kind === 'building' && t.move) sim.undo(); this.app.sfx('deny'); this.app.toast(last.reason ?? 'That cannot be done here.', 'bad'); if (!done) return false; }
@@ -288,18 +348,30 @@ export class Tools {
       if (now && old.open === false) sim.apply({ type: 'setOpen', building: id, open: false });
       this.moves.push({ gone: old.id!, made: id });
     }
-    if (last.ok) this.report(t, last, yards);
+    if (done) this.done(this.deedOf(t, done)); if (last.ok) this.report(t, last, yards);
     this.salt++; this.keyFore = ''; this.pinned = null; this.stroke = null; this.dirty = true;
     const again = this.shift && (t.kind === 'animal' || t.kind === 'staff' || (t.kind === 'building' && !t.move));
     if (last.ok && once(t) && !again) { this.set(null); if (t.kind === 'building' && t.move && last.created?.[0]) this.app.select({ type: 'building', id: last.created[0] }); }
-    else { if (single(t) && last.ok) this.rest = this.at; this.changed(); }
+    else { if (last.ok) this.rest = this.at; this.changed(); }
     if (this.touch) { this.at = null; this.clearGhost(); }
     return last.ok;
+  }
+  private deedOf(t: Tool, n: number): Deed {
+    const { animals, staff } = this.app.sim().state;
+    switch (t.kind) {
+      case 'animal': return { stays: `${join(animals.slice(-n).map(a => a.name))} ${n > 1 ? 'are' : 'is'} here to stay. The dealer takes no returns.` };
+      case 'moveAnimal': return { stays: 'An animal that has been moved can only be moved again.' };
+      case 'staff': return { stays: `${staff.at(-1)!.name} has been hired. Click them to let them go.` };
+      case 'moveStaff': return { stays: 'Staff go back to their rounds by themselves.' };
+      case 'clear': return { undo: 'the clearing' }; case 'gate': return { undo: 'the move of the gate' }; case 'sculpt': return { undo: 'the earthwork' };
+      case 'building': return { undo: `${t.move ? 'the move of ' : ''}the ${lower(BUILDINGS[t.id].name)}` };
+      default: return { undo: `the ${lower((t.kind === 'barrier' ? BARRIERS[t.id] : t.kind === 'terrain' ? TERRAIN[t.id] : t.kind === 'path' ? PATHS[t.id] : PROPS[t.id]).name)}` };
+    }
   }
   /** Say what the ground cannot show: that a yard has closed, or that a building is up and nobody can get in. */
   private report(t: Tool, o: Outcome, before: Set<number>) {
     const sim = this.app.sim(), id = o.created?.[0];
-    if (t.kind === 'barrier') { const e = sim.state.exhibits.find(x => !before.has(x.id)); if (e) this.app.toast(e.tank ? `${e.name} holds water: ${plural(e.tiles.length, 'tile')} of it.` : `${e.name} is closed: ${plural(e.tiles.length, 'tile')}. The small gate in the fence is for keepers.`, 'good', () => this.app.show({ type: 'exhibit', id: e.id })); }
+    if (t.kind === 'barrier') { const e = sim.state.exhibits.find(x => !before.has(x.id)); if (e) this.app.toast(e.tank ? `${e.name} holds water: ${plural(e.tiles.length, 'tile')} of it.${api.filtered(sim, e) ? '' : ' It stays clear only with a filtration plant within 12 tiles.'}` : `${e.name} is closed: ${plural(e.tiles.length, 'tile')}. The small gate in the fence is for keepers.`, 'good', () => this.app.show({ type: 'exhibit', id: e.id })); }
     else if (t.kind === 'building' && id) { const b = sim.d.byId.building(id); if (b && !frontOpen(sim, b)) this.app.toast(`The ${BUILDINGS[b.def].name.toLowerCase()} is up, but no path touches its front, so nobody can use it yet.`, 'info', () => this.app.show({ type: 'building', id })); }
   }
   /** A touch placement is on the ground, waiting for a yes. */
@@ -308,13 +380,14 @@ export class Tools {
 
   private drawTag() {
     const r = this.readout, at = this.at; if (!at || this.pinned) { this.tag.hidden = true; return; }
-    const key = JSON.stringify(r);
+    const key = `${JSON.stringify(r)}${this.cursor ? this.stroke ? 'k' : 'K' : ''}`;
     if (key !== this.tagKey) {
       this.tagKey = key; const f = r.forecast;
       this.tag.replaceChildren(h('div', { class: 'tag-top' }, r.cost && h('b', null, r.cost), h('span', null, r.note)));
       if (r.bad) this.tag.append(h('div', { class: 'tag-bad' }, r.bad));
       if (r.warn) this.tag.append(h('div', { class: 'tag-warn' }, r.warn));
       if (f) this.tag.append(foreCard(f));
+      if (this.cursor) { this.tag.append(h('div', { class: 'tag-key' }, this.tool && single(this.tool) ? 'Enter puts it here' : this.stroke ? 'Enter ends it here, Escape drops it' : 'Enter starts here')); this.aloud.textContent = [r.note, r.cost, r.bad || r.warn, f && `${f.score} of 100 in ${f.exhibit}`].filter(Boolean).join('. '); }
       this.tag.classList.toggle('no', !!r.bad);
     }
     this.tag.hidden = false;
@@ -338,7 +411,7 @@ export class Tools {
     const p = this.app.game.view.project(f.x + 0.5, f.y + 0.5), word = f.open ? 'Front, on a path' : 'Front: needs a path', t = this.front.firstElementChild!; if (t.textContent !== word) t.textContent = word;
     this.front.classList.toggle('open', f.open); this.front.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
   }
-  reset() { this.moves = []; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
+  reset() { this.moves = []; this.deeds = []; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
 }
 /** What a yard would mean to a newcomer: the score, whether the fence holds, and the first complaint. */
 export const foreCard = (f: Forecast) => h('div', { class: 'fore' }, h('strong', { class: `score m-${mark(f.score)}` }, f.score), h('div', null, h('div', null, `${cap(scoreWord(f.score))} home for ${f.total} in ${f.exhibit}.`),

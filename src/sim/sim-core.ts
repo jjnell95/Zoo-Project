@@ -22,27 +22,46 @@ export interface Books {
   announced: boolean[];                      // goals already celebrated once
 }
 /** The separate reasons people come, multiplied together to give attendance. */
-export interface Demand { show: number; rating: number; price: number; season: number; marketing: number; members: number; open: number }
+export interface Demand { show: number; rating: number; price: number; season: number; marketing: number; members: number; press: number; open: number }
+/** What came by mail and is still at work after the letter has been put away. Plain data, saved with the rest. */
+export interface Post {
+  next: number;                              // tick of the next delivery
+  sent: Record<string, number>;              // tick each kind of letter last came
+  buzz: { pull: number; until: number }[];   // people talking about the zoo, each a factor on attendance until its tick
+  shed: Record<string, number>;              // plants and sections of fence already paid for, by id
+  feed: { left: number; from: number; until: number };   // dollars of feed already paid for, the tick it was delivered and the tick it turns
+  peanuts: number;                           // tick the man with the tray goes home, 0 when there is none
+  risk: { animal: number; fine: number; due: number }[];   // animals whose papers somebody is going to ask for
+}
+/** What the board asked for when the game began. A posting may be changed in a later edition; a game under way keeps its bargain. */
+export interface Terms { months: number | null; targets: number[] }   // the deadline, and the target of each goal in order
 declare module '../core/types.ts' {
   interface GameState {
     books?: Books;
+    terms?: Terms;                           // absent in free play, and in saves from the first edition
+    post?: Post;                             // absent in saves from before there was any mail
     wild?: number;                           // plants with a smaller id were here before the zoo, and are not the zoo's to sell
   }
 }
-export const freshPull = (): Books['pull'] => ({ days: 0, sum: { show: 0, rating: 0, price: 0, season: 0, marketing: 0, members: 0, open: 0 } });
+export const freshPull = (): Books['pull'] => ({ days: 0, sum: { show: 0, rating: 0, price: 0, season: 0, marketing: 0, members: 0, press: 0, open: 0 } });
 export const freshBooks = (): Books => ({
   due: { wages: 0, upkeep: 0, research: 0, marketing: 0, interest: 0 }, mood: 50, learning: 0, moodSum: 0, moodDays: 0, births: 0, deaths: 0,
   overdrawn: 0, red: false, warned: -1, grantBase: 0, pull: freshPull(), demand: null, parts: null, announced: [],
 });
 export const booksOf = (s: GameState): Books => (s.books ??= freshBooks());
+export const freshPost = (next: number): Post => ({ next, sent: {}, buzz: [], shed: {}, feed: { left: 0, from: 0, until: 0 }, peanuts: 0, risk: [] });
+const LOUDEST = 1.6;                         // however many people are talking, it does no more than this for the gate
+/** What talk about the zoo does to attendance today, as a factor. */
+export const buzzOf = (s: GameState): number => Math.min(LOUDEST, (s.post?.buzz ?? []).reduce((n, b) => (b.until > s.tick ? n * b.pull : n), 1));
 
 export const cents = (v: number) => Math.round(v * 100) / 100;
 export const dollars = (v: number) => {
   const a = Math.abs(v), t = a < 100 && Math.round(a * 100) % 100 ? a.toFixed(2) : Math.round(a).toString().replace(/\B(?=(\d{3})+$)/g, ',');
   return `${v < 0 ? '-' : ''}$${t}`;
 };
-/** Names are text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name. */
-export const cleanName = (v: unknown): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
+/** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter. */
+export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+export const cleanName = (v: unknown): string => cleanText(v, 40);
 export const MESSAGE_CAP = 160;
 export const UNDO_CAP = 60;
 
@@ -119,13 +138,21 @@ export class SimCore implements Sim {
   }
   book(key: LedgerKey, amount: number, x?: number, y?: number): void {
     if (!Number.isFinite(amount)) throw new Error(`Bad amount booked under ${key}: ${amount}`);
-    const v = cents(amount), s = this.state;
+    const s = this.state, v = cents(key === 'feed' ? this.fromTheBarn(amount) : amount);
     if (!v) return;
     const total = cents((s.ledger[key] ?? 0) + v);
     if (total) s.ledger[key] = total; else delete s.ledger[key];
     // With an unlimited purse the ledger still shows what things cost, but only income moves the balance.
     if (v > 0 || !s.freeBuild) s.money = cents(s.money + v);
     this.emit('money', { delta: v, key, x, y });
+  }
+  /** Feed bought ahead is eaten before any more is paid for. Gives back what is still owing. */
+  private fromTheBarn(owed: number): number {
+    const f = this.state.post?.feed;
+    if (!f || owed >= 0 || f.from >= this.state.tick || f.until <= this.state.tick) return owed;   // the bill for the delivery itself is paid in cash
+    const use = Math.min(f.left, -owed);
+    f.left = cents(f.left - use);
+    return owed + use;
   }
   say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref): void {
     const m: Message = { id: this.id(), tick: this.state.tick, tone, text };

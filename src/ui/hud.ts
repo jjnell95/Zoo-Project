@@ -4,10 +4,11 @@ import { icon, type IconId } from './icons.ts';
 import { api } from './simapi.ts';
 import { btn, iconBtn, meter } from './parts.ts';
 import { MiniMap } from './minimap.ts';
-import type { App, Tone, BookTab } from './app.ts';
+import type { App, Tone } from './app.ts';
+import { PAGES } from './books.ts';
 import type { Goal, LedgerKey, OverlayId, Sim, View } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY } from '../core/types.ts';
-import { LEDGER, LEDGER_ORDER, MONTHS, OVERLAY, SEASON, SPEEDS, change, delta, money, monthName, months, num, plural, price, ratingWord } from './text.ts';
+import { LEDGER, LEDGER_ORDER, MONTHS, OVERLAY, POST_LINE, SEASON, SPEEDS, change, delta, money, monthName, months, num, plural, price, ratingWord } from './text.ts';
 import { RESEARCH } from '../content/index.ts';
 
 /** Some goals have to last a month. Words for one that is on the mark and still being timed. */
@@ -15,11 +16,12 @@ export const stillToHold = (p: { value: number; done: boolean; held?: number }, 
 export const goalText = (g: Goal, v: number) => g.kind === 'money' ? money(v) : num(v);
 const PARTS: { key: 'welfare' | 'variety' | 'guests' | 'grounds' | 'mission'; name: string; share: number; how: string }[] = [
   { key: 'welfare', name: 'Welfare', share: 30, how: 'How content the animals are. The worst-kept yard drags it down.' },
-  { key: 'variety', name: 'Variety', share: 25, how: 'How many kinds there are to see, and how much people want to see them.' },
+  { key: 'variety', name: 'Variety', share: 25, how: 'How many kinds there are, how much people want to see them, and how good a look they get.' },
   { key: 'guests', name: 'Visitors', share: 25, how: 'The mood people leave in.' },
   { key: 'grounds', name: 'Grounds', share: 10, how: 'Planting, paving and clean walks.' },
   { key: 'mission', name: 'Mission', share: 10, how: 'What visitors learn, and animals sent to other zoos.' },
 ];
+/** Said better by something else on the screen: the month-end strip, and the envelope a letter comes in. */
 const MONTH_LINE = new RegExp(`^(${MONTHS.join('|')}): `);
 const net = (s: Sim) => Object.values(s.state.ledger).reduce((a, b) => a + (b ?? 0), 0);
 
@@ -42,11 +44,11 @@ export class Hud {
     const onSite = () => S().guests.reduce((n, g) => n + g.members.length, 0);
     const crowd = h('button', { class: 'cell cell-crowd', title: 'Visitors on the grounds', onclick: () => app.book('reports', 'attendance') }, b.text(h('b'), () => num(onSite())), h('small', null, 'on the grounds'));
     const speed = segmented(b, 'Speed', SPEEDS.map(s => ({ v: s.v, text: icon((['pause', 'play', 'fast', 'faster'] as IconId[])[SPEEDS.indexOf(s)]), title: s.name })), () => app.game.speed(), v => { app.sfx('click'); app.game.setSpeed(v); }, 'speed'); speed.dataset.coach = 'speed';
-    const bookBtn = (tab: BookTab, name: string, ic: IconId) => { const x = h('button', { class: `rail-btn rail-${tab}`, title: name, 'aria-label': name, onclick: () => { app.sfx('open'); app.book(app.bookOpen() === tab ? null : tab); } }, icon(ic), h('span', null, name)); b.attr(x, 'aria-pressed', () => String(app.bookOpen() === tab)); return x; };
-    const research = bookBtn('research', 'Research', 'flask'), prog = h('i', { class: 'under' }); research.append(prog);
+    const pages = PAGES.map(({ id: tab, name, icon: ic }) => { const x = h('button', { class: `rail-btn rail-${tab}`, title: name, 'aria-label': name, onclick: () => { app.sfx('open'); app.book(app.bookOpen() === tab ? null : tab); } }, icon(ic), h('span', null, name)); b.attr(x, 'aria-pressed', () => String(app.bookOpen() === tab)); return x; }), pageBtn = (id: string) => pages[PAGES.findIndex(p => p.id === id)];
+    const research = pageBtn('research'), prog = h('i', { class: 'under' }); research.append(prog);
     b.css(prog, 'width', () => { const r = S().research, n = RESEARCH.find(x => x.id === r.active); return n ? `${Math.min(100, Math.round((r.progress / n.cost) * 100))}%` : '0%'; });
-    const news = bookBtn('messages', 'Messages', 'bell'), badge = b.text(h('em', { class: 'badge' }), () => this.unread > 9 ? '9+' : String(this.unread)); b.show(badge, () => this.unread > 0); news.append(badge);
-    this.rail = h('header', { class: 'rail' }, plate, h('div', { class: 'cells' }, cash, date, crowd), h('div', { class: 'rail-right' }, speed, h('nav', { class: 'rail-books', 'aria-label': 'Office' }, bookBtn('reports', 'Reports', 'chart'), research, bookBtn('species', 'Species', 'paw'), bookBtn('zoo', 'Office', 'ticket'), news), iconBtn('menu', 'Menu', () => app.menu(), 'rail-menu')));
+    const news = pageBtn('messages'), badge = b.text(h('em', { class: 'badge' }), () => this.unread > 9 ? '9+' : String(this.unread)); b.show(badge, () => this.unread > 0); news.append(badge);
+    this.rail = h('header', { class: 'rail' }, plate, h('div', { class: 'cells' }, cash, date, crowd), h('div', { class: 'rail-right' }, speed, h('nav', { class: 'rail-books', 'aria-label': 'Office' }, pages), iconBtn('menu', 'Menu', () => app.menu(), 'rail-menu')));
     /* left column */
     this.map = new MiniMap(app);
     this.left = h('div', { class: 'left' }, this.goals(), h('div', { class: 'gap' }), this.mapBox());
@@ -111,7 +113,7 @@ export class Hud {
     const main = go ? h('button', { class: 'strip-main', title: 'Go there', onclick: () => { go(); close(); } }, kids, icon('crosshair', 'strip-go')) : h('div', { class: 'strip-main' }, kids);
     const el = h('div', { class: `strip t-${tone}`, 'data-t': text }, main, iconBtn('close', 'Dismiss', close, 'strip-x')) as HTMLElement & { keep?: () => void };
     let timer = setTimeout(close, ms); el.keep = () => { clearTimeout(timer); timer = setTimeout(close, ms); };
-    el.addEventListener('pointerenter', () => clearTimeout(timer)); el.addEventListener('pointerleave', () => el.keep?.());
+    el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') clearTimeout(timer); }); el.addEventListener('pointerleave', () => el.keep?.());
     this.news.append(el); while (this.news.children.length > (innerWidth < 720 ? 1 : 3)) this.news.firstElementChild!.remove();
   }
   clearNews() { fill(this.news); }
@@ -120,9 +122,10 @@ export class Hud {
     this.unread = 0; this.clearNews(); this.closePop(); this.float.clear(); this.thoughts.clear(); this.seenMsg = sim.state.messages.length;
     const offs = [
       sim.on('message', m => {
+        if (POST_LINE.test(m.text)) { this.app.sfx('open'); return; }
         if (this.app.bookOpen() !== 'messages') this.unread++;
-        if (MONTH_LINE.test(m.text)) return;                 // the fuller month-end strip below says it better
-        const go = m.ref ? () => this.app.show(m.ref!) : m.at ? () => this.app.go(m.at!.x, m.at!.y) : /^Research finished/.test(m.text) ? () => this.app.book('research') : undefined; this.toast(m.text, m.tone, go);
+        if (MONTH_LINE.test(m.text)) return;
+        const go = m.ref ? () => this.app.show(m.ref!) : m.at ? () => this.app.go(m.at!.x, m.at!.y) : /^Research finished/.test(m.text) ? () => this.app.book('research') : /^(Crates are in|The team is back) from /.test(m.text) ? () => this.app.book('research', 'expeditions') : undefined; this.toast(m.text, m.tone, go);
       }),
       sim.on('money', e => { if (e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
       sim.on('thought', e => { if (this.app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
@@ -132,7 +135,7 @@ export class Hud {
   }
   read() { this.unread = 0; this.seenMsg = this.app.sim().state.messages.length; }
   update() {
-    const card = this.app.bookOpen() ? null : this.left.querySelector<HTMLElement>('.coach:not([hidden])'); this.news.style.top = card && innerWidth < 720 ? `${Math.round(card.getBoundingClientRect().bottom + 8)}px` : '';   // on a phone they share the top of the screen
+    const low = innerWidth < 720 && !this.app.bookOpen() ? Math.max(0, ...['.goals', '.mail', '.coach'].map(q => this.left.querySelector(q)?.getBoundingClientRect().bottom ?? 0)) : 0; this.news.style.top = low ? `${Math.round(low + 8)}px` : '';   // on a phone they share the top of the screen
     this.b.update(); this.pop?.b.update(); if (this.app.prefs.map) this.map.draw(this.app.sim());
   }
   frame(dt: number) { this.float.frame(dt); this.thoughts.frame(dt); }

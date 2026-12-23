@@ -110,15 +110,17 @@ export function version(g: THREE.BufferGeometry, cell: number, least = 0): THREE
 }
 
 /* ---- copies are made as they are wanted, a few milliseconds' worth a frame, so that neither opening a zoo nor zooming out has to wait */
-interface Job { g: THREE.BufferGeometry; cell: number; least: number; to: Map<number, THREE.BufferGeometry | Job> }
+interface Job { g: THREE.BufferGeometry; cell: number; least: number; now: boolean; to: Map<number, THREE.BufferGeometry | Job> }
 const made = new WeakMap<THREE.BufferGeometry, Map<number, THREE.BufferGeometry | Job>>(), queue: Job[] = [];
 /** The plainer copy of a model, or null while it is still to be made. With `later` it is only put at the back of the queue. */
 export function plainer(g: THREE.BufferGeometry, cell: number, least = 0, later = false): THREE.BufferGeometry | null {
   let m = made.get(g); if (!m) made.set(g, m = new Map()); const key = Math.round(cell * 1e6) * 1000 + Math.min(999, Math.round(least * 10)), have = m.get(key); if (have instanceof THREE.BufferGeometry) return have;
-  if (!have) { const job = { g, cell, least, to: m }; m.set(key, job); later ? queue.unshift(job) : queue.push(job); }
-  else if (!later && queue[queue.length - 1] !== have) { const i = queue.indexOf(have); if (i >= 0 && i < queue.length - 40) { queue.splice(i, 1); queue.push(have); } }
+  if (!have) { const job = { g, cell, least, now: !later, to: m }; m.set(key, job); later ? queue.unshift(job) : queue.push(job); }
+  else if (!later && !have.now) { have.now = true; queue.splice(queue.indexOf(have), 1); queue.push(have); }
   return null;
 }
+/** Is anything on screen waiting for its copy? */
+export const wanted = (): boolean => queue.length > 0 && queue[queue.length - 1].now;
 /** Work on the queue for about this long. Returns how many are left. */
 export function carve(ms: number): number {
   const until = performance.now() + ms; while (queue.length && performance.now() < until) { const j = queue.pop()!; for (const [k, v] of j.to) if (v === j) j.to.set(k, version(j.g, j.cell, j.least)); }

@@ -15,18 +15,35 @@ export function keyLight(scene: THREE.Object3D, map: number, radius: number): TH
   const l = new THREE.DirectionalLight('#FFF1DC', KEY_POWER); l.castShadow = true; l.shadow.mapSize.set(map, map); l.shadow.radius = radius; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.022; scene.add(l, l.target); return l;
 }
 
-/** Keeps the shadow map over what is on screen. Its centre moves in whole texels and its size in steps, so edges never crawl. */
+/** What draws a thing into the shadow map. Only depth is kept there, so there is nothing to work out per dot. `bend` may move the corners first, as the thing's own material does. */
+export function shadowOnly(key: string, bend: (vertex: string) => string = v => v, uniforms: Record<string, THREE.IUniform> = {}): THREE.MeshDepthMaterial {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, colorWrite: false });
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); s.vertexShader = bend(s.vertexShader); s.fragmentShader = 'void main(){ gl_FragColor = vec4(1.0); }'; }; m.customProgramCacheKey = () => 'mm-dark-' + key; return m;
+}
+/** Tiles the picture may slide before the shadow map is laid out afresh, and frames that may pass before it is drawn again: while things walk about, and when only leaves stir. */
+const DRIFT = 1.2, STALE = { busy: 2, calm: 4 } as const;
+/** Keeps the shadow map over what is on screen. Its centre moves in whole texels and its size in steps, so edges never crawl, and it is only drawn again when what it holds has had time to move. */
 export class Sun {
-  readonly light: THREE.DirectionalLight; private readonly right = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private step = -99;
-  constructor(private scene: THREE.Object3D, private size = 2048) { this.light = keyLight(scene, size, 2.2); this.right.set(-KEY.z, 0, KEY.x).normalize(); this.up.crossVectors(KEY, this.right).normalize(); }
-  fit(r: Rig): void {
-    const hw = r.span / 2, hh = hw / r.aspect / Math.sin(ELEVATION), need = Math.hypot(hw, hh) * 0.93 + 2.2, step = Math.ceil(Math.log(need) / Math.log(1.18)), half = 1.18 ** step, cam = this.light.shadow.camera;
-    if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); this.light.shadow.normalBias = 0.012 + half * 0.0009; this.light.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
-    const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * KEY.x + r.datum * KEY.y + r.y * KEY.z;
-    this.light.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(KEY, d); this.light.position.copy(this.light.target.position).addScaledVector(KEY, 130);
-    this.light.updateMatrixWorld(); this.light.target.updateMatrixWorld();
+  readonly light: THREE.DirectionalLight; private readonly right = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private step = -99; private age = 99; private on = true; private at = { x: 1e9, y: 0 };
+  constructor(private scene: THREE.Object3D, private size = 2048) { this.light = keyLight(scene, size, 2.2); this.light.shadow.autoUpdate = false; this.right.set(-KEY.z, 0, KEY.x).normalize(); this.up.crossVectors(KEY, this.right).normalize(); }
+  fit(r: Rig, busy = true): void {
+    const l = this.light, hw = r.span / 2, hh = hw / r.aspect / Math.sin(ELEVATION), need = Math.hypot(hw, hh) * 0.93 + 2.2 + DRIFT, step = Math.ceil(Math.log(need) / Math.log(1.18)), half = 1.18 ** step, cam = l.shadow.camera;
+    if (!this.on) { if (l.castShadow && !l.shadow.map) { l.shadow.map = this.plate(); l.shadow.needsUpdate = true; } return; }   // drawn once: shaders that could look at a map must be given one, or nothing they draw appears
+    if (++this.age >= (busy ? STALE.busy : STALE.calm)) l.shadow.needsUpdate = true;
+    if (step !== this.step || Math.hypot(r.x - this.at.x, r.y - this.at.y) > DRIFT) {
+      if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); l.shadow.normalBias = 0.012 + half * 0.0009; l.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
+      this.at.x = r.x; this.at.y = r.y; const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * KEY.x + r.datum * KEY.y + r.y * KEY.z;
+      l.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(KEY, d); l.position.copy(l.target.position).addScaledVector(KEY, 130); l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true;
+    }
+    if (l.shadow.needsUpdate) { this.age = 0; l.shadow.map ??= this.plate(); }
   }
-  /** Shadows on or off, and how fine. */
-  set(on: boolean, size: number): void { this.light.castShadow = on; if (size === this.size) return; this.size = size; this.step = -99; this.light.shadow.mapSize.set(size, size); this.light.shadow.map?.dispose(); this.light.shadow.map = null; }
-  dispose(): void { this.scene.remove(this.light, this.light.target); this.light.dispose(); }
+  /** three.js would hang a full picture behind the depth. The thinnest there is will do. */
+  private plate(): THREE.WebGLRenderTarget {
+    const n = this.size, t = new THREE.WebGLRenderTarget(n, n, { format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }), d = t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType);
+    d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return t;
+  }
+  /** Shadows on or off, and how fine. Off, the shaders stay as they are, skip their looks at the map and are handed one of a single dot. `bare` has them built again without, which takes a moment but suits a machine that cannot skip. */
+  set(on: boolean, size: number, bare = false): void { this.light.castShadow = on || !bare; this.on = on; this.step = -99; if (!on) this.light.shadow.radius = -1; const n = on ? size : 1; if (on && n === this.size) return; this.size = n; this.light.shadow.mapSize.set(n, n); this.shed(); }
+  private shed(): void { const s = this.light.shadow; s.map?.depthTexture?.dispose(); s.map?.dispose(); s.map = null; }
+  dispose(): void { this.scene.remove(this.light, this.light.target); this.shed(); this.light.dispose(); }
 }

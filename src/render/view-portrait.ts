@@ -10,6 +10,7 @@ import { PeopleRenderer } from './people.ts';
 import { Shade } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
+import { snap } from './view-sheet.ts';
 import { wrap } from './view-batch.ts';
 import { barrierShape, buildingShape, propShape } from './view-objects.ts';
 import { fillLights, keyLight } from './view-light.ts';
@@ -31,7 +32,7 @@ export class Studio {
   constructor(private gl: THREE.WebGLRenderer) {
     this.sun = keyLight(this.scene, 512, 2); fillLights(this.scene); this.scene.add(this.holder);
     this.sun.position.set(-6, 8.5, 4.4); this.sun.shadow.camera.near = 0.5; this.sun.shadow.camera.far = 24;
-    this.shade.u.uClouds.value = 0; this.shade.u.uWind.value = 0; this.shade.u.uTime.value = 3; this.shade.u.uLamp.value.set(-0.8, 0.6);
+    this.shade.u.uWind.value = 0; this.shade.u.uTime.value = 3; this.shade.u.uLamp.value.set(-0.8, 0.6);
     this.shade.season({ startMonth: 6, tick: 300, climate: 'temperate' } as GameState);
   }
   take(kind: Kind, id: string, px = 128): string {
@@ -77,6 +78,7 @@ export class Studio {
     c.left = c.bottom = -half; c.right = c.top = half; c.near = 0.1; c.far = depth * 2 + 4; c.position.copy(at).addScaledVector(eye, depth + 2); c.up.set(0, 1, 0); c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld();
     const reach = Math.hypot(half * 1.42, depth), s = this.sun.shadow.camera, dir = p.set(-0.62, 0.86, 0.4).normalize(); s.left = s.bottom = -reach; s.right = s.top = reach; s.near = 0.1; s.far = reach * 2 + 1; s.updateProjectionMatrix(); this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(dir, reach + 0.5); this.sun.shadow.normalBias = reach * 0.012; this.sun.target.updateMatrixWorld();
     if (!this.target || this.target.width !== size) { this.target?.dispose(); this.target = new THREE.WebGLRenderTarget(size, size, { samples: 4, colorSpace: THREE.SRGBColorSpace, generateMipmaps: false }); this.bytes = new Uint8Array(size * size * 4); }
+    const land = [...this.blocks.values()].find(b => b.root.parent); if (land) { snap(c, size, size); land.ground.show(this.gl, c, size, size); }
     const gl = this.gl, was = gl.getClearColor(new THREE.Color()), alpha = gl.getClearAlpha(), old = gl.getRenderTarget();
     gl.setRenderTarget(this.target); gl.setClearColor(0, 0); gl.clear(); gl.render(this.scene, c); gl.readRenderTargetPixels(this.target, 0, 0, size, size, this.bytes); gl.setRenderTarget(old); gl.setClearColor(was, alpha);
     const cv = this.sheet ??= document.createElement('canvas'); if (cv.width !== size) cv.width = cv.height = size; const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return '';

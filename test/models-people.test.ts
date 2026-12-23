@@ -48,3 +48,16 @@ test('from further off everybody is one small figure, and people out of the pict
   run(eye(2), 1); assert.equal(inner(r).figures.count, 40); assert.equal(inner(r).crowd.n, 1, 'only the balloon is worth drawing apart'); assert.equal(r.pick(down(1, 4))?.type, 'guest', 'still there to be clicked');
   run(eye(0, 10.5), 2); assert.equal(inner(r).crowd.n, 20); assert.equal(r.pick(down(15, 4)), null); run(eye(0), 3); assert.equal(inner(r).crowd.n, 40); r.dispose(); assert.equal(scene.children.length, 0);
 });
+import { P, rest, walk } from '../src/render/people-pose.ts'; import { BODY } from '../src/render/people-parts.ts';
+test('people keep their feet where they put them, and when the clock runs too fast for that they run clear of the ground', () => {
+  type Legs = { x: number; phase: number; amp: number; duty: number; outfit: { size: number } }; const crowd = new PeopleRenderer(new THREE.Scene()) as unknown as { stride(b: Legs, v: number, dt: number): void };
+  for (const size of [1, 0.7]) for (const v of [1, 1.8, 2.5, 7.5, 20]) {
+    const b: Legs = { x: 0, phase: 0, amp: 0, duty: 0.5, outfit: { size } }; let slip = 0, planted = 0, most = 0, low = Infinity, was: { x: number; y: number }[] = [];
+    for (let i = 0; i < 600; i++) {
+      crowd.stride(b, v, 1 / 120); b.x += v / 120; if (i < 200) continue; rest(); walk(b.phase, b.amp, b.duty); const hip = BODY.hip - P.drop;
+      const feet = [[P.legL, P.kneeL], [P.legR, P.kneeR]].map(([a, k]) => ({ x: b.x + size * (BODY.thigh * Math.sin(a) + BODY.shin * Math.sin(a - k)), y: hip - BODY.thigh * Math.cos(a) - BODY.shin * Math.cos(a - k) }));
+      feet.forEach((f, q) => { low = Math.min(low, f.y); if (was.length && f.y < 0.0025 && was[q].y < 0.0025) { slip += Math.abs(f.x - was[q].x); planted++; } }); was = feet; most = Math.max(most, b.phase);
+    }
+    if (v <= 2.5) assert.ok(planted > 40 && slip / planted < (v / 120) * (v < 2 ? 0.33 : 0.22), `${size} at ${v}: slides ${((slip / planted / v) * 12000).toFixed(0)}% over ${planted}`); else assert.ok(low > 0.004, `${size} at ${v}: lowest ${low.toFixed(3)}`); assert.ok(low > -0.012, `${size} at ${v}: ${low.toFixed(3)} under ground`);
+  }
+});

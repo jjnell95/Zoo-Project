@@ -84,16 +84,17 @@ export class Pose {
   ears = 0; jaw = 0; tail = 0; coil = 0; wing = 0; fan = 0; trunk = 0; curl = 0;
   stamp = 0; lame = 0;                       // one forefoot working; one leg drawn up
   sat = 0;                                   // on its haunches: knees up beside the belly, forelegs straight under the shoulders
+  up = 0;                                    // drawing metres the body is raised so that nothing of it lies in the ground
   still = 0;                                 // damps the small movements of idling
   clear(): this {
     this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = 0;
-    this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = 0; return this;
+    this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = this.up = 0; return this;
   }
   /** Move a share k of the way to g. Face, hands and trunk are quicker than the body: they go by q. */
   toward(g: Pose, k: number, q: number): void {
     this.df += (g.df - this.df) * k; this.dh += (g.dh - this.dh) * k; this.rear += (g.rear - this.rear) * k; this.roll += (g.roll - this.roll) * k; this.foldF += (g.foldF - this.foldF) * k; this.foldH += (g.foldH - this.foldH) * k; this.limp += (g.limp - this.limp) * k;
     this.fx += (g.fx - this.fx) * k; this.hx += (g.hx - this.hx) * k; this.splay += (g.splay - this.splay) * k; this.n0 += (g.n0 - this.n0) * k; this.n1 += (g.n1 - this.n1) * k; this.n2 += (g.n2 - this.n2) * k; this.head += (g.head - this.head) * k; this.nyaw += (g.nyaw - this.nyaw) * k;
-    this.ears += (g.ears - this.ears) * k; this.tail += (g.tail - this.tail) * k; this.coil += (g.coil - this.coil) * k; this.wing += (g.wing - this.wing) * k; this.fan += (g.fan - this.fan) * k; this.lame += (g.lame - this.lame) * k; this.still += (g.still - this.still) * k; this.sat += (g.sat - this.sat) * k;
+    this.ears += (g.ears - this.ears) * k; this.tail += (g.tail - this.tail) * k; this.coil += (g.coil - this.coil) * k; this.wing += (g.wing - this.wing) * k; this.fan += (g.fan - this.fan) * k; this.lame += (g.lame - this.lame) * k; this.still += (g.still - this.still) * k; this.sat += (g.sat - this.sat) * k; this.up += (g.up - this.up) * k;
     this.reach += (g.reach - this.reach) * q; this.jaw += (g.jaw - this.jaw) * q; this.hyaw += (g.hyaw - this.hyaw) * q; this.curl += (g.curl - this.curl) * q; this.trunk += (g.trunk - this.trunk) * q; this.stamp += (g.stamp - this.stamp) * q;
   }
 }
@@ -151,8 +152,10 @@ export class Rig {
   readonly box = new THREE.Box3();           // standing, in drawing metres
   readonly down: { neck: number; head: number; df: number }; readonly rest: { neck: number; head: number };
   private readonly tailLow: Float32Array;    // steepest angle that keeps the tail out of the ground, by height of its root
+  readonly swing: number;                   // the longest stride its legs allow, where they work like oars
   readonly squat: number;                   // how much of the way to the ground the body goes when it lies down: a long foot bone keeps it a little off
   readonly float: number;                   // height of the water surface on the swimming body, above its feet
+  readonly beds = new Map<string, number>();  // for each way of lying or sitting, how far the drawn body would sink into the ground
   readonly joints: Joints;
   readonly light: number;                   // how light the coat is on the whole, 0 black .. 1 white
   constructor(readonly spec: RigSpec, readonly variant: Variant, geometry: Map<string, THREE.BufferGeometry>) {
@@ -178,9 +181,10 @@ export class Rig {
     this.tailLow = this.solveTail();
     for (const l of this.legs) this.measure(l);
     this.squat = this.legs.reduce((q, l) => (l.sprawl ? q : Math.min(q, (l.hip[1] - l.thick * 0.9) / this.belly, tall(l, this.legH) ? (l.hip[1] - l.ankle[1] * 1.25) / this.belly : 1)), 1);
+    this.swing = this.legs.reduce((q, l) => (l.sprawl ? Math.min(q, l.lowLen * 1.5 / GAITS.sprawl.duty) : q), Infinity);
     this.rest = this.solveRest();
     const w = this.plan.waterline; this.float = this.plan.swimPitch < -1 ? this.hipH[1] + (2 * w - 1) * this.halfW : this.belly + (this.back - this.belly) * w;
-    this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color; if (c) for (let i = 0; i < c.count; i += 3) { sum += Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n++; } } this.light = n ? sum / n : 0.5;
+    this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color, v = g.attributes.position; if (c) for (let i = 0; i < c.count; i += 3) { const ux = v.getX(i + 1) - v.getX(i), uy = v.getY(i + 1) - v.getY(i), uz = v.getZ(i + 1) - v.getZ(i), wx = v.getX(i + 2) - v.getX(i), wy = v.getY(i + 2) - v.getY(i), wz = v.getZ(i + 2) - v.getZ(i), a = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); sum += a * Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n += a; } } this.light = n ? sum / n : 0.5;
   }
   /** Lengths and angles the solver needs at every step, and how far the sole runs ahead of and behind the ankle's landing point, so a tilted foot can be lifted clear. */
   private measure(l: Leg): void {
@@ -351,16 +355,26 @@ function sit(g: Pose, r: Rig, c: Cue): void {
   }
 }
 
+/** How far a body at rest has to be raised so that thigh, shoulder or chin lie on the ground and not in it. Tried out once for each way of resting. */
+function bed(r: Rig, c: Cue, g: Pose): number {
+  const key = `${c.act}${c.act === 'sleep' ? Math.floor(c.style * r.plan.sleep.length) : ''}${c.seed > 0.5}`, have = r.beds.get(key); if (have !== undefined) return have;
+  const p = newPose(); p.toward(g, 1, 1); const m = animate(r, { ...c, t: 5, phase: 0, speed: 0, mv: 0, run: 0, slope: 0, bank: 0, droop: 0, p }).m; let low = 0;
+  r.geo.forEach((q, i) => { const v = q.attributes.position, o = i * 12; if (v) for (let k = 0; k < v.count; k++) low = Math.min(low, m[o + 4] * v.getX(k) + m[o + 5] * v.getY(k) + m[o + 6] * v.getZ(k) + m[o + 7]); });
+  const up = Math.max(0, -low - 0.004 * r.spec.len); r.beds.set(key, up); return up;
+}
 /** Ease the animal's posture toward what its act asks for. dt of Infinity snaps. */
 export function settle(r: Rig, c: Cue): void {
-  const g = posture(r, c), p = c.p, slow = c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
+  const g = posture(r, c); if (!r.plan.swimmer && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide')) g.up = bed(r, c, g);
+  const p = c.p, slow = c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);
 }
 
+/** How much longer than natural a step is drawn before the rest of the way is flown. */
+const FULL_REACH = 1.45;
 /** Stride length in drawing metres, for turning distance covered into stride position. */
 export function strideOf(r: Rig, run: number, speed: number, reach = 1): number {
-  const a = GAITS[r.plan.walk], b = GAITS[r.plan.run], full = mix(a.stride, b.stride, run) * r.legH * r.plan.stride;
+  const a = GAITS[r.plan.walk], b = GAITS[r.plan.run], full = Math.min(mix(a.stride, b.stride, run) * r.legH * r.plan.stride, r.swing);
   return full * clamp(speed / (full * 0.9), 0.45, 1) * reach;   // slow steps are short steps
 }
 
@@ -371,7 +385,7 @@ export const hurry = (r: Rig, speed: number): number => clamp((speed / strideOf(
 export function animate(r: Rig, c: Cue): Joints {
   const J = r.joints, L = r.plan, p = c.p, t = c.t, s = c.seed, A = GAITS[L.walk], B = GAITS[L.run], live = 1 - p.still, h = r.legH, H = c.phase * TAU;
   J.reset();
-  const bounce = mix(A.bounce, B.bounce, c.run) * c.mv * h, gp = mix(A.pitch, B.pitch, c.run) * c.mv, duty = mix(A.duty, B.duty, c.run);
+  const bounce = mix(A.bounce, B.bounce, c.run) * c.mv * h, gp = mix(A.pitch, B.pitch, c.run) * c.mv, duty = mix(A.duty, B.duty, c.run) / Math.max(1, c.reach / (r.swing < Infinity ? 1.1 : FULL_REACH));     // beyond the reach of its legs an animal covers ground in the air, and each foot is down for less of the stride
 
   /* body */
   const breath = Math.sin(t * (p.still > 0.5 ? 1.3 : 2.1) + s * 9) * (p.still > 0.5 ? 0.016 : 0.009);
@@ -386,7 +400,7 @@ export function animate(r: Rig, c: Cue): Joints {
   let ty = r.hipH[1] - dH + lift - Math.sin(gallop) * span * 0.5 + bx * sp + by * cp;
   if (r.legs.length > 2 || L.sit !== 'haunch') ty -= 0.025 * h * c.mv;     // moving legs are never quite straight
   const side = Math.abs(Math.sin(p.roll)); if (side > 0.25) ty = mix(ty, r.lieW + (at0[1] - r.mid) * Math.cos(p.roll), (side - 0.25) / 0.75);
-  J.ox[0] = r.hipH[0] + bx * cp - by * sp - at0[0]; J.oy[0] = ty - at0[1]; J.oz[0] = 0;
+  J.ox[0] = r.hipH[0] + bx * cp - by * sp - at0[0]; J.oy[0] = ty + p.up - at0[1]; J.oz[0] = 0;
   if (L.walk === 'waddle') { J.rx[0] += Math.sin(H) * 0.16 * c.mv * (1 - p.limp); J.oz[0] = -Math.sin(H) * 0.05 * h * c.mv; }
 
   /* neck and head */
@@ -524,7 +538,7 @@ const wrap = (a: number) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI)
 function sprawl(r: Rig, l: Leg, J: Joints, p: Pose, fx: number, fy: number, t: number): void {
   const reach = l.lowLen, thigh = l.upLen, s = l.side, low = (l.front ? p.df : p.dh) * (r.belly * 0.95);
   const lift = Math.asin(clamp((low + fy) / thigh, -0.9, 0.9)), back = l.front ? 1 : -1;
-  J.ry[l.upper] = s * clamp(Math.atan2(fx, reach), -0.9, 0.9) - J.ry[0] * 0.6 + (p.limp > 0 ? p.limp * -s * 0.9 : 0) + (l.front ? p.foldF : p.foldH) * s * back * 0.35;
+  J.ry[l.upper] = s * Math.asin(clamp((fx - l.hip[2] * Math.sin(J.ry[0])) / reach, -0.85, 0.85)) - J.ry[0] * (1 - p.limp * 0.4) + (p.limp > 0 ? p.limp * -s * 0.9 : 0) + (l.front ? p.foldF : p.foldH) * s * back * 0.35;
   J.rx[l.upper] = -s * lift; J.rx[l.lower] = s * lift * 0.92;
   if (p.limp > 0) { J.rz[l.lower] = p.limp * -0.9; J.ry[l.lower] = p.limp * 0.12 * Math.sin(t * 2 + s); }
 }

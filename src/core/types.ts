@@ -59,6 +59,7 @@ export interface PropDef extends Unlockable {
   height: number;        // world units, for rendering and sightlines. Over 1.0 blocks sight partly
   appeal: number;        // guest scenery value
   needs?: 'land' | 'water' | 'tank' | 'any';  // default land. 'any' = land or water
+  relic?: boolean;       // here before the zoo was: never for sale, free to clear, may stay as scenery. Listed in RELIC_IDS, not PROP_IDS
 }
 
 export type BuildingRole = 'entrance' | 'food' | 'drink' | 'restroom' | 'firstaid' | 'shop' | 'ride' | 'teach' | 'view' | 'rest' | 'bin' | 'light' | 'decor' | 'staff' | 'vet' | 'research' | 'paleo' | 'filter' | 'shelter' | 'enrich';
@@ -135,6 +136,7 @@ export interface ScenarioDef {
   only?: SpeciesId[];                    // species allowed (absent = all)
   noBarriers?: BarrierId[];              // barriers banned in this scenario
   needs?: string[];                      // scenario ids to finish first
+  view?: { x: number; y: number; span: number };   // where the camera opens. Absent = at the gate
   /** Lays out the starting zoo by issuing ordinary commands (cost-free) on a fresh sim. */
   setup?: (z: SetupKit) => void;
 }
@@ -146,11 +148,18 @@ export interface SetupKit {
   hill(cx: number, cy: number, r: number, level: number): void;
   path(x0: number, y0: number, x1: number, y1: number, p?: PathId, width?: number): void; // axis-aligned run
   fence(x: number, y: number, w: number, h: number, b: BarrierId): void; // rectangle perimeter
-  prop(p: PropId, x: number, y: number): void;
-  scatter(x: number, y: number, w: number, h: number, p: PropId[], perTile: number): void;
+  prop(p: PropId, x: number, y: number, rot?: Rot): void;   // with rot: squared up at full size, so walls and track join. 0 = along x
+  row(p: PropId, x0: number, y0: number, x1: number, y1: number, keep?: number): void;   // one to a tile in a straight line, end to end. keep: share left standing, default 1
+  scatter(x: number, y: number, w: number, h: number, p: PropId[], perTile: number, where?: (x: number, y: number) => boolean): void;
   building(b: BuildingId, x: number, y: number, rot?: Rot): void;
   animals(s: SpeciesId, x: number, y: number, males: number, females: number): void;
   staff(role: StaffRole, x: number, y: number): void;
+  clear(x: number, y: number, w: number, h: number): void;           // take out whatever grows or stands there
+  mold(x: number, y: number, w: number, h: number, level: (x: number, y: number, now: number) => number): void;   // set the height of every corner. Water, buildings and anything steeper than a slope can be stay out of it
+  paint(x: number, y: number, w: number, h: number, t: (x: number, y: number, level: number) => TerrainId | null): void;   // ground tile by tile, given the height of its middle
+  line(points: [number, number][], width: number, t: TerrainId): void;   // a stream, a dike or a farm track from point to point
+  next(x: number, y: number, w: number, h: number): void;            // the neighbor's land: in the picture, not in the deed
+  wear(x: number, y: number, w: number, h: number, fences: number, litter: number): void;   // years without a broom: condition left in the barriers 0..100, and trash on the walks 0..255
 }
 
 /* ------------------------------------------------------------------ live state (plain data, saved) */
@@ -231,6 +240,16 @@ export interface MonthStat { month: number; money: number; guests: number; ratin
 export interface Message { id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
 export type Ref = { type: 'animal' | 'exhibit' | 'building' | 'guest' | 'staff'; id: number };
 
+/** Something the post brought: an offer, or a dated request, that the player may take or leave. Never required to win. */
+export interface Letter {
+  id: number; kind: string; from: string; title: string; body: string;   // from: who signs it. body: two or three plain sentences
+  sent: number; expires: number;                   // ticks. An unanswered letter lapses at `expires`
+  yes: string; no: string; gain: string;           // the two answers, and what taking it brings and costs, in words
+  state: 'open' | 'taken' | 'done' | 'failed' | 'declined' | 'lapsed';
+  task?: { label: string; due: number; progress: number };   // for a request: what counts, by when (tick), and how far along 0..1
+  at?: { x: number; y: number }; ref?: Ref; data?: Record<string, number | string>;
+}
+
 export interface Expedition { id: number; site: string; endsAt: number }
 
 export interface GameState {
@@ -252,6 +271,7 @@ export interface GameState {
   counters: { guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
+  letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
 }
@@ -275,6 +295,7 @@ export type Command =
   | { type: 'assign'; staff: number; exhibits: number[] }
   | { type: 'moveStaff'; id: number; x: number; y: number }
   | { type: 'rename'; ref: Ref | 'zoo'; name: string }
+  | { type: 'answerLetter'; id: number; accept: boolean }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
   | { type: 'setOpen'; building: number; open: boolean }
@@ -299,6 +320,7 @@ export interface SimEvents {
   thought: { group: number; tone: -1 | 0 | 1; text: string };
   birth: { animal: number }; death: { animal: number; name: string; species: SpeciesId; cause: string; x: number; y: number };
   escape: { animal: number }; month: MonthStat; goal: { index: number }; outcome: { outcome: 'won' | 'lost' };
+  letter: { id: number; state: Letter['state'] };  // arrived, answered, finished or lapsed
   unlock: { node: string }; expedition: { site: string; found: Partial<Record<SpeciesId, number>> };
 }
 

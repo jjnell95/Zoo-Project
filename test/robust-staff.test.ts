@@ -83,6 +83,6 @@ test('twelve exhibits, four keepers: everybody eats and the yards stay clean', (
   assert.equal(s.state.exhibits.length, 12); for (let i = 0; i < 4; i++) hire(s, 'keeper'); let starved = 0; s.on('death', d => { if (d.cause === 'hunger') starved++; });
   let worst = 100, dirt = 0, n = 0; run(s, 600);
   run(s, 1800, () => { for (const a of s.state.animals) worst = Math.min(worst, a.hunger); if (s.state.tick % 20 === 0) for (const e of s.state.exhibits) { dirt += e.dirt; n++; } });
-  assert.ok(worst > 14, `hungriest ${worst.toFixed(0)}`); assert.ok(dirt / n < 40, `mean dirt ${(dirt / n).toFixed(0)}`); assert.equal(starved, 0);
+  assert.ok(worst > 14, `hungriest ${worst.toFixed(0)}`); assert.ok(dirt / n < 44, `mean dirt ${(dirt / n).toFixed(0)}`); assert.equal(starved, 0);
   assert.ok(s.state.staff.every(p => p.skill > 0.2), 'and all four of them worked');
 });

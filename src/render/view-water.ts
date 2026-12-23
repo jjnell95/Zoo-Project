@@ -45,7 +45,7 @@ ${GLSL_NOISE}
 varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
-  vec3 through = mix(uClear, uMurk, uDirt); float glow = mix(0.16, 0.62, uDirt), white = 0.0;
+  vec3 through = mix(uClear, uMurk, uDirt); float glow = mix(0.10, 0.62, uDirt), white = 0.0;
   if (vFace.x < 0.5) {
     vec2 p = vWorld.xz, r = vec2(p.x * 0.8 + p.y * 0.8, (p.x - p.y) * 2.1);
     float swell = nz0(p * 0.75 + vec2(uTime * 0.11, uTime * 0.07)).x * 0.6 + nz0(p * 1.9 - vec2(uTime * 0.1, 0.0)).y * 0.4 - 0.58, sf = max(fwidth(swell), 0.003);
@@ -69,7 +69,7 @@ const FAR_F = /* glsl */`
 precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
 void main(){ if (vFace.x < 0.5) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
-const CLEAR = { salt: raw(0.52, 0.83, 0.86), fresh: raw(0.61, 0.87, 0.81) }, MURK = raw(0.41, 0.44, 0.2);
+const CLEAR = { salt: raw(0.70, 0.90, 0.93), fresh: raw(0.74, 0.92, 0.87) }, MURK = raw(0.41, 0.44, 0.2);
 
 type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
 export interface Tank { key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }

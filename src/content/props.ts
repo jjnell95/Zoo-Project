@@ -1,6 +1,9 @@
 import type { PropId, PropDef, Biome } from '../core/types.ts';
+import type { RelicId } from './ids.ts';
 type K = PropDef['kind'];
 const p = (id: PropId, name: string, kind: K, cost: number, biomes: Biome[], size: 1 | 2, cover: number, shade: number, height: number, appeal: number, x: Partial<PropDef> = {}): PropDef => ({ id, name, kind, cost, biomes, size, cover, shade, height, appeal, ...x });
+/** Nobody sold it to the zoo and nobody will buy it back. */
+const relic = (id: RelicId, name: string, kind: K, biomes: Biome[], size: 1 | 2, cover: number, shade: number, height: number, appeal: number): PropDef => p(id, name, kind, 0, biomes, size, cover, shade, height, appeal, { relic: true });
 export const PROPS: Record<PropId, PropDef> = {
   acacia: p('acacia', 'Umbrella acacia', 'tree', 45, ['savanna'], 2, 0.3, 0.9, 1.5, 3),
   baobab: p('baobab', 'Baobab', 'tree', 110, ['savanna'], 2, 0.6, 0.6, 1.9, 5),
@@ -49,4 +52,24 @@ export const PROPS: Record<PropId, PropDef> = {
   flower_bed: p('flower_bed', 'Flower bed', 'garden', 14, ['garden'], 1, 0.05, 0, 0.2, 6),
   topiary: p('topiary', 'Topiary', 'garden', 38, ['garden'], 1, 0.3, 0.2, 0.9, 8),
   clipped_hedge: p('clipped_hedge', 'Clipped hedge', 'garden', 10, ['garden'], 1, 0.55, 0.1, 0.5, 3),
+  // Relics: what a place came with. Solid ones are down as rock, because an animal walks round them and can lie up behind them.
+  // Low ones do nothing at all to a yard. The rest hide, shade and please by the numbers here like any other plant.
+  hay_bale: relic('hay_bale', 'Hay bale', 'garden', ['prairie', 'savanna', 'temperate', 'garden'], 1, 0.3, 0.1, 0.4, 2),
+  field_gate: relic('field_gate', 'Field gate', 'garden', ['garden'], 2, 0, 0, 0.52, 3),
+  orchard_tree: relic('orchard_tree', 'Old apple tree', 'tree', ['temperate', 'prairie', 'garden'], 2, 0.4, 0.8, 1.15, 5),
+  fallen_wall: relic('fallen_wall', 'Dry stone wall', 'rock', ['temperate', 'alpine', 'boreal', 'garden'], 2, 0.35, 0.1, 0.36, 3),
+  dead_snag: relic('dead_snag', 'Dead snag', 'tree', ['boreal', 'wetland', 'temperate', 'coast', 'prairie', 'mesozoic'], 1, 0.08, 0.05, 1.5, 1),
+  rail_track: relic('rail_track', 'Old track', 'garden', ['garden'], 2, 0, 0, 0.09, -1),
+  boxcar: relic('boxcar', 'Boxcar', 'rock', ['garden'], 2, 0.8, 0.6, 0.96, 1),
+  water_tank: relic('water_tank', 'Railroad water tank', 'rock', ['garden'], 2, 0.4, 0.5, 1.9, 5),
+  street_tree: relic('street_tree', 'Street plane tree', 'tree', ['temperate', 'garden'], 2, 0.35, 1, 2.1, 6),
+  salt_pump: relic('salt_pump', 'Salt works pump', 'rock', ['coast', 'garden'], 2, 0.2, 0.1, 1.7, 5),
+  salt_heap: relic('salt_heap', 'Salt heap', 'rock', ['coast', 'garden'], 2, 0.3, 0.1, 0.62, 2),
+  dike_post: relic('dike_post', 'Dike piling', 'garden', ['coast', 'garden'], 1, 0, 0, 0.5, 1),
+  garden_wall: relic('garden_wall', 'Garden wall', 'rock', ['garden'], 2, 0.8, 0.3, 0.76, 4),
+  brick_gatepost: relic('brick_gatepost', 'Brick gatepost', 'rock', ['garden'], 2, 0.4, 0.1, 1.15, 5),
+  tar_seep: relic('tar_seep', 'Tar seep', 'garden', ['desert', 'garden'], 2, 0, 0, 0.14, 3),
+  dig_scaffold: relic('dig_scaffold', 'Dig scaffold', 'rock', ['garden'], 2, 0.4, 0.8, 1.1, 4),
+  survey_stake: relic('survey_stake', 'Survey stake', 'garden', ['garden'], 1, 0, 0, 0.55, 0),
+  hoodoo: relic('hoodoo', 'Hoodoo', 'rock', ['desert', 'prairie', 'mesozoic'], 2, 0.6, 0.4, 1.4, 6),
 };

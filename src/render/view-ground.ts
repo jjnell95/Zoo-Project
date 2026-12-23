@@ -1,11 +1,14 @@
-// The land: chunked soil and paths under one shader, the cut-away edge of the model, its tray and the tabletop.
+// The land: chunked soil and paths, the cut-away edge of the model, its tray and the tabletop. What the ground looks like is worked
+// out by one long shader, `PAINT`, which runs only when a square of view-sheet.ts is painted. What is drawn every frame is that paint under the light.
 import * as THREE from 'three';
 import type { Sim } from '../core/types.ts';
 import { TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Kit } from './kit.ts';
-import { Shade, patch, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
+import { Shade, patch, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
+import { GLSL_SHEET, Sheet } from './view-sheet.ts';
+import { shadowOnly } from './view-light.ts';
 import { APRON, CHUNK, PATH_RISE, STREET, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 // Which paper lies on top where two grounds meet.
@@ -37,8 +40,8 @@ Cell cellAt(vec2 p) {
 const PARS = /* glsl */`
 ${GLSL_TILES}
 uniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform vec3 uPathC[8]; uniform vec3 uPathE[8];
-uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform float uOverOn; uniform sampler2D uOver; uniform vec3 uField;
-flat varying ivec2 vKind; varying float vTone; varying float vAux;
+uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform vec3 uField;
+varying vec3 vWorld; flat varying ivec2 vKind; varying float vTone; varying float vAux;
 const float LAYER[14] = float[14](${TERRAIN_IDS.map(t => LAYER[t].toFixed(1)).join(', ')});
 float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
@@ -124,13 +127,11 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
   col = mix(col, vec3(0.16, 0.09, 0.06), (1.0 - smoothstep(0.006, 0.006 + fw, length(nail))) * near * 0.7);
   return mix(col, base * 0.36, ln(e, 0.007, fw) * 0.9);
 }
-float caustic(vec2 p){
-  float a = nz0(p * 1.5 + vec2(uTime * 0.16, uTime * 0.05)).x, b = nz0(p * 1.5 + vec2(7.0 - uTime * 0.12, uTime * 0.09)).y;
-  return 1.0 - smoothstep(0.02, 0.16, abs(a - b));
-}
 `;
 
-const COLOR = /* glsl */`
+const PAINT = /* glsl */`
+${GLSL_NOISE}${PARS}
+void main(){
 vec2 gp = vWorld.xz; float fw = max(length(vec2(fwidth(gp.x), fwidth(gp.y))) * 0.6, 1e-4);
 ivec2 gt = ivec2(clamp(floor(gp + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
 float inTank = 0.0; vec3 g;
@@ -145,13 +146,15 @@ if (vKind.x == 0) {
   // Grass and woods run into one another in tufts. Everything else is cut clean.
   bool soft = !isWater(id) && !isWater(id2) && id <= 5 && id2 <= 5; float ragged = soft ? c.m + (n2.w - 0.42) * 0.5 + (blades - 0.5) * 0.34 : c.m;
   float am = smoothstep(0.0, 1.0, 0.5 + 0.5 * ragged / max(fwidth(c.m) * 1.2, soft ? 0.11 : 0.002));
-  g = soil(id, gp, n1, n2, blades, litter, c, close, fw); if (id != id2 && am < 0.999) g = mix(soil(id2, gp, n1, n2, blades, litter, c, close, fw), g, am);
+  // A rim of sand round every pond. It belongs to the dry sheet, on whichever side of the cut a point falls, or the cut shows through it as a dotted line.
+  float rim = tankFloor ? 0.0 : 0.75 * cut(c.wet - 0.375, max(fwidth(c.wet), 0.004)); const vec3 SAND = vec3(0.80, 0.68, 0.46);
+  g = soil(id, gp, n1, n2, blades, litter, c, close, fw); if (!isWater(id)) g = mix(g, SAND, rim);
+  if (id != id2 && am < 0.999) { vec3 low = soil(id2, gp, n1, n2, blades, litter, c, close, fw); if (!isWater(id2)) low = mix(low, SAND, rim); g = mix(low, g, am); }
   // The upper sheet throws a thin shadow on the lower one.
   if (!tankFloor && uPlain < 0.5) {
     Cell u = cellAt(q + uLamp * 0.075); float up = LAYER[u.a] - LAYER[id];
-    if (up > 0.5 && !isWater(id) && !(soft && u.a <= 5)) g *= 1.0 - 0.17 * smoothstep(0.0, 0.06, u.m);
+    if (up > 0.5 && !isWater(id) && !(soft && u.a <= 5)) g *= 1.0 - 0.17 * (1.0 - rim) * smoothstep(0.0, 0.06, u.m);
     }
-  if (!tankFloor && !isWater(id)) g = mix(g, vec3(0.80, 0.68, 0.46), 0.75 * cut(c.wet - 0.375, max(fwidth(c.wet), 0.004)));  // a rim of sand round every pond
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.3) g = mix(g, fl.rgb, fl.a);
   if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + blades * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
@@ -161,36 +164,75 @@ if (vKind.x == 0) {
     g *= 1.0 - 0.13 * cut(th - s1, 0.02) * (1.0 - lie); g = mix(g, vec3(0.88, 0.92, 0.95) * (0.97 + 0.03 * n2.x), lie);
   }
   g *= vTone; inTank = tankFloor ? 1.0 : 0.0;
-} else if (vKind.x == 1) { g = mix(uTerA[vKind.y], uTerB[vKind.y], 0.5) * vTone; g = mix(g, vec3(0.86, 0.9, 0.93), uSnow * 0.45); }
-else if (vKind.x == 2) g = paving(vKind.y, gp, vAux, fw, uPathC[vKind.y]) * vTone;
+} else if (vKind.x == 2) g = paving(vKind.y, gp, vAux, fw, uPathC[vKind.y]) * vTone;
 else if (vKind.x == 3) { g = uPathE[vKind.y] * vTone; if (uSnow > 0.05) g = mix(g, vec3(0.88, 0.92, 0.95), cut(uSnow * 0.8 + 0.1 - nz(gp * 1.3).z, 0.03) * step(0.8, vTone)); }
-else if (vKind.x == 4) g = uTerB[vKind.y] * vTone;
 else if (vKind.x == 6) { g = uPathC[1] * vTone * (0.96 + 0.06 * nz(vec2(gp.x * 0.35, gp.y * 3.0)).x + 0.07 * hash1(floor(gp / 0.05)) * (1.0 - smoothstep(0.02, 0.06, fw))); g = mix(g, vec3(0.80, 0.83, 0.86), uSnow * 0.35); }
-else if (vKind.x == 7) g = mix(uTerB[vKind.y] * 0.80, vec3(0.94, 0.98, 0.97), 0.30 * smoothstep(0.69, 0.71, nz0(vec2(gp.x * 0.8 + gp.y * 0.8 + uTime * 0.11, (gp.x - gp.y) * 2.1)).z * 0.6 + nz0(vec2(gp.x + gp.y, (gp.x - gp.y) * 2.6) * 1.7).y * 0.4));
+else if (vKind.x == 7) g = uTerB[vKind.y] * 0.80;
 else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor(b.y), 2.0) * 0.5; vec2 e = min(fract(b), 1.0 - fract(b)) * vec2(0.32, 0.16); g = vec3(0.50, 0.46, 0.40) * vTone * (0.9 + 0.2 * hash1(floor(b))) * (1.0 - 0.3 * ln(min(e.x, e.y), 0.006, fw)); }
 bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);      // land the zoo does not own is a little faded
-if (inTank > 0.5) g = mix(g * vec3(0.80, 1.0, 1.0), vec3(0.20, 0.62, 0.60) * (0.35 + dot(g, vec3(0.3, 0.6, 0.1)) * 1.7), 0.34);
-if (uOverOn > 0.0 && own) { float l = dot(g, vec3(0.3, 0.6, 0.1)); g = mix(g, vec3(l * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = texture2D(uOver, gp / uSize); g = mix(g, o.rgb, o.a * uOverOn); }
-if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); g = mix(g, vec3(0.024, 0.011, 0.033), (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw))); }
-diffuseColor.rgb = g;
+if (inTank > 0.5) g = mix(g * vec3(0.62, 0.92, 0.94), vec3(0.10, 0.46, 0.50) * (0.35 + dot(g, vec3(0.3, 0.6, 0.1)) * 1.5), 0.52);
+float line = 0.0; if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); line = (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw)); }
+if (inTank > 0.5) g = mix(g, vec3(0.024, 0.011, 0.033), line);
+gl_FragColor = vec4(g, inTank > 0.5 ? 1.0 : vKind.x == 7 ? 0.5 : line);
+}
 `;
 
+const KIND = /* glsl */`
+attribute vec4 aMat;
+#define KIND ivec2(aMat.xy + 0.5)
+#define TONE (aMat.z / 128.0)
+`;
+const PAINT_V = /* glsl */`
+${KIND} varying vec3 vWorld; flat varying ivec2 vKind; varying float vTone; varying float vAux;
+void main(){ vKind = KIND; vTone = TONE; vAux = aMat.w / 255.0; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
+`;
+// Tufts and stones stand up from the ground and the wind moves them, so their colour comes with them. Everything else reads the sheet.
 const VERT_PARS = /* glsl */`
-${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}
-attribute vec4 aMat; flat varying ivec2 vKind; varying float vTone; varying float vAux;
+${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}${KIND}
+uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn;
 `;
 const VERT = /* glsl */`
-vKind = ivec2(aMat.xy + 0.5); vTone = aMat.z / 128.0; vAux = aMat.w / 255.0;
-if (vKind.x == 1) { float ph = position.x * 1.7 + position.z * 2.3; transformed.x += vAux * uWind * sin(uTime * 1.7 + ph) * 0.02; transformed.z += vAux * uWind * cos(uTime * 1.3 + ph) * 0.013; }
+vOwn = vec4(0.0);
+if (KIND.x == 1 || KIND.x == 4) {
+  bool blade = KIND.x == 1; vec3 c = (blade ? mix(uTerA[KIND.y], uTerB[KIND.y], 0.5) : uTerB[KIND.y]) * TONE; vec2 p = position.xz;
+  if (blade) { float ph = p.x * 1.7 + p.y * 2.3, bend = aMat.w / 255.0 * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45); }
+  bool mine = (int(texelFetch(uTiles, ivec2(clamp(floor(p + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0; if (!mine) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);
+  if (uOverOn > 0.0 && mine) { c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = textureLod(uOver, p / uSize, 0.0); c = mix(c, o.rgb, o.a * uOverOn); }
+  vOwn = vec4(c, 1.0); if (blade) vNormal = normalMatrix * vec3(0.0, 1.0, 0.0);
+}
+`;
+const LIGHT_PARS = /* glsl */`
+${GLSL_SHEET} varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
+#ifdef TANKS
+float caustic(vec2 p){
+  float a = nz0(p * 1.5 + vec2(uTime * 0.16, uTime * 0.05)).x, b = nz0(p * 1.5 + vec2(7.0 - uTime * 0.12, uTime * 0.09)).y;
+  return 1.0 - smoothstep(0.02, 0.16, abs(a - b));
+}
+#endif
+`;
+const LIT = /* glsl */`
+vec4 paint = vOwn.a > 0.5 ? vec4(vOwn.rgb, 0.0) : sheetAt();
+#ifdef SEA
+  { vec2 p = vWorld.xz; paint.rgb = mix(paint.rgb, vec3(0.94, 0.98, 0.97), step(abs(paint.a - 0.5), 0.02) * 0.30 * smoothstep(0.69, 0.71, nz0(vec2(p.x * 0.8 + p.y * 0.8 + uTime * 0.11, (p.x - p.y) * 2.1)).z * 0.6 + nz0(vec2(p.x + p.y, (p.x - p.y) * 2.6) * 1.7).y * 0.4)); }
+#endif
+// An overlay moves by the second, so it is laid over the paint and never kept in it. Lines of the grid go on top: the sheet says how dark in its alpha.
+if (uOverOn > 0.0 && vOwn.a < 0.5 && (int(texelFetch(uTiles, ivec2(clamp(floor(vWorld.xz + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0) {
+  vec4 o = texture2D(uOver, vWorld.xz / uSize); paint.rgb = mix(mix(paint.rgb, vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1)) * 0.75 + 0.16), 0.6 * uOverOn), o.rgb, o.a * uOverOn);
+}
+if (paint.a < 0.36) paint.rgb = mix(paint.rgb, vec3(0.024, 0.011, 0.033), paint.a);
+diffuseColor.rgb = paint.rgb;
 `;
 
 // Boards the model is built up from, top to bottom.
 const BOARDS = ['#E0C295', '#CB9767', '#AE7A56', '#93664B', '#7D6154'];
 const MARGIN = 0.62;
+/** Everything solid is drawn before the ground, and the ground before the table, so that no light is worked out for land that is hidden. */
+export const UNDER = { ground: 1, table: 2 } as const;
 
 export class Ground {
   readonly u = { uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
-  readonly material: THREE.MeshLambertMaterial;
+  /** What is drawn: the sheet under the light. `paint` works out what goes on the sheet. */
+  readonly material: THREE.MeshLambertMaterial; private readonly paint: THREE.ShaderMaterial; private readonly depth = shadowOnly('solid'); readonly sheet = new Sheet();
   readonly over: Uint8Array;
   readonly baseY: number;
   relief: Relief;
@@ -216,25 +258,37 @@ export class Ground {
     this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter, A); this.u.uPad.value = A; this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
     this.u.uField.value = shade.field;
     this.material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), shade, {
-      key: 'ground', uniforms: this.u, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: PARS, color: COLOR,
-      normal: 'if (vKind.x == 1) normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);',
-      light: 'if (inTank > 0.5) reflectedLight.directDiffuse *= 0.86 + 0.75 * caustic(vWorld.xz);',
+      key: 'ground', uniforms: { ...this.u, ...this.sheet.u }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
+      normal: 'if (normal.z < 0.0) normal = -normal;',             // a face that is seen faces the eye, blades of grass from behind included
+      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= 0.86 + 0.75 * caustic(vWorld.xz);\n#endif',
     });
+    this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
     this.plain = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'plain', indoors: true });
     this.baseY = levelY(Math.min(commonLevel(w), minLevel(w.heights) + 1)) - (sample ? 0.62 : 1.55);
     for (let i = 0; i < this.cw * this.ch; i++) { this.chunks.push(null); this.dirty.add(i); }
     this.scene.add(this.group);
-    this.tray = new THREE.Mesh(trayGeometry(w.w + A * 2, w.h + A * 2), this.plain); this.tray.position.set(w.w / 2, this.baseY, w.h / 2); this.tray.castShadow = this.tray.receiveShadow = true;
+    this.tray = new THREE.Mesh(trayGeometry(w.w + A * 2, w.h + A * 2), this.plain); this.tray.position.set(w.w / 2, this.baseY, w.h / 2); this.tray.castShadow = this.tray.receiveShadow = true; this.tray.customDepthMaterial = this.depth; this.tray.renderOrder = UNDER.ground;
     this.tableMat = patch(new THREE.MeshLambertMaterial({ color: '#ffffff' }), shade, {
       key: 'table', indoors: true, uniforms: { uField: this.u.uField, uHalf: { value: new THREE.Vector2(w.w / 2 + A + MARGIN, w.h / 2 + A + MARGIN) }, uMid: { value: new THREE.Vector2(w.w / 2, w.h / 2) } },
       fragmentPars: 'uniform vec3 uField; uniform vec2 uHalf; uniform vec2 uMid; float boxD(vec2 p){ vec2 d = abs(p) - uHalf; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }',
       color: 'vec2 tp = vWorld.xz - uMid; float td = boxD(tp); diffuseColor.rgb = uField * (1.0 - 0.3 * exp(-max(td, 0.0) * 1.1) - 0.13 * exp(-max(td, 0.0) * 0.16)) * (1.0 + 0.05 * exp(-max(td - 4.0, 0.0) * 0.02));',
     });
-    this.table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), this.tableMat); this.table.position.set(w.w / 2, this.baseY - 0.62, w.h / 2); this.table.receiveShadow = true;
+    this.table = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), this.tableMat); this.table.position.set(w.w / 2, this.baseY - 0.62, w.h / 2); this.table.receiveShadow = true; this.table.renderOrder = UNDER.table;
     if (!sample) this.group.add(this.tray, this.table);
     this.readTiles(sim);
   }
 
+  /** Have a piece of land painted on the sheet: the first `count` corners of its shape. */
+  lay(m: THREE.Mesh, count: () => number): void { m.renderOrder = UNDER.ground; this.sheet.add(m, this.paint, count); }
+  /** Light on tank floors and glints on open sea cost something on every pixel, so they are only compiled in once a zoo has them. */
+  private know(what: 'TANKS' | 'SEA'): void { const m = this.material, d = m.defines ??= {}; if (what in d) return; d[what] = ''; m.needsUpdate = true; }
+  /** Get the picture of the ground up to date for this camera. Before every frame. */
+  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1): void {
+    const u = this.u, s = this.seen; if (s.grid !== u.uGrid.value || s.plain !== this.shade.u.uPlain.value) { s.grid = u.uGrid.value; s.plain = this.shade.u.uPlain.value; this.sheet.redo(); }
+    const soft = this.shade.stamp + u.uTiles.value!.version; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
+    this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt);
+  }
+  private readonly seen = { grid: 0, plain: 0, soft: -1 };
   /** Where the sole of a boot comes to rest: on the slab, on the soil, at the bottom of a ditch, or wading to the hip. */
   footing(x: number, y: number): number {
     const r = this.relief, w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(y))), t = ty * w.w + tx, level = groundY(w, x, y); if (w.path[t]) return level + PATH_RISE; if (r.tank[t]) return level;
@@ -246,12 +300,14 @@ export class Ground {
     r.world = w; r.exhibitAt = sim.d.exhibitAt; r.built = sim.d.buildingAt; r.tank.fill(0);
     for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = 1; } }
     const shore = shoreDistance(r), kept = this.kept(w, r.built, r.exhibitAt);
-    const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; } }
+    const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); this.sea = false; for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; if (WATER_ID[t[k]]) this.sea = true; } }
     for (let i = 0; i < n; i++) {
       const ex = r.exhibitAt[i], k = (((i / w.w | 0) + A) * row + (i % w.w) + A) * 4; t[k] = w.terrain[i]; t[k + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0) | (kept[i] << 3);
       t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.min(255, (dirt.get(ex) ?? 0) * 2.55) : 0;
     }
-    this.u.uTiles.value!.needsUpdate = true;
+    const rim = new Int32Array(TERRAIN_IDS.length); for (let i = 0; i < n; i++) { const x = i % w.w, y = (i / w.w) | 0; if (!x || !y || x === w.w - 1 || y === w.h - 1) rim[w.terrain[i]]++; } this.edge = rim.indexOf(Math.max(...rim));
+    if (tanks.size) this.know('TANKS'); if (this.sea) this.know('SEA');
+    let sum = 0; for (let i = 0; i < t.length; i++) sum = (Math.imul(sum, 31) + t[i]) | 0; if (sum !== this.tileSum) { this.tileSum = sum; this.u.uTiles.value!.needsUpdate = true; }
   }
   /** 0..7 how well the grass is kept: mown for a few tiles round walks and buildings, let go beyond, and never cut inside a yard. */
   private kept(w: Sim['state']['world'], built: Int32Array, yard: Int32Array): Uint8Array {
@@ -276,6 +332,7 @@ export class Ground {
   /** Rebuild what changed. Returns true when anything did. */
   update(): boolean {
     if (!this.dirty.size && !this.rimDirty) return false;
+    if (this.dirty.size) this.sheet.redo();
     for (const i of this.dirty) this.rebuild(i);
     this.dirty.clear();
     if (this.rimDirty) { this.rimDirty = false; this.buildRim(); }
@@ -288,11 +345,13 @@ export class Ground {
     g.setAttribute('aMat', new THREE.BufferAttribute(t.mat.slice(0, t.n * 4), 4));
     const cx = (i % this.cw + 0.5) * CHUNK, cy = (((i / this.cw) | 0) + 0.5) * CHUNK; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 2, cy), CHUNK * 0.72 + 2);
     let m = this.chunks[i];
-    if (m) { m.geometry.dispose(); m.geometry = g; } else { m = this.chunks[i] = new THREE.Mesh(g, this.material); m.receiveShadow = true; this.group.add(m); }
+    if (m) { m.geometry.dispose(); m.geometry = g; } else { m = this.chunks[i] = new THREE.Mesh(g, this.material); m.receiveShadow = true; m.customDepthMaterial = this.depth; this.group.add(m); this.lay(m, () => this.ranges[i][1]); }
     m.castShadow = this.uneven(i);
     // Tufts are left out from further off, and only the soil can throw a shadow worth having.
-    const { soil, hard, n } = t, range = this.ranges[i] = [soil, hard, n]; m.onBeforeShadow = () => m.geometry.setDrawRange(0, range[0]); m.onAfterShadow = () => m.geometry.setDrawRange(0, range[this.level ? 1 : 2]); m.geometry.setDrawRange(0, range[this.level ? 1 : 2]);
+    const { soil, hard, n } = t, range: [number, number, number] = [soil, hard, n]; this.ranges[i] = range; m.onBeforeShadow = () => m.geometry.setDrawRange(0, range[0]); m.onAfterShadow = () => m.geometry.setDrawRange(0, range[this.level ? 1 : 2]); m.geometry.setDrawRange(0, range[this.level ? 1 : 2]);
   }
+  /** The commonest ground along the rim of the map, `sea` whether open water lies beyond it. */
+  private edge = 0; private sea = false; private tileSum = NaN;
   private level = 0; private readonly ranges: [number, number, number][] = [];
   /** Draw as much of the ground as the distance deserves. */
   detail(plain: boolean): void { const level = plain ? 1 : 0; if (level === this.level) return; this.level = level; this.chunks.forEach((m, i) => m?.geometry.setDrawRange(0, this.ranges[i][level ? 1 : 2])); }
@@ -342,14 +401,14 @@ export class Ground {
       }
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
-    if (this.rim) { this.rim.geometry.dispose(); this.rim.geometry = g; } else { this.rim = new THREE.Mesh(g, this.plain); this.rim.receiveShadow = true; this.group.add(this.rim); }
+    if (this.rim) { this.rim.geometry.dispose(); this.rim.geometry = g; } else { this.rim = new THREE.Mesh(g, this.plain); this.rim.receiveShadow = true; this.rim.renderOrder = UNDER.ground; this.group.add(this.rim); }
   }
 
   dispose(): void {
     this.scene.remove(this.group);
     for (const m of this.chunks) m?.geometry.dispose();
     this.rim?.geometry.dispose(); this.tray.geometry.dispose(); this.table.geometry.dispose();
-    this.material.dispose(); this.plain.dispose(); this.tableMat.dispose(); this.u.uTiles.value!.dispose(); this.u.uOver.value!.dispose();
+    this.sheet.dispose(); this.material.dispose(); this.paint.dispose(); this.depth.dispose(); this.plain.dispose(); this.tableMat.dispose(); this.u.uTiles.value!.dispose(); this.u.uOver.value!.dispose();
   }
 }
 

@@ -10,6 +10,7 @@ import { maskFor, standable } from './animal-nav.ts';
 import { manyOf, oneOf } from './animal-names.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
+import { answer, noteYoung } from './letters.ts';
 import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
 import { clearFallen } from './ruins.ts';
 import { begin, commit, putBuilding, putProps, setByte, settle, takeBuildings, takeProps } from './sim-edit.ts';
@@ -138,6 +139,24 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
 }
 const needs = (c: SimCore, node: string) => `Needs research: ${c.nodes.get(node)?.name ?? node}.`;
 
+/** Plants and sections of fence that are paid for already. A plan counts on them, and only building it takes them out. */
+class Shed {
+  private used = new Map<string, number>();
+  constructor(private c: SimCore) {}
+  take(id: string): boolean {
+    const used = this.used.get(id) ?? 0;
+    if (this.c.free || used >= (this.c.state.post?.shed[id] ?? 0)) return false;
+    this.used.set(id, used + 1);
+    return true;
+  }
+  clear(ed: Edit): void {
+    const shed = this.c.state.post?.shed, { used } = this;
+    if (!shed || !used.size) return;
+    for (const [id, n] of used) { shed[id] -= n; if (shed[id] <= 0) delete shed[id]; }
+    ed.log.push(() => { for (const [id, n] of used) shed[id] = (shed[id] ?? 0) + n; });
+  }
+}
+
 /* ------------------------------------------------------------------ barriers */
 function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Plan {
   const w = c.state.world, def = cmd.barrier === null ? null : entry(BARRIERS, cmd.barrier), code = cmd.barrier === null ? 0 : BARRIER_IDS.indexOf(cmd.barrier) + 1;
@@ -157,14 +176,15 @@ function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Pl
   if (!s.good.length) return no(s.why || (def ? `That is ${lower(def.name)} already.` : 'No barrier there.'), s.bad);
   const wet = def?.tank ? drowners(c, s.good, code) : null;
   if (wet) return no(`That would flood ${wet.ex.name} with the ${manyOf(SPECIES[wet.a.species])} still in it. Move them out first.`, s.good);
+  const shed = new Shed(c);
   let cost = 0;
   for (const e of s.good) {
     if (!def) cost -= (barrierAt(w, e)?.cost ?? 0) * REFUND;
     // Drawing over a worn section of the same kind mends it for the share that is gone.
-    else cost += w.barrier[e] === code ? def.cost * (1 - w.barrierCond[e] / 100) : def.cost;
+    else cost += w.barrier[e] === code ? def.cost * (1 - w.barrierCond[e] / 100) : shed.take(def.id) ? 0 : def.cost;
   }
   return { ok: true, cost: cents(cost) || 0, ...s.rest, at: edgeMid(w, s.good[s.good.length >> 1]), build: ed => {
-    clearFallen(c, s.good);
+    clearFallen(c, s.good); shed.clear(ed);
     for (const e of s.good) {
       ed.touched.edges.add(e);
       setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, def ? 100 : 0);
@@ -194,7 +214,7 @@ function rooted(c: SimCore, def: typeof PROPS[keyof typeof PROPS], t: number): s
   return null;
 }
 function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
-  const w = c.state.world, plots = new Map<number, number>(), bad = new Set<number>(), found: Omit<Prop, 'id'>[] = [];
+  const w = c.state.world, plots = new Map<number, number>(), bad = new Set<number>(), found: Omit<Prop, 'id'>[] = [], shed = new Shed(c);
   let why = '', cost = 0;
   /** Quarter cells in use, one bit each. */
   const plot = (t: number) => {
@@ -206,6 +226,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
     const def = entry(PROPS, it.def);
     if (!def) return no('There is no such plant.');
     if (!c.unlocked(def)) return no(needs(c, def.research!));
+    if (def.relic && !c.free) return no('Nobody sells those any more.');
     const t = real(it.x, it.y) ? tileOf(w, it) : -1;
     let stop = t < 0 ? OUTSIDE : rooted(c, def, t);
     if (!stop) {
@@ -224,7 +245,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
           def: def.id, x: def.size === 2 ? x + 0.5 : x + 0.25 + 0.5 * (k & 1), y: def.size === 2 ? y + 0.5 : y + 0.25 + 0.5 * (k >> 1),
           rot: Math.floor(hash2(seed, 1, c.state.seed) * 628) / 100, scale: Math.round(85 + hash2(seed, 2, c.state.seed) * 30) / 100,
         });
-        cost += def.cost;
+        cost += shed.take(def.id) ? 0 : def.cost;
       }
     }
     if (stop) { why ||= stop; if (t >= 0) bad.add(t); }
@@ -232,7 +253,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
   if (!found.length) return no(why || 'Nothing to plant.', [...bad]);
   return { ok: true, cost, ...(why ? { reason: why, bad: [...bad] } : {}), at: found[0], build: ed => {
     const made = found.map((p): Prop => ({ id: c.id(), ...p }));
-    putProps(c, ed, made);
+    putProps(c, ed, made); shed.clear(ed);
     return made.map(p => p.id);
   } };
 }
@@ -397,7 +418,7 @@ function planTransfer(c: SimCore, id: number): Plan {
   const { fee, points, sent } = transferValue(c, a);
   const reason = sent >= RECENT ? `Partners have had ${sent} ${manyOf(SPECIES[a.species])} from you in a year and pay less for each one more.` : undefined;
   return { ok: true, cost: -cents(fee), key: 'transfers', reason, at: { x: a.x, y: a.y }, act: () => {
-    c.state.conservation += points; c.state.counters.transfers++; noteTransfer(c, a.species);
+    c.state.conservation += points; c.state.counters.transfers++; noteTransfer(c, a.species); noteYoung(c, a);
     c.say('good', `${a.name} the ${oneOf(SPECIES[a.species])} has left for a partner zoo${points > 0 ? `, worth ${Math.round(points)} conservation points` : ''}.`, { x: a.x, y: a.y });
     removeAnimal(c, a.id);
   } };
@@ -524,6 +545,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'moveAnimal': return planMove(c, cmd);
     case 'transferAnimal': return planTransfer(c, cmd.id);
     case 'expedition': return planExpedition(c, cmd.site);
+    case 'answerLetter': { const deal = answer(c, cmd.id, cmd.accept === true); return typeof deal === 'string' ? no(deal) : { ok: true, ...deal }; }
     default: return planOffice(c, cmd);
   }
 }

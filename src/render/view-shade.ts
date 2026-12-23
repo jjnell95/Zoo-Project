@@ -84,18 +84,26 @@ const TURN: Partial<Record<string, Turn>> = {
 /** The plain field of colour the model stands on. */
 const FIELD: Record<Season, string> = { winter: '#C9D6DE', spring: '#CFE2D2', summer: '#BFE3EA', autumn: '#EBD7B2' };
 const MAX_T = 16, MAX_P = 8;
+/** Numbers that make up the look of the land on a day: two colours per ground, the field, snow, the season mix. */
+const LOOK = MAX_T * 6 + 8;
+/** Dots along each side of the picture of the sky. */
+const SKY = 64;
 const lin = (h: string) => new THREE.Color(h);
 
 export class Shade {
   readonly u = {
     uTime: { value: 0 }, uWind: { value: 1 }, uNoise: { value: null as THREE.Texture | null },
-    uClouds: { value: 0.16 }, uMonthMix: { value: new THREE.Vector4() },        // winter spring summer autumn
+    uSky: { value: null as THREE.DataTexture | null }, uSkyAt: { value: new THREE.Vector4(0, 0, 0.5, 0.5) }, uMonthMix: { value: new THREE.Vector4() },        // winter spring summer autumn
     uLamp: { value: new THREE.Vector2(-1, 0) },                                // horizontal direction toward the key light
     uTerA: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) }, uTerB: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) },
     uPathC: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) }, uPathE: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) },
     uSnow: { value: 0 }, uPlain: { value: 0 }, uWear: { value: 0 },                                  // uWear 1 = barrier condition overlay
   };
   readonly field = new THREE.Color();
+  /** How deep the shade of a cloud is. */
+  clouds = 0.16; private readonly sky = new Uint8Array(SKY * SKY).fill(255); private skyClock = Infinity; private skyFrom = [0, 0, 0, 0];
+  /** Goes up whenever the land has changed colour by enough to see. */
+  stamp = 0; private readonly shown = new Float32Array(LOOK * 2);
   private last = -1; private lastClimate = '';
   private readonly baseA = TERRAIN_IDS.map(t => lin(TERRAIN[t].color)); private readonly baseB = TERRAIN_IDS.map(t => lin(TERRAIN[t].colorB));
   private readonly turns = TERRAIN_IDS.map(t => SEASONS.map(s => { const x = TURN[t]?.[s]; return x ? { c: lin(x[0]), k: x[1] } : null; }));
@@ -104,10 +112,19 @@ export class Shade {
   constructor() {
     const t = new THREE.DataTexture(noiseBytes(), N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     this.u.uNoise.value = t;
+    const y = this.u.uSky.value = new THREE.DataTexture(this.sky, SKY, SKY, THREE.RedFormat); y.magFilter = y.minFilter = THREE.LinearFilter; y.needsUpdate = true;
     const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F' };
     PATH_IDS.forEach((p, i) => { this.u.uPathC.value[i].copy(lin(PATHS[p].color)); this.u.uPathE.value[i].copy(lin(edge[p])); });
   }
 
+  /** The sky reaches from tile (x,y) over w by h tiles. */
+  under(x: number, y: number, w: number, h: number): void { this.skyFrom = [x, y, w, h]; this.skyClock = Infinity; const kx = 1 / w, ky = 1 / h; this.u.uSkyAt.value.set(kx * (SKY - 1) / SKY, ky * (SKY - 1) / SKY, -x * kx * (SKY - 1) / SKY + 0.5 / SKY, -y * ky * (SKY - 1) / SKY + 0.5 / SKY); }
+  /** Let the clouds move on. They take four seconds to cross a tile, so a new picture every so often is plenty. */
+  drift(dt: number): void {
+    if ((this.skyClock += dt) < 0.1) return; this.skyClock = 0; const [x0, y0, w, h] = this.skyFrom, t = this.u.uTime.value, d = this.sky, k = 0.045, ox = t * 0.011, oy = t * 0.006;
+    for (let j = 0; j < SKY; j++) for (let i = 0; i < SKY; i++) { const x = (x0 + (i / (SKY - 1)) * w) * k + ox, y = (y0 + (j / (SKY - 1)) * h) * k + oy, n = noiseAt(x, y, 0) * 0.62 + noiseAt(x * 2.3 + 9, y * 2.3 + 9, 1) * 0.38; d[j * SKY + i] = 255 * (1 - this.clouds * 2 * smooth(0.5, 0.66, n)) + 0.5; }
+    this.u.uSky.value!.needsUpdate = true;
+  }
   /** Recolour the land for the date. Cheap, and skipped until the date has moved a visible amount. */
   season(s: GameState): void {
     const m = monthFloat(s);
@@ -122,19 +139,31 @@ export class Shade {
     this.u.uMonthMix.value.set(ws[0] * k, ws[1] * k, 1 - Math.min(1, (ws[0] + ws[1] + ws[3]) * k), ws[3] * k);
     this.field.setRGB(0, 0, 0); for (let q = 0; q < 4; q++) { this.field.r += this.fields[q].r * ws[q]; this.field.g += this.fields[q].g * ws[q]; this.field.b += this.fields[q].b * ws[q]; }
     if (k < 0.6) this.field.lerp(this.fields[s.climate === 'arid' ? 3 : 2], 1 - k);
+    let n = 0, far = 0; const was = this.shown, see = (v: number) => { const r = Math.sqrt(Math.max(0, v)); far = Math.max(far, Math.abs(r - was[n])); was[n + LOOK] = r; n++; };
+    for (const l of [this.u.uTerA.value, this.u.uTerB.value]) for (const c of l) { see(c.r); see(c.g); see(c.b); } see(this.field.r); see(this.field.g); see(this.field.b); see(this.u.uSnow.value ** 2); this.u.uMonthMix.value.toArray().forEach(v => see((v * 0.4) ** 2));
+    if (far > 0.0035) { this.stamp++; was.copyWithin(0, LOOK, LOOK + n); }
   }
-  dispose(): void { this.u.uNoise.value?.dispose(); }
+  dispose(): void { this.u.uNoise.value?.dispose(); this.u.uSky.value?.dispose(); }
 }
 
 /* ------------------------------------------------------------------ material patching */
-/** Drifting cloud shade: a multiplier on the key light only. */
+/** Drifting cloud shade: a multiplier on the key light only, read from one small picture of the sky that `Shade.drift` keeps. */
 export const GLSL_CLOUD = /* glsl */`
-uniform float uTime; uniform float uClouds;
-float cloudShade(vec2 p){
-  vec2 q = p * 0.045 + vec2(uTime * 0.011, uTime * 0.006);
-  float n = nz0(q).x * 0.62 + nz0(q * 2.3 + 9.0).y * 0.38;
-  return 1.0 - uClouds * 2.0 * smoothstep(0.5, 0.66, n);
+uniform float uTime; uniform sampler2D uSky; uniform vec4 uSkyAt;
+`;
+/** The soft edge of a lamp shadow: four filtered looks at the corners of a square that is turned a little, so that along the map's own axes they fall
+ *  at four even steps. The edge comes out as smooth as from a dozen looks, with no grain and nothing to work out per pixel. */
+const SOFT = /* glsl */`
+#define getShadow slowShadow
+#include <shadowmap_pars_fragment>
+#undef getShadow
+#if defined(USE_SHADOWMAP) && defined(SHADOWMAP_TYPE_PCF)
+float getShadow(sampler2DShadow map, vec2 size, float strength, float bias, float radius, vec4 at){
+  if (radius < 0.0) return 1.0;                  // the lamp throws none just now
+  vec2 r = vec2(0.6, 0.2) * radius / size.x, off = abs(at.xy - 0.5); float z = at.z + bias;
+  return max(off.x, off.y) > 0.5 ? 1.0 : (texture(map, vec3(at.xy + r, z)) + texture(map, vec3(at.x - r.y, at.y + r.x, z)) + texture(map, vec3(at.xy - r, z)) + texture(map, vec3(at.x + r.y, at.y - r.x, z))) * 0.25;
 }
+#endif
 `;
 const WORLD_V = /* glsl */`
   vec4 vw = vec4(transformed, 1.0);
@@ -163,25 +192,27 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${o.fragmentPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal ?? ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.indoors ? '' : 'reflectedLight.directDiffuse *= cloudShade(vWorld.xz);'}\n${o.light ?? ''}`);
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.indoors ? '' : 'reflectedLight.directDiffuse *= texture2D(uSky, vWorld.xz * uSkyAt.xy + uSkyAt.zw).r;'}\n${o.light ?? ''}`)
+      .replace('#include <shadowmap_pars_fragment>', SOFT);
   };
   mat.customProgramCacheKey = () => 'mm-' + o.key;
   return mat;
 }
-/** Wind for plants. `aSway` is 0 at the root and up to 1 at the tip. Needs the instance's place in the world, so it runs on `transformed` in model space. */
+/** Wind for plants. `aSway` is 0 at the root and up to 1 at the tip. A breath of wind every so often crosses the zoo from the west: crowns lean with it one after
+ *  another, and tremble while it lasts. Plants stand turned every way, so the lean is worked out in the world and brought back into the plant's own space. */
 export const GLSL_SWAY_PARS = /* glsl */`
 uniform float uTime; uniform float uWind; attribute float aSway;
 `;
 export const GLSL_SWAY = /* glsl */`
 {
   #ifdef USE_INSTANCING
-    vec3 sp = instanceMatrix[3].xyz;
+    mat3 sm = mat3(instanceMatrix); vec3 sp = instanceMatrix[3].xyz;
   #else
-    vec3 sp = vec3(0.0);
+    mat3 sm = mat3(1.0); vec3 sp = vec3(0.0);
   #endif
-  float ph = sp.x * 1.7 + sp.z * 2.3, gust = 0.65 + 0.35 * sin(uTime * 0.37 + sp.x * 0.13 + sp.z * 0.09);
-  transformed.x += aSway * uWind * gust * (sin(uTime * 1.35 + ph) * 0.035 + sin(uTime * 3.1 + ph * 1.9 + transformed.y * 3.0) * 0.008);
-  transformed.z += aSway * uWind * gust * (cos(uTime * 1.07 + ph) * 0.024);
+  float ph = sp.x * 1.7 + sp.z * 2.3, gust = smoothstep(0.05, 0.85, sin(uTime * 0.8 - sp.x * 0.34 - sp.z * 0.13) * 0.6 + sin(uTime * 0.31 - sp.x * 0.11 + 1.3) * 0.4);
+  vec3 lean = vec3(gust * 0.062 + sin(uTime * 1.35 + ph) * (0.018 + 0.022 * gust) + sin(uTime * 5.3 + ph * 1.9 + transformed.y * 5.0) * 0.012 * gust, 0.0, gust * 0.022 + cos(uTime * 1.07 + ph) * (0.014 + 0.016 * gust));
+  transformed += aSway * uWind * vec3(dot(sm[0], lean), 0.0, dot(sm[2], lean)) / dot(sm[0], sm[0]);
 }
 `;
 /** Per-instance tint (rgb) and state: integer part = condition 0..10, fraction = opacity 0..0.99. */

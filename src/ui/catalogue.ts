@@ -79,4 +79,5 @@ export function suits(it: Item, s: SpeciesDef): boolean {
   if (it.tool.kind === 'barrier') { const d = BARRIERS[it.tool.id]; return d.height >= s.jump && d.strength >= s.force && !(s.climbs && d.climbable && d.height < 4) && !!d.tank === (s.water === 'aquatic'); }
   return true;
 }
-export const matches = (it: Item, q: string) => { const t = `${it.name} ${it.species ? SPECIES[it.species].plural : ''} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''}`.toLowerCase(); return q.toLowerCase().split(/\s+/).every(w => t.includes(w)); };
+/** Every word asked for has to begin a word of the name: "lab" is a laboratory, and no part of a slab. */
+export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural : ''} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
