@@ -1,0 +1,431 @@
+// How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
+import type { Sim, Animal, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
+import { SPECIES, TERRAIN, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
+import { clamp } from '../core/grid.ts';
+import { buildStamp, grown, perSim } from './animal-memory.ts';
+import { season } from './economy.ts';
+import { spoken, withA } from './animal-names.ts';
+
+/* ------------------------------------------------------------------ what is in an exhibit */
+export interface Facts {
+  stamp: number; tiles: number;
+  ground: Record<string, number>;               // tiles per terrain
+  props: Map<PropId, number>;                   // how many of each
+  rocks: number; relief: number; shade: number; // shade summed over tiles
+  shelters: { id: number; def: BuildingDef }[];
+  toys: Set<BuildingId>;
+}
+const factCache = perSim(() => new Map<number, Facts>());
+/** Everything about an exhibit that only changes when somebody builds. */
+export function facts(s: Sim, ex: Exhibit): Facts {
+  const stamp = buildStamp(s), cache = factCache(s), known = cache.get(ex.id);
+  if (known && known.stamp === stamp) return known;
+  const w = s.state.world, f: Facts = { stamp, tiles: ex.tiles.length, ground: {}, props: new Map(), rocks: 0, relief: 0, shade: 0, shelters: [], toys: new Set() };
+  let lo = 255, hi = 0;
+  const buildings = new Set<number>();
+  for (const t of ex.tiles) {
+    const id = TERRAIN_IDS[w.terrain[t]], x = t % w.w, y = (t / w.w) | 0, row = w.w + 1, v0 = y * row + x;
+    f.ground[id] = (f.ground[id] ?? 0) + 1;
+    for (const q of [v0, v0 + 1, v0 + row, v0 + row + 1]) { const l = w.heights[q]; if (l < lo) lo = l; if (l > hi) hi = l; }
+    let shade = 0;
+    for (const p of s.d.propsAt.get(t) ?? []) {
+      const def = PROPS[p.def];
+      f.props.set(p.def, (f.props.get(p.def) ?? 0) + 1);
+      if (def.kind === 'rock') f.rocks += def.size;
+      shade += def.shade * (def.size === 2 ? 2 : 0.6); // a whole-tile tree also shades its neighbours
+    }
+    const b = s.d.buildingAt[t];
+    if (b) { buildings.add(b); const def = BUILDINGS[s.d.byId.building(b)?.def ?? 'bin']; if (def.shelter) shade += 1; }
+    f.shade += Math.min(2, shade);
+  }
+  f.relief = ex.tiles.length ? hi - lo : 0;
+  for (const id of buildings) {
+    const b = s.d.byId.building(id);
+    if (!b) continue;
+    const def = BUILDINGS[b.def];
+    if (def.shelter) f.shelters.push({ id, def });
+    if (def.enrich) f.toys.add(b.def);
+  }
+  if (cache.size > s.state.exhibits.length + 8) cache.clear();
+  cache.set(ex.id, f);
+  return f;
+}
+
+/* ------------------------------------------------------------------ words */
+const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+export const count = (n: number) => NUMBER[n] ?? String(n);
+const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Common names keep only the capitals that belong to proper nouns, which no plant or terrain here has. */
+const lower = (t: string) => t.toLowerCase();
+const list = (a: string[], word = 'and') => (a.length < 2 ? a[0] ?? '' : `${a.slice(0, -1).join(', ')} ${word} ${a[a.length - 1]}`);
+/** "about six", or "one": nobody says "about one". */
+const some = (n: number) => (n > 2 ? `about ${count(n)}` : count(n));
+/** Names that do not take an s at the end. */
+const MASS = /(grass|bamboo|scrub|bluestem|spinifex|kelp|coral|papyrus|campion|reed|reeds|eelgrass|horsetail)$/;
+export function plants(n: number, id: PropId): string {
+  const name = lower(PROPS[id].name);
+  if (/columns$/.test(name)) return n === 1 ? `stack of ${name}` : `stacks of ${name}`;
+  if (PROPS[id].kind === 'rock') return n === 1 ? name : /(sh|ch|x)$/.test(name) ? `${name}es` : /shelf$/.test(name) ? name.replace(/f$/, 'ves') : `${name}s`;
+  if (MASS.test(name)) return n === 1 ? `clump of ${name}` : `clumps of ${name}`;
+  if (n === 1) return name;
+  return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
+}
+const HERD: Partial<Record<SpeciesId, string>> = {
+  lion: 'pride', cheetah: 'group', ostrich: 'flock', warthog: 'group', gorilla: 'troop', lemur: 'troop', orangutan: 'family', gray_wolf: 'pack', flamingo: 'flock', kangaroo: 'mob', penguin: 'colony', peafowl: 'flock',
+  dolphin: 'pod', beluga: 'pod', sea_lion: 'colony', sea_otter: 'raft', hammerhead: 'school', velociraptor: 'pack', smilodon: 'pride', dodo: 'flock', brown_bear: 'group', capybara: 'group', crocodile: 'group', giant_tortoise: 'group', manta_ray: 'group', reef_shark: 'group', hippo: 'pod',
+  mandrill: 'troop', chimpanzee: 'troop', meerkat: 'mob', hyena: 'clan', orca: 'pod', emperor_penguin: 'colony', black_bear: 'group', great_white: 'group', leopard: 'group', black_panther: 'group',
+};
+export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
+
+/* ------------------------------------------------------------------ choosing what to recommend */
+/** Nothing in the catalog grows in a polar tank, so arctic swimmers take the plants of any cold coast. */
+const suits = (def: PropDef, sp: SpeciesDef) => def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
+/** Can this prop stand in the exhibit at all? */
+const fits = (def: PropDef, tank: boolean) => (tank ? def.needs === 'tank' || def.needs === 'water' || (def.needs === 'any' && def.kind === 'rock') : def.needs !== 'tank' && def.needs !== 'water');
+/** How much greenery one plant brings. Cover is what an animal can hide behind. A whole-tile tree fills the picture twice as well as that. */
+export const leafOf = (def: PropDef) => (def.kind === 'rock' || (def.relic && !def.cover) ? 0 : def.cover * def.size);
+/** Greenery per tile a species likes best. Half a plant to a tile is a jungle already. */
+const LUSH = 0.5;
+export const idealLeaf = (sp: SpeciesDef) => sp.foliage * LUSH;
+/** Greenery up to this much per tile is fine. Past it a species that likes open ground minds. The ones from the jungle hardly know what too much is. */
+const plenty = (sp: SpeciesDef) => idealLeaf(sp) * 1.5 + 0.03 + 2.5 * Math.max(0, sp.foliage - 0.2);
+/** Props of the right biome the player can place today, the ones that do most for their price first. Falls back to locked ones, so advice never runs dry. */
+const wantCache = perSim(() => ({ done: -1, lists: new Map<string, PropDef[]>() }));
+function wanted(s: Sim, sp: SpeciesDef, tank: boolean, rock: boolean): PropDef[] {
+  const c = wantCache(s), done = s.state.research.done.length, key = `${sp.id}${tank ? '~' : ''}${rock ? '^' : ''}`;
+  if (c.done !== done) { c.done = done; c.lists.clear(); }
+  let l = c.lists.get(key);
+  if (!l) c.lists.set(key, l = shortlist(s, sp, tank, rock));
+  return l;
+}
+function shortlist(s: Sim, sp: SpeciesDef, tank: boolean, rock: boolean): PropDef[] {
+  const all = PROP_IDS.map(id => PROPS[id]).filter(p => (p.kind === 'rock') === rock && p.kind !== 'garden' && suits(p, sp) && fits(p, tank));
+  const open = all.filter(p => s.unlocked(p)), worth = (p: PropDef) => (rock ? p.size : leafOf(p)) / p.cost;
+  return (open.length ? open : all).sort((a, b) => worth(b) - worth(a) || a.cost - b.cost);
+}
+const nodeOf = (id: string | undefined) => RESEARCH.find(r => r.id === id);
+/** What to say when nothing that would do is for sale yet. */
+const first = (id: string | undefined) => { const n = nodeOf(id); return n ? ` Research "${n.name}" first.` : ''; };
+/** Buildings of a kind that would do, by name, with what to research when none of them can be bought. */
+function offer(s: Sim, ids: BuildingId[]): { what: string; after: string } {
+  const open = ids.filter(id => s.unlocked(BUILDINGS[id])), pick = open.length ? open.slice(0, 2) : ids.slice(0, 1);
+  return { what: list(pick.map(id => withA(lower(BUILDINGS[id].name))), 'or'), after: open.length ? '' : first(BUILDINGS[ids[0]]?.research) };
+}
+
+/* ------------------------------------------------------------------ the score */
+/** Floor space of a shelter one animal takes. A zebra is about 1, an elephant 3, a diplodocus 11. */
+export const shelterUnits = (sp: SpeciesDef) => Math.max(0.4, 1.5 * sp.size ** 1.6);
+/** Toys in the catalog that a species cares for. */
+const likes = (id: SpeciesId) => BUILDING_IDS.filter(b => { const d = BUILDINGS[b]; return !!d.enrich && (d.likes === 'all' || (d.likes?.includes(id) ?? false)); });
+const LIKES = new Map<SpeciesId, BuildingId[]>();
+export function likedToys(id: SpeciesId): BuildingId[] { let l = LIKES.get(id); if (!l) { l = likes(id); LIKES.set(id, l); } return l; }
+
+const COLD = { continental: 1, temperate: 0.85, coastal: 0.55, arid: 0.4, tropical: 0 } as const;
+const HEAT = { arid: 1, tropical: 0.85, continental: 0.75, temperate: 0.6, coastal: 0.45 } as const;
+
+/** Who shares the exhibit: heads per species, young counted by how much room they take. */
+interface Company { species: SpeciesId; adults: number; young: number }
+interface Case { s: Sim; ex: Exhibit; f: Facts; sp: SpeciesDef; own: Company; others: Company[] }
+type Judged = { score: number; advice: string } | null; // null = the part does not apply to this species
+
+function company(s: Sim, ex: Exhibit): Map<SpeciesId, Company> {
+  const by = new Map<SpeciesId, Company>();
+  for (const a of s.d.animalsIn(ex.id)) {
+    let c = by.get(a.species);
+    if (!c) { c = { species: a.species, adults: 0, young: 0 }; by.set(a.species, c); }
+    if (grown(s, a)) c.adults++; else c.young++;
+  }
+  return by;
+}
+const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.max(0, c.adults + c.young * 0.5 - 1);
+/** "The lions", or "The lion" when it is on its own. */
+const They = (c: Case) => { const [one, many] = spoken(c.sp.id); return `The ${c.own.adults + c.own.young > 1 ? many : one}`; };
+const several = (c: Case) => c.own.adults + c.own.young > 1;
+
+const PARTS: { key: SuitabilityPart['key']; label: string; weight: number; judge: (c: Case) => Judged }[] = [
+  { key: 'terrain', label: 'Terrain', weight: 26, judge: ground },
+  { key: 'foliage', label: 'Plants', weight: 15, judge: planting },
+  { key: 'rocks', label: 'Rocks', weight: 5, judge: rocks },
+  { key: 'relief', label: 'Hills', weight: 3, judge: relief },
+  { key: 'space', label: 'Space', weight: 15, judge: room },
+  { key: 'water', label: 'Water', weight: 7, judge: water },
+  { key: 'shelter', label: 'Shelter', weight: 8, judge: shelter },
+  { key: 'social', label: 'Friends', weight: 12, judge: social },
+  { key: 'company', label: 'Neighbors', weight: 6, judge: neighbors },
+  { key: 'climate', label: 'Weather', weight: 6, judge: climate },
+  { key: 'enrichment', label: 'Toys', weight: 8, judge: enrichment },
+];
+/** Terrain and plants together are the habitat. A lion on a lawn is a lion on a lawn, however nice its cave: the wrong habitat takes up to this share off the whole score. */
+const HABITAT = 0.35;
+const HUNTED = 0.5;                     // and living next to something that wants to eat you halves it
+const FOREIGN = 1.5;                    // ground that is no part of the mix at all does more harm than too much of what is
+const NEARLY = 0.9;                     // a mix this close to the ideal counts as right
+
+/** Past 1 things still get worse, only ever more slowly. Nothing is so bad that one more wrong tree, or one less, would go unnoticed. */
+const over = (x: number) => (x <= 0 ? 0 : x <= 1 ? x : 1 + Math.log(x));
+/** The same at the low end of the score: it nears nought and never gets there. */
+const floored = (x: number, from: number) => (x >= from ? Math.min(1, x) : from * from / (2 * from - x));
+
+function ground(c: Case): Judged {
+  const { f, sp } = c, ideal = Object.entries(sp.terrain) as [TerrainId, number][];
+  if (!ideal.length || !f.tiles) return null;
+  let off = 0;
+  const short: { id: TerrainId; n: number }[] = [], over: { id: TerrainId; n: number }[] = [];
+  for (const id of new Set<TerrainId>([...ideal.map(e => e[0]), ...(Object.keys(f.ground) as TerrainId[])])) {
+    const want = sp.terrain[id] ?? 0, have = (f.ground[id] ?? 0) / f.tiles, gap = Math.round((want - have) * f.tiles);
+    off += Math.abs(want - have) * (want ? 1 : FOREIGN);
+    if (gap > 0) short.push({ id, n: gap }); else if (gap < 0) over.push({ id, n: -gap });
+  }
+  short.sort((a, b) => b.n - a.n); over.sort((a, b) => b.n - a.n);
+  const score = 100 * floored((1 - off / 2) / NEARLY, 0.1), name = (id: TerrainId) => lower(TERRAIN[id].name);
+  if (!short.length) return { score, advice: '' };
+  const [a, b] = short, tiles = (n: number) => `${some(n)} more tile${n === 1 ? '' : 's'}`;
+  return { score, advice: `${They(c)} would like ${tiles(a.n)} of ${name(a.id)}${b ? ` and ${some(b.n)} of ${name(b.id)}` : ''}${over.length && over[0].n >= a.n * 0.6 ? `, and less ${name(over[0].id)}` : ''}.` };
+}
+
+/** Greenery per tile, and how much of it is from the wrong part of the world. */
+function greenery(f: Facts, sp: SpeciesDef): { right: number; wrong: number; strangers: PropId[]; most: PropId | null } {
+  let right = 0, wrong = 0, most: PropId | null = null, top = 0;
+  const strangers: { id: PropId; c: number }[] = [];
+  for (const [id, n] of f.props) {
+    const p = PROPS[id], leaf = leafOf(p) * n;
+    if (!leaf) continue;
+    if (leaf > top) { top = leaf; most = id; }
+    if (suits(p, sp)) right += leaf; else { const c = Math.max(leaf, 0.25 * n); wrong += c; strangers.push({ id, c }); }
+  }
+  strangers.sort((a, b) => b.c - a.c);
+  return { right: f.tiles ? right / f.tiles : 0, wrong: f.tiles ? wrong / f.tiles : 0, strangers: strangers.map(x => x.id), most };
+}
+const BARE = 0.25;                      // what an exhibit without a leaf in it still gets, so that a wrong plant has something to spoil
+function planting(c: Case): Judged {
+  const { s, ex, f, sp } = c;
+  if (!f.tiles) return null;
+  const g = greenery(f, sp), ideal = idealLeaf(sp), most = plenty(sp), all = g.right + g.wrong;
+  if (ideal <= 0 && !all) return { score: 100, advice: '' };
+  const good = ideal <= 0 ? 1 : clamp(g.right / ideal, 0, 1), crowded = over((all - most) / (most + 0.1)), spoiled = over(g.wrong / Math.max(ideal, 0.05));
+  const score = 100 * floored(BARE + (1 - BARE) * good - 0.6 * crowded - 0.55 * spoiled, BARE);
+  if (good >= 1 && !crowded && spoiled <= 0.2) return { score, advice: '' };
+  const grow = wanted(s, sp, ex.tank, false), many = spoken(sp.id)[1], open = grow.length ? s.unlocked(grow[0]) : true;
+  if (crowded > 0 && 0.6 * crowded >= 0.55 * spoiled) {
+    const word = g.most && PROPS[g.most].kind === 'tree' ? 'trees' : 'plants';
+    return { score, advice: `There ${word === 'trees' ? 'are too many trees' : 'are too many plants'} in here for ${several(c) ? many : withA(spoken(sp.id)[0])}. Clear a few of them.` };
+  }
+  if (spoiled > 0.2 && g.strangers.length && 0.55 * spoiled >= (1 - BARE) * (1 - good) * 0.6) {
+    const swap = grow[0] && open ? ` Try ${plants(2, grow[0].id)} instead.` : ' Take them out.';
+    return { score, advice: `${upper(many)} do not like ${list(g.strangers.slice(0, 2).map(id => plants(2, id)), 'or')}.${swap}` };
+  }
+  if (good >= 1) return { score, advice: '' };
+  if (!grow.length) return { score, advice: `${They(c)} would like more plants.` };
+  const tree = grow.find(p => p.kind === 'tree'), lead = tree ?? grow[0], second = grow.find(p => p !== lead && p.kind !== 'tree') ?? grow.find(p => p !== lead);
+  const per = second ? (leafOf(lead) + leafOf(second)) / 2 : leafOf(lead), n = Math.max(1, Math.round((ideal - g.right) * f.tiles / Math.max(0.05, per)));
+  return { score, advice: `${They(c)} would like ${some(n)}${g.right > 0 ? ' more' : ''} ${second && n > 1 ? `${plants(2, lead.id)} or ${plants(2, second.id)}` : plants(n, lead.id)}.${open ? '' : first(grow[0].research)}` };
+}
+
+const TOO_ROCKY = 1.8;                  // times the rocks it wants, before they are in the way
+function rocks(c: Case): Judged {
+  const { s, ex, f, sp } = c;
+  if (!f.tiles) return null;
+  let right = 0;
+  for (const [id, n] of f.props) if (PROPS[id].kind === 'rock' && suits(PROPS[id], sp)) right += PROPS[id].size * n;
+  const want = sp.rocks * f.tiles / 10, need = Math.max(1, want), limit = Math.max(want * TOO_ROCKY, 1 + f.tiles / 12), excess = clamp((f.rocks - limit) / (limit + 1), 0, 1);
+  if (excess > 0) return { score: 100 * (1 - 0.8 * excess), advice: `There are too many rocks in here for ${several(c) ? spoken(sp.id)[1] : withA(spoken(sp.id)[0])}.` };
+  if (sp.rocks <= 0) return { score: 100, advice: '' };
+  const score = 100 * clamp(right / need, 0, 1);
+  if (right >= need) return { score, advice: '' };
+  const best = wanted(s, sp, ex.tank, true)[0] ?? PROPS.boulder, n = Math.max(1, Math.round((need - right) / best.size));
+  return { score, advice: `${They(c)} would like ${some(n)}${right > 0 ? ' more' : ''} ${plants(n, best.id)}.` };
+}
+
+function relief(c: Case): Judged {
+  const { f, sp, ex } = c;
+  if (sp.relief < 0.5 || ex.tank) return null;
+  const score = 100 * (f.relief < sp.relief ? 0.4 + 0.6 * f.relief / sp.relief : 1 - clamp((f.relief - sp.relief - 3) / 5, 0, 0.5));
+  if (f.relief > sp.relief) return { score, advice: `The ground is too steep for ${spoken(sp.id)[1]}. Flatten some of it.` };
+  const n = Math.ceil(sp.relief - f.relief);
+  return { score, advice: `${They(c)} would love a ${n > 2 ? 'big' : 'little'} hill to climb. Raise some ground by ${count(n)} level${n === 1 ? '' : 's'}.` };
+}
+
+function room(c: Case): Judged {
+  const { f, sp, own, others } = c;
+  // Animals that get along use the same ground, so they only take up half of what they would want alone.
+  let need = roomFor(sp, own);
+  for (const o of others) need += 0.5 * roomFor(SPECIES[o.species], o);
+  const ratio = f.tiles / Math.max(1, need), short = Math.max(1, Math.ceil(need - f.tiles));
+  return { score: 100 * clamp(ratio, 0, 1), advice: ratio >= 1 ? '' : `${They(c)} need${several(c) ? '' : 's'} ${some(short)} more tile${short === 1 ? '' : 's'} of space${own.adults > sp.groupMin ? '. Make the exhibit bigger, or move one out' : ''}.` };
+}
+
+function water(c: Case): Judged {
+  const { ex, f, sp } = c, fresh = f.ground.fresh ?? 0, salt = f.ground.salt ?? 0, s = several(c) ? '' : 's';
+  if (sp.water === 'none') return null;
+  if (sp.water === 'aquatic') {
+    if (!ex.tank) return { score: 0, advice: `${They(c)} need${s} a tank. Put aquarium glass all the way around.` };
+    const match = !sp.salinity || ex.salinity === sp.salinity, score = ex.waterQuality * (match ? 1 : 0.35);
+    if (!match) return { score, advice: `${They(c)} need${s} ${sp.salinity} water. Change the water in this tank.` };
+    return { score, advice: 'The water is getting cloudy. Build a water filter within 12 tiles and hire a marine specialist.' };
+  }
+  if (sp.water === 'drink') {
+    if (fresh > 0 || ex.tank) return { score: 100, advice: '' };
+    return { score: salt ? 30 : 35, advice: `${They(c)} need${s} a tile or two of fresh water to drink.${salt ? ' Salt water will not do.' : ''}` };
+  }
+  const kind = sp.salinity ?? 'fresh', right = kind === 'salt' ? salt : fresh, other = kind === 'salt' ? fresh : salt;
+  const share = Math.max(0.12, (sp.terrain.fresh ?? 0) + (sp.terrain.salt ?? 0)), want = Math.max(3, Math.round(share * f.tiles));
+  const amount = clamp((right + (sp.salinity ? 0.6 : 1) * other) / want / NEARLY, 0, 1), clean = right + other ? 0.5 + ex.waterQuality / 200 : 1;
+  const score = 100 * amount * clean, n = Math.max(1, want - right);
+  if (amount >= 0.8) return { score, advice: 'The pool is dirty. A zookeeper can clean it.' };
+  return { score, advice: `${They(c)} would like ${some(n)}${right ? ' more' : ''} tile${n === 1 ? '' : 's'} of ${kind} water to swim in.` };
+}
+
+/** Shelter places of accepted kinds over the places wanted by everyone who would use them. */
+function berths(c: Case, kinds: readonly string[]): { have: number; want: number } {
+  let have = 0;
+  for (const b of c.f.shelters) if (kinds.includes(b.def.shelter!)) have += b.def.capacity ?? 0;
+  const heads = (x: Company) => x.adults + x.young * 0.5;
+  let want = Math.max(1, heads(c.own)) * shelterUnits(c.sp);
+  for (const o of c.others) { const sp = SPECIES[o.species]; if (sp.shelter.some(k => kinds.includes(k))) want += heads(o) * shelterUnits(sp); }
+  return { have, want };
+}
+const SHELTERS = BUILDING_IDS.filter(id => BUILDINGS[id].shelter);
+const roofs = (kinds: readonly string[]) => SHELTERS.filter(id => kinds.includes(BUILDINGS[id].shelter!));
+function shelter(c: Case): Judged {
+  if (!c.sp.shelter.length) return null;
+  const { have, want } = berths(c, c.sp.shelter), score = 100 * clamp(have / want, 0, 1), o = offer(c.s, roofs(c.sp.shelter));
+  return { score, advice: have ? `The shelter is too small for all of them. Add another, like ${o.what}.${o.after}` : `${They(c)} would like ${o.what} to sleep in.${o.after}` };
+}
+
+function social(c: Case): Judged {
+  // Young at their mother's side fill a group up but do not crowd it.
+  const { sp, own, s, ex } = c, all = own.adults + own.young, [one, many] = spoken(sp.id);
+  if (all < sp.groupMin) {
+    const n = sp.groupMin - all, score = 100 * (0.15 + 0.85 * (all - 1) / Math.max(1, sp.groupMin - 1)) * (all > 1 ? 1 : 0.9);
+    return { score, advice: all > 1 ? `${They(c)} would like ${count(n)} more in the ${herdWord(sp.id)}.` : `The ${one} is lonely. Adopt ${n === 1 ? 'another one' : `${count(n)} more`} to keep it company.` };
+  }
+  if (own.adults <= sp.groupMax) return { score: 100, advice: '' };
+  const n = own.adults - sp.groupMax;
+  const males = sp.groupMax === 1 && s.d.animalsIn(ex.id).filter(a => a.species === sp.id && a.sex === 'm').length;
+  return { score: 100 * clamp(1 - n / (sp.groupMax + 1) * 0.8, 0, 1), advice: sp.groupMax === 1 ? `${upper(many)} like to live alone${males === 1 && n === 1 ? ', though a pair is fine for having babies' : ''}. Move ${count(n)} to another exhibit.` : `There are too many ${many} in here. Move ${count(n)} to another exhibit.` };
+}
+
+function neighbors(c: Case): Judged {
+  const { sp, others } = c;
+  if (!others.length) return null;
+  let worst = 100, advice = '';
+  for (const o of others) {
+    const q = SPECIES[o.species], name = spoken(q.id)[1], many = spoken(sp.id)[1];
+    const [score, text] = q.prey.includes(sp.id) ? [0, `${They(c)} ${several(c) ? 'are' : 'is'} terrified. ${upper(name)} hunt ${many}! Move the ${name} out today.`]
+      : sp.prey.includes(q.id) ? [35, `${upper(many)} hunt ${name}. Keep them in different exhibits.`]
+      : sp.mixes.includes(q.id) || q.mixes.includes(sp.id) ? [100, '']
+      : [55, `${upper(many)} and ${name} do not get along.${sp.mixes.length ? ` ${They(c)} would rather share with ${list(sp.mixes.slice(0, 2).map(m => spoken(m)[1]), 'or')}.` : ' Give them exhibits of their own.'}`];
+    if (score < worst) { worst = score; advice = text; }
+  }
+  return { score: worst, advice };
+}
+
+function climate(c: Case): Judged {
+  const { s, sp, f } = c, now = season(s), zone = s.state.climate;
+  if (sp.coldHardy && sp.heatHardy || sp.water === 'aquatic') return null;
+  const are = several(c) ? 'are' : 'is';
+  let score = 100, advice = '';
+  if (!sp.coldHardy && (now === 'winter' || now === 'autumn') && COLD[zone] > 0) {
+    const { have, want } = berths(c, ['heated', 'great']), warm = clamp(have / want, 0, 1), o = offer(s, roofs(['heated', 'great']));
+    // Autumn is the warning: enough to show the advice, not enough to hurt.
+    score = 100 - 100 * COLD[zone] * (1 - warm) * (now === 'winter' ? 1 : 0.32);
+    advice = `${now === 'winter' ? `${They(c)} ${are} cold` : 'Winter is coming'}. Build ${o.what}${have ? ' with room for all of them' : ''}.${o.after}`;
+  }
+  if (!sp.heatHardy && (now === 'summer' || zone === 'tropical')) {
+    const pool = ((f.ground.fresh ?? 0) + (f.ground.salt ?? 0)) / Math.max(1, f.tiles), shade = f.shade / Math.max(1, f.tiles);
+    const cool = clamp(shade / 0.2 + (sp.water === 'swim' ? pool * 4 : pool) + (f.toys.has('ice_block') ? 0.3 : 0), 0, 1), hot = 100 - 100 * HEAT[zone] * (1 - cool);
+    if (hot < score) {
+      score = hot;
+      const trees = wanted(s, sp, c.ex.tank, false).filter(p => p.shade >= 0.5).sort((a, b) => b.shade * b.size - a.shade * a.size), n = Math.max(1, Math.ceil((0.2 - shade) * f.tiles / 1.4));
+      advice = trees.length ? `${They(c)} ${are} too hot. Plant ${some(n)} ${plants(n, trees[0].id)} for shade.` : `${They(c)} ${are} too hot. Build ${offer(s, ['lean_to']).what} or dig a pool.`;
+    }
+  }
+  return { score, advice };
+}
+
+const DULL = 40;                        // for an exhibit without a single toy. Nice to have, not a must
+const ENOUGH_TOYS = 2;
+function enrichment(c: Case): Judged {
+  const { s, f, sp } = c, all = likedToys(sp.id), full = Math.min(ENOUGH_TOYS, all.length);
+  if (!full) return null;
+  const have = all.filter(id => f.toys.has(id)).length, missing = all.filter(id => !f.toys.has(id)), o = missing.length ? offer(s, missing) : null;
+  return { score: DULL + (100 - DULL) * Math.min(1, have / full), advice: o ? `${They(c)} would like ${have ? 'something else' : 'something'} to play with. Try ${o.what}.${o.after}` : '' };
+}
+
+const NOTHING: Suitability = { score: 0, parts: [] };
+const FINE = 75;                        // a part at this or better needs no advice, unless somebody asks for it
+function judge(c: Case, fine = FINE): Suitability {
+  const parts: SuitabilityPart[] = [];
+  let sum = 0, total = 0, habitat = 0, home = 0, hunted = false;
+  for (const p of PARTS) {
+    const r = p.judge(c);
+    if (!r) continue;
+    const score = clamp(r.score, 0, 100);
+    parts.push({ key: p.key, label: p.label, score, weight: p.weight, advice: score < fine ? r.advice : '' });
+    sum += score * p.weight; total += p.weight;
+    if (p.key === 'terrain' || p.key === 'foliage') { habitat += score * p.weight; home += p.weight; }
+    if (p.key === 'company' && score <= 0) hunted = true;
+  }
+  for (const p of parts) p.weight = p.weight / total * 100;
+  const fit = home ? habitat / home / 100 : 1;
+  return { score: total ? sum / total * (1 - HABITAT * (1 - fit)) * (hunted ? HUNTED : 1) : 0, parts };
+}
+/** What the whole score would gain from each part being perfect, in the order of the parts. */
+export function gains(fit: Suitability): number[] {
+  const score = (up: number) => {
+    let sum = 0, habitat = 0, home = 0;
+    fit.parts.forEach((p, i) => { const v = i === up ? 100 : p.score; sum += v * p.weight / 100; if (p.key === 'terrain' || p.key === 'foliage') { habitat += v * p.weight; home += p.weight; } });
+    return sum * (1 - HABITAT * (1 - (home ? habitat / home / 100 : 1))) * (fit.parts.some((p, i) => p.key === 'company' && p.score <= 0 && i !== up) ? HUNTED : 1);
+  }, now = score(-1);
+  return fit.parts.map((_, i) => score(i) - now);
+}
+const caseFor = (s: Sim, ex: Exhibit, id: SpeciesId, by: Map<SpeciesId, Company>, own: Company, f = facts(s, ex)): Case => ({ s, ex, f, sp: SPECIES[id], own, others: [...by.values()].filter(c => c.species !== id) });
+
+/** How well its exhibit suits this animal. An animal on the loose has no exhibit and scores 0. `fine` is the score at which a part has nothing more to say. */
+export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
+  const ex = a.exhibit ? s.d.byId.exhibit(a.exhibit) : undefined;
+  if (!ex) return NOTHING;
+  const by = company(s, ex);
+  return judge(caseFor(s, ex, a.species, by, by.get(a.species) ?? { species: a.species, adults: 1, young: 0 }), fine);
+}
+/** What a species would score here with `count` more of them (its smallest natural group if not given). */
+export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number): Suitability {
+  const ex = s.d.byId.exhibit(exhibit), sp = SPECIES[species];
+  if (!ex || !sp) return NOTHING;
+  const by = company(s, ex), own = by.get(species), add = count ?? Math.max(1, sp.groupMin - (own ? own.adults + own.young : 0));
+  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add, young: own?.young ?? 0 }));
+}
+/** The score of every species that lives here, for telling afterwards who liked a change and who did not. */
+export function scores(s: Sim, ex: Exhibit): Map<SpeciesId, number> {
+  const by = company(s, ex), out = new Map<SpeciesId, number>();
+  for (const [id, own] of by) out.set(id, judge(caseFor(s, ex, id, by, own)).score);
+  return out;
+}
+
+/* ------------------------------------------------------------------ likes and dislikes */
+export type Thing = { prop: PropId } | { building: BuildingId } | { terrain: TerrainId } | { barrier: BarrierId };
+/** A change smaller than this is no change. */
+export const FELT = 0.004;
+/** Does a species like such a thing in its exhibit? From the catalog alone, or with `exhibit` given, whether one more of them would suit those who live there. */
+export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number): -1 | 0 | 1 {
+  const sp = SPECIES[species], ex = exhibit ? s.d.byId.exhibit(exhibit) : undefined;
+  if (!sp || 'barrier' in what) return 0;
+  if (ex) {
+    const by = company(s, ex), own = by.get(species) ?? { species, adults: Math.max(1, sp.groupMin), young: 0 }, was = facts(s, ex);
+    const d = judge(caseFor(s, ex, species, by, own, withOne(was, sp, what))).score - judge(caseFor(s, ex, species, by, own, was)).score;
+    return d > FELT ? 1 : d < -FELT ? -1 : 0;
+  }
+  if ('terrain' in what) return (sp.terrain[what.terrain] ?? 0) > 0 ? 1 : -1;
+  if ('prop' in what) { const p = PROPS[what.prop]; return p.kind === 'rock' ? (sp.rocks > 0 && suits(p, sp) ? 1 : 0) : !leafOf(p) ? 0 : suits(p, sp) ? 1 : -1; }
+  const b = BUILDINGS[what.building];
+  if (b.shelter) return sp.shelter.includes(b.shelter) || (!sp.coldHardy && (b.shelter === 'heated' || b.shelter === 'great')) ? 1 : 0;
+  return b.enrich && likedToys(species).includes(what.building) ? 1 : 0;
+}
+/** The same exhibit with one more thing in it. New ground takes the place of whatever there is too much of. */
+function withOne(f: Facts, sp: SpeciesDef, what: Thing): Facts {
+  if ('prop' in what) { const p = PROPS[what.prop]; return { ...f, props: new Map(f.props).set(what.prop, (f.props.get(what.prop) ?? 0) + 1), rocks: f.rocks + (p.kind === 'rock' ? p.size : 0), shade: f.shade + p.shade * (p.size === 2 ? 2 : 0.6) }; }
+  if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
+  if (!('terrain' in what)) return f;
+  const over = (Object.entries(f.ground) as [TerrainId, number][]).filter(([id, n]) => n > 0 && id !== what.terrain).sort((a, b) => b[1] - (sp.terrain[b[0]] ?? 0) * f.tiles - a[1] + (sp.terrain[a[0]] ?? 0) * f.tiles)[0];
+  return over ? { ...f, ground: { ...f.ground, [over[0]]: over[1] - 1, [what.terrain]: (f.ground[what.terrain] ?? 0) + 1 } } : f;
+}

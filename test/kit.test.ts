@@ -1,0 +1,5 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three'; import { Kit } from '../src/render/kit.ts';
+// Signed volume is positive only when every face winds outward.
+const volume = (g: THREE.BufferGeometry) => { const p = g.attributes.position, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let v = 0; for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2); v += a.dot(b.cross(c)) / 6; } return v; };
+test('tubes face outward in every direction', () => { for (const pts of [[[0, 0, 0], [0, 2, 0]], [[0, 0, 0], [2, 0, 0]], [[0, 0, 0], [0, 0, 2]], [[0, 0, 0], [0, -2, 0]], [[0, 0, 0], [.2, 1, 0], [.8, 1.6, 0], [1.6, 1.7, .3]]] as [number, number, number][][]) assert.ok(volume(new Kit().tube(pts, pts.map(() => .3), '#fff').build()) > 0.2); });
+test('mirrored parts stay outward', () => assert.ok(volume(new Kit().box(1, 1, 1, '#fff', { s: [-1, 1, 1] }).build()) > 0.9));

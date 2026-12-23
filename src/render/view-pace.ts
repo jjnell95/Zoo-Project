@@ -1,0 +1,46 @@
+// Keeping up. When frames come too slowly for the better part of a second, and it is the drawing that holds them up, the picture
+// is made plainer, by as much at once as the lateness calls for. It only ever goes down, but for one step back if a change bought
+// nothing. Some screens and phones on low battery simply show fewer frames: there the drawing is long done when the next frame
+// falls due, and nothing is given up. Plain arithmetic, so it can be tested without a screen.
+
+/** What a step gives: device pixels per CSS pixel at most, how soon plain copies are used, whether the lamp throws shadows, and whether shaders are built afresh without them. */
+export interface Step { dots: number; plain: number; shadows: boolean; bare?: boolean }
+/** A frame is late past SLOW seconds. PATIENCE is how many seconds of late frames it takes to act, and GOAL what is aimed for. */
+export const SLOW = 1 / 45, PATIENCE = 0.8, GOAL = 1 / 58;
+/** Frames let pass after a change or a new game, while shaders and buffers are made. After a new game that many seconds will do too. */
+const GRACE = 3, SETTLE = 0.6;
+/** Slower than this, the plainest picture is kept even if it was no help. Nothing is to be won by going back, and one bad guess would cost a slow machine dearly. */
+const CRAWL = 1 / 18;
+/** Roughly what a frame costs at a step: most of it goes by the pixel, the rest by the corner and by the shadow map. */
+const weight = (s: Step) => s.dots * s.dots * (s.shadows ? 1 : 0.65) + (s.shadows ? 0.35 : 0.2) * Math.sqrt(62 / s.plain);
+export class Pace {
+  /** Steps from the full picture down to the least that still looks right. Sharpness goes first, then distant detail, then shadows. */
+  readonly steps: Step[]; at = 0;
+  private strain = 0; private readonly late: number[] = []; private rest = GRACE; private rested = 0; private before = 0; private from = 0; private settled = false; private lag = false;
+  constructor(readonly top: number, high: boolean) {
+    const s: Step[] = this.steps = []; if (!high) { s.push({ dots: Math.min(1, top), plain: 95, shadows: false }, { dots: Math.min(0.75, top), plain: 140, shadows: false, bare: true }); return; }
+    for (let d = top; d > 1.05; d = Math.max(1, d * 0.8)) s.push({ dots: d, plain: 62, shadows: true });
+    s.push({ dots: Math.min(1, top), plain: 62, shadows: true }, { dots: Math.min(1, top), plain: 100, shadows: true }, { dots: Math.min(1, top), plain: 110, shadows: false }, { dots: Math.min(0.8, top), plain: 140, shadows: false, bare: true });
+  }
+  get now(): Step { return this.steps[this.at]; }
+  /** Is it worth finding out how long the drawing takes? */
+  get wondering(): boolean { return !this.settled && this.lag; }
+  /** The next few frames say nothing about the machine. */
+  pause(): void { this.rest = GRACE; this.rested = 0; this.strain = this.late.length = 0; }
+  /** Report how long the last frame took to come round, and how much of that was spent drawing. Returns true when the picture should change. */
+  tick(dt: number, work = dt): boolean {
+    if (this.settled || !(dt > 0)) return false; this.lag = dt > SLOW; if (this.rest > 0) { this.rest = (this.rested += dt) > SETTLE ? 0 : this.rest - 1; return false; }
+    const d = Math.min(dt, 0.5), late = this.late;                            // one long gap is a hidden tab or a loading game. Several running are a slow machine
+    if (d > SLOW && work > d * 0.5) { this.strain += d; late.push(dt); } else if ((this.strain = Math.max(0, this.strain - d * 2)) === 0) late.length = 0;
+    if (this.strain < PATIENCE || late.length < 2 || (late.length < 3 && late[0] < 0.4)) return false;
+    const mid = late.sort((a, b) => a - b)[late.length >> 1]; this.pause(); this.rested = -Infinity;      // the middle one, so that a hitch does not pass for a slow machine
+    if (this.at > this.from && mid > this.before * 0.93 && mid < CRAWL) { this.settled = true; this.at = this.from; return true; }
+    if (this.at >= this.steps.length - 1) { this.settled = true; return false; }
+    const want = (GOAL / mid) * weight(this.now); let to = this.at + 1; while (to < this.steps.length - 1 && weight(this.steps[to]) > want) to++;
+    this.before = mid; this.from = this.at; this.at = to; return true;
+  }
+}
+/** Where to begin. Small and touch screens are often denser than their graphics chips can afford. */
+export function sharpness(screen: { ratio: number; coarse: boolean; width: number; height: number }): number {
+  const small = Math.min(screen.width, screen.height) < 600; return Math.min(screen.ratio || 1, screen.coarse ? (small ? 1.5 : 1.35) : 2);
+}

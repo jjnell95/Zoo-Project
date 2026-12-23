@@ -1,0 +1,40 @@
+// Which drawing belongs to which species. Add a file of rigs and spread it in here.
+import type { SpeciesId } from '../core/types.ts';
+import type { RigSpec } from './animals-motion.ts';
+import { HOOFED } from './animals-hoofed.ts';
+import { ANTELOPES } from './animals-antelopes.ts';
+import { HUNTERS } from './animals-hunters.ts';
+import { APES } from './animals-apes.ts';
+import { BIRDS } from './animals-birds.ts';
+import { OTHERS } from './animals-others.ts';
+import { MARINE } from './animals-marine.ts';
+import { DINOS } from './animals-dinos.ts';
+import { ICE_AGE } from './animals-iceage.ts';
+
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...ICE_AGE };
+
+/** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
+export const PLAIN: RigSpec = {
+  size: 0.5, len: 2,
+  build(b) {
+    const c = '#B8AFA2', d = '#8E867C';
+    b.part('torso', null, [0, 0.95, 0], s => s.hull([[-0.85, 1.05, 0.85, 0.08], [-0.65, 1.25, 0.68, 0.27], [0, 1.2, 0.6, 0.32], [0.6, 1.28, 0.65, 0.27], [0.85, 1.12, 0.85, 0.1]], c));
+    b.part('neck', 'torso', [0.68, 1.05, 0], s => s.limb([[0.62, 1.0, 0.24], [0.95, 1.35, 0.15]], c));
+    b.part('head', 'neck', [0.93, 1.35, 0], s => s.limb([[0.85, 1.38, 0.1], [1.02, 1.36, 0.14], [1.32, 1.2, 0.08]], c).eye(1.08, 1.38, 0.105, 0.025));
+    b.part('tail', 'torso', [-0.82, 1.1, 0], s => s.limb([[-0.8, 1.1, 0.06], [-0.98, 0.7, 0.03]], d, { seg: 5 }));
+    b.leg('front', { hip: [0.55, 0.85, 0.16], knee: [0.55, 0.45, 0.16], sole: [0.55, 0, 0.16], bend: -1, upper: s => s.limb([[0.55, 0.95, 0.15], [0.55, 0.45, 0.075]], c, { z: 0.16 }), lower: s => s.limb([[0.55, 0.47, 0.075], [0.55, 0, 0.07]], d, { z: 0.16 }) });
+    b.leg('hind', { hip: [-0.6, 0.95, 0.16], knee: [-0.7, 0.45, 0.16], sole: [-0.64, 0, 0.16], bend: 1, upper: s => s.limb([[-0.58, 1.05, 0.22], [-0.7, 0.45, 0.075]], c, { z: 0.16 }), lower: s => s.limb([[-0.7, 0.47, 0.075], [-0.64, 0, 0.07]], d, { z: 0.16 }) });
+    b.muzzle = [1.32, 1.14];
+  },
+};
+export const PLAIN_SWIMMER: RigSpec = {
+  size: 0.6, len: 2.4, plan: { swimmer: { axis: 'side', amp: 0.35, stride: 0.9, idle: 0.4, limber: 0.8, ride: null, leap: 0 }, tail: 'still', tilt: 0 },
+  build(b) {
+    const c = '#8FA3AC';
+    b.part('torso', null, [0.2, 0, 0], s => s.hull([[-0.4, 0.17, -0.16, 0.13], [0.1, 0.27, -0.25, 0.2], [0.7, 0.2, -0.19, 0.17], [1.2, 0.03, -0.05, 0.03]], c).eye(0.85, 0.05, 0.13, 0.03));
+    b.part('tail', 'torso', [-0.4, 0, 0], s => s.limb([[-0.36, 0, 0.165, 0.13], [-1.0, 0, 0.06, 0.04]], c));
+    b.part('tail2', 'tail', [-1.0, 0, 0], s => s.sheet([[[-0.95, 0, 0], [-1.25, 0.3, 0], [-1.15, 0, 0], [-1.25, -0.3, 0]]], c));
+    b.pair('fin', 'torso', [0.5, -0.1, 0.16], s => s.sheet([[[0.55, -0.1, 0.15], [0.3, -0.2, 0.42], [0.35, -0.1, 0.15]]], c), { chiral: true });
+    b.muzzle = [1.2, 0];
+  },
+};

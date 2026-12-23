@@ -1,0 +1,140 @@
+// Gorilla, chimpanzee, orangutan, mandrill and lemur. Drawn in metres.
+import type { SpeciesId } from '../core/types.ts';
+import type { RigSpec } from './animals-motion.ts';
+import { bands, blot, shade, type Shape, type V3 } from './animals-rig.ts';
+import { pawLeg } from './animals-limbs.ts';
+
+/** Eyes that look straight ahead, side by side under the brow, as apes have them. `x`, `y` and `z` are where they sit, `white` is what shows round the pupil. */
+const facing = (s: Shape, x: number, y: number, z: number, r: number, white = '#F1E6D6', pupil = '#120C0B'): void => { for (const q of [1, -1]) s.limb([[x - r * 0.9, y, r * 0.5, r * 0.6], [x - r * 0.1, y, r * 0.92, r * 1.12], [x + r * 0.5, y, r * 0.6, r * 0.75]], white, { seg: 8, z: z * q }).limb([[x + r * 0.05, y, r * 0.55, r * 0.55], [x + r * 0.5, y, r * 0.66, r * 0.66], [x + r * 0.8, y, r * 0.35, r * 0.35]], pupil, { seg: 8, z: (z - r * 0.12) * q }); };
+
+const INK = '#231F24';
+
+/* ---- western gorilla: high shoulders, long arms, weight on the knuckles ---- */
+const JET = '#2E2A2F', JET_D = '#211E23', SILVER = '#9A9A9C', FACE = '#3F383B';
+const gorilla: RigSpec = {
+  size: 0.4, len: 1.6, young: 0.3, female: 0.76,
+  plan: { voice: 'drum', walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.62, 0.86, 0.06], sit: 'upright', rear: 0.42, sleep: ['side'], headDown: -0.45, stoop: [0.35, 0.4], walkNeck: 0, runNeck: 0.05, neckMax: 1.5, tail: 'still', heave: 0.05, stride: 0.95, shy: 0.4, look: 1.1 },
+  build(b) {
+    const silver = b.v.male && !b.v.young;
+    b.part('torso', null, [-0.2, 0.8, 0], s => s.hull([[-0.56, 0.66, 0.46, 0.1], [-0.48, 0.8, 0.36, 0.21], [-0.26, 0.98, 0.36, 0.265], [0, 1.18, 0.46, 0.32], [0.2, 1.33, 0.6, 0.34], [0.36, 1.3, 0.72, 0.27], [0.46, 1.14, 0.84, 0.13]], (a, i) => (silver && i > 0 && i < 4 && a < 80 ? SILVER : a > 115 ? JET_D : JET)), { tag: silver ? 'silver' : '' });
+    b.part('neck', 'torso', [0.3, 1.14, 0], s => s.limb([[0.24, 1.12, 0.18, 0.18], [0.44, 1.26, 0.17, 0.155]], JET));
+    b.part('head', 'neck', [0.42, 1.26, 0], s => {
+      const c = silver ? 0.07 : 0;     // crest
+      s.hull([[0.32, 1.42 + c, 1.16, 0.12], [0.43, 1.5 + c, 1.1, 0.155], [0.54, 1.44, 1.06, 0.15]], a => (silver && a < 40 ? '#5B3A2E' : JET), { seg: 8 });
+      s.hull([[0.53, 1.375, 1.06, 0.13], [0.6, 1.36, 1.03, 0.115], [0.66, 1.26, 1.02, 0.1], [0.7, 1.19, 1.05, 0.075]], FACE, { seg: 8 });
+      for (const z of [1, -1]) s.limb([[0.565, 1.375, 0.026, 0.04], [0.588, 1.366, 0.028, 0.045], [0.575, 1.345, 0.012, 0.02]], '#2A2326', { seg: 5, z: [0.015 * z, 0.055 * z, 0.105 * z] }).limb([[0.65, 1.235, 0.026, 0.026], [0.684, 1.205, 0.02, 0.022]], '#2A2326', { seg: 6, z: 0.026 * z }).limb([[0.45, 1.35, 0.03, 0.012], [0.455, 1.3, 0.02, 0.01]], FACE, { seg: 5, z: 0.165 * z });      // brow, nostrils, small ears
+      facing(s, 0.619, 1.312, 0.05, 0.018, '#C98A48');
+    }, { tag: silver ? 'silver' : '' });
+    pawLeg(b, 'front', { x: 0.26, y: 1.06, k: 0.6, z: 0.29, top: 0.17, wide: 0.12, arm: 0.105, bone: 0.082, paw: 0.082, toe: 1.1, foot: 0.08, up: JET, low: bands(JET, JET_D, JET_D), mark: s => { for (const [x, y, z] of [[0.2, 0.92, 0.38], [0.3, 0.86, 0.38], [0.2, 0.76, 0.375], [0.28, 0.72, 0.375]] as V3[]) s.lock([x, y, z], [x - 0.05, y - 0.2, z + 0.005], 0.1, [0, 0, 1], JET, '#3B363C'); } });
+    pawLeg(b, 'hind', { x: -0.36, y: 0.6, k: 0.33, z: 0.17, top: 0.19, wide: 0.12, arm: 0.1, bone: 0.078, paw: 0.075, toe: 1.9, flat: true, back: -0.07, up: JET, low: bands(JET, JET_D, JET_D) });
+    b.muzzle = [0.7, 1.09];
+  },
+};
+
+/* ---- Bornean orangutan: a long red coat hung on long arms ---- */
+const RED = '#B5552B', RED_D = '#86391F', RED_L = '#CC7440', HAND = '#4B3734';
+const orangutan: RigSpec = {
+  size: 0.32, len: 1.28, young: 0.32, female: 0.8,
+  plan: { walk: 'lateral', run: 'lateral', eat: 'hold', hand: [0.5, 0.74, 0.05], sit: 'upright', rear: 0.38, sleep: ['side'], headDown: -0.4, stoop: [0.35, 0.4], walkNeck: 0, runNeck: 0, neckMax: 1.5, tail: 'still', heave: 0.09, stride: 0.95, shy: 0.4, look: 1.1 },
+  build(b) {
+    const lord = b.v.male && !b.v.young;
+    b.part('torso', null, [-0.12, 0.6, 0], s => {
+      s.hull([[-0.42, 0.52, 0.32, 0.09], [-0.35, 0.66, 0.24, 0.19], [-0.15, 0.82, 0.25, 0.24], [0.05, 0.96, 0.36, 0.255], [0.2, 1.0, 0.48, 0.22], [0.3, 0.88, 0.6, 0.11]], shade(RED_L, RED, RED_D, 40, 110));
+      // The coat hangs in long locks, three rows deep, darker underneath.
+      for (const z of [1, -1]) for (const [row, y, l, w, c] of [[0, 0.52, 0.32, 0.225, [RED_D, '#9A4623']], [1, 0.68, 0.3, 0.24, [RED, '#A24A25']], [2, 0.82, 0.26, 0.2, [RED_L, RED]]] as [number, number, number, number, string[]][]) for (let i = 0; i < 6 - row; i++) { const x = -0.36 + row * 0.1 + i * 0.105; s.lock([x, y, (w - 0.03 * Math.abs(i - 2.5)) * z], [x - 0.06, y - l * (0.85 + 0.2 * (i % 2)), (w + 0.03) * z], 0.13, [0, 0.25, z], c[i % 2]); }
+    });
+    b.part('neck', 'torso', [0.16, 0.84, 0], s => { s.limb([[0.12, 0.84, 0.17, 0.16], [0.28, 0.95, 0.13, 0.13]], RED); for (const z of [1, -1]) for (const [x, y] of [[0.24, 0.98], [0.16, 0.9], [0.27, 0.86]]) s.lock([x, y, 0.13 * z], [x - 0.1, y - 0.22, 0.2 * z], 0.12, [0, 0.2, z], RED_L, RED); });
+    b.part('head', 'neck', [0.27, 0.95, 0], s => {
+      s.hull([[0.18, 1.08, 0.88, 0.1], [0.27, 1.15, 0.84, 0.125], [0.36, 1.1, 0.84, 0.115]], shade(RED_L, RED, RED_D), { seg: 8 });
+      if (lord) for (const z of [1, -1]) s.plate([[0, 0.09], [0.09, 0.08], [0.135, 0], [0.11, -0.1], [0, -0.14]], [0.36, 0.99, 0.07 * z], [-0.12, 0, 0.99 * z], [0.05, 1, 0], '#5D4643', { back: RED_D, bow: -0.25, thick: 0.012 });
+      s.hull([[0.36, 1.07, 0.84, 0.095], [0.42, 1.04, 0.81, 0.085], [0.48, 0.95, 0.8, 0.075], [0.51, 0.9, 0.82, 0.05]], (_, i) => (i > 0 ? '#8A6B60' : '#5D4643'), { seg: 7 });
+      for (const [x, z] of [[0.45, 0], [0.42, 0.045], [0.42, -0.045]]) s.lock([x, 0.85, z], [x - 0.06, 0.68, z * 0.6], 0.075, [0.7, 0, z * 12], RED_L);
+      for (const z of [1, -1]) s.lock([0.3, 1.13, 0.03 * z], [0.18, 1.07, 0.14 * z], 0.11, [-0.2, 0.8, z * 0.6], RED_L, RED);
+      facing(s, 0.443, 1.0, 0.036, 0.0145); for (const z of [1, -1]) s.box(0.012, 0.01, 0.012, '#3A2A28', [0.499, 0.925, 0.013 * z]);
+    }, { tag: lord ? 'lord' : '' });
+    const fringe = (l: [number, number][], z: number, c: string, d: number) => (s: Shape) => { for (const [x, y] of l) { s.lock([x, y, z + 0.05], [x - 0.07, y - d, z + 0.075], 0.11, [0, 0, 1], c, RED_D); s.lock([x - 0.05, y, z], [x - 0.15, y - d, z + 0.01], 0.1, [-1, 0, 0.4], RED_D); } };
+    pawLeg(b, 'front', { x: 0.14, y: 0.8, k: 0.44, z: 0.21, top: 0.12, wide: 0.09, arm: 0.075, bone: 0.055, paw: 0.05, toe: 1.8, foot: 0.12, back: 0.02, up: RED, low: bands(RED, HAND, HAND), mark: fringe([[0.12, 0.76], [0.16, 0.62], [0.12, 0.52]], 0.2, RED, 0.2), markLow: fringe([[0.14, 0.42], [0.18, 0.32]], 0.2, RED, 0.17) });
+    pawLeg(b, 'hind', { x: -0.27, y: 0.46, k: 0.25, z: 0.15, top: 0.13, wide: 0.09, arm: 0.075, bone: 0.054, paw: 0.05, toe: 2, flat: true, back: -0.06, up: RED, low: bands(RED, HAND, HAND) });
+    b.muzzle = [0.5, 0.82];
+  },
+};
+
+/* ---- chimpanzee: a pale face between two big round ears ---- */
+const PITCH = '#2B2628', PITCH_D = '#1F1B1D', PINK = '#C79A7C', PINK_D = '#8E6A56';
+const chimpanzee: RigSpec = {
+  size: 0.26, len: 1.05, young: 0.32, female: 0.88,
+  plan: { voice: 'drum', walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.4, 0.58, 0.04], sit: 'upright', rear: 0.55, sleep: ['side'], headDown: -0.45, stoop: [0.35, 0.4], walkNeck: 0, runNeck: 0.05, neckMax: 1.5, tail: 'still', heave: 0.05, stride: 1, shy: 0.4, look: 1.2 },
+  build(b) {
+    const kid = b.v.young, F = kid ? '#E3BC9E' : PINK, skin = shade('#3A3436', PITCH, PITCH_D, 34, 128);
+    b.part('torso', null, [-0.12, 0.5, 0], s => {
+      s.hull([[-0.36, 0.42, 0.3, 0.06], [-0.3, 0.52, 0.225, 0.135], [-0.14, 0.62, 0.225, 0.165], [0.03, 0.74, 0.3, 0.185], [0.15, 0.81, 0.4, 0.18], [0.24, 0.79, 0.49, 0.135], [0.3, 0.7, 0.56, 0.06]], skin);
+      for (const z of [1, -1]) for (const [x, y] of [[-0.24, 0.44], [-0.12, 0.5], [0, 0.56], [-0.18, 0.36], [-0.05, 0.42]]) s.lock([x, y, 0.15 * z], [x - 0.07, y - 0.12, 0.17 * z], 0.09, [0, 0.2, z], PITCH, '#3A3436');
+    });
+    b.part('neck', 'torso', [0.17, 0.7, 0], s => s.limb([[0.13, 0.68, 0.115, 0.115], [0.27, 0.79, 0.1, 0.095]], PITCH));
+    b.part('head', 'neck', [0.26, 0.79, 0], s => {
+      s.hull([[0.18, 0.88, 0.74, 0.07], [0.26, 0.945, 0.71, 0.1], [0.345, 0.915, 0.71, 0.098]], skin);
+      s.hull([[0.33, 0.875, 0.72, 0.085], [0.38, 0.86, 0.69, 0.078], [0.42, 0.795, 0.68, 0.066], [0.455, 0.76, 0.69, 0.05]], (a, i) => (i < 1 ? PINK_D : a > 130 ? PINK_D : F), { seg: 8 });
+      for (const z of [1, -1]) s.limb([[0.365, 0.878, 0.02, 0.028], [0.392, 0.868, 0.022, 0.032], [0.38, 0.85, 0.01, 0.014]], kid ? PINK_D : '#5E463A', { seg: 5, z: [0.012 * z, 0.042 * z, 0.078 * z] }).box(0.01, 0.01, 0.012, INK, [0.443, 0.775, 0.012 * z]);
+      facing(s, 0.398, 0.824, 0.034, 0.0135);
+    }, { tag: kid ? 'kid' : '' });
+    b.pair('ear', 'head', [0.265, 0.83, 0.088], s => s.plate([[0.012, -0.045], [0.022, 0.02], [0, 0.062], [-0.04, 0.06], [-0.062, 0.015], [-0.045, -0.035]], [0.275, 0.825, 0.092], [0.75, 0, -0.66], [0, 1, 0.1], F, { back: PINK_D, thick: 0.012, round: true, bow: 0.18 }), { chiral: true, tag: kid ? 'kid' : '' });
+    pawLeg(b, 'front', { x: 0.15, y: 0.66, k: 0.37, z: 0.165, top: 0.1, wide: 0.07, arm: 0.058, bone: 0.043, paw: 0.045, toe: 1.3, foot: 0.07, up: PITCH, low: bands(PITCH, PITCH_D, PINK_D) });
+    pawLeg(b, 'hind', { x: -0.23, y: 0.38, k: 0.21, z: 0.11, top: 0.115, wide: 0.075, arm: 0.06, bone: 0.044, paw: 0.043, toe: 2, flat: true, back: -0.05, up: PITCH, low: bands(PITCH, PITCH_D, PINK_D) });
+    b.muzzle = [0.465, 0.7];
+  },
+};
+
+/* ---- mandrill: the loudest face in the forest ---- */
+const OLIVE = '#7E6F4C', OLIVE_D = '#5A4E38', OLIVE_L = '#B3A27A', SCARLET = '#DB3426', SKY = '#5E97DC', SKY_L = '#93BFEE', SAFFRON = '#E5A93B';
+const mandrill: RigSpec = {
+  size: 0.22, len: 0.92, young: 0.34, female: 0.68,
+  plan: { walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.42, 0.4, 0.03], sit: 'upright', rear: 0.62, sleep: ['side', 'sternal'], headDown: -0.4, walkNeck: 0, runNeck: 0, neckMax: 1.5, tail: 'still', tailRun: 0.1, heave: 0.03, shy: 0.4, look: 1.1 },
+  build(b) {
+    const lord = b.v.male && !b.v.young, R = lord ? SCARLET : b.v.young ? '#6B4A44' : '#A85A50', B = lord ? SKY : b.v.young ? '#5C5560' : '#6F7F9E', BL = lord ? SKY_L : '#8391AB', tag = lord ? 'lord' : b.v.young ? 'kid' : 'dame', skin = shade(OLIVE_D, OLIVE, OLIVE_L, 30, 126);
+    b.part('torso', null, [-0.02, 0.42, 0], s => {
+      s.hull([[-0.33, 0.47, 0.33, 0.055], [-0.27, 0.54, 0.27, 0.125], [-0.1, 0.57, 0.265, 0.145], [0.09, 0.62, 0.28, 0.165], [0.22, 0.63, 0.34, 0.145], [0.3, 0.56, 0.41, 0.06]], skin);
+      s.stamp([[-0.36, 0.5], [-0.28, 0.5], [-0.245, 0.42], [-0.27, 0.33], [-0.36, 0.32]], lord ? '#9B82D8' : '#9A8791', { min: 0.02 }).stamp([[-0.36, 0.47], [-0.315, 0.46], [-0.3, 0.41], [-0.32, 0.36], [-0.36, 0.36]], lord ? '#E0566A' : '#A9808A', { min: 0.02, lift: 1.6 });
+      if (lord) for (const z of [1, -1]) for (let i = 0; i < 12; i++) { const x = 0.24 - (i % 4) * 0.085 - Math.floor(i / 4) * 0.02, y = 0.585 - Math.floor(i / 4) * 0.08; s.lock([x, y, (0.148 - 0.012 * (i % 4)) * z], [x - 0.12, y - 0.075, (0.16 - 0.012 * (i % 4)) * z], 0.066, [0, 0.35, z], i % 2 ? OLIVE : '#6F6143', OLIVE_L); }
+    }, { tag });
+    b.part('neck', 'torso', [0.2, 0.52, 0], s => { s.limb([[0.17, 0.51, 0.14, 0.125], [0.31, 0.62, 0.12, 0.115]], OLIVE); if (lord) for (const z of [1, -1]) for (const [x, y, dy] of [[0.27, 0.69, -0.05], [0.2, 0.64, -0.05], [0.26, 0.6, -0.07], [0.18, 0.56, -0.08]]) s.lock([x, y, 0.09 * z], [x - 0.15, y + dy, 0.15 * z], 0.11, [-0.1, 0.5, z], OLIVE_D, OLIVE); }, { tag });
+    b.part('head', 'neck', [0.3, 0.63, 0], s => {
+      s.hull([[0.23, 0.72, 0.55, 0.08], [0.31, 0.77, 0.53, 0.105], [0.395, 0.745, 0.53, 0.092]], skin);
+      s.limb([[0.36, 0.665, 0.085, 0.076], [0.44, 0.632, 0.078, 0.07], [0.53, 0.585, 0.066, 0.06], [0.585, 0.565, 0.05, 0.05], [0.6, 0.558, 0.03, 0.036]], (a, i) => (i > 2 ? R : a < 27 ? R : a < 112 ? B : lord ? '#D9C9B0' : '#8D7E6B'), { seg: 9, soft: 4, caps: 'end' });
+      if (lord) for (const z of [1, -1]) for (const k of [0, 1, 2]) s.stamp(stripeOn(0.4 + k * 0.012, 0.67 - k * 0.026, 0.135 - k * 0.02), BL, { eps: 0.003, side: z as 1 | -1 });        // the ridges down each cheek
+      s.limb([[0.375, 0.735, 0.026, 0.07], [0.41, 0.722, 0.02, 0.055]], OLIVE_D, { seg: 6 }).stamp(blot(0.418, 0.688, 0.017, 6, 0.1, 1.2, 0.8), '#3A2F30', { eps: 0.004 }).gaze(0.42, 0.689, 0.0105, '#C98A3A').gaze(0.4215, 0.689, 0.0055, '#0E0A0A');
+      for (const z of [1, -1]) s.box(0.012, 0.012, 0.014, '#7A1E1A', [0.602, 0.58, 0.016 * z]);
+      const c = lord ? SAFFRON : '#B8A070'; for (const z of [1, -1]) for (const [x, y, dx, dy, w] of [[0.41, 0.56, -0.05, -0.12, 0.05], [0.36, 0.57, -0.1, -0.1, 0.075], [0.33, 0.62, -0.12, -0.05, 0.09]]) s.lock([x, y, w * z], [x + dx, y + dy, (w + 0.03) * z], 0.075, [0.2, -0.1, z], c, lord ? '#F0C869' : OLIVE_L);        // a beard the colour of marigolds
+      if (lord) for (const z of [0.02, -0.02]) s.lock([0.36, 0.755, z], [0.23, 0.79, z * 1.5], 0.09, [0, 0.4, z * 40], OLIVE_D, OLIVE);
+    }, { tag });
+    b.pair('ear', 'head', [0.295, 0.68, 0.1], s => s.leaf([0.3, 0.665, 0.098], [0.275, 0.72, 0.125], 0.05, [0.7, 0, 0.7], '#C49A8A', '#A87C70', { broad: 0.6, foot: 0.9 }), { chiral: true });
+    b.part('tail', 'torso', [-0.31, 0.48, 0], s => s.limb([[-0.3, 0.485, 0.03], [-0.36, 0.55, 0.026], [-0.375, 0.6, 0.008]], OLIVE, { seg: 5 }));
+    pawLeg(b, 'front', { x: 0.19, y: 0.48, k: 0.28, z: 0.115, top: 0.095, wide: 0.06, arm: 0.048, bone: 0.034, paw: 0.036, toe: 1.6, up: OLIVE, low: bands(OLIVE, OLIVE_D, '#4A3C36') });
+    pawLeg(b, 'hind', { x: -0.2, y: 0.44, k: 0.25, z: 0.11, top: 0.125, wide: 0.07, arm: 0.054, bone: 0.034, paw: 0.034, toe: 2.1, flat: true, back: -0.05, foot: -0.03, up: OLIVE, low: bands(OLIVE, OLIVE_D, '#4A3C36') });
+    b.muzzle = [0.61, 0.515];
+  },
+};
+/** A slim bar down the muzzle, from (x, y) forward for a length l. */
+const stripeOn = (x: number, y: number, l: number): [number, number][] => [[x, y + 0.006], [x + l, y - l * 0.42 + 0.004], [x + l, y - l * 0.42 - 0.005], [x, y - 0.007]];
+
+/* ---- ring-tailed lemur: the tail goes up like a flag ---- */
+const DOVE = '#A39C96', DOVE_D = '#7C7571', CHALKY = '#F1ECE2';
+const lemur: RigSpec = {
+  size: 0.24, len: 0.96, young: 0.35,
+  plan: { walk: 'lateral', run: 'bound', eat: 'hold', hand: [0.27, 0.33, 0.02], sit: 'upright', rear: 0.65, sleep: ['curl'], headDown: -0.3, walkNeck: 0, runNeck: -0.1, neckMax: 1.2, tail: 'sway', tailRest: 0.3, tailRun: 0.2, heave: 0.02, shy: 0.45, look: 1.3 },
+  build(b) {
+    b.part('torso', null, [0, 0.29, 0], s => s.hull([[-0.2, 0.35, 0.25, 0.03], [-0.165, 0.395, 0.215, 0.068], [-0.05, 0.38, 0.21, 0.072], [0.07, 0.355, 0.2, 0.066], [0.14, 0.33, 0.21, 0.048], [0.175, 0.29, 0.24, 0.022]], shade(DOVE_D, DOVE, CHALKY, 40, 110)));
+    b.part('neck', 'torso', [0.13, 0.3, 0], s => s.limb([[0.1, 0.29, 0.06, 0.05], [0.19, 0.36, 0.045, 0.043]], shade(DOVE_D, DOVE, CHALKY, 60, 100)));
+    b.part('head', 'neck', [0.18, 0.365, 0], s => {
+      s.limb([[0.15, 0.378, 0.04, 0.045], [0.195, 0.38, 0.056, 0.058], [0.235, 0.368, 0.044, 0.042], [0.26, 0.358, 0.024, 0.022], [0.305, 0.345, 0.014, 0.014]], (a, i) => (i > 2 ? INK : a < 40 ? DOVE_D : CHALKY), { seg: 8 });
+      s.stamp([[0.222, 0.4], [0.25, 0.385], [0.248, 0.355], [0.225, 0.352], [0.208, 0.375]], INK).gaze(0.233, 0.379, 0.012, '#E08A2B');
+    });
+    b.pair('ear', 'head', [0.18, 0.425, 0.035], s => s.leaf([0.18, 0.42, 0.035], [0.168, 0.478, 0.058], 0.045, [0.9, 0, 0.35], CHALKY, DOVE_D, { broad: 0.4, foot: 1 }), { chiral: true });
+    b.part('tail', 'torso', [-0.18, 0.35, 0], s => s.limb([[-0.17, 0.35, 0.022], [-0.24, 0.39, 0.026], [-0.29, 0.44, 0.029], [-0.325, 0.5, 0.031], [-0.34, 0.565, 0.032]], bands(CHALKY, INK, CHALKY, INK), { seg: 5, caps: 'none' }));
+    b.part('tail2', 'tail', [-0.34, 0.565, 0], s => s.limb([[-0.34, 0.565, 0.032], [-0.335, 0.63, 0.033], [-0.315, 0.695, 0.033], [-0.28, 0.75, 0.032], [-0.235, 0.795, 0.03], [-0.18, 0.82, 0.024], [-0.13, 0.82, 0.008]], (_, i) => (i > 4 || i % 2 ? INK : CHALKY), { seg: 5 }));
+    pawLeg(b, 'front', { x: 0.1, y: 0.26, k: 0.155, z: 0.04, top: 0.042, wide: 0.026, arm: 0.022, bone: 0.016, paw: 0.017, toe: 1.7, up: DOVE, low: bands(DOVE, DOVE, INK) });
+    pawLeg(b, 'hind', { x: -0.11, y: 0.3, k: 0.17, z: 0.046, top: 0.07, wide: 0.034, arm: 0.03, bone: 0.018, paw: 0.017, toe: 2.4, flat: true, back: -0.05, foot: -0.03, up: DOVE, low: bands(DOVE, DOVE, INK) });
+    b.muzzle = [0.31, 0.33];
+  },
+};
+
+export const APES: Partial<Record<SpeciesId, RigSpec>> = { gorilla, chimpanzee, orangutan, mandrill, lemur };

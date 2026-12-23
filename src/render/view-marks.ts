@@ -1,0 +1,192 @@
+// Drawn on top of the model: selection rings, outlines, flight distance, ghosts of what is about to be built, and the heat overlays.
+import * as THREE from 'three';
+import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, SpeciesId, StaffRole } from '../core/types.ts';
+import { BUILDINGS } from '../content/buildings.ts';
+import { SPECIES } from '../content/species.ts';
+import { edgeInfo, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
+import { exposureOn, exposureField } from '../sim/exposure.ts';
+import { ORDER } from './view-water.ts';
+import { wrap } from './view-batch.ts';
+import type { Ground } from './view-ground.ts';
+import { WATER_DROP, WATER_ID, nearWater, reliefY, ditches } from './view-relief.ts';
+import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, propShape } from './view-objects.ts';
+import { plantSeason, monthFloat } from './view-shade.ts';
+import { leafy } from './models-foliage.ts';
+import type { Brink } from './view-brink.ts';
+import type { AnimalRenderer } from './animals.ts';
+import type { PeopleRenderer } from './people.ts';
+
+type RGB = [number, number, number];
+const rgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+/** Sun yellow for what is picked, leaf green for yes, red for no, white lines, and dark wood under them so that they show on snow and sand alike. */
+const PICKED = rgb('#FFD02E'), YES = rgb('#63D23C'), NO = rgb('#EE3B28'), CHALK = rgb('#FFFFFF'), GOLD = rgb('#F7C531'), BARK = rgb('#2E1B0C'), TEAL = rgb('#1C7F96'), WARN = rgb('#E8432E');
+
+/** Flat strips and patches laid over the ground, collected afresh each time and drawn in one call. */
+class Ink {
+  private pos = new Float32Array(3 * 3000); private col = new Float32Array(4 * 3000); private n = 0;
+  readonly geo = new THREE.BufferGeometry(); private a = new THREE.BufferAttribute(this.pos, 3); private b = new THREE.BufferAttribute(this.col, 4);
+  constructor() { this.bind(); }
+  private bind(): void { this.a = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage); this.b = new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute('position', this.a); this.geo.setAttribute('color', this.b); }
+  begin(): void { this.n = 0; }
+  get empty() { return this.n === 0; }
+  vert(x: number, y: number, z: number, c: RGB, a: number): void {
+    if ((this.n + 1) * 3 > this.pos.length) { const p = new Float32Array(this.pos.length * 2), q = new Float32Array(this.col.length * 2); p.set(this.pos); q.set(this.col); this.pos = p; this.col = q; this.geo.dispose(); this.bind(); }
+    const i = this.n++; this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; const j = i * 4; this.col[j] = c[0]; this.col[j + 1] = c[1]; this.col[j + 2] = c[2]; this.col[j + 3] = a;
+  }
+  quad(p: number[][], c: RGB, a: number, a2 = a): void { const v = (k: number, al: number) => this.vert(p[k][0], p[k][1], p[k][2], c, al); v(0, a); v(1, a2); v(2, a2); v(0, a); v(2, a2); v(3, a); }
+  end(): void { this.a.clearUpdateRanges(); this.a.addUpdateRange(0, this.n * 3); this.b.clearUpdateRanges(); this.b.addUpdateRange(0, this.n * 4); this.a.needsUpdate = this.b.needsUpdate = true; this.geo.setDrawRange(0, this.n); }
+}
+
+const own = (g: THREE.BufferGeometry) => { const o = wrap(g); o.userData.mine = true; return o; };
+const LIFT = 0.075;                                         // clears a path slab
+export class Marks {
+  private readonly ink = new Ink(); private readonly draw: THREE.Mesh; private readonly through: THREE.Mesh;
+  private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
+  private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
+  private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
+  private overlay: OverlayId = 'none'; private overClock = 9; private fade = 0;
+  selected: Ref | null = null;
+  constructor(private scene: THREE.Object3D, private ground: Ground, private animals: AnimalRenderer, private people: PeopleRenderer, private brink: Brink) {
+    const m = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
+    this.matA = m({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); this.matB = m({ depthTest: false, opacity: 0.28 });
+    this.draw = new THREE.Mesh(this.ink.geo, this.matA); this.through = new THREE.Mesh(this.ink.geo, this.matB);
+    for (const x of [this.draw, this.through]) { x.frustumCulled = false; x.renderOrder = ORDER.marks; x.visible = false; scene.add(x); }
+    this.good = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72); this.bad = ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86); this.goodPlant = leafy(ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72)); this.badPlant = leafy(ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86)); scene.add(this.ghostRoot);
+  }
+
+  /* ---- overlays ---- */
+  setOverlay(o: OverlayId): void { this.overlay = o; this.overClock = 9; }
+  get wantsWear() { return this.overlay === 'barriers'; }
+  private heat(sim: Sim, dt: number): void {
+    const u = this.ground.u.uOverOn, on = this.overlay !== 'none'; this.fade += ((on ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 12)); if (this.fade < 0.01) this.fade = 0; if (this.fade > 0.99) this.fade = 1; u.value = this.fade;
+    if (!on || (this.overClock += dt) < 1) return; this.overClock = 0;
+    const w = sim.state.world, d = sim.d, out = this.ground.over, n = w.w * w.h, put = (i: number, c: RGB, a: number) => { const k = i * 4; out[k] = c[0] * 255; out[k + 1] = c[1] * 255; out[k + 2] = c[2] * 255; out[k + 3] = a * 255; };
+    if (this.overlay === 'exposure') { exposureField(sim); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, d.exposure[i])); put(i, ramp(COOL_HOT, v), 0.5 + 0.36 * Math.min(1, v * 2.5)); } }
+    else if (this.overlay === 'cover') for (let i = 0; i < n; i++) { const v = Math.min(1, d.cover[i]); put(i, ramp(LEAFY, v), 0.25 + 0.6 * v); }
+    else if (this.overlay === 'litter') for (let i = 0; i < n; i++) { const v = Math.min(1, w.litter[i] / 160); put(i, ramp(GRUBBY, v), v > 0.02 ? 0.35 + 0.5 * v : 0); }
+    else if (this.overlay === 'scenery') { let top = 4; for (let i = 0; i < n; i++) if (d.scenery[i] > top) top = d.scenery[i]; for (let i = 0; i < n; i++) { const v = d.scenery[i] / top; put(i, v < 0 ? WARN : ramp(PRETTY, v), v < 0 ? Math.min(0.7, -v * 2) : 0.2 + 0.6 * v); } }
+    else if (this.overlay === 'quality') { const q = new Map(sim.state.exhibits.map(e => [e.id, d.animalsIn(e.id).length ? e.quality / 100 : -1])); for (let i = 0; i < n; i++) { const v = q.get(d.exhibitAt[i]); put(i, v === undefined || v < 0 ? CHALK : ramp(MARKS, v), v === undefined ? 0 : v < 0 ? 0.35 : 0.72); } }
+    else for (let i = 0; i < n; i++) put(i, CHALK, 0);
+    this.ground.u.uOver.value!.needsUpdate = true;
+  }
+
+  /* ---- drawing on the ground ---- */
+  /** Height to draw at: water surface on ponds, otherwise the land or the slab on it. */
+  private y(w: World, x: number, z: number): number { return groundY(w, x, z) + LIFT; }
+  private strip(w: World, ax: number, ay: number, bx: number, by: number, width: number, c: RGB, a: number, lift = 0): void {
+    const l = Math.hypot(bx - ax, by - ay); if (l < 1e-5) return; const n = Math.max(1, Math.ceil(l / 0.5)), nx = -(by - ay) / l * width / 2, ny = (bx - ax) / l * width / 2;
+    for (let i = 0; i < n; i++) {
+      const x0 = lerp(ax, bx, i / n), y0 = lerp(ay, by, i / n), x1 = lerp(ax, bx, (i + 1) / n), y1 = lerp(ay, by, (i + 1) / n);
+      this.ink.quad([[x0 + nx, this.y(w, x0 + nx, y0 + ny) + lift, y0 + ny], [x0 - nx, this.y(w, x0 - nx, y0 - ny) + lift, y0 - ny], [x1 - nx, this.y(w, x1 - nx, y1 - ny) + lift, y1 - ny], [x1 + nx, this.y(w, x1 + nx, y1 + ny) + lift, y1 + ny]], c, a);
+    }
+  }
+  private ring(w: World, x: number, y: number, r: number, width: number, c: RGB, a: number, o: { fill?: number; dash?: boolean; up?: number; spin?: number } = {}): void {
+    const n = Math.max(20, Math.min(96, Math.ceil(r * 26))), at = (t: number, q: number) => { const px = x + Math.cos(t) * q, py = y + Math.sin(t) * q; return [px, o.up ?? this.y(w, px, py), py]; };
+    for (let i = 0; i < n; i++) {
+      const t0 = (i / n) * 6.2832 + (o.spin ?? 0), t1 = ((i + 1) / n) * 6.2832 + (o.spin ?? 0);
+      if (!o.dash || i % 4 < 2) this.ink.quad([at(t0, r - width / 2), at(t0, r + width / 2), at(t1, r + width / 2), at(t1, r - width / 2)], c, a);
+      if (o.fill) for (let k = 0; k < Math.ceil(r); k++) { const q0 = (k / Math.ceil(r)) * (r - width / 2), q1 = ((k + 1) / Math.ceil(r)) * (r - width / 2), f = (q: number) => o.fill! * (0.35 + 0.65 * (q / r)); this.ink.quad([at(t0, q0), at(t0, q1), at(t1, q1), at(t1, q0)], c, f(q0), f(q1)); }
+    }
+  }
+  private patch(w: World, x: number, y: number, c: RGB, a: number, inset = 0): void {
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const q = (v: number, o: number) => Math.min(o + 1 - inset, Math.max(o + inset, v)), x0 = q(x + i / 2, x), x1 = q(x + (i + 1) / 2, x), y0 = q(y + j / 2, y), y1 = q(y + (j + 1) / 2, y); this.ink.quad([[x0, this.y(w, x0, y0), y0], [x0, this.y(w, x0, y1), y1], [x1, this.y(w, x1, y1), y1], [x1, this.y(w, x1, y0), y0]], c, a); }
+  }
+  /** The border of a set of tiles, drawn just inside it. */
+  private outline(w: World, has: (x: number, y: number) => boolean, tiles: Iterable<number>, width: number, c: RGB, a: number): void {
+    const o = width / 2;
+    for (const i of tiles) {
+      const x = i % w.w, y = (i / w.w) | 0, n = has(x, y - 1), s = has(x, y + 1), e = has(x + 1, y), v = has(x - 1, y);
+      if (!n) this.strip(w, x + (v ? 0 : width), y + o, x + 1, y + o, width, c, a); if (!s) this.strip(w, x, y + 1 - o, x + 1 - (e ? 0 : width), y + 1 - o, width, c, a);
+      if (!v) this.strip(w, x + o, y, x + o, y + 1 - (s ? 0 : width), width, c, a); if (!e) this.strip(w, x + 1 - o, y + (n ? 0 : width), x + 1 - o, y + 1, width, c, a);
+    }
+  }
+  private at<T extends { x: number; y: number; px: number; py: number }>(o: T, alpha: number): [number, number] { return [lerp(o.px, o.x, alpha), lerp(o.py, o.y, alpha)]; }
+
+  private selection(sim: Sim, alpha: number, time: number, span: number): void {
+    const r = this.selected; if (!r) return; const w = sim.state.world, line = Math.min(0.16, Math.max(0.04, span * 0.0022)), beat = 1 + Math.sin(time * 3) * 0.035;
+    if (r.type === 'animal') {
+      const a = sim.d.byId.animal(r.id); if (!a) return; const [x, y] = this.brink.at(a, alpha), size = Math.max(0.24, (SPECIES[a.species]?.size ?? 0.6) * 0.55);
+      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank ? groundY(w, x, y) + lerp(a.pz, a.z, alpha) - 0.12 : undefined;
+      // Water hides what is in it from the depth test, so marks in a tank lean on the faint see-through pass, turned up.
+      const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, PICKED, see, { up });
+      if (this.overlay === 'exposure') this.flight(sim, r.id, x, y, alpha, line, see);
+    } else if (r.type === 'guest' || r.type === 'staff') { const p = r.type === 'guest' ? sim.d.byId.group(r.id) : sim.d.byId.staff(r.id); if (!p) return; const [x, y] = this.at(p, alpha); this.ring(w, x, y, (r.type === 'guest' ? 0.3 : 0.2) * beat, line, PICKED, 1); }
+    else if (r.type === 'building') {
+      const b = sim.d.byId.building(r.id); if (!b) return; const D = BUILDINGS[b.def];
+      if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, PICKED, 1); return; }
+      const [fw, fd] = footprint(D, b.rot), list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((b.y + j) * w.w + b.x + i);
+      this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, PICKED, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, PICKED, 0.7, { dash: true, fill: 0.08 });
+    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95); }
+  }
+  /** The heart of the game made visible: how far this animal needs people to stay, and who is not. */
+  private flight(sim: Sim, id: number, x: number, y: number, alpha: number, line: number, see: number): void {
+    const a = sim.d.byId.animal(id); if (!a) return; const p = exposureOn(sim, a), w = sim.state.world; if (!(p.flight > 0)) return;
+    this.ring(w, x, y, p.flight, line * 1.2, PICKED, 0.95 * see, { dash: true, fill: 0.13 });
+    const top = Math.max(1, ...p.sources.map(s => s.amount));
+    for (const s of p.sources.slice(0, 24)) { const g = sim.d.byId.group(s.group); if (!g) continue; const [gx, gy] = this.at(g, alpha), k = s.amount / top; this.strip(w, x, y, gx, gy, line * (0.35 + 0.9 * k), PICKED, (0.35 + 0.6 * k) * see, 0.02); this.ring(w, gx, gy, 0.22, line * 0.8, PICKED, 0.4 + 0.6 * k); }
+  }
+
+  /* ---- ghosts ---- */
+  setGhost(g: Ghost | null): void { this.ghost = g; }
+  private clearGhost(): void { for (const o of [...this.ghostRoot.children]) { this.ghostRoot.remove(o); o.traverse(c => { if (c instanceof THREE.InstancedMesh) c.dispose(); if (c instanceof THREE.Mesh && c.geometry.userData.mine) c.geometry.dispose(); }); } }
+  private solidOf(geos: (THREE.BufferGeometry | null | undefined)[], ok: boolean): THREE.Group { const g = new THREE.Group(); for (const x of geos) if (x) { const m = new THREE.Mesh(own(x), ok ? this.good : this.bad); m.renderOrder = ORDER.ghost; g.add(m); } return g; }
+  /** Models are rebuilt only when the kind of ghost changes, then moved. */
+  private stand(sim: Sim, g: Ghost): void {
+    const root = this.ghostRoot, w = sim.state.world, fresh = (key: string, make: () => THREE.Object3D[]) => { if (key === this.ghostKey) return; this.ghostKey = key; this.ghostNote = ''; this.clearGhost(); root.add(...make()); };
+    if (g.kind === 'building') {
+      fresh(`b:${g.def}:${g.ok}`, () => { const s = buildingShape(g.def as BuildingId); return [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; });
+      const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = facing(g.rot);
+    } else if (g.kind === 'prop') {
+      const shape = propShape(g.def as PropId, 0, plantSeason(monthFloat(sim.state), sim.state.climate, 0)), n = Math.min(400, g.items.length); if (!n) { this.ghostKey = ''; this.clearGhost(); return; }
+      const cap = 1 << Math.ceil(Math.log2(n)); fresh(`p:${g.def}:${g.ok}:${shape.id}:${cap}`, () => { const m = new THREE.InstancedMesh(own(shape), g.ok ? this.goodPlant : this.badPlant, cap); m.renderOrder = ORDER.ghost; m.frustumCulled = false; return [m]; });
+      const m = root.children[0] as THREE.InstancedMesh, mm = new THREE.Matrix4(), r = this.ground.relief; m.count = n;
+      for (let i = 0; i < n; i++) { const p = g.items[i], tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), pond = WATER_ID[w.terrain[ty * w.w + tx]] && g.def === 'water_lily'; m.setMatrixAt(i, mm.makeTranslation(p.x, pond ? groundY(w, p.x, p.y) - WATER_DROP : reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty)), p.y)); } m.instanceMatrix.needsUpdate = true;
+    } else if (g.kind === 'edges' && g.barrier) {
+      const id = g.barrier, bad = new Set(g.bad ?? []), ok = g.edges.filter(e => !bad.has(e)).slice(0, 600), no = g.edges.filter(e => bad.has(e)).slice(0, 600), key = (n: number) => (n ? 1 << Math.ceil(Math.log2(n)) : 0), note = g.edges.join() + '/' + no.length;
+      fresh(`e:${id}:${key(ok.length)}:${key(no.length)}`, () => { const s = barrierShape(id, false), out: THREE.Object3D[] = []; for (const [n, mat] of [[key(ok.length), this.good], [key(no.length), this.bad]] as const) for (const x of [s.body, s.glass]) if (n && x) { const m = new THREE.InstancedMesh(own(x), mat, n); m.renderOrder = ORDER.ghost; m.frustumCulled = false; m.userData.bad = mat === this.bad; out.push(m); } return out; });
+      if (note !== this.ghostNote) { this.ghostNote = note; const mm = new THREE.Matrix4(); for (const c of root.children as THREE.InstancedMesh[]) { const list = c.userData.bad ? no : ok; c.count = list.length; list.forEach((e, i) => c.setMatrixAt(i, barrierMatrix(sim, e, mm, 0, barrierFlip(sim, this.ground, e, id)))); c.instanceMatrix.needsUpdate = true; } }
+    } else if (g.kind === 'animal' || g.kind === 'staff') {
+      const ok = g.ok, key = g.kind === 'animal' ? `a:${g.species}:${ok}` : `s:${g.role}:${ok}`;
+      fresh(key, () => { const o = g.kind === 'animal' ? this.animals.portraitModel(g.species as SpeciesId) : this.people.portraitModel(g.role as StaffRole); o.traverse(c => { if (c instanceof THREE.Mesh) { c.material = ok ? this.good : this.bad; c.renderOrder = ORDER.ghost; } }); const h = new THREE.Group(); h.add(o); return [h]; });
+      const tile = Math.min(w.h - 1, Math.max(0, Math.floor(g.y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(g.x))), swim = this.ground.relief.tank[tile] ? 1 : 0; root.children[0].position.set(g.x, groundY(w, g.x, g.y) + swim, g.y);
+    } else { this.ghostKey = ''; this.clearGhost(); }
+  }
+  private sketch(sim: Sim, g: Ghost, time: number, span: number): void {
+    const w = sim.state.world, line = Math.min(0.16, Math.max(0.045, span * 0.0026)), pulse = 0.8 + 0.2 * Math.sin(time * 5);
+    if (g.kind === 'tiles') {
+      const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      for (const i of all) { const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i); this.patch(w, x, y, b ? NO : c, b ? 0.62 : 0.5, 0.03); }
+      this.outline(w, has, all, line, CHALK, 0.95);
+    } else if (g.kind === 'edges') {
+      const bad = new Set(g.bad ?? []), one = g.edges.length === 1;
+      for (const e of g.edges) { const i = edgeInfo(w, e), x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1, b = bad.has(e) || g.barrier === null; this.strip(w, i.x, i.y, x1, y1, line * 2 + 0.36, BARK, 0.35); this.strip(w, i.x, i.y, x1, y1, line * 0.9 + 0.29, b ? NO : CHALK, one ? pulse : 1, 0.004); for (const [px, py] of [[i.x, i.y], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? NO : YES); }
+      if (g.barrier === 'moat') for (const e of g.edges) { const [a, b] = edgeTiles(w, e); for (const t of [a, b]) if (t >= 0 && this.ground.relief.exhibitAt[t]) this.patch(w, t % w.w, (t / w.w) | 0, YES, 0.16, 0.1); }
+    } else if (g.kind === 'building') {
+      const D = BUILDINGS[g.def], [fw, fd] = footprint(D, g.rot), c = g.ok ? YES : NO; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) if (g.x + i < w.w && g.y + j < w.h) this.patch(w, g.x + i, g.y + j, c, 0.4, 0.03);
+      const list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((g.y + j) * w.w + g.x + i); this.outline(w, (x, y) => x >= g.x && y >= g.y && x < g.x + fw && y < g.y + fd, list, line, g.ok ? CHALK : NO, 1);
+      // An arrow out of the front door shows which way it faces.
+      const a = facing(g.rot), dx = Math.sin(a), dy = Math.cos(a), hw = (g.rot % 2 ? fw : fd) / 2, mx = g.x + fw / 2 + dx * (hw + 0.14), my = g.y + fd / 2 + dy * (hw + 0.14), tip: [number, number] = [mx + dx * 0.34, my + dy * 0.34];
+      for (const s of [-1, 1]) this.strip(w, mx - dy * 0.26 * s, my + dx * 0.26 * s, tip[0], tip[1], line * 1.6, g.ok ? CHALK : NO, pulse);
+      if (D.radius && D.radius < 20) this.ring(w, g.x + fw / 2, g.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, c, 0.8, { dash: true, fill: 0.08 });
+    } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
+    else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
+  }
+  private patchDot(w: World, x: number, y: number, r: number, c: RGB): void { const u = this.y(w, x, y) + 0.008; this.ink.quad([[x, u, y - r], [x - r, u, y], [x, u, y + r], [x + r, u, y]], c, 1); }
+
+  frame(sim: Sim, alpha: number, time: number, dt: number, span: number): void {
+    this.heat(sim, dt); this.ink.begin(); this.selection(sim, alpha, time, span);
+    if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }
+    const on = !this.ink.empty; this.draw.visible = this.through.visible = on; if (on) this.ink.end();
+  }
+  dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
+}
+
+const COOL_HOT: RGB[] = [TEAL, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), WARN], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], GRUBBY: RGB[] = [GOLD, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [WARN, rgb('#F2A65A'), GOLD, rgb('#7FB069'), TEAL];
+const ramp = (r: RGB[], v: number): RGB => { const k = Math.min(0.9999, Math.max(0, v)) * (r.length - 1), i = Math.floor(k), f = k - i, a = r[i], b = r[i + 1]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)]; };
+
+/** Paper tinted one colour in the shade and another in the light, see-through but with its near faces hiding its far ones. */
+function ghostMaterial(dark: RGB, light: RGB, strength: number): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: true });
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ float l = clamp(sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * 1.25 - 0.1, 0.0, 1.0); vec3 t = mix(vec3(${dark.map(v => v.toFixed(4)).join()}), vec3(${light.map(v => v.toFixed(4)).join()}), l); diffuseColor.rgb = mix(diffuseColor.rgb, t, ${strength.toFixed(2)}); totalEmissiveRadiance += diffuseColor.rgb * 0.16; }`); };
+  m.customProgramCacheKey = () => `mm-ghost-${strength}`; return m;
+}

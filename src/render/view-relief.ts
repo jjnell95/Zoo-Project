@@ -1,0 +1,276 @@
+// The shape of the ground, without three.js: where water sinks it, where a moat cuts it, how a path slab is
+// outlined, and the triangles of one chunk. Pure functions, so they can be tested in node.
+import type { World } from '../core/types.ts';
+import { LEVEL_H } from '../core/types.ts';
+import { TERRAIN_IDS, BARRIER_IDS } from '../content/ids.ts';
+import { TERRAIN } from '../content/terrain.ts';
+import { hash2 } from '../core/rng.ts';
+import { groundY, hEdge, vEdge, edgeTiles, edgeInfo } from '../core/grid.ts';
+import { warp } from './view-shade.ts';
+
+export const CHUNK = 16;
+export const WATER_DROP = 0.1;      // pond surface below the bank
+export const WATER_BED = 0.44;      // pond floor below the bank
+export const MOAT_DEPTH = 0.72;
+export const PATH_RISE = 0.05;
+const MOAT = BARRIER_IDS.indexOf('moat') + 1;
+export const WATER_ID = TERRAIN_IDS.map(t => !!TERRAIN[t].water);
+/** Tiles of land with a shape of its own beyond the map on every side, and how far the plain runs on after that, into the haze. */
+export const APRON = 10, FAR = 74;
+/** What lies along the south, measured from the map: the sidewalk, the road from `near` to `far`, a green verge, and the parking lot from `lot` to `end`, two rows of bays with a lane between them. */
+export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, end: 9.3, bay: 0.92, half: 11 } as const;
+
+export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array }  // tank: 1 where a tile lies in a glass tank
+
+const pond = (r: Relief, x: number, y: number): number => {
+  const w = r.world, cx = x < 0 ? 0 : x >= w.w ? w.w - 1 : x, cy = y < 0 ? 0 : y >= w.h ? w.h - 1 : y, i = cy * w.w + cx;
+  return WATER_ID[w.terrain[i]] && !r.tank[i] ? 1 : 0;
+};
+/** Does the tile or one of its eight neighbours hold open water? */
+export function nearWater(r: Relief, x: number, y: number): boolean {
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (pond(r, x + i, y + j)) return true;
+  return false;
+}
+/** 0 on dry land, 1 in the middle of water, 0.5 exactly on the drawn shoreline. The shader computes the same field. */
+export function waterness(r: Relief, x: number, y: number): number {
+  const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
+  return (pond(r, ix, iy) * (1 - u) + pond(r, ix + 1, iy) * u) * (1 - v) + (pond(r, ix, iy + 1) * (1 - u) + pond(r, ix + 1, iy + 1) * u) * v;
+}
+const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.48) / 0.4)); return WATER_BED * t * t * (3 - 2 * t); };
+
+/* ------------------------------------------------------------------ moats */
+export interface Ditch { x0: number; y0: number; x1: number; y1: number }
+/** Which side of an edge the ditch is dug on: the enclosed one, or both while nothing is enclosed yet. */
+export function moatSides(r: Relief, e: number): [north: boolean, south: boolean] {
+  const [a, b] = edgeTiles(r.world, e), ea = a < 0 ? 0 : r.exhibitAt[a], eb = b < 0 ? 0 : r.exhibitAt[b];
+  if (!ea && !eb) return [a >= 0, b >= 0];
+  return [ea > 0, eb > 0];
+}
+/** Moat edges that dig into this tile. A ditch stays inside its own enclosure and wraps round outside corners. */
+export function ditches(r: Relief, x: number, y: number): Ditch[] {
+  const w = r.world, me = r.exhibitAt[y * w.w + x], out: Ditch[] = [];
+  const test = (e: number) => {
+    if (w.barrier[e] !== MOAT) return;
+    const [a, b] = edgeTiles(w, e), [sa, sb] = moatSides(r, e), i = edgeInfo(w, e);
+    const north = i.horizontal ? y < i.y : x < i.x, t = north ? a : b;
+    if (!(north ? sa : sb) || t < 0 || r.exhibitAt[t] !== me) return;
+    out.push(i.horizontal ? { x0: i.x, y0: i.y, x1: i.x + 1, y1: i.y } : { x0: i.x, y0: i.y, x1: i.x, y1: i.y + 1 });
+  };
+  for (let i = Math.max(0, x - 1); i <= Math.min(w.w - 1, x + 1); i++) { test(hEdge(w, i, y)); test(hEdge(w, i, y + 1)); }
+  for (let j = Math.max(0, y - 1); j <= Math.min(w.h - 1, y + 1); j++) { test(vEdge(w, x, j)); test(vEdge(w, x + 1, j)); }
+  return out;
+}
+/** A flat bed a quarter tile wide against the wall, then a slope the animal can walk out of. */
+export function ditchDepth(d: Ditch[], x: number, y: number): number {
+  let best = 0;
+  for (const s of d) {
+    const cx = Math.min(Math.max(x, s.x0), s.x1), cy = Math.min(Math.max(y, s.y0), s.y1), k = Math.hypot(x - cx, y - cy);
+    const v = k <= 0.251 ? 1 : k >= 0.56 ? 0 : (0.56 - k) / 0.31;
+    if (v > best) best = v;
+  }
+  return best * MOAT_DEPTH;
+}
+/** Drawn ground height at a point, seen from inside tile (x,y). */
+export function reliefY(r: Relief, px: number, py: number, d: Ditch[], wet: boolean): number {
+  return groundY(r.world, px, py) - (wet ? sink(r, px, py) : 0) - (d.length ? ditchDepth(d, px, py) : 0);
+}
+
+/* ------------------------------------------------------------------ path slabs */
+export interface Rim { ox: number; oy: number; ix: number; iy: number; open: boolean } // outer and inner point, open = kerb runs from here to the next point
+const KERB = 0.075, INSET = 0.05, ROUND = 0.3, ARC = 4;
+/** Outline of a path tile in tile-local units, counter-clockwise seen from above (north-west, south-west, south-east, north-east).
+ *  `n` says which of the eight neighbours carry a path: N NE E SE S SW W NW. */
+export function slabOutline(n: boolean[]): Rim[] {
+  const out: Rim[] = [], T = INSET + KERB;
+  // Each corner is worked out as if it were the north-west one, then turned. sideA is the side we arrive along, sideB the one we leave by.
+  const corner = (k: number, a: boolean, b: boolean, diag: boolean) => {
+    const turn = (x: number, y: number): [number, number] => k === 0 ? [x, y] : k === 1 ? [y, 1 - x] : k === 2 ? [1 - x, 1 - y] : [1 - y, x];
+    const put = (ox: number, oy: number, ix: number, iy: number, open: boolean) => { const o = turn(ox, oy), i = turn(ix, iy); out.push({ ox: o[0], oy: o[1], ix: i[0], iy: i[1], open }); };
+    if (!a && !b) for (let q = 0; q <= ARC; q++) { const t = (q / ARC) * Math.PI / 2, c = INSET + ROUND, s = Math.sin(t), v = Math.cos(t); put(c - s * ROUND, c - v * ROUND, c - s * (c - T), c - v * (c - T), true); }
+    else if (!a && b) put(0, INSET, 0, T, false);          // north side open, west side joined: kerb ends on the joint
+    else if (a && !b) put(INSET, 0, T, 0, true);           // west side open: kerb starts here
+    else if (!diag) { put(INSET, 0, T, 0, true); const q = Math.SQRT1_2; put(q * INSET, q * INSET, q * T, q * T, true); put(0, INSET, 0, T, false); }
+    else put(0, 0, 0, 0, false);
+  };
+  corner(0, n[0], n[6], n[7]); corner(1, n[6], n[4], n[5]); corner(2, n[4], n[2], n[3]); corner(3, n[2], n[0], n[1]);
+  return out;
+}
+
+/* ------------------------------------------------------------------ chunk triangles */
+/** What a triangle is, read by the ground shader. */
+export const MODE = { ground: 0, blade: 1, path: 2, kerb: 3, chip: 4, masonry: 5, road: 6, sea: 7 } as const;
+/** How much steeper than it is the land is lit. The shader takes it off again to find real cliffs. */
+export const ROLL = 1.15;
+export class Tris {
+  pos = new Float32Array(3 * 6000); nor = new Int8Array(4 * 6000); mat = new Uint8Array(4 * 6000); n = 0;
+  /** Corners laid when the soil was done, and when the paths were: tufts and stones come last, so that they can be left out. */
+  soil = 0; hard = 0;
+  private room(k: number): void {
+    if ((this.n + k) * 3 <= this.pos.length) return;
+    const c = Math.max(this.n + k, this.n * 2), p = new Float32Array(c * 3), q = new Int8Array(c * 4), m = new Uint8Array(c * 4);
+    p.set(this.pos.subarray(0, this.n * 3)); q.set(this.nor.subarray(0, this.n * 4)); m.set(this.mat.subarray(0, this.n * 4)); this.pos = p; this.nor = q; this.mat = m;
+  }
+  tri(ax: number, ay: number, az: number, bx: number, by: number, bz: number, cx: number, cy: number, cz: number, mode: number, id: number, s0: number, s1 = s0, s2 = s0, x0 = 0, x1 = x0, x2 = x0): void {
+    this.room(3);
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-9) return;
+    nx = Math.round((nx / l) * 127); ny = Math.round((ny / l) * 127); nz = Math.round((nz / l) * 127);
+    const p = this.pos, q = this.nor, m = this.mat; let i = this.n * 3, j = this.n * 4;
+    p[i++] = ax; p[i++] = ay; p[i++] = az; p[i++] = bx; p[i++] = by; p[i++] = bz; p[i++] = cx; p[i++] = cy; p[i] = cz;
+    for (let k = 0; k < 3; k++, j += 4) { q[j] = nx; q[j + 1] = ny; q[j + 2] = nz; m[j] = mode; m[j + 1] = id; m[j + 2] = k === 0 ? s0 : k === 1 ? s1 : s2; m[j + 3] = k === 0 ? x0 : k === 1 ? x1 : x2; }
+    this.n += 3;
+  }
+  /** Light the soil laid since corner `from` as rolling ground, from the lie of the land a tile either way and a little steeper than it is, so that
+   *  one level still tells. Lit facet by facet, a rise of one level shows as a dark box. */
+  roll(from: number, y: (x: number, z: number) => number): void {
+    const p = this.pos, q = this.nor;
+    for (let i = from; i < this.n; i++) {
+      const x = p[i * 3], z = p[i * 3 + 2], nx = (y(x - 1, z) - y(x + 1, z)) * ROLL, nz = (y(x, z - 1) - y(x, z + 1)) * ROLL, k = 127 / Math.hypot(nx, 1, nz);
+      q[i * 4] = Math.round(nx * k); q[i * 4 + 1] = Math.round(k); q[i * 4 + 2] = Math.round(nz * k);
+    }
+  }
+  quad(a: number[], b: number[], c: number[], d: number[], mode: number, id: number, s: number, x = 0): void {
+    this.tri(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], mode, id, s, s, s, x); this.tri(a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2], mode, id, s, s, s, x);
+  }
+}
+
+// Sparse detail by terrain: [per tile, blades, height, spread]. chips = stones, cones, shells.
+const TUFT: Partial<Record<string, [number, number, number, number]>> = {
+  lawn: [0.22, 3, 0.085, 0.05], savanna: [0.9, 5, 0.2, 0.09], prairie: [1.0, 5, 0.19, 0.09], jungle: [0.8, 4, 0.14, 0.12], woodland: [0.3, 3, 0.1, 0.06], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
+};
+const CHIPS: Partial<Record<string, [number, number]>> = { woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
+
+const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIPS[t]);
+const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;
+
+/** Everything flat on the ground inside one chunk: soil and moat walls first, then path slabs, then tufts and stones. */
+export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()): Tris {
+  out.n = 0;
+  const w = r.world, x1 = Math.min(w.w, (cx + 1) * CHUNK), y1 = Math.min(w.h, (cy + 1) * CHUNK);
+  const info = new Map<number, { d: Ditch[]; wet: boolean; fine: boolean }>();
+  const look = (x: number, y: number) => { const k = y * w.w + x; let v = info.get(k); if (!v) { const d = ditches(r, x, y), wet = nearWater(r, x, y); info.set(k, v = { d, wet, fine: wet || d.length > 0 }); } return v; };
+  const h: number[] = new Array(25), lie = (x: number, y: number) => outerY(w, x, y);
+  for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
+    const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile];
+    if (me.fine) {
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) h[j * 5 + i] = reliefY(r, x + i / 4, y + j / 4, me.d, me.wet);
+      const damp = (i: number, j: number) => (me.d.length ? Math.round((ditchDepth(me.d, x + i / 4, y + j / 4) / MOAT_DEPTH) * 255) : 0);
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+        const s = 125 + Math.floor(hash2(x * 4 + i, y * 4 + j, 5) * 7), X = x + i / 4, Z = y + j / 4, X2 = X + 0.25, Z2 = Z + 0.25, a = h[j * 5 + i], b = h[j * 5 + i + 1], c = h[j * 5 + i + 5], d = h[j * 5 + i + 6];
+        const ma = damp(i, j), mb = damp(i + 1, j), mc = damp(i, j + 1), md = damp(i + 1, j + 1);
+        if (Math.abs(a - d) <= Math.abs(b - c)) { out.tri(X, a, Z, X, c, Z2, X2, d, Z2, 0, id, s, s, s, ma, mc, md); out.tri(X, a, Z, X2, d, Z2, X2, b, Z, 0, id, s, s, s, ma, md, mb); }
+        else { out.tri(X, a, Z, X, c, Z2, X2, b, Z, 0, id, s, s, s, ma, mc, mb); out.tri(X2, b, Z, X, c, Z2, X2, d, Z2, 0, id, s, s, s, mb, mc, md); }
+      }
+    } else {
+      // A fan from the middle. Sides that meet a finely cut neighbour carry its extra points, so no cracks open.
+      const ring: number[] = [], side = (ax: number, ay: number, bx: number, by: number, fine: boolean) => { const n = fine ? 4 : 1; for (let k = 0; k < n; k++) ring.push(x + ax + (bx - ax) * k / n, y + ay + (by - ay) * k / n); };
+      const f = (i: number, j: number) => i >= 0 && j >= 0 && i < w.w && j < w.h && look(i, j).fine;
+      side(0, 0, 0, 1, f(x - 1, y)); side(0, 1, 1, 1, f(x, y + 1)); side(1, 1, 1, 0, f(x + 1, y)); side(1, 0, 0, 0, f(x, y - 1));
+      const mx = x + 0.5, my = y + 0.5, mh = groundY(w, mx, my), n = ring.length / 2, from = out.n;
+      for (let k = 0; k < n; k++) {
+        const ax = ring[k * 2], ay = ring[k * 2 + 1], q = (k + 1) % n, bx = ring[q * 2], by = ring[q * 2 + 1];
+        out.tri(mx, mh, my, ax, groundY(w, ax, ay), ay, bx, groundY(w, bx, by), by, 0, id, 128);
+      }
+      out.roll(from, lie);
+    }
+    // Retaining walls wherever two tiles disagree about the height of their shared side.
+    const wall = (nx: number, ny: number, ax: number, ay: number, bx: number, by: number) => {
+      if (nx >= w.w || ny >= w.h) return;
+      const o = look(nx, ny); if (!me.d.length && !o.d.length) return;
+      for (let k = 0; k < 4; k++) {
+        const px = ax + (bx - ax) * k / 4, py = ay + (by - ay) * k / 4, qx = ax + (bx - ax) * (k + 1) / 4, qy = ay + (by - ay) * (k + 1) / 4;
+        const p0 = reliefY(r, px, py, me.d, me.wet), p1 = reliefY(r, px, py, o.d, o.wet), q0 = reliefY(r, qx, qy, me.d, me.wet), q1 = reliefY(r, qx, qy, o.d, o.wet);
+        if (Math.abs(p0 - p1) < 0.004 && Math.abs(q0 - q1) < 0.004) continue;
+        const s = 116 + Math.floor(hash2(px * 4, py * 4, 9) * 22);
+        if (p0 + q0 < p1 + q1) out.quad([px, p1, py], [qx, q1, qy], [qx, q0, qy], [px, p0, py], MODE.masonry, 0, s);
+        else out.quad([px, p1, py], [px, p0, py], [qx, q0, qy], [qx, q1, qy], MODE.masonry, 0, s);
+      }
+    };
+    wall(x + 1, y, x + 1, y + 1, x + 1, y); wall(x, y + 1, x, y + 1, x + 1, y + 1);
+  }
+  out.soil = out.n;
+  for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) if (w.path[y * w.w + x]) slab(r, x, y, out);
+  out.hard = out.n;
+  for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
+    const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile]; if (w.path[tile] || r.built[tile]) continue;
+    // Tufts and stones, scattered by hash so they never move between rebuilds.
+    const tuft = tuftOf[id], chip = chipOf[id], place = (seed: number): [number, number, number] | null => {
+      const px = x + 0.08 + hash2(x, y, seed) * 0.84, py = y + 0.08 + hash2(x, y, seed + 1) * 0.84;
+      if (me.d.length && ditchDepth(me.d, px, py) > 0.02) return null;
+      if (me.wet && waterness(r, px, py) > 0.36) return null;
+      return [px, reliefY(r, px, py, me.d, me.wet), py];
+    };
+    if (tuft) for (let k = 0, c = Math.floor(tuft[0] + hash2(x, y, 20)); k < c; k++) {
+      const p = place(30 + k * 7); if (!p) continue;
+      const size = 0.7 + hash2(x, y, 31 + k * 7) * 0.7, tone = 104 + Math.floor(hash2(x, y, 33 + k * 7) * 26), wide = id === 3 ? 0.035 : 0.016;
+      for (let b = 0; b < tuft[1]; b++) {
+        const a = (b / tuft[1]) * 6.283 + hash2(x + b, y, 40 + k) * 1.5, H = tuft[2] * size * (0.7 + hash2(x, y + b, 41 + k) * 0.5), L = tuft[3] * size, dx = Math.cos(a), dz = Math.sin(a);
+        out.tri(p[0] - dz * wide, p[1] - 0.01, p[2] + dx * wide, p[0] + dz * wide, p[1] - 0.01, p[2] - dx * wide, p[0] + dx * L, p[1] + H, p[2] + dz * L, MODE.blade, id, tone, tone, Math.min(255, tone + 34), 0, 0, 255);
+      }
+    }
+    if (chip) for (let k = 0, c = Math.floor(chip[0] + hash2(x, y, 21)); k < c; k++) {
+      const p = place(130 + k * 7); if (!p) continue;
+      const s = chip[1] * (0.6 + hash2(x, y, 131 + k * 7) * 0.9), a = hash2(x, y, 132 + k * 7) * 6.28, tone = 96 + Math.floor(hash2(x, y, 133 + k * 7) * 50), H = s * 0.8, v: [number, number][] = [];
+      for (let q = 0; q < 4; q++) { const t = a - q * 1.5708, f = s * (0.8 + hash2(x + q, y, 134 + k) * 0.5); v.push([p[0] + Math.cos(t) * f, p[2] + Math.sin(t) * f]); }
+      const tx = p[0] + (hash2(x, y, 135 + k) - 0.5) * s, tz = p[2] + (hash2(x, y, 136 + k) - 0.5) * s;
+      for (let q = 0; q < 4; q++) { const g = v[q], e = v[(q + 1) % 4]; out.tri(g[0], p[1] - 0.015, g[1], e[0], p[1] - 0.015, e[1], tx, p[1] + H, tz, MODE.chip, id, tone); }
+    }
+  }
+  return out;
+}
+
+/** One raised path tile: patterned top, kerb where nothing adjoins, and an outer face down into the soil. */
+function slab(r: Relief, x: number, y: number, out: Tris): void {
+  const w = r.world, id = w.path[y * w.w + x] - 1, p = (i: number, j: number) => isPath(w, x + i, y + j);
+  const n = [p(0, -1), p(1, -1), p(1, 0), p(1, 1), p(0, 1), p(-1, 1), p(-1, 0), p(-1, -1)], rim = slabOutline(n);
+  const runX = (n[2] ? 1 : 0) + (n[6] ? 1 : 0) >= (n[0] ? 1 : 0) + (n[4] ? 1 : 0), aux = runX ? 0 : 255;
+  const at = (px: number, py: number, up: number) => groundY(w, x + px, y + py) + up, top = PATH_RISE, kerb = PATH_RISE + 0.018;
+  const mh = at(0.5, 0.5, top), drop = WATER_ID[w.terrain[y * w.w + x]] ? 0.3 : 0.09;
+  for (let k = 0; k < rim.length; k++) {
+    const a = rim[k], b = rim[(k + 1) % rim.length];
+    out.tri(x + 0.5, mh, y + 0.5, x + a.ix, at(a.ix, a.iy, top), y + a.iy, x + b.ix, at(b.ix, b.iy, top), y + b.iy, MODE.path, id, 128, 128, 128, aux);
+    if (!a.open) continue;
+    const s = 122 + Math.floor(hash2(x * 5 + k, y, 8) * 14);
+    const A = [x + a.ox, at(a.ox, a.oy, kerb), y + a.oy], B = [x + b.ox, at(b.ox, b.oy, kerb), y + b.oy], C = [x + b.ix, at(b.ix, b.iy, kerb), y + b.iy], D = [x + a.ix, at(a.ix, a.iy, kerb), y + a.iy];
+    out.quad(D, A, B, C, MODE.kerb, id, s);
+    out.quad(A, [A[0], A[1] - drop, A[2]], [B[0], B[1] - drop, B[2]], B, MODE.kerb, id, s - 26);
+    out.quad(C, [C[0], C[1] - 0.018, C[2]], [D[0], D[1] - 0.018, D[2]], D, MODE.kerb, id, s - 14);
+  }
+}
+
+/** Distance in tiles from each open-water tile to the nearest bank, scaled 32 per tile, for the depth steps of ponds. */
+export function shoreDistance(r: Relief): Uint8Array {
+  const { w: W, h: H } = r.world, d = new Float32Array(W * H), out = new Uint8Array(W * H);
+  let any = false;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (pond(r, x, y)) { d[y * W + x] = 99; any = true; }
+  if (!any) return out;
+  const g = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 99 : d[y * W + x]);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; if (d[i]) d[i] = Math.min(d[i], g(x - 1, y) + 1, g(x, y - 1) + 1, g(x - 1, y - 1) + 1.41, g(x + 1, y - 1) + 1.41); }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; if (d[i]) d[i] = Math.min(d[i], g(x + 1, y) + 1, g(x, y + 1) + 1, g(x + 1, y + 1) + 1.41, g(x - 1, y + 1) + 1.41); }
+  for (let i = 0; i < out.length; i++) out[i] = Math.min(255, d[i] * 32);
+  return out;
+}
+
+/** Level most of the land lies at, the middle value of all vertices. */
+export function commonLevel(w: World): number {
+  const c = new Int32Array(9); for (const v of w.heights) c[Math.min(8, v)]++;
+  let run = 0; for (let i = 0; i < 9; i++) { run += c[i]; if (run * 2 >= w.heights.length) return i; }
+  return 0;
+}
+export const levelY = (l: number) => l * LEVEL_H;
+/** Rolling noise, 0 to 1. */
+const soft = (x: number, y: number, seed: number) => { const ix = Math.floor(x), iy = Math.floor(y), a = x - ix, b = y - iy, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), h = (i: number, j: number) => hash2(ix + i, iy + j, seed); return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v; };
+/** What the ground beyond the map is made of: the rim's own kind close by, then drifts of the two kinds that rim is mostly made of, and only the greener or commoner one at the very edge, which runs on into the distance. Along a sea it stays sea. */
+export function outerTerrain(w: World): (x: number, y: number) => number {
+  const at = (x: number, y: number) => w.terrain[Math.min(w.h - 1, Math.max(0, y)) * w.w + Math.min(w.w - 1, Math.max(0, x))], count = new Int32Array(TERRAIN_IDS.length);
+  for (let x = 0; x < w.w; x++) { count[at(x, 0)]++; count[at(x, w.h - 1)]++; } for (let y = 0; y < w.h; y++) { count[at(0, y)]++; count[at(w.w - 1, y)]++; }
+  const grass = TERRAIN_IDS.indexOf('lawn'), dry = [...count.keys()].filter(i => count[i] && !WATER_ID[i]).sort((a, b) => count[b] - count[a]), a = dry[0] ?? grass, b = dry[1] ?? a, open = count[grass] ? grass : a, rough = open === a ? b : a;
+  return (x, y) => { const near = at(x, y); if (WATER_ID[near]) return near; if (y >= w.h) return open; const off = Math.max(-x, x - w.w + 1, -y); return off < 2 ? near : off >= APRON - 1 ? open : soft(x / 5, y / 5, 57) > 0.56 ? rough : open; };
+}
+/** Height of the land beyond the map: it carries on from the rim, rolls a little, and lies level by the time the plain takes over. The street side is level. */
+export function outerY(w: World, x: number, y: number): number {
+  const edge = groundY(w, x, y); if (y >= w.h) return groundY(w, x, w.h); const off = Math.max(-x, x - w.w, -y); if (off <= 0) return edge;
+  const t = Math.min(1, off / APRON), k = t * t * (3 - 2 * t), swell = soft(x / 4, y / 4, 41) * 0.8 * Math.min(1, (w.h - y) / 6) * Math.min(1, (1 - t) * 3);
+  return edge + (groundY(w, 0, w.h) + swell - edge) * k;
+}

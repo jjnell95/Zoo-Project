@@ -1,0 +1,32 @@
+// How large an animal is drawn, and the ground its body covers. The renderer draws to these measures and the sim keeps the same body inside its fence,
+// off rocks and shelters and clear of its neighbors, so nothing pokes through anything.
+import type { SpeciesId } from '../content/ids.ts';
+
+/** Body length in tiles as drawn, for a species of the given true size. Animals are drawn larger than life, small ones most of all, and the order of size is kept. */
+export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
+
+/** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
+const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  zebra: [0.57, 0.39, 0.14], giraffe: [0.54, 0.3, 0.1], lion: [0.54, 0.58, 0.12], elephant: [0.49, 0.35, 0.17], white_rhino: [0.61, 0.44, 0.16],
+  hippo: [0.62, 0.45, 0.2], cheetah: [0.49, 0.71, 0.09], ostrich: [0.45, 0.47, 0.18], warthog: [0.65, 0.46, 0.13], gorilla: [0.45, 0.37, 0.25],
+  lemur: [0.32, 0.39, 0.08], okapi: [0.61, 0.4, 0.13], orangutan: [0.41, 0.35, 0.22], tiger: [0.52, 0.6, 0.11], red_panda: [0.38, 0.62, 0.1],
+  giant_panda: [0.56, 0.39, 0.18], snow_leopard: [0.53, 0.88, 0.12], camel: [0.64, 0.36, 0.12], gray_wolf: [0.68, 0.47, 0.11], brown_bear: [0.56, 0.39, 0.15],
+  bison: [0.56, 0.48, 0.16], moose: [0.59, 0.41, 0.12], pronghorn: [0.59, 0.38, 0.13], jaguar: [0.53, 0.6, 0.12], giant_anteater: [0.52, 0.66, 0.09],
+  capybara: [0.6, 0.47, 0.18], flamingo: [0.48, 0.38, 0.11], kangaroo: [0.32, 0.82, 0.14], crocodile: [0.45, 0.55, 0.16], komodo_dragon: [0.48, 0.66, 0.18],
+  giant_tortoise: [0.64, 0.45, 0.34], polar_bear: [0.61, 0.4, 0.14], penguin: [0.24, 0.2, 0.21], peafowl: [0.29, 1.46, 0.1], gazelle: [0.63, 0.42, 0.14],
+  wildebeest: [0.59, 0.43, 0.14], gemsbok: [0.62, 0.47, 0.16], hyena: [0.72, 0.46, 0.14], meerkat: [0.55, 0.79, 0.12], black_bear: [0.57, 0.38, 0.16],
+  mandrill: [0.67, 0.42, 0.2], chimpanzee: [0.44, 0.36, 0.2], leopard: [0.62, 0.85, 0.12], black_panther: [0.62, 0.85, 0.12], ibex: [0.63, 0.43, 0.16],
+  emperor_penguin: [0.22, 0.19, 0.19], dolphin: [0.5, 0.52, 0.1], beluga: [0.48, 0.52, 0.12], sea_lion: [0.48, 0.54, 0.18], sea_otter: [0.46, 0.56, 0.12],
+  sea_turtle: [0.61, 0.51, 0.43], reef_shark: [0.5, 0.5, 0.13], hammerhead: [0.48, 0.5, 0.13], manta_ray: [0.35, 0.6, 0.34], octopus: [0.51, 0.31, 0.17],
+  sunfish: [0.5, 0.5, 0.11], walrus: [0.49, 0.53, 0.17], orca: [0.48, 0.53, 0.13], great_white: [0.5, 0.48, 0.13], triceratops: [0.48, 0.52, 0.14],
+  tyrannosaurus: [0.43, 0.57, 0.07], stegosaurus: [0.41, 0.61, 0.11], diplodocus: [0.45, 0.55, 0.07], velociraptor: [0.38, 0.66, 0.07], ankylosaurus: [0.4, 0.61, 0.22],
+  parasaurolophus: [0.44, 0.56, 0.09], elasmosaurus: [0.6, 0.4, 0.14], spinosaurus: [0.44, 0.56, 0.07], brachiosaurus: [0.44, 0.55, 0.1], mammoth: [0.66, 0.35, 0.19],
+  woolly_rhino: [0.66, 0.45, 0.19], smilodon: [0.57, 0.4, 0.15], megatherium: [0.5, 0.51, 0.18], thylacine: [0.47, 0.53, 0.06], dodo: [0.61, 0.45, 0.19],
+};
+export interface Body { fore: number; aft: number; half: number }
+const cache = new Map<SpeciesId, Body & { size: number }>();
+/** The grown body of a species, in tiles. */
+export function bodyOf(id: SpeciesId, size: number): Body {
+  let b = cache.get(id); if (b && b.size === size) return b;
+  const l = drawnSize(size), [f, a, h] = BODIES[id] ?? [0.5, 0.5, 0.14]; cache.set(id, b = { fore: f * l, aft: a * l, half: h * l, size }); return b;
+}

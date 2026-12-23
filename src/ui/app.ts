@@ -1,0 +1,58 @@
+// What the parts of the interface know about each other.
+import type { Sim, Ref, Command, Outcome, OverlayId, SpeciesId, View } from '../core/types.ts';
+import type { Game, Sfx } from '../core/game.ts';
+import type { Prefs } from './prefs.ts';
+import type { Tools } from './tools.ts';
+
+/** The four big buttons. */
+export type PanelId = 'build' | 'adopt' | 'buildings' | 'staff';
+/** Every tab behind them, and the one thing that has none: clearing. 'animals' is the Land tab. */
+export type Category = 'barriers' | 'paths' | 'plants' | 'rocks' | 'ground' | 'height' | 'animals' | 'ocean' | 'dinos' | 'shelters' | 'toys' | 'buildings' | 'food' | 'scenery' | 'staff' | 'clear';
+/** What else opens beside the buttons: the lists of the bottom bar, the goals and the messages. */
+export type ListId = 'goals' | 'messages' | 'animals' | 'guests' | 'exhibits' | 'staff';
+/** The big pages in the middle: zoo status, research, and the facts about one animal. */
+export type BookTab = 'zoo' | 'research' | 'species';
+export type Tone = 'good' | 'bad' | 'info';
+export type PortraitKind = Parameters<View['portrait']>[0];
+export interface Question { title: string; body: string; yes: string; no?: string; danger?: boolean }
+/** The animals the player is working for, so that the catalog can say what they like. */
+export interface Client { species: SpeciesId[]; exhibit: number }
+
+export interface App {
+  game: Game; root: HTMLElement; prefs: Prefs; tools: Tools;
+  /** The running zoo. Only in-play panels call this. */
+  sim(): Sim;
+  playing(): boolean;
+  sfx(s: Sfx, opts?: { species?: string }): void;
+  /** One line above the bottom bar. With `go`, clicking it does something. */
+  toast(text: string, tone?: Tone, go?: () => void, ms?: number): void;
+  ask(q: Question): Promise<boolean>;
+  /** Apply a command, make the right noise, and say why if it is refused. */
+  run(cmd: Command, sfx?: Sfx): Outcome;
+  selected(): Ref | null; select(ref: Ref | null, tab?: string): void;
+  /** Select and bring into view. */
+  show(ref: Ref): void;
+  go(x: number, y: number): void;
+  follow(ref: Ref | null): void; following(): Ref | null;
+  /** Open a big page. `arg` picks a part of it: a tab of the zoo status, a species, a research node, or 'digs' under research. */
+  book(tab: BookTab | null, arg?: string): void; bookOpen(): BookTab | null;
+  /** Open a tab of the catalog, with an item in hand if one is named. `liked` shows only what the animals of `client` like. */
+  dock(cat: Category | null, item?: string, liked?: boolean): void; dockOpen(): Category | null;
+  /** Open one of the lists, on one of its filters. */
+  list(id: ListId | null, filter?: string): void; listOpen(): ListId | null;
+  /** The animals of the exhibit under the pointer or of the thing that is selected. */
+  client(): Client | null;
+  /** A fence has just been closed: say so, and offer to name it. */
+  closed(exhibit: number): void;
+  /** The box that asks for that name is open. */
+  naming(): boolean;
+  /** Slide the picture, and step back if need be, until this box of tiles lies clear of the panels. `beside` leaves room for the catalog too. */
+  fit(tiles: { x: number; y: number; w: number; h: number }, beside?: boolean): void;
+  overlay(): OverlayId; setOverlay(o: OverlayId): void;
+  portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
+  /** What guests have said lately while they stood at an exhibit, newest first. */
+  heard(exhibit: number): { text: string; tone: -1 | 0 | 1 }[];
+  menu(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
+  prefsChanged(): void;
+  touch(): boolean;
+}

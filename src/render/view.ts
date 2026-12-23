@@ -1,0 +1,206 @@
+// The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
+import * as THREE from 'three';
+import type { View, Sim, Ref, Pick, Ghost, OverlayId } from '../core/types.ts';
+import { BUILDINGS } from '../content/buildings.ts';
+import { SPECIES } from '../content/species.ts';
+import { BARRIER_IDS } from '../content/ids.ts';
+import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
+import { AnimalRenderer } from './animals.ts';
+import { PeopleRenderer } from './people.ts';
+import { HOME_SPAN, Rig } from './view-camera.ts';
+import { Shade, monthFloat } from './view-shade.ts';
+import { Ground } from './view-ground.ts';
+import { Water } from './view-water.ts';
+import { Culler } from './view-batch.ts';
+import { Herd } from './view-herd.ts';
+import { Brink } from './view-brink.ts';
+import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
+import { Marks } from './view-marks.ts';
+import { billing } from './view-stars.ts';
+import { Effects } from './view-effects.ts';
+import { Faces } from './view-faces.ts';
+import { Outskirts, wilds } from './view-outskirts.ts';
+import { Blobs } from './view-blobs.ts';
+import { snap } from './view-sheet.ts';
+import { Pace, sharpness, type Step } from './view-pace.ts';
+import { Studio } from './view-portrait.ts';
+import { Sun, KEY, fillLights } from './view-light.ts';
+import { APRON, commonLevel, levelY } from './view-relief.ts';
+import { carve, wanted } from './view-lite.ts';
+import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
+
+const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['overlook_deck', 'amphitheater', 'carousel', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
+/** Everything drawn for one game. Thrown away whole when another is loaded. */
+export class Stage {
+  readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
+  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
+  private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
+  private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
+  /** Device pixels per CSS pixel. */
+  dense = 1; private shadows = true; private stood = '';
+  constructor(readonly sim: Sim, still: boolean) {
+    const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
+    this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
+    this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
+    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.offs.push(
+      sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
+      sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
+        for (const b of e.added) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.effects.dust(s.x, s.low, s.z, s.w, s.d); } }),
+      sim.on('reaction', e => this.faces.react(e)), sim.on('thought', e => { if (e.tone > 0 && sim.d.byId.group(e.group)?.state === 'view' && Math.random() < 0.3) this.faces.tell(e.group, 'heart'); }),
+      sim.on('birth', e => { const a = sim.d.byId.animal(e.animal); if (a) this.effects.confetti(a.x, groundY(w, a.x, a.y) + a.z, a.y); }),
+    );
+  }
+  /** How much of a picture this machine can afford. */
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; if (s.shadows) { this.standing.begin(); this.standing.end(); } }
+  /** Soft patches under animals always, and under everything else when the lamp throws no shadows. */
+  private patches(): void {
+    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.5 : 0.34, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end(); if (!bare) return;
+    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing); this.houses.shadows(this.standing); this.standing.end();
+  }
+  private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
+  /** A moat edge that comes or goes digs up the soil on both sides. */
+  private cut(e: number): void { if (this.sim.state.world.barrier[e] !== MOAT && this.barriers.type(e) !== MOAT) return; for (const t of edgeTiles(this.sim.state.world, e)) if (t >= 0) this.land([t]); }
+  /** Compare enclosures with what was last drawn. Ground only changes shape round moats and in tanks. */
+  private rezone(): void {
+    const { state, d } = this.sim, w = state.world, moats = w.barrier.includes(MOAT), tank = new Uint8Array(w.w * w.h); for (const e of state.exhibits) if (e.tank) for (const i of e.tiles) tank[i] = 1;
+    for (let i = 0; i < tank.length; i++) { if (tank[i] !== this.tankAt[i] || (moats && d.exhibitAt[i] !== this.roomAt[i])) this.land([i]); }
+    this.roomAt.set(d.exhibitAt); this.tankAt = tank;
+  }
+  private refresh(): void {
+    const { sim } = this, v = sim.d.versions, s = this.seen;
+    // Loading and undo may replace state without a matching event, so versions have the last word.
+    if ((v.terrain !== s.terrain || v.paths !== s.paths) && !this.landTiles) this.landTiles = 'all';
+    if (v.barriers !== s.barriers) this.fences = true; if (v.exhibits !== s.exhibits) this.rooms = this.fences = true;
+    s.terrain = v.terrain; s.paths = v.paths; s.barriers = v.barriers; s.exhibits = v.exhibits;
+    if (this.rooms) this.rezone();
+    const land = this.landTiles;
+    if (land || this.rooms) this.ground.readTiles(sim);
+    if (land) { const list = land === 'all' ? null : [...land]; this.ground.touch(list); this.water.buildPonds(list); }
+    // Grass does not grow through floors: a new building only thins the tufts under it.
+    if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
+    if (land || this.rooms) this.water.buildTanks(sim);
+    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); this.houses.sync(sim); if (land) this.houses.reseat(sim);
+    if (this.fences) this.barriers.sync(sim); if (land) this.barriers.refit(sim);
+    this.landTiles = null; this.fences = this.rooms = false;
+  }
+  private spread(t: Set<number>): Set<number> { const w = this.sim.state.world, o = new Set<number>(); for (const i of t) { const x = i % w.w, y = (i / w.w) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(w, x + a, y + b)) o.add((y + b) * w.w + x + a); } return o; }
+  /** Where an entity is right now, between ticks. */
+  where(ref: Ref, alpha: number): Sightline | null {
+    const { sim } = this, w = sim.state.world, b = sim.d.byId;
+    if (ref.type === 'exhibit') { const e = b.exhibit(ref.id); if (!e || !e.tiles.length) return null; let x = 0, y = 0; for (const i of e.tiles) { x += i % w.w; y += (i / w.w) | 0; } x = x / e.tiles.length + 0.5; y = y / e.tiles.length + 0.5; return { x, y: groundY(w, x, y), z: y }; }
+    if (ref.type === 'building') { const h = b.building(ref.id); if (!h) return null; const s = buildingSpot(sim, h.def, h.x, h.y, h.rot); return { x: s.x, y: s.y, z: s.z }; }
+    const p = ref.type === 'animal' ? b.animal(ref.id) : ref.type === 'guest' ? b.group(ref.id) : b.staff(ref.id); if (!p) return null;
+    const star = 'pz' in p ? this.animals.away(p.id) : null; if (star) return star;
+    const [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)]; return { x, y: groundY(w, x, z) + ('pz' in p ? lerp(p.pz, p.z, alpha) : 0), z };
+  }
+  frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
+    const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
+    this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
+    const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
+    if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
+    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
+    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
+    this.plants.clear(looks, rig.toEye, dt); this.houses.tick(sim, dt, running, looks, rig.toEye);
+    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain); this.people.sync(sim, alpha, this.time, this.cull); this.patches();
+    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
+    this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
+    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
+  }
+  dispose(): void {
+    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+  }
+}
+
+/** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
+export interface Bench { gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
+export function createView(canvas: HTMLCanvasElement): View & Bench {
+  let gl: THREE.WebGLRenderer; try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
+  const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
+  gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
+  let stage: Stage | null = null, studio: Studio | null = null, high = true, pace = new Pace(1, true), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
+  const v = new THREE.Vector3(), ray = new THREE.Ray();
+  const resize = () => { width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
+  /** Start again from what this device should manage, or put into effect a change of pace. */
+  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), high); suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
+  const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
+  const screen = (x: number, up: number, y: number) => { const r = canvas.getBoundingClientRect(); v.set(x, up, y).project(stage!.rig.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; };
+  const beam = (nx: number, ny: number): Beam => { const r = stage!.rig, hw = r.span / 2, hh = hw / r.aspect; v.copy(r.camera.position).addScaledVector(r.right, nx * hw).addScaledVector(r.up, ny * hh); ray.origin.copy(v); ray.direction.copy(r.toEye).negate(); return { ox: v.x, oy: v.y, oz: v.z, dx: ray.direction.x, dy: ray.direction.y, dz: ray.direction.z }; };
+  /** When nothing is hit squarely, take the closest creature within a fingertip. */
+  const nearby = (nx: number, ny: number): Ref | null => {
+    const s = stage!, st = s.sim.state, w = st.world, px = width / s.rig.span; let best: Ref | null = null, near = 1;
+    const test = (type: Ref['type'], id: number, x: number, up: number, y: number, body: number) => { v.set(x, up, y).project(s.rig.camera); const reach = Math.max(11, Math.min(26, body * px * 0.5)), k = Math.hypot((v.x - nx) * width, (v.y - ny) * height) / 2 / reach; if (k < near) { near = k; best = { type, id }; } };
+    for (const a of st.animals) { const [x, y] = s.brink.at(a, last), z = SPECIES[a.species]?.size ?? 0.6; test('animal', a.id, x, groundY(w, x, y) + lerp(a.pz, a.z, last) + z * 0.3, y, z); }
+    for (const g of st.guests) { const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
+    for (const p of st.staff) { const x = lerp(p.px, p.x, last), y = lerp(p.py, p.y, last); test('staff', p.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
+    return best;
+  };
+  /** Nearest building or piece of furniture along the beam, and how far off it is. */
+  const standing = (b: Beam, limit: number): { id: number; t: number; open: boolean } | null => {
+    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = limit;
+    for (const h of sim.state.buildings) { const D = BUILDINGS[h.def]; if (!D) continue; const p = buildingSpot(sim, h.def, h.x, h.y, h.rot), m = D.onPath ? 0.08 : 0.04, t = hitBox(b, p.x - p.w / 2 + m, p.low, p.z - p.d / 2 + m, p.x + p.w / 2 - m, p.y + D.height * 0.92, p.z + p.d / 2 - m); if (t >= 0 && t < near) { near = t; hit = { id: h.id, t, open: D.onPath || OPEN.has(h.def) }; } }
+    return hit;
+  };
+  /** Put the present state of the stage on the canvas. */
+  const draw = (dt: number) => { const { scene, rig, ground } = stage!; snap(rig.camera, canvas.width, canvas.height); ground.show(gl, rig.camera, canvas.width, canvas.height, dt); gl.render(scene, rig.camera); };
+  /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
+  const watch = (start: number) => {
+    if (probe || !pace.wondering) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
+    const look = () => { if (!probe) return; const r = chip.isContextLost() ? chip.WAIT_FAILED : chip.clientWaitSync(probe, 0, 0), took = (performance.now() - start) / 1000; if (r === chip.TIMEOUT_EXPIRED && took < 2) { setTimeout(look, 2); return; } chip.deleteSync(probe); probe = null; spent = Math.max(spent, took); }; if (probe) setTimeout(look, 0);
+  };
+  const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
+  const view: View = {
+    setSim(sim) {
+      const old = stage, w = sim.state.world, next = new Stage(sim, still); ghost = null; chase = null;
+      next.rig.resize(width, height);
+      if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
+      next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
+      // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
+      next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
+    },
+    frame(dt, alpha) {
+      const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
+      if (!stage) { gl.clear(); return; }
+      if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
+      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
+      stage.frame(step, alpha, ghost, chase); draw(step); spent = (performance.now() - start) / 1000; watch(start);
+    },
+    resize,
+    pick(cx, cy) {
+      if (!stage) return NONE;
+      const s = stage, { sim } = s, w = sim.state.world, [nx, ny] = local(cx, cy), b = beam(nx, ny), g = hitGround(w, b); if (!g) return NONE;
+      let fx = g.x, fy = g.y, wet = 0, depth = g.t;
+      for (const t of s.water.tanks) { const top = (t.level - b.oy) / b.dy, e = enterTank(b, w, t.tiles, top, g.t); if (e && (!wet || e.t < depth)) { wet = t.id; depth = e.t; fx = e.x; fy = e.y; } }
+      s.hover = { x: fx, y: g.up, z: fy };
+      const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
+      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + 0.05);
+      // Creatures come first, unless a wall stands in front of them or a roof over them.
+      if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref; else if (house) ref = { type: 'building', id: house.id }; else ref = nearby(nx, ny);
+      if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }
+      return { tile: on ? { x: tx, y: ty } : null, fx, fy, edge: nearestEdge(w, fx, fy), ref };
+    },
+    pan(dx, dy) { chase = null; stage?.rig.pan(dx, dy); },
+    zoomBy(f, cx, cy) { if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
+    rotate(d) { stage?.rig.rotate(d); },
+    focus(x, y, zoom) { chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
+    follow(ref) { chase = ref; if (!ref) stage?.rig.follow(null); },
+    setGhost(g) { ghost = g; stage?.marks.setGhost(g); },
+    setOverlay(o) { overlay = o; stage?.marks.setOverlay(o); },
+    select(ref) { if (stage) stage.marks.selected = ref; },
+    showGrid(on) { grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
+    portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
+    project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
+    center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
+    snapshot() {
+      if (!stage) return ''; draw(0); const k = Math.min(1, 960 / canvas.width), c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); if (!g) return ''; g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.86);
+    },
+    quality(q) { high = q === 'high'; fresh(); },
+  };
+  // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); suit(); });
+  fresh();
+  const bench: Omit<Bench, 'info'> = { gl, scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+  return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
+}

@@ -1,0 +1,139 @@
+// Two ways of drawing many things at once. Pool: one shape, any number of copies, culled by hand (plants, barriers).
+// Batch: many shapes, a few copies each, in a single call (buildings and furniture).
+import * as THREE from 'three';
+import type { Rig } from './view-camera.ts';
+import { plainer } from './view-lite.ts';
+
+/** The part of the world worth drawing, a little larger than the picture so shadows and small pans are covered. */
+export class Culler {
+  private x = 0; private y = 0; private z = 0; private rx = 1; private rz = 0; private ux = 0; private uy = 1; private uz = 0; private hw = 1e9; private hh = 1e9;
+  version = 0;
+  /** How plain a copy will do: 0 as drawn, 1 once a tile is under `plain` device pixels, 2 under half that. */
+  level = 0;
+  /** People are so small that a single figure will do for each. */
+  far = false;
+  /** Close enough to count buttons: a tile is close to a hundred device pixels. */
+  close = false;
+  /** Below this many device pixels a tile, the first plain copy takes over. */
+  plain = 62;
+  static readonly PAD = 4.5;
+  /** Refit when the picture has drifted out of the padded area. `dots` is device pixels per tile. */
+  update(r: Rig, dots = Infinity): void {
+    const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.71 : 0.66); this.close = dots > this.plain * (this.close ? 1.42 : 1.55);
+    const hw = r.span / 2, hh = hw / r.aspect, dx = r.x - this.x, dz = r.y - this.z, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) > 1e-4;
+    const u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - this.y) * this.uy;
+    if (!turned && Math.abs(u) + hw < this.hw - 3.2 && Math.abs(v) + hh < this.hh - 3.2 && this.hw < hw * 1.6 + 9) return;
+    this.x = r.x; this.y = r.datum; this.z = r.y; this.rx = r.right.x; this.rz = r.right.z; this.ux = r.up.x; this.uy = r.up.y; this.uz = r.up.z; this.hw = hw + Culler.PAD + hw * 0.08; this.hh = hh + Culler.PAD + hh * 0.08; this.version++;
+  }
+  sees(x: number, y: number, z: number, r: number): boolean {
+    const dx = x - this.x, dy = y - this.y, dz = z - this.z;
+    return Math.abs(dx * this.rx + dz * this.rz) < this.hw + r && Math.abs(dx * this.ux + dy * this.uy + dz * this.uz) < this.hh + r;
+  }
+}
+
+/** The same numbers under a new handle. Attributes shared between two geometries lose their GPU buffer when either is disposed, so every user takes its own. */
+export function wrap(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const o = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) { const a = g.attributes[k] as THREE.BufferAttribute; o.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized)); }
+  if (g.index) o.setIndex(new THREE.BufferAttribute(g.index.array, 1)); o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; if (g.userData.cast) o.userData.cast = g.userData.cast; return o;
+}
+export interface Slot { pool: Pool | null; i: number }
+/** Smallest detail kept by the two plain copies of a shape, in tiles. */
+const CELLS = [0.05, 0.105] as const;
+/** Buildings are few and full of signs and stripes, so they give up less. */
+const HOUSE = [0.02, 0.045] as const;
+/** `castTo` is the last level at which the shape still throws a shadow. */
+export interface PoolOpts { material: THREE.Material; depth?: THREE.Material; cast?: boolean; receive?: boolean; order?: number; castTo?: number }
+export class Pool {
+  readonly slots: Slot[] = [];
+  private mats = new Float32Array(16 * 16); private inst = new Float32Array(4 * 16);
+  private mesh: THREE.InstancedMesh | null = null; private readonly geos: (THREE.BufferGeometry | undefined)[] = []; private aInst: THREE.InstancedBufferAttribute | null = null;
+  private level = 0; private fitted = true; private dirty = true; private seen = -1; private readonly c: THREE.Vector3; private readonly r: number;
+  constructor(private parent: THREE.Object3D, private base: THREE.BufferGeometry, private o: PoolOpts) { if (!base.boundingSphere) base.computeBoundingSphere(); this.c = base.boundingSphere!.center; this.r = base.boundingSphere!.radius; }
+  add(slot: Slot, m: THREE.Matrix4, r: number, g: number, b: number, state: number): void {
+    const i = this.slots.length;
+    if ((i + 1) * 16 > this.mats.length) { const a = new Float32Array(this.mats.length * 2); a.set(this.mats); this.mats = a; const c = new Float32Array(this.inst.length * 2); c.set(this.inst); this.inst = c; }
+    this.slots.push(slot); slot.pool = this; slot.i = i; m.toArray(this.mats, i * 16); this.inst.set([r, g, b, state], i * 4); this.dirty = true;
+  }
+  remove(slot: Slot): void {
+    const i = slot.i, last = this.slots.length - 1;
+    if (i !== last) { const s = this.slots[last]; this.slots[i] = s; s.i = i; this.mats.copyWithin(i * 16, last * 16, last * 16 + 16); this.inst.copyWithin(i * 4, last * 4, last * 4 + 4); }
+    this.slots.pop(); slot.pool = null; slot.i = -1; this.dirty = true;
+  }
+  move(i: number, m: THREE.Matrix4): void { m.toArray(this.mats, i * 16); this.dirty = true; }
+  state(i: number, v: number): void { if (this.inst[i * 4 + 3] === v) return; this.inst[i * 4 + 3] = v; this.dirty = true; }
+  /** Tint and state of a copy, to carry over when it changes shape. */
+  read(i: number, m: THREE.Matrix4): [number, number, number, number] { m.fromArray(this.mats, i * 16); const k = i * 4; return [this.inst[k], this.inst[k + 1], this.inst[k + 2], this.inst[k + 3]]; }
+  private room(n: number): THREE.InstancedMesh {
+    if (this.mesh && n * 16 <= this.mesh.instanceMatrix.array.length) return this.mesh;
+    const cap = Math.max(8, Math.ceil(n * 1.5)); this.free();
+    const g = this.geos[0] = wrap(this.base);
+    this.aInst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.aInst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', this.aInst);
+    const m = this.mesh = new THREE.InstancedMesh(g, this.o.material, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false;
+    m.receiveShadow = this.o.receive ?? true; m.renderOrder = this.o.order ?? 0; if (this.o.depth) m.customDepthMaterial = this.o.depth;
+    m.onBeforeShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.cast ?? Infinity); m.onAfterShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.seen ?? Infinity);
+    this.parent.add(m); this.fit(); for (const c of CELLS) plainer(this.base, c, 0, true); return m;
+  }
+  /** Put on the plainest copy the distance allows that has been made. */
+  private fit(): void {
+    const m = this.mesh; if (!m) return; let l = this.level; m.castShadow = (this.o.cast ?? true) && l <= (this.o.castTo ?? 2);
+    for (; l > 0; l--) { if (this.geos[l]) break; const p = plainer(this.base, CELLS[l - 1]); if (!p) continue; const g = this.geos[l] = wrap(p); g.userData.seen = p.userData.seen; g.setAttribute('aInst', this.aInst!); g.setDrawRange(0, p.userData.seen); break; }
+    m.geometry = this.geos[l]!; this.fitted = l === this.level;
+  }
+  /** Pack the visible copies together. Skipped unless something moved or the picture did. */
+  commit(cull: Culler): void {
+    if (this.level !== cull.level || !this.fitted) { this.level = cull.level; this.fit(); }
+    if (!this.dirty && this.seen === cull.version) return;
+    this.dirty = false; this.seen = cull.version;
+    const n = this.slots.length; if (!n) { this.free(); return; }
+    const mesh = this.room(n), out = mesh.instanceMatrix.array as Float32Array, inst = this.aInst!.array as Float32Array, M = this.mats, c = this.c; let k = 0;
+    for (let i = 0; i < n; i++) {
+      const o = i * 16, x = M[o] * c.x + M[o + 4] * c.y + M[o + 8] * c.z + M[o + 12], y = M[o + 1] * c.x + M[o + 5] * c.y + M[o + 9] * c.z + M[o + 13], z = M[o + 2] * c.x + M[o + 6] * c.y + M[o + 10] * c.z + M[o + 14];
+      if (!cull.sees(x, y, z, this.r * Math.max(Math.hypot(M[o], M[o + 1], M[o + 2]), Math.hypot(M[o + 4], M[o + 5], M[o + 6])))) continue;
+      const q = k * 16; for (let j = 0; j < 16; j++) out[q + j] = M[o + j];
+      const e = i * 4, f = k * 4; inst[f] = this.inst[e]; inst[f + 1] = this.inst[e + 1]; inst[f + 2] = this.inst[e + 2]; inst[f + 3] = this.inst[e + 3]; k++;
+    }
+    mesh.count = k; mesh.visible = k > 0;
+    if (!k) return;
+    mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true;
+    this.aInst!.clearUpdateRanges(); this.aInst!.addUpdateRange(0, k * 4); this.aInst!.needsUpdate = true;
+  }
+  private free(): void { if (this.mesh) { this.parent.remove(this.mesh); this.mesh.dispose(); for (const g of this.geos) g?.dispose(); this.geos.length = 0; this.mesh = null; } }
+  dispose(): void { this.free(); this.slots.length = 0; }
+}
+
+const white = new THREE.Vector4(1, 1, 1, 1), tint = new THREE.Vector4();
+/** Growable BatchedMesh. The colour texture keeps four numbers per copy: tint and state. */
+export class Batch {
+  private mesh: THREE.BatchedMesh; private readonly ids = new Map<string, number>(); private used = 0; private verts = 24000;
+  /** By shape: the geometry itself and its two plain copies, made when first wanted. By instance: its shape. */
+  private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false;
+  constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material }) {
+    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
+  }
+  /** `lite` is a plain copy made by hand, for when it is a few pixels tall. Such a shape is drawn in full until then. */
+  shape(key: string, make: () => THREE.BufferGeometry, lite?: () => THREE.BufferGeometry): number {
+    const have = this.ids.get(key); if (have !== undefined) return have;
+    const id = this.shapes.length; this.shapes.push({ base: make(), at: [], lite: lite?.() }); this.ids.set(key, id); return id;
+  }
+  private geometry(shape: number, level = this.level): number {
+    const s = this.shapes[shape]; if (s.lite && level === 1) level = 0; const have = s.at[level]; if (have !== undefined) return have;
+    const g = level ? plainer(s.base, HOUSE[level - 1]) : s.base; if (!g) { this.rough = true; return this.geometry(shape, level - 1); }
+    const n = g.attributes.position.count; if (this.used + n > this.verts) { this.verts = Math.ceil((this.used + n) * 1.6); this.mesh.setGeometrySize(this.verts, 0); }
+    this.used += n; return (s.at[level] = this.mesh.addGeometry(g));
+  }
+  /** Swap every copy for one as plain as the distance allows. */
+  commit(cull: Culler): void {
+    if (cull.level === this.level && !this.rough) return; this.level = cull.level; this.rough = false;
+    for (let i = 0; i < this.shapeOf.length; i++) if (this.shapeOf[i] >= 0) this.mesh.setGeometryIdAt(i, this.geometry(this.shapeOf[i]));
+  }
+  add(shape: number, m: THREE.Matrix4): number {
+    if (this.mesh.instanceCount + 1 > this.mesh.maxInstanceCount) this.mesh.setInstanceCount(this.mesh.maxInstanceCount * 2);
+    const i = this.mesh.addInstance(this.geometry(shape)); this.shapeOf[i] = shape; this.mesh.setMatrixAt(i, m); this.paint(i, white); this.mesh.visible = true; return i;
+  }
+  move(i: number, m: THREE.Matrix4): void { this.mesh.setMatrixAt(i, m); }
+  /** The typings know colours only, but the store behind them holds four floats. */
+  private paint(i: number, v: THREE.Vector4): void { this.mesh.setColorAt(i, v as unknown as THREE.Color); }
+  look(i: number, r: number, g: number, b: number, state: number): void { this.paint(i, tint.set(r, g, b, state)); }
+  remove(i: number): void { this.mesh.deleteInstance(i); this.shapeOf[i] = -1; if (!this.mesh.instanceCount) this.mesh.visible = false; }
+  dispose(): void { this.parent.remove(this.mesh); this.mesh.dispose(); }
+}

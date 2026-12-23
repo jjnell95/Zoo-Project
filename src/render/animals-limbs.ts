@@ -1,0 +1,90 @@
+// Ready-made legs for the common plans: hooves, paws and flat feet. All take the hip or shoulder joint and a few thicknesses.
+import type { Paint, RigBuilder, Shape, V2, V3 } from './animals-rig.ts';
+
+/** One pair of ungulate legs. x and y place the hip joint, k is the height of the carpus or hock, back is how far the hock sits behind the hip. */
+export interface HoofLeg {
+  x: number; y: number; k: number; z: number;
+  top: number; wide?: number;                 // half depth and half width where the leg leaves the body
+  arm: number;                                // half depth halfway down the upper leg
+  bone: number; hoof: number;                 // half depth of the cannon and of the hoof
+  back?: number; foot?: number;               // offsets of the middle joint (backward) and of the hoof (forward), from the hip
+  bend?: 1 | -1;
+  up: Paint; low: Paint;                      // colours. low: spans cannon, cannon, pastern, hoof
+  mark?: (s: Shape) => void; seg?: number; tag?: string;
+}
+export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): void {
+  const f = which === 'front', kx = o.x - (o.back ?? (f ? 0 : 0.18)), sx = o.x + (o.foot ?? (f ? 0.02 : -0.1)), d = o.y - o.k, w = o.wide ?? o.top * 0.6, seg = o.seg ?? 6, z = o.z;
+  b.leg(which, {
+    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: o.bend ?? (f ? -1 : 1), inset: true, tag: o.tag,
+    upper: s => {
+      const zz = [z * 0.3, z * 0.78, z, z, z];   // the top is buried in the body, so muscle runs into flank without a shelf
+      s.limb(f
+        ? [[o.x - 0.1 * d, o.y + 0.3 * d, o.top * 0.6, w * 0.7], [o.x, o.y - d * 0.12, o.top, w], [o.x + (kx - o.x) * 0.5, o.y - d * 0.6, o.arm, o.arm * 0.84], [kx, o.k, o.bone * 1.4, o.bone * 1.2]]
+        : [[o.x - 0.04 * d, o.y + 0.28 * d, o.top * 0.62, w * 0.7], [o.x, o.y - d * 0.06, o.top, w], [o.x + 0.04 * d, o.y - d * 0.44, o.top * 0.68, w * 0.86], [o.x + (kx - o.x) * 0.55, o.y - d * 0.72, o.arm, o.arm * 0.8], [kx, o.k, o.bone * 1.5, o.bone * 1.2]], o.up, { z: zz, seg, caps: 'none' });
+      o.mark?.(s);
+    },
+    lower: s => {
+      const h = Math.min(o.k * 0.16, 0.11), at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
+      s.limb([[kx, o.k + o.bone * 0.3, o.bone * 1.45, o.bone * 1.2], [at(o.k * 0.74), o.k * 0.74, o.bone, o.bone * 0.9], [at(h * 1.5), h * 1.5, o.bone * 0.98, o.bone * 0.9], [sx + o.hoof * 0.12, h * 0.8, o.hoof * 0.82, o.hoof * 0.72], [sx + o.hoof * 0.25, 0, o.hoof, o.hoof * 0.82]], o.low, { z, seg, caps: 'end', sole: true });
+    },
+  });
+}
+
+/** Legs that walk on toes (cats, dogs) or on the whole sole (bears, apes, rodents). */
+export interface PawLeg {
+  x: number; y: number; z: number; k: number;  // shoulder or hip joint, height of the middle joint
+  top: number; wide?: number; arm: number;     // half depth and width of shoulder or thigh, half depth above the middle joint
+  bone: number; paw: number;                   // half depth of the shin at its thinnest, half width of the paw
+  toe?: number;                                // how far the paw reaches forward, default 1.6 paws
+  back?: number; foot?: number;                // offsets from the hip: middle joint (backward), sole (forward)
+  flat?: boolean;                              // hind leg with the knee in front and the heel on the ground
+  up: Paint; low: Paint;                       // low: forearm, wrist, paw
+  mark?: (s: Shape) => void; markLow?: (s: Shape) => void; seg?: number; tag?: string;
+}
+export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void {
+  const f = which === 'front', kx = o.x - (o.back ?? (f ? 0.06 : o.flat ? -0.05 : 0.2) * o.y), sx = o.x + (o.foot ?? (f ? 0.02 : o.flat ? -0.04 : -0.1) * o.y), d = o.y - o.k, w = o.wide ?? o.top * 0.6, z = o.z, seg = o.seg ?? 6, toe = o.toe ?? 1.6;
+  b.leg(which, {
+    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, tag: o.tag,
+    upper: s => {
+      const zz = [z * 0.3, z * 0.8, z, z, z];
+      s.limb(f
+        ? [[o.x - 0.12 * d, o.y + 0.36 * d, o.top * 0.6, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + (kx - o.x) * 0.6, o.y - 0.62 * d, o.arm * 1.12, o.arm * 0.94], [kx, o.k - o.arm * 0.3, o.arm * 0.92, o.arm * 0.8]]
+        : o.flat
+          ? [[o.x - 0.05 * d, o.y + 0.36 * d, o.top * 0.62, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + (kx - o.x) * 0.7, o.y - 0.68 * d, o.arm * 1.12, o.arm], [kx, o.k - o.arm * 0.3, o.arm * 0.94, o.arm * 0.84]]
+          : [[o.x - 0.04 * d, o.y + 0.28 * d, o.top * 0.62, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + 0.06 * d, o.y - 0.44 * d, o.top * 0.72, w * 0.86], [o.x + (kx - o.x) * 0.6, o.y - 0.74 * d, o.arm, o.arm * 0.8], [kx, o.k, o.bone * 1.25, o.bone]], o.up, { z: zz, seg, caps: 'none' });
+      o.mark?.(s);
+    },
+    lower: s => {
+      const h = Math.min(o.paw * 0.95, o.k * 0.4), thick = f || o.flat ? o.arm : o.bone * 1.2, at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
+      s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * toe, o.paw, o.paw * 0.95]], o.low, { z, seg, caps: 'end', sole: true });
+      o.markLow?.(s);
+    },
+  });
+}
+
+/** Hind legs that stand on their toes with a long foot bone between: theropods and hadrosaurs. Knee forward, ankle back. */
+export interface ToeLeg {
+  hip: V3; knee: V2; ankle: V2; ball: V2;      // joints in the side view, ball = where the toes begin
+  thigh: number; wide: number; calf: number; shin: number; bone: number;   // half depth and width of the thigh, half depth below the knee, above the ankle, of the foot bone
+  toe: number; tw: number;                     // toe length and half thickness
+  up: Paint; low: Paint; foot: Paint; claw: string;
+  sickle?: number;                             // length of a claw carried clear of the ground on the inner toe
+  mark?: (s: Shape) => void; seg?: number; tag?: string;
+}
+export function toeLeg(b: RigBuilder, o: ToeLeg): void {
+  const [hx, hy, z] = o.hip, [kx, ky] = o.knee, [ax, ay] = o.ankle, [bx, by] = o.ball, d = hy - ky, seg = o.seg ?? 6;
+  b.leg('hind', {
+    hip: o.hip, knee: [kx, ky, z], ankle: [ax, ay, z], sole: [bx, 0, z], bend: -1, inset: true, tag: o.tag,
+    upper: s => { s.limb([[hx - 0.18 * d, hy + 0.34 * d, o.thigh * 0.62, o.wide * 0.6], [hx, hy - 0.04 * d, o.thigh, o.wide], [hx + (kx - hx) * 0.6, hy - 0.6 * d, o.thigh * 0.8, o.wide * 0.86], [kx, ky - 0.04 * d, o.calf * 0.95, o.calf * 0.8]], o.up, { z: [z * 0.3, z * 0.82, z, z], seg, caps: 'none' }); o.mark?.(s); },
+    lower: s => s.limb([[kx + 0.02 * d, ky + 0.12 * d, o.calf * 0.8, o.calf * 0.74], [kx + (ax - kx) * 0.3, ky + (ay - ky) * 0.3, o.calf, o.calf * 0.8], [kx + (ax - kx) * 0.72, ky + (ay - ky) * 0.72, o.shin, o.shin * 0.85], [ax, ay, o.shin * 0.92, o.shin * 0.86]], o.low, { z, seg, caps: 'none' }),
+    foot: s => {
+      s.limb([[ax, ay + o.shin * 0.5, o.shin * 0.85, o.shin * 0.8], [ax + (bx - ax) * 0.35, ay + (by - ay) * 0.35, o.bone, o.bone * 0.95], [bx, by, o.bone * 1.1, o.bone * 1.25], [bx + o.tw * 0.8, by * 0.3, o.bone * 0.7, o.bone * 1.2]], o.foot, { z, seg: 5, caps: 'end' });
+      for (const [k, l] of [[-0.42, 0.86], [0, 1], [0.42, 0.86]]) {
+        const lift = o.sickle && k < 0, x1 = bx + o.toe * l * (lift ? 0.34 : 0.72), z1 = z + k * o.toe * 0.72, y1 = lift ? o.tw * 3 : o.tw * 0.8;
+        s.limb([[bx, by * 0.6, o.tw, o.tw * 0.9], [x1, y1, o.tw * 0.8, o.tw * 0.75]], o.foot, { z: [z + k * o.bone * 1.6, z1], seg: 4, caps: 'none' });
+        if (lift) s.tube([[x1, y1, z1], [x1 + o.sickle! * 0.6, y1 + o.sickle! * 0.3, z1], [x1 + o.sickle!, y1 - o.sickle! * 0.15, z1]], [o.tw * 0.8, o.tw * 0.6, 0.0005], o.claw, 4);
+        else s.limb([[x1 - o.tw * 0.3, o.tw * 0.85, o.tw * 0.9, o.tw * 0.8], [bx + o.toe * l, o.tw * 0.12, o.tw * 0.12, o.tw * 0.1]], o.claw, { z: [z1, z1 + k * o.toe * 0.2], seg: 4, caps: 'none' });
+      }
+    },
+  });
+}

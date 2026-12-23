@@ -1,0 +1,361 @@
+// Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
+import * as THREE from 'three';
+import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, Rot } from '../core/types.ts';
+import { PROPS } from '../content/props.ts';
+import { BUILDINGS } from '../content/buildings.ts';
+import { BARRIER_IDS } from '../content/ids.ts';
+import { hash2 } from '../core/rng.ts';
+import { edgeInfo, edgeTiles, footprint, groundY, vertexLevel } from '../core/grid.ts';
+import { LEVEL_H } from '../core/types.ts';
+import { Kit } from './kit.ts';
+import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
+import type { Dinner } from './models-food.ts';
+import { SPECIES } from '../content/species.ts';
+import { Shade, patch, monthFloat, plantSeason, packState, GLSL_SWAY, GLSL_SWAY_PARS, type Season } from './view-shade.ts';
+import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
+import type { Ground } from './view-ground.ts';
+import type { Blobs } from './view-blobs.ts';
+import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
+import { ORDER } from './view-water.ts';
+import { shadowOnly } from './view-light.ts';
+import { GLSL_LEAF, GLSL_LEAF_FRAG, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
+import { leafBoard } from './view-texture.ts';
+
+/* ------------------------------------------------------------------ materials */
+const INST_V = /* glsl */`
+#ifdef USE_INSTANCING
+  attribute vec4 aInst;
+#endif
+flat varying vec4 vInst; attribute float aGlow; varying float vGlow;
+`;
+const INST_B = /* glsl */`
+#ifdef USE_INSTANCING
+  vInst = aInst;
+#elif defined(USE_BATCHING)
+  { int si = textureSize(batchingColorTexture, 0).x, ji = int(getIndirectIndex(gl_DrawID)); vInst = texelFetch(batchingColorTexture, ivec2(ji % si, ji / si), 0); }
+#else
+  vInst = vec4(1.0, 1.0, 1.0, 10.99);
+#endif
+vGlow = aGlow;
+`;
+const INST_F = `flat varying vec4 vInst; varying float vGlow; uniform float uSnow; uniform float uWear;`;
+const FACE_UP = 'vec3 fn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));';
+// Multisample coverage stands in for blending: no sorting, no screen-door pattern, and shadows stay put.
+const DISSOLVE = 'float op = fract(vInst.a) / 0.99; if (op < 0.985) diffuseColor.a *= op;';
+const DUST = /* glsl */`
+if (uSnow > 0.03) { ${FACE_UP} float lie = smoothstep(0.62, 0.72, abs(fn.y)) * smoothstep(-0.02, 0.02, uSnow * 1.15 + SNOWBIAS - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.95), lie); }
+`;
+const SOLID = /* glsl */`
+${DISSOLVE}
+diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
+float code = floor(vInst.a), house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
+${DUST.replace('SNOWBIAS', '-0.24')}
+float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
+if (worn > 0.0) {
+  float rn = nz(vec2((vWorld.x + vWorld.z) * 4.0, vWorld.y * 5.0)).x * 0.6 + nz(vec2((vWorld.x - vWorld.z) * 9.0, vWorld.y * 14.0)).y * 0.4;
+  float bare = smoothstep(-0.02, 0.02, 0.28 + worn * 0.36 - rn);
+  diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.22 * worn), vec3(0.30, 0.13, 0.055), bare * 0.8);
+}
+if (uWear > 0.0 && house < 0.5) {
+  vec3 ramp = cond < 0.5 ? mix(vec3(0.888, 0.063, 0.145), vec3(0.814, 0.658, 0.042), cond * 2.0) : mix(vec3(0.814, 0.658, 0.042), vec3(0.003, 0.156, 0.168), cond * 2.0 - 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, ramp * (0.75 + 0.5 * dot(diffuseColor.rgb, vec3(0.33))), 0.85 * uWear);
+}
+totalEmissiveRadiance += diffuseColor.rgb * min(vGlow, 1.0) * 0.6 * vInst.r;
+`;
+// Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
+const UP = /* glsl */`
+#ifdef USE_INSTANCING
+  vUp = mat3(instanceMatrix) * normal;
+#else
+  vUp = normal;
+#endif
+`;
+const PLANT = `${GLSL_LEAF_FRAG}${DISSOLVE} diffuseColor.rgb *= vInst.rgb;
+if (uSnow > 0.03) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
+const PLANT_LIGHT = /* glsl */`
+// Sun comes through leaves: the side away from it is never as dark as a wall would be.
+if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
+
+export class Stuff {
+  readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
+  constructor(shade: Shade) {
+    const base = (cover = true) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true }); return cover ? sampled(m) : m; };
+    this.plant = patch(base(), shade, { key: 'plant', uniforms: { uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + 'varying vec3 vUp;', vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + 'varying vec3 vUp;', color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
+    this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
+      color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
+    // Wind also moves the shadow.
+    this.plantDepth = shadowOnly('sway', v => v.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}${GLSL_LEAF_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}${GLSL_LEAF}`).replace('#include <project_vertex>', '#include <project_vertex>\nif (aLeaf.z != 0.0) gl_Position.z += 0.16 * abs(projectionMatrix[2][2]);'),
+      { uTime: shade.u.uTime, uWind: shade.u.uWind, uLeaf: { value: leafBoard() } }, 'uniform sampler2D uLeaf; varying vec2 vLeaf; void main(){ if (texture2D(uLeaf, vLeaf).a < 0.4) discard; gl_FragColor = vec4(1.0); }');
+  }
+  dispose(): void { for (const m of [this.plant, this.solid, this.glass, this.plantDepth, this.solidDepth]) m.dispose(); }
+}
+
+/* ------------------------------------------------------------------ shapes, built once and kept for the session */
+const shapes = new Map<string, THREE.BufferGeometry>(), prints = new Map<string, THREE.BufferGeometry>();
+const print = (g: THREE.BufferGeometry): string => { let h = 2166136261; for (const k of ['position', 'color', 'aLeaf']) { if (!g.attributes[k]) continue; const a = g.attributes[k].array as Float32Array, b = new Uint32Array(a.buffer, a.byteOffset, a.length); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); } return `${h >>> 0}:${g.attributes.position.count}`; };
+const scalar = (g: THREE.BufferGeometry, name: string, f: (x: number, y: number, z: number) => number) => { const p = g.attributes.position, a = new Float32Array(p.count); for (let i = 0; i < a.length; i++) a[i] = f(p.getX(i), p.getY(i), p.getZ(i)); g.setAttribute(name, new THREE.BufferAttribute(a, 1)); return g; };
+/** Only what the shaders read, and always the same set, so every shape fits every batch. */
+const slim = (g: THREE.BufferGeometry, leaves = false): THREE.BufferGeometry => {
+  if (g.index) g = g.toNonIndexed(); if (!g.attributes.normal) g.computeVertexNormals();
+  if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.8), 3));
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color' && !(leaves && (k === 'aLeaf' || k === 'aSpine'))) g.deleteAttribute(k);
+  if (leaves) { for (const [k, n] of [['aLeaf', 4], ['aSpine', 3]] as const) if (!g.attributes[k]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * n), n)); return g; }
+  g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+};
+const VARIANTS = { tree: 3, shrub: 2, grass: 2, aquatic: 2, rock: 3, garden: 2 } as const;
+export const variantOf = (p: { id: number; def: PropId }) => Math.floor(hash2(p.id, 3, 11) * VARIANTS[PROPS[p.def].kind]);
+/** A plant for one season. Seasons that look alike share one shape, which keeps draw calls down. */
+export function propShape(id: PropId, variant: number, season: Season): THREE.BufferGeometry {
+  const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
+  const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
+  if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
+  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? 1.6 : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
+  shapes.set(key, g); prints.set(mark, g); return g;
+}
+export const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0): THREE.BufferGeometry | null => {
+  const have = shapes.get(key); if (have) return have; const g = make(); if (!g || !g.attributes.position) return null;
+  const s = scalar(slim(g), 'aGlow', () => glow); shapes.set(key, s); return s;
+};
+export const barrierShape = (id: BarrierId, gate: boolean) => { const k = `barrier:${id}:${gate}`; let m: ReturnType<typeof barrierModel> | null = null; const get = () => (m ??= barrierModel(id, gate)); return { body: solidShape(k + ':body', () => get().body)!, glass: solidShape(k + ':glass', () => get().glass) }; };
+const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
+export function buildingShape(id: BuildingId) {
+  let p = buildingParts.get(id); if (p) return p;
+  const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body)!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin) };
+  buildingParts.set(id, p); return p;
+}
+/** What is on the menu, by who lives there. */
+const dinnerFor = (sim: Sim, exhibit: number): Dinner => { const a = sim.d.animalsIn(exhibit)[0], d = a && SPECIES[a.species].diet; return d === 'carnivore' ? 'meat' : d === 'piscivore' || d === 'filter' ? 'fish' : 'greens'; };
+/** A trestle across the door of anything that is shut. */
+const trestle = () => { const k = new Kit(); for (const x of [-0.17, 0.17]) { k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, 0.045], r: [-0.35, 0, 0] }); k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, -0.045], r: [0.35, 0, 0] }); } for (let i = 0; i < 6; i++) k.box(0.075, 0.07, 0.03, i % 2 ? '#FFFFFF' : '#F2476A', { p: [-0.1875 + i * 0.075, 0.2, 0] }); return k.build(); };
+const block = () => { const k = new Kit(); k.box(1, 1, 1, '#A9A294', { p: [0, -0.5, 0] }); return k.build(); };
+
+/* ------------------------------------------------------------------ placement shared with ghosts and picking */
+const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), mA = new THREE.Matrix4(), mB = new THREE.Matrix4();
+/** Turn that takes a model whose front faces south to one that faces `rot`. */
+export const facing = (rot: Rot) => -rot * Math.PI / 2;
+/** Where a building stands: centre of its footprint, on the highest corner. Path furniture steps back to the edge so people can pass. */
+export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, rot: Rot): { x: number; y: number; z: number; low: number; w: number; d: number } {
+  const D = BUILDINGS[def], w = sim.state.world, [fw, fd] = footprint(D, rot); let lo = Infinity, hi = 0;
+  for (let j = 0; j <= fd; j++) for (let i = 0; i <= fw; i++) { const l = vertexLevel(w, Math.min(w.w, Math.max(0, x + i)), Math.min(w.h, Math.max(0, y + j))) * LEVEL_H; lo = Math.min(lo, l); hi = Math.max(hi, l); }
+  if (D.onPath) {
+    const back = def === 'bench' ? 0.27 : 0.31, a = facing(rot), px = x + 0.5 - Math.sin(a) * back + (def === 'bench' ? 0 : Math.cos(a) * 0.3), py = y + 0.5 - Math.cos(a) * back - (def === 'bench' ? 0 : Math.sin(a) * 0.3), h = groundY(w, px, py) + (w.path[y * w.w + x] ? PATH_RISE : 0);
+    return { x: px, y: h, z: py, low: h, w: 0.5, d: 0.5 };
+  }
+  return { x: x + fw / 2, y: hi, z: y + fd / 2, low: lo, w: fw, d: fd };
+}
+/** One edge of barrier: x runs along the edge and is sheared to the ground at both ends, so posts stay upright. */
+export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0, flip = false): THREE.Matrix4 {
+  const w = sim.state.world, i = edgeInfo(w, e), x0 = i.x, y0 = i.y, x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1;
+  const a = vertexLevel(w, x0, y0) * LEVEL_H, b = vertexLevel(w, x1, y1) * LEVEL_H, s = flip ? -1 : 1, dx = (x1 - x0) * s, dz = (y1 - y0) * s;
+  // Local z is the edge direction turned a quarter clockwise seen from above: south of an east-running edge.
+  return out.set(dx, -dz * lean, -dz, (x0 + x1) / 2, (b - a) * s, 1 - Math.abs(lean) * 0.5, 0, (a + b) / 2, dz, dx * lean, dx, (y0 + y1) / 2, 0, 0, 0, 1);
+}
+/** Moats show their wall to the animals. Everything else shows its face to the guests. */
+export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId): boolean {
+  const [a, b] = edgeTiles(sim.state.world, e), ex = ground.relief.exhibitAt, horizontal = edgeInfo(sim.state.world, e).horizontal;
+  if (id === 'moat') { const [n, s] = moatSides(ground.relief, e); return horizontal ? n && !s : s && !n; }
+  const ea = a < 0 ? 0 : ex[a], eb = b < 0 ? 0 : ex[b]; if (!ea === !eb) return false;
+  return horizontal ? !ea : !eb;
+}
+
+/* ------------------------------------------------------------------ plants */
+interface Planted { p: Prop; slot: Slot; variant: number; season: Season; lag: number; x: number; y: number; z: number; tall: number; reach: number; op: number }
+export interface Sightline { x: number; y: number; z: number }
+export class Plants {
+  private readonly all = new Map<number, Planted>(); private list: Planted[] = []; private tall: Planted[] = [];
+  private readonly pools = new Map<THREE.BufferGeometry, Pool>(); private cursor = 0; private version = -1; private stamp = 0;
+  private readonly marks = new Map<number, number>();
+  /** `wild` plants grow outside the map. The sim knows nothing of them. */
+  constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground, private wild: Prop[] = []) {}
+  private pool(g: THREE.BufferGeometry, id: PropId): Pool {
+    let p = this.pools.get(g);
+    if (!p) { const d = PROPS[id]; this.pools.set(g, p = new Pool(this.scene, g, { material: this.stuff.plant, depth: this.stuff.plantDepth, cast: d.height >= 0.25, castTo: d.height >= 0.6 ? 2 : d.height >= 0.4 ? 1 : 0 })); }
+    return p;
+  }
+  private seat(sim: Sim, p: Prop): number {
+    const r = this.ground.relief, w = r.world; if (p.id < 0) return outerY(w, p.x, p.y) - 0.012;
+    const tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), t = ty * w.w + tx;
+    if (PROPS[p.def].needs === 'water' && WATER_ID[w.terrain[t]] && !r.tank[t]) return groundY(sim.state.world, p.x, p.y) - WATER_DROP + 0.004;
+    return reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty)) - 0.012;
+  }
+  /** A hedge is only a hedge if its pieces line up. */
+  private matrix(s: Planted): THREE.Matrix4 { if (s.p.def === 'clipped_hedge') return mA.makeRotationY(Math.round(s.p.rot / (Math.PI / 2)) * Math.PI / 2).setPosition(s.x, s.y, s.z); return mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.p.rot), v2.setScalar(s.p.scale || 1)); }
+  /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
+  sync(sim: Sim, force = false): void {
+    if (!force && sim.d.versions.props === this.version) return;
+    this.version = sim.d.versions.props; this.stamp++;
+    const m = monthFloat(sim.state);
+    for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
+      this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
+      const d = PROPS[p.def]; if (!d) continue;
+      const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), s: Planted = { p, slot: { pool: null, i: -1 }, variant, season, lag, x: p.x, y: this.seat(sim, p), z: p.y, tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
+      const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
+      this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), packState(100, 1)); this.all.set(p.id, s);
+    }
+    for (const [id, s] of this.all) if (this.marks.get(id) !== this.stamp) { s.slot.pool!.remove(s.slot); this.all.delete(id); this.marks.delete(id); }
+    this.list = [...this.all.values()]; this.tall = this.list.filter(s => s.tall > 0.8);
+  }
+  /** Put plants back on the ground after it moved. */
+  reseat(sim: Sim, tiles: Set<number> | null): void {
+    const w = sim.state.world;
+    for (const s of this.list) {
+      if (tiles && !tiles.has(Math.floor(s.p.y) * w.w + Math.floor(s.p.x))) continue;
+      const y = this.seat(sim, s.p); if (Math.abs(y - s.y) < 1e-4) continue; s.y = y; s.slot.pool!.move(s.slot.i, this.matrix(s));
+    }
+  }
+  /** Let a few plants at a time notice that the season has changed. */
+  turn(sim: Sim, share = 90): void {
+    const m = monthFloat(sim.state), n = this.list.length;
+    for (let k = 0; k < Math.min(share, n); k++) {
+      const s = this.list[this.cursor = (this.cursor + 1) % n], season = plantSeason(m, sim.state.climate, s.lag); if (season === s.season) continue;
+      s.season = season; const to = this.pool(propShape(s.p.def, s.variant, season), s.p.def), from = s.slot.pool!; if (to === from) continue;
+      const [r, g, b, st] = from.read(s.slot.i, mB); from.remove(s.slot); to.add(s.slot, mB, r, g, b, st);
+    }
+  }
+  /** Thin out tall plants that stand between the eye and something the player is looking at. */
+  clear(targets: Sightline[], eye: THREE.Vector3, dt: number): void {
+    const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
+    for (const s of this.tall) {
+      let goal = 1;
+      for (const t of targets) { const dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
+      if (goal === s.op) continue; s.op += (goal - s.op) * k; if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
+    }
+  }
+  /** Dark patches at the foot of trees and bushes, for the picture without shadows. */
+  shadows(out: Blobs): void { for (const s of this.list) { const d = PROPS[s.p.def]; if (d.height < 0.25 || d.kind === 'aquatic') continue; const r = (d.size === 2 ? 0.34 : 0.2) * (s.p.scale || 1) * (d.kind === 'tree' ? 1.25 : 1); out.add(s.x, s.y, s.z, 0, r, r, 0.4); } }
+  commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
+  dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); this.list = []; this.tall = []; }
+}
+
+/* ------------------------------------------------------------------ barriers */
+const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
+interface Fence { type: number; gate: boolean; flip: boolean; cond: number; body: Slot; glass: Slot | null }
+export class Barriers {
+  private readonly all = new Map<number, Fence>(); private readonly pools = new Map<string, Pool>(); private clock = 0;
+  constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {}
+  private pool(key: string, g: THREE.BufferGeometry, o: PoolOpts): Pool { let p = this.pools.get(key); if (!p) this.pools.set(key, p = new Pool(this.scene, g, o)); return p; }
+  /** Only light fences sag. Masonry and glass crack where they stand. */
+  private lean(e: number, id: BarrierId, cond: number) { return cond < 40 && SAGS.has(id) ? (hash2(e, 4) - 0.5) * 0.34 * (1 - cond / 50) : 0; }
+  sync(sim: Sim): void {
+    const w = sim.state.world, gates = new Set(sim.state.exhibits.map(e => e.gate)), n = w.barrier.length;
+    for (let e = 0; e < n; e++) {
+      const type = w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
+      const id = BARRIER_IDS[type - 1], gate = gates.has(e), flip = type ? barrierFlip(sim, this.ground, e, id) : false;
+      if (had && had.type === type && had.gate === gate && had.flip === flip) continue;
+      if (had) this.drop(e, had);
+      if (type) this.put(sim, e, type, gate, flip);
+    }
+  }
+  private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
+    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
+    const f: Fence = { type, gate, flip, cond, body: { pool: null, i: -1 }, glass: null };
+    this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, t, t, t, st);
+    if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
+    this.all.set(e, f);
+  }
+  private drop(e: number, f: Fence): void { f.body.pool!.remove(f.body); f.glass?.pool!.remove(f.glass); this.all.delete(e); }
+  /** What is drawn on an edge now, 0 for nothing. */
+  type(e: number): number { return this.all.get(e)?.type ?? 0; }
+  /** After the ground moved, or as boards weather. */
+  refit(sim: Sim): void {
+    for (const [e, f] of this.all) { f.cond = sim.state.world.barrierCond[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, 1); for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
+  }
+  weather(sim: Sim, dt: number): void {
+    if ((this.clock += dt) < 0.8) return; this.clock = 0; const c = sim.state.world.barrierCond;
+    for (const [e, f] of this.all) { if (Math.round(c[e] / 10) === Math.round(f.cond / 10)) continue; f.cond = c[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, 1); for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
+  }
+  commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
+  dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); }
+}
+
+/* ------------------------------------------------------------------ buildings and small furniture */
+interface House { b: Building; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; spot: ReturnType<typeof buildingSpot>; rot: Rot }
+export class Houses {
+  private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private version = -1;
+  private readonly piles = new Map<number, { i: number; at: number; what: Dinner }>(); private clock = 1;
+  private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
+  constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
+    this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth }); this.glass = new Batch(scene, stuff.glass, { cast: false, order: ORDER.glass });
+    this.scrap = scalar(slim(new Kit().sheet([[[-0.045, 0.004, -0.03], [-0.005, 0.022, -0.035], [0, 0.02, 0.035], [-0.04, 0.004, 0.03]], [[-0.005, 0.022, -0.035], [0.045, 0.006, -0.025], [0.04, 0.004, 0.035], [0, 0.02, 0.035]]], '#FFFFFF').build()), 'aGlow', () => 0);
+  }
+  get(id: number): House | undefined { return this.all.get(id); }
+  sync(sim: Sim, force = false): void {
+    if (!force && sim.d.versions.buildings === this.version) return; this.version = sim.d.versions.buildings;
+    const live = new Set<number>();
+    for (const b of sim.state.buildings) {
+      live.add(b.id); const h = this.all.get(b.id); if (h && h.b.x === b.x && h.b.y === b.y && h.rot === b.rot) { h.b = b; continue; }
+      if (h) this.drop(b.id, h); if (BUILDINGS[b.def]) this.put(sim, b);
+    }
+    for (const [id, h] of this.all) if (!live.has(id)) this.drop(id, h);
+  }
+  private place(h: House): void {
+    const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, facing(h.rot)), v2.setScalar(1));
+    for (const i of h.parts) this.solid.move(i, mA); if (h.glow >= 0) this.solid.move(h.glow, mA); if (h.glass >= 0) this.glass.move(h.glass, mA);
+    if (h.spin >= 0) this.solid.move(h.spin, mB.makeRotationY(h.turn).premultiply(mA));
+    if (h.sign >= 0) this.solid.move(h.sign, mB.makeTranslation(0, 0, BUILDINGS[h.b.def].d / 2 + 0.1).premultiply(mA));
+    if (s.y - s.low > 0.02) {
+      mB.compose(v1.set(s.x, s.y + 0.004, s.z), q.identity(), v2.set(s.w - 0.06, s.y - s.low + 0.05, s.d - 0.06));
+      if (h.base < 0) h.base = this.solid.add(this.solid.shape('block', () => solidShape('block', block)!), mB); else this.solid.move(h.base, mB);
+    } else if (h.base >= 0) { this.solid.remove(h.base); h.base = -1; }
+  }
+  private put(sim: Sim, b: Building): void {
+    const g = buildingShape(b.def), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null) => geo ? this.solid.add(this.solid.shape(`${b.def}:${part}`, () => geo), id) : -1;
+    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: add('spin', g.spin), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot };
+    this.all.set(b.id, h); this.place(h); this.paint(h);
+  }
+  private paint(h: House): void {
+    const shut = !h.b.open, code = 20 + packState(h.b.condition, h.op), t = shut ? 0.74 : 1;
+    if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
+    if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
+    for (const i of h.parts) this.solid.look(i, t, t, t, code);
+    if (h.spin >= 0) this.solid.look(h.spin, t, t, t, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
+    if (h.glow >= 0) this.solid.look(h.glow, shut ? 0.2 : 1, shut ? 0.2 : 1, shut ? 0.24 : 1, code); if (h.glass >= 0) this.glass.look(h.glass, 1, 1, 1, code);
+    h.open = h.b.open; h.cond = Math.round(h.b.condition / 10);
+  }
+  private drop(id: number, h: House): void { for (const i of [...h.parts, h.glow, h.spin, h.sign, h.base]) if (i >= 0) this.solid.remove(i); if (h.glass >= 0) this.glass.remove(h.glass); this.all.delete(id); }
+  reseat(sim: Sim): void { for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); this.place(h); this.paint(h); } }
+  shadows(out: Blobs): void { for (const h of this.all.values()) { const s = h.spot, k = BUILDINGS[h.b.def].onPath ? 0.3 : 1; out.add(s.x + 0.07, s.low + (k < 1 ? 0 : 0.002), s.z + 0.04, 0, s.w / 2 * k + 0.13, s.d / 2 * k + 0.13, k < 1 ? 0.35 : -0.42); } }
+  commit(c: Culler): void { this.solid.commit(c); this.glass.commit(c); }
+  /** Turning rides, shutters, feed on the ground and scraps of paper. */
+  tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3): void {
+    const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
+    for (const h of this.all.values()) {
+      let look = h.b.open !== h.open || Math.round(h.b.condition / 10) !== h.cond;
+      if (h.spin >= 0 && h.b.open && running) { h.turn += dt * 0.5; this.place(h); }
+      const D = BUILDINGS[h.b.def]; let goal = 1;
+      if (D.height > 0.8 && !D.onPath) for (const t of targets) { const s = h.spot, dx = s.x - t.x, dz = s.z - t.z, half = Math.max(s.w, s.d) / 2, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex); if (along > half * 0.7 && side < half + 0.15 && t.y + (along - half) * rise < s.y + D.height) goal = 0.3; }
+      if (goal !== h.op) { h.op += (goal - h.op) * k; if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
+      if (look) this.paint(h);
+    }
+    if ((this.clock += dt) < 0.6) return; this.clock = 0;
+    this.feed(sim); this.sweep(sim);
+  }
+  private feed(sim: Sim): void {
+    const w = sim.state.world, live = new Set<number>();
+    for (const e of sim.state.exhibits) {
+      if (e.food < 0.5 || e.foodAt < 0 || e.tank) continue; live.add(e.id); const had = this.piles.get(e.id), what = dinnerFor(sim, e.id); if (had && had.at === e.foodAt && had.what === what) continue;
+      const x = (e.foodAt % w.w) + 0.5, y = ((e.foodAt / w.w) | 0) + 0.5; mA.compose(v1.set(x, this.ground.relief.exhibitAt.length ? groundY(w, x, y) : 0, y), q.setFromAxisAngle(Y, e.id), v2.setScalar(1));
+      if (had && had.what === what) { this.solid.move(had.i, mA); had.at = e.foodAt; }
+      else { if (had) this.solid.remove(had.i); const i = this.solid.add(this.solid.shape('food:' + what, () => solidShape('food:' + what, () => itemModel(what))!), mA); this.solid.look(i, 1, 1, 1, 20 + packState(100, 1)); this.piles.set(e.id, { i, at: e.foodAt, what }); }
+    }
+    for (const [id, p] of this.piles) if (!live.has(id)) { this.solid.remove(p.i); this.piles.delete(id); }
+  }
+  /** Paper on the paths: up to five scraps a tile, always in the same places. */
+  private sweep(sim: Sim): void {
+    const w = sim.state.world, L = w.litter; let sum = 0, n = 0;
+    for (let i = 0; i < L.length; i++) if (L[i] > 12) { const k = Math.min(5, 1 + (L[i] / 48 | 0)); n += k; sum = (Math.imul(sum, 31) + i * 7 + k) | 0; }
+    if (sum === this.litterSum) return; this.litterSum = sum;
+    if (this.litter && this.litter.instanceMatrix.count < n) { this.scene.remove(this.litter); this.litter.dispose(); this.litter = null; }
+    if (!n) { if (this.litter) this.litter.visible = false; return; }
+    if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
+    const inst = this.scrap.attributes.aInst as THREE.InstancedBufferAttribute, C = [[1, 1, 1], [0.95, 0.88, 0.7], [0.92, 0.35, 0.42], [0.55, 0.8, 0.86]]; let j = 0;
+    for (let i = 0; i < L.length; i++) if (L[i] > 12) for (let k = 0, c = Math.min(5, 1 + (L[i] / 48 | 0)); k < c; k++) {
+      const x = (i % w.w) + 0.12 + hash2(i, k, 1) * 0.76, y = ((i / w.w) | 0) + 0.12 + hash2(i, k, 2) * 0.76, s = 0.8 + hash2(i, k, 4) * 0.5, t = C[Math.floor(hash2(i, k, 5) * 4)];
+      this.litter.setMatrixAt(j, mA.compose(v1.set(x, groundY(w, x, y) + (w.path[i] ? PATH_RISE : 0) + 0.004, y), q.setFromAxisAngle(Y, hash2(i, k, 3) * 6.28), v2.setScalar(s))); inst.setXYZW(j++, t[0], t[1], t[2], 20 + packState(100, 1));
+    }
+    this.litter.count = j; this.litter.visible = true; this.litter.instanceMatrix.needsUpdate = true; inst.needsUpdate = true;
+  }
+  dispose(): void { this.solid.dispose(); this.glass.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
+}

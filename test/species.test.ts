@@ -1,0 +1,125 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import type { BarrierDef, SpeciesDef, SpeciesId } from '../src/core/types.ts';
+import { BARRIERS, BUILDINGS, PROPS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN } from '../src/content/index.ts';
+
+const all: SpeciesDef[] = SPECIES_IDS.map(id => SPECIES[id]);
+const nodes = new Map(RESEARCH.map(r => [r.id, r]));
+/** Everything a player must have finished before `id`, itself included. */
+const closure = (id: string | undefined, out = new Set<string>()): Set<string> => { if (id && !out.has(id)) { out.add(id); for (const n of nodes.get(id)!.needs) closure(n, out); } return out; };
+const tier = (research?: string) => research ? nodes.get(research)!.tier : 0;
+/** The escape rules in types.ts and DESIGN.md. `cond` is the barrier's condition, 0..100. */
+const holds = (b: BarrierDef, s: SpeciesDef, cond = 100) => s.force <= b.strength * cond / 100 && s.jump <= b.height && !(s.climbs && b.climbable && b.height < 4);
+const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s.water === 'aquatic');
+const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
+
+test('every species is defined once under its own id', () => {
+  assert.equal(all.length, 75);
+  for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
+  assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
+  assert.equal(new Set(all.map(s => s.latin)).size, 74, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 75);
+});
+
+test('research gates follow the table in DESIGN.md', () => {
+  const table: Record<string, SpeciesId[]> = {
+    '': ['lion', 'zebra', 'giraffe', 'brown_bear', 'camel', 'gray_wolf', 'flamingo', 'kangaroo', 'ostrich', 'bison', 'gazelle', 'wildebeest'],
+    grasslands: ['cheetah', 'warthog', 'pronghorn', 'white_rhino', 'gemsbok', 'hyena', 'meerkat'], forest_floor: ['lemur', 'okapi', 'giant_anteater', 'red_panda', 'black_bear', 'mandrill', 'capybara', 'peafowl'],
+    big_cats: ['tiger', 'jaguar', 'leopard', 'black_panther'], cold_country: ['moose', 'snow_leopard', 'penguin', 'polar_bear', 'ibex', 'emperor_penguin'],
+    reptile_house: ['crocodile', 'komodo_dragon', 'giant_tortoise'], giants: ['elephant', 'hippo'], primates: ['gorilla', 'orangutan', 'chimpanzee'], bamboo_programme: ['giant_panda'],
+    saltwater: ['sea_lion', 'sea_turtle', 'reef_shark'], kelp_forest: ['sea_otter', 'walrus'], reef_craft: ['manta_ray', 'octopus', 'sunfish'], open_ocean: ['dolphin', 'beluga', 'hammerhead', 'orca', 'great_white'],
+    lost_worlds: ['mammoth', 'smilodon', 'megatherium', 'thylacine', 'dodo', 'woolly_rhino'], mesozoic: ['triceratops', 'stegosaurus', 'parasaurolophus', 'ankylosaurus', 'velociraptor'], apex: ['tyrannosaurus', 'diplodocus', 'elasmosaurus', 'spinosaurus', 'brachiosaurus'],
+  };
+  for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
+  assert.equal(Object.values(table).flat().length, 75);
+});
+
+test('terrain mixes sum to one and use the right ground', () => {
+  for (const s of all) {
+    const mix = Object.entries(s.terrain); assert.ok(mix.every(([t, v]) => t in TERRAIN && v > 0), s.id);
+    assert.ok(Math.abs(mix.reduce((a, [, v]) => a + v, 0) - 1) < 1e-9, `${s.id} terrain sums to ${mix.reduce((a, [, v]) => a + v, 0)}`);
+    const pool = (s.terrain.fresh ?? 0) + (s.terrain.salt ?? 0);
+    if (s.water === 'aquatic') { assert.ok(mix.every(([t]) => t === 'sand' || t === 'reef'), s.id); assert.ok(s.salinity, s.id); assert.deepEqual(s.shelter, [], s.id); }
+    else { assert.ok(!s.terrain.reef, s.id); assert.equal(s.salinity, s.terrain.salt ? 'salt' : undefined, `${s.id} salinity`); assert.ok(s.water === 'swim' ? pool >= 0.1 : s.water === 'drink' ? pool > 0 && pool < 0.1 : pool === 0, `${s.id}: ${s.water} with ${pool} water`); }
+  }
+  for (const s of all) if (s.group === 'marine') assert.equal(s.water, 'aquatic', s.id);
+});
+
+test('mixes are symmetric and nobody is housed with dinner', () => {
+  for (const s of all) {
+    assert.ok(!s.mixes.includes(s.id) && !s.prey.includes(s.id), s.id);
+    assert.equal(new Set(s.mixes).size, s.mixes.length, s.id); assert.equal(new Set(s.prey).size, s.prey.length, s.id);
+    for (const m of s.mixes) { assert.ok(SPECIES[m].mixes.includes(s.id), `${s.id} mixes with ${m}, not the reverse`); assert.ok(!s.prey.includes(m), `${s.id} eats ${m}`); assert.equal(SPECIES[m].water === 'aquatic', s.water === 'aquatic', `${s.id} + ${m}`); }
+    if (s.prey.length) assert.ok(['carnivore', 'omnivore', 'piscivore'].includes(s.diet), `${s.id} is a ${s.diet} with prey`);
+  }
+});
+
+test('each species can be held, a year without repairs included, by a barrier unlocked no later than it is', () => {
+  const aged = (b: BarrierDef) => 100 - 12 * b.decay;
+  for (const s of land) {
+    const have = closure(s.research), ok = Object.values(BARRIERS).filter(b => !b.tank && (!b.research || have.has(b.research)) && holds(b, s, aged(b)));
+    assert.ok(ok.length > 0, `${s.id}: nothing available holds it after a year`);
+  }
+  for (const s of aquatic) assert.ok(holds(BARRIERS.tank_glass, s, aged(BARRIERS.tank_glass)), s.id);
+  // Elasmosaurus is reached through Deep time, so the player also needs the marine node that unlocks tanks.
+  for (const s of aquatic) if (s.id !== 'elasmosaurus') assert.ok(closure(s.research).has(BARRIERS.tank_glass.research!), s.id);
+});
+
+test('light fences do not hold dangerous animals', () => {
+  for (const s of all) { if (s.danger >= 1) assert.ok(!holds(BARRIERS.split_rail, s), `${s.id} behind split rail`); if (s.danger >= 2) assert.ok(!holds(BARRIERS.chain_link, s), `${s.id} behind chain link`); }
+});
+
+test('barrier choice matters: every barrier suits somebody and few suit all', () => {
+  const held = (b: BarrierDef) => land.filter(s => holds(b, s)).length;
+  for (const b of Object.values(BARRIERS)) if (!b.tank && b.id !== 'rampart') assert.ok(held(b) > 0 && held(b) < land.length, `${b.id} holds ${held(b)} of ${land.length}`);
+  assert.equal(held(BARRIERS.rampart), land.length);
+});
+
+test('a shelter each species accepts can be had by its own research tier', () => {
+  for (const s of all) if (s.shelter.length) {
+    const kinds = Object.values(BUILDINGS).filter(b => b.shelter && s.shelter.includes(b.shelter));
+    assert.ok(kinds.some(b => tier(b.research) <= tier(s.research)), `${s.id} wants ${s.shelter.join(', ')}`);
+  }
+  for (const s of land) if (!s.coldHardy) assert.ok(s.shelter.includes('heated') || s.shelter.includes('great'), `${s.id} feels the cold and accepts no heated shelter`);
+});
+
+test('plants and rocks from home can be placed by the time a species arrives', () => {
+  for (const s of all) {
+    const have = closure(s.research), tank = s.water === 'aquatic'; if (tank) have.add('saltwater');
+    const home = Object.values(PROPS).filter(p => (!p.research || have.has(p.research)) && (p.biomes.includes(s.biome) || (tank && s.biome === 'polar' && p.biomes.includes('coast'))) && (tank ? p.needs === 'tank' || (p.needs === 'any' && p.kind === 'rock') : p.needs !== 'tank' && p.needs !== 'water'));
+    // A target above half the best plant's cover would mean planting nearly every tile.
+    assert.ok(home.some(p => p.kind !== 'rock' && p.cover * 1.2 >= s.foliage), `${s.id} wants ${s.foliage} cover from ${s.biome} plants`);
+    if (s.rocks > 0) assert.ok(home.some(p => p.kind === 'rock'), `${s.id} wants ${s.biome} rocks`);
+  }
+});
+
+test('numbers stay in range', () => {
+  for (const s of all) {
+    range(s, 'cost', 80, 15000); range(s, 'release', 5, 150); range(s, 'popularity', 0, 100); range(s, 'babyAppeal', 1, 2.5);
+    range(s, 'lifespan', 6, 40); range(s, 'maturity', 0.5, 5); range(s, 'gestation', 1, 8); range(s, 'breed', 0.04, 0.3); range(s, 'size', 0.15, 3.5);
+    range(s, 'space', 6, 90); range(s, 'spaceEach', 1, 40); range(s, 'foliage', 0.05, 0.45); range(s, 'rocks', 0, 2); range(s, 'relief', 0, 4);
+    range(s, 'flight', 0.8, 7); range(s, 'force', 1, 96); range(s, 'jump', 0, 5); range(s, 'danger', 0, 3); range(s, 'foodCost', 4, 220); range(s, 'speed', 0.2, 1.2);
+    assert.ok(s.groupMin >= 1 && s.groupMax >= s.groupMin && Number.isInteger(s.groupMin) && Number.isInteger(s.groupMax), `${s.id} group`);
+    assert.ok(s.litter[0] >= 1 && s.litter[1] >= s.litter[0], `${s.id} litter`); assert.ok(s.spaceEach <= s.space, `${s.id} spaceEach`); assert.ok(s.maturity * 3 < s.lifespan, `${s.id} lives long enough to raise young`);
+  }
+});
+
+test('orderings that should match life', () => {
+  const by = (k: 'flight' | 'lifespan' | 'space' | 'cost' | 'foodCost' | 'size', ids: SpeciesId[]) => ids.reduce((a, b) => { assert.ok(SPECIES[a][k] <= SPECIES[b][k], `${k}: ${a} should not exceed ${b}`); return b; });
+  by('flight', ['capybara', 'flamingo', 'lion', 'zebra', 'moose', 'gorilla', 'gray_wolf', 'cheetah', 'pronghorn', 'snow_leopard', 'okapi']);
+  by('lifespan', ['octopus', 'capybara', 'warthog', 'lion', 'zebra', 'gorilla', 'elephant', 'giant_tortoise']);
+  by('space', ['octopus', 'peafowl', 'capybara', 'zebra', 'lion', 'elephant', 'diplodocus']);
+  by('cost', ['peafowl', 'capybara', 'zebra', 'lion', 'elephant', 'giant_panda', 'tyrannosaurus']);
+  by('foodCost', ['peafowl', 'capybara', 'zebra', 'lion', 'elephant', 'diplodocus']);
+  by('size', ['penguin', 'lemur', 'zebra', 'giraffe', 'elephant', 'tyrannosaurus', 'diplodocus']);
+});
+
+test('text is present, short and in the house style', () => {
+  for (const s of all) for (const k of ['name', 'plural', 'latin', 'range', 'fact', 'designNote'] as const) {
+    const t = s[k]; assert.ok(t.trim().length > 2 && t.length < 220, `${s.id}.${k} is ${t.length} characters`);
+    assert.ok(!/[\u2013\u2014!]|\p{Extended_Pictographic}/u.test(t), `${s.id}.${k} punctuation`); assert.ok(!/\s{2}|^\s|\s$/.test(t), `${s.id}.${k} spacing`);
+    if (k === 'fact' || k === 'designNote') assert.ok(/\.$/.test(t), `${s.id}.${k} should end with a full stop`);
+  }
+  for (const s of all) { assert.equal(s.group === 'prehistoric', s.status === 'EX', s.id); assert.match(s.latin, /^[A-Z][a-z]+ [a-z]+$/, s.id); }
+  const FARM = /\b(yards?|paddocks?|visitors?|the public|composure|menagerie|posting|acreage|barns?|hay|19\d\d)\b/i; for (const s of all) for (const k of ['fact', 'designNote'] as const) assert.doesNotMatch(s[k], FARM, `${s.id}.${k}`);
+  for (const s of all) assert.ok(s.designNote.length <= 130, `${s.id}.designNote is ${s.designNote.length} characters`);
+  for (const s of all) assert.equal((s.fact.replace(/\b[A-Z]\./g, '').match(/[.?](\s|$)/g) ?? []).length <= 2, true, `${s.id}.fact rambles`);
+});

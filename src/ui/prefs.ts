@@ -1,0 +1,11 @@
+// Small settings kept in this browser. Everything works without storage, it just forgets.
+export interface Prefs { music: number; effects: number; quality: 'low' | 'high'; thoughts: boolean; still: boolean; size: 'normal' | 'large'; coachDone: boolean; map: boolean; goals: boolean; handTip: boolean }
+const KEY = 'mm-prefs';
+const roomy = () => typeof innerWidth === 'undefined' || (innerWidth >= 720 && innerHeight >= 480);
+const base = (): Prefs => ({ music: 0.5, effects: 0.7, quality: 'high', thoughts: true, still: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, size: 'normal', coachDone: false, map: roomy(), goals: roomy(), handTip: false });
+export function loadPrefs(): Prefs {
+  const p = base();
+  try { const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>; for (const k of Object.keys(p)) if (typeof raw[k] === typeof (p as unknown as Record<string, unknown>)[k]) (p as unknown as Record<string, unknown>)[k] = raw[k]; } catch { /* private window */ }
+  return p;
+}
+export function savePrefs(p: Prefs) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* private window */ } }
