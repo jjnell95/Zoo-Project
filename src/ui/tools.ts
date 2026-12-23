@@ -27,7 +27,7 @@ export interface Forecast { exhibit: string; species: SpeciesId; score: number; 
 /** What the cost tag and the tool strip both show. */
 export interface Readout { cost: string; note: string; bad: string; warn: string; forecast: Forecast | null; ready: boolean }
 interface Stroke { a: Pick; seen: Set<number>; last: Pt; items: { x: number; y: number }[]; xFirst: boolean | null }
-interface Ptr { x: number; y: number; sx: number; sy: number; type: string; mode: 'none' | 'tool' | 'pan' | 'pinch'; button: number; moved: boolean }
+interface Ptr { x: number; y: number; sx: number; sy: number; type: string; mode: 'none' | 'tool' | 'pan' | 'pinch'; button: number; moved: boolean; held: boolean }
 
 const SOUND: Record<Tool['kind'], Sfx> = { barrier: 'fence', terrain: 'path', sculpt: 'path', path: 'path', prop: 'plant', building: 'place', animal: 'animal', moveAnimal: 'animal', staff: 'good', moveStaff: 'place', gate: 'fence', clear: 'demolish' };
 /** Placed with one press: on a touch screen these wait for a confirming tap so the forecast can be read first. */
@@ -48,6 +48,9 @@ export class Tools {
   readout: Readout = NOTHING;
   /** Set when the last pointer was a finger. */
   touch = false;
+  /** The view has been moved by hand with a tool out, so the player knows how. */
+  shifted = false;
+  private hold = false; private used = false;              // Space is down, and whether the view has been taken hold of since
   private ptrs = new Map<number, Ptr>();
   private at: { x: number; y: number } | null = null;     // latest pointer spot
   private dirty = false; private stale = 0; private shift = false;
@@ -66,7 +69,7 @@ export class Tools {
     world.addEventListener('pointerdown', e => this.down(e)); world.addEventListener('pointermove', e => this.move(e));
     world.addEventListener('pointerup', e => this.up(e, true)); world.addEventListener('pointercancel', e => this.up(e, false));
     world.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !this.ptrs.size && !this.cursor) { this.at = null; this.clearGhost(); } });
-    world.addEventListener('contextmenu', e => e.preventDefault());
+    world.addEventListener('contextmenu', e => e.preventDefault()); world.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });   // the middle button moves the view, and must not start the browser scrolling
     world.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // or the click that follows a tap lands on the panel the tap has just opened
     world.addEventListener('wheel', e => { e.preventDefault(); if (!app.playing()) return; const px = e.deltaMode === 1 ? e.deltaY * 18 : e.deltaY; app.game.view.zoomBy(Math.exp(-px * 0.0016), e.clientX, e.clientY); this.dirty = true; }, { passive: false });
   }
@@ -81,7 +84,7 @@ export class Tools {
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
-    this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
+    this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; this.shifted = false; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
   }
   /** Step back once: drop the stroke, then the tool. True if something was cancelled. */
   cancel(): boolean {
@@ -106,6 +109,11 @@ export class Tools {
     if (!o.ok) { if (!sim.canUndo()) this.deeds = []; this.app.sfx('deny'); this.app.toast(o.reason ?? 'There is nothing to undo.'); return false; }
     if (was && !here(last.made)) { this.moves.pop(); if (!here(last.gone)) sim.undo(); }
     this.deeds.pop(); this.app.sfx('demolish'); if (top) this.app.toast(`Took back ${(top as { undo: string }).undo}${o.cost < 0 ? `. ${money(-o.cost)} is back in the bank` : ''}.`, 'info', undefined, 2600); this.nudge(); return true;
+  }
+  /** Space goes down or comes up. While it is down a drag moves the view, whatever is in hand. Coming up, true if there was such a drag. */
+  grip(on: boolean): boolean {
+    if (on === this.hold) return false; if (on && [...this.ptrs.values()].some(p => p.mode === 'tool')) return false;
+    this.hold = on; this.app.root.classList.toggle('grip', on); if (on) { this.used = false; if (this.tool && !this.pinned) this.clearGhost(); } else this.dirty = true; return !on && this.used;
   }
   /** Something else moved the world: look again. */
   nudge() { this.dirty = true; }
@@ -149,12 +157,12 @@ export class Tools {
     (document.activeElement as HTMLElement | null)?.blur?.();
     try { this.world.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     this.shift = e.shiftKey; this.touch = e.pointerType === 'touch'; this.app.root.classList.toggle('is-touch', this.touch);
-    const p: Ptr = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, type: e.pointerType, mode: 'none', button: e.button, moved: false };
+    const p: Ptr = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, type: e.pointerType, mode: 'none', button: e.button, moved: false, held: this.hold };
     this.ptrs.set(e.pointerId, p); this.at = { x: e.clientX, y: e.clientY };
     if (this.ptrs.size === 2 && this.touch) {                 // second finger: whatever the first was doing, it is a camera move now
       this.stroke = null; for (const q of this.ptrs.values()) q.mode = 'pinch'; this.pinch = null; this.clearGhost(); return;
     }
-    if (e.button !== 0 || !this.tool) { p.mode = 'pan'; this.app.follow(null); return; }
+    if (e.button !== 0 || !this.tool || this.hold) { p.mode = 'pan'; this.used ||= this.hold; this.app.follow(null); return; }
     p.mode = 'tool'; this.work(); if (!single(this.tool)) this.rest = null; this.look();
     if (!single(this.tool)) { this.begin(); this.drawing(!!this.stroke); }
     this.dirty = true;
@@ -162,18 +170,20 @@ export class Tools {
   private move(e: PointerEvent) {
     if (!this.app.playing()) return;
     const p = this.ptrs.get(e.pointerId);
-    if (!p) { if (this.cursor && !e.movementX && !e.movementY) return; if (this.cursor) { this.cursor = null; this.stroke = null; } if (e.pointerType !== 'touch') { this.at = { x: e.clientX, y: e.clientY }; this.dirty = !!this.tool; this.work(); } return; }
+    if (!p) { if (this.cursor && !e.movementX && !e.movementY) return; if (this.cursor) { this.cursor = null; this.stroke = null; } if (e.pointerType !== 'touch') { this.at = { x: e.clientX, y: e.clientY }; this.dirty = !!this.tool && !this.hold; if (!this.hold) this.work(); } return; }
     const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
-    if (!p.moved && Math.hypot(p.x - p.sx, p.y - p.sy) > (p.type === 'touch' ? 9 : 4)) { p.moved = true; if (p.mode === 'pan') { this.app.game.view.pan(p.x - p.sx - dx, p.y - p.sy - dy); this.app.root.classList.add('panning'); } }
+    if (!p.moved && Math.hypot(p.x - p.sx, p.y - p.sy) > (p.type === 'touch' ? 9 : 4)) { p.moved = true; if (p.mode === 'pan') { this.clearHeld(); this.app.game.view.pan(p.x - p.sx - dx, p.y - p.sy - dy); this.app.root.classList.add('panning'); } }
     if (p.mode === 'pan' && p.moved) { this.app.game.view.pan(dx, dy); return; }
     if (p.mode === 'pinch') { this.pinchMove(); return; }
     if (p.mode === 'tool' && e.buttons & 2) { this.cancel(); p.mode = 'none'; return; }   // the other button, pressed halfway through a drag
     if (p.mode === 'tool') { this.at = { x: e.clientX, y: e.clientY }; this.dirty = true; }
   }
+  /** The view is on the move: what the tool would do is of no interest until it stops. */
+  private clearHeld() { if (!this.tool) return; this.shifted = true; if (!this.pinned) this.clearGhost(); }
   private pinchMove() {
     const [a, b] = [...this.ptrs.values()]; if (!a || !b) return;
     const d = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, v = this.app.game.view;
-    if (this.pinch) { v.pan(x - this.pinch.x, y - this.pinch.y); v.zoomBy(d / this.pinch.d, x, y); }
+    if (this.pinch) { this.shifted ||= !!this.tool; v.pan(x - this.pinch.x, y - this.pinch.y); v.zoomBy(d / this.pinch.d, x, y); }
     this.pinch = { d, x, y };
   }
   private up(e: PointerEvent, ok: boolean) {
@@ -184,7 +194,7 @@ export class Tools {
     if (p.mode === 'pan') {
       if (p.moved) return;
       if (p.button === 2) { if (!this.cancel()) this.app.select(null); return; }
-      if (p.button === 0) { const hit = this.safePick(p.x, p.y); this.app.sfx('click'); this.app.select(hit?.ref ?? null); }
+      if (p.button === 0 && !p.held) { const hit = this.safePick(p.x, p.y); this.app.sfx('click'); this.app.select(hit?.ref ?? null); }
       return;
     }
     if (p.mode !== 'tool' || !this.tool) return;
@@ -400,7 +410,7 @@ export class Tools {
 
   /** Once a frame: catch up with the pointer, and look again now and then because the zoo moves under it. */
   frame(dt: number) {
-    this.markFront(); if (!this.tool) return; this.stale += dt;
+    this.markFront(); if (!this.tool || this.hold) return; this.stale += dt;
     if ((this.dirty || this.stale > 0.5) && (this.at || this.pinned) && ![...this.ptrs.values()].some(p => p.mode === 'pinch' || p.mode === 'pan')) this.refresh();
   }
   /** A pointer to the tile people come in from: of the building in hand, or of the chosen one while no path reaches it. */
@@ -411,7 +421,7 @@ export class Tools {
     const p = this.app.game.view.project(f.x + 0.5, f.y + 0.5), word = f.open ? 'Front, on a path' : 'Front: needs a path', t = this.front.firstElementChild!; if (t.textContent !== word) t.textContent = word;
     this.front.classList.toggle('open', f.open); this.front.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
   }
-  reset() { this.moves = []; this.deeds = []; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
+  reset() { this.grip(false); this.moves = []; this.deeds = []; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
 }
 /** What a yard would mean to a newcomer: the score, whether the fence holds, and the first complaint. */
 export const foreCard = (f: Forecast) => h('div', { class: 'fore' }, h('strong', { class: `score m-${mark(f.score)}` }, f.score), h('div', null, h('div', null, `${cap(scoreWord(f.score))} home for ${f.total} in ${f.exhibit}.`),

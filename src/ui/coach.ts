@@ -1,6 +1,6 @@
 // The first morning on the job. A list of steps, each with a test on the state of the zoo: no scripts, no locked controls.
 // A step is done when the zoo says so, however the player got there, so steps already done are passed over.
-import type { Animal, Exhibit, OverlayId, Ref, Sim, SpeciesId } from '../core/types.ts';
+import type { Animal, Exhibit, GuestGroup, OverlayId, Ref, Sim, SpeciesId } from '../core/types.ts';
 import { TERRAIN_IDS } from '../content/index.ts';
 import { api } from './simapi.ts';
 import { h, fill } from './dom.ts';
@@ -12,9 +12,10 @@ import type { App, Category } from './app.ts';
 export interface Scene { overlay: OverlayId; dock: Category | null; selected: Ref | null; running: boolean; moved: number }
 /** One animal that had visitors come too close: how calm it was, how low it went, and how many parties stood inside its ring. */
 export interface Fright { animal: number; name: string; yard: number; from: number; low: number; parties: number; since: number }
-/** How that animal has done since the yard was changed: the parties that have come to look, and how low it has gone with them there. */
-export interface Better { parties: number; low: number }
-export interface CoachCtx extends Scene { sim: Sim; since: Counts; fright: Fright | null; better: Better | null }
+/** Like against like: where that animal's composure heads with a party at the fence, as the yard is now, and with the same party at the same moment as the yard was. Composure itself will not do for this.
+ *  It climbs back between parties whatever anybody builds, and a fright is by its nature the worst minute of the week. */
+export interface Better { parties: number; was: number; now: number }
+export interface CoachCtx extends Scene { sim: Sim; since: Counts; fright: Fright | null; better: Better | null; late: boolean }
 /** Counts taken when the step began. */
 export interface Counts { props: number; barriers: number; paths: number; buildings: number; moved: number; beside: number; spots: number; planted: number }
 export interface Aid { name: string; cat: Category; item: string }
@@ -44,9 +45,9 @@ const spots = (sim: Sim, e: Exhibit) => api.viewSpots(sim, e.id).filter(t => api
 const best = (sim: Sim, f: (e: Exhibit) => number) => Math.max(0, ...yards(sim).map(f));
 const PLANTS = 6, STANDING = 3;                              // plants for a start, and path tiles beside the fence
 const FALL = 8, RATTLED = 65;                                // points of composure lost that anybody can see, and a level that is low however it got there
-const CALM = 80;                                             // back at its ease
 const LINGER = 24;                                           // ticks to watch it fall before the tour talks about it
-const RELIEF = 4, PARTIES = 2;                               // plants that make a difference, and visits that prove it
+const RELIEF = 4, PARTIES = 2, GAIN = 5;                     // plants that count as trying something, visits that show what came of it, and points anybody can feel
+const PATIENCE = 500;                                        // ticks. Nobody is kept longer than this waiting for a number to move
 
 /** The animal the lesson is about: the one that took fright, else the one the player has chosen, else the most nervous. */
 function subject(c: Pick<CoachCtx, 'sim' | 'selected' | 'fright'>): Animal | undefined {
@@ -63,6 +64,19 @@ function reading(c: CoachCtx): string {
   const n = inside(c.sim, a), near = Math.min(...c.sim.state.guests.map(g => Math.hypot(g.x - a.x, g.y - a.y)));
   return `${a.name} is at composure ${Math.round(a.composure)}. ${n ? `${parties(n)} inside the ring.` : Number.isFinite(near) ? `Nobody is inside the ring. The nearest party is ${plural(Math.max(1, Math.round(near)), 'tile')} off.` : 'Nobody is inside the ring.'}`;
 }
+const looking = (sim: Sim, e: Exhibit) => sim.state.guests.filter(g => g.state === 'view' && g.goal.type === 'exhibit' && g.goal.id === e.id);
+/** The ground as it was when the lesson came to it, to ask what the same party would have done from the old rail. A copy, so that what is built since does not show in it. */
+interface Before { sim: Sim; spots: { tile: number; x: number; y: number }[] }
+function remember(sim: Sim, e: Exhibit): Before {
+  const { state, d } = sim, w = state.world;
+  return { sim: { ...sim, state: { ...state, buildings: [...state.buildings], world: { ...w, barrier: w.barrier.slice() } }, d: { ...d, cover: d.cover.slice(), tall: d.tall.slice(), versions: { ...d.versions } } } as Sim, spots: api.viewSpotInfo(sim, e.id).filter(p => api.connected(sim, p.tile)) };
+}
+/** Where composure heads with these people and nobody else about. */
+const bearing = (sim: Sim, a: Animal, guests: GuestGroup[]) => 100 - api.exposureOn({ state: { ...sim.state, guests }, d: sim.d } as Sim, a).total;
+/** The same parties where they would have stood before: the nearest place to look from that there was. */
+const asBefore = (b: Before, guests: GuestGroup[]) => guests.map(g => { const p = b.spots.some(q => q.tile === g.goal.tile) ? null : [...b.spots].sort((q, r) => Math.hypot(q.x - g.x, q.y - g.y) - Math.hypot(r.x - g.x, r.y - g.y))[0]; return p ? { ...g, x: p.x, y: p.y } : g; });
+/** How the change turned out, in the numbers the player has been watching. */
+const outcome = (c: CoachCtx) => { const b = c.better, n = subject(c)?.name ?? 'the animal'; return !b || !b.parties ? '' : b.now >= b.was + GAIN ? `With people at the fence ${n} now settles near ${Math.round(b.now)}. As the yard was, the same people would have made it ${Math.round(b.was)}.` : `That changed little. With people at the fence ${n} settles near ${Math.round(b.now)}, and before it was ${Math.round(b.was)}.`; };
 /** The walk has been taken away from the fence, and whether there is another to see them from. */
 const lifted = (c: CoachCtx, e: Exhibit) => beside(c.sim, e, true) < c.since.beside, relaid = (c: CoachCtx, e: Exhibit) => spots(c.sim, e) >= Math.max(STANDING, c.since.spots * 0.6);
 /** Something was done about it: the walk is farther off and still there to be used, or there is more to hide behind, or the fence is another one. */
@@ -70,6 +84,10 @@ function eased(c: CoachCtx): boolean {
   const e = yardOf(c); if (!e) return false;
   return (lifted(c, e) && relaid(c, e)) || plantsIn(c.sim, e.tiles) >= c.since.planted + RELIEF || c.sim.d.versions.barriers !== c.since.barriers || c.sim.state.buildings.length > c.since.buildings;
 }
+
+/** People still stand right at the fence. */
+const lone = (c: CoachCtx) => { const e = yardOf(c); return !!e && beside(c.sim, e, true) >= STANDING; };
+const HALF = 'Visitors still have to see something. Click the ground inside the yard: the panel sets calm against seen. Too close and the animals suffer, too far and nobody comes.';
 
 export const STEPS: CoachStep[] = [
   { id: 'look', title: 'Your new office is a hayfield', text: 'Drag the ground to look around. The wheel brings you closer, and Q and E turn the view. The clock is stopped, so take your time.', touch: 'Drag the ground to look around. Two fingers bring you closer, and the round arrows turn the view. The clock is stopped, so take your time.', done: c => c.since.moved > 0 || !!c.dock || c.sim.state.exhibits.length > 0, button: 'I have looked' },
@@ -82,22 +100,22 @@ export const STEPS: CoachStep[] = [
   { id: 'clock', title: 'Open the gate', text: 'Press play at the top. Visitors pay to come in, follow the path and look over the fence. The buttons beside it run the days faster.', target: 'speed', done: c => c.sim.state.exhibits.some(e => e.viewers + e.viewersLast > 0), hint: c => c.running ? 'The first of them are on their way to the fence.' : 'The clock is stopped.' },
   { id: 'overlay', title: 'See what the zebras feel', text: 'Every visitor near the fence presses on the animals. That is exposure. Open the overlays, down on the right, and choose it: pink ground is mobbed, teal is private.', touch: 'Every visitor near the fence presses on the animals. That is exposure. Open the overlays, the stacked sheets on the right, and choose it: pink ground is mobbed, teal is private.', target: 'overlay', done: c => c.overlay === 'exposure' },
   { id: 'ring', title: 'Every animal keeps its distance', text: 'Click a zebra. The dashed ring is its flight distance. Anybody inside it presses on the animal, and a line runs to each of them. The panel says how it is bearing up.', touch: 'Tap a zebra. The dashed ring is its flight distance. Anybody inside it presses on the animal, and a line runs to each of them. The panel says how it is bearing up.', done: c => c.selected?.type === 'animal' && c.overlay === 'exposure', hint: c => c.overlay === 'exposure' ? '' : 'Turn the exposure overlay back on to see the ring.' },
-  { id: 'fright', title: 'Now watch the number', text: 'Keep your eye on composure in the panel. When a party steps up to the rail the ring fills, and the number falls. The buttons at the top run the days faster.', target: 'speed', done: c => !!c.fright && (c.sim.state.tick - c.fright.since > LINGER || (subject(c)?.composure ?? 0) > c.fright.low + 2),
+  { id: 'fright', title: 'Now watch the number', text: 'Keep your eye on composure in the panel. When a party steps up to the rail the ring fills, and the number falls. The buttons at the top run the days faster.', target: 'speed', done: c => c.fright ? c.sim.state.tick - c.fright.since > LINGER || (subject(c)?.composure ?? 0) > c.fright.low + 2 : c.late,
     hint: c => { const e = yardOf(c); return e && !api.viewSpots(c.sim, e.id).length ? 'No walk comes near the yard, so nobody will. Lay the gravel along the fence again.' : `${reading(c)}${c.running ? '' : ' The clock is stopped.'}`; } },
-  { id: 'ease', title: 'Give them back their distance', tool: c => { const e = yardOf(c); return e && lifted(c, e) ? { name: 'Lay the gravel', cat: 'paths', item: 'p:gravel' } : { name: 'Lift the paving', cat: 'clear', item: 'c:paths' }; }, text: c => `${c.fright ? `${c.fright.name} went from ${Math.round(c.fright.from)} to ${Math.round(c.fright.low)}, with ${parties(c.fright.parties)} inside the ring.` : 'A crowd at the rail wears an animal down.'} Take Clear, set it to Paths and lift the gravel along the fence. Lay it again one tile farther out. Or keep the walk, and plant the ground just inside the fence.`, done: eased,
+  { id: 'ease', title: 'Give them back their distance', tool: c => { const e = yardOf(c); return e && lifted(c, e) ? { name: 'Lay the gravel', cat: 'paths', item: 'p:gravel' } : { name: 'Lift the paving', cat: 'clear', item: 'c:paths' }; }, text: c => `${c.fright ? `${c.fright.name} went from ${Math.round(c.fright.from)} to ${Math.round(c.fright.low)}, with ${parties(c.fright.parties)} inside the ring.` : 'A crowd at the rail wears an animal down.'} Take Clear, set it to Paths and lift the gravel along the fence. Lay it again one tile farther out. Plants along the rail hide the animals from people more than people from the animals.`, done: eased,
     hint: c => { const e = yardOf(c); return e && lifted(c, e) && !relaid(c, e) ? 'The rail is clear. Now lay the gravel again, a tile from the fence, so that people still have somewhere to look from.' : reading(c); } },
-  { id: 'better', title: 'See whether it worked', text: c => `Stay with ${subject(c)?.name ?? 'them'} while the next ${PARTIES} parties come by. ${c.fright ? `Last time the number went down to ${Math.round(c.fright.low)}.` : 'The number should hold.'}`, done: c => !!c.better && c.better.parties >= PARTIES && (!c.fright || c.better.low > c.fright.low + 2),
-    hint: c => { const b = c.better, a = subject(c); return !b || !a ? `${reading(c)}${c.running ? '' : ' The clock is stopped.'}` : c.fright && b.low <= c.fright.low + 2 ? `Down to ${Math.round(b.low)} again. ${api.calmAdvice(c.sim, a) || 'Change something else and watch once more.'}` : `${reading(c)} ${b.parties ? `${parties(b.parties)} so far, and never below ${Math.round(b.low)}.` : ''}`; }, button: 'That will do' },
-  { id: 'pair', title: 'The other half of the job', text: c => `${c.fright && c.better && c.better.low > c.fright.low ? `${c.fright.name} stayed at ${Math.round(c.better.low)} or better this time, where it was ${Math.round(c.fright.low)} before. ` : ''}Visitors still have to see something. Click the ground inside the yard: the panel sets calm against seen. Too close and the animals suffer, too far and nobody comes.`, touch: c => `${c.fright && c.better && c.better.low > c.fright.low ? `${c.fright.name} stayed at ${Math.round(c.better.low)} or better this time, where it was ${Math.round(c.fright.low)} before. ` : ''}Visitors still have to see something. Tap the ground inside the yard: the panel sets calm against seen. Too close and the animals suffer, too far and nobody comes.`, done: c => c.selected?.type === 'exhibit' },
+  { id: 'better', title: 'See whether it worked', text: c => `Stay with ${subject(c)?.name ?? 'them'} while the next ${PARTIES} parties come by. The number will dip as they step up. What counts is how far, against what the same people would have done before.`, done: c => c.late || (!!c.better && c.better.parties >= PARTIES && c.better.now >= c.better.was + GAIN),
+    hint: c => { const b = c.better, stopped = c.running ? '' : ' The clock is stopped.'; return !b?.parties ? `${reading(c)}${stopped}` : b.now < b.was + GAIN && b.parties >= PARTIES ? `${outcome(c)} ${lone(c) ? 'Lift the gravel and lay it one tile farther out. Distance does the most.' : 'Give them another tile.'}` : `${outcome(c)}${stopped}`; }, button: 'That will do' },
+  { id: 'pair', title: 'The other half of the job', text: c => `${outcome(c)} ${HALF}`.trim(), touch: c => `${outcome(c)} ${HALF.replace('Click', 'Tap')}`.trim(), done: c => c.selected?.type === 'exhibit' },
   { id: 'end', title: 'That is the whole job', text: 'Calm and seen, both at once. Goals, at the top left, is what the board wants next: more species and a bigger crowd. People will soon ask for a restroom and something to drink. The zoo saves itself as you go.', target: 'goals', done: () => false, button: 'Leave me to it' },
 ];
 
 /** Runs the steps. Kept apart from the card so it can be tested with a bare state. */
 export class CoachRun {
-  at = 0; fright: Fright | null = null; better: Better | null = null; private since: Counts; private high = new Map<number, number>(); private peak = new Map<number, number>(); private seen = new Set<number>(); private before = new Set<number>(); private built = '';
+  at = 0; fright: Fright | null = null; better: Better | null = null; private since: Counts; private high = new Map<number, number>(); private peak = new Map<number, number>(); private seen = new Set<number>(); private there = new Set<number>(); private built = ''; private old: Before | null = null; private sum = { was: 0, now: 0, n: 0 }; private began = 0;
   constructor(private sim: Sim, private steps = STEPS) { this.since = count(sim, undefined); }
   step(): CoachStep | null { return this.steps[this.at] ?? null; }
-  private ctx(now: Scene): CoachCtx { return { ...now, sim: this.sim, since: { ...this.since, moved: now.moved - this.since.moved }, fright: this.fright, better: this.better }; }
+  private ctx(now: Scene): CoachCtx { return { ...now, sim: this.sim, since: { ...this.since, moved: now.moved - this.since.moved }, fright: this.fright, better: this.better, late: this.sim.state.tick - this.began > PATIENCE }; }
   /** Whom the lesson is about, while it is about somebody. */
   star(now: Scene): Animal | undefined { return /^(fright|ease|better)$/.test(this.step()?.id ?? '') && this.fright ? subject({ sim: this.sim, selected: now.selected, fright: this.fright }) : undefined; }
   /** The yard they live in. */
@@ -108,10 +126,16 @@ export class CoachRun {
   /** Skip past every step the zoo already satisfies. True when the step changed. */
   check(now: Scene): boolean {
     const was = this.at; this.watch(now);
-    while (this.step()?.done(this.ctx(now))) this.next(now);
+    while (this.step()?.done(this.ctx(now))) this.go(now);
     return this.at !== was;
   }
-  next(now: Scene) { this.at++; this.since = count(this.sim, this.yard(now), now.moved); const id = this.step()?.id; if (id === 'fright') { this.fright = null; this.high.clear(); } else if (id === 'better') { this.better = null; this.seen.clear(); this.built = ''; } }
+  /** The player has had enough of this step. Without a change there is nothing to compare, so passing over the one passes over the other. */
+  next(now: Scene) { const id = this.step()?.id; this.go(now); if (id === 'ease') this.go(now); }
+  private go(now: Scene) {
+    const id = this.step()?.id, { sim } = this; this.at++; if (id === 'fright' && !this.fright && this.began && sim.state.tick - this.began > PATIENCE) this.at += 2;   // nothing has frightened them, so there is nothing to put right
+    const e = this.yard(now), to = this.step()?.id; this.since = count(sim, e, now.moved); this.began = sim.state.tick;
+    if (to === 'fright') { this.fright = null; this.high.clear(); } else if (to === 'ease') this.old = e ? remember(sim, e) : null; else if (to === 'better') { this.better = null; this.seen.clear(); this.built = ''; }
+  }
   /** Follow the animals while the lesson is about them: first for one that loses its nerve, then for how that one does once something has changed. */
   private watch(now: Scene) {
     const { sim } = this, id = this.step()?.id, tick = sim.state.tick;
@@ -122,14 +146,10 @@ export class CoachRun {
       const it = lost.find(x => now.selected?.type === 'animal' && now.selected.id === x.id) ?? lost.sort((x, y) => x.composure - y.composure)[0];
       if (it) this.fright = { animal: it.id, name: it.name, yard: it.exhibit, from: (this.high.get(it.id)! - it.composure >= FALL ? this.high : this.peak).get(it.id)!, low: it.composure, parties: inside(sim, it), since: tick };
     } else if (id === 'better') {
-      const a = subject({ sim, selected: now.selected, fright: this.fright }), v = sim.d.versions, built = [v.paths, v.props, v.barriers, v.buildings].join(); if (!a) return;
-      const here = sim.state.guests.filter(g => g.state === 'view' && g.goal.type === 'exhibit' && g.goal.id === a.exhibit).map(g => g.id);
-      if (built !== this.built) { this.built = built; this.better = null; this.seen.clear(); this.before = new Set(here); }   // changed again: count afresh, and only those who come from now on
-      if (!this.better && this.fright) this.fright.low = Math.min(this.fright.low, a.composure);                              // the crowd that was there already
-      const back = a.composure >= Math.min(CALM, (this.fright?.from ?? 100) - 4), low = this.fright ? this.fright.low + 2 : 0;
-      if (!this.better || (back && this.better.low <= low)) { this.seen.clear(); this.better = back ? { parties: 0, low: a.composure } : null; return; }   // a visit that went badly does not count against the next ones
-      for (const g of here) if (!this.before.has(g)) this.seen.add(g);
-      this.better.low = Math.min(this.better.low, a.composure); this.better.parties = this.seen.size;
+      const a = subject({ sim, selected: now.selected, fright: this.fright }), e = a && sim.d.byId.exhibit(a.exhibit), v = sim.d.versions, built = [v.paths, v.props, v.barriers, v.buildings].join(), { old, sum } = this; if (!a || !e || !old) return;
+      const here = looking(sim, e); if (built !== this.built) { this.built = built; this.better = null; this.seen.clear(); this.there = new Set(here.map(g => g.id)); sum.was = sum.now = sum.n = 0; }   // changed again: count afresh, and only those who come from now on
+      const come = here.filter(g => !this.there.has(g.id)); if (!come.length) return; const was = bearing(old.sim, a, asBefore(old, come)); if (was > 99) return;   // too far off to matter from either rail
+      for (const g of come) this.seen.add(g.id); sum.was += was; sum.now += bearing(sim, a, come); sum.n++; this.better = { parties: this.seen.size, was: sum.was / sum.n, now: sum.now / sum.n };
     }
   }
 }

@@ -54,6 +54,7 @@ export function yearWith(p: Plan): Year {
   s.apply({ type: 'bulldoze', tiles: box(s, x - 6, y - 12, 13, 12), what: 'props' }); ok(s, { type: 'path', tiles: box(s, x, y - 11, 1, 11), path: 'gravel' });
   place('snack_kiosk', x + 1, y - 5, 1); place('restroom', x + 1, y - 8, 1); place('soda_fountain', x - 1, y - 5, 3); for (const k of [3, 7, 10]) { place('bench', x, y - k, 0); place('bin', x, y - k + 1, 0); }
   ok(s, { type: 'hire', role: 'keeper', x, y: y - 3 });
+  s.state.post!.next = 1e9;   // no letters, whose luck would drown the difference
   const e = furnish(s, p), sum = { happiness: 0, composure: 0, look: 0 }; let n = 0, k = 0;
   for (let m = 0; m < (p.months ?? 12); m++) {
     ok(s, { type: 'setAdmission', price: Math.round(fairPrice(s) * 20) / 20 });

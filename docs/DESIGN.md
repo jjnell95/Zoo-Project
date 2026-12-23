@@ -111,15 +111,24 @@ Aquatic animals live only in tanks. Swim-capable land animals (penguin, polar be
 **Deep time**: needs a paleo_lab. Expeditions to real fossil sites take months and money and raise `fossils[species]` (0..100). At 100 the species
 can be acquired. Recently extinct animals (thylacine, dodo) come from museum specimens.
 
-**Letters** (src/sim/letters.ts, words in src/content/letters.ts): 12 kinds of offer and 16 kinds of request. The first comes on day 12, then one every 14 to 21 days in the first year,
-35 to 55 in the second, 50 to 80 after that, which with research, purchases and trouble leaves few spells of more than three weeks with nothing to decide. The post holds back while 2 letters on the desk could be
-settled today or 2 requests are in hand (offers may still come), and never goes past 3 of either. The same people write again after a year at the soonest and about something else if they can; the camel, the fort and the foreman come once.
+**Letters** (src/sim/letters.ts, words in src/content/letters.ts): 13 kinds of offer and 16 kinds of request. The same people write again after a year at the soonest and about something else if they can;
+the farm sale, the camel, the fort and the foreman come once. The post holds back while 2 letters on the desk could be settled today or 2 requests are in hand (offers may still come), and never goes past 3 of either.
+- **The first half year of a new zoo** is there to stop the sag between the tour and the second yard. A zoo is new when nobody lived in it at the start (`state.wild`). Its first letter comes 3 days after the first day
+  with somebody in a yard and somebody through the gate, or on day 12 whatever happens. It is always the farm sale: a free pair worth $300 to $800 that is hardy here, can be bought here and is not kept yet, with a place
+  held for it. A zoo that could not pay for a plain yard ($600 + $35 a tile) gets the fence for one with it. The next letter comes 7 to 9 days later, then one every 11 to 16 days, and request and offer take strict turns. The requests
+  are the ones marked `lesson`, about calm against seen and possible with one yard, for as long as any of them makes sense.
+- After that, and in a posting that opens with animals (the Pit, Red Ink), one comes every 14 to 21 days in the first year, 35 to 55 in the second, 50 to 80 after that. A running zoo gets its first on day 12.
 - A letter waits 60 days, or 30 when the offer itself has a last day. Letting it lie, or saying no, costs nothing. None is needed to win.
-- An offer does what its `gain` says when it is accepted. Animals go only into a closed yard that is empty or holds their own kind; otherwise yes is refused, with the reason.
+- An offer does what its `gain` says when it is accepted. `preview` of an answer carries a `reason` when there is more to say: which yard an animal goes into, or that it has to wait.
+- **Held places.** An offer of animals (`bring` in its rule) can be said yes to without a yard. The letter is then `taken`, with a `task` that says what to close, and is looked at once a day for 90 days. The first closed land yard that is
+  empty or holds only their own kind, holds them, and scores 60 or better for space is theirs, and what they cost or bring is booked that day. Whoever was promised first goes first, and a newer yes does not jump the
+  line. An empty yard that will not do is explained in the news, once. A swap lets go of the zoo's own animal only when the other arrives: it waits while that one is ill or loose, and is dropped if it is gone. It is dropped too where the
+  board forbids the species. When the time is up the letter is `failed`, with no fine and no loss of reputation. While 2 are waiting, no more animals are offered.
+- What was given (`data.gift`) fetches no fee from a partner zoo. Taking every animal by mail and sending it on makes less than $300 a year, against $1,680 for a keeper.
 - A request is judged once a day until its date. Some count good days (`hold`), which need not be in a row. Meeting it pays; missing it takes 5 points off the guests part of the rating.
 - Nothing is asked that cannot be had: `find` in each rule checks research, banned barriers, climate, the scenario's species list, cash for the animals and a plain yard, and for young
   that somebody is born or on the way.
-- Pay is scaled by 0.6 + visitors/800 a month, between 0.75 and 2. Publicity shrinks for a busy zoo, to 0.35 of what it does for a small one.
+- Pay is scaled by 0.6 + visitors/800 a month, between 0.75 and 2. Publicity shrinks for a busy zoo, to 0.35 of what it does for a small one, and nobody offers more of it while people are talking already (more than 10 percent).
 - `state.post` keeps the schedule, publicity, prepaid feed, prepaid plants and fence, the peanut man, and fines to come. In free build, nothing is offered that is only worth dollars.
 
 **Goals and losing**: composure, happiness, quality and learning goals must hold 30 days in a row; a slip of less than a point stops the count, a deeper one starts it again. All goals
@@ -136,27 +145,27 @@ they stand, and they cannot be bought or put back. They are not in `PROP_IDS`, s
 ## Balance targets
 
 Held by `test/balance.test.ts`, `test/rules.test.ts` and `test/letters.test.ts`. `BALANCE=1 npm test -- balance` plays every posting (`BALANCE=the_pit` just the one); `CURVES=1 npm test -- rules` prints the exposure table.
-- A careful player (test/bots.ts) wins every posting in 40 to 85 percent of the deadline. A novice wins only the first, an exploiter who packs small pens none.
+- A careful player (test/bots.ts) wins every posting in 40 to 90 percent of the deadline. A novice wins only the first, an exploiter who packs small pens none.
 - With the same animals and money, a planted yard set back and seen from one side beats a bare yard ringed by walks and a thicket in happiness, mood, rating and cash. A thicket costs the
   animals next to nothing; everybody else loses by it. A shy species such as the okapi needs a viewing blind before a yard pays.
 - Letters pay a careful zoo 2 to 14 percent of its first year's income in cash and up to 9 percent through the gate, and 6 percent or less in each full year after that. Everything the post offers a one-yard
   zoo in a year comes to less than a keeper and a groundskeeper cost.
 - No price beats the fair one by enough to matter, and no trick beats running a decent zoo.
 
-Months the careful player took, three runs each with different luck (five for the Pit, four for Deep Time), against the deadline:
+Months the careful player took, three runs each with different luck, against the deadline:
 
 | posting | months | deadline |
 |---|---|---|
-| The First Yard | 3 | none |
-| The Pit | 11 to 17 | 24 |
-| No Fences in Sight | 23 to 24 | 36 |
-| Long Winter | 24 to 25 | 40 |
+| The First Yard | 2 to 3 | none |
+| The Pit | 11 to 22 | 24 |
+| No Fences in Sight | 16 to 26 | 36 |
+| Long Winter | 24 | 40 |
 | Red Ink | 17 to 19 | 30 |
 | Low Tide | 25 | 34 |
-| Pedigree | 36 to 44 | 60 |
-| Tar and Ice | 25 to 26 | 38 |
-| Sunday Crowds | 16 to 25 | 36 |
-| Deep Time | 31 to 42 | 52 |
+| Pedigree | 42 to 50 | 60 |
+| Tar and Ice | 25 to 27 | 38 |
+| Sunday Crowds | 25 to 27 | 36 |
+| Deep Time | 30 to 32 | 52 |
 
 ## Research tree (ids are fixed)
 

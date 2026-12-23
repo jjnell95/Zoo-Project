@@ -18,40 +18,47 @@ export interface LetterText {
   /** Requests only. `days`: from the letter to the last day. `hold`: good days needed, for things that have to last. */
   task?: { label: string; days: number; hold?: number };
   prize?: Prize;
-  /** Requests only: what is said when the day has come and gone. */
+  /** Requests, and offers of animals, which can wait for a yard: what is said when the day has come and gone. */
   missed?: string;
 }
 const letters = <K extends string>(all: Record<K, LetterText>): Record<K, LetterText> => all;
 
 export const LETTERS = letters({
   /* ------------------------------------------------------------------ offers: take it or leave it */
+  farm_sale: {
+    from: 'Lyle Engstrom, farm auctioneer', title: 'The lot nobody bid on',
+    body: 'I sold up a hobby farm on Saturday, down to the milk pails, and nobody would bid on {offer}. They are young and sound, and they are eating the profits. Close a yard for them and they are yours.',
+    yes: 'We will make room', no: 'Try the next county',
+    gain: 'Two {plural}, free. They need a closed yard of about {space} tiles behind {wall} or better, and {feed} a month each in feed. They can stay where they are while you build it.{company}{weather}{crate}',
+    done: 'The {plural} from the farm sale are in {yard}, standing very close together.', missed: 'Lyle Engstrom has given the {plural} to a man with a large orchard.',
+  },
   old_camel: {
     from: 'Gus Pomeroy, retired circus hand', title: 'A camel who needs a home',
     body: 'I have a Bactrian camel named Major. We walked in parades together for {years} years and we are both done with it. He does not mind a crowd and asks for very little, but the county says he cannot stay in my garage.',
     yes: 'Send him over', no: 'We have no room',
-    gain: 'An elderly camel, free, and calmer in a crowd than most. He needs a closed yard of about {space} tiles, and {feed} a month in feed.{weather}',
-    done: 'Major the camel is here, and has looked {yard} over twice.',
+    gain: 'An elderly camel, free, and calmer in a crowd than most. He needs a closed yard of about {space} tiles behind {wall} or better, and {feed} a month in feed.{weather}',
+    done: 'Major the camel is here, and has looked {yard} over twice.', missed: 'Gus Pomeroy has found Major a farm with a gate that shuts.',
   },
   game_warden: {
     from: 'Ed Sorley, state game warden', title: '{A species} that cannot go back',
     body: 'A truck clipped this {species} on the state road, and the leg healed crooked. {He} would not last a week if I turned {him} loose. The department can put {pay} toward {his} feed if you have a closed yard that will hold {him}.',
     yes: 'Bring {him} in', no: 'We cannot take {him}',
-    gain: 'One {species} in poor health, with {pay} and {points} conservation points. {He} needs a closed yard of about {space} tiles, and {feed} a month in feed.{weather}',
-    done: '{Animal} the {species} is in {yard}, stiff but eating.',
+    gain: 'One {species} in poor health, with {pay} and {points} conservation points. {He} needs a closed yard of about {space} tiles behind {wall} or better, and {feed} a month in feed.{weather}',
+    done: '{Animal} the {species} is in {yard}, stiff but eating.', missed: 'Ed Sorley has driven the {species} to a zoo upstate that had a yard ready.',
   },
   rival_swap: {
     from: 'Leonard Tibbets, director, Elk Prairie Zoo', title: 'A swap between zoos',
     body: 'You have {count} {mine}, and I have {offer} I cannot house through another year. Send me {leaving} and I will load mine on the same truck for the trip back. No money has to change hands.',
     yes: 'Load the truck', no: 'We will keep ours',
-    gain: '{Leaving} goes. You get {offer}, worth about {worth} from a dealer, and need a closed yard of about {space} tiles.{weather}',
-    done: '{Leaving} has gone to Elk Prairie. What came back on the truck is in {yard}.',
+    gain: '{Leaving} goes. You get {offer}, worth about {worth} from a dealer, and need a closed yard of about {space} tiles behind {wall} or better.{weather}',
+    done: '{Leaving} has gone to Elk Prairie. What came back on the truck is in {yard}.', missed: 'Leonard Tibbets could not hold the truck any longer, and has sent it to somebody else.',
   },
   no_papers: {
     from: 'C. R. Maddox, animal dealer', title: 'A bargain, papers to follow',
     body: 'I have {a species} on the truck at {cost}. The list price is {list}. The papers are a little way behind the animal, and I would sooner not wait for them.',
     yes: 'Take {him}', no: 'No papers, no sale',
-    gain: '{A species} for {cost}, if a closed yard of about {space} tiles is ready. The chances are even that the state asks for the papers, and the fine is {fine}.{weather}',
-    done: '{Animal} the {species} is in {yard}. There was no envelope with {him}.',
+    gain: '{A species} for {cost}, paid when {he} arrives. {He} needs a closed yard of about {space} tiles behind {wall} or better. The chances are even that the state asks for the papers, and the fine is {fine}.{weather}',
+    done: '{Animal} the {species} is in {yard}. There was no envelope with {him}.', missed: 'C. R. Maddox has sold the {species} to somebody with a barn and no questions.',
   },
   feed_surplus: {
     from: 'Orville Tack, feed merchant', title: 'More feed than I can sell',

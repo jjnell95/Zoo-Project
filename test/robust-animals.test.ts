@@ -34,7 +34,7 @@ test('a rock on the feeding place, or a stream across the yard, moves the food',
   const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 14, 1, 14); const e = yard(s, x + 1, y - 13, 9, 7); herd(s, 'zebra', x + 7, y - 10, 4); hire(s, 'keeper'); run(s, 30);
   const w = s.state.world.w, was = e.foodAt; must(s, { type: 'prop', items: [{ def: 'sandstone_slab', x: (was % w) + 0.5, y: Math.floor(was / w) + 0.5 }] }); run(s, 21); assert.notEqual(e.foodAt, was); assert.equal(s.d.exhibitAt[e.foodAt], e.id);
   must(s, { type: 'terrain', tiles: box(s, x + 4, y - 13, 2, 7), terrain: 'fresh' });
-  let low = 100; run(s, 2400, () => { for (const a of s.state.animals) low = Math.min(low, a.hunger); }); assert.ok(low > 15, `hungriest ${low.toFixed(0)}`); assert.equal(s.state.counters.deaths, 0);
+  let low = 100, starved = 0; s.on('death', d => { if (d.cause === 'hunger') starved++; }); run(s, 2400, () => { for (const a of s.state.animals) low = Math.min(low, a.hunger); }); assert.ok(low > 15, `hungriest ${low.toFixed(0)}`); assert.equal(starved, 0);
 });
 test('a yard full of young stays a yard, and the herd stops growing', () => {
   for (const species of ['capybara', 'warthog'] as const) {

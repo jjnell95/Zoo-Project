@@ -1,6 +1,7 @@
 // The post: that every letter reads well, comes when it makes sense, does what it says, and can be left alone.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createSim, loadSim, saveSim, type SimOptions } from '../src/sim/sim.ts';
+import { transferValue } from '../src/sim/animals.ts';
 import { arrivalRate } from '../src/sim/economy.ts';
 import { openingPost, sensible, tickLetters, write } from '../src/sim/letters.ts';
 import { LETTERS, LETTER_KINDS, type LetterKind } from '../src/content/letters.ts';
@@ -8,8 +9,8 @@ import { BARRIER_IDS, BARRIERS, BUILDINGS, PROPS, SANDBOX, SCENARIOS, SPECIES } 
 import { TICKS_PER_DAY as DAY, TICKS_PER_MONTH as MONTH, type Letter, type ScenarioDef, type Sim } from '../src/core/types.ts';
 import type { SimCore } from '../src/sim/sim-core.ts';
 import { WAGES } from '../src/sim/staff.ts';
-import { Careful } from './bots.ts'; import { answerPost } from './bots-letters.ts'; import { STYLES } from './bots-styles.ts';
-import { body, box, dice, fence, land, ok } from './core-util.ts'; import { smallZoo } from './core-zoo.ts';
+import { Careful } from './bots.ts'; import { answerPost, Beginner } from './bots-letters.ts'; import { STYLES } from './bots-styles.ts';
+import { body, box, dice, fence, land, ok, rect } from './core-util.ts'; import { smallZoo } from './core-zoo.ts';
 import { audit, unexplained } from './robust-util.ts';
 
 const run = (s: Sim, n: number) => { for (let i = 0; i < n; i++) s.step(); };
@@ -29,6 +30,12 @@ function oneYard(o: Partial<SimOptions> = {}): Sim {
   ok(s, { type: 'hire', role: 'keeper', x, y: y - 2 }); return s;
 }
 const yard = (s: Sim) => s.state.exhibits[0];
+/** Offers of animals, which can be said yes to before there is a yard. */
+const BRINGS: LetterKind[] = ['farm_sale', 'old_camel', 'game_warden', 'rival_swap', 'no_papers'];
+const yes = (s: Sim, l: Letter) => s.preview({ type: 'answerLetter', id: l.id, accept: true });
+/** An empty yard west of the walk. The second and third are farther up. */
+const second = (s: Sim, b: 'split_rail' | 'chain_link' | 'tank_glass' = 'chain_link', k = 0, w = 8, h = 6) => { const { x, y } = s.state.entrance; fence(s, x - 9, y - 12 - k * 8, w, h, b); return s.d.byId.exhibit(s.d.exhibitAt[(y - 11 - k * 8) * s.state.world.w + x - 8])!; };
+const told = (s: Sim) => s.state.messages.map(m => m.text).join(' ');
 
 test('every letter is a few plain sentences from somebody in particular', () => {
   assert.ok(LETTER_KINDS.length >= 24, `${LETTER_KINDS.length} kinds`);
@@ -36,7 +43,7 @@ test('every letter is a few plain sentences from somebody in particular', () => 
     const t = LETTERS[kind], all = [t.from, t.title, t.body, t.yes, t.no, t.gain ?? '', t.done, t.missed ?? '', t.task?.label ?? ''], n = t.body.split(/[.?!](?:\s|$)/).filter(Boolean).length;
     assert.ok(n >= 2 && n <= 3, `${kind}: ${n} sentences`); assert.match(t.from, /^(Dr\. )?[A-Z][\w.]*( [A-Z]\.)? [A-Z]\w+, .{8,}|^C\. R\./, t.from);
     for (const x of all) { assert.doesNotMatch(x, /[\u2014\u2013;\u{1F300}-\u{1FAFF}]/u, x); assert.doesNotMatch(x, /\b[A-Z]{3,}\b|\b(colour|neighbour|grey|favour|programme)\b|\bnot just\b/, x); }
-    assert.ok(t.yes.length <= 26 && t.no.length <= 26, `${kind}: ${t.yes}, ${t.no}`); assert.equal(!!t.gain, !t.task, `${kind} says what it costs`); assert.equal(!!t.missed, !!t.task, kind);
+    assert.ok(t.yes.length <= 26 && t.no.length <= 26, `${kind}: ${t.yes}, ${t.no}`); assert.equal(!!t.gain, !t.task, `${kind} says what it costs`); assert.equal(!!t.missed, !!t.task || BRINGS.includes(kind), kind);
   }
 });
 /** Zoos of several sorts, so that between them every kind has its day. */
@@ -63,15 +70,32 @@ test('a zoo with one yard has plenty to be written to about, and so has a hayfie
   const field = kinds(land({ allResearch: false, money: 12000 })); for (const k of ['first_picture', 'school_bird', 'game_warden'] as const) assert.ok(field.includes(k), field.join(', '));
 });
 
-test('the first letter comes on the twelfth day, then every few weeks, then less often', () => {
-  const s = oneYard(), came: { day: number; kind: string }[] = [], told: string[] = [];
-  s.on('letter', e => { if (e.state === 'open') came.push({ day: s.state.tick / DAY, kind: s.state.letters!.find(l => l.id === e.id)!.kind }); assert.ok(s.state.letters!.filter(l => l.state === 'open').length <= 3); }); s.on('message', m => { if (/^A letter from/.test(m.text)) told.push(m.text); });
+test('the first letter to a new zoo comes days after its first visitors, then about every two weeks, then less often', () => {
+  const s = oneYard(), came: { day: number; kind: string }[] = [], said: string[] = [];
+  s.on('letter', e => { if (e.state === 'open') came.push({ day: s.state.tick / DAY, kind: s.state.letters!.find(l => l.id === e.id)!.kind }); assert.ok(s.state.letters!.filter(l => l.state === 'open').length <= 3); }); s.on('message', m => { if (/^A letter from/.test(m.text)) said.push(m.text); });
   s.state.money = 1e5; run(s, 36 * MONTH);
-  assert.equal(came[0].day, 12); assert.equal(told.length, came.length);
+  assert.ok(came[0].day >= 3 && came[0].day <= 7, `day ${came[0].day}`); assert.equal(came[0].kind, 'farm_sale'); assert.equal(said.length, came.length);
   const gaps = came.slice(1).map((c, i) => c.day - came[i].day), first = came.filter(c => c.day <= 360).length, third = came.filter(c => c.day > 720).length;
-  assert.ok(gaps.every(g => g >= 14), gaps.join()); assert.ok(first >= 12 && first <= 23, `${first} in the first year`); assert.ok(third >= 3 && third <= first - 3, `${third} in the third`);
+  assert.ok(gaps[0] >= 7 && gaps.slice(1).every(g => g >= 11), gaps.join()); assert.ok(came.every((c, i) => c.day <= 190 || !i || gaps[i - 1] >= 14)); assert.ok(first >= 14 && first <= 26, `${first} in the first year`); assert.ok(third >= 3 && third <= first - 3, `${third} in the third`);
   for (const [i, c] of came.entries()) for (const d of came.slice(i + 1)) assert.ok(c.kind !== d.kind || d.day - c.day >= 360, `${c.kind} came twice in ${d.day - c.day} days`);
   assert.ok(s.state.letters!.every(l => l.state !== 'taken'));
+});
+test('a zoo with nobody in it is written to on the twelfth day, and one that was running already keeps to the old pace', () => {
+  const s = land({ allResearch: false, money: 12000 }); run(s, 12 * DAY - 1); assert.equal(s.state.letters!.length, 0); run(s, 1); assert.equal(s.state.letters![0].kind, 'farm_sale');
+  for (const id of ['red_ink', 'the_pit']) {
+    const z = createSim({ scenario: SCENARIOS.find(x => x.id === id)!, zooName: 'T' }), days: number[] = []; z.on('letter', e => { if (e.state === 'open') days.push(z.state.tick / DAY); });
+    run(z, 5 * MONTH); assert.equal(days[0], 12, id); assert.ok(days.slice(1).every((d, i) => d - days[i] >= 14), `${id}: ${days}`); assert.ok(!z.state.letters!.some(l => l.kind === 'farm_sale'), id);
+  }
+});
+test('the first letter offers a pair that suits the place, and the fence as well to a zoo that has spent its money', () => {
+  for (const sc of [...SCENARIOS, SANDBOX]) for (const seed of [1, 2]) {
+    const s = createSim({ scenario: sc, zooName: 'T', seed }), l = (run(s, 12 * DAY), s.state.letters![0]); if (s.state.animals.length) continue;
+    const id = l.data!.species as 'ostrich', sp = SPECIES[id]; assert.equal(l.kind, 'farm_sale', sc.id); assert.ok(s.canBuy(id).ok && sp.coldHardy && (sp.heatHardy || sc.climate !== 'arid') && sp.danger < 2, `${sc.id}: ${id}`); assert.ok(!sc.only || sc.only.includes(id));
+    assert.equal(l.data!.fence, undefined, sc.id); assert.ok(yes(s, l).ok); assert.equal(yes(s, l).cost, 0);
+  }
+  const s = oneYard(); quiet(s); s.state.money = 300; const l = send(s, 'farm_sale'), def = l.data!.fence as 'chain_link', n = Number(l.data!.n); assert.match(l.gain, new RegExp(`${n} sections of ${BARRIERS[def].name.toLowerCase()}, already paid for`));
+  assert.ok(say(s, l).ok); assert.equal(l.state, 'taken'); assert.equal(s.state.post!.shed[def], n, 'the fence comes at once'); const { x, y } = s.state.entrance; assert.ok(2 * (6 + 5) <= n); assert.equal(ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 12, 6, 5), barrier: def }).cost, 0);
+  run(s, DAY); assert.equal(l.state, 'done'); const [a, b] = s.state.animals.filter(q => q.species === l.data!.species); assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 0.3, 'not one on top of the other'); assert.notEqual(a.sex, b.sex); assert.deepEqual(audit(s), []);
 });
 test('a letter left on the desk lapses and costs nothing', () => {
   const a = oneYard(), b = oneYard(); quiet(a); quiet(b); const l = send(a, 'calm_yard'); send(b, 'calm_yard'); assert.equal(say(b, b.state.letters![0], false).ok, true); assert.equal(b.state.letters![0].state, 'declined');
@@ -84,13 +108,75 @@ test('a promise that is not kept costs a little reputation and no money', () => 
   run(a, DAY); run(b, DAY); const lost = b.state.rating - a.state.rating; assert.ok(lost > 0.5 && lost < 2, `${lost}`); run(a, 5 * MONTH); run(b, 5 * MONTH); assert.ok(b.state.rating - a.state.rating < 0.5, 'and is forgotten in time');
 });
 
-test('an animal that is offered needs a yard, moves in when there is one, and is what the letter said', () => {
-  const s = oneYard(), { x, y } = s.state.entrance; quiet(s); const l = send(s, 'old_camel'), no = say(s, l); assert.equal(no.ok, false); assert.match(no.reason!, /Close an empty yard of about 22 tiles/); assert.equal(l.state, 'open');
-  fence(s, x - 9, y - 12, 8, 6, 'chain_link'); const money = s.state.money; assert.deepEqual(s.preview({ type: 'answerLetter', id: l.id, accept: true }), { ok: true, cost: 0 }); assert.equal(s.state.animals.length, 3);
+test('an animal that is offered moves in at once when there is a yard, and is what the letter said', () => {
+  const s = oneYard(), { x, y } = s.state.entrance; quiet(s); const l = send(s, 'old_camel'), e = second(s), money = s.state.money;
+  assert.deepEqual(yes(s, l), { ok: true, cost: 0, reason: `Goes into ${e.name}.` }); assert.equal(s.state.animals.length, 3); assert.equal(l.state, 'open', 'looking changes nothing');
   assert.ok(say(s, l).ok); const major = s.state.animals.at(-1)!; assert.equal(major.name, 'Major'); assert.equal(major.species, 'camel'); assert.equal(s.d.byId.exhibit(major.exhibit)!.name, 'Camel yard'); assert.equal(s.state.money, money); assert.equal(l.state, 'done'); assert.match(s.state.messages.at(-1)!.text, /Major.*Camel yard/); assert.deepEqual(audit(s), []);
   assert.equal(s.d.animalsIn(major.exhibit).length, 1, 'and nobody is put in with the zebras');
-  const w = send(s, 'game_warden', d => d.species === 'gray_wolf'); fence(s, x - 9, y - 20, 8, 6, 'split_rail'); assert.match(say(s, w).reason!, /can push through|can jump/); ok(s, { type: 'barrier', edges: s.state.world.barrier.reduce<number[]>((o, v, e) => (v && e > 0 ? [...o, e] : o), []), barrier: 'steel_mesh' });
+  const w = send(s, 'game_warden', d => d.species === 'gray_wolf'); second(s, 'split_rail', 1); assert.match(yes(s, w).reason!, /^Yard \d is empty, but it will not do\. A gray wolf can (push through|jump) the split rail\. It waits until .* while you close a yard of about 30 tiles\.$/); assert.match(w.gain, /about 30 tiles behind steel mesh or better/); ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 20, 8, 6), barrier: 'steel_mesh' });
   const had = s.state.money; assert.ok(say(s, w).ok); assert.equal(s.state.money, had + 150); assert.equal(s.state.conservation, 10); assert.ok(s.state.animals.at(-1)!.health < 50); assert.equal(unexplained(s), 20000);
+});
+test('without a yard, yes is a promise to close one, and the animal comes by itself when it is closed', () => {
+  for (const kind of BRINGS) {
+    const s = oneYard({ money: 60000 }), { x, y } = s.state.entrance; quiet(s); ok(s, { type: 'buyAnimal', species: 'zebra', sex: 'f', x: x + 4, y: y - 9 }); const l = send(s, kind), id = l.data!.species as 'camel', heads = Number(l.data!.heads ?? 1), was = { money: s.state.money, n: s.state.animals.length }, o = yes(s, l), heard: string[] = []; s.on('letter', e => heard.push(e.state));
+    assert.equal(o.ok, true); assert.equal(o.cost, 0); assert.match(o.reason!, new RegExp(`^Nowhere to put ${heads > 1 ? 'them yet\\. They wait' : 'it yet\\. It waits'} until [A-Z][a-z]+ \\d+ while you close a yard of about \\d+ tiles\\.`)); assert.equal(l.state, 'open');
+    assert.ok(say(s, l).ok); assert.equal(l.state, 'taken'); assert.match(l.task!.label, new RegExp(`^Close an empty yard of about \\d+ tiles for ${heads > 1 ? 'a pair of' : 'an? '}`)); assert.ok(l.task!.due - s.state.tick >= 60 * DAY); assert.equal(l.task!.progress, 0); assert.equal(say(s, l).ok, false);
+    run(s, 10 * DAY); assert.equal(l.state, 'taken'); assert.equal(s.state.animals.length, was.n, `${kind}: nobody has come or gone yet`); assert.equal(s.state.ledger.grants ?? 0, 0);
+    const e = second(s, 'chain_link', 0, 3, 3); run(s, DAY); assert.ok(l.task!.progress > 0 && l.task!.progress < 1, `${kind}: ${l.task!.progress}`); assert.match(told(s), new RegExp(`${e.name} is empty, but (too small|it will not do)`)); const once = s.state.messages.length; run(s, 3 * DAY); assert.equal(s.state.messages.slice(once).filter(m => /is empty, but/.test(m.text)).length, 0, 'told once');
+    fence(s, x - 9, y - 21, 8, 7); ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 21, 8, 7), barrier: 'steel_mesh' }); const cash = s.state.money, books = { ...s.state.ledger }; run(s, DAY);
+    assert.equal(l.state, 'done', kind); assert.equal(l.task!.progress, 1); assert.deepEqual(heard, ['taken', 'done']); const born = s.d.byId.animal(l.ref!.id)!; assert.equal(born.species, id); assert.ok(born.exhibit && Math.hypot(born.x - l.at!.x, born.y - l.at!.y) < 3); assert.equal(s.state.animals.filter(a => a.species === id).length, heads); assert.equal(s.state.animals.length, was.n + heads - (kind === 'rival_swap' ? 1 : 0));
+    const due = Number(l.data!.cost ?? 0) - Number(l.data!.pay ?? 0); if (due > 0) { assert.match(o.reason!, /is due when it comes\.$/); assert.ok(Math.abs((s.state.ledger.animals ?? 0) - (books.animals ?? 0) + due) < 0.01); } else assert.ok(Math.abs((s.state.ledger.grants ?? 0) + due) < 0.01); assert.ok(cash - s.state.money < Math.max(0, due) + 60);
+    assert.equal(unexplained(s), 60000); assert.deepEqual(audit(s), []);
+  }
+});
+test('several who wait for one yard come in the order they were promised, and a tank is no use to any of them', () => {
+  const s = oneYard({ money: 60000, allResearch: true }); quiet(s); const wolf = send(s, 'game_warden', d => d.species === 'gray_wolf'), camel = send(s, 'old_camel'); say(s, camel); run(s, 2 * DAY); say(s, wolf);
+  second(s, 'tank_glass', 2, 6, 5); run(s, 2 * DAY); assert.ok(s.state.exhibits.some(e => e.tank)); assert.deepEqual([camel.state, wolf.state], ['taken', 'taken']);
+  const { x, y } = s.state.entrance, e = second(s); ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 12, 8, 6), barrier: 'steel_mesh' });
+  // Somebody who is asked today does not jump the line.
+  const late = send(s, 'no_papers', d => d.species === 'cheetah'); assert.match(yes(s, late).reason!, /^Nowhere to put it yet/); run(s, DAY); assert.deepEqual([camel.state, wolf.state], ['done', 'taken']); assert.equal(s.d.animalsIn(e.id).length, 1);
+  second(s, 'chain_link', 1); run(s, 3 * DAY); assert.equal(wolf.state, 'taken', 'it could be over that fence in a minute'); say(s, late); assert.equal(late.state, 'done', 'so whoever it does hold may have the yard'); assert.deepEqual(audit(s), []);
+});
+test('a yard that fills again, or is opened, before anybody comes is no yard', () => {
+  const s = oneYard({ money: 60000 }), { x, y } = s.state.entrance; quiet(s); const l = send(s, 'old_camel'); say(s, l); run(s, 5); second(s); ok(s, { type: 'buyAnimal', species: 'ostrich', sex: 'f', x: x - 5, y: y - 9 }); run(s, 2 * DAY); assert.equal(l.state, 'taken'); assert.equal(l.task!.progress, 0);
+  run(s, 5); second(s, 'chain_link', 1); ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 20, 1, 1).slice(0, 1), barrier: null }); run(s, 2 * DAY); assert.equal(l.state, 'taken');
+  for (const a of s.state.animals.filter(q => q.species === 'ostrich')) ok(s, { type: 'transferAnimal', id: a.id }); run(s, DAY); assert.equal(l.state, 'done', 'the birds have left, and the camel has their yard');
+});
+test('nobody waits forever, and it costs nothing when they stop', () => {
+  const a = oneYard(), b = oneYard(); for (const s of [a, b]) { quiet(s); send(s, 'old_camel'); say(s, s.state.letters![0], s === a); } const l = a.state.letters![0], days = (l.task!.due - a.state.tick) / DAY; assert.ok(days >= 60, `${days}`);
+  run(a, days * DAY - 1); run(b, days * DAY); assert.equal(l.state, 'taken'); run(a, 1); assert.equal(l.state, 'failed'); assert.match(a.state.messages.at(-1)!.text, /Gus Pomeroy has found Major a farm/); assert.equal(a.state.money, b.state.money); run(a, DAY); run(b, DAY); assert.equal(a.state.rating, b.state.rating); second(a); run(a, 2 * DAY); assert.equal(a.state.animals.length, 3);
+});
+test('a swap that waits lets go of an animal only when the other one is here, and only if it is still there and well', () => {
+  const start = () => { const s = oneYard({ money: 60000 }), { x, y } = s.state.entrance; quiet(s); ok(s, { type: 'buyAnimal', species: 'zebra', sex: 'f', x: x + 4, y: y - 9 }); const l = send(s, 'rival_swap'); say(s, l); run(s, 3 * DAY); const gone = s.d.byId.animal(Number(l.data!.leaving))!; assert.equal(l.state, 'taken'); return { s, l, gone }; };
+  const room = (s: Sim) => { const { x, y } = s.state.entrance; fence(s, x - 9, y - 21, 8, 7); ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 21, 8, 7), barrier: 'steel_mesh' }); };
+  const ill = start(); ill.gone.sick = 'colic'; room(ill.s); run(ill.s, DAY); assert.equal(ill.l.state, 'taken'); assert.ok(ill.s.d.byId.animal(ill.gone.id)); assert.match(told(ill.s), new RegExp(`${ill.gone.name} is ill, and cannot travel`)); ill.gone.sick = null; run(ill.s, DAY); assert.equal(ill.l.state, 'done'); assert.equal(ill.s.d.byId.animal(ill.gone.id), undefined);
+  const sold = start(), n = sold.s.state.animals.length; ok(sold.s, { type: 'transferAnimal', id: sold.gone.id }); run(sold.s, DAY); assert.equal(sold.l.state, 'lapsed'); room(sold.s); run(sold.s, 2 * DAY); assert.equal(sold.s.state.animals.length, n - 1);
+});
+test('one that has to be paid for is not sent to a zoo that cannot pay', () => {
+  const s = oneYard({ money: 60000, allResearch: true }); quiet(s); const l = send(s, 'no_papers', d => d.species === 'cheetah'); say(s, l); run(s, DAY); second(s); s.state.money = 5; s.state.post!.feed = { left: 1e4, from: 0, until: 1e9 }; run(s, 2 * DAY); assert.equal(l.state, 'taken'); assert.match(told(s), /is ready, but the \$\d+ is not there to pay with/); s.state.money = 5000; run(s, DAY); assert.equal(l.state, 'done');
+});
+test('waiting works in free play, and stops where the board forbids the animal', () => {
+  const f = oneYard({ freeBuild: true }); quiet(f); const l = send(f, 'game_warden', d => d.species === 'bison'); say(f, l); run(f, DAY); const { x, y } = f.state.entrance; second(f); ok(f, { type: 'barrier', edges: rect(f, x - 9, y - 12, 8, 6), barrier: 'steel_mesh' }); run(f, DAY); assert.equal(l.state, 'done');
+  const s = oneYard({ scenario: { ...SANDBOX, setup: undefined } }); quiet(s); const held = send(s, 'old_camel'), open = send(s, 'game_warden', d => d.species === 'gray_wolf'); say(s, held); s.scenario = { ...s.scenario, only: ['zebra'] }; assert.match(yes(s, open).reason!, /will not have gray wolves/); assert.equal(yes(s, open).ok, false); second(s); run(s, DAY); assert.equal(held.state, 'lapsed'); assert.equal(s.state.animals.length, 3);
+});
+test('an animal that is waiting is saved with the rest, and comes to the loaded zoo as it would have', () => {
+  const s = oneYard({ money: 60000 }); quiet(s); const l = send(s, 'old_camel'); send(s, 'two_benches'); say(s, l); run(s, 3 * DAY); const text = saveSim(s), t = loadSim(text); assert.equal(saveSim(t), text); for (const z of [s, t]) { second(z); run(z, 2 * DAY); } assert.equal(t.state.letters![0].state, 'done'); assert.equal(saveSim(t), saveSim(s)); assert.equal(saveSim(loadSim(saveSim(t))), saveSim(t));
+  // As written before any animal could wait: every offer open, and no date on it. And as nobody ever wrote one.
+  const old = JSON.parse(text); delete old.rest.letters[0].task; old.rest.letters[0].state = 'open'; const o = loadSim(JSON.stringify(old)); assert.equal(o.state.letters!.length, 2); assert.ok(say(o, o.state.letters![0]).ok); assert.equal(o.state.letters![0].state, 'taken');
+  const load = (f: (l: Record<string, any>) => void) => { const j = JSON.parse(text); f(j.rest.letters[0]); const z = loadSim(JSON.stringify(j)); second(z); run(z, 2 * DAY); assert.deepEqual(audit(z), []); return z.state.letters!.find(q => q.kind !== 'two_benches')?.state; };
+  assert.equal(load(() => {}), 'done'); assert.equal(load(q => { q.state = 'open'; }), undefined); assert.equal(load(q => { delete q.task; }), 'lapsed'); assert.equal(load(q => { delete q.data.species; q.kind = 'game_warden'; }), 'lapsed'); assert.equal(load(q => { q.kind = 'bus_stop'; }), 'lapsed'); assert.equal(load(q => { q.kind = 'farm_sale'; q.data.heads = 1e9; q.data.species = 'constructor'; }), 'lapsed'); assert.equal(load(q => { q.task.due = 0; }), 'done');
+});
+test('what is given is not for selling, and dealing in animals by mail is no living', () => {
+  let most = 0;
+  for (const seed of [1, 3]) {
+    const s = oneYard({ seed, money: 40000, allResearch: seed === 3 }), { x, y } = s.state.entrance; ok(s, { type: 'buyAnimal', species: 'zebra', sex: 'f', x: x + 4, y: y - 9 }); second(s, 'chain_link', 0); ok(s, { type: 'barrier', edges: rect(s, x - 9, y - 12, 8, 6), barrier: 'steel_mesh' }); ok(s, { type: 'hire', role: 'vet', x, y: y - 2 });
+    // Say yes to every animal, and send it on the first day a partner will have it for a fair price. A swap costs a zebra that could have been sent instead.
+    let net = 0, came = 0; const mail = new Set<number>();
+    s.on('letter', e => { const l = s.state.letters!.find(q => q.id === e.id)!; if (e.state === 'done' && BRINGS.includes(l.kind as LetterKind)) { net += Number(l.data!.pay ?? 0) - Number(l.data!.cost ?? 0) - (l.kind === 'rival_swap' ? transferValue(s, s.state.animals[0]).fee : 0); came++; for (const k of ['animal', 'mate']) if (l.data![k]) mail.add(Number(l.data![k])); } });
+    for (let d = 0; d < 24 * 30; d++) { run(s, DAY); for (const l of s.state.letters!) if (l.state === 'open' && BRINGS.includes(l.kind as LetterKind)) say(s, l); for (const a of s.state.animals.filter(q => mail.has(q.id) && q.health > 95)) { const o = s.apply({ type: 'transferAnimal', id: a.id }); if (o.ok) net -= o.cost; if (o.ok && s.state.letters!.some(l => l.data?.gift && (l.data.animal === a.id || l.data.mate === a.id))) assert.equal(o.cost || 0, 0, 'nobody pays for a gift'); } }
+    assert.ok(came >= 3, `${came}`); most = Math.max(most, net / 2);
+  }
+  assert.ok(most < 0.25 * 12 * WAGES.keeper, `$${most.toFixed(0)} a year`);
 });
 test('a swap takes one animal and brings another', () => {
   const s = oneYard({ money: 60000 }), { x, y } = s.state.entrance; quiet(s); ok(s, { type: 'buyAnimal', species: 'zebra', sex: 'f', x: x + 4, y: y - 9 }); fence(s, x - 9, y - 12, 8, 6, 'chain_link');
@@ -119,7 +205,7 @@ test('feed bought ahead is used first, and what is left turns', () => {
 });
 test('visitors, wages, shells and frights are as promised', () => {
   const s = oneYard(); quiet(s); run(s, 6 * DAY); s.state.counters.guestsLastMonth = 200;
-  const rate = arrivalRate(s), bus = send(s, 'bus_stop'); assert.ok(say(s, bus).ok); assert.ok(Math.abs(arrivalRate(s) / rate - 1.15) < 1e-9); assert.ok(say(s, send(s, 'picnics')).ok); assert.ok(Math.abs(arrivalRate(s) / rate - 1.15 * 1.35) < 1e-9); run(s, 30 * DAY); assert.equal(s.state.post!.buzz.length, 1);
+  const rate = arrivalRate(s), bus = send(s, 'bus_stop'), picnics = send(s, 'picnics'); assert.ok(say(s, bus).ok); assert.ok(!kinds(s).includes('picnics'), 'one stir at a time'); assert.ok(Math.abs(arrivalRate(s) / rate - 1.15) < 1e-9); assert.ok(say(s, picnics).ok); assert.ok(Math.abs(arrivalRate(s) / rate - 1.15 * 1.35) < 1e-9); run(s, 30 * DAY); assert.equal(s.state.post!.buzz.length, 1);
   assert.ok(say(s, send(s, 'retired_foreman')).ok); const emil = s.state.staff.at(-1)!; assert.equal(emil.role, 'groundskeeper'); assert.equal(emil.wage, 70); assert.equal(emil.name, 'Emil Haugen');
   s.state.staff.pop(); s.state.world.litter.fill(0); const had = s.state.money, nuts = send(s, 'peanut_vendor'); assert.ok(say(s, nuts).ok); assert.equal(s.state.money, had + Number(nuts.data!.pay)); s.state.guests.length = 0; const dirt = yard(s).dirt; run(s, 2 * DAY); assert.ok(s.state.world.litter.reduce((a, b) => a + b, 0) >= 240); assert.ok(yard(s).dirt > dirt + 2);
   const shop = send(s, 'department_store'), a = s.d.byId.animal(Number(shop.data!.animal))!, before = { ...a }; assert.ok(say(s, shop).ok); assert.ok(a.composure < 10 && a.bold < before.bold && a.happiness < before.happiness); assert.equal(s.d.byId.exhibit(a.exhibit), yard(s));
@@ -170,7 +256,7 @@ test('in every posting, in every month of a good start, what the post asks for c
     for (let m = 0; m < 5; m++) {
       for (const { kind, found } of sensible(s as SimCore)) for (const { data: d } of found) {
         const what = `${sc.id} month ${m} ${kind} ${JSON.stringify(d)}`, sp = SPECIES[d.species as 'zebra']; asked++;
-        if (sp && ['reading_list', 'rival_swap', 'no_papers', 'old_camel', 'game_warden'].includes(kind)) assert.ok(BARRIER_IDS.some(b => s.unlocked(BARRIERS[b]) && !sc.noBarriers?.includes(b) && !!BARRIERS[b].tank === (sp.water === 'aquatic') && BARRIERS[b].height >= sp.jump && BARRIERS[b].strength >= sp.force), `nothing would hold it, ${what}`);
+        if (sp && ['reading_list', 'rival_swap', 'no_papers', 'old_camel', 'game_warden', 'farm_sale'].includes(kind)) assert.ok(BARRIER_IDS.some(b => s.unlocked(BARRIERS[b]) && !sc.noBarriers?.includes(b) && !!BARRIERS[b].tank === (sp.water === 'aquatic') && BARRIERS[b].height >= sp.jump && BARRIERS[b].strength >= sp.force), `nothing would hold it, ${what}`);
         if (kind === 'reading_list') assert.ok(s.canBuy(sp.id).ok && sp.groupMin * sp.cost < s.state.money - 700, what);
         if (d.plant) assert.ok(s.unlocked(PROPS[d.plant as 'oak']) && !PROPS[d.plant as 'oak'].relic, what); if (d.fence) assert.ok(s.unlocked(BARRIERS[d.fence as 'moat']) && !sc.noBarriers?.includes(d.fence as 'moat'), what);
         if (kind === 'viewing_blind') assert.ok(s.unlocked(BUILDINGS.viewing_blind) && s.state.money >= BUILDINGS.viewing_blind.cost, what); if (kind === 'worth_the_gas') assert.ok(Number(d.target) <= 80, what);
@@ -201,7 +287,7 @@ test('letters are saved, and a loaded zoo gets the same post as one that was nev
 });
 test('a save from before there was any mail loads, and the post starts', () => {
   const s = oneYard(); run(s, 3 * MONTH); const o = JSON.parse(saveSim(s)); delete o.rest.letters; delete o.rest.post; delete o.rest.books.pull.sum.press; delete o.rest.books.demand.press;
-  const t = loadSim(JSON.stringify(o)); assert.deepEqual(t.state.letters, []); assert.equal(t.state.post, undefined); run(t, 2 * DAY); assert.equal(t.state.letters!.length, 0); run(t, 10 * DAY); assert.equal(t.state.letters!.length, 1); run(t, 20 * DAY); assert.doesNotMatch(t.state.messages.at(-1)!.text, /talking about the zoo/);
+  const t = loadSim(JSON.stringify(o)); assert.deepEqual(t.state.letters, []); assert.equal(t.state.post, undefined); run(t, 2 * DAY); assert.equal(t.state.letters!.length, 0); run(t, 6 * DAY); assert.equal(t.state.letters!.length, 1); run(t, 20 * DAY); assert.doesNotMatch(t.state.messages.at(-1)!.text, /talking about the zoo/);
 });
 test('a letter that is no letter does not load', () => {
   const s = smallZoo({ money: 30000 }); quiet(s); const good = [send(s, 'two_benches'), send(s, 'retired_foreman')]; say(s, good[0]); const text = saveSim(s), r = dice(9), junk = [null, 'x', -1, 1e308, {}, [], '~n', '<b>', 'z'.repeat(9000), true, { length: 1e9 }];
@@ -222,4 +308,24 @@ test('answers of every sort leave a sound zoo', () => {
 });
 test('the post is no work for the machine', () => {
   const s = smallZoo({ money: 60000 }); run(s, MONTH); s.state.post = openingPost(); const t0 = performance.now(); for (let i = 0; i < 200; i++) { s.state.tick = Math.ceil(s.state.tick / DAY) * DAY; sensible(s as SimCore); tickLetters(s as SimCore); } const each = (performance.now() - t0) / 200; assert.ok(each < 5, `${each.toFixed(2)} ms`);
+});
+test('somebody who has only done the tour has something to act on in each of the first six months', () => {
+  // DIARY=1 npm test -- letters prints how each month went.
+  for (const seed of [1101, 2, 3, 4, 5]) {
+    const s = createSim({ scenario: SCENARIOS[0], zooName: 'T', seed }), p = new Beginner(s), out: string[] = []; let still = 0, longest = 0;
+    for (let m = 0; m < 6; m++) {
+      const open = new Set<string>(), act = new Set<string>(), from = p.log.length;
+      for (let i = 0; i < MONTH; i++) {
+        s.step(); if (s.state.tick % DAY === 0) {
+          for (const l of s.state.letters!) if (l.state === 'open') { open.add(l.kind); assert.ok(yes(s, l).ok, `${l.kind}: ${yes(s, l).reason}`); act.add(l.kind); } else if (l.state === 'taken') act.add(`${l.kind} (promised)`);
+          still = s.state.letters!.some(l => l.state === 'open' || l.state === 'taken') ? 0 : still + 1; longest = Math.max(longest, still);
+        }
+        p.step();
+      }
+      const h = s.state.history.at(-1)!; out.push(`  month ${m + 1}: ${h.guests} visitors, $${Math.round(h.money)}, ${new Set(s.state.animals.map(a => a.species)).size} species. Came: ${[...open].join(', ')}. To act on: ${[...act].join(', ')}. Did: ${p.log.slice(from).map(q => `day ${q.tick / DAY} ${q.what}`).join(', ')}`);
+      assert.ok(open.size > 0, `seed ${seed}, month ${m + 1}: nothing came`); if (m === 1) assert.ok(new Set(s.state.animals.map(a => a.exhibit)).size >= 2, `seed ${seed}: no second yard after two months`);
+    }
+    assert.ok(longest <= 16, `seed ${seed}: ${longest} days with nothing in hand`); const st = s.state; assert.ok(st.history.at(-1)!.guests > 130 && st.money > 6000 && st.money < 13000, `seed ${seed}: ${st.history.at(-1)!.guests} visitors, $${st.money}`);
+    if (process.env.DIARY) console.log(`seed ${seed}, longest spell with nothing in hand ${longest} days\n${out.join('\n')}`);
+  }
 });

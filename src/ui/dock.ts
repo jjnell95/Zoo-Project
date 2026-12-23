@@ -6,6 +6,7 @@ import { allItems, CATEGORIES, lockReason, matches, suits, type Item } from './c
 import type { App, Category } from './app.ts';
 import { foreCard, type Brush, type ClearWhat, type Sex, type Tool } from './tools.ts';
 import type { Ref, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { savePrefs } from './prefs.ts';
 import { FACING, inline } from './text.ts';
 
 const CLEAR: { v: ClearWhat; name: string; blurb: string }[] = [
@@ -15,7 +16,7 @@ const CLEAR: { v: ClearWhat; name: string; blurb: string }[] = [
 
 export class Dock {
   b: Binds; el: HTMLElement; cam: HTMLElement; tray: HTMLElement; private cat: Category | null = null; private group = ''; private q = ''; private suitsOn = false; private item: Item | null = null; private peek: Item | null = null;
-  private shelf: HTMLElement; private sheet: HTMLElement; private strip: HTMLElement; private filters: HTMLElement; private search: HTMLInputElement;
+  private shelf: HTMLElement; private sheet: HTMLElement; private strip: HTMLElement; private hand: HTMLElement; private handSince = 0; private filters: HTMLElement; private search: HTMLInputElement;
   private cards = new Map<string, { el: HTMLElement; b: Binds }>(); private shown = ''; private sheetKey = ''; private stripB = new Binds(); private stripKey = ''; private sheetB = new Binds();
 
   constructor(private app: App, overlayPop: (from: HTMLElement) => void, toggleMap: () => void) {
@@ -39,7 +40,8 @@ export class Dock {
     this.sheet = h('aside', { class: 'sheet', 'aria-live': 'polite' });
     this.tray = h('div', { class: 'tray', hidden: true }, h('div', { class: 'tray-top' }, this.filters, h('label', { class: 'find' }, icon('search'), this.search), iconBtn('close', 'Close the catalog', () => { app.sfx('close'); app.dock(null); }, 'tray-x')), h('div', { class: 'tray-main' }, this.sheet, this.shelf));
     this.strip = h('div', { class: 'strip-tool', hidden: true, role: 'toolbar', 'aria-label': 'Tool' });
-    this.el = h('footer', { class: 'dock' }, this.strip, this.tray, h('div', { class: 'dock-bar' }, cats, this.cam));
+    this.hand = h('div', { class: 'strip hand', hidden: true }, h('div', { class: 'strip-main' }, h('span', { class: 'strip-ic t-info' }, icon('move')), h('span', { class: 'strip-t', role: 'status' })), iconBtn('close', 'Dismiss', () => this.learned(), 'strip-x'));
+    this.el = h('footer', { class: 'dock' }, this.hand, this.strip, this.tray, h('div', { class: 'dock-bar' }, cats, this.cam));
     app.tools.onChange(() => { this.syncTool(); });
   }
   category() { return this.cat; }
@@ -113,11 +115,20 @@ export class Dock {
   }
 
   /* ---- tool strip ---- */
+  /** With a tool in hand a drag no longer moves the view. That is said once, over the tool strip, until it is dismissed or done, or the tool has been put away after time enough to read it. */
+  private drawHand() {
+    const { tools: T, prefs } = this.app, out = !!T.tool; if (prefs.handTip) return;
+    if (out && this.hand.hidden) { this.handSince = performance.now(); this.hand.hidden = false; this.app.root.classList.add('has-hand'); }
+    if (T.shifted || (!out && !this.hand.hidden && performance.now() - this.handSince > 6000)) { this.learned(); return; } if (!out) { this.putHand(); return; }
+    const text = T.byKey() ? 'The arrow keys move the tool now. W, A, S and D still move the view.' : T.touch ? 'One finger works the tool now. Two fingers move the view.' : 'A drag works the tool now. To move the view, hold Space and drag, or drag with the right button.', t = this.hand.querySelector('.strip-t')!; if (t.textContent !== text) t.textContent = text;
+  }
+  private putHand() { this.hand.hidden = true; this.app.root.classList.remove('has-hand'); }
+  private learned() { this.app.prefs.handTip = true; savePrefs(this.app.prefs); this.putHand(); }
   private syncTool() {
     const t = this.app.tools.tool, it = t && allItems().find(i => JSON.stringify(i.tool) === JSON.stringify(t));
     if (!t && this.cat === 'clear') { this.cat = null; this.app.root.classList.remove('dock-open'); }
     this.item = it ?? (t ? null : this.item && lockReason(this.app.sim(), this.item) ? this.item : null);
-    this.drawStrip(t); this.drawSheet(); this.refreshCards(); this.b.update();
+    this.drawStrip(t); this.drawHand(); this.drawSheet(); this.refreshCards(); this.b.update();
   }
   private title(t: Tool): string { const s = this.app.sim(); return t.kind === 'clear' ? 'Clear' : t.kind === 'gate' ? 'Move the gate' : t.kind === 'moveAnimal' ? `Move ${s.d.byId.animal(t.animal)?.name ?? 'animal'}` : t.kind === 'moveStaff' ? `Send ${s.d.byId.staff(t.staff)?.name ?? 'staff'}` : allItems().find(i => JSON.stringify(i.tool) === JSON.stringify(t.kind === 'building' ? { kind: t.kind, id: t.id } : t))?.name ?? ''; }
   private drawStrip(t: Tool | null) {
@@ -145,7 +156,7 @@ export class Dock {
   }
   private refreshCards() { for (const k of this.shown.split(',')) this.cards.get(k)?.b.update(); }
   update() {
-    this.b.update(); if (!this.cat) { if (this.app.tools.tool) this.drawStrip(this.app.tools.tool); return; }
+    this.b.update(); this.drawHand(); if (!this.cat) { if (this.app.tools.tool) this.drawStrip(this.app.tools.tool); return; }
     this.drawStrip(this.app.tools.tool); this.sheetB.update(); this.refreshCards(); this.drawSheet();
     if (!this.tray.hidden && (this.client()?.id ?? '') !== this.filters.dataset.who && !this.filters.matches(':hover')) this.fillFilters();
   }

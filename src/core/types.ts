@@ -246,7 +246,7 @@ export interface Letter {
   sent: number; expires: number;                   // ticks. An unanswered letter lapses at `expires`
   yes: string; no: string; gain: string;           // the two answers, and what taking it brings and costs, in words
   state: 'open' | 'taken' | 'done' | 'failed' | 'declined' | 'lapsed';
-  task?: { label: string; due: number; progress: number };   // for a request: what counts, by when (tick), and how far along 0..1
+  task?: { label: string; due: number; progress: number };   // what counts, by when (tick), and how far along 0..1. For a request, or an offer of animals that was taken and waits for a yard
   at?: { x: number; y: number }; ref?: Ref; data?: Record<string, number | string>;
 }
 
@@ -307,7 +307,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[] } // cost > 0 is spending. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed

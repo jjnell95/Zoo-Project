@@ -1,23 +1,44 @@
 // What the players made of code do with the post. The careful one turns down what would frighten the animals or bring trouble later,
-// and does what it said it would. The novice says yes to everybody and remembers about half of it.
-import type { Exhibit, Letter, SpeciesId } from '../src/core/types.ts';
-import { PROP_IDS, PROPS, SPECIES } from '../src/content/index.ts';
+// and does what it said it would. The novice says yes to everybody and remembers about half of it. The beginner has done the tour, and
+// after that does nothing but what the post suggests.
+import type { BarrierId, Exhibit, Letter, Sim, SpeciesId } from '../src/core/types.ts';
+import { TICKS_PER_DAY as DAY, TICKS_PER_MONTH as MONTH } from '../src/core/types.ts';
+import { BARRIER_IDS, BARRIERS, PROP_IDS, PROPS, SPECIES } from '../src/content/index.ts';
+import { fairPrice } from '../src/sim/economy.ts';
 import { entranceTile, FAR, field, viewSpots } from '../src/sim/paths.ts';
 import { suitability } from '../src/sim/suitability.ts';
-import { mend, type Builder } from './bots.ts';
+import { build, Builder, design, holding, mend, type Design } from './bots.ts';
 
 const TROUBLE = ['no_papers', 'department_store', 'peanut_vendor', 'fort_panels', 'viewing_blind'], BIRDS: SpeciesId[] = ['peafowl', 'ostrich'];
 export const taken = (b: Builder, kind: string) => b.s.state.letters?.find(l => l.state === 'taken' && l.kind === kind);
 
-/** Answer whatever is on the desk. */
-export function answerPost(b: Builder, careful: boolean): void {
+/** Animals somebody has said yes to, with nowhere to go yet. The kinds of letter that ask for something wait for something else. */
+const HOLDS = ['farm_sale', 'old_camel', 'game_warden', 'rival_swap', 'no_papers'];
+export const held = (s: Sim): Letter[] => (s.state.letters ?? []).filter(l => l.state === 'taken' && HOLDS.includes(l.kind)).sort((p, q) => p.task!.due - q.task!.due);
+/** Close a yard for each of them, as good a one as this player builds, once there is `spare` left over after it. */
+export function makeRoom(b: Builder, careful: boolean, spare: number): string[] {
+  const { s } = b, empty = s.state.exhibits.filter(e => !e.tank && !s.d.animalsIn(e.id).length).length, lent: Sim = Object.create(s, { canBuy: { value: () => ({ ok: true }) } }), out: string[] = [];   // nobody has to buy an animal that is given
+  for (const l of held(s).slice(empty)) {
+    const id = l.data!.species as SpeciesId, sp = SPECIES[id], heads = Math.max(Number(l.data!.heads ?? 1), careful ? sp.groupMin : 1), need = sp.space + sp.spaceEach * (heads - 1), w = Math.ceil(Math.sqrt(need * 1.2)), h = Math.max(4, Math.ceil(need / w)), clear = (l: BarrierId[]) => l.filter(f => BARRIERS[f].view > 0.3).sort((p, q) => BARRIERS[p].cost - BARRIERS[q].cost)[0];
+    const fence = clear(holding(s, [id])) ?? clear(BARRIER_IDS.filter(f => l.gain.includes(`behind ${BARRIERS[f].name.toLowerCase()} or better`)));   // or what the letter says will do
+    const plain: Design | null = fence ? { party: [], w, h, tiles: w * h, ground: [], front: fence, back: fence, shelter: [], toys: [], plants: [], rocks: null, relief: 0, tank: false, cost: 2 * (w + h) * BARRIERS[fence].cost + 60, pull: 0 } : null;
+    const d = (careful ? design(lent, b.depth, [{ species: id, n: heads }]) : null) ?? plain, cost = d ? d.cost - d.party.reduce((k, p) => k + p.n * SPECIES[p.species].cost, 0) : 0;
+    if (!d || s.state.money < cost * 1.08 + Number(l.data!.cost ?? 0) + spare) break;
+    out.push(`${id} yard ${build(b, { ...d, party: [] }) ? `${d.w}x${d.h} about $${Math.round(cost)}` : 'FAILED'}`);
+  }
+  return out;
+}
+
+/** Answer whatever is on the desk. `room` is false for a player who has other plans for the next yard, or wants no more of them. */
+export function answerPost(b: Builder, careful: boolean, room = true): void {
   const named = b.s.scenario.goals.map(g => g.species).filter(Boolean);       // the board counts these, so none of them is for swapping
   const st = b.s.state, calm = st.animals.reduce((n, a) => n + a.composure, 0) / Math.max(1, st.animals.length);
   for (const l of [...(st.letters ?? [])]) {
     if (l.state !== 'open') continue;
     const o = b.s.preview({ type: 'answerLetter', id: l.id, accept: true }), wise = !TROUBLE.includes(l.kind) && o.cost * 5 <= st.money && (l.kind !== 'picnics' || calm > 70) && !named.includes(b.s.d.byId.animal(Number(l.data?.leaving))?.species);
-    if (o.ok) b.do({ type: 'answerLetter', id: l.id, accept: !careful || wise });
+    if (o.ok) b.do({ type: 'answerLetter', id: l.id, accept: (!careful || wise) && (room || !/ waits? until /.test(o.reason ?? '')) });
   }
+  if (room) makeRoom(b, careful, careful ? 1200 : 300);
   keepPromises(b, careful);
 }
 function keepPromises(b: Builder, careful: boolean): void {
@@ -64,4 +85,30 @@ export function setBack(b: Builder, e: Exhibit): boolean {
 /** Species somebody has written to ask for. */
 export function askedFor(letters: Letter[] = []): SpeciesId[] {
   return letters.filter(l => l.state === 'taken').flatMap(l => (l.kind === 'reading_list' ? [l.data!.species as SpeciesId] : l.kind === 'school_bird' ? BIRDS : []));
+}
+
+/** Somebody who has done the tour and has no plans of their own: a yard of two zebras with the walk set back a tile, a keeper, and from then on whatever the post brings. */
+export class Beginner {
+  b: Builder; log: { tick: number; what: string }[] = []; private yard = 0;
+  constructor(readonly s: Sim) {
+    const b = this.b = new Builder(s, []), { x, y } = s.state.entrance, X = x + 3, Y = y - 9, w = b.w.w, inside = b.box(X, Y, 8, 6), go = (c: Parameters<Builder['do']>[0]) => { const o = b.do(c); if (!o.ok) throw new Error(`the tour: ${c.type}, ${o.reason}`); };
+    go({ type: 'barrier', edges: b.rim(X, Y, 8, 6), barrier: 'split_rail' }); go({ type: 'terrain', tiles: inside, terrain: 'savanna' });
+    go({ type: 'prop', items: b.box(X, Y, 8, 1).map(t => ({ def: 'elephant_grass' as const, x: t % w + 0.5, y: Y + 0.3 })) });
+    for (const sex of ['m', 'f'] as const) go({ type: 'buyAnimal', species: 'zebra', sex, x: X + 4, y: Y + 3 });
+    go({ type: 'path', tiles: b.box(x + 1, Y + 6, 10, 1), path: 'gravel' }); go({ type: 'hire', role: 'keeper', x, y: y - 2 });
+    this.yard = s.d.exhibitAt[inside[0]]; this.log.push({ tick: 0, what: 'did the tour' });
+  }
+  /** Looks in every other day. Reads what has come, says yes to what would do no harm, and sees to one promise at a time. */
+  step(): void {
+    const { s, b } = this, st = s.state, note = (what: string) => this.log.push({ tick: st.tick, what }), stay = s.d.byId.exhibit(this.yard);
+    if (st.tick % (2 * DAY)) return;
+    if (st.tick === 14 * DAY && stay) { setBack(b, stay); note('moved the walk back a tile'); }
+    if (st.tick % MONTH === 0) b.do({ type: 'setAdmission', price: Math.round(fairPrice(s) * 20) / 20 });
+    for (const l of [...(st.letters ?? [])].filter(q => q.state === 'open')) {
+      const o = s.preview({ type: 'answerLetter', id: l.id, accept: true }), wise = !TROUBLE.slice(0, 3).includes(l.kind) && o.cost * 5 <= st.money;
+      if (!wise || o.ok) { b.do({ type: 'answerLetter', id: l.id, accept: wise }); note(`${wise ? 'yes' : 'no'} to ${l.kind}`); }
+    }
+    for (const what of makeRoom(b, true, 400)) note(what);
+    if (st.tick % (10 * DAY) === 0) keepPromises(b, true);
+  }
 }

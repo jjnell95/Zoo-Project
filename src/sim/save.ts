@@ -110,10 +110,10 @@ function remap(a: Uint8Array, was: string[], now: readonly string[], base: 0 | 1
   for (let i = 0; i < a.length; i++) a[i] = map[a[i]];
 }
 
-/** The letters that are sound, in the words they came with. A request without a date, or an offer with one, is neither. */
+/** The letters that are sound, in the words they came with. A request without a date is not, and neither is an offer with one, unless it was said yes to and had to wait. */
 function mail(v: unknown): Letter[] {
   if (!Array.isArray(v)) return [];
-  const seen = new Set<number>(), ok = v.filter((l): l is Letter => !!l && typeof l === 'object' && sound(l, LETTER) && own(LETTERS, l.kind) && !!LETTERS[l.kind as keyof typeof LETTERS].task === !!l.task && !seen.has(l.id) && !!seen.add(l.id));
+  const seen = new Set<number>(), ok = v.filter((l): l is Letter => !!l && typeof l === 'object' && sound(l, LETTER) && own(LETTERS, l.kind) && (!!LETTERS[l.kind as keyof typeof LETTERS].task === !!l.task || (!!l.task && l.state !== 'open')) && !seen.has(l.id) && !!seen.add(l.id));
   for (const l of ok) {
     for (const [k, most] of [['from', 200], ['title', 200], ['body', 2000], ['yes', 100], ['no', 100], ['gain', 1000]] as const) l[k] = cleanText(l[k], most);
     if (l.task) l.task.label = cleanText(l.task.label, 300);

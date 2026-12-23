@@ -18,12 +18,16 @@ import { sightings } from './exposure.ts';
 import { tallied } from './guest-memory.ts';
 import { money, upper } from './guest-thoughts.ts';
 import { entranceTile, FAR, field, viewSpotInfo } from './paths.ts';
-import { booksOf, cents, dollars, freshPost, type Post, type SimCore } from './sim-core.ts';
+import { booksOf, buzzOf, cents, dollars, freshPost, type Post, type SimCore } from './sim-core.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { facts, forecast } from './suitability.ts';
 
 const DAY = TICKS_PER_DAY, YEAR = 12 * TICKS_PER_MONTH;
-const FIRST = 12 * DAY;                 // the first letter to a new zoo
+const FIRST = 12 * DAY;                 // the first letter, at the latest
+const SETTLE = 3 * DAY;                 // a new zoo gets it this long after there is somebody in a yard and somebody at the gate
+const TERM = 6 * TICKS_PER_MONTH;       // the first half year of a new zoo, when the post takes turns: an offer, then something to do with the yard there is
+const HOLD = 90 * DAY;                  // how long an animal that was said yes to waits for a yard
+const WAITING = 2;                      // and how many offers may be waiting for one, before nobody offers another
 const LIE = 60 * DAY;                   // how long a letter waits for an answer
 const STALE = 30 * DAY;                 // and one about something with a last day of its own, which is worth less every day it waits
 const REST = YEAR;                      // before the same people write again
@@ -37,8 +41,10 @@ const RISK = 0.5;                       // that somebody asks for the papers
 type Data = Record<string, number | string>;
 /** One thing a kind of letter could be about today. `vars` are words for the text that nothing needs to remember. */
 interface Found { data: Data; vars?: Record<string, string> }
-/** What saying yes to an offer does. A negative cost is money coming in. */
-export interface Deal { cost: number; key: LedgerKey; act: () => void }
+/** What an answer does. A negative cost is money coming in. `reason` says what will happen, where that is not plain from the letter. */
+export interface Deal { cost: number; key: LedgerKey; act: () => void; reason?: string; waits?: true }
+/** The animals that come with an offer, what is due on the day they come, and what is done with them then. */
+interface Guests { species: SpeciesId; heads: number; cost: number; key: LedgerKey; act: (to: Berth) => void }
 interface Rule {
   find(c: SimCore): Found[];
   /** How likely against the others. 1 unless it says otherwise, more in the first months for the ones that teach. */
@@ -47,7 +53,11 @@ interface Rule {
   cash?: true;
   /** There is only one of him, so it cannot happen twice. */
   once?: true;
+  /** It can be done with one yard, and is about being calm and being seen. */
+  lesson?: true;
   deal?(c: SimCore, l: Letter): Deal | string;
+  /** For an offer of animals, in place of `deal`. They need a yard, and can be promised one. Text says why they cannot come today. */
+  bring?(c: SimCore, l: Letter): Guests | string;
   /** How much of what was asked is there today, 0..1. Null when there is nothing left to judge. */
   test?(c: SimCore, l: Letter): number | null;
 }
@@ -70,6 +80,8 @@ const yardOf = (c: SimCore, l: Letter): Yard | undefined => yards(c).find(y => y
 const crowd = (c: SimCore): number => { const k = c.state.counters, days = (c.state.tick % TICKS_PER_MONTH) / DAY; return Math.max(k.guestsLastMonth, days >= 5 ? k.guestsThisMonth * DAYS_PER_MONTH / days : 0); };
 /** Percent more visitors that a stir in the county is good for. There are only so many people within a drive, so it does less for a busy zoo. */
 const stir = (c: SimCore, percent: number) => Math.round(percent * clamp(350 / Math.max(1, crowd(c)), 0.35, 1));
+/** Nobody offers to send more people to a zoo that is being talked about already. */
+const quietCounty = (c: SimCore) => buzzOf(c.state) <= 1.1;
 /** Places from which people who came in at the gate can watch a yard. */
 const lookouts = (c: SimCore, e: Exhibit) => { const steps = field(c, entranceTile(c)); return viewSpotInfo(c, e.id).filter(v => steps[v.tile] < FAR); };
 const shown = (c: SimCore, e: Exhibit) => lookouts(c, e).length > 0;
@@ -99,11 +111,11 @@ const littered = (c: SimCore) => { const last = c.state.opinions?.litter?.n.at(-
 
 /* ------------------------------------------------------------------ which animals */
 const allowed = (c: SimCore, id: SpeciesId) => !c.scenario.only || c.scenario.only.includes(id);
-/** Some fence that can be bought here will hold it. */
-const fenced = (c: SimCore, sp: SpeciesDef) => BARRIER_IDS.some(b => {
-  const d = BARRIERS[b];
-  return c.unlocked(d) && !c.scenario.noBarriers?.includes(b) && !!d.tank === (sp.water === 'aquatic') && sp.jump <= d.height && sp.force <= d.strength && !(sp.climbs && d.climbable && d.height < 4);
-});
+/** The fences that can be bought here and will hold it. */
+const fences = (c: SimCore, sp: SpeciesDef) => BARRIER_IDS.map(b => BARRIERS[b]).filter(d => c.unlocked(d) && !c.scenario.noBarriers?.includes(d.id) && !!d.tank === (sp.water === 'aquatic') && sp.jump <= d.height && sp.force <= d.strength && !(sp.climbs && d.climbable && d.height < 4));
+const fenced = (c: SimCore, sp: SpeciesDef) => fences(c, sp).length > 0;
+/** The one to name to somebody who asks: the cheapest that can be seen through and has a little strength to spare. */
+const fenceFor = (c: SimCore, sp: SpeciesDef) => fences(c, sp).sort((a, b) => a.cost - b.cost).find((d, _, all) => (d.view >= 0.4 && d.strength >= sp.force * 1.15) || d === all[all.length - 1]);
 const cold = (c: SimCore) => c.state.climate !== 'tropical', hot = (c: SimCore) => c.state.climate === 'arid' || c.state.climate === 'tropical';
 /** Can be bought today, held by a fence that is for sale, and brought through the winter. */
 const keepable = (c: SimCore, id: SpeciesId) => { const sp = SPECIES[id]; return c.canBuy(id).ok && fenced(c, sp) && (sp.coldHardy || !cold(c) || c.unlocked(BUILDINGS.heated_house)); };
@@ -112,28 +124,30 @@ function weather(c: SimCore, sp: SpeciesDef, him: string): string {
   if (!sp.coldHardy && cold(c)) return ` The winters here are hard on ${him} without a heated house${c.unlocked(BUILDINGS.heated_house) ? '' : ', and that needs research into shelter design'}.`;
   return !sp.heatHardy && hot(c) ? ` The summers here are hard on ${him} without shade and a pool.` : '';
 }
-interface Berth { ex: Exhibit; at: { x: number; y: number } }
-/** The best closed yard for newcomers, empty or with only their own kind in it, or what is in the way. */
-function berth(c: SimCore, id: SpeciesId, heads = 1): Berth | string {
-  const sp = SPECIES[id], w = c.state.world, them = heads > 1 ? 'them' : 'it';
-  let best: Berth | null = null, top = 0, why = '';
+interface Berth { ex: Exhibit; at: { x: number; y: number }; beside: { x: number; y: number } }
+/** No room today. `ex` is an empty yard that will not do, and `why` says what is the matter with it. */
+interface Full { why: string; ex?: Exhibit; near: number }
+const roomFor = (sp: SpeciesDef, heads: number) => sp.space + sp.spaceEach * (heads - 1);
+/** The best closed yard for newcomers, empty or with only their own kind in it, or what is in the way. Yards in `spoken` are promised to somebody else. */
+function berth(c: SimCore, id: SpeciesId, heads = 1, spoken?: Set<number>): Berth | Full {
+  const sp = SPECIES[id], w = c.state.world, need = roomFor(sp, heads), full: Full = { why: '', near: 0 };
+  let best: Berth | null = null, top = 0;
   for (const ex of c.state.exhibits) {
     const kin = c.d.animalsIn(ex.id);
-    if (ex.tank || kin.some(a => a.species !== id)) continue;
-    const fit = forecast(c, ex.id, id, heads), held = holds(c, ex.id, id), empty = !kin.length;
-    if (!held.ok) { if (empty) why ||= `${ex.name} is empty, but it will not do. ${held.reason}`; continue; }
-    if ((fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60) { if (empty) why ||= `${ex.name} is empty, but too small.`; continue; }
-    const mid = centre(w, ex.tiles[ex.tiles.length >> 1]), spot = ex.tiles.filter(t => standable(c, t, maskFor(sp, false))).map(t => centre(w, t)).sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y))[0];
-    if (spot && fit.score > top) { top = fit.score; best = { ex, at: spot }; }
+    if (ex.tank || spoken?.has(ex.id) || kin.some(a => a.species !== id)) continue;
+    const fit = forecast(c, ex.id, id, heads), held = holds(c, ex.id, id), empty = !kin.length, no = !held.ok ? `it will not do. ${held.reason}` : (fit.parts.find(p => p.key === 'space')?.score ?? 0) < 60 ? 'too small.' : '';
+    if (no) { if (empty) { full.near = Math.max(full.near, Math.min(0.9, ex.tiles.length / need) * (held.ok ? 1 : 0.7)); if (!full.why) { full.why = `${ex.name} is empty, but ${no}`; full.ex = ex; } } continue; }
+    const mid = centre(w, ex.tiles[ex.tiles.length >> 1]), spots = ex.tiles.filter(t => standable(c, t, maskFor(sp, false))).map(t => centre(w, t)).sort((p, q) => Math.hypot(p.x - mid.x, p.y - mid.y) - Math.hypot(q.x - mid.x, q.y - mid.y));
+    if (spots.length && fit.score > top) { top = fit.score; best = { ex, at: spots[0], beside: spots[1] ?? spots[0] }; }
   }
-  return best ?? `${why || `There is nowhere to put ${them}.`} Close an empty yard of about ${sp.space + sp.spaceEach * (heads - 1)} tiles that will hold ${heads > 1 ? manyOf(sp) : withA(oneOf(sp))}, and then say yes.`;
+  return best ?? full;
 }
 /** Newcomers go into their yard, and the letter remembers which it was, for the thanks. */
-function moveIn(c: SimCore, l: Letter, id: SpeciesId, sexes: ('m' | 'f')[], { ex, at }: Berth, over: (a: Animal) => void = () => {}, ageYears?: number): Animal[] {
-  const made = sexes.map(sex => { const a = spawnAnimal(c, id, sex, at.x, at.y, { ageYears }); a.exhibit = ex.id; a.escaped = false; over(a); return a; });
+function moveIn(c: SimCore, l: Letter, id: SpeciesId, sexes: ('m' | 'f')[], { ex, at, beside }: Berth, over: (a: Animal) => void = () => {}, ageYears?: number): Animal[] {
+  const made = sexes.map((sex, i) => { const p = i ? beside : at, a = spawnAnimal(c, id, sex, p.x, p.y, { ageYears }); a.exhibit = ex.id; a.escaped = false; over(a); return a; });
   judge(c, ex);
   if (nameAfterResidents(c, ex)) c.emit('exhibits', { ids: [ex.id] });
-  l.data = { ...l.data, exhibit: ex.id, animal: made[0].id }; l.ref = { type: 'animal', id: made[0].id }; l.at = { ...at };
+  l.data = { ...l.data, exhibit: ex.id, animal: made[0].id, ...(made[1] ? { mate: made[1].id } : {}) }; l.ref = { type: 'animal', id: made[0].id }; l.at = { ...at };
   return made;
 }
 const about = (y: Yard, data: Data = {}): Found => ({ data: { exhibit: y.e.id, ...data } });
@@ -144,14 +158,30 @@ const lead = (y: Yard) => SPECIES[y.herd[0].species];
 
 /* ------------------------------------------------------------------ every kind of letter */
 const RULES: Record<LetterKind, Rule> = {
+  // The first letter to a new zoo, and its reason to build a second yard. One who has spent the money already gets the fence with it.
+  farm_sale: {
+    once: true,
+    find: c => {
+      const have = onShow(c), pair = (id: SpeciesId) => 2 * SPECIES[id].cost, lots = SPECIES_IDS.filter(id => { const sp = SPECIES[id]; return sp.group === 'land' && sp.danger < 2 && pair(id) <= 1000 && !have.has(id) && keepable(c, id) && (sp.coldHardy || !cold(c)) && (sp.heatHardy || !hot(c)); }), good = lots.filter(id => pair(id) >= 300 && pair(id) <= 800);
+      if (!newZoo(c) || yards(c).length > 1) return [];
+      return (good.length ? good : lots).map(id => {
+        const sp = SPECIES[id], fence = fenceFor(c, sp)!, space = roomFor(sp, 2), poor = !c.state.freeBuild && c.state.money < PLAIN_YARD + PER_TILE * space;
+        return { data: { species: id, heads: 2, ...(poor ? { fence: fence.id, n: 4 * Math.ceil(Math.sqrt(space)) } : {}) }, vars: {
+          offer: `a pair of ${manyOf(sp)}`, company: sp.groupMin > 2 ? ` They like to be ${count(sp.groupMin)} or more, and a dealer has another at ${dollars(sp.cost)}.` : '',
+          crate: poor ? ` With them come ${4 * Math.ceil(Math.sqrt(space))} sections of ${fence.name.toLowerCase()}, already paid for.` : '',
+        } };
+      });
+    },
+    bring: (c, l) => { const id = kindOf(l.data?.species); return !id ? '' : { species: id, heads: 2, cost: 0, key: 'animals', act: to => { moveIn(c, l, id, ['m', 'f'], to); l.data!.gift = 1; } }; },
+  },
   old_camel: {
     once: true,
-    find: c => (allowed(c, 'camel') && !onShow(c).has('camel') && yards(c).length ? [{ data: { species: 'camel', sex: 'm', years: 16 } }] : []),
-    deal: (c, l) => { const to = berth(c, 'camel'); return typeof to === 'string' ? to : { cost: 0, key: 'animals', act: () => { moveIn(c, l, 'camel', ['m'], to, a => { a.name = 'Major'; a.habit = 0.7; a.bold = 0.75; }, SPECIES.camel.lifespan * 0.7); } }; },
+    find: c => (allowed(c, 'camel') && fenced(c, SPECIES.camel) && !onShow(c).has('camel') && yards(c).length ? [{ data: { species: 'camel', sex: 'm', years: 16 } }] : []),
+    bring: (c, l) => ({ species: 'camel', heads: 1, cost: 0, key: 'animals', act: to => { moveIn(c, l, 'camel', ['m'], to, a => { a.name = 'Major'; a.habit = 0.7; a.bold = 0.75; }, SPECIES.camel.lifespan * 0.7); l.data!.gift = 1; } }),
   },
   game_warden: {
     find: c => STRAYS.filter(id => allowed(c, id) && fenced(c, SPECIES[id]) && (SPECIES[id].heatHardy || !hot(c))).flatMap(id => SEXES.map(sex => ({ data: { species: id, sex, pay: 150, points: 10 } }))),
-    deal: (c, l) => { const id = kindOf(l.data?.species), to = id ? berth(c, id) : ''; return typeof to === 'string' ? to : { cost: -n(l, 'pay'), key: 'grants', act: () => { c.state.conservation += n(l, 'points'); moveIn(c, l, id!, [l.data!.sex === 'm' ? 'm' : 'f'], to, a => { a.health = 45; a.composure = 35; a.happiness = 50; }); } }; },
+    bring: (c, l) => { const id = kindOf(l.data?.species); return !id ? '' : { species: id, heads: 1, cost: -n(l, 'pay'), key: 'grants', act: to => { c.state.conservation += n(l, 'points'); moveIn(c, l, id, [l.data!.sex === 'm' ? 'm' : 'f'], to, a => { a.health = 45; a.composure = 35; a.happiness = 50; }); l.data!.gift = 1; } }; },
   },
   rival_swap: {
     find: c => {
@@ -166,21 +196,20 @@ const RULES: Record<LetterKind, Rule> = {
       }
       return out;
     },
-    deal: (c, l) => {
+    bring: (c, l) => {
       const id = kindOf(l.data?.species), gone = c.d.byId.animal(n(l, 'leaving')), heads = clamp(n(l, 'heads'), 1, 2);
       if (!id || !gone) return 'That animal is no longer here.';
       if (gone.escaped || gone.sick) return `${gone.name} is ${gone.sick ? 'ill' : 'loose'}, and cannot travel.`;
-      const to = berth(c, id, heads);
-      return typeof to === 'string' ? to : { cost: 0, key: 'animals', act: () => { removeAnimal(c, gone.id); moveIn(c, l, id, heads > 1 ? ['m', 'f'] : [gone.sex], to); } };
+      return { species: id, heads, cost: 0, key: 'animals', act: to => { removeAnimal(c, gone.id); moveIn(c, l, id, heads > 1 ? ['m', 'f'] : [gone.sex], to); } };
     },
   },
   no_papers: {
     cash: true, early: 0.5,
     find: c => { const have = onShow(c); return SPECIES_IDS.filter(id => { const sp = SPECIES[id]; return sp.group === 'land' && sp.cost >= 400 && sp.cost <= 2600 && !have.has(id) && keepable(c, id) && sp.cost * 0.4 <= c.state.money; }).flatMap(id => SEXES.map(sex => ({ data: { species: id, sex, list: SPECIES[id].cost, cost: tens(SPECIES[id].cost * 0.4, 100, 1500), fine: tens(SPECIES[id].cost * 0.5, 150, 1500) } }))); },
-    deal: (c, l) => {
-      const id = kindOf(l.data?.species), to = id ? berth(c, id) : '';
-      return typeof to === 'string' ? to : { cost: n(l, 'cost'), key: 'animals', act: () => {
-        const [a] = moveIn(c, l, id!, [l.data!.sex === 'm' ? 'm' : 'f'], to);
+    bring: (c, l) => {
+      const id = kindOf(l.data?.species);
+      return !id ? '' : { species: id, heads: 1, cost: n(l, 'cost'), key: 'animals', act: to => {
+        const [a] = moveIn(c, l, id, [l.data!.sex === 'm' ? 'm' : 'f'], to);
         if (chance(c.state, RISK)) postOf(c).risk.push({ animal: a.id, fine: n(l, 'fine'), due: c.state.tick + randInt(c.state, 20, 55) * DAY });
       } };
     },
@@ -210,11 +239,11 @@ const RULES: Record<LetterKind, Rule> = {
     deal: (c, l) => stock(c, l, 'fence'),
   },
   picnics: {
-    find: c => (yards(c).length && crowd(c) >= 40 && season(c) !== 'winter' ? [{ data: { more: stir(c, 35) } }] : []),
+    find: c => (yards(c).length && crowd(c) >= 40 && season(c) !== 'winter' && quietCounty(c) ? [{ data: { more: stir(c, 35) } }] : []),
     deal: (c, l) => ({ cost: 0, key: 'grants', act: () => talk(c, n(l, 'more'), c.state.tick + 30 * DAY) }),
   },
   bus_stop: {
-    find: c => (yards(c).length && crowd(c) >= 50 ? [{ data: { more: stir(c, 15), cost: tens(crowd(c) * 0.03 * stir(c, 15), 60, 400), until: c.state.tick + 90 * DAY } }] : []),
+    find: c => (yards(c).length && crowd(c) >= 50 && quietCounty(c) ? [{ data: { more: stir(c, 15), cost: tens(crowd(c) * 0.03 * stir(c, 15), 60, 400), until: c.state.tick + 90 * DAY } }] : []),
     deal: (c, l) => ({ cost: n(l, 'cost'), key: 'marketing', act: () => talk(c, n(l, 'more'), n(l, 'until')) }),
   },
   department_store: {
@@ -234,25 +263,26 @@ const RULES: Record<LetterKind, Rule> = {
   },
 
   first_picture: {
-    early: 2.5,
+    lesson: true, early: 2.5,
     find: c => (yards(c).some(y => y.e.quality >= 65 && shown(c, y.e)) ? [] : [{ data: {} }]),
     test: c => clamp(Math.max(0, ...yards(c).filter(y => shown(c, y.e)).map(y => y.e.quality)) / 65, 0, 1),
   },
-  film_club: { early: 2, find: c => yards(c).filter(y => shown(c, y.e) && lookOf(y.e) >= 20).map(y => about(y)), test: (c, l) => { const y = yardOf(c, l); return !y ? null : inPlainView(c, y.e) ? 1 : 0; } },
-  pacing_study: { early: 2.5, find: c => yards(c).filter(y => y.calm < 62).map(y => about(y)), test: (c, l) => { const y = yardOf(c, l); return y ? clamp(y.calm / 70, 0, 1) : null; } },
+  film_club: { lesson: true, early: 2, find: c => yards(c).filter(y => shown(c, y.e) && lookOf(y.e) >= 20).map(y => about(y)), test: (c, l) => { const y = yardOf(c, l); return !y ? null : inPlainView(c, y.e) ? 1 : 0; } },
+  pacing_study: { lesson: true, early: 2.5, find: c => yards(c).filter(y => y.calm < 62).map(y => about(y)), test: (c, l) => { const y = yardOf(c, l); return y ? clamp(y.calm / 70, 0, 1) : null; } },
   one_side: {
-    early: 2, find: c => { const all = yards(c); return all.length && !all.some(y => oneSided(c, y)) ? [{ data: {} }] : []; },
+    lesson: true, early: 2, find: c => { const all = yards(c); return all.length && !all.some(y => oneSided(c, y)) ? [{ data: {} }] : []; },
     test: c => (yards(c).some(y => oneSided(c, y)) ? 1 : 0),
   },
   frightened_child: {
-    early: 2, find: c => yards(c).filter(y => !y.e.tank && lead(y).flight >= 2 && touching(c, y.e) > 0 && y.e.tiles.some(t => rimView(c, t) >= 0.5)).map(y => about(y, { near: touching(c, y.e), species: lead(y).id })),
+    lesson: true, early: 2, find: c => yards(c).filter(y => !y.e.tank && lead(y).flight >= 2 && touching(c, y.e) > 0 && y.e.tiles.some(t => rimView(c, t) >= 0.5)).map(y => about(y, { near: touching(c, y.e), species: lead(y).id })),
     test: (c, l) => { const y = yardOf(c, l); if (!y) return null; const now = touching(c, y.e); return now ? clamp(1 - now / Math.max(1, n(l, 'near')), 0, 0.95) : shown(c, y.e) ? 1 : 0.95; },
   },
   hiding_place: {
-    early: 2, find: c => yards(c).filter(y => !y.e.tank && lead(y).foliage >= 0.1).flatMap(y => { const need = clamp(y.herd.length, 2, 8), have = hides(c, y.e); return have < need ? [{ ...about(y, { need }), vars: { heads: y.herd.length === 1 ? 'one animal' : `${count(y.herd.length)} animals`, places: have < 2 ? `${count(have)} place` : `${count(have)} places` } }] : []; }),
+    lesson: true, early: 2, find: c => yards(c).filter(y => !y.e.tank && lead(y).foliage >= 0.1).flatMap(y => { const need = clamp(y.herd.length, 2, 8), have = hides(c, y.e); return have < need ? [{ ...about(y, { need }), vars: { heads: y.herd.length === 1 ? 'one animal' : `${count(y.herd.length)} animals`, places: have < 2 ? `${count(have)} place` : `${count(have)} places` } }] : []; }),
     test: (c, l) => { const y = yardOf(c, l); return y ? clamp(hides(c, y.e) / Math.max(1, n(l, 'need')), 0, 1) : null; },
   },
   viewing_blind: {
+    lesson: true,
     find: c => (c.unlocked(BUILDINGS.viewing_blind) && (c.state.freeBuild || c.state.money >= BUILDINGS.viewing_blind.cost) && yards(c).length && !yards(c).some(y => fromBlind(c, y.e)) ? [{ data: {} }] : []),
     test: c => (yards(c).some(y => fromBlind(c, y.e)) ? 1 : 0),
   },
@@ -264,7 +294,7 @@ const RULES: Record<LetterKind, Rule> = {
     },
     test: (c, l) => { const id = kindOf(l.data?.species); return id ? clamp(c.state.animals.filter(a => a.exhibit && a.species === id).length / Math.max(1, n(l, 'n')), 0, 1) : null; },
   },
-  calm_yard: { early: 1.5, find: c => yards(c).filter(y => y.calm >= 45 && y.calm < 86 && shown(c, y.e)).map(y => about(y)), test: (c, l) => { const y = yardOf(c, l); return y ? clamp(y.calm / 80, 0, 1) : null; } },
+  calm_yard: { lesson: true, early: 1.5, find: c => yards(c).filter(y => y.calm >= 45 && y.calm < 86 && shown(c, y.e)).map(y => about(y)), test: (c, l) => { const y = yardOf(c, l); return y ? clamp(y.calm / 80, 0, 1) : null; } },
   learning: { find: c => (yards(c).length > 1 && c.state.tick >= 3 * TICKS_PER_MONTH && booksOf(c.state).learning < 32 ? [{ data: {} }] : []), test: c => clamp(booksOf(c.state).learning / 40, 0, 1) },
   two_benches: { early: 2, find: c => (yards(c).length && shadedBenches(c) < 2 ? [{ data: {} }] : []), test: c => clamp(shadedBenches(c) / 2, 0, 1) },
   litter: { find: c => ((tallied(c).find(o => o.text === 'Litter on the paths')?.count ?? 0) >= 4 ? [{ data: {} }] : []), test: c => (littered(c) ? 0 : 1) },
@@ -306,7 +336,7 @@ function words(c: SimCore, d: Data, more: Record<string, string> = {}): Record<s
   if (typeof d.until === 'number') out.date = out.until;
   if (sp) {
     const heads = Number(d.heads ?? 1), him = heads > 1 ? 'them' : HIS[(a?.sex ?? d.sex) === 'm' ? 'm' : 'f'].him;
-    Object.assign(out, HIS[(a?.sex ?? d.sex) === 'm' ? 'm' : 'f'], { species: oneOf(sp), plural: manyOf(sp), 'a species': withA(oneOf(sp)), space: String(sp.space + sp.spaceEach * (heads - 1)), feed: dollars(sp.foodCost), weather: weather(c, sp, him) });
+    Object.assign(out, HIS[(a?.sex ?? d.sex) === 'm' ? 'm' : 'f'], { species: oneOf(sp), plural: manyOf(sp), 'a species': withA(oneOf(sp)), space: String(roomFor(sp, heads)), wall: fenceFor(c, sp)?.name.toLowerCase() ?? 'a strong fence', feed: dollars(sp.foodCost), weather: weather(c, sp, him) });
   }
   if (typeof d.plant === 'string' && Object.prototype.hasOwnProperty.call(PROPS, d.plant)) out.plants = plantWord(d.plant as PropId);
   if (a) out.animal = a.name;
@@ -347,17 +377,23 @@ export function write(c: SimCore, kind: LetterKind, found: Found): Letter {
 const postOf = (c: SimCore): Post => (c.state.post ??= freshPost(Math.max(FIRST, c.state.tick + 5 * DAY)));
 export const openingPost = (): Post => freshPost(FIRST);
 const isKind = (k: string): k is LetterKind => Object.prototype.hasOwnProperty.call(LETTERS, k);
+/** Asks for something, as opposed to offering it. An offer that waits for a yard has a date as well. */
+const asks = (l: Letter) => isKind(l.kind) && !!LETTERS[l.kind].task;
+/** Nobody lived here when the gate opened. */
+const newZoo = (c: SimCore) => !c.state.animals.some(a => a.id < (c.state.wild ?? Infinity));
 
 /** Once a day: hand out what has come, see how the promises stand, and wind up what has run its time. */
 export function tickLetters(c: SimCore): void {
   const st = c.state, now = st.tick;
   if (now % DAY || st.outcome === 'lost') return;
   const p = postOf(c), all = (st.letters ??= []);
-  for (const l of [...all]) if (l.state === 'open') { if (now >= l.expires || moot(c, l)) close(c, l, 'lapsed'); } else if (l.state === 'taken') review(c, l);
+  for (const l of [...all]) if (l.state === 'open') { if (now >= l.expires || moot(c, l)) close(c, l, 'lapsed'); } else if (l.state === 'taken' && !waiting(l)) review(c, l);
+  for (const l of inLine(c)) waitOn(c, l);
   p.buzz = p.buzz.filter(b => b.until > now);
   if (p.feed.left && p.feed.until <= now) { c.say('info', `The feed from Orville Tack has turned. ${dollars(p.feed.left)} worth went on the compost.`); p.feed.left = 0; }
   if (p.peanuts) { if (p.peanuts <= now) p.peanuts = 0; else shells(c); }
   askForPapers(c, p);
+  if (p.next === FIRST && !all.length && c.state.counters.guestsTotal > 0 && yards(c).length && newZoo(c)) p.next = Math.min(FIRST, now + SETTLE);
   if (now >= p.next) deliver(c, p, all);
 }
 /** Every letter that would make sense today, and what each could be about. */
@@ -365,23 +401,24 @@ export function sensible(c: SimCore): { kind: LetterKind; found: Found[] }[] {
   return LETTER_KINDS.filter(kind => !(c.state.freeBuild && RULES[kind].cash)).map(kind => ({ kind, found: RULES[kind].find(c) })).filter(x => x.found.length > 0);
 }
 function deliver(c: SimCore, p: Post, all: Letter[]): void {
-  const st = c.state, now = st.tick, open = all.filter(l => l.state === 'open'), asked = all.filter(l => l.task && (l.state === 'open' || l.state === 'taken')).length, last = all.at(-1);
+  const st = c.state, now = st.tick, open = all.filter(l => l.state === 'open'), asked = all.filter(l => asks(l) && (l.state === 'open' || l.state === 'taken')).length, last = all.at(-1), queue = inLine(c).length, term = now < TERM && newZoo(c);
   // An offer that has to wait for a yard to be built does not keep the next letter away.
-  const room = open.length < FULL && open.filter(l => typeof answer(c, l.id, true) !== 'string').length < DESK;
-  const fresh = (kind: LetterKind) => { const was = p.sent[kind]; return (was === undefined || (!RULES[kind].once && now - was >= REST)) && !(LETTERS[kind].task && asked >= FULL); };
-  // Offers and requests take turns, more often than not.
-  const weigh = (kind: LetterKind) => (now < 3 * TICKS_PER_MONTH ? RULES[kind].early ?? 1 : 1) * (last && !!last.task === !!LETTERS[kind].task ? 0.5 : 1);
-  const some = room ? sensible(c).filter(x => fresh(x.kind)).map(x => ({ ...x, weight: weigh(x.kind) })) : [], offers = some.filter(x => !LETTERS[x.kind].task);
-  const bag = asked >= DESK && offers.length ? offers : some;
+  const settled = (l: Letter) => { const a = answer(c, l.id, true); return typeof a !== 'string' && !a.waits; }, room = open.length < FULL && open.filter(settled).length < DESK;
+  const fresh = (kind: LetterKind) => { const was = p.sent[kind]; return (was === undefined || (!RULES[kind].once && now - was >= REST)) && !(LETTERS[kind].task && asked >= FULL) && !(RULES[kind].bring && queue >= WAITING); };
+  const some = room ? sensible(c).filter(x => fresh(x.kind)) : [], offers = some.filter(x => !LETTERS[x.kind].task), wants = some.filter(x => LETTERS[x.kind].task), lessons = wants.filter(x => RULES[x.kind].lesson), first = some.filter(x => x.kind === 'farm_sale');
+  // Offers and requests take turns: strictly in the first half year of a new zoo, and after that more often than not.
+  const turn = !term ? some : !last ? first : asks(last) ? offers : lessons.length ? lessons : wants;
+  const bag = asked >= DESK && offers.length ? offers : turn.length ? turn : some;
   if (!bag.length) { p.next = now + 3 * DAY; return; }
-  let roll = rand(st) * bag.reduce((a, b) => a + b.weight, 0);
-  const { kind, found } = bag.find(b => (roll -= b.weight) < 0) ?? bag[bag.length - 1], before = all.filter(l => l.kind === kind), news = found.filter(f => !before.some(l => l.data?.species === f.data.species && l.data?.exhibit === f.data.exhibit));
+  const weigh = (kind: LetterKind) => (now < 3 * TICKS_PER_MONTH ? RULES[kind].early ?? 1 : 1) * (last && asks(last) === !!LETTERS[kind].task ? 0.5 : 1), weight = bag.map(x => weigh(x.kind));
+  let roll = rand(st) * weight.reduce((a, b) => a + b, 0);
+  const { kind, found } = bag.find((_, i) => (roll -= weight[i]) < 0) ?? bag[bag.length - 1], before = all.filter(l => l.kind === kind), news = found.filter(f => !before.some(l => l.data?.species === f.data.species && l.data?.exhibit === f.data.exhibit));
   const l = write(c, kind, pick(st, news.length ? news : found));     // people who write again have something else on their minds, if there is anything else
   all.push(l);
   for (let k = 0; all.length > KEEP && k < all.length;) if (all[k].state === 'open' || all[k].state === 'taken') k++; else all.splice(k, 1);
   p.sent[kind] = now;
-  // Two or three weeks apart in the first year, and less often once the player has a zoo to run.
-  p.next = now + (now < YEAR ? randInt(st, 14, 21) : now < 2 * YEAR ? randInt(st, 35, 55) : randInt(st, 50, 80)) * DAY;
+  // About two weeks apart in the first half year of a new zoo, two or three in the rest of the first year, and less often once the player has a zoo to run.
+  p.next = now + (term ? (last ? randInt(st, 11, 16) : randInt(st, 7, 9)) : now < YEAR ? randInt(st, 14, 21) : now < 2 * YEAR ? randInt(st, 35, 55) : randInt(st, 50, 80)) * DAY;
   c.say('info', `A letter from ${l.from}. ${l.title}.`, l.at, l.ref);
   c.emit('letter', { id: l.id, state: 'open' });
 }
@@ -402,15 +439,58 @@ export function answer(c: SimCore, id: number, accept: boolean): Deal | string {
   if (!accept) return { cost: 0, key: 'grants', act: () => close(c, l, 'declined') };
   if (moot(c, l)) return 'What it was about is no longer here.';
   const t = LETTERS[l.kind], rule = RULES[l.kind];
-  if (l.task) return { cost: 0, key: 'grants', act: () => close(c, l, 'taken') };
-  const deal = rule.deal?.(c, l) ?? 'That cannot be done.';
-  if (typeof deal === 'string') return deal || 'That cannot be done.';
-  return { ...deal, act: () => {
-    const leaving = c.d.byId.animal(n(l, 'leaving'))?.name ?? '';   // asked for while there is still somebody to ask about
-    deal.act();
-    c.say('good', fill(t.done, { ...words(c, l.data ?? {}), leaving }), l.at, l.ref);
-    close(c, l, 'done');
-  } };
+  if (t.task) return { cost: 0, key: 'grants', act: () => close(c, l, 'taken') };
+  if (rule.bring) return invite(c, l);
+  const deal = rule.deal?.(c, l);
+  return deal && typeof deal !== 'string' ? { ...deal, act: () => finish(c, l, deal.act) } : deal || 'That cannot be done.';
+}
+/** An offer comes good. */
+function finish(c: SimCore, l: Letter, act: () => void): void {
+  const leaving = c.d.byId.animal(n(l, 'leaving'))?.name ?? '';   // asked for while there is still somebody to ask about
+  act();
+  if (l.task) l.task.progress = 1;
+  c.say('good', fill(LETTERS[l.kind as LetterKind].done, { ...words(c, l.data ?? {}), leaving }), l.at, l.ref);
+  close(c, l, 'done');
+}
+
+/* ------------------------------------------------------------------ animals that wait for a yard */
+/** Said yes to before there was anywhere to put them. */
+const waiting = (l: Letter) => l.state === 'taken' && !!l.task && isKind(l.kind) && !!RULES[l.kind].bring;
+/** The ones who are waiting, whoever was promised first in front. */
+const inLine = (c: SimCore): Letter[] => (c.state.letters ?? []).filter(waiting).sort((a, b) => a.task!.due - b.task!.due || a.id - b.id);
+const comes = (c: SimCore, l: Letter): Guests | string => { const g = RULES[l.kind as LetterKind].bring!(c, l); return typeof g === 'string' ? g || 'That cannot be done.' : allowed(c, g.species) ? g : `The board will not have ${manyOf(SPECIES[g.species])} here.`; };
+/** The yards that will be taken tonight by those ahead in the line. */
+function spoken(c: SimCore): Set<number> {
+  const out = new Set<number>();
+  for (const l of inLine(c)) { const g = comes(c, l), to = typeof g === 'string' || c.shortBy(g.cost) ? null : berth(c, g.species, g.heads, out); if (to && 'at' in to) out.add(to.ex.id); }
+  return out;
+}
+/** They come today if there is a yard for them. If there is none, saying yes is a promise to close one. */
+function invite(c: SimCore, l: Letter): Deal | string {
+  const g = comes(c, l);
+  if (typeof g === 'string') return g;
+  const { species, heads, cost, key, act } = g, sp = SPECIES[species], to = berth(c, species, heads, spoken(c)), many = heads > 1;
+  // What comes in the crate is for building the yard with, so it does not wait.
+  const crate = () => { const id = l.data?.fence; if (typeof id === 'string' && Object.prototype.hasOwnProperty.call(BARRIERS, id)) { const { shed } = postOf(c); shed[id] = (shed[id] ?? 0) + Math.floor(clamp(n(l, 'n'), 0, 100)); } };
+  if ('at' in to) return { cost, key, reason: `${many ? 'They go' : 'Goes'} into ${to.ex.name}.`, act: () => { crate(); finish(c, l, () => act(to)); } };
+  const due = c.state.tick + HOLD, size = roomFor(sp, heads);
+  return {
+    cost: 0, key, waits: true,
+    reason: `${to.why || `Nowhere to put ${many ? 'them' : 'it'} yet.`} ${many ? 'They wait' : 'It waits'} until ${dayWord(c, due)} while you close a yard of about ${size} tiles.${cost > 0 ? ` The ${dollars(cost)} is due when ${many ? 'they come' : 'it comes'}.` : ''}`,
+    act: () => { crate(); l.task = { label: `Close an empty yard of about ${size} tiles for ${many ? `a pair of ${manyOf(sp)}` : withA(oneOf(sp))}`, due, progress: to.near }; close(c, l, 'taken'); },
+  };
+}
+/** A day of waiting. */
+function waitOn(c: SimCore, l: Letter): void {
+  const task = l.task!, g = moot(c, l) ? null : comes(c, l), id = kindOf(l.data?.species);
+  if (!g || !id || !allowed(c, id)) { c.say('info', `${l.title}: ${g || 'what it was about has gone, so the matter is dropped.'}`); close(c, l, 'lapsed'); return; }
+  const to = berth(c, id, clamp(n(l, 'heads'), 1, 2));
+  if ('at' in to && typeof g !== 'string' && !c.shortBy(g.cost)) { finish(c, l, () => g.act(to)); c.book(g.key, -g.cost, to.at.x, to.at.y); return; }
+  task.progress = 'at' in to ? 0.95 : to.near;
+  if (c.state.tick >= task.due) { c.say('info', fill(LETTERS[l.kind as LetterKind].missed ?? '', words(c, l.data ?? {}))); close(c, l, 'failed'); return; }
+  // Somebody built a yard and nobody came. They are told why, once for each yard.
+  const snag = 'at' in to ? (typeof g === 'string' ? g : `${to.ex.name} is ready, but the ${dollars(g.cost)} is not there to pay with.`) : to.why, ex = to.ex;
+  if (snag && ex && n(l, 'told') !== ex.id) { l.data = { ...l.data, told: ex.id }; c.say('info', `${l.title}: ${snag}`, centre(c.state.world, ex.tiles[ex.tiles.length >> 1]), { type: 'exhibit', id: ex.id }); }
 }
 /** A day of a request that was taken on. */
 function review(c: SimCore, l: Letter): void {

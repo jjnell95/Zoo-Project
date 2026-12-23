@@ -262,7 +262,7 @@ export class Careful {
     const st = this.st, last = st.history.at(-1), yards = this.yards(), land = yards.filter(e => !e.tank), tanks = yards.length - land.length, visitors = last?.guests ?? 0;
     this.do({ type: 'setAdmission', price: Math.round(fairPrice(this.s) * (this.style.price ?? 1.05) * 20) / 20 });
     this.style.monthly?.(this);
-    answerPost(this.b, true);
+    answerPost(this.b, true, yards.length < (this.style.most ?? 40) && (this.style.must ?? []).every(p => this.species().has(p.species)));
     // People. One keeper to three or four yards, somebody with a broom once there are crowds, a vet when there is a collection to lose.
     if (yards.length) {
       const hungry = st.animals.some(a => a.hunger < 30) || land.some(e => e.dirt > 60);
