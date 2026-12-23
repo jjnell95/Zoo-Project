@@ -1,3 +1,53 @@
-import type { ResearchNode, DigSite } from '../core/types.ts';
-export const RESEARCH: ResearchNode[] = [];
-export const DIGS: DigSite[] = [];
+import type { ResearchNode, DigSite, Track } from '../core/types.ts';
+export const TIER_COST = { 1: 15, 2: 35, 3: 70, 4: 120 } as const;
+const n = (id: string, track: Track, tier: 1 | 2 | 3 | 4, name: string, needs: string[], blurb: string): ResearchNode => ({ id, name, track, tier, cost: TIER_COST[tier], needs, blurb });
+export const RESEARCH: ResearchNode[] = [
+  n('grasslands', 'husbandry', 1, 'Dry country', [], 'Running room for animals built to use it.'),
+  n('forest_floor', 'husbandry', 1, 'Forest floor', [], 'Shy animals from shady places.'),
+  n('keeper_training', 'husbandry', 1, 'Keeper training', [], 'Staff learn their work twice as fast.'),
+  n('big_cats', 'husbandry', 2, 'Big cats', ['grasslands'], 'The crowd wants them. They want a wall at their back.'),
+  n('cold_country', 'husbandry', 2, 'Cold country', ['forest_floor'], 'Bears, moose, snow leopards and penguins.'),
+  n('reptile_house', 'husbandry', 2, 'Reptiles', ['shelter_design'], 'Slow, old and patient. They need heat.'),
+  n('preventive_medicine', 'husbandry', 2, 'Preventive medicine', ['keeper_training'], 'Half as much illness.'),
+  n('giants', 'husbandry', 3, 'Giants', ['big_cats', 'heavy_engineering'], 'Elephants and hippos. Budget for hay.'),
+  n('primates', 'husbandry', 3, 'Great apes', ['forest_floor', 'enrichment_1'], 'They will study you back.'),
+  n('studbooks', 'husbandry', 3, 'Studbooks', ['preventive_medicine'], 'Pedigrees on file cards. Better pairings, better standing with other zoos.'),
+  n('bamboo_programme', 'husbandry', 4, 'Bamboo programme', ['primates', 'studbooks'], 'Giant pandas, at last.'),
+  n('natural_barriers', 'design', 1, 'Natural barriers', [], 'Moats and screens that hide the fence.'),
+  n('glasshouse', 'design', 1, 'Laminated glass', [], 'Close views without the noise.'),
+  n('shelter_design', 'design', 1, 'Shelter design', [], 'Dens, nests and heated houses.'),
+  n('enrichment_1', 'design', 1, 'Something to do', [], 'Puzzles, scents and boxes. Boredom is a welfare problem.'),
+  n('blinds', 'design', 2, 'Blinds and overlooks', ['natural_barriers'], 'See the animal without being seen.'),
+  n('enrichment_2', 'design', 2, 'More to do', ['enrichment_1'], 'Wallows, climbing frames, ice and heat.'),
+  n('heavy_engineering', 'design', 2, 'Heavy engineering', ['glasshouse'], 'Barriers and barns for animals that weigh tons.'),
+  n('immersion', 'design', 4, 'Landscape immersion', ['blinds', 'enrichment_2'], 'The visitor walks into the habitat, not up to it. Animals settle faster.'),
+  n('menus', 'hospitality', 1, 'Better menus', [], 'Ice cream and a proper lunch.'),
+  n('souvenirs', 'hospitality', 1, 'Souvenirs', [], 'Something to take home.'),
+  n('fine_paving', 'hospitality', 1, 'Fine paving', [], 'Brick, terrazzo and boardwalk.'),
+  n('interpretation', 'hospitality', 2, 'Interpretation', ['souvenirs'], 'Teach, and people care. Care, and they give.'),
+  n('amusements', 'hospitality', 2, 'Amusements', ['menus'], 'A carousel, a fountain, some art.'),
+  n('members', 'hospitality', 3, 'Members\' society', ['interpretation', 'amusements'], 'Families who come back. Attendance up fifteen percent.'),
+  n('saltwater', 'marine', 1, 'Salt water', [], 'Tanks, filters and the first swimmers.'),
+  n('kelp_forest', 'marine', 2, 'Kelp forest', ['saltwater'], 'Sea otters, and somewhere for them to wrap up and sleep.'),
+  n('reef_craft', 'marine', 2, 'Reef craft', ['saltwater'], 'Living coral and what lives around it.'),
+  n('keeper_talks', 'marine', 2, 'Keeper talks', ['saltwater'], 'A theater for teaching, not for tricks.'),
+  n('open_ocean', 'marine', 3, 'Open ocean', ['kelp_forest', 'reef_craft'], 'Animals used to having no walls at all. Build big or not at all.'),
+  n('fieldwork', 'deeptime', 1, 'Fieldwork', [], 'A laboratory, a truck and a permit to dig.'),
+  n('paleobotany', 'deeptime', 2, 'Paleobotany', ['fieldwork'], 'Plants that dinosaurs would recognize.'),
+  n('lost_worlds', 'deeptime', 2, 'Lost worlds', ['fieldwork'], 'Ice Age giants, and two animals we lost by our own hand.'),
+  n('mesozoic', 'deeptime', 3, 'The Mesozoic', ['lost_worlds', 'heavy_engineering'], 'Dinosaurs, and the wall to go with them.'),
+  n('apex', 'deeptime', 4, 'The giants of the Mesozoic', ['mesozoic'], 'The largest things ever to walk, bite or paddle.'),
+];
+// Real sites. Yields are average completeness points per expedition.
+export const DIGS: DigSite[] = [
+  { id: 'la_brea', name: 'Rancho La Brea', place: 'Los Angeles, California', age: 'Late Pleistocene', note: 'Asphalt seeps that trapped predators by the thousand. Meat-eaters outnumber plant-eaters.', cost: 900, months: 2, yields: { smilodon: 45, mammoth: 10 }, research: 'lost_worlds' },
+  { id: 'berezovka', name: 'Berezovka River', place: 'Yakutia, Siberia', age: 'Late Pleistocene', note: 'A mammoth came out of this frozen bank in 1901 with grass still in its mouth.', cost: 1500, months: 3, yields: { mammoth: 48 }, research: 'lost_worlds' },
+  { id: 'lujan', name: 'Luján River', place: 'Buenos Aires Province, Argentina', age: 'Pleistocene', note: 'The first Megatherium skeleton was dug here in 1787 and shipped to Madrid.', cost: 1200, months: 3, yields: { megatherium: 48 }, research: 'lost_worlds' },
+  { id: 'mare_aux_songes', name: 'Mare aux Songes', place: 'Mauritius', age: 'About 4,000 years', note: 'Most of the dodo bones in the world\'s museums came out of this one swamp.', cost: 1000, months: 2, yields: { dodo: 48 }, research: 'lost_worlds' },
+  { id: 'hobart', name: 'Museum collections', place: 'Hobart, Tasmania', age: '20th century', note: 'The last known thylacine died in Hobart\'s zoo in September 1936.', cost: 800, months: 2, yields: { thylacine: 45 }, research: 'lost_worlds' },
+  { id: 'morrison', name: 'Morrison Formation', place: 'Colorado and Wyoming', age: 'Late Jurassic, about 150 million years', note: 'The ground that supplied the Bone Wars of the 1870s.', cost: 2400, months: 3, yields: { stegosaurus: 34, diplodocus: 20 }, research: 'mesozoic' },
+  { id: 'hell_creek', name: 'Hell Creek Formation', place: 'Montana', age: 'Latest Cretaceous, about 66 million years', note: 'The last few pages before the asteroid.', cost: 2800, months: 4, yields: { triceratops: 36, ankylosaurus: 24, tyrannosaurus: 16 }, research: 'mesozoic' },
+  { id: 'dinosaur_park', name: 'Red Deer River badlands', place: 'Alberta', age: 'Late Cretaceous, about 76 million years', note: 'One of the densest dinosaur bone beds known.', cost: 2400, months: 3, yields: { parasaurolophus: 36, ankylosaurus: 12 }, research: 'mesozoic' },
+  { id: 'djadochta', name: 'Flaming Cliffs', place: 'Gobi Desert, Mongolia', age: 'Late Cretaceous, about 75 million years', note: 'Bayanzag, where a 1920s expedition found the first nests known to be a dinosaur\'s, and the first Velociraptor.', cost: 2600, months: 4, yields: { velociraptor: 42 }, research: 'mesozoic' },
+  { id: 'pierre_shale', name: 'Pierre Shale', place: 'Kansas', age: 'Late Cretaceous, about 80 million years', note: 'An inland sea once split the continent. Elasmosaurus was first described with its head on the wrong end.', cost: 3200, months: 4, yields: { elasmosaurus: 36 }, research: 'apex' },
+];
