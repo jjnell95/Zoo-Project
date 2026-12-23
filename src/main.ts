@@ -16,7 +16,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const view: View = createView(canvas), audio = createAudio(), store = openStore(), listeners = new Set<() => void>();
-  let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, acc = 0, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', bare = '', warned = false;
+  let sim: Sim | null = null, speed: Speed = 0, resume: Speed = 1, acc = 0, last = performance.now(), ui: Ui | null = null, due = 0, autoSlot = 'auto', kept = '', stored = '', bare = '', warned = false;
   const changed = () => { for (const cb of listeners) cb(); };
   const medals = store.medals();
 
@@ -28,7 +28,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
   function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`) {
     if (sim) void autosave();
-    sim = next; game.sim = next; acc = 0; autoSlot = slot; kept = stamp(next); bare = ''; due = performance.now() + FIRST_SAVE; view.setSim(next);
+    sim = next; game.sim = next; acc = 0; autoSlot = slot; kept = stored = stamp(next); bare = ''; due = performance.now() + FIRST_SAVE; view.setSim(next);
     const e = next.state.entrance; view.focus(e.x + 0.5, e.y - 7, 30);
     next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won') { const m = calendar(next).monthsElapsed, id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
     next.on('birth', () => audio.play('birth')); next.on('escape', () => audio.play('alarm')); next.on('unlock', () => audio.play('unlock')); next.on('goal', () => audio.play('good'));
@@ -39,6 +39,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     if (!sim) return; const now = stamp(sim); due = performance.now() + AUTOSAVE; if (now === kept || untouched(sim)) return; kept = now;
     const slot = autoSlot, r = await store.put(meta(slot, true), saveSim(sim));
     if (!r.ok) { if (!warned) { warned = true; ui?.toast('This page cannot keep saved zoos once it closes. Export a zoo code from the menu to keep yours.'); } return; }
+    if (slot === autoSlot) stored = now;
     for (const old of (await store.list()).filter(m => m.auto && m.slot !== slot).slice(KEEP_AUTO - 1)) await store.remove(old.slot);
   }
   const attempt = async (f: () => Promise<Sim> | Sim, slot?: string) => { try { adopt(await f(), slot); game.setSpeed(0); return { ok: true }; } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'That save could not be read.' }; } };
@@ -52,7 +53,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     load: slot => attempt(async () => { const text = await store.get(slot); if (!text) throw new Error('That save is gone.'); return loadSim(text); }, slot.startsWith('auto') ? slot : undefined),
     erase: slot => store.remove(slot),
     async exportCode() { return sim ? store.pack(saveSim(sim)) : ''; }, 
-    async importCode(code) { const r = await attempt(async () => loadSim(await store.unpack(code))); if (r.ok) kept = ''; return r; },     // nothing in this browser holds it yet
+    async importCode(code) { const r = await attempt(async () => loadSim(await store.unpack(code))); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
     medals: () => ({ ...medals }), onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
   };
   ui = createUi(root, game);
@@ -71,7 +72,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   }
   requestAnimationFrame(t => { last = t; frame(t); });
   addEventListener('resize', () => view.resize()); addEventListener('pointerdown', () => audio.start(), { passive: true }); addEventListener('keydown', () => audio.start());
-  const leaving = () => { if (!sim || stamp(sim) === kept || untouched(sim)) return; store.stash(meta(autoSlot, true), saveSim(sim)); void autosave(); };
+  /** An autosave still on its way to the database does not count: the page may close under it. */
+  const leaving = () => { if (!sim || stamp(sim) === stored || untouched(sim)) return; store.stash(meta(autoSlot, true), saveSim(sim)); void autosave(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) leaving(); }); addEventListener('pagehide', leaving);
   // When the host swaps in a newer build of this page, put the player back in the zoo they were in.
   const hot = (globalThis as { claude?: { hot?: { snapshot(f: () => unknown): void; ready(f: (d: { slot?: string }) => void): void } } }).claude?.hot;
