@@ -73,12 +73,19 @@ function layEarth(c: SimCore, ed: Edit, moves: Map<number, number>): void {
 }
 
 function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Plan {
-  const def = entry(TERRAIN, cmd.terrain), w = c.state.world, code = terrainIndex(cmd.terrain);
+  const def = entry(TERRAIN, cmd.terrain), w = c.state.world;
+  // A mixed plan is one edit and one charge, including when the same
+  // tile was brushed several times. Only the final material counts.
+  const plan = cmd.soils;
+  if (plan !== undefined && (!Array.isArray(plan) || plan.length !== cmd.tiles.length || plan.some(id => !entry(TERRAIN, id)))) return no('Every tile needs a terrain type.');
+  const paints = plan && new Map(cmd.tiles.map((t, i) => [t, plan[i]]));
+  const surface = (tile: number) => paints?.get(tile) ?? cmd.terrain;
   if (!def) return no('There is no such terrain.');
   const s = new Sieve(cmd.tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
-    if (w.terrain[t] === code) return undefined;
-    if (!def.water) return null;
+    const soil = surface(t);
+    if (w.terrain[t] === terrainIndex(soil)) return undefined;
+    if (!TERRAIN[soil].water) return null;
     const b = wallsOn(c, t);
     if (b && BUILDINGS[b.def].role !== 'enrich') return `${The(b)} stands there.`;
     if (w.path[t] && PATH_IDS[w.path[t] - 1] !== 'boardwalk') return 'A path runs across there.';
@@ -86,10 +93,13 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
     return slope(c, t) ? 'Water needs flat ground.' : null;
   });
   if (!s.good.length) return no(s.why || `That is ${lower(def.name)} already.`, s.bad);
-  return { ok: true, cost: s.good.length * def.cost, ...s.rest, build: ed => {
+  if (paints && s.bad.length) return no(s.why, s.bad);
+  const cost = paints ? s.good.reduce((n, t) => n + TERRAIN[surface(t)].cost, 0) : s.good.length * def.cost;
+  return { ok: true, cost, ...s.rest, build: ed => {
     const drowned: Prop[] = [];
     for (const t of s.good) {
-      setByte(ed, w.terrain, t, code); ed.touched.ground.add(t);
+      const soil = surface(t), def = TERRAIN[soil];
+      setByte(ed, w.terrain, t, terrainIndex(soil)); ed.touched.ground.add(t);
       for (const p of c.d.propsAt.get(t) ?? []) { const needs = PROPS[p.def].needs ?? 'land'; if (needs === (def.water ? 'land' : 'water')) drowned.push(p); }
     }
     takeProps(c, ed, drowned);

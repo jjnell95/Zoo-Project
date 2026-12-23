@@ -8,7 +8,7 @@ import { autoName, PLAIN } from './exhibit-names.ts';
 export type Voice = 'child' | 'parent' | 'senior' | 'couple' | 'solo';
 export type Tone = -1 | 0 | 1;
 /** What a remark is about. Whatever is set here can be named in the text. */
-export interface About { species?: SpeciesId; exhibit?: number; building?: BuildingId; price?: number; n?: number; staff?: string; gripe?: string }
+export interface About { animal?: number; species?: SpeciesId; exhibit?: number; building?: BuildingId; price?: number; n?: number; staff?: string; gripe?: string }
 interface CauseDef { tone: Tone; sum: string; gripe?: string; any: string[]; child?: string[]; parent?: string[]; senior?: string[]; couple?: string[]; solo?: string[] }
 
 /* Tokens: {plural} {species} {a} (a or an, with the species), {cub} the word for its young, {place} an exhibit's name, {shop} a building,
@@ -54,6 +54,8 @@ export const CAUSES = {
   line: { tone: -1, sum: 'The line at the {shop} is too long', gripe: 'the long line at the {shop}', any: ['The line at the {shop} is so long!', 'This line is not moving. Let us go.'], child: ['Are we there yet? Are we there yet?'], parent: ['We gave up on the {shop}. The line was endless.'], senior: ['I am too old to wait in a line like this.'], couple: ['One more {shop} would really help.'] },
   pricey: { tone: -1, sum: 'The {shop} is too expensive', gripe: 'the prices at the {shop}', any: ['{Price} at the {shop}? No way!', 'The {shop} costs too much.'], child: ['Dad says {price} is crazy. Mom says it is really crazy.'], parent: ['{Price} each, times all of us? No, thank you!'], senior: ['{Price}! In my day that bought lunch for the whole family.'], couple: ['At {price} we would rather stay hungry.'] },
   bargain: { tone: 1, sum: 'Great prices at the {shop}', any: ['Only {price} at the {shop}? What a deal!', 'The {shop} is so cheap! Let us get two.'], parent: ['At {price}, everybody gets one!'], senior: ['{Price} at the {shop}. Now that is a fair price.'] },
+  seated: { tone: 1, sum: 'Found a picnic table for lunch', any: ['We got a table! Pass the napkins.', 'We can sit down and watch the zoo go by.'], child: ['Save me a seat next to you!'], parent: ['A place to set down all this food at last.'] },
+  standing: { tone: -1, sum: 'Nowhere to sit with a meal', gripe: 'eating on our feet', any: ['I wish there was a picnic table near the food.', 'It is hard to eat lunch standing up.'], child: ['Oh no! Ketchup on my shirt!'], parent: ['A free table would make lunch much easier.'] },
   meal: { tone: 1, sum: 'Enjoyed the {shop}', any: ['Yum! That was delicious!', 'The {shop} was just what we needed.'], child: ['I ate the whole thing! All by myself!'], parent: ['Everybody is full and happy again. Thank you, {shop}!'], senior: ['That was tasty. I might go back for another.'], couple: ['We were going to share one. We did not share.'] },
   drink: { tone: 1, sum: 'Got a cold drink at the {shop}', any: ['Ahh! That is much better.', 'A cold drink on a hot day. Perfect!'], child: ['I got the blue kind, and now my tongue is blue!'], senior: ['Nothing beats a nice cold drink.'] },
   water: { tone: 1, sum: 'Happy with the drinking fountains', any: ['A drinking fountain! Just in time.'], child: ['The drinking fountain squirted me in the face! Again!'], parent: ['Free water! Drink up, kids.'] },

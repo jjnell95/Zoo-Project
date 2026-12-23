@@ -4,7 +4,7 @@ import './title.css';
 import './park.css';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
 import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim } from '../core/types.ts';
-import type { App, Category, Client, PortraitKind } from './app.ts';
+import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
@@ -93,7 +93,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     book: (t, a) => { hud.closePop(); if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(),
     dock: (c, item, liked) => { if (c) { books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
     list: (id, f) => { hud.closePop(); if (id) { books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
-    client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit, heard: id => hud.heard(id),
+    client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: () => dialogs.postcard(), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
@@ -210,6 +210,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     KeyB: 'barriers', KeyL: 'animals', KeyH: 'buildings', KeyN: 'staff',
     KeyT: 'ground', KeyJ: 'plants', KeyY: 'paths', KeyU: 'ocean', KeyI: 'dinos',
   };
+  const ROSTERS: Record<string, ListId> = { KeyA: 'animals', KeyG: 'guests', KeyE: 'exhibits', KeyS: 'staff' };
   const MOVE: Record<string, string> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' };
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches('input:not([type=checkbox]):not([type=range]),textarea,select') || t.isContentEditable);
   addEventListener('keydown', e => {
@@ -219,6 +220,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); app.tools.undo(); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) app.saveDialog('save'); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.shiftKey && (ROSTERS[e.code] || e.code === 'KeyZ')) {
+      e.preventDefault(); if (e.repeat) return;
+      const list = ROSTERS[e.code];
+      if (list) app.list(lists.current() === list ? null : list);
+      else app.book(books.current() === 'zoo' ? null : 'zoo');
+      app.sfx('click'); return;
+    }
     if (!onButton && app.tools.tool) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : e.key === 'Enter' && !e.repeat && app.tools.press()) { e.preventDefault(); return; } }
     const m = MOVE[e.code]; if (m && !(onButton && e.code.startsWith('Arrow'))) { keys.add(m); if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
     // Space pauses when it comes up, unless it was held down to drag the view.

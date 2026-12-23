@@ -302,3 +302,24 @@ button.soil-row .ic { color: #764521; }
 .supply-row button:hover, button.soil-row:hover, .companion:hover { background: #ffde89; border-color: #906429; }
 .target-paint { padding-left: .35rem; font-size: .86rem; color: var(--deep); }
 .target-paint .btn { margin-left: auto; flex: none; }
+
+/* Field notes link a thought to the party and the animal it was about. */
+.inspect[data-kind=animal] .tab { padding-inline: .15rem; font-size: .895rem; }
+.inspect .meter-v { min-width: 1.65rem; text-align: end; font-variant-numeric: tabular-nums; }
+.quote { overflow-wrap: anywhere; }
+.quote p { margin: 0; }
+.speakers { display: flex; flex-wrap: wrap; align-items: center; gap: .12rem .45rem; margin-top: .25rem; color: #674e31; font-size: .85rem; }
+.speaker { display: inline-flex; gap: .2rem; align-items: center; text-align: left; min-height: 1.5rem; min-width: 0; font-weight: 680; color: var(--deep); }
+.speaker .ic { width: .93rem; height: .93rem; flex: none; }
+.speaker span { text-decoration: underline; text-underline-offset: .13rem; }
+.speaker:hover { color: #ad421c; }
+.quote-date { margin-left: auto; }
+
+
+.paint-bill { display: flex; flex: 1 0 100%; align-items: center; gap: .24rem; min-width: 0; }
+.paint-bill .btn { flex: 1; padding-inline: .25rem; font-size: .9rem; }
+.paint-bill .ib { flex-shrink: 0; }
+
+.roster-search { display: flex; gap: .375rem; flex: none; align-items: center; margin: 0 .125rem .375rem; }
+.roster-search input { flex: 1; min-width: 0; padding: .2rem .35rem; }
+.roster-more { margin-block: .4rem; width: 100%; }

@@ -5,14 +5,14 @@ const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exh
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   entrance: b('entrance', 'Front gate', 'entrance', 0, 0, 3, 1, 2.6, 8, 'Every guest comes in here.'),
   // food, drink, comfort
-  snack_kiosk: b('snack_kiosk', 'Hot dog stand', 'food', 480, 14, 1, 1, 1.45, 2, 'Hot dogs with mustard. Hungry guests love it, and then they want a drink.', stall(3, 24, 0.35, 0.7, { hunger: 55, thirst: -10, mood: 3 })),
+  snack_kiosk: b('snack_kiosk', 'Hot dog stand', 'food', 480, 14, 1, 1, 1.45, 2, 'Hot dogs with mustard. Hungry guests love it, and then they want a drink.', stall(3, 24, 0.35, 0.7, { hunger: 55, thirst: -10, mood: 3 }, { dining: 'takeout' })),
   soda_fountain: b('soda_fountain', 'Drink stand', 'drink', 420, 12, 1, 1, 1.8, 2, 'Ice-cold drinks for thirsty guests.', stall(3, 16, 0.2, 0.8, { thirst: 65, bladder: -14, mood: 3 })),
   popcorn_cart: b('popcorn_cart', 'Popcorn cart', 'food', 280, 9, 1, 1, 1.4, 3, 'Warm, buttery and easy to carry. A small snack.', stall(2, 12, 0.25, 0.75, { hunger: 26, thirst: -12, mood: 6 })),
   ice_cream_cart: b('ice_cream_cart', 'Ice cream stand', 'food', 360, 12, 1, 1, 1.95, 3, 'Sells like crazy in summer and hardly at all in winter.', stall(2, 14, 0.25, 0.7, { hunger: 22, thirst: 8, mood: 9 }, { research: 'menus' })),
-  cafeteria: b('cafeteria', 'Burger restaurant', 'food', 2600, 80, 3, 2, 2.2, 5, 'Burgers, fries and a place to sit down. Feeds a whole crowd at once.', stall(14, 60, 0.95, 0.55, { hunger: 90, thirst: 55, energy: 35, bladder: -12, mood: 5 }, { research: 'menus' })),
+  cafeteria: b('cafeteria', 'Burger restaurant', 'food', 2600, 80, 3, 2, 2.2, 5, 'Burgers, fries and a place to sit down. Feeds a whole crowd at once.', stall(14, 60, 0.95, 0.55, { hunger: 90, thirst: 55, energy: 35, bladder: -12, mood: 5 }, { dining: 'restaurant', research: 'menus' })),
   restroom: b('restroom', 'Restroom', 'restroom', 520, 16, 2, 1, 1.85, 0, 'Every zoo needs one. Put it close to the food.', { needsPath: true, capacity: 6, serveTicks: 14, relief: { bladder: 100, mood: 2 } }),
   first_aid: b('first_aid', 'First aid station', 'firstaid', 600, 30, 1, 1, 1.5, 0, 'Bandages and a cool drink. Makes tired or frightened guests feel better.', { needsPath: true, capacity: 2, serveTicks: 24, relief: { energy: 40, mood: 14 } }),
-  picnic_table: b('picnic_table', 'Picnic table', 'rest', 60, 2, 1, 1, 1.05, 2, 'A shady table where a family can sit and rest.', { needsPath: true, capacity: 2, serveTicks: 44, relief: { energy: 55, mood: 5 } }),
+  picnic_table: b('picnic_table', 'Picnic table', 'rest', 60, 2, 1, 1, 1.05, 2, 'Guests look for a free table near a food stand. Put a trash can beside the path.', { dining: 'table', needsPath: true, capacity: 2, serveTicks: 44, relief: { energy: 55, mood: 5 } }),
   gift_shop: b('gift_shop', 'Gift shop', 'shop', 1500, 45, 2, 2, 1.95, 4, 'Plush animals, T-shirts and postcards. Happy guests buy more.', stall(6, 30, 0.85, 0.65, { mood: 5 }, { research: 'souvenirs' })),
   balloon_cart: b('balloon_cart', 'Balloon cart', 'shop', 260, 8, 1, 1, 1.35, 4, 'Every kid wants a balloon.', stall(2, 10, 0.15, 0.75, { mood: 7 }, { research: 'souvenirs' })),
   // walk-in houses, shows and rides
@@ -46,8 +46,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   butterfly_dome: b('butterfly_dome', 'Butterfly garden', 'house', 2900, 76, 3, 3, 2.22, 14, 'Warm glass gardens where butterflies flutter from flower to flower.', stall(10, 57, 0.35, 0.8, { learning: 20, mood: 13, energy: 8 }, { research: 'interpretation' })),
   touch_pool: b('touch_pool', 'Tide pool', 'teach', 1400, 39, 2, 2, 1.2, 7, 'Get close to sea stars, urchins and anemones. A free stop for curious guests.', { needsPath: true, capacity: 4, serveTicks: 34, relief: { learning: 23, mood: 9 }, research: 'saltwater' }),
   // Food, drinks and souvenirs
-  rainforest_cafe: b('rainforest_cafe', 'Rainforest cafe', 'food', 3100, 92, 3, 2, 2.16, 9, 'Fresh fruit, big rice bowls and cold juice under a shady thatched roof.', stall(12, 56, 1.05, 0.62, { hunger: 85, thirst: 68, energy: 36, bladder: -8, mood: 9 }, { research: 'menus' })),
-  pizza_stand: b('pizza_stand', 'Pizza stand', 'food', 590, 18, 1, 1, 1.63, 4, 'Big hot slices. Quick to serve, with enough cheese to keep a family going.', stall(4, 20, 0.45, 0.65, { hunger: 65, thirst: -13, mood: 5 }, { research: 'menus' })),
+  rainforest_cafe: b('rainforest_cafe', 'Rainforest cafe', 'food', 3100, 92, 3, 2, 2.16, 9, 'Fresh fruit, big rice bowls and cold juice under a shady thatched roof.', stall(12, 56, 1.05, 0.62, { hunger: 85, thirst: 68, energy: 36, bladder: -8, mood: 9 }, { dining: 'restaurant', research: 'menus' })),
+  pizza_stand: b('pizza_stand', 'Pizza stand', 'food', 590, 18, 1, 1, 1.63, 4, 'Big hot slices. Quick to serve, with enough cheese to keep a family going.', stall(4, 20, 0.45, 0.65, { hunger: 65, thirst: -13, mood: 5 }, { dining: 'takeout', research: 'menus' })),
   pretzel_cart: b('pretzel_cart', 'Pretzel cart', 'food', 310, 9, 1, 1, 1.5, 3, 'Warm salted pretzels make guests thirsty. Try putting a drink stand nearby.', stall(2, 13, 0.2, 0.75, { hunger: 33, thirst: -15, mood: 5 })),
   lemonade: b('lemonade', 'Lemonade stand', 'drink', 380, 12, 1, 1, 1.58, 4, 'Fresh lemonade over crushed ice. Extra popular in summer.', stall(3, 13, 0.25, 0.78, { thirst: 73, bladder: -10, mood: 6 })),
   coffee: b('coffee', 'Coffee cart', 'drink', 460, 15, 1, 1, 1.61, 3, 'Hot cocoa and coffee for chilly days. Gives tired guests a boost.', stall(3, 17, 0.3, 0.82, { thirst: 42, energy: 30, bladder: -14, mood: 5 }, { research: 'menus' })),

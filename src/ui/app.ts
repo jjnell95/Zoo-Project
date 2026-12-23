@@ -50,8 +50,6 @@ export interface App {
   fit(tiles: { x: number; y: number; w: number; h: number }, beside?: boolean): void;
   overlay(): OverlayId; setOverlay(o: OverlayId): void;
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
-  /** What guests have said lately while they stood at an exhibit, newest first. */
-  heard(exhibit: number): { text: string; tone: -1 | 0 | 1 }[];
   menu(): void; postcard(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
   prefsChanged(): void;
   touch(): boolean;

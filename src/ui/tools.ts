@@ -5,6 +5,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPE
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
+import { PaintPlan } from './paint-plan.ts';
 import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
@@ -23,7 +24,7 @@ export type Tool =
   | { kind: 'gate'; exhibit: number } | { kind: 'clear' };
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
-export type Brush = 1 | 2 | 3 | 5 | 'rect' | 'yard';
+export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
 export interface ToolOpts { target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
@@ -51,6 +52,9 @@ export class Tools {
   tool: Tool | null = null;
   opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
   readout: Readout = NOTHING;
+  private paint = new PaintPlan();
+  planning = false;
+  invoice = '';
   /** Set when the last pointer was a finger. */
   touch = false;
   /** The exhibit the pointer was last over, and what the mouse rests on while there is nothing in hand. */
@@ -86,6 +90,7 @@ export class Tools {
   private changed() { for (const cb of this.listeners) cb(); }
 
   set(t: Tool | null) {
+    if (t?.kind !== 'terrain') this.exitPaint();
     this.opts.target = undefined;
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
@@ -97,6 +102,7 @@ export class Tools {
   cancel(): boolean {
     if (this.stroke) { this.stroke = null; this.dirty = true; for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none'; return true; }
     if (this.pinned) { this.pinned = null; this.clearGhost(); this.changed(); return true; }
+    if (this.paint.size) { this.discardPaint(); return true; }
     if (this.tool) { this.set(null); this.app.sfx('close'); return true; }
     return false;
   }
@@ -106,15 +112,16 @@ export class Tools {
     else this.setOpts({ rot: ((o.rot + d + 4) % 4) as Rot, rotSet: true });
     this.app.sfx('click');
   }
-  setOpts(o: Partial<ToolOpts>) { this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
+  setOpts(o: Partial<ToolOpts>) { if (o.target) this.exitPaint(); this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
   /** What undo would take back, for the button's label. */
-  undoing(): string { const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
+  undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
   note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
   private done(d: Deed) { this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
   /** Take back the last piece of building. A moved building goes back in one step, though the zoo counts it as two.
    *  Animals and staff are nobody's to take back, so the first press says so, and only another one goes on to what was built before them. */
   undo(): boolean {
+    if (this.paint.size) { this.paint.undo(); this.pricePaint(); this.app.sfx('click'); return true; }
     const top = this.deeds[this.deeds.length - 1];
     if (top && 'stays' in top) { while (this.deeds.length && 'stays' in this.deeds[this.deeds.length - 1]) this.deeds.pop(); const next = this.undoing(); this.app.sfx('deny'); this.app.toast(`${top.stays} ${next ? `Press undo again to undo ${next}.` : 'There is nothing else to undo.'}`); return false; }
     const sim = this.app.sim(), here = (id: number) => !!sim.d.byId.building(id), last = this.moves[this.moves.length - 1], was = !!last && here(last.made), o = sim.undo();
@@ -146,7 +153,7 @@ export class Tools {
   press(): boolean {
     const t = this.tool; if (!t) return false; if (!this.cursor) return this.step(null);
     this.rest = null; this.look();
-    if (single(t) || this.stroke) { this.refresh(); this.commit(); this.stroke = null; } else this.begin();
+    if (single(t) || this.stroke) { this.refresh(); this.finishStroke(); this.stroke = null; } else this.begin();
     if (this.tool) this.refresh(); return true;
   }
   byKey() { return !!this.cursor; }
@@ -240,7 +247,7 @@ export class Tools {
     if (single(this.tool)) {
       if (p.type === 'touch') { this.pinned = this.pick; this.changed(); this.refresh(); }
       else this.commit();
-    } else if (this.stroke) { this.commit(); this.stroke = null; }
+    } else if (this.stroke) { this.finishStroke(); this.stroke = null; }
     if (p.type === 'touch' && !this.pinned) { this.at = null; this.clearGhost(); } else this.dirty = true;
   }
   private safePick(x: number, y: number): Pick | null { try { return this.app.game.view.pick(x, y); } catch { return null; } }
@@ -411,6 +418,39 @@ export class Tools {
     return b.x < old.x + ow && b.x + nw > old.x && b.y < old.y + od && b.y + nd > old.y;
   }
 
+  private exitPaint() { this.planning = false; this.paint.clear(); this.invoice = ''; }
+  startPaint(plan: boolean) {
+    if (!plan) this.exitPaint();
+    else this.planning = true;
+    this.pricePaint();
+  }
+  discardPaint() { this.paint.clear(); this.pricePaint(); this.app.sfx('close'); }
+  private proposal(stroke?: Extract<Command, { type: 'terrain' }>): Plan {
+    const cmd = this.paint.command(this.app.sim(), stroke);
+    if (!cmd) return { cmds: [], note: 'No change', ghost: null };
+    return { cmds: [cmd], ghost: PaintPlan.ghost(cmd), note: 'Plan · ' + plural(cmd.tiles.length, 'tile') };
+  }
+  private pricePaint() {
+    const order = this.paint.command(this.app.sim());
+    this.invoice = order ? plural(order.tiles.length, 'tile') + ' · ' + money(this.app.sim().preview(order).cost) : '';
+    this.clearGhost(); this.dirty = true; this.changed();
+  }
+  private finishStroke() {
+    if (!this.planning) { this.commit(); return; }
+    const stroke = this.plan?.cmds[0];
+    if (stroke?.type !== 'terrain') return;
+    // A blocked stroke leaves earlier work in place. Painting back the
+    // original material may remove the entire pending order.
+    if (this.readout.bad) { this.app.sfx('deny'); this.app.toast(this.readout.bad, 'bad'); return; }
+    this.paint.add(this.app.sim(), stroke);
+    this.pricePaint(); this.app.sfx('click');
+  }
+  applyPaint() {
+    if (!this.planning || !this.paint.size || this.tool?.kind !== 'terrain') return;
+    this.plan = this.proposal();
+    if (this.commit()) { this.paint.clear(); this.pricePaint(); }
+  }
+
   private refresh() {
     this.dirty = false; this.stale = 0;
     if (!this.tool || !this.app.playing()) return;
@@ -418,9 +458,10 @@ export class Tools {
     if (!this.pinned) this.look();
     const p = this.pinned ?? this.pick; if (!p) return this.clearGhost();
     if (this.stroke && !this.pinned) this.extend();
-    const plan = this.plan = this.planFor(p); if (!plan) return this.clearGhost();
+    const raw = this.plan = this.planFor(p); if (!raw) return this.clearGhost();
+    const next = raw.cmds[0], plan = this.planning && next?.type === 'terrain' ? this.proposal(next) : raw;
     const out = plan.cmds.length ? this.judge(plan) : { ok: false, cost: 0 } as Outcome, g = plan.ghost;
-    if (!out.ok && this.settled(out)) {                      // nothing to do here, which is no mistake of the player's
+    if (!out.ok && !this.planning && this.settled(out)) {                      // nothing to do here, which is no mistake of the player's
       if (g?.kind === 'tiles' || g?.kind === 'edges') g.bad = []; if (g?.kind === 'tiles') g.color = '#FFFFFF';
       this.app.game.view.setGhost(g); this.readout = { ...NOTHING, note: out.reason ?? plan.note }; return this.drawTag();
     }
@@ -430,7 +471,7 @@ export class Tools {
     this.readout = { cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
     this.drawTag();
   }
-  private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(null); }
+  private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(this.paint.size ? this.proposal().ghost : null); }
 
   commit(): boolean {
     const plan = this.plan, t = this.tool; if (!plan || !t || !plan.cmds.length) return false;
@@ -448,7 +489,7 @@ export class Tools {
       this.moves.push({ gone: old.id!, made: id });
     }
     const built = plan.cmds[0].type === 'habitat';
-    if (done) this.done(built ? { undo: 'the habitat' } : this.deedOf(t, t.kind === 'animal' ? last.created?.length ?? done : done));
+    if (done) this.done(built ? { undo: 'the habitat' } : this.planning ? { undo: 'the terrain plan' } : this.deedOf(t, t.kind === 'animal' ? last.created?.length ?? done : done));
     if (last.ok && built && t.kind === 'animal') {
       this.opts.habitat = false;
       const sp = SPECIES[t.id], group = sp.groupMin === 1 ? 'one' : 'at least ' + sp.groupMin;

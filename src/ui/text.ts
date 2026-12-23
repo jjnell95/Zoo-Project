@@ -57,6 +57,7 @@ export const STATUS: Record<Status, string> = { LC: 'Doing fine', NT: 'Near thre
 export const DIET: Record<Diet, string> = { grazer: 'Grass', browser: 'Leaves', omnivore: 'A bit of everything', carnivore: 'Meat', piscivore: 'Fish', insectivore: 'Insects', filter: 'Tiny shrimp and plankton' };
 export const BIOME: Record<Biome, string> = { savanna: 'Savanna', rainforest: 'Rainforest', temperate: 'Forest', prairie: 'Grassland', boreal: 'Northern forest', alpine: 'Mountains', desert: 'Desert', wetland: 'Wetland', polar: 'Polar', coast: 'Coast', reef: 'Coral reef', mesozoic: 'Prehistoric', garden: 'Garden' };
 export const TRACK: Record<Track, string> = { husbandry: 'Animals', design: 'Exhibits', hospitality: 'Guests', marine: 'Ocean', deeptime: 'Dinosaurs' };
+export const NEED_FILTER = { hunger: 'hungry', thirst: 'thirsty', energy: 'tired', bladder: 'restroom' } as const;
 export const ROLE: Record<StaffRole, { name: string; blurb: string; does: string }> = {
   keeper: { name: 'Zookeeper', blurb: 'Feeds the animals and cleans their exhibits. Every zoo needs one.', does: 'Feeds animals, cleans exhibits' },
   aquarist: { name: 'Marine specialist', blurb: 'A zookeeper for the tanks. Feeds ocean animals and keeps the water clear.', does: 'Feeds ocean animals, cleans the water' },

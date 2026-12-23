@@ -72,6 +72,7 @@ export interface BuildingDef extends Unlockable {
   onPath?: boolean;               // furniture that sits on a path tile without blocking it (bench, bin, lamp, drinking fountain)
   needsPath?: boolean;            // front (entrance side) must touch a path to work
   capacity?: number;              // guests served at once, or animals sheltered (in space units)
+  dining?: 'table' | 'takeout' | 'restaurant';   // seats for food bought elsewhere, takeaway meal, or on-site seating
   serveTicks?: number;            // time a guest group spends
   price?: number;                 // default price per guest
   margin?: number;                // share of price that is profit, 0..1
@@ -173,7 +174,13 @@ export interface Building {
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
 }
 
+/** A remark stays attached to what was actually seen, even after the party leaves. */
+export interface GuestComment {
+  tick: number; guest: number; animal: number; exhibit: number;
+  name: string; text: string; tone: -1 | 0 | 1;
+}
 export interface Exhibit {
+  comments?: GuestComment[];
   id: number; name: string; tiles: number[];       // tile indices
   gate: number;                                    // edge id of the service gate, -1 if none
   gateManual: boolean;
@@ -189,6 +196,8 @@ export interface Exhibit {
 
 export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
 export interface Animal {
+  comments?: GuestComment[];
+  ateAt?: number; sleptAt?: number;
   id: number; species: SpeciesId; name: string; sex: 'm' | 'f';
   born: number;                                    // tick of birth
   sire: number; dam: number;                       // 0 = founder
@@ -214,6 +223,7 @@ export interface Animal {
 export type GuestKind = 'adult' | 'child' | 'senior';
 export interface GuestMember { kind: GuestKind; look: number }  // look: seed for colours
 export interface GuestGroup {
+  comments?: GuestComment[];
   id: number; name: string; members: GuestMember[];
   x: number; y: number; px: number; py: number; heading: number;
   state: 'arrive' | 'walk' | 'view' | 'use' | 'rest' | 'wander' | 'flee' | 'leave';
@@ -242,7 +252,8 @@ export type LedgerKey = 'admissions' | 'food' | 'shops' | 'rides' | 'donations' 
 export type Ledger = Partial<Record<LedgerKey, number>>;   // income positive, costs negative
 export interface MonthStat { month: number; explorerBadges?: number; money: number; guests: number; rating: number; animalHappiness: number; guestHappiness: number; composure: number; income: number; expense: number; ledger: Ledger; births: number; deaths: number }
 
-export interface Message { id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
+export type GuestNeed = 'hunger' | 'thirst' | 'bladder' | 'energy';
+export interface Message { need?: GuestNeed; id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
 export type Ref = { type: 'animal' | 'exhibit' | 'building' | 'guest' | 'staff'; id: number };
 
 /** Something the post brought: an offer, or a dated request, that the player may take or leave. Never required to win. */
@@ -289,7 +300,7 @@ export interface HabitatCommand {
 }
 export type Command =
   | HabitatCommand
-  | { type: 'terrain'; tiles: number[]; terrain: TerrainId }
+  | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' ; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null }
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
@@ -367,7 +378,7 @@ export interface Sim {
   emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]): void;
   /** Book money. Positive = income. Emits 'money'. */
   book(key: LedgerKey, amount: number, x?: number, y?: number): void;
-  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref): void;
+  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref, need?: GuestNeed): void;
   id(): number;                                       // next entity id
 }
 
@@ -382,7 +393,7 @@ export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: numb
 export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[] }
-  | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string }
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string; colors?: string[] }
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId }[]; ok: boolean }

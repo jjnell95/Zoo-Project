@@ -374,6 +374,8 @@ function nextToWater(s: Sim, t: number): { x: number; y: number } | null {
 /** What a tick of each act does to energy and interest. */
 export function live(s: Sim, a: Animal, sheltered: boolean): void {
   const act = a.act;
+  if (act === 'eat') a.ateAt = s.state.tick;
+  if (act === 'sleep') a.sleptAt = s.state.tick;
   a.energy = clamp(a.energy + (act === 'sleep' ? (sheltered ? 0.26 : 0.17) : act === 'sit' || act === 'groom' ? 0.05 : act === 'hide' ? 0.03 : act === 'run' || act === 'play' ? -0.12 : act === 'pace' ? -0.09 : -0.045), 0, 100);
   a.stimulation = clamp(a.stimulation + (act === 'enrich' ? 0.32 : act === 'play' ? 0.2 : act === 'roll' || act === 'groom' ? 0.1 : act === 'court' || act === 'social' || act === 'roar' || act === 'rear' ? 0.08 : act === 'eat' || act === 'swim' ? 0.012 : act === 'pace' ? -0.03 : 0), 0, 100);
 }

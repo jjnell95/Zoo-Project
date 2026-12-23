@@ -204,7 +204,13 @@ export class Marks {
       this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
     } else if (g.kind === 'tiles') {
       const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
-      for (const i of all) { const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i); this.patch(w, x, y, b ? NO : c, b ? 0.62 : 0.5, 0.03); }
+      const palette = new Map<string, ReturnType<typeof rgb>>();
+      let k = 0;
+      for (const i of all) {
+        const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i), paint = g.colors?.[k++];
+        if (paint && !palette.has(paint)) palette.set(paint, rgb(paint));
+        this.patch(w, x, y, b ? NO : paint ? palette.get(paint)! : c, b ? 0.62 : paint ? 0.83 : 0.5, 0.03);
+      }
       this.outline(w, has, all, line, CHALK, 0.95);
     } else if (g.kind === 'edges') {
       const bad = new Set(g.bad ?? []), one = g.edges.length === 1;
