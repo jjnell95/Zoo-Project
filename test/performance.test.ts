@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { dice, land } from './core-util.ts';
 import { derive, smoothScenery } from '../src/sim/derive.ts';
 import { Culler } from '../src/render/view-batch.ts';
+import { FrameDemand } from '../src/render/view-pace.ts';
 import { Rig } from '../src/render/view-camera.ts';
 
 test('scenery after an isolated edit, a brush or scattered changes matches a full rebuild down to the map edges', () => {
@@ -35,4 +36,38 @@ test('shifting, zooming and turning the camera keeps the entire visible rectangl
       }
     }
   }
+});
+
+test('a paused view sleeps after settling and wakes on an edit, input or playing', () => {
+  const demand = new FrameDemand(), sim = land();
+  const take = (active = false) => demand.take(1 / 60, true, sim.edits, active);
+  for (let i = 0; i < 60; i++) take();
+  assert.equal(take(), false);
+  assert.equal(take(true), true);
+  for (let i = 0; i < 60; i++) take();
+  assert.equal(take(), false);
+  const cmd = { type: 'terrain', tiles: [20 * sim.state.world.w + 20], terrain: 'saltpan' } as const;
+  const paint = { ...cmd, tiles: [...cmd.tiles] };
+  assert.ok(sim.preview(paint).ok);
+  assert.equal(take(), false);
+  assert.ok(sim.apply(paint).ok);
+  assert.ok(take());
+  for (let i = 0; i < 60; i++) take();
+  assert.equal(take(), false);
+  assert.ok(sim.undo().ok);
+  assert.ok(take());
+  for (let i = 0; i < 60; i++) take();
+  demand.wake();
+  assert.ok(take());
+  for (let i = 0; i < 60; i++) assert.ok(demand.take(1 / 60, false, sim.edits, false));
+});
+
+test('a paused camera can finish following, even when a guest stands at the map edge', () => {
+  const rig = new Rig(40, 40, 0);
+  rig.place(20, 20, 24);
+  rig.follow({ x: 40, y: 0, up: 3 });
+  assert.ok(rig.settling);
+  for (let i = 0; i < 150; i++) rig.update(1 / 60);
+  assert.equal(rig.settling, false);
+  assert.ok(rig.moving);
 });

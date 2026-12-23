@@ -100,10 +100,11 @@ export class SimCore implements Sim {
 
   constructor(public state: GameState, public scenario: ScenarioDef, private engine: Engine) { this.d = derive(state); }
 
+  edits = 0;
   step(): void { this.engine.step(this); }
-  apply(cmd: Command): Outcome { return this.engine.apply(this, cmd); }
+  apply(cmd: Command): Outcome { const r = this.engine.apply(this, cmd); if (r.ok) this.edits++; return r; }
   preview(cmd: Command): Outcome { return this.engine.preview(this, cmd); }
-  undo(): Outcome { return this.engine.undo(this); }
+  undo(): Outcome { const r = this.engine.undo(this); if (r.ok) this.edits++; return r; }
   canUndo(): boolean { return this.undos.length > 0; }
 
   hasResearch(node: string): boolean {

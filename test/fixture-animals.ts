@@ -7,6 +7,7 @@ import { tickAnimals, animalMonth } from '../src/sim/animals.ts';
 import { tickExposure } from '../src/sim/exposure.ts';
 
 export class Bench implements Sim {
+  readonly edits = 0;
   state: GameState; d: Sim['d']; scenario = SANDBOX; log: string[] = []; events: { k: string; e: unknown }[] = [];
   private on_ = new Map<string, ((e: never) => void)[]>();
   constructor(w = 40, h = 40, seed = 7, month = 3) {

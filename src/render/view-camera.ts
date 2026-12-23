@@ -25,7 +25,11 @@ export class Rig {
 
   resize(width: number, height: number): void { this.width = Math.max(1, width); this.height = Math.max(1, height); this.apply(); }
   get aspect() { return this.width / this.height; }
-  get moving() { return !!this.spin || !!this.glide || Math.abs(this.goalSpan - this.span) > 1e-3 || !!this.chase; }
+  get settling() {
+    return !!this.spin || !!this.glide || Math.abs(this.goalSpan - this.span) > 1e-3 ||
+      !!this.chase && (Math.abs(clamp(this.chase.x, 0, this.w) - this.x) > 1e-3 || Math.abs(clamp(this.chase.y, 0, this.h) - this.y) > 1e-3);
+  }
+  get moving() { return this.settling || !!this.chase; }
   get spinning() { return !!this.spin; }
   /** Yaw for a quarter turn. At rot 0 the eye stands south-west of the model and looks north-east. */
   private yawOf(rot: number) { return Math.PI * 0.75 - rot * Math.PI / 2; }

@@ -56,6 +56,7 @@ export class Faces {
     this.geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); this.buf = new THREE.InstancedInterleavedBuffer(this.data, STRIDE); this.buf.setUsage(THREE.DynamicDrawUsage); this.geo.setAttribute('aAt', new THREE.InterleavedBufferAttribute(this.buf, 4, 0)); this.geo.setAttribute('aLook', new THREE.InterleavedBufferAttribute(this.buf, 4, 4));
     this.mat = new THREE.ShaderMaterial({ uniforms: { uPixels: { value: new THREE.Vector2(1, 1) } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthTest: false, depthWrite: false, toneMapped: false }); this.mesh = new THREE.Mesh(this.geo, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 50; this.mesh.visible = false; scene.add(this.mesh);
   }
+  get active() { return !!this.live.length; }
   get bubbles() { return this.mesh; }
   /** Something was put into their exhibit, or taken out of it. A new face takes the place of the old one. */
   react(e: SimEvents['reaction']): void {

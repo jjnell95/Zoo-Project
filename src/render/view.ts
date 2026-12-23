@@ -22,7 +22,7 @@ import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
 import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
-import { Pace, sharpness, type Step } from './view-pace.ts';
+import { FrameDemand, Pace, sharpness, type Step } from './view-pace.ts';
 import { Studio } from './view-portrait.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
@@ -126,7 +126,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
   let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
-  const resize = () => { width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
+  const demand = new FrameDemand();
+  const resize = () => { demand.wake(); width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
   /** Start again from what this device should manage, or put into effect a change of pace. */
   const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.at = pace.steps.length - 1; suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
   const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
@@ -164,10 +165,17 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
     },
-    frame(dt, alpha) {
+    frame(dt, alpha, paused = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
+      if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active)) {
+        // Simplifying models can outlast the glide to a large park. These
+        // copies make future frames cheaper, but the current one is complete.
+        if (wanted()) carve(4);
+        spent = 0;
+        return;
+      }
       if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
       stage.frame(step, alpha, ghost, chase); draw(step); spent = (performance.now() - start) / 1000; watch(start);
     },
@@ -185,16 +193,16 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }
       return { tile: on ? { x: tx, y: ty } : null, fx, fy, edge: nearestEdge(w, fx, fy), ref };
     },
-    pan(dx, dy) { chase = null; stage?.rig.pan(dx, dy); },
-    zoomBy(f, cx, cy) { if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
-    rotate(d) { stage?.rig.rotate(d); },
-    focus(x, y, zoom) { chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
-    follow(ref) { chase = ref; if (!ref) stage?.rig.follow(null); },
-    setGhost(g) { ghost = g; stage?.marks.setGhost(g); },
-    setOverlay(o) { overlay = o; stage?.marks.setOverlay(o); },
-    select(ref) { if (stage) stage.marks.selected = ref; },
-    cutaway(on) { if (stage) stage.cutaway = on; },
-    showGrid(on) { grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
+    pan(dx, dy) { demand.wake(); chase = null; stage?.rig.pan(dx, dy); },
+    zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
+    rotate(d) { demand.wake(); stage?.rig.rotate(d); },
+    focus(x, y, zoom) { demand.wake(); chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
+    follow(ref) { demand.wake(); chase = ref; if (!ref) stage?.rig.follow(null); },
+    setGhost(g) { if (g !== ghost) demand.wake(); ghost = g; stage?.marks.setGhost(g); },
+    setOverlay(o) { demand.wake(); overlay = o; stage?.marks.setOverlay(o); },
+    select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
+    cutaway(on) { demand.wake(); if (stage) stage.cutaway = on; },
+    showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
@@ -216,6 +224,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         g.drawImage(canvas, 0, 0, c.width, c.height);
         return c.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
       } finally {
+        demand.wake();
         guides.forEach((o, i) => { o.visible = visible[i]; });
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }

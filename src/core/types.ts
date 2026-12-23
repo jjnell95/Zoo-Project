@@ -364,6 +364,8 @@ export interface Derived {
 }
 
 export interface Sim {
+  /** Successful commands and undos since load, independent of the simulation clock. */
+  readonly edits: number;
   state: GameState; d: Derived; scenario: ScenarioDef;
   step(): void;                                       // advance one tick
   apply(cmd: Command): Outcome;
@@ -401,7 +403,7 @@ export type Ghost =
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
 export interface View {
   setSim(sim: Sim): void;
-  frame(dt: number, alpha: number): void;             // dt real seconds, alpha 0..1 between last two ticks
+  frame(dt: number, alpha: number, paused?: boolean): void;             // dt real seconds, alpha 0..1 between last two ticks
   resize(): void;
   pick(clientX: number, clientY: number): Pick;
   pan(dxPx: number, dyPx: number): void; zoomBy(factor: number, clientX?: number, clientY?: number): void; rotate(dir: 1 | -1): void;
