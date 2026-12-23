@@ -68,6 +68,12 @@ export const PROP_IDS = [
   'sponge','plate_coral','anemone','arch_rock','slate','amethyst','obsidian',
   // garden, for guests
   'flower_bed','flower_bed_red','flower_bed_yellow','flower_bed_purple','clipped_hedge','topiary','elephant_topiary','giraffe_topiary',
+  'banyan', 'stone_pine', 'quiver_tree', 'wattle',
+  'bald_cypress', 'coconut', 'snow_gum', 'wollemi',
+  'torch_aloe', 'azalea', 'opuntia', 'heather',
+  'cottongrass', 'pampas', 'iris', 'rafflesia',
+  'victoria_lily', 'black_coral', 'giant_clam', 'dulse',
+  'spire', 'geode', 'erratic', 'ammonite',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

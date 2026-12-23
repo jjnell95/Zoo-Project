@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bench } from './fixture-animals.ts';
 import type { BuildingId, PropId, SpeciesId, TerrainId } from '../src/core/types.ts';
-import { BUILDINGS, PROP_IDS, PROPS, SPECIES } from '../src/content/index.ts';
+import { BUILDINGS, PROP_IDS, PROPS, SPECIES, SPECIES_IDS } from '../src/content/index.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
-import { forecast, likedToys, shelterUnits, suitability } from '../src/sim/suitability.ts';
+import { forecast, idealLeaf, leafOf, likedToys, shelterUnits, suitability } from '../src/sim/suitability.ts';
 
 /** Build what the card asks for: right size, right ground, right planting, somewhere to sleep, three things to do. */
 function ideal(id: SpeciesId, b = new Bench(60, 60)) {
@@ -18,7 +18,7 @@ function ideal(id: SpeciesId, b = new Bench(60, 60)) {
   const plants = PROP_IDS.filter(p => PROPS[p].kind !== 'rock' && PROPS[p].kind !== 'garden' && PROPS[p].biomes.includes(biome) && (PROPS[p].needs === 'tank') === tank && PROPS[p].needs !== 'water').sort((p, q) => PROPS[q].cover - PROPS[p].cover);
   const rock = PROP_IDS.find(p => PROPS[p].kind === 'rock' && PROPS[p].biomes.includes(biome)) ?? 'boulder';
   let i = 0;
-  if (plants.length) for (let c = 0; c < sp.foliage * ex.tiles.length - 0.1; i++) { const p: PropId = plants[i % Math.min(2, plants.length)]; b.prop(p, ...place(i)); c += PROPS[p].cover; }
+  if (plants.length) for (let c = 0; c < idealLeaf(sp) * ex.tiles.length - 0.1; i++) { const p: PropId = plants[i % Math.min(2, plants.length)]; b.prop(p, ...place(i)); c += leafOf(PROPS[p]); }
   for (let r = 0; r < Math.round(sp.rocks * ex.tiles.length / 10); r += PROPS[rock].size) b.prop(rock, ...place(i++));
   for (let r = 0; r < sp.relief; r++) b.state.world.heights[(8) * 61 + 8] = 2 + Math.ceil(sp.relief);
   const roof = (['lean_to', 'rock_den', 'heated_house', 'nest_platform', 'great_barn'] as BuildingId[]).filter(k => sp.shelter.includes(BUILDINGS[k].shelter!)).sort((p, q) => BUILDINGS[q].capacity! - BUILDINGS[p].capacity!)[0];
@@ -29,8 +29,7 @@ function ideal(id: SpeciesId, b = new Bench(60, 60)) {
   for (let k = 0; k < n; k++) spawnAnimal(b, id, k % 3 ? 'f' : 'm', ...place(k * 3 + 1));
   return { b, ex, a: b.state.animals[0] };
 }
-const VARIED: SpeciesId[] = ['zebra', 'giraffe', 'lion', 'elephant', 'okapi', 'red_panda', 'snow_leopard', 'penguin', 'kangaroo', 'gray_wolf', 'gorilla', 'flamingo', 'capybara', 'giant_tortoise', 'polar_bear', 'dolphin', 'beluga', 'octopus', 'reef_shark', 'sea_otter', 'triceratops', 'diplodocus', 'dodo', 'thylacine'];
-for (const id of VARIED) test(`an ideal exhibit for ${id} scores above 90`, () => {
+for (const id of SPECIES_IDS) test(`an ideal exhibit for ${id} scores above 90`, () => {
   const { b, a } = ideal(id), s = suitability(b, a);
   assert.ok(s.score > 90, `${id} ${s.score.toFixed(1)}: ${s.parts.filter(p => p.score < 90).map(p => `${p.key} ${p.score.toFixed(0)} ${p.advice}`).join(' | ')}`);
   assert.ok(Math.abs(s.parts.reduce((n, p) => n + p.weight, 0) - 100) < 1e-6);

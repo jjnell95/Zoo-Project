@@ -10,6 +10,7 @@ import { PLANTS } from './models-plants.ts';
 import { WATER } from './models-water.ts';
 import { ROCKS } from './models-rocks.ts';
 import { RELICS } from './models-relics.ts';
+import { RESERVE } from './models-reserve.ts';
 import { GARDENS } from './models-botanical.ts';
 import { GARDEN } from './models-garden.ts';
 import type { Build } from './models-parts.ts';
@@ -24,7 +25,7 @@ import { TOYS } from './models-toys.ts';
 import { buildBarrier } from './models-barriers.ts';
 
 const ALL: readonly PropId[] = [...PROP_IDS, ...RELIC_IDS];
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS };
+const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.kind === 'tree' ? (d.size === 2 ? 0.68 : id === 'date_palm' ? 0.66 : 0.52) : d.size === 2 ? 0.6 : 0.35; };
 

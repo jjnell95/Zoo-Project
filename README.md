@@ -35,7 +35,7 @@ For a custom enclosure, drag fences or aquarium glass under **Build**. Paint ter
 
 ## Give guests a day out
 
-There are 128 species across the three collections, 32 terrain choices, 76 plants, rocks and garden decorations, 14 barriers and 12 path surfaces. The 80 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+There are 128 species across the three collections, 32 terrain choices, 100 plants, rocks and garden decorations, 14 barriers and 12 path surfaces. The 80 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
 
