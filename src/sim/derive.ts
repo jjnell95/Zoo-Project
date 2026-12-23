@@ -13,7 +13,7 @@ export interface DerivedCore extends Derived {
   appeal: Int32Array;                      // per tile, unsmoothed
   smooth: Float32Array;                    // smoothed, before litter
   litterSeen: Uint8Array;                  // litter already subtracted from scenery
-  immersion: boolean;                      // planting inside exhibits counts double
+  immersion: boolean;                      // planting inside exhibits counts in full
   scratch: { row: Int32Array };
 }
 
@@ -87,7 +87,7 @@ export function retile(state: GameState, d: DerivedCore, tile: number): void {
     const def = PROPS[p.def];
     open *= 1 - def.cover;
     clear *= 1 - 0.9 * def.cover * inTheWay(def.height);
-    appeal += Math.round(def.appeal * UNIT) * (inside && d.immersion ? 2 : 1);
+    appeal += Math.round(def.appeal * UNIT * (!inside || d.immersion ? 1 : 0.25));
   }
   const b = d.buildingAt[tile] ? d.byId.building(d.buildingAt[tile]) : undefined;
   if (b) {
@@ -119,7 +119,7 @@ export function smoothScenery(state: GameState, d: DerivedCore): void {
   d.litterSeen.set(litter);
 }
 
-/** The immersion research is in: planting inside exhibits now counts double as scenery. */
+/** The immersion research is in: planting inside exhibits now counts in full as scenery, not by a quarter. */
 export function immerse(state: GameState, d: DerivedCore): void {
   d.immersion = true;
   for (const t of d.propsAt.keys()) retile(state, d, t);

@@ -1,0 +1,87 @@
+// The shape of the game, held in place: how many people come, what the goals ask, and which ways of playing pay.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { createSim } from '../src/sim/sim.ts';
+import { fairPrice, goalProgress } from '../src/sim/economy.ts';
+import { SANDBOX, SCENARIOS } from '../src/content/index.ts';
+import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH, type Goal, type ScenarioDef, type Sim } from '../src/core/types.ts';
+import { Careful, type Style } from './bots.ts';
+import { Novice } from './bots-novice.ts';
+import { STYLES } from './bots-styles.ts';
+import { body, fence, land, ok } from './core-util.ts';
+
+const scenario = (id: string) => SCENARIOS.find(x => x.id === id)!;
+const heads = (s: Sim) => s.state.guests.reduce((n, g) => n + g.members.length, 0);
+interface Player { month(): void }
+/** Play on by the month. Returns the most people on the grounds at once in each month. */
+function play(s: Sim, p: Player | null, months: number, each?: () => void): number[] {
+  const most: number[] = [];
+  for (let m = 0; m < months && s.state.outcome === 'playing'; m++) {
+    p?.month(); let top = 0;
+    for (let i = 0; i < TICKS_PER_MONTH; i++) { s.step(); top = Math.max(top, heads(s)); each?.(); }
+    most.push(top);
+  }
+  return most;
+}
+const open = (o: { money?: number; style?: Style } = {}) => { const s = createSim({ scenario: SANDBOX, zooName: 'T', money: o.money ?? 16000 }); return { s, p: new Careful(s, o.style) }; };
+
+test('visitors come in numbers that suit the zoo, and never as a wall of people', () => {
+  // June to August of the first year, for a zoo of one yard and a zoo of three.
+  for (const [yards, lo, hi, crowd] of [[1, 110, 250, 90], [3, 260, 480, 210]] as const) {
+    const { s, p } = open({ style: { most: yards } }), most = play(s, p, 5), summer = s.state.history.slice(2, 5).map(m => m.guests), paths = s.state.world.path.filter(v => v).length;
+    for (const n of summer) assert.ok(n >= lo && n <= hi, `${yards} yards: ${summer.join(', ')} a month`);
+    assert.ok(Math.max(...most) <= crowd, `${yards} yards: ${most.join(', ')} people at once`);
+    assert.ok(heads(s) / paths < 5, `${heads(s)} people on ${paths} tiles of path`);
+  }
+});
+test('no posting opens with its work already done, and none of them is closed', () => {
+  for (const sc of SCENARIOS) {
+    assert.equal(sc.needs, undefined, sc.id);
+    const s = createSim({ scenario: sc, zooName: 'T' }); for (let i = 0; i < 2 * TICKS_PER_DAY; i++) s.step();
+    // The bears are there to be kept, which is a condition rather than a task.
+    const done = sc.goals.filter((_, i) => s.state.goalsDone[i]).map(g => g.label); assert.deepEqual(done, sc.id === 'the_pit' ? ['Still keep both brown bears'] : [], sc.id);
+  }
+});
+test('the bears in the Pit are in a bad way until somebody builds', () => {
+  const s = createSim({ scenario: scenario('the_pit'), zooName: 'T' }), calm: number[] = [];
+  for (const a of s.state.animals) assert.ok(a.composure < 35 && a.happiness < 40, a.name);
+  play(s, null, 4, () => { calm.push(s.state.animals.reduce((n, a) => n + a.composure, 0) / s.state.animals.length); });
+  assert.ok(calm.slice(TICKS_PER_MONTH).reduce((a, b) => a + b, 0) / (calm.length - TICKS_PER_MONTH) < 55); assert.equal(s.state.goalsDone[0], false);
+});
+const contest = (goals: Goal[]): ScenarioDef => ({ ...SANDBOX, id: 'contest', setup: undefined, goals });
+test('an average has to hold for a month before it counts, and a slip starts it again', () => {
+  const s = createSim({ scenario: contest([{ kind: 'composure', target: 75, label: 'Calm' }, { kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T', money: 1e6 });
+  fence(s, 20, 20, 8, 8); const a = body(s, 'capybara', 24, 24), g = s.scenario.goals[0], day = (v: number, n = 1) => { for (let i = 0; i < n * TICKS_PER_DAY; i++) { a.composure = v; s.step(); } };
+  day(90, 20); assert.deepEqual(goalProgress(s, g), { value: goalProgress(s, g).value, held: 20, done: false });
+  day(74.4); assert.equal(goalProgress(s, g).held, 20, 'a slip of less than a point only stops the count');
+  day(60); assert.equal(goalProgress(s, g).held, 0); day(90, DAYS_PER_MONTH - 1); assert.equal(s.state.goalsDone[0], false); day(90, 2); assert.equal(s.state.goalsDone[0], true);
+});
+test('a loan has a line of its own, and the lines add up to the change in cash', () => {
+  const s = land({ allResearch: false, money: 5000 }), was = s.state.money; ok(s, { type: 'loan', amount: 3000 }); ok(s, { type: 'hire', role: 'vet', x: 20, y: 25 });
+  play(s, null, 1); const m = s.state.history[0]; assert.equal(m.ledger.loan, 3000); assert.ok(m.income < 1000, 'borrowing is not income');
+  assert.ok(Math.abs(Object.values(m.ledger).reduce((a, b) => a + b, 0) - (m.money - was)) < 0.02);
+  ok(s, { type: 'loan', amount: -1000 }); play(s, null, 1); assert.equal(s.state.history[1].ledger.loan, -1000); assert.ok(s.state.history[1].expense < 400, 'repaying is not a bill');
+});
+test('the line at the end of the month names what really changed', () => {
+  const said = (act: (s: Sim, p: Careful) => void) => { const { s, p } = open({ style: { most: 3 } }); play(s, p, 8); const n = s.state.messages.at(-1)!.id; act(s, p); for (let i = 0; i < 2 * TICKS_PER_MONTH; i++) s.step(); return s.state.messages.filter(m => m.id > n && /^(December|January): /.test(m.text)).map(m => m.text).join(' '); };
+  assert.match(said(s => { ok(s, { type: 'setAdmission', price: fairPrice(s) * 2 }); }), /The gate price is more than people think fair/);
+  assert.match(said(s => { ok(s, { type: 'setOpen', building: s.state.buildings[0].id, open: false }); }), /The gate was shut for part of the month/);
+  assert.match(said(s => { for (const a of [...s.state.animals].slice(0, -1)) s.state.animals.splice(s.state.animals.indexOf(a), 1); }), /There is less worth seeing than there was/);
+});
+test('the first posting is quick for a careful player and slow for a careless one', () => {
+  const run = (f: (s: Sim) => Player) => { const s = createSim({ scenario: scenario('first_yard'), zooName: 'T' }); play(s, f(s), 24); return { won: s.state.outcome === 'won', months: Math.ceil(s.state.tick / TICKS_PER_MONTH) }; };
+  const good = run(s => new Careful(s)), poor = run(s => new Novice(s)); assert.ok(good.won && good.months <= 8, `careful: ${good.months}`); assert.ok(poor.won && poor.months > good.months && poor.months <= 30, `novice: ${poor.months}`);
+});
+test('no trick beats running a decent zoo', () => {
+  const worth = (style: Style) => { const { s, p } = open({ style }); play(s, p, 12); return s.state.history.reduce((n, m) => n + m.income - m.expense - (m.ledger.construction ?? 0) - (m.ledger.animals ?? 0), 0); };
+  const fair = worth({}), dear = worth({ price: 3 }), free = worth({ price: 0 }); assert.ok(dear < fair * 0.6 - 200 && free < fair - 1500, `fair ${fair.toFixed(0)}, three times fair ${dear.toFixed(0)}, free ${free.toFixed(0)}`);
+});
+// Five minutes of play, so only on request: BALANCE=1 npm test -- balance
+test('every posting, played by three kinds of player', { skip: !process.env.BALANCE }, () => {
+  for (const sc of SCENARIOS) for (const kind of ['careful', 'novice', 'exploiter'] as const) {
+    const s = createSim({ scenario: sc, zooName: 'T' }); let low = s.state.money;
+    play(s, kind === 'careful' ? new Careful(s, STYLES[sc.id]) : new Novice(s, kind), sc.deadlineMonths ?? 48, () => { low = Math.min(low, s.state.money); });
+    const won = s.state.outcome === 'won', months = Math.ceil(s.state.tick / TICKS_PER_MONTH), missed = sc.goals.filter((_, i) => !s.state.goalsDone[i]).map(g => g.label);
+    console.log(`${sc.name}, ${kind}: ${won ? `won in ${months} of ${sc.deadlineMonths ?? 'any'}` : `not won by ${months}, missing ${missed.join(', ')}`}. Lowest cash ${low.toFixed(0)}, best month ${Math.max(...s.state.history.map(m => m.guests), s.state.counters.guestsThisMonth)}`);
+    if (kind === 'careful') assert.ok(won, `${sc.id}: ${missed.join(', ')}`); else if (kind === 'exploiter' || sc.difficulty >= 3) assert.ok(!won, `${sc.id} falls to the ${kind}`);
+  }
+});

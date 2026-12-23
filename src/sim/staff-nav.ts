@@ -7,6 +7,7 @@ import { tileLevel } from './paths.ts';
 // Costs in tenths of a tile. Grass is slow enough that a path wins unless it is a long way round.
 const PATH = 10, GROUND = 21, WATER = 70, SOLID = 0;
 const SLOPE = 8;           // per level climbed
+const CLIMB = 600;         // over a barrier with a ladder
 const DIAGONAL = 1.41;
 
 interface Grid {
@@ -44,8 +45,8 @@ export function gateTiles(s: Sim, e: Exhibit): { out: number; in: number } {
 }
 
 /** Way from one tile to another over open ground, excluding the start, or null. Barriers block, except the service gates of
- *  the exhibits at either end when `gates` is set. The start may be somewhere solid, so nobody is trapped by new construction. */
-export function groundRoute(s: Sim, from: number, to: number, gates: boolean): number[] | null {
+ *  the exhibits at either end when `gates` is set. With a `ladder` they can be climbed, which is slow and a last resort. The start may be somewhere solid, so nobody is trapped by new construction. */
+export function groundRoute(s: Sim, from: number, to: number, gates: boolean, ladder = false): number[] | null {
   const w = s.state.world, W = w.w, n = W * w.h;
   if (from < 0 || to < 0 || from >= n || to >= n) return null;
   if (from === to) return [];
@@ -74,9 +75,9 @@ export function groundRoute(s: Sim, from: number, to: number, gates: boolean): n
     heap[k] = i; prio[k] = p;
     return top;
   };
-  const reach = (i: number, at: number, len: number) => {
+  const reach = (i: number, at: number, len: number, climb = 0) => {
     if (cost[i] === SOLID) return;
-    const c = g[at] + cost[i] * len + SLOPE * Math.abs(level[i] - level[at]);
+    const c = g[at] + cost[i] * len + SLOPE * Math.abs(level[i] - level[at]) + climb;
     if (stamp[i] === run && g[i] <= c) return;
     stamp[i] = run; g[i] = c; prev[i] = at; push(i, c + guess(i));
   };
@@ -89,10 +90,10 @@ export function groundRoute(s: Sim, from: number, to: number, gates: boolean): n
     const x = i % W, y = (i / W) | 0;
     const N = y > 0 && !shut(hEdge(w, x, y)), S = y < w.h - 1 && !shut(hEdge(w, x, y + 1));
     const E = x < W - 1 && !shut(vEdge(w, x + 1, y)), O = x > 0 && !shut(vEdge(w, x, y));
-    if (N) reach(i - W, i, 1);
-    if (E) reach(i + 1, i, 1);
-    if (S) reach(i + W, i, 1);
-    if (O) reach(i - 1, i, 1);
+    if (N) reach(i - W, i, 1); else if (ladder && y > 0) reach(i - W, i, 1, CLIMB);
+    if (E) reach(i + 1, i, 1); else if (ladder && x < W - 1) reach(i + 1, i, 1, CLIMB);
+    if (S) reach(i + W, i, 1); else if (ladder && y < w.h - 1) reach(i + W, i, 1, CLIMB);
+    if (O) reach(i - 1, i, 1); else if (ladder && x > 0) reach(i - 1, i, 1, CLIMB);
     // Cut corners across grass only, and only when all four sides of the corner are open.
     if (cost[i] === PATH) continue;
     if (N && E) corner(i, x, y, 1, -1);
@@ -124,11 +125,12 @@ export function standable(s: Sim, tile: number, max = 6): number {
   return best;
 }
 
-/** Can a member of staff still step between two neighbouring tiles of a route? Only service gates open. */
-export function stepClear(s: Sim, a: number, b: number): boolean {
+/** Can a member of staff still step between two neighbouring tiles of a route? Only service gates open, unless they have a ladder with them. */
+export function stepClear(s: Sim, a: number, b: number, ladder = false): boolean {
   if (a === b) return true;
   const w = s.state.world, W = w.w, ax = a % W, ay = (a / W) | 0, dx = b % W - ax, dy = ((b / W) | 0) - ay, at = s.d.exhibitAt;
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1 || grid(s).cost[b] === SOLID) return false;
+  if (ladder) return true;
   const shut = (e: number, p: number, q: number) => w.barrier[e] !== 0 && s.d.byId.exhibit(at[p])?.gate !== e && s.d.byId.exhibit(at[q])?.gate !== e;
   const h = (x: number, p: number, q: number) => shut(hEdge(w, x, dy > 0 ? ay + 1 : ay), p, q), v = (y: number, p: number, q: number) => shut(vEdge(w, dx > 0 ? ax + 1 : ax, y), p, q);
   if (!dx) return !h(ax, a, b);

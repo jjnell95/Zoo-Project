@@ -13,7 +13,7 @@ const animal = (id: number, species: SpeciesId, x: number, y: number, o: Partial
 const zoo = (animals: Animal[]): Sim => ({ state: { tick: 0, animals, guests: [], world: { w: SIZE, h: SIZE, heights: new Uint8Array((SIZE + 1) ** 2), terrain: new Uint8Array(SIZE * SIZE) } } }) as unknown as Sim;
 const renderer = (years = 99) => { const r = new AnimalRenderer(new THREE.Scene()); r.age = () => years; return r; };
 const drawn = (r: AnimalRenderer) => r.scene.children.reduce((n, m) => n + (m as THREE.InstancedMesh).count, 0);
-const cue = (act: AnimalAct, o: Partial<Cue> = {}): Cue => ({ act, t: 5, dt: 1e6, seed: 0.4, style: 0.2, phase: 0, speed: 0, mv: 0, run: 0, turn: 0, climb: 0, air: 0, dry: 0, look: 0, grown: 1, male: true, slope: 0, bank: 0, droop: 0, p: newPose(), ...o });
+const cue = (act: AnimalAct, o: Partial<Cue> = {}): Cue => ({ act, t: 5, dt: 1e6, seed: 0.4, style: 0.2, phase: 0, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, look: 0, grown: 1, male: true, slope: 0, bank: 0, droop: 0, p: newPose(), ...o });
 /** Height of the lowest vertex of the parts whose names match. */
 function lowest(r: Rig, names: RegExp): number {
   let y = Infinity; const m = r.joints.m;
@@ -140,4 +140,20 @@ test('eighty animals cost little, and drawing them makes no new meshes', () => {
   const sim = zoo(Array.from({ length: 80 }, (_, i) => animal(i + 1, L[i % 15], 2 + (i % 36), 20, { act: ACTS[i % ACTS.length], z: SPECIES[L[i % 15]].water === 'aquatic' ? 1 : 0 }))); sim.state.guests = Array.from({ length: 170 }, (_, i) => ({ x: i % 40, y: 18 })) as never;
   for (let k = 0; k < 200; k++) r.sync(sim, 1, k / 60, 1 / 60); const meshes = r.scene.children.slice(), t = performance.now(); for (let k = 200; k < 500; k++) r.sync(sim, 1, k / 60, 1 / 60);
   assert.ok((performance.now() - t) / 300 < 4, 'milliseconds a frame'); assert.deepEqual(r.scene.children, meshes);
+});
+test('feet keep pace with the ground when the clock runs fast', () => {
+  for (const s of ['zebra', 'lion', 'elephant', 'capybara'] as SpeciesId[]) for (const warp of [1, 3, 8]) {
+    const r = renderer(), v = SPECIES[s].speed * warp / 60, a = animal(3, s, 1, 20), sim = zoo([a]), rig = rigOf(s, true, false), actor = () => (r as unknown as { actors: Map<number, { x: number; scale: number }> }).actors.get(3)!; let slip = 0, n = 0, was: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      sim.state.tick++; a.px = a.x; a.x += v; r.sync(sim, 1, 10 + i / 60, 1 / 60); if (i < 120) continue; const m = rig.joints.m, k = actor(), now = rig.legs.map(l => { const p = l.foot >= 0 ? l.foot : l.lower, at = rig.parts[p].at, o = p * 12; return k.x + (m[o] * (l.sole[0] - at[0]) + m[o + 1] * (l.sole[1] - at[1]) + m[o + 3]) * k.scale; });
+      rig.legs.forEach((l, q) => { const p = l.foot >= 0 ? l.foot : l.lower, at = rig.parts[p].at, o = p * 12, y = m[o + 4] * (l.sole[0] - at[0]) + m[o + 5] * (l.sole[1] - at[1]) + m[o + 7]; if (was.length && y < 0.012 * rig.legH) { slip += Math.abs(now[q] - was[q]); n++; } }); was = now;
+    }
+    assert.ok(n > 0 && slip / n < v * (warp === 8 ? 0.2 : 0.06), `${s} at ${warp}x slides ${((slip / n / v) * 100).toFixed(0)}%`); r.dispose();
+  }
+});
+test('cats and wolves sit on their haunches, and nobody sinks into the ground asleep', () => {
+  for (const s of ['lion', 'tiger', 'cheetah', 'smilodon', 'gray_wolf'] as SpeciesId[]) {
+    const r = rigOf(s, true, false), c = cue('sit'); settle(r, c); const J = animate(r, c), l = r.legs.find(l => !l.front)!, o = l.lower * 12, hip = l.upper * 12; assert.ok(J.m[o + 3] > J.m[hip + 3] && J.m[o + 7] > 0.05 * r.legH, `${s}: knee in front of the hip`);
+    for (const style of [0, 0.4, 0.8]) { const q = cue('sleep', { style }); settle(r, q); animate(r, q); const y = lowest(r, /./) / r.spec.len; assert.ok(y > -0.05, `${s} asleep ${y.toFixed(3)} under`); }
+  }
 });

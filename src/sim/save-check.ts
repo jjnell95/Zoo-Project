@@ -1,0 +1,86 @@
+// What a sound save looks like, field by field. A save may come from a stranger, so nothing in it is taken on trust: a value of the
+// wrong kind in something the game cannot do without is an error, and in something it can do without it is left out.
+import type { GameState, GuestGroup, Sim } from '../core/types.ts';
+import { BARRIER_IDS } from '../content/index.ts';
+import { freshVisit } from './guest-memory.ts';
+import { MAX_TILES } from './exhibits.ts';
+
+export type Check = (v: unknown) => boolean;
+type Plain = Record<string, unknown>;
+const isPlain = (v: unknown): v is Plain => !!v && typeof v === 'object' && !Array.isArray(v);
+
+export const num = (lo = -1e12, hi = 1e12): Check => v => typeof v === 'number' && v >= lo && v <= hi;
+export const whole = (lo = 0, hi = 2e9): Check => v => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+const ID = whole(1), REF = whole(0), TICK = num(-1e10, 1e10), SCORE = num(-1e-6, 100 + 1e-6), TILE = whole(-1, 1e6), COORD = num(-1, 1e4);
+const text = (max: number): Check => v => typeof v === 'string' && v.length <= max;
+const flag: Check = v => typeof v === 'boolean';
+const of = (...l: unknown[]): Check => v => l.includes(v);
+const maybe = (c: Check): Check => v => v === null || v === undefined || c(v);
+export const list = (item: Check, max: number): Check => v => Array.isArray(v) && v.length <= max && v.every(item);
+const pair = (a: Check, b: Check): Check => v => Array.isArray(v) && v.length === 2 && a(v[0]) && b(v[1]);
+const table = (item: Check, max: number): Check => v => { if (!isPlain(v)) return false; const l = Object.values(v); return l.length <= max && l.every(item); };
+export const shape = (need: Record<string, Check>): Check => v => isPlain(v) && Object.entries(need).every(([k, c]) => c(v[k]));
+
+/** The value where it is of the same kind as the pattern, and the pattern where it is not. Lists in a pattern hold plain values only, and may have gaps. */
+export function mend<T>(pattern: T, v: unknown): T {
+  if (Array.isArray(pattern)) return (Array.isArray(v) && v.length <= 500 && v.every(x => x === null || x === undefined || typeof x === 'string' || typeof x === 'boolean' || num()(x)) ? v : pattern) as T;
+  if (isPlain(pattern)) { const o: Plain = {}; for (const k of Object.keys(pattern)) o[k] = mend((pattern as Plain)[k], isPlain(v) ? v[k] : undefined); return o as T; }
+  return (typeof v === typeof pattern && (typeof v !== 'number' || num()(v)) ? v : pattern) as T;
+}
+const alike = (pattern: Plain): Check => v => isPlain(v) && Object.entries(pattern).every(([k, p]) => (Array.isArray(p) ? Array.isArray(v[k]) : typeof p === 'number' ? num()(v[k]) : typeof v[k] === typeof p));
+const VISIT = freshVisit({ state: { tick: 0 } } as Sim, { id: 1 } as GuestGroup, 0, 0) as unknown as Plain;
+
+/* ------------------------------------------------------------------ things in lists */
+export interface Kind { most: number; need: Record<string, Check>; spare: Record<string, Check> }   // spare: dropped when wrong
+const place = { id: ID, x: COORD, y: COORD }, moving = { ...place, px: COORD, py: COORD, heading: num(-100, 100) };
+const EXHIBIT: Kind = {
+  most: 4000, need: {
+    id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
+    donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
+  }, spare: { fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK },
+};
+export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
+  props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: {} },
+  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: {} },
+  exhibits: EXHIBIT,
+  animals: {
+    most: 5000, need: {
+      ...moving, species: text(60), name: text(2000), sex: of('m', 'f'), born: TICK, sire: REF, dam: REF, inbreeding: num(0, 1), bold: num(0, 1), habit: num(0, 1), exhibit: REF, z: num(-10, 10), pz: num(-10, 10),
+      act: of('idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
+      hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
+      sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
+    }, spare: { plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
+  },
+  guests: {
+    most: 1000, need: {
+      ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
+      goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
+      loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
+    }, spare: { visit: v => alike(VISIT)(v) && shape({ at: TILE, parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000) })(v) },
+  },
+  staff: {
+    most: 2000, need: {
+      ...moving, role: of('keeper', 'aquarist', 'vet', 'groundskeeper', 'educator'), name: text(2000), wage: num(0, 1e5), hired: TICK, skill: num(0, 1), assigned: list(REF, 5000),
+      task: shape({ type: of('none', 'feed', 'clean', 'heal', 'repair', 'sweep', 'empty', 'talk', 'capture', 'filter', 'patrol'), id: REF, tile: TILE }), state: of('idle', 'walk', 'work'), until: TICK, path: list(whole(0, 1e6), 70000), done: num(0),
+    }, spare: { duty: shape({ carry: REF, tries: num(), sx: COORD, sy: COORD, last: REF, skip: list(text(60), 1000), skipTo: TICK, ladder: maybe(flag) }) },
+  },
+  messages: { most: 2000, need: { id: ID, tick: TICK, tone: of('good', 'bad', 'info'), text: text(4000) }, spare: { at: shape({ x: COORD, y: COORD }), ref: shape({ type: of('animal', 'exhibit', 'building', 'guest', 'staff'), id: REF }) } },
+};
+/** Is it sound? Anything wrong that it can do without is taken off it. */
+export function sound(o: Plain, k: Kind): boolean {
+  for (const [f, ok] of Object.entries(k.need)) if (!ok(o[f])) return false;
+  for (const [f, ok] of Object.entries(k.spare)) if (o[f] !== undefined && !ok(o[f])) delete o[f];
+  return true;
+}
+
+/* ------------------------------------------------------------------ the books */
+export const LEDGER = table(num(), 60);
+export const HISTORY = list(shape({ month: num(), money: num(), guests: num(0), rating: num(), animalHappiness: num(), guestHappiness: num(), composure: num(), income: num(), expense: num(), ledger: LEDGER, births: num(), deaths: num() }), 5000);
+export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK });
+/** Things other modules keep on the game itself. All of them can be lost without harm. */
+export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
+  pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),
+  held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0),
+  ruins: list(shape({ exhibit: v => isPlain(v) && sound(v, EXHIBIT), tick: TICK, crew: list(shape({ id: REF, was: list(REF, 5000), left: list(REF, 5000) }), 2000) }), 100),
+  fallen: list(shape({ edge: whole(0, 1e6), barrier: whole(1, BARRIER_IDS.length), tick: TICK }), 50000),
+};

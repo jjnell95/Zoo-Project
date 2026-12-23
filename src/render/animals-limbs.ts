@@ -10,12 +10,12 @@ export interface HoofLeg {
   back?: number; foot?: number;               // offsets of the middle joint (backward) and of the hoof (forward), from the hip
   bend?: 1 | -1;
   up: Paint; low: Paint;                      // colours. low: spans cannon, cannon, pastern, hoof
-  mark?: (s: Shape) => void; seg?: number;
+  mark?: (s: Shape) => void; seg?: number; tag?: string;
 }
 export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): void {
   const f = which === 'front', kx = o.x - (o.back ?? (f ? 0 : 0.18)), sx = o.x + (o.foot ?? (f ? 0.02 : -0.1)), d = o.y - o.k, w = o.wide ?? o.top * 0.6, seg = o.seg ?? 6, z = o.z;
   b.leg(which, {
-    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: o.bend ?? (f ? -1 : 1), inset: true,
+    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: o.bend ?? (f ? -1 : 1), inset: true, tag: o.tag,
     upper: s => {
       const zz = [z * 0.3, z * 0.78, z, z, z];   // the top is buried in the body, so muscle runs into flank without a shelf
       s.limb(f

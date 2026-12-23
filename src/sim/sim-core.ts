@@ -22,9 +22,14 @@ export interface Books {
   announced: boolean[];                      // goals already celebrated once
 }
 /** The separate reasons people come, multiplied together to give attendance. */
-export interface Demand { rating: number; price: number; season: number; marketing: number; members: number }
-declare module '../core/types.ts' { interface GameState { books?: Books } }
-export const freshPull = (): Books['pull'] => ({ days: 0, sum: { rating: 0, price: 0, season: 0, marketing: 0, members: 0 } });
+export interface Demand { show: number; rating: number; price: number; season: number; marketing: number; members: number; open: number }
+declare module '../core/types.ts' {
+  interface GameState {
+    books?: Books;
+    wild?: number;                           // plants with a smaller id were here before the zoo, and are not the zoo's to sell
+  }
+}
+export const freshPull = (): Books['pull'] => ({ days: 0, sum: { show: 0, rating: 0, price: 0, season: 0, marketing: 0, members: 0, open: 0 } });
 export const freshBooks = (): Books => ({
   due: { wages: 0, upkeep: 0, research: 0, marketing: 0, interest: 0 }, mood: 50, learning: 0, moodSum: 0, moodDays: 0, births: 0, deaths: 0,
   overdrawn: 0, red: false, warned: -1, grantBase: 0, pull: freshPull(), demand: null, parts: null, announced: [],
@@ -36,17 +41,21 @@ export const dollars = (v: number) => {
   const a = Math.abs(v), t = a < 100 && Math.round(a * 100) % 100 ? a.toFixed(2) : Math.round(a).toString().replace(/\B(?=(\d{3})+$)/g, ',');
   return `${v < 0 ? '-' : ''}$${t}`;
 };
+/** Names are text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name. */
+export const cleanName = (v: unknown): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40).trim();
 export const MESSAGE_CAP = 160;
 export const UNDO_CAP = 60;
 
 /** Everything one construction command changed, enough to put it back exactly. */
 export interface Edit {
   key: LedgerKey; booked: number; moved: number;   // what the ledger saw, and what the balance did
+  tick: number;                                    // when
   revBefore: number; revAfter: number; nextId: number; messages: number; escapes: number;
   bytes: { a: Uint8Array; i: number; was: number }[];
   log: (() => void)[];                             // puts props and buildings back, newest last
   exhibits: Exhibit[];                             // copies from before
   closed: Exhibit[];                               // the ones among them this edit did away with
+  ruins: GameState['ruins']; fallen: GameState['fallen'];
   animals: Map<number, Animal>; assigned: Map<number, number[]>;
   touched: Touched;
 }
@@ -86,7 +95,7 @@ export class SimCore implements Sim {
   unlocked(u: Unlockable): boolean { return !u.research || this.free || this.hasResearch(u.research); }
   /** Whether the zoo may keep a species at all. Whether it can pay is left to preview. */
   canBuy(species: SpeciesId): { ok: boolean; reason?: string } {
-    const def = SPECIES[species];
+    const def = Object.prototype.hasOwnProperty.call(SPECIES, species) ? SPECIES[species] : undefined;
     if (!def) return { ok: false, reason: 'No dealer has heard of that animal.' };
     if (this.free) return { ok: true };
     if (this.scenario.only && !this.scenario.only.includes(species)) return { ok: false, reason: `The board will not have ${manyOf(def)} here.` };

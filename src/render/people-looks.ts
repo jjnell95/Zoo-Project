@@ -9,7 +9,7 @@ export type Weather = 'cold' | 'mild' | 'warm';
 export const JOINT = { thighL: 0, thighR: 1, shinL: 2, shinR: 3, torso: 4, skirt: 5, armL: 6, armR: 7, head: 8, handL: 9, handR: 10, back: 11, hair: 12 } as const;
 export type Joint = keyof typeof JOINT;
 export interface Piece { part: PartId; kind: number; joint: number; dye: Float32Array }
-export interface Outfit { pieces: Piece[]; size: number; head: number; girth: number; stoop: number; hatted: boolean; camera: boolean; bag: boolean }
+export interface Outfit { pieces: Piece[]; size: number; head: number; girth: number; stoop: number; hatted: boolean; skirted: boolean; camera: boolean; bag: boolean }
 
 const cache = new Map<string, number[]>(), col = new THREE.Color();
 const lin = (hex: string) => { let c = cache.get(hex); if (!c) { col.set(hex); cache.set(hex, c = [col.r, col.g, col.b]); } return c; };
@@ -26,7 +26,7 @@ const KNIT = ['#F2476A', '#E9D43A', '#0F7D81', '#FFFFFF', '#E08650', '#8CCDD1'];
 const LEATHER = ['#4A2E2A', '#2F2430', '#7A4B34', '#FFFFFF', '#A3343F'];
 const pickOf = <T>(a: readonly T[], look: number, salt: number): T => a[Math.floor(hash2(look, salt, 77) * a.length)];
 
-const wearsHat = (p: Piece[]) => p.some(e => e.part === 'brim' || e.part === 'cap' || e.part === 'beanie');
+const wears = (p: Piece[]) => ({ hatted: p.some(e => e.part === 'brim' || e.part === 'cap' || e.part === 'beanie'), skirted: p.some(e => e.part === 'skirt') });
 /** Trousers or bare legs, socks and shoes. */
 function legs(p: Piece[], thigh: string, shin: string, sock: string, shoe: string) { for (const s of ['L', 'R'] as const) { p.push(piece('thigh', `thigh${s}`, thigh)); p.push(piece('shin', `shin${s}`, shin, sock, shoe)); } }
 const arms = (p: Piece[], sleeve: string, fore: string, hand: string) => { for (const s of ['L', 'R'] as const) p.push(piece('arm', `arm${s}`, sleeve, hand, fore)); };
@@ -55,7 +55,7 @@ export function guestOutfit(m: GuestMember, group: number, weather: Weather): Ou
   if (weather === 'cold') { if (hat < 0.3 || child) p.push(piece('beanie', 'head', accent, '#FFFFFF', pickOf(KNIT, L, 17))); else if (hat < (she ? 0.55 : 0.85)) p.push(piece('brim', 'head', she ? sleeve : '#5C5148', she ? accent : '#2F2430')); }
   else if (child) { if (!she && hat < 0.5) p.push(piece('cap', 'head', pickOf(KNIT, L, 17), pickOf(COAT, L, 18))); else if (she && weather === 'warm' && hat < 0.25) p.push(piece('brim', 'head', '#F0DDAA', accent)); }
   else if (hat < (old ? 0.7 : weather === 'warm' ? 0.42 : 0.3)) p.push(piece('brim', 'head', weather === 'warm' ? '#F0DDAA' : she ? pickOf(COAT, L, 17) : '#7A6A5C', she ? accent : '#43324E'));
-  return { pieces: p, size, hatted: wearsHat(p), head: child ? 1.32 : 1, girth: child ? 1.08 : old ? 1.1 : she ? 0.92 : 1, stoop: old ? 0.13 : 0, camera: !child && h(19) < 0.35, bag: she && !child && h(20) < 0.6 };
+  return { pieces: p, size, ...wears(p), head: child ? 1.32 : 1, girth: child ? 1.08 : old ? 1.1 : she ? 0.92 : 1, stoop: old ? 0.13 : 0, camera: !child && h(19) < 0.35, bag: she && !child && h(20) < 0.6 };
 }
 
 /** Uniforms read by colour first, hat second, tool third. */
@@ -70,7 +70,7 @@ export function staffOutfit(role: StaffRole, seed: number, weather: Weather): Ou
   p.push(piece('head', 'head', skin));
   if (role !== 'aquarist') p.push(piece(she ? 'hairLong' : 'hairShort', 'hair', hair)); else p.push(piece('hairShort', 'hair', ink), piece('beanie', 'head', ink, flamingo, ink));
   if (role === 'keeper') p.push(piece('cap', 'head', lagoon, '#075A5E')); else if (role === 'groundskeeper') p.push(piece('brim', 'head', '#EBD9A4', '#5E8C4A')); else if (role === 'educator') p.push(piece('brim', 'head', '#F7EBC8', flamingo)); else if (role === 'vet') p.push(piece('cap', 'head', chalk, '#8CCDD1'));
-  return { pieces: p, size: 1.02 * (0.98 + h(44) * 0.05), head: 1, girth: she ? 0.95 : 1.02, stoop: 0, hatted: wearsHat(p), camera: false, bag: false };
+  return { pieces: p, size: 1.02 * (0.98 + h(44) * 0.05), head: 1, girth: she ? 0.95 : 1.02, stoop: 0, ...wears(p), camera: false, bag: false };
 }
 
 const BALLOON = ['#F2476A', '#E9D43A', '#0F8084', '#F08A5C', '#BFE3EA', '#FFFFFF'], ICE = ['#FF9DB2', '#FFF5DC', '#A9DCC0', '#7A4A35', '#F2C95A'];

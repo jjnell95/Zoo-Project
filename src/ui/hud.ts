@@ -5,11 +5,13 @@ import { api } from './simapi.ts';
 import { btn, iconBtn, meter } from './parts.ts';
 import { MiniMap } from './minimap.ts';
 import type { App, Tone, BookTab } from './app.ts';
-import type { Goal, OverlayId, Sim, View } from '../core/types.ts';
+import type { Goal, LedgerKey, OverlayId, Sim, View } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY } from '../core/types.ts';
-import { LEDGER, LEDGER_ORDER, MONTHS, OVERLAY, SEASON, SPEEDS, delta, money, monthName, months, num, plural, price, ratingWord } from './text.ts';
+import { LEDGER, LEDGER_ORDER, MONTHS, OVERLAY, SEASON, SPEEDS, change, delta, money, monthName, months, num, plural, price, ratingWord } from './text.ts';
 import { RESEARCH } from '../content/index.ts';
 
+/** Some goals have to last a month. Words for one that is on the mark and still being timed. */
+export const stillToHold = (p: { value: number; done: boolean; held?: number }, target: number) => p.done || !p.held ? '' : p.value < target ? `A shade under. The count waits at ${plural(p.held, 'day')}.` : `On the mark. Hold it ${plural(DAYS_PER_MONTH - p.held, 'more day')}.`;
 export const goalText = (g: Goal, v: number) => g.kind === 'money' ? money(v) : num(v);
 const PARTS: { key: 'welfare' | 'variety' | 'guests' | 'grounds' | 'mission'; name: string; share: number; how: string }[] = [
   { key: 'welfare', name: 'Welfare', share: 30, how: 'How content the animals are. The worst-kept yard drags it down.' },
@@ -32,13 +34,14 @@ export class Hud {
     const plate = h('button', { class: 'plate', 'aria-haspopup': 'dialog', title: 'Zoo rating, and what goes into it', onclick: (e: MouseEvent) => this.popover(e.currentTarget as HTMLElement, 'Rating', bb => this.ratingCard(bb)) },
       b.text(h('span', { class: 'plate-name' }), () => S().zooName), h('span', { class: 'plate-rate' }, fins, b.text(h('b'), () => num(S().rating))));
     const cash = h('button', { class: 'cell cell-cash', 'aria-haspopup': 'dialog', title: 'Money this month', onclick: (e: MouseEvent) => this.popover(e.currentTarget as HTMLElement, 'This month', bb => this.moneyCard(bb)) },
-      b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money)), b.text(h('small'), () => `${delta(net(app.sim()))} this month`));
+      b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money)), h('small', null, b.text(h('span'), () => delta(net(app.sim()))), h('span', { class: 'long' }, ' this month')));
     b.cls(cash, 'red', () => !S().freeBuild && S().money < 0);
     const day = h('i'); b.css(day, 'width', () => `${Math.round(((S().tick % (TICKS_PER_DAY * DAYS_PER_MONTH)) / (TICKS_PER_DAY * DAYS_PER_MONTH)) * 100)}%`);
-    const date = h('div', { class: 'cell cell-date', title: 'Date and season' }, b.text(h('b'), () => { const c = api.calendar(app.sim()); return `${monthName(c.month)} ${c.year}`; }), h('small', null, b.text(h('span'), () => SEASON[api.season(app.sim())]), h('span', { class: 'daybar', 'aria-hidden': 'true' }, day)));
+    const today = (month: (m: number) => string) => { const c = api.calendar(app.sim()); return `${month(c.month)} ${c.year}`; };
+    const date = h('div', { class: 'cell cell-date', title: 'Date and season' }, h('b', null, b.text(h('span', { class: 'long' }), () => today(monthName)), b.text(h('span', { class: 'short' }), () => today(m => monthName(m).slice(0, 3)))), h('small', null, b.text(h('span'), () => SEASON[api.season(app.sim())]), h('span', { class: 'daybar', 'aria-hidden': 'true' }, day)));
     const onSite = () => S().guests.reduce((n, g) => n + g.members.length, 0);
     const crowd = h('button', { class: 'cell cell-crowd', title: 'Visitors on the grounds', onclick: () => app.book('reports', 'attendance') }, b.text(h('b'), () => num(onSite())), h('small', null, 'on the grounds'));
-    const speed = segmented(b, 'Speed', SPEEDS.map(s => ({ v: s.v, text: icon((['pause', 'play', 'fast', 'faster'] as IconId[])[SPEEDS.indexOf(s)]), title: s.name })), () => app.game.speed(), v => { app.sfx('click'); app.game.setSpeed(v); }, 'speed');
+    const speed = segmented(b, 'Speed', SPEEDS.map(s => ({ v: s.v, text: icon((['pause', 'play', 'fast', 'faster'] as IconId[])[SPEEDS.indexOf(s)]), title: s.name })), () => app.game.speed(), v => { app.sfx('click'); app.game.setSpeed(v); }, 'speed'); speed.dataset.coach = 'speed';
     const bookBtn = (tab: BookTab, name: string, ic: IconId) => { const x = h('button', { class: `rail-btn rail-${tab}`, title: name, 'aria-label': name, onclick: () => { app.sfx('open'); app.book(app.bookOpen() === tab ? null : tab); } }, icon(ic), h('span', null, name)); b.attr(x, 'aria-pressed', () => String(app.bookOpen() === tab)); return x; };
     const research = bookBtn('research', 'Research', 'flask'), prog = h('i', { class: 'under' }); research.append(prog);
     b.css(prog, 'width', () => { const r = S().research, n = RESEARCH.find(x => x.id === r.active); return n ? `${Math.min(100, Math.round((r.progress / n.cost) * 100))}%` : '0%'; });
@@ -59,7 +62,7 @@ export class Hud {
     const head = h('button', { class: 'goals-head', onclick: () => { app.prefs.goals = !app.prefs.goals; app.prefsChanged(); b.update(); } }, icon('flag'), h('b', null, 'Goals'), b.text(h('span', { class: 'goals-n' }), () => app.prefs.goals ? left() : `${done()} of ${app.sim().scenario.goals.length}`), icon('down', 'chev'));
     b.attr(head, 'aria-expanded', () => String(app.prefs.goals)); b.cls(head, 'late', () => { const d = app.sim().scenario.deadlineMonths; return d != null && d - api.calendar(app.sim()).monthsElapsed <= 3; });
     const list = b.swap(h('ol', { class: 'goals-list' }), () => String(S().seed) + app.sim().scenario.id, bb => app.sim().scenario.goals.map((g, i) => {
-      const p = () => api.goalProgress(app.sim(), g), bar = h('i'), li = h('li', null, h('span', { class: 'goal-l' }, icon('check', 'goal-tick'), h('span', null, g.label)), bb.text(h('span', { class: 'goal-v' }), () => g.kind === 'no_loan' ? (S().loan > 0 ? `${money(S().loan)} owed` : 'Clear') : goalText(g, p().value)), h('span', { class: 'bar' }, bar));
+      const p = () => api.goalProgress(app.sim(), g), bar = h('i'), li = h('li', null, h('span', { class: 'goal-l' }, icon('check', 'goal-tick'), h('span', null, g.label)), bb.text(h('span', { class: 'goal-v' }), () => g.kind === 'no_loan' ? (S().loan > 0 ? `${money(S().loan)} owed` : 'Clear') : goalText(g, p().value)), h('span', { class: 'bar' }, bar), bb.show(bb.text(h('small', { class: 'goal-hold' }), () => stillToHold(p(), g.target)), () => !!stillToHold(p(), g.target)));
       bb.css(bar, 'width', () => { const v = p(); return v.done ? '100%' : g.kind === 'no_loan' ? `${S().loanLimit ? Math.max(0, 100 - (S().loan / Math.max(1, app.sim().scenario.loan || S().loanLimit)) * 100) : 0}%` : `${Math.max(0, Math.min(100, (v.value / Math.max(1, g.count ?? g.target)) * 100))}%`; });
       bb.cls(li, 'done', () => p().done || S().goalsDone[i]); return li;
     }));
@@ -98,7 +101,7 @@ export class Hud {
   }
   overlayCard(b: Binds): HTMLElement {
     const ids = Object.keys(OVERLAY) as OverlayId[];
-    return h('div', { class: 'card-over' }, ids.map(id => { const x = h('button', { class: 'over', onclick: () => { this.app.setOverlay(id); this.app.sfx('click'); b.update(); } }, h('b', null, OVERLAY[id].name), h('small', null, OVERLAY[id].blurb)); b.attr(x, 'aria-pressed', () => String(this.app.overlay() === id)); return x; }));
+    return h('div', { class: 'card-over' }, ids.map(id => { const x = h('button', { class: 'over', 'data-coach': 'over-' + id, onclick: () => { this.app.setOverlay(id); this.app.sfx('click'); this.closePop(); } }, h('b', null, OVERLAY[id].name), h('small', null, OVERLAY[id].blurb)); b.attr(x, 'aria-pressed', () => String(this.app.overlay() === id)); return x; }));
   }
 
   /* ---- news ---- */
@@ -109,7 +112,7 @@ export class Hud {
     const el = h('div', { class: `strip t-${tone}`, 'data-t': text }, main, iconBtn('close', 'Dismiss', close, 'strip-x')) as HTMLElement & { keep?: () => void };
     let timer = setTimeout(close, ms); el.keep = () => { clearTimeout(timer); timer = setTimeout(close, ms); };
     el.addEventListener('pointerenter', () => clearTimeout(timer)); el.addEventListener('pointerleave', () => el.keep?.());
-    this.news.append(el); while (this.news.children.length > 3) this.news.firstElementChild!.remove();
+    this.news.append(el); while (this.news.children.length > (innerWidth < 720 ? 1 : 3)) this.news.firstElementChild!.remove();
   }
   clearNews() { fill(this.news); }
   /** Listen to a fresh sim. Returns the unsubscriber. */
@@ -121,33 +124,39 @@ export class Hud {
         if (MONTH_LINE.test(m.text)) return;                 // the fuller month-end strip below says it better
         const go = m.ref ? () => this.app.show(m.ref!) : m.at ? () => this.app.go(m.at!.x, m.at!.y) : /^Research finished/.test(m.text) ? () => this.app.book('research') : undefined; this.toast(m.text, m.tone, go);
       }),
-      sim.on('money', e => { if (e.x != null && e.y != null) this.float.add(e.delta, e.x, e.y); }),
+      sim.on('money', e => { if (e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
       sim.on('thought', e => { if (this.app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
       sim.on('month', m => { this.toast(`${monthName(sim.state.startMonth + m.month)}: ${plural(m.guests, 'visitor')}, took ${money(m.income)}, spent ${money(Math.abs(m.expense))}, ${m.income - Math.abs(m.expense) >= 0 ? 'up' : 'down'} ${money(Math.abs(m.income - Math.abs(m.expense)))}. Rating ${num(m.rating)}.`, 'info', () => this.app.book('reports', 'money'), 9000); }),
     ];
     return () => { for (const f of offs) f(); };
   }
   read() { this.unread = 0; this.seenMsg = this.app.sim().state.messages.length; }
-  update() { this.b.update(); this.pop?.b.update(); if (this.app.prefs.map) this.map.draw(this.app.sim()); }
+  update() {
+    const card = this.app.bookOpen() ? null : this.left.querySelector<HTMLElement>('.coach:not([hidden])'); this.news.style.top = card && innerWidth < 720 ? `${Math.round(card.getBoundingClientRect().bottom + 8)}px` : '';   // on a phone they share the top of the screen
+    this.b.update(); this.pop?.b.update(); if (this.app.prefs.map) this.map.draw(this.app.sim());
+  }
   frame(dt: number) { this.float.frame(dt); this.thoughts.frame(dt); }
 }
 
+/** Bills that come round by themselves. They are in the accounts, and over the animals they would only be in the way. */
+const ROUTINE = new Set<LedgerKey>(['feed', 'upkeep']);
 type Proj = View['project'];
 const place = (el: HTMLElement, project: Proj, x: number, y: number, up: number, lift = 0) => { const p = project(x, y, up); el.style.transform = `translate(${p.x.toFixed(1)}px,${(p.y - lift).toFixed(1)}px)`; return p; };
 
-/** Little sums that rise off the tills. A fixed pool, and takings at one till are added together. */
-class Floaters {
-  el = h('div', { class: 'floaters', 'aria-hidden': 'true' }); private pool: { el: HTMLElement; x: number; y: number; t: number; sum: number; on: boolean }[] = []; private clock = 0; private last = 0;
-  constructor(private app: App) { for (let i = 0; i < 14; i++) { const el = h('span', { hidden: true }); this.el.append(el); this.pool.push({ el, x: 0, y: 0, t: 0, sum: 0, on: false }); } }
+/** Little sums that rise off the tills. A few at a time: takings close together on the screen are added into one. */
+export class Floaters {
+  el = h('div', { class: 'floaters', 'aria-hidden': 'true' }); private pool: { el: HTMLElement; x: number; y: number; t: number; age: number; sum: number; on: boolean }[] = [];
+  constructor(private app: App, most = 5) { for (let i = 0; i < most; i++) { const el = h('span', { hidden: true }); this.el.append(el); this.pool.push({ el, x: 0, y: 0, t: 0, age: 0, sum: 0, on: false }); } }
   add(d: number, x: number, y: number) {
     if (Math.abs(d) < 0.05) return;
-    const near = this.pool.find(p => p.on && p.t < 0.5 && Math.abs(p.x - x) < 1 && Math.abs(p.y - y) < 1 && p.sum > 0 === d > 0);
-    if (near) { near.sum += d; near.el.textContent = (near.sum > 0 ? '+' : '') + price(near.sum); return; }
-    if (Math.abs(d) < 5 && this.clock - this.last < 0.12) return;
-    const free = this.pool.find(p => !p.on); if (!free) return; this.last = this.clock;
-    Object.assign(free, { x, y, t: 0, sum: d, on: true }); free.el.textContent = (d > 0 ? '+' : '') + (Math.abs(d) >= 100 ? money(d) : price(d)); free.el.className = d > 0 ? 'in' : 'out'; free.el.hidden = false;
+    const at = (px: number, py: number) => this.app.game.view.project(px, py, 1.2), here = at(x, y), way = (p: { x: number; y: number }) => { const q = at(p.x, p.y); return Math.max(Math.abs(q.x - here.x) / 90, Math.abs(q.y - here.y) / 44); };
+    const same = this.pool.filter(p => p.on && p.sum > 0 === d > 0).map(p => ({ p, far: way(p) })).sort((a, b) => a.far - b.far)[0], free = this.pool.find(p => !p.on);
+    if (same && same.far < 1 && same.p.t < 1 && same.p.age < 2.5) { const { p } = same; p.sum += d; p.t = Math.min(p.t, 0.35); p.el.textContent = change(p.sum); return; }
+    // With every slip in use, a bigger sum takes the place of the smallest. Small change goes without.
+    const spot = free ?? this.pool.reduce((a, b) => Math.abs(b.sum) < Math.abs(a.sum) ? b : a); if (!free && Math.abs(spot.sum) >= Math.abs(d)) return;
+    Object.assign(spot, { x, y, t: 0, age: 0, sum: d, on: true }); spot.el.textContent = change(d); spot.el.className = d > 0 ? 'in' : 'out'; spot.el.hidden = false;
   }
-  frame(dt: number) { this.clock += dt; const life = 1.5; for (const p of this.pool) { if (!p.on) continue; p.t += dt; if (p.t > life) { p.on = false; p.el.hidden = true; continue; } const k = p.t / life; place(p.el, (x, y, u) => this.app.game.view.project(x, y, u), p.x, p.y, 1.2, reducedMotion() ? 0 : 34 * (1 - (1 - k) ** 2)); p.el.style.opacity = String(k > 0.7 ? (1 - k) / 0.3 : 1); } }
+  frame(dt: number) { const life = 1.5; for (const p of this.pool) { if (!p.on) continue; p.t += dt; p.age += dt; if (p.t > life) { p.on = false; p.el.hidden = true; continue; } const k = p.t / life; place(p.el, (x, y, u) => this.app.game.view.project(x, y, u), p.x, p.y, 1.2, reducedMotion() ? 0 : 34 * (1 - (1 - k) ** 2)); p.el.style.opacity = String(k > 0.7 ? (1 - k) / 0.3 : 1); } }
   clear() { for (const p of this.pool) { p.on = false; p.el.hidden = true; } }
 }
 /** Now and then you overhear somebody. Two at most, and never the same party twice running. */
@@ -156,7 +165,7 @@ class Bubbles {
   constructor(private app: App) {}
   offer(group: number, text: string, tone: -1 | 0 | 1) {
     if (this.wait > 0 || this.live.length >= 2 || group === this.last || !text) return; const g = this.app.sim().d.byId.group(group); if (!g) return;
-    const p = this.app.game.view.project(g.x, g.y, 1); if (p.x < 60 || p.y < 110 || p.x > innerWidth - 60 || p.y > innerHeight - 90) return;
+    const p = this.app.game.view.project(g.x, g.y, 1); if (p.y < 110 || [-105, 105].some(d => !document.elementFromPoint(p.x + d, p.y - 40)?.closest('.world'))) return;   // only where all of it can be read
     const el = h('button', { class: `bubble b${tone}`, tabindex: '-1', onclick: () => this.app.show({ type: 'guest', id: group }) }, h('span', null, text)); this.el.append(el); this.live.push({ el, group, t: 0 }); this.last = group; this.wait = 3.5; this.put(el, g.x, g.y);
   }
   private put(el: HTMLElement, x: number, y: number) { place(el, (a, b, u) => this.app.game.view.project(a, b, u), x, y, 1.1); }

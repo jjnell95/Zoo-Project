@@ -1,4 +1,5 @@
 import type { Building, GameState, Prop, ScenarioDef, Sim, SpeciesId } from '../core/types.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { RESEARCH, SPECIES } from '../content/index.ts';
 import { clamp, idx } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -12,7 +13,7 @@ import { tickGuests } from './guests.ts';
 import { readState, writeState } from './save.ts';
 import { setupKit } from './setup.ts';
 import { settle, undo } from './sim-edit.ts';
-import { MESSAGE_CAP, SimCore, freshBooks, type Engine } from './sim-core.ts';
+import { cleanName, MESSAGE_CAP, SimCore, freshBooks, type Engine } from './sim-core.ts';
 import { tickStaff } from './staff.ts';
 import { MAX_SIDE, MIN_SIDE, makeLand } from './world.ts';
 
@@ -23,6 +24,7 @@ const engine: Engine = { apply, preview, undo, step };
 function step(c: SimCore): void {
   const s = c.state;
   s.tick++; c.rev++;
+  while (c.undos.length && s.tick - c.undos[0].tick >= TICKS_PER_MONTH) c.undos.shift();   // the full price back for a month, half of it after that
   noticeLitter(s, c.d);
   tickEconomy(c);
   const broken = tickExhibits(c);
@@ -40,7 +42,7 @@ export function createSim(o: SimOptions): Sim {
   const [w, h] = (o.size ?? sc.size).map(v => clamp(Math.round(v), MIN_SIDE, MAX_SIDE)), land = makeLand(w, h, seed, climate), loan = sc.loan;
   const money = o.money ?? sc.money, thousand = (v: number) => Math.round(v / 1000) * 1000;
   const state: GameState = {
-    version: 1, scenario: sc.id, zooName: o.zooName, rng: (seed * 2654435761 + 1962) >>> 0, seed, nextId: 1, tick: 0, startMonth: sc.startMonth, startYear: sc.startYear, climate,
+    version: 1, scenario: sc.id, zooName: cleanName(o.zooName) || 'The zoo', rng: (seed * 2654435761 + 1962) >>> 0, seed, nextId: 1, tick: 0, startMonth: sc.startMonth, startYear: sc.startYear, climate,
     world: land.world, props: [], buildings: [], exhibits: [], animals: [], guests: [], staff: [], entrance: land.entrance,
     money, loan, loanLimit: Math.max(10000, thousand(loan * 1.25), thousand(money * 0.3)), admission: 1.25, marketing: 0, ledger: {}, history: [],
     research: { done: o.allResearch ? RESEARCH.map(r => r.id) : [...sc.research], active: null, progress: 0, budget: 0, queue: [] },
@@ -58,6 +60,7 @@ export function createSim(o: SimOptions): Sim {
   }
   const c = new SimCore(state, sc, engine);
   if (sc.setup) { c.free = true; sc.setup(setupKit(c)); c.free = false; c.undos.length = 0; c.rev = 0; }
+  state.wild = state.nextId;
   openingRating(c);
   return c;
 }
@@ -69,6 +72,8 @@ export function loadSim(text: string): Sim {
   const lost = reconcile(c, null).size;
   settleGates(c, false);
   for (const a of state.animals) if (a.exhibit && !c.d.byId.exhibit(a.exhibit)) { a.exhibit = 0; a.escaped = true; }
+  // Every value has been looked at by now. Whether they make a zoo that works is found out on a copy, not on the player's screen.
+  try { const trial = new SimCore(structuredClone(state), scenario, engine); for (let i = 0; i < TICKS_PER_DAY; i++) trial.step(); } catch { throw new Error('This save is damaged: the zoo in it will not run.'); }
   if (!lost) return c;
   return new SimCore(state, scenario, engine);
 }

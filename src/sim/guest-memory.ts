@@ -7,13 +7,15 @@ import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, t
 
 export interface Visit {
   at: number;                    // path tile they are on, or last were
-  parties: number;               // how many like families this one stands for while the grounds are full
-  plan: number;                  // tick by which they mean to go home
+  parties: number;               // how many like families this one stands for when the zoo is busy
+  plan: number;                  // tick by which they mean to be back at the gate
+  fed?: boolean;                 // has thought about a bite to eat before going
   sx: number; sy: number;        // where to stand once the walk is done, -1 for nowhere special
   off: boolean;                  // crossing open ground because the path is gone
   line: number;                  // tick they joined a line, 0 when not in one
   slot: number; via: number;     // place at a view spot, lookout they are inside
   best: number; seen: SpeciesId[]; looked: number;   // this stop: clearest look so far, species noticed, tick of the last look
+  shown: number; looks: number;  // and how good the looks were on average, 0..1, with something off for fear
   snack: number;                 // tick the wrapper is finished with, 0 for none
   pause: number;                 // tick a short halt ends
   plain: number;                 // steps since the last pleasant stretch
@@ -26,15 +28,19 @@ export interface Visit {
 export interface Tally { text: string; tone: Tone; n: [number, number][] }
 declare module '../core/types.ts' {
   interface GuestGroup { visit?: Visit }
-  interface GameState { arrivals?: number; opinions?: Record<string, Tally> }
+  interface Exhibit { look?: number }              // how good a look the last visitors got at a resident, 0..100
+  /** `refused`: people who read the price at the gate this month and went home. */
+  interface GameState { arrivals?: number; opinions?: Record<string, Tally>; refused?: number }
 }
 
 const PERIOD = 100, PERIODS = TICKS_PER_MONTH / PERIOD + 1;
 const QUIET = 45;                // ticks between two remarks from the same party
 const MAX_TOLD = 48;
 
-export const freshVisit = (s: Sim, g: GuestGroup, at: number): Visit => ({
-  at, parties: 1, plan: s.state.tick + 330 + Math.floor(hash2(g.id, 7) * 230), sx: -1, sy: -1, off: false, line: 0, slot: 0, via: 0, best: 0, seen: [], looked: 0,
+/** Ticks people set aside for a day out, the walk back to the gate included, by how many exhibits there are to see. */
+export const outing = (exhibits: number) => 105 + 48 * Math.min(10, exhibits);
+export const freshVisit = (s: Sim, g: GuestGroup, at: number, exhibits: number): Visit => ({
+  at, parties: 1, plan: s.state.tick + Math.floor(outing(exhibits) * (0.8 + 0.4 * hash2(g.id, 7))), sx: -1, sy: -1, off: false, line: 0, slot: 0, via: 0, best: 0, shown: 0, looks: 0, seen: [], looked: 0,
   snack: 0, pause: 0, plain: 0, spoke: -QUIET, told: [], shun: [], gripe: '', hurt: 0, scared: 0,
 });
 

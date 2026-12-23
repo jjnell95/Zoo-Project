@@ -36,7 +36,7 @@ export class Studio {
   }
   take(kind: Kind, id: string, px = 128): string {
     const size = Math.max(16, Math.min(512, Math.round(px))), key = `${kind}:${id}:${size}`, have = this.done.get(key); if (have !== undefined) return have;
-    if (!KNOWN[kind]?.includes(id)) return '';
+    if (!KNOWN[kind]?.includes(id) || this.gl.getContext().isContextLost()) return '';
     const clear: (() => void)[] = []; let url = '';
     this.pose(kind, id, clear);
     try { url = this.shoot(kind, size); } finally { this.holder.clear(); for (const c of clear) c(); }

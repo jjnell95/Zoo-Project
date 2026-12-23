@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { tickGuests } from '../src/sim/guests.ts';
+import { spawnGroup, tickGuests } from '../src/sim/guests.ts';
 import { tickStaff } from '../src/sim/staff.ts';
 import { TICKS_PER_MONTH } from '../src/core/types.ts';
 import { SCENARIOS } from '../src/content/index.ts';
@@ -9,10 +9,11 @@ import type { BuildingId, Command, Sim } from '../src/core/types.ts';
 import { box, rim, smallZoo } from './fixture-people.ts';
 
 test('170 groups tick in well under 1.5 ms', () => {
-  const s = smallZoo(); s.state.rating = 90; for (let i = 0; i < 1800; i++) { s.step(); s.state.rating = 90; }
+  // More than the walks would normally be given, to time the worst case.
+  const s = smallZoo(); s.state.rating = 90; for (let i = 0; i < 1800; i++) { s.step(); s.state.rating = 90; if (i >= 1400 && i % 2) spawnGroup(s); }
   assert.ok(s.state.guests.length >= 160, `${s.state.guests.length} groups on site`);
   // Processor time, not the clock on the wall: tests often share a machine with a build.
-  const cost = (f: (x: typeof s) => void) => { const t = process.cpuUsage(); for (let i = 0; i < 1500; i++) { s.state.tick++; f(s); } const u = process.cpuUsage(t); return (u.user + u.system) / 1500 / 1000; };
+  const cost = (f: (x: typeof s) => void) => { const t = process.cpuUsage(); for (let i = 0; i < 1500; i++) { s.state.tick++; if (i % 2) spawnGroup(s); f(s); } const u = process.cpuUsage(t); return (u.user + u.system) / 1500 / 1000; };
   cost(tickGuests); const groups = s.state.guests.length, guests = cost(tickGuests), staff = cost(tickStaff);
   console.log(`  ${groups} groups: ${guests.toFixed(3)} ms a tick, ${s.state.staff.length} staff: ${staff.toFixed(3)} ms`);
   assert.ok(groups >= 160 && guests < 1.5, `${groups} groups, ${guests.toFixed(3)} ms`);

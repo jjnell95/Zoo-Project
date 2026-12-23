@@ -30,7 +30,10 @@ export class Shape {
   readonly kit = new Kit();
   private tris: number[] = [];
   private over: number[] = [];                  // markings, which an eye must sit on top of
-  private put(byColor: Map<string, number[]>, keep: boolean): void {
+  /** Where in the finished drawing the markings and eyes lie: first corner, count. From further off they are treated apart from the body. */
+  readonly marks: [number, number][] = [];
+  private put(byColor: Map<string, number[]>, keep: boolean, mark = false): void {
+    if (mark) this.marks.push([this.kit.size, [...byColor.values()].reduce((n, p) => n + p.length / 3, 0)]);
     for (const [c, p] of byColor) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); this.kit.add(g, c);
       if (keep) for (const v of p) this.tris.push(v);
@@ -138,7 +141,7 @@ export class Shape {
     for (const s of [1, -1]) {
       const p: V3[] = [[x - r, y, z * s], [x - r * 0.15, y - r * 0.72, z * s], [x + r, y - r * 0.1, z * s], [x + r * 0.1, y + r * 0.72, z * s]], c: V3 = [x, y, (z + r * 0.6) * s], t: number[] = [];
       for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i + 1) % 4]; s > 0 ? t.push(...a, ...b, ...c) : t.push(...b, ...a, ...c); }
-      this.put(new Map([[color, t]]), false);
+      this.put(new Map([[color, t]]), false, true);
     }
     return this;
   }
@@ -158,7 +161,7 @@ export class Shape {
     for (const s of [1, -1]) {
       const c: V3 = [x, y, (mid + r * 0.42) * s], t: number[] = [];
       for (let i = 0; i < 4; i++) { const [p, q] = [rim[i], rim[(i + 1) % 4]].map(([u, v, z]): V3 => [u, v, z * s]); s > 0 ? t.push(...p, ...q, ...c) : t.push(...q, ...p, ...c); }
-      this.put(new Map([[color, t]]), false);
+      this.put(new Map([[color, t]]), false, true);
     }
     return this;
   }
@@ -200,7 +203,7 @@ export class Shape {
         m[0] * n[0] + m[1] * n[1] + m[2] * n[2] > 0 ? out.push(...q, ...r, ...t) : out.push(...q, ...t, ...r);
       }
     }
-    if (out.length) { this.put(new Map([[color, out]]), false); for (const v of out) this.over.push(v); }
+    if (out.length) { this.put(new Map([[color, out]]), false, true); for (const v of out) this.over.push(v); }
     return this;
   }
 }
@@ -254,6 +257,7 @@ export interface Leg {
   hip: V3; knee: V3; ankle: V3; sole: V3;                                      // rest positions
   bend: 1 | -1;                                                               // which way the middle joint points: 1 backward (elbow, hock), -1 forward (carpus, knee)
   sprawl: boolean;
+  thick: number; end: number;                                                 // how far the thigh reaches below its bone when folded under, at the hip and at the knee
   toe: number; heel: number;                                                  // reach of the sole ahead of and behind the ankle, measured from the mesh
   upLen: number; lowLen: number; upAng: number; lowAng: number; out: number;   // lengths and rest angles of the two segments and the sideways set of the foot, worked out by the rig
 }
@@ -284,7 +288,7 @@ export class RigBuilder {
     const k = { tag: o.tag, chiral: o.chiral }, u = this.pair(which + 'Upper', parent, o.hip, o.upper, { tag: o.tag, chiral: o.chiral || o.inset });
     const l = [1, -1].map((_, i) => this.pairOne(which + 'Lower', u[i], o.knee, o.lower, k, i)), f = o.foot && o.ankle ? [0, 1].map(i => this.pairOne(which + 'Foot', l[i], o.ankle!, o.foot!, k, i)) : [-1, -1];
     const m = (p: V3, s: number): V3 => [p[0], p[1], p[2] * s], ankle = o.ankle ?? o.sole;
-    for (const i of [0, 1]) { const s = i ? -1 : 1; this.legs.push({ front: which === 'front', side: s, upper: u[i], lower: l[i], foot: f[i], hip: m(o.hip, s), knee: m(o.knee, s), ankle: m(ankle, s), sole: m(o.sole, s), bend: o.bend, sprawl: !!o.sprawl, toe: 0, heel: 0, upLen: 0, lowLen: 0, upAng: 0, lowAng: 0, out: 0 }); }
+    for (const i of [0, 1]) { const s = i ? -1 : 1; this.legs.push({ front: which === 'front', side: s, upper: u[i], lower: l[i], foot: f[i], hip: m(o.hip, s), knee: m(o.knee, s), ankle: m(ankle, s), sole: m(o.sole, s), bend: o.bend, sprawl: !!o.sprawl, thick: 0, end: 0, toe: 0, heel: 0, upLen: 0, lowLen: 0, upAng: 0, lowAng: 0, out: 0 }); }
   }
   private pairOne(name: string, parent: number, at: V3, draw: Draw, o: PartOpts & { chiral?: boolean }, i: number): number {
     const s = i ? -1 : 1; this.parts.push({ name: name + (i ? 'L' : 'R'), tag: (o.tag ?? '') + (i ? (o.chiral ? '~' : '=') : ''), parent, at: [at[0], at[1], at[2] * s], draw, side: s }); return this.parts.length - 1;
@@ -298,7 +302,7 @@ export function partGeometry(p: Part): THREE.BufferGeometry {
   const s = new Shape(); p.draw(s);
   const g = s.kit.build(), shared = p.tag.endsWith('=');
   if (p.tag.endsWith('~')) mirror(g);
-  g.translate(-p.at[0], -p.at[1], shared ? p.at[2] : -p.at[2]); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+  g.translate(-p.at[0], -p.at[1], shared ? p.at[2] : -p.at[2]); g.userData.marks = s.marks; g.computeBoundingBox(); g.computeBoundingSphere(); return g;
 }
 /** Reflect left to right and turn the faces the right way out again. */
 function mirror(g: THREE.BufferGeometry): void {

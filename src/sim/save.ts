@@ -3,7 +3,9 @@
 import type { Exhibit, GameState, ScenarioDef, World } from '../core/types.ts';
 import { BARRIER_IDS, BUILDINGS, DIGS, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { edgeCount, footprint } from '../core/grid.ts';
-import { freshBooks } from './sim-core.ts';
+import { EXPEDITION, EXTRAS, HISTORY, KINDS, LEDGER, mend, num as within, sound, whole } from './save-check.ts';
+import { cleanName, freshBooks, freshPull } from './sim-core.ts';
+import { MAX_LEVEL } from './world.ts';
 
 const APP = 'modern-menagerie', VERSION = 1;
 
@@ -41,10 +43,12 @@ function pickle(v: unknown): unknown {
   if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) if (x !== undefined) o[k] = pickle(x); return o; }
   return v;
 }
-function unpickle(v: unknown): unknown {
+const DEEPEST = 24;
+function unpickle(v: unknown, depth = 0): unknown {
+  if (depth > DEEPEST) throw new Error('This save is damaged: part of it is nested past all reason.');
   if (typeof v === 'string') { if (v[0] !== '~') return v; if (v[1] === '~') return v.slice(1); return ODD.find(o => o[0] === v)?.[1]; }
-  if (Array.isArray(v)) return v.map(unpickle);
-  if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) if (k !== '__proto__') o[k] = unpickle(x); return o; }
+  if (Array.isArray(v)) return v.map(x => unpickle(x, depth + 1));
+  if (v && typeof v === 'object') { const o: Record<string, unknown> = {}; for (const [k, x] of Object.entries(v)) if (k !== '__proto__') o[k] = unpickle(x, depth + 1); return o; }
   return v;
 }
 interface Rows { keys: string[][]; rows: unknown[][] }
@@ -59,17 +63,22 @@ function toRows(list: object[]): Rows {
   }
   return { keys, rows };
 }
-function fromRows<T>(v: unknown, what: string): T[] {
-  const r = v as Rows | undefined;
+function fromRows<T>(v: unknown, what: typeof LISTS[number]): T[] {
+  const r = v as Rows | undefined, kind = KINDS[what];
   if (!r || !Array.isArray(r.keys) || !Array.isArray(r.rows)) throw new Error(`This save is damaged: the list of ${what} is missing.`);
+  if (r.rows.length > kind.most || r.keys.length > 500) throw new Error(`This save is damaged: no zoo has ${r.rows.length.toLocaleString('en-US')} ${what}.`);
   return r.rows.map(row => {
-    const keys = Array.isArray(row) ? r.keys[row[0] as number] : undefined;
-    if (!keys || row.length !== keys.length + 1) throw new Error(`This save is damaged: one of the ${what} cannot be read.`);
-    return Object.fromEntries(keys.map((k, i) => [k, unpickle(row[i + 1])])) as T;
+    const keys = Array.isArray(row) ? r.keys[row[0] as number] : undefined, bad = () => new Error(`This save is damaged: one of the ${what} cannot be read.`);
+    if (!Array.isArray(keys) || row.length !== keys.length + 1 || !keys.every(k => typeof k === 'string')) throw bad();
+    const o = Object.fromEntries(keys.map((k, i) => [k, unpickle(row[i + 1])]));
+    if (!sound(o, kind)) throw bad();
+    return o as T;
   });
 }
 const spans = (t: number[]) => { const out: number[] = []; for (const i of t) { const n = out.length; if (n && out[n - 2] + out[n - 1] === i) out[n - 1]++; else out.push(i, 1); } return out; };
-const unspan = (s: number[], limit: number) => { const out: number[] = []; for (let i = 0; i + 1 < s.length; i += 2) for (let k = 0; k < s[i + 1] && s[i] + k < limit; k++) out.push(s[i] + k); return out; };
+/** Tiles in rising order, or none at all when the spans make no sense. */
+const unspan = (s: number[], limit: number) => { const out: number[] = []; for (let i = 0, last = 0; i + 1 < s.length; i += 2) { if (s[i] < last || (last = s[i] + s[i + 1]) > limit) return []; for (let k = 0; k < s[i + 1]; k++) out.push(s[i] + k); } return out; };
+const packed = (e: Exhibit) => ({ ...e, tiles: spans(e.tiles) });
 
 const LISTS = ['props', 'buildings', 'exhibits', 'animals', 'guests', 'staff', 'messages'] as const;
 const LAYERS = ['heights', 'terrain', 'path', 'barrier', 'barrierCond', 'litter', 'owned'] as const;
@@ -81,8 +90,9 @@ export function writeState(s: GameState): string {
   for (const k of LISTS) delete rest[k];
   const world: Record<string, unknown> = { w: s.world.w, h: s.world.h };
   for (const k of LAYERS) world[k] = pack(s.world[k]);
+  if (s.ruins) rest.ruins = s.ruins.map(r => ({ ...r, exhibit: packed(r.exhibit) }));
   const lists: Record<string, Rows> = {};
-  for (const k of LISTS) lists[k] = toRows(k === 'exhibits' ? s.exhibits.map(e => ({ ...e, tiles: spans(e.tiles) })) : s[k]);
+  for (const k of LISTS) lists[k] = toRows(k === 'exhibits' ? s.exhibits.map(packed) : s[k]);
   return JSON.stringify({ app: APP, v: VERSION, ids: { terrain: TERRAIN_IDS, path: PATH_IDS, barrier: BARRIER_IDS }, world, lists, rest: pickle(rest) });
 }
 
@@ -100,8 +110,10 @@ function remap(a: Uint8Array, was: string[], now: readonly string[], base: 0 | 1
 }
 
 export interface Loaded { state: GameState; scenario: ScenarioDef }
+const LONGEST = 24e6;                    // characters. The largest zoo there is room for is a tenth of that
 export function readState(text: string): Loaded {
   let raw: Record<string, unknown>;
+  if (typeof text !== 'string' || text.length > LONGEST) throw new Error('This file is far too large to be a zoo.');
   try { raw = JSON.parse(text); } catch { throw new Error('This is not a zoo that can be opened. The file is cut short or is something else.'); }
   if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error('This file is not a Modern Menagerie save.');
   if (raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
@@ -114,34 +126,41 @@ export function readState(text: string): Loaded {
   for (const k of LAYERS) world[k] = unpack(rw[k], size[k], k);
   const ids = (raw.ids ?? {}) as Record<string, unknown>;
   remap(world.terrain, strings(ids.terrain), TERRAIN_IDS, 0); remap(world.path, strings(ids.path), PATH_IDS, 1); remap(world.barrier, strings(ids.barrier), BARRIER_IDS, 1);
-  for (let i = 0; i < e; i++) if (!world.barrier[i]) world.barrierCond[i] = 0;
+  for (let i = 0; i < e; i++) world.barrierCond[i] = world.barrier[i] ? Math.min(100, world.barrierCond[i]) : 0;
+  for (let i = 0; i < world.heights.length; i++) if (world.heights[i] > MAX_LEVEL) throw new Error('This save is damaged: the ground does not hold together.');
 
   const known = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario), scenario = known ?? SANDBOX;
   const placed = <T extends { x: number; y: number }>(l: T[]) => l.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.x >= 0 && o.y >= 0 && o.x < w && o.y < h);
   const byId = <T extends { id: number }>(l: T[]) => { const seen = new Set<number>(); return l.filter(o => Number.isInteger(o.id) && !seen.has(o.id) && !!seen.add(o.id)).sort((a, b) => a.id - b.id); };
-  const list = <T extends { id: number }>(k: typeof LISTS[number]) => byId(fromRows<T>(lists[k], k));
+  const list = <T extends { id: number }>(k: typeof LISTS[number]) => byId(fromRows<T>(lists[k], k)), named = <T extends { name: string }>(l: T[], or: string) => { for (const o of l) o.name = cleanName(o.name) || or; return l; };
+  const must = (ok: boolean, what: string) => { if (!ok) throw new Error(`This save is damaged: ${what}.`); };
+  must(r.ledger === undefined || LEDGER(r.ledger), 'the accounts cannot be read'); must(r.history === undefined || HISTORY(r.history), 'the accounts of past months cannot be read');
+  must(whole(0, 1e9)(r.tick ?? 0) && whole(1, 2e9)(r.nextId ?? 1), 'its calendar cannot be read'); must([r.money ?? 0, r.loan ?? 0, r.loanLimit ?? 0].every(within()), 'the accounts cannot be read');
+  for (const [k, ok] of Object.entries(EXTRAS)) if (k in r && !ok((r as Record<string, unknown>)[k])) delete (r as Record<string, unknown>)[k];
+  if (r.ruins) r.ruins = r.ruins.map(q => ({ ...q, exhibit: { ...q.exhibit, name: cleanName(q.exhibit.name) || 'Yard 1', tiles: unspan(q.exhibit.tiles, n) } })).filter(q => q.exhibit.tiles.length > 0);
+  if (r.fallen) r.fallen = r.fallen.filter(f => f.edge < e && !world.barrier[f.edge]);
   const done = strings(r.research?.done).filter(x => RESEARCH.some(d => d.id === x)), open = (x: unknown): x is string => RESEARCH.some(d => d.id === x) && !done.includes(x as string);
   const state: GameState = {
     ...(r as GameState),
-    version: 1, scenario: scenario.id, zooName: typeof r.zooName === 'string' && r.zooName ? r.zooName : 'The zoo',
-    rng: num(r.rng, 1) >>> 0, seed: num(r.seed, 1), nextId: Math.floor(num(r.nextId, 1, 1)), tick: Math.floor(num(r.tick, 0, 0)),
-    startMonth: Math.floor(num(r.startMonth, 3, 0, 11)), startYear: Math.floor(num(r.startYear, 1962)),
+    version: 1, scenario: scenario.id, zooName: (typeof r.zooName === 'string' && cleanName(r.zooName)) || 'The zoo',
+    rng: num(r.rng, 1) >>> 0, seed: num(r.seed, 1, 0, 2 ** 32), nextId: Math.floor(num(r.nextId, 1, 1)), tick: Math.floor(num(r.tick, 0, 0)),
+    startMonth: Math.floor(num(r.startMonth, 3, 0, 11)), startYear: Math.floor(num(r.startYear, 1962, 1900, 2100)),
     climate: r.climate && ['temperate', 'continental', 'arid', 'tropical', 'coastal'].includes(r.climate) ? r.climate : 'temperate', world,
     props: placed(list<GameState['props'][number]>('props')).filter(p => own(PROPS, p.def)),
     buildings: list<GameState['buildings'][number]>('buildings').filter(b => { if (!own(BUILDINGS, b.def) || ![0, 1, 2, 3].includes(b.rot) || !Number.isInteger(b.x) || !Number.isInteger(b.y)) return false; const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return b.x >= 0 && b.y >= 0 && b.x + fw <= w && b.y + fd <= h; }),
-    exhibits: list<Exhibit>('exhibits').map(x => ({ ...x, tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
-    animals: placed(list<GameState['animals'][number]>('animals')).filter(a => own(SPECIES, a.species)),
-    guests: placed(list<GameState['guests'][number]>('guests')), staff: placed(list<GameState['staff'][number]>('staff')), messages: list<GameState['messages'][number]>('messages'),
+    exhibits: named(list<Exhibit>('exhibits'), 'Yard 1').map(x => ({ ...x, tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
+    animals: named(placed(list<GameState['animals'][number]>('animals')), 'Nameless').filter(a => own(SPECIES, a.species)),
+    guests: named(placed(list<GameState['guests'][number]>('guests')), 'Visitors'), staff: named(placed(list<GameState['staff'][number]>('staff')), 'Staff'), messages: list<GameState['messages'][number]>('messages'),
     entrance: { x: Math.floor(num(r.entrance?.x, w >> 1, 0, w - 1)), y: Math.floor(num(r.entrance?.y, h - 3, 0, h - 1)) },
     money: num(r.money, 0), loan: num(r.loan, 0, 0), loanLimit: num(r.loanLimit, 10000, 0), admission: num(r.admission, 1.25, 0, 20), marketing: Math.floor(num(r.marketing, 0, 0, 3)) as 0,
     ledger: r.ledger ?? {}, history: Array.isArray(r.history) ? r.history : [],
     research: { done, active: open(r.research?.active) ? r.research!.active : null, progress: num(r.research?.progress, 0, 0), budget: Math.floor(num(r.research?.budget, 0, 0, 3)) as 0, queue: strings(r.research?.queue).filter(open) },
-    fossils: Object.fromEntries(Object.entries(r.fossils ?? {}).filter(([k, v]) => own(SPECIES, k) && typeof v === 'number')),
-    expeditions: (Array.isArray(r.expeditions) ? r.expeditions : []).filter(x => DIGS.some(d => d.id === x?.site)),
-    rating: num(r.rating, 0, 0, 100), ratingParts: { welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0, ...r.ratingParts }, conservation: num(r.conservation, 0),
-    counters: { guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0, ...r.counters },
+    fossils: Object.fromEntries(Object.entries(r.fossils ?? {}).filter(([k, v]) => own(SPECIES, k) && within(0, 100)(v))),
+    expeditions: (Array.isArray(r.expeditions) ? r.expeditions : []).filter(x => EXPEDITION(x) && DIGS.some(d => d.id === x.site)).slice(0, 100),
+    rating: num(r.rating, 0, 0, 100), ratingParts: mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, r.ratingParts), conservation: num(r.conservation, 0, 0, 1e9),
+    counters: mend({ guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 }, r.counters),
     goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
-    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: { ...freshBooks(), ...r.books, due: { ...freshBooks().due, ...r.books?.due }, pull: r.books?.pull?.sum ? r.books.pull : freshBooks().pull },
+    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: { ...mend(freshBooks(), r.books), demand: r.books?.demand ? mend(freshPull().sum, r.books.demand) : null, parts: r.books?.parts ? mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, r.books.parts) : null },
   };
   for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   return { state, scenario };

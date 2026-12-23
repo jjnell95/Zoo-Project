@@ -7,7 +7,8 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { BUILDINGS } from '../src/content/index.ts';
 import type { GuestGroup, Sim } from '../src/core/types.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
-import { box, field, herd, must, pave, smallZoo, yard } from './fixture-people.ts';
+import { box, field, herd, must, pave, rim, smallZoo, yard } from './fixture-people.ts';
+import { tileEdges } from '../src/core/grid.ts';
 
 const run = (s: Sim, n: number, each?: () => void) => { for (let i = 0; i < n; i++) { s.step(); each?.(); } };
 const near = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} against ${b}`);
@@ -44,10 +45,13 @@ test('people can meet their needs when there is somewhere to do it, and say so w
   const good = smallZoo(), bad = smallZoo({ services: false }), a = low(good); low(bad);
   assert.ok(a < 0.03, `${(a * 100).toFixed(1)}% in distress with services`); // Without services people go home before it gets that bad, so count them.
   assert.ok(early(bad) > early(good) * 4 + 0.02, `left early: ${early(bad).toFixed(3)} without, ${early(good).toFixed(3)} with`);
-  const texts = opinion(bad).map(o => o.text);
-  for (const t of ['Could not find a restroom', 'Nowhere to buy food', 'Nowhere to get a drink', 'Nowhere to sit down']) assert.ok(texts.includes(t), t);
+  // Whatever is missing gets the blame. With several things missing the first to pinch sends people home, so take them away one at a time.
+  for (const [need, t] of [['bladder', 'Could not find a restroom'], ['hunger', 'Nowhere to buy food'], ['thirst', 'Nowhere to get a drink'], ['energy', 'Nowhere to sit down']] as const) {
+    const s = smallZoo({ staff: false }); for (const b of [...s.state.buildings]) if ((BUILDINGS[b.def].relief?.[need] ?? 0) > 0) must(s, { type: 'removeBuilding', id: b.id });
+    run(s, 1500); assert.ok(opinion(s).some(o => o.text === t), t);
+  }
   assert.ok(!opinion(good).some(o => /Could not find|Nowhere to buy/.test(o.text)));
-  const mood = (s: Sim) => s.state.guests.reduce((x, g) => x + g.mood, 0) / s.state.guests.length; assert.ok(mood(good) > mood(bad) + 6, `${mood(good)} and ${mood(bad)}`);
+  const mood = (s: Sim) => s.state.books!.mood; assert.ok(mood(good) > mood(bad) + 5, `${mood(good)} and ${mood(bad)}`);   // the survey, in which people on their way home count for more
 });
 test('everybody goes home in the end', () => {
   const s = smallZoo(); run(s, 900); assert.ok(s.state.guests.length > 20);
@@ -66,6 +70,13 @@ test('visitors fenced in with a new yard are let out by the gate', () => {
   const tiles = box(s, x + 3, y - 12, 12, 2), inside = s.state.guests.filter(g => g.x > x + 4 && g.y >= y - 12 && g.y < y - 10).map(g => g.id); assert.ok(inside.length > 0);
   must(s, { type: 'bulldoze', tiles, what: 'buildings' }); must(s, { type: 'path', tiles, path: null }); yard(s, x + 3, y - 12, 12, 2, 'stone_wall'); assert.ok(s.d.exhibitAt[tiles[5]]);
   run(s, 1300); assert.equal(s.state.guests.filter(g => inside.includes(g.id)).length, 0);
+});
+test('a wall across the walk holds nobody for long, and people who pay and find no way in do not go home content', () => {
+  const s = smallZoo(), { x, y } = s.state.entrance; run(s, 1500); must(s, { type: 'barrier', edges: rim(s, x - 1, y - 20, 3, 8), barrier: 'stone_wall' });
+  const within = (g: GuestGroup) => g.x > x - 1 && g.x < x + 2 && g.y > y - 20 && g.y < y - 12, caught = new Set(s.state.guests.filter(within).map(g => g.id)); assert.ok(caught.size > 3); run(s, 400);
+  assert.equal(s.state.guests.filter(g => caught.has(g.id) && within(g)).length, 0);
+  const t = smallZoo(), e = tileEdges(t.state.world, x, y); run(t, 1500); const before = t.state.books!.mood, took = t.state.history[0].ledger.admissions!; must(t, { type: 'barrier', edges: [e[0], e[1], e[3]], barrier: 'stone_wall' }); run(t, 4200);
+  assert.ok(t.state.books!.mood < before - 12, `mood ${t.state.books!.mood.toFixed(0)} after ${before.toFixed(0)}`); assert.ok((t.state.history.at(-1)!.ledger.admissions ?? 0) < took * 0.3, 'and word gets about');
 });
 test('knocking buildings down under people does no harm', () => {
   const s = smallZoo(); run(s, 900);

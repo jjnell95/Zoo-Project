@@ -6,6 +6,9 @@ import { btn, iconBtn } from './parts.ts';
 import type { App, Question } from './app.ts';
 import type { SaveMeta, Speed } from '../core/game.ts';
 import { SCENARIOS } from '../content/index.ts';
+import type { ScenarioDef } from '../core/types.ts';
+import { nextUp } from './order.ts';
+import { postcard } from './poster.ts';
 import { ago, months, num, money, plural } from './text.ts';
 
 const SLOTS = 6, slotId = (i: number) => `slot-${i + 1}`;
@@ -42,7 +45,7 @@ export class Dialogs {
       item('out', 'Leave for the title page', async () => { if (await this.ask({ title: 'Leave the zoo?', body: 'It is saved as you go, and will be waiting under Continue.', yes: 'Leave' })) { this.closeAll(); toTitle(); } })), { cls: 'small menu' });
   }
   brief() {
-    const s = this.app.sim().scenario; this.show(s.name, close => [h('p', { class: 'dim' }, s.place), h('p', { class: 'lead' }, s.brief), s.goals.length ? h('ul', { class: 'brief-goals' }, s.goals.map(g => h('li', null, icon('flag'), g.label))) : null, h('p', { class: 'dim' }, s.goals.length ? s.deadlineMonths ? `You have ${months(s.deadlineMonths)}.` : 'Take as long as you like.' : 'There is nobody to answer to.'), h('div', { class: 'btns end' }, btn('Open the gate', close, { kind: 'main' }))], { cls: 'small' });
+    const s = this.app.sim().scenario; this.show(s.name, close => [h('p', { class: 'dim' }, s.place), h('p', { class: 'lead' }, s.brief), s.goals.length ? h('p', { class: 'lesson' }, h('b', null, 'What you will learn. '), s.lesson) : null, s.goals.length ? h('ul', { class: 'brief-goals' }, s.goals.map(g => h('li', null, icon('flag'), g.label))) : null, h('p', { class: 'dim' }, s.goals.length ? s.deadlineMonths ? `You have ${months(s.deadlineMonths)}.` : 'Take as long as you like.' : 'There is nobody to answer to.'), h('div', { class: 'btns end' }, btn('Open the gate', close, { kind: 'main' }))], { cls: 'small' });
   }
 
   /* ---- saves ---- */
@@ -68,7 +71,7 @@ export class Dialogs {
       const area = h('textarea', { rows: 4, 'aria-label': 'Zoo code', spellcheck: 'false', placeholder: 'Paste a code that begins with MM1.' });
       const importer = () => fill(codeBox, h('p', null, 'A zoo code holds a whole zoo as text. Paste one to open it.'), area, h('div', { class: 'btns' }, btn('Open this code', () => { const v = area.value.trim(); if (v) void load(() => game.importCode(v)); else note.textContent = 'Paste a code first.'; }, { kind: 'main' })));
       const exporter = async () => { fill(codeBox, h('p', null, 'Packing the zoo.')); let code = ''; try { code = await game.exportCode(); } catch { /* reported below */ } if (!code) { fill(codeBox, h('p', null, 'This zoo could not be packed.')); return; } const out = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Zoo code', spellcheck: 'false', onfocus: () => out.select() }); out.value = code;
-        fill(codeBox, h('p', null, 'Copy all of this and keep it somewhere safe. It opens in any browser.'), out, h('div', { class: 'btns' }, btn('Copy', async () => { try { await navigator.clipboard.writeText(code); note.textContent = 'Copied.'; } catch { out.focus(); out.select(); note.textContent = 'Selected. Copy it with your keyboard.'; } }, { kind: 'main' }), game.download && btn('Download', async () => { const ok = await game.download!(`${(app.sim().state.zooName || 'zoo').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zoo.txt`, code); note.textContent = ok ? 'Downloaded.' : 'The download was refused here. Copy the code instead.'; }, { icon: 'into' }))); };
+        fill(codeBox, h('p', null, 'Copy all of this and keep it somewhere safe. It opens in any browser.'), out, h('div', { class: 'btns' }, btn('Copy', async () => { out.focus(); out.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* refused: ask the clipboard itself */ } if (!ok) try { await navigator.clipboard.writeText(code); ok = true; } catch { /* the text stays selected */ } note.textContent = ok ? 'Copied.' : 'Selected. Copy it with your keyboard.'; }, { kind: 'main' }), game.download && btn('Download', async () => { const ok = await game.download!(`${(app.sim().state.zooName || 'zoo').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.zoo.txt`, code); note.textContent = ok ? 'Downloaded.' : 'The download was refused here. Copy the code instead.'; }, { icon: 'into' }))); codeBox.scrollIntoView({ block: 'nearest' }); };
       void draw(); return [list, note, h('div', { class: 'btns' }, mode === 'save' ? btn('Export as a code', () => void exporter(), { icon: 'out' }) : btn('Open a zoo code', importer, { icon: 'into' })), codeBox];
     }, { cls: 'wide' }); void close;
   }
@@ -90,19 +93,19 @@ export class Dialogs {
     this.show('How to play', () => h('div', { class: 'help' },
       h('div', { class: 'help-idea' }, h('p', { class: 'lead' }, 'Animals need to be able to hide. Visitors pay to see them. Your job is the ground in between.'),
         h('p', null, 'Every animal has a flight distance. People inside it press on the animal; planting, screens and moats take the pressure off. Watch composure. An animal that can choose to be seen usually lets itself be.'),
-        h('h3', null, 'A yard in five steps'), h('ol', null, ['Fence a yard under Enclosures.', 'Give it the ground and plants the species comes from, thickest at the back.', 'Bring in a pair. The forecast tells you what is missing before you pay.', 'Lay a path along one side, not all four.', 'Hire a keeper, or nobody gets fed.'].map(x => h('li', null, x)))),
-      h('div', null, h('h3', null, 'With a mouse'), k('Drag', 'Move the view, or use the tool in hand'), k('Right-drag', 'Move the view with a tool in hand'), k('Wheel', 'Closer, farther'), k('Right-click', 'Put the tool away'),
+        h('h3', null, 'A yard in five steps'), h('ol', null, ['Put a fence round a yard.', 'Give it the ground and plants the species comes from, thickest at the back.', 'Bring in a pair. The forecast tells you what is missing before you pay.', 'Lay a path along one side, not all four.', 'Hire a keeper, or nobody gets fed.'].map(x => h('li', null, x)))),
+      h('div', null, h('h3', null, 'With a mouse'), k('Drag', 'Move the view, or use the tool in hand'), k('Right-drag', 'Move the view with a tool in hand'), k('Wheel', 'Closer, farther'), k('Right-click', 'Put the tool away'), k('Shift-click', 'Place it, and keep the tool for another'),
         h('h3', null, 'With a finger'), k('One', 'Move the view, or use the tool'), k('Two', 'Move and zoom'), k('Tap', 'Look closer. Placed things wait for a yes'),
         h('h3', null, 'With keys'), k('W A S D', 'Move, or use the arrows'), k('Q E', 'Turn the view'), k('R', 'Turn a building'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('O', 'Next overlay'), k('G', 'Grid'), k('M', 'Map'), k('X', 'Clear'), k('Ctrl Z', 'Undo'), k('Esc', 'Step back'), k('?', 'This page'))), { cls: 'wide' });
   }
 
   /* ---- the end of a scenario ---- */
-  outcome(won: boolean, toTitle: () => void) {
-    const app = this.app, sim = app.sim(), s = sim.state, c = sim.scenario, took = api.calendar(sim).monthsElapsed, next = SCENARIOS.find(x => x.needs?.includes(c.id));
+  outcome(won: boolean, toTitle: (next?: ScenarioDef) => void) {
+    const app = this.app, sim = app.sim(), s = sim.state, c = sim.scenario, took = api.calendar(sim).monthsElapsed, next = nextUp(app.game.medals(), c.id);
     const line = (n: string, w: string) => h('div', null, h('strong', null, n), h('span', null, w));
-    const close = this.show(won ? 'The board is delighted' : 'The board has met', () => [h('p', { class: 'lead' }, won ? `${c.name} is done, in ${months(Math.max(1, took))}. ${next ? `There is a letter on your desk from ${next.place}.` : 'There is nobody left to impress.'}` : c.deadlineMonths && took >= c.deadlineMonths ? 'Time is up, and the goals are not met. They were kind about it.' : 'The bank will not carry the zoo any longer. The animals are going to good homes.'),
+    const close = this.show(won ? 'The board is delighted' : 'The board has met', () => [won ? postcard(next ?? c) : null, h('p', { class: 'lead' }, won ? `${c.name} is done, in ${months(Math.max(1, took))}. ${next ? `There is a letter on your desk from ${next.place}.` : 'There is nobody left to impress.'}` : c.deadlineMonths && took >= c.deadlineMonths ? 'Time is up, and the goals are not met. They were kind about it.' : 'The bank will not carry the zoo any longer. The animals are going to good homes.'),
       h('div', { class: 'out-n' }, line(num(s.counters.guestsTotal), 'visitors'), line(num(s.rating), 'rating'), line(num(s.animals.length), 'animals'), line(money(s.money), 'in the bank')),
       won ? null : h('p', { class: 'dim' }, `${plural(s.goalsDone.filter(Boolean).length, 'goal')} met of ${c.goals.length}. You may stay on and put it right, but it will not count.`),
-      h('div', { class: 'btns end' }, btn('Title page', () => { close(); toTitle(); }, { kind: 'plain' }), btn(won ? 'Keep building' : 'Stay on', () => { app.run({ type: 'continue' }, 'open'); close(); }, { kind: 'main' }))], { cls: `outcome ${won ? 'won' : 'lost'}`, locked: true });
+      h('div', { class: 'btns end' }, btn('Title page', () => { close(); toTitle(); }), btn(won ? 'Keep building' : 'Stay on', () => { app.run({ type: 'continue' }, 'open'); close(); }, { kind: won && next ? 'plain' : 'main' }), won && next && btn(`Next: ${next.name}`, () => { close(); toTitle(next); }, { kind: 'main' }))], { cls: `outcome ${won ? 'won' : 'lost'}`, locked: true });
   }
 }

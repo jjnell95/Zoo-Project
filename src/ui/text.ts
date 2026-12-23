@@ -13,15 +13,15 @@ export function price(n: number): string {
   const c = Math.round(n * 100);
   return c === 0 ? 'Free' : c < 100 ? `${c}¢` : `$${(c / 100).toFixed(2)}`;
 }
-/** Sums in a till: nothing is $0, not free. */
-export const cash = (n: number) => Math.round(n * 100) === 0 ? '$0' : Math.abs(n) >= 1000 ? money(n) : price(n);
+/** Money in and out, on the ground: +$6.25, \u2212$276. Cents only matter on small change. */
+export const change = (n: number) => { const a = Math.abs(n), t = Math.round(a * 100) >= 1000 ? money(a) : price(a); return (n < 0 ? MINUS : '+') + t; };
+/** Sums in a till: nothing is $0, not free, and whole dollars go without cents. */
+export const cash = (n: number) => Math.round(n * 100) % 100 === 0 || Math.abs(n) >= 1000 ? money(n) : price(n);
 export const num = (n: number) => Math.round(n).toLocaleString('en-US');
 export const plural = (n: number, one: string, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const lower = (s: string) => /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s;
-/** Species names inside a sentence. Places and genera keep their capitals. */
-const PROPER = new Set(['American', 'African', 'Indian', 'Nile', 'Komodo', 'Aldabra', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus']);
-export const inline = (name: string) => name.split(' ').map(w => PROPER.has(w) ? w : w.toLowerCase()).join(' ');
+export { inline } from '../sim/animal-names.ts';
 export function join(a: readonly string[], word = 'and'): string { return a.length < 2 ? a[0] ?? '' : a.length === 2 ? `${a[0]} ${word} ${a[1]}` : `${a.slice(0, -1).join(', ')} ${word} ${a[a.length - 1]}`; }
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -52,8 +52,8 @@ export const ROLE: Record<StaffRole, { name: string; blurb: string; does: string
 };
 export const SEASON = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' } as const;
 export const CLIMATE = { temperate: 'Temperate', continental: 'Continental', arid: 'Arid', tropical: 'Tropical', coastal: 'Coastal' } as const;
-export const LEDGER: Record<LedgerKey, string> = { admissions: 'Admissions', food: 'Food and drink', shops: 'Shops', rides: 'Rides', donations: 'Donations', grants: 'Grants', transfers: 'Animal transfers', refunds: 'Refunds', construction: 'Construction', animals: 'Animals bought', wages: 'Wages', feed: 'Feed', upkeep: 'Upkeep', research: 'Research', expeditions: 'Expeditions', interest: 'Loan interest', marketing: 'Advertising', land: 'Land' };
-export const LEDGER_ORDER: LedgerKey[] = ['admissions', 'food', 'shops', 'rides', 'donations', 'grants', 'transfers', 'refunds', 'wages', 'feed', 'upkeep', 'research', 'marketing', 'expeditions', 'interest', 'construction', 'animals', 'land'];
+export const LEDGER: Record<LedgerKey, string> = { admissions: 'Admissions', food: 'Food and drink', shops: 'Shops', rides: 'Rides', donations: 'Donations', grants: 'Grants', transfers: 'Animal transfers', refunds: 'Refunds', construction: 'Construction', animals: 'Animals bought', wages: 'Wages', feed: 'Feed', upkeep: 'Upkeep', research: 'Research', expeditions: 'Expeditions', interest: 'Loan interest', marketing: 'Advertising', land: 'Land', loan: 'Bank loan' };
+export const LEDGER_ORDER: LedgerKey[] = ['admissions', 'food', 'shops', 'rides', 'donations', 'grants', 'transfers', 'refunds', 'wages', 'feed', 'upkeep', 'research', 'marketing', 'expeditions', 'interest', 'construction', 'animals', 'land', 'loan'];
 /** `ramp` repeats the colors the renderer lays on the ground, low to high. `ends` names what they mean. */
 export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: string[]; ends?: [string, string] }> = {
   none: { name: 'No overlay', blurb: 'Just the zoo.' },
@@ -68,7 +68,7 @@ export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { 
 
 const ACT: Record<AnimalAct, string> = { idle: 'Standing about', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Asleep', hide: 'Hiding from the crowd', pace: 'Pacing the fence', swim: 'Swimming', play: 'Playing', social: 'Keeping company', sit: 'Resting', enrich: 'Busy with a toy', court: 'Courting' };
 export const actWord = (a: AnimalAct) => ACT[a];
-const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Taking food round', clean: 'Cleaning a yard', heal: 'Treating an animal', repair: 'Mending a fence', sweep: 'Sweeping up', empty: 'Emptying a bin', talk: 'Giving a talk', capture: 'Going after a loose animal', filter: 'Seeing to the water', patrol: 'Walking the rounds' };
+const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Taking food around', clean: 'Cleaning a yard', heal: 'Treating an animal', repair: 'Mending a fence', sweep: 'Sweeping up', empty: 'Emptying a bin', talk: 'Giving a talk', capture: 'Going after a loose animal', filter: 'Seeing to the water', patrol: 'Walking the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];
 export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'On the move', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Wandering', flee: 'Running for the gate', leave: 'Heading home' };
 export const guestCount = (n: number) => n === 1 ? 'A visitor on their own' : n === 2 ? 'A party of two' : `A party of ${['three', 'four', 'five'][n - 3] ?? n}`;

@@ -1,12 +1,24 @@
 // What the board wants, how close the zoo is, and what happens at the end of it.
 import type { Goal, Sim } from '../core/types.ts';
-import { TICKS_PER_MONTH } from '../core/types.ts';
+import { DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts';
 import { booksOf } from './sim-core.ts';
+
+declare module '../core/types.ts' { interface GameState { held?: number[] } }   // days each goal has held, for the ones that must last
+/** Averages move about, so reaching one for an afternoon proves nothing. These have to hold for a whole month. */
+const LASTING = new Set<Goal['kind']>(['composure', 'animal_happiness', 'guest_happiness', 'education', 'exhibit_quality']);
+const SLIP = 1;                            // points under the mark that stop the count without starting it again
 
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
 
-/** Where a goal stands. `value` is on the same scale as `target`, so the two can be drawn as one bar. */
-export function goalProgress(s: Sim, g: Goal): { value: number; done: boolean } {
+/** Where a goal stands. `value` is on the same scale as `target`, so the two can be drawn as one bar.
+ *  `held` is there for goals that have to last: days in a row so far, out of DAYS_PER_MONTH. */
+export function goalProgress(s: Sim, g: Goal): { value: number; done: boolean; held?: number } {
+  const now = measure(s, g);
+  if (!LASTING.has(g.kind)) return now;
+  const held = s.state.held?.[s.scenario.goals.indexOf(g)] ?? 0;
+  return { value: now.value, held, done: now.done && held >= DAYS_PER_MONTH };
+}
+function measure(s: Sim, g: Goal): { value: number; done: boolean } {
   const st = s.state, housed = () => st.animals.filter(a => a.exhibit !== 0), at = (value: number, target = g.target) => ({ value, done: value >= target });
   switch (g.kind) {
     case 'guests_month': return at(Math.max(st.counters.guestsThisMonth, st.counters.guestsLastMonth));
@@ -33,8 +45,12 @@ export function goalProgress(s: Sim, g: Goal): { value: number; done: boolean } 
 export function checkGoals(s: Sim): void {
   const st = s.state, goals = s.scenario.goals;
   if (st.sandbox || !goals.length || st.outcome === 'lost') return;
-  const told = booksOf(st).announced;
+  const told = booksOf(st).announced, days = (st.held ??= []);
   for (const [i, g] of goals.entries()) {
+    if (LASTING.has(g.kind)) {
+      const now = measure(s, g);
+      days[i] = now.done ? Math.min(DAYS_PER_MONTH, (days[i] ?? 0) + 1) : now.value >= g.target - SLIP ? days[i] ?? 0 : 0;
+    } else days[i] = 0;
     const done = goalProgress(s, g).done;
     if (done && !st.goalsDone[i] && !told[i]) { told[i] = true; s.say('good', `Goal met: ${g.label}.`); s.emit('goal', { index: i }); }
     st.goalsDone[i] = done;

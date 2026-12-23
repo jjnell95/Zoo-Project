@@ -1,4 +1,4 @@
-// Two drawings made of cut paper: the title poster (somebody is in the grass) and a postcard for each posting.
+// Two drawings made of cut paper: the title poster (somebody is in the grass) and a postcard for each scenario.
 import { hash2 } from '../core/rng.ts';
 import type { ScenarioDef } from '../core/types.ts';
 const NS = 'http://www.w3.org/2000/svg';

@@ -5,13 +5,15 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { removeAnimal, spawnAnimal, transferValue } from './animals.ts';
+import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
+import { maskFor, standable } from './animal-nav.ts';
 import { manyOf, oneOf } from './animal-names.ts';
-import { hireStaff } from './staff.ts';
+import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
-import { inRange, judge, nameAfterResidents, perimeter, placeFood } from './exhibits.ts';
+import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
+import { clearFallen } from './ruins.ts';
 import { begin, commit, putBuilding, putProps, setByte, settle, takeBuildings, takeProps } from './sim-edit.ts';
-import { cents, type Edit, type SimCore } from './sim-core.ts';
+import { cents, cleanName, type Edit, type SimCore } from './sim-core.ts';
 import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
 
 const SCULPT = 6;                      // dollars per vertex per level
@@ -25,6 +27,8 @@ const lower = (s: string) => s.toLowerCase();
 const the = (b: Building) => `the ${lower(BUILDINGS[b.def].name)}`;
 const The = (b: Building) => `The ${lower(BUILDINGS[b.def].name)}`;
 const real = (...v: number[]) => v.every(Number.isFinite);
+/** Look a name up in the catalogue. Words every object answers to, such as "constructor", are not in it. */
+const entry = <T extends object, K extends keyof T>(table: T, id: K): T[K] | undefined => (Object.prototype.hasOwnProperty.call(table, id) ? table[id] : undefined);
 
 /* ------------------------------------------------------------------ what is where */
 const onMap = (c: SimCore, t: number) => Number.isInteger(t) && t >= 0 && t < c.state.world.owned.length;
@@ -65,7 +69,7 @@ function layEarth(c: SimCore, ed: Edit, moves: Map<number, number>): void {
 }
 
 function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Plan {
-  const def = TERRAIN[cmd.terrain], w = c.state.world, code = terrainIndex(cmd.terrain);
+  const def = entry(TERRAIN, cmd.terrain), w = c.state.world, code = terrainIndex(cmd.terrain);
   if (!def) return no('There is no such ground.');
   const s = new Sieve(cmd.tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
@@ -89,6 +93,7 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
 }
 
 function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan {
+  if (cmd.op !== 'raise' && cmd.op !== 'lower' && cmd.op !== 'level') return no('Raise it, lower it or level it.');
   const w = c.state.world, held = new Map<number, string | null>();
   const holder = (v: number) => { let h = held.get(v); if (h === undefined) held.set(v, h = heldBy(c, v)); return h; };
   const s = new Sieve(cmd.tiles, t => {
@@ -113,7 +118,7 @@ const worth = (list: { cost: number }[]) => list.reduce((n, d) => n + d.cost, 0)
 function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
   const w = c.state.world;
   if (cmd.path === null) return planBulldoze(c, { type: 'bulldoze', tiles: cmd.tiles, what: 'paths' });
-  const def = PATHS[cmd.path], code = PATH_IDS.indexOf(cmd.path) + 1;
+  const def = entry(PATHS, cmd.path), code = PATH_IDS.indexOf(cmd.path) + 1;
   if (!def) return no('There is no such paving.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
   const s = new Sieve(cmd.tiles, t => {
@@ -135,32 +140,46 @@ const needs = (c: SimCore, node: string) => `Needs research: ${c.nodes.get(node)
 
 /* ------------------------------------------------------------------ barriers */
 function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Plan {
-  const w = c.state.world, def = cmd.barrier === null ? null : BARRIERS[cmd.barrier], code = cmd.barrier === null ? 0 : BARRIER_IDS.indexOf(cmd.barrier) + 1;
+  const w = c.state.world, def = cmd.barrier === null ? null : entry(BARRIERS, cmd.barrier), code = cmd.barrier === null ? 0 : BARRIER_IDS.indexOf(cmd.barrier) + 1;
   if (def === undefined) return no('There is no such barrier.');
   if (def && !c.free && c.scenario.noBarriers?.includes(def.id)) return no(`The terms here rule out ${lower(def.name)}.`);
   if (def && !c.unlocked(def)) return no(needs(c, def.research!));
+  const wreck = new Set(c.state.fallen?.map(f => f.edge));   // taking away what is left of a fallen section means nobody puts it back
   const s = new Sieve(cmd.edges, e => {
     if (!Number.isInteger(e) || e < 0 || e >= w.barrier.length) return OUTSIDE;
     const [a, b] = edgeTiles(w, e);
     if (a < 0 || b < 0 || !(mine(c, a) || mine(c, b))) return 'That line is outside your land.';
-    if (!def) return w.barrier[e] ? null : undefined;
+    if (!def) return w.barrier[e] || wreck.has(e) ? null : undefined;
     if (w.barrier[e] === code && w.barrierCond[e] >= 100) return undefined;
     const through = wallsOn(c, a);
     return through && wallsOn(c, b) === through ? `A barrier cannot run through ${the(through)}.` : null;
   });
   if (!s.good.length) return no(s.why || (def ? `That is ${lower(def.name)} already.` : 'No barrier there.'), s.bad);
+  const wet = def?.tank ? drowners(c, s.good, code) : null;
+  if (wet) return no(`That would flood ${wet.ex.name} with the ${manyOf(SPECIES[wet.a.species])} still in it. Move them out first.`, s.good);
   let cost = 0;
   for (const e of s.good) {
-    if (!def) cost -= BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost * REFUND;
+    if (!def) cost -= (barrierAt(w, e)?.cost ?? 0) * REFUND;
     // Drawing over a worn section of the same kind mends it for the share that is gone.
     else cost += w.barrier[e] === code ? def.cost * (1 - w.barrierCond[e] / 100) : def.cost;
   }
-  return { ok: true, cost: cents(cost), ...s.rest, at: edgeMid(w, s.good[s.good.length >> 1]), build: ed => {
+  return { ok: true, cost: cents(cost) || 0, ...s.rest, at: edgeMid(w, s.good[s.good.length >> 1]), build: ed => {
+    clearFallen(c, s.good);
     for (const e of s.good) {
       ed.touched.edges.add(e);
       setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, def ? 100 : 0);
     }
   } };
+}
+
+/** Somebody who lives on land in a yard that these sections would turn into a tank, if there is anybody. */
+function drowners(c: SimCore, edges: number[], code: number): { ex: Exhibit; a: Animal } | null {
+  const w = c.state.world, { label, regions } = scanRegions({ ...w, barrier: w.barrier.map((v, e) => (v || !edges.includes(e) ? v : code)) }), closing = new Set(edges);
+  for (const a of c.state.animals) {
+    const t = tileOf(w, a), r = t < 0 ? undefined : regions[label[t]], ex = c.d.byId.exhibit(a.exhibit);
+    if (r && ex && !ex.tank && SPECIES[a.species].water !== 'aquatic' && rimEdges(w, r.tiles, i => label[i] === label[t]).every(e => closing.has(e) || barrierAt(w, e)?.tank)) return { ex, a };
+  }
+  return null;
 }
 
 /* ------------------------------------------------------------------ plants and rocks */
@@ -184,7 +203,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
     return m;
   };
   for (const it of cmd.items) {
-    const def = PROPS[it.def];
+    const def = entry(PROPS, it.def);
     if (!def) return no('There is no such plant.');
     if (!c.unlocked(def)) return no(needs(c, def.research!));
     const t = real(it.x, it.y) ? tileOf(w, it) : -1;
@@ -221,7 +240,7 @@ const cell = (fx: number, fy: number) => (fx >= 0.5 ? 1 : 0) | (fy >= 0.5 ? 2 : 
 
 /* ------------------------------------------------------------------ buildings */
 function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): Plan {
-  const def = BUILDINGS[cmd.def], w = c.state.world, { x, y, rot } = cmd;
+  const def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
   if (!def || ![0, 1, 2, 3].includes(rot)) return no('There is no such building.');
   if (def.role === 'entrance') return no('One front gate is plenty.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
@@ -256,7 +275,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
         const fixed = feet.find(v => w.heights[v] !== l && heldBy(c, v)), job = fixed !== undefined ? { stuck: fixed } : moveEarth(w, new Map(feet.map(v => [v, l])), heldInPlace(c));
         if ('stuck' in job) stuck = job.stuck; else if (!best || job.steps < best.steps) best = job;
       }
-      if (!best) return no(`The ground cannot be levelled so close to ${heldBy(c, stuck) ?? 'the slope'}.`, tiles, def.cost);
+      if (!best) return no(`The ground cannot be leveled so close to ${heldBy(c, stuck) ?? 'the slope'}.`, tiles, def.cost);
       ({ moves, steps } = best);
     }
   }
@@ -292,8 +311,9 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
     return hit ? null : undefined;
   });
   if (!props.size && !buildings.size && !paths.length) return no(s.why || (what === 'paths' ? 'No path there.' : 'Nothing to clear there.'), s.bad);
-  const refund = worth([...props].map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]]));
-  return { ok: true, cost: -cents(refund), key: 'refunds', at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
+  // Whatever stood here before the zoo did was never paid for.
+  const refund = worth([...props].filter(p => p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]]));
+  return { ok: true, cost: -cents(refund) || 0, key: 'refunds', at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
     for (const t of paths) { setByte(ed, w.path, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
     takeProps(c, ed, props); takeBuildings(c, ed, buildings);
   } };
@@ -301,7 +321,7 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
 function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan {
   const e = c.d.byId.exhibit(cmd.exhibit);
   if (!e) return no('That exhibit is no longer there.');
-  if (!perimeter(c, e).includes(cmd.edge)) return no(`A gate has to be in the fence round ${e.name}.`);
+  if (!perimeter(c, e).includes(cmd.edge)) return no(`A gate has to be in the fence around ${e.name}.`);
   if (cmd.edge === e.gate && e.gateManual) return no('The gate is there already.');
   return { ok: true, cost: 0, at: edgeMid(c.state.world, cmd.edge), build: ed => {
     const { gate, gateManual, foodAt } = e;
@@ -318,7 +338,7 @@ function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit;
   if (!ex) return 'Animals need a closed exhibit to go into.';
   if (def.water === 'aquatic' && !ex.tank) return `${def.plural} live in a tank. Close a loop of tank wall.`;
   if (def.water !== 'aquatic' && ex.tank) return `That is a tank. ${def.plural} need dry land.`;
-  const fits = (i: number) => !wallsOn(c, i) && (ex.tank || def.water === 'swim' || !waterAt(w, i));
+  const fits = (i: number) => !wallsOn(c, i) && standable(c, i, maskFor(def, ex.tank));
   if (fits(t)) return { ex, x, y };
   let best = -1, bd = Infinity;
   for (const i of ex.tiles) if (fits(i)) { const p = centre(w, i), d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < bd) { bd = d; best = i; } }
@@ -374,9 +394,10 @@ function planTransfer(c: SimCore, id: number): Plan {
   if (!a) return no('That animal is no longer here.');
   if (a.escaped) return no(`${a.name} has to be caught first.`);
   if (a.sick) return no(`No partner will take ${a.name} while ${a.sex === 'm' ? 'he' : 'she'} is ill.`);
-  const { fee, points } = transferValue(c, a);
-  return { ok: true, cost: -cents(fee), key: 'transfers', at: { x: a.x, y: a.y }, act: () => {
-    c.state.conservation += points; c.state.counters.transfers++;
+  const { fee, points, sent } = transferValue(c, a);
+  const reason = sent >= RECENT ? `Partners have had ${sent} ${manyOf(SPECIES[a.species])} from you in a year and pay less for each one more.` : undefined;
+  return { ok: true, cost: -cents(fee), key: 'transfers', reason, at: { x: a.x, y: a.y }, act: () => {
+    c.state.conservation += points; c.state.counters.transfers++; noteTransfer(c, a.species);
     c.say('good', `${a.name} the ${oneOf(SPECIES[a.species])} has left for a partner zoo${points > 0 ? `, worth ${Math.round(points)} conservation points` : ''}.`, { x: a.x, y: a.y });
     removeAnimal(c, a.id);
   } };
@@ -388,6 +409,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
     case 'hire': {
       const t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;
+      if (!entry(WAGES, cmd.role)) return no('Nobody does that job here.');
       if (t < 0 || !mine(c, t)) return no(OUTSIDE);
       return act(() => [hireStaff(c, cmd.role, cmd.x, cmd.y).id]);
     }
@@ -411,7 +433,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       return act(() => { p.x = p.px = cmd.x; p.y = p.py = cmd.y; p.path = []; p.state = 'idle'; p.until = s.tick; p.task = { type: 'none', id: 0, tile: -1 }; });
     }
     case 'rename': {
-      const name = String(cmd.name ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const name = cleanName(cmd.name);
       if (!name) return no('A name needs at least one letter.');
       if (cmd.ref === 'zoo') return act(() => { s.zooName = name; });
       const { type, id } = cmd.ref;
@@ -442,11 +464,11 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if (!Number.isFinite(cmd.amount) || !cmd.amount) return no('Name an amount.');
       if (cmd.amount > 0) {
         const give = Math.min(Math.floor(cmd.amount), s.loanLimit - s.loan);
-        return give > 0 ? act(() => { s.loan = cents(s.loan + give); s.money = cents(s.money + give); }) : no('The bank will not lend any more.');
+        return give > 0 ? act(() => { s.loan = cents(s.loan + give); c.book('loan', give); }) : no('The bank will not lend any more.');
       }
       if (!s.loan) return no('There is no loan to repay.');
       const pay = cents(Math.min(-cmd.amount, s.loan, Math.max(0, s.money)));
-      return pay > 0 ? act(() => { s.loan = cents(s.loan - pay); s.money = cents(s.money - pay); }) : no('There is nothing in the till to repay it with.');
+      return pay > 0 ? act(() => { s.loan = cents(s.loan - pay); c.book('loan', -pay); }) : no('There is nothing in the till to repay it with.');
     }
     case 'continue': return s.outcome === 'won' || s.outcome === 'lost' ? act(() => { s.outcome = 'continued'; }) : no('The game is still going.');
     default: return no('That cannot be done.');

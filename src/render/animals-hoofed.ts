@@ -123,23 +123,25 @@ const HIDE = '#8A6242', CAPE = '#4C3428', WOOL = '#33241F';
 const bison: RigSpec = {
   size: 0.8, len: 3, female: 0.86, plan: { sleep: ['sternal'], walkNeck: 0, runNeck: 0.05, headDown: -0.6, neckMax: 1, shy: 0.2, run: 'gallop', stride: 1.15 },
   build(b) {
+    // Calves are born the colour of cinnamon and darken at the first molt.
+    const calf = b.v.young, H = calf ? '#BC7A45' : HIDE, C = calf ? '#B26F3D' : CAPE, W = calf ? '#955A33' : WOOL, tag = calf ? 'calf' : '';
     b.part('torso', null, [-0.1, 1.1, 0], s => {
-      s.hull([[-1.32, 1.12, 0.92, 0.06], [-1.2, 1.36, 0.76, 0.25], [-0.8, 1.46, 0.66, 0.34], [-0.25, 1.52, 0.6, 0.4], [0.15, 1.7, 0.58, 0.42]], shade(HIDE, HIDE, '#6E4C35'));
-      s.hull([[-0.12, 1.58, 0.66, 0.36], [0.1, 1.74, 0.5, 0.46, 0.42], [0.52, 1.92, 0.42, 0.48, 0.4], [0.86, 1.76, 0.46, 0.4, 0.42], [1.12, 1.4, 0.66, 0.2, 0.5]], shade('#654733', CAPE, WOOL));
-    });
-    b.part('neck', 'torso', [0.9, 1.2, 0], s => s.limb([[0.78, 1.26, 0.36, 0.32], [1.18, 1.18, 0.33, 0.27]], CAPE, { seg: 7 }));
+      s.hull([[-1.32, 1.12, 0.92, 0.06], [-1.2, 1.36, 0.76, 0.25], [-0.8, 1.46, 0.66, 0.34], [-0.25, 1.52, 0.6, 0.4], [0.15, 1.7, 0.58, 0.42]], shade(H, H, calf ? '#A5683A' : '#6E4C35'));
+      s.hull([[-0.12, 1.58, 0.66, 0.36], [0.1, 1.74, 0.5, 0.46, 0.42], [0.52, 1.92, 0.42, 0.48, 0.4], [0.86, 1.76, 0.46, 0.4, 0.42], [1.12, 1.4, 0.66, 0.2, 0.5]], shade(calf ? '#C08250' : '#654733', C, W));
+    }, { tag });
+    b.part('neck', 'torso', [0.9, 1.2, 0], s => s.limb([[0.78, 1.26, 0.36, 0.32], [1.18, 1.18, 0.33, 0.27]], C, { seg: 7 }), { tag });
     b.part('head', 'neck', [1.12, 1.24, 0], s => {
-      s.limb([[1.03, 1.48, 0.17, 0.2], [1.2, 1.3, 0.27, 0.24], [1.42, 1.02, 0.18, 0.16], [1.56, 0.82, 0.12, 0.115], [1.61, 0.75, 0.075, 0.08]], (a, i) => (i > 2 ? '#241A19' : i < 1 ? '#5A3E2E' : a < 60 ? CAPE : WOOL), { seg: 8 });
-      s.limb([[1.26, 1.0, 0.16, 0.12], [1.2, 0.72, 0.09, 0.07], [1.17, 0.5, 0.01, 0.01]], WOOL, { seg: 5, caps: 'none' });     // beard
-      s.limb([[1.06, 1.56, 0.15, 0.17], [1.24, 1.56, 0.12, 0.13], [1.36, 1.42, 0.04, 0.05]], WOOL, { seg: 6 });               // topknot
+      s.limb([[1.03, 1.48, 0.17, 0.2], [1.2, 1.3, 0.27, 0.24], [1.42, 1.02, 0.18, 0.16], [1.56, 0.82, 0.12, 0.115], [1.61, 0.75, 0.075, 0.08]], (a, i) => (i > 2 ? (calf ? '#4A3026' : '#241A19') : i < 1 ? (calf ? '#A5683A' : '#5A3E2E') : a < 60 ? C : W), { seg: 8 });
+      s.limb([[1.26, 1.0, 0.16, 0.12], [1.2, 0.72, 0.09, 0.07], [1.17, calf ? 0.66 : 0.5, 0.01, 0.01]], W, { seg: 5, caps: 'none' });     // beard
+      s.limb([[1.06, 1.56, 0.15, 0.17], [1.24, 1.56, 0.12, 0.13], [1.36, 1.42, 0.04, 0.05]], W, { seg: 6 });               // topknot
       const k = b.v.young ? 0.3 : b.v.male ? 1 : 0.8;
       for (const z of [1, -1]) s.tube([[1.1, 1.46, 0.17 * z], [1.1, 1.46 + 0.02 * k, (0.2 + 0.15 * k) * z], [1.12, 1.46 + 0.14 * k, (0.2 + 0.2 * k) * z], [1.15, 1.46 + 0.28 * k, (0.2 + 0.15 * k) * z]], [0.055, 0.048, 0.034, 0.006], '#1F1A1B', 5);
       s.gaze(1.33, 1.2, 0.03);
     }, { tag: b.v.young ? 'calf' : b.v.male ? 'bull' : '' });
-    b.pair('ear', 'head', [1.07, 1.36, 0.2], s => s.leaf([1.07, 1.36, 0.2], [0.98, 1.32, 0.36], 0.1, [0.6, 0, 0.6], CAPE, WOOL), { chiral: true });
-    b.part('tail', 'torso', [-1.28, 1.26, 0], s => s.limb([[-1.25, 1.28, 0.035], [-1.37, 0.98, 0.022], [-1.39, 0.76, 0.04], [-1.39, 0.56, 0.01]], bands(HIDE, HIDE, WOOL), { seg: 5 }));
-    hoofLeg(b, 'front', { x: 0.62, y: 0.92, k: 0.42, z: 0.2, top: 0.24, wide: 0.16, arm: 0.17, bone: 0.062, hoof: 0.09, up: bands(CAPE, WOOL, WOOL), low: bands('#5A3E2E', '#5A3E2E', '#3B2A24', '#1F1A1B') });
-    hoofLeg(b, 'hind', { x: -0.82, y: 1.04, k: 0.5, z: 0.2, top: 0.33, wide: 0.17, arm: 0.125, bone: 0.058, hoof: 0.085, back: 0.17, foot: -0.08, up: HIDE, low: bands('#6E4C35', '#5A3E2E', '#3B2A24', '#1F1A1B') });
+    b.pair('ear', 'head', [1.07, 1.36, 0.2], s => s.leaf([1.07, 1.36, 0.2], [0.98, 1.32, 0.36], 0.1, [0.6, 0, 0.6], C, W), { chiral: true, tag });
+    b.part('tail', 'torso', [-1.28, 1.26, 0], s => s.limb([[-1.25, 1.28, 0.035], [-1.37, 0.98, 0.022], [-1.39, 0.76, 0.04], [-1.39, 0.56, 0.01]], bands(H, H, W), { seg: 5 }), { tag });
+    hoofLeg(b, 'front', { x: 0.62, y: 0.92, k: 0.42, z: 0.2, top: 0.24, wide: 0.16, arm: 0.17, bone: 0.062, hoof: 0.09, up: calf ? bands(C, H, H) : bands(CAPE, WOOL, WOOL), low: calf ? bands('#B0723F', '#B0723F', '#7A4B2C', '#2E2322') : bands('#5A3E2E', '#5A3E2E', '#3B2A24', '#1F1A1B'), tag });
+    hoofLeg(b, 'hind', { x: -0.82, y: 1.04, k: 0.5, z: 0.2, top: 0.33, wide: 0.17, arm: 0.125, bone: 0.058, hoof: 0.085, back: 0.17, foot: -0.08, up: H, low: calf ? bands('#B0723F', '#B0723F', '#7A4B2C', '#2E2322') : bands('#6E4C35', '#5A3E2E', '#3B2A24', '#1F1A1B'), tag });
     b.muzzle = [1.64, 0.7];
   },
 };
@@ -254,7 +256,10 @@ const PLUMY = '#83696C', BLUSH = '#C49488';
 const hippo: RigSpec = {
   size: 0.9, len: 3.55, plan: { sleep: ['sternal', 'side'], walkNeck: 0, runNeck: 0.05, headDown: -0.25, stride: 1.35, run: 'trot', waterline: 0.84, swimPitch: 0.03, shy: 0.3, tail: 'still' },
   build(b) {
-    b.part('torso', null, [-0.15, 0.88, 0], s => s.hull([[-1.4, 1.02, 0.72, 0.12], [-1.26, 1.32, 0.48, 0.42], [-0.82, 1.46, 0.32, 0.62], [-0.2, 1.44, 0.26, 0.7], [0.4, 1.42, 0.28, 0.65], [0.78, 1.4, 0.38, 0.52], [1.02, 1.2, 0.56, 0.3]], shade('#75595E', PLUMY, BLUSH, 40, 120)));
+    b.part('torso', null, [-0.15, 0.88, 0], s => {
+      s.hull([[-1.46, 1.06, 0.78, 0.1], [-1.39, 1.24, 0.6, 0.32], [-1.2, 1.38, 0.45, 0.5], [-0.8, 1.46, 0.32, 0.63], [-0.2, 1.44, 0.26, 0.7], [0.4, 1.42, 0.28, 0.65], [0.78, 1.4, 0.38, 0.52], [1.02, 1.2, 0.56, 0.3]], shade('#75595E', PLUMY, BLUSH, 40, 120), { seg: 10 });
+      s.stamp([[-1.5, 0.98], [-1.24, 0.92], [-1.06, 0.6], [-1.2, 0.4], [-1.5, 0.5]], '#9C7274', { min: 0.02 });        // bare pink where the hams meet
+    });
     b.part('neck', 'torso', [0.7, 0.92, 0], s => s.limb([[0.62, 0.92, 0.38, 0.42], [1.18, 1.0, 0.36, 0.33]], shade('#75595E', PLUMY, BLUSH, 40, 120), { seg: 7 }));
     b.part('head', 'neck', [1.08, 1.04, 0], s => {
       // Skull slim behind the eyes, muzzle as wide as the chest.
@@ -267,9 +272,9 @@ const hippo: RigSpec = {
       for (const z of [1, -1]) s.limb([[2.0, 0.74, 0.035], [2.03, 0.88, 0.012]], '#F1E7D2', { seg: 4, z: 0.19 * z });
     });
     b.pair('ear', 'head', [1.06, 1.36, 0.17], s => s.leaf([1.06, 1.34, 0.17], [1.02, 1.48, 0.24], 0.1, [0.7, 0, 0.6], PLUMY, BLUSH, { broad: 0.6 }), { chiral: true });
-    b.part('tail', 'torso', [-1.36, 1.1, 0], s => s.limb([[-1.32, 1.14, 0.06], [-1.45, 0.86, 0.02]], PLUMY, { seg: 5 }));
+    b.part('tail', 'torso', [-1.36, 1.1, 0], s => s.limb([[-1.38, 1.2, 0.075, 0.09], [-1.52, 1.02, 0.06, 0.08], [-1.56, 0.82, 0.03, 0.07]], '#5E484C', { seg: 5 }));
     hoofLeg(b, 'front', { x: 0.6, y: 0.68, k: 0.32, z: 0.33, top: 0.26, wide: 0.19, arm: 0.17, bone: 0.12, hoof: 0.17, up: PLUMY, low: bands(PLUMY, PLUMY, BLUSH, '#5E484C'), seg: 7 });
-    hoofLeg(b, 'hind', { x: -0.86, y: 0.78, k: 0.35, z: 0.36, top: 0.38, wide: 0.24, arm: 0.18, bone: 0.12, hoof: 0.165, back: 0.1, foot: -0.03, up: PLUMY, low: bands(PLUMY, PLUMY, BLUSH, '#5E484C'), seg: 7 });
+    hoofLeg(b, 'hind', { x: -0.9, y: 0.8, k: 0.35, z: 0.38, top: 0.42, wide: 0.29, arm: 0.21, bone: 0.12, hoof: 0.165, back: 0.1, foot: -0.03, up: PLUMY, low: bands(PLUMY, PLUMY, BLUSH, '#5E484C'), seg: 7 });
     b.muzzle = [2.12, 0.6];
   },
 };

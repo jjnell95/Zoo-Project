@@ -6,17 +6,17 @@ import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Kit } from './kit.ts';
 import { Shade, patch, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
-import { CHUNK, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { APRON, CHUNK, PATH_RISE, STREET, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 // Which paper lies on top where two grounds meet.
 const LAYER: Record<string, number> = { fresh: 0, salt: 0, mud: 1, reef: 2, sand: 2, redearth: 3, scree: 4, woodland: 5, taiga: 6, savanna: 7, prairie: 8, lawn: 9, jungle: 10, snow: 11 };
 
 /** Reads the tile texture and decides, per pixel, which ground is showing. Shared with the pond surface. */
 export const GLSL_TILES = /* glsl */`
-uniform sampler2D uTiles; uniform vec2 uSize;
-struct Cell { int a; int b; float m; float wet; float shore; };
+uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad;                // uPad: tiles of outside land stored round the map
+struct Cell { int a; int b; float m; float wet; float shore; float mown; };
 Cell cellAt(vec2 p) {
-  vec2 q = p - 0.5, i = floor(q), f = q - i, hi = uSize - 1.0;
+  vec2 q = p - 0.5 + uPad, i = floor(q), f = q - i, hi = uSize + uPad * 2.0 - 1.0;
   ivec2 c0 = ivec2(clamp(i, vec2(0.0), hi)), c1 = ivec2(clamp(i + 1.0, vec2(0.0), hi));
   vec4 t0 = texelFetch(uTiles, c0, 0), t1 = texelFetch(uTiles, ivec2(c1.x, c0.y), 0), t2 = texelFetch(uTiles, ivec2(c0.x, c1.y), 0), t3 = texelFetch(uTiles, c1, 0);
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
@@ -29,7 +29,7 @@ Cell cellAt(vec2 p) {
   c.b = c.a; float next = 0.0;
   if (id.x != c.a && s.x > next) { next = s.x; c.b = id.x; } if (id.y != c.a && s.y > next) { next = s.y; c.b = id.y; }
   if (id.z != c.a && s.z > next) { next = s.z; c.b = id.z; } if (id.w != c.a && s.w > next) { next = s.w; c.b = id.w; }
-  c.m = best - next; c.wet = dot(w, pond); c.shore = dot(w, vec4(t0.b, t1.b, t2.b, t3.b)) * 7.96875;
+  c.mown = dot(w, vec4((fl >> 3) & 7)) / 7.0; c.m = best - next; c.wet = dot(w, pond); c.shore = dot(w, vec4(t0.b, t1.b, t2.b, t3.b)) * 7.96875;
   return c;
 }
 `;
@@ -37,16 +37,35 @@ Cell cellAt(vec2 p) {
 const PARS = /* glsl */`
 ${GLSL_TILES}
 uniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform vec3 uPathC[8]; uniform vec3 uPathE[8];
-uniform float uSnow; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform float uOverOn; uniform sampler2D uOver; uniform vec3 uField;
+uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform float uOverOn; uniform sampler2D uOver; uniform vec3 uField;
 flat varying ivec2 vKind; varying float vTone; varying float vAux;
 const float LAYER[14] = float[14](${TERRAIN_IDS.map(t => LAYER[t].toFixed(1)).join(', ')});
 float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
 bool isWater(int id){ return id >= 12; }
-vec3 soil(int id, float big, float small, float shore){
-  if (isWater(id)) return mix(vec3(0.72, 0.62, 0.44), mix(uTerB[id], vec3(0.10, 0.22, 0.24), 0.35), clamp((shore - 0.55) * 0.9, 0.0, 1.0));
-  vec3 a = uTerA[id], b = uTerB[id];
-  return mix(mix(a, b, big), b * 0.93, small * 0.75);
+// How each ground is worked: broad drift between its two tones, grass drawn in strokes, litter of leaves or stones, and worn ground showing through.
+const vec4 SKIN[14] = vec4[14](vec4(0.55, 0.5, 0.0, 0.0), vec4(0.42, 1.0, 0.0, 0.34), vec4(0.45, 0.9, 0.0, 0.14), vec4(0.8, 0.0, 0.9, 0.0), vec4(0.7, 0.0, 1.0, 0.0), vec4(0.7, 0.0, 0.9, 0.0), vec4(0.6, 0.0, 0.12, 0.0), vec4(0.7, 0.0, 0.45, 0.35), vec4(0.6, 0.0, 1.1, 0.0), vec4(0.7, 0.0, 0.0, 0.0), vec4(0.7, 0.0, 0.3, 0.6), vec4(0.6, 0.0, 0.9, 0.0), vec4(0.0), vec4(0.0));
+/* lo: broad noise, mid: at arm's length, st: drawn out into blades. near: 1 close to, 0 where detail would only shimmer. */
+vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, float st, float litter, Cell c, float near, float fw){
+  if (isWater(id)) return mix(vec3(0.72, 0.62, 0.44), mix(uTerB[id], vec3(0.10, 0.22, 0.24), 0.35), clamp((c.shore - 0.55) * 0.9, 0.0, 1.0));
+  vec4 k = SKIN[id]; vec3 a = uTerA[id], b = uTerB[id];
+  float drift = smoothstep(0.26, 0.74, lo.x * 0.62 + lo.y * 0.24 + mid.x * 0.14), grass = k.y;
+  vec3 g = mix(a * 1.02, b * 0.98, drift * k.x + 0.12);
+  if (id == 0) {                                    // lawn: mown in stripes round the walks, left to grow elsewhere
+    float cut = smoothstep(0.2, 0.75, c.mown), side = abs(fract(p.y * 0.5) - 0.5) * 2.0, band = smoothstep(-0.5, 0.5, (side - 0.5) / max(fw * 1.4, 0.012));
+    vec3 lawn = mix(a, b, 0.3 + drift * 0.16) * (0.93 + 0.14 * band), wild = mix(g, g * vec3(1.06, 0.98, 0.80), 0.75) * (0.97 + 0.05 * lo.z);
+    g = mix(wild, lawn, cut); grass *= 1.0 - cut * 0.8;
+  }
+  if (id == 4 || id == 5) {                         // moss, ferns and seedlings between the litter, least of it in autumn
+    float moss = smoothstep(0.32, 0.66, lo.z * 0.5 + mid.y * 0.5); vec3 fern = id == 4 ? vec3(0.185, 0.245, 0.075) : vec3(0.125, 0.190, 0.080);
+    g = mix(g * 1.08, fern * (0.92 + 0.2 * mid.x), (id == 4 ? 0.30 + 0.45 * moss : 0.12 + 0.35 * moss) * (1.0 - uSnow) * (1.0 - 0.45 * uMonthMix.w));
+  }
+  if (id == 3) g = mix(g * 1.34, vec3(0.115, 0.150, 0.045), 0.22);        // dappled, so that dark coats still show on it
+  if (id == 6) g *= 1.0 + 0.045 * near * sin((p.x * 0.8 + p.y * 1.7 + mid.x * 1.5 + lo.y * 3.0) * 11.0);   // wind ripples
+  if (id == 9) g *= mix(vec3(1.0), vec3(0.90, 0.945, 0.985), smoothstep(0.5, 0.66, lo.y * 0.5 + mid.y * 0.5));
+  g *= 1.0 + near * grass * (0.11 * smoothstep(0.62, 0.8, st) - 0.15 * smoothstep(0.42, 0.24, st));
+  g = mix(g, b * 0.80, k.w * 0.5 * smoothstep(0.60, 0.74, lo.w * 0.55 + mid.z * 0.45));
+  return g * (1.0 + near * k.z * litter);
 }
 // Small diamonds of paper: fallen leaves in autumn, flowers in spring.
 vec4 flecks(vec2 p, int id, float fw){
@@ -54,7 +73,7 @@ vec4 flecks(vec2 p, int id, float fw){
   float green = (id == 0 || id == 2) ? 1.0 : 0.0, wood = (id == 4 || id == 0) ? 1.0 : (id == 5 || id == 3) ? 0.4 : 0.0;
   vec2 g = p / 0.21, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.13 + green * uMonthMix.z * 0.045 + wood * uMonthMix.w * 0.22;
-  if (h > chance) return vec4(0.0);
+  h /= pow(nz0(p * 0.26 + 3.0).y, 3.0) * 6.0 + 0.04; if (h > chance) return vec4(0.0);
   vec2 d = (fract(g) - 0.5 - (vec2(hash1(c + 7.0), hash1(c + 13.0)) - 0.5) * 0.5) * 0.21;
   float r = 0.016 + 0.014 * k, a = 1.0 - smoothstep(r - fw * 0.7, r + fw * 0.7, abs(d.x) + abs(d.y) * (0.7 + k * 0.6));
   vec3 leaf = k < 0.35 ? vec3(0.62, 0.20, 0.06) : k < 0.7 ? vec3(0.80, 0.42, 0.08) : vec3(0.72, 0.55, 0.12);
@@ -113,47 +132,46 @@ float caustic(vec2 p){
 
 const COLOR = /* glsl */`
 vec2 gp = vWorld.xz; float fw = max(length(vec2(fwidth(gp.x), fwidth(gp.y))) * 0.6, 1e-4);
-ivec2 gt = ivec2(clamp(floor(gp), vec2(0.0), uSize - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
+ivec2 gt = ivec2(clamp(floor(gp + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
 float inTank = 0.0; vec3 g;
 if (vKind.x == 0) {
   vec2 q = warp(gp); Cell c = cellAt(q); bool tankFloor = (flags & 2) != 0;
-  vec4 n1 = nz(gp * 0.31), n2 = nz(gp * 1.15 + 11.0);
-  float bv = n1.x * 0.62 + n2.y * 0.38 - 0.5, sv = n2.z * 0.7 + n1.w * 0.3 - 0.62, big = cut(bv, max(fwidth(bv), 0.004)), small = cut(sv, max(fwidth(sv), 0.004));
+  vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); float close = 1.0 - smoothstep(0.045, 0.11, fw);
+  vec2 lean = vec2(gp.x * 0.91 + gp.y * 0.42, gp.y * 0.91 - gp.x * 0.42); float blades = nz(vec2(lean.x * 9.0 + n2.x * 2.0, lean.y * 2.4)).z;
+  // Fallen leaves, chips and pebbles: little turned diamonds, some lighter and some darker than what they lie on.
+  float litter = 0.0; if (close > 0.0 && uPlain < 0.5) { vec2 lg = gp / 0.19, lc = floor(lg); float h = hash1(lc), t = hash1(lc + 17.0) * 3.14; vec2 d = fract(lg) - 0.5 - (vec2(hash1(lc + 5.0), hash1(lc + 29.0)) - 0.5) * 0.4; d = vec2(d.x * cos(t) - d.y * sin(t), d.x * sin(t) + d.y * cos(t)); float r = abs(d.x) + abs(d.y) * 1.7; litter = (1.0 - smoothstep(0.30, 0.30 + fw * 5.0, r)) * (h < 0.4 ? -0.13 : h < 0.62 ? 0.12 : 0.0); }
   int id = c.a, id2 = c.b;
   if (tankFloor) { id = int(gd.r * 255.0 + 0.5); id = isWater(id) ? 6 : id; id2 = id; }
-  float am = smoothstep(0.0, 1.0, 0.5 + 0.5 * c.m / max(fwidth(c.m) * 1.2, 0.002));
-  g = mix(soil(id2, big, small, c.shore), soil(id, big, small, c.shore), id == id2 ? 1.0 : am);
+  // Grass and woods run into one another in tufts. Everything else is cut clean.
+  bool soft = !isWater(id) && !isWater(id2) && id <= 5 && id2 <= 5; float ragged = soft ? c.m + (n2.w - 0.42) * 0.5 + (blades - 0.5) * 0.34 : c.m;
+  float am = smoothstep(0.0, 1.0, 0.5 + 0.5 * ragged / max(fwidth(c.m) * 1.2, soft ? 0.11 : 0.002));
+  g = soil(id, gp, n1, n2, blades, litter, c, close, fw); if (id != id2 && am < 0.999) g = mix(soil(id2, gp, n1, n2, blades, litter, c, close, fw), g, am);
   // The upper sheet throws a thin shadow on the lower one.
-  if (!tankFloor) {
+  if (!tankFloor && uPlain < 0.5) {
     Cell u = cellAt(q + uLamp * 0.075); float up = LAYER[u.a] - LAYER[id];
-    if (up > 0.5 && !isWater(id)) g *= 1.0 - 0.17 * smoothstep(0.0, 0.06, u.m);
-    if (!isWater(id)) g = mix(g, vec3(0.80, 0.68, 0.46), 0.75 * cut(c.wet - 0.375, max(fwidth(c.wet), 0.004)));  // a rim of sand round every pond
-  }
+    if (up > 0.5 && !isWater(id) && !(soft && u.a <= 5)) g *= 1.0 - 0.17 * smoothstep(0.0, 0.06, u.m);
+    }
+  if (!tankFloor && !isWater(id)) g = mix(g, vec3(0.80, 0.68, 0.46), 0.75 * cut(c.wet - 0.375, max(fwidth(c.wet), 0.004)));  // a rim of sand round every pond
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.3) g = mix(g, fl.rgb, fl.a);
-  if (gd.a > 0.02) { float dv = nz(gp * 2.3 + 31.0).x * 0.6 + nz(gp * 6.1).y * 0.4 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.52, 0.42, 0.34), 0.8 * cut(dv, max(fwidth(dv), 0.004))); }
+  if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + blades * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
   if (uSnow > 0.02 && !tankFloor && !isWater(id)) {
-    float th = 0.12 + uSnow * 0.8, s0 = nz(gp * 0.42 + 50.0).w * 0.66 + nz(gp * 1.9 + 5.0).x * 0.34 + c.wet * 0.3 + vAux * 0.1; vec2 sp = gp + uLamp * 0.06;
-    float s1 = nz(sp * 0.42 + 50.0).w * 0.66 + nz(sp * 1.9 + 5.0).x * 0.34, lie = cut(th - s0, max(fwidth(s0), 0.004));
-    g *= 1.0 - 0.13 * cut(th - s1, 0.02) * (1.0 - lie); g = mix(g, vec3(0.88, 0.92, 0.95) * (0.97 + 0.03 * big), lie);
+    float th = 0.12 + uSnow * 0.8, s0 = nz(gp * 0.31 + 50.0).w * 0.76 + nz(gp * 1.5 + 5.0).x * 0.24 + c.wet * 0.3 + vAux * 0.1; vec2 sp = gp + uLamp * 0.06;
+    float s1 = nz(sp * 0.31 + 50.0).w * 0.76 + nz(sp * 1.5 + 5.0).x * 0.24, lie = cut(th - s0, max(fwidth(s0), 0.004));
+    g *= 1.0 - 0.13 * cut(th - s1, 0.02) * (1.0 - lie); g = mix(g, vec3(0.88, 0.92, 0.95) * (0.97 + 0.03 * n2.x), lie);
   }
   g *= vTone; inTank = tankFloor ? 1.0 : 0.0;
 } else if (vKind.x == 1) { g = mix(uTerA[vKind.y], uTerB[vKind.y], 0.5) * vTone; g = mix(g, vec3(0.86, 0.9, 0.93), uSnow * 0.45); }
 else if (vKind.x == 2) g = paving(vKind.y, gp, vAux, fw, uPathC[vKind.y]) * vTone;
 else if (vKind.x == 3) { g = uPathE[vKind.y] * vTone; if (uSnow > 0.05) g = mix(g, vec3(0.88, 0.92, 0.95), cut(uSnow * 0.8 + 0.1 - nz(gp * 1.3).z, 0.03) * step(0.8, vTone)); }
 else if (vKind.x == 4) g = uTerB[vKind.y] * vTone;
+else if (vKind.x == 6) { g = uPathC[1] * vTone * (0.96 + 0.06 * nz(vec2(gp.x * 0.35, gp.y * 3.0)).x + 0.07 * hash1(floor(gp / 0.05)) * (1.0 - smoothstep(0.02, 0.06, fw))); g = mix(g, vec3(0.80, 0.83, 0.86), uSnow * 0.35); }
+else if (vKind.x == 7) g = mix(uTerB[vKind.y] * 0.80, vec3(0.94, 0.98, 0.97), 0.30 * smoothstep(0.69, 0.71, nz0(vec2(gp.x * 0.8 + gp.y * 0.8 + uTime * 0.11, (gp.x - gp.y) * 2.1)).z * 0.6 + nz0(vec2(gp.x + gp.y, (gp.x - gp.y) * 2.6) * 1.7).y * 0.4));
 else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor(b.y), 2.0) * 0.5; vec2 e = min(fract(b), 1.0 - fract(b)) * vec2(0.32, 0.16); g = vec3(0.50, 0.46, 0.40) * vTone * (0.9 + 0.2 * hash1(floor(b))) * (1.0 - 0.3 * ln(min(e.x, e.y), 0.006, fw)); }
-if ((flags & 1) == 0) {                              // land the zoo does not own: faded, behind a line of survey dashes
-  g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.35), 0.34);
-  vec2 f = gp - vec2(gt); ivec2 hi = ivec2(uSize) - 1; float d = 9.0, run = 0.0;
-  #define OWN(o) (gt.x + o.x >= 0 && gt.y + o.y >= 0 && gt.x + o.x <= hi.x && gt.y + o.y <= hi.y && (int(texelFetch(uTiles, gt + o, 0).g * 255.0 + 0.5) & 1) == 1)
-  if (OWN(ivec2(-1, 0)) && f.x < d) { d = f.x; run = gp.y; } if (OWN(ivec2(1, 0)) && 1.0 - f.x < d) { d = 1.0 - f.x; run = gp.y; }
-  if (OWN(ivec2(0, -1)) && f.y < d) { d = f.y; run = gp.x; } if (OWN(ivec2(0, 1)) && 1.0 - f.y < d) { d = 1.0 - f.y; run = gp.x; }
-  g = mix(g, vec3(0.93, 0.92, 0.86), 0.8 * ln(d - 0.07, max(0.022, fw * 0.6), fw) * smoothstep(-0.03, 0.03, abs(fract(run) - 0.5) - 0.18));
-}
+bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);      // land the zoo does not own is a little faded
 if (inTank > 0.5) g = mix(g * vec3(0.80, 1.0, 1.0), vec3(0.20, 0.62, 0.60) * (0.35 + dot(g, vec3(0.3, 0.6, 0.1)) * 1.7), 0.34);
-if (uOverOn > 0.0) { float l = dot(g, vec3(0.3, 0.6, 0.1)); g = mix(g, vec3(l * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = texture2D(uOver, gp / uSize); g = mix(g, o.rgb, o.a * uOverOn); }
-if (uGrid > 0.0 && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); g = mix(g, vec3(0.024, 0.011, 0.033), (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw))); }
+if (uOverOn > 0.0 && own) { float l = dot(g, vec3(0.3, 0.6, 0.1)); g = mix(g, vec3(l * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = texture2D(uOver, gp / uSize); g = mix(g, o.rgb, o.a * uOverOn); }
+if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); g = mix(g, vec3(0.024, 0.011, 0.033), (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw))); }
 diffuseColor.rgb = g;
 `;
 
@@ -171,11 +189,13 @@ const BOARDS = ['#E0C295', '#CB9767', '#AE7A56', '#93664B', '#7D6154'];
 const MARGIN = 0.62;
 
 export class Ground {
-  readonly u = { uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
+  readonly u = { uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
   readonly material: THREE.MeshLambertMaterial;
   readonly over: Uint8Array;
   readonly baseY: number;
   relief: Relief;
+  /** Goes up when land on the rim of the map changes, and what lies outside has to follow. */
+  border = 0; private readonly apron: number;
   private readonly group = new THREE.Group();
   private readonly chunks: (THREE.Mesh | null)[] = [];
   private readonly dirty = new Set<number>();
@@ -188,12 +208,12 @@ export class Ground {
 
   /** `sample` cuts a small block for a picture: thin boards, no tray, no table. */
   constructor(private scene: THREE.Object3D, private shade: Shade, sim: Sim, sample = false) {
-    const w = sim.state.world, n = w.w * w.h;
+    const w = sim.state.world, n = w.w * w.h, A = this.apron = sample ? 0 : APRON;
     this.relief = { world: w, exhibitAt: sim.d.exhibitAt, tank: new Uint8Array(n), built: sim.d.buildingAt };
     this.cw = Math.ceil(w.w / CHUNK); this.ch = Math.ceil(w.h / CHUNK);
-    this.tiles = new Uint8Array(n * 4); this.over = new Uint8Array(n * 4);
-    const tex = (d: Uint8Array, f: THREE.MagnificationTextureFilter) => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, w.w, w.h, THREE.RGBAFormat); t.magFilter = f; t.minFilter = f; t.needsUpdate = true; return t; };
-    this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter); this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
+    this.tiles = new Uint8Array((w.w + A * 2) * (w.h + A * 2) * 4); this.over = new Uint8Array(n * 4);
+    const tex = (d: Uint8Array, f: THREE.MagnificationTextureFilter, pad = 0) => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, w.w + pad * 2, w.h + pad * 2, THREE.RGBAFormat); t.magFilter = f; t.minFilter = f; t.needsUpdate = true; return t; };
+    this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter, A); this.u.uPad.value = A; this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
     this.u.uField.value = shade.field;
     this.material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), shade, {
       key: 'ground', uniforms: this.u, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: PARS, color: COLOR,
@@ -204,9 +224,9 @@ export class Ground {
     this.baseY = levelY(Math.min(commonLevel(w), minLevel(w.heights) + 1)) - (sample ? 0.62 : 1.55);
     for (let i = 0; i < this.cw * this.ch; i++) { this.chunks.push(null); this.dirty.add(i); }
     this.scene.add(this.group);
-    this.tray = new THREE.Mesh(trayGeometry(w.w, w.h), this.plain); this.tray.position.set(w.w / 2, this.baseY, w.h / 2); this.tray.castShadow = this.tray.receiveShadow = true;
+    this.tray = new THREE.Mesh(trayGeometry(w.w + A * 2, w.h + A * 2), this.plain); this.tray.position.set(w.w / 2, this.baseY, w.h / 2); this.tray.castShadow = this.tray.receiveShadow = true;
     this.tableMat = patch(new THREE.MeshLambertMaterial({ color: '#ffffff' }), shade, {
-      key: 'table', indoors: true, uniforms: { uField: this.u.uField, uHalf: { value: new THREE.Vector2(w.w / 2 + MARGIN, w.h / 2 + MARGIN) }, uMid: { value: new THREE.Vector2(w.w / 2, w.h / 2) } },
+      key: 'table', indoors: true, uniforms: { uField: this.u.uField, uHalf: { value: new THREE.Vector2(w.w / 2 + A + MARGIN, w.h / 2 + A + MARGIN) }, uMid: { value: new THREE.Vector2(w.w / 2, w.h / 2) } },
       fragmentPars: 'uniform vec3 uField; uniform vec2 uHalf; uniform vec2 uMid; float boxD(vec2 p){ vec2 d = abs(p) - uHalf; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }',
       color: 'vec2 tp = vWorld.xz - uMid; float td = boxD(tp); diffuseColor.rgb = uField * (1.0 - 0.3 * exp(-max(td, 0.0) * 1.1) - 0.13 * exp(-max(td, 0.0) * 0.16)) * (1.0 + 0.05 * exp(-max(td - 4.0, 0.0) * 0.02));',
     });
@@ -215,26 +235,40 @@ export class Ground {
     this.readTiles(sim);
   }
 
+  /** Where the sole of a boot comes to rest: on the slab, on the soil, at the bottom of a ditch, or wading to the hip. */
+  footing(x: number, y: number): number {
+    const r = this.relief, w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(y))), t = ty * w.w + tx, level = groundY(w, x, y); if (w.path[t]) return level + PATH_RISE; if (r.tank[t]) return level;
+    const d = ditches(r, tx, ty); return Math.max(reliefY(r, x, y, d, nearWater(r, tx, ty)), d.length ? -9 : level - WATER_DROP - 0.17);
+  }
   /** Copy everything the shader needs to know about each tile. Small enough to do whole. */
   readTiles(sim: Sim): void {
     const w = sim.state.world, n = w.w * w.h, r = this.relief, t = this.tiles, dirt = new Map<number, number>(), tanks = new Set<number>();
     r.world = w; r.exhibitAt = sim.d.exhibitAt; r.built = sim.d.buildingAt; r.tank.fill(0);
     for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = 1; } }
-    const shore = shoreDistance(r);
+    const shore = shoreDistance(r), kept = this.kept(w, r.built, r.exhibitAt);
+    const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; } }
     for (let i = 0; i < n; i++) {
-      const ex = r.exhibitAt[i]; t[i * 4] = w.terrain[i]; t[i * 4 + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0);
-      t[i * 4 + 2] = shore[i]; t[i * 4 + 3] = ex && !r.tank[i] ? Math.min(255, (dirt.get(ex) ?? 0) * 2.55) : 0;
+      const ex = r.exhibitAt[i], k = (((i / w.w | 0) + A) * row + (i % w.w) + A) * 4; t[k] = w.terrain[i]; t[k + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0) | (kept[i] << 3);
+      t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.min(255, (dirt.get(ex) ?? 0) * 2.55) : 0;
     }
     this.u.uTiles.value!.needsUpdate = true;
+  }
+  /** 0..7 how well the grass is kept: mown for a few tiles round walks and buildings, let go beyond, and never cut inside a yard. */
+  private kept(w: Sim['state']['world'], built: Int32Array, yard: Int32Array): Uint8Array {
+    const W = w.w, H = w.h, d = new Float32Array(W * H).fill(99), out = new Uint8Array(W * H), at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 99 : d[y * W + x]);
+    for (let i = 0; i < d.length; i++) if (!yard[i] && (w.path[i] || built[i])) d[i] = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x; d[i] = Math.min(d[i], at(x - 1, y) + 1, at(x, y - 1) + 1, at(x - 1, y - 1) + 1.4, at(x + 1, y - 1) + 1.4); }
+    for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.4, at(x - 1, y + 1) + 1.4); out[i] = yard[i] ? 0 : Math.round(7 * Math.min(1, Math.max(0, (6.5 - d[i]) / 2.5))); }
+    return out;
   }
   /** Mark chunks that touch these tiles, neighbours included. */
   touch(tiles: number[] | null, reach = 2): void {
     const w = this.relief.world;
-    if (!tiles) { for (let i = 0; i < this.chunks.length; i++) this.dirty.add(i); this.rimDirty = true; return; }
+    if (!tiles) { for (let i = 0; i < this.chunks.length; i++) this.dirty.add(i); this.rimDirty = true; this.border++; return; }
     for (const i of tiles) {
       const x = i % w.w, y = (i / w.w) | 0;
       for (let cy = Math.max(0, y - reach) / CHUNK | 0; cy <= (Math.min(w.h - 1, y + reach) / CHUNK | 0); cy++) for (let cx = Math.max(0, x - reach) / CHUNK | 0; cx <= (Math.min(w.w - 1, x + reach) / CHUNK | 0); cx++) this.dirty.add(cy * this.cw + cx);
-      if (reach && (x < 2 || y < 2 || x > w.w - 3 || y > w.h - 3)) this.rimDirty = true;
+      if (reach && (x < 2 || y < 2 || x > w.w - 3 || y > w.h - 3)) { this.rimDirty = true; this.border++; }
     }
   }
   /** The turf lip along the cut edge is painted, so it has to follow the season. */
@@ -256,7 +290,12 @@ export class Ground {
     let m = this.chunks[i];
     if (m) { m.geometry.dispose(); m.geometry = g; } else { m = this.chunks[i] = new THREE.Mesh(g, this.material); m.receiveShadow = true; this.group.add(m); }
     m.castShadow = this.uneven(i);
+    // Tufts are left out from further off, and only the soil can throw a shadow worth having.
+    const { soil, hard, n } = t, range = this.ranges[i] = [soil, hard, n]; m.onBeforeShadow = () => m.geometry.setDrawRange(0, range[0]); m.onAfterShadow = () => m.geometry.setDrawRange(0, range[this.level ? 1 : 2]); m.geometry.setDrawRange(0, range[this.level ? 1 : 2]);
   }
+  private level = 0; private readonly ranges: [number, number, number][] = [];
+  /** Draw as much of the ground as the distance deserves. */
+  detail(plain: boolean): void { const level = plain ? 1 : 0; if (level === this.level) return; this.level = level; this.chunks.forEach((m, i) => m?.geometry.setDrawRange(0, this.ranges[i][level ? 1 : 2])); }
   /** Only ground with a step in it can throw a shadow, so flat chunks stay out of the shadow pass. */
   private uneven(i: number): boolean {
     const w = this.relief.world, cx = (i % this.cw) * CHUNK, cy = ((i / this.cw) | 0) * CHUNK, a = w.heights[cy * (w.w + 1) + cx];
@@ -272,19 +311,19 @@ export class Ground {
     // Both sides of a corner read the same place in the noise, so the strata meet.
     const wave = (e: { px: number; py: number }, f: number, row: number, c: number) => noiseAt((e.px * 1.31 + e.py) * f, row, c);
     // Walk the border counter-clockwise from above so faces point outward.
-    const sides: [number, number, number, number, number, number, number][] = [[0, 0, 0, 1, -1, 0, w.h], [0, w.h, 1, 0, 0, 1, w.w], [w.w, w.h, 0, -1, 1, 0, w.h], [w.w, 0, -1, 0, 0, -1, w.w]];
+    const O = this.apron, W = w.w + O, H = w.h + O, sides: [number, number, number, number, number, number, number][] = [[-O, -O, 0, 1, -1, 0, H + O], [-O, H, 1, 0, 0, 1, W + O], [W, H, 0, -1, 1, 0, H + O], [W, -O, -1, 0, 0, -1, W + O]], street = O ? new THREE.Color('#8C8782') : lip, outer = outerTerrain(w);
     for (const [sx, sy, dx, dy, nx, ny, len] of sides) for (let k = 0; k < len; k++) {
-      const tx = sx + dx * (k + 0.5) - nx * 0.5, ty = sy + dy * (k + 0.5) - ny * 0.5, X = Math.floor(tx), Y = Math.floor(ty), tile = Y * w.w + X, d = ditches(this.relief, X, Y), wet = nearWater(this.relief, X, Y), id = w.terrain[tile];
-      const steps = 4;
+      const tx = sx + dx * (k + 0.5) - nx * 0.5, ty = sy + dy * (k + 0.5) - ny * 0.5, X = Math.min(w.w - 1, Math.max(0, Math.floor(tx))), Y = Math.min(w.h - 1, Math.max(0, Math.floor(ty))), tile = Y * w.w + X, d = O ? [] : ditches(this.relief, X, Y), wet = !O && nearWater(this.relief, X, Y), id = O ? outer(Math.floor(tx), Math.floor(ty)) : w.terrain[tile];
+      const steps = O ? 1 : 4, road = O && nx && ty > w.h + STREET.walk && ty < w.h + STREET.far;
       for (let q = 0; q < steps; q++) {
-        const ends = [q / steps, (q + 1) / steps].map(f => { const px = sx + dx * (k + f), py = sy + dy * (k + f); return { px, py, y: reliefY(this.relief, px, py, d, wet), end: k + f === 0 ? -1 : k + f === len ? 1 : 0 }; });
+        const ends = [q / steps, (q + 1) / steps].map(f => { const px = sx + dx * (k + f), py = sy + dy * (k + f); return { px, py, y: O ? outerY(w, px, py) : reliefY(this.relief, px, py, d, wet), end: k + f === 0 ? -1 : k + f === len ? 1 : 0 }; });
         const [A, B] = ends;
         // Corners are mitred: the last board on a side runs on by as much as it stands proud.
         const at = (e: typeof A, y: number, out: number) => [e.px + (nx + dx * e.end) * out, y, e.py + (ny + dy * e.end) * out];
-        const pond = WATER_ID[id] && !this.relief.tank[tile];
+        const pond = !O && WATER_ID[id] && !this.relief.tank[tile];
         lip.copy(pond ? this.shade.u.uTerB.value[6] : this.shade.u.uTerB.value[id]);
         const lipA = A.y - 0.07, lipB = B.y - 0.07, tone = 0.86 + hash2(k * 4 + q, sx + sy * 3 + nx, 4) * 0.08;
-        quad(at(A, A.y, 0), at(A, lipA, 0.012), at(B, lipB, 0.012), at(B, B.y, 0), lip, 0.92);
+        quad(at(A, A.y, 0), at(A, lipA, 0.012), at(B, lipB, 0.012), at(B, B.y, 0), road ? street : lip, 0.92);
         let pa = lipA, pb = lipB, prev = 0.012;
         for (let b = 0; b < levels.length; b++) {
           const wob = (e: typeof A) => b === levels.length - 1 ? base : levels[b] + (wave(e, 0.8, b * 9.7, 0) - 0.5) * 0.3 + (wave(e, 2.9, b * 5.1, 1) - 0.5) * 0.09;

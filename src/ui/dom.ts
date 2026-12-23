@@ -103,7 +103,7 @@ export class Binds {
 export function segmented<T extends string | number | boolean>(b: Binds, label: string, opts: readonly { v: T; text: Child; title?: string }[], get: () => T, set: (v: T) => void, cls = ''): HTMLElement {
   const box = h('div', { class: `seg ${cls}`, role: 'group', 'aria-label': label });
   for (const o of opts) {
-    const btn = h('button', { onclick: () => { set(o.v); b.update(); }, title: o.title, 'aria-label': o.title }, o.text);
+    const btn = h('button', { onclick: () => { set(o.v); b.update(); }, title: o.title, 'aria-label': typeof o.text === 'string' && o.text.length > 1 ? undefined : o.title }, o.text);
     b.attr(btn, 'aria-pressed', () => String(get() === o.v)); box.appendChild(btn);
   }
   return box;

@@ -141,7 +141,7 @@ lean_to, salt_lick, float_toy; all props except reef_craft, kelp_forest and pale
 | paleobotany | deeptime | 2 | fieldwork | cycad, monkey_puzzle, horsetail, ginkgo |
 | lost_worlds | deeptime | 2 | fieldwork | mammoth, smilodon, megatherium, thylacine, dodo (still need fossils at 100) |
 | mesozoic | deeptime | 3 | lost_worlds, heavy_engineering | rampart, triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor |
-| apex | deeptime | 4 | mesozoic | tyrannosaurus, diplodocus, elasmosaurus |
+| apex | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, elasmosaurus |
 
 ## Architecture
 

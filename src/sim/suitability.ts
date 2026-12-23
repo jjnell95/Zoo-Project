@@ -173,7 +173,7 @@ function planting({ s, ex, f, sp, animal }: Case): Judged {
     const n = Math.max(1, Math.round((ideal - g.cover) * f.tiles / Math.max(0.05, per)));
     const what = second && n > 1 ? `${plants(2, lead.id)} or ${plants(2, second.id)}` : plants(n, lead.id);
     const open = animal && animal.exposure > 40 && !g.cover ? pressedSides(s, animal)[0] : undefined;
-    return { score, advice: `${open ? `Nothing here blocks the view from the ${open.side}. ` : ''}Plant ${n > 2 ? 'about ' : ''}${count(n)} more ${what}.` };
+    return { score, advice: `${open ? `Nothing here blocks the view from the ${open.side}. ` : ''}Plant ${n > 2 ? 'about ' : ''}${count(n)}${g.cover > 0 ? ' more' : ''} ${what}.` };
   }
   if (swap) return { score, advice: `${upper(list(g.wrong.slice(0, 2).map(id => plants(2, id))))} do not grow where it comes from. Swap them for ${plants(2, good[0].id)}.` };
   if (!few) return { score, advice: 'It likes more open ground than this. Clear some of the planting.' };
@@ -186,7 +186,7 @@ function rocks({ s, ex, f, sp }: Case): Judged {
   const score = 100 * (ratio < 1 ? ratio : 1 - clamp((ratio - 1.8) / 3, 0, 0.6));
   if (ratio > 1) return { score, advice: 'This is more rock than it needs. Take some out.' };
   const best = wanted(s, sp, ex.tank, true)[0] ?? PROPS.boulder, n = Math.max(1, Math.round((want - f.rocks) / best.size));
-  return { score, advice: `Set out ${count(n)} more ${plants(n, best.id)}.` };
+  return { score, advice: `Set out ${count(n)}${f.rocks > 0 ? ' more' : ''} ${plants(n, best.id)}.` };
 }
 
 function relief({ f, sp, ex }: Case): Judged {
@@ -279,7 +279,7 @@ function climate(c: Case): Judged {
     const { have, want } = berths(c, ['heated', 'great']), warm = clamp(have / want, 0, 1);
     // Autumn is the warning: enough to show the advice, not enough to hurt.
     score = 100 - 100 * COLD[zone] * (1 - warm) * (now === 'winter' ? 1 : 0.32);
-    advice = `${now === 'winter' ? 'It is cold in there' : 'Winter is coming'}. ${offer(s, roofs(['heated', 'great']))}${have ? ' with room for them all' : ''}.`;
+    advice = `${now === 'winter' ? 'It is cold in there' : 'The cold months are close'}. ${offer(s, roofs(['heated', 'great']))}${have ? ' with room for them all' : ''}.`;
   }
   if (!sp.heatHardy && (now === 'summer' || zone === 'tropical')) {
     const pool = ((f.ground.fresh ?? 0) + (f.ground.salt ?? 0)) / Math.max(1, f.tiles), shade = f.shade / Math.max(1, f.tiles);

@@ -1,15 +1,17 @@
 // Changing the built zoo: every construction goes through here, so derived data stays right and undo can take it back exactly.
 import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
+import { TICKS_PER_MONTH } from '../core/types.ts';
 import { PROPS } from '../content/index.ts';
 import { addPropAt, buildingTiles, dropPropAt, propTile, retile, smoothScenery, tileOf } from './derive.ts';
 import { reconcile, scanRegions, settleGates } from './exhibits.ts';
+import { clearFallen } from './ruins.ts';
 import { UNDO_CAP, cents, dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 
 export function begin(c: SimCore): Edit {
   const s = c.state;
   return {
-    key: 'construction', booked: 0, moved: 0, revBefore: c.rev, revAfter: c.rev, nextId: s.nextId, messages: s.messages.length, escapes: s.counters.escapes,
-    bytes: [], log: [], exhibits: s.exhibits.map(e => ({ ...e })), animals: new Map(), assigned: new Map(), closed: [], touched: nothingTouched(),
+    key: 'construction', booked: 0, moved: 0, tick: s.tick, revBefore: c.rev, revAfter: c.rev, nextId: s.nextId, messages: s.messages.length, escapes: s.counters.escapes,
+    bytes: [], log: [], exhibits: s.exhibits.map(e => ({ ...e })), ruins: s.ruins, fallen: s.fallen, animals: new Map(), assigned: new Map(), closed: [], touched: nothingTouched(),
   };
 }
 export function setByte(ed: Edit, a: Uint8Array, i: number, v: number): void {
@@ -95,7 +97,7 @@ export function undo(c: SimCore): Outcome {
   const clean = c.rev === ed.revAfter;
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
-  if (!clean && ed.touched.edges.size && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no('Animals have moved in behind that fence. Rehouse them first.'); }
+  if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals have moved in behind that fence. Rehouse them first.' : 'Animals have moved in where that path ran. Rehouse them first.'); }
   for (let k = ed.log.length - 1; k >= 0; k--) ed.log[k]();
   const t = ed.touched, back: Touched = { ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
   let known: Set<number> | undefined;
@@ -113,18 +115,24 @@ export function undo(c: SimCore): Outcome {
     for (const [id, was] of ed.animals) { const a = d.byId.animal(id); if (a) Object.assign(a, was); }
     for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = was; }
     state.messages.length = ed.messages; state.counters.escapes = ed.escapes; state.nextId = ed.nextId;
+    if (ed.ruins) state.ruins = ed.ruins; else delete state.ruins;
+    if (ed.fallen) state.fallen = ed.fallen; else delete state.fallen;
   } else {
     // Time has passed: anyone queueing at a demolished kiosk has long gone.
     for (const b of back.buildingsIn) b.queue = 0;
-    if (ed.closed.length) { state.exhibits.push(...ed.closed.map(e => ({ ...e }))); state.exhibits.sort((a, b) => a.id - b.id); }
+    const shut = ed.closed.filter(e => !d.byId.exhibit(e.id));
+    if (shut.length) { state.exhibits.push(...shut.map(e => ({ ...e }))); state.exhibits.sort((a, b) => a.id - b.id); }
+    if (state.ruins) state.ruins = state.ruins.filter(r => !shut.some(e => e.id === r.exhibit.id));
+    clearFallen(c, ed.touched.edges);
   }
   settle(c, back, null, known);
   if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => d.byId.exhibit(e))])]; }
   // Reverse the entry rather than book a new one, so the ledger reads as if it never happened.
-  const total = cents((state.ledger[ed.key] ?? 0) - ed.booked);
-  if (total) state.ledger[ed.key] = total; else delete state.ledger[ed.key];
+  // Once the accounts for that month are closed, it is this month's refund, or this month's building work.
+  const key = Math.floor(ed.tick / TICKS_PER_MONTH) === Math.floor(state.tick / TICKS_PER_MONTH) ? ed.key : ed.booked < 0 ? 'refunds' : 'construction', total = cents((state.ledger[key] ?? 0) - ed.booked);
+  if (total) state.ledger[key] = total; else delete state.ledger[key];
   state.money = cents(state.money - ed.moved);
-  if (ed.booked) c.emit('money', { delta: -ed.booked, key: ed.key });
+  if (ed.booked) c.emit('money', { delta: -ed.booked, key });
   c.undos.pop();
   c.rev = clean ? ed.revBefore : c.rev + 1;
   return { ok: true, cost: ed.booked };

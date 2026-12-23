@@ -12,7 +12,8 @@ import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
 import { Shade, patch, monthFloat, plantSeason, packState, GLSL_SWAY, GLSL_SWAY_PARS, type Season } from './view-shade.ts';
 import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
-import { ditches, moatSides, nearWater, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
+import type { Blobs } from './view-blobs.ts';
+import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { ORDER } from './view-water.ts';
 
 /* ------------------------------------------------------------------ materials */
@@ -99,7 +100,7 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
   shapes.set(key, g); prints.set(mark, g); return g;
 }
-const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0): THREE.BufferGeometry | null => {
+export const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0): THREE.BufferGeometry | null => {
   const have = shapes.get(key); if (have) return have; const g = make(); if (!g || !g.attributes.position) return null;
   const s = scalar(slim(g), 'aGlow', () => glow); shapes.set(key, s); return s;
 };
@@ -150,24 +151,27 @@ export class Plants {
   private readonly all = new Map<number, Planted>(); private list: Planted[] = []; private tall: Planted[] = [];
   private readonly pools = new Map<THREE.BufferGeometry, Pool>(); private cursor = 0; private version = -1; private stamp = 0;
   private readonly marks = new Map<number, number>();
-  constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {}
+  /** `wild` plants grow outside the map. The sim knows nothing of them. */
+  constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground, private wild: Prop[] = []) {}
   private pool(g: THREE.BufferGeometry, id: PropId): Pool {
     let p = this.pools.get(g);
-    if (!p) { const d = PROPS[id]; this.pools.set(g, p = new Pool(this.scene, g, { material: this.stuff.plant, depth: this.stuff.plantDepth, cast: d.height >= 0.25 })); }
+    if (!p) { const d = PROPS[id]; this.pools.set(g, p = new Pool(this.scene, g, { material: this.stuff.plant, depth: this.stuff.plantDepth, cast: d.height >= 0.25, castTo: d.height >= 0.6 ? 2 : d.height >= 0.4 ? 1 : 0 })); }
     return p;
   }
   private seat(sim: Sim, p: Prop): number {
-    const r = this.ground.relief, w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), t = ty * w.w + tx;
+    const r = this.ground.relief, w = r.world; if (p.id < 0) return outerY(w, p.x, p.y) - 0.012;
+    const tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), t = ty * w.w + tx;
     if (PROPS[p.def].needs === 'water' && WATER_ID[w.terrain[t]] && !r.tank[t]) return groundY(sim.state.world, p.x, p.y) - WATER_DROP + 0.004;
     return reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty)) - 0.012;
   }
-  private matrix(s: Planted): THREE.Matrix4 { return mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.p.rot), v2.setScalar(s.p.scale || 1)); }
+  /** A hedge is only a hedge if its pieces line up. */
+  private matrix(s: Planted): THREE.Matrix4 { if (s.p.def === 'clipped_hedge') return mA.makeRotationY(Math.round(s.p.rot / (Math.PI / 2)) * Math.PI / 2).setPosition(s.x, s.y, s.z); return mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.p.rot), v2.setScalar(s.p.scale || 1)); }
   /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
   sync(sim: Sim, force = false): void {
     if (!force && sim.d.versions.props === this.version) return;
     this.version = sim.d.versions.props; this.stamp++;
     const m = monthFloat(sim.state);
-    for (const p of sim.state.props) {
+    for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
       this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
       const d = PROPS[p.def]; if (!d) continue;
       const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), s: Planted = { p, slot: { pool: null, i: -1 }, variant, season, lag, x: p.x, y: this.seat(sim, p), z: p.y, tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
@@ -203,6 +207,8 @@ export class Plants {
       if (goal === s.op) continue; s.op += (goal - s.op) * k; if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
     }
   }
+  /** Dark patches at the foot of trees and bushes, for the picture without shadows. */
+  shadows(out: Blobs): void { for (const s of this.list) { const d = PROPS[s.p.def]; if (d.height < 0.25 || d.kind === 'aquatic') continue; const r = (d.size === 2 ? 0.34 : 0.2) * (s.p.scale || 1) * (d.kind === 'tree' ? 1.25 : 1); out.add(s.x, s.y, s.z, 0, r, r, 0.4); } }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
   dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); this.list = []; this.tall = []; }
 }
@@ -294,6 +300,8 @@ export class Houses {
   }
   private drop(id: number, h: House): void { for (const i of [...h.parts, h.glow, h.spin, h.sign, h.base]) if (i >= 0) this.solid.remove(i); if (h.glass >= 0) this.glass.remove(h.glass); this.all.delete(id); }
   reseat(sim: Sim): void { for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); this.place(h); this.paint(h); } }
+  shadows(out: Blobs): void { for (const h of this.all.values()) { const s = h.spot, k = BUILDINGS[h.b.def].onPath ? 0.3 : 1; out.add(s.x + 0.07, s.low + (k < 1 ? 0 : 0.002), s.z + 0.04, 0, s.w / 2 * k + 0.13, s.d / 2 * k + 0.13, k < 1 ? 0.35 : -0.42); } }
+  commit(c: Culler): void { this.solid.commit(c); this.glass.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);

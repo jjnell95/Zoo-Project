@@ -26,5 +26,7 @@ export class Sun {
     this.light.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(KEY, d); this.light.position.copy(this.light.target.position).addScaledVector(KEY, 130);
     this.light.updateMatrixWorld(); this.light.target.updateMatrixWorld();
   }
+  /** Shadows on or off, and how fine. */
+  set(on: boolean, size: number): void { this.light.castShadow = on; if (size === this.size) return; this.size = size; this.step = -99; this.light.shadow.mapSize.set(size, size); this.light.shadow.map?.dispose(); this.light.shadow.map = null; }
   dispose(): void { this.scene.remove(this.light, this.light.target); this.light.dispose(); }
 }

@@ -17,6 +17,8 @@ export const modelMaterial = () => new THREE.MeshLambertMaterial({ vertexColors:
 
 export class Kit {
   private parts: THREE.BufferGeometry[] = [];
+  /** Corners laid down so far. */
+  size = 0;
   /** Add any geometry in one colour. `top` recolours up-facing faces. `jitter` nudges vertices for a hand-cut look. */
   add(g: THREE.BufferGeometry, color: string | number, o: Place = {}): this {
     let geo = g.index ? g.toNonIndexed() : g.clone();
@@ -38,7 +40,7 @@ export class Kit {
     const base = tmp.set(color as string).clone(), top = o.top ? new THREE.Color(o.top) : null;
     for (let i = 0; i < n.count; i += 3) { const k = top && (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3 > 0.6 ? top : base; for (let j = 0; j < 3; j++) { c[(i + j) * 3] = k.r; c[(i + j) * 3 + 1] = k.g; c[(i + j) * 3 + 2] = k.b; } }
     geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    this.parts.push(geo); return this;
+    this.parts.push(geo); this.size += geo.attributes.position.count; return this;
   }
   box(w: number, h: number, d: number, color: string, o: Place = {}) { return this.add(new THREE.BoxGeometry(w, h, d), color, o); }
   /** Tapered cylinder standing on y=0 unless moved: rt top radius, rb bottom radius. */

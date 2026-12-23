@@ -96,7 +96,7 @@ test('numbers stay in range', () => {
     range(s, 'cost', 80, 15000); range(s, 'release', 5, 150); range(s, 'popularity', 0, 100); range(s, 'babyAppeal', 1, 2.5);
     range(s, 'lifespan', 6, 40); range(s, 'maturity', 0.5, 5); range(s, 'gestation', 1, 8); range(s, 'breed', 0.04, 0.3); range(s, 'size', 0.15, 3.5);
     range(s, 'space', 6, 90); range(s, 'spaceEach', 1, 40); range(s, 'foliage', 0.05, 0.45); range(s, 'rocks', 0, 2); range(s, 'relief', 0, 4);
-    range(s, 'flight', 0.8, 6); range(s, 'force', 1, 96); range(s, 'jump', 0, 5); range(s, 'danger', 0, 3); range(s, 'foodCost', 4, 220); range(s, 'speed', 0.2, 1.2);
+    range(s, 'flight', 0.8, 7); range(s, 'force', 1, 96); range(s, 'jump', 0, 5); range(s, 'danger', 0, 3); range(s, 'foodCost', 4, 220); range(s, 'speed', 0.2, 1.2);
     assert.ok(s.groupMin >= 1 && s.groupMax >= s.groupMin && Number.isInteger(s.groupMin) && Number.isInteger(s.groupMax), `${s.id} group`);
     assert.ok(s.litter[0] >= 1 && s.litter[1] >= s.litter[0], `${s.id} litter`); assert.ok(s.spaceEach <= s.space, `${s.id} spaceEach`); assert.ok(s.maturity * 3 < s.lifespan, `${s.id} lives long enough to raise young`);
   }

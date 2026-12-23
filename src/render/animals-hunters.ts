@@ -47,7 +47,7 @@ export function cat(b: RigBuilder, o: Cat): void {
 /* ---- lion ---- */
 const SAND = '#D2A568', SAND_L = '#EFDDBC', MANE = '#7A4526', MANE_D = '#4A2B1E';
 const lion: RigSpec = {
-  size: 0.55, len: 2.2, young: 0.36, female: 0.88, plan: { ...CAT, chin: 0.5 },
+  size: 0.55, len: 2.2, young: 0.36, female: 0.88, plan: CAT,
   build(b) {
     const king = b.v.male && !b.v.young;
     cat(b, {

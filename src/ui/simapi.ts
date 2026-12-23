@@ -3,7 +3,7 @@ import { arrivalRate, calendar, fairPrice, goalProgress, season, MARKETING_COST,
 import { suitability, forecast } from '../sim/suitability.ts';
 import { calmAdvice, exposureOn } from '../sim/exposure.ts';
 import { opinion } from '../sim/guests.ts';
-import { viewSpots } from '../sim/paths.ts';
-import { transferValue, ageYears, isAdult, pairInbreeding } from '../sim/animals.ts';
+import { connected, viewSpots } from '../sim/paths.ts';
+import { transferValue, ageYears, holds, isAdult, pairInbreeding } from '../sim/animals.ts';
 import { WAGES } from '../sim/staff.ts';
-export const api = { arrivalRate, calendar, fairPrice, goalProgress, season, suitability, forecast, exposureOn, calmAdvice, opinion, viewSpots, transferValue, ageYears, isAdult, pairInbreeding, WAGES, MARKETING_COST, MARKETING_PULL, RESEARCH_COST, RESEARCH_POINTS };
+export const api = { arrivalRate, calendar, fairPrice, goalProgress, season, suitability, forecast, exposureOn, calmAdvice, opinion, viewSpots, connected, holds, transferValue, ageYears, isAdult, pairInbreeding, WAGES, MARKETING_COST, MARKETING_PULL, RESEARCH_COST, RESEARCH_POINTS };

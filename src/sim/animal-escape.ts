@@ -3,7 +3,7 @@ import type { Sim, Animal, BarrierDef, SpeciesDef, SpeciesId } from '../core/typ
 import { BARRIERS, BARRIER_IDS, SPECIES } from '../content/index.ts';
 import { clamp, edgeBetween } from '../core/grid.ts';
 import { chance, pick } from '../core/rng.ts';
-import { oneOf } from './animal-names.ts';
+import { oneOf, withA } from './animal-names.ts';
 import { growth, setOut, settle } from './animal-mind.ts';
 import { maskFor, region, standable, tileAt } from './animal-nav.ts';
 import { sideOf } from './exposure.ts';
@@ -31,9 +31,9 @@ export function waysOut(s: Sim, exhibit: number, sp: SpeciesDef, size = 1): WayO
 export function holds(s: Sim, exhibit: number, species: SpeciesId): { ok: boolean; reason: string } {
   const all = waysOut(s, exhibit, SPECIES[species]);
   if (!all.length) return { ok: true, reason: '' };
-  const w = all[0], name = w.barrier.name.toLowerCase(), one = oneOf(SPECIES[species]);
-  const text = w.how === 'jump' ? `A ${one} can jump the ${name}.` : w.how === 'climb' ? `A ${one} can climb the ${name}.` : `A ${one} can push through the ${name}${w.barrier.strength < SPECIES[species].force ? '' : ' in its present condition'}.`;
-  return { ok: false, reason: text.replace(/^A (?=[aeiou])/i, 'An ') };
+  const w = all[0], name = w.barrier.name.toLowerCase(), one = withA(oneOf(SPECIES[species]));
+  const text = w.how === 'jump' ? `${one} can jump the ${name}.` : w.how === 'climb' ? `${one} can climb the ${name}.` : `${one} can push through the ${name}${w.barrier.strength < SPECIES[species].force ? '' : ' in its present condition'}.`;
+  return { ok: false, reason: text[0].toUpperCase() + text.slice(1) };
 }
 
 const WAY: Record<Means, (fence: string, side: string) => string> = {

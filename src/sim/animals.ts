@@ -6,9 +6,9 @@ import { SPECIES } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import { chance, gauss, pick, rand, randInt } from '../core/rng.ts';
 import { grown, kinship, prunePedigree, recordBirth, sayAbout, TICKS_PER_YEAR, yearsOld } from './animal-memory.ts';
-import { ailment, hatches, manyOf, nameFor, oneOf, youngWord } from './animal-names.ts';
+import { ailment, hatches, manyOf, nameFor, oneOf, withA, youngWord } from './animal-names.ts';
 import { maskFor, region, standable, tileAt } from './animal-nav.ts';
-import { behave, PACE_BELOW, wander } from './animal-mind.ts';
+import { behave, HIDE_BELOW, wander } from './animal-mind.ts';
 import { swim } from './animal-swim.ts';
 import { breach, setLoose, tryFence } from './animal-escape.ts';
 import { calmAdvice } from './exposure.ts';
@@ -71,11 +71,22 @@ function die(s: Sim, a: Animal, cause: string, tone: 'bad' | 'info', text: strin
   s.emit('death', { animal: a.id, name: a.name, species: a.species, cause, x: at.x, y: at.y });
 }
 
-/** Fee and conservation points for transferAnimal. Animals born here are worth far more to a breeding programme than ones just passing through. */
-export function transferValue(s: Sim, a: Animal): { fee: number; points: number } {
-  const sp = SPECIES[a.species], book = studbooks(s) ? 1.5 : 1, age = yearsOld(s, a);
-  const sound = clamp(a.health / 100, 0, 1) * (a.sick ? 0.5 : 1) * (1 - 2 * Math.min(0.45, a.inbreeding)) * (age > sp.lifespan * 0.8 ? 0.4 : 1), bred = a.sire || a.dam ? 1 : 0.15;
-  return { fee: Math.round(Math.min(sp.cost * 0.5, (sp.release * 12 + sp.popularity * 1.5) * (bred === 1 ? 1 : 0.6)) * sound * book), points: Math.round(sp.release * sound * bred * book * 10) / 10 };
+declare module '../core/types.ts' {
+  interface GameState { sent?: Partial<Record<SpeciesId, number[]>> }   // ticks of the past year's transfers, by species
+}
+/** Young of one species that partners take in a year at the full price. There are only so many homes for capybaras. */
+export const RECENT = 4;
+const GLUT = 0.85;                      // and what each one after that is worth, against the one before
+const sentLately = (s: Sim, id: SpeciesId) => (s.state.sent?.[id] ?? []).filter(t => s.state.tick - t < TICKS_PER_YEAR);
+export function noteTransfer(s: Sim, id: SpeciesId): void { (s.state.sent ??= {})[id] = [...sentLately(s, id), s.state.tick]; }
+
+/** Fee and conservation points for transferAnimal, and how many of its kind have gone the same way in the past year. A breeding
+ *  programme wants animals born here. Ones bought from a dealer and passed on fetch a fee and count for nothing. */
+export function transferValue(s: Sim, a: Animal): { fee: number; points: number; sent: number } {
+  const sp = SPECIES[a.species], sent = sentLately(s, a.species).length, book = (studbooks(s) ? 1.5 : 1) * GLUT ** Math.max(0, sent - RECENT + 1), age = yearsOld(s, a);
+  // Nobody sends for a calf that still needs its mother. The full price is for a grown animal.
+  const sound = (0.2 + 0.8 * Math.min(1, age / sp.maturity)) * clamp(a.health / 100, 0, 1) * (a.sick ? 0.5 : 1) * (1 - 2 * Math.min(0.45, a.inbreeding)) * (age > sp.lifespan * 0.8 ? 0.4 : 1), bred = a.sire !== 0 || a.dam !== 0;
+  return { fee: Math.round(Math.min(sp.cost * 0.5, (sp.release * 12 + sp.popularity * 1.5) * (bred ? 1 : 0.6)) * sound * book), points: bred ? Math.round(sp.release * sound * book * 10) / 10 : 0, sent };
 }
 
 /* ------------------------------------------------------------------ every tick */
@@ -136,14 +147,14 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
 
   // Happiness, every part of which the player can trace.
   const want = 0.4 * a.suitability + 0.25 * a.composure + 0.15 * (a.hunger + a.energy + a.health) / 3 + 0.1 * a.stimulation + 0.1 * (100 - (ex?.dirt ?? 60)) - (a.sick ? 18 : 0) - (stranded ? 50 : 0)
-    - 0.35 * Math.max(0, PACE_BELOW - a.composure);   // fear past the point of pacing is misery on its own
+    - 0.35 * Math.max(0, HIDE_BELOW - a.composure);   // an animal that only wants to hide enjoys nothing else either
   a.happiness = clamp(a.happiness + (clamp(want, 0, 100) - a.happiness) * 0.13, 0, 100);
 
   if (a.health <= 0) { lose(s, a, sp, stranded); return; }
   if (stranded) sayAbout(s, a, 'stranded', 'bad', `${label(a)} is out of the water. Fill the tank or get ${a.sex === 'm' ? 'him' : 'her'} to one today.`);
-  else if (a.hunger < 14 && ex && ex.food > 1) sayOnce(s, a, peers, 'hunger', `${label(a)} cannot get to the food in ${ex.name}. Clear a way to it.`);
-  else if (a.hunger < 14 && !ex) sayOnce(s, a, peers, 'hunger', `${label(a)} is loose and going hungry. ${he(a)} needs a closed yard to come home to.`);
-  else if (a.hunger < 14) sayOnce(s, a, peers, 'hunger', `${label(a)} has not been fed in weeks. ${ex?.tank ? 'Hire an aquarist' : 'Hire a keeper'}, or check that ${ex?.tank ? 'one' : 'someone'} can reach ${ex!.name}.`);
+  else if (a.hunger < 14 && ex && ex.food > 1) sayOnce(s, a, peers, 'hunger', `${label(a)} went too long without a meal. There is food in ${ex.name} now. If this happens again, hire ${ex.tank ? 'another aquarist' : 'another keeper'} or look for something in the way.`);
+  else if (a.hunger < 14 && !ex) sayOnce(s, a, peers, 'hunger', `${label(a)} is loose and going hungry. Bring ${a.sex === 'm' ? 'him' : 'her'} in, or close a yard for ${a.sex === 'm' ? 'him' : 'her'}.`);
+  else if (a.hunger < 14) sayOnce(s, a, peers, 'hunger', `${label(a)} has not been fed in weeks. Hire ${s.state.staff.some(p => p.role === (ex?.tank ? 'aquarist' : 'keeper')) ? 'another' : ex?.tank ? 'an' : 'a'} ${ex?.tank ? 'aquarist' : 'keeper'}, or check that ${ex?.tank ? 'one' : 'someone'} can reach ${ex!.name}.`);
   else if (a.happiness < 32 && ex) {
     const worst = fit.parts.filter(p => p.advice).sort((p, q) => (75 - q.score) * q.weight - (75 - p.score) * p.weight)[0];
     sayOnce(s, a, peers, 'misery', `${label(a)} is miserable. ${(a.composure < 40 && calmAdvice(s, a)) || (worst?.advice ?? 'The yard needs cleaning.')}`);
@@ -161,7 +172,7 @@ function sickness(s: Sim, a: Animal, sp: SpeciesDef, dirt: number): void {
   const st = s.state;
   if (a.sick) {
     // Untreated, it runs its course for weeks and then goes one way or the other. A vet spares everyone the wait.
-    if (a.health < TURNING_POINT && chance(st, a.happiness > 60 ? 0.035 : 0.015)) { a.sick = null; sayAbout(s, a, 'better', 'good', `${label(a)} is over it without a vet. ${he(a)} was lucky.`); }
+    if (a.health < TURNING_POINT && chance(st, a.happiness > 60 ? 0.035 : 0.015)) { a.sick = null; sayAbout(s, a, 'better', 'good', `${label(a)} got well without a vet. ${he(a)} was lucky.`); }
     return;
   }
   const old = yearsOld(s, a) / sp.lifespan > 0.75 ? 1.8 : 1, care = st.research.done.includes('preventive_medicine') ? 0.5 : 1;
@@ -173,7 +184,7 @@ function sickness(s: Sim, a: Animal, sp: SpeciesDef, dirt: number): void {
 function lose(s: Sim, a: Animal, sp: SpeciesDef, stranded: boolean): void {
   if (stranded) die(s, a, 'stranded', 'bad', `${label(a)} could not live out of the water.`);
   else if (a.hunger < 10) die(s, a, 'hunger', 'bad', `${label(a)} has died for want of food. ${a.exhibit ? `${he(a)} needed a keeper who could get to ${a.sex === 'm' ? 'him' : 'her'}.` : `${he(a)} never made it back to a yard.`}`);
-  else if (a.sick) die(s, a, a.sick, 'bad', `${label(a)} has died of ${a.sick.replace(/^an? /, '')}. A vet would have had a chance with it.`);
+  else if (a.sick) die(s, a, a.sick, 'bad', `${label(a)} has died of ${a.sick}. ${s.state.staff.some(v => v.role === 'vet') ? 'The vet did not get there in time.' : 'A vet would have had a chance with it.'}`);
   else die(s, a, 'poor health', 'bad', `${label(a)} has died. ${he(a)} had been unhappy for a long time, and it wears ${manyOf(sp)} down.`);
 }
 /** Hunters housed with prey do what hunters do. It happens overnight and out of sight. */
@@ -196,7 +207,7 @@ export function animalMonth(s: Sim): void {
     const sp = SPECIES[a.species], old = yearsOld(s, a) / sp.lifespan;
     if (old > 0.88 && chance(st, old > 1.25 ? 1 : 0.015 + 0.4 * ((old - 0.88) / 0.37) ** 2)) {
       const years = Math.round(yearsOld(s, a));
-      die(s, a, 'old age', 'info', `${label(a)} died in ${a.sex === 'm' ? 'his' : 'her'} sleep at ${years}. ${pick(st, [`That is a good age for ${/^[aeiou]/.test(oneOf(sp)) ? 'an' : 'a'} ${oneOf(sp)}.`, 'The keepers closed the yard for the morning.', 'Regular visitors have been leaving notes.', 'Nobody on staff remembers the place without ' + (a.sex === 'm' ? 'him.' : 'her.')])}`);
+      die(s, a, 'old age', 'info', `${label(a)} died in ${a.sex === 'm' ? 'his' : 'her'} sleep at ${years}. ${pick(st, [`That is a good age for ${withA(oneOf(sp))}.`, 'The keepers closed the yard for the morning.', 'Regular visitors have been leaving notes.', 'Nobody on staff remembers the place without ' + (a.sex === 'm' ? 'him.' : 'her.')])}`);
     }
   }
   for (const f of [...st.animals]) if (f.sex === 'f') court(s, f);
@@ -214,7 +225,7 @@ function court(s: Sim, f: Animal): void {
   const crowding = (room < 60 ? 0.3 : room < 85 ? 0.7 : 1) * (here.length >= sp.groupMax * 1.5 ? 0 : here.length > sp.groupMax ? 0.3 : 1);
   if (!chance(st, sp.breed * crowding * (1 - 2 * Math.min(0.5, close)) * (1 - Math.min(0.5, f.inbreeding)) * (studbooks(s) ? 1.3 : 1))) return;
   f.pregnant = st.tick + Math.round(sp.gestation * TICKS_PER_MONTH); f.sireOfYoung = m.id;
-  sayAbout(s, f, 'expecting', 'info', hatches(f.species) ? `${label(f)} is sitting on eggs. ${m.name} is standing guard.` : `${label(f)} is expecting. ${m.name} is the father.`);
+  sayAbout(s, f, 'expecting', 'info', `${label(f)} ${hatches(f.species) ? 'has eggs on the way' : 'is expecting'}. ${m.name} is the father.`);
 }
 function deliver(s: Sim, f: Animal): void {
   const st = s.state, sp = SPECIES[f.species], sire = f.sireOfYoung, close = kinship(s, f.id, sire), young: Animal[] = [];
@@ -228,10 +239,11 @@ function deliver(s: Sim, f: Animal): void {
     young.push(a);
     s.emit('birth', { animal: a.id });
   }
-  const word = youngWord(f.species), first = young[0];
+  const word = youngWord(f.species), first = young[0], eggs = hatches(f.species), many = word === 'calf' ? 'calves' : word + 's', names = young.slice(0, 3).map(a => a.name);
+  if (n > 3) names.push(n === 4 ? 'another' : 'the rest');
   const text = n === 1
-    ? `${hatches(f.species) ? `${label(f)} has hatched ${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}` : `${label(f)} has had ${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`}. ${first.sex === 'm' ? 'He' : 'She'} is called ${first.name}.`
-    : `${label(f)} has ${hatches(f.species) ? 'hatched' : 'had'} ${WORDS[n] ?? n} ${word === 'calf' ? 'calves' : word + 's'}: ${young.slice(0, 3).map(a => a.name).join(', ')}${n > 3 ? ` and ${n === 4 ? 'another' : 'the rest'}` : ''}.`;
+    ? `${label(f)} has ${eggs ? `a new ${word}` : `had ${withA(word)}`}. ${first.sex === 'm' ? 'He' : 'She'} is called ${first.name}.`
+    : `${label(f)} has ${eggs ? `${WORDS[n] ?? n} new` : `had ${WORDS[n] ?? n}`} ${many}: ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}.`;
   s.say('good', text, { x: f.x, y: f.y }, { type: 'animal', id: first.id });
   if (close >= 0.12) sayAbout(s, f, 'inbreeding', 'info', `${f.name}'s young have closely related parents. Bring in new blood before the next pairing.`);
 }

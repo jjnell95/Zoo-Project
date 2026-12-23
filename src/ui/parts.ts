@@ -2,10 +2,10 @@
 import { h, Binds, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { mark, num, plural, money } from './text.ts';
-import type { App } from './app.ts';
-import type { Animal, Exhibit, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
-import { BARRIERS, BARRIER_IDS, SPECIES, BUILDINGS } from '../content/index.ts';
-import { outline } from './geom.ts';
+import type { App, Category } from './app.ts';
+import type { Animal, Building, Exhibit, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
+import { SPECIES, BUILDINGS } from '../content/index.ts';
+import { frontTile, idx, inside } from '../core/grid.ts';
 
 export interface BtnOpts { icon?: IconId; kind?: 'main' | 'plain' | 'quiet' | 'warn'; title?: string; cls?: string }
 export const btn = (text: Child, onclick: (e: MouseEvent) => void, o: BtnOpts = {}) =>
@@ -47,22 +47,21 @@ export const speciesOf = (id: SpeciesId): SpeciesDef | undefined => SPECIES[id];
 export const speciesName = (id: SpeciesId, n = 1) => { const s = speciesOf(id); return s ? (n === 1 ? s.name : s.plural) : id; };
 
 /** The part costing the most points, or null when nothing is below 75. */
-export function topComplaint(s: Suitability): { label: string; advice: string; score: number } | null {
+export function topComplaint(s: Suitability): Suitability['parts'][number] | null {
   let best: Suitability['parts'][number] | null = null, worst = 0;
   for (const p of s.parts) { const lost = (100 - p.score) * p.weight; if (p.advice && p.score < 75 && lost > worst) { worst = lost; best = p; } }
   return best;
 }
 
-/** Would this fence hold that animal? Empty string when it would. */
-export function fenceRisk(sim: Sim, ex: Exhibit, sp: SpeciesDef): string {
-  const w = sim.state.world; let jump = '', force = '', climb = '';
-  for (const e of outline(w, ex.tiles)) {
-    const k = w.barrier[e]; if (!k) continue; const d = BARRIERS[BARRIER_IDS[k - 1]], name = d.name.toLowerCase();
-    if (!jump && sp.jump > d.height) jump = `It can clear the ${name}.`;
-    if (!force && sp.force > d.strength * w.barrierCond[e] / 100) force = `It can break through the ${name}${w.barrierCond[e] < 60 ? ' in its present state' : ''}.`;
-    if (!climb && sp.climbs && d.climbable && d.height < 4) climb = `It can climb the ${name}.`;
-  }
-  return jump || force || climb;
+/** Which part of the catalogue answers a complaint. */
+export const REMEDY: Partial<Record<Suitability['parts'][number]['key'], Category>> = { terrain: 'ground', relief: 'ground', water: 'ground', foliage: 'plants', rocks: 'plants', shelter: 'buildings', enrichment: 'buildings', social: 'animals', space: 'barriers' };
+/** The same for what is said about a nervous animal: whatever the sentence tells the player to put up or take away. */
+export const remedies = (advice: string): Category[] => ([[/\bplant\b/i, 'plants'], [/hedge|stockade|screen/i, 'barriers'], [/hide box|blind/i, 'buildings'], [/move the path/i, 'clear']] as const).filter(([r]) => r.test(advice)).map(([, c]) => c).slice(0, 2);
+
+/** Can visitors get to the front of it? True for anything that needs no path. */
+export function frontOpen(sim: Sim, b: Building): boolean {
+  const d = BUILDINGS[b.def], w = sim.state.world; if (!d.needsPath) return true;
+  const f = frontTile(d, b.x, b.y, b.rot); return inside(w, f.x, f.y) && w.path[idx(w, f.x, f.y)] > 0;
 }
 export function headcount(animals: readonly Animal[]): { species: SpeciesId; animals: Animal[] }[] {
   const m = new Map<SpeciesId, Animal[]>(); for (const a of animals) { const l = m.get(a.species); if (l) l.push(a); else m.set(a.species, [a]); }

@@ -23,13 +23,15 @@ export interface ViewSpot { tile: number; quality: number; plain: number; x: num
 
 interface Cache {
   terrain: number; paths: number; barriers: number; buildings: number;   // versions this was built from
-  open: Uint8Array;                          // per tile, bit d set when a walker can step in DIRS[d]
+  open: Uint8Array;                          // per tile, bit d set when a walker can step in DIRS[d], and FOOTING where one can stand at all
   fields: Map<number, Uint16Array>;          // by target tile, oldest use first
-  views: Map<number, ViewSpot[]>; props: number; exhibits: number;   // spots, and what they were built from
+  views: Map<number, View>; stamp: number;   // spots, and a count of everything built when they were last checked
   queue: Int32Array;
   rev: number;
 }
+interface View { stamp: number; sign: number; spots: ViewSpot[] }
 const caches = new WeakMap<Sim, Cache>();
+const FOOTING = 16;            // so that a lone paving stone, with nowhere to step from it, still counts as a change
 
 /** Mean level of the four corners: how high you stand in the middle of a tile. */
 export const tileLevel = (s: Sim, x: number, y: number) => {
@@ -50,7 +52,8 @@ function rebuild(s: Sim, open: Uint8Array): void {
   open.fill(0);
   for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
     const i = y * w.w + x;
-    if (!w.path[i] || !walkable(s, i)) continue;
+    if (!walkable(s, i)) continue;
+    open[i] |= FOOTING;
     const e = tileEdges(w, x, y), here = tileLevel(s, x, y);
     // East and south only: the relation is symmetric, so each pair is tested once.
     for (const d of [1, 2] as const) {
@@ -72,13 +75,12 @@ function cache(s: Sim): Cache {
   if (!c || c.open.length !== n) {
     c = {
       terrain: v.terrain, paths: v.paths, barriers: v.barriers, buildings: v.buildings, open: fresh, fields: new Map(), queue: new Int32Array(n), rev: (c?.rev ?? 0) + 1,
-      views: new Map(), props: v.props, exhibits: v.exhibits,
+      views: new Map(), stamp: 0,
     };
     caches.set(s, c);
     return c;
   }
   c.terrain = v.terrain; c.paths = v.paths; c.barriers = v.barriers; c.buildings = v.buildings;
-  c.views.clear();
   // Painting grass or placing a bench bumps a version without changing where anyone can walk. Keep the fields then.
   let same = true;
   for (let i = 0; i < n; i++) if (fresh[i] !== c.open[i]) { same = false; break; }
@@ -223,13 +225,32 @@ export function sightThrough(s: Sim, ax: number, ay: number, bx: number, by: num
 
 /** Where to stand to watch an exhibit, best first, with how good each place is and where to look. */
 export function viewSpotInfo(s: Sim, exhibit: number): ViewSpot[] {
-  const c = cache(s), v = s.d.versions;
-  if (c.props !== v.props || c.exhibits !== v.exhibits) { c.views.clear(); c.props = v.props; c.exhibits = v.exhibits; }
+  const c = cache(s), v = s.d.versions, stamp = v.terrain + v.paths + v.barriers + v.props + v.buildings + v.exhibits;
+  if (c.stamp !== stamp) { c.stamp = stamp; for (const id of c.views.keys()) if (!s.d.byId.exhibit(id)) c.views.delete(id); }
   const hit = c.views.get(exhibit);
-  if (hit) return hit;
-  const out = findSpots(s, exhibit);
-  c.views.set(exhibit, out);
-  return out;
+  if (hit && hit.stamp === stamp) return hit.spots;
+  // Something was built. Working the spots out again is slow, so do it only where the change can be seen from.
+  const sign = surroundings(s, c, exhibit);
+  if (hit && hit.sign === sign) { hit.stamp = stamp; return hit.spots; }
+  const spots = findSpots(s, exhibit);
+  c.views.set(exhibit, { stamp, sign, spots });
+  return spots;
+}
+/** Tiles round an exhibit that can matter: the walk along it, or with lookouts about, a deck six tiles off, its footprint and its door. */
+const BESIDE = VIEW_RANGE + 1, LOOKOUT = 11;
+/** A hash of all that findSpots looks at: footing, barriers, planting and buildings in and round an exhibit, and its own ground. */
+function surroundings(s: Sim, c: Cache, exhibit: number): number {
+  const e = s.d.byId.exhibit(exhibit), w = s.state.world, { barrier } = w, { buildingAt } = s.d, tall = new Uint32Array(s.d.tall.buffer), V = w.w * (w.h + 1);
+  let h = 0x811c9dc5, x0 = w.w, y0 = w.h, x1 = 0, y1 = 0;
+  const mix = (v: number) => { h = Math.imul(h ^ v, 0x01000193); h ^= h >>> 15; };
+  for (const t of e?.tiles ?? []) { const x = t % w.w, y = (t / w.w) | 0; mix(t); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const far = s.state.buildings.some(b => BUILDINGS[b.def].role === 'view' && b.x > x0 - LOOKOUT && b.x < x1 + LOOKOUT && b.y > y0 - LOOKOUT && b.y < y1 + LOOKOUT) ? LOOKOUT : BESIDE;
+  mix(far);
+  for (let y = Math.max(0, y0 - far); y <= Math.min(w.h - 1, y1 + far); y++) for (let x = Math.max(0, x0 - far); x <= Math.min(w.w - 1, x1 + far); x++) {
+    const i = y * w.w + x;
+    mix(c.open[i] | (barrier[i] << 8) | (barrier[V + y * (w.w + 1) + x] << 16)); mix(tall[i]); mix(buildingAt[i]);
+  }
+  return h;
 }
 
 function findSpots(s: Sim, exhibit: number): ViewSpot[] {

@@ -2,12 +2,15 @@
 import type { Animal, Exhibit, Sim, Staff, StaffRole } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_MONTH } from '../core/types.ts';
 import { PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
-import { angDiff, clamp, dist, edgeInfo, edgeMid, inside, tx, ty } from '../core/grid.ts';
+import { angDiff, clamp, dist, edgeInfo, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
 import { hearTalk } from './guests.ts';
-import { viewSpotInfo, walkable } from './paths.ts';
-import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendCost, rounds, served, type Task, workTile } from './staff-jobs.ts';
+import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
+import { clearFallen, gaps, onTheMend, priceOf } from './ruins.ts';
+import { nothingTouched, type SimCore } from './sim-core.ts';
+import { settle } from './sim-edit.ts';
+import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, rounds, served, type Task, workTile } from './staff-jobs.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
 export const WAGES: Record<StaffRole, number> = { keeper: 140, aquarist: 160, vet: 220, groundskeeper: 110, educator: 130 };
@@ -19,6 +22,7 @@ export interface Duty {
   sx: number; sy: number;      // where to stand at the end of the walk, -1 for the middle of the tile
   last: number;                // exhibit of the last talk
   skip: string[]; skipTo: number;  // jobs there was no way to reach, and when to look again
+  ladder?: boolean;            // this walk goes over a fence, because there is no other way
 }
 declare module '../core/types.ts' {
   interface Staff { duty?: Duty }
@@ -64,7 +68,7 @@ export function hireStaff(s: Sim, role: StaffRole, x: number, y: number): Staff 
 /* ------------------------------------------------------------------ choosing work */
 function drop(s: Sim, p: Staff, rest = 4): void {
   const d = dutyOf(p);
-  d.carry = 0; d.tries = 0; d.sx = d.sy = -1;
+  d.carry = 0; d.tries = 0; d.sx = d.sy = -1; delete d.ladder;
   p.task = { ...NOTHING }; p.state = 'idle'; p.path = []; p.until = s.state.tick + rest;
 }
 const animalOf = (s: Sim, p: Staff) => s.d.byId.animal(p.task.id);
@@ -85,6 +89,9 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
     way = tile >= 0 ? groundRoute(s, here, tile, true) : null;
     if (!way) { tile = overTheFence(s, site, here); way = tile >= 0 ? groundRoute(s, here, tile, true) : null; }
   }
+  delete d.ladder;
+  // Shut in, or shut out, with no gate anywhere: over the top. Nobody spends the season behind a fence somebody else put up.
+  if (!way && !inTank) { tile = job.tile; way = groundRoute(s, here, tile, true, true); if (way) d.ladder = true; }
   if (!way) return false;
   p.task = { type: job.type, id: job.id, tile }; p.path = way; p.state = 'walk'; p.until = 0;
   const off = 0.3 * (hash2(p.id, tile) - 0.5);
@@ -122,7 +129,7 @@ function patrol(s: Sim, p: Staff): void {
 
 /* ------------------------------------------------------------------ walking */
 function stride(s: Sim, p: Staff): number {
-  const tile = under(s, p.x, p.y), ground = footing(s, tile), urgent = p.task.type === 'capture' ? 1.55 : p.task.type === 'patrol' ? 0.62 : 1;
+  const tile = under(s, p.x, p.y), ground = footing(s, tile), urgent = p.task.type === 'capture' || (p.task.type === 'repair' && !s.state.world.barrier[p.task.id]) ? 1.55 : p.task.type === 'patrol' ? 0.62 : 1;
   const handy = (p.role === 'keeper' || p.role === 'aquarist') && served(s, 'keeper_station', p.x, p.y) ? 1.25 : 1;
   return STRIDE * urgent * handy * (ground <= 10 ? PATH_SPEED[s.state.world.path[tile]] : ground < 50 ? 0.85 : 0.5);
 }
@@ -134,7 +141,7 @@ function advance(s: Sim, p: Staff): 'going' | 'there' | 'cut' {
     let x = d.sx, y = d.sy;
     if (p.path.length) {
       const t = p.path[0];
-      if (!stepClear(s, under(s, p.x, p.y), t)) return 'cut';
+      if (!stepClear(s, under(s, p.x, p.y), t, d.ladder)) return 'cut';
       if (p.path.length > 1 || d.sx < 0) { x = tx(w, t) + 0.5 + 0.2 * (hash2(p.id, 1) - 0.5); y = ty(w, t) + 0.5 + 0.2 * (hash2(p.id, 2) - 0.5); }
     } else if (d.sx < 0) return 'there';
     const dx = x - p.x, dy = y - p.y, far = Math.sqrt(dx * dx + dy * dy);
@@ -215,7 +222,7 @@ function finish(s: Sim, p: Staff): boolean {
       if (!a) return false;
       const was = a.sick;
       a.sick = null; a.treated = st.tick; a.health = Math.min(100, a.health + 28 + 25 * p.skill);
-      if (was) s.say('good', `${p.name} has treated ${a.name}. A day or two of rest and it will be itself again.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+      if (was) s.say('good', `${p.name} has treated ${a.name}. A day or two of rest should do it.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
       return true;
     }
     case 'empty': { const b = s.d.byId.building(id); if (!b) return false; b.litterLoad = 0; return true; }
@@ -232,16 +239,34 @@ function finish(s: Sim, p: Staff): boolean {
 /** Mend a section: the worn edge and its worn neighbours along the same line. */
 function mend(s: Sim, p: Staff, edge: number): boolean {
   const w = s.state.world;
-  if (!w.barrier[edge]) return false;
+  if (!w.barrier[edge]) return rebuild(s, p, edge);
   const i = edgeInfo(w, edge), step = i.horizontal ? 1 : w.w + 1, last = i.horizontal ? w.w - 1 : w.h - 1, at = i.horizontal ? i.x : i.y;
   let cost = 0;
   for (let k = -2; k <= 2; k++) {
     const e = edge + k * step;
-    if (at + k < 0 || at + k > last || !w.barrier[e] || (k && w.barrierCond[e] >= MEND_BELOW + 12)) continue;
+    if (at + k < 0 || at + k > last || !w.barrier[e] || (k && w.barrierCond[e] >= Math.max(MEND_BELOW + 12, mendBelow(s, e)))) continue;
     cost += mendCost(w.barrier[e], w.barrierCond[e]);
     w.barrierCond[e] = 100;
   }
   if (cost > 0) s.book('upkeep', -cost, p.x, p.y);
+  return true;
+}
+/** Put back a section that came down by itself, and any that fell beside it, for what they cost. */
+function rebuild(s: Sim, p: Staff, edge: number): boolean {
+  const st = s.state, w = st.world, at = edgeMid(w, edge), touched = nothingTouched();
+  let left = st.freeBuild ? Infinity : st.money, cost = 0, what = '';
+  for (const f of gaps(s).sort((a, b) => (a.edge === edge ? -1 : b.edge === edge ? 1 : a.edge - b.edge))) {
+    const m = edgeMid(w, f.edge), price = priceOf(f);
+    if (Math.abs(m.x - at.x) + Math.abs(m.y - at.y) > 2 || price > left) continue;
+    left -= price; cost += price; what ||= barrierDef(f.barrier)?.name.toLowerCase() ?? 'fence';
+    w.barrier[f.edge] = f.barrier; w.barrierCond[f.edge] = 100; touched.edges.add(f.edge);
+  }
+  if (!touched.edges.size) return false;
+  clearFallen(s, touched.edges);
+  s.book('construction', -cost, at.x, at.y);
+  settle(s as SimCore, touched, null);
+  const e = edgeTiles(w, edge).map(t => (t < 0 ? undefined : s.d.byId.exhibit(s.d.exhibitAt[t]))).find(Boolean);
+  s.say('good', `${p.name} has put back the ${what}${e ? ` at ${e.name}` : ''}.`, at, e && { type: 'exhibit', id: e.id });
   return true;
 }
 function talk(s: Sim, p: Staff): void {
@@ -264,9 +289,11 @@ function chase(s: Sim, p: Staff): boolean {
   if (p.role === 'vet' && a.sedated <= now && far < DART) {
     a.sedated = now + 500;
     if (!homeFor(s, a)) {
-      if (a.unhoused === undefined || now - a.unhoused > 2 * TICKS_PER_MONTH) {
+      // One piece of news for all of them, and none at all while their own yard is being mended.
+      const wet = (o: Animal) => SPECIES[o.species].water === 'aquatic', others = st.animals.filter(o => o !== a && !o.exhibit && wet(o) === wet(a)), lately = (o: Animal) => o.unhoused !== undefined && now - o.unhoused <= 2 * TICKS_PER_MONTH;
+      if (!lately(a) && !others.some(lately) && !onTheMend(s, a)) {
         a.unhoused = now;
-        s.say('bad', `${a.name} is asleep on the grounds and there is no exhibit to put it in. Close a suitable enclosure and ${p.name} will do the rest.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+        s.say('bad', `${a.name} is asleep on the grounds with no exhibit to go to${others.length ? `, and ${others.length === 1 ? 'there is one more' : `there are ${others.length} more`} out` : ''}. Close a suitable enclosure and ${p.name} will do the rest.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
       }
       p.done++; drop(s, p); return true;
     }
@@ -308,7 +335,7 @@ function haul(s: Sim, p: Staff): boolean {
   // It lives wherever it is standing, so it must not swing over somebody else's fence on a corner.
   const behind = at[under(s, x, y)];
   if (behind && behind !== here) { x = p.x; y = p.y; }
-  a.x = a.tx = x; a.y = a.ty = y;
+  a.x = a.tx = x; a.y = a.ty = y; a.exhibit = at[under(s, x, y)]; a.escaped = !a.exhibit;
   a.heading = p.heading; a.sedated = Math.max(a.sedated, s.state.tick + 20);
   return true;
 }
@@ -336,7 +363,7 @@ function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   a.x = a.px = a.tx = c.x; a.y = a.py = a.ty = c.y;
   a.z = a.pz = a.tz = e.tank ? TANK_DEPTH / 2 : 0;
   a.act = 'idle'; a.actUntil = now + 30;
-  s.say('good', `${p.name} has brought ${a.name} back to ${e.name}.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+  s.say('good', `${p.name} has ${a.name} safe behind the fence in ${e.name}.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
   p.done++;
   p.skill = Math.min(1, p.skill + (1 - p.skill) * 0.03);
   drop(s, p, 10);

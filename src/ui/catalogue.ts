@@ -14,7 +14,7 @@ export interface Item {
 }
 const BIOMES: Biome[] = ['savanna', 'prairie', 'temperate', 'boreal', 'alpine', 'polar', 'desert', 'rainforest', 'wetland', 'coast', 'reef', 'mesozoic', 'garden'];
 export const CATEGORIES: { id: Category; name: string; short: string; icon: IconId; groups: [string, string][] }[] = [
-  { id: 'barriers', name: 'Enclosures', short: 'Fences', icon: 'wall', groups: [['clear', 'Clear views'], ['screen', 'Screens the crowd'], ['strong', 'Holds the strong'], ['unclimbable', 'Hard to climb']] },
+  { id: 'barriers', name: 'Fences', short: 'Fences', icon: 'wall', groups: [['clear', 'Clear views'], ['screen', 'Screens the crowd'], ['strong', 'Holds the strong'], ['unclimbable', 'Hard to climb']] },
   { id: 'ground', name: 'Ground', short: 'Ground', icon: 'ground', groups: [['soil', 'Soil and turf'], ['water', 'Water'], ['shape', 'Shape the land']] },
   { id: 'paths', name: 'Paths', short: 'Paths', icon: 'path', groups: [] },
   { id: 'plants', name: 'Plants', short: 'Plants', icon: 'tree', groups: BIOMES.map(b => [b, BIOME[b]]) },
@@ -34,9 +34,9 @@ const likes = (d: BuildingDef): string => { if (!Array.isArray(d.likes)) return 
 export function buildingFacts(d: BuildingDef): string[] {
   const f = [`${d.w} by ${d.d} ${d.w * d.d === 1 ? 'tile' : 'tiles'}. ${d.upkeep ? `${money(d.upkeep)} a month to run.` : 'Costs nothing to run.'}`];
   if (d.price) f.push(`Charges ${price(d.price)} a head and keeps ${price(d.price * (d.margin ?? 0))} of it.`);
-  if (d.shelter) f.push(`A ${shelterWord(d.shelter)} with room for ${d.capacity}.`); else if (d.capacity && d.capacity > 1) f.push(`Serves ${d.capacity} at a time.`);
+  if (d.shelter) f.push(`${/^[aeiou]/.test(shelterWord(d.shelter)) ? 'An' : 'A'} ${shelterWord(d.shelter)} with room for ${d.capacity}.`); else if (d.capacity && d.capacity > 1) f.push(`Serves ${d.capacity} at a time.`);
   if (d.radius) f.push(`Works within ${plural(Math.round(d.radius), 'tile')}.`);
-  if (d.needsPath) f.push('The door has to touch a path.'); if (d.onPath) f.push('Sits on a path without blocking it.');
+  if (d.needsPath) f.push('Its front has to touch a path.'); if (d.onPath) f.push('Sits on a path without blocking it.');
   if (d.place === 'exhibit') f.push('Goes inside a yard.'); if (d.place === 'tank') f.push('Goes inside a tank.');
   const l = likes(d); if (l) f.push(l); return f;
 }

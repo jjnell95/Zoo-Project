@@ -13,7 +13,7 @@ function scene() {
 }
 test('exposure falls with distance and is nothing beyond the flight distance', () => {
   const { b } = scene(), g = b.group(14.5, 18.2), seen: number[] = [];
-  for (const y of [18.2, 18.7, 19.2, 20]) { g.y = y; seen.push(total(b)); }
+  for (const y of [18.2, 18.7, 19.2, 21.8]) { g.y = y; seen.push(total(b)); }
   assert.ok(seen[0] > seen[1] && seen[1] > seen[2] && seen[2] > 0 && seen[3] === 0, seen.join());
 });
 test('exposure rises with the size of the group and with more groups, and the sources add up', () => {

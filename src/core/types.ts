@@ -224,7 +224,7 @@ export interface Staff {
   done: number;                                    // tasks completed this month
 }
 
-export type LedgerKey = 'admissions' | 'food' | 'shops' | 'rides' | 'donations' | 'grants' | 'transfers' | 'construction' | 'animals' | 'wages' | 'feed' | 'upkeep' | 'research' | 'expeditions' | 'interest' | 'marketing' | 'land' | 'refunds';
+export type LedgerKey = 'admissions' | 'food' | 'shops' | 'rides' | 'donations' | 'grants' | 'transfers' | 'construction' | 'animals' | 'wages' | 'feed' | 'upkeep' | 'research' | 'expeditions' | 'interest' | 'marketing' | 'land' | 'refunds' | 'loan';
 export type Ledger = Partial<Record<LedgerKey, number>>;   // income positive, costs negative
 export interface MonthStat { month: number; money: number; guests: number; rating: number; animalHappiness: number; guestHappiness: number; composure: number; income: number; expense: number; ledger: Ledger; births: number; deaths: number }
 

@@ -93,7 +93,7 @@ export class Shade {
     uLamp: { value: new THREE.Vector2(-1, 0) },                                // horizontal direction toward the key light
     uTerA: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) }, uTerB: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) },
     uPathC: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) }, uPathE: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) },
-    uSnow: { value: 0 }, uWear: { value: 0 },                                  // uWear 1 = barrier condition overlay
+    uSnow: { value: 0 }, uPlain: { value: 0 }, uWear: { value: 0 },                                  // uWear 1 = barrier condition overlay
   };
   readonly field = new THREE.Color();
   private last = -1; private lastClimate = '';

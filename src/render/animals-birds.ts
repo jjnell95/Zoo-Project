@@ -88,7 +88,7 @@ const peafowl: RigSpec = {
   size: 0.28, len: 1.1, young: 0.35, female: 0.82,
   plan: { ...BIRD, bob: 0.3, neckW: [1], headDown: -0.9, shy: 0.7,
     // The train is drawn open and flat. Closed it is squeezed to a narrow bundle and trails, in display it opens and stands up behind him.
-    pose: (j, c) => { const t = j.at('train'); if (t < 0) return; const f = c.p.fan, e = f * f * (3 - 2 * f), k = c.t * 26; j.sz[t] = 0.1 + 0.9 * e; j.sy[t] = 1.75 - 0.75 * e; j.sx[t] = 1 - 0.12 * e; j.oy[t] = -0.08 * e + 0.005 * (1 - e); j.ox[t] = 0.07 - 0.12 * e; for (const w of j.rig.wings) j.rx[w] *= 0.35; j.rz[t] = 0.19 - 1.77 * e - 0.15 * c.p.df + 0.012 * Math.sin(k) * e; j.ry[t] = 0.05 * Math.sin(c.t * 1.2) * (1 - e) - c.turn * 0.12 * (1 - e); } },
+    pose: (j, c) => { const t = j.at('train'); if (t < 0) return; const f = c.p.fan, e = f * f * (3 - 2 * f), k = c.t * 26; j.sz[t] = 0.085 + 0.915 * e; j.sy[t] = 1.0; j.sx[t] = 1 - 0.12 * e; j.oy[t] = -0.08 * e + 0.005 * (1 - e); j.ox[t] = 0.07 - 0.12 * e; for (const w of j.rig.wings) j.rx[w] *= 0.35; j.rz[t] = 0.19 - 1.77 * e - 0.15 * c.p.df + 0.012 * Math.sin(k) * e; j.ry[t] = 0.05 * Math.sin(c.t * 1.2) * (1 - e) - c.turn * 0.12 * (1 - e); } },
   build(b) {
     const cock = b.v.male && !b.v.young, M = cock ? ROYAL : '#8B7355', N = cock ? ROYAL : '#4E7F6A', tag = cock ? 'cock' : '';
     b.part('torso', null, [0, 0.38, 0], s => {

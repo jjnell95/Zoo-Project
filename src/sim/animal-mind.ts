@@ -43,11 +43,12 @@ function crowd(s: Sim, a: Animal, reach: number): Threat[] {
   for (const g of s.state.guests) if (Math.abs(g.x - a.x) < reach && Math.abs(g.y - a.y) < reach) out.push(g);
   return out;
 }
+const WARY = 2.5;                       // how much more a quiet corner is worth than a good one near the rail
 interface Wish { list: readonly number[]; near?: number; kin?: number; shy?: number; tries?: number }
 /** Sample some tiles and take the one that suits best: near enough, with the herd, clear of others, off the rail, away from people. */
 function spot(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], wish: Wish): { x: number; y: number } | null {
   if (!wish.list.length) return null;
-  const w = s.state.world.w, people = crowd(s, a, 16), flight = flightOf(a), half = Math.min(sp.size * 0.5, r.deepest + 0.5), nervous = (wish.shy ?? 1) * (1.5 - a.composure / 100);
+  const w = s.state.world.w, people = crowd(s, a, 16), flight = flightOf(a), half = Math.min(sp.size * 0.5, r.deepest + 0.5), nervous = (wish.shy ?? 1) * WARY * Math.max(0.15, 1.15 - a.composure / 100);
   const patch = haunt(s, a, sp, r), herd = herdCentre(s, a, sp, peers), loose = 1.2 + Math.sqrt(herd.n) * (0.5 + sp.size * 0.6);
   let best = -1, top = -Infinity;
   for (let i = wish.tries ?? 12; i > 0; i--) {
@@ -90,32 +91,40 @@ export function fitsIn(b: Building, sp: SpeciesDef): boolean {
 /** Go to the best cover away from people. Without any: pace the back fence when badly frightened, otherwise give ground. */
 function seekCalm(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
   const here = tileAt(s, a.x, a.y), flight = flightOf(a), mask = maskFor(sp, false), least = a.composure < PACE_BELOW ? REFUGE : 0.25;
-  let best = -1, top = -Infinity;
+  let best = -1, top = -Infinity, still = 100;
   const weigh = (t: number) => {
     const cover = s.d.cover[t];
     if (cover < least || (mask & 2 && wetAt(s, t))) return;
     const b = s.d.buildingAt[t] ? s.d.byId.building(s.d.buildingAt[t]) : undefined;
     if (b && !fitsIn(b, sp)) return;
     const c = centre(s, t), away = Math.hypot(c.x - a.x, c.y - a.y);
-    let v = cover - pressureAt(s, c.x, c.y, flight) / 110 - Math.min(0.5, away * 0.025) + (t === here ? 0.12 : 0);
+    const pressed = pressureAt(s, c.x, c.y, flight);
+    let v = 0.6 * cover - pressed / 80 - Math.min(0.5, away * 0.025) + (t === here ? 0.12 : 0);
     for (const o of peers) if (o !== a && o.act === 'hide' && Math.abs(o.x - c.x) < 0.5 && Math.abs(o.y - c.y) < 0.5) v -= sp.size * 0.5;
-    if (v > top) { top = v; best = t; }
+    if (v > top) { top = v; best = t; still = pressed; }
   };
   for (let i = 0; i < Math.min(8, r.cover.length); i++) weigh(r.cover[i]);
   for (let i = 0; i < 6 && r.cover.length > 8; i++) weigh(pick(s.state, r.cover));
-  const hurry: AnimalAct = a.exposure > 50 && a.composure < 50 ? 'run' : 'walk';
+  const hurry: AnimalAct = a.exposure > 50 && a.composure < 50 ? 'run' : 'walk', now = pressureAt(s, a.x, a.y, flight);
+  /** Off to open ground with less pressure on it than this, if it can find any. */
+  const giveGround = (than: number): boolean => {
+    let to = -1;
+    for (let i = 0; i < 10 && r.dry.length; i++) { const t = pick(s.state, r.dry), c = centre(s, t), p = pressureAt(s, c.x, c.y, flight); if (p < than) { than = p; to = t; } }
+    if (to < 0) return false;
+    const c = centre(s, to);
+    return setOut(s, a, sp, 'retreat', c.x, c.y, hurry);
+  };
   if (best >= 0) {
+    // A roof with the whole crowd in front of it is worse than an empty corner.
+    if (still > 25 && best !== here && now < still - 20 && now < 25) { watch(s, a); return; }
+    if (still > 25 && giveGround(still - 20)) return;
     if (best === here) { a.plan = 'hide'; settle(s, a, 'hide', 60, 120); return; }
     const c = centre(s, best);
     if (setOut(s, a, sp, 'hide', c.x + (rand(s.state) - 0.5) * 0.4, c.y + (rand(s.state) - 0.5) * 0.4, hurry)) return;
   }
   if (a.composure < PACE_BELOW && pace(s, a, sp, r)) return;
   // Not frantic yet. Move off if anywhere is better, otherwise stand and watch them.
-  const now = pressureAt(s, a.x, a.y, flight);
-  let calmer = now - 10, to = -1;
-  for (let i = 0; i < 10 && r.dry.length; i++) { const t = pick(s.state, r.dry), c = centre(s, t), p = pressureAt(s, c.x, c.y, flight); if (p < calmer) { calmer = p; to = t; } }
-  if (to >= 0) { const c = centre(s, to); if (setOut(s, a, sp, 'retreat', c.x, c.y, hurry)) return; }
-  watch(s, a);
+  if (!giveGround(now - 10)) watch(s, a);
 }
 /** Stand and stare at the nearest people. */
 function watch(s: Sim, a: Animal): void {

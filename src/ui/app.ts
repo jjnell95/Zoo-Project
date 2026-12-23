@@ -25,7 +25,8 @@ export interface App {
   go(x: number, y: number): void;
   follow(ref: Ref | null): void; following(): Ref | null;
   book(tab: BookTab | null, arg?: string): void; bookOpen(): BookTab | null;
-  dock(cat: Category | null, item?: string): void; dockOpen(): Category | null;
+  /** `suits` narrows the shelf to what suits the animal or yard that is selected. */
+  dock(cat: Category | null, item?: string, suits?: boolean): void; dockOpen(): Category | null;
   overlay(): OverlayId; setOverlay(o: OverlayId): void;
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
   menu(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;

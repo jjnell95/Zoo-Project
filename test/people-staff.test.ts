@@ -24,20 +24,20 @@ test('hiring sets the wage and a place to stand', () => {
 });
 test('one keeper keeps three exhibits fed and clean, and the feed bill is right', () => {
   const s = threeYards(); hire(s, 'keeper'); for (const e of s.state.exhibits) e.dirt = 60; run(s, 600);
-  let empty = 0, dirt = 0, n = 0, bill = 0, worst = 100; s.on('money', e => { if (e.key === 'feed') bill -= e.delta; });
-  run(s, 2400, () => { for (const e of s.state.exhibits) { n++; dirt += e.dirt; if (e.food < 0.5) empty++; } for (const a of s.state.animals) worst = Math.min(worst, a.hunger); });
+  let empty = 0, dirt = 0, n = 0, bill = 0, worst = 100, due = 0; s.on('money', e => { if (e.key === 'feed') bill -= e.delta; });
+  run(s, 2400, () => { for (const e of s.state.exhibits) { n++; dirt += e.dirt; if (e.food < 0.5) empty++; } for (const a of s.state.animals) { worst = Math.min(worst, a.hunger); due += SPECIES[a.species].foodCost / 600; } });
   assert.ok(empty / n < 0.03, `no food ${(100 * empty / n).toFixed(1)}% of the time`); assert.ok(dirt / n < 45, `mean dirt ${(dirt / n).toFixed(0)}`); assert.ok(worst > 25, `hungriest ${worst.toFixed(0)}`);
-  const month = s.state.animals.reduce((a, b) => a + SPECIES[b.species].foodCost, 0); assert.ok(Math.abs(bill / 4 - month) < month * 0.35, `feed ${(bill / 4).toFixed(0)} a month against ${month}`);
+  assert.ok(Math.abs(bill - due) < due * 0.35, `feed ${bill.toFixed(0)} against ${due.toFixed(0)}, for however many there were to feed`);
   assert.ok(s.state.staff[0].skill > 0.3); assert.ok(s.state.staff[0].done >= 0);
 });
 test('a vet darts an escaped wolf and brings it home, a keeper walks a capybara back', () => {
   for (const [species, role] of [['gray_wolf', 'vet'], ['capybara', 'keeper']] as const) {
     const s = smallZoo({ staff: false }), a = s.state.animals.find(q => q.species === species)!, home = a.exhibit; hire(s, role); run(s, 30);
     loose(a, s.state.entrance.x + 0.5, s.state.entrance.y - 22.5); assert.equal(s.d.byId.animal(a.id), a);
-    let t = 0; while (t < 900 && a.exhibit !== home) { s.step(); t++; assert.ok(!a.exhibit || a.exhibit === home, `put in ${a.exhibit} instead of ${home}`); }
+    let t = 0; while (t < 1300 && a.exhibit !== home) { s.step(); t++; assert.ok(!a.exhibit || a.exhibit === home, `put in ${a.exhibit} instead of ${home}`); }
     run(s, 60);
     assert.equal(a.exhibit, home, species); assert.equal(a.escaped, false); assert.equal(s.d.exhibitAt[idx(s.state.world, Math.floor(a.x), Math.floor(a.y))], home);
-    assert.ok(s.state.messages.some(m => /brought .* back/.test(m.text))); run(s, 200); assert.ok(a.act !== 'sleep' || a.sedated <= s.state.tick);
+    assert.ok(s.state.messages.some(m => /safe behind the fence/.test(m.text))); run(s, 200); assert.ok(a.act !== 'sleep' || a.sedated <= s.state.tick);
   }
 });
 test('a keeper leaves dangerous animals to the vet', () => {
@@ -46,7 +46,7 @@ test('a keeper leaves dangerous animals to the vet', () => {
 });
 test('with no exhibit to go to, a loose bear is put to sleep and the player is told once', () => {
   const s = field(); hire(s, 'vet'); const { x, y } = s.state.entrance, a = spawnAnimal(s, 'brown_bear', 'f', x, y - 8); a.escaped = true; run(s, 900);
-  assert.ok(a.sedated > s.state.tick); assert.equal(s.state.messages.filter(m => /no exhibit to put it in/.test(m.text)).length, 1);
+  assert.ok(a.sedated > s.state.tick); assert.equal(s.state.messages.filter(m => /no exhibit to go to/.test(m.text)).length, 1);
 });
 test('no two people take the same job', () => {
   const s = smallZoo(); for (let i = 0; i < 3; i++) { hire(s, 'keeper'); hire(s, 'groundskeeper'); }

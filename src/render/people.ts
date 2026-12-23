@@ -1,5 +1,6 @@
 // Guests and staff. One mesh per body part for the whole crowd, posed by hand each frame: a walk that keeps pace with the ground,
-// something to do with the hands, and a seat for anyone who has earned one.
+// something to do with the hands, and a seat for anyone who has earned one. From further off, and for shadows, everybody is a
+// single small figure instead (people-figure.ts).
 import * as THREE from 'three';
 import type { Sim, StaffRole, Staff, GuestGroup, Building } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
@@ -7,106 +8,21 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { modelMaterial } from './kit.ts';
-import { BODY, PARTS, PART_IDS, type PartId } from './people-parts.ts';
+import { BODY, PARTS, type PartId } from './people-parts.ts';
 import { JOINT, TOOL, CAMERA, balloonFor, foodFor, souvenirFor, handbagFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y, TIERS } from './models-venues.ts';
 import { SEAT } from './models-works.ts';
+import { Figures, tailor } from './people-figure.ts';
+import { Crowd } from './people-crowd.ts';
+import { F, P, build, reach, rest, sit, walk } from './people-pose.ts';
+import type { Shade } from './view-shade.ts';
+import type { Blobs } from './view-blobs.ts';
+import type { Culler } from './view-batch.ts';
 import { buildingSpot, facing } from './view-objects.ts';
 import { PATH_RISE } from './view-relief.ts';
 
-/* ------------------------------------------------------------------ frames: 3x4 matrices, column by column, in one scratch array */
-const JOINTS = 13, F = new Float32Array((JOINTS + 2) * 12), ROOT = JOINTS, HIPS = JOINTS + 1;
-/** Frame `to` = frame `from` moved by (x,y,z) and turned about y, then z, then x, then scaled. */
-function hang(to: number, from: number, x: number, y: number, z: number, ry = 0, rz = 0, rx = 0, sx = 1, sy = sx, sz = sx): void {
-  const o = to * 12, p = from * 12;
-  let cy = 1, ny = 0, cz = 1, nz = 0, cx = 1, nx = 0;          // most joints turn about one axis at most
-  if (ry) { cy = Math.cos(ry); ny = Math.sin(ry); } if (rz) { cz = Math.cos(rz); nz = Math.sin(rz); } if (rx) { cx = Math.cos(rx); nx = Math.sin(rx); }
-  const b0 = -nz * cx, c0 = nz * nx, X0 = cy * cz * sx, X1 = nz * sx, X2 = -ny * cz * sx, Y0 = (cy * b0 + ny * nx) * sy, Y1 = cz * cx * sy, Y2 = (cy * nx - ny * b0) * sy, Z0 = (cy * c0 + ny * cx) * sz, Z1 = -cz * nx * sz, Z2 = (cy * cx - ny * c0) * sz;
-  const u0 = F[p], u1 = F[p + 1], u2 = F[p + 2], v0 = F[p + 3], v1 = F[p + 4], v2 = F[p + 5], w0 = F[p + 6], w1 = F[p + 7], w2 = F[p + 8];
-  F[o] = u0 * X0 + v0 * X1 + w0 * X2; F[o + 1] = u1 * X0 + v1 * X1 + w1 * X2; F[o + 2] = u2 * X0 + v2 * X1 + w2 * X2;
-  F[o + 3] = u0 * Y0 + v0 * Y1 + w0 * Y2; F[o + 4] = u1 * Y0 + v1 * Y1 + w1 * Y2; F[o + 5] = u2 * Y0 + v2 * Y1 + w2 * Y2;
-  F[o + 6] = u0 * Z0 + v0 * Z1 + w0 * Z2; F[o + 7] = u1 * Z0 + v1 * Z1 + w1 * Z2; F[o + 8] = u2 * Z0 + v2 * Z1 + w2 * Z2;
-  F[o + 9] = F[p + 9] + u0 * x + v0 * y + w0 * z; F[o + 10] = F[p + 10] + u1 * x + v1 * y + w1 * z; F[o + 11] = F[p + 11] + u2 * x + v2 * y + w2 * z;
-}
-
-/* ------------------------------------------------------------------ poses */
-interface Arm { swing: number; out: number; turn: number; bent: boolean }
-interface Pose { lean: number; twist: number; drop: number; legL: number; kneeL: number; legR: number; kneeR: number; spread: number; L: Arm; R: Arm; look: number; nod: number; skirt: number; tipL: number; tipR: number; itemSpin: number }
-const arm = (): Arm => ({ swing: 0, out: 0.12, turn: 0, bent: false });
-const P: Pose = { lean: 0, twist: 0, drop: 0, legL: 0, kneeL: 0, legR: 0, kneeR: 0, spread: 0, L: arm(), R: arm(), look: 0, nod: 0, skirt: 0, tipL: 0, tipR: 0, itemSpin: 0 };
-function rest(): void {
-  P.lean = P.twist = P.drop = P.legL = P.kneeL = P.legR = P.kneeR = P.spread = P.look = P.nod = P.skirt = P.tipL = P.tipR = P.itemSpin = 0;
-  for (const a of [P.L, P.R]) { a.swing = 0.04; a.out = 0.13; a.turn = 0; a.bent = false; }
-}
-function walk(phase: number, amp: number): void {
-  const s = Math.sin(phase), c = Math.cos(phase);
-  P.legR = s * amp; P.kneeR = Math.max(0, c) * amp * 1.25 + amp * 0.08; P.legL = -s * amp; P.kneeL = Math.max(0, -c) * amp * 1.25 + amp * 0.08;
-  P.L.swing += s * amp * 0.75; P.R.swing -= s * amp * 0.75; P.twist = s * amp * 0.12; P.lean += amp * 0.09; P.drop = (1 - Math.cos(s * amp)) * 0.16; P.skirt = 0;
-}
-/** Ease an arm toward a gesture by weight w. */
-function reach(a: Arm, w: number, swing: number, out: number, turn: number, bent: boolean): void { a.swing += (swing - a.swing) * w; a.out += (out - a.out) * w; a.turn += (turn - a.turn) * w; if (w > 0.2) a.bent = bent; }
-function sit(): void { P.legL = P.legR = 1.5; P.kneeL = P.kneeR = 1.42; P.spread = 0.05; P.skirt = 1.15; P.L.swing = P.R.swing = 0.45; P.L.bent = P.R.bent = true; P.L.turn = -0.3; P.R.turn = 0.3; }
-
-/** Turn the pose into joint frames for a body standing at (x,y,z). */
-function build(o: Outfit, x: number, y: number, z: number, heading: number): void {
-  const s = o.size, c = Math.cos(heading) * s, n = Math.sin(heading) * s, r = ROOT * 12, g = o.girth, hip = BODY.hip - P.drop;
-  F[r] = c; F[r + 1] = 0; F[r + 2] = n; F[r + 3] = 0; F[r + 4] = s; F[r + 5] = 0; F[r + 6] = -n; F[r + 7] = 0; F[r + 8] = c; F[r + 9] = x; F[r + 10] = y; F[r + 11] = z;
-  hang(HIPS, ROOT, 0, hip, 0, P.twist, -(P.lean + o.stoop));
-  hang(JOINT.thighL, ROOT, 0, hip, -0.0195 * g, 0, P.legL, P.spread, g, 1, g); hang(JOINT.thighR, ROOT, 0, hip, 0.0195 * g, 0, P.legR, -P.spread, g, 1, g);
-  hang(JOINT.shinL, JOINT.thighL, 0, -BODY.thigh, 0, 0, -P.kneeL); hang(JOINT.shinR, JOINT.thighR, 0, -BODY.thigh, 0, 0, -P.kneeR);
-  hang(JOINT.torso, HIPS, 0, 0, 0, 0, 0, 0, g, 1, g); hang(JOINT.skirt, HIPS, 0, 0.012, 0, -P.twist, P.skirt, 0, g, P.skirt ? 0.8 : 1, g);
-  hang(JOINT.armL, HIPS, 0, BODY.shoulder - 0.006, -(BODY.half - 0.002) * g, P.L.turn, P.L.swing, P.L.out); hang(JOINT.armR, HIPS, 0, BODY.shoulder - 0.006, (BODY.half - 0.002) * g, P.R.turn, P.R.swing, -P.R.out);
-  hang(JOINT.head, HIPS, 0, BODY.neck - 0.004, 0, P.look, P.nod + P.lean * 0.6 + o.stoop * 0.7, 0, o.head); hang(JOINT.hair, JOINT.head, 0, o.hatted ? 0.013 : 0, 0, 0, 0, 0, o.hatted ? 0.89 : 1, o.hatted ? 0.7 : 1, o.hatted ? 0.89 : 1); hang(JOINT.back, HIPS, -0.052, 0.078, 0);
-  grip(JOINT.handL, JOINT.armL, P.L.bent, P.tipL); grip(JOINT.handR, JOINT.armR, P.R.bent, P.tipR);
-}
-/** Whatever is held stays upright however the arm is turned: the hand's place, the body's axes. */
-function grip(hand: number, joint: number, bent: boolean, tip: number): void {
-  const a = joint * 12, h = hand * 12, u = bent ? 0.06 : 0, v = bent ? -0.059 : -0.121;
-  hang(hand, ROOT, 0, 0, 0, P.itemSpin, tip);
-  for (let i = 0; i < 3; i++) F[h + 9 + i] = F[a + 9 + i] + F[a + i] * u + F[a + 3 + i] * v;
-}
-
-/* ------------------------------------------------------------------ drawing */
-const ARM = PART_IDS.indexOf('arm'), BENT = PART_IDS.indexOf('armBent');
-const SHADED: ReadonlySet<PartId> = new Set(['thigh', 'shin', 'torso', 'skirt', 'arm', 'head', 'hairLong', 'brim', 'balloon']);
-class Bin {
-  count = 0; private mesh!: THREE.InstancedMesh; private dyes!: THREE.InstancedInterleavedBuffer; private worn: (Float32Array | null)[] = []; private cap = 0; private dirty = false; private mats: Float32Array = new Float32Array(0);
-  constructor(private scene: THREE.Scene, private base: THREE.BufferGeometry, private mat: THREE.Material, private shade: boolean) { this.grow(48); }
-  private grow(cap: number): void {
-    const old = this.mesh as THREE.InstancedMesh | undefined, oldDyes = this.dyes as THREE.InstancedInterleavedBuffer | undefined, g = new THREE.BufferGeometry();
-    for (const k of Object.keys(this.base.attributes)) g.setAttribute(k, this.base.attributes[k]);
-    this.dyes = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 9), 9); this.dyes.setUsage(THREE.DynamicDrawUsage);
-    ['aA', 'aB', 'aC'].forEach((n, i) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(this.dyes, 3, i * 3)));
-    const m = this.mesh = new THREE.InstancedMesh(g, this.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = this.shade; m.receiveShadow = true; m.count = 0;
-    if (old && oldDyes) { m.instanceMatrix.array.set(old.instanceMatrix.array); this.dyes.array.set(oldDyes.array); this.scene.remove(old); old.geometry.dispose(); old.dispose(); this.dirty = true; }
-    this.cap = cap; this.mats = m.instanceMatrix.array as Float32Array; this.scene.add(m);
-  }
-  add(frame: number, dye: Float32Array): void {
-    if (this.count === this.cap) this.grow(Math.ceil(this.cap * 1.7));
-    const n = this.count++, a = this.mats, o = n * 16, f = frame * 12;
-    // The last column of each axis stays zero from the start; only the final 1 needs writing.
-    a[o] = F[f]; a[o + 1] = F[f + 1]; a[o + 2] = F[f + 2]; a[o + 4] = F[f + 3]; a[o + 5] = F[f + 4]; a[o + 6] = F[f + 5]; a[o + 8] = F[f + 6]; a[o + 9] = F[f + 7]; a[o + 10] = F[f + 8]; a[o + 12] = F[f + 9]; a[o + 13] = F[f + 10]; a[o + 14] = F[f + 11]; a[o + 15] = 1;
-    if (this.worn[n] !== dye) { this.worn[n] = dye; this.dyes.array.set(dye, n * 9); this.dirty = true; }
-  }
-  flush(): void {
-    const m = this.mesh, n = this.count; m.count = n; m.visible = n > 0; if (!n) return;
-    m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;
-    if (this.dirty) { this.dirty = false; this.dyes.clearUpdateRanges(); this.dyes.addUpdateRange(0, n * 9); this.dyes.needsUpdate = true; }
-  }
-  dispose(): void { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.dispose(); this.base.dispose(); }
-}
-/** The usual paper, dyed per wearer. */
-function crowdMaterial(): THREE.MeshLambertMaterial {
-  const m = modelMaterial();
-  m.onBeforeCompile = sh => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aMask; attribute vec3 aA; attribute vec3 aB; attribute vec3 aC;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb *= mix(mix(mix(vec3(1.0), aA, aMask.x), aB, aMask.y), aC, aMask.z);');
-  };
-  m.customProgramCacheKey = () => 'mm-people'; return m;
-}
-
 /* ------------------------------------------------------------------ who is where */
-interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; heading: number; phase: number; amp: number; fresh: boolean; outfit: Outfit; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
+interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; heading: number; phase: number; amp: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
 const TRAIL = 14, STEP = 0.07;
 interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number }
 interface Spot { x: number; y: number; z: number; heading: number; sit: boolean }
@@ -134,28 +50,30 @@ function weatherAt(sim: Sim, tick: number): Weather {
 
 /** Guests and staff, instanced. */
 export class PeopleRenderer {
-  private readonly material = crowdMaterial(); private bins: Bin[] | null = null;
+  private crowd: Crowd | null = null; private figures: Figures | null = null; private cull: Culler | null = null; private far = false;
   private readonly parties = new Map<number, Party>(); private readonly crew = new Map<number, { stamp: number; weather: Weather; body: Body }>();
   private readonly taken = new Map<number, Set<number>>();
   private stamp = 0; private last = -1; private lastTick = -1; private idle = 0; private spin = 0;
   // Where everyone was drawn last, for picking: x, y, z, height, id (negative for staff).
   private marks: Float64Array = new Float64Array(5 * 256); private drawn = 0;
   private readonly at = { x: 0, y: 0, h: 0 };
-  constructor(public scene: THREE.Scene) {}
+  /** `footing` gives the height staff stand at, who go where there are no paths. */
+  constructor(public scene: THREE.Scene, private shade: Shade | null = null, private footing: ((x: number, y: number) => number) | null = null) {}
 
-  sync(sim: Sim, alpha: number, time: number): void {
+  /** `cull` says who is in the picture and whether figures will do. Without it everybody is drawn in full. */
+  sync(sim: Sim, alpha: number, time: number, cull: Culler | null = null): void {
     const dt = this.last < 0 ? 0 : clamp(time - this.last, 0, 0.1); this.last = time; this.stamp++; this.drawn = 0;
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; if (this.idle < 0.35) this.spin = (this.spin + dt * 0.5) % (Math.PI * 2);
-    const bins = this.bins ??= PART_IDS.map(id => new Bin(this.scene, PARTS[id](), this.material, SHADED.has(id)));
-    for (const b of bins) b.count = 0;
+    const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
+    this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
     for (const g of sim.state.guests) this.party(sim, g, alpha, time, dt);
     for (const s of sim.state.staff) this.worker(sim, s, alpha, time, dt);
     for (const [id, p] of this.parties) if (p.stamp !== this.stamp) { this.leave(p); this.parties.delete(id); }
     for (const [id, c] of this.crew) if (c.stamp !== this.stamp) this.crew.delete(id);
-    for (const b of bins) b.flush();
+    crowd.end(!cull || cull.close); figures.flush();
   }
 
-  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, fresh: true, outfit, extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
+  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
 
   /* ---------------------------------------------------------------- guests */
   private dress(sim: Sim, g: GuestGroup): Party {
@@ -193,18 +111,22 @@ export class PeopleRenderer {
     if (back <= 0) { at.x -= Math.cos(p.heading) * back; at.y -= Math.sin(p.heading) * back; return; }
     let left = back, ax = x, ay = y;
     for (let i = 0; i < TRAIL; i++) {
-      const k = ((p.seen - i) % TRAIL + TRAIL) % TRAIL, bx = p.trail[k * 2], by = p.trail[k * 2 + 1], d = Math.hypot(bx - ax, by - ay);
+      const k = ((p.seen - i) % TRAIL + TRAIL) % TRAIL, bx = p.trail[k * 2], by = p.trail[k * 2 + 1], d = Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2);
       if (d > 1e-5) { const t = Math.min(1, left / d); if (d > 0.02) at.h = Math.atan2(ay - by, ax - bx); at.x = ax + (bx - ax) * t; at.y = ay + (by - ay) * t; if (d >= left) return; left -= d; }
       ax = bx; ay = by;
     }
   }
-  private ground(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); return groundY(w, x, y) + (w.path[cy * w.w + cx] ? PATH_RISE : 0); }
+  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); return groundY(w, x, y) + (w.path[cy * w.w + cx] ? PATH_RISE : 0); }
 
   private party(sim: Sim, g: GuestGroup, alpha: number, time: number, dt: number): void {
-    const p = this.dress(sim, g), w = sim.state.world, n = p.size; if (!n) return; p.stamp = this.stamp; this.load(g, p);
+    const p = this.dress(sim, g), w = sim.state.world, n = p.size; if (!n) return; p.stamp = this.stamp;
     const x = g.px + (g.x - g.px) * alpha, y = g.py + (g.y - g.py) * alpha, afoot = Math.abs(g.x - g.px) + Math.abs(g.y - g.py) > 1e-4;
+    if (this.cull && !this.cull.sees(x, groundY(w, x, y), y, -2)) {      // out of the picture: give up the seat and start afresh on the way back in
+      if (p.place) { this.leave(p); p.place = ''; p.seen = -1; p.still = afoot ? 0 : 1; for (const b of p.bodies) b.fresh = true; } return;
+    }
+    this.load(g, p);
     // The trail lets the ones behind go round corners instead of across them.
-    const k0 = ((p.seen % TRAIL) + TRAIL) % TRAIL, gone = p.seen < 0 ? 9 : Math.hypot(x - p.trail[k0 * 2], y - p.trail[k0 * 2 + 1]);
+    const k0 = ((p.seen % TRAIL) + TRAIL) % TRAIL, gone = p.seen < 0 ? 9 : Math.sqrt((x - p.trail[k0 * 2]) ** 2 + (y - p.trail[k0 * 2 + 1]) ** 2);
     if (gone > 1.6) { p.heading = g.heading; p.seen = TRAIL - 1; for (let i = 0; i < TRAIL; i++) { const b = (TRAIL - 1 - i) * STEP; p.trail[i * 2] = x - Math.cos(g.heading) * b; p.trail[i * 2 + 1] = y - Math.sin(g.heading) * b; } if (gone < 9) for (const b of p.bodies) b.fresh = true; }
     else if (gone > STEP) { p.seen++; if (p.seen > 1e6) p.seen = TRAIL + (p.seen % TRAIL); const k = p.seen % TRAIL; p.trail[k * 2] = x; p.trail[k * 2 + 1] = y; }
     p.heading += angDiff(p.heading, g.heading) * near(9, dt); p.still = clamp(p.still + (afoot ? -dt * 4 : dt * 3), 0, 1); const still = smooth(p.still);
@@ -229,7 +151,7 @@ export class PeopleRenderer {
       let tx = x + dirX * b.standFwd - dirZ * b.standSide, tz = y + dirZ * b.standFwd + dirX * b.standSide, ty = 0, face = p.heading, seated = false;
       if (!house || !spot || !D) {
         if (still < 1) { this.trace(p, x, y, b.walkBack); const side = b.walkSide + p.lane, h = this.at.h, wx = this.at.x - Math.sin(h) * side, wz = this.at.y + Math.cos(h) * side; tx = wx + (tx - wx) * still; tz = wz + (tz - wz) * still; if (still < 0.5) face = h; }
-        ty = this.ground(sim, tx, tz);
+        ty = this.level(sim, tx, tz);
       } else {
         let lx = 0, ly = 0, lz = 0, lh = 0;
         if (mode === 'bench') {
@@ -242,16 +164,21 @@ export class PeopleRenderer {
           const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.17; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.17, deck ? 0.36 : D.d / 2 - 0.17); ly = deck ? DECK_Y : 0.036; lh = p.heading + a;
         }
         tx = spot.x + ca * lx + sa * lz; tz = spot.z - sa * lx + ca * lz; ty = spot.y + ly; face = lh - a;
-        if (mode === 'bench' && !seated) ty = this.ground(sim, tx, tz);
+        if (mode === 'bench' && !seated) ty = this.level(sim, tx, tz);
       }
       if (seated) ty -= BODY.hip * b.outfit.size;
       if (b.fresh) { b.heading = face; b.ex = b.ey = b.ez = 0; } else if (changed) { b.ex = b.x - tx; b.ey = b.y - ty; b.ez = b.z - tz; }
       const settle = Math.exp(-dt * 4.5); b.ex *= settle; b.ey *= settle; b.ez *= settle;
-      const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(6, Math.hypot(nx - b.x, nz - b.z) / dt) : 0;
+      const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(6, Math.sqrt((nx - b.x) ** 2 + (nz - b.z) ** 2) / dt) : 0;
       b.y = b.fresh ? ny : b.y + (ny - b.y) * near(16, dt); b.x = nx; b.z = nz; b.fresh = false;
       b.heading += angDiff(b.heading, face) * near(8, dt);
       if (hidden) continue;
-      rest(); this.stride(b, seated || riding ? 0 : v, dt);
+      this.stride(b, seated || riding ? 0 : v, dt);
+      if (this.far) {
+        const m = p.bodies[p.mount], top = riding ? (BODY.hip + BODY.shoulder + 0.022) * m.outfit.size - BODY.hip * b.outfit.size : 0; if (riding) { b.x = m.x; b.z = m.z; b.y = m.y; b.heading = m.heading; }
+        this.figure(b, b.y + top, seated ? 1.5 : riding ? 1.2 : 0, g.state === 'flee' ? 2.4 : 0); this.mark(b.x, b.y + top, b.z, BODY.top * b.outfit.size, g.id); continue;
+      }
+      rest(); if (b.amp > 0.01) walk(b.phase, b.amp);
       const o = b.outfit; let y0 = b.y, tool: Piece | null = null;
       if (riding) {
         const m = p.bodies[p.mount], mo = m.outfit; b.x = m.x - Math.cos(m.heading) * 0.012; b.z = m.z - Math.sin(m.heading) * 0.012; b.heading = m.heading; b.y = m.y; y0 = m.y + (BODY.hip + BODY.shoulder + 0.022) * mo.size - BODY.hip * o.size;
@@ -259,15 +186,15 @@ export class PeopleRenderer {
       } else if (seated) { sit(); P.look = Math.sin(time * 0.45 + b.key) * 0.5; P.nod = -0.06; }
       else tool = this.linger(g, p, b, i, time);
       this.hold(b, time);
-      build(o, b.x, y0, b.z, b.heading); this.draw(o, b.extra, tool); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
+      this.crowd!.add(o, b.x, y0, b.z, b.heading, b.extra, tool); this.shadow(b, y0); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
     }
   }
 
   /** Step length from the ground actually covered, so feet keep pace until the clock runs very fast. */
   private stride(b: Body, v: number, dt: number): void {
-    const want = v < 0.05 ? 0 : clamp(0.27 + v * 0.27, 0, 0.74); b.amp += (want - b.amp) * near(10, dt);
-    if (v >= 0.05) b.phase = (b.phase + Math.min(15, (v * Math.PI * 2) / (4 * BODY.hip * b.outfit.size * Math.sin(Math.max(0.3, b.amp)))) * dt) % (Math.PI * 2);
-    if (b.amp > 0.01) walk(b.phase, b.amp);
+    // With the clock at three or eight times they stride out, then run.
+    const want = v < 0.05 ? 0 : v < 1.6 ? clamp(0.27 + v * 0.27, 0, 0.74) : Math.min(1.02, 0.74 + (v - 1.6) * 0.22); b.amp += (want - b.amp) * near(10, dt);
+    if (v >= 0.05) b.phase = (b.phase + Math.min(15 + 11 * clamp(v - 1.2, 0, 1), (v * Math.PI * 2) / (4 * BODY.hip * b.outfit.size * Math.sin(Math.max(0.3, b.amp)))) * dt) % (Math.PI * 2);
   }
   /** What people do with themselves while standing about. */
   private linger(g: GuestGroup, p: Party, b: Body, i: number, time: number): Piece | null {
@@ -299,12 +226,14 @@ export class PeopleRenderer {
   private worker(sim: Sim, s: Staff, alpha: number, time: number, dt: number): void {
     const weather = weatherAt(sim, sim.state.tick); let c = this.crew.get(s.id);
     if (!c) this.crew.set(s.id, c = { stamp: 0, weather, body: this.newBody(s.id * 8 + 7, staffOutfit(s.role, s.id, weather)) });
-    if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); }
-    c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.ground(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(6, Math.hypot(x - b.x, z - b.z) / dt) : 0;
+    if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
+    c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(6, Math.hypot(x - b.x, z - b.z) / dt) : 0;
     b.y = b.fresh ? y : b.y + (y - b.y) * near(16, dt); if (b.fresh) b.heading = s.heading; b.x = x; b.z = z; b.fresh = false; b.heading += angDiff(b.heading, s.heading) * near(9, dt);
-    rest(); this.stride(b, v, dt); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
+    this.stride(b, v, dt); if (this.cull && !this.cull.sees(b.x, b.y, b.z, -2)) { b.fresh = true; return; }
+    if (this.far) { this.figure(b, b.y, 0, s.state === 'work' ? 0.7 : 0); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id); return; }
+    rest(); if (b.amp > 0.01) walk(b.phase, b.amp); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
     const tool = this.labour(s, time);
-    build(b.outfit, b.x, b.y, b.z, b.heading); this.draw(b.outfit, [], tool); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id);
+    this.crowd!.add(b.outfit, b.x, b.y, b.z, b.heading, b.extra, tool); this.shadow(b, b.y); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id);
   }
   private labour(s: Staff, time: number): Piece {
     const job = s.state === 'work' ? s.task.type : 'none', beat = Math.sin(time * 5 + s.id), stoopDown = (w: number) => { P.drop = 0.08 * w; P.legL = P.legR = 1.1 * w; P.kneeL = P.kneeR = 1.9 * w; P.legR -= 0.5 * w; P.lean = 0.42 * w; P.skirt = 0.35 * w; };
@@ -324,15 +253,19 @@ export class PeopleRenderer {
   }
 
   /* ---------------------------------------------------------------- output */
-  private draw(o: Outfit, extra: readonly Piece[], tool: Piece | null): void {
-    const bins = this.bins!;
-    for (const e of o.pieces) bins[e.kind === ARM && (e.joint === JOINT.armL ? P.L.bent : P.R.bent) ? BENT : e.kind].add(e.joint, e.dye);
-    for (const e of extra) bins[e.kind].add(e.joint, e.dye); if (tool) bins[tool.kind].add(tool.joint, tool.dye);
+  /** The whole person in one piece. A balloon is worth drawing at any distance. */
+  private figure(b: Body, y: number, seat: number, raise: number): void {
+    this.figures!.add(b.x, y, b.z, b.heading, seat ? 0 : Math.sin(b.phase) * b.amp, seat, raise, b.outfit.size, b.cut);
+    if (b.extra.some(e => e.part === 'balloon')) { rest(); P.R.swing = 0.85; P.R.out = 0.1; this.crowd!.add(b.outfit, b.x, y, b.z, b.heading, b.extra, null, false); }
   }
+  /** What a jointed person throws on the ground, read back from the pose. */
+  private shadow(b: Body, y: number): void { this.figures!.add(b.x, y - P.drop * b.outfit.size, b.z, b.heading, (P.legR - P.legL) / 2, Math.min(P.legL, P.legR) > 0.9 ? 1.4 : 0, P.R.swing > 1.2 ? P.R.swing * 0.5 : 0, b.outfit.size, b.cut); }
   private mark(x: number, y: number, z: number, h: number, id: number): void {
     if ((this.drawn + 1) * 5 > this.marks.length) { const m = new Float64Array(this.marks.length * 2); m.set(this.marks); this.marks = m; }
     const i = this.drawn++ * 5, m = this.marks; m[i] = x; m[i + 1] = y; m[i + 2] = z; m[i + 3] = h; m[i + 4] = id;
   }
+  /** A dark patch under everybody drawn, for the picture without shadows. */
+  ground(out: Blobs, dark: number): void { for (let k = 0; k < this.drawn; k++) { const i = k * 5, m = this.marks, r = m[i + 3] * 0.26; out.add(m[i], m[i + 1], m[i + 2], 0, r, r, dark); } }
   /** Nearest person to a ray, or null. */
   pick(ray: THREE.Ray): { type: 'guest' | 'staff'; id: number; distance: number } | null {
     const lo = new THREE.Vector3(), hi = new THREE.Vector3(), on = new THREE.Vector3(), m = this.marks, R = 0.085; let best: { type: 'guest' | 'staff'; id: number; distance: number } | null = null;
@@ -364,5 +297,5 @@ export class PeopleRenderer {
     const mesh = new THREE.Mesh(g, this.paper ??= modelMaterial()), group = new THREE.Group(); mesh.castShadow = true; group.add(mesh); return group;
   }
   private paper: THREE.Material | null = null;
-  dispose(): void { if (this.bins) for (const b of this.bins) b.dispose(); this.bins = null; this.material.dispose(); this.paper?.dispose(); this.paper = null; this.parties.clear(); this.crew.clear(); this.taken.clear(); this.drawn = 0; }
+  dispose(): void { this.crowd?.dispose(); this.crowd = null; this.figures?.dispose(); this.figures = null; this.paper?.dispose(); this.paper = null; this.parties.clear(); this.crew.clear(); this.taken.clear(); this.drawn = 0; }
 }

@@ -7,8 +7,10 @@ import { perSim } from './animal-memory.ts';
 
 export const SIGHT = 7;                 // tiles. Nobody farther off matters, either way
 const DECK_BONUS = 3;
-const PRESS = 0.32;                     // turns summed pressure into the 0..100 scale. One group of three on the rail is about 35
-const BLIND = 0.1;
+const PRESS = 0.6;                      // turns summed pressure into the 0..100 scale. One group of three on the rail is about 60
+const THRONG = 0.6;                     // the tenth group along a rail frightens less than the first did
+const EDGE = 1.5;                       // how suddenly people start to matter once inside the flight distance
+const BLIND = 0.03;                     // what gets out of a viewing blind. An eighth of the usual pressure, once it is on the scale
 const CROWD = Array.from({ length: 13 }, (_, n) => n ** 0.7);
 const VIEW = [1, ...BARRIER_IDS.map(b => BARRIERS[b].view)];
 const EXPOSE = [1, ...BARRIER_IDS.map(b => BARRIERS[b].expose)];
@@ -79,10 +81,10 @@ function pressure(s: Sim, g: GuestGroup, blinds: Post[], x: number, y: number, f
   if (d >= reach) return 0;
   cast(s, g.x, g.y, x, y);
   const cover = Math.min(1, coverHere + line.planting);
-  const p = crowd(g) * (1 - d / flight) * line.expose * (1 - 0.85 * cover);
+  const p = crowd(g) * (1 - (d / flight) ** EDGE) * line.expose * (1 - 0.85 * cover);
   return blinds.length && near(blinds, g.x, g.y) ? p * BLIND : p;
 }
-const scale = (sum: number) => 100 * (1 - Math.exp(-PRESS * sum));
+const scale = (sum: number) => 100 * (1 - Math.exp(-PRESS * sum ** THRONG));
 /** Pressure 0..100 that an animal with this flight distance would feel at a point. Used to pick hiding places. */
 export function pressureAt(s: Sim, x: number, y: number, flight: number): number {
   const blinds = posts(s).blinds, here = s.d.cover[tileOf(s, x, y)];
@@ -118,7 +120,7 @@ export function tickExposure(s: Sim): void {
     if (a.exposure < 0.01) a.exposure = 0;
     const calm = 100 - a.exposure, gap = calm - a.composure;
     // Nerves go in seconds and come back in half a minute, sooner behind something solid.
-    const rate = gap < 0 ? 0.09 : 0.016 * (1 + 1.5 * s.d.cover[tileOf(s, a.x, a.y)]) * immersed;
+    const rate = gap < 0 ? 0.09 : 0.026 * (1 + 1.5 * s.d.cover[tileOf(s, a.x, a.y)]) * immersed;
     a.composure = clamp(a.composure + gap * rate, 0, 100);
     if (a.exposure > 5 && a.exposure < 40) a.habit = Math.min(1, a.habit + 0.0004);
   }
@@ -135,9 +137,10 @@ export function sightings(s: Sim, x: number, y: number): Sighting[] {
       if (dx > range || dx < -range || dy > range || dy < -range) continue;
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d > range) continue;
+      // Cover only hides an animal that is using it. One at its ease in the same bushes shows most of itself.
       // Bulk carries: an elephant across the yard is a sight, a lemur is a rumor.
-      const far = d / range, fade = 1 - far * far * (0.85 - 0.4 * Math.min(1, SPECIES[a.species].size / 1.2));
-      const cover = s.d.cover[tileOf(s, a.x, a.y)], best = fade * (1 - 0.8 * cover) * (a.act === 'hide' ? 0.35 : 1);
+      const far = d / range, fade = 1 - far * far * (0.75 - 0.4 * Math.min(1, SPECIES[a.species].size / 1.2));
+      const cover = s.d.cover[tileOf(s, a.x, a.y)], best = fade * (a.act === 'hide' ? 0.35 * (1 - 0.8 * cover) : 1 - 0.45 * cover);
       if (best < 0.04) continue;
       cast(s, x, y, a.x, a.y);
       const clarity = best * line.view * (1 - line.planting * (deck ? 0.5 : 1));
@@ -166,7 +169,7 @@ function herds(s: Sim): Herd[] {
 }
 
 /* ------------------------------------------------------------------ the overlay */
-const TYPICAL_FLIGHT = 4.5;
+const TYPICAL_FLIGHT = 5;
 interface Reach { tiles: Int32Array; weight: Float32Array }
 interface Field { stamp: string; reach: Map<number, Reach>; memory: Float32Array; seen: number }
 const fieldCache = perSim<Field>(() => ({ stamp: '', reach: new Map(), memory: new Float32Array(0), seen: -1 }));
@@ -177,7 +180,7 @@ function reachOf(s: Sim, from: number): Reach {
     const d = Math.hypot(x - fx, y - fy);
     if (d >= TYPICAL_FLIGHT) continue;
     cast(s, fx + 0.5, fy + 0.5, x + 0.5, y + 0.5);
-    const p = (1 - d / TYPICAL_FLIGHT) * line.expose * (1 - 0.85 * Math.min(1, s.d.cover[y * w.w + x] + line.planting));
+    const p = (1 - (d / TYPICAL_FLIGHT) ** EDGE) * line.expose * (1 - 0.85 * Math.min(1, s.d.cover[y * w.w + x] + line.planting));
     if (p > 0.01) { tiles.push(y * w.w + x); weight.push(p); }
   }
   return { tiles: Int32Array.from(tiles), weight: Float32Array.from(weight) };
@@ -204,7 +207,7 @@ export function exposureField(s: Sim): void {
     if (!r) { r = reachOf(s, i); c.reach.set(i, r); }
     for (let k = 0; k < r.tiles.length; k++) out[r.tiles[k]] += r.weight[k] * people;
   }
-  for (let i = 0; i < n; i++) if (out[i]) out[i] = 1 - Math.exp(-PRESS * out[i]);
+  for (let i = 0; i < n; i++) if (out[i]) out[i] = scale(out[i]) / 100;
 }
 
 /* ------------------------------------------------------------------ advice */
