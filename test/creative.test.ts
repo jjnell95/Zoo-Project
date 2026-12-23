@@ -164,6 +164,8 @@ test('Atlas Gardens opens with the complete collection, staff, clear doors, shar
   assert.ok(stadiums(park).some(b => inBusiness(park, b)));
   const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
   for (const e of st.exhibits) {
+    const family = park.d.animalsIn(e.id), owner = SPECIES[family[0].species];
+    assert.ok(e.tiles.length >= owner.space + (family.length - 1) * owner.spaceEach, owner.name + ' has room for all its adults');
     if (e.tank) assert.ok(filters.some(b => inRange(st.world, b, e)), e.name);
     assert.ok(st.staff.some(p => p.role === (e.tank ? 'aquarist' : 'keeper') && p.assigned.includes(e.id)), e.name);
   }

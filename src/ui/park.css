@@ -323,3 +323,6 @@ button.soil-row .ic { color: #764521; }
 .roster-search { display: flex; gap: .375rem; flex: none; align-items: center; margin: 0 .125rem .375rem; }
 .roster-search input { flex: 1; min-width: 0; padding: .2rem .35rem; }
 .roster-more { margin-block: .4rem; width: 100%; }
+.box-width { display: flex; flex: 1 0 100%; align-items: center; gap: .4rem; padding-inline: .25rem; font-size: .9rem; }
+.box-width input { flex: 1; min-width: 0; }
+.box-width b { min-width: 4rem; text-align: end; }

@@ -375,6 +375,7 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
   const w = c.state.world, may = c.canBuy(cmd.species);
   if (!may.ok) return no(may.reason!);
   if (![0, 1, 2, 3].includes(cmd.rot ?? 0) || ![cmd.x, cmd.y, cmd.variation].every(Number.isSafeInteger) || !['box', 'natural', 'reserve'].includes(cmd.style)) return no('Choose a habitat and a spot on the map.');
+  if (cmd.boxWidth !== undefined && (cmd.style !== 'box' || !Number.isSafeInteger(cmd.boxWidth) || cmd.boxWidth < 5 || cmd.boxWidth > 24)) return no('Choose a box from 5 to 24 tiles wide.');
   const { fence, ground, hill, plants, structures, filter } = habitatFor(c, cmd);
   if (!fence) return no(SPECIES[cmd.species].water === 'aquatic' ? 'Research aquarium glass before building a tank.' : 'Research a stronger fence for this animal first.');
   const tiles: number[] = [], old: Prop[] = [], broken = new Set(c.state.fallen?.map(f => f.edge));

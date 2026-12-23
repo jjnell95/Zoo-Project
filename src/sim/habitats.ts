@@ -25,10 +25,10 @@ export const starterGroup = (sp: SpeciesDef) => Math.min(sp.groupMax, Math.max(2
 
 /** A box saves money on fencing. Natural and reserve layouts round off the corners
  * and leave the family space for babies. Reserve adds space for a second species. */
-export function dimensions(sp: SpeciesDef, style: HabitatStyle) {
-  const box = style === 'box', large = style === 'reserve', family = box ? sp.groupMin : starterGroup(sp);
+export function dimensions(sp: SpeciesDef, style: HabitatStyle, boxWidth?: number) {
+  const box = style === 'box', large = style === 'reserve', family = starterGroup(sp);
   const need = Math.ceil((sp.space + (family - 1) * sp.spaceEach) * (box ? 1 : large ? 1.8 : 1.18));
-  const width = Math.max(box ? 5 : large ? 10 : 7, Math.ceil(Math.sqrt(need * (box ? 1.12 : 1.5))));
+  const width = box && Number.isSafeInteger(boxWidth) ? Math.max(5, Math.min(24, boxWidth!)) : Math.max(box ? 5 : large ? 10 : 7, Math.ceil(Math.sqrt(need * (box ? 1.12 : 1.5))));
   const cut = box ? 0 : Math.max(1, Math.round(width / 5.5));
   const depth = Math.max(box ? 5 : large ? 8 : 6, Math.ceil((need + 2 * cut * (cut + 1)) / width));
   return { width, depth, cut };
@@ -36,7 +36,7 @@ export function dimensions(sp: SpeciesDef, style: HabitatStyle) {
 
 const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && soilType(k) === id)]));
 export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
-  const sp = SPECIES[cmd.species], { width, depth, cut } = dimensions(sp, cmd.style);
+  const sp = SPECIES[cmd.species], { width, depth, cut } = dimensions(sp, cmd.style, cmd.boxWidth);
   const seed = SPECIES_IDS.indexOf(sp.id) * 1193 + cmd.variation, tank = sp.water === 'aquatic', box = cmd.style === 'box';
   const rnd = (n: number) => hash2(n, seed, 73), x0 = cmd.x - (width >> 1), y0 = cmd.y - (depth >> 1);
   // Ordinary wear starts on the first day. Leave time for the maintenance crew
@@ -87,7 +87,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const rank = (b: typeof roofs[number]) => winter && b.shelter === 'heated' ? -1 : b.cost;
   const roof = roofs.sort((a, b) => rank(a) - rank(b))[0];
   if (roof && roof.capacity) {
-    const demand = shelterUnits(sp) * (box ? sp.groupMin : Math.max(sp.groupMin, Math.min(2, sp.groupMax)));
+    const demand = shelterUnits(sp) * starterGroup(sp);
     for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, 0.1 + 0.25 * rnd(n + 25), 0.1)) break;
   }
   const toys = likedToys(sp.id).filter(k => s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));

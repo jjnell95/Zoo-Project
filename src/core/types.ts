@@ -296,7 +296,7 @@ export interface GameState {
 /* ------------------------------------------------------------------ commands */
 export type HabitatStyle = 'box' | 'natural' | 'reserve';
 export interface HabitatCommand {
-  type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean;
+  type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
 }
 export type Command =
   | HabitatCommand

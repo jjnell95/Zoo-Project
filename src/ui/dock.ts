@@ -166,7 +166,7 @@ export class Dock {
 
   /* ---- the chosen thing ---- */
   private drawDet() {
-    if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item, lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.planning}|${!!app.tools.invoice}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds();
+    if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item, lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.style}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.planning}|${!!app.tools.invoice}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds();
     if (!it) { const t = TABS.find(x => x.id === this.cat); this.det.className = 'det det-none'; fill(this.det, h('p', null, t?.hint ?? '')); return; }
     this.det.className = `det det-${it.cat}`;
     const sp = it.species ? speciesOf(it.species) : undefined, pics = sp ? favorites(sim, sp).map(f => chip(app, f.pic, f.name, () => app.dock(f.cat, f.key))) : it.cat === 'scenery' || it.cat === 'height' || it.cat === 'paths' || it.cat === 'staff' || it.cat === 'food' || it.cat === 'buildings' ? [] : fans(sim, it).map(id => chip(app, { kind: 'species', id }, speciesName(id, 2), () => app.book('species', id)));
@@ -214,10 +214,19 @@ export class Dock {
       ], () => o.habitat, v => T.setOpts({ habitat: v }), 'habitat-mode'));
       if (o.habitat) {
         const styles = segmented(b, 'Habitat size', (['box', 'natural', 'reserve'] as const).map(v => {
-          const { width, depth } = dimensions(SPECIES[t.id], v);
+          const { width, depth } = dimensions(SPECIES[t.id], v, o.boxWidth);
           return { v, text: v === 'box' ? 'Box' : v === 'natural' ? 'Natural' : 'Reserve', title: (o.turn % 2 ? depth + ' × ' + width : width + ' × ' + depth) + ' tiles' };
         }), () => o.style, style => T.setOpts({ style }));
         out.push(h('div', { class: 'habitat-style' }, styles, iconBtn('turnRight', 'Turn habitat (R)', () => T.rotate(), 'sm'), btn('Shuffle', () => T.setOpts({ variation: o.variation + 1 }), { title: 'Try a different layout (F)' })));
+        if (o.style === 'box') {
+          const dims = () => dimensions(SPECIES[t.id], 'box', o.boxWidth);
+          const slider = h('input', { type: 'range', min: 5, max: 24, step: 1, value: dims().width, 'aria-label': 'Box width',
+            oninput: () => T.setOpts({ boxWidth: Number(slider.value) }) });
+          const size = () => { const { width, depth } = dims(); return o.turn % 2 ? depth + ' × ' + width : width + ' × ' + depth; };
+          b.attr(slider, 'aria-valuetext', () => size() + ' tiles');
+          out.push(h('label', { class: 'box-width', title: 'Stretch the box. The other side adjusts to fit your animals.' },
+            'Width', slider, b.text(h('b'), size)));
+        }
         if (SPECIES[t.id].water === 'aquatic' && this.app.sim().unlocked(BUILDINGS.filtration_plant)) {
           const box = h('input', { type: 'checkbox', onchange: () => T.setOpts({ filter: box.checked }) });
           b.add(() => { box.checked = o.filter; });
@@ -239,7 +248,7 @@ export class Dock {
   private how(t: Tool): string { const tap = this.app.touch() ? 'Tap' : 'Click'; return t.kind === 'animal' && this.app.tools.opts.habitat ? `${tap} open ground to build a habitat.` : t.kind === 'gate' ? `${tap} a piece of this exhibit's fence.` : t.kind === 'moveAnimal' ? `${tap} inside an exhibit to put it down.` : t.kind === 'moveStaff' || t.kind === 'moveGuest' ? `${tap} where they should go.` : t.kind === 'building' ? `${tap} where it should stand.` : t.kind === 'animal' ? `${tap} inside an exhibit.` : t.kind === 'barrier' ? 'Drag from corner to corner.' : t.kind === 'staff' ? `${tap} where they should start.` : 'Drag to draw.'; }
   /** The card at the foot of the picture: wanted when the panel is not there to say it, or a finger has to confirm. */
   private drawCard() {
-    const T = this.app.tools, t = T.tool, folded = isPhone() && this.app.root.classList.contains('fold'), from = t && !(t.kind === 'building' && t.move) ? itemOfTool(t) : undefined, want = !!t && (T.waiting() || folded || !(this.cat && (from || t.kind === 'clear'))), key = want ? `${JSON.stringify(t)}|${T.waiting()}|${folded}|${T.opts.clear}|${T.opts.habitat}|${T.opts.turn}|${T.opts.target?.species}|${T.planning}|${!!T.invoice}` : '';
+    const T = this.app.tools, t = T.tool, folded = isPhone() && this.app.root.classList.contains('fold'), from = t && !(t.kind === 'building' && t.move) ? itemOfTool(t) : undefined, want = !!t && (T.waiting() || folded || !(this.cat && (from || t.kind === 'clear'))), key = want ? `${JSON.stringify(t)}|${T.waiting()}|${folded}|${T.opts.clear}|${T.opts.habitat}|${T.opts.style}|${T.opts.turn}|${T.opts.target?.species}|${T.planning}|${!!T.invoice}` : '';
     this.card.hidden = !want; this.app.root.classList.toggle('has-card', want); if (key === this.cardKey) { this.cardB.update(); return; } this.cardKey = key; const b = this.cardB = new Binds(); if (!want) { fill(this.card); return; }
     const d = this.app.sim().d.byId, who: Pic | null = t.kind === 'moveAnimal' ? { kind: 'species', id: d.animal(t.animal)?.species ?? '' } : t.kind === 'moveStaff' ? { kind: 'staff', id: d.staff(t.staff)?.role ?? '' } : t.kind === 'moveGuest' ? { kind: 'staff', id: guestFace(d.group(t.guest)) } : null, pic: Item['pic'] = who ?? itemOfTool(t)?.pic ?? { icon: t.kind === 'gate' ? 'gate' : 'trash' }, r = () => T.readout;
     const yes = btn(t.kind === 'animal' ? (T.opts.habitat ? 'Build' : 'Adopt') : t.kind === 'staff' ? 'Hire' : 'Put it here', () => T.commit(), { kind: 'main', cls: 'yes', icon: 'check' }); b.attr(yes, 'aria-disabled', () => String(!r().ready));

@@ -18,10 +18,10 @@ import { patch } from '../src/content/grounds-kit.ts';
 const rows: [north: number, south: number, west: SpeciesId[], east: SpeciesId[]][] = [
   [2, 15,
     ['diplodocus', 'amargasaurus', 'brachiosaurus', 'parasaurolophus'],
-    ['megalodon', 'mosasaurus', 'elasmosaurus', 'tiger_shark', 'great_white', 'leatherback']],
+    ['megalodon', 'mosasaurus', 'elasmosaurus', 'tiger_shark', 'great_white']],
   [15, 28,
     ['spinosaurus', 'dilophosaurus', 'velociraptor', 'tyrannosaurus', 'carnotaurus', 'allosaurus'],
-    ['humpback', 'orca', 'narwhal', 'beluga', 'ichthyosaurus']],
+    ['humpback', 'orca', 'narwhal', 'beluga', 'ichthyosaurus', 'leatherback']],
   [28, 40,
     ['pachycephalosaurus', 'kentrosaurus', 'stegosaurus', 'ankylosaurus', 'therizinosaurus'],
     ['dolphin', 'sea_otter', 'sea_lion', 'walrus', 'ribbon_seal', 'pacific_dolphin', 'harbor_seal']],
@@ -54,7 +54,7 @@ function layout(herd: SpeciesId[], height: number) {
     const d = SPECIES[id];
     const regular = dimensions(d, 'natural'),
       small = dimensions(d, 'box');
-    return { id, style: 'natural' as HabitatStyle, small, turned: false, w: regular.width, h: regular.depth };
+    return { id, style: 'natural' as HabitatStyle, boxWidth: undefined as number | undefined, small, turned: false, w: regular.width, h: regular.depth };
   });
   const order = plots.slice().sort((a, b) => (b.h > height ? 50 : 0) - (a.h > height ? 50 : 0) + (b.w - b.small.width) - (a.w - a.small.width));
   const spare = () => 57 - plots.reduce((n, p) => n + p.w + 1, 0);
@@ -71,6 +71,18 @@ function layout(herd: SpeciesId[], height: number) {
     if (p.w <= height && p.w > p.h) {
       [p.w, p.h] = [p.h, p.w];
       p.turned = true;
+    }
+  }
+  // Use the player's adjustable box tool in the busiest corridors.
+  for (const p of plots.slice().sort((x, y) => y.w - x.w)) {
+    if (spare() >= 2) break;
+    if (p.style !== 'box') continue;
+    for (let w = p.w - 1; w >= 5 && spare() < 2; w--) {
+      const { depth } = dimensions(SPECIES[p.id], 'box', w);
+      if (depth > height) break;
+      p.w = p.boxWidth = w;
+      p.h = depth;
+      p.turned = false;
     }
   }
   assert(spare() >= 0 && plots.every(p => p.h <= height), herd.join(' '));
@@ -145,12 +157,13 @@ function gardens(z: SetupKit) {
         const sp = SPECIES[p.id],
           x = start + (p.w >> 1),
           y = b - p.h + (p.h >> 1);
-        run({ type: 'habitat', species: p.id, style: p.style, variation: x * 3 + y, x, y, rot: (p.turned ? i % 2 ? 3 : 1 : i % 2 ? 2 : 0) as Rot });
+        run({ type: 'habitat', species: p.id, style: p.style, boxWidth: p.boxWidth, variation: x * 3 + y, x, y, rot: (p.turned ? i % 2 ? 3 : 1 : i % 2 ? 2 : 0) as Rot });
         const ex = s.d.byId.exhibit(s.d.exhibitAt[at(x, y)])!;
         assert(ex);
         ids.push(ex.id);
         pos.push(x);
         const n = starterGroup(sp);
+        assert(ex.tiles.length >= sp.space + (n - 1) * sp.spaceEach, 'Too small for ' + sp.name);
         z.animals(p.id, x + 0.5, y + 0.5, n === 1 ? 0 : 1, n === 1 ? 1 : n - 1);
         start += p.w + (gaps[i] ?? 0);
       }
