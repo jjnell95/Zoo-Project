@@ -2,7 +2,7 @@
 import { h, Binds, cameFrom, isPhone, reducedMotion, segmented } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { api } from './simapi.ts';
-import { centreOf, gauge, iconBtn } from './parts.ts';
+import { centreOf, gauge, iconBtn, stars } from './parts.ts';
 import { MiniMap } from './minimap.ts';
 import type { App, ListId, Tone } from './app.ts';
 import type { Goal, GuestGroup, LedgerKey, OverlayId, Sim } from '../core/types.ts';
@@ -30,10 +30,13 @@ export class Hud {
     const b = this.b = new Binds(() => !!app.game.sim), S = () => app.sim().state, tap = (f: () => void) => () => { app.sfx('click'); f(); };
     const speed = segmented(b, 'Speed', SPEEDS.map((s, i) => ({ v: s.v, text: icon((['pause', 'play', 'fast', 'faster'] as IconId[])[i]), title: `${s.name} (${i ? i : 'Space'})` })), () => app.game.speed(), v => { app.sfx('click'); app.game.setSpeed(v); }, 'speed'); speed.dataset.coach = 'speed';
     const date = h('div', { class: 'cell cell-date' }, b.text(h('b'), () => { const c = S(), n = api.calendar(app.sim()).monthsElapsed; return monthYear(c.startMonth, c.startYear, n); })), day = h('i', { class: 'day', 'aria-hidden': 'true' }); date.append(day); b.css(day, 'width', () => `${Math.round(((S().tick % (TICKS_PER_DAY * DAYS_PER_MONTH)) / (TICKS_PER_DAY * DAYS_PER_MONTH)) * 100)}%`); b.attr(date, 'title', () => `${SEASON[api.season(app.sim())]}, day ${1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH}`);
-    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`);
+    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, icon('coin', 'cell-i'), b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`);
     const open = (id: ListId) => tap(() => app.list(app.listOpen() === id ? null : id)), cell = (id: ListId, ic: IconId, name: string, title: string, count: () => number, mood?: () => number) => {
       const x = h('button', { class: `cell cell-${id}`, title, onclick: open(id) }, icon(ic, 'cell-i'), h('span', { class: 'cell-n' }, name), b.text(h('b'), () => num(count())), mood && b.show(gauge(b, mood), () => count() > 0)); b.attr(x, 'aria-pressed', () => String(app.listOpen() === id)); if (mood) b.attr(x, 'title', () => `${title}. Happiness ${num(mood())} out of 100`); return x; };
     const rate = h('button', { class: 'cell cell-rate', onclick: tap(() => this.bookTab('overview')) }, icon('star', 'gold'), h('span', { class: 'cell-n' }, 'Zoo rating'), b.text(h('b'), () => num(S().rating))); b.attr(rate, 'title', () => `${ratingWord(S().rating)}. Click for the zoo status`);
+    rate.append(stars(b, () => S().rating / 20));
+    date.prepend(icon('calendar', 'cell-i'));
+    date.append(b.text(h('small', { class: 'day-name' }), () => SEASON[api.season(app.sim())] + ' · Day ' + (1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH)));
     this.bar = h('footer', { class: 'bar wood' }, speed, date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Guests in the zoo', () => S().guests.reduce((n, g) => n + g.members.length, 0), () => meanOf(S().guests, g => g.mood)), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));

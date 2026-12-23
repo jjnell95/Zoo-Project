@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { dice, land } from './core-util.ts';
+import { derive, smoothScenery } from '../src/sim/derive.ts';
+import { Culler } from '../src/render/view-batch.ts';
+import { Rig } from '../src/render/view-camera.ts';
+
+test('scenery after an isolated edit, a brush or scattered changes matches a full rebuild down to the map edges', () => {
+  const { state } = land(), { w, h, litter } = state.world, a = derive(state), b = derive(state), rng = dice(21);
+  const n = w * h;
+  const brushes = [[0], [w - 1], [n - 1], [n - w], [n - 2, n - 1, n - 2 - w, n - 1 - w], [], [1, n - 2]];
+  for (let pass = 0; pass < 60; pass++) {
+    const dirty = new Set(brushes[pass] ?? Array.from({ length: 1 + rng.int(4) }, () => rng.int(n)));
+    for (const tile of dirty) a.appeal[tile] = b.appeal[tile] = rng.int(110);
+    litter[rng.int(n)] = rng.int(100);
+    smoothScenery(state, a, dirty); smoothScenery(state, b);
+    assert.deepEqual(a.scratch.row, b.scratch.row);
+    assert.deepEqual(a.scenery, b.scenery);
+    assert.deepEqual(a.litterSeen, b.litterSeen);
+  }
+});
+
+test('shifting, zooming and turning the camera keeps the entire visible rectangle in both shadow modes', () => {
+  const rig = new Rig(128, 128, 1), cull = new Culler();
+  for (const [width, height] of [[400, 800], [1280, 720], [1650, 1100]]) {
+    rig.resize(width, height);
+    for (const shadows of [false, true, false]) for (let rot = 0; rot < 4; rot++) for (let i = 0; i < 30; i++) {
+      rig.place(59 + i * 0.31, 49 + i * 0.17, 14 + i * 0.11, rot);
+      cull.update(rig, 50, shadows);
+      for (const u of [-1, 1]) for (const v of [-1, 1]) {
+        const p = new THREE.Vector3(rig.x, rig.datum, rig.y).addScaledVector(rig.right, u * rig.span / 2).addScaledVector(rig.up, v * rig.span / (2 * rig.aspect));
+        assert.ok(cull.sees(p.x, p.y, p.z, 0));
+        assert.ok(cull.sees(p.x, p.y, p.z, cull.figureMargin));
+      }
+    }
+  }
+});

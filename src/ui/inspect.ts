@@ -12,6 +12,7 @@ import { meanOf } from './hud.ts';
 import { ROLE, actWord, boldWord, cap, cash, groupState, guestCount, inbreedingWord, inline, join, lower, money, num, plural, price, roleWord, skillWord, taskWord } from './text.ts';
 import { spark } from './chart.ts';
 import { buildingFacts, itemOf, tabName, type Pic } from './catalogue.ts';
+import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 
@@ -73,7 +74,7 @@ export class Inspector {
         section('Character', h('p', null, `${boldWord(A().bold)}.`)), A().welfareLog.length > 1 ? section('Happiness, month by month', spark(A().welfareLog)) : null];
     });
     const send = async () => { const v = api.transferValue(sim, A()), n = A().name; if (await app.ask({ title: `Send ${n} to another zoo?`, body: `Another zoo will take good care of ${a.sex === 'm' ? 'him' : 'her'} and pays you ${money(v.fee)}. ${n} will not come back.`, yes: `Send ${n}`, no: 'Keep' }) && sim.d.byId.animal(id)) app.run({ type: 'transferAnimal', id }, 'good'); };
-    return [head, alarm, ...this.tabbed('Animal', [{ id: 'now', name: 'Status', make: status }, { id: 'needs', name: 'Advice', make: needs }, { id: 'family', name: 'Family', make: family }]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('paw', 'Facts', `All about ${spoken(a.species)[1]}`, () => app.book('species', a.species)), this.act('truck', 'Send away', 'Send to another zoo', () => void send()))];
+    return [head, alarm, ...this.tabbed('Animal', [{ id: 'now', name: 'Status', make: status }, { id: 'needs', name: 'Advice', make: needs }, { id: 'habitat', name: 'Habitat', make: bb => habitatChart(app, bb, A) }, { id: 'family', name: 'Family', make: family }]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('paw', 'Facts', `All about ${spoken(a.species)[1]}`, () => app.book('species', a.species)), this.act('truck', 'Send away', 'Send to another zoo', () => void send()))];
   }
 
   /* ---------------------------------------------------------------- exhibit */

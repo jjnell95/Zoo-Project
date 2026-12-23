@@ -1,9 +1,10 @@
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
 import './title.css';
+import './park.css';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
 import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim } from '../core/types.ts';
-import type { App, Client, PortraitKind } from './app.ts';
+import type { App, Category, Client, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
@@ -73,7 +74,7 @@ class Portraits {
 
 export function createUi(root: HTMLElement, game: Game): Ui {
   const prefs = loadPrefs(), portraits = new Portraits(game), keys = new Set<string>(), world = h('div', { class: 'world' });
-  let playing = false, wanted = false, overlay: OverlayId = 'none', following: Ref | null = null, grid = false, clock = 0, detach: (() => void) | null = null, bound: Sim | null = null;
+  let playing = false, wanted = false, overlay: OverlayId = 'none', following: Ref | null = null, grid = false, faded = false, clock = 0, detach: (() => void) | null = null, bound: Sim | null = null;
   root.classList.add('mm'); root.append(world);
 
   let space = false;                                         // Space is down
@@ -134,7 +135,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const tall = card.height ? card.bottom + (small ? 24 : 0) : r.t;
     if (all.b - all.t < 480) { r.l = dock.side.getBoundingClientRect().right; r.t = all.t; r.b = hud.bar.getBoundingClientRect().top - (beside ? 135 : 0); if (card.height) r.r = Math.min(r.r, card.left); }   // a phone on its side: the card stands at the right
     else if (small) { r.t = Math.max(hud.bar.getBoundingClientRect().bottom, tall); r.b = dock.side.getBoundingClientRect().top - (beside ? 200 : 0); }   // the sheets come and go, and the card for the tool stays
-    else { r.t = Math.max(r.t, tall); if (beside) r.l = Math.max(r.l, all.l + 28.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)); }
+    else { r.t = Math.max(r.t, tall); if (beside) r.l = Math.max(r.l, all.l + dock.side.getBoundingClientRect().width + (1.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)) + (parseFloat(getComputedStyle(dock.panel).width) || 340)); }
     const pts = [[0, 0], [q.w, 0], [0, q.h], [q.w, q.h]].map(([a, b]) => v.project(q.x + a, q.y + b)), box = { l: Math.min(...pts.map(o => o.x)), t: Math.min(...pts.map(o => o.y)), r: Math.max(...pts.map(o => o.x)), b: Math.max(...pts.map(o => o.y)) };
     const f = fitInto(box, { l: r.l + 12, t: r.t + 12, r: r.r - 12, b: r.b - 12 }, mid, 0.25); if (f.scale > 0.995 && Math.hypot(f.dx, f.dy) < 1) return;
     app.follow(null); offCentre(c.x, c.y, -((p.x - mid.x) * f.scale + f.dx), -((p.y - mid.y) * f.scale + f.dy), v.center().zoom / f.scale);
@@ -154,7 +155,15 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   const badge = (on: HTMLElement, text: () => string) => { const e = hud.b.text(h('em', { class: 'badge' }), text); hud.b.show(e, () => !!text()); on.append(e); return e; };
   badge(mail, () => { const n = pending(app.sim()).filter(l => l.state === 'open').length; return n ? '!' : hud.unread ? (hud.unread > 9 ? '9+' : String(hud.unread)) : ''; }); hud.b.cls(badge(goals, () => { const s = app.sim(), all = s.scenario.goals.length; return s.state.sandbox || !all ? '' : `${s.state.goalsDone.filter(Boolean).length}/${all}`; }), 'met', () => app.sim().state.goalsDone.every(Boolean));
   const only = (cls: string, x: HTMLElement) => { x.classList.add(cls); return x; };
-  const dock = new Dock(app, [lab, mail, goals, small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo')), only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
+  function toggleGrid() { game.view.showGrid(grid = !grid); hud.b.update(); }
+  function toggleCutaway() { game.view.cutaway(faded = !faded); hud.b.update(); }
+  const aids = [
+    small('grid', 'Show building grid (G)', () => grid, toggleGrid),
+    small('cutaway', 'See through tall trees and buildings (V)', () => faded, toggleCutaway),
+    small('camera', 'Postcard (P)', () => false, () => app.postcard()),
+    small('save', 'Save game (Ctrl S)', () => false, () => app.saveDialog('save')),
+  ].map(x => only('desk-aid', x));
+  const dock = new Dock(app, [lab, mail, goals, small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo')), only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), ...aids, small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
   const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, () => {}), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
   world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, books.el, newex.el, coach.el, dock.card, title.el);
 
@@ -176,6 +185,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     return near ? { x: (e.x + 2 * near.x) / 3, y: (e.y + 2 * near.y) / 3 } : isPhone() ? { x: e.x - 1.5, y: e.y - 4.5 } : { x: e.x - 3, y: e.y - 8 };
   }
   function enter(play: boolean, next?: ScenarioDef) {
+    if (faded) game.view.cutaway(faded = false);
     playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); lists.open(null); newex.close(); hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following', 'more-open', 'fold'); game.view.follow(null); inspect.open(null); if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
     if (play) title.hide(); else { coach.stop(); hud.clear(); title.show(next); }
   }
@@ -196,6 +206,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */
+  const SHORTCUTS: Record<string, Category> = {
+    KeyB: 'barriers', KeyL: 'animals', KeyH: 'buildings', KeyN: 'staff',
+    KeyT: 'ground', KeyJ: 'plants', KeyY: 'paths', KeyU: 'ocean', KeyI: 'dinos',
+  };
   const MOVE: Record<string, string> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' };
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches('input:not([type=checkbox]):not([type=range]),textarea,select') || t.isContentEditable);
   addEventListener('keydown', e => {
@@ -203,6 +217,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (typing(e.target) || !playing || dialogs.open()) return;
     const onButton = keyed && document.activeElement instanceof HTMLElement && document.activeElement.matches('button,summary,input');
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); app.tools.undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) app.saveDialog('save'); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!onButton && app.tools.tool) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : e.key === 'Enter' && !e.repeat && app.tools.press()) { e.preventDefault(); return; } }
     const m = MOVE[e.code]; if (m && !(onButton && e.code.startsWith('Arrow'))) { keys.add(m); if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
@@ -211,13 +226,17 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (e.repeat) return;
     const v = game.view;
     if (e.key === '?' || e.key === 'F1') { e.preventDefault(); app.help(); }
+    else if (e.key === '/') { e.preventDefault(); dock.searchAll(); }
+    else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
     else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.opts.habitat)) app.tools.rotate(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { game.setSpeed(e.code === 'Digit1' ? 1 : e.code === 'Digit2' ? 3 : 8); refresh(); }
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');
-    else if (e.code === 'KeyG') { grid = !grid; v.showGrid(grid); app.sfx('click'); } else if (e.code === 'KeyM') hud.toggleMap();
+    else if (e.code === 'KeyG') { toggleGrid(); app.sfx('click'); }
+    else if (e.code === 'KeyV') { toggleCutaway(); app.sfx('click'); }
+    else if (e.code === 'KeyM') hud.toggleMap();
     else if (e.code === 'KeyO') { app.setOverlay(OVERLAYS[(OVERLAYS.indexOf(overlay) + (e.shiftKey ? OVERLAYS.length - 1 : 1)) % OVERLAYS.length]); app.sfx('click'); refresh(); }
     else if (e.key === '+' || e.key === '=') v.zoomBy(1.25); else if (e.key === '-') v.zoomBy(0.8);
   });

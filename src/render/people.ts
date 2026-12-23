@@ -111,7 +111,7 @@ export class PeopleRenderer {
   private party(sim: Sim, g: GuestGroup, alpha: number, time: number, dt: number): void {
     const p = this.dress(sim, g), w = sim.state.world, n = p.size; if (!n) return; p.stamp = this.stamp;
     const x = g.px + (g.x - g.px) * alpha, y = g.py + (g.y - g.py) * alpha, afoot = Math.abs(g.x - g.px) + Math.abs(g.y - g.py) > 1e-4;
-    if (this.cull && !this.cull.sees(x, groundY(w, x, y), y, -2)) {      // out of the picture: give up the seat and start afresh on the way back in
+    if (this.cull && !this.cull.sees(x, groundY(w, x, y), y, this.cull.figureMargin)) {      // out of the picture: give up the seat and start afresh on the way back in
       if (p.place) { this.leave(p); p.place = ''; p.seen = -1; p.still = afoot ? 0 : 1; for (const b of p.bodies) b.fresh = true; } return;
     }
     this.load(g, p);
@@ -231,7 +231,7 @@ export class PeopleRenderer {
     if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
     c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
     b.y = b.fresh ? y : b.y + (y - b.y) * near(16, dt); if (b.fresh) b.heading = s.heading; b.x = x; b.z = z; b.fresh = false; b.heading += angDiff(b.heading, s.heading) * near(9, dt);
-    this.stride(b, v, dt); if (this.cull && !this.cull.sees(b.x, b.y, b.z, -2)) { b.fresh = true; return; }
+    this.stride(b, v, dt); if (this.cull && !this.cull.sees(b.x, b.y, b.z, this.cull.figureMargin)) { b.fresh = true; return; }
     if (this.far) { this.figure(b, b.y, 0, s.state === 'work' ? 0.7 : 0); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id); return; }
     rest(); if (b.amp > 0.01) walk(b.phase, b.amp, b.duty); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
     const tool = this.labour(s, time);

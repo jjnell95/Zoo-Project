@@ -14,6 +14,7 @@
     "three": "0.182.0"
   },
   "devDependencies": {
+    "@fontsource-variable/roboto-slab": "^5.3.1",
     "@fontsource-variable/signika": "^5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
     "@types/node": "22.20.8",

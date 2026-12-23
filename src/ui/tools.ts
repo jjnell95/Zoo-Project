@@ -1,10 +1,12 @@
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
 import type { HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PropId, Ref, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
 import type { Sfx } from '../core/game.ts';
-import { BARRIERS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
+import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
+import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
 import { api } from './simapi.ts';
 import { frontOpen, guestFace, speciesName, topComplaint } from './parts.ts';
@@ -22,7 +24,7 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 5 | 'rect' | 'yard';
-export interface ToolOpts { group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -84,6 +86,7 @@ export class Tools {
   private changed() { for (const cb of this.listeners) cb(); }
 
   set(t: Tool | null) {
+    this.opts.target = undefined;
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
@@ -160,9 +163,31 @@ export class Tools {
     return { tile: { ...c }, fx: c.x + (line ? 0 : 0.5), fy: c.y + (line ? 0 : 0.5), edge: fenced ?? hEdge(w, c.x, c.y), ref: null };
   }
 
+  /** Sample an existing tile without moving anything. Ordinary catalog rules,
+   * including locked research and allowed species, still apply. */
+  private sample(x: number, y: number) {
+    const hit = this.safePick(x, y); if (!hit?.tile) return;
+    const s = this.app.sim(), w = s.state.world, t = idx(w, hit.tile.x, hit.tile.y);
+    const a = hit.ref?.type === 'animal' ? s.d.byId.animal(hit.ref.id) : null;
+    const b = s.d.byId.building(hit.ref?.type === 'building' ? hit.ref.id : s.d.buildingAt[t]);
+    const plant = s.d.propsAt.get(t)?.filter(p => !PROPS[p.def].relic).sort((a, b) =>
+      Math.hypot(a.x - hit.fx, a.y - hit.fy) - Math.hypot(b.x - hit.fx, b.y - hit.fy))[0];
+    const edge = hit.edge, close = Math.min(Math.abs(hit.fx - Math.round(hit.fx)), Math.abs(hit.fy - Math.round(hit.fy))) < .15;
+    const tool: Tool = a ? { kind: 'animal', id: a.species } : b ? { kind: 'building', id: b.def }
+      : close && w.barrier[edge] ? { kind: 'barrier', id: BARRIER_IDS[w.barrier[edge] - 1] }
+      : plant ? { kind: 'prop', id: plant.def } : w.path[t] ? { kind: 'path', id: PATH_IDS[w.path[t] - 1] }
+      : { kind: 'terrain', id: TERRAIN_IDS[w.terrain[t]] };
+    const it = itemOfTool(tool);
+    if (!it || (a && s.scenario.only && !s.scenario.only.includes(a.species))) { this.app.toast('That item is unavailable here.'); return; }
+    this.app.dock(it.cat, it.key);
+    if (b) this.setOpts({ rot: b.rot, rotSet: true });
+    if (tool.kind === 'terrain') this.setOpts({ brush: 1, brushSet: true });
+  }
+
   /* ---- pointers ---- */
   private down(e: PointerEvent) {
     if (!this.app.playing()) return; this.cursor = null;
+    if (e.altKey && e.button === 0 && !this.ptrs.size) { e.preventDefault(); this.sample(e.clientX, e.clientY); return; }
     (document.activeElement as HTMLElement | null)?.blur?.();
     try { this.world.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     this.shift = e.shiftKey; this.touch = e.pointerType === 'touch'; this.app.root.classList.toggle('is-touch', this.touch);
@@ -276,6 +301,11 @@ export class Tools {
         return edges.length ? { cmds: [{ type: 'barrier', edges, barrier: t.id }], ghost: { kind: 'edges', edges, barrier: t.id }, note } : null;
       }
       case 'terrain': case 'sculpt': {
+        if (t.kind === 'terrain' && o.target) {
+          const { tiles, note } = paintPatch(sim, o.target, t.id, idx(w, tile!.x, tile!.y));
+          return { cmds: tiles.length ? [{ type: 'terrain', terrain: t.id, tiles }] : [],
+            ghost: { kind: 'tiles', tiles, color: TERRAIN[t.id].color }, note };
+        }
         const from = s?.a.tile ?? tile!, brush = t.kind === 'sculpt' ? o.dig : o.brush, yard = brush === 'yard' ? sim.d.byId.exhibit(sim.d.exhibitAt[idx(w, from.x, from.y)]) : undefined;
         const tiles = yard ? yard.tiles : brush === 'rect' ? rectTiles(w, from, tile!) : s ? [...s.seen] : brushTiles(w, tile!, this.width(t));
         const cmd: Command = t.kind === 'terrain' ? { type: 'terrain', tiles, terrain: t.id } : { type: 'sculpt', tiles, op: t.op, ...(t.op === 'level' ? { level: w.heights[from.y * (w.w + 1) + from.x] } : {}) };

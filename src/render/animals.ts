@@ -143,12 +143,20 @@ export class AnimalRenderer {
     this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
     let spent = 0; for (const a of st.animals) {
       let k = this.actors.get(a.id);
+      // Defer making a new skeleton until the animal approaches the camera.
+      // Include extra space for interpolation and a possible shelter. Show animals
+      // use the stadium coordinates instead of their home tank.
+      if (!k && cull && !this.cast.has(a.id)) {
+        const len = drawnLength(a.species);
+        if (!cull.sees(a.x, groundY(w, a.x, a.y), a.y, 2 + len * fromAfar(len, dots) * 1.25)) continue;
+      }
       const grown = Math.min(1, Math.max(0, this.age(sim, a) / (SPECIES[a.species]?.maturity || 1))), young = grown < 0.6;
       if (cull && !k && !drawnYet(a.species, a.sex === 'm', young)) { if (spent > PATIENCE) continue; const t = performance.now(); rigOf(a.species, a.sex === 'm', young); spent += performance.now() - t; }
       if (!k || k.a.species !== a.species) this.actors.set(a.id, k = this.join(a, grown, young));
       else if (k.rig.variant.young !== young) { k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
-      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale)) { k.away = true; for (const b of k.batches) { const o = b.slot() * 16; b.matrix.fill(0, o, o + 16); } continue; } k.away = false;      // nothing left of it: every corner in one point
+      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.away = true; continue; }
+      k.away = false;
       const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
       if (!L.swimmer && c.act !== 'swim') {
@@ -166,7 +174,7 @@ export class AnimalRenderer {
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
     }
-    if (this.actors.size > st.animals.length) for (const id of this.actors.keys()) if (this.actors.get(id)!.seen !== this.frame) this.actors.delete(id);
+    for (const id of this.actors.keys()) if (this.actors.get(id)!.seen !== this.frame) this.actors.delete(id);
     for (const b of this.batches.values()) b.flush(); this.splashes.step(held ? 0 : dt);
   }
 

@@ -5,6 +5,7 @@ const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 
 const oval = (x: number, y: number, rx: number, ry: number) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0z`;
 
 const G = {
+  cutaway: { p: 'M3 9l9-5 9 5-9 5zM3 13l9 5 9-5M3 17l9 5 9-5' },
   // build categories
   wall: { p: 'M2 9h20M2 15h20', f: 'M4 5l2-2 2 2v16H4zM16 5l2-2 2 2v16h-4z' },
   ground: { p: 'M2 19h20', f: 'M4 17l6-10 4 6 2-3 4 7z' },

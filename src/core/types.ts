@@ -397,10 +397,11 @@ export interface View {
   focus(x: number, y: number, zoom?: number): void; follow(ref: Ref | null): void;
   setGhost(g: Ghost | null): void; setOverlay(o: OverlayId): void; select(ref: Ref | null): void;
   showGrid(on: boolean): void;
+  cutaway(on: boolean): void;                      // fade tall scenery and buildings for construction
   /** PNG data URL of a content model, cached. */
   portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
   center(): { x: number; y: number; zoom: number; rot: number };
   snapshot(fullSize?: boolean): string;               // JPEG data URL of the view, without placement guides
-  quality(q: 'low' | 'high'): void;
+  quality(q: 'auto' | 'low' | 'high'): void;
 }

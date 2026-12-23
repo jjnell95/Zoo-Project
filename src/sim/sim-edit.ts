@@ -67,8 +67,14 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   }
   // Planting is worth more as scenery outside a fence than inside one, until the immersion research makes them equal.
   if (!d.immersion && changed.size) for (const i of d.propsAt.keys()) t.tiles.add(i);
-  for (const i of t.tiles) retile(state, d, i);
-  if (t.tiles.size) smoothScenery(state, d);
+  if (t.tiles.size) {
+    const changes = new Set<number>();
+    for (const i of t.tiles) {
+      const old = d.appeal[i]; retile(state, d, i);
+      if (old !== d.appeal[i]) changes.add(i);
+    }
+    smoothScenery(state, d, changes);
+  }
   if (t.ground.size) v.terrain++;
   if (t.paths.size) v.paths++;
   if (t.edges.size) v.barriers++;

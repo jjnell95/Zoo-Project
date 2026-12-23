@@ -1,0 +1,65 @@
+import type { Animal, Sim, SpeciesId } from '../core/types.ts';
+import { SPECIES, TERRAIN } from '../content/index.ts';
+import { groundGoals } from '../sim/ground-plan.ts';
+import { api } from './simapi.ts';
+import { btn, catOf, section } from './parts.ts';
+import type { App } from './app.ts';
+import { h, type Binds } from './dom.ts';
+import { icon } from './icons.ts';
+import { favorites } from './catalogue.ts';
+import { plural } from './text.ts';
+
+/** A candidate needs to get along with every species already in the exhibit.
+ * Forecast a full social group so the player can see how much room it takes. */
+export function companions(s: Sim, exhibit: number, species: SpeciesId) {
+  const residents = new Set(s.d.animalsIn(exhibit).map(a => a.species));
+  return SPECIES[species].mixes.filter(id => {
+    if (residents.has(id) || (s.scenario.only && !s.scenario.only.includes(id))) return false;
+    return [...residents].every(other => SPECIES[other].mixes.includes(id) &&
+      !SPECIES[other].prey.includes(id) && !SPECIES[id].prey.includes(other));
+  }).map(id => ({ id, score: Math.round(api.forecast(s, exhibit, id).score) })).sort((a, b) => b.score - a.score);
+}
+
+export function habitatChart(app: App, b: Binds, animal: () => Animal) {
+  const sim = app.sim(), v = sim.d.versions, world = sim.state.world;
+  return b.swap(h('div', { class: 'hab-chart' }), () => {
+    const id = animal().exhibit;
+    return [id, v.exhibits, v.terrain, v.props, v.buildings, v.barriers, sim.state.research.done.length,
+      api.season(sim), sim.d.animalsIn(id).map(a => a.id).join('.')].join('|');
+  }, () => {
+    const a = animal(), sp = SPECIES[a.species], e = sim.d.byId.exhibit(a.exhibit);
+    if (!e) return h('p', null, 'Move this animal into an exhibit to plan its habitat.');
+    const pals = companions(sim, e.id, sp.id);
+    const supplies = favorites(sim, sp).filter(x => x.tool.kind !== 'terrain');
+    const adopt = (id: SpeciesId) => app.dock(catOf(SPECIES[id]), 'a:' + id);
+    const same = sim.d.animalsIn(e.id).filter(other => other.species === a.species);
+    const species = [...new Set(sim.d.animalsIn(e.id).map(resident => resident.species))];
+    const goals = groundGoals(world, e, a.species, species);
+    const title = h('div', { class: 'ground-caption' }, h('b', null, species.length > 1 ? 'Shared ground' : 'Ground mix'), h('span', null, 'Tiles / goal'));
+    return [
+      h('p', { class: 'species-line' }, sp.name, ' · ', plural(e.tiles.length, 'tile')),
+      h('p', { class: 'faint' }, sp.designNote),
+      species.length > 1 && !e.tank && h('small', null, 'Targets reserve water for all residents.'),
+      section(title, h('div', { class: 'soil-chart' }, goals.map(g => {
+        const ground = TERRAIN[g.id], n = g.want - g.have;
+        const cells = [h('i', { style: 'background:linear-gradient(135deg,' + ground.color + ',' + ground.colorB + ')' }),
+          h('span', null, ground.name), h('b', null, g.have + ' / ' + g.want), icon(n > 0 ? 'spade' : n === 0 ? 'check' : 'minus')];
+        if (n <= 0) return h('div', { class: 'soil-row' }, cells);
+        return h('button', { class: 'soil-row', title: 'Paint the missing ' + plural(n, 'tile'),
+          onclick: () => {
+            app.dock('ground', 't:' + g.id);
+            app.tools.setOpts({ target: { exhibit: e.id, species: sp.id } });
+          } }, cells);
+      })), goals.some(g => g.have < g.want) && h('small', null, 'Choose a shovel, then point inside this exhibit. The brush adds only the missing tiles.')),
+      supplies.length > 0 && section('Habitat supplies', h('div', { class: 'supply-row' }, supplies.map(x =>
+        h('button', { title: x.name, 'aria-label': x.name, onclick: () => app.dock(x.cat, x.key) }, 'kind' in x.pic ? app.portrait(x.pic.kind, x.pic.id) : icon(x.pic.icon))))),
+      section('Social group', h('p', null, same.length + ' here · ' + (sp.groupMax === 1 ? 'Lives alone' : 'Prefers ' + sp.groupMin + ' to ' + sp.groupMax)),
+        same.length < sp.groupMax && btn('Adopt another', () => {
+          adopt(sp.id); app.tools.setOpts({ group: false, sex: a.sex === 'f' ? 'm' : 'f' });
+        }, { icon: 'paw' })),
+      pals.length > 0 && section('Compatible species', h('small', null, 'Predicted habitat fit for a new group'),
+        pals.map(({ id, score }) => h('button', { class: 'companion', onclick: () => adopt(id) },
+          app.portrait('species', id), h('span', null, SPECIES[id].name), h('b', null, score + '%')))),
+    ];
+  });
+}
