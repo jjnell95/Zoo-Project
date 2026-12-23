@@ -11,15 +11,17 @@ const party = (id: number, x: number, y: number, kinds: GuestKind[], o: Record<s
 const down = (x: number, z: number) => new THREE.Ray(new THREE.Vector3(x, 10, z), new THREE.Vector3(0, -1, 0));
 /** Every mesh of the crowd, with how many copies it draws. */
 const instances = (s: THREE.Scene) => s.children.filter((c): c is THREE.Mesh<THREE.InstancedBufferGeometry> => c instanceof THREE.Mesh).map(m => ({ m, count: m.visible ? m.geometry.instanceCount : 0 }));
-const inner = (r: PeopleRenderer) => r as unknown as { crowd: { pose: Float32Array; n: number }; figures: { data: Float32Array; count: number } };
+const inner = (r: PeopleRenderer) => r as unknown as { crowd: { pose: Float32Array; n: number; bins: { count: number }[] }; figures: { data: Float32Array; count: number }; parties: Map<number, { pram: boolean }> };
+/** Children in strollers are drawn with the stroller, not as people of their own. */
+const wheeled = (r: PeopleRenderer) => [...inner(r).parties.values()].filter(p => p.pram).length;
 const settle = (r: PeopleRenderer, s: Sim, from = 0, frames = 90) => { for (let i = 0; i < frames; i++) r.sync(s, 1, from + i / 30); };
 
 test('an empty zoo draws nobody and picks nobody', () => { const scene = new THREE.Scene(), r = new PeopleRenderer(scene); r.sync(world(), 0.5, 1); assert.ok(instances(scene).every(m => m.count === 0)); assert.equal(r.pick(down(5, 5)), null); r.dispose(); assert.equal(scene.children.length, 0); });
-test('six hundred people share at most twenty-one meshes and no number breaks', () => {
+test('six hundred people share at most thirty-two meshes and no number breaks', () => {
   const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(); for (let i = 0; i < 150; i++) s.state.guests.push(party(i + 1, 1 + (i % 20) * 1.1, 1 + Math.floor(i / 20) * 2, ['adult', 'senior', 'child', 'child'], { state: ['walk', 'view', 'rest', 'use', 'flee', 'wander'][i % 6], carry: ['none', 'balloon', 'food', 'souvenir'][i % 4] }));
-  settle(r, s, 0, 20); const m = instances(scene); assert.ok(m.length <= 21, `${m.length} meshes`);
-  const heads = Math.max(...m.map(x => x.count)); assert.ok(heads >= 1200, 'two legs each');
-  const { crowd, figures } = inner(r); assert.equal(crowd.n, 600); assert.equal(figures.count, 600, 'and everyone throws a shadow'); assert.ok(crowd.pose.subarray(0, crowd.n * 32).every(Number.isFinite) && figures.data.subarray(0, 600 * 16).every(Number.isFinite)); r.dispose();
+  settle(r, s, 0, 20); const m = instances(scene); assert.ok(m.length <= 32, `${m.length} meshes`);
+  const afoot = 600 - wheeled(r), heads = Math.max(...m.map(x => x.count)); assert.ok(afoot < 600 && afoot > 540, `${afoot} on foot`); assert.ok(heads >= afoot * 2, 'two legs each');
+  const { crowd, figures } = inner(r); assert.equal(crowd.n, afoot); assert.equal(figures.count, afoot, 'and everyone throws a shadow'); assert.ok(crowd.pose.subarray(0, crowd.n * 32).every(Number.isFinite) && figures.data.subarray(0, 600 * 16).every(Number.isFinite)); r.dispose();
 });
 test('picking finds the right party and the right member of staff', () => {
   const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(); s.state.guests.push(party(41, 5.5, 5.5, ['adult'], { state: 'view' })); s.state.staff.push({ id: 9, role: 'keeper', x: 8.5, y: 8.5, px: 8.5, py: 8.5, heading: 1, state: 'idle', task: { type: 'none', id: 0, tile: -1 } });
@@ -40,13 +42,13 @@ test('people inside a restroom are out of sight, and seats in the theater are ne
   const marks = (r as unknown as { marks: Float64Array; drawn: number }), seen = new Set<string>(); for (let i = 0; i < marks.drawn; i++) seen.add(`${marks.marks[i * 5].toFixed(2)},${marks.marks[i * 5 + 2].toFixed(2)}`); assert.equal(seen.size, 30); r.dispose();
 });
 test('a party that vanishes and one that changes size are both handled', () => { const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(), g = party(1, 4, 4, ['adult', 'child', 'child'], { carry: 'balloon' }); s.state.guests.push(g); settle(r, s, 0, 5); g.members.pop(); settle(r, s, 1, 5); g.members.length = 0; settle(r, s, 2, 5); s.state.guests.length = 0; settle(r, s, 3, 2); assert.ok(instances(scene).every(m => m.count === 0)); r.dispose(); });
-test('portraits stand on the ground at full height', () => { const r = new PeopleRenderer(new THREE.Scene()); for (const role of ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator', 'guest'] as const) { const b = new THREE.Box3().setFromObject(r.portraitModel(role)); assert.ok(b.min.y > -0.05 && b.min.y < 0.02, `${role} stands at ${b.min.y}`); assert.ok(b.max.y > 0.38 && b.max.y < 0.68, `${role} is ${b.max.y}`); } r.dispose(); });
+test('portraits stand on the ground at full height', () => { const r = new PeopleRenderer(new THREE.Scene()); for (const role of ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator', 'guest'] as const) { const b = new THREE.Box3().setFromObject(r.portraitModel(role)); assert.ok(b.min.y > -0.05 && b.min.y < 0.02, `${role} stands at ${b.min.y}`); assert.ok(b.max.y > 0.56 && b.max.y < (role === 'educator' || role === 'guest' ? 0.98 : 0.72), `${role} is ${b.max.y}`); } r.dispose(); });
 
 test('from further off everybody is one small figure, and people out of the picture cost nothing', () => {
   const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world(), eye = (level: number, east = 99) => ({ level, far: level > 0, close: false, sees: (x: number) => x < east }) as unknown as Culler; for (let i = 0; i < 20; i++) s.state.guests.push(party(i + 1, 1 + i, 4, ['adult', 'child'], { carry: i ? 'none' : 'balloon' }));
-  const run = (c: Culler, from: number) => { for (let i = 0; i < 5; i++) r.sync(s, 1, from + i / 30, c); }; run(eye(0), 0); assert.equal(inner(r).crowd.n, 40);
-  run(eye(2), 1); assert.equal(inner(r).figures.count, 40); assert.equal(inner(r).crowd.n, 1, 'only the balloon is worth drawing apart'); assert.equal(r.pick(down(1, 4))?.type, 'guest', 'still there to be clicked');
-  run(eye(0, 10.5), 2); assert.equal(inner(r).crowd.n, 20); assert.equal(r.pick(down(15, 4)), null); run(eye(0), 3); assert.equal(inner(r).crowd.n, 40); r.dispose(); assert.equal(scene.children.length, 0);
+  const run = (c: Culler, from: number) => { for (let i = 0; i < 5; i++) r.sync(s, 1, from + i / 30, c); }; run(eye(0), 0); const prams = wheeled(r), all = 40 - prams; assert.ok(prams > 0 && prams < 9, `${prams} strollers`); assert.equal(inner(r).crowd.n, all);
+  run(eye(2), 1); assert.equal(inner(r).figures.count, all); assert.ok(inner(r).crowd.n >= prams && inner(r).crowd.n <= 1 + prams, 'only the balloon and the strollers are worth drawing apart'); assert.equal(r.pick(down(1, 4))?.type, 'guest', 'still there to be clicked');
+  run(eye(0, 10.5), 2); assert.ok(inner(r).crowd.n <= 20 && inner(r).crowd.n > 14); assert.equal(r.pick(down(15, 4)), null); run(eye(0), 3); assert.equal(inner(r).crowd.n, all); r.dispose(); assert.equal(scene.children.length, 0);
 });
 import { P, rest, walk } from '../src/render/people-pose.ts'; import { BODY } from '../src/render/people-parts.ts';
 test('people keep their feet where they put them, and when the clock runs too fast for that they run clear of the ground', () => {

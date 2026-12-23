@@ -1,0 +1,25 @@
+// Written by tools/pictures.mjs. Pictures taken with the game's own engine.
+import p0 from './big_cats.webp';
+import p1 from './deep_time.webp';
+import p2 from './first_yard.webp';
+import p3 from './front-tall.webp';
+import p4 from './front-wide.webp';
+import p5 from './long_winter.webp';
+import p6 from './low_tide.webp';
+import p7 from './map-city.webp';
+import p8 from './map-desert.webp';
+import p9 from './map-island.webp';
+import p10 from './map-jungle.webp';
+import p11 from './map-meadow.webp';
+import p12 from './map-savanna.webp';
+import p13 from './map-snowfield.webp';
+import p14 from './map-valley.webp';
+import p15 from './no_fences.webp';
+import p16 from './pedigree.webp';
+import p17 from './rainforest.webp';
+import p18 from './red_ink.webp';
+import p19 from './shark_cove.webp';
+import p20 from './short_visit.webp';
+import p21 from './tar_and_ice.webp';
+import p22 from './the_pit.webp';
+export const PICTURES: Record<string, string> = { 'big_cats': p0, 'deep_time': p1, 'first_yard': p2, 'front-tall': p3, 'front-wide': p4, 'long_winter': p5, 'low_tide': p6, 'map-city': p7, 'map-desert': p8, 'map-island': p9, 'map-jungle': p10, 'map-meadow': p11, 'map-savanna': p12, 'map-snowfield': p13, 'map-valley': p14, 'no_fences': p15, 'pedigree': p16, 'rainforest': p17, 'red_ink': p18, 'shark_cove': p19, 'short_visit': p20, 'tar_and_ice': p21, 'the_pit': p22 };

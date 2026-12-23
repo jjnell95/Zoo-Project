@@ -1,6 +1,6 @@
 // Pictures of single things for the interface, taken with the game's own renderer into one small target.
 import * as THREE from 'three';
-import type { Sim, SpeciesId, PropId, BuildingId, BarrierId, PathId, TerrainId, StaffRole, View, World, GameState } from '../core/types.ts';
+import type { Sim, SpeciesId, PropId, BuildingId, BarrierId, PathId, TerrainId, StaffRole, GuestMember, View, World, GameState } from '../core/types.ts';
 import { TERRAIN_IDS, PATH_IDS, BARRIER_IDS, PROP_IDS, BUILDING_IDS, SPECIES_IDS } from '../content/ids.ts';
 import { TERRAIN } from '../content/terrain.ts';
 import { edgeCount, hEdge } from '../core/grid.ts';
@@ -14,8 +14,11 @@ import { snap } from './view-sheet.ts';
 import { wrap } from './view-batch.ts';
 import { barrierShape, buildingShape, propShape } from './view-objects.ts';
 import { fillLights, keyLight } from './view-light.ts';
+import { leafy } from './models-foliage.ts';
 
 type Kind = Parameters<View['portrait']>[0];
+/** A guest may come with who it is, as guest:kind:look:party, and then has its own face and clothes. */
+const sitter = (id: string): [StaffRole | 'guest', GuestMember?, number?] => { const [role, kind, look, party] = id.split(':'); return kind ? ['guest', { kind: kind as GuestMember['kind'], look: Number(look) || 0 }, Number(party) || 0] : [role as StaffRole | 'guest']; };
 const ROLES = ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator', 'guest'];
 const KNOWN: Record<Kind, readonly string[]> = { species: SPECIES_IDS, prop: PROP_IDS, building: BUILDING_IDS, barrier: BARRIER_IDS, staff: ROLES, path: PATH_IDS, terrain: TERRAIN_IDS };
 // Where the camera stands. Animals are seen nearly side on, everything else from the front corner.
@@ -25,7 +28,7 @@ const toByte = (v: number) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.0
 
 export class Studio {
   private readonly scene = new THREE.Scene(); private readonly holder = new THREE.Group(); private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
-  private readonly sun: THREE.DirectionalLight; private readonly shade = new Shade(); private readonly mat = modelMaterial(); private readonly lit = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private readonly sun: THREE.DirectionalLight; private readonly shade = new Shade(); private readonly mat = modelMaterial(); private readonly leaf = leafy(modelMaterial(), true); private readonly lit = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly pane = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
   private target: THREE.WebGLRenderTarget | null = null; private sheet: HTMLCanvasElement | null = null; private bytes = new Uint8Array(0);
   private animals: AnimalRenderer | null = null; private people: PeopleRenderer | null = null; private readonly done = new Map<string, string>(); private readonly blocks = new Map<number, { sim: Sim; root: THREE.Group; ground: Ground; water: Water }>();
@@ -37,21 +40,21 @@ export class Studio {
   }
   take(kind: Kind, id: string, px = 128): string {
     const size = Math.max(16, Math.min(512, Math.round(px))), key = `${kind}:${id}:${size}`, have = this.done.get(key); if (have !== undefined) return have;
-    if (!KNOWN[kind]?.includes(id) || this.gl.getContext().isContextLost()) return '';
+    if (!KNOWN[kind]?.includes(id.split(':')[0]) || this.gl.getContext().isContextLost()) return '';
     const clear: (() => void)[] = []; let url = '';
     this.pose(kind, id, clear);
     try { url = this.shoot(kind, size); } finally { this.holder.clear(); for (const c of clear) c(); }
-    this.done.set(key, url); return url;
+    if (!id.startsWith('guest:')) this.done.set(key, url); return url;
   }
   private put(g: THREE.BufferGeometry | null, m: THREE.Material, clear: (() => void)[], x = 0): THREE.Mesh | null {
-    if (!g) return null; const o = wrap(g), k = new THREE.Mesh(o, m); k.position.x = x; k.castShadow = m === this.mat; k.receiveShadow = m === this.mat; this.holder.add(k); clear.push(() => o.dispose()); return k;
+    if (!g) return null; const o = wrap(g), k = new THREE.Mesh(o, m); k.position.x = x; k.castShadow = k.receiveShadow = m === this.mat || m === this.leaf; this.holder.add(k); clear.push(() => o.dispose()); return k;
   }
   private pose(kind: Kind, id: string, clear: (() => void)[]): void {
-    if (kind === 'prop') this.put(propShape(id as PropId, 0, 'summer'), this.mat, clear);
+    if (kind === 'prop') this.put(propShape(id as PropId, 0, 'summer'), this.leaf, clear);
     else if (kind === 'building') { const s = buildingShape(id as BuildingId); this.put(s.body, this.mat, clear); this.put(s.spin, this.mat, clear); this.put(s.glow, this.lit, clear); this.put(s.glass, this.pane, clear); }
     else if (kind === 'barrier' && id !== 'moat') { const s = barrierShape(id as BarrierId, false); for (const x of [-0.5, 0.5]) { this.put(s.body, this.mat, clear, x); this.put(s.glass, this.pane, clear, x); } }
     else if (kind === 'species' || kind === 'staff') {
-      const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(id as SpeciesId) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(id as StaffRole | 'guest');
+      const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(id as SpeciesId) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));
       o.traverse(c => { if (c instanceof THREE.Mesh) { c.receiveShadow = c.castShadow = true; const g = c.geometry as THREE.BufferGeometry; clear.push(() => g.dispose()); } }); this.holder.add(o);
     } else this.swatch(kind, id, clear);
   }
@@ -72,7 +75,8 @@ export class Studio {
     // Frame by the points themselves: a box round a thin diagonal thing leaves it tiny.
     const eye = new THREE.Vector3(...EYE[kind]).normalize(), right = new THREE.Vector3(eye.z, 0, -eye.x).normalize(), up = new THREE.Vector3().crossVectors(eye, right), p = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     this.holder.updateMatrixWorld(true);
-    this.holder.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const a = o.geometry.attributes.position as THREE.BufferAttribute | undefined; if (!a) return; for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const u = p.dot(right), v = p.dot(up), d = p.dot(eye); if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; if (d < z0) z0 = d; if (d > z1) z1 = d; } });
+    this.holder.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const a = o.geometry.attributes.position as THREE.BufferAttribute | undefined; if (!a) return; const leaf = o.geometry.attributes.aLeaf as THREE.BufferAttribute | undefined, spine = o.geometry.attributes.aSpine as THREE.BufferAttribute | undefined;
+      for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const flat = leaf && !(spine!.getX(i) || spine!.getY(i) || spine!.getZ(i)), r = leaf ? Math.hypot(leaf.getZ(i), leaf.getW(i)) * (flat ? 0.68 : 0.8) : 0, u = p.dot(right), v = p.dot(up), d = p.dot(eye); if (u - r < x0) x0 = u - r; if (u + r > x1) x1 = u + r; if (v - r * 0.6 < y0) y0 = v - r * 0.6; if (v + r > y1) y1 = v + r; if (d - r < z0) z0 = d - r; if (d + r > z1) z1 = d + r; } });
     if (x1 < x0) return '';
     const half = Math.max(x1 - x0, y1 - y0, 0.02) / 2 * 1.06, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, mid = (z0 + z1) / 2, depth = (z1 - z0) / 2, at = new THREE.Vector3().addScaledVector(right, cx).addScaledVector(up, cy).addScaledVector(eye, mid), c = this.cam;
     c.left = c.bottom = -half; c.right = c.top = half; c.near = 0.1; c.far = depth * 2 + 4; c.position.copy(at).addScaledVector(eye, depth + 2); c.up.set(0, 1, 0); c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld();
@@ -86,5 +90,5 @@ export class Studio {
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = ((size - 1 - y) * size + x) * 4, j = (y * size + x) * 4, a = b[i + 3]; o[j + 3] = a; if (!a) continue; if (a === 255) { o[j] = b[i]; o[j + 1] = b[i + 1]; o[j + 2] = b[i + 2]; } else for (let k = 0; k < 3; k++) o[j + k] = toByte(toLinear[b[i + k]] / (a / 255)); }
     g.putImageData(img, 0, 0); return cv.toDataURL('image/png');
   }
-  dispose(): void { for (const b of this.blocks.values()) { b.water.dispose(); b.ground.dispose(); } this.target?.dispose(); this.animals?.dispose(); this.people?.dispose(); this.shade.dispose(); this.sun.dispose(); for (const m of [this.mat, this.lit, this.pane]) m.dispose(); this.done.clear(); }
+  dispose(): void { for (const b of this.blocks.values()) { b.water.dispose(); b.ground.dispose(); } this.target?.dispose(); this.animals?.dispose(); this.people?.dispose(); this.shade.dispose(); this.sun.dispose(); for (const m of [this.mat, this.leaf, this.lit, this.pane]) m.dispose(); this.done.clear(); }
 }

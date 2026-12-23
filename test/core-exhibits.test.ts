@@ -10,11 +10,11 @@ import { settle } from '../src/sim/sim-edit.ts';
 /** One pass of the exhibit clock without the rest of the zoo. */
 const wearOneTick = (s: ReturnType<typeof land>) => { const c = s as SimCore; c.state.tick++; c.rev++; const b = tickExhibits(c); if (b.length) settle(c, collapse(c, b), null); };
 
-test('a closed loop becomes a yard with a gate and a place for food', () => {
+test('a closed loop becomes an exhibit with a gate and a place for food', () => {
   const s = land(); fence(s, 10, 10, 5, 4);
   assert.equal(s.state.exhibits.length, 1);
   const e = s.state.exhibits[0];
-  assert.equal(e.tiles.length, 20); assert.equal(e.name, 'Yard 1'); assert.equal(e.tank, false);
+  assert.equal(e.tiles.length, 20); assert.equal(e.name, 'Exhibit 1'); assert.equal(e.tank, false);
   assert.ok(rect(s, 10, 10, 5, 4).includes(e.gate)); assert.ok(e.tiles.includes(e.foodAt));
   for (const t of e.tiles) assert.equal(s.d.exhibitAt[t], e.id);
 });
@@ -31,16 +31,16 @@ test('an irregular shape is filled exactly, and a hole in the middle stays outsi
   assert.deepEqual(new Set(big.tiles), inside);
   assert.equal(s.state.exhibits.find(e => e !== big)!.tiles.length, 9);
 });
-test('three tiles are too few, a loop round a path is not a yard, and an open loop is nothing', () => {
+test('three tiles are too few, a loop round a path is not an exhibit, and an open loop is nothing', () => {
   const s = land(); fence(s, 10, 10, 3, 1); assert.equal(s.state.exhibits.length, 0);
   ok(s, { type: 'path', tiles: [idx(s.state.world, 22, 22)], path: 'gravel' }); fence(s, 20, 20, 5, 5); assert.equal(s.state.exhibits.length, 0);
   ok(s, { type: 'path', tiles: [idx(s.state.world, 22, 22)], path: null }); assert.equal(s.state.exhibits.length, 1, 'lifting the path makes it one');
   ok(s, { type: 'barrier', edges: rect(s, 30, 30, 4, 4).slice(1), barrier: 'hedge' }); assert.equal(s.state.exhibits.length, 1);
 });
-test('no paths inside a yard', () => {
+test('no paths inside an exhibit', () => {
   const s = land(); fence(s, 10, 10, 5, 5);
   const o = s.apply({ type: 'path', tiles: [idx(s.state.world, 12, 12), idx(s.state.world, 9, 12)], path: 'gravel' });
-  assert.ok(o.ok); assert.deepEqual(o.bad, [idx(s.state.world, 12, 12)]); assert.match(o.reason!, /Paths stop at the fence/);
+  assert.ok(o.ok); assert.deepEqual(o.bad, [idx(s.state.world, 12, 12)]); assert.match(o.reason!, /Guests cannot walk through/);
 });
 test('splitting keeps the bigger part, its name and its share of the food', () => {
   const s = land(), w = s.state.world; fence(s, 10, 10, 9, 4);
@@ -61,7 +61,7 @@ test('merging keeps the bigger one, pools the stores and moves staff assignments
   assert.deepEqual(s.state.exhibits.map(e => e.id), [a.id]); assert.equal(a.tiles.length, 36); assert.equal(a.food, 14);
   assert.deepEqual(s.state.staff[0].assigned, [a.id]);
 });
-test('opening the fence dissolves the yard and lets everyone out', () => {
+test('opening the fence dissolves the exhibit and lets everyone out', () => {
   const s = land(); fence(s, 10, 10, 5, 4); const a = body(s, 'zebra', 12.5, 12.5), b = body(s, 'zebra', 13.5, 12.5), out: number[] = [];
   s.on('escape', e => out.push(e.animal));
   const o = ok(s, { type: 'barrier', edges: [hEdge(s.state.world, 12, 10)], barrier: null });
@@ -77,18 +77,18 @@ test('a loop of tank wall is a tank, floods, and one foreign section spoils it',
   fence(s, 10, 10, 6, 6, 'tank_glass');
   const e = s.state.exhibits[0]; assert.equal(e.tank, true); assert.equal(e.name, 'Tank 1');
   assert.deepEqual([...s.d.propsAt.entries()].filter(([t]) => s.d.exhibitAt[t] === e.id).flatMap(([, l]) => l.map(p => p.def)), ['boulder'], 'the oak drowned');
-  ok(s, { type: 'barrier', edges: [hEdge(w, 12, 10)], barrier: 'glass_wall' }); assert.equal(e.tank, false); assert.equal(e.name, 'Yard 1');
+  ok(s, { type: 'barrier', edges: [hEdge(w, 12, 10)], barrier: 'glass_wall' }); assert.equal(e.tank, false); assert.equal(e.name, 'Exhibit 1');
   ok(s, { type: 'barrier', edges: [hEdge(w, 12, 10)], barrier: 'tank_glass' }); assert.equal(e.tank, true);
   // A stub of ordinary fence standing inside does not matter: only the perimeter holds water.
   ok(s, { type: 'barrier', edges: [vEdge(w, 13, 12)], barrier: 'split_rail' }); assert.equal(e.tank, true); assert.equal(e.tiles.length, 36);
 });
 test('names come from the first animals and never overwrite the player', () => {
   const s = land(); fence(s, 10, 10, 5, 4); fence(s, 20, 10, 5, 4); fence(s, 30, 10, 5, 4);
-  assert.deepEqual(s.state.exhibits.map(e => e.name), ['Yard 1', 'Yard 2', 'Yard 3']);
+  assert.deepEqual(s.state.exhibits.map(e => e.name), ['Exhibit 1', 'Exhibit 2', 'Exhibit 3']);
   s.apply({ type: 'rename', ref: { type: 'exhibit', id: s.state.exhibits[2].id }, name: '  Corner   lot ' });
   for (const x of [12.5, 22.5, 32.5]) body(s, 'zebra', x, 12.5);
   for (let i = 0; i < TICKS_PER_DAY; i++) wearOneTick(s);
-  assert.deepEqual(s.state.exhibits.map(e => e.name), ['Zebra yard', 'Zebra yard 2', 'Corner lot']);
+  assert.deepEqual(s.state.exhibits.map(e => e.name), ['Zebra Exhibit', 'Zebra Exhibit 2', 'Corner lot']);
 });
 test('the gate goes to the side nearest the path, and stays where the player puts it', () => {
   const s = land(), w = s.state.world, { x, y } = s.state.entrance; fence(s, x - 2, y - 14, 5, 5);
@@ -107,16 +107,16 @@ test('barriers weather by the month, warn once, fail, and let animals out', () =
   assert.ok(mean >= 1 && mean <= 2, `split rail should lose about 1.6 a month, lost ${mean}`);
   for (const e of edges) w.barrierCond[e] = 36; s.state.messages.length = 0;
   for (let i = 0; i < 600; i++) wearOneTick(s);
-  assert.equal(s.state.messages.filter(m => /third of its strength/.test(m.text)).length, 1);
+  assert.equal(s.state.messages.filter(m => /is wearing out/.test(m.text)).length, 1);
   w.barrierCond[edges[0]] = 0; wearOneTick(s);
   assert.equal(w.barrier[edges[0]], 0); assert.equal(s.state.exhibits.length, 0); assert.ok(s.state.animals[0].escaped);
-  assert.ok(s.state.messages.some(m => /has come down at/.test(m.text)));
+  assert.ok(s.state.messages.some(m => /has fallen down/.test(m.text)));
 });
 test('tanks foul without a filtration plant and hold with one', () => {
   const run = (plant: boolean) => { const s = land(); fence(s, 10, 10, 8, 6, 'tank_glass'); if (plant) ok(s, { type: 'building', def: 'filtration_plant', x: 20, y: 12, rot: 0 }); body(s, 'sea_lion', 13, 13); body(s, 'sea_lion', 14, 13); for (let i = 0; i < 1200; i++) wearOneTick(s); return s.state.exhibits[0].waterQuality; };
   assert.ok(run(false) < 40); assert.ok(run(true) > 58);
 });
-test('a yard cut down to a corner keeps its animal instead of trapping it outside', () => {
+test('an exhibit cut down to a corner keeps its animal instead of trapping it outside', () => {
   const s = land(), w = s.state.world; fence(s, 10, 10, 6, 4); const a = body(s, 'zebra', 10.5, 10.5);
   ok(s, { type: 'barrier', edges: [vEdge(w, 11, 10), hEdge(w, 10, 11)], barrier: 'split_rail' });
   assert.equal(s.state.exhibits.length, 1); assert.equal(a.exhibit, s.state.exhibits[0].id); assert.equal(a.escaped, false);

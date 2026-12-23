@@ -1,21 +1,42 @@
 // Animals arrive as one instanced mesh per body part per species: easy to animate, but hundreds of draw calls.
 // This keeps those meshes out of the picture and draws every part of every animal in a single call instead. Each vertex
 // carries the number of its part, and the parts' matrices travel in one small texture. The vertex buffer is rebuilt only
-// when an animal comes, goes or grows up. From further off the parts are plain copies, and shadows are thrown by plain copies always.
+// when an animal comes, goes or grows up. Up close every part is drawn rounded off, with corners shared, so that a smooth animal costs the
+// machine no more corners than a faceted one did. From further off, and for shadows always, copies of its few plain facets do.
 import * as THREE from 'three';
+import { soften } from './kit.ts';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
 import { shadowOnly } from './view-light.ts';
 
 const PARS = /* glsl */`
-attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint;
+attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair;
 mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; vec4 a = texelFetch(uParts, ivec2(x, y), 0), b = texelFetch(uParts, ivec2(x + 1, y), 0), c = texelFetch(uParts, ivec2(x + 2, y), 0), t = texelFetch(uParts, ivec2(x + 3, y), 0); vTint = vec3(a.w, b.w, c.w); return mat4(vec4(a.xyz, 0.0), vec4(b.xyz, 0.0), vec4(c.xyz, 0.0), vec4(t.xyz, 1.0)); }
 `;
 const HIDDEN = 31, ROW = 64;
 /** Plain copies of a part: the smallest detail kept, in tiles, and how many times that a marking must measure to stay. The last is for shadows, which have no markings. */
 const CUTS = [[0.01, 2], [0.032, 3.6], [0.04, 99]] as const, DARK = 3;
-/** `userData.scale` is tiles per unit of the drawing. */
-const copyOf = (g: THREE.BufferGeometry, level: number): THREE.BufferGeometry | null => (level && g.attributes.position?.count ? plainer(g, CUTS[level - 1][0] / (g.userData.scale ?? 1), CUTS[level - 1][1]) : g);
+/** One part at one level of detail, ready to be copied: corners that are alike are shared. */
+interface Mould { n: number; coat: number; pos: Float32Array; nor: Int8Array; col: Uint8Array; idx: Uint32Array }
+const moulds = new WeakMap<THREE.BufferGeometry, (Mould | null)[]>(), rough = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const facets = (g: THREE.BufferGeometry): THREE.BufferGeometry => { let r = rough.get(g); if (!r) rough.set(g, r = (g.userData.rough as undefined | (() => THREE.BufferGeometry))?.() ?? g); return r; };
+function cast(g: THREE.BufferGeometry): Mould {
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, I = g.index, count = I ? I.count : P?.count ?? 0, pos = new Float32Array(count * 3), nor = new Int8Array(count * 3), col = new Uint8Array(count * 3), idx = new Uint32Array(count); let n = 0;
+  let size = 16; while (size < count * 2) size *= 2; const slot = new Int32Array(size).fill(-1), grid = (v: number) => Math.round(v * 4096) | 0;
+  for (let i = 0; i < count; i++) {
+    // Square roots keep dark coats from banding in eight bits. The shader squares them back.
+    const s = I ? I.getX(i) : i, x = P.getX(s), y = P.getY(s), z = P.getZ(s), a = Math.round(N.getX(s) * 42) * 3, b = Math.round(N.getY(s) * 42) * 3, c = Math.round(N.getZ(s) * 42) * 3, r = Math.sqrt(C.getX(s)) * 255 + 0.5 | 0, q = Math.sqrt(C.getY(s)) * 255 + 0.5 | 0, u = Math.sqrt(C.getZ(s)) * 255 + 0.5 | 0, gx = grid(x), gy = grid(y), gz = grid(z);
+    let h = (Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663) ^ Math.imul(gz, 83492791) ^ Math.imul(a * 65536 + b * 256 + c, 2654435) ^ Math.imul(r * 65536 + q * 256 + u, 40503)) & (size - 1), v = slot[h];
+    while (v >= 0 && !(grid(pos[v * 3]) === gx && grid(pos[v * 3 + 1]) === gy && grid(pos[v * 3 + 2]) === gz && nor[v * 3] === a && nor[v * 3 + 1] === b && nor[v * 3 + 2] === c && col[v * 3] === r && col[v * 3 + 1] === q && col[v * 3 + 2] === u)) v = slot[h = (h + 1) & (size - 1)];
+    if (v < 0) { v = slot[h] = n++; pos[v * 3] = x; pos[v * 3 + 1] = y; pos[v * 3 + 2] = z; nor[v * 3] = a; nor[v * 3 + 1] = b; nor[v * 3 + 2] = c; col[v * 3] = r; col[v * 3 + 1] = q; col[v * 3 + 2] = u; } idx[i] = v;
+  }
+  return { n, coat: 255, pos: pos.slice(0, n * 3), nor: nor.slice(0, n * 3), col: col.slice(0, n * 3), idx };
+}
+/** The mould for a level, or null while its plain copy is still being made. `userData.scale` is tiles per unit of the drawing. */
+function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
+  let l = moulds.get(g); if (!l) moulds.set(g, l = []); const have = l[level]; if (have) return have; if (!level || !g.attributes.position?.count) return (l[level] = { ...cast(g), coat: g.userData.coat ?? 255 });
+  const q = plainer(facets(g), CUTS[level - 1][0] / (g.userData.scale ?? 1), CUTS[level - 1][1]); return q ? (l[level] = { ...cast(soften(q)), coat: g.userData.coat ?? 255 }) : null;
+}
 
 export class Herd {
   /** Hand this to the animal renderer as its scene. Anything in it that cannot be merged is drawn as it is. */
@@ -23,10 +44,15 @@ export class Herd {
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
-    const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'transformed = (partMatrix() * vec4(position, 1.0)).xyz;', fragmentPars: 'varying vec3 vTint;', color: 'diffuseColor.rgb = vColor.rgb * vColor.rgb * vTint;',
-      // A pale edge along the back, as from an open sky behind, lifts a coat off ground of the same colour.
-      light: '{ float edge = smoothstep(0.45, 0.95, 1.0 - abs(normal.z)) * smoothstep(-0.1, 0.75, normal.y); reflectedLight.directDiffuse += edge * (vec3(0.16, 0.155, 0.14) + diffuseColor.rgb * 0.35); }' });
-    this.depth = shadowOnly('herd', v => v.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'), { uParts: this.parts });
+    const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'mat4 pm = partMatrix(); transformed = (pm * vec4(position, 1.0)).xyz; vHair = position * length(pm[0].xyz) + aPart * 3.7;', fragmentPars: 'varying vec3 vTint; varying vec3 vHair;',
+      // The fourth colour says what covers it: 1 hair, 0.66 bare hide, 0.33 wet skin. Hair runs in fine streaks along the body, hide is blotched and creased. Both fade by themselves as the animal gets smaller.
+      color: `float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0);
+      { vec2 q = vec2(vHair.x, vHair.y + vHair.z * 0.62); float hair = step(0.8, coat), hide = step(0.5, coat) - hair, streak = nz(q * vec2(17.0, 64.0)).x + nz(q * vec2(26.0, 97.0) + 11.0).y - 1.0, blot = nz(q * 7.0 + 5.0).z - 0.5, crease = nz(vec2(q.x * 52.0, q.y * 15.0)).w + nz(q * 40.0).y - 1.0;
+        diffuseColor.rgb *= 1.0 + hair * (0.2 * streak + 0.12 * blot) + hide * (0.2 * blot + 0.13 * crease); }`,
+      // A pale edge along the back, as from an open sky behind, lifts a coat off ground of the same colour. Warm light comes back up from the ground, and wet skin shines.
+      light: `{ float edge = smoothstep(0.45, 0.95, 1.0 - abs(normal.z)) * smoothstep(-0.1, 0.75, normal.y); reflectedLight.directDiffuse += edge * (vec3(0.12, 0.115, 0.1) + diffuseColor.rgb * 0.35); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.15, 0.115, 0.07) * (1.0 - 0.6 * normal.y);
+        float wet = 1.0 - smoothstep(0.33, 0.5, coat); if (wet > 0.0) reflectedLight.directDiffuse += wet * vec3(0.5, 0.52, 0.52) * pow(max(0.0, dot(normal, normalize(vec3(-0.42, 0.72, 0.55)))), 22.0); }` });
+    this.depth = shadowOnly('herd', v => v.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vHair = vec3(0.0); vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'), { uParts: this.parts });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), m); this.mesh.customDepthMaterial = this.depth; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.mesh.onBeforeShadow = () => { if (this.cast) this.mesh.geometry.setDrawRange(this.main, this.cast); }; this.mesh.onAfterShadow = () => this.mesh.geometry.setDrawRange(0, this.main); scene.add(this.pen, this.mesh);
   }
@@ -35,9 +61,11 @@ export class Herd {
     return m instanceof THREE.MeshLambertMaterial && !m.transparent && m.vertexColors && !!a.position && !!a.color && !!a.normal && !a.uv;
   }
   /** Have the plain copies for a level all been made? Asking puts them in hand. */
-  private ready(level: number): boolean { let all = true; for (const o of this.list) if (!copyOf(o.geometry, level)) all = false; return all; }
-  /** Call after the animals have been posed. `level` says how plain they may be. */
-  gather(level = 0): void {
+  private ready(level: number): boolean { let all = true; for (const o of this.list) if (!mouldOf(o.geometry, level)) all = false; return all; }
+  /** Call after the animals have been posed. `level` says how plain things may be at this distance, `near` how large a tile is against the size at which plain copies come in.
+   *  Animals are what people came for, so they keep their full shape for longer than anything else. */
+  gather(level = 0, near = 1): void {
+    if (level) level = near > (this.level ? 0.6 : 0.54) ? 0 : near > 0.3 ? 1 : 2;
     const L = this.list; L.length = 0; let total = 0, same = true, k = 0;
     for (const o of this.pen.children) {
       if (!this.fits(o)) continue; o.layers.set(HIDDEN); if (!o.count) continue;
@@ -56,22 +84,20 @@ export class Herd {
     this.parts.value!.needsUpdate = true;
   }
   private build(total: number): void {
-    this.dark = this.ready(DARK); const near = this.list.map(o => copyOf(o.geometry, this.level) ?? o.geometry), dark = this.dark ? this.list.map(o => copyOf(o.geometry, DARK)!) : null, size = (l: THREE.BufferGeometry[]) => l.reduce((n, g, i) => n + (g.index?.count ?? g.attributes.position?.count ?? 0) * this.list[i].count, 0);
-    this.main = size(near); this.cast = dark ? size(dark) : 0; const n = this.main + this.cast, pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 3), part = new Float32Array(n); let v = 0;
+    this.dark = this.ready(DARK); const near = this.list.map(o => mouldOf(o.geometry, this.level) ?? mouldOf(o.geometry, 0)!), dark = this.dark ? this.list.map(o => mouldOf(o.geometry, DARK)!) : null, sum = (l: Mould[] | null, f: (m: Mould) => number) => (l ?? []).reduce((n, m, i) => n + f(m) * this.list[i].count, 0);
+    this.main = sum(near, m => m.idx.length); this.cast = sum(dark, m => m.idx.length); const n = sum(near, m => m.n) + sum(dark, m => m.n), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), part = new Float32Array(n), idx = new Uint32Array(this.main + this.cast); let v = 0, t = 0;
     for (const set of dark ? [near, dark] : [near]) {
       let id = 0;
       this.list.forEach((o, q) => {
-        const g = set[q], P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, I = g.index, count = I ? I.count : P?.count ?? 0, first = v;
-        for (let i = 0; i < count; i++, v++) {
-          const s = I ? I.getX(i) : i; pos[v * 3] = P.getX(s); pos[v * 3 + 1] = P.getY(s); pos[v * 3 + 2] = P.getZ(s); nor[v * 4] = N.getX(s) * 127; nor[v * 4 + 1] = N.getY(s) * 127; nor[v * 4 + 2] = N.getZ(s) * 127;
-          // Square roots keep dark coats from banding in eight bits. The shader squares them back.
-          col[v * 3] = Math.sqrt(C.getX(s)) * 255 + 0.5; col[v * 3 + 1] = Math.sqrt(C.getY(s)) * 255 + 0.5; col[v * 3 + 2] = Math.sqrt(C.getZ(s)) * 255 + 0.5; part[v] = id;
+        const g = set[q], first = v;
+        for (let k = 0; k < o.count; k++, id++) {
+          if (!k) for (let i = 0; i < g.n; i++) { const w = (v + i) * 4, u = i * 3; pos[(v + i) * 3] = g.pos[u]; pos[(v + i) * 3 + 1] = g.pos[u + 1]; pos[(v + i) * 3 + 2] = g.pos[u + 2]; nor[w] = g.nor[u]; nor[w + 1] = g.nor[u + 1]; nor[w + 2] = g.nor[u + 2]; col[w] = g.col[u]; col[w + 1] = g.col[u + 1]; col[w + 2] = g.col[u + 2]; col[w + 3] = g.coat; }
+          else { pos.copyWithin(v * 3, first * 3, (first + g.n) * 3); nor.copyWithin(v * 4, first * 4, (first + g.n) * 4); col.copyWithin(v * 4, first * 4, (first + g.n) * 4); }
+          part.fill(id, v, v + g.n); const I = g.idx; for (let i = 0; i < I.length; i++) idx[t + i] = I[i] + v; v += g.n; t += I.length;
         }
-        id++;
-        for (let k = 1; k < o.count; k++, v += count, id++) { pos.copyWithin(v * 3, first * 3, (first + count) * 3); nor.copyWithin(v * 4, first * 4, (first + count) * 4); col.copyWithin(v * 3, first * 3, (first + count) * 3); part.fill(id, v, v + count); }
       });
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 3, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.setDrawRange(0, this.main);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, this.main);
     this.mesh.geometry.dispose(); this.mesh.geometry = g;
     const rows = Math.ceil(total / ROW); if (!this.parts.value || this.parts.value.image.height < rows) { this.parts.value?.dispose(); const h = Math.ceil(rows * 1.5) + 1, t = new THREE.DataTexture(new Float32Array(ROW * 4 * h * 4), ROW * 4, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.parts.value = t; }
   }

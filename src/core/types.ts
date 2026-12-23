@@ -153,14 +153,15 @@ export interface SetupKit {
   row(p: PropId, x0: number, y0: number, x1: number, y1: number, keep?: number): void;   // one to a tile in a straight line, end to end. keep: share left standing, default 1
   scatter(x: number, y: number, w: number, h: number, p: PropId[], perTile: number, where?: (x: number, y: number) => boolean): void;
   building(b: BuildingId, x: number, y: number, rot?: Rot): void;
-  animals(s: SpeciesId, x: number, y: number, males: number, females: number): void;
+  animals(s: SpeciesId, x: number, y: number, males: number, females: number, young?: number): void;   // young: this many of theirs, not grown yet
   staff(role: StaffRole, x: number, y: number): void;
+  guests(parties: number, x: number, y: number, w: number, h: number): void;   // people who are strolling about in there already when the game opens
   clear(x: number, y: number, w: number, h: number): void;           // take out whatever grows or stands there
   mold(x: number, y: number, w: number, h: number, level: (x: number, y: number, now: number) => number): void;   // set the height of every corner. Water, buildings and anything steeper than a slope can be stay out of it
   paint(x: number, y: number, w: number, h: number, t: (x: number, y: number, level: number) => TerrainId | null): void;   // ground tile by tile, given the height of its middle
-  line(points: [number, number][], width: number, t: TerrainId): void;   // a stream, a dike or a farm track from point to point
+  line(points: [number, number][], width: number, t: TerrainId): void;   // a stream or a bank of sand from point to point
   next(x: number, y: number, w: number, h: number): void;            // the neighbor's land: in the picture, not in the deed
-  wear(x: number, y: number, w: number, h: number, fences: number, litter: number): void;   // years without a broom: condition left in the barriers 0..100, and trash on the walks 0..255
+  wear(x: number, y: number, w: number, h: number, fences: number, litter: number): void;   // years without a broom: condition left in the fences 0..100, and trash on the paths 0..255
 }
 
 /* ------------------------------------------------------------------ live state (plain data, saved) */
@@ -186,7 +187,7 @@ export interface Exhibit {
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
 }
 
-export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show';
+export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
 export interface Animal {
   id: number; species: SpeciesId; name: string; sex: 'm' | 'f';
   born: number;                                    // tick of birth
@@ -353,8 +354,9 @@ export interface Sim {
   preview(cmd: Command): Outcome;                     // validity and cost, no mutation
   undo(): Outcome; canUndo(): boolean;                // last construction command
   unlocked(u: Unlockable): boolean;                   // research gate
-  /** Does this species like (1), not mind (0) or dislike (-1) such a thing in its exhibit? Used by the catalog, the ghost and the faces. */
-  liking(species: SpeciesId, what: { prop: PropId } | { building: BuildingId } | { terrain: TerrainId } | { barrier: BarrierId }): -1 | 0 | 1;
+  /** Does this species like (1), not mind (0) or dislike (-1) such a thing in its exhibit? Used by the catalog, the ghost and the faces.
+   *  With `exhibit` (an id) it answers for one more of them in there as it is now, so the tenth tree can be one too many. */
+  liking(species: SpeciesId, what: { prop: PropId } | { building: BuildingId } | { terrain: TerrainId } | { barrier: BarrierId }, exhibit?: number): -1 | 0 | 1;
   canBuy(species: SpeciesId): { ok: boolean; reason?: string };
   on<K extends keyof SimEvents>(k: K, cb: (e: SimEvents[K]) => void): () => void;
   emit<K extends keyof SimEvents>(k: K, e: SimEvents[K]): void;

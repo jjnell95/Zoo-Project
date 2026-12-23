@@ -1,112 +1,101 @@
-// All sound is synthesised here: a small lounge combo that improvises, plus effects and a few animal voices.
-// The combo never plays a written tune. It walks through chord changes and builds short motifs from chord tones, then varies them.
+// All sound is made here, in the browser, from numbers: a small sunny band (band.ts, tunes.ts), the calls of the animals (voices.ts), and the clicks, thuds and jingles below.
 import type { AudioApi, Sfx } from '../core/game.ts';
 import type { Sim, SpeciesId } from '../core/types.ts';
+import { Band } from './band.ts';
+import { dice, drum, level, note, Peak, RATE, type Drum, type Tone } from './dsp.ts';
+import type { Mood } from './tunes.ts';
+import { VOICE, voiceOf } from './voices.ts';
 
-type Voice = 'low' | 'roar' | 'bark' | 'chirp' | 'honk' | 'whistle' | 'squeal' | 'growl' | 'bellow' | 'none';
-const VOICE: Partial<Record<SpeciesId, Voice>> = {
-  lion: 'roar', tiger: 'roar', jaguar: 'growl', cheetah: 'chirp', snow_leopard: 'growl', smilodon: 'growl', brown_bear: 'growl', polar_bear: 'growl', giant_panda: 'chirp',
-  elephant: 'bellow', mammoth: 'bellow', hippo: 'low', white_rhino: 'low', bison: 'low', moose: 'bellow', camel: 'low', zebra: 'bark', gray_wolf: 'whistle', warthog: 'squeal',
-  gorilla: 'low', orangutan: 'low', lemur: 'squeal', red_panda: 'chirp', ostrich: 'low', flamingo: 'honk', penguin: 'honk', peafowl: 'squeal', dodo: 'honk', crocodile: 'growl',
-  dolphin: 'whistle', beluga: 'whistle', sea_lion: 'bark', sea_otter: 'squeal', triceratops: 'low', stegosaurus: 'low', diplodocus: 'low', tyrannosaurus: 'low', parasaurolophus: 'bellow', velociraptor: 'chirp', ankylosaurus: 'low', megatherium: 'low', thylacine: 'bark',
-};
+/** Scenarios with music of their own. Everything else goes by its climate, and most of the world gets the zoo band. */
+const SCENE: Record<string, Mood> = { low_tide: 'ocean', shark_cove: 'ocean', long_winter: 'snow', tar_and_ice: 'dino', deep_time: 'dino', rainforest: 'jungle', no_fences: 'savanna', the_pit: 'zoo' };
+export function moodOf(s: Pick<Sim['state'], 'scenario' | 'climate'>): Mood { return SCENE[s.scenario] ?? ({ coastal: 'ocean', tropical: 'jungle', arid: 'savanna', continental: 'snow', temperate: 'zoo' } as const)[s.climate] ?? 'zoo'; }
 
-// Four-bar changes as semitone roots with chord colours, in a key chosen per chorus.
-const CHANGES: [number, 'maj9' | 'min9' | 'dom13' | 'min6'][][] = [
-  [[0, 'maj9'], [9, 'min9'], [2, 'min9'], [7, 'dom13']], [[0, 'min9'], [5, 'dom13'], [0, 'min9'], [10, 'maj9']],
-  [[0, 'maj9'], [3, 'maj9'], [8, 'maj9'], [1, 'maj9']], [[0, 'min6'], [8, 'maj9'], [2, 'min9'], [7, 'dom13']], [[0, 'maj9'], [10, 'dom13'], [0, 'maj9'], [5, 'min6']],
-];
-const CHORD = { maj9: [0, 4, 7, 11, 14], min9: [0, 3, 7, 10, 14], dom13: [0, 4, 10, 14, 21], min6: [0, 3, 7, 9, 14] };
-const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+export interface Desk { master: GainNode; music: GainNode; duck: GainNode; fx: GainNode; wet: ConvolverNode }
+/** The mixing desk: music and effects each on a fader, a small warm room for both, and a limiter so that nothing ever hurts. */
+export function desk(c: BaseAudioContext): Desk {
+  const master = c.createGain(), music = c.createGain(), duck = c.createGain(), fx = c.createGain(), wet = c.createConvolver(), back = c.createGain(), lim = c.createDynamicsCompressor(), cut = c.createBiquadFilter();
+  lim.threshold.value = -9; lim.ratio.value = 8; lim.attack.value = 0.004; lim.release.value = 0.18; master.gain.value = 0.9; master.connect(lim); lim.connect(c.destination); music.connect(duck); duck.connect(master); fx.connect(master);
+  const n = Math.floor(c.sampleRate * 1.3), ir = c.createBuffer(2, n, c.sampleRate), r = dice(5); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < n; i++) { lp += (r() * 2 - 1 - lp) * (0.75 - 0.5 * (i / n)); d[i] = lp * (1 - i / n) ** 3.4; } }
+  wet.buffer = ir; cut.type = 'highpass'; cut.frequency.value = 220; back.gain.value = 0.3; wet.connect(cut); cut.connect(back); back.connect(master); return { master, music, duck, fx, wet };
+}
+
+/** Everything that is not music, on one desk. */
+export class Effects {
+  private readonly made = new Map<string, AudioBuffer>(); private last: Record<string, number> = {}; private run = 0; private beds: { mood: Mood; stop(): void } | null = null;
+  constructor(private c: BaseAudioContext, private d: Desk, private r: () => number = Math.random) {}
+  private keep(key: string, make: (sr: number) => Float32Array, sr = RATE): AudioBuffer { let b = this.made.get(key); if (!b) { const x = make(sr); b = this.c.createBuffer(1, x.length, sr); b.copyToChannel(x as Float32Array<ArrayBuffer>, 0); this.made.set(key, b); } return b; }
+  sound(b: AudioBuffer, at: number, vol: number, o: { pan?: number; wet?: number; rate?: number; cut?: number } = {}): void {
+    const c = this.c, s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = o.rate ?? 1; g.gain.value = vol; p.pan.value = o.pan ?? 0; let x: AudioNode = s; if (o.cut) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.cut; s.connect(f); x = f; }
+    x.connect(g); g.connect(p); p.connect(this.d.fx); if (o.wet) { const w = c.createGain(); w.gain.value = o.wet; p.connect(w); w.connect(this.d.wet); } s.start(at);
+  }
+  private hit(k: Drum, at: number, vol: number, rate = 1, wet = 0.1): void { this.sound(this.keep(k, sr => drum(k, sr)), at, vol, { rate, wet }); }
+  private play(t: Tone, m: number, at: number, vol: number, wet = 0.3, pan = 0): void { const q = Math.round(m / 3) * 3; this.sound(this.keep(t + q, sr => note(t, sr, 440 * 2 ** ((q - 69) / 12))), at, vol, { rate: 2 ** ((m - q) / 12), wet, pan }); }
+  /** A breath of noise round one pitch: rustling, gravel, dust. */
+  private rush(key: string, at: number, vol: number, long: number, f: number, q: number, grain = 0): void { this.sound(this.keep('rush' + key, sr => { const d = new Float32Array(Math.ceil(sr * long)), r = dice(key.length * 7 + Math.round(f)), p = new Peak(sr, q); let g = 1; for (let i = 0; i < d.length; i++) { if (grain && i % Math.floor(sr / grain) === 0) g = r() ** 2 * 1.6; const u = i / d.length; d[i] = p.step(r() * 2 - 1, f * (1 - 0.35 * u)) * g * Math.min(1, u * 14) * (1 - u) ** 1.6; } return level(d, 0.13); }), at, vol, { rate: 0.94 + this.r() * 0.12 }); }
+  /** A short clean slide between two pitches. */
+  private slide(a: number, b: number, long: number, at: number, vol: number, type: OscillatorType = 'sine'): void { const c = this.c, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(a, at); o.frequency.exponentialRampToValueAtTime(b, at + long * 0.8); g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.012); g.gain.setValueAtTime(vol, at + long * 0.55); g.gain.linearRampToValueAtTime(0, at + long); o.connect(g); g.connect(this.d.fx); const w = c.createGain(); w.gain.value = 0.35; g.connect(w); w.connect(this.d.wet); o.start(at); o.stop(at + long + 0.02); }
+  /** Music steps back while a jingle plays. */
+  private hush(at: number, long: number): void { const g = this.d.duck.gain; g.cancelScheduledValues(at); g.setTargetAtTime(0.18, at, 0.06); g.setTargetAtTime(1, at + long, 0.5); }
+
+  private readonly fx: Record<Exclude<Sfx, 'animal'>, (t: number) => void> = {
+    click: t => this.hit('click', t, 0.8, 0.96 + this.r() * 0.08, 0), open: t => { this.play('marimba', 72, t, 0.34, 0.15); this.play('marimba', 79, t + 0.055, 0.34, 0.15); }, close: t => { this.play('marimba', 76, t, 0.3, 0.15); this.play('marimba', 69, t + 0.055, 0.3, 0.15); },
+    place: t => { this.hit('thump', t, 0.6); this.hit('log', t + 0.008, 0.5, 0.8); this.play('marimba', 67, t + 0.05, 0.3); this.play('marimba', 74, t + 0.1, 0.22); }, path: t => { this.rush('path', t, 1, 0.17, 2100, 1.1, 160); this.hit('block', t, 0.22, 0.6); this.hit('thump', t, 0.16, 1.4); },
+    // A post driven in, twice, each time a little differently.
+    fence: t => { const k = 0.9 + this.r() * 0.2; for (const [d, v] of [[0, 0.8], [0.13, 0.62]]) { this.hit('thump', t + d, v * 0.6, 1.1 * k); this.hit('log', t + d + 0.004, v * 0.9, 0.8 * k); this.hit('block', t + d, v * 0.3, 0.55 * k); } this.hit('click', t + 0.2, 0.2, 0.7, 0); },
+    plant: t => { this.rush('leaves', t, 0.9, 0.3, 4200, 0.9, 70); this.hit('thump', t + 0.05, 0.22, 1.25); this.play('marimba', 74, t + 0.06, 0.12); }, demolish: t => { this.rush('dust', t, 1, 0.45, 1300, 0.8, 90); this.hit('thump', t, 0.6, 0.8); this.hit('block', t + 0.07, 0.4, 0.62); this.hit('block', t + 0.17, 0.3, 0.8); }, deny: t => { this.play('marimba', 55, t, 0.5, 0.1); this.play('marimba', 52, t + 0.11, 0.5, 0.1); },
+    // Cha-ching: the drawer, then the bell.
+    cash: t => { this.rush('drawer', t, 0.42, 0.07, 3400, 1.6); this.hit('click', t, 0.4, 1.5, 0); for (const [d, m, v] of [[0.075, 95, 0.4], [0.085, 100, 0.34], [0.165, 100, 0.26]]) this.play('bell', m, t + d, v, 0.3); },
+    good: t => [72, 76, 79].forEach((m, i) => { this.play('marimba', m, t + i * 0.085, 0.5); if (i === 2) this.play('bell', m + 12, t + i * 0.085, 0.3, 0.5); }), bad: t => [67, 63, 60].forEach((m, i) => this.play('marimba', m, t + i * 0.13, 0.5)),
+    birth: t => [72, 76, 79, 84, 83, 79, 84].forEach((m, i) => this.play('kalimba', m, t + [0, 0.14, 0.28, 0.42, 0.62, 0.76, 0.92][i], 0.5, 0.6)), alarm: t => { this.hush(t, 1.2); for (let i = 0; i < 6; i++) { this.play('bell', i % 2 ? 76 : 81, t + i * 0.16, 0.6, 0.2); this.play('marimba', i % 2 ? 64 : 69, t + i * 0.16, 0.55, 0.1); } },
+    unlock: t => [67, 72, 76, 79, 84].forEach((m, i) => { this.play('kalimba', m, t + i * 0.07, 0.45, 0.4); this.play('bell', m + 12, t + i * 0.07 + 0.02, 0.18, 0.6); }),
+    happy: t => { this.run = t - (this.last.happyRun ?? -9) < 1.6 ? Math.min(5, this.run + 1) : 0; this.last.happyRun = t; const k = 2 ** ([0, 2, 4, 7, 9, 12][this.run] / 12); this.slide(1180 * k, 1760 * k, 0.075, t, 0.085); this.slide(1570 * k, 2350 * k, 0.095, t + 0.095, 0.095); },
+    sad: t => { this.slide(620, 470, 0.13, t, 0.12, 'triangle'); this.slide(500, 330, 0.2, t + 0.15, 0.12, 'triangle'); },
+    award: t => { this.hush(t, 1.6); for (const [d, m, v] of [[0, 67, 0.7], [0.12, 72, 0.7], [0.24, 76, 0.75], [0.42, 79, 0.7], [0.42, 72, 0.36], [0.42, 64, 0.36]]) { this.play('marimba', m, t + d, v); this.play('bell', m + 12, t + d, v * 0.42, 0.5); } [91, 95, 98, 103].forEach((m, i) => this.play('bell', m, t + 0.56 + i * 0.06, 0.16, 0.7)); this.hit('conga', t, 0.5); this.hit('conga', t + 0.24, 0.5); this.hit('tumba', t + 0.42, 0.5); },
+    win: t => { // a fanfare for marimba, bells and guitar, eight beats long
+      this.hush(t, 4.2); const q = 0.19, lead: [number, number][] = [[0, 67], [1, 67], [2, 67], [3, 72], [5, 71], [6, 72], [7, 76], [9, 74], [10, 76], [11, 79], [14, 84]]; for (const [b, m] of lead) { this.play('marimba', m, t + b * q, 0.62); this.play('bell', m + 12, t + b * q, 0.26, 0.5); this.play('marimba', m - 5 - (m % 12 === 0 ? 0 : 3), t + b * q, 0.38, 0.3, 0.2); }
+      for (const [b, c] of [[0, [55, 59, 62]], [3, [55, 60, 64]], [6, [57, 60, 65]], [9, [55, 59, 65]], [11, [55, 60, 64]], [14, [60, 64, 67, 72]]] as [number, number[]][]) c.forEach((m, i) => this.play('guitar', m, t + b * q + i * 0.016, 0.42, 0.3, -0.25)); for (const [b, m] of [[0, 43], [3, 48], [6, 41], [9, 43], [11, 48], [14, 36]]) this.play('bass', m, t + b * q, 0.5, 0.1);
+      for (let b = 0; b < 14; b++) { this.hit('shaker', t + b * q, b % 2 ? 0.35 : 0.6); if (b % 3 === 0) this.hit('tumba', t + b * q, 0.35); if (b > 10) this.hit('conga', t + b * q, 0.5 + 0.1 * (b - 10)); } this.hit('tom', t + 14 * q, 0.5); [91, 96, 100, 103, 108].forEach((m, i) => this.play('bell', m, t + 14.6 * q + i * 0.07, 0.15, 0.8)); },
+    lose: t => { this.hush(t, 2.8); [[0, 67], [0.3, 64], [0.6, 62], [0.95, 60]].forEach(([d, m]) => { this.play('marimba', m, t + d, 0.65); this.play('flute', m + 12, t + d, 0.24, 0.5); }); [48, 55, 57, 60].forEach((m, i) => this.play('guitar', m, t + 1.35 + i * 0.03, 0.55)); },
+  };
+  play1(s: Sfx, o: { species?: string; pan?: number; far?: boolean } = {}): void {
+    const t = this.c.currentTime + 0.005, key = s === 'animal' ? s + o.species : s, gap = s === 'happy' || s === 'sad' ? 0.17 : s === 'fence' || s === 'path' || s === 'plant' ? 0.07 : s === 'animal' ? 0.3 : s === 'cash' ? 0.5 : 0.03; if (t - (this.last[key] ?? -9) < gap) return; this.last[key] = t;
+    if (s !== 'animal') { this.fx[s](t); return; } const id = o.species as SpeciesId | undefined; if (!id || !VOICE[id]) return;
+    this.call(id, t, o.far ? 0.34 : 0.8, o.pan ?? 0, !!o.far);
+  }
+  /** From afar a call loses its edge and gains the air between. No two are quite the same. */
+  call(id: SpeciesId, t: number, vol: number, pan: number, far: boolean): void { this.sound(this.keep('voice-' + id, sr => voiceOf(id, sr), 22050), t, vol, { pan, wet: far ? 0.9 : 0.25, rate: 0.95 + this.r() * 0.1, cut: far ? 1900 : 0 }); }
+  /** A small bird somewhere in the trees. */
+  bird(t: number): void { const f = 2100 + this.r() * 1500, n = 2 + Math.floor(this.r() * 4), v = 0.012 + this.r() * 0.012, up = 1 + (this.r() - 0.35) * 0.5; for (let i = 0; i < n; i++) this.slide(f * (1 + 0.05 * i), f * up, 0.06 + this.r() * 0.05, t + i * 0.13, v); }
+  /** The sea or the wind, under everything. */
+  bed(m: Mood): void {
+    if (this.beds?.mood === m) return; this.beds?.stop(); const kind = m === 'ocean' ? [430, 0.5, 0.05, 0.11] : m === 'snow' ? [620, 1.6, 0.022, 0.07] : null; if (!kind) { this.beds = { mood: m, stop() {} }; return; }
+    const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), k = c.createGain(); s.buffer = this.keep('noise', sr => { const r = dice(3), d = new Float32Array(sr * 3); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; return d; }); s.loop = true; f.type = 'bandpass'; f.frequency.value = kind[0]; f.Q.value = kind[1];
+    g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(kind[2], c.currentTime + 3); o.frequency.value = kind[3]; k.gain.value = kind[2] * 0.7; o.connect(k); k.connect(g.gain); s.connect(f); f.connect(g); g.connect(this.d.fx); s.start(); o.start(); this.beds = { mood: m, stop() { g.gain.setTargetAtTime(0, c.currentTime, 0.4); s.stop(c.currentTime + 2); o.stop(c.currentTime + 2); } };
+  }
+}
 
 export function createAudio(): AudioApi {
-  let ctx: AudioContext | null = null, master: GainNode, musicBus: GainNode, fxBus: GainNode, wet: ConvolverNode, noise: AudioBuffer;
-  let musicVol = 0.5, fxVol = 0.7, nextBeat = 0, beat = 0, key = 57, changes = CHANGES[0], motif: { at: number; deg: number }[] = [], tempo = 96, callIn = 3, choruses = 0, mood = 60;
-  const R = Math.random; // cosmetic only: sound never feeds back into the sim
-  const pickOne = <T>(a: T[]) => a[Math.floor(R() * a.length)];
-
-  function env(g: GainNode, t: number, peak: number, attack: number, decay: number) { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay); }
-  function tone(bus: AudioNode, f: number, t: number, dur: number, vol: number, o: { type?: OscillatorType; to?: number; attack?: number; pan?: number; wet?: number; cut?: number } = {}) {
-    const c = ctx!, osc = c.createOscillator(), g = c.createGain(), p = c.createStereoPanner(); osc.type = o.type ?? 'sine'; osc.frequency.setValueAtTime(f, t); if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + dur);
-    env(g, t, vol, o.attack ?? 0.004, dur); p.pan.value = o.pan ?? 0; let tail: AudioNode = osc;
-    if (o.cut) { const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = o.cut; osc.connect(lp); tail = lp; }
-    tail.connect(g); g.connect(p); p.connect(bus); if (o.wet) { const s = c.createGain(); s.gain.value = o.wet; p.connect(s); s.connect(wet); }
-    osc.start(t); osc.stop(t + (o.attack ?? 0) + dur + 0.05); return osc;
-  }
-  function hiss(bus: AudioNode, t: number, dur: number, vol: number, freq: number, q = 1, pan = 0, to = 0) {
-    const c = ctx!, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q;
-    env(g, t, vol, 0.005, dur); p.pan.value = pan; s.connect(f); f.connect(g); g.connect(p); p.connect(bus); s.start(t, R()); s.stop(t + dur + 0.05);
-  }
-  // Vibraphone: a fundamental, a quiet fourth harmonic that dies fast, and motor tremolo.
-  function vibes(m: number, t: number, vol: number, pan = 0.2) {
-    const c = ctx!, trem = c.createGain(), lfo = c.createOscillator(), depth = c.createGain(); trem.gain.value = 0.8; lfo.frequency.value = 5.2; depth.gain.value = 0.2; lfo.connect(depth); depth.connect(trem.gain); trem.connect(musicBus); lfo.start(t); lfo.stop(t + 2.6);
-    tone(trem, hz(m), t, 2.2, vol, { pan, wet: 0.5 }); tone(trem, hz(m) * 4, t, 0.25, vol * 0.18, { pan });
-  }
-  const bass = (m: number, t: number, len: number) => { tone(musicBus, hz(m), t, len, 0.26, { type: 'triangle', cut: 420, attack: 0.012 }); hiss(musicBus, t, 0.03, 0.02, 900); };
-  const bongo = (t: number, hi: boolean, v: number) => tone(musicBus, hi ? 330 : 215, t, 0.14, v, { to: hi ? 270 : 170, pan: hi ? -0.35 : -0.15, wet: 0.15 });
-
-  function newChorus() {
-    changes = pickOne(CHANGES); if (choruses++ % 2 === 0) key = 53 + Math.floor(R() * 8); tempo = 84 + mood * 0.24 + R() * 8;
-    // A motif is three to five onsets over two bars, on chord degrees that mostly move by step.
-    let d = 2 + Math.floor(R() * 3); motif = []; let at = R() < 0.5 ? 0 : 0.5;
-    while (at < 7 && motif.length < 5) { motif.push({ at, deg: d }); at += pickOne([0.5, 1, 1.5, 1.5, 2]); d = Math.max(0, Math.min(6, d + pickOne([-2, -1, -1, 1, 1, 2]))); }
-  }
-  function playBeat(b: number, t: number) {
-    const spb = 60 / tempo, bar = Math.floor(b / 4) % 16, inBar = b % 4; if (b % 64 === 0) newChorus();
-    const [rootOff, colour] = changes[Math.floor(bar / 1) % 4], notes = CHORD[colour], root = key + rootOff, sw = 0.62;
-    if (inBar === 0) { bass(root - 24, t, spb * 1.4); if (R() < 0.8) for (const n of notes.slice(1, 4)) tone(musicBus, hz(root + n - 12), t + 0.01 * n / 4, spb * 3, 0.022, { type: 'triangle', cut: 1100, attack: 0.08, pan: -0.25, wet: 0.4 }); }
-    if (inBar === 2) bass(root - 24 + (R() < 0.7 ? 7 : 12), t, spb * 0.9); if (inBar === 3 && R() < 0.4) bass(root - 24 + 10, t + spb * sw, spb * 0.3);
-    hiss(musicBus, t, 0.05, 0.022, 6800, 0.8, 0.4); hiss(musicBus, t + spb * sw, 0.04, 0.012, 7600, 0.8, 0.4);
-    if (inBar === 1 || inBar === 3) bongo(t, true, 0.07); if (R() < 0.55) bongo(t + spb * sw, false, 0.06); if (inBar === 3 && R() < 0.5) bongo(t + spb * 0.8, true, 0.045);
-    // Eight bars of tune, four of answer, four of rest, so it stays background.
-    const pos = b % 8, section = Math.floor(bar / 4);
-    if (section !== 3) for (const n of motif) if (Math.floor(n.at) === pos) { const deg = section === 2 ? 6 - n.deg : n.deg, oct = Math.floor(deg / 5); if (R() < 0.9) vibes(root + notes[deg % 5] + 12 * oct + (section === 1 && R() < 0.3 ? 12 : 0), t + (n.at % 1 ? spb * sw : 0), 0.085 + R() * 0.02); }
-    if (section === 3 && inBar === 0 && R() < 0.35) for (let i = 0; i < 4; i++) tone(musicBus, 1500 + R() * 900, t + 0.13 * i, 0.09, 0.012, { to: 2300 + R() * 700, pan: 0.7, wet: 0.7 }); // a bird somewhere
-  }
-
-  function voice(v: Voice, vol: number, pan: number, size = 1) {
-    const t = ctx!.currentTime + 0.01, b = fxBus, k = 1 / Math.max(0.5, Math.min(2, size));
-    if (v === 'roar') { tone(b, 130 * k, t, 1.3, vol, { type: 'sawtooth', to: 62 * k, attack: 0.18, cut: 620, pan, wet: 0.5 }); hiss(b, t, 1.1, vol * 0.5, 380, 1.5, pan, 180); }
-    else if (v === 'growl') { for (let i = 0; i < 9; i++) tone(b, (92 + R() * 12) * k, t + i * 0.055, 0.07, vol * 0.7, { type: 'sawtooth', cut: 480, pan, wet: 0.3 }); }
-    else if (v === 'low') { tone(b, 88 * k, t, 0.9, vol, { type: 'triangle', to: 70 * k, attack: 0.14, pan, wet: 0.5 }); tone(b, 176 * k, t, 0.7, vol * 0.3, { type: 'triangle', to: 138 * k, attack: 0.14, pan }); }
-    else if (v === 'bellow') { tone(b, 240 * k, t, 0.35, vol * 0.5, { type: 'sawtooth', to: 520 * k, attack: 0.05, cut: 1500, pan, wet: 0.6 }); tone(b, 520 * k, t + 0.33, 0.6, vol * 0.45, { type: 'sawtooth', to: 300 * k, attack: 0.02, cut: 1400, pan, wet: 0.6 }); }
-    else if (v === 'bark') for (let i = 0; i < 3; i++) { tone(b, 420, t + i * 0.2, 0.1, vol * 0.5, { type: 'square', to: 260, cut: 1200, pan, wet: 0.4 }); hiss(b, t + i * 0.2, 0.07, vol * 0.3, 900, 1.5, pan); }
-    else if (v === 'honk') for (let i = 0; i < 2; i++) tone(b, 310 + i * 40, t + i * 0.19, 0.13, vol * 0.45, { type: 'square', to: 280, cut: 1300, pan, wet: 0.4 });
-    else if (v === 'chirp') for (let i = 0; i < 4; i++) tone(b, 1300 + R() * 300, t + i * 0.1, 0.06, vol * 0.35, { to: 2100, pan, wet: 0.5 });
-    else if (v === 'whistle') { tone(b, 900, t, 0.5, vol * 0.3, { to: 1500, attack: 0.05, pan, wet: 0.7 }); tone(b, 1500, t + 0.48, 0.5, vol * 0.25, { to: 1050, attack: 0.03, pan, wet: 0.7 }); }
-    else if (v === 'squeal') { tone(b, 700, t, 0.22, vol * 0.3, { type: 'triangle', to: 1400, pan, wet: 0.5 }); tone(b, 1300, t + 0.2, 0.25, vol * 0.3, { type: 'triangle', to: 820, pan, wet: 0.5 }); }
-  }
-
-  const FX: Record<Exclude<Sfx, 'animal'>, (t: number) => void> = {
-    click: t => tone(fxBus, 880, t, 0.05, 0.08, { type: 'triangle' }), open: t => { tone(fxBus, 440, t, 0.09, 0.08, { type: 'triangle' }); tone(fxBus, 660, t + 0.05, 0.1, 0.07, { type: 'triangle' }); }, close: t => { tone(fxBus, 560, t, 0.07, 0.07, { type: 'triangle' }); tone(fxBus, 420, t + 0.04, 0.09, 0.06, { type: 'triangle' }); },
-    place: t => { tone(fxBus, 150, t, 0.16, 0.3, { to: 80 }); hiss(fxBus, t, 0.09, 0.1, 700); }, path: t => { hiss(fxBus, t, 0.09, 0.14, 1600, 0.7); tone(fxBus, 240, t, 0.05, 0.08); }, fence: t => { tone(fxBus, 520, t, 0.05, 0.12, { type: 'square', to: 380, cut: 1800 }); tone(fxBus, 470, t + 0.08, 0.05, 0.1, { type: 'square', to: 340, cut: 1800 }); },
-    plant: t => { hiss(fxBus, t, 0.2, 0.1, 2600, 0.6, 0, 1200); tone(fxBus, 190, t + 0.04, 0.08, 0.12, { to: 130 }); }, demolish: t => { hiss(fxBus, t, 0.35, 0.22, 500, 0.6, 0, 160); tone(fxBus, 110, t, 0.25, 0.25, { to: 50 }); }, deny: t => { tone(fxBus, 196, t, 0.12, 0.12, { type: 'square', cut: 900 }); tone(fxBus, 165, t + 0.1, 0.16, 0.12, { type: 'square', cut: 900 }); },
-    cash: t => { tone(fxBus, 1568, t, 0.12, 0.06); tone(fxBus, 2093, t + 0.06, 0.3, 0.06, { wet: 0.3 }); }, good: t => [0, 4, 9].forEach((n, i) => tone(fxBus, hz(72 + n), t + i * 0.09, 0.35, 0.09, { wet: 0.4 })), bad: t => [0, -3, -8].forEach((n, i) => tone(fxBus, hz(60 + n), t + i * 0.13, 0.35, 0.1, { type: 'triangle', wet: 0.4 })),
-    birth: t => [0, 7, 4, 11, 14].forEach((n, i) => tone(fxBus, hz(76 + n), t + i * 0.08, 0.5, 0.07, { wet: 0.6 })), alarm: t => { for (let i = 0; i < 4; i++) tone(fxBus, i % 2 ? 620 : 780, t + i * 0.2, 0.19, 0.16, { type: 'square', cut: 1700 }); },
-    win: t => [0, 4, 7, 11, 14, 19].forEach((n, i) => tone(fxBus, hz(65 + n), t + i * 0.12, 1.4, 0.1, { wet: 0.6 })), lose: t => [0, -2, -5, -9].forEach((n, i) => tone(fxBus, hz(62 + n), t + i * 0.28, 0.9, 0.12, { type: 'triangle', wet: 0.6 })), unlock: t => [0, 5, 10, 12].forEach((n, i) => tone(fxBus, hz(70 + n), t + i * 0.07, 0.6, 0.08, { wet: 0.5 })),
-  };
-  const setBus = (g: GainNode | undefined, v: number) => { if (ctx && g) g.gain.setTargetAtTime(v, ctx.currentTime, 0.08); };
-
+  let ctx: AudioContext | null = null, d: Desk | null = null, band: Band | null = null, fx: Effects | null = null, musicVol = 0.5, fxVol = 0.7, birdIn = 4, callIn = 6, scan = 0; const heard = new Map<number, number>(); let lastCall = 0;
+  const R = Math.random;                                     // cosmetic only: sound never feeds back into the sim
+  /** Faders as people hear them: halfway sounds about half as loud. */
+  const fader = (v: number) => v ** 1.6 * 1.5, set = (g: GainNode | undefined, v: number) => { if (ctx && g) g.gain.setTargetAtTime(fader(v), ctx.currentTime, 0.08); };
+  const awake = () => !!ctx && ctx.state === 'running';
+  // A page nobody is looking at keeps quiet.
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (ctx) void (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {}); });
   return {
     start() {
-      if (ctx) { void ctx.resume().catch(() => {}); return; }
-      try { ctx = new AudioContext(); } catch { return; }
-      const c = ctx; master = c.createGain(); master.gain.value = 0.9; const comp = c.createDynamicsCompressor(); master.connect(comp); comp.connect(c.destination);
-      musicBus = c.createGain(); fxBus = c.createGain(); musicBus.gain.value = musicVol; fxBus.gain.value = fxVol; musicBus.connect(master); fxBus.connect(master);
-      noise = c.createBuffer(1, c.sampleRate, c.sampleRate); { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = R() * 2 - 1; }
-      const ir = c.createBuffer(2, c.sampleRate * 1.6, c.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < d.length; i++) d[i] = (R() * 2 - 1) * (1 - i / d.length) ** 3.2; }
-      wet = c.createConvolver(); wet.buffer = ir; const wg = c.createGain(); wg.gain.value = 0.32; wet.connect(wg); wg.connect(master); nextBeat = c.currentTime + 0.3; beat = 0; void c.resume().catch(() => {});
+      if (ctx) { if (ctx.state !== 'running') void ctx.resume().catch(() => {}); return; } try { ctx = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
+      d = desk(ctx); d.music.gain.value = fader(musicVol); d.fx.gain.value = fader(fxVol); band = new Band(ctx, d.music, d.wet); fx = new Effects(ctx, d); void ctx.resume().catch(() => {});
     },
-    play(s, o) {
-      if (!ctx || ctx.state !== 'running' || fxVol <= 0) return;
-      if (s === 'animal') { const id = o?.species as SpeciesId | undefined; voice((id && VOICE[id]) || 'none', 0.2, o?.pan ?? 0); } else FX[s](ctx.currentTime + 0.005);
-    },
-    setMusic(v) { musicVol = v; setBus(musicBus, v); }, setEffects(v) { fxVol = v; setBus(fxBus, v); }, music: () => musicVol, effects: () => fxVol,
+    play(s, o) { if (awake() && fxVol > 0) fx!.play1(s, o); },
+    setMusic(v) { musicVol = v; set(d?.music, v); }, setEffects(v) { fxVol = v; set(d?.fx, v); }, music: () => musicVol, effects: () => fxVol,
     update(sim: Sim | null, focus, dt) {
-      if (!ctx || ctx.state !== 'running') return; if (sim) mood = sim.state.rating;
-      if (nextBeat < ctx.currentTime - 1) nextBeat = ctx.currentTime + 0.1; // tab was asleep
-      while (musicVol > 0.001 && nextBeat < ctx.currentTime + 0.2) { playBeat(beat++, nextBeat); nextBeat += 60 / tempo; } if (musicVol <= 0.001) nextBeat = ctx.currentTime + 0.1;
-      callIn -= dt; if (sim && callIn <= 0) { callIn = 4 + R() * 9; const near = sim.state.animals.filter(a => VOICE[a.species] && Math.hypot(a.x - focus.x, a.y - focus.y) < focus.zoom * 0.6); if (near.length) { const a = pickOne(near), d = Math.hypot(a.x - focus.x, a.y - focus.y); voice(VOICE[a.species]!, 0.13 / (1 + d / 8) * Math.min(1, 26 / focus.zoom), Math.max(-0.8, Math.min(0.8, (a.x - a.y - focus.x + focus.y) / focus.zoom))); } }
+      if (!awake()) return; const now = ctx!.currentTime, mood = sim ? moodOf(sim.state) : 'zoo'; band!.play(mood); if (musicVol > 0.001) band!.fill(now + 0.3);
+      if (fxVol <= 0) return; fx!.bed(sim ? mood : 'zoo'); if ((birdIn -= dt) <= 0) { birdIn = mood === 'snow' ? 14 + R() * 20 : 5 + R() * 11; fx!.bird(now + 0.02); }
+      if (!sim) return; const dist = (a: { x: number; y: number }) => Math.hypot(a.x - focus.x, a.y - focus.y), side = (a: { x: number; y: number }) => Math.max(-0.8, Math.min(0.8, (a.x - focus.x + a.y - focus.y) / focus.zoom)), size = (a: { x: number; y: number }) => (0.42 / (1 + dist(a) / 9)) * Math.min(1, 26 / focus.zoom);
+      // Whoever is seen to roar is heard to roar. The others call now and then.
+      if ((scan += dt) > 0.25) { scan = 0; for (const a of sim.state.animals) { if (a.act !== 'roar' || heard.get(a.id) === a.actUntil || dist(a) > focus.zoom * 0.62) continue; heard.set(a.id, a.actUntil); if (now - lastCall < 2.2) continue; lastCall = now; callIn = Math.max(callIn, 5); fx!.call(a.species, now + 0.02, size(a) * 1.5, side(a), focus.zoom > 20); break; } if (heard.size > 400) heard.clear(); }
+      if ((callIn -= dt) <= 0) { callIn = 9 + R() * 14; const near = sim.state.animals.filter(a => dist(a) < focus.zoom * 0.8 && a.act !== 'sleep'); if (near.length) { const a = near[Math.floor(R() * near.length)]; lastCall = now; fx!.call(a.species, now + 0.02, size(a) * 0.8, side(a), true); } }
     },
   };
 }

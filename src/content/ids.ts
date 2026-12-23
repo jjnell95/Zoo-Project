@@ -7,11 +7,12 @@ export const SPECIES_IDS = [
   'gorilla','lemur','okapi','orangutan','tiger','red_panda','giant_panda','snow_leopard','camel',
   'gray_wolf','brown_bear','bison','moose','pronghorn','jaguar','giant_anteater','capybara','flamingo',
   'kangaroo','crocodile','komodo_dragon','giant_tortoise','polar_bear','penguin','peafowl',
+  'gazelle','wildebeest','gemsbok','hyena','meerkat','black_bear','mandrill','chimpanzee','leopard','black_panther','ibex','emperor_penguin',
   // marine
-  'dolphin','beluga','sea_lion','sea_otter','sea_turtle','reef_shark','hammerhead','manta_ray','octopus','sunfish',
+  'dolphin','beluga','sea_lion','sea_otter','sea_turtle','reef_shark','hammerhead','manta_ray','octopus','sunfish','walrus','orca','great_white',
   // prehistoric and lost
   'triceratops','tyrannosaurus','stegosaurus','diplodocus','velociraptor','ankylosaurus','parasaurolophus','elasmosaurus',
-  'mammoth','smilodon','megatherium','thylacine','dodo',
+  'spinosaurus','brachiosaurus','mammoth','woolly_rhino','smilodon','megatherium','thylacine','dodo',
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -20,12 +21,14 @@ export const TERRAIN_IDS = [
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
-export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk'] as const;
+/** The ground shader counts on this order (view-ground.ts, `paving`), so add at the end. For a list to choose from, sort by cost. gravel is the dirt path, terrazzo the patterned tile. */
+export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone'] as const;
 export type PathId = typeof PATH_IDS[number];
 
+/** Plainest first, then by price. steel_mesh is the tall iron bars, stockade the wooden slats, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence. */
 export const BARRIER_IDS = [
-  'split_rail','stockade','chain_link','hedge','bamboo_screen','steel_mesh','stone_wall','glass_wall','moat',
-  'electric','heavy_timber','rampart','tank_glass',
+  'chain_link','split_rail','stockade','hedge','bamboo_screen','steel_mesh','stone_wall','electric','concrete_wall','heavy_timber',
+  'moat','glass_wall','tank_glass','rampart',
 ] as const;
 export type BarrierId = typeof BARRIER_IDS[number];
 
@@ -49,16 +52,18 @@ export const PROP_IDS = [
   // rocks and dead wood
   'boulder','sandstone_slab','basalt_columns','ice_slab','hollow_log','termite_mound',
   // garden, for guests
-  'flower_bed','topiary','clipped_hedge',
+  'flower_bed','flower_bed_red','flower_bed_yellow','flower_bed_purple','clipped_hedge','topiary','elephant_topiary','giraffe_topiary',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
- *  PROP_IDS is what the catalog offers. Saves hold props by name. */
+ *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
+ *  hay_bale is shipping crates now, field_gate a road barrier, orchard_tree a cherry tree, rail_track broken paving, boxcar an old cage, water_tank a
+ *  boarded-up stand, salt_pump the old zoo's sign, salt_heap rubble, dike_post a pier post. */
 export const RELIC_IDS = [
-  'hay_bale','field_gate','orchard_tree','fallen_wall','dead_snag',          // farm and woods
-  'rail_track','boxcar','water_tank','street_tree',                          // railroad and city
-  'salt_pump','salt_heap','dike_post',                                       // salt works
-  'garden_wall','brick_gatepost',                                            // estate
-  'tar_seep','dig_scaffold','survey_stake','hoodoo',                         // digs and badlands
+  'hay_bale','field_gate','rail_track','boxcar','water_tank','salt_pump','salt_heap','cracked_pool',   // an older zoo
+  'fallen_wall','garden_wall','brick_gatepost','dead_snag','orchard_tree',                             // walls and trees
+  'street_tree','town_house',                                                                          // the city
+  'dike_post',                                                                                         // the shore
+  'tar_seep','dig_scaffold','survey_stake','hoodoo','fossil',                                          // digs
 ] as const;
 export type RelicId = typeof RELIC_IDS[number];
 export type PropId = typeof PROP_IDS[number] | RelicId;
@@ -66,16 +71,16 @@ export type PropId = typeof PROP_IDS[number] | RelicId;
 export const BUILDING_IDS = [
   'entrance',
   // food, drink, comfort
-  'snack_kiosk','soda_fountain','ice_cream_cart','cafeteria','restroom','first_aid','gift_shop','balloon_cart',
-  // attractions and teaching
-  'carousel','info_booth','education_pavilion','amphitheater','viewing_blind','overlook_deck',
-  // furniture
-  'bench','bin','lamp','drinking_fountain','sculpture','fountain',
+  'snack_kiosk','soda_fountain','popcorn_cart','ice_cream_cart','cafeteria','restroom','first_aid','picnic_table','gift_shop','balloon_cart',
+  // attractions: walk-in houses, shows, rides, places to look from
+  'insect_house','reptile_house','aviary','primate_house','show_stadium','amphitheater','carousel','education_pavilion','info_booth','viewing_blind','overlook_deck',
+  // furniture and decoration
+  'bench','bin','lamp','drinking_fountain','flag_pole','lion_statue','sculpture','fountain',
   // service
-  'keeper_station','vet_hospital','research_lab','paleo_lab','filtration_plant',
+  'keeper_station','vet_hospital','research_lab','compost','filtration_plant','paleo_lab',
   // inside exhibits: shelter
-  'lean_to','rock_den','heated_house','nest_platform','great_barn',
-  // inside exhibits: enrichment
-  'climbing_frame','puzzle_feeder','mud_wallow','ice_block','hide_box','basking_lamp','salt_lick','scent_post','float_toy','current_jet',
+  'lean_to','rock_den','nest_platform','heated_house','great_barn',
+  // inside exhibits: toys and treats
+  'toy_ball','salt_lick','scent_post','float_toy','hide_box','puzzle_feeder','tire_swing','ice_block','basking_lamp','mud_wallow','climbing_frame','current_jet',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];

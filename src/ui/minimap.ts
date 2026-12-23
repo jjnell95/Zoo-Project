@@ -14,7 +14,7 @@ export class MiniMap {
   el: HTMLCanvasElement; private g: CanvasRenderingContext2D; private plan = document.createElement('canvas'); private key = '';
   private sim: Sim | null = null; private map: { f: Frame; s: number; px: number; py: number } | null = null;
   constructor(private app: App) {
-    this.el = h('canvas', { class: 'minimap', tabindex: '0', role: 'application', 'aria-label': 'Map of the grounds. Click to move the view. Arrow keys move it too.' });
+    this.el = h('canvas', { class: 'minimap', tabindex: '0', role: 'application', 'aria-label': 'Map of your zoo. Click to move the view.' });
     this.g = this.el.getContext('2d')!;
     let held = false;
     const to = (e: PointerEvent) => { const m = this.map; if (!m) return; const r = this.el.getBoundingClientRect(), p = this.unmap(((e.clientX - r.left) / r.width) * this.el.width, ((e.clientY - r.top) / r.height) * this.el.height); if (p) { app.follow(null); app.game.view.focus(p.x, p.y); } };
@@ -33,7 +33,7 @@ export class MiniMap {
   private drawPlan(sim: Sim) {
     const w = sim.state.world, c = this.plan; c.width = w.w * CELL; c.height = w.h * CELL;
     const g = c.getContext('2d')!, img = g.createImageData(c.width, c.height), d = img.data;
-    const ground = TERRAIN_IDS.map(t => rgb(TERRAIN[t].color)), walk = PATH_IDS.map(p => rgb(PATHS[p].color)), dark: [number, number, number] = [43, 27, 51];
+    const ground = TERRAIN_IDS.map(t => rgb(TERRAIN[t].color)), walk = PATH_IDS.map(p => rgb(PATHS[p].color)), dark: [number, number, number] = [84, 52, 24];
     for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
       const i = y * w.w + x, base = w.path[i] ? walk[w.path[i] - 1] : ground[w.terrain[i]], f = w.owned[i] ? 1 : 0.72, trees = sim.d.cover[i] > 0.3 && !w.path[i] ? 0.86 : 1;
       const lift = 1 + (w.heights[y * (w.w + 1) + x] - w.heights[(y + 1) * (w.w + 1) + x + 1]) * 0.09;
@@ -43,7 +43,7 @@ export class MiniMap {
       }
     }
     g.putImageData(img, 0, 0);
-    for (const b of sim.state.buildings) { const def = BUILDINGS[b.def]; if (def.onPath) continue; const [fw, fd] = footprint(def, b.rot); g.fillStyle = def.place === 'grounds' ? '#FFFFFF' : '#94502F'; g.fillRect(b.x * CELL, b.y * CELL, fw * CELL, fd * CELL); }
+    for (const b of sim.state.buildings) { const def = BUILDINGS[b.def]; if (def.onPath) continue; const [fw, fd] = footprint(def, b.rot); g.fillStyle = def.place === 'grounds' ? '#D8432B' : '#94502F'; g.fillRect(b.x * CELL, b.y * CELL, fw * CELL, fd * CELL); }
   }
   draw(sim: Sim) {
     const box = this.el.getBoundingClientRect(); if (!box.width) return;
@@ -52,15 +52,16 @@ export class MiniMap {
     const v = sim.d.versions, key = [v.terrain, v.paths, v.barriers, v.props, v.buildings, sim.state.seed].join(); if (key !== this.key) { this.key = key; this.drawPlan(sim); }
     const f = this.frameOf(sim); if (!f) return;
     const w = sim.state.world, xs = [0, f.ux * w.w, f.vx * w.h, f.ux * w.w + f.vx * w.h], ys = [0, f.uy * w.w, f.vy * w.h, f.uy * w.w + f.vy * w.h];
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 4 * dpr, s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 3 * dpr, s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));
     const px = W / 2 - ((x0 + x1) / 2) * s, py = H / 2 - ((y0 + y1) / 2) * s; this.map = { f, s, px, py };
     const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H);
     g.setTransform(f.ux * s, f.uy * s, f.vx * s, f.vy * s, px, py); g.imageSmoothingEnabled = true; g.drawImage(this.plan, 0, 0, w.w, w.h); g.setTransform(1, 0, 0, 1, 0, 0);
+    { const q = [[0, 0], [w.w, 0], [w.w, w.h], [0, w.h]].map(([x, y]) => [px + (x * f.ux + y * f.vx) * s, py + (x * f.uy + y * f.vy) * s]); g.beginPath(); q.forEach(([a, b], i) => i ? g.lineTo(a, b) : g.moveTo(a, b)); g.closePath(); g.strokeStyle = '#E9D3A1'; g.lineWidth = 2 * dpr; g.lineJoin = 'round'; g.stroke(); }
     const at = (x: number, y: number): [number, number] => [px + (x * f.ux + y * f.vx) * s, py + (x * f.uy + y * f.vy) * s], blob = (x: number, y: number, r: number) => { const [a, b] = at(x, y); g.fillRect(a - r, b - r, 2 * r, 2 * r); };
-    g.fillStyle = 'rgba(43,27,51,.55)'; for (const p of sim.state.guests) blob(p.x, p.y, 0.8 * dpr);
-    for (const a of sim.state.animals) { g.fillStyle = a.escaped || a.sick ? '#F2476A' : '#2B1B33'; blob(a.x, a.y, (a.escaped ? 2.6 : 1.4) * dpr); }
+    g.fillStyle = 'rgba(40,24,10,.6)'; for (const p of sim.state.guests) blob(p.x, p.y, 0.8 * dpr);
+    for (const a of sim.state.animals) { g.fillStyle = a.escaped || a.sick ? '#E8402A' : '#FFD02E'; blob(a.x, a.y, (a.escaped ? 2.6 : 1.4) * dpr); }
     const view = document.documentElement, L = px - f.ox * s, T = py - f.oy * s;
     g.strokeStyle = '#FFFFFF'; g.lineWidth = 2 * dpr; g.strokeRect(L, T, view.clientWidth * s, view.clientHeight * s);
-    g.strokeStyle = '#2B1B33'; g.lineWidth = dpr * 0.75; g.strokeRect(L - 1.4 * dpr, T - 1.4 * dpr, view.clientWidth * s + 2.8 * dpr, view.clientHeight * s + 2.8 * dpr);
+    g.strokeStyle = '#3E2611'; g.lineWidth = dpr * 0.75; g.strokeRect(L - 1.4 * dpr, T - 1.4 * dpr, view.clientWidth * s + 2.8 * dpr, view.clientHeight * s + 2.8 * dpr);
   }
 }

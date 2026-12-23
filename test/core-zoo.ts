@@ -5,8 +5,8 @@ import { box, ok, rect } from './core-util.ts';
 
 /** A small working zoo on an avenue: three yards, food, drink, a restroom, two staff and a line of research. */
 export function smallZoo(o: Partial<SimOptions> = {}): Sim {
-  const s = createSim({ scenario: SANDBOX, zooName: 'Smoke', ...o }), { x, y } = s.state.entrance, w = s.state.world;
-  ok(s, { type: 'path', tiles: box(s, x, y - 20, 1, 13), path: 'gravel' });
+  const s = createSim({ scenario: { ...SANDBOX, setup: undefined }, zooName: 'Smoke', money: 25000, ...o }), { x, y } = s.state.entrance, w = s.state.world;
+  s.apply({ type: 'bulldoze', tiles: box(s, x - 12, y - 20, 26, 20), what: 'props' }); ok(s, { type: 'path', tiles: [...box(s, x, y - 8, 2, 8), ...box(s, x, y - 20, 1, 12)], path: 'gravel' });
   const yard = (px: number, py: number, bw: number, bh: number, t: TerrainId, plants: PropId[], b: BarrierId, species: SpeciesId, m: number, f: number) => {
     ok(s, { type: 'terrain', tiles: box(s, px, py, bw, bh), terrain: t }); ok(s, { type: 'barrier', edges: rect(s, px, py, bw, bh), barrier: b });
     ok(s, { type: 'prop', items: box(s, px, py, bw, bh).filter((_, i) => i % 4 === 1).map((q, i) => ({ def: plants[i % plants.length], x: q % w.w + 0.3, y: Math.floor(q / w.w) + 0.3 })) });

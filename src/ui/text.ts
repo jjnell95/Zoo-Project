@@ -27,68 +27,72 @@ export function join(a: readonly string[], word = 'and'): string { return a.leng
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const monthName = (m: number) => MONTHS[((m % 12) + 12) % 12];
-/** Month index since the calendar began (year * 12 + month) to "April 1962". */
-export const monthYear = (startMonth: number, startYear: number, elapsed: number) => { const t = startMonth + elapsed; return `${monthName(t)} ${startYear + Math.floor(t / 12)}`; };
+/** Games start in Year 1. Saves from before that counted from a real year, and are shown from 1 as well. */
+const yearNo = (startYear: number, on: number) => (startYear > 1900 ? Math.max(1, startYear - 1961) : startYear) + on;
+/** Month index since the zoo opened (startMonth + elapsed) to "April, Year 1". */
+export const monthYear = (startMonth: number, startYear: number, elapsed: number) => { const t = startMonth + elapsed; return `${monthName(t)}, Year ${yearNo(startYear, Math.floor(t / 12))}`; };
+/** The same for the foot of a chart: "Apr, Yr 1". */
+export const monthShort = (startMonth: number, startYear: number, elapsed: number) => { const t = startMonth + elapsed; return `${monthName(t).slice(0, 3)}, Yr ${yearNo(startYear, Math.floor(t / 12))}`; };
 
-/** The day a tick falls on: April 14, 1962, or April 14 when `short`. */
+/** The day a tick falls on: "April 14, Year 1", or "April 14" when `short`. */
 export function dayDate(s: Pick<GameState, 'startMonth' | 'startYear'>, tick: number, short = false): string {
-  const [m, y] = monthYear(s.startMonth, s.startYear, Math.floor(tick / TICKS_PER_MONTH)).split(' '), d = 1 + (Math.floor(tick / TICKS_PER_DAY) % DAYS_PER_MONTH);
+  const [m, y] = monthYear(s.startMonth, s.startYear, Math.floor(tick / TICKS_PER_MONTH)).split(', '), d = 1 + (Math.floor(tick / TICKS_PER_DAY) % DAYS_PER_MONTH);
   return short ? `${m} ${d}` : `${m} ${d}, ${y}`;
 }
 
-/** What the zoo says when the post comes. The envelope on the screen says it better. */
-export const POST_LINE = /^A letter from /;
+/** What the zoo says when an offer or a request comes in. The offer itself is in the same list, with its buttons. */
+export const POST_LINE = /^(A letter|A message|An offer|A request|New message) from /;
 
 export type Mark = 'good' | 'fair' | 'bad';
 export const mark = (n: number): Mark => (n >= 70 ? 'good' : n >= 45 ? 'fair' : 'bad');
 export const scoreWord = (n: number) => n >= 88 ? 'excellent' : n >= 72 ? 'good' : n >= 55 ? 'fair' : n >= 35 ? 'poor' : 'bad';
-export const happyWord = (n: number) => n >= 85 ? 'Thriving' : n >= 68 ? 'Content' : n >= 50 ? 'Getting by' : n >= 35 ? 'Unhappy' : 'Miserable';
-export const composureWord = (n: number) => n >= 80 ? 'At ease' : n >= 65 ? 'Settled' : n >= 55 ? 'Watchful' : n >= 35 ? 'Nervous' : 'Frightened';
-export const ratingWord = (n: number) => n >= 85 ? 'World class' : n >= 70 ? 'Well regarded' : n >= 50 ? 'Respectable' : n >= 30 ? 'Finding its feet' : 'Little known';
-export const boldWord = (n: number) => n >= 0.75 ? 'Fearless' : n >= 0.55 ? 'Bold' : n >= 0.4 ? 'Even-tempered' : n >= 0.22 ? 'Shy' : 'Very shy';
-export const skillWord = (n: number) => n >= 0.85 ? 'Master of the job' : n >= 0.6 ? 'Experienced' : n >= 0.3 ? 'Capable' : n >= 0.1 ? 'Learning' : 'New to it';
-export const inbreedingWord = (f: number) => f <= 0 ? 'Unrelated parents' : f < 0.06 ? 'Distantly related parents' : f < 0.2 ? 'Half siblings or as close' : 'Full siblings or closer';
+export const happyWord = (n: number) => n >= 85 ? 'Very happy' : n >= 68 ? 'Happy' : n >= 50 ? 'Okay' : n >= 35 ? 'Unhappy' : 'Miserable';
 
-export const STATUS: Record<Status, string> = { LC: 'Least concern', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct', DD: 'Too little known', NE: 'Not assessed' };
-export const DIET: Record<Diet, string> = { grazer: 'Grazer', browser: 'Browser', omnivore: 'Omnivore', carnivore: 'Meat-eater', piscivore: 'Fish-eater', insectivore: 'Insect-eater', filter: 'Filter feeder' };
-export const BIOME: Record<Biome, string> = { savanna: 'Savanna', rainforest: 'Rainforest', temperate: 'Temperate wood', prairie: 'Prairie', boreal: 'Northern forest', alpine: 'Mountain', desert: 'Desert', wetland: 'Wetland', polar: 'Polar', coast: 'Coast', reef: 'Reef', mesozoic: 'Deep time', garden: 'Garden' };
-export const TRACK: Record<Track, string> = { husbandry: 'Husbandry', design: 'Design', hospitality: 'Hospitality', marine: 'Marine', deeptime: 'Deep time' };
+export const ratingWord = (n: number) => n >= 85 ? 'World famous' : n >= 70 ? 'A great zoo' : n >= 50 ? 'A good zoo' : n >= 30 ? 'Off to a start' : 'Hardly anybody knows it yet';
+export const boldWord = (n: number) => n >= 0.75 ? 'Fearless' : n >= 0.55 ? 'Bold' : n >= 0.4 ? 'Easygoing' : n >= 0.22 ? 'Shy' : 'Very shy';
+export const skillWord = (n: number) => n >= 0.85 ? 'Expert' : n >= 0.6 ? 'Experienced' : n >= 0.3 ? 'Good at it' : n >= 0.1 ? 'Learning' : 'Brand new';
+export const inbreedingWord = (f: number) => f <= 0 ? 'The parents are not related' : f < 0.06 ? 'The parents are distant relatives' : f < 0.2 ? 'The parents are close relatives' : 'The parents are brother and sister, or as close as that';
+
+export const STATUS: Record<Status, string> = { LC: 'Doing fine', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct', DD: 'Too little is known', NE: 'Not yet studied' };
+export const DIET: Record<Diet, string> = { grazer: 'Grass', browser: 'Leaves', omnivore: 'A bit of everything', carnivore: 'Meat', piscivore: 'Fish', insectivore: 'Insects', filter: 'Tiny shrimp and plankton' };
+export const BIOME: Record<Biome, string> = { savanna: 'Savanna', rainforest: 'Rainforest', temperate: 'Forest', prairie: 'Grassland', boreal: 'Northern forest', alpine: 'Mountains', desert: 'Desert', wetland: 'Wetland', polar: 'Polar', coast: 'Coast', reef: 'Coral reef', mesozoic: 'Prehistoric', garden: 'Garden' };
+export const TRACK: Record<Track, string> = { husbandry: 'Animals', design: 'Exhibits', hospitality: 'Guests', marine: 'Ocean', deeptime: 'Dinosaurs' };
 export const ROLE: Record<StaffRole, { name: string; blurb: string; does: string }> = {
-  keeper: { name: 'Keeper', blurb: 'Feeds the animals and cleans the yards. Nothing works without one.', does: 'Feeds and cleans land exhibits' },
-  aquarist: { name: 'Aquarist', blurb: 'A keeper in waders. Feeds the tanks and keeps the water clear.', does: 'Feeds tanks and minds the water' },
-  vet: { name: 'Veterinarian', blurb: 'Treats the sick, and brings back what gets out.', does: 'Heals, sedates and returns animals' },
-  groundskeeper: { name: 'Groundskeeper', blurb: 'Sweeps, empties bins and mends fences before they matter.', does: 'Sweeps, empties bins, repairs fences' },
-  educator: { name: 'Educator', blurb: 'Talks at busy exhibits. People learn, stay longer and give.', does: 'Gives talks where the crowds are' },
+  keeper: { name: 'Zookeeper', blurb: 'Feeds the animals and cleans their exhibits. Every zoo needs one.', does: 'Feeds animals, cleans exhibits' },
+  aquarist: { name: 'Marine specialist', blurb: 'A zookeeper for the tanks. Feeds ocean animals and keeps the water clear.', does: 'Feeds ocean animals, cleans the water' },
+  vet: { name: 'Veterinarian', blurb: 'Heals sick animals, and catches the ones that get out.', does: 'Heals sick animals, catches escapes' },
+  groundskeeper: { name: 'Maintenance worker', blurb: 'Sweeps up trash, empties the cans and fixes fences.', does: 'Sweeps, empties trash, fixes fences' },
+  educator: { name: 'Tour guide', blurb: 'Gives talks at busy exhibits. Guests learn more, smile more and donate more.', does: 'Gives talks at busy exhibits' },
 };
-export const SEASON = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Autumn' } as const;
+export const SEASON = { winter: 'Winter', spring: 'Spring', summer: 'Summer', autumn: 'Fall' } as const;
 export const CLIMATE = { temperate: 'Temperate', continental: 'Continental', arid: 'Arid', tropical: 'Tropical', coastal: 'Coastal' } as const;
-export const LEDGER: Record<LedgerKey, string> = { admissions: 'Admissions', food: 'Food and drink', shops: 'Shops', rides: 'Rides', donations: 'Donations', grants: 'Grants', transfers: 'Animal transfers', refunds: 'Refunds', construction: 'Construction', animals: 'Animals bought', wages: 'Wages', feed: 'Feed', upkeep: 'Upkeep', research: 'Research', expeditions: 'Expeditions', interest: 'Loan interest', marketing: 'Advertising', land: 'Land', loan: 'Bank loan' };
+export const LEDGER: Record<LedgerKey, string> = { admissions: 'Admission', food: 'Food and drinks', shops: 'Gift shops', rides: 'Rides and shows', donations: 'Donations', grants: 'Prizes and grants', transfers: 'Animals sent to zoos', refunds: 'Refunds', construction: 'Building', animals: 'Animals adopted', wages: 'Staff wages', feed: 'Animal food', upkeep: 'Upkeep', research: 'Research', expeditions: 'Dinosaur digs', interest: 'Loan interest', marketing: 'Advertising', land: 'Land', loan: 'Bank loan' };
 export const LEDGER_ORDER: LedgerKey[] = ['admissions', 'food', 'shops', 'rides', 'donations', 'grants', 'transfers', 'refunds', 'wages', 'feed', 'upkeep', 'research', 'marketing', 'expeditions', 'interest', 'construction', 'animals', 'land', 'loan'];
 /** `ramp` repeats the colors the renderer lays on the ground, low to high. `ends` names what they mean. */
 export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: string[]; ends?: [string, string] }> = {
-  none: { name: 'No overlay', blurb: 'Just the zoo.' },
-  exposure: { name: 'Exposure', blurb: 'How hard the crowd presses on an animal standing there.', ramp: ['#0B6E72', '#5FB4B2', '#F4E3C1', '#F58E8C', '#F2476A'], ends: ['Private', 'Mobbed'] },
-  cover: { name: 'Cover', blurb: 'How well each tile hides an animal.', ramp: ['#F1EDE4', '#A9C68A', '#3D6B3C'], ends: ['Bare', 'Hidden'] },
-  quality: { name: 'Exhibit quality', blurb: 'How well each yard suits the animals in it.', ramp: ['#F2476A', '#F2A65A', '#E9D43A', '#7FB069', '#0B6E72'], ends: ['Poor', 'Good'] },
-  litter: { name: 'Litter', blurb: 'Where the wrappers land.', ramp: ['#E9D43A', '#E08A3A', '#8E3B2E'], ends: ['A little', 'Filthy'] },
-  scenery: { name: 'Scenery', blurb: 'What visitors enjoy walking past.', ramp: ['#F1EDE4', '#E9D43A', '#0B6E72'], ends: ['Dull', 'Handsome'] },
-  barriers: { name: 'Fence condition', blurb: 'Which fences need mending.', ramp: ['#F2476A', '#E9D43A', '#0B6E72'], ends: ['Failing', 'Sound'] },
+  none: { name: 'Plain view', blurb: 'Just the zoo.' },
+  quality: { name: 'Happy exhibits', blurb: 'How well each exhibit suits its animals.', ramp: ['#E8432E', '#F2A65A', '#F7C531', '#7FB069', '#1C7F96'], ends: ['Poor', 'Great'] },
+  litter: { name: 'Trash', blurb: 'Where trash is piling up.', ramp: ['#F7C531', '#E08A3A', '#8E3B2E'], ends: ['A little', 'A lot'] },
+  scenery: { name: 'Pretty places', blurb: 'What guests enjoy walking past.', ramp: ['#F1EDE4', '#E9D43A', '#0B6E72'], ends: ['Plain', 'Pretty'] },
+  barriers: { name: 'Fence repairs', blurb: 'Which fences need fixing.', ramp: ['#E8432E', '#F7C531', '#1C7F96'], ends: ['Broken', 'Like new'] },
+  cover: { name: 'Hiding places', blurb: 'Where a shy animal can get out of sight.', ramp: ['#F1EDE4', '#A9C68A', '#3D6B3C'], ends: ['Open', 'Hidden'] },
+  exposure: { name: 'Crowds', blurb: 'Where shy animals feel the guests are too close.', ramp: ['#1C7F96', '#5FB4B2', '#F4E3C1', '#F58E8C', '#E8432E'], ends: ['Quiet', 'Crowded'] },
 };
-export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Three times speed' }, { v: 8, name: 'Eight times speed' }];
+export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Fast' }, { v: 8, name: 'Very fast' }];
 
-const ACT: Record<AnimalAct, string> = { idle: 'Standing about', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Asleep', hide: 'Hiding from the crowd', pace: 'Pacing the fence', swim: 'Swimming', play: 'Playing', social: 'Keeping company', sit: 'Resting', enrich: 'Busy with a toy', show: 'Performing', court: 'Courting' };
+const ACT: Record<AnimalAct, string> = { idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
 export const actWord = (a: AnimalAct) => ACT[a];
-const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Taking food around', clean: 'Cleaning a yard', heal: 'Treating an animal', repair: 'Mending a fence', sweep: 'Sweeping up', empty: 'Emptying a bin', talk: 'Giving a talk', capture: 'Going after a loose animal', filter: 'Seeing to the water', patrol: 'Walking the rounds' };
+const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];
-export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'On the move', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Wandering', flee: 'Running for the gate', leave: 'Heading home' };
-export const guestCount = (n: number) => n === 1 ? 'A visitor on their own' : n === 2 ? 'A party of two' : `A party of ${['three', 'four', 'five'][n - 3] ?? n}`;
+export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'Walking', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Looking around', flee: 'Running away', leave: 'Going home' };
+export const guestCount = (n: number) => n === 1 ? 'One guest' : `Group of ${['two', 'three', 'four', 'five'][n - 2] ?? n}`;
 
 export const level = (n: number, words: readonly [string, string, string, string]) => words[n >= 0.75 ? 3 : n >= 0.45 ? 2 : n >= 0.15 ? 1 : 0];
-export const viewWords = (v: number) => level(v, ['no view through it', 'glimpses through it', 'a partial view', 'a clear view']);
-export const exposeWords = (v: number) => v >= 0.85 ? 'the animal feels all of the crowd' : v >= 0.6 ? 'the animal feels most of the crowd' : v >= 0.4 ? 'takes the edge off the crowd' : v >= 0.15 ? 'the animal barely feels the crowd' : 'the animal feels nobody';
-export const strengthWords = (s: number) => s >= 95 ? 'holds anything' : s >= 80 ? 'holds heavy animals' : s >= 60 ? 'holds big cats and apes' : s >= 40 ? 'holds medium animals' : 'holds calm grazers';
+export const viewWords = (v: number) => level(v, ['guests cannot see through', 'hard to see through', 'fairly easy to see through', 'easy to see through']);
+
+export const strengthWords = (s: number) => s >= 95 ? 'Holds anything' : s >= 80 ? 'Holds elephants and rhinos' : s >= 60 ? 'Holds big cats and apes' : s >= 40 ? 'Holds medium animals' : 'Holds calm animals only';
 export const months = (n: number) => plural(n, 'month');
-export const roleWord: Record<BuildingRole, string> = { house: 'Animal house', show: 'Show', entrance: 'Entrance', food: 'Food', drink: 'Drink', restroom: 'Comfort', firstaid: 'Comfort', shop: 'Shop', ride: 'Ride', teach: 'Teaching', view: 'Viewing', rest: 'Seating', bin: 'Litter', light: 'Lighting', decor: 'Scenery', staff: 'Service', vet: 'Service', research: 'Service', paleo: 'Service', filter: 'Service', shelter: 'Shelter', enrich: 'Enrichment' };
+export const roleWord: Record<BuildingRole, string> = { house: 'Animal house', show: 'Show', entrance: 'Entrance', food: 'Food', drink: 'Drinks', restroom: 'Restroom', firstaid: 'First aid', shop: 'Shop', ride: 'Ride', teach: 'Learning', view: 'Viewing', rest: 'Seating', bin: 'Trash can', light: 'Light', decor: 'Scenery', staff: 'Staff building', vet: 'Staff building', research: 'Staff building', paleo: 'Staff building', filter: 'Staff building', shelter: 'Shelter', enrich: 'Toy' };
 export const FACING: Record<Rot, string> = { 0: 'south', 1: 'west', 2: 'north', 3: 'east' };
 
 /** Real time ago, for saves. */

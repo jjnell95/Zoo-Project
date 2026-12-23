@@ -1,5 +1,5 @@
-// The promise of the game, measured: an animal on show from every side is miserable, one nobody can find is no use to anyone, and
-// the answer in between beats both. Then the rules that carry that from the rail to the gate.
+// The promise of the game, measured: the right habitat makes an animal happy, whoever is watching and from however many sides. A few shy ones
+// want some privacy as well. Then the rules that carry that from the fence to the gate.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { SPECIES } from '../src/content/index.ts';
 import type { Sim, SpeciesId } from '../src/core/types.ts';
@@ -7,53 +7,56 @@ import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/core/types.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { arrivalRate, demand, fairPrice, lookOf } from '../src/sim/economy.ts';
 import { homeFor } from '../src/sim/staff-jobs.ts';
+import { idealLeaf } from '../src/sim/suitability.ts';
 import { type Plan, type Year, years } from './bots-yard.ts';
-import { box, fence, land, ok } from './core-util.ts';
+import { body, box, fence, land, ok } from './core-util.ts';
+import { sightings } from '../src/sim/exposure.ts';
 import { field, herd, hire, must, pave, smallZoo, yard } from './fixture-people.ts';
 
 const says = (y: Year) => `happiness ${y.happiness.toFixed(0)}, composure ${y.composure.toFixed(0)}, mood ${y.mood.toFixed(0)}, rating ${y.rating.toFixed(1)}, visitors ${y.visitors.toFixed(0)}, cash ${y.cash.toFixed(0)}`;
 const run = (s: Sim, n: number, each?: () => void) => { for (let i = 0; i < n; i++) { s.step(); each?.(); } };
 
-test('with the same animals and money, a yard seen from one side beats a ringed paddock and a thicket in every way', () => {
-  for (const [species, n, cover] of [['zebra', 4, 0.2], ['gray_wolf', 5, 0.25], ['giraffe', 3, 0.15]] as const) {
-    const third = years({ species, n, sides: 1, cover, setback: 1 }), bare = years({ species, n, sides: 4, cover: 0 }), hidden = years({ species, n, sides: 1, cover: 0.65, setback: 1 }), all = `${species}\nthird answer: ${says(third)}\nringed: ${says(bare)}\nhidden: ${says(hidden)}`;
-    assert.ok(third.happiness > bare.happiness + 8 && third.mood > bare.mood + 3 && third.rating > bare.rating + 4 && third.cash > bare.cash + 300, all);
-    // A thicket is no hardship for the animal. It is everybody else who loses by it.
-    assert.ok(third.happiness > hidden.happiness - 4 && third.mood > hidden.mood + 2 && third.rating > hidden.rating + 0.5 && third.cash > hidden.cash + 600, all);
-    // The other two are worse, not hopeless: neither a year's losses nor misery ends the game.
-    assert.ok(bare.happiness > 50 && bare.cash > third.cash - 3500 && hidden.cash > third.cash - 4000, all);
+test('an ordinary animal in the right habitat is happy with paths on every side of it, and on a bare lawn it is not', () => {
+  for (const [species, n] of [['lion', 2], ['zebra', 3], ['elephant', 3], ['giraffe', 2], ['hippo', 2], ['camel', 2]] as const) {
+    const home = years({ species, n, sides: 4 }, 1), lawn = years({ species, n, sides: 4, lawn: true }, 1), all = `${species}\nhabitat: ${says(home)}\nlawn: ${says(lawn)}`;
+    assert.ok(home.happiness >= 75, all); assert.ok(home.composure > 80, all);
+    assert.ok(home.happiness > lawn.happiness + 12, all); assert.ok(home.mood > lawn.mood - 4 && home.rating > lawn.rating + 2, all);
   }
 });
-test('a bold animal does not mind the ring, and a shy one needs a blind before anybody gets a look at it', () => {
-  const bold = (sides: 1 | 4) => years({ species: 'capybara', n: 5, sides, cover: 0.15 }), one = bold(1), four = bold(4);
-  assert.ok(four.happiness > one.happiness - 4 && four.mood > one.mood - 3, `${says(one)}\n${says(four)}`);
-  const shy = (o: Partial<Plan>) => years({ species: 'okapi', n: 1, sides: 1, cover: 0.3, setback: 1, ...o }), rail = shy({}), blind = shy({ blind: true });
-  assert.ok(blind.composure > rail.composure + 5 && blind.look > rail.look * 1.3 && blind.visitors > rail.visitors * 1.1, `rail: ${says(rail)}\nblind: ${says(blind)}`);
+test('only shy animals pay for being watched from all sides, and hedges or a viewing hut put it right', () => {
+  const okapi = (o: Partial<Plan>) => years({ species: 'okapi', n: 1, sides: 1, ...o }), ringed = okapi({ sides: 4 }), rail = okapi({ setback: 1 }), hut = okapi({ setback: 1, blind: true }), all = [ringed, rail, hut].map(says).join('\n');
+  assert.ok(ringed.composure < 65 && rail.composure > ringed.composure + 12 && rail.happiness > ringed.happiness + 2, all); assert.ok(hut.composure > rail.composure + 3 && hut.look > rail.look, all);
+  const wolf = (sides: 1 | 4) => years({ species: 'gray_wolf', n: 4, sides }), one = wolf(1), four = wolf(4); assert.ok(four.happiness > one.happiness - 4 && four.visitors > one.visitors * 0.85, `${says(one)}\n${says(four)}`);
 });
 // A minute and a half, so only on request: CURVES=1 npm test -- rules
 test('the whole table', { skip: !process.env.CURVES }, () => {
-  for (const [species, n] of [['okapi', 1], ['gray_wolf', 5], ['zebra', 4], ['capybara', 5]] as [SpeciesId, number][]) {
-    console.log(`${species} x${n}, flight distance ${SPECIES[species].flight}: happiness/composure/mood/rating/visitors a month/cash over the year, at cover 0, 0.15, 0.3, 0.45, 0.6`);
-    for (const [sides, setback] of [[1, 1], [1, 0], [2, 0], [3, 0], [4, 0]] as const) console.log(`  ${sides} side${sides > 1 ? 's' : ''}${setback ? ', set back' : ''}: ${[0, 0.15, 0.3, 0.45, 0.6].map(cover => { const y = years({ species, n, sides, cover, setback }); return [y.happiness, y.composure, y.mood, y.rating, y.visitors, y.cash].map(v => v.toFixed(0)).join('/'); }).join('  ')}`);
+  for (const [species, n] of [['okapi', 1], ['gray_wolf', 4], ['zebra', 4], ['lion', 2]] as [SpeciesId, number][]) {
+    console.log(`${species} x${n}: happiness/calm/mood/rating/guests a month/cash over the year, on a lawn, then with greenery at 0, half, 1, 2 and 4 times what it likes`);
+    for (const [sides, setback] of [[1, 1], [1, 0], [2, 0], [4, 0]] as const) console.log(`  ${sides} side${sides > 1 ? 's' : ''}${setback ? ', set back' : ''}: ${[null, 0, 0.5, 1, 2, 4].map(k => { const y = years({ species, n, sides, setback, lawn: k === null, cover: (k ?? 0) * idealLeaf(SPECIES[species]) }); return [y.happiness, y.composure, y.mood, y.rating, y.visitors, y.cash].map(v => v.toFixed(0)).join('/'); }).join('  ')}`);
   }
 });
 
 test('attendance follows what people can walk to and see', () => {
   const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 14, 1, 14); const e = yard(s, x + 2, y - 14, 9, 7, 'split_rail', 'savanna'); herd(s, 'zebra', x + 5, y - 11, 4); run(s, 2 * TICKS_PER_DAY);
-  const full = demand(s).show; e.look = 10; const hidden = demand(s).show; assert.ok(hidden < full * 0.75, `${hidden} against ${full}`); e.look = 80; assert.equal(demand(s).show, full);
+  const full = demand(s).show; e.look = 10; const hidden = demand(s).show; assert.ok(hidden < full * 0.95 && hidden > full * 0.7, `${hidden} against ${full}`); e.look = 80; assert.equal(demand(s).show, full);
   // A gap in the walk: the rail is still there, but nobody can get to it.
   must(s, { type: 'path', tiles: box(s, x, y - 4, 1, 2), path: null }); assert.ok(demand(s).show < full / 2); assert.ok(arrivalRate(s) < 1.5);
 });
 test('frightened animals make a poor show, and people say so', () => {
   const s = smallZoo({ staff: false }), e = s.state.exhibits.find(q => s.d.animalsIn(q.id).some(a => a.species === 'zebra'))!, calm = (v: number) => run(s, 1200, () => { for (const a of s.d.animalsIn(e.id)) a.composure = v; });
   calm(95); const good = lookOf(e); calm(36); assert.ok(lookOf(e) < good * 0.6, `${lookOf(e)} against ${good}`);
-  assert.ok(Object.values(s.state.opinions!).some(o => /zebras looked frightened/.test(o.text)));
+  assert.ok(Object.values(s.state.opinions!).some(o => /zebras looked scared/.test(o.text)));
 });
-test('the player hears about a yard nobody can see into, and why', () => {
-  const told = (composure: number) => { const s = smallZoo(), e = s.state.exhibits[0]; run(s, 2 * TICKS_PER_MONTH, () => { e.look = 6; for (const a of s.d.animalsIn(e.id)) a.composure = composure; }); return s.state.messages.filter(m => m.ref?.id === e.id && /saw next to nothing/.test(m.text)).map(m => m.text); };
-  const calm = told(95), scared = told(20); assert.equal(calm.length, 1); assert.match(calm[0], /Thin the planting/); assert.equal(scared.length, 1); assert.match(scared[0], /too frightened to be seen\. \S/);
+test('the player hears about an exhibit nobody can see into, and is told what is really in the way', () => {
+  const told = (composure: number, change: (s: Sim, e: Sim['state']['exhibits'][number]) => void = () => {}) => { const s = smallZoo(), e = s.state.exhibits[0]; change(s, e); run(s, 2 * TICKS_PER_MONTH, () => { e.look = 6; for (const a of s.d.animalsIn(e.id)) a.composure = composure; }); return s.state.messages.filter(m => m.ref?.id === e.id && /can hardly see the/.test(m.text)).map(m => m.text); };
+  const calm = told(95), scared = told(20); assert.equal(calm.length, 1); assert.equal(scared.length, 1); assert.doesNotMatch(calm[0], /plants/, 'there are none');
+  const hedge = told(95, (s, e) => { const w = s.state.world, rim = e.tiles.filter(t => [1, -1, w.w, -w.w].some(d => s.d.exhibitAt[t + d] !== e.id)); for (let k = 0; k < 2; k++) s.apply({ type: 'prop', items: rim.map(t => ({ def: 'spruce', x: t % w.w + 0.3 + 0.4 * k, y: Math.floor(t / w.w) + 0.5 })) }); }); assert.match(hedge.join(), /Clear some plants/);
 });
-test('visitors get to the far end of the zoo, not only the first two yards', () => {
+test('a large animal can be made out from farther off than a small one', () => {
+  const s = land(), w = s.state.world, x = 10, y = 20, best = (id: SpeciesId, d: number) => { const a = body(s, id, x + d, y); s.state.tick++; const c = sightings(s, x, y).find(o => o.animal === a)?.clarity ?? 0; s.state.animals.splice(s.state.animals.indexOf(a), 1); return c; };
+  s.apply({ type: 'bulldoze', tiles: box(s, x - 1, y - 2, 20, 5), what: 'props' }); assert.ok(w.w > 30); assert.equal(best('meerkat', 8), 0); assert.ok(best('meerkat', 5) > 0.3); assert.ok(best('elephant', 8) > 0.2 && best('triceratops', 10) > 0.2); assert.equal(best('tyrannosaurus', 13), 0);
+});
+test('guests get to the far end of the zoo, not only the first two exhibits', () => {
   const s = field({ size: [48, 64] }), { x, y } = s.state.entrance; pave(s, x, y - 50, 2, 50);
   const kinds = ['zebra', 'kangaroo', 'ostrich', 'capybara', 'camel', 'peafowl', 'lion', 'giraffe'] as const, all = kinds.map((id, i) => { const ex = i % 2 ? x + 3 : x - 11, ey = y - 14 - Math.floor(i / 2) * 11, e = yard(s, ex, ey, 9, 7, 'moat'); herd(s, id, ex + 4, ey + 3, 3); return e; });
   for (let i = 0; i < 3; i++) hire(s, 'keeper'); s.state.rating = 60; run(s, 3 * TICKS_PER_MONTH);
@@ -77,6 +80,6 @@ test('a cloudy tank is one piece of news until it has been clear again', () => {
   e.waterQuality = 90; run(s, TICKS_PER_DAY); e.waterQuality = 50; run(s, TICKS_PER_DAY); assert.equal(told(), 2);
 });
 test('the player hears when the gate price has fallen behind the zoo', () => {
-  const tip = (share: number) => { const s = smallZoo({ staff: false }); for (let m = 0; m < 3; m++) { s.state.admission = fairPrice(s) * share; run(s, TICKS_PER_MONTH); } return s.state.messages.some(m => /most would think \$\d/.test(m.text)); };
+  const tip = (share: number) => { const s = smallZoo({ staff: false }); for (let m = 0; m < 3; m++) { s.state.admission = fairPrice(s) * share; run(s, TICKS_PER_MONTH); } return s.state.messages.some(m => /Guests would happily pay \$\d/.test(m.text)); };
   assert.ok(tip(0.6)); assert.equal(tip(1), false);
 });

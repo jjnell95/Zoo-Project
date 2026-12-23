@@ -1,4 +1,4 @@
-// The recently lost: four big beasts of the Ice Age and after, and one pigeon. Drawn in metres.
+// The recently lost: five big beasts of the Ice Age and after, and one pigeon. Drawn in metres.
 import type { SpeciesId } from '../core/types.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { bands, blot, scatter, shade, stripe, type Shape, type Slice, type V2, type V3 } from './animals-rig.ts';
@@ -40,7 +40,7 @@ const mammoth: RigSpec = {
       const k = tusk; for (const z of [1, -1]) s.tube(k < 0.2 ? [[1.72, 1.8, 0.2 * z], [1.86, 1.66, 0.24 * z]] : [[1.68, 1.86, 0.2 * z], [1.68 + 0.34 * k, 1.86 - 0.58 * k, (0.2 + 0.32 * k) * z], [1.68 + 0.86 * k, 1.86 - 0.96 * k, (0.2 + 0.5 * k) * z], [1.68 + 1.36 * k, 1.86 - 0.86 * k, (0.2 + 0.42 * k) * z], [1.68 + 1.62 * k, 1.86 - 0.42 * k, (0.2 + 0.16 * k) * z], [1.68 + 1.55 * k, 1.86 - 0.02 * k, (0.2 - 0.06 * k) * z]], k < 0.2 ? [0.05, 0.01] : [0.11, 0.105, 0.095, 0.08, 0.055, 0.006], IVORY, 6);
       s.gaze(1.62, 2.5, 0.05);
     }, { tag: calf ? 'calf' : b.v.male ? 'bull' : 'cow' });
-    b.pair('ear', 'head', [1.12, 2.68, 0.48], s => s.plate([[0.02, 0.2], [-0.2, 0.24], [-0.38, 0.08], [-0.36, -0.2], [-0.16, -0.42], [0, -0.22]], [1.12, 2.68, 0.5], [0.82, 0, -0.57], [0, 1, 0.05], '#9A6A4C', { back: SHAG_D, thick: 0.03, bow: 0.1 }), { chiral: true });       // small, against the frost
+    b.pair('ear', 'head', [1.12, 2.68, 0.48], s => s.plate([[0.02, 0.2], [-0.2, 0.24], [-0.38, 0.08], [-0.36, -0.2], [-0.16, -0.42], [0, -0.22]], [1.12, 2.68, 0.5], [0.82, 0, -0.57], [0, 1, 0.05], '#9A6A4C', { back: SHAG_D, thick: 0.03, bow: 0.1, round: true }), { chiral: true });       // small, against the frost
     b.part('trunk', 'head', [1.76, 2.3, 0], s => s.limb([[1.68, 2.52, 0.33, 0.28], [1.88, 2.05, 0.25, 0.21], [1.97, 1.62, 0.18, 0.16]], bands('#8A5A3C', SHAG), { seg: 7 }));
     b.part('trunk2', 'trunk', [1.96, 1.66, 0], s => s.limb([[1.95, 1.72, 0.18, 0.16], [2.02, 1.32, 0.14, 0.125], [2.04, 0.98, 0.115, 0.1]], bands(SHAG, SHAG_D), { seg: 7 }));
     b.part('trunk3', 'trunk2', [2.04, 1.01, 0], s => s.limb([[2.04, 1.06, 0.115, 0.1], [2.06, 0.7, 0.09, 0.08], [2.18, 0.42, 0.08, 0.075]], bands(SHAG_D, '#6B4534'), { seg: 7 }));
@@ -49,6 +49,36 @@ const mammoth: RigSpec = {
     hoofLeg(b, 'front', { x: 0.7, y: 1.7, k: 0.8, z: 0.44, top: 0.42, wide: 0.3, arm: 0.3, bone: 0.21, hoof: 0.26, foot: 0, up: bands(SHAG, SHAG, SHAG_D), low, seg: 7 });
     hoofLeg(b, 'hind', { x: -1.05, y: 1.55, k: 0.72, z: 0.44, top: 0.46, wide: 0.31, arm: 0.31, bone: 0.2, hoof: 0.25, back: -0.06, foot: -0.08, bend: -1, up: bands(SHAG, SHAG, SHAG_D), low, seg: 7 });
     b.muzzle = [1.78, 1.4];
+  },
+};
+
+/* ---- woolly rhinoceros: a hump, a long coat and a horn like a sword ---- */
+const UMB = '#8A5A3A', UMB_D = '#5B3925', UMB_L = '#AD7B50';
+const woolly_rhino: RigSpec = {
+  size: 0.92, len: 3.6, young: 0.36, female: 0.95,
+  plan: { sleep: ['sternal', 'side'], walkNeck: -0.02, runNeck: 0.1, headDown: -0.05, stride: 1.15, shy: 0.15, run: 'gallop', tail: 'still', tailRun: 1.1, heave: 0.03 },
+  build(b) {
+    const calf = b.v.young, k = calf ? 0.15 : b.v.male ? 1 : 0.86, coat = shade(UMB_L, UMB, UMB_D, 34, 130), tag = calf ? 'calf' : '';
+    b.part('torso', null, [-0.15, 1.1, 0], s => {
+      const trunk: Slice[] = [[-1.5, 1.2, 0.86, 0.12], [-1.36, 1.48, 0.62, 0.4], [-0.95, 1.63, 0.48, 0.55], [-0.35, 1.6, 0.4, 0.62], [0.22, 1.74, 0.4, 0.61], [0.62, 1.98, 0.44, 0.55], [0.96, 1.86, 0.54, 0.43], [1.18, 1.5, 0.74, 0.22]];
+      s.hull(trunk, coat, { seg: 9 });
+      for (const [y, l, c, d, x1] of [[0.62, 0.36, UMB_D, '#4A2E1F', 1], [0.95, 0.4, UMB, UMB_D, 0.96], [1.28, 0.36, UMB_L, UMB, 0.86]] as [number, number, string, string, number][]) for (let i = 0; i < 9; i++) { const x = -1.3 + (i / 8) * (x1 + 1.3); for (const z of [1, -1]) s.lock([x, y, (girth(trunk, x, y) - 0.03) * z], [x - 0.12, y - l * (0.85 + 0.25 * (i % 2)), (girth(trunk, x, y) + 0.03) * z], 0.34, [0, 0.25, z], i % 3 ? c : d, d); }
+      if (!calf) for (let i = 0; i < 5; i++) for (const z of [0.08, -0.08]) s.lock([0.92 - i * 0.2, 1.9 - Math.abs(i - 1.4) * 0.05, z], [0.62 - i * 0.2, 1.8 - Math.abs(i - 0.6) * 0.07, z * 3], 0.28, [0, 1, z * 4], i % 2 ? UMB_L : '#C08E60', UMB);
+    }, { tag });
+    b.part('neck', 'torso', [0.84, 1.24, 0], s => { s.limb([[0.8, 1.26, 0.48, 0.38], [1.12, 1.32, 0.44, 0.32], [1.36, 1.2, 0.33, 0.25]], coat, { seg: 8 }); for (const z of [1, -1]) for (const [x, y] of [[1.0, 1.35], [1.2, 1.2], [0.95, 1.05], [1.15, 0.98]]) s.lock([x, y, 0.3 * z], [x - 0.12, y - 0.34, 0.34 * z], 0.28, [0, 0.2, z], UMB, UMB_D); }, { tag });
+    b.part('head', 'neck', [1.28, 1.24, 0], s => {
+      s.limb([[1.16, 1.36, 0.21, 0.2], [1.4, 1.18, 0.28, 0.225], [1.72, 0.92, 0.19, 0.165], [1.98, 0.71, 0.165, 0.15], [2.1, 0.6, 0.12, 0.13]], (a, i) => (i > 2 ? '#6B4A38' : a < 40 ? UMB_L : a > 126 ? UMB_D : UMB), { seg: 8 });
+      // Sideways flat, like a blade, and worn pale along the front where it met the snow.
+      s.limb([[1.95, 0.84, 0.15, 0.075], [2.12 + 0.06 * k, 0.84 + 0.3 * k, 0.1, 0.045], [2.2 + 0.1 * k, 0.84 + 0.66 * k, 0.062, 0.03], [2.12 + 0.1 * k, 0.84 + 1.02 * k, 0.005, 0.005]], a => (a > 120 ? '#A08D74' : '#5A4C42'), { seg: 6, caps: 'none' });
+      s.limb([[1.66, 1.06, 0.1, 0.07], [1.74, 1.06 + 0.2 * k, 0.05, 0.036], [1.75, 1.06 + 0.36 * k, 0.004, 0.004]], '#5A4C42', { seg: 6, caps: 'none' });
+      for (const z of [1, -1]) for (const [x, y] of [[1.42, 0.98], [1.58, 0.86]]) s.lock([x, y, 0.13 * z], [x - 0.04, y - 0.22, 0.12 * z], 0.17, [0, -0.1, z], UMB_D);
+      s.gaze(1.66, 1.04, 0.031);
+    }, { tag: calf ? 'calf' : b.v.male ? 'bull' : '' });
+    b.pair('ear', 'head', [1.22, 1.52, 0.13], s => s.leaf([1.22, 1.5, 0.13], [1.12, 1.7, 0.21], 0.16, [0.8, 0, 0.5], UMB, UMB_D, { broad: 0.55, foot: 0.7 }), { chiral: true });
+    b.part('tail', 'torso', [-1.46, 1.26, 0], s => s.limb([[-1.42, 1.3, 0.06], [-1.55, 1.0, 0.05], [-1.57, 0.78, 0.06], [-1.57, 0.58, 0.01]], bands(UMB, UMB_D, UMB_D), { seg: 5 }));
+    hoofLeg(b, 'front', { x: 0.7, y: 0.98, k: 0.44, z: 0.27, top: 0.34, wide: 0.21, arm: 0.22, bone: 0.135, hoof: 0.18, up: bands(UMB, UMB, UMB_D), low: bands(UMB_D, UMB_D, '#4A3326', '#3A302C'), seg: 7 });
+    hoofLeg(b, 'hind', { x: -0.95, y: 1.06, k: 0.5, z: 0.28, top: 0.45, wide: 0.28, arm: 0.23, bone: 0.135, hoof: 0.175, back: 0.13, foot: -0.05, up: bands(UMB, UMB, UMB, UMB_D), low: bands(UMB_D, UMB_D, '#4A3326', '#3A302C'), seg: 7 });
+    b.muzzle = [2.12, 0.48];
   },
 };
 
@@ -155,4 +185,4 @@ const dodo: RigSpec = {
   },
 };
 
-export const ICE_AGE: Partial<Record<SpeciesId, RigSpec>> = { mammoth, smilodon, megatherium, thylacine, dodo };
+export const ICE_AGE: Partial<Record<SpeciesId, RigSpec>> = { mammoth, woolly_rhino, smilodon, megatherium, thylacine, dodo };

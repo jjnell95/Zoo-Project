@@ -7,7 +7,7 @@ import { patch, type Shade } from './view-shade.ts';
 import { shadowOnly } from './view-light.ts';
 
 /** What moves a corner, and which of the wearer's colours it takes. */
-const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, head: 5, brim: 6, skirt: 7 }, DYE = { top: 0, leg: 1, skin: 2, crown: 3 };
+const LIMB = { body: 0, legL: 1, legR: 2, armL: 3, armR: 4, head: 5, brim: 6, skirt: 7 }, DYE = { top: 0, leg: 1, skin: 2, crown: 3, shin: 4 };
 type P3 = [number, number, number];
 /** `cast` corners from the start are all a shadow needs, `plain` all that shows when a person is a dozen pixels tall. */
 function shape(): { geometry: THREE.BufferGeometry; cast: number; plain: number } {
@@ -20,17 +20,17 @@ function shape(): { geometry: THREE.BufferGeometry; cast: number; plain: number 
     if (lid) { const top = rings[rings.length - 1]; for (let k = 1; k + 1 < n; k++) tri(l, d, at(top, 0), at(top, k), at(top, k + 1)); }
   };
   const h = BODY.hip, s = h + BODY.shoulder, n = h + BODY.neck;
-  for (const [l, z] of [[LIMB.legL, -0.0195], [LIMB.legR, 0.0195]]) tube(l, DYE.leg, z, 4, [[0, 0.024, 0.019, 0.006], [h + 0.01, 0.027, 0.023]]);
-  tube(LIMB.skirt, DYE.top, 0, 5, [[h - 0.105, 0.084, 0.092], [h + 0.03, 0.034, 0.05]]);
-  tube(LIMB.body, DYE.top, 0, 5, [[h - 0.012, 0.031, 0.05], [s - 0.02, 0.036, 0.06], [n + 0.004, 0, 0]]);
+  for (const [l, z] of [[LIMB.legL, -0.0195], [LIMB.legR, 0.0195]]) { tube(l, DYE.shin, z, 4, [[0, 0.026, 0.02, 0.006], [h * 0.52, 0.024, 0.022]]); tube(l, DYE.leg, z, 4, [[h * 0.52, 0.03, 0.027], [h + 0.01, 0.031, 0.027]]); }
+  tube(LIMB.skirt, DYE.top, 0, 5, [[h - 0.094, 0.077, 0.085], [h + 0.03, 0.036, 0.053]]);
+  tube(LIMB.body, DYE.top, 0, 5, [[h - 0.012, 0.035, 0.055], [s - 0.02, 0.039, 0.064], [n + 0.004, 0, 0]]);
   tube(LIMB.head, DYE.crown, 0, 5, [[n + 0.05, 0.044, 0.043, -0.006], [n + 0.088, 0.038, 0.037, -0.003], [n + 0.108, 0, 0, -0.003]]);
-  tube(LIMB.brim, DYE.crown, 0, 5, [[n + 0.07, 0.076, 0.076], [n + 0.084, 0, 0]]); const cast = pos.length / 3;
-  tube(LIMB.head, DYE.skin, 0, 5, [[n - 0.004, 0.02, 0.022], [n + 0.056, 0.039, 0.036]]); const plain = pos.length / 3;
-  for (const [l, z] of [[LIMB.armL, -0.064], [LIMB.armR, 0.064]]) { tube(l, DYE.top, z, 3, [[s - 0.062, 0.018, 0.018], [s + 0.006, 0.02, 0.018]]); tube(l, DYE.skin, z, 3, [[s - 0.132, 0.014, 0.014], [s - 0.062, 0.016, 0.016]]); }
+  tube(LIMB.brim, DYE.crown, 0, 5, [[n + 0.07, 0.076, 0.076], [n + 0.084, 0, 0]]);
+  tube(LIMB.head, DYE.skin, 0, 5, [[n - 0.012, 0.026, 0.028], [n + 0.056, 0.041, 0.038]]); const cast = pos.length / 3, plain = cast;
+  for (const [l, z] of [[LIMB.armL, -0.069], [LIMB.armR, 0.069]]) { tube(l, DYE.top, z, 3, [[s - 0.05, 0.022, 0.021], [s + 0.006, 0.022, 0.02]]); tube(l, DYE.skin, z, 3, [[s - 0.132, 0.015, 0.015], [s - 0.05, 0.016, 0.016]]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aLimb', new THREE.Float32BufferAttribute(tag, 2)); g.computeVertexNormals(); return { geometry: g, cast, plain };
 }
 
-/** Per person: x y z heading, swing of the legs, seat angle, arms raised, size, four packed colours, skirt brim head girth. */
+/** Per person: x y z heading, swing of the legs, seat angle, arms raised, size, four packed colours, skirt (and 2 more if the shins are bare) brim head girth. */
 const STRIDE = 16;
 const VERT = /* glsl */`
 attribute vec2 aLimb; attribute vec4 aSpot; attribute vec4 aGait; attribute vec4 aDye; attribute vec4 aCut;
@@ -42,7 +42,7 @@ vec3 figure(vec3 p){
     if (aGait.y > 0.1 && drop > 0.1) { q = vec2(p.x, -0.1); p.xy = turn2(q, a) + vec2(0.0, HIP - (drop - 0.1)); } else p.xy = turn2(q, a) + vec2(0.0, HIP);
   } else if (limb == 3 || limb == 4) { vec2 q = turn2(vec2(p.x, p.y - SHO), (limb == 3 ? aGait.x : -aGait.x) * 0.75 + aGait.z); p.xy = q + vec2(0.0, SHO); }
   else if (limb >= 5 && limb <= 6) { p = vec3(p.x * aCut.z, NECK + (p.y - NECK) * aCut.z, p.z * aCut.z); if (limb == 6 && aCut.y < 0.5) p = vec3(0.0, NECK + 0.05, 0.0); }
-  else if (limb == 7) { if (aCut.x < 0.5) p = vec3(0.0, HIP, 0.0); else if (aGait.y > 0.1) p = vec3(p.x + (HIP + 0.03 - p.y) * 0.8, HIP - 0.012 + (p.y - HIP) * 0.3, p.z); }
+  else if (limb == 7) { if (mod(aCut.x, 2.0) < 0.5) p = vec3(0.0, HIP, 0.0); else if (aGait.y > 0.1) p = vec3(p.x + (HIP + 0.03 - p.y) * 0.8, HIP - 0.012 + (p.y - HIP) * 0.3, p.z); }
   if (limb < 5 || limb == 7) p.xz *= aCut.w;
   p.y -= (1.0 - cos(aGait.x)) * 0.16; p *= aGait.w; float c = cos(aSpot.w), s = sin(aSpot.w); return vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c) + aSpot.xyz;
 }
@@ -50,8 +50,8 @@ vec3 figure(vec3 p){
 const pack = (d: Float32Array, o: number) => { const q = (v: number) => Math.min(255, Math.round(Math.sqrt(v) * 255)); return q(d[o]) * 65536 + q(d[o + 1]) * 256 + q(d[o + 2]); };
 /** The four colours and four cuts that tell one outfit from another at a distance, worked out once per outfit. */
 export function tailor(o: Outfit): Float32Array {
-  const of = (part: string, joint?: number) => o.pieces.find(p => p.part === part && (joint === undefined || p.joint === joint)), skin = of('head')!.dye, top = of('torso')!.dye, thigh = of('thigh')!.dye, hat = of('brim') ?? of('cap') ?? of('beanie'), hair = of('hairShort') ?? of('hairLong'), skirt = of('skirt', JOINT.skirt);
-  return new Float32Array([pack(top, 0), pack(thigh, 0), pack(skin, 0), pack((hat ?? hair)?.dye ?? skin, 0), skirt ? 1 : 0, of('brim') ? 1 : 0, o.head, o.girth]);
+  const of = (...parts: string[]) => o.pieces.find(p => parts.includes(p.part)), dye = (d: Float32Array | undefined, i = 0) => (d ? pack(d, i) : 0), skin = of('head')!.dye, leg = of('thigh', 'shorts')!, hat = of('brim', 'cap', 'beanie'), hair = of('hairShort', 'hairLong', 'ponytail', 'curls'), coat = of('coat'), skirt = coat ?? of('skirt'), bib = of('bib'), bare = leg.part === 'shorts' || pack(of('shin')!.dye, 0) === pack(skin, 0);
+  return new Float32Array([dye(coat?.dye ?? (skirt && !coat ? skirt.dye : bib?.dye) ?? of('torso', 'stripes')!.dye), dye(leg.dye), dye(skin), dye((hat ?? hair)?.dye ?? skin), (skirt ? 1 : 0) + (bare ? 2 : 0), of('brim') ? 1 : 0, o.head, o.girth]);
 }
 
 export class Figures {
@@ -60,7 +60,7 @@ export class Figures {
   /** How plain a figure will do. At 0 jointed people are drawn instead, and the figures only throw their shadows. */
   level = 1;
   constructor(private scene: THREE.Object3D, shade: Shade | null) {
-    const color = 'diffuseColor.rgb = vDye;', begin = `transformed = figure(position); { float c = aLimb.y < 0.5 ? aDye.x : aLimb.y < 1.5 ? aDye.y : aLimb.y < 2.5 ? aDye.z : aDye.w; vec3 k = floor(mod(vec3(c / 65536.0, c / 256.0, c), 256.0)) / 255.0; vDye = k * k; }`, m = this.material = new THREE.MeshLambertMaterial({ flatShading: true });
+    const color = 'diffuseColor.rgb = vDye;', begin = `transformed = figure(position); { float c = aLimb.y < 0.5 ? aDye.x : aLimb.y < 1.5 ? aDye.y : aLimb.y < 2.5 ? aDye.z : aLimb.y < 3.5 ? aDye.w : aCut.x > 1.5 ? aDye.z : aDye.y; vec3 k = floor(mod(vec3(c / 65536.0, c / 256.0, c), 256.0)) / 255.0; vDye = k * k; }`, m = this.material = new THREE.MeshLambertMaterial({ flatShading: true });
     if (shade) patch(m, shade, { key: 'figure', vertexPars: `${VERT}\nvarying vec3 vDye;`, vertexBegin: begin, fragmentPars: 'varying vec3 vDye;', color });
     // The shadow is cast from a little behind the body, seen from the lamp. It falls in the same place and the body stays out of it.
     this.depth = shadowOnly('figure', v => v.replace('#include <common>', `#include <common>\n${VERT}`).replace('#include <begin_vertex>', 'vec3 transformed = figure(position);').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.05 * abs(projectionMatrix[2][2]);')); this.grow(64);

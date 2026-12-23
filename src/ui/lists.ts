@@ -1,0 +1,85 @@
+// The lists that open beside the buttons: animals, guests, exhibits and staff from the bottom bar, the goals, and the messages.
+import { h, Binds, fill } from './dom.ts';
+import { face, faceFor, icon } from './icons.ts';
+import { api } from './simapi.ts';
+import { adviceFor, btn, gauge, iconBtn, refLink, speciesName, stars } from './parts.ts';
+import type { App, ListId } from './app.ts';
+import type { Animal, Exhibit, GuestGroup, Letter, Message, Ref, Staff } from '../core/types.ts';
+import { TICKS_PER_MONTH } from '../core/types.ts';
+import { goalText, goalsKey, meanOf, stillToHold } from './hud.ts';
+import { offerCard } from './offers.ts';
+import { spoken } from '../sim/animal-names.ts';
+import { POST_LINE, ROLE, cap, cash, dayDate, inline, join, lower, money, months, num, taskWord } from './text.ts';
+
+const MOST = 60;                                             // rows. More than this nobody scrolls through, and the filters get there sooner
+const HUNGRY = 35, LOW = 30;
+type Filter<T> = { id: string; name: string; on: (x: T) => boolean };
+const ANIMALS: Filter<Animal>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'unhappy', name: 'Unhappy', on: a => a.happiness < 50 }, { id: 'hungry', name: 'Hungry', on: a => a.hunger < HUNGRY }, { id: 'sick', name: 'Sick', on: a => !!a.sick }, { id: 'loose', name: 'Escaped', on: a => a.escaped }];
+const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => g.hunger < LOW }, { id: 'thirsty', name: 'Thirsty', on: g => g.thirst < LOW }, { id: 'restroom', name: 'Restroom', on: g => g.bladder < LOW }, { id: 'tired', name: 'Tired', on: g => g.energy < LOW }, { id: 'angry', name: 'Angry', on: g => g.mood < 40 }];
+const EXHIBITS: Filter<Exhibit>[] = [{ id: 'stars', name: 'Stars', on: () => true }, { id: 'money', name: 'Donations', on: () => true }, { id: 'happy', name: 'Happiness', on: () => true }];
+const STAFF: Filter<Staff>[] = [{ id: 'all', name: 'All', on: () => true }, ...(['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator'] as const).map(r => ({ id: r, name: ROLE[r].name, on: (p: Staff) => p.role === r })), { id: 'free', name: 'No exhibit yet', on: p => !p.assigned.length && p.role !== 'groundskeeper' }];
+const NAMES: Record<ListId, string> = { goals: 'Goals', messages: 'Messages', animals: 'Your animals', guests: 'Your guests', exhibits: 'Your exhibits', staff: 'Your staff' };
+const FILTERS: Partial<Record<ListId, { id: string; name: string }[]>> = { animals: ANIMALS, guests: GUESTS, exhibits: EXHIBITS, staff: STAFF };
+
+export class Lists {
+  el: HTMLElement; private id: ListId | null = null; private by: Partial<Record<ListId, string>> = {}; private b = new Binds(); private title = h('h2', { class: 'sign' }); private chips = h('div', { class: 'filters', role: 'tablist', 'aria-label': 'Show' }); private body = h('div', { class: 'list-body' });
+  constructor(private app: App) { this.el = h('section', { class: 'panel list wood', hidden: true, role: 'region' }, h('header', { class: 'head' }, this.title, iconBtn('close', 'Close', () => { app.sfx('close'); app.list(null); }, 'head-b')), h('div', { class: 'paper' }, this.chips, this.body)); }
+  current() { return this.id; }
+  open(id: ListId | null, filter?: string) {
+    this.id = id; this.el.hidden = !id; this.app.root.classList.toggle('list-open', !!id); this.b = new Binds(); if (!id) { fill(this.body); return; }
+    if (filter) this.by[id] = filter; this.title.textContent = NAMES[id]; this.el.setAttribute('aria-label', NAMES[id]); this.el.dataset.list = id; const defs = FILTERS[id]; this.chips.hidden = !defs; this.by[id] ??= defs?.[0].id;
+    if (defs) fill(this.chips, defs.map(d => { const x = h('button', { class: 'chip-f', role: 'tab', onclick: () => { this.app.sfx('click'); this.open(id, d.id); } }, d.name, id !== 'exhibits' && d.id !== 'all' ? this.b.text(h('em'), () => { const n = this.count(id, d.id); return n ? num(n) : ''; }) : null); x.setAttribute('aria-selected', String(this.by[id] === d.id)); return x; }));
+    fill(this.body, id === 'goals' ? this.goals(this.b) : id === 'messages' ? this.messages(this.b) : id === 'animals' ? this.animals(this.b) : id === 'guests' ? this.guests(this.b) : id === 'exhibits' ? this.exhibits(this.b) : this.staff(this.b)); this.body.scrollTop = 0;
+  }
+  update() { if (this.id) this.b.update(); }
+  private count(id: ListId, f: string): number { const s = this.app.sim().state; return id === 'animals' ? s.animals.filter(ANIMALS.find(x => x.id === f)!.on).length : id === 'guests' ? s.guests.filter(GUESTS.find(x => x.id === f)!.on).reduce((n, g) => n + g.members.length, 0) : id === 'staff' ? s.staff.filter(STAFF.find(x => x.id === f)!.on).length : 0; }
+  private row(b: Binds, ref: () => Ref, pic: HTMLElement, name: () => string, note: () => string, ...end: (HTMLElement | null)[]): HTMLElement {
+    const x = refLink(this.app, ref, [h('span', { class: 'row-pic' }, pic), h('span', { class: 'row-t' }, b.text(h('b'), name), b.text(h('small'), note)), ...end], 'row'); b.attr(x, 'aria-current', () => { const s = this.app.selected(), r = ref(); return s?.type === r.type && s.id === r.id ? 'true' : null; }); return x;
+  }
+
+  private animals(b: Binds) {
+    const { app } = this, S = () => app.sim().state, f = ANIMALS.find(x => x.id === this.by.animals)!, all = () => S().animals.filter(f.on).sort((x, y) => x.happiness - y.happiness);
+    const why = (a: Animal) => a.escaped ? 'Out of the exhibit!' : a.sick ? `Sick: ${lower(a.sick)}` : a.hunger < HUNGRY ? 'Hungry' : a.happiness >= 70 ? speciesName(a.species) : adviceFor(app.sim(), a)[0]?.text ?? speciesName(a.species);
+    return [b.list(h('div', { class: 'rows' }), () => all().slice(0, MOST), a => a.id, (g, bb) => this.row(bb, () => ({ type: 'animal', id: g().id }), app.portrait('species', g().species), () => g().name, () => why(g()), moodOf(bb, () => g().happiness)), f.id === 'all' ? 'No animals yet. Press Adopt to bring in the first ones.' : 'None right now. Good job!'), more(b, () => all().length)];
+  }
+  private guests(b: Binds) {
+    const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(f.on).sort((x, y) => x.mood - y.mood);
+    return [b.list(h('div', { class: 'rows' }), () => all().slice(0, MOST), g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name, () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!'), more(b, () => all().length)];
+  }
+  private exhibits(b: Binds) {
+    const { app } = this, sim = app.sim(), by = this.by.exhibits, joy = (e: Exhibit) => meanOf(sim.d.animalsIn(e.id), a => a.happiness), got = (e: Exhibit) => e.donations + e.donationsLast, worth = (e: Exhibit) => by === 'money' ? got(e) : by === 'happy' ? (sim.d.animalsIn(e.id).length ? joy(e) : -1) : (e.stars ?? 0) * 1e6 + e.viewers + e.viewersLast;
+    const who = (e: Exhibit) => { const l = [...new Set(sim.d.animalsIn(e.id).map(a => a.species))]; return l.length ? cap(join(l.slice(0, 3).map(s => spoken(s)[1]))) : 'Empty'; };
+    return b.list(h('div', { class: 'rows' }), () => [...sim.state.exhibits].sort((x, y) => worth(y) - worth(x)), e => e.id, (g, bb) => {
+      const pic = bb.swap(h('span', { class: 'row-p' }), () => sim.d.animalsIn(g().id)[0]?.species ?? '', () => { const a = sim.d.animalsIn(g().id)[0]; return a ? app.portrait('species', a.species) : icon(g().tank ? 'wave' : 'yard', 'pic-ic'); });
+      return this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e' }, bb.text(h('b'), () => cash(g().donations)), h('small', null, 'this month')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => sim.d.animalsIn(g().id).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
+    }, 'No exhibits yet. Press Build and draw a fence that goes all the way around.');
+  }
+  private staff(b: Binds) {
+    const { app } = this, sim = app.sim(), f = STAFF.find(x => x.id === this.by.staff)!, at = (p: Staff) => { const l = p.assigned.map(id => sim.d.byId.exhibit(id)?.name).filter((x): x is string => !!x); return l.length ? join(l.slice(0, 2)) : taskWord(p.task.type); };
+    return [b.list(h('div', { class: 'rows' }), () => sim.state.staff.filter(f.on), p => p.id, (g, bb) => this.row(bb, () => ({ type: 'staff', id: g().id }), app.portrait('staff', g().role), () => g().name, () => `${ROLE[g().role].name}. ${at(g())}`, bb.text(h('span', { class: 'row-e' }), () => money(g().wage))), f.id === 'all' ? 'Nobody works here yet.' : 'Nobody here.'), h('div', { class: 'list-foot' }, b.text(h('span'), () => `Wages: ${money(sim.state.staff.reduce((n, p) => n + p.wage, 0))} a month`), btn('Hire', () => app.dock('staff'), { icon: 'person' }))];
+  }
+
+  /* ---- goals ---- */
+  private goals(b: Binds) {
+    const { app } = this, S = () => app.sim().state;
+    return b.swap(h('div', { class: 'goals' }), () => goalsKey(app.sim()), bb => {
+      const s = app.sim(), c = s.scenario; if (S().sandbox || !c.goals.length) return h('p', { class: 'empty' }, 'This is freeform play. There are no goals: build any zoo you like.');
+      const left = () => { const d = c.deadlineMonths; return d == null ? 'Take all the time you need.' : `${months(Math.max(0, d - api.calendar(app.sim()).monthsElapsed))} left.`; };
+      return [h('div', { class: 'goals-top' }, h('b', null, c.name), bb.text(h('span'), left)), h('ol', null, c.goals.map((g, i) => {
+        const p = () => api.goalProgress(app.sim(), g), done = () => p().done || !!S().goalsDone[i], share = () => { const v = p(); return v.done ? 100 : g.kind === 'no_loan' ? (S().loanLimit ? 100 - (S().loan / Math.max(1, c.loan || S().loanLimit)) * 100 : 0) : (v.value / Math.max(1, g.count ?? g.target)) * 100; };
+        const li = h('li', null, h('span', { class: 'goal-box' }, icon('check')), h('div', null, h('b', null, g.label), h('div', { class: 'goal-row' }, h('span', { class: 'gauge' }, bb.css(h('i', { class: 'm-good' }), 'width', () => `${Math.max(0, Math.min(100, Math.round(share())))}%`)), bb.text(h('em'), () => g.kind === 'no_loan' ? (S().loan > 0 ? `${money(S().loan)} owed` : 'Paid off') : `${goalText(g, p().value)} of ${goalText(g, g.count ?? g.target)}`)), bb.show(bb.text(h('small'), () => stillToHold(p(), g.target)), () => !!stillToHold(p(), g.target)))); bb.cls(li, 'done', done); return li;
+      })), h('p', { class: 'note' }, c.brief)];
+    });
+  }
+
+  /* ---- messages ---- */
+  private messages(b: Binds) {
+    const { app } = this, s = app.sim().state, when = (m: Message) => { const now = Math.floor(s.tick / TICKS_PER_MONTH), at = Math.floor(m.tick / TICKS_PER_MONTH); return dayDate(s, m.tick, now - at < 6); };
+    type Entry = { key: string; tick: number; m?: Message; l?: Letter };
+    const all = (): Entry[] => { const old = (s.letters ?? []).filter(l => l.state !== 'open' && l.state !== 'taken'), open = (s.letters ?? []).filter(l => l.state === 'open' || l.state === 'taken'); return [...open.map(l => ({ key: 'l' + l.id, tick: Infinity, l })), ...[...old.slice(-8).map(l => ({ key: 'l' + l.id, tick: l.sent, l })), ...s.messages.filter(m => !POST_LINE.test(m.text)).slice(-80).map(m => ({ key: 'm' + m.id, tick: m.tick, m }))].sort((x, y) => y.tick - x.tick)]; };
+    return b.list(h('div', { class: 'log' }), all, e => e.key, (g, bb) => { const { m, l } = g(); if (l) return offerCard(app, () => g().l!, bb);
+      const kids = [icon(m!.tone === 'good' ? 'star' : m!.tone === 'bad' ? 'alert' : 'chat'), h('span', null, m!.text), h('small', null, when(m!))], cls = `msg t-${m!.tone}`; return m!.ref ? refLink(app, () => m!.ref!, kids, cls) : m!.at ? h('button', { class: `ref ${cls}`, onclick: () => app.go(m!.at!.x, m!.at!.y) }, kids) : h('div', { class: cls }, kids); }, 'No messages yet. News about your zoo shows up here.');
+  }
+}
+const moodOf = (b: Binds, get: () => number) => { const spot = h('span', { class: 'row-m' }), bar = gauge(b, get); let was = 9; b.add(() => { const f = faceFor(get()); if (f !== was) { was = f; spot.replaceChildren(face(f), bar); } }); b.attr(spot, 'title', () => `Happiness ${num(get())} out of 100`); return spot; };
+const more = (b: Binds, n: () => number) => b.show(b.text(h('p', { class: 'note' }), () => `And ${num(n() - MOST)} more.`), () => n() > MOST);

@@ -4,6 +4,7 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { PROPS } from '../content/index.ts';
 import { addPropAt, buildingTiles, dropPropAt, propTile, retile, smoothScenery, tileOf } from './derive.ts';
 import { reconcile, scanRegions, settleGates } from './exhibits.ts';
+import { ask, ground, react, sites, spend } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
 import { UNDO_CAP, cents, dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 
@@ -11,7 +12,7 @@ export function begin(c: SimCore): Edit {
   const s = c.state;
   return {
     key: 'construction', booked: 0, moved: 0, tick: s.tick, revBefore: c.rev, revAfter: c.rev, nextId: s.nextId, messages: s.messages.length, escapes: s.counters.escapes,
-    bytes: [], log: [], exhibits: s.exhibits.map(e => ({ ...e })), ruins: s.ruins, fallen: s.fallen, animals: new Map(), assigned: new Map(), closed: [], touched: nothingTouched(),
+    bytes: [], log: [], exhibits: s.exhibits.map(e => ({ ...e })), ruins: s.ruins, fallen: s.fallen, animals: new Map(), assigned: new Map(), closed: [], charged: [], touched: nothingTouched(),
   };
 }
 export function setByte(ed: Edit, a: Uint8Array, i: number, v: number): void {
@@ -94,11 +95,11 @@ export function commit(c: SimCore, ed: Edit): void {
 export function undo(c: SimCore): Outcome {
   const ed = c.undos[c.undos.length - 1], { state, d } = c, no = (reason: string): Outcome => ({ ok: false, cost: 0, reason });
   if (!ed) return no('Nothing to undo.');
-  if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. Needs ${dollars(Math.ceil(ed.moved - state.money))} more.`);
-  const clean = c.rev === ed.revAfter;
+  if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
+  const clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
-  if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals have moved in behind that fence. Rehouse them first.' : 'Animals have moved in where that path ran. Rehouse them first.'); }
+  if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
   for (let k = ed.log.length - 1; k >= 0; k--) ed.log[k]();
   const t = ed.touched, back: Touched = { ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
   let known: Set<number> | undefined;
@@ -127,6 +128,7 @@ export function undo(c: SimCore): Outcome {
     clearFallen(c, ed.touched.edges);
   }
   settle(c, back, null, known);
+  if (!clean) for (const [id, n] of ed.charged) spend(c, id, -n);
   if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => d.byId.exhibit(e))])]; }
   // Reverse the entry rather than book a new one, so the ledger reads as if it never happened.
   // Once the accounts for that month are closed, it is this month's refund, or this month's building work.
@@ -136,6 +138,7 @@ export function undo(c: SimCore): Outcome {
   if (ed.booked) c.emit('money', { delta: -ed.booked, key });
   c.undos.pop();
   c.rev = clean ? ed.revBefore : c.rev + 1;
+  react(c, before, null);
   return { ok: true, cost: ed.booked };
 }
 /** Would the fences as they now stand let any resident out? */

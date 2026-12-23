@@ -24,7 +24,7 @@ const fell = (s: Sim, edge: number) => { s.state.world.barrierCond[edge] = 0; s.
 test('a section that came down by itself is put back, and the yard is the yard it was', () => {
   for (const reload of [false, true]) {
     let { s, id, gap, keeper } = oneYard(), code = s.state.world.barrier[gap];
-    fell(s, gap); assert.equal(s.state.exhibits.length, 0); assert.equal(said(s, /has come down at Long Meadow/).length, 1);
+    fell(s, gap); assert.equal(s.state.exhibits.length, 0); assert.equal(said(s, /at Long Meadow has fallen down/).length, 1);
     if (reload) s = loadSim(saveSim(s));
     const spent = s.state.ledger.construction ?? 0;
     let t = 0; while (!s.state.exhibits.length && t++ < 300) s.step();
@@ -67,7 +67,7 @@ test('a gang of groundskeepers spreads out along a worn fence', () => {
 test('a pride with nowhere to go is one piece of news, not five', () => {
   const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 14, 1, 14); herd(s, 'lion', x - 5, y - 10, 5); for (const a of s.state.animals) a.escaped = true;
   hire(s, 'vet'); hire(s, 'vet'); run(s, 700);
-  const told = said(s, /asleep on the grounds/); assert.equal(told.length, 1, told.map(m => m.text).join('\n')); assert.ok(s.state.animals.every(a => a.sedated > 0));
+  const told = said(s, /is asleep and has no exhibit/); assert.equal(told.length, 1, told.map(m => m.text).join('\n')); assert.ok(s.state.animals.every(a => a.sedated > 0));
   const e = yard(s, x + 2, y - 14, 10, 8, 'steel_mesh', 'savanna'); run(s, 900); assert.ok(s.state.animals.every(a => a.exhibit === e.id), 'and they are all brought in once there is');
 });
 test('staff who are fenced in with no gate find their way out', () => {

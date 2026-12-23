@@ -106,7 +106,7 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
       const m = edgeMid(w, e), gives = givesAt(s, e), [a, b] = edgeTiles(w, e), ea = a < 0 ? 0 : s.d.exhibitAt[a], eb = b < 0 ? 0 : s.d.exhibitAt[b];
       if (!roams && !(p.assigned.includes(ea) || p.assigned.includes(eb))) continue;
       if (mending.some(o => apart(o, m) < 3)) continue;      // one pair of hands does the whole stretch
-      // Stand on the visitors' side where there is one.
+      // Stand on the guests' side where there is one.
       add('repair', e, a >= 0 && !ea ? a : b >= 0 && !eb ? b : Math.max(a, b), Math.max((100 - w.barrierCond[e]) * 0.8 + (r.herd.has(ea) || r.herd.has(eb) ? 14 : 0), !gives ? 0 : w.barrierCond[e] <= gives + 1 ? 120 : w.barrierCond[e] < gives + MARGIN ? 70 : 0), m);
     }
   }
@@ -137,12 +137,12 @@ export function homeFor(s: Sim, a: Animal): Exhibit | null {
   const safe = (e: Exhibit) => s.state.animals.every(o => o.exhibit !== e.id || o.species === a.species || !(def.prey.includes(o.species) || SPECIES[o.species].prey.includes(a.species)));
   const old = a.home ? s.d.byId.exhibit(a.home) : undefined;
   if (old && fits(old) && safe(old)) return old;
-  if (!old && onTheMend(s, a)) return null;           // its own yard will be whole again before the day is out
+  if (!old && onTheMend(s, a)) return null;           // its own exhibit will be whole again before the day is out
   const kin = s.state.exhibits.find(e => fits(e) && safe(e) && s.state.animals.some(o => o.exhibit === e.id && o.species === a.species));
   if (kin) return kin;
   // Judging every exhibit takes a while, so a fruitless search is not repeated at once.
   if (a.homeless !== undefined && s.state.tick - a.homeless < ASK_AGAIN) return null;
-  // Strangers are only put in with animals they are known to get along with. Failing that an empty yard has to do.
+  // Strangers are only put in with animals they are known to get along with. Failing that an empty exhibit has to do.
   const welcome = (e: Exhibit) => s.d.animalsIn(e.id).every(o => def.mixes.includes(o.species) || SPECIES[o.species].mixes.includes(a.species));
   let best: Exhibit | null = null, top = 34;
   for (const e of s.state.exhibits) {

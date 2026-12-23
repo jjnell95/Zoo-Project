@@ -23,16 +23,16 @@ test('ground is charged only where it changes, and the rest is reported', () => 
 });
 test('a purchase past the till says how short it is', () => {
   const s = land({ money: 100 }), o = s.apply({ type: 'building', def: 'snack_kiosk', x: 20, y: 20, rot: 0 });
-  assert.deepEqual([o.ok, o.cost, o.reason], [false, 480, 'Needs $380 more.']); assert.equal(s.state.money, 100);
+  assert.deepEqual([o.ok, o.cost, o.reason], [false, 480, 'Needs $3,800 more.']); assert.equal(s.state.money, 100);
   const free = land({ money: 100, freeBuild: true }); ok(free, { type: 'building', def: 'snack_kiosk', x: 20, y: 20, rot: 0 });
   assert.equal(free.state.money, 100); assert.equal(free.state.ledger.construction, -480);
 });
 test('research gates name the research', () => {
   const s = land({ allResearch: false });
-  assert.equal(s.apply({ type: 'barrier', edges: rect(s, 10, 10, 4, 4), barrier: 'moat' }).reason, 'Needs research: Natural barriers.');
-  assert.equal(s.apply({ type: 'building', def: 'gift_shop', x: 20, y: 20, rot: 0 }).reason, 'Needs research: Souvenirs.');
-  assert.equal(s.apply({ type: 'path', tiles: [at(s, 20, 20)], path: 'brick' }).reason, 'Needs research: Fine paving.');
-  assert.equal(s.canBuy('zebra').ok, true); assert.match(s.canBuy('tyrannosaurus').reason!, /^Needs research/);
+  assert.equal(s.apply({ type: 'barrier', edges: rect(s, 10, 10, 4, 4), barrier: 'moat' }).reason, 'Research "Moats and bamboo fences" first.');
+  assert.equal(s.apply({ type: 'building', def: 'gift_shop', x: 20, y: 20, rot: 0 }).reason, 'Research "Souvenirs" first.');
+  assert.equal(s.apply({ type: 'path', tiles: [at(s, 20, 20)], path: 'brick' }).reason, 'Research "Nicer paths" first.');
+  assert.equal(s.canBuy('zebra').ok, true); assert.match(s.canBuy('tyrannosaurus').reason!, /^Research "/);
 });
 test('sculpting costs six dollars a corner a level and drags steep neighbours along', () => {
   const s = land(), w = s.state.world, lvl = (x: number, y: number) => w.heights[y * (w.w + 1) + x], base = lvl(20, 20);
@@ -42,7 +42,7 @@ test('sculpting costs six dollars a corner a level and drags steep neighbours al
   assert.equal(lvl(20, 20), base + 3); assert.equal(lvl(19, 20), base + 1); assert.equal(third.cost, (4 + 8) * 6);
   for (let y = 0; y <= w.h; y++) for (let x = 0; x <= w.w; x++) { if (x) assert.ok(Math.abs(lvl(x, y) - lvl(x - 1, y)) <= 2); if (y) assert.ok(Math.abs(lvl(x, y) - lvl(x, y - 1)) <= 2); }
   ok(s, { type: 'building', def: 'restroom', x: 30, y: 30, rot: 0 });
-  assert.match(s.apply({ type: 'sculpt', tiles: [at(s, 30, 30)], op: 'raise' }).reason!, /held up by the restroom/);
+  assert.match(s.apply({ type: 'sculpt', tiles: [at(s, 30, 30)], op: 'raise' }).reason!, /restroom is in the way/);
 });
 test('buildings level a gentle slope and charge for it, but not a steep one', () => {
   const s = land(); ok(s, { type: 'sculpt', tiles: [at(s, 20, 20)], op: 'raise' });
@@ -55,12 +55,12 @@ test('buildings level a gentle slope and charge for it, but not a steep one', ()
 test('buildings do not overlap anything they should not', () => {
   const s = land(), say = (c: Command) => s.apply(c).reason!;
   ok(s, { type: 'path', tiles: box(s, 20, 20, 6, 1), path: 'gravel' });
-  assert.match(say({ type: 'building', def: 'research_lab', x: 20, y: 19, rot: 0 }), /path runs through/);
-  assert.match(say({ type: 'building', def: 'bench', x: 20, y: 25, rot: 0 }), /stands on a path/);
-  ok(s, { type: 'building', def: 'bench', x: 21, y: 20, rot: 0 }); assert.match(say({ type: 'building', def: 'bin', x: 21, y: 20, rot: 0 }), /slat bench is there already/);
+  assert.match(say({ type: 'building', def: 'research_lab', x: 20, y: 19, rot: 0 }), /path in the way/);
+  assert.match(say({ type: 'building', def: 'bench', x: 20, y: 25, rot: 0 }), /goes on a path/);
+  ok(s, { type: 'building', def: 'bench', x: 21, y: 20, rot: 0 }); assert.match(say({ type: 'building', def: 'bin', x: 21, y: 20, rot: 0 }), /bench is there already/);
   ok(s, { type: 'building', def: 'restroom', x: 20, y: 18, rot: 0 }); assert.match(say({ type: 'building', def: 'snack_kiosk', x: 21, y: 18, rot: 0 }), /restroom is in the way/);
   assert.match(say({ type: 'barrier', edges: [vEdge(s.state.world, 21, 18)], barrier: 'hedge' }), /cannot run through the restroom/);
-  fence(s, 30, 30, 6, 6); assert.match(say({ type: 'building', def: 'snack_kiosk', x: 32, y: 32, rot: 0 }), /outside the fence, not in Yard 1/);
+  fence(s, 30, 30, 6, 6); assert.match(say({ type: 'building', def: 'snack_kiosk', x: 32, y: 32, rot: 0 }), /outside the fence, not in Exhibit 1/);
   ok(s, { type: 'building', def: 'lean_to', x: 32, y: 32, rot: 1 }); assert.match(say({ type: 'building', def: 'current_jet', x: 34, y: 34, rot: 0 }), /inside a tank/);
   assert.match(say({ type: 'building', def: 'entrance', x: 10, y: 10, rot: 0 }), /One front gate/);
   assert.match(say({ type: 'building', def: 'snack_kiosk', x: 0, y: 10, rot: 0 }), /outside your land/);
@@ -70,7 +70,7 @@ test('buildings do not overlap anything they should not', () => {
 });
 test('plants snap to quarter tiles, four to a tile, and respect the ground', () => {
   const s = land(), o = ok(s, { type: 'prop', items: [1, 2, 3, 4, 5].map(() => ({ def: 'birch' as const, x: 20.1, y: 20.1 })) });
-  assert.equal(o.created!.length, 4); assert.equal(o.cost, 140); assert.equal(o.reason, 'That tile is planted full.');
+  assert.equal(o.created!.length, 4); assert.equal(o.cost, 140); assert.equal(o.reason, 'That tile is full.');
   assert.deepEqual(new Set(s.d.propsAt.get(at(s, 20, 20))!.map(p => `${p.x},${p.y}`)), new Set(['20.25,20.25', '20.75,20.25', '20.25,20.75', '20.75,20.75']));
   assert.equal(s.apply({ type: 'prop', items: [{ def: 'oak', x: 20.5, y: 20.5 }] }).ok, false);
   assert.match(s.apply({ type: 'prop', items: [{ def: 'water_lily', x: 25, y: 25 }] }).reason!, /needs a pond/);
@@ -84,7 +84,7 @@ test('demolition pays half, and spares the gate, the animals and the fences', ()
   ok(s, { type: 'building', def: 'salt_lick', x: 11, y: 11, rot: 0 }); ok(s, { type: 'prop', items: [{ def: 'oak', x: 13, y: 13 }] });
   const fences = s.state.world.barrier.slice(), o = ok(s, { type: 'bulldoze', tiles: box(s, 10, 10, 5, 5) });
   assert.equal(o.cost, -(40 + 60) / 2); assert.equal(s.state.ledger.refunds, 50); assert.deepEqual(s.state.world.barrier, fences); assert.equal(s.d.byId.animal(a.id), a);
-  assert.match(s.apply({ type: 'bulldoze', tiles: box(s, x - 1, y, 3, 2) }).reason!, /needs its front gate|step out of the gate/);
+  assert.match(s.apply({ type: 'bulldoze', tiles: box(s, x - 1, y, 3, 2) }).reason!, /needs its front gate|step in from the gate/);
   assert.equal(s.apply({ type: 'removeBuilding', id: s.state.buildings[0].id }).ok, false); assert.ok(s.state.world.path[at(s, x, y)]);
 });
 test('drawing over a worn fence mends it for the share that is gone', () => {
@@ -94,10 +94,10 @@ test('drawing over a worn fence mends it for the share that is gone', () => {
 });
 test('animals need a closed exhibit of the right sort', () => {
   const s = land(), buy = (species: 'zebra' | 'sea_lion', x: number, y: number) => s.apply({ type: 'buyAnimal', species, sex: 'f', x, y });
-  assert.match(buy('zebra', 30.5, 30.5).reason!, /closed exhibit/); fence(s, 10, 10, 6, 6); fence(s, 20, 10, 8, 6, 'tank_glass');
-  assert.match(buy('sea_lion', 12, 12).reason!, /live in a tank/); assert.match(buy('zebra', 22, 12).reason!, /need dry land/);
+  assert.match(buy('zebra', 30.5, 30.5).reason!, /inside an exhibit/); fence(s, 10, 10, 6, 6); fence(s, 20, 10, 8, 6, 'tank_glass');
+  assert.match(buy('sea_lion', 12, 12).reason!, /live in water/); assert.match(buy('zebra', 22, 12).reason!, /need dry land/);
   const money = s.state.money, o = buy('zebra', 12, 12); assert.ok(o.ok); assert.equal(s.state.money, money - 450); assert.equal(s.d.byId.animal(o.created![0])!.exhibit, s.d.exhibitAt[at(s, 12, 12)]);
-  assert.equal(s.d.byId.exhibit(s.d.exhibitAt[at(s, 12, 12)])!.name, 'Zebra yard');
+  assert.equal(s.d.byId.exhibit(s.d.exhibitAt[at(s, 12, 12)])!.name, 'Zebra Exhibit');
   const m = ok(s, { type: 'transferAnimal', id: o.created![0] }); assert.ok(m.cost <= 0); assert.equal(s.state.animals.length, 0); assert.equal(s.state.counters.transfers, 1);
 });
 test('the office: loans, prices, research queue, names', () => {
@@ -105,10 +105,10 @@ test('the office: loans, prices, research queue, names', () => {
   assert.equal(ok(s, { type: 'loan', amount: 1e9 }).ok, true); assert.equal(s.state.loan, s.state.loanLimit); assert.equal(s.apply({ type: 'loan', amount: 1 }).ok, false);
   ok(s, { type: 'loan', amount: -1e9 }); assert.equal(s.state.loan, 0); assert.equal(s.state.money, 20000);
   ok(s, { type: 'setAdmission', price: 1.337 }); assert.equal(s.state.admission, 1.34); assert.equal(s.apply({ type: 'setAdmission', price: NaN }).ok, false);
-  ok(s, { type: 'research', node: 'big_cats' }); assert.deepEqual([s.state.research.active, s.state.research.queue], ['grasslands', ['big_cats']]);
-  ok(s, { type: 'research', node: 'menus' }); assert.deepEqual([s.state.research.active, s.state.research.queue], ['menus', ['grasslands', 'big_cats']]);
+  ok(s, { type: 'research', node: 'giants' }); assert.deepEqual([s.state.research.active, s.state.research.queue], ['heavy_engineering', ['giants']]);
+  ok(s, { type: 'research', node: 'menus' }); assert.deepEqual([s.state.research.active, s.state.research.queue], ['menus', ['heavy_engineering', 'giants']]);
   assert.equal(s.apply({ type: 'rename', ref: 'zoo', name: '   ' }).ok, false); ok(s, { type: 'rename', ref: 'zoo', name: 'Marsh End' }); assert.equal(s.state.zooName, 'Marsh End');
-  assert.match(s.apply({ type: 'expedition', site: 'la_brea' }).reason!, /Needs research/);
+  assert.match(s.apply({ type: 'expedition', site: 'la_brea' }).reason!, /^Research "/);
 });
 
 /** A command chosen by dice, sensible often enough to do something and wild often enough to be refused. */
@@ -149,7 +149,7 @@ test('undo after time has passed puts the ground and money back without reviving
   ok(s, { type: 'prop', items: [{ def: 'oak', x: 15, y: 15 }] }); for (let i = 0; i < 50; i++) s.step();
   const money = s.state.money, spent = s.state.ledger.construction!;
   assert.ok(s.undo().ok); assert.equal(s.d.propsAt.get(at(s, 15, 15)), undefined); assert.equal(s.state.money, money + 60); assert.equal(s.state.ledger.construction, spent + 60);
-  const o = s.undo(); assert.equal(o.ok, false); assert.match(o.reason!, /moved in behind that fence/); assert.equal(s.state.exhibits.length, 1); assert.ok(s.d.byId.animal(a)); checkDerived(s);
+  const o = s.undo(); assert.equal(o.ok, false); assert.match(o.reason!, /live behind that fence/); assert.equal(s.state.exhibits.length, 1); assert.ok(s.d.byId.animal(a)); checkDerived(s);
   ok(s, { type: 'transferAnimal', id: a }); assert.ok(s.undo().ok); assert.equal(s.state.exhibits.length, 0); assert.equal(s.state.world.barrier.some(Boolean), false); checkDerived(s);
 });
 test('undoing a demolished fence later brings the exhibit back under its old name', () => {

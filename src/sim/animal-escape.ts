@@ -3,7 +3,7 @@ import type { Sim, Animal, BarrierDef, SpeciesDef, SpeciesId } from '../core/typ
 import { BARRIERS, BARRIER_IDS, SPECIES } from '../content/index.ts';
 import { clamp, edgeBetween } from '../core/grid.ts';
 import { chance, pick } from '../core/rng.ts';
-import { oneOf, withA } from './animal-names.ts';
+import { spoken, withA } from './animal-names.ts';
 import { growth, setOut, settle } from './animal-mind.ts';
 import { maskFor, region, standable, tileAt } from './animal-nav.ts';
 import { sideOf } from './exposure.ts';
@@ -31,15 +31,15 @@ export function waysOut(s: Sim, exhibit: number, sp: SpeciesDef, size = 1): WayO
 export function holds(s: Sim, exhibit: number, species: SpeciesId): { ok: boolean; reason: string } {
   const all = waysOut(s, exhibit, SPECIES[species]);
   if (!all.length) return { ok: true, reason: '' };
-  const w = all[0], name = w.barrier.name.toLowerCase(), one = withA(oneOf(SPECIES[species]));
-  const text = w.how === 'jump' ? `${one} can jump the ${name}.` : w.how === 'climb' ? `${one} can climb the ${name}.` : `${one} can push through the ${name}${w.barrier.strength < SPECIES[species].force ? '' : ' in its present condition'}.`;
+  const w = all[0], name = w.barrier.name.toLowerCase(), one = withA(spoken(species)[0]);
+  const text = w.how === 'jump' ? `${one} can jump over the ${name}.` : w.how === 'climb' ? `${one} can climb over the ${name}.` : `${one} can push through the ${name}${w.barrier.strength < SPECIES[species].force ? '' : ', now that it is worn out'}.`;
   return { ok: false, reason: text[0].toUpperCase() + text.slice(1) };
 }
 
 const WAY: Record<Means, (fence: string, side: string) => string> = {
-  force: (f, d) => `has gone through the ${f} on the ${d} side`,
-  jump: (f, d) => `has cleared the ${f} on the ${d} side`,
-  climb: (f, d) => `has climbed out over the ${f} on the ${d} side`,
+  force: (f, d) => `broke through the ${f} on the ${d} side`,
+  jump: (f, d) => `jumped over the ${f} on the ${d} side`,
+  climb: (f, d) => `climbed over the ${f} on the ${d} side`,
 };
 /** Mark an animal as out, tell the world, and send it running. */
 export function setLoose(s: Sim, a: Animal, how: string): void {
@@ -51,7 +51,7 @@ export function setLoose(s: Sim, a: Animal, how: string): void {
   const told = st.animals.some(b => b !== a && b.escaped && b.species === a.species && st.tick - (b.said?.escape ?? -9999) < 300);
   if (!told) {
     (a.said ??= {}).escape = st.tick;
-    s.say('bad', `${a.name} the ${oneOf(sp)} ${how}. ${sp.danger >= 2 ? 'Send a vet, and keep visitors well back.' : sp.danger === 1 ? 'Send a vet.' : 'A keeper can walk it home.'}`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+    s.say('bad', `The ${spoken(a.species)[0]} has escaped! ${a.name} ${how}. ${st.staff.some(p => p.role === 'vet' || (p.role === 'keeper' && sp.danger < 1)) ? 'Your staff are on the way.' : sp.danger >= 1 ? 'Hire a veterinarian, quick!' : `Hire a zookeeper to bring ${a.sex === 'm' ? 'him' : 'her'} back.`}`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
   }
   s.emit('escape', { animal: a.id });
 }
@@ -68,7 +68,7 @@ export function tryFence(s: Sim, a: Animal, sp: SpeciesDef): void {
   for (const go of tries) if (setOut(s, a, sp, 'leave', go.tile % w.w + 0.5 + go.dx * 0.25, ((go.tile / w.w) | 0) + 0.5 + go.dy * 0.25, 'run')) return;
 }
 const far = (s: Sim, a: Animal, t: number) => Math.hypot(t % s.state.world.w + 0.5 - a.x, ((t / s.state.world.w) | 0) + 0.5 - a.y);
-/** It has reached the fence. Over, through, or back to the yard if somebody mended it in the meantime. */
+/** It has reached the fence. Over, through, or back to the others if somebody mended it in the meantime. */
 export function breach(s: Sim, a: Animal, sp: SpeciesDef): void {
   const w = s.state.world, here = tileAt(s, a.x, a.y), all = waysOut(s, a.exhibit, sp, growth(s, a)), go = all.filter(x => x.tile === here).sort((p, q) => away(a, p, w.w) - away(a, q, w.w))[0];
   a.plan = null;

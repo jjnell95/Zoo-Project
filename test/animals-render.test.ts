@@ -1,19 +1,20 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
+import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { partGeometry } from '../src/render/animals-rig.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
 const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything that stands on legs
-const ACTS: AnimalAct[] = ['idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court'];
+const ACTS: AnimalAct[] = ['idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear'];
 const SIZE = 40;
 const animal = (id: number, species: SpeciesId, x: number, y: number, o: Partial<Animal> = {}): Animal => ({ id, species, sex: 'm', x, y, z: 0, px: x, py: y, pz: 0, heading: 0, act: 'idle', actUntil: 0, sedated: 0, sick: null, ...o }) as Animal;
 const zoo = (animals: Animal[]): Sim => ({ state: { tick: 0, animals, guests: [], world: { w: SIZE, h: SIZE, heights: new Uint8Array((SIZE + 1) ** 2), terrain: new Uint8Array(SIZE * SIZE) } } }) as unknown as Sim;
 const renderer = (years = 99) => { const r = new AnimalRenderer(new THREE.Scene()); r.age = () => years; return r; };
 const drawn = (r: AnimalRenderer) => r.scene.children.reduce((n, m) => n + (m as THREE.InstancedMesh).count, 0);
-const cue = (act: AnimalAct, o: Partial<Cue> = {}): Cue => ({ act, t: 5, dt: 1e6, seed: 0.4, style: 0.2, phase: 0, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, look: 0, grown: 1, male: true, slope: 0, bank: 0, droop: 0, p: newPose(), ...o });
+const cue = (act: AnimalAct, o: Partial<Cue> = {}): Cue => ({ act, t: 5, dt: 1e6, seed: 0.4, style: 0.2, phase: 0, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, over: 0, leaps: 0, spin: 0, look: 0, grown: 1, male: true, slope: 0, bank: 0, droop: 0, p: newPose(), ...o });
 /** Height of the lowest vertex of the parts whose names match. */
 function lowest(r: Rig, names: RegExp): number {
   let y = Infinity; const m = r.joints.m;
@@ -34,11 +35,14 @@ test('every species has a drawing of its own, within budget, and those with legs
     assert.ok(RIGS[s], `${s} has no rig`);
     for (const male of [true, false]) for (const young of [true, false]) {
       const r = rigOf(s, male, young), tris = r.geo.reduce((n, g) => n + g.attributes.position.count / 3, 0);
-      assert.ok(r.parts.length <= (s === 'octopus' ? 17 : 16), `${s}: ${r.parts.length} parts`); assert.ok(tris >= 250 && tris <= 1560, `${s}: ${tris} triangles`);
+      assert.ok(r.parts.length <= (s === 'octopus' ? 17 : 16), `${s}: ${r.parts.length} parts`); assert.ok(tris >= 800 && tris <= 6200, `${s}: ${tris} triangles`); const plain = r.geo.reduce((n, g) => n + g.userData.rough().attributes.position.count / 3, 0); assert.ok(plain >= 250 && plain <= 2300, `${s}: ${plain} facets from further off`);
       assert.equal(!!r.plan.swimmer, SWIM.includes(s), `${s}: legs or fins`); if (r.plan.swimmer) assert.equal(r.legs.length, 0); else assert.ok(Math.abs(r.box.min.y) < 0.02 * r.spec.len, `${s} stands at ${r.box.min.y}`);
       assert.ok(r.muzzle[0] > (r.head < 0 ? 0 : r.parts[r.head].at[0]), `${s} faces +x`);
     }
   }
+});
+test('up close a form is round and its colors run together, from further off it is a few facets', () => {
+  for (const s of ['zebra', 'lion', 'dolphin'] as SpeciesId[]) { const g = rigOf(s, true, false).geo[0], n = g.attributes.normal, p = g.attributes.position, at = new Map<string, number[]>(); for (let i = 0; i < p.count; i++) { const l = Math.hypot(n.getX(i), n.getY(i), n.getZ(i)); assert.ok(Math.abs(l - 1) < 0.01, `${s}: a normal of length ${l}`); const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(4)).join(); (at.get(k) ?? at.set(k, []).get(k)!).push(i); } let shared = 0, apart = 0; for (const l of at.values()) for (const j of l.slice(1)) (n.getX(l[0]) * n.getX(j) + n.getY(l[0]) * n.getY(j) + n.getZ(l[0]) * n.getZ(j) > 0.98 ? shared++ : apart++); assert.ok(shared > apart * 12, `${s}: ${apart} creases against ${shared} smooth joins`); assert.ok(g.userData.rough().attributes.position.count < p.count * 0.6, s); }
 });
 test('variants share a mesh only when the shape really is the same', () => {
   for (const s of ALL) for (const male of [true, false]) for (const young of [true, false]) {
@@ -55,7 +59,7 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     for (let k = 0; k < 12; k++) {
       c.phase = k / 12; c.t += 0.13; settle(r, c); animate(r, c); c.dt = 0.05;
       assert.ok(r.joints.m.every(Number.isFinite), `${s} ${act}: bad matrix`);
-      if (act !== 'swim' && act !== 'sleep') { const y = lowest(r, /Lower|Foot/) / r.spec.len; assert.ok(y > -0.04, `${s} ${act}: foot ${y.toFixed(3)} under`); assert.ok(y < (r.plan.run === 'hop' ? 0.3 : 0.12), `${s} ${act}: ${y.toFixed(3)} in the air`); }
+      if (act !== 'swim' && act !== 'sleep' && act !== 'roll') { const y = lowest(r, /Lower|Foot/) / r.spec.len; assert.ok(y > -0.04, `${s} ${act}: foot ${y.toFixed(3)} under`); assert.ok(y < (r.plan.run === 'hop' ? 0.3 : 0.12), `${s} ${act}: ${y.toFixed(3)} in the air`); }
     }
   }
 });
@@ -71,7 +75,7 @@ test('whatever lies down lies on the ground', () => {
 test('drawn sizes keep the order of the real ones and never vanish', () => {
   const by = [...ALL].sort((a, b) => SPECIES[a].size - SPECIES[b].size);
   for (let i = 1; i < by.length; i++) assert.ok(drawnLength(by[i]) >= drawnLength(by[i - 1]), `${by[i]} against ${by[i - 1]}`);
-  for (const s of ALL) { assert.ok(drawnLength(s) >= 0.32); if (SPECIES[s].size >= 0.5) assert.equal(drawnLength(s), SPECIES[s].size); }
+  for (const s of ALL) { assert.ok(drawnLength(s) >= 0.55, `${s} is lost at ${drawnLength(s)}`); assert.equal(drawnLength(s), drawnSize(SPECIES[s].size)); }
 });
 test('sync draws what is there, grows its buffers, and forgets what has gone', () => {
   const r = renderer(), n = rigOf('zebra', true, false).parts.length, herd = Array.from({ length: 30 }, (_, i) => animal(i + 1, 'zebra', 2 + i, 20)), sim = zoo(herd);

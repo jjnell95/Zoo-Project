@@ -58,7 +58,7 @@ export function plantSeason(m: number, climate: GameState['climate'], lag: numbe
   return climate === 'arid' && s === 'winter' ? 'autumn' : s;
 }
 const SWING: Record<GameState['climate'], number> = { temperate: 1, continental: 1.1, coastal: 0.7, arid: 0.35, tropical: 0.12 };
-const SNOW: Record<GameState['climate'], [peak: number, half: number]> = { temperate: [0.4, 1.35], continental: [0.72, 1.9], coastal: [0.14, 0.9], arid: [0, 1], tropical: [0, 1] };
+const SNOW: Record<GameState['climate'], [peak: number, half: number]> = { temperate: [0.72, 1.35], continental: [1, 1.9], coastal: [0.24, 0.9], arid: [0, 1], tropical: [0, 1] };
 /** 0..1 how much of open ground lies under snow. Deepest in mid January. */
 export function snowCover(m: number, climate: GameState['climate']): number {
   const [peak, half] = SNOW[climate], d = Math.abs((((m - 0.5 + 6) % 12) + 12) % 12 - 6);
@@ -68,21 +68,21 @@ export function snowCover(m: number, climate: GameState['climate']): number {
 type Turn = Partial<Record<Season, [color: string, amount: number]>>;
 // How far each ground drifts from its catalogue colour. Summer is the reference.
 const TURN: Partial<Record<string, Turn>> = {
-  lawn: { spring: ['#9FCB5A', 0.55], autumn: ['#C0A94F', 0.5], winter: ['#A9AE86', 0.62] },
-  savanna: { spring: ['#C9C062', 0.5], autumn: ['#D6A653', 0.45], winter: ['#CDBB84', 0.5] },
-  prairie: { spring: ['#A6C058', 0.6], autumn: ['#CE9A4C', 0.55], winter: ['#BBAE7C', 0.6] },
-  jungle: { spring: ['#568A46', 0.4], autumn: ['#5F7641', 0.35], winter: ['#5F7557', 0.4] },
-  woodland: { spring: ['#8F9150', 0.45], autumn: ['#BC7A3C', 0.55], winter: ['#8C8064', 0.5] },
-  taiga: { spring: ['#77895A', 0.4], autumn: ['#86794C', 0.4], winter: ['#7B8676', 0.45] },
-  mud: { spring: ['#7D6A48', 0.4], winter: ['#83786A', 0.45] },
-  redearth: { spring: ['#C1804F', 0.3], winter: ['#BD8462', 0.3] },
-  sand: { winter: ['#DDD0AE', 0.35] },
-  scree: { spring: ['#A3A78F', 0.3], winter: ['#ABADB0', 0.35] },
-  fresh: { spring: ['#5CB6B0', 0.4], autumn: ['#5BA1A0', 0.4], winter: ['#7FB4BC', 0.5] },
-  salt: { winter: ['#4C8FA3', 0.4] },
+  lawn: { spring: ['#A2DC55', 0.5], autumn: ['#BCC24E', 0.42], winter: ['#A9BF78', 0.45] },
+  savanna: { spring: ['#DDCB5E', 0.45], autumn: ['#EBAE4C', 0.4], winter: ['#E3CB88', 0.4] },
+  prairie: { spring: ['#B4D65A', 0.55], autumn: ['#DDA94A', 0.5], winter: ['#CFC184', 0.5] },
+  jungle: { spring: ['#6DBB4C', 0.35], autumn: ['#7C9A48', 0.3], winter: ['#7A9A66', 0.3] },
+  woodland: { spring: ['#A9A358', 0.4], autumn: ['#DB8A40', 0.5], winter: ['#A08F6E', 0.4] },
+  taiga: { spring: ['#97A866', 0.35], autumn: ['#A9925A', 0.35], winter: ['#9AA08A', 0.35] },
+  mud: { spring: ['#8E7448', 0.35], winter: ['#8E7F70', 0.35] },
+  redearth: { spring: ['#D29058', 0.25], winter: ['#CD9474', 0.25] },
+  sand: { winter: ['#EFE2BE', 0.3] },
+  scree: { spring: ['#BAC0A8', 0.25], winter: ['#C2C6CC', 0.3] },
+  fresh: { spring: ['#5CCFC6', 0.3], autumn: ['#5FBBC0', 0.3], winter: ['#8CC9DA', 0.4] },
+  salt: { winter: ['#55A6C8', 0.3] },
 };
-/** The plain field of colour the model stands on. */
-const FIELD: Record<Season, string> = { winter: '#C9D6DE', spring: '#CFE2D2', summer: '#BFE3EA', autumn: '#EBD7B2' };
+/** The haze that the land fades into, far beyond the fence. */
+const FIELD: Record<Season, string> = { winter: '#DDEAF3', spring: '#C4E4B4', summer: '#B5DCAE', autumn: '#DDD9A8' };
 const MAX_T = 16, MAX_P = 8;
 /** Numbers that make up the look of the land on a day: two colours per ground, the field, snow, the season mix. */
 const LOOK = MAX_T * 6 + 8;
@@ -113,7 +113,7 @@ export class Shade {
     const t = new THREE.DataTexture(noiseBytes(), N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     this.u.uNoise.value = t;
     const y = this.u.uSky.value = new THREE.DataTexture(this.sky, SKY, SKY, THREE.RedFormat); y.magFilter = y.minFilter = THREE.LinearFilter; y.needsUpdate = true;
-    const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F' };
+    const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F', concrete: '#B8B1A3', cobblestone: '#857C6E' };
     PATH_IDS.forEach((p, i) => { this.u.uPathC.value[i].copy(lin(PATHS[p].color)); this.u.uPathE.value[i].copy(lin(edge[p])); });
   }
 
@@ -161,6 +161,10 @@ const SOFT = /* glsl */`
 float getShadow(sampler2DShadow map, vec2 size, float strength, float bias, float radius, vec4 at){
   if (radius < 0.0) return 1.0;                  // the lamp throws none just now
   vec2 r = vec2(0.6, 0.2) * radius / size.x, off = abs(at.xy - 0.5); float z = at.z + bias;
+  #ifdef ONE_LOOK
+    return max(off.x, off.y) > 0.5 ? 1.0 : texture(map, vec3(at.xy, z));          // among leaves nobody sees how soft an edge is
+  #endif
+  if (radius < 2.0) return max(off.x, off.y) > 0.5 ? 1.0 : texture(map, vec3(at.xy, z));          // nor from far off
   return max(off.x, off.y) > 0.5 ? 1.0 : (texture(map, vec3(at.xy + r, z)) + texture(map, vec3(at.x - r.y, at.y + r.x, z)) + texture(map, vec3(at.xy - r, z)) + texture(map, vec3(at.x + r.y, at.y - r.x, z))) * 0.25;
 }
 #endif
@@ -181,7 +185,7 @@ export interface PatchOpts {
   fragmentPars?: string; color?: string; light?: string; // color runs after color_fragment (diffuseColor), light after the lights (reflectedLight, uses `key`)
   normal?: string;                                    // may replace `normal`
   key: string;
-  indoors?: boolean;                                  // no drifting cloud shade: the table and tray are in the room, not in the zoo
+  indoors?: boolean;                                  // no drifting cloud shade: for blocks shown in the interface
 }
 /** Extend a Lambert material with the shared pieces. `vWorld` is the world position in both stages. */
 export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOpts): M {
@@ -204,7 +208,7 @@ export const GLSL_SWAY_PARS = /* glsl */`
 uniform float uTime; uniform float uWind; attribute float aSway;
 `;
 export const GLSL_SWAY = /* glsl */`
-{
+if (uWind > 0.0) {
   #ifdef USE_INSTANCING
     mat3 sm = mat3(instanceMatrix); vec3 sp = instanceMatrix[3].xyz;
   #else

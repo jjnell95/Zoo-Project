@@ -39,12 +39,12 @@ export interface PawLeg {
   back?: number; foot?: number;                // offsets from the hip: middle joint (backward), sole (forward)
   flat?: boolean;                              // hind leg with the knee in front and the heel on the ground
   up: Paint; low: Paint;                       // low: forearm, wrist, paw
-  mark?: (s: Shape) => void; markLow?: (s: Shape) => void; seg?: number;
+  mark?: (s: Shape) => void; markLow?: (s: Shape) => void; seg?: number; tag?: string;
 }
 export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void {
   const f = which === 'front', kx = o.x - (o.back ?? (f ? 0.06 : o.flat ? -0.05 : 0.2) * o.y), sx = o.x + (o.foot ?? (f ? 0.02 : o.flat ? -0.04 : -0.1) * o.y), d = o.y - o.k, w = o.wide ?? o.top * 0.6, z = o.z, seg = o.seg ?? 6, toe = o.toe ?? 1.6;
   b.leg(which, {
-    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true,
+    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, tag: o.tag,
     upper: s => {
       const zz = [z * 0.3, z * 0.8, z, z, z];
       s.limb(f

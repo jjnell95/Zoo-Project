@@ -3,8 +3,9 @@ import { LEVEL_H, type Command, type SetupKit, type TerrainId } from '../core/ty
 import { clamp, edgeTiles, groundY, hEdge, idx, inside, vEdge } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { BUILDINGS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
-import { off } from '../content/grounds.ts';
+import { off } from '../content/grounds-kit.ts';
 import { spawnAnimal } from './animals.ts';
+import { spawnGroup } from './guests.ts';
 import { hireStaff } from './staff.ts';
 import { judge, nameAfterResidents } from './exhibits.ts';
 import { heldInPlace } from './commands.ts';
@@ -121,20 +122,44 @@ export function setupKit(c: SimCore): SetupKit {
       if (items.length) c.apply({ type: 'prop', items });
     },
     building: (b, x, y, rot = 0) => { const o = run({ type: 'building', def: b, x, y, rot }, `${b} at ${x},${y}`); if (o.ok && o.reason && BUILDINGS[b].needsPath) tell(`${b} at ${x},${y}`, o.reason); },
-    animals: (species, x, y, males, females) => {
+    animals: (species, x, y, males, females, young = 0) => {
       const ex = c.d.byId.exhibit(c.d.exhibitAt[idx(w, clamp(Math.floor(x), 0, w.w - 1), clamp(Math.floor(y), 0, w.h - 1))]), def = SPECIES[species];
       if (!ex || !def) { tell(`${species} at ${x},${y}`, 'no closed exhibit there'); return; }
       // Nearest free tiles first, one animal to a tile while there is room.
       const free = ex.tiles.filter(t => { const b = c.d.byId.building(c.d.buildingAt[t]); return !b || BUILDINGS[b.def].role === 'enrich'; });
-      const spots = (free.length ? free : ex.tiles).map(t => ({ x: (t % w.w) + 0.5, y: Math.floor(t / w.w) + 0.5 })).sort((a, b) => (a.x - x) ** 2 + (a.y - y) ** 2 - (b.x - x) ** 2 - (b.y - y) ** 2 || a.y - b.y || a.x - b.x);
+      const spots = (free.length ? free : ex.tiles).map(t => ({ x: (t % w.w) + 0.3 + 0.4 * hash2(t, 5, c.state.seed), y: Math.floor(t / w.w) + 0.3 + 0.4 * hash2(t, 7, c.state.seed), far: Math.hypot((t % w.w) + 0.5 - x, Math.floor(t / w.w) + 0.5 - y) + 2.5 * hash2(t, 9, c.state.seed) })).sort((a, b) => a.far - b.far);
+      // Elbow room for everybody, less of it when the exhibit is full.
+      const room = (): { x: number; y: number } => {
+        const here = c.state.animals.filter(a => a.exhibit === ex.id);
+        for (let gap = clamp(def.size * 1.2 + 0.8, 1, 3.4); gap > 0.6; gap *= 0.8) { const p = spots.find(q => here.every(a => Math.hypot(a.x - q.x, a.y - q.y) >= gap)); if (p) return p; }
+        return spots[here.length % spots.length];
+      };
       for (let i = 0; i < males + females; i++) {
-        const p = spots[(i * 2) % spots.length], a = spawnAnimal(c, species, i < males ? 'm' : 'f', p.x, p.y, { ageYears: def.maturity * (1.3 + 0.35 * (i % 4)) });
+        const p = room(), a = spawnAnimal(c, species, i < males ? 'm' : 'f', p.x, p.y, { ageYears: def.maturity * (1.3 + 0.35 * (i % 4)) });
+        a.exhibit = ex.id; a.escaped = false;
+      }
+      // Whoever is grown and of that kind in there already is mother or father.
+      const grown = c.d.animalsIn(ex.id).filter(a => a.species === species && !a.dam), dam = grown.find(a => a.sex === 'f'), sire = grown.find(a => a.sex === 'm');
+      for (let i = 0; i < young; i++) {
+        const p = room(), a = spawnAnimal(c, species, i % 2 ? 'm' : 'f', p.x, p.y, { ageYears: def.maturity * 0.22, sire: sire?.id, dam: dam?.id });
         a.exhibit = ex.id; a.escaped = false;
       }
       if (ex.tank && def.salinity) ex.salinity = def.salinity;
       judge(c, ex); nameAfterResidents(c, ex);
     },
     staff: (role, x, y) => { hireStaff(c, role, x + 0.5, y + 0.5); },
+    guests: (parties, x, y, bw, bh) => {
+      const seed = c.state.seed, open = box(x, y, bw, bh).filter(t => w.path[t] && !c.d.buildingAt[t]).sort((a, b) => hash2(a, 3, seed) - hash2(b, 3, seed));
+      for (const t of open.slice(0, parties)) {
+        const g = spawnGroup(c);
+        if (!g) return tell(`guests at ${x},${y}`, 'no way in');
+        const gx = t % w.w + 0.3 + 0.4 * hash2(t, 5, seed), gy = Math.floor(t / w.w) + 0.3 + 0.4 * hash2(t, 7, seed);
+        // They look at the nearest animal, if there is one close by, and have been here a while.
+        const near = c.state.animals.map(a => ({ a, d: Math.hypot(a.x - gx, a.y - gy) })).sort((p, q) => p.d - q.d)[0];
+        Object.assign(g, { x: gx, y: gy, px: gx, py: gy, state: 'wander', path: [], until: c.state.tick + Math.floor(hash2(t, 11, seed) * 24), goal: { type: 'none', id: 0, tile: t }, heading: near && near.d < 9 ? Math.atan2(near.a.y - gy, near.a.x - gx) : hash2(t, 13, seed) * 6.28 });
+        g.visit!.at = t;
+      }
+    },
   };
   return kit;
 }

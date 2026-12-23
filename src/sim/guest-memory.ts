@@ -1,4 +1,4 @@
-// What a party of visitors carries around beyond the core contract, and what the zoo remembers of their opinions.
+// What a party of guests carries around beyond the core contract, and what the zoo remembers of their opinions.
 // Plain data, saved with the rest. A save without it still plays: parties simply start their visit afresh.
 import type { GuestGroup, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';

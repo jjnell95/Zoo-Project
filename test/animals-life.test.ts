@@ -57,7 +57,7 @@ test('a content herd breeds, the young inherit, grow up and carry their parents'
   const kid = young[0];
   kid.born = b.state.tick; assert.ok(!isAdult(b, kid) && ageYears(b, kid) === 0);
   b.state.tick += SPECIES.zebra.maturity * YEAR; assert.ok(isAdult(b, kid));
-  assert.ok(b.log.some(l => /has had a foal|foals/.test(l)), b.log.join('\n'));
+  assert.ok(b.log.some(l => /A baby zebra was born|baby zebras/.test(l)), b.log.join('\n'));
 });
 test('unhappy animals do not breed, and a yard at twice its group size stops', () => {
   const { b } = herd('zebra', 1, 5);
@@ -67,13 +67,13 @@ test('unhappy animals do not breed, and a yard at twice its group size stops', (
   for (let m = 0; m < 40; m++) { content(full.b); animalMonth(full.b); }
   assert.ok(full.b.state.animals.every(a => !a.pregnant));
 });
-test('old age comes for everyone, with a word from the keepers', () => {
+test('old age comes for everyone, with a kind word', () => {
   const { b } = herd('zebra', 2, 2);
   for (const a of b.state.animals) a.born = b.state.tick - 24 * YEAR;
   for (let m = 0; m < 36 && b.state.animals.length; m++) { b.state.tick += 600; animalMonth(b); }
   assert.equal(b.state.animals.length, 0);
   assert.equal(b.state.counters.deaths, 4);
-  assert.ok(b.log.every(l => /in (his|her) sleep at \d+/.test(l)), b.log.join('\n'));
+  assert.ok(b.log.every(l => /died of old age at \d+/.test(l)), b.log.join('\n'));
   assert.ok(b.events.filter(e => e.k === 'death').every(e => (e.e as { cause: string }).cause === 'old age'));
 });
 test('starvation takes months, is announced first, and is traceable', () => {
@@ -83,7 +83,7 @@ test('starvation takes months, is announced first, and is traceable', () => {
   b.on('death', () => { first ||= b.state.tick; });
   b.run(YEAR, () => { ex.food = 0; });
   assert.ok(first > TICKS_PER_MONTH * 1.5, `first death at ${first}`);
-  const warned = b.log.findIndex(l => /not been fed/.test(l)), died = b.log.findIndex(l => /want of food/.test(l));
+  const warned = b.log.findIndex(l => /is very hungry/.test(l)), died = b.log.findIndex(l => /because nobody fed/.test(l));
   assert.ok(warned >= 0 && died > warned, b.log.join('\n'));
 });
 test('predators kill prey housed with them, off stage', () => {
@@ -91,19 +91,20 @@ test('predators kill prey housed with them, off stage', () => {
   for (let i = 0; i < 4; i++) spawnAnimal(b, 'zebra', 'f', 12 + i, 12);
   b.run(TICKS_PER_MONTH * 8, () => { if (b.state.tick % 20 === 0) content(b); });
   assert.ok(b.state.animals.filter(a => a.species === 'zebra').length < 4);
-  assert.ok(b.log.some(l => /is gone this morning/.test(l)));
+  assert.ok(b.log.some(l => /is gone, and .* looks very full/.test(l)));
   assert.ok(!b.log.some(l => /blood|kill|eaten|torn/i.test(l)));
 });
 test('illness is named, reported once, and rarer with preventive medicine', () => {
-  const falls = (done: string[]) => {
-    const { b, ex } = herd('zebra', 2, 6, 14, 11);
+  const falls = (done: string[], seed: number) => {
+    const { b, ex } = herd('zebra', 2, 6, 14, seed);
     b.state.research.done.push(...done);
     let n = 0;
     b.run(YEAR * 2, () => { ex.dirt = 90; for (const a of b.state.animals) { if (a.sick) { n++; assert.match(a.sick, /^[a-z ]+$/); a.sick = null; } a.happiness = 45; a.health = 90; a.pregnant = 0; } });
     return n;
   };
-  const plain = falls([]), better = falls(['preventive_medicine']);
-  assert.ok(plain > 6 && better < plain * 0.8, `${plain} against ${better}`);
+  // A dozen falls are few enough for luck to matter, so four herds are added up.
+  const all = (done: string[]) => [11, 12, 13, 14].reduce((n, seed) => n + falls(done, seed), 0), plain = all([]), better = all(['preventive_medicine']);
+  assert.ok(plain > 24 && better < plain * 0.8, `${plain} against ${better}`);
 });
 test('without a vet an illness drags on for weeks, and a well-kept animal usually pulls through', () => {
   let through = 0, soonest = Infinity;
@@ -122,8 +123,8 @@ test('nobody hears about the same animal and topic twice in two months', () => {
   b.run(YEAR * 1.5, () => { ex.food = 0; ex.dirt = 100; for (const a of b.state.animals) a.health = Math.max(a.health, 50); });
   const seen = new Map<string, number>();
   for (const l of b.log) {
-    const m = /^(\d+) \w+: (.*)$/.exec(l)!, key = m[2].replace(/ has (?!not been fed).*/, ''), last = seen.get(key);
-    if (last !== undefined && /fed|miserable/.test(l)) assert.ok(+m[1] - last >= TICKS_PER_MONTH * 2, l);
+    const m = /^(\d+) \w+: (.*)$/.exec(l)!, key = m[2].replace(/ has .*/, ''), last = seen.get(key);
+    if (last !== undefined && /very hungry|unhappy/.test(l)) assert.ok(+m[1] - last >= TICKS_PER_MONTH * 2, l);
     seen.set(key, +m[1]);
   }
   assert.ok(b.log.length < 60, `${b.log.length} messages`);
@@ -144,8 +145,8 @@ test('transfer value follows health, inbreeding, birthplace and the studbooks', 
 test('which fences hold which animals', () => {
   const b = new Bench(), ex = b.yard(5, 5, 10, 10, 'split_rail');
   assert.equal(holds(b, ex.id, 'penguin').ok, true);
-  assert.match(holds(b, ex.id, 'lion').reason, /jump the split rail/);
-  assert.match(holds(b, ex.id, 'elephant').reason, /^An African savanna elephant can push through/);
+  assert.match(holds(b, ex.id, 'lion').reason, /jump over the post and rope fence/);
+  assert.match(holds(b, ex.id, 'elephant').reason, /^An elephant can push through/);
   assert.match(holds(b, ex.id, 'orangutan').reason, /climb/);
   b.state.world.barrierCond.fill(40);
   assert.equal(holds(b, ex.id, 'zebra').ok, false);
@@ -159,7 +160,7 @@ test('a miserable elephant goes through a wooden rail, breaks it, and everyone i
   b.run(TICKS_PER_MONTH * 6, () => { if (!a.escaped) a.happiness = 5; a.health = 90; a.hunger = 80; });
   assert.ok(a.escaped && a.exhibit === 0 && b.state.counters.escapes === 1);
   assert.ok([...b.state.world.barrierCond.keys()].some(e => b.state.world.barrier[e] && !b.state.world.barrierCond[e]), 'a section is down');
-  assert.equal(b.log.filter(l => /gone through the split rail on the (north|south|east|west) side/.test(l)).length, 1, b.log.join('\n'));
+  assert.equal(b.log.filter(l => /The elephant has escaped! .* broke through the post and rope fence on the (north|south|east|west) side/.test(l)).length, 1, b.log.join('\n'));
   assert.equal(b.events.filter(e => e.k === 'escape').length, 1);
 });
 test('staff can put a caught animal back by setting its position', () => {

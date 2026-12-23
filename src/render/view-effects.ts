@@ -1,4 +1,4 @@
-// Small paper effects: dust when something is built, hearts, confetti, sleep marks, feed flying from a bucket, what the season
+// Small effects: dust when something is built, hearts, confetti, sleep marks, feed flying from a bucket, what the season
 // sheds from the trees and the sky, and the odd escaped balloon.
 // One instanced mesh per shape, a fixed number of pieces each, no allocation while running.
 import * as THREE from 'three';
@@ -24,8 +24,8 @@ const puff = () => new Kit().ball(0.5, PAL.bone, { detail: 0 }).build();
 const CONFETTI = [PAL.flamingo, PAL.citron, PAL.lagoon, PAL.chalk, PAL.sky].map(c => new THREE.Color(c)), BALLOONS = [PAL.flamingo, PAL.citron, PAL.sky, PAL.chalk].map(c => new THREE.Color(c));
 const paint = (...l: string[]) => l.map(c => new THREE.Color(c));
 /** What is in the bucket, by diet. */
-const HAY = paint('#D3B45A', '#B8963E', '#8FA24C'), GREENS = paint('#7FA34A', '#5E8C4A', '#D98A3A'), MEAT = paint('#A8443C', '#8C342F', '#C9776A'), FISH = paint('#A9C0C6', '#8AA6AE', '#D5DEDD');
-const FEED: Record<Diet, THREE.Color[]> = { grazer: HAY, browser: GREENS, omnivore: GREENS, carnivore: MEAT, piscivore: FISH, insectivore: MEAT, filter: FISH };
+const GREENS = paint('#7FA34A', '#5E8C4A', '#D98A3A'), MEAT = paint('#A8443C', '#8C342F', '#C9776A'), FISH = paint('#A9C0C6', '#8AA6AE', '#D5DEDD');
+const FEED: Record<Diet, THREE.Color[]> = { grazer: GREENS, browser: GREENS, omnivore: GREENS, carnivore: MEAT, piscivore: FISH, insectivore: MEAT, filter: FISH };
 const SHED = { autumn: paint('#C8662B', '#D99A35', '#A8432C', '#B9862F'), spring: paint('#F6EDE6', '#F0C9CF', '#F6EDE6'), winter: paint('#FFFFFF', '#F2F7FA', '#E6EEF4') };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 

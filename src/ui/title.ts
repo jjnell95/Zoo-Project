@@ -1,73 +1,94 @@
-// The title page: a zoo fingerpost over the live grounds or the poster, then the scenarios, the free-play form and the way in.
-import { h, Binds, segmented, fill } from './dom.ts';
+// The front of the box: the sign among the animals and the big wooden buttons. Then the scenarios and the freeform maps, both chosen by picture.
+import { h, Binds, segmented, fill, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
-import { family, grass, postcard, zebra } from './poster.ts';
+import { logo } from './logo.ts';
+import { fact, paws, shotOf } from './shots.ts';
 import type { App } from './app.ts';
 import type { Dialogs } from './dialogs.ts';
-import type { GameState, ScenarioDef } from '../core/types.ts';
+import type { ScenarioDef, SpeciesId } from '../core/types.ts';
 import type { NewGame, SaveMeta } from '../core/game.ts';
-import { SANDBOX, SCENARIOS } from '../content/index.ts';
-import { CLIMATE, Few, money, monthName, months } from './text.ts';
+import { NAME, TAGLINE } from '../core/brand.ts';
+import { DIFFICULTY, FREE_MAPS, SCENARIOS, SPECIES, freeMap, type FreeMap } from '../content/index.ts';
+import { money, months } from './text.ts';
 import { nextUp } from './order.ts';
 
-const HARD = ['', 'Gentle', 'Fair', 'Testing', 'Hard', 'Severe'];
-/** "Marl Lake, Wisconsin" becomes "Marl Lake Zoo". */
-export const defaultName = (place: string) => `${place.split(',')[0].trim()} Zoo`;
+/** "Maple Park" becomes "Maple Park Zoo", and so does "Maple Park, Wisconsin". */
+export const defaultName = (place: string) => { const p = place.split(',')[0].trim(); return /\bzoo\b/i.test(p) ? p : `${p} Zoo`; };
 /** Any text makes a seed. Numbers are used as they are. */
 export function seedFrom(text: string): number { const t = text.trim(); if (/^\d{1,9}$/.test(t)) return Number(t); let x = 2166136261; for (const c of t) x = Math.imul(x ^ c.codePointAt(0)!, 16777619); return (x >>> 0) % 1_000_000_000; }
+/** What a freeform zoo may start with, as the sim counts it. 0 is no limit. */
+export const PURSES = [5000, 10000, 25000, 50000, 0] as const;
+const SIZES = [{ v: 0, text: 'As shown' }, { v: 40, text: 'Small' }, { v: 56, text: 'Medium' }, { v: 72, text: 'Large' }];
+const CLIME = { temperate: 'Warm summers, cool winters', continental: 'Cold, snowy winters', arid: 'Hot and dry', tropical: 'Hot all year', coastal: 'Mild sea air' } as const;
+interface Form { map: FreeMap; name: string; money: number; all: boolean; pair: boolean; size: number; seed: string }
 
 export class Title {
-  el: HTMLElement; private page: HTMLElement; private scene: HTMLElement; private turn = 0; private form = { name: 'Open Ground Zoo', size: 56, climate: 'temperate' as GameState['climate'], money: 25000, all: false, free: false, seed: String(1 + Math.floor(Math.random() * 99999)) };
+  el: HTMLElement; private page: HTMLElement; private form: Form = { map: FREE_MAPS[0], name: '', money: 10000, all: false, pair: true, size: 0, seed: '' };
   constructor(private app: App, private dialogs: Dialogs, private begin: (n: NewGame, read?: boolean) => void, private onLoad: () => void) {
-    this.scene = h('div', { class: 'scene', 'aria-hidden': 'true' }, h('div', { class: 'sun' }), h('div', { class: 'back-grass' }, grass(5, 46, 250, ['#8FC2B4', '#A5CFC4', '#7DB5A8'])), h('div', { class: 'beast' }, zebra()), h('div', { class: 'front-grass' }, grass(11, 40, 330, ['#0B6E72', '#084E55', '#3D6B3C', '#5E8C4A', '#0B6E72'], [560, 1010])), h('div', { class: 'walk' }), h('div', { class: 'kin' }, family()));
-    this.page = h('main', { class: 'title-page' }); this.el = h('div', { class: 'front' }, this.scene, this.page);
+    this.page = h('main', { class: 'title-page' }); this.el = h('div', { class: 'front' }, h('div', { class: 'scene', 'aria-hidden': 'true' }), this.page);
+    const front = () => (this.el.classList.contains('live') ? app.game.front : undefined);
+    this.el.addEventListener('pointermove', e => front()?.point(e.clientX, e.clientY));
+    // Touch an animal and it answers.
+    this.el.addEventListener('pointerdown', e => { if (e.target !== this.page && e.target !== this.el) return; const s = front()?.poke(e.clientX, e.clientY); if (s) app.sfx('animal', { species: s }); });
   }
   /** The front page, or straight to one scenario. */
-  show(pick?: ScenarioDef) { this.el.hidden = false; this.home(); if (pick) this.scenarios(pick); }
-  hide() { this.el.hidden = true; fill(this.page); }
-  frame(dt: number) {                                       // the live zoo behind the sign drifts, and turns a quarter now and then
-    const live = !!this.app.game.sim; this.el.classList.toggle('live', live); if (!live || this.app.prefs.still) return;
-    this.turn += dt; this.app.game.view.pan(-dt * 9, dt * 2.5); if (this.turn > 24) { this.turn = 0; const s = this.app.sim().state.world; this.app.game.view.rotate(1); this.app.game.view.focus(s.w / 2, s.h * 0.55); }
-  }
+  show(pick?: ScenarioDef) { this.el.hidden = false; this.app.game.front?.show(true); this.home(); if (pick) this.scenarios(pick); }
+  hide() { this.el.hidden = true; this.app.game.front?.show(false); fill(this.page); }
+  /** The still picture gives way as soon as the living one is up. */
+  frame(_dt: number) { this.el.classList.toggle('live', !!this.app.game.front?.ready()); }
   /** Escape goes up a page. */
   back(): boolean { if (this.page.classList.contains('home')) return false; this.home(); return true; }
 
   private home() {
-    const { app } = this, board = (ic: IconId, name: string, f: () => void, cls = '', sub = '') => h('button', { class: `board ${cls}`, onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, name, sub && h('small', null, sub)));
-    const one = SCENARIOS[0], go = h('div', { class: 'go-slot' }, Object.keys(app.game.medals()).length ? null : board('play', 'Start here', () => this.begin({ scenario: one, zooName: defaultName(one.place) }), 'first', `${one.name}. A hayfield and a check`));
+    const { app } = this, medals = app.game.medals(), done = SCENARIOS.filter(s => medals[s.id]).length;
+    const plank = (ic: IconId, name: string, f: () => void, cls = '', sub = '') => h('button', { class: `plank ${cls}`, onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, h('b', null, name), sub && h('small', null, sub)));
+    const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
+    const learn = plank('ask', 'Tutorial', () => this.tutorial(), 'main');
     this.page.className = 'title-page home';
-    fill(this.page, h('div', { class: 'post' }, h('i', { class: 'pole', 'aria-hidden': 'true' }), h('h1', { class: 'sign' }, h('span', null, 'Modern'), ' ', h('span', null, 'Menagerie')), h('p', { class: 'tagline' }, 'Give the animals somewhere to hide and the public something to see.'),
-      h('nav', { class: 'boards', 'aria-label': 'Start' }, go, board('flag', 'Scenarios', () => this.scenarios(), '', `${Few(SCENARIOS.length)} zoos in want of a director`), board('leaf', 'Free play', () => this.freePlay(), '', 'A gate, a walk and no deadline'), board('into', 'Load a zoo', () => this.dialogs.saves('load', this.onLoad)), h('div', { class: 'boards-2' }, board('ask', 'How to play', () => app.help(), 'low'), board('gear', 'Settings', () => app.settings(), 'low')))));
-    void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (m && go.isConnected) fill(go, board('play', 'Continue', () => void this.resume(m), 'first', `${m.zooName}, ${m.label}`)); }, () => { /* no storage: the first zoo is still on offer */ });
+    fill(this.page, h('h1', { class: 'sr' }, NAME), sign, h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, learn, plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''), plank('leaf', 'Freeform', () => this.freeform()), plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)), plank('sliders', 'Options', () => app.settings())));
+    void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (!m || !again.isConnected) return; learn.classList.remove('main'); fill(again, plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`)); this.page.classList.add('has-save'); }, () => { /* no storage: nothing to go back to */ });
   }
+  private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }
   private async resume(m: SaveMeta) { this.dialogs.release(); const r = await this.app.game.load(m.slot); if (r.ok) this.onLoad(); else this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad'); }
-  private frameUp(name: string, note: string, ...kids: HTMLElement[]) { this.page.className = 'title-page inner'; fill(this.page, h('div', { class: 'folder' }, h('header', { class: 'folder-head' }, iconBtn('left', 'Back to the title page', () => { this.app.sfx('close'); this.home(); }), h('div', null, h('h2', null, name), h('p', null, note))), ...kids)); }
+  /** A wooden board with a page on it. */
+  private board(name: string, ...kids: Child[]) {
+    this.page.className = 'title-page inner'; fill(this.page, h('div', { class: 'title-board wood' }, h('header', { class: 'head' }, iconBtn('left', 'Back to the main menu', () => { this.app.sfx('close'); this.home(); }, 'head-b'), h('h2', { class: 'sign' }, name)), h('div', { class: 'board-body paper' }, ...kids)));
+  }
+  private nameField(value: string, go: () => void, note: (v: string) => void = () => {}) { const x = h('input', { type: 'text', maxlength: 32, value, autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Zoo name', oninput: () => note(x.value) }); x.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); return x; }
 
   private scenarios(pick?: ScenarioDef) {
-    const { app } = this, medals = app.game.medals(), rows = new Map<string, HTMLElement>(), detail = h('div', { class: 'post-detail' }), next = nextUp(medals), wrap = h('div', { class: 'posts' });
+    const { app } = this, medals = app.game.medals(), cards = new Map<string, HTMLElement>(), detail = h('div', { class: 'pick-detail' }), next = nextUp(medals), wrap = h('div', { class: 'chooser' });
     const open = (s: ScenarioDef, user: boolean) => {
-      for (const [id, r] of rows) r.setAttribute('aria-pressed', String(id === s.id)); if (user) wrap.classList.add('picked');
-      const name = h('input', { type: 'text', maxlength: 32, value: defaultName(s.place), autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Name on the gate' });
-      const start = () => { app.sfx('open'); this.begin({ scenario: s, zooName: name.value.trim() || defaultName(s.place) }, true); }; name.addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
-      fill(detail, h('div', { class: 'post-pic' }, postcard(s, true)), h('div', { class: 'post-text' }, btn('All scenarios', () => wrap.classList.remove('picked'), { icon: 'left', kind: 'quiet', cls: 'post-back' }), h('h3', null, s.name), h('p', { class: 'dim' }, `${s.place}, ${monthName(s.startMonth)} ${s.startYear}. ${CLIMATE[s.climate]} climate.`), h('p', { class: 'lead' }, s.brief), h('p', { class: 'lesson' }, h('b', null, 'What you will learn. '), s.lesson),
-        h('ul', { class: 'brief-goals' }, s.goals.map(g => h('li', null, icon('flag'), g.label))), h('p', { class: 'post-terms' }, `${money(s.money)} to start${s.loan ? `, and ${money(s.loan)} already owed` : ''}. ${s.deadlineMonths ? `${months(s.deadlineMonths)} to do it.` : 'No deadline.'}${medals[s.id] ? ` Your best is ${months(medals[s.id])}.` : ''}`),
-        h('div', { class: 'post-go' }, h('label', { class: 'field' }, h('span', null, 'Name on the gate'), name), btn('Start', start, { kind: 'main' }))));
+      for (const [id, c] of cards) c.setAttribute('aria-pressed', String(id === s.id)); if (user) wrap.classList.add('picked');
+      const start = () => { app.sfx('open'); this.begin({ scenario: s, zooName: name.value.trim() || defaultName(s.place) }, true); }, name = this.nameField(defaultName(s.place), start);
+      fill(detail, h('div', { class: 'pick-scroll' }, h('figure', { class: 'big-shot' }, shotOf(s.id), medals[s.id] ? h('figcaption', { class: 'won' }, icon('check'), `Won in ${months(medals[s.id])}`) : null),
+        h('h3', null, s.name), h('p', { class: 'pick-line' }, paws(s.difficulty), h('b', null, DIFFICULTY[s.difficulty]), h('span', null, s.place)), h('p', { class: 'lead' }, s.brief),
+        h('h4', null, 'Goals'), h('ul', { class: 'brief-goals' }, s.goals.map(g => h('li', null, icon('flag'), h('span', null, g.label)))),
+        h('div', { class: 'pick-facts' }, fact('coin', 'You start with', money(s.money)), s.loan ? fact('ticket', 'You owe', money(s.loan)) : null, fact('calendar', 'Time', s.deadlineMonths ? months(s.deadlineMonths) : 'No limit'))),
+      h('div', { class: 'pick-go' }, btn('All scenarios', () => wrap.classList.remove('picked'), { icon: 'left', cls: 'pick-back' }), h('label', { class: 'field' }, h('span', null, 'Zoo name'), name), btn('Play', start, { kind: 'main', cls: 'go', icon: 'play' }))); detail.firstElementChild!.scrollTop = 0;
     };
-    const list = h('div', { class: 'post-list' }, SCENARIOS.map((s, i) => { const x = h('button', { class: 'posting', onclick: () => { app.sfx('click'); open(s, true); } }, h('span', { class: 'post-n', 'aria-hidden': 'true' }, i + 1), postcard(s), h('span', null, h('b', null, s.name), h('small', null, s === next ? `${s.place}. ${Object.keys(medals).length ? 'Next in order' : 'Start here'}` : s.place)), h('span', { class: 'post-r' }, h('span', { class: 'pips', role: 'img', 'aria-label': `${HARD[s.difficulty]}, ${s.difficulty} of 5` }, [1, 2, 3, 4, 5].map(i => h('i', { class: i <= s.difficulty ? 'on' : '' }))), medals[s.id] ? h('small', { class: 'done' }, icon('check'), months(medals[s.id])) : h('small', null, HARD[s.difficulty]))); rows.set(s.id, x); return x; }));
-    wrap.append(list, detail); this.frameUp('Scenarios', `${Few(SCENARIOS.length)} zoos want a director. Each teaches one idea. Take them in order, or start where you like.`, wrap); open(pick ?? next ?? SCENARIOS[0], !!pick);
+    const list = h('div', { class: 'cards' }, SCENARIOS.map(s => { const x = h('button', { class: 'mapcard', onclick: () => { app.sfx('click'); open(s, true); }, ondblclick: () => detail.querySelector<HTMLElement>('.go')?.click() }, h('span', { class: 'card-pic' }, shotOf(s.id), medals[s.id] ? h('i', { class: 'tick-off', title: 'Won' }, icon('check')) : s === next ? h('i', { class: 'try' }, done(medals) ? 'Next' : 'Start here') : null), h('b', null, s.name), h('span', { class: 'card-foot' }, paws(s.difficulty), h('small', null, DIFFICULTY[s.difficulty]))); cards.set(s.id, x); return x; }));
+    wrap.append(list, detail); this.board('Scenarios', wrap); const first = pick ?? next ?? SCENARIOS[0]; open(first, !!pick); cards.get(first.id)?.scrollIntoView({ block: 'nearest' });
   }
-  private freePlay() {
-    const { app, form: f } = this, b = new Binds(), name = h('input', { type: 'text', maxlength: 32, value: f.name, autocomplete: 'off', spellcheck: 'false', oninput: () => { f.name = name.value; } }), seed = h('input', { type: 'text', maxlength: 24, value: f.seed, autocomplete: 'off', spellcheck: 'false', oninput: () => { f.seed = seed.value; } });
-    const flip = (label: string, note: string, get: () => boolean, set: (v: boolean) => void) => { const i = h('input', { type: 'checkbox', onchange: () => { set(i.checked); b.update(); } }); i.checked = get(); return h('label', { class: 'tick' }, i, h('i', { 'aria-hidden': 'true' }, icon('check')), h('span', null, label), h('small', null, note)); };
-    const field = (label: string, ...x: (HTMLElement | null)[]) => h('div', { class: 'field' }, h('span', null, label), ...x);
-    const card = b.swap(h('div', { class: 'post-pic' }), () => `${f.climate}|${f.seed}`, () => postcard({ id: 'free', seed: seedFrom(f.seed), climate: f.climate, startMonth: 3 }));
-    const start = () => { app.sfx('open'); this.begin({ scenario: SANDBOX, zooName: f.name.trim() || 'Open Ground Zoo', size: [f.size, f.size], climate: f.climate, money: f.money, seed: seedFrom(f.seed), freeBuild: f.free, allResearch: f.all }); };
-    this.frameUp('Free play', 'No board and no deadline. A gate, a walk and room to think.', h('div', { class: 'free' }, h('div', { class: 'free-form' }, h('div', null, h('label', { class: 'field' }, h('span', null, 'Name on the gate'), name),
-      field('Grounds', segmented(b, 'Grounds', [{ v: 40, text: 'Small' }, { v: 56, text: 'Medium' }, { v: 72, text: 'Large' }], () => f.size, v => { f.size = v; })), field('Climate', segmented(b, 'Climate', (Object.keys(CLIMATE) as GameState['climate'][]).map(c => ({ v: c, text: CLIMATE[c] })), () => f.climate, v => { f.climate = v; })),
-      b.cls(field('Money to start', segmented(b, 'Money to start', [12000, 25000, 60000, 150000].map(v => ({ v, text: money(v) })), () => f.money, v => { f.money = v; })), 'off', () => f.free),
-      h('div', { class: 'ticks' }, flip('Money is no object', 'Prices still show, and nothing is charged for.', () => f.free, v => { f.free = v; }), flip('Everything already researched', 'The extinct animals too, with no digging.', () => f.all, v => { f.all = v; }))),
-      h('div', null, card, field('Seed', h('div', { class: 'seed' }, seed, btn('Another', () => { f.seed = seed.value = String(1 + Math.floor(Math.random() * 99999)); b.update(); }, { icon: 'turnRight' })), h('small', null, 'The same seed gives the same ground and the same names.')), h('div', { class: 'btns' }, btn('Open the gate', start, { kind: 'main' }))))));
-    seed.addEventListener('change', () => b.update());
+
+  private freeform() {
+    const { app, form: f } = this, b = new Binds(), wrap = h('div', { class: 'chooser free' }), own = () => f.name.trim() || defaultName(f.map.name);
+    const start = () => { app.sfx('open'); const s = freeMap(f.map, f.pair); this.begin({ scenario: s, zooName: own(), size: f.size ? [f.size, f.size] : f.map.size, climate: f.map.climate, money: f.money || 50000, seed: f.seed.trim() ? seedFrom(f.seed) : f.map.seed, freeBuild: !f.money, allResearch: f.all }); };
+    const name = this.nameField(own(), start, v => { f.name = v; }), seed = h('input', { type: 'text', maxlength: 24, value: f.seed, placeholder: 'As shown', autocomplete: 'off', spellcheck: 'false', oninput: () => { f.seed = seed.value; } });
+    const field = (label: string, ...x: Child[]) => h('div', { class: 'field' }, h('span', null, label), ...x), who = () => `Start with some ${plural(f.map.starters)}`, whoText = h('span');
+    b.text(whoText, who); const pair = h('input', { type: 'checkbox', onchange: () => { f.pair = pair.checked; app.sfx('click'); } }); pair.checked = f.pair;
+    const cards = h('div', { class: 'cards' }, FREE_MAPS.map(m => { const x = h('button', { class: 'mapcard', onclick: () => { app.sfx('click'); f.map = m; if (!f.name.trim()) name.value = defaultName(m.name); wrap.classList.add('picked'); b.update(); } }, h('span', { class: 'card-pic' }, shotOf(`map-${m.id}`)), h('b', null, m.name)); b.attr(x, 'aria-pressed', () => String(f.map === m)); return x; }));
+    const sizeOf = () => { const [w] = f.size ? [f.size] : f.map.size; return w <= 44 ? 'Small' : w <= 56 ? 'Medium' : 'Large'; };
+    const detail = h('div', { class: 'pick-detail' }, h('div', { class: 'pick-scroll' }, b.swap(h('figure', { class: 'big-shot' }), () => f.map.id, () => shotOf(`map-${f.map.id}`)), b.text(h('h3'), () => f.map.name), b.text(h('p', { class: 'lead' }), () => f.map.blurb), b.text(h('p', { class: 'dim' }), () => `${sizeOf()} map. ${CLIME[f.map.climate]}.`),
+      field('Money', segmented(b, 'Money', PURSES.map(v => ({ v, text: v ? money(v) : 'Unlimited' })), () => f.money, v => { f.money = v; })),
+      field('Animals', segmented(b, 'Animals', [{ v: false, text: 'Unlock with research' }, { v: true, text: 'All unlocked' }], () => f.all, v => { f.all = v; })),
+      h('label', { class: 'tick' }, pair, h('i', { 'aria-hidden': 'true' }, icon('check')), whoText),
+      h('details', { class: 'more-opts' }, h('summary', null, 'More options'), field('Map size', segmented(b, 'Map size', SIZES, () => f.size, v => { f.size = v; })), h('label', { class: 'field' }, h('span', null, 'Map code'), seed, h('small', null, 'Any word or number. The same code always makes the same map.')))),
+    h('div', { class: 'pick-go' }, btn('All maps', () => wrap.classList.remove('picked'), { icon: 'left', cls: 'pick-back' }), h('label', { class: 'field' }, h('span', null, 'Zoo name'), name), btn('Play', start, { kind: 'main', cls: 'go', icon: 'play' })));
+    wrap.append(cards, detail); this.board('Freeform', wrap);
   }
 }
+const done = (medals: Record<string, number>) => SCENARIOS.some(s => medals[s.id]);
+/** "Gray wolves" in the middle of a sentence. Names of places keep their capital. */
+const plural = (s: SpeciesId) => { const n = SPECIES[s].plural; return /^(American|African|Asian|Indian|Arabian)/.test(n) ? n : n.charAt(0).toLowerCase() + n.slice(1); };

@@ -1,15 +1,15 @@
 // The Sim object itself: state, lookups, events, money and the undo stack. What commands do lives in commands.ts.
 import type { Sim, GameState, ScenarioDef, SimEvents, Command, Outcome, Unlockable, SpeciesId, LedgerKey, Message, Ref, Prop, Building, Exhibit, Animal } from '../core/types.ts';
-import { SPECIES, RESEARCH, PROPS, BUILDINGS } from '../content/index.ts';
-import { manyOf } from './animal-names.ts';
+import { SPECIES, RESEARCH } from '../content/index.ts';
+import { spoken } from './animal-names.ts';
 import { derive, type DerivedCore } from './derive.ts';
 
 /** Book-keeping the contract has no field for. Plain data, saved with the rest. */
 export interface Books {
   /** Running bills, charged at month end so hiring and closing mid-month come out fair. */
   due: { wages: number; upkeep: number; research: number; marketing: number; interest: number };
-  mood: number;                              // of the visitors on site, smoothed, 0..100
-  learning: number;                          // what visitors take home, smoothed, 0..100
+  mood: number;                              // of the guests on site, smoothed, 0..100
+  learning: number;                          // what guests take home, smoothed, 0..100
   moodSum: number; moodDays: number;         // for the month's average
   births: number; deaths: number;            // counters at the start of the month
   overdrawn: number;                         // month ends in a row past the bank's patience
@@ -34,7 +34,7 @@ export interface Post {
   risk: { animal: number; fine: number; due: number }[];   // animals whose papers somebody is going to ask for
 }
 /** What the board asked for when the game began. A posting may be changed in a later edition; a game under way keeps its bargain. */
-export interface Terms { months: number | null; targets: number[] }   // the deadline, and the target of each goal in order
+export interface Terms { months: number | null; targets: number[]; old?: boolean }   // the deadline, and the target of each goal in order. old: goals from before the scenarios were rebuilt (FORMER)
 declare module '../core/types.ts' {
   interface GameState {
     books?: Books;
@@ -74,6 +74,7 @@ export interface Edit {
   closed: Exhibit[];                               // the ones among them this edit did away with
   ruins: GameState['ruins']; fallen: GameState['fallen'];
   animals: Map<number, Animal>; assigned: Map<number, number[]>;
+  charged: [number, number][];                     // what went on the books of which exhibits
   touched: Touched;
 }
 /** What needs refreshing after a change. */
@@ -83,6 +84,7 @@ export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Se
 type Handler = (e: never) => void;
 export interface Engine {
   apply(c: SimCore, cmd: Command): Outcome; preview(c: SimCore, cmd: Command): Outcome; undo(c: SimCore): Outcome; step(c: SimCore): void;
+  liking(c: SimCore, species: SpeciesId, what: Parameters<Sim['liking']>[1], exhibit?: number): -1 | 0 | 1;
 }
 
 export class SimCore implements Sim {
@@ -110,25 +112,17 @@ export class SimCore implements Sim {
     return this.done.has(node);
   }
   unlocked(u: Unlockable): boolean { return !u.research || this.free || this.hasResearch(u.research); }
+  liking(species: SpeciesId, what: Parameters<Sim['liking']>[1], exhibit?: number): -1 | 0 | 1 { return this.engine.liking(this, species, what, exhibit); }
   /** Whether the zoo may keep a species at all. Whether it can pay is left to preview. */
-  liking(species: SpeciesId, what: Parameters<Sim['liking']>[1]): -1 | 0 | 1 {
-    const sp = SPECIES[species];
-    if ('terrain' in what) return (sp.terrain[what.terrain] ?? 0) > 0 ? 1 : -1;
-    if ('barrier' in what) return 0;
-    if ('prop' in what) { const p = PROPS[what.prop]; if (p.kind === 'rock') return sp.rocks > 0 ? 1 : 0; return p.biomes.includes(sp.biome) ? 1 : -1; }
-    const b = BUILDINGS[what.building];
-    if (b.shelter) return !sp.shelter.length ? 0 : sp.shelter.includes(b.shelter) ? 1 : -1;
-    return b.enrich && (b.likes === 'all' || b.likes?.includes(species)) ? 1 : 0;
-  }
   canBuy(species: SpeciesId): { ok: boolean; reason?: string } {
     const def = Object.prototype.hasOwnProperty.call(SPECIES, species) ? SPECIES[species] : undefined;
-    if (!def) return { ok: false, reason: 'No dealer has heard of that animal.' };
+    if (!def) return { ok: false, reason: 'Nobody has heard of that animal.' };
     if (this.free) return { ok: true };
-    if (this.scenario.only && !this.scenario.only.includes(species)) return { ok: false, reason: `The board will not have ${manyOf(def)} here.` };
-    if (!this.unlocked(def)) return { ok: false, reason: `Needs research: ${this.nodes.get(def.research!)?.name ?? def.research}.` };
+    if (this.scenario.only && !this.scenario.only.includes(species)) return { ok: false, reason: `There are no ${spoken(species)[1]} in this scenario.` };
+    if (!this.unlocked(def)) return { ok: false, reason: `Research "${this.nodes.get(def.research!)?.name ?? def.research}" first.` };
     if (def.group === 'prehistoric') {
       const have = Math.floor(this.state.fossils[species] ?? 0);
-      if (have < 100) return { ok: false, reason: have ? `The specimen is ${have}% complete. It needs to be whole.` : 'Nobody has found one yet. Send an expedition.' };
+      if (have < 100) return { ok: false, reason: have ? `The fossils are ${have}% complete. Keep digging!` : 'Nobody has found its fossils yet. Send a dig team.' };
     }
     return { ok: true };
   }

@@ -1,222 +1,258 @@
-// How each posting's land looks before anybody builds on it. A line on top says what the place is; what follows puts it there.
-// Everything near the gate is laid out for the first look: the camera stands south-west, so east and north of the walk is what it sees.
-import type { PropId, SetupKit, TerrainId } from '../core/types.ts';
+// How each zoo looks when it opens. A line on top says what the place is, what follows puts it there.
+// The camera stands south-west: up the screen is north-east, right is south-east. Coordinates count from the gate, (x, y) being the path tile just inside it.
+import type { PropId, Rot, SetupKit, TerrainId } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
+import { along, beds, even, fenced, flat, FLOWERS, home, off, patch, pave, smooth, tank, within, woods, type At, type Box, type Lay } from './grounds-kit.ts';
+import { openGround } from './grounds-free.ts';
 
-type Lay = (z: SetupKit) => void;
-type At = [number, number];
-const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-/** Distance from a point to a line through several, and how far along it the nearest place is. */
-export function off(line: At[], x: number, y: number): { d: number; along: number } {
-  let d = Infinity, along = 0, run = 0;
-  for (let k = 1; k < line.length; k++) {
-    const [ax, ay] = line[k - 1], dx = line[k][0] - ax, dy = line[k][1] - ay, len = Math.hypot(dx, dy), t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (len * len))), far = Math.hypot(ax + dx * t - x, ay + dy * t - y);
-    if (far < d) { d = far; along = run + t * len; }
-    run += len;
-  }
-  return { d, along };
-}
-const avenue = (z: SetupKit, len: number, p: 'gravel' | 'asphalt' | 'brick' = 'gravel', width = 2) => { const { x, y } = z.entrance; z.path(x, y - len, x, y, p, width); };
-/** An old walk with weeds where the paving has gone. */
+/** Take out what grew here and make the part near the gate level. */
+const level = (z: SetupKit, at: Box) => { z.clear(3, 3, z.w - 6, z.entrance.y); flat(z, at); };
+/** Put up a building and leave it shut and shabby. */
+const shut = (z: SetupKit, def: 'carousel' | 'gift_shop' | 'ice_cream_cart' | 'balloon_cart' | 'cafeteria' | 'popcorn_cart', i: number, j: number, rot: Rot) => { z.building(def, i, j, rot); const b = z.sim.state.buildings.at(-1)!; z.sim.apply({ type: 'setOpen', building: b.id, open: false }); b.condition = 40; };
+/** An old path with holes in it, paving in some of them and weeds in the rest. */
 function cracked(z: SetupKit, x0: number, y0: number, x1: number, y1: number, sound: number): void {
   const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0), n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-  for (let k = 0; k <= n; k++) { const x = x0 + dx * k, y = y0 + dy * k; if (hash2(x, y, 5) < sound) z.path(x, y, x, y, 'asphalt'); else z.scatter(x, y, 1, 1, ['bluestem'], 2); }
+  for (let k = 0; k <= n; k++) { const x = x0 + dx * k, y = y0 + dy * k; if (hash2(x, y, 5) < sound) z.path(x, y, x, y, 'asphalt'); else if (hash2(x, y, 6) < 0.7) z.prop('rail_track', x + 0.5, y + 0.5, 0); else z.scatter(x, y, 1, 1, ['bluestem'], 2); }
 }
-const orchard = (z: SetupKit, x: number, y: number, across: number, down: number, gone: number) => { for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) if (hash2(x + i, y + j, 9) >= gone) z.prop('orchard_tree', x + i * 3 + 0.5, y + j * 3 + 0.5); };
+const round = (cx: number, cy: number, r: number, f: (i: number, j: number) => void) => { for (let j = Math.floor(cy - r); j <= cy + r; j++) for (let i = Math.floor(cx - r); i <= cx + r; i++) if (Math.hypot(i + 0.5 - cx, j + 0.5 - cy) < r) f(i, j); };
 
-/** A hayfield with last year's bales still in rows, a farm lane, a stone fence, an orchard in blossom and a pond. */
-const firstYard: Lay = z => {
-  const { x, y } = z.entrance, lane = y - 10;
-  z.clear(3, 11, 38, y - 11);
-  z.paint(5, 12, 34, lane - 13, (_, j) => (j % 3 === 0 ? 'savanna' : 'prairie'));
-  z.blob(x + 14, lane - 4, 3.6, 'fresh');
-  z.line([[2, lane + 0.5], [x + 0.5, lane + 0.5], [x + 0.5, 13]], 1, 'mud');
-  avenue(z, 9);
-  for (let j = 12; j < lane - 1; j += 3) for (let i = 6; i < 38; i += 3) if (Math.abs(i - x) > 1 && hash2(i, j, 21) < 0.8) z.scatter(i, j, 1, 1, ['hay_bale'], 1);
-  z.prop('field_gate', x - 0.5, lane + 0.5, 0); z.row('fallen_wall', 6, lane - 1, x - 2, lane - 1, 0.7); z.row('fallen_wall', x + 3, lane, x + 10, lane, 0.85);
-  orchard(z, x + 5, lane + 2, 4, 3, 0.1);
-  z.scatter(5, lane + 2, x - 8, 2, ['spruce'], 0.95);
-  z.scatter(x + 9, lane - 9, 11, 10, ['reeds'], 0.16); z.prop('willow', x + 10.5, lane - 6.5);
+/** A small zoo that has everything right once: a plaza with a fountain, one family of lions, and beside them a lot with nothing on it but grass. */
+const firstZoo: Lay = z => {
+  const { x, y } = z.entrance, lot: Box = [x + 5, y - 13, 13, 10];
+  level(z, [x - 15, y - 20, 36, 21]); z.terrain(...lot, 'lawn');
+  // Plaza, with an island in it.
+  pave(z, [x - 5, y - 7, 10, 6], 'brick', [x - 2, y - 6, 4, 4]); pave(z, [x - 1, y - 1, 3, 2], 'brick');
+  z.building('fountain', x - 1, y - 5); for (const [k, [i, j]] of ([[x - 2, y - 6], [x - 1, y - 6], [x, y - 6], [x + 1, y - 6], [x + 1, y - 5], [x + 1, y - 4], [x + 1, y - 3], [x, y - 3], [x - 1, y - 3], [x - 2, y - 3], [x - 2, y - 4], [x - 2, y - 5]] as At[]).entries()) z.prop(FLOWERS[k % 2 ? 1 : 0], i + 0.5, j + 0.5);
+  // Paths: past the lions, round the lot, and west to the restroom.
+  pave(z, [x + 3, y - 24, 2, 17], 'brick'); pave(z, [x + 5, y - 15, 16, 2], 'brick'); pave(z, [x - 15, y - 7, 10, 2], 'brick');
+  home(z, { at: [x - 6, y - 16, 9, 9], fence: 'steel_mesh', who: [['lion', 1, 2, 2]], pond: [0.3, 0.72], hill: [7.5, 1.5, 2.6, 2], shelter: [['rock_den', 3, 0]], toys: [['scent_post', 6, 6]], trees: ['acacia'], low: ['elephant_grass'], rocks: ['boulder'], stone: 0.9 });
+  z.building('snack_kiosk', x + 5, y - 3, 1); z.building('soda_fountain', x + 5, y - 2, 1); z.building('restroom', x - 10, y - 8, 0); z.building('popcorn_cart', x - 6, y - 4, 3);
+  for (const i of [x - 3, x + 3]) z.building('lion_statue', i, y - 1);
+  along(z, [['bench', x - 5, y - 3, 3], ['bench', x + 4, y - 7, 1], ['bench', x - 9, y - 6, 0], ['bench', x + 9, y - 15, 0], ['bench', x + 15, y - 15, 0], ['bench', x + 4, y - 18, 1], ['bin', x - 5, y - 2], ['bin', x + 4, y - 4], ['bin', x + 4, y - 12], ['bin', x - 13, y - 6], ['bin', x + 12, y - 15], ['lamp', x - 5, y - 7], ['lamp', x + 4, y - 9], ['lamp', x + 4, y - 14], ['lamp', x - 1, y - 1], ['lamp', x + 1, y - 1], ['lamp', x - 10, y - 6], ['lamp', x + 18, y - 15], ['flag_pole', x - 5, y - 6], ['flag_pole', x + 4, y - 2]]);
+  z.building('picnic_table', x - 8, y - 5, 2); z.building('picnic_table', x - 11, y - 5, 2);
+  beds(z, x + 6, y - 16, x + 18, y - 16, FLOWERS, 2); beds(z, x + 7, y - 1, x + 15, y - 1, FLOWERS, 2);
+  z.prop('elephant_topiary', x + 6.5, y - 0.5); z.prop('giraffe_topiary', x - 3.5, y + 0.5);
+  woods(z, [3, 3, z.w - 6, y - 3], ['oak', 'maple', 'birch', 'berry_bush'], 0.3, [lot, [x - 15, y - 18, 34, 17]], 4); z.scatter(x + 7, y - 25, 14, 8, ['oak', 'maple', 'birch'], 0.2);
+  z.scatter(x - 20, y - 4, 13, 4, ['maple', 'oak', 'birch'], 0.24); z.scatter(x + 18, y - 13, 5, 12, ['maple', 'oak', 'birch', 'berry_bush'], 0.35); z.scatter(x - 14, y - 17, 7, 8, ['oak', 'birch', 'berry_bush', 'maple'], 0.32);
+  z.staff('keeper', x + 3, y - 8); z.staff('groundskeeper', x - 4, y - 6);
+  z.guests(6, x - 5, y - 8, 10, 7); z.guests(3, x + 3, y - 17, 2, 9); z.guests(1, x + 5, y - 15, 9, 2);
 };
 
-/** A municipal zoo of 1928: two cages end to end inside a loop of cracked asphalt, bears in one and nobody in the other. */
-const thePit: Lay = z => {
-  const { x, y } = z.entrance, cy = y - 16, px = x + 6, pw = 11, east = px + pw;
-  z.clear(6, cy - 9, 36, 25);
-  avenue(z, 12);
-  z.terrain(x - 2, cy - 2, 5, 5, 'scree'); z.fence(x - 2, cy - 2, 5, 5, 'steel_mesh');
-  z.path(x - 3, cy - 3, x + 3, cy - 3, 'asphalt'); z.path(x - 3, cy + 3, x + 3, cy + 3, 'asphalt'); z.path(x - 3, cy - 3, x - 3, cy + 3, 'asphalt'); z.path(x + 3, cy - 3, x + 3, cy + 3, 'asphalt');
-  z.terrain(px, cy - 2, pw, 5, 'scree'); z.terrain(px + 3, cy, 3, 1, 'mud'); z.fence(px, cy - 2, pw, 5, 'steel_mesh'); z.wear(px, cy - 2, pw, 5, 55, 0);
-  cracked(z, x + 4, cy + 3, east, cy + 3, 0.86); cracked(z, x + 4, cy - 3, east, cy - 3, 0.72); cracked(z, east, cy - 2, east, cy + 2, 0.7);
-  z.scatter(px, cy - 2, pw, 5, ['bluestem', 'thorn_scrub'], 0.3);
-  for (const [i, j, r] of [[x - 4, cy + 4, 3], [x + 5, cy + 4, 2.6], [x - 4, cy - 3, 2.6]]) z.blob(i, j, r, 'prairie');
-  z.animals('brown_bear', x, cy, 1, 1);
-  z.staff('keeper', x, y - 6); z.building('snack_kiosk', x + 2, y - 5, 1);
-  for (const i of [x + 7, x + 11, x + 15]) z.prop('street_tree', i + 0.5, cy + 5.5, 0);
-  for (const i of [x - 5, x + 5, x + 9, x + 13, x + 17]) z.prop('street_tree', i + 0.5, cy - 4.5, 0);
-  for (const j of [y - 9, y - 5]) z.prop('street_tree', x - 1.5, j + 0.5, 0);
-  for (const [i, j] of [[x - 3, cy + 3], [x + 3, cy + 3], [x + 3, cy - 3], [px + 5, cy + 3]] as At[]) z.building('lamp', i, j, 0);
-  z.scatter(3, 3, 12, 30, ['oak', 'maple', 'birch'], 0.12); z.scatter(x + 5, y - 8, 14, 7, ['maple', 'oak'], 0.07); z.scatter(6, 3, 34, 8, ['oak', 'birch'], 0.12);
+/** An old zoo gone to seed. Two bears on bare concrete, cages with nobody in them, a stand nailed shut, and maples turning red over all of it. */
+const bearRescue: Lay = z => {
+  const { x, y } = z.entrance, pit: Box = [x - 4, y - 15, 7, 6];
+  level(z, [x - 15, y - 22, 34, 23]);
+  pave(z, [x - 1, y - 8, 3, 9], 'asphalt'); pave(z, [pit[0] - 1, pit[1] - 1, 9, 8], 'asphalt', pit);
+  z.terrain(...pit, 'scree'); z.terrain(x - 3, y - 11, 2, 1, 'fresh'); fenced(z, pit, 'steel_mesh', { n: 'stone_wall' }); z.animals('brown_bear', x, y - 12, 1, 1);
+  // What nobody uses any more.
+  z.row('boxcar', x - 5, y - 18, x + 3, y - 18); cracked(z, x - 6, y - 17, x + 5, y - 17, 0.45);
+  cracked(z, x + 5, y - 9, x + 15, y - 9, 0.5); z.sim.apply({ type: 'bulldoze', tiles: [(y - 9) * z.w + x + 4] }); z.prop('field_gate', x + 4.5, y - 8.5, 1); 
+  z.prop('water_tank', x + 7.5, y - 10.5, 0); z.prop('water_tank', x + 9.5, y - 10.5, 0); z.prop('salt_pump', x - 4.5, y - 4.5, 0); z.prop('cracked_pool', x + 13.5, y - 11.5); z.prop('salt_heap', x + 11.5, y - 11.5); z.prop('salt_heap', x - 7.5, y - 16.5); z.prop('hay_bale', x + 6.3, y - 11.6); z.prop('hay_bale', x + 4.6, y - 17.5);
+  for (const [i, j] of [[x + 6, y - 15], [x - 7, y - 10], [x + 12, y - 6]] as At[]) z.prop('dead_snag', i + 0.5, j + 0.5);
+  z.scatter(x - 7, y - 18, 24, 13, ['bluestem', 'bluestem', 'berry_bush'], 0.12, (i, j) => !within(pit, i, j));
+  z.building('snack_kiosk', x + 2, y - 4, 1); z.building('restroom', x - 2, y - 7, 3);
+  along(z, [['bench', x - 1, y - 6, 3], ['bin', x + 1, y - 6], ['lamp', x - 1, y - 2], ['lamp', x + 1, y - 8], ['bench', x - 5, y - 12, 3], ['lamp', x - 5, y - 16], ['lamp', x + 3, y - 16]]);
+  z.wear(x - 8, y - 20, 26, 20, 100, 90);
+  for (const [i, j] of [[x + 5, y - 5], [x + 8, y - 6], [x - 7, y - 6], [x - 9, y - 12], [x + 9, y - 15], [x + 15, y - 14]] as At[]) z.prop('maple', i + 0.5, j + 0.5);
+  woods(z, [3, 3, z.w - 6, y - 3], ['maple', 'maple', 'oak', 'birch', 'berry_bush'], 0.4, [[x - 8, y - 20, 25, 19]], 4);
+  z.staff('keeper', x, y - 6); z.guests(3, x - 5, y - 16, 9, 12);
 };
 
-/** A hill farm let go: a bowl of granite ledges that faces the gate, a brook across the front of it, and stone walls half down. */
-const noFences: Lay = z => {
-  const { x, y } = z.entrance, bowl: At = [x + 10, y - 12], bridge = y - 5;
-  /** How far up the bowl a place lies: nothing on the floor and on the side toward the gate, then ledge by ledge. */
-  const climb = (i: number, j: number) => { const dx = i - bowl[0], dy = j - bowl[1], d = Math.hypot(dx, dy) || 1, back = ((dx - dy) * 0.707) / d; return (d - 4.6) * smooth(-0.62, -0.1, back); };
-  z.clear(3, 10, 46, 34);
-  z.paint(2, 2, 48, y - 3, (i, j) => { const t = climb(i + 0.5, j + 0.5); return t < 0.1 && Math.hypot(i + 0.5 - bowl[0], j + 0.5 - bowl[1]) < 5 ? 'lawn' : (t > 0.1 && t < 1.5) || (t > 3 && t < 4.4) || (t > 6 && t < 7.2) ? 'scree' : 'prairie'; });
-  z.line([[2, bridge - 9], [10, bridge - 5], [16, bridge], [x + 11, bridge], [x + 16, bridge - 1], [50, bridge + 1]], 2, 'fresh');
-  z.mold(2, 2, 48, y - 5, (i, j, now) => { const t = climb(i, j); return Math.max(t > -1 && t < 12 ? 2 : now, 2 + 2 * smooth(0, 1.5, t) + 2 * smooth(3, 4.4, t) + smooth(6, 7.2, t)); });
-  z.hill(11, 15, 9, 3);
-  z.path(x, y - 13, x, bridge - 2, 'gravel', 2); z.path(x, bridge - 1, x, bridge, 'boardwalk', 2); z.path(x, bridge + 1, x, y, 'gravel', 2);
-  z.row('fallen_wall', x + 5, y - 2, x + 20, y - 2, 0.85); z.prop('field_gate', x + 4.5, y - 1.5, 0);
-  z.row('fallen_wall', 14, y - 11, x - 4, y - 11, 0.75); z.row('fallen_wall', 12, y - 27, 12, y - 14, 0.75); z.row('fallen_wall', x + 6, y - 28, x + 22, y - 28, 0.8);
-  z.scatter(x - 1, y - 32, 25, 29, ['maple', 'birch', 'maple'], 0.2, (i, j) => { const t = climb(i + 0.5, j + 0.5); return (t > 1.6 && t < 2.9) || (t > 4.5 && t < 5.9) || t > 7.4; });
-  z.scatter(3, 10, 21, 22, ['maple', 'birch', 'oak'], 0.1); z.scatter(4, bridge - 9, 45, 13, ['reeds', 'boulder'], 0.05);
+/** African plains with no fence in sight: giraffes, zebras and ostriches behind a moat, baobabs, and red dust between the grass. */
+const safari: Lay = z => {
+  const { x, y } = z.entrance, plain: Box = [x - 9, y - 18, 15, 11];
+  level(z, [x - 15, y - 24, 38, 25]);
+  z.paint(2, 2, z.w - 4, y - 1, (i, j) => (patch(i, j, 5, 9) > 0.66 ? 'redearth' : 'savanna'));
+  // A round plaza with a baobab in the middle of it, then along the moat on two sides.
+  round(x + 0.5, y - 3.5, 3.9, (i, j) => { if (Math.hypot(i - x, j - y + 4) > 1.3) z.path(i, j, i, j, 'cobblestone'); }); pave(z, [x - 1, y - 1, 3, 2], 'cobblestone');
+  z.prop('baobab', x + 0.5, y - 3.5); z.scatter(x - 1, y - 5, 3, 3, ['elephant_grass'], 1);
+  pave(z, [x - 12, y - 7, 20, 2], 'cobblestone'); pave(z, [x + 6, y - 24, 2, 17], 'cobblestone');
+  home(z, { at: plain, fence: 'moat', who: [['zebra', 1, 3, 1], ['giraffe', 1, 2, 1], ['ostrich', 1, 2]], pond: [0.42, 0.68], water: 14, shelter: [['heated_house', 1, 0], ['heated_house', 4, 0]], trees: ['acacia', 'baobab'], low: ['elephant_grass', 'thorn_scrub'], rocks: ['termite_mound', 'boulder'], leaf: 1.1 });
+  z.building('snack_kiosk', x + 4, y - 4, 1); z.building('soda_fountain', x - 4, y - 4, 3); z.building('restroom', x - 12, y - 5, 2); z.building('overlook_deck', x + 8, y - 14, 1);
+  along(z, [['bench', x - 7, y - 6, 0], ['bench', x + 4, y - 6, 0], ['bench', x + 7, y - 10, 1], ['bin', x - 2, y - 6], ['bin', x + 7, y - 12], ['bin', x + 2, y - 1 - 1], ['bench', x + 7, y - 17, 1]]);
+  for (const [i, j] of [[x + 10, y - 9], [x + 12, y - 5], [x + 14, y - 13], [x - 8, y - 2]] as At[]) z.prop('acacia', i + 0.5, j + 0.5); z.prop('baobab', x + 11.5, y - 16.5); z.prop('baobab', x - 12.5, y - 9.5);
+  for (const [i, j] of [[x + 9, y - 6], [x + 15, y - 9], [x - 4, y - 20]] as At[]) z.prop('termite_mound', i + 0.5, j + 0.5);
+  z.scatter(x + 8, y - 12, 14, 11, ['elephant_grass', 'thorn_scrub'], 0.12); z.scatter(x - 14, y - 5, 10, 4, ['elephant_grass'], 0.2);
+  woods(z, [3, 3, z.w - 6, y - 3], ['acacia', 'acacia', 'elephant_grass', 'thorn_scrub', 'baobab', 'sandstone_slab'], 0.16, [[x - 13, y - 22, 34, 21]], 4);
+  z.staff('keeper', x, y - 6); z.staff('groundskeeper', x + 6, y - 9); z.guests(7, x - 12, y - 7, 20, 7); z.guests(4, x + 6, y - 20, 2, 13);
 };
 
-/** A clearing cut out of black spruce and gold larch beside a dark lake, and the railroad halt that somebody forgot. */
-const longWinter: Lay = z => {
-  const { x, y } = z.entrance, track = y - 5, open = (i: number, j: number) => ((i - x - 4) / 10.5) ** 2 + ((j - y + 9) / 7.5) ** 2;
-  z.clear(2, 2, 48, y - 1);
-  z.paint(2, 2, 48, y - 3, (i, j) => (open(i, j) > 1 ? 'taiga' : open(i, j) > 0.72 ? 'woodland' : 'prairie'));
-  z.blob(x + 11, y - 16, 5.5, 'fresh'); z.blob(x + 17, y - 21, 5, 'fresh'); z.blob(x + 14, y - 19, 3, 'fresh');
-  z.hill(12, 17, 9, 3);
-  avenue(z, 12);
-  z.path(x + 2, track - 1, x + 8, track - 1, 'boardwalk'); z.building('bench', x + 5, track - 1, 0); z.building('lamp', x + 8, track - 1, 0);
-  const cars = [x + 11, x + 14];
-  for (let i = x + 3; i < 50; i++) if (!cars.includes(i) && !cars.includes(i - 1)) z.prop('rail_track', i + 0.5, track + 0.5, 0);
-  for (const i of cars) { z.prop('boxcar', i + 0.5, track + 0.5, 2); z.prop('boxcar', i + 1.5, track + 0.5, 0); }
-  z.prop('water_tank', x + 9.5, track - 1.5, 0);
-  for (const [i, j] of [[x + 4, y - 15], [x + 9, y - 10], [x + 17, y - 13], [x + 5, y - 21]] as At[]) z.prop('dead_snag', i + 0.5, j + 0.5);
-  z.scatter(2, 2, 48, y - 3, ['spruce', 'larch', 'spruce', 'larch', 'birch'], 0.42, (i, j) => open(i, j) > 1.05); z.scatter(x - 6, y - 19, 24, 16, ['hollow_log', 'boulder', 'juniper'], 0.03);
+/** Snow to the tops of the boots: polar bears with ice and a cold pool, a colony of penguins, and log paths swept between the spruces. */
+const snowZoo: Lay = z => {
+  const { x, y } = z.entrance;
+  level(z, [x - 15, y - 22, 36, 23]);
+  z.paint(2, 2, z.w - 4, y, (i, j) => (patch(i, j, 6, 3) > 0.42 || within([x - 9, y - 18, 26, 18], i, j) ? 'snow' : 'taiga'));
+  pave(z, [x - 1, y - 6, 4, 7], 'boardwalk'); pave(z, [x - 9, y - 7, 22, 2], 'boardwalk'); pave(z, [x + 3, y - 22, 2, 15], 'boardwalk');
+  home(z, { at: [x - 9, y - 17, 12, 10], fence: 'glass_wall', sides: { n: 'concrete_wall' }, who: [['polar_bear', 1, 1]], stand: [0.16, 0.8], pond: [0.55, 0.62], pondShape: 1.6, hill: [2.5, 2.5, 3.4, 3], shelter: [['rock_den', 6, 0]], rocks: ['ice_slab', 'ice_slab', 'boulder'], low: ['cushion_plant', 'dwarf_willow'] });
+  home(z, { at: [x + 5, y - 15, 9, 8], fence: 'glass_wall', sides: { n: 'stone_wall', e: 'stone_wall' }, who: [['emperor_penguin', 5, 7, 4]], pond: [0.42, 0.6], hill: [7, 1.5, 2.4, 2], shelter: [['heated_house', 2, 0]], rocks: ['ice_slab', 'boulder'], low: ['cushion_plant'] });
+  z.building('snack_kiosk', x + 3, y - 4, 1); z.building('soda_fountain', x - 2, y - 4, 3); z.building('restroom', x + 9, y - 5, 2); z.building('lion_statue', x - 2, y - 1); z.building('lion_statue', x + 3, y - 1);
+  along(z, [['bench', x - 6, y - 6, 0], ['bench', x + 6, y - 6, 0], ['bench', x + 4, y - 14, 1], ['bin', x - 1, y - 6], ['bin', x + 4, y - 10], ['lamp', x - 1, y - 2], ['lamp', x + 2, y - 2], ['lamp', x - 8, y - 6], ['lamp', x + 4, y - 7], ['lamp', x + 4, y - 17], ['lamp', x + 11, y - 6]]);
+  for (const [i, j] of [[x - 11, y - 9], [x - 11, y - 13], [x - 5, y - 4], [x - 7, y - 3], [x + 6, y - 3], [x + 5, y - 19], [x + 15, y - 9], [x + 15, y - 13], [x + 13, y - 3]] as At[]) { z.prop('spruce', i + 0.4, j + 0.4); z.prop('spruce', i + 1.2, j + 0.9); }
+  woods(z, [3, 3, z.w - 6, y - 3], ['spruce', 'spruce', 'spruce', 'larch', 'boulder'], 0.55, [[x - 10, y - 21, 28, 20]], 4); z.scatter(x - 18, y - 4, 13, 4, ['spruce'], 0.35);
+  z.staff('keeper', x, y - 6); z.staff('groundskeeper', x + 3, y - 9); z.guests(6, x - 9, y - 7, 22, 7); z.guests(3, x + 3, y - 19, 2, 12);
 };
 
-/** A zoo bought on credit: a promenade for crowds that never came, a shuttered carousel, weeds, trash, and the next yard still in stakes. */
-const redInk: Lay = z => {
-  const { x, y } = z.entrance, shut = (def: 'carousel' | 'gift_shop' | 'ice_cream_cart' | 'balloon_cart', i: number, j: number, rot: 0 | 1 | 2 | 3) => { z.building(def, i, j, rot); const b = z.sim.state.buildings.at(-1)!; z.sim.apply({ type: 'setOpen', building: b.id, open: false }); b.condition = 40; };
-  // The harbor is on the east side.
-  z.mold(z.w - 9, 0, 9, z.h, () => 2); z.paint(z.w - 9, 0, 9, z.h, (i, j) => (i >= z.w - 2 ? 'salt' : i + hash2(j >> 1, 7, 3) * 3 > z.w - 6 ? 'sand' : null));
-  z.clear(4, y - 24, 44, 24);
-  avenue(z, 18, 'asphalt'); z.path(x - 14, y - 10, x + 17, y - 10, 'asphalt', 3);
-  z.terrain(x + 4, y - 19, 11, 8, 'savanna'); z.fence(x + 4, y - 19, 11, 8, 'steel_mesh'); z.scatter(x + 5, y - 18, 9, 3, ['acacia', 'elephant_grass'], 0.3); z.animals('lion', x + 9, y - 13, 1, 2);
-  z.terrain(x - 14, y - 19, 11, 8, 'savanna'); z.fence(x - 14, y - 19, 11, 8, 'chain_link'); z.animals('zebra', x - 9, y - 15, 1, 3);
-  z.fence(x - 16, y - 8, 7, 6, 'chain_link'); z.animals('ostrich', x - 13, y - 5, 1, 2);
-  z.fence(x + 10, y - 8, 8, 6, 'chain_link'); z.animals('camel', x + 14, y - 5, 1, 2);
-  z.building('restroom', x + 2, y - 2, 1); z.building('cafeteria', x - 8, y - 8, 2);
-  shut('carousel', x + 6, y - 8, 2); shut('gift_shop', x + 3, y - 8, 2); shut('ice_cream_cart', x - 3, y - 8, 2); shut('balloon_cart', x + 3, y - 12, 0);
-  // A payroll for four times the zoo, and a gate price to match.
+/** A zoo that grew too fast: a wide avenue nobody sweeps, closed shops, one restroom, animals on thin grass and nine people on the payroll. */
+const inDebt: Lay = z => {
+  const { x, y } = z.entrance;
+  level(z, [x - 18, y - 28, 42, 29]);
+  pave(z, [x - 1, y - 22, 3, 23], 'asphalt'); pave(z, [x - 17, y - 10, 36, 3], 'asphalt');
+  home(z, { at: [x + 3, y - 20, 11, 9], fence: 'steel_mesh', who: [['lion', 1, 3]], shelter: [['rock_den', 5, 0]], trees: ['acacia'], leaf: 0.6, pond: [0.3, 0.5] });
+  z.terrain(x - 14, y - 20, 12, 9, 'savanna'); z.scatter(x - 14, y - 20, 12, 3, ['acacia', 'elephant_grass'], 0.16); z.paint(x - 14, y - 20, 12, 9, (i, j) => (patch(i, j, 3, 4) > 0.6 ? 'mud' : null)); z.terrain(x - 9, y - 15, 2, 2, 'fresh'); z.building('great_barn', x - 13, y - 20); z.fence(x - 14, y - 20, 12, 9, 'heavy_timber'); z.animals('elephant', x - 7, y - 15, 0, 2);
+  z.fence(x - 15, y - 7, 9, 6, 'chain_link'); z.scatter(x - 15, y - 7, 9, 2, ['thorn_scrub'], 0.3); z.animals('zebra', x - 11, y - 4, 1, 3);
+  z.terrain(x + 10, y - 7, 9, 6, 'sand'); z.fence(x + 10, y - 7, 9, 6, 'chain_link'); z.animals('camel', x + 14, y - 4, 1, 2);
+  z.building('restroom', x + 2, y - 3, 1); z.building('snack_kiosk', x - 2, y - 4, 3); shut(z, 'cafeteria', x - 5, y - 7, 2); shut(z, 'carousel', x + 6, y - 7, 2); shut(z, 'gift_shop', x + 3, y - 7, 2); shut(z, 'balloon_cart', x + 2, y - 12, 1); shut(z, 'ice_cream_cart', x - 2, y - 11, 3);
+  z.prop('water_tank', x + 4.5, y - 3.5, 0); z.prop('salt_pump', x - 3.5, y - 1.5, 0); z.sim.apply({ type: 'bulldoze', tiles: [x - 1, x, x + 1].map(i => (y - 21) * z.w + i) }); for (const i of [x - 1, x, x + 1]) z.prop('field_gate', i + 0.5, y - 20.5, 0); z.prop('hay_bale', x + 5.4, y - 1.6); z.prop('hay_bale', x - 1.6, y - 18.6); z.prop('salt_heap', x + 7.5, y - 2.5); z.prop('cracked_pool', x - 5.5, y - 2.5);
+  along(z, [['bench', x - 1, y - 6, 3], ['bin', x + 1, y - 12], ['lamp', x - 1, y - 2], ['lamp', x + 1, y - 6], ['lamp', x - 6, y - 8], ['lamp', x + 9, y - 8], ['lamp', x + 1, y - 16]]);
+  // A payroll for four times the zoo, and a ticket price to match.
   for (let i = 0; i < 4; i++) z.staff('keeper', x, y - 3 - i); for (let i = 0; i < 3; i++) z.staff('groundskeeper', x, y - 7 - i); z.staff('vet', x + 1, y - 10); z.staff('educator', x + 1, y - 11); z.sim.state.admission = 3;
-  // Where the money ran out: a yard pegged and dug and never fenced.
-  z.terrain(x - 13, y - 29, 10, 7, 'mud'); for (let k = 0; k <= 9; k += 3) for (const j of [y - 29, y - 23]) z.prop('survey_stake', x - 13 + k + 0.5, j + 0.5);
-  z.wear(x - 18, y - 30, 40, 18, 66, 0); z.wear(x - 18, y - 11, 40, 11, 90, 95); z.wear(x + 4, y - 19, 11, 8, 95, 0);
-  z.scatter(x - 15, y - 12, 34, 1, ['bluestem', 'thorn_scrub', 'bluestem'], 0.55); z.scatter(x - 9, y - 8, 19, 1, ['bluestem', 'thorn_scrub'], 0.5); z.scatter(x - 1, y - 18, 4, 17, ['bluestem', 'thorn_scrub'], 0.3); z.scatter(x + 4, y - 4, 6, 3, ['bluestem', 'juniper'], 0.35);
+  z.wear(x - 18, y - 30, 40, 30, 86, 110); z.wear(x + 3, y - 20, 11, 9, 95, 0); z.wear(x - 14, y - 20, 12, 9, 95, 0);
+  z.scatter(x - 6, y - 10 + 3, 16, 1, ['bluestem', 'bluestem', 'berry_bush'], 0.6); z.scatter(x - 2, y - 21, 1, 11, ['bluestem'], 0.7); z.scatter(x + 2, y - 21, 1, 10, ['bluestem'], 0.6); z.scatter(x + 3, y - 4, 7, 4, ['bluestem', 'berry_bush'], 0.25); z.scatter(x - 6, y - 4, 4, 4, ['bluestem'], 0.4);
+  woods(z, [3, 3, z.w - 6, y - 3], ['oak', 'maple', 'birch', 'berry_bush'], 0.3, [[x - 16, y - 22, 38, 21]], 4);
+  z.guests(6, x - 12, y - 10, 26, 3); z.guests(3, x - 1, y - 9, 3, 8);
 };
 
-/** A shut salt works: evaporation pans from sea blue to pink to white, dikes on pilings, and wind pumps with vanes missing. */
-const lowTide: Lay = z => {
-  const { x, y } = z.entrance, floor: TerrainId[][] = [['salt', 'salt', 'salt'], ['reef', 'salt', 'salt'], ['salt', 'reef', 'salt'], ['reef', 'sand', 'salt'], ['sand', 'salt', 'reef']];
-  const col = (k: number) => x + 4 + k * 6, row = (k: number) => y - 32 + k * 6;
-  z.clear(3, 4, 43, y - 4);
-  z.paint(2, 2, 44, y - 1, (i, j) => (i > x + 1 || Math.sin(i * 0.5 + j * 0.23) + Math.sin(j * 0.41 - i * 0.17) > 0.75 ? 'sand' : i > x - 4 && j > y - 16 ? null : 'prairie'));
-  z.terrain(col(0) - 1, row(0) - 1, 19, 31, 'mud');
-  floor.forEach((r, j) => r.forEach((t, i) => z.terrain(col(i), row(j), 5, 5, t)));
-  avenue(z, 14);
-  for (const [i, j] of [[0, 4], [1, 3], [2, 4], [1, 1]] as At[]) z.prop('salt_pump', col(i) + 5.5, row(j) - 0.5, 0);
-  for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) { z.scatter(col(i), row(j) - 1, 5, 1, ['dike_post'], 0.4); z.scatter(col(i) - 1, row(j), 1, 5, ['dike_post'], 0.3); }
-  for (const [i, j] of [[col(1) + 1, row(3) + 1], [col(1) + 3, row(3) + 2], [col(1) + 1, row(3) + 3], [col(0) + 3, row(4) + 1]] as At[]) z.prop('salt_heap', i + 0.5, j + 0.5);
-  z.scatter(4, 6, 18, 36, ['date_palm', 'boulder', 'bluestem', 'juniper'], 0.07);
+/** Ocean Park: a pier of a place, boardwalks over sand, sea lions and turtles behind glass, a show stadium, and the real sea beside it. */
+const oceanPark: Lay = z => {
+  const { x, y } = z.entrance, shore = x + 17;
+  level(z, [x - 15, y - 24, 32, 25]);
+  flat(z, [shore - 3, 0, z.w - shore + 3, y + 1]); z.paint(2, 2, z.w - 4, y - 1, (i, j) => (i + 2 * patch(i, j, 4, 2) > shore && even(z, i, j) ? 'salt' : i > x - 11 ? 'sand' : patch(i, j, 5, 6) > 0.5 ? 'sand' : null));
+  pave(z, [x - 4, y - 6, 9, 5], 'boardwalk', [x - 1, y - 5, 3, 3]); pave(z, [x - 1, y - 1, 3, 2], 'boardwalk'); pave(z, [x - 13, y - 7, 27, 2], 'boardwalk'); pave(z, [x + 3, y - 24, 2, 17], 'boardwalk'); pave(z, [x + 5, y - 15, 10, 2], 'boardwalk');
+  z.building('sculpture', x, y - 4); beds(z, x - 1, y - 5, x + 1, y - 5, ['flower_bed_yellow', 'flower_bed_red', 'flower_bed_yellow']); beds(z, x - 1, y - 3, x + 1, y - 3, ['flower_bed_yellow', 'flower_bed_red', 'flower_bed_yellow']);
+  tank(z, { at: [x - 9, y - 16, 12, 9], who: [['sea_lion', 2, 5]], filter: [x - 11, y - 13, 3] });
+  tank(z, { at: [x + 5, y - 13, 9, 6], who: [['sea_turtle', 2, 3]], filter: [x + 14, y - 11, 0] });
+  pave(z, [x - 9, y - 17, 12, 1], 'boardwalk'); z.building('show_stadium', x - 7, y - 20, 0);
+  z.building('snack_kiosk', x + 5, y - 4, 1); z.building('soda_fountain', x + 5, y - 3, 1); z.building('restroom', x - 10, y - 5, 2); z.building('info_booth', x - 5, y - 4, 3);
+  for (let j = y - 22; j < y - 1; j += 3) z.prop('dike_post', shore - 1.6, j + 0.5);
+  along(z, [['bench', x - 4, y - 2, 3], ['bench', x + 4, y - 2, 1], ['bench', x - 6, y - 6, 0], ['bench', x + 8, y - 6, 0], ['bench', x + 7, y - 15, 0], ['bin', x - 4, y - 6], ['bin', x + 4, y - 9], ['bin', x + 11, y - 15], ['lamp', x - 2, y - 6], ['lamp', x + 4, y - 6], ['lamp', x + 4, y - 14], ['lamp', x - 11, y - 6], ['lamp', x + 12, y - 6], ['flag_pole', x + 13, y - 7], ['flag_pole', x + 14, y - 15]]);
+  for (const [i, j] of [[x - 6, y - 3], [x + 7, y - 3], [x + 9, y - 2], [x + 12, y - 4], [x + 6, y - 17], [x + 9, y - 18], [x + 13, y - 17], [x - 12, y - 9], [x - 12, y - 16], [x - 14, y - 4], [x - 2, y - 21], [x + 1, y - 21], [x + 15, y - 6]] as At[]) z.prop('date_palm', i + 0.5, j + 0.5);
+  z.scatter(4, 4, shore - 8, y - 6, ['date_palm', 'date_palm', 'boulder', 'berry_bush'], 0.1, (i, j) => !within([x - 11, y - 20, 28, 19], i, j));
+  z.staff('aquarist', x, y - 6); z.staff('educator', x + 3, y - 8); z.staff('groundskeeper', x - 4, y - 6); z.guests(8, x - 12, y - 7, 25, 7); z.guests(3, x - 9, y - 17, 12, 1); z.guests(3, x + 3, y - 16, 10, 9);
 };
 
-/** An estate gone to the creditors: a brick walk under old oaks, and a walled garden with its hedges grown shaggy. */
-const pedigree: Lay = z => {
-  const { x, y } = z.entrance, X0 = x + 6, X1 = x + 18, Y0 = y - 14, Y1 = y - 3, mid = y - 9;
-  /** A bed edged in box, a clipped bird or cone in the middle of it, and most of the flowers still coming up. */
-  const bed = (i: number, j: number, w: number, h: number) => {
-    for (let b = 0; b < h * 2; b++) for (let a = 0; a < w * 2; a++) if ((a === 0 || b === 0 || a === w * 2 - 1 || b === h * 2 - 1) && hash2(i * 2 + a, j * 2 + b, 13) < 0.86) z.prop('clipped_hedge', i + a / 2 + 0.25, j + b / 2 + 0.25);
-    z.prop('topiary', i + w / 2 + 0.25, j + h / 2 + 0.25); z.scatter(i + 1, j + 1, w - 2, h - 2, ['flower_bed', 'flower_bed', 'berry_bush'], 1.3);
-  };
-  z.clear(x - 6, y - 34, 28, 33);
-  z.hill(12, 14, 8, 3);
-  avenue(z, 16, 'brick'); z.path(x + 2, mid, X1 - 1, mid, 'brick', 2); z.path(X0 + 5, Y0 + 1, X0 + 5, Y1 - 1, 'brick', 2);
-  for (let j = y - 16; j < y - 2; j += 2) for (const i of [x - 2, x + 3]) if (i < x || j < mid - 1 || j > mid + 2) z.prop(hash2(i, j, 3) < 0.7 ? 'oak' : 'maple', i + 0.5, j + 0.5);
-  z.row('garden_wall', X0 + 1, Y0, X1 - 1, Y0); z.row('garden_wall', X0 + 1, Y1, X1 - 1, Y1, 0.85); z.row('garden_wall', X1, Y0 + 1, X1, Y1 - 1, 0.8); z.row('garden_wall', X0, Y0 + 1, X0, mid - 2); z.row('garden_wall', X0, mid + 3, X0, Y1 - 1);
-  for (const [i, j] of [[X0, mid - 1], [X0, mid + 2], [X0, Y0], [X1, Y0], [X0, Y1], [X1, Y1], [x - 1, y - 1], [x + 2, y - 1]] as At[]) z.prop('brick_gatepost', i + 0.5, j + 0.5, 0);
-  bed(X0 + 1, Y0 + 1, 4, 4); bed(X0 + 1, Y1 - 4, 4, 4); bed(X0 + 7, Y1 - 4, 5, 4);
-  z.terrain(X0 + 8, Y0 + 2, 3, 2, 'fresh'); z.scatter(X0 + 8, Y0 + 2, 3, 2, ['water_lily'], 1.2); z.prop('willow', X0 + 11.5, Y0 + 1.5);
-  orchard(z, x + 7, y - 30, 5, 4, 0.2); z.scatter(x - 12, y - 14, 9, 11, ['oak', 'maple'], 0.09);
+/** A garden of a zoo in cherry blossom: tigers with a cub, red pandas in the trees, and a rock face for snow leopards. */
+const rareBabies: Lay = z => {
+  const { x, y } = z.entrance;
+  level(z, [x - 15, y - 24, 36, 25]);
+  pave(z, [x - 4, y - 6, 9, 5], 'terrazzo', [x - 1, y - 5, 3, 3]); pave(z, [x - 1, y - 1, 3, 2], 'terrazzo'); pave(z, [x - 13, y - 7, 20, 2], 'terrazzo'); pave(z, [x + 3, y - 24, 2, 17], 'terrazzo'); pave(z, [x + 5, y - 14, 16, 2], 'terrazzo');
+  z.prop('topiary', x + 0.5, y - 3.5); for (const [i, j] of [[x - 1, y - 5], [x, y - 5], [x + 1, y - 5], [x - 1, y - 4], [x + 1, y - 4], [x - 1, y - 3], [x, y - 3], [x + 1, y - 3]] as At[]) z.prop((i + j) % 2 ? 'flower_bed_purple' : 'flower_bed', i + 0.5, j + 0.5);
+  home(z, { at: [x - 8, y - 17, 11, 10], fence: 'moat', sides: { n: 'steel_mesh', w: 'steel_mesh' }, who: [['tiger', 1, 1, 1]], pond: [0.42, 0.66], pondShape: 1.6, hill: [8.5, 1.5, 2.8, 2], shelter: [['rock_den', 3, 0]], toys: [['scent_post', 7, 5]], trees: ['kapok', 'tree_fern', 'bamboo'], low: ['philodendron'], rocks: ['basalt_columns'] });
+  home(z, { at: [x + 5, y - 12, 7, 5], fence: 'glass_wall', sides: { n: 'hedge', e: 'hedge' }, who: [['red_panda', 1, 1, 1]], hill: [5.5, 0.5, 2.2, 2], shelter: [['nest_platform', 2, 0], ['nest_platform', 4, 2]], toys: [['climbing_frame', 0, 2]], trees: ['bamboo', 'maple'], low: ['berry_bush'], rocks: ['hollow_log', 'boulder'] });
+  home(z, { at: [x + 6, y - 23, 9, 8], fence: 'steel_mesh', who: [['snow_leopard', 1, 1]], hill: [5.5, 2, 4.5, 5], shelter: [['rock_den', 0, 0]], toys: [['scent_post', 2, 5]], low: ['dwarf_willow', 'juniper'], trees: ['larch'], rocks: ['basalt_columns', 'boulder'] });
+  z.building('snack_kiosk', x + 5, y - 5, 1); z.building('soda_fountain', x + 5, y - 4, 1); z.building('restroom', x - 12, y - 5, 2); z.building('lion_statue', x - 3, y - 1); z.building('lion_statue', x + 3, y - 1);
+  along(z, [['bench', x - 4, y - 3, 3], ['bench', x + 4, y - 3, 1], ['bench', x - 7, y - 6, 0], ['bench', x + 4, y - 16, 1], ['bench', x + 10, y - 13, 0], ['bin', x - 4, y - 6], ['bin', x + 4, y - 9], ['bin', x + 14, y - 13], ['lamp', x - 4, y - 5], ['lamp', x + 4, y - 7], ['lamp', x + 4, y - 14], ['lamp', x - 10, y - 6], ['lamp', x + 17, y - 13]]);
+  for (const [i, j] of [[x - 6, y - 4], [x - 9, y - 3], [x - 5, y - 2], [x + 7, y - 4], [x + 9, y - 6], [x + 10, y - 3], [x + 13, y - 5], [x + 13, y - 11], [x + 16, y - 9], [x - 10, y - 9], [x - 11, y - 13], [x - 10, y - 17], [x + 16, y - 17], [x + 17, y - 21]] as At[]) z.prop('orchard_tree', i + 0.5, j + 0.5);
+  beds(z, x + 7, y - 15, x + 15, y - 15, ['flower_bed_purple', 'flower_bed'], 2); beds(z, x + 13, y - 12, x + 19, y - 12, ['flower_bed_red', 'flower_bed_yellow'], 2);
+  woods(z, [3, 3, z.w - 6, y - 3], ['oak', 'orchard_tree', 'maple', 'birch', 'berry_bush'], 0.3, [[x - 12, y - 24, 33, 23]], 4);
+  z.staff('keeper', x, y - 6); z.staff('keeper', x + 4, y - 12); z.staff('vet', x + 3, y - 8); z.staff('groundskeeper', x - 4, y - 6); z.guests(6, x - 12, y - 7, 18, 6); z.guests(4, x + 3, y - 18, 12, 11);
 };
 
-/** A dry mesa in terraces of scree, tar seeps bubbling at its foot, and a university dig under striped canvas beside them. */
-const tarAndIce: Lay = z => {
-  const { x, y } = z.entrance, spine: At[] = [[x + 8, 8], [x + 15, 22], [x + 21, y - 14], [x + 24, y - 4]];
-  const deep = (i: number, j: number) => { const { d, along } = off(spine, i, j); return 11.5 - d + 1.1 * Math.sin(along * 0.55) + 0.7 * Math.sin(along * 1.3 + 2); };
-  z.clear(4, 4, 50, y - 4);
-  z.mold(2, 2, 52, y - 1, (i, j, now) => { const t = deep(i, j); return Math.max(t > -1 ? 2 : now, 2 + 2 * smooth(0, 2.4, t) + 2 * smooth(4.4, 6.6, t) + 2 * smooth(8.4, 10.4, t)); });
-  z.paint(2, 2, 52, y - 2, (i, j) => { const t = deep(i + 0.5, j + 0.5); return t < 0 ? null : t < 2.4 || (t > 4.4 && t < 6.6) || (t > 8.4 && t < 10.4) ? 'scree' : t < 4.4 ? 'sand' : 'redearth'; });
-  z.blob(x + 7, y - 6, 3, 'mud');
-  avenue(z, 14);
-  for (const [i, j] of [[x + 5, y - 6], [x + 7, y - 7], [x + 8, y - 5], [x + 6, y - 4], [x + 9, y - 8]] as At[]) z.prop('tar_seep', i + 0.5, j + 0.5);
-  for (const [i, j] of [[x + 7, y - 13], [x + 10, y - 14], [x + 8, y - 17]] as At[]) z.prop('dig_scaffold', i + 0.5, j + 0.5, 0);
-  for (let j = y - 19; j < y - 9; j += 2) for (let i = x + 4; i < x + 14; i += 2) z.scatter(i, j, 1, 1, ['survey_stake'], hash2(i, j, 4) < 0.8 ? 1 : 0);
-  z.scatter(3, 3, 50, y - 4, ['juniper', 'agave', 'juniper', 'sandstone_slab'], 0.05);
+/** Cold steppe under yellow birches, with a woolly mammoth on it: one, and he would like company. The bones of the others are coming out of the ground by the path. */
+const iceAge: Lay = z => {
+  const { x, y } = z.entrance;
+  level(z, [x - 16, y - 24, 38, 25]);
+  z.paint(2, 2, z.w - 4, y - 1, (i, j) => (patch(i, j, 4, 3) > 0.7 ? 'snow' : patch(i, j, 6, 8) > 0.62 ? 'taiga' : 'prairie'));
+  pave(z, [x - 1, y - 7, 4, 8], 'gravel'); pave(z, [x - 12, y - 8, 28, 2], 'gravel'); pave(z, [x + 6, y - 24, 2, 16], 'gravel');
+  home(z, { at: [x - 10, y - 20, 16, 12], fence: 'heavy_timber', who: [['mammoth', 1, 0]], pond: [0.6, 0.66], hill: [2.5, 2, 3.5, 2], low: ['juniper', 'berry_bush'], trees: ['spruce', 'spruce', 'larch'], rocks: ['boulder'], stone: 1.4 });
+  // The dig.
+  for (const [i, j] of [[x + 10, y - 12], [x + 13, y - 11], [x + 11, y - 15]] as At[]) z.prop('dig_scaffold', i + 0.5, j + 0.5, 0); for (const [i, j] of [[x + 12, y - 13], [x + 9, y - 14], [x + 14, y - 14]] as At[]) z.prop('tar_seep', i + 0.5, j + 0.5);
+  z.terrain(x + 9, y - 16, 7, 6, 'mud'); for (let j = y - 17; j < y - 9; j += 2) for (const i of [x + 8, x + 16]) z.prop('survey_stake', i + 0.6, j + 0.5); z.prop('hay_bale', x + 9.4, y - 10.6); z.prop('hay_bale', x + 15.4, y - 11.5);
+  z.building('paleo_lab', x + 9, y - 6, 2); z.prop('fossil', x - 2.5, y - 2.5, 0); z.prop('fossil', x + 4.5, y - 2.5, 0);
+  z.building('snack_kiosk', x + 3, y - 5, 1); z.building('soda_fountain', x - 2, y - 5, 3); z.building('restroom', x - 7, y - 6, 2);
+  along(z, [['bench', x - 5, y - 7, 0], ['bench', x + 5, y - 7, 0], ['bench', x + 7, y - 12, 1], ['bench', x + 7, y - 18, 1], ['bin', x - 1, y - 7], ['bin', x + 7, y - 9], ['lamp', x - 1, y - 2], ['lamp', x + 2, y - 2], ['lamp', x - 9, y - 7], ['lamp', x + 7, y - 15]]);
+  for (const [i, j] of [[x - 5, y - 4], [x - 8, y - 3], [x - 11, y - 5], [x + 6, y - 4], [x + 14, y - 3], [x + 17, y - 8], [x + 17, y - 13], [x + 9, y - 19], [x + 13, y - 19], [x - 12, y - 11], [x - 12, y - 15]] as At[]) { z.prop('birch', i + 0.3, j + 0.4); z.prop('spruce', i + 1.1, j + 0.8); }
+  z.scatter(x - 14, y - 6, 34, 5, ['boulder', 'juniper', 'bluestem'], 0.12); woods(z, [3, 3, z.w - 6, y - 3], ['spruce', 'birch', 'spruce', 'boulder', 'juniper'], 0.36, [[x - 13, y - 23, 34, 22]], 4);
+  z.sim.state.fossils.mammoth = 55; z.staff('keeper', x, y - 7); z.staff('groundskeeper', x + 6, y - 9); z.guests(7, x - 10, y - 8, 24, 8); z.guests(3, x + 6, y - 18, 2, 10);
 };
 
-/** A tight city lot: freight cars on one side, a boulevard on the other, and a parking apron with plane trees in iron grates. */
-const sundayCrowds: Lay = z => {
-  const { x, y } = z.entrance, rail = x + 14, lot = y - 13;
-  z.clear(2, 2, 37, y - 1);
-  z.terrain(rail - 1, 0, 40 - rail + 1, y + 2, 'scree'); z.next(rail, 0, 40 - rail, y + 3);
-  z.path(x, y - 8, x, y, 'asphalt', 3);
-  z.path(x + 2, lot, x + 9, lot, 'asphalt'); for (let j = lot + 1; j < y - 2; j++) for (let i = x + 2; i <= x + 9; i++) if (!((i - x - 2) % 4 === 1 && (j - lot) % 4 === 2)) z.path(i, j, i, j, 'asphalt');
-  for (let j = lot + 2; j < y - 2; j += 4) for (const i of [x + 3, x + 7]) z.prop('street_tree', i + 0.5, j + 0.5, 0);
-  z.row('garden_wall', rail - 2, 6, rail - 2, y - 2, 0.86);
-  // Tracks run off the map at the north end. Cars stand on two of the three.
-  const cars: Record<number, number[]> = { [rail]: [9, 12, 20, 23, 26], [rail + 2]: [15, 18, 30] };
-  z.clear(rail, 0, 40 - rail, y + 3);
-  for (const i of [rail, rail + 2, rail + 4]) for (let j = 0; j <= y; j++) {
-    const car = cars[i] ?? [];
-    if (car.includes(j)) { z.prop('boxcar', i + 0.5, j + 0.5, 3); continue; }
-    if (car.includes(j - 1)) { z.prop('boxcar', i + 0.5, j + 0.5, 1); continue; }
-    z.prop('rail_track', i + 0.5, j + 0.5, 1);
-  }
-  z.prop('water_tank', rail + 1.5, y - 12.5, 0);
-  for (let j = 4; j < y - 1; j += 4) z.prop('street_tree', 3.5, j + 0.5, 0);
-  for (const i of [6, 10, 14, 26, 30]) z.prop('street_tree', i + 0.5, y - 0.5, 0);
-  // A tenement stood here until March.
-  z.terrain(x - 10, y - 14, 8, 7, 'scree'); z.terrain(x - 8, y - 12, 4, 3, 'mud'); z.row('garden_wall', x - 10, y - 15, x - 3, y - 15, 0.6); z.row('garden_wall', x - 11, y - 14, x - 11, y - 8, 0.5); z.scatter(x - 10, y - 14, 8, 7, ['bluestem', 'thorn_scrub', 'boulder'], 0.2);
-  for (const [i, j] of [[x - 11, y - 6], [x - 6, y - 6], [x - 2, y - 6], [x - 2, y - 15]] as At[]) z.prop('survey_stake', i + 0.5, j + 0.5);
+/** A block in the middle of town: brick houses on two sides, plane trees in the pavement, small exhibits packed round a carousel, and a crowd. */
+const downtown: Lay = z => {
+  const { x, y } = z.entrance, W = z.w;
+  z.clear(0, 0, W, z.h); z.mold(0, 0, W + 1, z.h + 1, () => 2); z.paint(0, 0, W, y + 2, () => 'lawn');
+  // The houses stand next door: in the picture and not for sale.
+  z.next(0, 0, W, 5); z.next(x + 15, 0, W - x - 15, z.h); for (let i = 1; i < x + 16; i++) z.prop('town_house', i + 0.5, 3.5, 0); for (let j = 5; j < y - 1; j++) z.prop('town_house', x + 16.5, j + 0.5, 1);
+  pave(z, [x - 7, y - 9, 15, 2], 'concrete'); pave(z, [x - 7, y - 7, 2, 7], 'concrete'); pave(z, [x - 2, y - 7, 5, 7], 'concrete'); pave(z, [x + 5, y - 7, 3, 7], 'concrete'); pave(z, [x - 7, y - 4, 15, 4], 'concrete', [x + 3, y - 5, 2, 2]); pave(z, [x - 1, y, 3, 1], 'concrete'); pave(z, [x - 16, y - 9, 30, 2], 'concrete'); pave(z, [x + 7, y - 27, 2, 18], 'concrete'); pave(z, [x - 5, y - 19, 12, 2], 'concrete'); pave(z, [x - 7, y - 19, 2, 10], 'concrete');
+  z.building('carousel', x - 5, y - 7, 1); z.building('fountain', x + 3, y - 5);
+  home(z, { at: [x - 5, y - 17, 12, 8], fence: 'glass_wall', who: [['gorilla', 1, 3, 1]], hill: [9.5, 1.5, 3, 2], shelter: [['heated_house', 1, 0]], toys: [['climbing_frame', 6, 4]], trees: ['kapok', 'tree_fern', 'banana'], low: ['philodendron'], rocks: ['basalt_columns', 'hollow_log'] });
+  home(z, { at: [x - 15, y - 16, 7, 7], fence: 'split_rail', who: [['flamingo', 5, 7]], pond: [0.5, 0.55], shelter: [['lean_to', 0, 0], ['lean_to', 2, 0]], toys: [['float_toy', 3, 3]], low: ['reeds', 'papyrus'], trees: ['willow'] });
+  home(z, { at: [x + 9, y - 17, 5, 6], fence: 'glass_wall', who: [['meerkat', 3, 5, 3]], hill: [3.5, 1.5, 2, 1], shelter: [['heated_house', 0, 0]], toys: [['hide_box', 2, 4]], trees: ['saguaro'], low: ['agave'], rocks: ['termite_mound', 'sandstone_slab'] });
+  z.building('snack_kiosk', x + 8, y - 6, 1); z.building('soda_fountain', x + 8, y - 5, 1); z.building('popcorn_cart', x + 8, y - 3, 1); z.building('restroom', x - 8, y - 4, 3); z.building('restroom', x + 9, y - 10, 0); z.building('gift_shop', x - 13, y - 7, 2);
+  z.prop('street_tree', x + 3.5, y - 5.5, 0); z.prop('street_tree', x + 4.5, y - 6.5, 0); beds(z, x + 3, y - 7, x + 3, y - 7); beds(z, x + 4, y - 6, x + 4, y - 6);
+  for (const [i, j] of [[x - 6, y - 2], [x - 2, y - 2], [x + 2, y - 2], [x + 6, y - 2], [x + 6, y - 7], [x - 1, y - 8]] as At[]) { z.sim.apply({ type: 'bulldoze', tiles: [j * W + i], what: 'paths' }); z.prop('street_tree', i + 0.5, j + 0.5, 0); }
+  along(z, [['bench', x - 4, y - 2, 0], ['bench', x + 4, y - 2, 0], ['bench', x + 1, y - 6, 3], ['bench', x - 7, y - 13, 3], ['bench', x + 8, y - 13, 1], ['bench', x, y - 19, 0], ['bench', x - 11, y - 8, 0], ['bin', x - 3, y - 2], ['bin', x + 5, y - 2], ['bin', x + 7, y - 8], ['bin', x - 7, y - 16], ['bin', x + 8, y - 20], ['lamp', x - 7, y - 1], ['lamp', x + 7, y - 1], ['lamp', x - 7, y - 9], ['lamp', x + 7, y - 9], ['lamp', x - 5, y - 19], ['lamp', x + 7, y - 19], ['lamp', x - 14, y - 8], ['flag_pole', x - 1, y - 1], ['flag_pole', x + 1, y - 1]]);
+  for (let i = 5; i < x + 13; i += 3) z.prop('street_tree', i + 0.5, 5.5, 0); for (let j = 8; j < y - 3; j += 3) z.prop('street_tree', x + 14.5, j + 0.5, 0);
+  z.scatter(4, 8, x - 20, y - 12, ['oak', 'maple', 'berry_bush'], 0.12); beds(z, x - 15, y - 1, x - 9, y - 1, FLOWERS, 1); beds(z, x + 10, y - 1, x + 13, y - 1, FLOWERS, 1);
+  z.staff('keeper', x, y - 6); z.staff('keeper', x + 2, y - 6); z.staff('groundskeeper', x - 1, y - 4); z.staff('groundskeeper', x + 4, y - 7); z.guests(20, x - 8, y - 10, 17, 10); z.guests(10, x - 16, y - 20, 32, 12);
 };
 
-/** Two walls of banded badlands with a dry wash between them, hoodoos standing in it, and a committee's stakes up the middle. */
-const deepTime: Lay = z => {
-  const { x, y } = z.entrance, east: At[] = [[x + 20, 6], [x + 17, 22], [x + 20, 36], [x + 16.5, y - 6]], west: At[] = [[x - 19, 6], [x - 22, 20], [x - 18, 36], [x - 22, y - 10]];
-  /** How far in from the foot of the nearer wall. The feet are cut into gullies. */
-  const deep = (i: number, j: number) => Math.max(...[east, west].map(l => { const { d, along } = off(l, i, j); return 7.6 - d + 1.1 * Math.sin(along * 0.62) + 0.5 * Math.sin(along * 1.5 + 1); }));
-  const BEDS: TerrainId[] = ['sand', 'redearth', 'scree', 'sand', 'redearth', 'mud'];
-  z.clear(4, 4, 56, y - 4);
-  z.paint(2, 2, 60, y - 1, () => 'prairie');
-  z.mold(2, 2, 60, y - 1, (i, j, now) => Math.max(Math.min(now, 3), 2 + Math.min(6, Math.max(0, deep(i, j)))));
-  z.paint(2, 2, 60, y - 1, (i, j) => { const t = deep(i + 0.5, j + 0.5); return t < -1.2 ? null : t < 0 ? 'sand' : BEDS[Math.min(5, Math.floor(t / 1.15))]; });
-  z.line([[x + 2, 2], [x - 3, 16], [x + 4, 30], [x + 6, y - 18], [x + 9, y - 8], [x + 7, y - 1]], 3, 'sand');
-  avenue(z, 20);
-  for (const [i, j] of [[x + 8, y - 8], [x + 9, y - 12], [x + 6, y - 15], [x + 7, y - 20], [x - 5, y - 14]] as At[]) z.prop('hoodoo', i + 0.5, j + 0.5);
-  for (let j = y - 19; j < y - 2; j += 4) for (const i of [x - 2, x + 3]) z.prop('survey_stake', i + 0.5, j + 0.5);
-  z.prop('dig_scaffold', x + 6.5, y - 4.5, 0);
-  z.scatter(4, 4, 56, y - 6, ['juniper', 'bluestem', 'dead_snag'], 0.035);
+/** Jungle, big fences and a Triceratops with her calf. The largest pen in the park is finished, and there is nobody in it yet. */
+const dinosaurPark: Lay = z => {
+  const { x, y } = z.entrance, rex: Box = [x + 6, y - 24, 14, 10];
+  level(z, [x - 18, y - 28, 42, 29]);
+  z.paint(2, 2, z.w - 4, y - 1, (i, j) => (patch(i, j, 5, 4) > 0.6 ? 'jungle' : null));
+  pave(z, [x - 4, y - 6, 9, 5], 'cobblestone', [x, y - 4, 1, 1]); pave(z, [x - 1, y - 1, 3, 2], 'cobblestone'); pave(z, [x - 14, y - 8, 30, 2], 'cobblestone'); pave(z, [x + 4, y - 28, 2, 20], 'cobblestone'); pave(z, [x + 6, y - 14, 15, 2], 'cobblestone');
+  home(z, { at: [x - 10, y - 20, 14, 12], fence: 'rampart', who: [['triceratops', 0, 1, 1]], pond: [0.4, 0.6], hill: [11.5, 2, 3.4, 2], shelter: [['great_barn', 1, 0]], trees: ['tree_fern', 'monkey_puzzle', 'cycad'], low: ['cycad', 'horsetail'], rocks: ['sandstone_slab'] });
+  home(z, { at: [x + 6, y - 12, 7, 4], fence: 'glass_wall', who: [['velociraptor', 1, 2]], hill: [5.5, 0.5, 2, 1], shelter: [['heated_house', 0, 0]], low: ['cycad'], trees: ['tree_fern'], rocks: ['sandstone_slab'] });
+  // The pen that is waiting.
+  z.clear(...rex); z.paint(...rex, (i, j) => (patch(i, j, 3, 6) > 0.62 ? 'redearth' : 'jungle')); fenced(z, rex, 'rampart'); z.scatter(rex[0], rex[1], rex[2], 3, ['monkey_puzzle', 'tree_fern', 'cycad'], 0.3);
+  z.prop('fossil', x + 0.5, y - 3.5, 0); z.prop('fossil', x + 14.5, y - 11.5, 0);
+  z.building('paleo_lab', x + 8, y - 6, 2); z.building('snack_kiosk', x + 5, y - 5, 1); z.building('soda_fountain', x + 5, y - 4, 1); z.building('restroom', x - 9, y - 6, 2); z.building('first_aid', x - 5, y - 4, 3);
+  for (const [i, j] of [[x + 15, y - 9], [x + 17, y - 11]] as At[]) z.prop('dig_scaffold', i + 0.5, j + 0.5, 0);
+  along(z, [['bench', x - 4, y - 3, 3], ['bench', x + 4, y - 2, 1], ['bench', x - 6, y - 7, 0], ['bench', x + 5, y - 17, 1], ['bench', x + 11, y - 13, 0], ['bin', x - 4, y - 6], ['bin', x + 5, y - 11], ['bin', x + 15, y - 13], ['lamp', x - 2, y - 6], ['lamp', x + 3, y - 6], ['lamp', x + 5, y - 9], ['lamp', x + 5, y - 15], ['lamp', x - 9, y - 7], ['lamp', x + 13, y - 7]]);
+  for (const [i, j] of [[x - 6, y - 3], [x - 8, y - 2], [x + 7, y - 2], [x + 12, y - 3], [x + 15, y - 5], [x - 12, y - 10], [x - 12, y - 15], [x + 17, y - 9], [x - 13, y - 4]] as At[]) z.prop('kapok', i + 0.5, j + 0.5);
+  z.scatter(x - 14, y - 6, 34, 5, ['tree_fern', 'philodendron', 'cycad', 'banana'], 0.3); woods(z, [3, 3, z.w - 6, y - 3], ['kapok', 'tree_fern', 'banana', 'cycad', 'philodendron', 'monkey_puzzle'], 0.5, [[x - 11, y - 26, 32, 25]], 4);
+  z.staff('keeper', x, y - 6); z.staff('keeper', x + 4, y - 10); z.staff('groundskeeper', x - 4, y - 6); z.guests(8, x - 12, y - 8, 26, 7); z.guests(4, x + 4, y - 20, 14, 12);
 };
 
-/** Free play: rough meadow with a pond, a few old trees and the end of somebody's stone wall. The ground at the gate is left clear. */
-const openGround: Lay = z => {
-  const { x, y } = z.entrance, climate = z.sim.state.climate, east = x + 14, room = east + 6 < z.w && y > 30;
-  const [rough, trees, low]: [TerrainId, PropId[], PropId[]] = climate === 'arid' ? ['sand', ['juniper', 'saguaro'], ['agave', 'boulder']] : climate === 'tropical' ? ['jungle', ['kapok', 'tree_fern', 'banana'], ['philodendron']] : climate === 'coastal' ? ['prairie', ['date_palm', 'oak'], ['boulder', 'juniper']] : climate === 'continental' ? ['prairie', ['birch', 'spruce', 'maple'], ['juniper', 'boulder']] : ['prairie', ['oak', 'maple', 'birch'], ['berry_bush', 'boulder']];
-  const far = (i: number, j: number) => Math.abs(i - x) > 11 || j < y - 20;
-  z.paint(3, 3, z.w - 6, y - 5, (i, j, level) => (level < 3 && far(i, j) && Math.sin(i * 0.41 + j * 0.19 + z.sim.state.seed) + Math.sin(j * 0.37 - i * 0.23) > 0.55 ? rough : null));
-  if (room) { z.clear(east - 4, y - 17, 9, 10); z.blob(east, y - 12, 3.2, 'fresh'); z.scatter(east - 4, y - 16, 9, 9, ['reeds'], 0.22); for (const [i, j] of [[x - 12, y - 8], [x + 11, y - 5], [x - 13, y - 19], [x + 11, y - 20]] as At[]) z.prop(trees[0], i + 0.5, j + 0.5); z.scatter(east + 1, y - 19, 8, 10, trees, 0.12); z.scatter(6, y - 15, x - 18, 1, ['fallen_wall'], 0.8); }
-  z.scatter(4, 4, z.w - 8, y - 8, [...trees, ...low], 0.035, far);
-  avenue(z, 8);
+/** Rock, tall grass and two of the most beautiful animals there are. Everything that comes here will be a cat. */
+const bigCats: Lay = z => {
+  const { x, y } = z.entrance;
+  level(z, [x - 15, y - 24, 36, 25]);
+  z.paint(2, 2, z.w - 4, y - 1, (i, j) => (patch(i, j, 5, 4) > 0.66 ? 'savanna' : null));
+  pave(z, [x - 4, y - 5, 9, 4], 'concrete'); pave(z, [x - 1, y - 1, 3, 2], 'concrete'); pave(z, [x - 12, y - 7, 18, 2], 'concrete'); pave(z, [x + 4, y - 24, 2, 17], 'concrete'); pave(z, [x + 6, y - 6, 12, 2], 'concrete');
+  home(z, { at: [x - 8, y - 18, 12, 11], fence: 'moat', sides: { n: 'steel_mesh', w: 'steel_mesh' }, who: [['tiger', 1, 1]], pond: [0.4, 0.62], pondShape: 1.7, hill: [9, 2, 3.4, 3], shelter: [['rock_den', 2, 0]], toys: [['scent_post', 8, 6]], trees: ['kapok', 'tree_fern', 'bamboo'], low: ['philodendron'], rocks: ['basalt_columns'] });
+  home(z, { at: [x + 6, y - 14, 9, 8], fence: 'steel_mesh', who: [['leopard', 1, 1]], hill: [6.5, 1.5, 3, 2], shelter: [['rock_den', 1, 0]], toys: [['scent_post', 5, 4]], trees: ['acacia'], low: ['elephant_grass'], rocks: ['sandstone_slab', 'boulder'] });
+  z.building('lion_statue', x - 3, y - 1); z.building('lion_statue', x + 3, y - 1);  z.building('snack_kiosk', x + 5, y - 4, 1); z.building('soda_fountain', x + 5, y - 3, 1); z.building('restroom', x - 9, y - 5, 2);
+  along(z, [['bench', x - 4, y - 3, 3], ['bench', x - 6, y - 6, 0], ['bench', x + 5, y - 11, 1], ['bench', x + 5, y - 18, 1], ['bin', x - 4, y - 5], ['bin', x + 5, y - 9], ['bin', x + 4, y - 2], ['lamp', x - 4, y - 2], ['lamp', x + 4, y - 5], ['lamp', x + 5, y - 7], ['lamp', x + 5, y - 15], ['lamp', x - 10, y - 6], ['flag_pole', x - 1, y - 1], ['flag_pole', x + 1, y - 1]]);
+  for (const [i, j] of [[x - 6, y - 3], [x + 8, y - 4], [x + 11, y - 3], [x + 16, y - 7], [x + 16, y - 12], [x - 10, y - 10], [x - 10, y - 15], [x + 8, y - 17], [x + 13, y - 18]] as At[]) z.prop('oak', i + 0.5, j + 0.5);
+  z.scatter(x + 7, y - 5, 12, 4, ['boulder', 'berry_bush', 'flower_bed_red'], 0.16); woods(z, [3, 3, z.w - 6, y - 3], ['oak', 'maple', 'birch', 'boulder', 'berry_bush'], 0.34, [[x - 11, y - 22, 30, 21]], 4);
+  z.staff('keeper', x, y - 6); z.staff('groundskeeper', x - 4, y - 5); z.guests(7, x - 11, y - 7, 18, 6); z.guests(3, x + 4, y - 20, 2, 13);
 };
 
-const WORN = { composure: 22, happiness: 30, stimulation: 12, health: 72, habit: 0, bold: 0.2 };
-export const GROUNDS = { first_yard: firstYard, the_pit: (z: SetupKit) => { thePit(z); for (const a of z.sim.state.animals) Object.assign(a, WORN); }, no_fences: noFences, long_winter: longWinter, red_ink: redInk, low_tide: lowTide, pedigree, tar_and_ice: tarAndIce, short_visit: sundayCrowds, deep_time: deepTime, sandbox: openGround } satisfies Record<string, Lay>;
+/** Under the tall trees: a family of gorillas behind glass, lemurs on their platforms, wet leaves, and a boardwalk through all of it. */
+const rainforest: Lay = z => {
+  const { x, y } = z.entrance;
+  level(z, [x - 15, y - 24, 36, 25]);
+  z.paint(2, 2, z.w - 4, y, (i, j) => (within([x - 5, y - 6, 11, 7], i, j) ? null : patch(i, j, 5, 4) > 0.3 ? 'jungle' : null)); z.line([[2, y - 21], [x - 12, y - 19], [x - 11, y - 11], [x - 14, y - 4], [2, y - 3]], 2.2, 'fresh');
+  pave(z, [x - 4, y - 5, 9, 4], 'boardwalk'); pave(z, [x - 1, y - 1, 3, 2], 'boardwalk'); pave(z, [x - 9, y - 7, 24, 2], 'boardwalk'); pave(z, [x + 4, y - 24, 2, 17], 'boardwalk');
+  home(z, { at: [x - 8, y - 18, 12, 11], fence: 'glass_wall', sides: { n: 'steel_mesh', w: 'steel_mesh' }, who: [['gorilla', 1, 3, 2]], hill: [9, 2, 3.4, 3], shelter: [['heated_house', 1, 0]], toys: [['climbing_frame', 5, 6], ['tire_swing', 9, 6]], trees: ['kapok', 'tree_fern', 'banana'], low: ['philodendron'], rocks: ['basalt_columns', 'hollow_log'], leaf: 0.95 });
+  home(z, { at: [x + 6, y - 13, 7, 6], fence: 'glass_wall', who: [['lemur', 2, 4, 2]], hill: [5.5, 1, 2.4, 1], shelter: [['nest_platform', 1, 0], ['nest_platform', 3, 1]], toys: [['climbing_frame', 2, 3]], trees: ['tree_fern', 'banana'], low: ['philodendron'], rocks: ['hollow_log'] });
+  z.building('snack_kiosk', x + 5, y - 4, 1); z.building('soda_fountain', x + 5, y - 3, 1); z.building('restroom', x + 9, y - 5, 2); z.building('info_booth', x - 5, y - 3, 3);
+  along(z, [['bench', x - 4, y - 3, 3], ['bench', x - 6, y - 6, 0], ['bench', x + 7, y - 6, 0], ['bench', x + 5, y - 11, 1], ['bench', x + 5, y - 19, 1], ['bin', x - 4, y - 5], ['bin', x + 5, y - 9], ['bin', x + 12, y - 6], ['lamp', x - 4, y - 2], ['lamp', x + 4, y - 2], ['lamp', x + 5, y - 7], ['lamp', x + 5, y - 15]]);
+  for (const [i, j] of [[x - 6, y - 3], [x - 8, y - 5], [x + 7, y - 3], [x + 13, y - 3], [x + 14, y - 9], [x + 14, y - 13], [x - 10, y - 9], [x - 10, y - 16], [x + 7, y - 16], [x + 11, y - 17]] as At[]) z.prop('kapok', i + 0.5, j + 0.5);
+  z.scatter(x - 9, y - 5, 4, 4, ['philodendron', 'tree_fern', 'banana'], 0.7); z.scatter(x + 6, y - 4, 12, 3, ['philodendron', 'tree_fern', 'banana'], 0.55); z.scatter(x + 13, y - 14, 5, 7, ['philodendron', 'tree_fern', 'banana'], 0.6); z.scatter(x + 6, y - 18, 12, 4, ['philodendron', 'tree_fern'], 0.4);
+  woods(z, [3, 3, z.w - 6, y - 3], ['kapok', 'tree_fern', 'banana', 'philodendron', 'bamboo'], 0.7, [[x - 9, y - 22, 28, 21]], 4);
+  z.staff('keeper', x, y - 6); z.staff('groundskeeper', x - 4, y - 5); z.guests(7, x - 8, y - 7, 22, 6); z.guests(3, x + 4, y - 20, 2, 13);
+};
+
+/** One long tank of sharks and turtles as big as the sea can spare, on a white beach, and the plans for a bigger one. */
+const sharkCove: Lay = z => {
+  const { x, y } = z.entrance, shore = x + 18;
+  level(z, [x - 15, y - 24, 33, 25]); flat(z, [shore - 3, 0, z.w - shore + 3, y + 1]);
+  z.paint(2, 2, z.w - 4, y - 1, (i, j) => (i + 2 * patch(i, j, 4, 2) > shore && even(z, i, j) ? 'salt' : 'sand'));
+  round(x + 0.5, y - 4.5, 3.6, (i, j) => z.path(i, j, i, j, 'terrazzo')); pave(z, [x - 1, y - 1, 3, 2], 'terrazzo'); pave(z, [x - 12, y - 8, 26, 2], 'terrazzo'); pave(z, [x + 6, y - 24, 2, 16], 'terrazzo');
+  tank(z, { at: [x - 10, y - 18, 16, 10], who: [['reef_shark', 2, 4], ['sea_turtle', 1, 2], ['manta_ray', 1, 1]], filter: [x - 12, y - 14, 3], plants: ['staghorn_coral', 'sea_fan', 'brain_coral'] });
+  home(z, { at: [x + 8, y - 15, 8, 7], fence: 'glass_wall', who: [['penguin', 5, 6, 3]], pond: [0.4, 0.6], hill: [6.5, 1.5, 2.2, 1], shelter: [['rock_den', 2, 0]], low: ['reeds'], trees: [], rocks: ['boulder', 'basalt_columns'] });
+  z.building('snack_kiosk', x + 5, y - 6, 2); z.building('soda_fountain', x + 6, y - 6, 2); z.building('restroom', x - 7, y - 6, 2); z.building('info_booth', x - 4, y - 6, 2);
+  for (let j = y - 21; j < y - 1; j += 3) z.prop('dike_post', shore - 1.4, j + 0.5);
+  along(z, [['bench', x - 8, y - 7, 0], ['bench', x + 3, y - 7, 0], ['bench', x + 9, y - 7, 0], ['bench', x + 7, y - 13, 1], ['bench', x + 7, y - 19, 1], ['bin', x - 2, y - 7], ['bin', x + 7, y - 10], ['bin', x + 12, y - 7], ['lamp', x - 11, y - 7], ['lamp', x - 5, y - 7], ['lamp', x + 7, y - 7], ['lamp', x + 7, y - 16], ['flag_pole', x - 1, y - 1], ['flag_pole', x + 1, y - 1]]);
+  for (const [i, j] of [[x - 5, y - 3], [x - 8, y - 3], [x + 5, y - 3], [x + 8, y - 4], [x + 11, y - 3], [x + 14, y - 4], [x + 9, y - 18], [x + 13, y - 17], [x - 12, y - 10], [x - 12, y - 4], [x - 13, y - 17], [x - 3, y - 20], [x + 2, y - 20]] as At[]) z.prop('date_palm', i + 0.5, j + 0.5);
+  z.scatter(4, 9, shore - 8, y - 11, ['date_palm', 'date_palm', 'boulder'], 0.08, (i, j) => !within([x - 13, y - 20, 30, 19], i, j));
+  z.staff('aquarist', x, y - 7); z.staff('keeper', x + 6, y - 10); z.staff('groundskeeper', x - 3, y - 7); z.guests(8, x - 11, y - 8, 24, 7); z.guests(3, x + 6, y - 20, 2, 13);
+};
+
+const WORN = { act: 'sit' as const, composure: 40, happiness: 30, stimulation: 12, health: 72, habit: 0, bold: 0.2 };
+export const GROUNDS = {
+  first_yard: firstZoo, the_pit: (z: SetupKit) => { bearRescue(z); for (const a of z.sim.state.animals) Object.assign(a, WORN); }, no_fences: safari, long_winter: snowZoo, red_ink: inDebt, low_tide: oceanPark, pedigree: rareBabies,
+  tar_and_ice: iceAge, short_visit: downtown, deep_time: dinosaurPark, big_cats: bigCats, rainforest, shark_cove: sharkCove, sandbox: openGround,
+} satisfies Record<string, Lay>;

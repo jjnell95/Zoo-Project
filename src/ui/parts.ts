@@ -2,8 +2,10 @@
 import { h, Binds, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { mark, num, plural, money } from './text.ts';
+import { api, type Tip } from './simapi.ts';
 import type { App, Category } from './app.ts';
-import type { Animal, Building, Exhibit, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
+import { allItems } from './catalogue.ts';
+import type { Animal, Building, Exhibit, GuestGroup, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
 import { SPECIES, BUILDINGS } from '../content/index.ts';
 import { frontTile, idx, inside } from '../core/grid.ts';
 
@@ -12,32 +14,38 @@ export const btn = (text: Child, onclick: (e: MouseEvent) => void, o: BtnOpts = 
   h('button', { class: `btn btn-${o.kind ?? 'plain'} ${o.cls ?? ''}`, title: o.title, onclick }, o.icon && icon(o.icon), text != null && text !== '' && h('span', null, text));
 export const iconBtn = (id: IconId, label: string, onclick: (e: MouseEvent) => void, cls = '') => h('button', { class: `ib ${cls}`, title: label, 'aria-label': label, onclick }, icon(id));
 
-/** Label, reading and a slant-cut bar. `good` false flips the colours for things that are bad when high. */
-export function meter(b: Binds, label: string, get: () => number, o: { word?: () => string; ic?: IconId; low?: boolean; cls?: string } = {}): HTMLElement {
-  const bar = h('i'), box = h('div', { class: `meter ${o.cls ?? ''}` },
-    h('span', { class: 'meter-l' }, o.ic && icon(o.ic), label), b.text(h('span', { class: 'meter-v' }), o.word ?? (() => num(get()))), h('span', { class: 'bar', 'aria-hidden': 'true' }, bar));
-  b.css(bar, 'width', () => `${Math.max(0, Math.min(100, Math.round(get())))}%`);
-  b.attr(bar, 'class', () => 'm-' + mark(o.low ? 100 - get() : get()));
-  return box;
+/** The bar itself: green, then yellow, then red. */
+export function gauge(b: Binds, get: () => number, cls = ''): HTMLElement {
+  const fillIn = h('i'), box = h('span', { class: `gauge ${cls}`, 'aria-hidden': 'true' }, fillIn);
+  b.css(fillIn, 'width', () => `${Math.max(0, Math.min(100, Math.round(get())))}%`); b.attr(fillIn, 'class', () => 'm-' + mark(get())); return box;
+}
+/** A name and a bar on one line. The number is in the tooltip, or beside the bar with `word`. */
+export function meter(b: Binds, label: string, get: () => number, o: { word?: () => string; cls?: string } = {}): HTMLElement {
+  const box = h('div', { class: `meter ${o.word ? 'has-word' : ''} ${o.cls ?? ''}`, role: 'img' }, h('span', { class: 'meter-l' }, label), gauge(b, get), o.word && b.text(h('span', { class: 'meter-v' }), o.word));
+  b.attr(box, 'title', () => `${label}: ${num(get())} out of 100`); b.attr(box, 'aria-label', () => `${label}: ${o.word ? `${o.word()}, ` : ''}${num(get())} out of 100`); return box;
 }
 export const row = (b: Binds, label: Child, get: () => string, cls = '') => h('div', { class: `kv ${cls}` }, h('span', null, label), b.text(h('b'), get));
 export const section = (title: Child, ...kids: Child[]) => h('section', { class: 'sec' }, title && h('h3', null, title), ...kids);
-
-export function stepper(b: Binds, label: string, get: () => string, dec: () => void, inc: () => void): HTMLElement {
-  return h('div', { class: 'stepper', role: 'group', 'aria-label': label }, iconBtn('minus', `Lower ${label.toLowerCase()}`, () => { dec(); b.update(); }), b.text(h('output'), get), iconBtn('plus', `Raise ${label.toLowerCase()}`, () => { inc(); b.update(); }));
+/** Five stars, filled in halves. */
+export function stars(b: Binds, get: () => number): HTMLElement {
+  const box = h('span', { class: 'stars', role: 'img' }, [0, 1, 2, 3, 4].map(i => { const x = h('i', null, icon('star', 'st-back'), icon('star', 'st-full'), icon('halfstar', 'st-half')); b.attr(x, 'class', () => { const v = Math.round(get() * 2) / 2 - i; return v >= 1 ? 'full' : v >= 0.5 ? 'half' : ''; }); return x; }));
+  b.attr(box, 'aria-label', () => `${Math.round(get() * 2) / 2} out of 5 stars`); b.attr(box, 'title', () => `${Math.round(get() * 2) / 2} out of 5 stars`); return box;
 }
 
+export function stepper(b: Binds, label: string, get: () => string, dec: () => void, inc: () => void): HTMLElement {
+  return h('div', { class: 'stepper', role: 'group', 'aria-label': label }, iconBtn('minus', `Lower ${label.toLowerCase()}`, () => { dec(); b.update(); }, 'sm'), b.text(h('output'), get), iconBtn('plus', `Raise ${label.toLowerCase()}`, () => { inc(); b.update(); }, 'sm'));
+}
+
+/** The buttons of a tab strip. Arrow keys go from one to the next. `more` adds attributes to each. */
+export function tabStrip(defs: { id: string; name: Child }[], get: () => string, set: (id: string) => void, more?: (id: string) => Record<string, string>): HTMLElement[] {
+  const all: HTMLElement[] = defs.map((d, i) => h('button', { role: 'tab', class: 'tab', 'aria-selected': String(get() === d.id), tabindex: get() === d.id ? '0' : '-1', ...more?.(d.id), onclick: () => set(d.id), onkeydown: (e: KeyboardEvent) => {
+    const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!n) return; e.preventDefault(); e.stopPropagation(); const to = defs[(i + n + defs.length) % defs.length].id, box = all[i].parentElement; set(to); box?.querySelector<HTMLElement>('[aria-selected=true]')?.focus(); } }, d.name)); return all;
+}
 /** Tab strip plus a body that is built when first shown. */
-export function tabs(b: Binds, label: string, defs: { id: string; name: string; make: (b: Binds) => Child }[], get: () => string, set: (id: string) => void, cls = ''): HTMLElement {
-  const strip = h('div', { class: 'tabs', role: 'tablist', 'aria-label': label });
-  defs.forEach((d, i) => {
-    const t = h('button', { role: 'tab', onclick: () => { set(d.id); b.update(); }, onkeydown: (e: KeyboardEvent) => {
-      const n = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!n) return; e.preventDefault(); e.stopPropagation();
-      const j = (i + n + defs.length) % defs.length; set(defs[j].id); b.update(); (strip.children[j] as HTMLElement).focus(); } }, d.name);
-    b.attr(t, 'aria-selected', () => String(get() === d.id)); b.attr(t, 'tabindex', () => get() === d.id ? '0' : '-1'); strip.appendChild(t);
-  });
-  const body = b.swap(h('div', { class: 'tab-body', role: 'tabpanel' }), get, bb => defs.find(d => d.id === get())?.make(bb));
-  return h('div', { class: `tabbed ${cls}` }, strip, body);
+export function tabs(b: Binds, label: string, defs: { id: string; name: Child; make: (b: Binds) => Child }[], get: () => string, set: (id: string) => void, cls = ''): HTMLElement[] {
+  const strip = h('div', { class: 'tabs', role: 'tablist', 'aria-label': label }), kids = tabStrip(defs, get, id => { set(id); b.update(); }); strip.append(...kids);
+  kids.forEach((t, i) => { b.attr(t, 'aria-selected', () => String(get() === defs[i].id)); b.attr(t, 'tabindex', () => get() === defs[i].id ? '0' : '-1'); });
+  return [strip, b.swap(h('div', { class: `paper tab-body ${cls}`, role: 'tabpanel' }), get, bb => defs.find(d => d.id === get())?.make(bb))];
 }
 
 export const refLink = (app: App, ref: () => Ref, kids: Child, cls = '') => h('button', { class: `ref ${cls}`, onclick: () => app.show(ref()) }, kids);
@@ -53,12 +61,28 @@ export function topComplaint(s: Suitability): Suitability['parts'][number] | nul
   return best;
 }
 
-/** Which part of the catalogue answers a complaint. */
-export const REMEDY: Partial<Record<Suitability['parts'][number]['key'], Category>> = { terrain: 'ground', relief: 'ground', water: 'ground', foliage: 'plants', rocks: 'plants', shelter: 'buildings', enrichment: 'buildings', social: 'animals', space: 'barriers' };
-/** The same for what is said about a nervous animal: whatever the sentence tells the player to put up or take away. */
-export const remedies = (advice: string): Category[] => ([[/\bplant\b/i, 'plants'], [/hedge|stockade|screen/i, 'barriers'], [/hide box|blind/i, 'buildings'], [/move the path/i, 'clear']] as const).filter(([r]) => r.test(advice)).map(([, c]) => c).slice(0, 2);
+/** One thing the zookeeper would do next, and the tab of the catalog that has the cure. */
+export interface Advice { text: string; cat?: Category; item?: string; key: Tip['key'] }
+const CURES: Partial<Record<Tip['key'], Category>> = { terrain: 'ground', water: 'ground', foliage: 'plants', rocks: 'rocks', relief: 'height', space: 'barriers', shelter: 'shelters', climate: 'shelters', enrichment: 'toys', food: 'staff', health: 'staff', dirt: 'staff', calm: 'plants', fence: 'barriers', empty: 'animals' };
+/** The first thing on that shelf the sentence speaks of, so that the picture beside it shows what is meant. */
+function named(cat: Category, text: string): string | undefined {
+  const t = text.toLowerCase(); let best: string | undefined, at = Infinity;
+  for (const i of allItems()) { if (i.cat !== cat) continue; const k = t.indexOf(i.name.toLowerCase()); if (k >= 0 && k < at) { at = k; best = i.key; } } return best;
+}
+function plain(t: Tip, tank: boolean): Advice {
+  const cat = t.key === 'empty' && tank ? 'ocean' : t.key === 'social' && t.species ? catOf(SPECIES[t.species]) : CURES[t.key], a: Advice = { text: t.text, key: t.key };
+  if (cat === 'staff') return /\bHire\b/.test(t.text) ? { ...a, cat, item: t.key === 'health' ? 'h:vet' : tank ? 'h:aquarist' : 'h:keeper' } : a;
+  return t.key === 'empty' || !((t.key === 'terrain' && !t.species) || (t.key === 'water' && tank) || /\b(Take|Move|Clear|Separate)\b/.test(t.text)) ? { ...a, cat, item: t.key === 'social' && t.species ? 'a:' + t.species : cat && named(cat, t.text) } : a;   // no use offering more of something there is too much of
+}
+/** What the zookeeper would do next for one animal, the most useful thing first. Always at least one sentence. */
+export const adviceFor = (sim: Sim, a: Animal): Advice[] => api.tips(sim, { type: 'animal', id: a.id }).map(t => plain(t, !!sim.d.byId.exhibit(a.exhibit)?.tank));
+/** The same for everybody in an exhibit. */
+export const adviceIn = (sim: Sim, exhibit: number): Advice[] => api.tips(sim, { type: 'exhibit', id: exhibit }).map(t => plain(t, !!sim.d.byId.exhibit(exhibit)?.tank));
+/** The picture of a party of guests: whoever is first among them. */
+export const guestFace = (g: GuestGroup | undefined) => (g?.members[0] ? `guest:${g.members[0].kind}:${g.members[0].look}:${g.id}` : 'guest');
+export const catOf = (s: SpeciesDef): Category => s.group === 'marine' ? 'ocean' : s.group === 'prehistoric' ? 'dinos' : 'animals';
 
-/** Can visitors get to the front of it? True for anything that needs no path. */
+/** Can guests get to the front of it? True for anything that needs no path. */
 export function frontOpen(sim: Sim, b: Building): boolean {
   const d = BUILDINGS[b.def], w = sim.state.world; if (!d.needsPath) return true;
   const f = frontTile(d, b.x, b.y, b.rot); return inside(w, f.x, f.y) && w.path[idx(w, f.x, f.y)] > 0;

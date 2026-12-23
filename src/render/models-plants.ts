@@ -1,15 +1,14 @@
 // Grasses and shrubs.
 import { lathe, pipe, facet, many, blade, needle, orb, upper, TAU, type Tones, type V3 } from './models-util.ts';
-import { by, crown, twigs, SNOW, type Grow } from './models-trees.ts';
+import { by, crown, twigs, type Grow } from './models-trees.ts';
+import { ramp, rgb, type Plant } from './models-foliage.ts';
+import type { LeafId } from './view-texture.ts';
 
-const elephantGrass: Grow = (k, v, s, r) => {
-  const n = [24, 20, 26][v], leaves: [V3[][], V3[][], V3[][]] = [[], [], []];
-  for (let i = 0; i < n; i++) { const a = i * 2.4, R = 0.02 + 0.13 * Math.sqrt(i / n); leaves[i % 3].push(...blade([Math.cos(a) * R, 0, Math.sin(a) * R], a + (r() - 0.5), 0.4 + r() * 0.12, 0.042, 1.45 - R * 2.4, 1.25, 3, t => (t < 0.1 ? 0.7 : 1))); }
-  k.sheet(leaves[0], by(s, '#A9C25C', '#B8B455', '#CFB05A', '#D3BC7C')); k.sheet(leaves[1], by(s, '#86A84B', '#9A9F48', '#B8954A', '#BFA366')); k.sheet(leaves[2], by(s, '#6C9145', '#7F8C42', '#9C7F44', '#A98F5B'));
-  const stems = [], heads = [];
-  for (let i = 0; i < 6; i++) { const a = i * 1.05 + v, c = Math.cos(a) * 0.12, q = Math.sin(a) * 0.12, h = 0.38 + r() * 0.05; stems.push(needle([c * 0.5, 0, q * 0.5], [c, h + 0.03, q], 0.009)); const o = lathe([[0, 0], [0.019, 0.04], [0, 0.13]], 4); o.translate(c, h, q); heads.push(o); }
-  many(k, stems, '#A89A56'); many(k, heads, by(s, '#D8C987', '#E2C77E', '#C99B62', '#E3D2A4'));
-};
+/** Upright pictures of grass standing round a middle, leaning out: the ones at the back tall, the ones in front short. */
+function tuft(k: Plant, id: LeafId, n: number, R: number, h: number, wide: number, tones: Tones, r: () => number, o: { lean?: number; tip?: string } = {}): void {
+  for (let i = 0; i < n; i++) { const a = i * 2.4 + r(), q = R * Math.sqrt((i + 0.3) / n), c = Math.cos(a), z = Math.sin(a), H = h * (0.82 + r() * 0.22) * (1 - 0.25 * q / (R + 0.01)), l = (o.lean ?? 0.35) * q, u = 0.15 + r() * 0.35, tip = o.tip ? rgb(o.tip) : ramp(tones, u + 0.5); k.frond(id, [[c * q, -0.01, z * q], [c * (q + l * 0.4), H * 0.55, z * (q + l * 0.4)], [c * (q + l), H, z * (q + l)]], wide * (0.85 + r() * 0.3), ramp(tones, u), { tip, n: [c * 0.4, 1, z * 0.4] }); }
+}
+const elephantGrass: Grow = (k, v, s, r) => { const T = by<Tones>(s, ['#C6E468', '#8DB946', '#4B7A2E'], ['#C9DF66', '#93B446', '#4E7A30'], ['#DCC95E', '#A9A244', '#66702F'], ['#D9D08C', '#A8A45E', '#6D7440']); tuft(k, 'grass', [9, 8, 10][v], 0.15, 0.5, 0.17, T, r); tuft(k, 'plume', [5, 4, 5][v], 0.1, 0.58, 0.17, T, r, { tip: by(s, '#EAE7B0', '#F0E6AE', '#F3DCA0', '#EFE6C6') }); };
 
 const thornScrub: Grow = (k, v, s, r) => {
   const n = [9, 8, 10][v], wood = [], thorns = [], pads: V3[][] = [];
@@ -21,32 +20,19 @@ const thornScrub: Grow = (k, v, s, r) => {
   }
   many(k, wood, '#85705B'); many(k, thorns, '#EDE3CF');
   const dry = s === 'winter' ? 3 : s === 'autumn' ? 2 : 1;
-  k.sheet(pads.filter((_, i) => i % 2 === 0 && i % dry === 0), by(s, '#A9B566', '#93A05A', '#B09A54', '#A59468')); k.sheet(pads.filter((_, i) => i % 2 === 1 && i % dry === 0 || (dry > 1 && i % 6 === 1)), by(s, '#8A9C53', '#76874B', '#957F47', '#8D7F5B'));
+  const T = by<Tones>(s, ['#C9D873', '#93AC4E', '#5B7436'], ['#B6C566', '#829944', '#4F6530'], ['#CDB55C', '#A08B41', '#665A30'], ['#BFAE7C', '#94855A', '#665B40']); pads.forEach((q, i) => { if (i % dry === 0) k.bunch('small', [(q[0][0] + q[2][0]) / 2, q[0][1] + 0.02, (q[0][2] + q[2][2]) / 2], 0.072 + r() * 0.03, ramp(T, 0.2 + r() * 0.7), [q[0][0] * 2, 1, q[0][2] * 2], Math.floor(r() * 8), 0.8); });
 };
 
 const philodendron: Grow = (k, v, s, r) => {
-  const n = [9, 8, 10][v], leaf: [V3[][], V3[][]] = [[], []], stalks = [];
+  const n = [13, 12, 14][v], T = by<Tones>(s, ['#8FDB58', '#3F9A3F', '#175029'], ['#74CB50', '#2F8638', '#124424'], ['#86C24E', '#3F8238', '#174426'], ['#79B84F', '#377A38', '#154226']), stalks = [];
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU * 2.4 + v, inner = i < 3, R = inner ? 0.05 : 0.13 + r() * 0.03, h = inner ? 0.36 + r() * 0.04 : 0.17 + r() * 0.1, c = Math.cos(a), q = Math.sin(a), b: V3 = [c * R, h, q * R];
-    stalks.push(pipe([[0, 0, 0], [c * R * 0.4, h * 0.65, q * R * 0.4], b], [0.012, 0.011, 0.008], 3));
-    // Alternating widths read as the deep splits of the leaf.
-    leaf[i % 2].push(...blade([b[0] - c * 0.03, h, b[2] - q * 0.03], a, 0.24, 0.24, 0.35, 1.15, 5, t => [0.75, 1, 0.52, 0.86, 0.36][Math.round(t * 5)] ?? 0.4, 0.28));
+    const a = i * 2.4 + v, inner = i / n, R = 0.2 - inner * 0.15, h = 0.13 + inner * 0.24 + r() * 0.05, c = Math.cos(a), q = Math.sin(a), L = 0.21 + r() * 0.03, u = 0.2 + inner * 0.45 + r() * 0.2, p: V3 = [c * R * 0.5, h, q * R * 0.5]; stalks.push(pipe([[0, 0, 0], [c * R * 0.3, h * 0.7, q * R * 0.3], p], [0.012, 0.011, 0.008], 3));
+    k.frond('split', [p, [p[0] + c * L * 0.5, h + L * 0.16, p[2] + q * L * 0.5], [p[0] + c * L, h - L * 0.22, p[2] + q * L]], 0.125, ramp(T, u), { tip: ramp(T, u + 0.25) });
   }
   many(k, stalks, '#7E9A52');
-  k.sheet(leaf[0], by(s, '#6FA654', '#539148', '#5E8F4A', '#548347')); k.sheet(leaf[1], by(s, '#528C49', '#3C7543', '#477441', '#3F6C40'));
 };
 
-const bluestem: Grow = (k, v, s, r) => {
-  const n = [30, 26, 32][v], sets: ReturnType<typeof needle>[][] = [[], [], []], heads = [], full = s === 'spring' ? 0.72 : 1;
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4, R = 0.02 + 0.09 * Math.sqrt(i / n), c = Math.cos(a), q = Math.sin(a), h = (0.3 + r() * 0.23) * full, out = 1 + r() * 1.4;
-    sets[i % 3].push(needle([c * R, 0, q * R], [c * R * (1 + out), h, q * R * (1 + out)], 0.014));
-    // Three-toed seed heads: the turkey foot.
-    if (s !== 'spring' && i % 4 === 0) for (const d of [-0.7, 0, 0.7]) heads.push(needle([c * R * (1 + out), h - 0.02, q * R * (1 + out)], [c * R * (1 + out) + Math.cos(a + d * 2) * 0.05 * Math.abs(d), h + 0.075, q * R * (1 + out) + Math.sin(a + d * 2) * 0.05 * Math.abs(d)], 0.009));
-  }
-  by<[string, string, string]>(s, ['#A9C763', '#8AB05A', '#6F9A5A'], ['#7FA873', '#5F8F6B', '#A08C6A'], ['#D07A45', '#B85C3C', '#E0A05A'], ['#D9AE75', '#C4925D', '#E3C592']).forEach((c, i) => many(k, sets[i], c));
-  many(k, heads, by(s, '', '#7D4F63', '#7A3B38', '#A87A55'));
-};
+const bluestem: Grow = (k, v, s, r) => { const T = by<Tones>(s, ['#CDEB72', '#8DBB4B', '#4F7F38'], ['#A9D07A', '#6A9E58', '#3E6C42'], ['#F08A4A', '#C25E38', '#77372A'], ['#EFC98A', '#CC9A5E', '#8A623E']); tuft(k, 'grass', [8, 7, 9][v], 0.13, s === 'spring' ? 0.4 : 0.5, 0.16, T, r); if (s !== 'spring') tuft(k, 'plume', [5, 5, 6][v], 0.12, 0.58, 0.15, T, r, { tip: by(s, '', '#B27A86', '#A84A3E', '#D9AC80') }); };
 
 const berryBush: Grow = (k, v, s, r) => {
   const lumps = [
@@ -56,49 +42,27 @@ const berryBush: Grow = (k, v, s, r) => {
   ][v];
   many(k, lumps.map(([x, y, z]) => pipe([[x * 0.2, 0, z * 0.2], [x * 0.8, y, z * 0.8]], [0.018, 0.01], 3)), '#7A675C');
   if (s === 'winter') { twigs(k, '#8D7469', lumps, r, 9, 0.009); return; }
-  // Blossom comes with the first leaves, so one mass stays green.
-  if (s === 'spring') { crown(k, ['#FFFFFF', '#F1ECE2', '#C3D09A'], lumps.slice(0, -1), v + 81, 6); crown(k, ['#CBDD8E', '#A9C76F', '#82A857'], lumps.slice(-1), v + 85, 6); }
-  else crown(k, by<Tones>(s, ['', '', ''], ['#84AE5B', '#5F8E4D', '#41703F'], ['#EE8E47', '#D65A3F', '#A33F41'], ['', '', '']), lumps, v + 81, 6);
-  if (s === 'autumn') return;
-  const dots = lumps.flatMap(([x, y, z, R, h]) => Array.from({ length: 5 }, (_, i) => { const a = i * 1.26 + r(), e = 0.15 + r() * 0.8, o = orb(0.019, 4, 2); o.translate(x + Math.cos(a) * Math.cos(e) * R * 0.98, y + Math.sin(e) * h * 0.7 - 0.01, z + Math.sin(a) * Math.cos(e) * R * 0.98); return o; }));
-  many(k, dots, s === 'spring' ? '#B4CF78' : '#7A2C5A');
+  crown(k, by<Tones>(s, ['#CDEB7A', '#8CC04E', '#4A8038'], ['#A6D65E', '#5CA044', '#2B6432'], ['#FFA24A', '#E0603A', '#9A342F'], ['', '', '']), lumps, v + 81, 6, { leaf: 'small', size: 0.1 });
+  const berry = rgb(s === 'autumn' ? '#7A2C5A' : '#8E2F6A'); lumps.forEach(([x, y, z, R, h], j) => { for (let i = 0; i < 4; i++) { const a = i * 1.6 + r() + j, e = 0.2 + r() * 0.9, p: V3 = [x + Math.cos(a) * Math.cos(e) * R * 1.02, y + Math.sin(e) * h * 0.85, z + Math.sin(a) * Math.cos(e) * R * 1.02]; if (s === 'spring') k.bunch('bloom', p, 0.06, rgb('#FFFFFF'), [Math.cos(a), 1, Math.sin(a)], i); else if (s === 'summer') { const o = orb(0.022, 5, 3); k.dress(o, () => berry, { p: [p[0], p[1] - 0.02, p[2]] }); } } });
 };
 
 const juniper: Grow = (k, v, s, r) => {
-  const n = [13, 11, 14][v], tones = by<Tones>(s, ['#A9C79E', '#83AB8E', '#628C7B'], ['#9DBD97', '#789F87', '#5A8274'], ['#97B392', '#739781', '#577B6E'], [SNOW, '#6C8F7F', '#52746A']);
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + v, t = i / n, lean = 0.12 + t * 0.95, h = 0.44 - t * 0.17 + r() * 0.05, R = 0.02 + t * 0.09;
-    facet(k, lathe([[0.02, 0], [0.062, h * 0.4], [0.034, h * 0.7], [0, h]], 6, { wob: 0.2, seed: i + v * 17, stagger: true, rib: 0.2 }), tones, { p: [Math.cos(a) * R, -0.01, Math.sin(a) * R], r: [Math.sin(a) * lean, 0, -Math.cos(a) * lean] }, 0.2, s === 'winter' ? 0.5 : 0.42);
-  }
-  if (s === 'autumn' || s === 'winter') many(k, Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, R = 0.07 + (i / 9) * 0.12, o = orb(0.014, 4, 2); o.translate(Math.cos(a) * R, 0.34 - i * 0.018, Math.sin(a) * R); return o; }), '#5D6FA0');
+  const n = [6, 5, 7][v], lumps = Array.from({ length: n }, (_, i) => { const a = i * 2.4 + v, t = i / n; return [Math.cos(a) * t * 0.19, 0.34 - t * 0.18, Math.sin(a) * t * 0.19, 0.13, 0.13]; }), T = by<Tones>(s, ['#C6E6A6', '#7FB58A', '#38695A'], ['#B2D69C', '#6BA37E', '#2E5C50'], ['#A9CB94', '#669A78', '#2C584C'], ['#A9C79C', '#679A7E', '#2E5A50']);
+  crown(k, T, lumps, v + 95, 6, { leaf: 'puff', size: 0.115, under: -0.2 }); if (s === 'autumn' || s === 'winter') lumps.forEach(([x, y, z], i) => k.dress(orb(0.02, 5, 3), () => rgb('#5D74B8'), { p: [x + Math.cos(i * 2) * 0.12, y + 0.05, z + Math.sin(i * 2) * 0.12] })); void r;
 };
 
 const cushionPlant: Grow = (k, v, s, r) => {
-  const domes = [[[0, 0, 0.21, 0.11], [0.14, 0.12, 0.1, 0.07]], [[-0.03, 0.02, 0.18, 0.1], [0.14, -0.08, 0.12, 0.08], [-0.1, -0.15, 0.08, 0.05]], [[0, 0, 0.23, 0.12]]][v], bloom: V3[][] = [];
-  const tones = by<Tones>(s, ['#86AC5B', '#68924F', '#4F7746'], ['#7BA157', '#5F884B', '#496F43'], ['#A39A57', '#7F8449', '#5F6B3F'], [SNOW, '#7C8A62', '#5F6E50']);
+  const domes = [[[0, 0, 0.21, 0.1], [0.14, 0.12, 0.1, 0.07]], [[-0.03, 0.02, 0.18, 0.09], [0.14, -0.08, 0.12, 0.07], [-0.1, -0.15, 0.08, 0.05]], [[0, 0, 0.23, 0.1]]][v], T = by<Tones>(s, ['#A9D35F', '#6EA446', '#3D6E34'], ['#97C458', '#5E9440', '#356430'], ['#CDBB56', '#93903F', '#5C6330'], ['#A3AF7C', '#7C8A5E', '#55644A']);
   domes.forEach(([x, z, R, h], d) => {
-    facet(k, lathe([[R, 0], [R * 0.86, h * 0.55], [R * 0.5, h * 0.9], [0, h]], 9, { wob: 0.07, seed: d + v * 7, stagger: true }), tones, { p: [x, 0, z] }, 0.12, s === 'winter' ? 0.75 : 0.8);
-    if (s === 'spring' || s === 'summer') for (let i = 0; i < Math.round(R * 95); i++) {
-      const t = Math.sqrt((i + 0.5) / (R * 95)), a = i * 2.4, q = t * R * 0.9, y = h * (1 - t * t * 0.62) + 0.006, w = 0.015 + r() * 0.006, cx = x + Math.cos(a) * q, cz = z + Math.sin(a) * q;
-      bloom.push([[cx - w, y, cz], [cx, y + 0.004, cz + w], [cx + w, y, cz], [cx, y + 0.006, cz - w]]);
-    }
+    k.dress(lathe([[R, -0.01], [R * 0.88, h * 0.5], [R * 0.52, h * 0.85], [0, h * 0.95]], 10, { wob: 0.07, seed: d + v * 7, stagger: true }), (_x, y) => ramp(T, 0.2 + (y / h) * 0.6), { p: [x, 0, z] });
+    for (let i = 0; i < Math.round(R * 55); i++) { const t = Math.sqrt((i + 0.5) / (R * 55)), a = i * 2.4, q = t * R * 0.95, bloom = (s === 'spring' || s === 'summer') && i % 3 !== 0; k.bunch(bloom ? 'bloom' : 'small', [x + Math.cos(a) * q, h * (1 - t * t * 0.7) + 0.004, z + Math.sin(a) * q], bloom ? 0.046 : 0.055, bloom ? rgb(i % 4 ? '#FF86B4' : '#FFD0E2') : ramp(T, 0.4 + r() * 0.5), [0, 1, 0], i % 8, 0.6); }
   });
-  if (bloom.length) { k.sheet(bloom.filter((_, i) => i % 3), '#F07FA0'); k.sheet(bloom.filter((_, i) => i % 3 === 0), '#FBD3DC'); }
 };
 
 const dwarfWillow: Grow = (k, v, s, r) => {
-  const n = [8, 7, 9][v], wood = [], cat = [], leaf: [V3[][], V3[][]] = [[], []], snow: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + r() * 0.4, c = Math.cos(a), q = Math.sin(a), R = 0.17 + r() * 0.07, h = 0.1 + r() * 0.1, m: V3 = [c * R * 0.55, 0.05 + r() * 0.03, q * R * 0.55], e: V3 = [c * R, h, q * R];
-    wood.push(pipe([[0, 0, 0], m, e], [0.016, 0.012, 0.004], 3), needle(m, [m[0] - q * 0.06, h + 0.07, m[2] + c * 0.06], 0.008));
-    for (const [p, y] of [[e, h], [m, 0.09], [[m[0] - q * 0.05, h + 0.05, m[2] + c * 0.05] as V3, h + 0.05]] as [V3, number][]) for (let j = 0; j < 3; j++) leaf[j % 2].push(...blade([p[0], y, p[2]], a + j * 2.1, 0.075, 0.05, 0.75, 0.5, 2, t => (t < 0.1 ? 0.35 : 1)));
-    if (i % 2 === 0) { const o = lathe([[0, 0], [0.014, 0.02], [0, 0.075]], 4); o.translate(m[0] - q * 0.05, h + 0.05, m[2] + c * 0.05); cat.push(o); }
-    if (i % 3 === 0) snow.push([m[0], 0.055, m[2]]);
-  }
-  many(k, wood, '#8C6B52');
-  if (s === 'winter') { snow.forEach(([x, y, z], i) => k.add(lathe([[0.07, -0.05], [0.05, 0], [0, 0.02]], 6, { wob: 0.15, seed: i }), SNOW, { p: [x, y, z] })); return; }
-  upper(k, leaf[0], by(s, '#B9CD85', '#96B26E', '#F0C24A', '')); upper(k, leaf[1], by(s, '#97B26B', '#7A9A60', '#DB9A3C', ''));
-  if (s !== 'autumn') many(k, cat, s === 'spring' ? '#F3EFC9' : '#C9B78A');
+  const n = [5, 4, 6][v], lumps = Array.from({ length: n }, (_, i) => { const a = i * 2.4 + v, t = Math.sqrt(i / n); return [Math.cos(a) * t * 0.21, 0.15 - t * 0.04 + r() * 0.03, Math.sin(a) * t * 0.21, 0.11, 0.09]; }); many(k, lumps.map(([x, y, z]) => pipe([[0, 0, 0], [x * 0.6, y * 0.5, z * 0.6], [x, y, z]], [0.018, 0.012, 0.005], 4)), '#8C6B52');
+  if (s === 'winter') { twigs(k, '#A07A5C', lumps, r, 8, 0.008); return; }
+  crown(k, by<Tones>(s, ['#DDF08A', '#A5CF5C', '#5F9440'], ['#BDDC78', '#80B050', '#467A3A'], ['#FFD654', '#EDA236', '#A8662A'], ['', '', '']), lumps, v + 97, 5, { leaf: 'small', size: 0.075 });
 };
 
 const agave: Grow = (k, v) => {
@@ -113,26 +77,12 @@ const agave: Grow = (k, v) => {
 };
 
 const spinifex: Grow = (k, v, s, r) => {
-  const cols = by<Tones>(s, ['#DCDC90', '#BFC474', '#A2AA60'], ['#EBD690', '#D2BC70', '#B3A25E'], ['#E6CC8A', '#CBB06C', '#AC965C'], ['#DDCF9C', '#C0B47C', '#A09768']), sets: ReturnType<typeof needle>[][] = [[], [], []];
-  // Old hummocks die from the middle out, which leaves a ring.
-  const tufts = v === 2 ? Array.from({ length: 7 }, (_, i): V3 => [Math.cos((i / 7) * TAU) * 0.17, 0.66, Math.sin((i / 7) * TAU) * 0.17]) : v === 1 ? [[-0.07, 0.95, 0.02], [0.12, 0.7, -0.05], [0.02, 0.62, 0.13]] as V3[] : [[0, 1.05, 0]] as V3[];
-  const per = Math.floor(66 / tufts.length);
-  tufts.forEach(([x, size, z], t) => {
-    k.add(lathe([[0.17 * size, 0], [0.13 * size, 0.13 * size], [0, 0.2 * size]], 7, { wob: 0.1, seed: t + v }), cols[2], { p: [x, 0, z] });
-    for (let i = 0; i < per; i++) { const a = i * 2.4 + t, e = 0.08 + 1.42 * Math.sqrt(1 - (i + 0.5) / per), l = (0.29 + r() * 0.05) * size; sets[i % 2].push(needle([x + Math.cos(a) * 0.06 * size, 0.03, z + Math.sin(a) * 0.06 * size], [x + Math.cos(a) * Math.cos(e) * l, Math.max(0.02, Math.sin(e) * l), z + Math.sin(a) * Math.cos(e) * l], 0.017 * size + 0.004)); }
-  });
-  many(k, sets[0], cols[0]); many(k, sets[1], cols[1]);
+  const T = by<Tones>(s, ['#EFF09A', '#C2C663', '#7E8A42'], ['#FFE58C', '#D9BC5C', '#8F7F3E'], ['#FBDD8A', '#D0AE58', '#8A743C'], ['#F2E0AA', '#CDB87C', '#8F8054']), tufts = v === 2 ? Array.from({ length: 6 }, (_, i): V3 => [Math.cos((i / 6) * TAU) * 0.18, 0.62, Math.sin((i / 6) * TAU) * 0.18]) : v === 1 ? [[-0.07, 0.95, 0.02], [0.13, 0.7, -0.05], [0.02, 0.62, 0.14]] as V3[] : [[0, 1.1, 0]] as V3[];
+  crown(k, T, tufts.map(([x, q, z]) => [x, 0.1 * q, z, 0.2 * q, 0.18 * q]), v + 99, 7, { leaf: 'puff', size: v ? 0.11 : 0.15, under: 0, dense: 1.3 }); void r;
 };
 
 const reeds: Grow = (k, v, s, r) => {
-  const n = [15, 13, 17][v], stems: ReturnType<typeof needle>[][] = [[], []], plumes = [], leaf: V3[][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + v, R = 0.03 + 0.17 * Math.sqrt(i / n), x = Math.cos(a) * R, z = Math.sin(a) * R, h = 0.42 + r() * 0.17, dx = 0.03 + r() * 0.04;
-    stems[i % 2].push(pipe([[x, 0, z], [x + dx, h, z]], [0.012, 0.006], 3));
-    const o = lathe([[0, 0], [0.022, 0.04], [0.012, 0.1], [0, 0.14]], 4); o.rotateZ(-0.35); o.translate(x + dx, h - 0.02, z); if (i % 3 !== 2) plumes.push(o);
-    leaf.push(...blade([x + dx * 0.4, h * 0.4, z], a, 0.2, 0.03, 1.05, 0.7, 2, t => (t < 0.1 ? 0.8 : 1)), ...(i % 2 ? blade([x + dx * 0.6, h * 0.62, z], a + 2.6, 0.17, 0.026, 0.95, 0.8, 2, t => (t < 0.1 ? 0.8 : 1)) : []));
-  }
-  many(k, stems[0], by(s, '#9DB85E', '#87A652', '#C2AA5E', '#D9C08A')); many(k, stems[1], by(s, '#86A552', '#6F9149', '#AD9350', '#C4A874'));
-  k.sheet(leaf, by(s, '#7FA955', '#66934D', '#B8A054', '#CDB37E')); many(k, plumes, by(s, '#A98F6C', '#7C5365', '#6F4A4E', '#A3876B'));
+  const T = by<Tones>(s, ['#C9E56C', '#86B548', '#457C38'], ['#A9D45A', '#649C3F', '#33692F'], ['#EFCF6C', '#C49F48', '#80692F'], ['#F0D79C', '#CBAA68', '#8C7345']); tuft(k, 'grass', [9, 8, 10][v], 0.18, 0.62, 0.15, T, r, { lean: 0.2 });
+  for (let i = 0; i < [8, 7, 9][v]; i++) { const a = i * 2.4 + v, R = 0.03 + 0.17 * Math.sqrt(i / 9), x = Math.cos(a) * R, z = Math.sin(a) * R, h = 0.5 + r() * 0.17; k.dress(pipe([[x, 0, z], [x + 0.02, h, z]], [0.01, 0.006], 3), (_x, y) => ramp(T, 0.3 + y * 0.6)); k.dress(lathe([[0, 0], [0.022, 0.012], [0.023, 0.09], [0.008, 0.115], [0.004, 0.15], [0, 0.16]], 6), (_x, y) => (y > h + 0.1 ? rgb('#D9C084') : rgb('#7A4A2C')), { p: [x + 0.02, h - 0.02, z] }); }
 };
 export const PLANTS = { elephant_grass: elephantGrass, thorn_scrub: thornScrub, philodendron, bluestem, berry_bush: berryBush, juniper, cushion_plant: cushionPlant, dwarf_willow: dwarfWillow, agave, spinifex, reeds } satisfies Record<string, Grow>;

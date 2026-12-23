@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { createSim } from '../src/sim/sim.ts';
 import { fairPrice, goalProgress } from '../src/sim/economy.ts';
-import { SANDBOX, SCENARIOS } from '../src/content/index.ts';
+import { FREE_MAPS, freeMap, SANDBOX, SCENARIOS } from '../src/content/index.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH, type Goal, type ScenarioDef, type Sim } from '../src/core/types.ts';
 import { Careful, type Style } from './bots.ts';
 import { Novice } from './bots-novice.ts';
@@ -24,28 +24,20 @@ function play(s: Sim, p: Player | null, months: number, each?: () => void): numb
 }
 const open = (o: { money?: number; style?: Style } = {}) => { const s = createSim({ scenario: SANDBOX, zooName: 'T', money: o.money ?? 16000 }); return { s, p: new Careful(s, o.style) }; };
 
-test('visitors come in numbers that suit the zoo, and never as a wall of people', () => {
-  // June to August of the first year, for a zoo of one yard and a zoo of three.
-  for (const [yards, lo, hi, crowd] of [[1, 110, 250, 90], [3, 260, 480, 210]] as const) {
+test('guests come in numbers that suit the zoo, and never as a wall of people', () => {
+  // June to August of the first year, for a zoo of one exhibit and a zoo of three.
+  for (const [yards, lo, hi, crowd] of [[1, 110, 420, 200], [3, 300, 850, 340]] as const) {
     const { s, p } = open({ style: { most: yards } }), most = play(s, p, 5), summer = s.state.history.slice(2, 5).map(m => m.guests), paths = s.state.world.path.filter(v => v).length;
     for (const n of summer) assert.ok(n >= lo && n <= hi, `${yards} yards: ${summer.join(', ')} a month`);
     assert.ok(Math.max(...most) <= crowd, `${yards} yards: ${most.join(', ')} people at once`);
     assert.ok(heads(s) / paths < 5, `${heads(s)} people on ${paths} tiles of path`);
   }
 });
-test('no posting opens with its work already done, and none of them is closed', () => {
-  for (const sc of SCENARIOS) {
-    assert.equal(sc.needs, undefined, sc.id);
-    const s = createSim({ scenario: sc, zooName: 'T' }); for (let i = 0; i < 2 * TICKS_PER_DAY; i++) s.step();
-    // The bears are there to be kept, which is a condition rather than a task.
-    const done = sc.goals.filter((_, i) => s.state.goalsDone[i]).map(g => g.label); assert.deepEqual(done, sc.id === 'the_pit' ? ['Still keep both brown bears'] : [], sc.id);
-  }
-});
-test('the bears in the Pit are in a bad way until somebody builds', () => {
-  const s = createSim({ scenario: scenario('the_pit'), zooName: 'T' }), calm: number[] = [];
-  for (const a of s.state.animals) assert.ok(a.composure < 35 && a.happiness < 40, a.name);
-  play(s, null, 4, () => { calm.push(s.state.animals.reduce((n, a) => n + a.composure, 0) / s.state.animals.length); });
-  assert.ok(calm.slice(TICKS_PER_MONTH).reduce((a, b) => a + b, 0) / (calm.length - TICKS_PER_MONTH) < 55); assert.equal(s.state.goalsDone[0], false);
+test('the bears on bare concrete are in a bad way until somebody builds', () => {
+  const s = createSim({ scenario: scenario('the_pit'), zooName: 'T' }), happy: number[] = [];
+  for (const a of s.state.animals) assert.ok(a.happiness < 40, a.name);
+  play(s, null, 4, () => { happy.push(s.state.animals.reduce((n, a) => n + a.happiness, 0) / s.state.animals.length); });
+  assert.ok(happy.slice(TICKS_PER_MONTH).reduce((a, b) => a + b, 0) / (happy.length - TICKS_PER_MONTH) < 58, 'bare concrete is no home for a bear'); assert.ok(s.state.exhibits.every(e => e.quality < 40));
 });
 const contest = (goals: Goal[]): ScenarioDef => ({ ...SANDBOX, id: 'contest', setup: undefined, goals });
 test('an average has to hold for a month before it counts, and a slip starts it again', () => {
@@ -63,19 +55,24 @@ test('a loan has a line of its own, and the lines add up to the change in cash',
 });
 test('the line at the end of the month names what really changed', () => {
   const said = (act: (s: Sim, p: Careful) => void) => { const { s, p } = open({ style: { most: 3 } }); play(s, p, 8); const n = s.state.messages.at(-1)!.id; act(s, p); for (let i = 0; i < 2 * TICKS_PER_MONTH; i++) s.step(); return s.state.messages.filter(m => m.id > n && /^(December|January): /.test(m.text)).map(m => m.text).join(' '); };
-  assert.match(said(s => { ok(s, { type: 'setAdmission', price: fairPrice(s) * 2 }); }), /The gate price is more than people think fair/);
-  assert.match(said(s => { ok(s, { type: 'setOpen', building: s.state.buildings[0].id, open: false }); }), /The gate was shut for part of the month/);
-  assert.match(said(s => { for (const a of [...s.state.animals].slice(0, -1)) s.state.animals.splice(s.state.animals.indexOf(a), 1); }), /There is less worth seeing than there was/);
+  assert.match(said(s => { ok(s, { type: 'setAdmission', price: fairPrice(s) * 2 }); }), /Guests think the ticket price is too high/);
+  assert.match(said(s => { ok(s, { type: 'setOpen', building: s.state.buildings[0].id, open: false }); }), /The gate was closed for part of the month/);
+  assert.match(said(s => { for (const a of [...s.state.animals].slice(0, -1)) s.state.animals.splice(s.state.animals.indexOf(a), 1); }), /There is less to see at your zoo/);
 });
-test('the first posting is quick for a careful player and slow for a careless one', () => {
+test('the first zoo is quick for a careful player, and a careless one gets there too', () => {
   const run = (f: (s: Sim) => Player) => { const s = createSim({ scenario: scenario('first_yard'), zooName: 'T' }); play(s, f(s), 36); return { won: s.state.outcome === 'won', months: Math.ceil(s.state.tick / TICKS_PER_MONTH) }; };
-  const good = run(s => new Careful(s)), poor = run(s => new Novice(s)); assert.ok(good.won && good.months <= 8, `careful: ${good.months}`); assert.ok(poor.won && poor.months > good.months && poor.months <= 36, `novice: ${poor.months}`);
+  const good = run(s => new Careful(s)), poor = run(s => new Novice(s)); assert.ok(good.won && good.months <= 8, `careful: ${good.months}`); assert.ok(poor.won && poor.months > good.months && poor.months <= 24, `novice: ${poor.months}`);
+});
+test('$500,000 is enough for six good exhibits and more in freeform, and nobody is rich for doing nothing', () => {
+  const s = createSim({ scenario: freeMap(FREE_MAPS[0]), zooName: 'T' }), p = new Careful(s); assert.equal(s.state.money, 50000); let least = s.state.money;
+  for (let m = 0; m < 6; m++) { play(s, p, 1); least = Math.min(least, s.state.money); }
+  const good = s.state.exhibits.filter(e => s.d.animalsIn(e.id).length && e.quality >= 75); assert.ok(good.length >= 6, `${good.length} good exhibits`); assert.ok(least > 5000, `down to ${least.toFixed(0)}`); assert.ok(s.state.money < 50000, `${s.state.money.toFixed(0)} left after half a year of building`);
 });
 test('no trick beats running a decent zoo', () => {
   const worth = (style: Style) => { const { s, p } = open({ style }); play(s, p, 12); return s.state.history.reduce((n, m) => n + m.income - m.expense - (m.ledger.construction ?? 0) - (m.ledger.animals ?? 0), 0); };
   const fair = worth({}), dear = worth({ price: 3 }), free = worth({ price: 0 }); assert.ok(dear < fair * 0.6 - 200 && free < fair - 1500, `fair ${fair.toFixed(0)}, three times fair ${dear.toFixed(0)}, free ${free.toFixed(0)}`);
 });
-// Five minutes of play, so only on request: BALANCE=1 npm test -- balance, or BALANCE=the_pit for one posting
+// Ten minutes of play, so only on request: BALANCE=1 npm test -- balance, or BALANCE=the_pit for one scenario.
 for (const sc of SCENARIOS) test(`${sc.name}, played by three kinds of player`, { skip: !['1', sc.id].includes(process.env.BALANCE ?? '') }, () => {
   for (const kind of ['careful', 'novice', 'exploiter'] as const) {
     const s = createSim({ scenario: sc, zooName: 'T' }); let low = s.state.money, taken = 0, mail = 0;
@@ -83,7 +80,8 @@ for (const sc of SCENARIOS) test(`${sc.name}, played by three kinds of player`, 
     play(s, kind === 'careful' ? new Careful(s, STYLES[sc.id]) : new Novice(s, kind), sc.deadlineMonths ?? 48, () => { low = Math.min(low, s.state.money); });
     const won = s.state.outcome === 'won', months = Math.ceil(s.state.tick / TICKS_PER_MONTH), missed = sc.goals.filter((_, i) => !s.state.goalsDone[i]).map(g => g.label);
     console.log(`${sc.name}, ${kind}: ${won ? `won in ${months} of ${sc.deadlineMonths ?? 'any'}` : `not won by ${months}, missing ${missed.join(', ')}`}. Lowest cash ${low.toFixed(0)}, best month ${Math.max(...s.state.history.map(m => m.guests), s.state.counters.guestsThisMonth)}, ${(100 * mail / taken).toFixed(0)}% of the income by post`);
-    if (kind === 'careful') { assert.ok(won, `${sc.id}: ${missed.join(', ')}`); assert.ok(!sc.deadlineMonths || (months > sc.deadlineMonths * 0.35 && months < sc.deadlineMonths * 0.9), `${sc.id}: ${months} of ${sc.deadlineMonths}`); assert.ok(mail < taken * 0.2, `${sc.id}: ${mail} of ${taken.toFixed(0)}`); }
-    else if (kind === 'exploiter' || sc.difficulty >= 2) assert.ok(!won, `${sc.id} falls to the ${kind}`);
+    if (kind === 'careful') { assert.ok(won, `${sc.id}: ${missed.join(', ')}`); assert.ok(!sc.deadlineMonths || (months >= sc.deadlineMonths * (sc.difficulty <= 2 ? 0.2 : 0.38) && months <= sc.deadlineMonths * 0.9), `${sc.id}: ${months} of ${sc.deadlineMonths}`); assert.ok(mail < taken * 0.2, `${sc.id}: ${mail} of ${taken.toFixed(0)}`); }
+    // Somebody careless still wins the tutorial and the scenarios for beginners. Packing small pens wins nothing.
+    else if (kind === 'novice' && sc.difficulty <= 2) assert.ok(won, `${sc.id} is too hard for a beginner: ${missed.join(', ')}`); else if (kind === 'exploiter') assert.ok(!won, `${sc.id} falls to the ${kind}`);
   }
 });

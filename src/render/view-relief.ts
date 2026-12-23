@@ -15,8 +15,10 @@ export const MOAT_DEPTH = 0.72;
 export const PATH_RISE = 0.05;
 const MOAT = BARRIER_IDS.indexOf('moat') + 1;
 export const WATER_ID = TERRAIN_IDS.map(t => !!TERRAIN[t].water);
-/** Tiles of rough land drawn beyond the map on every side, and the street along the south: where things start, measured south from the map. */
-export const APRON = 6, STREET = { walk: 0.2, near: 1.05, park: 0.62, far: 3.85, bay: 1.5 } as const;
+/** Tiles of land with a shape of its own beyond the map on every side, and how far the plain runs on after that, into the haze. */
+export const APRON = 10, FAR = 74;
+/** What lies along the south, measured from the map: the sidewalk, the road from `near` to `far`, a green verge, and the parking lot from `lot` to `end`, two rows of bays with a lane between them. */
+export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, end: 9.3, bay: 0.92, half: 11 } as const;
 
 export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array }  // tank: 1 where a tile lies in a glass tank
 
@@ -97,6 +99,8 @@ export function slabOutline(n: boolean[]): Rim[] {
 /* ------------------------------------------------------------------ chunk triangles */
 /** What a triangle is, read by the ground shader. */
 export const MODE = { ground: 0, blade: 1, path: 2, kerb: 3, chip: 4, masonry: 5, road: 6, sea: 7 } as const;
+/** How much steeper than it is the land is lit. The shader takes it off again to find real cliffs. */
+export const ROLL = 1.15;
 export class Tris {
   pos = new Float32Array(3 * 6000); nor = new Int8Array(4 * 6000); mat = new Uint8Array(4 * 6000); n = 0;
   /** Corners laid when the soil was done, and when the paths were: tufts and stones come last, so that they can be left out. */
@@ -122,7 +126,7 @@ export class Tris {
   roll(from: number, y: (x: number, z: number) => number): void {
     const p = this.pos, q = this.nor;
     for (let i = from; i < this.n; i++) {
-      const x = p[i * 3], z = p[i * 3 + 2], nx = (y(x - 1, z) - y(x + 1, z)) * 0.8, nz = (y(x, z - 1) - y(x, z + 1)) * 0.8, k = 127 / Math.hypot(nx, 1, nz);
+      const x = p[i * 3], z = p[i * 3 + 2], nx = (y(x - 1, z) - y(x + 1, z)) * ROLL, nz = (y(x, z - 1) - y(x, z + 1)) * ROLL, k = 127 / Math.hypot(nx, 1, nz);
       q[i * 4] = Math.round(nx * k); q[i * 4 + 1] = Math.round(k); q[i * 4 + 2] = Math.round(nz * k);
     }
   }
@@ -133,9 +137,9 @@ export class Tris {
 
 // Sparse detail by terrain: [per tile, blades, height, spread]. chips = stones, cones, shells.
 const TUFT: Partial<Record<string, [number, number, number, number]>> = {
-  lawn: [0.8, 3, 0.09, 0.05], savanna: [1.7, 5, 0.2, 0.08], prairie: [1.9, 5, 0.19, 0.08], jungle: [1.6, 4, 0.13, 0.12], woodland: [0.5, 3, 0.1, 0.06], taiga: [0.7, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.35, 5, 0.13, 0.08], mud: [0.7, 4, 0.22, 0.05],
+  lawn: [0.22, 3, 0.085, 0.05], savanna: [0.9, 5, 0.2, 0.09], prairie: [1.0, 5, 0.19, 0.09], jungle: [0.8, 4, 0.14, 0.12], woodland: [0.3, 3, 0.1, 0.06], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
 };
-const CHIPS: Partial<Record<string, [number, number]>> = { woodland: [0.7, 0.045], taiga: [0.7, 0.04], sand: [0.35, 0.045], redearth: [0.6, 0.055], scree: [3.4, 0.07], snow: [0.35, 0.09], mud: [0.25, 0.05], reef: [1.3, 0.07], savanna: [0.15, 0.05] };
+const CHIPS: Partial<Record<string, [number, number]>> = { woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
 
 const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIPS[t]);
 const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;
@@ -255,17 +259,18 @@ export function commonLevel(w: World): number {
   return 0;
 }
 export const levelY = (l: number) => l * LEVEL_H;
-/** What the ground beyond the map is made of: the rim's own kind close by, then drifts of the two kinds that rim is mostly made of. Along a sea it stays sea. */
+/** Rolling noise, 0 to 1. */
+const soft = (x: number, y: number, seed: number) => { const ix = Math.floor(x), iy = Math.floor(y), a = x - ix, b = y - iy, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b), h = (i: number, j: number) => hash2(ix + i, iy + j, seed); return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v; };
+/** What the ground beyond the map is made of: the rim's own kind close by, then drifts of the two kinds that rim is mostly made of, and only the greener or commoner one at the very edge, which runs on into the distance. Along a sea it stays sea. */
 export function outerTerrain(w: World): (x: number, y: number) => number {
   const at = (x: number, y: number) => w.terrain[Math.min(w.h - 1, Math.max(0, y)) * w.w + Math.min(w.w - 1, Math.max(0, x))], count = new Int32Array(TERRAIN_IDS.length);
   for (let x = 0; x < w.w; x++) { count[at(x, 0)]++; count[at(x, w.h - 1)]++; } for (let y = 0; y < w.h; y++) { count[at(0, y)]++; count[at(w.w - 1, y)]++; }
-  const dry = [...count.keys()].filter(i => count[i] && !WATER_ID[i]).sort((a, b) => count[b] - count[a]), a = dry[0] ?? 0, b = dry[1] ?? a, wood = TERRAIN_IDS.indexOf('woodland'), [open, rough] = a === wood ? [b, a] : [a, b];
-  const soft = (x: number, y: number) => { const ix = Math.floor(x), iy = Math.floor(y), u = x - ix, v = y - iy, h = (i: number, j: number) => hash2(ix + i, iy + j, 57); return (h(0, 0) * (1 - u) + h(1, 0) * u) * (1 - v) + (h(0, 1) * (1 - u) + h(1, 1) * u) * v; };
-  return (x, y) => { const near = at(x, y); if (WATER_ID[near]) return near; if (y >= w.h) return WATER_ID[near] ? near : open; const off = Math.max(-x, x - w.w + 1, -y); return off < 2 ? near : soft(x / 5, y / 5) > 0.56 ? rough : open; };
+  const grass = TERRAIN_IDS.indexOf('lawn'), dry = [...count.keys()].filter(i => count[i] && !WATER_ID[i]).sort((a, b) => count[b] - count[a]), a = dry[0] ?? grass, b = dry[1] ?? a, open = count[grass] ? grass : a, rough = open === a ? b : a;
+  return (x, y) => { const near = at(x, y); if (WATER_ID[near]) return near; if (y >= w.h) return open; const off = Math.max(-x, x - w.w + 1, -y); return off < 2 ? near : off >= APRON - 1 ? open : soft(x / 5, y / 5, 57) > 0.56 ? rough : open; };
 }
-/** Height of the land beyond the map: it carries on from the rim, then settles into low swells. The street side is level. */
+/** Height of the land beyond the map: it carries on from the rim, rolls a little, and lies level by the time the plain takes over. The street side is level. */
 export function outerY(w: World, x: number, y: number): number {
   const edge = groundY(w, x, y); if (y >= w.h) return groundY(w, x, w.h); const off = Math.max(-x, x - w.w, -y); if (off <= 0) return edge;
-  const t = Math.min(1, off / APRON), k = t * t * (3 - 2 * t), swell = (hash2(Math.round(x / 3), Math.round(y / 3), 41) * 0.55 + hash2(Math.round(x), Math.round(y), 42) * 0.12) * Math.min(1, (w.h - y) / 6);
+  const t = Math.min(1, off / APRON), k = t * t * (3 - 2 * t), swell = soft(x / 4, y / 4, 41) * 0.8 * Math.min(1, (w.h - y) / 6) * Math.min(1, (1 - t) * 3);
   return edge + (groundY(w, 0, w.h) + swell - edge) * k;
 }

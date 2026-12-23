@@ -1,4 +1,4 @@
-// Pictograms. One 24-unit grid, one 2-unit line with square ends and mitred corners, solid only where a sign painter would fill.
+// Pictograms on one 24-unit grid. The style sheet draws them with a fat line and round ends.
 // p = stroked path, f = filled path.
 type Glyph = { p?: string; f?: string };
 const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0z`;
@@ -15,7 +15,7 @@ const G = {
   person: { f: `${disc(12, 6, 3.4)}M5 21l2.4-10h9.2L19 21z` },
   spade: { p: 'M12 3v10M8 3h8', f: 'M7 12h10v4l-5 6-5-6z' },
   // places and books
-  flask: { p: 'M8 3h8M10 3v6L4.6 20h14.8L14 9V3', f: 'M8 15h8l2 4.4H6z' },
+  flask: { p: 'M8.500 3h7M10 3v6.200L4.600 19a1.300 1.300 0 0 0 1.200 2h12.400a1.300 1.300 0 0 0 1.200-2L14 9.200V3', f: 'M8 14.500h8l2.300 4.500H5.700z' },
   chart: { p: 'M3 3v18h18M7 15l4-5 4 3 5-7' },
   heart: { f: 'M12 21L3 12c-2-2.6-1-8 3.6-8C9.4 4 12 7 12 7s2.6-3 5.4-3C22 4 23 9.4 21 12z' },
   eye: { p: 'M2 12l5-5h10l5 5-5 5H7z', f: disc(12, 12, 2.8) },
@@ -25,28 +25,28 @@ const G = {
   book: { p: 'M12 6L4 4v14l8 2 8-2V4zM12 6v14' },
   mail: { p: 'M2 5h20v14H2zM2 6l10 8L22 6' },
   bell: { p: 'M3 18h18M12 2v3', f: 'M5 18c1.5-3 1-6 2-9s2.6-4 5-4 4 1 5 4 .5 6 2 9zM10 20h4v2h-4z' },
-  gear: { p: 'M2 7h20M2 17h20', f: 'M13 3h5v8h-5zM6 13h5v8H6z' },
+  gear: { p: `${disc(12, 12, 3)}M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100` },
   menu: { p: 'M3 6h18M3 12h18M3 18h18' },
-  flag: { p: 'M5 2v20', f: 'M6 3h14l-4 5 4 5H6z' },
+  flag: { p: 'M6 21.500V3.500', f: 'M6.500 3.500H19l-3.200 4.300L19 12H6.500z' },
   coin: { p: `${disc(12, 12, 9)}M12 6v12M15 8.500h-4.500L9 10l1 2h4l1 2-1.5 1.500H9` },
   ticket: { p: 'M3 6h18v4l-2 2 2 2v4H3v-4l2-2-2-2zM14 6v2M14 11v2M14 16v2' },
   calendar: { p: 'M4 5h16v16H4zM4 10h16M8 2v5M16 2v5', f: 'M13 14h4v4h-4z' },
   crowd: { f: `${disc(7, 8, 2.7)}${disc(17, 8, 2.7)}${disc(12, 6, 3)}M1.5 20L3 12h4.500L6.5 20zM22.5 20L21 12h-4.500l1 8zM8 21l1-10.500h6L16 21z` },
   map: { p: 'M3 6l6-2 6 3 6-2v13l-6 2-6-3-6 2zM9 4v13M15 7v13' },
   crate: { p: 'M3 8h18v12H3zM3 8l3-4h12l3 4M7 8v12M17 8v12M7 20L17 8' },
-  star: { f: 'M12 1l1.8 7.200L20 4l-4.2 6.200L23 12l-7.2 1.800L20 20l-6.2-4.200L12 23l-1.8-7.200L4 20l4.2-6.200L1 12l7.2-1.800L4 4l6.2 4.200z' },
+  star: { f: 'M12 1.800l3 6.500 7.100.900-5.200 4.900 1.300 7-6.200-3.500-6.200 3.500 1.300-7L1.900 9.200 9 8.300z' },
   // time and camera
   pause: { f: 'M5 4h5v16H5zM14 4h5v16h-5z' },
   play: { f: 'M6 3l14 9-14 9z' },
   fast: { f: 'M2 4l10 8-10 8zM12 4l10 8-10 8z' },
   faster: { f: 'M1 5l7 7-7 7zM8 5l7 7-7 7zM15 5l7 7-7 7z' },
-  turnLeft: { p: 'M6 8a8 8 0 1 1-1.5 7', f: 'M3 2l1 9 8-3z' },
-  turnRight: { p: 'M18 8a8 8 0 1 0 1.5 7', f: 'M21 2l-1 9-8-3z' },
+  turnLeft: { p: 'M4.500 12a7.500 7.500 0 1 0 2.700-5.800', f: 'M3 2.500l1.300 7.600 6-4.400z' },
+  turnRight: { p: 'M19.500 12a7.500 7.500 0 1 1-2.700-5.800', f: 'M21 2.500l-1.300 7.600-6-4.400z' },
   plus: { p: 'M12 4v16M4 12h16' },
   minus: { p: 'M4 12h16' },
-  layers: { p: 'M3 12l9 5 9-5M3 16.500l9 5 9-5', f: 'M12 2l10 5.5-10 5.500L2 7.500z' },
+  layers: { p: 'M12 3l9 5-9 5-9-5zM3.500 12.500L12 17l8.500-4.500M3.500 17L12 21.500l8.500-4.500' },
   grid: { p: 'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18' },
-  undo: { p: 'M8 7h7a5 5 0 0 1 0 11H6', f: 'M9 1.500v11L2 7z' },
+  undo: { p: 'M9 7L4 12l5 5M4.500 12H14a5 5 0 0 1 0 10h-2' },
   // tools
   line: { p: 'M5 19V8h13', f: 'M2.5 16.500h5v5h-5zM16 5.500h5v5h-5z' },
   yard: { p: 'M5 5h14v14H5z', f: 'M2.5 2.500h5v5h-5zM16.5 16.500h5v5h-5z' },
@@ -88,6 +88,16 @@ const G = {
   note: { p: 'M9 18V5l11-2v13', f: `${oval(6.5, 18, 3, 2.5)}${oval(17.5, 16, 3, 2.5)}` },
   wrench: { p: 'M10 14l-6 6', f: 'M10 11a6 6 0 0 1 8-8l-3.5 4 2.5 2.500L21 6a6 6 0 0 1-8 8l-3 1-1-1z' },
   truck: { p: 'M2 6h12v11H2zM14 10h4l4 4v3h-8', f: `${disc(7, 18, 2.5)}${disc(17.5, 18, 2.5)}` },
+  halfstar: { f: 'M12 1.800v15.800l-6.200 3.500 1.300-7L1.900 9.200 9 8.300z' },
+  chat: { p: 'M4 5h16v11h-9.500L6 20v-4H4z' },
+  sliders: { p: 'M4 7h9M18.500 7H20M4 17h1.500M11 17h9', f: `${disc(15.7, 7, 2.8)}${disc(8.2, 17, 2.8)}` },
+  trash: { p: 'M4 6.500h16M9 6V3.500h6V6M6.300 6.500L7.300 21h9.400l1-14.500M10.300 10.500v6.500M13.700 10.500v6.500' },
+  zoo: { p: 'M4 21V10a8 8 0 0 1 16 0v11M8.500 21v-9a3.500 3.500 0 0 1 7 0v9M2.500 21h19' },
+  more: { f: `${disc(5, 12, 2.3)}${disc(12, 12, 2.3)}${disc(19, 12, 2.3)}` },
+  hand: { p: 'M8 12V6a1.600 1.600 0 0 1 3.200 0v5M11.200 10V4.500a1.600 1.600 0 0 1 3.200 0V11M14.400 6a1.600 1.600 0 0 1 3.200 0v8.500c0 4-2.300 6.500-5.800 6.500-2.700 0-4.300-1.200-5.600-3.700L4 13.200c-.700-1.600 1.400-2.700 2.500-1.300L8 14' },
+  trophy: { p: 'M7.500 5H3.500c0 4 1.500 6 4.500 6M16.500 5h4c0 4-1.500 6-4.500 6M12 14v4M8 21h8', f: 'M7 3h10v6a5 5 0 0 1-10 0zM9.500 18h5l1 3h-7z' },
+  globe: { p: `${disc(12, 12, 9)}M3 12h18M12 3c3 2.500 4 5.500 4 9s-1 6.500-4 9c-3-2.500-4-5.500-4-9s1-6.500 4-9z` },
+  gift: { p: 'M4 9h16v4H4zM5.500 13v8h13v-8M12 9v12M12 9C9 9 6.500 7.500 7.500 5S12 6 12 9c0-3 3.500-6.500 4.500-4S15 9 12 9z' },
 } satisfies Record<string, Glyph>;
 export type IconId = keyof typeof G;
 export const ICON_IDS = Object.keys(G) as IconId[];
@@ -101,3 +111,11 @@ export function icon(id: IconId, cls = ''): SVGSVGElement {
   if (g.p) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', g.p); p.setAttribute('class', 'ic-p'); s.appendChild(p); }
   return s;
 }
+/** The round faces of the game: green and smiling, yellow and flat, red and frowning. */
+export function face(tone: -1 | 0 | 1, cls = ''): SVGSVGElement {
+  const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', `face face-${tone > 0 ? 'good' : tone < 0 ? 'bad' : 'fair'} ${cls}`); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = `<circle class="face-c" cx="12" cy="12" r="10.4"/><path class="face-s" d="M5.200 7.600a8.200 8.200 0 0 1 13.600 0c-4-2-9.600-2-13.600 0z"/><ellipse class="face-e" cx="8.500" cy="9.800" rx="1.500" ry="1.900"/><ellipse class="face-e" cx="15.500" cy="9.800" rx="1.500" ry="1.900"/><path class="face-m" d="${tone > 0 ? 'M6.800 14c2 4.200 8.400 4.200 10.400 0' : tone < 0 ? 'M7.200 17.200c1.800-3.800 7.800-3.800 9.600 0' : 'M7.500 15.600h9'}"/>`;
+  return s;
+}
+/** Which face a reading out of 100 wears. */
+export const faceFor = (n: number): -1 | 0 | 1 => (n >= 70 ? 1 : n >= 45 ? 0 : -1);

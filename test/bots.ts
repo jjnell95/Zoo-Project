@@ -5,7 +5,8 @@ import { BARRIER_IDS, BARRIERS, BUILDINGS, DIGS, PATHS, PROP_IDS, PROPS, SPECIES
 import { footprint, frontTile, hEdge, vEdge } from '../src/core/grid.ts';
 import { fairPrice, goalProgress } from '../src/sim/economy.ts';
 import { opinion } from '../src/sim/guests.ts';
-import { likedToys, shelterUnits, suitability } from '../src/sim/suitability.ts';
+import { idealLeaf, leafOf, likedToys, shelterUnits, suitability } from '../src/sim/suitability.ts';
+import { isShy } from '../src/sim/exposure.ts';
 import { transferValue } from '../src/sim/animals.ts';
 import { answerPost, askedFor, taken } from './bots-letters.ts';
 
@@ -14,16 +15,17 @@ export interface Party { species: SpeciesId; n: number }
 interface Lot { x: number; y: number; w: number; h: number; front: 'n' | 's' }       // front: the side with the walk
 interface Street { row: number; west: number; east: number }
 
-/** Lays out a zoo as a comb: one avenue from the gate, streets across it, yards on both sides of every street, each seen from one side. */
+/** Builds onto whatever paths a zoo opens with: first along the ones that are there, then as a comb, one avenue north from where the paths end and streets across it. Each exhibit is seen from one side. */
 export class Builder {
-  streets: Street[] = []; kept = new Set<number>(); readonly ax: number; readonly depth: number;
-  /** `extra` adds streets, counted in tiles up from the gate, for scenarios that open with some already laid. */
-  constructor(readonly s: Sim, extra: number[] = []) {
-    const { x, y } = s.state.entrance, h = s.state.world.h;
-    this.ax = x; this.depth = h < 42 ? 7 : 8;
-    for (let k = 2; k < y; k++) for (const i of [x, x + 1]) this.kept.add(this.at(i, k));      // the avenue will need this ground one day
-    for (const up of extra) this.streets.push({ row: y - up, west: x, east: x + 1 });
-    for (let row = y - 2 - this.depth; row - this.depth - 1 >= 2; row -= 2 * this.depth + 4) this.streets.push({ row, west: x, east: x + 1 });
+  streets: Street[] = []; kept = new Set<number>(); readonly ax: number; readonly foot: number; readonly depth: number;
+  constructor(readonly s: Sim) {
+    const { x, y } = s.state.entrance, w = s.state.world, on = (i: number, j: number) => i >= 0 && j >= 0 && i < w.w && w.path[j * w.w + i] > 0, seen = new Set<number>([y * w.w + x]), q = [y * w.w + x];
+    for (let k = 0; k < q.length; k++) for (const t of [q[k] - 1, q[k] + 1, q[k] - w.w, q[k] + w.w]) if (!seen.has(t) && w.path[t]) { seen.add(t); q.push(t); }
+    const top = Math.min(...q.map(t => Math.floor(t / w.w))), row = q.filter(t => Math.floor(t / w.w) === top).map(t => t % w.w).sort((a, b) => a - b);
+    this.ax = row.reduce((a, i) => (Math.abs(i - x) < Math.abs(a - x) && row.includes(i + 1) ? i : a), row[0]); this.foot = top; this.depth = w.h < 42 ? 7 : 8;
+    for (let k = 2; k < top; k++) for (const i of [this.ax, this.ax + 1]) this.kept.add(this.at(i, k));      // the avenue will need this ground one day
+    for (let j = y; j >= top; j--) for (let i = 2; i < w.w - 2; i++) if (on(i, j) && !on(i - 1, j)) { let e = i; while (on(e + 1, j)) e++; if (e - i >= 4) this.streets.push({ row: j, west: i, east: e }); i = e; }
+    for (let r = top - 2 - this.depth; r - 5 >= 2; r -= 2 * this.depth + 4) this.streets.push({ row: r, west: this.ax, east: this.ax + 1 });
   }
   get w() { return this.s.state.world; }
   at = (x: number, y: number) => y * this.w.w + x;
@@ -40,30 +42,32 @@ export class Builder {
 
   /** The plot nearest the gate with room for a yard of this size and a strip of planting before it. Ten corners of digging count as one more tile to walk, and nobody cuts a yard out of a cliff. */
   plot(w: number, h: number): { lot: Lot; street: Street } | null {
+    let first: { lot: Lot; street: Street; far: number } | null = null;
     for (const street of this.streets) {
-      let best: { lot: Lot; street: Street; far: number } | null = null;
-      for (const front of ['s', 'n'] as const) for (const way of [-1, 1]) {
+      let best: { lot: Lot; street: Street; far: number } | null = null; const mid = (street.west + street.east) / 2;
+      for (const front of ['s', 'n'] as const) {
         const y = front === 's' ? street.row - 1 - h : street.row + 2, strip = front === 's' ? y : street.row + 1;
-        for (let far = 3; far < this.w.w; far++) {
-          const x = way < 0 ? this.ax - far - w : this.ax + 2 + far;
-          if (x < 2 || x + w > this.w.w - 2) break;
+        for (let x = 2; x + w <= this.w.w - 2; x++) {
+          const far = Math.max(0, x > this.ax ? x - this.ax - 2 : this.ax - x - w) + Math.max(0, street.west - x, x + w - 1 - street.east) * 0.5;
           // A tile between neighbors, so that one fence never replaces a length of the other.
-          const apart = [...this.box(x - 1, y, 1, h), ...this.box(x + w, y, 1, h)].every(t => !this.s.d.exhibitAt[t]);
-          if (!apart || (best && far >= best.far) || !this.clear(x, strip, w, h + 1)) continue;
+          if ((best && far >= best.far) || !this.clear(x, strip, w, h + 1) || ![...this.box(x - 1, y, 1, h), ...this.box(x + w, y, 1, h), ...this.box(x, front === 's' ? y - 1 : y + h, w, 1)].every(t => !this.s.d.exhibitAt[t])) continue;
+          // The street has to be able to get there.
+          if (![...this.box(x, street.row, Math.max(0, street.west - x), 1), ...this.box(street.east + 1, street.row, Math.max(0, x + w - 1 - street.east), 1)].every(t => this.w.path[t] || this.kept.has(t) || (this.free(t) && !this.wet(t)))) continue;
           const dig = this.earth(x, Math.min(y, strip), w, h + 1), cost = far + dig / 10;
           if (dig < w * h * 1.6 && (!best || cost < best.far)) best = { lot: { x, y, w, h, front }, street, far: cost };
         }
       }
-      if (best) return best;
+      if (best && street.row < this.foot) return first ?? best;
+      if (best && (!first || best.far + Math.abs(mid - this.ax) * 0 < first.far)) first = best;
     }
-    return null;
+    return first;
   }
   /** Can it stand there, leaving aside what it costs? */
   fits(def: BuildingId, x: number, y: number, rot: Rot) { const o = this.s.preview({ type: 'building', def, x, y, rot }); return o.ok || /^Needs \$/.test(o.reason ?? ''); }
   pave(tiles: number[]) { for (const t of tiles) if (this.steep(t)) this.do({ type: 'sculpt', tiles: [t], op: 'level' }); const need = tiles.filter(t => !this.w.path[t]); if (!need.length) return; const wet = need.filter(t => this.wet(t)); if (wet.length) this.do({ type: 'terrain', tiles: wet, terrain: 'lawn' }); this.do({ type: 'path', tiles: need, path: 'gravel' }); }
   /** Avenue up to this street, and the street as far as the plot. */
   reach(street: Street, x0: number, x1: number): number[] {
-    const { y } = this.s.state.entrance, out = this.box(this.ax, street.row, 2, y - street.row + 1);
+    const out = this.box(this.ax, street.row, 2, Math.max(0, this.foot - street.row + 1));
     street.west = Math.min(street.west, x0); street.east = Math.max(street.east, x1);
     return [...out, ...this.box(street.west, street.row, street.east - street.west + 1, 1)].filter(t => !this.w.path[t]);
   }
@@ -97,7 +101,7 @@ export function mend(b: Builder, e: Exhibit, key: string, much = 1, advice = '')
     const mix = (Object.entries(sp.terrain) as [TerrainId, number][]).filter(([t]) => !TERRAIN[t].water).sort((x, y) => y[1] - x[1]), dry = open.filter(t => !b.wet(t)), cut = Math.round(dry.length * (mix[1] ? mix[0][1] / (mix[0][1] + mix[1][1]) : 1));
     if (much > 1 && mix[1]) b.do({ type: 'terrain', tiles: dry.slice(cut), terrain: mix[1][0] });
     b.do({ type: 'terrain', tiles: dry.slice(0, much > 1 ? cut : Math.ceil(dry.length * 0.6)), terrain: mix[0][0] });
-  } else if (/open ground|Take some out/.test(advice)) {
+  } else if (/too many/.test(advice)) {
     // Too much of a good thing: thin it, a tile here and there.
     const planted = e.tiles.filter(t => s.d.propsAt.get(t)?.some(p => (PROPS[p.def].kind === 'rock') === (key === 'rocks')));
     return b.do({ type: 'bulldoze', tiles: planted.filter((_, i) => i % 4 === 0), what: 'props' }).ok;
@@ -120,7 +124,7 @@ export function holding(s: Sim, list: SpeciesId[]): BarrierId[] {
   return BARRIER_IDS.filter(b => {
     const d = BARRIERS[b];
     if (d.tank || !s.unlocked(d) || s.scenario.noBarriers?.includes(b)) return false;
-    return list.every(id => { const a = SPECIES[id]; return a.jump <= d.height && (a.force * 1.3 <= d.strength || d.strength >= 100) && !(a.climbs && d.climbable && d.height < 4); });
+    return list.every(id => { const a = SPECIES[id]; return a.jump <= d.height && (a.force * 1.15 <= d.strength || d.strength >= 100) && !(a.climbs && d.climbable && d.height < 4); });
   });
 }
 const winters = (s: Sim) => s.state.climate === 'continental' || s.state.climate === 'temperate' || s.state.climate === 'coastal';
@@ -137,7 +141,7 @@ export function design(s: Sim, depth: number, party: Party[], frugal = false): D
   if (!tank) {
     const ok = holding(s, defs.map(d => d.id));
     if (!ok.length) return null;
-    const flight = Math.max(...defs.map(d => d.flight));
+    const flight = Math.max(...defs.map(d => d.flight * (isShy(d.id) ? 1 : 0.33)));
     const good = (b: BarrierId) => BARRIERS[b].view * 1.2 - BARRIERS[b].expose * 0.16 * flight - BARRIERS[b].cost * (frugal ? 0.02 : 0.009);
     front = ok.reduce((a, b) => (good(b) > good(a) ? b : a));
     if (BARRIERS[front].view < 0.4) return null;      // nothing that holds them can be seen through
@@ -152,12 +156,12 @@ export function design(s: Sim, depth: number, party: Party[], frugal = false): D
   if (roofs.length && kinds.length) for (let have = 0; have < units && shelter.length < 3; have += BUILDINGS[roofs[0]].capacity!) shelter.push(roofs[0]);
   const toys = likedToys(lead.id).filter(b => s.unlocked(BUILDINGS[b])).sort((a, b) => BUILDINGS[a].cost - BUILDINGS[b].cost).slice(0, 3);
   const grows = PROP_IDS.map(p => PROPS[p]).filter(p => s.unlocked(p) && p.kind !== 'garden' && (p.biomes.includes(lead.biome) || (tank && lead.biome === 'polar' && p.biomes.includes('coast'))) && (tank ? p.needs === 'tank' || (p.needs === 'any' && p.kind === 'rock') : (p.needs ?? 'land') === 'land' || p.needs === 'any'));
-  const green = grows.filter(p => p.kind !== 'rock').sort((a, b) => b.cover / b.cost - a.cover / a.cost), stone = grows.filter(p => p.kind === 'rock').sort((a, b) => a.cost / a.size - b.cost / b.size)[0];
-  const plants: Design['plants'] = []; let cover = lead.foliage * tiles;
+  const green = grows.filter(p => p.kind !== 'rock' && leafOf(p) > 0).sort((a, b) => leafOf(b) / b.cost - leafOf(a) / a.cost), stone = grows.filter(p => p.kind === 'rock').sort((a, b) => a.cost / a.size - b.cost / b.size)[0];
+  const plants: Design['plants'] = []; let cover = idealLeaf(lead) * tiles;
   if (green.length && cover > 0) {
     const shady = defs.some(d => !d.heatHardy) ? green.filter(p => p.shade >= 0.6 && p.size === 1).sort((a, b) => a.cost - b.cost)[0] : undefined;
-    if (shady) { const n = Math.min(Math.ceil(0.35 * tiles / (shady.shade * 0.6)), Math.floor(cover / shady.cover)); plants.push({ def: shady.id, n }); cover -= n * shady.cover; }
-    for (const [k, p] of green.slice(0, 2).entries()) { const n = Math.round(cover * (k ? 1 : 0.6) / p.cover); if (n > 0) { plants.push({ def: p.id, n }); cover -= n * p.cover; } }
+    if (shady) { const n = Math.min(Math.ceil(0.2 * tiles / (shady.shade * 0.6)), Math.floor(cover / leafOf(shady))); if (n > 0) { plants.push({ def: shady.id, n }); cover -= n * leafOf(shady); } }
+    for (const [k, p] of green.slice(0, 2).entries()) { const n = Math.round(cover * (k ? 1 : 0.6) / leafOf(p)); if (n > 0) { plants.push({ def: p.id, n }); cover -= n * leafOf(p); } }
   }
   const rocks = lead.rocks > 0 && stone ? { def: stone.id, n: Math.ceil(Math.max(1, lead.rocks * tiles / 10) / stone.size) } : null, relief = tank ? 0 : Math.min(3, Math.ceil(lead.relief));
   const cost = sum(ground.map(([t, n]) => n * TERRAIN[t].cost)) + w * BARRIERS[front].cost + (w + 2 * h) * BARRIERS[back].cost + sum([...shelter, ...toys].map(b => BUILDINGS[b].cost)) + sum(plants.map(p => p.n * PROPS[p.def].cost)) + (rocks ? rocks.n * PROPS[rocks.def].cost : 0)
@@ -215,10 +219,11 @@ export function furnish(b: Builder, ex: Exhibit, lot: Lot | null, shelter: Build
 
 /* ------------------------------------------------------------------ the careful player */
 /** `share` names animals to house together where land is short, the hardest to please first. */
-export interface Style { wish?: SpeciesId[]; must?: Party[]; research?: string[]; reserve?: number; save?: number; most?: number; price?: number; streets?: number[]; dig?: SpeciesId[]; ads?: boolean; hurry?: boolean; only?: (id: SpeciesId) => boolean; share?: SpeciesId[][]; opening?: (p: Careful) => void; monthly?: (p: Careful) => void }
+export interface Style { wish?: SpeciesId[]; must?: Party[]; research?: string[]; reserve?: number; save?: number; most?: number; price?: number; dig?: SpeciesId[]; ads?: boolean; hurry?: boolean; only?: (id: SpeciesId) => boolean; share?: SpeciesId[][]; opening?: (p: Careful) => void; monthly?: (p: Careful) => void }
+const ROOMY = 16;                       // exhibits a map holds with room to spare for a large one
 export class Careful {
   b: Builder; log: string[] = []; built = 0;
-  constructor(readonly s: Sim, readonly style: Style = {}) { this.b = new Builder(s, style.streets); style.opening?.(this); }
+  constructor(readonly s: Sim, readonly style: Style = {}) { this.b = new Builder(s); style.opening?.(this); }
   get st() { return this.s.state; }
   do(c: Command) { return this.s.apply(c); }
   /** Last month's running result, building and buying left out. */
@@ -239,6 +244,31 @@ export class Careful {
   yards() { return this.st.exhibits.filter(e => this.s.d.animalsIn(e.id).length); }
   species() { return new Set(this.st.animals.filter(a => a.exhibit).map(a => a.species)); }
   goal(kind: string) { return this.s.scenario.goals.find(g => g.kind === kind); }
+
+  /** How many of a kind the goals name. */
+  asked(id: SpeciesId) { return Math.max(0, ...this.s.scenario.goals.filter(g => g.kind === 'have_species' && g.species === id).map(g => g.count ?? g.target)); }
+  /** Company for animals the goals want more of, and somebody for an exhibit that stands empty. */
+  stock(): void {
+    const s = this.s, keep = this.style.reserve ?? 1200, w = this.b.w;
+    for (const g of s.scenario.goals) {
+      const id = g.species;
+      if (g.kind !== 'have_species' || !id || !s.canBuy(id).ok) continue;
+      const sp = SPECIES[id], here = this.st.animals.filter(a => a.exhibit && a.species === id), held = holding(s, [id]);
+      const empty = this.st.exhibits.filter(e => !s.d.animalsIn(e.id).length && e.tank === (sp.water === 'aquatic') && e.tiles.length >= sp.space && held.includes(BARRIER_IDS[w.barrier[hEdge(w, e.tiles[0] % w.w, Math.floor(e.tiles[0] / w.w))] - 1]));
+      const home = here.length ? s.d.byId.exhibit(here[0].exhibit) : empty[0];
+      if (!home) {
+        // Somebody lives in the only place that would do, and there is no room for another? Then they move out.
+        const fit = this.st.exhibits.filter(e => { const l = s.d.animalsIn(e.id); return l.length > 0 && !l.some(a => this.asked(a.species)) && e.tank === (sp.water === 'aquatic') && e.tiles.length >= sp.space && held.includes(BARRIER_IDS[w.barrier[hEdge(w, e.tiles[0] % w.w, Math.floor(e.tiles[0] / w.w))] - 1]); }), d = fit.length ? design(s, this.b.depth, [{ species: id, n: Math.max(1, this.asked(id)) }]) : null;
+        if (fit.length && (!d || !this.b.plot(d.w, d.h))) for (const a of s.d.animalsIn(fit[0].id)) this.do({ type: 'transferAnimal', id: a.id });
+        continue;
+      }
+      for (let n = here.length; n < this.asked(id) && this.st.money > sp.cost + keep; n++) {
+        const t = home.tiles[(home.tiles.length >> 1) + n], males = here.filter(a => a.sex === 'm').length;
+        if (!this.do({ type: 'buyAnimal', species: id, sex: males ? 'f' : n ? 'm' : 'f', x: t % w.w + 0.5, y: Math.floor(t / w.w) + 0.5 }).ok) break;
+        here.push(this.st.animals.at(-1)!);
+      }
+    }
+  }
 
   /** The next yard worth having: what the goals need first, then whatever pulls most for its price. */
   next(budget: number): Design | null {
@@ -280,6 +310,7 @@ export class Careful {
     this.study();
     this.sell();
     this.bank();
+    this.stock();
     for (let k = 0; k < 3 && this.grow(); k++);
   }
   /** Read the complaints and deal with the loudest. */
@@ -289,12 +320,12 @@ export class Careful {
     if (!this.count('snack_kiosk')) this.serve('snack_kiosk');
     if (!this.count('restroom')) this.serve('restroom');
     if (visitors > 90 && !this.count('soda_fountain')) this.serve('soda_fountain');
-    if (loud(/Nowhere to buy food|line at the snack/) > 0.05) this.serve(this.s.unlocked(BUILDINGS.cafeteria) && !this.count('cafeteria') && this.st.money > 6000 ? 'cafeteria' : 'snack_kiosk');
-    if (loud(/Nowhere to get a drink|line at the soda/) > 0.05) this.serve('soda_fountain');
+    if (loud(/Nowhere to buy food|line at the hot dog/) > 0.05) this.serve(this.s.unlocked(BUILDINGS.cafeteria) && !this.count('cafeteria') && this.st.money > 6000 ? 'cafeteria' : 'snack_kiosk');
+    if (loud(/Nowhere to get a drink|line at the drink/) > 0.05) this.serve('soda_fountain');
     if (loud(/restroom/) > 0.05) this.serve('restroom');
     if (loud(/Nowhere to sit/) > 0.03 || !this.count('bench')) for (let i = 0; i < 3; i++) this.serve('bench');
     if (loud(/Litter/) > 0.06 || !this.count('bin')) for (let i = 0; i < 3; i++) this.serve('bin');
-    if (loud(/walks are bare/) > 0.1) for (const t of this.walks().filter((_, i) => i % 9 === 0)) this.do({ type: 'prop', items: [{ def: 'flower_bed', x: t % this.b.w.w + 1.5, y: Math.floor(t / this.b.w.w) + 0.5 }] });
+    if (loud(/paths look bare/) > 0.1) for (const t of this.walks().filter((_, i) => i % 9 === 0)) this.do({ type: 'prop', items: [{ def: 'flower_bed', x: t % this.b.w.w + 1.5, y: Math.floor(t / this.b.w.w) + 0.5 }] });
     if (visitors > 350) for (const def of ['gift_shop', 'balloon_cart', 'ice_cream_cart', 'info_booth'] as const) if (this.s.unlocked(BUILDINGS[def]) && !this.count(def) && this.st.money > BUILDINGS[def].cost + 1200) { this.serve(def); break; }
     if (this.goal('education')) for (const def of ['info_booth', 'education_pavilion', 'amphitheater'] as const) if (this.s.unlocked(BUILDINGS[def]) && !this.count(def) && (this.style.must ?? []).every(p => this.species().has(p.species)) && this.st.money > BUILDINGS[def].cost + 1500) { this.serve(def); break; }
     if (visitors > 900 && this.s.unlocked(BUILDINGS.carousel) && !this.count('carousel') && this.st.money > 8000) this.serve('carousel');
@@ -342,7 +373,7 @@ export class Careful {
       const herd = this.s.d.animalsIn(e.id), by = new Map<SpeciesId, Animal[]>();
       for (const a of herd) { const l = by.get(a.species); if (l) l.push(a); else by.set(a.species, [a]); }
       for (const [id, l] of by) {
-        const sp = SPECIES[id], grown = l.filter(a => (this.st.tick - a.born) / (12 * TICKS_PER_MONTH) >= sp.maturity), room = Math.max(sp.groupMin, Math.floor((e.tiles.length - sp.space) / Math.max(1, sp.spaceEach)) + 1, 2), cap = Math.min(sp.groupMax, room, Math.max(2, sp.groupMin) + 1);
+        const sp = SPECIES[id], grown = l.filter(a => (this.st.tick - a.born) / (12 * TICKS_PER_MONTH) >= sp.maturity), room = Math.max(sp.groupMin, Math.floor((e.tiles.length - sp.space) / Math.max(1, sp.spaceEach)) + 1, 2), cap = Math.max(this.asked(id), Math.min(sp.groupMax, room, Math.max(2, sp.groupMin) + 1));
         const years = (a: Animal) => (this.st.tick - a.born) / (12 * TICKS_PER_MONTH), value = (a: Animal) => transferValue(this.s, a);
         const extra = grown.filter(a => a.dam !== 0 && !a.sick).sort((p, q) => value(q).points - value(p).points);
         for (const a of extra.slice(0, Math.max(0, grown.length - cap))) this.do({ type: 'transferAnimal', id: a.id });
@@ -376,6 +407,9 @@ export class Careful {
     const st = this.st, keep = this.promised() + (this.style.reserve ?? 1200) + Math.max(0, -this.running()) * 3 + 60 * this.yards().length, d = this.next(st.money - keep + Math.max(400, this.running() * 3));
     if (!d || this.yards().length >= (this.style.most ?? 40)) return false;
     if (this.enough() && this.built >= 3 && this.running() > 300) return false;
+    // Land runs out before money does. While an animal the goals name is still to come, the last of it is kept for that one.
+    const owed = (this.style.must ?? []).filter(p => !this.species().has(p.species)).map(p => p.species);
+    if (owed.length && this.yards().length >= ROOMY && !d.party.some(p => owed.includes(p.species))) return false;
     if (st.money < d.cost * 1.08 + keep) return false;
     const before = st.money, ex = build(this.b, d);
     this.built++;

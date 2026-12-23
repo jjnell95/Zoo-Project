@@ -12,14 +12,14 @@ export class Culler {
   level = 0;
   /** People are so small that a single figure will do for each. */
   far = false;
-  /** Close enough to count buttons: a tile is over a hundred device pixels. */
+  /** Close enough to count buttons: a tile is close to a hundred device pixels. */
   close = false;
   /** Below this many device pixels a tile, the first plain copy takes over. */
   plain = 62;
   static readonly PAD = 4.5;
   /** Refit when the picture has drifted out of the padded area. `dots` is device pixels per tile. */
   update(r: Rig, dots = Infinity): void {
-    const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.82 : 0.75); this.close = dots > this.plain * (this.close ? 1.6 : 1.75);
+    const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.71 : 0.66); this.close = dots > this.plain * (this.close ? 1.42 : 1.55);
     const hw = r.span / 2, hh = hw / r.aspect, dx = r.x - this.x, dz = r.y - this.z, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) > 1e-4;
     const u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - this.y) * this.uy;
     if (!turned && Math.abs(u) + hw < this.hw - 3.2 && Math.abs(v) + hh < this.hh - 3.2 && this.hw < hw * 1.6 + 9) return;
@@ -34,11 +34,13 @@ export class Culler {
 /** The same numbers under a new handle. Attributes shared between two geometries lose their GPU buffer when either is disposed, so every user takes its own. */
 export function wrap(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const o = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) { const a = g.attributes[k] as THREE.BufferAttribute; o.setAttribute(k, new THREE.BufferAttribute(a.array, a.itemSize, a.normalized)); }
-  if (g.index) o.setIndex(new THREE.BufferAttribute(g.index.array, 1)); o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; return o;
+  if (g.index) o.setIndex(new THREE.BufferAttribute(g.index.array, 1)); o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; if (g.userData.cast) o.userData.cast = g.userData.cast; return o;
 }
 export interface Slot { pool: Pool | null; i: number }
 /** Smallest detail kept by the two plain copies of a shape, in tiles. */
 const CELLS = [0.05, 0.105] as const;
+/** Buildings are few and full of signs and stripes, so they give up less. */
+const HOUSE = [0.02, 0.045] as const;
 /** `castTo` is the last level at which the shape still throws a shadow. */
 export interface PoolOpts { material: THREE.Material; depth?: THREE.Material; cast?: boolean; receive?: boolean; order?: number; castTo?: number }
 export class Pool {
@@ -68,7 +70,7 @@ export class Pool {
     this.aInst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.aInst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', this.aInst);
     const m = this.mesh = new THREE.InstancedMesh(g, this.o.material, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false;
     m.receiveShadow = this.o.receive ?? true; m.renderOrder = this.o.order ?? 0; if (this.o.depth) m.customDepthMaterial = this.o.depth;
-    m.onBeforeShadow = () => m.geometry.setDrawRange(0, Infinity); m.onAfterShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.seen ?? Infinity);
+    m.onBeforeShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.cast ?? Infinity); m.onAfterShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.seen ?? Infinity);
     this.parent.add(m); this.fit(); for (const c of CELLS) plainer(this.base, c, 0, true); return m;
   }
   /** Put on the plainest copy the distance allows that has been made. */
@@ -104,17 +106,18 @@ const white = new THREE.Vector4(1, 1, 1, 1), tint = new THREE.Vector4();
 export class Batch {
   private mesh: THREE.BatchedMesh; private readonly ids = new Map<string, number>(); private used = 0; private verts = 24000;
   /** By shape: the geometry itself and its two plain copies, made when first wanted. By instance: its shape. */
-  private readonly shapes: { base: THREE.BufferGeometry; at: number[] }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false;
+  private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false;
   constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material }) {
     const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
   }
-  shape(key: string, make: () => THREE.BufferGeometry): number {
+  /** `lite` is a plain copy made by hand, for when it is a few pixels tall. Such a shape is drawn in full until then. */
+  shape(key: string, make: () => THREE.BufferGeometry, lite?: () => THREE.BufferGeometry): number {
     const have = this.ids.get(key); if (have !== undefined) return have;
-    const id = this.shapes.length; this.shapes.push({ base: make(), at: [] }); this.ids.set(key, id); return id;
+    const id = this.shapes.length; this.shapes.push({ base: make(), at: [], lite: lite?.() }); this.ids.set(key, id); return id;
   }
   private geometry(shape: number, level = this.level): number {
-    const s = this.shapes[shape], have = s.at[level]; if (have !== undefined) return have;
-    const g = level ? plainer(s.base, CELLS[level - 1]) : s.base; if (!g) { this.rough = true; return this.geometry(shape, level - 1); }
+    const s = this.shapes[shape]; if (s.lite && level === 1) level = 0; const have = s.at[level]; if (have !== undefined) return have;
+    const g = level ? plainer(s.base, HOUSE[level - 1]) : s.base; if (!g) { this.rough = true; return this.geometry(shape, level - 1); }
     const n = g.attributes.position.count; if (this.used + n > this.verts) { this.verts = Math.ceil((this.used + n) * 1.6); this.mesh.setGeometrySize(this.verts, 0); }
     this.used += n; return (s.at[level] = this.mesh.addGeometry(g));
   }

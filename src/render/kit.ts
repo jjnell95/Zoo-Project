@@ -33,7 +33,7 @@ export function soften(g: THREE.BufferGeometry, degrees = 62): THREE.BufferGeome
 }
 
 export class Kit {
-  private parts: THREE.BufferGeometry[] = [];
+  protected parts: THREE.BufferGeometry[] = [];
   /** Corners laid down so far. */
   size = 0;
   /** Add any geometry in one colour. `top` recolours up-facing faces. `jitter` nudges vertices for a hand-cut look. */

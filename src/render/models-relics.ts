@@ -1,9 +1,10 @@
-// What was on the land before the zoo: farm, railroad, salt works, dig. Weathered things, so timber is silver, iron is rust and
-// brick has lost its corners. Pieces that run on (walls, track, boxcars) lie along x and reach the edges of their tile.
+// What was on the land when the player arrived: an older zoo's cages, stands and signs, a pier, a dig, the end of a street. Weathered things,
+// so timber is silver, iron is rust and paint has faded. Pieces that run on (walls, cages, town houses) lie along x and reach the edges of their tile.
 import * as THREE from 'three';
 import { bow, circle, decal, disc, facet, lathe, many, needle, orb, pipe, rect, ring, rod, TAU, type Tones, type V2, type V3 } from './models-util.ts';
 import { by, crown, twigs, type Grow } from './models-trees.ts';
 import { PAL, type Kit, type Place } from './kit.ts';
+import { board, canopy, door, fieldstone, pane, PAW, planks } from './models-parts.ts';
 
 const SILVER = '#B9AD9C', SILVER_DARK = '#8F8375', RUST = '#A75A36', RUST_DARK = '#74432F', IRON = '#5B5456', BONE = '#EFE4CC';
 /** Something flat on both long faces of a form that lies along x, `half` from its middle. */
@@ -11,25 +12,32 @@ const both = (k: Kit, pts: V2[], color: string, half: number) => { for (const s 
 /** Many small boxes of one colour as a single part. */
 const boxes = (k: Kit, list: [size: V3, at: V3, turn?: V3][], color: string, o: Place = {}) => many(k, list.map(([s, p, r]) => { const g = new THREE.BoxGeometry(...s); if (r) g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...r))); return g.translate(...p); }), color, o);
 
-/* ------------------------------------------------------------------ the farm */
+/* ------------------------------------------------------------------ what an older zoo leaves behind */
+/** Shipping crates with a paw stencilled on: something with teeth came in these. */
 const hayBale: Grow = (k, v) => {
-  const bale = (x: number, y: number, z: number, turn: number, tilt = 0) => {
-    const o: Place = { p: [x, y + 0.085, z], r: [0, turn, tilt] }, c = Math.cos(turn), q = Math.sin(turn);
-    k.box(0.35, 0.17, 0.19, '#D8B65F', { ...o, top: '#EBD084', jitter: 0.008 });
-    for (const s of [-0.09, 0.09]) k.box(0.014, 0.176, 0.197, '#A8823F', { p: [x + c * s, y + 0.085 + s * Math.sin(tilt), z - q * s], r: [0, turn, tilt] });
+  const crate = (x: number, y: number, z: number, w: number, h: number, turn: number, tone: string, top: string) => {
+    const c = Math.cos(turn), q = Math.sin(turn), at = (a: number, b: number, d: number): V3 => [x + a * c + d * q, y + b, z - a * q + d * c];
+    k.box(w, h, w, tone, { p: [x, y + h / 2, z], r: [0, turn, 0], top });
+    for (const s of [0, 1, 2, 3]) {
+      const t = turn + s * Math.PI / 2, e = w / 2 + 0.004, put = (pts: V2[], col: string, out: number) => { const p = at(Math.sin(s * Math.PI / 2) * (e + out), 0, Math.cos(s * Math.PI / 2) * (e + out)); decal(k, pts, col, { p, r: [0, t, 0] }); };
+      for (const yy of [0.02, h - 0.02]) put(rect(w, 0.036, 0, yy), SILVER, 0.004); for (const xx of [-w / 2 + 0.018, w / 2 - 0.018]) put(rect(0.036, h, xx, h / 2), SILVER, 0.005);
+      for (let i = 1; i < 4; i++) put(rect(0.006, h - 0.07, -w / 2 + (i / 4) * w, h / 2), '#5E452E', 0);
+      if (s === 0 || s === 3) for (const m of PAW('#7B2E22')) put(m.pts.map(([a, b]): V2 => [a * w * 0.72, h / 2 + b * h * 0.72]), m.color, 0.007);
+    }
   };
-  if (v === 0) { bale(0, 0, -0.1, 0); bale(0.01, 0, 0.1, 0.05); bale(0, 0.17, 0, Math.PI / 2 + 0.06); }
-  else if (v === 1) { bale(-0.02, 0, -0.09, 0.08); bale(0.02, 0.17, -0.09, -0.04); bale(0.02, 0, 0.12, 0.35); }
-  else { bale(0.1, 0, 0, Math.PI / 2); bale(-0.1, 0, 0.01, Math.PI / 2 - 0.08); bale(0, 0.17, 0.02, 0.12); }
-  many(k, Array.from({ length: 9 }, (_, i) => { const a = i * 2.4 + v, R = 0.2 + (i % 3) * 0.04; return needle([Math.cos(a) * R, 0, Math.sin(a) * R], [Math.cos(a) * (R + 0.08), 0.03, Math.sin(a) * (R + 0.07)], 0.008); }), '#EBD084');
+  if (v === 0) { crate(-0.02, 0, 0, 0.4, 0.27, 0.12, '#A57C50', '#C09A6C'); crate(0.03, 0.27, 0.01, 0.26, 0.19, -0.35, '#94693F', '#B78D5C'); }
+  else if (v === 1) { crate(-0.13, 0, -0.08, 0.29, 0.26, 0.05, '#94693F', '#B78D5C'); crate(0.17, 0, 0.1, 0.27, 0.22, 0.5, '#A57C50', '#C09A6C'); crate(-0.12, 0.26, -0.08, 0.22, 0.19, 0.32, '#A57C50', '#C09A6C'); }
+  else { crate(0, 0, 0, 0.44, 0.34, -0.2, '#A57C50', '#C09A6C'); k.box(0.44, 0.03, 0.2, SILVER, { p: [0.05, 0.4, 0.02], r: [0, 0.3, 0.12] }); }
 };
-
+/** A road barrier: this way is closed. */
 const fieldGate: Grow = (k, v) => {
-  const open = [0.95, 0, 0.4][v], L = 0.84, x0 = -0.44, c = Math.cos(open), q = Math.sin(open), at = (d: number, y: number): V3 => [x0 + c * d, y, q * d];
-  for (const x of [x0 - 0.04, 0.47]) { k.box(0.075, 0.52, 0.075, SILVER_DARK, { p: [x, 0.26, 0], top: SILVER, jitter: 0.006 }); k.box(0.1, 0.05, 0.1, PAL.moss, { p: [x, 0.02, 0] }); }
-  const bars = [0.09, 0.17, 0.25, 0.33, 0.41].map(y => rod(at(0, y), at(L, y - 0.012), 0.013, 4));
-  many(k, bars, SILVER); many(k, [rod(at(0.01, 0.05), at(0.01, 0.46), 0.017, 4), rod(at(L, 0.05), at(L, 0.43), 0.015, 4), rod(at(0.02, 0.09), at(L * 0.55, 0.41), 0.011, 4)], SILVER_DARK);
-  many(k, Array.from({ length: 7 }, (_, i) => needle([-0.5 + (i % 2) * 0.96 + i * 0.008, 0, (i % 3 - 1) * 0.06], [-0.5 + (i % 2) * 0.96 + (i - 3) * 0.02, 0.15, (i % 3 - 1) * 0.1], 0.012)), '#8FA453');
+  for (const x of [-0.4, 0.4]) for (const z of [-1, 1]) k.add(rod([x, 0, z * 0.17], [x, 0.5, z * 0.02], 0.018, 4), SILVER_DARK);
+  const n = 7; for (const [y, h] of [[0.4, 0.13], [0.21, 0.09]] as const) {
+    k.box(0.94, h, 0.03, '#F1EADB', { p: [0, y, 0.03] });
+    const slant: V2[][] = [], L = 0.94; for (let i = 0; i < n; i++) { const a = -L / 2 + (i + 0.1) * (L / n), b = Math.min(L / 2, a + L / n * 0.5), d = Math.min(0.05, L / 2 - b); slant.push([[a, y - h / 2], [b, y - h / 2], [b + d, y + h / 2], [a + d, y + h / 2]]); }
+    for (const q of slant) { decal(k, q, '#D9572E', { p: [0, 0, 0.047] }); decal(k, q.map(([a, c]): V2 => [-a, c]), '#D9572E', { p: [0, 0, 0.013], r: [0, Math.PI, 0] }); }
+  }
+  if (v !== 1) { k.add(orb(0.035, 8, 4), '#F0A52A', { p: [v ? 0.36 : -0.36, 0.45, 0.03] }); } else many(k, Array.from({ length: 6 }, (_, i) => needle([-0.42 + i * 0.17, 0, 0.06], [-0.44 + i * 0.18, 0.15, 0.1], 0.013)), '#8FA453');
 };
 
 const orchardTree: Grow = (k, v, s, r) => {
@@ -41,10 +49,9 @@ const orchardTree: Grow = (k, v, s, r) => {
   k.add(pipe([[0, 0, 0], [lean * 0.4, 0.12, 0.01], [lean, 0.3, 0], [lean * 0.5, 0.48, 0.02]], [0.13, 0.085, 0.08, 0.06], 6), bark);
   many(k, lumps.map(([x, y, z], i) => pipe([[lean * 0.6, 0.42, 0.01], [x * 0.5 + lean * 0.4, 0.5 + (i % 2) * 0.1, z * 0.6], [x * 0.9, y - 0.03, z * 0.9]], [0.05, 0.036, 0.014], 4)), bark);
   if (s === 'winter') { twigs(k, '#8D7B70', lumps, r, 11, 0.012); return; }
-  crown(k, by<Tones>(s, ['#FFF6F2', '#F5D9DA', '#C6B08E'], ['#9CBB62', '#759B50', '#507745'], ['#C9B957', '#A39B49', '#77763E'], ['', '', '']), lumps, v + 81, 6);
-  const dots = (n: number, low: boolean) => Array.from({ length: n }, (_, i) => { const [x, y, z, R, h] = lumps[i % lumps.length], a = i * 2.4 + v, o = orb(low ? 0.024 : 0.03, 4, 2); o.translate(x + Math.cos(a) * R * 0.86, low ? 0 : y - h * 0.1 - (i % 3) * 0.05, z + Math.sin(a) * R * 0.86); return o; });
-  if (s === 'spring') many(k, dots(14, false), '#A9C36A'); else many(k, dots(s === 'summer' ? 9 : 14, false), s === 'summer' ? '#C6CF6A' : '#C8402F');
-  if (s === 'autumn') many(k, dots(8, true), '#B94A30');
+  crown(k, by<Tones>(s, ['#FFE9F1', '#FBB4CF', '#D67FA3'], ['#A9D565', '#74AE47', '#467F38'], ['#F6A44C', '#DB6A3A', '#A8432F'], ['', '', '']), lumps, v + 81, 6);
+  // Petals or leaves on the grass below.
+  if (s === 'spring' || s === 'autumn') many(k, Array.from({ length: 12 }, (_, i) => { const a = i * 2.4 + v, R = 0.18 + (i % 4) * 0.09, o = orb(0.02, 4, 2); o.scale(1, 0.3, 1); o.translate(Math.cos(a) * R, 0, Math.sin(a) * R); return o; }), s === 'spring' ? '#FBC6DA' : '#DB6A3A');
 };
 
 const fallenWall: Grow = (k, v, _s, r) => {
@@ -77,61 +84,62 @@ const deadSnag: Grow = (k, v, _s, r) => {
   }
 };
 
-/* ------------------------------------------------------------------ the railroad */
-const bed = (k: Kit, ties: number[], skew: number) => {
-  k.slab([[-0.42, 0], [0.42, 0], [0.33, 0.03], [-0.33, 0.03]], 1, '#A39A8F', { r: [0, Math.PI / 2, 0] });
-  boxes(k, ties.map((x, i): [V3, V3, V3] => [[0.085, 0.03, 0.6], [x, 0.042, 0], [0, i % 3 === 1 ? skew : 0, 0]]), '#6A5345');
-  for (const z of [-0.185, 0.185]) k.box(1, 0.03, 0.026, '#8B6A5B', { p: [0, 0.072, z], top: '#C2B8B0' });
+/** Old paving, broken and coming up at the corners, with weeds in the cracks. */
+const railTrack: Grow = (k, v, _s, r) => {
+  const cuts = [[-0.5, -0.12, 0.2, 0.5], [-0.5, -0.2, 0.08, 0.5], [-0.5, 0.05, 0.5]][v], tones = ['#C9C4BA', '#B9B3A8', '#D3CEC4'];
+  for (let i = 0; i + 1 < cuts.length; i++) for (const [a, b] of [[-0.5, (r() - 0.5) * 0.24], [0, 0.5]] as [number, number][]) {
+    const lo = a === 0 ? (r() - 0.5) * 0.2 : a, w = cuts[i + 1] - cuts[i] - 0.02, d = Math.max(0.15, b - lo - 0.02);
+    k.box(w, 0.05, d, '#918B81', { p: [(cuts[i] + cuts[i + 1]) / 2, 0.025 + r() * 0.012, (lo + b) / 2], r: [(r() - 0.5) * 0.05, 0, (r() - 0.5) * 0.06], top: tones[(i * 2 + (a ? 1 : 0)) % 3] });
+  }
+  many(k, Array.from({ length: 14 }, (_, i) => { const a = i * 2.1 + v, x = ((i * 0.37 + v * 0.2) % 0.9) - 0.45, z = (i % 5 - 2) * 0.17; return needle([x, 0.02, z], [x + Math.cos(a) * 0.05, 0.09, z + Math.sin(a) * 0.05], 0.014); }), '#7F9A45');
 };
-const railTrack: Grow = (k, v) => {
-  bed(k, v === 1 ? [-0.4, -0.2, 0.2, 0.4] : [-0.4, -0.2, 0, 0.2, 0.4], v ? 0.09 : 0);
-  many(k, Array.from({ length: 5 + v * 5 }, (_, i) => { const a = i * 2.1 + v, x = ((i * 0.37 + v * 0.2) % 0.9) - 0.45, z = (i % 4 - 1.5) * 0.15; return needle([x, 0.02, z], [x + Math.cos(a) * 0.05, 0.087, z + Math.sin(a) * 0.05], 0.014); }), '#8C9A52');
-};
-/** Half a car: the door is at the end where x is negative, so two of them back to back make a whole one. */
+/** A cage from the days when that was all an animal got: bars on a slab, a flat roof, and nobody home. Several in a row make a long one. */
 const boxcar: Grow = (k, v) => {
-  const H = 0.29, X = 0.47, red = '#A34F3A', dark = '#813C2D'; bed(k, [-0.4, -0.2, 0, 0.2, 0.4], 0);
-  k.box(0.98, 0.05, 0.42, IRON, { p: [0, 0.23, 0] }); k.slab([[-H, 0.25], [H, 0.25], [H, 0.83], [0, 0.92], [-H, 0.83]], X + 0.5, red, { r: [0, Math.PI / 2, 0], p: [(X - 0.5) / 2, 0, 0] });
-  // Boards, the bracing outside them, and half a door on its rail.
-  for (const x of [-0.16, 0.05, 0.26, 0.445]) both(k, rect(0.03, 0.56, x, 0.54), dark, H + 0.004);
-  for (const [a, b] of [[-0.14, 0.05], [0.24, 0.05], [0.28, 0.43]]) both(k, [[a, 0.27], [a + 0.035, 0.27], [b + 0.012, 0.81], [b - 0.022, 0.81]], dark, H + 0.003);
-  both(k, rect(0.31, 0.55, -0.345, 0.535), '#93604A', H + 0.006); both(k, rect(0.32, 0.022, -0.34, 0.82), IRON, H + 0.008); both(k, rect(0.31, 0.02, -0.345, 0.54), dark, H + 0.008); both(k, rect(0.15, 0.09, 0.15, 0.62), v ? '#D9C6B2' : '#C9A58E', H + 0.007);
-  k.sheet([[[-0.5, 0.835, -H - 0.03], [-0.5, 0.94, 0], [X + 0.02, 0.94, 0], [X + 0.02, 0.835, -H - 0.03]], [[-0.5, 0.94, 0], [-0.5, 0.835, H + 0.03], [X + 0.02, 0.835, H + 0.03], [X + 0.02, 0.94, 0]]], '#7C716B');
-  k.box(0.97, 0.018, 0.1, '#A79A8C', { p: [-0.015, 0.95, 0] });
-  for (const y of [0.36, 0.46, 0.56, 0.66, 0.76]) k.box(0.012, 0.014, 0.12, '#C2B8B0', { p: [X + 0.008, y, 0.17] });
-  for (const x of [0.12, 0.34]) for (const s of [1, -1]) { k.add(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 9).rotateX(Math.PI / 2), RUST_DARK, { p: [x, 0.175, s * 0.19] }); decal(k, circle(0.035, 0, 0, 6), '#B08A78', { p: [x, 0.175, s * 0.217], r: [0, s > 0 ? 0 : Math.PI, 0] }); }
-  k.box(0.34, 0.05, 0.05, IRON, { p: [0.23, 0.19, 0.24] }); k.box(0.34, 0.05, 0.05, IRON, { p: [0.23, 0.19, -0.24] }); k.box(0.1, 0.05, 0.05, IRON, { p: [0.54, 0.22, 0] });
+  const bars: THREE.BufferGeometry[] = [], wall = '#C9BCA2', gone = [4, 11, -1][v];
+  k.box(1, 0.12, 0.96, '#9A9082', { p: [0, 0.06, 0], top: '#C2B9A9' }); k.box(1, 0.7, 0.06, wall, { p: [0, 0.47, -0.42] }); k.box(1.01, 0.06, 1.02, '#8B4A34', { p: [0, 0.87, 0], top: '#B0654A' }); k.box(1, 0.04, 0.04, RUST, { p: [0, 0.82, 0.44] });
+  for (let i = 0; i < 13; i++) { if (i === gone) continue; const x = -0.5 + (i + 0.5) / 13; bars.push(rod([x, 0.12, 0.44], [i === gone + 1 ? x + 0.05 : x, 0.82, 0.44], 0.0125, 4)); }
+  many(k, bars, RUST_DARK); k.add(rod([-0.5, 0.45, 0.44], [0.5, 0.45, 0.44], 0.013, 4), RUST);
+  for (const x of [-0.485, 0.485]) k.box(0.05, 0.72, 0.9, '#B5A88E', { p: [x, 0.48, 0] });
+  decal(k, rect(0.24, 0.3, v ? 0.2 : -0.2, 0.29), '#4A4038', { p: [0, 0, -0.386] }); decal(k, [[-0.4, 0.62], [-0.1, 0.66], [0.02, 0.6], [-0.2, 0.55]], '#A89B82', { p: [0, 0, -0.387] });
+  k.box(0.3, 0.13, 0.02, '#8FA9A0', { p: [0, 0.7, 0.465], r: [0, 0, v === 1 ? 0.14 : 0] }); for (const m of PAW('#DCE4DA')) decal(k, m.pts.map(([a, c]): V2 => [a * 0.11, c * 0.11]), m.color, { p: [0, 0.7, 0.478], r: [0, 0, v === 1 ? 0.14 : 0] });
+  k.add(orb(0.05, 7, 3), '#7C6A52', { p: [0.24, 0.12, 0.12], s: [1.4, 0.4, 1] }); many(k, Array.from({ length: 9 }, (_, i) => needle([-0.45 + i * 0.11, 0, 0.5], [-0.46 + i * 0.112, 0.1 + (i % 3) * 0.04, 0.53], 0.014)), '#8FA453');
 };
+/** A snack stand with its shutters nailed up. The awning still has some of its red. */
 const waterTank: Grow = (k, v) => {
-  const wood: Tones = ['#C79A74', '#A67854', '#7E573E'], legs: V3[][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]): V3[] => [[a * 0.36, 0, b * 0.36], [a * 0.25, 0.92, b * 0.25]]);
-  many(k, legs.map(([a, b]) => rod(a, b, 0.036, 4)), '#7C6250');
-  many(k, legs.flatMap(([a, b], i) => { const [c, d] = legs[(i + 1) % 4], at = (p: V3, q: V3, t: number): V3 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; return [rod(at(a, b, 0.12), at(c, d, 0.85), 0.014, 3), rod(at(c, d, 0.12), at(a, b, 0.85), 0.014, 3)]; }), '#94785F');
-  k.box(0.68, 0.045, 0.68, '#7C6250', { p: [0, 0.94, 0] });
-  facet(k, lathe([[0.4, 0.96], [0.375, 1.56], [0, 1.56]], 12, { flat: true }), wood, {}, 0.3); for (const y of [1.05, 1.24, 1.44]) k.add(lathe([[0.407 - (y - 0.96) * 0.04, y], [0.405 - (y - 0.96) * 0.04, y + 0.022]], 12), IRON);
-  facet(k, lathe([[0.45, 1.53], [0.44, 1.56], [0, 1.82]], 12), ['#C9705A', '#A85343', '#7D3B32'], {}, 0.05, 0.3); k.add(orb(0.035, 6, 3), PAL.bone, { p: [0, 1.81, 0] });
-  // The spout that swings down to an engine, chained up for good.
-  const up = [0.34, 0.12, 0.24][v]; k.add(rod([0, 1.04, 0.38], [0, 1.04 + up, 0.59], 0.036, 6, 0.045), RUST_DARK); k.add(rod([0, 1.42, 0.37], [0, 1.04 + up, 0.58], 0.006, 3), IRON); k.add(rod([0.05, 0, 0], [0.02, 0.95, 0], 0.05, 6), RUST);
+  const old = ['#A79C8B', '#978C7C', '#B5AA98'];
+  k.box(0.98, 0.05, 0.98, '#A69E90', { p: [0, 0.025, 0], top: '#BDB5A7' }); planks(k, 0.8, 0.82, 0.76, [0, 0.05, -0.04], old, { size: 0.11 });
+  for (const t of [0, -Math.PI / 2]) {
+    const q = t ? 0.402 : 0.342, on = (pts: V2[], c: string, out: number, turn = 0, y = 0.5) => decal(k, pts, c, { p: t ? [-(q + out), y, -0.04] : [0, y, q + out], r: [0, t, turn] });
+    on(rect(0.52, 0.3), '#3E352D', 0.008); const nail = [[0.1, -0.06], [-0.13, 0.05], [0.42, 0.0]]; for (const [i, [a, y]] of nail.entries()) on(rect(0.66, 0.075, 0, y * 0.9), ['#C3A67C', '#B0936A', '#CDB48C'][i], 0.012 + i * 0.003, a + v * 0.05);
+    on(rect(0.6, 0.05), '#8F8374', 0.02, 0, 0.29);
+  }
+  canopy(k, 0.84, 0.2, 0.74, 0.94, 7, ['#C9705E', '#EADFCB'], { p: [0, 0, 0.33] }, 0.04); canopy(k, 0.8, 0.12, 0.76, 0.94, 7, ['#C9705E', '#EADFCB'], { p: [-0.39, 0, -0.04], r: [0, -Math.PI / 2, 0] }, 0.04);
+  k.box(0.94, 0.05, 0.9, '#7F766A', { p: [0, 0.94, -0.04], top: '#A09687' });
+  // Whatever stood on the roof has been taken away. Its sign hangs by one nail.
+  board(k, 0.5, 0.22, '#8FA9A0', [{ pts: [[-0.3, -0.16], [0.3, -0.16], [0.3, 0.02], [-0.3, 0.02]], color: '#DCE4DA' }, { pts: [[-0.34, 0.08], [0.34, 0.08], [0.34, 0.2], [-0.34, 0.2]], color: '#C9705E' }], { p: [0.02, 1.13, 0.1], r: [0, 0, [0.16, -0.13, 0.05][v]] }, 0.03, 1, SILVER_DARK);
+  for (const x of [-0.18, 0.18]) k.add(rod([x, 0.96, 0.08], [x, 1.1, 0.08], 0.014, 4), SILVER_DARK);
+};
+/** The old zoo's sign: a lion that has seen a lot of sun. */
+const saltPump: Grow = (k, v) => {
+  for (const x of [-0.38, 0.38]) { k.box(0.07, 1.26, 0.07, SILVER_DARK, { p: [x, 0.63, 0], top: SILVER }); k.add(rod([x, 0.5, 0], [x * 0.95, 0, -0.3], 0.02, 4), SILVER_DARK); }
+  k.box(1.06, 0.66, 0.05, '#8FA39A', { p: [0, 0.9, 0.03], top: '#BFCDC5' }); for (const y of [0.565, 1.235]) k.box(1.1, 0.05, 0.08, SILVER, { p: [0, y, 0.03] });
+  const at = (pts: V2[], c: string, z: number) => decal(k, pts, c, { p: [0, 0, 0.056 + z] }), M = -0.24, Y = 0.9, mane = Array.from({ length: 22 }, (_, i): V2 => { const a = (i / 22) * TAU, R = i % 2 ? 0.2 : 0.25; return [M + Math.cos(a) * R, Y + Math.sin(a) * R]; });
+  at(mane, '#B98C5C', 0); at(circle(0.15, M, Y - 0.01, 14), '#DDBf8C'.toUpperCase(), 0.002); for (const s of [-1, 1]) { at(circle(0.02, M + s * 0.055, Y + 0.035, 8), '#5D4A38', 0.004); at(circle(0.045, M + s * 0.13, Y + 0.13, 8), '#DDBF8C', 0.003); } at([[M - 0.035, Y - 0.02], [M + 0.035, Y - 0.02], [M, Y - 0.06]], '#5D4A38', 0.004); at(rect(0.012, 0.05, M, Y - 0.075), '#5D4A38', 0.004);
+  // ZOO in letters that were yellow once.
+  const Zed: V2[][] = [[[-0.07, 0.13], [0.07, 0.13], [0.07, 0.085], [-0.07, 0.085]], [[0.018, 0.09], [0.07, 0.09], [-0.018, -0.09], [-0.07, -0.09]], [[-0.07, -0.085], [0.07, -0.085], [0.07, -0.13], [-0.07, -0.13]]], ox = [0.1, 0.27, 0.43];
+  for (const q of Zed) at(q.map(([a, b]): V2 => [a + ox[0], b + 0.93]), '#E3D28E', 0.002); for (const o of ox.slice(1)) { at(circle(0.076, o, 0.93, 14).map(([a, b]): V2 => [a, 0.93 + (b - 0.93) * 1.7]), '#E3D28E', 0.002); at(circle(0.036, o, 0.93, 10).map(([a, b]): V2 => [a, 0.93 + (b - 0.93) * 1.9]), '#8FA39A', 0.004); }
+  at([[0.04, 0.7], [0.5, 0.7], [0.5, 0.735], [0.04, 0.735]], '#C7D3CC', 0.002); const peel: V2[][] = [[[0.32, 1.23], [0.53, 1.23], [0.53, 1.02], [0.45, 1.1]], [[-0.53, 0.57], [-0.38, 0.57], [-0.46, 0.66], [-0.53, 0.76]], [[-0.02, 0.57], [0.16, 0.57], [0.08, 0.66]]]; at(peel[v], '#B7A78E', 0.006);
+  many(k, Array.from({ length: 8 }, (_, i) => needle([-0.46 + i * 0.13, 0, 0.05], [-0.48 + i * 0.135, 0.16 + (i % 3) * 0.05, 0.09], 0.015)), '#8FA453');
+};
+/** What is left when a building comes down. */
+const saltHeap: Grow = (k, v, _s, r) => {
+  facet(k, lathe([[0.52, 0], [0.4, 0.09], [0.2, 0.2], [0, 0.22]], 9, { wob: 0.2, seed: v + 3 }), ['#BDB5A8', '#A29A8D', '#7F776C'], {}, 0.2);
+  const sets: [V3, V3, V3?][][] = [[], [], []]; for (let i = 0; i < 26; i++) { const a = i * 2.4 + v, R = 0.05 + (i % 7) * 0.068, y = Math.max(0.085, 0.25 - R * 0.5); sets[i % 3].push([[0.12 + r() * 0.16, 0.06 + r() * 0.07, 0.09 + r() * 0.1], [Math.cos(a) * R, y, Math.sin(a) * R], [r() * 0.5, r() * 3, r() * 0.5]]); }
+  boxes(k, sets[0], '#C7C1B6', { top: '#DAD5CB' }); boxes(k, sets[1], '#A85E48', { top: '#C47C63' }); boxes(k, sets[2], '#9D958A', { top: '#B9B2A6' });
+  many(k, [0, 1, 2].map(i => rod([-0.1 + i * 0.14, 0.2, 0.05], [-0.16 + i * 0.2, 0.44 + (i % 2) * 0.08, 0.14 - i * 0.12], 0.012, 4)), RUST);
 };
 
-/* ------------------------------------------------------------------ the salt works */
-const saltPump: Grow = (k, v) => {
-  const hub: V3 = [0, 1.26, 0.13], legs: V3[] = [[-0.27, 0, -0.27], [0.27, 0, -0.27], [0.27, 0, 0.27], [-0.27, 0, 0.27]], top = (p: V3): V3 => [p[0] * 0.2, 1.2, p[2] * 0.2], on = (p: V3, t: number): V3 => { const q = top(p); return [p[0] + (q[0] - p[0]) * t, 1.2 * t, p[2] + (q[2] - p[2]) * t]; };
-  many(k, legs.map(p => rod(p, top(p), 0.028, 4, 0.02)), SILVER);
-  many(k, legs.flatMap((p, i) => { const q = legs[(i + 1) % 4]; return [rod(on(p, 0.32), on(q, 0.32), 0.014, 3), rod(on(p, 0.64), on(q, 0.64), 0.012, 3), rod(on(p, 0.02), on(q, 0.31), 0.01, 3), rod(on(q, 0.33), on(p, 0.63), 0.009, 3)]; }), SILVER_DARK);
-  // Eight iron vanes, and not all of them left.
-  const vanes: V3[][] = [], lost = [3, 6, 1][v];
-  for (let i = 0; i < 8; i++) { if (i === lost) continue; const a = (i / 8) * TAU + 0.2, c = Math.cos(a), q = Math.sin(a), p = (R: number, w: number, z: number): V3 => [hub[0] + c * R - q * w, hub[1] + q * R + c * w, hub[2] + z]; vanes.push([p(0.12, -0.03, 0.02), p(0.43, -0.075, 0.035), p(0.43, 0.075, -0.02), p(0.12, 0.03, 0)]); }
-  k.sheet(vanes.filter((_, i) => i % 2 === 0), '#C98A5E'); k.sheet(vanes.filter((_, i) => i % 2 === 1), RUST);
-  k.add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 7).rotateX(Math.PI / 2), RUST_DARK, { p: [hub[0], hub[1], hub[2] - 0.02] }); k.add(rod([0, 1.26, 0.1], [0, 1.28, -0.34], 0.014, 4), IRON); k.sheet([[[0, 1.2, -0.3], [0, 1.42, -0.52], [0, 1.16, -0.52]]], '#D9C9A8');
-  k.add(rod([0, 0.1, 0], [0, 1.24, 0.06], 0.012, 4), IRON);
-  // The pump box and its pipe, crusted white where the brine ran.
-  k.box(0.26, 0.22, 0.24, RUST, { p: [0, 0.11, 0], top: '#C98A5E' }); k.box(0.3, 0.05, 0.28, '#F3EDE2', { p: [0, 0.02, 0] }); k.add(rod([0.1, 0.13, 0.02], [0.56, 0.06, 0.02], 0.05, 6), RUST_DARK); k.add(lathe([[0.13, 0], [0.06, 0.035], [0, 0.04]], 7, { wob: 0.15, seed: v + 2 }), '#FBF7EE', { p: [0.46, 0, 0.03] });
-};
-const saltHeap: Grow = (k, v) => {
-  const white: Tones = ['#FFFFFF', '#F2EFEA', '#CFCBD0'], heap = (x: number, z: number, R: number, h: number, seed: number) => facet(k, lathe([[1, 0], [0.8, 0.2], [0.42, 0.66], [0.1, 0.96], [0, 1]], 9, { wob: 0.07, seed }), white, { p: [x, 0, z], s: [R, h, R] }, 0.12, 0.6, -0.2);
-  k.add(lathe([[0.56, 0], [0.5, 0.015], [0, 0.02]], 11, { wob: 0.1, seed: v + 1, flat: true }), '#EDE6DA'); heap(v === 1 ? -0.12 : 0, 0, 0.42, 0.62, v + 3); if (v) heap(0.28, v === 1 ? 0.08 : 0.2, 0.24, 0.32, v + 9);
-  // Whoever was shoveling put it down for lunch.
-  if (v !== 1) { k.add(rod([0.3, 0.1, 0.16], [0.4, 0.5, 0.26], 0.012, 4), SILVER_DARK); k.sheet([[[0.25, 0.12, 0.1], [0.34, 0.12, 0.2], [0.27, 0, 0.21], [0.2, 0, 0.13]]], RUST_DARK); }
-};
+/* ------------------------------------------------------------------ the pier */
 const dikePost: Grow = (k, v) => {
   const pile = (x: number, z: number, h: number, r: number, lean = 0) => { k.add(lathe([[r, 0], [r * 0.95, h], [0, h + 0.01]], 6), '#8B7A6B', { p: [x, 0, z], r: [0, x * 9, lean], top: '#C5B6A2' }); k.add(lathe([[r * 1.08, 0], [r * 1.04, 0.09], [r * 0.9, 0.1]], 6), '#F1EADD', { p: [x, 0, z], r: [0, x * 9, lean] }); };
   if (v === 0) { pile(-0.09, -0.04, 0.42, 0.06, 0.06); pile(0.07, -0.05, 0.5, 0.065, -0.05); pile(0, 0.09, 0.36, 0.06); k.add(ring(0.17, 0.15, 0.03, 8), '#C9A877', { p: [0, 0.27, 0] }); k.add(ring(0.165, 0.145, 0.03, 8), '#B08F62', { p: [0, 0.305, 0] }); }
@@ -141,7 +149,7 @@ const dikePost: Grow = (k, v) => {
   } else { pile(-0.2, 0, 0.5, 0.055); pile(0.2, 0, 0.44, 0.055, -0.06); k.box(0.5, 0.07, 0.03, SILVER, { p: [0, 0.3, 0.06], r: [0, 0, -0.05] }); k.box(0.48, 0.07, 0.03, SILVER_DARK, { p: [0, 0.17, 0.06] }); }
 };
 
-/* ------------------------------------------------------------------ the estate */
+/* ------------------------------------------------------------------ old walls */
 const BRICK = '#B4634A', BRICKS = ['#C77A5E', '#9C5040', '#D29478'], STONE = '#DCD2C0';
 /** A scatter of single bricks a shade off their neighbours: enough to say brick without drawing every one. */
 const coursed = (k: Kit, len: number, y0: number, y1: number, half: number, n: number, r: () => number, ok: (x: number, y: number) => boolean = () => true) => { for (let i = 0; i < n; i++) { const row = Math.floor(r() * ((y1 - y0) / 0.05)), y = y0 + row * 0.05 + 0.025, x = (Math.floor((r() - 0.5) * len / 0.11) + (row % 2) * 0.5) * 0.11; if (Math.abs(x) < len / 2 - 0.06 && ok(x, y)) both(k, rect(0.1, 0.038, x, y), BRICKS[i % 3], half + 0.003); } };
@@ -221,4 +229,39 @@ const hoodoo: Grow = (k, v) => {
   else { stem(0.05, -0.03, 0.3, 1.18, 1, 0.24, 6); stem(-0.36, 0.14, 0.15, 0.64, 2, 0.2, 7); }
 };
 
-export const RELICS = { hay_bale: hayBale, field_gate: fieldGate, orchard_tree: orchardTree, fallen_wall: fallenWall, dead_snag: deadSnag, rail_track: railTrack, boxcar, water_tank: waterTank, salt_pump: saltPump, salt_heap: saltHeap, dike_post: dikePost, garden_wall: gardenWall, brick_gatepost: brickGatepost, street_tree: streetTree, tar_seep: tarSeep, dig_scaffold: digScaffold, survey_stake: surveyStake, hoodoo } satisfies Record<string, Grow>;
+/* ------------------------------------------------------------------ and the rest */
+/** An empty pool nobody filled again: a round basin, painted blue once, with a crack across it and leaves in the bottom. */
+const crackedPool: Grow = (k, v) => {
+  k.add(lathe([[0.56, 0], [0.56, 0.16], [0.45, 0.16], [0.43, 0.035], [0, 0.03]], 18, { flat: true }), '#D9D3C6'); k.add(lathe([[0.452, 0.15], [0.436, 0.045], [0, 0.04]], 18, { flat: true }), '#93BFC6'); k.add(lathe([[0.3, 0.043], [0, 0.047]], 12, { wob: 0.2, seed: v + 2, flat: true }), '#7FA49F');
+  const crack: V2[] = [[-0.42, -0.06], [-0.2, 0.05], [-0.04, -0.03], [0.16, 0.09], [0.41, 0.02]]; for (let i = 0; i + 1 < crack.length; i++) { const [a, b] = [crack[i], crack[i + 1]]; k.sheet([[[a[0], 0.052, a[1] + 0.012], [b[0], 0.052, b[1] + 0.012], [b[0], 0.052, b[1] - 0.012], [a[0], 0.052, a[1] - 0.012]]], '#5E6A66'); }
+  many(k, Array.from({ length: 16 }, (_, i) => { const a = i * 2.4 + v, R = 0.05 + (i % 6) * 0.055, o = orb(0.026, 4, 2); o.scale(1, 0.35, 1); o.translate(Math.cos(a) * R - 0.06, 0.05, Math.sin(a) * R + 0.05); return o; }), '#B9773B');
+  k.box(0.13, 0.03, 0.2, '#C9C2B4', { p: [v === 1 ? -0.5 : 0.5, 0.15, 0.1], r: [0, 0.2, v === 1 ? 0.35 : -0.35] }); many(k, Array.from({ length: 6 }, (_, i) => needle([Math.cos(i + v) * 0.55, 0, Math.sin(i + v) * 0.55], [Math.cos(i + v) * 0.6, 0.2, Math.sin(i + v) * 0.6], 0.014)), '#8FA453');
+};
+/** One house of a row in town, three floors, with a shop or a stoop below. They stand shoulder to shoulder along x and face +z. */
+const townHouse: Grow = (k, v) => {
+  const [wallc, trim, shop] = [['#B4553F', '#F0DDBD', '#2F7D63'], ['#E2C892', '#FFF6DC', '#B8402F'], ['#6E9BB5', '#F7EFDC', '#7A4F2C']][v], top = [2.66, 2.5, 2.8][v], D = 0.94;
+  k.box(1, top, D, wallc, { p: [0, top / 2, -0.03], top: '#8B8378' }); k.box(1, 0.09, D + 0.09, trim, { p: [0, top + 0.02, -0.03] }); k.box(0.99, 0.05, D + 0.05, trim, { p: [0, 0.9, -0.03] }); k.box(1, 0.07, 1, '#CFC8BA', { p: [0, 0.03, 0] });
+  for (let f = 1; f < 3; f++) for (const t of [0, -1, 1, 2]) for (const x of t % 2 ? [-0.2, 0.2] : [-0.29, 0, 0.29]) {
+    const y = 0.9 + (f - 0.52) * ((top - 0.95) / 2), o: Place = t === 0 ? { p: [x, y, D / 2 - 0.026] } : t === 2 ? { p: [x, y, -D / 2 - 0.034], r: [0, Math.PI, 0] } : { p: [t * 0.503, y, x - 0.03], r: [0, t * Math.PI / 2, 0] };
+    if (t % 2) { decal(k, rect(0.17, 0.36), '#5F8394', o); continue; }
+    decal(k, rect(0.2, 0.42), trim, o); const up: Place = { ...o, p: [o.p![0], o.p![1], o.p![2] + (t ? -0.004 : 0.004)] }; decal(k, rect(0.15, 0.36), '#5F8394', up); decal(k, [[-0.06, -0.18], [0, -0.18], [0.06, 0.18], [0, 0.18]], '#A9CBD6', { ...up, p: [up.p![0], up.p![1], up.p![2] + (t ? -0.003 : 0.003)] });
+    k.box(0.23, 0.03, 0.04, trim, { p: [o.p![0], y - 0.225, o.p![2] + (t ? -0.01 : 0.01)] });
+  }
+  if (v === 2) { door(k, 0.24, 0.6, { p: [-0.24, 0.1, D / 2 - 0.02] }, shop, trim, { window: true }); k.box(0.34, 0.1, 0.16, '#BDB5A7', { p: [-0.24, 0.05, D / 2 + 0.03] }); pane(k, 0.36, 0.38, { p: [0.2, 0.48, D / 2 - 0.02] }, trim, { box: '#E0382B' }); }
+  else { decal(k, rect(0.9, 0.7, 0, 0.42), shop, { p: [0, 0, D / 2 - 0.026] }); decal(k, rect(0.5, 0.46, -0.16, 0.42), '#A9CBD6', { p: [0, 0, D / 2 - 0.022] }); decal(k, rect(0.2, 0.58, 0.28, 0.36), '#F7EFDC', { p: [0, 0, D / 2 - 0.022] }); decal(k, rect(0.14, 0.3, 0.28, 0.46), '#5F8394', { p: [0, 0, D / 2 - 0.02] }); canopy(k, 0.94, 0.14, 0.7, 0.84, 7, v ? ['#D8432B', '#FFF6DC'] : ['#3F8424', '#FFF6DC'], { p: [0, 0, D / 2 - 0.02] }, 0.04); }
+  if (v !== 1) { k.box(0.2, 0.2, 0.16, '#9C4A38', { p: [0.24, top + 0.12, -0.2] }); }
+  else { k.add(lathe([[0.13, 0], [0.13, 0.17], [0, 0.26]], 9), '#A77B4F', { p: [-0.16, top + 0.05, -0.14] }); }
+};
+/** Bones somebody dug up and was proud of: a great skull on a block of stone. */
+const fossil: Grow = (k, v) => {
+  fieldstone(k, 0.92, 0.26, 0.74, [0, 0, 0], { size: 0.13, cap: 0.05 });
+  const flip = v === 1 ? -1 : 1, tone: Tones = ['#F7EDD4', '#E2D2AE', '#B79F78'], part = (p: V3, s: V3, turn = 0) => facet(k, lathe([[0, -1], [0.7, -0.74], [1, 0], [0.74, 0.7], [0, 1]], 8), tone, { p: [p[0] * flip, p[1], p[2]], s, r: [0, 0, turn * flip] }, 0.08);
+  // Skull and upper jaw, then the lower jaw hanging open.
+  part([0.2, 0.63, 0], [0.22, 0.17, 0.17]); part([-0.09, 0.61, 0], [0.27, 0.11, 0.13], 0.06); part([-0.06, 0.4, 0], [0.31, 0.055, 0.11], 0.16); part([0.24, 0.5, 0], [0.1, 0.14, 0.12]);
+  for (const s of [-1, 1]) { k.add(orb(0.05, 8, 4), '#4A3B2C', { p: [0.2 * flip, 0.62, s * 0.135] }); k.add(orb(0.035, 7, 4), '#4A3B2C', { p: [0.02 * flip, 0.61, s * 0.115] }); }
+  many(k, Array.from({ length: 14 }, (_, i) => { const s = i % 2 ? 1 : -1, x = (-0.32 + Math.floor(i / 2) * 0.062) * flip; return needle([x, 0.54, s * 0.075], [x, 0.44 + (i % 3) * 0.012, s * 0.08], 0.021); }), '#FFFBEF');
+  if (v === 2) many(k, [0, 1, 2].map(i => rod([0.34, 0.7, -0.1 + i * 0.1], [0.42, 0.88, -0.16 + i * 0.16], 0.03, 5, 0.006)), '#E2D2AE'); else k.box(0.05, 0.3, 0.05, '#6D7A82', { p: [0.18 * flip, 0.4, 0] });
+  decal(k, rect(0.34, 0.1, 0, 0.14), '#D9A441', { p: [0, 0, 0.392] });
+};
+
+export const RELICS = { hay_bale: hayBale, field_gate: fieldGate, orchard_tree: orchardTree, fallen_wall: fallenWall, dead_snag: deadSnag, rail_track: railTrack, boxcar, water_tank: waterTank, salt_pump: saltPump, salt_heap: saltHeap, dike_post: dikePost, garden_wall: gardenWall, brick_gatepost: brickGatepost, street_tree: streetTree, tar_seep: tarSeep, dig_scaffold: digScaffold, survey_stake: surveyStake, hoodoo, cracked_pool: crackedPool, town_house: townHouse, fossil } satisfies Record<string, Grow>;

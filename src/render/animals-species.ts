@@ -2,6 +2,7 @@
 import type { SpeciesId } from '../core/types.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { HOOFED } from './animals-hoofed.ts';
+import { ANTELOPES } from './animals-antelopes.ts';
 import { HUNTERS } from './animals-hunters.ts';
 import { APES } from './animals-apes.ts';
 import { BIRDS } from './animals-birds.ts';
@@ -10,7 +11,7 @@ import { MARINE } from './animals-marine.ts';
 import { DINOS } from './animals-dinos.ts';
 import { ICE_AGE } from './animals-iceage.ts';
 
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...ICE_AGE };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...ICE_AGE };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

@@ -6,10 +6,11 @@ import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { chance, hash2, pick, rand } from '../core/rng.ts';
 import { grown } from './animal-memory.ts';
-import { advance, depthAt, tileAt, type Gait, type Region } from './animal-nav.ts';
+import { advance, depthAt, keepIn, keepOff, straight, tileAt, type Body, type Gait, type Region } from './animal-nav.ts';
 import { flightOf, pressureAt } from './exposure.ts';
+import { perform } from './shows.ts';
 import { likedToys } from './suitability.ts';
-import { girth, growth, HIDE_BELOW, HUNGRY, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
+import { bodyFor, growth, HIDE_BELOW, HUNGRY, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
 
 interface Style {
   low: number; high: number;            // usual band, share of the water column
@@ -19,6 +20,9 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  orca: { low: 0.2, high: 0.8, breath: 340, rest: 'surface', school: 0.75, sway: 0.3 },
+  walrus: { low: 0.08, high: 0.85, breath: 360, rest: 'surface', school: 0.35, sway: 0.25 },
+  great_white: { low: 0.25, high: 0.7, breath: 0, rest: 'cruise', school: 0, sway: 0.2 },
   dolphin: { low: 0.2, high: 0.85, breath: 300, rest: 'surface', school: 0.75, sway: 0.4 },
   beluga: { low: 0.15, high: 0.8, breath: 380, rest: 'surface', school: 0.6, sway: 0.25 },
   sea_lion: { low: 0.15, high: 0.92, breath: 340, rest: 'surface', school: 0.4, sway: 0.5 },
@@ -33,6 +37,9 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
 /** Anything else that finds itself in deep water keeps its head up. */
 const PADDLER: Style = { low: 0.92, high: 0.95, breath: 40, rest: 'surface', school: 0, sway: 0.1 };
 const styleOf = (sp: SpeciesDef) => STYLE[sp.id] ?? PADDLER;
+/** How often it plays, and how high it leaps out of the water when it does, in tiles. */
+const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
+const BOUND = 46, ALOFT = 0.34;         // ticks from one leap to the next, and the share of it spent in the air
 const SURFACING = 70;                   // ticks set aside for each breath, enough to come up from the floor
 
 /** Is it this animal's time to breathe? Fixed by the clock and its id, so there is nothing to remember. */
@@ -50,8 +57,9 @@ function floorAt(s: Sim, x: number, y: number): number {
 }
 
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
+  if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
   if (sp.id === 'octopus') { crawl(s, a, sp, r, peers, was); return; }
-  const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a);
+  const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = a.hunger < STARVED && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
@@ -60,17 +68,23 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   // Resting animals drift. Everyone else keeps way on.
   const act = a.act, sway = 1 + st.sway * Math.sin((tick + a.id * 31) * 0.021);
   const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
-  const speed = sp.speed / 10 * drive * sway * (a.sick ? 0.65 : 1) * (0.93 + 0.14 * hash2(a.id, 9)), turn = clamp(0.13 / (0.4 + size), 0.045, 0.2);
-  const g: Gait = { mask: 0, speed, stop: act === 'eat' || act === 'enrich' || act === 'hide' ? 0.35 : Math.max(0.5, Math.min(1.4, speed / turn)), turn, glide: 0.4, direct: act === 'pace' || act === 'hide' || act === 'eat', clear: Math.max(0.3, Math.min(1.5, size * 0.5)), girth: Math.min(0.35, size * 0.2) };
-  if (advance(s, a, a.tx, a.ty, g, was, peers, girth) !== 'going') {
+  const speed = 1.15 * sp.speed / 10 * drive * sway * (a.sick ? 0.65 : 1) * (0.93 + 0.14 * hash2(a.id, 9)), turn = clamp(0.13 / (0.4 + size), 0.045, 0.2);
+  const g: Gait = { mask: 0, speed, stop: act === 'eat' || act === 'enrich' || act === 'hide' ? 0.35 : Math.max(0.5, Math.min(1.4, speed / turn)), turn, glide: 0.4, direct: act === 'pace' || act === 'hide' || act === 'eat', clear: Math.max(0.3, Math.min(1.6, body.fore)), girth: Math.min(0.35, body.half), body };
+  if (advance(s, a, a.tx, a.ty, g, was, peers, bodies) !== 'going') {
     if (act === 'swim' || act === 'play' || act === 'pace') aim(s, a, sp, st, r, peers, scared);
     else {
       // Arrived somewhere it means to stay: circle slowly rather than stand on the spot.
       const spin = a.heading + (a.id % 2 ? 0.9 : -0.9);
-      a.heading += clamp(angDiff(a.heading, spin), -turn * 0.25, turn * 0.25);
+      a.heading += clamp(angDiff(a.heading, spin), -turn * 0.25, turn * 0.25); keepOff(s, a, g, peers, bodies); keepIn(s, a, g, 0, 0);
     }
   }
-  rise(s, a, sp, st, size, speed);
+  if (act !== 'play' || !leap(s, a, sp, body)) rise(s, a, sp, st, size, speed);
+}
+/** In play the leapers come right out of the water, where there is room to land again. True while one is on its way up or over. */
+function leap(s: Sim, a: Animal, sp: SpeciesDef, body: Body): boolean {
+  const high = GAMES[sp.id]?.[1]; if (!high || a.sick) return false; const k = ((s.state.tick + a.id * 17) % BOUND) / BOUND, up = 1 - ALOFT; if (k < up - 0.22) return false;
+  const on = body.fore + 1.1, clear = straight(s, a.x, a.y, a.x + Math.cos(a.heading) * on, a.y + Math.sin(a.heading) * on, 0, 0); if (!clear && a.pz < TANK_DEPTH) return false;
+  const want = k < up ? TANK_DEPTH * 0.72 : TANK_DEPTH * 0.86 + high * (0.6 + 0.4 * growth(s, a)) * Math.sin((Math.PI * (k - up)) / ALOFT); a.pz = a.z; a.z = clamp(a.z + clamp(want - a.z, -0.24, 0.24), 0.05, TANK_DEPTH + 2); return true;
 }
 
 /** Move up or down with the same easing as a turn. */
@@ -103,7 +117,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   }
   if (a.hunger < HUNGRY && served(s, a)) {
     const c = mid(s, ex.foodAt);
-    if (Math.hypot(c.x - a.x, c.y - a.y) < 1.1) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
+    if (Math.hypot(c.x - a.x, c.y - a.y) < Math.max(1.1, bodyFor(s, a).fore + 0.55)) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
     to('swim', c.x + rand(g) - 0.5, c.y + rand(g) - 0.5, band(), 160);
     return;
   }
@@ -119,12 +133,12 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     return;
   }
   const kin = peers.filter(b => b !== a && b.species === a.species), dam = grown(s, a) ? undefined : peers.find(b => b.id === a.dam);
-  const lively = dam || !grown(s, a) ? 0.22 : sp.id === 'sea_otter' ? 0.16 : sp.id === 'dolphin' || sp.id === 'sea_lion' ? 0.1 : 0;
+  const lively = Math.max(!grown(s, a) ? 0.25 : 0, GAMES[sp.id]?.[0] ?? 0);
   if (sp.id === 'sea_otter' && chance(g, 0.35)) { to('sit', a.x, a.y, TANK_DEPTH, 60 + Math.round(rand(g) * 120)); return; }
   // Schools follow whoever has been here longest, a little off to one side.
   const lead = dam ?? (kin.length && chance(g, st.school) ? kin.reduce((p, q) => (p.id < q.id ? p : q)) : undefined);
   if (lead && (dam || lead.id < a.id)) {
-    const side = (a.id % 2 ? 1 : -1) * (0.5 + 0.35 * (a.id % 3)) * (0.5 + sp.size), tx = lead.tx - Math.sin(lead.heading) * side, ty = lead.ty + Math.cos(lead.heading) * side;
+    const side = (a.id % 2 ? 1 : -1) * (0.5 + 0.35 * (a.id % 3)) * (0.35 + bodyFor(s, a).half * 2.6), tx = lead.tx - Math.sin(lead.heading) * side, ty = lead.ty + Math.cos(lead.heading) * side;
     const fair = s.d.exhibitAt[tileAt(s, tx, ty)] === a.exhibit;
     to(chance(g, lively) ? 'play' : 'swim', fair ? tx : lead.tx, fair ? ty : lead.ty, clamp(lead.tz + (hash2(a.id, 4) - 0.5) * 0.7, 0, TANK_DEPTH), 90);
     return;
@@ -134,7 +148,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
 }
 /** A tile with room for its length, far enough off for a long line, and ahead rather than behind. */
 function open(s: Sim, a: Animal, sp: SpeciesDef, r: Region, tiles: readonly number[], heading: number | null): number {
-  const half = Math.min(sp.size * 0.5, r.deepest + 0.5), flight = flightOf(a);
+  const half = Math.min(bodyFor(s, a).fore, r.deepest + 0.5), flight = flightOf(a);
   let best = tiles[0], top = -Infinity;
   for (let i = 0; i < 9; i++) {
     const t = pick(s.state, tiles), c = mid(s, t), dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
@@ -176,8 +190,8 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     a.actUntil = tick + 60 + Math.round(Math.hypot(a.tx - a.x, a.ty - a.y) / sp.speed * 40);
   } else if (going) {
     const jet = a.act === 'swim';
-    const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12 };
-    if (advance(s, a, a.tx, a.ty, gait, was, peers, girth) !== 'going') arrive();
+    const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12, body: bodyFor(s, a) };
+    if (advance(s, a, a.tx, a.ty, gait, was, peers, b => bodyFor(s, b)) !== 'going') arrive();
   }
   // It climbs over what is on the floor instead of swimming above it.
   const want = Math.min(0.7, floorAt(s, a.x, a.y) * 0.8) + (a.act === 'swim' ? 0.35 : 0.02);

@@ -76,10 +76,10 @@ export class Binds {
     const none = empty ? h('p', { class: 'empty' }, empty) : null;
     this.add(() => {
       const now = items(), keep = new Set<string | number>();
-      for (const it of now) {
+      for (const [i, it] of now.entries()) {
         const k = key(it); keep.add(k); const row = rows.get(k);
         if (row) { row.item = it; row.b.update(); }
-        else { const b = new Binds(), r = { el: null as unknown as HTMLElement, b, item: it }; r.el = make(() => r.item, b); rows.set(k, r); box.appendChild(r.el); }
+        else { const b = new Binds(), r = { el: null as unknown as HTMLElement, b, item: it }; r.el = make(() => r.item, b); rows.set(k, r); let next: HTMLElement | null = null; for (let j = i + 1; j < now.length && !next; j++) next = rows.get(key(now[j]))?.el ?? null; box.insertBefore(r.el, next); }      // a new row goes where it belongs at once
       }
       for (const [k, r] of rows) if (!keep.has(k)) { r.el.remove(); rows.delete(k); }
       if (none) { if (now.length) none.remove(); else if (!none.isConnected) box.appendChild(none); }
@@ -130,4 +130,6 @@ export function editable(b: Binds, label: string, get: () => string, set: (v: st
 /** Where to put a keyboard player back when a panel closes. Someone using a pointer gets nothing, or Space would press the last button instead of pausing. */
 export const cameFrom = (): HTMLElement | null => document.activeElement instanceof HTMLElement && document.activeElement.matches(':focus-visible') ? document.activeElement : null;
 
+/** Too small for panels on both sides: they come up from the foot of the screen, or stand beside the buttons, one at a time. In rem, like the style sheet, so large text counts. */
+export const isPhone = () => { const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; return innerWidth / rem < 45 || innerHeight / rem < 30; };
 export const reducedMotion = () => document.documentElement.classList.contains('mm-still');

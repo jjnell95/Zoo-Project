@@ -37,16 +37,16 @@ const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK },
+  }, spare: { fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0) },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: {} },
-  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: {} },
+  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK } },
   exhibits: EXHIBIT,
   animals: {
     most: 5000, need: {
       ...moving, species: text(60), name: text(2000), sex: of('m', 'f'), born: TICK, sire: REF, dam: REF, inbreeding: num(0, 1), bold: num(0, 1), habit: num(0, 1), exhibit: REF, z: num(-10, 10), pz: num(-10, 10),
-      act: of('idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
+      act: of('idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
       hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
       sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
     }, spare: { plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
@@ -56,7 +56,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
       goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
       loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
-    }, spare: { visit: v => alike(VISIT)(v) && shape({ at: TILE, parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000) })(v) },
+    }, spare: { visit: v => alike(VISIT)(v) && shape({ at: TILE, parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
   },
   staff: {
     most: 2000, need: {
@@ -94,7 +94,7 @@ export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK });
 /** Things other modules keep on the game itself. All of them can be lost without harm. */
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),
-  held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
+  shows: whole(0), clean: whole(0, 1e5), rareBirths: whole(0), held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
   terms: shape({ months: v => v === null || whole(1, 1200)(v), targets: list(num(0, 1e9), 50) }),
   ruins: list(shape({ exhibit: v => isPlain(v) && sound(v, EXHIBIT), tick: TICK, crew: list(shape({ id: REF, was: list(REF, 5000), left: list(REF, 5000) }), 2000) }), 100),
   fallen: list(shape({ edge: whole(0, 1e6), barrier: whole(1, BARRIER_IDS.length), tick: TICK }), 50000),

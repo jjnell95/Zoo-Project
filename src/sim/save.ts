@@ -1,14 +1,19 @@
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
-import type { Exhibit, GameState, Letter, ScenarioDef, World } from '../core/types.ts';
-import { BARRIER_IDS, BUILDINGS, DIGS, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
+import type { Exhibit, GameState, Goal, Letter, ScenarioDef, World } from '../core/types.ts';
+import { BARRIER_IDS, BUILDINGS, DIGS, FORMER, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
+import { NAME } from '../core/brand.ts';
 import { edgeCount, footprint } from '../core/grid.ts';
 import { EXPEDITION, EXTRAS, HISTORY, KINDS, LEDGER, LETTER, mend, num as within, sound, whole } from './save-check.ts';
 import { cleanName, cleanText, freshBooks, freshPull, type Books, type Terms } from './sim-core.ts';
 import { LETTERS } from '../content/letters.ts';
+import { AWARDS } from '../content/awards.ts';
+import { DOLLARS, START_YEAR } from '../core/types.ts';
+import { yearOne } from './economy.ts';
+import { modernName } from './exhibit-names.ts';
 import { MAX_LEVEL } from './world.ts';
 
-const APP = 'modern-menagerie', VERSION = 1;
+const APP = 'modern-menagerie', VERSION = 1;      // an old name, and it stays: every save there is has it
 
 /* ------------------------------------------------------------------ bytes */
 /** Run-length pairs when that is shorter, plain bytes otherwise. */
@@ -120,6 +125,8 @@ function mail(v: unknown): Letter[] {
   }
   return ok.slice(-LETTER.most);
 }
+/** Awards that still exist, each once. */
+const prizes = (v: unknown): NonNullable<GameState['awards']> => { const seen = new Set<string>(); return (Array.isArray(v) ? v : []).filter((x): x is { id: string; tick: number } => !!x && typeof x === 'object' && AWARDS.some(d => d.id === x.id) && within()(x.tick) && !seen.has(x.id) && !!seen.add(x.id)).map(x => ({ id: x.id, tick: x.tick })); };
 /** The books, with what a save from before there was any mail does not know about people talking: that nobody was. */
 function ledgers(v: Partial<Books> | undefined): Books {
   const sum = freshPull().sum, books = { ...mend(freshBooks(), v), demand: v?.demand ? mend({ ...sum, press: 1 }, v.demand) : null, parts: v?.parts ? mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, v.parts) : null };
@@ -131,19 +138,20 @@ const FIRST_EDITION: Record<string, Terms> = {
   the_pit: { months: 30, targets: [75, 2, 75, 52] }, no_fences: { months: 36, targets: [9, 78, 1200] }, long_winter: { months: 42, targets: [7, 15000, 1, 72] }, red_ink: { months: 30, targets: [1, 3500, 68] },
   low_tide: { months: 32, targets: [2, 9, 60, 1700] }, tar_and_ice: { months: 48, targets: [2, 2, 75, 74] }, short_visit: { months: 44, targets: [2000, 72, 14, 72] }, deep_time: { months: 56, targets: [1, 3, 80, 2200, 78] },
 };
-const inWords = (v: number) => v.toLocaleString('en-US');
-/** The posting as it was when this game began. */
+const shown = (g: Goal, v: number) => (g.kind === 'money' ? v * DOLLARS : v).toLocaleString('en-US');
+/** The scenario as it was when this game began. */
 function asAgreed(sc: ScenarioDef, t: Terms | undefined): ScenarioDef {
   if (!t || t.targets.length !== sc.goals.length || (t.months === sc.deadlineMonths && sc.goals.every((g, i) => g.target === t.targets[i]))) return sc;
-  return { ...sc, deadlineMonths: t.months, goals: sc.goals.map((g, i) => (g.target === t.targets[i] ? g : { ...g, target: t.targets[i], label: g.label.replace(inWords(g.target), inWords(t.targets[i])) })) };
+  return { ...sc, deadlineMonths: t.months, goals: sc.goals.map((g, i) => (g.target === t.targets[i] ? g : { ...g, target: t.targets[i], label: g.label.replace(shown(g, g.target), shown(g, t.targets[i])) })) };
 }
-export interface Loaded { state: GameState; scenario: ScenarioDef }
+/** `dated`: from before the rebuild, when the calendar started in a real year. It still has its old news and mail. */
+export interface Loaded { state: GameState; scenario: ScenarioDef; dated: boolean }
 const LONGEST = 24e6;                    // characters. The largest zoo there is room for is a tenth of that
 export function readState(text: string): Loaded {
   let raw: Record<string, unknown>;
   if (typeof text !== 'string' || text.length > LONGEST) throw new Error('This file is far too large to be a zoo.');
   try { raw = JSON.parse(text); } catch { throw new Error('This is not a zoo that can be opened. The file is cut short or is something else.'); }
-  if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error('This file is not a Modern Menagerie save.');
+  if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error(`This is not a ${NAME} save.`);
   if (raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
   const rw = raw.world as Record<string, unknown> | undefined, lists = raw.lists as Record<string, unknown> | undefined, r = unpickle(raw.rest) as Partial<GameState> | undefined;
   if (!rw || !lists || !r || typeof r !== 'object') throw new Error('This save is damaged: part of it is missing.');
@@ -157,7 +165,8 @@ export function readState(text: string): Loaded {
   for (let i = 0; i < e; i++) world.barrierCond[i] = world.barrier[i] ? Math.min(100, world.barrierCond[i]) : 0;
   for (let i = 0; i < world.heights.length; i++) if (world.heights[i] > MAX_LEVEL) throw new Error('This save is damaged: the ground does not hold together.');
 
-  const known = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario);
+  const current = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario), before = current && (num(r.startYear, 1) > 1900 || (r.terms as Terms | undefined)?.old === true) && own(FORMER, current.id) ? FORMER[current.id] : undefined;
+  const known = current && before ? { ...current, goals: before.goals, deadlineMonths: before.months } : current;
   const placed = <T extends { x: number; y: number }>(l: T[]) => l.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.x >= 0 && o.y >= 0 && o.x < w && o.y < h);
   const byId = <T extends { id: number }>(l: T[]) => { const seen = new Set<number>(); return l.filter(o => Number.isInteger(o.id) && !seen.has(o.id) && !!seen.add(o.id)).sort((a, b) => a.id - b.id); };
   const list = <T extends { id: number }>(k: typeof LISTS[number]) => byId(fromRows<T>(lists[k], k)), named = <T extends { name: string }>(l: T[], or: string) => { for (const o of l) o.name = cleanName(o.name) || or; return l; };
@@ -166,21 +175,24 @@ export function readState(text: string): Loaded {
   must(whole(0, 1e9)(r.tick ?? 0) && whole(1, 2e9)(r.nextId ?? 1), 'its calendar cannot be read'); must([r.money ?? 0, r.loan ?? 0, r.loanLimit ?? 0].every(within()), 'the accounts cannot be read');
   for (const [k, ok] of Object.entries(EXTRAS)) if (k in r && !ok((r as Record<string, unknown>)[k])) delete (r as Record<string, unknown>)[k];
   if (known && !r.terms && !r.letters && own(FIRST_EDITION, known.id)) r.terms = FIRST_EDITION[known.id];
+  if (before) r.terms = { ...(r.terms ?? { months: before.months, targets: before.goals.map(g => g.target) }), old: true };
   const scenario = known ? asAgreed(known, r.terms) : SANDBOX;
-  if (r.ruins) r.ruins = r.ruins.map(q => ({ ...q, exhibit: { ...q.exhibit, name: cleanName(q.exhibit.name) || 'Yard 1', tiles: unspan(q.exhibit.tiles, n) } })).filter(q => q.exhibit.tiles.length > 0);
-  if (r.fallen) r.fallen = r.fallen.filter(f => f.edge < e && !world.barrier[f.edge]);
+  if (r.ruins) r.ruins = r.ruins.map(q => ({ ...q, exhibit: { ...q.exhibit, name: modernName(cleanName(q.exhibit.name)) || 'Exhibit 1', tiles: unspan(q.exhibit.tiles, n) } })).filter(q => q.exhibit.tiles.length > 0);
+  // Fallen sections are kept by number as well, so they go through the names they were saved with.
+  const fences = strings(ids.barrier), today = (n: number) => (fences.length ? BARRIER_IDS.indexOf(fences[n - 1] as typeof BARRIER_IDS[number]) + 1 : n);
+  if (r.fallen) r.fallen = r.fallen.map(f => ({ ...f, barrier: today(f.barrier) })).filter(f => f.barrier > 0 && f.edge < e && !world.barrier[f.edge]);
   const done = strings(r.research?.done).filter(x => RESEARCH.some(d => d.id === x)), open = (x: unknown): x is string => RESEARCH.some(d => d.id === x) && !done.includes(x as string);
   const state: GameState = {
     ...(r as GameState),
     version: 1, scenario: scenario.id, zooName: (typeof r.zooName === 'string' && cleanName(r.zooName)) || 'The zoo',
     rng: num(r.rng, 1) >>> 0, seed: num(r.seed, 1, 0, 2 ** 32), nextId: Math.floor(num(r.nextId, 1, 1)), tick: Math.floor(num(r.tick, 0, 0)),
-    startMonth: Math.floor(num(r.startMonth, 3, 0, 11)), startYear: Math.floor(num(r.startYear, 1962, 1900, 2100)),
+    startMonth: Math.floor(num(r.startMonth, 3, 0, 11)), startYear: yearOne(Math.floor(num(r.startYear, START_YEAR, 1, 2100))),
     climate: r.climate && ['temperate', 'continental', 'arid', 'tropical', 'coastal'].includes(r.climate) ? r.climate : 'temperate', world,
     props: placed(list<GameState['props'][number]>('props')).filter(p => own(PROPS, p.def)),
     buildings: list<GameState['buildings'][number]>('buildings').filter(b => { if (!own(BUILDINGS, b.def) || ![0, 1, 2, 3].includes(b.rot) || !Number.isInteger(b.x) || !Number.isInteger(b.y)) return false; const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return b.x >= 0 && b.y >= 0 && b.x + fw <= w && b.y + fd <= h; }),
-    exhibits: named(list<Exhibit>('exhibits'), 'Yard 1').map(x => ({ ...x, tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
+    exhibits: named(list<Exhibit>('exhibits'), 'Exhibit 1').map(x => ({ ...x, name: modernName(x.name), tiles: unspan(Array.isArray(x.tiles) ? x.tiles : [], n) })).filter(x => x.tiles.length > 0),
     animals: named(placed(list<GameState['animals'][number]>('animals')), 'Nameless').filter(a => own(SPECIES, a.species)),
-    guests: named(placed(list<GameState['guests'][number]>('guests')), 'Visitors'), staff: named(placed(list<GameState['staff'][number]>('staff')), 'Staff'), messages: list<GameState['messages'][number]>('messages'),
+    guests: named(placed(list<GameState['guests'][number]>('guests')), 'Guests'), staff: named(placed(list<GameState['staff'][number]>('staff')), 'Staff'), messages: list<GameState['messages'][number]>('messages'),
     entrance: { x: Math.floor(num(r.entrance?.x, w >> 1, 0, w - 1)), y: Math.floor(num(r.entrance?.y, h - 3, 0, h - 1)) },
     money: num(r.money, 0), loan: num(r.loan, 0, 0), loanLimit: num(r.loanLimit, 10000, 0), admission: num(r.admission, 1.25, 0, 20), marketing: Math.floor(num(r.marketing, 0, 0, 3)) as 0,
     ledger: r.ledger ?? {}, history: Array.isArray(r.history) ? r.history : [],
@@ -190,8 +202,8 @@ export function readState(text: string): Loaded {
     rating: num(r.rating, 0, 0, 100), ratingParts: mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, r.ratingParts), conservation: num(r.conservation, 0, 0, 1e9),
     counters: mend({ guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 }, r.counters),
     goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
-    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters),
+    sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters), awards: prizes(r.awards),
   };
   for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
-  return { state, scenario };
+  return { state, scenario, dated: num(r.startYear, 1) > 1900 };
 }

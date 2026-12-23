@@ -3,7 +3,7 @@
 import { build } from 'esbuild'; import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , entry, out, w = '1280', h = '800'] = process.argv;
-const r = await build({ entryPoints: [entry], bundle: true, write: false, format: 'iife', loader: { '.woff2': 'dataurl', '.css': 'css' }, outdir: 'x', logLevel: 'warning' });
+const r = await build({ entryPoints: [entry], bundle: true, write: false, format: 'iife', loader: { '.woff2': 'dataurl', '.webp': 'dataurl', '.css': 'css' }, outdir: 'x', logLevel: 'warning' });
 const js = r.outputFiles.find(f => f.path.endsWith('.js')).text, css = r.outputFiles.find(f => f.path.endsWith('.css'))?.text ?? '';
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
 const p = await b.newPage({ viewport: { width: +w, height: +h } }); const errs = [];

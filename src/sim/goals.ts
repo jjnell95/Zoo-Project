@@ -1,11 +1,12 @@
-// What the board wants, how close the zoo is, and what happens at the end of it.
+// What the scenario asks for, how close the zoo is, and what happens at the end of it.
 import type { Goal, Sim } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts';
-import { booksOf } from './sim-core.ts';
+import { booksOf, dollars } from './sim-core.ts';
 
 declare module '../core/types.ts' { interface GameState { held?: number[] } }   // days each goal has held, for the ones that must last
 /** Averages move about, so reaching one for an afternoon proves nothing. These have to hold for a whole month. */
 const LASTING = new Set<Goal['kind']>(['composure', 'animal_happiness', 'guest_happiness', 'education', 'exhibit_quality']);
+const PATIENCE = 2000;                     // how far into debt the bank does not mind
 const SLIP = 1;                            // points under the mark that stop the count without starting it again
 
 const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0);
@@ -25,7 +26,10 @@ function measure(s: Sim, g: Goal): { value: number; done: boolean } {
     case 'rating': return at(st.rating);
     case 'species_count': return at(new Set(housed().map(a => a.species)).size);
     case 'have_species': return at(housed().filter(a => a.species === g.species).length, g.count ?? Math.max(1, g.target));
-    case 'animal_happiness': return at(mean(st.animals.map(a => a.happiness)));
+    case 'animal_happiness': {                        // of one kind, when the goal names it, and then `count` of them have to be there
+      const herd = g.species ? housed().filter(a => a.species === g.species) : st.animals;
+      return at(herd.length < (g.species ? g.count ?? 1 : 0) ? 0 : mean(herd.map(a => a.happiness)));
+    }
     case 'guest_happiness': return at(st.guests.length || st.history.length ? booksOf(st).mood : 0);
     case 'money': return at(st.money);
     case 'births': return at(g.species ? st.animals.filter(a => a.species === g.species && a.dam !== 0).length : st.counters.births);
@@ -52,28 +56,28 @@ export function checkGoals(s: Sim): void {
       days[i] = now.done ? Math.min(DAYS_PER_MONTH, (days[i] ?? 0) + 1) : now.value >= g.target - SLIP ? days[i] ?? 0 : 0;
     } else days[i] = 0;
     const done = goalProgress(s, g).done;
-    if (done && !st.goalsDone[i] && !told[i]) { told[i] = true; s.say('good', `Goal met: ${g.label}.`); s.emit('goal', { index: i }); }
+    if (done && !st.goalsDone[i] && !told[i]) { told[i] = true; s.say('good', `Goal finished: ${g.label}.`); s.emit('goal', { index: i }); }
     st.goalsDone[i] = done;
   }
   if (st.outcome === 'playing' && st.goalsDone.every(Boolean)) {
     st.outcome = 'won';
     const months = Math.max(1, Math.ceil(st.tick / TICKS_PER_MONTH));
-    s.say('good', `Everything the board asked for, in ${months} ${months === 1 ? 'month' : 'months'}. They would like you to stay on.`);
+    s.say('good', `You did it! Every goal is finished, in ${months} ${months === 1 ? 'month' : 'months'}. You can keep playing as long as you like.`);
     s.emit('outcome', { outcome: 'won' });
   }
 }
 /** At month end: the deadline and the bank. */
 export function checkRuin(s: Sim): void {
-  const st = s.state, k = booksOf(st), broke = st.money < -2000 && !st.freeBuild;
+  const st = s.state, k = booksOf(st), broke = st.money < -PATIENCE && !st.freeBuild;
   // Credit that would not cover the hole is no credit at all, or a zoo could sit in debt for ever by not asking.
-  k.overdrawn = broke && st.money + Math.max(0, st.loanLimit - st.loan) < -2000 ? k.overdrawn + 1 : 0;
+  k.overdrawn = broke && st.money + Math.max(0, st.loanLimit - st.loan) < -PATIENCE ? k.overdrawn + 1 : 0;
   if (st.sandbox || st.outcome !== 'playing') {
-    if (broke) s.say('bad', 'The account is overdrawn past $2,000. Something has to be sold or closed.');
+    if (broke) s.say('bad', `The zoo is more than ${dollars(PATIENCE)} in debt. Sell or close something.`);
     return;
   }
   const lose = (why: string) => { st.outcome = 'lost'; s.say('bad', why); s.emit('outcome', { outcome: 'lost' }); };
-  if (k.overdrawn >= 2) return lose('Two months overdrawn, and past what the bank will lend. The locks have been changed.');
-  if (s.scenario.deadlineMonths !== null && st.tick >= s.scenario.deadlineMonths * TICKS_PER_MONTH) return lose('Time is up and the list is not finished. The board has hired somebody else.');
-  if (k.overdrawn === 1) s.say('bad', 'Overdrawn past $2,000, and deeper than the bank will lend. One more month end like this and it closes the zoo.');
-  else if (broke) s.say('bad', 'Overdrawn past $2,000. The bank will still lend. Use that, or cut something.');
+  if (k.overdrawn >= 2) return lose('The zoo was in debt for two months in a row, and the bank has closed it.');
+  if (s.scenario.deadlineMonths !== null && st.tick >= s.scenario.deadlineMonths * TICKS_PER_MONTH) return lose('Time is up, and the goals are not finished. Try again!');
+  if (k.overdrawn === 1) s.say('bad', 'The zoo is deeper in debt than the bank will lend. One more month like this and the bank will close it!');
+  else if (broke) s.say('bad', `The zoo is more than ${dollars(PATIENCE)} in debt. Take a loan, or spend less.`);
 }

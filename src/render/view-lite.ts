@@ -1,7 +1,8 @@
-// Plainer copies of the paper models for when they are a few pixels tall. Every model is a pile of small closed forms, so
+// Plainer copies of the models for when they are a few pixels tall. Every model is a pile of small closed forms, so
 // each form is treated by its own size: specks go, stems become a stick, leaves a single cut, clumps a cut stone, and anything
 // else has its corners gathered on a coarse grid. Colours and wind come along.
 import * as THREE from 'three';
+import { soften } from './kit.ts';
 
 /** The camera never drops below 35 degrees, so nothing that faces down this steeply can ever be seen. It still casts a shadow. */
 const UNDER = -0.86;
@@ -31,16 +32,21 @@ function formsOf(P: Float32Array): { forms: number[][]; id: Int32Array } {
   return { forms: [...at.values()], id };
 }
 /** `cell` is the smallest size worth keeping, in the units of the model. Markings lie in the ranges `marks` and are kept as they are if they measure `least` times that size, or else go. */
-function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number, marks: [number, number][], least: number): Cut {
+function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number, marks: [number, number][], least: number, hearts: [number, number][] = [], keep = 0, heads: [number, number][] = []): Cut {
   const out: Cut = { pos: [], from: [], dye: [] }, area = (o: number) => len(norm(P, o)) / 2, copy = (t: number) => { for (let k = 0; k < 9; k++) out.pos.push(P[t * 9 + k]); out.from.push(t * 3, t * 3 + 1, t * 3 + 2); out.dye.push(t); };
-  const p = new THREE.Vector3(), c = new THREE.Vector3(), many = forms.reduce((k, l) => k + (l.length <= 4 ? 1 : 0), 0) > 40; let turn = 0;
+  const p = new THREE.Vector3(), c = new THREE.Vector3(), many = forms.reduce((k, l) => k + (l.length <= 4 ? 1 : 0), 0) > 40; let turn = 0, nth = 0;
   for (const list of forms) {
     let sum = 0, big = list[0], most = 0; c.set(0, 0, 0); for (const t of list) { const a = area(t * 9); sum += a; if (a > most) { most = a; big = t; } for (let k = 0; k < 9; k += 3) { c.x += P[t * 9 + k] * a; c.y += P[t * 9 + k + 1] * a; c.z += P[t * 9 + k + 2] * a; } }
     if (sum < 1e-9) continue; c.multiplyScalar(1 / (3 * sum));
     let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0; for (const t of list) for (let k = 0; k < 9; k += 3) { const x = P[t * 9 + k] - c.x, y = P[t * 9 + k + 1] - c.y, z = P[t * 9 + k + 2] - c.z; xx += x * x; xy += x * y; xz += x * z; yy += y * y; yz += y * z; zz += z * z; }
     const ax = axes(xx, xy, xz, yy, yz, zz), lo = [9e9, 9e9, 9e9], hi = [-9e9, -9e9, -9e9];
     for (const t of list) for (let k = 0; k < 9; k += 3) { p.set(P[t * 9 + k], P[t * 9 + k + 1], P[t * 9 + k + 2]).sub(c); for (let j = 0; j < 3; j++) { const d = p.dot(ax[j]); if (d < lo[j]) lo[j] = d; if (d > hi[j]) hi[j] = d; } }
-    const long = hi[0] - lo[0], wide = Math.max(hi[1] - lo[1], hi[2] - lo[2]), thin = Math.min(hi[1] - lo[1], hi[2] - lo[2]); if (long < cell || (list.length <= 2 && wide < cell * 2)) continue;
+    const long = hi[0] - lo[0], wide = Math.max(hi[1] - lo[1], hi[2] - lo[2]), thin = Math.min(hi[1] - lo[1], hi[2] - lo[2]);
+    if (heads.some(([at, n]) => list[0] * 3 >= at && list[0] * 3 < at + n)) {     // the head of a flower: a square of its colour, and further off every second one, larger
+      const far = cell > 0.06; if (far && nth++ % 2) continue; const r = long * (far ? 0.62 : 0.42), u = ax[0].clone().multiplyScalar(r), v = ax[1].clone().multiplyScalar(r); if (u.clone().cross(v).y < 0) v.negate();
+      const q = [u.clone().add(v), v.clone().sub(u), u.clone().add(v).negate(), u.clone().sub(v)].map(d => d.add(c).toArray() as P3); for (const t of [[0, 1, 2], [0, 2, 3]]) { for (const k of t) out.pos.push(...q[k]); out.from.push(big * 3, big * 3, big * 3); out.dye.push(big); } continue;
+    }
+    if (long < cell || (list.length <= 2 && wide < cell * 2)) continue;
     // Facets on different sides of a form are often painted differently, so colour goes by the way a face looks, then by place. A corner bends in the wind like the nearest old one.
     const dir = list.map(t => { const n = norm(P, t * 9), l = len(n) || 1; return [n[0] / l, n[1] / l, n[2] / l]; });
     const near = (q: P3) => { let b = big * 3, d = 9e9; for (const t of list) for (let k = 0; k < 3; k++) { const o = t * 9 + k * 3, x = P[o] - q[0], y = P[o + 1] - q[1], z = P[o + 2] - q[2], f = x * x + y * y + z * z; if (f < d) { d = f; b = t * 3 + k; } } return b; };
@@ -49,6 +55,12 @@ function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number,
       list.forEach((t, i) => { const o = t * 9; let far = 0; for (let j = 0; j < 3; j++) far += ((P[o + j] + P[o + 3 + j] + P[o + 6 + j] - a[j] - b[j] - d[j]) / 3) ** 2; const v = (dir[i][0] * n[0] + dir[i][1] * n[1] + dir[i][2] * n[2]) / l - (far / (long * long)) * 2; if (v > top) { top = v; best = t; } });
       for (const v of [a, b, d]) { out.pos.push(...v); out.from.push(near(v)); } out.dye.push(best);
     };
+    if (hearts.some(([at, n]) => list[0] * 3 >= at && list[0] * 3 < at + n)) { // eight faces round the same middle, as far out as the lump goes
+      const grow = cell > 0.1 ? 1.22 : 1.08, m = [0, 0, 0, 0, 0, 0]; for (const t of list) for (let k = 0; k < 9; k += 3) { const x = P[t * 9 + k] - c.x, y = P[t * 9 + k + 1] - c.y, z = P[t * 9 + k + 2] - c.z; m[0] = Math.max(m[0], x); m[1] = Math.max(m[1], -x); m[2] = Math.max(m[2], y); m[3] = Math.max(m[3], -y); m[4] = Math.max(m[4], z); m[5] = Math.max(m[5], -z); }
+      for (let j = 0; j < 6; j++) m[j] *= grow;      // fewer bunches lie over it, so it comes out to meet them
+      const X: P3 = [c.x + m[0], c.y, c.z], x: P3 = [c.x - m[1], c.y, c.z], T: P3 = [c.x, c.y + m[2], c.z], U: P3 = [c.x, c.y - m[3], c.z], Z: P3 = [c.x, c.y, c.z + m[4]], z: P3 = [c.x, c.y, c.z - m[5]]; face(T, Z, X); face(T, X, z); face(T, z, x); face(T, x, Z); face(U, X, Z); face(U, z, X); face(U, x, z); face(U, Z, x); continue;
+    }
+    if (list.length < keep && !marks.some(([at, n]) => list[0] * 3 >= at && list[0] * 3 < at + n)) { list.forEach(copy); continue; }
     if (marks.some(([at, n]) => list[0] * 3 >= at && list[0] * 3 < at + n)) { if (long > cell * least) list.forEach(copy); continue; }
     if (list.length <= 4 && thin < cell) {
       // A blade or a leaf: one triangle does for each side of it, a little broader for what it stands for. Of very many, every second one goes.
@@ -99,14 +111,25 @@ function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number,
   return out;
 }
 
+/** Which bunches and fronds are left at a distance, and how much wider each grows to fill in for the rest. Whole ones only, picked evenly so that the crown keeps its shape. */
+function thinned(g: THREE.BufferGeometry, cell: number): { list: number[]; wide: (at: number) => number } {
+  const { from, runs, blooms } = g.userData.leaves as { from: number; runs: number[]; blooms?: boolean[] }, petals = new Set<number>(), share = cell <= 0.06 ? 0.5 : 0.15, few = runs.length < 14 ? Math.min(1, share * 1.6) : share, list: number[] = []; let at = from, owed = 0.5, petal = 0.5;
+  for (const [j, n] of runs.entries()) {
+    if (blooms?.[j]) { petal += 0.6; if (petal >= 1) { petal -= 1; for (let i = 0; i < n * 6; i++) { list.push(at + i); petals.add(at + i); } } at += n * 6; continue; }     // blossom is small and counts for a lot: most of it stays, at nearly its own size
+    owed += few; if (owed >= 1) { owed -= 1; for (let i = 0; i < n * 6; i++) list.push(at + i); } at += n * 6; } const wide = Math.pow(1 / few, 0.42); return { list, wide: i => (petals.has(i) ? 1.2 : wide) };
+}
 /** A model at one size of detail. `userData.seen` corners come first, those that can ever face the camera; the rest only the lamp sees. */
 export function version(g: THREE.BufferGeometry, cell: number, least = 0): THREE.BufferGeometry {
-  const P = g.attributes.position.array as Float32Array, { forms, id } = formsOf(P), q = plain(P, forms, id, cell, g.userData.marks ?? [], least), n = q.dye.length, up: number[] = [], under: number[] = [], N = new Float32Array(n * 9), pos = new Float32Array(n * 9), nor = new Float32Array(n * 9), src = new Uint32Array(n * 3), dye = new Uint32Array(n * 3);
-  for (let t = 0; t < n; t++) { const m = norm(q.pos, t * 9), l = len(m) || 1; for (let k = 0; k < 9; k++) N[t * 9 + k] = m[k % 3] / l; (m[1] < UNDER * l ? under : up).push(t); }
-  let v = 0; for (const list of [up, under]) for (const t of list) for (let k = 0; k < 3; k++, v++) { for (let j = 0; j < 3; j++) { pos[v * 3 + j] = q.pos[t * 9 + k * 3 + j]; nor[v * 3 + j] = N[t * 9 + j]; } src[v] = q.from[t * 3 + k]; dye[v] = q.dye[t] * 3 + k; }
+  const all = g.attributes.position.array as Float32Array, leaves = g.userData.leaves as { from: number; small: [number, number][]; hearts: [number, number][]; heads?: [number, number][] } | undefined, P = leaves ? all.subarray(0, leaves.from * 3) : all, { forms, id } = formsOf(P), q = plain(P, forms, id, cell, leaves ? leaves.small : g.userData.marks ?? [], leaves ? 99 : least, leaves?.hearts, leaves && cell <= 0.06 ? 60 : 0, leaves?.heads),      // a trunk with a bend in it stays as it is a little longer
+    n = q.dye.length, up: number[] = [], under: number[] = [], N = new Float32Array(n * 9);
+  const L = leaves ? thinned(g, cell) : { list: [] as number[], wide: () => 1 }, m = L.list.length, total = n * 3 + m, pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), src = new Uint32Array(total), dye = new Uint32Array(total);
+  for (let t = 0; t < n; t++) { const f = norm(q.pos, t * 9), l = len(f) || 1; (f[1] < UNDER * l ? under : up).push(t); }
+  if (n) { const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.Float32BufferAttribute(q.pos, 3)); soften(t, 68); N.set(t.attributes.normal.array); }      // still round to the eye, only with fewer corners
+  let v = 0; const lay = (list: number[]) => { for (const t of list) for (let k = 0; k < 3; k++, v++) { for (let j = 0; j < 3; j++) { pos[v * 3 + j] = q.pos[t * 9 + k * 3 + j]; nor[v * 3 + j] = N[t * 9 + k * 3 + j]; } src[v] = q.from[t * 3 + k]; dye[v] = q.dye[t] * 3 + k; } };
+  lay(up); const own = g.attributes.normal.array; for (const i of L.list) { for (let j = 0; j < 3; j++) { pos[v * 3 + j] = all[i * 3 + j]; nor[v * 3 + j] = own[i * 3 + j]; } src[v] = dye[v] = i; v++; } lay(under);
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  for (const k of Object.keys(g.attributes)) { if (k === 'position' || k === 'normal') continue; const A = g.attributes[k] as THREE.BufferAttribute, s = A.itemSize, from = k === 'color' || k === 'aMask' ? dye : src, to = new (A.array.constructor as Float32ArrayConstructor)(n * 3 * s); for (let i = 0; i < n * 3; i++) for (let j = 0; j < s; j++) to[i * s + j] = A.array[from[i] * s + j]; o.setAttribute(k, new THREE.BufferAttribute(to, s, A.normalized)); }
-  o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; o.userData.seen = up.length * 3; return o;
+  for (const k of Object.keys(g.attributes)) { if (k === 'position' || k === 'normal') continue; const A = g.attributes[k] as THREE.BufferAttribute, s = A.itemSize, from = k === 'color' || k === 'aMask' ? dye : src, to = new (A.array.constructor as Float32ArrayConstructor)(total * s); for (let i = 0; i < total; i++) for (let j = 0; j < s; j++) to[i * s + j] = A.array[from[i] * s + j]; if (k === 'aLeaf') for (let i = 0; i < total; i++) { const w = L.wide(src[i]); to[i * 4 + 2] *= w; to[i * 4 + 3] *= w; } o.setAttribute(k, new THREE.BufferAttribute(to, s, A.normalized)); }
+  o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; o.userData.seen = up.length * 3 + m; if (leaves) o.userData.cast = up.length * 3 + Math.ceil(m / 12) * 6; return o;
 }
 
 /* ---- copies are made as they are wanted, a few milliseconds' worth a frame, so that neither opening a zoo nor zooming out has to wait */

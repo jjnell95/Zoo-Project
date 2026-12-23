@@ -5,20 +5,21 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { edgeInfo, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
 import { exposureOn, exposureField } from '../sim/exposure.ts';
-import { PAL } from './kit.ts';
 import { ORDER } from './view-water.ts';
 import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
 import { WATER_DROP, WATER_ID, nearWater, reliefY, ditches } from './view-relief.ts';
 import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, propShape } from './view-objects.ts';
 import { plantSeason, monthFloat } from './view-shade.ts';
+import { leafy } from './models-foliage.ts';
 import type { Brink } from './view-brink.ts';
 import type { AnimalRenderer } from './animals.ts';
 import type { PeopleRenderer } from './people.ts';
 
 type RGB = [number, number, number];
 const rgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-const FLAMINGO = rgb(PAL.flamingo), LAGOON = rgb(PAL.lagoon), CHALK = rgb('#FFFFFF'), CITRON = rgb(PAL.citron), PLUM = rgb(PAL.plum);
+/** Sun yellow for what is picked, leaf green for yes, red for no, white lines, and dark wood under them so that they show on snow and sand alike. */
+const PICKED = rgb('#FFD02E'), YES = rgb('#63D23C'), NO = rgb('#EE3B28'), CHALK = rgb('#FFFFFF'), GOLD = rgb('#F7C531'), BARK = rgb('#2E1B0C'), TEAL = rgb('#1C7F96'), WARN = rgb('#E8432E');
 
 /** Flat strips and patches laid over the ground, collected afresh each time and drawn in one call. */
 class Ink {
@@ -41,7 +42,7 @@ const LIFT = 0.075;                                         // clears a path sla
 export class Marks {
   private readonly ink = new Ink(); private readonly draw: THREE.Mesh; private readonly through: THREE.Mesh;
   private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
-  private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial;
+  private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
   private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
   private overlay: OverlayId = 'none'; private overClock = 9; private fade = 0;
   selected: Ref | null = null;
@@ -50,7 +51,7 @@ export class Marks {
     this.matA = m({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); this.matB = m({ depthTest: false, opacity: 0.28 });
     this.draw = new THREE.Mesh(this.ink.geo, this.matA); this.through = new THREE.Mesh(this.ink.geo, this.matB);
     for (const x of [this.draw, this.through]) { x.frustumCulled = false; x.renderOrder = ORDER.marks; x.visible = false; scene.add(x); }
-    this.good = ghostMaterial(rgb('#1A8F92'), CHALK, 0.8); this.bad = ghostMaterial(rgb('#C4204A'), rgb('#FF9DB2'), 0.88); scene.add(this.ghostRoot);
+    this.good = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72); this.bad = ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86); this.goodPlant = leafy(ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72)); this.badPlant = leafy(ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86)); scene.add(this.ghostRoot);
   }
 
   /* ---- overlays ---- */
@@ -63,7 +64,7 @@ export class Marks {
     if (this.overlay === 'exposure') { exposureField(sim); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, d.exposure[i])); put(i, ramp(COOL_HOT, v), 0.5 + 0.36 * Math.min(1, v * 2.5)); } }
     else if (this.overlay === 'cover') for (let i = 0; i < n; i++) { const v = Math.min(1, d.cover[i]); put(i, ramp(LEAFY, v), 0.25 + 0.6 * v); }
     else if (this.overlay === 'litter') for (let i = 0; i < n; i++) { const v = Math.min(1, w.litter[i] / 160); put(i, ramp(GRUBBY, v), v > 0.02 ? 0.35 + 0.5 * v : 0); }
-    else if (this.overlay === 'scenery') { let top = 4; for (let i = 0; i < n; i++) if (d.scenery[i] > top) top = d.scenery[i]; for (let i = 0; i < n; i++) { const v = d.scenery[i] / top; put(i, v < 0 ? FLAMINGO : ramp(PRETTY, v), v < 0 ? Math.min(0.7, -v * 2) : 0.2 + 0.6 * v); } }
+    else if (this.overlay === 'scenery') { let top = 4; for (let i = 0; i < n; i++) if (d.scenery[i] > top) top = d.scenery[i]; for (let i = 0; i < n; i++) { const v = d.scenery[i] / top; put(i, v < 0 ? WARN : ramp(PRETTY, v), v < 0 ? Math.min(0.7, -v * 2) : 0.2 + 0.6 * v); } }
     else if (this.overlay === 'quality') { const q = new Map(sim.state.exhibits.map(e => [e.id, d.animalsIn(e.id).length ? e.quality / 100 : -1])); for (let i = 0; i < n; i++) { const v = q.get(d.exhibitAt[i]); put(i, v === undefined || v < 0 ? CHALK : ramp(MARKS, v), v === undefined ? 0 : v < 0 ? 0.35 : 0.72); } }
     else for (let i = 0; i < n; i++) put(i, CHALK, 0);
     this.ground.u.uOver.value!.needsUpdate = true;
@@ -107,22 +108,22 @@ export class Marks {
       const a = sim.d.byId.animal(r.id); if (!a) return; const [x, y] = this.brink.at(a, alpha), size = Math.max(0.24, (SPECIES[a.species]?.size ?? 0.6) * 0.55);
       const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank ? groundY(w, x, y) + lerp(a.pz, a.z, alpha) - 0.12 : undefined;
       // Water hides what is in it from the depth test, so marks in a tank lean on the faint see-through pass, turned up.
-      const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, FLAMINGO, see, { up });
+      const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, PICKED, see, { up });
       if (this.overlay === 'exposure') this.flight(sim, r.id, x, y, alpha, line, see);
-    } else if (r.type === 'guest' || r.type === 'staff') { const p = r.type === 'guest' ? sim.d.byId.group(r.id) : sim.d.byId.staff(r.id); if (!p) return; const [x, y] = this.at(p, alpha); this.ring(w, x, y, (r.type === 'guest' ? 0.3 : 0.2) * beat, line, FLAMINGO, 1); }
+    } else if (r.type === 'guest' || r.type === 'staff') { const p = r.type === 'guest' ? sim.d.byId.group(r.id) : sim.d.byId.staff(r.id); if (!p) return; const [x, y] = this.at(p, alpha); this.ring(w, x, y, (r.type === 'guest' ? 0.3 : 0.2) * beat, line, PICKED, 1); }
     else if (r.type === 'building') {
       const b = sim.d.byId.building(r.id); if (!b) return; const D = BUILDINGS[b.def];
-      if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, FLAMINGO, 1); return; }
+      if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, PICKED, 1); return; }
       const [fw, fd] = footprint(D, b.rot), list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((b.y + j) * w.w + b.x + i);
-      this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, FLAMINGO, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, LAGOON, 0.7, { dash: true, fill: 0.08 });
-    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, FLAMINGO, 0.95); }
+      this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, PICKED, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, PICKED, 0.7, { dash: true, fill: 0.08 });
+    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95); }
   }
   /** The heart of the game made visible: how far this animal needs people to stay, and who is not. */
   private flight(sim: Sim, id: number, x: number, y: number, alpha: number, line: number, see: number): void {
     const a = sim.d.byId.animal(id); if (!a) return; const p = exposureOn(sim, a), w = sim.state.world; if (!(p.flight > 0)) return;
-    this.ring(w, x, y, p.flight, line * 1.2, FLAMINGO, 0.95 * see, { dash: true, fill: 0.13 });
+    this.ring(w, x, y, p.flight, line * 1.2, PICKED, 0.95 * see, { dash: true, fill: 0.13 });
     const top = Math.max(1, ...p.sources.map(s => s.amount));
-    for (const s of p.sources.slice(0, 24)) { const g = sim.d.byId.group(s.group); if (!g) continue; const [gx, gy] = this.at(g, alpha), k = s.amount / top; this.strip(w, x, y, gx, gy, line * (0.35 + 0.9 * k), FLAMINGO, (0.35 + 0.6 * k) * see, 0.02); this.ring(w, gx, gy, 0.22, line * 0.8, FLAMINGO, 0.4 + 0.6 * k); }
+    for (const s of p.sources.slice(0, 24)) { const g = sim.d.byId.group(s.group); if (!g) continue; const [gx, gy] = this.at(g, alpha), k = s.amount / top; this.strip(w, x, y, gx, gy, line * (0.35 + 0.9 * k), PICKED, (0.35 + 0.6 * k) * see, 0.02); this.ring(w, gx, gy, 0.22, line * 0.8, PICKED, 0.4 + 0.6 * k); }
   }
 
   /* ---- ghosts ---- */
@@ -137,7 +138,7 @@ export class Marks {
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = facing(g.rot);
     } else if (g.kind === 'prop') {
       const shape = propShape(g.def as PropId, 0, plantSeason(monthFloat(sim.state), sim.state.climate, 0)), n = Math.min(400, g.items.length); if (!n) { this.ghostKey = ''; this.clearGhost(); return; }
-      const cap = 1 << Math.ceil(Math.log2(n)); fresh(`p:${g.def}:${g.ok}:${shape.id}:${cap}`, () => { const m = new THREE.InstancedMesh(own(shape), g.ok ? this.good : this.bad, cap); m.renderOrder = ORDER.ghost; m.frustumCulled = false; return [m]; });
+      const cap = 1 << Math.ceil(Math.log2(n)); fresh(`p:${g.def}:${g.ok}:${shape.id}:${cap}`, () => { const m = new THREE.InstancedMesh(own(shape), g.ok ? this.goodPlant : this.badPlant, cap); m.renderOrder = ORDER.ghost; m.frustumCulled = false; return [m]; });
       const m = root.children[0] as THREE.InstancedMesh, mm = new THREE.Matrix4(), r = this.ground.relief; m.count = n;
       for (let i = 0; i < n; i++) { const p = g.items[i], tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), pond = WATER_ID[w.terrain[ty * w.w + tx]] && g.def === 'water_lily'; m.setMatrixAt(i, mm.makeTranslation(p.x, pond ? groundY(w, p.x, p.y) - WATER_DROP : reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty)), p.y)); } m.instanceMatrix.needsUpdate = true;
     } else if (g.kind === 'edges' && g.barrier) {
@@ -153,22 +154,22 @@ export class Marks {
   private sketch(sim: Sim, g: Ghost, time: number, span: number): void {
     const w = sim.state.world, line = Math.min(0.16, Math.max(0.045, span * 0.0026)), pulse = 0.8 + 0.2 * Math.sin(time * 5);
     if (g.kind === 'tiles') {
-      const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : rgb('#2FA9A8'), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
-      for (const i of all) { const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i); this.patch(w, x, y, b ? FLAMINGO : c, b ? 0.62 : 0.5, 0.03); }
+      const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      for (const i of all) { const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i); this.patch(w, x, y, b ? NO : c, b ? 0.62 : 0.5, 0.03); }
       this.outline(w, has, all, line, CHALK, 0.95);
     } else if (g.kind === 'edges') {
       const bad = new Set(g.bad ?? []), one = g.edges.length === 1;
-      for (const e of g.edges) { const i = edgeInfo(w, e), x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1, b = bad.has(e) || g.barrier === null; this.strip(w, i.x, i.y, x1, y1, line * 2 + 0.36, PLUM, 0.35); this.strip(w, i.x, i.y, x1, y1, line * 0.9 + 0.29, b ? FLAMINGO : CHALK, one ? pulse : 1, 0.004); for (const [px, py] of [[i.x, i.y], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? FLAMINGO : LAGOON); }
-      if (g.barrier === 'moat') for (const e of g.edges) { const [a, b] = edgeTiles(w, e); for (const t of [a, b]) if (t >= 0 && this.ground.relief.exhibitAt[t]) this.patch(w, t % w.w, (t / w.w) | 0, LAGOON, 0.16, 0.1); }
+      for (const e of g.edges) { const i = edgeInfo(w, e), x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1, b = bad.has(e) || g.barrier === null; this.strip(w, i.x, i.y, x1, y1, line * 2 + 0.36, BARK, 0.35); this.strip(w, i.x, i.y, x1, y1, line * 0.9 + 0.29, b ? NO : CHALK, one ? pulse : 1, 0.004); for (const [px, py] of [[i.x, i.y], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? NO : YES); }
+      if (g.barrier === 'moat') for (const e of g.edges) { const [a, b] = edgeTiles(w, e); for (const t of [a, b]) if (t >= 0 && this.ground.relief.exhibitAt[t]) this.patch(w, t % w.w, (t / w.w) | 0, YES, 0.16, 0.1); }
     } else if (g.kind === 'building') {
-      const D = BUILDINGS[g.def], [fw, fd] = footprint(D, g.rot), c = g.ok ? LAGOON : FLAMINGO; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) if (g.x + i < w.w && g.y + j < w.h) this.patch(w, g.x + i, g.y + j, c, 0.4, 0.03);
-      const list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((g.y + j) * w.w + g.x + i); this.outline(w, (x, y) => x >= g.x && y >= g.y && x < g.x + fw && y < g.y + fd, list, line, g.ok ? CHALK : FLAMINGO, 1);
+      const D = BUILDINGS[g.def], [fw, fd] = footprint(D, g.rot), c = g.ok ? YES : NO; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) if (g.x + i < w.w && g.y + j < w.h) this.patch(w, g.x + i, g.y + j, c, 0.4, 0.03);
+      const list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((g.y + j) * w.w + g.x + i); this.outline(w, (x, y) => x >= g.x && y >= g.y && x < g.x + fw && y < g.y + fd, list, line, g.ok ? CHALK : NO, 1);
       // An arrow out of the front door shows which way it faces.
       const a = facing(g.rot), dx = Math.sin(a), dy = Math.cos(a), hw = (g.rot % 2 ? fw : fd) / 2, mx = g.x + fw / 2 + dx * (hw + 0.14), my = g.y + fd / 2 + dy * (hw + 0.14), tip: [number, number] = [mx + dx * 0.34, my + dy * 0.34];
-      for (const s of [-1, 1]) this.strip(w, mx - dy * 0.26 * s, my + dx * 0.26 * s, tip[0], tip[1], line * 1.6, g.ok ? CHALK : FLAMINGO, pulse);
+      for (const s of [-1, 1]) this.strip(w, mx - dy * 0.26 * s, my + dx * 0.26 * s, tip[0], tip[1], line * 1.6, g.ok ? CHALK : NO, pulse);
       if (D.radius && D.radius < 20) this.ring(w, g.x + fw / 2, g.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, c, 0.8, { dash: true, fill: 0.08 });
-    } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : FLAMINGO, 0.9); }
-    else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : FLAMINGO, 1, { fill: 0.25 });
+    } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
+    else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
   }
   private patchDot(w: World, x: number, y: number, r: number, c: RGB): void { const u = this.y(w, x, y) + 0.008; this.ink.quad([[x, u, y - r], [x - r, u, y], [x, u, y + r], [x + r, u, y]], c, 1); }
 
@@ -177,10 +178,10 @@ export class Marks {
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }
     const on = !this.ink.empty; this.draw.visible = this.through.visible = on; if (on) this.ink.end();
   }
-  dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.bad]) m.dispose(); }
+  dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
 }
 
-const COOL_HOT: RGB[] = [LAGOON, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), FLAMINGO], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], GRUBBY: RGB[] = [CITRON, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [FLAMINGO, rgb('#F2A65A'), CITRON, rgb('#7FB069'), LAGOON];
+const COOL_HOT: RGB[] = [TEAL, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), WARN], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], GRUBBY: RGB[] = [GOLD, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [WARN, rgb('#F2A65A'), GOLD, rgb('#7FB069'), TEAL];
 const ramp = (r: RGB[], v: number): RGB => { const k = Math.min(0.9999, Math.max(0, v)) * (r.length - 1), i = Math.floor(k), f = k - i, a = r[i], b = r[i + 1]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)]; };
 
 /** Paper tinted one colour in the shade and another in the light, see-through but with its near faces hiding its far ones. */

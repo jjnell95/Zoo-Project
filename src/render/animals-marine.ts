@@ -12,7 +12,7 @@ const other = (st: Blade[]): Blade[] => st.map(([a, b, t]) => [flip(a), flip(b),
 /** Both halves of anything level: tail flukes, the hammer of a hammerhead. */
 const level = (s: Shape, st: Blade[], top: string | string[], under?: string | string[]) => s.foil(st, UP, top, under).foil(other(st), UP, top, under);
 const smooth = (t: number) => { const u = t < 0 ? 0 : t > 1 ? 1 : t; return u * u * (3 - 2 * u); };
-const afloat = (w: Partial<Swim>, plan: Partial<Plan> = {}): Partial<Plan> => ({ tail: 'still', heave: 0, tilt: 0, look: 0.8, ...plan, swimmer: { axis: 'side', amp: 0.25, stride: 0.9, idle: 0.35, limber: 0.7, ride: null, leap: 0, ...w } });
+const afloat = (w: Partial<Swim>, plan: Partial<Plan> = {}): Partial<Plan> => ({ skin: 'wet', tail: 'still', heave: 0, tilt: 0, look: 0.8, ...plan, swimmer: { axis: 'side', amp: 0.25, stride: 0.9, idle: 0.35, limber: 0.7, ride: null, leap: 0, ...w } });
 /** Turn a pair of joints: up lifts the tip, fore swings it forward, twist drops the leading edge. */
 function wing(j: Joints, name: string, up: number, fore: number, twist: number, up2 = up, fore2 = fore): void {
   const d = j.rig.duos.get(name); if (!d) return; const [r, l] = d;
@@ -28,10 +28,9 @@ const dolphin: RigSpec = {
     pose: (j, c) => { const s = Math.sin(c.phase * TAU + 0.6), t = c.turn * 0.2; wing(j, 'fin', -0.12 - 0.1 * s * c.mv + 0.35 * c.dry - t, -0.12 - 0.25 * c.mv + 0.3 * c.p.wing, 0.12 * s, -0.12 - 0.1 * s * c.mv + 0.35 * c.dry + t); if (c.p.limp > 0) { j.rz[j.at('tail')] += 0.16 * c.p.limp; j.rz[j.at('tail2')] += 0.2 * c.p.limp; } } }),   // resting at the surface the flukes hang
   sitter: c => { c.p.roll = 0.15; c.climb = 0.3; c.phase = 0.7; c.mv = 1; },
   build(b) {
-    const skin = shade(CAPE, FLANK, MILK, 40, 100);
+    const skin: Paint = a => (a < 46 ? CAPE : a < 74 ? '#57707F' : a < 104 ? FLANK : MILK);        // a dark cape that runs out into gray, and a pale belly
     b.part('torso', null, [0, 0, 0], s => {
       s.hull([[-0.62, 0.2, -0.18, 0.135], [-0.25, 0.275, -0.255, 0.21], [0.2, 0.3, -0.28, 0.24], [0.6, 0.275, -0.25, 0.22], [0.86, 0.225, -0.21, 0.185]], skin);
-      s.stamp([[0.86, 0.12], [0.45, 0.13], [0.1, 0.2], [-0.2, 0.06], [-0.62, 0.05], [-0.62, 0.25], [0.86, 0.3]], CAPE, { min: 0.3 });       // the cape dips below the fin
       s.foil([[[0.14, 0.27, 0], [-0.24, 0.24, 0], 0.035], [[-0.04, 0.43, 0], [-0.24, 0.4, 0], 0.022], [[-0.22, 0.56, 0], [-0.28, 0.54, 0], 0.005]], SIDE, '#35495A');
     });
     b.part('head', 'torso', [0.8, 0, 0], s => {
@@ -44,6 +43,35 @@ const dolphin: RigSpec = {
     b.part('tail3', 'tail2', [-1.2, 0, 0], s => level(s, [[[-1.12, 0, 0], [-1.35, 0, 0], 0.028], [[-1.22, 0, 0.18], [-1.43, 0, 0.17], 0.016], [[-1.41, 0, 0.37], [-1.47, 0, 0.36], 0.004]], CAPE, FLANK));
     b.pair('fin', 'torso', [0.5, -0.15, 0.17], s => s.foil([[[0.62, -0.15, 0.16], [0.38, -0.17, 0.16], 0.03], [[0.5, -0.24, 0.33], [0.32, -0.23, 0.32], 0.018], [[0.3, -0.31, 0.46], [0.24, -0.3, 0.44], 0.004]], [0, 1, 0.5], CAPE, FLANK), { chiral: true });
     b.muzzle = [1.43, -0.06];
+  },
+};
+
+/* ---- orca: drawn to the same measure as the dolphin, and stouter in everything. The bull's fin stands as tall as a man ---- */
+const JETTY = '#1B1D24', JETTY_L = '#2C3038', PURE = '#FBFAF5', SADDLE = '#8E97A0';
+const orca: RigSpec = {
+  size: 1.7, len: 2.95, young: 0.38, female: 0.86,
+  plan: afloat({ axis: 'up', amp: 0.27, stride: 0.95, idle: 0.28, limber: 0.75, ride: -0.1, leap: 0.06 }, {
+    pose: (j, c) => { const s = Math.sin(c.phase * TAU + 0.6), t = c.turn * 0.2; wing(j, 'fin', -0.05 - 0.12 * s * c.mv + 0.3 * c.dry - t, -0.1 - 0.2 * c.mv + 0.3 * c.p.wing, 0.14 * s, -0.05 - 0.12 * s * c.mv + 0.3 * c.dry + t); if (c.p.limp > 0) { j.rz[j.at('tail')] += 0.14 * c.p.limp; j.rz[j.at('tail2')] += 0.18 * c.p.limp; } } }),
+  sitter: c => { c.p.roll = 0.12; c.climb = 0.3; c.phase = 0.7; c.mv = 1; },
+  build(b) {
+    const bull = b.v.male && !b.v.young, h = bull ? 1 : 0.55, tag = bull ? 'bull' : b.v.young ? 'calf' : 'cow', W = b.v.young ? '#F3DFC0' : PURE, skin = shade(JETTY_L, JETTY, W, 24, 128), o = { soft: 3 };
+    b.part('torso', null, [0, 0, 0], s => {
+      s.hull([[-0.68, 0.235, -0.215, 0.165], [-0.3, 0.335, -0.32, 0.27], [0.18, 0.37, -0.35, 0.315], [0.6, 0.335, -0.315, 0.29], [0.88, 0.28, -0.265, 0.24]], skin, o);
+      // White runs up the flank behind, and a gray saddle lies under the fin.
+      s.stamp([[-0.68, -0.08], [-0.42, 0.1], [-0.3, 0.13], [-0.26, 0.06], [-0.1, -0.1], [0.08, -0.22], [-0.3, -0.26], [-0.68, -0.2]], W, { min: 0.12 });
+      s.stamp([[-0.12, 0.42], [-0.14, 0.24], [-0.26, 0.13], [-0.36, 0.16], [-0.33, 0.24], [-0.36, 0.4]], SADDLE, { min: 0.08 });
+      s.foil([[[0.17, 0.35, 0], [-0.2, 0.32, 0], 0.045], [[0.05, 0.35 + 0.3 * h, 0], [-0.17, 0.35 + 0.28 * h, 0], 0.03], [[-0.03 - 0.08 * (1 - h), 0.35 + 0.58 * h, 0], [-0.15 - 0.1 * (1 - h), 0.35 + 0.56 * h, 0], 0.017], [[-0.1 - 0.12 * (1 - h), 0.35 + 0.78 * h, 0], [-0.13 - 0.12 * (1 - h), 0.35 + 0.77 * h, 0], 0.004]], SIDE, JETTY);
+    }, { tag });
+    b.part('head', 'torso', [0.82, 0, 0], s => {
+      s.hull([[0.76, 0.27, -0.25, 0.235], [0.88, 0.281, -0.262, 0.241], [1.04, 0.255, -0.23, 0.21], [1.2, 0.195, -0.19, 0.165], [1.32, 0.11, -0.15, 0.115], [1.39, 0.01, -0.12, 0.05]], (a, i) => (a > (i > 1 ? 104 : 116) ? W : a < 24 ? JETTY_L : JETTY), o);
+      s.stamp(blot(0.955, 0.105, 0.085, 9, 0.04, 1.5, 0.62), W, { min: 0.2, lift: 1.4 }).gaze(1.085, 0.018, 0.021, '#5A6068').stamp(stripe([[1.36, -0.045], [1.2, -0.06], [1.06, -0.04]], [0.012, 0.016, 0.004]), '#0E0F13', { lift: 1.6 });
+    }, { tag });
+    b.part('jaw', 'head', [1.1, -0.13, 0], s => s.hull([[1.02, -0.1, -0.235, 0.165], [1.2, -0.085, -0.2, 0.125], [1.35, -0.075, -0.145, 0.06]], a => (a < 30 ? '#D98E86' : W), { seg: 6, flat: true }), { tag });
+    b.part('tail', 'torso', [-0.62, 0, 0], s => s.hull([[-1.02, 0.145, -0.12, 0.085], [-0.82, 0.195, -0.17, 0.125], [-0.68, 0.234, -0.214, 0.164], [-0.55, 0.225, -0.205, 0.155]], skin, o), { tag });
+    b.part('tail2', 'tail', [-0.98, 0, 0], s => s.hull([[-1.32, 0.055, -0.045, 0.04], [-1.15, 0.1, -0.085, 0.058], [-1.02, 0.1445, -0.1195, 0.0845], [-0.92, 0.135, -0.11, 0.078]], shade(JETTY_L, JETTY, W, 24, 150), o), { tag });
+    b.part('tail3', 'tail2', [-1.28, 0, 0], s => level(s, [[[-1.2, 0, 0], [-1.46, 0, 0], 0.034], [[-1.3, 0, 0.24], [-1.54, 0, 0.22], 0.02], [[-1.48, 0, 0.47], [-1.56, 0, 0.45], 0.004]], JETTY, W), { tag });
+    b.pair('fin', 'torso', [0.56, -0.17, 0.22], s => s.foil([[[0.7, -0.17, 0.2], [0.4, -0.2, 0.2], 0.04], [[0.67, -0.27, 0.42], [0.34, -0.28, 0.4], 0.028], [[0.52, -0.32, 0.6], [0.32, -0.32, 0.56], 0.014], [[0.4, -0.34, 0.65], [0.34, -0.34, 0.63], 0.004]], [0, 1, 0.45], JETTY, JETTY_L), { chiral: true, tag });
+    b.muzzle = [1.4, -0.06];
   },
 };
 
@@ -98,6 +126,36 @@ const sea_lion: RigSpec = {
     b.pair('foot', 'tail', [-0.8, 0, 0.045], s => s.foil([[[-0.76, 0, 0.1], [-0.76, 0, 0], 0.028], [[-0.95, 0, 0.145], [-0.96, 0, 0.012], 0.014], [[-1.1, 0, 0.165], [-1.06, 0, 0.05], 0.003]], UP, D), { chiral: true, tag });
     b.pair('fin', 'torso', [0.18, -0.09, 0.14], s => s.foil([[[0.3, -0.08, 0.12], [0.06, -0.11, 0.13], 0.045], [[0.21, -0.12, 0.38], [0.0, -0.13, 0.32], 0.022], [[0.02, -0.16, 0.6], [-0.12, -0.16, 0.5], 0.005]], [0, 1, 0.2], [A, D], D), { chiral: true, tag });
     b.muzzle = [0.98, 0.03];
+  },
+};
+
+/* ---- walrus: a barrel of wrinkles behind two tusks and a mustache ---- */
+const TOFFEE = '#A07860', TOFFEE_D = '#735244', TOFFEE_L = '#C6A088', TUSK = '#F6EEDB';
+const walrus: RigSpec = {
+  size: 0.8, len: 2.05, young: 0.36, female: 0.84,
+  plan: afloat({ axis: 'up', amp: 0.12, stride: 1.5, idle: 0.18, limber: 1.1, ride: -0.05, leap: 0.03 }, { skin: 'hide', look: 1,
+    pose: (j, c) => {
+      const u = c.phase % 1, open = u < 0.35 ? smooth(u / 0.35) : u < 0.62 ? 1 - smooth((u - 0.35) / 0.27) : 0, k = c.mv * (1 - c.p.still) * (1 - c.dry), d = c.dry, N = j.at('neck'), H = j.at('head'), T = j.at('tail'), turn = c.turn * 0.25 * (1 - d), scull = 0.12 * Math.sin(c.t * 1.4 + c.seed * 9) * (1 - k) * (1 - d);
+      const up = k * (0.45 * open - 0.6) + (1 - k) * -0.28 + scull, fore = k * (0.5 * open - 0.85) - 0.3 * (1 - k); wing(j, 'fin', up * (1 - d) - 0.95 * d - turn, fore * (1 - d) - 0.1 * d, 0.45 * open * k + 0.25 * d, up * (1 - d) - 0.95 * d + turn);
+      wing(j, 'foot', 0.1 * Math.sin(c.t * 1.8 + c.seed * 9) * (1 - d) - turn, 0.35 * c.p.limp * (1 - d) - 1.2 * d, 0); j.rz[N] += 0.1 * (1 - k) + 0.24 * d + 0.36 * c.air * (1 - d); j.rz[H] += -0.3 * c.air * (1 - d) - 0.5 * d; j.rz[0] += 0.38 * d; j.oy[0] += 0.2 * d; j.rz[T] += -0.1 * d; } }),
+  sitter: c => { c.dry = 1; },
+  build(b) {
+    const calf = b.v.young, A = calf ? '#7A5F55' : TOFFEE, D = calf ? '#5E4842' : TOFFEE_D, L = calf ? '#907469' : TOFFEE_L, tag = calf ? 'calf' : b.v.male ? 'bull' : 'cow', k = calf ? 0.06 : b.v.male ? 1 : 0.72, skin = shade(D, A, L, 34, 126);
+    b.part('torso', null, [0, 0, 0], s => { s.hull([[-0.52, 0.17, -0.16, 0.175], [-0.25, 0.26, -0.25, 0.265], [0.02, 0.3, -0.305, 0.31], [0.24, 0.29, -0.3, 0.3], [0.43, 0.235, -0.22, 0.23]], skin, { seg: 9 }); for (const [x, y, w] of [[-0.3, 0.02, 0.016], [-0.12, 0.04, 0.018], [0.06, 0.03, 0.018], [0.22, 0.04, 0.02], [0.34, 0.05, 0.02]]) s.stamp(stripe([[x - 0.03, y + 0.2], [x + 0.015, y], [x - 0.02, y - 0.2]], [0, w, 0]), D, { eps: 0.004 }); }, { tag });
+    b.part('neck', 'torso', [0.32, 0.0, 0], s => { s.limb([[0.24, 0.0, 0.27, 0.265], [0.48, 0.03, 0.225, 0.21], [0.66, 0.06, 0.165, 0.158]], skin, { seg: 9, caps: 'none' }); for (const x of [0.42, 0.52, 0.6]) s.stamp(stripe([[x, 0.24], [x + 0.02, 0.05], [x - 0.02, -0.14]], [0, 0.018, 0]), D, { eps: 0.004 }); }, { tag });
+    b.part('head', 'neck', [0.63, 0.06, 0], s => {
+      s.limb([[0.58, 0.07, 0.152, 0.148], [0.72, 0.09, 0.15, 0.142], [0.84, 0.06, 0.118, 0.118], [0.92, 0.035, 0.085, 0.09]], skin, { seg: 9, caps: 'end' });
+      for (const z of [1, -1]) {
+        s.limb([[0.86, 0.02, 0.07, 0.05], [0.935, 0.0, 0.084, 0.068], [0.985, -0.012, 0.05, 0.045]], L, { seg: 8, z: 0.052 * z });       // two cushions of whiskers
+        if (!calf) for (const [y, w] of [[0.02, 0.075], [-0.015, 0.1], [-0.05, 0.085]]) s.lock([0.965, y, (w - 0.02) * z], [0.985, y - 0.075, (w + 0.045) * z], 0.026, [1, 0, z * 0.4], '#F2E6CC');
+        s.tube([[0.93, -0.05, 0.055 * z], [0.95 + 0.01 * k, -0.05 - 0.16 * k, 0.066 * z], [0.925, -0.05 - 0.34 * k, 0.06 * z]], [0.026, 0.023, 0.006], TUSK, 5);
+      }
+      for (const z of [0.02, -0.02]) s.box(0.014, 0.016, 0.014, INK, [0.968, 0.068, z]); s.gaze(0.825, 0.125, 0.0175);
+    }, { tag });
+    b.part('tail', 'torso', [-0.46, 0, 0], s => s.hull([[-0.84, 0.055, -0.055, 0.09], [-0.66, 0.11, -0.105, 0.125], [-0.52, 0.169, -0.159, 0.174], [-0.4, 0.16, -0.15, 0.165]], skin, { seg: 9 }), { tag });
+    b.pair('foot', 'tail', [-0.8, 0, 0.055], s => s.foil([[[-0.76, 0, 0.12], [-0.76, 0, 0], 0.03], [[-0.95, 0, 0.175], [-0.96, 0, 0.015], 0.016], [[-1.08, 0, 0.19], [-1.05, 0, 0.06], 0.004]], UP, D), { chiral: true, tag });
+    b.pair('fin', 'torso', [0.2, -0.14, 0.2], s => s.foil([[[0.33, -0.13, 0.18], [0.06, -0.16, 0.19], 0.055], [[0.27, -0.17, 0.42], [0.04, -0.18, 0.37], 0.03], [[0.12, -0.2, 0.58], [-0.02, -0.2, 0.5], 0.007]], [0, 1, 0.2], [A, D], D), { chiral: true, tag });
+    b.muzzle = [0.99, -0.03];
   },
 };
 
@@ -160,47 +218,58 @@ const sea_turtle: RigSpec = {
 };
 
 /* ------------------------------------------------------------------ sharks: one plan, two heads */
-interface Shark { k: number; girth: number; back: string; side: string; belly: string; tip: string[]; fin: number; hammer: boolean; mark?: (s: Shape, k: number) => void }
+interface Shark { k: number; girth: number; back: string; side: string; belly: string; tip: string[]; fin: number; hammer: boolean; lunate?: boolean; jaws?: boolean; soft?: number; mark?: (s: Shape, k: number) => void }
 function shark(b: RigBuilder, o: Shark): void {
-  const k = o.k, g = o.girth, skin = shade(o.back, o.side, o.belly, 40, 95), hull = (a: Slice[]): Slice[] => a.map(([x, t, u, w]) => [x * k, t * k * g, u * k * g, w * k * g]);
+  const k = o.k, g = o.girth, skin = shade(o.back, o.side, o.belly, 40, 95), hull = (a: Slice[]): Slice[] => a.map(([x, t, u, w]) => [x * k, t * k * g, u * k * g, w * k * g]), O = { soft: o.soft };
   const p = (x: number, y: number, z = 0): V3 => [x * k, y * k, z * k], st = (a: [V3, V3, number][]): Blade[] => a.map(([u, v, t]) => [u, v, t * k]);
   b.part('torso', null, p(0.05, 0), s => {
-    s.hull(hull([[-0.1, 0.06, -0.053, 0.05], [0.06, 0.08, -0.066, 0.066], [0.2, 0.076, -0.07, 0.07], [0.32, 0.058, -0.06, 0.061], ...(o.hammer ? [[0.41, 0.03, -0.034, 0.045], [0.45, 0.014, -0.018, 0.03]] as Slice[] : [[0.42, 0.04, -0.045, 0.05], [0.48, 0.02, -0.026, 0.034], [0.5, 0.004, -0.012, 0.014]] as Slice[])]), skin);
+    s.hull(hull([[-0.1, 0.06, -0.053, 0.05], [0.06, 0.08, -0.066, 0.066], [0.2, 0.076, -0.07, 0.07], [0.32, 0.058, -0.06, 0.061], ...(o.hammer ? [[0.41, 0.03, -0.034, 0.045], [0.45, 0.014, -0.018, 0.03]] as Slice[] : [[0.42, 0.04, -0.045, 0.05], [0.48, 0.02, -0.026, 0.034], [0.5, 0.004, -0.012, 0.014]] as Slice[])]), skin, O);
     s.foil(st([[p(0.14, 0.068 * g), p(-0.005, 0.066 * g), 0.012], [p(0.075, 0.068 * g + 0.055 * o.fin), p(0.0, 0.068 * g + 0.045 * o.fin), 0.007], [p(0.02, 0.068 * g + 0.105 * o.fin), p(-0.018, 0.068 * g + 0.09 * o.fin), 0.002]]), SIDE, [o.side, o.tip[0]]);
     for (let i = 0; i < 4; i++) s.stamp(stripe([[(0.262 + i * 0.017) * k, 0.024 * k * g], [(0.256 + i * 0.017) * k, -0.03 * k * g]], [0.004 * k, 0.0055 * k]), '#4A4746', { eps: 0.004 });
     if (o.hammer) {
       level(s, st([[p(0.475, -0.002), p(0.36, -0.002), 0.024], [p(0.47, -0.002, 0.05), p(0.395, -0.002, 0.05), 0.016], [p(0.452, -0.002, 0.105), p(0.405, -0.002, 0.108), 0.011], [p(0.436, -0.002, 0.118), p(0.408, -0.002, 0.118), 0.006]]), o.side, o.belly);
       s.eye(0.43 * k, -0.001 * k, 0.117 * k, 0.0085 * k);
     } else s.gaze(0.418 * k, 0.004 * k, 0.0095 * k).stamp(stripe([[0.435 * k, -0.027 * k * g], [0.385 * k, -0.036 * k * g]], [0.003 * k, 0.006 * k]), '#5A4B49', { eps: 0.004 });
+    if (o.jaws) {      // an open grin, two rows of white triangles
+      s.stamp([[0.487 * k, -0.014 * k * g], [0.45 * k, -0.02 * k * g], [0.4 * k, -0.034 * k * g], [0.408 * k, -0.046 * k * g], [0.455 * k, -0.036 * k * g], [0.48 * k, -0.026 * k * g]], '#6E2A2C', { eps: 0.005, min: 0.05 });
+      const t: V3[][] = []; for (let i = 0; i < 8; i++) for (const z of [1, -1]) { const x = 0.475 - i * 0.0095, y = -0.0165 - i * 0.0022, w = (0.0275 + i * 0.0032) * z * g; t.push([[(x - 0.004) * k, y * k * g, w * k], [x * k, (y - 0.0085) * k * g, w * k * 1.02], [(x + 0.004) * k, y * k * g, w * k]]); } s.sheet(t, '#FFFFFF');
+    }
     o.mark?.(s, k);
   });
   b.part('tail', 'torso', p(-0.07, 0), s => {
-    s.hull(hull([[-0.255, 0.036, -0.032, 0.031], [-0.16, 0.05, -0.044, 0.042], [-0.1, 0.0598, -0.0528, 0.0498], [-0.05, 0.056, -0.049, 0.046]]), skin);
+    s.hull(hull([[-0.255, 0.036, -0.032, 0.031], [-0.16, 0.05, -0.044, 0.042], [-0.1, 0.0598, -0.0528, 0.0498], [-0.05, 0.056, -0.049, 0.046]]), skin, O);
     level(s, st([[p(-0.12, -0.034 * g, 0.018), p(-0.17, -0.034 * g, 0.018), 0.006], [p(-0.165, -0.046 * g, 0.062), p(-0.19, -0.046 * g, 0.058), 0.002]]), o.side, o.belly);
   });
   b.part('tail2', 'tail', p(-0.24, 0), s => {
-    s.hull(hull([[-0.385, 0.017, -0.014, 0.012], [-0.31, 0.027, -0.023, 0.022], [-0.255, 0.0359, -0.0319, 0.0309], [-0.215, 0.034, -0.03, 0.029]]), skin);
+    s.hull(hull([[-0.385, 0.017, -0.014, 0.012], [-0.31, 0.027, -0.023, 0.022], [-0.255, 0.0359, -0.0319, 0.0309], [-0.215, 0.034, -0.03, 0.029]]), skin, O);
     s.foil(st([[p(-0.26, 0.03 * g), p(-0.31, 0.024 * g), 0.005], [p(-0.3, 0.06 * g), p(-0.325, 0.055 * g), 0.0015]]), SIDE, o.tip[1] ?? o.side).foil(st([[p(-0.27, -0.028 * g), p(-0.315, -0.02 * g), 0.005], [p(-0.308, -0.06 * g), p(-0.33, -0.054 * g), 0.0015]]), SIDE, o.tip[1] ?? o.side);
   });
   // The upper lobe is the longer, and the body runs up into it.
-  b.part('tail3', 'tail2', p(-0.37, 0), s => s.foil(st([[p(-0.35, 0.016), p(-0.392, -0.004), 0.012], [p(-0.415, 0.075), p(-0.44, 0.032), 0.007], [p(-0.49, 0.145), p(-0.5, 0.122), 0.002]]), SIDE, [o.side, o.side]).foil(st([[p(-0.35, -0.012), p(-0.395, 0.0), 0.011], [p(-0.4, -0.05), p(-0.418, -0.03), 0.006], [p(-0.434, -0.09), p(-0.44, -0.075), 0.002]]), SIDE, [o.side, o.tip[2] ?? o.side]));
+  b.part('tail3', 'tail2', p(-0.37, 0), s => o.lunate ? s.foil(st([[p(-0.352, 0.016), p(-0.4, -0.002), 0.013], [p(-0.41, 0.075), p(-0.434, 0.048), 0.008], [p(-0.472, 0.146), p(-0.478, 0.13), 0.002]]), SIDE, o.side).foil(st([[p(-0.352, -0.014), p(-0.4, 0.002), 0.013], [p(-0.405, -0.066), p(-0.428, -0.042), 0.008], [p(-0.458, -0.124), p(-0.464, -0.11), 0.002]]), SIDE, o.side) : s.foil(st([[p(-0.35, 0.016), p(-0.392, -0.004), 0.012], [p(-0.415, 0.075), p(-0.44, 0.032), 0.007], [p(-0.49, 0.145), p(-0.5, 0.122), 0.002]]), SIDE, [o.side, o.side]).foil(st([[p(-0.35, -0.012), p(-0.395, 0.0), 0.011], [p(-0.4, -0.05), p(-0.418, -0.03), 0.006], [p(-0.434, -0.09), p(-0.44, -0.075), 0.002]]), SIDE, [o.side, o.tip[2] ?? o.side]));
   b.pair('fin', 'torso', p(0.2, -0.045 * g, 0.045), s => s.foil(st([[p(0.25, -0.045 * g, 0.04), p(0.155, -0.05 * g, 0.045), 0.012], [p(0.2, -0.06 * g, 0.125), p(0.13, -0.06 * g, 0.12), 0.007], [p(0.15, -0.072 * g, 0.18), p(0.112, -0.072 * g, 0.172), 0.004], [p(0.106, -0.08 * g, 0.222), p(0.094, -0.08 * g, 0.214), 0.0015]]), [0, 1, 0.25], [o.side, o.side, o.tip[3] ?? o.side], [o.belly, o.belly, o.tip[3] ?? o.belly]), { chiral: true });
   b.muzzle = [0.5 * k, -0.02 * k];
 }
 const glide = (dihedral: number) => (j: Joints, c: Cue) => { const s = Math.sin(c.phase * TAU), t = c.turn * 0.22; wing(j, 'fin', dihedral + 0.03 * s - t + 0.3 * c.dry, 0.04 * s, 0.12 * c.climb, dihedral + 0.03 * s + t + 0.3 * c.dry); };
-const BRONZE = '#8E7A5C', BRONZE_D = '#6B5B47';
+const BRONZE = '#93A9B6', BRONZE_D = '#5E7584';
 const reef_shark: RigSpec = {
   size: 0.38, len: 1.5, young: 0.42, female: 1.05,
   plan: afloat({ amp: 0.27, stride: 0.85, idle: 0.5, limber: 1.1 }, { pose: glide(-0.06) }),
   sitter: c => { c.p.roll = 0.2; c.phase = 0.2; c.mv = 1; },
   build: b => shark(b, { k: 1.5, girth: 1.12, back: BRONZE_D, side: BRONZE, belly: '#F2ECDD', tip: [INK, INK, INK, INK], fin: 1, hammer: false,
-    mark: (s, k) => { s.stamp([[-0.1 * k, 0.012 * k], [0.12 * k, 0.018 * k], [0.24 * k, -0.02 * k], [-0.1 * k, -0.02 * k]], '#F2ECDD', { min: 0.3 }); for (const z of [1, -1]) s.face([z > 0 ? [[0.06 * k, 0.138 * k, 0.009 * k], [0.078 * k, 0.128 * k, 0.009 * k], [0.0, 0.118 * k, 0.009 * k], [0.0, 0.128 * k, 0.009 * k]] : [[0.0, 0.128 * k, -0.009 * k], [0.0, 0.118 * k, -0.009 * k], [0.078 * k, 0.128 * k, -0.009 * k], [0.06 * k, 0.138 * k, -0.009 * k]]], '#F2ECDD'); } }),
+    mark: (s, k) => { s.stamp([[-0.095 * k, -0.02 * k], [0.02 * k, 0.012 * k], [0.12 * k, 0.018 * k], [0.24 * k, -0.02 * k]], '#F2ECDD', { min: 0.3 }); for (const z of [1, -1]) s.face([z > 0 ? [[0.06 * k, 0.138 * k, 0.009 * k], [0.078 * k, 0.128 * k, 0.009 * k], [0.0, 0.118 * k, 0.009 * k], [0.0, 0.128 * k, 0.009 * k]] : [[0.0, 0.128 * k, -0.009 * k], [0.0, 0.118 * k, -0.009 * k], [0.078 * k, 0.128 * k, -0.009 * k], [0.06 * k, 0.138 * k, -0.009 * k]]], '#F2ECDD'); } }),
 };
 const hammerhead: RigSpec = {
   size: 0.72, len: 2.9, young: 0.3, female: 1.08,
   plan: afloat({ amp: 0.25, stride: 0.8, idle: 0.45, limber: 1.1 }, { pose: glide(-0.1) }),
   sitter: c => { c.p.roll = 0.55; c.phase = 0.2; c.mv = 1; },
   build: b => shark(b, { k: 2.9, girth: 0.98, back: '#565F5E', side: '#87877A', belly: '#F0EADA', tip: ['#87877A'], fin: 1.55, hammer: true }),
+};
+
+const great_white: RigSpec = {
+  size: 1.2, len: 4.8, young: 0.34, female: 1.08,
+  plan: afloat({ amp: 0.23, stride: 0.8, idle: 0.42, limber: 0.95 }, { pose: glide(-0.12) }),
+  sitter: c => { c.p.roll = 0.25; c.phase = 0.2; c.mv = 1; },
+  build: b => shark(b, { k: 4.8, girth: 1.42, back: '#56646E', side: '#6E7E89', belly: '#F7F5EF', tip: ['#6E7E89'], fin: 1.15, hammer: false, lunate: true, jaws: true, soft: 3 }),
 };
 
 /* ------------------------------------------------------------------ reef manta */
@@ -326,4 +395,4 @@ const elasmosaurus: RigSpec = {
   },
 };
 
-export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin, beluga, sea_lion, sea_otter, sea_turtle, reef_shark, hammerhead, manta_ray, octopus, sunfish, elasmosaurus };
+export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin, orca, beluga, sea_lion, walrus, sea_otter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };

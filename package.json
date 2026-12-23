@@ -1,9 +1,9 @@
 {
-  "name": "modern-menagerie",
+  "name": "zoo-director",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "An original isometric zoo-building sim. Give animals somewhere to hide and guests something to see.",
+  "description": "A zoo building game for the browser, in the spirit of the classic PC park builders. Build exhibits, adopt animals, keep them and your guests happy.",
   "scripts": {
     "build": "node tools/build.mjs",
     "check": "tsc --noEmit -p .",
@@ -14,9 +14,7 @@
     "three": "0.182.0"
   },
   "devDependencies": {
-    "@fontsource-variable/figtree": "5.3.1",
     "@fontsource-variable/signika": "^5.3.1",
-    "@fontsource/josefin-sans": "5.3.1",
     "@fontsource/lilita-one": "^5.3.1",
     "@types/node": "22.20.8",
     "@types/three": "0.182.0",

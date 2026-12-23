@@ -7,6 +7,7 @@ import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
 import { hearTalk } from './guests.ts';
 import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
+import { spend } from './reactions.ts';
 import { clearFallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
 import { settle } from './sim-edit.ts';
@@ -215,14 +216,14 @@ function finish(s: Sim, p: Staff): boolean {
       s.book('feed', -cost * days * (served(s, 'keeper_station', p.x, p.y) ? 0.9 : 1), p.x, p.y);
       return true;
     }
-    case 'clean': if (!e) return false; e.dirt = Math.max(0, e.dirt - 70 - 30 * p.skill); return true;
+    case 'clean': if (!e) return false; compost(s, e, p); e.dirt = Math.max(0, e.dirt - 70 - 30 * p.skill); return true;
     case 'filter': if (!e) return false; e.waterQuality = Math.min(100, e.waterQuality + 20 + 25 * p.skill); return true;
     case 'heal': {
       const a = animalOf(s, p);
       if (!a) return false;
       const was = a.sick;
       a.sick = null; a.treated = st.tick; a.health = Math.min(100, a.health + 28 + 25 * p.skill);
-      if (was) s.say('good', `${p.name} has treated ${a.name}. A day or two of rest should do it.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+      if (was) s.say('good', `${p.name} has treated ${a.name}, who will feel better soon.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
       return true;
     }
     case 'empty': { const b = s.d.byId.building(id); if (!b) return false; b.litterLoad = 0; return true; }
@@ -248,7 +249,7 @@ function mend(s: Sim, p: Staff, edge: number): boolean {
     cost += mendCost(w.barrier[e], w.barrierCond[e]);
     w.barrierCond[e] = 100;
   }
-  if (cost > 0) s.book('upkeep', -cost, p.x, p.y);
+  if (cost > 0) { s.book('upkeep', -cost, p.x, p.y); const e = edgeTiles(w, edge).map(t => (t < 0 ? 0 : s.d.exhibitAt[t])).find(Boolean); if (e) spend(s as SimCore, e, cost); }
   return true;
 }
 /** Put back a section that came down by itself, and any that fell beside it, for what they cost. */
@@ -266,8 +267,15 @@ function rebuild(s: Sim, p: Staff, edge: number): boolean {
   s.book('construction', -cost, at.x, at.y);
   settle(s as SimCore, touched, null);
   const e = edgeTiles(w, edge).map(t => (t < 0 ? undefined : s.d.byId.exhibit(s.d.exhibitAt[t]))).find(Boolean);
-  s.say('good', `${p.name} has put back the ${what}${e ? ` at ${e.name}` : ''}.`, at, e && { type: 'exhibit', id: e.id });
+  if (e) spend(s as SimCore, e.id, cost);
+  s.say('good', `${p.name} has fixed the ${what}${e ? ` at ${e.name}` : ''}.`, at, e && { type: 'exhibit', id: e.id });
   return true;
+}
+/** What a zookeeper carries out of an exhibit is worth a little to a zoo with somewhere to rot it down. */
+function compost(s: Sim, e: Exhibit, p: Staff): void {
+  if (!s.state.buildings.some(b => b.def === 'compost' && b.open)) return;
+  const heads = s.d.animalsIn(e.id), bulk = heads.reduce((n, a) => n + 0.4 + SPECIES[a.species].size, 0);
+  if (bulk > 0) s.book('shops', Math.round((2 + 1.6 * bulk) * e.dirt / 60 * 100) / 100, p.x, p.y);
 }
 function talk(s: Sim, p: Staff): void {
   const st = s.state, id = p.task.id;
@@ -289,11 +297,11 @@ function chase(s: Sim, p: Staff): boolean {
   if (p.role === 'vet' && a.sedated <= now && far < DART) {
     a.sedated = now + 500;
     if (!homeFor(s, a)) {
-      // One piece of news for all of them, and none at all while their own yard is being mended.
+      // One piece of news for all of them, and none at all while their own exhibit is being mended.
       const wet = (o: Animal) => SPECIES[o.species].water === 'aquatic', others = st.animals.filter(o => o !== a && !o.exhibit && wet(o) === wet(a)), lately = (o: Animal) => o.unhoused !== undefined && now - o.unhoused <= 2 * TICKS_PER_MONTH;
       if (!lately(a) && !others.some(lately) && !onTheMend(s, a)) {
         a.unhoused = now;
-        s.say('bad', `${a.name} is asleep on the grounds with no exhibit to go to${others.length ? `, and ${others.length === 1 ? 'there is one more' : `there are ${others.length} more`} out` : ''}. Close a suitable enclosure and ${p.name} will do the rest.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+        s.say('bad', `${a.name} is asleep and has no exhibit to go to${others.length ? `, and ${others.length === 1 ? 'one more animal is' : `${others.length} more animals are`} out` : ''}. Build one and ${p.name} will do the rest.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
       }
       p.done++; drop(s, p); return true;
     }
@@ -363,7 +371,7 @@ function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   a.x = a.px = a.tx = c.x; a.y = a.py = a.ty = c.y;
   a.z = a.pz = a.tz = e.tank ? TANK_DEPTH / 2 : 0;
   a.act = 'idle'; a.actUntil = now + 30;
-  s.say('good', `${p.name} has ${a.name} safe behind the fence in ${e.name}.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+  s.say('good', `${p.name} has brought ${a.name} safely back to ${e.name}.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
   p.done++;
   p.skill = Math.min(1, p.skill + (1 - p.skill) * 0.03);
   drop(s, p, 10);

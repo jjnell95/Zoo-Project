@@ -7,7 +7,7 @@ import { BARRIER_IDS } from '../content/ids.ts';
 import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
-import { Rig } from './view-camera.ts';
+import { HOME_SPAN, Rig } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
@@ -16,7 +16,9 @@ import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
 import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
 import { Marks } from './view-marks.ts';
+import { billing } from './view-stars.ts';
 import { Effects } from './view-effects.ts';
+import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
 import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
@@ -31,7 +33,7 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
-  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
+  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
@@ -41,11 +43,12 @@ export class Stage {
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still;
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
         for (const b of e.added) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.effects.dust(s.x, s.low, s.z, s.w, s.d); } }),
+      sim.on('reaction', e => this.faces.react(e)), sim.on('thought', e => { if (e.tone > 0 && sim.d.byId.group(e.group)?.state === 'view' && Math.random() < 0.3) this.faces.tell(e.group, 'heart'); }),
       sim.on('birth', e => { const a = sim.d.byId.animal(e.animal); if (a) this.effects.confetti(a.x, groundY(w, a.x, a.y) + a.z, a.y); }),
     );
   }
@@ -89,29 +92,30 @@ export class Stage {
     if (ref.type === 'exhibit') { const e = b.exhibit(ref.id); if (!e || !e.tiles.length) return null; let x = 0, y = 0; for (const i of e.tiles) { x += i % w.w; y += (i / w.w) | 0; } x = x / e.tiles.length + 0.5; y = y / e.tiles.length + 0.5; return { x, y: groundY(w, x, y), z: y }; }
     if (ref.type === 'building') { const h = b.building(ref.id); if (!h) return null; const s = buildingSpot(sim, h.def, h.x, h.y, h.rot); return { x: s.x, y: s.y, z: s.z }; }
     const p = ref.type === 'animal' ? b.animal(ref.id) : ref.type === 'guest' ? b.group(ref.id) : b.staff(ref.id); if (!p) return null;
+    const star = 'pz' in p ? this.animals.away(p.id) : null; if (star) return star;
     const [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)]; return { x, y: groundY(w, x, z) + ('pz' in p ? lerp(p.pz, p.z, alpha) : 0), z };
   }
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
-    const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span);
+    const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt); this.houses.tick(sim, dt, running, looks, rig.toEye);
-    this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width * this.dense / rig.span, this.cull); this.herd.gather(this.cull.level); this.people.sync(sim, alpha, this.time, this.cull); this.patches();
+    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain); this.people.sync(sim, alpha, this.time, this.cull); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
-    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.sun.fit(rig, running);
+    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
   }
   dispose(): void {
-    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
 /** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
-export interface Bench { info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
+export interface Bench { gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
 export function createView(canvas: HTMLCanvasElement): View & Bench {
   let gl: THREE.WebGLRenderer; try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
@@ -129,8 +133,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const s = stage!, st = s.sim.state, w = st.world, px = width / s.rig.span; let best: Ref | null = null, near = 1;
     const test = (type: Ref['type'], id: number, x: number, up: number, y: number, body: number) => { v.set(x, up, y).project(s.rig.camera); const reach = Math.max(11, Math.min(26, body * px * 0.5)), k = Math.hypot((v.x - nx) * width, (v.y - ny) * height) / 2 / reach; if (k < near) { near = k; best = { type, id }; } };
     for (const a of st.animals) { const [x, y] = s.brink.at(a, last), z = SPECIES[a.species]?.size ?? 0.6; test('animal', a.id, x, groundY(w, x, y) + lerp(a.pz, a.z, last) + z * 0.3, y, z); }
-    for (const g of st.guests) { const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.2, y, 0.3); }
-    for (const p of st.staff) { const x = lerp(p.px, p.x, last), y = lerp(p.py, p.y, last); test('staff', p.id, x, groundY(w, x, y) + 0.2, y, 0.3); }
+    for (const g of st.guests) { const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
+    for (const p of st.staff) { const x = lerp(p.px, p.x, last), y = lerp(p.py, p.y, last); test('staff', p.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
     return best;
   };
   /** Nearest building or piece of furniture along the beam, and how far off it is. */
@@ -151,7 +155,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     setSim(sim) {
       const old = stage, w = sim.state.world, next = new Stage(sim, still); ghost = null; chase = null;
       next.rig.resize(width, height);
-      if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, Math.min(44, w.w * 0.8));
+      if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
@@ -197,6 +201,6 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
   canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); suit(); });
   fresh();
-  const bench: Omit<Bench, 'info'> = { scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+  const bench: Omit<Bench, 'info'> = { gl, scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
   return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
 }

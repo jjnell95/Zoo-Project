@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bench } from './fixture-animals.ts';
+import type { SpeciesId } from '../src/core/types.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
-import { calmAdvice, cast, exposureField, exposureOn, line, sightings } from '../src/sim/exposure.ts';
+import { calmAdvice, cast, exposureField, exposureOn, flightOf, isShy, line, sightings } from '../src/sim/exposure.ts';
 
 const total = (b: Bench) => exposureOn(b, b.state.animals[0]).total;
-/** One zebra in the middle of a railed yard with a clear run to the south. */
-function scene() {
-  const b = new Bench(), ex = b.yard(10, 10, 8, 8, 'split_rail'), a = spawnAnimal(b, 'zebra', 'f', 14.5, 16.5);
+/** One animal in the middle of a railed exhibit with a clear run to the south. An okapi, because it is shy, unless the test says otherwise. */
+function scene(id: SpeciesId = 'okapi') {
+  const b = new Bench(), ex = b.yard(10, 10, 8, 8, 'split_rail'), a = spawnAnimal(b, id, 'f', 14.5, 16.5);
   a.bold = 0.5; a.habit = 0;
   return { b, ex, a };
 }
 test('exposure falls with distance and is nothing beyond the flight distance', () => {
   const { b } = scene(), g = b.group(14.5, 18.2), seen: number[] = [];
-  for (const y of [18.2, 18.7, 19.2, 21.8]) { g.y = y; seen.push(total(b)); }
+  for (const y of [18.2, 18.7, 19.2, 23.2]) { g.y = y; seen.push(total(b)); }
   assert.ok(seen[0] > seen[1] && seen[1] > seen[2] && seen[2] > 0 && seen[3] === 0, seen.join());
 });
 test('exposure rises with the size of the group and with more groups, and the sources add up', () => {
@@ -51,7 +52,7 @@ test('bold and used-to-it animals feel less', () => {
   a.habit = 1; const old = total(b);
   assert.ok(shy > bold && bold > old);
 });
-test('what visitors see: walls and planting hide, hiding hides more, a deck sees over', () => {
+test('what guests see: walls and planting hide, hiding hides more, a deck sees over', () => {
   const { b, a } = scene(), at = () => { b.state.tick++; return sightings(b, 14.5, 18.4)[0]?.clarity ?? 0; };
   const clear = at();
   assert.ok(clear > 0.85, String(clear));
@@ -79,7 +80,7 @@ test('lines are the same length of the same things whichever way they run, corne
   cast(b, 0.5, 0.5, 39.5, 39.5); assert.ok(line.planting >= 0);
   cast(b, -3, 14, 14.5, 14.5); assert.ok(line.view > 0);
 });
-test('the overlay shows pressure near visitors, remembers them, and does not flicker', () => {
+test('the overlay shows pressure near guests, remembers them, and does not flicker', () => {
   const { b } = scene(), g = b.group(14.5, 18.5), t = 17 * 40 + 14;
   exposureField(b); const now = b.d.exposure[t];
   assert.ok(now > 0.2 && now <= 1);
@@ -89,9 +90,14 @@ test('the overlay shows pressure near visitors, remembers them, and does not fli
   for (let i = 0; i < 40; i++) { b.state.tick += 10; exposureField(b); }
   assert.ok(b.d.exposure[t] < 0.05);
 });
-test('advice names the side and the remedy', () => {
+test('only shy animals ask for privacy, in one line, and ordinary ones hardly mind a crowd', () => {
   const { b, a } = scene();
   b.group(14.5, 18.2); b.group(13.5, 18.2); a.exposure = 60; a.composure = 40;
-  assert.match(calmAdvice(b, a), /south path.*hide box/);
+  assert.match(calmAdvice(b, a), /^The okapi is shy\. Give it some thick plants or a shelter/);
   a.composure = 100; a.exposure = 0; assert.equal(calmAdvice(b, a), '');
+  const z = scene('zebra'), shy = scene();
+  for (const s of [z, shy]) { s.b.group(14.5, 18.2); s.b.group(13.5, 18.2); s.a.exposure = 60; s.a.composure = 40; }
+  assert.equal(calmAdvice(z.b, z.a), ''); assert.ok(flightOf(z.a) < flightOf(shy.a) * 0.5); assert.ok(total(z.b) < total(shy.b) * 0.7);
+  for (const id of ['okapi', 'snow_leopard', 'red_panda', 'giant_anteater', 'gorilla', 'giant_panda'] as const) assert.ok(isShy(id), id);
+  for (const id of ['lion', 'zebra', 'elephant', 'giraffe', 'hippo', 'camel', 'dolphin', 'tyrannosaurus'] as const) assert.ok(!isShy(id), id);
 });

@@ -1,12 +1,13 @@
-// Names, words for young, and ailments. Names are ordinary ones a keeper in 1962 might chalk on a door,
+// Names, words for young, and ailments. Names are ordinary ones a zookeeper might write on a door,
 // or ones that fit where a species comes from. None belongs to a well-known animal, real or drawn.
 import type { Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { SPECIES } from '../content/index.ts';
 import { pick, chance } from '../core/rng.ts';
 
 type Names = { m: string; f: string };
 const HOUSE: Names = {
-  m: 'Amos Arlo Barnaby Bertram Bix Boyd Calvin Chester Clyde Conrad Cornelius Dewey Dexter Edgar Elmer Emmett Ferris Floyd Gilbert Gordon Harlan Hobart Homer Horace Hugo Irving Jasper Lester Linus Lloyd Lowell Luther Merle Milton Morris Murray Nestor Norris Oswald Otis Percy Quincy Ralph Roscoe Rudy Rufus Sherman Stanley Sterling Thaddeus Truman Virgil Wallace Walter Wendell Winston Woodrow',
-  f: 'Adelaide Agnes Alma Beatrice Bernice Blanche Bonnie Cora Delphine Dinah Dolores Doris Dottie Edith Estelle Etta Eunice Fern Flora Florence Geraldine Gladys Goldie Harriet Hattie Hazel Henrietta Hester Ida Imogene Irma Josephine Lenore Loretta Lucille Mabel Mamie Marguerite Marjorie Maude Mavis Mildred Minerva Myrtle Nadine Nettie Odette Opal Pearl Phyllis Prudence Roberta Rosalind Ruby Selma Thelma Trudy Verna Viola Wilhelmina Winifred',
+  m: 'Archie Banjo Barney Benny Biscuit Bruno Buddy Buster Casey Charlie Chip Cody Cooper Dexter Duke Finn Frankie George Gizmo Gus Hank Harley Henry Hugo Jack Jake Jasper Leo Louie Lucky Max Milo Moose Murphy Nacho Ollie Oscar Otis Ozzy Peanut Pepper Pickles Ralph Rocky Rufus Rusty Sam Scout Sonny Spike Teddy Toby Tucker Waffles Walter Wally Ziggy',
+  f: 'Abby Annie Bella Betty Biscuit Bonnie Callie Candy Cleo Clover Coco Cookie Daisy Dixie Dolly Ellie Emma Fern Flora Gigi Ginger Goldie Gracie Hazel Holly Honey Iris Ivy Josie Kiki Lily Lola Lucy Lulu Maggie Maisie Marigold Millie Mimi Molly Nellie Olive Penny Phoebe Pippa Poppy Rosie Ruby Sadie Sally Sophie Stella Tess Tilly Trixie Willow Winnie Zoe',
 };
 const RANGE: Record<string, Names> = {
   africa: { m: 'Abasi Baraka Chege Dakarai Faraji Jabari Kamau Kito Kwame Mosi Neo Obi Rashidi Sefu Simwa Tendai Themba Zuberi', f: 'Abeni Adia Amara Asha Chausiku Dalila Efua Fatima Habiba Imani Kamaria Lulama Makena Neema Nia Panya Sanaa Subira Thandi Zawadi' },
@@ -25,13 +26,13 @@ const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
   zebra: 'africa', giraffe: 'africa', lion: 'africa', elephant: 'africa', white_rhino: 'africa', hippo: 'africa', cheetah: 'africa', ostrich: 'africa', warthog: 'africa', gorilla: 'africa', okapi: 'africa', crocodile: 'africa', penguin: 'africa', giant_tortoise: 'africa',
   lemur: 'madagascar', dodo: 'madagascar', orangutan: 'asia', tiger: 'asia', snow_leopard: 'asia', komodo_dragon: 'asia', peafowl: 'asia', red_panda: 'asia', giant_panda: 'east',
   camel: 'desert', gray_wolf: 'north', brown_bear: 'north', polar_bear: 'north', bison: 'west', moose: 'north', pronghorn: 'west', jaguar: 'south', giant_anteater: 'south', capybara: 'south', flamingo: 'south', megatherium: 'south',
-  kangaroo: 'outback', thylacine: 'outback', mammoth: 'north', smilodon: 'west',
+  kangaroo: 'outback', thylacine: 'outback', gazelle: 'africa', wildebeest: 'africa', gemsbok: 'africa', hyena: 'africa', meerkat: 'africa', mandrill: 'africa', chimpanzee: 'africa', leopard: 'africa', black_panther: 'asia', black_bear: 'west', ibex: 'north', emperor_penguin: 'north', woolly_rhino: 'north', mammoth: 'north', smilodon: 'west',
 };
 const placeOf = (sp: SpeciesDef) => PLACE[sp.id] ?? (sp.group === 'marine' ? 'sea' : 'stone');
 const split = new Map<string, string[]>();
 const words = (t: string) => { let l = split.get(t); if (!l) { l = t.split(' '); split.set(t, l); } return l; };
 
-/** A name nobody in the zoo is using, numbered like a king when the lists run dry. */
+/** A name nobody in the zoo is using, numbered when the lists run dry. */
 export function nameFor(s: Sim, sp: SpeciesDef, sex: 'm' | 'f'): string {
   const taken = new Set(s.state.animals.map(a => a.name)), local = words(RANGE[placeOf(sp)][sex]), house = words(HOUSE[sex]);
   for (let i = 0; i < 12; i++) { const n = pick(s.state, chance(s.state, 0.6) ? local : house); if (!taken.has(n)) return n; }
@@ -45,9 +46,10 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   zebra: 'foal', giraffe: 'calf', lion: 'cub', elephant: 'calf', white_rhino: 'calf', hippo: 'calf', cheetah: 'cub', ostrich: 'chick', warthog: 'piglet', gorilla: 'infant', lemur: 'infant', okapi: 'calf', orangutan: 'infant', tiger: 'cub', red_panda: 'cub', giant_panda: 'cub', snow_leopard: 'cub',
   camel: 'calf', gray_wolf: 'pup', brown_bear: 'cub', bison: 'calf', moose: 'calf', pronghorn: 'fawn', jaguar: 'cub', giant_anteater: 'pup', capybara: 'pup', flamingo: 'chick', kangaroo: 'joey', polar_bear: 'cub', penguin: 'chick', peafowl: 'chick',
   dolphin: 'calf', beluga: 'calf', sea_lion: 'pup', sea_otter: 'pup', reef_shark: 'pup', hammerhead: 'pup', manta_ray: 'pup', mammoth: 'calf', smilodon: 'cub', megatherium: 'calf', thylacine: 'joey', dodo: 'chick', elasmosaurus: 'calf',
+  gazelle: 'fawn', wildebeest: 'calf', gemsbok: 'calf', hyena: 'cub', meerkat: 'pup', black_bear: 'cub', mandrill: 'infant', chimpanzee: 'infant', leopard: 'cub', black_panther: 'cub', ibex: 'kid', emperor_penguin: 'chick', walrus: 'calf', orca: 'calf', great_white: 'pup', woolly_rhino: 'calf',
 };
 export const youngWord = (id: SpeciesId) => YOUNG[id] ?? 'hatchling';
-const EGGS = new Set<SpeciesId>(['ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo']);
+const EGGS = new Set<SpeciesId>(['ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
 export const hatches = (id: SpeciesId) => EGGS.has(id);
 
 const HOOF = ['colic', 'a foot abscess', 'lungworm', 'foot rot'], CAT = ['a head cold', 'a tooth abscess', 'ringworm'], BEAR = ['a tooth abscess', 'a chest cold', 'mange'], DOG = ['mange', 'kennel cough', 'a tooth abscess'], APE = ['a chest cold', 'an ear infection', 'an upset stomach'];
@@ -57,13 +59,25 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
   lion: CAT, cheetah: CAT, tiger: CAT, snow_leopard: CAT, jaguar: CAT, smilodon: CAT, gray_wolf: DOG, thylacine: DOG, brown_bear: BEAR, polar_bear: BEAR, sea_lion: WHALE, sea_otter: WHALE, dolphin: WHALE, beluga: WHALE,
   gorilla: APE, orangutan: APE, lemur: APE, ostrich: BIRD, flamingo: BIRD, penguin: BIRD, peafowl: BIRD, dodo: BIRD, crocodile: REPTILE, komodo_dragon: REPTILE, giant_tortoise: REPTILE, sea_turtle: REPTILE,
   reef_shark: FISH, hammerhead: FISH, manta_ray: FISH, octopus: SOFT, elasmosaurus: REPTILE, sunfish: FISH, red_panda: SMALL, giant_panda: SMALL, giant_anteater: SMALL, capybara: SMALL, kangaroo: SMALL, warthog: SMALL,
+  leopard: CAT, black_panther: CAT, hyena: DOG, black_bear: BEAR, mandrill: APE, chimpanzee: APE, emperor_penguin: BIRD, walrus: WHALE, orca: WHALE, great_white: FISH, meerkat: SMALL,
 };
 export const ailment = (s: Sim, sp: SpeciesDef): string => pick(s.state, AILMENT[sp.id] ?? (sp.group === 'prehistoric' && sp.biome === 'mesozoic' ? GIANT : HOOF));
 
 /** Species names inside a sentence: lower case, but places and genera keep their capitals. The interface uses this too. */
-const PROPER = new Set(['Nile', 'Komodo', 'Aldabra', 'African', 'American', 'Indian', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus']);
+const PROPER = new Set(['Nile', 'Komodo', 'Aldabra', 'African', 'American', 'Indian', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus', 'Spinosaurus', 'Spinosaurs', 'Brachiosaurus', 'Brachiosaurs', "Thomson's", 'Alpine']);
 export const inline = (t: string) => t.split(' ').map(w => (PROPER.has(w) ? w : w.toLowerCase())).join(' ');
 export const oneOf = (sp: SpeciesDef) => inline(sp.name);
 export const manyOf = (sp: SpeciesDef) => inline(sp.plural);
+/** What people call them. Nobody at the fence says "African savanna elephant". Whoever is not here goes by the catalog name. */
+const SPOKEN: Partial<Record<SpeciesId, [string, string]>> = {
+  zebra: ['zebra', 'zebras'], elephant: ['elephant', 'elephants'], white_rhino: ['rhino', 'rhinos'], hippo: ['hippo', 'hippos'], warthog: ['warthog', 'warthogs'], gorilla: ['gorilla', 'gorillas'], lemur: ['lemur', 'lemurs'],
+  orangutan: ['orangutan', 'orangutans'], giant_panda: ['panda', 'pandas'], camel: ['camel', 'camels'], gray_wolf: ['wolf', 'wolves'], bison: ['bison', 'bison'], giant_anteater: ['anteater', 'anteaters'], flamingo: ['flamingo', 'flamingos'], kangaroo: ['kangaroo', 'kangaroos'],
+  crocodile: ['crocodile', 'crocodiles'], giant_tortoise: ['tortoise', 'tortoises'], penguin: ['penguin', 'penguins'], peafowl: ['peacock', 'peacocks'], dolphin: ['dolphin', 'dolphins'], beluga: ['beluga', 'belugas'], sea_lion: ['sea lion', 'sea lions'], sea_turtle: ['sea turtle', 'sea turtles'],
+  reef_shark: ['reef shark', 'reef sharks'], hammerhead: ['hammerhead', 'hammerheads'], manta_ray: ['manta ray', 'manta rays'], octopus: ['octopus', 'octopuses'], sunfish: ['sunfish', 'sunfish'],
+  mammoth: ['mammoth', 'mammoths'], smilodon: ['saber-tooth', 'saber-tooths'], megatherium: ['ground sloth', 'ground sloths'],
+  gazelle: ['gazelle', 'gazelles'], hyena: ['hyena', 'hyenas'], black_bear: ['black bear', 'black bears'], ibex: ['ibex', 'ibex'], great_white: ['great white shark', 'great white sharks'], woolly_rhino: ['woolly rhino', 'woolly rhinos'],
+};
+/** The everyday word for one of them, and for more. */
+export const spoken = (id: SpeciesId): [string, string] => { const own = SPOKEN[id]; if (own) return own; const sp = SPECIES[id]; return [oneOf(sp), manyOf(sp)]; };
 /** "a zebra", "an African savanna elephant", "a unicorn". */
 export const withA = (t: string) => (/^(eu|uni|one)/i.test(t) || !/^[aeiou]/i.test(t) ? 'a ' : 'an ') + t;

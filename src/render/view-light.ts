@@ -16,12 +16,12 @@ export function keyLight(scene: THREE.Object3D, map: number, radius: number): TH
 }
 
 /** What draws a thing into the shadow map. Only depth is kept there, so there is nothing to work out per dot. `bend` may move the corners first, as the thing's own material does. */
-export function shadowOnly(key: string, bend: (vertex: string) => string = v => v, uniforms: Record<string, THREE.IUniform> = {}): THREE.MeshDepthMaterial {
+export function shadowOnly(key: string, bend: (vertex: string) => string = v => v, uniforms: Record<string, THREE.IUniform> = {}, dots = 'void main(){ gl_FragColor = vec4(1.0); }'): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking, colorWrite: false });
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); s.vertexShader = bend(s.vertexShader); s.fragmentShader = 'void main(){ gl_FragColor = vec4(1.0); }'; }; m.customProgramCacheKey = () => 'mm-dark-' + key; return m;
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, uniforms); s.vertexShader = bend(s.vertexShader); s.fragmentShader = dots; }; m.customProgramCacheKey = () => 'mm-dark-' + key; return m;
 }
 /** Tiles the picture may slide before the shadow map is laid out afresh, and frames that may pass before it is drawn again: while things walk about, and when only leaves stir. */
-const DRIFT = 1.2, STALE = { busy: 2, calm: 4 } as const;
+const DRIFT = 1.2, STALE = { busy: 2, calm: 4 } as const, NEAR = 16, AFAR = 36;      // seen from further off nothing gets anywhere in three frames, and past AFAR tiles across not in four
 /** Keeps the shadow map over what is on screen. Its centre moves in whole texels and its size in steps, so edges never crawl, and it is only drawn again when what it holds has had time to move. */
 export class Sun {
   readonly light: THREE.DirectionalLight; private readonly right = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private step = -99; private age = 99; private on = true; private at = { x: 1e9, y: 0 };
@@ -29,7 +29,7 @@ export class Sun {
   fit(r: Rig, busy = true): void {
     const l = this.light, hw = r.span / 2, hh = hw / r.aspect / Math.sin(ELEVATION), need = Math.hypot(hw, hh) * 0.93 + 2.2 + DRIFT, step = Math.ceil(Math.log(need) / Math.log(1.18)), half = 1.18 ** step, cam = l.shadow.camera;
     if (!this.on) { if (l.castShadow && !l.shadow.map) { l.shadow.map = this.plate(); l.shadow.needsUpdate = true; } return; }   // drawn once: shaders that could look at a map must be given one, or nothing they draw appears
-    if (++this.age >= (busy ? STALE.busy : STALE.calm)) l.shadow.needsUpdate = true;
+    if (++this.age >= (busy && r.span < AFAR ? STALE.busy + (r.span < NEAR ? 0 : 1) : STALE.calm)) l.shadow.needsUpdate = true;
     if (step !== this.step || Math.hypot(r.x - this.at.x, r.y - this.at.y) > DRIFT) {
       if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); l.shadow.normalBias = 0.012 + half * 0.0009; l.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
       this.at.x = r.x; this.at.y = r.y; const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * KEY.x + r.datum * KEY.y + r.y * KEY.z;

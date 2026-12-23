@@ -77,8 +77,3 @@ export function scatterAt(tile: Pt, size: 1 | 2, salt: number): Pt | null {
   const q = Math.floor(hash2(tile.y, tile.x, salt + 7) * 4);
   return { x: tile.x + 0.25 + (q % 2) * 0.5, y: tile.y + 0.25 + (q >> 1) * 0.5 };
 }
-/** Room for a second animal beside the first: a pace to the right on the screen if that is still the same yard, else the next side that is. */
-export function matePlace(at: Pt, gap: number, sameYard: (x: number, y: number) => boolean): Pt {
-  for (const [x, y] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) { const p = { x: at.x + x * gap * 0.7, y: at.y + y * gap * 0.7 }; if (sameYard(Math.floor(p.x), Math.floor(p.y))) return p; }
-  return at;
-}

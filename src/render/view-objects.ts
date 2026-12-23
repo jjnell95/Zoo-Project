@@ -9,6 +9,8 @@ import { edgeInfo, edgeTiles, footprint, groundY, vertexLevel } from '../core/gr
 import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
+import type { Dinner } from './models-food.ts';
+import { SPECIES } from '../content/species.ts';
 import { Shade, patch, monthFloat, plantSeason, packState, GLSL_SWAY, GLSL_SWAY_PARS, type Season } from './view-shade.ts';
 import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
@@ -16,6 +18,8 @@ import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
+import { GLSL_LEAF, GLSL_LEAF_FRAG, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
+import { leafBoard } from './view-texture.ts';
 
 /* ------------------------------------------------------------------ materials */
 const INST_V = /* glsl */`
@@ -45,7 +49,7 @@ const SOLID = /* glsl */`
 ${DISSOLVE}
 diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
 float code = floor(vInst.a), house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
-${DUST.replace('SNOWBIAS', '-0.05')}
+${DUST.replace('SNOWBIAS', '-0.24')}
 float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
 if (worn > 0.0) {
   float rn = nz(vec2((vWorld.x + vWorld.z) * 4.0, vWorld.y * 5.0)).x * 0.6 + nz(vec2((vWorld.x - vWorld.z) * 9.0, vWorld.y * 14.0)).y * 0.4;
@@ -58,31 +62,45 @@ if (uWear > 0.0 && house < 0.5) {
 }
 totalEmissiveRadiance += diffuseColor.rgb * min(vGlow, 1.0) * 0.6 * vInst.r;
 `;
-const PLANT = `${DISSOLVE} diffuseColor.rgb *= vInst.rgb; ${DUST.replace('SNOWBIAS', '-0.12')}`;
+// Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
+const UP = /* glsl */`
+#ifdef USE_INSTANCING
+  vUp = mat3(instanceMatrix) * normal;
+#else
+  vUp = normal;
+#endif
+`;
+const PLANT = `${GLSL_LEAF_FRAG}${DISSOLVE} diffuseColor.rgb *= vInst.rgb;
+if (uSnow > 0.03) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
+const PLANT_LIGHT = /* glsl */`
+// Sun comes through leaves: the side away from it is never as dark as a wall would be.
+if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
 
 export class Stuff {
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade) {
-    const base = (cover = true) => new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: cover });
-    this.plant = patch(base(), shade, { key: 'plant', vertexPars: GLSL_SWAY_PARS + INST_V, vertexBegin: GLSL_SWAY + INST_B, fragmentPars: INST_F, color: PLANT });
+    const base = (cover = true) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true }); return cover ? sampled(m) : m; };
+    this.plant = patch(base(), shade, { key: 'plant', uniforms: { uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + 'varying vec3 vUp;', vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + 'varying vec3 vUp;', color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
     this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
       color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
     // Wind also moves the shadow.
-    this.plantDepth = shadowOnly('sway', v => v.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}`), { uTime: shade.u.uTime, uWind: shade.u.uWind });
+    this.plantDepth = shadowOnly('sway', v => v.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}${GLSL_LEAF_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}${GLSL_LEAF}`).replace('#include <project_vertex>', '#include <project_vertex>\nif (aLeaf.z != 0.0) gl_Position.z += 0.16 * abs(projectionMatrix[2][2]);'),
+      { uTime: shade.u.uTime, uWind: shade.u.uWind, uLeaf: { value: leafBoard() } }, 'uniform sampler2D uLeaf; varying vec2 vLeaf; void main(){ if (texture2D(uLeaf, vLeaf).a < 0.4) discard; gl_FragColor = vec4(1.0); }');
   }
   dispose(): void { for (const m of [this.plant, this.solid, this.glass, this.plantDepth, this.solidDepth]) m.dispose(); }
 }
 
 /* ------------------------------------------------------------------ shapes, built once and kept for the session */
 const shapes = new Map<string, THREE.BufferGeometry>(), prints = new Map<string, THREE.BufferGeometry>();
-const print = (g: THREE.BufferGeometry): string => { let h = 2166136261; for (const k of ['position', 'color']) { const a = g.attributes[k].array as Float32Array, b = new Uint32Array(a.buffer, a.byteOffset, a.length); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); } return `${h >>> 0}:${g.attributes.position.count}`; };
+const print = (g: THREE.BufferGeometry): string => { let h = 2166136261; for (const k of ['position', 'color', 'aLeaf']) { if (!g.attributes[k]) continue; const a = g.attributes[k].array as Float32Array, b = new Uint32Array(a.buffer, a.byteOffset, a.length); for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); } return `${h >>> 0}:${g.attributes.position.count}`; };
 const scalar = (g: THREE.BufferGeometry, name: string, f: (x: number, y: number, z: number) => number) => { const p = g.attributes.position, a = new Float32Array(p.count); for (let i = 0; i < a.length; i++) a[i] = f(p.getX(i), p.getY(i), p.getZ(i)); g.setAttribute(name, new THREE.BufferAttribute(a, 1)); return g; };
 /** Only what the shaders read, and always the same set, so every shape fits every batch. */
-const slim = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
+const slim = (g: THREE.BufferGeometry, leaves = false): THREE.BufferGeometry => {
   if (g.index) g = g.toNonIndexed(); if (!g.attributes.normal) g.computeVertexNormals();
   if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.8), 3));
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color' && !(leaves && (k === 'aLeaf' || k === 'aSpine'))) g.deleteAttribute(k);
+  if (leaves) { for (const [k, n] of [['aLeaf', 4], ['aSpine', 3]] as const) if (!g.attributes[k]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * n), n)); return g; }
   g.computeBoundingBox(); g.computeBoundingSphere(); return g;
 };
 const VARIANTS = { tree: 3, shrub: 2, grass: 2, aquatic: 2, rock: 3, garden: 2 } as const;
@@ -90,7 +108,7 @@ export const variantOf = (p: { id: number; def: PropId }) => Math.floor(hash2(p.
 /** A plant for one season. Seasons that look alike share one shape, which keeps draw calls down. */
 export function propShape(id: PropId, variant: number, season: Season): THREE.BufferGeometry {
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
-  const g = slim(propModel(id, variant, season)), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
+  const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
   if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
   const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? 1.6 : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
@@ -107,6 +125,8 @@ export function buildingShape(id: BuildingId) {
   const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body)!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin) };
   buildingParts.set(id, p); return p;
 }
+/** What is on the menu, by who lives there. */
+const dinnerFor = (sim: Sim, exhibit: number): Dinner => { const a = sim.d.animalsIn(exhibit)[0], d = a && SPECIES[a.species].diet; return d === 'carnivore' ? 'meat' : d === 'piscivore' || d === 'filter' ? 'fish' : 'greens'; };
 /** A trestle across the door of anything that is shut. */
 const trestle = () => { const k = new Kit(); for (const x of [-0.17, 0.17]) { k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, 0.045], r: [-0.35, 0, 0] }); k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, -0.045], r: [0.35, 0, 0] }); } for (let i = 0; i < 6; i++) k.box(0.075, 0.07, 0.03, i % 2 ? '#FFFFFF' : '#F2476A', { p: [-0.1875 + i * 0.075, 0.2, 0] }); return k.build(); };
 const block = () => { const k = new Kit(); k.box(1, 1, 1, '#A9A294', { p: [0, -0.5, 0] }); return k.build(); };
@@ -132,7 +152,7 @@ export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0,
   // Local z is the edge direction turned a quarter clockwise seen from above: south of an east-running edge.
   return out.set(dx, -dz * lean, -dz, (x0 + x1) / 2, (b - a) * s, 1 - Math.abs(lean) * 0.5, 0, (a + b) / 2, dz, dx * lean, dx, (y0 + y1) / 2, 0, 0, 0, 1);
 }
-/** Moats show their wall to the animals. Everything else shows its face to the visitors. */
+/** Moats show their wall to the animals. Everything else shows its face to the guests. */
 export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId): boolean {
   const [a, b] = edgeTiles(sim.state.world, e), ex = ground.relief.exhibitAt, horizontal = edgeInfo(sim.state.world, e).horizontal;
   if (id === 'moat') { const [n, s] = moatSides(ground.relief, e); return horizontal ? n && !s : s && !n; }
@@ -171,7 +191,7 @@ export class Plants {
       this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
       const d = PROPS[p.def]; if (!d) continue;
       const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), s: Planted = { p, slot: { pool: null, i: -1 }, variant, season, lag, x: p.x, y: this.seat(sim, p), z: p.y, tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
-      const v = 0.93 + hash2(p.id, 1, 5) * 0.14, warm = (hash2(p.id, 2, 5) - 0.5) * 0.09;
+      const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
       this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), packState(100, 1)); this.all.set(p.id, s);
     }
     for (const [id, s] of this.all) if (this.marks.get(id) !== this.stamp) { s.slot.pool!.remove(s.slot); this.all.delete(id); this.marks.delete(id); }
@@ -254,7 +274,7 @@ export class Barriers {
 interface House { b: Building; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; spot: ReturnType<typeof buildingSpot>; rot: Rot }
 export class Houses {
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private version = -1;
-  private readonly piles = new Map<number, { i: number; at: number }>(); private clock = 1;
+  private readonly piles = new Map<number, { i: number; at: number; what: Dinner }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
     this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth }); this.glass = new Batch(scene, stuff.glass, { cast: false, order: ORDER.glass });
@@ -315,10 +335,10 @@ export class Houses {
   private feed(sim: Sim): void {
     const w = sim.state.world, live = new Set<number>();
     for (const e of sim.state.exhibits) {
-      if (e.food < 0.5 || e.foodAt < 0 || e.tank) continue; live.add(e.id); const had = this.piles.get(e.id); if (had && had.at === e.foodAt) continue;
+      if (e.food < 0.5 || e.foodAt < 0 || e.tank) continue; live.add(e.id); const had = this.piles.get(e.id), what = dinnerFor(sim, e.id); if (had && had.at === e.foodAt && had.what === what) continue;
       const x = (e.foodAt % w.w) + 0.5, y = ((e.foodAt / w.w) | 0) + 0.5; mA.compose(v1.set(x, this.ground.relief.exhibitAt.length ? groundY(w, x, y) : 0, y), q.setFromAxisAngle(Y, e.id), v2.setScalar(1));
-      if (had) { this.solid.move(had.i, mA); had.at = e.foodAt; }
-      else { const i = this.solid.add(this.solid.shape('food', () => solidShape('food', () => itemModel('food_pile'))!), mA); this.solid.look(i, 1, 1, 1, 20 + packState(100, 1)); this.piles.set(e.id, { i, at: e.foodAt }); }
+      if (had && had.what === what) { this.solid.move(had.i, mA); had.at = e.foodAt; }
+      else { if (had) this.solid.remove(had.i); const i = this.solid.add(this.solid.shape('food:' + what, () => solidShape('food:' + what, () => itemModel(what))!), mA); this.solid.look(i, 1, 1, 1, 20 + packState(100, 1)); this.piles.set(e.id, { i, at: e.foodAt, what }); }
     }
     for (const [id, p] of this.piles) if (!live.has(id)) { this.solid.remove(p.i); this.piles.delete(id); }
   }

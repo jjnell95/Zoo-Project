@@ -4,7 +4,9 @@ import { clamp } from '../core/grid.ts';
 
 export const ELEVATION = Math.asin(1 / Math.sqrt(3));      // 35.26 degrees
 const TAN = Math.tan(ELEVATION), COS = Math.cos(ELEVATION), SIN = Math.sin(ELEVATION);
-export const MIN_SPAN = 8, MAX_SPAN = 70;
+export const MIN_SPAN = 7, MAX_SPAN = 70;
+/** Where a zoo opens: an exhibit of ten by ten takes up half the picture, and a lion side on is some 55 pixels long on a screen 1280 wide. */
+export const HOME_SPAN = 22;
 const DIST = 160, SPIN = 0.42;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
@@ -13,9 +15,9 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export class Rig {
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 420);
   readonly right = new THREE.Vector3(); readonly up = new THREE.Vector3(); readonly toEye = new THREE.Vector3();
-  x = 0; y = 0; span = 26; rot = 0; yaw = 0;
+  x = 0; y = 0; span = HOME_SPAN; rot = 0; yaw = 0;
   width = 1; height = 1; still = false;                    // still: no easing, for people who ask for less motion
-  private goalSpan = 26; private anchor: { nx: number; ny: number; x: number; y: number } | null = null;
+  private goalSpan = HOME_SPAN; private anchor: { nx: number; ny: number; x: number; y: number } | null = null;
   private spin: { from: number; to: number; t: number } | null = null;
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
   private chase: { x: number; y: number } | null = null;

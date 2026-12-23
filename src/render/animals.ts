@@ -22,15 +22,17 @@
 import * as THREE from 'three';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
-import { angDiff, groundY, inside, lerp } from '../core/grid.ts';
+import { drawnSize } from '../core/bodies.ts';
+import { angDiff, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BUILDINGS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { ageYears } from '../sim/animals.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { modelMaterial } from './kit.ts';
 import type { Blobs } from './view-blobs.ts';
 import type { Culler } from './view-batch.ts';
-import { Rig, animate, hurry, newPose, settle, strideOf, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
+import { Splashes } from './animals-splash.ts';
+import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
 
 /* ---- rigs, shared by every renderer and portrait ---- */
@@ -41,15 +43,20 @@ const specOf = (s: SpeciesId): RigSpec => RIGS[s] ?? (SPECIES[s]?.group === 'mar
 export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   let e = entries.get(s); if (!e) entries.set(s, e = { spec: specOf(s), geometry: new Map(), rigs: [] });
   const k = (male ? 1 : 0) + (young ? 2 : 0);
-  const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len; for (const g of rig.geo) g.userData.scale = scale; return rig;
+  const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len; for (const g of rig.geo) { g.userData.scale = scale; g.userData.coat = COAT[rig.plan.skin]; } return rig;
 }
-/** Body length in tiles as drawn. True size down to 0.5, then compressed so the smallest still read at game zoom. */
+/** Has this drawing been made already? */
+const drawnYet = (s: SpeciesId, male: boolean, young: boolean): boolean => !!entries.get(s)?.rigs[(male ? 1 : 0) + (young ? 2 : 0)];
+/** Milliseconds a frame may spend on drawing kinds of animal nobody has seen yet. The rest come a frame or two later, so that opening a zoo does not hang. */
+const PATIENCE = 14;
+/** What the herd's shader makes of a skin (view-herd.ts). */
+const COAT = { hair: 255, hide: 168, wet: 84 } as const;
+/** Body length in tiles as drawn. The sim keeps to the same measure (core/bodies.ts). */
 export function drawnLength(s: SpeciesId): number {
-  const v = SPECIES[s]?.size ?? specOf(s).size;
-  return 1.68 * v ** 0.548;
+  return drawnSize(SPECIES[s]?.size ?? specOf(s).size);
 }
-/** How much larger an animal is drawn when a tile is only `dots` device pixels: small ones would be lost from further off. Order of size is kept, and close to nothing changes. */
-export const fromAfar = (length: number, dots: number, swims = false): number => { const want = Math.min(1.7, (swims ? 50 : 45) / dots); return length >= want ? 1 : Math.min(1.7, (want / length) ** 0.5); };
+/** How much larger an animal is drawn when a tile is only `dots` pixels wide on the page: they are the stars, and small ones would be lost from further off. Order of size is kept, and close to nothing changes. */
+export const fromAfar = (length: number, dots: number): number => { const want = Math.min(1.7, 88 / dots - 0.1); return length >= want ? 1 : Math.min(1.7, (want / length) ** 0.5); };
 /** Size against a grown male. */
 const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.young ?? 0.45; return (b + (1 - b) * grown) * (male ? 1 : 1 + ((spec.female ?? 1) - 1) * grown); };
 
@@ -111,28 +118,33 @@ function writeMatrix(out: Float32Array | number[], o: number, J: Joints, i: numb
   }
   out[o + 3] = 0; out[o + 7] = 0; out[o + 11] = 0; out[o + 15] = 1;
 }
+/** A star of the show and the pool it does it in (view-stars.ts): the middle of the building, how it is turned, the height of the water, the ring the simulation has it swim in its own tank, and the one it is drawn on. */
+export interface Turn { x: number; z: number; turn: number; water: number; cx: number; cy: number; ring: { x: number; z: number; rx: number; rz: number } }
 const waterAt = (w: World, x: number, y: number) => inside(w, Math.floor(x), Math.floor(y)) && !!TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(y) * w.w + Math.floor(x)]]]?.water;
-const newCue = (seed: number, male: boolean): Cue => ({ act: 'idle', t: 0, dt: Infinity, seed, style: seed, phase: seed, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, look: 0, grown: 1, male, slope: 0, bank: 0, droop: 0, p: newPose() });
+const newCue = (seed: number, male: boolean): Cue => ({ act: 'idle', t: 0, dt: Infinity, seed, style: seed, phase: seed, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, over: 0, leaps: 0, spin: 0, look: 0, grown: 1, male, slope: 0, bank: 0, droop: 0, p: newPose() });
 
 export class AnimalRenderer {
   private mat = modelMaterial();
   private batches = new Map<string, Batch>();
-  private actors = new Map<number, Actor>();
-  private stills = new Map<string, THREE.BufferGeometry>();
+  private actors = new Map<number, Actor>(); 
+  /** Who is on in the stadium just now. The view keeps it. */
+  readonly cast = new Map<number, Turn>();
+  private stills = new Map<string, THREE.BufferGeometry>(); private splashes: Splashes;
   private frame = 0; private dots = 100; private lastTick = -1; private lastAlpha = -1;
   private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
   /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
   age: (sim: Sim, a: Animal) => number = ageYears;
-  constructor(public scene: THREE.Scene) {}
+  constructor(public scene: THREE.Scene) { this.splashes = new Splashes(scene); }
 
   /** `dots` is device pixels per tile. `cull` spares the joints of whoever is out of the picture. */
   sync(sim: Sim, alpha: number, time: number, dt: number, dots = 100, cull: Pick<Culler, 'sees'> | null = null): void {
     this.dots = dots;
     const st = sim.state, w = st.world, held = st.tick === this.lastTick && alpha === this.lastAlpha;  // paused: hold the stride, keep breathing
     this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
-    for (const a of st.animals) {
+    let spent = 0; for (const a of st.animals) {
       let k = this.actors.get(a.id);
       const grown = Math.min(1, Math.max(0, this.age(sim, a) / (SPECIES[a.species]?.maturity || 1))), young = grown < 0.6;
+      if (cull && !k && !drawnYet(a.species, a.sex === 'm', young)) { if (spent > PATIENCE) continue; const t = performance.now(); rigOf(a.species, a.sex === 'm', young); spent += performance.now() - t; }
       if (!k || k.a.species !== a.species) this.actors.set(a.id, k = this.join(a, grown, young));
       else if (k.rig.variant.young !== young) { k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
@@ -143,19 +155,19 @@ export class AnimalRenderer {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
-      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink;
-      k.ground = L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
+      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
+      k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
       const J = animate(k.rig, c);
       setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
-      const lit = L.swimmer ? 1 - c.dry : 0, tr = k.tone[0] * (1 + 0.75 * lit) * k.apart, tg = k.tone[1] * (1 + 0.32 * lit) * k.apart, tb = k.tone[2] * (1 + 0.28 * lit) * k.apart;      // tank water takes the red out of everything: put some back
+      const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, tr = k.tone[0] * (1 + 0.75 * lit) * k.apart, tg = k.tone[1] * (1 + 0.32 * lit) * k.apart, tb = k.tone[2] * (1 + 0.28 * lit) * k.apart;      // tank water takes the red out of everything: put some back
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
     }
     if (this.actors.size > st.animals.length) for (const id of this.actors.keys()) if (this.actors.get(id)!.seen !== this.frame) this.actors.delete(id);
-    for (const b of this.batches.values()) b.flush();
+    for (const b of this.batches.values()) b.flush(); this.splashes.step(held ? 0 : dt);
   }
 
   /** The dark patch each animal stands on: deeper where its coat is close to the colour of the ground, fainter the higher it floats, and none under one that is afloat in a pond. */
@@ -179,17 +191,27 @@ export class AnimalRenderer {
   /** Place, pace and mood for this frame. */
   private move(k: Actor, a: Animal, sim: Sim, w: World, alpha: number, time: number, dt: number, held: boolean, grown: number): void {
     const c = k.cue, r = k.rig, jump = Math.abs(a.x - a.px) + Math.abs(a.y - a.py) > 2;
-    const x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), y = jump ? a.z : lerp(a.pz, a.z, alpha);
+    let x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), head = a.heading; const y = jump ? a.z : lerp(a.pz, a.z, alpha), star = this.cast.get(a.id);
+    if (star) {      // the same round, in the pool in front of the seats
+      const t = Math.atan2(z - star.cy, x - star.cx), c0 = Math.cos(star.turn), s0 = Math.sin(star.turn), { ring } = star, lx = ring.x + Math.cos(t) * ring.rx, lz = ring.z + Math.sin(t) * ring.rz, dx = -Math.sin(t) * ring.rx, dz = Math.cos(t) * ring.rz;
+      x = star.x + lx * c0 + lz * s0; z = star.z - lx * s0 + lz * c0; head = Math.atan2(-dx * s0 + dz * c0, dx * c0 + dz * s0);
+    }
+    let snug = 1; const roof = !star && !r.plan.swimmer && sim.d?.buildingAt ? sim.d.buildingAt[Math.floor(z) * w.w + Math.floor(x)] : 0, home = roof ? sim.d.byId.building(roof) : undefined, H = home && BUILDINGS[home.def];
+    if (home && H && (H.shelter === 'great' || H.shelter === 'heated')) {      // indoors: drawn in to the middle, and no longer than the room, so that no ear comes through a wall. The further in, the more so
+      const [fw, fd] = footprint(H, home.rot), f = Math.min(1, Math.max(0, Math.min(x - home.x, home.x + fw - x, z - home.y, home.y + fd - z) / 0.6)), c1 = Math.abs(Math.cos(a.heading)), s1 = Math.abs(Math.sin(a.heading));
+      x += (home.x + fw / 2 - x) * 0.7 * f; z += (home.y + fd / 2 - z) * 0.7 * f; snug = 1 - f * (1 - Math.min(1, 0.74 * Math.min(fw / Math.max(c1, 1e-3), fd / Math.max(s1, 1e-3)) / drawnLength(a.species)));
+    }
+    const top = star ? star.water : groundY(w, x, z) + TANK_DEPTH;
     const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.act;
-    const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots, r.plan.swimmer !== null);
-    const turn = angDiff(k.heading, a.heading), old = k.heading;
+    const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots); k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
+    const turn = angDiff(k.heading, head), old = k.heading;
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
     const S = r.plan.swimmer, snap = c.dt === Infinity;
     if (!held && !carried) {
       const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
-      c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += (Math.max(act === 'run' || (act === 'play' && going) ? 1 : 0, S || !going ? 0 : hurry(r, c.speed)) - c.run) * (1 - Math.exp(-dt * 5));
+      c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += (Math.max(act === 'run' || (act === 'play' && going) || act === 'show' ? 1 : 0, S || !going ? 0 : hurry(r, c.speed)) - c.run) * (1 - Math.exp(-dt * 5));
       if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(gone / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
@@ -209,11 +231,18 @@ export class AnimalRenderer {
     if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
       const u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
       c.dry += ((sim.d && !sim.d.byId.exhibit(a.exhibit)?.tank ? 1 : 0) - c.dry) * ease;
-      k.sink = lerp(-c.air * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
-    } else k.sink += (want - k.sink) * ease;
+      const long = r.spec.len * k.scale, high = Math.max(0, (y - TANK_DEPTH) / (0.22 * long)), out = Math.min(1, high), was = c.over; c.over = out * out * (3 - 2 * out);
+      if (out > 0.02 && was < 0.02) { c.leaps++; this.splashes.burst(x, top, z, long * 0.55); } else if (out < 0.02 && was > 0.02) this.splashes.burst(x, top, z, long);
+      if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
+      k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
+    } else { if (wet && k.sink < 0.02 && !snap && c.speed > 0.2) this.splashes.burst(x, groundY(w, x, z) - POND_SURFACE, z, Math.min(1.2, r.spec.len * k.scale) * (act === 'play' || act === 'run' ? 0.9 : 0.5)); k.sink += (want - k.sink) * ease; }
     settle(r, c);
   }
 
+  /** Where an animal is drawn when that is not where it is: the stars of a show, in the stadium. */
+  away(id: number): { x: number; y: number; z: number } | null { const k = this.cast.has(id) ? this.actors.get(id) : undefined; return k ? { x: k.x, y: k.floor, z: k.z } : null; }
+  /** The top of an animal's head as it is drawn now, for whatever is shown over it. Null when it is out of the picture. */
+  topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null; const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }
   /** Nearest animal along a ray in world space. Generous with small animals. */
   pick(ray: THREE.Ray): { id: number; distance: number } | null {
     let best: { id: number; distance: number } | null = null;
@@ -233,8 +262,8 @@ export class AnimalRenderer {
   portraitModel(s: SpeciesId, sex: 'm' | 'f' = 'm', young = false): THREE.Object3D {
     const id = `${s}|${sex}|${young}`; let g = this.stills.get(id);
     if (!g) {
-      const rig = rigOf(s, sex === 'm', young), c = newCue(0.25, sex === 'm'); c.grown = young ? 0.15 : 1; c.p.nyaw = 0.22; c.p.hyaw = 0.2; c.p.still = 1; rig.spec.sitter?.(c);
-      if (rig.plan.walk !== 'hop' && rig.legs.length) { c.mv = 0.5; c.phase = 0.2; c.speed = rig.legH * 0.8; }
+      const rig = rigOf(s, sex === 'm', young), c = newCue(0.25, sex === 'm'); c.grown = young ? 0.15 : 1; c.p.nyaw = 0.22; c.p.hyaw = 0.2; c.p.still = 1;
+      if (rig.plan.walk !== 'hop' && rig.legs.length) { c.mv = 0.5; c.phase = 0.2; c.speed = rig.legH * 0.8; } rig.spec.sitter?.(c);
       const J = animate(rig, c), scale = (drawnLength(s) / rig.spec.len) * build(rig.spec, c.grown, c.male), parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4();
       setRoot(0, 0, 0, 0, 0, 0, scale);
       rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); parts.push(q.clone().applyMatrix4(m)); } });
@@ -246,6 +275,6 @@ export class AnimalRenderer {
   }
   dispose(): void {
     for (const b of this.batches.values()) b.drop(); for (const g of this.stills.values()) g.dispose();
-    this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose();
+    this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose();
   }
 }

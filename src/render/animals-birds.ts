@@ -1,4 +1,4 @@
-// Ostrich, flamingo, penguin and peafowl. Drawn in metres. The joint halfway down a bird's leg is its ankle, so it points back.
+// Ostrich, flamingo, two penguins and peafowl. Drawn in metres. The joint halfway down a bird's leg is its ankle, so it points back.
 import type { SpeciesId } from '../core/types.ts';
 import type { Plan, RigSpec } from './animals-motion.ts';
 import { bands, shade, type Paint, type RigBuilder, type Shape, type V2, type V3 } from './animals-rig.ts';
@@ -80,6 +80,30 @@ const penguin: RigSpec = {
   },
 };
 
+/* ---- emperor penguin: twice the height, a gray-blue back, and gold at the ear ---- */
+const DUSK = '#4E5966', DUSK_D = '#23242C', GOLD = '#F2B63C', GOLD_L = '#F9E3A0';
+const emperor_penguin: RigSpec = {
+  size: 0.28, len: 1.14, young: 0.36, female: 0.96,
+  plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, headDown: -0.2, neckMax: 1.6, shy: 0.1, tail: 'still', heave: 0,
+    pose: (j, c) => { for (const w of j.rig.wings) { const s = j.rig.parts[w].side; j.rx[w] = -s * (0.05 + 0.18 * c.mv + (c.act === 'swim' ? 0.5 + 0.55 * Math.sin(c.t * 5 + c.seed * 9) : 0) + c.p.wing * 0.7 + 0.03 * Math.sin(c.t * 1.1 + c.seed * 20)); } } },
+  build(b) {
+    const chick = b.v.young, K = chick ? '#A9AEB2' : DUSK, E = chick ? '#989DA2' : DUSK_D, W = chick ? '#C7CACB' : SHIRT, tag = chick ? 'down' : '';
+    b.part('torso', null, [-0.03, 0.56, 0], s => {
+      s.limb([[0.045, 1.0, 0.085, 0.095], [0.035, 0.9, 0.13, 0.145, 0.12], [0.03, 0.8, 0.165, 0.18, 0.145], [0.035, 0.6, 0.212, 0.215, 0.165], [0.03, 0.36, 0.215, 0.222, 0.175], [-0.01, 0.17, 0.155, 0.18, 0.15], [-0.03, 0.09, 0.08, 0.11, 0.1]], (a, i) => (a > 92 ? K : !chick && a > 78 && i < 5 ? E : !chick && i === 0 ? GOLD_L : W), { seg: 10, soft: 4 });
+    }, { tag });
+    b.part('neck', 'torso', [0.04, 0.95, 0], s => s.limb([[0.04, 0.92, 0.108, 0.115], [0.045, 1.05, 0.078, 0.082]], (a) => (a > 88 ? E : chick ? W : GOLD_L), { seg: 8, caps: 'none', soft: 4 }), { tag });
+    b.part('head', 'neck', [0.045, 1.05, 0], s => {
+      s.limb([[-0.035, 1.085, 0.055, 0.058], [0.035, 1.095, 0.085, 0.082], [0.105, 1.085, 0.06, 0.056], [0.14, 1.075, 0.034, 0.03], [0.205, 1.045, 0.017, 0.016], [0.232, 1.026, 0.006, 0.006]], (a, i) => (chick ? (i > 2 ? '#2F3036' : i > 0 && a > 40 ? '#F4F2EC' : E) : i > 2 && a > 100 ? '#E8806A' : E), { seg: 8, soft: 4 });
+      if (!chick) for (const z of [1, -1]) s.stamp([[0.045, 1.115], [0.075, 1.085], [0.06, 1.035], [0.02, 1.01], [-0.03, 1.015], [-0.035, 1.06], [0, 1.1]], GOLD, { eps: 0.004, side: z as 1 | -1 });
+      s.gaze(0.098, 1.1, 0.012, chick ? INK : '#7A5A3A');
+    }, { tag });
+    b.pair('wing', 'torso', [0.02, 0.84, 0.17], s => s.plate([[0.05, 0.03], [0.06, -0.12], [0.02, -0.34], [-0.04, -0.4], [-0.075, -0.22], [-0.05, 0.02]], [0.02, 0.84, 0.185], [1, 0, 0], [0, 0.985, -0.13], K, { back: chick ? K : W, thick: 0.02, round: true }), { chiral: true, tag });
+    b.part('tail', 'torso', [-0.1, 0.16, 0], s => s.limb([[-0.09, 0.18, 0.05, 0.05], [-0.2, 0.05, 0.016, 0.035]], K, { seg: 5 }), { tag });
+    b.leg('hind', { hip: [-0.015, 0.2, 0.085], knee: [0.005, 0.1, 0.085], sole: [-0.01, 0, 0.085], bend: -1, upper: s => s.limb([[-0.015, 0.22, 0.055], [0.005, 0.09, 0.036]], W, { z: 0.085, seg: 6 }), lower: s => { s.limb([[0.005, 0.11, 0.036], [-0.01, 0.022, 0.032]], E, { z: 0.085, seg: 5 }).plate([[-0.05, -0.022], [0.085, -0.052], [0.07, -0.014], [0.105, 0], [0.07, 0.02], [0.085, 0.055], [-0.05, 0.022]], [-0.01, 0.01, 0.085], [1, 0, 0], [0, 0, -1], '#2B2A30', { thick: 0.02 }); }, tag });
+    b.muzzle = [0.235, 1.02];
+  },
+};
+
 /* ---- Indian peafowl ---- */
 const ROYAL = '#1F5FA8', TEAL = '#1D7F6F', BRONZE = '#6B6236', LEAF = '#4C7A3F';
 const FEATHERS: [number, number][] = [];                       // length and angle of each eyed feather in the open fan
@@ -121,4 +145,4 @@ function fan(s: Shape, at: (r: number, a: number, y: number) => V3, R: number, h
   s.sheet(f, top); s.sheet(u, under);
 }
 
-export const BIRDS: Partial<Record<SpeciesId, RigSpec>> = { ostrich, flamingo, penguin, peafowl };
+export const BIRDS: Partial<Record<SpeciesId, RigSpec>> = { ostrich, flamingo, penguin, emperor_penguin, peafowl };

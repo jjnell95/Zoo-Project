@@ -2,15 +2,16 @@
 // something to do with the hands, and a seat for anyone who has earned one. From further off, and for shadows, everybody is a
 // single small figure instead (people-figure.ts).
 import * as THREE from 'three';
-import type { Sim, StaffRole, Staff, GuestGroup, Building } from '../core/types.ts';
+import type { Sim, StaffRole, Staff, GuestGroup, GuestMember, Building } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, type PartId } from './people-parts.ts';
-import { JOINT, TOOL, CAMERA, balloonFor, foodFor, souvenirFor, handbagFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
-import { DECK_Y, TIERS } from './models-venues.ts';
+import { JOINT, TOOL, CAMERA, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
+import { DECK_Y } from './models-venues.ts';
+import { INDOORS, SEATS, type Spot } from './models-seats.ts';
 import { SEAT } from './models-works.ts';
 import { Figures, tailor } from './people-figure.ts';
 import { Crowd } from './people-crowd.ts';
@@ -23,21 +24,8 @@ import { PATH_RISE } from './view-relief.ts';
 
 /* ------------------------------------------------------------------ who is where */
 interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; heading: number; phase: number; amp: number; duty: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
-const TRAIL = 14, STEP = 0.07;
-interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number }
-interface Spot { x: number; y: number; z: number; heading: number; sit: boolean }
-
-/** Seats in the talk theater, worked out from the same numbers that draw the tiers. Local coordinates. */
-const BLEACHERS: Spot[] = TIERS.span.flatMap((span, i) => {
-  const r = TIERS.r0 + i * TIERS.step + 0.1, n = Math.floor((span * 2 * r) / 0.2), out: Spot[] = [];
-  for (let j = 0; j < n; j++) { const a = -span + ((j + 0.5) / n) * span * 2, x = Math.sin(a) * r, z = TIERS.cz - Math.cos(a) * r; if (Math.abs(a) > span / 9 + 0.05 && Math.abs(x) < 1.88 && z > -1.36) out.push({ x, y: 0.034 + (i + 1) * TIERS.rise, z, heading: Math.atan2(TIERS.cz - z, -x), sit: true }); }
-  return out;
-});
-const STOOLS: Spot[] = [-1.05, -0.32, 1.08].flatMap(t => [0, 1, 2].map(i => { const a = i * 2.1 + t; return { x: t + Math.cos(a) * 0.17, y: 0.125, z: 0.76 + Math.sin(a) * 0.17, heading: a + Math.PI, sit: true }; }));
-const DECKING: Spot[] = Array.from({ length: 16 }, (_, i) => { const a = (i / 16) * Math.PI * 2; return { x: Math.cos(a) * 1.17, y: 0.115, z: Math.sin(a) * 1.17, heading: a - Math.PI / 2, sit: false }; });
-const SEATING: Partial<Record<Building['def'], Spot[]>> = { amphitheater: BLEACHERS, cafeteria: STOOLS, carousel: DECKING };
-/** Rooms with a roof and four walls: people inside are simply inside. */
-const INDOORS: ReadonlySet<Building['def']> = new Set(['restroom', 'gift_shop', 'cafeteria', 'first_aid']);
+const TRAIL = 14, STEP = 0.09, NONE: readonly Piece[] = [];
+interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number; pram: boolean }
 
 const smooth = (t: number) => t * t * (3 - 2 * t), near = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 /** How people dressed this morning. */
@@ -81,13 +69,13 @@ export class PeopleRenderer {
     if (p && p.size === g.members.length) return p;
     if (p) this.leave(p);
     const weather = weatherAt(sim, g.arrived), kids: number[] = [], grown: number[] = []; g.members.forEach((m, i) => (m.kind === 'child' ? kids : grown).push(i));
-    const lift = kids.length > 0 && g.members.some(m => m.kind === 'adult') && hash2(g.id, 21) < 0.3;
-    p = { stamp: 0, weather, size: g.members.length, carry: '', heading: g.heading, still: 1, place: '', slots: [], trail: new Float32Array(TRAIL * 2), seen: -1, bodies: g.members.map((m, i) => this.newBody((g.id * 8 + i) | 0, guestOutfit(m, g.id, weather))), rider: lift ? kids[0] : -1, mount: lift ? g.members.findIndex(m => m.kind === 'adult') : -1, lane: (hash2(g.id, 22) - 0.5) * 0.1 };
+    const luck = hash2(g.id, 21), small = kids.length > 0 && g.members.some(m => m.kind === 'adult'), lift = small && luck < 0.44, pram = lift && luck < 0.2;      // one child in five rides in a stroller, one in four on somebody's shoulders
+    p = { stamp: 0, weather, size: g.members.length, carry: '', heading: g.heading, still: 1, place: '', slots: [], trail: new Float32Array(TRAIL * 2), seen: -1, bodies: g.members.map((m, i) => this.newBody((g.id * 8 + i) | 0, guestOutfit(m, g.id, weather))), rider: lift ? kids[0] : -1, mount: lift ? g.members.findIndex(m => m.kind === 'adult') : -1, lane: (hash2(g.id, 22) - 0.5) * 0.08, pram };
     // Two abreast on the move. In front of an exhibit: grown-ups in a row, children ahead of them.
-    const afoot = [...grown, ...kids].filter(i => i !== p!.rider), J = (i: number, s: number) => (hash2(g.id * 8 + i, s) - 0.5) * 0.04;
-    afoot.forEach((i, k) => { const b = p!.bodies[i], row = k >> 1, alone = k === afoot.length - 1 && k % 2 === 0; b.walkBack = row * 0.17 - 0.03 + J(i, 23); b.walkSide = (alone ? (row ? 0.03 : 0) : (k % 2 ? 1 : -1) * 0.072) + J(i, 24); });
+    const afoot = [...grown, ...kids].filter(i => i !== p!.rider), J = (i: number, s: number) => (hash2(g.id * 8 + i, s) - 0.5) * 0.05;
+    afoot.forEach((i, k) => { const b = p!.bodies[i], row = k >> 1, alone = k === afoot.length - 1 && k % 2 === 0; b.walkBack = row * 0.25 - 0.03 + J(i, 23); b.walkSide = (alone ? (row ? 0.04 : 0) : (k % 2 ? 1 : -1) * 0.106) + J(i, 24); });
     const line = (who: number[], fwd: number, gap: number) => who.forEach((i, k) => { const b = p!.bodies[i]; b.standFwd = fwd + J(i, 25); b.standSide = (k - (who.length - 1) / 2) * gap + J(i, 26); });
-    const front = kids.filter(i => i !== p!.rider); line(grown, front.length ? -0.055 : 0, grown.length > 3 ? 0.125 : 0.145); line(front, 0.085, 0.13);
+    const front = kids.filter(i => i !== p!.rider); line(grown, front.length ? -0.08 : 0, grown.length > 3 ? 0.18 : 0.21); line(front, 0.12, 0.17);
     if (p.rider >= 0) { const r = p.bodies[p.rider], m = p.bodies[p.mount]; r.walkBack = m.walkBack; r.walkSide = m.walkSide; r.standFwd = m.standFwd; r.standSide = m.standSide; }
     this.parties.set(g.id, p); return p;
   }
@@ -100,6 +88,7 @@ export class PeopleRenderer {
       if (g.carry === 'balloon' && i === first) b.extra.push(balloonFor(g.id));
       else if (g.carry === 'food' && (i !== p.mount)) b.extra.push(foodFor(g.members[i].look | 0));
       else if (g.carry === 'souvenir' && i === (p.mount === 0 ? Math.min(1, p.size - 1) : 0)) b.extra.push(souvenirFor(g.id));
+      if (p.pram && i === p.mount) { b.extra = [strollerFor(p.bodies[p.rider].outfit, g.id)]; return; }
       if (b.outfit.bag && g.carry !== 'food') b.extra.push(handbagFor(g.members[i].look | 0));
     });
   }
@@ -133,10 +122,10 @@ export class PeopleRenderer {
 
     // Under a roof, on a deck, in a seat.
     let house: Building | undefined, seats: Spot[] | undefined, mode: 'open' | 'bench' | 'seat' | 'deck' | 'floor' = 'open', hidden = false;
-    if (g.state === 'rest' && g.goal.type === 'building') { const b = sim.d.byId.building(g.goal.id); if (b?.def === 'bench') { house = b; mode = 'bench'; } }
+    if (g.state === 'rest' && g.goal.type === 'building') { const b = sim.d.byId.building(g.goal.id); if (b?.def === 'bench') { house = b; mode = 'bench'; } else if (b && SEATS[b.def]) { house = b; seats = SEATS[b.def]; mode = 'seat'; } }
     else if (g.state === 'use' || g.state === 'view') {
       const id = sim.d.buildingAt[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)], b = id ? sim.d.byId.building(id) : undefined;
-      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATING[b.def]; mode = seats ? 'seat' : b.def === 'overlook_deck' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
+      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : b.def === 'overlook_deck' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
     }
     const place = house ? `${mode}:${house.id}` : 'open', changed = place !== p.place;
     if (changed) {
@@ -156,12 +145,12 @@ export class PeopleRenderer {
         let lx = 0, ly = 0, lz = 0, lh = 0;
         if (mode === 'bench') {
           const m = Math.min(3, n); seated = i < 3; lh = Math.PI / 2;
-          if (seated) { lx = (i - (m - 1) / 2) * 0.215; ly = SEAT.y + 0.026; lz = -0.045; } else { lx = i % 2 ? 0.5 : -0.5; lz = 0.1; }
+          if (seated) { lx = (i - (m - 1) / 2) * 0.262; ly = SEAT.y + 0.04; lz = SEAT.z - 0.01; } else { lx = i % 2 ? 0.52 : -0.52; lz = 0.12; }
         } else if (mode === 'seat') {
-          const s = seats![p.slots[i] ?? -1]; if (!s) continue; ({ x: lx, y: ly, z: lz, heading: lh, sit: seated } = s); if (seated) ly += 0.026;
+          const s = seats![p.slots[i] ?? -1]; if (!s) continue; ({ x: lx, y: ly, z: lz, heading: lh, sit: seated } = s); if (seated) ly += 0.036;
           if (house.def === 'carousel') { const c = Math.cos(this.spin), v = Math.sin(this.spin), ox = lx; lx = c * ox + v * lz; lz = -v * ox + c * lz; lh -= this.spin; }
         } else {
-          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.17; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.17, deck ? 0.36 : D.d / 2 - 0.17); ly = deck ? DECK_Y : 0.036; lh = p.heading + a;
+          const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : 0.036; lh = p.heading + a;
         }
         tx = spot.x + ca * lx + sa * lz; tz = spot.z - sa * lx + ca * lz; ty = spot.y + ly; face = lh - a;
         if (mode === 'bench' && !seated) ty = this.level(sim, tx, tz);
@@ -172,21 +161,21 @@ export class PeopleRenderer {
       const nx = tx + b.ex, ny = ty + b.ey, nz = tz + b.ez, v = dt > 0 && !b.fresh ? Math.min(24, Math.sqrt((nx - b.x) ** 2 + (nz - b.z) ** 2) / dt) : 0;
       b.y = b.fresh ? ny : b.y + (ny - b.y) * near(16, dt); b.x = nx; b.z = nz; b.fresh = false;
       b.heading += angDiff(b.heading, face) * near(8, dt);
-      if (hidden) continue;
+      if (hidden || (riding && p.pram)) continue;      // whoever is in the stroller is drawn with it
       this.stride(b, seated || riding ? 0 : v, dt);
       if (this.far) {
-        const m = p.bodies[p.mount], top = riding ? (BODY.hip + BODY.shoulder + 0.022) * m.outfit.size - BODY.hip * b.outfit.size : 0; if (riding) { b.x = m.x; b.z = m.z; b.y = m.y; b.heading = m.heading; }
+        if (riding && p.pram) continue; const m = p.bodies[p.mount], top = riding ? (BODY.hip + BODY.shoulder + 0.022) * m.outfit.size - BODY.hip * b.outfit.size : 0; if (riding) { b.x = m.x; b.z = m.z; b.y = m.y; b.heading = m.heading; }
         this.figure(b, b.y + top, seated ? 1.5 : riding ? 1.2 : 0, g.state === 'flee' ? 2.4 : 0); this.mark(b.x, b.y + top, b.z, BODY.top * b.outfit.size, g.id); continue;
       }
       rest(); if (b.amp > 0.01) walk(b.phase, b.amp, b.duty);
       const o = b.outfit; let y0 = b.y, tool: Piece | null = null;
       if (riding) {
-        const m = p.bodies[p.mount], mo = m.outfit; b.x = m.x - Math.cos(m.heading) * 0.012; b.z = m.z - Math.sin(m.heading) * 0.012; b.heading = m.heading; b.y = m.y; y0 = m.y + (BODY.hip + BODY.shoulder + 0.022) * mo.size - BODY.hip * o.size;
+        const m = p.bodies[p.mount], mo = m.outfit; b.x = m.x - Math.cos(m.heading) * 0.02; b.z = m.z - Math.sin(m.heading) * 0.02; b.heading = m.heading; b.y = m.y; y0 = m.y + (BODY.hip + BODY.shoulder + 0.022) * mo.size - BODY.hip * o.size;
         P.legL = P.legR = 1.2; P.kneeL = P.kneeR = 1.05; P.spread = 0.16; P.skirt = 0.6; const wave = g.state === 'view' && hash2(b.key, Math.floor(time / 3)) < 0.4; reach(P.L, 1, 1.05, 0, 0.35, true); reach(P.R, 1, wave ? 2.5 + Math.sin(time * 9) * 0.25 : 1.05, wave ? 0.2 : 0, wave ? 0 : -0.35, !wave); P.look = Math.sin(time * 0.6 + b.phase) * 0.3;
       } else if (seated) { sit(); P.look = Math.sin(time * 0.45 + b.key) * 0.5; P.nod = -0.06; }
       else tool = this.linger(g, p, b, i, time);
-      this.hold(b, time);
-      this.crowd!.add(o, b.x, y0, b.z, b.heading, b.extra, tool); this.shadow(b, y0); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
+      const extra = seated && p.pram && i === p.mount ? NONE : b.extra; this.hold(b, time, extra);
+      this.crowd!.add(o, b.x, y0, b.z, b.heading, extra, tool); this.shadow(b, y0); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
     }
   }
 
@@ -201,22 +190,27 @@ export class PeopleRenderer {
     const calm = 1 - clamp(b.amp * 4, 0, 1), k = b.key, child = g.members[i].kind === 'child';
     if (g.state === 'flee') { reach(P.L, 1, 2.5 + Math.sin(time * 11 + k) * 0.3, 0.35, 0, false); reach(P.R, 1, 2.5 + Math.cos(time * 12 + k) * 0.3, 0.35, 0, false); P.lean = 0.16; return null; }
     P.look = Math.sin(time * 0.5 + b.phase * 3 + k) * 0.32 * calm; P.lean += Math.sin(time * 0.8 + k) * 0.015 * calm;
-    if (i === p.mount) { reach(P.L, 1, 0.95, -0.05, 0.25, true); reach(P.R, 1, 0.95, -0.05, -0.25, true); return null; }
-    if (calm < 0.5) return null;
-    if (g.state !== 'view') { if (hash2(k, 28) < 0.3) { reach(P.L, calm, -0.25, 0.5, -1.1, true); } return null; }   // hand on hip
-    // Turns of four and a half seconds, eased in and out: point it out, take the picture, jump up and down.
-    const t = time / 4.5 + hash2(k, 29), turn = Math.floor(t), f = t - turn, w = smooth(clamp(Math.min(f, 1 - f) * 7, 0, 1)) * calm, roll = hash2(k, turn, 30), free = !b.extra.some(e => e.joint === JOINT.handR);
+    if (i === p.mount) { if (p.pram) { reach(P.L, 1, 0.42, -0.04, 0, true); reach(P.R, 1, 0.42, -0.04, 0, true); P.lean += 0.05; } else { reach(P.L, 1, 0.95, -0.05, 0.25, true); reach(P.R, 1, 0.95, -0.05, -0.25, true); } return null; }
+    const free = !b.extra.some(e => e.joint === JOINT.handR);
+    if (calm < 0.5) { if (child && g.thoughtTone > 0 && hash2(k, Math.floor(time / 2), 35) < 0.3) { P.drop -= Math.abs(Math.sin(time * 9)) * 0.03; if (free) reach(P.R, 1, 2.3, 0.4, 0, false); } return null; }      // a skip and a hop on a good day
+    // Turns of four and a half seconds, eased in and out: point it out, take the picture, wave, cheer, jump up and down.
+    const t = time / 4.5 + hash2(k, 29), turn = Math.floor(t), f = t - turn, w = smooth(clamp(Math.min(f, 1 - f) * 7, 0, 1)) * calm, roll = hash2(k, turn, 30), glad = g.thoughtTone > 0;
+    if (g.state !== 'view') { if (hash2(k, 28) < 0.25) reach(P.L, calm, -0.25, 0.5, -1.1, true); else if (free && roll < 0.12) { reach(P.R, w, 2.5 + Math.sin(time * 8) * 0.28, 0.25, 0, false); P.look *= 1 - w; } return null; }   // hand on hip, or a wave to somebody
     if (free && roll < 0.24) { reach(P.R, w, 1.62 + Math.sin(time * 2.2) * 0.05, -0.1, 0, false); P.look *= 1 - w; P.lean += 0.05 * w; }
     else if (free && b.outfit.camera && roll < 0.6) { reach(P.R, w, 1.72, 0, 0.5, true); reach(P.L, w, 1.72, 0, -0.5, true); P.look *= 1 - w; P.nod = 0; return w > 0.6 ? CAMERA : null; }
-    else if (child && g.thoughtTone >= 0 && roll > 0.55) { P.drop = -Math.abs(Math.sin(time * 7)) * 0.055 * w; reach(P.L, w, 1.9, 0.5, 0, false); if (free) reach(P.R, w, 1.9, 0.5, 0, false); }
-    else if (!child && roll > 0.8) { reach(P.L, w, 0.55, 0, 0.7, true); if (free) reach(P.R, w, 0.55, 0, -0.7, true); }        // arms folded
+    else if (child && g.thoughtTone >= 0 && roll > 0.5) { P.drop = -Math.abs(Math.sin(time * 7)) * 0.075 * w; reach(P.L, w, 1.9, 0.5, 0, false); if (free) reach(P.R, w, 1.9, 0.5, 0, false); }
+    else if (!child && glad && roll > 0.8) { const up = 2.55 + Math.sin(time * 9 + k) * 0.22; P.drop = -Math.abs(Math.sin(time * 6)) * 0.03 * w; reach(P.L, w, up, 0.35, 0, false); if (free) reach(P.R, w, up, 0.35, 0, false); }      // hooray
+    else if (free && roll > 0.68 && roll < 0.8) { reach(P.R, w, 2.5 + Math.sin(time * 8) * 0.28, 0.25, 0, false); P.look *= 1 - w; }
+    else if (!child && roll > 0.9) { reach(P.L, w, 0.55, 0, 0.7, true); if (free) reach(P.R, w, 0.55, 0, -0.7, true); }        // arms folded
     return null;
   }
   /** Arms adjust to whatever is in the hand. */
-  private hold(b: Body, time: number): void {
-    for (const e of b.extra) {
+  private hold(b: Body, time: number, extra: readonly Piece[] = b.extra): void {
+    for (const e of extra) {
       if (e.part === 'balloon') { reach(P.R, 1, 0.85, 0.1, 0, false); P.tipR = b.amp * 0.5 + Math.sin(time * 1.3 + b.key) * 0.09; }
-      else if (e.part === 'food') { const bite = hash2(b.key, Math.floor(time / 2.4), 33) < 0.35 ? smooth(clamp(Math.sin((time / 2.4 % 1) * Math.PI) * 1.6, 0, 1)) : 0; reach(P.R, 1, 0.45 + bite * 0.95, 0, 0.25 + bite * 0.35, true); }
+      else if (e.part === 'food' || e.part === 'cup') { const bite = hash2(b.key, Math.floor(time / 2.4), 33) < 0.35 ? smooth(clamp(Math.sin((time / 2.4 % 1) * Math.PI) * 1.6, 0, 1)) : 0; reach(P.R, 1, 0.45 + bite * 0.95, 0, 0.25 + bite * 0.35, true); }
+      else if (e.part === 'plush') reach(P.R, 1, 0.62, -0.02, 0.35, true);
+      else if (e.joint === JOINT.ground) continue;
       else if (e.joint === JOINT.handL && P.legL < 1.4) { reach(P.L, 1, 0.12, 0.12, 0, true); }
       else P.R.swing *= 0.4;
     }
@@ -239,15 +233,15 @@ export class PeopleRenderer {
     const job = s.state === 'work' ? s.task.type : 'none', beat = Math.sin(time * 5 + s.id), stoopDown = (w: number) => { P.drop = 0.08 * w; P.legL = P.legR = 1.1 * w; P.kneeL = P.kneeR = 1.9 * w; P.legR -= 0.5 * w; P.lean = 0.42 * w; P.skirt = 0.35 * w; };
     const sweep = () => { P.lean = 0.2; P.twist = beat * 0.18; reach(P.R, 1, 0.35, 0, 0.35, true); reach(P.L, 1, 0.75, 0, -0.75, true); P.tipR = 0.5 + beat * 0.16; P.itemSpin = beat * 0.3; return TOOL.broom; };
     if (job === 'sweep' || job === 'clean') return sweep();
-    let tool = s.role === 'groundskeeper' ? TOOL.broom : s.role === 'vet' ? TOOL.case : s.role === 'educator' ? TOOL.megaphone : s.role === 'aquarist' ? TOOL.pail : TOOL.bucket;
+    let tool = s.role === 'groundskeeper' ? TOOL.broom : s.role === 'vet' ? TOOL.case : s.role === 'educator' ? TOOL.flag : s.role === 'aquarist' ? TOOL.pail : TOOL.bucket;
     if (job === 'feed') { P.lean = 0.24; reach(P.R, 1, 1.15 + beat * 0.12, 0, 0.1, false); reach(P.L, 1, 0.9, 0, -0.4, true); P.tipR = -0.95 + beat * 0.2; }
     else if (job === 'heal') { stoopDown(1); reach(P.L, 1, 0.75 + beat * 0.12, 0, -0.2, true); reach(P.R, 1, 0.55, 0, 0.2, true); }
     else if (job === 'repair') { stoopDown(0.6); reach(P.R, 1, 1.35 + beat * 0.55, 0, 0.1, false); reach(P.L, 1, 1.0, 0, -0.2, true); P.tipR = -0.9; }
-    else if (job === 'talk') { reach(P.R, 1, 1.62, 0, 0.42, true); reach(P.L, 1, 1.25 + Math.sin(time * 1.7 + s.id) * 0.45, 0.35, 0, false); P.look = Math.sin(time * 0.7) * 0.3; }
+    else if (job === 'talk') { reach(P.R, 1, 1.25, 0.1, 0.2, true); P.tipR = -0.1 + Math.sin(time * 2.4 + s.id) * 0.12; reach(P.L, 1, 1.25 + Math.sin(time * 1.7 + s.id) * 0.45, 0.35, 0, false); P.look = Math.sin(time * 0.7) * 0.3; }
     else if (job === 'capture') { P.lean = 0.12; reach(P.L, 1, 1.4, 0.1, 0, false); reach(P.R, 1, 1.4, 0.1, 0, false); }
     else if (job === 'filter' || job === 'empty') { P.lean = 0.34; reach(P.L, 1, 0.95 + beat * 0.2, 0, -0.15, true); reach(P.R, 1, 0.95 - beat * 0.2, 0, 0.15, true); if (s.role === 'groundskeeper') tool = TOOL.bucket; }
     else if (s.role === 'groundskeeper') { reach(P.R, 1, 0.3, 0.2, -0.6, true); P.tipR = 0.06; }
-    else if (s.role === 'educator') { reach(P.R, 1, 0.4, 0, 0.3, true); P.tipR = 0.35; }
+    else if (s.role === 'educator') { reach(P.R, 1, 0.95, 0, 0.15, true); P.tipR = Math.sin(time * 1.6 + s.id) * 0.06; }
     else P.R.swing *= 0.35;
     return tool;
   }
@@ -256,7 +250,7 @@ export class PeopleRenderer {
   /** The whole person in one piece. A balloon is worth drawing at any distance. */
   private figure(b: Body, y: number, seat: number, raise: number): void {
     this.figures!.add(b.x, y, b.z, b.heading, seat ? 0 : Math.sin(b.phase) * b.amp, seat, raise, b.outfit.size, b.cut);
-    if (b.extra.some(e => e.part === 'balloon')) { rest(); P.R.swing = 0.85; P.R.out = 0.1; this.crowd!.add(b.outfit, b.x, y, b.z, b.heading, b.extra, null, false); }
+    if (b.extra.some(e => e.part === 'balloon' || e.part === 'stroller')) { rest(); P.R.swing = 0.85; P.R.out = 0.1; this.crowd!.add(b.outfit, b.x, y, b.z, b.heading, b.extra, null, false); }
   }
   /** What a jointed person throws on the ground, read back from the pose. */
   private shadow(b: Body, y: number): void { this.figures!.add(b.x, y - P.drop * b.outfit.size, b.z, b.heading, (P.legR - P.legL) / 2, Math.min(P.legL, P.legR) > 0.9 ? 1.4 : 0, P.R.swing > 1.2 ? P.R.swing * 0.5 : 0, b.outfit.size, b.cut); }
@@ -268,7 +262,7 @@ export class PeopleRenderer {
   ground(out: Blobs, dark: number): void { for (let k = 0; k < this.drawn; k++) { const i = k * 5, m = this.marks, r = m[i + 3] * 0.26; out.add(m[i], m[i + 1], m[i + 2], 0, r, r, dark); } }
   /** Nearest person to a ray, or null. */
   pick(ray: THREE.Ray): { type: 'guest' | 'staff'; id: number; distance: number } | null {
-    const lo = new THREE.Vector3(), hi = new THREE.Vector3(), on = new THREE.Vector3(), m = this.marks, R = 0.085; let best: { type: 'guest' | 'staff'; id: number; distance: number } | null = null;
+    const lo = new THREE.Vector3(), hi = new THREE.Vector3(), on = new THREE.Vector3(), m = this.marks, R = 0.115; let best: { type: 'guest' | 'staff'; id: number; distance: number } | null = null;
     for (let k = 0; k < this.drawn; k++) {
       const i = k * 5; lo.set(m[i], m[i + 1] + 0.05, m[i + 2]); hi.set(m[i], m[i + 1] + m[i + 3] - 0.05, m[i + 2]);
       if (ray.distanceSqToSegment(lo, hi, on) > R * R) continue;
@@ -277,14 +271,14 @@ export class PeopleRenderer {
     return best;
   }
   /** One person standing on y=0 facing roughly +x, tools in hand, as a plain mesh with its colours baked in. */
-  portraitModel(role: StaffRole | 'guest'): THREE.Object3D {
-    const guest = role === 'guest', o = guest ? guestOutfit({ kind: 'adult', look: 41 }, 3, 'warm') : staffOutfit(role, { keeper: 3, aquarist: 8, vet: 21, groundskeeper: 14, educator: 5 }[role], 'warm'), extra: Piece[] = guest ? [balloonFor(1)] : [];
+  portraitModel(role: StaffRole | 'guest', who: GuestMember = { kind: 'adult', look: 41 }, party = 3): THREE.Object3D {
+    const guest = role === 'guest', o = guest ? guestOutfit(who, party, 'warm') : staffOutfit(role, { keeper: 3, aquarist: 8, vet: 21, groundskeeper: 14, educator: 5 }[role], 'warm');
     rest(); P.look = 0.12; P.legL = 0.08; P.legR = -0.06; let tool: Piece | null = null;
-    if (guest) reach(P.R, 1, 0.85, 0.1, 0, false);
+    if (guest) reach(P.R, 1, 0.5, 0.1, 0, false);
     else tool = this.labour({ role, id: 1, state: 'idle', task: { type: 'none', id: 0, tile: -1 } } as unknown as Staff, 0);
     build(o, 0, 0, 0, 0.5);
     const pos: number[] = [], col: number[] = [], bare = new Map<PartId, THREE.BufferGeometry>();
-    for (const e of [...o.pieces, ...extra, ...(tool ? [tool] : [])]) {
+    for (const e of [...o.pieces, ...(tool ? [tool] : [])]) {
       const id: PartId = e.part === 'arm' && (e.joint === JOINT.armL ? P.L.bent : P.R.bent) ? 'armBent' : e.part; let g = bare.get(id); if (!g) bare.set(id, g = PARTS[id]());
       const q = g.attributes.position, c = g.attributes.color, m = g.attributes.aMask, f = e.joint * 12;
       for (let i = 0; i < q.count; i++) {

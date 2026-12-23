@@ -41,8 +41,8 @@ test('every species scores and gives advice in a bare lawn', () => {
     assert.ok(f.score >= 0 && f.score < 80 && f.parts.length > 5, `${id} ${f.score}`);
     for (const p of f.parts) {
       assert.ok(Number.isFinite(p.score) && p.score >= 0 && p.score <= 100, `${id} ${p.key} ${p.score}`);
-      if (p.score < 75) assert.match(p.advice, /^[A-Z].*\.$/, `${id} ${p.key}: "${p.advice}"`); else assert.equal(p.advice, '');
-      assert.ok(!/undefined|NaN|[!\u2014]|\s\s/.test(p.advice), p.advice);
+      if (p.score < 75) assert.match(p.advice, /^[A-Z].*[.!]$/, `${id} ${p.key}: "${p.advice}"`); else assert.equal(p.advice, '');
+      assert.ok(!/undefined|NaN|\u2014|\s\s/.test(p.advice), p.advice);
     }
   }
 });
@@ -57,10 +57,10 @@ test('forecast before buying matches the score after', () => {
 });
 test('advice names quantities and things on sale', () => {
   const b = new Bench(), ex = b.yard(5, 5, 6, 5, 'split_rail'), a = spawnAnimal(b, 'zebra', 'f', 7, 7), say = (k: string) => suitability(b, a).parts.find(p => p.key === k)!.advice;
-  assert.match(say('terrain'), /^Turn about 23 tiles into savanna grass and 6 into red earth, starting with the lawn\.$/);
-  assert.equal(say('social'), 'Two more adults would settle the herd.');
-  assert.match(say('enrichment'), /salt lick/);
-  assert.match(say('shelter'), /lean-to/);
+  assert.match(say('terrain'), /^The zebra would like about 23 more tiles of savanna grass and about six of red dirt, and less grass\.$/);
+  assert.equal(say('social'), 'The zebra is lonely. Adopt two more to keep it company.');
+  assert.match(say('enrichment'), /^The zebra would like something to play with\. Try a salt lick/);
+  assert.match(say('shelter'), /wooden shelter/);
   b.building('lean_to', 5, 5); b.rebuild();
   assert.equal(say('shelter'), '');
   assert.ok(ex.tiles.length === 30);
@@ -76,6 +76,6 @@ test('hunters, strangers and friends next door', () => {
 test('a tank wants the right water', () => {
   const { b, ex, a } = ideal('dolphin'), w = () => suitability(b, a).parts.find(p => p.key === 'water')!;
   assert.equal(w().score, 100);
-  ex.waterQuality = 40; assert.match(w().advice, /filtration/);
+  ex.waterQuality = 40; assert.match(w().advice, /water filter/);
   ex.waterQuality = 100; ex.salinity = 'fresh'; assert.match(w().advice, /salt water/);
 });

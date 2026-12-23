@@ -36,7 +36,7 @@ test('a save of every scenario replays, building included', () => {
   for (const sc of SCENARIOS) { const s = createSim({ scenario: sc, zooName: 'T' }); run(s, 300); const t = loadSim(saveSim(s)); for (const z of [s, t]) { z.apply({ type: 'building', def: 'snack_kiosk', x: 20, y: 22, rot: 0 }); run(z, 700); } assert.equal(saveSim(t), saveSim(s), sc.id); }
 });
 test('loading refuses nonsense in plain words and forgives what is only out of date', () => {
-  for (const [bad, why] of [['', /cannot be|can be opened/], ['{}', /not a Modern Menagerie save/], ['[1,2]', /not a Modern Menagerie save/], ['null', /not a Modern Menagerie save/]] as const) assert.throws(() => loadSim(bad), why);
+  for (const [bad, why] of [['', /cannot be|can be opened/], ['{}', /This is not a .* save/], ['[1,2]', /This is not a .* save/], ['null', /This is not a .* save/]] as const) assert.throws(() => loadSim(bad), why);
   const s = smallZoo(); run(s, 200); const text = saveSim(s);
   assert.throws(() => loadSim(text.slice(0, -40)), /cut short/);
   const alter = (f: (o: any) => void) => { const o = JSON.parse(text); f(o); return JSON.stringify(o); };
@@ -68,8 +68,9 @@ test('demand falls as the price climbs, without cliffs', () => {
   s.state.admission = fair; const open = arrivalRate(s); s.apply({ type: 'setMarketing', level: 3 }); assert.ok(Math.abs(arrivalRate(s) / open - 1.4) < 1e-9); s.apply({ type: 'setOpen', building: s.state.buildings[0].id, open: false }); assert.equal(arrivalRate(s), 0);
 });
 test('the calendar turns over in January', () => {
-  const s = land(); assert.deepEqual(calendar(s), { year: 1962, month: 3, day: 1, monthsElapsed: 0 }); assert.equal(season(s), 'spring');
-  s.state.tick = 9 * TICKS_PER_MONTH; assert.deepEqual(calendar(s), { year: 1963, month: 0, day: 1, monthsElapsed: 9 }); assert.equal(season(s), 'winter'); s.state.tick--; assert.deepEqual(calendar(s), { year: 1962, month: 11, day: 30, monthsElapsed: 8 });
+  const s = land(); assert.deepEqual(calendar(s), { year: 1, month: 3, day: 1, monthsElapsed: 0 }); assert.equal(season(s), 'spring');
+  s.state.tick = 9 * TICKS_PER_MONTH; assert.deepEqual(calendar(s), { year: 2, month: 0, day: 1, monthsElapsed: 9 }); assert.equal(season(s), 'winter'); s.state.tick--; assert.deepEqual(calendar(s), { year: 1, month: 11, day: 30, monthsElapsed: 8 });
+  s.state.startYear = 1964; assert.equal(calendar(s).year, 3, 'a save that counted real years is shown from Year 1');
 });
 test('bills: wages, upkeep, marketing, research and interest are what the panel says', () => {
   const s = land({ allResearch: false, money: 50000 }); ok(s, { type: 'building', def: 'research_lab', x: 20, y: 20, rot: 0 }); ok(s, { type: 'hire', role: 'vet', x: 20, y: 25 }); ok(s, { type: 'loan', amount: 5000 }); ok(s, { type: 'setMarketing', level: 2 }); ok(s, { type: 'setResearchBudget', level: 2 }); ok(s, { type: 'research', node: 'open_ocean' });
@@ -79,16 +80,16 @@ test('bills: wages, upkeep, marketing, research and interest are what the panel 
 });
 test('expeditions bring back something close to the average, and stop at whole', () => {
   const s = land(); s.state.fossils = {}; ok(s, { type: 'building', def: 'paleo_lab', x: 20, y: 20, rot: 0 }); let found = 0, trips = 0; s.on('expedition', e => { found += e.found.mammoth ?? 0; trips++; });
-  assert.match(s.canBuy('mammoth').reason!, /Send an expedition/); ok(s, { type: 'expedition', site: 'berezovka' }); assert.match(s.apply({ type: 'expedition', site: 'berezovka' }).reason!, /already at/); assert.match(s.apply({ type: 'expedition', site: 'lujan' }).reason!, /field team is away/);
+  assert.match(s.canBuy('mammoth').reason!, /Send a dig team/); ok(s, { type: 'expedition', site: 'berezovka' }); assert.match(s.apply({ type: 'expedition', site: 'berezovka' }).reason!, /already at/); assert.match(s.apply({ type: 'expedition', site: 'lujan' }).reason!, /dig team is busy/);
   months(s, 3); assert.equal(trips, 1); assert.ok(found >= 31 && found <= 65); assert.match(s.canBuy('mammoth').reason!, /% complete/);
   for (let i = 0; i < 3; i++) { ok(s, { type: 'expedition', site: 'berezovka' }); months(s, 3); } assert.equal(s.state.fossils.mammoth, 100); assert.ok(s.canBuy('mammoth').ok);
 });
-const contest = (goals: Goal[], x: Partial<ScenarioDef> = {}): ScenarioDef => ({ ...SANDBOX, id: 'contest', setup: undefined, goals, ...x });
+const contest = (goals: Goal[], x: Partial<ScenarioDef> = {}): ScenarioDef => ({ ...SANDBOX, id: 'contest', money: 25000, setup: undefined, goals, ...x });
 test('winning, losing and playing on', () => {
   const rich = createSim({ scenario: contest([{ kind: 'money', target: 100, label: 'Have $100' }, { kind: 'no_loan', target: 1, label: 'No loan' }]), zooName: 'T' }), seen: string[] = []; rich.on('goal', e => seen.push(`goal ${e.index}`)); rich.on('outcome', e => seen.push(e.outcome));
   months(rich, 1); assert.deepEqual(seen, ['goal 0', 'goal 1', 'won']); assert.equal(rich.state.outcome, 'won'); ok(rich, { type: 'continue' }); assert.equal(rich.state.outcome, 'continued'); months(rich, 1); assert.equal(seen.length, 3);
   const late = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }], { deadlineMonths: 2 }), zooName: 'T' }); months(late, 1); assert.equal(late.state.outcome, 'playing'); months(late, 1); assert.equal(late.state.outcome, 'lost');
-  const broke = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); ok(broke, { type: 'loan', amount: 1e9 }); broke.state.money = -5000; months(broke, 1); assert.equal(broke.state.outcome, 'playing'); assert.ok(broke.state.messages.some(m => /One more month end/.test(m.text))); months(broke, 1); assert.equal(broke.state.outcome, 'lost');
+  const broke = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); ok(broke, { type: 'loan', amount: 1e9 }); broke.state.money = -5000; months(broke, 1); assert.equal(broke.state.outcome, 'playing'); assert.ok(broke.state.messages.some(m => /One more month like this/.test(m.text))); months(broke, 1); assert.equal(broke.state.outcome, 'lost');
   const lent = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); lent.state.money = -5000; months(lent, 3); assert.equal(lent.state.outcome, 'playing', 'with credit left the bank waits');
   const sunk = createSim({ scenario: contest([{ kind: 'rating', target: 99, label: 'Rating' }]), zooName: 'T' }); sunk.state.money = -15000; months(sunk, 2); assert.equal(sunk.state.outcome, 'lost', 'but not when the credit would not cover it');
 });

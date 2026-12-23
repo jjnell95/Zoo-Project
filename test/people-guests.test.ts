@@ -99,7 +99,7 @@ test('lines stay within bounds, closed counters serve nobody', () => {
 test('dear snacks sell less and are complained about, a dear gate turns people away', () => {
   const sold = (f: number) => { const s = smallZoo({ staff: false }); let n = 0; for (const b of s.state.buildings) b.price = BUILDINGS[b.def].price ? BUILDINGS[b.def].price! * f : b.price; run(s, 2400); for (const b of s.state.buildings) if (BUILDINGS[b.def].role === 'food') n += b.used; return { n, s }; };
   const fair = sold(1), dear = sold(2); assert.ok(dear.n < fair.n * 0.35, `${dear.n} against ${fair.n}`);
-  assert.ok(opinion(dear.s).some(o => /charges too much/.test(o.text)));
+  assert.ok(opinion(dear.s).some(o => /is too expensive/.test(o.text)));
   const s = smallZoo({ staff: false }); s.state.admission = fairPrice(s) * 2.1; const said = new Set<string>(); s.on('thought', e => said.add(e.text)); run(s, 1500);
   assert.ok(opinion(s).some(o => /Turned away/.test(o.text))); assert.ok(s.state.counters.guestsTotal > 0);
 });
@@ -110,10 +110,10 @@ test('a dangerous animal on the loose clears the walk', () => {
   a.sedated = 0; assert.ok(close().length > 0);
   for (let i = 0; i < 60; i++) { s.state.tick++; tickGuests(s); }
   assert.ok(s.state.guests.some(q => q.state === 'flee' || q.visit!.scared > 0)); assert.ok(close().length <= 1, `${close().length} still beside it`);
-  assert.ok(opinion(s).some(o => o.text === 'A lion got loose'));
+  assert.ok(opinion(s).some(o => o.text === 'A lion got out'));
 });
 test('an empty zoo, and one with no path at all, are survivable', () => {
-  const s = field(); s.state.rating = 60; run(s, 1200, () => sound(s)); assert.ok(opinion(s).some(o => o.text === 'No animals to look at'));
+  const s = field(); s.state.rating = 60; run(s, 1200, () => sound(s)); assert.ok(opinion(s).some(o => o.text === 'There are no animals'));
   s.state.world.path[entranceTile(s)] = 0; s.d.versions.paths++; assert.equal(spawnGroup(s), null); run(s, 100, () => sound(s));
 });
 test('a crowd spreads out along the rail', () => {
@@ -134,14 +134,14 @@ test('the same seed gives the same day, also across a save', () => {
   const a = smallZoo(), b = smallZoo(); run(a, 700); run(b, 700); assert.equal(saveSim(a), saveSim(b));
   const c = loadSim(saveSim(a)); run(a, 400); run(c, 400); assert.equal(saveSim(c), saveSim(a));
 });
-test('there is plenty to say, in the right voice, and every remark names its cause', () => {
+test('there is plenty to say, in the right voice and in today\'s words', () => {
   const lines = allLines(), s = smallZoo({ staff: false }), texts = new Set(lines.map(l => l.text));
-  assert.ok(texts.size >= 90, `${texts.size}`); assert.equal(texts.size, lines.length, 'no line is used twice');
+  assert.ok(texts.size >= 300, `${texts.size}`); assert.equal(texts.size, lines.length, 'no line is used twice');
   const about = { species: 'okapi' as const, exhibit: s.state.exhibits[0].id, building: 'snack_kiosk' as const, price: 0.35, n: 9, staff: 'Hazel Moy', gripe: 'the litter' };
   for (const l of [...lines, ...Object.entries(CAUSES).map(([cause, d]) => ({ cause: cause as Cause, voice: 'any' as const, text: d.sum as string }))]) {
     const out = fill(s, l.text, about);
     assert.ok(!/[{}\u2013\u2014]|undefined|NaN/.test(out), out); assert.ok(!/\b[A-Z]{2,}\b/.test(out), out); assert.ok(/^[A-Z0-9$]/.test(out), out); assert.ok(!/\ba (?=[aeio])/i.test(out.replace(/a (one|uni|euc)/gi, '')), out);
-    if (l.voice !== 'child') assert.ok(!out.includes('!'), out);
+    assert.ok(!/\b(yards?|walks|visitors?|public|menagerie|composure|farms?|hay|barn|field glasses|cents|rail)\b/i.test(out), out);
     assert.ok(out.length < 130, out);
   }
 });

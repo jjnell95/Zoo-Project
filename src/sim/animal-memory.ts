@@ -6,7 +6,7 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'graze' | 'browse' | 'feed' | 'drink' | 'dip' | 'rest' | 'shelter' | 'toy' | 'herd' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave';
+export type Plan = 'graze' | 'browse' | 'feed' | 'drink' | 'dip' | 'rest' | 'shelter' | 'toy' | 'herd' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch';
 
 declare module '../core/types.ts' {
   interface Animal {

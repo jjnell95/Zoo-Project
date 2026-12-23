@@ -9,6 +9,9 @@ import { dollars, nothingTouched, type Edit, type SimCore, type Touched } from '
 import { maskFor, standable, walkTo } from './animal-nav.ts';
 import { forget, noteFallen, recall, recrew, remember, type Fallen, type Ruin } from './ruins.ts';
 import { waterAt } from './world.ts';
+import { autoName, PLAIN, residentName } from './exhibit-names.ts';
+import { grown } from './animal-memory.ts';
+import { lookOf } from './economy.ts';
 
 declare module '../core/types.ts' { interface Exhibit { foul?: boolean } }   // the player has been told about this water, and it has not cleared since
 export const MIN_TILES = 4, MAX_TILES = 900;
@@ -59,20 +62,19 @@ export function rimEdges(w: World, tiles: number[], within: (tile: number) => bo
 export const perimeter = (c: SimCore, e: Exhibit): number[] => rimEdges(c.state.world, e.tiles, t => c.d.exhibitAt[t] === e.id);
 
 /* ------------------------------------------------------------------ names */
-const PLAIN = /^(Yard|Tank) \d+$/;
 function plainName(c: SimCore, e: Exhibit): string {
-  const kind = e.tank ? 'Tank' : 'Yard', taken = new Set(c.state.exhibits.filter(o => o !== e).map(o => o.name));
+  const kind = e.tank ? 'Tank' : 'Exhibit', taken = new Set(c.state.exhibits.filter(o => o !== e).map(o => o.name));
   let n = Math.max(1, c.state.exhibits.filter(o => o.tank === e.tank).length);
   while (taken.has(`${kind} ${n}`)) n++;
   return `${kind} ${n}`;
 }
-/** The first animals to move in give an unnamed exhibit its name. A name the player chose is never touched. */
+/** The first animals to move in give an unnamed exhibit its name. When all of them have gone and others live there, it goes by those. A name the player chose is never touched. */
 export function nameAfterResidents(c: SimCore, e: Exhibit): boolean {
-  if (!PLAIN.test(e.name)) return false;
+  const old = autoName(e.name);
+  if (!old && !PLAIN.test(e.name)) return false;
   const first = c.state.animals.find(a => a.exhibit === e.id);
-  if (!first) return false;
-  // The id is the everyday name: "gray_wolf" makes a "Gray wolf yard", where the catalogue name can be a mouthful.
-  const word = first.species.replace(/_/g, ' '), base = `${word[0].toUpperCase()}${word.slice(1)} ${e.tank ? 'tank' : 'yard'}`, taken = new Set(c.state.exhibits.map(o => o.name));
+  if (!first || (old && c.state.animals.some(a => a.exhibit === e.id && a.species === old))) return false;
+  const base = residentName(first.species, e.tank), taken = new Set(c.state.exhibits.map(o => o.name));
   let name = base;
   for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
   e.name = name;
@@ -83,6 +85,22 @@ export function nameAfterResidents(c: SimCore, e: Exhibit): boolean {
 export function judge(c: SimCore, e: Exhibit): void {
   const l = c.d.animalsIn(e.id);
   e.quality = l.length ? l.reduce((n, a) => n + a.suitability, 0) / l.length : 0;
+  e.stars = starsOf(c, e, l);
+}
+const STAR_ANIMAL = 125;                  // popularity that earns all five by itself. Nobody has it without young ones about, or good company
+/** How popular an exhibit is with guests, 0 to 5 in halves: who lives there, young ones above all, whether they look happy, how well they can be seen, and whether it is clean. */
+export function starsOf(c: SimCore, e: Exhibit, herd: Animal[]): number {
+  if (!herd.length) return 0;
+  const by = new Map<string, { top: number; n: number; min: number }>();
+  let happy = 0;
+  for (const a of herd) {
+    const sp = SPECIES[a.species], pull = Math.min(130, sp.popularity * (grown(c, a) ? 1 : 1 + (sp.babyAppeal - 1) * 0.5)), k = by.get(a.species);
+    happy += a.happiness;
+    if (k) { k.top = Math.max(k.top, pull); k.n++; } else by.set(a.species, { top: pull, n: 1, min: sp.groupMin });
+  }
+  const worth = [...by.values()].map(k => k.top * (0.6 + 0.4 * Math.min(1, k.n / k.min))).sort((a, b) => b - a), draw = worth[0] + 0.22 * worth.slice(1).reduce((n, v) => n + v, 0);
+  const score = (0.2 + 0.85 * draw / STAR_ANIMAL) * (0.4 + 0.6 * Math.min(1, happy / herd.length / 80)) * (0.6 + 0.4 * Math.min(1, lookOf(e) / 28)) * (e.dirt > 45 ? 0.85 : 1);
+  return Math.min(5, Math.max(0.5, Math.round(score * 10) / 2));
 }
 
 /* ------------------------------------------------------------------ gates */
@@ -206,11 +224,11 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
     changed.add(ex.id);
     const heir = pairs.find(p => p.ex === ex && holder[p.r]), into = heir && holder[heir.r];
     if (!into) continue;
-    Object.assign(ruins[i].exhibit, { food: 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0 });
+    Object.assign(ruins[i].exhibit, { food: 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, spent: 0, spentLast: 0 });
     heirs.set(ex.id, into.id);
     const a = size.get(into.id)!, b = size.get(ex.id)!;
     into.dirt = (into.dirt * a + ex.dirt * b) / (a + b);
-    into.food += ex.food; into.donations += ex.donations; into.donationsLast += ex.donationsLast; into.viewers += ex.viewers; into.viewersLast += ex.viewersLast;
+    into.food += ex.food; into.donations += ex.donations; into.donationsLast += ex.donationsLast; into.viewers += ex.viewers; into.viewersLast += ex.viewersLast; into.spent = (into.spent ?? 0) + (ex.spent ?? 0); into.spentLast = (into.spentLast ?? 0) + (ex.spentLast ?? 0);
   }
   if (gone.length) { let k = 0; for (const e of list) if (kept.has(e)) list[k++] = e; list.length = k; }
 
@@ -232,9 +250,9 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
     const fresh: Exhibit = {
       id: old?.id ?? c.id(), name: '', tiles: region.tiles, gate: old?.gate ?? -1, gateManual: old?.gateManual ?? false, tank: region.tank, salinity: from?.salinity ?? old?.salinity ?? 'salt',
       waterQuality: from && from.tank === region.tank ? from.waterQuality : 100, food: from && kept.has(from) ? from.food * share : old?.food ?? 0, foodAt: old && region.tiles.includes(old.foodAt) ? old.foodAt : region.tiles[0],
-      dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0,
+      dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
-    if (old && current) for (const k of ['donations', 'donationsLast', 'viewers', 'viewersLast'] as const) fresh[k] = old[k];
+    if (old && current) for (const k of ['donations', 'donationsLast', 'viewers', 'viewersLast', 'spent', 'spentLast'] as const) fresh[k] = old[k] ?? 0;
     if (from && kept.has(from)) from.food -= fresh.food;
     list.push(fresh);
     fresh.name = old && !PLAIN.test(old.name) ? old.name : plainName(c, fresh);
@@ -266,10 +284,10 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
   }
   for (const [id, out] of loose) {
     const name = c.d.byId.exhibit(id)?.name ?? gone.find(e => e.id === id)?.name ?? 'an exhibit', a = out[0];
-    c.say('bad', out.length === 1 ? `${name} is open and ${a.name} is out.` : `${name} is open and ${out.length} animals are out.`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+    c.say('bad', out.length === 1 ? `${name} is open and ${a.name} is out!` : `${name} is open and ${out.length} animals are out!`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
     for (const x of out) c.emit('escape', { animal: x.id });
   }
-  if (caught.length) c.say('good', caught.length === 1 ? `${caught[0].name} is behind a fence again.` : `${caught.length} animals are behind a fence again.`, { x: caught[0].x, y: caught[0].y }, { type: 'animal', id: caught[0].id });
+  if (caught.length) c.say('good', caught.length === 1 ? `${caught[0].name} is safe behind a fence again.` : `${caught.length} animals are safe behind a fence again.`, { x: caught[0].x, y: caught[0].y }, { type: 'animal', id: caught[0].id });
   const reassign = (s: Staff) => { if (ed && !ed.assigned.has(s.id)) ed.assigned.set(s.id, s.assigned); };
   for (const s of state.staff) if (s.assigned.some(id => gone.some(e => e.id === id))) {
     reassign(s);
@@ -293,28 +311,41 @@ function step(w: World, a: Animal, e: Exhibit): void {
 const DAILY = 7;                       // tick of the day this runs on, away from the accounts
 const WORN = 35;
 
+const NONE: number[] = [], LOW = 0x7f7f7f7f, TOP = 0x80808080 | 0;
+/** Places where exactly one of two layers is zero. Four at a time, as this goes over the whole map every tick and nearly always finds nothing. */
+function mismatched(a: Uint8Array, b: Uint8Array): number[] {
+  const words = (a.byteOffset | b.byteOffset) & 3 ? 0 : a.length >> 2, p = words ? new Int32Array(a.buffer, a.byteOffset, words) : NONE, q = words ? new Int32Array(b.buffer, b.byteOffset, words) : NONE, some = (v: number) => (((v & LOW) + LOW) | v) & TOP;
+  let out = NONE;
+  const look = (e: number) => { if ((a[e] === 0) !== (b[e] === 0)) (out === NONE ? (out = []) : out).push(e); };
+  for (let i = 0; i < words; i++) if ((p[i] | q[i]) !== 0 && some(p[i]) !== some(q[i])) for (let e = i << 2; e < (i << 2) + 4; e++) look(e);
+  for (let e = words << 2; e < a.length; e++) look(e);
+  return out;
+}
 /** Every tick: notice barriers that have given way. Once a day: dirt, food, water and barrier condition.
  *  Returns the edges that collapsed, for the caller to tidy up after. */
 export function tickExhibits(c: SimCore): number[] {
   const w = c.state.world, broken: number[] = [], { barrier, barrierCond } = w;
   // A barrier without condition has failed, and condition without a barrier means something took the section out bodily.
-  for (let e = 0; e < barrier.length; e++) if ((barrier[e] === 0) !== (barrierCond[e] === 0)) broken.push(e);
+  for (const e of mismatched(barrier, barrierCond)) broken.push(e);
   if (c.state.tick % TICKS_PER_DAY !== DAILY) return broken;
   wear(c, broken);
   forget(c);
   const filters = c.state.buildings.filter(b => BUILDINGS[b.def].role === 'filter' && b.open);
-  const load = new Map<number, { size: number; n: number; fit: number }>();
+  const load = new Map<number, { size: number; n: number; fit: number; feed: number; herd: Animal[] }>();
   for (const a of c.state.animals) if (a.exhibit) {
-    const l = load.get(a.exhibit) ?? { size: 0, n: 0, fit: 0 };
-    l.size += 0.5 + (SPECIES[a.species]?.size ?? 0.5); l.n++; l.fit += a.suitability;
+    const l = load.get(a.exhibit) ?? { size: 0, n: 0, fit: 0, feed: 0, herd: [] };
+    l.size += 0.5 + (SPECIES[a.species]?.size ?? 0.5); l.n++; l.fit += a.suitability; l.feed += SPECIES[a.species]?.foodCost ?? 0; l.herd.push(a);
     load.set(a.exhibit, l);
   }
   for (const e of c.state.exhibits) {
     const l = load.get(e.id), spread = Math.sqrt(Math.max(4, e.tiles.length) / 20), n = l?.n ?? 0;
-    // Rain and time slowly clean an empty yard. Four zebras in a fair-sized one make about a cleaning's worth a month.
+    // Rain and time slowly clean an empty exhibit. Four zebras in a fair-sized one make about a cleaning's worth a month.
     e.dirt = Math.min(100, Math.max(0, e.dirt + (l ? 0.8 * l.size / spread : -1.5)));
+    // Deliveries come when they come. What an exhibit costs in food is told by the day, so that one month reads like the next.
+    if (l && e.food > 0.05) e.spent = Math.round(((e.spent ?? 0) + l.feed / DAYS_PER_MONTH) * 100) / 100;
     e.food = e.food < 0.05 ? 0 : e.food * 0.985;
     e.quality = n ? l!.fit / n : 0;
+    e.stars = starsOf(c, e, l?.herd ?? []);
     if (n) nameAfterResidents(c, e);
     if (n && !e.tank) setTable(c, e);
     if (e.tank) tankWater(c, e, filters.some(f => inRange(w, f, e)), l?.size ?? 0, spread);
@@ -329,7 +360,7 @@ function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, sp
   if (e.waterQuality > 75) delete e.foul;
   if (!e.foul && e.waterQuality < 55) {
     e.foul = true;
-    c.say('bad', filtered ? `The water in ${e.name} is turning green. It needs cleaning.` : `The water in ${e.name} is going bad. There is no filtration plant within twelve tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
+    c.say('bad', filtered ? `The water in ${e.name} is turning green. It needs a marine specialist.` : `The water in ${e.name} is going bad. Build a water filter within 12 tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
   }
 }
 /** Does a plant reach a tank? Measured from the middle of the plant to the nearest tile of water. */
@@ -354,12 +385,12 @@ function warnWorn(c: SimCore, edge: number, def: BarrierDef): void {
   const mates = ex ? perimeter(c, ex) : [];
   if (mates.some(e => e !== edge && w.barrier[e] && w.barrierCond[e] < WORN)) return;
   const what = def.name.toLowerCase();
-  c.say('bad', ex ? `The ${what} around ${ex.name} is down to a third of its strength. A groundskeeper can mend it.` : `A stretch of ${what} is down to a third of its strength.`, edgeMid(w, edge), ex && { type: 'exhibit', id: ex.id });
+  c.say('bad', ex ? `The ${what} around ${ex.name} is wearing out. A maintenance worker can fix it.` : `Some of your ${what} is wearing out. A maintenance worker can fix it.`, edgeMid(w, edge), ex && { type: 'exhibit', id: ex.id });
 }
 /** Clear away barriers that have given way. The caller refreshes exhibits afterwards. */
 export function collapse(c: SimCore, edges: number[]): Touched {
   const w = c.state.world, touched = nothingTouched(), told = new Set<number>(), down: Fallen[] = [];
-  const helped = c.state.staff.some(p => p.role === 'groundskeeper'), next = (cost: number) => (!helped ? 'Put it back, or hire a groundskeeper who will' : !c.state.freeBuild && cost > c.state.money ? `Putting it back costs ${dollars(cost)}, and there is not that much left` : 'A groundskeeper is on the way to put it back');
+  const helped = c.state.staff.some(p => p.role === 'groundskeeper'), next = (cost: number) => (!helped ? 'Put it back, or hire a maintenance worker to do it' : !c.state.freeBuild && cost > c.state.money ? `Putting it back costs ${dollars(cost)}, and you do not have that much` : 'A maintenance worker is on the way to fix it');
   for (const e of edges) {
     if (w.barrier[e]) down.push({ edge: e, barrier: w.barrier[e], tick: c.state.tick });
     const def = barrierAt(w, e), id = edgeTiles(w, e).map(t => (t < 0 ? 0 : c.d.exhibitAt[t])).find(Boolean) ?? 0;
@@ -367,7 +398,7 @@ export function collapse(c: SimCore, edges: number[]): Touched {
     if (told.has(id)) continue;
     told.add(id);
     const ex = c.d.byId.exhibit(id);
-    c.say('bad', `A section of ${def?.name.toLowerCase() ?? 'fence'} has come down${ex ? ` at ${ex.name}` : ''}. ${next(def?.cost ?? 0)}.`, edgeMid(w, e), ex && { type: 'exhibit', id });
+    c.say('bad', `Part of the ${def?.name.toLowerCase() ?? 'fence'}${ex ? ` at ${ex.name}` : ''} has fallen down! ${next(def?.cost ?? 0)}.`, edgeMid(w, e), ex && { type: 'exhibit', id });
   }
   noteFallen(c, down);
   return touched;

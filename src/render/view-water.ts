@@ -11,24 +11,22 @@ import { nearWater, WATER_DROP } from './view-relief.ts';
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
 
 const POND = /* glsl */`
-vec2 q = warp(vWorld.xz); Cell c = cellAt(q);
-float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6;
-float slosh = (nz0(vWorld.xz * 0.9 + vec2(uTime * 0.09, uTime * 0.05)).x - 0.5);
-float D = c.shore, wf = max(fwidth(c.wet), 0.004), df = max(fwidth(D), 0.006);
-int id = c.a >= 12 ? c.a : (c.b >= 12 ? c.b : 12);
-vec3 base = uTerA[id], deep = uTerB[id];
-vec3 col = mix(base, vec3(0.90, 0.95, 0.90), 0.34);
-col = mix(col, base, smoothstep(-df, df, D + slosh * 0.32 - 0.92));
-col = mix(col, deep * 0.90, smoothstep(-df, df, D + slosh * 0.5 - 1.75));
-col = mix(col, deep * 0.78, smoothstep(-df, df, D + slosh * 0.6 - 2.85));
-float foam = 1.0 - smoothstep(-wf, wf, c.wet - 0.60 - slosh * 0.13);
-float lap = 1.0 - smoothstep(0.012, 0.012 + wf * 2.0, abs(c.wet - 0.74 - slosh * 0.2));
-col = mix(col, vec3(0.93, 0.96, 0.93), max(foam * 0.85, lap * 0.42 * step(D, 1.3)));
-vec2 r = vec2(vWorld.x * 0.8 + vWorld.z * 0.8, (vWorld.x - vWorld.z) * 2.1);
-float gl = nz0(r + vec2(uTime * 0.11, sin(uTime * 0.3) * 0.2)).z * 0.6 + nz0(r * 2.1 - vec2(uTime * 0.17, 0.0)).y * 0.4 - 0.665, gf = max(fwidth(gl), 0.004);
-col = mix(col, vec3(0.94, 0.98, 0.97), smoothstep(-gf, gf, gl) * 0.5 * (1.0 - smoothstep(0.06, 0.16, fw)));
+vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q);
+float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth(c.wet), 0.004), D = c.shore;
+// Two sheets of ripples sliding over one another. What matters is how they lean, for that is what catches the sun.
+vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16);
+float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nz0(r1 + vec2(0.35, 0.0)).x - w1 + (nz0(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nz0(r1 + vec2(0.0, 0.35)).x - w1 + (nz0(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
+int id = c.a >= 12 ? c.a : (c.b >= 12 ? c.b : 12); vec3 base = uTerA[id], deep = uTerB[id];
+float depth = clamp((D - 0.45 + (swell - 0.5) * 0.5) / 2.3, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
+vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
+col *= 1.0 + (swell - 0.5) * 0.55; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
+// Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
+float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.22, 0.26, 0.20) * (1.0 - smoothstep(0.0, 0.07 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
+float reach = c.wet - 0.56 - (swell - 0.5) * 0.16, foam = (1.0 - smoothstep(0.0, 0.09 + wf, reach)) * (0.55 + 0.45 * smoothstep(0.4, 0.6, w3)), lap = (1.0 - smoothstep(0.0, 0.02 + wf, abs(reach - 0.14 - 0.03 * sin(uTime * 0.8 + p.x)))) * 0.5 * smoothstep(0.45, 0.6, w2);
+col = mix(col, vec3(0.97, 1.0, 1.0), max(foam * 0.8, lap * (1.0 - smoothstep(1.3, 1.6, D))));
+float spark = smoothstep(0.70, 0.78, w3 * 0.55 + w2 * 0.45) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); col = mix(col, vec3(1.0), spark * 0.85 * near);
 diffuseColor.rgb = col;
-diffuseColor.a = smoothstep(-wf, wf, c.wet - 0.5) * mix(0.66, 0.88, clamp((D - 0.7) * 0.6, 0.0, 1.0));
+diffuseColor.a = smoothstep(-wf - 0.03, wf + 0.05, c.wet - 0.5) * mix(0.62, 0.93, smoothstep(0.0, 0.7, depth)); diffuseColor.a = max(diffuseColor.a, foam * 0.75 * smoothstep(-0.02, 0.02, c.wet - 0.5));
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
 if (diffuseColor.a < 0.01) discard;
 `;

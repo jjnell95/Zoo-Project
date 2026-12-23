@@ -3,7 +3,7 @@ import { BODY } from './people-parts.ts';
 import { JOINT, type Outfit } from './people-looks.ts';
 
 /* ------------------------------------------------------------------ frames: 3x4 matrices, column by column, in one scratch array */
-const JOINTS = 13; export const F = new Float32Array((JOINTS + 2) * 12); const ROOT = JOINTS, HIPS = JOINTS + 1;
+const JOINTS = 14; export const F = new Float32Array((JOINTS + 2) * 12); const ROOT = JOINTS, HIPS = JOINTS + 1;
 /** Frame `to` = frame `from` moved by (x,y,z) and turned about y, then z, then x, then scaled. */
 function hang(to: number, from: number, x: number, y: number, z: number, ry = 0, rz = 0, rx = 0, sx = 1, sy = sx, sz = sx): void {
   const o = to * 12, p = from * 12;
@@ -17,6 +17,8 @@ function hang(to: number, from: number, x: number, y: number, z: number, ry = 0,
   F[o + 9] = F[p + 9] + u0 * x + v0 * y + w0 * z; F[o + 10] = F[p + 10] + u1 * x + v1 * y + w1 * z; F[o + 11] = F[p + 11] + u2 * x + v2 * y + w2 * z;
 }
 
+/** How far in front of whoever pushes it a stroller rolls, on the ground. */
+export const AHEAD = 0.262;
 /* ------------------------------------------------------------------ poses */
 export interface Arm { swing: number; out: number; turn: number; bent: boolean }
 export interface Pose { lean: number; twist: number; drop: number; legL: number; kneeL: number; legR: number; kneeR: number; spread: number; L: Arm; R: Arm; look: number; nod: number; skirt: number; tipL: number; tipR: number; itemSpin: number }
@@ -56,7 +58,7 @@ export function build(o: Outfit, x: number, y: number, z: number, heading: numbe
   hang(JOINT.torso, HIPS, 0, 0, 0, 0, 0, 0, g, 1, g); hang(JOINT.skirt, HIPS, 0, 0.012, 0, -P.twist, P.skirt, 0, g, P.skirt ? 0.8 : 1, g);
   hang(JOINT.armL, HIPS, 0, BODY.shoulder - 0.006, -(BODY.half - 0.002) * g, P.L.turn, P.L.swing, P.L.out); hang(JOINT.armR, HIPS, 0, BODY.shoulder - 0.006, (BODY.half - 0.002) * g, P.R.turn, P.R.swing, -P.R.out);
   hang(JOINT.head, HIPS, 0, BODY.neck - 0.004, 0, P.look, P.nod + P.lean * 0.6 + o.stoop * 0.7, 0, o.head); hang(JOINT.hair, JOINT.head, 0, o.hatted ? 0.013 : 0, 0, 0, 0, 0, o.hatted ? 0.89 : 1, o.hatted ? 0.7 : 1, o.hatted ? 0.89 : 1);
-  hang(JOINT.back, HIPS, -0.052, 0.078, 0); grip(JOINT.handL, JOINT.armL, P.L.bent, P.tipL); grip(JOINT.handR, JOINT.armR, P.R.bent, P.tipR);
+  hang(JOINT.back, HIPS, -0.052, 0.078, 0); hang(JOINT.ground, ROOT, AHEAD, 0, 0); grip(JOINT.handL, JOINT.armL, P.L.bent, P.tipL); grip(JOINT.handR, JOINT.armR, P.R.bent, P.tipR);
 }
 /** Whatever is held stays upright however the arm is turned: the hand's place, the body's axes. */
 function grip(hand: number, joint: number, bent: boolean, tip: number): void {

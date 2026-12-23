@@ -21,8 +21,8 @@ const giant_anteater: RigSpec = {
     b.part('neck', 'torso', [0.36, 0.48, 0], s => { s.limb([[0.3, 0.46, 0.14, 0.11], [0.52, 0.47, 0.09, 0.075]], (a) => (a > 100 ? INK : GRIZZLE)); s.stamp([[0.28, 0.5], [0.28, 0.42], [0.54, 0.42], [0.54, 0.46]], INK); });
     b.part('head', 'neck', [0.5, 0.48, 0], s => s.limb([[0.46, 0.485, 0.07, 0.066], [0.57, 0.47, 0.075, 0.062], [0.72, 0.43, 0.05, 0.043], [0.92, 0.365, 0.033, 0.029], [1.0, 0.335, 0.026, 0.024]], (a, i) => (i > 2 ? '#4B4442' : a > 110 ? GRIZZLE_D : GRIZZLE), { seg: 7 }).gaze(0.65, 0.475, 0.011));
     b.pair('ear', 'head', [0.53, 0.53, 0.05], s => s.leaf([0.53, 0.525, 0.05], [0.505, 0.585, 0.075], 0.05, [0.8, 0, 0.5], GRIZZLE_D, INK, { broad: 0.6, foot: 0.9 }), { chiral: true });
-    b.part('tail', 'torso', [-0.38, 0.5, 0], s => { s.limb([[-0.34, 0.5, 0.09, 0.07], [-0.52, 0.48, 0.1, 0.055], [-0.74, 0.42, 0.11, 0.05]], GRIZZLE_D, { caps: 'none' }); s.sheet([[[-0.36, 0.56, 0.03], [-0.52, 0.66, 0], [-0.74, 0.64, 0], [-0.76, 0.36, 0.04]], [[-0.36, 0.56, -0.03], [-0.52, 0.66, 0], [-0.74, 0.64, 0], [-0.76, 0.36, -0.04]], [[-0.38, 0.42, 0.04], [-0.5, 0.18, 0.02], [-0.56, 0.24, 0.03], [-0.62, 0.12, 0.02], [-0.68, 0.18, 0.03], [-0.76, 0.1, 0.01], [-0.76, 0.42, 0.045]], [[-0.38, 0.42, -0.04], [-0.5, 0.18, -0.02], [-0.56, 0.24, -0.03], [-0.62, 0.12, -0.02], [-0.68, 0.18, -0.03], [-0.76, 0.1, -0.01], [-0.76, 0.42, -0.045]]], GRIZZLE_D); });
-    b.part('tail2', 'tail', [-0.74, 0.42, 0], s => { s.limb([[-0.72, 0.425, 0.11, 0.05], [-0.92, 0.36, 0.08, 0.035], [-1.14, 0.26, 0.012, 0.01]], GRIZZLE, { caps: 'none' }); for (const z of [0.03, -0.03]) s.sheet([[[-0.72, 0.64, 0], [-0.92, 0.55, 0], [-1.16, 0.34, 0], [-1.2, 0.24, 0], [-0.74, 0.4, z]], [[-0.74, 0.44, z], [-0.76, 0.1, z * 0.4], [-0.84, 0.16, z * 0.4], [-0.9, 0.08, 0], [-0.98, 0.15, z * 0.3], [-1.06, 0.1, 0], [-1.1, 0.18, 0], [-1.2, 0.24, 0]]], GRIZZLE); });
+    b.part('tail', 'torso', [-0.38, 0.5, 0], s => { s.limb([[-0.34, 0.5, 0.09, 0.07], [-0.52, 0.48, 0.1, 0.055], [-0.74, 0.42, 0.11, 0.05]], GRIZZLE_D, { caps: 'none' }); if (s.fine) { for (let i = 0; i < 6; i++) for (const z of [1, -1]) { const x = -0.38 - i * 0.075; s.lock([x, 0.5, 0.05 * z], [x - 0.12, 0.14 + 0.05 * (i % 2), 0.05 * z], 0.15, [0, 0.1, z], i % 2 ? GRIZZLE : GRIZZLE_D); s.lock([x + 0.04, 0.58, 0.03 * z], [x - 0.16, 0.6, 0.02 * z], 0.12, [0, 0.8, z], GRIZZLE_D, GRIZZLE); } return; } s.sheet([[[-0.36, 0.56, 0.03], [-0.52, 0.66, 0], [-0.74, 0.64, 0], [-0.76, 0.36, 0.04]], [[-0.36, 0.56, -0.03], [-0.52, 0.66, 0], [-0.74, 0.64, 0], [-0.76, 0.36, -0.04]], [[-0.38, 0.42, 0.04], [-0.5, 0.18, 0.02], [-0.56, 0.24, 0.03], [-0.62, 0.12, 0.02], [-0.68, 0.18, 0.03], [-0.76, 0.1, 0.01], [-0.76, 0.42, 0.045]], [[-0.38, 0.42, -0.04], [-0.5, 0.18, -0.02], [-0.56, 0.24, -0.03], [-0.62, 0.12, -0.02], [-0.68, 0.18, -0.03], [-0.76, 0.1, -0.01], [-0.76, 0.42, -0.045]]], GRIZZLE_D); });
+    b.part('tail2', 'tail', [-0.74, 0.42, 0], s => { s.limb([[-0.72, 0.425, 0.11, 0.05], [-0.92, 0.36, 0.08, 0.035], [-1.14, 0.26, 0.012, 0.01]], GRIZZLE, { caps: 'none' }); if (s.fine) { for (let i = 0; i < 6; i++) for (const z of [1, -1]) { const x = -0.76 - i * 0.07, y = 0.44 - i * 0.03; s.lock([x, y, 0.035 * z], [x - 0.13, y - 0.32 + i * 0.022 + 0.04 * (i % 2), 0.03 * z], 0.15, [0, 0.1, z], i % 2 ? GRIZZLE_D : GRIZZLE); s.lock([x + 0.05, y + 0.08, 0.02 * z], [x - 0.17, y + 0.06 - i * 0.012, 0.01 * z], 0.12, [0, 0.8, z], GRIZZLE, '#948A80'); } return; } for (const z of [0.03, -0.03]) s.sheet([[[-0.72, 0.64, 0], [-0.92, 0.55, 0], [-1.16, 0.34, 0], [-1.2, 0.24, 0], [-0.74, 0.4, z]], [[-0.74, 0.44, z], [-0.76, 0.1, z * 0.4], [-0.84, 0.16, z * 0.4], [-0.9, 0.08, 0], [-0.98, 0.15, z * 0.3], [-1.06, 0.1, 0], [-1.1, 0.18, 0], [-1.2, 0.24, 0]]], GRIZZLE); });
     pawLeg(b, 'front', { x: 0.27, y: 0.45, k: 0.25, z: 0.105, top: 0.13, wide: 0.07, arm: 0.066, bone: 0.056, paw: 0.05, toe: 1.2, up: PALE, low: bands(PALE, INK, PALE), markLow: s => s.stamp(stripe([[0.14, 0.13], [0.36, 0.13]], [0.05, 0.05]), INK) });
     pawLeg(b, 'hind', { x: -0.26, y: 0.44, k: 0.23, z: 0.105, top: 0.15, wide: 0.075, arm: 0.066, bone: 0.052, paw: 0.05, toe: 1.7, flat: true, up: bands(GRIZZLE, GRIZZLE_D), low: INK });
     b.muzzle = [1.01, 0.31];
@@ -95,7 +95,7 @@ const scutes = (s: Shape, x0: number, x1: number, n: number, y0: number, y1: num
 };
 const crocodile: RigSpec = {
   size: 1, len: 4, young: 0.22,
-  plan: { walk: 'sprawl', run: 'sprawl', tailUp: 0.3, eat: 'gnaw', sleep: ['prone'], sit: 'sternal', neckW: [1], neckMax: 0.5, headDown: -0.05, walkNeck: 0, runNeck: 0, tail: 'still', tailRun: 0, heave: 0, shy: 0.9, look: 0.45, waterline: 0.86, swimPitch: 0, stride: 1.4,
+  plan: { skin: 'hide', walk: 'sprawl', run: 'sprawl', tailUp: 0.3, eat: 'gnaw', sleep: ['prone'], sit: 'sternal', neckW: [1], neckMax: 0.5, headDown: -0.05, walkNeck: 0, runNeck: 0, tail: 'still', tailRun: 0, heave: 0, shy: 0.9, look: 0.45, waterline: 0.86, swimPitch: 0, stride: 1.4,
     pose: (j, c) => { if (c.act === 'sleep' || c.act === 'sit') { const o = c.style > 0.35 ? 1 : 0; if (o && j.rig.jaw >= 0) { j.rz[j.rig.jaw] = -0.1 * c.p.df; j.rz[j.rig.head] += 0.3 * c.p.df; } } } },   // basks with its mouth open
   build(b) {
     const back = shade(OLIVE_D, OLIVE, BUFF, 40, 110);
@@ -121,7 +121,7 @@ const crocodile: RigSpec = {
 const DRAKE = '#5F5A4C', DRAKE_D = '#35322C', DRAKE_L = '#8A7F62', TAWNY = '#B8A067';
 const komodo_dragon: RigSpec = {
   size: 0.62, len: 2.45, young: 0.28, female: 0.85,
-  plan: { walk: 'sprawl', run: 'sprawl', tailUp: 0.3, eat: 'gnaw', sleep: ['prone'], sit: 'sternal', neckMax: 1, headDown: 0, walkNeck: -0.1, runNeck: -0.1, tail: 'still', tailRun: 0, heave: 0, shy: 0.85, look: 0.9, waterline: 0.8, swimPitch: 0.03, stride: 1.3,
+  plan: { skin: 'hide', walk: 'sprawl', run: 'sprawl', tailUp: 0.3, eat: 'gnaw', sleep: ['prone'], sit: 'sternal', neckMax: 1, headDown: 0, walkNeck: -0.1, runNeck: -0.1, tail: 'still', tailRun: 0, heave: 0, shy: 0.85, look: 0.9, waterline: 0.8, swimPitch: 0.03, stride: 1.3,
     pose: (j, c) => { const t = j.at('tongue'); if (t < 0) return; const q = (c.t / 3.1 + c.seed) % 1; j.sx[t] = q < 0.16 && c.act !== 'sleep' ? 0.6 + 0.4 * Math.sin(q * 140) : 0.02; } },
   build(b) {
     const skin = shade(DRAKE_L, DRAKE, DRAKE_D, 35, 125);
@@ -143,7 +143,7 @@ const komodo_dragon: RigSpec = {
 const SHELL = '#5D5548', SHELL_L = '#857A64', HORN = '#3F3A34', LIMB = '#7A7264';
 const giant_tortoise: RigSpec = {
   size: 0.3, len: 1.25, young: 0.16,
-  plan: { walk: 'lateral', run: 'lateral', sleep: ['prone'], sit: 'sternal', headDown: 0, neckMax: 1.8, walkNeck: -0.2, runNeck: -0.2, tail: 'still', tailRun: 0, heave: 0.035, stride: 0.75, shy: 0.92, look: 0.9, waterline: 0.75, swimPitch: 0,
+  plan: { skin: 'hide', walk: 'lateral', run: 'lateral', sleep: ['prone'], sit: 'sternal', headDown: 0, neckMax: 1.8, walkNeck: -0.2, runNeck: -0.2, tail: 'still', tailRun: 0, heave: 0.035, stride: 0.75, shy: 0.92, look: 0.9, waterline: 0.75, swimPitch: 0,
     // Trouble: head and forelegs go in, and the door is shut.
     pose: (j, c) => { const n = j.rig.neck[0], k = c.p.ears; j.ox[n] = -0.2 * k; j.oy[n] = -0.03 * k; j.rz[n] -= 0.25 * k; } },
   build(b) {

@@ -25,7 +25,7 @@ The game's name lives in one place, `src/core/brand.ts`. Change it there and it 
 The reference pictures are `.shots/mock.png` (interface over the world) and `.shots/look-0.png` (the world). Match their spirit and beat their finish.
 
 **World.** Sunny, saturated, rounded and detailed, like the pre-rendered 3D sprites of 2001 but sharp. Smooth shading (`soften` in kit.ts), textured ground, leafy trees with clumped foliage and
-two or three greens, natural rocks, real fur and stripe patterns. True isometric, quarter turns. Animals are drawn larger than life (`drawnLength`: 1.68 * size^0.548 tiles, so a lion is
+two or three greens, natural rocks, real fur and stripe patterns. True isometric, quarter turns. Animals are drawn larger than life (`drawnSize` in core/bodies.ts: 1.68 * size^0.548 tiles, so a lion is
 1.15 tiles long and an elephant 2.1). An adult guest stands about 0.6 tile tall. Buildings are cheerful theme-park and safari architecture: timber, thatch, fieldstone, bright striped awnings, big
 sculpted signs on the roof (a giant hot dog, a soda cup, an ice cream), a grand stone-and-timber entrance arch with ZOO on it. Guests dress for a zoo in the early 2000s: T-shirts, shorts, caps,
 sundresses, backpacks, strollers, balloons. Outside the fence: a parking lot with ordinary modern cars, a bus stop, park trees. Nothing from 1962 and nothing Googie.
@@ -34,10 +34,18 @@ sundresses, backpacks, strollers, balloons. Outside the fence: a parking lot wit
 Bark `#5B3A1E`, dark line `#3E2611`, wood `#9C6A39` to `#7C4F28`, tan `#E3C27C`, cream `#FFF6DC` to `#F6E5BB`, leaf button `#7CC04E` to `#3F8424`, deep green `#2C5F1E`, sun `#FFD02E`, red `#D8432B`, ink `#3A2A14`.
 Rounded corners 8 to 14 px. Type: Lilita One for signs, titles and buttons, Signika for everything else, tabular numerals. Contrast at least 4.5:1 for text. No emoji. No all-caps labels.
 
-**Layout** (1280x800 and up). Left edge, top: four big picture buttons, Build, Adopt, Buildings, Staff. Under them small square buttons: undo, clear, research, messages, goals, options. A button opens its panel beside
-the column: tabs on top, a grid of pictures with prices, and the chosen thing at the bottom with what it likes and a facts button. Bottom left corner: a diamond minimap with zoom and turn buttons round it.
-Along the bottom: pause and speed, date, cash, animals and their happiness bar, guests and theirs, exhibits, staff, zoo rating. Clicking anything in the world opens its panel at the right, with tabs. Messages
-appear one line at a time above the bottom bar and wait in the list. Phones and tablets get the same parts, folded.
+**Layout** (src/ui). Everything opens in one of four places, and a place holds one thing at a time.
+- *Left edge* (dock.ts): four big picture buttons, Build, Adopt, Buildings, Staff. Under them small ones: undo, clear, research, messages, goals, zoo status, help, options.
+- *Beside it, the panel* (dock.ts, lists.ts): the catalog with tabs, a grid of pictures and prices, and the chosen thing at the foot: picture, name, price, what it likes in small pictures, how to use it, Animal facts.
+  The lists, goals and messages open in the same place. Offers from other zoos are messages with Accept and No thanks (offers.ts).
+- *Right* (inspect.ts): whatever was clicked. Animal: Status, Advice, Family. Exhibit: Exhibit, Advice, Guests, Staff. Guests: Status, Animals. Staff: Job, Exhibits. Buildings have one page. Actions stand in a row at the foot.
+- *Middle* (books.ts): zoo status (overview, money, graphs, awards, advertising, loan), research with a money slider, animal facts in front of a painting of its home (biome.ts).
+- *Bottom* (hud.ts): pause and speed, date, cash, animals and guests with their happiness bars, exhibits, staff, rating. One line of news above it. In the corner, on top of the bar, a diamond map with turn, zoom and map view buttons round it.
+
+Faces are the language: green for liked, red for disliked, on every card of the catalog, for the animals of the exhibit that is selected or was last under the pointer (`app.client()`, `opinionOn` in catalogue.ts). Bars go green, yellow (under 70), red (under 45).
+Tools stay in hand until a right-click or Escape. Male and female take turns until the player picks one. Double-click, or Pick up, lifts an animal, a guest or somebody of the staff onto the cursor.
+Under 1240 px the map moves up onto the bar, under 1000 words in the bar give way to pictures. Under 720 px wide the big buttons are a row at the foot with More for the rest, the bar goes on top, and panels are sheets; under 480 px tall
+the buttons stay at the left and the catalog lies on its side. There a tool folds the catalog away and a card at the foot says what it does and asks for a yes.
 
 ## Words
 
@@ -63,33 +71,43 @@ It is now one line of the zookeeper's advice, and only for the species that care
 All scores are 0..100, 100 good. The numbers below are the ones in the code. Change both together. `part(x, least)` stands for
 `least + (1 - least) * min(1, x)`, with `least` 0.4 unless given.
 
-**Suitability** (per animal, src/sim/suitability.ts). Weighted parts, each with a one-line actionable `advice` when below 75:
-a part that does not apply to a species is left out of the average. terrain 20 (1 minus half the L1 distance between actual and ideal mix), foliage 14 (tent around the ideal average cover),
-rocks 5, relief 5, space 16 (tiles / (space + spaceEach*(n-1)), with compatible neighbors taking half of what they would want alone), water 8, shelter 8 (an accepted kind with capacity),
-social 12 (group size against groupMin..groupMax, counting same species in the exhibit), company 6 (predators or bad
-mixes), climate 6 (winter for coldHardy=false without heated shelter, summer for heatHardy=false without shade or pool),
-enrichment 8 (distinct enrichment buildings the species likes, 3 is full marks). Prop biome mismatch
-costs foliage score. Tanks: terrain = floor mix, space counts tiles, water part = waterQuality and salinity match.
+**Suitability** (src/sim/suitability.ts), how well an exhibit suits a species, 0..100. Weighted parts, and a part that does not apply is left out: terrain 26, plants 15, space 15, friends 12, shelter 8, toys 8, water 7, neighbors 6,
+weather 6, rocks 5, hills 3. The weighted mean is then multiplied by `1 - 0.35 * (1 - habitat)`, habitat being terrain and plants alone, and by 0.5 when something in there hunts it. So habitat is the skill: everything else right on a bare lawn comes to about 45.
+- terrain: 1 minus half the distance between the actual and the ideal mix, over 0.9. Ground that is no part of the mix counts 1.5 times.
+- plants: greenery is `leafOf` (cover times size) per tile, and `idealLeaf` is half of `species.foliage`. Full marks up to 1.5 times the ideal and a bit, much more for jungle species. Past that it is a jungle, and plants from the wrong part of the world cost more than none.
+  A bare exhibit still gets 25, so that a wrong plant has something to spoil.
+  Past the limits a score only ever gets worse more slowly (`over`, `floored`), so one more wrong tree, or one less, always shows a face, however bad the place is.
+- space: tiles / (space + spaceEach * (n - 1)), animals that get along taking half of what they would want alone. shelter: places of an accepted kind. toys: 40 without any, 100 with two they like. hills: 40 on flat ground.
+- weather: winter for coldHardy=false without a heated shelter, summer for heatHardy=false without shade or a pool. Tanks: terrain is the floor, water is waterQuality and the right salt.
 
-**Exposure** (src/sim/exposure.ts), the core mechanic. For each guest group G near an animal A at distance d (tiles):
-`pressure = size(G)^0.7 * (1 - (d/F)^1.5) * expose * (1 - 0.85*cover)`, nothing beyond F or 7 tiles. F = flight * (1.35 - 0.7*bold) * (1 - 0.4*habit),
+**Faces** (src/sim/reactions.ts). When a command puts something into an exhibit or takes it out, its residents' suitability is worked out before and after, and 'reaction' says who went up (green) and who went down (red), one event an exhibit and tone however
+long the drag. No change, no face. The new suitability holds at once, also while paused. `sim.liking(species, thing)` answers from the catalog, and `sim.liking(species, thing, exhibitId)` for one more of them in there as it is now, by the same sum, so what a ghost promises the face keeps. Something they are fond of but have enough of wears no face in the catalog.
+
+**The zookeeper** (src/sim/advice.ts). `zookeeperSays(sim, { type: 'animal' | 'exhibit', id })` gives up to four sentences, what would add most happiness first, with amounts. `zookeeperTips` gives the same with a `key` for a picture or a button. All parts of the suitability
+speak (`SuitabilityPart.advice` below 75, tips below 88), and so do hunger, illness, dirt, a fence that will not hold, and shyness.
+
+**Exposure** (src/sim/exposure.ts). Only shy species need privacy (`isShy`: okapi, snow leopard, red panda, giant anteater, gorilla, giant panda, leopard, thylacine), and they hear about it in one line of advice. Everybody else keeps a third of its flight distance and hardly notices.
+For each guest group G near an animal A at distance d (tiles): `pressure = size(G)^0.7 * (1 - (d/F)^1.5) * expose * (1 - 0.85*cover)`, nothing beyond F or 7 tiles. F = flight * (shy ? 1 : 0.33) * (1.35 - 0.7*bold) * (1 - 0.4*habit),
 `expose` is the product of the barriers on the line between them, `cover` the cover at the animal plus the planting on the line, at most 1.
-Guests inside a viewing_blind's radius count for 3%. The sum becomes `100 * (1 - e^(-0.6 * sum^0.6))`, so the first party on the rail matters most.
-Each animal is looked at every fifth tick. `animal.exposure` closes a third of the gap to that figure, and composure moves toward `100 - exposure`:
+Guests inside a viewing_blind's radius count for 3%. The sum becomes `100 * (1 - e^(-0.6 * sum^0.6))`, so the first party at the fence matters most.
+Each animal is looked at every fifth tick. `animal.exposure` closes a third of the gap to that figure, and `composure` (its calm) moves toward `100 - exposure`:
 9% of the gap at a time when falling, 2.6% * (1 + 1.5*cover) when recovering. Habit grows by 0.0004 a look while exposure is between 5 and 40.
-Composure under 55: the animal makes for the best cover in its exhibit away from guests and hides (`hide`) until it is back to 68. Under 35 with no cover
+Calm under 55: the animal makes for the best cover in its exhibit away from guests and hides (`hide`) until it is back to 68. Under 35 with no cover
 of 0.4 to go to: it paces (`pace`) along the back fence, happiness falls, guests notice and dislike it.
 
-**Sightings**: what a group standing at (x,y) can see within 7 tiles. clarity = fade * barrier view * (1 - planting on the line) * (1 - 0.45*cover at the animal),
-fade = 1 - (d/7)^2 * (0.75 - 0.4*min(1, length/1.2)), so large animals carry farther. A hiding animal has 0.35 * (1 - 0.8*cover) in place of the last factor.
+**Sightings**: what a group standing at (x,y) can see within r = 7 tiles, and up to 5 more for large animals (`carries`: 3 for an elephant, 5 for a Tyrannosaurus). clarity = fade * barrier view * (1 - planting on the line) * (1 - 0.45*cover at the animal),
+fade = 1 - (d/r)^2 * (0.75 - 0.4*min(1, length/1.2)). A hiding animal has 0.35 * (1 - 0.8*cover) in place of the last factor.
 Overlook decks add 3 tiles of range and ignore half the planting. An animal counts as seen from a clarity of 0.13.
 
 **Look** (`exhibit.look`): how good a look people have been getting at an exhibit. Each party's best clarity while it stood there, times the herd's poise (1 at a mean
-composure of 75, down to 0.2 at 45), averaged over its stay and then over parties, 6% a party. It feeds attendance, below. A yard with 30 viewers in a month and
-a look under 14 gets one line in the news saying why, at most twice a year. The same clarity and poise set how much a look lifts a visitor's mood.
+calm of 75, down to 0.2 at 45), averaged over its stay and then over parties, 6% a party. It feeds attendance, below, gently. An exhibit with 30 viewers in a month and
+a look under 12 gets one line in the news, at most twice a year, with the remedy for what is really in the way: distance, planting or the fence (`whyUnseen`). The same clarity and poise set how much a look lifts a guest's mood.
 
-**Animal happiness** heads for 0.40 suitability + 0.25 composure + 0.15 hunger/energy/health mean + 0.10 stimulation + 0.10 cleanliness of
-the exhibit, minus 18 when sick, minus 0.35 for every point of composure below 55. It closes 13% of the gap a day. Needs decay over days; keepers bring food; dirt
+**Exhibits** carry `stars` (0..5 in halves, once a day: who lives there with young ones counting extra, whether they look happy, how well they are seen, dirt), `built`, `spent` and `spentLast` (fence, ground, plants, shelters, toys, animal food, repairs and upkeep inside the
+fence, less refunds) and `donations`. They are "Exhibit 3" or "Tank 2" while empty and "Lion Exhibit" once lions live there, and take a new name when all of the old kind have gone. A name the player gave stays.
+
+**Animal happiness** heads for 0.50 suitability + 0.18 mean of food, energy and health + 0.12 calm + 0.10 stimulation (toys and play) + 0.10 cleanliness of
+the exhibit, minus 18 when sick, minus 0.175 for every point of calm below 55. An ordinary animal in the right habitat sits at about 85 with paths on all four sides and a crowd on them, without a single toy. The same animal on a bare lawn sits near 60. It closes 13% of the gap a day. Needs decay over days; keepers bring food; dirt
 builds up. Below 35 for long, health suffers. Sick animals need the vet (more likely when dirty, unhappy or inbred). Old age and illness are the only
 deaths apart from starvation and predation; never graphic.
 Breeding: adult pair in one exhibit, both happiness > 65, chance `breed` monthly, less with crowding. One litter at a time. Offspring inherit bold,
@@ -101,133 +119,223 @@ barrier merges the exhibit with the grounds (exhibit id 0) and residents wander 
 first, then exhibits by appeal (popularity of residents, babies, favourites, novelty, distance), walk on paths, stop at
 view spots, look, learn, donate, spend, litter, rest, comment, leave when tired, broke, satisfied or fed up. Mood ends the month as guest
 happiness. Seeing an animal clearly and calm raises mood (popularity x clarity); an empty-looking exhibit, pacing,
-sick or crowded animals, litter, queues, no toilets, high prices lower it. Thoughts are short, specific, in plain period English, and always name a cause.
+sick or crowded animals, litter, queues, no toilets, high prices lower it. Thoughts are what families at a zoo say, short, and always tied to a cause.
 
 **Attendance** (economy.ts `arrivalRate`, groups per day) = show * rating * price * season * marketing * members * press, and nothing while the gate is shut.
-- show = 2.9 * pull^0.6, at least 0.8 for the curious. pull adds up, over the species kept, popularity/100 * part(quality/75) * part(look/40, 0.25) * part(herd/groupMin).
-  Each species counts once, in the best yard that somebody can walk to from the gate and see into.
-- rating = (rating/50)^1.15, at least 0.25.
-- price = 1 at the fair price, which is $0.80 + rating/50 + $0.05 a species up to 12. Up to 1.25 when it is free. Over it, e^(-0.6x - 0.45x^2) for x times over: a third at double.
+- show = 3 * pull^0.5, at least 0.8 for the curious. pull adds up, over the species kept, popularity/100 * part(quality/75) * part(look/30, 0.6) * part(herd/groupMin).
+  Each species counts once, in the best exhibit that somebody can walk to from the gate and see into. Each kind of animal house adds 0.35 * appeal/12, and a stadium with performers 0.8.
+- rating = (rating/50)^0.9, at least 0.25.
+- price = 1 at the fair price, which is 0.90 + rating/62 + 0.04 a species up to 12, in tens of dollars. Up to 1.25 when it is free. Over it, e^(-0.6x - 0.45x^2) for x times over: a third at double.
 - season by climate: temperate 0.7 winter, 1.25 summer; continental 0.6 and 1.25; coastal 0.75 and 1.3; arid 1.12 and 0.8.
-- marketing 1, 1.12, 1.25, 1.4 for $0, 120, 300, 700 a month. members 1.15. press is what letters stir up, multiplied together, at most 1.6.
-At most 170 groups are drawn. On a crowded walk each stands for several like it, which pay, eat and count.
+- marketing 1, 1.12, 1.25, 1.4 for $0, 120, 300, 700 a month. members 1.15. press is what offers and requests stir up, multiplied together, at most 1.6.
+At most 170 groups are drawn. On a crowded path each stands for several like it, which pay, eat and count.
 
-**Rating** 0..100 = 0.30 welfare (0.75 mean animal happiness + 0.25 that of the worst yard) + 0.25 variety (100 * (1 - e^(-pull/4)))
-+ 0.25 guests (mood, the leaving ones heard loudest) + 0.10 grounds (scenery along the walks, less for filth) + 0.10 mission (0.55 learning + 0.45 conservation).
+**Rating** 0..100 = 0.30 welfare (0.75 mean animal happiness + 0.25 that of the worst exhibit) + 0.25 variety (100 * (1 - e^(-pull/5.5)))
++ 0.25 guests (mood, the leaving ones heard loudest) + 0.10 grounds (scenery along the paths, less for filth) + 0.10 mission (0.55 learning + 0.45 conservation).
 Every part closes 2.2% of the gap to where it is heading each day: half in a month.
 
-**Staff**: keeper (feeds, cleans land exhibits), aquarist (the same for tanks, plus water quality), vet (heals, sedates and returns escaped animals; keepers can return danger 0 animals),
-groundskeeper (sweeps, empties bins, repairs barriers), educator (gives talks at busy exhibits: learning, mood, donations). Wages monthly: 140, 160, 220, 110, 130.
+**Staff** (ids in brackets): zookeeper (keeper: feeds, cleans land exhibits), marine specialist (aquarist: the same for tanks, plus water quality), veterinarian (vet: heals, sedates and returns escaped animals; zookeepers can return danger 0 animals),
+maintenance worker (groundskeeper: sweeps, empties trash cans, repairs fences), tour guide (educator: gives talks at busy exhibits: learning, mood, donations). Wages monthly: 140, 160, 220, 110, 130.
 Skill grows with tasks. Assigned staff look after those exhibits only. Service gates: when an enclosure closes a gate is placed automatically on the edge best connected to
 a path (staff walk off path if they must). Staff pass through gates; everyone else cannot.
 
 **Tanks**: an enclosure whose whole perimeter is tank_glass fills with water TANK_DEPTH deep. Needs a filtration_plant within 12 tiles, or quality falls.
 Aquatic animals live only in tanks. Swim-capable land animals (penguin, polar bear, hippo, capybara, crocodile, otter-likes) want fresh or salt terrain tiles inside a land exhibit.
 
+**Shows** (src/sim/shows.ts). A stadium (role 'show') within 8 tiles of a tank with dolphins, orcas, sea lions or belugas puts on a show of 90 ticks about every ten days. Doors open 110 ticks before and stay open for the first 30, and nobody sets out who cannot be there by then (`lastCall`). Up to six performers that are fit (energy 42, happiness 50,
+hunger 30, health 55, calm 40, not sick) get act 'show', go round the deepest part of the tank and leap over 1 tile clear of the water by turns, and all at once at the end. Nobody fit, no show, and the player hears why. Guests pay the ticket price and leave happier. `building.show` holds the times. The first three performers are drawn in the stadium's own pool, going the same round they swim in their tank (`view-stars.ts`).
+**Animal houses** (role 'house') are walk-in attractions: a ticket, some learning, a better mood, once a visit. They need no exhibit and choose guests the way an exhibit does.
+A **compost building** pays a little for everything zookeepers clean out of the exhibits.
+
+**Picking guests up** (`moveGuest`, src/sim/trespass.ts). On a path they shrug and walk on. In a tank they get soaked. In an exhibit they climb out again, and with a dangerous animal (danger 2 or more) in there they run for three corners first, chased. A paw that reaches them takes a hat. Nobody is hurt. They want their
+money back, leave angry, and it costs 2 points of what guests think of the zoo.
+
+**Awards** (src/content/awards.ts, tests in src/sim/awards.ts): 19 prizes in every game, looked at once a day and given one at a time, each with some cash and some with a lift in what guests think of the zoo. `state.awards`, event 'award'.
+
 **Research**: monthly budget levels 0..3 cost $0/250/600/1200 and give 0/10/22/40 points; each research_lab adds 25%. Node costs: tier 1 = 15, 2 = 35, 3 = 70, 4 = 120 points.
 
-**Deep time**: needs a paleo_lab. Expeditions to real fossil sites take months and money and raise `fossils[species]` (0..100). At 100 the species
+**Fossils**: need a paleo_lab. Expeditions to real fossil sites take months and money and raise `fossils[species]` (0..100). At 100 the species
 can be acquired. Recently extinct animals (thylacine, dodo) come from museum specimens.
 
-**Letters** (src/sim/letters.ts, words in src/content/letters.ts): 13 kinds of offer and 16 kinds of request. The same people write again after a year at the soonest and about something else if they can;
-the farm sale, the camel, the fort and the foreman come once. The post holds back while 2 letters on the desk could be settled today or 2 requests are in hand (offers may still come), and never goes past 3 of either.
-- **The first half year of a new zoo** is there to stop the sag between the tour and the second yard. A zoo is new when nobody lived in it at the start (`state.wild`). Its first letter comes 3 days after the first day
-  with somebody in a yard and somebody through the gate, or on day 12 whatever happens. It is always the farm sale: a free pair worth $300 to $800 that is hardy here, can be bought here and is not kept yet, with a place
-  held for it. A zoo that could not pay for a plain yard ($600 + $35 a tile) gets the fence for one with it. The next letter comes 7 to 9 days later, then one every 11 to 16 days, and request and offer take strict turns. The requests
-  are the ones marked `lesson`, about calm against seen and possible with one yard, for as long as any of them makes sense.
-- After that, and in a posting that opens with animals (the Pit, Red Ink), one comes every 14 to 21 days in the first year, 35 to 55 in the second, 50 to 80 after that. A running zoo gets its first on day 12.
-- A letter waits 60 days, or 30 when the offer itself has a last day. Letting it lie, or saying no, costs nothing. None is needed to win.
-- An offer does what its `gain` says when it is accepted. `preview` of an answer carries a `reason` when there is more to say: which yard an animal goes into, or that it has to wait.
-- **Held places.** An offer of animals (`bring` in its rule) can be said yes to without a yard. The letter is then `taken`, with a `task` that says what to close, and is looked at once a day for 90 days. The first closed land yard that is
-  empty or holds only their own kind, holds them, and scores 60 or better for space is theirs, and what they cost or bring is booked that day. Whoever was promised first goes first, and a newer yes does not jump the
-  line. An empty yard that will not do is explained in the news, once. A swap lets go of the zoo's own animal only when the other arrives: it waits while that one is ill or loose, and is dropped if it is gone. It is dropped too where the
-  board forbids the species. When the time is up the letter is `failed`, with no fine and no loss of reputation. While 2 are waiting, no more animals are offered.
-- What was given (`data.gift`) fetches no fee from a partner zoo. Taking every animal by mail and sending it on makes less than $300 a year, against $1,680 for a keeper.
-- A request is judged once a day until its date. Some count good days (`hold`), which need not be in a row. Meeting it pays; missing it takes 5 points off the guests part of the rating.
-- Nothing is asked that cannot be had: `find` in each rule checks research, banned barriers, climate, the scenario's species list, cash for the animals and a plain yard, and for young
-  that somebody is born or on the way.
-- Pay is scaled by 0.6 + visitors/800 a month, between 0.75 and 2. Publicity shrinks for a busy zoo, to 0.35 of what it does for a small one, and nobody offers more of it while people are talking already (more than 10 percent).
-- `state.post` keeps the schedule, publicity, prepaid feed, prepaid plants and fence, the peanut man, and fines to come. In free build, nothing is offered that is only worth dollars.
+**Offers and requests** (src/sim/letters.ts, words in src/content/letters.ts; the code and the saves say letter): 8 kinds of offer and 9 kinds of request, from other zoos, a wildlife rescue, a TV crew, a school, a toy company, a vet
+college. One to three short sentences, a friendly name, what you get and what it costs, Accept or No thanks. Several ids are older than what they now stand for.
+- The first comes on day 27 and then one every 26 to 34 days in the first year, one every 52 to 68 after that. Offers and requests take turns. The same people write again after a year at the soonest, the camel and the maintenance worker once.
+  Nobody writes while 2 messages could be settled today or 3 are open. The tutorial zoo is left in peace until a third kind of animal lives there, which is where the tutorial ends, five months at most.
+- **The first is always an animal** (`farm_sale`): young, free, one of the five most popular that can be bought here, held by a fence guests can see through, can be kept through the winter (in a heated house if need be) and is not asked for by a goal. If something exciting could move in
+  today, it is one of those. A zoo that could not pay for a plain exhibit ($6,000 + $350 a tile) gets the fence with it.
+- A message waits 60 days, or 30 when the offer itself has a last day. Letting it lie, or saying no, costs nothing. None is needed to win.
+- **Held places.** An offer of animals (`bring` in its rule) can be accepted without an exhibit. It is then `taken`, with a `task` that says what to build, and is looked at once a day for 90 days. The best exhibit that is empty, or holds only their own kind and
+  good friends (`mixes`), that holds them and scores 60 or better for space is theirs. An empty one built for a dinosaur the scenario asks for is left alone. Whoever was promised first goes first. An empty exhibit that will not do is explained
+  in the news, once. A swap lets go of the zoo's own animal only when the other arrives. When the time is up they go to another zoo, and it costs nothing. While 2 are waiting, no more animals are offered.
+- A game from before the rebuild keeps the animals it was promised, told again in today's words (`sortOldMail`). Its other messages and its old news had amounts ten times too small, and go.
+- What was given (`data.gift`) fetches no fee from another zoo.
+- A request is judged once a day until its date. Some count good days (`hold`), which need not be in a row. Meeting it pays; missing it takes 3 points off the guests part of the rating.
+- Nothing is asked that cannot be had: `find` in each rule checks research, banned barriers, climate, the scenario's species list, cash for the animals and a plain exhibit, and for young that somebody is born or on the way.
+- Pay is scaled by 0.6 + guests/800 a month, between 0.75 and 2. Publicity shrinks for a busy zoo, to 0.35 of what it does for a small one, and nobody offers more of it while people are talking already (more than 10 percent).
+- `state.post` keeps the schedule, publicity and fence already paid for. Prepaid food, plants and the rest of it come only from older saves. In free build, nothing is offered that is only worth dollars. Messages of kinds that no longer exist are dropped when a save loads.
+
+**The tutorial** (src/ui/coach.ts), in Your First Zoo: greet a lion, look at its bars, fence the empty lot, name it, adopt two zebras, ask one how it likes it, savanna grass, six acacias, a shelter, a toy, a zookeeper, a bench and a trash can, watch the
+guests and the first donation, one more animal, your goals. The clock runs. A step is done when the zoo says so, so steps done early are passed over and a loaded zoo picks up where it was. What belongs to the player has an id from `state.wild` up. If the exhibit
+or its animals go, the tutorial goes back to that step, and skipping a step passes over what depends on it. Texts and targets follow the animals really adopted (`favorites`), so kangaroos are given red dirt. The next control glows (`data-coach`), and over the ground there is a
+dashed line round the lot and an arrow at the next spot to click.
+
+**What people say** (src/sim/guest-thoughts.ts): 69 causes and about 450 lines in five voices (child, parent, senior, couple, alone), some of them for one animal or one shop only. Every line has a cause the player can see. `sum` is the line in the zoo status, `gripe` what is left of a complaint on the way home.
 
 **Goals and losing**: composure, happiness, quality and learning goals must hold 30 days in a row; a slip of less than a point stops the count, a deeper one starts it again. All goals
 have to stand at once. Money below -$2,000 at two month-ends in a row, and deeper than the bank would still lend, loses the scenario. Deadline passed loses. `continue` always available.
-A game keeps the deadline and targets it was started with (`state.terms`), whatever a later edition asks for. Saves from the first edition, which had no letters, get the first edition's terms.
+A goal of `animal_happiness` may name a species and a count: then only those animals are looked at, and that many have to be there.
+A game keeps the deadline and targets it was started with (`state.terms`), whatever a later edition asks for. Games from before the scenarios were rebuilt start in a real year: they are played to the end on the goals of `FORMER` (scenarios.ts, `terms.old`).
+Saves from the first edition, which had no letters, get the first edition's numbers.
 
-## Openings and relics
+## Openings, maps and relics
 
-Every posting opens on a place of its own (src/content/grounds.ts), laid out through the `SetupKit` with ordinary commands, and the camera opens on `ScenarioDef.view`: hayfield and orchard,
-a 1928 bear pit, a granite bowl, a railroad halt in the spruce, a bankrupt promenade with nine on the payroll and a $3 gate, salt pans, a walled garden, tar seeps under a mesa, a parking
-apron by a rail yard, badlands. Relics (`RELIC_IDS`, 18 props with `relic: true`) are what stood there before. Clearing them is free and pays nothing, they count as scenery and cover while
-they stand, and they cannot be bought or put back. They are not in `PROP_IDS`, so the catalog, advice and bots never offer them.
+**Every opening is a zoo at first sight.** Gate, paths, stands, benches, guests and living animals are all in the first picture at 1280 by 800, clear of the buttons and the bar (`test/scenarios.test.ts` measures it). Only the bears and the zoo in debt open
+with animals that are badly housed. No two look alike: brick and lions, autumn and empty cages, savanna and moats, snow and log paths, a pier, cherry blossom, birches and a mammoth, plane trees and town houses, jungle and big fences.
+
+- `src/content/scenarios.ts` has the words, goals and terms, easiest first, `DIFFICULTY` names 1 to 5. `src/content/grounds.ts` lays them out, `grounds-kit.ts` has the tools, `grounds-free.ts` the maps of freeform.
+- `home(z, ...)` builds a finished exhibit in one call: ground in the shares the first species asks for (main ground, patches, a pond, mud round it), plants, rocks, shelter, toys, fence and animals, scoring 85 or better. `tank(z, ...)` does the same for the sea. `sides` gives
+  single sides another fence, `young` adds cubs, `stand` says where the animals are at first.
+- The camera stands south-west. Tall things go to the north and east of what should be seen, and stands face south (0) or west (1), or the picture shows their backs. The usual plan: gate at the lower right, plaza behind it, the star exhibit in the middle.
+- Tigers and snow leopards clear a glass panel wall: they get iron bars or a moat. A Triceratops walks through a moat.
+- `SetupKit.guests(parties, box)` puts people on the paths who are strolling about already when the game opens.
+- The first zoo keeps a flat lot of 13 by 10 at (gate.x + 5, gate.y - 13), touching the path on its west and north sides, empty for the tutorial.
+
+**Freeform.** `FREE_MAPS`: Green Park, Savanna, Desert, Snowfield, Rainforest, Island, Mountain Valley, City Block. Each opens on the same welcome in its own materials: gate, plaza, two stands, a restroom, and a loop of path round an empty lot of 10 by 9. `freeMap(map, pair)`
+gives the ScenarioDef to start; with `pair` two animals and a zookeeper are in the lot. All of them save as `sandbox`. They work from 24 to 96 tiles a side. SANDBOX by itself picks the map that goes with the climate.
+
+**Relics** (`RELIC_IDS`, 21 props with `relic: true`) are what an older zoo left behind: empty cages, boarded-up stands, a faded sign, cracked pools and paving, crates, road barriers, rubble, old walls and gateposts; and what a place comes with: cherry trees, street trees, town houses,
+pier posts, tar pools, dig tents, marker flags, rock towers, a dinosaur skull. Clearing them is free and pays nothing, they count as scenery and cover while they stand, and they cannot be bought or put back. Several ids are older than what they now stand for (see ids.ts), so
+that old saves load. They are not in `PROP_IDS`, so the catalog, advice and bots never offer them.
 
 ## Balance targets
 
-Held by `test/balance.test.ts`, `test/rules.test.ts` and `test/letters.test.ts`. `BALANCE=1 npm test -- balance` plays every posting (`BALANCE=the_pit` just the one); `CURVES=1 npm test -- rules` prints the exposure table.
-- A careful player (test/bots.ts) wins every posting in 40 to 90 percent of the deadline. A novice wins only the first, an exploiter who packs small pens none.
-- With the same animals and money, a planted yard set back and seen from one side beats a bare yard ringed by walks and a thicket in happiness, mood, rating and cash. A thicket costs the
-  animals next to nothing; everybody else loses by it. A shy species such as the okapi needs a viewing blind before a yard pays.
-- Letters pay a careful zoo 2 to 14 percent of its first year's income in cash and up to 9 percent through the gate, and 6 percent or less in each full year after that. Everything the post offers a one-yard
-  zoo in a year comes to less than a keeper and a groundskeeper cost.
+Held by `test/balance.test.ts`, `test/rules.test.ts` and `test/letters.test.ts`. `test/words.test.ts` reads every sentence in the source for words we do not use. `BALANCE=1 npm test -- balance` plays every scenario with three kinds of player (`BALANCE=the_pit` just the one); `CURVES=1 npm test -- rules` prints the exposure table.
+- A careful player (test/bots.ts) wins every scenario in 40 to 90 percent of the deadline, sooner in those for beginners, which leave plenty of time. A novice wins the tutorial and the scenarios for beginners. An exploiter who packs small pens with animals wins nothing.
+- Freeform with $500,000 is enough for six good exhibits and more in the first half year. After two years a careful zoo of 20 exhibits earns about $45,000 a month over its costs, the price of one elephant.
+- An ordinary animal in the right habitat sits at 75 or better, 85 as a rule, with paths on all four sides and a crowd on them, and at least 12 points better than on a bare lawn (lion, zebra, elephant, giraffe, hippo, camel). Only shy species gain from
+  a hedge or a set-back path, and most from a viewing hut (`test/rules.test.ts`).
+- Offers and requests pay a careful zoo at most 5 percent of its income. Everything a zoo with one exhibit is offered in a year comes to less than a zookeeper and a maintenance worker cost.
 - No price beats the fair one by enough to matter, and no trick beats running a decent zoo.
 
-Months the careful player took, three runs each with different luck, against the deadline:
+Months the careful player takes against the deadline, on the map's own seed. Another seed moves a result by a month or two.
 
-| posting | months | deadline |
-|---|---|---|
-| The First Yard | 2 to 3 | none |
-| The Pit | 11 to 22 | 24 |
-| No Fences in Sight | 16 to 26 | 36 |
-| Long Winter | 24 | 40 |
-| Red Ink | 17 to 19 | 30 |
-| Low Tide | 25 | 34 |
-| Pedigree | 42 to 50 | 60 |
-| Tar and Ice | 25 to 27 | 38 |
-| Sunday Crowds | 25 to 27 | 36 |
-| Deep Time | 30 to 32 | 52 |
+| scenario | level | months | deadline |
+|---|---|---|---|
+| Your First Zoo | Tutorial | 2 (novice 4) | none |
+| Bear Rescue | Beginner | 4 (novice 14) | 20 |
+| Safari Without Fences | Beginner | 9 (novice 9) | 22 |
+| Big Cat Country | Intermediate | 12 | 26 |
+| Snow Zoo | Intermediate | 16 | 34 |
+| Zoo in Debt | Intermediate | 23 | 32 |
+| Ocean Park | Intermediate | 23 | 32 |
+| Into the Rainforest | Intermediate | 23 | 34 |
+| Downtown Zoo | Advanced | 15 | 28 |
+| Rare Babies | Advanced | 32 | 54 |
+| Shark Cove | Advanced | 16 | 34 |
+| Ice Age Zoo | Advanced | 22 | 38 |
+| Dinosaur Park | Expert | 33 | 52 |
+
+## Buildings, fences and paths
+
+Theme-park safari, all of it: log posts, plank and cabin walls, fieldstone feet, thatch or shingle roofs, striped awnings. **Every building wears a sign you can name from across the map without a label**, a thing and not a word:
+hot dog, soda cup, ice cream cone, popcorn tub, burger, present, white cross, restroom figures, a yellow i, a globe, a flask, a bucket of dinner, a hatching dinosaur. The walk-in houses are the biggest jokes of all: a snake over the reptile house,
+a ladybug that is the insect house, a gorilla on the thatch, a netted dome of parrots. The front gate is a stone and log arch with ZOO on both faces and a ticket booth each side; it alone may be drawn wider than its footprint.
+
+- The builder's kit is `models-parts.ts` (colours `C`, `planks`, `cabin`, `fieldstone`, `roof`, `gable`, `awning`, `canopy`, `pane`, `door`, `flag`, `planter`). Then `models-food.ts` (the giant food), `models-venues.ts` (gate, food, shops, carousel), `models-shows.ts` (stadium, theater,
+  hut, platform), `models-houses.ts` (walk-in houses, Discovery Center), `models-works.ts` (service, furniture, statues), `models-toys.ts` (shelters, toys), `models-garden.ts` (flower beds, topiary), `models-barriers.ts`.
+- `models-beasts.ts` borrows the real animals for statues, topiary, plush and carousel mounts, so they change when the animals do.
+- Sizes: an adult is 0.6 tall, so a door is 0.72 or more, a counter 0.39 and a seat 0.2. Shelters fit the drawn animals: a cave mouth takes a lion, the elephant house a giraffe. `BuildingDef.height` is the height of the model. Below 0.8 nothing sticks out more than 0.18 past the footprint, above it
+  a sign may hang 0.36 over (`test/models.test.ts`). At most 5,000 triangles for one tile, 10,000 for four, 14,000 for nine.
+- `whole(q, ...)` marks a sign that plain copies for far away must leave alone. Little flat faces are laid as a `fan`, which survives being made plain. Seats for guests are in `models-seats.ts`, worked out from the numbers that draw them.
+- Fences are drawn 0.3 tile to the metre. Every one has the same door for zookeepers: log frame and a green sign with a paw. `BARRIER_IDS` starts with the chain link fence, the classic, then goes by price. Saves name their ids, so that order may change. `PATH_IDS` may only grow at the end: the ground
+  shader counts on it. Some ids are older than what they now stand for: steel_mesh is the iron bars, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence, gravel the dirt path, terrazzo the patterned tile, great_barn the elephant house, hide_box the burrow.
+
+## Animals
+
+75 species, facts and advice in `src/content/species.ts`: `fact` is one true, surprising thing, `designNote` what the zookeeper says it likes, in at most 130 characters.
+
+- **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
+  the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). About 3,000 triangles up close, 900 plain.
+  `Plan.skin` says hair, hide or wet, which the herd's shader (view-herd.ts) gives streaks, creases or shine. Kinds nobody has seen yet are drawn a few a frame.
+- **Size and ground.** `core/bodies.ts` holds the drawn length and, per species, how far the body reaches ahead, behind and to the side. The sim keeps that body inside fences (`keepIn`, absolute), eased off big rocks and shelters, and out of
+  its neighbors (`keepOff`, half each). Starving animals mind neither. A test fails when a drawing and its measures part. An animal at rest looks where its body lies every fourth tick, or while it is being moved, and `tight` and `stem` in `land()` (animal-nav.ts) say at one look that there is nothing near to mind: this runs for every pair of neighbors, so keep it cheap. Step length is 1.35 times `speed`, to suit the drawn size.
+- **Faces.** Cats have a broad nose with a line under it, bears and dogs a black button, apes eyes that look straight ahead (`facing`). Below about 90 page pixels a tile animals are drawn a little larger (`fromAfar`). The first animal of an opening roars as the zoo opens.
+- **Doing things.** Acts beyond the everyday ones: `roar` (roar, trumpet, howl, chest beat; its own kind answer), `roll`, `groom`, `rear`, `show`. How fond each species is of what: the tables at the top of animal-mind.ts. Hoofed animals sleep with their legs folded and the head up (`chin`): stretched out flat they look dead. Friends chase each other
+  (`romp`), the young go where their mother goes (`follow`), cats and ibex lie on sandstone slabs and ice shelves (`perch`), and dolphins, orcas, sea lions, mantas and now and then a great white leap clear of the water in play. In a show each leap
+  is plain, a spin or a walk on the tail (`trick` in animals-motion.ts).
 
 ## Research tree (ids are fixed)
 
-Available at the start: zebra, ostrich, warthog, capybara, flamingo, peafowl, kangaroo, gray_wolf, bison; split_rail, stockade, chain_link, hedge, stone_wall,
-steel_mesh; gravel, asphalt; snack_kiosk, soda_fountain, restroom, first_aid, bench, bin, lamp, drinking_fountain, keeper_station, vet_hospital, research_lab,
-lean_to, salt_lick, float_toy; all props except seagrass and the reef_craft, kelp_forest and paleobotany ones.
+Available at the start: zebra, ostrich, flamingo, kangaroo, gray_wolf, bison, gazelle, wildebeest, giraffe, camel, lion, brown_bear; chain_link, split_rail, stockade, hedge, steel_mesh, stone_wall; concrete, gravel, asphalt; snack_kiosk, soda_fountain, popcorn_cart, restroom, first_aid, picnic_table, bench, bin, lamp, drinking_fountain, flag_pole, lion_statue, keeper_station, vet_hospital, research_lab, compost, lean_to, rock_den, heated_house, salt_lick, scent_post, float_toy; all plants, rocks and garden pieces except those below.
 
-| id | track | tier | needs | unlocks |
-|---|---|---|---|---|
-| grasslands | husbandry | 1 | | giraffe, cheetah, pronghorn, camel, white_rhino |
-| forest_floor | husbandry | 1 | | lemur, okapi, giant_anteater, red_panda |
-| keeper_training | husbandry | 1 | | staff skill grows twice as fast |
-| big_cats | husbandry | 2 | grasslands | lion, tiger, jaguar |
-| cold_country | husbandry | 2 | forest_floor | moose, brown_bear, snow_leopard, penguin, polar_bear |
-| reptile_house | husbandry | 2 | shelter_design | crocodile, komodo_dragon, giant_tortoise |
-| preventive_medicine | husbandry | 2 | keeper_training | half as much illness |
-| giants | husbandry | 3 | big_cats, heavy_engineering | elephant, hippo |
-| primates | husbandry | 3 | forest_floor, enrichment_1 | gorilla, orangutan |
-| studbooks | husbandry | 3 | preventive_medicine | breeding +30%, release value +50% |
-| bamboo_programme | husbandry | 4 | primates, studbooks | giant_panda |
-| natural_barriers | design | 1 | | moat, bamboo_screen |
-| glasshouse | design | 1 | | glass_wall |
-| shelter_design | design | 1 | | rock_den, heated_house, nest_platform |
-| enrichment_1 | design | 1 | | puzzle_feeder, scent_post, hide_box |
-| blinds | design | 2 | natural_barriers | viewing_blind, overlook_deck |
-| enrichment_2 | design | 2 | enrichment_1 | climbing_frame, mud_wallow, ice_block, basking_lamp |
-| heavy_engineering | design | 2 | glasshouse | electric, heavy_timber, great_barn |
-| immersion | design | 4 | blinds, enrichment_2 | composure recovers 25% faster, exhibit planting counts in full as scenery, not by a quarter |
-| menus | hospitality | 1 | | ice_cream_cart, cafeteria |
-| souvenirs | hospitality | 1 | | gift_shop, balloon_cart |
-| fine_paving | hospitality | 1 | | brick, terrazzo, boardwalk |
-| interpretation | hospitality | 2 | souvenirs | info_booth, education_pavilion |
-| amusements | hospitality | 2 | menus | carousel, fountain, sculpture |
-| members | hospitality | 3 | interpretation, amusements | attendance +15% |
-| saltwater | marine | 1 | | tank_glass, filtration_plant, sea_lion, sea_turtle, reef_shark, seagrass |
-| kelp_forest | marine | 2 | saltwater | sea_otter, kelp, current_jet |
-| reef_craft | marine | 2 | saltwater | staghorn_coral, brain_coral, sea_fan, manta_ray, octopus, sunfish |
-| keeper_talks | marine | 2 | saltwater | amphitheater |
-| open_ocean | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead |
-| fieldwork | deeptime | 1 | | paleo_lab, first dig sites |
-| paleobotany | deeptime | 2 | fieldwork | cycad, monkey_puzzle, horsetail, ginkgo |
-| lost_worlds | deeptime | 2 | fieldwork | mammoth, smilodon, megatherium, thylacine, dodo (still need fossils at 100) |
-| mesozoic | deeptime | 3 | lost_worlds, heavy_engineering | rampart, triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor |
-| apex | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, elasmosaurus |
+The ids are older than some of the names (heavy_engineering is "Extra-strong fences"). Every node can be reached, everything for sale belongs to a node or to nobody, and an animal never comes before a fence that holds it (test/species.test.ts, test/zoo-classic.test.ts).
+
+| id | name | track | tier | needs | unlocks |
+|---|---|---|---|---|---|
+| grasslands | More savanna animals | husbandry | 1 |  | warthog, cheetah, pronghorn, white_rhino, gemsbok, hyena, meerkat |
+| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill |
+| big_cats | Big cats | husbandry | 1 |  | tiger, jaguar, leopard, black_panther |
+| keeper_training | Staff training | husbandry | 1 |  | staff skill grows twice as fast |
+| giants | Elephants and hippos | husbandry | 2 | heavy_engineering | elephant, hippo |
+| primates | Gorillas and other apes | husbandry | 2 | forest_floor | gorilla, orangutan, chimpanzee, primate_house |
+| cold_country | Animals of the cold | husbandry | 2 | forest_floor | moose, snow_leopard, penguin, polar_bear, ibex, emperor_penguin |
+| reptile_house | Reptiles | husbandry | 2 | grasslands | crocodile, komodo_dragon, giant_tortoise, reptile_house |
+| preventive_medicine | Better medicine | husbandry | 2 | keeper_training | half as much illness |
+| studbooks | Animal families | husbandry | 3 | preventive_medicine | breeding +30%, release value +50% |
+| bamboo_programme | Giant pandas | husbandry | 3 | primates | giant_panda |
+| natural_barriers | Moats and bamboo fences | design | 1 |  | bamboo_screen, moat |
+| glasshouse | Glass walls | design | 1 |  | concrete_wall, glass_wall |
+| heavy_engineering | Extra-strong fences | design | 1 |  | electric, heavy_timber |
+| shelter_design | Better shelters | design | 1 |  | nest_platform, great_barn |
+| enrichment_1 | Toys | design | 1 |  | toy_ball, hide_box, puzzle_feeder, tire_swing |
+| blinds | Viewing huts and platforms | design | 2 | natural_barriers | viewing_blind, overlook_deck |
+| enrichment_2 | More toys and treats | design | 2 | enrichment_1 | ice_block, basking_lamp, mud_wallow, climbing_frame |
+| immersion | Natural exhibits | design | 3 | blinds, enrichment_2 | calm recovers 25% faster, plants inside exhibits count in full as scenery, not by a quarter |
+| menus | Better food | hospitality | 1 |  | ice_cream_cart, cafeteria |
+| souvenirs | Souvenirs | hospitality | 1 |  | gift_shop, balloon_cart |
+| fine_paving | Nicer paths | hospitality | 1 |  | brick, cobblestone, boardwalk, terrazzo |
+| interpretation | Learning about animals | hospitality | 2 | souvenirs | insect_house, education_pavilion, info_booth |
+| amusements | Rides and decorations | hospitality | 2 | menus | aviary, carousel, sculpture, fountain |
+| members | Zoo membership | hospitality | 3 | interpretation, amusements | attendance +15% |
+| saltwater | Ocean animals | marine | 1 |  | sea_lion, sea_turtle, reef_shark, tank_glass, filtration_plant, seagrass |
+| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, current_jet, kelp |
+| reef_craft | Coral reef | marine | 2 | saltwater | manta_ray, octopus, sunfish, staghorn_coral, brain_coral, sea_fan |
+| keeper_talks | Animal shows | marine | 2 | saltwater | show_stadium, amphitheater |
+| open_ocean | Dolphins and whales | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead, orca, great_white |
+| fieldwork | Fossil digs | deeptime | 1 |  | paleo_lab, first dig sites |
+| paleobotany | Prehistoric plants | deeptime | 2 | fieldwork | cycad, monkey_puzzle, horsetail, ginkgo |
+| lost_worlds | Ice age animals | deeptime | 2 | fieldwork | mammoth, woolly_rhino, smilodon, megatherium, thylacine, dodo (still need fossils at 100) |
+| mesozoic | Dinosaurs | deeptime | 3 | lost_worlds, heavy_engineering | triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor, rampart |
+| apex | The biggest dinosaurs | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, spinosaurus, brachiosaurus, elasmosaurus |
+
+## How the world is drawn
+
+- **Leaves** (`view-texture.ts`, `models-foliage.ts`). The game paints two sets of pictures when it starts: a board of sixteen leaf clusters, fronds and tufts, and a stack of nine grounds, all from small strokes, no image files. A plant is a
+  `Plant` (a `Kit`): solid wood plus `bunch` (one picture at a point) and `frond` (a picture bent along a line). Both turn to face the eye in the vertex shader, the lamp's eye included, and carry the normals of the round crown they stand for.
+  `crown` covers leaf masses with them round a dark heart. Colors are three tones, `ramp` goes from the shaded to the lit one. Plain copies for distance (`view-lite.ts`) leave out whole bunches and widen the rest.
+  A material that may meet a leaf goes through `leafy`, and `sampled` gives it soft edges without letting the page shine through.
+- **Ground** (`view-ground.ts`). Every kind has a picture, a strength and two colors from `content/terrain.ts`. Where two meet, the one that stands taller shows through first, so edges are tufted. Banks of two levels or more turn to rock.
+  Snow lies thinner inside exhibits, so the ground an animal needs can always be told.
+- **Plain copies keep their flowers.** `mark('heads', ...)` and blossom bunches stay in every copy, fewer and larger. Savanna is dry grass with green coming through and bits of red dirt, never an even yellow field. Zookeepers put dinner down on a tray
+  (`dinner` in models-food.ts): greens and fruit, meat, or fish. No hay.
+- **Outside** (`view-outskirts.ts`). Ten tiles of rolling park with trees, then a plain that fades into the haze by forty. South of the gate: sidewalk with a bus stop, road, verge, and a parking lot that fills as the zoo does. The zoo's own land has an iron railing with stone pillars.
+- **People** are 0.6 tile tall (`ADULT` times a body of 0.42), children 0.56 to 0.75 of that. One child in five rides in a stroller and is drawn with it. Staff: khaki and a ranger hat, blue overalls and a broom, a white coat, a red shirt and an orange flag, a dark wetsuit.
+- **Faces** (`view-faces.ts`). The event `reaction` puts a 26 px face over each animal for 1.6 seconds, on real time, over everything. Guests get a bubble for a need under 16 or a delight, at most 5 at once, each party once in 16 seconds, and only closer than 40 tiles across.
+- **Camera.** A zoo opens 22 tiles across (`HOME_SPAN`): a ten by ten exhibit fills half the picture. Plain copies take over under 62 device pixels a tile, and people become single small figures under 41. The shadow map is drawn every second frame, every third from 16 tiles across and every fourth from 36. In the plainest picture leaves stand still.
+
+## Title, menus and sound
+
+- **Title** (`src/ui/title.ts`, `logo.ts`, `title.css`). The sign, big wooden planks (Continue when there is a zoo to go back to, Tutorial, Scenarios, Freeform, Load game, Options), and behind them the game's own animals at eye level (`src/render/front.ts`):
+  a stage of its own on the same canvas, with a long lens, put up a few milliseconds a frame. Heads turn after the pointer, and an animal that is clicked answers. One arrangement for wide screens, one for upright phones.
+- **Never a blank screen.** `tools/build.mjs` puts a still of that picture and the sign into the page itself, so the loading screen, the title before the animals arrive, and the title on a slow machine, in Fast quality or with Less motion all look the same.
+- **Pictures** (`src/ui/pictures`, `shots.ts`). `node tools/pictures.mjs` takes them with the engine: every scenario with its star animal in front, every freeform map, and the two stills. Run it when scenarios, maps, animals or the title stage change
+  (`tools/pictures.ts` says where to stand). A test fails if a scenario or map has none.
+- **Name.** Only in `src/core/brand.ts`: it feeds the sign, the page title and the file name `dist/zoo-director.html`. The description of the page names no other game. The database and the save format keep their old internal names, so old zoos still load.
+- **Music** (`src/audio/tunes.ts`, `band.ts`). Eleven short tunes written for the game, two parts of eight bars each, played by a small band and followed by 14 to 30 seconds of quiet. Zoo: marimba, flute, guitar, shaker, congas. Ocean: steel pan and kalimba.
+  Snow: bells and plucked strings. Dinosaurs and the ice age: flute and drums. Rainforest: kalimba and log drums. Savanna: marimba and rolling guitar. `moodOf` in `audio.ts` picks by scenario, then by climate.
+- **Calls** (`voices.ts`). Every species has one, short and soft. It is heard when the animal is selected or adopted, when it is seen to roar, and now and then from somewhere near.
+- **Effects.** A chirp up for a green face, one down for a red one (climbing a scale when several follow each other), wooden knocks for fences, a till for larger sums, jingles for goals, awards and a win. All of it is worked out in `dsp.ts`. Nothing sounds before the first click.
+  Levels, rendered offline at the default faders: music about -27 dB RMS with peaks under -6, calls and effects peak between -25 and -3 before the limiter.
 
 ## Architecture
 
@@ -237,8 +345,8 @@ no three.js, no Math.random, no Date. The renderer and UI read state and issue `
 | path | contents |
 |---|---|
 | src/core | contract types, grid helpers, rng, Game interface |
-| src/content | species, terrain, paths, barriers, props, buildings, research, digs, scenarios, their grounds, the words of letters |
+| src/content | species, terrain, paths, barriers, props, buildings, research, digs, scenarios, their grounds, the words of offers and requests |
 | src/sim | world, derived caches, commands, exhibits, economy, animals, exposure, suitability, paths, guests, staff, letters, save |
 | src/render | view, terrain, barriers, overlays, props, buildings, people, animals, kit |
-| src/ui | interface |
-| src/audio | generative music and sound |
+| src/ui | interface, and the pictures its menus use |
+| src/audio | tunes, band, animal calls, effects |

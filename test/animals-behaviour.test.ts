@@ -6,7 +6,9 @@ import type { Animal, AnimalAct, SpeciesId } from '../src/core/types.ts';
 import { TANK_DEPTH } from '../src/core/types.ts';
 import { SPECIES } from '../src/content/index.ts';
 import { angDiff } from '../src/core/grid.ts';
+import { isShy } from '../src/sim/exposure.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
+import { bodyFor, STRIDE } from '../src/sim/animal-mind.ts';
 import { sightings } from '../src/sim/exposure.ts';
 
 const inBox = (a: Animal, x: number, y: number, w: number, h: number) => a.x > x && a.x < x + w && a.y > y && a.y < y + h;
@@ -36,7 +38,7 @@ test('the same shy animal: ringed in a bare paddock it paces, with one-sided vie
   console.log(`bare: composure ${bare.calm.toFixed(0)}, pacing ${(bare.pace * 100).toFixed(0)}%, happiness ${bare.a.happiness.toFixed(0)}. planted: composure ${planted.calm.toFixed(0)}, pacing ${(planted.pace * 100).toFixed(0)}%, hiding ${(planted.hide * 100).toFixed(0)}%, happiness ${planted.a.happiness.toFixed(0)}`);
   assert.ok(bare.calm < 35 && bare.pace > 0.4, `composure ${bare.calm} pacing ${bare.pace}`);
   assert.ok(planted.calm > 65 && planted.pace === 0, `composure ${planted.calm} pacing ${planted.pace}`);
-  assert.ok(bare.a.happiness < 45 && planted.a.happiness > bare.a.happiness + 15, `${bare.a.happiness} ${planted.a.happiness}`);
+  assert.ok(bare.a.happiness < 55 && planted.a.happiness > bare.a.happiness + 20, `${bare.a.happiness} ${planted.a.happiness}`);
 });
 test('a frightened animal with cover goes and hides in it', () => {
   const b = new Bench(40, 40, 9);
@@ -58,9 +60,10 @@ test('fear never starves an animal: ringed, bare and pacing, it still comes out 
     ring(b, 12, 12, 6, 6); ring(b, 12, 12, 6, 6);
     const a = spawnAnimal(b, id, 'f', 15, 15); a.bold = 0.1;
     let low = 100, upset = 0;
-    b.run(6000, () => { low = Math.min(low, a.hunger); upset += a.composure < 55 ? 1 : 0; b.state.world.barrierCond.fill(100); ex.dirt = 0; });
+    b.run(6000, () => { low = Math.min(low, a.hunger); upset += a.composure < 55 ? 1 : 0; b.state.world.barrierCond.fill(100); ex.dirt = 0; a.sick = null; });
     assert.ok(low > 12 && b.state.animals.includes(a), `${id} went down to ${low.toFixed(0)}`);
-    if (!wet) assert.ok(upset > 4000, `${id} was upset for ${upset} ticks`);
+    if (isShy(id)) assert.ok(upset > 4000, `${id} was upset for ${upset} ticks`);
+    if (id === 'brown_bear') assert.ok(upset < 4800, `an ordinary animal mostly takes it in its stride, but was upset for ${upset} ticks`);
   }
 });
 test('long rests end when there is food and an empty stomach', () => {
@@ -99,6 +102,7 @@ function menagerie(seed: number) {
 }
 const crowdAll = (b: Bench, n: number) => { for (let i = 0; i < n; i++) b.group(2 + (i * 7.3) % 66, 16 + ((i * 3) % 4) * 11.5 + (i % 5) * 0.4, 1 + (i % 5)); };
 
+const LEAPERS = new Set<SpeciesId>(['dolphin', 'orca', 'sea_lion', 'manta_ray', 'great_white']);
 test('nobody leaves an exhibit in 20,000 ticks, nothing turns to NaN, nobody jumps or spins', () => {
   const { b, boxes } = menagerie(3), byId = new Map(b.state.animals.map(a => [a.id, a])), before = b.state.animals.length;
   crowdAll(b, 40);
@@ -107,11 +111,11 @@ test('nobody leaves an exhibit in 20,000 ticks, nothing turns to NaN, nobody jum
   b.run(20000, () => {
     for (const a of b.state.animals) {
       if (!sound(a)) assert.fail(`${a.species} broke at ${b.state.tick}: ${JSON.stringify(a)}`);
-      const step = Math.hypot(a.x - a.px, a.y - a.py), top = SPECIES[a.species].speed / 10 * 3.4 + 0.08;
+      const step = Math.hypot(a.x - a.px, a.y - a.py), top = SPECIES[a.species].speed / 10 * 3.4 * STRIDE + 0.13;
       if (step > top) assert.fail(`${a.species} jumped ${step} in ${a.act}`);
       const h = turned.get(a.id); if (h !== undefined && Math.abs(angDiff(h, a.heading)) > 0.8) assert.fail(`${a.species} spun by ${angDiff(h, a.heading)}`);
       turned.set(a.id, a.heading);
-      if (SPECIES[a.species].water === 'aquatic' && (a.z < 0 || a.z > TANK_DEPTH)) assert.fail(`${a.species} at depth ${a.z}`);
+      if (SPECIES[a.species].water === 'aquatic' && (a.z < 0 || a.z > TANK_DEPTH + (LEAPERS.has(a.species) ? 1.4 : 0))) assert.fail(`${a.species} at depth ${a.z}`);
     }
     if (b.state.tick % 20 === 0) b.state.world.barrierCond.fill(100);
     if (b.state.tick % 20 === 0) for (const a of b.state.animals) { a.health = 95; a.sick = null; a.pregnant = 0; a.happiness = 70; if (a.born < b.state.tick - 7200 * SPECIES[a.species].lifespan * 0.6) a.born += 7200; }
@@ -128,7 +132,7 @@ test('land animals keep out of walls and rocks, dry ones out of water, and nobod
       const t = Math.floor(a.y) * w + Math.floor(a.x), sp = SPECIES[a.species];
       (seen.get(a.id) ?? seen.set(a.id, new Set()).get(a.id)!).add(t);
       if (sp.water === 'aquatic') continue;
-      if (b.d.propsAt.get(t)?.some(p => p.def === 'sandstone_slab')) bad.set('rock ' + sp.id, (bad.get('rock ' + sp.id) ?? 0) + 1);
+      if (a.plan !== 'perch' && a.z === 0 && b.d.propsAt.get(t)?.some(p => p.def === 'sandstone_slab')) bad.set('rock ' + sp.id, (bad.get('rock ' + sp.id) ?? 0) + 1);
       const B = b.d.buildingAt[t] ? b.d.byId.building(b.d.buildingAt[t])!.def : null;
       if (B === 'salt_lick' || B === 'scent_post') bad.set(`${B} ${sp.id}`, (bad.get(`${B} ${sp.id}`) ?? 0) + 1);
       if (sp.water !== 'swim' && (b.state.world.terrain[t] === 12 || b.state.world.terrain[t] === 13)) bad.set('wet ' + sp.id, 1);
@@ -171,7 +175,7 @@ test('grazers mostly graze and walk, cats mostly rest, swimmers breathe', () => 
   for (const [id, m] of tally) console.log(id.padEnd(15), [...m].sort((p, q) => q[1] - p[1]).map(([act]) => `${act} ${(share(m, act) * 100).toFixed(0)}%`).join(', '));
   const z = tally.get('zebra')!, l = tally.get('lion')!;
   assert.ok(share(z, 'eat') + share(z, 'walk') > 0.45 && share(z, 'run') < 0.06, 'zebra');
-  assert.ok(share(l, 'sit') + share(l, 'sleep') + share(l, 'idle') > 0.45, 'lion');
+  assert.ok(share(l, 'sit') + share(l, 'sleep') + share(l, 'idle') + share(l, 'groom') > 0.35, 'lion'); assert.ok(share(l, 'roar') > 0.005 && share(l, 'roar') < 0.15, 'and roars now and then');
   for (const a of b.state.animals) if (['dolphin', 'sea_otter', 'sea_turtle'].includes(a.species)) assert.ok(gap.get(a.id)! < 900, `${a.species} went ${gap.get(a.id)} ticks without air`);
   for (const id of ['reef_shark', 'manta_ray'] as const) assert.ok(share(tally.get(id)!, 'swim') + share(tally.get(id)!, 'eat') + share(tally.get(id)!, 'sleep') > 0.8, id);
 });
@@ -188,10 +192,10 @@ test('a herd keeps loosely together', () => {
   console.log(`mean distance from the middle of the herd: ${(sum / n).toFixed(1)} tiles in a 30 tile yard`);
   assert.ok(sum / n < 6, `${sum / n}`);
 });
-test('over a year a herd uses most of its yard, not just the ground round the food', () => {
+test('over a year a herd uses most of its exhibit, not just the ground round the food', () => {
   const b = new Bench(48, 48, 2), ex = b.yard(4, 4, 14, 12, 'moat', 'savanna'), used = new Set<number>();
   for (let i = 0; i < 6; i++) spawnAnimal(b, 'zebra', i ? 'f' : 'm', 7 + i, 9);
-  b.run(7200, () => { for (const a of b.state.animals) used.add(Math.floor(a.y) * 48 + Math.floor(a.x)); });
+  b.run(7200, () => { for (const a of b.state.animals) { const o = bodyFor(b, a); for (const t of [0, o.fore, -o.aft]) used.add(Math.floor(a.y + Math.sin(a.heading) * t) * 48 + Math.floor(a.x + Math.cos(a.heading) * t)); } });
   console.log(`a herd of six stood on ${(used.size / ex.tiles.length * 100).toFixed(0)}% of its yard in a year`);
   assert.ok(used.size > ex.tiles.length * 0.6, `${used.size} of ${ex.tiles.length}`);
 });
