@@ -7,15 +7,15 @@ import { TANK_DEPTH, TICKS_PER_DAY } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { hash2 } from '../core/rng.ts';
 import { monthFloat, snowCover } from './view-shade.ts';
-import { groundY, lerp } from '../core/grid.ts';
+import { footprint, groundY, lerp } from '../core/grid.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { Kit, PAL } from './kit.ts';
 import { itemModel } from './models.ts';
 import type { Rig } from './view-camera.ts';
 
-type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon' | 'feed' | 'leaf';
-const CAP: Record<Kind, number> = { puff: 140, heart: 40, bit: 160, zed: 60, balloon: 8, feed: 72, leaf: 150 };
+type Kind = 'puff' | 'heart' | 'bit' | 'zed' | 'balloon' | 'feed' | 'leaf' | 'spray';
+const CAP: Record<Kind, number> = { puff: 140, spray: 260, heart: 40, bit: 160, zed: 60, balloon: 8, feed: 72, leaf: 150 };
 interface Piece { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; spin: number; turn: number; delay: number; floor: number }
 const heart = () => new Kit().slab([[0, -0.5], [0.46, 0.02], [0.44, 0.32], [0.24, 0.44], [0, 0.24], [-0.24, 0.44], [-0.44, 0.32], [-0.46, 0.02]], 0.14, PAL.flamingo).build();
 const zed = () => new Kit().slab([[-0.36, 0.42], [0.36, 0.42], [0.36, 0.24], [-0.06, -0.24], [0.36, -0.24], [0.36, -0.42], [-0.36, -0.42], [-0.36, -0.24], [0.06, 0.24], [-0.36, 0.24]], 0.12, PAL.chalk).build();
@@ -25,6 +25,7 @@ const CONFETTI = [PAL.flamingo, PAL.citron, PAL.lagoon, PAL.chalk, PAL.sky].map(
 const paint = (...l: string[]) => l.map(c => new THREE.Color(c));
 /** What is in the bucket, by diet. */
 const GREENS = paint('#7FA34A', '#5E8C4A', '#D98A3A'), MEAT = paint('#A8443C', '#8C342F', '#C9776A'), FISH = paint('#A9C0C6', '#8AA6AE', '#D5DEDD');
+const SPRAY = paint('#BFEFFD', '#F4FFFF', '#95D9EF');
 const FEED: Record<Diet, THREE.Color[]> = { grazer: GREENS, browser: GREENS, omnivore: GREENS, carnivore: MEAT, piscivore: FISH, insectivore: MEAT, filter: FISH };
 const SHED = { autumn: paint('#C8662B', '#D99A35', '#A8432C', '#B9862F'), spring: paint('#F6EDE6', '#F0C9CF', '#F6EDE6'), winter: paint('#FFFFFF', '#F2F7FA', '#E6EEF4') };
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
@@ -41,7 +42,7 @@ export class Effects {
   /** Fewer, stiller effects for people who ask for less motion. */
   calm = false;
   constructor(private scene: THREE.Object3D) {
-    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, heart, bit, zed, feed: puff, leaf: bit, balloon: () => itemModel('balloon').clone() };
+    const make: Record<Kind, () => THREE.BufferGeometry> = { puff, spray: puff, heart, bit, zed, feed: puff, leaf: bit, balloon: () => itemModel('balloon').clone() };
     for (const k of Object.keys(CAP) as Kind[]) {
       const g = make[k](); if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
       const mesh = new THREE.InstancedMesh(g, k === 'heart' || k === 'zed' ? this.marks : this.mat, CAP[k]); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
@@ -77,7 +78,27 @@ export class Effects {
       let dx = (e.foodAt % w.w) + 0.5 - p.x, dz = ((e.foodAt / w.w) | 0) + 0.5 - p.y; if (Math.hypot(dx, dz) < 0.35) { dx = who.x - p.x; dz = who.y - p.y; } const d = Math.max(0.01, Math.hypot(dx, dz)), reach = Math.min(1, 0.95 / d); dx *= reach; dz *= reach; const from = groundY(w, p.x, p.y) + 0.3, dye = FEED[SPECIES[who.species]?.diet ?? 'grazer'], T = 0.52;
       for (let i = 0; i < 6; i++) { const x = p.x + dx * rnd(0.75, 1.15) + rnd(-0.16, 0.16), z = p.y + dz * rnd(0.75, 1.15) + rnd(-0.16, 0.16), t = Math.floor(z) * w.w + Math.floor(x), floor = groundY(w, x, z) + (e.tank ? TANK_DEPTH : 0) + 0.015; if (sim.d.exhibitAt[t] !== e.id) continue; this.emit('feed', p.x, from, p.y, { vx: (x - p.x) / T, vz: (z - p.y) / T, vy: (floor - from) / T + FALL * T / 2, floor, life: e.tank ? T : rnd(2, 3.4), size: rnd(0.045, 0.085), spin: rnd(-8, 8), turn: rnd(0, 6), delay: rnd(0, 0.22), color: dye[Math.floor(Math.random() * dye.length)] }); }
     }
-    if (!this.calm && !far) this.shed(sim, rig);
+    if (!this.calm && !far) {
+      this.shed(sim, rig);
+      for (const b of sim.state.buildings) {
+        const type = b.def;
+        if (!b.open || (type !== 'rock_falls' && type !== 'splash_pad' && type !== 'whale_fountain') || !near(b.x, b.y)) continue;
+        const [width, depth] = footprint(BUILDINGS[type], b.rot), ox = b.x + width / 2, oz = b.y + depth / 2, oy = groundY(w, ox, oz);
+        const a = -b.rot * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
+        for (let i = 0; i < 8; i++) {
+          const angle = rnd(0, 6.283), jet = type === 'whale_fountain', falls = type === 'rock_falls';
+          const x = falls ? rnd(-0.53, 0.53) : jet ? 0.089 : rnd(-0.84, 0.84);
+          const z = falls ? 0.279 : jet ? 0 : ((i % 3) - 1) * 0.63;
+          const dx = jet ? Math.cos(angle) * 0.69 : rnd(-0.115, 0.115), dz = falls ? 0.53 : jet ? Math.sin(angle) * 0.69 : 0;
+          this.emit('spray', ox + c * x + sn * z, oy + (falls ? 1.483 : jet ? 1.366 : 0.95 - 0.65 * x * x), oz + c * z - sn * x, {
+            life: falls ? 0.498 : jet ? 0.853 : 0.44, delay: i / 32, size: rnd(0.04, 0.098), color: SPRAY[i % 3],
+            vx: c * dx + sn * dz, vy: falls ? -1.08 : jet ? rnd(1.1, 1.67) : -0.28, vz: c * dz - sn * dx,
+          });
+          if (falls && i % 2 === 0) this.emit('puff', ox + c * x + sn * 0.59, oy + 0.292, oz + c * 0.59 - sn * x,
+            { delay: i / 32, size: rnd(0.087, 0.199), vy: 0.58, life: 0.585, color: SPRAY[1] });
+        }
+      }
+    }
     if (this.calm || (this.nextBalloon -= 0.25) > 0) return; this.nextBalloon = rnd(18, 45);
     const carts = sim.state.buildings.filter(b => b.def === 'balloon_cart' && b.open), kids = sim.state.guests.filter(g => g.carry === 'balloon');
     const from = kids.length && Math.random() < 0.6 ? kids[Math.floor(Math.random() * kids.length)] : null, cart = carts[Math.floor(Math.random() * carts.length)];
@@ -106,11 +127,12 @@ export class Effects {
         if (p.delay > 0) continue; const t = p.age / p.life; p.turn += p.spin * dt; let size = p.size, sx = 1, sy = 1;
         if (k === 'puff') { p.vx *= 1 - 3.2 * dt; p.vz *= 1 - 3.2 * dt; p.vy *= 1 - 2.4 * dt; size *= Math.sin(Math.min(1, t * 1.15 + 0.18) * Math.PI) * 1.3; }
         else if (k === 'bit') { p.vy = Math.max(-0.75, p.vy - 4.6 * dt); p.vx *= 1 - 1.3 * dt; p.vz *= 1 - 1.3 * dt; if (t > 0.85) size *= (1 - t) / 0.15; }
+        else if (k === 'spray') { p.vy -= dt * 6.45; sy = 1 + Math.abs(p.vy) * 0.53; size *= Math.min(1, t * 6, (1 - t) * 7); }
         else if (k === 'feed') { if (p.y > p.floor || p.vy > 0) p.vy -= FALL * dt; else { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } if (t > 0.85) size *= (1 - t) / 0.15; }
         else if (k === 'leaf') { if (p.y <= p.floor) { p.y = p.floor; p.vx = p.vy = p.vz = p.spin = 0; } size *= Math.min(1, p.age * 4) * (t > 0.85 ? (1 - t) / 0.15 : 1); }
         else if (k === 'balloon') { size *= Math.min(1, t * 20) * (t > 0.92 ? (1 - t) / 0.08 : 1); }
         else { const pop = Math.min(1, t * 7), out = t > 0.75 ? (1 - t) / 0.25 : 1; size *= big * pop * out; if (k === 'heart' && !this.calm) sx = sy = 1 + Math.sin(p.age * 9) * 0.06; }
-        const sway = k === 'balloon' ? 0.22 : k === 'leaf' ? (p.y > p.floor ? 0.06 : 0) : k === 'puff' || k === 'bit' || k === 'feed' || this.calm ? 0 : 0.05;
+        const sway = k === 'balloon' ? 0.22 : k === 'leaf' ? (p.y > p.floor ? 0.06 : 0) : k === 'puff' || k === 'bit' || k === 'feed' || k === 'spray' || this.calm ? 0 : 0.05;
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; const wob = Math.sin(p.age * (k === 'balloon' ? 0.9 : 2.6) + p.turn) * sway;
         if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit' || (k === 'leaf' && p.y > p.floor)) this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
         this.m.compose(this.p.set(p.x + rig.right.x * wob, p.y, p.z + rig.right.z * wob), this.q.setFromEuler(this.e), this.s.set(size * sx, size * sy, size)); s.mesh.setMatrixAt(n, this.m); s.mesh.setColorAt(n, c); n++;

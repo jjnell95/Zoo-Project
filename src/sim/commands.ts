@@ -3,11 +3,12 @@
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
-import { edgeMid, edgeTiles, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
+import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
 import { spoken } from './animal-names.ts';
+import { habitatFor, starterGroup } from './habitats.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { answer, noteYoung } from './letters.ts';
@@ -262,6 +263,9 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
 const cell = (fx: number, fy: number) => (fx >= 0.5 ? 1 : 0) | (fy >= 0.5 ? 2 : 0);
 
 /* ------------------------------------------------------------------ buildings */
+function freshBuilding(c: SimCore, { def, x, y, rot }: Pick<Building, 'def' | 'x' | 'y' | 'rot'>): Building {
+  return { id: c.id(), def, x, y, rot, price: BUILDINGS[def].price ?? 0, open: true, condition: 100, queue: 0, used: 0, income: 0, incomeLast: 0, litterLoad: 0 };
+}
 function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): Plan {
   const def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
   if (!def || ![0, 1, 2, 3].includes(rot)) return no('There is no such building.');
@@ -306,7 +310,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
   return { ok: true, cost: def.cost + steps * SCULPT, at, ...(open ? {} : { reason: 'Its front door needs a path before anyone can use it.' }), build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
-    const b: Building = { id: c.id(), def: cmd.def, x, y, rot, price: def.price ?? 0, open: true, condition: 100, queue: 0, used: 0, income: 0, incomeLast: 0, litterLoad: 0 };
+    const b = freshBuilding(c, cmd);
     putBuilding(c, ed, b);
     return [b.id];
   } };
@@ -354,6 +358,67 @@ function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan
   } };
 }
 
+/* ------------------------------------------------------------------ habitats */
+/** A furnished enclosure is one edit. Check all the ground, even under the future
+ * shelters and pond, before taking anything off the map or out of the shed. */
+function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Plan {
+  const w = c.state.world, may = c.canBuy(cmd.species);
+  if (!may.ok) return no(may.reason!);
+  if (![0, 1, 2, 3].includes(cmd.rot ?? 0) || ![cmd.x, cmd.y, cmd.variation].every(Number.isSafeInteger) || !['box', 'natural', 'reserve'].includes(cmd.style)) return no('Choose a habitat and a spot on the map.');
+  const { fence, ground, hill, plants, structures, filter } = habitatFor(c, cmd);
+  if (!fence) return no(SPECIES[cmd.species].water === 'aquatic' ? 'Research aquarium glass before building a tank.' : 'Research a stronger fence for this animal first.');
+  const tiles: number[] = [], old: Prop[] = [], broken = new Set(c.state.fallen?.map(f => f.edge));
+  const flat = new Set<number>(), vertices = new Set<number>(), tank = BARRIERS[fence].tank;
+  const shed = new Shed(c);
+  let cost = 0;
+  for (const { x, y, soil } of ground) {
+    const t = idx(w, x, y);
+    if (x <= 0 || y <= 0 || x >= w.w - 1 || y >= w.h - 1 || !mine(c, t)) return no(OUTSIDE);
+    if (c.d.buildingAt[t] || w.path[t] || t === gateTile(c)) return no('Find a spot clear of buildings and paths.');
+    if (c.d.exhibitAt[t] || tileEdges(w, x, y).some(e => w.barrier[e] || broken.has(e))) return no('Leave a gap between this habitat and existing fences.');
+    if (w.terrain[t] !== terrainIndex(soil)) cost += TERRAIN[soil].cost;
+    for (const v of corners(w, t)) { vertices.add(v); if (tank || TERRAIN[soil].water) flat.add(v); }
+    tiles.push(t);
+    for (const p of c.d.propsAt.get(t) ?? []) {
+      if (PROPS[p.def].relic) return no('There is a landmark here. Choose a clear spot.');
+      old.push(p);
+    }
+  }
+  if (filter === 'blocked') return no('A filter needs level ground beside the tank. Try another spot or uncheck the water filter.');
+  if (typeof filter === 'object') cost += BUILDINGS[filter.def].cost;
+  const within = new Set(tiles), edges = rimEdges(w, tiles, t => within.has(t));
+  if (c.state.animals.some(a => within.has(tileOf(w, a)))) return no('There is an animal in the way.');
+  for (const b of structures) {
+    cost += BUILDINGS[b.def].cost;
+    for (const t of buildingTiles(w, b)) for (const v of corners(w, t)) flat.add(v);
+  }
+  // Keep slopes around the pond. Only the pool and foundations have to be level.
+  const pinned = (v: number) => !vertices.has(v) || tilesAt(w, v).some(t => !within.has(t) && (!mine(c, t) || w.path[t] || c.d.exhibitAt[t] || c.d.buildingAt[t] || waterAt(w, t)));
+  const heights = [...flat].map(v => w.heights[v]).sort((a, b) => a - b);
+  const target = heights[heights.length >> 1], steep = 'The ground is too steep here. Level it or try another spot.';
+  if (heights.length && heights.at(-1)! - heights[0] > 3) return no(steep);
+  const want = new Map<number, number>();
+  for (const v of flat) { if (w.heights[v] !== target && pinned(v)) return no(steep); want.set(v, target); }
+  for (const { x, y, level } of hill) want.set(y * (w.w + 1) + x, level);
+  const job = moveEarth(w, want, pinned);
+  if ('stuck' in job) return no(steep);
+  cost += job.steps * SCULPT;
+  for (const p of plants) if (!shed.take(p.def)) cost += PROPS[p.def].cost;
+  for (const _ of edges) if (!shed.take(fence)) cost += BARRIERS[fence].cost;
+  const at = { x: cmd.x + 0.5, y: cmd.y + 0.5 }, reason = old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
+  return { ok: true, cost, at, reason, build: ed => {
+    shed.clear(ed);
+    layEarth(c, ed, job.moves);
+    takeProps(c, ed, old);
+    tiles.forEach((t, i) => { setByte(ed, w.terrain, t, terrainIndex(ground[i].soil)); ed.touched.ground.add(t); });
+    const code = BARRIER_IDS.indexOf(fence) + 1;
+    for (const e of edges) { setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, 100); ed.touched.edges.add(e); }
+    for (const b of structures) putBuilding(c, ed, freshBuilding(c, b));
+    if (typeof filter === 'object') putBuilding(c, ed, freshBuilding(c, filter));
+    putProps(c, ed, plants.map(p => ({ ...p, id: c.id() })));
+  } };
+}
+
 /* ------------------------------------------------------------------ animals */
 /** Which exhibit an animal would move into at a point, or why it cannot. */
 function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit; x: number; y: number } | string {
@@ -376,7 +441,7 @@ function caution(c: SimCore, def: SpeciesDef, ex: Exhibit, self = 0): string | u
     if (def.prey.includes(a.species)) return `Careful! ${cap(spoken(def.id)[1])} hunt ${spoken(other.id)[1]}.`;
     if (other.prey.includes(def.id)) return `Careful! ${cap(spoken(other.id)[1])} hunt ${spoken(def.id)[1]}.`;
   }
-  if (def.water === 'aquatic' && !c.state.buildings.some(b => BUILDINGS[b.def].role === 'filter' && inRange(c.state.world, b, ex))) return 'This tank has no water filter yet.';
+  if (def.water === 'aquatic' && !c.state.buildings.some(b => b.open && BUILDINGS[b.def].role === 'filter' && inRange(c.state.world, b, ex))) return 'This tank has no water filter yet.';
   return undefined;
 }
 /** Settle an animal into its exhibit, whatever the sibling module made of the position. */
@@ -391,13 +456,35 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
   const def = SPECIES[cmd.species], may = c.canBuy(cmd.species);
   if (!may.ok) return no(may.reason!);
   if (cmd.sex !== 'm' && cmd.sex !== 'f') return no('Choose a male or a female.');
-  const h = home(c, def, cmd.x, cmd.y);
-  if (typeof h === 'string') return no(h, [], def.cost);
-  return { ok: true, cost: def.cost, key: 'animals', reason: caution(c, def, h.ex), at: { x: h.x, y: h.y }, act: () => {
-    const a = spawnAnimal(c, cmd.species, cmd.sex, h.x, h.y);
-    moveIn(c, a, def, h.ex);
-    return [a.id];
-  } };
+  const n = cmd.group ? starterGroup(def) : 1, cost = def.cost * n, h = home(c, def, cmd.x, cmd.y);
+  if (typeof h === 'string') return no(h, [], cost);
+  const at = { x: h.x, y: h.y }, spots = [at];
+  if (n > 1) {
+    // Reserve every landing before charging. Leave space between animals and avoid toys,
+    // rocks, water and existing residents. The preview uses these exact same positions.
+    const residents = c.d.animalsIn(h.ex.id), mask = maskFor(def, h.ex.tank), w = c.state.world;
+    if (residents.filter(a => a.species === def.id).length + n > def.groupMax)
+      return no(`This group would exceed ${def.groupMax} ${spoken(def.id)[1]}. Adopt one at a time instead.`, [], cost);
+    const occupied = new Set(residents.map(a => tileOf(w, a)));
+    const tiles = h.ex.tiles.filter(t => !occupied.has(t) && !wallsOn(c, t) && standable(c, t, mask));
+    const near = tiles.map(t => centre(w, t)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
+    if (near.length < n) return no(`The group needs ${n} open spaces in this exhibit.`, [], cost);
+    spots.length = 0;
+    for (const gap of [Math.max(1.2, def.size * 1.1), 1]) {
+      for (const p of near) {
+        if (spots.length === n) break;
+        if (spots.every(q => Math.hypot(p.x - q.x, p.y - q.y) >= gap)) spots.push(p);
+      }
+    }
+  }
+  return { ok: true, cost, key: 'animals', reason: caution(c, def, h.ex), at, spots: n > 1 ? spots : undefined,
+    act: () => spots.map((p, k) => {
+      const sex = n === 1 ? cmd.sex : k % 3 === 0 ? 'm' : 'f';
+      const a = spawnAnimal(c, cmd.species, sex, p.x, p.y);
+      moveIn(c, a, def, h.ex);
+      return a.id;
+    }),
+  };
 }
 function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Plan {
   const a = c.d.byId.animal(cmd.id), def = a && SPECIES[a.species];
@@ -547,6 +634,7 @@ function plan(c: SimCore, cmd: Command): Plan {
 }
 function draft(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
+    case 'habitat': return planHabitat(c, cmd);
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
@@ -569,6 +657,7 @@ const report = (p: Plan, created?: number[] | void): Outcome => {
   if (p.reason) o.reason = p.reason;
   if (p.bad?.length) o.bad = p.bad;
   if (created) o.created = created;
+  if (p.spots) o.spots = p.spots;
   return o;
 };
 /** The exhibits whose residents will have something to say about a command. */

@@ -69,6 +69,7 @@ type Turn = Partial<Record<Season, [color: string, amount: number]>>;
 // How far each ground drifts from its catalogue colour. Summer is the reference.
 const TURN: Partial<Record<string, Turn>> = {
   lawn: { spring: ['#A2DC55', 0.5], autumn: ['#BCC24E', 0.42], winter: ['#A9BF78', 0.45] },
+  meadow: { spring: ['#B0E069', 0.35], autumn: ['#C19641', 0.28], winter: ['#A0B085', 0.47] },
   savanna: { spring: ['#DDCB5E', 0.45], autumn: ['#EBAE4C', 0.4], winter: ['#E3CB88', 0.4] },
   prairie: { spring: ['#B4D65A', 0.55], autumn: ['#DDA94A', 0.5], winter: ['#CFC184', 0.5] },
   jungle: { spring: ['#6DBB4C', 0.35], autumn: ['#7C9A48', 0.3], winter: ['#7A9A66', 0.3] },
@@ -83,7 +84,7 @@ const TURN: Partial<Record<string, Turn>> = {
 };
 /** The haze that the land fades into, far beyond the fence. */
 const FIELD: Record<Season, string> = { winter: '#DDEAF3', spring: '#C4E4B4', summer: '#B5DCAE', autumn: '#DDD9A8' };
-const MAX_T = 16, MAX_P = 8;
+const MAX_T = TERRAIN_IDS.length, MAX_P = 8;
 /** Numbers that make up the look of the land on a day: two colours per ground, the field, snow, the season mix. */
 const LOOK = MAX_T * 6 + 8;
 /** Dots along each side of the picture of the sky. */

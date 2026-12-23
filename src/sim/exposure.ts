@@ -56,7 +56,7 @@ function posts(s: Sim): Posts {
   if (c.stamp === v) return c;
   c.stamp = v; c.blinds = []; c.decks = [];
   for (const b of s.state.buildings) {
-    if (b.def !== 'viewing_blind' && b.def !== 'overlook_deck') continue;
+    if (BUILDINGS[b.def].role !== 'view') continue;
     const def = BUILDINGS[b.def], [fw, fd] = footprint(def, b.rot), r = def.radius ?? 1.6;
     (b.def === 'viewing_blind' ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
   }

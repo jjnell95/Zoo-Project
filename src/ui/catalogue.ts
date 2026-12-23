@@ -1,6 +1,6 @@
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
-import { BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { api } from './simapi.ts';
 import type { Tool } from './tools.ts';
 import type { Category, PanelId, PortraitKind } from './app.ts';
@@ -25,7 +25,7 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'ground', name: 'Terrain', hint: 'Every animal has its favorite ground. Many like some water too.' },
     { id: 'height', name: 'Height', hint: 'Make hills and valleys. Some animals love a good lookout.' }] },
   { id: 'adopt', name: 'Adopt', title: 'Adopt animals', tabs: [
-    { id: 'animals', name: 'Land', hint: 'Pick an animal, then click inside an exhibit.' },
+    { id: 'animals', name: 'Land', hint: 'Pick a species to adopt it or build a habitat for it.' },
     { id: 'ocean', name: 'Ocean', hint: 'Ocean animals live in tanks. Build one with aquarium glass all the way around.' },
     { id: 'dinos', name: 'Dinosaurs', hint: 'Animals from long ago. First dig up their fossils, then bring them back.' },
     { id: 'shelters', name: 'Shelters', hint: 'A roof for the night and for bad weather. Put it inside the exhibit.' },
@@ -71,7 +71,7 @@ export function allItems(): Item[] {
   if (cache && cache.some(i => i.species)) return cache;
   const out: Item[] = [];
   for (const id of BARRIER_IDS) { const d = BARRIERS[id]; out.push({ key: 'b:' + id, cat: 'barriers', name: d.name, price: d.cost, cost: `${money(d.cost)} a piece`, tool: { kind: 'barrier', id }, pic: { kind: 'barrier', id }, research: d.research, blurb: d.blurb, facts: [`${strengthWords(d.strength)}.`, `${cap(viewWords(d.view))}.`, d.climbable && d.height < 4 ? 'Good climbers can get over it.' : 'Nothing can climb it.', d.decay >= 1.5 ? 'Needs repairs often.' : d.decay <= 0.4 ? 'Hardly ever needs repairs.' : 'Needs repairs now and then.'] }); }
-  for (const id of TERRAIN_IDS) { const d = TERRAIN[id]; out.push({ key: 't:' + id, cat: 'ground', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'terrain', id }, pic: { kind: 'terrain', id }, biomes: d.biomes, blurb: d.water ? `${d.water === 'salt' ? 'Salt' : 'Fresh'} water to swim and splash in.` : 'Paint it inside an exhibit.', facts: ['One click covers a whole exhibit.'] }); }
+  for (const id of TERRAIN_IDS) { const d = TERRAIN[id]; out.push({ key: 't:' + id, cat: 'ground', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'terrain', id }, pic: { kind: 'terrain', id }, biomes: d.biomes, blurb: d.water ? `${d.water === 'salt' ? 'Salt' : 'Fresh'} water to swim and splash in.` : soilType(id) === id ? 'Paint it inside an exhibit.' : `Animals count it as ${TERRAIN[soilType(id)].name.toLowerCase()}.`, facts: ['One click covers a whole exhibit.'] }); }
   const shape = (op: 'raise' | 'lower' | 'level', name: string, blurb: string, ic: IconId) => out.push({ key: 's:' + op, cat: 'height', name, price: 0, cost: 'By the tile', tool: { kind: 'sculpt', op }, pic: { icon: ic }, blurb, facts: ['Paths and buildings need flat ground.'] });
   shape('raise', 'Raise land', 'Drag to build a hill, one step at a time.', 'raise'); shape('lower', 'Lower land', 'Drag to dig down, one step at a time.', 'lower'); shape('level', 'Flatten land', 'Drag to make everything as high as the spot where you start.', 'flat');
   for (const id of [...PATH_IDS].sort((a, b) => PATHS[a].cost - PATHS[b].cost)) { const d = PATHS[id]; out.push({ key: 'p:' + id, cat: 'paths', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'path', id }, pic: { kind: 'path', id }, research: d.research, blurb: d.appeal >= 3 ? 'Guests love walking on it.' : d.appeal >= 1 ? 'Looks good and lasts.' : d.appeal < 0 ? 'Not pretty, but quick to walk on.' : 'Simple and cheap.', facts: ['Guests stop to look wherever a path runs beside an exhibit.'] }); }
@@ -135,4 +135,40 @@ export function fans(sim: Sim, it: Item, most = 6): SpeciesId[] {
 const FENCE_TESTERS: SpeciesId[] = ['zebra', 'giraffe', 'kangaroo', 'gray_wolf', 'lion', 'gorilla', 'brown_bear', 'elephant', 'tyrannosaurus', 'dolphin', 'reef_shark', 'sea_turtle'];
 export const coverWord = (n: number) => level(n, ['none', 'a little', 'good', 'great']);
 /** Every word asked for has to begin a word of the name: "lab" is a laboratory, and no part of a slab. */
-export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural : ''} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
+export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural + ' ' + SPECIES[it.species].latin : ''} ${departments(it).join(' ')} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''} ${tabName(it.cat)}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
+
+/** Shop departments are computed from the simulation data, including the animals' real habitat requirements. */
+export function departments(i: Item): string[] {
+  const tool = i.tool, habitats = (i.biomes ?? []).map(k => BIOME[k]);
+  if (tool.kind === 'animal') {
+    const a = SPECIES[tool.id];
+    if (a.group === 'prehistoric') {
+      if (a.water === 'aquatic') return ['Ancient seas'];
+      if (a.id === 'dodo' || a.id === 'thylacine') return ['Recent extinctions'];
+      if (a.biome !== 'mesozoic') return ['Ice Age'];
+      return [a.diet === 'carnivore' || a.diet === 'piscivore' ? 'Meat eaters' : 'Plant eaters'];
+    }
+    return [...habitats, ...(a.status === 'EN' || a.status === 'CR' || a.status === 'EW' ? ['Endangered'] : []),
+      ...(a.water === 'swim' ? ['Swimmers'] : []), ...(a.mixes.length ? ['Mixed exhibits'] : [])];
+  }
+  if (tool.kind === 'prop') {
+    const p = PROPS[tool.id];
+    if (p.kind === 'garden') return ['Gardens'];
+    const type = p.kind === 'tree' ? 'Trees' : p.needs === 'tank' ? 'Reef plants' : p.needs === 'water' ? 'Pond plants' : p.kind === 'shrub' ? 'Shrubs' : 'Grasses and flowers';
+    return i.cat === 'plants' ? [type, ...habitats] : habitats;
+  }
+  if (tool.kind === 'terrain') return TERRAIN[tool.id].water ? ['Water', ...habitats] : habitats;
+  if (tool.kind !== 'building') return [];
+  const role = BUILDINGS[tool.id].role;
+  switch (role) {
+    case 'ride': case 'show': return ['Rides and shows'];
+    case 'house': case 'teach': case 'view': return ['Discovery and viewing'];
+    case 'restroom': case 'firstaid': return ['Guest services'];
+    case 'food': return ['Food'];
+    case 'drink': return ['Drinks'];
+    case 'shop': return ['Gifts and souvenirs'];
+    case 'rest': case 'bin': case 'light': return ['Path furniture'];
+    case 'decor': return ['Landmarks'];
+    default: return i.cat === 'buildings' ? ['Staff and research'] : [];
+  }
+}

@@ -1,6 +1,6 @@
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
 import type { Sim, Animal, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
-import { SPECIES, TERRAIN, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
+import { SPECIES, TERRAIN, soilType, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import { buildStamp, grown, perSim } from './animal-memory.ts';
 import { season } from './economy.ts';
@@ -24,7 +24,7 @@ export function facts(s: Sim, ex: Exhibit): Facts {
   let lo = 255, hi = 0;
   const buildings = new Set<number>();
   for (const t of ex.tiles) {
-    const id = TERRAIN_IDS[w.terrain[t]], x = t % w.w, y = (t / w.w) | 0, row = w.w + 1, v0 = y * row + x;
+    const id = soilType(TERRAIN_IDS[w.terrain[t]]), x = t % w.w, y = (t / w.w) | 0, row = w.w + 1, v0 = y * row + x;
     f.ground[id] = (f.ground[id] ?? 0) + 1;
     for (const q of [v0, v0 + 1, v0 + row, v0 + row + 1]) { const l = w.heights[q]; if (l < lo) lo = l; if (l > hi) hi = l; }
     let shade = 0;
@@ -71,6 +71,7 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  narwhal: 'pod', humpback: 'pod', eagle_ray: 'school', marlin: 'school', painted_dog: 'pack', red_fox: 'family', fennec: 'family', crowned_crane: 'flock', raccoon: 'family', ribbon_seal: 'colony',
   lion: 'pride', cheetah: 'group', ostrich: 'flock', warthog: 'group', gorilla: 'troop', lemur: 'troop', orangutan: 'family', gray_wolf: 'pack', flamingo: 'flock', kangaroo: 'mob', penguin: 'colony', peafowl: 'flock',
   dolphin: 'pod', beluga: 'pod', sea_lion: 'colony', sea_otter: 'raft', hammerhead: 'school', velociraptor: 'pack', smilodon: 'pride', dodo: 'flock', brown_bear: 'group', capybara: 'group', crocodile: 'group', giant_tortoise: 'group', manta_ray: 'group', reef_shark: 'group', hippo: 'pod',
   mandrill: 'troop', chimpanzee: 'troop', meerkat: 'mob', hyena: 'clan', orca: 'pod', emperor_penguin: 'colony', black_bear: 'group', great_white: 'group', leopard: 'group', black_panther: 'group',
@@ -79,7 +80,7 @@ export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
 
 /* ------------------------------------------------------------------ choosing what to recommend */
 /** Nothing in the catalog grows in a polar tank, so arctic swimmers take the plants of any cold coast. */
-const suits = (def: PropDef, sp: SpeciesDef) => def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
+export const suits = (def: PropDef, sp: SpeciesDef) => def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
 /** Can this prop stand in the exhibit at all? */
 const fits = (def: PropDef, tank: boolean) => (tank ? def.needs === 'tank' || def.needs === 'water' || (def.needs === 'any' && def.kind === 'rock') : def.needs !== 'tank' && def.needs !== 'water');
 /** How much greenery one plant brings. Cover is what an animal can hide behind. A whole-tile tree fills the picture twice as well as that. */
@@ -415,7 +416,7 @@ export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number
     const d = judge(caseFor(s, ex, species, by, own, withOne(was, sp, what))).score - judge(caseFor(s, ex, species, by, own, was)).score;
     return d > FELT ? 1 : d < -FELT ? -1 : 0;
   }
-  if ('terrain' in what) return (sp.terrain[what.terrain] ?? 0) > 0 ? 1 : -1;
+  if ('terrain' in what) return (sp.terrain[soilType(what.terrain)] ?? 0) > 0 ? 1 : -1;
   if ('prop' in what) { const p = PROPS[what.prop]; return p.kind === 'rock' ? (sp.rocks > 0 && suits(p, sp) ? 1 : 0) : !leafOf(p) ? 0 : suits(p, sp) ? 1 : -1; }
   const b = BUILDINGS[what.building];
   if (b.shelter) return sp.shelter.includes(b.shelter) || (!sp.coldHardy && (b.shelter === 'heated' || b.shelter === 'great')) ? 1 : 0;
@@ -426,6 +427,7 @@ function withOne(f: Facts, sp: SpeciesDef, what: Thing): Facts {
   if ('prop' in what) { const p = PROPS[what.prop]; return { ...f, props: new Map(f.props).set(what.prop, (f.props.get(what.prop) ?? 0) + 1), rocks: f.rocks + (p.kind === 'rock' ? p.size : 0), shade: f.shade + p.shade * (p.size === 2 ? 2 : 0.6) }; }
   if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
   if (!('terrain' in what)) return f;
-  const over = (Object.entries(f.ground) as [TerrainId, number][]).filter(([id, n]) => n > 0 && id !== what.terrain).sort((a, b) => b[1] - (sp.terrain[b[0]] ?? 0) * f.tiles - a[1] + (sp.terrain[a[0]] ?? 0) * f.tiles)[0];
-  return over ? { ...f, ground: { ...f.ground, [over[0]]: over[1] - 1, [what.terrain]: (f.ground[what.terrain] ?? 0) + 1 } } : f;
+  const soil = soilType(what.terrain);
+  const over = (Object.entries(f.ground) as [TerrainId, number][]).filter(([id, n]) => n > 0 && id !== soil).sort((a, b) => b[1] - (sp.terrain[b[0]] ?? 0) * f.tiles - a[1] + (sp.terrain[a[0]] ?? 0) * f.tiles)[0];
+  return over ? { ...f, ground: { ...f.ground, [over[0]]: over[1] - 1, [soil]: (f.ground[soil] ?? 0) + 1 } } : f;
 }

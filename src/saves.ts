@@ -1,5 +1,5 @@
 // Saves live in this browser (IndexedDB, else memory). When the page is hosted where an account store exists, they are copied there too.
-import type { SaveMeta } from './core/game.ts';
+import { MAX_SAVE_CHARS, type SaveMeta } from './core/game.ts';
 interface Snap { exists: boolean; data(): Record<string, unknown> | undefined; id: string }
 interface Doc { get(): Promise<Snap>; set(v: unknown): Promise<unknown>; delete(): Promise<unknown> }
 interface Db { doc(p: string): Doc; collection(p: string): { get(): Promise<{ docs: Snap[] }> } }
@@ -9,6 +9,18 @@ const CHUNK = 180_000; // account documents are size-capped, so long saves are s
 
 /** Where one piece of a save lives. Kept apart from the list of saves, so showing the list does not fetch every zoo. */
 const part = (base: string, slot: string, i: number) => `${base}/parts/${slot}/${i}`;
+
+/** A portable file uses the same plain text as the code box, including on older builds. */
+export function zooFilename(name: string): string {
+  const base = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  return (base || 'zoo') + '.zoo.txt';
+}
+export async function readZooFile(file: Pick<Blob, 'size' | 'text'>): Promise<string> {
+  if (file.size > MAX_SAVE_CHARS) throw new Error('This file is far too large to be a zoo.');
+  const code = (await file.text()).trim();
+  if (!code.startsWith('MM1.')) throw new Error('Choose a .zoo.txt file made with Download zoo.');
+  return code;
+}
 
 export function openStore() {
   const memory = new Map<string, { meta: SaveMeta; text: string }>(); let idb: Promise<IDBDatabase | null> | null = null, cloud: { db: Db; base: string } | null = null;
@@ -21,10 +33,24 @@ export function openStore() {
     async remove(k: string) { memory.delete(k); try { await tx('readwrite', s => s.delete(k)); } catch { /* nothing stored */ } },
   };
   async function squeeze(text: string, dir: 'pack' | 'unpack'): Promise<string> {
-    const pump = async (bytes: Uint8Array, s: CompressionStream | DecompressionStream) => new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(s as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer());
+    const pump = async (bytes: Uint8Array, s: CompressionStream) => new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(s as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)).arrayBuffer());
     if (dir === 'pack') { const b = await pump(new TextEncoder().encode(text), new CompressionStream('deflate-raw')); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return 'MM1.' + btoa(s); }
+    if (text.length > MAX_SAVE_CHARS) throw new Error('This code is far too large to be a zoo.');
     const t = text.replace(/\s+/g, ''); if (!t.startsWith('MM1.')) throw new Error('That is not a zoo code. Codes begin with MM1.');
-    try { const raw = atob(t.slice(4)), b = Uint8Array.from(raw, c => c.charCodeAt(0)); return new TextDecoder().decode(await pump(b, new DecompressionStream('deflate-raw'))); } catch { throw new Error('That code is damaged. Copy the whole thing and try again.'); }
+    try {
+      const raw = atob(t.slice(4)), bytes = Uint8Array.from(raw, c => c.charCodeAt(0));
+      const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).pipeThrough(new TextDecoderStream()).getReader();
+      let result = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return result;
+        if (result.length + value.length > MAX_SAVE_CHARS) {
+          await reader.cancel();
+          throw new Error('Oversized save');
+        }
+        result += value;
+      }
+    } catch { throw new Error('That code is damaged or too large. Try another copy.'); }
   }
   const cloudPut = async (meta: SaveMeta, text: string) => { if (!cloud) return; const packed = await squeeze(text, 'pack'), n = Math.ceil(packed.length / CHUNK); for (let i = 0; i < n; i++) await cloud.db.doc(part(cloud.base, meta.slot, i)).set({ part: packed.slice(i * CHUNK, (i + 1) * CHUNK) }); await cloud.db.doc(`${cloud.base}/${meta.slot}`).set({ meta: { ...meta, thumb: '' }, parts: n }); };
   let queue: Promise<unknown> = Promise.resolve();

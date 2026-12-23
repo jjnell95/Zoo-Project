@@ -29,7 +29,7 @@ Cell cellAt(vec2 p) {
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   ivec4 id = ivec4(vec4(t0.r, t1.r, t2.r, t3.r) * 255.0 + 0.5);
   ivec4 fl = ivec4(vec4(t0.g, t1.g, t2.g, t3.g) * 255.0 + 0.5);
-  vec4 pond = vec4(greaterThanEqual(id, ivec4(12))) * vec4(equal(fl & 2, ivec4(0)));
+  vec4 pond = (vec4(equal(id, ivec4(12))) + vec4(equal(id, ivec4(13)))) * vec4(equal(fl & 2, ivec4(0)));
   vec4 s = vec4(dot(w, vec4(equal(id, ivec4(id.x)))), dot(w, vec4(equal(id, ivec4(id.y)))), dot(w, vec4(equal(id, ivec4(id.z)))), dot(w, vec4(equal(id, ivec4(id.w)))));
   Cell c; c.a = id.x; float best = s.x;
   if (s.y > best) { best = s.y; c.a = id.y; } if (s.z > best) { best = s.z; c.a = id.z; } if (s.w > best) { best = s.w; c.a = id.w; }
@@ -43,15 +43,17 @@ Cell cellAt(vec2 p) {
 
 const PARS = /* glsl */`
 ${GLSL_TILES}
-uniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform vec3 uPathC[8]; uniform vec3 uPathE[8];
+uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform vec3 uPathC[8]; uniform vec3 uPathE[8];
 uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform vec3 uField;
 varying vec3 vWorld; varying vec3 vLie; flat varying ivec2 vKind; varying float vTone; varying float vAux;
 float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
-bool isWater(int id){ return id >= 12; }
+bool isWater(int id){ return id == 12 || id == 13; }
 uniform highp sampler2DArray uSoil;
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
-const vec4 SKIN[14] = vec4[14](vec4(0.0, 1.05, 0.7, 1.0), vec4(1.0, 0.8, 0.7, 1.15), vec4(1.0, 1.0, 0.8, 1.12), vec4(2.0, 1.0, 0.8, 1.0), vec4(2.0, 0.85, 0.5, 1.3), vec4(3.0, 1.1, 0.4, 1.0), vec4(4.0, 1.0, 0.5, 0.8), vec4(5.0, 1.0, 0.4, 0.75), vec4(5.0, 1.0, 0.4, 0.75), vec4(7.0, 0.7, 0.3, 0.8), vec4(6.0, 1.1, 0.4, 0.9), vec4(8.0, 0.9, 0.5, 0.9), vec4(0.0), vec4(0.0));
+const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](vec4(0.0, 1.05, 0.7, 1.0), vec4(1.0, 0.8, 0.7, 1.15), vec4(1.0, 1.0, 0.8, 1.12), vec4(2.0, 1.0, 0.8, 1.0), vec4(2.0, 0.85, 0.5, 1.3), vec4(3.0, 1.1, 0.4, 1.0), vec4(4.0, 1.0, 0.5, 0.8), vec4(5.0, 1.0, 0.4, 0.75), vec4(5.0, 1.0, 0.4, 0.75), vec4(7.0, 0.7, 0.3, 0.8), vec4(6.0, 1.1, 0.4, 0.9), vec4(8.0, 0.9, 0.5, 0.9), vec4(0.0), vec4(0.0),
+  vec4(0.0, 1.1, 0.7, 1.12), vec4(2.0, 0.62, 0.95, 1.5), vec4(5.0, 0.85, 0.8, 0.63), vec4(4.0, 0.65, 0.55, 1.2),
+  vec4(5.0, 1.3, 0.85, 0.57), vec4(7.0, 0.6, 0.78, 0.63), vec4(6.0, 0.97, 0.7, 1.25), vec4(8.0, 0.9, 0.56, 0.78));
 /** One look at the stack, and in patches another one, turned and larger, so that no picture is seen to repeat. */
 vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, layer)); return other < 0.01 ? s : mix(s, texture(uSoil, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.77 + 7.3, layer)), other); }
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
@@ -70,6 +72,10 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
   else if (id == 10) { g = mix(g, vec3(0.13, 0.095, 0.07) * (0.6 + 0.8 * s.r), s.a * 0.85); g += vec3(0.16, 0.19, 0.22) * s.a * smoothstep(0.52, 0.6, s.r); }
   else if (id == 9) g += s.a * 0.15;
   else if (id == 11) g = mix(g, mix(vec3(0.75, 0.16, 0.30), vec3(0.45, 0.20, 0.62), step(0.5, mid.x)), s.a * 0.8);
+  else if (id == 15) g = mix(g, vec3(0.2, 0.46, 0.075), 0.45 * smoothstep(0.45, 0.77, lo.z * 0.6 + mid.y * 0.4));
+  else if (id == 17) g *= 1.0 + 0.055 * sin(p.x * 19.0 + mid.y * 6.0 + p.y * 4.0);
+  else if (id == 19) g += (0.25 * s.a + 0.24 * smoothstep(0.82, 0.98, mid.x)) * vec3(0.6, 0.9, 1.0);
+  else if (id == 21) g = mix(g, mix(vec3(0.96, 0.39, 0.1), vec3(0.68, 0.18, 0.62), step(0.47, mid.z)), s.a * 0.85);
   return g;
 }
 /** A bank too steep for grass: beds of stone, the color of whatever lies on top. */
@@ -83,8 +89,9 @@ vec4 flecks(vec2 p, int id, float fw){
   float green = (id == 0 || id == 2) ? 1.0 : 0.0, wood = (id == 4 || id == 0) ? 1.0 : (id == 5 || id == 3) ? 0.4 : 0.0;
   vec2 g = p / 0.17, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.055 + green * uMonthMix.z * 0.02 + wood * uMonthMix.w * 0.24;
+  if (id == 14) chance = 0.45;
   h /= pow(nz0(p * 0.26 + 3.0).y, 3.0) * 6.0 + 0.04; if (h > chance) return vec4(0.0);
-  vec2 d = (fract(g) - 0.5 - (vec2(hash1(c + 7.0), hash1(c + 13.0)) - 0.5) * 0.5) * 0.17; bool leafy = uMonthMix.w > 0.3;
+  vec2 d = (fract(g) - 0.5 - (vec2(hash1(c + 7.0), hash1(c + 13.0)) - 0.5) * 0.5) * 0.17; bool leafy = uMonthMix.w > 0.3 && id != 14;
   float r = 0.019 + 0.012 * k, t = atan(d.y, d.x) + k * 6.0, edge = leafy ? length(d * vec2(1.0, 1.0 + k)) : length(d) * (1.0 + 0.16 * cos(t * 5.0)), a = 1.0 - smoothstep(r - fw * 0.7, r + fw * 0.7, edge);
   vec3 leaf = k < 0.35 ? vec3(0.72, 0.18, 0.04) : k < 0.7 ? vec3(0.90, 0.42, 0.05) : vec3(0.86, 0.62, 0.08);
   vec3 bloom = k < 0.55 ? vec3(1.0, 1.0, 0.96) : k < 0.8 ? vec3(1.0, 0.75, 0.05) : vec3(0.92, 0.35, 0.55); if (!leafy && k < 0.55) bloom = mix(vec3(0.95, 0.65, 0.05), bloom, smoothstep(r * 0.3, r * 0.42, length(d)));
@@ -194,7 +201,7 @@ void main(){ vLie = normal; vKind = KIND; vTone = TONE; vAux = aMat.w / 255.0; v
 // Tufts and stones stand up from the ground and the wind moves them, so their colour comes with them. Everything else reads the sheet.
 const VERT_PARS = /* glsl */`
 ${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}${KIND}
-uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn;
+uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn;
 `;
 const VERT = /* glsl */`
 vOwn = vec4(0.0);

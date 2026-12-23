@@ -8,6 +8,8 @@ import type { Animal, Exhibit, GuestGroup, Letter, Message, Ref, Staff } from '.
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { goalText, goalsKey, meanOf, stillToHold } from './hud.ts';
 import { offerCard } from './offers.ts';
+import { stampCount, PASSPORT_REWARD } from '../sim/guest-memory.ts';
+import { itemOf, lockReason } from './catalogue.ts';
 import { spoken } from '../sim/animal-names.ts';
 import { POST_LINE, ROLE, cap, cash, dayDate, inline, join, lower, money, months, num, taskWord } from './text.ts';
 
@@ -44,7 +46,18 @@ export class Lists {
   }
   private guests(b: Binds) {
     const { app } = this, S = () => app.sim().state, f = GUESTS.find(x => x.id === this.by.guests)!, all = () => S().guests.filter(f.on).sort((x, y) => x.mood - y.mood);
-    return [b.list(h('div', { class: 'rows' }), () => all().slice(0, MOST), g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name, () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!'), more(b, () => all().length)];
+    const remedies: Record<string, string[]> = {
+      hungry: ['pizza_stand', 'snack_kiosk', 'rainforest_cafe'], thirsty: ['lemonade', 'soda_fountain', 'drinking_fountain'],
+      restroom: ['restroom', 'family_room'], tired: ['bench', 'gazebo', 'picnic_table'],
+      angry: ['carousel', 'playground', 'butterfly_dome'],
+    };
+    const choices = (remedies[f.id] ?? []).map(id => itemOf('u:' + id)!).filter(it => !lockReason(app.sim(), it));
+    const help = choices.length ? h('div', { class: 'guest-help' }, h('b', null, 'Build nearby'),
+      choices.map(i => h('button', { title: i.name, 'aria-label': 'Build ' + i.name, onclick: () => app.dock(i.cat, i.key) },
+        app.portrait('building', i.key.slice(2)), h('span', null, i.name)))) : null;
+    const count = b.text(h('small'), () => `${S().guests.filter(g => stampCount(g) >= PASSPORT_REWARD).length} of ${S().guests.length} groups earned an explorer badge`);
+    const explorer = h('div', { class: 'guest-count' }, icon('trophy'), count);
+    return [f.id === 'all' ? explorer : help, b.list(h('div', { class: 'rows' }), () => all().slice(0, MOST), g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name, () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!'), more(b, () => all().length)];
   }
   private exhibits(b: Binds) {
     const { app } = this, sim = app.sim(), by = this.by.exhibits, joy = (e: Exhibit) => meanOf(sim.d.animalsIn(e.id), a => a.happiness), got = (e: Exhibit) => e.donations + e.donationsLast, worth = (e: Exhibit) => by === 'money' ? got(e) : by === 'happy' ? (sim.d.animalsIn(e.id).length ? joy(e) : -1) : (e.stars ?? 0) * 1e6 + e.viewers + e.viewersLast;

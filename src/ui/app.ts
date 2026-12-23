@@ -52,7 +52,7 @@ export interface App {
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
   /** What guests have said lately while they stood at an exhibit, newest first. */
   heard(exhibit: number): { text: string; tone: -1 | 0 | 1 }[];
-  menu(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
+  menu(): void; postcard(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
   prefsChanged(): void;
   touch(): boolean;
 }

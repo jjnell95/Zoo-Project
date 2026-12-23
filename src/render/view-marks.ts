@@ -55,6 +55,7 @@ export class Marks {
   }
 
   /* ---- overlays ---- */
+  get guides() { return [this.draw, this.through, this.ghostRoot]; }
   setOverlay(o: OverlayId): void { this.overlay = o; this.overClock = 9; }
   get wantsWear() { return this.overlay === 'barriers'; }
   private heat(sim: Sim, dt: number): void {
@@ -133,27 +134,75 @@ export class Marks {
   /** Models are rebuilt only when the kind of ghost changes, then moved. */
   private stand(sim: Sim, g: Ghost): void {
     const root = this.ghostRoot, w = sim.state.world, fresh = (key: string, make: () => THREE.Object3D[]) => { if (key === this.ghostKey) return; this.ghostKey = key; this.ghostNote = ''; this.clearGhost(); root.add(...make()); };
-    if (g.kind === 'building') {
+    if (g.kind === 'habitat' && g.ok) {
+      // A furnished preview. Reuse the same meshes when the player moves the plan.
+      const { structures, plants } = g;
+      const plot = g.heights ? { ...w, heights: g.heights } : w;
+      fresh('h:' + structures.map(b => b.def).join() + '/' + plants.map(p => p.def).join(), () => {
+        const objects = structures.map(b => { const s = buildingShape(b.def); return this.solidOf([s.body, s.glow, s.spin, s.glass], true); });
+        for (const p of plants) objects.push(this.solidOf([propShape(p.def, 0, plantSeason(monthFloat(sim.state), sim.state.climate, 0))], true));
+        return objects;
+      });
+      structures.forEach((b, i) => {
+        const p = buildingSpot(sim, b.def, b.x, b.y, b.rot), obj = root.children[i];
+        obj.position.set(p.x, p.y, p.z); obj.rotation.y = facing(b.rot);
+      });
+      plants.forEach((p, i) => {
+        const obj = root.children[structures.length + i];
+        obj.position.set(p.x, groundY(plot, p.x, p.y), p.y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
+      });
+    } else if (g.kind === 'building') {
       fresh(`b:${g.def}:${g.ok}`, () => { const s = buildingShape(g.def as BuildingId); return [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; });
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = facing(g.rot);
     } else if (g.kind === 'prop') {
-      const shape = propShape(g.def as PropId, 0, plantSeason(monthFloat(sim.state), sim.state.climate, 0)), n = Math.min(400, g.items.length); if (!n) { this.ghostKey = ''; this.clearGhost(); return; }
-      const cap = 1 << Math.ceil(Math.log2(n)); fresh(`p:${g.def}:${g.ok}:${shape.id}:${cap}`, () => { const m = new THREE.InstancedMesh(own(shape), g.ok ? this.goodPlant : this.badPlant, cap); m.renderOrder = ORDER.ghost; m.frustumCulled = false; return [m]; });
-      const m = root.children[0] as THREE.InstancedMesh, mm = new THREE.Matrix4(), r = this.ground.relief; m.count = n;
-      for (let i = 0; i < n; i++) { const p = g.items[i], tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), pond = WATER_ID[w.terrain[ty * w.w + tx]] && g.def === 'water_lily'; m.setMatrixAt(i, mm.makeTranslation(p.x, pond ? groundY(w, p.x, p.y) - WATER_DROP : reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty)), p.y)); } m.instanceMatrix.needsUpdate = true;
+      const groups = new Map<PropId, typeof g.items>();
+      for (const p of g.items.slice(0, 400)) {
+        const def = p.def ?? g.def, group = groups.get(def);
+        if (group) group.push(p); else groups.set(def, [p]);
+      }
+      if (!groups.size) { this.ghostKey = ''; this.clearGhost(); return; }
+      const season = plantSeason(monthFloat(sim.state), sim.state.climate, 0), mm = new THREE.Matrix4(), r = this.ground.relief;
+      const batches = [...groups].map(([def, items]) => ({ def, items, shape: propShape(def, 0, season), cap: 1 << Math.ceil(Math.log2(items.length)) }));
+      fresh('p:' + g.ok + ':' + batches.map(b => b.shape.id + '/' + b.cap).join(), () => batches.map(b => {
+        const m = new THREE.InstancedMesh(own(b.shape), g.ok ? this.goodPlant : this.badPlant, b.cap);
+        m.renderOrder = ORDER.ghost; m.frustumCulled = false; return m;
+      }));
+      batches.forEach(({ def, items }, k) => {
+        const m = root.children[k] as THREE.InstancedMesh; m.count = items.length;
+        items.forEach((p, i) => {
+          const tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y)));
+          const pond = WATER_ID[w.terrain[ty * w.w + tx]] && (def === 'water_lily' || def === 'lotus');
+          const y = pond ? groundY(w, p.x, p.y) - WATER_DROP : reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty));
+          m.setMatrixAt(i, mm.makeTranslation(p.x, y, p.y));
+        });
+        m.instanceMatrix.needsUpdate = true;
+      });
     } else if (g.kind === 'edges' && g.barrier) {
       const id = g.barrier, bad = new Set(g.bad ?? []), ok = g.edges.filter(e => !bad.has(e)).slice(0, 600), no = g.edges.filter(e => bad.has(e)).slice(0, 600), key = (n: number) => (n ? 1 << Math.ceil(Math.log2(n)) : 0), note = g.edges.join() + '/' + no.length;
       fresh(`e:${id}:${key(ok.length)}:${key(no.length)}`, () => { const s = barrierShape(id, false), out: THREE.Object3D[] = []; for (const [n, mat] of [[key(ok.length), this.good], [key(no.length), this.bad]] as const) for (const x of [s.body, s.glass]) if (n && x) { const m = new THREE.InstancedMesh(own(x), mat, n); m.renderOrder = ORDER.ghost; m.frustumCulled = false; m.userData.bad = mat === this.bad; out.push(m); } return out; });
       if (note !== this.ghostNote) { this.ghostNote = note; const mm = new THREE.Matrix4(); for (const c of root.children as THREE.InstancedMesh[]) { const list = c.userData.bad ? no : ok; c.count = list.length; list.forEach((e, i) => c.setMatrixAt(i, barrierMatrix(sim, e, mm, 0, barrierFlip(sim, this.ground, e, id)))); c.instanceMatrix.needsUpdate = true; } }
     } else if (g.kind === 'animal' || g.kind === 'staff') {
-      const ok = g.ok, key = g.kind === 'animal' ? `a:${g.species}:${ok}` : `s:${g.role}:${ok}`;
-      fresh(key, () => { const o = g.kind === 'animal' ? this.animals.portraitModel(g.species as SpeciesId) : this.people.portraitModel(g.role as StaffRole); o.traverse(c => { if (c instanceof THREE.Mesh) { c.material = ok ? this.good : this.bad; c.renderOrder = ORDER.ghost; } }); const h = new THREE.Group(); h.add(o); return [h]; });
-      const tile = Math.min(w.h - 1, Math.max(0, Math.floor(g.y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(g.x))), swim = this.ground.relief.tank[tile] ? 1 : 0; root.children[0].position.set(g.x, groundY(w, g.x, g.y) + swim, g.y);
+      const ok = g.ok, spots = g.kind === 'animal' && g.spots ? g.spots : [g];
+      const key = g.kind === 'animal' ? `a:${g.species}:${ok}:${spots.length}` : `s:${g.role}:${ok}`;
+      fresh(key, () => {
+        const o = g.kind === 'animal' ? this.animals.portraitModel(g.species as SpeciesId) : this.people.portraitModel(g.role as StaffRole);
+        o.traverse(c => { if (c instanceof THREE.Mesh) { c.material = ok ? this.good : this.bad; c.renderOrder = ORDER.ghost; } });
+        return spots.map((_, i) => new THREE.Group().add(i === 0 ? o : o.clone()));
+      });
+      spots.forEach(({ x, y }, i) => {
+        const tile = Math.min(w.h - 1, Math.max(0, Math.floor(y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(x)));
+        root.children[i].position.set(x, groundY(w, x, y) + (this.ground.relief.tank[tile] ? 1 : 0), y);
+      });
     } else { this.ghostKey = ''; this.clearGhost(); }
   }
   private sketch(sim: Sim, g: Ghost, time: number, span: number): void {
     const w = sim.state.world, line = Math.min(0.16, Math.max(0.045, span * 0.0026)), pulse = 0.8 + 0.2 * Math.sin(time * 5);
-    if (g.kind === 'tiles') {
+    if (g.kind === 'habitat') {
+      const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      const plot = g.ok && g.heights ? { ...w, heights: g.heights } : w;
+      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : 0.48, 0.03));
+      this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
+    } else if (g.kind === 'tiles') {
       const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       for (const i of all) { const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i); this.patch(w, x, y, b ? NO : c, b ? 0.62 : 0.5, 0.03); }
       this.outline(w, has, all, line, CHALK, 0.95);

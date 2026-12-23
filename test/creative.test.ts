@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FREE_MAPS, freeMap, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { blankPlot, creativeZoo } from '../src/content/creative.ts';
+import { TICKS_PER_MONTH } from '../src/core/types.ts';
+import { createSim, saveSim, loadSim } from '../src/sim/sim.ts';
+import { openStore, readZooFile, zooFilename } from '../src/saves.ts';
+import { MAX_SAVE_CHARS } from '../src/core/game.ts';
+import { stamp, stampCount, STAMPS } from '../src/sim/guest-memory.ts';
+import { visitOf } from '../src/sim/guests.ts';
+import { setupIssues } from '../src/sim/setup.ts';
+import { MAX_SIDE } from '../src/sim/world.ts';
+import { suitability } from '../src/sim/suitability.ts';
+import { sheets, columns, side } from '../src/ui/art/index.ts';
+import { KNOWN } from '../src/render/view-portrait.ts';
+import { frontOpen } from '../src/ui/parts.ts';
+import { allItems, departments, matches, itemOf } from '../src/ui/catalogue.ts';
+
+test('Every map can be cleared for a flat, empty zoo in its own climate', () => {
+  for (const m of FREE_MAPS) {
+    const scenario = blankPlot(freeMap(m, true)), s = createSim({ scenario, zooName: 'Blank', freeBuild: true });
+    assert.deepEqual(setupIssues(s), [], m.id);
+    const { world, climate, buildings, animals, exhibits, props } = s.state;
+    assert.equal(climate, m.climate);
+    assert.deepEqual(buildings.map(b => b.def), ['entrance']);
+    assert.equal(animals.length + exhibits.length, 0);
+    assert.equal(world.path.filter(n => n !== 0).length, 1);
+    assert.ok(props.every(p => !world.owned[Math.floor(p.y) * world.w + Math.floor(p.x)]), m.id);
+    assert.ok(world.terrain.every((t, i) => !world.owned[i] || TERRAIN_IDS[t] === 'lawn'), m.id);
+  }
+});
+
+test('Vast maps can start empty, with a plaza or with animals, and keep their size after loading', () => {
+  for (const m of FREE_MAPS) {
+    const map = { ...m, size: [MAX_SIDE, MAX_SIDE] as [number, number] };
+    for (const scenario of [blankPlot(freeMap(map)), freeMap(map), freeMap(map, true)]) {
+      const s = createSim({ scenario, zooName: m.name, allResearch: true, freeBuild: true });
+      assert.deepEqual(setupIssues(s), [], m.id);
+      const { world, animals } = loadSim(saveSim(s)).state;
+      assert.deepEqual([world.w, world.h], map.size);
+      assert.equal(animals.length, s.state.animals.length);
+    }
+  }
+});
+
+test('Suncrest opens with all three collections, working services, and unlimited creative play', () => {
+  const s = createSim(creativeZoo()), st = s.state;
+  assert.deepEqual(setupIssues(s), []);
+  assert.equal(st.freeBuild, true);
+  assert.ok(SPECIES_IDS.every(id => s.canBuy(id).ok));
+  assert.ok(st.buildings.every(b => frontOpen(s, b)));
+  assert.equal(st.exhibits.length, 6);
+  assert.deepEqual(new Set(st.animals.map(a => SPECIES[a.species].group)), new Set(['land', 'marine', 'prehistoric']));
+  for (const a of st.animals) assert.ok(suitability(s, a).score >= 90, a.species);
+  for (let tick = 0; tick < TICKS_PER_MONTH; tick++) s.step();
+  assert.equal(st.counters.deaths + st.counters.escapes, 0);
+  assert.ok(st.counters.guestsTotal > 100);
+  assert.ok(st.shows && st.shows > 0);
+  assert.ok((st.history[0].explorerBadges ?? 0) > 0);
+  for (const def of ['wildlife_express', 'show_stadium', 'petting_farm', 'fossil_store', 'cotton_candy', 'reef_tunnel', 'ferris_wheel', 'pizza_stand', 'lemonade', 'rainforest_cafe', 'butterfly_dome', 'photo_booth', 'face_paint']) {
+    const b = st.buildings.find(b => b.def === def)!;
+    assert.ok(b.used > 0 && b.incomeLast > 0, def);
+  }
+  for (const def of ['family_room', 'touch_pool', 'fossil_pit']) assert.ok(st.buildings.some(b => b.def === def && b.used), def);
+  const back = loadSim(saveSim(s));
+  assert.ok(back.state.freeBuild && back.state.sandbox);
+  assert.equal(back.state.animals.length, st.animals.length);
+  assert.equal(back.state.guests.length, st.guests.length);
+  const visits = st.guests.map(g => g.visit?.stamps);
+  assert.deepEqual(back.state.guests.map(g => g.visit?.stamps), visits);
+  const collected = new Set(visits.flatMap(list => list?.map(e => e.mark) ?? []));
+  assert.deepEqual(collected, new Set(STAMPS));
+  assert.ok(SPECIES_IDS.every(id => back.canBuy(id).ok));
+});
+
+test('The catalog understands habitats, scientific names and the services guests use', () => {
+  assert.ok(allItems().filter(i => i.species).every(i => departments(i).length > 0));
+  assert.ok(matches(itemOf('a:whale_shark')!, 'Rhincodon'));
+  assert.ok(matches(itemOf('u:ferris_wheel')!, 'rides'));
+  assert.ok(matches(itemOf('r:anemone')!, 'reef'));
+  assert.ok(matches(itemOf('a:mosasaurus')!, 'ancient seas'));
+  assert.ok(matches(itemOf('u:face_paint')!, 'souvenir'));
+});
+
+test('A party earns one explorer badge, keeps the first sighting and celebrates a full passport', () => {
+  const s = createSim(creativeZoo()), g = s.state.guests[0];
+  const v = visitOf(s, g);
+  g.mood = 40;
+  delete v.stamps; // A visit from an older save.
+  delete s.state.counters.explorerBadges;
+  v.parties = 2;
+  assert.equal(stampCount(g), 0);
+  stamp(s, g, v, 'land', 'zebra');
+  stamp(s, g, v, 'land', 'giraffe');
+  stamp(s, g, v, 'meal', 'pizza_stand');
+  assert.equal(stampCount(g), 2);
+  assert.equal(g.mood, 40);
+  assert.equal(s.state.counters.explorerBadges, undefined);
+  stamp(s, g, v, 'ride', 'wildlife_express');
+  stamp(s, g, v, 'ride', 'carousel');
+  assert.equal(g.mood, 46);
+  assert.equal(s.state.counters.explorerBadges, 2);
+  stamp(s, g, v, 'marine', 'whale_shark');
+  stamp(s, g, v, 'discovery', 'touch_pool');
+  stamp(s, g, v, 'gift', 'fossil_store');
+  stamp(s, g, v, 'prehistoric', 'brachiosaurus');
+  stamp(s, g, v, 'gift', 'photo_booth');
+  assert.equal(stampCount(g), STAMPS.length);
+  assert.equal(s.state.counters.explorerBadges, 2);
+  assert.equal(g.mood, 58);
+  assert.equal(visitOf(s, g).stamps?.[0].source, 'zebra');
+});
+
+test('The catalog has a portrait for every species, building, landscape tool and staff role', () => {
+  for (const [kind, ids] of Object.entries(KNOWN)) {
+    const sheet = sheets[kind as keyof typeof sheets];
+    assert.deepEqual(sheet.ids, ids, kind);
+    assert.match(sheet.src.slice(0, 23), /^data:image\/webp;base64,/);
+    const data = Buffer.from(sheet.src.split(',')[1], 'base64');
+    assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+    // The transparent WebP sheets use the VP8X header. Its dimensions are stored minus one.
+    assert.equal(data.toString('ascii', 12, 16), 'VP8X');
+    assert.equal(data.readUIntLE(24, 3) + 1, columns * side);
+    assert.equal(data.readUIntLE(27, 3) + 1, Math.ceil(ids.length / columns) * side);
+  }
+});
+
+test('A portable park opens as a file or a pasted code and keeps the original zoo', async () => {
+  const store = openStore(), start = createSim(creativeZoo());
+  start.state.zooName = 'Café del Río';
+  const code = await store.pack(saveSim(start));
+  assert.equal(zooFilename(start.state.zooName), 'café-del-río.zoo.txt');
+  assert.equal(zooFilename('../../../'), 'zoo.zoo.txt');
+  const file = new Blob(['\ufeff', code, '\r\n'], { type: 'text/plain' });
+  assert.equal(await readZooFile(file), code);
+  const back = loadSim(await store.unpack(await readZooFile(file)));
+  assert.equal(back.state.zooName, start.state.zooName);
+  assert.deepEqual(back.state.animals.map(a => a.species), start.state.animals.map(a => a.species));
+  assert.deepEqual(back.state.buildings.map(b => b.def), start.state.buildings.map(b => b.def));
+  assert.ok(back.state.freeBuild);
+});
+
+test('Opening the wrong file, an oversized save or a broken code gives a readable error', async () => {
+  const store = openStore();
+  await assert.rejects(readZooFile(new Blob(['<html>Game</html>'])), /Download zoo/);
+  await assert.rejects(readZooFile({size: MAX_SAVE_CHARS + 1, text: () => { throw new Error('Must decline before reading'); }}), /too large/);
+  await assert.rejects(store.unpack('MM1.***'), /damaged/);
+  const packed = await store.pack(' '.repeat(MAX_SAVE_CHARS + 1));
+  await assert.rejects(store.unpack(packed), /too large/);
+});
+
+test('Atlas Gardens opens with the complete collection, staff, clear doors, shared filters and a working stadium', async () => {
+  const { default: code } = await import('../src/content/atlas-gardens.zoo.txt');
+  const { inRange } = await import('../src/sim/exhibits.ts');
+  const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
+  const park = loadSim(await openStore().unpack(code));
+  const { state: st } = park;
+  assert.equal(st.zooName, 'Atlas Gardens');
+  assert.equal(st.animals.length, 249);
+  assert.ok(st.sandbox && st.freeBuild);
+  assert.equal(st.exhibits.length, SPECIES_IDS.length);
+  assert.deepEqual(new Set(st.animals.map(a => a.species)), new Set(SPECIES_IDS));
+  assert.ok(st.buildings.every(b => frontOpen(park, b)));
+  assert.ok(stadiums(park).some(b => inBusiness(park, b)));
+  const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
+  for (const e of st.exhibits) {
+    if (e.tank) assert.ok(filters.some(b => inRange(st.world, b, e)), e.name);
+    assert.ok(st.staff.some(p => p.role === (e.tank ? 'aquarist' : 'keeper') && p.assigned.includes(e.id)), e.name);
+  }
+  for (const a of st.animals) assert.ok(suitability(park, a).score >= 90, a.species);
+});

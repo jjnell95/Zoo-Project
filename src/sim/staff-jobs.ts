@@ -61,9 +61,9 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
   for (const o of st.staff) if (o !== p && o.task.type !== 'none' && o.task.type !== 'patrol') { taken.add(`${o.task.type}:${o.task.id}`); if (o.task.type === 'sweep') sweeping.push(o.task.tile); if (o.task.type === 'repair') mending.push(edgeMid(w, o.task.id)); }
   const assigned = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e), roams = assigned.length === 0;
   const mine = (id: number) => roams || p.assigned.includes(id);
-  const add = (type: Task, id: number, tile: number, urgency: number, at: { x: number; y: number }) => {
+  const add = (type: Task, id: number, tile: number, urgency: number, at: { x: number; y: number }, travelCap = Infinity) => {
     if (tile < 0 || taken.has(`${type}:${id}`)) return;
-    out.push({ type, id, tile, score: urgency - PER_TILE * dist(p.x, p.y, at.x, at.y), x: at.x, y: at.y });
+    out.push({ type, id, tile, score: urgency - Math.min(travelCap, PER_TILE * dist(p.x, p.y, at.x, at.y)), x: at.x, y: at.y });
   };
   const near = (x: number, y: number) => roams || assigned.some(e => e.tiles.some(t => Math.abs(tx(w, t) - x) < 7 && Math.abs(ty(w, t) - y) < 7));
 
@@ -81,7 +81,10 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
     if (p.role !== 'vet' && danger > 0 || p.role === 'aquarist' && water !== 'aquatic') continue;
     // An animal with nowhere to go still has to be put to sleep if it bites. After that it can wait.
     if (!homeFor(s, a) && (danger < 1 || a.sedated > st.tick)) continue;
-    add('capture', a.id, tileUnder(s, a), 120 + 35 * danger - (p.role === 'vet' ? 0 : 25), a);
+    // A stray can keep walking away faster than a keeper finishes the rounds. Even across a
+    // large park, bring it back ahead of routine refills. An unfed, starving herd still comes first.
+    const priority = 145 + 35 * danger + (p.role === 'vet' ? 15 : 0);
+    add('capture', a.id, tileUnder(s, a), priority, a, 30);
   }
   if (p.role === 'vet') for (const a of r.ill) if (mine(a.exhibit) && (a.sick || a.treated !== st.tick)) add('heal', a.id, tileUnder(s, a), 70 + (100 - a.health) * 0.4 + (a.sick ? 10 : 0), a);
   if (p.role === 'groundskeeper') {

@@ -7,7 +7,7 @@ import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
 import { isAdult } from './animals.ts';
 import { arrivalRate, fairPrice, lookOf, season } from './economy.ts';
 import { sightings } from './exposure.ts';
-import { feel, FOR_GOOD, forgetOpinions, freshVisit, outing, remark, shun, shuns, tallied, type Visit } from './guest-memory.ts';
+import { attractionStamp, stamp, feel, FOR_GOOD, forgetOpinions, freshVisit, outing, remark, shun, shuns, tallied, type Visit } from './guest-memory.ts';
 import { groupName } from './guest-names.ts';
 import { goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
 import type { Cause } from './guest-thoughts.ts';
@@ -384,6 +384,9 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     if (price > 0 && price > g.money) continue;
     let score = Math.min(gives, 100 - g[need]) * (0.6 + urgency) + 45 - far * 1.5 - Math.max(0, ahead - cap + 1) * 7 - (base > 0 ? Math.max(0, price / base - 1) * 24 : 0);
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
+    if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
+    if (c.b.def === 'lemonade') score += d.summer ? 18 : d.winter ? -14 : 0;
+    if (c.b.def === 'family_room' && kids(g)) score += 14;
     score += rand(s.state) * 8;
     if (score > top) { top = score; best = c; }
   }
@@ -399,7 +402,16 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     const cap = def.capacity ?? 1, ahead = c.serving.length + c.waiting.length + (d.bound.get(b.id) ?? 0);
     if (ahead >= cap + lineLimit(c)) continue;
     let want = 0;
-    if (def.role === 'ride') want = n ? 60 : 24;
+    if (b.def === 'splash_pad') want = d.winter ? 0 : (n ? 52 : 18) + (d.summer ? 24 : 0);
+    else if (b.def === 'playground' || b.def === 'face_paint') want = n ? 54 : 0;
+    else if (b.def === 'wildlife_express') want = n ? 72 : 42;
+    else if (b.def === 'petting_farm') want = n ? 65 : 34;
+    else if (b.def === 'cotton_candy') want = n ? 30 : 0;
+    else if (b.def === 'fossil_store') want = g.seen.some(id => SPECIES[id].group === 'prehistoric') ? 66 : 16;
+    else if (b.def === 'ferris_wheel') want = n ? 68 : 50;
+    else if (b.def === 'fossil_pit') want = n ? 63 : 24;
+    else if (b.def === 'photo_booth') want = (g.members.length > 1 ? 45 : 20) * g.mood / 70;
+    else if (def.role === 'ride') want = n ? 60 : 24;
     else if (def.role === 'house') want = 50;
     else if (def.role === 'show') want = inTime(s, c, steps) ? 90 : 0;
     else if (b.def === 'balloon_cart') want = n && g.carry !== 'balloon' ? 46 : 0;
@@ -409,6 +421,9 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (def.role === 'teach') want = 40;
     else if (b.def === 'ice_cream_cart') want = d.summer ? 44 : d.winter ? 0 : 24;
     if (want <= 0 || b.price > g.money) continue;
+    // A party collecting stamps will walk a little farther for a new experience.
+    const mark = attractionStamp(def);
+    if (mark && v.stamps?.length && !v.stamps.some(e => e.mark === mark)) want += 5;
     const score = want - steps[c.door] * 1.1 - Math.max(0, ahead - cap + 1) * 6 + rand(s.state) * 12;
     if (score > top) { top = score; best = c; }
   }
@@ -562,7 +577,14 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
     if (v.seen.includes(a.species)) continue;
     v.seen.push(a.species);
     const def = SPECIES[a.species], first = !g.seen.includes(a.species), love = g.loves.includes(a.species), young = !isAdult(s, a), about = { species: a.species, exhibit: a.exhibit };
-    if (first) g.seen.push(a.species);
+    if (first) {
+      g.seen.push(a.species);
+      stamp(s, g, v, def.group, a.species);
+    }
+    if (v.via) {
+      const view = s.d.byId.building(v.via);
+      if (view) stamp(s, g, v, 'discovery', view.def);
+    }
     g.learning = Math.min(100, g.learning + (first ? 2.5 + 2.5 * clarity : 0.5) * helped);
     if (a.act === 'pace') { feel(g, -5); remark(s, g, v, 'pacing', about, 8); continue; }
     if (a.sick) { feel(g, -3); remark(s, g, v, 'sick', about, 7); continue; }
@@ -572,7 +594,7 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
     const doing = lineOf(a), many = g.seen.length;
     if (love && first) remark(s, g, v, 'favourite', about, 0, true);
     else if (young && chance(s.state, 0.6)) remark(s, g, v, 'baby', about);
-    else if (v.via && chance(s.state, 0.6)) remark(s, g, v, s.d.byId.building(v.via)?.def === 'overlook_deck' ? 'deck' : 'blind', about);
+    else if (v.via && chance(s.state, 0.6)) remark(s, g, v, s.d.byId.building(v.via)?.def === 'viewing_blind' ? 'blind' : 'deck', about);
     else if (first && many >= 6 && many % 3 === 0) remark(s, g, v, 'many', { n: many });
     else if (doing && chance(s.state, 0.5)) remark(s, g, v, doing, about);
     else if (/^(EN|CR|EW|VU)$/.test(def.status) && chance(s.state, 0.2)) remark(s, g, v, 'rare', about);
@@ -647,7 +669,9 @@ function buyers(s: Sim, g: GuestGroup, c: Service): number {
   for (const m of g.members) {
     const child = m.kind === 'child';
     let want = 0.95;
-    if (def.role === 'ride') want = child ? 0.95 : m.kind === 'senior' ? 0.2 : 0.4;
+    if (b.def === 'ferris_wheel') want = 0.85;
+    else if (b.def === 'face_paint') want = child ? 0.95 : 0.07;
+    else if (def.role === 'ride') want = child ? 0.95 : m.kind === 'senior' ? 0.2 : 0.4;
     else if (b.def === 'balloon_cart') want = child ? 0.85 : 0.04;
     else if (def.role === 'shop') want = (child ? 0.55 : 0.32) * clamp(g.mood / 65, 0.2, 1.3);
     if (chance(s.state, want * will)) n++;
@@ -706,12 +730,14 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     const strength = b.def === 'amphitheater' && !st.staff.some(p => p.role === 'educator') ? 0.35 : 1;
     for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
     feel(g, (r.mood ?? 0) * strength);
+    const mark = attractionStamp(def);
+    if (mark) stamp(s, g, v, mark, b.def);
     if (def.role === 'food' || def.role === 'drink' && !def.onPath) {
-      if (b.def !== 'cafeteria') { v.snack = st.tick + randInt(st, 45, 80); if (g.carry === 'none') g.carry = 'food'; }
+      if (b.def !== 'cafeteria' && b.def !== 'rainforest_cafe') { v.snack = st.tick + randInt(st, 45, 80); if (g.carry === 'none') g.carry = 'food'; }
       if (chance(st, 0.35)) remark(s, g, v, def.role === 'food' ? 'meal' : 'drink', about);
     } else if (def.role === 'drink') { if (chance(st, 0.12)) remark(s, g, v, 'water'); }
-    else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief'); }
-    else if (def.role === 'rest') { if (chance(st, 0.25)) remark(s, g, v, 'bench'); }
+    else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief', about); }
+    else if (def.role === 'rest') { if (chance(st, 0.25)) remark(s, g, v, 'bench', about); }
     else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
     else {
       shun(s, v, b.id, FOR_GOOD);
@@ -827,7 +853,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
           decide(s, g, v); return;
         }
       } else if (now >= g.until) { finishService(s, g, v); return; }
-      if (c.b.def === 'carousel' && !v.line) {
+      if ((c.b.def === 'carousel' || c.b.def === 'turtle_twirl') && !v.line) {
         const [fw, fd] = footprint(c.def, c.b.rot), t = hash2(g.id, c.b.id) * Math.PI * 2 + now * 0.05;
         v.sx = c.b.x + fw / 2 + Math.cos(t) * 0.95; v.sy = c.b.y + fd / 2 + Math.sin(t) * 0.95;
       }

@@ -13,11 +13,17 @@ export const SPECIES_IDS = [
   // prehistoric and lost
   'triceratops','tyrannosaurus','stegosaurus','diplodocus','velociraptor','ankylosaurus','parasaurolophus','elasmosaurus',
   'spinosaurus','brachiosaurus','mammoth','woolly_rhino','smilodon','megatherium','thylacine','dodo',
+  // Additional wildlife, appended to keep all previous atlas and bench indexes stable.
+  'red_fox', 'painted_dog', 'raccoon', 'tapir', 'alpaca', 'crowned_crane', 'cassowary', 'fennec', 'aardvark',
+  'whale_shark', 'narwhal', 'manatee', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal',
+  'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'mosasaurus', 'megalodon',
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
+  // Variants follow the original fourteen. World saves store terrain by index.
+  'meadow','moss','clay','dunes','shale','glacier','peat','lagoon',
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
@@ -51,6 +57,9 @@ export const PROP_IDS = [
   'cycad','monkey_puzzle','horsetail','ginkgo',
   // rocks and dead wood
   'boulder','sandstone_slab','basalt_columns','ice_slab','hollow_log','termite_mound',
+  'cherry','jacaranda','redwood','mangrove','fan_palm','cypress','dragon_tree','flame_tree','japanese_maple',
+  'lavender','poppy','lupine','bromeliad','paradise','barrel_cactus','giant_fern','lotus',
+  'sponge','plate_coral','anemone','arch_rock','slate','amethyst','obsidian',
   // garden, for guests
   'flower_bed','flower_bed_red','flower_bed_yellow','flower_bed_purple','clipped_hedge','topiary','elephant_topiary','giraffe_topiary',
 ] as const;
@@ -76,6 +85,11 @@ export const BUILDING_IDS = [
   'insect_house','reptile_house','aviary','primate_house','show_stadium','amphitheater','carousel','education_pavilion','info_booth','viewing_blind','overlook_deck',
   // furniture and decoration
   'bench','bin','lamp','drinking_fountain','flag_pole','lion_statue','sculpture','fountain',
+  // midway, discovery and family facilities
+  'ferris_wheel','turtle_twirl','playground','splash_pad','reef_tunnel','fossil_pit','butterfly_dome','touch_pool',
+  'rainforest_cafe','pizza_stand','pretzel_cart','lemonade','coffee','photo_booth','face_paint',
+  'gazebo','family_room','fossil_arch','whale_fountain','trail_sign',
+  'wildlife_express','petting_farm','rock_falls','fossil_store','cotton_candy','lighthouse','tree_house',
   // service
   'keeper_station','vet_hospital','research_lab','compost','filtration_plant','paleo_lab',
   // inside exhibits: shelter

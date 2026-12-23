@@ -1,48 +1,81 @@
 # Zoo Director
 
-A classic zoo tycoon game for the browser, made in the spirit of the great PC zoo games of the early 2000s.
+Build and run an isometric zoo in your browser. Lay out a savanna, bring a dinosaur back from a fossil dig or give a pod of dolphins an audience. You can take over a busy park or start with an empty stretch of grass.
 
-Build exhibits, adopt lions, elephants, dolphins and dinosaurs, hire zookeepers, sell hot dogs and keep your guests smiling. Draw a fence and it is an exhibit. Put an animal in it and
-its face tells you what it thinks: green for good, red for bad. Your zookeeper always knows what is missing.
+![Suncrest Zoo with a savanna, flamingo pool, dinosaurs and ocean tank](docs/suncrest.jpg)
 
 ## Play
 
-You need [Node.js](https://nodejs.org) 22 or newer. Run these two commands once:
+Open `dist/zoo-director.html` in a modern browser with WebGL 2 enabled. The built game is a single file and works offline. If you are starting from source, use Node.js 22 or newer and run the following commands in the project folder.
 
-```bash
-npm install
-```
-
-```bash
+```sh
+npm ci
 npm run build
 ```
 
-Then open `dist/zoo-director.html` in your browser. It is one file and works offline. Start with **Tutorial** on the main menu: it takes about five minutes.
-
-## What is in it
-
-- **75 animals** on land, in the ocean and from long ago, each with its own favorite ground, plants, shelter and toys. They play, nap, roar, swim and have babies.
-- **13 scenarios**, from Your First Zoo to Dinosaur Park, and a **freeform** mode with eight maps and as much money as you like.
-- **Everything a zoo needs:** fences and glass tanks, paths, trees, rocks, ponds and hills, food stands, gift shops, a carousel, a reptile house, a show stadium with leaping dolphins.
-- **People:** families who get hungry, take pictures and say what they think, and zookeepers, maintenance workers, veterinarians, marine specialists and tour guides to look after it all.
-- **Research and fossil digs** to unlock rare animals and bring back mammoths and a T. rex.
-- **Awards** to win, and messages from other zoos, a wildlife rescue, a school and a TV crew who all want something from you.
-- Mouse, keyboard and touch. Zoos are saved in your browser.
-
-## For developers
-
-| Command | What it does |
+| Start here | What you get |
 |---|---|
-| `npm run build` | Builds the game into `dist/` |
-| `npm run serve` | Serves `dist/` on port 5173 |
-| `npm test` | Runs all tests. `npm test -- people` runs only the matching files |
-| `npm run check` | Checks the types |
+| **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Load game → Atlas Gardens** | A bonus park with 249 animals, all 100 species, a railway, shows, rides and landscaped walks. It starts paused. Press Space to play. A faster device helps with this park. |
+| **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
+| **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
+| **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The simulation in `src/sim` runs without a screen: the same seed and the same commands always give the same zoo. The picture (`src/render`) and the interface (`src/ui`) read from it and change it only through
-commands. Animals, buildings and plants are built in code, and so are the music and the sounds. Prices, animals, research and scenarios are plain tables in `src/content`, which is the place to start if you want to
-change something. [docs/DESIGN.md](docs/DESIGN.md) explains the rules and the formulas.
+Page 21 of the illustrated field guide shows Atlas Gardens. Select an animal on the map to jump to its habitat plan and care notes. To edit the bonus park, open `tools/atlas.ts`. To regenerate the park and rebuild the game, run `node tools/run.mjs tools/atlas.ts` and then `npm run build`.
 
-## A fan-style game
+## Build your first habitat
 
-This is an independent game inspired by the zoo games many of us grew up with. It is not affiliated with, endorsed by or connected to Microsoft or the makers of any of those games. Everything in it, from the
-code, art and animals to the sounds, music, maps and text, was made for this project. No material from any other game is used.
+1. Open **Adopt** and choose **Land**, **Ocean** or **Dinosaurs**. Filter by habitat or search for a name.
+2. Pick a species and press **Build habitat**. **Box** saves on fencing, **Natural** leaves room for young animals, and **Reserve** gives you extra space. Turn the plan with **R** or try a new layout with **F**.
+3. Click open land to build. On a touch screen, tap to preview and press **Build** to confirm. You can undo the entire habitat before adopting.
+4. Click inside to adopt. Choose **Pair** or **Group** to move several animals in together. Select an animal for advice about its exhibit.
+5. Run a path from the entrance along the fence. Hire a zookeeper for land animals. The planner can add a water filter for a new tank or reuse one within 12 tiles. Hire a marine specialist to care for the animals.
+
+For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. Every planned habitat can be edited with these tools.
+
+## Give guests a day out
+
+There are 100 species across the three collections, 22 terrain choices, 76 plants, rocks and garden decorations, 14 barriers and seven path surfaces. The 80 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+
+Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
+
+To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
+
+## Controls and saves
+
+| Control | Action |
+|---|---|
+| Drag, arrow keys or WASD | Move the camera when no tool is selected |
+| Right drag or Space and drag | Move with a tool selected |
+| Wheel or pinch | Zoom |
+| Q / E | Turn the view |
+| R / Shift + R | Rotate a building or habitat in either direction |
+| F | Shuffle a habitat plan |
+| Space, 1, 2, 3 | Pause or choose a speed |
+| G, M, O | Toggle the grid, toggle the map, cycle information layers |
+| Right-click or Escape | Put away a tool or close a panel |
+| Ctrl / Cmd + Z | Undo construction |
+| P | Make a postcard |
+
+Use two fingers to move around when building on a touch screen. Saves live in your browser. Choose **Options → Save → Download zoo** to keep a portable `.zoo.txt` file. Open it with **Load game → Open zoo file**. You can also use **Export as a code** and **Open a zoo code** to copy a park as text. Both methods use the same format.
+
+## Development
+
+| Command | Purpose |
+|---|---|
+| `npm run build` | Create the development files and self-contained game in `dist/` |
+| `npm run serve` | Serve `dist/` on port 5173 |
+| `npm run check` | Type-check the project |
+| `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
+| `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
+| `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
+| `node tools/field-guide.mjs` | Generate the printable 21-page field guide in `dist/` using Playwright and Chromium. |
+| `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
+
+The guide and portrait tools are optional. To regenerate either one locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.
+
+The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Animal models, plants, buildings, music and sounds are made in code. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
+
+## About
+
+Zoo Director is an independent game inspired by the PC zoo builders of the early 2000s. It is not affiliated with Microsoft or the makers of those games. The two illustrated menu backgrounds were generated for this project with AI. The catalog portraits and the pictures in the scenario picker use the project's own 3D models.

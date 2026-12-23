@@ -21,11 +21,30 @@ import { centreOf, iconBtn, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
 import { boxOf, fitInto, type Box } from './boxes.ts';
 import { BUILDINGS } from '../content/index.ts';
+import { columns, sheets, side } from './art/index.ts';
 import { OVERLAY } from './text.ts';
 
 const REFRESH = 0.2, OVERLAYS = Object.keys(OVERLAY) as OverlayId[];
 
-/** Portraits are drawn by the renderer, so they are asked for one or two a frame and only once on screen. */
+/** Small catalog pictures are made offline with the same Studio as the big live portraits.
+ * Decode each sheet once. Keep rendering individual guests, new items and close-ups on demand. */
+const art = new Map<PortraitKind, Promise<HTMLImageElement>>();
+function thumbnail(kind: PortraitKind, id: string, cls: string): HTMLElement | null {
+  const sheet = sheets[kind], i = sheet.ids.indexOf(id);
+  if (i < 0) return null;
+  let image = art.get(kind);
+  if (!image) {
+    const el = new Image(); el.src = sheet.src;
+    art.set(kind, image = el.decode().then(() => el));
+  }
+  const cell = h('canvas', { width: side, height: side, class: 'por', 'aria-hidden': 'true' });
+  const box = h('span', { class: `portrait p-${kind} ${cls}` }, cell);
+  void image.then(img => {
+    cell.getContext('2d')?.drawImage(img, (i % columns) * side, Math.floor(i / columns) * side, side, side, 0, 0, side, side);
+  }).catch(() => cell.replaceWith(icon('paw', 'por-none')));
+  return box;
+}
+
 /** Milliseconds of a frame for drawing them: few, but on a machine that takes long over a frame anyhow a quarter of it, or a shelf would stay blank for seconds. */
 const share = (dt: number, least: number) => Math.max(least, Math.min(45, dt * 250));
 interface Wanted { img: HTMLImageElement; kind: PortraitKind; id: string; px: number; key: string }
@@ -33,6 +52,7 @@ class Portraits {
   private done = new Map<string, string>(); private queue: Wanted[] = []; private seen: IntersectionObserver | null = null; private waiting = new WeakMap<Element, Wanted>();
   constructor(private game: Game) { if (typeof IntersectionObserver !== 'undefined') this.seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const w = this.waiting.get(e.target); this.seen!.unobserve(e.target); if (w) this.queue.push(w); } }, { rootMargin: '120px' }); }
   make(kind: PortraitKind, id: string, cls = ''): HTMLElement {
+    if (!/\bhuge\b/.test(cls)) { const cell = thumbnail(kind, id, cls); if (cell) return cell; }
     const px = /\bhuge\b/.test(cls) ? 480 : 192, key = `${kind}:${id}:${px}`, img = h('img', { class: 'por', alt: '', draggable: 'false' }), box = h('span', { class: `portrait p-${kind} ${cls}` }, img), url = this.done.get(key);
     img.onload = () => img.classList.remove('wait'); img.classList.add('wait');
     if (url) img.src = url; else if (url === '') img.replaceWith(this.stand(kind)); else { const want = { img, kind, id, px, key }; if (this.seen) { this.waiting.set(img, want); this.seen.observe(img); } else this.queue.push(want); }
@@ -74,7 +94,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     list: (id, f) => { hud.closePop(); if (id) { books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit, heard: id => hud.heard(id),
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
-    portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
+    portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: () => dialogs.postcard(), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };
   /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. */
@@ -142,7 +162,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
     wanted = true; dialogs.release(); game.start(n);
-    { const s = app.sim(), e = s.state.entrance, at = s.scenario.view ?? { x: e.x + 2, y: e.y - 8, span: 24 }; openOn({ x: at.x + 0.5, y: at.y + 0.5, zoom: at.span * Math.min(1, Math.max(0.66, root.clientWidth / 900)) }); }
+    const s = app.sim(), e = s.state.entrance, at = s.scenario.view ?? { x: e.x + 2, y: e.y - 8, span: 24 };
+    const zoom = at.span * Math.min(1, Math.max(0.66, root.clientWidth / 900));
+    if (s.scenario.view?.centered) game.view.focus(at.x + 0.5, at.y + 0.5, zoom);
+    else openOn({ x: at.x + 0.5, y: at.y + 0.5, zoom });
     if (coach.active()) game.setSpeed(1); else if (read) { game.setSpeed(1); hud.toast(`Welcome to ${n.zooName}! Need time to think? Press pause and build as long as you like.`, 'info', undefined, 9000); } else if (n.scenario.goals.length) dialogs.brief();
   }
   function loaded() { if (!playing) { wanted = true; ui.simChanged(); } if (!game.speed()) hud.toast('Welcome back! Press play when you are ready.'); }
@@ -188,8 +211,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (e.repeat) return;
     const v = game.view;
     if (e.key === '?' || e.key === 'F1') { e.preventDefault(); app.help(); }
+    else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
-    else if (e.code === 'KeyR') { if (app.tools.tool?.kind === 'building') app.tools.rotate(e.shiftKey ? -1 : 1); }
+    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.opts.habitat)) app.tools.rotate(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { game.setSpeed(e.code === 'Digit1' ? 1 : e.code === 'Digit2' ? 3 : 8); refresh(); }
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');
     else if (e.code === 'KeyG') { grid = !grid; v.showGrid(grid); app.sfx('click'); } else if (e.code === 'KeyM') hud.toggleMap();

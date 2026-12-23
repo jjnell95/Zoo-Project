@@ -8,10 +8,12 @@ export interface AudioApi {
   update(sim: Sim | null, focus: { x: number; y: number; zoom: number }, dt: number): void; // ambience follows the camera
 }
 export interface NewGame { scenario: ScenarioDef; zooName: string; money?: number; size?: [number, number]; seed?: number; climate?: GameState['climate']; freeBuild?: boolean; allResearch?: boolean }
+/** Upper bound on a decoded park, also checked while decompressing portable saves. */
+export const MAX_SAVE_CHARS = 24_000_000;
 export interface SaveMeta { slot: string; zooName: string; scenario: string; label: string; when: number; thumb?: string; auto: boolean; where: 'browser' | 'account' }
 /** The living picture behind the title page: the game's own animals round the sign. */
 export interface Front {
-  show(on: boolean): void; ready(): boolean;                   // ready: it is on the screen, and the still picture can go
+  show(on: boolean): void; animate(live: boolean): void; canAnimate(): boolean; ready(): boolean;                   // ready: it is on the screen, and the still picture can go
   point(clientX: number, clientY: number): void;               // heads turn after the pointer
   poke(clientX: number, clientY: number): string | null;       // touch an animal. It answers, and its species comes back
 }

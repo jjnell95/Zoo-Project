@@ -29,7 +29,7 @@ import { APRON, commonLevel, levelY } from './view-relief.ts';
 import { carve, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
-const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['overlook_deck', 'amphitheater', 'carousel', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
+const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
@@ -104,7 +104,7 @@ export class Stage {
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt); this.houses.tick(sim, dt, running, looks, rig.toEye);
-    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain); this.people.sync(sim, alpha, this.time, this.cull); this.patches();
+    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
@@ -193,8 +193,27 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
-    snapshot() {
-      if (!stage) return ''; draw(0); const k = Math.min(1, 960 / canvas.width), c = document.createElement('canvas'); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); if (!g) return ''; g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.86);
+    snapshot(fullSize = false) {
+      if (!stage) return '';
+      // Render one clean frame and leave a placement in progress exactly as it was.
+      const guides = [...stage.marks.guides, stage.faces.bubbles], visible = guides.map(o => o.visible);
+      const u = stage.ground.u, uniforms = [u.uGrid, u.uOverOn, stage.shade.u.uWear], values = uniforms.map(v => v.value);
+      try {
+        for (const o of guides) o.visible = false;
+        for (const v of uniforms) v.value = 0;
+        draw(0);
+        const k = Math.min(1, (fullSize ? 2560 : 960) / Math.max(canvas.width, canvas.height));
+        if (k === 1) return canvas.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
+        const c = document.createElement('canvas');
+        c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k);
+        const g = c.getContext('2d');
+        if (!g) return '';
+        g.drawImage(canvas, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
+      } finally {
+        guides.forEach((o, i) => { o.visible = visible[i]; });
+        uniforms.forEach((v, i) => { v.value = values[i]; });
+      }
     },
     quality(q) { high = q === 'high'; fresh(); },
   };

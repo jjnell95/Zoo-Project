@@ -264,7 +264,7 @@ function findSpots(s: Sim, exhibit: number): ViewSpot[] {
     const door = doorTile(s, b);
     if (door < 0) continue;
     const p = lookoutPoint(s, b, e.tiles);
-    if (p) lookouts.set(door, { ...p, id: b.id, deck: b.def === 'overlook_deck' });
+    if (p) lookouts.set(door, { ...p, id: b.id, deck: b.def !== 'viewing_blind' });
   }
   // Candidate path tiles: anything within reach of a perimeter tile, plus the doors of lookouts.
   const cand = new Set<number>();
@@ -310,7 +310,7 @@ function findSpots(s: Sim, exhibit: number): ViewSpot[] {
 
 /** Point inside a blind or deck closest to the exhibit, if it is close enough to be of use. */
 function lookoutPoint(s: Sim, b: Building, tiles: number[]): { x: number; y: number } | null {
-  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), reach = b.def === 'overlook_deck' ? 6 : 4;
+  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), reach = b.def !== 'viewing_blind' ? 6 : 4;
   let best = reach, at: { x: number; y: number } | null = null;
   for (let y = b.y; y < b.y + fd; y++) for (let x = b.x; x < b.x + fw; x++) for (const t of tiles) {
     const d = dist(x, y, tx(w, t), ty(w, t));

@@ -62,15 +62,19 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const attempt = async (f: () => Promise<Sim> | Sim, slot?: string) => { try { adopt(await f(), slot); game.setSpeed(0); return { ok: true }; } catch (e) { return { ok: false, reason: e instanceof Error ? e.message : 'That save could not be read.' }; } };
 
   /* ---- the title: a stage of its own on the same canvas, up only while the title page is ---- */
-  let titled = false, stage: FrontStage | null = null, weary = false, gaps = 0, seen = 0;
+  let titled = false, animated = false, stage: FrontStage | null = null, weary = false, gaps = 0, seen = 0;
   const strike = () => { stage?.dispose(); stage = null; view.resize(); };
   /** A machine that cannot keep it moving gets the still picture instead, and so does whoever asks for less motion. */
   function titleFrame(dt: number, gap: number): void {
-    const p = loadedPrefs(); if (weary || p.still || p.quality === 'low') { if (stage) strike(); return; }
+    const p = loadedPrefs(); if (!animated || weary || p.still || p.quality === 'low') { if (stage) strike(); return; }
     if (!stage) { try { stage = createFront(view.gl, canvas); } catch (e) { console.error(e); weary = true; return; } gaps = seen = 0; }
     const who = stage.frame(dt); if (who) audio.play('animal', { species: who, far: true }); if (stage.ready() && !document.hidden) { seen++; gaps += Math.min(0.5, gap); if (gaps > 2.5) { if (gaps / seen > 0.09) { weary = true; strike(); } gaps = seen = 0; } }
   }
-  const front = { show(on: boolean) { titled = on; if (!on && stage) strike(); }, ready: () => !!stage?.ready(), point: (x: number, y: number) => stage?.point(x, y), poke: (x: number, y: number) => stage?.poke(x, y) ?? null };
+  const front = {
+    show(on: boolean) { titled = on; if (!on && stage) strike(); },
+    canAnimate: () => !weary && !loadedPrefs().still && loadedPrefs().quality !== 'low',
+    animate(on: boolean) { animated = on; },
+    ready: () => !!stage?.ready(), point: (x: number, y: number) => stage?.point(x, y), poke: (x: number, y: number) => stage?.poke(x, y) ?? null };
   /** Read again now and then: the options can be changed on the title page. */
   let prefs = loadPrefs(), read = 0; const loadedPrefs = () => { if (performance.now() - read > 500) { read = performance.now(); prefs = loadPrefs(); } return prefs; };
 

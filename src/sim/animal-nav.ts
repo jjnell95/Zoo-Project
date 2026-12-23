@@ -2,7 +2,7 @@
 // Nothing here remembers individual animals. Routes are distance fields towards a target tile, shared and recomputed when
 // something is built, so a loaded game moves exactly as it would have.
 import type { Sim, Animal, Building, SpeciesDef, World } from '../core/types.ts';
-import { TERRAIN, TERRAIN_IDS, PROPS, BUILDINGS, SPECIES } from '../content/index.ts';
+import { TERRAIN, TERRAIN_IDS, PROPS, BUILDINGS, SPECIES, soilType } from '../content/index.ts';
 import { bodyOf, type Body } from '../core/bodies.ts';
 import { angDiff, clamp, edgeBetween, edgeTiles, footprint, hEdge, tileEdges, vEdge } from '../core/grid.ts';
 import { buildStamp, perSim } from './animal-memory.ts';
@@ -13,7 +13,7 @@ const far2d = (x: number, y: number) => Math.sqrt(x * x + y * y);
 /* ------------------------------------------------------------------ what blocks what */
 export const HARD = 1, WATER = 2, ROCK = 4, DEN = 8;
 const WET = TERRAIN_IDS.map(t => !!TERRAIN[t].water);
-const GRASS = TERRAIN_IDS.map(t => t === 'lawn' || t === 'savanna' || t === 'prairie' || t === 'woodland' || t === 'taiga' || t === 'jungle' || t === 'mud');
+const GRASS = TERRAIN_IDS.map(soilType).map(t => t === 'lawn' || t === 'savanna' || t === 'prairie' || t === 'woodland' || t === 'taiga' || t === 'jungle' || t === 'mud');
 /** Buildings an animal can go into. Everything else it walks round. */
 const enterable = (b: Building) => !!BUILDINGS[b.def].shelter || b.def === 'hide_box' || b.def === 'climbing_frame';
 const flatOnGround = (b: Building) => b.def === 'mud_wallow' || BUILDINGS[b.def].onPath;
@@ -229,7 +229,10 @@ function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): bool
   let t = tileAt(s, a.x, a.y);
   if (f[t] === FAR) return false;
   // Look a few tiles down the route and cut the corner as far as the way is clear.
-  for (let k = 0; k < 5 && f[t] > 0; k++) {
+  // In a narrow zigzag a long animal can rock between two diagonal shortcuts as it
+  // turns. When very hungry, follow the flood one tile at a time around the bend.
+  const ahead = a.plan === 'feed' && a.hunger < 28 ? 1 : 5;
+  for (let k = 0; k < ahead && f[t] > 0; k++) {
     const x = t % w.w, y = (t / w.w) | 0, inside = open(s, c, t, mask, goal);
     let best = -1, d = f[t];
     const look = (q: number, e: number) => { if (f[q] < d && passable(s, c, e) && (!inside || open(s, c, q, mask, goal))) { d = f[q]; best = q; } };

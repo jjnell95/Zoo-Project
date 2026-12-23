@@ -364,7 +364,7 @@ function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, sp
   }
 }
 /** Does a plant reach a tank? Measured from the middle of the plant to the nearest tile of water. */
-export function inRange(w: World, b: { def: keyof typeof BUILDINGS; x: number; y: number; rot: 0 | 1 | 2 | 3 }, e: Exhibit): boolean {
+export function inRange(w: World, b: { def: keyof typeof BUILDINGS; x: number; y: number; rot: 0 | 1 | 2 | 3 }, e: Pick<Exhibit, 'tiles'>): boolean {
   const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), x = b.x + fw / 2, y = b.y + fd / 2, r = BUILDINGS[b.def].radius ?? 12;
   return e.tiles.some(t => { const p = centre(w, t); return (p.x - x) ** 2 + (p.y - y) ** 2 <= r * r; });
 }

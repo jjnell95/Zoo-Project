@@ -3,6 +3,7 @@
 import type { Exhibit, GameState, Goal, Letter, ScenarioDef, World } from '../core/types.ts';
 import { BARRIER_IDS, BUILDINGS, DIGS, FORMER, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { NAME } from '../core/brand.ts';
+import { MAX_SAVE_CHARS } from '../core/game.ts';
 import { edgeCount, footprint } from '../core/grid.ts';
 import { EXPEDITION, EXTRAS, HISTORY, KINDS, LEDGER, LETTER, mend, num as within, sound, whole } from './save-check.ts';
 import { cleanName, cleanText, freshBooks, freshPull, type Books, type Terms } from './sim-core.ts';
@@ -146,10 +147,9 @@ function asAgreed(sc: ScenarioDef, t: Terms | undefined): ScenarioDef {
 }
 /** `dated`: from before the rebuild, when the calendar started in a real year. It still has its old news and mail. */
 export interface Loaded { state: GameState; scenario: ScenarioDef; dated: boolean }
-const LONGEST = 24e6;                    // characters. The largest zoo there is room for is a tenth of that
 export function readState(text: string): Loaded {
   let raw: Record<string, unknown>;
-  if (typeof text !== 'string' || text.length > LONGEST) throw new Error('This file is far too large to be a zoo.');
+  if (typeof text !== 'string' || text.length > MAX_SAVE_CHARS) throw new Error('This file is far too large to be a zoo.');
   try { raw = JSON.parse(text); } catch { throw new Error('This is not a zoo that can be opened. The file is cut short or is something else.'); }
   if (!raw || typeof raw !== 'object' || raw.app !== APP) throw new Error(`This is not a ${NAME} save.`);
   if (raw.v !== VERSION) throw new Error(`This save was made by ${typeof raw.v === 'number' && raw.v > VERSION ? 'a newer' : 'another'} version of the game.`);
@@ -200,7 +200,7 @@ export function readState(text: string): Loaded {
     fossils: Object.fromEntries(Object.entries(r.fossils ?? {}).filter(([k, v]) => own(SPECIES, k) && within(0, 100)(v))),
     expeditions: (Array.isArray(r.expeditions) ? r.expeditions : []).filter(x => EXPEDITION(x) && DIGS.some(d => d.id === x.site)).slice(0, 100),
     rating: num(r.rating, 0, 0, 100), ratingParts: mend({ welfare: 0, variety: 0, guests: 0, grounds: 0, mission: 0 }, r.ratingParts), conservation: num(r.conservation, 0, 0, 1e9),
-    counters: mend({ guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 }, r.counters),
+    counters: mend({ explorerBadges: 0, guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 }, r.counters),
     goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
     sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters), awards: prizes(r.awards),
   };

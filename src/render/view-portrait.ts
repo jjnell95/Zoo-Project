@@ -20,7 +20,7 @@ type Kind = Parameters<View['portrait']>[0];
 /** A guest may come with who it is, as guest:kind:look:party, and then has its own face and clothes. */
 const sitter = (id: string): [StaffRole | 'guest', GuestMember?, number?] => { const [role, kind, look, party] = id.split(':'); return kind ? ['guest', { kind: kind as GuestMember['kind'], look: Number(look) || 0 }, Number(party) || 0] : [role as StaffRole | 'guest']; };
 const ROLES = ['keeper', 'aquarist', 'vet', 'groundskeeper', 'educator', 'guest'];
-const KNOWN: Record<Kind, readonly string[]> = { species: SPECIES_IDS, prop: PROP_IDS, building: BUILDING_IDS, barrier: BARRIER_IDS, staff: ROLES, path: PATH_IDS, terrain: TERRAIN_IDS };
+export const KNOWN: Record<Kind, readonly string[]> = { species: SPECIES_IDS, prop: PROP_IDS, building: BUILDING_IDS, barrier: BARRIER_IDS, staff: ROLES, path: PATH_IDS, terrain: TERRAIN_IDS };
 // Where the camera stands. Animals are seen nearly side on, everything else from the front corner.
 const EYE: Record<Kind, [number, number, number]> = { species: [0.42, 0.3, 0.86], prop: [0.5, 0.42, 0.8], building: [0.62, 0.56, 0.86], barrier: [0.42, 0.42, 0.86], staff: [0.42, 0.24, 0.86], path: [-0.7, 0.72, 0.7], terrain: [-0.7, 0.72, 0.7] };
 const toLinear = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });

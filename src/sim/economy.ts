@@ -227,6 +227,11 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
 /** One line on the month: whatever changed most, and why. */
 function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand): { tone: 'good' | 'bad' | 'info'; text: string } {
   const k = booksOf(s.state), net = m.income - m.expense, people = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'guest' : 'guests'}`;
+  if (s.state.freeBuild) {
+    const n = m.explorerBadges ?? 0;
+    const extra = n ? ` ${n} ${n === 1 ? 'group earned an explorer badge' : 'groups earned explorer badges'}.` : '';
+    return { tone: 'info', text: `${people(m.guests)} visited. Your zoo rating is ${Math.round(m.rating)}.${extra}` };
+  }
   // What was built and adopted is told apart from what the zoo costs to run, or every good month of building would read like a loss.
   const l = m.ledger, spent = -((l.construction ?? 0) + (l.animals ?? 0) + (l.land ?? 0) + (l.refunds ?? 0)), running = net + spent;
   const quiet = { size: 0.12, tone: 'info' as const, text: `${people(m.guests)} came, and your zoo ${Math.abs(running) < 1 ? 'broke even' : `${running > 0 ? 'made' : 'lost'} ${dollars(Math.round(Math.abs(running)))}`}.${spent > 50 ? ` You spent ${dollars(Math.round(spent))} on new things.` : ''}` };
@@ -277,7 +282,7 @@ function closeMonth(s: Sim): void {
   const values = Object.entries(st.ledger).filter(([key]) => key !== 'loan').map(([, v]) => v), mean = (f: (a: GameState['animals'][number]) => number) => (st.animals.length ? st.animals.reduce((n, a) => n + f(a), 0) / st.animals.length : 0);
   const month = st.tick / TICKS_PER_MONTH - 1, last = st.history[st.history.length - 1];
   const stat: MonthStat = {
-    month, money: st.money, guests: st.counters.guestsThisMonth, rating: st.rating, animalHappiness: mean(a => a.happiness), composure: mean(a => a.composure),
+    month, explorerBadges: st.counters.explorerBadges ?? 0, money: st.money, guests: st.counters.guestsThisMonth, rating: st.rating, animalHappiness: mean(a => a.happiness), composure: mean(a => a.composure),
     guestHappiness: k.moodDays ? k.moodSum / k.moodDays : k.mood, income: cents(values.reduce((a, v) => a + Math.max(0, v), 0)), expense: cents(values.reduce((a, v) => a + Math.max(0, -v), 0)),
     ledger: { ...st.ledger }, births: st.counters.births - k.births, deaths: st.counters.deaths - k.deaths,
   };
@@ -291,10 +296,11 @@ function closeMonth(s: Sim): void {
   s.say(line.tone, `${MONTHS[(st.startMonth + month) % 12]}: ${line.text}`);
   // Reputation raises what a ticket is worth, and nothing else on the screen says so.
   const fair = Math.round(fairPrice(s) * 20) / 20;
-  if (month % 3 === 1 && st.animals.length && st.admission < fair * 0.85) s.say('info', `Tickets are ${dollars(st.admission)}. Your zoo is worth more now. Guests would happily pay ${dollars(fair)}.`);
+  if (!st.freeBuild && month % 3 === 1 && st.animals.length && st.admission < fair * 0.85) s.say('info', `Tickets are ${dollars(st.admission)}. Your zoo is worth more now. Guests would happily pay ${dollars(fair)}.`);
 
   noteLooks(s);
   st.ledger = {} as Ledger;
+  st.counters.explorerBadges = 0;
   st.counters.guestsLastMonth = st.counters.guestsThisMonth; st.counters.guestsThisMonth = 0; st.refused = 0;
   for (const b of st.buildings) { b.incomeLast = b.income; b.income = 0; }
   for (const b of st.buildings) if (BUILDINGS[b.def].place !== 'grounds') { const t = b.y * st.world.w + b.x, e = s.d.byId.exhibit(s.d.exhibitAt[t]); if (e) e.spent = cents((e.spent ?? 0) + BUILDINGS[b.def].upkeep); }

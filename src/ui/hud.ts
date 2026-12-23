@@ -76,9 +76,14 @@ export class Hud {
         if (app.listOpen() !== 'messages') this.unread++; if (MONTH_LINE.test(m.text)) return;
         const go = POST_LINE.test(m.text) ? () => app.list('messages') : m.ref ? () => app.show(m.ref!) : m.at ? () => app.go(m.at!.x, m.at!.y) : /^Your zoo won an award/.test(m.text) ? () => app.book('zoo', 'awards') : /^Tickets are/.test(m.text) ? () => app.book('zoo', 'overview') : /research/i.test(m.text) ? () => app.book('research') : undefined; this.line.say({ text: m.text, tone: m.tone, go, ms: 8000 });
       }),
-      sim.on('money', e => { if (e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
+      sim.on('money', e => { if (!sim.state.freeBuild && e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
       sim.on('thought', e => { const g = sim.d.byId.group(e.group); if (g?.goal.type === 'exhibit' && e.text) { const l = (this.said.get(g.goal.id) ?? []).filter(x => x.text !== e.text); l.unshift({ text: e.text, tone: e.tone }); this.said.set(g.goal.id, l.slice(0, 12)); } if (app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
-      sim.on('month', m => { const l = m.ledger, spent = -((l.construction ?? 0) + (l.animals ?? 0) + (l.land ?? 0) + (l.refunds ?? 0)), up = m.income - Math.abs(m.expense) + spent; this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} came, and your zoo ${up >= 0 ? 'made' : 'lost'} ${money(Math.abs(up))}.${spent > 50 ? ` You spent ${money(spent)} on new things.` : ''}`, tone: up >= 0 ? 'good' : 'info', go: () => app.book('zoo', 'money'), ms: 8000 }); }),
+      sim.on('month', m => {
+        if (sim.state.freeBuild) {
+          this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} visited. ${plural(m.explorerBadges ?? 0, 'explorer badge')} earned.`, tone: 'info', go: () => app.list('guests'), ms: 6000 });
+          return;
+        }
+        const l = m.ledger, spent = -((l.construction ?? 0) + (l.animals ?? 0) + (l.land ?? 0) + (l.refunds ?? 0)), up = m.income - Math.abs(m.expense) + spent; this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} came, and your zoo ${up >= 0 ? 'made' : 'lost'} ${money(Math.abs(up))}.${spent > 50 ? ` You spent ${money(spent)} on new things.` : ''}`, tone: up >= 0 ? 'good' : 'info', go: () => app.book('zoo', 'money'), ms: 8000 }); }),
     ];
     return () => { for (const f of offs) f(); };
   }
