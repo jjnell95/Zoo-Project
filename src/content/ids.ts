@@ -24,11 +24,12 @@ export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
   'meadow','moss','clay','dunes','shale','glacier','peat','lagoon',
+  'straw', 'fescue', 'leaves', 'needlebed', 'bamboo_mat', 'saltpan', 'black_sand', 'limestone', 'silt', 'shell_bed',
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
 /** The ground shader counts on this order (view-ground.ts, `paving`), so add at the end. For a list to choose from, sort by cost. gravel is the dirt path, terrazzo the patterned tile. */
-export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone'] as const;
+export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk'] as const;
 export type PathId = typeof PATH_IDS[number];
 
 /** Plainest first, then by price. steel_mesh is the tall iron bars, stockade the wooden slats, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence. */

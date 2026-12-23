@@ -137,9 +137,11 @@ export class Tris {
 
 // Sparse detail by terrain: [per tile, blades, height, spread]. chips = stones, cones, shells.
 const TUFT: Partial<Record<string, [number, number, number, number]>> = {
+  straw: [1.45, 6, 0.26, 0.12], fescue: [1.62, 7, 0.28, 0.12], bamboo_mat: [0.36, 4, 0.12, 0.08],
+  leaves: [0.25, 3, 0.1, 0.06], meadow: [0.38, 4, 0.11, 0.07], silt: [0.32, 4, 0.18, 0.07],
   lawn: [0.22, 3, 0.085, 0.05], savanna: [0.9, 5, 0.2, 0.09], prairie: [1.0, 5, 0.19, 0.09], jungle: [0.8, 4, 0.14, 0.12], woodland: [0.3, 3, 0.1, 0.06], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
 };
-const CHIPS: Partial<Record<string, [number, number]>> = { woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
+const CHIPS: Partial<Record<string, [number, number]>> = { limestone: [0.91, 0.068], needlebed: [0.4, 0.04], shell_bed: [0.9, 0.045], black_sand: [0.3, 0.058], shale: [0.68, 0.056], woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
 
 const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIPS[t]);
 const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;

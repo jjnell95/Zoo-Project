@@ -34,7 +34,7 @@ export function dimensions(sp: SpeciesDef, style: HabitatStyle) {
   return { width, depth, cut };
 }
 
-const tones = new Map(TERRAIN_IDS.filter(k => soilType(k) !== k).map(k => [soilType(k), k]));
+const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && soilType(k) === id)]));
 export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const sp = SPECIES[cmd.species], { width, depth, cut } = dimensions(sp, cmd.style);
   const seed = SPECIES_IDS.indexOf(sp.id) * 1193 + cmd.variation, tank = sp.water === 'aquatic', box = cmd.style === 'box';
@@ -57,7 +57,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const mix = (Object.entries(sp.terrain) as [TerrainId, number][]).sort(([a, p], [b, q]) => Number(!!TERRAIN[b].water) - Number(!!TERRAIN[a].water) || p - q);
   let remaining = cells.slice(), share = 0;
   for (const [n, [soil, fraction]] of mix.entries()) {
-    const wet = TERRAIN[soil].water, alt = tones.get(soil);
+    const wet = TERRAIN[soil].water, colors = tones.get(soil)!.filter(k => TERRAIN[k].biomes.includes(sp.biome));
+    const alt = colors.length ? colors[Math.floor(rnd(38 + n) * colors.length)] : undefined;
     const cx = (wet ? 0.65 + rnd(1) * 0.23 : rnd(n + 3)) * width, cy = (wet ? 0.28 + rnd(2) * 0.45 : rnd(n + 12)) * depth;
     const distance = (t: typeof cells[number]) => (t.i - cx) ** 2 + (t.j - cy) ** 2 * 0.84 + rnd(50 + t.key) * 2.2;
     remaining.sort((a, b) => distance(a) - distance(b));

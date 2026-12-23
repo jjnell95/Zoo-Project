@@ -94,7 +94,7 @@ export function leafBoard(): THREE.DataTexture {
 
 /* ------------------------------------------------------------------ grounds */
 /** Layers of the stack. Red: how light, 0.5 is plain. Green: which of the ground's two colours. Blue: how high it stands, which decides what shows where two grounds meet. Alpha: something else lying there (soil, a pebble, a flower). */
-export const SOIL = { turf: 0, meadow: 1, litter: 2, needles: 3, sand: 4, rock: 5, mud: 6, snow: 7, reef: 8 } as const;
+export const SOIL = { turf: 0, meadow: 1, litter: 2, needles: 3, sand: 4, rock: 5, mud: 6, snow: 7, reef: 8, fall: 9, bamboo: 10, crust: 11, shingle: 12 } as const;
 const SIDE = 256;          // a power of two: strokes wrap round with a mask
 /** Tiles of land one picture covers. */
 export const SOIL_SPAN = 2.2;
@@ -137,6 +137,43 @@ class Earth {
   }
 }
 const EARTHS: Record<keyof typeof SOIL, () => Earth> = {
+  fall: () => {
+    const e = new Earth(.39, .76, .28), r = seeded(89);
+    e.roll(8, 91, .12, .32, .17);
+    const maple: Outline = t => Math.sin(Math.PI * t) * (.69 + .28 * Math.cos(t * 21));
+    for (let i = 0; i < 590; i++) {
+      const x = r() * SIDE, y = r() * SIDE, a = r() * TAU, l = 9 + r() * 14;
+      e.stroke(x, y, a, l, .44 * l, .41 + r() * .22, r(), .55, { shape: maple, fold: .075, shade: .24, other: r() > .78 ? 1 : 0 });
+      e.stroke(x, y, a, l * .8, .5, .64, .6, .62, { tip: 0, shade: 0 });
+    }
+    return e;
+  },
+  bamboo: () => {
+    const e = new Earth(.39, .74, .27), r = seeded(97);
+    e.roll(5, 98, .08, .22, .12);
+    for (let i = 0; i < 580; i++) {
+      const x = r() * SIDE, y = r() * SIDE, a = r() * TAU;
+      e.stroke(x, y, a, 15 + r() * 27, 1.2 + r() * 2, .38 + .23 * r(), r(), .26 + .5 * r(),
+        { shape: LANCE, fold: .1, tip: .17, other: r() > .84 ? 1 : 0 });
+    }
+    return e;
+  },
+  crust: () => {
+    const e = new Earth(.54, .39, .55);
+    e.roll(5, 106, .053, .28, .11); e.blocks(5, 101, .36, 4.5, .075, .3, 9);
+    e.blocks(13, 105, .16, 1.35, .035, .08, 3);
+    e.roll(37, 107, .036, .18, .047); return e;
+  },
+  shingle: () => {
+    const e = new Earth(.41, .68, .31), r = seeded(113);
+    e.roll(4, 111, .036, .25, .08);
+    for (let i = 0; i < 1300; i++) {
+      const x = r() * SIDE, y = r() * SIDE, a = r() * TAU, radius = 1.3 + r() ** 2 * 6;
+      e.lump(x, y, radius, .48 + r() * .42, a, .43 + r() * .22, r(), .57,
+        { swell: .27, shade: .4, rough: .065, other: r() > .76 ? .85 : 0 });
+    }
+    return e;
+  },
   turf: () => { // short grass: thousands of blades in every direction, clover and a daisy here and there
     const e = new Earth(0.4, 0.55, 0.35), r = seeded(41); e.roll(6, 3, 0.05, 0.2, 0.1); e.roll(17, 4, 0.05, 0.12, 0.12);
     for (let i = 0; i < 2392; i++) { const k = i / 2392; e.stroke(r() * SIDE, r() * SIDE, r() * TAU, 8 + r() * 8, 1.15, 0.36 + k * 0.17 + r() * 0.1, 0.5 + (r() - 0.5) * 0.9, 0.35 + k * 0.4, { tip: 0.14, shade: 0.07 }); }

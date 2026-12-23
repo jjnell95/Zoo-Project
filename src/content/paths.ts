@@ -7,4 +7,9 @@ export const PATHS: Record<PathId, PathDef> = {
   cobblestone: { id: 'cobblestone', name: 'Cobblestone path', cost: 8, color: '#B3AA9A', speed: 1, appeal: 3, research: 'fine_paving' },
   boardwalk: { id: 'boardwalk', name: 'Boardwalk', cost: 8, color: '#BE8C56', speed: 1, appeal: 3, research: 'fine_paving' },
   terrazzo: { id: 'terrazzo', name: 'Patterned tile path', cost: 11, color: '#F0E2C4', speed: 1.1, appeal: 4, research: 'fine_paving' },
+  flagstones: { id: 'flagstones', name: 'Slate flagstones', cost: 6, color: '#807E81', speed: 1.03, appeal: 1 },
+  terracotta: { id: 'terracotta', name: 'Terracotta court', cost: 8, color: '#D68E65', speed: 1.04, appeal: 2, research: 'fine_paving' },
+  seaglass: { id: 'seaglass', name: 'Sea glass mosaic', cost: 12, color: '#6ABDB5', speed: 1.08, appeal: 4, research: 'fine_paving' },
+  endgrain: { id: 'endgrain', name: 'Cedar rounds', cost: 5, color: '#B99168', speed: 0.96, appeal: 2 },
+  fossil_walk: { id: 'fossil_walk', name: 'Fossil trail', cost: 10, color: '#E3C787', speed: 1, appeal: 4, research: 'fine_paving' },
 };
