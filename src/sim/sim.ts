@@ -55,7 +55,7 @@ export function createSim(o: SimOptions): Sim {
     money, loan, loanLimit: Math.max(10000, thousand(loan * 1.25), thousand(money * 0.3)), admission: 1.25, marketing: 0, ledger: {}, history: [],
     research: { done: o.allResearch ? RESEARCH.map(r => r.id) : [...sc.research], active: null, progress: 0, budget: 0, queue: [] },
     fossils: {}, expeditions: [], rating: 0, ratingParts: { welfare: 0, variety: 0, guests: 50, grounds: 0, mission: 0 }, conservation: 0,
-    counters: { guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 },
+    counters: { explorerBadges: 0, guestsTotal: 0, guestsThisMonth: 0, guestsLastMonth: 0, births: 0, deaths: 0, escapes: 0, transfers: 0, donations: 0 },
     goalsDone: sc.goals.map(() => false), outcome: 'playing', messages: [], letters: [], post: openingPost(), sandbox: !sc.goals.length, freeBuild: !!o.freeBuild, books: freshBooks(), awards: [],
   };
   if (sc.goals.length) state.terms = { months: sc.deadlineMonths, targets: sc.goals.map(g => g.target) };

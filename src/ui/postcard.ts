@@ -1,0 +1,86 @@
+// A photograph of the current view, with an optional souvenir border. All the art
+// comes from this park and the same model portraits seen in the catalog.
+import { TICKS_PER_MONTH } from '../core/types.ts';
+import { columns, sheets, side } from './art/index.ts';
+import type { App } from './app.ts';
+import { h, type Child } from './dom.ts';
+import { icon } from './icons.ts';
+import { btn } from './parts.ts';
+import { monthYear } from './text.ts';
+
+const colors = ['#24785C', '#BC5439', '#257387', '#AA742C'];
+const load = async (src: string) => { const image = new Image(); image.src = src; await image.decode(); return image; };
+type Picture = { image: HTMLImageElement; index: number };
+
+export function postcard(app: App, close: () => void): Child {
+  const sim = app.sim(), s = sim.state, ref = app.selected();
+  const guest = ref?.type === 'guest' ? sim.d.byId.group(ref.id) : null;
+  const date = monthYear(s.startMonth, s.startYear, Math.floor(s.tick / TICKS_PER_MONTH));
+  const cap = h('input', { type: 'text', value: s.zooName, maxlength: 36, autocomplete: 'off' });
+  const blank = h('input', { type: 'checkbox' });
+  const field = h('label', { class: 'field' }, h('span', null, 'Caption'), cap);
+  const canvas = h('canvas', { role: 'img', 'aria-label': 'Your zoo postcard' });
+  const note = h('p', { class: 'note', role: 'status' }, 'Taking your photo…');
+  const save = btn('Save picture', () => {
+    const name = (cap.value.trim() || s.zooName).replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 48);
+    const link = h('a', { href: blank.checked ? source : canvas.toDataURL('image/jpeg', 0.95), download: (name || 'My zoo') + '.jpg' });
+    link.click();
+  }, { kind: 'main', icon: 'save' });
+  save.disabled = true;
+  let source = '';
+  async function prepare() {
+    source = app.game.view.snapshot(true);
+    if (!source) throw new Error('Empty view');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    const visit = guest?.visit?.stamps?.map(e => e.source) ?? [];
+    const star = ref?.type === 'animal' ? sim.d.byId.animal(ref.id)?.species :
+      ref?.type === 'building' ? sim.d.byId.building(ref.id)?.def : null;
+    const residents = ref?.type === 'exhibit' ? sim.d.animalsIn(ref.id) : s.animals;
+    const ids = visit.length ? visit : [...new Set([star, ...residents.map(a => a.species)].filter(Boolean))];
+    const photo = await load(source);
+    const cache = new Map<string, Promise<HTMLImageElement>>();
+    const pictures: Picture[] = [];
+    for (const id of ids.slice(0, 4)) {
+      if (!id) continue;
+      const sheet = sheets.species.ids.includes(id) ? sheets.species : sheets.building, index = sheet.ids.indexOf(id);
+      if (index < 0) continue;
+      if (!cache.has(sheet.src)) cache.set(sheet.src, load(sheet.src));
+      pictures.push({ image: await cache.get(sheet.src)!, index });
+    }
+    function paint() {
+      const w = photo.naturalWidth, h = photo.naturalHeight;
+      const margin = blank.checked ? 0 : Math.round(w * 0.023), strip = blank.checked ? 0 : Math.round(w * 0.135);
+      canvas.width = w + 2 * margin; canvas.height = h + 2 * margin + strip;
+      const c = ctx!;
+      c.fillStyle = '#FFF5D8'; c.fillRect(0, 0, canvas.width, canvas.height);
+      c.drawImage(photo, margin, margin);
+      if (!margin) return;
+      c.translate(margin, margin);
+      c.strokeStyle = '#6F4A29'; c.lineWidth = w * 0.003; c.strokeRect(0, 0, w, h);
+      c.translate(0, h);
+      const d = w * 0.107, gap = w * 0.009, width = w - pictures.length * (d + gap) - 2 * gap;
+      c.fillStyle = '#21573B'; c.font = '400 ' + (w * 0.059) + 'px "Lilita One", sans-serif';
+      c.fillText(cap.value.trim() || s.zooName, gap, strip * 0.58, width);
+      c.fillStyle = '#74502F'; c.font = '600 ' + (w * 0.027) + 'px Signika, sans-serif';
+      c.fillText((guest ? guest.name + ' · ' : '') + date, gap, strip * 0.91, width);
+      pictures.forEach(({ image, index }, i) => {
+        c.save(); c.translate(w - (pictures.length - i - 0.5) * (d + gap), strip * 0.58);
+        c.rotate(i % 2 ? 0.07 : -0.06);
+        c.fillStyle = '#FFFBEB'; c.strokeStyle = colors[i]; c.lineWidth = d * 0.052;
+        c.beginPath(); c.arc(0, 0, d * 0.46, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.setLineDash([d * 0.045, d * 0.034]); c.lineWidth = d * 0.012;
+        c.beginPath(); c.arc(0, 0, d * 0.398, 0, Math.PI * 2); c.stroke();
+        c.drawImage(image, index % columns * side, Math.floor(index / columns) * side, side, side, -d * 0.39, -d * 0.39, d * 0.78, d * 0.78);
+        c.restore();
+      });
+    }
+    cap.oninput = paint;
+    blank.onchange = () => { cap.disabled = blank.checked; paint(); };
+    paint(); save.disabled = false;
+    note.textContent = visit.length ? 'With stamps from ' + guest!.name + '’s visit.' : 'For a different photo, close this window and move the view.';
+  }
+  void prepare().catch(() => { note.textContent = 'The camera could not take a picture. Close this window and try again.'; });
+  return [h('div', { class: 'print' }, canvas), h('div', { class: 'photo-edit' }, field,
+    h('label', { class: 'tick' }, blank, h('i', null, icon('check')), h('span', null, 'Photo only'))), note, h('div', { class: 'btns end' }, btn('Close', close), save)];
+}

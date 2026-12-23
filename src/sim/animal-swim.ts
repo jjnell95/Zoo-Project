@@ -20,6 +20,16 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  whale_shark: { low: 0.25, high: 0.81, breath: 0, rest: 'cruise', school: 0.12, sway: 0.18 },
+  narwhal: { low: 0.24, high: 0.8, breath: 440, rest: 'surface', school: 0.81, sway: 0.22 },
+  manatee: { low: 0.07, high: 0.72, breath: 540, rest: 'floor', school: 0.3, sway: 0.18 },
+  sawfish: { low: 0.08, high: 0.39, breath: 0, rest: 'floor', school: 0, sway: 0.13 },
+  marlin: { low: 0.28, high: 0.85, breath: 0, rest: 'cruise', school: 0.2, sway: 0.25 },
+  eagle_ray: { low: 0.21, high: 0.74, breath: 0, rest: 'cruise', school: 0.69, sway: 0.21 },
+  humpback: { low: 0.27, high: 0.75, breath: 470, rest: 'surface', school: 0.6, sway: 0.16 },
+  ribbon_seal: { low: 0.13, high: 0.85, breath: 370, rest: 'surface', school: 0.26, sway: 0.5 },
+  mosasaurus: { low: 0.2, high: 0.78, breath: 570, rest: 'cruise', school: 0, sway: 0.21 },
+  megalodon: { low: 0.25, high: 0.76, breath: 0, rest: 'cruise', school: 0, sway: 0.23 },
   orca: { low: 0.2, high: 0.8, breath: 340, rest: 'surface', school: 0.75, sway: 0.3 },
   walrus: { low: 0.08, high: 0.85, breath: 360, rest: 'surface', school: 0.35, sway: 0.25 },
   great_white: { low: 0.25, high: 0.7, breath: 0, rest: 'cruise', school: 0, sway: 0.2 },
@@ -38,7 +48,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
 const PADDLER: Style = { low: 0.92, high: 0.95, breath: 40, rest: 'surface', school: 0, sway: 0.1 };
 const styleOf = (sp: SpeciesDef) => STYLE[sp.id] ?? PADDLER;
 /** How often it plays, and how high it leaps out of the water when it does, in tiles. */
-const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
+const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
 const BOUND = 46, ALOFT = 0.34;         // ticks from one leap to the next, and the share of it spent in the air
 const SURFACING = 70;                   // ticks set aside for each breath, enough to come up from the floor
 

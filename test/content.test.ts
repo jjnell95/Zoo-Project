@@ -1,9 +1,9 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { BARRIERS, BUILDINGS, PROPS, PATHS, TERRAIN, RESEARCH, DIGS, SPECIES, SPECIES_IDS, BUILDING_IDS, PROP_IDS, BARRIER_IDS } from '../src/content/index.ts';
+import { TERRAIN_IDS, BARRIERS, BUILDINGS, PROPS, PATHS, TERRAIN, RESEARCH, DIGS, SPECIES, SPECIES_IDS, BUILDING_IDS, PROP_IDS, BARRIER_IDS } from '../src/content/index.ts';
 const nodes = new Map(RESEARCH.map(r => [r.id, r]));
 test('every research reference exists', () => { for (const t of [BARRIERS, BUILDINGS, PROPS, PATHS, SPECIES]) for (const d of Object.values(t) as { id: string; research?: string }[]) if (d.research) assert.ok(nodes.has(d.research), `${d.id} -> ${d.research}`); for (const d of DIGS) if (d.research) assert.ok(nodes.has(d.research), d.id); });
 test('research tree has no cycles and needs exist', () => { const seen = new Set<string>(); const go = (id: string, trail: string[]) => { assert.ok(nodes.has(id), id); assert.ok(!trail.includes(id), trail.join('>')); if (seen.has(id)) return; for (const x of nodes.get(id)!.needs) go(x, [...trail, id]); seen.add(id); }; for (const r of RESEARCH) go(r.id, []); });
-test('ids match keys and all are defined', () => { for (const [ids, t] of [[BUILDING_IDS, BUILDINGS], [PROP_IDS, PROPS], [BARRIER_IDS, BARRIERS]] as const) for (const id of ids) assert.equal((t as Record<string, { id: string }>)[id]?.id, id); assert.ok(Object.keys(TERRAIN).length === 14); });
+test('ids match keys and all are defined', () => { for (const [ids, t] of [[BUILDING_IDS, BUILDINGS], [PROP_IDS, PROPS], [BARRIER_IDS, BARRIERS]] as const) for (const id of ids) assert.equal((t as Record<string, { id: string }>)[id]?.id, id); assert.equal(TERRAIN_IDS.length, 22); assert.deepEqual(Object.keys(TERRAIN), [...TERRAIN_IDS]); });
 test('enrichment is liked by real species and digs yield real species', () => { const S = new Set<string>(SPECIES_IDS); for (const b of Object.values(BUILDINGS)) if (Array.isArray(b.likes)) for (const s of b.likes) assert.ok(S.has(s), s); for (const d of DIGS) for (const s of Object.keys(d.yields)) assert.ok(S.has(s)); });
 
 /* What the land is like before anybody builds. */

@@ -1,6 +1,7 @@
 // Open water and glass tanks. Ponds are one see-through sheet over a sunk bed. A tank is a block of tinted water
 // that writes depth, so whatever stands behind it stays behind and the glass in front still reads.
 import * as THREE from 'three';
+import { TERRAIN_IDS } from '../content/ids.ts';
 import type { Sim } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { groundY } from '../core/grid.ts';
@@ -16,7 +17,7 @@ float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth
 // Two sheets of ripples sliding over one another. What matters is how they lean, for that is what catches the sun.
 vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16);
 float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nz0(r1 + vec2(0.35, 0.0)).x - w1 + (nz0(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nz0(r1 + vec2(0.0, 0.35)).x - w1 + (nz0(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
-int id = c.a >= 12 ? c.a : (c.b >= 12 ? c.b : 12); vec3 base = uTerA[id], deep = uTerB[id];
+int id = c.a == 13 || c.b == 13 ? 13 : 12; vec3 base = uTerA[id], deep = uTerB[id];
 float depth = clamp((D - 0.45 + (swell - 0.5) * 0.5) / 2.3, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
 col *= 1.0 + (swell - 0.5) * 0.55; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
@@ -78,7 +79,7 @@ export class Water {
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}\nuniform vec3 uTerA[16]; uniform vec3 uTerB[16]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND,
+      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND,
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */

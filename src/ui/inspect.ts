@@ -12,6 +12,7 @@ import { meanOf } from './hud.ts';
 import { ROLE, actWord, boldWord, cap, cash, groupState, guestCount, inbreedingWord, inline, join, lower, money, num, plural, price, roleWord, skillWord, taskWord } from './text.ts';
 import { spark } from './chart.ts';
 import { buildingFacts, itemOf, tabName, type Pic } from './catalogue.ts';
+import { passport } from './passport.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 
 const HUNGRY = 15;                                           // fed this little, food comes before every other complaint
@@ -126,13 +127,28 @@ export class Inspector {
   /* ---------------------------------------------------------------- guests */
   private guest(id: number): HTMLElement[] | null {
     const { app, b } = this, sim = app.sim(), G = () => sim.d.byId.group(id)!, g = G(); if (!g) return null; const me: Ref = { type: 'guest', id };
+    const activity = () => {
+      const party = G(), goal = party.goal;
+      const building = goal.type === 'building' && sim.d.byId.building(goal.id);
+      if (building) {
+        const where = BUILDINGS[building.def].name;
+        if (party.visit?.line) return 'In line at ' + where;
+        if (party.state === 'use' || party.state === 'rest') return where;
+        return 'Going to ' + where;
+      }
+      if (goal.type === 'exhibit') {
+        const yard = sim.d.byId.exhibit(goal.id);
+        if (yard) return (party.state === 'view' ? 'Watching ' : 'Going to ') + yard.name;
+      }
+      return groupState[party.state];
+    };
     const kinds = (k: GuestGroup['members'][number]['kind']) => g.members.filter(m => m.kind === k).length, who = [kinds('adult') && plural(kinds('adult'), 'adult'), kinds('child') && plural(kinds('child'), 'child', 'children'), kinds('senior') && plural(kinds('senior'), 'grandparent')].filter((s): s is string => !!s);
     const status = (bb: Binds) => [h('div', { class: 'bub-line' }, bb.swap(h('span'), () => String(faceFor(G().mood)), () => face(faceFor(G().mood))), bb.attr(bb.text(h('p', { class: 'bub' }), () => G().thought || 'What a nice day at the zoo.'), 'class', () => `bub b${G().thoughtTone}`)),
       h('div', { class: 'meters' }, meter(bb, 'Happiness', () => G().mood), meter(bb, 'Hunger', () => G().hunger), meter(bb, 'Thirst', () => G().thirst), meter(bb, 'Restroom', () => G().bladder), meter(bb, 'Energy', () => G().energy)),
-      h('div', { class: 'facts2' }, row(bb, 'Right now', () => groupState[G().state]), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
+      h('div', { class: 'facts2' }, row(bb, 'Right now', activity), row(bb, 'Money spent', () => cash(G().spent)), row(bb, 'Money left', () => cash(G().money)))];
     const likes = (bb: Binds) => [section(g.loves.length > 1 ? 'Favorite animals' : 'Favorite animal', g.loves.length ? h('div', { class: 'favs' }, g.loves.map(s => h('button', { class: 'fav', onclick: () => app.book('species', s) }, app.portrait('species', s), h('b', null, speciesName(s, 2)), sim.state.animals.some(a => a.species === s) ? face(1) : h('small', null, 'Not in your zoo')))) : h('p', { class: 'dim' }, 'They like them all!')),
       section('Seen so far', bb.list(h('div', { class: 'chips' }), () => G().seen, s => s, get => h('button', { class: 'chip', title: speciesName(get(), 2), onclick: () => app.book('species', get()) }, app.portrait('species', get())), 'Nothing yet.')), meter(bb, 'Learned', () => G().learning)];
-    return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes }]), this.foot(this.followBtn(me), this.liftBtn(me))];
+    return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes }, { id: 'passport', name: 'Passport', make: bb => passport(app, bb, G) }]), this.foot(this.followBtn(me), this.liftBtn(me))];
   }
 
   /* ---------------------------------------------------------------- staff */

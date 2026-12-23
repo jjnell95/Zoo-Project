@@ -15,6 +15,8 @@ interface CauseDef { tone: Tone; sum: string; gripe?: string; any: string[]; chi
  * {price}, {n}, {staff}, {gripe}. A capital first letter in the token capitalizes the result.
  * `sum` is the line in the reports panel. `gripe` is what is left of it on the way home, short enough to stand alone: "{Gripe}! That is it, we are leaving." */
 export const CAUSES = {
+  passport: { tone: 1, sum: 'Earned three zoo passport stamps', any: ['Three stamps in our zoo passport already!'], child: ['Look! I got my explorer badge!'] },
+  fullPassport: { tone: 1, sum: 'Filled the zoo passport', any: ['All seven stamps! What a day at the zoo.'], child: ['We filled the whole passport! Can we start another one?'] },
   /* ---- animals, happily */
   saw: { tone: 1, sum: 'Good view of the {plural}', any: ['Wow, look at the {plural}!', 'You can see the {plural} really well from here.', 'Look, {a}! Quick, get the camera!'],
     child: ['The {species} looked at me! Right at me!', 'Hi, {species}! Hi! Over here!', 'Can we get {a}? Please?'], parent: ['Come up front, kids! You can see the {plural}!', 'Who wants a picture with the {species}?'],
@@ -99,6 +101,31 @@ export const CAUSES = {
 } as const satisfies Record<string, CauseDef>;
 /** What people say about one kind of animal and no other, now and then in place of the lines above. */
 const ABOUT: Partial<Record<SpeciesId, string[]>> = {
+  red_fox: ['There was a flash of white on the end of its tail!'],
+  painted_dog: ['I can tell the dogs apart by their patches.'],
+  raccoon: ['Those little hands look a lot like mine.'],
+  tapir: ['I saw that little trunk poking up out of the pond.'],
+  alpaca: ['That alpaca has the fluffiest head.'],
+  crowned_crane: ['That bird has a crown made of sunshine!'],
+  cassowary: ['That blue neck really stands out in the leaves.'],
+  fennec: ['Can you imagine hearing with ears that big?'],
+  aardvark: ['A nose like a pig and ears like a rabbit.'],
+  whale_shark: ['I lost count of the spots on that giant fish.'],
+  narwhal: ['It really does look like a unicorn of the sea.'],
+  manatee: ['That big paddle tail just pushed it past the glass.'],
+  sawfish: ['That saw has teeth all the way down both sides!'],
+  marlin: ['Look at the blue stripes on its sides.'],
+  eagle_ray: ['It is flying right under the water.'],
+  humpback: ['I could listen to that whale song all day.'],
+  ribbon_seal: ['It has a white necklace and two little bracelets.'],
+  carnotaurus: ['Two bull horns and those tiny arms!'],
+  styracosaurus: ['That spiky frill looks like a huge sunburst.'],
+  pachycephalosaurus: ['Its head looks like a crash helmet.'],
+  kentrosaurus: ['Those spikes go all the way down the tail.'],
+  dilophosaurus: ['The two crests look so bright in the sun.'],
+  amargasaurus: ['How does it sleep with all those spines?'],
+  mosasaurus: ['Those flippers belong to a giant lizard.'],
+  megalodon: ['One of its teeth would fill my whole hand!'],
   lion: ['Look at that lion! He is the king!', 'Those lions sleep twenty hours a day. I am jealous.', 'Here, kitty, kitty, kitty!'], tiger: ['Look at those stripes!', 'That tiger is looking at me like I am lunch.'],
   elephant: ['Wow, look at the size of that elephant!', 'Do elephants really never forget? Hi, remember me!'], giraffe: ['That giraffe could look into my bedroom window. On the second floor!', 'How long is that neck? Wow!'],
   zebra: ['Is it black with white stripes, or white with black stripes?', 'It looks like a horse in pajamas!'], hippo: ['That hippo has the biggest mouth I have ever seen!', 'The hippo is just floating there. What a life.'], white_rhino: ['That rhino is built like a tank!'],
@@ -114,11 +141,26 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
 };
 /** And about one shop or house. */
 const AT: Partial<Record<BuildingId, string[]>> = {
+  wildlife_express: ['All aboard! Our little train went right around the mountain.', 'We waved to everyone from the little red train!'],
+  petting_farm: ['A little goat ate right out of my hand!', 'The goats tickled my fingers!'],
+  cotton_candy: ['My tongue is pink from the cotton candy!'], fossil_store: ['A dinosaur tooth to put on my desk!'],
+  ferris_wheel: ['I saw the whole zoo from the top!', 'I spotted our car from up there!'],
+  turtle_twirl: ['My turtle went the fastest!', 'That turtle can really spin!'],
+  playground: ['I went down the slide backwards!', 'We crossed the rope bridge ten times.'],
+  splash_pad: ['I made it all the way through with only one wet sock!', 'The sprinklers got me!'],
+  fossil_pit: ['I dug up a tooth bigger than my hand!', 'I want to dig up dinosaurs when I grow up.'],
+  butterfly_dome: ['A butterfly landed on my nose!', 'How do they fold those wings up so small?'],
+  reef_tunnel: ['A school of fish swam right over us!'], touch_pool: ['That sea star felt so bumpy!'],
+  pizza_stand: ['Look how far the cheese stretches!'], coffee: ['Hot cocoa with tiny marshmallows. Perfect!'],
+  lemonade: ['That was sour! Can I have some more?'], pretzel_cart: ['I saved the salty bit for last!'],
+  rainforest_cafe: ['We had lunch in the jungle!'], photo_booth: ['Four photos and we blinked in every one.'],
+  face_paint: ['Look at my tiger stripes! Roar!'], gazebo: ['A little shade was just what we needed.'],
+  family_room: ['Room for the stroller at last.'],
   snack_kiosk: ['That was a great hot dog!', 'Extra mustard, please!'], popcorn_cart: ['Popcorn! I love popcorn!'], ice_cream_cart: ['Quick, lick it before it melts!', 'Two scoops! Best day ever!'], cafeteria: ['A burger, fries and a view of the animals. Perfect!'],
   insect_house: ['Ewww! Cool! Ewww!', 'That beetle was as big as my hand!'], reptile_house: ['That snake was longer than our car!', 'I touched a snake, and it was not slimy at all!'], aviary: ['A parrot sat right on my head!', 'So many colors! And so much noise!'], primate_house: ['A monkey stole my hat, and then it wore it!', 'The monkeys never stop playing!'],
 };
 /** For which remarks those stand in. */
-const NATTER: ReadonlySet<string> = new Set(['saw', 'favourite', 'marvel']), TREAT: ReadonlySet<string> = new Set(['meal', 'house']);
+const NATTER: ReadonlySet<string> = new Set(['saw', 'favourite', 'marvel']), TREAT: ReadonlySet<string> = new Set(['meal', 'house', 'ride', 'drink', 'taught', 'souvenir', 'bench', 'relief']);
 export type Cause = keyof typeof CAUSES;
 const defs: Record<Cause, CauseDef> = CAUSES;
 
@@ -169,7 +211,7 @@ export function voiceOf(s: Sim, g: GuestGroup): Voice {
 export function phrase(s: Sim, cause: Cause, voice: Voice, about: About): string {
   const d = defs[cause], own = d[voice], extra = NATTER.has(cause) && about.species ? ABOUT[about.species] : TREAT.has(cause) && about.building ? AT[about.building] : undefined;
   // A voice with its own lines uses them most of the time, so parties sound like themselves.
-  const lines = extra && chance(s.state, 0.5) ? extra : own && chance(s.state, 0.7) ? own : d.any;
+  const lines = extra && (cause === 'ride' || cause === 'drink' || cause === 'souvenir' || chance(s.state, 0.5)) ? extra : own && chance(s.state, 0.7) ? own : d.any;
   return fill(s, pick(s.state, lines), about);
 }
 export const toneOf = (c: Cause): Tone => defs[c].tone;

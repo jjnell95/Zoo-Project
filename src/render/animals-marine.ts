@@ -396,3 +396,5 @@ const elasmosaurus: RigSpec = {
 };
 
 export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin, orca, beluga, sea_lion, walrus, sea_otter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
+
+export { afloat, glide, wing, shark, level };

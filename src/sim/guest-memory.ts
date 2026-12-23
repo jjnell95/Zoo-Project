@@ -1,11 +1,16 @@
 // What a party of guests carries around beyond the core contract, and what the zoo remembers of their opinions.
 // Plain data, saved with the rest. A save without it still plays: parties simply start their visit afresh.
-import type { GuestGroup, Sim, SpeciesId } from '../core/types.ts';
+import type { BuildingDef, BuildingId, GuestGroup, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, toneOf, voiceOf } from './guest-thoughts.ts';
 
+export const STAMPS = ['land', 'marine', 'prehistoric', 'meal', 'ride', 'discovery', 'gift'] as const;
+export type Stamp = typeof STAMPS[number];
+export const PASSPORT_REWARD = 3;
+export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export interface Visit {
+  stamps?: { mark: Stamp; source: SpeciesId | BuildingId }[];  // first encounter of each kind, in order
   at: number;                    // path tile they are on, or last were
   parties: number;               // how many like families this one stands for when the zoo is busy
   plan: number;                  // tick by which they mean to be back at the gate
@@ -77,6 +82,31 @@ export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: Abo
   v.spoke = s.state.tick;
   g.thought = phrase(s, cause, voiceOf(s, g), about); g.thoughtTone = tone;
   s.emit('thought', { group: g.id, tone, text: g.thought });
+}
+
+/** A stamp comes from a sighting or a finished visit, never just walking past the entrance. */
+export function attractionStamp(def: BuildingDef): Stamp | undefined {
+  if (def.onPath) return;
+  switch (def.role) {
+    case 'food': case 'drink': return 'meal';
+    case 'ride': case 'show': return 'ride';
+    case 'house': case 'teach': case 'view': return 'discovery';
+    case 'shop': return 'gift';
+  }
+}
+export function stamp(s: Sim, g: GuestGroup, v: Visit, mark: Stamp, source: SpeciesId | BuildingId): void {
+  const earned = v.stamps ??= [];
+  if (earned.some(e => e.mark === mark)) return;
+  earned.push({ mark, source });
+  if (earned.length === PASSPORT_REWARD || earned.length === STAMPS.length) {
+    const full = earned.length === STAMPS.length;
+    if (!full) {
+      const c = s.state.counters;
+      c.explorerBadges = (c.explorerBadges ?? 0) + v.parties;
+    }
+    feel(g, full ? 12 : 6);
+    remark(s, g, v, full ? 'fullPassport' : 'passport');
+  }
 }
 
 /** Drop remarks older than a month. */

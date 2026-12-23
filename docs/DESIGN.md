@@ -38,7 +38,7 @@ Rounded corners 8 to 14 px. Type: Lilita One for signs, titles and buttons, Sign
 - *Left edge* (dock.ts): four big picture buttons, Build, Adopt, Buildings, Staff. Under them small ones: undo, clear, research, messages, goals, zoo status, help, options.
 - *Beside it, the panel* (dock.ts, lists.ts): the catalog with tabs, a grid of pictures and prices, and the chosen thing at the foot: picture, name, price, what it likes in small pictures, how to use it, Animal facts.
   The lists, goals and messages open in the same place. Offers from other zoos are messages with Accept and No thanks (offers.ts).
-- *Right* (inspect.ts): whatever was clicked. Animal: Status, Advice, Family. Exhibit: Exhibit, Advice, Guests, Staff. Guests: Status, Animals. Staff: Job, Exhibits. Buildings have one page. Actions stand in a row at the foot.
+- *Right* (inspect.ts): whatever was clicked. Animal: Status, Advice, Family. Exhibit: Exhibit, Advice, Guests, Staff. Guests have Status, Animals and Passport tabs. Staff: Job, Exhibits. Buildings have one page. Actions stand in a row at the foot.
 - *Middle* (books.ts): zoo status (overview, money, graphs, awards, advertising, loan), research with a money slider, animal facts in front of a painting of its home (biome.ts).
 - *Bottom* (hud.ts): pause and speed, date, cash, animals and guests with their happiness bars, exhibits, staff, rating. One line of news above it. In the corner, on top of the bar, a diamond map with turn, zoom and map view buttons round it.
 
@@ -121,6 +121,8 @@ view spots, look, learn, donate, spend, litter, rest, comment, leave when tired,
 happiness. Seeing an animal clearly and calm raises mood (popularity x clarity); an empty-looking exhibit, pacing,
 sick or crowded animals, litter, queues, no toilets, high prices lower it. Thoughts are what families at a zoo say, short, and always tied to a cause.
 
+**Guest passports** (`guest-memory.ts`, `guests.ts`, `ui/passport.ts`). A party keeps the first species or activity that earned each stamp, in order. Three stamps come from real sightings of land, marine and prehistoric animals. The four other stamps come from food and drink, a ride or show, a discovery activity and a souvenir. Guests favor experiences they have yet to try. Their third distinct stamp earns an explorer badge and a mood boost of 6 before scaling. Completing all seven adds another 12. Older saves start with no stamps. The monthly badge count includes each family represented by a party and appears in unlimited play.
+
 **Attendance** (economy.ts `arrivalRate`, groups per day) = show * rating * price * season * marketing * members * press, and nothing while the gate is shut.
 - show = 3 * pull^0.5, at least 0.8 for the curious. pull adds up, over the species kept, popularity/100 * part(quality/75) * part(look/30, 0.6) * part(herd/groupMin).
   Each species counts once, in the best exhibit that somebody can walk to from the gate and see into. Each kind of animal house adds 0.35 * appeal/12, and a stadium with performers 0.8.
@@ -200,8 +202,17 @@ with animals that are badly housed. No two look alike: brick and lions, autumn a
 - `SetupKit.guests(parties, box)` puts people on the paths who are strolling about already when the game opens.
 - The first zoo keeps a flat lot of 13 by 10 at (gate.x + 5, gate.y - 13), touching the path on its west and north sides, empty for the tutorial.
 
-**Freeform.** `FREE_MAPS`: Green Park, Savanna, Desert, Snowfield, Rainforest, Island, Mountain Valley, City Block. Each opens on the same welcome in its own materials: gate, plaza, two stands, a restroom, and a loop of path round an empty lot of 10 by 9. `freeMap(map, pair)`
-gives the ScenarioDef to start; with `pair` two animals and a zookeeper are in the lot. All of them save as `sandbox`. They work from 24 to 96 tiles a side. SANDBOX by itself picks the map that goes with the climate.
+**Freeform.** Each of the eight `FREE_MAPS` has three starts. Plaza supplies the entrance area, paths, food, drinks and a restroom. Animals also includes an exhibit and zookeeper. Empty plot keeps the gate and the chosen climate and levels the buildable area. The named options range from 40 to 128 tiles a side. Vast uses the simulation limit of 128. A map code sets the seed. The menu defaults to unlimited funds and all research. Funds and research can be set independently.
+
+**Creative zoo.** `creativeZoo()` in `src/content/creative.ts` opens Suncrest Zoo in May on a tropical map. Six exhibits hold 39 animals from all three collections. Guests can see trained dolphins, ride a train and a wheel or explore the midway. The rest of the 96 × 96 site is available for expansion. Creative and Freeform zoos use the existing `sandbox` save format.
+
+**Atlas Gardens.** Load game offers a bonus park with 100 exhibits. The player can open a fresh copy each time. `tools/atlas.ts` builds the four districts with the regular habitat planner and writes a portable zoo code into `src/content/atlas-gardens.zoo.txt`. The field guide reads that same file to place the portraits on its map. The bonus park starts paused with all research and unlimited funds.
+
+**Portable saves.** Download zoo and Open zoo file use the same MM1 text as the copy and paste controls. The client reads the selected file locally, limits the size of the file and the decoded data, and validates the park before replacing the current one. The text format can be used to move saves between browsers.
+
+**Habitat planner.** In Adopt, the player chooses a species and switches to Build habitat. `habitatFor` uses a local deterministic seed to lay out a pond, patches of soil, shelter, toys, plants and rocks. The Box plan sizes for the minimum group. Natural leaves room for a family. Reserve adds room for mixed exhibits. Gentle hills on flat plots use only free corners away from the water and buildings. The whole plan rotates with R, and F changes the layout. Moving a plan keeps the same design. The planner picks a barrier that can hold the adults with 95% of its original strength. The preview and final command share the layout code. `planHabitat` checks ownership, neighboring fences, research, slopes and the available budget before applying one undoable construction edit. A tank can include a water filter on level, empty ground outside the glass. The planner leaves a path tile between it and the tank and uses an existing open filter if one is within 12 tiles. The next click adopts the animal. A group adoption places a pair or the species' minimum group on separate tiles together.
+
+**Landscaping.** Seven path surfaces, 14 barrier types, 22 ground materials and 76 plant, rock and garden pieces are available. New terrain indices follow the original ones to preserve existing saves. The colors and textures can vary while `soilType` keeps the same ecological preferences. Mix uses a plant's habitat and water requirements to scatter compatible unlocked plants. The catalog can filter items by biome or use, search by common or scientific name and sort by price or name.
 
 **Relics** (`RELIC_IDS`, 21 props with `relic: true`) are what an older zoo left behind: empty cages, boarded-up stands, a faded sign, cracked pools and paving, crates, road barriers, rubble, old walls and gateposts; and what a place comes with: cherry trees, street trees, town houses,
 pier posts, tar pools, dig tents, marker flags, rock towers, a dinosaur skull. Clearing them is free and pays nothing, they count as scenery and cover while they stand, and they cannot be bought or put back. Several ids are older than what they now stand for (see ids.ts), so
@@ -237,6 +248,8 @@ Months the careful player takes against the deadline, on the map's own seed. Ano
 
 ## Buildings, fences and paths
 
+The 80 building models include the entrance, guest amenities, attractions, shelters, equipment and toys. `models-midway.ts`, `models-fair.ts` and `models-park.ts` contain the new designs. The Wildlife Express runs on a fixed circular track within its own footprint. Its spinning model and the riders share a set of seat positions, as do the Safari wheel and Turtle twirl. A Treehouse lookout functions like a viewing platform. The Ocean tunnel is a walk-in attraction.
+
 Theme-park safari, all of it: log posts, plank and cabin walls, fieldstone feet, thatch or shingle roofs, striped awnings. **Every building wears a sign you can name from across the map without a label**, a thing and not a word:
 hot dog, soda cup, ice cream cone, popcorn tub, burger, present, white cross, restroom figures, a yellow i, a globe, a flask, a bucket of dinner, a hatching dinosaur. The walk-in houses are the biggest jokes of all: a snake over the reptile house,
 a ladybug that is the insect house, a gorilla on the thatch, a netted dome of parrots. The front gate is a stone and log arch with ZOO on both faces and a ticket booth each side; it alone may be drawn wider than its footprint.
@@ -252,7 +265,7 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Animals
 
-75 species, facts and advice in `src/content/species.ts`: `fact` is one true, surprising thing, `designNote` what the zookeeper says it likes, in at most 130 characters.
+`src/content/species.ts` contains 100 species. The catalog groups them into 55 land, 21 marine and 24 prehistoric or recently extinct species. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
 
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
   the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). About 3,000 triangles up close, 900 plain.
@@ -266,14 +279,16 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Research tree (ids are fixed)
 
-Available at the start: zebra, ostrich, flamingo, kangaroo, gray_wolf, bison, gazelle, wildebeest, giraffe, camel, lion, brown_bear; chain_link, split_rail, stockade, hedge, steel_mesh, stone_wall; concrete, gravel, asphalt; snack_kiosk, soda_fountain, popcorn_cart, restroom, first_aid, picnic_table, bench, bin, lamp, drinking_fountain, flag_pole, lion_statue, keeper_station, vet_hospital, research_lab, compost, lean_to, rock_den, heated_house, salt_lick, scent_post, float_toy; all plants, rocks and garden pieces except those below.
+The following items can be bought without research, along with the plants, garden pieces and rocks outside the table. Scenarios can limit species further.
+
+zebra, ostrich, flamingo, kangaroo, gray_wolf, bison, gazelle, wildebeest, giraffe, camel, lion, brown_bear, red_fox, alpaca, snack_kiosk, soda_fountain, popcorn_cart, restroom, first_aid, picnic_table, bench, bin, lamp, drinking_fountain, flag_pole, lion_statue, playground, pretzel_cart, lemonade, gazebo, family_room, trail_sign, petting_farm, rock_falls, cotton_candy, keeper_station, vet_hospital, research_lab, compost, lean_to, rock_den, heated_house, salt_lick, scent_post, float_toy, concrete, gravel, asphalt, chain_link, split_rail, stockade, hedge, steel_mesh, stone_wall.
 
 The ids are older than some of the names (heavy_engineering is "Extra-strong fences"). Every node can be reached, everything for sale belongs to a node or to nobody, and an animal never comes before a fence that holds it (test/species.test.ts, test/zoo-classic.test.ts).
 
 | id | name | track | tier | needs | unlocks |
 |---|---|---|---|---|---|
-| grasslands | More savanna animals | husbandry | 1 |  | warthog, cheetah, pronghorn, white_rhino, gemsbok, hyena, meerkat |
-| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill |
+| grasslands | More savanna animals | husbandry | 1 |  | warthog, cheetah, pronghorn, white_rhino, gemsbok, hyena, meerkat, painted_dog, crowned_crane, fennec, aardvark |
+| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill, raccoon, tapir, cassowary |
 | big_cats | Big cats | husbandry | 1 |  | tiger, jaguar, leopard, black_panther |
 | keeper_training | Staff training | husbandry | 1 |  | staff skill grows twice as fast |
 | giants | Elephants and hippos | husbandry | 2 | heavy_engineering | elephant, hippo |
@@ -288,25 +303,25 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 | heavy_engineering | Extra-strong fences | design | 1 |  | electric, heavy_timber |
 | shelter_design | Better shelters | design | 1 |  | nest_platform, great_barn |
 | enrichment_1 | Toys | design | 1 |  | toy_ball, hide_box, puzzle_feeder, tire_swing |
-| blinds | Viewing huts and platforms | design | 2 | natural_barriers | viewing_blind, overlook_deck |
+| blinds | Viewing huts and platforms | design | 2 | natural_barriers | viewing_blind, overlook_deck, tree_house |
 | enrichment_2 | More toys and treats | design | 2 | enrichment_1 | ice_block, basking_lamp, mud_wallow, climbing_frame |
 | immersion | Natural exhibits | design | 3 | blinds, enrichment_2 | calm recovers 25% faster, plants inside exhibits count in full as scenery, not by a quarter |
-| menus | Better food | hospitality | 1 |  | ice_cream_cart, cafeteria |
-| souvenirs | Souvenirs | hospitality | 1 |  | gift_shop, balloon_cart |
+| menus | Better food | hospitality | 1 |  | ice_cream_cart, cafeteria, rainforest_cafe, pizza_stand, coffee |
+| souvenirs | Souvenirs | hospitality | 1 |  | gift_shop, balloon_cart, photo_booth, face_paint |
 | fine_paving | Nicer paths | hospitality | 1 |  | brick, cobblestone, boardwalk, terrazzo |
-| interpretation | Learning about animals | hospitality | 2 | souvenirs | insect_house, education_pavilion, info_booth |
-| amusements | Rides and decorations | hospitality | 2 | menus | aviary, carousel, sculpture, fountain |
+| interpretation | Learning about animals | hospitality | 2 | souvenirs | insect_house, education_pavilion, info_booth, butterfly_dome |
+| amusements | Rides and decorations | hospitality | 2 | menus | aviary, carousel, sculpture, fountain, ferris_wheel, turtle_twirl, splash_pad, wildlife_express |
 | members | Zoo membership | hospitality | 3 | interpretation, amusements | attendance +15% |
-| saltwater | Ocean animals | marine | 1 |  | sea_lion, sea_turtle, reef_shark, tank_glass, filtration_plant, seagrass |
-| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, current_jet, kelp |
-| reef_craft | Coral reef | marine | 2 | saltwater | manta_ray, octopus, sunfish, staghorn_coral, brain_coral, sea_fan |
+| saltwater | Ocean animals | marine | 1 |  | sea_lion, sea_turtle, reef_shark, manatee, touch_pool, whale_fountain, lighthouse, filtration_plant, tank_glass, seagrass, sponge |
+| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, ribbon_seal, current_jet, kelp |
+| reef_craft | Coral reef | marine | 2 | saltwater | manta_ray, octopus, sunfish, sawfish, eagle_ray, reef_tunnel, staghorn_coral, brain_coral, sea_fan, plate_coral, anemone |
 | keeper_talks | Animal shows | marine | 2 | saltwater | show_stadium, amphitheater |
-| open_ocean | Dolphins and whales | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead, orca, great_white |
-| fieldwork | Fossil digs | deeptime | 1 |  | paleo_lab, first dig sites |
+| open_ocean | Dolphins and whales | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead, orca, great_white, whale_shark, narwhal, marlin, humpback |
+| fieldwork | Fossil digs | deeptime | 1 |  | fossil_pit, fossil_arch, fossil_store, paleo_lab, first dig sites |
 | paleobotany | Prehistoric plants | deeptime | 2 | fieldwork | cycad, monkey_puzzle, horsetail, ginkgo |
-| lost_worlds | Ice age animals | deeptime | 2 | fieldwork | mammoth, woolly_rhino, smilodon, megatherium, thylacine, dodo (still need fossils at 100) |
-| mesozoic | Dinosaurs | deeptime | 3 | lost_worlds, heavy_engineering | triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor, rampart |
-| apex | The biggest dinosaurs | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, spinosaurus, brachiosaurus, elasmosaurus |
+| lost_worlds | Ice age animals | deeptime | 2 | fieldwork | mammoth, woolly_rhino, smilodon, megatherium, thylacine, dodo (also require complete fossils) |
+| mesozoic | Dinosaurs | deeptime | 3 | lost_worlds, heavy_engineering | triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor, styracosaurus, pachycephalosaurus, kentrosaurus, dilophosaurus, rampart (also require complete fossils) |
+| apex | The biggest dinosaurs | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, spinosaurus, brachiosaurus, elasmosaurus, carnotaurus, amargasaurus, mosasaurus, megalodon (also require complete fossils) |
 
 ## How the world is drawn
 
@@ -325,11 +340,10 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 
 ## Title, menus and sound
 
-- **Title** (`src/ui/title.ts`, `logo.ts`, `title.css`). The sign, big wooden planks (Continue when there is a zoo to go back to, Tutorial, Scenarios, Freeform, Load game, Options), and behind them the game's own animals at eye level (`src/render/front.ts`):
-  a stage of its own on the same canvas, with a long lens, put up a few milliseconds a frame. Heads turn after the pointer, and an animal that is clicked answers. One arrangement for wide screens, one for upright phones.
-- **Never a blank screen.** `tools/build.mjs` puts a still of that picture and the sign into the page itself, so the loading screen, the title before the animals arrive, and the title on a slow machine, in Fast quality or with Less motion all look the same.
-- **Pictures** (`src/ui/pictures`, `shots.ts`). `node tools/pictures.mjs` takes them with the engine: every scenario with its star animal in front, every freeform map, and the two stills. Run it when scenarios, maps, animals or the title stage change
-  (`tools/pictures.ts` says where to stand). A test fails if a scenario or map has none.
+- **Title.** `src/ui/title.ts` and `title.css` place the sign, Creative zoo, Freeform, Scenarios, Tutorial, Load game and Options over an illustrated backdrop. The menu adds Continue when a zoo has been saved. On supported devices, Meet the animals opens the interactive stage drawn in `src/render/front.ts`.
+- **Menu artwork.** The self-contained build embeds two original AI-generated covers for landscape and portrait screens. `tools/pictures.mjs` regenerates the scenario and map pictures with the engine. `tools/catalogue.mjs` uses the same model studio as the live portraits to build the seven WebP sheets and ID index in `src/ui/art`. Both tools use Playwright. The checked-in files are enough for a normal build.
+- **Postcards.** P, the Options menu and guest passports open `ui/postcard.ts`. A clean frame from the current camera is captured without the grid, overlays, bubbles or placement guides. The player can edit the caption and choose between a souvenir print and a plain photo. A guest's card includes up to four of their first earned stamps. JPEG generation and download are entirely local.
+
 - **Name.** Only in `src/core/brand.ts`: it feeds the sign, the page title and the file name `dist/zoo-director.html`. The description of the page names no other game. The database and the save format keep their old internal names, so old zoos still load.
 - **Music** (`src/audio/tunes.ts`, `band.ts`). Eleven short tunes written for the game, two parts of eight bars each, played by a small band and followed by 14 to 30 seconds of quiet. Zoo: marimba, flute, guitar, shaker, congas. Ocean: steel pan and kalimba.
   Snow: bells and plucked strings. Dinosaurs and the ice age: flute and drums. Rainforest: kalimba and log drums. Savanna: marimba and rolling guitar. `moodOf` in `audio.ts` picks by scenario, then by climate.

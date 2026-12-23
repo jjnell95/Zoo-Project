@@ -137,7 +137,7 @@ export interface ScenarioDef {
   only?: SpeciesId[];                    // species allowed (absent = all)
   noBarriers?: BarrierId[];              // barriers banned in this scenario
   needs?: string[];                      // scenario ids to finish first
-  view?: { x: number; y: number; span: number };   // where the camera opens. Absent = at the gate
+  view?: { x: number; y: number; span: number; centered?: boolean };   // where the camera opens. Absent = at the gate
   /** Lays out the starting zoo by issuing ordinary commands (cost-free) on a fresh sim. */
   setup?: (z: SetupKit) => void;
 }
@@ -240,7 +240,7 @@ export interface Staff {
 
 export type LedgerKey = 'admissions' | 'food' | 'shops' | 'rides' | 'donations' | 'grants' | 'transfers' | 'construction' | 'animals' | 'wages' | 'feed' | 'upkeep' | 'research' | 'expeditions' | 'interest' | 'marketing' | 'land' | 'refunds' | 'loan';
 export type Ledger = Partial<Record<LedgerKey, number>>;   // income positive, costs negative
-export interface MonthStat { month: number; money: number; guests: number; rating: number; animalHappiness: number; guestHappiness: number; composure: number; income: number; expense: number; ledger: Ledger; births: number; deaths: number }
+export interface MonthStat { month: number; explorerBadges?: number; money: number; guests: number; rating: number; animalHappiness: number; guestHappiness: number; composure: number; income: number; expense: number; ledger: Ledger; births: number; deaths: number }
 
 export interface Message { id: number; tick: number; tone: 'good' | 'bad' | 'info'; text: string; at?: { x: number; y: number }; ref?: Ref }
 export type Ref = { type: 'animal' | 'exhibit' | 'building' | 'guest' | 'staff'; id: number };
@@ -273,7 +273,7 @@ export interface GameState {
   rating: number;                                  // 0..100
   ratingParts: { welfare: number; variety: number; guests: number; grounds: number; mission: number }; // each 0..100
   conservation: number;                            // cumulative points
-  counters: { guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
+  counters: { explorerBadges?: number; guestsTotal: number; guestsThisMonth: number; guestsLastMonth: number; births: number; deaths: number; escapes: number; transfers: number; donations: number };
   goalsDone: boolean[]; outcome: 'playing' | 'won' | 'lost' | 'continued';
   messages: Message[];
   awards?: { id: string; tick: number }[];         // won, oldest first. Defined in src/content/awards.ts
@@ -283,7 +283,12 @@ export interface GameState {
 }
 
 /* ------------------------------------------------------------------ commands */
+export type HabitatStyle = 'box' | 'natural' | 'reserve';
+export interface HabitatCommand {
+  type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean;
+}
 export type Command =
+  | HabitatCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' ; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null }
@@ -293,7 +298,7 @@ export type Command =
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
   | { type: 'moveGate'; exhibit: number; edge: number }
-  | { type: 'buyAnimal'; species: SpeciesId; sex: 'm' | 'f'; x: number; y: number }
+  | { type: 'buyAnimal'; species: SpeciesId; sex: 'm' | 'f'; group?: boolean; x: number; y: number }
   | { type: 'moveAnimal'; id: number; x: number; y: number }
   | { type: 'transferAnimal'; id: number }           // send to a partner programme: earns conservation points and a fee
   | { type: 'hire'; role: StaffRole; x: number; y: number }
@@ -314,7 +319,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; spots?: { x: number; y: number }[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
@@ -375,11 +380,13 @@ export interface Sighting { animal: Animal; clarity: number; distance: number } 
 export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
+  | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
+      structures: { def: BuildingId; x: number; y: number; rot: Rot }[] }
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string }
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
-  | { kind: 'prop'; def: PropId; items: { x: number; y: number }[]; ok: boolean }
-  | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean }
+  | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId }[]; ok: boolean }
+  | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
 export interface View {
   setSim(sim: Sim): void;
@@ -394,6 +401,6 @@ export interface View {
   portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
   center(): { x: number; y: number; zoom: number; rot: number };
-  snapshot(): string;                                 // JPEG data URL of the current view
+  snapshot(fullSize?: boolean): string;               // JPEG data URL of the view, without placement guides
   quality(q: 'low' | 'high'): void;
 }

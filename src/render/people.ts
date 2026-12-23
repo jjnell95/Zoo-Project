@@ -11,6 +11,7 @@ import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, type PartId } from './people-parts.ts';
 import { JOINT, TOOL, CAMERA, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y } from './models-venues.ts';
+import { hub } from './models-midway.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
 import { SEAT } from './models-works.ts';
 import { Figures, tailor } from './people-figure.ts';
@@ -41,7 +42,7 @@ export class PeopleRenderer {
   private crowd: Crowd | null = null; private figures: Figures | null = null; private cull: Culler | null = null; private far = false;
   private readonly parties = new Map<number, Party>(); private readonly crew = new Map<number, { stamp: number; weather: Weather; body: Body }>();
   private readonly taken = new Map<number, Set<number>>();
-  private stamp = 0; private last = -1; private lastTick = -1; private idle = 0; private spin = 0;
+  private stamp = 0; private last = -1; private rideAngle?: (id: number) => number;
   // Where everyone was drawn last, for picking: x, y, z, height, id (negative for staff).
   private marks: Float64Array = new Float64Array(5 * 256); private drawn = 0;
   private readonly at = { x: 0, y: 0, h: 0 };
@@ -49,9 +50,9 @@ export class PeopleRenderer {
   constructor(public scene: THREE.Scene, private shade: Shade | null = null, private footing: ((x: number, y: number) => number) | null = null) {}
 
   /** `cull` says who is in the picture and whether figures will do. Without it everybody is drawn in full. */
-  sync(sim: Sim, alpha: number, time: number, cull: Culler | null = null): void {
+  sync(sim: Sim, alpha: number, time: number, cull: Culler | null = null, rideAngle?: (id: number) => number): void {
     const dt = this.last < 0 ? 0 : clamp(time - this.last, 0, 0.1); this.last = time; this.stamp++; this.drawn = 0;
-    this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; if (this.idle < 0.35) this.spin = (this.spin + dt * 0.5) % (Math.PI * 2);
+    this.rideAngle = rideAngle;
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
     this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
     for (const g of sim.state.guests) this.party(sim, g, alpha, time, dt);
@@ -125,7 +126,7 @@ export class PeopleRenderer {
     if (g.state === 'rest' && g.goal.type === 'building') { const b = sim.d.byId.building(g.goal.id); if (b?.def === 'bench') { house = b; mode = 'bench'; } else if (b && SEATS[b.def]) { house = b; seats = SEATS[b.def]; mode = 'seat'; } }
     else if (g.state === 'use' || g.state === 'view') {
       const id = sim.d.buildingAt[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)], b = id ? sim.d.byId.building(id) : undefined;
-      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : b.def === 'overlook_deck' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
+      if (b && !BUILDINGS[b.def].onPath) { house = b; seats = SEATS[b.def]; mode = seats ? 'seat' : BUILDINGS[b.def].role === 'view' && b.def !== 'viewing_blind' ? 'deck' : 'floor'; hidden = !seats && INDOORS.has(b.def); }
     }
     const place = house ? `${mode}:${house.id}` : 'open', changed = place !== p.place;
     if (changed) {
@@ -148,7 +149,14 @@ export class PeopleRenderer {
           if (seated) { lx = (i - (m - 1) / 2) * 0.262; ly = SEAT.y + 0.04; lz = SEAT.z - 0.01; } else { lx = i % 2 ? 0.52 : -0.52; lz = 0.12; }
         } else if (mode === 'seat') {
           const s = seats![p.slots[i] ?? -1]; if (!s) continue; ({ x: lx, y: ly, z: lz, heading: lh, sit: seated } = s); if (seated) ly += 0.036;
-          if (house.def === 'carousel') { const c = Math.cos(this.spin), v = Math.sin(this.spin), ox = lx; lx = c * ox + v * lz; lz = -v * ox + c * lz; lh -= this.spin; }
+          const spin = this.rideAngle?.(house.id) ?? 0;
+          if (house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express') {
+            const c = Math.cos(spin), v = Math.sin(spin), ox = lx;
+            lx = c * ox + v * lz; lz = -v * ox + c * lz; lh -= spin;
+          } else if (house.def === 'ferris_wheel') {
+            const car = p.slots[i] >> 1, [x, y] = hub(car, spin), [x0, y0] = hub(car, 0);
+            lx += x - x0; ly += y - y0;
+          }
         } else {
           const dx = tx - spot.x, dz = tz - spot.z, deck = mode === 'deck', ex = D.w / 2 - 0.2; lx = clamp(ca * dx - sa * dz, -ex, ex); lz = clamp(sa * dx + ca * dz, -D.d / 2 + 0.2, deck ? 0.34 : D.d / 2 - 0.2); ly = deck ? DECK_Y : 0.036; lh = p.heading + a;
         }
