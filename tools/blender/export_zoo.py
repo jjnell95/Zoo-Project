@@ -8,7 +8,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[2]
 STUDIO = ROOT / "tools" / "blender"
-SOURCES = {"rainforest_cafe": "zoo_cafe.py"}
+SOURCES = {"rainforest_cafe": "zoo_cafe.py", "giraffe": "zoo_giraffe.py"}
 
 
 def export(ids=(), folder=None, save_blend=False):

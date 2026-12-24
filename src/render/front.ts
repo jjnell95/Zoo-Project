@@ -64,7 +64,7 @@ const GROUND = /* glsl */`
   diffuseColor.rgb = mix(mix(lawn, dry, gold), sand, way); }`;
 
 export function createFront(gl: THREE.WebGLRenderer, canvas: HTMLCanvasElement): FrontStage {
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV.wide, 1.6, 0.5, 220), shade = new Shade(), stuff = new Stuff(shade), herd = new Herd(scene, shade), zoo = new AnimalRenderer(herd.pen), sea = new AnimalRenderer(herd.pen), cull = new Culler(), pools: Pool[] = [];
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV.wide, 1.6, 0.5, 220), shade = new Shade(), stuff = new Stuff(shade), herd = new Herd(scene, shade), zoo = new AnimalRenderer(herd.pen,undefined,shade), sea = new AnimalRenderer(herd.pen), cull = new Culler(), pools: Pool[] = [];
   const textures: THREE.Texture[] = [], rest: (() => void)[] = [], sun = keyLight(scene, 2048, 2.4), ages = new Map<number, number>(), clouds: { o: THREE.Mesh; v: number }[] = [];
   let tall = false, time = 0, ticks = 0, aspect = 0, posed = false, lit = 2, builds = 0;
   fillLights(scene); shade.under(0, 0, SIDE, SIDE); shade.clouds = 0.05; shade.season({ startMonth: 6, tick: 0, climate: 'tropical' } as never);

@@ -91,10 +91,13 @@ export class Rig {
     if (heading !== undefined) {
       const side = Math.sin(this.yaw - heading) < 0 ? -1 : 1;
       // A curled sleeper has its muzzle tucked against one flank.
-      this.yaw = heading + (tucked ? tucked * 1.57 : side * Math.PI / 3);
-      this.pitch = tucked ? .58 : PORTRAIT_ELEVATION;
+      // A lower, more frontal angle separates long necks from the scenery
+      // behind them. Leave room for looking down when browsing.
+      const tall = height > length * 1.24;
+      this.yaw = heading + (tucked ? tucked * 1.57 : side * (tall ? .79 : Math.PI/3));
+      this.pitch = tucked ? .58 : tall ? .334 : PORTRAIT_ELEVATION;
     }
-    this.bodySpan = portraitSpan(length,height,this.aspect,this.pitch);
+    this.bodySpan = portraitSpan(length,height,this.aspect,this.pitch) * (height>length*1.24 ? .932 : 1);
     this.frameWings(wingspan);
     this.span = this.goalSpan;
     this.spin = this.glide = this.anchor = null;

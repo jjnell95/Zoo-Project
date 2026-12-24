@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { BuildingId } from '../core/types.ts';
+import type { BuildingId, SpeciesId } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SURFACES } from './surface-data.ts';
-import type { Authored } from './asset-registry.ts';
+import { rigOf } from './animals.ts';
+import type { Authored, BoneMapping } from './asset-registry.ts';
 
-export interface ModelSource {
-  kind: 'building';
-  id: BuildingId;
-  // Tiles per exported unit for buildings, rig units per unit for animals.
-  scale: number;
-}
+type BuildingSource = { kind:'building'; id:BuildingId; scale:number };
+type AnimalSource = { kind:'species'; id:SpeciesId; scale:number; enter:number; leave:number };
+// Tiles per exported unit for buildings, rig units per unit for animals.
+export type ModelSource = BuildingSource | AnimalSource;
 
 function valid(condition: unknown, description: string): asserts condition {
   if (!condition) throw new Error('Invalid zoo asset. ' + description);
@@ -19,7 +18,7 @@ function valid(condition: unknown, description: string): asserts condition {
 /** Flatten glTF material primitives once for the existing batched building
  * renderer. In the park, a hundred identical cafes still use one shape.
  * Keep a per-face layer number until the usual material pass runs. */
-function building(source: ModelSource, root: THREE.Object3D): Authored {
+function building(source: BuildingSource, root: THREE.Object3D): Authored {
   const p: number[] = [], n: number[] = [], c: number[] = [], layers: number[] = [];
   const materials = new Set<string>();
   const point = new THREE.Vector3(), normal = new THREE.Vector3(), color = new THREE.Color();
@@ -81,5 +80,63 @@ export async function readModel(source: ModelSource, data: ArrayBuffer): Promise
   scene.updateMatrixWorld(true);
   const root = scene.children[0];
   valid(root?.userData.zooId === source.id && root.userData.zooKind === source.kind, 'Wrong content identity');
-  return building(source,scene);
+  return source.kind === 'building' ? building(source,scene) : animal(source,scene);
+}
+
+/** Use glTF weights in their original order. Convert bone rest axes to the
+ * local axes of the rig, whose animated joints are translations at rest. */
+function animal(source: AnimalSource, root: THREE.Object3D): Authored {
+  const meshes: THREE.SkinnedMesh[] = [];
+  root.traverse(o => { if (o instanceof THREE.SkinnedMesh) meshes.push(o); });
+  valid(meshes.length === 1,'Use one continuous skinned primitive per animal');
+  const { skeleton, geometry, material: paint, bindMatrix } = meshes[0];
+  valid(paint instanceof THREE.MeshStandardMaterial && !paint.transparent,'Expected opaque coat material');
+  valid(!paint.map || geometry.attributes.uv,'A painted coat requires UVs');
+  valid(source.enter > source.leave && source.leave>0,'Invalid detail distances');
+  const {position,normal,skinIndex,skinWeight} = geometry.attributes;
+  valid(position && normal && skinIndex?.itemSize===4 && skinWeight?.itemSize===4,'Missing skin data');
+  for (const a of Object.values(geometry.attributes)) {
+    valid(a.count === position.count && a.array.every(Number.isFinite), 'Incomplete animal mesh');
+  }
+  geometry.applyMatrix4(bindMatrix).scale(source.scale,source.scale,source.scale);
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  const bounds = geometry.boundingBox!, rig = rigOf(source.id,true,false);
+  valid(Math.abs(bounds.max.y-rig.box.max.y)<.08*rig.spec.len && Math.abs(bounds.min.y)<.04*rig.spec.len &&
+    Math.abs(bounds.max.x-rig.box.max.x)<.09*rig.spec.len && Math.abs(bounds.min.x-rig.box.min.x)<.09*rig.spec.len,
+    'Mesh does not match the animal in its standing pose');
+  const bones: BoneMapping[] = skeleton.bones.map((bone,index) => {
+    const name = bone.name;
+    const joint = new THREE.Vector3().setFromMatrixPosition(skeleton.boneInverses[index].clone().invert())
+      .multiplyScalar(source.scale);
+    const direct = rig.parts.findIndex(p => p.name === name);
+    const part = direct >= 0 ? direct : rig.parts.findIndex(p => p.name === bone.parent?.name);
+    const motion = direct >= 0 ? 'follow' : /^blink[LR]$/.test(name) ? 'blink' : name;
+    valid(part >= 0 && (motion === 'follow' || motion === 'blink' || motion === 'jaw' || motion === 'tassel'),
+      'Unknown joint ' + name);
+    const offset = joint.clone().sub(new THREE.Vector3().fromArray(rig.parts[part].at));
+    valid(motion !== 'follow' || offset.length()<.001,'Joint not at its rest pivot ' + name);
+    return {name, part, motion, offset,
+      inverse:new THREE.Matrix4().makeTranslation(-joint.x,-joint.y,-joint.z), extent:new THREE.Box3()};
+  });
+  const point = new THREE.Vector3();
+  for (let i=0; i<position.count; i++) {
+    let total=0;
+    for (let j=0; j<4; j++) {
+      const weight=skinWeight.getComponent(i,j), index=skinIndex.getComponent(i,j);
+      valid(weight>=0 && index<bones.length && index>=0,'Invalid joint index or weight');
+      if (weight===0) continue;
+      total+=weight;
+      const b = bones[index];
+      b.extent.expandByPoint(point.fromBufferAttribute(position,i).applyMatrix4(b.inverse));
+    }
+    valid(Math.abs(total-1)<.002,'Weights must sum to one');
+  }
+  const material = new THREE.MeshLambertMaterial({
+    map:paint.map, vertexColors:!!geometry.attributes.color, color:paint.color, side:paint.side,
+  });
+  const model={geometry,material,bones,enter:source.enter,leave:source.leave};
+  skeleton.dispose();
+  paint.dispose();
+  return {kind:'species',id:source.id,bounds,materials:[paint.name],model};
 }

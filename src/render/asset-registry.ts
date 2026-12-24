@@ -10,8 +10,20 @@ export type BuildingModel = {
   spin?: THREE.BufferGeometry;
 };
 
+export interface BoneMapping {
+  name: string;
+  part: number;
+  motion: 'follow' | 'tassel' | 'jaw' | 'blink';
+  // Offset from the animation joint to a secondary pivot.
+  offset: THREE.Vector3;
+  inverse: THREE.Matrix4;
+  extent: THREE.Box3;
+}
+
 export interface AnimalModel {
-  mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  geometry: THREE.BufferGeometry;
+  material: THREE.MeshLambertMaterial;
+  bones: readonly BoneMapping[];
   // Enter and leave the near model at different apparent heights to keep
   // wheel steps at the transition from repeatedly allocating skeletons.
   enter: number;

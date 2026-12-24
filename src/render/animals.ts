@@ -20,6 +20,9 @@
 //   8. Tank animals set plan.swimmer, which waves the segments named tail, tail2, tail3, pitches and banks the body and brings breathers to
 //      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
+import { art } from './asset-registry.ts';
+import { ArtSkin } from './art-skin.ts';
+import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { fossilCoat } from './animals-surfaces.ts';
@@ -148,6 +151,7 @@ class Batch {
 /** Everything remembered about one animal between frames. */
 interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
+  skin?: ArtSkin;
   feet?: Float32Array;
   spine?: Float32Array;
   x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
@@ -201,10 +205,11 @@ export class AnimalRenderer {
   private stills = new Map<string, THREE.BufferGeometry>(); private splashes: Splashes;
   private frame = 0; private dots = 100; private lastTick = -1; private lastAlpha = -1;
   private readonly joint = new THREE.Sphere();
+  private readonly sole = new THREE.Matrix4();
   private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
   /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
   age: (sim: Sim, a: Animal) => number = ageYears;
-  constructor(public scene: THREE.Scene, private relief?: Relief) { this.splashes = new Splashes(scene); }
+  constructor(public scene: THREE.Scene, private relief?: Relief, private shade?: Shade) { this.splashes = new Splashes(scene); }
 
   /** `dots` is device pixels per tile. `cull` spares the joints of whoever is out of the picture. */
   sync(sim: Sim, alpha: number, time: number, dt: number, dots = 100, cull: Pick<Culler, 'sees'> | null = null): void {
@@ -222,10 +227,10 @@ export class AnimalRenderer {
       }
       const grown = Math.min(1, Math.max(0, this.age(sim, a) / (SPECIES[a.species]?.maturity || 1))), young = grown < 0.6;
       if (cull && !k && !drawnYet(a.species, a.sex === 'm', young)) { if (spent > PATIENCE) continue; const t = performance.now(); rigOf(a.species, a.sex === 'm', young); spent += performance.now() - t; }
-      if (!k || k.a.species !== a.species) this.actors.set(a.id, k = this.join(a, grown, young));
+      if (!k || k.a.species !== a.species) { k?.skin?.dispose(); this.actors.set(a.id, k = this.join(a, grown, young)); }
       else if (k.rig.variant.young !== young) { k.cue.footing = undefined; k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
-      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.away = true; continue; }
+      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.skin?.dispose(); k.skin=undefined; k.away = true; continue; }
       k.away = false;
       const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
@@ -251,7 +256,19 @@ export class AnimalRenderer {
       // Heights 0..6.2 fit a byte in units of 1/40 tile. Zero means dry.
       const surface = L.swimmer && c.dry < .5 ? Math.round(40 * (star ? star.water : y + TANK_DEPTH)) : 0;
       const spine = L.serpentine && (k.spine ??= new Float32Array(3 * k.batches.length));
-      for (let i = 0; i < k.batches.length; i++) {
+      const drawing = art.animal(a.species,k.rig.box.max.y*k.scale*dots,!!k.skin);
+      if (drawing) {
+        if (!k.skin) {
+          k.skin = new ArtSkin(drawing.model,this.shade,c.seed);
+          this.scene.add(k.skin.mesh);
+        }
+        k.skin.pose(c,eyelids(c,k.rig)/16,(i,m) => writeMatrix(m.elements,0,J,i));
+        k.skin.mesh.material.color.setRGB(tr,tg,tb).multiply(drawing.model.material.color);
+      } else if (k.skin) {
+        k.skin.dispose();
+        k.skin = undefined;
+      }
+      if (!drawing) for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
         writeMatrix(b.matrix, n * 16, J, i);
         b.seeds[n] = c.seed;
@@ -270,13 +287,14 @@ export class AnimalRenderer {
         const feet = k.feet ??= new Float32Array(k.rig.legs.length * 3);
         let next = 0;
         for (const leg of k.rig.legs) {
-          const i = leg.foot >= 0 ? leg.foot : leg.lower, b = k.batches[i], M = b.matrix, offset = (b.n - 1) * 16;
+          const i = leg.foot >= 0 ? leg.foot : leg.lower, M = this.sole.elements;
+          writeMatrix(M,0,J,i);
           const base = k.rig.parts[i].at, x = leg.sole[0] - base[0], y = leg.sole[1] - base[1], z = leg.sole[2] - base[2];
-          for (let j = offset; j < offset+3; j++) feet[next++] = M[j]*x + M[j+4]*y + M[j+8]*z + M[j+12];
+          for (let j = 0; j < 3; j++) feet[next++] = M[j]*x + M[j+4]*y + M[j+8]*z + M[j+12];
         }
       }
     }
-    for (const id of this.actors.keys()) if (this.actors.get(id)!.seen !== this.frame) this.actors.delete(id);
+    for (const [id,k] of this.actors) if (k.seen !== this.frame) { k.skin?.dispose(); this.actors.delete(id); }
     for (const b of this.batches.values()) b.flush(); this.splashes.step(held ? 0 : dt);
   }
 
@@ -428,6 +446,7 @@ export class AnimalRenderer {
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: (high-b.min.y)*s };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null;
+    if (k.skin) return { x:k.x, y:k.skin.bounds.max.y, z:k.z };
     if (k.spine) {
       const i = k.rig.head * 3;
       return { x: k.spine[i], y: k.spine[i + 1] + k.scale * .45, z: k.spine[i + 2] };
@@ -444,7 +463,13 @@ export class AnimalRenderer {
       box.l = Math.min(box.l, q.x); box.r = Math.max(box.r, q.x);
       box.t = Math.min(box.t, q.y); box.b = Math.max(box.b, q.y);
     };
-    if (k.spine) {
+    if (k.skin) {
+      for (const b of k.skin.parts) if (!b.isEmpty()) {
+        for (const x of [b.min.x,b.max.x]) for (const y of [b.min.y,b.max.y]) {
+          add(x,y,b.min.z); add(x,y,b.max.z);
+        }
+      }
+    } else if (k.spine) {
       for (let i = 0; i < k.spine.length; i += 3) add(k.spine[i], k.spine[i + 1], k.spine[i + 2]);
     } else {
       const { min, max } = k.rig.box, s = k.scale, c = Math.cos(k.heading), h = Math.sin(k.heading);
@@ -459,6 +484,15 @@ export class AnimalRenderer {
     let best: { id: number; distance: number } | null = null;
     for (const [id, k] of this.actors) {
       if (k.away) continue;
+      if (k.skin) {
+        if (!ray.intersectsBox(k.skin.bounds)) continue;
+        for (const b of k.skin.parts) {
+          if (b.isEmpty() || !ray.intersectBox(b,this.hit)) continue;
+          const distance = this.hit.distanceTo(ray.origin);
+          if (!best || distance<best.distance) best = {id,distance};
+        }
+        continue;
+      }
       if (k.spine) {
         // A standing cobra's head and a coiled tail both leave the rest box.
         this.joint.radius = Math.max(.09, k.scale * 1.1);
@@ -481,25 +515,34 @@ export class AnimalRenderer {
   }
 
   /** A still model: weight on staggered feet, head turned a little to the +z side, where a three-quarter camera stands. */
-  portraitModel(s: SpeciesId, sex: 'm' | 'f' = 'm', young = false): THREE.Object3D {
-    const id = `${s}|${sex}|${young}`; let g = this.stills.get(id);
+  portraitModel(s: SpeciesId, sex: 'm' | 'f' = 'm', young = false, authored = true): THREE.Object3D {
+    const drawing = authored ? art.animal(s, Infinity) : null;
+    const id = `${s}|${sex}|${young}|${!!drawing}`; let g = this.stills.get(id);
     if (!g) {
       const rig = rigOf(s, sex === 'm', young), c = newCue(0.25, sex === 'm'); c.grown = young ? 0.15 : 1; c.p.nyaw = 0.22; c.p.hyaw = 0.2; c.p.still = 1;
       if (rig.plan.walk !== 'hop' && rig.legs.length) { c.mv = 0.5; c.phase = 0.2; c.speed = rig.legH * 0.8; } rig.spec.sitter?.(c);
       const J = animate(rig, c), scale = (drawnLength(s) / rig.spec.len) * build(rig.spec, c.grown, c.male), parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4();
       setRoot(0, 0, 0, 0, 0, 0, scale);
-      rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
-        part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
-        if (rig.bindings) bendPortrait(part,J,rig.bindings[i]);
-        parts.push(part.applyMatrix4(m)); } });
-      this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
-      if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer
-      g.computeBoundingBox(); g.computeBoundingSphere();
+      if (drawing) {
+        const skin = new ArtSkin(drawing.model);
+        skin.pose(c, 0, (i, m) => writeMatrix(m.elements, 0, J, i));
+        this.stills.set(id, g = skin.still());
+        skin.dispose();
+      } else {
+        rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
+          part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
+          if (rig.bindings) bendPortrait(part,J,rig.bindings[i]);
+          parts.push(part.applyMatrix4(m)); } });
+        this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
+        if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer
+        g.computeBoundingBox(); g.computeBoundingSphere();
+      }
     }
-    const o = new THREE.Group(), mesh = new THREE.Mesh(g, this.portraitMat); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
+    const o = new THREE.Group(), mesh = new THREE.Mesh(g, drawing?.model.material ?? this.portraitMat); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
   }
   dispose(): void {
     for (const b of this.batches.values()) b.drop(); for (const g of this.stills.values()) g.dispose();
+    for (const k of this.actors.values()) k.skin?.dispose();
     this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }
