@@ -208,7 +208,7 @@ with animals that are badly housed. No two look alike: brick and lions, autumn a
 
 **Zoo tours.** Three parks cover every species. Canopy Bird Park opens with 29 birds in 13 habitats and three feeding talks on a 64 × 64 site. The larger parks each occupy 128 × 128 tiles. A tour starts a fresh, running zoo with all research and unlimited funds. Load game opens the same park paused. Atlas Gardens has 128 habitats in four districts. Lakeside Wildlife Park has 53 exhibits arranged around a lake, four feeding talks and a harbor seal show. The regular habitat planner and simulation build the parks in `tools/canopy.ts`, `tools/atlas.ts` and `tools/lakeside.ts`. The field guide reads the same portable saves from `src/content` to place the portraits on its maps.
 
-**Flight.** The 13 species under Flying birds can fly to 17 kinds of perch, including driftwood. The habitat planner reserves a clear lane between facing branches. Each bird claims one landing site. It can cross open water and turns back or descends if the player changes the route. The flight origin, target and clock are part of the save. The model and the simulation use the same branch coordinates after rotation and scaling. Wing speed varies by species. Eagles, falcons and owls can glide between beats. Open Flight in the Park guide to see airborne birds first.
+**Flight.** The 13 species under Flying birds can fly to 17 kinds of perch, including driftwood. The habitat planner reserves a clear lane between facing branches. Each bird claims one landing site. It can cross open water and turns back or descends if the player changes the route. The flight origin, target and clock are part of the save. The model and the simulation use the same branch coordinates after rotation and scaling. Wing speed varies by species. Eagles, falcons and owls can glide between beats. The wildlife camera makes room for the open wings and moves closer after landing. Zooming manually overrides the automatic adjustment. Open Flight in the Park guide to see airborne birds first.
 
 **Park guide.** Shift + M opens a north-up plan with a directory assembled from the current simulation. The search covers names, exhibits, services and attractions. It links to the inspectors and to the wildlife camera. The camera follows a resident in close-up, clears intervening scenery and restores the old framing on exit. The pencil and Name animal share the same rename command with the group form shown by Name on adoption. Names live in the zoo save and appear in searches, postcards and the Named list.
 
@@ -225,30 +225,30 @@ that old saves load. They are not in `PROP_IDS`, so the catalog, advice and bots
 ## Balance targets
 
 Held by `test/balance.test.ts`, `test/rules.test.ts` and `test/letters.test.ts`. `test/words.test.ts` reads every sentence in the source for words we do not use. `BALANCE=1 npm test -- balance` plays every scenario with three kinds of player (`BALANCE=the_pit` just the one); `CURVES=1 npm test -- rules` prints the exposure table.
-- A careful player (test/bots.ts) wins every scenario in 40 to 90 percent of the deadline, sooner in those for beginners, which leave plenty of time. A novice wins the tutorial and the scenarios for beginners. An exploiter who packs small pens with animals wins nothing.
+- A careful player (test/bots.ts) wins every scenario in 38 to 90 percent of the deadline, sooner in those for beginners, which leave plenty of time. A novice wins the tutorial and the scenarios for beginners. An exploiter who packs small pens with animals wins nothing.
 - Freeform with $500,000 is enough for six good exhibits and more in the first half year. After two years a careful zoo of 20 exhibits earns about $45,000 a month over its costs, the price of one elephant.
 - An ordinary animal in the right habitat sits at 75 or better, 85 as a rule, with paths on all four sides and a crowd on them, and at least 12 points better than on a bare lawn (lion, zebra, elephant, giraffe, hippo, camel). Only shy species gain from
   a hedge or a set-back path, and most from a viewing hut (`test/rules.test.ts`).
 - Offers and requests pay a careful zoo at most 5 percent of its income. Everything a zoo with one exhibit is offered in a year comes to less than a zookeeper and a maintenance worker cost.
 - No price beats the fair one by enough to matter, and no trick beats running a decent zoo.
 
-Months the careful player takes against the deadline, on the map's own seed. Another seed moves a result by a month or two.
+The table shows how many months the simulated players took on each map’s default seed with all 192 species in the game. Reproduce the results with `BALANCE=1 npm test -- balance`.
 
 | scenario | level | months | deadline |
 |---|---|---|---|
 | Your First Zoo | Tutorial | 2 (novice 4) | none |
-| Bear Rescue | Beginner | 4 (novice 14) | 20 |
+| Bear Rescue | Beginner | 4 (novice 7) | 20 |
 | Safari Without Fences | Beginner | 9 (novice 9) | 22 |
-| Big Cat Country | Intermediate | 12 | 26 |
-| Snow Zoo | Intermediate | 16 | 34 |
-| Zoo in Debt | Intermediate | 23 | 32 |
-| Ocean Park | Intermediate | 23 | 32 |
-| Into the Rainforest | Intermediate | 23 | 34 |
-| Downtown Zoo | Advanced | 15 | 28 |
+| Big Cat Country | Intermediate | 11 | 26 |
+| Snow Zoo | Intermediate | 17 | 34 |
+| Zoo in Debt | Intermediate | 16 | 32 |
+| Ocean Park | Intermediate | 14 | 32 |
+| Into the Rainforest | Intermediate | 17 | 34 |
+| Downtown Zoo | Advanced | 13 | 28 |
 | Rare Babies | Advanced | 32 | 54 |
-| Shark Cove | Advanced | 16 | 34 |
+| Shark Cove | Advanced | 23 | 34 |
 | Ice Age Zoo | Advanced | 22 | 38 |
-| Dinosaur Park | Expert | 33 | 52 |
+| Dinosaur Park | Expert | 31 | 52 |
 
 ## Buildings, fences and paths
 

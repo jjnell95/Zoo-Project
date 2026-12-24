@@ -43,9 +43,11 @@ Choose from 112 land animals, 40 marine species and 40 prehistoric or recently e
 
 ## Follow a flight
 
+![A toco toucan and a common kingfisher in flight, and a Eurasian eagle-owl perched in a redwood, photographed in Canopy Bird Park](docs/canopy-flight.webp)
+
 1. Choose **Zoo tours → Canopy Bird Park**. Open the **Park guide** under the minimap with **Shift + M**. Select **Flight** for a list of individual birds, with those in the air first. Click a camera and watch a takeoff or landing. To start at the moment of takeoff, open the park through **Load game** and press **Space** to play.
-2. In your own park, choose **Adopt → Land → Flying birds**. All three habitat plans leave space between two branches. For a custom enclosure choose **Trees → Perches**. Leave a clear strip between two trees within eight tiles of each other. Try **Macaw grove** for parrots or a low **Driftwood perch** for snowy owls.
-3. Birds need empty branches and enough room to approach them. A pond can lie under a flight path. Trees, walls and buildings can get in the way. A hungry bird returns to the ground for food. You can name a bird in midair and save it partway through a flight.
+2. In your own park, choose **Adopt → Land → Flying birds**. All three habitat plans leave space between two branches. For a custom enclosure press **J** or choose **Build → Foliage**. Select the **Perches** filter and try planting two trees three to seven tiles apart with a clear strip between them. Try **Macaw grove** for parrots or a low **Driftwood perch** for snowy owls.
+3. Birds need empty branches and enough room to approach them. A pond can lie under a flight path. Trees, walls and buildings can get in the way. A hungry bird returns to the ground for food. The camera widens for flight and moves in after landing. Zoom by hand to keep your chosen distance. You can name a bird in midair and save it partway through a flight.
 
 The flying birds are the scarlet and hyacinth macaws, sulphur-crested cockatoo, rainbow lorikeet, toco toucan, rhinoceros hornbill, laughing kookaburra, common kingfisher, bald eagle, peregrine falcon, western barn owl, snowy owl and Eurasian eagle-owl.
 

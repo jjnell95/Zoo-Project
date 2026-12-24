@@ -242,6 +242,11 @@ async function checkBirds(page, click) {
   await filter.selectOption({ label: 'Flying birds (13)' });
   await page.locator('[data-coach="item-a:barn_owl"]').waitFor();
   await page.keyboard.press('Escape');
+  await page.keyboard.press('j');
+  await filter.selectOption({ label: 'Perches (17)' });
+  await page.locator('[data-coach="item-r:driftwood"]').waitFor();
+  await page.locator('[data-coach="item-r:banyan"]').waitFor();
+  await page.keyboard.press('Escape');
   await page.evaluate(() => {
     const game = window.menagerie;
     for (let n = 0; n < 6; n++) game.sim.step();
@@ -296,5 +301,5 @@ async function checkBirds(page, click) {
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
-  console.log('Bird adoption filter, phone flight guide, in-flight naming, saved landing and new tour passed.');
+  console.log('Bird adoption and perch filters, phone flight guide, in-flight naming, saved landing and new tour passed.');
 }
