@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { field, yard } from './fixture-people.ts';
 import { TERRAIN_IDS } from '../src/content/ids.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
-import { buildChunk, ditches, ditchDepth, MODE, RUSH, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
+import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
 
 function meadow(moat = false): Relief {
   const s = field(),
@@ -142,4 +142,30 @@ test('rushes appear at natural freshwater banks only, and rebuild deterministica
   assert.deepEqual(lake('fresh'), bank);
   r.tank.fill(1);
   assert.equal(lake('fresh').length, 0);
+});
+
+test('reef beds leave channels of open sand and respect fresh water and construction', () => {
+  const r = meadow();
+  const plants = (substrate: 'reef' | 'sand' | 'meadow', water = SALT_TANK) => {
+    r.world.terrain.fill(TERRAIN_IDS.indexOf(substrate));
+    r.tank.fill(water);
+    const g = buildChunk(r,0,0);
+    const roots = [];
+    for (let i = g.hard; i < g.n; i++) {
+      const tag = g.mat[4*i+3];
+      if (g.mat[4*i] === MODE.blade && (tag === EELGRASS || tag === ALGAE)) {
+        roots.push([g.pos[3*i],g.pos[3*i+2],tag]);
+      }
+    }
+    return roots;
+  };
+  const reef = plants('reef'), sand = plants('sand');
+  assert.ok(reef.some(p => p[2] === ALGAE) && reef.some(p => p[2] === EELGRASS));
+  assert.ok(sand.length > 0 && sand.length < reef.length && sand.every(p => p[2] === EELGRASS));
+  assert.ok(new Set(reef.map(([x,z]) => Math.floor(x)+16*Math.floor(z))).size < 220);
+  assert.equal(plants('reef', FRESH_TANK).length, 0);
+  assert.equal(plants('meadow').length, 0);
+  assert.deepEqual(plants('reef'), reef);
+  r.built.fill(12);
+  assert.equal(plants('reef').length, 0);
 });

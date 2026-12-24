@@ -516,7 +516,13 @@ export class Houses {
     this.all.delete(id);
   }
   reseat(sim: Sim): void { for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); this.place(h); this.paint(h); } }
-  shadows(out: Blobs): void { for (const h of this.all.values()) { const s = h.spot, k = BUILDINGS[h.b.def].onPath ? 0.3 : 1; out.add(s.x + 0.07, s.low + (k < 1 ? 0 : 0.002), s.z + 0.04, 0, s.w / 2 * k + 0.13, s.d / 2 * k + 0.13, k < 1 ? 0.35 : -0.42); } }
+  shadows(out: Blobs): void {
+    for (const h of this.all.values()) {
+      const s = h.spot, d = BUILDINGS[h.b.def], small = d.onPath || d.role === 'enrich' || d.role === 'rest';
+      const k = d.onPath ? .24 : d.id === 'salt_lick' || d.id === 'scent_post' ? .25 : small ? .49 : 1;
+      out.add(s.x+.025,s.low+.002,s.z+.016,0,s.w*.5*k+.106,s.d*.5*k+.106,small ? .42 : -.32);
+    }
+  }
   commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {

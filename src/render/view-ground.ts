@@ -12,7 +12,7 @@ import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -395,7 +395,17 @@ else if (vKind.x == 7) g = uTerB[vKind.y] * 0.94 + vec3(0.004, 0.010, 0.012);
 else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor(b.y), 2.0) * 0.5; vec2 e = min(fract(b), 1.0 - fract(b)) * vec2(0.32, 0.16); g = vec3(0.50, 0.46, 0.40) * vTone * (0.9 + 0.2 * hash1(floor(b))) * (1.0 - 0.3 * ln(min(e.x, e.y), 0.006, fw)); }
 bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.2), 0.12);      // land the zoo does not own is a little faded
 { vec2 off = max(max(-gp, gp - uSize), 0.0); g = mix(g, uField, 0.94 * smoothstep(10.0, 40.0, length(off))); }      // far off, everything goes into the haze
-if (inTank > 0.5) g = mix(g * vec3(0.62, 0.92, 0.94), vec3(0.10, 0.46, 0.50) * (0.35 + dot(g, vec3(0.3, 0.6, 0.1)) * 1.5), 0.52);
+if (inTank > .5) {
+  // Broad ribbons of pale rippled sand with darker rocky shelves beneath
+  // the moving light. This part is baked once in the terrain sheet.
+  vec3 eddy = nz(gp*.42).rgb;
+  float ripple = sin(31.*gp.x + 15.*gp.y + eddy.x*11. + nz(gp*2.1).g*1.5);
+  float bank = smoothstep(.29,.74,eddy.y*.64 + eddy.z*.36);
+  float lum = dot(g,vec3(.25,.64,.11));
+  vec3 sand = g*vec3(.86,1.,1.)*(1.+.089*ripple);
+  vec3 bed = mix(vec3(.031,.125,.15), vec3(.22,.49,.45),bank);
+  g = mix(sand,bed*(.5+lum),.57) * mix(vec3(.55,.7,.91),vec3(1.17,1.06,.89),bank);
+}
 float line = 0.0; if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); line = (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw)); }
 if (inTank > 0.5) g = mix(g, vec3(0.024, 0.011, 0.033), line);
 gl_FragColor = vec4(g, inTank > 0.5 ? 1.0 : vKind.x == 7 ? 0.5 : line);
@@ -433,13 +443,21 @@ if (KIND.x == 1 || KIND.x == 4) {
       if (KIND.y==1 || KIND.y==7) c = mix(c,vec3(.53,.374,.123)*TONE,.46);
       if (tag >= 4) c *= mix(vec3(1.), vec3(1.36,1.25,1.01), corner.y);
       float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45);
+    } else if (tag >= ${BED_SHADE}) {
+      vSpray = vec2(-3.,float(tag & 7)*.5);
     } else if (tag >= ${RUSH}) {
-      float t = float(tag - ${RUSH}) * .5;
+      float t = float(tag & 7) * .5;
       float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
       transformed.xz += vec2(.024,.013)*sway;
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
-      c = mix(c,vec3(.81,.84,.85),uSnow*.57);
-      vSpray = vec2(-1.,t);
+      if (tag >= ${EELGRASS}) {
+        c = (tag >= ${ALGAE} ? vec3(.411,.071,.089) : vec3(.048,.247,.102))*TONE*(.74+.45*t);
+        transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
+        vSpray = vec2(-2.,t);
+      } else {
+        c = mix(c,vec3(.81,.84,.85),uSnow*.57);
+        vSpray = vec2(-1.,t);
+      }
     } else {
       ${COVER_VERTEX}
     }
@@ -477,7 +495,7 @@ if (vSpray.x > 0.) {
   paint.rgb *= 1. - .64*vSpray.y*vSpray.y;
 } else if (vSpray.x < -.5) {
   paint.rgb = mix(sheetAt().rgb * .56, paint.rgb, .36 + .64*vSpray.y);
-  if (vSpray.x < -1.5) paint.a = 1.;
+  if (vSpray.x < -1.5) { paint.a = 1.; paint.rgb *= .53 + .47*vSpray.y; }
 }
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
@@ -528,7 +546,7 @@ export class Ground {
       // Only flip the two-sided sprays. A smoothed ridge can point away
       // from the camera even while its front triangles are visible.
       normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
-      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.50,.63,.75) + .63 * caustic(vWorld.xz);\n#endif',
+      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * caustic(vWorld.xz);\n#endif',
     });
     this.cover = new GroundCover(this.group,this.material);
     this.u.uCover.value = this.cover.focus;

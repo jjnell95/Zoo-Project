@@ -155,10 +155,15 @@ const FENCES: Record<BarrierId, Fence> = {
     leaf: C.blueDark,
     run({ k, t, h }, a, b) {
       const x = (a + b) / 2, L = b - a; k.box(L, 0.2, 0.17, C.slabDark, { p: [x, 0.1, 0.03], top: C.slab }); k.box(L, 0.05, 0.176, C.blue, { p: [x, 0.15, 0.03] }); t.sheet([[[a, 0.2, 0.012], [b, 0.2, 0.012], [b, h - 0.12, 0.012], [a, h - 0.12, 0.012]]], '#CDEEF6');
-      k.box(L, 0.12, 0.13, C.blue, { p: [x, h - 0.06, 0.02], top: C.white }); const n = Math.max(1, Math.round(L * 4)); for (const s of [1, -1]) seg(a, b, n).forEach(px => { const w = L / n / 2, q: V2[] = [[-w, -0.03], [-w * 0.5, 0.012], [0, 0.03], [w * 0.5, 0.012], [w, -0.03], [w, -0.052], [-w, -0.052]]; decal(k, q, C.white, { p: [px, h - 0.058, 0.02 + s * 0.067], r: [0, s > 0 ? 0 : Math.PI, 0] }); });
+      // A continuous marine-grade rail reads at park scale. The old strip
+      // of white decals aliased into a flashing line as the camera moved.
+      k.box(L,.112,.126,'#235369',{ p:[x,h-.062,.02], top:'#6899a0' });
+      k.box(L,.032,.146,'#4a8992',{ p:[x,h-.012,.02], top:'#b6d7ce' });
+      k.box(L,.017,.134,'#adc6b4',{ p:[x,h-.086,.02] });
       k.add(rod([a, 0.36, 0.15], [b, 0.36, 0.15], 0.016, 6), C.logLight); for (const px of seg(a, b, Math.max(1, Math.round(L * 2)))) k.add(rod([px, 0.19, 0.1], [px, 0.36, 0.15], 0.01, 4), C.steel);
     },
-    ends({ k, h }) { both((x, f) => { k.box(0.09 * f, h + 0.02 * f, 0.09 * f, C.blueDark, { p: [x, (h + 0.02) / 2, 0], top: C.white }); k.box(0.2 * f, 0.21 * f, 0.2 * f, C.slab, { p: [x, 0.105 * f, 0], top: '#E8E2D5' }); k.box(0.15 * f, 0.122, 0.15 * f, C.blueDark, { p: [x, h - 0.056, 0], top: C.white }); }); },
+    ends({ k, h }) { both((x, f) => { k.box(0.09 * f, h + 0.02 * f, 0.09 * f, C.blueDark, { p: [x, (h + 0.02) / 2, 0], top: C.white }); k.box(0.2 * f, 0.21 * f, 0.2 * f, C.slab, { p: [x, 0.105 * f, 0], top: '#E8E2D5' }); k.box(.158*f,.135,.158*f,'#163c4c',{ p:[x,h-.046,0],top:'#729599' });
+      k.box(.134*f,.026,.134*f,'#96763e',{p:[x,h+.027,0],top:'#e1bd73'}); }); },
   },
   rampart: {
     leaf: C.steelDark, bars: true,

@@ -8,7 +8,7 @@ import { soilType } from '../content/terrain.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noiseAt } from './view-shade.ts';
-import { ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
+import { holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
 
 // Frequency, maximum blade height in tiles, breadth, and flowers.
 type Grass = [frequency: number, height: number, width: number, flower?: number];
@@ -147,18 +147,6 @@ function ribbon(out: Tris, id: number, x:number,y:number,z:number,h:number,w:num
   }
 }
 
-/** A small contact shadow ties each clump to the bottom. The shader
- * samples the actual painted substrate beneath it. */
-function holdfast(out: Tris,id:number,x:number,y:number,z:number,r:number) {
-  const radius = Math.min(.083,.016+.58*r);
-  y+=.002;
-  for(let k=0;k<7;k++){
-    const a=k*TAU/7,b=(k+1)*TAU/7;
-    out.tri(x,y,z,x+radius*Math.cos(b),y,z+radius*Math.sin(b)*.83,
-      x+radius*Math.cos(a),y,z+radius*Math.sin(a)*.83,MODE.blade,id,128,128,128,ROOT_SHADE+2,ROOT_SHADE,ROOT_SHADE);
-  }
-}
-
 // Short ribbons of eelgrass and tufts of branching red algae. Very fine
 // shoots grow on sand, with thicker and taller colonies on the rocky shelf.
 // Leave broad glades of sand between patches, including in big tanks.
@@ -179,7 +167,7 @@ function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
     const length = (rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
     const wide = red?.0078:tag===EEL?.0032:.005;
     const floor=groundY(r.world,px,pz);
-    holdfast(out,id,px,floor,pz,length);
+    holdfast(out,id,px,floor,pz,Math.min(.083,.016+.58*length),ROOT_SHADE);
     const tone = 83+Math.floor(hash2(u,v,1228)*49);
     for(let k=0;k<(red?9:6);k++){
       const dir=a+k*2.4;

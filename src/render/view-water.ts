@@ -119,15 +119,30 @@ void main(){
     float gl = nz0(r + vec2(uTime * 0.13, sin(uTime * 0.3) * 0.2)).z * 0.6 + nz0(r * 2.1 - vec2(uTime * 0.17, 0.0)).y * 0.4 - 0.69, gf = max(fwidth(gl), 0.004);
     // At portrait distances trade hard glints for a broad reflection.
     float nearView = 1. - smoothstep(.004,.017,fwidth(p.x));
-    white = smoothstep(-sf-.058, sf+.092, swell) * .045 + smoothstep(-gf-.02, gf+.048, gl) * .14;
-    white *= 1. - nearView * .82;
-    white = max(white, (1.0 - smoothstep(0.045, 0.045 + fwidth(vFace.y) * 1.5, vFace.y)) * 0.55);
+    // Sky streaks follow the two crossing wave trains, with a bright
+    // meniscus just inside the rail. Filter high frequencies on zoom out.
+    float wave = gl*7.5 + r.x*5.1 + r.y*14. + 5.3*swell + uTime*.7;
+    float a = sin(wave), b = sin(r.y*36. - 2.2*r.x + gl*13. - uTime*1.26);
+    float fine = 1.-smoothstep(.009,.038,fwidth(p.x));
+    float broken = smoothstep(.31,.96,a + b*.42) * smoothstep(-.08,.22,gl);
+    float ribbon = smoothstep(.76,1.,a) * smoothstep(.5,.98,b);
+    float border = 1.-smoothstep(.04,.34,vFace.y);
+    white = (.05*smoothstep(-sf-.15,sf+.075,swell) + .105*smoothstep(-gf-.02,gf+.067,gl)
+           + fine*(.265*broken+.19*ribbon))*(1.-.39*nearView);
+    white = max(white,.41*(1.-smoothstep(.012,.048+fwidth(vFace.y),vFace.y)));
+    through *= mix(vec3(1.),vec3(.72,.82,.86),border);
+    through *= vec3(.95,1.015,1.012)+vec3(.07,.06,.05)*swell;
+    glow += (.024+.036*swell)*(1.-uDirt);
   } else {
     float lit = clamp(dot(normalize(vN.xz + 1e-5), uLamp), -1.0, 1.0), y = vFace.y;             // y: 0 at the surface, 1 on the floor
     through *= mix(vec3(1.05), vec3(0.72, 0.86, 0.92), y) * mix(0.92, 1.04, lit * 0.5 + 0.5);
     float along = dot(vWorld.xz, vec2(vN.z, -vN.x)), shaft = nz0(vec2(along * 1.1 + y * 0.8 + uTime * 0.05, 3.0)).x;
-    white = 0.10 * smoothstep(0.55, 0.62, shaft) * (1.0 - y) * (1.0 - uDirt);
-    white = max(white, (1.0 - smoothstep(0.014, 0.014 + fwidth(y), y)) * 0.7);
+    float sweep = fract(along*.33 + y*.48 + .015*shaft);
+    float pane = smoothstep(.25,.28,sweep)*(1.-smoothstep(.36,.42,sweep))
+               + .66*smoothstep(.17,.183,sweep)*(1.-smoothstep(.196,.21,sweep));
+    white = (.074*smoothstep(.51,.71,shaft) + .087*pane) * (1.0 - .73*y) * (1.0 - uDirt);
+    through *= mix(vec3(1.),vec3(.81,.91,.96),smoothstep(.76,1.,y));
+    white = max(white,.45*(1.-smoothstep(.008,.018+fwidth(y),y)));
   }
   gl_FragColor = vec4(mix(through, vec3(0.86, 0.95, 0.94) * mix(1.0, 0.8, uDirt), white), mix(glow, 0.72, white));
 }
@@ -140,7 +155,7 @@ precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace;
 ${IN_FRONT}
 void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
-const CLEAR = { salt: raw(0.70, 0.87, 0.95), fresh: raw(0.74, 0.90, 0.88) }, MURK = raw(0.41, 0.44, 0.2);
+const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 
 type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
 export interface Tank { key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }

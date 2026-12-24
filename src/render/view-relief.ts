@@ -3,7 +3,7 @@
 import type { World } from '../core/types.ts';
 import { LEVEL_H } from '../core/types.ts';
 import { TERRAIN_IDS, BARRIER_IDS } from '../content/ids.ts';
-import { TERRAIN } from '../content/terrain.ts';
+import { soilType, TERRAIN } from '../content/terrain.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY, hEdge, vEdge, edgeTiles, edgeInfo } from '../core/grid.ts';
 import { noiseAt, warp } from './view-shade.ts';
@@ -197,6 +197,53 @@ function chipStone(out: Tris, id: number, px: number, py: number, pz: number, a:
 // Stands of rushes on open freshwater banks. Use a dedicated range of the
 // blade tags so these stay rooted when the travelling fine-grass patch moves.
 export const RUSH = 104;
+export const EELGRASS = 112, ALGAE = 120, BED_SHADE = 128;
+/** A small contact shadow ties each clump to the bottom. The shader
+ * samples the actual painted substrate beneath it. */
+export function holdfast(out: Tris, id: number, x: number, y: number, z: number, radius: number, tag: number) {
+  const TAU = Math.PI * 2;
+  y+=.002;
+  for(let k=0;k<7;k++){
+    const a=k*TAU/7,b=(k+1)*TAU/7;
+    out.tri(x,y,z,x+radius*Math.cos(b),y,z+radius*Math.sin(b)*.83,
+      x+radius*Math.cos(a),y,z+radius*Math.sin(a)*.83,MODE.blade,id,128,128,128,tag+2,tag,tag);
+  }
+}
+
+
+function sedge(out: Tris, reed: number, px: number, py: number, pz: number, u: number, v: number, angle: number, scale: number, tall: number, tag: number) {
+  for (let i=0;i<(tag === RUSH ? 10 : 8);i++) {
+    const a=angle+2.4*i, dx=Math.cos(a), dz=Math.sin(a), width=(tag === RUSH ? .012 : .016+.012*hash2(u,v+i,162))*scale;
+    const h=tall*(.36+.67*hash2(u+i,v,303)), run=tall*(.1+.49*hash2(u,v+i,304));
+    const foot = tag === RUSH ? .019 : .009;
+    const sx=px+dx*foot, sz=pz+dz*foot, mx=sx+dx*run*.28, mz=sz+dz*run*.28;
+    const base=py-.038, mid=py+h*.6, tip=py+h, wx=dz*width, wz=-dx*width;
+    const fx=wx*.43, fz=wz*.43;
+    const c=83+Math.floor(hash2(u,v+i,317)*54);
+    out.tri(sx-fx,base,sz-fz, sx+fx,base,sz+fz, mx-wx,mid,mz-wz, MODE.blade,reed,33,33,c,tag,tag,tag+1);
+    out.tri(sx+fx,base,sz+fz, mx+wx,mid,mz+wz, mx-wx,mid,mz-wz, MODE.blade,reed,33,c,c,tag,tag+1,tag+1);
+    out.tri(mx-wx,mid,mz-wz, mx+wx,mid,mz+wz, sx+dx*run,tip,sz+dz*run, MODE.blade,reed,c,c,c+44,tag+1,tag+1,tag+2);
+  }
+}
+
+// Larger sea grasses bridge the scale between a reef tank seen from the
+// paths and the individual strands that resolve in the wildlife camera.
+function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
+  const habitat = soilType(TERRAIN_IDS[id]);
+  const rock = habitat === 'reef';
+  if (!rock && habitat !== 'sand' && !WATER_ID[id]) return;
+  for (let i=0;i<6;i++) {
+    const u=x*3+i%3, v=z*2+Math.floor(i/3);
+    const px=(u+.05+.9*hash2(u,v,188))/3, pz=(v+.03+.94*hash2(u,v,189))/2;
+    const drift = noiseAt(px*.78+11,pz*.78+8,2);
+    if (drift + hash2(u,v,124)*.29 < (rock ? .69 : .89)) continue;
+    const scale = (.47+.93*hash2(u,v,219))*(rock ? 1.12 : .89);
+    const tag = rock && noiseAt(px*.97,pz*.97,0) > .5 ? ALGAE : EELGRASS;
+    const y = groundY(r.world,px,pz);
+    holdfast(out,id,px,y,pz,.129*scale,BED_SHADE);
+    sedge(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag);
+  }
+}
 function fringes(r: Relief, x: number, y: number, out: Tris) {
   const w = r.world;
   let green = false, bank = false;
@@ -228,16 +275,7 @@ function fringes(r: Relief, x: number, y: number, out: Tris) {
     }
     if (!green || hash2(u,v,321) > 1.12 - field*1.32) continue;
     const tall = .14+.23*scale;
-    for (let i=0;i<10;i++) {
-      const a=angle+2.4*i, dx=Math.cos(a), dz=Math.sin(a), width=.012*scale;
-      const h=tall*(.36+.67*hash2(u+i,v,303)), run=tall*(.1+.49*hash2(u,v+i,304));
-      const sx=px+dx*.019, sz=pz+dz*.019, mx=sx+dx*run*.28, mz=sz+dz*run*.28;
-      const base=py-.038, mid=py+h*.6, tip=py+h, wx=dz*width, wz=-dx*width;
-      const c=83+Math.floor(hash2(u,v+i,317)*54);
-      out.tri(sx-wx,base,sz-wz, sx+wx,base,sz+wz, mx-wx,mid,mz-wz, MODE.blade,reed,33,33,c,RUSH,RUSH,RUSH+1);
-      out.tri(sx+wx,base,sz+wz, mx+wx,mid,mz+wz, mx-wx,mid,mz-wz, MODE.blade,reed,33,c,c,RUSH,RUSH+1,RUSH+1);
-      out.tri(mx-wx,mid,mz-wz, mx+wx,mid,mz+wz, sx+dx*run,tip,sz+dz*run, MODE.blade,reed,c,c,c+44,RUSH+1,RUSH+1,RUSH+2);
-    }
+    sedge(out, reed, px, py, pz, u, v, angle, scale, tall, RUSH);
   }
 }
 
@@ -291,6 +329,7 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   out.hard = out.n;
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
     const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile]; if (w.path[tile] || r.built[tile]) continue;
+    if (r.tank[tile] === SALT_TANK) rockPool(r,x,y,id,out);
     if (me.wet && !me.d.length && !r.tank[tile]) fringes(r,x,y,out);
     // Tufts and stones, scattered by hash so they never move between rebuilds.
     const tuft = tuftOf[id], chip = chipOf[id], place = (seed: number): [number, number, number] | null => {
