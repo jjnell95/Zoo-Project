@@ -18,8 +18,8 @@ import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
 vec4 ripples(vec2 p){
-  vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16); float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z;
-  return vec4(w1 * 0.5 + w2 * 0.32 + w3 * 0.18, nz0(r1 + vec2(0.35, 0.0)).x - w1 + (nz0(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nz0(r1 + vec2(0.0, 0.35)).x - w1 + (nz0(r2 + vec2(9.0, 9.3)).y - w2) * 0.8, w3 * 0.55 + w2 * 0.45);
+  vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16); float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z;
+  return vec4(w1 * 0.5 + w2 * 0.32 + w3 * 0.18, nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8, w3 * 0.62 + w2 * 0.38);
 }
 `;
 /** Reads the tile texture and decides, per pixel, which ground is showing. Shared with the pond surface. */
@@ -381,7 +381,7 @@ vec2 gp = vWorld.xz; float fw = max(length(vec2(fwidth(gp.x), fwidth(gp.y))) * 0
 ivec2 gt = ivec2(clamp(floor(gp + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
 float inTank = 0.0; vec3 g;
 if (vKind.x == 0) {
-  bool tankFloor = (flags & 2) != 0; Cell c = cellAt(warp(gp), tankFloor);
+  bool tankFloor = (flags & 2) != 0; Cell c = cellAt(warp(gp), tankFloor); c.wet = fray(c.wet, gp);
   vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); int id = c.a, id2 = c.b;
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
@@ -532,7 +532,7 @@ if (vSpray.x > 0.) {
   if (vSpray.x < -1.5) { paint.a = 1.; paint.rgb *= .53 + .47*vSpray.y; }
 }
 #ifdef SEA
-  if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
+  if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0, 0.99, 0.95), smoothstep(0.71, 0.89, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.45), near); }
 #endif
 // An overlay moves by the second, so it is laid over the paint and never kept in it. Lines of the grid go on top: the sheet says how dark in its alpha.
 if (uOverOn > 0.0 && vOwn.a < 0.5 && (int(texelFetch(uTiles, ivec2(clamp(floor(vWorld.xz + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0) {

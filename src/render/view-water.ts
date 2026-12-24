@@ -15,11 +15,13 @@ import { nearWater, WATER_DROP } from './view-relief.ts';
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
 
 const POND = /* glsl */`
-vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q, false);
+vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q, false); c.wet = fray(c.wet, p);
 float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth(c.wet), 0.004), D = c.shore;
 // Two sheets of ripples sliding over one another. What matters is how they lean, for that is what catches the sun.
-vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16);
-float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nz0(r1 + vec2(0.35, 0.0)).x - w1 + (nz0(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nz0(r1 + vec2(0.0, 0.35)).x - w1 + (nz0(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
+// The fine chop lies in streaks across the line of sight, as wind rows do seen from a height. All of it is read eased, so no ripple has a corner.
+vec2 across = normalize(dFdx(p) + vec2(1e-6, 0.0));
+vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = vec2(dot(p, across) * 3.3, dot(p, vec2(-across.y, across.x)) * 8.6) + vec2(-uTime * 0.2, uTime * 0.16);
+float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
 int id = isWater(c.a) ? c.a : isWater(c.b) ? c.b : ${TERRAIN_IDS.indexOf('fresh')};
 float blendBank = (isWater(c.b) ? 0.5 : 0.) * (1.-smoothstep(0.,.49,c.m));
 vec3 base = mix(uTerA[id],uTerA[c.b],blendBank), deep = mix(uTerB[id],uTerB[c.b],blendBank);
@@ -36,7 +38,8 @@ col *= 1.0 + (swell - 0.5) * 0.42; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lea
 float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
 float reach = c.wet - 0.56 - (swell - 0.5) * 0.16, foam = (1.0 - smoothstep(0.0, 0.09 + wf, reach)) * (0.55 + 0.45 * smoothstep(0.4, 0.6, w3)), lap = (1.0 - smoothstep(0.0, 0.02 + wf, abs(reach - 0.14 - 0.03 * sin(uTime * 0.8 + p.x)))) * 0.5 * smoothstep(0.45, 0.6, w2);
 col = mix(col, vec3(0.97, 1.0, 1.0), max(foam*.18, lap*.37*(1.0 - smoothstep(1.3, 1.6, D))));
-float spark = smoothstep(0.70, 0.78, w3 * 0.55 + w2 * 0.45) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
+// The sun on the water: short soft dashes, a few together where a swell leans to the light.
+float spark = smoothstep(0.71, 0.89, w3 * 0.62 + w2 * 0.38) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
 // each frequency before it can shimmer across a distant pond.
 float macro = 1. - smoothstep(.004,.031,fw);
 if (macro > .001) {
@@ -56,7 +59,7 @@ if (macro > .001) {
   col = mix(col,water,macro);
   spark *= mix(1.,smoothstep(.57,.96,ripples),macro);
 }
-col = mix(col,vec3(1.),spark * (.85-.42*macro) * near);
+col = mix(col,vec3(1.,.99,.95),spark * (.6-.17*macro) * near);
 float opacity = mix(0.58, 0.91, smoothstep(0.0, 0.8, depth));
 float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);

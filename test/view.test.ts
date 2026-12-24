@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import type { World, Sim, Animal } from '../src/core/types.ts'; import { edgeCount, groundY, hEdge, vEdge, edgeInfo } from '../src/core/grid.ts'; import { BARRIER_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
 import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, soilY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from '../src/render/view-pick.ts'; import { MAX_SPAN, MIN_SPAN, Rig } from '../src/render/view-camera.ts';
-import { noiseAt, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { Sun } from '../src/render/view-light.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
+import { noiseAt, smoothNoiseAt, warp, fray, SHORE_REACH, GLSL_NOISE, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { Sun } from '../src/render/view-light.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, FRESH = TERRAIN_IDS.indexOf('fresh');
 const land = (w = 20, h = 18): World => ({ w, h, heights: new Uint8Array((w + 1) * (h + 1)).fill(2), terrain: new Uint8Array(w * h), path: new Uint8Array(w * h), barrier: new Uint8Array(edgeCount(w, h)), barrierCond: new Uint8Array(edgeCount(w, h)).fill(100), litter: new Uint8Array(w * h), owned: new Uint8Array(w * h).fill(1) });
@@ -69,7 +69,7 @@ test('a pond beside a rise is lit like the land round it: one light at every poi
   for (const [k, v] of at) assert.equal(v.size, 1, `one light at ${k}`);
   const lean = (x: number, z: number) => Number([...at.get(`${x},${z}`)!][0].split(',')[0]);
   assert.equal(lean(8, 5), lean(8, 12), 'a finely cut tile and a fan agree on the same slope'); assert.ok(lean(8, 5) < -20); assert.equal(lean(13, 12), 0);
-  for (let z = 3.25; z < 7; z += 0.25) { const a = waterness(r, 8.75, z), b = waterness(r, 8.5, z), c = waterness(r, 9, z); if (a > 0.3 && a < 0.9 && b < a - 0.1 && c > a + 0.1) { banks++; assert.ok(lean(8.75, z) > 0, `the west bank at ${z} leans east, down to the water`); } }
+  for (let z = 3; z <= 7; z += 0.25) for (let x = 9; x <= 12; x += 0.25) { const a = waterness(r, x, z), fall = waterness(r, x + 0.25, z) - waterness(r, x - 0.25, z); if (a > 0.3 && a < 0.9 && Math.abs(fall) > 0.25) { banks++; assert.ok(lean(x, z) * fall > 0, `the bank at ${x},${z} leans down to the water`); } }
   assert.ok(banks > 3);
 });
 test('belly contact follows the rendered triangles, from a dry ridge to a pond bed', () => {
@@ -93,7 +93,22 @@ test('seasons cross-fade and always add up', () => { for (let m = 0; m < 12; m +
 test('snow falls only where it should', () => { assert.ok(snowCover(0.5, 'continental') > snowCover(0.5, 'temperate')); assert.equal(snowCover(6, 'continental'), 0); assert.equal(snowCover(0.5, 'tropical'), 0); assert.ok(Math.abs(snowCover(11.9, 'temperate') - snowCover(0.01, 'temperate')) < 0.1); });
 test('plants turn with the month and the climate', () => { assert.equal(plantSeason(9, 'temperate', 0), 'autumn'); assert.equal(plantSeason(0.5, 'tropical', 0), 'summer'); assert.notEqual(plantSeason(0.5, 'arid', 0), 'winter'); assert.equal(plantSeason(11.8, 'temperate', 0.4), 'winter'); });
 test('packed state keeps condition and opacity apart', () => { for (const c of [0, 35, 60, 100]) for (const o of [0, 0.22, 0.5, 1]) { const v = Math.fround(packState(c, o)); assert.equal(Math.floor(v), Math.round(c / 10)); assert.ok(Math.abs((v % 1) / 0.99 - o) < 0.02); } });
-test('noise repeats and stays in range', () => { for (let i = 0; i < 50; i++) { const v = noiseAt(i * 0.77 - 9, i * 1.3, i % 4); assert.ok(v >= 0 && v <= 1); assert.ok(Math.abs(v - noiseAt(i * 0.77 - 9 + 64, i * 1.3 - 64, i % 4)) < 1e-9); } });
+test('noise repeats and stays in range', () => { for (const f of [noiseAt, smoothNoiseAt]) for (let i = 0; i < 50; i++) { const v = f(i * 0.77 - 9, i * 1.3, i % 4); assert.ok(v >= 0 && v <= 1); assert.ok(Math.abs(v - f(i * 0.77 - 9 + 64, i * 1.3 - 64, i % 4)) < 1e-9); assert.equal(f(i - 9, i * 3, i % 4), noiseAt(i - 9, i * 3, i % 4)); } });
+test('the wobble of a shoreline bends without a kink, never folds the land, and never carries the middle of a tile across a straight bank', () => {
+  assert.ok(SHORE_REACH > 0.4 && SHORE_REACH < 0.495); let far = 0, turn = 0, tight = 9;
+  for (let i = 0; i < 6000; i++) {
+    const x = (i * 0.618) % 61 - 7, y = (i * 0.377) % 53 - 5, [u, v] = warp(x, y), e = 1e-4, a = warp(x - e, y), b = warp(x + e, y), c = warp(x, y + e); far = Math.max(far, Math.abs(u - x), Math.abs(v - y));
+    turn = Math.max(turn, Math.abs(a[0] + b[0] - 2 * u), Math.abs(a[1] + b[1] - 2 * v));          // a kink in the noise would show as a step in the slope
+    tight = Math.min(tight, ((b[0] - u) * (c[1] - v) - (c[0] - u) * (b[1] - v)) / (e * e));          // below zero the land would be drawn inside out there
+    for (const wet of [0, 0.2, 0.5, 0.8, 1]) { const f = fray(wet, x, y); assert.ok(Math.abs(f - wet) <= 0.0901 && (wet % 1 ? f > 0 && f < 1 && fray(wet + 0.01, x, y) > f : f === wet)); }
+  }
+  assert.ok(far < SHORE_REACH - 0.08 && far > 0.3, `moves by up to ${far}`); assert.ok(turn < 1e-5, `bends by ${turn}`); assert.ok(tight > 0.05, `squeezed to ${tight}`);
+  const w = land(60, 50), r = relief(w), wet: number[] = []; for (let i = 0; i < w.w * w.h; i++) if ((i * 7919) % 13 < 3) { w.terrain[i] = FRESH; wet.push(i); }
+  for (const i of wet) assert.ok(waterness(r, i % w.w + 0.5, ((i / w.w) | 0) + 0.5) > 0.3, `tile ${i}`);
+  w.terrain.fill(0); for (let i = 0; i < w.w * w.h; i++) if (i % w.w >= 30) w.terrain[i] = FRESH; for (let y = 0; y < w.h; y++) assert.ok(waterness(r, 30.5, y + 0.5) > 0.5 && waterness(r, 29.5, y + 0.5) < 0.5 && waterness(r, 28.9, y + 0.5) === 0 && waterness(r, 31.1, y + 0.5) === 1, `row ${y}`);
+  // The shader is written from the same tables: every number of the wobble appears in it.
+  for (const n of ['0.43', '0.54', '1.37', '0.24', '3.7', '0.72']) assert.ok(GLSL_NOISE.includes(n), n); assert.ok(GLSL_NOISE.includes('vec4 nzs(') && GLSL_NOISE.includes('float fray('));
+});
 
 test('animals keep back from a ditch and are otherwise left alone', () => {
   const { w, r } = yard(), [dx, dy] = stepBack(r, 4.1, 6.5); assert.ok(4.1 + dx >= 4.55 && dy === 0); assert.deepEqual(stepBack(r, 7.5, 6.5), [0, 0]); assert.deepEqual(stepBack(r, 3.9, 6.5), [0, 0]); assert.deepEqual(stepBack(r, -4, 99), [0, 0]);

@@ -6,7 +6,7 @@ import { TERRAIN_IDS, BARRIER_IDS } from '../content/ids.ts';
 import { soilType, TERRAIN } from '../content/terrain.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY, hEdge, vEdge, edgeTiles, edgeInfo } from '../core/grid.ts';
-import { noiseAt, warp } from './view-shade.ts';
+import { noiseAt, warp, fray } from './view-shade.ts';
 
 export const CHUNK = 16;
 export const WATER_DROP = 0.1;      // pond surface below the bank
@@ -35,7 +35,7 @@ export function nearWater(r: Relief, x: number, y: number): boolean {
 /** 0 on dry land, 1 in the middle of water, 0.5 exactly on the drawn shoreline. The shader computes the same field. */
 export function waterness(r: Relief, x: number, y: number): number {
   const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
-  return (pond(r, ix, iy) * (1 - u) + pond(r, ix + 1, iy) * u) * (1 - v) + (pond(r, ix, iy + 1) * (1 - u) + pond(r, ix + 1, iy + 1) * u) * v;
+  return fray((pond(r, ix, iy) * (1 - u) + pond(r, ix + 1, iy) * u) * (1 - v) + (pond(r, ix, iy + 1) * (1 - u) + pond(r, ix + 1, iy + 1) * u) * v, x, y);
 }
 const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.245) / 0.74)); return WATER_BED * t * t * (3 - 2 * t); };
 
