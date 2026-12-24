@@ -17,6 +17,7 @@ import { comments } from './comments.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
+import { ACT_ON } from '../sim/guest-memory.ts';
 
 function since(now: number, tick?: number) {
   if (tick == null) return 'No record yet';
@@ -76,7 +77,7 @@ export class Inspector {
     const trouble = () => A().escaped ? `${A().name} got out!${wanted() ? '' : ' Help is on the way.'}` : A().sick ? `${A().name} is sick: ${lower(A().sick!)}.${wanted() ? '' : ' A veterinarian will come.'}` : `${A().name} is very hungry!`;
     const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), trouble), b.swap(h('div'), wanted, () => { const role = wanted(); return role ? btn(`Hire a ${lower(ROLE[role].name)}`, () => app.dock('staff', `h:${role}`), { icon: 'person' }) : A().escaped ? btn('Pick up', () => app.tools.lift(me), { icon: 'hand' }) : null; })), () => A().escaped || !!A().sick || A().hunger < HUNGRY);
     const tips = () => adviceFor(sim, A()), first = () => tips()[0]?.text ?? (A().happiness >= 70 ? `${A().name} is happy here.` : '');
-    const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Hunger', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first),
+    const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Fed', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first),
       h('div', { class: 'facts2' }, row(bb, 'Age', () => `${age()}${api.isAdult(sim, A()) ? '' : `, a ${youngWord(a.species)}`}`), row(bb, 'Right now', () => actWord(A().act, a.species, A().plan === 'perch')), h('div', { class: 'kv' }, h('span', null, 'Lives in'), bb.swap(h('b'), () => home()?.name ?? '', () => home() ? refLink(app, () => ({ type: 'exhibit', id: A().exhibit }), home()!.name) : 'No exhibit')),
         row(bb, 'Last meal', () => A().act === 'eat' ? 'Eating now' : since(sim.state.tick, A().ateAt)),
         row(bb, 'Last sleep', () => A().act === 'sleep' ? 'Asleep' : since(sim.state.tick, A().sleptAt)),
@@ -173,7 +174,7 @@ export class Inspector {
     };
     const kinds = (k: GuestGroup['members'][number]['kind']) => g.members.filter(m => m.kind === k).length, who = [kinds('adult') && plural(kinds('adult'), 'adult'), kinds('child') && plural(kinds('child'), 'child', 'children'), kinds('senior') && plural(kinds('senior'), 'grandparent')].filter((s): s is string => !!s);
     const status = (bb: Binds) => [h('div', { class: 'bub-line' }, bb.swap(h('span'), () => String(faceFor(G().mood)), () => face(faceFor(G().mood))), bb.attr(bb.text(h('p', { class: 'bub' }), () => G().thought || 'What a nice day at the zoo.'), 'class', () => `bub b${G().thoughtTone}`)),
-      h('div', { class: 'meters' }, meter(bb, 'Happiness', () => G().mood), meter(bb, 'Hunger', () => G().hunger), meter(bb, 'Thirst', () => G().thirst), meter(bb, 'Restroom', () => G().bladder), meter(bb, 'Energy', () => G().energy)),
+      h('div', { class: 'meters' }, meter(bb, 'Happiness', () => G().mood), meter(bb, 'Fed', () => G().hunger), meter(bb, 'Refreshed', () => G().thirst), meter(bb, 'Restroom', () => G().bladder, { word: () => G().bladder < ACT_ON.bladder ? 'Now' : G().bladder < 70 ? 'Soon' : 'No need' }), meter(bb, 'Energy', () => G().energy)),
       h('div', { class: 'facts2' }, row(bb, 'Right now', activity),
         row(bb, 'Arrived', () => dayDate(sim.state, G().arrived, true)),
         row(bb, 'Time in zoo', () => plural(Math.floor(Math.max(0, sim.state.tick - G().arrived) / TICKS_PER_DAY) + 1, 'day')),
