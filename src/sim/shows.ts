@@ -15,7 +15,7 @@ declare module '../core/types.ts' {
   interface Building { toldShow?: number }          // tick of the last word about a show that was called off
 }
 /** Who performs. Kept as words, so a species can be listed before it is in the catalog. */
-const STARS = new Set<string>(['dolphin', 'orca', 'sea_lion', 'beluga']);
+const STARS = new Set<string>(['pacific_dolphin', 'harbor_seal', 'dolphin', 'orca', 'sea_lion', 'beluga']);
 export const REACH = 8;                             // tiles from the stadium to the nearest water of its tank
 export const LENGTH = 90;                           // ticks a show runs
 const EVERY = 10 * TICKS_PER_DAY, GATHER = 110, LATE = 30, AGAIN = 2 * TICKS_PER_DAY;   // from the start of one to the next, doors open before it, latecomers let in, and before trying again

@@ -26,6 +26,11 @@ const { NAME, logo, columns, sheets, SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS, S
 const embed = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64');
 const font = file => embed('node_modules/' + file, 'font/woff2');
 const pages = [];
+const count = group => Object.values(SPECIES).filter(a => a.group === group).length;
+const marine = 5 + Math.ceil(count('land') / 7);
+const prehistoric = marine + Math.ceil(count('marine') / 7);
+const fossil = prehistoric + Math.ceil(count('prehistoric') / 6);
+const perPage = 18, parkMap = fossil + Math.ceil(DIGS.length / perPage);
 const sprite = (type, id, size) => {
   const i = sheets[type].ids.indexOf(id);
   if (i === -1) throw new Error('Missing illustration ' + id);
@@ -37,13 +42,13 @@ const sheet = (theme, label, title, intro, body) => {
   pages.push(`<section id="p${n}" class="${theme}">
     <header><b>${NAME}</b> <span>Field guide</span> <strong>${label}</strong></header>
     <h1>${title}</h1><p class="intro">${intro}</p>${body}
-    <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p13">Ocean</a><a href="#p16">Dinosaurs</a><a href="#p20">Fossil sites</a><a href="#p21">Park map</a><b>${two(n)}</b></footer>
+    <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Park map</a><b>${two(n)}</b></footer>
   </section>`);
 };
-const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[13,'Marine life'],[16,'Prehistoric life'],[20,'Fossil sites'],[21,'Park map']];
+const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[fossil,'Fossil sites'],[parkMap,'Park map']];
 pages.push(`<section class="cover" id="p1">
   ${logo(NAME)}
-  <div class="guide"><h1>Field guide</h1><p>100 species and their habitats</p></div>
+  <div class="guide"><h1>Field guide</h1><p>${Object.keys(SPECIES).length} species and their habitats</p></div>
   <nav>${contents.map(([n, t]) => `<a href="#p${n}"><b>${two(n)}</b>${t}</a>`).join('')}</nav>
 </section>`);
 
@@ -53,7 +58,7 @@ sheet('land', 'Getting started', 'Build your first exhibit',
   <div class="how">
     <div><h2>1 &nbsp; Pick an animal</h2><p>Open Adopt and pick a species. Choose Build habitat. A Box uses less fencing, Natural has room for young animals, and Reserve leaves extra space.</p></div>
     <div><h2>2 &nbsp; Shape the exhibit</h2><p>Turn with R or shuffle with F. Place the outline on open land. On a touch screen, tap to preview and confirm with Build. Undo takes the whole plan back.</p></div>
-    <div><h2>3 &nbsp; Move them in</h2><p>Select Pair or Group when available, then click inside. Check the green face and the animal’s advice. Hire a zookeeper. For tanks, keep the filter on and hire a marine specialist.</p></div>
+    <div><h2>3 &nbsp; Move them in</h2><p>Pick a pair or group. Check Name on adoption to give each animal a name. Click inside the fence. Hire a zookeeper or, for a tank, a marine specialist.</p></div>
     <div><h2>4 &nbsp; Open a path</h2><p>Connect the entrance to the fence. Face the doors of shops toward the path. Add a restroom and trash cans, then hire a maintenance worker to make the rounds.</p></div>
   </div><aside><b>Camera</b> &nbsp; Drag to move &nbsp; · &nbsp; Wheel to zoom &nbsp; · &nbsp; Q and E to turn &nbsp; · &nbsp; P for a postcard</aside>`);
 
@@ -61,10 +66,10 @@ const stops = [
   ['wildlife_express', 'Take a ride', 'Leave a large square for the Wildlife Express. The little train comes with a circular track. A carousel or Turtle twirl fits a smaller corner.'],
   ['show_stadium', 'Put on a show', 'Place a show stadium beside a tank with dolphins and a path at the front. Watch the seats fill, then look for the first leap.'],
   ['tree_house', 'Make a lookout', 'Try a viewing hut or a treehouse where a path passes an exhibit. Leave a quiet side with cover so shy animals can retreat.'],
-  ['touch_pool', 'Try a discovery stop', 'Add a tide pool, junior fossil dig, petting zoo or butterfly garden along the way. Mix indoor and outdoor stops around the park.'],
+  ['encounter', 'Host a feeding talk', 'Connect the station to a view of the animals within five path tiles. Hire a tour guide. Select the station to set the interval, then check the calendar for the next talk.'],
   ['rainforest_cafe', 'Plan a lunch stop', 'Put a cafe on a busy path. Offer lemonade, pizza or pretzels on the far side of a long walk. Give people a table and a bin nearby.'],
   ['family_room', 'Give families a break', 'Space restrooms, seats and drinking fountains around the park. Look in Guests for hungry, thirsty or tired groups and jump to the right service.'],
-  ['photo_booth', 'Send a souvenir home', 'Try a photo booth by the plaza or a fossil shop near the dinosaurs. Select the building to see its takings and adjust the price.'],
+  ['sponsor', 'Find animal sponsors', 'Place the sponsorship booth near a popular exhibit. Guests can support an animal they saw. Look up its name in the animal list and check the Guests tab.'],
 ];
 sheet('ocean', 'Guest experiences', 'A day at the zoo',
   'Open a guest’s <b>Passport</b>. Look for three animal sightings, a meal, a ride or show, a discovery and a souvenir. Three different stamps earn an explorer badge.',
@@ -103,7 +108,7 @@ const plan = a => {
     ${structures.map(b => rect(b.x+.04,b.y+.04,BUILDINGS[b.def].w-.08,BUILDINGS[b.def].d-.08,'#A84C20')).join('')}
   </svg>${a.water === 'aquatic' ? 'Tank' : 'Natural'} · ${width} × ${depth}</div>`;
 };
-for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Marine life',7,13],['prehistoric','Prehistoric life',6,16]]) {
+for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Marine life',7,marine],['prehistoric','Prehistoric life',6,prehistoric]]) {
   const animals = Object.values(SPECIES).filter(a => a.group === group).sort((a,b) => a.name.localeCompare(b.name, 'en'));
   if (pages.length + 1 !== first) throw new Error('Update the collection page numbers');
   for (let j = 0; j < animals.length; j += per) {
@@ -121,12 +126,15 @@ for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Ma
       `<div class="profiles">${profiles}</div><div class="key"><span>Plant</span><span>Rock</span><span>Shelter or toy</span><em>${part[0].name} to ${part.at(-1).name}</em></div>`);
   }
 }
-sheet('prehistoric', 'Research', 'Where to dig',
+const places = Math.ceil(DIGS.length / (parkMap - fossil));
+for (let i = 0; i < DIGS.length; i += places) {
+  sheet('prehistoric', 'Research', 'Where to dig',
   'Research Fossil digs, build a Dinosaur lab and start an expedition. Each trip brings back part of a specimen. Complete the research for that animal and reach 100% before adopting it.',
   `<table><thead><tr><th>Expedition</th><th>Cost</th><th>Months</th><th>Species you can find</th></tr></thead>
-   <tbody>${DIGS.map(d => `<tr><td><b>${d.name}</b></td><td>${money(d.cost)}</td><td>${d.months}</td>
-     <td>${Object.keys(d.yields).map(id => SPECIES[id].name).join(', ')}</td></tr>`).join('')}</tbody></table>
+   <tbody>${DIGS.slice(i, i + places).map(d => `<tr><td><b>${d.name}</b></td><td>${money(d.cost)}</td><td>${d.months}</td>
+     <td>${Object.keys(d.yields).map(id => `<a href="#bio-${id}">${SPECIES[id].name}</a>`).join(', ')}</td></tr>`).join('')}</tbody></table>
    <aside>For a zoo where all the species are ready to adopt, start with <b>Creative zoo</b> or choose <b>All unlocked</b> in Freeform.</aside>`);
+}
 
 
 /** Plan view of the actual bonus park. A moving animal never moves its enclosure on paper. */
@@ -160,7 +168,7 @@ for (const b of buildings) {
   marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
 }
 sheet('land','Bonus park','Atlas Gardens',
-  'Choose <b>Load game</b>, then <b>Atlas Gardens</b>. The park opens paused with 249 animals. Press Space to play. Select a portrait on this map to read about that animal.',
+  `Choose <b>Load game</b>, then <b>Atlas Gardens</b>. The park opens paused with ${atlas.state.animals.length} animals. Press Space to play. Select a portrait on this map to read about that animal.`,
   `<div class="atlas"><svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
       <rect width="128" height="128" fill="#729564"/><rect x="2" y="2" width="124" height="124" rx="3" fill="#a9c779"/>
       ${svg.join('')}</svg>${marks.join('')}
@@ -237,6 +245,7 @@ article {border-bottom:1px solid #d7c9a8; display:flex; align-items:center; gap:
 table {border-collapse:collapse; width:100%; font-size:16px}
 th {color:white; background:var(--main); text-align:left}
 td,th {padding:7px 10px}
+td a {text-decoration: underline; text-decoration-color:#bc945a; text-underline-offset:2px}
 td:nth-child(3) {text-align:center}
 td:first-child {width:216px}
 tr:nth-child(even) {background:var(--tint)}
@@ -249,6 +258,8 @@ try {
     <style>${css}</style><body>${pages.join('')}</body></html>`);
   await page.evaluate(() => document.fonts.ready);
   const issues = await page.evaluate(() => [...document.querySelectorAll('section')].flatMap(s => {
+    const badLink = [...s.querySelectorAll('a')].find(a => !document.getElementById(a.hash.slice(1)));
+    if (badLink) return [s.id + ' broken link ' + badLink.hash];
     const f = s.querySelector('footer');
     if (!f) return [];
     const clearance = s.getBoundingClientRect().bottom - f.getBoundingClientRect().bottom;

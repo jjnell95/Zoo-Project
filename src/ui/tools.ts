@@ -1,10 +1,14 @@
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
 import type { HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PropId, Ref, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
 import type { Sfx } from '../core/game.ts';
-import { BARRIERS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
+import { nearestExhibit } from '../sim/feedings.ts';
+import { PaintPlan } from './paint-plan.ts';
+import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
+import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
 import { api } from './simapi.ts';
 import { frontOpen, guestFace, speciesName, topComplaint } from './parts.ts';
@@ -21,8 +25,8 @@ export type Tool =
   | { kind: 'gate'; exhibit: number } | { kind: 'clear' };
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
-export type Brush = 1 | 2 | 3 | 5 | 'rect' | 'yard';
-export interface ToolOpts { group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
+export interface ToolOpts { nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -49,6 +53,9 @@ export class Tools {
   tool: Tool | null = null;
   opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
   readout: Readout = NOTHING;
+  private paint = new PaintPlan();
+  planning = false;
+  invoice = '';
   /** Set when the last pointer was a finger. */
   touch = false;
   /** The exhibit the pointer was last over, and what the mouse rests on while there is nothing in hand. */
@@ -84,8 +91,10 @@ export class Tools {
   private changed() { for (const cb of this.listeners) cb(); }
 
   set(t: Tool | null) {
+    if (t?.kind !== 'terrain') this.exitPaint();
+    this.opts.target = undefined;
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
-    if (!same) { this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
+    if (!same) { this.opts.boxWidth = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
     if (t && !this.app.prefs.handTip && !single(t)) { this.app.prefs.handTip = true; this.app.prefsChanged(); this.app.toast(this.touch ? 'One finger draws now. Use two fingers to move around.' : 'Dragging draws now. To move around, hold Space or the right button and drag. Right-click when you are done.', 'info', undefined, 12000); }   // said once, ever
     this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
@@ -94,6 +103,7 @@ export class Tools {
   cancel(): boolean {
     if (this.stroke) { this.stroke = null; this.dirty = true; for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none'; return true; }
     if (this.pinned) { this.pinned = null; this.clearGhost(); this.changed(); return true; }
+    if (this.paint.size) { this.discardPaint(); return true; }
     if (this.tool) { this.set(null); this.app.sfx('close'); return true; }
     return false;
   }
@@ -103,15 +113,16 @@ export class Tools {
     else this.setOpts({ rot: ((o.rot + d + 4) % 4) as Rot, rotSet: true });
     this.app.sfx('click');
   }
-  setOpts(o: Partial<ToolOpts>) { this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
+  setOpts(o: Partial<ToolOpts>) { if (o.target) this.exitPaint(); this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
   /** What undo would take back, for the button's label. */
-  undoing(): string { const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
+  undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
   note(cmd: Command, name = '') { const d: Deed | null = cmd.type === 'removeBuilding' ? { undo: 'that sale' } : cmd.type === 'transferAnimal' ? { stays: `${name || 'That animal'} has moved to another zoo.` } : null; if (d) this.done(d); }
   private done(d: Deed) { this.deeds.push(d); if (this.deeds.length > DEEDS) this.deeds.shift(); }
   /** Take back the last piece of building. A moved building goes back in one step, though the zoo counts it as two.
    *  Animals and staff are nobody's to take back, so the first press says so, and only another one goes on to what was built before them. */
   undo(): boolean {
+    if (this.paint.size) { this.paint.undo(); this.pricePaint(); this.app.sfx('click'); return true; }
     const top = this.deeds[this.deeds.length - 1];
     if (top && 'stays' in top) { while (this.deeds.length && 'stays' in this.deeds[this.deeds.length - 1]) this.deeds.pop(); const next = this.undoing(); this.app.sfx('deny'); this.app.toast(`${top.stays} ${next ? `Press undo again to undo ${next}.` : 'There is nothing else to undo.'}`); return false; }
     const sim = this.app.sim(), here = (id: number) => !!sim.d.byId.building(id), last = this.moves[this.moves.length - 1], was = !!last && here(last.made), o = sim.undo();
@@ -143,7 +154,7 @@ export class Tools {
   press(): boolean {
     const t = this.tool; if (!t) return false; if (!this.cursor) return this.step(null);
     this.rest = null; this.look();
-    if (single(t) || this.stroke) { this.refresh(); this.commit(); this.stroke = null; } else this.begin();
+    if (single(t) || this.stroke) { this.refresh(); this.finishStroke(); this.stroke = null; } else this.begin();
     if (this.tool) this.refresh(); return true;
   }
   byKey() { return !!this.cursor; }
@@ -160,9 +171,31 @@ export class Tools {
     return { tile: { ...c }, fx: c.x + (line ? 0 : 0.5), fy: c.y + (line ? 0 : 0.5), edge: fenced ?? hEdge(w, c.x, c.y), ref: null };
   }
 
+  /** Sample an existing tile without moving anything. Ordinary catalog rules,
+   * including locked research and allowed species, still apply. */
+  private sample(x: number, y: number) {
+    const hit = this.safePick(x, y); if (!hit?.tile) return;
+    const s = this.app.sim(), w = s.state.world, t = idx(w, hit.tile.x, hit.tile.y);
+    const a = hit.ref?.type === 'animal' ? s.d.byId.animal(hit.ref.id) : null;
+    const b = s.d.byId.building(hit.ref?.type === 'building' ? hit.ref.id : s.d.buildingAt[t]);
+    const plant = s.d.propsAt.get(t)?.filter(p => !PROPS[p.def].relic).sort((a, b) =>
+      Math.hypot(a.x - hit.fx, a.y - hit.fy) - Math.hypot(b.x - hit.fx, b.y - hit.fy))[0];
+    const edge = hit.edge, close = Math.min(Math.abs(hit.fx - Math.round(hit.fx)), Math.abs(hit.fy - Math.round(hit.fy))) < .15;
+    const tool: Tool = a ? { kind: 'animal', id: a.species } : b ? { kind: 'building', id: b.def }
+      : close && w.barrier[edge] ? { kind: 'barrier', id: BARRIER_IDS[w.barrier[edge] - 1] }
+      : plant ? { kind: 'prop', id: plant.def } : w.path[t] ? { kind: 'path', id: PATH_IDS[w.path[t] - 1] }
+      : { kind: 'terrain', id: TERRAIN_IDS[w.terrain[t]] };
+    const it = itemOfTool(tool);
+    if (!it || (a && s.scenario.only && !s.scenario.only.includes(a.species))) { this.app.toast('That item is unavailable here.'); return; }
+    this.app.dock(it.cat, it.key);
+    if (b) this.setOpts({ rot: b.rot, rotSet: true });
+    if (tool.kind === 'terrain') this.setOpts({ brush: 1, brushSet: true });
+  }
+
   /* ---- pointers ---- */
   private down(e: PointerEvent) {
     if (!this.app.playing()) return; this.cursor = null;
+    if (e.altKey && e.button === 0 && !this.ptrs.size) { e.preventDefault(); this.sample(e.clientX, e.clientY); return; }
     (document.activeElement as HTMLElement | null)?.blur?.();
     try { this.world.setPointerCapture(e.pointerId); } catch { /* synthetic pointer */ }
     this.shift = e.shiftKey; this.touch = e.pointerType === 'touch'; this.app.root.classList.toggle('is-touch', this.touch);
@@ -215,7 +248,7 @@ export class Tools {
     if (single(this.tool)) {
       if (p.type === 'touch') { this.pinned = this.pick; this.changed(); this.refresh(); }
       else this.commit();
-    } else if (this.stroke) { this.commit(); this.stroke = null; }
+    } else if (this.stroke) { this.finishStroke(); this.stroke = null; }
     if (p.type === 'touch' && !this.pinned) { this.at = null; this.clearGhost(); } else this.dirty = true;
   }
   private safePick(x: number, y: number): Pick | null { try { return this.app.game.view.pick(x, y); } catch { return null; } }
@@ -276,6 +309,11 @@ export class Tools {
         return edges.length ? { cmds: [{ type: 'barrier', edges, barrier: t.id }], ghost: { kind: 'edges', edges, barrier: t.id }, note } : null;
       }
       case 'terrain': case 'sculpt': {
+        if (t.kind === 'terrain' && o.target) {
+          const { tiles, note } = paintPatch(sim, o.target, t.id, idx(w, tile!.x, tile!.y));
+          return { cmds: tiles.length ? [{ type: 'terrain', terrain: t.id, tiles }] : [],
+            ghost: { kind: 'tiles', tiles, color: TERRAIN[t.id].color }, note };
+        }
         const from = s?.a.tile ?? tile!, brush = t.kind === 'sculpt' ? o.dig : o.brush, yard = brush === 'yard' ? sim.d.byId.exhibit(sim.d.exhibitAt[idx(w, from.x, from.y)]) : undefined;
         const tiles = yard ? yard.tiles : brush === 'rect' ? rectTiles(w, from, tile!) : s ? [...s.seen] : brushTiles(w, tile!, this.width(t));
         const cmd: Command = t.kind === 'terrain' ? { type: 'terrain', tiles, terrain: t.id } : { type: 'sculpt', tiles, op: t.op, ...(t.op === 'level' ? { level: w.heights[from.y * (w.w + 1) + from.x] } : {}) };
@@ -308,7 +346,7 @@ export class Tools {
       case 'animal': case 'moveAnimal': {
         const a = t.kind === 'moveAnimal' ? sim.d.byId.animal(t.animal) : null, species = t.kind === 'animal' ? t.id : a?.species; if (!species) return null;
         if (t.kind === 'animal' && o.habitat) {
-          const cmd: HabitatCommand = { type: 'habitat', x: tile!.x, y: tile!.y, species, style: o.style, variation: o.variation, rot: o.turn, filter: o.filter };
+          const cmd: HabitatCommand = { type: 'habitat', x: tile!.x, y: tile!.y, species, style: o.style, variation: o.variation, rot: o.turn, filter: o.filter, boxWidth: o.style === 'box' ? o.boxWidth : undefined };
           const { width, depth, ground, hill, plants, structures, fence, filter } = habitatFor(sim, cmd);
           if (typeof filter === 'object') structures.push(filter);
           const heights = hill.length ? w.heights.slice() : undefined;
@@ -350,7 +388,8 @@ export class Tools {
     const rot = this.opts.rot, at = spot(rot), cmds: Command[] = [];
     if (move) cmds.push({ type: 'removeBuilding', id: move });
     cmds.push({ type: 'building', def: id, x: at.x, y: at.y, rot });
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true }, note: move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : '' };
+    const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true }, note: talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private forecastFor(ex: number, species: SpeciesId, add: number): Forecast | null {
     const sim = this.app.sim(), e = sim.d.byId.exhibit(ex), sp = SPECIES[species]; if (!e || !sp) return null;
@@ -381,6 +420,39 @@ export class Tools {
     return b.x < old.x + ow && b.x + nw > old.x && b.y < old.y + od && b.y + nd > old.y;
   }
 
+  private exitPaint() { this.planning = false; this.paint.clear(); this.invoice = ''; }
+  startPaint(plan: boolean) {
+    if (!plan) this.exitPaint();
+    else this.planning = true;
+    this.pricePaint();
+  }
+  discardPaint() { this.paint.clear(); this.pricePaint(); this.app.sfx('close'); }
+  private proposal(stroke?: Extract<Command, { type: 'terrain' }>): Plan {
+    const cmd = this.paint.command(this.app.sim(), stroke);
+    if (!cmd) return { cmds: [], note: 'No change', ghost: null };
+    return { cmds: [cmd], ghost: PaintPlan.ghost(cmd), note: 'Plan · ' + plural(cmd.tiles.length, 'tile') };
+  }
+  private pricePaint() {
+    const order = this.paint.command(this.app.sim());
+    this.invoice = order ? plural(order.tiles.length, 'tile') + ' · ' + money(this.app.sim().preview(order).cost) : '';
+    this.clearGhost(); this.dirty = true; this.changed();
+  }
+  private finishStroke() {
+    if (!this.planning) { this.commit(); return; }
+    const stroke = this.plan?.cmds[0];
+    if (stroke?.type !== 'terrain') return;
+    // A blocked stroke leaves earlier work in place. Painting back the
+    // original material may remove the entire pending order.
+    if (this.readout.bad) { this.app.sfx('deny'); this.app.toast(this.readout.bad, 'bad'); return; }
+    this.paint.add(this.app.sim(), stroke);
+    this.pricePaint(); this.app.sfx('click');
+  }
+  applyPaint() {
+    if (!this.planning || !this.paint.size || this.tool?.kind !== 'terrain') return;
+    this.plan = this.proposal();
+    if (this.commit()) { this.paint.clear(); this.pricePaint(); }
+  }
+
   private refresh() {
     this.dirty = false; this.stale = 0;
     if (!this.tool || !this.app.playing()) return;
@@ -388,9 +460,10 @@ export class Tools {
     if (!this.pinned) this.look();
     const p = this.pinned ?? this.pick; if (!p) return this.clearGhost();
     if (this.stroke && !this.pinned) this.extend();
-    const plan = this.plan = this.planFor(p); if (!plan) return this.clearGhost();
+    const raw = this.plan = this.planFor(p); if (!raw) return this.clearGhost();
+    const next = raw.cmds[0], plan = this.planning && next?.type === 'terrain' ? this.proposal(next) : raw;
     const out = plan.cmds.length ? this.judge(plan) : { ok: false, cost: 0 } as Outcome, g = plan.ghost;
-    if (!out.ok && this.settled(out)) {                      // nothing to do here, which is no mistake of the player's
+    if (!out.ok && !this.planning && this.settled(out)) {                      // nothing to do here, which is no mistake of the player's
       if (g?.kind === 'tiles' || g?.kind === 'edges') g.bad = []; if (g?.kind === 'tiles') g.color = '#FFFFFF';
       this.app.game.view.setGhost(g); this.readout = { ...NOTHING, note: out.reason ?? plan.note }; return this.drawTag();
     }
@@ -400,7 +473,7 @@ export class Tools {
     this.readout = { cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
     this.drawTag();
   }
-  private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(null); }
+  private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(this.paint.size ? this.proposal().ghost : null); }
 
   commit(): boolean {
     const plan = this.plan, t = this.tool; if (!plan || !t || !plan.cmds.length) return false;
@@ -415,10 +488,11 @@ export class Tools {
       const id = last.created[0], now = sim.d.byId.building(id);
       if (now && old.price != null && now.price !== old.price) sim.apply({ type: 'setPrice', building: id, price: old.price });
       if (now && old.open === false) sim.apply({ type: 'setOpen', building: id, open: false });
+      if (now?.def === 'encounter' && old.feeding) sim.apply({ type: 'talkInterval', building: id, days: old.feeding.days });
       this.moves.push({ gone: old.id!, made: id });
     }
     const built = plan.cmds[0].type === 'habitat';
-    if (done) this.done(built ? { undo: 'the habitat' } : this.deedOf(t, t.kind === 'animal' ? last.created?.length ?? done : done));
+    if (done) this.done(built ? { undo: 'the habitat' } : this.planning ? { undo: 'the terrain plan' } : this.deedOf(t, t.kind === 'animal' ? last.created?.length ?? done : done));
     if (last.ok && built && t.kind === 'animal') {
       this.opts.habitat = false;
       const sp = SPECIES[t.id], group = sp.groupMin === 1 ? 'one' : 'at least ' + sp.groupMin;
@@ -427,7 +501,16 @@ export class Tools {
         : exhibit && api.filtered(sim, exhibit) ? 'Filter ready. Hire a marine specialist.' : 'Add a filter and hire a marine specialist.';
       this.app.toast('Habitat ready! ' + (this.app.touch() ? 'Tap' : 'Click') + ' inside to adopt ' + group + '. ' + next, 'good');
     } else if (last.ok) this.report(t, last, yards);
-    if (last.ok && !built && t.kind === 'animal') this.opts.group = false;
+    if (last.ok && !built && t.kind === 'animal') {
+      this.opts.group = false;
+      const ids = last.created ?? [];
+      const first = ids.length && sim.d.byId.animal(ids[0]);
+      if (first) {
+        const name = () => { if (this.app.sim() === sim) this.app.nameAnimals(ids); };
+        if (this.opts.nameOnAdoption) name();
+        else this.app.toast(ids.length === 1 ? first.name + ' has arrived. Name animal' : ids.length + ' animals adopted. Name the group', 'good', name, 6400);
+      }
+    }
     this.salt++; this.keyFore = ''; this.pinned = null; this.stroke = null; this.dirty = true;
     if (last.ok && !built && t.kind === 'animal' && !this.opts.sexSet) this.opts.sex = this.opts.sex === 'm' ? 'f' : 'm';   // one of each, unless the player has said which
     if (last.ok && once(t)) { this.set(null); if (t.kind === 'building' && last.created?.[0]) this.app.select({ type: 'building', id: last.created[0] }); }

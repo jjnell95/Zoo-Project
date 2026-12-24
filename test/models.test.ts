@@ -24,8 +24,8 @@ test('variants differ, and any variant number is accepted', () => {
   assert.equal(sum(propModel('oak', 4, 'summer')), sum(propModel('oak', 1, 'summer'))); assert.equal(sum(propModel('oak', -1, 'summer')), sum(propModel('oak', 2, 'summer')));
 });
 test('deciduous trees turn four times a year, rocks never do', () => {
-  for (const id of ['oak', 'maple', 'birch', 'willow', 'larch', 'ginkgo', 'berry_bush'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 0, s)))).size, 4, id);
-  for (const id of ['boulder', 'sandstone_slab', 'basalt_columns', 'ice_slab', 'termite_mound'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 1, s)))).size, 1, id);
+  for (const id of ['oak', 'maple', 'birch', 'willow', 'larch', 'ginkgo', 'berry_bush', 'bald_cypress', 'azalea'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 0, s)))).size, 4, id);
+  for (const id of ['boulder', 'sandstone_slab', 'basalt_columns', 'ice_slab', 'termite_mound', 'spire', 'erratic', 'geode', 'ammonite'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 1, s)))).size, 1, id);
 });
 /** How far past its footprint a shape goes, low down where people walk and up where only a sign can hang over. */
 const past = (m: Record<string, THREE.BufferGeometry | undefined>, w: number, d: number) => { let low = 0, high = 0; for (const g of Object.values(m)) { if (!g) continue; const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const o = Math.max(Math.abs(p.getX(i)) - w / 2, Math.abs(p.getZ(i)) - d / 2); if (p.getY(i) < 0.8) low = Math.max(low, o); else high = Math.max(high, o); } } return { low, high }; };

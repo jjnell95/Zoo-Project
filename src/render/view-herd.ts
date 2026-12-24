@@ -42,7 +42,7 @@ export class Herd {
   /** Hand this to the animal renderer as its scene. Anything in it that cannot be merged is drawn as it is. */
   readonly pen = new THREE.Scene();
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
-  private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false;
+  private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'mat4 pm = partMatrix(); transformed = (pm * vec4(position, 1.0)).xyz; vHair = position * length(pm[0].xyz) + aPart * 3.7;', fragmentPars: 'varying vec3 vTint; varying vec3 vHair;',
       // The fourth colour says what covers it: 1 hair, 0.66 bare hide, 0.33 wet skin. Hair runs in fine streaks along the body, hide is blotched and creased. Both fade by themselves as the animal gets smaller.
@@ -64,7 +64,7 @@ export class Herd {
   private ready(level: number): boolean { let all = true; for (const o of this.list) if (!mouldOf(o.geometry, level)) all = false; return all; }
   /** Call after the animals have been posed. `level` says how plain things may be at this distance, `near` how large a tile is against the size at which plain copies come in.
    *  Animals are what people came for, so they keep their full shape for longer than anything else. */
-  gather(level = 0, near = 1): void {
+  gather(level = 0, near = 1, shadows = true): void {
     if (level) level = near > (this.level ? 0.6 : 0.54) ? 0 : near > 0.3 ? 1 : 2;
     const L = this.list; L.length = 0; let total = 0, same = true, k = 0;
     for (const o of this.pen.children) {
@@ -73,8 +73,12 @@ export class Herd {
     }
     if (this.sign.length !== k) { same = false; this.sign.length = k; }
     this.mesh.visible = total > 0; if (!total) return;
-    // Until every copy is there the herd is drawn as it was, and throws the shadows of its full self.
-    if ((level !== this.level || !same) && this.ready(level)) { this.level = level; same = false; } if (!this.dark && this.ready(DARK)) { this.dark = true; same = false; }
+    if (this.shadows !== shadows) { this.shadows = shadows; same = false; }
+    if (level !== this.level || !same || this.waiting) {
+      this.waiting = !this.ready(level);
+      if (!this.waiting) { this.level = level; same = false; }
+    }
+    if (shadows && !this.dark && this.ready(DARK)) { this.dark = true; same = false; }
     if (!same) this.build(total);
     const d = this.parts.value!.image.data as Float32Array; let p = 0;
     for (const o of L) {
@@ -84,7 +88,7 @@ export class Herd {
     this.parts.value!.needsUpdate = true;
   }
   private build(total: number): void {
-    this.dark = this.ready(DARK); const near = this.list.map(o => mouldOf(o.geometry, this.level) ?? mouldOf(o.geometry, 0)!), dark = this.dark ? this.list.map(o => mouldOf(o.geometry, DARK)!) : null, sum = (l: Mould[] | null, f: (m: Mould) => number) => (l ?? []).reduce((n, m, i) => n + f(m) * this.list[i].count, 0);
+    this.dark = this.shadows && this.ready(DARK); const near = this.list.map(o => mouldOf(o.geometry, this.level) ?? mouldOf(o.geometry, 0)!), dark = this.dark ? this.list.map(o => mouldOf(o.geometry, DARK)!) : null, sum = (l: Mould[] | null, f: (m: Mould) => number) => (l ?? []).reduce((n, m, i) => n + f(m) * this.list[i].count, 0);
     this.main = sum(near, m => m.idx.length); this.cast = sum(dark, m => m.idx.length); const n = sum(near, m => m.n) + sum(dark, m => m.n), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), part = new Float32Array(n), idx = new Uint32Array(this.main + this.cast); let v = 0, t = 0;
     for (const set of dark ? [near, dark] : [near]) {
       let id = 0;

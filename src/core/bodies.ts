@@ -29,6 +29,13 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   ribbon_seal: [0.49, 0.55, 0.11], carnotaurus: [0.38, 0.61, 0.08], styracosaurus: [0.49, 0.52, 0.15], pachycephalosaurus: [0.42, 0.62, 0.09],
   kentrosaurus: [0.41, 0.61, 0.18], dilophosaurus: [0.41, 0.61, 0.08], amargasaurus: [0.44, 0.58, 0.09], mosasaurus: [0.51, 0.5, 0.07],
   megalodon: [0.51, 0.48, 0.12],
+  asian_elephant: [0.5, 0.37, 0.18], indian_rhino: [0.63, 0.44, 0.18], red_deer: [0.59, 0.4, 0.15], kudu: [0.59, 0.43, 0.15],
+  scimitar_oryx: [0.59, 0.43, 0.15], bongo: [0.59, 0.43, 0.17], cougar: [0.5, 0.64, 0.09], clouded_leopard: [0.39, 0.67, 0.08],
+  lynx: [0.55, 0.44, 0.13], sun_bear: [0.58, 0.4, 0.17], prairie_dog: [0.54, 0.56, 0.2], tasmanian_devil: [0.53, 0.63, 0.14],
+  emu: [0.51, 0.45, 0.19], koala: [0.61, 0.47, 0.25], buffalo: [0.58, 0.45, 0.16], tiger_shark: [0.5, 0.5, 0.1],
+  zebra_shark: [0.42, 0.59, 0.08], pacific_dolphin: [0.46, 0.55, 0.1], leatherback: [0.52, 0.46, 0.25], bluefin: [0.45, 0.55, 0.09],
+  harbor_seal: [0.49, 0.54, 0.13], bluespot: [0.28, 0.73, 0.14], allosaurus: [0.42, 0.58, 0.07], iguanodon: [0.45, 0.56, 0.09],
+  protoceratops: [0.48, 0.52, 0.15], dimetrodon: [0.39, 0.62, 0.11], therizinosaurus: [0.42, 0.55, 0.12], ichthyosaurus: [0.51, 0.49, 0.08],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

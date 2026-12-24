@@ -84,7 +84,7 @@ const TURN: Partial<Record<string, Turn>> = {
 };
 /** The haze that the land fades into, far beyond the fence. */
 const FIELD: Record<Season, string> = { winter: '#DDEAF3', spring: '#C4E4B4', summer: '#B5DCAE', autumn: '#DDD9A8' };
-const MAX_T = TERRAIN_IDS.length, MAX_P = 8;
+const MAX_T = TERRAIN_IDS.length, MAX_P = PATH_IDS.length;
 /** Numbers that make up the look of the land on a day: two colours per ground, the field, snow, the season mix. */
 const LOOK = MAX_T * 6 + 8;
 /** Dots along each side of the picture of the sky. */
@@ -114,7 +114,7 @@ export class Shade {
     const t = new THREE.DataTexture(noiseBytes(), N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     this.u.uNoise.value = t;
     const y = this.u.uSky.value = new THREE.DataTexture(this.sky, SKY, SKY, THREE.RedFormat); y.magFilter = y.minFilter = THREE.LinearFilter; y.needsUpdate = true;
-    const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F', concrete: '#B8B1A3', cobblestone: '#857C6E' };
+    const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F', concrete: '#B8B1A3', cobblestone: '#857C6E', flagstones: '#57545B', terracotta: '#AD5937', seaglass: '#205F74', endgrain: '#6A4A2D', fossil_walk: '#A17243' };
     PATH_IDS.forEach((p, i) => { this.u.uPathC.value[i].copy(lin(PATHS[p].color)); this.u.uPathE.value[i].copy(lin(edge[p])); });
   }
 

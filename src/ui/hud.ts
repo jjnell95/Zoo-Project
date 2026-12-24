@@ -2,13 +2,15 @@
 import { h, Binds, cameFrom, isPhone, reducedMotion, segmented } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { api } from './simapi.ts';
-import { centreOf, gauge, iconBtn } from './parts.ts';
+import { centreOf, gauge, iconBtn, stars } from './parts.ts';
+import { forecast, SKY } from './forecast.ts';
+import { weather } from '../sim/weather.ts';
 import { MiniMap } from './minimap.ts';
 import type { App, ListId, Tone } from './app.ts';
 import type { Goal, GuestGroup, LedgerKey, OverlayId, Sim } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY } from '../core/types.ts';
 import { boxOf, clearSpot, grow, meets, spotAt, spotBox, spots, within, type Box, type Spot } from './boxes.ts';
-import { MONTHS, OVERLAY, POST_LINE, SEASON, SPEEDS, change, delta, money, monthName, monthYear, num, plural, ratingWord } from './text.ts';
+import { MONTHS, NEED_FILTER, OVERLAY, POST_LINE, SEASON, SPEEDS, change, delta, money, monthName, monthYear, num, plural, ratingWord } from './text.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** Some goals have to last a month. Words for one that has been reached and is still being timed. */
@@ -24,16 +26,22 @@ export const meanOf = <T>(l: readonly T[], f: (x: T) => number) => l.length ? l.
 export class Hud {
   bar: HTMLElement; corner: HTMLElement; news: HTMLElement; legend: HTMLElement; b: Binds;
   private map: MiniMap; private pop: { el: HTMLElement; from: HTMLElement; back: HTMLElement | null; b: Binds } | null = null; private legendText = h('span', { class: 'legend-t' }); private ramp = h('span', { class: 'ramp' });
-  private keep: Keepoff; private float: Floaters; private thoughts: Bubbles; private line: Newsline; unread = 0; private said = new Map<number, { text: string; tone: -1 | 0 | 1 }[]>();
+  private keep: Keepoff; private float: Floaters; private thoughts: Bubbles; private line: Newsline; unread = 0;
 
   constructor(private app: App) {
     const b = this.b = new Binds(() => !!app.game.sim), S = () => app.sim().state, tap = (f: () => void) => () => { app.sfx('click'); f(); };
     const speed = segmented(b, 'Speed', SPEEDS.map((s, i) => ({ v: s.v, text: icon((['pause', 'play', 'fast', 'faster'] as IconId[])[i]), title: `${s.name} (${i ? i : 'Space'})` })), () => app.game.speed(), v => { app.sfx('click'); app.game.setSpeed(v); }, 'speed'); speed.dataset.coach = 'speed';
-    const date = h('div', { class: 'cell cell-date' }, b.text(h('b'), () => { const c = S(), n = api.calendar(app.sim()).monthsElapsed; return monthYear(c.startMonth, c.startYear, n); })), day = h('i', { class: 'day', 'aria-hidden': 'true' }); date.append(day); b.css(day, 'width', () => `${Math.round(((S().tick % (TICKS_PER_DAY * DAYS_PER_MONTH)) / (TICKS_PER_DAY * DAYS_PER_MONTH)) * 100)}%`); b.attr(date, 'title', () => `${SEASON[api.season(app.sim())]}, day ${1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH}`);
-    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`);
+    const date = h('button', { class: 'cell cell-date', 'aria-haspopup': 'dialog', onclick: (e: MouseEvent) => {
+      app.sfx('click');
+      this.popover(e.currentTarget as HTMLElement, 'Park forecast', x => forecast(app, x));
+    } }, b.text(h('b'), () => { const c = S(), n = api.calendar(app.sim()).monthsElapsed; return monthYear(c.startMonth, c.startYear, n); })), day = h('i', { class: 'day', 'aria-hidden': 'true' }); date.append(day); b.css(day, 'width', () => `${Math.round(((S().tick % (TICKS_PER_DAY * DAYS_PER_MONTH)) / (TICKS_PER_DAY * DAYS_PER_MONTH)) * 100)}%`); b.attr(date, 'title', () => `${SEASON[api.season(app.sim())]}, day ${1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH} · ${SKY[weather(S())]}. Click for forecast`);
+    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, icon('coin', 'cell-i'), b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`);
     const open = (id: ListId) => tap(() => app.list(app.listOpen() === id ? null : id)), cell = (id: ListId, ic: IconId, name: string, title: string, count: () => number, mood?: () => number) => {
       const x = h('button', { class: `cell cell-${id}`, title, onclick: open(id) }, icon(ic, 'cell-i'), h('span', { class: 'cell-n' }, name), b.text(h('b'), () => num(count())), mood && b.show(gauge(b, mood), () => count() > 0)); b.attr(x, 'aria-pressed', () => String(app.listOpen() === id)); if (mood) b.attr(x, 'title', () => `${title}. Happiness ${num(mood())} out of 100`); return x; };
     const rate = h('button', { class: 'cell cell-rate', onclick: tap(() => this.bookTab('overview')) }, icon('star', 'gold'), h('span', { class: 'cell-n' }, 'Zoo rating'), b.text(h('b'), () => num(S().rating))); b.attr(rate, 'title', () => `${ratingWord(S().rating)}. Click for the zoo status`);
+    rate.append(stars(b, () => S().rating / 20));
+    date.prepend(b.swap(h('i', { class: 'cell-i sky' }), () => weather(S()), () => icon(weather(S()), 'sky-' + weather(S()))));
+    date.append(b.text(h('small', { class: 'day-name' }), () => SEASON[api.season(app.sim())] + ' · Day ' + (1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH)));
     this.bar = h('footer', { class: 'bar wood' }, speed, date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Guests in the zoo', () => S().guests.reduce((n, g) => n + g.members.length, 0), () => meanOf(S().guests, g => g.mood)), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
@@ -66,18 +74,16 @@ export class Hud {
 
   /* ---- news ---- */
   toast(text: string, tone: Tone = 'info', go?: () => void, ms = 6500) { this.line.say({ text, tone, go, ms, mine: true }); }
-  /** What people have said while they stood there, newest first. */
-  heard(exhibit: number) { return this.said.get(exhibit) ?? []; }
   /** Listen to a fresh sim. Returns the unsubscriber. */
   attach(sim: Sim): () => void {
-    this.unread = 0; this.line.clear(); this.closePop(); this.float.clear(); this.thoughts.clear(); this.said.clear(); const { app } = this;
+    this.unread = 0; this.line.clear(); this.closePop(); this.float.clear(); this.thoughts.clear(); const { app } = this;
     const offs = [
       sim.on('message', m => {
         if (app.listOpen() !== 'messages') this.unread++; if (MONTH_LINE.test(m.text)) return;
-        const go = POST_LINE.test(m.text) ? () => app.list('messages') : m.ref ? () => app.show(m.ref!) : m.at ? () => app.go(m.at!.x, m.at!.y) : /^Your zoo won an award/.test(m.text) ? () => app.book('zoo', 'awards') : /^Tickets are/.test(m.text) ? () => app.book('zoo', 'overview') : /research/i.test(m.text) ? () => app.book('research') : undefined; this.line.say({ text: m.text, tone: m.tone, go, ms: 8000 });
+        const go = m.need ? () => app.list('guests', NEED_FILTER[m.need!]) : POST_LINE.test(m.text) ? () => app.list('messages') : m.ref ? () => app.show(m.ref!) : m.at ? () => app.go(m.at!.x, m.at!.y) : /^Your zoo won an award/.test(m.text) ? () => app.book('zoo', 'awards') : /^Tickets are/.test(m.text) ? () => app.book('zoo', 'overview') : /research/i.test(m.text) ? () => app.book('research') : undefined; this.line.say({ text: m.text, tone: m.tone, go, ms: 8000 });
       }),
       sim.on('money', e => { if (!sim.state.freeBuild && e.x != null && e.y != null && !ROUTINE.has(e.key)) this.float.add(e.delta, e.x, e.y); }),
-      sim.on('thought', e => { const g = sim.d.byId.group(e.group); if (g?.goal.type === 'exhibit' && e.text) { const l = (this.said.get(g.goal.id) ?? []).filter(x => x.text !== e.text); l.unshift({ text: e.text, tone: e.tone }); this.said.set(g.goal.id, l.slice(0, 12)); } if (app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
+      sim.on('thought', e => { if (app.prefs.thoughts) this.thoughts.offer(e.group, e.text, e.tone); }),
       sim.on('month', m => {
         if (sim.state.freeBuild) {
           this.line.say({ text: `${monthName(sim.state.startMonth + m.month)} is over! ${plural(m.guests, 'guest')} visited. ${plural(m.explorerBadges ?? 0, 'explorer badge')} earned.`, tone: 'info', go: () => app.list('guests'), ms: 6000 });

@@ -162,4 +162,48 @@ const giant_tortoise: RigSpec = {
     b.muzzle = [0.79, 0.4];
   },
 };
-export const OTHERS: Partial<Record<SpeciesId, RigSpec>> = { giant_anteater, capybara, kangaroo, crocodile, komodo_dragon, giant_tortoise };
+// A sprawling synapsid. The sail follows the ribs. The long, tapering
+// tail bends in three sections and carries through the turn.
+const dimetrodon: RigSpec = {
+  size: 0.88, len: 3.49, young: 0.224, female: 0.901,
+  plan: { skin: 'hide', walk: 'sprawl', run: 'sprawl', tailUp: 0.233, eat: 'gnaw', sleep: ['prone'], sit: 'sternal', neckMax: 1, headDown: -0.11, walkNeck: -0.1, runNeck: -0.095, tail: 'still', tailRun: 0.09, heave: 0.028, stride: 0.848, waterline: 0.824, look: 0.833 },
+  build(b) {
+    const dark = '#553C38', clay = '#9D6644', light = '#DEB776', skin = shade(dark, clay, light, 51, 118);
+    const k = b.v.young ? 0.51 : 1;
+    b.part('torso', null, [0, 0.417, 0], s => {
+      s.hull([[-0.753, 0.57, 0.299, 0.139], [-0.607, 0.694, 0.169, 0.271], [-0.273, 0.79, 0.136, 0.366], [0.097, 0.766, 0.129, 0.344], [0.451, 0.681, 0.156, 0.272], [0.619, 0.594, 0.301, 0.184]], skin);
+      const sail: V2[] = [[-0.729, 0.519], [-0.732, 0.683], [-0.648, 0.976], [-0.539, 1.289], [-0.346, 1.518], [-0.139, 1.651], [0.095, 1.689], [0.296, 1.606], [0.476, 1.381], [0.572, 1.1], [0.605, 0.773], [0.627, 0.527]];
+      s.plate(sail.map(([x, y]): V2 => [x, y - 0.514]), [0, 0.514, 0], [1, 0, 0], [0, k, 0], '#CD5830', { thick: 0.034, round: true });
+      sail.slice(1, -1).forEach(([x, y], i) => {
+        const y1 = 0.514 + (y - 0.514) * k;
+        s.tube([[x * 0.9, 0.555, 0], [x * 0.95, 0.525 + (y1 - 0.525) * 0.66, 0], [x, y1, 0]], [0.042, 0.029, 0.02], i % 2 ? '#ED993A' : '#912D2B', 5);
+        if (i > 0) {
+          const [x0, y0] = sail[i];
+          s.tube([[x0, 0.514 + (y0 - 0.514) * k, 0], [x, y1, 0]], [0.024, 0.024], '#6A2424', 5);
+        }
+      });
+      for (let i = 0; i < 8; i++) {
+        const x = -0.584 + i * 0.154;
+        s.stamp(stripe([[x, 0.786], [x - 0.051, 0.479], [x + 0.034, 0.224]], [0.076, 0.082, 0]), light, { min: 0.45 });
+      }
+    }, { tag: b.v.young ? 'smallSail' : '' });
+    b.part('neck', 'torso', [0.494, 0.449, 0], s => s.limb([[0.398, 0.462, 0.202], [0.645, 0.484, 0.174], [0.815, 0.539, 0.14]], skin));
+    b.part('head', 'neck', [0.748, 0.54, 0], s => {
+      s.hull([[0.649, 0.633, 0.437, 0.093], [0.867, 0.753, 0.388, 0.164], [1.058, 0.746, 0.41, 0.155], [1.238, 0.637, 0.419, 0.129], [1.32, 0.571, 0.398, 0.091], [1.357, 0.44, 0.391, 0.042]], skin);
+      s.gaze(0.978, 0.614, 0.054, '#EFB444').gaze(0.985, 0.615, 0.029).gaze(1.261, 0.543, 0.018);
+      for (const z of [-1, 1]) for (let i = 0; i < 7; i++) {
+        const x = 1.283 - i * 0.051;
+        s.tube([[x, 0.453, z * (0.076 + 0.007 * i)], [x - 0.014, i === 2 ? 0.296 : 0.367, z * (0.069 + 0.007 * i)]], [0.023, 0.001], PALE, 4);
+      }
+    });
+    b.part('jaw', 'head', [0.85, 0.403, 0], s => s.limb([[0.819, 0.427, 0.09, 0.113], [1.055, 0.363, 0.059, 0.101], [1.305, 0.36, 0.036, 0.059]], a => a < 52 ? '#AB4C40' : light));
+    b.part('tail', 'torso', [-0.648, 0.438, 0], s => s.limb([[-0.627, 0.431, 0.184, 0.182], [-0.862, 0.377, 0.152], [-1.236, 0.287, 0.104]], skin));
+    b.part('tail2', 'tail', [-1.185, 0.306, 0], s => s.limb([[-1.163, 0.297, 0.102], [-1.428, 0.253, 0.091], [-1.752, 0.182, 0.041]], bands(clay, dark)));
+    b.part('tail3', 'tail2', [-1.715, 0.19, 0], s => s.limb([[-1.683, 0.194, 0.051], [-1.94, 0.132, 0.033], [-2.16, 0.117, 0.004]], bands(clay, dark)));
+    sprawlLeg(b, 'front', { hip: [0.397, 0.42, 0.164], knee: [0.291, 0.346, 0.422], sole: [0.451, 0, 0.476], r: 0.098, foot: 0.216, c: clay, claw: dark });
+    sprawlLeg(b, 'hind', { hip: [-0.507, 0.411, 0.173], knee: [-0.326, 0.373, 0.458], sole: [-0.483, 0, 0.506], r: 0.114, foot: 0.223, c: clay, claw: dark });
+    b.muzzle = [1.337, 0.355];
+  },
+};
+
+export const OTHERS: Partial<Record<SpeciesId, RigSpec>> = { giant_anteater, capybara, kangaroo, crocodile, komodo_dragon, giant_tortoise, dimetrodon };

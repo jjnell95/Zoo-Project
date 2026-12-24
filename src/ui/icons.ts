@@ -5,6 +5,12 @@ const disc = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 
 const oval = (x: number, y: number, rx: number, ry: number) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0z`;
 
 const G = {
+  clear: { f: disc(12, 12, 5.5), p: 'M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2' },
+  cloudy: { f: 'M6 20a5.5 5.5 0 0 1-.4-11A7 7 0 0 1 19 10a5 5 0 0 1-1 10z' },
+  rain: { f: 'M5 14a4.5 4.5 0 0 1 .5-9A7 7 0 0 1 18 6a4 4 0 0 1 0 8z', p: 'M7 17l-1 3M13 17l-2 5M19 17l-1 3' },
+  snow: { p: 'M12 1v22M2 6l20 12M2 18L22 6M9 3l3 3 3-3M9 21l3-3 3 3M2 10l4-1-1-4M19 19l-1-4 4-1M2 14l4 1-1 4M19 5l-1 4 4 1' },
+  hot: { f: disc(8, 10, 4.5) + disc(17, 18, 2), p: 'M8 2v1M1 5l1 1M1 14l1-1M8 17v1M15 14V5a2 2 0 0 1 4 0v9a4.5 4.5 0 1 1-4 0M17 18v-7' },
+  cutaway: { p: 'M3 9l9-5 9 5-9 5zM3 13l9 5 9-5M3 17l9 5 9-5' },
   // build categories
   wall: { p: 'M2 9h20M2 15h20', f: 'M4 5l2-2 2 2v16H4zM16 5l2-2 2 2v16h-4z' },
   ground: { p: 'M2 19h20', f: 'M4 17l6-10 4 6 2-3 4 7z' },

@@ -17,6 +17,11 @@ export const SPECIES_IDS = [
   'red_fox', 'painted_dog', 'raccoon', 'tapir', 'alpaca', 'crowned_crane', 'cassowary', 'fennec', 'aardvark',
   'whale_shark', 'narwhal', 'manatee', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal',
   'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'mosasaurus', 'megalodon',
+  // Woodlands and plains, open water and fossil expeditions.
+  'asian_elephant', 'indian_rhino', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'cougar', 'clouded_leopard',
+  'lynx', 'sun_bear', 'prairie_dog', 'tasmanian_devil', 'emu', 'koala', 'buffalo',
+  'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot',
+  'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'ichthyosaurus',
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -24,11 +29,12 @@ export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
   'meadow','moss','clay','dunes','shale','glacier','peat','lagoon',
+  'straw', 'fescue', 'leaves', 'needlebed', 'bamboo_mat', 'saltpan', 'black_sand', 'limestone', 'silt', 'shell_bed',
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
 /** The ground shader counts on this order (view-ground.ts, `paving`), so add at the end. For a list to choose from, sort by cost. gravel is the dirt path, terrazzo the patterned tile. */
-export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone'] as const;
+export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk'] as const;
 export type PathId = typeof PATH_IDS[number];
 
 /** Plainest first, then by price. steel_mesh is the tall iron bars, stockade the wooden slats, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence. */
@@ -62,6 +68,12 @@ export const PROP_IDS = [
   'sponge','plate_coral','anemone','arch_rock','slate','amethyst','obsidian',
   // garden, for guests
   'flower_bed','flower_bed_red','flower_bed_yellow','flower_bed_purple','clipped_hedge','topiary','elephant_topiary','giraffe_topiary',
+  'banyan', 'stone_pine', 'quiver_tree', 'wattle',
+  'bald_cypress', 'coconut', 'snow_gum', 'wollemi',
+  'torch_aloe', 'azalea', 'opuntia', 'heather',
+  'cottongrass', 'pampas', 'iris', 'rafflesia',
+  'victoria_lily', 'black_coral', 'giant_clam', 'dulse',
+  'spire', 'geode', 'erratic', 'ammonite',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
@@ -90,6 +102,10 @@ export const BUILDING_IDS = [
   'rainforest_cafe','pizza_stand','pretzel_cart','lemonade','coffee','photo_booth','face_paint',
   'gazebo','family_room','fossil_arch','whale_fountain','trail_sign',
   'wildlife_express','petting_farm','rock_falls','fossil_store','cotton_candy','lighthouse','tree_house',
+  'taco_truck', 'noodle_house', 'smoothie', 'fish_chips', 'safari_hats',
+  'umbrella_cart', 'sponsor', 'picnic_pavilion', 'washrooms', 'tea_garden',
+  'swan_lake', 'bee_flight', 'bat_cave', 'nursery', 'pan_mine',
+  'encounter', 'high_walk', 'koi', 'flower_arch', 'mammoth_statue',
   // service
   'keeper_station','vet_hospital','research_lab','compost','filtration_plant','paleo_lab',
   // inside exhibits: shelter

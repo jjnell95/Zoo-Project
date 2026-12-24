@@ -100,10 +100,11 @@ export class SimCore implements Sim {
 
   constructor(public state: GameState, public scenario: ScenarioDef, private engine: Engine) { this.d = derive(state); }
 
+  edits = 0;
   step(): void { this.engine.step(this); }
-  apply(cmd: Command): Outcome { return this.engine.apply(this, cmd); }
+  apply(cmd: Command): Outcome { const r = this.engine.apply(this, cmd); if (r.ok) this.edits++; return r; }
   preview(cmd: Command): Outcome { return this.engine.preview(this, cmd); }
-  undo(): Outcome { return this.engine.undo(this); }
+  undo(): Outcome { const r = this.engine.undo(this); if (r.ok) this.edits++; return r; }
   canUndo(): boolean { return this.undos.length > 0; }
 
   hasResearch(node: string): boolean {
@@ -155,10 +156,11 @@ export class SimCore implements Sim {
     f.left = cents(f.left - use);
     return owed + use;
   }
-  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref): void {
+  say(tone: Message['tone'], text: string, at?: { x: number; y: number }, ref?: Ref, need?: Message['need']): void {
     const m: Message = { id: this.id(), tick: this.state.tick, tone, text };
     if (at) m.at = at;
     if (ref) m.ref = ref;
+    if (need) m.need = need;
     this.state.messages.push(m);
     this.emit('message', m);
   }

@@ -1,5 +1,6 @@
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
 import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
+import { nameSheet } from './naming.ts';
 import { postcard } from './postcard.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
 import atlasGardens from '../content/atlas-gardens.zoo.txt';
@@ -38,6 +39,12 @@ export class Dialogs {
   closeAll() { for (const s of [...this.stack].reverse()) s.close(); }
   /** Forget the speed to go back to: the zoo underneath has been replaced. */
   release() { this.held = null; }
+
+  nameAnimals(ids: readonly number[]) {
+    const animals = this.app.sim().state.animals.filter(a => ids.includes(a.id));
+    if (!animals.length) { this.app.toast('These animals have left the zoo.', 'info'); return; }
+    this.show(animals.length === 1 ? 'Name animal' : 'Name animals', close => nameSheet(this.app, animals, close), { cls: 'names' });
+  }
 
   ask(q: Question): Promise<boolean> {
     return new Promise(res => { let said = false; const close = this.show(q.title, () => [h('p', null, q.body), h('div', { class: 'btns end' }, btn(q.no ?? 'Cancel', () => close(), { kind: 'plain' }), btn(q.yes, () => { said = true; close(); }, { kind: q.danger ? 'warn' : 'main' }))], { cls: 'small', onClose: () => res(said) }); });
@@ -120,7 +127,7 @@ export class Dialogs {
       const atlas = mode === 'load' && h('button', {
         class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(atlasGardens)),
       }, h('span', { class: 'sample-pic' }, app.portrait('species', 'triceratops'), app.portrait('species', 'giraffe')),
-      h('span', null, h('b', null, 'Atlas Gardens'), h('small', null, 'Bonus park · 249 animals · All 100 species'),
+      h('span', null, h('b', null, 'Atlas Gardens'), h('small', null, 'Bonus park · 321 animals · All 128 species'),
         h('small', null, '128 × 128 tiles. Best on a fast device.')), icon('play'));
       return [list, atlas, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
@@ -132,7 +139,7 @@ export class Dialogs {
     const slide = (name: string, get: () => number, set: (v: number) => void) => { const out = h('output', null, `${Math.round(get() * 100)}%`), i = h('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(get() * 100), oninput: () => { set(Number(i.value) / 100); out.textContent = `${i.value}%`; app.prefsChanged(); }, onchange: () => app.sfx('click') }); return h('label', { class: 'field range' }, h('span', null, name), i, out); };
     const flip = (name: string, note: string, get: () => boolean, set: (v: boolean) => void) => { const i = h('input', { type: 'checkbox', onchange: () => { set(i.checked); app.prefsChanged(); app.sfx('click'); } }); i.checked = get(); return h('label', { class: 'tick' }, i, h('i', { 'aria-hidden': 'true' }, icon('check')), h('span', null, name), h('small', null, note)); };
     this.show(app.playing() ? 'Settings' : 'Options', () => h('div', { class: 'settings' }, slide('Music', () => p.music, v => { p.music = v; }), slide('Effects', () => p.effects, v => { p.effects = v; }),
-      h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast, for older computers' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
+      h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'auto' as const, text: 'Auto' }, { v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
       h('div', { class: 'field' }, h('span', null, 'Text size'), segmented(b, 'Text size', [{ v: 'normal' as const, text: 'Normal' }, { v: 'large' as const, text: 'Large' }], () => p.size, v => { p.size = v; app.prefsChanged(); })),
       flip('Speech bubbles', 'Now and then you hear what guests are saying.', () => p.thoughts, v => { p.thoughts = v; }), flip('Tutorial', 'Tips along the way in the first scenario.', () => !p.coachDone, v => { p.coachDone = !v; }), flip('Less motion', 'Nothing slides or bounces.', () => p.still, v => { p.still = v; })), { cls: 'small' });
   }
@@ -152,7 +159,7 @@ export class Dialogs {
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),
       step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.')),
       app.touch() || matchMedia('(pointer: coarse)').matches ? h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around, or draw with the tool in hand'), k('Two\u00a0fingers', 'Move and zoom, any time'), k('Tap', 'Look at something')) :
-      h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('R', 'Turn a building or habitat'), k('F', 'Shuffle a habitat'), k('P', 'Make a postcard'), k('X', 'Clear things away'), k('Ctrl Z', 'Undo'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
+      h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('R', 'Turn a building or habitat'), k('F', 'Shuffle a habitat'), k('/', 'Search all catalogs'), k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('G V', 'Grid, cutaway view'), k('Shift A G', 'Animals or guests'), k('Shift E S', 'Exhibits or staff'), k('Shift Z', 'Zoo status'), k('Alt Click', 'Copy a building, animal, plant or ground'), k('Ctrl S', 'Save game'), k('P', 'Make a postcard'), k('X', 'Clear things away'), k('Ctrl Z', 'Undo'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */

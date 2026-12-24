@@ -16,28 +16,30 @@ npm run build
 | Start here | What you get |
 |---|---|
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
-| **Load game → Atlas Gardens** | A bonus park with 249 animals, all 100 species, a railway, shows, rides and landscaped walks. It starts paused. Press Space to play. A faster device helps with this park. |
+| **Load game → Atlas Gardens** | A bonus park with 321 animals, all 128 species, a railway, shows, rides and landscaped walks. It starts paused. Press Space to play. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-Page 21 of the illustrated field guide shows Atlas Gardens. Select an animal on the map to jump to its habitat plan and care notes. To edit the bonus park, open `tools/atlas.ts`. To regenerate the park and rebuild the game, run `node tools/run.mjs tools/atlas.ts` and then `npm run build`.
+The last page of the illustrated field guide shows Atlas Gardens. Select an animal on the map to jump to its habitat plan and care notes. To edit the bonus park, open `tools/atlas.ts`. To regenerate the park and rebuild the game, run `node tools/run.mjs tools/atlas.ts` and then `npm run build`.
 
 ## Build your first habitat
 
 1. Open **Adopt** and choose **Land**, **Ocean** or **Dinosaurs**. Filter by habitat or search for a name.
 2. Pick a species and press **Build habitat**. **Box** saves on fencing, **Natural** leaves room for young animals, and **Reserve** gives you extra space. Turn the plan with **R** or try a new layout with **F**.
 3. Click open land to build. On a touch screen, tap to preview and press **Build** to confirm. You can undo the entire habitat before adopting.
-4. Click inside to adopt. Choose **Pair** or **Group** to move several animals in together. Select an animal for advice about its exhibit.
+4. Click inside to adopt. Choose **Pair** or **Group** to move several animals in together. Check **Name on adoption** to name the whole group. Select any resident and choose **Name animal** to rename it later. Find it again in **Animals → Named**.
 5. Run a path from the entrance along the fence. Hire a zookeeper for land animals. The planner can add a water filter for a new tank or reuse one within 12 tiles. Hire a marine specialist to care for the animals.
 
-For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. Every planned habitat can be edited with these tools.
+For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
 ## Give guests a day out
 
-There are 100 species across the three collections, 22 terrain choices, 76 plants, rocks and garden decorations, 14 barriers and seven path surfaces. The 80 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+There are 128 species across the three collections, 32 terrain choices, 100 plants, rocks and garden decorations, 14 barriers and 12 path surfaces. The 100 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
+
+A feeding talk needs a tour guide and a spot within five path tiles of a view of the animals. Select the station to schedule talks. Open the calendar for the weather forecast. On rainy days guests buy umbrellas and look for a covered table. During a hot spell they seek drinks and safari hats. A sponsorship booth lets guests donate to the exhibit of an animal they have seen.
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
 
@@ -55,6 +57,10 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | G, M, O | Toggle the grid, toggle the map, cycle information layers |
 | Right-click or Escape | Put away a tool or close a panel |
 | Ctrl / Cmd + Z | Undo construction |
+| Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
+| V | Cut away trees and buildings in the way |
+| Alt + click | Sample a placed item |
+| Ctrl / Cmd + S | Save game |
 | P | Make a postcard |
 
 Use two fingers to move around when building on a touch screen. Saves live in your browser. Choose **Options → Save → Download zoo** to keep a portable `.zoo.txt` file. Open it with **Load game → Open zoo file**. You can also use **Export as a code** and **Open a zoo code** to copy a park as text. Both methods use the same format.
@@ -67,9 +73,10 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `npm run serve` | Serve `dist/` on port 5173 |
 | `npm run check` | Type-check the project |
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
+| `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
-| `node tools/field-guide.mjs` | Generate the printable 21-page field guide in `dist/` using Playwright and Chromium. |
+| `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
 
 The guide and portrait tools are optional. To regenerate either one locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.

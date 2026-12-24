@@ -44,3 +44,19 @@ export class Pace {
 export function sharpness(screen: { ratio: number; coarse: boolean; width: number; height: number }): number {
   const small = Math.min(screen.width, screen.height) < 600; return Math.min(screen.ratio || 1, screen.coarse ? (small ? 1.5 : 1.35) : 2);
 }
+
+/** A paused park can stay on the compositor without drawing the whole
+ * scene again. Keep the UI ticking, and give the camera, new models,
+ * transparency fades and feedback time to finish before going quiet. */
+export class FrameDemand {
+  private left = 0.6;
+  private revision = -1;
+  wake(seconds = 0.4) { this.left = Math.max(this.left, seconds); }
+  take(step: number, paused: boolean, revision: number, active: boolean) {
+    if (revision !== this.revision) { this.revision = revision; this.wake(0.65); }
+    if (!paused || active) this.wake();
+    if (this.left <= 0) return false;
+    this.left -= Math.min(0.1, Math.max(0, step));
+    return true;
+  }
+}

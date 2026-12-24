@@ -8,7 +8,7 @@ import { autoName, PLAIN } from './exhibit-names.ts';
 export type Voice = 'child' | 'parent' | 'senior' | 'couple' | 'solo';
 export type Tone = -1 | 0 | 1;
 /** What a remark is about. Whatever is set here can be named in the text. */
-export interface About { species?: SpeciesId; exhibit?: number; building?: BuildingId; price?: number; n?: number; staff?: string; gripe?: string }
+export interface About { animal?: number; species?: SpeciesId; exhibit?: number; building?: BuildingId; price?: number; n?: number; staff?: string; gripe?: string }
 interface CauseDef { tone: Tone; sum: string; gripe?: string; any: string[]; child?: string[]; parent?: string[]; senior?: string[]; couple?: string[]; solo?: string[] }
 
 /* Tokens: {plural} {species} {a} (a or an, with the species), {cub} the word for its young, {place} an exhibit's name, {shop} a building,
@@ -54,6 +54,8 @@ export const CAUSES = {
   line: { tone: -1, sum: 'The line at the {shop} is too long', gripe: 'the long line at the {shop}', any: ['The line at the {shop} is so long!', 'This line is not moving. Let us go.'], child: ['Are we there yet? Are we there yet?'], parent: ['We gave up on the {shop}. The line was endless.'], senior: ['I am too old to wait in a line like this.'], couple: ['One more {shop} would really help.'] },
   pricey: { tone: -1, sum: 'The {shop} is too expensive', gripe: 'the prices at the {shop}', any: ['{Price} at the {shop}? No way!', 'The {shop} costs too much.'], child: ['Dad says {price} is crazy. Mom says it is really crazy.'], parent: ['{Price} each, times all of us? No, thank you!'], senior: ['{Price}! In my day that bought lunch for the whole family.'], couple: ['At {price} we would rather stay hungry.'] },
   bargain: { tone: 1, sum: 'Great prices at the {shop}', any: ['Only {price} at the {shop}? What a deal!', 'The {shop} is so cheap! Let us get two.'], parent: ['At {price}, everybody gets one!'], senior: ['{Price} at the {shop}. Now that is a fair price.'] },
+  seated: { tone: 1, sum: 'Found a picnic table for lunch', any: ['We got a table! Pass the napkins.', 'We can sit down and watch the zoo go by.'], child: ['Save me a seat next to you!'], parent: ['A place to set down all this food at last.'] },
+  standing: { tone: -1, sum: 'Nowhere to sit with a meal', gripe: 'eating on our feet', any: ['I wish there was a picnic table near the food.', 'It is hard to eat lunch standing up.'], child: ['Oh no! Ketchup on my shirt!'], parent: ['A free table would make lunch much easier.'] },
   meal: { tone: 1, sum: 'Enjoyed the {shop}', any: ['Yum! That was delicious!', 'The {shop} was just what we needed.'], child: ['I ate the whole thing! All by myself!'], parent: ['Everybody is full and happy again. Thank you, {shop}!'], senior: ['That was tasty. I might go back for another.'], couple: ['We were going to share one. We did not share.'] },
   drink: { tone: 1, sum: 'Got a cold drink at the {shop}', any: ['Ahh! That is much better.', 'A cold drink on a hot day. Perfect!'], child: ['I got the blue kind, and now my tongue is blue!'], senior: ['Nothing beats a nice cold drink.'] },
   water: { tone: 1, sum: 'Happy with the drinking fountains', any: ['A drinking fountain! Just in time.'], child: ['The drinking fountain squirted me in the face! Again!'], parent: ['Free water! Drink up, kids.'] },
@@ -79,6 +81,10 @@ export const CAUSES = {
   taught: { tone: 1, sum: 'Learned something at the {shop}', any: ['We learned so much at the {shop}!'], child: ['I touched a real skull at the {shop}!', 'Did you know a giraffe has a purple tongue? I know that now!'], parent: ['Now the kids know more about animals than I do.'], senior: ['You are never too old to learn something new.'] },
   directions: { tone: 1, sum: 'Got help at the information booth', any: ['The information booth gave us a map. Now we know where to go!'], child: ['I get to hold the map! We are going this way!'], senior: ['That nice young man at the booth told me where to find everything.'], parent: ['The booth told us which animals are awake. Very handy!'] },
   theater: { tone: 1, sum: 'Loved the talk at the animal theater', any: ['The zookeeper at the theater was so funny!'], child: ['The zookeeper let me ask a question in front of everybody!'], senior: ['A wonderful talk. I learned three new things.'], parent: ['The kids sat still for a whole talk. It is a miracle.'] },
+  feeding: { tone: 1, sum: 'Enjoyed the feeding at {place}', any: ['We got to watch the {plural} eat!', 'I learned what the {plural} eat every day.'], child: ['It was lunchtime for the {plural}!'] },
+  raincoat: { tone: 1, sum: 'Bought an umbrella', any: ['A dry spot of our own!', 'Glad they sell umbrellas here.'], child: ['Can we jump in the puddles now?'] },
+  sunhat: { tone: 1, sum: 'Picked up a safari hat', any: ['Just the hat for a hot day!', 'This brim keeps the sun off my neck.'], child: ['I look like a zookeeper!'] },
+  sponsor: { tone: 1, sum: 'Sponsored an animal at {place}', any: ['We sponsored {a} today!', 'Our gift will help the {plural}.'], child: ['Our name is on a certificate for {a}!'] },
   talk: { tone: 1, sum: 'Enjoyed the talk about the {plural}', any: ['{Staff} told us all about the {plural}. So interesting!', 'Our tour guide knows everything about {plural}!'], child: ['I asked {staff} a question, and it was a good one!'], parent: ['{Staff} answered every question the kids had about {plural}.'], senior: ['{Staff} really knows a lot about {plural}.'] },
   blind: { tone: 1, sum: 'Loved the viewing hut', any: ['You can get so close from the viewing hut! The {plural} have no idea we are here.'], child: ['We are spies! The {plural} cannot see us!'], couple: ['Shh! The viewing hut is our secret spot now.'], senior: ['Nice and quiet in the hut, and a perfect view of the {plural}.'] },
   deck: { tone: 1, sum: 'Loved the viewing platform', any: ['You can see everything from up here! Hello, {plural}!'], child: ['I am taller than the {plural} up here!'], senior: ['A lot of stairs, but what a view of the {plural}!'] },
@@ -101,6 +107,34 @@ export const CAUSES = {
 } as const satisfies Record<string, CauseDef>;
 /** What people say about one kind of animal and no other, now and then in place of the lines above. */
 const ABOUT: Partial<Record<SpeciesId, string[]>> = {
+  asian_elephant: ['That elephant can take a shower with its own nose!'],
+  indian_rhino: ['It looks like a knight wearing a suit of armor.'],
+  red_deer: ['How can it grow a whole new set of antlers every year?'],
+  kudu: ['The horns twist like corkscrews!'],
+  scimitar_oryx: ['Those long curved horns look like swords.'],
+  bongo: ['Those white lines almost disappear between the tree trunks.'],
+  cougar: ['That mountain lion has such enormous paws.'],
+  clouded_leopard: ['Look at the big clouds on that cat.'],
+  lynx: ['It has little paintbrushes on its ears.'],
+  sun_bear: ['The gold patch on its chest looks like a rising sun.'],
+  prairie_dog: ['That one is on lookout duty.'],
+  tasmanian_devil: ['Did that tiny animal make all that noise?'],
+  emu: ['I want to see the green eggs!'],
+  koala: ['That nose looks like a big shiny button.'],
+  buffalo: ['What a big herd. I would stay out of their way.'],
+  tiger_shark: ['A tiger with fins. I can see the stripes!'],
+  zebra_shark: ['Why is the grown-up zebra shark wearing spots?'],
+  pacific_dolphin: ['I think the dolphins are racing us down the path!'],
+  leatherback: ['It looks like a kite flying underwater.'],
+  bluefin: ['They turn together as if they all heard a whistle.'],
+  harbor_seal: ['That one has a different pattern from all the others.'],
+  bluespot: ['Those bright blue spots look painted on.'],
+  allosaurus: ['Its eyebrows are made of bone!'],
+  iguanodon: ['Are those spikes really its thumbs?'],
+  protoceratops: ['That little frill makes it look much bigger.'],
+  dimetrodon: ['That sail goes from its neck right to its tail.'],
+  therizinosaurus: ['Those are the longest fingernails I have ever seen.'],
+  ichthyosaurus: ['It looks like a dolphin with a shark tail!'],
   red_fox: ['There was a flash of white on the end of its tail!'],
   painted_dog: ['I can tell the dogs apart by their patches.'],
   raccoon: ['Those little hands look a lot like mine.'],
@@ -141,6 +175,12 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
 };
 /** And about one shop or house. */
 const AT: Partial<Record<BuildingId, string[]>> = {
+  swan_lake: ['We pedaled right around the island!'], bee_flight: ['We went up so high in the yellow bee!'],
+  bat_cave: ['I saw a bat hanging upside down!'], nursery: ['I never knew an egg could be so big!'],
+  pan_mine: ['There was a little crystal in my pan!'], encounter: ['I learned how the zoo gets lunch ready for so many animals.'],
+  taco_truck: ['The salsa had quite a kick!'], noodle_house: ['That bowl of noodles really warmed me up.'],
+  fish_chips: ['I could eat those crispy fries all day!'], smoothie: ['Cold fruit and ice. Just what I needed.'],
+  safari_hats: ['This brim keeps the sun off my nose.'], umbrella_cart: ['Now we can stay dry!'],
   wildlife_express: ['All aboard! Our little train went right around the mountain.', 'We waved to everyone from the little red train!'],
   petting_farm: ['A little goat ate right out of my hand!', 'The goats tickled my fingers!'],
   cotton_candy: ['My tongue is pink from the cotton candy!'], fossil_store: ['A dinosaur tooth to put on my desk!'],
@@ -212,7 +252,17 @@ export function phrase(s: Sim, cause: Cause, voice: Voice, about: About): string
   const d = defs[cause], own = d[voice], extra = NATTER.has(cause) && about.species ? ABOUT[about.species] : TREAT.has(cause) && about.building ? AT[about.building] : undefined;
   // A voice with its own lines uses them most of the time, so parties sound like themselves.
   const lines = extra && (cause === 'ride' || cause === 'drink' || cause === 'souvenir' || chance(s.state, 0.5)) ? extra : own && chance(s.state, 0.7) ? own : d.any;
-  return fill(s, pick(s.state, lines), about);
+  // Keep the same random draws when a player changes a name.
+  const line = pick(s.state, lines);
+  const a = about.animal && s.d.byId.animal(about.animal);
+  if (a && a.named) {
+    const who = a.name, kind = spoken(a.species)[0];
+    if (cause === 'sponsor') return `We sponsored ${who} the ${kind}!`;
+    if (cause === 'favourite') return `There’s ${who}! My favorite ${kind}!`;
+    if (cause === 'feeding') return `We saw ${who} come over for lunch!`;
+    if (cause === 'saw') return voice === 'child' ? `Hi, ${who}! Over here!` : `Look at ${who} the ${kind}!`;
+  }
+  return fill(s, line, about);
 }
 export const toneOf = (c: Cause): Tone => defs[c].tone;
 export const summary = (s: Sim, c: Cause, a: About) => fill(s, defs[c].sum, a);

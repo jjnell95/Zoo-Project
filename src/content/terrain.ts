@@ -24,10 +24,21 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   glacier: t('glacier', 'Glacial ice', 7, '#B3F6FF', '#6AAED5', ['polar', 'alpine']),
   peat: t('peat', 'Marsh soil', 4, '#968847', '#5D4B30', ['wetland']),
   lagoon: t('lagoon', 'Turquoise reef', 8, '#78DBBE', '#48999A', ['reef']),
+  straw: t('straw', 'Dry savanna grass', 3, '#DCB160', '#9B6E30', ['savanna', 'desert']),
+  fescue: t('fescue', 'Tall fescue', 4, '#A9BD73', '#507744', ['prairie', 'temperate']),
+  leaves: t('leaves', 'Autumn leaves', 4, '#E7A040', '#8F3923', ['temperate']),
+  needlebed: t('needlebed', 'Spruce duff', 4, '#978758', '#47523A', ['boreal', 'alpine']),
+  bamboo_mat: t('bamboo_mat', 'Bamboo leaves', 5, '#B6B953', '#53733E', ['rainforest', 'mesozoic']),
+  saltpan: t('saltpan', 'Salt flats', 4, '#F4EBD4', '#CFB4A2', ['desert', 'coast']),
+  black_sand: t('black_sand', 'Black sand', 5, '#636066', '#2C2F35', ['desert', 'coast', 'mesozoic']),
+  limestone: t('limestone', 'Limestone', 4, '#D9D5AD', '#8B8775', ['alpine', 'mesozoic']),
+  silt: t('silt', 'Tidal silt', 4, '#B8A784', '#6C6248', ['wetland', 'coast']),
+  shell_bed: t('shell_bed', 'Shell bed', 7, '#F1DAB3', '#A77769', ['reef', 'coast']),
 };
 /** A species can enjoy several shades and textures of the same ground. */
 const variants: Partial<Record<TerrainId, TerrainId>> = {
   meadow: 'lawn', moss: 'jungle', clay: 'redearth', dunes: 'sand',
   shale: 'scree', glacier: 'snow', peat: 'mud', lagoon: 'reef',
+  straw: 'savanna', fescue: 'prairie', leaves: 'woodland', needlebed: 'taiga', bamboo_mat: 'jungle', saltpan: 'sand', black_sand: 'sand', limestone: 'scree', silt: 'mud', shell_bed: 'reef',
 };
 export function soilType(id: TerrainId): TerrainId { return variants[id] ?? id; }

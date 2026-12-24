@@ -19,9 +19,9 @@ export function gauge(b: Binds, get: () => number, cls = ''): HTMLElement {
   const fillIn = h('i'), box = h('span', { class: `gauge ${cls}`, 'aria-hidden': 'true' }, fillIn);
   b.css(fillIn, 'width', () => `${Math.max(0, Math.min(100, Math.round(get())))}%`); b.attr(fillIn, 'class', () => 'm-' + mark(get())); return box;
 }
-/** A name and a bar on one line. The number is in the tooltip, or beside the bar with `word`. */
+/** Keep an exact reading beside the bar so touch users can see it too. */
 export function meter(b: Binds, label: string, get: () => number, o: { word?: () => string; cls?: string } = {}): HTMLElement {
-  const box = h('div', { class: `meter ${o.word ? 'has-word' : ''} ${o.cls ?? ''}`, role: 'img' }, h('span', { class: 'meter-l' }, label), gauge(b, get), o.word && b.text(h('span', { class: 'meter-v' }), o.word));
+  const box = h('div', { class: `meter has-word ${o.cls ?? ''}`, role: 'img' }, h('span', { class: 'meter-l' }, label), gauge(b, get), b.text(h('span', { class: 'meter-v' }), o.word ?? (() => num(get()))));
   b.attr(box, 'title', () => `${label}: ${num(get())} out of 100`); b.attr(box, 'aria-label', () => `${label}: ${o.word ? `${o.word()}, ` : ''}${num(get())} out of 100`); return box;
 }
 export const row = (b: Binds, label: Child, get: () => string, cls = '') => h('div', { class: `kv ${cls}` }, h('span', null, label), b.text(h('b'), get));

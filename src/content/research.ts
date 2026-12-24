@@ -2,7 +2,7 @@ import type { ResearchNode, DigSite, Track } from '../core/types.ts';
 export const TIER_COST = { 1: 15, 2: 35, 3: 70, 4: 120 } as const;
 const n = (id: string, track: Track, tier: 1 | 2 | 3 | 4, name: string, needs: string[], blurb: string): ResearchNode => ({ id, name, track, tier, cost: TIER_COST[tier], needs, blurb });
 export const RESEARCH: ResearchNode[] = [
-  n('grasslands', 'husbandry', 1, 'More savanna animals', [], 'Cheetahs, rhinos, meerkats and more from the grasslands.'),
+  n('grasslands', 'husbandry', 1, 'More savanna animals', [], 'Kudus, oryx, rhinos, cheetahs and more from the grasslands.'),
   n('forest_floor', 'husbandry', 1, 'Forest animals', [], 'Lemurs, red pandas, black bears and more. Some of them are shy.'),
   n('big_cats', 'husbandry', 1, 'Big cats', [], 'Tigers, leopards and jaguars. Guests love them. Build strong fences!'),
   n('keeper_training', 'husbandry', 1, 'Staff training', [], 'Your staff learn twice as fast.'),
@@ -28,9 +28,9 @@ export const RESEARCH: ResearchNode[] = [
   n('amusements', 'hospitality', 2, 'Rides and decorations', ['menus'], 'A miniature railway, Ferris wheel, spinning turtles, splash park, carousel, aviary and decorations.'),
   n('members', 'hospitality', 3, 'Zoo membership', ['interpretation', 'amusements'], 'Families come back again and again. That is 15 percent more guests.'),
   n('saltwater', 'marine', 1, 'Ocean animals', [], 'Build tanks for manatees, sea lions, sea turtles and sharks.'),
-  n('kelp_forest', 'marine', 2, 'Kelp forest', ['saltwater'], 'Kelp, sea otters, ribbon seals and walruses.'),
+  n('kelp_forest', 'marine', 2, 'Kelp forest', ['saltwater'], 'Kelp, sea otters, harbor seals, ribbon seals and walruses.'),
   n('reef_craft', 'marine', 2, 'Coral reef', ['saltwater'], 'Bright corals, eagle rays, sawfish, manta rays and an octopus.'),
-  n('keeper_talks', 'marine', 2, 'Animal shows', ['saltwater'], 'Build a show stadium near a tank with sea lions or dolphins and sell tickets.'),
+  n('keeper_talks', 'marine', 2, 'Animal shows', ['saltwater'], 'Build a stadium near a tank of harbor seals, sea lions, dolphins, belugas or orcas.'),
   n('open_ocean', 'marine', 3, 'Dolphins and whales', ['kelp_forest', 'reef_craft'], 'The stars of the ocean. They need very big tanks.'),
   n('fieldwork', 'deeptime', 1, 'Fossil digs', [], 'Build a dinosaur lab and send a team to look for bones.'),
   n('paleobotany', 'deeptime', 2, 'Prehistoric plants', ['fieldwork'], 'Plants that make a dinosaur feel at home.'),
@@ -46,10 +46,10 @@ export const DIGS: DigSite[] = [
   { id: 'lujan', name: 'Luján River', place: 'Buenos Aires Province, Argentina', age: 'Pleistocene', note: 'The first ground sloth skeleton anybody ever put back together came from this river.', cost: 1200, months: 3, yields: { megatherium: 48 }, research: 'lost_worlds' },
   { id: 'mare_aux_songes', name: 'Mare aux Songes', place: 'Mauritius', age: 'About 4,000 years old', note: 'Most of the dodo bones in the world\'s museums came out of this one swamp.', cost: 1000, months: 2, yields: { dodo: 48 }, research: 'lost_worlds' },
   { id: 'hobart', name: 'Tasmania museum', place: 'Hobart, Tasmania', age: '20th century', note: 'The last known thylacine lived in the zoo in this city.', cost: 800, months: 2, yields: { thylacine: 45 }, research: 'lost_worlds' },
-  { id: 'morrison', name: 'Morrison Formation', place: 'Colorado and Wyoming', age: 'Late Jurassic, about 150 million years old', note: 'Two rival professors once raced each other to dig up the bones in this rock.', cost: 2400, months: 3, yields: { stegosaurus: 34, diplodocus: 20, brachiosaurus: 16 }, research: 'mesozoic' },
+  { id: 'morrison', name: 'Morrison Formation', place: 'Colorado and Wyoming', age: 'Late Jurassic, about 150 million years old', note: 'Two rival professors once raced each other to dig up the bones in this rock.', cost: 2400, months: 3, yields: { stegosaurus: 34, diplodocus: 20, brachiosaurus: 16, allosaurus: 23 }, research: 'mesozoic' },
   { id: 'hell_creek', name: 'Hell Creek Formation', place: 'Montana', age: 'Latest Cretaceous, about 66 million years old', note: 'Some of the very last dinosaurs lived here, just before the asteroid hit.', cost: 2800, months: 4, yields: { triceratops: 36, ankylosaurus: 24, tyrannosaurus: 16, pachycephalosaurus: 28 }, research: 'mesozoic' },
   { id: 'dinosaur_park', name: 'Red Deer River badlands', place: 'Alberta', age: 'Late Cretaceous, about 76 million years old', note: 'One of the best places on Earth to find dinosaur bones.', cost: 2400, months: 3, yields: { parasaurolophus: 36, ankylosaurus: 12, styracosaurus: 32 }, research: 'mesozoic' },
-  { id: 'djadochta', name: 'Flaming Cliffs', place: 'Gobi Desert, Mongolia', age: 'Late Cretaceous, about 75 million years old', note: 'Scientists found nests full of dinosaur eggs here, and the first Velociraptor too.', cost: 2600, months: 4, yields: { velociraptor: 42 }, research: 'mesozoic' },
+  { id: 'djadochta', name: 'Flaming Cliffs', place: 'Gobi Desert, Mongolia', age: 'Late Cretaceous, about 75 million years old', note: 'Scientists found nests full of dinosaur eggs here, and the first Velociraptor too.', cost: 2600, months: 4, yields: { velociraptor: 42, protoceratops: 39 }, research: 'mesozoic' },
   { id: 'kem_kem', name: 'Kem Kem beds', place: 'Southeastern Morocco', age: 'Cretaceous, about 95 million years old', note: 'It is desert now. Back then it was a giant river full of giant fish, and dinosaurs that ate them.', cost: 3000, months: 4, yields: { spinosaurus: 34 }, research: 'apex' },
   { id: 'tendaguru', name: 'Tendaguru Hill', place: 'Lindi, Tanzania', age: 'Late Jurassic', note: 'Bones from many Kentrosaurus individuals lay together in these sandstone and mudstone beds.', cost: 2300, months: 3, yields: { kentrosaurus: 38 }, research: 'mesozoic' },
   { id: 'kayenta', name: 'Kayenta Formation', place: 'Arizona', age: 'Early Jurassic', note: 'Fossil tracks and skeletons survive in rocks laid down by ancient rivers.', cost: 2500, months: 3, yields: { dilophosaurus: 34 }, research: 'mesozoic' },
@@ -57,5 +57,9 @@ export const DIGS: DigSite[] = [
   { id: 'la_colonia', name: 'La Colonia Formation', place: 'Chubut, Argentina', age: 'Late Cretaceous', note: 'A fossil from a ranch in Patagonia preserved the horns and skin of Carnotaurus.', cost: 3100, months: 4, yields: { carnotaurus: 34 }, research: 'apex' },
   { id: 'maastricht', name: 'Mount Saint Peter', place: 'Maastricht, Netherlands', age: 'Late Cretaceous', note: 'Quarry workers uncovered a giant fossil skull in the soft limestone near the River Meuse.', cost: 3300, months: 4, yields: { mosasaurus: 32 }, research: 'apex' },
   { id: 'pisco', name: 'Pisco Basin', place: 'Southern Peru', age: 'Miocene', note: 'Whale skeletons and giant shark teeth lie in the desert where the Pacific Ocean once reached.', cost: 3600, months: 4, yields: { megalodon: 30 }, research: 'apex' },
+  { id: 'bernissart', name: 'Bernissart', place: 'Hainaut, Belgium', age: 'Early Cretaceous', note: 'Coal miners discovered dozens of Iguanodon skeletons here more than 300 meters underground.', cost: 2300, months: 3, yields: { iguanodon: 36 }, research: 'mesozoic' },
+  { id: 'red_beds', name: 'Texas Red Beds', place: 'North Texas', age: 'Early Permian', note: 'The red mudstones of ancient river plains preserve the bones of sail-backed predators.', cost: 1850, months: 3, yields: { dimetrodon: 41 }, research: 'mesozoic' },
+  { id: 'nemegt', name: 'Nemegt Basin', place: 'Gobi Desert, Mongolia', age: 'Late Cretaceous', note: 'Huge fossil claws found here were first thought to belong to a giant turtle.', cost: 3200, months: 4, yields: { therizinosaurus: 33 }, research: 'apex' },
+  { id: 'lyme', name: 'Lyme Regis', place: 'Dorset, England', age: 'Early Jurassic', note: 'Mary Anning and her brother Joseph helped uncover a remarkable marine reptile skeleton on this coast.', cost: 2650, months: 3, yields: { ichthyosaurus: 36 }, research: 'apex' },
   { id: 'pierre_shale', name: 'Pierre Shale', place: 'Kansas', age: 'Late Cretaceous, about 80 million years old', note: 'An ocean once covered this place. The first scientist to study Elasmosaurus put its head on the wrong end!', cost: 3200, months: 4, yields: { elasmosaurus: 36 }, research: 'apex' },
 ];

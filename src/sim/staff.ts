@@ -5,6 +5,7 @@ import { PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, dist, edgeInfo, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
+import { hosting } from './feedings.ts';
 import { hearTalk } from './guests.ts';
 import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
 import { spend } from './reactions.ts';
@@ -279,6 +280,12 @@ function compost(s: Sim, e: Exhibit, p: Staff): void {
 }
 function talk(s: Sim, p: Staff): void {
   const st = s.state, id = p.task.id;
+  const stage = hosting(s, p);
+  if (stage) {
+    p.until = st.tick + 2;
+    face(p, stage.x + 0.5, stage.y + 0.5, 0.2);
+    return;
+  }
   let cx = 0, cy = 0, n = 0;
   for (const g of st.guests) if (g.state === 'view' && g.goal.id === id && dist(g.x, g.y, p.x, p.y) < 3.8) {
     n++; cx += g.x; cy += g.y;

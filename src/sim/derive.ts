@@ -102,21 +102,35 @@ export function retile(state: GameState, d: DerivedCore, tile: number): void {
 }
 
 /** Spread raw appeal over the neighbourhood: a separable bell four tiles wide, so a tree is worth its appeal where it stands. */
-export function smoothScenery(state: GameState, d: DerivedCore): void {
+export function smoothScenery(state: GameState, d: DerivedCore, changed?: ReadonlySet<number>): void {
   const { w, h, litter } = state.world, { row } = d.scratch, { appeal, smooth } = d;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  // Keep the horizontal pass between edits. Only rows with an appeal change need
+  // refreshing. The second pass reads that cache up to REACH rows either side.
+  let x0 = 0, x1 = w, y0 = 0, y1 = h;
+  if (changed) {
+    x0 = w; y0 = h; x1 = y1 = 0;
+    for (const i of changed) {
+      const x = i % w, y = Math.floor(i / w);
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1);
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1);
+    }
+    x0 = Math.max(0, x0 - REACH); x1 = Math.min(w, x1 + REACH);
+  }
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     let sum = 0;
     for (let k = Math.max(-REACH, -x), end = Math.min(REACH, w - 1 - x); k <= end; k++) sum += appeal[y * w + x + k] * KERNEL[k + REACH];
     row[y * w + x] = sum;
   }
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  y0 = Math.max(0, y0 - REACH); y1 = Math.min(h, y1 + REACH);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     let sum = 0;
     for (let k = Math.max(-REACH, -y), end = Math.min(REACH, h - 1 - y); k <= end; k++) sum += row[(y + k) * w + x] * KERNEL[k + REACH];
     const i = y * w + x;
     smooth[i] = sum / PEAK;
     d.scenery[i] = smooth[i] - litter[i] * LITTER_DRAG;
   }
-  d.litterSeen.set(litter);
+  if (changed) noticeLitter(state, d);
+  else d.litterSeen.set(litter);
 }
 
 /** The immersion research is in: planting inside exhibits now counts in full as scenery, not by a quarter. */

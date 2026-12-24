@@ -220,10 +220,10 @@ export function straight(s: Sim, x0: number, y0: number, x1: number, y1: number,
 }
 
 /** Next point to head for on the way to (tx,ty). False when there is no way there. */
-const way = { x: 0, y: 0 };
+const way = { x: 0, y: 0, bendX: 0, bendY: 0 };
 function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): boolean {
   const c = land(s), w = s.state.world, target = tileAt(s, tx, ty), goal = c.solid[target] & DEN ? s.d.buildingAt[target] : 0;
-  way.x = tx; way.y = ty;
+  way.x = tx; way.y = ty; way.bendX = way.bendY = 0;
   if (straight(s, a.x, a.y, tx, ty, mask, goal)) return true;
   const f = field(s, target, mask);
   let t = tileAt(s, a.x, a.y);
@@ -232,7 +232,7 @@ function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): bool
   // In a narrow zigzag a long animal can rock between two diagonal shortcuts as it
   // turns. When very hungry, follow the flood one tile at a time around the bend.
   const ahead = a.plan === 'feed' && a.hunger < 28 ? 1 : 5;
-  for (let k = 0; k < ahead && f[t] > 0; k++) {
+  for (let k = 0; k < Math.max(2, ahead) && f[t] > 0; k++) {
     const x = t % w.w, y = (t / w.w) | 0, inside = open(s, c, t, mask, goal);
     let best = -1, d = f[t];
     const look = (q: number, e: number) => { if (f[q] < d && passable(s, c, e) && (!inside || open(s, c, q, mask, goal))) { d = f[q]; best = q; } };
@@ -242,6 +242,9 @@ function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): bool
     if (x > 0) look(t - 1, vEdge(w, x, y));
     if (best < 0) return k > 0;
     const cx = (best % w.w) + 0.5, cy = ((best / w.w) | 0) + 0.5;
+    // The centre follows the next tile. Let the head lead into the
+    // turn one step earlier so a long nose can clear an outside fence.
+    if (k === ahead) { way.bendX = cx - way.x; way.bendY = cy - way.y; break; }
     if (k > 0 && !straight(s, a.x, a.y, cx, cy, mask, goal)) break;
     way.x = cx; way.y = cy; t = best;
   }
@@ -291,12 +294,18 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   dx += px * give; dy += py * give;
   // Nobody but a surveyor walks in a straight line.
   const amble = left > 1 && !g.direct ? 0.42 * Math.min(1, left - 1) * Math.sin(s.state.tick * 0.043 + a.id * 1.7) : 0;
-  const off = angDiff(a.heading, Math.atan2(dy, dx) + amble);
+  const corner = (way.bendX || way.bendY) && len < g.body.fore + 0.45;
+  const lead = corner ? Math.min(2.2, g.body.fore / len) : 0;
+  const off = angDiff(a.heading, Math.atan2(dy + way.bendY * lead, dx + way.bendX * lead) + (corner ? 0 : amble));
   a.heading += clamp(off, -g.turn, g.turn);
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
   const facing = Math.cos(off), want = Math.min(g.speed * Math.max(g.glide, facing), 0.35 * left + 0.01);
   const pace = clamp(want, was - 0.05, was + Math.max(0.006, g.speed * 0.14));
-  let nx = a.x + Math.cos(a.heading) * pace, ny = a.y + Math.sin(a.heading) * pace;
+  // At a bend take short side steps. Pointing straight down the first
+  // leg instead would push the nose into a wall and stall at its foot.
+  const side = corner ? 0.75 : 0;
+  let nx = a.x + (Math.cos(a.heading) * (1 - side) + dx * side) * pace;
+  let ny = a.y + (Math.sin(a.heading) * (1 - side) + dy * side) * pace;
   if (g.mask) {
     const w = s.state.world, fx = Math.floor(nx), fy = Math.floor(ny), { over, stem } = land(s);
     let bx = 0, by = 0;

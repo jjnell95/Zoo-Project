@@ -1,6 +1,6 @@
 // What a party of guests carries around beyond the core contract, and what the zoo remembers of their opinions.
 // Plain data, saved with the rest. A save without it still plays: parties simply start their visit afresh.
-import type { BuildingDef, BuildingId, GuestGroup, Sim, SpeciesId } from '../core/types.ts';
+import type { BuildingDef, BuildingId, GuestComment, GuestGroup, GuestNeed, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, toneOf, voiceOf } from './guest-thoughts.ts';
@@ -9,7 +9,12 @@ export const STAMPS = ['land', 'marine', 'prehistoric', 'meal', 'ride', 'discove
 export type Stamp = typeof STAMPS[number];
 export const PASSPORT_REWARD = 3;
 export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
+export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
+
 export interface Visit {
+  sunhat?: boolean;             // purchased for the outing
+  umbrella?: boolean;
+  feeding?: number;             // scheduled start of the talk being attended
   stamps?: { mark: Stamp; source: SpeciesId | BuildingId }[];  // first encounter of each kind, in order
   at: number;                    // path tile they are on, or last were
   parties: number;               // how many like families this one stands for when the zoo is busy
@@ -21,6 +26,8 @@ export interface Visit {
   slot: number; via: number;     // place at a view spot, lookout they are inside
   best: number; seen: SpeciesId[]; looked: number;   // this stop: clearest look so far, species noticed, tick of the last look
   shown: number; looks: number;  // and how good the looks were on average, 0..1, with something off for fear
+  meal?: boolean;                // takeout in hand, still looking for a table
+  missed?: { need: GuestNeed; tick: number };
   snack: number;                 // tick the wrapper is finished with, 0 for none
   pause: number;                 // tick a short halt ends
   plain: number;                 // steps since the last pleasant stretch
@@ -69,6 +76,17 @@ function count(s: Sim, key: string, text: string, tone: Tone, families: number):
   if (last && last[0] === now) last[1] += families; else t.n.push([now, families]);
 }
 
+/** Small, bounded histories. Repeated sightings bring the same line to
+ *  the front instead of burying other guests' feedback. */
+function remember(subject: { comments?: GuestComment[] } | undefined, line: GuestComment): void {
+  if (!subject) return;
+  const list = subject.comments ??= [];
+  const old = list.findIndex(c => c.text === line.text && c.animal === line.animal && c.exhibit === line.exhibit);
+  if (old !== -1) list.splice(old, 1);
+  list.unshift(line);
+  if (list.length > 8) list.pop();
+}
+
 /** A party notices something. The report counts it once per party. It is said aloud when they have been quiet for a while, or `aloud` insists. */
 export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud = false): void {
   const key = subject(cause, about), known = v.told.includes(key), tone = toneOf(cause);
@@ -81,6 +99,10 @@ export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: Abo
   if (!aloud && (known || s.state.tick - v.spoke < QUIET)) return;
   v.spoke = s.state.tick;
   g.thought = phrase(s, cause, voiceOf(s, g), about); g.thoughtTone = tone;
+  const line: GuestComment = { tick: v.spoke, guest: g.id, name: g.name, tone, text: g.thought, animal: about.animal ?? 0, exhibit: about.exhibit ?? 0 };
+  remember(g, line);
+  if (line.animal) remember(s.d.byId.animal(line.animal), line);
+  if (line.exhibit) remember(s.d.byId.exhibit(line.exhibit), line);
   s.emit('thought', { group: g.id, tone, text: g.thought });
 }
 

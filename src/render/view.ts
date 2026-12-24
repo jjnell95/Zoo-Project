@@ -22,26 +22,30 @@ import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
 import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
-import { Pace, sharpness, type Step } from './view-pace.ts';
+import { FrameDemand, Pace, sharpness, type Step } from './view-pace.ts';
 import { Studio } from './view-portrait.ts';
+import { weather } from '../sim/weather.ts';
+import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
 import { carve, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
-const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
+const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
+  private sky: WeatherView;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
-  dense = 1; private shadows = true; private stood = '';
+  dense = 1; cutaway = false; private shadows = true; private stood = '';
   constructor(readonly sim: Sim, still: boolean) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
+    this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
@@ -98,19 +102,20 @@ export class Stage {
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
-    const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
-    this.plants.clear(looks, rig.toEye, dt); this.houses.tick(sim, dt, running, looks, rig.toEye);
-    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
+    this.plants.clear(looks, rig.toEye, dt, this.cutaway); this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway);
+    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
   }
   dispose(): void {
-    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
@@ -119,12 +124,17 @@ export interface Bench { gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['inf
 export function createView(canvas: HTMLCanvasElement): View & Bench {
   let gl: THREE.WebGLRenderer; try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
+  // Software WebGL can spend several seconds compiling and drawing the first
+  // shadow maps. Start with the lighter shaders there. Best remains available.
+  const info = chip.getExtension('WEBGL_debug_renderer_info');
+  const software = !!info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
-  let stage: Stage | null = null, studio: Studio | null = null, high = true, pace = new Pace(1, true), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
+  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
-  const resize = () => { width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
+  const demand = new FrameDemand();
+  const resize = () => { demand.wake(); width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
   /** Start again from what this device should manage, or put into effect a change of pace. */
-  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), high); suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
+  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.at = pace.steps.length - 1; suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
   const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
   const screen = (x: number, up: number, y: number) => { const r = canvas.getBoundingClientRect(); v.set(x, up, y).project(stage!.rig.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; };
   const beam = (nx: number, ny: number): Beam => { const r = stage!.rig, hw = r.span / 2, hh = hw / r.aspect; v.copy(r.camera.position).addScaledVector(r.right, nx * hw).addScaledVector(r.up, ny * hh); ray.origin.copy(v); ray.direction.copy(r.toEye).negate(); return { ox: v.x, oy: v.y, oz: v.z, dx: ray.direction.x, dy: ray.direction.y, dz: ray.direction.z }; };
@@ -160,10 +170,17 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
     },
-    frame(dt, alpha) {
+    frame(dt, alpha, paused = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
+      if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active)) {
+        // Simplifying models can outlast the glide to a large park. These
+        // copies make future frames cheaper, but the current one is complete.
+        if (wanted()) carve(4);
+        spent = 0;
+        return;
+      }
       if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
       stage.frame(step, alpha, ghost, chase); draw(step); spent = (performance.now() - start) / 1000; watch(start);
     },
@@ -181,15 +198,16 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }
       return { tile: on ? { x: tx, y: ty } : null, fx, fy, edge: nearestEdge(w, fx, fy), ref };
     },
-    pan(dx, dy) { chase = null; stage?.rig.pan(dx, dy); },
-    zoomBy(f, cx, cy) { if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
-    rotate(d) { stage?.rig.rotate(d); },
-    focus(x, y, zoom) { chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
-    follow(ref) { chase = ref; if (!ref) stage?.rig.follow(null); },
-    setGhost(g) { ghost = g; stage?.marks.setGhost(g); },
-    setOverlay(o) { overlay = o; stage?.marks.setOverlay(o); },
-    select(ref) { if (stage) stage.marks.selected = ref; },
-    showGrid(on) { grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
+    pan(dx, dy) { demand.wake(); chase = null; stage?.rig.pan(dx, dy); },
+    zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
+    rotate(d) { demand.wake(); stage?.rig.rotate(d); },
+    focus(x, y, zoom) { demand.wake(); chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
+    follow(ref) { demand.wake(); chase = ref; if (!ref) stage?.rig.follow(null); },
+    setGhost(g) { if (g !== ghost) demand.wake(); ghost = g; stage?.marks.setGhost(g); },
+    setOverlay(o) { demand.wake(); overlay = o; stage?.marks.setOverlay(o); },
+    select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
+    cutaway(on) { demand.wake(); if (stage) stage.cutaway = on; },
+    showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
@@ -211,11 +229,12 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         g.drawImage(canvas, 0, 0, c.width, c.height);
         return c.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
       } finally {
+        demand.wake();
         guides.forEach((o, i) => { o.visible = visible[i]; });
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }
     },
-    quality(q) { high = q === 'high'; fresh(); },
+    quality(q) { if (quality !== q) { quality = q; fresh(); } },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
   canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); suit(); });

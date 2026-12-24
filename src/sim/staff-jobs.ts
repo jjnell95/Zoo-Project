@@ -1,10 +1,11 @@
 // The work list: what needs doing, how badly, and who may do it.
-import type { Animal, Exhibit, GuestGroup, Sim, Staff } from '../core/types.ts';
+import type { Animal, Building, Exhibit, GuestGroup, Sim, Staff } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { dist, edgeMid, edgeTiles, footprint, tx, ty } from '../core/grid.ts';
 import { barrierDef, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { gateTiles } from './staff-nav.ts';
+import { due, stations } from './feedings.ts';
 import { forecast } from './suitability.ts';
 
 export type Task = Staff['task']['type'];
@@ -18,7 +19,7 @@ const CHECK_UP = 200;               // ticks before a vet looks again at an anim
 const SWEEP_ABOVE = 34, EMPTY_ABOVE = 50, CLEAN_ABOVE = 26, WATER_BELOW = 80;
 
 /** Everything about the zoo's animals that staff care about, gathered once a tick at most. */
-interface Rounds { tick: number; herd: Map<number, { n: number; hunger: number; force: number }>; loose: Animal[]; ill: Animal[]; litter: number[] | null; worn: number[] | null; down: Fallen[] | null }
+interface Rounds { tick: number; herd: Map<number, { n: number; hunger: number; force: number }>; loose: Animal[]; ill: Animal[]; litter: number[] | null; worn: number[] | null; down: Fallen[] | null; bins?: Building[]; crowd?: Map<number, GuestGroup[]> }
 const cache = new WeakMap<Sim, Rounds>();
 export function rounds(s: Sim): Rounds {
   let r = cache.get(s);
@@ -57,12 +58,19 @@ const mid = (s: Sim, tile: number) => ({ x: tx(s.state.world, tile) + 0.5, y: ty
 
 /** Jobs open to this person, most pressing first. Work somebody else has taken is left out. */
 export function jobsFor(s: Sim, p: Staff): Job[] {
-  const st = s.state, w = st.world, r = rounds(s), out: Job[] = [], taken = new Set<string>(), sweeping: number[] = [], mending: { x: number; y: number }[] = [];
-  for (const o of st.staff) if (o !== p && o.task.type !== 'none' && o.task.type !== 'patrol') { taken.add(`${o.task.type}:${o.task.id}`); if (o.task.type === 'sweep') sweeping.push(o.task.tile); if (o.task.type === 'repair') mending.push(edgeMid(w, o.task.id)); }
+  const st = s.state, w = st.world, r = rounds(s), out: Job[] = [], taken: Partial<Record<Task, Set<number>>> = {}, sweeping: number[] = [], mending: { x: number; y: number }[] = [];
+  // Recheck reservations on each dispatch. A colleague may have claimed a job this tick.
+  for (const o of st.staff) {
+    const { type, tile, id } = o.task;
+    if (o === p || type === 'none' || type === 'patrol' || (o.role !== p.role && type !== 'capture')) continue;
+    (taken[type] ??= new Set()).add(id);
+    if (type === 'sweep') sweeping.push(tile);
+    if (type === 'repair') mending.push(edgeMid(w, id));
+  }
   const assigned = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e), roams = assigned.length === 0;
   const mine = (id: number) => roams || p.assigned.includes(id);
   const add = (type: Task, id: number, tile: number, urgency: number, at: { x: number; y: number }, travelCap = Infinity) => {
-    if (tile < 0 || taken.has(`${type}:${id}`)) return;
+    if (tile < 0 || taken[type]?.has(id)) return;
     out.push({ type, id, tile, score: urgency - Math.min(travelCap, PER_TILE * dist(p.x, p.y, at.x, at.y)), x: at.x, y: at.y });
   };
   const near = (x: number, y: number) => roams || assigned.some(e => e.tiles.some(t => Math.abs(tx(w, t) - x) < 7 && Math.abs(ty(w, t) - y) < 7));
@@ -88,7 +96,8 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
   }
   if (p.role === 'vet') for (const a of r.ill) if (mine(a.exhibit) && (a.sick || a.treated !== st.tick)) add('heal', a.id, tileUnder(s, a), 70 + (100 - a.health) * 0.4 + (a.sick ? 10 : 0), a);
   if (p.role === 'groundskeeper') {
-    for (const b of st.buildings) if (BUILDINGS[b.def].role === 'bin' && b.litterLoad > EMPTY_ABOVE && near(b.x, b.y)) add('empty', b.id, b.y * w.w + b.x, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
+    r.bins ??= st.buildings.filter(b => BUILDINGS[b.def].role === 'bin');
+    for (const b of r.bins) if (b.litterLoad > EMPTY_ABOVE && near(b.x, b.y)) add('empty', b.id, b.y * w.w + b.x, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
     if (!r.litter) { r.litter = []; for (let i = 0; i < w.litter.length; i++) if (w.litter[i] > SWEEP_ABOVE) r.litter.push(i); }
     for (const i of r.litter) {
       if (w.litter[i] <= SWEEP_ABOVE) continue;                // swept since the list was made
@@ -114,11 +123,19 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
     }
   }
   if (p.role === 'educator') {
-    const crowd = new Map<number, GuestGroup[]>();
-    for (const g of st.guests) if (g.state === 'view') { const l = crowd.get(g.goal.id); if (l) l.push(g); else crowd.set(g.goal.id, [g]); }
+    for (const b of stations(s)) {
+      const f = b.feeding;
+      if (b.open && f?.exhibit && f.tile >= 0 && due(s, f) && mine(f.exhibit) && r.herd.has(f.exhibit))
+        add('talk', f.exhibit, f.tile, 230, mid(s, f.tile));
+    }
+    if (!r.crowd) {
+      r.crowd = new Map();
+      for (const g of st.guests) if (g.state === 'view') { const l = r.crowd.get(g.goal.id); if (l) l.push(g); else r.crowd.set(g.goal.id, [g]); }
+    }
+    const crowd = r.crowd;
     for (const e of st.exhibits) {
       const there = crowd.get(e.id), n = there?.length ?? 0;
-      if (!there || n < 2 || !mine(e.id) || !r.herd.has(e.id) || taken.has(`talk:${e.id}`)) continue;
+      if (!there || n < 2 || !mine(e.id) || !r.herd.has(e.id) || taken.talk?.has(e.id)) continue;
       let spot = -1, top = 0;
       for (const v of viewSpotInfo(s, e.id)) {
         let here = 0.1 * v.quality;

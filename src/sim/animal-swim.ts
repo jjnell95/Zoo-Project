@@ -10,7 +10,7 @@ import { advance, depthAt, keepIn, keepOff, straight, tileAt, type Body, type Ga
 import { flightOf, pressureAt } from './exposure.ts';
 import { perform } from './shows.ts';
 import { likedToys } from './suitability.ts';
-import { bodyFor, growth, HIDE_BELOW, HUNGRY, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
+import { bodyFor, growth, HIDE_BELOW, hungry, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
 
 interface Style {
   low: number; high: number;            // usual band, share of the water column
@@ -20,6 +20,14 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  tiger_shark: { low: 0.2, high: 0.74, breath: 0, rest: 'cruise', school: 0, sway: 0.26 },
+  zebra_shark: { low: 0.09, high: 0.41, breath: 0, rest: 'floor', school: 0.12, sway: 0.21 },
+  pacific_dolphin: { low: 0.23, high: 0.87, breath: 290, rest: 'surface', school: 0.87, sway: 0.41 },
+  leatherback: { low: 0.23, high: 0.82, breath: 720, rest: 'surface', school: 0, sway: 0.19 },
+  bluefin: { low: 0.28, high: 0.72, breath: 0, rest: 'cruise', school: 0.92, sway: 0.15 },
+  harbor_seal: { low: 0.14, high: 0.83, breath: 450, rest: 'surface', school: 0.33, sway: 0.54 },
+  bluespot: { low: 0.06, high: 0.31, breath: 0, rest: 'floor', school: 0.17, sway: 0.21 },
+  ichthyosaurus: { low: 0.22, high: 0.81, breath: 390, rest: 'cruise', school: 0.44, sway: 0.27 },
   whale_shark: { low: 0.25, high: 0.81, breath: 0, rest: 'cruise', school: 0.12, sway: 0.18 },
   narwhal: { low: 0.24, high: 0.8, breath: 440, rest: 'surface', school: 0.81, sway: 0.22 },
   manatee: { low: 0.07, high: 0.72, breath: 540, rest: 'floor', school: 0.3, sway: 0.18 },
@@ -48,7 +56,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
 const PADDLER: Style = { low: 0.92, high: 0.95, breath: 40, rest: 'surface', school: 0, sway: 0.1 };
 const styleOf = (sp: SpeciesDef) => STYLE[sp.id] ?? PADDLER;
 /** How often it plays, and how high it leaps out of the water when it does, in tiles. */
-const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
+const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { pacific_dolphin: [0.4, 1.2], harbor_seal: [0.24, 0.73], ichthyosaurus: [0.28, 0.99], bluefin: [0.11, 0.48], humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
 const BOUND = 46, ALOFT = 0.34;         // ticks from one leap to the next, and the share of it spent in the air
 const SURFACING = 70;                   // ticks set aside for each breath, enough to come up from the floor
 
@@ -125,7 +133,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     to('hide', c.x, c.y, TANK_DEPTH * st.low + 0.1, 90 + Math.round(rand(g) * 60));
     return;
   }
-  if (a.hunger < HUNGRY && served(s, a)) {
+  if (hungry(s, a) && served(s, a)) {
     const c = mid(s, ex.foodAt);
     if (Math.hypot(c.x - a.x, c.y - a.y) < Math.max(1.1, bodyFor(s, a).fore + 0.55)) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
     to('swim', c.x + rand(g) - 0.5, c.y + rand(g) - 0.5, band(), 160);
@@ -188,7 +196,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
     const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;
-    if (!scared && a.hunger < HUNGRY && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
+    if (!scared && hungry(s, a) && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
     else if (!scared && toys.length && chance(g, Math.max(0, 85 - a.stimulation) / 150)) { const b = pick(g, toys); x = b.x + 0.5; y = b.y + 0.5; a.plan = 'toy'; }
     else {
       const flight = flightOf(a), list = r.cover.length && (scared || chance(g, 0.6)) ? r.cover : ex.tiles;

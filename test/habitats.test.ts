@@ -31,7 +31,7 @@ test('All three habitat styles enclose a suitable home for every species and und
     const e = s.state.exhibits[0];
     assert.equal(e.tank, sp.water === 'aquatic', msg);
     assert.ok(e.tiles.includes(idx(w, cmd.x, cmd.y)), msg);
-    assert.ok(e.tiles.length >= sp.space + (sp.groupMin - 1) * sp.spaceEach, msg);
+    assert.ok(e.tiles.length >= sp.space + (starterGroup(sp) - 1) * sp.spaceEach, msg);
     assert.ok(holds(s, e.id, species).ok, msg);
     for (const b of s.state.buildings) if (BUILDINGS[b.def].place !== 'grounds') {
       for (const t of buildingTiles(w, b)) {
@@ -40,7 +40,8 @@ test('All three habitat styles enclose a suitable home for every species and und
         assert.equal(TERRAIN[TERRAIN_IDS[w.terrain[t]]].water, undefined, msg);
       }
     }
-    const fit = forecast(s, e.id, sp.id, sp.groupMin);
+    assert.ok(forecast(s, e.id, sp.id, sp.groupMin).score >= 90, msg + ' with the smallest group');
+    const fit = forecast(s, e.id, sp.id, starterGroup(sp));
     assert.ok(fit.score >= 90, msg + ' scores ' + fit.score);
     assert.ok(s.undo().ok);
     assert.ok(hash(s) === before, 'undo ' + msg);
@@ -202,4 +203,26 @@ test('A tank filter leaves existing paths untouched and is optional on a crowded
   assert.ok(hash(s) === crowded);
   ok(s, { ...cmd, filter: false });
   assert.ok(tiles.every(t => w.path[t]));
+});
+
+test('adjustable boxes keep room for the whole family and work in every direction', () => {
+  const s = plot();
+  for (const species of ['brachiosaurus', 'megalodon', 'zebra', 'koala'] as const) {
+    const sp = SPECIES[species];
+    for (const boxWidth of [5, 8, 12, 19, 24]) for (const rot of [0, 1, 2, 3] as const) {
+      const cmd = { ...pattern, species, style: 'box' as const, boxWidth, rot };
+      const plan = habitatFor(s, cmd);
+      assert.equal(rot % 2 ? plan.depth : plan.width, boxWidth);
+      assert.ok(plan.ground.length >= sp.space + (starterGroup(sp) - 1) * sp.spaceEach);
+      const p = s.preview(cmd);
+      assert.ok(p.ok, species + ' ' + p.reason);
+      const edit = s.apply(cmd);
+      assert.ok(edit.ok && edit.cost === p.cost);
+      assert.equal(s.state.exhibits[0].tiles.length, plan.ground.length);
+      assert.ok(s.undo().ok);
+    }
+  }
+  for (const boxWidth of [0, 4, 8.5, NaN, 25, 1000000]) {
+    assert.equal(s.apply({ ...pattern, style: 'box', boxWidth }).ok, false);
+  }
 });

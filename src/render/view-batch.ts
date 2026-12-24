@@ -16,14 +16,18 @@ export class Culler {
   close = false;
   /** Below this many device pixels a tile, the first plain copy takes over. */
   plain = 62;
-  static readonly PAD = 4.5;
+  private withShadows = true;
+  /** Keep enough margin for shadows from just off screen. Figures can use their own radius in unlit mode. */
+  get figureMargin(): number { return this.withShadows ? -2 : 0.86; }
   /** Refit when the picture has drifted out of the padded area. `dots` is device pixels per tile. */
-  update(r: Rig, dots = Infinity): void {
+  update(r: Rig, dots = Infinity, shadows = true): void {
     const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.71 : 0.66); this.close = dots > this.plain * (this.close ? 1.42 : 1.55);
     const hw = r.span / 2, hh = hw / r.aspect, dx = r.x - this.x, dz = r.y - this.z, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) > 1e-4;
     const u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - this.y) * this.uy;
-    if (!turned && Math.abs(u) + hw < this.hw - 3.2 && Math.abs(v) + hh < this.hh - 3.2 && this.hw < hw * 1.6 + 9) return;
-    this.x = r.x; this.y = r.datum; this.z = r.y; this.rx = r.right.x; this.rz = r.right.z; this.ux = r.up.x; this.uy = r.up.y; this.uz = r.up.z; this.hw = hw + Culler.PAD + hw * 0.08; this.hh = hh + Culler.PAD + hh * 0.08; this.version++;
+    const reserve = shadows ? 3.2 : 0.32, pad = shadows ? 4.5 : 1.2, extra = shadows ? 0.08 : 0.025;
+    if (shadows === this.withShadows && !turned && Math.abs(u) + hw < this.hw - reserve && Math.abs(v) + hh < this.hh - reserve && this.hw < hw * 1.25 + pad * 1.6) return;
+    this.withShadows = shadows;
+    this.x = r.x; this.y = r.datum; this.z = r.y; this.rx = r.right.x; this.rz = r.right.z; this.ux = r.up.x; this.uy = r.up.y; this.uz = r.up.z; this.hw = hw + pad + hw * extra; this.hh = hh + pad + hh * extra; this.version++;
   }
   sees(x: number, y: number, z: number, r: number): boolean {
     const dx = x - this.x, dy = y - this.y, dz = z - this.z;
@@ -117,7 +121,7 @@ export class Batch {
   }
   private geometry(shape: number, level = this.level): number {
     const s = this.shapes[shape]; if (s.lite && level === 1) level = 0; const have = s.at[level]; if (have !== undefined) return have;
-    const g = level ? plainer(s.base, HOUSE[level - 1]) : s.base; if (!g) { this.rough = true; return this.geometry(shape, level - 1); }
+    const g = level === 2 && s.lite ? s.lite : level ? plainer(s.base, HOUSE[level - 1]) : s.base; if (!g) { this.rough = true; return this.geometry(shape, level - 1); }
     const n = g.attributes.position.count; if (this.used + n > this.verts) { this.verts = Math.ceil((this.used + n) * 1.6); this.mesh.setGeometrySize(this.verts, 0); }
     this.used += n; return (s.at[level] = this.mesh.addGeometry(g));
   }

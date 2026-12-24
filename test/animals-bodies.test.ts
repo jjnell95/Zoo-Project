@@ -10,7 +10,7 @@ import { Bench } from './fixture-animals.ts';
 test('the measures the sim keeps to are those of the drawings', () => {
   for (const s of SPECIES_IDS) {
     const r = rigOf(s, true, false), l = drawnSize(SPECIES[s].size), b = bodyOf(s, SPECIES[s].size), k = l / r.spec.len;
-    assert.ok(Math.abs(b.fore - r.box.max.x * k) < 0.03 * l && Math.abs(b.aft + r.box.min.x * k) < 0.03 * l, `${s}: ${(r.box.max.x / r.spec.len).toFixed(2)} ahead and ${(-r.box.min.x / r.spec.len).toFixed(2)} behind in the drawing. Run .shots/fa-bodies.ts or put them in core/bodies.ts`);
+    assert.ok(Math.abs(b.fore - r.box.max.x * k) < 0.03 * l && Math.abs(b.aft + r.box.min.x * k) < 0.03 * l, `${s}: ${(r.box.max.x / r.spec.len).toFixed(2)} ahead and ${(-r.box.min.x / r.spec.len).toFixed(2)} behind in the drawing. Check the drawing and update core/bodies.ts`);
     assert.ok(b.half * 1.15 >= r.halfW * k, `${s} is wider than the sim thinks`);
   }
 });
@@ -27,7 +27,7 @@ function watch(id: SpeciesId, n: number, w: number, h: number, ticks = 2500) {
   }); return { out: out / all, deep: deep / all, low, fed };
 }
 test('nothing pokes through a fence or another animal, and everybody still eats', () => {
-  for (const [id, n, w, h] of [['elephant', 3, 6, 6], ['lion', 4, 7, 6], ['giraffe', 3, 8, 6], ['tyrannosaurus', 1, 8, 8], ['diplodocus', 2, 11, 9], ['brachiosaurus', 2, 11, 9], ['peafowl', 3, 4, 3], ['meerkat', 8, 4, 3], ['dolphin', 4, 8, 7], ['orca', 2, 10, 9], ['great_white', 1, 8, 8], ['elasmosaurus', 1, 10, 9]] as const) {
+  for (const [id, n, w, h] of [['elephant', 3, 6, 6], ['lion', 4, 7, 6], ['giraffe', 3, 8, 6], ['tyrannosaurus', 1, 8, 8], ['diplodocus', 2, 11, 9], ['brachiosaurus', 2, 11, 9], ['peafowl', 3, 4, 3], ['meerkat', 8, 4, 3], ['dolphin', 4, 8, 7], ['orca', 2, 10, 9], ['great_white', 1, 8, 8], ['elasmosaurus', 1, 10, 9], ['asian_elephant', 3, 8, 8], ['koala', 2, 5, 6], ['therizinosaurus', 2, 10, 10], ['bluespot', 3, 6, 6]] as const) {
     const r = watch(id, n, w, h); assert.ok(r.out < 0.02, `${n} ${id} in ${w} by ${h}: through the fence ${(r.out * 100).toFixed(1)}% of the time`); assert.ok(r.deep < 0.12, `${id}: inside one another ${(r.deep * 100).toFixed(1)}% of the time`); assert.ok(r.low > 15 && r.fed > 0, `${id}: down to ${r.low.toFixed(0)}`);
   }
 });

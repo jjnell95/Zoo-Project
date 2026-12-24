@@ -10,9 +10,11 @@ import { PLANTS } from './models-plants.ts';
 import { WATER } from './models-water.ts';
 import { ROCKS } from './models-rocks.ts';
 import { RELICS } from './models-relics.ts';
+import { RESERVE } from './models-reserve.ts';
 import { GARDENS } from './models-botanical.ts';
 import { GARDEN } from './models-garden.ts';
 import type { Build } from './models-parts.ts';
+import { PROMENADE } from './models-promenade.ts';
 import { MIDWAY } from './models-midway.ts';
 import { FAIR } from './models-fair.ts';
 import { VENUES, balloonShape } from './models-venues.ts';
@@ -24,7 +26,7 @@ import { TOYS } from './models-toys.ts';
 import { buildBarrier } from './models-barriers.ts';
 
 const ALL: readonly PropId[] = [...PROP_IDS, ...RELIC_IDS];
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS };
+const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.kind === 'tree' ? (d.size === 2 ? 0.68 : id === 'date_palm' ? 0.66 : 0.52) : d.size === 2 ? 0.6 : 0.35; };
 
@@ -35,7 +37,7 @@ export function propModel(id: PropId, variant: number, season: Season): THREE.Bu
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
   return k.grown(def.height, reachOf(id));
 }
-const BUILD: Record<BuildingId, Build> = { ...VENUES, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS };
+const BUILD: Record<BuildingId, Build> = { ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS };
 const made = (k: Kit) => (k.empty ? undefined : k.build());
 
 /** Footprint centred on x/z at rot 0 (front faces +z), standing on y=0. `glow`: parts that light up (globes, windows). `spin`: a part that turns about its own y axis (carousel). */

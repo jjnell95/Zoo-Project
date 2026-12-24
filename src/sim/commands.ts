@@ -1,13 +1,14 @@
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
-import { TICKS_PER_MONTH } from '../core/types.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
 import { spoken } from './animal-names.ts';
+import { program } from './feedings.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
@@ -73,12 +74,19 @@ function layEarth(c: SimCore, ed: Edit, moves: Map<number, number>): void {
 }
 
 function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Plan {
-  const def = entry(TERRAIN, cmd.terrain), w = c.state.world, code = terrainIndex(cmd.terrain);
+  const def = entry(TERRAIN, cmd.terrain), w = c.state.world;
+  // A mixed plan is one edit and one charge, including when the same
+  // tile was brushed several times. Only the final material counts.
+  const plan = cmd.soils;
+  if (plan !== undefined && (!Array.isArray(plan) || plan.length !== cmd.tiles.length || plan.some(id => !entry(TERRAIN, id)))) return no('Every tile needs a terrain type.');
+  const paints = plan && new Map(cmd.tiles.map((t, i) => [t, plan[i]]));
+  const surface = (tile: number) => paints?.get(tile) ?? cmd.terrain;
   if (!def) return no('There is no such terrain.');
   const s = new Sieve(cmd.tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
-    if (w.terrain[t] === code) return undefined;
-    if (!def.water) return null;
+    const soil = surface(t);
+    if (w.terrain[t] === terrainIndex(soil)) return undefined;
+    if (!TERRAIN[soil].water) return null;
     const b = wallsOn(c, t);
     if (b && BUILDINGS[b.def].role !== 'enrich') return `${The(b)} stands there.`;
     if (w.path[t] && PATH_IDS[w.path[t] - 1] !== 'boardwalk') return 'A path runs across there.';
@@ -86,10 +94,13 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
     return slope(c, t) ? 'Water needs flat ground.' : null;
   });
   if (!s.good.length) return no(s.why || `That is ${lower(def.name)} already.`, s.bad);
-  return { ok: true, cost: s.good.length * def.cost, ...s.rest, build: ed => {
+  if (paints && s.bad.length) return no(s.why, s.bad);
+  const cost = paints ? s.good.reduce((n, t) => n + TERRAIN[surface(t)].cost, 0) : s.good.length * def.cost;
+  return { ok: true, cost, ...s.rest, build: ed => {
     const drowned: Prop[] = [];
     for (const t of s.good) {
-      setByte(ed, w.terrain, t, code); ed.touched.ground.add(t);
+      const soil = surface(t), def = TERRAIN[soil];
+      setByte(ed, w.terrain, t, terrainIndex(soil)); ed.touched.ground.add(t);
       for (const p of c.d.propsAt.get(t) ?? []) { const needs = PROPS[p.def].needs ?? 'land'; if (needs === (def.water ? 'land' : 'water')) drowned.push(p); }
     }
     takeProps(c, ed, drowned);
@@ -365,6 +376,7 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
   const w = c.state.world, may = c.canBuy(cmd.species);
   if (!may.ok) return no(may.reason!);
   if (![0, 1, 2, 3].includes(cmd.rot ?? 0) || ![cmd.x, cmd.y, cmd.variation].every(Number.isSafeInteger) || !['box', 'natural', 'reserve'].includes(cmd.style)) return no('Choose a habitat and a spot on the map.');
+  if (cmd.boxWidth !== undefined && (cmd.style !== 'box' || !Number.isSafeInteger(cmd.boxWidth) || cmd.boxWidth < 5 || cmd.boxWidth > 24)) return no('Choose a box from 5 to 24 tiles wide.');
   const { fence, ground, hill, plants, structures, filter } = habitatFor(c, cmd);
   if (!fence) return no(SPECIES[cmd.species].water === 'aquatic' ? 'Research aquarium glass before building a tank.' : 'Research a stronger fence for this animal first.');
   const tiles: number[] = [], old: Prop[] = [], broken = new Set(c.state.fallen?.map(f => f.edge));
@@ -562,9 +574,22 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const { type, id } = cmd.ref;
       if (type === 'building') return no('Buildings cannot be renamed.');
       const it = type === 'exhibit' ? c.d.byId.exhibit(id) : type === 'animal' ? c.d.byId.animal(id) : type === 'staff' ? c.d.byId.staff(id) : c.d.byId.group(id);
-      return it ? act(() => { it.name = name; }) : no('They are not here any more.');
+      return it ? act(() => {
+        it.name = name;
+        if (type === 'animal') (it as Animal).named = true;
+      }) : no('They are not here any more.');
     }
     case 'setAdmission': return Number.isFinite(cmd.price) ? act(() => { s.admission = cents(clamp(cmd.price, 0, 20)); }) : no('That is not a price.');
+    case 'talkInterval': {
+      const b = c.d.byId.building(cmd.building);
+      if (!b || b.def !== 'encounter' || ![7, 14, 30].includes(cmd.days)) return no('Choose a feeding talk and a schedule.');
+      return act(() => {
+        const f = program(c, b);
+        f.days = cmd.days;
+        if (f.last && !f.until && !f.guide)
+          f.next = Math.max(f.last + f.days * TICKS_PER_DAY, c.state.tick + 1);
+      });
+    }
     case 'setPrice': {
       const b = c.d.byId.building(cmd.building);
       if (!b) return no('That building is already gone.');

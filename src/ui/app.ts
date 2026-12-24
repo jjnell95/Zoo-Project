@@ -27,6 +27,7 @@ export interface App {
   /** One line above the bottom bar. With `go`, clicking it does something. */
   toast(text: string, tone?: Tone, go?: () => void, ms?: number): void;
   ask(q: Question): Promise<boolean>;
+  nameAnimals(ids: readonly number[]): void;
   /** Apply a command, make the right noise, and say why if it is refused. */
   run(cmd: Command, sfx?: Sfx): Outcome;
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;
@@ -50,8 +51,6 @@ export interface App {
   fit(tiles: { x: number; y: number; w: number; h: number }, beside?: boolean): void;
   overlay(): OverlayId; setOverlay(o: OverlayId): void;
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
-  /** What guests have said lately while they stood at an exhibit, newest first. */
-  heard(exhibit: number): { text: string; tone: -1 | 0 | 1 }[];
   menu(): void; postcard(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
   prefsChanged(): void;
   touch(): boolean;
