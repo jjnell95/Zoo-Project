@@ -125,7 +125,10 @@ try {
   console.log('Wildlife camera, phone controls and immediate rename passed.');
   await checkPlanting(page, click);
   await checkBirds(page, click);
+  // The game disables precipitation when reduced motion is requested.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await checkShores(page, click);
+  await checkWeather(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
@@ -377,4 +380,32 @@ async function checkShores(page, click) {
     'blue_whale',
   );
   console.log('Wild Shores tour, animal filters, scientific names, phone camera and whale save passed.');
+}
+
+async function checkWeather(page) {
+  // Seed 13 has a wet spell in the second six-day period. In a temperate
+  // park the same forecast produces rain in July and snow in January.
+  const frames = await page.evaluate(() => {
+    const { view, sim } = window.menagerie,
+      { gl } = view,
+      { tick, seed, startMonth, climate } = sim.state,
+      check = gl.debug.checkShaderErrors;
+    try {
+      gl.debug.checkShaderErrors = true;
+      return [6, 0].map((month) => {
+        Object.assign(sim.state, { tick: 120, seed: 13, startMonth: month, climate: 'temperate' });
+        view.frame(0.1, 1);
+        const drops = view.scene().children.find((o) => o.isPoints && o.material.uniforms?.flake);
+        return [drops?.visible, drops?.material.uniforms.flake.value, gl.info.render.points > 0, gl.getContext().getError()];
+      });
+    } finally {
+      Object.assign(sim.state, { tick, seed, startMonth, climate });
+      gl.debug.checkShaderErrors = check;
+    }
+  });
+  assert.deepEqual(frames, [
+    [true, 0, true, 0],
+    [true, 1, true, 0],
+  ]);
+  console.log('Rain and snow rendered without WebGL errors.');
 }

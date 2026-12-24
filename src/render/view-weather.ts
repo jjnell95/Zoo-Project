@@ -25,8 +25,8 @@ function precipitation() {
         float high = fract(position.y - clock * speed * mix(1.25, 0.14, flake));
         float drift = clock * mix(1.32, 0.29, flake) + flake * sin(clock * 1.55 + position.y * 12.56) * 0.24;
         vec2 offset = vec2(drift, -0.23 * drift);
-        vec2 patch = (fract(position.xz + (offset - centre.xz) / width + 0.5) - 0.5) * width;
-        vec3 at = centre + vec3(patch.x, 9.0 * high - 1.5, patch.y);
+        vec2 localXZ = (fract(position.xz + (offset - centre.xz) / width + 0.5) - 0.5) * width;
+        vec3 at = centre + vec3(localXZ.x, 9.0 * high - 1.5, localXZ.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0);
         gl_PointSize = clamp(pixels * speed * mix(0.17, 0.051, flake), 2.0, mix(19.0, 7.5, flake));
         fade = smoothstep(0.0, 0.12, high) * (1.0 - smoothstep(0.78, 1.0, high));
