@@ -68,4 +68,13 @@ test('barriers run edge to edge, stand to height, and every one has a gate', () 
   }
   assert.ok(barrierModel('glass_wall', false).glass && barrierModel('tank_glass', true).glass);
 });
+test('what the animals play with is weathered: no paint on it is louder than a coat', () => {
+  const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+  for (const id of ['toy_ball', 'puzzle_feeder', 'scent_post', 'float_toy', 'climbing_frame', 'current_jet', 'basking_lamp', 'tire_swing'] as const) {
+    const c = buildingModel(id).body!.attributes.color; let loud = 0;
+    for (let i = 0; i < c.count; i += 3) { const q = [srgb(c.getX(i)), srgb(c.getY(i)), srgb(c.getZ(i))]; loud = Math.max(loud, Math.max(...q) - Math.min(...q)); }
+    // Bright enough to be told from timber and rope at a distance, and no brighter than that.
+    assert.ok(loud < 0.56, `${id} has a paint of chroma ${loud.toFixed(2)}`); if (id !== 'tire_swing') assert.ok(loud > 0.3, `${id} has lost its colour altogether`);
+  }
+});
 test('items are small and whole', () => { for (const id of ['greens', 'meat', 'fish', 'crate', 'balloon'] as const) { const g = itemModel(id); sound(g, id); assert.ok(g.boundingBox!.max.y < 0.45 && g.boundingBox!.min.y > -0.02, id); } });
