@@ -51,7 +51,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       act: of('idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
       hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
       sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
-    }, spare: { comments, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
+    }, spare: { comments, named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
   },
   guests: {
     most: 1000, need: {

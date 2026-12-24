@@ -574,7 +574,10 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const { type, id } = cmd.ref;
       if (type === 'building') return no('Buildings cannot be renamed.');
       const it = type === 'exhibit' ? c.d.byId.exhibit(id) : type === 'animal' ? c.d.byId.animal(id) : type === 'staff' ? c.d.byId.staff(id) : c.d.byId.group(id);
-      return it ? act(() => { it.name = name; }) : no('They are not here any more.');
+      return it ? act(() => {
+        it.name = name;
+        if (type === 'animal') (it as Animal).named = true;
+      }) : no('They are not here any more.');
     }
     case 'setAdmission': return Number.isFinite(cmd.price) ? act(() => { s.admission = cents(clamp(cmd.price, 0, 20)); }) : no('That is not a price.');
     case 'talkInterval': {

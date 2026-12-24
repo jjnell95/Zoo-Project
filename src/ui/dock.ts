@@ -239,6 +239,9 @@ export class Dock {
           { v: 'm', text: [icon('male'), 'Male'] }, { v: 'f', text: [icon('female'), 'Female'] },
           ...(n > 1 ? [{ v: 'group' as const, text: n === 2 ? 'Pair' : `Group of ${n}`, title: `Adopt ${n} together for ${money(n * sp.cost)}` }] : []),
         ], () => o.group ? 'group' : o.sex, v => T.setOpts(v === 'group' ? { group: true } : { group: false, sex: v, sexSet: true }), 'sexes'));
+        const ask = h('input', { type: 'checkbox', onchange: () => T.setOpts({ nameOnAdoption: ask.checked }) });
+        b.add(() => { ask.checked = !!o.nameOnAdoption; });
+        out.push(h('label', { class: 'tick name-adopt' }, ask, h('i', null, icon('check')), h('span', null, 'Name on adoption')));
       }
     }
     if (t.kind === 'clear') out.push(segmented(b, 'What to clear', CLEAR.map(c => ({ v: c.v, text: c.v === 'props' ? 'Plants' : c.name })), () => o.clear, v => T.setOpts({ clear: v })));

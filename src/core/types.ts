@@ -200,6 +200,7 @@ export interface Exhibit {
 
 export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
 export interface Animal {
+  named?: boolean;                               // player chose this name
   comments?: GuestComment[];
   offeredUntil?: number;
   ateAt?: number; sleptAt?: number;

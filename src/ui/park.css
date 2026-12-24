@@ -338,3 +338,25 @@ button.soil-row .ic { color: #764521; }
 .sky-row:first-child i { color: #ffcf62; }
 .sky-row i .ic { width: 1.3rem; height: 1.3rem; }
 .outlook p { margin: .55rem .3rem .2rem; }
+
+/* Naming a resident or a newly adopted group. */
+.in-name .btn.rename-pet { min-height: 1.46rem; padding: 0 .44rem; margin-top: .18rem; font-size: .8rem; }
+.in-name .rename-pet .ic { width: .86rem; height: .86rem; }
+.mm .tick.name-adopt { min-height: 1.7rem; font-size: .86rem; }
+.modal.names { width: min(32rem,calc(100vw - 1rem)); }
+.name-row { display: grid; grid-template-columns: 4.3rem 1fr auto; align-items: end; gap: .65rem; padding: .55rem 0; border-bottom: 1px solid #bba66e; }
+.name-row:first-child { padding-top: .05rem; }
+.name-row label { min-width: 0; }
+.name-row b { display: block; margin-bottom: .27rem; font-family: var(--plate-font); font-size: .85rem; }
+.name-photo { display: grid; width: 4.3rem; height: 4.3rem; align-self: center; place-items: center; border: 1px solid #614014; border-radius: .3rem; }
+.name-photo > * { width: 96%; height: 96%; }
+.mm .name-row input { width: 100%; min-width: 0; font-size: 1rem; min-height: 2.3rem; padding: .22rem .42rem; }
+.name-row .btn { min-height: 2.3rem; }
+.name-warning { color: #a82a0f; font-weight: bold; }
+.name-warning:empty { display: none; }
+.names .btns { margin-top: .75rem; }
+@media (max-width: 520px) {
+  .name-row { grid-template-columns: 3.2rem minmax(0, 1fr) auto; gap: .36rem; }
+  .name-photo { width: 3.2rem; height: 3.2rem; }
+  .name-row .btn { min-width: 0; font-size: .88rem; padding-inline: .42rem; }
+}

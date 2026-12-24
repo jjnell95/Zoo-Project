@@ -1,5 +1,6 @@
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
 import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
+import { nameSheet } from './naming.ts';
 import { postcard } from './postcard.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
 import atlasGardens from '../content/atlas-gardens.zoo.txt';
@@ -38,6 +39,12 @@ export class Dialogs {
   closeAll() { for (const s of [...this.stack].reverse()) s.close(); }
   /** Forget the speed to go back to: the zoo underneath has been replaced. */
   release() { this.held = null; }
+
+  nameAnimals(ids: readonly number[]) {
+    const animals = this.app.sim().state.animals.filter(a => ids.includes(a.id));
+    if (!animals.length) { this.app.toast('These animals have left the zoo.', 'info'); return; }
+    this.show(animals.length === 1 ? 'Name animal' : 'Name animals', close => nameSheet(this.app, animals, close), { cls: 'names' });
+  }
 
   ask(q: Question): Promise<boolean> {
     return new Promise(res => { let said = false; const close = this.show(q.title, () => [h('p', null, q.body), h('div', { class: 'btns end' }, btn(q.no ?? 'Cancel', () => close(), { kind: 'plain' }), btn(q.yes, () => { said = true; close(); }, { kind: q.danger ? 'warn' : 'main' }))], { cls: 'small', onClose: () => res(said) }); });

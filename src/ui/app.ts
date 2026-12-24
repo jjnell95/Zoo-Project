@@ -27,6 +27,7 @@ export interface App {
   /** One line above the bottom bar. With `go`, clicking it does something. */
   toast(text: string, tone?: Tone, go?: () => void, ms?: number): void;
   ask(q: Question): Promise<boolean>;
+  nameAnimals(ids: readonly number[]): void;
   /** Apply a command, make the right noise, and say why if it is refused. */
   run(cmd: Command, sfx?: Sfx): Outcome;
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;

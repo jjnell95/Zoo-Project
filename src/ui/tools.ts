@@ -26,7 +26,7 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -501,7 +501,16 @@ export class Tools {
         : exhibit && api.filtered(sim, exhibit) ? 'Filter ready. Hire a marine specialist.' : 'Add a filter and hire a marine specialist.';
       this.app.toast('Habitat ready! ' + (this.app.touch() ? 'Tap' : 'Click') + ' inside to adopt ' + group + '. ' + next, 'good');
     } else if (last.ok) this.report(t, last, yards);
-    if (last.ok && !built && t.kind === 'animal') this.opts.group = false;
+    if (last.ok && !built && t.kind === 'animal') {
+      this.opts.group = false;
+      const ids = last.created ?? [];
+      const first = ids.length && sim.d.byId.animal(ids[0]);
+      if (first) {
+        const name = () => { if (this.app.sim() === sim) this.app.nameAnimals(ids); };
+        if (this.opts.nameOnAdoption) name();
+        else this.app.toast(ids.length === 1 ? first.name + ' has arrived. Name animal' : ids.length + ' animals adopted. Name the group', 'good', name, 6400);
+      }
+    }
     this.salt++; this.keyFore = ''; this.pinned = null; this.stroke = null; this.dirty = true;
     if (last.ok && !built && t.kind === 'animal' && !this.opts.sexSet) this.opts.sex = this.opts.sex === 'm' ? 'f' : 'm';   // one of each, unless the player has said which
     if (last.ok && once(t)) { this.set(null); if (t.kind === 'building' && last.created?.[0]) this.app.select({ type: 'building', id: last.created[0] }); }

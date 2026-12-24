@@ -34,6 +34,13 @@ const placeOf = (sp: SpeciesDef) => PLACE[sp.id] ?? (sp.group === 'marine' ? 'se
 const split = new Map<string, string[]>();
 const words = (t: string) => { let l = split.get(t); if (!l) { l = t.split(' '); split.set(t, l); } return l; };
 
+/** Suggestions are local to the naming sheet and never advance the simulation. */
+export function suggestions(sp: SpeciesDef, sex: 'm' | 'f', id: number) {
+  const local = words(RANGE[placeOf(sp)][sex]), house = words(HOUSE[sex]);
+  const rotate = (list: string[]) => list.slice(id % list.length).concat(list.slice(0, id % list.length));
+  return [...new Set([...rotate(local), ...rotate(house)])];
+}
+
 /** A name nobody in the zoo is using, numbered when the lists run dry. */
 export function nameFor(s: Sim, sp: SpeciesDef, sex: 'm' | 'f'): string {
   const taken = new Set(s.state.animals.map(a => a.name)), local = words(RANGE[placeOf(sp)][sex]), house = words(HOUSE[sex]);

@@ -252,7 +252,17 @@ export function phrase(s: Sim, cause: Cause, voice: Voice, about: About): string
   const d = defs[cause], own = d[voice], extra = NATTER.has(cause) && about.species ? ABOUT[about.species] : TREAT.has(cause) && about.building ? AT[about.building] : undefined;
   // A voice with its own lines uses them most of the time, so parties sound like themselves.
   const lines = extra && (cause === 'ride' || cause === 'drink' || cause === 'souvenir' || chance(s.state, 0.5)) ? extra : own && chance(s.state, 0.7) ? own : d.any;
-  return fill(s, pick(s.state, lines), about);
+  // Keep the same random draws when a player changes a name.
+  const line = pick(s.state, lines);
+  const a = about.animal && s.d.byId.animal(about.animal);
+  if (a && a.named) {
+    const who = a.name, kind = spoken(a.species)[0];
+    if (cause === 'sponsor') return `We sponsored ${who} the ${kind}!`;
+    if (cause === 'favourite') return `There’s ${who}! My favorite ${kind}!`;
+    if (cause === 'feeding') return `We saw ${who} come over for lunch!`;
+    if (cause === 'saw') return voice === 'child' ? `Hi, ${who}! Over here!` : `Look at ${who} the ${kind}!`;
+  }
+  return fill(s, line, about);
 }
 export const toneOf = (c: Cause): Tone => defs[c].tone;
 export const summary = (s: Sim, c: Cause, a: About) => fill(s, defs[c].sum, a);
