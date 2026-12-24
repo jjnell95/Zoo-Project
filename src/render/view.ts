@@ -10,6 +10,7 @@ import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
 import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
+import { setHaze } from './view-haze.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
 import { Backdrop } from './view-backdrop.ts';
@@ -65,7 +66,7 @@ export class Stage {
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
@@ -138,6 +139,7 @@ export class Stage {
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
     rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }

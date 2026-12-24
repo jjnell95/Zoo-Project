@@ -12,6 +12,7 @@ import { Herd } from '../src/render/view-herd.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
 import { Rig, PortraitSight, portraitSpan, MIN_SPAN } from '../src/render/view-camera.ts';
+import { hazeStrength } from '../src/render/view-haze.ts';
 import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from '../src/render/patterns.ts';
 import { projectPattern } from '../src/render/view-pattern.ts';
 
@@ -236,5 +237,62 @@ test('close-ups remove the bright rim from only the selected tank and restore it
   stage.frame(0.1, 1, null, null);
   assert.equal(glass(far.id).uPortrait.value, false);
   assert.equal(glass(near.id).uFocus.value.w, 0);
+  stage.dispose();
+});
+
+test('the wildlife camera puts air behind its subject at animal height, next to none at the usual angle and none over the park', () => {
+  // Strength by the sine of the pitch: all of it at the 12.9 degree floor, a trace at 22.5, nothing from 27 up.
+  const full = hazeStrength(Math.sin(Math.PI / 14));
+  assert.ok(full > .35 && full < .55);
+  assert.equal(hazeStrength(.1), full);
+  const usual = hazeStrength(Math.sin(Math.PI / 8));
+  assert.ok(usual > 0 && usual < full * .12, 'the ground stays clear at the usual angle: ' + usual);
+  assert.equal(hazeStrength(Math.sin(Math.PI / 6)), 0);
+  for (let s = .05, last = full; s < 1; s += .01) { const k = hazeStrength(s); assert.ok(k <= last + 1e-9, 'thins as the camera rises'); last = k; }
+
+  const sim = field();
+  yard(sim, 7, 7, 12, 12, 'chain_link', 'savanna');
+  const tank = yard(sim, 24, 7, 12, 12, 'tank_glass', 'sand');
+  const zebra = spawnAnimal(sim, 'zebra', 'm', 13, 13), fish = spawnAnimal(sim, 'wrasse', 'm', 30, 13);
+  assert.equal(fish.exhibit, tank.id);
+  const stage = new Stage(sim, true), u = stage.shade.u, r = stage.rig;
+  r.resize(1280, 800);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.equal(u.uHaze.value.w, 0, 'following an animal over the park');
+  stage.closeUp(true);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(Math.abs(u.uHaze.value.w - usual) < 1e-6);
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(Math.abs(u.uHaze.value.w - full) < 1e-6);
+  // The air stands behind the animal as the eye sees it, clear of its body, and is thickest by the far edge of the picture or a little beyond.
+  const at = u.uHazeAt.value, away = new THREE.Vector2(-r.toEye.x, -r.toEye.z).normalize();
+  assert.ok(Math.abs(at.x - away.x) < 1e-6 && Math.abs(at.y - away.y) < 1e-6);
+  const depth = (x: number, z: number) => (x * at.x + z * at.y - at.z) * at.w, here = stage.where({ type: 'animal', id: zebra.id }, 1)!;
+  assert.ok(depth(here.x, here.z) < 0 && depth(here.x + away.x * .6, here.z + away.y * .6) < 0, 'the subject is clear from nose to tail');
+  assert.ok(depth(here.x - away.x * 3, here.z - away.y * 3) < 0, 'and so is everything in front of it');
+  const edge = r.span / r.aspect / 2 / r.toEye.y, far = depth(here.x + away.x * edge, here.z + away.y * edge);
+  assert.ok(far > .3 && far <= 1, 'depth at the top of the picture: ' + far);
+  r.zoomBy(.2);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(1 / u.uHazeAt.value.w <= 12, 'a wide picture still fills with air');
+  r.orbit(0, -900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.equal(u.uHaze.value.w, 0, 'looking down');
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: fish.id });
+  stage.frame(.1, 1, null, { type: 'animal', id: fish.id });
+  assert.equal(u.uHaze.value.w, 0, 'water has its own depth');
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(u.uHaze.value.w > .35);
+  stage.closeUp(false);
+  stage.frame(.1, 1, null, null);
+  assert.equal(u.uHaze.value.w, 0, 'back in the park');
+  // The patches under far animals lie on ground the air has paled, and read the same two numbers.
+  const blobs = (stage.underfoot as unknown as { material: THREE.ShaderMaterial }).material.uniforms;
+  assert.equal(blobs.uHaze, u.uHaze); assert.equal(blobs.uHazeAt, u.uHazeAt);
   stage.dispose();
 });

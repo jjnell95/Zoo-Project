@@ -1,22 +1,26 @@
 // A soft dark patch under whatever stands on the ground. Under animals it is always there: it sets them on their feet and
 // picks them out from grass of their own colour. In the plain picture, which has no lamp shadows, everything gets one.
 import * as THREE from 'three';
+import { GLSL_HAZE_PARS, hazeUniforms, type HazeUniforms } from './view-haze.ts';
 
 const STRIDE = 9;
 const VERT = /* glsl */`
-attribute vec4 aPlace; attribute vec4 aShape; attribute float aDark; varying vec3 vUv;
+attribute vec4 aPlace; attribute vec4 aShape; attribute float aDark; varying vec3 vUv; varying vec3 vWorld;
 void main(){ vec2 q = position.xz; vec3 p = vec3(q.x * aShape.x, 0.006 + q.x * aShape.x * aShape.z + q.y * aShape.y * aShape.w, q.y * aShape.y); float c = cos(aPlace.w), s = sin(aPlace.w); vUv = vec3(q, aDark);
-  gl_Position = projectionMatrix * viewMatrix * vec4(p.x * c - p.z * s + aPlace.x, p.y + aPlace.y, p.x * s + p.z * c + aPlace.z, 1.0); }
+  vWorld = vec3(p.x * c - p.z * s + aPlace.x, p.y + aPlace.y, p.x * s + p.z * c + aPlace.z); gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }
 `;
-// A negative darkness means a square footprint.
+// A negative darkness means a square footprint. The patch is laid over ground that the wildlife camera's air has already
+// paled (view-haze.ts), so far off it takes the same air: the colour here is the one the screen shows, not linear light.
 const FRAG = /* glsl */`
-precision mediump float; varying vec3 vUv;
-void main(){ vec2 a = abs(vUv.xy); float d = vUv.z < 0.0 ? max(a.x, a.y) : length(a); gl_FragColor = vec4(0.062, 0.046, 0.029, abs(vUv.z) * (vUv.z < 0.0 ? 1.0 - smoothstep(0.72, 1.0, d) : 1.0 - smoothstep(0.12, 1.0, d))); }
+precision mediump float; varying vec3 vUv; varying vec3 vWorld;
+${GLSL_HAZE_PARS}
+void main(){ vec2 a = abs(vUv.xy); float d = vUv.z < 0.0 ? max(a.x, a.y) : length(a); vec3 dark = vec3(0.062, 0.046, 0.029); if (uHaze.a > 0.0) dark = mix(dark, pow(uHaze.rgb, vec3(0.4545)), hazeAt(vWorld));
+  gl_FragColor = vec4(dark, abs(vUv.z) * (vUv.z < 0.0 ? 1.0 - smoothstep(0.72, 1.0, d) : 1.0 - smoothstep(0.12, 1.0, d))); }
 `;
 export class Blobs {
   private data = new Float32Array(STRIDE * 128); private n = 0; private geo!: THREE.InstancedBufferGeometry; private buf!: THREE.InstancedInterleavedBuffer; private readonly mesh: THREE.Mesh; private readonly material: THREE.ShaderMaterial;
-  constructor(private scene: THREE.Object3D) {
-    this.material = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  constructor(private scene: THREE.Object3D, haze: HazeUniforms = hazeUniforms()) {
+    this.material = new THREE.ShaderMaterial({ uniforms: { uHazeAt: haze.uHazeAt, uHaze: haze.uHaze }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5; this.bind(); scene.add(this.mesh);
   }
   private bind(): void {
