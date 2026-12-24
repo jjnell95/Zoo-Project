@@ -62,12 +62,14 @@ test('broken, wrongly scaled and mismatched models leave the procedural drawings
 });
 
 // Node has no image decoder. Keep the exact exported mesh, inverse binds,
-// weights and UVs. The real embedded PNG is exercised by the offline browser.
+// weights and UVs. The real embedded WebP is exercised by the offline browser.
 async function giraffe() {
   const bytes = readFileSync('src/render/assets/giraffe.glb');
   const json = bytes.subarray(20,20+bytes.readUInt32LE(12));
   const document = JSON.parse(json.toString());
-  assert.equal(document.images[0].mimeType,'image/png');
+  assert.equal(document.images[0].mimeType,'image/webp');
+  assert.deepEqual(document.extensionsRequired,['EXT_texture_webp']);
+  assert.deepEqual(document.textures[0].extensions,{EXT_texture_webp:{source:0}});
   assert.ok(document.materials[0].pbrMetallicRoughness.baseColorTexture);
   delete document.materials[0].pbrMetallicRoughness.baseColorTexture;
   json.fill(32);

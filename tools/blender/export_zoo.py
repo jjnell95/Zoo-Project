@@ -38,7 +38,9 @@ def export(ids=(), folder=None, save_blend=False):
                 export_texcoords=True, export_normals=True, export_materials='EXPORT',
                 export_vertex_color='ACTIVE', export_yup=True, export_skins=True,
                 export_animations=False, export_extras=True, export_cameras=False,
-                export_lights=False, export_copyright='Zoo Director / original artwork')
+                export_lights=False, export_copyright='Zoo Director / original artwork',
+                # A third of the PNG's bytes. The game ships WebP already.
+                export_image_format='WEBP', export_image_quality=90)
             if 'FINISHED' not in result:
                 raise RuntimeError("GLB export failed")
             if save_blend:
