@@ -1,3 +1,4 @@
+import { FOREST_BIRD_IDS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // Numbers are compressed but ordered like life: a tortoise outlives an elephant, an okapi startles before a zebra, a zebra before a capybara.
 // One tile is about four meters. Length is true to scale except for the longest dinosaurs, which would not fit through any gate.
@@ -6,7 +7,7 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // water 'drink' goes with a token share of fresh water, 'swim' with a real pool, salt where salinity says so.
 
 // What a hunter takes if housed with it. Grouped by the size of hunter it needs.
-const SMALL: SpeciesId[] = ['wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo'];
+const SMALL: SpeciesId[] = [...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo'];
 const MEDIUM: SpeciesId[] = ['saiga', 'impala', 'shoebill', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi'];
 const LARGE: SpeciesId[] = ['grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 
@@ -1429,11 +1430,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   macaw: {
     id: 'macaw', name: 'Scarlet macaw', plural: 'Scarlet macaws', latin: 'Ara macao', group: 'land', biome: 'rainforest', range: 'Lowland forests of Central and South America', status: 'LC', diet: 'browser',
     fact: 'A scarlet macaw holds food in one foot while cracking it with its beak. Two toes point forward and two point back.',
-    designNote: 'Grow dense tropical trees with branches to climb. Keep a pair or flock in a warm, secure enclosure.',
+    designNote: 'Plant mango, banyan or kapok trees for perches. Leave clear flight paths between the branches.',
     cost: 1090, release: 29, popularity: 78, babyAppeal: 1.91, lifespan: 32, maturity: 4, gestation: 3, litter: [1, 3], breed: 0.101, research: 'forest_floor',
     size: 0.25, space: 19, spaceEach: 4, groupMin: 2, groupMax: 12, terrain: { jungle: 0.78, woodland: 0.17, fresh: 0.05 }, foliage: 0.41, rocks: 0.15, relief: 1,
     shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.2, force: 9, jump: 3.4, climbs: true, danger: 0,
-    prey: [], mixes: [], foodCost: 18, speed: 0.51,
+    prey: [], mixes: ['hyacinth'], foodCost: 18, speed: 0.51,
   },
   alligator: {
     id: 'alligator', name: 'American alligator', plural: 'American alligators', latin: 'Alligator mississippiensis', group: 'land', biome: 'wetland', range: 'Freshwater swamps of the southeastern United States', status: 'LC', diet: 'carnivore',
@@ -1661,5 +1662,114 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     size: 1.17, space: 48, spaceEach: 16, groupMin: 1, groupMax: 4, terrain: { reef: 0.57, sand: 0.43 }, foliage: 0.19, rocks: 0.91, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.3, force: 62, jump: 0, climbs: false, danger: 3,
     prey: ['nautilus', 'octopus', 'bluefin', 'bluespot', 'lionfish', 'clownfish', 'blue_tang', 'sea_turtle', 'reef_shark'], mixes: [], foodCost: 92, speed: 0.68,
+  },
+  /* ---------------------------------------------------------------- forest birds */
+  hyacinth: {
+    id: 'hyacinth', name: 'Hyacinth macaw', plural: 'Hyacinth macaws', latin: 'Anodorhynchus hyacinthinus', group: 'land', biome: 'rainforest', range: 'Forest edges and palm groves of central South America', status: 'VU', diet: 'browser',
+    fact: 'A hyacinth macaw cracks hard palm nuts with its bill. A bright yellow patch of bare skin circles each eye.',
+    designNote: 'Give pairs a warm nesting place. Plant kapok and mango trees around an open flight lane.',
+    cost: 2400, release: 56, popularity: 89, babyAppeal: 2.08, lifespan: 40, maturity: 5, gestation: 3, litter: [1, 2], breed: 0.067, research: 'forest_floor',
+    size: 0.26, space: 24, spaceEach: 5, groupMin: 2, groupMax: 10, terrain: { jungle: 0.68, woodland: 0.18, savanna: 0.09, fresh: 0.05 }, foliage: 0.39, rocks: 0.13, relief: 1,
+    shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.6, force: 12, jump: 3.4, climbs: true, danger: 0,
+    prey: [], mixes: ['macaw'], foodCost: 21, speed: 0.49,
+  },
+  cockatoo: {
+    id: 'cockatoo', name: 'Sulphur-crested cockatoo', plural: 'Sulphur-crested cockatoos', latin: 'Cacatua galerita', group: 'land', biome: 'temperate', range: 'Open woods of Australia and New Guinea', status: 'LC', diet: 'browser',
+    fact: 'A cockatoo raises its yellow crest when excited or alarmed. It also uses its curved bill to climb.',
+    designNote: 'Offer branches and food puzzles. Plant river red gums near the edges so the flock has room to land.',
+    cost: 970, release: 23, popularity: 81, babyAppeal: 1.91, lifespan: 38, maturity: 4, gestation: 3, litter: [1, 3], breed: 0.121, research: 'forest_floor',
+    size: 0.18, space: 17, spaceEach: 4, groupMin: 3, groupMax: 14, terrain: { woodland: 0.48, lawn: 0.23, savanna: 0.18, redearth: 0.06, fresh: 0.05 }, foliage: 0.29, rocks: 0.21, relief: 1,
+    shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 3.7, force: 8, jump: 3.1, climbs: true, danger: 0,
+    prey: [], mixes: ['lorikeet'], foodCost: 14, speed: 0.55,
+  },
+  lorikeet: {
+    id: 'lorikeet', name: 'Rainbow lorikeet', plural: 'Rainbow lorikeets', latin: 'Trichoglossus moluccanus', group: 'land', biome: 'temperate', range: 'Flowering forests along eastern Australia', status: 'LC', diet: 'browser',
+    fact: 'The tip of a lorikeet’s tongue spreads into a brush that collects nectar and pollen from blossoms.',
+    designNote: 'Plant flowering trees and river red gums for the flock. Leave gaps for quick flights from branch to branch.',
+    cost: 550, release: 19, popularity: 76, babyAppeal: 1.91, lifespan: 17, maturity: 2, gestation: 3, litter: [1, 2], breed: 0.132, research: 'forest_floor',
+    size: 0.15, space: 13, spaceEach: 3, groupMin: 4, groupMax: 18, terrain: { woodland: 0.52, jungle: 0.21, lawn: 0.21, fresh: 0.06 }, foliage: 0.38, rocks: 0.09, relief: 1,
+    shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 3.6, force: 7, jump: 3.1, climbs: true, danger: 0,
+    prey: [], mixes: ['cockatoo'], foodCost: 11, speed: 0.63,
+  },
+  toucan: {
+    id: 'toucan', name: 'Toco toucan', plural: 'Toco toucans', latin: 'Ramphastos toco', group: 'land', biome: 'rainforest', range: 'Wooded grasslands and forest edges of South America', status: 'LC', diet: 'omnivore',
+    fact: 'A toco toucan changes the flow of blood through its enormous bill to release body heat.',
+    designNote: 'Include mango trees and a heated shelter. Give the birds several separate branches to choose from.',
+    cost: 1230, release: 30, popularity: 84, babyAppeal: 2.08, lifespan: 19, maturity: 3, gestation: 2, litter: [1, 4], breed: 0.081, research: 'forest_floor',
+    size: 0.186, space: 21, spaceEach: 6, groupMin: 2, groupMax: 6, terrain: { jungle: 0.61, woodland: 0.18, savanna: 0.15, fresh: 0.06 }, foliage: 0.37, rocks: 0.17, relief: 1,
+    shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.3, force: 9, jump: 3.1, climbs: false, danger: 0,
+    prey: [], mixes: [], foodCost: 18, speed: 0.5,
+  },
+  hornbill: {
+    id: 'hornbill', name: 'Rhinoceros hornbill', plural: 'Rhinoceros hornbills', latin: 'Buceros rhinoceros', group: 'land', biome: 'rainforest', range: 'Lowland rainforests of Southeast Asia', status: 'VU', diet: 'omnivore',
+    fact: 'While a female nests inside a sealed tree hollow, her mate passes food through a narrow slit.',
+    designNote: 'Plant banyan trees for cover and include a nest. Keep the area in front of the nest clear.',
+    cost: 2110, release: 67, popularity: 87, babyAppeal: 2.08, lifespan: 31, maturity: 5, gestation: 3, litter: [1, 2], breed: 0.062, research: 'forest_floor',
+    size: 0.271, space: 26, spaceEach: 8, groupMin: 2, groupMax: 4, terrain: { jungle: 0.81, woodland: 0.13, fresh: 0.06 }, foliage: 0.42, rocks: 0.16, relief: 1,
+    shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.7, force: 13, jump: 3.4, climbs: false, danger: 0,
+    prey: [], mixes: [], foodCost: 23, speed: 0.48,
+  },
+  kookaburra: {
+    id: 'kookaburra', name: 'Laughing kookaburra', plural: 'Laughing kookaburras', latin: 'Dacelo novaeguineae', group: 'land', biome: 'temperate', range: 'Eucalyptus woodland of eastern Australia', status: 'LC', diet: 'carnivore',
+    fact: 'Family members join a laughing chorus at dawn and dusk to announce the boundaries of their territory.',
+    designNote: 'Use river red gums or oaks around a clearing. The birds like to watch the ground from a branch.',
+    cost: 760, release: 21, popularity: 75, babyAppeal: 1.91, lifespan: 18, maturity: 2, gestation: 2, litter: [1, 4], breed: 0.11, research: 'forest_floor',
+    size: 0.16, space: 18, spaceEach: 4, groupMin: 2, groupMax: 8, terrain: { woodland: 0.51, lawn: 0.23, savanna: 0.15, redearth: 0.06, fresh: 0.05 }, foliage: 0.31, rocks: 0.21, relief: 1,
+    shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 3.3, force: 8, jump: 3.1, climbs: false, danger: 0,
+    prey: [], mixes: [], foodCost: 13, speed: 0.54,
+  },
+  kingfisher: {
+    id: 'kingfisher', name: 'Common kingfisher', plural: 'Common kingfishers', latin: 'Alcedo atthis', group: 'land', biome: 'wetland', range: 'Riverbanks and streams in Europe, Asia and North Africa', status: 'LC', diet: 'piscivore',
+    fact: 'A kingfisher dives headfirst to catch minnows. It turns each fish to swallow it headfirst.',
+    designNote: 'Grow bald cypress by a small freshwater pond. Include low perches and space between pairs.',
+    cost: 640, release: 18, popularity: 77, babyAppeal: 2.08, lifespan: 7, maturity: 1, gestation: 2, litter: [1, 5], breed: 0.083, research: 'forest_floor',
+    size: 0.15, space: 15, spaceEach: 5, groupMin: 1, groupMax: 4, terrain: { woodland: 0.38, mud: 0.25, lawn: 0.17, sand: 0.11, fresh: 0.09 }, foliage: 0.3, rocks: 0.34, relief: 1,
+    shelter: ['nest', 'den'], coldHardy: true, heatHardy: true, water: 'drink', flight: 4.5, force: 7, jump: 3.1, climbs: false, danger: 0,
+    prey: [], mixes: [], foodCost: 10, speed: 0.67,
+  },
+  bald_eagle: {
+    id: 'bald_eagle', name: 'Bald eagle', plural: 'Bald eagles', latin: 'Haliaeetus leucocephalus', group: 'land', biome: 'temperate', range: 'North American lakes, rivers and coasts', status: 'LC', diet: 'piscivore',
+    fact: 'Bald eagles return to the same nest and add branches every year. A young eagle lacks the white head and tail of the adults.',
+    designNote: 'Give a pair tall trees, fresh water and clear space. Keep smaller birds in a separate enclosure.',
+    cost: 2700, release: 50, popularity: 92, babyAppeal: 2.08, lifespan: 26, maturity: 5, gestation: 3, litter: [1, 3], breed: 0.071, research: 'forest_floor',
+    size: 0.29, space: 33, spaceEach: 10, groupMin: 1, groupMax: 2, terrain: { woodland: 0.44, scree: 0.2, taiga: 0.16, lawn: 0.11, fresh: 0.09 }, foliage: 0.28, rocks: 0.7, relief: 2,
+    shelter: ['nest', 'den'], coldHardy: true, heatHardy: true, water: 'drink', flight: 5.1, force: 14, jump: 3.4, climbs: false, danger: 1,
+    prey: ['lorikeet', 'kingfisher', 'puffin', 'scarlet_ibis'], mixes: [], foodCost: 29, speed: 0.53,
+  },
+  peregrine: {
+    id: 'peregrine', name: 'Peregrine falcon', plural: 'Peregrine falcons', latin: 'Falco peregrinus', group: 'land', biome: 'coast', range: 'Open country and coasts on six continents', status: 'LC', diet: 'carnivore',
+    fact: 'A peregrine can dive at more than 200 miles per hour. A ridge inside each nostril helps it breathe at speed.',
+    designNote: 'Create a clearing with rock outcrops to one side. A stone pine provides a sheltered perch.',
+    cost: 1490, release: 39, popularity: 86, babyAppeal: 2.08, lifespan: 17, maturity: 3, gestation: 2, litter: [1, 4], breed: 0.075, research: 'grasslands',
+    size: 0.182, space: 27, spaceEach: 8, groupMin: 1, groupMax: 2, terrain: { scree: 0.44, sand: 0.19, lawn: 0.18, woodland: 0.14, fresh: 0.05 }, foliage: 0.18, rocks: 0.96, relief: 2,
+    shelter: ['nest', 'den'], coldHardy: true, heatHardy: true, water: 'drink', flight: 4.9, force: 9, jump: 3.1, climbs: false, danger: 0,
+    prey: ['lorikeet', 'kingfisher', 'puffin', 'scarlet_ibis'], mixes: [], foodCost: 19, speed: 0.74,
+  },
+  barn_owl: {
+    id: 'barn_owl', name: 'Western barn owl', plural: 'Western barn owls', latin: 'Tyto alba', group: 'land', biome: 'temperate', range: 'Open country and woodland edges of Europe and Africa', status: 'LC', diet: 'carnivore',
+    fact: 'Its heart-shaped face guides sounds toward the ears. This owl can locate a mouse in complete darkness.',
+    designNote: 'Set a nest away from the path and use broadleaf trees to shade the resting places.',
+    cost: 510, release: 15, popularity: 59, babyAppeal: 2.08, lifespan: 12, maturity: 1, gestation: 2, litter: [1, 5], breed: 0.088,
+    size: 0.156, space: 19, spaceEach: 4, groupMin: 1, groupMax: 6, terrain: { lawn: 0.37, woodland: 0.32, prairie: 0.26, fresh: 0.05 }, foliage: 0.23, rocks: 0.18, relief: 1,
+    shelter: ['nest', 'den'], coldHardy: true, heatHardy: true, water: 'drink', flight: 3.9, force: 7, jump: 3.1, climbs: false, danger: 0,
+    prey: [], mixes: [], foodCost: 11, speed: 0.49,
+  },
+  snowy_owl: {
+    id: 'snowy_owl', name: 'Snowy owl', plural: 'Snowy owls', latin: 'Bubo scandiacus', group: 'land', biome: 'polar', range: 'Arctic tundra of North America and Eurasia', status: 'VU', diet: 'carnivore',
+    fact: 'Snowy owls hunt during the long daylight of the Arctic summer. Adult females usually have more dark bars than males.',
+    designNote: 'Leave open snow and grass for hunting. Give the owls a driftwood perch with a clear view.',
+    cost: 1850, release: 63, popularity: 88, babyAppeal: 2.08, lifespan: 19, maturity: 3, gestation: 2, litter: [1, 4], breed: 0.082, research: 'cold_country',
+    size: 0.215, space: 24, spaceEach: 6, groupMin: 1, groupMax: 4, terrain: { snow: 0.53, taiga: 0.17, scree: 0.16, lawn: 0.1, fresh: 0.04 }, foliage: 0.14, rocks: 0.61, relief: 1,
+    shelter: ['nest', 'den'], coldHardy: true, heatHardy: false, water: 'drink', flight: 4.2, force: 10, jump: 3.4, climbs: false, danger: 0,
+    prey: ['puffin', 'prairie_dog'], mixes: [], foodCost: 17, speed: 0.52,
+  },
+  eagle_owl: {
+    id: 'eagle_owl', name: 'Eurasian eagle-owl', plural: 'Eurasian eagle-owls', latin: 'Bubo bubo', group: 'land', biome: 'boreal', range: 'Forests and rocky slopes of Europe and Asia', status: 'LC', diet: 'carnivore',
+    fact: 'The two tufts above the eyes are feathers. Its ears are openings hidden beneath the feathers on the sides of its head.',
+    designNote: 'Offer a shaded branch and a rocky retreat. Keep this large hunter away from smaller birds.',
+    cost: 1640, release: 37, popularity: 84, babyAppeal: 2.08, lifespan: 24, maturity: 3, gestation: 3, litter: [1, 3], breed: 0.074, research: 'cold_country',
+    size: 0.233, space: 25, spaceEach: 8, groupMin: 1, groupMax: 2, terrain: { taiga: 0.45, scree: 0.23, woodland: 0.21, snow: 0.06, fresh: 0.05 }, foliage: 0.29, rocks: 0.78, relief: 2,
+    shelter: ['nest', 'den'], coldHardy: true, heatHardy: false, water: 'drink', flight: 4.7, force: 11, jump: 3.4, climbs: false, danger: 0,
+    prey: ['lorikeet', 'kingfisher', 'puffin', 'scarlet_ibis', 'barn_owl', 'prairie_dog'], mixes: [], foodCost: 22, speed: 0.55,
   },
 };

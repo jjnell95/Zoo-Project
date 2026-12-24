@@ -153,6 +153,7 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Canopy Bird Park': [[31,3.4,'Owl Ridge'], [32,25,'Lagoon'], [23,37,'Red Gum Walk']],
   'Lakeside Wildlife Park': [[64,47,'Kingfisher Island'], [39,4,'Fossil Basin'], [65,88,'Lakeside Gardens']],
   'Atlas Gardens': [[29,64.5,'Fossil trail / Savanna'], [99,64.5,'Ocean walk / Forest']],
 };
@@ -183,7 +184,7 @@ for (const [i, park] of tours.entries()) {
     const xs = ex.tiles.map(t => t % world.w), ys = ex.tiles.map(t => Math.floor(t / world.w));
     const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)+1-x, h = Math.max(...ys)+1-y;
     const color = ex.tank ? '#aff0f3' : tints[species.biome] || '#e6efb5';
-    const size = Math.round(Math.min(63, w*5.34, h*6.3));
+    const size = Math.round(Math.min(79, w*5.34*128/world.w, h*6.3*128/world.h));
     svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${color}" stroke="${ex.tank?'#36838a':'#597447'}" stroke-width=".22"/>`);
     marks.push(`<a style="${location(x+w/2,y+h/2)}" href="#bio-${species.id}" aria-label="${species.name}">${sprite('species',species.id,size)}</a>`);
   }
@@ -205,7 +206,7 @@ for (const [i, park] of tours.entries()) {
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
-  'Start a tour of Lakeside Wildlife Park. Open the <b>Park guide</b> under the minimap or press <b>Shift + M</b>. Search for <b>macaw</b> and choose the camera next to one of the birds.',
+  'Visit Canopy Bird Park. Open the <b>Park guide</b> under the minimap or press <b>Shift + M</b>. Choose <b>Flight</b> and select a camera. The list shows birds in the air first.',
   `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
   <div class="how">
     <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>

@@ -1,6 +1,7 @@
 // A directory and north-up plan of the actual zoo. It is built while the
 // clock is stopped, so renames, new residents and closures need no cache.
 import type { Ref, Sim, SpeciesId, BuildingId } from '../core/types.ts';
+import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { stageFor } from '../sim/shows.ts';
@@ -9,7 +10,7 @@ import { drawPlan } from './minimap.ts';
 import { fill, h } from './dom.ts';
 import { icon } from './icons.ts';
 import { centreOf, iconBtn, refPoint } from './parts.ts';
-import { dayDate, plural } from './text.ts';
+import { actWord, dayDate, plural } from './text.ts';
 
 type Group = 'Animals' | 'Named' | 'Attractions' | 'Services';
 export interface Stop {
@@ -23,6 +24,7 @@ export interface Stop {
   camera?: number;
   group: Group;
   named?: boolean;
+  flight?: number;
   score: number;
 }
 const fold = (s: string) =>
@@ -56,6 +58,7 @@ export function directory(s: Sim) {
     });
   }
   for (const a of st.animals) {
+    const bird = CANOPY_BIRDS.has(a.species);
     individuals.push({
       x: a.x,
       y: a.y,
@@ -63,7 +66,8 @@ export function directory(s: Sim) {
       group: 'Named',
       named: !!a.named,
       title: a.name,
-      sub: SPECIES[a.species].name,
+      sub: SPECIES[a.species].name + (bird ? ' · ' + actWord(a.act) : ''),
+      flight: bird ? (a.act === 'fly' ? 3 : a.act === 'perch' ? 2 : 1) : 0,
       camera: a.id,
       species: a.species,
       score: a.named ? 110 : 0,
@@ -130,11 +134,12 @@ export function directory(s: Sim) {
   }
   return { places: places.sort(order), individuals: individuals.sort(order), highlights };
 }
-type Tab = Group | 'Highlights';
+type Tab = Group | 'Highlights' | 'Flight';
 export function searchStops(book: ReturnType<typeof directory>, tab: Tab, text: string): Stop[] {
   const q = fold(text.trim());
   if (!q) {
     if (tab === 'Highlights') return book.highlights;
+    if (tab === 'Flight') return book.individuals.filter((a) => a.flight).sort((a, b) => b.flight! - a.flight! || order(a, b));
     if (tab === 'Named') return book.individuals.filter((a) => a.named);
     return book.places.filter((p) => p.group === tab);
   }
@@ -211,6 +216,7 @@ export function parkGuide(app: App, close: () => void) {
   const directoryList = h('div', { class: 'guide-list', role: 'list' });
   const status = h('small', { role: 'status' });
   const tabs: Tab[] = ['Highlights', 'Animals', 'Named', 'Attractions', 'Services'];
+  if (book.individuals.some((a) => a.flight)) tabs.splice(2, 0, 'Flight');
   const buttons = tabs.map((t) =>
     h(
       'button',

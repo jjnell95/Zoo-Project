@@ -1,0 +1,165 @@
+// A short crossing within one habitat. The takeoff and destination both
+// survive a save. Scenery may change before the next tick, so check the
+// remaining corridor and the destination again as the bird approaches.
+import { angDiff, clamp, groundY } from '../core/grid.ts';
+import { chance, randInt } from '../core/rng.ts';
+import type { Animal, Sim } from '../core/types.ts';
+import { PROPS, SPECIES } from '../content/index.ts';
+import { DEN, HARD, ROCK, fits, straight, tileAt, type Body, type Bough, type Region } from './animal-nav.ts';
+
+const MASK = HARD | DEN | ROCK;
+const feet = (s: Sim, x: number, y: number) => groundY(s.state.world, x, y);
+const dxy = (a: Animal, x: number, y: number) => Math.hypot(a.x - x, a.y - y);
+const close = (a: Animal, x: number, y: number) => Math.hypot(a.tx - x, a.ty - y) < 0.00001;
+const turn = (a: Animal, heading: number) => {
+  a.heading = angDiff(0, a.heading + clamp(angDiff(a.heading, heading), -0.5, 0.5));
+};
+const along = (dir: number, p: Bough) => (Math.cos(dir - p.facing) >= 0 ? p.facing : p.facing + Math.PI);
+const inside = (s: Sim, a: Animal, x: number, y: number) => s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit;
+const corridor = (s: Sim, a: Animal, x: number, y: number) => inside(s, a, x, y) && straight(s, a.x, a.y, x, y, MASK, 0);
+
+// Keep a bird clear of trunks along the way, with room for its wings
+// to fold as it approaches the branch. No pathfinding outside the pen.
+function clear(s: Sim, a: Animal, x: number, y: number) {
+  const d = dxy(a, x, y);
+  if (d > 7.5 || !corridor(s, a, x, y)) return false;
+  for (let i = 1, n = Math.ceil(d / 0.115); i <= n; i++) {
+    const u = i / n,
+      fx = a.x + (x - a.x) * u,
+      fy = a.y + (y - a.y) * u;
+    const tile = tileAt(s, fx, fy);
+    if (s.d.exhibitAt[tile] !== a.exhibit) return false;
+    for (const prop of s.d.propsAt.get(tile) ?? []) {
+      const q = PROPS[prop.def];
+      if (q.kind === 'tree' && Math.hypot(prop.x - fx, prop.y - fy) < (q.size === 2 ? 0.216 : 0.113) * prop.scale) return false;
+    }
+  }
+  return true;
+}
+
+function launch(s: Sim, a: Animal, x: number, y: number, z: number, tree: number) {
+  const distance = Math.hypot(x - a.x, y - a.y, z - a.z);
+  a.flight = { x: a.x, y: a.y, z: a.z, start: s.state.tick, tree };
+  a.tx = x;
+  a.ty = y;
+  a.tz = z;
+  a.act = 'fly';
+  a.plan = null;
+  // Face the crossing before pushing off. The camera interpolates the
+  // turn while the first few motion steps are still close to the launch.
+  if (x !== a.x || y !== a.y) a.heading = Math.atan2(y - a.y, x - a.x);
+  const pace = 4.25 * Math.sqrt(0.51 / SPECIES[a.species].speed);
+  a.actUntil = s.state.tick + Math.max(7, Math.ceil(3 + distance * pace));
+  return true;
+}
+
+export function takeWing(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body) {
+  // Upright on a branch, a bird has its tail hanging down, with a
+  // smaller footprint than the same bird striding across the ground.
+  const folded = { fore: body.fore * 0.75, aft: body.aft * 0.34, half: body.half };
+  const n = r.boughs.length;
+  if (!n) return false;
+  const start = randInt(s.state, 0, n - 1);
+  for (let i = 0; i < Math.min(n, 22); i++) {
+    const p = r.boughs[(start + i) % n];
+    if (
+      dxy(a, p.x, p.y) < 0.72 ||
+      peers.some((b) => b !== a && (b.act === 'perch' || b.act === 'fly') && Math.hypot(b.tx - p.x, b.ty - p.y) < 0.58)
+    )
+      continue;
+    const face = along(Math.atan2(p.y - a.y, p.x - a.x), p);
+    if (!fits(s, p.x, p.y, face, folded) || !clear(s, a, p.x, p.y)) continue;
+    return launch(s, a, p.x, p.y, p.top, p.id);
+  }
+  return false;
+}
+
+function down(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body) {
+  const n = r.dry.length,
+    start = n ? randInt(s.state, 0, n - 1) : 0;
+  const width = s.state.world.w;
+  for (let i = 0; i < Math.min(40, n); i++) {
+    const tile = r.dry[(start + i) % n];
+    const x = (tile % width) + 0.5,
+      y = Math.floor(tile / width) + 0.5;
+    if (dxy(a, x, y) < 0.81 || s.d.propsAt.get(tile)?.some((p) => PROPS[p.def].height > 0.35)) continue;
+    if (peers.some((b) => b !== a && (dxy(b, x, y) < 0.65 || (b.act === 'fly' && close(b, x, y))))) continue;
+    if (!fits(s, x, y, Math.atan2(y - a.y, x - a.x), body) || !clear(s, a, x, y)) continue;
+    launch(s, a, x, y, 0, 0);
+    return;
+  }
+  // Tight or newly divided yard. Flutter straight down rather than
+  // crossing a barrier or landing on the wrong side of a new wall.
+  if (a.z > 0.015) launch(s, a, a.x, a.y, 0, 0);
+  else landed(s, a);
+}
+
+function landed(s: Sim, a: Animal) {
+  a.act = 'idle';
+  a.actUntil = s.state.tick + 2;
+  a.plan = null;
+  a.z = a.tz = 0;
+  a.tx = a.x;
+  a.ty = a.y;
+  delete a.flight;
+}
+
+export function fly(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body) {
+  const now = s.state.tick;
+  a.z = a.pz;
+  if (a.act === 'perch') {
+    const perch = r.boughs.find((p) => close(a, p.x, p.y));
+    if (perch && dxy(a, perch.x, perch.y) < 0.001) {
+      a.z = a.tz = perch.top;
+      turn(a, along(a.heading, perch));
+      if (a.hunger >= 48 && !a.sick && a.composure > 45) {
+        if (now < a.actUntil) return;
+        if (chance(s.state, 0.52) && takeWing(s, a, r, peers, body)) return;
+      }
+    }
+    down(s, a, r, peers, body);
+    return;
+  }
+  const q = a.flight;
+  if (!q || q.start >= a.actUntil || now < q.start) {
+    landed(s, a);
+    return;
+  }
+  const p = q.tree ? r.boughs.find((b) => b.id === q.tree && close(a, b.x, b.y)) : null;
+  if ((q.tree && !p) || !clear(s, a, a.tx, a.ty) || (!p && (q.x !== a.tx || q.y !== a.ty) && !r.dry.includes(tileAt(s, a.tx, a.ty)))) {
+    down(s, a, r, peers, body);
+    return;
+  }
+  if (p) a.tz = p.top;
+  const t = clamp((now - q.start) / (a.actUntil - q.start), 0, 1);
+  // Push off, cruise, then flare. The arc is relative to world height,
+  // so the bird does not trace every bump in the ground underneath it.
+  const u = t * t * (3 - 2 * t),
+    dx = a.tx - q.x,
+    dy = a.ty - q.y,
+    d = Math.hypot(dx, dy);
+  const x = q.x + dx * u,
+    y = q.y + dy * u;
+  if (!inside(s, a, x, y) || !straight(s, a.x, a.y, x, y, MASK, 0)) {
+    down(s, a, r, peers, body);
+    return;
+  }
+  const height = (feet(s, q.x, q.y) + q.z) * (1 - u) + (feet(s, a.tx, a.ty) + a.tz) * u;
+  const arc = d > 0.1 ? Math.sin(t * Math.PI) * Math.min(0.94, 0.205 + 0.111 * d) : 0;
+  a.x = x;
+  a.y = y;
+  a.z = clamp(Math.max(height + arc - feet(s, x, y), arc * 0.75), 0, 4);
+  if (d > 0.1) {
+    const direction = Math.atan2(dy, dx);
+    turn(a, p && t > 0.76 ? along(direction, p) : direction);
+  }
+  if (t < 1) return;
+  if (p) {
+    a.x = p.x;
+    a.y = p.y;
+    a.z = p.top;
+    a.act = 'perch';
+    a.actUntil = now + randInt(s.state, 48, 137);
+    delete a.flight;
+  } else landed(s, a);
+}

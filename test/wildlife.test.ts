@@ -103,6 +103,42 @@ test('A close-up follows a tall animal right to the boundary and through each tu
   }
 });
 
+test('The wildlife camera leaves room for open wings and honours manual zoom after landing', () => {
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 720],
+  ])
+    for (const still of [false, true]) {
+      const r = new Rig(40, 40, 0);
+      const settle = () => {
+        for (let frame = 0; frame < 30; frame++) r.update(1 / 30);
+        assert.ok(!r.settling);
+      };
+      r.resize(width, height);
+      r.close = true;
+      r.still = still;
+      r.portrait({ x: 4, y: 7, up: 0.9 }, 0.7, 0.45, 0);
+      const folded = r.span;
+      r.frameWings(2);
+      r.update(0.04);
+      assert.ok(r.span > folded);
+      if (!still) assert.ok(r.settling);
+      settle();
+      assert.ok(r.span > 2 && r.span / r.aspect > 2);
+      const open = r.span;
+      r.frameWings(0);
+      settle();
+      assert.equal(r.span, folded);
+      r.frameWings(2);
+      settle();
+      r.zoomBy(1.3);
+      settle();
+      r.frameWings(0);
+      settle();
+      assert.equal(r.span, open / 1.3);
+    }
+});
+
 test('continuous orbit centres the face from either side and keeps a manual angle through turns and resizing', () => {
   const at = {x:.1,y:31.9,up:2.1};
   for (const still of [false,true]) for (let n=0; n<8; n++) {

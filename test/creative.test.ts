@@ -149,14 +149,15 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('Both bonus parks cover the collection with staff, clear doors, shared filters and working stadiums', async () => {
+test('The three tours cover the collection with staff, clear doors, and working stadiums at both marine parks', async () => {
+  const { default: canopy } = await import('../src/content/canopy.zoo.txt');
   const { default: atlas } = await import('../src/content/atlas-gardens.zoo.txt');
   const { default: lakeside } = await import('../src/content/lakeside.zoo.txt');
   const { inRange } = await import('../src/sim/exhibits.ts');
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits] of [
-    [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
+    [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
   ] as const) {
     const park = loadSim(await openStore().unpack(code));
     const { state: st } = park;
@@ -167,7 +168,7 @@ test('Both bonus parks cover the collection with staff, clear doors, shared filt
     assert.equal(new Set(st.animals.map(a => a.species)).size, exhibits);
     for (const a of st.animals) collection.add(a.species);
     assert.ok(st.buildings.every(b => frontOpen(park, b)));
-    assert.ok(stadiums(park).some(b => inBusiness(park, b)));
+    if (code !== canopy) assert.ok(stadiums(park).some(b => inBusiness(park, b)));
     const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
     for (const e of st.exhibits) {
       const family = park.d.animalsIn(e.id), owner = SPECIES[family[0].species];

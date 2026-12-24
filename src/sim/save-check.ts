@@ -48,10 +48,10 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
   animals: {
     most: 5000, need: {
       ...moving, species: text(60), name: text(2000), sex: of('m', 'f'), born: TICK, sire: REF, dam: REF, inbreeding: num(0, 1), bold: num(0, 1), habit: num(0, 1), exhibit: REF, z: num(-10, 10), pz: num(-10, 10),
-      act: of('idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
+      act: of('fly', 'perch', 'idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
       hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
       sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
-    }, spare: { comments, named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
+    }, spare: { comments, flight: shape({x: COORD, y: COORD, z: num(-10, 10), start: TICK, tree: REF}), named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
   },
   guests: {
     most: 1000, need: {

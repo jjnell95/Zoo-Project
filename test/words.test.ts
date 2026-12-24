@@ -6,7 +6,12 @@ import { BUILDINGS, BARRIERS, PATHS, PROPS, SPECIES, TERRAIN } from '../src/cont
 const ts = createRequire(`${process.cwd()}/package.json`)('typescript') as typeof TS;   // as it is: it cannot be bundled
 const files = (d: string): string[] => readdirSync(d).flatMap(f => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? files(p) : /\.ts$/.test(p) ? [p] : []; });
 /** Words we never use, and signs we never print. The words may be part of the code's own names: only text with a space in it is a sentence. */
-const OLD = /\b(yards?|visitors?|postings?|composure|menagerie|public|keepers?|groundskeepers?|aquarists?|educators?|farms?|barns?|hay|hayfield|county|circus|whilst)\b|\b19[0-6]\d\b|[\u2014\u2013]|[\u{1F300}-\u{1FAFF}]/iu;
+const OLD = /\b(yards?|visitors?|postings?|composure|menagerie|public|keepers?|groundskeepers?|aquarists?|educators?|farms?|barn(?! owls?\b)s?|hay|hayfield|county|circus|whilst)\b|\b19[0-6]\d\b|[\u2014\u2013]|[\u{1F300}-\u{1FAFF}]/iu;
+test('The barn owl keeps its common name without reintroducing farm buildings', () => {
+  assert.equal(SPECIES.barn_owl.name, 'Western barn owl');
+  assert.doesNotMatch(SPECIES.barn_owl.plural, OLD);
+  for (const old of ['Go into the barn', 'Small barns', 'Barn owlets', 'A barn owl in a barn']) assert.match(old, OLD);
+});
 test('no sentence in the game has a word of the old one in it', () => {
   const bad: string[] = []; let read = 0;
   for (const f of files('src')) {

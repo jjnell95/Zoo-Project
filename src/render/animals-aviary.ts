@@ -1,9 +1,11 @@
 // Folded primaries slide over the flanks and fan out with the wing joint.
+import { FOREST_BIRDS } from './animals-forest.ts';
+import { FLIGHT } from './animals-flight.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { BIRD, birdLeg } from './animals-birds.ts';
 import { bands, blot, shade, stripe, type Shape, type V3 } from './animals-rig.ts';
 
-const ink = '#211F26', white='#FFFAE5', blue='#17649D', gold='#F0BD32';
+const ink = '#211F26', white='#FFFAE5', gold='#F0BD32';
 /** Pins around a curved leading edge and overlapping rows of flight feathers. */
 function feathers(s:Shape,center:V3,len:number,reach:number,colors:string[],angle:number) {
   const [a,b,z]=center;
@@ -93,19 +95,19 @@ function bill(s:Shape,x:number,y:number) {
   for(let i=0;i<6;i++)s.lock([x-.073,y+.067,.015],[x-.213,y+.102-.016*i,.03*Math.sin(i*5)],.04,[0,.13,1],'#758492');
 }
 
-export const AVIARY = { macaw:shoreBird(true), puffin:shoreBird(false), scarlet_ibis:wader('scarlet_ibis'), shoebill:wader('shoebill'), secretary_bird:wader('secretary_bird') };
+export const AVIARY = { ...FLIGHT, ...FOREST_BIRDS, puffin:puffin(), scarlet_ibis:wader('scarlet_ibis'), shoebill:wader('shoebill'), secretary_bird:wader('secretary_bird') };
 
-function shoreBird(macaw:boolean):RigSpec {
-  const orange='#EC6127',red='#D82722',h=macaw?.354:.214;
-  const y=macaw?.563:.361,x=macaw?.153:.119,w=macaw?.104:.094;
+function puffin():RigSpec {
+  const orange='#EC6127',h=.214;
+  const y=.361,x=.119,w=.094;
   return {
-    size:macaw?.25:.17,len:macaw?.867:.51,young:.396,female:.968,
-    plan:{...BIRD,headDown:-.91,oneLeg:0,bob:macaw?.172:.266,walkNeck:0,neckMax:2.42,waterline:.594,
-      swimPitch:macaw?0:-.19,shy:macaw?.253:.377,look:1.34,stride:macaw?.83:.73},
+    size:.17,len:.51,young:.396,female:.968,
+    plan:{...BIRD,headDown:-.91,oneLeg:0,bob:.266,walkNeck:0,neckMax:2.42,waterline:.594,
+      swimPitch:-.19,shy:.377,look:1.34,stride:.73},
     build(b) {
       const young=b.v.young,tag=young?'fledgling':'';
-      const breast=macaw?red:white, back=macaw?'#B21D22':ink, crown=macaw?'#F53423':'#211F22';
-      const toe=macaw?'#695968':young?'#916052':orange;
+      const breast=white, back=ink, crown='#211F22';
+      const toe=young?'#916052':orange;
       b.part('torso',null,[-.034,h,0],s=>{
         s.limb([[-.213,h-.089,.043,.049],[-.142,h-.053,.089,.086],[-.064,h,.126,.119],
          [.029,h+.021,.139,.124],[.119,h+.079,.103,.084],[.155,h+.136,.048,.062]],shade(back,breast,breast,71,121),{seg:11});
@@ -116,38 +118,29 @@ function shoreBird(macaw:boolean):RigSpec {
         s.hull([[x-.136,y+.025,y-.046,.046],[x-.088,y+.092,y-.089,.094],[x-.016,y+.102,y-.102,.101],
          [x+.059,y+.078,y-.082,.079],[x+.096,y+.016,y-.048,.048]],shade(crown,crown,breast,81,129),{seg:12});
         s.stamp(blot(x+.012,y+.008,.083,14,.035,1.008,.772),young?'#AC998C':white);
-        if(macaw) {
-          for(let j=0;j<5;j++) {
-            const a=x-.049+j*.018;
-            s.stamp(stripe([[a-.011,y+.038],[a,y-.024],[a+.019,y-.052]],[.001,.003,.001]),'#B47B64');
-          }
-          s.limb([[x+.065,y+.011,.046,.064],[x+.116,y+.004,.064,.061],[x+.16,y-.029,.042,.046],[x+.18,y-.086,.019,.017],[x+.155,y-.142,.004,.01]],bands('#F3DCAA','#ECD8AA','#AA805E',ink),{seg:11});
-          s.limb([[x+.061,y-.062,.045,.063],[x+.138,y-.065,.043,.049],[x+.14,y-.106,.016,.026]],ink);
-        } else {
-          s.limb([[x+.061,y+.004,.05,.055],[x+.097,y-.006,.072,.053],[x+.145,y-.029,.057,.033],[x+.199,y-.052,.026,.018],[x+.222,y-.079,.007,.01]],
-            young?'#514447':bands('#E9BC4D','#3E5262',orange,'#DB4918'),{seg:10});
-          s.stamp(stripe([[x+.071,y-.021],[x+.164,y-.051],[x+.219,y-.076]],[.003,.009,.003]),'#572819');
-          s.stamp([[x-.032,y+.041],[x+.034,y+.044],[x,y-.035]],ink);
-          s.stamp(blot(x+.079,y-.042,.014,8,.05),gold);
-        }
-        s.gaze(x+.011,y+.024,.017,macaw?gold:'#BC6840').gaze(x+.013,y+.023,.011);
+        s.limb([[x+.061,y+.004,.05,.055],[x+.097,y-.006,.072,.053],[x+.145,y-.029,.057,.033],[x+.199,y-.052,.026,.018],[x+.222,y-.079,.007,.01]],
+          young?'#514447':bands('#E9BC4D','#3E5262',orange,'#DB4918'),{seg:10});
+        s.stamp(stripe([[x+.071,y-.021],[x+.164,y-.051],[x+.219,y-.076]],[.003,.009,.003]),'#572819');
+        s.stamp([[x-.032,y+.041],[x+.034,y+.044],[x,y-.035]],ink);
+        s.stamp(blot(x+.079,y-.042,.014,8,.05),gold);
+        s.gaze(x+.011,y+.024,.017,'#BC6840').gaze(x+.013,y+.023,.011);
       },{tag});
       b.pair('wing','torso',[.064,h+.08,w],s=>{
         s.limb([[-.22,h-.098,.021,.014],[-.107,h+.017,.064,.041],[.021,h+.074,.084,.044],
-          [.093,h+.126,.041,.037]],macaw?bands(blue,gold,red):'#2F2B31',{z:[.061,.105,w,w*.854],seg:8});
-        const colors=macaw?[blue,'#1760A9','#289F93',gold,red]:['#211F22','#363139','#302D36'];
+          [.093,h+.126,.041,.037]],'#2F2B31',{z:[.061,.105,w,w*.854],seg:8});
+        const colors=['#211F22','#363139','#302D36'];
         feathers(s,[.028,h+.112,w+.049],.313,.144,colors,.481);
       },{chiral:true});
       b.part('tail','torso',[-.161,h-.063,0],s=>{
         for(let j=-4;j<=4;j++){
           const f=Math.abs(j)/4;
-          s.lock([-.142,h-.042,.016*j],[-(macaw?.576-.181*f:.285-.046*f),h-(macaw?.273-.094*f:.125),.027*j],.063,[0,1,.07],
-            macaw?red:ink,macaw?(f>.39?blue:red):ink);
+          s.lock([-.142,h-.042,.016*j],[-(.285-.046*f),h-.125,.027*j],.063,[0,1,.07],
+            ink,ink);
         }
       });
-      birdLeg(b,{hip:[-.035,h-(macaw?.058:.066),.064],ankle:[-.093,macaw?.125:.077],sole:[-.027,0],
-        thigh:.052,shin:.037,bone:.014,toe:.113,up:bands(breast,toe),low:toe,claws:macaw,tag});
-      b.muzzle=[x+(macaw?.174:.221),y-(macaw?.119:.073)];
+      birdLeg(b,{hip:[-.035,h-.066,.064],ankle:[-.093,.077],sole:[-.027,0],
+        thigh:.052,shin:.037,bone:.014,toe:.113,up:bands(breast,toe),low:toe,tag});
+      b.muzzle=[x+.221,y-.073];
     }
   };
 }

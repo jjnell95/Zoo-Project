@@ -1,3 +1,4 @@
+import { BOUGHS } from '../core/canopy.ts';
 import type { Biome, PropDef, PropId } from '../core/types.ts';
 import { PROP_IDS, PROPS } from '../content/index.ts';
 import type { App } from './app.ts';
@@ -65,6 +66,7 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     'select',
     { 'aria-label': 'Type of planting', onchange: list },
     option('', 'All types'),
+    option('perch', 'Perches'),
     Object.entries(kinds).map(([id, label]) => option(id, label)),
   );
   const habitat = h(
@@ -239,9 +241,9 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
       const d = PROPS[id];
       return (
         unlocked(id) &&
-        (!kind.value || kind.value === d.kind) &&
+        (!kind.value || kind.value === d.kind || (kind.value === 'perch' && !!BOUGHS[id])) &&
         (!habitat.value || d.biomes.includes(habitat.value as Biome)) &&
-        (!term || (d.name + ' ' + site(d)).toLowerCase().includes(term))
+        (!term || (d.name + ' ' + site(d) + (BOUGHS[id] ? ' perches' : '')).toLowerCase().includes(term))
       );
     });
     fill(

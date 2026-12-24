@@ -86,17 +86,21 @@ export class Pose {
   fx = 0; hx = 0; splay = 0;                 // feet placed forward or apart, in leg lengths
   n0 = 0; n1 = 0; n2 = 0; head = 0; tilt = 0; nyaw = 0; hyaw = 0;
   ears = 0; jaw = 0; tail = 0; coil = 0; wing = 0; fan = 0; trunk = 0; curl = 0;
+  flight = 0; perched = 0;                  // wings spread or weight on the branch
   stamp = 0; lame = 0;                       // one forefoot working; one leg drawn up
   paw = 0; lift = 0;                         // both forefeet off the ground and tucked; one of them held up to the mouth
   sat = 0;                                   // on its haunches: knees up beside the belly, forelegs straight under the shoulders
   up = 0;                                    // drawing metres the body is raised so that nothing of it lies in the ground
   still = 0;                                 // damps the small movements of idling
   clear(): this {
+    this.flight = this.perched = 0;
     this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = this.tilt = 0;
     this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = this.up = this.paw = this.lift = 0; return this;
   }
   /** Move a share k of the way to g. Face, hands and trunk are quicker than the body: they go by q. */
   toward(g: Pose, k: number, q: number): void {
+    this.flight += (g.flight - this.flight)*q;
+    this.perched += (g.perched - this.perched)*k;
     this.df += (g.df - this.df) * k; this.dh += (g.dh - this.dh) * k; this.rear += (g.rear - this.rear) * k; this.roll += (g.roll - this.roll) * k; this.foldF += (g.foldF - this.foldF) * k; this.foldH += (g.foldH - this.foldH) * k; this.limp += (g.limp - this.limp) * k;
     this.fx += (g.fx - this.fx) * k; this.hx += (g.hx - this.hx) * k; this.splay += (g.splay - this.splay) * k; this.n0 += (g.n0 - this.n0) * k; this.n1 += (g.n1 - this.n1) * k; this.n2 += (g.n2 - this.n2) * k; this.head += (g.head - this.head) * k; this.tilt += (g.tilt - this.tilt) * k; this.nyaw += (g.nyaw - this.nyaw) * k;
     this.ears += (g.ears - this.ears) * k; this.tail += (g.tail - this.tail) * k; this.coil += (g.coil - this.coil) * k; this.wing += (g.wing - this.wing) * k; this.fan += (g.fan - this.fan) * k; this.lame += (g.lame - this.lame) * k; this.still += (g.still - this.still) * k; this.sat += (g.sat - this.sat) * k; this.up += (g.up - this.up) * k; this.paw += (g.paw - this.paw) * k; this.lift += (g.lift - this.lift) * k;
@@ -110,6 +114,8 @@ export interface Cue {
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
+  flightTime?: number;                           // simulated seconds since takeoff
+  crossing?: number;                              // fraction of the current flight
   turn: number; climb: number;                           // turning rate and rise, for swimmers
   air: number; dry: number;                              // swimmers: 0..1 at the surface, 0..1 out of the water altogether
   over: number; leaps: number; spin: number;             // performers: 0..1 how far clear of the water, how many leaps so far, and how far turned about its own length
@@ -138,6 +144,7 @@ export class Joints {
 export interface RigSpec {
   size: number;                              // body length in tiles, used only if the species table has no entry
   len: number;                               // metres in this drawing that SPECIES.size measures
+  wingspan?: number;                         // tip to tip, in the same units as len
   young?: number;                            // newborn size against adult, default 0.45
   female?: number;                           // size of a grown female against a male, default 1. Draw one body and let this scale it
   plan?: Partial<Plan>;
@@ -330,6 +337,18 @@ function posture(r: Rig, c: Cue): Pose {
       break;
     }
     case 'hide': g.df = g.dh = L.shy; bend(g, r, r.down.neck * 0.42); g.head = r.down.head * 0.42 + 0.05; g.ears = 1; g.tail = -0.35; g.still = 0.92; g.fx = 0.06; if (!r.neck.length) g.head = -0.1; if (r.trunk.length) g.curl = 0.3; break;
+    case 'fly': {
+      const cruise = Math.sin((c.crossing ?? .5)*Math.PI);
+      g.flight = 1; g.limp = Math.min(1,cruise*1.65); g.rear = -.36*cruise + .12*clamp(c.climb,-1,1);
+      g.roll = -.08*clamp(c.turn,-2,2)*cruise;
+      bend(g,r,-.26*cruise); g.head = .48*cruise; g.tail=-.26;
+      break;
+    }
+    case 'perch': {
+      g.perched=1;g.rear=.23;g.dh=.09;g.df=.09;g.head=-.14+.035*sway;
+      bend(g,r,-.11);g.nyaw=look*.42+.29*wave(t*.6,s);g.hyaw=look*.31+.14*sway;
+      g.tilt=.15*wave(t*1.19,s);break;
+    }
     case 'pace': bend(g, r, Math.max(-0.6, r.down.neck * 0.42)); g.head = -0.1; g.ears = 0.55; g.tail = -0.15; break;
     case 'swim': g.limp = 1; g.rear = L.swimPitch; bend(g, r, 0.12); g.head = 0.1; g.tail = 0.25; g.ears = 0.2; break;
     case 'play': {
@@ -584,6 +603,10 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue): void {
     const swim = c.act === 'swim' ? 1 : c.act === 'roll' ? 0.55 : 0, w = c.t * 4.2 + (l.side > 0 ? 0 : Math.PI) + (front ? 0 : 1.6) + c.seed * 9, k = p.limp;
     dx = mix(dx, (l.ankle[0] - l.hip[0]) + (swim * 0.34 * Math.cos(w) + (1 - swim) * (front ? 0.3 : -0.12)) * h, k); dy = mix(dy, (l.ankle[1] - l.hip[1]) * (swim ? 0.84 : 0.93) + swim * 0.12 * Math.sin(w) * h, k); dz = mix(dz, l.ankle[2] - l.hip[2] - (1 - swim) * l.side * l.hip[2] * l.side * 0.5, k);
   }
+  if (p.flight>0) {
+    const k=p.flight*p.limp;
+    dx=mix(dx,-.46*h,k); dy=mix(dy,-.48*h,k); dz=mix(dz,-l.side*.09*h,k);
+  }
   if (front && p.paw > 0) { const beat = 0.08 * Math.sin(c.t * 6 + l.side); dx = mix(dx, (a + b) * (0.34 + beat), p.paw); dy = mix(dy, -(a + b) * (0.5 - beat), p.paw); }
   if (front && p.lift > 0 && l.side > 0 === c.seed > 0.5) { dx = mix(dx, (a + b) * (0.62 + 0.05 * Math.sin(c.t * 5.2)), p.lift); dy = mix(dy, -(a + b) * 0.16, p.lift); dz = mix(dz, -l.side * l.hip[2] * 0.5, p.lift); }
   if (front && p.reach > 0 && L.hand) { const H = L.hand; dx = mix(dx, H[0] - l.hip[0], p.reach); dy = mix(dy, H[1] - l.hip[1], p.reach); dz = mix(dz, H[2] * l.side - l.hip[2], p.reach); }
@@ -596,7 +619,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue): void {
   J.rz[l.lower] = wrap(bone[1] - l.lowAng - J.rz[l.upper]);
   if (l.foot >= 0) { // keep the sole level, heel leading up as it leaves the ground
     const roll = -(J.rz[l.upper] + J.rz[l.lower] + J.rz[0]);
-    J.rz[l.foot] = roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
+    J.rz[l.foot] = -.8*p.flight*p.limp + roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
   }
 }
 const wrap = (a: number) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };

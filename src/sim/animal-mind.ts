@@ -8,6 +8,8 @@ import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
 import { grown, yearsOld, type Plan, TICKS_PER_YEAR } from './animal-memory.ts';
 import { advance, bodyOf, face, fits, keepIn, keepOff, maskFor, region, roomAt, standable, tileAt, walkTo, wetAt, type Body, type Crag, type Gait, type Region } from './animal-nav.ts';
+import { CANOPY_BIRDS } from '../core/canopy.ts';
+import { fly, takeWing } from './animal-flight.ts';
 import { flightOf, pressureAt } from './exposure.ts';
 import { likedToys } from './suitability.ts';
 import { season } from './economy.ts';
@@ -269,6 +271,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [(ROLLERS[sp.id] ?? 0) * 2.6 * cheer * (hot ? 1.4 : 1), () => { settle(s, a, 'roll', 45, 100); return true; }],
     [(TIDY[sp.id] ?? 0.2) * 2.2, () => { settle(s, a, 'groom', 50, 130); return true; }],
     [(TALL[sp.id] ?? 0) * 2.4 * cheer, () => { settle(s, a, 'rear', 40, 90, a.x + rand(st) - 0.5, a.y + rand(st) - 0.5); return true; }],
+    [r.boughs.length && CANOPY_BIRDS.has(sp.id) && !sick && a.energy > 32 && (!young || growth(s,a)>.58) ? 14 : 0, () => takeWing(s,a,r,peers,bodyFor(s,a))],
     [crags.length ? 2.6 : 0, () => climb(pick(st, crags))],
     [dam && behind > 0.3 ? 5 + 2 * Math.min(3, behind) : 0, () => follow(s, a, sp, dam!)],
     [mate ? (now === 'spring' ? 0.7 : 0.25) : 0, () => approach(mate!, 'court')],
@@ -378,8 +381,8 @@ export function live(s: Sim, a: Animal, sheltered: boolean): void {
   const act = a.act;
   if (act === 'eat') a.ateAt = s.state.tick;
   if (act === 'sleep') a.sleptAt = s.state.tick;
-  a.energy = clamp(a.energy + (act === 'sleep' ? (sheltered ? 0.26 : 0.17) : act === 'sit' || act === 'groom' ? 0.05 : act === 'hide' ? 0.03 : act === 'run' || act === 'play' ? -0.12 : act === 'pace' ? -0.09 : -0.045), 0, 100);
-  a.stimulation = clamp(a.stimulation + (act === 'enrich' ? 0.32 : act === 'play' ? 0.2 : act === 'roll' || act === 'groom' ? 0.1 : act === 'court' || act === 'social' || act === 'roar' || act === 'rear' ? 0.08 : act === 'eat' || act === 'swim' ? 0.012 : act === 'pace' ? -0.03 : 0), 0, 100);
+  a.energy = clamp(a.energy + (act === 'sleep' ? (sheltered ? 0.26 : 0.17) : act === 'sit' || act === 'perch' || act === 'groom' ? 0.05 : act === 'hide' ? 0.03 : act === 'run' || act === 'fly' || act === 'play' ? -0.12 : act === 'pace' ? -0.09 : -0.045), 0, 100);
+  a.stimulation = clamp(a.stimulation + (act === 'enrich' ? 0.32 : act === 'play' || act === 'fly' ? 0.2 : act === 'roll' || act === 'groom' ? 0.1 : act === 'court' || act === 'social' || act === 'roar' || act === 'rear' ? 0.08 : act === 'eat' || act === 'swim' ? 0.012 : act === 'pace' ? -0.03 : 0), 0, 100);
 }
 export function gaitFor(s: Sim, a: Animal, sp: SpeciesDef, mask: number): Gait {
   const body = bodyFor(s, a), tired = (a.sick ? 0.7 : 1) * (0.92 + 0.16 * hash2(a.id, 9)) * (yearsOld(s, a) > sp.lifespan * 0.85 ? 0.75 : 1);
@@ -391,6 +394,10 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: read
   const tick = s.state.tick, here = tileAt(s, a.x, a.y), bodies = (b: Animal) => bodyFor(s, b);
   a.z = Math.max(0, a.pz - 0.09);          // down off a rock, if it was on one
   live(s, a, a.act === 'sleep' && s.d.cover[here] > 0.55);
+  if (a.act === 'fly' || a.act === 'perch') {
+    if (CANOPY_BIRDS.has(sp.id)) { fly(s,a,r,peers,bodyFor(s,a)); return; }
+    delete a.flight; a.z = 0; a.plan = null; settle(s,a,'idle',2,5);
+  }
   if (a.actUntil <= tick) {
     // Jostled short of where it was going, but near enough to get on with it.
     if (a.plan && a.plan !== 'pace' && MOVING.has(a.act) && Math.hypot(a.tx - a.x, a.ty - a.y) < 0.5 + bodyFor(s, a).fore) arrive(s, a, sp, r, peers);

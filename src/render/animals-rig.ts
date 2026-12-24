@@ -58,7 +58,7 @@ export class Shape {
   private readonly pos = new Pile(); private readonly nor = new Pile(); private readonly col = new Pile(); private readonly solid: [number, number][] = []; private readonly drawn: [number, number][] = [];      // fine: what is laid down so far, and which stretches of it are the body and which lie on top
   // Gaze also draws tiny highlights and nostrils. Keep the outline of
   // the largest eye so only its iris, pupil and catchlight can blink.
-  private readonly eyes: [number, number, number, number, number][] = [];
+  private readonly eyes: [number, number, number, number, number, front?: boolean][] = [];
   constructor(readonly fine = false) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
@@ -175,6 +175,13 @@ export class Shape {
     });
     return this.skin(out, paint, seg, !!o.flat, o.caps);
   }
+  /** A narrow toe, a claw or a rib. Keep the exact corner positions instead
+   * of inserting extra curves at each joint as the main horns need. */
+  jointed(pts: V3[], radii: number[], color: string, seg=4): this {
+    if (this.fine) return this.borrow(k=>k.tube(pts,radii,color,{seg}));
+    this.kit.tube(pts,radii,color,{seg:3});
+    return this;
+  }
   /** Free tube through points in space, for horns, antlers and anything that leaves the side plane. */
   tube(pts: V3[], radii: number[], color: string, seg = 5): this {
     if (!this.fine) { this.kit.tube(pts, radii, color, { seg }); return this; }
@@ -235,12 +242,14 @@ export class Shape {
     return this.face(rim.map((p, i): V3[] => { const q = rim[(i + 1) % k]; return [[p.x, p.y, p.z], [q.x, q.y, q.z], [tip.x, tip.y, tip.z]]; }), color);
   }
   /** One lock of hair or a long feather: a flat spindle from root to tip that lies on the body, `n` being the way out from it. It is lit mostly as the body under it is, so that many make a coat and not a pine cone. */
-  lock(root: V3, tip: V3, wide: number, n: V3, color: string, tipColor = color): this {
+  lock(root: V3, tip: V3, wide: number, n: V3, color: string, tipColor = color, rounded = false): this {
     const d: V3 = [tip[0] - root[0], tip[1] - root[1], tip[2] - root[2]], l = Math.hypot(...d) || 1, m = Math.hypot(...n) || 1, N: V3 = [n[0] / m, n[1] / m, n[2] / m], sx = d[1] * N[2] - d[2] * N[1], sy = d[2] * N[0] - d[0] * N[2], sz = d[0] * N[1] - d[1] * N[0], q = Math.hypot(sx, sy, sz) || 1, S: V3 = [sx / q, sy / q, sz / q];
     const at = (t: number, s: number, h: number): V3 => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide) as V3, a = at(0, -0.6, 0), b = at(0, 0.6, 0), c = at(0.45, -1, 0.02), e = at(0.45, 1, 0.02), r = at(0.42, 0, 0.26), o = at(0, 0, 0.12), t = at(1, 0, 0), P: number[] = [], C: number[] = [], K: number[] = [], u = dye(color), w = dye(tipColor);
-    const put = (x: V3, y: V3, z: V3) => { for (const v of [x, y, z]) { P.push(...v); C.push(...(v === t ? w : u)); const k = v === c || v === a ? -0.55 : v === e || v === b ? 0.55 : 0, f = [N[0] + S[0] * k + (d[0] / l) * 0.15, N[1] + S[1] * k + (d[1] / l) * 0.15, N[2] + S[2] * k + (d[2] / l) * 0.15], g = Math.hypot(...f); K.push(f[0] / g, f[1] / g, f[2] / g); } };
+    const left = rounded ? at(.932,-.68,.025) : t, right = rounded ? at(.932,.68,.025) : t;
+    const put = (x: V3, y: V3, z: V3) => { for (const v of [x, y, z]) { P.push(...v); C.push(...(v === t || v === left || v === right ? w : u)); const k = v === c || v === a || (rounded && v === left) ? -0.55 : v === e || v === b || (rounded && v === right) ? 0.55 : 0, f = [N[0] + S[0] * k + (d[0] / l) * 0.15, N[1] + S[1] * k + (d[1] / l) * 0.15, N[2] + S[2] * k + (d[2] / l) * 0.15], g = Math.hypot(...f); K.push(f[0] / g, f[1] / g, f[2] / g); } };
     // Seen from outside, S runs to the viewer's right when the lock points up.
-    for (const [x, y, z] of [[a, o, r], [a, r, c], [o, b, e], [o, e, r], [c, r, t], [r, e, t]] as [V3, V3, V3][]) { put(x, y, z); }
+    for (const [x, y, z] of [[a, o, r], [a, r, c], [o, b, e], [o, e, r], [c, r, left], [r, e, right]] as [V3, V3, V3][]) { put(x, y, z); }
+    if (rounded && this.fine) { put(left, r, t); put(r, right, t); }
     if (this.fine) { this.lay(P, C, K, false); this.lay(P.flatMap((_, i) => (i % 9 ? [] : [...P.slice(i, i + 3), ...P.slice(i + 6, i + 9), ...P.slice(i + 3, i + 6)])), C.flatMap((_, i) => (i % 9 ? [] : [...C.slice(i, i + 3), ...C.slice(i + 6, i + 9), ...C.slice(i + 3, i + 6)])), null, false); } else this.sheet([[a, c, t, e, b]], color); return this;
   }
   box(w: number, h: number, d: number, color: string, p: V3, r?: V3): this { if (this.fine) return this.borrow(k => k.box(w, h, d, color, { p, r })); this.kit.box(w, h, d, color, { p, r }); return this; }
@@ -282,6 +291,15 @@ export class Shape {
     if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF');
     this.eyes.push([first, this.pos.n/3, x, y, r]);
     return this;
+  }
+  /** An owl looks forward. Attach the iris to the curved facial disc
+   * and register both eyes for the same blink as a side-facing gaze. */
+  frontEye(z: number, y: number, r: number, iris: string, pupil: number) {
+    const first = this.pos.n / 3;
+    this.stamp(blot(z, y, r, 14, .012, .98, 1), iris, { from: 'front', last: true, eps: .004 });
+    this.stamp(blot(z, y, pupil, 12, .01), '#14121A', { from: 'front', last: true, eps: .0052 });
+    this.stamp(blot(z+.005, y+.007, .0047, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
+    if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
   }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks. */
   gaze(x: number, y: number, r: number, color = '#1B1418'): this {
@@ -465,14 +483,14 @@ export function partGeometry(p: Part, fine = true): THREE.BufferGeometry {
   const s = new Shape(fine); p.draw(s);
   const g = s.build(), shared = p.tag.endsWith('=');
   if (p.name === 'head' && g.userData.eyes) {
-    const eyes = g.userData.eyes as [number, number, number, number, number][];
+    const eyes = g.userData.eyes as [number, number, number, number, number, front?: boolean][];
     const [, , x, y, r] = eyes.reduce((a,b) => a[4] >= b[4] ? a : b);
     const pos = g.attributes.position;
     const eyelids: [number,number][] = [];
-    for (const [start,end,u,v] of eyes) if (Math.hypot(x-u,y-v) < r) {
+    for (const [start,end,u,v,radius,front] of eyes) if (front || Math.hypot(x-u,y-v) < r) {
       for (let i=start; i<end; i++) {
-        const t = (pos.getX(i)-x)/r;
-        const target = y + r*(.24*t*t - .16);
+        const t = front ? (pos.getZ(i)-u)/radius : (pos.getX(i)-x)/r;
+        const target = (front ? v : y) + (front ? radius : r)*(.24*t*t - .16);
         eyelids.push([i, target-pos.getY(i)]);
       }
     }

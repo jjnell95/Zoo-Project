@@ -507,6 +507,8 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
   return { ok: true, cost: 0, reason: caution(c, def, h.ex, a.id), act: () => {
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
+    if (a.act === 'fly' || a.act === 'perch') a.z = a.pz = a.tz = 0;
+    delete a.flight;
     a.act = 'idle'; a.actUntil = c.state.tick;
     if (far) a.composure = Math.max(0, a.composure - 15);       // nobody enjoys a crate
     moveIn(c, a, def, h.ex);

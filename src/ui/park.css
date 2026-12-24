@@ -435,6 +435,7 @@ button.soil-row .ic { color: #764521; }
 .guide-search .ic, .guide-tip .ic { width: 1.25rem; height: 1.25rem; color: #295339; }
 .guide-tip { justify-content: center; font-size: .9rem; }
 .guide-tip .ic:not(:first-child) { margin-left: 1rem; }
+.guide-tabs { flex-wrap: wrap; }
 .guide-tabs button { background: linear-gradient(#fff2c0,#dcb36d); border: 1px solid #9d7637; border-radius: .3rem;
   height: 2.1rem; flex: 1; text-align: center; color: #402707; font-weight: 750; padding-inline: .4rem; cursor: pointer; }
 .guide-tabs button:hover { background: #ffea98; }
@@ -475,6 +476,9 @@ button.soil-row .ic { color: #764521; }
   .guide-tabs button { padding-inline: .25rem; font-size: .86rem; }
   .numbered .guide-pin { font-size: .76rem; width: 1.24rem; height: 1.24rem; }
   .guide-search small { min-width: unset; }
+}
+@media (max-width: 520px) {
+  .guide-tabs:has(> button:nth-child(6)) button { flex: 1 0 28%; }
 }
 @media (max-height: 490px) and (min-width: 691px) {
   .guide-tip { display: none; }

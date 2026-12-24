@@ -29,6 +29,7 @@ export const GARDENS: GardenMix[] = [
     density: 'natural',
     width: 5,
   },
+  { name: 'Macaw grove', ids: ['kapok', 'mango', 'banyan', 'bromeliad', 'heliconia', 'philodendron'], density: 'light', width: 7 },
   { name: 'Kelp garden', ids: ['kelp', 'ribbon_kelp', 'sea_lettuce', 'seagrass', 'dulse'], density: 'lush', width: 5 },
 ];
 const STORAGE = 'zd-planting-v1';

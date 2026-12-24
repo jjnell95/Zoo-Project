@@ -161,7 +161,7 @@ export class Dialogs {
         class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code)),
       }, h('span', { class: 'sample-pic' }, p.highlights.map(id => app.portrait('species', id))),
       h('span', null, h('b', null, p.name), h('small', null, `Bonus park · ${p.animals} animals · ${p.species} species`),
-        h('small', null, '128 × 128 tiles. Best on a fast device.')), icon('play')));
+        h('small', null, `${p.size} × ${p.size} tiles. ${p.size > 96 ? 'Best on a fast device.' : 'A compact park with flying birds.'}`)), icon('play')));
       return [list, samples, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
   }

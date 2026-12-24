@@ -73,7 +73,7 @@ function hardwood(o: Boughs): Grow {
         k.add(lathe([[0,-.18],[.038,-.155],[.043,-.037],[.022,0]],5),'#988348',{ p: bottom,r:[.07,0,r()*.3-.15] });
       } else {
         const mango = fruit === 'mango';
-        k.add(orb(mango ? .042 : .021,5,3),mango ? r() < .5 ? '#FFC552' : '#E67E24' : '#493850',
+        k.add(orb(mango ? .042 : .021,mango ? 4 : 5,3),mango ? r() < .5 ? '#FFC552' : '#E67E24' : '#493850',
           {p:[p[0],p[1] - .052,p[2]],s:[1,1.35,1],r:[0,0,.32]});
       }
     }
@@ -248,7 +248,32 @@ const lycopod: Grow = (k,v,_s,r) => {
   divide([0,1.62,0],v+.5,0);
 };
 
+// Water-worn stump. Exposed roots and chalky splinters grow away from
+// the east fork, where the same level landing bough as a living tree fits.
+const driftwood: Grow = (k,v,season,r) => {
+  const bend=(v-1)*.079;
+  const bole:V3[]=[[0,0,0],[.017,.088,bend*.51],[-.024,.21,0],[-.013,.32,bend],[-.12,.442,bend+.027],[-.137,.587,bend]];
+  const pale=bark('#BBA58A',.71,.19), worn=bark('#917458',.81,.21);
+  k.dress(pipe(bole,[.116,.112,.097,.08,.066,.042],9),worn);
+  for(let i=0;i<6;i++) {
+    const a=(i+.14*r())*TAU/6, length=.26+r()*.19;
+    const root=radial(a,length*.56,.036), tip=radial(a+.13,length,.012);
+    k.dress(pipe([bole[1],radial(a-.18,.117,.084),root,tip],[.062,.053,.035,.007],6),i%2?worn:pale);
+    k.dress(pipe([root,radial(a+.32,length*.71,.046),radial(a+.55,length*.93,.008)],[.023,.019,.003],4),worn);
+  }
+  for(let i=0;i<7;i++){
+    const a=i*TAU/7,z=bend+.03*Math.sin(a),x=-.137+.031*Math.cos(a);
+    k.dress(pipe([[x,.55,z],[x-.006,.601,z],[x-.02+.017*r(),.617+.095*r(),z+.012]],[.018,.014,.001],4),pale);
+  }
+  const split:V3=[-.285,.422,-.106+bend];
+  k.dress(pipe([bole[3],[-.128,.378,bend-.102],split,[-.385,.49,bend-.17],[-.47,.584,bend-.22]],[.05,.042,.028,.018,.006],6),pale);
+  k.dress(pipe([split,[-.378,.454,bend-.096],[-.482,.462,bend-.061]],[.021,.016,.003],5),worn);
+  k.dress(pipe([bole[2],[-.137,.24,.183],[-.173,.31,.256],[-.172,.355,.31]],[.058,.034,.021,.008],6),worn);
+  if (season==='winter') k.dress(pipe([[-.17,.407,bend-.108],[-.285,.447,bend-.106],[-.368,.502,bend-.165]],[.022,.017,.007],5),bark('#EEEFEA'));
+};
+
 export const ARBORETUM = {
+  driftwood,
   aspen, joshua_tree: joshua, traveller_palm: palms(true), royal_palm: palms(false),
   douglas_fir: spire('fir'), blue_spruce: spire('spruce'), cedar: spire('cedar'),
   bristlecone, dawn_redwood: spire('dawn'), lycopod,

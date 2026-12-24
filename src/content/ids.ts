@@ -1,6 +1,11 @@
 // Every content id in the game. Content, models, sim and UI all key off these lists,
 // so a missing definition or a missing model is a type error, not a runtime surprise.
 
+export const FOREST_BIRD_IDS = [
+  'hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra',
+  'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl',
+] as const;
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -33,6 +38,7 @@ export const SPECIES_IDS = [
   'giant_squid', 'lionfish', 'moon_jelly', 'nautilus', 'clownfish', 'blue_tang',
   'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia',
   'centrosaurus', 'plateosaurus', 'argentinosaurus', 'liopleurodon', 'dunkleosteus',
+  ...FOREST_BIRD_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -100,7 +106,7 @@ export const PROP_IDS = [
   // Lakes and reefs
   'water_hyacinth', 'pickerelweed', 'water_poppy', 'bladderwrack', 'ribbon_kelp', 'sea_lettuce',
   'mermaid_fan', 'sea_whip', 'table_coral', 'organ_pipe', 'sun_coral', 'barrel_sponge',
-  'bubble_coral',
+  'bubble_coral', 'driftwood',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

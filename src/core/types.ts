@@ -199,7 +199,7 @@ export interface Exhibit {
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
 }
 
-export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
+export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
 export interface Animal {
   named?: boolean;                               // player chose this name
   comments?: GuestComment[];
@@ -215,6 +215,7 @@ export interface Animal {
   x: number; y: number; z: number;                 // z = height above ground (swimming depth offset in tanks: 0 floor .. TANK_DEPTH surface)
   px: number; py: number; pz: number;              // last tick, for interpolation
   heading: number;
+  flight?: { x: number; y: number; z: number; start: number; tree: number }; // takeoff, tick and destination tree (zero for ground)
   act: AnimalAct; actUntil: number;                // tick
   tx: number; ty: number; tz: number;              // current movement target
   hunger: number; energy: number; composure: number; social: number; stimulation: number; health: number; // 0..100, 100 is good

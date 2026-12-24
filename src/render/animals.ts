@@ -21,7 +21,7 @@
 //      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
-import { TANK_DEPTH } from '../core/types.ts';
+import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { drawnSize } from '../core/bodies.ts';
 import { angDiff, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -195,7 +195,7 @@ export class AnimalRenderer {
       k.away = false;
       const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!L.swimmer && c.act !== 'swim') {
+      if (!L.swimmer && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch') {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
@@ -234,7 +234,7 @@ export class AnimalRenderer {
   /** The dark patch each animal stands on: deeper where its coat is close to the colour of the ground, fainter the higher it floats, and none under one that is afloat in a pond. */
   ground(out: Blobs, dark: number, w: World): void {
     for (const k of this.actors.values()) {
-      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
+      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const here = groundLight(w, k.x, k.z), alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
       const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
       if (k.feet && this.dots > 90) {
@@ -246,7 +246,7 @@ export class AnimalRenderer {
           if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.33:.51)*contact, k.slope, k.bank);
         }
       }
-      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
+      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : TANK_DEPTH))), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */
@@ -284,9 +284,19 @@ export class AnimalRenderer {
     const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.act;
     const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots); k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
-    k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' ? 13 : act === 'run' ? 9 : 6)));
+    k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
+    // A paused flight keeps the exact wing position, including on reload.
+    if (a.flight) {
+      const elapsed = Math.max(0, sim.state.tick - a.flight.start - 1 + alpha);
+      c.crossing = Math.min(1, elapsed / Math.max(1, a.actUntil - a.flight.start));
+      c.flightTime = elapsed / TICKS_PER_SEC;
+    } else if (c.flightTime !== undefined && c.p.flight > .001 && !carried) {
+      // Fold the wings from the final stroke. Switching to the idle clock
+      // while they are still open would jump to a different beat on touchdown.
+      c.crossing = 1;
+    } else c.crossing = c.flightTime = undefined;
     const S = r.plan.swimmer, snap = c.dt === Infinity;
     if (!held && !carried) {
       const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
@@ -295,6 +305,7 @@ export class AnimalRenderer {
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(gone / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
+    if (act === 'fly' || act === 'perch') c.mv = c.run = 0;
     k.x = x; k.z = z; k.y = y;
     if (time >= k.nextLook || time < k.nextLook - 2) { // who is worth looking at, a little under twice a second
       k.nextLook = time + 0.5 + 0.2 * c.seed; let best = LOOK_RANGE, look = 0;
@@ -304,7 +315,7 @@ export class AnimalRenderer {
       c.look = look;
     }
     // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
-    const wet = !r.plan.swimmer && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
+    const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
     const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : 0;
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
     if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
@@ -331,8 +342,10 @@ export class AnimalRenderer {
     const pose = a.act === 'sleep' ? r.plan.sleep[Math.floor(hash2(a.id,a.actUntil,7)*r.plan.sleep.length)] : null;
     const rise = r.plan.swimmer ? 0 : b.max.y*s*(pose && pose !== 'stand' ? .31 : .51);
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
-    const heading = this.actors.get(a.id)?.heading ?? a.heading;
-    return { dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
+    const actor = this.actors.get(a.id), heading = actor?.heading ?? a.heading;
+    const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
+    const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
+    return { wingspan, dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
       length: (b.max.x-b.min.x)*s, height: (b.max.y-b.min.y)*s };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null; const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }

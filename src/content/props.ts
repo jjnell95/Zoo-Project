@@ -126,6 +126,7 @@ export const PROPS: Record<PropId, PropDef> = {
   bristlecone: p('bristlecone', 'Bristlecone pine', 'tree', 64, ['alpine', 'desert'], 1, 0.28, 0.45, 1.26, 6),
   cedar: p('cedar', 'Cedar of Lebanon', 'tree', 83, ['alpine', 'temperate', 'garden'], 2, 0.55, 0.94, 2.36, 7),
   dawn_redwood: p('dawn_redwood', 'Dawn redwood', 'tree', 86, ['mesozoic', 'wetland', 'temperate'], 2, 0.54, 0.86, 2.52, 7, { research: 'paleobotany' }),
+  driftwood: p('driftwood', 'Driftwood perch', 'tree', 33, ['polar', 'alpine', 'coast', 'wetland', 'prairie'], 2, 0.15, 0.1, 0.71, 4),
   lycopod: p('lycopod', 'Giant clubmoss', 'tree', 91, ['mesozoic', 'wetland'], 2, 0.43, 0.68, 2.48, 7, { research: 'paleobotany' }),
   rain_orchid: p('rain_orchid', 'Moth orchid', 'shrub', 26, ['rainforest', 'garden'], 1, 0.24, 0.08, 0.36, 7),
   heliconia: p('heliconia', 'Lobster claw heliconia', 'shrub', 30, ['rainforest', 'garden'], 1, 0.48, 0.25, 0.71, 7),
