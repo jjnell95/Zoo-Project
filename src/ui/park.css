@@ -191,7 +191,17 @@
   .quick .portrait { height: clamp(1.45rem,4.5vh,2rem); width: 100%; filter: drop-shadow(0 1px 1px #4c31175e); }
   .quick button span:last-child { padding-bottom: .14rem; }
   .quick :is([data-section=ground],[data-section=paths]) .portrait { width: 94%; }
-  .playing .smalls { grid-template-columns: repeat(4,minmax(0,1fr)); gap: .165rem; }
+  /* Four keys to a row, one job to a row: tools and views, the zoo, the game. A wider gap parts the rows. */
+  .playing .smalls { grid-template-columns: repeat(4,minmax(0,1fr)); gap: .34rem .165rem; }
+  /* The name of a small key, at once, on an ivory plaque above it. */
+  .playing .side .sm::after {
+    content: attr(aria-label); position: absolute; left: -1px; bottom: calc(100% + .3rem); z-index: 9;
+    padding: .19rem .5rem .25rem; white-space: nowrap; font: 600 .8125rem/1.15 var(--text); color: var(--warm-ink); text-shadow: none;
+    background: #fffaea; border: 1px solid var(--iron); border-radius: .22rem; box-shadow: inset 0 0 0 2px #c99d54, 0 2px 5px #1e120559;
+    pointer-events: none; visibility: hidden;
+  }
+  .playing .side .sm:focus-visible::after { visibility: visible; }
+  @media (hover: hover) { .playing .side .sm:hover::after { visibility: visible; transition: visibility 0s .12s; } }
   .smalls .desk-aid { display: grid; }
   .playing .smalls .sm { height: clamp(1.825rem,4.8vh,2.15rem); }
   .playing .smalls .sm .ic { width: 1.13rem; height: 1.13rem; filter: drop-shadow(0 1px 0 #153632); }
@@ -648,7 +658,8 @@ button.soil-row .ic { color: #764521; }
   .playing.dock-open :is(.quick,.park-plate) { display: none; }
   .playing.dock-open .bigs { grid-template-columns: minmax(0,1fr); gap: .18rem; }
   .playing.dock-open .big { --h: clamp(2.75rem,7.7vh,4.5rem); }
-  .playing.dock-open .smalls { grid-template-columns: 1fr 1fr; padding-top: .3rem; margin-top: .28rem; }
+  .playing.dock-open .smalls { grid-template-columns: 1fr 1fr; row-gap: .165rem; padding-top: .3rem; margin-top: .28rem; }
+  .playing.dock-open .smalls .lead { margin-top: .2rem; }
   .playing.dock-open .smalls .sm { height: clamp(1.65rem,4vh,2.18rem); }
   .playing.dock-open .corner { padding-block: 1.9rem; }
   .playing.dock-open .corner .rd { width: 1.59rem; height: 1.59rem; }

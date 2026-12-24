@@ -64,8 +64,8 @@ export class Dock {
       b.attr(x, 'aria-pressed', () => String(!!this.cat && panelOf(this.cat)?.id === p.id));
       b.attr(x, 'data-coach', () => this.cat && panelOf(this.cat)?.id === p.id ? `panel-${p.id}` : p.tabs.map(t => 'cat-' + t.id).join(' ')); return x;
     });
-    const undo = iconBtn('undo', 'Undo (Ctrl Z)', () => app.tools.undo(), 'sm'); b.attr(undo, 'aria-disabled', () => String(!app.tools.invoice && !app.sim().canUndo())); b.attr(undo, 'title', () => { const u = app.tools.undoing(); return u ? `Undo ${u} (Ctrl Z)` : 'Undo (Ctrl Z)'; });
-    const clear = iconBtn('trash', 'Clear things away (X)', () => { const on = this.cat === 'clear'; app.sfx(on ? 'close' : 'open'); app.dock(on ? null : 'clear'); }, 'sm'); clear.dataset.coach = 'cat-clear'; b.attr(clear, 'aria-pressed', () => String(this.cat === 'clear'));
+    const undo = iconBtn('undo', 'Undo (Ctrl Z)', () => app.tools.undo(), 'sm'); b.attr(undo, 'aria-disabled', () => String(!app.tools.invoice && !app.sim().canUndo())); b.attr(undo, 'aria-label', () => { const u = app.tools.undoing(); return u ? `Undo ${u} (Ctrl Z)` : 'Undo (Ctrl Z)'; }); undo.removeAttribute('title');
+    const clear = iconBtn('trash', 'Clear things away (X)', () => { const on = this.cat === 'clear'; app.sfx(on ? 'close' : 'open'); app.dock(on ? null : 'clear'); }, 'sm'); clear.dataset.coach = 'cat-clear'; clear.removeAttribute('title'); b.attr(clear, 'aria-pressed', () => String(this.cat === 'clear'));
     this.smalls = h('div', { class: 'smalls' }, undo, clear, extra); undo.append(h('span', { class: 'sm-t' }, 'Undo')); clear.append(h('span', { class: 'sm-t' }, 'Clear'));
     const more = h('button', { class: 'big big-more', title: 'More', onclick: () => { app.sfx('click'); app.root.classList.toggle('more-open'); } }, h('span', { class: 'big-pic' }, icon('more')), h('b', null, 'More')); b.attr(more, 'aria-expanded', () => String(app.root.classList.contains('more-open')));
     const quick = h('div', { class: 'quick', role: 'group', 'aria-label': 'Catalog shortcuts' }, QUICK.map(([cat, name, key, pic]) => {
