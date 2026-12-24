@@ -3,7 +3,7 @@ import { land, ok, fence, body, hash, box, dice } from './core-util.ts';
 import { smallZoo } from './core-zoo.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { setupIssues } from '../src/sim/setup.ts';
-import { arrivalRate, calendar, fairPrice, goalProgress, priceFactor, season } from '../src/sim/economy.ts';
+import { arrivalRate, byChance, calendar, fairPrice, goalProgress, priceFactor, season } from '../src/sim/economy.ts';
 import { SANDBOX, SCENARIOS } from '../src/content/index.ts';
 import { TICKS_PER_MONTH, type Goal, type ScenarioDef, type Sim } from '../src/core/types.ts';
 
@@ -114,4 +114,10 @@ test('a month of random building in a running zoo keeps every invariant', () => 
     run(s, 12); sound(s.state); for (const e of s.state.exhibits) { assert.ok(e.tiles.every(t => s.d.exhibitAt[t] === e.id)); assert.ok(e.gate >= 0 && w.barrier[e.gate] > 0, `${e.name} has a gate in a real fence`); assert.ok(e.tiles.includes(e.foodAt)); }
   }
   const t = loadSim(saveSim(s)); run(s, 600); run(t, 600); assert.equal(saveSim(t), saveSim(s));
+});
+test('the month line names a cause only when one was measured, and never the weather, which keeps nobody away from the gate', () => {
+  const s = smallZoo({ seed: 37 }), lines: string[] = []; s.on('message', m => { if (/than last month\./.test(m.text)) lines.push(m.text); }); months(s, 12);
+  assert.ok(lines.length >= 2, `${lines.length} lines about attendance in a year`); for (const l of lines) assert.match(l, /^[A-Z][a-z]+: [\d,]+ guests? came, [\d,]+ (more|fewer) than last month\. [A-Z][^.]*\.( About \$[\d,.]+ would be fair\.)?$/);
+  for (const l of lines) assert.doesNotMatch(l, /weather/i);
+  assert.equal(byChance(true), 'Some months are just busier.'); assert.equal(byChance(false), 'Some months are just quieter.');
 });

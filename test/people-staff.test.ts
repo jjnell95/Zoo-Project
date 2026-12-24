@@ -5,6 +5,7 @@ import { SPECIES } from '../src/content/index.ts';
 import { idx } from '../src/core/grid.ts';
 import type { Animal, Sim } from '../src/core/types.ts';
 import { build, field, herd, hire, must, pave, smallZoo, yard } from './fixture-people.ts';
+import { helpFor, helpSays, jobsFor, type Need } from '../src/sim/staff-jobs.ts';
 
 const run = (s: Sim, n: number, each?: () => void) => { for (let i = 0; i < n; i++) { s.step(); each?.(); } };
 const loose = (a: Animal, x: number, y: number) => { a.x = a.px = a.tx = x; a.y = a.py = a.ty = y; a.exhibit = 0; a.escaped = true; };
@@ -87,4 +88,58 @@ test('losing the job, the exhibit or the animal in mid-task is taken calmly', ()
   for (const a of s.state.animals) { a.exhibit = 0; a.escaped = true; }
   for (let i = 0; i < 300; i++) { s.state.tick++; tickStaff(s); }
   for (const p of s.state.staff) assert.ok(Number.isFinite(p.x + p.y + p.heading + p.skill));
+});
+
+test('whether help is coming is read from the staff as they stand, in every state there is', () => {
+  const s = threeYards(), [e, other] = s.state.exhibits, z = s.d.animalsIn(e.id)[0], heal = () => helpFor(s, 'heal', z.id), says = () => helpSays(s, 'heal', z.id), ill = () => { z.sick = 'a head cold'; z.health = 80; };
+  ill(); assert.deepEqual(heal(), { state: 'none', role: 'vet' }); assert.equal(says(), 'Hire a veterinarian.');
+  // The only vet is kept to another exhibit: she will never come, and nobody says she will.
+  const vet = hire(s, 'vet'); must(s, { type: 'assign', staff: vet.id, exhibits: [other.id] });
+  assert.equal(heal().state, 'unassigned'); assert.equal(says(), `No veterinarian looks after ${e.name}. Assign one to it.`);
+  run(s, 400, () => { ill(); assert.notEqual(vet.task.type, 'heal'); assert.equal(heal().state, 'unassigned'); });
+  // Free to roam: first she is free, then on the way, then at work, and then it is done.
+  must(s, { type: 'assign', staff: vet.id, exhibits: [] }); assert.deepEqual(heal(), { state: 'soon', role: 'vet', who: vet }); assert.equal(says(), `${vet.name} will come soon.`);
+  const seen = new Set<string>(); let t = 0; while (z.sick && t++ < 900) { s.step(); const h = heal(); seen.add(h.state); if (h.state === 'coming') { assert.equal(vet.state, 'walk'); assert.equal(says(), `${vet.name} is on the way.`); } if (h.state === 'working') { assert.equal(vet.state, 'work'); assert.equal(says(), `${vet.name} is treating ${z.sex === 'm' ? 'him' : 'her'} now.`); } }
+  assert.equal(z.sick, null); assert.ok(seen.has('coming') && seen.has('working'), [...seen].join()); assert.equal(heal().state, 'done'); assert.equal(says(), '');
+  // One vet and two patients: the second is told the truth about waiting.
+  const b = s.d.animalsIn(other.id)[0]; ill(); b.sick = 'a cough'; b.health = 80; t = 0; while (vet.task.type !== 'heal' && t++ < 200) s.step();
+  const waits = vet.task.id === z.id ? b : z; assert.deepEqual(helpFor(s, 'heal', waits.id), { state: 'busy', role: 'vet', who: vet }); assert.equal(helpSays(s, 'heal', waits.id), `${vet.name} is busy and will come after that.`);
+  // A job she found no way to is not promised either, for as long as she is not going to try again.
+  vet.duty!.skip = [`heal:${waits.id}`]; vet.duty!.skipTo = s.state.tick + 50; assert.equal(helpFor(s, 'heal', waits.id).state, 'blocked'); assert.equal(helpSays(s, 'heal', waits.id), `${vet.name} cannot find a way to ${s.d.byId.exhibit(waits.exhibit)!.name}.`);
+  vet.duty!.skipTo = s.state.tick; assert.equal(helpFor(s, 'heal', waits.id).state, 'busy');
+});
+test('feeding, cleaning and catching are answered by the same rule, and asking changes nothing', () => {
+  const s = threeYards(), [e, other] = s.state.exhibits; e.food = 0; e.dirt = 60;
+  assert.equal(helpSays(s, 'feed', e.id), 'Hire a zookeeper to feed them.'); assert.equal(helpSays(s, 'clean', e.id), 'Hire a zookeeper.'); assert.equal(helpFor(s, 'feed', e.id).role, 'keeper');
+  const k = hire(s, 'keeper'); must(s, { type: 'assign', staff: k.id, exhibits: [other.id] }); hire(s, 'vet'); hire(s, 'aquarist');
+  for (const need of ['feed', 'clean'] as const) { assert.equal(helpFor(s, need, e.id).state, 'unassigned', 'a vet and a marine specialist do not feed zebras'); assert.equal(helpSays(s, need, e.id), `No zookeeper looks after ${e.name}. Assign one to it.`); }
+  must(s, { type: 'assign', staff: k.id, exhibits: [] }); const seen = new Set<string>(); let t = 0;
+  while (t++ < 900 && !(e.food > 4 && e.dirt < 20)) { s.step(); for (const need of ['feed', 'clean'] as const) { const h = helpFor(s, need, e.id); seen.add(`${need} ${h.state}`); if (h.state === 'coming' || h.state === 'working') assert.deepEqual(k.task, { ...k.task, type: need, id: e.id }); } }
+  for (const want of ['feed coming', 'feed working', 'clean coming', 'clean working', 'clean busy']) assert.ok(seen.has(want), `${want}: ${[...seen].join(', ')}`);
+  assert.equal(helpFor(s, 'feed', e.id).state, 'done'); assert.equal(helpSays(s, 'feed', e.id), `There is food in ${e.name} now.`); assert.equal(helpSays(s, 'clean', e.id), '');
+  // Out of the exhibit. A zebra can be walked home by a zookeeper, a wolf needs the vet, and an animal with no exhibit at all has nowhere to go.
+  const bare = field(), wolf = spawnAnimal(bare, 'gray_wolf', 'm', 20, 20), cap = spawnAnimal(bare, 'capybara', 'f', 22, 20); loose(wolf, 20.5, 20.5); loose(cap, 22.5, 20.5);
+  assert.deepEqual(helpFor(bare, 'capture', wolf.id), { state: 'none', role: 'vet' }); assert.equal(helpSays(bare, 'capture', wolf.id), 'Hire a veterinarian, quick!'); assert.equal(helpSays(bare, 'capture', cap.id), 'Hire a zookeeper to bring her back.');
+  const kk = hire(bare, 'keeper'); assert.equal(helpFor(bare, 'capture', wolf.id).state, 'none', 'a zookeeper does not go near a wolf'); assert.equal(helpFor(bare, 'capture', cap.id).state, 'nowhere'); assert.equal(helpSays(bare, 'capture', cap.id), 'There is no exhibit for her to go to.');
+  assert.equal(cap.homeless, undefined, 'asking leaves no note on the animal'); const before = JSON.stringify(bare.state.animals); helpFor(bare, 'capture', cap.id); helpSays(bare, 'capture', wolf.id); assert.equal(JSON.stringify(bare.state.animals), before);
+  yard(bare, 26, 16, 8, 8, 'moat', 'lawn'); herd(bare, 'capybara', 28, 18, 2); assert.deepEqual(helpFor(bare, 'capture', cap.id), { state: 'soon', role: 'keeper', who: kk });
+  t = 0; const caught = new Set<string>(); while (cap.escaped && t++ < 600) { bare.step(); caught.add(helpFor(bare, 'capture', cap.id).state); } assert.ok(!cap.escaped && caught.has('coming') && caught.has('working'), [...caught].join());
+});
+test('what is promised is what the work list holds: help that is said to be coming has the job, and help that is not has none', () => {
+  const s = smallZoo({ services: false }), st = s.state, count: Record<string, number> = {}; must(s, { type: 'assign', staff: st.staff.find(p => p.role === 'vet')!.id, exhibits: [st.exhibits[0].id, st.exhibits[1].id] });
+  const check = (need: Need, id: number) => {
+    const h = helpFor(s, need, id), has = (p: (typeof st.staff)[number]) => jobsFor(s, p).some(j => j.type === need && j.id === id); count[h.state] = (count[h.state] ?? 0) + 1;
+    if (h.state === 'coming' || h.state === 'working') { assert.equal(h.who!.task.type, need); assert.equal(h.who!.task.id, id); }
+    else if (h.state === 'soon' || h.state === 'busy') assert.ok(has(h.who!), `${need} ${id} is ${h.state} for ${h.who!.name}, who has no such job`);
+    else if (h.state !== 'blocked') assert.ok(!st.staff.some(has), `${need} ${id} is ${h.state}, and somebody has the job`);
+  };
+  for (let t = 0; t < 1500; t++) {
+    s.step();
+    if (t % 150 === 20) { const a = st.animals[(t / 150 | 0) * 5 % st.animals.length]; if (a.exhibit) { a.sick = 'a cough'; a.health = 70; } }
+    if (t === 400) { const a = st.animals.find(q => q.species === 'capybara')!; loose(a, st.entrance.x + 0.5, st.entrance.y - 22.5); }
+    if (t % 7) continue;
+    for (const e of st.exhibits) for (const need of ['feed', 'clean', 'filter'] as const) check(need, e.id);
+    for (const a of st.animals) { if (a.sick) check('heal', a.id); if (!a.exhibit) check('capture', a.id); }
+  }
+  for (const state of ['coming', 'working', 'done', 'unassigned']) assert.ok(count[state] > 0, `${state}: ${JSON.stringify(count)}`);
 });
