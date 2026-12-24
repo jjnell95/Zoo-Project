@@ -14,6 +14,7 @@ const matrix = [[1440,900],[1366,768],[1152,720],[1024,600],[900,540],[820,670],
 const errors = [];
 try {
   const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(120000);   // starting a zoo on a software renderer can take longer than the usual half minute on a busy machine
   const url = 'http://127.0.0.1/desk-check';
   const body = readFileSync(html);
   page.on('pageerror', e => errors.push(e.message));

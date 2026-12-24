@@ -219,10 +219,6 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
 @media (max-width: 719px) { .touring .news, .touring.has-inspect .news { top: auto; bottom: calc(var(--foot) + .5rem); } .touring:is(.has-card, .dock-open, .has-inspect) .news, .touring:has(.newex:not([hidden])) .news { display: none; } }
 @media (max-height: 480px) and (min-width: 720px) { .coach, .has-inspect .coach, .has-inspect:not(.dock-open):not(.list-open) .coach { top: .375rem; left: auto; right: .375rem; transform: none; width: 19rem; max-width: 40%; padding: .25rem .5rem .375rem; font-size: .8125rem; } .has-inspect .coach, .has-inspect:not(.dock-open):not(.list-open) .coach { right: auto; left: 5.25rem; max-width: calc(100% - 23.5rem); } .coach-who { display: none; } .coach-in { display: block; } .coach h2 { font-size: 1.125rem; } }
 
-.front .mapcard, .front .shot { border-radius: .26rem; }
-.front .mapcard[aria-pressed=true] {
-  background: #ffe49b; border-color: #1d5642; box-shadow: 0 0 0 2px #daa349;
-}
 /* The artwork frames the main menu. Only the living stage needs canvas input behind it. */
 .front .home { justify-content: center; gap: 0; padding-block: max(1vh, env(safe-area-inset-top)) max(4vh, env(safe-area-inset-bottom)); overflow: auto; }
 .title-sign { width: min(51vw, 70vh, 40rem); flex: none; }

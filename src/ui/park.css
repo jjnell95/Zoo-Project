@@ -22,6 +22,11 @@
   --brass: linear-gradient(#ffe7a0, #e0b259 47%, #bc832d 53%, #f4c765);
   --bolt: radial-gradient(circle at 35% 27%, #fff3bc 0 10%, #dca75d 28%, #805328 58%, #573617 65%, #edbc74 84%);
   --ring: #0676c7;
+  --gilt: #ffe4a2;
+  --ivory: #fff9e4;
+  --enamel-key: linear-gradient(#538b75, #23614e 57%, #1c5645);
+  --enamel-raised: inset 1px 1px 0 #c1e7bf99, inset -1px -2px 0 #103e31a8, 0 1px 1px #0003;
+  --card-line: #c8ae7d;
 }
 .mm {
   --line: #332b1b; --deep: #234e3d; --good: #246436;
@@ -49,7 +54,7 @@
 }
 .mm .sign {
   letter-spacing: .012em;
-  color: #ffe4a2; text-shadow: 0 2px 0 #07251c, 0 0 2px #132319;
+  color: var(--gilt); text-shadow: 0 2px 0 #07251c, 0 0 2px #132319;
 }
 .mm .head > .sign { font-size: 1.125rem; }
 .mm .head-b, .mm .rd {
@@ -62,9 +67,9 @@
 .mm .seg, .mm .seg button, .mm .ib, .mm .act { border-radius: .22rem; }
 .mm .btn { border-width: 1px; }
 .mm .btn-main, .mm .sm {
-  background: linear-gradient(#538b75, #23614e 57%, #1c5645);
-  color: #fff9e4; border: 1px solid #102a21;
-  box-shadow: inset 1px 1px 0 #c1e7bf99, inset -1px -2px 0 #103e31a8, 0 1px 1px #0003;
+  background: var(--enamel-key);
+  color: var(--ivory); border: 1px solid var(--iron);
+  box-shadow: var(--enamel-raised);
   text-shadow: 0 1px 1px #123b2a;
 }
 .mm .btn-main:hover, .mm .sm:hover { background: linear-gradient(#67a388,#276949); }
@@ -223,6 +228,9 @@
   .playing .corner .ic { width: .95rem; height: .95rem; }
   .playing .panel:not(.list) { bottom: calc(var(--foot) + var(--gap)); max-height: 54rem; }
   .playing .list { bottom: auto; max-height: calc(100% - var(--foot) - 2 * var(--gap)); }
+  /* Five staff or five ways to clear do not fill a column: the page ends under them and the park shows below. */
+  .playing .panel:is([data-cat=staff],[data-cat=clear]) { bottom: auto; max-height: min(54rem, calc(100% - var(--foot) - 2 * var(--gap))); }
+  .playing .panel:is([data-cat=staff],[data-cat=clear]) :is(.paper,.grid) { flex: 0 1 auto; }
   .playing .panel > .paper { padding: .375rem; }
   .playing .panel .grid { gap: .25rem; min-height: 4.6rem; padding: .15rem; }
   .playing .it:not(.it-wide) .it-pic { height: clamp(3.2rem,7.6vh,4.3rem); padding: .035rem; }
@@ -689,12 +697,8 @@ button.soil-row .ic { color: #764521; }
   .playing .big b { font: 680 clamp(.7rem,3.32vw,.86rem)/1.12 var(--text); }
   .playing .bigs { gap: .21rem; }
   .playing .big[aria-pressed=true] { color: var(--cream); background: var(--brass); box-shadow: var(--pressed); }
-  .playing .bar .cell { border: 1px solid var(--iron); background: #123f34; color: #ffefca; box-shadow: inset 0 1px #83ad936e; text-shadow: none; }
-  .playing .bar .cell :is(b,.cell-i,.gold) { color: #ffdc8a; }
-  .playing .bar .cell:is([aria-pressed=true],:active) { background: #28634b; box-shadow: inset 0 2px #f1ca82; }
-  .playing .bar .cell.red b { color: #ffbcac; }
   .playing .bar .speed button { padding-inline: .17rem; }
-  .playing.more-open .smalls { border-radius: .4rem; border-color: var(--iron); background: var(--enamel); box-shadow: var(--cast); max-width: calc(100vw - .75rem); grid-template-columns: repeat(4,minmax(0,4.25rem)); }
+  .playing.more-open .smalls { max-width: calc(100vw - .75rem); grid-template-columns: repeat(4,minmax(0,4.25rem)); }
   .playing .panel .grid { padding: .18rem; }
   .playing .panel .it-label { font-weight: 620; }
 }
@@ -711,6 +715,50 @@ button.soil-row .ic { color: #764521; }
 .playing .ledger tbody .now { background: #efd18850; font-weight: 620; }
 .playing .ledger tbody tr:not(.grp):hover { background: #fffaf1; }
 .playing .ledger tfoot :is(th,td) { padding-block: .41rem; font-weight: 700; background: #e7ebd3; border-top: 3px double #30654e; }
+
+/* A phone, held either way: the bar is the same dark enamel as on the desk. */
+@container mm ((max-width: 44.99rem) or (max-height: 29.99rem)) {
+  .playing .bar .cell { border: 1px solid var(--iron); border-radius: .1875rem; background: #123f34; color: #ffefca; box-shadow: inset 0 1px #83ad936e; text-shadow: none; }
+  .playing .bar .cell :is(b,.cell-i,.gold) { color: #ffdc8a; }
+  .playing .bar .cell:is([aria-pressed=true],:active) { background: #28634b; box-shadow: inset 0 2px #f1ca82; }
+  .playing .bar .cell.red b { color: #ffbcac; }
+  .playing .bar .gauge { border-color: #6f9080; }
+}
+
+/* Cards, chips and keys inside the pages. One corner, one fine line, and two keys: ivory for the plain ones, enamel for the one to press. */
+.mm :is(.row, .msg, .tip-row, .res-sp, .fav, .node, .pick, .award, .offer, .dig, .fossil, .res-now, .res-fund, .chart, .fx-fact, .fx-hero, .slot, .slot img, .slot-n, .sample-pic,
+  .how, .how-p, .callout, .alarm, .tc, .tc-pic, .cure, .goal-box, .over, .big-n, .money-top > div, .chip, .mapcard, .pick-facts > div, .next-up, .coach-who, .tick > i, kbd) { border-radius: .25rem; }
+.mm :is(.fx-hero, .how-p, .tc-pic, .cure, .goal-box, .tick > i, kbd, .shot) { border-width: 1px; border-color: #6b5330; }
+.mm :is(.node, .pick) { border-width: 1.5px; }
+.mm .chip-f { border-radius: .22rem; border: 1px solid #8b7743; }
+.mm .chip-f[aria-selected=true] { background: var(--pine); border-color: var(--iron); color: #fff5ce; }
+.mm .btn:not(.btn-main, .btn-warn, .btn-quiet), .mm .act, .mm .menu-i { background: var(--key); box-shadow: var(--raised); border: 1px solid var(--iron); color: var(--warm-ink); }
+.mm .btn:not(.btn-main, .btn-warn, .btn-quiet):hover, .mm .act:hover, .mm .menu-i:hover { background: linear-gradient(#fff5cf,#efc97b); filter: none; }
+.mm .btn:not(.btn-main, .btn-warn, .btn-quiet):is(:active,[aria-pressed=true]), .mm .act:is(:active,[aria-pressed=true]) { background: var(--brass); box-shadow: var(--pressed); }
+.mm .btn-warn { border: 1px solid #4a130a; box-shadow: inset 1px 1px 0 #f59c8699, inset -1px -2px 0 #741a0aa8, 0 1px 1px #0003; }
+.mm .menu-i { border-radius: .25rem; }
+.mm .menu-i:first-child, .mm .tour-choice .tour-go { background: var(--enamel-key); color: var(--ivory); box-shadow: var(--enamel-raised); border: 1px solid var(--iron); text-shadow: 0 1px 1px #123b2a; }
+.mm .menu-i:first-child:hover, .mm .tour-choice:is(:hover,:focus-visible) .tour-go { background: linear-gradient(#67a388,#276949); }
+.mm .act .ic { color: #4e3a1c; }
+/* A long name in a list takes a second line, not three dots. */
+.mm .list .row-t b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+/* Sliders: an enamel groove and an ivory knob. */
+.mm input[type=range]::-webkit-slider-runnable-track { border: 1px solid var(--iron); border-radius: .125rem; background: linear-gradient(#5c9a7f,#2a6b55); }
+.mm input[type=range]::-moz-range-track { border: 1px solid var(--iron); border-radius: .125rem; background: #3b7c66; }
+.mm input[type=range]::-webkit-slider-thumb { border: 1px solid var(--iron); border-radius: .22rem; background: var(--key); box-shadow: var(--raised), 0 1px 3px #0005; }
+.mm input[type=range]::-moz-range-thumb { border: 1px solid var(--iron); border-radius: .22rem; background: var(--key); }
+.range > span i { border-radius: .0625rem; width: .25rem; margin: 0 -.125rem; }
+/* The pages chosen from the entrance. */
+.mm .mapcard { border: 1px solid #8b7743; box-shadow: inset 1px 1px 0 #fff7d99e, 0 1px 1px #3f2e172e; }
+.mm .mapcard[aria-pressed=true] { background: #ffe49b; border-color: #153e2c; box-shadow: 0 0 0 2px #c78921, inset 0 0 0 1px #fff5bb; }
+.mm .shot { border-radius: .1875rem; }
+.mm .tour-choice { border: 1px solid #8b7743; border-radius: .3rem; box-shadow: inset 0 0 0 2px #fff9df, 0 1px 2px #3f2e1766; }
+.mm .tour-choice:is(:hover,:focus-visible) { border-color: #184434; }
+.mm .tour-choice .tour-go { border-radius: .22rem; }
+.mm .next-up { border: 1px solid var(--iron); background: var(--brass); box-shadow: var(--raised); }
+/* The tutorial card: a note on the same paper, edged in brass like the line of news. */
+.mm .coach { background: var(--vellum); border: 1px solid var(--iron); border-radius: .3rem; box-shadow: inset 0 0 0 2px #c99d54, var(--shadow); }
+.mm .coach h2 { color: var(--pine); }
 
 /* Keyboard focus. One ring for every control: a blue line round the edge, which shows on paper and on an ivory key,
    and a white band just inside it, which shows on enamel. It has to win over each key's own bevel, hence !important.
