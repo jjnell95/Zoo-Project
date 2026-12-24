@@ -7,6 +7,7 @@ import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
+import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
@@ -190,13 +191,15 @@ vec4 flecks(vec2 p, int id, float fw){
   float green = (id == 0 || id == 2) ? 1.0 : 0.0, wood = (id == 4 || id == 0) ? 1.0 : (id == 5 || id == 3) ? 0.4 : 0.0;
   vec2 g = p / 0.17, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.055 + green * uMonthMix.z * 0.02 + wood * uMonthMix.w * 0.24;
-  if (id == 14) chance = 0.45;
+  if (id == 14) chance = 0.32;
+  // At camera range, the curved stems and petals replace the ground paint.
+  float flatFlowers = smoothstep(.007,.017,fw);
   h /= pow(nz0(p * 0.26 + 3.0).y, 3.0) * 6.0 + 0.04; if (h > chance) return vec4(0.0);
   vec2 d = (fract(g) - 0.5 - (vec2(hash1(c + 7.0), hash1(c + 13.0)) - 0.5) * 0.5) * 0.17; bool leafy = uMonthMix.w > 0.3 && id != 14;
   float r = 0.019 + 0.012 * k, t = atan(d.y, d.x) + k * 6.0, edge = leafy ? length(d * vec2(1.0, 1.0 + k)) : length(d) * (1.0 + 0.16 * cos(t * 5.0)), a = 1.0 - smoothstep(r - fw * 0.7, r + fw * 0.7, edge);
   vec3 leaf = k < 0.35 ? vec3(0.72, 0.18, 0.04) : k < 0.7 ? vec3(0.90, 0.42, 0.05) : vec3(0.86, 0.62, 0.08);
   vec3 bloom = k < 0.55 ? vec3(1.0, 1.0, 0.96) : k < 0.8 ? vec3(1.0, 0.75, 0.05) : vec3(0.92, 0.35, 0.55); if (!leafy && k < 0.55) bloom = mix(vec3(0.95, 0.65, 0.05), bloom, smoothstep(r * 0.3, r * 0.42, length(d)));
-  return vec4(leafy ? leaf : bloom, a * 0.95);
+  return vec4(leafy ? leaf : bloom, a * (leafy ? .76 : flatFlowers*.86));
 }
 vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
   float near = 1.0 - smoothstep(0.02, 0.075, fw);
@@ -343,6 +346,7 @@ void main(){ vLie = normal; vKind = KIND; vTone = TONE; vAux = aMat.w / 255.0; v
 const sprayCell = (id: 'plume' | 'grass') => 'vec3(' + leafCell(id).join(',') + ')';
 const VERT_PARS = /* glsl */`
 ${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}${KIND}
+uniform vec3 uCover;
 uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn; varying vec2 vSpray;
 `;
 const VERT = /* glsl */`
@@ -351,12 +355,17 @@ if (KIND.x == 1 || KIND.x == 4) {
   bool blade = KIND.x == 1; vec3 c = (blade ? mix(uTerA[KIND.y], uTerB[KIND.y], 0.5) : uTerB[KIND.y]) * TONE; vec2 p = position.xz;
   if (blade) {
     int tag = int(aMat.w + .5);
-    vec3 cell = tag<4 ? ${sprayCell('grass')} : ${sprayCell('plume')};
-    vec2 corner = vec2(float(tag & 1),float((tag >> 1) & 1));
-    vSpray = cell.xy + cell.z * corner;
-    c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
-    if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.113,.236,.048)*TONE,.77);
-    float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45); }
+    if (tag < 8) {
+      vec3 cell = tag<4 ? ${sprayCell('grass')} : ${sprayCell('plume')};
+      vec2 corner = vec2(float(tag & 1),float((tag >> 1) & 1));
+      vSpray = cell.xy + cell.z * corner;
+      c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
+      if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.113,.236,.048)*TONE,.77);
+      float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45);
+    } else {
+      ${COVER_VERTEX}
+    }
+  }
   bool mine = (int(texelFetch(uTiles, ivec2(clamp(floor(p + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0; if (!mine) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);
   if (uOverOn > 0.0 && mine) { c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = textureLod(uOver, p / uSize, 0.0); c = mix(c, o.rgb, o.a * uOverOn); }
   vOwn = vec4(c, 1.0); if (blade) vNormal = normalMatrix * vec3(0.0, 1.0, 0.0);
@@ -388,6 +397,8 @@ if (vSpray.x > 0.) {
   paint.rgb *= tuft.rgb * 1.51;
   // Let the bottom few centimetres disappear into the surrounding turf.
   paint.rgb = mix(sheetAt().rgb * .65, paint.rgb, smoothstep(.0,.32,height));
+} else if (vSpray.x < -.5) {
+  paint.rgb = mix(sheetAt().rgb * .56, paint.rgb, .36 + .64*vSpray.y);
 }
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
@@ -406,7 +417,8 @@ const BEDS = ['#9A6A40', '#8A5B36', '#7A4F2F', '#6B4429', '#5C3A23'];
 export const UNDER = { ground: 1 } as const;
 
 export class Ground {
-  readonly u = { uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
+  readonly cover: GroundCover;
+  readonly u = { uCover: { value: new THREE.Vector3() }, uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
   /** What is drawn: the sheet under the light. `paint` works out what goes on the sheet. */
   readonly material: THREE.MeshLambertMaterial; private readonly paint: THREE.ShaderMaterial; private readonly depth = shadowOnly('solid'); readonly sheet = new Sheet();
   readonly over: Uint8Array;
@@ -437,6 +449,8 @@ export class Ground {
       normal: 'if (normal.z < 0.0) normal = -normal;',             // a face that is seen faces the eye, blades of grass from behind included
       light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.50,.63,.75) + .63 * caustic(vWorld.xz);\n#endif',
     });
+    this.cover = new GroundCover(this.group,this.material);
+    this.u.uCover.value = this.cover.focus;
     this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u, ...details, uSoil: { value: soilStack() } }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
     this.plain = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'plain', indoors: true });
     this.baseY = levelY(Math.min(commonLevel(w), minLevel(w.heights) + 1)) - 0.62;
@@ -486,6 +500,7 @@ export class Ground {
   }
   /** Mark chunks that touch these tiles, neighbours included. */
   touch(tiles: number[] | null, reach = 2): void {
+    this.cover.invalidate();
     const w = this.relief.world;
     if (!tiles) { for (let i = 0; i < this.chunks.length; i++) this.dirty.add(i); this.rimDirty = true; this.border++; return; }
     for (const i of tiles) {
@@ -574,7 +589,7 @@ export class Ground {
   dispose(): void {
     this.scene.remove(this.group);
     for (const m of this.chunks) m?.geometry.dispose();
-    this.rim?.geometry.dispose();
+    this.cover.dispose(); this.rim?.geometry.dispose();
     this.sheet.dispose(); this.material.dispose(); this.paint.dispose(); this.depth.dispose(); this.plain.dispose(); this.u.uTiles.value!.dispose(); this.u.uOver.value!.dispose();
   }
 }

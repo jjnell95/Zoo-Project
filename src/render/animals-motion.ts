@@ -84,7 +84,7 @@ export class Pose {
   foldF = 0; foldH = 0;                      // legs tucked for lying
   limp = 0; reach = 0;                       // legs trailing with the body; hands at the mouth
   fx = 0; hx = 0; splay = 0;                 // feet placed forward or apart, in leg lengths
-  n0 = 0; n1 = 0; n2 = 0; head = 0; nyaw = 0; hyaw = 0;
+  n0 = 0; n1 = 0; n2 = 0; head = 0; tilt = 0; nyaw = 0; hyaw = 0;
   ears = 0; jaw = 0; tail = 0; coil = 0; wing = 0; fan = 0; trunk = 0; curl = 0;
   stamp = 0; lame = 0;                       // one forefoot working; one leg drawn up
   paw = 0; lift = 0;                         // both forefeet off the ground and tucked; one of them held up to the mouth
@@ -92,13 +92,13 @@ export class Pose {
   up = 0;                                    // drawing metres the body is raised so that nothing of it lies in the ground
   still = 0;                                 // damps the small movements of idling
   clear(): this {
-    this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = 0;
+    this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = this.tilt = 0;
     this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = this.up = this.paw = this.lift = 0; return this;
   }
   /** Move a share k of the way to g. Face, hands and trunk are quicker than the body: they go by q. */
   toward(g: Pose, k: number, q: number): void {
     this.df += (g.df - this.df) * k; this.dh += (g.dh - this.dh) * k; this.rear += (g.rear - this.rear) * k; this.roll += (g.roll - this.roll) * k; this.foldF += (g.foldF - this.foldF) * k; this.foldH += (g.foldH - this.foldH) * k; this.limp += (g.limp - this.limp) * k;
-    this.fx += (g.fx - this.fx) * k; this.hx += (g.hx - this.hx) * k; this.splay += (g.splay - this.splay) * k; this.n0 += (g.n0 - this.n0) * k; this.n1 += (g.n1 - this.n1) * k; this.n2 += (g.n2 - this.n2) * k; this.head += (g.head - this.head) * k; this.nyaw += (g.nyaw - this.nyaw) * k;
+    this.fx += (g.fx - this.fx) * k; this.hx += (g.hx - this.hx) * k; this.splay += (g.splay - this.splay) * k; this.n0 += (g.n0 - this.n0) * k; this.n1 += (g.n1 - this.n1) * k; this.n2 += (g.n2 - this.n2) * k; this.head += (g.head - this.head) * k; this.tilt += (g.tilt - this.tilt) * k; this.nyaw += (g.nyaw - this.nyaw) * k;
     this.ears += (g.ears - this.ears) * k; this.tail += (g.tail - this.tail) * k; this.coil += (g.coil - this.coil) * k; this.wing += (g.wing - this.wing) * k; this.fan += (g.fan - this.fan) * k; this.lame += (g.lame - this.lame) * k; this.still += (g.still - this.still) * k; this.sat += (g.sat - this.sat) * k; this.up += (g.up - this.up) * k; this.paw += (g.paw - this.paw) * k; this.lift += (g.lift - this.lift) * k;
     this.reach += (g.reach - this.reach) * q; this.jaw += (g.jaw - this.jaw) * q; this.hyaw += (g.hyaw - this.hyaw) * q; this.curl += (g.curl - this.curl) * q; this.trunk += (g.trunk - this.trunk) * q; this.stamp += (g.stamp - this.stamp) * q;
   }
@@ -303,7 +303,23 @@ function posture(r: Rig, c: Cue): Pose {
       const style = L.sleep[Math.min(L.sleep.length - 1, Math.floor(c.style * L.sleep.length))]; g.still = 0.85;
       if (style === 'stand') { bend(g, r, -0.3 - 0.12 * smooth(0.5 + 0.5 * Math.sin(t * 0.5))); g.head = -0.12; g.lame = L.oneLeg > 0 && r.legs.length > 2 ? 0.5 : 0; g.ears = 0.35; g.trunk = 0; }
       else if (style === 'side') { lieDown(g, r, 0.2); g.roll = 1.36 * (c.seed > 0.5 ? 1 : -1); g.limp = 1; g.foldF = g.foldH = 0; bend(g, r, -0.25); g.head = 0; }
-      else if (style === 'curl') { lieDown(g, r, 0.95); const q = c.seed > 0.5 ? 1 : -1; g.nyaw = 0.95 * q; g.hyaw = 0.85 * q; g.roll = -0.18 * q; g.coil = 1.05 * q; g.ears = 0.4; }
+      else if (style === 'curl') {
+        lieDown(g, r, .98);
+        const q = c.seed > .5 ? 1 : -1;
+        g.nyaw = 1.22 * q;
+        g.hyaw = 1.17 * q;
+        g.coil = (r.tail.length > 1 ? 1.96 : 1.45) * q;
+        g.ears = .4;
+        // Turn around the vertical through the jaw, even when the neck
+        // points steeply down. A turn about the tilted neck axis would
+        // roll the head sideways and lift the nose up from the ground.
+        if (r.neck.length === 1) {
+          const n = g.n0, a = g.hyaw;
+          g.head += n - Math.atan2(Math.sin(n)*Math.cos(a), Math.cos(n));
+          g.tilt = -Math.asin(Math.sin(n)*Math.sin(a));
+          g.hyaw = Math.atan2(Math.cos(n)*Math.sin(a), Math.cos(a));
+        }
+      }
       else if (style === 'tuck' || style === 'stork') {
         if (style === 'tuck') { g.df = g.dh = 1; g.foldH = 1; } else g.lame = 1;
         const q = c.seed > 0.5 ? 1 : -1; if (r.neck.length > 1) { g.n0 = 0.75; g.n1 = 1.55; g.head = 0.75; g.nyaw = 0.3 * q; } else { g.n0 = 0.25; g.hyaw = 2.75 * q; g.head = -0.5; }     // a short neck turns the head right round and lays the bill along the back
@@ -452,7 +468,7 @@ export function animate(r: Rig, c: Cue): Joints {
   let bob = 0; if (L.bob) { const q = (c.phase * 2) % 1; bob = L.bob * c.mv * (1 - c.run * 0.6) * (q < 0.7 ? q / 0.7 : 1 - (q - 0.7) / 0.3) - L.bob * 0.5 * c.mv; }
   for (let i = 0; i < N; i++) { const n = r.neck[i]; J.rz[n] = (i === 0 ? p.n0 : i === 1 ? p.n1 : p.n2) + (nod + bob) * r.w(i) - (i === 0 ? gallop * 0.5 : 0); J.ry[n] = -p.nyaw / N; }
   if (r.head >= 0) {
-    J.rz[r.head] = p.head - bob - nod * 0.5 - gallop * 0.4 + 0.02 * small * wave(t * 1.7, s); J.ry[r.head] = -(p.hyaw + (N ? 0 : p.nyaw));
+    J.rz[r.head] = p.head - bob - nod * 0.5 - gallop * 0.4 + 0.02 * small * wave(t * 1.7, s); J.ry[r.head] = -(p.hyaw + (N ? 0 : p.nyaw)); J.rx[r.head] = p.tilt;
     const g = 1 - c.grown; J.grow[r.head] = 1 + 0.3 * g; J.sx[r.head] = 1 - 0.16 * g; if (r.jaw >= 0) J.sx[r.jaw] = 1 - 0.16 * g;
   }
   if (r.jaw >= 0) { const open = p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0); J.rz[r.jaw] = -open; J.rz[r.head] += open * 0.75; }     // big jaws open upward
@@ -476,7 +492,9 @@ export function animate(r: Rig, c: Cue): Joints {
   }
   if (T && !L.swimmer && p.limp < 0.5 && over < 0.25) {
     const q = r.parts[r.tail[0]].at, y = J.oy[0] + at0[1] + (q[0] - at0[0]) * sp + (q[1] - at0[1]) * cp;
-    J.rz[r.tail[0]] = Math.min(J.rz[r.tail[0]], r.tailLimit(y) - pitch);
+    // The resting correction is computed for the whole pose. Raising
+    // the body must not lower the tip again on a long, folded tail.
+    J.rz[r.tail[0]] = Math.min(J.rz[r.tail[0]], r.tailLimit(y - p.up) - pitch);
   }
 
   /* trunk, wings */

@@ -26,6 +26,17 @@ const bundle = await build({
         await image.decode();
         g.drawImage(image, (i % n) * px, Math.floor(i / n) * px, px, px);
       }
+      // A material with an incompatible alpha blend can leave a whole
+      // sheet invisible even though every render and decode succeeded.
+      const pixels = g.getImageData(0,0,atlas.width,atlas.height).data;
+      for (let i=0;i<ids.length;i++) {
+        let visible = 0;
+        const corner = (i % n)*px + Math.floor(i/n)*px*atlas.width;
+        for (let y=0;y<px;y++) for (let x=0;x<px;x++) {
+          if (pixels[(corner + y*atlas.width + x)*4+3] >= 96) visible++;
+        }
+        if (visible < px*px*.003) throw new Error('Empty portrait for '+kind+' '+ids[i]);
+      }
       return atlas.toDataURL('image/webp', 0.86);
     };
   ` },

@@ -54,6 +54,25 @@ export function projectPattern(transfer: Transfer | undefined, points: Float32Ar
 }
 
 export const PRINT_VERTEX = 'attribute vec2 aPattern; varying vec2 vPattern;';
+/** Vary the stripe and rosette layout per resident. Work in the resting
+ * pose and use the same smooth field for every joint. No movement, batch
+ * index, name or camera angle enters the calculation. */
+export const INDIVIDUAL = /* glsl */`
+vec2 individual(vec2 uv, float seed) {
+  if (uv.x <= .0001) return uv;
+  const vec2 grid = vec2(${PATTERN_COLS}.0,${rows}.0);
+  const float pad = 2.0 / ${PATTERN_SIDE}.0;
+  vec2 tile = floor(uv * grid);
+  vec2 p = uv * grid - tile;
+  vec2 room = min(p, 1. - p);
+  vec2 weight = smoothstep(vec2(.015),vec2(.135),room);
+  // Broad variation in spacing and lean, then small bends inside it.
+  vec2 offset = .021 * sin(p.yx * vec2(9.1,11.7) + p * vec2(8.9,5.4) + seed * vec2(53.1,37.8))
+              + .009 * sin(p * vec2(20.7,16.3) - p.yx * vec2(17.2,18.9) + seed * vec2(81.3,19.4));
+  return (tile + clamp(p + offset * weight, pad, 1. - pad)) / grid;
+}
+`;
+
 export const PRINT_PARS = 'uniform sampler2D uPlate; uniform float uPrinted; varying vec2 vPattern;';
 export const PRINT_COLOR = /* glsl */`
 if (uPrinted > .5 && vPattern.x > .0001) {

@@ -7,7 +7,7 @@ import { BARRIER_IDS } from '../content/ids.ts';
 import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
-import { HOME_SPAN, Rig, PortraitSight, portraitSpan } from './view-camera.ts';
+import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
@@ -124,13 +124,12 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);
         const frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
-          const p = rig.drop(spot.x,spot.up,spot.y);
-          rig.place(p.x,p.y,portraitSpan(f.length,f.height,rig.aspect));
+          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked);
           this.framed = frame;
         }
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
@@ -138,7 +137,9 @@ export class Stage {
     this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
+    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
+    this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
+    this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
@@ -241,6 +242,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     },
     pan(dx, dy) { demand.wake(); chase = null; stage?.rig.pan(dx, dy); },
     zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
+    orbit(dx,dy) { demand.wake(); stage?.rig.orbit(dx,dy); },
     rotate(d) { demand.wake(); stage?.rig.rotate(d); },
     focus(x, y, zoom) { demand.wake(); chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
     follow(ref, closeUp = false) {

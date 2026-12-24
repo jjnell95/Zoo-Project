@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { field, yard } from './fixture-people.ts';
+import { TERRAIN_IDS } from '../src/content/ids.ts';
+import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
+import { ditches, ditchDepth, MODE, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
+
+function meadow(moat = false): Relief {
+  const s = field(),
+    world = s.state.world;
+  world.terrain.fill(TERRAIN_IDS.indexOf('meadow'));
+  if (moat) yard(s, 12, 12, 8, 8);
+  return { world, exhibitAt: s.d.exhibitAt, tank: new Uint8Array(world.w * world.h), built: s.d.buildingAt };
+}
+const tile = (r: Relief, x = 12, z = 12) => {
+  const out = new Tris();
+  groundCoverTile(r, x, z, out);
+  return out;
+};
+
+test('Close grass and flower heads are unique to each tile and independent of visit order', () => {
+  const r = meadow(),
+    a = tile(r),
+    b = tile(r, 13),
+    c = tile(r);
+  assert.ok(a.n > 300 && b.n > 300);
+  assert.notDeepEqual(a.pos, b.pos);
+  assert.deepEqual(a.pos, c.pos);
+  assert.deepEqual(a.mat, c.mat);
+  let petals = 0,
+    bases = 0;
+  for (let i = 0; i < a.n; i++) {
+    const tag = a.mat[4 * i + 3];
+    assert.equal(a.mat[4 * i], MODE.blade);
+    assert.equal(a.mat[4 * i + 1], TERRAIN_IDS.indexOf('meadow'));
+    if (tag >= 32) petals++;
+    if ((tag & 7) === 0) bases++;
+  }
+  assert.ok(petals > 0 && bases > 0);
+});
+
+test('Close grass stops at paths, buildings, tanks, exposed rock and water', () => {
+  const r = meadow(),
+    i = 12 * r.world.w + 12;
+  for (const bit of [r.world.path, r.built, r.tank]) {
+    bit[i] = 1;
+    assert.equal(tile(r).n, 0);
+    bit[i] = 0;
+  }
+  const growing = TERRAIN_IDS.filter((_, id) => {
+    r.world.terrain[i] = id;
+    return tile(r).n > 0;
+  });
+  assert.equal(growing.length, 17);
+  assert.ok(growing.includes('savanna') && growing.includes('woodland'));
+  for (const bare of ['salt', 'fresh', 'lagoon', 'reef', 'scree', 'snow'] as const) assert.ok(!growing.includes(bare));
+});
+
+test('Blade roots follow the dry side of a moat and shoreline', () => {
+  for (const moat of [true, false]) {
+    const r = meadow(moat);
+    if (!moat) r.world.terrain[12 * r.world.w + 11] = TERRAIN_IDS.indexOf('fresh');
+    const d = ditches(r, 12, 12),
+      t = tile(r);
+    assert.equal(d.length > 0, moat);
+    assert.ok(t.n > 0 && t.n < tile(meadow()).n);
+    for (let i = 0; i < t.n; i++) {
+      if (t.mat[4 * i + 3] & 7) continue;
+      const x = t.pos[3 * i],
+        z = t.pos[3 * i + 2];
+      assert.ok(ditchDepth(d, x, z) < 0.045 && waterness(r, x, z) < 0.36);
+    }
+  }
+});
+
+test('Sliding grass mesh sleeps at park zoom, follows the lens and responds to a repaint', () => {
+  const r = meadow(),
+    stage = new THREE.Group(),
+    material = new THREE.MeshBasicMaterial();
+  const cover = new GroundCover(stage, material),
+    mesh = stage.children[0] as THREE.Mesh;
+  cover.update(r, 12, 12, 123);
+  assert.equal(mesh.visible, false);
+  assert.ok(!mesh.geometry.attributes.position);
+  cover.update(r, 12, 12, 250);
+  assert.equal(mesh.visible, true);
+  const g = mesh.geometry,
+    pos = g.getAttribute('position') as THREE.BufferAttribute;
+  assert.ok(g.drawRange.count > 0 && g.drawRange.count < 300000);
+  const version = pos.version;
+  cover.update(r, 12.25, 12.1, 165);
+  assert.equal(pos.version, version);
+  assert.deepEqual(cover.focus.toArray(), [12.25, 12.1, 0.5]);
+  cover.update(r, 13, 12, 250);
+  assert.ok(mesh.geometry !== g || pos.version > version);
+  r.world.terrain.fill(TERRAIN_IDS.indexOf('snow'));
+  cover.invalidate();
+  cover.update(r, 13, 12, 250);
+  assert.equal(mesh.visible, false);
+  assert.equal(mesh.geometry.drawRange.count, 0);
+  cover.dispose();
+  assert.equal(stage.children.length, 0);
+  material.dispose();
+});

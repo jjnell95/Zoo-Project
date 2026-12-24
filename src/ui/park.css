@@ -379,6 +379,12 @@ button.soil-row .ic { color: #764521; }
   font-family:'Roboto Slab',Georgia,serif; font-weight:700;
   text-shadow:0 2px 4px #18260f,0 0 5px #18260f; white-space:nowrap;
 }
+.wildlife { cursor:grab; }
+.wildlife:active { cursor:grabbing; }
+.wild-title { pointer-events:none; }
+.wild-drag { display:flex; align-items:center; gap:.4rem; position:absolute; top:2.5rem; left:0; font:500 .98rem Signika,sans-serif; }
+@media(max-width:780px) { .wild-drag { top:2.2rem; font-size:.88rem; } }
+@media(max-height:510px) { .wild-drag { display:none; } }
 .wild-title .ic { width:1.47rem; height:1.47rem; }
 .wild-place { border-left:1px solid #ecdda17a; padding-left:.56rem; overflow:hidden; text-overflow:ellipsis; }
 .wild-place:empty { display:none; }
@@ -411,7 +417,7 @@ button.soil-row .ic { color: #764521; }
 }
 @media(max-width:420px), (max-height:500px) {
   .wild-controls .btn span { display:none; }
-  .wildlife .ib,.wild-controls .btn { width:clamp(1.92rem,11vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,10vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
   .wild-bottom { padding:.29rem; }
 }
 @media(orientation:landscape) and (max-height:500px) {

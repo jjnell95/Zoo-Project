@@ -1,7 +1,7 @@
 // Animals of open grassland and rivers. Dimensions follow the skeleton
 // in a neutral standing pose. The flat tail and paws also move in water.
 import type { RigSpec } from './animals-motion.ts';
-import { bands, blot, shade, stripe, type Shape } from './animals-rig.ts';
+import { bands, blot, nosePad, shade, stripe, type Shape } from './animals-rig.ts';
 import { pawLeg } from './animals-limbs.ts';
 
 const ink='#261D20',cream='#FFF3D9';
@@ -57,7 +57,7 @@ function riverside(kind:'beaver'|'river_otter'|'wombat'):RigSpec {
   const black=otter?'#381E18':beaver?'#4A2B1C':'#5B4943', leg=otter?'#4B3023':beaver?'#66422E':'#725C50';
   return {
     size:otter?.43:beaver?.3:.28,len:otter?1.66:beaver?1.21:.951, young:otter?.33:.38, female:otter?.881:.95,
-    plan:{sleep:otter?['side','curl']:['sternal','side'],sit:beaver?'upright':'dog',eat:beaver?'hold':otter?'gnaw':'graze',
+    plan:{sleep:otter?['side','curl']:['sternal','side'],sit:beaver?'upright':otter?'dog':'sternal',eat:beaver?'hold':otter?'gnaw':'graze',
       hand:[.422,.307,.064], run:otter?'bound':'trot', walkNeck:otter?.106:0, headDown:-.44,
       tail:otter?'sway':'still',waterline:otter?.76:.84,swimPitch:otter?.19:.13,voice:otter?'howl':'roar',
       stride:otter?1.16:.91, shy:otter?.25:.39},
@@ -84,9 +84,13 @@ function riverside(kind:'beaver'|'river_otter'|'wombat'):RigSpec {
           if(otter||beaver) whiskers(s,x,y,z,r);
           if(beaver) s.limb([[x+1.591*r,y-.43*r,.132*r],[x+1.596*r,y-.78*r,.097*r]],'#E79845',{z:.115*z*r,seg:6});
         }
-        s.stud([x+1.56*r,y+.008*r,0],[1,.42,0],r*(otter?.336:beaver?.227:.437),r*.29,ink,{sides:12,long:1.17});
+        nosePad(s, x+1.56*r, y+.068*r, r*(otter?.37:beaver?.284:.45), otter?.72:beaver?.91:1.23);
+        if (s.fine) {
+          s.stamp(stripe([[x+.95*r,y-.49*r],[x+1.3*r,y-.564*r],[x+1.6*r,y-.514*r]],[.002,.025*r,.014*r]),ink);
+          s.stamp(blot(x+.74*r,y+.44*r,.155*r,8,.058,1.61,.35),beaver?'#AB7448':otter?'#BA8B5F':'#A58B6F');
+        }
         s.stamp(blot(x+.852*r,y+.261*r,.231*r,9,.11,1.22,.74),black);
-        s.gaze(x+.827*r,y+.207*r,.147*r);
+        s.gaze(x+.827*r,y+.207*r,.158*r,'#9F623A').gaze(x+.845*r,y+.22*r,.114*r);
       });
       b.pair('ear','head',[x-.28*r,y+.59*r,.76*r],s=>{
         s.leaf([x-.33*r,y+.523*r,.721*r],[x-.586*r,y+(otter?.888:beaver?1.166:1.387)*r,1.083*r],

@@ -210,7 +210,7 @@ sheet('ocean','Wildlife camera','Meet the residents',
   <div class="how">
     <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>
     <div><h2>Meet the flock</h2><p>Use the left and right arrows to change animals. To name a new pair or group together, check Name on adoption before placing them in an exhibit.</p></div>
-    <div><h2>Frame your picture</h2><p>Swipe or use Q and E to turn. Pinch or use the wheel to zoom. Wait for a good pose and pause with Space. Press P to make a postcard.</p></div>
+    <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or use the wheel to zoom. Press R to frame the animal again. Pause with Space and press P to make a postcard.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
   </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
 

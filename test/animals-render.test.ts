@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
 import { drawnSize } from '../src/core/bodies.ts';
-import { AnimalRenderer, drawnLength, rigOf } from '../src/render/animals.ts';
+import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { partGeometry } from '../src/render/animals-rig.ts';
 import { RIGS } from '../src/render/animals-species.ts';
@@ -72,6 +72,41 @@ test('a planted foot does not slide', () => {
 test('whatever lies down lies on the ground', () => {
   for (const s of LAND) for (const act of ['sleep', 'sit'] as AnimalAct[]) for (const seed of [0.2, 0.8]) for (const style of [0.05, 0.5, 0.95]) { const r = rigOf(s, true, false), c = cue(act, { seed, style }); settle(r, c); animate(r, c); const y = lowest(r, /./) / r.spec.len; assert.ok(y > -0.026 && y < 0.05, `${s} ${act}: ${(y * 100).toFixed(1)}% of its length`); }
 });
+test('a curled animal keeps its nose down and its tail above ground on either side', () => {
+  for (const species of LAND) {
+    const r = rigOf(species, true, false), pose = r.plan.sleep.indexOf('curl');
+    if (pose < 0) continue;
+    for (const seed of [.2,.8]) {
+      const c = cue('sleep', { seed, style: (pose+.5)/r.plan.sleep.length });
+      settle(r,c);
+      for (const t of [0,2.6,5,7.9]) {
+        c.t = t;
+        const {m} = animate(r,c), at = r.parts[r.head].at, o = 12*r.head;
+        const dy = m[o+4]*(r.muzzle[0]-at[0]) + m[o+5]*(r.muzzle[1]-at[1]);
+        assert.ok(dy <= .001*r.spec.len, species+' resting chin');
+        assert.ok(lowest(r,/tail/) > -.014*r.spec.len, species+' tail');
+      }
+    }
+  }
+});
+
+test('eyelids blink at an individual pace, close during sleep and stay open on fish', () => {
+  const r = rigOf('red_fox', true, false), fish = rigOf('blue_tang', true, false);
+  const head = r.geo[r.head];
+  assert.ok(head.userData.eyelids.length > 40);
+  for (const [i, delta] of head.userData.eyelids) {
+    assert.ok(i >= 0 && i < head.attributes.position.count);
+    assert.ok(Number.isFinite(delta) && Math.abs(delta) < .05);
+  }
+  const peak = (3.1 + .4 * 4.7) / 2;
+  const c = cue('idle',{seed:.4,t:peak});
+  assert.equal(eyelids(c,r),16);
+  assert.equal(eyelids({...c,seed:.6},r),0);
+  assert.equal(eyelids({...c,t:peak+.2},r),0);
+  assert.equal(eyelids(cue('sleep'),r),16);
+  assert.equal(eyelids(cue('sleep'),fish),0);
+});
+
 test('drawn sizes keep the order of the real ones and never vanish', () => {
   const by = [...ALL].sort((a, b) => SPECIES[a].size - SPECIES[b].size);
   for (let i = 1; i < by.length; i++) assert.ok(drawnLength(by[i]) >= drawnLength(by[i - 1]), `${by[i]} against ${by[i - 1]}`);

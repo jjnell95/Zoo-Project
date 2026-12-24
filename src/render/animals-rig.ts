@@ -56,11 +56,15 @@ export class Shape {
   private tris: number[] = [];
   private over: number[] = [];                  // markings, which an eye must sit on top of
   private readonly pos = new Pile(); private readonly nor = new Pile(); private readonly col = new Pile(); private readonly solid: [number, number][] = []; private readonly drawn: [number, number][] = [];      // fine: what is laid down so far, and which stretches of it are the body and which lie on top
+  // Gaze also draws tiny highlights and nostrils. Keep the outline of
+  // the largest eye so only its iris, pupil and catchlight can blink.
+  private readonly eyes: [number, number, number, number, number][] = [];
   constructor(readonly fine = false) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
     if (!this.fine) return this.kit.build();
-    const g = new THREE.BufferGeometry(); if (this.pos.n) { g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3)); } return g;
+    const g = new THREE.BufferGeometry(); if (this.eyes.length) g.userData.eyes = this.eyes;
+    if (this.pos.n) { g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3)); } return g;
   }
   /** Lay down triangles. Colour is one for all or three numbers a corner. Without normals they are worked out. */
   private lay(p: number[] | Float32Array, c: string | number[] | Float32Array, n: number[] | Float32Array | null, keep: boolean): void {
@@ -247,7 +251,7 @@ export class Shape {
     const side = new THREE.Vector3().crossVectors(dir, n), at = (t: number, s: number, d: number): V3 => { const v = B.clone().addScaledVector(ax, t).addScaledVector(side, s).addScaledVector(n, d); return [v.x, v.y, v.z]; };
     const cup = o.cup ?? width * (this.fine ? 0.42 : 0.3), br = o.broad ?? 0.45, ft = (o.foot ?? 0.45) * width / 2, h = width / 2;
     if (this.fine) {      // a cupped blade with a rim of the outer colour. Broad above the middle, it ends round, and otherwise in a point
-      const rows = 6, wide = (t: number) => (t < br ? ft + (h - ft) * Math.sin((t / br) * Math.PI / 2) : h * (br >= 0.55 ? Math.sqrt(Math.max(0, 1 - ((t - br) / (1 - br)) ** 2)) : 1 - ((t - br) / (1 - br)) ** 1.7)), net = Array.from({ length: rows }, (_, i) => { const t = 1 - (1 - i / (rows - 1)) ** 1.25, w = wide(t); return [-1, -0.62, 0, 0.62, 1].map((q): V3 => at(t, q * w, -cup * (1 - q * q) * (1 - 0.6 * t))); });
+      const rows = 6, wide = (t: number) => (t < br ? ft + (h - ft) * Math.sin((t / br) * Math.PI / 2) : h * (br >= 0.55 ? Math.sqrt(Math.max(0, 1 - ((t - br) / (1 - br)) ** 2)) : 1 - ((t - br) / (1 - br)) ** 1.7)), net = Array.from({ length: rows }, (_, i) => { const t = 1 - (1 - i / (rows - 1)) ** 1.25, w = wide(t); return [-1, -0.62, 0, 0.62, 1].map((q): V3 => at(t, q * w, -cup * (1 - q * q) * (1 - 0.6 * t) * Math.min(1,w/h*1.5))); });
       const P: number[] = [], C: number[] = [], K: number[] = [], o1 = dye(color), i1 = dye(inner), hue = (k: number) => (k === 0 || k === 4 ? o1 : i1), tri = (i: number, k: number, i2: number, k2: number, i3: number, k3: number) => { const a = net[i][k], b = net[i2][k2], c = net[i3][k3]; if (Math.hypot((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-10) return; P.push(...a, ...b, ...c); C.push(...hue(k), ...hue(k2), ...hue(k3)); for (const v of [a, c, b]) K.push(v[0] - n.x * width * 0.07, v[1] - n.y * width * 0.07, v[2] - n.z * width * 0.07); };
       for (let i = 0; i + 1 < rows; i++) for (let k = 0; k < 4; k++) { tri(i, k, i, k + 1, i + 1, k + 1); tri(i, k, i + 1, k + 1, i + 1, k); }
       this.lay(P, C, null, false); this.lay(K, color, null, false); return this;
@@ -273,7 +277,11 @@ export class Shape {
   /** A round eye with a light in it, a little larger than life, or it would be lost at the size a game is played at. */
   private bead(x: number, y: number, r0: number, color: string, at: (x: number, y: number) => number): this {
     const r = r0 * 1.22, c0 = dye(color), dark = c0[0] + c0[1] + c0[2] < 0.25, mid = at(x, y), disc = (u: number, v: number, k: number, lift: number, dome: number, n: number, c: string) => { const rim = Array.from({ length: n }, (_, i): V3 => { const a = (i / n) * Math.PI * 2, p = x + u * r + Math.cos(a) * k * r, q = y + v * r + Math.sin(a) * k * r * 0.86; return [p, q, (dome ? at(p, q) : mid) + lift * r]; }), m: V3 = [x + u * r, y + v * r, mid + (lift + dome) * r]; for (const s of [1, -1]) { const t: number[] = []; for (let i = 0; i < n; i++) { const a = rim[i], b = rim[(i + 1) % n]; s > 0 ? t.push(...a, ...b, ...m) : t.push(b[0], b[1], -b[2], a[0], a[1], -a[2], m[0], m[1], -m[2]); } if (dome) this.drawn.push([this.pos.n, this.pos.n + t.length]); this.lay(t, c, null, false); } };
-    disc(0, 0, 1, 0.07, 0.38, 16, color); if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF'); return this;
+    const first = this.pos.n/3;
+    disc(0, 0, 1, 0.07, 0.38, 16, color);
+    if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF');
+    this.eyes.push([first, this.pos.n/3, x, y, r]);
+    return this;
   }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks. */
   gaze(x: number, y: number, r: number, color = '#1B1418'): this {
@@ -300,12 +308,12 @@ export class Shape {
    *  (x, y) and lands on both flanks; `from: 'top'` reads it as (x, z) laid on the back, 'front' as (z, y) on the face.
    *  `lift` stacks one marking on another. `min` skips faces turned further from view than this cosine: a round spot thrown
    *  onto a slanting back would smear, so spots go on flank and back separately. Pieces shift along the view axis only, so they meet without gaps over a ridge. */
-  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number } = {}): this {
+  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean } = {}): this {
     const from = o.from ?? 'side', A = from === 'side' ? 0 : from === 'top' ? 0 : 2, B = from === 'top' ? 2 : 1, C = from === 'side' ? 2 : from === 'top' ? 1 : 0;
     const eps = (o.eps ?? 0.009) * (o.lift ?? 1), out: number[] = [], T: ArrayLike<number> = this.fine ? this.pos.a : this.tris, L = this.nor.a, turn: number[] = []; if (this.fine) poly = eased(poly);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    for (const [i0, i1] of this.fine ? this.solid : [[0, T.length]]) for (let i = i0; i < i1; i += 9) {
+    for (const [i0, i1] of this.fine ? (o.last ? this.solid.slice(-1) : this.solid) : [[0, T.length]]) for (let i = i0; i < i1; i += 9) {
       if (Math.max(T[i + A], T[i + 3 + A], T[i + 6 + A]) <= x0 || Math.min(T[i + A], T[i + 3 + A], T[i + 6 + A]) >= x1 || Math.max(T[i + B], T[i + 3 + B], T[i + 6 + B]) <= y0 || Math.min(T[i + B], T[i + 3 + B], T[i + 6 + B]) >= y1) continue;
       const a = [T[i], T[i + 1], T[i + 2]], b = [T[i + 3], T[i + 4], T[i + 5]], c = [T[i + 6], T[i + 7], T[i + 8]];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], len = Math.hypot(n[0], n[1], n[2]);
@@ -350,6 +358,25 @@ export function stripe(pts: V2[], widths: number[]): V2[] {
   });
   return [...l, ...r];
 }
+/** Soft nose leather. The centre of the pad sits at the end of the muzzle.
+ * Stamp both nostrils from the front so they follow the curved surface. */
+export function nosePad(s: Shape, x: number, y: number, r: number, height = .81): void {
+  const h = height * r;
+  if (!s.fine) {
+    s.stud([x,y,0],[1,.24,0],r,.7*r,'#241F26',{ sides:7, long:height });
+    return;
+  }
+  s.hull([
+    [x-.56*r,y+.55*h,y-.46*h,.67*r],
+    [x-.08*r,y+h,y-.94*h,r],
+    [x+.39*r,y+.89*h,y-.88*h,.91*r],
+    [x+.68*r,y+.55*h,y-.64*h,.64*r],
+    [x+.77*r,y+.24*h,y-.43*h,.25*r]
+  ],shade('#54494B','#30292E','#201820',43,121),{seg:8});
+  for(const z of [-1,1])
+    s.stamp(blot(z*r*.464,y+.066*h,.226*r,8,.07,.97,.79), '#0E090F', {from:'front',last:true,eps:r*.047});
+}
+
 /** Rows of loose hair on both flanks. Each lock: root x, y, z, then how far it hangs back and down. */
 export function fringe(s: Shape, l: [x: number, y: number, z: number, back: number, down: number][], wide: number, colors: string[], tip?: string): void { l.forEach(([x, y, z, b, d], i) => { for (const q of [1, -1]) s.lock([x, y, z * q], [x - b, y - d, (z + 0.12 * d) * q], wide, [0, 0.25, q], colors[i % colors.length], tip ?? colors[i % colors.length]); }); }
 /** Carry side stripes over the spine: seen from above, each goes straight across at its top end. `half` is how far down either side it reaches. */
@@ -437,6 +464,21 @@ export const meshKey = (p: Part): string => (p.same ? p.same + ':' + p.tag : p.t
 export function partGeometry(p: Part, fine = true): THREE.BufferGeometry {
   const s = new Shape(fine); p.draw(s);
   const g = s.build(), shared = p.tag.endsWith('=');
+  if (p.name === 'head' && g.userData.eyes) {
+    const eyes = g.userData.eyes as [number, number, number, number, number][];
+    const [, , x, y, r] = eyes.reduce((a,b) => a[4] >= b[4] ? a : b);
+    const pos = g.attributes.position;
+    const eyelids: [number,number][] = [];
+    for (const [start,end,u,v] of eyes) if (Math.hypot(x-u,y-v) < r) {
+      for (let i=start; i<end; i++) {
+        const t = (pos.getX(i)-x)/r;
+        const target = y + r*(.24*t*t - .16);
+        eyelids.push([i, target-pos.getY(i)]);
+      }
+    }
+    g.userData.eyelids = eyelids;
+  }
+  delete g.userData.eyes;
   if (p.tag.endsWith('~')) mirror(g);
   g.translate(-p.at[0], -p.at[1], shared ? p.at[2] : -p.at[2]); g.userData.marks = s.marks; g.computeBoundingBox(); g.computeBoundingSphere();
   if (fine) g.userData.rough = () => partGeometry(p, false); return g;      // the few facets that do from further off, drawn when somebody asks

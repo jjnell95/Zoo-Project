@@ -415,6 +415,8 @@ export interface View {
   resize(): void;
   pick(clientX: number, clientY: number): Pick;
   pan(dxPx: number, dyPx: number): void; zoomBy(factor: number, clientX?: number, clientY?: number): void; rotate(dir: 1 | -1): void;
+  /** Continuous turn and tilt in the wildlife camera. */
+  orbit(dxPx: number, dyPx: number): void;
   focus(x: number, y: number, zoom?: number): void; follow(ref: Ref | null, closeUp?: boolean): void;
   setGhost(g: Ghost | null): void; setOverlay(o: OverlayId): void; select(ref: Ref | null): void;
   showGrid(on: boolean): void;

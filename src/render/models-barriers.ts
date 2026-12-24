@@ -5,7 +5,7 @@ import { TANK_DEPTH } from '../core/types.ts';
 import { BARRIERS } from '../content/barriers.ts';
 import type { BarrierId } from '../core/types.ts';
 import { lathe, orb, pipe, rod, many, upper, decal, facet, circle, rect, seeded, type Tones, type V2, type V3 } from './models-util.ts';
-import { C, PLANK, WALNUT, LOGS, PAW, paste, egg, fan, pick } from './models-parts.ts';
+import { C, PLANK, WALNUT, LOGS, STONES, PAW, paste, egg, fan, pick } from './models-parts.ts';
 
 /** Metres to tiles, drawn tall enough to look as if they would hold what is behind them. */
 export const barrierHeight = (id: BarrierId) => (id === 'tank_glass' ? TANK_DEPTH + 0.13 : BARRIERS[id].height * 0.3);
@@ -24,7 +24,7 @@ const both = (make: (x: number, fat: number) => void) => { make(-0.5, 1.04); mak
 /** Ribbon wire: flat, two-sided, cheap enough to weave. */
 const wire = (a: V3, b: V3, t: number): V3[] => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = (-dy / l) * t, ny = (dx / l) * t; return [[a[0] - nx, a[1] - ny, a[2]], [b[0] - nx, b[1] - ny, b[2]], [b[0] + nx, b[1] + ny, b[2]], [a[0] + nx, a[1] + ny, a[2]]]; };
 /** Stones on both faces of a wall between a and b, up to `top`, `half` thick. */
-function stones(k: Kit, a: number, b: number, y0: number, top: number, half: number, size: number, r: () => number, tone: readonly string[] = ['#C2B7A4', '#A99E8C', '#D1C7B5', '#948A7A', '#B8A98F'], mortar = '#877D6D') {
+function stones(k: Kit, a: number, b: number, y0: number, top: number, half: number, size: number, r: () => number, tone: readonly string[] = STONES, mortar = '#877D6D') {
   k.box(b - a, top - y0, half * 2, mortar, { p: [(a + b) / 2, (top + y0) / 2, 0] }); const sets = new Map<string, V3[][]>(), rows = Math.max(1, Math.round((top - y0) / size));
   for (const s of [1, -1]) for (let j = 0; j < rows; j++) { let x = a; const u0 = y0 + (j / rows) * (top - y0) + size * 0.05, u1 = y0 + ((j + 1) / rows) * (top - y0) - size * 0.05; while (x < b - 0.001) { let w = size * (1.05 + r() * 1.1); if (b - x - w < size * 0.7) w = b - x; const z = (half + 0.004 + r() * 0.012) * s, m = size * 0.05, c = size * 0.22, q: V3[] = [[x + m + c * r(), u0, z], [x + w - m - c * 0.6, u0, z], [x + w - m, u0 + c * r(), z], [x + w - m - c * r(), u1, z], [x + m + c * 0.5, u1, z], [x + m, u1 - c * r(), z]], col = tone[Math.floor(r() * tone.length)]; const l = sets.get(col); const face = fan(s > 0 ? q : q.reverse()); if (l) l.push(...face); else sets.set(col, face); x += w; } }
   for (const [c, q] of sets) upper(k, q, c);

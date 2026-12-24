@@ -77,7 +77,7 @@ export function cabin(k: Kit, w: number, h: number, d: number, p: V3, o: { r?: n
 }
 
 /* ------------------------------------------------------------------ stone */
-const STONES = ['#C2B7A4', '#A99E8C', '#D1C7B5', '#948A7A', '#B8A98F'];
+export const STONES = ['#C2B7A4', '#A99E8C', '#D1C7B5', '#948A7A', '#B8A98F'];
 /** A block faced with fieldstone: every stone its own shape and shade. */
 export function fieldstone(k: Kit, w: number, h: number, d: number, p: V3, o: { size?: number; cap?: number; tones?: readonly string[]; sides?: number[]; mortar?: string } = {}) {
   const cap = o.cap ?? 0, H = h - cap * 0.6, size = o.size ?? 0.1, tones = o.tones ?? STONES, sets = new Map<string, V3[][]>(); k.box(w, H, d, o.mortar ?? C.mortar, { p: [p[0], p[1] + H / 2, p[2]] });

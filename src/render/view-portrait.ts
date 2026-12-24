@@ -4,7 +4,6 @@ import type { Sim, SpeciesId, PropId, BuildingId, BarrierId, PathId, TerrainId, 
 import { TERRAIN_IDS, PATH_IDS, BARRIER_IDS, PROP_IDS, BUILDING_IDS, SPECIES_IDS } from '../content/ids.ts';
 import { TERRAIN } from '../content/terrain.ts';
 import { edgeCount, hEdge } from '../core/grid.ts';
-import { modelMaterial } from './kit.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
 import { Shade } from './view-shade.ts';
@@ -12,9 +11,8 @@ import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
 import { snap } from './view-sheet.ts';
 import { wrap } from './view-batch.ts';
-import { barrierShape, buildingShape, propShape } from './view-objects.ts';
+import { barrierShape, buildingShape, propShape, Stuff } from './view-objects.ts';
 import { fillLights, keyLight } from './view-light.ts';
-import { leafy } from './models-foliage.ts';
 
 type Kind = Parameters<View['portrait']>[0];
 /** A guest may come with who it is, as guest:kind:look:party, and then has its own face and clothes. */
@@ -28,7 +26,8 @@ const toByte = (v: number) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.0
 
 export class Studio {
   private readonly scene = new THREE.Scene(); private readonly holder = new THREE.Group(); private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
-  private readonly sun: THREE.DirectionalLight; private readonly shade = new Shade(); private readonly mat = modelMaterial(); private readonly leaf = leafy(modelMaterial(), true); private readonly lit = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private readonly sun: THREE.DirectionalLight; private readonly shade = new Shade(); private readonly stuff = new Stuff(this.shade, true);
+  private readonly mat = this.stuff.solid; private readonly leaf = this.stuff.plant; private readonly lit = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly pane = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
   private target: THREE.WebGLRenderTarget | null = null; private sheet: HTMLCanvasElement | null = null; private bytes = new Uint8Array(0);
   private animals: AnimalRenderer | null = null; private people: PeopleRenderer | null = null; private readonly done = new Map<string, string>(); private readonly blocks = new Map<number, { sim: Sim; root: THREE.Group; ground: Ground; water: Water }>();
@@ -47,7 +46,9 @@ export class Studio {
     if (!id.startsWith('guest:')) this.done.set(key, url); return url;
   }
   private put(g: THREE.BufferGeometry | null, m: THREE.Material, clear: (() => void)[], x = 0): THREE.Mesh | null {
-    if (!g) return null; const o = wrap(g), k = new THREE.Mesh(o, m); k.position.x = x; k.castShadow = k.receiveShadow = m === this.mat || m === this.leaf; this.holder.add(k); clear.push(() => o.dispose()); return k;
+    if (!g) return null; const o = wrap(g), k = new THREE.Mesh(o, m); k.position.x = x;
+    if (m === this.leaf) k.customDepthMaterial = this.stuff.plantDepth;
+    k.castShadow = k.receiveShadow = m === this.mat || m === this.leaf; this.holder.add(k); clear.push(() => o.dispose()); return k;
   }
   private pose(kind: Kind, id: string, clear: (() => void)[]): void {
     if (kind === 'prop') this.put(propShape(id as PropId, 0, 'summer'), this.leaf, clear);
@@ -90,5 +91,5 @@ export class Studio {
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const i = ((size - 1 - y) * size + x) * 4, j = (y * size + x) * 4, a = b[i + 3]; o[j + 3] = a; if (!a) continue; if (a === 255) { o[j] = b[i]; o[j + 1] = b[i + 1]; o[j + 2] = b[i + 2]; } else for (let k = 0; k < 3; k++) o[j + k] = toByte(toLinear[b[i + k]] / (a / 255)); }
     g.putImageData(img, 0, 0); return cv.toDataURL('image/png');
   }
-  dispose(): void { for (const b of this.blocks.values()) { b.water.dispose(); b.ground.dispose(); } this.target?.dispose(); this.animals?.dispose(); this.people?.dispose(); this.shade.dispose(); this.sun.dispose(); for (const m of [this.mat, this.leaf, this.lit, this.pane]) m.dispose(); this.done.clear(); }
+  dispose(): void { for (const b of this.blocks.values()) { b.water.dispose(); b.ground.dispose(); } this.target?.dispose(); this.animals?.dispose(); this.people?.dispose(); this.shade.dispose(); this.sun.dispose(); this.stuff.dispose(); this.lit.dispose(); this.pane.dispose(); this.done.clear(); }
 }

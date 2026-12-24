@@ -74,23 +74,38 @@ export const fromAfar = (length: number, dots: number): number => { const want =
 /** Size against a grown male. */
 const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.young ?? 0.45; return (b + (1 - b) * grown) * (male ? 1 : 1 + ((spec.female ?? 1) - 1) * grown); };
 
+/** Frame of a short blink (0 to 16). Species with gills lack movable
+ * eyelids. Each animal has its own cadence and the pose consumes no RNG. */
+export function eyelids(c: Cue, rig: Rig): number {
+  if (rig.plan.swimmer?.ride === null) return 0;
+  if (c.act === 'sleep') return 16;
+  const gap = 3.1 + c.seed*4.7;
+  const t = c.t % gap;
+  return Math.round(16*Math.max(0, 1 - Math.abs(t - .5*gap)/.113));
+}
+
 /** One mesh per part shape. Slots are refilled from zero every frame. */
 class Batch {
   mesh: THREE.InstancedMesh; n = 0;
-  matrix!: Float32Array; color!: Float32Array;         // the live buffers, kept at hand for the inner loop
+  lids?: Uint8Array;
+  matrix!: Float32Array; color!: Float32Array; seeds!: Float32Array;         // the live buffers, kept at hand for the inner loop
   constructor(private scene: THREE.Object3D, private geo: THREE.BufferGeometry, private mat: THREE.Material, private cap = 8) { this.mesh = this.make(); }
   private make(): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(this.geo, this.mat, this.cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false; m.castShadow = !this.mat.transparent; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
     this.matrix = m.instanceMatrix.array as Float32Array; this.color = m.instanceColor.array as Float32Array;
+    // Keep identity outside the Three.js matrix, which also positions feet
+    // and contact shadows. The herd packs it into the spare fourth column.
+    this.seeds = m.userData.coatSeeds = new Float32Array(this.cap);
+    if (this.geo.userData.eyelids) this.lids = m.userData.lids = new Uint8Array(this.cap);
     this.scene.add(m); return m;
   }
   /** Reserve the next slot. */
   slot(): number {
     if (this.n === this.cap) {
-      const old = this.mesh, m = this.matrix, c = this.color; this.cap *= 2; this.mesh = this.make();
-      this.matrix.set(m); this.color.set(c); this.scene.remove(old); old.dispose();
+      const old = this.mesh, m = this.matrix, c = this.color, seeds = this.seeds, lids = this.lids; this.cap *= 2; this.mesh = this.make();
+      this.matrix.set(m); this.color.set(c); this.seeds.set(seeds); if (lids) this.lids!.set(lids); this.scene.remove(old); old.dispose();
     }
     return this.n++;
   }
@@ -196,6 +211,8 @@ export class AnimalRenderer {
       const tb = k.tone[2] * (1 + .23 * lit) * k.apart;
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
+        b.seeds[n] = c.seed;
+        if (b.lids) b.lids[n] = eyelids(c, k.rig);
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
       if (dots > 90 && k.rig.legs.length) {
@@ -311,8 +328,11 @@ export class AnimalRenderer {
     const r = rigOf(a.species, a.sex === 'm', grown < .6);
     const s = drawnLength(a.species)/r.spec.len * build(r.spec, grown, a.sex === 'm');
     const b = r.box, half = (b.max.x + b.min.x) * s * .33;
-    const rise = r.plan.swimmer ? 0 : b.max.y*s*(a.act === 'sleep' && r.plan.sleep[0] !== 'stand' ? .31 : .51);
-    return { dx: Math.cos(a.heading)*half, dz: Math.sin(a.heading)*half, rise,
+    const pose = a.act === 'sleep' ? r.plan.sleep[Math.floor(hash2(a.id,a.actUntil,7)*r.plan.sleep.length)] : null;
+    const rise = r.plan.swimmer ? 0 : b.max.y*s*(pose && pose !== 'stand' ? .31 : .51);
+    const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
+    const heading = this.actors.get(a.id)?.heading ?? a.heading;
+    return { dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
       length: (b.max.x-b.min.x)*s, height: (b.max.y-b.min.y)*s };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null; const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }

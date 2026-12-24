@@ -22,7 +22,7 @@ export class Culler {
   /** Refit when the picture has drifted out of the padded area. `dots` is device pixels per tile. */
   update(r: Rig, dots = Infinity, shadows = true): void {
     const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.71 : 0.66); this.close = dots > this.plain * (this.close ? 1.42 : 1.55);
-    const hw = r.span / 2, hh = hw / r.aspect, dx = r.x - this.x, dz = r.y - this.z, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) > 1e-4;
+    const hw = r.span / 2, hh = hw / r.aspect, dx = r.x - this.x, dz = r.y - this.z, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) + Math.abs(r.up.y - this.uy) > 1e-4;
     const u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - this.y) * this.uy;
     const reserve = shadows ? 3.2 : 0.32, pad = shadows ? 4.5 : 1.2, extra = shadows ? 0.08 : 0.025;
     if (shadows === this.withShadows && !turned && Math.abs(u) + hw < this.hw - reserve && Math.abs(v) + hh < this.hh - reserve && this.hw < hw * 1.25 + pad * 1.6) return;
