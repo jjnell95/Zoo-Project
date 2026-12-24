@@ -30,7 +30,7 @@ import { weather } from '../sim/weather.ts';
 import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
-import { carve, wanted } from './view-lite.ts';
+import { carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
@@ -254,9 +254,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         spent = 0;
         return;
       }
-      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
-      firstFrame = false;
-      stage.frame(step, alpha, ghost, chase); draw(step, paused); spent = (performance.now() - start) / 1000; watch(start);
+      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0), wanted())) suit(); spent = 0;
+      firstFrame = false; carved();
+      // Cutting plain copies is work for later frames and none of the drawing of this one.
+      stage.frame(step, alpha, ghost, chase); draw(step, paused); const cut = carved(); spent = Math.max(0, (performance.now() - start - cut) / 1000); watch(start + cut);
     },
     resize,
     pick(cx, cy) {

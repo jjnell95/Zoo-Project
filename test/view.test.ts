@@ -118,7 +118,7 @@ test('every kind of ghost can be shown, replaced and taken away', () => {
 });
 
 /* Plain copies, pace and the land outside. */
-import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
+import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, EXCUSE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
 import { APRON, STREET, outerTerrain, outerY } from '../src/render/view-relief.ts'; import { wilds } from '../src/render/view-outskirts.ts'; import { fromAfar } from '../src/render/animals.ts'; import { createView } from '../src/render/view.ts';
 /** Reach of a model, pictures of leaves included. */
 const box = (g: THREE.BufferGeometry) => { const b = new THREE.Box3(), v = new THREE.Vector3(), p = g.attributes.position, l = g.attributes.aLeaf; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = l ? Math.hypot(l.getZ(i), l.getW(i)) * 0.6 : 0; b.min.min(v.clone().subScalar(r)); b.max.max(v.addScalar(r)); } return b; };
@@ -164,6 +164,15 @@ test('shadows are had for less before they are given up, and steps only ever get
     for (let i = 1; i < s.length; i++) assert.ok(cost[i] <= cost[i - 1], `step ${i} of ${top}`); assert.ok(cost[cheap] < cost[cheap - 1] && cost[cheap] > cost[cheap + 1]);
   }
   assert.ok(new Pace(2, false).steps.every(s => !s.shadows && !s.stale));
+});
+test('frames drawn while plain copies are still being cut say nothing about the machine, for a few seconds', () => {
+  // A quick chip that opens a large park: the first seconds are drawn with every leaf, and a third of each frame goes on cutting copies.
+  const quick = new Pace(1, true); let t = 0; for (; t < EXCUSE - 0.2; t += 1 / 20) assert.equal(quick.tick(1 / 20, 0.04, true), false); for (; t < 60; t += 1 / 60) assert.equal(quick.tick(1 / 60, 0.006), false); assert.equal(quick.at, 0);
+  // Without the word that copies are being cut, the same opening costs the picture for good.
+  const blind = new Pace(1, true); let fell = false; for (let i = 0; i < 80; i++) fell = blind.tick(1 / 20, 0.04) || fell; assert.ok(fell);
+  // A slow chip is not kept waiting: once the excuse is used up it is judged as ever, and the excuse comes back only when the cutting has stopped.
+  const slow = new Pace(1, true); let at = -1; for (let i = 0; i < 400 && at < 0; i++) if (slow.tick(1 / 12, 0.08, true)) at = i / 12; assert.ok(at > EXCUSE && at < EXCUSE + 2.5, `${at}`);
+  const again = new Pace(1, true); for (let i = 0; i < 30; i++) again.tick(1 / 12, 0.08, true); again.tick(1 / 60, 0.004); for (let i = 0; i < 40; i++) assert.equal(again.tick(1 / 12, 0.08, true), false);
 });
 test('small and touch screens start less sharp', () => { assert.equal(sharpness({ ratio: 3, coarse: true, width: 390, height: 844 }), 1.5); assert.equal(sharpness({ ratio: 2, coarse: true, width: 1024, height: 1366 }), 1.35); assert.equal(sharpness({ ratio: 2, coarse: false, width: 1440, height: 900 }), 2); assert.equal(sharpness({ ratio: 1, coarse: false, width: 1920, height: 1080 }), 1); });
 test('without WebGL the view says so in words', () => { const canvas = { getContext: () => null, addEventListener() {}, removeEventListener() {}, clientWidth: 100, clientHeight: 100 } as unknown as HTMLCanvasElement, was = console.error; console.error = () => {}; try { assert.throws(() => createView(canvas), /WebGL 2.*hardware acceleration/); } finally { console.error = was; } });
