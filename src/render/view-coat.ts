@@ -54,14 +54,14 @@ vec3 at = vHair * (.53 + leather * .29 + fur * .21 + smoothHide * .83 + scale * 
 float longHair = fur * (1. - step(.95,coat));
 vec3 grain = fibre(mix(at,at.yxz*vec3(.47,1.13,1.13),longHair),mix(vCoatNormal,vCoatNormal.yxz,longHair)) - .5;
 vec3 up = normalize(vCoatNormal);
-float coatHeight = dot(grain,vec3(fur * (1.25 + .82 * longHair),leather * (1.24 - .94 * smoothHide),scale * 1.29 + wet * .20));
+float coatHeight = dot(grain,vec3(fur * (1.25 + .82 * longHair),leather * (1.24 - .94 * smoothHide),scale * 1.29 + wet * .34));
 if (coat > .701 && coat < .8) {
   float arch = at.y + at.x * .2 + at.z * at.z * 1.9 + grain.y*.006;
   float ridge = smoothstep(.47,.965,sin(arch * 126.));
   coatHeight += (.14-ridge*.47) * (1. - smoothstep(.005,.021,fwidth(arch)));
 }
 float dapples = texture2D(uCoats, vec2(at.x - at.z*.45, at.y + at.z*.32)*.31).g - .5;
-diffuseColor.rgb *= max(.30, 1.0 + coatHeight + (.70 - .52 * wet)*dapples);
+diffuseColor.rgb *= max(.30, 1.0 + coatHeight + (.70 - .26 * wet)*dapples);
 // A little more occlusion on the underside of a tail, chin or barrel.
 diffuseColor.rgb *= mix(vec3(.67,.61,.55),vec3(1.),smoothstep(-1.,.22,up.y));
 `;
@@ -77,8 +77,8 @@ export const COAT_LIGHT = /* glsl */`
   reflectedLight.directDiffuse += edge * (vec3(.105,.10,.09) + diffuseColor.rgb * .32) * (.80 + .42 * fur + coatHeight);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.13,.105,.068) * (1. - .6 * normal.y);
   float angle = max(0.,dot(normal,normalize(vec3(-.42,.72,.55))));
-  vec3 glint = vec3(.57,.61,.64) * pow(angle,23.) * wet;
-  glint += vec3(.15,.21,.22) * ring * wet * smoothstep(-.5,.35, normal.y);
+  vec3 glint = vec3(.30,.36,.42) * pow(angle,32.) * wet;
+  glint += vec3(.085,.138,.168) * ring * wet * smoothstep(-.5,.35, normal.y);
   glint += vec3(.051,.044,.031) * pow(angle,12.) * (leather*.34 + scale*.74 + fur*.44);
   reflectedLight.directDiffuse += glint;
 }

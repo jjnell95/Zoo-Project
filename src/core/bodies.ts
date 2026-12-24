@@ -44,7 +44,10 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   wallaby: [0.32, 0.71, 0.14], wombat: [0.62, 0.49, 0.24], beaver: [0.5, 0.71, 0.19], river_otter: [0.41, 0.62, 0.08],
   red_ruffed: [0.42, 0.61, 0.12], patas: [0.31, 0.73, 0.09], shoebill: [0.56, 0.45, 0.13], scarlet_ibis: [0.62, 0.48, 0.1],
   secretary_bird: [0.28, 0.57, 0.08], puffin: [0.68, 0.57, 0.24], macaw: [0.41, 0.66, 0.15], alligator: [0.44, 0.56, 0.09],
-  gharial: [0.52, 0.48, 0.08], marine_iguana: [0.33, 0.68, 0.09],
+  gharial: [0.52, 0.48, 0.08], marine_iguana: [0.33, 0.68, 0.09], dugong: [0.49, 0.51, 0.12], leopard_seal: [0.5, 0.5, 0.09],
+  vaquita: [0.49, 0.49, 0.09], sperm_whale: [0.51, 0.49, 0.08], thresher: [0.26, 0.74, 0.05], lemon_shark: [0.43, 0.57, 0.07],
+  giant_squid: [0.64, 0.36, 0.05], lionfish: [0.46, 0.54, 0.16], moon_jelly: [0.47, 0.49, 0.47], nautilus: [0.59, 0.4, 0.21],
+  clownfish: [0.46, 0.54, 0.11], blue_tang: [0.47, 0.54, 0.11],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

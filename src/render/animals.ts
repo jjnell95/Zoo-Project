@@ -82,7 +82,7 @@ class Batch {
   private make(): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(this.geo, this.mat, this.cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    m.frustumCulled = false; m.castShadow = true; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
+    m.frustumCulled = false; m.castShadow = !this.mat.transparent; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
     this.matrix = m.instanceMatrix.array as Float32Array; this.color = m.instanceColor.array as Float32Array;
     this.scene.add(m); return m;
   }
@@ -140,6 +140,11 @@ const newCue = (seed: number, male: boolean): Cue => ({ act: 'idle', t: 0, dt: I
 
 export class AnimalRenderer {
   private mat = modelMaterial();
+  // A single transparent instance batch for jelly bells. The oral arms and
+  // radial canals use the opaque herd pass and show through the bell.
+  private readonly bell = new THREE.MeshLambertMaterial({
+    vertexColors:true, transparent:true, opacity:.45, depthWrite:false, emissive:0x25314e,
+  });
   private readonly portraitMat = portraitPaint(modelMaterial());
   private batches = new Map<string, Batch>();
   private actors = new Map<number, Actor>(); 
@@ -184,7 +189,11 @@ export class AnimalRenderer {
       const J = animate(k.rig, c);
       setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
-      const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, tr = k.tone[0] * (1 + 0.75 * lit) * k.apart, tg = k.tone[1] * (1 + 0.32 * lit) * k.apart, tb = k.tone[2] * (1 + 0.28 * lit) * k.apart;      // tank water takes the red out of everything: put some back
+      // Warm colours vanish first with depth. Keep the markings clear at eye level.
+      const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
+      const tr = k.tone[0] * (1 + (.98 - .67*depth) * lit) * k.apart;
+      const tg = k.tone[1] * (1 + (.42 - .21*depth) * lit) * k.apart;
+      const tb = k.tone[2] * (1 + .23 * lit) * k.apart;
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
@@ -230,7 +239,15 @@ export class AnimalRenderer {
     return { a, rig, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
   }
   private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
-    return rig.keys.map((k, i) => { const id = s + '|' + k; let b = this.batches.get(id); if (!b) this.batches.set(id, b = new Batch(this.scene, rig.geo[i], this.mat)); return b; });
+    return rig.keys.map((k,i)=>{
+      const id = s + '|' + k;
+      let b = this.batches.get(id);
+      if (!b) {
+        const material = s === 'moon_jelly' && i === 0 ? this.bell : this.mat;
+        this.batches.set(id,b = new Batch(this.scene,rig.geo[i],material));
+      }
+      return b;
+    });
   }
 
   /** Place, pace and mood for this frame. */
@@ -333,6 +350,6 @@ export class AnimalRenderer {
   }
   dispose(): void {
     for (const b of this.batches.values()) b.drop(); for (const g of this.stills.values()) g.dispose();
-    this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose();
+    this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

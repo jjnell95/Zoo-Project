@@ -369,8 +369,13 @@ ${GLSL_RIPPLES}
 ${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
 float caustic(vec2 p){
-  float a = nz0(p * 1.5 + vec2(uTime * 0.16, uTime * 0.05)).x, b = nz0(p * 1.5 + vec2(7.0 - uTime * 0.12, uTime * 0.09)).y;
-  return 1.0 - smoothstep(0.02, 0.16, abs(a - b));
+  // Bright filaments where two wave fronts meet. Fade before they alias.
+  vec3 w = nz0(p * 1.2 + vec2(uTime * .08,uTime * .04)).xyz - .5;
+  vec3 q = nz0(3.1*p + w.xy*.68 - vec2(.09,-.08)*uTime).xyz + w.yzx*.35;
+  float d = min(q.x,min(q.y,q.z));
+  float f = min(max(q.x,q.y),min(max(q.x,q.z),max(q.y,q.z))) - d;
+  float flash = 1. - smoothstep(.0,.056, f);
+  return (.33 + .52 * flash + .48*w.z + .20*w.y) * (1. - smoothstep(.025,.095,fwidth(p.x)));
 }
 #endif
 `;
@@ -430,7 +435,7 @@ export class Ground {
     this.material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), shade, {
       key: 'ground', uniforms: { ...this.u, ...this.sheet.u, uSprays:{ value: leafBoard() } }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
       normal: 'if (normal.z < 0.0) normal = -normal;',             // a face that is seen faces the eye, blades of grass from behind included
-      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= 0.86 + 0.75 * caustic(vWorld.xz);\n#endif',
+      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.50,.63,.75) + .63 * caustic(vWorld.xz);\n#endif',
     });
     this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u, ...details, uSoil: { value: soilStack() } }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
     this.plain = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'plain', indoors: true });

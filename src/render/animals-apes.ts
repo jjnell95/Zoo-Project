@@ -87,7 +87,7 @@ const chimpanzee: RigSpec = {
 /* ---- mandrill: the loudest face in the forest ---- */
 const OLIVE = '#7E6F4C', OLIVE_D = '#5A4E38', OLIVE_L = '#B3A27A', SCARLET = '#DB3426', SKY = '#5E97DC', SKY_L = '#93BFEE', SAFFRON = '#E5A93B';
 const mandrill: RigSpec = {
-  size: 0.22, len: 0.92, young: 0.34, female: 0.68,
+  size: 0.2, len: 0.92, young: 0.34, female: 0.68,
   plan: { walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.42, 0.4, 0.03], sit: 'upright', rear: 0.62, sleep: ['side', 'sternal'], headDown: -0.4, walkNeck: 0, runNeck: 0, neckMax: 1.5, tail: 'still', tailRun: 0.1, heave: 0.03, shy: 0.4, look: 1.1 },
   build(b) {
     const lord = b.v.male && !b.v.young, R = lord ? SCARLET : b.v.young ? '#6B4A44' : '#A85A50', B = lord ? SKY : b.v.young ? '#5C5560' : '#6F7F9E', BL = lord ? SKY_L : '#8391AB', tag = lord ? 'lord' : b.v.young ? 'kid' : 'dame', skin = shade(OLIVE_D, OLIVE, OLIVE_L, 30, 126);
