@@ -52,9 +52,10 @@ test('Close grass stops at paths, buildings, tanks, exposed rock and water', () 
     r.world.terrain[i] = id;
     return tile(r).n > 0;
   });
-  assert.equal(growing.length, 17);
+  assert.equal(growing.length, 22);
+  for (const id of ['marsh', 'hummocks', 'tundra', 'lichen_rock', 'moraine'] as const) assert.ok(growing.includes(id));
   assert.ok(growing.includes('savanna') && growing.includes('woodland'));
-  for (const bare of ['salt', 'fresh', 'lagoon', 'reef', 'scree', 'snow'] as const) assert.ok(!growing.includes(bare));
+  for (const bare of ['salt', 'fresh', 'lagoon', 'reef', 'scree', 'snow', 'pack_ice', 'swamp', 'reed_channel', 'tide_pool', 'meltwater', 'blue_ice'] as const) assert.ok(!growing.includes(bare));
 });
 
 test('Blade roots follow the dry side of a moat and shoreline', () => {
@@ -102,4 +103,18 @@ test('Sliding grass mesh sleeps at park zoom, follows the lens and responds to a
   cover.dispose();
   assert.equal(stage.children.length, 0);
   material.dispose();
+});
+
+test('eelgrass and red algae appear only on suitable saltwater tank beds', () => {
+  const r = meadow(), i = 12*r.world.w+12;
+  r.world.terrain[i] = TERRAIN_IDS.indexOf('tidal_rock');
+  r.tank[i] = 1;
+  assert.equal(tile(r).n,0);
+  r.tank[i] = 2;
+  const bed = tile(r);
+  assert.ok(bed.n>0);
+  assert.ok(bed.pos.every(Number.isFinite));
+  assert.deepEqual(tile(r).pos,bed.pos);
+  r.built[i] = 12;
+  assert.equal(tile(r).n,0);
 });

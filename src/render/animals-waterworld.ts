@@ -1,4 +1,5 @@
 // Marine mammals, oceanic sharks and the small inhabitants of the reef.
+import { flippers } from './animals-propulsion.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { bands, blot, shade, stripe, type Blade, type Shape, type Slice, type V3 } from './animals-rig.ts';
 import { afloat, glide, wing, level } from './animals-marine.ts';
@@ -505,13 +506,7 @@ const lionfish:RigSpec = {
 const liopleurodon:RigSpec={
   size:1.88,len:5.321,young:.358,female:.973,sitter:arc,
   plan:afloat({axis:'none',stride:.702,idle:.29,limber:.73,ride:-.157,leap:.036},{
-    pose(j,c){
-      for(const [name,lag] of [['fin',0],['rear',1.442]] as const){
-        const t=c.phase*tau-lag,k=(.29+.71*c.mv)*(1-.83*c.dry);
-        const u=.542*k*Math.cos(t)-.073+.142*c.dry,h=.349*k*Math.sin(t),turn=c.turn*.273;
-        wing(j,name,u-turn,-h,.49*k*Math.sin(t+.43),u+turn);
-      }
-    }
+    pose: flippers('rear', 1.54, 1, .93)
   }),
   build(b){
     const back='#253040',blue='#477578',light='#D2D7BC',skin=shade(back,blue,light,54,116);

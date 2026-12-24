@@ -85,12 +85,19 @@ export interface ToeLeg {
   up: Paint; low: Paint; foot: Paint; claw: string;
   sickle?: number;                             // length of a claw carried clear of the ground on the inner toe
   mark?: (s: Shape) => void; seg?: number; tag?: string;
+  kneePad?: string;  // exposed, fleshy knee on a long-legged runner
 }
 export function toeLeg(b: RigBuilder, o: ToeLeg): void {
   const [hx, hy, z] = o.hip, [kx, ky] = o.knee, [ax, ay] = o.ankle, [bx, by] = o.ball, d = hy - ky, seg = o.seg ?? 6;
   b.leg('hind', {
     hip: o.hip, knee: [kx, ky, z], ankle: [ax, ay, z], sole: [bx, 0, z], bend: -1, inset: true, tag: o.tag,
-    upper: s => { s.limb([[hx - 0.18 * d, hy + 0.34 * d, o.thigh * 0.62, o.wide * 0.6], [hx, hy - 0.04 * d, o.thigh, o.wide], [hx + (kx - hx) * 0.6, hy - 0.6 * d, o.thigh * 0.8, o.wide * 0.86], [kx, ky - 0.04 * d, o.calf * 0.95, o.calf * 0.8]], o.up, { z: [z * 0.3, z * 0.82, z, z], seg, caps: 'none' }); o.mark?.(s); },
+    upper: s => { s.limb([[hx - 0.18 * d, hy + 0.34 * d, o.thigh * 0.62, o.wide * 0.6], [hx, hy - 0.04 * d, o.thigh, o.wide], [hx + (kx - hx) * 0.6, hy - 0.6 * d, o.thigh * 0.8, o.wide * 0.86], [kx, ky - 0.04 * d, o.calf * 0.95, o.calf * 0.8]], o.up, { z: [z * 0.3, z * 0.82, z, z], seg, caps: 'none' });
+      if (o.kneePad) {
+        const r = o.calf;
+        s.limb([[kx,ky+r*.85,r*.61,r*.56],[kx,ky,r*1.045,r*.84],[kx,ky-r*.8,r*.54,r*.49]], o.kneePad, { z, seg: 5 });
+      }
+      o.mark?.(s);
+    },
     lower: s => s.limb([[kx + 0.02 * d, ky + 0.12 * d, o.calf * 0.8, o.calf * 0.74], [kx + (ax - kx) * 0.3, ky + (ay - ky) * 0.3, o.calf, o.calf * 0.8], [kx + (ax - kx) * 0.72, ky + (ay - ky) * 0.72, o.shin, o.shin * 0.85], [ax, ay, o.shin * 0.92, o.shin * 0.86]], o.low, { z, seg, caps: 'none' }),
     foot: s => {
       s.limb([[ax, ay + o.shin * 0.5, o.shin * 0.85, o.shin * 0.8], [ax + (bx - ax) * 0.35, ay + (by - ay) * 0.35, o.bone, o.bone * 0.95], [bx, by, o.bone * 1.1, o.bone * 1.25], [bx + o.tw * 0.8, by * 0.3, o.bone * 0.7, o.bone * 1.2]], o.foot, { z, seg: 5, caps: 'end' });

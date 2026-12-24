@@ -19,6 +19,9 @@ export interface LoftOpts {
   z?: number | number[];        // sideways offset, one value or one per ring
   square?: number;              // under 1 pushes the section toward a rounded box
   flat?: boolean;               // turn the section half a facet, giving a flat back instead of a ridge
+  /** Draw just the intervals [first,end) of a longer outline. The
+   * omitted neighbours still contribute to the tangents and normals. */
+  span?: [first: number, end: number];
   caps?: 'both' | 'start' | 'end' | 'none';
   sole?: boolean;               // the last ring lies level, for anything that stands on the ground
   soft?: number;                // degrees either side of a change of colour round the form over which one runs into the other, default 9. Small for feathers and masks
@@ -75,7 +78,7 @@ export class Shape {
   /** Something the kit makes, taken over as it is. */
   private borrow(make: (k: Kit) => void): this { const k = new Kit(); make(k); const g = k.build(), a = g.attributes; if (a.position) this.lay(a.position.array as Float32Array, a.color.array as Float32Array, a.normal.array as Float32Array, false); return this; }
   /** Skin a net of rings, all with the same number of corners, a colour at each. An end is closed with a low dome that rises `cap` above it. */
-  private net(rings: V3[][], hue: RGB[][], ends: [number | null, number | null]): this {
+  private net(rings: V3[][], hue: RGB[][], ends: [number | null, number | null], span?: [number, number]): this {
     const n = rings.length, m = rings[0].length, V = n * m + 2, at = new Float32Array(V * 3), nor = new Float32Array(V * 3), dyed = new Float32Array(V * 3), tip0 = n * m, point: boolean[] = [], tips = [false, false];     // corners ring by ring, and last the two tips
     for (let i = 0; i < n; i++) { let d = 0; const r = rings[i]; for (let k = 0; k < m; k++) { const o = (i * m + k) * 3, q = r[k], h = hue[i][k]; at[o] = q[0]; at[o + 1] = q[1]; at[o + 2] = q[2]; dyed[o] = h[0]; dyed[o + 1] = h[1]; dyed[o + 2] = h[2]; d = Math.max(d, Math.abs(q[0] - r[0][0]) + Math.abs(q[1] - r[0][1]) + Math.abs(q[2] - r[0][2])); } point.push(d < 1e-6); }
     const mid = (from: Float32Array, i: number): V3 => { const c: V3 = [0, 0, 0]; for (let k = 0; k < m; k++) for (let j = 0; j < 3; j++) c[j] += from[(i * m + k) * 3 + j] / m; return c; };
@@ -91,7 +94,14 @@ export class Shape {
     for (let i = 0; i < n; i++) if (point[i]) { const q = mid(nor, i); for (let k = 0; k < m; k++) for (let j = 0; j < 3; j++) nor[(i * m + k) * 3 + j] = q[j]; }
     for (let v = 0; v < tip0 * 3; v += 3) { const l = Math.sqrt(nor[v] ** 2 + nor[v + 1] ** 2 + nor[v + 2] ** 2) || 1; nor[v] /= l; nor[v + 1] /= l; nor[v + 2] /= l; }
     const P = new Float32Array(list.length * 3), Q = new Float32Array(list.length * 3), C = new Float32Array(list.length * 3); w = 0;
-    for (let t = 0; t < list.length; t += 3) { const l = Math.sqrt(face[t] ** 2 + face[t + 1] ** 2 + face[t + 2] ** 2); if (l < 1e-9) continue; const flat = t >= body && !ends[list[t] - tip0]; for (let j = 0; j < 3; j++, w += 3) { const v = list[t + j] * 3; for (let q = 0; q < 3; q++) { P[w + q] = at[v + q]; C[w + q] = dyed[v + q]; Q[w + q] = flat ? face[t + q] / l : nor[v + q]; } } }
+    for (let t = 0; t < list.length; t += 3) {
+      // Wait until normals from both sides have been accumulated before
+      // splitting into separately animated pieces. Cap the two free ends only.
+      if (span) {
+        const strip = Math.floor(t / (6*m));
+        if (t < body ? strip < span[0] || strip >= span[1] : list[t] === tip0 ? span[0] > 0 : span[1] < n-1) continue;
+      }
+      const l = Math.sqrt(face[t] ** 2 + face[t + 1] ** 2 + face[t + 2] ** 2); if (l < 1e-9) continue; const flat = t >= body && !ends[list[t] - tip0]; for (let j = 0; j < 3; j++, w += 3) { const v = list[t + j] * 3; for (let q = 0; q < 3; q++) { P[w + q] = at[v + q]; C[w + q] = dyed[v + q]; Q[w + q] = flat ? face[t + q] / l : nor[v + q]; } } }
     this.lay(P.subarray(0, w), C.subarray(0, w), Q.subarray(0, w), true); return this;
   }
   /** The finer version of limb and hull. `at(i, u)` gives a station anywhere between two drawn ones: its middle, the way up from there, and the half measures. */
@@ -104,11 +114,14 @@ export class Shape {
     const rings: V3[][] = [], hue: RGB[][] = [], add = (i: number, u: number, span: number) => { const q = at(i, u); rings.push(sec.map(([c, s]): V3 => { const d = c * (c > 0 ? q.r : q.r2); return [q.c[0] + q.up[0] * d, q.c[1] + q.up[1] * d, q.c[2] + s * q.w]; })); hue.push(angles.map(a => dye(col(a > 180 ? 360 - a : a, span)))); };
     // Where one span is painted unlike the next, the colours meet over a short stretch either side of the station between them.
     const meet = (i: number) => i > 0 && i < n - 1 && typeof paint !== 'string' && round.some(a => col(a, i - 1) !== col(a, i)), step = (i: number, j: number) => { const q = at(Math.min(i, n - 2), i < n - 1 ? 0 : 1); return Math.min(0.24, Math.max(0.05, (0.16 * Math.min(q.r, q.w)) / Math.max(1e-6, long[j]))); };
+    const span: [number, number] | undefined = o.span && [0, 0];
     for (let i = 0; i + 1 < n; i++) {
+      if (o.span && span && o.span[0] === i) span[0] = Math.max(0, rings.length-1);
       const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = Math.max(1, Math.min(4, Math.ceil(busy[i])));
       if (!i || a) add(i, a, i); for (let k = 1; k < m; k++) { const u = k / m; if (u > a + 0.08 && u < b - 0.08) add(i, u, i); } add(i, b, i);
+      if (o.span && span && o.span[1] === i + 1) span[1] = rings.length - 1;
     }
-    const caps = o.caps ?? 'both', s = at(0, 0), t = at(n - 2, 1); return this.net(rings, hue, [caps === 'both' || caps === 'start' ? 0.34 * Math.min(s.r, s.w) : null, caps === 'both' || caps === 'end' ? (o.sole ? 0 : 0.34 * Math.min(t.r, t.w)) : null]);
+    const caps = o.caps ?? 'both', s = at(0, 0), t = at(n - 2, 1); return this.net(rings, hue, [caps === 'both' || caps === 'start' ? 0.34 * Math.min(s.r, s.w) : null, caps === 'both' || caps === 'end' ? (o.sole ? 0 : 0.34 * Math.min(t.r, t.w)) : null], span);
   }
   /** Where in the finished drawing the markings and eyes lie: first corner, count. From further off they are treated apart from the body. */
   readonly marks: [number, number][] = [];
@@ -169,11 +182,16 @@ export class Shape {
       const X = track(s, col(0)), T = track(s, col(1)), B = track(s, col(2)), W = track(s, col(3)), M = track(s, col(4, 0.5)), Z = track(s, z), bend = (k: number, i: number) => { if (i < 1 || i > n - 2) return 0; const [a, b, c] = [slices[i - 1], slices[i], slices[i + 1]] as number[][]; return Math.abs(Math.atan2(c[k] - b[k], Math.abs(c[0] - b[0])) - Math.atan2(b[k] - a[k], Math.abs(b[0] - a[0]))); }, knee = (i: number) => Math.max(bend(1, i), bend(2, i), bend(3, i));
       return this.loft(n, (i, u) => { const t = T(i, u), b = B(i, u), y = b + (t - b) * M(i, u); return { c: [X(i, u), y, Z(i, u)], up: [0, 1], r: t - y, r2: y - b, w: W(i, u) }; }, long.map((_, i) => 1 + (knee(i) + knee(i + 1)) / 0.75), long, paint, seg, o);
     }
-    const out = slices.map(([x, top, bot, w, waist = 0.5], i) => {
-      const cy = bot + (top - bot) * waist, z = Array.isArray(o.z) ? o.z[i] : o.z ?? 0;
+    // Distant meshes have closed cuts in case simplification removes a
+    // different corner on either side of a joint.
+    const first = o.span?.[0] ?? 0;
+    const section = o.span ? slices.slice(first, o.span[1]+1) : slices;
+    const dyeSpan: Paint = first && typeof paint === 'function' ? (a,i) => paint(a,i+first) : paint;
+    const out = section.map(([x, top, bot, w, waist = 0.5], i) => {
+      const cy = bot + (top - bot) * waist, z = Array.isArray(o.z) ? o.z[i+first] : o.z ?? 0;
       return Array.from({ length: seg }, (_, k): V3 => { const [c, s] = this.section(o, seg, k); return [x, cy + c * (c > 0 ? top - cy : cy - bot), z + s * w]; });
     });
-    return this.skin(out, paint, seg, !!o.flat, o.caps);
+    return this.skin(out, dyeSpan, seg, !!o.flat, o.caps);
   }
   /** A narrow toe, a claw or a rib. Keep the exact corner positions instead
    * of inserting extra curves at each joint as the main horns need. */

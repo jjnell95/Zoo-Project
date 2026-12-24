@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { COAST_SEAS } from '../src/content/ids.ts';
+import { strokePower } from '../src/core/strokes.ts';
+import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
+import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
+import { BEND_FLOATS, bendPortrait } from '../src/render/animals-skin.ts';
+import { Herd } from '../src/render/view-herd.ts';
+import { Shade } from '../src/render/view-shade.ts';
+import { spawnAnimal } from '../src/sim/animals.ts';
+import { field } from './fixture-people.ts';
+
+function rim(r: Rig, part: number, x: number) {
+  const origin = new THREE.Vector3(...r.parts[part].at),
+    points = new Map<string, number>();
+  const { position } = r.geo[part].attributes;
+  const p = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    p.fromBufferAttribute(position, i).add(origin);
+    if (Math.abs(p.x - x) < 1e-5) points.set([p.y, p.z].map((n) => Math.round(n * 1e5)).join(), i);
+  }
+  return points;
+}
+
+function posed(r: Rig, part: number) {
+  const mesh = r.geo[part].clone();
+  bendPortrait(mesh, r.joints, r.bindings![part]);
+  const m = r.joints.m,
+    i = part * 12;
+  mesh.applyMatrix4(
+    new THREE.Matrix4().set(
+      m[i],
+      m[i + 1],
+      m[i + 2],
+      m[i + 3],
+      m[i + 4],
+      m[i + 5],
+      m[i + 6],
+      m[i + 7],
+      m[i + 8],
+      m[i + 9],
+      m[i + 10],
+      m[i + 11],
+      0,
+      0,
+      0,
+      1,
+    ),
+  );
+  return mesh;
+}
+
+test('shared rings stay watertight on a turning, growing swimmer through an entire stroke', () => {
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3();
+  let joins = 0;
+  for (const id of COAST_SEAS) {
+    if (!rigOf(id, true, false).spec.continuous) continue;
+    for (const young of [true, false]) {
+      const r = rigOf(id, true, young);
+      const seams = [...r.tail, ...r.neck, r.head].flatMap((child) => {
+        const parent = r.parts[child].parent,
+          x = r.parts[child].at[0];
+        const left = rim(r, parent, x),
+          right = rim(r, child, x);
+        // A forked fin overlaps the peduncle and has no shared cross section.
+        if (child === r.tail.at(-1) && ['xiphactinus', 'helicoprion', 'leedsichthys'].includes(id)) return [];
+        const shared = Array.from(left.keys()).filter((key) => right.has(key));
+        assert.ok(shared.length >= 12, id + ' ' + r.parts[child].name + ' ' + shared.length);
+        return [{ parent, child, index: shared.map((key) => [left.get(key)!, right.get(key)!]) }];
+      });
+      joins += seams.length;
+      for (let i = 0; i <= 8; i++) {
+        const c: Cue = {
+          act: 'swim',
+          t: 1 + i * 0.13,
+          dt: Infinity,
+          seed: 0.23,
+          style: 0.81,
+          phase: i / 8,
+          speed: 1,
+          mv: 1,
+          run: 0,
+          reach: 1,
+          turn: Math.sin(i * 0.8),
+          climb: Math.cos(i * 0.8),
+          air: 0.08,
+          dry: 0,
+          over: 0,
+          leaps: 0,
+          spin: 0,
+          look: 0.24,
+          grown: young ? 0.12 : 1,
+          male: true,
+          slope: 0,
+          bank: 0,
+          droop: 0,
+          p: newPose(),
+          power: 1,
+        };
+        settle(r, c);
+        animate(r, c);
+        const sections = r.parts.map((_, n) => posed(r, n));
+        for (const { parent, child, index } of seams)
+          for (const pair of index)
+            for (const attr of ['position', 'normal']) {
+              a.fromBufferAttribute(sections[parent].attributes[attr], pair[0]);
+              b.fromBufferAttribute(sections[child].attributes[attr], pair[1]);
+              assert.ok(a.distanceTo(b) < 0.00002, id + ' ' + r.parts[child].name + ' ' + attr + ' ' + a.distanceTo(b));
+            }
+        for (const g of sections) g.dispose();
+      }
+    }
+  }
+  assert.ok(joins > 60);
+});
+
+test('sim and renderer share individual strokes, including a quiet glide', () => {
+  for (const id of COAST_SEAS) {
+    const wave = Array.from({ length: 240 }, (_, i) => strokePower(id, 42, i));
+    assert.ok(Math.min(...wave) >= 0 && Math.min(...wave) < 0.6 && Math.max(...wave) === 1, id);
+    assert.notDeepEqual(
+      wave,
+      wave.map((_, i) => strokePower(id, 43, i)),
+    );
+    for (let i = 1; i < wave.length; i++) assert.ok(Math.abs(wave[i] - wave[i - 1]) < 0.45, id);
+  }
+  assert.equal(strokePower('orca', 1, 500), 1);
+});
+
+test('per-actor skin data stays aligned with the herd on resize, reorder and removal', () => {
+  const sim = field(),
+    shade = new Shade(),
+    herd = new Herd(new THREE.Scene(), shade),
+    actors = new AnimalRenderer(herd.pen);
+  const pack = herd as unknown as { parts: { value: THREE.DataTexture }; bends: { value: THREE.DataTexture | null } };
+  const verify = () => {
+    actors.sync(sim, 1, 1, 0.016);
+    herd.gather();
+    const parts = pack.parts.value.image.data as Float32Array;
+    const skin = pack.bends.value?.image.data as Float32Array | undefined;
+    let count = 0;
+    for (const o of herd.pen.children) {
+      if (!(o instanceof THREE.InstancedMesh) || !o.userData.coatSeeds) continue;
+      for (let i = 0; i < o.count; i++, count++) {
+        const buf = o.userData.bends as Float32Array | undefined;
+        assert.equal(parts[count * 16 + 11] >= 4, !!buf);
+        if (!buf) continue;
+        assert.ok(skin && skin[count * BEND_FLOATS + 3] > 0);
+        const row = skin.subarray(count * BEND_FLOATS, (count + 1) * BEND_FLOATS);
+        assert.ok(row.every(Number.isFinite));
+        assert.deepEqual(row, buf.subarray(i * BEND_FLOATS, (i + 1) * BEND_FLOATS));
+      }
+    }
+    return count;
+  };
+  spawnAnimal(sim, 'zebra', 'm', 8, 8);
+  spawnAnimal(sim, 'yutyrannus', 'm', 9, 9);
+  const initial = verify();
+  for (let i = 0; i < 18; i++) spawnAnimal(sim, 'yutyrannus', 'm', 10 + i, 10);
+  const expanded = verify();
+  assert.ok(expanded > initial + 128);
+  sim.state.animals.reverse();
+  assert.equal(verify(), expanded);
+  sim.state.animals.splice(0, sim.state.animals.length - 1);
+  assert.ok(verify() < initial);
+  assert.equal(pack.bends.value, null);
+  actors.dispose();
+  herd.dispose();
+  shade.dispose();
+});

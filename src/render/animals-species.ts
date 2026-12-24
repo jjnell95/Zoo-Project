@@ -27,9 +27,17 @@ import { PELAGIC } from './animals-pelagic.ts';
 import { REEF } from './animals-reef.ts';
 import { COILS } from './animals-coils.ts';
 import { SHORE_INVERTEBRATES } from './animals-shore-invertebrates.ts';
+import { COAST_HUNTERS } from './animals-coast-hunters.ts';
+import { COAST_RUNNERS } from './animals-coast-runners.ts';
+import { COAST_GIANTS } from './animals-coast-giants.ts';
+import { COAST_HERBIVORES } from './animals-coast-herbivores.ts';
+import { COAST_REPTILES } from './animals-coast-reptiles.ts';
+import { COAST_WHALES } from './animals-coast-whales.ts';
+import { COAST_FISH } from './animals-coast-fish.ts';
+import { COAST_INVERTEBRATES } from './animals-coast-invertebrates.ts';
 import { ICE_AGE } from './animals-iceage.ts';
 
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

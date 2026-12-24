@@ -1,6 +1,7 @@
 // Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
 // Swimmers never quite stop. They steer to one point after another and pick the next before reaching the last.
 import type { Sim, Animal, AnimalAct, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { strokePower } from '../core/strokes.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp } from '../core/grid.ts';
@@ -20,6 +21,18 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  archelon: { low: 0.19, high: 0.73, breath: 636, rest: 'floor', school: 0.11, sway: 0.21 },
+  plesiosaurus: { low: 0.24, high: 0.77, breath: 472, rest: 'surface', school: 0.26, sway: 0.21 },
+  tylosaurus: { low: 0.18, high: 0.65, breath: 505, rest: 'surface', school: 0, sway: 0.31 },
+  shonisaurus: { low: 0.28, high: 0.75, breath: 390, rest: 'cruise', school: 0.59, sway: 0.14 },
+  basilosaurus: { low: 0.24, high: 0.73, breath: 496, rest: 'surface', school: 0.12, sway: 0.18 },
+  livyatan: { low: 0.16, high: 0.61, breath: 641, rest: 'surface', school: 0.07, sway: 0.18 },
+  helicoprion: { low: 0.16, high: 0.62, breath: 0, rest: 'cruise', school: 0.09, sway: 0.27 },
+  xiphactinus: { low: 0.33, high: 0.78, breath: 0, rest: 'cruise', school: 0.55, sway: 0.36 },
+  leedsichthys: { low: 0.33, high: 0.64, breath: 0, rest: 'cruise', school: 0.32, sway: 0.1 },
+  asteroceras: { low: 0.16, high: 0.58, breath: 0, rest: 'floor', school: 0.28, sway: 0.33 },
+  anomalocaris: { low: 0.12, high: 0.56, breath: 0, rest: 'cruise', school: 0.06, sway: 0.32 },
+  eurypterus: { low: 0, high: 0.1, breath: 0, rest: 'floor', school: 0, sway: 0.11 },
   blue_whale: { low: .21, high: .71, breath: 590, rest: 'surface', school: .29, sway: .11 },
   commerson: { low: .31, high: .83, breath: 218, rest: 'surface', school: .84, sway: .41 },
   sand_tiger: { low: .14, high: .65, breath: 0, rest: 'cruise', school: .31, sway: .19 },
@@ -102,7 +115,7 @@ function floorAt(s: Sim, x: number, y: number): number {
 
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
-  if (sp.id === 'octopus' || sp.id === 'spider_crab') { crawl(s, a, sp, r, peers, was); return; }
+  if (sp.id === 'octopus' || sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
@@ -118,7 +131,10 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   // Resting animals drift. Everyone else keeps way on.
   const act = a.act, sway = 1 + st.sway * Math.sin((tick + a.id * 31) * 0.021);
   const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
-  const speed = 1.15 * sp.speed / 10 * drive * sway * (a.sick ? 0.65 : 1) * (0.93 + 0.14 * hash2(a.id, 9)), turn = clamp(0.13 / (0.4 + size), 0.045, 0.2);
+  // Speed peaks shortly after the stroke. Gliding loses speed gradually.
+  const coast = sp.group === 'prehistoric' && act === 'swim'
+    ? .65 + .47 * strokePower(sp.id, a.id, tick - 3) : 1;
+  const speed = 1.15 * sp.speed / 10 * drive * sway * coast * (a.sick ? 0.65 : 1) * (0.93 + 0.14 * hash2(a.id, 9)), turn = clamp(0.13 / (0.4 + size), 0.045, 0.2);
   const g: Gait = { mask: 0, speed, stop: act === 'eat' || act === 'enrich' || act === 'hide' ? 0.35 : Math.max(0.5, Math.min(1.4, speed / turn)), turn, glide: 0.4, direct: act === 'pace' || act === 'hide' || act === 'eat', clear: Math.max(0.3, Math.min(1.6, body.fore)), girth: Math.min(0.35, body.half), body };
   if (advance(s, a, a.tx, a.ty, g, was, peers, bodies) !== 'going') {
     if (act === 'swim' || act === 'play' || act === 'pace') aim(s, a, sp, st, r, peers, scared);
@@ -241,7 +257,9 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     else settle(s, a, cover > 0.3 ? 'sit' : 'idle', 80, 220);
   };
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
-    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id === 'octopus' && chance(g, scared ? 0.6 : 0.15);
+    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id === 'eurypterus'
+      ? chance(g, scared ? .76 : .36)
+      : sp.id === 'octopus' && chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;
     if (!scared && hungry(s, a) && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
     else if (!scared && toys.length && chance(g, Math.max(0, 85 - a.stimulation) / 150)) { const b = pick(g, toys); x = b.x + 0.5; y = b.y + 0.5; a.plan = 'toy'; }

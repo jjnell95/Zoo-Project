@@ -129,6 +129,7 @@ try {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await checkShores(page, click);
   await checkWeather(page);
+  await checkCoast(page, click);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
@@ -247,7 +248,7 @@ async function checkBirds(page, click) {
   await page.locator('[data-coach="item-a:barn_owl"]').waitFor();
   await page.keyboard.press('Escape');
   await page.keyboard.press('j');
-  await filter.selectOption({ label: 'Perches (17)' });
+  await filter.selectOption({ label: 'Perches (18)' });
   await page.locator('[data-coach="item-r:driftwood"]').waitFor();
   await page.locator('[data-coach="item-r:banyan"]').waitFor();
   await page.keyboard.press('Escape');
@@ -301,7 +302,7 @@ async function checkBirds(page, click) {
   assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.equal(await page.locator('.tour-choice').count(), 4);
+  assert.equal(await page.locator('.tour-choice').count(), 5);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
@@ -317,7 +318,7 @@ async function checkShores(page, click) {
   await page.setViewportSize({ width: 390, height: 844 });
   await click('Zoo tours');
   const tours = page.locator('.tour-choices');
-  assert.equal(await tours.locator('img').count(), 4);
+  assert.equal(await tours.locator('img').count(), 5);
   await tours.locator('img').evaluateAll((list) => Promise.all(list.map((img) => img.decode())));
   assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -408,4 +409,50 @@ async function checkWeather(page) {
     [true, 1, true, 0],
   ]);
   console.log('Rain and snow rendered without WebGL errors.');
+}
+
+async function checkCoast(page, click) {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.reload();
+  await page.waitForSelector('html[data-ready]');
+  await click('Load game');
+  await click('Fossil Coast');
+  await page.waitForSelector('.bar');
+  assert.deepEqual(await page.evaluate(() => {
+    const { zooName, animals, exhibits } = window.menagerie.sim.state;
+    return [zooName, animals.length, exhibits.length];
+  }), ['Fossil Coast', 68, 29]);
+  await page.keyboard.press('i');
+  const filter = page.getByLabel('Filter catalog');
+  await filter.selectOption({ label: 'Ancient seas (18)' });
+  await page.locator('[data-coach="item-a:archelon"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('t');
+  await page.locator('[data-coach="item-t:swamp"]').click();
+  const brush = page.getByLabel('Landscape brush');
+  for (const name of ['Cypress swamp', 'Freshwater marsh', 'Arctic tundra', 'Glacier margin', 'Tide pools']) {
+    await brush.selectOption({ label: name });
+    assert.equal(await brush.inputValue(), name);
+  }
+  await click('Plant mix');
+  await page.locator('[data-coach="item-r:sea_palm"]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+m');
+  await page.getByLabel('Search the zoo').fill('feathered tyrannosaur');
+  await page.locator('.guide-camera').first().click();
+  const route = page.getByLabel('Camera route');
+  await route.selectOption({ label: 'Dinosaurs' });
+  const label = page.locator('.wild-label span');
+  assert.match(await label.innerText(), /Yutyrannus/);
+  await route.selectOption({ label: 'Ancient seas' });
+  const first = await label.innerText();
+  await page.keyboard.press('ArrowRight');
+  assert.notEqual(await label.innerText(), first);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await route.selectOption({ label: 'Fossil Coast' });
+  assert.match(await page.locator('.wild-route span').innerText(), /\/ 24$/);
+  assert.ok(await route.evaluate((el) => el.getBoundingClientRect().right <= innerWidth));
+  assert.equal(await page.evaluate(() => window.menagerie.view.gl.getContext().getError()), 0);
+  await click('Back to zoo');
+  console.log('Fossil Coast routes, fossil search, landscape palettes and tank camera passed.');
 }

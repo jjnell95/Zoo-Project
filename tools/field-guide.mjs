@@ -153,6 +153,7 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Fossil Coast': [[60,5,'Glacier Ridge'], [26,36,'Cypress Swamp'], [91,36,'Ancient Seas'], [60,80,'Tide Pools']],
   'Wild Shores': [[26,3.5,'Headwaters'], [84,3.5,'Sun Terraces'], [56,44.8,'Canopy Walk'], [56,74.5,'Lighthouse Lagoon'], [85,92,'Dolphin Theater']],
   'Canopy Bird Park': [[31,3.4,'Owl Ridge'], [32,25,'Lagoon'], [23,37,'Red Gum Walk']],
   'Lakeside Wildlife Park': [[64,47,'Kingfisher Island'], [39,4,'Fossil Basin'], [65,88,'Lakeside Gardens']],
@@ -195,7 +196,7 @@ for (const [i, park] of tours.entries()) {
     const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
     marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
   }
-  const links = tours.map((p,j) => i !== j ? `<a href="#p${parkMap + j}">${p.name} &nbsp; / &nbsp; ${parkMap+j}</a>` : '').join('');
+  const links = tours.map((p,j) => i !== j ? `<a href="#p${parkMap + j}">${p.name} · ${parkMap+j}</a>` : '').join('');
   sheet('land','Zoo tours &nbsp; / &nbsp; ' + (i+1) + ' of ' + tours.length,name,
     `Choose <b>Zoo tours</b> and open this park to meet ${animals.length} animals from ${residents.size} species. Select a portrait on this map to see a habitat plan. Open the <b>Park guide</b> in the game to find individual animals.`,
     `<div class="atlas"><svg viewBox="0 0 ${world.w} ${world.h}" xmlns="http://www.w3.org/2000/svg">
@@ -203,7 +204,7 @@ for (const [i, park] of tours.entries()) {
         ${archways[name].map(([x,y,text]) => `<b class="arch" style="${location(x,y)}">${text}</b>`).join('')}
         <b class="arch gate" style="${location(world.w/2, world.h-4)}">Entrance</b>
      </div>
-     <div class="mapnote"><a href="#p${wildlife}">Wildlife camera &nbsp; / &nbsp; ${wildlife}</a>${links}</div>`);
+     <div class="mapnote"><a href="#p${wildlife}">Wildlife camera · ${wildlife}</a>${links}</div>`);
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
@@ -211,7 +212,7 @@ sheet('ocean','Wildlife camera','Meet the residents',
   `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
   <div class="how">
     <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>
-    <div><h2>Meet the flock</h2><p>Use the left and right arrows to change animals. To name a new pair or group together, check Name on adoption before placing them in an exhibit.</p></div>
+    <div><h2>Choose a route</h2><p>Use the left and right arrows to change animals. Try Ancient seas in Fossil Coast to follow one animal of each prehistoric marine species.</p></div>
     <div><h2>Frame your picture</h2><p>Drag to turn and tilt. Pinch or use the wheel to zoom. Press R to frame the animal again. Pause with Space and press P to make a postcard.</p></div>
     <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
   </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
@@ -289,7 +290,7 @@ nav b {margin-right:10px; color:#93461f}
 .arch {font-size:13px; line-height:18px; white-space:nowrap; background:#285d42; color:#fff7df; border-radius:8px; padding:0 9px}
 .arch.gate {background:#8c471d}
 .mapnote {display:flex; justify-content:space-between; align-items:center; font-weight:600; font-size:14px; color:var(--main); margin:10px 14px 5px}
-.mapnote a {background:var(--tint); padding:5px 8px; border-radius:5px; white-space:nowrap}
+.mapnote a {background:var(--tint); padding:5px 6px; font-size:13px; border-radius:5px; white-space:nowrap}
 .park {width:100%; height:404px; object-fit:cover; border:3px solid #6b4c26; border-radius:12px}
 .park.camera {height:454px}
 .how {display:grid; grid-template-columns:1fr 1fr; gap:16px 26px; margin-top:22px}

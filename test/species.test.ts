@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 228);
+  assert.equal(all.length, 252);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 227, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 228);
+  assert.equal(new Set(all.map(s => s.latin)).size, 251, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 252);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -26,10 +26,10 @@ test('research gates follow the table in DESIGN.md', () => {
     big_cats: ['caracal', 'serval', 'ocelot', 'cougar', 'clouded_leopard', 'tiger', 'jaguar', 'leopard', 'black_panther'], cold_country: ['mountain_goat', 'wolverine', 'snowshoe_hare', 'snowy_owl', 'eagle_owl', 'caribou', 'musk_ox', 'yak', 'markhor', 'arctic_fox', 'puffin', 'lynx', 'moose', 'snow_leopard', 'penguin', 'polar_bear', 'ibex', 'emperor_penguin'],
     reptile_house: ['king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake', 'gila_monster', 'frilled_lizard', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'radiated_tortoise', 'snapping_turtle', 'alligator', 'gharial', 'marine_iguana', 'crocodile', 'komodo_dragon', 'giant_tortoise'], giants: ['black_rhino', 'asian_elephant', 'indian_rhino', 'buffalo', 'elephant', 'hippo'], primates: ['red_ruffed', 'patas', 'gorilla', 'orangutan', 'chimpanzee'], bamboo_programme: ['giant_panda'],
     saltwater: ['dugong', 'lemon_shark', 'moon_jelly', 'leatherback', 'manatee', 'sea_lion', 'sea_turtle', 'reef_shark'], kelp_forest: ['commerson', 'cuttlefish', 'spider_crab', 'leopard_seal', 'harbor_seal', 'ribbon_seal', 'sea_otter', 'walrus'], reef_craft: ['wobbegong', 'moray', 'seahorse', 'wrasse', 'moorish_idol', 'triggerfish', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'zebra_shark', 'bluespot', 'sawfish', 'eagle_ray', 'manta_ray', 'octopus', 'sunfish'], open_ocean: ['blue_whale', 'sand_tiger', 'mahi', 'vaquita', 'sperm_whale', 'thresher', 'giant_squid', 'tiger_shark', 'pacific_dolphin', 'bluefin', 'whale_shark', 'narwhal', 'marlin', 'humpback', 'dolphin', 'beluga', 'hammerhead', 'orca', 'great_white'],
-    lost_worlds: ['mammoth', 'smilodon', 'megatherium', 'thylacine', 'dodo', 'woolly_rhino'], mesozoic: ['utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'triceratops', 'stegosaurus', 'parasaurolophus', 'ankylosaurus', 'velociraptor'], apex: ['giganotosaurus', 'baryonyx', 'argentinosaurus', 'liopleurodon', 'dunkleosteus', 'allosaurus', 'therizinosaurus', 'ichthyosaurus', 'carnotaurus', 'amargasaurus', 'mosasaurus', 'megalodon', 'tyrannosaurus', 'diplodocus', 'elasmosaurus', 'spinosaurus', 'brachiosaurus'],
+    lost_worlds: ['mammoth', 'smilodon', 'megatherium', 'thylacine', 'dodo', 'woolly_rhino'], mesozoic: ['gallimimus', 'citipati', 'shunosaurus', 'borealopelta', 'pachyrhinosaurus', 'lambeosaurus', 'psittacosaurus', 'ceratosaurus', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'triceratops', 'stegosaurus', 'parasaurolophus', 'ankylosaurus', 'velociraptor'], apex: ['acrocanthosaurus', 'yutyrannus', 'deinocheirus', 'apatosaurus', 'archelon', 'plesiosaurus', 'tylosaurus', 'shonisaurus', 'basilosaurus', 'livyatan', 'helicoprion', 'xiphactinus', 'leedsichthys', 'asteroceras', 'anomalocaris', 'eurypterus', 'giganotosaurus', 'baryonyx', 'argentinosaurus', 'liopleurodon', 'dunkleosteus', 'allosaurus', 'therizinosaurus', 'ichthyosaurus', 'carnotaurus', 'amargasaurus', 'mosasaurus', 'megalodon', 'tyrannosaurus', 'diplodocus', 'elasmosaurus', 'spinosaurus', 'brachiosaurus'],
   };
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 228);
+  assert.equal(Object.values(table).flat().length, 252);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {

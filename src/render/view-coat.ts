@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SURFACE } from './animals-surfaces.ts';
 import { GLSL_CAUSTIC } from './view-shade.ts';
 
 /** Coat detail travels with the bone. A different zoo coming into view,
@@ -59,7 +60,10 @@ float shark = step(.35,coat) * (1. - step(.4,coat));
 vec3 at = vHair * (.53 + leather * .29 + fur * .21 + smoothHide * .83 + scale * (.22 + 1.44 * (1. - step(.46,coat))) + fish*1.71);
 // Long guard hairs on the winter coats run down from the spine.
 float longHair = fur * (1. - step(.95,coat));
-vec3 roots = at + vCoatSeed * vec3(4.61,7.23,2.03);
+// Finer scales around the jaws and on the aquatic forms.
+float grainScale = abs(coat-${SURFACE.reptile}./255.) < .0019 ? 2.78 :
+  abs(coat-${SURFACE.pebble}./255.) < .0019 ? 1.41 + .77*smoothstep(.83,1.89,vHair.x) : 1.;
+vec3 roots = at * grainScale + vCoatSeed * vec3(4.61,7.23,2.03);
 vec3 grain = fibre(mix(roots,roots.yxz*vec3(.47,1.13,1.13),longHair),mix(vCoatNormal,vCoatNormal.yxz,longHair)) - .5;
 vec3 up = normalize(vCoatNormal);
 float coatHeight = dot(grain,vec3(fur * (1.25 + .82 * longHair),leather * (1.24 - .94 * smoothHide),scale * 1.12 + fish * .82));
@@ -71,6 +75,61 @@ if (coat > .701 && coat < .8) {
   coatHeight += (.14-ridge*.47) * (1. - smoothstep(.005,.021,fwidth(arch)));
 }
 float dapples = texture2D(uCoats, vec2(roots.x - roots.z*.45, roots.y + roots.z*.32)*.31).g - .5;
+// Fossil animals use one coordinate system over the entire spine. Two
+// non-parallel projections keep pigment variation visible around the back
+// and all the way down the sides. It stays fixed when a whale banks.
+int finish = int(coat*255.+.5);
+bool ancientSea = finish == ${SURFACE.silver} || finish == ${SURFACE.shell} || finish == ${SURFACE.whale} ||
+  finish == ${SURFACE.reptile} || finish == ${SURFACE.shark};
+bool plated = finish == ${SURFACE.armor} || finish == ${SURFACE.pebble};
+float fleckLight = 0.;
+if (ancientSea || plated || finish == ${SURFACE.plume}) {
+  vec3 p = vHair + vCoatSeed*vec3(17.,8.,4.);
+  vec2 flank = vec2(p.x+.29*p.y, p.y+.4*p.z);
+  vec2 back = vec2(p.x-.26*p.z,p.z-.62*p.y);
+  vec3 field = nz(flank*3.84).xyz - .5;
+  vec3 speck = nz(17.8*back+field.yz*.87).rgb + nz(22.7*flank+field.xy).bgr - 1.;
+  float pigment = field.x*.5 + nz(6.4*back+field.xy*.81).r*.5 - .25;
+  float guard = smoothstep(.008,.039,max(max(diffuseColor.r,diffuseColor.g),diffuseColor.b));
+  float dorsal = smoothstep(-.82,.28,up.y);
+  float fleck = smoothstep(.33,.64,speck.r + .47*pigment);
+  float mottled = pigment*.64 + .28*speck.g + .7*fleck;
+  if (ancientSea) {
+    bool whale = finish == ${SURFACE.whale};
+    bool turtle = finish == ${SURFACE.reptile};
+    bool hard = finish == ${SURFACE.shell};
+    // Old whales have scattered depigmented patches, reptiles carry
+    // finer broken markings, and a shell has a hard nacreous highlight.
+    float cloud = smoothstep(.08,.27,pigment+.135*speck.y);
+    float freckle = (.05+.95*dorsal)*guard;
+    float mottling = turtle ? .91 : whale ? .80 : .53;
+    diffuseColor.rgb *= 1.+freckle*mottled*mottling;
+    diffuseColor.rgb += vec3(.072,.089,.094)*freckle*(fleck*(whale ? 1.05 : .52) + (whale ? .34 : .10)*cloud);
+    coatHeight += grain.b*(turtle ? .63 : hard ? .38 : .077) + speck.z*.122;
+    fleckLight = (hard ? .16 : .06)*cloud + (fish*.19+.08)*fleck;
+    if (whale) {
+      // Soft transverse creases along the flank. Reduce them on the brow.
+      float fold = vHair.x + .35*vHair.y - .39*vHair.z*vHair.z + field.z*.043;
+      float trough = smoothstep(.66,1.,cos(fold*94.))*(1.-smoothstep(.009,.025,fwidth(fold)));
+      coatHeight -= trough*.154*guard*(1.-smoothstep(.22,.77,up.y));
+    }
+  } else if (plated) {
+    // Pebbled hides break into paler flecks over the ridges of the back.
+    // Large plates get a mix of broad and fine scales in the keratin.
+    float scute = finish == ${SURFACE.armor} ? .60 : .34;
+    coatHeight += scute*fibre(roots*.411+field*.009,up).b - scute*.5;
+    diffuseColor.rgb *= 1. + guard*(.38+.62*dorsal)*mottled*.84;
+    diffuseColor.rgb += vec3(.069,.049,.025)*dorsal*guard*fleck;
+  } else {
+    // Angled filaments sweep down and back from the quill. The shorter
+    // barbs catch the light as the head turns or the tail fan opens.
+    vec2 down = vec2(p.x+.34*p.z, p.y-.53*p.x-.36*p.z);
+    vec3 barb = nz(down*vec2(8.,58.) + field.yz*1.37).xyz - .5;
+    coatHeight += guard*(barb.r*.64 + speck.g*.144);
+    diffuseColor.rgb *= 1.+guard*(pigment*.69+barb.g*.33);
+    fleckLight = smoothstep(.08,.44,barb.b)*dorsal*.08;
+  }
+}
 // A traveling contrast band across the cuttlefish mantle. Keep the
 // pupil and arms unaltered as the chromatophores open and close.
 if (abs(coat - 76./255.) < .0019) {
@@ -95,7 +154,7 @@ diffuseColor.rgb *= mix(vec3(.67,.61,.55),vec3(1.),smoothstep(-1.,.22,up.y));
 // A faint relief over the actual geometry. Derivatives fade to zero with
 // distance as the renderer selects smaller versions of the same texture.
 export const COAT_NORMAL = /* glsl */`
-normal = normalize(normal + vec3(-dFdx(coatHeight), -dFdy(coatHeight), 0.) * (.18 * fur + .45 * leather + .52 * scale));
+normal = normalize(normal + vec3(-dFdx(coatHeight), -dFdy(coatHeight), 0.) * (.18 * fur + .45 * leather + .52 * scale + (ancientSea ? .58 : 0.)));
 `;
 export const COAT_LIGHT = /* glsl */`
 {
@@ -109,6 +168,7 @@ export const COAT_LIGHT = /* glsl */`
   glint += sheen * (vec3(.047,.136,.122) + vec3(.09,.11,.15) * clamp(coatHeight*3.,0.,1.));
   glint += vec3(.085,.138,.168) * ring * wet * smoothstep(-.5,.35, normal.y);
   glint += vec3(.051,.044,.031) * pow(angle,12.) * (leather*.34 + scale*.74 + fur*.44);
+  glint += vec3(.41,.63,.66)*fleckLight*(.21+.79*pow(angle,6.));
   reflectedLight.directDiffuse += glint;
   if (vSurface > .01) {
     // Surface ripples concentrate sunlight on backs and fins. A breaching

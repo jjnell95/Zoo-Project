@@ -11,6 +11,7 @@ export const BARK_RADIUS = 0.021;
 // the tree's buttresses and its crown when the bird sits on it.
 export const BOUGHS: Partial<Record<PropId, number>> = {
   driftwood: 0.396,
+  water_tupelo: .667,
   kapok: 0.88,
   mango: 0.566,
   banyan: 0.638,

@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import coast from '../src/content/coast.zoo.txt';
+import { COAST_IDS, COAST_DINOSAURS, COAST_SEAS, TERRAIN_IDS, WILDS_TERRAIN, WILDS_PROPS } from '../src/content/ids.ts';
+import { SPECIES, PROPS } from '../src/content/index.ts';
+import { TICKS_PER_MONTH } from '../src/core/types.ts';
+import { openStore } from '../src/saves.ts';
+import { stations, nearestExhibit } from '../src/sim/feedings.ts';
+import { loadSim } from '../src/sim/sim.ts';
+import { suitability } from '../src/sim/suitability.ts';
+import { stadiums } from '../src/sim/shows.ts';
+import { cameraRoutes } from '../src/ui/camera-routes.ts';
+import { fossilSearch } from '../src/ui/fossils.ts';
+
+test('Fossil Coast has complete dig records, all five landscapes and camera routes for both collections', async () => {
+  const sim = loadSim(await openStore().unpack(coast));
+  const { animals, props, world } = sim.state;
+  const book = fossilSearch('Fossil Coast');
+  assert.deepEqual(book.species, new Set(COAST_IDS));
+  assert.deepEqual([...fossilSearch('ammonite').species], ['asteroceras']);
+  for (const id of COAST_IDS) {
+    assert.ok(fossilSearch(SPECIES[id].latin).species.has(id), id);
+    assert.ok(
+      animals.some((a) => a.species === id),
+      id,
+    );
+  }
+  for (const id of WILDS_TERRAIN) assert.ok(world.terrain.includes(TERRAIN_IDS.indexOf(id)), id);
+  for (const id of WILDS_PROPS)
+    assert.ok(
+      props.some((p) => p.def === id),
+      id,
+    );
+  for (const p of props) {
+    const tile = Math.floor(p.y) * world.w + Math.floor(p.x);
+    if (sim.d.byId.exhibit(sim.d.exhibitAt[tile])?.tank) assert.notEqual(PROPS[p.def].kind, 'tree');
+  }
+  const current = animals.filter((a) => a.species === 'livyatan').at(-1)!;
+  const routes = cameraRoutes(sim, current);
+  assert.equal(routes.get('This habitat')!.length, 2);
+  assert.ok(routes.get('Ancient seas')!.includes(current));
+  for (const [name, ids] of [
+    ['Fossil Coast', COAST_IDS],
+    ['Dinosaurs', COAST_DINOSAURS],
+    ['Ancient seas', COAST_SEAS],
+  ] as const) {
+    const stops = routes.get(name)!;
+    assert.equal(stops.length, ids.length);
+    assert.deepEqual(new Set(stops.map((a) => a.species)), new Set(ids));
+  }
+});
+
+test('the opening month brings guests to every fossil feeding and the beluga show', async () => {
+  const sim = loadSim(await openStore().unpack(coast)),
+    st = sim.state;
+  const talks = stations(sim);
+  assert.equal(new Set(talks.map((b) => nearestExhibit(sim, b))).size, 6);
+  const marine = st.animals.filter((a) => COAST_SEAS.some((id) => id === a.species));
+  for (let i = 0; i < TICKS_PER_MONTH; i++) {
+    sim.step();
+    for (const a of marine) assert.equal(sim.d.exhibitAt[Math.floor(a.y) * st.world.w + Math.floor(a.x)], a.exhibit, a.species);
+  }
+  for (const b of talks) assert.ok(b.feeding?.sessions && b.used, 'Feeding at ' + b.x + ',' + b.y);
+  assert.ok(st.shows! >= 2 && stadiums(sim)[0].used > 0);
+  assert.equal(st.counters.escapes + st.counters.deaths, 0);
+  for (const a of st.animals) assert.ok(suitability(sim, a).score >= 90, a.species);
+});

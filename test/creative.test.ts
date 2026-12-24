@@ -149,7 +149,8 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('The four tours cover the collection with staff, clear doors, and working stadiums at all three marine parks', async () => {
+test('All five tours cover the collection with staff, clear doors and shows at all four marine parks', async () => {
+  const { default: coast } = await import('../src/content/coast.zoo.txt');
   const { default: shores } = await import('../src/content/shores.zoo.txt');
   const { default: canopy } = await import('../src/content/canopy.zoo.txt');
   const { default: atlas } = await import('../src/content/atlas-gardens.zoo.txt');
@@ -158,7 +159,7 @@ test('The four tours cover the collection with staff, clear doors, and working s
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits] of [
-    [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
+    [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
   ] as const) {
     const park = loadSim(await openStore().unpack(code));
     const { state: st } = park;
@@ -190,7 +191,8 @@ test('Lakeside has connected viewing walks, guided feedings and shows inside the
   const s = loadSim(await openStore().unpack(lakeside)), st = s.state, w = st.world;
   w.path.forEach((p, t) => { if (p) assert.ok(connected(s, t)); });
   for (const e of st.exhibits) assert.ok(viewSpots(s, e.id).length >= 3, e.name);
-  for (const [i, id] of TERRAIN_IDS.entries()) assert.ok(w.terrain.includes(i), id);
+  // The original Lakeside tour demonstrates the first 32 materials.
+  for (const [i, id] of TERRAIN_IDS.slice(0,32).entries()) assert.ok(w.terrain.includes(i), id);
   const subjects = stations(s).map(b => s.d.animalsIn(nearestExhibit(s, b))[0].species);
   assert.deepEqual(subjects.sort(), ['alligator', 'black_rhino', 'corythosaurus', 'river_otter']);
   const seals = st.animals.filter(a => a.species === 'harbor_seal'), tank = seals[0].exhibit;

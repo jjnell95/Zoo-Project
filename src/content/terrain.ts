@@ -34,11 +34,26 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   limestone: t('limestone', 'Limestone', 4, '#D9D5AD', '#8B8775', ['alpine', 'mesozoic']),
   silt: t('silt', 'Tidal silt', 4, '#B8A784', '#6C6248', ['wetland', 'coast']),
   shell_bed: t('shell_bed', 'Shell bed', 7, '#F1DAB3', '#A77769', ['reef', 'coast']),
+  swamp: t('swamp', 'Cypress swamp', 11, '#65A887', '#174A42', ['wetland', 'rainforest', 'mesozoic'], 'fresh'),
+  hummocks: t('hummocks', 'Swamp hummocks', 4, '#93AC42', '#464726', ['wetland', 'rainforest', 'mesozoic']),
+  marsh: t('marsh', 'Sedge marsh', 5, '#B7C84A', '#74662D', ['wetland', 'temperate', 'prairie']),
+  reed_channel: t('reed_channel', 'Marsh channel', 11, '#7BBEB7', '#376F66', ['wetland', 'temperate', 'prairie'], 'fresh'),
+  tundra: t('tundra', 'Flowering tundra', 6, '#B3A151', '#815546', ['polar', 'alpine', 'boreal']),
+  lichen_rock: t('lichen_rock', 'Lichen field', 5, '#9EAA77', '#656061', ['polar', 'alpine', 'boreal']),
+  tide_pool: t('tide_pool', 'Tide pools', 14, '#54DECB', '#125672', ['coast', 'reef'], 'salt'),
+  tidal_rock: t('tidal_rock', 'Tide pool ledges', 7, '#857C80', '#353847', ['coast', 'reef']),
+  blue_ice: t('blue_ice', 'Crevassed glacier', 8, '#E7FBFF', '#589FDB', ['alpine', 'polar']),
+  moraine: t('moraine', 'Glacial moraine', 5, '#A6ABA8', '#4B5663', ['alpine', 'polar']),
+  meltwater: t('meltwater', 'Glacial lake', 11, '#8FE8DE', '#318FAD', ['alpine', 'polar', 'boreal'], 'fresh'),
+  pack_ice: t('pack_ice', 'Broken pack ice', 15, '#609CCC', '#193E69', ['polar'], 'salt'),
 };
 /** A species can enjoy several shades and textures of the same ground. */
 const variants: Partial<Record<TerrainId, TerrainId>> = {
   meadow: 'lawn', moss: 'jungle', clay: 'redearth', dunes: 'sand',
   shale: 'scree', glacier: 'snow', peat: 'mud', lagoon: 'reef',
   straw: 'savanna', fescue: 'prairie', leaves: 'woodland', needlebed: 'taiga', bamboo_mat: 'jungle', saltpan: 'sand', black_sand: 'sand', limestone: 'scree', silt: 'mud', shell_bed: 'reef',
+  swamp: 'fresh', hummocks: 'mud', marsh: 'mud', reed_channel: 'fresh',
+  tundra: 'snow', lichen_rock: 'scree', tide_pool: 'salt', tidal_rock: 'reef',
+  blue_ice: 'snow', moraine: 'scree', meltwater: 'fresh', pack_ice: 'salt',
 };
 export function soilType(id: TerrainId): TerrainId { return variants[id] ?? id; }

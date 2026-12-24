@@ -1,5 +1,6 @@
 // Tank animals, and the elasmosaur that shares their way of life. Drawn stretched out along y=0, nose to +x, in metres.
 // The travelling wave, the pitch and the bank come from the animator. Here each one is given its own stroke.
+import { flippers } from './animals-propulsion.ts';
 import type { SpeciesId } from '../core/types.ts';
 import type { Cue, Joints, Plan, RigSpec, Swim } from './animals-motion.ts';
 import { bands, blot, paving, shade, stripe, type Blade, type Paint, type RigBuilder, type Shape, type Slice, type V2, type V3 } from './animals-rig.ts';
@@ -373,16 +374,11 @@ const sunfish: RigSpec = {
 };
 
 /* ------------------------------------------------------------------ elasmosaur: four wings and a neck */
-function oar(j: Joints, name: string, b: number, amp: number, k: number, turn: number, dry: number): void { const v = amp * Math.cos(b) * k - 0.08 + 0.1 * dry, h = Math.sin(b) * k; wing(j, name, v - turn, -0.3 * h - 0.3 * dry, 0.45 * h, v + turn); }
 const DEEP = '#1F5560', DEEP_D = '#173E49', FOAM = '#F1E7CF', GLINT = '#79B0A4';
 const elasmosaurus: RigSpec = {
   size: 2.7, len: 11, young: 0.3,
   plan: afloat({ amp: 0.07, stride: 0.34, idle: 0.2, limber: 0.55, ride: 0.1, leap: 0 }, { look: 0.5, neckW: [0.4, 0.35, 0.25],
-    pose: (j, c) => {
-      // Fore and hind pairs beat out of step, which is what keeps the push steady. The neck stays long and level: it was no swan.
-      const B = c.phase * TAU, k = (0.3 + 0.7 * c.mv) * (1 - 0.55 * c.p.still) * (1 - 0.9 * c.dry), t = c.turn * 0.45, d = c.dry;
-      oar(j, 'fin', B, 0.5, k, t, d); oar(j, 'paddle', B - 2.4, 0.42, k, t, d); j.oy[0] -= 0.09 * Math.cos(B) * k;
-      const N = j.rig.neck; for (let i = 0; i < N.length; i++) { j.rz[N[i]] = -j.rz[0] * 0.22 + 0.025 * Math.sin(c.t * 0.6 + i + c.seed * 9) + c.p.head * 0.35 - 0.02 * d + (i === 0 ? 0.18 : 0.02) * c.air; j.ry[N[i]] += 0.035 * Math.sin(c.t * 0.45 - i * 0.8 + c.seed * 9) - c.p.hyaw * 0.12; } } }),
+    pose: flippers('paddle', 2.29, .94, .84) }),
   sitter: c => { c.p.roll = 0.3; c.mv = 1; c.phase = 0.45; },
   build(b) {
     const skin = shade(DEEP_D, DEEP, FOAM, 40, 100), seg = 8, dapple = (s: Shape, list: [number, number, number][]) => { for (const [x, y, r] of list) s.stamp(blot(x, y, r, 5, 0.2), GLINT, { min: 0.35 }); };

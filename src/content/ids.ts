@@ -21,6 +21,17 @@ export const SHORES_MARINE = [
 export const SHORES_IDS = [...SHORES_MAMMALS, ...SHORES_REPTILES, ...SHORES_MARINE] as const;
 export type ShoresId = typeof SHORES_IDS[number];
 
+export const COAST_DINOSAURS = [
+  'ceratosaurus', 'acrocanthosaurus', 'yutyrannus', 'gallimimus', 'deinocheirus', 'citipati',
+  'apatosaurus', 'shunosaurus', 'borealopelta', 'pachyrhinosaurus', 'lambeosaurus', 'psittacosaurus',
+] as const;
+export const COAST_SEAS = [
+  'archelon', 'plesiosaurus', 'tylosaurus', 'shonisaurus', 'basilosaurus', 'livyatan',
+  'helicoprion', 'xiphactinus', 'leedsichthys', 'asteroceras', 'anomalocaris', 'eurypterus',
+] as const;
+export const COAST_IDS = [...COAST_DINOSAURS, ...COAST_SEAS] as const;
+export type CoastId = typeof COAST_IDS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -55,14 +66,20 @@ export const SPECIES_IDS = [
   'centrosaurus', 'plateosaurus', 'argentinosaurus', 'liopleurodon', 'dunkleosteus',
   ...FOREST_BIRD_IDS,
   ...SHORES_IDS,
+  ...COAST_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
+export const WILDS_TERRAIN = [
+  'swamp', 'hummocks', 'marsh', 'reed_channel', 'tundra', 'lichen_rock',
+  'tide_pool', 'tidal_rock', 'blue_ice', 'moraine', 'meltwater', 'pack_ice',
+] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
   'meadow','moss','clay','dunes','shale','glacier','peat','lagoon',
   'straw', 'fescue', 'leaves', 'needlebed', 'bamboo_mat', 'saltpan', 'black_sand', 'limestone', 'silt', 'shell_bed',
+  ...WILDS_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
@@ -77,6 +94,14 @@ export const BARRIER_IDS = [
 ] as const;
 export type BarrierId = typeof BARRIER_IDS[number];
 
+export const WILDS_PROPS = [
+  'water_tupelo', 'saw_palmetto', 'royal_fern', 'buttonbush', 'skunk_cabbage', 'duckweed',
+  'marsh_marigold', 'cardinal_flower', 'cattail', 'wild_calla', 'water_clover', 'spatterdock', 'soft_rush',
+  'arctic_poppy', 'purple_saxifrage', 'dwarf_birch', 'mountain_avens', 'reindeer_lichen', 'crowberry', 'arctic_lupine',
+  'sea_palm', 'surfgrass', 'irish_moss', 'feather_boa_kelp', 'coralline', 'sea_stars', 'urchin_pool', 'mussel_bed',
+  'mountain_hemlock', 'glacier_lily', 'moss_campion', 'snow_buttercup', 'fireweed', 'serac', 'ice_arch', 'iceberg',
+] as const;
+export type WildProp = typeof WILDS_PROPS[number];
 export const PROP_IDS = [
   // savanna / dry
   'acacia','baobab','euphorbia','elephant_grass','thorn_scrub',
@@ -123,6 +148,7 @@ export const PROP_IDS = [
   'water_hyacinth', 'pickerelweed', 'water_poppy', 'bladderwrack', 'ribbon_kelp', 'sea_lettuce',
   'mermaid_fan', 'sea_whip', 'table_coral', 'organ_pipe', 'sun_coral', 'barrel_sponge',
   'bubble_coral', 'driftwood',
+  ...WILDS_PROPS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

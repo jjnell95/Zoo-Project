@@ -1,6 +1,7 @@
 import type { App } from './app.ts';
 import type { Animal, Ref } from '../core/types.ts';
 import { SPECIES } from '../content/species.ts';
+import { cameraRoutes } from './camera-routes.ts';
 import { h } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, iconBtn, refPoint } from './parts.ts';
@@ -9,6 +10,9 @@ import { actWord } from './text.ts';
 /** An unobstructed, live portrait. Zoom and turns are local to this visit.
  * Pausing or renaming an animal is an ordinary change to the game. */
 export class Wildlife {
+  private readonly route = h('select',{'aria-label':'Camera route',title:'Choose the animals to visit with the arrows'});
+  private readonly position = h('span');
+  private readonly switcher = h('div',{class:'wild-route'},this.route,this.position);
   private readonly line = h('b');
   private readonly caption = h('span');
   private readonly locality = h('span', { class: 'wild-place' });
@@ -29,7 +33,7 @@ export class Wildlife {
     const panel = this.panel = h('section', { class:'wildlife', hidden:true, role:'region', 'aria-label':'Wildlife camera', tabindex:'-1' },
       h('div',{class:'wild-title'}, icon('camera'), 'Wildlife camera',this.locality,
         h('span',{class:'wild-drag'},icon('move'),'Drag to turn and tilt')),
-      this.done,
+      this.done, this.switcher,
       h('div',{class:'wild-bottom'},
         h('div',{class:'wild-label'}, this.prev,
           h('div',null, this.line,this.caption), this.next),
@@ -44,6 +48,14 @@ export class Wildlife {
         )
       )
     );
+    this.route.addEventListener('change', () => {
+      const a = this.id !== null && this.app.sim().d.byId.animal(this.id);
+      if (!a) return;
+      const stops = cameraRoutes(this.app.sim(),a).get(this.route.value);
+      if (stops?.length && !stops.includes(a)) this.visit(stops[0].id);
+      else this.update();
+      this.panel.focus({preventScroll:true});
+    });
     // Keep photography gestures out of the construction tools underneath.
     panel.querySelector('.wild-controls .btn')?.setAttribute('aria-label','Take a postcard (P)');
     panel.addEventListener('wheel', e => {
@@ -90,6 +102,7 @@ export class Wildlife {
     const {app} = this, a = app.sim().d.byId.animal(id);
     if (!a) return;
     if (!this.active) {
+      this.route.selectedIndex = 0;
       this.old = app.following();
       app.follow(null); app.tools.set(null);
       // Keep the old windows intact for the return trip.
@@ -105,9 +118,15 @@ export class Wildlife {
     this.update();
   }
   private nearby(a: Animal) {
-    const sim = this.app.sim();
-    const group = a.exhibit ? sim.d.animalsIn(a.exhibit) : [];
-    return group.length > 1 ? group : sim.state.animals;
+    const routes = cameraRoutes(this.app.sim(),a);
+    const selected = this.route.value;
+    const labels = Array.from(routes.keys());
+    if (labels.length !== this.route.length || labels.some((label,i) => this.route.options[i].value !== label)) {
+      this.route.replaceChildren(...labels.map(label => h('option',{ value:label },label)));
+    }
+    this.route.value = routes.get(selected)?.includes(a) ? selected : labels[0];
+    this.switcher.hidden = routes.size < 2;
+    return routes.get(this.route.value)!;
   }
   private step(dir: number) {
     if (this.id == null) return;
@@ -127,7 +146,9 @@ export class Wildlife {
     text(this.line,a.name); this.line.title = a.name;
     text(this.caption,SPECIES[a.species].name + ' · ' + actWord(a.act, a.species, a.plan === 'perch'));
     text(this.locality,sim.d.byId.exhibit(a.exhibit)?.name ?? '');
-    this.prev.disabled = this.next.disabled = this.nearby(a).length <= 1;
+    const route = this.nearby(a);
+    text(this.position, (route.indexOf(a)+1)+' / '+route.length);
+    this.prev.disabled = this.next.disabled = route.length <= 1;
     const paused = !this.app.game.speed();
     if (this.paused !== paused) {
       this.paused = paused;
@@ -156,6 +177,7 @@ export class Wildlife {
     target?.focus({preventScroll:true});
   }
   key(e: KeyboardEvent) {
+    if (e.target === this.route && e.key !== 'Escape') return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Enter') return;
     const view = this.app.game.view;
     e.preventDefault();

@@ -20,7 +20,8 @@ export const APRON = 10, FAR = 74;
 /** What lies along the south, measured from the map: the sidewalk, the road from `near` to `far`, a green verge, and the parking lot from `lot` to `end`, two rows of bays with a lane between them. */
 export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, end: 9.3, bay: 0.92, half: 11 } as const;
 
-export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array }  // tank: 1 where a tile lies in a glass tank
+export const FRESH_TANK = 1, SALT_TANK = 2;
+export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array }  // tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
 
 const pond = (r: Relief, x: number, y: number): number => {
   const w = r.world, cx = x < 0 ? 0 : x >= w.w ? w.w - 1 : x, cy = y < 0 ? 0 : y >= w.h ? w.h - 1 : y, i = cy * w.w + cx;
@@ -162,11 +163,16 @@ export class Tris {
 
 // Sparse detail by terrain: [per tile, density, height, spread]. chips = stones, cones, shells.
 const TUFT: Partial<Record<string, [number, number, number, number]>> = {
+  marsh: [2.34, 7, .34, .135], hummocks: [1.24, 5, .215, .114], tundra: [1.1, 5, .11, .106],
+  lichen_rock: [.34, 4, .085, .058], moraine: [.11, 3, .084, .057],
   straw: [1.45, 6, 0.26, 0.12], fescue: [1.62, 7, 0.28, 0.12], bamboo_mat: [0.36, 4, 0.12, 0.08],
   leaves: [0.25, 3, 0.1, 0.06], meadow: [0.83, 4, 0.15, 0.11], silt: [0.32, 4, 0.18, 0.07],
   lawn: [0.22, 3, 0.085, 0.05], savanna: [1.66, 5, 0.218, 0.143], prairie: [1.52, 5, 0.223, 0.14], jungle: [1.25, 4, 0.177, 0.155], woodland: [.68, 4, .136, .11], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
 };
-const CHIPS: Partial<Record<string, [number, number]>> = { limestone: [0.91, 0.068], needlebed: [0.4, 0.04], shell_bed: [0.9, 0.045], black_sand: [0.3, 0.058], shale: [0.68, 0.056], woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
+const CHIPS: Partial<Record<string, [number, number]>> = {
+  moraine: [1.75,.115], tidal_rock: [1.35,.074], blue_ice: [.46,.105],
+  tundra: [.46,.061], lichen_rock: [1.19,.074],
+  limestone: [0.91, 0.068], needlebed: [0.4, 0.04], shell_bed: [0.9, 0.045], black_sand: [0.3, 0.058], shale: [0.68, 0.056], woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
 
 const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIPS[t]);
 const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;
@@ -251,10 +257,22 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
     }
     if (chip) for (let k = 0, c = Math.floor(chip[0] + hash2(x, y, 21)); k < c; k++) {
       const p = place(130 + k * 7); if (!p) continue;
-      const s = chip[1] * (0.6 + hash2(x, y, 131 + k * 7) * 0.9), a = hash2(x, y, 132 + k * 7) * 6.28, tone = 96 + Math.floor(hash2(x, y, 133 + k * 7) * 50), H = s * 0.8, v: [number, number][] = [];
-      for (let q = 0; q < 4; q++) { const t = a - q * 1.5708, f = s * (0.8 + hash2(x + q, y, 134 + k) * 0.5); v.push([p[0] + Math.cos(t) * f, p[2] + Math.sin(t) * f]); }
-      const tx = p[0] + (hash2(x, y, 135 + k) - 0.5) * s, tz = p[2] + (hash2(x, y, 136 + k) - 0.5) * s;
-      for (let q = 0; q < 4; q++) { const g = v[q], e = v[(q + 1) % 4]; out.tri(g[0], p[1] - 0.015, g[1], e[0], p[1] - 0.015, e[1], tx, p[1] + H, tz, MODE.chip, id, tone); }
+      const s = chip[1] * (.54 + hash2(x, y, 131+k*7)*.77), a = hash2(x,y,132+k*7)*6.28;
+      const tone = 84+Math.floor(hash2(x,y,133+k*7)*72), h = s*(.24+.32*hash2(y,x,k+38));
+      // A tilted, bevelled rim replaces the pointed pyramid. Darken the
+      // buried edge so the stones sit in the sand even without shadows.
+      const v: [number,number,number][] = [];
+      for (let q=0;q<5;q++) {
+        const t=a-q*1.256637, f=s*(.78+hash2(x+q,y,134+k)*.54);
+        v.push([Math.cos(t)*f,h*(.61+.27*hash2(x+q,y,139+k)),Math.sin(t)*f*.84]);
+      }
+      const [px,py,pz]=p, dark=Math.floor(tone*.63);
+      for (let q=0;q<5;q++) {
+        const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%5];
+        out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, px+.65*ax,py+ay,pz+.65*az, MODE.chip,id,dark,dark,tone);
+        out.tri(px+.65*ax,py+ay,pz+.65*az, px+bx,py-.012,pz+bz, px+.65*bx,py+by,pz+.65*bz, MODE.chip,id,tone,dark,tone);
+        out.tri(px+.65*ax,py+ay,pz+.65*az, px+.65*bx,py+by,pz+.65*bz, px,py+h,pz, MODE.chip,id,tone,tone,tone+12);
+      }
     }
   }
   return out;

@@ -1,3 +1,4 @@
+import { FOSSIL_COAST } from './species-coast.ts';
 import { SHORES } from './species-shores.ts';
 import { FOREST_BIRD_IDS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
@@ -1774,4 +1775,5 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['lorikeet', 'kingfisher', 'puffin', 'scarlet_ibis', 'barn_owl', 'prairie_dog'], mixes: [], foodCost: 22, speed: 0.55,
   },
   ...SHORES,
+  ...FOSSIL_COAST,
 };

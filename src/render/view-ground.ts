@@ -7,11 +7,12 @@ import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_CAUSTIC, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
+import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { APRON, CHUNK, PATH_RISE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -23,6 +24,7 @@ vec4 ripples(vec2 p){
 /** Reads the tile texture and decides, per pixel, which ground is showing. Shared with the pond surface. */
 export const GLSL_TILES = /* glsl */`
 uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad;                // uPad: tiles of outside land stored round the map
+bool isWater(int id) { return ${WATER_ID.flatMap((wet, i) => wet ? ['id == ' + i] : []).join(' || ')}; }
 struct Cell { int a; int b; float m; float wet; float shore; float mown; };
 Cell cellAt(vec2 p, bool tankFloor) {
   vec2 q = p - 0.5 + uPad, i = floor(q), f = q - i, hi = uSize + uPad * 2.0 - 1.0;
@@ -33,12 +35,13 @@ Cell cellAt(vec2 p, bool tankFloor) {
   ivec4 fl = ivec4(vec4(t0.g, t1.g, t2.g, t3.g) * 255.0 + 0.5);
   // Let substrates meet along soft, irregular banks. Exclude the lawn
   // and paths outside the glass even on the diagonal corners of a tank.
+  bvec4 water = bvec4(isWater(id.x), isWater(id.y), isWater(id.z), isWater(id.w));
   if (tankFloor) {
     w *= vec4(notEqual(fl & 2, ivec4(0)));
     w /= max(.0001, dot(w, vec4(1.)));
-    id -= ivec4(equal(id, ivec4(12))) * 6 + ivec4(equal(id, ivec4(13))) * 7;
+    id += ivec4(water) * (ivec4(${TERRAIN_IDS.indexOf('sand')}) - id);
   }
-  vec4 pond = (vec4(equal(id, ivec4(12))) + vec4(equal(id, ivec4(13)))) * vec4(equal(fl & 2, ivec4(0)));
+  vec4 pond = vec4(water) * vec4(equal(fl & 2, ivec4(0)));
   vec4 s = vec4(dot(w, vec4(equal(id, ivec4(id.x)))), dot(w, vec4(equal(id, ivec4(id.y)))), dot(w, vec4(equal(id, ivec4(id.z)))), dot(w, vec4(equal(id, ivec4(id.w)))));
   Cell c; c.a = id.x; float best = s.x;
   if (s.y > best) { best = s.y; c.a = id.y; } if (s.z > best) { best = s.z; c.a = id.z; } if (s.w > best) { best = s.w; c.a = id.w; }
@@ -84,6 +87,18 @@ const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> =
   limestone: ['crust', 1.15, 0.8, 0.59],
   silt: ['mud', 1, 0.8, 0.74],
   shell_bed: ['shingle', 1, 0.72, 0.88],
+  swamp: ['mud', 0, 0, 0],
+  hummocks: ['litter', 1.2, 0.87, 1.4],
+  marsh: ['meadow', 1, 0.68, 0.93],
+  reed_channel: ['mud', 0, 0, 0],
+  tundra: ['turf', 1, 0.9, 1.05],
+  lichen_rock: ['rock', 1.18, 0.62, 0.8],
+  tide_pool: ['shingle', 0, 0, 0],
+  tidal_rock: ['shingle', 1.09, 0.76, 0.76],
+  blue_ice: ['snow', 0.7, 0.62, 0.64],
+  moraine: ['rock', 1.08, 0.68, 0.56],
+  meltwater: ['rock', 0, 0, 0],
+  pack_ice: ['snow', 0, 0, 0],
 };
 // Layer in SURFACES.md, physical span in tiles, contrast and how much of
 // the painted material to retain. Match the paints by name across saves.
@@ -99,6 +114,10 @@ const natural: Record<TerrainId, [number, number, number, number]> = {
   leaves: [4, 3.14, .46, .26], needlebed: [5, 3.4, .38, .4], bamboo_mat: [1, 2, .4, .45],
   saltpan: [13, 4.3, .19, .38], black_sand: [6, 1.6, .42, .43], limestone: [8, 2.7, .32, .37],
   silt: [10, 1.9, .39, .26], shell_bed: [11, 2.4, .41, .36],
+  swamp: [10, 2.25, 0.42, 0.3], hummocks: [5, 2.3, 0.46, 0.35], marsh: [2, 1.65, 0.38, 0.38],
+  reed_channel: [10, 2, 0.35, 0.3], tundra: [2, 2.12, 0.42, 0.3], lichen_rock: [8, 2.35, 0.54, 0.19],
+  tide_pool: [11, 1.5, 0.38, 0.3], tidal_rock: [13, 2.6, 0.58, 0.22], blue_ice: [9, 3.7, 0.23, 0.42],
+  moraine: [8, 3.15, 0.6, 0.16], meltwater: [8, 2.2, 0.23, 0.27], pack_ice: [9, 2.7, 0.32, 0.34],
 };
 const materials = TERRAIN_IDS.map(id => 'vec4(' + natural[id].map(n => n.toFixed(3)).join(',') + ')').join(',');
 const skins = TERRAIN_IDS.map(id => {
@@ -107,13 +126,12 @@ const skins = TERRAIN_IDS.map(id => {
 }).join(',');
 
 const PARS = /* glsl */`
-${GLSL_TILES}
+${GLSL_TILES}${GLSL_WILDS}${GLSL_BANK}
 uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform vec3 uPathC[${PATH_IDS.length}]; uniform vec3 uPathE[${PATH_IDS.length}];
 uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform vec3 uField;
 varying vec3 vWorld; varying vec3 vLie; flat varying ivec2 vKind; varying float vTone; varying float vAux;
 float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
-bool isWater(int id){ return id == 12 || id == 13; }
 uniform highp sampler2DArray uSoil;
 ${GLSL_SURFACE}
 const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});
@@ -123,7 +141,7 @@ const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
 vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, layer)); return other < 0.01 ? s : mix(s, texture(uSoil, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.77 + 7.3, layer)), other); }
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
 vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
-  if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(vec3(0.80, 0.66, 0.40), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
+  if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(bank(id,.49,.5), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
   vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.);
   if (uNatural > 0.) {
     // Two orientations break up tiling. Coarse color changes survive
@@ -185,11 +203,17 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     }
     g = surface;
   }
+  if (id >= ${TERRAIN_IDS.indexOf('swamp')}) g = wildSoil(g,id,p,lo,mid,s);
   return g;
 }
 /** A bank too steep for grass: beds of stone, the color of whatever lies on top. */
 vec3 crag(int id, vec3 w, vec3 n, vec4 lo){
   vec2 q = vec2(abs(n.x) > abs(n.z) ? w.z : w.x, w.y * 1.55 + lo.x * 0.5); vec4 s = soilAt(5.0, q * 0.55, 0.0); float bed = 0.5 + 0.5 * sin(w.y * 15.0 + s.g * 3.0 + lo.y * 5.0);
+  if (id == ${TERRAIN_IDS.indexOf('blue_ice')} || id == ${TERRAIN_IDS.indexOf('glacier')}) {
+    vec3 cliff = mix(vec3(.047,.24,.43),vec3(.44,.83,.94),smoothstep(.25,.63,s.r*.58+lo.w*.42));
+    return cliff * (.72+.26*bed+.23*s.g);
+  }
+  if (id == ${TERRAIN_IDS.indexOf('tidal_rock')} || id == ${TERRAIN_IDS.indexOf('moraine')} || id == ${TERRAIN_IDS.indexOf('lichen_rock')}) return uTerB[id]*(.47+1.47*s.r)*(.77+.48*bed);
   vec3 c = id == 8 || id == 9 || id == 5 ? vec3(0.44, 0.44, 0.44) : id == 6 || id == 7 || id == 11 ? vec3(0.66, 0.36, 0.17) : vec3(0.42, 0.29, 0.17); return c * (0.45 + 1.1 * s.r) * (0.86 + 0.24 * bed);
 }
 // Little things lying about by the season: fallen leaves in autumn, daisies and buttercups in spring.
@@ -199,6 +223,8 @@ vec4 flecks(vec2 p, int id, float fw){
   vec2 g = p / 0.17, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.055 + green * uMonthMix.z * 0.02 + wood * uMonthMix.w * 0.24;
   if (id == 14) chance = 0.32;
+  if (id == ${TERRAIN_IDS.indexOf('tundra')}) chance = .21;
+  if (id == ${TERRAIN_IDS.indexOf('marsh')}) chance = .064;
   // At camera range, the curved stems and petals replace the ground paint.
   float flatFlowers = smoothstep(.007,.017,fw);
   h /= pow(nz0(p * 0.26 + 3.0).y, 3.0) * 6.0 + 0.04; if (h > chance) return vec4(0.0);
@@ -322,7 +348,7 @@ if (vKind.x == 0) {
     else g = mix(other, g, smoothstep(-0.16, 0.16, c.m * 1.25 + (h1 - h2) * 0.55 + (n2.w - 0.5) * (id < id2 ? 0.34 : -0.34)));
   }
   // A beach round every pond, damp where the water laps.
-  if (!tankFloor && c.wet > 0.05) { vec4 s = soilAt(4.0, gp / 2.5, 0.0); float beach = smoothstep(0.14, 0.38, c.wet + (n2.x - 0.5) * 0.16 + (s.b - 0.3) * 0.2); vec3 sand = mix(vec3(0.93, 0.78, 0.50), vec3(0.58, 0.44, 0.25), smoothstep(0.36, 0.56, c.wet)) * (0.5 + s.r); if (!isWater(id) || c.wet < 0.62) g = mix(g, sand, beach * (1.0 - smoothstep(0.55, 0.75, c.wet) * 0.6)); }
+  if (!tankFloor && c.wet > 0.05) { vec4 s = soilAt(4.0, gp / 2.5, 0.0); float beach = smoothstep(0.14, 0.38, c.wet + (n2.x - 0.5) * 0.16 + (s.b - 0.3) * 0.2); vec3 sand = bank(isWater(id) ? id : id2, c.wet, s.r); if (!isWater(id) || c.wet < 0.62) g = mix(g, sand, beach * (1.0 - smoothstep(0.55, 0.75, c.wet) * 0.6)); }
   if (steep > 0.05 && !isWater(id)) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
   if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + n2.z * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
@@ -379,6 +405,11 @@ if (KIND.x == 1 || KIND.x == 4) {
     } else {
       ${COVER_VERTEX}
     }
+  } else {
+    // Pebbles share the hue of the soil, with a pale edge on ice and
+    // muted warm and cool greys on sand and tidal stone.
+    c = mix(c, vec3(dot(c,vec3(.28,.61,.11))),.43);
+    if (KIND.y == 11 || KIND.y == 31) c = mix(c,vec3(.51,.55,.44)*TONE,.44);
   }
   bool mine = (int(texelFetch(uTiles, ivec2(clamp(floor(p + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0; if (!mine) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);
   if (uOverOn > 0.0 && mine) { c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = textureLod(uOver, p / uSize, 0.0); c = mix(c, o.rgb, o.a * uOverOn); }
@@ -403,8 +434,12 @@ if (vSpray.x > 0.) {
   paint.rgb *= tuft.rgb * 1.51;
   // Let the bottom few centimetres disappear into the surrounding turf.
   paint.rgb = mix(sheetAt().rgb * .65, paint.rgb, smoothstep(.0,.32,height));
+} else if (vSpray.x < -2.5) {
+  paint = sheetAt();
+  paint.rgb *= 1. - .64*vSpray.y*vSpray.y;
 } else if (vSpray.x < -.5) {
   paint.rgb = mix(sheetAt().rgb * .56, paint.rgb, .36 + .64*vSpray.y);
+  if (vSpray.x < -1.5) paint.a = 1.;
 }
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
@@ -452,7 +487,9 @@ export class Ground {
     this.u.uField.value = shade.field;
     this.material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), shade, {
       key: 'ground', uniforms: { ...this.u, ...this.sheet.u, uSprays:{ value: leafBoard() } }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
-      normal: 'if (normal.z < 0.0) normal = -normal;',             // a face that is seen faces the eye, blades of grass from behind included
+      // Only flip the two-sided sprays. A smoothed ridge can point away
+      // from the camera even while its front triangles are visible.
+      normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
       light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.50,.63,.75) + .63 * caustic(vWorld.xz);\n#endif',
     });
     this.cover = new GroundCover(this.group,this.material);
@@ -485,7 +522,7 @@ export class Ground {
   readTiles(sim: Sim): void {
     const w = sim.state.world, n = w.w * w.h, r = this.relief, t = this.tiles, dirt = new Map<number, number>(), tanks = new Set<number>();
     r.world = w; r.exhibitAt = sim.d.exhibitAt; r.built = sim.d.buildingAt; r.tank.fill(0);
-    for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = 1; } }
+    for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = e.salinity === 'salt' ? SALT_TANK : FRESH_TANK; } }
     const shore = shoreDistance(r), kept = this.kept(w, r.built, r.exhibitAt);
     const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); this.sea = false; for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; if (WATER_ID[t[k]]) this.sea = true; } }
     for (let i = 0; i < n; i++) {

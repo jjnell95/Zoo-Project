@@ -3,6 +3,9 @@
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
+import { balance } from './animals-balance.ts';
+import type { Binding } from './animals-skin.ts';
+import type { Footing } from './animals-contact.ts';
 import type { AnimalAct } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { RigBuilder, meshKey, partGeometry, type Leg, type Part, type V2, type V3, type Variant } from './animals-rig.ts';
@@ -37,6 +40,7 @@ export interface Swim {
 }
 /** How a species carries itself. Everything has a sensible default, so a new species states only what is unusual. */
 export interface Plan {
+  inertia?: number;                          // dinosaurs: how much the neck and tail lag the stride
   serpentine?: boolean;                     // a continuous chain from snout to tail, driven by distance on the ground
   walk: Gait; run: Gait;
   stride: number; lift: number;              // multipliers on the gait table
@@ -112,6 +116,7 @@ export const newPose = (): Pose => new Pose();
 
 /** What the animator knows about one animal right now. */
 export interface Cue {
+  footing?: Footing;                                    // close, ground-level views only
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
@@ -119,6 +124,7 @@ export interface Cue {
   flightTime?: number;                           // simulated seconds since takeoff
   crossing?: number;                              // fraction of the current flight
   turn: number; climb: number;                           // turning rate and rise, for swimmers
+  power?: number;                                       // effort left on a glide
   air: number; dry: number;                              // swimmers: 0..1 at the surface, 0..1 out of the water altogether
   over: number; leaps: number; spin: number;             // performers: 0..1 how far clear of the water, how many leaps so far, and how far turned about its own length
   look: number; grown: number; male: boolean;            // bearing of something interesting, 0 newborn .. 1 adult
@@ -144,6 +150,9 @@ export class Joints {
 }
 
 export interface RigSpec {
+  /** One continuous hull. Every part on the spine shares its rim with
+   * its neighbour, including on young animals with relatively large heads. */
+  continuous?: boolean;
   size: number;                              // body length in tiles, used only if the species table has no entry
   len: number;                               // metres in this drawing that SPECIES.size measures
   wingspan?: number;                         // tip to tip, in the same units as len
@@ -159,6 +168,7 @@ const tall = (l: Leg, h: number) => l.foot >= 0 && l.ankle[1] > 0.17 * h;
 const RE = { neck: /^neck/, tail: /^tail/, trunk: /^trunk/, ear: /^ear/, wing: /^wing/, fin: /^fin/ };
 /** A species as drawn for one sex and age, with everything the animator needs worked out once. */
 export class Rig {
+  bindings?: Binding[];
   readonly plan: Plan; readonly parts: Part[]; readonly legs: Leg[]; readonly muzzle: V2;
   readonly byName = new Map<string, number>(); readonly keys: string[]; readonly geo: THREE.BufferGeometry[];
   private readonly neckShare: number[];
@@ -487,7 +497,7 @@ export function animate(r: Rig, c: Cue): Joints {
 
   /* body */
   const breath = Math.sin(t * (p.still > 0.5 ? 1.3 : 2.1) + s * 9) * (p.still > 0.5 ? 0.016 : 0.009);
-  J.sy[0] = 1 + breath; J.sz[0] = 1 + breath * 1.2;
+  if (!r.spec.continuous) { J.sy[0] = 1 + breath; J.sz[0] = 1 + breath * 1.2; }
   const hopping = (L.run === 'hop' ? 1 : 0) * c.mv, air = hopping ? Math.max(0, Math.sin((Math.PI * (c.phase - duty)) / (1 - duty))) * (c.phase > duty ? 1 : 0) : 0;
   const lift = hopping ? bounce * (0.45 + 0.55 * c.run) * air - 0.06 * h * hopping * (1 - air) : bounce * (c.run > 0.5 && (L.run === 'gallop' || L.run === 'bound') ? -Math.cos(H - 0.9) : -Math.cos(2 * H + 0.4));
   const wob = Math.sin(H) * L.heave * c.mv, clear = r.belly - r.spec.len * 0.008;
@@ -508,7 +518,12 @@ export function animate(r: Rig, c: Cue): Joints {
   for (let i = 0; i < N; i++) { const n = r.neck[i]; J.rz[n] = (i === 0 ? p.n0 : i === 1 ? p.n1 : p.n2) + (nod + bob) * r.w(i) - (i === 0 ? gallop * 0.5 : 0); J.ry[n] = -p.nyaw / N; }
   if (r.head >= 0) {
     J.rz[r.head] = p.head - bob - nod * 0.5 - gallop * 0.4 + 0.02 * small * wave(t * 1.7, s); J.ry[r.head] = -(p.hyaw + (N ? 0 : p.nyaw)); J.rx[r.head] = p.tilt;
-    const g = 1 - c.grown; J.grow[r.head] = 1 + 0.3 * g; J.sx[r.head] = 1 - 0.16 * g; if (r.jaw >= 0) J.sx[r.jaw] = 1 - 0.16 * g;
+    const g = 1 - c.grown;
+    J.grow[r.head] = 1 + (r.spec.continuous ? .18 : .3) * g;
+    if (!r.spec.continuous) {
+      J.sx[r.head] = 1 - .16 * g;
+      if (r.jaw >= 0) J.sx[r.jaw] = 1 - .16 * g;
+    }
   }
   if (r.jaw >= 0) { const open = p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0); J.rz[r.jaw] = -open; J.rz[r.head] += open * 0.75; }     // big jaws open upward
   for (const e of r.ears) {
@@ -544,6 +559,7 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  if (L.inertia !== undefined) balance(J, c, L.inertia);
   compose(J, 0);
   /* legs: put each foot where it belongs, then bend the leg to meet it */
   const S = strideOf(r, c.run, c.speed, c.reach) * duty * c.mv, up = mix(A.lift, B.lift, c.run) * L.lift * h * c.mv * (c.act === 'pace' ? 0.7 : 1);
@@ -551,11 +567,18 @@ export function animate(r: Rig, c: Cue): Joints {
     const l = r.legs[i], q = (l.front ? 0 : 2) + (l.side > 0 ? 0 : 1), off = mix(A.at[q], B.at[q], c.run);
     let ph = c.phase - off; ph -= Math.floor(ph);
     let fx: number, fy = 0;
-    if (ph < duty) fx = S * (0.5 - ph / duty); else { const u = (ph - duty) / (1 - duty); fx = S * (smooth(u) - 0.5); fy = up * Math.sin(Math.PI * Math.min(1, u * 1.05)); }
+    if (ph < duty) fx = S * (0.5 - ph / duty);
+    else if (L.inertia !== undefined) {
+      // Sweep back just before touchdown to meet the ground at its speed.
+      const u = (ph - duty) / (1 - duty), v = Math.min(.88, (1 - duty) / duty);
+      fx = S * ((1 + v) * u*u*u * (10 + u * (6*u - 15)) - v*u - .5);
+      fy = up * Math.sin(Math.PI*u) * (1 + .19*Math.cos(Math.PI*u));
+    } else { const u = (ph - duty) / (1 - duty); fx = S * (smooth(u) - 0.5); fy = up * Math.sin(Math.PI * Math.min(1, u * 1.05)); }
     if (l.sprawl) { sprawl(r, l, J, p, fx, fy, t); continue; }
-    step[0] = fx; step[1] = fy; step[2] = air * hopping; solve(r, l, J, p, c);
+    step[0] = fx; step[1] = fy; step[2] = air * hopping; solve(r, l, J, p, c, i, ph, duty);
   }
   compose(J, 1);
+  if (c.footing) levelFeet(J, c.footing);
   // However the numbers fall, nobody pushes a nose through the floor.
   if (r.head >= 0 && p.limp < 0.5 && !L.swimmer) {
     const m = J.m, o = r.head * 12, at = r.parts[r.head].at, ux = r.muzzle[0] - at[0], uy = r.muzzle[1] - at[1], dx = m[o] * ux + m[o + 1] * uy, deep = -(m[o + 4] * ux + m[o + 5] * uy + m[o + 7] + c.slope * (dx + m[o + 3]));
@@ -568,17 +591,25 @@ export const trick = (c: Cue): 0 | 1 | 2 => { const q = hash2(c.leaps, (c.seed *
 /** Tank animals: a travelling wave down the body, nose up to climb and down to dive, and a lean into every turn. */
 function swimmer(r: Rig, c: Cue, J: Joints): void {
   const w = r.plan.swimmer!, p = c.p, len = r.spec.len, wet = 1 - c.dry, B = c.phase * TAU, T = r.tail.length, N = r.neck.length;
-  const amp = w.amp * (0.3 + 0.7 * c.mv + 0.3 * c.run) * (1 - 0.5 * p.still) * (1 - 0.75 * c.dry), turn = clamp(c.turn * 0.6, -1, 1) * wet, surf = c.air * c.mv * w.leap * wet, q = c.t * 2.9 + c.seed * 9;
+  const amp = w.amp * (c.power ?? 1) * (0.3 + 0.7 * c.mv + 0.3 * c.run) * (1 - 0.5 * p.still) * (1 - 0.75 * c.dry), turn = clamp(c.turn * 0.6, -1, 1) * wet, surf = c.air * c.mv * w.leap * wet, q = c.t * 2.9 + c.seed * 9;
   J.ox[0] = J.oz[0] = 0; J.oy[0] = (0.012 * Math.sin(c.t * 0.9 + c.seed * 9) * (0.4 + 0.6 * c.air) + surf * Math.sin(q)) * len * wet;
   // A performer follows its leap through, nose first both ways. Every so often it spins as it goes, or stands up out of the water and walks on its tail.
   const steep = 0.8 + 0.5 * c.over, walk = c.over * (trick(c) === 2 ? 1 : 0);
   J.rz[0] = (mix(clamp(c.climb, -steep, steep), 1.25 + 0.06 * Math.sin(c.t * 9), walk) * (0.25 + 0.75 * c.mv) * Math.cos(p.roll) + surf * 5 * Math.cos(q) * Math.cos(p.roll)) * wet + p.rear;
   J.rx[0] = (p.roll + turn * 0.75 * (1 - Math.min(1, Math.abs(p.roll) / 2))) * wet + c.spin;
   const a = w.axis === 'side' ? J.ry : J.rz, live = w.axis === 'none' ? 0 : amp;
-  a[0] -= 0.2 * live * Math.sin(B - 0.25);          // the trunk answers the tail
-  for (let i = 0; i < T; i++) { const n = r.tail[i]; J.rx[n] = 0; J.rz[n] = 0; J.ry[n] = (turn * w.limber * 0.6) / T; a[n] += live * (0.55 + (0.45 * i) / Math.max(1, T - 1)) * Math.sin(B - 0.95 * (i + 1)); }
+  const rebound = .2 * live * Math.sin(B - .25);
+  a[0] -= rebound;          // the trunk answers the tail
+  for (let i = 0; i < T; i++) {
+    const n = r.tail[i], u = i / Math.max(1, T - 1);
+    J.rx[n] = J.rz[n] = 0; J.ry[n] = turn * w.limber * .6 / T;
+    // Stiffer trunk, increasing excursion aft. Long, flexible bodies
+    // carry a travelling wave farther along the spine than tunas do.
+    const lag = c.power === undefined ? .95*(i+1) : .72 + (.84 + .26*w.limber)*i;
+    a[n] += live * (c.power === undefined ? .55 + .45*u : .4 + .71*u) * Math.sin(B - lag);
+  }
   for (let i = 0; i < N; i++) { const n = r.neck[i]; J.rz[n] = p.head * 0.4 / N; J.ry[n] = -(turn * w.limber * 0.5 + p.hyaw * 0.5) / N; }
-  if (r.head >= 0) { J.ry[r.head] = -(N ? p.hyaw * 0.5 : p.hyaw + turn * w.limber * 0.25); J.rz[r.head] -= (N ? 0.5 : 1) * a[0] * (w.axis === 'up' ? 1 : 0); }
+  if (r.head >= 0) { J.ry[r.head] = -(N ? p.hyaw * 0.5 : p.hyaw + turn * w.limber * 0.25); if (w.axis === 'up') J.rz[r.head] += (N ? .5 : 1) * (c.power === undefined ? -a[0] : rebound); }
   for (const n of r.fins) { const s = r.parts[n].side; J.rx[n] = s * (0.1 * Math.sin(B) * c.mv + 0.35 * c.dry); }
 }
 
@@ -590,7 +621,7 @@ function bones(l: Leg, bend: number = l.bend): void {
   const thigh = bone[0] = dir - bend * Math.acos(clamp((a * a + D * D - b * b) / (2 * a * D), -1, 1));
   bone[1] = Math.atan2(Math.sin(dir) * D - a * Math.sin(thigh), Math.cos(dir) * D - a * Math.cos(thigh));
 }
-function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue): void {
+function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: number, duty: number): void {
   const fx = step[0], fy = step[1], air = step[2], L = r.plan, h = r.legH, m = J.m, at0 = r.parts[0].at, front = l.front, fold = front ? p.foldF : p.foldH;
   const a = l.upLen, b = l.lowLen;
   /* where the ankle should be, in model space */
@@ -609,7 +640,12 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue): void {
   if (front && p.stamp > 0) { const k = smooth(clamp(Math.sin(c.t * 2.8 + c.seed * 9) * 1.4, 0, 1)) * p.stamp * (l.side > 0 === c.seed > 0.5 ? 1 : 0); x += k * 0.3 * h; y += k * 0.16 * h; }
   if (front && p.stamp < 0) x += -p.stamp * 0.35 * h * (l.side > 0 === mood(c.t, 6, 0.5, c.seed) > 0 ? 1 : -0.6);   // grazers stand with one forefoot advanced
   if (p.lame > 0 && l.side > 0 === c.seed > 0.5 && !front) { y += p.lame * (r.legs.length > 2 ? 0.05 : 0.62) * h; x += p.lame * (r.legs.length > 2 ? 0.08 : 0.05) * h; }
-  y += c.slope * x + c.bank * z;
+  if (c.footing) {
+    const lock = c.mv * (1 - p.limp) * (1 - fold) * (1 - p.sat) * (1 - air);
+    c.footing.place(index, ph, duty, x, z, h, lock);
+    x = c.footing.x; z = c.footing.z;
+    y += c.footing.rise * (1 - p.limp) * (1 - fold);
+  } else y += c.slope * x + c.bank * z;
   const swing = fy > 0 || air > 0 ? clamp((fy + air * h * 0.3) / (0.3 * h), 0, 1) : 0, loose = (1 - fold) * (1 - p.limp) * (front ? (1 - p.reach) * (1 - p.paw) : 1);
   if (loose > 0) {   // how far the foot will tip, so that it rolls over the toe instead of through the ground
     bone[2] = x - hipX; bone[3] = y - hipY; bones(l, !front && sat > 0.5 ? -1 : l.bend);
@@ -642,6 +678,24 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue): void {
     J.rz[l.foot] = -.8*p.flight*p.limp + roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
   }
 }
+/** A long metatarsus amplifies even a small change of roll into a lot of
+ * toe slip. Express the touchdown orientation in the rotating shank frame
+ * (transpose its rotation, multiply by the planted yaw, then extract YXZ). */
+function levelFeet(j: Joints, feet: Footing): void {
+  const m = j.m, legs = j.rig.legs;
+  for (let i = 0; i < legs.length; i++) {
+    const l = legs[i], f = l.foot, w = feet.planted[i];
+    if (f < 0 || w <= 0) continue;
+    const o = l.lower*12, cy = Math.cos(feet.yaw[i]), sy = Math.sin(feet.yaw[i]);
+    const x = -Math.asin(clamp(sy*m[o+1] + cy*m[o+9], -1, 1));
+    const y = Math.atan2(sy*m[o] + cy*m[o+8], sy*m[o+2] + cy*m[o+10]);
+    const z = Math.atan2(cy*m[o+1] - sy*m[o+9], m[o+5]);
+    j.rx[f] += w*wrap(x - j.rx[f]);
+    j.ry[f] += w*wrap(y - j.ry[f]);
+    j.rz[f] += w*wrap(z - j.rz[f]);
+    compose(j, f, f+1);
+  }
+}
 const wrap = (a: number) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 
 /** Reptile leg: thigh swings about the vertical, body height comes from how far it is spread. */
@@ -654,9 +708,9 @@ function sprawl(r: Rig, l: Leg, J: Joints, p: Pose, fx: number, fy: number, t: n
 }
 
 /** Model-space matrices from part `from` on, parents first. 0 does the body alone, which the legs need before they can be solved. */
-function compose(J: Joints, from: number): void {
+function compose(J: Joints, from: number, to = from ? J.rig.parts.length : 1): void {
   const P = J.rig.parts, m = J.m;
-  for (let i = from; i < (from ? P.length : 1); i++) {
+  for (let i = from; i < to; i++) {
     const q = P[i], cx = Math.cos(J.rx[i]), sx = Math.sin(J.rx[i]), cy = Math.cos(J.ry[i]), sy = Math.sin(J.ry[i]), cz = Math.cos(J.rz[i]), sz = Math.sin(J.rz[i]), g = J.grow[i], o = i * 12;
     const a0 = (cy * cz + sy * sx * sz) * g, a1 = (-cy * sz + sy * sx * cz) * g, a2 = sy * cx * g, b0 = cx * sz * g, b1 = cx * cz * g, b2 = -sx * g, c0 = (-sy * cz + cy * sx * sz) * g, c1 = (sy * sz + cy * sx * cz) * g, c2 = cy * cx * g;
     if (q.parent < 0) { m[o] = a0; m[o + 1] = a1; m[o + 2] = a2; m[o + 3] = q.at[0] + J.ox[i]; m[o + 4] = b0; m[o + 5] = b1; m[o + 6] = b2; m[o + 7] = q.at[1] + J.oy[i]; m[o + 8] = c0; m[o + 9] = c1; m[o + 10] = c2; m[o + 11] = q.at[2] + J.oz[i]; continue; }
