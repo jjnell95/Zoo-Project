@@ -4,6 +4,7 @@ import { TICKS_PER_MONTH, TICKS_PER_SEC } from './core/types.ts';
 import type { Game, NewGame, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
 import { calendar } from './sim/economy.ts';
+import { materials } from './render/load-surfaces.ts';
 import { createView } from './render/view.ts';
 import { createFront, type FrontStage } from './render/front.ts';
 import { createUi } from './ui/ui.ts';
@@ -117,7 +118,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
 }
 export { SCENARIOS };
 /** The loading screen has to be on the screen before the work starts that it is there for. */
-function open(c: HTMLCanvasElement, u: HTMLElement): void {
+async function open(c: HTMLCanvasElement, u: HTMLElement) {
+  await materials;
   try { (window as unknown as { menagerie: Game }).menagerie = boot(c, u); document.documentElement.dataset.ready = '1'; }
   catch (e) { const w = document.querySelector('#wait p'), why = e instanceof Error ? e.message : ''; if (w) w.textContent = /WebGL/.test(why) ? why : 'The zoo could not be opened in this browser. Reload the page to try again.'; document.documentElement.dataset.failed = '1'; console.error(e); }
 }

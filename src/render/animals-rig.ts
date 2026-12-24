@@ -273,7 +273,7 @@ export class Shape {
   /** A round eye with a light in it, a little larger than life, or it would be lost at the size a game is played at. */
   private bead(x: number, y: number, r0: number, color: string, at: (x: number, y: number) => number): this {
     const r = r0 * 1.22, c0 = dye(color), dark = c0[0] + c0[1] + c0[2] < 0.25, mid = at(x, y), disc = (u: number, v: number, k: number, lift: number, dome: number, n: number, c: string) => { const rim = Array.from({ length: n }, (_, i): V3 => { const a = (i / n) * Math.PI * 2, p = x + u * r + Math.cos(a) * k * r, q = y + v * r + Math.sin(a) * k * r * 0.86; return [p, q, (dome ? at(p, q) : mid) + lift * r]; }), m: V3 = [x + u * r, y + v * r, mid + (lift + dome) * r]; for (const s of [1, -1]) { const t: number[] = []; for (let i = 0; i < n; i++) { const a = rim[i], b = rim[(i + 1) % n]; s > 0 ? t.push(...a, ...b, ...m) : t.push(b[0], b[1], -b[2], a[0], a[1], -a[2], m[0], m[1], -m[2]); } if (dome) this.drawn.push([this.pos.n, this.pos.n + t.length]); this.lay(t, c, null, false); } };
-    disc(0, 0, 1, 0.07, 0.42, 8, color); if (dark) disc(0.22, 0.34, 0.27, 0.5, 0, 4, '#FFFFFF'); return this;
+    disc(0, 0, 1, 0.07, 0.38, 16, color); if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF'); return this;
   }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks. */
   gaze(x: number, y: number, r: number, color = '#1B1418'): this {

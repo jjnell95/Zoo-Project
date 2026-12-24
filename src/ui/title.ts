@@ -9,7 +9,7 @@ import type { Dialogs } from './dialogs.ts';
 import type { ScenarioDef, SpeciesId } from '../core/types.ts';
 import type { NewGame, SaveMeta } from '../core/game.ts';
 import { NAME, TAGLINE } from '../core/brand.ts';
-import { DIFFICULTY, FREE_MAPS, SCENARIOS, SPECIES, freeMap, type FreeMap } from '../content/index.ts';
+import { DIFFICULTY, FREE_MAPS, SCENARIOS, SPECIES, SPECIES_IDS, freeMap, type FreeMap } from '../content/index.ts';
 import { creativeZoo, blankPlot } from '../content/creative.ts';
 import { MAX_SIDE } from '../sim/world.ts';
 import { money, months } from './text.ts';
@@ -52,14 +52,14 @@ export class Title {
     const { app } = this, medals = app.game.medals(), done = SCENARIOS.filter(s => medals[s.id]).length;
     const plank = (ic: IconId, name: string, f: () => void, cls = '', sub = '') => h('button', { class: `plank ${cls}`, onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, h('b', null, name), sub && h('small', null, sub)));
     const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
-    const open = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, 'main creative', '128 species · Unlimited funds');
+    const open = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, 'main creative', `${SPECIES_IDS.length} species · Unlimited funds`);
     const label = () => this.live ? 'Show cover art' : 'Meet the animals';
     const caption = h('span', null, label());
     this.sceneButton = h('button', { class: 'visit-stage', onclick: () => {
       this.live = !this.live; app.game.front?.animate(this.live); caption.textContent = label(); app.sfx('click');
     } }, icon('paw'), caption);
     this.page.className = 'title-page home';
-    fill(this.page, h('h1', { class: 'sr' }, NAME), sign, h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open, plank('leaf', 'Freeform', () => this.freeform()), plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''), plank('ask', 'Tutorial', () => this.tutorial()), plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
+    fill(this.page, h('h1', { class: 'sr' }, NAME), sign, h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open, plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad)), plank('leaf', 'Freeform', () => this.freeform()), plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''), plank('ask', 'Tutorial', () => this.tutorial()), plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
     void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (!m || !again.isConnected) return; open.classList.remove('main'); fill(again, plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`)); this.page.classList.add('has-save'); }, () => { /* no storage: nothing to go back to */ });
   }
   private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }

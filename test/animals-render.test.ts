@@ -166,3 +166,34 @@ test('cats and wolves sit on their haunches, and nobody sinks into the ground as
     for (const style of [0, 0.4, 0.8]) { const q = cue('sleep', { style }); settle(r, q); animate(r, q); const y = lowest(r, /./) / r.spec.len; assert.ok(y > -0.05, `${s} asleep ${y.toFixed(3)} under`); }
   }
 });
+
+test('marine models move their own fins, arms and tentacles while drifting', () => {
+  const movement = (id: SpeciesId, part: string, field: 'sx'|'sy'|'rz'|'ry') => {
+    const rig = rigOf(id,true,false), i = rig.joints.at(part);
+    assert.ok(i >= 0, id+' '+part);
+    const values = Array.from({length:12}, (_,k) => {
+      const c = cue('swim',{mv:.65,phase:k/12});
+      settle(rig,c);
+      animate(rig,c);
+      return rig.joints[field][i];
+    });
+    return Math.max(...values)-Math.min(...values);
+  };
+  assert.ok(movement('moon_jelly','torso','sx')>.1);
+  assert.ok(movement('moon_jelly','torso','sy')>.3);
+  assert.ok(movement('thresher','tail5','ry')>.15);
+  assert.ok(movement('sperm_whale','tail3','rz')>.15);
+  assert.ok(movement('giant_squid','clubR','ry')>.25);
+  assert.ok(movement('lionfish','finL','rz')>.1);
+});
+
+test('a whole group of moon jellies shares one transparent bell draw', () => {
+  const r=renderer(), sim=zoo(Array.from({length:17},(_,i)=>animal(i+1,'moon_jelly',3+i,12,{act:'swim',z:1,pz:1})));
+  r.sync(sim,1,1,.016);
+  const transparent = (r.scene.children as THREE.InstancedMesh[]).filter(m=>(m.material as THREE.Material).transparent);
+  assert.equal(transparent.length,1);
+  assert.equal(transparent[0].count,17);
+  assert.equal((transparent[0].material as THREE.Material).depthWrite,false);
+  assert.equal(transparent[0].castShadow,false);
+  r.dispose();
+});

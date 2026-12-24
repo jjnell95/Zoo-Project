@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Kit, soften, type Place } from './kit.ts';
 import { lathe, placed, seeded, type Tones, type V3 } from './models-util.ts';
-import { leafBoard, leafCell, type LeafId } from './view-texture.ts';
+import { leafBoard, leafCell, LEAF_PIXELS, type LeafId } from './view-texture.ts';
 
 export type RGB = [number, number, number];
 const seen = new Map<string, RGB>(), tmp = new THREE.Color();
@@ -49,6 +49,37 @@ export class Plant extends Kit {
     const at = (i: number, side: number) => { const t = L[i] / L[n], p = pts[i], q = run(i), N: V3 = o.n ? unit(...o.n) : unit(p[0] * 0.8 + q[0] * 0.2, 0.75, p[2] * 0.8 + q[2] * 0.2); this.corner(p, N, o.tip ? blend(color, o.tip, t) : color, u0 + (side + 1) / 2 * s, v0 + (from + (to - from) * t) * s, -side * w(i), 1e-6, q); };
     for (let i = 0; i < n; i++) { at(i, -1); at(i, 1); at(i + 1, 1); at(i, -1); at(i + 1, 1); at(i + 1, -1); } this.runs.push(n); this.blooms.push(false); return this;
   }
+  /** A two-sided, veined blade. Keep a real ridge and curved silhouette
+   * for broad leaves that can be seen edge-on. s runs across (-1..1),
+   * t along the midrib. Store it as one complete run for distant views. */
+  bladeSurface(id: LeafId, rows: number, columns: number, at: (s: number, t: number) => V3, base: RGB, tip: RGB): this {
+    const [u0,v0,size] = leafCell(id), points: V3[][] = [];
+    for (let j = 0; j <= rows; j++) {
+      points.push(Array.from({length:columns+1}, (_,i) => at(i*2/columns-1,j/rows)));
+    }
+    const vertex = (i: number, j: number, face: number) => {
+      const l = points[j][Math.max(i-1,0)], r = points[j][Math.min(i+1,columns)];
+      const a = points[Math.max(j-1,0)][i], b = points[Math.min(j+1,rows)][i];
+      const x = r[0]-l[0], y = r[1]-l[1], z = r[2]-l[2];
+      const dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2];
+      const n = unit(y*dz-z*dy,z*dx-x*dz,x*dy-y*dx);
+      // Light transmits through a thin leaf even on the underside.
+      const N = unit(n[0]*face,.64+n[1]*face*.47,n[2]*face);
+      const c = shade(blend(base,tip,j/rows),1+.13*n[1]*face);
+      this.corner(points[j][i],N,c,u0+size*i/columns,v0+size*j/rows,0,0,[0,0,0]);
+    };
+    for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
+      for (const sign of [-1,1]) {
+        const a = sign < 0 ? i+1 : i, b = sign < 0 ? i : i+1;
+        vertex(a,j,sign); vertex(b,j,sign); vertex(b,j+1,sign);
+        vertex(a,j,sign); vertex(b,j+1,sign); vertex(a,j+1,sign);
+      }
+    }
+    this.runs.push(rows*columns*2);
+    this.blooms.push(true);
+    return this;
+  }
+
   /** Everything as one geometry, stretched to stand `height` tall and reach no further than `reach`. */
   grown(height: number, reach: number): THREE.BufferGeometry {
     const wood = this.empty ? null : super.build(), b = new THREE.Box3(); if (wood) b.copy(wood.boundingBox!); const P = this.pos, L = this.leafs, S = this.spine, m = P.length / 3;
@@ -80,10 +111,10 @@ export function crown(k: Kit, tones: Tones, lumps: number[][], seed: number, seg
     if (P) P.mark('hearts', () => P.dress(g, (_x, py) => blend(shade(dark, 0.8), shade(rgb(tones[1]), 0.72), (py - lo) / (hi - lo)), place)); else k.add(g, tones[2], place);
     if (!P) return; const q = o.size ?? Math.min(0.26, Math.max(0.09, R * 0.6)), m = Math.max(5, Math.round((o.dense ?? 1) * 6.2 * (R * R + h * h) / 2 / (q * q * 0.5 * flat))), under = o.under ?? -0.42;
     for (let j = 0; j < m; j++) {
-      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * 0.78, pz = z + dz * R * 0.84;
+      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy) * (0.915 + r() * 0.33 + 0.123 * Math.cos(5 * a + i)), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * (.69 + r() * .31), pz = z + dz * R * 0.84;
       if (lumps.some((l, w) => w !== i && ((px - l[0]) / l[3]) ** 2 + ((py - l[1]) / (l[4] ?? l[3] * 0.8)) ** 2 + ((pz - l[2]) / l[3]) ** 2 < 0.5)) continue;
-      const u = (py - lo) / (hi - lo), c = ramp(tones, 0.02 + u * 0.62 + dy * 0.2 + (r() - 0.5) * 0.42), v = 0.92 + r() * 0.16;
-      P.bunch(id, [px, py, pz], q * (0.86 + r() * 0.3), shade(c, v), [(px - cx) * 1.6 + dx * 0.35, (py - cy) * 1.5 + dy * 0.4 + 0.22, (pz - cz) * 1.6 + dz * 0.35], Math.floor(r() * 8), flat, flat < 1 ? (r() - 0.5) * 0.35 : r() * 1.57);
+      const u = (py - lo) / (hi - lo), c = ramp(tones, .035 + u * .67 + dy * .16 + (r() - .5) * .48), v = .74 + r() * .45;
+      P.bunch(id, [px, py, pz], q * (0.71 + r() * 0.55), shade(c, v), [(px - cx) * 1.6 + dx * 0.35, (py - cy) * 1.5 + dy * 0.4 + 0.22, (pz - cz) * 1.6 + dz * 0.35], Math.floor(r() * 8), flat, flat < 1 ? (r() - 0.5) * 0.35 : r() * 1.57);
     }
   });
 }
@@ -113,7 +144,7 @@ if (aLeaf.z != 0.0) {
 export const GLSL_LEAF_FRAG_PARS = /* glsl */`
 uniform sampler2D uLeaf; varying vec2 vLeaf;
 /** The picture at this dot. Small pictures of leaves lose their edges, so what is left of them is made to count for more. */
-vec4 leafAt(){ vec4 t = texture2D(uLeaf, vLeaf); vec2 q = vLeaf * 512.0, dx = dFdx(q), dy = dFdy(q); t.a *= 1.0 + 0.11 * max(0.0, log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))); t.a = clamp((t.a - 0.46) / max(fwidth(t.a), 0.04) + 0.5, 0.0, 1.0); return vec4(t.rgb / 0.7, t.a); }
+vec4 leafAt(){ vec4 t = texture2D(uLeaf, vLeaf); vec2 q = vLeaf * ${LEAF_PIXELS}.0, dx = dFdx(q), dy = dFdy(q); t.a *= 1.0 + 0.11 * max(0.0, log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))); t.a = clamp((t.a - 0.46) / max(fwidth(t.a), 0.04) + 0.5, 0.0, 1.0); return vec4(t.rgb / 0.7, t.a); }
 `;
 export const GLSL_LEAF_FRAG = /* glsl */`
 { vec4 leaf = leafAt(); if (leaf.a < 0.3) discard; diffuseColor.rgb *= leaf.rgb; diffuseColor.a *= leaf.a; }

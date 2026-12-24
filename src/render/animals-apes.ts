@@ -87,7 +87,7 @@ const chimpanzee: RigSpec = {
 /* ---- mandrill: the loudest face in the forest ---- */
 const OLIVE = '#7E6F4C', OLIVE_D = '#5A4E38', OLIVE_L = '#B3A27A', SCARLET = '#DB3426', SKY = '#5E97DC', SKY_L = '#93BFEE', SAFFRON = '#E5A93B';
 const mandrill: RigSpec = {
-  size: 0.22, len: 0.92, young: 0.34, female: 0.68,
+  size: 0.2, len: 0.92, young: 0.34, female: 0.68,
   plan: { walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.42, 0.4, 0.03], sit: 'upright', rear: 0.62, sleep: ['side', 'sternal'], headDown: -0.4, walkNeck: 0, runNeck: 0, neckMax: 1.5, tail: 'still', tailRun: 0.1, heave: 0.03, shy: 0.4, look: 1.1 },
   build(b) {
     const lord = b.v.male && !b.v.young, R = lord ? SCARLET : b.v.young ? '#6B4A44' : '#A85A50', B = lord ? SKY : b.v.young ? '#5C5560' : '#6F7F9E', BL = lord ? SKY_L : '#8391AB', tag = lord ? 'lord' : b.v.young ? 'kid' : 'dame', skin = shade(OLIVE_D, OLIVE, OLIVE_L, 30, 126);
@@ -137,4 +137,58 @@ const lemur: RigSpec = {
   },
 };
 
-export const APES: Partial<Record<SpeciesId, RigSpec>> = { gorilla, chimpanzee, orangutan, mandrill, lemur };
+function runner(lemur:boolean):RigSpec {
+  const rust=lemur?'#BE421B':'#B95729', shoulder=lemur?'#922C14':'#CE7140', pale=lemur?INK:'#EBE0C9';
+  return {
+    size:lemur?.25:.31,len:lemur?1:1.27,young:.33,female:lemur?.99:.76,
+    plan:{walk:'lateral',run:lemur?'bound':'gallop',eat:'hold',hand:[.348,.395,.037],sit:'upright',rear:.74,
+      sleep:['curl','side'],headDown:-.421,walkNeck:.03,runNeck:-.12,neckMax:1.38,tail:'sway',
+      tailRest:lemur?.28:.04,tailRun:.12,heave:.022,shy:.38,look:1.4,stride:lemur?1.04:1.33},
+    build(b) {
+      const h=lemur?.299:.418, y=h+.107;
+      b.part('torso',null,[0,h,0],s=>{
+        s.hull([[-.282,h+.077,h-.012,.044],[-.22,h+.123,h-.079,.094],[-.108,h+.131,h-.092,.107],
+          [.062,h+.101,h-.103,.092],[.204,h+.073,h-.088,.078],[.25,h+.038,h-.028,.034]],shade(shoulder,rust,pale,36,109));
+        if(lemur) for(const side of [-1,1]) for(let j=0;j<15;j++){
+          const x=-.206+j*.03;
+          s.lock([x,h+.043,.064*side],[x-.062,h-.085+.026*Math.sin(j*5),.118*side],.061,[0,0,side],rust,shoulder);
+        }
+      });
+      b.part('neck','torso',[.159,h+.019,0],s=>{
+        s.limb([[.107,h,.099,.087],[.212,h+.065,.085,.076],[.264,y,.061,.062]],
+          shade(lemur?CHALKY:shoulder,rust,pale));
+        if(lemur)s.stamp(blot(.184,0,.052,9,.17,.86,1.22),CHALKY,{from:'top'});
+      });
+      b.part('head','neck',[.244,y,0],s=>{
+        s.limb([[.177,y+.025,.043,.047],[.251,y+.019,.092,.086],[.31,y+.001,.078,.076],
+          [.351,y-.021,.041,.045],[lemur?.417:.383,y-.039,.021,.023]],(_,i)=>i>0?INK:rust,{seg:11});
+        for(const side of [-1,1]) for(let j=0;j<10;j++) {
+          const x=.278-.038*Math.sin(j*.33), v=y+.055-j*.011;
+          s.lock([x,v,.056*side],[x-.083,v-.035+.024*Math.cos(j*4.9),side*(.118+.012*Math.cos(j*5))],
+            .053,[.14,0,side],lemur?rust:CHALKY,lemur?shoulder:'#D7C1A3');
+        }
+        if(!lemur) {
+          s.stamp([[.239,y+.107],[.336,y+.083],[.361,y+.055],[.241,y+.064]],rust);
+          s.stamp([[.247,y-.025],[.37,y-.031],[.372,y-.049],[.264,y-.065]],CHALKY);
+        }
+        s.stud([lemur?.412:.378,y-.029,0],[1,.25,0],.018,.011,INK,{long:1.32});
+        facing(s,.331,y+.027,.04,.017,lemur?'#E69E20':'#AF7146');
+      });
+      b.pair('ear','head',[.238,y+.043,.067],s=>s.leaf([.238,y+.033,.066],[.213,y+.091,.093],.056,[.91,.28,.52],INK,rust,{cup:.013,broad:.67}),{chiral:true});
+      b.part('tail','torso',[-.235,h+.055,0],s=>{
+        if(lemur) s.limb([[-.213,.357,.042],[-.347,.383,.046],[-.462,.453,.044],[-.54,.57,.038]],INK);
+        else s.limb([[-.211,.471,.035],[-.357,.416,.033],[-.466,.305,.026],[-.572,.209,.024]],shade(rust,shoulder,pale));
+      });
+      b.part('tail2','tail',lemur?[-.54,.57,0]:[-.572,.209,0],s=>{
+        if(lemur)s.limb([[-.536,.553,.039],[-.561,.675,.046],[-.535,.798,.038],[-.459,.869,.019]],INK);
+        else s.limb([[-.567,.209,.024],[-.67,.168,.022],[-.814,.178,.017],[-.919,.19,.007]],bands(rust,shoulder,pale));
+      });
+      const low=bands(pale,pale,INK);
+      pawLeg(b,'front',{x:.158,y:h*.882,k:h*.522,z:.053,top:.064,arm:.036,bone:.022,paw:.024,toe:1.96,up:bands(rust,pale,pale),low});
+      pawLeg(b,'hind',{x:-.157,y:h+.011,k:h*.56,z:.063,top:.089,arm:.042,bone:.025,paw:.026,toe:2.32,flat:true,back:-.054,foot:-.041,up:bands(rust,rust,pale),low});
+      b.muzzle=[lemur?.419:.384,y-.049];
+    }
+  };
+}
+
+export const APES: Partial<Record<SpeciesId, RigSpec>> = { gorilla, chimpanzee, orangutan, mandrill, lemur, red_ruffed:runner(true), patas:runner(false) };

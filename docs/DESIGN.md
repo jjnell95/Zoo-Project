@@ -206,13 +206,15 @@ with animals that are badly housed. No two look alike: brick and lions, autumn a
 
 **Creative zoo.** `creativeZoo()` in `src/content/creative.ts` opens Suncrest Zoo in May on a tropical map. Six exhibits hold 39 animals from all three collections. Guests can see trained dolphins, ride a train and a wheel or explore the midway. The rest of the 96 × 96 site is available for expansion. Creative and Freeform zoos use the existing `sandbox` save format.
 
-**Atlas Gardens.** Load game offers a bonus park with 128 exhibits. The player can open a fresh copy each time. `tools/atlas.ts` builds the four districts with the regular habitat planner and writes a portable zoo code into `src/content/atlas-gardens.zoo.txt`. The field guide reads that same file to place the portraits on its map. The bonus park starts paused with all research and unlimited funds.
+**Zoo tours.** Two 128 × 128 parks cover every species. A tour starts a fresh, running zoo with all research and unlimited funds. Load game opens the same park paused. Atlas Gardens has 128 habitats in four districts. Lakeside Wildlife Park has 53 exhibits arranged around a lake, four feeding talks and a harbor seal show. The regular habitat planner and simulation build the parks in `tools/atlas.ts` and `tools/lakeside.ts`. The field guide reads the same portable saves from `src/content` to place the portraits on its maps.
+
+**Park guide.** Shift + M opens a north-up plan with a directory assembled from the current simulation. The search covers names, exhibits, services and attractions. It links to the inspectors and to the wildlife camera. The camera follows a resident in close-up, clears intervening scenery and restores the old framing on exit. The pencil and Name animal share the same rename command with the group form shown by Name on adoption. Names live in the zoo save and appear in searches, postcards and the Named list.
 
 **Portable saves.** Download zoo and Open zoo file use the same MM1 text as the copy and paste controls. The client reads the selected file locally, limits the size of the file and the decoded data, and validates the park before replacing the current one. The text format can be used to move saves between browsers.
 
 **Habitat planner.** In Adopt, the player chooses a species and switches to Build habitat. `habitatFor` uses a local deterministic seed to lay out a pond, patches of soil, shelter, toys, plants and rocks. The Box plan fits the full starter group and lets the player adjust the width. Natural leaves room for a family. Reserve adds room for mixed exhibits. Gentle hills on flat plots use only free corners away from the water and buildings. The whole plan rotates with R, and F changes the layout. Moving a plan keeps the same design. The planner picks a barrier that can hold the adults with 95% of its original strength. The preview and final command share the layout code. `planHabitat` checks ownership, neighboring fences, research, slopes and the available budget before applying one undoable construction edit. A tank can include a water filter on level, empty ground outside the glass. The planner leaves a path tile between it and the tank and uses an existing open filter if one is within 12 tiles. The next click adopts the animal. A group adoption places a pair or the species' minimum group on separate tiles together.
 
-**Landscaping.** Twelve path surfaces, 14 barrier types, 32 ground materials and 100 plant, rock and garden pieces are available. New terrain indices follow the original ones to preserve existing saves. The colors and textures can vary while `soilType` keeps the same ecological preferences. Mix uses a plant's habitat and water requirements to scatter compatible unlocked plants. The catalog can filter items by biome or use, search by common or scientific name and sort by price or name.
+**Landscaping.** Twelve path surfaces, 14 barrier types, 32 ground materials and 160 plant, rock and garden pieces are available. New terrain indices follow the original ones to preserve existing saves. The colors and textures can vary while `soilType` keeps the same ecological preferences. Mix uses a plant's habitat and water requirements to scatter compatible unlocked plants. The catalog can filter items by biome or use, search by common or scientific name and sort by price or name.
 
 **Relics** (`RELIC_IDS`, 21 props with `relic: true`) are what an older zoo left behind: empty cages, boarded-up stands, a faded sign, cracked pools and paving, crates, road barriers, rubble, old walls and gateposts; and what a place comes with: cherry trees, street trees, town houses,
 pier posts, tar pools, dig tents, marker flags, rock towers, a dinosaur skull. Clearing them is free and pays nothing, they count as scenery and cover while they stand, and they cannot be bought or put back. Several ids are older than what they now stand for (see ids.ts), so
@@ -265,11 +267,11 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Animals
 
-`src/content/species.ts` contains 100 species. The catalog groups them into 55 land, 21 marine and 24 prehistoric or recently extinct species. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
+`src/content/species.ts` contains 180 species. The catalog groups them into 100 land, 40 marine and 40 prehistoric or recently extinct species. Fossil expeditions visit 30 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
 
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
-  the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). About 3,000 triangles up close, 900 plain.
-  `Plan.skin` says hair, hide or wet, which the herd's shader (view-herd.ts) gives streaks, creases or shine. Kinds nobody has seen yet are drawn a few a frame.
+  the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). The close models keep toes, claws, eye details and whiskers.
+  `Plan.skin` says hair, hide or wet, which the herd's shader (view-herd.ts) gives streaks, creases or shine. `tools/patterns.mjs` and `tools/coats.mjs` generate the coat patterns and fine surface detail. The shader uses coordinates from the resting pose so the markings move with the skin.
 - **Size and ground.** `core/bodies.ts` holds the drawn length and, per species, how far the body reaches ahead, behind and to the side. The sim keeps that body inside fences (`keepIn`, absolute), eased off big rocks and shelters, and out of
   its neighbors (`keepOff`, half each). Starving animals mind neither. A test fails when a drawing and its measures part. An animal at rest looks where its body lies every fourth tick, or while it is being moved, and `tight` and `stem` in `land()` (animal-nav.ts) say at one look that there is nothing near to mind: this runs for every pair of neighbors, so keep it cheap. Step length is 1.35 times `speed`, to suit the drawn size.
 - **Faces.** Cats have a broad nose with a line under it, bears and dogs a black button, apes eyes that look straight ahead (`facing`). Below about 90 page pixels a tile animals are drawn a little larger (`fromAfar`). The first animal of an opening roars as the zoo opens.
@@ -281,20 +283,20 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 The following items can be bought without research, along with the plants, garden pieces and rocks outside the table. Scenarios can limit species further.
 
-zebra, ostrich, flamingo, kangaroo, gray_wolf, bison, gazelle, wildebeest, giraffe, camel, lion, brown_bear, red_fox, alpaca, snack_kiosk, soda_fountain, popcorn_cart, restroom, first_aid, picnic_table, bench, bin, lamp, drinking_fountain, flag_pole, lion_statue, playground, pretzel_cart, lemonade, gazebo, family_room, trail_sign, petting_farm, rock_falls, cotton_candy, keeper_station, vet_hospital, research_lab, compost, lean_to, rock_den, heated_house, salt_lick, scent_post, float_toy, concrete, gravel, asphalt, chain_link, split_rail, stockade, hedge, steel_mesh, stone_wall.
+zebra, ostrich, flamingo, kangaroo, gray_wolf, bison, gazelle, wildebeest, giraffe, camel, lion, brown_bear, red_fox, alpaca, red_deer, prairie_dog, emu, wild_horse, impala, wallaby, beaver, scarlet_ibis, snack_kiosk, soda_fountain, popcorn_cart, restroom, first_aid, picnic_table, bench, bin, lamp, drinking_fountain, flag_pole, lion_statue, playground, pretzel_cart, lemonade, gazebo, family_room, trail_sign, petting_farm, rock_falls, cotton_candy, taco_truck, smoothie, umbrella_cart, picnic_pavilion, washrooms, tea_garden, nursery, koi, flower_arch, keeper_station, vet_hospital, research_lab, compost, lean_to, rock_den, heated_house, salt_lick, scent_post, float_toy, concrete, gravel, asphalt, flagstones, endgrain, chain_link, split_rail, stockade, hedge, steel_mesh, stone_wall.
 
 The ids are older than some of the names (heavy_engineering is "Extra-strong fences"). Every node can be reached, everything for sale belongs to a node or to nobody, and an animal never comes before a fence that holds it (test/species.test.ts, test/zoo-classic.test.ts).
 
 | id | name | track | tier | needs | unlocks |
 |---|---|---|---|---|---|
-| grasslands | More savanna animals | husbandry | 1 |  | warthog, cheetah, pronghorn, white_rhino, gemsbok, hyena, meerkat, painted_dog, crowned_crane, fennec, aardvark |
-| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill, raccoon, tapir, cassowary |
-| big_cats | Big cats | husbandry | 1 |  | tiger, jaguar, leopard, black_panther |
+| grasslands | More savanna animals | husbandry | 1 |  | warthog, cheetah, pronghorn, white_rhino, gemsbok, hyena, meerkat, painted_dog, crowned_crane, fennec, aardvark, kudu, scimitar_oryx, grevy, saiga, maned_wolf, secretary_bird |
+| forest_floor | Forest animals | husbandry | 1 |  | capybara, peafowl, lemur, okapi, giant_anteater, red_panda, black_bear, mandrill, raccoon, tapir, cassowary, bongo, sun_bear, tasmanian_devil, koala, pygmy_hippo, spectacled_bear, wombat, river_otter, shoebill, macaw |
+| big_cats | Big cats | husbandry | 1 |  | tiger, jaguar, leopard, black_panther, cougar, clouded_leopard, caracal, serval, ocelot |
 | keeper_training | Staff training | husbandry | 1 |  | staff skill grows twice as fast |
-| giants | Elephants and hippos | husbandry | 2 | heavy_engineering | elephant, hippo |
-| primates | Gorillas and other apes | husbandry | 2 | forest_floor | gorilla, orangutan, chimpanzee, primate_house |
-| cold_country | Animals of the cold | husbandry | 2 | forest_floor | moose, snow_leopard, penguin, polar_bear, ibex, emperor_penguin |
-| reptile_house | Reptiles | husbandry | 2 | grasslands | crocodile, komodo_dragon, giant_tortoise, reptile_house |
+| giants | Elephants and hippos | husbandry | 2 | heavy_engineering | elephant, hippo, asian_elephant, indian_rhino, buffalo, black_rhino |
+| primates | Gorillas and other apes | husbandry | 2 | forest_floor | gorilla, orangutan, chimpanzee, red_ruffed, patas, primate_house |
+| cold_country | Animals of the cold | husbandry | 2 | forest_floor | moose, snow_leopard, penguin, polar_bear, ibex, emperor_penguin, lynx, caribou, musk_ox, yak, markhor, arctic_fox, puffin |
+| reptile_house | Reptiles | husbandry | 2 | grasslands | crocodile, komodo_dragon, giant_tortoise, alligator, gharial, marine_iguana, reptile_house |
 | preventive_medicine | Better medicine | husbandry | 2 | keeper_training | half as much illness |
 | studbooks | Animal families | husbandry | 3 | preventive_medicine | breeding +30%, release value +50% |
 | bamboo_programme | Giant pandas | husbandry | 3 | primates | giant_panda |
@@ -303,32 +305,33 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 | heavy_engineering | Extra-strong fences | design | 1 |  | electric, heavy_timber |
 | shelter_design | Better shelters | design | 1 |  | nest_platform, great_barn |
 | enrichment_1 | Toys | design | 1 |  | toy_ball, hide_box, puzzle_feeder, tire_swing |
-| blinds | Viewing huts and platforms | design | 2 | natural_barriers | viewing_blind, overlook_deck, tree_house |
+| blinds | Viewing huts and platforms | design | 2 | natural_barriers | viewing_blind, overlook_deck, tree_house, high_walk |
 | enrichment_2 | More toys and treats | design | 2 | enrichment_1 | ice_block, basking_lamp, mud_wallow, climbing_frame |
 | immersion | Natural exhibits | design | 3 | blinds, enrichment_2 | calm recovers 25% faster, plants inside exhibits count in full as scenery, not by a quarter |
-| menus | Better food | hospitality | 1 |  | ice_cream_cart, cafeteria, rainforest_cafe, pizza_stand, coffee |
-| souvenirs | Souvenirs | hospitality | 1 |  | gift_shop, balloon_cart, photo_booth, face_paint |
-| fine_paving | Nicer paths | hospitality | 1 |  | brick, cobblestone, boardwalk, terrazzo |
-| interpretation | Learning about animals | hospitality | 2 | souvenirs | insect_house, education_pavilion, info_booth, butterfly_dome |
-| amusements | Rides and decorations | hospitality | 2 | menus | aviary, carousel, sculpture, fountain, ferris_wheel, turtle_twirl, splash_pad, wildlife_express |
+| menus | Better food | hospitality | 1 |  | ice_cream_cart, cafeteria, rainforest_cafe, pizza_stand, coffee, noodle_house, fish_chips |
+| souvenirs | Souvenirs | hospitality | 1 |  | gift_shop, balloon_cart, photo_booth, face_paint, safari_hats |
+| fine_paving | Nicer paths | hospitality | 1 |  | brick, cobblestone, boardwalk, terrazzo, terracotta, seaglass, fossil_walk |
+| interpretation | Learning about animals | hospitality | 2 | souvenirs | insect_house, education_pavilion, info_booth, butterfly_dome, sponsor, bat_cave |
+| amusements | Rides and decorations | hospitality | 2 | menus | aviary, carousel, sculpture, fountain, ferris_wheel, turtle_twirl, splash_pad, wildlife_express, swan_lake, bee_flight |
 | members | Zoo membership | hospitality | 3 | interpretation, amusements | attendance +15% |
-| saltwater | Ocean animals | marine | 1 |  | sea_lion, sea_turtle, reef_shark, manatee, touch_pool, whale_fountain, lighthouse, filtration_plant, tank_glass, seagrass, sponge |
-| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, ribbon_seal, current_jet, kelp |
-| reef_craft | Coral reef | marine | 2 | saltwater | manta_ray, octopus, sunfish, sawfish, eagle_ray, reef_tunnel, staghorn_coral, brain_coral, sea_fan, plate_coral, anemone |
-| keeper_talks | Animal shows | marine | 2 | saltwater | show_stadium, amphitheater |
-| open_ocean | Dolphins and whales | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead, orca, great_white, whale_shark, narwhal, marlin, humpback |
-| fieldwork | Fossil digs | deeptime | 1 |  | fossil_pit, fossil_arch, fossil_store, paleo_lab, first dig sites |
-| paleobotany | Prehistoric plants | deeptime | 2 | fieldwork | cycad, monkey_puzzle, horsetail, ginkgo |
+| saltwater | Ocean animals | marine | 1 |  | sea_lion, sea_turtle, reef_shark, manatee, leatherback, dugong, lemon_shark, moon_jelly, touch_pool, whale_fountain, lighthouse, filtration_plant, tank_glass, seagrass, sponge, giant_clam, bladderwrack, sea_lettuce, mermaid_fan, barrel_sponge |
+| kelp_forest | Kelp forest | marine | 2 | saltwater | sea_otter, walrus, ribbon_seal, harbor_seal, leopard_seal, current_jet, kelp, ribbon_kelp |
+| reef_craft | Coral reef | marine | 2 | saltwater | manta_ray, octopus, sunfish, sawfish, eagle_ray, zebra_shark, bluespot, lionfish, nautilus, clownfish, blue_tang, reef_tunnel, staghorn_coral, brain_coral, sea_fan, plate_coral, anemone, black_coral, sea_whip, table_coral, organ_pipe, sun_coral, bubble_coral |
+| keeper_talks | Animal shows | marine | 2 | saltwater | show_stadium, amphitheater, encounter |
+| open_ocean | Dolphins and whales | marine | 3 | kelp_forest, reef_craft | dolphin, beluga, hammerhead, orca, great_white, whale_shark, narwhal, marlin, humpback, tiger_shark, pacific_dolphin, bluefin, vaquita, sperm_whale, thresher, giant_squid |
+| fieldwork | Fossil digs | deeptime | 1 |  | fossil_pit, fossil_arch, fossil_store, pan_mine, mammoth_statue, paleo_lab, first dig sites |
+| paleobotany | Prehistoric plants | deeptime | 2 | fieldwork | cycad, monkey_puzzle, horsetail, ginkgo, dawn_redwood, lycopod, seed_fern |
 | lost_worlds | Ice age animals | deeptime | 2 | fieldwork | mammoth, woolly_rhino, smilodon, megatherium, thylacine, dodo (also require complete fossils) |
-| mesozoic | Dinosaurs | deeptime | 3 | lost_worlds, heavy_engineering | triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor, styracosaurus, pachycephalosaurus, kentrosaurus, dilophosaurus, rampart (also require complete fossils) |
-| apex | The biggest dinosaurs | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, spinosaurus, brachiosaurus, elasmosaurus, carnotaurus, amargasaurus, mosasaurus, megalodon (also require complete fossils) |
+| mesozoic | Dinosaurs | deeptime | 3 | lost_worlds, heavy_engineering | triceratops, stegosaurus, parasaurolophus, ankylosaurus, velociraptor, styracosaurus, pachycephalosaurus, kentrosaurus, dilophosaurus, iguanodon, protoceratops, dimetrodon, utahraptor, corythosaurus, edmontonia, centrosaurus, plateosaurus, rampart (also require complete fossils) |
+| apex | The biggest dinosaurs | deeptime | 4 | mesozoic, saltwater | tyrannosaurus, diplodocus, spinosaurus, brachiosaurus, elasmosaurus, carnotaurus, amargasaurus, mosasaurus, megalodon, allosaurus, therizinosaurus, ichthyosaurus, giganotosaurus, baryonyx, argentinosaurus, liopleurodon, dunkleosteus (also require complete fossils) |
 
 ## How the world is drawn
 
-- **Leaves** (`view-texture.ts`, `models-foliage.ts`). The game paints two sets of pictures when it starts: a board of sixteen leaf clusters, fronds and tufts, and a stack of nine grounds, all from small strokes, no image files. A plant is a
+- **Leaves** (`view-texture.ts`, `models-foliage.ts`). The game draws a sheet of 36 leaf, flower and reef shapes at startup. `models-arboretum.ts`, `models-understory.ts` and `models-reef.ts` add the larger trees, ground plants and underwater forms. A plant is a
   `Plant` (a `Kit`): solid wood plus `bunch` (one picture at a point) and `frond` (a picture bent along a line). Both turn to face the eye in the vertex shader, the lamp's eye included, and carry the normals of the round crown they stand for.
   `crown` covers leaf masses with them round a dark heart. Colors are three tones, `ramp` goes from the shaded to the lit one. Plain copies for distance (`view-lite.ts`) leave out whole bunches and widen the rest.
   A material that may meet a leaf goes through `leafy`, and `sampled` gives it soft edges without letting the page shine through.
+- **Materials.** `view-surface.ts` samples a local sheet of 16 photographic textures for grasses, forest floors, sand, soil, snow, rock and bark. See [Habitat materials](../src/render/SURFACES.md) for credits and instructions to rebuild the sheet.
 - **Ground** (`view-ground.ts`). Every kind has a picture, a strength and two colors from `content/terrain.ts`. Where two meet, the one that stands taller shows through first, so edges are tufted. Banks of two levels or more turn to rock.
   Snow lies thinner inside exhibits, so the ground an animal needs can always be told.
 - **Plain copies keep their flowers.** `mark('heads', ...)` and blossom bunches stay in every copy, fewer and larger. Savanna is dry grass with green coming through and bits of red dirt, never an even yellow field. Zookeepers put dinner down on a tray
@@ -340,7 +343,7 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
 
 ## Title, menus and sound
 
-- **Title.** `src/ui/title.ts` and `title.css` place the sign, Creative zoo, Freeform, Scenarios, Tutorial, Load game and Options over an illustrated backdrop. The menu adds Continue when a zoo has been saved. On supported devices, Meet the animals opens the interactive stage drawn in `src/render/front.ts`.
+- **Title.** `src/ui/title.ts` and `title.css` place the sign, Creative zoo, Zoo tours, Freeform, Scenarios, Tutorial, Load game and Options over an illustrated backdrop. The menu adds Continue when a zoo has been saved. On supported devices, Meet the animals opens the interactive stage drawn in `src/render/front.ts`.
 - **Menu artwork.** The self-contained build embeds two original AI-generated covers for landscape and portrait screens. `tools/pictures.mjs` regenerates the scenario and map pictures with the engine. `tools/catalogue.mjs` uses the same model studio as the live portraits to build the seven WebP sheets and ID index in `src/ui/art`. Both tools use Playwright. The checked-in files are enough for a normal build.
 - **Postcards.** P, the Options menu and guest passports open `ui/postcard.ts`. A clean frame from the current camera is captured without the grid, overlays, bubbles or placement guides. The player can edit the caption and choose between a souvenir print and a plain photo. A guest's card includes up to four of their first earned stamps. JPEG generation and download are entirely local.
 

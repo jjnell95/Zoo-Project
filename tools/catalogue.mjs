@@ -7,12 +7,14 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const bundle = await build({
   stdin: { resolveDir: '.', loader: 'ts', contents: `
     import * as THREE from 'three';
+    import { materials } from './src/render/load-surfaces.ts';
     import { Studio, KNOWN } from './src/render/view-portrait.ts';
     const gl = new THREE.WebGLRenderer({alpha: true, antialias: true});
     gl.shadowMap.enabled = true;
     const studio = new Studio(gl);
     window.kinds = KNOWN;
     window.draw = async (kind, ids, n, px) => {
+      await materials;
       const atlas = document.createElement('canvas');
       atlas.width = n * px;
       atlas.height = Math.ceil(ids.length / n) * px;
@@ -27,7 +29,7 @@ const bundle = await build({
       return atlas.toDataURL('image/webp', 0.86);
     };
   ` },
-  bundle: true, write: false, format: 'iife',
+  bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl' },
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });

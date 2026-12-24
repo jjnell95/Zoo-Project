@@ -251,6 +251,12 @@ function waypoint(s: Sim, a: Animal, tx: number, ty: number, mask: number): bool
   return true;
 }
 
+/** An animal joining a performance still has to get round the corners
+ * of a tank. Use the same shortcuts as ordinary swimming. */
+export function showWaypoint(s: Sim, a: Animal, x: number, y: number) {
+  return waypoint(s, a, x, y, 0) ? { x: way.x, y: way.y } : null;
+}
+
 /* ------------------------------------------------------------------ one tick of movement */
 export interface Gait {
   mask: number; speed: number;          // tiles per tick

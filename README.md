@@ -16,12 +16,13 @@ npm run build
 | Start here | What you get |
 |---|---|
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
-| **Load game → Atlas Gardens** | A bonus park with 321 animals, all 128 species, a railway, shows, rides and landscaped walks. It starts paused. Press Space to play. A faster device helps with this park. |
+| **Zoo tours → Lakeside Wildlife Park** | Explore Kingfisher Island, watch 133 animals in 53 exhibits, catch a harbor seal show or follow one of four feeding talks. |
+| **Zoo tours → Atlas Gardens** | Visit 321 animals across 128 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The last page of the illustrated field guide shows Atlas Gardens. Select an animal on the map to jump to its habitat plan and care notes. To edit the bonus park, open `tools/atlas.ts`. To regenerate the park and rebuild the game, run `node tools/run.mjs tools/atlas.ts` and then `npm run build`.
+The tours cover all 180 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start either tour paused. Press **Space** to play. In the illustrated field guide, select an animal on either map to jump to its habitat plan and care notes.
 
 ## Build your first habitat
 
@@ -33,9 +34,17 @@ The last page of the illustrated field guide shows Atlas Gardens. Select an anim
 
 For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
+Choose from 100 land animals, 40 marine species and 40 prehistoric or recently extinct animals. The landscaping tools offer 32 ground materials, 14 barriers and 12 path surfaces. The 160 scenery pieces include 57 trees, 34 shrubs, 18 grasses and flowering plants, 29 aquatic pieces, 14 rocks and eight garden decorations.
+
+## Find and photograph an animal
+
+Open the **Park guide** below the minimap or press **Shift + M**. Search for a species, exhibit, individual name or attraction. Select a pin to visit it, or use the camera button to follow an animal. The **Named** tab keeps your picks together.
+
+Select a resident and choose **Close-up** to open the same wildlife camera. Use the left and right arrows to switch animals, **Q** and **E** to turn and the wheel or a pinch to zoom. The pencil lets you name an animal while you watch it. Pause with **Space** and press **P** to make a postcard. **Back to zoo** or **Escape** returns to your previous view.
+
 ## Give guests a day out
 
-There are 128 species across the three collections, 32 terrain choices, 100 plants, rocks and garden decorations, 14 barriers and 12 path surfaces. The 100 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+The 100 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
 
@@ -58,6 +67,7 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | Right-click or Escape | Put away a tool or close a panel |
 | Ctrl / Cmd + Z | Undo construction |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
+| Shift + M | Open the Park guide and find an animal or attraction |
 | V | Cut away trees and buildings in the way |
 | Alt + click | Sample a placed item |
 | Ctrl / Cmd + S | Save game |
@@ -75,13 +85,14 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
 | `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
+| `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Run `npm run build` after updating either park. |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
 
 The guide and portrait tools are optional. To regenerate either one locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.
 
-The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Animal models, plants, buildings, music and sounds are made in code. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
+The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Animal models, plants, buildings, music and sounds are made in code. See [Habitat materials](src/render/SURFACES.md) for the source of the ground, rock and bark textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
 
 ## About
 

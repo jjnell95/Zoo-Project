@@ -6,9 +6,9 @@ import type { LeafId } from './view-texture.ts';
 
 /** Upright pictures of grass standing round a middle, leaning out: the ones at the back tall, the ones in front short. */
 function tuft(k: Plant, id: LeafId, n: number, R: number, h: number, wide: number, tones: Tones, r: () => number, o: { lean?: number; tip?: string } = {}): void {
-  for (let i = 0; i < n; i++) { const a = i * 2.4 + r(), q = R * Math.sqrt((i + 0.3) / n), c = Math.cos(a), z = Math.sin(a), H = h * (0.82 + r() * 0.22) * (1 - 0.25 * q / (R + 0.01)), l = (o.lean ?? 0.35) * q, u = 0.15 + r() * 0.35, tip = o.tip ? rgb(o.tip) : ramp(tones, u + 0.5); k.frond(id, [[c * q, -0.01, z * q], [c * (q + l * 0.4), H * 0.55, z * (q + l * 0.4)], [c * (q + l), H, z * (q + l)]], wide * (0.85 + r() * 0.3), ramp(tones, u), { tip, n: [c * 0.4, 1, z * 0.4] }); }
+  for (let i = 0; i < n; i++) { const a = i * 2.4 + r(), q = R * Math.sqrt((i + 0.3) / n), c = Math.cos(a), z = Math.sin(a), H = h * (0.68 + r() * 0.46) * (1 - 0.31 * q / (R + 0.01)), l = (o.lean ?? 0.53) * q, u = 0.15 + r() * 0.35, tip = o.tip ? rgb(o.tip) : ramp(tones, u + 0.5); k.frond(id, [[c * q, -0.01, z * q], [c * (q + l * 0.4), H * 0.55, z * (q + l * 0.4)], [c * (q + l), H, z * (q + l)]], wide * (0.85 + r() * 0.3), ramp(tones, u), { tip, n: [c * 0.4, 1, z * 0.4] }); }
 }
-const elephantGrass: Grow = (k, v, s, r) => { const T = by<Tones>(s, ['#C6E468', '#8DB946', '#4B7A2E'], ['#C9DF66', '#93B446', '#4E7A30'], ['#DCC95E', '#A9A244', '#66702F'], ['#D9D08C', '#A8A45E', '#6D7440']); tuft(k, 'grass', [9, 8, 10][v], 0.15, 0.5, 0.17, T, r); tuft(k, 'plume', [5, 4, 5][v], 0.1, 0.58, 0.17, T, r, { tip: by(s, '#EAE7B0', '#F0E6AE', '#F3DCA0', '#EFE6C6') }); };
+const elephantGrass: Grow = (k, v, s, r) => { const T = by<Tones>(s, ['#C6E468', '#8DB946', '#4B7A2E'], ['#C9DF66', '#93B446', '#4E7A30'], ['#DCC95E', '#A9A244', '#66702F'], ['#D9D08C', '#A8A45E', '#6D7440']); tuft(k, 'grass', [9, 8, 10][v], 0.19, 0.49, 0.126, T, r); tuft(k, 'plume', [5, 4, 5][v], 0.114, 0.73, 0.093, T, r, { tip: by(s, '#EAE7B0', '#F0E6AE', '#F3DCA0', '#EFE6C6') }); };
 
 const thornScrub: Grow = (k, v, s, r) => {
   const n = [9, 8, 10][v], wood = [], thorns = [], pads: V3[][] = [];

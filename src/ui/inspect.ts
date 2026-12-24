@@ -68,7 +68,9 @@ export class Inspector {
     const { app, b } = this, sim = app.sim(), A = () => sim.d.byId.animal(id)!, a = A(); if (!a) return null; const sp = SPECIES[a.species], me: Ref = { type: 'animal', id }, home = () => sim.d.byId.exhibit(A().exhibit), feeder = sp.water === 'aquatic' ? 'aquarist' : 'keeper';
     const age = () => { const y = api.ageYears(sim, A()); return y < 1 ? `${plural(Math.max(1, Math.round(y * 12)), 'month')} old` : `${plural(Math.floor(y), 'year')} old`; };
     const head = this.head(app.portrait('species', a.species), () => A().name, () => `${sp.name}, ${A().sex === 'm' ? 'male' : 'female'}`, name => app.run({ type: 'rename', ref: me, name }));
-    head.querySelector('.in-name')!.append(btn('Name animal', () => app.nameAnimals([id]), { icon: 'pencil', cls: 'rename-pet' }));
+    head.querySelector('.in-name')!.append(h('div', { class:'pet-buttons' },
+      btn('Name animal', () => app.nameAnimals([id]), { icon:'pencil', cls:'rename-pet' }),
+      btn('Close-up', () => app.closeUp(id), { icon:'camera', cls:'rename-pet visit-animal', title:'Open the wildlife camera' })));
     /** Whose job the trouble is, when nobody in the zoo has that job. */
     const wanted = () => { const role = A().sick || A().escaped ? 'vet' : feeder; return sim.state.staff.some(s => s.role === role || (A().escaped && !A().sick && !sp.danger && s.role === 'keeper')) ? '' : role; };
     const trouble = () => A().escaped ? `${A().name} got out!${wanted() ? '' : ' Help is on the way.'}` : A().sick ? `${A().name} is sick: ${lower(A().sick!)}.${wanted() ? '' : ' A veterinarian will come.'}` : `${A().name} is very hungry!`;

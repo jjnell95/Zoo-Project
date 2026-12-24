@@ -184,6 +184,7 @@ export interface PatchOpts {
   uniforms?: Record<string, THREE.IUniform>;
   vertexPars?: string; vertexBegin?: string;          // vertexBegin runs after begin_vertex and may move `transformed`
   fragmentPars?: string; color?: string; light?: string; // color runs after color_fragment (diffuseColor), light after the lights (reflectedLight, uses `key`)
+  vertexNormal?: string;                              // runs on objectNormal before transformation to view space
   normal?: string;                                    // may replace `normal`
   key: string;
   indoors?: boolean;                                  // no drifting cloud shade: for blocks shown in the interface
@@ -193,6 +194,7 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shade.u, o.uniforms ?? {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${o.vertexPars ?? ''}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vertexNormal ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertexBegin ?? ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${WORLD_V}`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${o.fragmentPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color ?? ''}`)

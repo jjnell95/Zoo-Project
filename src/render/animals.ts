@@ -28,6 +28,7 @@ import { hash2 } from '../core/rng.ts';
 import { BUILDINGS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { ageYears } from '../sim/animals.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { transferFor, portraitPaint, projectPattern } from './view-pattern.ts';
 import { modelMaterial } from './kit.ts';
 import type { Blobs } from './view-blobs.ts';
 import type { Culler } from './view-batch.ts';
@@ -43,14 +44,27 @@ const specOf = (s: SpeciesId): RigSpec => RIGS[s] ?? (SPECIES[s]?.group === 'mar
 export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   let e = entries.get(s); if (!e) entries.set(s, e = { spec: specOf(s), geometry: new Map(), rigs: [] });
   const k = (male ? 1 : 0) + (young ? 2 : 0);
-  const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len; for (const g of rig.geo) { g.userData.scale = scale; g.userData.coat = COAT[rig.plan.skin]; } return rig;
+  const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len; rig.geo.forEach((g, i) => {
+    g.userData.scale = scale;
+    g.userData.coat = rig.plan.skin === 'hide' && rig.parts[i].name.startsWith('trunk') ? 188 : coatOf(s, rig.plan.skin);
+    const part = rig.parts[i];
+    g.userData.pattern = transferFor(s, part.name, part.at);
+  });
+  return rig;
 }
 /** Has this drawing been made already? */
 const drawnYet = (s: SpeciesId, male: boolean, young: boolean): boolean => !!entries.get(s)?.rigs[(male ? 1 : 0) + (young ? 2 : 0)];
 /** Milliseconds a frame may spend on drawing kinds of animal nobody has seen yet. The rest come a frame or two later, so that opening a zoo does not hang. */
 const PATIENCE = 14;
 /** What the herd's shader makes of a skin (view-herd.ts). */
-const COAT = { hair: 255, hide: 168, wet: 84 } as const;
+const COAT = { hair: 255, hide: 168, scales: 122, wet: 84 } as const;
+function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
+  if (s === 'marine_iguana') return 111;
+  if (s === 'musk_ox' || s === 'yak' || s === 'mammoth') return 235;
+  if (s === 'hippo' || s === 'pygmy_hippo') return 154;
+  if (skin === 'hide' && (SPECIES[s].group === 'prehistoric' || ['crocodile','komodo_dragon','giant_tortoise','alligator','gharial','marine_iguana'].includes(s))) return COAT.scales;
+  return COAT[skin];
+}
 /** Body length in tiles as drawn. The sim keeps to the same measure (core/bodies.ts). */
 export function drawnLength(s: SpeciesId): number {
   return drawnSize(SPECIES[s]?.size ?? specOf(s).size);
@@ -68,7 +82,7 @@ class Batch {
   private make(): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(this.geo, this.mat, this.cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-    m.frustumCulled = false; m.castShadow = true; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
+    m.frustumCulled = false; m.castShadow = !this.mat.transparent; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
     this.matrix = m.instanceMatrix.array as Float32Array; this.color = m.instanceColor.array as Float32Array;
     this.scene.add(m); return m;
   }
@@ -87,6 +101,7 @@ class Batch {
 /** Everything remembered about one animal between frames. */
 interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
+  feet?: Float32Array;
   x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
   size: number; tone: [number, number, number]; apart: number;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
 }
@@ -125,6 +140,12 @@ const newCue = (seed: number, male: boolean): Cue => ({ act: 'idle', t: 0, dt: I
 
 export class AnimalRenderer {
   private mat = modelMaterial();
+  // A single transparent instance batch for jelly bells. The oral arms and
+  // radial canals use the opaque herd pass and show through the bell.
+  private readonly bell = new THREE.MeshLambertMaterial({
+    vertexColors:true, transparent:true, opacity:.45, depthWrite:false, emissive:0x25314e,
+  });
+  private readonly portraitMat = portraitPaint(modelMaterial());
   private batches = new Map<string, Batch>();
   private actors = new Map<number, Actor>(); 
   /** Who is on in the stadium just now. The view keeps it. */
@@ -168,10 +189,25 @@ export class AnimalRenderer {
       const J = animate(k.rig, c);
       setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
-      const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, tr = k.tone[0] * (1 + 0.75 * lit) * k.apart, tg = k.tone[1] * (1 + 0.32 * lit) * k.apart, tb = k.tone[2] * (1 + 0.28 * lit) * k.apart;      // tank water takes the red out of everything: put some back
+      // Warm colours vanish first with depth. Keep the markings clear at eye level.
+      const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
+      const tr = k.tone[0] * (1 + (.98 - .67*depth) * lit) * k.apart;
+      const tg = k.tone[1] * (1 + (.42 - .21*depth) * lit) * k.apart;
+      const tb = k.tone[2] * (1 + .23 * lit) * k.apart;
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
+      }
+      if (dots > 90 && k.rig.legs.length) {
+        // Save the sole positions while these joint matrices still belong
+        // to this animal. Its neighbour can borrow the rig on the next pass.
+        const feet = k.feet ??= new Float32Array(k.rig.legs.length * 3);
+        let next = 0;
+        for (const leg of k.rig.legs) {
+          const i = leg.foot >= 0 ? leg.foot : leg.lower, b = k.batches[i], M = b.matrix, offset = (b.n - 1) * 16;
+          const base = k.rig.parts[i].at, x = leg.sole[0] - base[0], y = leg.sole[1] - base[1], z = leg.sole[2] - base[2];
+          for (let j = offset; j < offset+3; j++) feet[next++] = M[j]*x + M[j+4]*y + M[j+8]*z + M[j+12];
+        }
       }
     }
     for (const id of this.actors.keys()) if (this.actors.get(id)!.seen !== this.frame) this.actors.delete(id);
@@ -183,7 +219,17 @@ export class AnimalRenderer {
     for (const k of this.actors.values()) {
       const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const here = groundLight(w, k.x, k.z), alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
-      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, dark * (1 + 1.1 * alike) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
+      const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
+      if (k.feet && this.dots > 90) {
+        let next = 0;
+        for (const leg of k.rig.legs) {
+          const x = k.feet[next++], y = k.feet[next++], z = k.feet[next++], floor = groundY(w,x,z);
+          const r = Math.max(.029,(leg.toe + leg.heel)*k.scale*.99);
+          const contact = Math.min(1, 1 - (y - floor)/(r * 1.24));
+          if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.33:.51)*contact, k.slope, k.bank);
+        }
+      }
+      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */
@@ -193,7 +239,15 @@ export class AnimalRenderer {
     return { a, rig, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
   }
   private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
-    return rig.keys.map((k, i) => { const id = s + '|' + k; let b = this.batches.get(id); if (!b) this.batches.set(id, b = new Batch(this.scene, rig.geo[i], this.mat)); return b; });
+    return rig.keys.map((k,i)=>{
+      const id = s + '|' + k;
+      let b = this.batches.get(id);
+      if (!b) {
+        const material = s === 'moon_jelly' && i === 0 ? this.bell : this.mat;
+        this.batches.set(id,b = new Batch(this.scene,rig.geo[i],material));
+      }
+      return b;
+    });
   }
 
   /** Place, pace and mood for this frame. */
@@ -250,6 +304,17 @@ export class AnimalRenderer {
   /** Where an animal is drawn when that is not where it is: the stars of a show, in the stadium. */
   away(id: number): { x: number; y: number; z: number } | null { const k = this.cast.has(id) ? this.actors.get(id) : undefined; return k ? { x: k.x, y: k.floor, z: k.z } : null; }
   /** The top of an animal's head as it is drawn now, for whatever is shown over it. Null when it is out of the picture. */
+  /** Frame the whole animal, even before it has entered the old camera's
+   * culling volume. A calf needs less room than its parents. */
+  framing(sim: Sim, a: Animal) {
+    const grown = Math.min(1,Math.max(0,this.age(sim, a) / (SPECIES[a.species].maturity || 1)));
+    const r = rigOf(a.species, a.sex === 'm', grown < .6);
+    const s = drawnLength(a.species)/r.spec.len * build(r.spec, grown, a.sex === 'm');
+    const b = r.box, half = (b.max.x + b.min.x) * s * .33;
+    const rise = r.plan.swimmer ? 0 : b.max.y*s*(a.act === 'sleep' && r.plan.sleep[0] !== 'stand' ? .31 : .51);
+    return { dx: Math.cos(a.heading)*half, dz: Math.sin(a.heading)*half, rise,
+      length: (b.max.x-b.min.x)*s, height: (b.max.y-b.min.y)*s };
+  }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null; const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }
   /** Nearest animal along a ray in world space. Generous with small animals. */
   pick(ray: THREE.Ray): { id: number; distance: number } | null {
@@ -274,15 +339,17 @@ export class AnimalRenderer {
       if (rig.plan.walk !== 'hop' && rig.legs.length) { c.mv = 0.5; c.phase = 0.2; c.speed = rig.legH * 0.8; } rig.spec.sitter?.(c);
       const J = animate(rig, c), scale = (drawnLength(s) / rig.spec.len) * build(rig.spec, c.grown, c.male), parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4();
       setRoot(0, 0, 0, 0, 0, 0, scale);
-      rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); parts.push(q.clone().applyMatrix4(m)); } });
+      rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
+        part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
+        parts.push(part.applyMatrix4(m)); } });
       this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
       if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer
       g.computeBoundingBox(); g.computeBoundingSphere();
     }
-    const o = new THREE.Group(), mesh = new THREE.Mesh(g, this.mat); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
+    const o = new THREE.Group(), mesh = new THREE.Mesh(g, this.portraitMat); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
   }
   dispose(): void {
     for (const b of this.batches.values()) b.drop(); for (const g of this.stills.values()) g.dispose();
-    this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose();
+    this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

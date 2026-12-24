@@ -8,7 +8,8 @@ import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { shadowOnly } from './view-light.ts';
-import { SOIL, SOIL_SPAN, soilStack } from './view-texture.ts';
+import { GLSL_SURFACE, details } from './view-surface.ts';
+import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
 import { APRON, CHUNK, PATH_RISE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
@@ -76,6 +77,22 @@ const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> =
   silt: ['mud', 1, 0.8, 0.74],
   shell_bed: ['shingle', 1, 0.72, 0.88],
 };
+// Layer in SURFACES.md, physical span in tiles, contrast and how much of
+// the painted material to retain. Match the paints by name across saves.
+const natural: Record<TerrainId, [number, number, number, number]> = {
+  lawn: [0, 2.9, .31, .19], savanna: [1, 1.92, .32, .13], prairie: [0, 2.2, .36, .2],
+  jungle: [3, 2.65, .39, .14], woodland: [4, 2.35, .41, .15], taiga: [5, 2.6, .39, .28],
+  sand: [6, 2.75, .23, .42], redearth: [7, 2.7, .38, .14], scree: [8, 3.2, .52, .12],
+  snow: [9, 5.4, .17, .22], mud: [10, 2.2, .46, .22], reef: [11, 1.8, .34, .39],
+  fresh: [6, 2.5, .18, .52], salt: [11, 2.7, .2, .43], meadow: [2, 2.1, .43, .21],
+  moss: [0, 1.9, .37, .16], clay: [7, 2.25, .28, .33], dunes: [6, 2.2, .24, .37],
+  shale: [13, 2.8, .44, .28], glacier: [9, 3.4, .19, .38], peat: [5, 2.1, .38, .3],
+  lagoon: [11, 1.85, .34, .42], straw: [1, 3.5, .46, .47], fescue: [2, 3.1, .43, .24],
+  leaves: [4, 3.14, .46, .26], needlebed: [5, 3.4, .38, .4], bamboo_mat: [1, 2, .4, .45],
+  saltpan: [13, 4.3, .19, .38], black_sand: [6, 1.6, .42, .43], limestone: [8, 2.7, .32, .37],
+  silt: [10, 1.9, .39, .26], shell_bed: [11, 2.4, .41, .36],
+};
+const materials = TERRAIN_IDS.map(id => 'vec4(' + natural[id].map(n => n.toFixed(3)).join(',') + ')').join(',');
 const skins = TERRAIN_IDS.map(id => {
   const [texture, strength, drift, scale] = surfaces[id];
   return 'vec4(' + [SOIL[texture], strength, drift, scale].map(x => x.toFixed(3)).join(',') + ')';
@@ -90,6 +107,8 @@ float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
 bool isWater(int id){ return id == 12 || id == 13; }
 uniform highp sampler2DArray uSoil;
+${GLSL_SURFACE}
+const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
 const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
 /** One look at the stack, and in patches another one, turned and larger, so that no picture is seen to repeat. */
@@ -97,7 +116,25 @@ vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, l
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
 vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
   if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(vec3(0.80, 0.66, 0.40), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
-  vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); high = s.b;
+  vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.);
+  if (uNatural > 0.) {
+    // Two orientations break up tiling. Coarse color changes survive
+    // zooming out, while a close view resolves individual blades and grit.
+    vec2 uv = p / mat.y + (mid.rb - 0.5) * 0.05;
+    float blend = smoothstep(0.4, 0.64, lo.w * 0.6 + mid.y * 0.4);
+    vec3 sampleA = texture(uSurface, vec3(uv, mat.x)).rgb;
+    vec3 sampleB = texture(uSurface, vec3(mat2(-0.48, 0.89, -0.89, -0.48) * uv * 0.79 + 0.345, mat.x)).rgb;
+    vec3 grain = mix(sampleA, sampleB, blend);
+    float variation = reliefOf(grain, int(mat.x)) * (1.0 + 0.85 * blend * (1.0 - blend));
+    float highLight = max(0.13, 1.0 + variation * mat.z);
+    s.r = mix(0.5 + (highLight - 1.0) * 0.5 / k.y, s.r, mat.w);
+    s.g = mix(0.5 + variation * 0.125, s.g, mat.w);
+    s.b = mix(0.5 + variation * 0.17, s.b, mat.w);
+    float lum = dot(grain, vec3(0.25, 0.6, 0.15));
+    tint = mix(vec3(1.0), clamp(grain / max(0.045,lum), 0.55, 1.65), 0.63);
+    if (id == 3 || id == 4) s.a *= 0.35;
+  }
+  high = s.b;
   float drift = smoothstep(0.24, 0.76, lo.x * 0.68 + lo.y * 0.32); vec3 a = uTerA[id], b = uTerB[id], g = mix(a, b, clamp(s.g * 0.8 + (drift - 0.45) * k.z, 0.0, 1.0)) * max(0.12, 1.0 + (s.r * 2.0 - 1.0) * k.y);
   if (id == 0) { float kept = smoothstep(0.1, 0.8, c.mown); g = mix(g, g * vec3(1.32, 1.08, 0.72), (1.0 - 0.75 * kept) * 0.7 * smoothstep(0.55, 0.78, lo.w * 0.7 + mid.x * 0.3)); g *= 0.95 + 0.12 * smoothstep(0.35, 0.65, mid.z * 0.4 + lo.y * 0.6); }
   // Savanna is not a hayfield: green comes up through the dry grass in patches, and here and there the red ground shows.
@@ -124,6 +161,22 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
   else if (id == 29) g = mix(g,vec3(0.16,0.22,0.072), smoothstep(0.51,0.83,lo.y) * (1.0-s.b) * 0.45);
   else if (id == 30) g = mix(g, vec3(0.095,0.155,0.17) + s.r * 0.24, s.a * 0.74);
   else if (id == 31) g = mix(g, vec3(1.0,0.89,0.73) * (s.r + 0.43), s.a * 0.83);
+  if (uNatural > 0.) {
+    // Keep the soil readable beneath animals, especially on sunlit grass.
+    vec3 nature = g * tint;
+    float lum = dot(nature,vec3(0.23,0.68,0.09));
+    vec3 surface = mix(nature, vec3(lum), 0.11);
+    if (id == 1 || id == 2 || id == 23) {
+      float tuft = smoothstep(0.32,0.78,mid.g * 0.64 + lo.y * 0.36);
+      surface *= mix(vec3(.68, .71, .48), vec3(.96, .87, .82), tuft);
+      surface = mix(surface, lum * vec3(.61,.67,.25), smoothstep(.63,.82,mid.x) * .65);
+    }
+    if (id == 3 || id == 4 || id == 5) {
+      surface *= vec3(.76,.72,.66);
+      surface = mix(surface, lum * vec3(.43,.66,.2), smoothstep(.32,.72,mid.z*.52+lo.x*.48)*.85);
+    }
+    g = surface;
+  }
   return g;
 }
 /** A bank too steep for grass: beds of stone, the color of whatever lies on top. */
@@ -287,15 +340,23 @@ ${KIND} varying vec3 vWorld; varying vec3 vLie; flat varying ivec2 vKind; varyin
 void main(){ vLie = normal; vKind = KIND; vTone = TONE; vAux = aMat.w / 255.0; vWorld = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }
 `;
 // Tufts and stones stand up from the ground and the wind moves them, so their colour comes with them. Everything else reads the sheet.
+const sprayCell = (id: 'plume' | 'grass') => 'vec3(' + leafCell(id).join(',') + ')';
 const VERT_PARS = /* glsl */`
 ${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}${KIND}
-uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn;
+uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn; varying vec2 vSpray;
 `;
 const VERT = /* glsl */`
-vOwn = vec4(0.0);
+vOwn = vec4(0.0); vSpray = vec2(0.);
 if (KIND.x == 1 || KIND.x == 4) {
   bool blade = KIND.x == 1; vec3 c = (blade ? mix(uTerA[KIND.y], uTerB[KIND.y], 0.5) : uTerB[KIND.y]) * TONE; vec2 p = position.xz;
-  if (blade) { float ph = p.x * 1.7 + p.y * 2.3, bend = aMat.w / 255.0 * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45); }
+  if (blade) {
+    int tag = int(aMat.w + .5);
+    vec3 cell = tag<4 ? ${sprayCell('grass')} : ${sprayCell('plume')};
+    vec2 corner = vec2(float(tag & 1),float((tag >> 1) & 1));
+    vSpray = cell.xy + cell.z * corner;
+    c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
+    if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.113,.236,.048)*TONE,.77);
+    float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45); }
   bool mine = (int(texelFetch(uTiles, ivec2(clamp(floor(p + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0; if (!mine) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);
   if (uOverOn > 0.0 && mine) { c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 0.75 + 0.16), 0.6 * uOverOn); vec4 o = textureLod(uOver, p / uSize, 0.0); c = mix(c, o.rgb, o.a * uOverOn); }
   vOwn = vec4(c, 1.0); if (blade) vNormal = normalMatrix * vec3(0.0, 1.0, 0.0);
@@ -305,16 +366,29 @@ const LIGHT_PARS = /* glsl */`
 #ifdef SEA
 ${GLSL_RIPPLES}
 #endif
-${GLSL_SHEET} varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
+${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
 float caustic(vec2 p){
-  float a = nz0(p * 1.5 + vec2(uTime * 0.16, uTime * 0.05)).x, b = nz0(p * 1.5 + vec2(7.0 - uTime * 0.12, uTime * 0.09)).y;
-  return 1.0 - smoothstep(0.02, 0.16, abs(a - b));
+  // Bright filaments where two wave fronts meet. Fade before they alias.
+  vec3 w = nz0(p * 1.2 + vec2(uTime * .08,uTime * .04)).xyz - .5;
+  vec3 q = nz0(3.1*p + w.xy*.68 - vec2(.09,-.08)*uTime).xyz + w.yzx*.35;
+  float d = min(q.x,min(q.y,q.z));
+  float f = min(max(q.x,q.y),min(max(q.x,q.z),max(q.y,q.z))) - d;
+  float flash = 1. - smoothstep(.0,.056, f);
+  return (.33 + .52 * flash + .48*w.z + .20*w.y) * (1. - smoothstep(.025,.095,fwidth(p.x)));
 }
 #endif
 `;
 const LIT = /* glsl */`
 vec4 paint = vOwn.a > 0.5 ? vec4(vOwn.rgb, 0.0) : sheetAt();
+if (vSpray.x > 0.) {
+  vec4 tuft = texture2D(uSprays,vSpray);
+  if (tuft.a < .45) discard;
+  float height = fract(vSpray.y * ${LEAF_GRID}.0);
+  paint.rgb *= tuft.rgb * 1.51;
+  // Let the bottom few centimetres disappear into the surrounding turf.
+  paint.rgb = mix(sheetAt().rgb * .65, paint.rgb, smoothstep(.0,.32,height));
+}
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
 #endif
@@ -359,11 +433,11 @@ export class Ground {
     this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter, A); this.u.uPad.value = A; this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
     this.u.uField.value = shade.field;
     this.material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), shade, {
-      key: 'ground', uniforms: { ...this.u, ...this.sheet.u }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
+      key: 'ground', uniforms: { ...this.u, ...this.sheet.u, uSprays:{ value: leafBoard() } }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
       normal: 'if (normal.z < 0.0) normal = -normal;',             // a face that is seen faces the eye, blades of grass from behind included
-      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= 0.86 + 0.75 * caustic(vWorld.xz);\n#endif',
+      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.50,.63,.75) + .63 * caustic(vWorld.xz);\n#endif',
     });
-    this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u, uSoil: { value: soilStack() } }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
+    this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u, ...details, uSoil: { value: soilStack() } }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
     this.plain = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'plain', indoors: true });
     this.baseY = levelY(Math.min(commonLevel(w), minLevel(w.heights) + 1)) - 0.62;
     for (let i = 0; i < this.cw * this.ch; i++) { this.chunks.push(null); this.dirty.add(i); }

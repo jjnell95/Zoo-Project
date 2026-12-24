@@ -135,11 +135,11 @@ export class Tris {
   }
 }
 
-// Sparse detail by terrain: [per tile, blades, height, spread]. chips = stones, cones, shells.
+// Sparse detail by terrain: [per tile, density, height, spread]. chips = stones, cones, shells.
 const TUFT: Partial<Record<string, [number, number, number, number]>> = {
   straw: [1.45, 6, 0.26, 0.12], fescue: [1.62, 7, 0.28, 0.12], bamboo_mat: [0.36, 4, 0.12, 0.08],
-  leaves: [0.25, 3, 0.1, 0.06], meadow: [0.38, 4, 0.11, 0.07], silt: [0.32, 4, 0.18, 0.07],
-  lawn: [0.22, 3, 0.085, 0.05], savanna: [0.9, 5, 0.2, 0.09], prairie: [1.0, 5, 0.19, 0.09], jungle: [0.8, 4, 0.14, 0.12], woodland: [0.3, 3, 0.1, 0.06], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
+  leaves: [0.25, 3, 0.1, 0.06], meadow: [0.83, 4, 0.15, 0.11], silt: [0.32, 4, 0.18, 0.07],
+  lawn: [0.22, 3, 0.085, 0.05], savanna: [1.66, 5, 0.218, 0.143], prairie: [1.52, 5, 0.223, 0.14], jungle: [1.25, 4, 0.177, 0.155], woodland: [.68, 4, .136, .11], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
 };
 const CHIPS: Partial<Record<string, [number, number]>> = { limestone: [0.91, 0.068], needlebed: [0.4, 0.04], shell_bed: [0.9, 0.045], black_sand: [0.3, 0.058], shale: [0.68, 0.056], woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
 
@@ -205,10 +205,23 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
     };
     if (tuft) for (let k = 0, c = Math.floor(tuft[0] + hash2(x, y, 20)); k < c; k++) {
       const p = place(30 + k * 7); if (!p) continue;
-      const size = 0.7 + hash2(x, y, 31 + k * 7) * 0.7, tone = 104 + Math.floor(hash2(x, y, 33 + k * 7) * 26), wide = id === 3 ? 0.035 : 0.016;
-      for (let b = 0; b < tuft[1]; b++) {
-        const a = (b / tuft[1]) * 6.283 + hash2(x + b, y, 40 + k) * 1.5, H = tuft[2] * size * (0.7 + hash2(x, y + b, 41 + k) * 0.5), L = tuft[3] * size, dx = Math.cos(a), dz = Math.sin(a);
-        out.tri(p[0] - dz * wide, p[1] - 0.01, p[2] + dx * wide, p[0] + dz * wide, p[1] - 0.01, p[2] - dx * wide, p[0] + dx * L, p[1] + H, p[2] + dz * L, MODE.blade, id, tone, tone, Math.min(255, tone + 34), 0, 0, 255);
+      // A pair of small intersecting sprays, rooted in the surface. The
+      // fourth byte stores one of four corners, plus a leaf type. All blades
+      // in a clump bend together and use the same wind as the canopy.
+      const size = .37 + hash2(x, y, 32 + k*7) * .76;
+      const tone = 87 + Math.floor(hash2(x, y, 33+k*7) * 51);
+      const angle = hash2(x, y, 34+k*7) * 3.142;
+      const kinds = tuft[1] >= 4 ? 2 : 1;
+      const [px,py,pz] = p;
+      for (let b=0; b<kinds; b++) {
+        const a = angle + b*1.54, span = tuft[3]*size*(.87 + .35*hash2(y,b+x,41+k));
+        const dx = Math.cos(a)*span, dz = Math.sin(a)*span;
+        const tip = py + tuft[2]*size*(.64 + hash2(y,x+b,45+k)*.48);
+        const left = px - dx, right = px + dx, z0 = pz - dz, z1 = pz + dz, root = py-.012;
+        const low = Math.floor(tone * .32), high = Math.min(255,tone+18);
+        const cell = hash2(x, y+b, 77+k) < .079 && tuft[1] >= 5 ? 4 : 0;
+        out.tri(left,root,z0, right,root,z1, right,tip,z1, MODE.blade,id, low,low,high,cell,cell+1,cell+3);
+        out.tri(left,root,z0, right,tip,z1, left,tip,z0, MODE.blade,id, low,high,high,cell,cell+3,cell+2);
       }
     }
     if (chip) for (let k = 0, c = Math.floor(chip[0] + hash2(x, y, 21)); k < c; k++) {

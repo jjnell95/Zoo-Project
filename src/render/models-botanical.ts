@@ -32,7 +32,7 @@ function flowering(tree: 'jacaranda' | 'cherry' | 'flame' | 'maple' | 'mangrove'
     const colors = tree === 'cherry' ? by(s, cherry, lime, red, cherry) :
       tree === 'maple' ? by<Tones>(s, red, ['#E85045', '#B02838', '#771527'], red, lime) :
       tree === 'jacaranda' ? by(s, purple, purple, sea, sea) : tree === 'flame' ? by(s, red, red, lime, sea) : sea;
-    crown(k, colors, lumps, 311 + v, 5, { flat: spread ? 0.66 : 1, leaf: dragon ? 'spray' : tree === 'maple' ? 'lobed' : 'small', dense: 0.76 });
+    crown(k, colors, lumps, 311 + v, 5, { flat: spread ? 0.66 : 1, leaf: dragon ? 'spray' : tree === 'maple' ? 'maple' : 'compound', dense: 0.76 });
     if (colors === cherry || colors === purple || tree === 'flame' && colors === red) for (const [x, y, z] of lumps) {
       for (let i = 0; i < 8; i++) {
         const a = r() * TAU;
@@ -50,14 +50,14 @@ const redwood: Grow = (k, v, s, r) => {
     k.add(lathe([[0, 0], [d * 0.74, 0.08], [0.05, 0.6]], 9, { wob: 0.13, seed: v + i }), T[2], { p: [0, y, 0] });
     for (let j = 0; j < 15; j++) {
       const a = (j + r()) * TAU / 15, top = [0, y + 0.53 + r() * 0.08, 0] as V3;
-      k.frond('spray', [top, point(a, d * 0.71, y + 0.2), point(a, d, y + r() * 0.13)], 0.29, ramp(T, r() * 0.5 + i * 0.04), { tip: s === 'winter' ? rgb('#D6EAE2') : ramp(T, 0.74), n: point(a, 1, 1) });
+      k.frond('pine', [top, point(a, d * 0.71, y + 0.2), point(a, d, y + r() * 0.13)], 0.29, ramp(T, r() * 0.5 + i * 0.04), { tip: s === 'winter' ? rgb('#D6EAE2') : ramp(T, 0.74), n: point(a, 1, 1) });
     }
   }
 };
 const cypress: Grow = (k, v, _s, r) => {
   const x = r() * 0.08;
   k.add(rod([0, 0, 0], [x, 1.68, 0], 0.068, 7, 0.021), '#775338');
-  crown(k, ['#90B840', '#438040', '#1D502C'], [[0, 0.54, 0, 0.25, 0.49], [x, 1, 0, 0.23, 0.46], [x, 1.43, 0, 0.16, 0.53]], 93 + v, 6, { leaf: 'spray', size: 0.16 });
+  crown(k, ['#90B840', '#438040', '#1D502C'], [[0, 0.54, 0, 0.25, 0.49], [x, 1, 0, 0.23, 0.46], [x, 1.43, 0, 0.16, 0.53]], 93 + v, 6, { leaf: 'cedar', size: 0.16 });
 };
 const palm: Grow = (k, v, _s, r) => {
   const x = [0.14, -0.09, 0.03][v], tip: V3 = [x, 1.05, 0];

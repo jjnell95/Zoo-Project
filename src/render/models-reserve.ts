@@ -41,7 +41,7 @@ function shadeTree(kind: 'fig' | 'pine' | 'wattle' | 'gum'): Grow {
       }
     }
     const tones = fig ? dark : s === 'winter' && (pine || gum) ? frosted : pine || gum ? teal : green;
-    crown(k, tones, tops, v + 91, 5, { leaf: pine ? 'spray' : fig ? 'broad' : 'small', dense: fig ? 0.56 : 0.78, flat: pine ? 0.6 : 1 });
+    crown(k, tones, tops, v + 91, 5, { leaf: pine ? 'pine' : fig ? 'fig' : 'compound', dense: fig ? 0.56 : 0.78, flat: pine ? 0.6 : 1 });
   };
 }
 
@@ -85,7 +85,7 @@ const cypress: Grow = (k, v, s, r) => {
     tops.push([...p, 0.39 - i * 0.023, 0.25]);
   }
   if (s === 'winter') twigs(k, '#7C5335', tops, r, 7);
-  else crown(k, by(s, green, teal, copper, frosted), tops, v + 546, 4, { leaf: 'spray', dense: 0.58 });
+  else crown(k, by(s, green, teal, copper, frosted), tops, v + 546, 4, { leaf: 'cedar', dense: 0.58 });
 };
 
 const wollemi: Grow = (k, v, _s, r) => {

@@ -492,15 +492,21 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
 }
 /** A scheduled talk is only worth the detour while seats remain and
  * the guide is there. Account for other families still on their way. */
-function attendTalk(s: Sim, g: GuestGroup, v: Visit) {
+function attendTalk(s: Sim, g: GuestGroup, v: Visit, passing = false) {
+  let nearest: Service | undefined, best = passing ? 10 : Infinity;
   for (const b of stations(s)) {
     if (!b.feeding?.guide || shuns(s, v, b.id)) continue;
+    if (passing && Math.abs(g.x - b.x) + Math.abs(g.y - b.y) > 13) continue;
     const c = services(s).byId.get(b.id);
     if (!c || c.door < 0 || c.serving.length + (today(s).bound.get(b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
-    const arrival = s.state.tick + pathDistance(s, v.at, c.door) / (WALK * pace(g));
-    if (inviting(s, b, arrival) && visitService(s, g, v, c)) return true;
+    const steps = pathDistance(s, v.at, c.door);
+    if (steps >= best) continue;
+    const arrival = s.state.tick + steps / (WALK * pace(g));
+    if (inviting(s, b, arrival)) { nearest = c; best = steps; }
   }
-  return false;
+  if (!nearest || !visitService(s, g, v, nearest)) return false;
+  v.via = 0;
+  return true;
 }
 
 /** Support a favorite they met, or the last animal they visited. */
@@ -553,7 +559,13 @@ function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
     if (tile < 0) { if (r && !seen) unreachable = e; continue; }
     let u = r ? r.appeal : 9;
     if (r) {
-      if (r.species.some(x => g.loves.includes(x))) u = u * (childish ? 1.5 : 1.3) + PILGRIM;
+      if (r.species.some(x => g.loves.includes(x))) {
+        // A family with a full day left will cross a large park to see its favorite.
+        const time = v.plan - s.state.tick - STOP;
+        const trip = far + pathDistance(s, tile, entranceTile(s));
+        const detour = time * WALK >= trip && !seen ? Math.max(0, far - 40) * 0.65 : 0;
+        u = u * (childish ? 1.5 : 1.3) + PILGRIM + detour;
+      }
       if (r.species.every(x => g.seen.includes(x))) u *= 0.6;
     }
     if (seen) u *= g.visited[g.visited.length - 1] === e.id ? 0 : 0.14;
@@ -1020,6 +1032,10 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
     }
     default: {                                               // 'walk' and 'wander'
       if (v.pause > now) return;
+      // Some families passing a guide on their way to an exhibit stop
+      // for a live talk. Never interrupt a meal, a queue or a walk home.
+      if (g.goal.type === 'exhibit' && !v.off && now + FEEDING_LENGTH < v.plan &&
+          (now + g.id) % 16 === 0 && hash2(g.id, 71) < 0.42 && attendTalk(s, g, v, true)) return;
       if (!g.path.length && g.state === 'wander' && v.sx < 0) { if (now >= g.until) decide(s, g, v); return; }
       const r = advance(s, g, v, WALK * pace(g) * PATH_SPEED[s.state.world.path[v.at]] * (g.energy < 25 ? 0.82 : 1));
       if (r === 'going') return;

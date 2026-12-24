@@ -2,7 +2,7 @@
 // Regenerate after changing the design with node tools/run.mjs tools/atlas.ts
 import { writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { SPECIES, SPECIES_IDS, SANDBOX, BUILDINGS } from '../src/content/index.ts';
+import { SPECIES, SANDBOX, BUILDINGS } from '../src/content/index.ts';
 import { blankPlot } from '../src/content/creative.ts';
 import type { SetupKit, BuildingId, PathId, StaffRole, SpeciesId, HabitatStyle, PropId, Rot, Command, TerrainId } from '../src/core/types.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
@@ -381,8 +381,10 @@ assert.deepEqual(setupIssues(sim), []);
 const save = saveSim(sim);
 const restored = loadSim(save);
 const { animals, buildings, exhibits } = restored.state;
-assert.equal(exhibits.length, SPECIES_IDS.length);
-assert.deepEqual(new Set(animals.map((a) => a.species)), new Set(SPECIES_IDS));
+const collection = rows.flatMap(([, , west, east]) => [...west, ...east]);
+assert.equal(collection.length, 128);
+assert.equal(exhibits.length, collection.length);
+assert.deepEqual(new Set(animals.map((a) => a.species)), new Set(collection));
 for (const a of animals) assert.ok(suitability(restored, a).score >= 90, a.species);
 for (const b of buildings) assert.ok(frontOpen(restored, b), b.def);
 const file = process.argv[2] || 'src/content/atlas-gardens.zoo.txt';

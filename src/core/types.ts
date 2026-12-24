@@ -59,6 +59,7 @@ export interface PropDef extends Unlockable {
   shade: number;         // 0..1
   height: number;        // world units, for rendering and sightlines. Over 1.0 blocks sight partly
   appeal: number;        // guest scenery value
+  flexible?: boolean;    // marine plants that bend around swimmers
   needs?: 'land' | 'water' | 'tank' | 'any';  // default land. 'any' = land or water
   relic?: boolean;       // here before the zoo was: never for sale, free to clear, may stay as scenery. Listed in RELIC_IDS, not PROP_IDS
 }
@@ -414,7 +415,7 @@ export interface View {
   resize(): void;
   pick(clientX: number, clientY: number): Pick;
   pan(dxPx: number, dyPx: number): void; zoomBy(factor: number, clientX?: number, clientY?: number): void; rotate(dir: 1 | -1): void;
-  focus(x: number, y: number, zoom?: number): void; follow(ref: Ref | null): void;
+  focus(x: number, y: number, zoom?: number): void; follow(ref: Ref | null, closeUp?: boolean): void;
   setGhost(g: Ghost | null): void; setOverlay(o: OverlayId): void; select(ref: Ref | null): void;
   showGrid(on: boolean): void;
   cutaway(on: boolean): void;                      // fade tall scenery and buildings for construction

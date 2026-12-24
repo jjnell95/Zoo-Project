@@ -149,25 +149,55 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('Atlas Gardens opens with the complete collection, staff, clear doors, shared filters and a working stadium', async () => {
-  const { default: code } = await import('../src/content/atlas-gardens.zoo.txt');
+test('Both bonus parks cover the collection with staff, clear doors, shared filters and working stadiums', async () => {
+  const { default: atlas } = await import('../src/content/atlas-gardens.zoo.txt');
+  const { default: lakeside } = await import('../src/content/lakeside.zoo.txt');
   const { inRange } = await import('../src/sim/exhibits.ts');
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
-  const park = loadSim(await openStore().unpack(code));
-  const { state: st } = park;
-  assert.equal(st.zooName, 'Atlas Gardens');
-  assert.equal(st.animals.length, 321);
-  assert.ok(st.sandbox && st.freeBuild);
-  assert.equal(st.exhibits.length, SPECIES_IDS.length);
-  assert.deepEqual(new Set(st.animals.map(a => a.species)), new Set(SPECIES_IDS));
-  assert.ok(st.buildings.every(b => frontOpen(park, b)));
-  assert.ok(stadiums(park).some(b => inBusiness(park, b)));
-  const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
-  for (const e of st.exhibits) {
-    const family = park.d.animalsIn(e.id), owner = SPECIES[family[0].species];
-    assert.ok(e.tiles.length >= owner.space + (family.length - 1) * owner.spaceEach, owner.name + ' has room for all its adults');
-    if (e.tank) assert.ok(filters.some(b => inRange(st.world, b, e)), e.name);
-    assert.ok(st.staff.some(p => p.role === (e.tank ? 'aquarist' : 'keeper') && p.assigned.includes(e.id)), e.name);
+  const collection = new Set<string>();
+  for (const [code, name, animals, exhibits] of [
+    [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
+  ] as const) {
+    const park = loadSim(await openStore().unpack(code));
+    const { state: st } = park;
+    assert.equal(st.zooName, name);
+    assert.equal(st.animals.length, animals);
+    assert.ok(st.sandbox && st.freeBuild);
+    assert.equal(st.exhibits.length, exhibits);
+    assert.equal(new Set(st.animals.map(a => a.species)).size, exhibits);
+    for (const a of st.animals) collection.add(a.species);
+    assert.ok(st.buildings.every(b => frontOpen(park, b)));
+    assert.ok(stadiums(park).some(b => inBusiness(park, b)));
+    const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
+    for (const e of st.exhibits) {
+      const family = park.d.animalsIn(e.id), owner = SPECIES[family[0].species];
+      assert.ok(e.tiles.length >= owner.space + (family.length - 1) * owner.spaceEach, owner.name + ' has room for all its adults');
+      if (e.tank) assert.ok(filters.some(b => inRange(st.world, b, e)), e.name);
+      assert.ok(st.staff.some(p => p.role === (e.tank ? 'aquarist' : 'keeper') && p.assigned.includes(e.id)), e.name);
+    }
+    for (const a of st.animals) assert.ok(suitability(park, a).score >= 90, a.species);
   }
-  for (const a of st.animals) assert.ok(suitability(park, a).score >= 90, a.species);
+  assert.deepEqual(collection, new Set(SPECIES_IDS));
+});
+
+test('Lakeside has connected viewing walks, guided feedings and shows inside the rounded seal tank', async () => {
+  const { default: lakeside } = await import('../src/content/lakeside.zoo.txt');
+  const { connected, viewSpots } = await import('../src/sim/paths.ts');
+  const { stations, nearestExhibit } = await import('../src/sim/feedings.ts');
+  const { stadiums } = await import('../src/sim/shows.ts');
+  const s = loadSim(await openStore().unpack(lakeside)), st = s.state, w = st.world;
+  w.path.forEach((p, t) => { if (p) assert.ok(connected(s, t)); });
+  for (const e of st.exhibits) assert.ok(viewSpots(s, e.id).length >= 3, e.name);
+  for (const [i, id] of TERRAIN_IDS.entries()) assert.ok(w.terrain.includes(i), id);
+  const subjects = stations(s).map(b => s.d.animalsIn(nearestExhibit(s, b))[0].species);
+  assert.deepEqual(subjects.sort(), ['alligator', 'black_rhino', 'corythosaurus', 'river_otter']);
+  const seals = st.animals.filter(a => a.species === 'harbor_seal'), tank = seals[0].exhibit;
+  for (let i = 0; i < TICKS_PER_MONTH; i++) {
+    s.step();
+    for (const a of seals) assert.equal(s.d.exhibitAt[Math.floor(a.y) * w.w + Math.floor(a.x)], tank);
+  }
+  assert.equal(st.counters.escapes, 0);
+  assert.equal(st.counters.deaths, 0);
+  assert.ok(st.shows! >= 2 && stadiums(s)[0].used > 0);
+  for (const b of stations(s)) assert.ok(b.feeding!.sessions && b.used, 'Guide and guests at ' + b.x + ',' + b.y);
 });

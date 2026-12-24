@@ -58,7 +58,7 @@ function suncrest(z: SetupKit): void {
   home(z, { at: [33, 55, 13, 12], fence: 'moat', who: [['giraffe', 1, 2, 1], ['zebra', 1, 3, 1]],
     stand: [0.63, 0.64], shelter: [['heated_house', 1, 0], ['heated_house', 4, 0]],
     toys: [['salt_lick', 2, 7], ['puzzle_feeder', 10, 4], ['scent_post', 10, 9]], trees: ['acacia', 'baobab'], low: ['elephant_grass', 'thorn_scrub'], rocks: ['termite_mound'] });
-  z.prop('sandstone_slab', 43.5, 62.5);
+  z.prop('sandstone_slab', 37.5, 58.5);
   z.hill(42, 59, 2.5, 1);
   z.paint(35, 59, 4, 3, (i, j) => Math.hypot(i - 36.5, (j - 60) * 1.3) < 1.8 ? 'fresh' : null);
   home(z, { at: [49, 55, 16, 11], fence: 'rampart', who: [['brachiosaurus', 1, 1, 1]],

@@ -4,6 +4,8 @@ import { hub, WHEEL, gondola, spokes } from './models-midway.ts';
 import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, Rot } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { BUILDINGS } from '../content/buildings.ts';
+import { barrierHeight } from './models-barriers.ts';
+import type { PortraitSight } from './view-camera.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { edgeInfo, edgeTiles, footprint, groundY, vertexLevel } from '../core/grid.ts';
@@ -19,7 +21,8 @@ import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
-import { GLSL_LEAF, GLSL_LEAF_FRAG, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
+import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
+import { GLSL_SURFACE, details } from './view-surface.ts';
 import { leafBoard } from './view-texture.ts';
 
 /* ------------------------------------------------------------------ materials */
@@ -42,7 +45,7 @@ vGlow = aGlow;
 const INST_F = `flat varying vec4 vInst; varying float vGlow; uniform float uSnow; uniform float uWear;`;
 const FACE_UP = 'vec3 fn = normalize(cross(dFdx(vWorld), dFdy(vWorld)));';
 // Multisample coverage stands in for blending: no sorting, no screen-door pattern, and shadows stay put.
-const DISSOLVE = 'float op = fract(vInst.a) / 0.99; if (op < 0.985) diffuseColor.a *= op;';
+const DISSOLVE = 'float op = fract(vInst.a) / 0.99; if (op < 0.01) discard; if (op < 0.985) diffuseColor.a *= op;';
 const DUST = /* glsl */`
 if (uSnow > 0.03) { ${FACE_UP} float lie = smoothstep(0.62, 0.72, abs(fn.y)) * smoothstep(-0.02, 0.02, uSnow * 1.15 + SNOWBIAS - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.92, 0.95), lie); }
 `;
@@ -64,15 +67,83 @@ if (uWear > 0.0 && house < 0.5) {
 totalEmissiveRadiance += diffuseColor.rgb * min(vGlow, 1.0) * 0.6 * vInst.r;
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
+const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal;';
 const UP = /* glsl */`
+  // Keep the grain in the wood as the wind moves a branch.
+  vLocal = position;
+
 #ifdef USE_INSTANCING
   vUp = mat3(instanceMatrix) * normal;
 #else
   vUp = normal;
 #endif
 `;
-const PLANT = `${GLSL_LEAF_FRAG}${DISSOLVE} diffuseColor.rgb *= vInst.rgb;
-if (uSnow > 0.03) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
+const PLANT = /* glsl */`
+vec4 sampleLeaf = leafAt();
+if (sampleLeaf.a < .3) discard;
+diffuseColor *= sampleLeaf;
+${DISSOLVE}
+diffuseColor.rgb *= vInst.rgb;
+bool isLeaf = dot(vLeaf,vLeaf) > 0.0;
+if (isLeaf) {
+  // Translucent tips catch the sun. Inside the crown the colour is
+  // cooler and deeper, particularly around the foot of each spray.
+  float light = smoothstep(-0.28, 0.93, normalize(vUp).y);
+  float speck = nz(vLocal.xz*14.0 + vLocal.y*6.2).x;
+  float jade = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.r * 0.67);
+  // Bring out the folds of each blade while preserving colour on dark leaves.
+  float glint = smoothstep(.96, 1.36, sampleLeaf.g);
+  vec3 col = diffuseColor.rgb * (.83 + .41 * glint);
+  col += .012 * glint * light;
+  col = mix(col, vec3(dot(col,vec3(.28,.58,.14))), .135);
+  diffuseColor.rgb = mix(diffuseColor.rgb, col * mix(vec3(.43,.53,.6), vec3(.9,.82,.71),light) * (.68+speck*.65), jade);
+} else if (vGlow >= 1. && vGlow <= 5.) {
+  // Follow the surface around the sides of the colony. Use three
+  // continuous coordinates so the ridges meet across every triangle.
+  vec3 p = vLocal * 52.;
+  float scale = length(fwidth(p));
+  vec2 uv = p.xz + p.y * vec2(.32,.89);
+  vec3 n = nz(uv*.73).rgb;
+  vec3 blendW = abs(normalize(vUp));
+  blendW *= blendW;
+  vec3 fine = blendW.x*nz(p.zy*3.).rgb + blendW.y*nz(p.xz*3.).rgb + blendW.z*nz(p.xy*3.).rgb;
+  float dapple = smoothstep(.2,.82,n.x);
+  float pores = smoothstep(.54,.84,fine.z);
+  float tone = .69 + .55 * dapple + .27 * fine.y;
+  if (vGlow == 2.) {
+    vec3 curl = p + vec3(1.3,.99,1.16)*sin(p.zxy*.6+p.yzx*.51)
+      + .79*sin(p.yzx*.95-p.xyz*.81) + .29*(n.yzx-.5);
+    float ridges = sin(curl.x*1.69) - cos(curl.z*1.51) + sin(curl.y*1.4+.3);
+    float groove = smoothstep(.19,.78,abs(ridges));
+    float rim = 1.-smoothstep(.01,.35,abs(abs(ridges)-.84));
+    tone *= mix(1.,.42 + .79*groove + .66*rim,1.-smoothstep(.18,1.39,scale));
+  } else if (vGlow == 3.) {
+    tone *= 1.-.72*pores;
+  } else if (vGlow == 4.) {
+    float facing = abs(dot(normalize(vUp),vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])));
+    diffuseColor.rgb += .2*pow(1.-facing,3.0);
+    tone = .98 + fine.y*.16;
+  } else tone *= 1. - .32*pores + .16*smoothstep(.77,1.,fine.y);
+  float shade = mix(.52,1.13,smoothstep(-.03,.19,vLocal.y));
+  diffuseColor.rgb *= tone*shade;
+} else if (vGlow > 11.5 && uNatural > 0.0) {
+  // Blend projections along the three axes. Rounded limbs and stones
+  // have no UV seams or stretching across the tops of boulders.
+  int layer = int(vGlow + .5);
+  bool bark = layer == 12 || layer == 15;
+  vec3 at = vLocal * (bark ? vec3(2.75,1.05,2.75) : vec3(1.2)) + vInst.rgb * 2.6;
+  vec3 n = abs(vUp);
+  n *= n; n *= n; n /= max(dot(n,vec3(1.)), 1e-5);
+  vec3 grain = n.x * texture(uSurface,vec3(at.zy,vGlow)).rgb
+             + n.y * texture(uSurface,vec3(at.xz,vGlow)).rgb
+             + n.z * texture(uSurface,vec3(at.xy,vGlow)).rgb;
+  float d = reliefOf(grain,layer);
+  float foot = smoothstep(0.,bark ? .26 : .11,vLocal.y);
+  diffuseColor.rgb *= mix(.53,1.,foot) * clamp(1. + d * (bark ? .5 : .46), .17, 1.95);
+  diffuseColor.rgb *= mix(vec3(1.),clamp(grain / max(.08,dot(grain,vec3(.25,.6,.15))),.5,1.7),.59);
+}
+
+if (uSnow > 0.03 && (vGlow < .5 || vGlow > 11.5)) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
 const PLANT_LIGHT = /* glsl */`
 // Sun comes through leaves: the side away from it is never as dark as a wall would be.
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
@@ -81,7 +152,7 @@ export class Stuff {
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade) {
     const base = (cover = true) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true }); return cover ? sampled(m) : m; };
-    this.plant = patch(base(), shade, { key: 'plant', uniforms: { uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + 'varying vec3 vUp;', vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + 'varying vec3 vUp;', color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    this.plant = patch(base(), shade, { key: 'plant', uniforms: { ...details, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
     this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
       color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
@@ -111,7 +182,15 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
   const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
   if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
-  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? 1.6 : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? (d.flexible ? 1.7 : d.needs === 'tank' ? (id === 'anemone' || id === 'sea_fan' ? .8 : 0) : .65) : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  // The unused light channel on plant meshes selects the material.
+  const rock = d.kind === 'rock' && !['ice_slab', 'amethyst', 'obsidian', 'geode'].includes(id);
+  const trunk = d.kind === 'tree' || id === 'hollow_log';
+  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
+    d.needs === 'tank' ? (d.flexible ? 5 : 1) : 0;
+  const layer = trunk ? (/pine|spruce|redwood|larch|cypress|wollemi/.test(id) ? 15 : 12) :
+    rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
+  scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
   shapes.set(key, g); prints.set(mark, g); return g;
 }
@@ -215,24 +294,41 @@ export class Plants {
       const [r, g, b, st] = from.read(s.slot.i, mB); from.remove(s.slot); to.add(s.slot, mB, r, g, b, st);
     }
   }
+  private photographing = false;
   /** Thin out tall plants that stand between the eye and something the player is looking at. */
-  clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false): void {
+  clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
-    for (const s of this.tall) {
+    const full = !!sight || this.photographing;
+    this.photographing = !!sight;
+    for (const s of full ? this.list : this.tall) {
       let goal = cutaway ? 0.22 : 1;
       for (const t of targets) { const dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
-      if (goal === s.op) continue; s.op += (goal - s.op) * k; if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
+      if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
+      else if (s.tall <= .8) goal = 1;
+      if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
     }
   }
-  /** Dark patches at the foot of trees and bushes, for the picture without shadows. */
-  shadows(out: Blobs): void { for (const s of this.list) { const d = PROPS[s.p.def]; if (d.height < 0.25 || d.kind === 'aquatic') continue; const r = (d.size === 2 ? 0.34 : 0.2) * (s.p.scale || 1) * (d.kind === 'tree' ? 1.25 : 1); out.add(s.x, s.y, s.z, 0, r, r, 0.4); } }
+  /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
+   * even when the sun projects the whole canopy several tiles away. */
+  shadows(out: Blobs, bare = true): void {
+    const w = this.ground.relief.world;
+    for (const {x, y, z, p} of this.list) {
+      const d = PROPS[p.def];
+      if (d.height < .15 || d.needs === 'water' || (!bare && p.id < 0)) continue;
+      const tree = d.kind === 'tree', tank = d.needs === 'tank';
+      const r = (d.size === 2 ? .38 : .23) * (p.scale || 1) * (tree && bare ? 1.33 : 1);
+      const slope = (dx: number, dz: number) => tank || p.id < 0 ? 0 :
+        (groundY(w,x+dx,z+dz) - groundY(w,x-dx,z-dz)) / .32;
+      out.add(x, y + .012, z, 0, r, r, tank ? .32 : tree ? .57 : bare ? .43 : .32, slope(.16,0), slope(0,.16));
+    }
+  }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
   dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); this.list = []; this.tall = []; }
 }
 
 /* ------------------------------------------------------------------ barriers */
 const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
-interface Fence { type: number; gate: boolean; flip: boolean; cond: number; body: Slot; glass: Slot | null }
+interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; cond: number; body: Slot; glass: Slot | null }
 export class Barriers {
   private readonly all = new Map<number, Fence>(); private readonly pools = new Map<string, Pool>(); private clock = 0;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {}
@@ -251,21 +347,36 @@ export class Barriers {
   }
   private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
     const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
-    const f: Fence = { type, gate, flip, cond, body: { pool: null, i: -1 }, glass: null };
+    const f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, cond, body: { pool: null, i: -1 }, glass: null };
     this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, t, t, t, st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
   }
   private drop(e: number, f: Fence): void { f.body.pool!.remove(f.body); f.glass?.pool!.remove(f.glass); this.all.delete(e); }
+  private photographing = false;
+  /** Keep close-ups clear of fence posts even when the camera is paused. */
+  clear(sight?: PortraitSight) {
+    if (!this.photographing && !sight) return;
+    this.photographing = !!sight;
+    for (const f of this.all.values()) {
+      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])+.15) : 1;
+      if (f.op === op) continue;
+      f.op = op;
+      const state = packState(f.cond,op);
+      f.body.pool!.state(f.body.i,state);
+      if (f.glass) f.glass.pool!.state(f.glass.i,state);
+    }
+  }
+
   /** What is drawn on an edge now, 0 for nothing. */
   type(e: number): number { return this.all.get(e)?.type ?? 0; }
   /** After the ground moved, or as boards weather. */
   refit(sim: Sim): void {
-    for (const [e, f] of this.all) { f.cond = sim.state.world.barrierCond[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, 1); for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
+    for (const [e, f] of this.all) { f.cond = sim.state.world.barrierCond[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, f.op); f.y = m.elements[13]; for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
   }
   weather(sim: Sim, dt: number): void {
     if ((this.clock += dt) < 0.8) return; this.clock = 0; const c = sim.state.world.barrierCond;
-    for (const [e, f] of this.all) { if (Math.round(c[e] / 10) === Math.round(f.cond / 10)) continue; f.cond = c[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, 1); for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
+    for (const [e, f] of this.all) { if (Math.round(c[e] / 10) === Math.round(f.cond / 10)) continue; f.cond = c[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, f.op); f.y = m.elements[13]; for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
   }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
   dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); }
@@ -334,14 +445,18 @@ export class Houses {
   shadows(out: Blobs): void { for (const h of this.all.values()) { const s = h.spot, k = BUILDINGS[h.b.def].onPath ? 0.3 : 1; out.add(s.x + 0.07, s.low + (k < 1 ? 0 : 0.002), s.z + 0.04, 0, s.w / 2 * k + 0.13, s.d / 2 * k + 0.13, k < 1 ? 0.35 : -0.42); } }
   commit(c: Culler): void { this.solid.commit(c); this.glass.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
-  tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false): void {
+  tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     for (const h of this.all.values()) {
       let look = h.b.open !== h.open || Math.round(h.b.condition / 10) !== h.cond;
       if (h.spin >= 0 && h.b.open && running) { h.turn += dt * (h.b.def === 'turtle_twirl' || h.b.def === 'bee_flight' ? 0.96 : h.b.def === 'swan_lake' ? 0.36 : h.b.def === 'koi' ? 0.29 : 0.5); this.place(h); }
       const D = BUILDINGS[h.b.def]; let goal = cutaway && D.height > 0.8 && !D.onPath ? 0.3 : 1;
       if (D.height > 0.8 && !D.onPath) for (const t of targets) { const s = h.spot, dx = s.x - t.x, dz = s.z - t.z, half = Math.max(s.w, s.d) / 2, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex); if (along > half * 0.7 && side < half + 0.15 && t.y + (along - half) * rise < s.y + D.height) goal = 0.3; }
-      if (goal !== h.op) { h.op += (goal - h.op) * k; if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
+      if (sight && D.height > .23) {
+        const p = h.spot;
+        goal = sight.opacity(p.x,p.y,p.z,Math.hypot(p.w,p.d)*.5,D.height);
+      }
+      if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);
     }
     if ((this.clock += dt) < 0.6) return; this.clock = 0;

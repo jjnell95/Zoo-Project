@@ -3,7 +3,7 @@ import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
 import { nameSheet } from './naming.ts';
 import { postcard } from './postcard.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
-import atlasGardens from '../content/atlas-gardens.zoo.txt';
+import { parks } from './parks.ts';
 import { icon } from './icons.ts';
 import { api } from './simapi.ts';
 import { btn, iconBtn } from './parts.ts';
@@ -54,15 +54,42 @@ export class Dialogs {
     const close = this.show('Options', () => h('div', { class: 'menu-l' }, item('play', 'Back to the zoo', () => close()), item('save', 'Save', () => this.saves('save')), item('into', 'Load', () => this.saves('load')), item('camera', 'Make a postcard', () => this.postcard()), item('sliders', 'Settings', () => this.settings()), item('ask', 'How to play', () => this.help()), app.sim().scenario.goals.length ? item('flag', 'About this scenario', () => this.brief()) : null,
       item('out', 'Main menu', async () => { if (await this.ask({ title: 'Go to the main menu?', body: 'Your zoo is saved. Press Continue on the main menu to come back to it.', yes: 'Main menu', no: 'Stay' })) { this.closeAll(); toTitle(); } })), { cls: 'small menu' });
   }
-  postcard() {
+  postcard(animal?: number) {
     this.app.sfx('click');
-    this.show('Zoo postcard', close => postcard(this.app, close), { cls: 'wide keepsake' });
+    this.show('Zoo postcard', close => postcard(this.app, close, animal), { cls: 'wide keepsake' });
   }
   brief() {
     const { app } = this, s = app.sim().scenario, fresh = !app.sim().state.tick, pic = shotFor(s), done = app.sim().state.goalsDone;
     this.show(s.name, close => [pic && h('figure', { class: 'big-shot' }, pic), s.goals.length ? h('p', { class: 'pick-line' }, paws(s.difficulty), h('b', null, DIFFICULTY[s.difficulty]), h('span', null, s.place)) : null, h('p', { class: 'lead' }, s.brief),
       s.goals.length ? [h('h3', null, 'Goals'), h('ul', { class: 'brief-goals' }, s.goals.map((g, i) => h('li', { class: done[i] ? 'met' : '' }, icon(done[i] ? 'check' : 'flag'), h('span', null, g.label)))), h('div', { class: 'pick-facts' }, fact('coin', 'You start with', money(s.money)), s.loan ? fact('ticket', 'You owe', money(s.loan)) : null, fact('calendar', 'Time', s.deadlineMonths ? months(s.deadlineMonths) : 'No limit'))] : null,
       h('div', { class: 'btns end' }, btn(fresh ? 'Open the zoo' : 'Back to the zoo', close, { kind: 'main', cls: 'go' }))], { cls: 'brief' });
+  }
+
+  /** Open a working park from the front page with the clock running. */
+  tours(loaded: () => void) {
+    const { app } = this, game = app.game;
+    this.show('Zoo tours', close => {
+      const note = h('p', { class: 'form-note', role: 'status' }, 'Each visit starts a fresh copy with unlimited funds. Save it to keep your changes.');
+      const options = parks.map(p => h('button', { class: 'tour-choice', onclick: async () => {
+        options.forEach(o => o.disabled = true);
+        note.textContent = `Opening ${p.name}.`;
+        app.sfx('open');
+        const r = await game.importCode(p.code);
+        if (r.ok) {
+          close();
+          game.setSpeed(1);
+          loaded();
+          const [x, y, span] = p.start;
+          game.view.focus(x, y, span * Math.min(1, Math.max(.66, app.root.clientWidth / 900)));
+        } else {
+          options.forEach(o => o.disabled = false);
+          note.textContent = r.reason ?? 'That zoo could not be opened.';
+        }
+      } }, h('img', { class: 'tour-picture', alt: '', src: p.photo }),
+      h('b', null, p.name), h('strong', null, `${p.animals} animals · ${p.species} species`), h('span', null, p.description),
+      h('span', { class: 'tour-go' }, icon('play'), 'Visit zoo')));
+      return [h('div', { class: 'tour-choices' }, ...options), note];
+    }, { cls: 'tours' });
   }
 
   /* ---- saves ---- */
@@ -124,12 +151,12 @@ export class Dialogs {
       const buttons = mode === 'save'
         ? [download, btn('Export as a code', () => void exporter(), { icon: 'out' })]
         : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
-      const atlas = mode === 'load' && h('button', {
-        class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(atlasGardens)),
-      }, h('span', { class: 'sample-pic' }, app.portrait('species', 'triceratops'), app.portrait('species', 'giraffe')),
-      h('span', null, h('b', null, 'Atlas Gardens'), h('small', null, 'Bonus park · 321 animals · All 128 species'),
-        h('small', null, '128 × 128 tiles. Best on a fast device.')), icon('play'));
-      return [list, atlas, note, h('div', { class: 'btns' }, buttons), codeBox];
+      const samples = mode === 'load' && parks.map(p => h('button', {
+        class: 'slot sample-zoo', onclick: () => void load(() => game.importCode(p.code)),
+      }, h('span', { class: 'sample-pic' }, p.highlights.map(id => app.portrait('species', id))),
+      h('span', null, h('b', null, p.name), h('small', null, `Bonus park · ${p.animals} animals · ${p.species} species`),
+        h('small', null, '128 × 128 tiles. Best on a fast device.')), icon('play')));
+      return [list, samples, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
   }
 
@@ -152,6 +179,7 @@ export class Dialogs {
       step('barrier', 'chain_link', 'Build an exhibit', 'Press Build and drag a fence from corner to corner. When it goes all the way around, you have an exhibit.'),
       step('species', 'zebra', 'Design a habitat', 'Pick a species in Adopt. Choose Build habitat, turn it or shuffle it, then place it on open ground. You can change every part.'),
       step('species', 'giraffe', 'Adopt animals', 'Choose a male, a female or a group and place them inside the exhibit. A green face means they like it.'),
+      step('species', 'macaw', 'Name an animal', 'Select an animal and choose Name animal. Find it again under Named in the park guide. The camera opens a close-up.'),
       step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Try Mix under Foliage to plant a variety at once.'),
       step('path', 'concrete', 'Bring the guests', 'Build a path next to the fence so guests can see in. They get hungry, thirsty and tired too.'),
       step('staff', 'keeper', 'Hire staff', 'Zookeepers feed the animals. Maintenance workers clean up and fix fences.'),
@@ -159,7 +187,7 @@ export class Dialogs {
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),
       step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.')),
       app.touch() || matchMedia('(pointer: coarse)').matches ? h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around, or draw with the tool in hand'), k('Two\u00a0fingers', 'Move and zoom, any time'), k('Tap', 'Look at something')) :
-      h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('R', 'Turn a building or habitat'), k('F', 'Shuffle a habitat'), k('/', 'Search all catalogs'), k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('G V', 'Grid, cutaway view'), k('Shift A G', 'Animals or guests'), k('Shift E S', 'Exhibits or staff'), k('Shift Z', 'Zoo status'), k('Alt Click', 'Copy a building, animal, plant or ground'), k('Ctrl S', 'Save game'), k('P', 'Make a postcard'), k('X', 'Clear things away'), k('Ctrl Z', 'Undo'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
+      h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('R', 'Turn a building or habitat'), k('F', 'Shuffle a habitat'), k('/', 'Search all catalogs'), k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('G V', 'Grid, cutaway view'), k('Shift A G', 'Animals or guests'), k('Shift E S', 'Exhibits or staff'), k('Shift Z', 'Zoo status'), k('Shift M', 'Park guide'), k('Alt Click', 'Copy a building, animal, plant or ground'), k('Ctrl S', 'Save game'), k('P', 'Make a postcard'), k('X', 'Clear things away'), k('Ctrl Z', 'Undo'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */

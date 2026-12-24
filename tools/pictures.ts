@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { ScenarioDef, Sim, SpeciesId } from '../src/core/types.ts';
 import { FREE_MAPS, SCENARIOS, freeMap } from '../src/content/index.ts';
 import { createSim } from '../src/sim/sim.ts';
+import { materials } from '../src/render/load-surfaces.ts';
 import { createView } from '../src/render/view.ts';
 import { createFront } from '../src/render/front.ts';
 
@@ -23,7 +24,8 @@ const grab = async (w: number, h: number, q: number, star?: { url: string; big: 
     const put = () => g.drawImage(t, x0, y0, x1 - x0, y1 - y0, w * (0.02 + star.left), h * (1 + star.low) - H, W, H); g.save(); for (let a = 0; a < 16; a++) { g.shadowColor = '#FFF6DC'; g.shadowBlur = 0; g.shadowOffsetX = Math.cos(a / 16 * 6.283) * h * 0.0095; g.shadowOffsetY = Math.sin(a / 16 * 6.283) * h * 0.0095; put(); } g.restore(); put();
   } return c.toDataURL('image/webp', q);
 };
-function shoot(s: Sim, x: number, y: number, span: number, w: number, h: number, q: number, star?: { id: SpeciesId; big: number; low: number; left: number }): Promise<string> {
+async function shoot(s: Sim, x: number, y: number, span: number, w: number, h: number, q: number, star?: { id: SpeciesId; big: number; low: number; left: number }): Promise<string> {
+  await materials;
   view ??= createView(canvas); view.setSim(s); for (let i = 0; i < 60; i++) s.step(); size(160, 100); view.focus(x, y, span); view.hold(2); for (let i = 0; i < 16; i++) { s.step(); view.focus(x, y, span); view.frame(0.1, 1); }
   size(w * 2, h * 2); view.resize(); for (let i = 0; i < 3; i++) { view.focus(x, y, span); view.frame(0.1, 1); } return grab(w, h, q, star && { ...star, url: view.portrait('species', star.id, 512) });
 }

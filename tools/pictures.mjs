@@ -2,7 +2,7 @@
 // node tools/pictures.mjs [scenario:id | map:id | front:wide | front:tall ...]   Without arguments: all of them.
 import { build } from 'esbuild'; import { createRequire } from 'node:module'; import { writeFileSync, readdirSync, mkdirSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright'), OUT = 'src/ui/pictures'; mkdirSync(OUT, { recursive: true });
-const js = (await build({ entryPoints: ['tools/pictures.ts'], bundle: true, write: false, format: 'iife', logLevel: 'warning' })).outputFiles[0].text;
+const js = (await build({ entryPoints: ['tools/pictures.ts'], bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl' }, logLevel: 'warning' })).outputFiles[0].text;
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
 const open = async () => { const p = await b.newPage({ viewport: { width: 1920, height: 1400 } }); p.setDefaultTimeout(180000); p.on('pageerror', e => console.log('[pageerror]', e.stack)); p.on('console', m => { if (m.type() === 'log') console.log('  ' + m.text()); }); await p.setContent('<!DOCTYPE html><style>body{margin:0}</style><canvas id="c"></canvas>'); await p.addScriptTag({ content: js }); await p.waitForFunction('window.__ready===true'); return p; };
 let p = await open(); const ids = await p.evaluate('window.ids'); let want = process.argv.slice(2); if (!want.length) want = ['front:wide', 'front:tall', ...ids.scenarios.map(i => 'scenario:' + i), ...ids.maps.map(i => 'map:' + i)];
