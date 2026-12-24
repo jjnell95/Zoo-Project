@@ -35,6 +35,7 @@ G.scenario = (id: string, w: number, h: number, q: number) => {
 };
 G.map = (id: string, w: number, h: number, q: number) => { const m = FREE_MAPS.find(f => f.id === id)!, s = createSim({ scenario: freeMap(m, true) as ScenarioDef, zooName: 'Zoo' }), v = m.view([s.state.entrance.x, s.state.entrance.y]); const [dx, dy, span] = MAPS[id] ?? [0, 0, 24]; return shoot(s, v.x + (dx - dy) * 0.7, v.y + (dx + dy) * 0.7, span, w, h, q); };
 G.front = async (w: number, h: number, W: number, H: number, q: number) => {
+  await materials;
   size(W, H); const gl = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; const f = createFront(gl, canvas); for (let i = 0; i < 900 && !f.ready(); i++) { f.frame(1 / 60); await new Promise(r => setTimeout(r, 15)); } f.still(); return grab(w, h, q);
 };
 G.ids = { scenarios: SCENARIOS.map(s => s.id), maps: FREE_MAPS.map(m => m.id) }; G.__ready = true;
