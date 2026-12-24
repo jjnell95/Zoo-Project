@@ -1,5 +1,5 @@
 // The work list: what needs doing, how badly, and who may do it.
-import type { Animal, Building, Exhibit, GuestGroup, Sim, Staff } from '../core/types.ts';
+import type { Animal, Building, Exhibit, GuestGroup, Sim, Staff, StaffRole } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { dist, edgeMid, edgeTiles, footprint, tx, ty } from '../core/grid.ts';
 import { barrierDef, viewSpotInfo } from './paths.ts';
@@ -152,7 +152,7 @@ const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math
 const tileUnder = (s: Sim, a: Animal) => { const w = s.state.world; return Math.min(w.h - 1, Math.max(0, Math.floor(a.y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(a.x))); };
 
 /** The exhibit an animal belongs in: the one it came from, else one that holds its kind, else the best one that is empty or has company it likes. */
-export function homeFor(s: Sim, a: Animal): Exhibit | null {
+export function homeFor(s: Sim, a: Animal, note = true): Exhibit | null {
   const def = SPECIES[a.species], fits = (e: Exhibit) => e.tank === (def.water === 'aquatic');
   const safe = (e: Exhibit) => s.state.animals.every(o => o.exhibit !== e.id || o.species === a.species || !(def.prey.includes(o.species) || SPECIES[o.species].prey.includes(a.species)));
   const old = a.home ? s.d.byId.exhibit(a.home) : undefined;
@@ -170,6 +170,7 @@ export function homeFor(s: Sim, a: Animal): Exhibit | null {
     const v = forecast(s, e.id, a.species, 1).score;
     if (v > top) { top = v; best = e; }
   }
+  if (!note) return best;                              // somebody only asking: the animal is left as it was
   if (best) delete a.homeless; else a.homeless = s.state.tick;
   return best;
 }
@@ -185,3 +186,54 @@ export function served(s: Sim, def: 'keeper_station' | 'vet_hospital', x: number
   return false;
 }
 export const mendCost = (value: number, cond: number) => (barrierDef(value)?.cost ?? 0) * (1 - cond / 100) * 0.5;
+
+/* ------------------------------------------------------------------ is anybody coming? */
+export type Need = 'feed' | 'clean' | 'filter' | 'heal' | 'capture';
+/** How one piece of work stands, read from the staff as they are this tick. `role` is whose work it is.
+ *  none: nobody with that job works here. working, coming: `who` has taken it. unassigned: they are all kept to other exhibits.
+ *  done: it is not on the work list. nowhere: a loose animal with no exhibit to be taken to. blocked: `who` found no way there.
+ *  soon: `who` is free and will see it at the next look round. busy: `who` has other work to finish first. */
+export interface Help { state: 'none' | 'working' | 'coming' | 'unassigned' | 'done' | 'nowhere' | 'blocked' | 'soon' | 'busy'; role: StaffRole; who?: Staff }
+/** Does this person look after that exhibit? Somebody with no exhibits of their own goes wherever they are needed. */
+export const serves = (p: Staff, exhibit: number) => !p.assigned.length || p.assigned.includes(exhibit);
+/** Whether help is coming, by the same rules jobsFor() hands out the work. It only reads, so anybody may ask at any time.
+ *  `id` is the exhibit for feed, clean and filter, and the animal for heal and capture. */
+export function helpFor(s: Sim, need: Need, id: number): Help {
+  const st = s.state, now = st.tick, a = need === 'heal' || need === 'capture' ? s.d.byId.animal(id) : undefined, sp = a && SPECIES[a.species];
+  const e = s.d.byId.exhibit(a ? a.exhibit : need === 'heal' || need === 'capture' ? 0 : id);
+  const role: StaffRole = need === 'heal' ? 'vet' : need === 'capture' ? (sp && sp.danger > 0 ? 'vet' : 'keeper') : e?.tank ? 'aquarist' : 'keeper';
+  const can = (p: Staff) => need === 'capture' ? p.role === 'vet' || (!!sp && !(sp.danger > 0) && (p.role === 'keeper' || (p.role === 'aquarist' && sp.water === 'aquatic'))) : p.role === role;
+  const able = st.staff.filter(can);
+  if (!able.length) return { state: 'none', role };
+  const on = able.find(p => p.task.type === need && p.task.id === id);
+  if (on) return { state: on.state === 'work' || (need === 'capture' && on.duty?.carry === id) ? 'working' : 'coming', role, who: on };
+  const mine = need === 'capture' || !e ? able : able.filter(p => serves(p, e.id));
+  if (!mine.length) return { state: 'unassigned', role };
+  let open = false;
+  if (need === 'capture') open = !!a && !a.exhibit && (!!homeFor(s, a, false) || (sp!.danger >= 1 && a.sedated <= now));
+  else if (need === 'heal') open = !!a && !!e && (!!a.sick || (a.health < 45 && now - (a.treated ?? -CHECK_UP) >= CHECK_UP));
+  else if (e) { const n = s.d.animalsIn(e.id).length; open = need === 'feed' ? n > 0 && e.food < n * 1.15 : need === 'clean' ? e.dirt > CLEAN_ABOVE : e.tank && e.waterQuality < WATER_BELOW; }
+  if (!open) return { state: need === 'capture' && a && !a.exhibit ? 'nowhere' : 'done', role };
+  const key = `${need}:${id}`, free = mine.filter(p => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(key)));
+  if (!free.length) return { state: 'blocked', role, who: mine[0] };
+  const idle = free.find(p => p.task.type === 'none' || p.task.type === 'patrol');
+  return idle ? { state: 'soon', role, who: idle } : { state: 'busy', role, who: free[0] };
+}
+const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine specialist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };
+/** The same in words, to follow the sentence that names the trouble: who is seeing to it, or what the player has to do. '' when there is nothing to add.
+ *  `them` stands for whoever is hungry when the need is an exhibit's. */
+export function helpSays(s: Sim, need: Need, id: number, them = 'them', h: Help = helpFor(s, need, id)): string {
+  const a = need === 'heal' || need === 'capture' ? s.d.byId.animal(id) : undefined, e = s.d.byId.exhibit(a ? a.exhibit : id), job = JOB[h.role], who = h.who?.name ?? `Your ${job}`;
+  const obj = a ? (a.sex === 'm' ? 'him' : 'her') : them, place = need === 'capture' ? a?.name : e?.name;
+  switch (h.state) {
+    case 'none': return need === 'feed' ? `Hire a ${job} to feed ${obj}.` : need !== 'capture' ? `Hire a ${job}.` : h.role === 'vet' ? 'Hire a veterinarian, quick!' : `Hire a ${job} to bring ${obj} back.`;
+    case 'unassigned': return `No ${job} looks after ${e?.name ?? 'this exhibit'}. Assign one to it.`;
+    case 'nowhere': return a && onTheMend(s, a) ? `${a.sex === 'm' ? 'His' : 'Her'} exhibit is being fixed first.` : `There is no exhibit for ${obj} to go to.`;
+    case 'done': return need === 'feed' && e && e.food > 0.05 ? `There is food in ${e.name} now.` : '';
+    case 'blocked': return `${who} cannot find a way to ${place ?? 'get there'}.`;
+    case 'busy': return need === 'heal' || need === 'capture' ? `${who} is busy and will come after that.` : `${who} is busy with other work. Hire another ${job} to help.`;
+    case 'soon': return need === 'feed' ? `${who} will bring food soon.` : need === 'clean' ? `${who} will clean it soon.` : need === 'filter' ? `${who} will clear the water soon.` : need === 'heal' ? `${who} will come soon.` : `${who} will come for ${obj} soon.`;
+    case 'coming': return need === 'feed' ? `${who} is on the way with food.` : need === 'clean' ? `${who} is on the way to clean it.` : need === 'filter' ? `${who} is on the way to clear the water.` : `${who} is on the way.`;
+    case 'working': return need === 'feed' ? `${who} is putting out food now.` : need === 'clean' ? `${who} is cleaning it now.` : need === 'filter' ? `${who} is clearing the water now.` : need === 'heal' ? `${who} is treating ${obj} now.` : `${who} is bringing ${obj} back now.`;
+  }
+}
