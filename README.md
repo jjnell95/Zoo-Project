@@ -136,7 +136,9 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
 | `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |
-| `node tools/visual-review.mjs` | Capture 20 repeatable game views, a contact sheet and camera records in `.shots/review`. |
+| `node tools/visual-review.mjs` | Capture 24 repeatable game views, a contact sheet and camera records in `.shots/review`. |
+| `node tools/visual-gallery.mjs .shots/before .shots/after .shots/compare.html` | Pair two sets of PNGs in a self-contained comparison viewer. Optionally add a fourth argument with a benchmark summary. |
+| `node tools/compare-runs.mjs .shots/measurements` | Summarise interleaved benchmark runs as described in the [visual review](docs/VISUAL-DEVELOPMENT.md). |
 | `node tools/desk-check.mjs` | Check the entrance and park controls across phone, tablet and desktop layouts. |
 | `node tools/check-models.mjs` | Verify the standalone GLB and JSON glTF paths, image failure and procedural fallbacks after a normal build. |
 | `node tools/blender/bake.mjs --out .tmp/gallery --blend` | Optionally regenerate the two GLBs and editable projects with Blender. |
