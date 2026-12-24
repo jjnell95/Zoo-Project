@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import type * as THREE from 'three';
 import { propModel, buildingModel, barrierModel, itemModel } from '../src/render/models.ts';
-import { barrierHeight } from '../src/render/models-barriers.ts'; import { SEATS } from '../src/render/models-seats.ts';
+import { barrierHeight } from '../src/render/models-barriers.ts'; import { SEATS } from '../src/render/models-seats.ts'; import { joints } from '../src/render/models-rocks.ts';
 import { PROP_IDS, BUILDING_IDS, BARRIER_IDS } from '../src/content/ids.ts';
 import { PROPS } from '../src/content/props.ts'; import { BUILDINGS } from '../src/content/buildings.ts';
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'] as const;
@@ -26,6 +26,18 @@ test('variants differ, and any variant number is accepted', () => {
 test('deciduous trees turn four times a year, rocks never do', () => {
   for (const id of ['oak', 'maple', 'birch', 'willow', 'larch', 'ginkgo', 'berry_bush', 'bald_cypress', 'azalea'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 0, s)))).size, 4, id);
   for (const id of ['boulder', 'sandstone_slab', 'basalt_columns', 'ice_slab', 'termite_mound', 'spire', 'erratic', 'geode', 'ammonite'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 1, s)))).size, 1, id);
+});
+test('basalt columns share every joint and leave no gap between them', () => {
+  const sites: [number, number][] = []; for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) sites.push([0.2 * (p + q / 2) + Math.sin(p * 7 + q) * 0.04, 0.173 * q + Math.cos(q * 5 + p) * 0.04]);
+  const cells = joints(sites, 0.3), area = (r: [number, number][]) => Math.abs(r.reduce((a, p, i) => { const n = r[(i + 1) % r.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0)) / 2;
+  cells.forEach(({ rim, next }, i) => {
+    assert.ok(rim.length >= 4 && rim.length <= 12 && area(rim) > 0.01, `cell ${i} has ${rim.length} sides`); assert.equal(next.length, rim.length);
+    for (const p of rim) assert.ok(Math.hypot(p[0] - sites[i][0], p[1] - sites[i][1]) <= 0.3001, `cell ${i} strays`);
+    next.forEach((j, e) => { if (j < 0) return; const a = rim[e], b = rim[(e + 1) % rim.length], back = cells[j].next.indexOf(i); assert.ok(back >= 0, `${j} does not know ${i}`); const c = cells[j].rim[back], d = cells[j].rim[(back + 1) % cells[j].rim.length]; assert.ok(Math.hypot(a[0] - d[0], a[1] - d[1]) < 1e-9 && Math.hypot(b[0] - c[0], b[1] - c[1]) < 1e-9, `${i} and ${j} do not meet`); });
+  });
+  assert.ok(cells[12].next.every(j => j >= 0), 'the middle cell is hemmed in'); assert.ok(cells[0].next.some(j => j < 0), 'a corner cell faces the open');
+  // Moss and lichen belong to a variant, never to a season, and each variant keeps to the budget of the stand it replaced.
+  for (const v of [0, 1, 2]) assert.ok(tris(propModel('basalt_columns', v, 'summer')) <= 870, `basalt ${v}`);
 });
 /** How far past its footprint a shape goes, low down where people walk and up where only a sign can hang over. */
 const past = (m: Record<string, THREE.BufferGeometry | undefined>, w: number, d: number) => { let low = 0, high = 0; for (const g of Object.values(m)) { if (!g) continue; const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const o = Math.max(Math.abs(p.getX(i)) - w / 2, Math.abs(p.getZ(i)) - d / 2); if (p.getY(i) < 0.8) low = Math.max(low, o); else high = Math.max(high, o); } } return { low, high }; };
