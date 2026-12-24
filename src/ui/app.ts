@@ -32,7 +32,7 @@ export interface App {
   run(cmd: Command, sfx?: Sfx): Outcome;
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;
   /** Select and bring into view. */
-  show(ref: Ref): void;
+  show(ref: Ref, span?: number): void;
   go(x: number, y: number): void;
   closeUp(id: number): void;
   follow(ref: Ref | null): void; following(): Ref | null;

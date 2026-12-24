@@ -15,6 +15,7 @@ import { Lists } from './lists.ts';
 import { Wildlife } from './wildlife.ts';
 import { Inspector } from './inspect.ts';
 import { Books } from './books.ts';
+import { parkGuide } from './guide.ts';
 import { Dialogs } from './dialogs.ts';
 import { NewExhibit } from './newex.ts';
 import { Title } from './title.ts';
@@ -88,7 +89,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),
     select(ref, tab) { if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
-    show(ref) { const p = refPoint(app.sim(), ref); if (isPhone()) { books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y); },
+    show(ref, span) { const p = refPoint(app.sim(), ref); if (isPhone()) { books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y, span); },
     go(x, y) { if (isPhone()) { books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref); root.classList.toggle('following', !!ref); }, following: () => following,
@@ -150,7 +151,11 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (Math.abs(det) < 1e-6) v.focus(x, y, zoom); else v.focus(x + (dx * wy - dy * wx) / det, y + (dy * ux - dx * uy) / det, zoom);
   }
   app.tools = new Tools(app, world);
-  const hud = new Hud(app);
+  function openGuide() {
+    keys.clear(); hud.closePop(); app.sfx('open');
+    dialogs.show('Park guide', close => parkGuide(app, close), { cls: 'park-guide' });
+  }
+  const hud = new Hud(app, openGuide);
   /** A small square button that opens something, and shows when it is open. */
   const small = (id: Parameters<typeof icon>[0], label: string, open: () => boolean, f: () => void, coachId?: string) => { const x = iconBtn(id, label, () => { app.sfx(open() ? 'close' : 'open'); f(); }, 'sm'); hud.b.attr(x, 'aria-pressed', () => String(open())); if (coachId) x.dataset.coach = coachId; x.append(h('span', { class: 'sm-t' }, label.replace(/ \(.*| status$|^Your |^How to play$/g, m => m.startsWith('How') ? 'Help' : '').replace(/^./, c => c.toUpperCase()))); return x; };
   const lab = small('flask', 'Research', () => books.current() === 'research', () => app.book(books.current() === 'research' ? null : 'research')), mail = small('chat', 'Messages', () => lists.current() === 'messages', () => app.list(lists.current() === 'messages' ? null : 'messages')), goals = small('flag', 'Goals', () => lists.current() === 'goals', () => app.list(lists.current() === 'goals' ? null : 'goals'), 'goals');
@@ -252,7 +257,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');
     else if (e.code === 'KeyG') { toggleGrid(); app.sfx('click'); }
     else if (e.code === 'KeyV') { toggleCutaway(); app.sfx('click'); }
-    else if (e.code === 'KeyM') hud.toggleMap();
+    else if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat) { if (e.shiftKey) openGuide(); else hud.toggleMap(); } }
     else if (e.code === 'KeyO') { app.setOverlay(OVERLAYS[(OVERLAYS.indexOf(overlay) + (e.shiftKey ? OVERLAYS.length - 1 : 1)) % OVERLAYS.length]); app.sfx('click'); refresh(); }
     else if (e.key === '+' || e.key === '=') v.zoomBy(1.25); else if (e.key === '-') v.zoomBy(0.8);
   });

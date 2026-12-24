@@ -419,3 +419,61 @@ button.soil-row .ic { color: #764521; }
   .wild-label > div { width:9rem; flex:initial; }
   .wild-title, .wildlife > .btn { top:.4rem; }
 }
+
+/* Directory. The large plan uses north up, while the small one turns with the camera. */
+.rd-guide { bottom: -.24rem; left: 50%; margin-left: -1rem; }
+.modal.park-guide { width: 58rem; }
+.guide-tabs, .guide-search, .guide-tip { display: flex; align-items: center; gap: .4rem; }
+.guide-search input { flex: 1; min-width: 0; height: 2.2rem; }
+.guide-search small { color: var(--soft); min-width: 5rem; text-align: right; }
+.guide-search .ic, .guide-tip .ic { width: 1.25rem; height: 1.25rem; color: #295339; }
+.guide-tip { justify-content: center; font-size: .9rem; }
+.guide-tip .ic:not(:first-child) { margin-left: 1rem; }
+.guide-tabs button { background: linear-gradient(#fff2c0,#dcb36d); border: 1px solid #9d7637; border-radius: .3rem;
+  height: 2.1rem; flex: 1; text-align: center; color: #402707; font-weight: 750; padding-inline: .4rem; cursor: pointer; }
+.guide-tabs button:hover { background: #ffea98; }
+.guide-tabs button[aria-pressed=true] { background: linear-gradient(#336c4d,#174129); color: #fff1b7; border-color: #0a331d; }
+.guide-body { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: .75rem; height: min(53vh,29rem); }
+.guide-frame { display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size;
+  background: #193d32; border: 2px solid #553613; box-shadow: inset 0 0 0 2px #9a8043; border-radius: .42rem; }
+.guide-chart { position: relative; width: min(100cqw - 1.6rem, 100cqh - 1.6rem); }
+.guide-chart canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+.guide-here, .guide-pin { position: absolute; transform: translate(-50%, -50%); }
+.guide-here { width: 1.6rem; height: 1rem; border: 2px solid white; outline: 1px solid #29200d; pointer-events: none; }
+.guide-pin, .guide-number { background: #21472b; color: white; font-weight: 800; border: 1px solid #fff4bb;
+  width: .71rem; height: .71rem; border-radius: 50%; display: grid; place-items: center; line-height: 1; box-shadow: 0 1px 2px #2a1c0d; }
+.guide-pin { padding: 0; cursor: pointer; }
+.guide-pin[data-group=Attractions], [data-group=Attractions] .guide-number { background: #944022; }
+.guide-pin[data-group=Services], [data-group=Services] .guide-number { background: #234d7d; }
+.guide-pin[data-group=Named], [data-group=Named] .guide-number { background: #6b357e; }
+.numbered .guide-pin, .guide-number { width: 1.5rem; height: 1.5rem; font-size: .86rem; }
+.guide-pin.highlight { outline: 3px solid #fff061; z-index: 2; scale: 1.16; transform-origin: 0 0; }
+.guide-list { min-height: 0; overflow-y: auto; scrollbar-width: thin; background: #fff4d8; border: 1px solid #ad8850; border-radius: .3rem; }
+.guide-row { display:flex; gap: .45rem; align-items: center; padding: .18rem .55rem; border-bottom: 1px solid #d6b882; }
+.guide-row:nth-child(even) { background: #fae8be; }
+.guide-row.highlight { background: #ffe584; }
+.guide-row .guide-go { min-width: 0; flex: 1; display: grid; grid-template-columns: 2.9rem minmax(0, 1fr); align-items: center; gap: .45rem;
+  text-align: left; color: #422a13; padding: 0; cursor: pointer; }
+.guide-row .guide-go > :first-child { width: 2.9rem; height: 2.9rem; }
+.guide-go small, .guide-go b { display: block; line-height: 1.2; overflow-wrap: anywhere; }
+.guide-go small { color: #68421f; }
+.guide-camera { width: 2.15rem; height: 2.15rem; color: #285238; border: 1px solid #aa874f; border-radius: .28rem; background: #fff4ce; }
+.guide-camera:hover { color: white; background: #295f3e; }
+.guide-camera .ic { width: 1.35rem; height: 1.35rem; }
+@media (min-width: 720px) { .playing .corner .rd-guide { margin-left: -.875rem; } }
+@media (max-width: 690px) {
+  .guide-body { height: auto; grid-template-columns: 1fr; grid-template-rows: clamp(10rem,32vh,21rem) clamp(10rem,32vh,22rem); gap: .5rem; }
+  .modal.park-guide .modal-body { padding: .5rem; }
+  .guide-tip { display: none; }
+  .guide-tabs { gap: .2rem; flex-wrap: wrap; }
+  .guide-tabs button { padding-inline: .25rem; font-size: .86rem; }
+  .numbered .guide-pin { font-size: .76rem; width: 1.24rem; height: 1.24rem; }
+  .guide-search small { min-width: unset; }
+}
+@media (max-height: 490px) and (min-width: 691px) {
+  .guide-tip { display: none; }
+  .guide-body { height: 50vh; }
+}
+.guide-trace { position: absolute; height: 2px; background: #ffefb6; box-shadow: 0 0 1px 1px #2d170a77; transform-origin: left center; pointer-events: none; }
+.guide-pin { z-index: 1; }
+.guide-here { z-index: 0; }

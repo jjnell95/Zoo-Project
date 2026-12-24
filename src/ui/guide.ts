@@ -1,0 +1,350 @@
+// A directory and north-up plan of the actual zoo. It is built while the
+// clock is stopped, so renames, new residents and closures need no cache.
+import type { Ref, Sim, SpeciesId, BuildingId } from '../core/types.ts';
+import { BUILDINGS, SPECIES } from '../content/index.ts';
+import { nearestExhibit } from '../sim/feedings.ts';
+import { stageFor } from '../sim/shows.ts';
+import type { App } from './app.ts';
+import { drawPlan } from './minimap.ts';
+import { fill, h } from './dom.ts';
+import { icon } from './icons.ts';
+import { centreOf, iconBtn, refPoint } from './parts.ts';
+import { dayDate, plural } from './text.ts';
+
+type Group = 'Animals' | 'Named' | 'Attractions' | 'Services';
+export interface Stop {
+  ref: Ref;
+  title: string;
+  sub: string;
+  x: number;
+  y: number;
+  species?: SpeciesId;
+  building?: BuildingId;
+  camera?: number;
+  group: Group;
+  named?: boolean;
+  score: number;
+}
+const fold = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f'’]/g, '')
+    .replace(/[-_]/g, ' ');
+const order = (a: Stop, b: Stop) => a.title.localeCompare(b.title, 'en') || a.ref.id - b.ref.id;
+
+export function directory(s: Sim) {
+  const { state: st } = s;
+  const places: Stop[] = [],
+    individuals: Stop[] = [];
+  for (const e of st.exhibits) {
+    const residents = s.d.animalsIn(e.id);
+    const main = residents.reduce<(typeof residents)[number] | undefined>(
+      (a, b) => (!a || SPECIES[b.species].popularity > SPECIES[a.species].popularity ? b : a),
+      undefined,
+    );
+    const kinds = new Set(residents.map((a) => SPECIES[a.species].name));
+    places.push({
+      ...centreOf(s, e),
+      ref: { type: 'exhibit', id: e.id },
+      title: e.name,
+      group: 'Animals',
+      sub: residents.length ? plural(residents.length, 'animal') + ' · ' + [...kinds].join(', ') : 'Empty exhibit',
+      species: main?.species,
+      camera: main?.id,
+      score: main ? SPECIES[main.species].popularity : 0,
+    });
+  }
+  for (const a of st.animals) {
+    individuals.push({
+      x: a.x,
+      y: a.y,
+      ref: { type: 'animal', id: a.id },
+      group: 'Named',
+      named: !!a.named,
+      title: a.name,
+      sub: SPECIES[a.species].name,
+      camera: a.id,
+      species: a.species,
+      score: a.named ? 110 : 0,
+    });
+  }
+  for (const b of st.buildings) {
+    const def = BUILDINGS[b.def],
+      { role } = def;
+    const feature = b.def === 'encounter' || role === 'show';
+    const ride = ['entrance', 'ride', 'house', 'show', 'teach', 'view'].includes(role);
+    if (!ride && !['food', 'drink', 'restroom', 'firstaid', 'shop', 'staff', 'vet', 'research', 'paleo'].includes(role)) continue;
+    const ref: Ref = { type: 'building', id: b.id };
+    const site = role === 'show' ? stageFor(s, b) : feature ? s.d.byId.exhibit(nearestExhibit(s, b)) : null;
+    const when = b.feeding || b.show;
+    const next = when?.until ? 'In progress' : when ? dayDate(st, when.next, true) : '';
+    const detail = feature
+      ? [site?.name || 'No exhibit in reach', next].filter(Boolean).join(' · ')
+      : role === 'entrance'
+        ? st.zooName
+        : b.queue
+          ? b.queue + ' in line'
+          : 'Open';
+    places.push({
+      ...refPoint(s, ref)!,
+      ref,
+      group: ride ? 'Attractions' : 'Services',
+      building: b.def,
+      title: def.name,
+      sub: b.open ? detail : 'Closed',
+      score: !b.open ? 0 : role === 'entrance' ? 160 : feature ? 145 : ride ? 68 : 0,
+    });
+  }
+  // Spread the highlights across the plan, giving shows, talks and each
+  // branch of the collection a chance before filling from popular stops.
+  const ranked = places.filter((p) => p.score).sort((a, b) => b.score - a.score || order(a, b));
+  const spacing = Math.min(st.world.w, st.world.h) * 0.105;
+  const highlights: Stop[] = [];
+  const offer = (p: Stop) => {
+    if (highlights.length < 14 && !highlights.some((a) => Math.hypot(a.x - p.x, a.y - p.y) < spacing)) highlights.push(p);
+  };
+  for (const p of ranked) if (p.score >= 145) offer(p);
+  for (const group of ['land', 'marine', 'prehistoric'] as const) {
+    for (const p of ranked)
+      if (p.species && SPECIES[p.species].group === group) {
+        const count = highlights.length;
+        offer(p);
+        if (count !== highlights.length) break;
+      }
+  }
+  while (highlights.length < 14) {
+    let best: Stop | undefined,
+      top = 0;
+    for (const p of ranked) {
+      const distance = Math.min(...highlights.map((a) => Math.hypot(a.x - p.x, a.y - p.y)));
+      if (distance < spacing) continue;
+      const weight = p.score + Math.min(4, distance / spacing) * 19;
+      if (weight > top) {
+        top = weight;
+        best = p;
+      }
+    }
+    if (!best) break;
+    highlights.push(best);
+  }
+  return { places: places.sort(order), individuals: individuals.sort(order), highlights };
+}
+type Tab = Group | 'Highlights';
+export function searchStops(book: ReturnType<typeof directory>, tab: Tab, text: string): Stop[] {
+  const q = fold(text.trim());
+  if (!q) {
+    if (tab === 'Highlights') return book.highlights;
+    if (tab === 'Named') return book.individuals.filter((a) => a.named);
+    return book.places.filter((p) => p.group === tab);
+  }
+  const words = q.split(/\s+/);
+  const matches = (s: string) => {
+    const value = fold(s);
+    return words.every((w) => value.includes(w));
+  };
+  // A specific name jumps directly to that animal. A species query shows
+  // the whole exhibit, followed by the individual members of the family.
+  const named: Stop[] = [],
+    rest: Stop[] = [];
+  for (const p of book.individuals) {
+    if (matches(p.title)) named.push(p);
+    else if (matches(p.title + ' ' + p.sub)) rest.push(p);
+  }
+  return [
+    ...named.sort((a, b) => Number(fold(b.title) === q) - Number(fold(a.title) === q) || b.score - a.score),
+    ...book.places.filter((p) => matches(p.title + ' ' + p.sub)),
+    ...rest,
+  ];
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+/** Numbered pins can point at an entire family sharing a tiny patch of
+ * ground. Find a clear spot nearby and connect it back to the animal. */
+export function spreadPins(sites: Point[], gap: number): Point[] {
+  const out: Point[] = [];
+  for (const p of sites) {
+    let spot = p;
+    for (let i = 0; i < 800; i++) {
+      const radius = 0.24 * gap * Math.sqrt(i),
+        angle = 2.399963 * i;
+      const x = Math.max(1, Math.min(99, p.x + radius * Math.cos(angle)));
+      const y = Math.max(1, Math.min(99, p.y + radius * Math.sin(angle)));
+      if (!out.some((o) => (o.x - x) ** 2 + (o.y - y) ** 2 < gap * gap)) {
+        spot = { x, y };
+        break;
+      }
+    }
+    out.push(spot);
+  }
+  return out;
+}
+
+export function parkGuide(app: App, close: () => void) {
+  const s = app.sim(),
+    w = s.state.world,
+    book = directory(s);
+  let tab: Tab = 'Highlights';
+  const query = h('input', {
+    type: 'search',
+    placeholder: 'Find animals and places',
+    'aria-label': 'Search the zoo',
+    autocomplete: 'off',
+    'data-first': !app.touch() && innerWidth > 690,
+  });
+  const plan = h('canvas', { 'aria-label': 'North-up map of the zoo' });
+  drawPlan(s, plan);
+  const pins = h('div', { class: 'guide-pins' });
+  const chart = h('div', { class: 'guide-chart' }, plan, pins);
+  chart.style.aspectRatio = w.w + ' / ' + w.h;
+  const pos = (el: HTMLElement, x: number, y: number) => {
+    el.style.left = (100 * x) / w.w + '%';
+    el.style.top = (100 * y) / w.h + '%';
+  };
+  const you = h('i', { class: 'guide-here', title: 'Current view' }),
+    at = app.game.view.center();
+  pos(you, at.x, at.y);
+  chart.insertBefore(you, pins);
+  const directoryList = h('div', { class: 'guide-list', role: 'list' });
+  const status = h('small', { role: 'status' });
+  const tabs: Tab[] = ['Highlights', 'Animals', 'Named', 'Attractions', 'Services'];
+  const buttons = tabs.map((t) =>
+    h(
+      'button',
+      {
+        onclick: () => {
+          query.value = '';
+          tab = t;
+          app.sfx('click');
+          update();
+        },
+      },
+      t,
+    ),
+  );
+  const leave = () => {
+    close();
+    app.sfx('open');
+    app.tools.set(null);
+    app.follow(null);
+    if (app.dockOpen()) app.dock(null);
+    if (app.bookOpen()) app.book(null);
+    if (app.listOpen()) app.list(null);
+  };
+  plan.addEventListener('click', (e) => {
+    const r = plan.getBoundingClientRect();
+    const x = ((e.clientX - r.left) * w.w) / r.width,
+      y = ((e.clientY - r.top) * w.h) / r.height;
+    leave();
+    app.select(null);
+    app.go(x, y);
+  });
+  const jump = (p: Stop) => {
+    const e = p.ref.type === 'exhibit' && s.d.byId.exhibit(p.ref.id);
+    const span = e ? Math.min(30, Math.max(13, Math.sqrt(e.tiles.length) * 2.15)) : p.ref.type === 'animal' ? 9 : 14;
+    leave();
+    app.show(p.ref, span);
+  };
+  function update() {
+    const results = searchStops(book, tab, query.value);
+    const numbered = results.length <= 18;
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(!query.value.trim() && tab === tabs[i])));
+    status.textContent = plural(results.length, 'result');
+    const marks: HTMLElement[] = [];
+    const points = results.map((p) => ({ x: (100 * p.x) / w.w, y: (100 * p.y) / w.h }));
+    const spots = numbered ? spreadPins(points, innerWidth <= 690 || innerHeight < 570 ? 10.5 : 7.9) : points;
+    const rows = results.map((p, i) => {
+      const n = String(i + 1);
+      const jumpTo = () => jump(p);
+      const photo = p.species ? app.portrait('species', p.species) : p.building ? app.portrait('building', p.building) : icon('paw');
+      const main = h(
+        'button',
+        { class: 'guide-go', onclick: jumpTo, title: p.title + ' · ' + p.sub },
+        photo,
+        h('span', null, h('b', null, p.title), h('small', null, p.sub)),
+      );
+      const camera =
+        !!p.camera &&
+        iconBtn(
+          'camera',
+          'Close-up of ' + p.title,
+          () => {
+            close();
+            app.sfx('open');
+            app.closeUp(p.camera!);
+          },
+          'guide-camera',
+        );
+      const pin = h(
+        'button',
+        { class: 'guide-pin', title: p.title, tabindex: '-1', 'aria-label': 'Visit ' + p.title, onclick: jumpTo },
+        numbered ? n : '',
+      );
+      const { x, y } = points[i],
+        spot = spots[i];
+      const dx = spot.x - x,
+        dy = spot.y - y;
+      if (Math.hypot(dx, dy) > 1) {
+        const trace = h('i', { class: 'guide-trace' });
+        trace.style.left = x + '%';
+        trace.style.top = y + '%';
+        trace.style.width = Math.hypot(dx, dy) + '%';
+        trace.style.transform = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+        marks.push(trace);
+      }
+      pin.style.left = spot.x + '%';
+      pin.style.top = spot.y + '%';
+      marks.push(pin);
+      const row = h('div', { class: 'guide-row', role: 'listitem' }, numbered && h('span', { class: 'guide-number' }, n), main, camera);
+      pin.dataset.group = row.dataset.group = p.group;
+      const active = (on: boolean) => {
+        row.classList.toggle('highlight', on);
+        pin.classList.toggle('highlight', on);
+      };
+      row.onpointerenter = () => active(true);
+      row.onpointerleave = () => active(false);
+      row.addEventListener('focusin', () => active(true));
+      row.addEventListener('focusout', () => active(false));
+      pin.onpointermove = (e) => {
+        if (e.pointerType === 'touch' || pin.classList.contains('highlight')) return;
+        active(true);
+        row.scrollIntoView({ block: 'nearest' });
+      };
+      pin.onpointerleave = () => active(false);
+      return row;
+    });
+    if (!rows.length)
+      rows.push(
+        h(
+          'div',
+          { class: 'empty' },
+          query.value.trim()
+            ? 'No matches. Try a shorter name.'
+            : tab === 'Named'
+              ? 'Select an animal and choose Name animal. Animals you name will appear here.'
+              : 'No places in this category yet.',
+        ),
+      );
+    pins.classList.toggle('numbered', numbered);
+    fill(pins, marks);
+    fill(directoryList, rows);
+    directoryList.scrollTop = 0;
+    query.onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.isComposing && results[0]) {
+        e.preventDefault();
+        jump(results[0]);
+      }
+    };
+  }
+  query.addEventListener('input', update);
+  update();
+  return [
+    h('div', { class: 'guide-search' }, icon('search'), query, status),
+    h('div', { class: 'guide-tabs', role: 'group', 'aria-label': 'Show on the map' }, ...buttons),
+    h('div', { class: 'guide-body' }, h('div', { class: 'guide-frame' }, chart), directoryList),
+    h('div', { class: 'guide-tip' }, icon('map'), 'Choose a pin or a place to go there.', icon('camera'), 'Open a close-up.'),
+  ];
+}

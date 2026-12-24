@@ -10,6 +10,22 @@ const rgb = (hex: string): [number, number, number] => { const n = parseInt(hex.
 const CELL = 3; // plan pixels per tile, so fences have somewhere to go
 type Frame = { ox: number; oy: number; ux: number; uy: number; vx: number; vy: number };
 
+export function drawPlan(sim: Sim, c: HTMLCanvasElement) {
+  const w = sim.state.world; c.width = w.w * CELL; c.height = w.h * CELL;
+  const g = c.getContext('2d')!, img = g.createImageData(c.width, c.height), d = img.data;
+  const ground = TERRAIN_IDS.map(t => rgb(TERRAIN[t].color)), walk = PATH_IDS.map(p => rgb(PATHS[p].color)), dark: [number, number, number] = [84, 52, 24];
+  for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
+    const i = y * w.w + x, base = w.path[i] ? walk[w.path[i] - 1] : ground[w.terrain[i]], f = w.owned[i] ? 1 : 0.72, trees = sim.d.cover[i] > 0.3 && !w.path[i] ? 0.86 : 1;
+    const lift = 1 + (w.heights[y * (w.w + 1) + x] - w.heights[(y + 1) * (w.w + 1) + x + 1]) * 0.09;
+    for (let b = 0; b < CELL; b++) for (let a = 0; a < CELL; a++) {
+      const north = b === 0 && w.barrier[y * w.w + x], west = a === 0 && w.barrier[w.w * (w.h + 1) + y * (w.w + 1) + x], c3 = north || west ? dark : base, k = ((y * CELL + b) * c.width + x * CELL + a) * 4, m = north || west ? 1 : f * trees * lift;
+      d[k] = Math.min(255, c3[0] * m); d[k + 1] = Math.min(255, c3[1] * m); d[k + 2] = Math.min(255, c3[2] * m); d[k + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  for (const b of sim.state.buildings) { const def = BUILDINGS[b.def]; if (def.onPath) continue; const [fw, fd] = footprint(def, b.rot); g.fillStyle = def.place === 'grounds' ? '#D8432B' : '#94502F'; g.fillRect(b.x * CELL, b.y * CELL, fw * CELL, fd * CELL); }
+}
+
 export class MiniMap {
   el: HTMLCanvasElement; private g: CanvasRenderingContext2D; private plan = document.createElement('canvas'); private key = '';
   private sim: Sim | null = null; private map: { f: Frame; s: number; px: number; py: number } | null = null;
@@ -30,26 +46,11 @@ export class MiniMap {
     const m = this.map; if (!m || !this.sim) return null; const { ux, uy, vx, vy } = m.f, sx = (x - m.px) / m.s, sy = (y - m.py) / m.s, det = ux * vy - vx * uy; if (Math.abs(det) < 1e-9) return null;
     const w = this.sim.state.world; return { x: Math.min(w.w, Math.max(0, (sx * vy - sy * vx) / det)), y: Math.min(w.h, Math.max(0, (sy * ux - sx * uy) / det)) };
   }
-  private drawPlan(sim: Sim) {
-    const w = sim.state.world, c = this.plan; c.width = w.w * CELL; c.height = w.h * CELL;
-    const g = c.getContext('2d')!, img = g.createImageData(c.width, c.height), d = img.data;
-    const ground = TERRAIN_IDS.map(t => rgb(TERRAIN[t].color)), walk = PATH_IDS.map(p => rgb(PATHS[p].color)), dark: [number, number, number] = [84, 52, 24];
-    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
-      const i = y * w.w + x, base = w.path[i] ? walk[w.path[i] - 1] : ground[w.terrain[i]], f = w.owned[i] ? 1 : 0.72, trees = sim.d.cover[i] > 0.3 && !w.path[i] ? 0.86 : 1;
-      const lift = 1 + (w.heights[y * (w.w + 1) + x] - w.heights[(y + 1) * (w.w + 1) + x + 1]) * 0.09;
-      for (let b = 0; b < CELL; b++) for (let a = 0; a < CELL; a++) {
-        const north = b === 0 && w.barrier[y * w.w + x], west = a === 0 && w.barrier[w.w * (w.h + 1) + y * (w.w + 1) + x], c3 = north || west ? dark : base, k = ((y * CELL + b) * c.width + x * CELL + a) * 4, m = north || west ? 1 : f * trees * lift;
-        d[k] = Math.min(255, c3[0] * m); d[k + 1] = Math.min(255, c3[1] * m); d[k + 2] = Math.min(255, c3[2] * m); d[k + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
-    for (const b of sim.state.buildings) { const def = BUILDINGS[b.def]; if (def.onPath) continue; const [fw, fd] = footprint(def, b.rot); g.fillStyle = def.place === 'grounds' ? '#D8432B' : '#94502F'; g.fillRect(b.x * CELL, b.y * CELL, fw * CELL, fd * CELL); }
-  }
   draw(sim: Sim) {
     const box = this.el.getBoundingClientRect(); if (!box.width) return;
     this.sim = sim; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
     if (this.el.width !== W || this.el.height !== H) { this.el.width = W; this.el.height = H; }
-    const v = sim.d.versions, key = [v.terrain, v.paths, v.barriers, v.props, v.buildings, sim.state.seed].join(); if (key !== this.key) { this.key = key; this.drawPlan(sim); }
+    const v = sim.d.versions, key = [v.terrain, v.paths, v.barriers, v.props, v.buildings, sim.state.seed].join(); if (key !== this.key) { this.key = key; drawPlan(sim, this.plan); }
     const f = this.frameOf(sim); if (!f) return;
     const w = sim.state.world, xs = [0, f.ux * w.w, f.vx * w.h, f.ux * w.w + f.vx * w.h], ys = [0, f.uy * w.w, f.vy * w.h, f.uy * w.w + f.vy * w.h];
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pad = 3 * dpr, s = Math.min((W - 2 * pad) / (x1 - x0), (H - 2 * pad) / (y1 - y0));

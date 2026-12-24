@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { creativeZoo } from '../src/content/creative.ts';
+import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
+import { openStore } from '../src/saves.ts';
+import { directory, searchStops, spreadPins } from '../src/ui/guide.ts';
+
+test('a saved name is searchable and leads to the right animal even in a mixed exhibit', () => {
+  const s = createSim(creativeZoo());
+  const a = s.state.animals.find((a) => a.species === 'zebra')!;
+  const ref = { type: 'animal' as const, id: a.id };
+  assert.ok(s.apply({ type: 'rename', ref, name: 'Café-Brûlée' }).ok);
+  const other = loadSim(saveSim(s)),
+    book = directory(other);
+  const mine = searchStops(book, 'Named', '');
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].camera, a.id);
+  for (const q of ['cafe brulee', 'Café-Brûlée', 'Brulee zeb']) {
+    const got = searchStops(book, 'Highlights', q)[0];
+    assert.deepEqual(got.ref, ref);
+    assert.equal(got.x, a.x);
+    assert.equal(got.y, a.y);
+  }
+  assert.ok(searchStops(book, 'Highlights', 'zebra').some((p) => p.ref.type === 'exhibit' && p.ref.id === a.exhibit));
+  assert.equal(searchStops(book, 'Highlights', 'no such species').length, 0);
+  assert.ok(other.apply({ type: 'rename', ref, name: 'Sugar' }).ok);
+  assert.equal(searchStops(directory(other), 'Named', '')[0].title, 'Sugar');
+});
+
+test('the live park directory includes the shows and talks, sets in-bounds pins and leaves the simulation alone', async () => {
+  const { default: code } = await import('../src/content/lakeside.zoo.txt');
+  const s = loadSim(await openStore().unpack(code));
+  s.step();
+  const before = saveSim(s),
+    book = directory(s),
+    w = s.state.world;
+  assert.equal(searchStops(book, 'Animals', '').length, s.state.exhibits.length);
+  assert.equal(searchStops(book, 'Attractions', '').filter((p) => p.building === 'encounter').length, 4);
+  assert.equal(
+    searchStops(book, 'Services', '').some((p) => p.building === 'restroom'),
+    true,
+  );
+  assert.equal(searchStops(book, 'Named', '').length, 0);
+  assert.equal(book.highlights.filter((p) => p.building === 'encounter').length, 4);
+  assert.ok(book.highlights.some((p) => p.building === 'show_stadium' && p.sub.includes('Seal')));
+  assert.ok(searchStops(book, 'Highlights', 'macaw').some((p) => p.camera));
+  for (const p of [...book.places, ...book.individuals]) {
+    assert.ok(p.x >= 0 && p.x <= w.w && p.y >= 0 && p.y <= w.h);
+    if (p.camera) assert.equal(s.d.byId.animal(p.camera)!.species, p.species);
+  }
+  assert.equal(saveSim(s), before);
+});
+
+test('numbered pins for a herd at the edge stay on the map and individually targetable', () => {
+  for (const [x, y] of [
+    [99, 99],
+    [0, 0],
+    [42, 25],
+  ]) {
+    const result = spreadPins(
+      Array.from({ length: 18 }, () => ({ x, y })),
+      10.5,
+    );
+    for (const [i, p] of result.entries()) {
+      assert.ok(p.x >= 1 && p.x <= 99 && p.y >= 1 && p.y <= 99);
+      for (const q of result.slice(i + 1)) assert.ok(Math.hypot(p.x - q.x, p.y - q.y) > 10.49);
+    }
+  }
+});

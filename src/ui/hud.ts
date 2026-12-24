@@ -28,7 +28,7 @@ export class Hud {
   private map: MiniMap; private pop: { el: HTMLElement; from: HTMLElement; back: HTMLElement | null; b: Binds } | null = null; private legendText = h('span', { class: 'legend-t' }); private ramp = h('span', { class: 'ramp' });
   private keep: Keepoff; private float: Floaters; private thoughts: Bubbles; private line: Newsline; unread = 0;
 
-  constructor(private app: App) {
+  constructor(private app: App, openGuide: () => void) {
     const b = this.b = new Binds(() => !!app.game.sim), S = () => app.sim().state, tap = (f: () => void) => () => { app.sfx('click'); f(); };
     const speed = segmented(b, 'Speed', SPEEDS.map((s, i) => ({ v: s.v, text: icon((['pause', 'play', 'fast', 'faster'] as IconId[])[i]), title: `${s.name} (${i ? i : 'Space'})` })), () => app.game.speed(), v => { app.sfx('click'); app.game.setSpeed(v); }, 'speed'); speed.dataset.coach = 'speed';
     const date = h('button', { class: 'cell cell-date', 'aria-haspopup': 'dialog', onclick: (e: MouseEvent) => {
@@ -45,7 +45,7 @@ export class Hud {
     this.bar = h('footer', { class: 'bar wood' }, speed, date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Guests in the zoo', () => S().guests.reduce((n, g) => n + g.members.length, 0), () => meanOf(S().guests, g => g.mood)), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
-    this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye);
+    this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'));
     this.line = new Newsline(); this.news = this.line.el;
     this.legend = h('div', { class: 'legend wood', hidden: true, role: 'status' }, this.legendText, this.ramp, iconBtn('close', 'Back to the plain view', () => { app.sfx('close'); app.setOverlay('none'); }, 'sm'));
     this.keep = new Keepoff(app); this.thoughts = new Bubbles(app, this.keep); this.float = new Floaters(app, this.keep, () => this.thoughts.boxes());

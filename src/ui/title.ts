@@ -59,7 +59,7 @@ export class Title {
       this.live = !this.live; app.game.front?.animate(this.live); caption.textContent = label(); app.sfx('click');
     } }, icon('paw'), caption);
     this.page.className = 'title-page home';
-    fill(this.page, h('h1', { class: 'sr' }, NAME), sign, h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open, plank('leaf', 'Freeform', () => this.freeform()), plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''), plank('ask', 'Tutorial', () => this.tutorial()), plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
+    fill(this.page, h('h1', { class: 'sr' }, NAME), sign, h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open, plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad)), plank('leaf', 'Freeform', () => this.freeform()), plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''), plank('ask', 'Tutorial', () => this.tutorial()), plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
     void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (!m || !again.isConnected) return; open.classList.remove('main'); fill(again, plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`)); this.page.classList.add('has-save'); }, () => { /* no storage: nothing to go back to */ });
   }
   private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }
