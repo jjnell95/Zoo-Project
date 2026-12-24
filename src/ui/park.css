@@ -125,6 +125,12 @@
 .playing .det { border-top: 1px solid #bca475; }
 .playing .find .ic { color: var(--ink); }
 .playing .departments select { border-radius: .125rem; }
+/* A tab keeps its filters, its search and its place. These put it back as it was. */
+.mm .again { flex: none; min-height: 1.875rem; padding: .1rem .5rem .2rem; font-size: .875rem; }
+.found { display: flex; align-items: center; gap: .375rem; padding: 0 .125rem .35rem; font-size: .875rem; font-weight: 600; color: var(--soft); }
+.found span { flex: 1; min-width: 0; }
+/* What was in hand when the tab was left: marked, and not in hand. */
+.playing .it.kept { border-color: #7b5a1c; box-shadow: 0 0 0 2px #e0b259, inset 0 0 0 1px #fff5bb; }
 .playing .portrait, .playing .it, .playing .paper { -webkit-user-select: none; }
 .playing .it-pic .portrait, .playing .det-pic .portrait { pointer-events: none; }
 .playing :is(.it,.big,.sm,.rd,.cell,.quick button,.tab,.head-b,.btn):focus-visible {

@@ -37,8 +37,10 @@ export interface App {
   go(x: number, y: number): void;
   closeUp(id: number): void;
   follow(ref: Ref | null): void; following(): Ref | null;
-  /** Open a big page. `arg` picks a part of it: a tab of the zoo status, a species, a research node, or 'digs' under research. */
-  book(tab: BookTab | null, arg?: string): void; bookOpen(): BookTab | null;
+  /** Open a big page. `arg` picks a part of it: a tab of the zoo status, a species, a research node, or 'digs' under research. With `back`, shutting the page returns to the tab of the catalog it was opened from. */
+  book(tab: BookTab | null, arg?: string, back?: boolean): void; bookOpen(): BookTab | null;
+  /** The tab of the zoo status that is showing, if that page is open. */
+  bookPage(): string | null;
   /** Open a tab of the catalog, with an item in hand if one is named. `liked` shows only what the animals of `client` like. */
   dock(cat: Category | null, item?: string, liked?: boolean): void; dockOpen(): Category | null;
   /** Open one of the lists, on one of its filters. */
