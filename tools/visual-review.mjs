@@ -160,6 +160,43 @@ async function inspectGiraffe(page) {
   await page.waitForSelector('.inspect[data-kind="animal"]');
 }
 
+// One legal planting stroke in a fresh copy of Canopy Bird Park. Leave
+// the middle of the toucan habitat open as a flight corridor. Coordinates
+// are tile centres or quarter-tile plots. The game sets rotations and scale.
+const grove = {
+  kapok: [[13.5,16.5],[5.5,22.5],[15.5,19.5]],
+  banyan: [[9.5,16.5],[14.5,15.5],[15.5,21.5]],
+  mango: [[12.5,16.5],[5.5,18.5],[17.5,15.5]],
+  traveller_palm: [[10.5,16.5],[13.5,15.5],[15.5,23.5]],
+  cacao: [[7.75,16.75],[12.75,18.25],[5.25,19.75],[14.75,17.25],[7.25,24.25]],
+  tree_fern: [[7.75,17.75],[8.25,16.25],[11.75,16.25],[5.25,19.25],[13.75,18.25],[7.75,22.25],[10.75,23.75],[15.25,20.25],[16.75,23.25]],
+  banana: [[8.25,17.75],[7.75,18.25],[6.75,19.75],[14.25,16.25],[12.75,15.25],[5.25,21.75],[9.75,23.25],[13.25,20.25]],
+  bromeliad: [[7.75,18.75],[6.25,19.25],[7.75,19.25],[10.75,17.25],[13.25,19.25],[14.25,19.25],[14.75,22.25]],
+  paradise: [[8.25,17.25],[7.75,16.25],[8.25,18.25],[12.75,17.75],[15.25,22.25]],
+  giant_fern: [[7.25,19.25],[7.25,17.25],[8.75,18.75],[10.25,17.25],[11.75,18.25],[13.25,19.75],[13.25,21.25]],
+  elephant_ear: [[11.75,18.75],[9.25,17.25],[7.25,18.25],[7.25,17.75],[13.25,18.25],[6.75,19.25],[7.75,22.75]],
+  philodendron: [[8.75,16.25],[5.75,19.75],[8.75,18.25],[13.25,18.75],[8.25,23.25]],
+  heliconia: [[7.75,17.25],[8.25,16.75],[10.75,17.75],[12.25,18.25],[13.25,23.25]],
+  maidenhair: [[5.75,19.25],[8.75,17.25],[9.75,17.25],[11.75,16.75],[12.75,19.25],[8.25,19.75],[6.75,22.25],[13.75,19.25],[13.75,20.25],[8.75,23.25]],
+  caladium: [[9.25,17.75],[8.75,19.25],[10.25,17.75],[12.75,18.75],[12.25,19.25],[7.25,18.75],[13.25,21.75]],
+  rain_orchid: [[7.25,16.75],[11.25,18.25],[12.75,17.25],[6.25,19.75],[7.75,19.75],[8.25,18.75],[9.75,21.75],[13.75,19.75],[8.75,22.25],[13.25,22.75]],
+};
+const planting = Object.entries(grove).flatMap(([def,points]) => points.map(([x,y])=>({def,x,y})));
+
+// The in-game guide also routes the player to named individuals indoors,
+// underwater or hidden behind vegetation.
+async function wildlife(page, name, dx, dy) {
+  await page.keyboard.press('Shift+m');
+  await page.getByLabel('Search the zoo').fill(name);
+  await page.locator('.guide-row').filter({ hasText:name }).first().locator('.guide-camera').click();
+  await page.locator('.wild-label').getByText(name, { exact:true }).first().waitFor({timeout:12000});
+  await page.evaluate(([dx,dy]) => {
+    window.renderReview(4);
+    window.menagerie.view.orbit(dx,dy);
+    window.renderReview(4);
+  },[dx,dy]);
+}
+
 try {
   if (want(1)) await session(async ({snap}) => snap('01-menu'), desktop, true);
   if (want(2,4,5,6,7,8,9,14,15,16)) await session(async ({page, click, start, focus, snap}) => {
@@ -264,6 +301,52 @@ try {
       },[x,y,span,tick]);
       await snap(name);
     }
+  });
+  if (want(21)) await session(async ({page,start,focus,snap}) => {
+    await start('Load game','Canopy Bird Park');
+    const placed = await page.evaluate(items => {
+      const { sim } = window.menagerie;
+      const n = sim.state.props.length;
+      if (sim.state.seed !== 23478 || !sim.apply({ type:'prop',items }).ok) return -1;
+      return sim.state.props.length - n;
+    },planting);
+    assert.equal(placed,planting.length);
+    if (process.env.ZOO_GROVE_SAVE) {
+      const code = await page.evaluate(() => window.menagerie.exportCode());
+      assert.ok(code.length>1000);
+      writeFileSync(join(out,'Toucan-Grove.zoo.txt'),code+'\n');
+    }
+    await focus(9.4,18.7,9.7,6);
+    await snap('21-canopy');
+  });
+  if (want(22)) await session(async ({page,start,focus,snap}) => {
+    await start('Creative zoo');
+    await focus(45.4,79.85,6.35);
+    const guests = await page.evaluate(() => {
+      const {sim} = window.menagerie;
+      while (sim.state.tick < 203) sim.step();
+      window.renderReview(9,true);
+      const cafe = sim.state.buildings.find(b=>b.def==='rainforest_cafe');
+      return sim.state.guests.filter(g=>g.goal.id===cafe.id && g.state==='use')
+        .reduce((n,g)=>n+g.members.length,0);
+    });
+    assert.ok(guests>0,'The cafe needs customers for this picture');
+    await snap('22-terrace');
+  });
+  if (want(23)) await session(async ({page,start,snap}) => {
+    await start('Scenarios','Into the Rainforest','Play');
+    await wildlife(page,'Neo',-285,42);
+    await snap('23-silverback');
+  });
+  if (want(24)) await session(async ({page,start,snap}) => {
+    await start('Creative zoo');
+    await page.evaluate(() => {
+      const {sim} = window.menagerie;
+      while (sim.state.tick < 52) sim.step();
+      window.renderReview(7,true);
+    });
+    await wildlife(page,'Trixie',0,-136);
+    await snap('24-reef');
   });
   shots.sort((a,b) => a.name.localeCompare(b.name));
   assert.ok(shots.length > 0 && (!list || shots.length === enabled.size), 'Unknown or missing shot');
