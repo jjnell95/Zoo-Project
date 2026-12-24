@@ -59,6 +59,7 @@ export interface PropDef extends Unlockable {
   shade: number;         // 0..1
   height: number;        // world units, for rendering and sightlines. Over 1.0 blocks sight partly
   appeal: number;        // guest scenery value
+  flexible?: boolean;    // marine plants that bend around swimmers
   needs?: 'land' | 'water' | 'tank' | 'any';  // default land. 'any' = land or water
   relic?: boolean;       // here before the zoo was: never for sale, free to clear, may stay as scenery. Listed in RELIC_IDS, not PROP_IDS
 }

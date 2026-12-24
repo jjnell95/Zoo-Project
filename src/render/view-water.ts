@@ -25,7 +25,27 @@ col *= 1.0 + (swell - 0.5) * 0.55; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lea
 float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.22, 0.26, 0.20) * (1.0 - smoothstep(0.0, 0.07 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
 float reach = c.wet - 0.56 - (swell - 0.5) * 0.16, foam = (1.0 - smoothstep(0.0, 0.09 + wf, reach)) * (0.55 + 0.45 * smoothstep(0.4, 0.6, w3)), lap = (1.0 - smoothstep(0.0, 0.02 + wf, abs(reach - 0.14 - 0.03 * sin(uTime * 0.8 + p.x)))) * 0.5 * smoothstep(0.45, 0.6, w2);
 col = mix(col, vec3(0.97, 1.0, 1.0), max(foam * 0.8, lap * (1.0 - smoothstep(1.3, 1.6, D))));
-float spark = smoothstep(0.70, 0.78, w3 * 0.55 + w2 * 0.45) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); col = mix(col, vec3(1.0), spark * 0.85 * near);
+float spark = smoothstep(0.70, 0.78, w3 * 0.55 + w2 * 0.45) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
+// each frequency before it can shimmer across a distant pond.
+float macro = 1. - smoothstep(.004,.031,fw);
+if (macro > .001) {
+  vec2 st = vec2(p.x+p.y,p.x-p.y);
+  vec2 drift = nz0(p * 6. + w2 + vec2(uTime*.32,-uTime*.24)).xy;
+  vec2 wave = st + lean*.069 + (drift-.5)*.036;
+  float a = sin(dot(wave,vec2(3.5,34.))+uTime*1.79+6.9*w2);
+  float b = sin(dot(wave,vec2(-5.2,63.))-uTime*2.3+5.*w1);
+  float c2 = sin(dot(wave,vec2(11.,105.))+uTime*3.11+7.3*w3);
+  float ripples = .49*a+.31*b+.2*c2;
+  vec3 reflection = mix(vec3(.048,.186,.247),vec3(.53,.79,.88),smoothstep(-1.1,1.6,ripples+lean.y));
+  vec3 water = mix(col,reflection,.1+.036*ripples);
+  if (id==12) water *= vec3(.89,1.09,.83);
+  float rim = abs(ripples-.07+lean.x*.63), crest = 1.-smoothstep(0.,.18,rim);
+  float glint = crest*smoothstep(.39,.68,w3*drift.y);
+  water += vec3(.22,.28,.33)*glint + .006*crest;
+  col = mix(col,water,macro);
+  spark *= mix(1.,smoothstep(.57,.96,ripples),macro);
+}
+col = mix(col,vec3(1.),spark * (.85-.42*macro) * near);
 diffuseColor.rgb = col;
 diffuseColor.a = smoothstep(-wf - 0.03, wf + 0.05, c.wet - 0.5) * mix(0.62, 0.93, smoothstep(0.0, 0.7, depth)); diffuseColor.a = max(diffuseColor.a, foam * 0.75 * smoothstep(-0.02, 0.02, c.wet - 0.5));
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }

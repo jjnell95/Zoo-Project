@@ -85,6 +85,22 @@ export const PROP_IDS = [
   'cottongrass', 'pampas', 'iris', 'rafflesia',
   'victoria_lily', 'black_coral', 'giant_clam', 'dulse',
   'spire', 'geode', 'erratic', 'ammonite',
+  // Arboretum
+  'aspen', 'cottonwood', 'beech', 'elm', 'rowan', 'magnolia',
+  'dogwood', 'olive', 'cacao', 'mango', 'coral_tree', 'sausage_tree',
+  'palo_verde', 'joshua_tree', 'traveller_palm', 'royal_palm', 'douglas_fir', 'blue_spruce',
+  'bristlecone', 'cedar', 'dawn_redwood', 'lycopod',
+  // Understory
+  'rain_orchid', 'heliconia', 'caladium', 'elephant_ear', 'cinnamon_fern', 'maidenhair',
+  'seed_fern', 'pitcher', 'hibiscus', 'hydrangea', 'wild_rose', 'sagebrush',
+  'ocotillo', 'yucca', 'protea', 'cloudberry', 'lingonberry',
+  // Meadows
+  'snowdrop', 'edelweiss', 'sunflower', 'coneflower', 'feather_grass', 'sedge',
+  'sea_oats', 'wild_rice',
+  // Lakes and reefs
+  'water_hyacinth', 'pickerelweed', 'water_poppy', 'bladderwrack', 'ribbon_kelp', 'sea_lettuce',
+  'mermaid_fan', 'sea_whip', 'table_coral', 'organ_pipe', 'sun_coral', 'barrel_sponge',
+  'bubble_coral',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

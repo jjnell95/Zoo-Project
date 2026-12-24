@@ -4,9 +4,12 @@ import { PROPS } from '../content/props.ts';
 import { PROP_IDS, RELIC_IDS } from '../content/ids.ts';
 import { Kit, PAL } from './kit.ts';
 import { seeded, pipe, type Season } from './models-util.ts';
+import { UNDERSTORY } from './models-understory.ts';
+import { ARBORETUM } from './models-arboretum.ts';
 import { TREES, type Grow } from './models-trees.ts';
 import { Plant } from './models-foliage.ts';
 import { PLANTS } from './models-plants.ts';
+import { REEF } from './models-reef.ts';
 import { WATER } from './models-water.ts';
 import { ROCKS } from './models-rocks.ts';
 import { RELICS } from './models-relics.ts';
@@ -26,7 +29,7 @@ import { TOYS } from './models-toys.ts';
 import { buildBarrier } from './models-barriers.ts';
 
 const ALL: readonly PropId[] = [...PROP_IDS, ...RELIC_IDS];
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE };
+const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...REEF, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.kind === 'tree' ? (d.size === 2 ? 0.68 : id === 'date_palm' ? 0.66 : 0.52) : d.size === 2 ? 0.6 : 0.35; };
 

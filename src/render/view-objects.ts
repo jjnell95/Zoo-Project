@@ -95,6 +95,35 @@ if (isLeaf) {
   col += .012 * glint * light;
   col = mix(col, vec3(dot(col,vec3(.28,.58,.14))), .135);
   diffuseColor.rgb = mix(diffuseColor.rgb, col * mix(vec3(.43,.53,.6), vec3(.9,.82,.71),light) * (.68+speck*.65), jade);
+} else if (vGlow >= 1. && vGlow <= 5.) {
+  // Follow the surface around the sides of the colony. Use three
+  // continuous coordinates so the ridges meet across every triangle.
+  vec3 p = vLocal * 52.;
+  float scale = length(fwidth(p));
+  vec2 uv = p.xz + p.y * vec2(.32,.89);
+  vec3 n = nz(uv*.73).rgb;
+  vec3 blendW = abs(normalize(vUp));
+  blendW *= blendW;
+  vec3 fine = blendW.x*nz(p.zy*3.).rgb + blendW.y*nz(p.xz*3.).rgb + blendW.z*nz(p.xy*3.).rgb;
+  float dapple = smoothstep(.2,.82,n.x);
+  float pores = smoothstep(.54,.84,fine.z);
+  float tone = .69 + .55 * dapple + .27 * fine.y;
+  if (vGlow == 2.) {
+    vec3 curl = p + vec3(1.3,.99,1.16)*sin(p.zxy*.6+p.yzx*.51)
+      + .79*sin(p.yzx*.95-p.xyz*.81) + .29*(n.yzx-.5);
+    float ridges = sin(curl.x*1.69) - cos(curl.z*1.51) + sin(curl.y*1.4+.3);
+    float groove = smoothstep(.19,.78,abs(ridges));
+    float rim = 1.-smoothstep(.01,.35,abs(abs(ridges)-.84));
+    tone *= mix(1.,.42 + .79*groove + .66*rim,1.-smoothstep(.18,1.39,scale));
+  } else if (vGlow == 3.) {
+    tone *= 1.-.72*pores;
+  } else if (vGlow == 4.) {
+    float facing = abs(dot(normalize(vUp),vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])));
+    diffuseColor.rgb += .2*pow(1.-facing,3.0);
+    tone = .98 + fine.y*.16;
+  } else tone *= 1. - .32*pores + .16*smoothstep(.77,1.,fine.y);
+  float shade = mix(.52,1.13,smoothstep(-.03,.19,vLocal.y));
+  diffuseColor.rgb *= tone*shade;
 } else if (vGlow > 11.5 && uNatural > 0.0) {
   // Blend projections along the three axes. Rounded limbs and stones
   // have no UV seams or stretching across the tops of boulders.
@@ -112,7 +141,7 @@ if (isLeaf) {
   diffuseColor.rgb *= mix(vec3(1.),clamp(grain / max(.08,dot(grain,vec3(.25,.6,.15))),.5,1.7),.59);
 }
 
-if (uSnow > 0.03) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
+if (uSnow > 0.03 && (vGlow < .5 || vGlow > 11.5)) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
 const PLANT_LIGHT = /* glsl */`
 // Sun comes through leaves: the side away from it is never as dark as a wall would be.
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
@@ -151,12 +180,14 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
   const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
   if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
-  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? 1.6 : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? (d.flexible ? 1.7 : d.needs === 'tank' ? (id === 'anemone' || id === 'sea_fan' ? .8 : 0) : .65) : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
   // The unused light channel on plant meshes selects the material.
   const rock = d.kind === 'rock' && !['ice_slab', 'amethyst', 'obsidian', 'geode'].includes(id);
   const trunk = d.kind === 'tree' || id === 'hollow_log';
+  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
+    d.needs === 'tank' ? (d.flexible ? 5 : 1) : 0;
   const layer = trunk ? (/pine|spruce|redwood|larch|cypress|wollemi/.test(id) ? 15 : 12) :
-    rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : 0;
+    rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
   scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
   shapes.set(key, g); prints.set(mark, g); return g;

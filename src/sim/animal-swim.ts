@@ -82,7 +82,7 @@ export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath
 function floorAt(s: Sim, x: number, y: number): number {
   const t = tileAt(s, x, y);
   let h = 0;
-  for (const p of s.d.propsAt.get(t) ?? []) if (p.def !== 'kelp' && p.def !== 'seagrass') h = Math.max(h, PROPS[p.def].height);
+  for (const p of s.d.propsAt.get(t) ?? []) if (!PROPS[p.def].flexible) h = Math.max(h, PROPS[p.def].height);
   const b = s.d.buildingAt[t] ? s.d.byId.building(s.d.buildingAt[t]) : undefined;
   if (b && b.def !== 'float_toy') h = Math.max(h, BUILDINGS[b.def].height);
   return Math.min(h, TANK_DEPTH * 0.6);

@@ -11,9 +11,28 @@ export const SNOW = '#F4F8F9';
 /** What is left of a leaf mass in winter: a fan of twigs filling the same space. */
 function twigs(k: Kit, color: string, lumps: number[][], r: () => number, each = 9, thick = 0.012) {
   const g = [];
-  for (const [x, y, z, rad, h] of lumps) for (let i = 0; i < each; i++) {
-    const a = (i / each) * TAU + r() * 0.6, e = 0.25 + r() * 1.15, l = rad * (0.85 + r() * 0.25);
-    g.push(needle([x, y - (h ?? rad) * 0.45, z], [x + Math.cos(a) * Math.cos(e) * l, y + Math.sin(e) * (h ?? rad) * 0.8, z + Math.sin(a) * Math.cos(e) * l], thick));
+  // Start at the end of the actual bough. Grow forks off the preceding
+  // twig so the winter silhouette stays connected when the leaves fall.
+  for (const [x, y, z, rad, h] of lumps) {
+    const base: V3 = [x,y,z];
+    let fork: V3 = base, dir = r()*TAU;
+    for (let i = 0; i < each; i++) {
+      if (i%3 === 0) {
+        dir += 2.4+r()*.41;
+        const l = rad * (.38 + .32*r());
+        fork = [x + Math.cos(dir)*l, y + (.08+.47*r())*(h??rad), z + Math.sin(dir)*l];
+        g.push(needle(base, fork, thick*1.68));
+        if (k instanceof Plant && i < (lumps.length > 12 ? 3 : 6)) {
+          const end: V3 = [fork[0] + .43*rad*Math.cos(dir), fork[1]+(h??rad)*.59, fork[2]+.43*rad*Math.sin(dir)];
+          k.frond('winter',[fork,end],rad*.38,shade(rgb(color),.51),{n:[Math.cos(dir),.31,Math.sin(dir)]});
+        }
+      } else {
+        const t = .62 + r() * .31, a = dir + (i%3 === 1 ? -1 : 1)*(.4+.67*r());
+        const p: V3 = [x+(fork[0]-x)*t,y+(fork[1]-y)*t,z+(fork[2]-z)*t];
+        const l = rad * (.24 + .39*r());
+        g.push(needle(p, [p[0]+Math.cos(a)*l,p[1]+(.2+.45*r())*(h??rad),p[2]+Math.sin(a)*l],thick*.85));
+      }
+    }
   }
   many(k, g, color);
 }
@@ -32,7 +51,7 @@ export function wood(k: Plant, color: string, pts: V3[], radii: number[], fork: 
       if (i % 2 && lumps.length < 8) k.dress(rod(mid, [c * .75 * run + q * .09, -.01, q * .75 * run - c * .09], R * .2, 3, .005), paint);
       k.frond('grass', [[toe[0], .003, toe[2]], [toe[0] + c * .02, .109 + .017 * s, toe[2] + q * .02]], .063, rgb('#51492b'), { tip: rgb('#9f9c59') });
     }
-    for (const [x, y, z] of lumps) k.dress(bow(fork, [x * 0.9, y, z * 0.9], r0, r0 * 0.4, [x * 0.2, -(o.sag ?? 0.05), z * 0.2], 4), paint);
+    for (const [x, y, z] of lumps) k.dress(bow(fork, [x, y, z], r0, r0 * 0.4, [x * 0.2, -(o.sag ?? 0.05), z * 0.2], 4), paint);
   });
 }
 
@@ -58,10 +77,10 @@ const baobab: Grow = (k, v, s, r) => {
   const n = 7, tips: number[][] = [];
   for (let i = 0; i < n; i++) {
     const a = (i / n) * TAU + r() * 0.5, R = 0.36 + r() * 0.14, y = 1.44 + r() * 0.3, x = Math.cos(a), z = Math.sin(a);
-    k.dress(pipe([[x * 0.1, 0.96, z * 0.1], [x * R * 0.66, 1.16 + r() * 0.08, z * R * 0.66], [x * R, y, z * R]], [0.1, 0.05, 0.015], 6), paint); k.dress(rod([x * R * 0.7, 1.2, z * R * 0.7], [x * R * 1.24 - z * 0.12, y - 0.1, z * R * 1.24 + x * 0.12], 0.034, 4, 0.01), paint);
+    k.dress(pipe([[x * 0.1, 0.96, z * 0.1], [x * R * 0.66, 1.16 + r() * 0.08, z * R * 0.66], [x * R * 1.06, y + .03, z * R * 1.06]], [0.1, 0.05, 0.015], 6), paint); k.dress(rod([x * R * 0.7, 1.2, z * R * 0.7], [x * R * 1.26 - z * 0.13, y - 0.09, z * R * 1.26 + x * 0.13], 0.034, 4, 0.01), paint);
     tips.push([x * R * 1.06, y + 0.03, z * R * 1.06, 0.125 + r() * 0.04, 0.085], [x * R * 1.26 - z * 0.13, y - 0.09, z * R * 1.26 + x * 0.13, 0.105, 0.075]);
   }
-  k.dress(pipe([[0, 1.05, 0], [0.03, 1.4, 0.02], [0.08, 1.7, -0.03]], [0.09, 0.05, 0.015], 5), paint); tips.push([0.06, 1.72, -0.03, 0.16, 0.1]);
+  k.dress(pipe([[0, 1.05, 0], [0.03, 1.4, 0.02], [0.06, 1.72, -0.03]], [0.09, 0.05, 0.015], 5), paint); tips.push([0.06, 1.72, -0.03, 0.16, 0.1]);
   if (s === 'winter') { twigs(k, '#9A826F', tips, r, 5, 0.011); return; }
   crown(k, by<Tones>(s, ['#C2E374', '#86B848', '#4C7A34'], ['#A4CC5E', '#6E9F41', '#41692F'], ['#E3CD57', '#B79A3D', '#77692E'], ['', '', '']), tips, v + 20, 5, { leaf: 'compound', size: 0.1, dense: 0.85, flat: 0.8 });
   if (s === 'spring') tips.filter((_, i) => i % 3 === 0).forEach(([x, y, z]) => k.bunch('bloom', [x, y + 0.06, z], 0.07, rgb('#FFFDF4'), [0, 1, 0]));
@@ -93,7 +112,10 @@ const banana: Grow = (k, v, s, r) => {
   const stems = [[[0, 0, 0.6, 7], [0.13, 0.1, 0.4, 5], [-0.12, 0.09, 0.26, 4]], [[0.03, -0.02, 0.62, 8], [-0.14, 0.08, 0.34, 5]], [[-0.06, 0, 0.6, 6], [0.12, -0.04, 0.46, 6], [0.02, 0.15, 0.2, 3]]][v], hi = rgb(by(s, '#BBE65C', '#A2D84E', '#B0CB4E', '#A3C651')), lo = rgb(by(s, '#5FA53A', '#4B9234', '#5F8A34', '#55843A'));
   for (const [x, z, h, n] of stems) {
     k.dress(pipe([[x, 0, z], [x * 1.05, h * 0.5, z], [x * 1.2, h, z]], [0.058, 0.044, 0.028], 7), (_x, y) => blend(rgb('#8A8A45'), rgb('#C3CE72'), Math.min(1, y / h)));
-    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r() * 0.5 + x * 9, L = 0.46 * (0.62 + h * 0.6), c = Math.cos(a), q = Math.sin(a), lift = 1.25 - (i % 3) * 0.32, b: V3 = [x * 1.2, h - 0.03, z], at = (t: number): V3 => [b[0] + c * L * t * (1.05 - lift * 0.3), b[1] + L * (Math.sin(lift) * t * 1.25 - t * t * 1.05), b[2] + q * L * t * (1.05 - lift * 0.3)]; k.frond('banana', [at(0), at(0.3), at(0.62), at(1)], 0.095 * (0.75 + h * 0.5), blend(lo, hi, 0.3 + r() * 0.5), { tip: blend(lo, hi, 0.7 + r() * 0.3) }); }
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r() * 0.5 + x * 9, L = 0.46 * (0.62 + h * 0.6), c = Math.cos(a), q = Math.sin(a), lift = 1.25 - (i % 3) * 0.32, b: V3 = [x * 1.2, h - 0.03, z], at = (t: number): V3 => [b[0] + c * L * t * (1.05 - lift * 0.3), b[1] + L * (Math.sin(lift) * t * 1.25 - t * t * 1.05), b[2] + q * L * t * (1.05 - lift * 0.3)]; k.bladeSurface('banana',4,2,(u,t) => {
+        const p = at(t), side = .098 * (.75+h*.5)*u;
+        return [p[0]-q*side, p[1]-.42*side*u+.018*u*Math.sin(a+t*4), p[2]+c*side];
+      },blend(lo,hi,.22+r()*.41),blend(lo,hi,.69+r()*.31)); }
   }
   const [x, z, h] = stems[0]; k.add(pipe([[x * 1.2, h, z], [x + 0.1, h + 0.06, z + 0.08], [x + 0.14, h - 0.12, z + 0.12]], [0.013, 0.013, 0.011], 4), '#8E9A4F');
   k.add(lathe([[0, 0], [0.055, 0.03], [0.06, 0.1], [0.03, 0.15]], 7, { rib: 0.2 }), s === 'winter' ? '#9FB24F' : '#FFDA3A', { p: [x + 0.12, h - 0.14, z + 0.1] }); k.add(lathe([[0, -0.07], [0.028, -0.02], [0, 0.03]], 6), '#8A2F56', { p: [x + 0.14, h - 0.17, z + 0.12] });
@@ -121,7 +143,7 @@ const oak: Grow = (k, v, s, r) => {
     [[0.05, 1.44, 0.02, 0.4, 0.36], [0.32, 1.2, -0.08, 0.36, 0.3], [-0.29, 1.12, 0.16, 0.37, 0.3], [0.13, 1.06, 0.3, 0.33, 0.26], [-0.17, 1.28, -0.23, 0.36, 0.31], [-0.35, 0.94, -0.08, 0.26, 0.18]],
     [[-0.04, 1.4, -0.04, 0.43, 0.39], [0.28, 1.24, 0.17, 0.35, 0.3], [-0.3, 1.1, -0.13, 0.35, 0.29], [-0.14, 1.12, 0.28, 0.35, 0.29], [0.26, 1.05, -0.25, 0.34, 0.28]],
   ][v];
-  wood(k, '#8A6C52', [[0, 0, 0], [0, 0.12, 0], [(v - 1) * .047, 0.48, 0.023], [0, 0.8, 0]], [0.13, 0.1, 0.085, 0.066], [(v - 1) * .032, 0.5, 0.023], lumps, 0.049, { roots: 5, seed: v, sag: 0.07, top: 1.2 });
+  wood(k, '#8A6C52', [[0, 0, 0], [0, 0.12, 0], [(v - 1) * .047, 0.48, 0.023], [0, .685, 0]], [0.13, 0.1, 0.085, 0.024], [(v - 1) * .032, 0.5, 0.023], lumps, 0.049, { roots: 5, seed: v, sag: 0.07, top: 1.2 });
   if (s === 'winter') twigs(k, '#8C7A69', lumps, r, 11, 0.012);
   else crown(k, by<Tones>(s, ['#BFEB6C', '#78C04A', '#3A8037'], ['#A3D359', '#5BA040', '#29632D'], ['#F2B04C', '#C9742F', '#7E4128'], ['', '', '']), lumps, v + 21, 7, { leaf: 'oak', size: 0.195, dense: 1.19 });
 };
@@ -140,9 +162,12 @@ const birch: Grow = (k, v, s, r) => {
   for (const [x, z, h, lean] of stems) {
     const at = (t: number): V3 => [x + lean * t * t * 1.5, h * t, z + z * t * 1.4];
     k.dress(pipe([at(0), at(0.1), at(0.15), at(0.24), at(0.29), at(0.4), at(0.5), at(1)], [0.05, 0.043, 0.041, 0.039, 0.037, 0.034, 0.03, 0.006], 5), (px, y, pz) => { const m = Math.sin(y * 41 + x * 30) + Math.sin(Math.atan2(pz - z, px - x) * 2 + y * 17); return m > 0.95 || y < 0.04 ? blend(black, white, 0.15) : shade(white, 0.92 + 0.08 * Math.sin(y * 13)); });
-    const n = stems.length === 1 ? 6 : stems.length === 2 ? 4 : 3; for (let i = 0; i < n; i++) { const u = i / (n - 1), p = at(0.56 + u * 0.39), a = i * 2.4 + v + x * 20, R = 0.23 * (1 - u * 0.5); lumps.push([p[0] + Math.cos(a) * R * 0.4, p[1], p[2] + Math.sin(a) * R * 0.4, R, 0.24 - u * 0.05]); }
+    const n = stems.length === 1 ? 6 : stems.length === 2 ? 4 : 3; for (let i = 0; i < n; i++) { const u = i / (n - 1), p = at(0.56 + u * 0.39), a = i * 2.4 + v + x * 20, R = 0.23 * (1 - u * 0.5);
+      const tip: V3 = [p[0] + Math.cos(a) * R * .4, p[1], p[2] + Math.sin(a) * R * .4];
+      if (s === 'winter') k.add(needle(at(.42+u*.47),tip,.016),'#927F77');
+      lumps.push([...tip,R,.24-u*.05]); }
   }
-  if (s === 'winter') { twigs(k, '#9C8580', lumps, r, 10, 0.009); return; }
+  if (s === 'winter') { twigs(k, '#9C8580', lumps, r, 9, 0.009); return; }
   const tones = by<Tones>(s, ['#D2F47E', '#96D652', '#529A3C'], ['#C2E368', '#82BB48', '#437F35'], ['#FFE35A', '#F2BE36', '#BE8628'], ['', '', '']); crown(k, tones, lumps, v + 41, 6, { leaf: 'poplar', size: 0.137, dense: 1.05 });
   for (const [x, y, z, R] of lumps) for (let i = 0; i < 4; i++) { const a = i * 1.57 + r() * 1.2, c = Math.cos(a) * R * 0.8, q = Math.sin(a) * R * 0.8; k.frond('strand', [[x + c * 1.1, y - 0.2 - r() * 0.08, z + q * 1.1], [x + c, y + 0.03, z + q]], 0.075, ramp(tones, 0.3 + r() * 0.5)); }
 };

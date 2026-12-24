@@ -49,7 +49,7 @@ class Board {
 
 /* ------------------------------------------------------------------ leaves */
 /** What is on the board. `solid` is plain and full: anything that is no leaf looks there. */
-export const LEAF = { solid: 0, broad: 1, small: 2, lobed: 3, spray: 4, palm: 5, banana: 6, fern: 7, bamboo: 8, grass: 9, split: 10, bloom: 11, plume: 12, strand: 13, hedge: 14, puff: 15,
+export const LEAF = { solid: 0, broad: 1, small: 2, winter: 3, spray: 4, palm: 5, banana: 6, fern: 7, bamboo: 8, grass: 9, split: 10, bloom: 11, plume: 12, strand: 13, hedge: 14, puff: 15,
   oak: 16, maple: 17, compound: 18, silver: 19, fan: 20, fig: 21, poplar: 22, thorn: 23,
   pine: 24, cedar: 25, tuft: 26, willow: 27, rosette: 28, spire: 29, ribbon: 30, bladder: 31,
   net: 32, petal: 33, umbels: 34, tentacle: 35,
@@ -69,7 +69,21 @@ function paintLeaves(): Board {
     for (let i = 0; i < n; i++) { const k = 1 - i / n, q = Math.sqrt(k) * (R - len * 0.72), a = i * 2.4 + r() * 0.8, l = len * (0.8 + r() * 0.35), h = a + (r() - 0.5) * 2 * spread; b.leaf(X + M + Math.cos(a) * q - Math.cos(h) * l * 0.25, Y + M + Math.sin(a) * q - Math.sin(h) * l * 0.25, h, l, wide * (0.85 + r() * 0.3), 0.42 + 0.34 * (1 - k) + r() * 0.24, (r() - 0.35) * 1.3, { shape, bend: (r() - 0.5) * len * .32 }); }
   };
   on('broad', 3, (r, X, Y) => bunch(r, X, Y, 64, 25, 7.8, OVAL)); on('small', 5, (r, X, Y) => bunch(r, X, Y, 146, 14, 4.2, OVAL, 1.1));
-  on('lobed', 7, (r, X, Y) => { for (let i = 0; i < 26; i++) { const k = 1 - i / 26, q = Math.sqrt(k) * 40, a = i * 2.4 + r(), x = X + M + Math.cos(a) * q, y = Y + M + Math.sin(a) * q, h = a + (r() - 0.5), tone = 0.52 + 0.26 * (1 - k) + r() * 0.16, w = (r() - 0.35) * 0.9; for (const [d, l] of [[-1.5, 0.62], [1.5, 0.62], [-0.75, 0.9], [0.75, 0.9], [0, 1]]) b.leaf(x, y, h + d, 21 * l, 5.6, tone, w, { shape: LANCE, shade: 0.12 }); } });
+  // The finest winter twigs are too thin for solid geometry.
+  on('winter',7,(r,X,Y) => {
+    const fork = (x: number,y: number,a: number,len: number,depth: number) => {
+      const t = .36 + .31*r();
+      b.leaf(x,y,a,len,.87+depth*.38,.53+r()*.19,.42,{shape:NEEDLE,fold:.03,rib:0,shade:.12});
+      if (!depth) return;
+      const c = Math.cos(a)*len, s = Math.sin(a)*len;
+      fork(x+c*.95,y+s*.95,a+r()*.57-.285,len*.67,depth-1);
+      for (const d of [-1,1]) {
+        const along = t + d*.14;
+        fork(x+c*along,y+s*along,a+d*(.35+r()*.61),len*(.51+r()*.27),depth-1);
+      }
+    };
+    for (let i = 0; i < 3; i++) fork(X+M,Y+1,Math.PI/2+(i-1)*.43,42+r()*7,4);
+  });
   // A twig of needles growing up the square, thinner to the tip.
   on('spray', 9, (r, X, Y) => { for (let s = 0; s < 2; s++) for (let i = 0; i < 44; i++) { const t = i / 44, y = Y + 4 + t * 104, l = (s ? 40 : 52) * (1 - t * 0.66) * (0.8 + r() * 0.3); for (const d of [-1, 1]) b.leaf(X + M + (r() - 0.5) * 5, y, Math.PI / 2 - d * (0.95 - t * 0.45 + (r() - 0.5) * 0.2), l, 2.3, 0.44 + s * 0.16 + t * 0.12 + r() * 0.14, (r() - 0.4) * 0.6, { shape: NEEDLE, rib: 0, fold: 0.05, shade: 0.2 }); } b.leaf(X + M, Y + 2, Math.PI / 2, 120, 2, 0.5, 0.8, { shape: NEEDLE }); });
   on('palm', 11, (r, X, Y) => { for (let i = 0; i < 24; i++) { const t = i / 24, y = Y + 4 + t * 108, l = 62 * Math.sin(Math.PI * Math.min(1, 0.24 + t * 0.7)) + 4; for (const d of [-1, 1]) b.leaf(X + M, y, Math.PI / 2 - d * (1.08 - t * 0.6 + (r() - 0.5) * 0.1), l, 2.7, 0.54 + 0.14 * t + r() * 0.16 + (d > 0 ? 0.05 : 0), (r() - 0.3) * 0.7, { shape: LANCE, shade: 0.3, bend: -d * 4 }); } b.leaf(X + M, Y, Math.PI / 2, 124, 2.2, 0.86, 0.6, { shape: NEEDLE }); });
@@ -162,6 +176,98 @@ function paintLeaves(): Board {
           14 + r() * 21, 2.28, .42 + .33 * r() + i % 2 * .09, r(), { shape: LANCE, bend: -d * r() * 10 });
       }
     }
+  });
+
+  // Large leaves, traced one vein at a time. A pair of basal lobes
+  // curves back around the petiole of an elephant ear.
+  on('rosette', 62, (_r,X,Y) => {
+    for (let j = 2; j < C-2; j++) for (let i = 2; i < C-2; i++) {
+      const x = (i+.5-M)/58, u = Math.abs(x), y = (j-7)/114;
+      const f = y - .14 * Math.exp(-u*u*38) + .03 * Math.sin(Math.PI*u);
+      if (f < 0 || f > 1) continue;
+      const w = Math.sin(Math.PI * f ** .51) ** .81 + .016 * Math.cos(f*39);
+      const v = Math.abs(((f-u*(.25+f*.25)+2)*6 % 1)-.5);
+      const edge = w-u, a = Math.min(1,edge*64);
+      if (a <= 0) continue;
+      const rib = Math.min(1,Math.max(0,1.1-u*19)) + .6 * Math.max(0,1-v*15);
+      const t = .54 + .12*x + f*.22 + rib*.38 + .054*Math.cos(v*11) - Math.max(0,.06-edge);
+      b.put(i+X,j+Y,t*(1+rib*.34),t,t*.88,a);
+    }
+  });
+  on('spire', 63, (r,X,Y) => {
+    b.leaf(X+M,Y+2,Math.PI*.5,111,3,.37,.76,{shape:NEEDLE});
+    for (let j = 0; j < 115; j++) {
+      const t = j/115, a = j*2.4, d = Math.cos(a), z = Math.sin(a), w = .91-.6*t*t;
+      const x = X + M + d*28*w, y = Y + 22 + t*89 + 4*z;
+      const light = .46 + .26*t + .17*z + .13*r();
+      b.leaf(x,y,Math.PI*.55-d*.92,15,8*w,light+.06,.18,{shape:OVAL,tip:.29,fold:.08});
+      b.stone(x,y,6.1*w,1,0,light,.4);
+    }
+  });
+  on('ribbon',64,(r,X,Y) => {
+    for (let j = 2; j < C-2; j++) {
+      const t = (j-2)/124, w = 43*Math.sin(Math.PI*t**1.22)**.49*(.88+.08*Math.cos(t*50)+r()*.08)+3;
+      for (let i = 2; i < C-2; i++) {
+        const x = (i-M-11*Math.sin(t*12)*t)/w, e = Math.abs(x);
+        if (e > 1) continue;
+        const v = .56 + .13*t + .13*x + .08*Math.sin(t*33-e*6)*e + .13*Math.max(0,1-e*12)
+          + .032*Math.sin(t*199-e*11) + .081*Math.sin(x*10);
+        b.put(X+i,Y+j,v*1.06,v,v*(.91+.12*e),Math.min(1,(1-e)*w));
+      }
+    }
+  });
+  on('bladder',67,(r,X,Y) => {
+    for (let i = 0; i < 18; i++) {
+      const y = Y+6+i*5.81, d = i%2 ? 1 : -1, a = Math.PI*.5+d*(.56+r()*.34);
+      const n = 32+r()*25-i*.9;
+      b.leaf(X+M,y,a,n,8.1,.5+r()*.25,r()*.67,{shape:toothed,bend:d*5,rib:.21,tip:.2});
+      for (const u of [.41,.69]) b.stone(X+M+Math.cos(a)*n*u,y+Math.sin(a)*n*u,4,.83,a,.71,1.37);
+    }
+    b.leaf(X+M,Y+2,Math.PI*.5,119,3,.58,.62,{shape:NEEDLE});
+  });
+  // The sea fan branches into finer, interconnected ribs, narrowing
+  // towards both edges. Small windows let the tank show through.
+  on('net',70,(r,X,Y) => {
+    for (let j = 0; j < 18; j++) {
+      const a = .19 + j*.161, len = (.87 + r()*.12) * Math.min(115,57/Math.abs(Math.cos(a)));
+      const c = Math.cos(a), s = Math.sin(a);
+      b.leaf(X+M,Y+3,a,len,2.25,.59,0,{shape:NEEDLE,bend:3*(r()-.5)});
+      for (let i = 0; i < len; i += 3.5+r()*1.8) {
+        const x = X+M+c*i, y = Y+3+s*i;
+        for (const side of [-1,1]) b.leaf(x,y,a+side*(.64+r()*.91),8+i*.048,1.27,.53+r()*.35,.2,
+          {shape:NEEDLE,bend:r()*6-3,shade:.17,fold:.043});
+      }
+    }
+  });
+  const petal: Outline = t => Math.sin(Math.PI * t**1.44)**.53;
+  on('petal',73,(r,X,Y) => {
+    for (let i = 0; i < 12; i++) {
+      const a = i*2.4+r()*.19;
+      b.leaf(X+M,Y+M,a,58-1.73*i,21-r()*3,.58+i*.014,.04,
+        {shape:petal,tip:.56,rib:.03,fold:.104,shade:.52,bend:5*(r()-.5)});
+    }
+    for (let j = 0; j < 23; j++) {
+      const a = j*2.4, d = 10*r();
+      b.stone(X+M+Math.cos(a)*d,Y+M+Math.sin(a)*d,3+r(),.88,a,.82,2.55);
+    }
+  });
+  on('umbels',74,(r,X,Y) => {
+    for (let i = 0; i < 39; i++) {
+      const a = i*2.4, d = Math.sqrt(1-i/39)*47;
+      const x = X+M+Math.cos(a)*d, y = Y+M+Math.sin(a)*d;
+      b.stone(x,y,11.5+r()*3,.96,a,.46+i/102,.1,{flat:1.34});
+      b.stone(x-4,y+4,2.8,.79,a,1.11,.22);
+    }
+  });
+  on('tentacle',77,(r,X,Y) => {
+    for (let i = 0; i < 46; i++) {
+      const a = i * 2.4, d = (1 - i/46)*38 + 14, c = Math.cos(a), s = Math.sin(a);
+      const x = X+M, y = Y+M, bend = r()*21-10;
+      b.leaf(x,y,a,d,2.9,.55+r()*.16,.24,{shape:BLADE,bend,tip:.42});
+      b.stone(x+c*d-s*bend,y+s*d+c*bend,3.29,1,a,.92,.5);
+    }
+    b.stone(X+M,Y+M,9,.87,.17,.71,.15,{flat:1});
+    b.stone(X+M,Y+M,4.1,.68,.17,.23,0,{flat:.4});
   });
 
   return b;
