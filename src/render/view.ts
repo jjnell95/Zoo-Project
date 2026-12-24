@@ -60,6 +60,8 @@ export class Stage {
     this.framed = '';
   }
   dense = 1; cutaway = false; private shadows = true; private stood = '';
+  /** A still is being taken: the wildlife camera shows what stands in its way whole or not at all. */
+  print = false;
   constructor(readonly sim: Sim, still: boolean) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
@@ -134,7 +136,7 @@ export class Stage {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan);
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species));
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species), this.print);
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
@@ -306,6 +308,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot(fullSize = false) {
       if (!stage) return '';
+      // A foreground tree or fence caught half way through its fade would be printed as a ghost. The next frame puts the fade back.
+      if (stage.rig.close) { stage.print = true; try { stage.frame(0, last, null, chase); } finally { stage.print = false; } }
       // Render one clean frame and leave a placement in progress exactly as it was.
       const guides = [...stage.marks.guides, stage.faces.bubbles], visible = guides.map(o => o.visible);
       const u = stage.ground.u, uniforms = [u.uGrid, u.uOverOn, stage.shade.u.uWear], values = uniforms.map(v => v.value);

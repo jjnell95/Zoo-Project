@@ -19,8 +19,10 @@ type Subject = { x: number; y: number; up: number };
  * eases a tree out of the way before it covers the subject. */
 export class PortraitSight {
   private readonly cos: number;
+  /** `whole` is for a still: a fade caught half way would be printed as a ghost,
+   * so everything is either there or gone. */
   constructor(readonly eye: THREE.Vector3, readonly x: number, readonly base: number, readonly z: number,
-    readonly halfWidth: number, readonly height: number, readonly inTree = false) {
+    readonly halfWidth: number, readonly height: number, readonly inTree = false, readonly whole = false) {
     this.cos = Math.hypot(eye.x,eye.z);
   }
 
@@ -32,6 +34,7 @@ export class PortraitSight {
     const back = -along - radius * .5;
     const low = this.base + Math.min(.16, this.height * .22) + (along - radius) * this.eye.y / this.cos - (y + top);
     const gap = Math.max(edge, back, low);
+    if (this.whole) return gap < .12 ? 0 : 1;
     return gap < 0 ? 0 : gap > .24 ? 1 : gap / .24;
   }
 }

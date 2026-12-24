@@ -300,6 +300,18 @@ test('the wildlife camera puts air behind its subject at animal height, next to 
   stage.dispose();
 });
 
+test('a still from the wildlife camera shows what stands in the way whole or not at all', () => {
+  const k = Math.sqrt(1/3), eye = new THREE.Vector3(k,k,k);
+  const soft = new PortraitSight(eye, 25, 0, 30, .42, .5), whole = new PortraitSight(eye, 25, 0, 30, .42, .5, false, true);
+  let partial = 0;
+  for (let along = -2; along <= 3; along += .05) for (let side = -2; side <= 2; side += .05) {
+    const x = 25 + along*k + side*k, z = 30 + along*k - side*k, a = soft.opacity(x,0,z,.55,2.2), b = whole.opacity(x,0,z,.55,2.2);
+    assert.ok(b === 0 || b === 1);
+    if (a === 0 || a === 1) assert.equal(b, a); else { partial++; assert.equal(b, a < .5 ? 0 : 1); }
+  }
+  assert.ok(partial > 20, 'the sample crosses the fade');
+});
+
 test('coats are told from the ground as it is painted, and the print never ends up closer to it', () => {
   const light = (id: string) => GROUND_LIGHT[TERRAIN_IDS.indexOf(id as typeof TERRAIN_IDS[number])];
   assert.equal(GROUND_LIGHT.length, TERRAIN_IDS.length);
