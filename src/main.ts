@@ -1,6 +1,7 @@
 // Wires sim, view, interface, audio and saves together and runs the clock.
 import type { LedgerKey, Sim } from './core/types.ts';
-import { TICKS_PER_MONTH, TICKS_PER_SEC } from './core/types.ts';
+import { TICKS_PER_MONTH } from './core/types.ts';
+import { frameTicks } from './core/game.ts';
 import type { Game, NewGame, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
 import { calendar } from './sim/economy.ts';
@@ -98,7 +99,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     requestAnimationFrame(frame);                            // first, so one bad frame is not the last
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
     if (sim && speed) {
-      acc += dt * TICKS_PER_SEC * speed; const budget = performance.now() + 22; // never let a slow machine spiral
+      acc += frameTicks(gap, speed); const budget = performance.now() + 22; // never let a slow machine spiral
       while (acc >= 1) { sim.step(); acc -= 1; if (performance.now() > budget) { acc = Math.min(acc, 1); break; } }
     }
     if (sim && now > due) void autosave();

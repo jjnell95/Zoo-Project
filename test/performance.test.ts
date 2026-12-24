@@ -5,6 +5,7 @@ import { dice, land } from './core-util.ts';
 import { derive, smoothScenery } from '../src/sim/derive.ts';
 import { Culler } from '../src/render/view-batch.ts';
 import { FrameDemand } from '../src/render/view-pace.ts';
+import { frameTicks } from '../src/core/game.ts';
 import { Rig } from '../src/render/view-camera.ts';
 
 test('scenery after an isolated edit, a brush or scattered changes matches a full rebuild down to the map edges', () => {
@@ -86,4 +87,13 @@ test('a zoo opens on the final point of a focus, including high ground and a pho
     assert.deepEqual(first.camera.matrixWorld.elements, glide.camera.matrixWorld.elements);
     assert.deepEqual(first.camera.projectionMatrix.elements, glide.camera.projectionMatrix.elements);
   }
+});
+
+test('game time follows the clock at 5 to 120 frames per second and never races after an inactive tab', () => {
+  for (const fps of [5, 6, 12, 24, 30, 60, 120]) for (const speed of [0, 1, 3, 8] as const) {
+    assert.ok(Math.abs(fps * frameTicks(1 / fps, speed) - speed * 10) < 1e-8);
+  }
+  assert.equal(frameTicks(10 * 60, 1), 1);
+  assert.equal(frameTicks(0.43, 1), 2.5);
+  assert.equal(frameTicks(-0.01, 1), 0);
 });

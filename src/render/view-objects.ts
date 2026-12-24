@@ -398,11 +398,13 @@ export class Barriers {
 interface House { b: Building; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; spot: ReturnType<typeof buildingSpot>; rot: Rot }
 export class Houses {
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
-  private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private version = -1;
+  private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
   private readonly piles = new Map<number, { i: number; at: number; what: Dinner }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
-    this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth }); this.glass = new Batch(scene, stuff.glass, { cast: false, order: ORDER.glass });
+    this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth, stationary: true });
+    this.turning = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth });
+    this.glass = new Batch(scene, stuff.glass, { cast: false, order: ORDER.glass });
     this.scrap = scalar(slim(new Kit().sheet([[[-0.045, 0.004, -0.03], [-0.005, 0.022, -0.035], [0, 0.02, 0.035], [-0.04, 0.004, 0.03]], [[-0.005, 0.022, -0.035], [0.045, 0.006, -0.025], [0.04, 0.004, 0.035], [0, 0.02, 0.035]]], '#FFFFFF').build()), 'aGlow', () => 0);
   }
   get(id: number): House | undefined { return this.all.get(id); }
@@ -415,15 +417,21 @@ export class Houses {
     }
     for (const [id, h] of this.all) if (!live.has(id)) this.drop(id, h);
   }
-  private place(h: House): void {
-    const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, facing(h.rot)), v2.setScalar(1));
-    for (const i of h.parts) this.solid.move(i, mA); if (h.glow >= 0) this.solid.move(h.glow, mA); if (h.glass >= 0) this.glass.move(h.glass, mA);
+  /** Only the moving parts of a ride need a new matrix every frame. */
+  private spin(h: House): void {
+    const s = h.spot;
+    mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, facing(h.rot)), v2.setScalar(1));
     if (h.cabins) {
       const y = WHEEL.center;
       mB.makeRotationZ(h.turn).setPosition(y * Math.sin(h.turn), y * (1 - Math.cos(h.turn)), 0);
-      this.solid.move(h.spin, mB.premultiply(mA));
-      h.cabins.forEach((car, i) => this.solid.move(car, mB.makeTranslation(...hub(i, h.turn)).premultiply(mA)));
-    } else if (h.spin >= 0) this.solid.move(h.spin, mB.makeRotationY(h.turn).premultiply(mA));
+      this.turning.move(h.spin, mB.premultiply(mA));
+      h.cabins.forEach((car, i) => this.turning.move(car, mB.makeTranslation(...hub(i, h.turn)).premultiply(mA)));
+    } else this.turning.move(h.spin, mB.makeRotationY(h.turn).premultiply(mA));
+  }
+  private place(h: House): void {
+    const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, facing(h.rot)), v2.setScalar(1));
+    for (const i of h.parts) this.solid.move(i, mA); if (h.glow >= 0) this.solid.move(h.glow, mA); if (h.glass >= 0) this.glass.move(h.glass, mA);
+    if (h.spin >= 0) this.spin(h);
     if (h.sign >= 0) this.solid.move(h.sign, mB.makeTranslation(0, 0, BUILDINGS[h.b.def].d / 2 + 0.1).premultiply(mA));
     if (s.y - s.low > 0.02) {
       mB.compose(v1.set(s.x, s.y + 0.004, s.z), q.identity(), v2.set(s.w - 0.06, s.y - s.low + 0.05, s.d - 0.06));
@@ -431,12 +439,12 @@ export class Houses {
     } else if (h.base >= 0) { this.solid.remove(h.base); h.base = -1; }
   }
   private put(sim: Sim, b: Building): void {
-    const g = buildingShape(b.def), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null) => geo ? this.solid.add(this.solid.shape(`${b.def}:${part}`, () => geo), id) : -1;
-    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot };
+    const g = buildingShape(b.def), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${part}`, () => geo), id) : -1;
+    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot };
     if (b.def === 'ferris_wheel') {
       // In the menu the wheel is one mesh. In the park each cabin hangs from its own pivot.
       const part = (name: string, make: () => THREE.BufferGeometry) =>
-        this.solid.add(this.solid.shape(name, () => solidShape(name, make)!), id);
+        this.turning.add(this.turning.shape(name, () => solidShape(name, make)!), id);
       h.spin = part('spokes', () => { const k = new Kit(); spokes(k); return k.build(); });
       h.cabins = Array.from({ length: WHEEL.cars }, (_, i) => part('gondola-' + i, () => gondola(i).build()));
     }
@@ -447,21 +455,26 @@ export class Houses {
     if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
     if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
     for (const i of h.parts) this.solid.look(i, t, t, t, code);
-    if (h.cabins) for (const i of h.cabins) this.solid.look(i, t, t, t, code);
-    if (h.spin >= 0) this.solid.look(h.spin, t, t, t, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
+    if (h.cabins) for (const i of h.cabins) this.turning.look(i, t, t, t, code);
+    if (h.spin >= 0) this.turning.look(h.spin, t, t, t, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
     if (h.glow >= 0) this.solid.look(h.glow, shut ? 0.2 : 1, shut ? 0.2 : 1, shut ? 0.24 : 1, code); if (h.glass >= 0) this.glass.look(h.glass, 1, 1, 1, code);
     h.open = h.b.open; h.cond = Math.round(h.b.condition / 10);
   }
-  private drop(id: number, h: House): void { for (const i of [...h.parts, ...h.cabins ?? [], h.glow, h.spin, h.sign, h.base]) if (i >= 0) this.solid.remove(i); if (h.glass >= 0) this.glass.remove(h.glass); this.all.delete(id); }
+  private drop(id: number, h: House): void {
+    for (const i of [...h.parts, h.glow, h.sign, h.base]) if (i >= 0) this.solid.remove(i);
+    for (const i of [...(h.cabins ?? []), h.spin]) if (i >= 0) this.turning.remove(i);
+    if (h.glass >= 0) this.glass.remove(h.glass);
+    this.all.delete(id);
+  }
   reseat(sim: Sim): void { for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); this.place(h); this.paint(h); } }
   shadows(out: Blobs): void { for (const h of this.all.values()) { const s = h.spot, k = BUILDINGS[h.b.def].onPath ? 0.3 : 1; out.add(s.x + 0.07, s.low + (k < 1 ? 0 : 0.002), s.z + 0.04, 0, s.w / 2 * k + 0.13, s.d / 2 * k + 0.13, k < 1 ? 0.35 : -0.42); } }
-  commit(c: Culler): void { this.solid.commit(c); this.glass.commit(c); }
+  commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
     for (const h of this.all.values()) {
       let look = h.b.open !== h.open || Math.round(h.b.condition / 10) !== h.cond;
-      if (h.spin >= 0 && h.b.open && running) { h.turn += dt * (h.b.def === 'turtle_twirl' || h.b.def === 'bee_flight' ? 0.96 : h.b.def === 'swan_lake' ? 0.36 : h.b.def === 'koi' ? 0.29 : 0.5); this.place(h); }
+      if (h.spin >= 0 && h.b.open && running) { h.turn += dt * (h.b.def === 'turtle_twirl' || h.b.def === 'bee_flight' ? 0.96 : h.b.def === 'swan_lake' ? 0.36 : h.b.def === 'koi' ? 0.29 : 0.5); this.spin(h); }
       const D = BUILDINGS[h.b.def]; let goal = cutaway && D.height > 0.8 && !D.onPath ? 0.3 : 1;
       if (D.height > 0.8 && !D.onPath) for (const t of targets) { const s = h.spot, dx = s.x - t.x, dz = s.z - t.z, half = Math.max(s.w, s.d) / 2, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex); if (along > half * 0.7 && side < half + 0.15 && t.y + (along - half) * rise < s.y + D.height) goal = 0.3; }
       if (sight && D.height > .23) {
@@ -499,5 +512,5 @@ export class Houses {
     }
     this.litter.count = j; this.litter.visible = true; this.litter.instanceMatrix.needsUpdate = true; inst.needsUpdate = true;
   }
-  dispose(): void { this.solid.dispose(); this.glass.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
+  dispose(): void { this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
 }

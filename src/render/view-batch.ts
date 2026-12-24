@@ -111,8 +111,8 @@ export class Batch {
   private mesh: THREE.BatchedMesh; private readonly ids = new Map<string, number>(); private used = 0; private verts = 24000;
   /** By shape: the geometry itself and its two plain copies, made when first wanted. By instance: its shape. */
   private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false;
-  constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material }) {
-    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
+  constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material; stationary?: boolean }) {
+    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.userData.stationary = o.stationary; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
   }
   /** `lite` is a plain copy made by hand, for when it is a few pixels tall. Such a shape is drawn in full until then. */
   shape(key: string, make: () => THREE.BufferGeometry, lite?: () => THREE.BufferGeometry): number {

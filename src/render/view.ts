@@ -11,6 +11,7 @@ import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
+import { Backdrop } from './view-backdrop.ts';
 import { Culler } from './view-batch.ts';
 import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
@@ -38,6 +39,7 @@ export class Stage {
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
+  backdrop?: Backdrop;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
   private previous: {x:number; y:number; span:number; rot:number} | null = null;
@@ -150,6 +152,7 @@ export class Stage {
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
   }
   dispose(): void {
+    this.backdrop?.dispose();
     for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
@@ -196,8 +199,29 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     for (const h of sim.state.buildings) { const D = BUILDINGS[h.def]; if (!D) continue; const p = buildingSpot(sim, h.def, h.x, h.y, h.rot), m = D.onPath ? 0.08 : 0.04, t = hitBox(b, p.x - p.w / 2 + m, p.low, p.z - p.d / 2 + m, p.x + p.w / 2 - m, p.y + D.height * 0.92, p.z + p.d / 2 - m); if (t >= 0 && t < near) { near = t; hit = { id: h.id, t, open: D.onPath || OPEN.has(h.def) }; } }
     return hit;
   };
-  /** Put the present state of the stage on the canvas. */
-  const draw = (dt: number) => { const { scene, rig, ground } = stage!; snap(rig.camera, canvas.width, canvas.height); ground.show(gl, rig.camera, canvas.width, canvas.height, dt); gl.render(scene, rig.camera); };
+  // Let fades finish before holding the scenery. Full quality, screenshots,
+  // editing and all moving or close cameras always use the normal render.
+  let quiet = 0;
+  const draw = (dt: number, paused = false) => {
+    const s = stage!, { scene, rig, ground } = s;
+    const w = canvas.width, h = canvas.height;
+    snap(rig.camera, w, h);
+    ground.show(gl, rig.camera, w, h, dt);
+    const plain = software && !held && pace.now.bare && !rig.close && s.cull.level === 2 && w * h < 2304000;
+    if (!plain || rig.moving || ghost || overlay !== 'none' || s.cutaway || s.marks.selected || !dt || paused) {
+      quiet = 0;
+      if (!plain) s.backdrop?.drop();
+      else s.backdrop?.invalidate();
+    } else quiet += dt;
+    if (quiet < 0.5) {
+      gl.render(scene, rig.camera);
+      return;
+    }
+    const v = s.sim.d.versions;
+    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid].join('/');
+    const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
+    saved.draw(gl, rig.camera, w, h, stamp, dt);
+  };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
   const watch = (start: number) => {
     if (probe || !pace.wondering) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
@@ -207,7 +231,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const view: View = {
     setSim(sim, opening) {
       const old = stage, w = sim.state.world, next = new Stage(sim, still); ghost = null; chase = null;
-      next.rig.resize(width, height); firstFrame = true;
+      next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
@@ -227,7 +251,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       }
       if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
       firstFrame = false;
-      stage.frame(step, alpha, ghost, chase); draw(step); spent = (performance.now() - start) / 1000; watch(start);
+      stage.frame(step, alpha, ghost, chase); draw(step, paused); spent = (performance.now() - start) / 1000; watch(start);
     },
     resize,
     pick(cx, cy) {
@@ -302,7 +326,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     quality(q) { if (quality !== q) { quality = q; fresh(); } },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
-  canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); suit(); });
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); stage?.backdrop?.drop(); suit(); });
   fresh();
   const bench: Omit<Bench, 'info'> = { gl, scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
   return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
