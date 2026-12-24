@@ -2,9 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { type SpeciesId } from '../src/core/types.ts';
-import { createSim } from '../src/sim/sim.ts';
+import { loadSim, saveSim, createSim } from '../src/sim/sim.ts';
 import { creativeZoo } from '../src/content/creative.ts';
-import { rigOf } from '../src/render/animals.ts';
+import { field } from './fixture-people.ts';
+import { spawnAnimal } from '../src/sim/animals.ts';
+import { hash2 } from '../src/core/rng.ts';
+import { Herd } from '../src/render/view-herd.ts';
+import { Shade } from '../src/render/view-shade.ts';
+import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
 import { Rig, PortraitSight, portraitSpan, MIN_SPAN } from '../src/render/view-camera.ts';
 import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from '../src/render/patterns.ts';
 import { projectPattern } from '../src/render/view-pattern.ts';
@@ -32,6 +37,44 @@ test('Coats are attached to the species and stay within their painting in every 
   }
   const material = (id: SpeciesId) => rigOf(id,true,false).geo[0].userData.coat;
   assert.equal(new Set([material('elephant'),material('tiger'),material('crocodile'),material('dolphin')]).size,4);
+});
+
+test('an animal keeps its markings across renaming, saves, slot changes and a growing herd', () => {
+  const sim = field();
+  // Fill past the initial capacity of a part buffer.
+  for (let i=0; i<10; i++) spawnAnimal(sim,'zebra','m',10+i,10);
+  const a = sim.state.animals[0];
+  const scene = new THREE.Scene(), shade = new Shade(), herd = new Herd(scene,shade);
+  const actors = new AnimalRenderer(herd.pen);
+  const check = (s: typeof sim) => {
+    actors.sync(s,1,1,.016);
+    herd.gather();
+    const texture = (herd as unknown as {parts:{value:THREE.DataTexture}}).parts.value;
+    const d = texture.image.data as Float32Array;
+    let part = 0;
+    const keys = s.state.animals.map(a=>Math.fround(hash2(a.id,17)));
+    assert.equal(new Set(keys).size, keys.length);
+    for (const obj of herd.pen.children) {
+      if (!(obj instanceof THREE.InstancedMesh) || !obj.userData.coatSeeds) continue;
+      // Left and right limbs can share a mesh.
+      const copies = obj.count / keys.length;
+      assert.ok(Number.isInteger(copies) && copies >= 1);
+      for (let i=0;i<obj.count;i++) {
+        assert.equal(obj.instanceMatrix.array[i*16+15],1);
+        const seed = d[part++*16+15];
+        assert.equal(seed,obj.userData.coatSeeds[i]);
+        assert.equal(seed,keys[Math.floor(i/copies)]);
+      }
+    }
+    assert.equal(part, keys.length*rigOf('zebra',true,false).parts.length);
+  };
+  check(sim);
+  assert.ok(sim.apply({type:'rename', ref:{type:'animal',id:a.id}, name:'Quill'}).ok);
+  const live = loadSim(saveSim(sim));
+  live.state.animals.reverse();
+  check(live);
+  assert.equal(live.d.byId.animal(a.id)?.name,'Quill');
+  actors.dispose(); herd.dispose(); shade.dispose();
 });
 
 test('A close-up follows a tall animal right to the boundary and through each turn', () => {

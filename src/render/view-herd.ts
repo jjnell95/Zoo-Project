@@ -7,13 +7,13 @@ import * as THREE from 'three';
 import { soften } from './kit.ts';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
-import { PRINT_COLOR, PRINT_PARS, PRINT_VERTEX, plates, projectPattern } from './view-pattern.ts';
+import { INDIVIDUAL, PRINT_COLOR, PRINT_PARS, PRINT_VERTEX, plates, projectPattern } from './view-pattern.ts';
 import { COAT_PARS, COAT_COLOR, COAT_NORMAL, COAT_LIGHT, coatMap } from './view-coat.ts';
 import { shadowOnly } from './view-light.ts';
 
 const PARS = /* glsl */`
-attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair; varying vec3 vCoatNormal;
-mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; vec4 a = texelFetch(uParts, ivec2(x, y), 0), b = texelFetch(uParts, ivec2(x + 1, y), 0), c = texelFetch(uParts, ivec2(x + 2, y), 0), t = texelFetch(uParts, ivec2(x + 3, y), 0); vTint = vec3(a.w, b.w, c.w); return mat4(vec4(a.xyz, 0.0), vec4(b.xyz, 0.0), vec4(c.xyz, 0.0), vec4(t.xyz, 1.0)); }
+attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair; varying vec3 vCoatNormal; varying float vCoatSeed;
+mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; vec4 a = texelFetch(uParts, ivec2(x, y), 0), b = texelFetch(uParts, ivec2(x + 1, y), 0), c = texelFetch(uParts, ivec2(x + 2, y), 0), t = texelFetch(uParts, ivec2(x + 3, y), 0); vCoatSeed = t.w; vTint = vec3(a.w, b.w, c.w); return mat4(vec4(a.xyz, 0.0), vec4(b.xyz, 0.0), vec4(c.xyz, 0.0), vec4(t.xyz, 1.0)); }
 `;
 const HIDDEN = 31, ROW = 64;
 /** Plain copies of a part: the smallest detail kept, in tiles, and how many times that a marking must measure to stay. The last is for shadows, which have no markings. */
@@ -53,7 +53,7 @@ export class Herd {
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, {
-      key: 'herd', uniforms: { uParts: this.parts, uCoats: coatMap, ...plates }, vertexPars: PARS + PRINT_VERTEX,
+      key: 'herd', uniforms: { uParts: this.parts, uCoats: coatMap, ...plates }, vertexPars: PARS + PRINT_VERTEX + INDIVIDUAL,
       // The normal and the position must turn with the very same joint.
       // The columns are orthogonal but a stretched joint can have unequal axes.
       vertexNormal: `
@@ -62,7 +62,7 @@ export class Herd {
         vec3 squares = vec3(dot(axes[0],axes[0]), dot(axes[1],axes[1]), dot(axes[2],axes[2]));
         vCoatNormal = objectNormal;
         objectNormal = axes * (objectNormal / max(squares, vec3(1e-9)));`,
-      vertexBegin: 'transformed = (pm * vec4(position, 1.0)).xyz; vHair = position; vPattern = aPattern;',
+      vertexBegin: 'transformed = (pm * vec4(position, 1.0)).xyz; vHair = position; vPattern = individual(aPattern, vCoatSeed);',
       fragmentPars: 'varying vec3 vTint;' + COAT_PARS + PRINT_PARS,
       color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0); vec3 printTint = vTint;' + PRINT_COLOR + COAT_COLOR,
       normal: COAT_NORMAL, light: COAT_LIGHT,
@@ -97,8 +97,8 @@ export class Herd {
     if (!same) this.build(total);
     const d = this.parts.value!.image.data as Float32Array; let p = 0;
     for (const o of L) {
-      const m = o.instanceMatrix.array, c = o.instanceColor?.array;
-      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = c ? c[i * 3] : 1; d[p + 7] = c ? c[i * 3 + 1] : 1; d[p + 11] = c ? c[i * 3 + 2] : 1; }
+      const m = o.instanceMatrix.array, c = o.instanceColor?.array, seeds = o.userData.coatSeeds as Float32Array | undefined;
+      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = c ? c[i * 3] : 1; d[p + 7] = c ? c[i * 3 + 1] : 1; d[p + 11] = c ? c[i * 3 + 2] : 1; d[p + 15] = seeds?.[i] ?? 0; }
     }
     this.parts.value!.needsUpdate = true;
   }

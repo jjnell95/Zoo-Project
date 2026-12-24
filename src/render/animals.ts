@@ -77,20 +77,23 @@ const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.
 /** One mesh per part shape. Slots are refilled from zero every frame. */
 class Batch {
   mesh: THREE.InstancedMesh; n = 0;
-  matrix!: Float32Array; color!: Float32Array;         // the live buffers, kept at hand for the inner loop
+  matrix!: Float32Array; color!: Float32Array; seeds!: Float32Array;         // the live buffers, kept at hand for the inner loop
   constructor(private scene: THREE.Object3D, private geo: THREE.BufferGeometry, private mat: THREE.Material, private cap = 8) { this.mesh = this.make(); }
   private make(): THREE.InstancedMesh {
     const m = new THREE.InstancedMesh(this.geo, this.mat, this.cap);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 3).fill(1), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false; m.castShadow = !this.mat.transparent; m.count = 0; m.raycast = () => {};    // picking goes through AnimalRenderer.pick
     this.matrix = m.instanceMatrix.array as Float32Array; this.color = m.instanceColor.array as Float32Array;
+    // Keep identity outside the Three.js matrix, which also positions feet
+    // and contact shadows. The herd packs it into the spare fourth column.
+    this.seeds = m.userData.coatSeeds = new Float32Array(this.cap);
     this.scene.add(m); return m;
   }
   /** Reserve the next slot. */
   slot(): number {
     if (this.n === this.cap) {
-      const old = this.mesh, m = this.matrix, c = this.color; this.cap *= 2; this.mesh = this.make();
-      this.matrix.set(m); this.color.set(c); this.scene.remove(old); old.dispose();
+      const old = this.mesh, m = this.matrix, c = this.color, seeds = this.seeds; this.cap *= 2; this.mesh = this.make();
+      this.matrix.set(m); this.color.set(c); this.seeds.set(seeds); this.scene.remove(old); old.dispose();
     }
     return this.n++;
   }
@@ -196,6 +199,7 @@ export class AnimalRenderer {
       const tb = k.tone[2] * (1 + .23 * lit) * k.apart;
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
+        b.seeds[n] = c.seed;
         writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
       if (dots > 90 && k.rig.legs.length) {
