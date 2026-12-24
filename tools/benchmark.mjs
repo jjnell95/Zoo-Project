@@ -33,6 +33,10 @@ try {
     await page.goto(url);
     await page.waitForSelector('html[data-ready]');
     const readyMs = Date.now() - loading;
+    const models = await page.evaluate(() =>
+      performance.getEntriesByType('measure').filter(m => m.name.startsWith('zoo-model/'))
+        .map(m => ({id:m.name.slice(10),durationMs:Math.round(m.duration),...m.detail})));
+    if (process.env.EXPECT_MODELS) assert.equal(models.length, Number(process.env.EXPECT_MODELS));
     if (park === 'Atlas Gardens') await click('Load game');
     const start = Date.now();
     await click(park);
@@ -112,7 +116,7 @@ try {
     };
     const record = sample => { console.log(sample.park, sample); report.samples.push(sample); };
     record({
-      park, readyMs, openMs, ...await memory(), medianCalls: median(stats.calls),
+      park, readyMs, openMs, models, ...await memory(), medianCalls: median(stats.calls),
       medianFrameMs: median(stats.times),
       medianTriangles: median(stats.triangles),
       fast: stats.fast,

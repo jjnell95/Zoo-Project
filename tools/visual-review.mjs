@@ -28,7 +28,7 @@ async function session(action, viewport = desktop, title = false) {
     viewport, offline: true, deviceScaleFactor: 1, reducedMotion: title ? 'no-preference' : 'reduce',
     hasTouch: viewport === phone, isMobile: viewport === phone, locale: 'en-US',
   });
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(120000);
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
@@ -47,6 +47,9 @@ async function session(action, viewport = desktop, title = false) {
   await page.goto(url);
   await page.waitForSelector('html[data-ready]');
   const readyMs = Date.now() - started;
+  const models = await page.evaluate(() => performance.getEntriesByType('measure')
+    .filter(e => e.name.startsWith('zoo-model/')).map(e => e.name.slice(10)).sort());
+  if (process.env.EXPECT_MODELS) assert.equal(models.length,Number(process.env.EXPECT_MODELS));
   // The animation loop still updates the UI. Render exactly the requested
   // frames and stop the game clock before it can step past the opening.
   await page.evaluate(() => {
@@ -57,9 +60,21 @@ async function session(action, viewport = desktop, title = false) {
     game.setSpeed = () => set(0);
     const frame = view.frame.bind(view);
     view.frame = () => {};
-    window.renderReview = (count = 1) => {
-      for (let i = 0; i < count; i++) frame(.1, 1, false);
+    // Let finite geometry and skeleton queues drain while drawing a
+    // reference. Keep system time for the UI and the separate benchmark.
+    const capture = fn => (...args) => {
+      const start = performance.now();
+      performance.now = () => start;
+      try { return fn(...args); }
+      finally { delete performance.now; }
     };
+    view.setSim = capture(view.setSim.bind(view));
+    window.renderReview = capture((count = 1, simulate = false) => {
+      for (let i = 0; i < count; i++) {
+        if (simulate) game.sim.step();
+        frame(.1, 1, false);
+      }
+    });
   });
   const click = text => page.getByText(text, { exact: true }).filter({ visible: true }).first().click();
   const start = async (...steps) => {
@@ -92,21 +107,29 @@ async function session(action, viewport = desktop, title = false) {
       await Promise.all(Array.from(document.images).filter(i => i.src && i.offsetWidth).map(i => i.decode()));
       for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
       const s = sim?.state;
+      let skins = 0, ripples = 0;
+      view.scene()?.traverse(o => {
+        if (o.isSkinnedMesh && o.visible) skins++;
+        if (o.name === 'Surface ripples' && o.visible) ripples += o.count;
+      });
       return {
         width: innerWidth, height: innerHeight, zoo: s?.zooName, seed: s?.seed, tick: s?.tick,
         month: s && (s.startMonth + Math.floor(s.tick / 600)) % 12 + 1,
-        camera: s && view.center(), glError: gl.getError(), calls: view.info.render.calls,
+        skins, ripples, camera: s && view.center(), glError: gl.getError(), calls: view.info.render.calls,
         triangles: view.info.render.triangles, ...view.info.memory,
       };
     }, frames);
     assert.equal(state.glError, 0);
+    if (models.includes('giraffe') && ['06-wildlife','20-pacing'].includes(name))
+      assert.ok(state.skins > 0,'Missing close-up rig');
+    if (models.length && ['18-wading','19-surface'].includes(name)) assert.ok(state.ripples > 0,'Missing surface contact');
     assert.deepEqual(errors, []);
     const png = await page.screenshot({ path: join(out, name + '.png'), animations: 'disabled',
       // Don't freeze a one-off welcome toast or a floating sale halfway through fading out.
       style: '.news,.floaters{visibility:hidden!important}',
     });
     const hash = createHash('sha256').update(png).digest('hex');
-    shots.push({ name, ...state, hash, readyMs });
+    shots.push({ name, ...state, models, hash, readyMs });
     console.log(name, state.seed ?? 'menu', state.tick ?? '', state.triangles, hash.slice(0, 10));
   };
   try {
@@ -222,6 +245,25 @@ try {
     await start('Load game', 'Atlas Gardens');
     await focus(62, 72, 54, 9);
     await snap('12-atlas');
+  });
+  if (want(18,19,20)) await session(async ({page,start,snap}) => {
+    await start('Creative zoo');
+    // The same movements at the same real simulation ticks. Allow the last
+    // 1.1 seconds to settle the walk cycle, height and ripples in each view.
+    for (const [name,x,y,span,tick] of [
+      ['18-wading',37.85,74.16,5.6,46],
+      ['19-surface',76.56,60.74,6.45,60],
+      ['20-pacing',40.74,60.14,7.2,119],
+    ]) {
+      await page.evaluate(([x,y,span,tick]) => {
+        const {sim,view}=window.menagerie;
+        while (sim.state.tick<tick-11) sim.step();
+        view.focus(x,y,span);
+        window.renderReview(3);
+        window.renderReview(tick-sim.state.tick,true);
+      },[x,y,span,tick]);
+      await snap(name);
+    }
   });
   shots.sort((a,b) => a.name.localeCompare(b.name));
   assert.ok(shots.length > 0 && (!list || shots.length === enabled.size), 'Unknown or missing shot');
