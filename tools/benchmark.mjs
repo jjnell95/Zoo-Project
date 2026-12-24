@@ -1,12 +1,13 @@
 // Optional reproducible software WebGL run. Measures the actual single-file
 // game, including UI, simulation and browser compositing, without a server.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const html = readFileSync(process.argv[2] ?? 'dist/zoo-director.html');
-const report = { bytes: html.length, samples: [] };
+const report = { bytes: html.length, sha256: createHash('sha256').update(html).digest('hex'), samples: [] };
 const close = Boolean(process.env.BENCH_NEAR);
 const url = 'http://127.0.0.1/benchmark';
 const browser = await chromium.launch({
@@ -29,6 +30,11 @@ try {
       return route.abort();
     });
     const click = (name) => page.getByText(name, { exact: true }).filter({ visible: true }).first().click();
+    await page.addInitScript(() => {
+      // Use the same cloud and effect sequence on warm starts and reloads.
+      let seed = 84127;
+      Math.random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 0x100000000);
+    });
     const loading = Date.now();
     await page.goto(url);
     await page.waitForSelector('html[data-ready]');
@@ -37,6 +43,13 @@ try {
       performance.getEntriesByType('measure').filter(m => m.name.startsWith('zoo-model/'))
         .map(m => ({id:m.name.slice(10),durationMs:Math.round(m.duration),...m.detail})));
     if (process.env.EXPECT_MODELS) assert.equal(models.length, Number(process.env.EXPECT_MODELS));
+    const renderer = await page.evaluate(() => {
+      const chip = window.menagerie.view.gl.getContext();
+      const ext = chip.getExtension('WEBGL_debug_renderer_info');
+      return chip.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : chip.RENDERER);
+    });
+    report.renderer ??= renderer;
+    assert.equal(renderer, report.renderer);
     if (park === 'Atlas Gardens') await click('Load game');
     const start = Date.now();
     await click(park);
@@ -110,14 +123,23 @@ try {
       });
       return { heapBytes: usedSize, backingBytes: backingStorageSize, ...gpu };
     };
-    const median = (a) => {
-      const sorted = a.slice(8).sort((x, y) => x - y);
-      return Math.round(sorted[Math.floor(sorted.length / 2)]);
+    const median = (a, start = 8) => {
+      const sorted = a.slice(start).sort((x, y) => x - y);
+      return Math.round((sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2);
     };
-    const record = sample => { console.log(sample.park, sample); report.samples.push(sample); };
+    const p90 = (times, from) => {
+      const values = times.slice(from).sort((x,y) => x-y);
+      return Math.round(values[Math.ceil(values.length*.9)-1]);
+    };
+    const record = sample => {
+      const { frameMs, ...summary } = sample;
+      console.log(sample.park, summary);
+      report.samples.push(sample);
+    };
     record({
       park, readyMs, openMs, models, ...await memory(), medianCalls: median(stats.calls),
-      medianFrameMs: median(stats.times),
+      medianFrameMs: median(stats.times), p90FrameMs: p90(stats.times,8),
+      frameMs: stats.times.map(ms => +ms.toFixed(2)),
       medianTriangles: median(stats.triangles),
       fast: stats.fast,
       full: stats.full,
@@ -128,35 +150,63 @@ try {
     assert.ok(stats.fast < stats.full * 0.7, 'Static surfaces should cut the work in a steady frame');
     assert.ok(stats.rgbError < 4, 'Compare cached and direct drawing at the same instant');
     if (close && park === 'Creative zoo') {
-      // Freeze the park after the adaptive pass and pin high quality. Include
-      // the cost of the first focus and 16 settled frames at each subject.
+      // Restart at tick zero so a faster machine cannot move the animals out
+      // of shot. High quality is explicit. On software GL the first adaptive
+      // step alone would give full resolution without the high-quality shadows.
+      await page.addInitScript(() => {
+        localStorage.setItem('mm-prefs', JSON.stringify({quality:'high',music:0,effects:0,handTip:true}));
+      });
+      await page.reload();
+      await page.waitForSelector('html[data-ready]');
+      await page.evaluate(() => {
+        const game = window.menagerie, { view, setSpeed } = game;
+        game.setSpeed = () => setSpeed(0);
+        view.quality('high');
+        view.hold(0);
+        window.drawFrame = view.frame.bind(view);
+        view.frame = () => {};
+      });
+      await click(park);
+      await page.waitForSelector('.bar');
+      await page.mouse.move(-20,-20);
+      await page.evaluate(() => {
+        for (let i=0;i<6;i++) window.drawFrame(.1,1,false);
+        const gl = window.menagerie.view.gl.getContext();
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+      });
       for (const spot of [['Savanna',39,61,7], ['Cafe',45.5,79.5,7.7]]) {
         const near = await page.evaluate(async ([, x, y, span]) => {
-          const { view, setSpeed } = window.menagerie;
-          setSpeed(0);
-          view.hold(0);
-          const frame = view.frame;
-          view.frame = () => {};
-          const times = [], triangles = [], calls = [];
-          const gl = view.gl.getContext();
-          let last = performance.now();
+          const { view, sim } = window.menagerie;
+          const times = [], triangles = [], calls = [], centers = [];
+          const gl = view.gl.getContext(), pixel = new Uint8Array(4);
           view.focus(x,y,span);
-          for (let i = 0; i < 24; i++) {
+          for (let i = 0; i < 40; i++) {
             await new Promise(requestAnimationFrame);
-            frame.call(view, 1 / 30, 1, false);
-            gl.finish();
-            const now = performance.now();
-            times.push(now - last); last = now;
+            const start = performance.now();
+            window.drawFrame(1 / 30, 1, false);
+            // Wait for this frame's actual raster work. Exclude vsync and
+            // idle time between frames from this synchronous microbenchmark.
+            gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+            times.push(Math.round(performance.now()-start));
             triangles.push(view.info.render.triangles);
             calls.push(view.info.render.calls);
+            centers.push(view.center());
           }
-          view.frame = frame;
-          return { times, triangles, calls, error: gl.getError() };
+          return { times, triangles, calls, centers, tick:sim.state.tick, seed:sim.state.seed, error: gl.getError() };
         }, spot);
         assert.equal(near.error, 0);
-        record({ park: spot[0], firstFocusMs: Math.round(near.times[0]), ...await memory(),
-          medianFrameMs: median(near.times), medianTriangles: median(near.triangles), medianCalls: median(near.calls) });
+        assert.equal(near.tick, 0);
+        assert.equal(near.seed, 3612);
+        for (const c of near.centers.slice(24)) {
+          assert.equal(c.zoom, spot[3]);
+          assert.deepEqual(c, near.centers[24], 'The camera should be at rest');
+        }
+        record({ park: spot[0], camera:near.centers[24], seed:near.seed, tick:near.tick,
+          firstFocusMs: near.times[0], approachMs: median(near.times.slice(0,16),0),
+          ...await memory(), medianFrameMs: median(near.times,24), medianTriangles: median(near.triangles,24),
+          medianCalls: median(near.calls,24), p90FrameMs:p90(near.times,24), frameMs:near.times });
       }
+
     }
     assert.deepEqual(errors, []);
     await page.close();
