@@ -225,7 +225,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
-    saved.draw(gl, rig.camera, w, h, stamp, dt);
+    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
   const watch = (start: number) => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { dice, land } from './core-util.ts';
 import { derive, smoothScenery } from '../src/sim/derive.ts';
-import { Culler, Pool } from '../src/render/view-batch.ts';
+import { Batch, Culler, Pool } from '../src/render/view-batch.ts';
 import { FrameDemand } from '../src/render/view-pace.ts';
 import { frameTicks } from '../src/core/game.ts';
 import { Rig } from '../src/render/view-camera.ts';
@@ -65,6 +65,22 @@ test('with shadows on, the main pass draws only the copies in the picture and th
   edge.add({ pool: null, i: -1 }, m.makeTranslation(p.x, p.y, p.z), 1, 1, 1, 0); edge.commit(cull);
   const beside = scene.children[1] as THREE.InstancedMesh; assert.ok(beside.visible); assert.equal(beside.count, 0); (beside as unknown as { onBeforeShadow(): void }).onBeforeShadow(); assert.equal(beside.count, 1);
   pool.dispose(); edge.dispose();
+});
+
+test('a batch counts the changes in and near the picture, and none far outside it', () => {
+  const rig = new Rig(128, 128, 1), cull = new Culler(), scene = new THREE.Scene(), batch = new Batch(scene, new THREE.MeshBasicMaterial(), { cast: false, stationary: true }), mesh = scene.children[0], m = new THREE.Matrix4();
+  rig.resize(1280, 720); rig.place(64, 64, 20); cull.update(rig, 20, false);
+  const shape = batch.shape('box', () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed()), edits = () => mesh.userData.edits as number, at = (right: number) => { const p = new THREE.Vector3(rig.x, rig.datum, rig.y).addScaledVector(rig.right, right); return m.makeTranslation(p.x, p.y, p.z); };
+  // Before the picture is known, everything counts.
+  const here = batch.add(shape, at(2)), far = batch.add(shape, at(60)); let n = edits(); assert.ok(n >= 2);
+  batch.commit(cull); n = edits();
+  batch.look(far, 1, 0, 0, 1); batch.move(far, at(55)); assert.equal(edits(), n, 'out of sight');
+  batch.look(here, 1, 0, 0, 1); assert.ok(edits() > n); n = edits();
+  batch.move(here, at(3)); assert.ok(edits() > n); n = edits();
+  // Coming into the picture, leaving it, and going for good all show.
+  batch.move(far, at(9)); assert.ok(edits() > n); n = edits(); batch.move(far, at(60)); assert.ok(edits() > n); n = edits();
+  const gone = batch.add(shape, at(58)); batch.remove(gone); assert.equal(edits(), n); batch.remove(here); assert.ok(edits() > n);
+  batch.dispose();
 });
 
 test('a paused view sleeps after settling and wakes on an edit, input or playing', () => {

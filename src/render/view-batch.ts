@@ -120,14 +120,14 @@ export class Pool {
   dispose(): void { this.free(); this.slots.length = 0; }
 }
 
-const white = new THREE.Vector4(1, 1, 1, 1), tint = new THREE.Vector4();
-/** Growable BatchedMesh. The colour texture keeps four numbers per copy: tint and state. */
+const white = new THREE.Vector4(1, 1, 1, 1), tint = new THREE.Vector4(), spot = new THREE.Matrix4(), REACH = 8;
+/** Growable BatchedMesh. The colour texture keeps four numbers per copy: tint and state. `userData.edits` counts the changes to what it shows in or near the picture, for whoever keeps a picture of it. */
 export class Batch {
   private mesh: THREE.BatchedMesh; private readonly ids = new Map<string, number>(); private used = 0; private verts = 24000;
   /** By shape: the geometry itself and its two plain copies, made when first wanted. By instance: its shape. */
-  private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false;
+  private readonly shapes: { base: THREE.BufferGeometry; at: number[]; lite?: THREE.BufferGeometry }[] = []; private readonly shapeOf: number[] = []; private level = 0; private rough = false; private cull: Culler | null = null;
   constructor(private parent: THREE.Object3D, material: THREE.Material, o: { cast: boolean; order?: number; depth?: THREE.Material; stationary?: boolean }) {
-    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.userData.stationary = o.stationary; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
+    const m = this.mesh = new THREE.BatchedMesh(64, this.verts, 0, material); m.userData.stationary = o.stationary; m.userData.edits = 0; m.sortObjects = false; m.frustumCulled = false; m.perObjectFrustumCulled = true; m.castShadow = o.cast; m.receiveShadow = o.cast; m.renderOrder = o.order ?? 0; m.visible = false; if (o.depth) m.customDepthMaterial = o.depth; parent.add(m);
   }
   /** `lite` is a plain copy made by hand, for when it is a few pixels tall. Such a shape is drawn in full until then. */
   shape(key: string, make: () => THREE.BufferGeometry, lite?: () => THREE.BufferGeometry): number {
@@ -142,17 +142,20 @@ export class Batch {
   }
   /** Swap every copy for one as plain as the distance allows. */
   commit(cull: Culler): void {
-    if (cull.level === this.level && !this.rough) return; this.level = cull.level; this.rough = false;
+    this.cull = cull; if (cull.level === this.level && !this.rough) return; this.level = cull.level; this.rough = false;
     for (let i = 0; i < this.shapeOf.length; i++) if (this.shapeOf[i] >= 0) this.mesh.setGeometryIdAt(i, this.geometry(this.shapeOf[i]));
+    this.mesh.userData.edits++;
   }
   add(shape: number, m: THREE.Matrix4): number {
     if (this.mesh.instanceCount + 1 > this.mesh.maxInstanceCount) this.mesh.setInstanceCount(this.mesh.maxInstanceCount * 2);
     const i = this.mesh.addInstance(this.geometry(shape)); this.shapeOf[i] = shape; this.mesh.setMatrixAt(i, m); this.paint(i, white); this.mesh.visible = true; return i;
   }
-  move(i: number, m: THREE.Matrix4): void { this.mesh.setMatrixAt(i, m); }
+  move(i: number, m: THREE.Matrix4): void { this.touch(i); this.mesh.setMatrixAt(i, m); this.touch(i); }
   /** The typings know colours only, but the store behind them holds four floats. */
-  private paint(i: number, v: THREE.Vector4): void { this.mesh.setColorAt(i, v as unknown as THREE.Color); }
+  private paint(i: number, v: THREE.Vector4): void { this.mesh.setColorAt(i, v as unknown as THREE.Color); this.touch(i); }
+  /** A copy changed. Far outside the picture that is nobody's concern: REACH is more than half of the largest building. Nobody keeps a picture of what turns all the time. */
+  private touch(i: number): void { if (!this.mesh.userData.stationary) return; const e = this.mesh.getMatrixAt(i, spot).elements; if (!this.cull || this.cull.shows(e[12], e[13], e[14], REACH)) this.mesh.userData.edits++; }
   look(i: number, r: number, g: number, b: number, state: number): void { this.paint(i, tint.set(r, g, b, state)); }
-  remove(i: number): void { this.mesh.deleteInstance(i); this.shapeOf[i] = -1; if (!this.mesh.instanceCount) this.mesh.visible = false; }
+  remove(i: number): void { this.touch(i); this.mesh.deleteInstance(i); this.shapeOf[i] = -1; if (!this.mesh.instanceCount) this.mesh.visible = false; }
   dispose(): void { this.parent.remove(this.mesh); this.mesh.dispose(); }
 }
