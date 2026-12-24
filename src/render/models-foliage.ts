@@ -2,6 +2,8 @@
 // turn to face the eye. A bunch is one picture at a point. A frond is a picture bent along a line. Both are two triangles a piece,
 // lit as if they were the round thing they stand for, so a crown looks soft and full from every side.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bough } from './models-branch.ts';
 import { Kit, soften, type Place } from './kit.ts';
 import { lathe, placed, seeded, type Tones, type V3 } from './models-util.ts';
 import { leafBoard, leafCell, LEAF_PIXELS, type LeafId } from './view-texture.ts';
@@ -81,18 +83,41 @@ export class Plant extends Kit {
   }
 
   /** Everything as one geometry, stretched to stand `height` tall and reach no further than `reach`. */
-  grown(height: number, reach: number): THREE.BufferGeometry {
+  grown(height: number, reach: number, landing?: number): THREE.BufferGeometry {
     const wood = this.empty ? null : super.build(), b = new THREE.Box3(); if (wood) b.copy(wood.boundingBox!); const P = this.pos, L = this.leafs, S = this.spine, m = P.length / 3;
     const box = (sx: number, sy: number) => { const q = new THREE.Box3(); if (wood) { q.min.set(b.min.x * sx, b.min.y * sy, b.min.z * sx); q.max.set(b.max.x * sx, b.max.y * sy, b.max.z * sx); } for (let i = 0; i < m; i++) { const flat = S[i * 3] || S[i * 3 + 1] || S[i * 3 + 2], r = flat ? Math.abs(L[i * 4 + 2]) * 0.4 : Math.hypot(L[i * 4 + 2], L[i * 4 + 3]) * 0.52, up = flat ? 0 : r * 0.95, x = P[i * 3] * sx, y = P[i * 3 + 1] * sy, z = P[i * 3 + 2] * sx; q.min.x = Math.min(q.min.x, x - r); q.max.x = Math.max(q.max.x, x + r); q.min.z = Math.min(q.min.z, z - r); q.max.z = Math.max(q.max.z, z + r); q.max.y = Math.max(q.max.y, y + up); q.min.y = Math.min(q.min.y, Math.max(0, y - up)); } return q; };
     let q = box(1, 1); const wide = Math.max(-q.min.x, q.max.x, -q.min.z, q.max.z), sx = Math.min(1, reach / wide), sy0 = height / q.max.y; let sy = sy0; for (let i = 0; i < 4; i++) { q = box(sx, sy); sy *= height / q.max.y; } q = box(sx, sy); q.max.y = height;
     const over = Math.max(-q.min.x, q.max.x, -q.min.z, q.max.z) / reach; if (over > 1) { q.min.x = Math.max(q.min.x, -reach); q.min.z = Math.max(q.min.z, -reach); q.max.x = Math.min(q.max.x, reach); q.max.z = Math.min(q.max.z, reach); }
     let g = wood; if (g) { g.scale(sx, sy, sx); soften(g, this.crease); } const parts = { small: this.small, hearts: this.hearts, heads: this.heads };
+    if (g && landing) {
+      const limb = bough(g, landing), trunk = g;
+      g = mergeGeometries([trunk, limb])!;
+      q.union(limb.boundingBox!);
+      limb.dispose(); trunk.dispose();
+    }
     if (m) {
       const n0 = g ? g.attributes.position.count : 0, n = n0 + m, o = new THREE.BufferGeometry(), join = (k: string, size: number, mine: ArrayLike<number>) => { const a = new Float32Array(n * size); if (g?.attributes[k]) a.set(g.attributes[k].array as Float32Array); a.set(mine, n0 * size); o.setAttribute(k, new THREE.BufferAttribute(a, size)); };
       // The bunches are dealt out evenly, so that the first half of them alone still makes a whole crown: that is all a shadow needs.
       const order = Array.from(this.runs.keys()), half = [...order.filter(i => i % 2 === 0), ...order.filter(i => i % 2)], start: number[] = []; { let a = 0; for (const c of this.runs) { start.push(a); a += c * 6; } } const deal = (a: number[], size: number) => { const q: number[] = []; for (const i of half) for (let j = start[i] * size; j < (start[i] + this.runs[i] * 6) * size; j++) q.push(a[j]); return q; };
       join('position', 3, deal(P.map((v, i) => v * (i % 3 === 1 ? sy : sx)), 3)); join('normal', 3, deal(this.nor, 3)); join('color', 3, deal(this.col, 3)); join('aLeaf', 4, deal(L, 4)); join('aSpine', 3, deal(S.map((v, i) => v * (i % 3 === 1 ? sy : sx)), 3)); o.userData.leaves = { from: n0, runs: half.map(i => this.runs[i]), blooms: half.map(i => this.blooms[i]), ...parts }; o.userData.cast = n0 + half.slice(0, Math.ceil(half.length * 0.56)).reduce((a, i) => a + this.runs[i] * 6, 0); g?.dispose(); g = o;
     }
+    // Wood does not use the leaf rotation attribute. Store one common
+    // center per branch or hanging root there. The portrait camera can
+    // then clear a whole obstruction without cutting its faces in half.
+    // The actual landing bough, appended after these parts, keeps zero.
+    if (landing && g) {
+      const spine = g.attributes.aSpine ?? new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3),3);
+      let n = 0;
+      const mid = new THREE.Vector3();
+      for (const part of this.parts) {
+        part.computeBoundingBox();
+        part.boundingBox!.getCenter(mid);
+        const end=n+part.attributes.position.count;
+        for (;n<end;n++) spine.setXYZ(n,mid.x*sx,mid.y*sy,mid.z*sx);
+      }
+      g.setAttribute('aSpine',spine);
+    }
+
     g!.boundingBox = q; g!.boundingSphere = q.getBoundingSphere(new THREE.Sphere()); return g!;
   }
 }

@@ -81,7 +81,7 @@ export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: st
 };
 export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Fast' }, { v: 8, name: 'Very fast' }];
 
-const ACT: Record<AnimalAct, string> = { idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
+const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
 export const actWord = (a: AnimalAct) => ACT[a];
 const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { PropId, BuildingId, BarrierId } from '../core/types.ts';
+import { BOUGHS } from '../core/canopy.ts';
 import { PROPS } from '../content/props.ts';
 import { PROP_IDS, RELIC_IDS } from '../content/ids.ts';
 import { Kit, PAL } from './kit.ts';
@@ -38,7 +39,7 @@ export function propModel(id: PropId, variant: number, season: Season): THREE.Bu
   const v = ((variant % 3) + 3) % 3, k = new Plant(), def = PROPS[id];
   GROW[id](k, v, season, seeded(ALL.indexOf(id) * 17 + v * 101 + 5));
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
-  return k.grown(def.height, reachOf(id));
+  return k.grown(def.height, reachOf(id), BOUGHS[id]);
 }
 const BUILD: Record<BuildingId, Build> = { ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS };
 const made = (k: Kit) => (k.empty ? undefined : k.build());

@@ -1,6 +1,7 @@
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, HabitatCommand, HabitatStyle, Prop, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
+import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROP_IDS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
@@ -106,15 +107,19 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     if (!options.length) return;
     const worth = (p: typeof options[number]) => amount(p) / (box ? p.cost : Math.sqrt(p.cost));
     options.sort((a, b) => worth(b) - worth(a));
+    const perches = !rocks && CANOPY_BIRDS.has(sp.id) ? options.filter(p=>BOUGHS[p.id]) : [];
     let n = 0;
     while (goal > 0.001 && spots.length > 1) {
       const t = spots.shift()!;
       // Vary the canopy and undergrowth. Avoid a whole tree for a tiny last gap.
       const within = options.filter(p => amount(p) <= goal + (rocks ? 1 : 0.35));
       const pool = within.length ? within : options;
-      const p = pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      // Put the first perches on the perimeter, reaching into open air.
+      const perch = perches.length && n < Math.max(2,starterGroup(sp)) ? perches[n % perches.length] : null;
+      const p = perch ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      const rot = perch ? Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i) : rnd(740 + t.key) * 6.28;
       const offset = (k: number) => p.size === 2 ? 0.5 : rnd(k) < 0.5 ? 0.25 : 0.75;
-      plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot: rnd(740 + t.key) * 6.28, scale: 0.85 + rnd(980 + t.key) * 0.3 });
+      plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot, scale: 0.85 + rnd(980 + t.key) * 0.3 });
       goal -= amount(p); n++;
     }
   }

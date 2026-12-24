@@ -5,6 +5,7 @@ import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, Rot } from '..
 import { PROPS } from '../content/props.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
+import { BOUGHS } from '../core/canopy.ts';
 import type { PortraitSight } from './view-camera.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
@@ -69,13 +70,25 @@ if (uWear > 0.0 && house < 0.5) {
 totalEmissiveRadiance += diffuseColor.rgb * clamp(vGlow, 0.0, 1.0) * 0.6 * vInst.r;
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
-const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal;';
+const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; uniform vec4 uPerch;';
 const UP = /* glsl */`
   // Keep the grain in the wood as the wind moves a branch.
   vLocal = position;
 
 #ifdef USE_INSTANCING
   vUp = mat3(instanceMatrix) * normal;
+  // Clear whole bunches and whole hanging roots in a portrait, keeping
+  // the branch under the bird's feet. No circular cuts across the wood.
+  if (uPerch.w > 0.) {
+    bool leaves = aLeaf.z != 0.;
+    vec3 center = leaves ? position : aSpine;
+    if (leaves || dot(center,center)>0.) {
+      vec3 world = (modelMatrix * instanceMatrix * vec4(center,1.)).xyz;
+      vec3 local = mat3(viewMatrix) * (world - uPerch.xyz - vec3(0.,.4*uPerch.w,0.));
+      vec2 outline = local.xy * (leaves ? vec2(.74,.77) : vec2(.9,.47));
+      if (local.z > -.17 && dot(outline,outline) < uPerch.w*uPerch.w) transformed=vec3(0.);
+    }
+  }
 #else
   vUp = normal;
 #endif
@@ -151,6 +164,7 @@ const PLANT_LIGHT = /* glsl */`
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
 
 export class Stuff {
+  readonly perch = new THREE.Vector4(0,0,0,0);
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade, indoors = false) {
     // The main canvas holds its alpha at one. Catalog portraits instead
@@ -159,7 +173,7 @@ export class Stuff {
       const m = new THREE.MeshLambertMaterial({ vertexColors: true });
       return cover && !indoors ? sampled(m) : m;
     };
-    this.plant = patch(base(), shade, { indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    this.plant = patch(base(), shade, { indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uPerch: { value: this.perch }, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
     this.solid = patch(base(), shade, {
       indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: details, vertexPars: INST_V + MASONRY_PARS,
       vertexBegin: INST_B + 'vBuild = position;', fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
@@ -318,12 +332,15 @@ export class Plants {
   /** Thin out tall plants that stand between the eye and something the player is looking at. */
   clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
+    if (sight?.inTree) this.stuff.perch.set(sight.x,sight.base,sight.z,Math.max(sight.height*1.08,sight.halfWidth*1.2));
+    else this.stuff.perch.w = 0;
     const full = !!sight || this.photographing;
     this.photographing = !!sight;
     for (const s of full ? this.list : this.tall) {
       let goal = cutaway ? 0.22 : 1;
       for (const t of targets) { const dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
-      if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
+      if (sight?.inTree && BOUGHS[s.p.def] && Math.hypot(s.x-sight.x,s.z-sight.z)<.82) goal = 1;
+      else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;
       if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
     }

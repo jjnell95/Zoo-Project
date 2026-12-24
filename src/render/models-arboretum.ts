@@ -73,7 +73,7 @@ function hardwood(o: Boughs): Grow {
         k.add(lathe([[0,-.18],[.038,-.155],[.043,-.037],[.022,0]],5),'#988348',{ p: bottom,r:[.07,0,r()*.3-.15] });
       } else {
         const mango = fruit === 'mango';
-        k.add(orb(mango ? .042 : .021,5,3),mango ? r() < .5 ? '#FFC552' : '#E67E24' : '#493850',
+        k.add(orb(mango ? .042 : .021,mango ? 4 : 5,3),mango ? r() < .5 ? '#FFC552' : '#E67E24' : '#493850',
           {p:[p[0],p[1] - .052,p[2]],s:[1,1.35,1],r:[0,0,.32]});
       }
     }

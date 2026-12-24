@@ -3,8 +3,9 @@
 // something is built, so a loaded game moves exactly as it would have.
 import type { Sim, Animal, Building, SpeciesDef, World } from '../core/types.ts';
 import { TERRAIN, TERRAIN_IDS, PROPS, BUILDINGS, SPECIES, soilType } from '../content/index.ts';
+import { BOUGHS, GRIP } from '../core/canopy.ts';
 import { bodyOf, type Body } from '../core/bodies.ts';
-import { angDiff, clamp, edgeBetween, edgeTiles, footprint, hEdge, tileEdges, vEdge } from '../core/grid.ts';
+import { groundY, angDiff, clamp, edgeBetween, edgeTiles, footprint, hEdge, tileEdges, vEdge } from '../core/grid.ts';
 import { buildStamp, perSim } from './animal-memory.ts';
 
 /** Math.hypot takes care of numbers no map has room for, and is several times slower. */
@@ -126,12 +127,14 @@ export const standable = (s: Sim, t: number, mask: number) => (land(s).solid[t] 
 /* ------------------------------------------------------------------ an exhibit as its animals know it */
 export interface Fence { tile: number; dx: number; dy: number }  // direction the fence lies in
 /** A flat-topped rock an animal can lie on: its middle, its top, and which way it is longest. */
+export interface Bough { id: number; x: number; y: number; top: number; facing: number }
 export interface Crag { tile: number; x: number; y: number; top: number; along: number }
 const FLAT = new Set<string>(['sandstone_slab', 'ice_slab']);
 export interface Region {
   id: number; dry: number[]; wet: number[]; grass: number[];
   cover: number[];                      // tiles worth hiding on, best first
   shade: number[]; plants: number[]; shore: number[]; fence: Fence[];
+  boughs: Bough[];
   dens: Building[]; toys: Building[]; crags: Crag[]; deepest: number; roomiest: number;   // the most free ground any tile has round it
 }
 const EDGE = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -140,7 +143,7 @@ export function region(s: Sim, id: number): Region | null {
   if (known) return known;
   const ex = s.d.byId.exhibit(id), w = s.state.world;
   if (!ex) return null;
-  const r: Region = { id, dry: [], wet: [], grass: [], cover: [], shade: [], plants: [], shore: [], fence: [], dens: [], toys: [], crags: [], deepest: 0, roomiest: 0.5 };
+  const r: Region = { id, dry: [], wet: [], grass: [], cover: [], shade: [], plants: [], shore: [], fence: [], dens: [], toys: [], crags: [], boughs: [], deepest: 0, roomiest: 0.5 };
   const seen = new Set<number>();
   for (const t of ex.tiles) {
     const x = t % w.w, y = (t / w.w) | 0, wet = (c.solid[t] & WATER) !== 0, clear = (c.solid[t] & (HARD | ROCK | DEN)) === 0;
@@ -159,7 +162,14 @@ export function region(s: Sim, id: number): Region | null {
     r.dry.push(t);
     if (GRASS[w.terrain[t]]) r.grass.push(t);
     let shade = 0, plant = false;
-    for (const p of s.d.propsAt.get(t) ?? []) { shade = Math.max(shade, PROPS[p.def].shade); plant ||= PROPS[p.def].kind !== 'rock' && PROPS[p.def].kind !== 'garden'; }
+    for (const p of s.d.propsAt.get(t) ?? []) {
+      const b = BOUGHS[p.def];
+      if (b) {
+        const x = p.x + GRIP * p.scale * Math.cos(p.rot), y = p.y - GRIP * p.scale * Math.sin(p.rot);
+        const top = groundY(w, p.x, p.y) - .012 + b * p.scale - groundY(w, x, y);
+        if (tileAt(s, x, y) === t && top > .25 && top < 3) r.boughs.push({ id: p.id, x, y, top, facing: Math.PI / 2 - p.rot });
+      }
+      shade = Math.max(shade, PROPS[p.def].shade); plant ||= PROPS[p.def].kind !== 'rock' && PROPS[p.def].kind !== 'garden'; }
     if (shade >= 0.5) r.shade.push(t);
     if (plant) r.plants.push(t);
     if (tileEdges(w, x, y).some((e, i) => !w.barrier[e] && x + EDGE[i][0] >= 0 && x + EDGE[i][0] < w.w && y + EDGE[i][1] >= 0 && y + EDGE[i][1] < w.h && WET[w.terrain[t + EDGE[i][0] + EDGE[i][1] * w.w]])) r.shore.push(t);

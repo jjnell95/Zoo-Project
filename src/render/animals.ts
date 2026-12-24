@@ -195,7 +195,7 @@ export class AnimalRenderer {
       k.away = false;
       const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!L.swimmer && c.act !== 'swim') {
+      if (!L.swimmer && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch') {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
@@ -234,7 +234,7 @@ export class AnimalRenderer {
   /** The dark patch each animal stands on: deeper where its coat is close to the colour of the ground, fainter the higher it floats, and none under one that is afloat in a pond. */
   ground(out: Blobs, dark: number, w: World): void {
     for (const k of this.actors.values()) {
-      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
+      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const here = groundLight(w, k.x, k.z), alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
       const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
       if (k.feet && this.dots > 90) {
@@ -246,7 +246,7 @@ export class AnimalRenderer {
           if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.33:.51)*contact, k.slope, k.bank);
         }
       }
-      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
+      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : TANK_DEPTH))), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */
@@ -287,6 +287,7 @@ export class AnimalRenderer {
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
+    c.crossing = a.flight ? Math.min(1,Math.max(0,(sim.state.tick-a.flight.start-1+alpha)/Math.max(1,a.actUntil-a.flight.start))) : undefined;
     const S = r.plan.swimmer, snap = c.dt === Infinity;
     if (!held && !carried) {
       const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
@@ -295,6 +296,7 @@ export class AnimalRenderer {
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(gone / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
+    if (act === 'fly' || act === 'perch') c.mv = c.run = 0;
     k.x = x; k.z = z; k.y = y;
     if (time >= k.nextLook || time < k.nextLook - 2) { // who is worth looking at, a little under twice a second
       k.nextLook = time + 0.5 + 0.2 * c.seed; let best = LOOK_RANGE, look = 0;
@@ -304,7 +306,7 @@ export class AnimalRenderer {
       c.look = look;
     }
     // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
-    const wet = !r.plan.swimmer && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
+    const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
     const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : 0;
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
     if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly

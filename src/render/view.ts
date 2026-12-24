@@ -1,6 +1,7 @@
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
 import * as THREE from 'three';
 import type { View, Sim, Ref, Pick, Ghost, OverlayId } from '../core/types.ts';
+import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
@@ -114,11 +115,12 @@ export class Stage {
     if (ref.type === 'building') { const h = b.building(ref.id); if (!h) return null; const s = buildingSpot(sim, h.def, h.x, h.y, h.rot); return { x: s.x, y: s.y, z: s.z }; }
     const p = ref.type === 'animal' ? b.animal(ref.id) : ref.type === 'guest' ? b.group(ref.id) : b.staff(ref.id); if (!p) return null;
     const star = 'pz' in p ? this.animals.away(p.id) : null; if (star) return star;
-    const [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)]; return { x, y: groundY(w, x, z) + ('pz' in p ? lerp(p.pz, p.z, alpha) : 0), z };
+    const [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)]; return { x, y: groundY(w, x, z) + ('pz' in p ? this.brink.height(p,alpha) : 0), z };
   }
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
+    const drawn = this.brink.update(alpha,dt);
     let sight: PortraitSight | undefined;
     const at = follow && this.where(follow, alpha);
     const watched = follow?.type === 'animal' && sim.d.byId.animal(follow.id);
@@ -131,7 +133,7 @@ export class Stage {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked);
           this.framed = frame;
         }
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species));
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
@@ -146,7 +148,7 @@ export class Stage {
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.barriers.clear(sight);
-    billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
+    billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
@@ -188,7 +190,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const nearby = (nx: number, ny: number): Ref | null => {
     const s = stage!, st = s.sim.state, w = st.world, px = width / s.rig.span; let best: Ref | null = null, near = 1;
     const test = (type: Ref['type'], id: number, x: number, up: number, y: number, body: number) => { v.set(x, up, y).project(s.rig.camera); const reach = Math.max(11, Math.min(26, body * px * 0.5)), k = Math.hypot((v.x - nx) * width, (v.y - ny) * height) / 2 / reach; if (k < near) { near = k; best = { type, id }; } };
-    for (const a of st.animals) { const [x, y] = s.brink.at(a, last), z = SPECIES[a.species]?.size ?? 0.6; test('animal', a.id, x, groundY(w, x, y) + lerp(a.pz, a.z, last) + z * 0.3, y, z); }
+    for (const a of st.animals) { const [x, y] = s.brink.at(a, last), z = SPECIES[a.species]?.size ?? 0.6; test('animal', a.id, x, groundY(w, x, y) + s.brink.height(a,last) + z * 0.3, y, z); }
     for (const g of st.guests) { const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
     for (const p of st.staff) { const x = lerp(p.px, p.x, last), y = lerp(p.py, p.y, last); test('staff', p.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
     return best;

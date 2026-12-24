@@ -1429,7 +1429,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   macaw: {
     id: 'macaw', name: 'Scarlet macaw', plural: 'Scarlet macaws', latin: 'Ara macao', group: 'land', biome: 'rainforest', range: 'Lowland forests of Central and South America', status: 'LC', diet: 'browser',
     fact: 'A scarlet macaw holds food in one foot while cracking it with its beak. Two toes point forward and two point back.',
-    designNote: 'Grow dense tropical trees with branches to climb. Keep a pair or flock in a warm, secure enclosure.',
+    designNote: 'Plant mango, banyan or kapok trees for perches. Leave clear flight paths between the branches.',
     cost: 1090, release: 29, popularity: 78, babyAppeal: 1.91, lifespan: 32, maturity: 4, gestation: 3, litter: [1, 3], breed: 0.101, research: 'forest_floor',
     size: 0.25, space: 19, spaceEach: 4, groupMin: 2, groupMax: 12, terrain: { jungle: 0.78, woodland: 0.17, fresh: 0.05 }, foliage: 0.41, rocks: 0.15, relief: 1,
     shelter: ['nest', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.2, force: 9, jump: 3.4, climbs: true, danger: 0,

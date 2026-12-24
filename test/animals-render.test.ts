@@ -63,6 +63,28 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     }
   }
 });
+test('Parrots reach for the bough with both feet and drive the primaries with the wrists', () => {
+  const r = rigOf('macaw', true, false);
+  const frame = (act: AnimalAct, t: number) => {
+    const c = cue(act, { t, crossing: .5 });
+    settle(r, c);
+    const j = animate(r, c);
+    assert.ok(j.m.every(Number.isFinite));
+    return {
+      feet: lowest(r,/Foot/),
+      tip: lowest(r,/hand/),
+      tail: lowest(r,/tail/),
+      reach: j.m[j.at('handR') * 12 + 11] - j.m[j.at('handL') * 12 + 11],
+    };
+  };
+  const rest = frame('perch', 0);
+  assert.ok(Math.abs(rest.feet) < .016 && rest.tail < -.12, 'feet on wood and tail below');
+  const sky = Array.from({ length: 24 }, (_, i) => frame('fly', i / 48));
+  assert.ok(sky.every(a => a.feet > rest.feet + .03), 'feet tucked');
+  assert.ok(Math.max(...sky.map(a => a.reach)) > rest.reach + .08, 'wrists extend');
+  assert.ok(Math.max(...sky.map(a => a.tip)) - Math.min(...sky.map(a => a.tip)) > .27, 'wing beats');
+});
+
 test('a planted foot does not slide', () => {
   const r = rigOf('zebra', true, false), c = cue('walk', { mv: 1, speed: r.legH }); settle(r, c);
   const l = r.legs[2], at = r.parts[l.lower].at, o = l.lower * 12, m = r.joints.m, sole = () => m[o] * (l.sole[0] - at[0]) + m[o + 1] * (l.sole[1] - at[1]) + m[o + 3];

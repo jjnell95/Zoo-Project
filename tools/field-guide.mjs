@@ -205,7 +205,7 @@ for (const [i, park] of tours.entries()) {
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
-  'Start a tour of Lakeside Wildlife Park. Open the <b>Park guide</b> under the minimap or press <b>Shift + M</b>. Search for <b>macaw</b> and choose the camera next to one of the birds.',
+  'Start a tour of Lakeside Wildlife Park. Open the <b>Park guide</b> under the minimap or press <b>Shift + M</b>. Search for <b>macaw</b> and choose the camera. Watch the birds fly between the trees.',
   `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
   <div class="how">
     <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>

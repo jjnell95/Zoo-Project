@@ -105,6 +105,9 @@ export function tickAnimals(s: Sim): void {
     const mx = a.x - a.px, my = a.y - a.py, was = mx || my ? Math.min(0.4, Math.sqrt(mx * mx + my * my)) : 0, sp = SPECIES[a.species], peers = homes.get(a.exhibit)!, r = a.exhibit ? region(s, a.exhibit) : null, tank = !!r && s.d.byId.exhibit(a.exhibit)!.tank;
     a.px = a.x; a.py = a.y;
     if (!tank) { a.pz = a.z; a.z = 0; }
+    if ((!r || tank || a.sedated > tick) && (a.act === 'fly' || a.act === 'perch')) {
+      delete a.flight; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
+    }
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; a.pz = a.z; }
     else if (tank) swim(s, a, sp, r, peers, was);
     else if (sp.water === 'aquatic') { a.act = 'idle'; a.plan = null; }

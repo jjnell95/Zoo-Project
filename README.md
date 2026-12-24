@@ -34,7 +34,9 @@ The tours cover all 180 species. Each one opens a fresh, playable copy with unli
 
 For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
-To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of nine starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of ten starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+
+To make a flight path, choose **Perches** or search for **perch** in Trees. Leave a clear lane between two trees in the same enclosure. Try **Macaw grove** for a tropical flock. A bird can land on a free branch, look around, fly to the next tree or come down for a meal. Open the wildlife camera to follow it.
 
 Enter a name and choose **Save** to keep up to twelve mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 

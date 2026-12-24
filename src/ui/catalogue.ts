@@ -1,4 +1,5 @@
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
+import { BOUGHS } from '../core/canopy.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
 import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { api } from './simapi.ts';
@@ -78,7 +79,7 @@ export function allItems(): Item[] {
   for (const id of PROP_IDS) {
     const d = PROPS[id], garden = d.kind === 'garden';
     out.push({ key: 'r:' + id, cat: garden ? 'scenery' : d.kind === 'rock' ? 'rocks' : 'plants', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'prop', id }, pic: { kind: 'prop', id }, research: d.research, biomes: d.biomes, blurb: garden ? 'Guests stop to admire it.' : `From ${join(d.biomes.filter(b => b !== 'garden').map(b => inline(BIOME[b])))}.`,
-      facts: [d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? 'Grows in a tank.' : d.needs === 'water' ? 'Grows on water.' : ''].filter(Boolean) });
+      facts: [BOUGHS[id] ? 'A low branch gives birds a perch.' : '', d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? 'Grows in a tank.' : d.needs === 'water' ? 'Grows on water.' : ''].filter(Boolean) });
   }
   for (const id of BUILDING_IDS) { const d = BUILDINGS[id]; if (d.role === 'entrance') continue; out.push({ key: 'u:' + id, cat: buildingTab(d), name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'building', id }, pic: { kind: 'building', id }, research: d.research, blurb: d.blurb, facts: buildingFacts(d) }); }
   for (const id of SPECIES_IDS) { const d = SPECIES[id]; if (!d) continue; out.push({ key: 'a:' + id, cat: d.group === 'marine' ? 'ocean' : d.group === 'prehistoric' ? 'dinos' : 'animals', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'animal', id }, pic: { kind: 'species', id }, research: d.research, blurb: d.designNote, facts: speciesFacts(d), species: id, biomes: [d.biome] }); }
@@ -155,7 +156,7 @@ export function departments(i: Item): string[] {
     const p = PROPS[tool.id];
     if (p.kind === 'garden') return ['Gardens'];
     const type = p.kind === 'tree' ? 'Trees' : p.needs === 'tank' ? 'Reef plants' : p.needs === 'water' ? 'Pond plants' : p.kind === 'shrub' ? 'Shrubs' : 'Grasses and flowers';
-    return i.cat === 'plants' ? [type, ...habitats] : habitats;
+    return i.cat === 'plants' ? [type, ...(BOUGHS[tool.id] ? ['Perches'] : []), ...habitats] : habitats;
   }
   if (tool.kind === 'terrain') return TERRAIN[tool.id].water ? ['Water', ...habitats] : habitats;
   if (tool.kind !== 'building') return [];

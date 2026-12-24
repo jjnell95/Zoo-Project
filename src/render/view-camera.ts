@@ -20,7 +20,7 @@ type Subject = { x: number; y: number; up: number };
 export class PortraitSight {
   private readonly cos: number;
   constructor(readonly eye: THREE.Vector3, readonly x: number, readonly base: number, readonly z: number,
-    readonly halfWidth: number, readonly height: number) {
+    readonly halfWidth: number, readonly height: number, readonly inTree = false) {
     this.cos = Math.hypot(eye.x,eye.z);
   }
 

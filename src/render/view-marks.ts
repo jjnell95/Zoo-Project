@@ -106,7 +106,7 @@ export class Marks {
     const r = this.selected; if (!r) return; const w = sim.state.world, line = Math.min(0.16, Math.max(0.04, span * 0.0022)), beat = 1 + Math.sin(time * 3) * 0.035;
     if (r.type === 'animal') {
       const a = sim.d.byId.animal(r.id); if (!a) return; const [x, y] = this.brink.at(a, alpha), size = Math.max(0.24, (SPECIES[a.species]?.size ?? 0.6) * 0.55);
-      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank ? groundY(w, x, y) + lerp(a.pz, a.z, alpha) - 0.12 : undefined;
+      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank || a.act==='fly' || a.act==='perch' ? groundY(w, x, y) + this.brink.height(a,alpha) - (e?.tank ? .12 : 0) : undefined;
       // Water hides what is in it from the depth test, so marks in a tank lean on the faint see-through pass, turned up.
       const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, PICKED, see, { up });
       if (this.overlay === 'exposure') this.flight(sim, r.id, x, y, alpha, line, see);
