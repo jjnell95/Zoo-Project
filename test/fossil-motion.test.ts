@@ -155,6 +155,9 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
     }
     return count;
   };
+  // A bird stays rigid all over. A zebra bends at the neck and tail and
+  // nowhere else, so both kinds of part sit side by side in the herd.
+  spawnAnimal(sim, 'flamingo', 'm', 7, 7);
   spawnAnimal(sim, 'zebra', 'm', 8, 8);
   spawnAnimal(sim, 'yutyrannus', 'm', 9, 9);
   const initial = verify();
@@ -169,4 +172,62 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
   actors.dispose();
   herd.dispose();
   shade.dispose();
+});
+
+test('a living mammal bends only its neck and the root of its tail', () => {
+  const r = rigOf('zebra', true, false),
+    part = (name: string) => r.byName.get(name)!;
+  const links = (name: string) => r.bindings![part(name)].links.map((l) => (l.undo ? '-' : '+') + r.parts[l.index].name);
+  assert.deepEqual(links('torso'), []);
+  assert.deepEqual(links('head'), []);
+  assert.deepEqual(links('frontUpperR'), []);
+  assert.deepEqual(links('neck'), ['-neck', '+head']);
+  assert.deepEqual(links('tail'), ['-tail']);
+  for (const name of ['torso', 'head', 'earR', 'frontLowerR']) assert.ok(!r.geo[part(name)].userData.flexible, name);
+  for (const name of ['neck', 'tail']) assert.ok(r.geo[part(name)].userData.flexible, name);
+  assert.ok(!rigOf('flamingo', true, false).bindings && !rigOf('crocodile', true, false).bindings);
+  // No link on a head set straight on the body: tusks and ears ride on it.
+  const elephant = rigOf('elephant', true, false);
+  assert.deepEqual(elephant.bindings![elephant.head].links, []);
+
+  // Along the neck from the shoulders: the buried end stays where the body
+  // is, the far end goes all the way, and a nod only moves the last of it.
+  const neck = part('neck'),
+    at = r.parts[neck].at,
+    to = r.parts[r.head].at,
+    axis = new THREE.Vector2(to[0] - at[0], to[1] - at[1]),
+    reach = axis.length();
+  axis.normalize();
+  const rest = r.geo[neck].attributes.position,
+    along = (i: number) => (rest.getX(i) * axis.x + rest.getY(i) * axis.y) / reach;
+  const bent = (turn: (j: Rig['joints']) => void) => {
+    const g = r.geo[neck].clone();
+    r.joints.reset();
+    turn(r.joints);
+    bendPortrait(g, r.joints, r.bindings![neck]);
+    r.joints.reset();
+    return g.attributes.position;
+  };
+  const p = new THREE.Vector3(),
+    q = new THREE.Vector3(),
+    undo = new THREE.Matrix4().makeRotationZ(0.9);
+  const lowered = bent((j) => (j.rz[neck] = -0.9));
+  let held = 0,
+    free = 0;
+  for (let i = 0; i < rest.count; i++) {
+    p.fromBufferAttribute(rest, i);
+    q.fromBufferAttribute(lowered, i);
+    if (along(i) < -0.07) { held++; assert.ok(q.distanceTo(p.applyMatrix4(undo)) < 1e-4); }
+    else if (along(i) > 0.56) { free++; assert.ok(q.distanceTo(p) < 1e-4); }
+  }
+  assert.ok(held > 8 && free > 100, `${held} ${free}`);
+  const nodded = bent((j) => (j.rz[r.head] = 0.5));
+  let still = 0,
+    turned = 0;
+  for (let i = 0; i < rest.count; i++) {
+    const d = p.fromBufferAttribute(rest, i).distanceTo(q.fromBufferAttribute(nodded, i));
+    if (along(i) < 0.7) { still++; assert.ok(d < 1e-4); }
+    else if (d > 0.01) turned++;
+  }
+  assert.ok(still > 100 && turned > 20, `${still} ${turned}`);
 });

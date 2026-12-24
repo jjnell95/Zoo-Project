@@ -61,9 +61,11 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   const k = (male ? 1 : 0) + (young ? 2 : 0);
   const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len;
   const fossil = rig.plan.inertia !== undefined || !!rig.plan.swimmer && SPECIES[s]?.group === 'prehistoric';
-  if (fossil || rig.spec.continuous) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus');
+  // Living four-footed mammals bend at the neck and the root of the tail only, so just those parts pay for it.
+  const supple = !fossil && !rig.spec.continuous && rig.legs.length === 4 && !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s];
+  if (fossil || rig.spec.continuous || supple) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus',supple);
   rig.geo.forEach((g, i) => {
-    if (rig.bindings) g.userData.flexible = true;
+    if (rig.bindings && (!supple || rig.bindings[i].links.length)) g.userData.flexible = true;
     g.userData.scale = scale;
     g.userData.swimmer = !!rig.plan.swimmer;
     const partName = rig.parts[i].name;
