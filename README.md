@@ -134,11 +134,18 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
-| `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
+| `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
+| `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |
+| `node tools/visual-review.mjs` | Capture 24 repeatable game views, a contact sheet and camera records in `.shots/review`. |
+| `node tools/visual-gallery.mjs .shots/before .shots/after .shots/compare.html` | Pair two sets of PNGs in a self-contained comparison viewer. Optionally add a fourth argument with a benchmark summary. |
+| `node tools/compare-runs.mjs .shots/measurements` | Summarise interleaved benchmark runs as described in the [visual review](docs/VISUAL-DEVELOPMENT.md). |
+| `node tools/desk-check.mjs` | Check the entrance and park controls across phone, tablet and desktop layouts. |
+| `node tools/check-models.mjs` | Verify the standalone GLB and JSON glTF paths, image failure and procedural fallbacks after a normal build. |
+| `node tools/blender/bake.mjs --out .tmp/gallery --blend` | Optionally regenerate the two GLBs and editable projects with Blender. |
 
 The guide, portrait, benchmark and browser test tools are optional. To use them locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.
 
-The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Animal models, plants, buildings, music and sounds are made in code. See [Habitat materials](src/render/SURFACES.md) for sources for the terrain, rock, bark and building textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
+The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Most models are procedural. The game includes an authored giraffe for close views and a furnished Rainforest Cafe. The [Blender workflow](tools/blender/README.md) covers scale, materials, skeletons, export, optional MCP and the procedural fallback. Blender is optional. See the [visual review](docs/VISUAL-DEVELOPMENT.md) for before-and-after checks, performance and known limitations. See [Habitat materials](src/render/SURFACES.md) for sources for the terrain, rock, bark and building textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
 
 ## About
 

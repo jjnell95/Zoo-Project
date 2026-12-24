@@ -132,13 +132,78 @@ const FENCES: Record<BarrierId, Fence> = {
     leaf: PLANK[1],
     run({ k }, a, b, r) {
       const D = 0.69, x = (a + b) / 2, L = b - a;
-      // The land is cut away along +z by whoever draws the ground. This lines the cut: rock going down into shade.
-      for (const s of [1, -1]) { const q = (y0: number, y1: number, z0: number, z1: number): V3[] => { const p: V3[] = [[a, y0, z0 * s], [b, y0, z0 * s], [b, y1, z1 * s], [a, y1, z1 * s]]; return s > 0 ? p : p.reverse(); }; upper(k, [q(-0.24, 0, 0.022, 0.02)], '#B8AC98'); upper(k, [q(-0.48, -0.24, 0.026, 0.022)], '#8F8472'); upper(k, [q(-D, -0.48, 0.03, 0.026)], '#615847'); upper(k, [q(-D, -D - 0.002, 0.36, 0.03)], '#4A4034'); const sets: V3[][][] = [[], [], []]; for (let j = 0; j < 4; j++) { let u = a; const y0 = -0.58 + j * 0.145, y1 = y0 + 0.13; while (u < b - 0.001) { let w = 0.15 + r() * 0.14; if (b - u - w < 0.1) w = b - u; const z = (0.03 + r() * 0.012) * s, p: V3[] = [[u + 0.014, y0 + r() * 0.02, z], [u + w - 0.008, y0, z], [u + w - 0.016, y1, z], [u + 0.008, y1 - r() * 0.02, z]]; sets[j > 2 ? 0 : j > 1 ? 1 : 2].push(s > 0 ? p : p.reverse()); u += w; } } upper(k, sets[0], '#CFC4B1'); upper(k, sets[1], '#A69A86'); upper(k, sets[2], '#776C5A'); }
-      const n = Math.max(1, Math.round(L * 4)); seg(a, b, n).forEach((px, i) => k.box(L / n - 0.008, 0.085, 0.14, i % 2 ? '#C9BFAE' : '#D8CFBF', { p: [px, 0.0425 - (i % 2) * 0.004, -0.018], top: '#E7E0D2' }));
-      // Planted lip on the guests' side: soft, knee-high, and nobody steps over flowers.
-      k.box(L, 0.05, 0.11, '#6B4A2E', { p: [x, 0.025, -0.135] }); const m = Math.round(L * 7), tint: Tones[] = [['#8CC653', '#5FA63F', '#3E7F33'], ['#A7D05C', '#76AE47', '#4F8538']]; seg(a, b, m).forEach((px, i) => facet(k, lathe([[0.8, 0], [1, 0.4], [0, 1]], 6, { wob: 0.12, seed: i + 2, flat: true }), tint[i % 2], { p: [px, 0.035, -0.14 + (r() - 0.5) * 0.03], s: [0.078, 0.08 + r() * 0.05, 0.062] }, 0.1));
-      const f = [C.red, C.yellow, C.white]; f.forEach((c, j) => many(k, seg(a, b, Math.round(L * 3)).map(px => { const o = orb(0.02, 5, 3); o.translate(px + (j - 1) * 0.1 + (r() - 0.5) * 0.05, 0.112 + r() * 0.025, -0.14 + (r() - 0.5) * 0.06); return o; }), c));
+      // The land is cut away on one side. Line both faces so the same
+      // wall still works when a second enclosure shares the edge.
+      const shades = [
+        ['#807361','#6B6754','#716450'], ['#A89A83','#897B6B','#8D8968'],
+        ['#B7A889','#A99880','#AD9E86'], ['#D4C5A7','#C2B599','#C4AD90'],
+      ];
+      const faces = new Map<string,V3[][]>();
+      const add = (c: string, verts: V3[]) => {
+        let group = faces.get(c);
+        if (!group) faces.set(c, group=[]);
+        group.push(verts);
+      };
+      for (const s of [1,-1]) {
+        const bed = (y0:number, y1:number, z0:number, z1:number, ink:string) => {
+          const points: V3[] = [[a,y0,z0*s],[b,y0,z0*s],[b,y1,z1*s],[a,y1,z1*s]];
+          add(ink, s>0 ? points : points.reverse());
+        };
+        bed(-.24,0,.022,.02,'#998B74');
+        bed(-.48,-.24,.026,.022,'#7C6D5E');
+        bed(-D,-.48,.03,.026,'#534834');
+        bed(-D,-D-.002,.36,.03,'#4A4034');
+        for (let j=0; j<4; j++) {
+          let u=a;
+          const y0 = -.58 + j*.145, y1 = y0+.136;
+          while (u < b-.001) {
+            let w = .164 + r()*.157;
+            if (b-u-w < .104) w = b-u;
+            const z = (.031+r()*.012)*s, nick = .006 + r()*.028;
+            const p: V3[] = [
+              [u+.007,y0+r()*.016,z], [u+w-.005,y0,z], [u+w-.006,y1-nick,z],
+              [u+w-nick,y1,z], [u+.004,y1-.014*r(),z],
+            ];
+            add(shades[j][Math.floor(r()*3)],s>0 ? p : p.reverse());
+            u += w;
+          }
+        }
+      }
+      const n = Math.max(1, Math.round(L * 4));
+      seg(a, b, n).forEach((px, i) => k.box(L/n-.008,.085,.14,i%2 ? '#C9BFAE':'#D8CFBF',
+        { p:[px,.0425-(i%2)*.004,-.018], top:'#E7E0D2' }));
+
+      // Flowering border on the visitors' side. Plant every blossom into
+      // the leaves and tilt its cup, keeping the view into the exhibit open.
+      k.box(L,.05,.11,'#6B4A2E',{p:[x,.025,-.135]});
+      const palette = ['#356333','#417934','#6B9B36','#94AC36'];
+      const stems = Math.max(1, Math.round(L*9));
+      for (const px of seg(a,b,stems)) {
+        const cx = px + (r()-.5)*.055, z = -.138 + (r()-.5)*.044, y = .106+.055*r();
+        const base:V3 = [cx,.044,z], petal:V3 = [cx+.016*(r()-.5),y,z];
+        add('#417934',wire(base,petal,.005));
+        for (let j=0; j<7; j++) {
+          const angle = (j+r()*.45)*Math.PI*2/7, dx=Math.sin(angle), dz=Math.cos(angle);
+          const reach=.068+.039*r(), h=.067+.045*r();
+          const side = (s:number):V3 => [cx+reach*dx*.57+dz*s*.028,h-.012,z+dz*reach*.57-dx*s*.028];
+          const tip:V3 = [cx+reach*dx,h,z+reach*dz*.71];
+          add(palette[Math.floor(r()*3)], [base,side(-1),tip]);
+          add(palette[1+Math.floor(r()*3)], [base,tip,side(1)]);
+        }
+        const petals = [C.red, '#FF8039', '#FFE57F', C.white, '#E35737'][Math.floor(r()*5)];
+        const turn = r()*6.28;
+        const at = (j:number, d:number, up:number):V3 => {
+          const a = turn + j*Math.PI*.2, dz=Math.cos(a)*d;
+          return [petal[0]+Math.sin(a)*d,y+up+.3*dz,z+dz];
+        };
+        for (let j=0; j<10; j+=2) {
+          add(petals,[petal,at(j,.019,.005),at(j+1,.035,.017),at(j+2,.019,.005)]);
+        }
+        add('#FFBC36',[at(0,.012,.009),at(3,.012,.009),at(6,.012,.009),at(8,.012,.009)]);
+      }
+      for (const [ink,quads] of faces) upper(k,quads,ink);
     },
+
     ends({ k }) { both((x, f) => k.add(lathe([[0.096 * f, 0], [0.096 * f, 0.092], [0, 0.094]], 10), '#D8CFBF', { p: [x, 0, 0], top: '#EFE9DC' })); },
   },
   glass_wall: {
@@ -155,10 +220,15 @@ const FENCES: Record<BarrierId, Fence> = {
     leaf: C.blueDark,
     run({ k, t, h }, a, b) {
       const x = (a + b) / 2, L = b - a; k.box(L, 0.2, 0.17, C.slabDark, { p: [x, 0.1, 0.03], top: C.slab }); k.box(L, 0.05, 0.176, C.blue, { p: [x, 0.15, 0.03] }); t.sheet([[[a, 0.2, 0.012], [b, 0.2, 0.012], [b, h - 0.12, 0.012], [a, h - 0.12, 0.012]]], '#CDEEF6');
-      k.box(L, 0.12, 0.13, C.blue, { p: [x, h - 0.06, 0.02], top: C.white }); const n = Math.max(1, Math.round(L * 4)); for (const s of [1, -1]) seg(a, b, n).forEach(px => { const w = L / n / 2, q: V2[] = [[-w, -0.03], [-w * 0.5, 0.012], [0, 0.03], [w * 0.5, 0.012], [w, -0.03], [w, -0.052], [-w, -0.052]]; decal(k, q, C.white, { p: [px, h - 0.058, 0.02 + s * 0.067], r: [0, s > 0 ? 0 : Math.PI, 0] }); });
+      // A continuous marine-grade rail reads at park scale. The old strip
+      // of white decals aliased into a flashing line as the camera moved.
+      k.box(L,.112,.126,'#235369',{ p:[x,h-.062,.02], top:'#6899a0' });
+      k.box(L,.032,.146,'#4a8992',{ p:[x,h-.012,.02], top:'#b6d7ce' });
+      k.box(L,.017,.134,'#adc6b4',{ p:[x,h-.086,.02] });
       k.add(rod([a, 0.36, 0.15], [b, 0.36, 0.15], 0.016, 6), C.logLight); for (const px of seg(a, b, Math.max(1, Math.round(L * 2)))) k.add(rod([px, 0.19, 0.1], [px, 0.36, 0.15], 0.01, 4), C.steel);
     },
-    ends({ k, h }) { both((x, f) => { k.box(0.09 * f, h + 0.02 * f, 0.09 * f, C.blueDark, { p: [x, (h + 0.02) / 2, 0], top: C.white }); k.box(0.2 * f, 0.21 * f, 0.2 * f, C.slab, { p: [x, 0.105 * f, 0], top: '#E8E2D5' }); k.box(0.15 * f, 0.122, 0.15 * f, C.blueDark, { p: [x, h - 0.056, 0], top: C.white }); }); },
+    ends({ k, h }) { both((x, f) => { k.box(0.09 * f, h + 0.02 * f, 0.09 * f, C.blueDark, { p: [x, (h + 0.02) / 2, 0], top: C.white }); k.box(0.2 * f, 0.21 * f, 0.2 * f, C.slab, { p: [x, 0.105 * f, 0], top: '#E8E2D5' }); k.box(.158*f,.135,.158*f,'#163c4c',{ p:[x,h-.046,0],top:'#729599' });
+      k.box(.134*f,.026,.134*f,'#96763e',{p:[x,h+.027,0],top:'#e1bd73'}); }); },
   },
   rampart: {
     leaf: C.steelDark, bars: true,

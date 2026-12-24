@@ -21,7 +21,7 @@ vec3 plates(vec2 p) {
 // Sand gives way to peat, slick basalt or the pale silt of a glacier.
 export const GLSL_BANK = /* glsl */ `
 vec3 bank(int id, float wet, float value) {
-  vec3 dry = vec3(.93,.78,.5), mud = vec3(.58,.44,.25);
+  vec3 dry = vec3(.56,.405,.219), mud = vec3(.263,.185,.081);
   if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_channel')}) {
     dry = id == ${TERRAIN_IDS.indexOf('swamp')} ? vec3(.23,.237,.09) : vec3(.46,.4,.14);
     mud = vec3(.09,.062,.032);
@@ -32,7 +32,7 @@ vec3 bank(int id, float wet, float value) {
     dry = vec3(.89,.95,.98);
     mud = id == ${TERRAIN_IDS.indexOf('pack_ice')} ? vec3(.27,.62,.78) : vec3(.27,.34,.35);
   }
-  return mix(dry,mud,smoothstep(.28,.55,wet+.15*(value-.5)))*(.24+1.52*value);
+  return mix(dry,mud,smoothstep(.29,.51,wet+.21*(value-.5)))*(.37+1.23*value);
 }
 
 vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s) {

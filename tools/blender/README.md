@@ -1,0 +1,65 @@
+# Zoo Director model workshop
+
+The proof of concept contains the giraffe and the Rainforest Cafe. Both have editable Python sources and a checked-in GLB under `src/render/assets/`. A normal game build uses those files directly. The HTML runs without Blender, a local service or a connection.
+
+## Making an export
+
+From the repository root, install the development dependencies with `npm ci`. The scripts were exercised with Blender 4.3.2, its standard glTF exporter and NumPy. Set `BLENDER` to the executable if it is outside your path.
+
+```sh
+node tools/blender/bake.mjs --out .tmp/gallery --blend
+node tools/blender/bake.mjs giraffe
+node tools/blender/bake.mjs rainforest_cafe
+```
+
+The first command writes both GLBs and two editable Blender projects outside the shipping tree. The latter commands each replace one checked-in model. With no IDs the script exports both. It first bundles the real animal rig, building size and seating plan as `.tmp/blender/anchors.json`. Rebuild them after any change to the corresponding game data. No Draco library or external image files are needed.
+
+- `zoo_giraffe.py` creates the body, legs, small facial features, UVs, paint, weights and armature. The reticulation texture uses a fixed seed. Change the cross-sections to edit the silhouette.
+- `zoo_cafe.py` uses the lot dimensions and guest seat coordinates for the terrace, stools and tables. It constructs the thatch, timbers, shutters, fruit, kitchen, signs and terrace furniture.
+- `zoo_mesh.py` supplies shared mesh and colour helpers. `export_zoo.py` builds one temporary scene at a time. With `--blend`, a separate factory-startup Blender process opens only that model and saves a workspace with vertex colours and the coat visible in material preview. Overlays start hidden. Use the viewport overlays button to see the skeleton controls.
+
+Python is the reproducible source for these studies. Edits to an exported Blender project do not flow back into Python. Keep manual work in a separate project and export it to a separate folder before replacing a GLB. The preview's paint nodes multiply the colour in the viewport. Export vertex paint once, with a white base factor and only the coat image feeding the animal material.
+
+## Interactive work with Blender MCP
+
+An existing local Blender MCP connection can run the same exporter. The CLI generates the pivots without launching a second editor.
+
+```sh
+node tools/blender/bake.mjs --anchors-only
+```
+
+In a trusted Object Mode session, send this Python to Blender with your local connection's execute-Python operation. Set the checkout path as it appears on the Blender computer. This call exports into `.tmp/gallery`. Remove the second ID to work on just the giraffe.
+
+```python
+from pathlib import Path
+import runpy
+root = Path("/absolute/path/to/Zoo-Project")
+workshop = runpy.run_path(str(root / "tools/blender/export_zoo.py"))
+workshop["export"](ids=["giraffe", "rainforest_cafe"], folder=root / ".tmp/gallery")
+```
+
+The exporter restores the active scene and removes its temporary objects. The optional connection is outside the game and build. This release was made and checked through Blender's background Python interface. No MCP server was available for an interactive session.
+
+## Art contract
+
+| Property | Animal | Building |
+| --- | --- | --- |
+| Identity | First scene child has extras `zooKind=species` and `zooId=giraffe` | First scene child has `zooKind=building` and `zooId=rainforest_cafe` |
+| Rest frame | Facing +X, standing on Y=0, in the rig's drawing metres | Centred at the lot origin, +Z faces the entrance, ground at Y=0, in tiles |
+| Geometry | One opaque skinned mesh with normals and four normalised weights per vertex | Opaque triangles, vertex paint and material subsets |
+| Material | `velvet`, a 512 × 768 embedded sRGB coat image, UVs and vertex colour | `stone_brick_wall_001`, `white_plaster_02`, `rough_wood`, `reed_roof_03` and `enamel` |
+| Scale | Same body length, sex, age and distant size adjustments as the original rig | 3 × 2 tiles, roof peak at 2.16, 12 working seats |
+| Detail | 11,692 triangles and 19 joints in the near drawing | 9,888 triangles before distance reduction |
+
+The table uses Three.js coordinates. The Python helper converts each point `(x,y,z)` to Blender's `(x,-z,y)` and the exporter restores +Y up. In `src/render/load-models.ts`, `scale` is the number of drawing metres or game tiles per exported unit. Use positive scale, apply transforms, keep bind positions in this frame and use the exact names in the anchors. Blender's glTF exporter must include custom properties and active vertex colour.
+
+The skeleton follows the game's current posture, gait, terrain solver and movement clock. Auxiliary bones `blinkL`, `blinkR`, `jaw` and `tassel` are attached to the corresponding rig parts. Imported animation clips and arbitrary external rigs are outside the scope of this adapter. A view of the animal above 122 projected pixels uses the near skin. It returns to the instanced herd below 104 pixels. The same geometry supplies the posed portrait and adoption preview. The renderer uses per-joint bounds for picking and framing. Distant models and small animal sculptures use the procedural art. Buildings retain their existing footprint, seat logic, selection, batching and simpler copies for distance.
+
+## Integration and checks
+
+1. Import a new GLB or self-contained JSON glTF in `load-models.ts` and add its source entry. Keep the existing procedural definition and gameplay ID. The bundler accepts embedded data and refuses external resource paths. Mesh compression, separate buffers, external textures, transparency and additional material maps need separate support.
+2. Run `npm run check`, `npm test -- asset-registry` and `npm run build`. Use `node tools/check-models.mjs` for offline browser checks with the same Node version used to build. This includes equivalent JSON glTF, a damaged PNG and a missing gzip decoder.
+3. Inspect the live fully grown animal, young, turns, calls, hoof contact, shadows and LOD transition. For a building check the rear, entrances, guests, placement preview and alterations to adjacent lots. Use `node tools/visual-review.mjs .shots/studies dist/zoo-director.html 4,6,8,14,20`. Check a narrow screen too.
+4. Refresh affected portraits with `node tools/catalogue.mjs species building` and rerun `npm run build`. Use `ZOO_PROCEDURAL=1 npm run build -- .tmp/no-art` for a comparison without the GLBs or loader. This control retains the pre-rendered menu images. See [visual review](../../docs/VISUAL-DEVELOPMENT.md) for the measurement method.
+
+These models and the procedural coat painting were created for Zoo Director. The cafe samples the game's existing CC0 materials. Credits are in [Habitat materials](../../src/render/SURFACES.md) and in the standalone HTML.

@@ -94,24 +94,82 @@ function flowers(kind: 'lavender' | 'lupine' | 'poppy'): Grow {
     }
   };
 }
-function rosette(kind: 'fern' | 'paradise' | 'scarlet'): Grow {
-  return (k, _v, _s, r) => {
-    const fern = kind === 'fern';
-    for (let i = 0; i < 24; i++) {
-      const a = i * 2.399, d = 0.35 - i * 0.01, h = i * 0.019 + r() * 0.14;
-      const T = i > 15 && kind === 'scarlet' ? red : fern ? lime : sea;
-      k.frond(fern ? 'fern' : 'banana', [[0, 0, 0], point(a, d * 0.32, h * 0.8 + 0.15), point(a, d * 0.8, h + 0.13), point(a, d, h)], fern ? 0.19 : 0.14, ramp(T, 0.18 + r() * 0.41), { tip: ramp(T, 0.9), n: point(a, 0.6, 1) });
-    }
-    if (kind === 'paradise') for (let i = 0; i < 6; i++) {
-      const a = i * TAU / 6, h = 0.4 + r() * 0.26, p = point(a, 0.18, h);
-      k.add(rod([0, 0, 0], p, 0.012), '#65883A');
-      k.mark('heads', () => {
-        k.add(rod(p, point(a, 0.32, h + 0.043), 0.037, 5, 0.001), '#753694');
-        for (let j = 0; j < 3; j++) k.add(rod(p, point(a + j * 0.11, 0.2 + j * 0.05, h + 0.14 - j * 0.03), 0.034, 4, 0.001), j === 1 ? '#FFCA1D' : '#FF6E0D');
-      });
-    }
-  };
-}
+// A sword fern has a high arch with drooping tips. The lower fronds
+// grow almost horizontally while the inner shoots are still upright.
+const giantFern: Grow = (k, v, _s, r) => {
+  const tones: Tones = ['#AACE4E', '#629543', '#214A2C'];
+  for (let i = 0; i < 18; i++) {
+    const tier = i / 18, a = i * 2.4 + v + r() * .33, dx = Math.cos(a), dz = Math.sin(a);
+    const spread = (.49 + r() * .08) * (1 - .68 * tier ** 2);
+    const lift = .69 + tier * .25, drop = .61 - tier * .32 + r() * .07;
+    const width = .08 + .057 * r(), turn = (r() - .5) * .13;
+    k.bladeSurface('fern', 5, 2, (u, t) => {
+      const d = spread * t, side = u * width + turn * t * t;
+      return [dx*d - dz*side, .04 + t*(lift - drop*t) - .03*u*u, dz*d + dx*side];
+    }, ramp(tones, .04 + tier * .35), ramp(tones, .47 + tier * .47));
+  }
+  for (let j = 0; j < 3; j++) {
+    const a = 2.4 * j + v, h = .44 + .085 * j;
+    k.add(pipe([[0, 0, 0], point(a, .043, h - .06), point(a, .064, h), point(a, .108, h - .01),
+      point(a, .105, h - .05), point(a, .08, h - .046)], [.012, .01, .009, .008, .007, .006], 3), '#A6B83B');
+  }
+};
+
+const bromeliad: Grow = (k, v, _s, r) => {
+  // Cup of strap leaves and two whorls of scarlet bracts. Actual surfaces
+  // hold the star shape from all four camera angles.
+  const greens: Tones = ['#A1BD57', '#447B48', '#103C32'];
+  const bracts: Tones = ['#FF8333', '#F02D1E', '#971531'];
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4 + v, c = Math.cos(a), s = Math.sin(a);
+    const bract = i >= 16, t0 = bract ? (i - 16) / 10 : i / 16;
+    const length = (bract ? .184 : .403) * (1 - t0*.49) * (.88 + r()*.2);
+    const h = bract ? .226 : .012, rise = bract ? .13 + t0*.065 : .47 + t0*.15;
+    const fall = bract ? .1 - t0*.058 : .42 - t0*.095 + r()*.05;
+    const width = bract ? .064 : .088 + r()*.028, twist = (r() - .5)*.62;
+    const palette = bract ? bracts : greens;
+    k.bladeSurface('ribbon', 3, 2, (u, t) => {
+      const d = length*t, side = width*u*(.72 + t*.42);
+      return [d*c - side*s, h + t*(rise - fall*t) + side*(twist*t + .28*u), d*s + side*c];
+    }, ramp(palette, .03 + t0*.3), ramp(palette, .46 + t0*.39 + .13*r()));
+  }
+  k.add(rod([0, 0, 0], [0, .333, 0], .027, 5, .017), '#A52914');
+  for (let j = 0; j < 7; j++) {
+    const a = 2.4*j + v, p = point(a, .032, .355 + r()*.045);
+    k.add(rod([0, .298, 0], p, .015, 4, .008), '#F7490A');
+    egg(k, p, [.011, .016, .011], '#FFDC62', [0, 0, 0], 4, 2);
+  }
+};
+
+const paradise: Grow = (k, v, _s, r) => {
+  const leaves: Tones = ['#99BA5F', '#398454', '#123E33'];
+  // Upright leaf fans leave space around the horizontal flower beaks.
+  for (let i = 0; i < 13; i++) {
+    const a = v + 2.4*i + r()*.18, dx = Math.cos(a), dz = Math.sin(a), q = i / 13;
+    const spread = .337 - q*.195 + r()*.05, h = .092 + q*.19;
+    const p = point(a, spread*.41, h), twist = r() - .5, width = .07 + r()*.031;
+    k.add(rod([0, 0, 0], p, .01, 3, .007), '#657F30');
+    k.bladeSurface('banana', 4, 2, (u, t) => {
+      const d = spread*(.41 + .61*t), side = u*width;
+      const y = h + t*(.30 + q*.16 - t*(.259 - .093*q)) + side*(.32*u + twist*t);
+      return [dx*d - dz*side, y, dz*d + dx*side];
+    }, ramp(leaves, .14 + q*.29), ramp(leaves, .47 + .33*r()));
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = v + i*TAU/3 + r()*.5, h = .425 + i*.064 + r()*.046;
+    const at = (d: number, y: number) => point(a, d, h+y);
+    k.add(pipe([[0,0,0], point(a, .11, h*.57), at(.145, 0)], [.014,.011,.01], 4), '#6A8635');
+    k.mark('heads', () => {
+      k.add(pipe([at(.115, 0), at(.183, .006), at(.333, .027)], [.011,.03,.001], 5), '#582047');
+      k.add(rod(at(.161, .016), at(.28, .096), .019, 4, .001), '#4541BA');
+      for (let j = 0; j < 3; j++) {
+        k.add(pipe([at(.155 + j*.016, .012), at(.146 + j*.049, .084 - j*.012),
+          at(.13 + j*.063, .172 - j*.03)], [.011, .022, .001], 4), j === 1 ? '#FFBF0D' : '#FF6818');
+      }
+    });
+  }
+};
+
 const cactus: Grow = (k, v, _s, r) => {
   const n = 18 + 2 * v;
   k.add(lathe([[0.12, 0], [0.19, 0.09], [0.205, 0.23], [0.152, 0.33], [0.067, 0.36], [0, 0.35]], n, { rib: 0.2 }), '#83B742');
@@ -174,8 +232,8 @@ const crystals = (mineral: Tones): Grow => (k, _v, _s, r) => {
 export const GARDENS = {
   cherry: flowering('cherry'), flame_tree: flowering('flame'), jacaranda: flowering('jacaranda'), dragon_tree: flowering('dragon'),
   japanese_maple: flowering('maple'), mangrove: flowering('mangrove'), redwood, fan_palm: palm, cypress,
-  lavender: flowers('lavender'), lupine: flowers('lupine'), poppy: flowers('poppy'), bromeliad: rosette('scarlet'),
-  paradise: rosette('paradise'), giant_fern: rosette('fern'), barrel_cactus: cactus,
+  lavender: flowers('lavender'), lupine: flowers('lupine'), poppy: flowers('poppy'), bromeliad,
+  paradise, giant_fern: giantFern, barrel_cactus: cactus,
   lotus, sponge, plate_coral: plate, anemone, arch_rock: arch, slate,
   amethyst: crystals(['#F8C4FF', '#A778DC', '#47348D']), obsidian: crystals(['#727793', '#37344B', '#171B2A']),
 };

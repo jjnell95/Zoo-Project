@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { art, type BuildingModel } from './asset-registry.ts';
 import type { PropId, BuildingId, BarrierId } from '../core/types.ts';
 import { BOUGHS } from '../core/canopy.ts';
 import { PROPS } from '../content/props.ts';
@@ -48,7 +49,10 @@ const BUILD: Record<BuildingId, Build> = { ...VENUES, ...PROMENADE, ...MIDWAY, .
 const made = (k: Kit) => (k.empty ? undefined : k.build());
 
 /** Footprint centred on x/z at rot 0 (front faces +z), standing on y=0. `glow`: parts that light up (globes, windows). `spin`: a part that turns about its own y axis (carousel). */
-export function buildingModel(id: BuildingId): { body: THREE.BufferGeometry; glow?: THREE.BufferGeometry; glass?: THREE.BufferGeometry; spin?: THREE.BufferGeometry } {
+export function buildingModel(id: BuildingId): BuildingModel {
+  return art.building(id,proceduralBuilding);
+}
+function proceduralBuilding(id: BuildingId): BuildingModel {
   const q = { b: new Kit(), g: new Kit(), t: new Kit(), s: new Kit(), keep: [] as [number, number][] };
   BUILD[id](q); const body = q.b.build(); if (q.keep.length) body.userData.marks = q.keep;
   return { body, glow: made(q.g), glass: made(q.t), spin: made(q.s) };

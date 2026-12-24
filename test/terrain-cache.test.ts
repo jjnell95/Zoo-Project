@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { Rig } from '../src/render/view-camera.ts';
 import { Sheet, terrainBatch } from '../src/render/view-sheet.ts';
 
 type Sized = THREE.Texture<{ width: number; height: number }>;
@@ -111,4 +112,76 @@ test('turning, panning and repainting keep each terrain square at the same world
   }
   sheet.dispose();
   assert.equal(sheet.u.uSheet.value, null);
+});
+
+test('projection movement excludes pans, ordinary following and reduced motion', () => {
+  const rig = new Rig(100,100,0);
+  rig.resize(1152,720);
+  rig.place(48,50,32);
+  rig.focus(36,0,52);
+  assert.equal(rig.settling,true);
+  assert.equal(rig.changingLens,false);
+  rig.follow({x:21,y:55,up:2});
+  assert.equal(rig.moving,true);
+  assert.equal(rig.changingLens,false);
+  rig.zoomBy(2);
+  assert.equal(rig.changingLens,true);
+  for (let i=0;i<22;i++) rig.update(1/30);
+  assert.equal(rig.changingLens,false);
+  rig.rotate(1);
+  assert.equal(rig.changingLens,true);
+  for (let i=0;i<14;i++) rig.update(1/30);
+  assert.equal(rig.changingLens,false);
+  rig.still=true;
+  rig.rotate(-1);
+  rig.zoomBy(2);
+  assert.equal(rig.changingLens,false);
+});
+
+test('a turning camera paints just once, preserves settled squares and honours edits on landing', () => {
+  const sheet = new Sheet(), camera = new THREE.OrthographicCamera(-1,1,1,-1,1,200);
+  let draws=0, copies=0, released=0;
+  const nested=new THREE.WebGLRenderTarget(40,20);
+  let target=nested, alpha=.3;
+  const release=()=>released++;
+  const gl={
+    initRenderTarget() {},
+    getRenderTarget:()=>target, setRenderTarget:(t:typeof target)=>target=t,
+    getClearColor:(to:THREE.Color)=>to.set('#21485b'), getClearAlpha:()=>alpha,
+    setClearColor:(_:THREE.Color,a:number)=>alpha=a,
+    copyTextureToTexture:()=>copies++,
+    render:(_:THREE.Scene,c:THREE.Camera)=>{
+      draws++;
+      if (c===camera) {
+        assert.deepEqual([target.width,target.height,target.samples],[576,360,0]);
+        target.addEventListener('dispose',release);
+      }
+    },
+  } as unknown as THREE.WebGLRenderer;
+  const paint=(moving=false)=>{
+    draws=copies=0;
+    sheet.paint(gl,camera,1151,719,1/30,moving);
+    assert.equal(sheet.u.uSheetMoving.value,moving);
+    assert.equal(target,nested);
+    assert.equal(alpha,.3);
+  };
+  paint();
+  const full=sheet.u.uSheet.value;
+  paint(true);
+  assert.notEqual(sheet.u.uSheet.value,full);
+  assert.deepEqual([draws,copies,sheet.painted],[1,0,0]);
+  assert.deepEqual(sheet.u.uSheetSize.value.toArray(),[1151,719]);
+  paint();
+  assert.equal(sheet.u.uSheet.value,full);
+  assert.equal(draws,0);
+  sheet.redo();
+  paint(true);
+  assert.deepEqual([draws,copies],[1,0]);
+  paint();
+  assert.ok(copies > 0 && sheet.painted >= copies);
+  paint();
+  assert.equal(sheet.painted,0);
+  sheet.dispose();
+  assert.equal(released,1);
+  assert.equal(sheet.u.uSheet.value,null);
 });

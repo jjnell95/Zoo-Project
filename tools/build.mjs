@@ -1,11 +1,12 @@
 // dist/index.html + game.js + game.css (for hosting) and dist/<name>.html (one file, opens offline). The name comes from src/core/brand.ts.
 // node tools/build.mjs [folder] builds somewhere else.
+import { embeddedModels } from './embedded-models.mjs';
 import { build } from 'esbuild'; import { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 const out = process.argv[2] ?? 'dist'; mkdirSync(out, { recursive: true });
 /** The brand and the sign, as text. */
 const face = await build({ stdin: { contents: "export * from './src/core/brand.ts'; export { logo } from './src/ui/logo.ts'", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', write: false });
 const { NAME, TAGLINE, FILE, logo } = await import('data:text/javascript;base64,' + Buffer.from(face.outputFiles[0].text).toString('base64'));
-const common = { entryPoints: { game: 'src/main.ts' }, bundle: true, format: 'iife', target: 'es2022', loader: { '.woff2': 'dataurl', '.webp': 'dataurl' }, logLevel: 'warning', legalComments: 'eof' };
+const common = { plugins:[embeddedModels], entryPoints: { game: 'src/main.ts' }, bundle: true, format: 'iife', target: 'es2022', loader: { '.woff2': 'dataurl', '.webp': 'dataurl' }, logLevel: 'warning', legalComments: 'eof' };
 const min = await build({ ...common, outdir: out, minify: true, write: false }), get = e => min.outputFiles.find(f => f.path.endsWith(e))?.text ?? '';
 { const js = get('.js'), at = js.search(/\bprocess\.(env|argv)\b/); if (at >= 0) throw new Error('A browser has no "process": ' + js.slice(Math.max(0, at - 60), at + 40)); }
 await build({ ...common, outdir: out });

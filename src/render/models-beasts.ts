@@ -11,7 +11,7 @@ let studio: AnimalRenderer | null = null; const kept = new Map<string, THREE.Buf
 /** One unit long, standing on y = 0 and facing +x. `plain` drops detail smaller than that share of its length. */
 export function beast(id: SpeciesId, plain = 0, sex: 'm' | 'f' = 'm'): THREE.BufferGeometry {
   const key = `${id}|${plain}|${sex}`, have = kept.get(key); if (have) return have;
-  const m = (studio ??= new AnimalRenderer(new THREE.Scene())).portraitModel(id, sex).children[0] as THREE.Mesh; let g = m.geometry.clone(); if (g.index) g = g.toNonIndexed();
+  const m = (studio ??= new AnimalRenderer(new THREE.Scene())).portraitModel(id, sex, false, false).children[0] as THREE.Mesh; let g = m.geometry.clone(); if (g.index) g = g.toNonIndexed();
   g.computeBoundingBox(); const b = g.boundingBox!, s = 1 / (b.max.x - b.min.x); g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, 0); g.scale(s, s, s); if (plain) g = version(g, plain); kept.set(key, g); return g;
 }
 /** Set one down, `o.s` tiles long, in its own colours or painted. */

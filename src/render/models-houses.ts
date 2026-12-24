@@ -72,7 +72,7 @@ const primateHouse: Build = ({ b }) => {
   roof(b, { w: 3.96, d: 2.62, y: 1.14, h: 0.86, z: -0.28, ridge: 1.9, round: 7, n: 72, courses: 5, jag: 0.04, lip: 0.045, top: 0.84 }); b.box(1.95, 0.04, 0.4, '#B98F40', { p: [0, 1.86, -0.28] });
   // Porch, and the boss of the house sitting on top of it all with his lunch.
   for (const s of [-1, 1]) log(b, [s * 0.56, 0.03, 1.2], [s * 0.56, 1.16, 1.2], 0.055); log(b, [-0.78, 1.14, 1.2], [0.78, 1.14, 1.2], 0.055, C.logLight); roof(b, { w: 1.62, d: 0.98, y: 1.12, h: 0.44, z: 0.98, ridge: 0.7, round: 6, n: 40, courses: 3, jag: 0.035, lip: 0.04 }); b.box(0.92, 0.9, 0.12, '#2A1C12', { p: [0, 0.48, 0.7] }); doorway(b, 0.8, 0.88, { p: [0, 0.03, 0.76] }, C.logLight);
-  putBeast(b, 'gorilla', { p: [0, 1.84, -0.26], s: 1.05, r: [0, -Math.PI / 2 - 0.55, 0] }, { plain: 0 }); const g = new Kit(); bananas(g, 7); paste(b, g, { p: [0.62, 1.82, 0.0], s: 0.5, r: [0.1, 0, -0.35] }); const p = new Kit(); bananas(p, 5); paste(b, p, { p: [0, 0.86, 1.22], s: 0.3 });
+  putBeast(b, 'gorilla', { p: [0, 1.84, -0.26], s: 1.05, r: [0, -Math.PI / 2 - 0.55, 0] }, { plain: .012 }); const g = new Kit(); bananas(g, 7); paste(b, g, { p: [0.62, 1.82, 0.0], s: 0.5, r: [0.1, 0, -0.35] }); const p = new Kit(); bananas(p, 5); paste(b, p, { p: [0, 0.86, 1.22], s: 0.3 });
   for (const s of [-1, 1]) { fern(b, s * 0.95, 0.03, 1.16, 0.42, 9, s + 2); fern(b, s * 1.7, 0.03, 1.1, 0.33, 8, s + 4); bush(b, s * 1.38, 0.03, 1.26, 0.15, FOLIAGE, s + 6); } b.add(pipe([[-1.76, 1.12, 1.0], [-1.2, 0.98, 1.24], [-0.56, 1.06, 1.24]], [0.016, 0.016, 0.016], 5), '#C9A468'); b.add(pipe([[1.76, 1.12, 1.0], [1.2, 0.98, 1.24], [0.56, 1.06, 1.24]], [0.016, 0.016, 0.016], 5), '#C9A468');
 };
 

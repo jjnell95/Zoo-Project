@@ -65,7 +65,7 @@ export class Stage {
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
@@ -78,8 +78,8 @@ export class Stage {
   afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
-    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.5 : 0.34, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end();
-    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); if (bare) this.houses.shadows(this.standing); this.standing.end();
+    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end();
+    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); this.houses.shadows(this.standing); this.standing.end();
   }
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
   /** A moat edge that comes or goes digs up the soil on both sides. */
@@ -208,7 +208,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const s = stage!, { scene, rig, ground } = s;
     const w = canvas.width, h = canvas.height;
     snap(rig.camera, w, h);
-    ground.show(gl, rig.camera, w, h, dt);
+    // During an animated zoom or turn the expensive paint would survive
+    // for a single frame. Keep the normal grid, ghosts and stills exact.
+    const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
+    ground.show(gl, rig.camera, w, h, dt, movingPaint);
     const plain = software && !held && pace.now.bare && !rig.close && s.cull.level === 2 && w * h < 2304000;
     if (!plain || rig.moving || ghost || overlay !== 'none' || s.cutaway || s.marks.selected || !dt || paused) {
       quiet = 0;
@@ -297,6 +300,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
+    animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot(fullSize = false) {
       if (!stage) return '';

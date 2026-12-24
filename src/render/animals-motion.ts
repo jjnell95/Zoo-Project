@@ -3,7 +3,7 @@
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
-import { balance } from './animals-balance.ts';
+import { balance, quadruped } from './animals-balance.ts';
 import type { Binding } from './animals-skin.ts';
 import type { Footing } from './animals-contact.ts';
 import type { AnimalAct } from '../core/types.ts';
@@ -63,6 +63,7 @@ export interface Plan {
   wade: boolean;                             // long legs: walks through ponds instead of swimming them
   rear: number;                              // body angle when sitting or feeding upright
   upright: number;                           // body angle when a four-footed walker runs on its hind legs, 0 = it never does
+  chest?: V3;                                // knuckle target on the chest for alternating beats
   hand: V3 | null;                           // where the right hand goes to feed, in standing coordinates
   look: number;                              // how far the head turns after visitors, radians
   heave: number;                             // side-to-side roll at the walk
@@ -123,7 +124,7 @@ export interface Cue {
   brooding?: boolean;                         // a male seahorse carrying developing young
   flightTime?: number;                           // simulated seconds since takeoff
   crossing?: number;                              // fraction of the current flight
-  turn: number; climb: number;                           // turning rate and rise, for swimmers
+  turn: number; climb: number;                           // turning rate and vertical travel angle
   power?: number;                                       // effort left on a glide
   air: number; dry: number;                              // swimmers: 0..1 at the surface, 0..1 out of the water altogether
   over: number; leaps: number; spin: number;             // performers: 0..1 how far clear of the water, how many leaps so far, and how far turned about its own length
@@ -153,7 +154,7 @@ export interface RigSpec {
   /** One continuous hull. Every part on the spine shares its rim with
    * its neighbour, including on young animals with relatively large heads. */
   continuous?: boolean;
-  size: number;                              // body length in tiles, used only if the species table has no entry
+  size: number;                              // size cue for breathing, fallback length in tiles for missing species
   len: number;                               // metres in this drawing that SPECIES.size measures
   wingspan?: number;                         // tip to tip, in the same units as len
   young?: number;                            // newborn size against adult, default 0.45
@@ -389,7 +390,14 @@ function posture(r: Rig, c: Cue): Pose {
         g.df = -0.03 * k; g.stamp = 0.4 * k; }
       else if (L.voice === 'stamp') { g.stamp = .91 * k; g.head = -.21 * k; g.jaw = .52 * k; g.ears = .71 * k; }
       else if (L.voice === 'howl') { sit(g, r, c); bend(g, r, 0.55 * k); g.head = mix(-0.3, 0.75, k) + shake; g.jaw = 0.42 * k; g.ears = 0.7 * k; }
-      else if (L.voice === 'drum') { g.rear = L.rear * 0.4 + 0.75; g.dh = 0.12; bend(g, r, -0.3); g.head = -0.35 + 0.1 * k; g.reach = 0.6 + 0.4 * Math.sin(t * 17); g.jaw = 0.2 * k; }
+      else if (L.voice === 'drum') {
+        g.rear = L.rear * .4 + .75;
+        g.dh = .12;
+        bend(g, r, -.3);
+        g.head = L.chest ? -.49 + .04*k : -.35 + .1*k;
+        g.reach = L.chest ? 1 : .6 + .4*Math.sin(t*17);
+        g.jaw = .2*k;
+      }
       else { bend(g, r, mix(-0.1, r.legs.length > 2 ? 0.3 : 0.12, k)); g.head = mix(0, 0.12, k) + shake; g.jaw = 0.95 * k; g.fx = 0.05 * k; g.df = -0.02 * k; g.ears = 0.6 * k; g.tail = 0.25 * k; g.wing = 0.35 * k; }
       break;
     }
@@ -496,7 +504,10 @@ export function animate(r: Rig, c: Cue): Joints {
   const bounce = mix(A.bounce, B.bounce, c.run) * c.mv * h, gp = mix(A.pitch, B.pitch, c.run) * c.mv, duty = mix(A.duty, B.duty, c.run) / Math.max(1, c.reach / (r.swing < Infinity ? 1.1 : FULL_REACH));     // beyond the reach of its legs an animal covers ground in the air, and each foot is down for less of the stride
 
   /* body */
-  const breath = Math.sin(t * (p.still > 0.5 ? 1.3 : 2.1) + s * 9) * (p.still > 0.5 ? 0.016 : 0.009);
+  // Keep the breath continuous when the animal settles. Switching clock
+  // rates mid-breath made the ribcage jump at the start and end of sleep.
+  const rate = 2.48 - .92*clamp(r.spec.size,0,1) + .26*(s-.5);
+  const breath = (Math.sin(t*rate+s*9) + .13*Math.sin(2*t*rate+s*18)) * (.009+.006*p.still);
   if (!r.spec.continuous) { J.sy[0] = 1 + breath; J.sz[0] = 1 + breath * 1.2; }
   const hopping = (L.run === 'hop' ? 1 : 0) * c.mv, air = hopping ? Math.max(0, Math.sin((Math.PI * (c.phase - duty)) / (1 - duty))) * (c.phase > duty ? 1 : 0) : 0;
   const lift = hopping ? bounce * (0.45 + 0.55 * c.run) * air - 0.06 * h * hopping * (1 - air) : bounce * (c.run > 0.5 && (L.run === 'gallop' || L.run === 'bound') ? -Math.cos(H - 0.9) : -Math.cos(2 * H + 0.4));
@@ -559,7 +570,10 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  const four = r.legs.length===4 && L.inertia===undefined && !L.swimmer &&
+    (L.walk==='lateral' || L.walk==='pacing' || L.walk==='diagonal' || L.walk==='amble');
   if (L.inertia !== undefined) balance(J, c, L.inertia);
+  else if (four) quadruped(J,c,A.at[0],A.at[2],A.duty);
   compose(J, 0);
   /* legs: put each foot where it belongs, then bend the leg to meet it */
   const S = strideOf(r, c.run, c.speed, c.reach) * duty * c.mv, up = mix(A.lift, B.lift, c.run) * L.lift * h * c.mv * (c.act === 'pace' ? 0.7 : 1);
@@ -568,7 +582,7 @@ export function animate(r: Rig, c: Cue): Joints {
     let ph = c.phase - off; ph -= Math.floor(ph);
     let fx: number, fy = 0;
     if (ph < duty) fx = S * (0.5 - ph / duty);
-    else if (L.inertia !== undefined) {
+    else if (L.inertia !== undefined || four) {
       // Sweep back just before touchdown to meet the ground at its speed.
       const u = (ph - duty) / (1 - duty), v = Math.min(.88, (1 - duty) / duty);
       fx = S * ((1 + v) * u*u*u * (10 + u * (6*u - 15)) - v*u - .5);
@@ -665,7 +679,16 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   }
   if (front && p.paw > 0) { const beat = 0.08 * Math.sin(c.t * 6 + l.side); dx = mix(dx, (a + b) * (0.34 + beat), p.paw); dy = mix(dy, -(a + b) * (0.5 - beat), p.paw); }
   if (front && p.lift > 0 && l.side > 0 === c.seed > 0.5) { dx = mix(dx, (a + b) * (0.62 + 0.05 * Math.sin(c.t * 5.2)), p.lift); dy = mix(dy, -(a + b) * 0.16, p.lift); dz = mix(dz, -l.side * l.hip[2] * 0.5, p.lift); }
-  if (front && p.reach > 0 && L.hand) { const H = L.hand; dx = mix(dx, H[0] - l.hip[0], p.reach); dy = mix(dy, H[1] - l.hip[1], p.reach); dz = mix(dz, H[2] * l.side - l.hip[2], p.reach); }
+  if (front && p.reach > 0 && L.hand) {
+    const drum = c.act === 'roar' && L.chest;
+    const H = drum || L.hand;
+    // Cupped hands rebound alternately while the torso is upright. A
+    // shorter contact than recoil gives a distinct tap on the chest.
+    const rebound = drum ? 1 - Math.pow(.5 + .5*l.side*Math.sin(c.t*21+c.seed*7),2) : 0;
+    dx = mix(dx, H[0] + rebound*.135 - l.hip[0], p.reach);
+    dy = mix(dy, H[1] - rebound*.157 - l.hip[1], p.reach);
+    dz = mix(dz, (H[2] + rebound*.078)*l.side - l.hip[2], p.reach);
+  }
   /* two-bone solution */
   const abd = Math.atan2(dz, Math.max(-dy, 0.35 * (a + b))) - l.out;
   if (dy < 0) dy = -Math.sqrt(dy * dy + dz * dz) * Math.cos(l.out);

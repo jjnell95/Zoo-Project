@@ -8,7 +8,12 @@ import * as THREE from 'three';
 /** Shader side: `sheetAt()` is the paint under this pixel. Alpha says what it is: 1 the floor of a tank, 0.5 open sea, anything less how dark a line of the grid runs there. */
 export const GLSL_SHEET = /* glsl */ `
 uniform sampler2D uSheet; uniform ivec2 uSheetAt; uniform ivec2 uSheetSize;
-vec4 sheetAt(){ ivec2 q = ivec2(gl_FragCoord.xy) + uSheetAt; return texelFetch(uSheet, q - uSheetSize * ivec2(greaterThanEqual(q, uSheetSize)), 0); }
+uniform bool uSheetMoving;
+vec4 sheetAt(){
+  if (uSheetMoving) return texture2D(uSheet, gl_FragCoord.xy / vec2(uSheetSize));
+  ivec2 q = ivec2(gl_FragCoord.xy) + uSheetAt;
+  return texelFetch(uSheet, q - uSheetSize * ivec2(greaterThanEqual(q, uSheetSize)), 0);
+}
 `;
 interface Square {
   i: number;
@@ -59,12 +64,14 @@ export function terrainBatch(cols: number, rows: number, side: number) {
 export class Sheet {
   readonly u = {
     uSheet: { value: null as THREE.Texture | null },
+    uSheetMoving: { value: false },
     uSheetAt: { value: new THREE.Vector2() },
     uSheetSize: { value: new THREE.Vector2(1, 1) },
   };
   private readonly scene = new THREE.Scene();
   private readonly twins: Twin[] = [];
   private readonly cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 420);
+  private preview: THREE.WebGLRenderTarget | null = null;
   private kept: THREE.WebGLRenderTarget | null = null;
   private wet: THREE.WebGLRenderTarget | null = null;
   private batch: THREE.WebGLRenderTarget | null = null;
@@ -131,13 +138,38 @@ export class Sheet {
     const [a, b] = terrainBatch(cols, rows, side);
     if (a * b > 1) this.batch = new THREE.WebGLRenderTarget(a * side, b * side, { ...room, samples: 4, resolveDepthBuffer: false });
     this.squares = Array.from({ length: cols * rows }, () => ({ i: NaN, j: NaN, hard: 0, soft: 0 }));
-    this.u.uSheet.value = this.kept.texture;
-    this.u.uSheetSize.value.set(cols * side, rows * side);
+  }
+  /** A single filtered coat for a changing projection, without margins,
+   * multisampling or copies. The ring and its invalidations stay intact. */
+  private movingPaint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number) {
+    const scale = Math.min(.5, 960 / Math.max(w, h));
+    const target = this.preview ??= new THREE.WebGLRenderTarget(1, 1, {
+      colorSpace: THREE.SRGBColorSpace, generateMipmaps: false,
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    });
+    target.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
+    for (const t of this.twins) t.mesh.geometry = t.of.geometry;
+    const was = gl.getRenderTarget(), alpha = gl.getClearAlpha();
+    gl.getClearColor(this.clear);
+    try {
+      gl.setClearColor(this.under, 0);
+      gl.setRenderTarget(target);
+      gl.render(this.scene, c);
+    } finally {
+      gl.setRenderTarget(was);
+      gl.setClearColor(this.clear, alpha);
+    }
+    this.u.uSheet.value = target.texture;
+    this.u.uSheetSize.value.set(w, h);
   }
   /** Make sure all the ground this camera sees is painted, `w` by `h` device pixels. The camera must have been snapped. */
-  paint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1): void {
-    this.fit(gl, w, h);
+  paint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
     this.painted = 0;
+    this.u.uSheetMoving.value = moving;
+    if (moving) return this.movingPaint(gl, c, w, h);
+    this.fit(gl, w, h);
+    this.u.uSheet.value = this.kept!.texture;
+    this.u.uSheetSize.value.set(this.cols * this.side, this.rows * this.side);
     const S = this.side,
       e = c.matrixWorld.elements,
       kx = w / (c.right - c.left),
@@ -236,10 +268,12 @@ export class Sheet {
   }
   /** Let go of everything on the graphics chip. It is painted afresh when next asked for. */
   drop(): void {
+    this.preview?.dispose();
     this.kept?.dispose();
     this.wet?.dispose();
     this.batch?.dispose();
-    this.kept = this.wet = this.batch = null;
+    this.kept = this.wet = this.batch = this.preview = null;
+    this.u.uSheetMoving.value = false;
     this.u.uSheet.value = null;
     this.squares = [];
   }

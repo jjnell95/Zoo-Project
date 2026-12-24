@@ -3,3 +3,4 @@ dist
 *.log
 .shots
 .tmp
+tools/blender/__pycache__/

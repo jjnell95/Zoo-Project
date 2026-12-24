@@ -1,5 +1,6 @@
 // Regenerate the menu art after changing models. Requires Playwright like pictures.mjs.
 // CHROMIUM_PATH=/usr/bin/chromium node tools/catalogue.mjs [terrain path ...]
+import { embeddedModels } from './embedded-models.mjs';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -40,17 +41,20 @@ const bundle = await build({
       return atlas.toDataURL('image/webp', 0.86);
     };
   ` },
-  bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl' },
+  plugins:[embeddedModels], bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl' },
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
 try {
-  const p = await browser.newPage();
-  p.on('pageerror', e => console.error(e));
-  p.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
+  const p = await browser.newPage({ offline:true });
+  const errors = [];
+  p.on('pageerror', e => errors.push(String(e)));
+  p.on('console', m => {
+    if (m.type() === 'error' || m.text().startsWith('Using procedural model')) errors.push(m.text());
+  });
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
   const kinds = await p.evaluate(() => window.kinds), n = 8, px = 144;
-  const dir = 'src/ui/art';
+  const dir = process.env.CATALOGUE_DIR || 'src/ui/art';
   mkdirSync(dir, { recursive: true });
   const imports = [], entries = [];
   const selected = process.argv.slice(2);
@@ -60,6 +64,7 @@ try {
     entries.push(`  ${kind}: { src: ${kind}, ids: ${JSON.stringify(ids)} },`);
     if (selected.length && !selected.includes(kind)) continue;
     const data = await p.evaluate(args => window.draw(...args), [kind, ids, n, px]);
+    if (errors.length) throw new Error(errors.join('\n'));
     if (!data.startsWith('data:image/webp;base64,')) throw new Error('Could not create a WebP atlas');
     const bytes = Buffer.from(data.split(',')[1], 'base64');
     console.log(kind, ids.length, Math.round(bytes.length / 1024), 'KB');

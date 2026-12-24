@@ -10,9 +10,10 @@ import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
+import { SURFACES } from './surface-data.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -201,6 +202,19 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
       surface *= vec3(.76,.72,.66);
       surface = mix(surface, lum * vec3(.43,.66,.2), smoothstep(.32,.72,mid.z*.52+lo.x*.48)*.85);
     }
+    // On exposed ground the low-frequency colour and a finer grain should
+    // survive the same mip transitions. Reuse the two existing noise samples.
+    if (id == 7 || id == 16 || id == 22) {
+      float seams = smoothstep(.39,.68,lo.r*.47 + mid.b*.31 + s.r*.22);
+      surface *= mix(vec3(.66,.69,.76),vec3(1.04,1.26,1.31),seams);
+      surface = mix(surface,lum*vec3(1.21,.88,.51),.23);
+    } else if (id == 1 || id == 2) {
+      float drift = smoothstep(.33,.68,lo.b*.43 + lo.g*.24 + mid.r*.33);
+      surface *= mix(vec3(.68,.77,.76),vec3(1.11,1.08,.87),drift);
+    } else if (id == 3 || id == 4 || id == 15) {
+      float leaf = smoothstep(.23,.72,mid.z*.62 + lo.b*.38);
+      surface *= mix(vec3(.65,.83,.99),vec3(1.11,1.05,.74),leaf);
+    }
     g = surface;
   }
   if (id >= ${TERRAIN_IDS.indexOf('swamp')}) g = wildSoil(g,id,p,lo,mid,s);
@@ -253,10 +267,29 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     const float u = 0.125; vec2 c = floor(p / u), f = p / u - c; float k = mod(c.x - c.y, 4.0); vec2 q, o, size;
     if (k < 1.0) { q = f; o = c; size = vec2(2.0, 1.0); } else if (k < 2.0) { q = f + vec2(1.0, 0.0); o = c - vec2(1.0, 0.0); size = vec2(2.0, 1.0); }
     else if (k > 2.5) { q = f; o = c; size = vec2(1.0, 2.0); } else { q = f + vec2(0.0, 1.0); o = c - vec2(0.0, 1.0); size = vec2(1.0, 2.0); }
-    vec2 e = min(q, size - q) * u; float h = hash1(o), gap = 1.0 - smoothstep(0.004, 0.004 + fw, min(e.x, e.y));
-    vec3 col = base * (0.86 + 0.26 * h * near + 0.13 * (1.0 - near)); if (size.x > 1.5) col *= 0.94;
-    return mix(col, vec3(0.70, 0.52, 0.40), gap * 0.55 * near);
+    // Vary each fired brick while keeping the worn surface continuous
+    // across tile boundaries. Taper the sunlit arris before subpixel zoom.
+    vec2 e = min(q, size - q) * u;
+    float h = hash1(o), d = min(e.x, e.y), detail = 1. - smoothstep(.005, .02, fw);
+    float grain = 0.;
+    if (uNatural > 0.) {
+      const int clay = ${SURFACES.rock_boulder_cracked[0]};
+      grain = reliefOf(texture(uSurface, vec3(p*.72, float(clay))).rgb, clay);
+    }
+    d += .0016*grain*detail;
+    float rim = ln(d - .008, .004, fw)*detail;
+    float shade = e.x < e.y ? step(q.x, size.x*.5) : step(q.y, size.y*.5);
+    float heat = hash1(o + 5.);
+    vec3 brick = base * mix(vec3(.99, 1.22, 1.37), vec3(1.00, .88, .83), heat);
+    brick *= .96 + (.27*(h-.5) + .105*grain)*near + (shade-.55)*.34*rim;
+    // Fine, recessed mortar sits below the rounded edges of the pavers.
+    // The mortar is narrower than one pixel at park zoom. Keep a little
+    // pale lime across the footprint so the pattern still reads as brick.
+    float mortar = 1. - smoothstep(.003, .005 + fw*.78, max(0.,d));
+    vec3 lime = mix(vec3(.57,.395,.276), vec3(.41,.26,.17), detail);
+    return mix(mix(base*.98, brick, near), lime, mortar*(.53 + .27*detail)*near);
   }
+
   if (id == 3) {                                    // patterned tile: cream squares, a blue diamond on every corner, a red star in the middle of the tile
     vec2 g = p * 2.0, c = floor(g), f = fract(g) - 0.5, a = abs(f), q = abs(fract(g + 0.5) - 0.5); float w = fw * 2.0, h = hash1(c), odd = mod(c.x + c.y, 2.0);
     vec3 col = base * (0.95 + 0.08 * h);
@@ -318,12 +351,26 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     return mix(base*(.9+.14*nz(p*6.0).x),base*.43,1.0-smoothstep(-fw,fw,print));
   }
   vec2 b = acrossX > 0.5 ? p.yx : p;                // boardwalk: planks across the way you walk
-  const float w = 0.1429; float n = floor(b.x / w), h = hash1(vec2(n, floor(b.y * 0.5 + hash1(vec2(n, 2.0))))), e = min(fract(b.x / w), 1.0 - fract(b.x / w)) * w;
-  vec3 col = base * (0.86 + 0.24 * h);
-  float grain = nz(vec2(b.x * 14.0, b.y * 1.6)).x; col *= 1.0 + (grain - 0.5) * 0.16 * near;
-  vec2 nail = vec2(fract(b.x / w) - 0.5, abs(fract(b.y) - 0.5) - 0.36) * vec2(w, 1.0);
-  col = mix(col, vec3(0.16, 0.09, 0.06), (1.0 - smoothstep(0.006, 0.006 + fw, length(nail))) * near * 0.7);
-  return mix(col, base * 0.36, ln(e, 0.007, fw) * 0.9);
+  const float w = 1. / 7.;
+  float n = floor(b.x / w), across = fract(b.x / w) - .5;
+  float row = b.y*.5 + .5*mod(n, 2.), along = fract(row);
+  float h = hash1(vec2(n, floor(row)));
+  float e = (.5-abs(across))*w, end = (.5-abs(along-.5))*2.;
+  float grain = nz(vec2(b.x*21., b.y*1.6)).x - .5;
+  if (uNatural > 0.) {
+    const int wood = ${SURFACES.rough_wood[0]};
+    // Sample between the plank edges. An unbroken grain along the board
+    // makes the shaded seams line up with the nail pairs.
+    vec2 uv = b*vec2(1.25, .64) + vec2(.026*grain, 0.);
+    grain += reliefOf(texture(uSurface, vec3(uv, float(wood))).rgb, wood)*.43;
+  }
+  vec3 col = base * (1. + (.30*(h-.5) + .25*grain - .093*abs(across))*near);
+  vec2 nail = vec2((abs(across)-.244)*w, abs(fract(b.y)-.5)-.411);
+  col = mix(col, vec3(.105,.07,.05), (1.-smoothstep(.0045,.0045+fw,length(nail)))*near*.72);
+  float edge = min(e, end);
+  col *= 1. + .14*ln(edge-.011,.004,fw)*step(0.,across)*near;
+  return mix(col, base*.29, ln(edge,.0055,fw)*.93);
+
 }
 `;
 
@@ -345,11 +392,27 @@ if (vKind.x == 0) {
       float bank = c.m + (h1-h2)*.36 + (n2.w-.5)*(id < id2 ? .52 : -.52);
       g = mix(other, g, smoothstep(-.44,.44,bank));
     } else if (isWater(id) != isWater(id2)) g = mix(other, g, smoothstep(-0.04, 0.04, c.m));
-    else g = mix(other, g, smoothstep(-0.16, 0.16, c.m * 1.25 + (h1 - h2) * 0.55 + (n2.w - 0.5) * (id < id2 ? 0.34 : -0.34)));
+    else {
+      // Keep the tile centre legible for the brush. Across the boundary use
+      // one signed field, so the two materials agree when their order swaps.
+      float rough = (n2.w-.5)*.46 + (n1.w-.5)*.29;
+      float cut = c.m + (h1-h2)*.62 + (id < id2 ? rough : -rough);
+      float blend = mix(smoothstep(-.67,.67,cut), smoothstep(-.19,.19,cut),.32);
+      g = mix(other,g,blend) * (1. - .22*blend*(1.-blend));
+    }
   }
-  // A beach round every pond, damp where the water laps.
-  if (!tankFloor && c.wet > 0.05) { vec4 s = soilAt(4.0, gp / 2.5, 0.0); float beach = smoothstep(0.14, 0.38, c.wet + (n2.x - 0.5) * 0.16 + (s.b - 0.3) * 0.2); vec3 sand = bank(isWater(id) ? id : id2, c.wet, s.r); if (!isWater(id) || c.wet < 0.62) g = mix(g, sand, beach * (1.0 - smoothstep(0.55, 0.75, c.wet) * 0.6)); }
-  if (steep > 0.05 && !isWater(id)) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
+  // Vary the width of the bank. A hydrated lip ties the grass and rock to
+  // the pond, with actual sand restricted to the little exposed bars.
+  if (!tankFloor && c.wet > .02 && c.wet < .82) {
+    vec4 grit = soilAt(4.,gp/1.43,0.);
+    float ragged = (n2.x-.5)*.24 + (grit.r-.5)*.2;
+    float beach = smoothstep(.12,.48,c.wet+ragged+(n1.z-.5)*.21);
+    float damp = smoothstep(.14,.52,c.wet+ragged*.38)*(1.-smoothstep(.60,.82,c.wet));
+    vec3 silt = bank(isWater(id) ? id : id2, c.wet, grit.r);
+    g = mix(g*mix(vec3(1.),vec3(.53,.57,.55),damp),silt,
+      max(damp,beach)*(1.-smoothstep(.55,.82,c.wet)));
+  }
+  if (steep > 0.05 && !isWater(id) && c.wet < .19) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
   if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + n2.z * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
@@ -366,7 +429,17 @@ else if (vKind.x == 7) g = uTerB[vKind.y] * 0.94 + vec3(0.004, 0.010, 0.012);
 else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor(b.y), 2.0) * 0.5; vec2 e = min(fract(b), 1.0 - fract(b)) * vec2(0.32, 0.16); g = vec3(0.50, 0.46, 0.40) * vTone * (0.9 + 0.2 * hash1(floor(b))) * (1.0 - 0.3 * ln(min(e.x, e.y), 0.006, fw)); }
 bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.2), 0.12);      // land the zoo does not own is a little faded
 { vec2 off = max(max(-gp, gp - uSize), 0.0); g = mix(g, uField, 0.94 * smoothstep(10.0, 40.0, length(off))); }      // far off, everything goes into the haze
-if (inTank > 0.5) g = mix(g * vec3(0.62, 0.92, 0.94), vec3(0.10, 0.46, 0.50) * (0.35 + dot(g, vec3(0.3, 0.6, 0.1)) * 1.5), 0.52);
+if (inTank > .5) {
+  // Broad ribbons of pale rippled sand with darker rocky shelves beneath
+  // the moving light. This part is baked once in the terrain sheet.
+  vec3 eddy = nz(gp*.42).rgb;
+  float ripple = sin(31.*gp.x + 15.*gp.y + eddy.x*11. + nz(gp*2.1).g*1.5);
+  float bank = smoothstep(.29,.74,eddy.y*.64 + eddy.z*.36);
+  float lum = dot(g,vec3(.25,.64,.11));
+  vec3 sand = g*vec3(.86,1.,1.)*(1.+.089*ripple);
+  vec3 bed = mix(vec3(.031,.125,.15), vec3(.22,.49,.45),bank);
+  g = mix(sand,bed*(.5+lum),.57) * mix(vec3(.55,.7,.91),vec3(1.17,1.06,.89),bank);
+}
 float line = 0.0; if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); line = (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw)); }
 if (inTank > 0.5) g = mix(g, vec3(0.024, 0.011, 0.033), line);
 gl_FragColor = vec4(g, inTank > 0.5 ? 1.0 : vKind.x == 7 ? 0.5 : line);
@@ -400,8 +473,25 @@ if (KIND.x == 1 || KIND.x == 4) {
       vec2 corner = vec2(float(tag & 1),float((tag >> 1) & 1));
       vSpray = cell.xy + cell.z * corner;
       c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
-      if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.113,.236,.048)*TONE,.77);
+      if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.081,.203,.042)*TONE,.77);
+      if (KIND.y==1 || KIND.y==7) c = mix(c,vec3(.53,.374,.123)*TONE,.46);
+      if (tag >= 4) c *= mix(vec3(1.), vec3(1.36,1.25,1.01), corner.y);
       float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45);
+    } else if (tag >= ${BED_SHADE}) {
+      vSpray = vec2(-3.,float(tag & 7)*.5);
+    } else if (tag >= ${RUSH}) {
+      float t = float(tag & 7) * .5;
+      float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
+      transformed.xz += vec2(.024,.013)*sway;
+      c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
+      if (tag >= ${EELGRASS}) {
+        c = (tag >= ${ALGAE} ? vec3(.411,.071,.089) : vec3(.048,.247,.102))*TONE*(.74+.45*t);
+        transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
+        vSpray = vec2(-2.,t);
+      } else {
+        c = mix(c,vec3(.81,.84,.85),uSnow*.57);
+        vSpray = vec2(-1.,t);
+      }
     } else {
       ${COVER_VERTEX}
     }
@@ -439,7 +529,7 @@ if (vSpray.x > 0.) {
   paint.rgb *= 1. - .64*vSpray.y*vSpray.y;
 } else if (vSpray.x < -.5) {
   paint.rgb = mix(sheetAt().rgb * .56, paint.rgb, .36 + .64*vSpray.y);
-  if (vSpray.x < -1.5) paint.a = 1.;
+  if (vSpray.x < -1.5) { paint.a = 1.; paint.rgb *= .53 + .47*vSpray.y; }
 }
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
@@ -490,7 +580,7 @@ export class Ground {
       // Only flip the two-sided sprays. A smoothed ridge can point away
       // from the camera even while its front triangles are visible.
       normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
-      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.50,.63,.75) + .63 * caustic(vWorld.xz);\n#endif',
+      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * caustic(vWorld.xz);\n#endif',
     });
     this.cover = new GroundCover(this.group,this.material);
     this.u.uCover.value = this.cover.focus;
@@ -507,10 +597,10 @@ export class Ground {
   /** Light on tank floors and glints on open sea cost something on every pixel, so they are only compiled in once a zoo has them. */
   private know(what: 'TANKS' | 'SEA'): void { const m = this.material, d = m.defines ??= {}; if (what in d) return; d[what] = ''; m.needsUpdate = true; }
   /** Get the picture of the ground up to date for this camera. Before every frame. */
-  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1): void {
+  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
     const u = this.u, s = this.seen; if (s.grid !== u.uGrid.value || s.plain !== this.shade.u.uPlain.value) { s.grid = u.uGrid.value; s.plain = this.shade.u.uPlain.value; this.sheet.redo(); }
     const soft = this.shade.stamp + u.uTiles.value!.version; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
-    this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt);
+    this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt, moving);
   }
   private readonly seen = { grid: 0, plain: 0, soft: -1 };
   /** Where the sole of a boot comes to rest: on the slab, on the soil, at the bottom of a ditch, or wading to the hip. */

@@ -169,7 +169,7 @@ export class Marks {
       batches.forEach(({ def, items }, k) => {
         const m = root.children[k] as THREE.InstancedMesh; m.count = items.length;
         items.forEach((p, i) => {
-          const y = plantHeight(r, def, p.x, p.y);
+          const y = plantHeight(r, def, p.x, p.y, p.scale);
           m.setMatrixAt(i, plantMatrix(mm, def, p.x, y, p.y, p.rot, p.scale));
         });
         m.instanceMatrix.needsUpdate = true;

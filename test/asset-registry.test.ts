@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { field } from './fixture-people.ts';
+import { groundY } from '../src/core/grid.ts';
+import { spawnAnimal } from '../src/sim/animals.ts';
+import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
+import { art, AssetRegistry } from '../src/render/asset-registry.ts';
+import { readModel } from '../src/render/import-model.ts';
+import { SEATS } from '../src/render/models-seats.ts';
+import { buildingModel } from '../src/render/models.ts';
+import { version } from '../src/render/view-lite.ts';
+import { markMaterials } from '../src/render/view-masonry.ts';
+
+const source = {kind:'building', id:'rainforest_cafe', scale:1} as const;
+const cafe = Uint8Array.from(readFileSync('src/render/assets/rainforest_cafe.glb')).buffer;
+
+test('the Blender cafe fits its lot and retains all twelve functional seats and surface layers', async () => {
+  const library = new AssetRegistry();
+  const entry = await readModel(source,cafe);
+  assert.ok(entry.kind === 'building');
+  library.register(entry);
+  assert.throws(() => library.register(entry),/Duplicate/);
+  const {body} = library.building(source.id,() => assert.fail('unnecessary fallback'));
+  assert.equal(body.index,null);
+  assert.ok(Math.abs(entry.bounds.max.y-2.16)<.05 && entry.bounds.min.y>-.04);
+  const p = body.attributes.position;
+  assert.ok(p.count/3<=10000);
+  assert.ok(entry.materials.includes('reed_roof_03') && entry.materials.includes('rough_wood'));
+  const seats = SEATS.rainforest_cafe!;
+  assert.equal(seats.length,12);
+  for (const seat of seats) {
+    let hits=0;
+    for (let i=0; i<p.count; i++) {
+      if (Math.abs(p.getY(i)-seat.y)<.002 && Math.hypot(p.getX(i)-seat.x,p.getZ(i)-seat.z)<.073) hits++;
+    }
+    assert.ok(hits>=6,'missing stool');
+  }
+  body.setAttribute('aGlow',new THREE.BufferAttribute(new Float32Array(p.count),1));
+  markMaterials(body);
+  const tags = body.attributes.aGlow.array;
+  assert.ok(tags.some(tag => tag===-20) && tags.some(tag => tag===0));
+  for (const cell of [.05,.105]) {
+    const reduced = version(body,cell);
+    assert.ok(reduced.userData.seen>300 && reduced.userData.seen<p.count);
+    assert.ok(reduced.attributes.position.array.every(Number.isFinite));
+    assert.deepEqual(reduced.boundingBox,body.boundingBox);
+  }
+});
+
+test('broken, wrongly scaled and mismatched models leave the procedural drawings available', async () => {
+  const library = new AssetRegistry();
+  await assert.rejects(readModel({...source,scale:2},cafe),/in tiles/);
+  await assert.rejects(readModel({...source,scale:-1},cafe),/positive/);
+  await assert.rejects(readModel({...source,id:'entrance'},cafe),/Wrong content/);
+  await assert.rejects(readModel(source,cafe.slice(0,25)));
+  const {body} = library.building(source.id,buildingModel);
+  assert.ok(body.attributes.position.count>100 && !body.userData.surfaces);
+  assert.equal(library.animal('giraffe',500),null);
+});
+
+// Node has no image decoder. Keep the exact exported mesh, inverse binds,
+// weights and UVs. The real embedded PNG is exercised by the offline browser.
+async function giraffe() {
+  const bytes = readFileSync('src/render/assets/giraffe.glb');
+  const json = bytes.subarray(20,20+bytes.readUInt32LE(12));
+  const document = JSON.parse(json.toString());
+  assert.equal(document.images[0].mimeType,'image/png');
+  assert.ok(document.materials[0].pbrMetallicRoughness.baseColorTexture);
+  delete document.materials[0].pbrMetallicRoughness.baseColorTexture;
+  json.fill(32);
+  json.write(JSON.stringify(document));
+  const drawing = await readModel({kind:'species',id:'giraffe',scale:1,enter:122,leave:104},
+    Uint8Array.from(bytes).buffer);
+  assert.ok(drawing.kind === 'species');
+  return drawing;
+}
+
+test('the near giraffe has a weighted full skeleton and changes detail with hysteresis', async () => {
+  const library = new AssetRegistry(), entry = await giraffe();
+  library.register(entry);
+  assert.equal(library.animal('giraffe',121),null);
+  assert.equal(library.animal('giraffe',123),entry);
+  assert.equal(library.animal('giraffe',111,true),entry);
+  assert.equal(library.animal('giraffe',103,true),null);
+  assert.equal(library.animal('okapi',2000),null);
+  const model = entry.model;
+  assert.ok(model.geometry.index!.count/3 < 14000);
+  for (const p of rigOf('giraffe',true,false).parts) {
+    const bone = model.bones.find(b => b.name===p.name);
+    assert.ok(bone && !bone.extent.isEmpty(),p.name);
+  }
+  assert.ok(model.geometry.attributes.skinWeight.array.some(v => v>.01 && v<.99));
+});
+
+test('the same giraffe stays posed, picked, grounded and selectable across detail switches and removal', async () => {
+  const entry = await giraffe();
+  art.register(entry);
+  const sim = field(), a = spawnAnimal(sim,'giraffe','m',16,16);
+  const scene = new THREE.Scene(), view = new AnimalRenderer(scene);
+  view.age = () => 9;
+  const actors = () => scene.children.filter((m): m is THREE.SkinnedMesh => m instanceof THREE.SkinnedMesh);
+  const parts = () => scene.children.reduce((n,m) => n+(m instanceof THREE.InstancedMesh ? m.count : 0),0);
+  const step = (dots:number) => { sim.state.tick++; view.sync(sim,1,sim.state.tick*.1,.1,dots); };
+  step(24);
+  assert.equal(actors().length,0);
+  assert.ok(parts()>8);
+  step(216);
+  assert.equal(actors().length,1);
+  assert.equal(parts(),0);
+  const actor = actors()[0];
+  assert.equal(actor.geometry,entry.model.geometry);
+  const old = actor.skeleton.bones.find(b => b.name==='head')!.matrixWorld.clone();
+  const ray = new THREE.Ray(new THREE.Vector3(a.x,9,a.y),new THREE.Vector3(0,-1,0));
+  assert.equal(view.pick(ray)?.id,a.id);
+  const box = view.screenBox(a.id,(x,y) => ({x,y}))!;
+  assert.ok(box.b-box.t>1 && box.r>box.l);
+  for (const act of ['walk','eat','drink','roar','sleep','idle'] as const) {
+    a.act = act;
+    for (let i=0; i<20; i++) step(216);
+    assert.equal(actors()[0],actor);
+    assert.ok(actor.frustumCulled && actor.boundingSphere);
+    const point = new THREE.Vector3();
+    for (let i=0;i<actor.geometry.attributes.position.count;i++) {
+      assert.ok(actor.boundingSphere.containsPoint(actor.getVertexPosition(i,point)),act+' vertex '+i);
+    }
+    actor.computeBoundingBox();
+    const b=actor.boundingBox!, floor=groundY(sim.state.world,a.x,a.y);
+    assert.ok(b.min.y-floor>-.18 && b.min.y-floor<.1 && b.max.y-floor<3.5,act+' sole '+(b.min.y-floor));
+    assert.ok(b.min.x>13 && b.max.x<19 && b.min.z>13 && b.max.z<19);
+    assert.ok(!old.equals(actor.skeleton.bones.find(b => b.name==='head')!.matrixWorld));
+  }
+  const portrait = view.portraitModel('giraffe').children[0] as THREE.Mesh;
+  assert.ok(portrait.geometry.attributes.uv);
+  assert.ok(!portrait.geometry.attributes.skinWeight);
+  assert.ok(portrait.geometry.boundingBox!.max.y>1);
+  assert.equal(portrait.geometry.attributes.position.count,actor.geometry.attributes.position.count);
+  step(22);
+  assert.equal(actors().length,0);
+  assert.equal(actor.parent,null);
+  assert.ok(parts()>8);
+  step(245);
+  assert.equal(actors().length,1);
+  sim.state.animals.splice(0);
+  step(245);
+  assert.equal(actors().length,0);
+  assert.equal(view.pick(ray),null);
+  view.dispose();
+});

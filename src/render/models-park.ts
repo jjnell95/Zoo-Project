@@ -1,7 +1,7 @@
 // The family end of the park. All measurements are in tiles, with the front at +z.
 import { Kit } from './kit.ts';
-import { disc, lathe, pipe, ring, rod, TAU, type V3 } from './models-util.ts';
-import { C, type Build, SHINGLE, awning, bunting, door, egg, flagpole, gable, globe, log, pane, paste, pick, planter, plinth, post, roof, whole } from './models-parts.ts';
+import { disc, facet, lathe, pipe, ring, rod, TAU, type V3 } from './models-util.ts';
+import { C, LOGS, PLANK, LOOKOUT_LEAVES, type Build, SHINGLE, awning, bunting, door, egg, flagpole, gable, globe, log, pane, paste, pick, planter, plinth, post, roof, whole } from './models-parts.ts';
 import { DECK_Y, type Spot } from './models-shows.ts';
 
 const forest = '#266144', coal = '#313A43', bone = '#FFF0C7', half = Math.PI / 2;
@@ -191,25 +191,74 @@ const beacon: Build = ({ b, g, s }) => {
 const lookout: Build = ({ b }) => {
   const y = DECK_Y;
   for (const x of [-0.84, 0.84]) for (const z of [-0.86, 0.446]) {
-    log(b, [x, 0, z], [x, y + 0.37, z], 0.065);
+    b.box(.196,.091,.196,C.stone, {p:[x,.046,z]});
+    log(b, [x, .073, z], [x, y + 0.37, z], 0.065);
+    for (const level of [.146,y+.075]) b.cyl(.071,.071,.046,coal,{p:[x,level,z],seg:8});
     const dx = x > 0 ? -0.53 : 0.53;
     log(b, [x, 0.273, z], [x + dx, y, z], 0.045);
   }
-  for (let i = 0; i < 14; i++) b.box(0.134, 0.075, 1.48, i % 2 ? C.log : C.logLight, { p: [-0.9 + i * 0.139, y - 0.043, -0.227] });
+  for (let i = 0; i < 14; i++) b.box(0.134, 0.075, 1.48, PLANK[(i*7)%3], { p: [-0.9 + i * 0.139, y - 0.043, -0.227] });
   for (const f of [-1, 1]) for (const h of [y + 0.155, y + 0.31]) {
     log(b, [-0.84, h, f * 0.655 - 0.206], [f === 1 ? 0.364 : 0.84, h, f * 0.655 - 0.206], 0.029);
     log(b, [0.84 * f, h, -0.86], [0.84 * f, h, 0.446], 0.03);
   }
   for (let j = 0; j < 10; j++) b.box(0.108, 0.03, 0.437, C.logLight, { p: [-0.51 + j * 0.119, y * (j + 1) / 10 - 0.023, 0.73] });
-  for (const z of [0.51, 0.943]) log(b, [-0.595, 0.26, z], [0.675, y + 0.28, z], 0.023);
-  log(b, [0, 0, -0.123], [0, 2.15, -0.123], 0.159);
-  for (let i = 0; i < 8; i++) {
-    const a = TAU * i / 8, x = 0.681 * Math.cos(a), z = 0.59 * Math.sin(a) - 0.145, top = 1.951 + pick(i) * 0.21;
-    log(b, [0, 1.38, -0.123], [x, top, z], 0.064);
-    egg(b, [x, top, z], [0.542, 0.312, 0.56], ['#669E37', forest, '#77AC3F'][i % 3], [0, a, 0], 8, 5);
-    egg(b, [x * 0.46, top + 0.22, z * 0.57], [0.477, 0.27, 0.563], i % 2 ? '#7FBA37' : '#8EC949', [0, a, 0], 7, 4);
+  // Carry the treads on two stringers. Posts close the gap to each handrail.
+  for (const z of [.539,.921]) {
+    log(b,[-.566,.012,z],[.625,y-.004,z],.049,C.logDark,5);
+    for (const i of [0,4,9]) {
+      const x=-.51+i*.119, low=y*(i+1)/10-.06;
+      log(b,[x,low,z],[x,low+.326,z],.024,C.log,5);
+    }
+    log(b,[-.596,.293,z],[.665,y+.347,z],.023);
   }
-  egg(b, [0, 2.36, -0.143], [0.61, 0.31, 0.54], '#9ACC43');
+  for (const x of [-.84,.84]) b.box(.088,.105,1.41,C.logDark,{p:[x,y-.124,-.215]});
+  // A brass-rimmed spotting scope with two eyepieces by the forest rail.
+  b.add(rod([-.731,y,-.147],[-.731,y+.382,-.147],.027,8),coal);
+  for (const z of [-.185,-.109]) {
+    b.add(rod([-.63,y+.397,z],[-.843,y+.421,z],.025,9,.046),forest);
+    b.add(rod([-.816,y+.418,z],[-.859,y+.423,z],.05,9),C.gold);
+    b.add(rod([-.859,y+.423,z],[-.866,y+.424,z],.039,9),C.blueDark);
+  }
+  b.add(pipe([[0,.003,-.12],[-.02,.66,-.14],[.024,1.47,-.105],[-.063,2.33,-.13]],
+    [.247,.147,.129,.061],10),LOGS[2]);
+  const leaves = LOOKOUT_LEAVES;
+  const tips: V3[][][] = leaves.map(()=>[]);
+  // Split crowns with a darker underside and broken edges at eye level.
+  // The core survives simplification. Small sprays share the timber batch.
+  const crown=(x:number, y:number, z:number, r:number, seed:number) => {
+    const core=lathe([[0,-.64],[.79,-.37],[.97,.034],[.67,.42],[0,.63]],8,
+      {seed,wob:.236,stagger:true,rib:.12});
+    const light = y>2.22 ? 1 : 2;
+    facet(b,core,[leaves[light],leaves[light+1],leaves[4]],
+      {p:[x,y,z],s:[.912*r,r*.92,.85*r],r:[.11,seed,-.12]},.48,.62,-.26);
+    for (let j=0;j<27;j++) {
+      const a=j*2.4+seed, c=Math.cos(a), s=Math.sin(a);
+      const v=pick(j,seed), h=v-.393, w=.066+pick(j,2,seed)*.094;
+      const reach=Math.sqrt(1-1.95*h*h)*(.92+.21*pick(j,3,seed));
+      const at=(t:number,depth:number,side:number):V3=>[x+r*(t*c-s*side),y+r*depth,z+r*(t*s+c*side)];
+      const tone = Math.min(4,Math.max(0,Math.round(light+.84-2.84*h+1.47*(pick(seed,j)-.5))));
+      const start=at(reach*.52,h*.73,0);
+      tips[tone].push([start,at(reach-.08,h-.014,-w),at(reach+.1,h-.083,-.026)]);
+      tips[Math.min(4,tone+(j%2))].push([start,at(reach+.04,h+.016,.052),at(reach-.19,h+.066,w*1.46)]);
+    }
+  };
+  for (let i=0;i<8;i++) {
+    const a=i*TAU/8+.19*pick(i), c=Math.cos(a), s=Math.sin(a), h=1.903+.34*pick(i,4);
+    const x=c*(.518+.24*pick(i)), z=s*(.48+.195*pick(i,26))-.109;
+    b.add(pipe([[0,1.49,-.123],[x*.47,1.752,z*.58-.06],[x,h,z]],[.083,.058,.024],6),LOGS[i%3]);
+    crown(x,h,z,.392+.085*pick(i,8),i+4);
+    for (const side of [-1,1]) {
+      const dx=x+.187*c-.206*side*s, dz=z+.172*s+.197*side*c;
+      const top=h-.179+.324*pick(i,side);
+      b.add(rod([x*.56,1.8,z*.6-.04],[dx,top,dz],.039,5,.018),C.logDark);
+      crown(dx,top,dz,.231+.076*pick(i,3,side),side*5+i*11+38);
+    }
+  }
+  for (let i=0;i<5;i++) crown(.357*Math.cos(i*1.257),2.224+.122*pick(i,6),.347*Math.sin(i*1.257)-.125,.437,91+i);
+  crown(-.085,2.361,-.142,.473,107);
+  tips.forEach((q,i)=>b.sheet(q,leaves[i]));
+
   bunting(b, [-0.881, 1.18, 0.455], [0.374, 1.18, 0.455], 7, [C.orange, C.sky, C.yellow]);
 };
 const fossils: Build = q => {

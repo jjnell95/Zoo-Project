@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { field, yard } from './fixture-people.ts';
 import { TERRAIN_IDS } from '../src/content/ids.ts';
+import { plantHeight } from '../src/render/view-objects.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
-import { ditches, ditchDepth, MODE, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
+import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
 
 function meadow(moat = false): Relief {
   const s = field(),
@@ -70,7 +71,7 @@ test('Blade roots follow the dry side of a moat and shoreline', () => {
       if (t.mat[4 * i + 3] & 7) continue;
       const x = t.pos[3 * i],
         z = t.pos[3 * i + 2];
-      assert.ok(ditchDepth(d, x, z) < 0.045 && waterness(r, x, z) < 0.36);
+      assert.ok(ditchDepth(d, x, z, .18) === 0 && waterness(r, x, z) < 0.36);
     }
   }
 });
@@ -117,4 +118,66 @@ test('eelgrass and red algae appear only on suitable saltwater tank beds', () =>
   assert.deepEqual(tile(r).pos,bed.pos);
   r.built[i] = 12;
   assert.equal(tile(r).n,0);
+});
+
+test('rushes appear at natural freshwater banks only, and rebuild deterministically', () => {
+  const r = meadow(), { world: w } = r;
+  const lake = (id: 'fresh' | 'salt' | 'meltwater') => {
+    for (let y=3; y<12; y++) for (let x=3; x<12; x++) w.terrain[y*w.w+x] = TERRAIN_IDS.indexOf(id);
+    const g = buildChunk(r, 0, 0);
+    const roots = [];
+    for (let i=g.hard; i<g.n; i++) {
+      if (g.mat[i*4] === MODE.blade && g.mat[i*4+3] === RUSH) {
+        const x = g.pos[i*3], z = g.pos[i*3+2];
+        const wet = waterness(r,x,z);
+        assert.ok(wet > .12 && wet < .7, 'blades hug the water line');
+        roots.push([x,z]);
+      }
+    }
+    return roots;
+  };
+  const bank = lake('fresh');
+  assert.ok(bank.length > 0);
+  assert.equal(lake('salt').length, 0);
+  assert.equal(lake('meltwater').length, 0);
+  assert.deepEqual(lake('fresh'), bank);
+  r.tank.fill(1);
+  assert.equal(lake('fresh').length, 0);
+});
+
+test('reef beds leave channels of open sand and respect fresh water and construction', () => {
+  const r = meadow();
+  const plants = (substrate: 'reef' | 'sand' | 'meadow', water = SALT_TANK) => {
+    r.world.terrain.fill(TERRAIN_IDS.indexOf(substrate));
+    r.tank.fill(water);
+    const g = buildChunk(r,0,0);
+    const roots = [];
+    for (let i = g.hard; i < g.n; i++) {
+      const tag = g.mat[4*i+3];
+      if (g.mat[4*i] === MODE.blade && (tag === EELGRASS || tag === ALGAE)) {
+        roots.push([g.pos[3*i],g.pos[3*i+2],tag]);
+      }
+    }
+    return roots;
+  };
+  const reef = plants('reef'), sand = plants('sand');
+  assert.ok(reef.some(p => p[2] === ALGAE) && reef.some(p => p[2] === EELGRASS));
+  assert.ok(sand.length > 0 && sand.length < reef.length && sand.every(p => p[2] === EELGRASS));
+  assert.ok(new Set(reef.map(([x,z]) => Math.floor(x)+16*Math.floor(z))).size < 220);
+  assert.equal(plants('reef', FRESH_TANK).length, 0);
+  assert.equal(plants('meadow').length, 0);
+  assert.deepEqual(plants('reef'), reef);
+  r.built.fill(12);
+  assert.equal(plants('reef').length, 0);
+});
+
+test('wide outcrops sink into a slope while tree roots stay in the middle', () => {
+  const r = meadow(), w = r.world;
+  const seat = (scale: number) => plantHeight(r,'basalt_columns',12.5,12.5,scale);
+  const tree = () => plantHeight(r,'acacia',12.5,12.5);
+  assert.equal(seat(1),tree());
+  for (const z of [12,13]) w.heights[z*(w.w+1)+13] += 1;
+  assert.ok(seat(.7)<tree() && seat(1)<seat(.7));
+  r.tank.fill(SALT_TANK);
+  assert.equal(seat(1),tree());
 });

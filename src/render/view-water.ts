@@ -23,13 +23,19 @@ float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z, swell = w1 * 0
 int id = isWater(c.a) ? c.a : isWater(c.b) ? c.b : ${TERRAIN_IDS.indexOf('fresh')};
 float blendBank = (isWater(c.b) ? 0.5 : 0.) * (1.-smoothstep(0.,.49,c.m));
 vec3 base = mix(uTerA[id],uTerA[c.b],blendBank), deep = mix(uTerB[id],uTerB[c.b],blendBank);
-float depth = clamp((D - 0.45 + (swell - 0.5) * 0.5) / 2.3, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
+float depth = clamp((D - 0.38 + (swell - 0.5) * 0.48) / 2.55, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
-col *= 1.0 + (swell - 0.5) * 0.55; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
+if (id == ${TERRAIN_IDS.indexOf('fresh')}) {
+  // A green reflection in the shallows gives way to the colder deep pool.
+  float gap = smoothstep(.28,1.75,D + (w2-.5)*.54);
+  col = mix(vec3(.105,.326,.25),col*vec3(.56,.83,.76),gap);
+  col = mix(col,vec3(.018,.208,.262),depth*.5);
+}
+col *= 1.0 + (swell - 0.5) * 0.42; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
 // Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
-float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.22, 0.26, 0.20) * (1.0 - smoothstep(0.0, 0.07 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
+float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
 float reach = c.wet - 0.56 - (swell - 0.5) * 0.16, foam = (1.0 - smoothstep(0.0, 0.09 + wf, reach)) * (0.55 + 0.45 * smoothstep(0.4, 0.6, w3)), lap = (1.0 - smoothstep(0.0, 0.02 + wf, abs(reach - 0.14 - 0.03 * sin(uTime * 0.8 + p.x)))) * 0.5 * smoothstep(0.45, 0.6, w2);
-col = mix(col, vec3(0.97, 1.0, 1.0), max(foam * 0.8, lap * (1.0 - smoothstep(1.3, 1.6, D))));
+col = mix(col, vec3(0.97, 1.0, 1.0), max(foam*.18, lap*.37*(1.0 - smoothstep(1.3, 1.6, D))));
 float spark = smoothstep(0.70, 0.78, w3 * 0.55 + w2 * 0.45) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
 // each frequency before it can shimmer across a distant pond.
 float macro = 1. - smoothstep(.004,.031,fw);
@@ -51,10 +57,12 @@ if (macro > .001) {
   spark *= mix(1.,smoothstep(.57,.96,ripples),macro);
 }
 col = mix(col,vec3(1.),spark * (.85-.42*macro) * near);
-float opacity = mix(0.62, 0.93, smoothstep(0.0, 0.7, depth));
+float opacity = mix(0.58, 0.91, smoothstep(0.0, 0.8, depth));
+float shallow = 1.-smoothstep(.57,.93,c.wet);
+col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);
 ${GLSL_SHALLOWS}
 diffuseColor.rgb = col;
-diffuseColor.a = smoothstep(-wf - 0.03, wf + 0.05, c.wet - 0.5) * opacity; diffuseColor.a = max(diffuseColor.a, foam * 0.75 * smoothstep(-0.02, 0.02, c.wet - 0.5));
+diffuseColor.a = smoothstep(.49-wf,.71+wf,c.wet+(w2-.5)*.05)*opacity;
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
 if (diffuseColor.a < 0.01) discard;
 `;
@@ -111,15 +119,30 @@ void main(){
     float gl = nz0(r + vec2(uTime * 0.13, sin(uTime * 0.3) * 0.2)).z * 0.6 + nz0(r * 2.1 - vec2(uTime * 0.17, 0.0)).y * 0.4 - 0.69, gf = max(fwidth(gl), 0.004);
     // At portrait distances trade hard glints for a broad reflection.
     float nearView = 1. - smoothstep(.004,.017,fwidth(p.x));
-    white = smoothstep(-sf-.058, sf+.092, swell) * .045 + smoothstep(-gf-.02, gf+.048, gl) * .14;
-    white *= 1. - nearView * .82;
-    white = max(white, (1.0 - smoothstep(0.045, 0.045 + fwidth(vFace.y) * 1.5, vFace.y)) * 0.55);
+    // Sky streaks follow the two crossing wave trains, with a bright
+    // meniscus just inside the rail. Filter high frequencies on zoom out.
+    float wave = gl*7.5 + r.x*5.1 + r.y*14. + 5.3*swell + uTime*.7;
+    float a = sin(wave), b = sin(r.y*36. - 2.2*r.x + gl*13. - uTime*1.26);
+    float fine = 1.-smoothstep(.009,.038,fwidth(p.x));
+    float broken = smoothstep(.31,.96,a + b*.42) * smoothstep(-.08,.22,gl);
+    float ribbon = smoothstep(.76,1.,a) * smoothstep(.5,.98,b);
+    float border = 1.-smoothstep(.04,.34,vFace.y);
+    white = (.05*smoothstep(-sf-.15,sf+.075,swell) + .105*smoothstep(-gf-.02,gf+.067,gl)
+           + fine*(.265*broken+.19*ribbon))*(1.-.39*nearView);
+    white = max(white,.41*(1.-smoothstep(.012,.048+fwidth(vFace.y),vFace.y)));
+    through *= mix(vec3(1.),vec3(.72,.82,.86),border);
+    through *= vec3(.95,1.015,1.012)+vec3(.07,.06,.05)*swell;
+    glow += (.024+.036*swell)*(1.-uDirt);
   } else {
     float lit = clamp(dot(normalize(vN.xz + 1e-5), uLamp), -1.0, 1.0), y = vFace.y;             // y: 0 at the surface, 1 on the floor
     through *= mix(vec3(1.05), vec3(0.72, 0.86, 0.92), y) * mix(0.92, 1.04, lit * 0.5 + 0.5);
     float along = dot(vWorld.xz, vec2(vN.z, -vN.x)), shaft = nz0(vec2(along * 1.1 + y * 0.8 + uTime * 0.05, 3.0)).x;
-    white = 0.10 * smoothstep(0.55, 0.62, shaft) * (1.0 - y) * (1.0 - uDirt);
-    white = max(white, (1.0 - smoothstep(0.014, 0.014 + fwidth(y), y)) * 0.7);
+    float sweep = fract(along*.33 + y*.48 + .015*shaft);
+    float pane = smoothstep(.25,.28,sweep)*(1.-smoothstep(.36,.42,sweep))
+               + .66*smoothstep(.17,.183,sweep)*(1.-smoothstep(.196,.21,sweep));
+    white = (.074*smoothstep(.51,.71,shaft) + .087*pane) * (1.0 - .73*y) * (1.0 - uDirt);
+    through *= mix(vec3(1.),vec3(.81,.91,.96),smoothstep(.76,1.,y));
+    white = max(white,.45*(1.-smoothstep(.008,.018+fwidth(y),y)));
   }
   gl_FragColor = vec4(mix(through, vec3(0.86, 0.95, 0.94) * mix(1.0, 0.8, uDirt), white), mix(glow, 0.72, white));
 }
@@ -132,7 +155,7 @@ precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace;
 ${IN_FRONT}
 void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
-const CLEAR = { salt: raw(0.70, 0.87, 0.95), fresh: raw(0.74, 0.90, 0.88) }, MURK = raw(0.41, 0.44, 0.2);
+const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 
 type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
 export interface Tank { key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }

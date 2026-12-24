@@ -22,7 +22,7 @@ The game's name lives in one place, `src/core/brand.ts`. Change it there and it 
 
 ## Look
 
-The reference pictures are `.shots/mock.png` (interface over the world) and `.shots/look-0.png` (the world). Match their spirit and beat their finish.
+The park should read first as a living miniature, then as a place the player can run. The original sketches are `.shots/mock.png` and `.shots/look-0.png`. Compare a change in play using the fixed views in [the visual review](VISUAL-DEVELOPMENT.md), especially at the transition from an overview to a single animal.
 
 **World.** Sunny, saturated, rounded and detailed, like the pre-rendered 3D sprites of 2001 but sharp. Smooth shading (`soften` in kit.ts), textured ground, leafy trees with clumped foliage and
 two or three greens, natural rocks, real fur and stripe patterns. True isometric, quarter turns. Animals are drawn larger than life (`drawnSize` in core/bodies.ts: 1.68 * size^0.548 tiles, so a lion is
@@ -30,22 +30,21 @@ two or three greens, natural rocks, real fur and stripe patterns. True isometric
 sculpted signs on the roof (a giant hot dog, a soda cup, an ice cream), a grand stone-and-timber entrance arch with ZOO on it. Guests dress for a zoo in the early 2000s: T-shirts, shorts, caps,
 sundresses, backpacks, strollers, balloons. Outside the fence: a parking lot with ordinary modern cars, a bus stop, park trees. Nothing from 1962 and nothing Googie.
 
-**Interface.** Chunky and friendly, like a good boxed PC game: carved wood frames, cream paper, raised buttons with a lit top edge and a darker foot, yellow lettering cut into the wood.
-Bark `#5B3A1E`, dark line `#3E2611`, wood `#9C6A39` to `#7C4F28`, tan `#E3C27C`, cream `#FFF6DC` to `#F6E5BB`, leaf button `#7CC04E` to `#3F8424`, deep green `#2C5F1E`, sun `#FFD02E`, red `#D8432B`, ink `#3A2A14`.
-Rounded corners 8 to 14 px. Type: Lilita One for signs, titles and buttons, Signika for everything else, tabular numerals. Contrast at least 4.5:1 for text. No emoji. No all-caps labels.
+**Interface.** The entrance sign, buttons and park panels share a green enamel frame, brass fittings and ivory exhibit plaques. Use the tokens in `src/ui/park.css`. Iron `#0b2624` outlines the enamel. A fine gold highlight and a darker bevel separate the top and foot of a raised key. Use pine `#164937` for selected labels, ivory `#fff6da` for lettering and warm ink `#372e21` on light paper. Selected tools and portraits carry a check as well as a color change. Keyboard focus has its own high-contrast outline. Keep the playfield unobstructed.
 
-**Layout** (src/ui). Everything opens in one of four places, and a place holds one thing at a time.
-- *Left edge* (dock.ts): four big picture buttons, Build, Adopt, Buildings, Staff. Under them small ones: undo, clear, research, messages, goals, zoo status, help, options.
-- *Beside it, the panel* (dock.ts, lists.ts): the catalog with tabs, a grid of pictures and prices, and the chosen thing at the foot: picture, name, price, what it likes in small pictures, how to use it, Animal facts.
-  The lists, goals and messages open in the same place. Offers from other zoos are messages with Accept and No thanks (offers.ts).
-- *Right* (inspect.ts): whatever was clicked. Animal: Status, Advice, Family. Exhibit: Exhibit, Advice, Guests, Staff. Guests have Status, Animals and Passport tabs. Staff: Job, Exhibits. Buildings have one page. Actions stand in a row at the foot.
-- *Middle* (books.ts): zoo status (overview, money, graphs, awards, advertising, loan), research with a money slider, animal facts in front of a painting of its home (biome.ts).
-- *Bottom* (hud.ts): pause and speed, date, cash, animals and guests with their happiness bars, exhibits, staff, rating. One line of news above it. In the corner, on top of the bar, a diamond map with turn, zoom and map view buttons round it.
+Use Lilita One on the two-line entrance sign, Roboto Slab for park plaques, headings and key figures, and Signika for controls and body copy. Use tabular numbers for live values, sentence case and the park's SVG symbols. Target 4.5 to 1 text contrast. Scale spacing, targets and type together in rem. Fine gaps between related keys and wider margins around a group help the player tell their functions apart.
 
-Faces are the language: green for liked, red for disliked, on every card of the catalog, for the animals of the exhibit that is selected or was last under the pointer (`app.client()`, `opinionOn` in catalogue.ts). Bars go green, yellow (under 70), red (under 45).
-Tools stay in hand until a right-click or Escape. Male and female take turns until the player picks one. Double-click, or Pick up, lifts an animal, a guest or somebody of the staff onto the cursor.
-Under 1240 px the map moves up onto the bar, under 1000 words in the bar give way to pictures. Under 720 px wide the big buttons are a row at the foot with More for the rest, the bar goes on top, and panels are sheets; under 480 px tall
-the buttons stay at the left and the catalog lies on its side. There a tool folds the catalog away and a card at the foot says what it does and asks for a yes.
+**Layout** in `src/ui` gives each activity a home.
+
+- The left desk in `dock.ts` has four picture keys for Build, Adopt, Buildings and Staff. Below are six shortcuts and the utility keys. Opening the catalogue on desktop folds the desk to a single column. Its tabs cover the shortcuts. The map, department buttons and utility keys stay available.
+- The adjacent panel shows portraits, prices in a budgeted zoo, a check on the chosen item and a detailed plaque below. An animal's common and scientific names, biome, space and group needs go together. Lists, goals and news use this space too.
+- The right inspector puts actions below the selected animal, exhibit, guest, staff member or building. For animals the tabs are Status, Advice, Habitat, Family and Guests. On selection, project the animal's oriented bounds and slide the camera enough to clear the panels.
+- The middle book holds zoo status, finances, research and species facts. Align each rating with its gauge. Tint the current ledger column and set off the total with a double rule.
+- The bottom bar has speed, date, cash, animals, guests, exhibits, staff and rating. A line of news appears above it. The diamond map sits above the bar with turn, zoom, overlay and guide controls.
+
+Green and red faces show which items the selected or last hovered exhibit's animals like or dislike. Gauges turn yellow below 70 and red below 45. A tool stays in hand until right-click or Escape. Sex alternates until the player chooses one. Double-click or Pick up lifts an animal, a guest or a member of staff onto the cursor.
+
+At narrow widths the bar trades words for pictures and five stars for one. Below 45 rem wide the picture keys move to the foot with More for the rest, the bar moves to the top, and panels rise as sheets. In landscape below 30 rem tall the buttons stay at left and the catalogue opens sideways. Selecting a tool folds away the catalogue and gives it a confirmation card.
 
 ## Words
 
@@ -268,7 +267,8 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 - The builder's kit is `models-parts.ts` (colours `C`, `planks`, `cabin`, `fieldstone`, `roof`, `gable`, `awning`, `canopy`, `pane`, `door`, `flag`, `planter`). Then `models-food.ts` (the giant food), `models-venues.ts` (gate, food, shops, carousel), `models-shows.ts` (stadium, theater,
   hut, platform), `models-houses.ts` (walk-in houses, Discovery Center), `models-works.ts` (service, furniture, statues), `models-toys.ts` (shelters, toys), `models-garden.ts` (flower beds, topiary), `models-barriers.ts`.
-- `models-beasts.ts` borrows the real animals for statues, topiary, plush and carousel mounts, so they change when the animals do.
+- `models-beasts.ts` uses the procedural animal drawings for statues, topiary, plush and carousel mounts. These small ornaments stay within their existing geometry budgets.
+- The Rainforest Cafe is the first authored building. Its tile coordinates, height, entrances and 12 seat positions still come from the game. Its 3 × 2 terrace, open counter and thatch give a guest a believable route to a table. The facade, sides and kitchen should all read as occupied spaces from a quarter turn away. The single resolved body takes the existing material, footprint, cutaway and distance passes.
 - Sizes: an adult is 0.6 tall, so a door is 0.72 or more, a counter 0.39 and a seat 0.2. Shelters fit the drawn animals: a cave mouth takes a lion, the elephant house a giraffe. `BuildingDef.height` is the height of the model. Below 0.8 nothing sticks out more than 0.18 past the footprint, above it
   a sign may hang 0.36 over (`test/models.test.ts`). At most 5,000 triangles for one tile, 10,000 for four, 14,000 for nine.
 - `whole(q, ...)` marks a sign that plain copies for far away must leave alone. Little flat faces are laid as a `fan`, which survives being made plain. Seats for guests are in `models-seats.ts`, worked out from the numbers that draw them.
@@ -282,6 +282,8 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
   the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). The close models keep toes, claws, eye details and whiskers.
   `Plan.skin` says hair, hide or wet, which the herd's shader (view-herd.ts) gives streaks, creases or shine. `tools/patterns.mjs` and `tools/coats.mjs` generate the coat patterns and fine surface detail. The shader uses coordinates from the resting pose so the markings move with the skin.
+- **Authored close-ups.** `asset-registry.ts` resolves a game ID to a drawing. The giraffe is the first skinned GLB. It uses the herd's movement, scale, life stage and terrain contacts. The same joints drive a painted body, ears, jaw, blinking eyes and tail brush. At 122 projected pixels high the near model takes over and stays until the animal drops below 104 pixels. The near mesh and the instanced animal never draw together. Posed bounds support picking and keep the inspector clear of the head and legs. See the [artist's guide](../tools/blender/README.md).
+- **Weight and motion.** A four-legged walk transfers weight between the loaded sides of the body before solving the ankles. The neck leads a turn and the tail follows. Chest expansion keeps the same phase as the animal falls asleep. A foot in the shallows leaves a small ring. A swimming mammal leaves a wider wake at the surface. All ripple emission is local to the renderer and stops with movement or a pause.
 - **Prehistoric motion.** Dinosaur feet track the ground during each stride, with the tail balancing the movement. In water, `core/strokes.ts` keeps the simulation and animation in phase through a power stroke and glide. The renderer blends adjacent rotations across each neck and tail joint in `animals-skin.ts` and applies the same deformation to the shadow.
 - **Size and ground.** `core/bodies.ts` holds the drawn length and, per species, how far the body reaches ahead, behind and to the side. The sim keeps that body inside fences (`keepIn`, absolute), eased off big rocks and shelters, and out of
   its neighbors (`keepOff`, half each). Starving animals mind neither. A test fails when a drawing and its measures part. An animal at rest looks where its body lies every fourth tick, or while it is being moved, and `tight` and `stem` in `land()` (animal-nav.ts) say at one look that there is nothing near to mind: this runs for every pair of neighbors, so keep it cheap. Step length is 1.35 times `speed`, to suit the drawn size.
@@ -342,15 +344,17 @@ The ids are older than some of the names (heavy_engineering is "Extra-strong fen
   `Plant` (a `Kit`): solid wood plus `bunch` (one picture at a point) and `frond` (a picture bent along a line). Both turn to face the eye in the vertex shader, the lamp's eye included, and carry the normals of the round crown they stand for.
   `crown` covers leaf masses with them round a dark heart. Colors are three tones, `ramp` goes from the shaded to the lit one. Plain copies for distance (`view-lite.ts`) leave out whole bunches and widen the rest.
   A material that may meet a leaf goes through `leafy`, and `sampled` gives it soft edges without letting the page shine through.
-- **Materials.** `view-surface.ts` samples a local sheet of 16 photographic textures for grasses, forest floors, sand, soil, snow, rock and bark. See [Habitat materials](../src/render/SURFACES.md) for credits and instructions to rebuild the sheet.
+- **Materials.** `view-surface.ts` samples a local array of 24 photographic textures. Its first 16 layers cover grasses, forest floors, sand, soil, snow, rock and bark. The other eight supply the grain of timber, roof coverings, stone walls and plaster. See [Habitat materials](../src/render/SURFACES.md) for credits and instructions to rebuild the sheet.
 - **Ground** (`view-ground.ts`). Every kind has a picture, a strength and two colors from `content/terrain.ts`. Where two meet, the one that stands taller shows through first, so edges are tufted. Banks of two levels or more turn to rock.
   Snow lies thinner inside exhibits, so the ground an animal needs can always be told.
+- **Depth.** The warm directional key and cool sky leave the shaded side legible. Low, soft contact shadows at hooves, trunks and buildings meet the terrain. Clumps grow in drifts, with extra blades and flowers visible close to the ground. Keep them clear of paths, buildings, glass and the sampled slope of a moat. Split leaves, fern ribs and a low forest floor identify the tropics. Spreading acacias and the broad, fluted bases of baobabs identify the dry plains.
+- **Water.** The pond and terrain share the same shoreline field. Mud shows through in shallows. Rushes, small rocks and ripples break up the bank. Sunlight moves through the raised tank, with darker water behind the first layer of swimmers. Shallow patches of eelgrass, algae and low shelves leave stretches of exposed sand on saltwater beds. Keep the continuous top rail and slim uprights readable against the surface.
 - **Plain copies keep their flowers.** `mark('heads', ...)` and blossom bunches stay in every copy, fewer and larger. Savanna is dry grass with green coming through and bits of red dirt, never an even yellow field. Zookeepers put dinner down on a tray
   (`dinner` in models-food.ts): greens and fruit, meat, or fish. No hay.
 - **Outside** (`view-outskirts.ts`). Ten tiles of rolling park with trees, then a plain that fades into the haze by forty. South of the gate: sidewalk with a bus stop, road, verge, and a parking lot that fills as the zoo does. The zoo's own land has an iron railing with stone pillars.
 - **People** are 0.6 tile tall (`ADULT` times a body of 0.42), children 0.56 to 0.75 of that. One child in five rides in a stroller and is drawn with it. Staff: khaki and a ranger hat, blue overalls and a broom, a white coat, a red shirt and an orange flag, a dark wetsuit.
 - **Faces** (`view-faces.ts`). The event `reaction` puts a 26 px face over each animal for 1.6 seconds, on real time, over everything. Guests get a bubble for a need under 16 or a delight, at most 5 at once, each party once in 16 seconds, and only closer than 40 tiles across.
-- **Camera.** A zoo opens 22 tiles across (`HOME_SPAN`): a ten by ten exhibit fills half the picture. Plain copies take over under 62 device pixels a tile, and people become single small figures under 41. The shadow map is drawn every second frame, every third from 16 tiles across and every fourth from 36. In the plainest picture leaves stand still.
+- **Camera.** The default span is 22 tiles (`HOME_SPAN`). A scenario can supply its own opening. In Wildlife camera a tall subject starts at a slight angle, clear of the horizon. Plain copies take over under 62 device pixels a tile, and people become single small figures under 41. The shadow map is drawn every second frame, every third from 16 tiles across and every fourth from 36. In the plainest picture leaves stand still.
 
 ## Title, menus and sound
 

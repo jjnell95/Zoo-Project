@@ -1,7 +1,7 @@
 // Assign grain to the same paints the builders use for the geometry.
 // Nothing in this file changes the models, collision or barrier condition.
 import * as THREE from 'three';
-import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE } from './models-parts.ts';
+import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
 import { SURFACES } from './surface-data.ts';
 
 const materials = new Map<number, number>();
@@ -48,8 +48,13 @@ paint(
   '#E6C68E',
   '#F5DEB3',
 );
-paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D');
-paint('rock_boulder_cracked', '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
+paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
+paint('rock_boulder_cracked',
+  '#FFE7D0', '#F1B69B', '#D98D74', // Mineral block
+  // Colour courses of the moat. Its running bond is already in the mesh.
+  '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',
+  '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
+  '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
 
 /** Use the negative half of the existing lamp channel on unlit faces.
  * Low five bits are the surface layer. High bits select the grain axis.
@@ -58,8 +63,8 @@ paint('rock_boulder_cracked', '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C90
 export function markMaterials(g: THREE.BufferGeometry) {
   const { position: p, color: c, aGlow: tags } = g.attributes;
   for (let k = 0; k < p.count; k += 3) {
-    const layer = materials.get(key(c.getX(k), c.getY(k), c.getZ(k)));
-    if (layer === undefined) continue;
+    const layer = g.userData.surfaces?.[k/3] ?? materials.get(key(c.getX(k), c.getY(k), c.getZ(k)));
+    if (!layer) continue;
     let axis = 0;
     if (layer === SURFACES.rough_wood[0] || layer === SURFACES.oak_wood_planks[0]) {
       const width = (a: number, b: number, c: number) => Math.max(a, b, c) - Math.min(a, b, c);

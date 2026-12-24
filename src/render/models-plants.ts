@@ -23,13 +23,36 @@ const thornScrub: Grow = (k, v, s, r) => {
   const T = by<Tones>(s, ['#C9D873', '#93AC4E', '#5B7436'], ['#B6C566', '#829944', '#4F6530'], ['#CDB55C', '#A08B41', '#665A30'], ['#BFAE7C', '#94855A', '#665B40']); pads.forEach((q, i) => { if (i % dry === 0) k.bunch('small', [(q[0][0] + q[2][0]) / 2, q[0][1] + 0.02, (q[0][2] + q[2][2]) / 2], 0.072 + r() * 0.03, ramp(T, 0.2 + r() * 0.7), [q[0][0] * 2, 1, q[0][2] * 2], Math.floor(r() * 8), 0.8); });
 };
 
+// Radial petioles hold the heavy mature blades close to the earth.
+// The youngest leaves are paler, narrower and still folded along the vein.
 const philodendron: Grow = (k, v, s, r) => {
-  const n = [13, 12, 14][v], T = by<Tones>(s, ['#8FDB58', '#3F9A3F', '#175029'], ['#74CB50', '#2F8638', '#124424'], ['#86C24E', '#3F8238', '#174426'], ['#79B84F', '#377A38', '#154226']), stalks = [];
+  const n = [11, 9, 13][v], spread = [1, .78, 1.12][v];
+  const palette = by<Tones>(s, ['#A8E354','#32863F','#073D30'], ['#86D751','#27804B','#0B392F'],
+    ['#B6CD4B','#4B8731','#18392A'], ['#89C950','#347545','#0A3829']);
   for (let i = 0; i < n; i++) {
-    const a = i * 2.4 + v, inner = i / n, R = 0.2 - inner * 0.15, h = 0.13 + inner * 0.24 + r() * 0.05, c = Math.cos(a), q = Math.sin(a), L = 0.21 + r() * 0.03, u = 0.2 + inner * 0.45 + r() * 0.2, p: V3 = [c * R * 0.5, h, q * R * 0.5]; stalks.push(pipe([[0, 0, 0], [c * R * 0.3, h * 0.7, q * R * 0.3], p], [0.012, 0.011, 0.008], 3));
-    k.frond('split', [p, [p[0] + c * L * 0.5, h + L * 0.16, p[2] + q * L * 0.5], [p[0] + c * L, h - L * 0.22, p[2] + q * L]], 0.125, ramp(T, u), { tip: ramp(T, u + 0.25) });
+    const a = i * 2.4 + v + r() * .48, c = Math.cos(a), z = Math.sin(a);
+    const age = 1 - i / n, out = (.04 + age * .088) * spread;
+    const h = .135 + (1 - age) * .218 + r() * .07;
+    const tip: V3 = [c * out, h, z * out];
+    k.dress(pipe([[0, -.005, 0],[c*out*.7, h*.59, z*out*.7],tip],[.014,.009,.005],3),
+      (_,y) => ramp(palette,.12 + y * 1.6));
+    const length = (.143 + age * .086 + r() * .033) * spread;
+    const width = (.067 + r() * .054) * (.71 + age * .54);
+    const lift = .19 - .18 * age, fold = .014 + r() * .022;
+    const curl = (r() - .5) * .066, tone = .06 + (1 - age) * .47 + r() * .13;
+    k.bladeSurface('split', 3, 2, (u,t) => {
+      const step = out + t * length;
+      const side = width * u * (.67 + .36 * Math.sin(Math.PI * t)) + curl * t * t;
+      const y = h + t * (lift - .157 * t) - u * u * fold + u * curl * Math.cos(t * 4);
+      return [c * step - z * side, y, z * step + c * side];
+    },ramp(palette,tone),ramp(palette,tone+.24));
   }
-  many(k, stalks, '#7E9A52');
+  if (v === 1 && s !== 'winter') {
+    // New growth. A rolled copper spear and a cream spadix.
+    k.add(pipe([[0,0,0],[-.06,.35,.03],[-.087,.49,.07]],[.013,.022,.002],5),'#CC7546');
+    k.add(pipe([[0,0,0],[.12,.26,.05],[.16,.32,.05]],[.012,.016,.009],5),'#779941');
+    k.add(pipe([[.13,.26,.05],[.16,.32,.05],[.18,.38,.045]],[.014,.019,.005],5),'#FFE28B');
+  }
 };
 
 const bluestem: Grow = (k, v, s, r) => { const T = by<Tones>(s, ['#CDEB72', '#8DBB4B', '#4F7F38'], ['#A9D07A', '#6A9E58', '#3E6C42'], ['#F08A4A', '#C25E38', '#77372A'], ['#EFC98A', '#CC9A5E', '#8A623E']); tuft(k, 'grass', [8, 7, 9][v], 0.13, s === 'spring' ? 0.4 : 0.5, 0.16, T, r); if (s !== 'spring') tuft(k, 'plume', [5, 5, 6][v], 0.12, 0.58, 0.15, T, r, { tip: by(s, '', '#B27A86', '#A84A3E', '#D9AC80') }); };

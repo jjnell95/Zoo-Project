@@ -29,15 +29,15 @@ export function noiseAt(x: number, y: number, c: number): number {
 /** The scissor wobble applied to every terrain boundary. Same numbers as `warp` in GLSL. */
 export function warp(x: number, y: number): [number, number] {
   return [
-    x + (noiseAt(x * 0.93, y * 0.93, 0) - 0.5) * 0.42 + (noiseAt(x * 2.7 + 17, y * 2.7 + 17, 2) - 0.5) * 0.15,
-    y + (noiseAt(x * 0.93, y * 0.93, 1) - 0.5) * 0.42 + (noiseAt(x * 2.7 + 17, y * 2.7 + 17, 3) - 0.5) * 0.15,
+    x + (noiseAt(x * 0.61, y * 0.61, 0) - 0.5) * 0.52 + (noiseAt(x * 2.15 + 17, y * 2.15 + 17, 2) - 0.5) * 0.21,
+    y + (noiseAt(x * 0.61, y * 0.61, 1) - 0.5) * 0.52 + (noiseAt(x * 2.15 + 17, y * 2.15 + 17, 3) - 0.5) * 0.21,
   ];
 }
 export const GLSL_NOISE = /* glsl */`
 uniform sampler2D uNoise;
 vec4 nz0(vec2 p){ return textureLod(uNoise, (p + 0.5) / 64.0, 0.0); }
 vec4 nz(vec2 p){ return texture2D(uNoise, (p + 0.5) / 64.0); }
-vec2 warp(vec2 p){ return p + (nz0(p * 0.93).xy - 0.5) * 0.42 + (nz0(p * 2.7 + 17.0).zw - 0.5) * 0.15; }
+vec2 warp(vec2 p){ return p + (nz0(p * 0.61).xy - 0.5) * 0.52 + (nz0(p * 2.15 + 17.0).zw - 0.5) * 0.21; }
 float hash1(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
 

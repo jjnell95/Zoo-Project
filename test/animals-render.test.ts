@@ -469,3 +469,97 @@ test('waterline is local to the tank and survives growing the render batches', (
   }
   r.dispose();
 });
+
+test('the inspector can keep the whole standing giraffe clear at both camera angles', () => {
+  const r = renderer(), a = animal(31, 'giraffe', 10, 12), sim = zoo([a]);
+  const project = (x: number, y: number, z: number) => ({ x: 120 * x, y: 120 * (z * .45 - y) });
+  assert.equal(r.screenBox(a.id, project), null);
+  r.sync(sim, 1, 0, .1);
+  const front = r.screenBox(a.id, project)!;
+  assert.ok(front.t < project(a.x, 1, a.y).y && front.b >= project(a.x, 0, a.y).y);
+  assert.ok(front.l < 120 * a.x && front.r > 120 * a.x);
+  const side = r.screenBox(a.id, (x, y, z) => project(z, y, x))!;
+  assert.ok(front.r - front.l > side.r - side.l, 'the projection respects the body heading');
+  r.dispose();
+});
+
+test('Pacing transfers weight to the supporting side and the head leads the turn', () => {
+  const r = rigOf('giraffe',true,false), c = cue('walk',{mv:1,speed:r.legH});
+  settle(r,c);
+  const sample = (phase:number,turn:number) => {
+    c.phase=phase;
+    c.turn=turn;
+    const j=animate(r,c);
+    return {side:j.oz[0], gaze:j.ry[r.head]+r.neck.reduce((a,n)=>a+j.ry[n],0)};
+  };
+  const left=sample(.3,0), right=sample(.8,0);
+  assert.ok(left.side<-.01 && right.side>.01);
+  assert.ok(Math.abs(left.side+right.side)<1e-6);
+  assert.ok(sample(.8,1).gaze<right.gaze-.05);
+  assert.ok(sample(.8,-1).gaze>right.gaze+.05);
+  c.mv=0;
+  assert.equal(sample(.8,1).side,0);
+});
+
+test('The chest continues the same breath on the transition to sleep', () => {
+  const r = rigOf('zebra',true,false), c=cue('idle',{t:83.123});
+  c.p.still=.4999;
+  const a=animate(r,c).sy[0];
+  c.p.still=.5001;
+  assert.ok(Math.abs(animate(r,c).sy[0]-a)<.00001);
+});
+
+test('Steps disturb the shallows and only surface swimmers leave a wake', () => {
+  for (const [species,z,visible] of [
+    ['flamingo',0,true],['dolphin',TANK_DEPTH-.075,true],['dolphin',.56,false],['reef_shark',TANK_DEPTH-.075,false],
+  ] as const) {
+    const r = renderer(), a=animal(1,species,9,13,{act:'swim',z,pz:z}), s=zoo([a]);
+    s.state.world.terrain.fill(TERRAIN_IDS.indexOf('fresh'));
+    const advance = (move:boolean) => {
+      if (move) { a.px=a.x; a.x+=.043; }
+      s.state.tick++;
+      r.sync(s,1,s.state.tick*.05,.05,148);
+    };
+    for (let n=0; n<40; n++) advance(true);
+    const ripple=r.scene.getObjectByName('Surface ripples') as THREE.InstancedMesh | undefined;
+    assert.equal(!!ripple?.visible,visible,species+' '+z);
+    if (ripple) {
+      assert.ok(ripple.count>0 && ripple.count<=32);
+      const saved = ripple.instanceMatrix.array.slice();
+      const ages = ripple.instanceColor!.array.slice();
+      r.sync(s,1,2.1,.1,148);
+      assert.deepEqual(ripple.instanceMatrix.array,saved);
+      assert.deepEqual(ripple.instanceColor!.array,ages);
+      for (let n=0; n<30; n++) advance(false);
+      assert.equal(ripple.visible,false);
+      assert.equal(ripple.parent,null);
+    }
+    r.dispose();
+  }
+});
+
+test('gorillas blink, move the lower jaw and trade chest beats with both feet grounded', () => {
+  const r=rigOf('gorilla',true,false), head=r.geo[r.head];
+  assert.ok(r.jaw>=0 && head.userData.eyelids?.length>40);
+  assert.equal(eyelids(cue('sleep'),r),16);
+  const strokes:number[]=[];
+  // Sample a call from the same instant on the pose clock as both legs.
+  // Measure both hands in world space. A pose high on the torso in the
+  // rest frame would put the knuckles at face height once the ape stands.
+  for (let i=0;i<16;i++) {
+    const c=cue('roar',{ t:i/40 });
+    settle(r,c);
+    const j=animate(r,c), m=j.m;
+    assert.ok(j.rz[r.jaw]<-.1);
+    const hands=r.legs.filter(l=>l.front).map(l=>{
+      const o=12*l.lower, [x,y,z]=l.sole.map((v,k)=>v-l.knee[k]);
+      const height=m[o+4]*x+m[o+5]*y+m[o+6]*z+m[o+7];
+      const belowJaw=m[12*r.jaw+7]-height;
+      assert.ok(belowJaw>.2 && belowJaw<.38);
+      return m[o]*x+m[o+1]*y+m[o+2]*z+m[o+3];
+    });
+    strokes.push(hands[0]-hands[1]);
+    for (const part of [/hindLowerL/,/hindLowerR/]) assert.ok(Math.abs(lowest(r,part))<.045);
+  }
+  assert.ok(Math.max(...strokes)>.17 && Math.min(...strokes)<-.17);
+});
