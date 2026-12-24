@@ -5,6 +5,7 @@ import { dice, land } from './core-util.ts';
 import { derive, smoothScenery } from '../src/sim/derive.ts';
 import { Culler } from '../src/render/view-batch.ts';
 import { FrameDemand } from '../src/render/view-pace.ts';
+import { frameTicks } from '../src/core/game.ts';
 import { Rig } from '../src/render/view-camera.ts';
 
 test('scenery after an isolated edit, a brush or scattered changes matches a full rebuild down to the map edges', () => {
@@ -70,4 +71,29 @@ test('a paused camera can finish following, even when a guest stands at the map 
   for (let i = 0; i < 150; i++) rig.update(1 / 60);
   assert.equal(rig.settling, false);
   assert.ok(rig.moving);
+});
+
+test('a zoo opens on the final point of a focus, including high ground and a phone screen', () => {
+  for (const [w, h] of [[390, 844], [1440, 760]]) for (const height of [0.3, 2, 4.1]) {
+    const first = new Rig(96, 96, 2), glide = new Rig(96, 96, 2);
+    first.resize(w,h); glide.resize(w,h);
+    first.openAt(28, height, 76, 32);
+    glide.place(48, 48, 22);
+    glide.focus(28, height, 76, 32);
+    for (let t = 0; t < 90; t++) glide.update(1 / 60);
+    assert.equal(first.moving, false);
+    assert.equal(glide.moving, false);
+    assert.equal(first.span, glide.span);
+    assert.deepEqual(first.camera.matrixWorld.elements, glide.camera.matrixWorld.elements);
+    assert.deepEqual(first.camera.projectionMatrix.elements, glide.camera.projectionMatrix.elements);
+  }
+});
+
+test('game time follows the clock at 5 to 120 frames per second and never races after an inactive tab', () => {
+  for (const fps of [5, 6, 12, 24, 30, 60, 120]) for (const speed of [0, 1, 3, 8] as const) {
+    assert.ok(Math.abs(fps * frameTicks(1 / fps, speed) - speed * 10) < 1e-8);
+  }
+  assert.equal(frameTicks(10 * 60, 1), 1);
+  assert.equal(frameTicks(0.43, 1), 2.5);
+  assert.equal(frameTicks(-0.01, 1), 0);
 });

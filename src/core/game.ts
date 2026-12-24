@@ -1,5 +1,12 @@
 import type { Sim, View, ScenarioDef, GameState } from './types.ts';
+import { TICKS_PER_SEC } from './types.ts';
 export type Speed = 0 | 1 | 3 | 8;
+/** Keep the zoo on time through a short rendering stall. Never ask it to
+ * catch up for an entire loading screen or a tab left in the background. */
+export function frameTicks(seconds: number, speed: Speed) {
+  const elapsed = seconds >= .5 ? .1 : Math.max(0, Math.min(.25, seconds));
+  return elapsed * TICKS_PER_SEC * speed;
+}
 export type Sfx = 'click' | 'open' | 'close' | 'place' | 'path' | 'fence' | 'plant' | 'demolish' | 'deny' | 'cash' | 'good' | 'bad' | 'birth' | 'alarm' | 'win' | 'lose' | 'unlock' | 'animal' | 'happy' | 'sad' | 'award';
 export interface AudioApi {
   start(): void;                                 // call from a user gesture

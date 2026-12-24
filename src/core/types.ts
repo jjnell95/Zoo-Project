@@ -410,7 +410,7 @@ export type Ghost =
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
 export interface View {
-  setSim(sim: Sim): void;
+  setSim(sim: Sim, opening?: { x: number; y: number; span: number }): void;
   frame(dt: number, alpha: number, paused?: boolean): void;             // dt real seconds, alpha 0..1 between last two ticks
   resize(): void;
   pick(clientX: number, clientY: number): Pick;

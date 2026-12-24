@@ -1,6 +1,7 @@
 // Wires sim, view, interface, audio and saves together and runs the clock.
 import type { LedgerKey, Sim } from './core/types.ts';
-import { TICKS_PER_MONTH, TICKS_PER_SEC } from './core/types.ts';
+import { TICKS_PER_MONTH } from './core/types.ts';
+import { frameTicks } from './core/game.ts';
 import type { Game, NewGame, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
 import { calendar } from './sim/economy.ts';
@@ -34,14 +35,15 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
    *  would leave the gate out of the picture. A phone has no room for both. A zoo taken up again opens at its gate. */
   const survey = (s: Sim) => {
     const { x, y } = s.state.entrance, v = s.scenario.view ?? { x: x + 2, y: y - 8, span: 24 }, span = v.span * Math.min(1, Math.max(0.66, innerWidth / 900));
-    const slide = innerWidth < 720 ? 0 : Math.max(0, (x - v.x + y - v.y) / 2 - span * 0.27);       // right on the screen is south-east on the map
-    view.focus(v.x + 0.5 + slide, v.y + 0.5 + slide, span);
+    const slide = s.scenario.view?.centered || innerWidth < 720 ? 0 : Math.max(0, (x - v.x + y - v.y) / 2 - span * 0.27);       // right on the screen is south-east on the map
+    return { x: v.x + 0.5 + slide, y: v.y + 0.5 + slide, span };
   };
   /** Each zoo has an autosave of its own, so starting a new one never writes over an old one. */
-  function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`) {
+  function adopt(next: Sim, slot = `auto-${Date.now().toString(36)}`, opening?: ReturnType<typeof survey>) {
     if (sim) void autosave();
-    sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE; view.setSim(next);
-    const { x, y } = next.state.entrance; view.focus(x + 0.5, y - 7, 30);
+    sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
+    const { x, y } = next.state.entrance;
+    view.setSim(next, opening ?? { x: x + 0.5, y: y - 7, span: 30 });
     next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won') { const m = calendar(next).monthsElapsed, id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
     next.on('birth', () => audio.play('birth')); next.on('escape', () => audio.play('alarm')); next.on('unlock', () => audio.play('unlock')); next.on('goal', () => audio.play('good'));
     next.on('money', e => { if (Math.abs(e.delta) >= (TILL[e.key] ?? Infinity)) audio.play('cash'); }); next.on('award', () => audio.play('award')); next.on('reaction', e => { if (e.tone) audio.play(e.tone > 0 ? 'happy' : 'sad'); });
@@ -80,7 +82,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   const game: Game = {
     sim: null, view, audio, front, speed: () => speed,
     setSpeed(s) { if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
-    start(n: NewGame) { const s = createSim(n); adopt(s); survey(s); fresh = true; game.setSpeed(1); }, quitToTitle() { shot = photo(); void autosave(true); game.setSpeed(0); },
+    start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { shot = photo(); void autosave(true); game.setSpeed(0); },
     // Zoos from the first edition were labelled with a real year.
     saves: async () => (await store.list()).map(m => ({ ...m, label: m.label.replace(/ (19\d\d)$/, (_, y) => `, Year ${Math.max(1, Number(y) - 1961)}`) })),
     async save(slot = autoSlot) { if (!sim) return { ok: false, reason: 'There is no zoo to save.' }; const m = meta(slot, slot === autoSlot), text = saveSim(sim), thumb = await photo(); return store.put({ ...m, thumb }, text); },
@@ -97,7 +99,7 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     requestAnimationFrame(frame);                            // first, so one bad frame is not the last
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
     if (sim && speed) {
-      acc += dt * TICKS_PER_SEC * speed; const budget = performance.now() + 22; // never let a slow machine spiral
+      acc += frameTicks(gap, speed); const budget = performance.now() + 22; // never let a slow machine spiral
       while (acc >= 1) { sim.step(); acc -= 1; if (performance.now() > budget) { acc = Math.min(acc, 1); break; } }
     }
     if (sim && now > due) void autosave();
