@@ -126,24 +126,31 @@ const skins = TERRAIN_IDS.map(id => {
   return 'vec4(' + [SOIL[texture], strength, drift, scale].map(x => x.toFixed(3)).join(',') + ')';
 }).join(',');
 
+// How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
+const LUSH: Partial<Record<TerrainId, number>> = { lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3 };
+const lush = TERRAIN_IDS.map(id => (LUSH[id] ?? 0).toFixed(1)).join(',');
+
 const PARS = /* glsl */`
 ${GLSL_TILES}${GLSL_WILDS}${GLSL_BANK}
 uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform vec3 uPathC[${PATH_IDS.length}]; uniform vec3 uPathE[${PATH_IDS.length}];
 uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform vec3 uField;
 varying vec3 vWorld; varying vec3 vLie; flat varying ivec2 vKind; varying float vTone; varying float vAux;
 float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
+/** Noise eased between its points, and still blurred with distance: for edges drawn where it crosses a value, which must neither kink nor glitter. */
+vec4 nzm(vec2 p){ vec2 i = floor(p), f = p - i; return textureGrad(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, dFdx(p) / 64.0, dFdy(p) / 64.0); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
 uniform highp sampler2DArray uSoil;
 ${GLSL_SURFACE}
 const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
 const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
+const float LUSH[${TERRAIN_IDS.length}] = float[${TERRAIN_IDS.length}](${lush});
 /** One look at the stack, and in patches another one, turned and larger, so that no picture is seen to repeat. */
 vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, layer)); return other < 0.01 ? s : mix(s, texture(uSoil, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.77 + 7.3, layer)), other); }
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
 vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
   if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(bank(id,.49,.5), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
-  vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.);
+  vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.); float lift = -1.;
   if (uNatural > 0.) {
     // Two orientations break up tiling. Coarse color changes survive
     // zooming out, while a close view resolves individual blades and grit.
@@ -153,7 +160,7 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     vec3 sampleB = texture(uSurface, vec3(mat2(-0.48, 0.89, -0.89, -0.48) * uv * 0.79 + 0.345, mat.x)).rgb;
     vec3 grain = mix(sampleA, sampleB, blend);
     float variation = reliefOf(grain, int(mat.x)) * (1.0 + 0.85 * blend * (1.0 - blend));
-    float highLight = max(0.13, 1.0 + variation * mat.z);
+    float highLight = max(0.13, 1.0 + variation * mat.z); lift = clamp(0.5 + variation * 0.3, 0., 1.);          // tufts, stones and litter as they stand in the picture
     s.r = mix(0.5 + (highLight - 1.0) * 0.5 / k.y, s.r, mat.w);
     s.g = mix(0.5 + variation * 0.125, s.g, mat.w);
     s.b = mix(0.5 + variation * 0.17, s.b, mat.w);
@@ -161,7 +168,7 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     tint = mix(vec3(1.0), clamp(grain / max(0.045,lum), 0.55, 1.65), 0.63);
     if (id == 3 || id == 4) s.a *= 0.35;
   }
-  high = s.b;
+  high = lift < 0. ? s.b : lift;
   float drift = smoothstep(0.24, 0.76, lo.x * 0.68 + lo.y * 0.32); vec3 a = uTerA[id], b = uTerB[id], g = mix(a, b, clamp(s.g * 0.8 + (drift - 0.45) * k.z, 0.0, 1.0)) * max(0.12, 1.0 + (s.r * 2.0 - 1.0) * k.y);
   if (id == 0) { float kept = smoothstep(0.1, 0.8, c.mown); g = mix(g, g * vec3(1.32, 1.08, 0.72), (1.0 - 0.75 * kept) * 0.7 * smoothstep(0.55, 0.78, lo.w * 0.7 + mid.x * 0.3)); g *= 0.95 + 0.12 * smoothstep(0.35, 0.65, mid.z * 0.4 + lo.y * 0.6); }
   // Savanna is not a hayfield: green comes up through the dry grass in patches, and here and there the red ground shows.
@@ -222,7 +229,9 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
 }
 /** A bank too steep for grass: beds of stone, the color of whatever lies on top. */
 vec3 crag(int id, vec3 w, vec3 n, vec4 lo){
-  vec2 q = vec2(abs(n.x) > abs(n.z) ? w.z : w.x, w.y * 1.55 + lo.x * 0.5); vec4 s = soilAt(5.0, q * 0.55, 0.0); float bed = 0.5 + 0.5 * sin(w.y * 15.0 + s.g * 3.0 + lo.y * 5.0);
+  // The beds are read along the face. Where a face turns from one side of a hill to the next, the two readings are blended, so no seam runs up the corner.
+  float up = w.y * 1.55 + lo.x * 0.5, turn = smoothstep(-0.3, 0.3, (abs(n.x) - abs(n.z)) / max(abs(n.x) + abs(n.z), 1e-3)); vec4 s = mix(soilAt(5.0, vec2(w.x, up) * 0.55, 0.0), soilAt(5.0, vec2(w.z, up) * 0.55, 0.0), turn);
+  float bed = 0.5 + 0.5 * sin(w.y * 15.0 + s.g * 3.0 + lo.y * 5.0);
   if (id == ${TERRAIN_IDS.indexOf('blue_ice')} || id == ${TERRAIN_IDS.indexOf('glacier')}) {
     vec3 cliff = mix(vec3(.047,.24,.43),vec3(.44,.83,.94),smoothstep(.25,.63,s.r*.58+lo.w*.42));
     return cliff * (.72+.26*bed+.23*s.g);
@@ -389,34 +398,52 @@ if (vKind.x == 0) {
   if (id != id2) {
     vec3 other = soil(id2, gp, n1, n2, c, h2);
     if (tankFloor) {
-      float bank = c.m + (h1-h2)*.36 + (n2.w-.5)*(id < id2 ? .52 : -.52);
+      float bank = c.m + (h1-h2)*.2 + (n2.w-.5)*(id < id2 ? .52 : -.52);
       g = mix(other, g, smoothstep(-.44,.44,bank));
     } else if (isWater(id) != isWater(id2)) { float under = smoothstep(.47, .55, c.wet); g = isWater(id) ? mix(other, g, under) : mix(g, other, under); }
     else {
       // Keep the tile centre legible for the brush. Across the boundary use
       // one signed field, so the two materials agree when their order swaps.
-      float rough = (n2.w-.5)*.46 + (n1.w-.5)*.29;
-      float cut = c.m + (h1-h2)*.62 + (id < id2 ? rough : -rough);
-      float blend = mix(smoothstep(-.67,.67,cut), smoothstep(-.19,.19,cut),.32);
-      g = mix(other,g,blend) * (1. - .22*blend*(1.-blend));
+      // The edge is a line, not a haze. It wanders in long and short bends and is nibbled at the scale of a stone or a tuft, whatever
+      // stands taller in the two pictures leans over it, and where turf meets bare ground the turf sends tongues out. Two kinds of
+      // grass still run into one another softly.
+      vec4 bend = nzm(gp*.92+11.), fine = nzm(gp*3.3+7.);
+      float both = min(LUSH[id],LUSH[id2]);
+      float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nzm(gp*9.7+3.).x-.5)*.1;
+      float creep = (LUSH[id]-LUSH[id2])*(.06 + .16*smoothstep(.3,.75,fine.z*.6+bend.y*.4));
+      float cut = c.m + clamp((h1-h2)*.16,-.06,.06) + (id < id2 ? rough : -rough) + creep;
+      float blend = mix(smoothstep(-.6,.6,cut), smoothstep(-.1,.1,cut),.74-.4*both);
+      g = mix(other,g,blend) * (1. - .2*blend*(1.-blend));
     }
   }
   // A bank is not a ring. Here the land's own cover runs down to a dark wet lip, there a bar of silt lies open, and how wide
   // either is wanders along the shore. Next to the water the silt is soaked, in a line that follows the water's edge.
   if (!tankFloor && c.wet > .02 && c.wet < .82) {
     vec4 grit = soilAt(4.,gp/1.43,0.), along = nz(gp*.43+23.);
-    int pool = isWater(id) ? id : id2;
-    float bar = smoothstep(.34,.64,along.x*.62+n2.y*.38);
-    float ragged = (n2.x-.5)*.13 + (grit.r-.5)*.17 + ((isWater(id) ? h2 : h1)-.5)*.1;
+    int pool = isWater(id) ? id : id2, land = isWater(id) ? id2 : id;
+    // Meltwater and pack ice keep their white rim all the way round, and beside snow or ice the bank is frost, not sand.
+    bool icy = pool == ${TERRAIN_IDS.indexOf('meltwater')} || pool == ${TERRAIN_IDS.indexOf('pack_ice')};
+    float cold = land == ${TERRAIN_IDS.indexOf('snow')} || land == ${TERRAIN_IDS.indexOf('glacier')} || land == ${TERRAIN_IDS.indexOf('blue_ice')} ? .7 : 0.;
+    float bar = smoothstep(.34,.64,along.x*.62+n2.y*.38); if (icy) bar = .7+.3*bar;
+    float ragged = (nzm(gp*.92+11.).x-.5)*.13 + (nzm(gp*3.3+7.).y-.5)*.13 + (nzm(gp*9.7+3.).y-.5)*.07 + (grit.r-.5)*.07 + ((isWater(id) ? h2 : h1)-.5)*.04;
     float from = mix(.4,.1,bar) - ragged;
     float beach = smoothstep(from,from+.085,c.wet);
-    float damp = smoothstep(from-.17,from+.03,c.wet)*(1.-smoothstep(.60,.82,c.wet));
+    float damp = smoothstep(from-.17,from+.03,c.wet)*(1.-smoothstep(.60,.82,c.wet))*(1.-.8*bar);
     float soaked = smoothstep(.405,.455,c.wet+(grit.g-.5)*.08+(along.w-.5)*.05);
     vec3 silt = mix(bank(pool,0.,grit.r),bank(pool,1.,grit.r),soaked*.86+.14*smoothstep(.2,.45,c.wet));
-    silt = mix(silt,vec3(.74,.82,.89)*(.62+.5*grit.r),uSnow*.62*(1.-.75*soaked));
+    // Silt is ground from what lies round the pool: greyer on scree, redder on red earth. Under turf it stays the colour of sand.
+    if (!icy && !isWater(land)) { vec3 kin = uTerB[land]; silt = mix(silt,kin*(dot(silt,vec3(.3,.6,.1))/max(dot(kin,vec3(.3,.6,.1)),.06)),.38*(1.-LUSH[land])); }
+    if (!icy) silt = mix(silt,vec3(.74,.82,.89)*(.62+.5*grit.r),max(uSnow*.62,cold)*(1.-.55*soaked));
     g = mix(g*mix(vec3(1.),vec3(.64,.69,.63),damp),silt,beach*(1.-smoothstep(.55,.82,c.wet)));
   }
-  if (steep > 0.05 && !isWater(id) && c.wet < .19) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
+  // Where the slope is too much for the cover, the rock shows. The slope is known corner by corner of the fans, so its edge is broken up by the
+  // lie of the cover itself before it is drawn: a hem cut straight from the slope follows the triangles as a row of teeth.
+  if (steep > 0.05 && !isWater(id) && c.wet < .24) {
+    vec3 rock = crag(id, vWorld, face, n1); float chip = nz(gp * 2.6).y, rag = n2.z * 0.5 + n1.w * 0.28 + chip * 0.22;
+    float hold = steep + (n1.z - 0.5) * 0.09 + (n2.y - 0.5) * 0.1 + (chip - 0.5) * 0.07 + (0.5 - h1) * 0.06;
+    float bare = max(smoothstep(0.1, 0.2, hold), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)) * (1. - smoothstep(.12, .24, c.wet));
+    g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare);
+  }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
   if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + n2.z * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
