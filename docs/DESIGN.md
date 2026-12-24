@@ -254,7 +254,7 @@ The table shows how many months the simulated players took on each map’s defau
 | Rare Babies | Advanced | 30 | 54 |
 | Shark Cove | Advanced | 14 | 34 |
 | Ice Age Zoo | Advanced | 21 | 38 |
-| Dinosaur Park | Expert | 30 | 52 |
+| Dinosaur Park | Expert | 26 | 52 |
 
 ## Buildings, fences and paths
 

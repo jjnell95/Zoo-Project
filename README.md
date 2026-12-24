@@ -117,7 +117,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
 | `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
-| `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, keepers, paths, feeding talks and the dolphin stadium. |
+| `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
 | `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
 | `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Run `npm run build` after updating a park. |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
