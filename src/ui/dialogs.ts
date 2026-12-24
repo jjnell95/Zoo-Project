@@ -40,10 +40,10 @@ export class Dialogs {
   /** Forget the speed to go back to: the zoo underneath has been replaced. */
   release() { this.held = null; }
 
-  nameAnimals(ids: readonly number[]) {
+  nameAnimals(ids: readonly number[], onClose?: () => void) {
     const animals = this.app.sim().state.animals.filter(a => ids.includes(a.id));
     if (!animals.length) { this.app.toast('These animals have left the zoo.', 'info'); return; }
-    this.show(animals.length === 1 ? 'Name animal' : 'Name animals', close => nameSheet(this.app, animals, close), { cls: 'names' });
+    this.show(animals.length === 1 ? 'Name animal' : 'Name animals', close => nameSheet(this.app, animals, close), { cls: 'names', onClose });
   }
 
   ask(q: Question): Promise<boolean> {
