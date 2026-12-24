@@ -457,6 +457,7 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def === 'bee_flight') want = n ? 76 : 23;
     else if (b.def === 'nursery') want = s.state.animals.some(a => a.born >= 0 && !isAdult(s, a)) ? 75 : n ? 47 : 31;
     else if (b.def === 'pan_mine') want = n ? 59 : 22;
+    else if (b.def === 'touch_pool') want = (n ? 57 : 38) + (g.seen.some(id => SPECIES[id].group === 'marine') ? 19 : 0);
     else if (b.def === 'sponsor') want = beneficiary(s, g) ? g.mood * 0.75 : 0;
     else if (b.def === 'splash_pad') want = d.winter ? 0 : (n ? 52 : 18) + (d.summer ? 24 : 0);
     else if (b.def === 'playground' || b.def === 'face_paint') want = n ? 54 : 0;
@@ -737,7 +738,7 @@ function donate(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, about: { exhibit: n
 /** An educator is talking within earshot. Called while the talk goes on. */
 export function hearTalk(s: Sim, g: GuestGroup, staff: string, exhibit: number, skill: number): void {
   const v = visitOf(s, g);
-  g.learning = Math.min(100, g.learning + 1.6 + 1.6 * skill);
+  g.learning = Math.min(100, g.learning + 2.6 + 2.4 * skill);
   feel(g, 0.7 + 0.5 * skill);
   g.until = Math.max(g.until, s.state.tick + 14);
   const species = draws(s).get(exhibit)?.species[0];
