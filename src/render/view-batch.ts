@@ -7,6 +7,8 @@ import { plainer } from './view-lite.ts';
 /** The part of the world worth drawing, a little larger than the picture so shadows and small pans are covered. */
 export class Culler {
   private x = 0; private y = 0; private z = 0; private rx = 1; private rz = 0; private ux = 0; private uy = 1; private uz = 0; private hw = 1e9; private hh = 1e9;
+  /** The picture itself with room for a short pan. With shadows on it is much the smaller of the two; without, they are one and the same. */
+  private nx = 0; private ny = 0; private nz = 0; private nw = 1e9; private nh = 1e9;
   version = 0;
   /** How plain a copy will do: 0 as drawn, 1 once a tile is under `plain` device pixels, 2 under half that. */
   level = 0;
@@ -22,12 +24,19 @@ export class Culler {
   /** Refit when the picture has drifted out of the padded area. `dots` is device pixels per tile. */
   update(r: Rig, dots = Infinity, shadows = true): void {
     const at = (k: number) => (this.plain / k) * (this.level >= k ? 1.1 : 1); this.level = dots < at(2) ? 2 : dots < at(1) ? 1 : 0; this.far = dots < this.plain * (this.far ? 0.71 : 0.66); this.close = dots > this.plain * (this.close ? 1.42 : 1.55);
-    const hw = r.span / 2, hh = hw / r.aspect, dx = r.x - this.x, dz = r.y - this.z, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) + Math.abs(r.up.y - this.uy) > 1e-4;
-    const u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - this.y) * this.uy;
+    const hw = r.span / 2, hh = hw / r.aspect, turned = Math.abs(r.right.x - this.rx) + Math.abs(r.right.z - this.rz) + Math.abs(r.up.y - this.uy) > 1e-4;
+    const holds = (x: number, y: number, z: number, w: number, h: number, reserve: number, pad: number) => { const dx = r.x - x, dz = r.y - z, u = dx * this.rx + dz * this.rz, v = dx * this.ux + dz * this.uz + (r.datum - y) * this.uy; return Math.abs(u) + hw < w - reserve && Math.abs(v) + hh < h - reserve && w < hw * 1.25 + pad * 1.6; };
     const reserve = shadows ? 3.2 : 0.32, pad = shadows ? 4.5 : 1.2, extra = shadows ? 0.08 : 0.025;
-    if (shadows === this.withShadows && !turned && Math.abs(u) + hw < this.hw - reserve && Math.abs(v) + hh < this.hh - reserve && this.hw < hw * 1.25 + pad * 1.6) return;
+    const wide = shadows === this.withShadows && !turned && holds(this.x, this.y, this.z, this.hw, this.hh, reserve, pad);
+    if (wide && (!shadows || holds(this.nx, this.ny, this.nz, this.nw, this.nh, 0.32, 1.2))) return;
     this.withShadows = shadows;
-    this.x = r.x; this.y = r.datum; this.z = r.y; this.rx = r.right.x; this.rz = r.right.z; this.ux = r.up.x; this.uy = r.up.y; this.uz = r.up.z; this.hw = hw + pad + hw * extra; this.hh = hh + pad + hh * extra; this.version++;
+    if (!wide) { this.x = r.x; this.y = r.datum; this.z = r.y; this.rx = r.right.x; this.rz = r.right.z; this.ux = r.up.x; this.uy = r.up.y; this.uz = r.up.z; this.hw = hw + pad + hw * extra; this.hh = hh + pad + hh * extra; }
+    this.nx = r.x; this.ny = r.datum; this.nz = r.y; this.nw = shadows ? hw + 1.2 + hw * 0.025 : this.hw; this.nh = shadows ? hh + 1.2 + hh * 0.025 : this.hh; this.version++;
+  }
+  /** In the picture, or near enough to be panned into it before the next refit. What `sees` takes in beyond this is only there to throw its shadow. */
+  shows(x: number, y: number, z: number, r: number): boolean {
+    const dx = x - this.nx, dy = y - this.ny, dz = z - this.nz;
+    return Math.abs(dx * this.rx + dz * this.rz) < this.nw + r && Math.abs(dx * this.ux + dy * this.uy + dz * this.uz) < this.nh + r;
   }
   sees(x: number, y: number, z: number, r: number): boolean {
     const dx = x - this.x, dy = y - this.y, dz = z - this.z;
@@ -52,6 +61,8 @@ export class Pool {
   private mats = new Float32Array(16 * 16); private inst = new Float32Array(4 * 16);
   private mesh: THREE.InstancedMesh | null = null; private readonly geos: (THREE.BufferGeometry | undefined)[] = []; private aInst: THREE.InstancedBufferAttribute | null = null;
   private level = 0; private fitted = true; private dirty = true; private seen = -1; private readonly c: THREE.Vector3; private readonly r: number;
+  /** Copies in the picture come first in the list and are all the main pass draws. The lamp draws `cast` of them: those, and the ones waiting off screen whose shadows may reach in. */
+  private shown = 0; private cast = 0; private readonly beyond: number[] = [];
   constructor(private parent: THREE.Object3D, private base: THREE.BufferGeometry, private o: PoolOpts) { if (!base.boundingSphere) base.computeBoundingSphere(); this.c = base.boundingSphere!.center; this.r = base.boundingSphere!.radius; }
   add(slot: Slot, m: THREE.Matrix4, r: number, g: number, b: number, state: number): void {
     const i = this.slots.length;
@@ -74,7 +85,7 @@ export class Pool {
     this.aInst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.aInst.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', this.aInst);
     const m = this.mesh = new THREE.InstancedMesh(g, this.o.material, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false;
     m.receiveShadow = this.o.receive ?? true; m.renderOrder = this.o.order ?? 0; if (this.o.depth) m.customDepthMaterial = this.o.depth;
-    m.onBeforeShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.cast ?? Infinity); m.onAfterShadow = () => m.geometry.setDrawRange(0, m.geometry.userData.seen ?? Infinity);
+    m.onBeforeShadow = () => { m.count = this.cast; m.geometry.setDrawRange(0, m.geometry.userData.cast ?? Infinity); }; m.onAfterShadow = () => { m.count = this.shown; m.geometry.setDrawRange(0, m.geometry.userData.seen ?? Infinity); };
     this.parent.add(m); this.fit(); for (const c of CELLS) plainer(this.base, c, 0, true); return m;
   }
   /** Put on the plainest copy the distance allows that has been made. */
@@ -89,14 +100,18 @@ export class Pool {
     if (!this.dirty && this.seen === cull.version) return;
     this.dirty = false; this.seen = cull.version;
     const n = this.slots.length; if (!n) { this.free(); return; }
-    const mesh = this.room(n), out = mesh.instanceMatrix.array as Float32Array, inst = this.aInst!.array as Float32Array, M = this.mats, c = this.c; let k = 0;
+    const mesh = this.room(n), out = mesh.instanceMatrix.array as Float32Array, inst = this.aInst!.array as Float32Array, M = this.mats, c = this.c, beyond = this.beyond; let k = 0, late = 0;
+    const put = (i: number) => {
+      const o = i * 16, q = k * 16; for (let j = 0; j < 16; j++) out[q + j] = M[o + j];
+      const e = i * 4, f = k * 4; inst[f] = this.inst[e]; inst[f + 1] = this.inst[e + 1]; inst[f + 2] = this.inst[e + 2]; inst[f + 3] = this.inst[e + 3]; k++;
+    };
     for (let i = 0; i < n; i++) {
       const o = i * 16, x = M[o] * c.x + M[o + 4] * c.y + M[o + 8] * c.z + M[o + 12], y = M[o + 1] * c.x + M[o + 5] * c.y + M[o + 9] * c.z + M[o + 13], z = M[o + 2] * c.x + M[o + 6] * c.y + M[o + 10] * c.z + M[o + 14];
-      if (!cull.sees(x, y, z, this.r * Math.max(Math.hypot(M[o], M[o + 1], M[o + 2]), Math.hypot(M[o + 4], M[o + 5], M[o + 6])))) continue;
-      const q = k * 16; for (let j = 0; j < 16; j++) out[q + j] = M[o + j];
-      const e = i * 4, f = k * 4; inst[f] = this.inst[e]; inst[f + 1] = this.inst[e + 1]; inst[f + 2] = this.inst[e + 2]; inst[f + 3] = this.inst[e + 3]; k++;
+      const reach = this.r * Math.max(Math.hypot(M[o], M[o + 1], M[o + 2]), Math.hypot(M[o + 4], M[o + 5], M[o + 6])); if (!cull.sees(x, y, z, reach)) continue;
+      if (cull.shows(x, y, z, reach)) put(i); else beyond[late++] = i;
     }
-    mesh.count = k; mesh.visible = k > 0;
+    this.shown = k; for (let j = 0; j < late; j++) put(beyond[j]); this.cast = k;
+    mesh.count = this.shown; mesh.visible = k > 0;
     if (!k) return;
     mesh.instanceMatrix.clearUpdateRanges(); mesh.instanceMatrix.addUpdateRange(0, k * 16); mesh.instanceMatrix.needsUpdate = true;
     this.aInst!.clearUpdateRanges(); this.aInst!.addUpdateRange(0, k * 4); this.aInst!.needsUpdate = true;
