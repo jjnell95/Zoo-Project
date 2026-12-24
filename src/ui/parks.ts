@@ -1,5 +1,7 @@
 // The tours open fresh copies of portable saves generated with the
-// regular habitat builders in tools/shores.ts, canopy.ts, lakeside.ts and atlas.ts.
+// regular habitat builders in tools/coast.ts, shores.ts, canopy.ts, lakeside.ts and atlas.ts.
+import coast from '../content/coast.zoo.txt';
+import coastPhoto from './art/coast.webp';
 import shores from '../content/shores.zoo.txt';
 import shorePhoto from './art/shores.webp';
 import canopy from '../content/canopy.zoo.txt';
@@ -23,6 +25,17 @@ export interface Park {
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Fossil Coast',
+    code: coast,
+    photo: coastPhoto,
+    animals: 68,
+    species: 29,
+    size: 120,
+    highlights: ['yutyrannus', 'archelon'],
+    description: 'Walk from a glacier to the tide pools. Find twelve new dinosaurs west of the river and twelve ancient sea creatures to the east.',
+    start: [46, 15, 19],
+  },
   {
     name: 'Wild Shores',
     code: shores,

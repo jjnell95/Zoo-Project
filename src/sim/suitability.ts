@@ -2,6 +2,7 @@
 import type { Sim, Animal, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
 import { SPECIES, TERRAIN, soilType, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
+import { growsOn, tankPlant } from '../core/roots.ts';
 import { buildStamp, grown, perSim } from './animal-memory.ts';
 import { season } from './economy.ts';
 import { spoken, withA } from './animal-names.ts';
@@ -71,6 +72,10 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  ceratosaurus: 'group', acrocanthosaurus: 'pair', yutyrannus: 'group', gallimimus: 'flock', citipati: 'flock',
+  archelon: 'group', plesiosaurus: 'group', tylosaurus: 'pair', shonisaurus: 'group',
+  basilosaurus: 'pair', livyatan: 'pair', helicoprion: 'group', xiphactinus: 'school',
+  leedsichthys: 'school', asteroceras: 'group', anomalocaris: 'group', eurypterus: 'group',
   red_river_hog: 'group', dromedary: 'herd', sable_antelope: 'herd', mountain_goat: 'herd',
   dhole: 'pack', bat_eared_fox: 'family', wolverine: 'pair', coati: 'band',
   skunk: 'family', armadillo: 'group', pangolin: 'pair', snowshoe_hare: 'group',
@@ -102,10 +107,13 @@ const HERD: Partial<Record<SpeciesId, string>> = {
 export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
 
 /* ------------------------------------------------------------------ choosing what to recommend */
-/** Nothing in the catalog grows in a polar tank, so arctic swimmers take the plants of any cold coast. */
+/** Arctic swimmers also take the plants of the cold coast. */
 export const suits = (def: PropDef, sp: SpeciesDef) => def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
 /** Can this prop stand in the exhibit at all? */
-const fits = (def: PropDef, tank: boolean) => (tank ? def.needs === 'tank' || def.needs === 'water' || (def.needs === 'any' && def.kind === 'rock') : def.needs !== 'tank' && def.needs !== 'water');
+const fits = (p: PropDef, tank: boolean, sp: SpeciesDef) => {
+  if (tank) return tankPlant(p,sp.salinity ?? 'salt');
+  return growsOn(p, null) || (!!sp.terrain.salt && growsOn(p, 'salt')) || (!!sp.terrain.fresh && growsOn(p, 'fresh'));
+};
 /** How much greenery one plant brings. Cover is what an animal can hide behind. A whole-tile tree fills the picture twice as well as that. */
 export const leafOf = (def: PropDef) => (def.kind === 'rock' || (def.relic && !def.cover) ? 0 : def.cover * def.size);
 /** Greenery per tile a species likes best. Half a plant to a tile is a jungle already. */
@@ -123,7 +131,7 @@ function wanted(s: Sim, sp: SpeciesDef, tank: boolean, rock: boolean): PropDef[]
   return l;
 }
 function shortlist(s: Sim, sp: SpeciesDef, tank: boolean, rock: boolean): PropDef[] {
-  const all = PROP_IDS.map(id => PROPS[id]).filter(p => (p.kind === 'rock') === rock && p.kind !== 'garden' && suits(p, sp) && fits(p, tank));
+  const all = PROP_IDS.map(id => PROPS[id]).filter(p => (p.kind === 'rock') === rock && p.kind !== 'garden' && suits(p, sp) && fits(p, tank, sp));
   const open = all.filter(p => s.unlocked(p)), worth = (p: PropDef) => (rock ? p.size : leafOf(p)) / p.cost;
   return (open.length ? open : all).sort((a, b) => worth(b) - worth(a) || a.cost - b.cost);
 }

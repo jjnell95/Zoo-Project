@@ -1,6 +1,7 @@
 // A directory and north-up plan of the actual zoo. It is built while the
 // clock is stopped, so renames, new residents and closures need no cache.
 import type { Ref, Sim, SpeciesId, BuildingId } from '../core/types.ts';
+import { fossilGroups, fossilWords } from '../core/prehistory.ts';
 import { animalGroups } from '../core/wildlife.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
@@ -39,7 +40,7 @@ const order = (a: Stop, b: Stop) => a.title.localeCompare(b.title, 'en') || a.re
 
 const keywords = (id: SpeciesId) => {
   const sp = SPECIES[id];
-  return [sp.latin, ...animalGroups(sp)].join(' ');
+  return [sp.latin, ...animalGroups(sp), ...fossilGroups(sp), fossilWords(sp)].join(' ');
 };
 
 export function directory(s: Sim) {

@@ -22,6 +22,8 @@
 import * as THREE from 'three';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
+import { fossilCoat } from './animals-surfaces.ts';
+import { strokePower } from '../core/strokes.ts';
 import { traceSpine } from './animals-snakes.ts';
 import { soilY, type Relief } from './view-relief.ts';
 import { drawnSize } from '../core/bodies.ts';
@@ -35,6 +37,8 @@ import { modelMaterial } from './kit.ts';
 import { BONY_FISH, LAND_REPTILES, SHARKS_RAYS, SNAKES } from '../core/wildlife.ts';
 import type { Blobs } from './view-blobs.ts';
 import type { Culler } from './view-batch.ts';
+import { BEND_FLOATS, bendPortrait, bindSkin, writeSkin } from './animals-skin.ts';
+import { Footing } from './animals-contact.ts';
 import { Splashes } from './animals-splash.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
@@ -42,17 +46,27 @@ import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
 /* ---- rigs, shared by every renderer and portrait ---- */
 interface Entry { spec: RigSpec; geometry: Map<string, THREE.BufferGeometry>; rigs: (Rig | undefined)[] }
 const entries = new Map<SpeciesId, Entry>();
-const specOf = (s: SpeciesId): RigSpec => RIGS[s] ?? (SPECIES[s]?.group === 'marine' ? PLAIN_SWIMMER : PLAIN);
+function specOf(s: SpeciesId): RigSpec {
+  const spec = RIGS[s] ?? (SPECIES[s]?.group === 'marine' ? PLAIN_SWIMMER : PLAIN);
+  const sp = SPECIES[s];
+  if (sp?.biome !== 'mesozoic' || sp.water === 'aquatic' || s === 'dimetrodon') return spec;
+  return { ...spec, plan: { ...spec.plan, inertia: Math.min(1, sp.size / 3.5) } };
+}
 /** The jointed drawing of a species for one sex, grown or young. */
 export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   let e = entries.get(s); if (!e) entries.set(s, e = { spec: specOf(s), geometry: new Map(), rigs: [] });
   const k = (male ? 1 : 0) + (young ? 2 : 0);
-  const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len; rig.geo.forEach((g, i) => {
+  const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len;
+  const fossil = rig.plan.inertia !== undefined || !!rig.plan.swimmer && SPECIES[s]?.group === 'prehistoric';
+  if (fossil) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus');
+  rig.geo.forEach((g, i) => {
+    if (rig.bindings) g.userData.flexible = true;
     g.userData.scale = scale;
     g.userData.swimmer = !!rig.plan.swimmer;
     const partName = rig.parts[i].name;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
-      s === 'cuttlefish' && partName === 'torso' ? 76 : coatOf(s, rig.plan.skin);
+      s === 'cuttlefish' && partName === 'torso' ? 76 :
+      rig.bindings ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
     const part = rig.parts[i];
     g.userData.pattern = transferFor(s, part.name, part.at);
   });
@@ -99,6 +113,7 @@ export function eyelids(c: Cue, rig: Rig): number {
 class Batch {
   mesh: THREE.InstancedMesh; n = 0;
   lids?: Uint8Array;
+  bends?: Float32Array;
   surface?: Uint8Array;
   matrix!: Float32Array; color!: Float32Array; seeds!: Float32Array;         // the live buffers, kept at hand for the inner loop
   constructor(private scene: THREE.Object3D, private geo: THREE.BufferGeometry, private mat: THREE.Material, private cap = 8) { this.mesh = this.make(); }
@@ -110,6 +125,7 @@ class Batch {
     // Keep identity outside the Three.js matrix, which also positions feet
     // and contact shadows. The herd packs it into the spare fourth column.
     this.seeds = m.userData.coatSeeds = new Float32Array(this.cap);
+    if (this.geo.userData.flexible) this.bends = m.userData.bends = new Float32Array(this.cap*BEND_FLOATS);
     if (this.geo.userData.swimmer) this.surface = m.userData.surface = new Uint8Array(this.cap);
     if (this.geo.userData.eyelids) this.lids = m.userData.lids = new Uint8Array(this.cap);
     this.scene.add(m); return m;
@@ -117,9 +133,10 @@ class Batch {
   /** Reserve the next slot. */
   slot(): number {
     if (this.n === this.cap) {
-      const old = this.mesh, m = this.matrix, c = this.color, seeds = this.seeds, lids = this.lids, surface = this.surface; this.cap *= 2; this.mesh = this.make();
+      const old = this.mesh, m = this.matrix, c = this.color, seeds = this.seeds, lids = this.lids, surface = this.surface, bends = this.bends; this.cap *= 2; this.mesh = this.make();
       this.matrix.set(m); this.color.set(c); this.seeds.set(seeds); if (lids) this.lids!.set(lids);
       if (surface) this.surface!.set(surface);
+      if (bends) this.bends!.set(bends);
       this.scene.remove(old); old.dispose();
     }
     return this.n++;
@@ -206,9 +223,9 @@ export class AnimalRenderer {
       const grown = Math.min(1, Math.max(0, this.age(sim, a) / (SPECIES[a.species]?.maturity || 1))), young = grown < 0.6;
       if (cull && !k && !drawnYet(a.species, a.sex === 'm', young)) { if (spent > PATIENCE) continue; const t = performance.now(); rigOf(a.species, a.sex === 'm', young); spent += performance.now() - t; }
       if (!k || k.a.species !== a.species) this.actors.set(a.id, k = this.join(a, grown, young));
-      else if (k.rig.variant.young !== young) { k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
+      else if (k.rig.variant.young !== young) { k.cue.footing = undefined; k.rig = rigOf(a.species, a.sex === 'm', young); k.batches = this.batchesFor(a.species, k.rig); }
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
-      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.away = true; continue; }
+      if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.away = true; continue; }
       k.away = false;
       const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
@@ -218,8 +235,12 @@ export class AnimalRenderer {
       }
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
-      const J = animate(k.rig, c);
       setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
+      if (k.rig.legs.length && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
+        c.footing ??= new Footing(k.rig.legs.length);
+        c.footing.start(w, this.relief, root, k.heading, k.scale, y);
+      } else c.footing = undefined;
+      const J = animate(k.rig, c);
       if (L.serpentine) traceSpine(J, w, root, k.floor - k.y, this.relief);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
       // Warm colours vanish first with depth. Keep the markings clear at eye level.
@@ -232,14 +253,16 @@ export class AnimalRenderer {
       const spine = L.serpentine && (k.spine ??= new Float32Array(3 * k.batches.length));
       for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
+        writeMatrix(b.matrix, n * 16, J, i);
         b.seeds[n] = c.seed;
+        if (b.bends && k.rig.bindings) writeSkin(b.bends,n,J,k.rig.bindings[i]);
         if (spine) {
           const p = n * 16 + 12;
           spine[i*3] = b.matrix[p]; spine[i*3+1] = b.matrix[p+1]; spine[i*3+2] = b.matrix[p+2];
         }
         if (b.surface) b.surface[n] = surface;
         if (b.lids) b.lids[n] = eyelids(c, k.rig);
-        writeMatrix(b.matrix, n * 16, J, i); t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
+        t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
       if (dots > 90 && k.rig.legs.length) {
         // Save the sole positions while these joint matrices still belong
@@ -339,11 +362,19 @@ export class AnimalRenderer {
       c.crossing = 1;
     } else c.crossing = c.flightTime = undefined;
     const S = r.plan.swimmer, snap = c.dt === Infinity;
+    if (S && SPECIES[a.species].group === 'prehistoric') {
+      const thrust = act === 'swim' ? strokePower(a.species, a.id, sim.state.tick - 1 + alpha) : 1;
+      c.power = snap || carried ? thrust : lerp(c.power ?? 1, thrust, 1 - Math.exp(-dt * 9));
+    }
+    if (snap || carried || dt > .24) c.footing = undefined;
     if (!held && !carried) {
-      const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
+      // A broad animal pivoting about its hips still takes small steps.
+      const arc = r.plan.inertia === undefined ? 0 : Math.abs(angDiff(old, k.heading)) * k.scale * .62 * r.legH;
+      const travel = Math.max(arc, gone);
+      const v = travel / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
       c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += (Math.max(act === 'run' || (act === 'play' && going) || act === 'show' ? 1 : 0, S || !going ? 0 : hurry(r, c.speed)) - c.run) * (1 - Math.exp(-dt * 5));
-      if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
-      else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(gone / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
+      if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) * (c.power === undefined ? 1 : .58 + .42*c.power) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
+      else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(travel / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
     if (act === 'fly' || act === 'perch') c.mv = c.run = 0;
@@ -364,8 +395,8 @@ export class AnimalRenderer {
       c.dry += ((sim.d && !sim.d.byId.exhibit(a.exhibit)?.tank ? 1 : 0) - c.dry) * ease;
       const long = r.spec.len * k.scale, high = Math.max(0, (y - TANK_DEPTH) / (0.22 * long)), out = Math.min(1, high), was = c.over; c.over = out * out * (3 - 2 * out);
       if (!snap && !held && lastAir < .89 && c.air >= .89 && c.dry < .05 && out === 0 &&
-          (a.species === 'blue_whale' || a.species === 'humpback' || a.species === 'sperm_whale')) {
-        const blowhole = long * (a.species === 'sperm_whale' ? .425 : .296);
+          (a.species === 'blue_whale' || a.species === 'humpback' || a.species === 'sperm_whale' || a.species === 'livyatan' || a.species === 'basilosaurus')) {
+        const blowhole = long * (a.species === 'sperm_whale' || a.species === 'livyatan' ? .425 : a.species === 'basilosaurus' ? .405 : .296);
         this.splashes.blow(x + Math.cos(k.heading)*blowhole, top, z + Math.sin(k.heading)*blowhole, long);
       }
       if (out > 0.02 && was < 0.02) { c.leaps++; this.splashes.burst(x, top, z, long * 0.55); } else if (out < 0.02 && was > 0.02) this.splashes.burst(x, top, z, long);
@@ -438,6 +469,7 @@ export class AnimalRenderer {
       setRoot(0, 0, 0, 0, 0, 0, scale);
       rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
         part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
+        if (rig.bindings) bendPortrait(part,J,rig.bindings[i]);
         parts.push(part.applyMatrix4(m)); } });
       this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
       if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer

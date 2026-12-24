@@ -67,6 +67,14 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1],
   cuttlefish: [0.52, 0.54, 0.23], spider_crab: [0.53, 0.49, 0.46], mahi: [0.49, 0.51, 0.09],
   wrasse: [0.49, 0.52, 0.15], moorish_idol: [0.46, 0.54, 0.12], triggerfish: [0.51, 0.5, 0.14],
+  ceratosaurus: [0.408, 0.594, 0.063], acrocanthosaurus: [0.396, 0.606, 0.061], yutyrannus: [0.414, 0.601, 0.074],
+  gallimimus: [0.421, 0.580, 0.067], deinocheirus: [0.504, 0.496, 0.092], citipati: [0.447, 0.559, 0.093],
+  apatosaurus: [0.440, 0.561, 0.071], shunosaurus: [0.435, 0.568, 0.086], borealopelta: [0.460, 0.544, 0.259],
+  pachyrhinosaurus: [0.524, 0.479, 0.128], lambeosaurus: [0.456, 0.547, 0.087], psittacosaurus: [0.482, 0.515, 0.103],
+  archelon: [0.577, 0.447, 0.323], plesiosaurus: [0.566, 0.438, 0.125], tylosaurus: [0.481, 0.521, 0.065],
+  shonisaurus: [0.506, 0.496, 0.100], basilosaurus: [0.504, 0.500, 0.047], livyatan: [0.488, 0.518, 0.116],
+  helicoprion: [0.511, 0.491, 0.095], xiphactinus: [0.481, 0.523, 0.067], leedsichthys: [0.489, 0.512, 0.121],
+  asteroceras: [0.587, 0.428, 0.139], anomalocaris: [0.514, 0.488, 0.188], eurypterus: [0.510, 0.496, 0.117],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

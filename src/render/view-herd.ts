@@ -4,6 +4,7 @@
 // when an animal comes, goes or grows up. Up close every part is drawn rounded off, with corners shared, so that a smooth animal costs the
 // machine no more corners than a faceted one did. From further off, and for shadows always, copies of its few plain facets do.
 import * as THREE from 'three';
+import { BEND_FLOATS, SKIN_VERTEX } from './animals-skin.ts';
 import { soften } from './kit.ts';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
@@ -59,11 +60,12 @@ function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
 export class Herd {
   /** Hand this to the animal renderer as its scene. Anything in it that cannot be merged is drawn as it is. */
   readonly pen = new THREE.Scene();
+  private readonly bends = { value: null as THREE.DataTexture | null };
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, {
-      key: 'herd', uniforms: { uParts: this.parts, uCoats: coatMap, ...plates }, vertexPars: PARS + PRINT_VERTEX + INDIVIDUAL,
+      key: 'herd', uniforms: { uParts: this.parts, uBends: this.bends, uCoats: coatMap, ...plates }, vertexPars: PARS + SKIN_VERTEX + PRINT_VERTEX + INDIVIDUAL,
       // The normal and the position must turn with the very same joint.
       // The columns are orthogonal but a stretched joint can have unequal axes.
       vertexNormal: `
@@ -71,9 +73,14 @@ export class Herd {
         mat3 axes = mat3(pm);
         vec3 squares = vec3(dot(axes[0],axes[0]), dot(axes[1],axes[1]), dot(axes[2],axes[2]));
         vCoatNormal = objectNormal;
+        vec3 pose = position;
+        vHair = position;
+        if (vTint.b >= 4.) {
+          vTint.b -= 4.;
+          bendSkin(pose,objectNormal);
+        }
         objectNormal = axes * (objectNormal / max(squares, vec3(1e-9)));`,
       vertexBegin: `
-        vec3 pose = position;
         float water = floor(vTint.g * .25);
         vTint.g -= water * 4.;
         vSurface = water * .025;
@@ -85,12 +92,21 @@ export class Herd {
           vTint *= 1. - .992*shut;
         }
         transformed = (pm * vec4(pose, 1.0)).xyz;
-        vHair = position; vPattern = individual(aPattern, vCoatSeed);`,
+        vPattern = individual(aPattern, vCoatSeed);`,
       fragmentPars: 'varying vec3 vTint;' + COAT_PARS + PRINT_PARS,
       color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0); vec3 printTint = vTint;' + PRINT_COLOR + COAT_COLOR,
       normal: COAT_NORMAL, light: COAT_LIGHT,
     });
-    this.depth = shadowOnly('herd', v => v.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vHair = vec3(0.0); vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'), { uParts: this.parts });
+    // Deform the low-detail silhouette at the same joints as the lit surface.
+    this.depth = shadowOnly('herd', v => v
+      .replace('#include <common>', `#include <common>\n${PARS}${SKIN_VERTEX}`)
+      .replace('#include <begin_vertex>', `
+        mat4 pm = partMatrix();
+        vec3 pose = position, unusedNormal = vec3(0.);
+        if (vTint.b >= 4.) bendSkin(pose,unusedNormal);
+        vec3 transformed = (pm * vec4(pose,1.)).xyz;`)
+      .replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'),
+      { uParts: this.parts, uBends: this.bends });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), m); this.mesh.customDepthMaterial = this.depth; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.mesh.onBeforeShadow = () => { if (this.cast) this.mesh.geometry.setDrawRange(this.main, this.cast); }; this.mesh.onAfterShadow = () => this.mesh.geometry.setDrawRange(0, this.main); scene.add(this.pen, this.mesh);
   }
@@ -119,15 +135,23 @@ export class Herd {
     if (shadows && !this.dark && this.ready(DARK)) { this.dark = true; same = false; }
     if (!same) this.build(total);
     const d = this.parts.value!.image.data as Float32Array; let p = 0;
+    const skin = this.bends.value?.image.data as Float32Array | undefined;
     for (const o of L) {
       const m = o.instanceMatrix.array, c = o.instanceColor?.array, seeds = o.userData.coatSeeds as Float32Array | undefined;
-      // Above the RGB multipliers (all < 4), pack the lid pose in red
-      // and the waterline in green. No extra texture lookup per vertex.
+      // Pack lid pose, waterline and the optional flexible skin flag
+      // above the RGB multipliers. Rigid parts skip the extra lookups.
+      const bends = o.userData.bends as Float32Array | undefined;
+      if (bends && skin) {
+        // Only occupied slots. Avoid allocating a typed array view per bone per frame.
+        const base = (p/16)*BEND_FLOATS, n = o.count*BEND_FLOATS;
+        for (let i = 0; i < n; i++) skin[base+i] = bends[i];
+      }
       const surface = o.userData.surface as Uint8Array | undefined;
       const lids = o.userData.lids as Uint8Array | undefined;
-      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = (c ? c[i * 3] : 1) + (lids ? lids[i]*4 : 0); d[p + 7] = (c ? c[i * 3 + 1] : 1) + (surface ? surface[i]*4 : 0); d[p + 11] = c ? c[i * 3 + 2] : 1; d[p + 15] = seeds?.[i] ?? 0; }
+      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = (c ? c[i * 3] : 1) + (lids ? lids[i]*4 : 0); d[p + 7] = (c ? c[i * 3 + 1] : 1) + (surface ? surface[i]*4 : 0); d[p + 11] = (c ? c[i * 3 + 2] : 1) + (bends ? 4 : 0); d[p + 15] = seeds?.[i] ?? 0; }
     }
     this.parts.value!.needsUpdate = true;
+    if (this.bends.value) this.bends.value.needsUpdate = true;
   }
   private build(total: number): void {
     this.dark = this.shadows && this.ready(DARK); const near = this.list.map(o => mouldOf(o.geometry, this.level) ?? mouldOf(o.geometry, 0)!), dark = this.dark ? this.list.map(o => mouldOf(o.geometry, DARK)!) : null, sum = (l: Mould[] | null, f: (m: Mould) => number) => (l ?? []).reduce((n, m, i) => n + f(m) * this.list[i].count, 0);
@@ -147,7 +171,15 @@ export class Herd {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPattern', new THREE.BufferAttribute(patterns, 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, this.main);
     this.mesh.geometry.dispose(); this.mesh.geometry = g;
-    const rows = Math.ceil(total / ROW); if (!this.parts.value || this.parts.value.image.height < rows) { this.parts.value?.dispose(); const h = Math.ceil(rows * 1.5) + 1, t = new THREE.DataTexture(new Float32Array(ROW * 4 * h * 4), ROW * 4, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.parts.value = t; }
+    const rows = Math.ceil(total / ROW);
+    if (this.list.some(o=>o.userData.bends)) {
+      if (!this.bends.value || this.bends.value.image.height < rows) {
+        this.bends.value?.dispose();
+        const h = Math.ceil(rows*1.5)+1;
+        this.bends.value = new THREE.DataTexture(new Float32Array(ROW*BEND_FLOATS*h), ROW*BEND_FLOATS/4, h, THREE.RGBAFormat, THREE.FloatType);
+      }
+    } else { this.bends.value?.dispose(); this.bends.value = null; }
+    if (!this.parts.value || this.parts.value.image.height < rows) { this.parts.value?.dispose(); const h = Math.ceil(rows * 1.5) + 1, t = new THREE.DataTexture(new Float32Array(ROW * 4 * h * 4), ROW * 4, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.parts.value = t; }
   }
-  dispose(): void { this.scene.remove(this.pen, this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.depth.dispose(); this.parts.value?.dispose(); }
+  dispose(): void { this.scene.remove(this.pen, this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); this.depth.dispose(); this.parts.value?.dispose(); this.bends.value?.dispose(); }
 }

@@ -16,6 +16,7 @@ npm run build
 | Start here | What you get |
 |---|---|
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Fossil Coast** | Follow 68 animals through 29 habitats from the glacier to the tide pools. Catch a beluga show or one of six guided feedings. |
 | **Zoo tours → Wild Shores** | Follow 79 animals through 36 habitats, from mountain goats and wolverines to giant cuttlefish and blue whales. Catch a dolphin show or stop at one of six guided feedings. |
 | **Zoo tours → Canopy Bird Park** | Follow 29 birds in 13 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
 | **Zoo tours → Lakeside Wildlife Park** | Explore Kingfisher Island, watch 133 animals in 53 exhibits, catch a harbor seal show or follow one of four feeding talks. |
@@ -24,7 +25,7 @@ npm run build
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The four tours cover all 228 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The five tours cover all 252 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Build your first habitat
 
@@ -36,11 +37,19 @@ The four tours cover all 228 species. Each one opens a fresh, playable copy with
 
 For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
-To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of ten starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of fifteen starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
 
-Enter a name and choose **Save** to keep up to twelve mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
+Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 136 land animals, 52 marine species and 40 prehistoric or recently extinct animals. The landscaping tools offer 32 ground materials, 14 barriers and 12 path surfaces. The 161 scenery pieces include 58 trees and perches, 34 shrubs, 18 grasses and flowering plants, 29 aquatic pieces, 14 rocks and eight garden decorations.
+Choose from 136 land animals, 52 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 14 barriers and 12 path surfaces. The 197 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 20 rocks and eight garden decorations.
+
+## Explore Fossil Coast
+
+![Ceratosaurus walking on land and Plesiosaurus swimming in a tank in Zoo Director](docs/fossil-coast.webp)
+
+Choose **Zoo tours → Fossil Coast** to see all 12 new dinosaurs and 12 prehistoric sea creatures. Follow the west bank for the dinosaurs or cross the river for the ocean tanks. Press **Shift + M**, search for **feathered tyrannosaur** and select the camera to follow Yutyrannus. Choose **Dinosaurs**, **Ancient seas** or **Fossil Coast** in the camera and use the arrows to visit one animal of each species on the route.
+
+To create your own landscape, press **T**, select a ground material and open **Mix landscape…**. Choose **Cypress swamp**, **Freshwater marsh**, **Arctic tundra**, **Tide pools** or **Glacier margin**. Drag across flat ground to paint the banks and water together. **Plant mix** loads a matching set of six plants and scenery pieces. Try extending a marsh in two strokes and watch the channels join up.
 
 ## Explore Wild Shores
 
@@ -117,13 +126,14 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
 | `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
+| `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 29 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
 | `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
 | `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Run `npm run build` after updating a park. |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
-| `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
+| `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
 
 The guide, portrait, benchmark and browser test tools are optional. To use them locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.

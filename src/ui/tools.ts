@@ -7,6 +7,8 @@ import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, 
 import { hash2 } from '../core/rng.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { scatterMix, type GardenMix } from './planting.ts';
+import type { Landscape } from '../content/wilds.ts';
+import { landscapeStroke } from './landscape-brush.ts';
 import { PaintPlan } from './paint-plan.ts';
 import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
@@ -27,7 +29,7 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -98,6 +100,7 @@ export class Tools {
       this.opts.scatter = this.opts.mix = false;
     }
     this.opts.target = undefined;
+    this.opts.landscape = undefined;
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.boxWidth = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
@@ -118,7 +121,7 @@ export class Tools {
     else this.setOpts({ rot: ((o.rot + d + 4) % 4) as Rot, rotSet: true });
     this.app.sfx('click');
   }
-  setOpts(o: Partial<ToolOpts>) { if (o.target) this.exitPaint(); this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
+  setOpts(o: Partial<ToolOpts>) { if (o.target) { this.opts.landscape = undefined; this.exitPaint(); } this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
@@ -321,6 +324,12 @@ export class Tools {
         }
         const from = s?.a.tile ?? tile!, brush = t.kind === 'sculpt' ? o.dig : o.brush, yard = brush === 'yard' ? sim.d.byId.exhibit(sim.d.exhibitAt[idx(w, from.x, from.y)]) : undefined;
         const tiles = yard ? yard.tiles : brush === 'rect' ? rectTiles(w, from, tile!) : s ? [...s.seen] : brushTiles(w, tile!, this.width(t));
+        if (t.kind === 'terrain' && o.landscape) {
+          const stroke = landscapeStroke(sim, o.landscape, tiles);
+          if (!stroke.tiles.length) return { cmds: [], ghost: null, note: 'Choose open ground' };
+          return { cmds: [stroke], ghost: PaintPlan.ghost(stroke),
+            note: o.landscape.name + ' · ' + plural(stroke.tiles.length, 'tile') };
+        }
         const cmd: Command = t.kind === 'terrain' ? { type: 'terrain', tiles, terrain: t.id } : { type: 'sculpt', tiles, op: t.op, ...(t.op === 'level' ? { level: w.heights[from.y * (w.w + 1) + from.x] } : {}) };
         return { cmds: [cmd], ghost: { kind: 'tiles', tiles, color: t.kind === 'terrain' ? TERRAIN[t.id].color : undefined }, note: yard ? `All of ${yard.name}, ${plural(tiles.length, 'tile')}` : plural(tiles.length, 'tile') };
       }

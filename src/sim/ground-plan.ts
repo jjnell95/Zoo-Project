@@ -1,3 +1,4 @@
+import { growsOn } from '../core/roots.ts';
 import type { Exhibit, Sim, SpeciesId, TerrainId, World } from '../core/types.ts';
 import { PROPS, SPECIES, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 
@@ -67,7 +68,7 @@ export function paintPatch(s: Sim, target: PaintTarget, paint: TerrainId, at: nu
   for (const i of candidates) {
     const id = soilType(TERRAIN_IDS[w.terrain[i]]), left = extra.get(id);
     if (!left || w.path[i] || (wet && (e.tank || !flat(w, i) || s.d.buildingAt[i]))) continue;
-    if (s.d.propsAt.get(i)?.some(p => (PROPS[p.def].needs ?? 'land') === (wet ? 'land' : 'water'))) continue;
+    if (!e.tank && s.d.propsAt.get(i)?.some(p => !growsOn(PROPS[p.def], TERRAIN[paint].water ?? null))) continue;
     tiles.push(i); extra.set(id, left - 1);
     if (tiles.length === need) break;
   }

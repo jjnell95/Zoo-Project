@@ -4,8 +4,10 @@
 import * as THREE from 'three';
 import type { TerrainId } from '../core/types.ts';
 import { TERRAIN_IDS } from '../content/ids.ts';
+import { soilType } from '../content/terrain.ts';
+import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, type Relief } from './view-relief.ts';
+import { ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
 
 // Frequency, maximum blade height in tiles, breadth, and flowers.
 type Grass = [frequency: number, height: number, width: number, flower?: number];
@@ -27,6 +29,11 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   mud: [0.17, 0.082, 0.0049],
   peat: [0.34, 0.105, 0.0059, 0.015],
   silt: [0.11, 0.098, 0.0035],
+  hummocks: [0.62, 0.145, 0.007, 0.009],
+  marsh: [0.89, 0.175, 0.005, 0.055],
+  tundra: [0.87, 0.066, 0.0052, 0.23],
+  lichen_rock: [0.22, 0.039, 0.0037, 0.013],
+  moraine: [0.04, 0.053, 0.0041],
 };
 const settings = TERRAIN_IDS.map((t) => stands[t]);
 const TAU = Math.PI * 2;
@@ -36,7 +43,12 @@ const GRASS = 8,
   WHITE = 32,
   YELLOW = 40,
   MAUVE = 48,
-  RED = 56;
+  RED = 56,
+  EEL = 64,
+  KELP = 72,
+  DULSE = 80,
+  AMBER = 88,
+  ROOT_SHADE = 96;
 
 /** Fan the blades away from the root. Three triangles put a bend at the
  * waist and let the tip follow the wind further than the base. */
@@ -116,6 +128,67 @@ function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number
   out.tri(x - c, b, z + c, x + c, b, z + c, x, b + c * 0.6, z - c, MODE.blade, id, 138, 133, 167, YELLOW + 2);
 }
 
+/** At tank scale, an eelgrass ribbon curves in the current. Keep its
+ * breadth above the root, only tapering over the final third of the blade. */
+function ribbon(out: Tris, id: number, x:number,y:number,z:number,h:number,w:number,a:number,lean:number,tone:number,tag:number) {
+  const dx=Math.cos(a),dz=Math.sin(a);
+  let r=w*.36,lx=x-r*dz,lz=z+r*dx,rx=x+r*dz,rz=z-r*dx,py=y,dye=38;
+  for(let i=1;i<=3;i++) {
+    const t=i/3;
+    r=w*(i===1?.94:i===2?.79:.061);
+    const bend=t*t*h, sweep=bend*(.12+.19*t);
+    const cx=x+dx*lean*bend+sweep,cz=z+dz*lean*bend-sweep*.4,cy=y+h*t*(1-.14*t*lean);
+    const left=cx-r*dz, back=cz+r*dx, right=cx+r*dz, front=cz-r*dx;
+    const bright=Math.floor(tone*(.36+t*.99));
+    out.tri(lx,py,lz,rx,py,rz,right,cy,front,MODE.blade,id,dye,dye,bright,tag+i-1,tag+i-1,tag+i);
+    out.tri(lx,py,lz,right,cy,front,left,cy,back,MODE.blade,id,dye,bright,bright,tag+i-1,tag+i,tag+i);
+    lx=left;lz=back;rx=right;rz=front;py=cy;dye=bright;
+  }
+}
+
+/** A small contact shadow ties each clump to the bottom. The shader
+ * samples the actual painted substrate beneath it. */
+function holdfast(out: Tris,id:number,x:number,y:number,z:number,r:number) {
+  const radius = Math.min(.083,.016+.58*r);
+  y+=.002;
+  for(let k=0;k<7;k++){
+    const a=k*TAU/7,b=(k+1)*TAU/7;
+    out.tri(x,y,z,x+radius*Math.cos(b),y,z+radius*Math.sin(b)*.83,
+      x+radius*Math.cos(a),y,z+radius*Math.sin(a)*.83,MODE.blade,id,128,128,128,ROOT_SHADE+2,ROOT_SHADE,ROOT_SHADE);
+  }
+}
+
+// Short ribbons of eelgrass and tufts of branching red algae. Very fine
+// shoots grow on sand, with thicker and taller colonies on the rocky shelf.
+// Leave broad glades of sand between patches, including in big tanks.
+const bottom = TERRAIN_IDS.map(t=>soilType(t)==='reef'?2:soilType(t)==='sand'?1:0);
+function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
+  const rich = bottom[id]===2;
+  if (!bottom[id]) return;
+  const cells = rich ? 6 : 5;
+  for(let i=0; i<cells*cells; i++){
+    const u=x*cells+i%cells, v=z*cells+Math.floor(i/cells);
+    const patch=hash2(u>>1,v>>1,1214);
+    if(hash2(u,v,1235) > (rich ? .53 : .29)*(.032+patch*patch*1.68)) continue;
+    const px = (u+.14+hash2(u,v,1201)*.72)/cells, pz=(v+.14+hash2(u,v,1202)*.72)/cells;
+    const a=hash2(u,v,1210)*TAU;
+    const kind = hash2(u>>1,v>>1,1232);
+    const tag = rich && kind<.35 ? (kind<.24?DULSE:AMBER) : (kind>.67?KELP:EEL);
+    const red=tag===AMBER||tag===DULSE;
+    const length = (rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
+    const wide = red?.0078:tag===EEL?.0032:.005;
+    const floor=groundY(r.world,px,pz);
+    holdfast(out,id,px,floor,pz,length);
+    const tone = 83+Math.floor(hash2(u,v,1228)*49);
+    for(let k=0;k<(red?9:6);k++){
+      const dir=a+k*2.4;
+      const len=length*(.61+.5*hash2(u,v,k+1216));
+      const lean=(red?.35:.14)+hash2(u,v,1241+k)*(red?.57:.54);
+      ribbon(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag);
+    }
+  }
+}
+
 /** All variation is keyed to world tiles, so a patch boundary can move
  * without changing any overlapping blade or disturbing the simulation. */
 export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
@@ -123,7 +196,9 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     tile = z * w.w + x,
     id = w.terrain[tile],
     stand = settings[id];
-  if (!stand || r.built[tile] || r.tank[tile] || w.path[tile]) return;
+  if (r.built[tile] || w.path[tile]) return;
+  if (r.tank[tile]===SALT_TANK) return seaBed(r,x,z,id,out);
+  if (!stand || r.tank[tile]) return;
   const [frequency, height, width, flowers] = stand;
   const d = ditches(r, x, z),
     wet = nearWater(r, x, z);
@@ -242,7 +317,18 @@ export const COVER_VERTEX = /* glsl */ `
   if (materialId == ${GREEN}) c = vec3(.101,.205,.044)*TONE;
   if (materialId == ${STRAW}) c *= vec3(1.08,.95,.74);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
-  if (materialId >= ${WHITE}) {
+  if (materialId == ${ROOT_SHADE}) {
+    transformed = position;
+    vSpray = vec2(-3.,t*show);
+  } else if (materialId >= ${EEL}) {
+    t *= 2./3.;
+    vec3 weed = materialId == ${EEL} ? vec3(.077,.244,.126) :
+      materialId == ${KELP} ? vec3(.185,.247,.058) :
+      materialId == ${DULSE} ? vec3(.395,.045,.117) : vec3(.494,.211,.049);
+    c = weed*TONE*mix(vec3(.61,.76,.78),vec3(1.18,1.04,.74),t);
+    transformed.xz = p + t*t*(vec2(.009,.004)*sway + vec2(.021,.007)*sin(p.y*1.19+uTime*.96)*uWind);
+    vSpray = vec2(-2.,t);
+  } else if (materialId >= ${WHITE}) {
     vec3 tint = materialId == ${WHITE} ? vec3(.96,.88,.63) :
       materialId == ${YELLOW} ? vec3(1.,.54,.026) :
       materialId == ${MAUVE} ? vec3(.51,.20,.79) : vec3(.97,.05,.016);
@@ -251,5 +337,5 @@ export const COVER_VERTEX = /* glsl */ `
     c *= mix(vec3(.76,.88,.63),vec3(1.11,1.,.74),t);
     vSpray = vec2(-1.,t);
   }
-  c = mix(c,vec3(.8,.86,.92),uSnow*.63);
+  if (materialId < ${EEL}) c = mix(c,vec3(.8,.86,.92),uSnow*.63);
 `;

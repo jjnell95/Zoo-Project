@@ -35,7 +35,7 @@ test('every leaf, flower and reef texture contains detail within its own cell', 
 test('tank materials distinguish soft growth and solid colonies', () => {
   for (const id of PROP_IDS) {
     const d = PROPS[id];
-    if (d.flexible) assert.equal(d.needs,'tank',id);
+    if (d.flexible) assert.ok(d.needs === 'tank' || d.needs === 'tidal',id);
     if (d.needs !== 'tank') continue;
     const shape = propShape(id,1,'summer');
     const sway = shape.attributes.aSway.array as Float32Array;

@@ -17,7 +17,7 @@ const kinds: Record<PropDef['kind'], string> = {
   rock: 'Rocks',
   garden: 'Garden',
 };
-const site = (d: PropDef) => (d.needs === 'water' ? 'Pond' : d.needs === 'tank' ? 'Tank' : d.needs === 'any' ? 'Land or water' : 'Land');
+const site = (d: PropDef) => (d.needs === 'tidal' ? 'Saltwater pond or tank' : d.needs === 'water' ? 'Pond' : d.needs === 'tank' ? 'Tank' : d.needs === 'any' ? 'Land or water' : 'Land');
 const option = (value: string, label: string) => h('option', { value }, label);
 
 export function mixEditor(app: App, first: PropId, close: () => void) {

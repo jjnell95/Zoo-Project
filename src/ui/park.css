@@ -385,6 +385,15 @@ button.soil-row .ic { color: #764521; }
 .wild-drag { display:flex; align-items:center; gap:.4rem; position:absolute; top:2.5rem; left:0; font:500 .98rem Signika,sans-serif; }
 @media(max-width:780px) { .wild-drag { top:2.2rem; font-size:.88rem; } }
 @media(max-height:510px) { .wild-drag { display:none; } }
+.wild-route {
+  position:absolute; top:5.45rem; left:1rem; display:flex; align-items:center; gap:.5rem;
+  padding:.22rem .64rem .22rem .26rem; background:#13392fe8; border:1px solid #e6c68b;
+  box-shadow:0 1px 4px #1118; border-radius:.45rem; font-size:.92rem; font-variant-numeric:tabular-nums;
+}
+.wild-route[hidden] { display:none; }
+.wild-route select { color:#352611; background-color:#f9e6b4; font:inherit; font-weight:600; height:1.95rem; border-radius:.24rem; cursor:pointer; }
+@media(max-width:780px) { .wild-route { top:4.8rem; left:.66rem; } }
+@media(max-height:510px) { .wild-route { top:3rem; font-size:.82rem; } }
 .wild-title .ic { width:1.47rem; height:1.47rem; }
 .wild-place { border-left:1px solid #ecdda17a; padding-left:.56rem; overflow:hidden; text-overflow:ellipsis; }
 .wild-place:empty { display:none; }

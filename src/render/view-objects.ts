@@ -146,6 +146,18 @@ if (isLeaf) {
   } else tone *= 1. - .32*pores + .16*smoothstep(.77,1.,fine.y);
   float shade = mix(.52,1.13,smoothstep(-.03,.19,vLocal.y));
   diffuseColor.rgb *= tone*shade;
+} else if (vGlow == 6.) {
+  // Bands of trapped air wind through clear blue ice. Frost collects
+  // across upward-facing ledges, especially on the windward side.
+  vec2 q = vec2(vLocal.x + vLocal.z * .58, vLocal.y - vLocal.x * .2);
+  vec4 cloud = nz(q*4.7);
+  vec4 grain = nz(q*vec2(21.,69.) + cloud.xy * 1.9);
+  float layer = sin(143.*q.y+cloud.x*6.+1.5*grain.z);
+  float band = smoothstep(.64,.925,layer)*smoothstep(.27,.8,cloud.y);
+  float frost = smoothstep(.34,.76,abs(vUp.y)*.75+grain.x*.36);
+  vec3 glass = mix(diffuseColor.rgb,vec3(.035,.32,.62),.31*(1.-frost)*cloud.z);
+  glass *= .71+.37*cloud.x+.16*grain.y;
+  diffuseColor.rgb = mix(glass,vec3(.86,.96,1.),clamp(.81*frost+.21*band,0.,1.));
 } else if (vGlow > 11.5 && uNatural > 0.0) {
   // Blend projections along the three axes. Rounded limbs and stones
   // have no UV seams or stretching across the tops of boulders.
@@ -211,13 +223,14 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
   const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
   if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
-  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? (d.flexible ? 1.7 : d.needs === 'tank' ? (id === 'anemone' || id === 'sea_fan' ? .8 : 0) : .65) : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? (d.flexible ? 1.7 : d.needs === 'tank' || d.needs === 'tidal' ? (id === 'anemone' || id === 'sea_fan' ? .8 : 0) : .65) : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
   // The unused light channel on plant meshes selects the material.
-  const rock = d.kind === 'rock' && !['ice_slab', 'amethyst', 'obsidian', 'geode'].includes(id);
+  const ice = ['ice_slab', 'iceberg', 'ice_arch', 'serac'].includes(id);
+  const rock = d.kind === 'rock' && !ice && !['amethyst', 'obsidian', 'geode'].includes(id);
   const trunk = d.kind === 'tree' || id === 'hollow_log';
   const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
-    d.needs === 'tank' ? (d.flexible ? 5 : 1) : 0;
-  const layer = trunk ? (/pine|spruce|redwood|larch|cypress|wollemi/.test(id) ? 15 : 12) :
+    d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
+  const layer = ice ? 6 : trunk ? (/pine|spruce|redwood|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
   scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
@@ -278,7 +291,13 @@ export interface Sightline { x: number; y: number; z: number }
  * This also covers new surface plants without listing individual names. */
 export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: number) {
   const w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(z))), t = ty*w.w + tx;
-  if (PROPS[def].needs === 'water' && WATER_ID[w.terrain[t]] && !r.tank[t]) return groundY(w, x, z) - WATER_DROP + .004;
+  if (WATER_ID[w.terrain[t]] && !r.tank[t]) {
+    const p = PROPS[def];
+    if (p.needs === 'water') return groundY(w, x, z) - WATER_DROP + .004;
+    // Holdfasts and shells sit just below the waterline in a tide pool.
+    if (p.needs === 'tidal' || def === 'cattail' || def === 'soft_rush' || def === 'sea_stars' || def === 'urchin_pool' || def === 'mussel_bed')
+      return groundY(w, x, z) - WATER_DROP - p.height * .23;
+  }
   return reliefY(r, x, z, ditches(r, tx, ty), nearWater(r, tx, ty)) - .012;
 }
 export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number, z: number, rot = 0, scale = 1) {

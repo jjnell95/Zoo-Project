@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { Sim, SpeciesId, PropId, BuildingId, BarrierId, PathId, TerrainId, StaffRole, GuestMember, View, World, GameState } from '../core/types.ts';
 import { TERRAIN_IDS, PATH_IDS, BARRIER_IDS, PROP_IDS, BUILDING_IDS, SPECIES_IDS } from '../content/ids.ts';
+import { LANDSCAPES } from '../content/wilds.ts';
 import { TERRAIN } from '../content/terrain.ts';
 import { edgeCount, hEdge } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
@@ -67,7 +68,14 @@ export class Studio {
       const sim = { state: { world, exhibits: [], climate: 'temperate' }, d: { exhibitAt: new Int32Array(n * n), buildingAt: new Int32Array(n * n) } } as unknown as Sim, root = new THREE.Group(), ground = new Ground(root, this.shade, sim, true); this.blocks.set(n, b = { sim, root, ground, water: new Water(root, this.shade, ground) });
     }
     const w = b.sim.state.world, rooms = b.sim.d.exhibitAt; w.terrain.fill(0); w.path.fill(0); w.barrier.fill(0); rooms.fill(0);
-    if (kind === 'terrain') { w.terrain.fill(TERRAIN_IDS.indexOf(id as TerrainId)); if (TERRAIN[id as TerrainId].water) w.terrain[0] = w.terrain[1] = TERRAIN_IDS.indexOf(id === 'salt' ? 'sand' : 'lawn'); }
+    if (kind === 'terrain') {
+      w.terrain.fill(TERRAIN_IDS.indexOf(id as TerrainId));
+      if (TERRAIN[id as TerrainId].water) {
+        const bank = id === 'pack_ice' ? 'blue_ice' : id === 'meltwater' ? 'moraine'
+          : LANDSCAPES.find(l => l.pond === id)?.banks[0] ?? (id === 'salt' ? 'sand' : 'lawn');
+        w.terrain[0] = w.terrain[1] = TERRAIN_IDS.indexOf(bank);
+      }
+    }
     else if (kind === 'path') { for (const i of [1, 4, 7, 5]) w.path[i] = PATH_IDS.indexOf(id as PathId) + 1; }
     else { w.terrain.fill(1, 0, 6); rooms.fill(1, 0, 6); for (let x = 0; x < 3; x++) w.barrier[hEdge(w, x, 2)] = BARRIER_IDS.indexOf('moat') + 1; const s = barrierShape('moat', false); for (let x = 0; x < 3; x++) { const m = this.put(s.body, this.mat, clear, x + 0.5)!; m.position.y = 1; m.position.z = 2; m.rotation.y = Math.PI; } }
     b.ground.readTiles(b.sim); b.ground.touch(null); b.ground.update(); b.water.buildPonds(); this.holder.add(b.root);

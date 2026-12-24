@@ -7,7 +7,8 @@ import { SNAKES } from '../src/core/wildlife.ts';
 import { soilY } from '../src/render/view-relief.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
-import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
+import { Footing } from '../src/render/animals-contact.ts';
+import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { partGeometry } from '../src/render/animals-rig.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
@@ -214,6 +215,43 @@ test('a planted foot does not slide', () => {
   animate(r, c); c.phase = 0.55; animate(r, c); const a = sole(); c.phase = 0.75; animate(r, c); const b = sole();
   const stride = (a - b) / 0.2; c.phase = 0.95; animate(r, c); assert.ok(Math.abs((b - sole()) / 0.2 - stride) < stride * 0.12, 'even speed over the ground');
 });
+test('a supporting dinosaur foot holds its mark as the body turns, then lifts clear', () => {
+  const w = zoo([]).state.world;
+  for (const s of ['tyrannosaurus', 'velociraptor', 'allosaurus'] as const) {
+    const r = rigOf(s, true, false), h = r.legH, footing = new Footing(r.legs.length);
+    const c = cue('walk', { mv: 1, speed: h, turn: .48, footing });
+    const l = r.legs.find(l => !l.front && l.side > 0)!;
+    const at = r.parts[l.foot].at, o = l.foot * 12, m = r.joints.m;
+    const sole = (i: number) => m[o+i]*(l.sole[0]-at[0]) + m[o+i+1]*(l.sole[1]-at[1]) + m[o+i+2]*(l.sole[2]-at[2]) + m[o+i+3];
+    let x = 16, z = 16, startX = x, startZ = z, lift = 0;
+    for (let k = 0; k <= 80; k++) {
+      const a = .012*k, u = Math.cos(a), v = Math.sin(a);
+      if (k) { x += .01*u*strideOf(r, 0, h); z += .01*v*strideOf(r, 0, h); }
+      footing.start(w, undefined, new Float32Array([u,0,-v,x,0,1,0,0,v,0,u,z]), a, 1, 0);
+      c.phase = (.55 + k/100) % 1; c.t += .01; settle(r, c); animate(r, c); c.dt = .01;
+      const px = x + u*sole(0) - v*sole(8), pz = z + v*sole(0) + u*sole(8);
+      if (k === 0) { startX = px; startZ = pz; }
+      if (k <= 40) assert.ok(Math.hypot(px-startX, sole(4), pz-startZ) < h*.001, s + ' slips at ' + k);
+      else lift = Math.max(lift, sole(4));
+    }
+    assert.ok(lift > h*.09, s + ' drags its toes');
+  }
+});
+
+test('each foot samples its own patch of a bank and releases a stale mark on resize', () => {
+  const w = zoo([]).state.world, feet = new Footing(2);
+  w.heights[5*(w.w+1)+6] = 1;
+  const m = new Float32Array([1,0,0,5,0,1,0,0,0,0,1,5]);
+  feet.start(w, undefined, m, 0, 1, 0);
+  feet.place(0, 0, .6, .7, 0, 2, 1);
+  assert.ok(Math.abs(feet.rise - soilY(w, 5.7, 5)) < .00001 && feet.rise > .05);
+  feet.place(1, 0, .6, -.7, 0, 2, 1);
+  assert.equal(feet.rise, 0);
+  feet.start(w, undefined, m, 0, 1.5, 0);
+  feet.place(1, .2, .6, 0, 0, 2, 1);
+  assert.equal(feet.x, 0);
+});
+
 test('whatever lies down lies on the ground', () => {
   for (const s of LAND) for (const act of ['sleep', 'sit'] as AnimalAct[]) for (const seed of [0.2, 0.8]) for (const style of [0.05, 0.5, 0.95]) { const r = rigOf(s, true, false), c = cue(act, { seed, style }); settle(r, c); animate(r, c); const y = lowest(r, /./) / r.spec.len; assert.ok(y > -0.026 && y < 0.05, `${s} ${act}: ${(y * 100).toFixed(1)}% of its length`); }
 });

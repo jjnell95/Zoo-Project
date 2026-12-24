@@ -19,6 +19,7 @@ import { clearFallen } from './ruins.ts';
 import { begin, commit, putBuilding, putProps, setByte, settle, takeBuildings, takeProps } from './sim-edit.ts';
 import { cents, cleanName, type Edit, type SimCore } from './sim-core.ts';
 import { putDown } from './trespass.ts';
+import { growsOn } from '../core/roots.ts';
 import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
 
 const SCULPT = 6;                      // dollars per vertex per level
@@ -101,7 +102,10 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
     for (const t of s.good) {
       const soil = surface(t), def = TERRAIN[soil];
       setByte(ed, w.terrain, t, terrainIndex(soil)); ed.touched.ground.add(t);
-      for (const p of c.d.propsAt.get(t) ?? []) { const needs = PROPS[p.def].needs ?? 'land'; if (needs === (def.water ? 'land' : 'water')) drowned.push(p); }
+      const plants = c.d.propsAt.get(t);
+      if (plants && !exhibitOn(c, t)?.tank) for (const p of plants) {
+        if (!growsOn(PROPS[p.def], def.water ?? null)) drowned.push(p);
+      }
     }
     takeProps(c, ed, drowned);
   } };
@@ -218,14 +222,15 @@ function drowners(c: SimCore, edges: number[], code: number): { ex: Exhibit; a: 
 
 /* ------------------------------------------------------------------ plants and rocks */
 function rooted(c: SimCore, def: typeof PROPS[keyof typeof PROPS], t: number): string | null {
-  const w = c.state.world, b = wallsOn(c, t), wet = waterAt(w, t) !== null, tank = exhibitOn(c, t)?.tank ?? false, kind = def.needs ?? 'land';
+  const w = c.state.world, b = wallsOn(c, t), e = exhibitOn(c, t), kind = def.needs ?? 'land';
   if (!mine(c, t)) return OUTSIDE;
   if (b) return `${The(b)} is in the way.`;
   if (w.path[t]) return 'Nothing grows on a path.';
-  if (kind === 'tank') return tank ? null : `${def.name} only lives in a tank.`;
-  if (kind === 'land') return tank || wet ? `${def.name} needs dry land.` : null;
-  if (kind === 'water') return wet && !tank ? null : `${def.name} needs a pond.`;
-  return null;
+  if (growsOn(def, e?.tank ? e.salinity : waterAt(w, t), !!e?.tank)) return null;
+  if (kind === 'tank') return `${def.name} only lives in a tank.`;
+  if (kind === 'tidal') return `${def.name} needs a saltwater pond or tank.`;
+  if (kind === 'water') return `${def.name} needs a pond.`;
+  return `${def.name} needs dry land.`;
 }
 function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
   const w = c.state.world, plots = new Map<number, number>(), bad = new Set<number>(), found: Omit<Prop, 'id'>[] = [], shed = new Shed(c);

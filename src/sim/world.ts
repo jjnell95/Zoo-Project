@@ -15,7 +15,7 @@ const WATER = TERRAIN_IDS.map(t => TERRAIN[t].water ?? null);
 export const waterAt = (w: World, tile: number): 'fresh' | 'salt' | null => WATER[w.terrain[tile]] ?? null;
 
 /** Smooth value noise in [0,1). */
-function noise(x: number, y: number, seed: number): number {
+export function noise(x: number, y: number, seed: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
   const a = hash2(ix, iy, seed), b = hash2(ix + 1, iy, seed), c = hash2(ix, iy + 1, seed), d = hash2(ix + 1, iy + 1, seed);

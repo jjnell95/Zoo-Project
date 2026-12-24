@@ -13,8 +13,9 @@ export class PaintPlan {
 
   private put(into: Map<number, TerrainId>, sim: Sim, cmd: Paint) {
     const before: Change[] = [], world = sim.state.world;
-    for (const tile of cmd.tiles) {
-      const old = into.get(tile), next = TERRAIN_IDS[world.terrain[tile]] === cmd.terrain ? undefined : cmd.terrain;
+    for (const [i,tile] of cmd.tiles.entries()) {
+      const soil = cmd.soils?.[i] ?? cmd.terrain;
+      const old = into.get(tile), next = TERRAIN_IDS[world.terrain[tile]] === soil ? undefined : soil;
       if (next === old) continue;
       before.push([tile, old]);
       if (next) into.set(tile, next); else into.delete(tile);
@@ -33,7 +34,7 @@ export class PaintPlan {
   undo() {
     const last = this.strokes.pop();
     if (!last) return this.clear();
-    for (const [tile, old] of last) {
+    for (const [tile, old] of last.reverse()) {
       if (old) this.colors.set(tile, old); else this.colors.delete(tile);
     }
   }

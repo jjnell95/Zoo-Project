@@ -81,6 +81,11 @@ const TURN: Partial<Record<string, Turn>> = {
   scree: { spring: ['#BAC0A8', 0.25], winter: ['#C2C6CC', 0.3] },
   fresh: { spring: ['#5CCFC6', 0.3], autumn: ['#5FBBC0', 0.3], winter: ['#8CC9DA', 0.4] },
   salt: { winter: ['#55A6C8', 0.3] },
+  swamp: { spring: ['#70BF79', .26], autumn: ['#945A29', .31], winter: ['#598385', .44] },
+  hummocks: { spring: ['#8BBD51', .47], autumn: ['#955626', .52], winter: ['#A08954', .49] },
+  marsh: { spring: ['#95BE56', .5], autumn: ['#D88E37', .53], winter: ['#C27749', .45] },
+  reed_channel: { autumn: ['#B28C52', .3], winter: ['#8AA8B9', .4] },
+  tundra: { spring: ['#83B262', .58], autumn: ['#BB402A', .61], winter: ['#CEBDAB', .48] },
 };
 /** The haze that the land fades into, far beyond the fence. */
 const FIELD: Record<Season, string> = { winter: '#DDEAF3', spring: '#C4E4B4', summer: '#B5DCAE', autumn: '#DDD9A8' };

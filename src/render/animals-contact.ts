@@ -1,0 +1,77 @@
+// A track belongs to an individual, never to the skeleton its herd shares.
+// Store each touchdown in world space. As the hip goes round a corner the
+// ground moves under the rig, but stays still under the supporting foot.
+import type { World } from '../core/types.ts';
+import { angDiff, clamp } from '../core/grid.ts';
+import { soilY, type Relief } from './view-relief.ts';
+
+export class Footing {
+  readonly yaw: Float32Array;
+  readonly planted: Float32Array;
+  private readonly marks: Float64Array;
+  private root!: Float32Array;
+  private world!: World;
+  private relief?: Relief;
+  private heading = 0;
+  private det = 1;
+  private size = 0;
+  private floor = 0;
+  x = 0;
+  z = 0;
+  rise = 0;
+
+  constructor(count: number) {
+    this.yaw = new Float32Array(count);
+    this.planted = new Float32Array(count);
+    this.marks = new Float64Array(count * 4).fill(NaN);
+  }
+
+  // The renderer reuses the same root matrix for every animal. Only read
+  // that matrix during this call to animate, before drawing the next actor.
+  start(world: World, relief: Relief | undefined, m: Float32Array, heading: number, scale: number, floor: number): void {
+    if (Math.abs(scale - this.size) > this.size * 0.1 || this.world !== world) this.marks.fill(NaN);
+    this.heading = heading;
+    this.size = scale;
+    this.floor = floor;
+    this.root = m;
+    this.world = world;
+    this.relief = relief;
+    this.det = 1 / (m[0] * m[10] - m[2] * m[8]);
+  }
+
+  place(i: number, phase: number, duty: number, x: number, z: number, h: number, weight: number): void {
+    const m = this.root,
+      a = this.marks,
+      o = 4 * i;
+    const px = m[0] * x + m[2] * z + m[3],
+      pz = m[8] * x + m[10] * z + m[11];
+    this.yaw[i] = this.planted[i] = 0;
+    if (weight <= 0.01) a[o] = NaN;
+    else if (phase < duty && (!Number.isFinite(a[o]) || phase < a[o + 3] - 0.5)) {
+      a[o] = px;
+      a[o + 1] = pz;
+      a[o + 2] = this.heading;
+    }
+    a[o + 3] = phase;
+    if (Number.isFinite(a[o])) {
+      // Unwind around the toe on lift-off, releasing the last of the
+      // lateral correction early in the recovery swing. Limit reach when
+      // the path doubles back, or a fast clock skips a whole footfall.
+      const u = clamp((phase - duty) / (0.44 * (1 - duty)), 0, 1);
+      const grip = weight * (1 - u * u * (3 - 2 * u));
+      const dx = a[o] - px,
+        dz = a[o + 1] - pz;
+      x += grip * clamp((m[10] * dx - m[2] * dz) * this.det, -0.24 * h, 0.24 * h);
+      z += grip * clamp((m[0] * dz - m[8] * dx) * this.det, -0.2 * h, 0.2 * h);
+      this.planted[i] = grip;
+      this.yaw[i] = clamp(angDiff(a[o + 2], this.heading), -0.48, 0.48);
+      if (u >= 1) a[o] = NaN;
+    }
+    // Height relative to the root's tilted plane, including the triangular
+    // ground mesh at a bank. A deep pond mustn't pull a knee inside out.
+    const y = soilY(this.world, m[0] * x + m[2] * z + m[3], m[8] * x + m[10] * z + m[11], this.relief);
+    this.x = x;
+    this.z = z;
+    this.rise = clamp((y - this.floor - m[4] * x - m[6] * z) / m[5], -0.23 * h, 0.25 * h);
+  }
+}

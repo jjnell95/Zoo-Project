@@ -3,13 +3,18 @@
 import type { PropId, Sim } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { PROP_IDS, PROPS } from '../content/index.ts';
+import { growsOn, type Water } from '../core/roots.ts';
+import { LANDSCAPES, type Landscape } from '../content/wilds.ts';
 import { waterAt } from '../sim/world.ts';
 
 export const PALETTE_SIZE = 6,
-  SHELF_SIZE = 12;
+  SHELF_SIZE = 16;
 export type Density = 'light' | 'natural' | 'lush';
 export type GardenMix = { name: string; ids: PropId[]; density: Density; width: 3 | 5 | 7 };
 export const DENSITIES = { light: 0.16, natural: 0.34, lush: 0.64 } as const;
+export const landscapeMix = ({name, mix, density}: Landscape): GardenMix => ({
+  name, ids: [...mix], density, width: density === 'light' ? 7 : 5,
+});
 export const GARDENS: GardenMix[] = [
   { name: 'Oak woodland', ids: ['oak', 'maple', 'birch', 'cinnamon_fern', 'wild_rose', 'hollow_log'], density: 'natural', width: 5 },
   { name: 'Sunlit meadow', ids: ['bluestem', 'lupine', 'poppy', 'coneflower', 'sunflower', 'feather_grass'], density: 'lush', width: 5 },
@@ -31,6 +36,7 @@ export const GARDENS: GardenMix[] = [
   },
   { name: 'Macaw grove', ids: ['kapok', 'mango', 'banyan', 'bromeliad', 'heliconia', 'philodendron'], density: 'light', width: 7 },
   { name: 'Kelp garden', ids: ['kelp', 'ribbon_kelp', 'sea_lettuce', 'seagrass', 'dulse'], density: 'lush', width: 5 },
+  ...LANDSCAPES.map(landscapeMix),
 ];
 const STORAGE = 'zd-planting-v1';
 const catalog = new Set<unknown>(PROP_IDS);
@@ -84,19 +90,17 @@ export function scatterMix(sim: Sim, tiles: Iterable<number>, mix: GardenMix, sa
     d = sim.d;
   const allowed = mix.ids.filter((id) => catalog.has(id) && sim.unlocked(PROPS[id]));
   if (!allowed.length) return [];
-  const groups = ['land', 'water', 'tank'].map((type) =>
-    allowed.filter((id) => {
-      const needs = PROPS[id].needs ?? 'land';
-      return needs === 'any' || needs === type;
-    }),
-  );
+  const sites: Water[] = [null, 'fresh', 'salt', 'fresh', 'salt'];
+  const groups = sites.map((water, index) => allowed.filter(id => growsOn(PROPS[id], water, index >= 3)));
   const small = groups.map((group) => group.filter((id) => PROPS[id].size === 1));
   const items: PlantSite[] = [];
   for (const tile of tiles) {
     const x = tile % world.w,
       y = Math.floor(tile / world.w);
     if (hash2(x, y, salt) > DENSITIES[mix.density]) continue;
-    const site = d.byId.exhibit(d.exhibitAt[tile])?.tank ? 2 : waterAt(world, tile) ? 1 : 0;
+    const e = d.byId.exhibit(d.exhibitAt[tile]);
+    const water = e?.tank ? e.salinity : waterAt(world, tile);
+    const site = (e?.tank ? 2 : 0) + (water === 'salt' ? 2 : water === 'fresh' ? 1 : 0);
     const list = d.propsAt.get(tile)?.length && small[site].length ? small[site] : groups[site];
     // A brush entirely over unsuitable ground should still explain why.
     // Let the same command that validates a single plant supply the reason.

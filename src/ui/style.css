@@ -631,6 +631,11 @@ button.msg:hover { background: #FFE9A6; }
 .fossil b { font-size: .8125rem; min-height: 2.3em; display: grid; place-items: center; }
 .fossil .gauge { width: 100%; height: .625rem; }
 .fossil:hover { border-color: var(--red); }
+.dig-search { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.dig-search input { flex: 1 1 13rem; min-width: 0; }
+.dig-search span, .dig-note { color: var(--soft); font-size: .875rem; }
+.dig-note { margin-top: .25rem; }
+.fossil b { overflow-wrap: anywhere; }
 .digs { display: grid; gap: .5rem; }
 .dig { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .5rem .75rem; border-radius: .625rem; border: 1.5px solid #D9BB80; background: #FFFDF5; }
 .dig .chips { margin-top: .375rem; }
@@ -912,3 +917,11 @@ button.stamp:hover > span { border-color: #a04a11; background: #ffdd72; }
 .photo-edit .field { flex: 1; min-width: 0; }
 .photo-edit .field input { width: 100%; min-width: 0; }
 .photo-edit .tick { flex: none; min-height: 2.375rem; }
+
+.land-picker { display: flex; flex: 1 1 100%; gap: .375rem; }
+.land-picker select {
+  flex: 1; min-width: 0; font: inherit; font-weight: 600; color: var(--deep);
+  background: #fff9de; border: 1px solid #a68245; border-radius: .375rem; padding: .19rem .375rem;
+}
+.land-mosaic { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); height: 100%; }
+.land-mosaic .portrait { min-width: 0; min-height: 0; }

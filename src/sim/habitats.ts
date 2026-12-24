@@ -7,6 +7,7 @@ import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROP_IDS, PROPS, SPECIE
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { inRange } from './exhibits.ts';
+import { growsOn, tankPlant } from '../core/roots.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
 import { hash2 } from '../core/rng.ts';
 import { idealLeaf, leafOf, likedToys, shelterUnits, suits } from './suitability.ts';
@@ -132,7 +133,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
   if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
   const local = PROP_IDS.map(id => PROPS[id]).filter(p => s.unlocked(p) && p.kind !== 'garden' && suits(p, sp) &&
-    (tank ? p.needs === 'tank' || p.needs === 'any' : p.needs !== 'water' && p.needs !== 'tank'));
+    (tank ? tankPlant(p,sp.salinity ?? 'salt') : growsOn(p,null)));
   function plant(rocks: boolean, goal: number) {
     const options = local.filter(p => rocks ? p.kind === 'rock' : !!leafOf(p));
     const amount = (p: typeof options[number]) => rocks ? p.size : leafOf(p);
