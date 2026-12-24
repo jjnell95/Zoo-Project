@@ -12,9 +12,12 @@ import { DINOS } from './animals-dinos.ts';
 import { FOSSILS } from './animals-fossils.ts';
 import { OCEANS } from './animals-oceans.ts';
 import { WILDLIFE } from './animals-wildlife.ts';
+import { PLAINS } from './animals-plains.ts';
+import { RIVER } from './animals-river.ts';
+import { AVIARY } from './animals-aviary.ts';
 import { ICE_AGE } from './animals-iceage.ts';
 
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

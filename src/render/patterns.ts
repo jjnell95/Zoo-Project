@@ -13,6 +13,9 @@ export const PATTERNS = {
   snow_leopard:    [-.61, 0, .76, .92],
   clouded_leopard: [-.55, 0, .68, .73],
   okapi:           [-.87, 0, 1.08, 2.07],
+  serval:          [-.5,0,.635,.931],
+  ocelot:          [-.565,0,.69,.67],
+  grevy:           [-.92, 0, 1.12, 2.06],
 } as const satisfies Partial<Record<SpeciesId, [number, number, number, number]>>;
 export const PATTERN_SIDE = 640;
 export const PATTERN_COLS = 3;

@@ -26,7 +26,7 @@ export function transferFor(id: SpeciesId, name: string, at: number[]): Transfer
   if (!(id in PATTERNS) || (id === 'giraffe' && name.includes('Lower')) || !/^(torso|neck|frontUpper|hindUpper|frontLower|hindLower)/.test(name)) return;
   const i = ids.indexOf(id), [x,y,end,high] = PATTERNS[id as keyof typeof PATTERNS];
   const dx = 1 / (end-x) / PATTERN_COLS, dy = 1 / (high-y) / rows;
-  const depth = name === 'torso' ? ({giraffe:.34, jaguar:.16, leopard:.155, snow_leopard:.147, clouded_leopard:.095, cheetah:.104} as Partial<Record<SpeciesId, number>>)[id] ?? 0 : 0;
+  const depth = name === 'torso' ? ({giraffe:.34, jaguar:.16, leopard:.155, snow_leopard:.147, clouded_leopard:.095, cheetah:.104, ocelot:.11, serval:.08} as Partial<Record<SpeciesId, number>>)[id] ?? 0 : 0;
   return [(i % PATTERN_COLS) / PATTERN_COLS + (at[0]-x)*dx, Math.floor(i/PATTERN_COLS) / rows + (at[1]-y)*dy, dx, dy, depth, id === 'giraffe' && name.startsWith('neck'), i];
 }
 

@@ -36,6 +36,15 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   zebra_shark: [0.42, 0.59, 0.08], pacific_dolphin: [0.46, 0.55, 0.1], leatherback: [0.52, 0.46, 0.25], bluefin: [0.45, 0.55, 0.09],
   harbor_seal: [0.49, 0.54, 0.13], bluespot: [0.28, 0.73, 0.14], allosaurus: [0.42, 0.58, 0.07], iguanodon: [0.45, 0.56, 0.09],
   protoceratops: [0.48, 0.52, 0.15], dimetrodon: [0.39, 0.62, 0.11], therizinosaurus: [0.42, 0.55, 0.12], ichthyosaurus: [0.51, 0.49, 0.08],
+  // Lakeside animals
+  black_rhino: [0.63, 0.44, 0.17], grevy: [0.57, 0.39, 0.14], wild_horse: [0.57, 0.44, 0.14], caribou: [0.57, 0.42, 0.16],
+  musk_ox: [0.58, 0.46, 0.2], yak: [0.58, 0.54, 0.2], markhor: [0.57, 0.42, 0.14], impala: [0.57, 0.43, 0.12],
+  saiga: [0.63, 0.42, 0.13], pygmy_hippo: [0.58, 0.44, 0.16], caracal: [0.65, 0.54, 0.1], serval: [0.6, 0.55, 0.08],
+  ocelot: [0.61, 0.81, 0.1], arctic_fox: [0.48, 0.71, 0.12], maned_wolf: [0.6, 0.48, 0.1], spectacled_bear: [0.6, 0.47, 0.17],
+  wallaby: [0.32, 0.71, 0.14], wombat: [0.62, 0.49, 0.24], beaver: [0.5, 0.71, 0.19], river_otter: [0.41, 0.62, 0.08],
+  red_ruffed: [0.42, 0.61, 0.12], patas: [0.31, 0.73, 0.09], shoebill: [0.56, 0.45, 0.13], scarlet_ibis: [0.62, 0.48, 0.1],
+  secretary_bird: [0.28, 0.57, 0.08], puffin: [0.68, 0.57, 0.24], macaw: [0.41, 0.66, 0.15], alligator: [0.44, 0.56, 0.09],
+  gharial: [0.52, 0.48, 0.08], marine_iguana: [0.33, 0.68, 0.09],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

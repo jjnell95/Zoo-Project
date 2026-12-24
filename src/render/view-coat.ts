@@ -47,11 +47,14 @@ vec3 fibre(vec3 p, vec3 n) {
 `;
 export const COAT_COLOR = /* glsl */`
 float fur = step(.9,coat), leather = step(.58,coat) - fur, scale = step(.41,coat) - leather - fur;
-float wet = 1. - step(.41,coat);
-vec3 at = vHair * (.53 + leather * .16 + fur * .21);
-vec3 grain = fibre(at,vCoatNormal) - .5;
+float smoothHide = leather * (1. - step(.63,coat));
+float wet = 1. - step(.41,coat) + smoothHide * .48;
+vec3 at = vHair * (.53 + leather * .29 + fur * .21 + smoothHide * .83 + scale * (.22 + .98 * (1. - step(.46,coat))));
+// Long guard hairs on the winter coats run down from the spine.
+float longHair = fur * (1. - step(.95,coat));
+vec3 grain = fibre(mix(at,at.yxz*vec3(.47,1.13,1.13),longHair),mix(vCoatNormal,vCoatNormal.yxz,longHair)) - .5;
 vec3 up = normalize(vCoatNormal);
-float coatHeight = dot(grain,vec3(fur * 1.25,leather * 1.5,scale * 1.6 + wet * .20));
+float coatHeight = dot(grain,vec3(fur * (1.25 + .82 * longHair),leather * (1.24 - .94 * smoothHide),scale * 1.29 + wet * .20));
 if (coat > .701 && coat < .8) {
   float arch = at.y + at.x * .2 + at.z * at.z * 1.9 + grain.y*.006;
   float ridge = smoothstep(.47,.965,sin(arch * 126.));

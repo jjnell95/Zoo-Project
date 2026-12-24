@@ -59,6 +59,9 @@ const PATIENCE = 14;
 /** What the herd's shader makes of a skin (view-herd.ts). */
 const COAT = { hair: 255, hide: 168, scales: 122, wet: 84 } as const;
 function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
+  if (s === 'marine_iguana') return 111;
+  if (s === 'musk_ox' || s === 'yak' || s === 'mammoth') return 235;
+  if (s === 'hippo' || s === 'pygmy_hippo') return 154;
   if (skin === 'hide' && (SPECIES[s].group === 'prehistoric' || ['crocodile','komodo_dragon','giant_tortoise','alligator','gharial','marine_iguana'].includes(s))) return COAT.scales;
   return COAT[skin];
 }
@@ -207,16 +210,17 @@ export class AnimalRenderer {
     for (const k of this.actors.values()) {
       const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const here = groundLight(w, k.x, k.z), alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
+      const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
       if (k.feet && this.dots > 90) {
         let next = 0;
         for (const leg of k.rig.legs) {
           const x = k.feet[next++], y = k.feet[next++], z = k.feet[next++], floor = groundY(w,x,z);
           const r = Math.max(.029,(leg.toe + leg.heel)*k.scale*.99);
           const contact = Math.min(1, 1 - (y - floor)/(r * 1.24));
-          if (contact > .04) out.add(x, floor, z, k.heading, r*1.31, r, .63*contact, k.slope, k.bank);
+          if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.33:.51)*contact, k.slope, k.bank);
         }
       }
-      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
+      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / TANK_DEPTH)), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */

@@ -56,6 +56,32 @@ function draw({frames, size, cols}) {
     for (let [x,y] of [...path[0],...path[1].reverse()]) c.lineTo(x,y);
     c.closePath(); c.fillStyle = ink; c.fill();
   }
+  // Grevy's zebra has a clear white belly, thin upright bars through
+  // the ribs, bands that sweep around the hindquarters and a striped mane.
+  function grevy() {
+    const k = '#211A19';
+    base('#ceb598','#fffbee','#ece0cc',.21,1.51);
+    wash(.05,.76,.57,.26,'#fffef9');
+    for (let j=0;j<18;j++) {
+      const x=-.382+j*.051;
+      const drift=.048*Math.sin(j*.28);
+      stroke([[x,1.5,.033],[x+.009,1.205,.033],[x+drift*.4,1.061,.028],
+        [x+drift,.93,.025],[x+drift-.016,.834+.101*Math.cos(j*.58),.002]],k);
+    }
+    for(let j=0;j<14;j++) {
+      const v=j*.047;
+      stroke([[-.883,.733+v,.04],[-.684,.724+v,.029],[-.538,.682+v,.019],[-.388,.72+v+.009*j,.024],[-.32,.766+v*1.26,0]],k);
+      const x=.198+j*.045, y=1.37+j*.047;
+      stroke([[x-.018,y+.148,.032],[x+.093,y+.052,.039],[x+.218,y-.058,.032],[x+.288,y-.199,.029],[x+.347,y-.362,.007]],k);
+    }
+    for(const [cx,sign] of [[-.486,-1],[.45,1]]) {
+      for (let i=0;i<16;i++) {
+        const y=.129+i*.048, a=sign*.021*Math.sin(i*.5);
+        stroke([[cx-.212,y-.025,.018],[cx-.129,y+a,.025],[cx,y,.028],[cx+.103,y-.016,.024],[cx+.207,y-.057,.003]],k);
+      }
+    }
+  }
+
   function zebra() {
     const k = '#251e1d', ash = '#a28870';
     base('#dbbfa2','#fbf7e9','#d9cdb9',.24,1.56);
@@ -169,6 +195,40 @@ function draw({frames, size, cols}) {
     }
   }
 
+  function smallCat(serval) {
+    const ink='#211A18',h=serval?.654:.444,coats=serval?'#E4AB4D':'#CF9554';
+    base('#FFF7DF',coats,serval?'#BB782A':'#AC6935',h-.264,h+.061);
+    for(const x of [-.36,.308]) wash(x,h-.352,.211,.213,'#E3A9589A');
+    for (let i=0; i<12; i++) for (let j=0;j<8;j++) {
+      const x=-.495+i*.091+near(.043),y=(j+.41)*.084+near(.022);
+      if(y>h-.245)continue;
+      ellipse(x,y,.011+rand()*.017,.008+rand()*.013,near(1),ink);
+    }
+    for(let j=0;j<5;j++) {
+      const d=serval?.067:.135;
+      for (let i=0; i<.91/d+.25;i++) {
+        const x=-.46+(i+(j%2)*.48)*d+near(d*.48);
+        const y=h-.232+.063*j+near(.046)+.026*Math.sin(4*x+j*.53);
+        if (serval) {
+          const r=.013+rand()*.012, a=near(1.3);
+          ellipse(x,y,r,r*(.92+rand()*.39),a,ink);
+          if(rand()>.37) ellipse(x+r*.54,y+r*.39,r*.47,r*.94,a,ink);
+        } else {
+          const w=.033+rand()*.043;
+          const line=[[x-w,y-.018,.012],[x-w*.5,y+.003,.051],[x,y,.042],[x+w*.48,y+.013,.049],[x+w,y+.019,.006]];
+          c.save(); c.translate(x,y); c.rotate(near(.72)); c.scale(1,.71+.52*rand()); c.translate(-x,-y);
+          stroke(line,ink,.009);
+          stroke(line.map(([x,y,r])=>[x+near(.005),y+near(.006),r*rand()*.87]),'#A76339',.006);
+          c.restore();
+        }
+      }
+    }
+    for (let i=0;i<4;i++) {
+      const x=.17+.071*i;
+      stroke([[x,h+.02,.007],[x+.09,h-.01,.033],[x+.2,h+.056,.021],[x+.294,h+.14,.018]],ink);
+    }
+  }
+
   function rosettes(name) {
     const snow = name==='snow_leopard', cheetah=name==='cheetah', jag=name==='jaguar', cloud=name==='clouded_leopard';
     const h=snow?.64:cheetah?.82:jag?.75:cloud?.465:.7;
@@ -214,12 +274,14 @@ function draw({frames, size, cols}) {
     c.beginPath(); c.rect(0,0,size,size); c.clip();
     c.scale(size/(x1-x0),size/(y1-y0)); c.translate(-x0,-y0);
     if (name==='zebra') zebra();
+    else if(name==='grevy') grevy();
     else if (name==='tiger') tiger();
     else if (name==='giraffe') giraffe();
     else if (name==='okapi') okapi();
+    else if(name==='serval'||name==='ocelot') smallCat(name==='serval');
     else rosettes(name);
     // Taper into the existing foot colour below each ankle.
-    const ankle=name==='giraffe'?.66:name==='zebra'?.135:name==='okapi'?.46:.09;
+    const ankle=(name==='serval'||name==='ocelot')?.057:name==='giraffe'?.66:(name==='zebra'||name==='grevy')?.135:name==='okapi'?.46:.09;
     const fade=c.createLinearGradient(0,ankle*.7,0,ankle*1.42);
     fade.addColorStop(0,'#000'); fade.addColorStop(1,'#0000');
     c.globalCompositeOperation='destination-out'; c.fillStyle=fade;

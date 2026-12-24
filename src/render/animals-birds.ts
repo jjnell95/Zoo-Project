@@ -4,14 +4,24 @@ import type { Plan, RigSpec } from './animals-motion.ts';
 import { bands, shade, type Paint, type RigBuilder, type Shape, type V2, type V3 } from './animals-rig.ts';
 
 const INK = '#2A2226';
-export interface BirdLeg { hip: V3; ankle: V2; sole: V2; thigh: number; shin: number; bone: number; toe: number; up: Paint; low: string; feather?: number; tag?: string }
+export interface BirdLeg { hip: V3; ankle: V2; sole: V2; thigh: number; shin: number; bone: number; toe: number; claws?: boolean; up: Paint; low: string; feather?: number; tag?: string }
 /** Thigh hidden in plumage, bare shin, ankle, long foot bone and splayed toes. */
 export function birdLeg(b: RigBuilder, o: BirdLeg): void {
   const [hx, hy, z] = o.hip, [ax, ay] = o.ankle, [sx] = o.sole, f = o.feather ?? 0.5, t = o.toe, r = o.bone;
   b.leg('hind', {
     hip: o.hip, knee: [ax, ay, z], sole: [sx, 0, z], bend: 1, tag: o.tag,
     upper: s => s.limb([[hx, hy, o.thigh, o.thigh * 0.7], [hx + (ax - hx) * f, hy + (ay - hy) * f, o.shin, o.shin * 0.85], [ax, ay, r * 1.5, r * 1.4]], o.up, { z, seg: 5, caps: 'none' }),
-    lower: s => { s.limb([[ax, ay + r, r * 1.5, r * 1.4], [ax + (sx - ax) * 0.25, ay * 0.75, r, r * 0.9], [sx, t * 0.12, r * 1.1, r]], o.low, { z, seg: 4 }); s.sheet([[[sx - t * 0.18, 0.004, z], [sx + t * 0.72, 0.004, z - t * 0.42], [sx + t * 0.42, 0.006, z - t * 0.12], [sx + t, 0.004, z], [sx + t * 0.42, 0.006, z + t * 0.12], [sx + t * 0.72, 0.004, z + t * 0.42]]], o.low).sheet([[[sx - r, t * 0.2, z], [sx + t * 0.7, 0.008, z], [sx - r, 0.004, z]]], o.low); },
+    lower: s => { s.limb([[ax, ay + r, r * 1.5, r * 1.4], [ax + (sx - ax) * 0.25, ay * 0.75, r, r * 0.9], [sx, t * 0.12, r * 1.1, r]], o.low, { z, seg: 4 });
+      if (s.fine && o.claws) {
+        for (const dir of [-1,0,1,2]) {
+          const x=dir===2?-.43:dir===0?.96:.78, w=dir===2?0:dir*.48;
+          s.tube([[sx,.116*t,z],[sx+x*t*.523,.057*t,z+.55*t*w],[sx+t*x,.033*t,z+t*w]],
+            [t*.081,t*.044,t*.022],o.low,4);
+          s.stud([sx+t*x,.032*t,z+t*w],[x,-.259,w],t*.028,t*.093,INK,{sides:4});
+        }
+        return;
+      }
+      s.sheet([[[sx - t * 0.18, 0.004, z], [sx + t * 0.72, 0.004, z - t * 0.42], [sx + t * 0.42, 0.006, z - t * 0.12], [sx + t, 0.004, z], [sx + t * 0.42, 0.006, z + t * 0.12], [sx + t * 0.72, 0.004, z + t * 0.42]]], o.low).sheet([[[sx - r, t * 0.2, z], [sx + t * 0.7, 0.008, z], [sx - r, 0.004, z]]], o.low); },
   });
 }
 export const BIRD: Partial<Plan> = { walk: 'biped', run: 'sprint', eat: 'peck', drink: 'peck', sleep: ['tuck'], sit: 'perch', tail: 'still', tailRun: 0.1, bob: 0.22, heave: 0.02, oneLeg: 0.1, headDown: -0.7, neckMax: 2.6, walkNeck: 0, runNeck: -0.12, shy: 0.55, look: 1.3 };
