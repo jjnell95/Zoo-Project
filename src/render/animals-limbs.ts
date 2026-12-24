@@ -62,14 +62,14 @@ export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void 
     },
     lower: s => {
       const h = Math.min(o.paw * 0.95, o.k * 0.4), thick = f || o.flat ? o.arm : o.bone * 1.2, at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
-      s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * toe, o.paw, o.paw * 0.95]], o.low, { z, seg, caps: 'end', sole: true });
+      s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * (s.fine && o.toes ? .66 : toe), o.paw * .94, o.paw * .95]], o.low, { z, seg, caps: 'end', sole: true });
       if (s.fine && o.toes) {
         // Four distinct toes. The outer toes are set back at the edges of
         // the central pad and rest above the sole used for foot planting.
         for (const a of [-.74, -.255, .255, .74]) {
-          const r = o.paw, t = Math.abs(a);
-          s.tube([[sx+.53*r,h*.49,z+a*r*.88], [sx+(1.53-.56*t)*r,h*.341,z+a*r]],
-            [r*(.36-.055*t), Math.min(.294*h,r*(.327-.072*t))],o.toes,5);
+          const r = o.paw, t = Math.abs(a), pad = Math.min(.34*h, r*(.338-.057*t));
+          s.tube([[sx+.45*r, .61*h, z+a*r*.88], [sx+(toe+.27-.51*t)*r, pad+.026*h, z+a*r]],
+            [Math.min(.48*h,r*(.424-.074*t)),pad],o.toes,6);
         }
       }
       o.markLow?.(s);

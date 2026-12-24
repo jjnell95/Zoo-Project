@@ -247,7 +247,7 @@ export class Shape {
     const side = new THREE.Vector3().crossVectors(dir, n), at = (t: number, s: number, d: number): V3 => { const v = B.clone().addScaledVector(ax, t).addScaledVector(side, s).addScaledVector(n, d); return [v.x, v.y, v.z]; };
     const cup = o.cup ?? width * (this.fine ? 0.42 : 0.3), br = o.broad ?? 0.45, ft = (o.foot ?? 0.45) * width / 2, h = width / 2;
     if (this.fine) {      // a cupped blade with a rim of the outer colour. Broad above the middle, it ends round, and otherwise in a point
-      const rows = 6, wide = (t: number) => (t < br ? ft + (h - ft) * Math.sin((t / br) * Math.PI / 2) : h * (br >= 0.55 ? Math.sqrt(Math.max(0, 1 - ((t - br) / (1 - br)) ** 2)) : 1 - ((t - br) / (1 - br)) ** 1.7)), net = Array.from({ length: rows }, (_, i) => { const t = 1 - (1 - i / (rows - 1)) ** 1.25, w = wide(t); return [-1, -0.62, 0, 0.62, 1].map((q): V3 => at(t, q * w, -cup * (1 - q * q) * (1 - 0.6 * t))); });
+      const rows = 6, wide = (t: number) => (t < br ? ft + (h - ft) * Math.sin((t / br) * Math.PI / 2) : h * (br >= 0.55 ? Math.sqrt(Math.max(0, 1 - ((t - br) / (1 - br)) ** 2)) : 1 - ((t - br) / (1 - br)) ** 1.7)), net = Array.from({ length: rows }, (_, i) => { const t = 1 - (1 - i / (rows - 1)) ** 1.25, w = wide(t); return [-1, -0.62, 0, 0.62, 1].map((q): V3 => at(t, q * w, -cup * (1 - q * q) * (1 - 0.6 * t) * Math.min(1,w/h*1.5))); });
       const P: number[] = [], C: number[] = [], K: number[] = [], o1 = dye(color), i1 = dye(inner), hue = (k: number) => (k === 0 || k === 4 ? o1 : i1), tri = (i: number, k: number, i2: number, k2: number, i3: number, k3: number) => { const a = net[i][k], b = net[i2][k2], c = net[i3][k3]; if (Math.hypot((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) < 1e-10) return; P.push(...a, ...b, ...c); C.push(...hue(k), ...hue(k2), ...hue(k3)); for (const v of [a, c, b]) K.push(v[0] - n.x * width * 0.07, v[1] - n.y * width * 0.07, v[2] - n.z * width * 0.07); };
       for (let i = 0; i + 1 < rows; i++) for (let k = 0; k < 4; k++) { tri(i, k, i, k + 1, i + 1, k + 1); tri(i, k, i + 1, k + 1, i + 1, k); }
       this.lay(P, C, null, false); this.lay(K, color, null, false); return this;
@@ -300,12 +300,12 @@ export class Shape {
    *  (x, y) and lands on both flanks; `from: 'top'` reads it as (x, z) laid on the back, 'front' as (z, y) on the face.
    *  `lift` stacks one marking on another. `min` skips faces turned further from view than this cosine: a round spot thrown
    *  onto a slanting back would smear, so spots go on flank and back separately. Pieces shift along the view axis only, so they meet without gaps over a ridge. */
-  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number } = {}): this {
+  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean } = {}): this {
     const from = o.from ?? 'side', A = from === 'side' ? 0 : from === 'top' ? 0 : 2, B = from === 'top' ? 2 : 1, C = from === 'side' ? 2 : from === 'top' ? 1 : 0;
     const eps = (o.eps ?? 0.009) * (o.lift ?? 1), out: number[] = [], T: ArrayLike<number> = this.fine ? this.pos.a : this.tris, L = this.nor.a, turn: number[] = []; if (this.fine) poly = eased(poly);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    for (const [i0, i1] of this.fine ? this.solid : [[0, T.length]]) for (let i = i0; i < i1; i += 9) {
+    for (const [i0, i1] of this.fine ? (o.last ? this.solid.slice(-1) : this.solid) : [[0, T.length]]) for (let i = i0; i < i1; i += 9) {
       if (Math.max(T[i + A], T[i + 3 + A], T[i + 6 + A]) <= x0 || Math.min(T[i + A], T[i + 3 + A], T[i + 6 + A]) >= x1 || Math.max(T[i + B], T[i + 3 + B], T[i + 6 + B]) <= y0 || Math.min(T[i + B], T[i + 3 + B], T[i + 6 + B]) >= y1) continue;
       const a = [T[i], T[i + 1], T[i + 2]], b = [T[i + 3], T[i + 4], T[i + 5]], c = [T[i + 6], T[i + 7], T[i + 8]];
       const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], len = Math.hypot(n[0], n[1], n[2]);
@@ -350,6 +350,25 @@ export function stripe(pts: V2[], widths: number[]): V2[] {
   });
   return [...l, ...r];
 }
+/** Soft nose leather. The centre of the pad sits at the end of the muzzle.
+ * Stamp both nostrils from the front so they follow the curved surface. */
+export function nosePad(s: Shape, x: number, y: number, r: number, height = .81): void {
+  const h = height * r;
+  if (!s.fine) {
+    s.stud([x,y,0],[1,.24,0],r,.7*r,'#241F26',{ sides:7, long:height });
+    return;
+  }
+  s.hull([
+    [x-.56*r,y+.55*h,y-.46*h,.67*r],
+    [x-.08*r,y+h,y-.94*h,r],
+    [x+.39*r,y+.89*h,y-.88*h,.91*r],
+    [x+.68*r,y+.55*h,y-.64*h,.64*r],
+    [x+.77*r,y+.24*h,y-.43*h,.25*r]
+  ],shade('#54494B','#30292E','#201820',43,121),{seg:8});
+  for(const z of [-1,1])
+    s.stamp(blot(z*r*.464,y+.066*h,.226*r,8,.07,.97,.79), '#0E090F', {from:'front',last:true,eps:r*.047});
+}
+
 /** Rows of loose hair on both flanks. Each lock: root x, y, z, then how far it hangs back and down. */
 export function fringe(s: Shape, l: [x: number, y: number, z: number, back: number, down: number][], wide: number, colors: string[], tip?: string): void { l.forEach(([x, y, z, b, d], i) => { for (const q of [1, -1]) s.lock([x, y, z * q], [x - b, y - d, (z + 0.12 * d) * q], wide, [0, 0.25, q], colors[i % colors.length], tip ?? colors[i % colors.length]); }); }
 /** Carry side stripes over the spine: seen from above, each goes straight across at its top end. `half` is how far down either side it reaches. */
