@@ -61,6 +61,17 @@ test('land is lit as it rolls: no hard line where a rise begins, and flat ground
   const t = buildChunk(relief(w), 0, 0), at = new Map<string, Set<number>>(); for (let i = 0; i < t.soil; i++) { const k = `${t.pos[i * 3]},${t.pos[i * 3 + 2]}`; (at.get(k) ?? at.set(k, new Set()).get(k)!).add(t.nor[i * 4]); }
   for (const [k, v] of at) assert.equal(v.size, 1, `one light at ${k}`); const lean = (x: number) => [...at.get(`${x},4`)!][0]; assert.equal(lean(3), 0); assert.ok(lean(7) < -20 && lean(8) < -20, 'the rise leans back to the west');
 });
+test('a pond beside a rise is lit like the land round it: one light at every point, and the bank still leans to the water', () => {
+  const w = land(); for (let y = 0; y <= w.h; y++) for (let x = 8; x <= w.w; x++) w.heights[y * (w.w + 1) + x] = 4;
+  for (let y = 3; y < 7; y++) w.terrain[y * w.w + 9] = w.terrain[y * w.w + 10] = FRESH;
+  const r = relief(w), t = buildChunk(r, 0, 0), at = new Map<string, Set<string>>(); let banks = 0;
+  for (let i = 0; i < t.soil; i++) { const k = `${t.pos[i * 3]},${t.pos[i * 3 + 2]}`; (at.get(k) ?? at.set(k, new Set()).get(k)!).add(`${t.nor[i * 4]},${t.nor[i * 4 + 1]},${t.nor[i * 4 + 2]}`); }
+  for (const [k, v] of at) assert.equal(v.size, 1, `one light at ${k}`);
+  const lean = (x: number, z: number) => Number([...at.get(`${x},${z}`)!][0].split(',')[0]);
+  assert.equal(lean(8, 5), lean(8, 12), 'a finely cut tile and a fan agree on the same slope'); assert.ok(lean(8, 5) < -20); assert.equal(lean(13, 12), 0);
+  for (let z = 3.25; z < 7; z += 0.25) { const a = waterness(r, 8.75, z), b = waterness(r, 8.5, z), c = waterness(r, 9, z); if (a > 0.3 && a < 0.9 && b < a - 0.1 && c > a + 0.1) { banks++; assert.ok(lean(8.75, z) > 0, `the west bank at ${z} leans east, down to the water`); } }
+  assert.ok(banks > 3);
+});
 test('belly contact follows the rendered triangles, from a dry ridge to a pond bed', () => {
   const w = bumpy(), r = relief(w);
   for (let y = 3; y < 7; y++) for (let x = 4; x < 9; x++) w.terrain[y*w.w+x] = FRESH;

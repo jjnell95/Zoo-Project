@@ -150,11 +150,11 @@ export class Tris {
     this.n += 3;
   }
   /** Light the soil laid since corner `from` as rolling ground, from the lie of the land a tile either way and a little steeper than it is, so that
-   *  one level still tells. Lit facet by facet, a rise of one level shows as a dark box. */
-  roll(from: number, y: (x: number, z: number) => number): void {
+   *  one level still tells. Lit facet by facet, a rise of one level shows as a dark box. `cut` adds the slope of what is dug into the land there. */
+  roll(from: number, y: (x: number, z: number) => number, cut?: (x: number, z: number) => [number, number]): void {
     const p = this.pos, q = this.nor;
     for (let i = from; i < this.n; i++) {
-      const x = p[i * 3], z = p[i * 3 + 2], nx = (y(x - 1, z) - y(x + 1, z)) * ROLL, nz = (y(x, z - 1) - y(x, z + 1)) * ROLL, k = 127 / Math.hypot(nx, 1, nz);
+      const x = p[i * 3], z = p[i * 3 + 2], c = cut?.(x, z), nx = (y(x - 1, z) - y(x + 1, z)) * ROLL + (c ? c[0] : 0), nz = (y(x, z - 1) - y(x, z + 1)) * ROLL + (c ? c[1] : 0), k = 127 / Math.hypot(nx, 1, nz);
       q[i * 4] = Math.round(nx * k); q[i * 4 + 1] = Math.round(k); q[i * 4 + 2] = Math.round(nz * k);
     }
   }
@@ -287,18 +287,24 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   const w = r.world, x1 = Math.min(w.w, (cx + 1) * CHUNK), y1 = Math.min(w.h, (cy + 1) * CHUNK);
   const info = new Map<number, { d: Ditch[]; wet: boolean; fine: boolean }>();
   const look = (x: number, y: number) => { const k = y * w.w + x; let v = info.get(k); if (!v) { const d = ditches(r, x, y), wet = nearWater(r, x, y); info.set(k, v = { d, wet, fine: wet || d.length > 0 }); } return v; };
-  const h: number[] = new Array(25), lie = (x: number, y: number) => outerY(w, x, y);
+  const h: number[] = new Array(25), dug: number[] = new Array(49).fill(0), lie = (x: number, y: number) => outerY(w, x, y);
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
     const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile];
     if (me.fine) {
-      for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) h[j * 5 + i] = reliefY(r, x + i / 4, y + j / 4, me.d, me.wet);
-      const damp = (i: number, j: number) => (me.d.length ? Math.round((ditchDepth(me.d, x + i / 4, y + j / 4) / MOAT_DEPTH) * 255) : 0);
+      // How far the bank or ditch is dug below the land, a quarter tile out on every side as well, for the light.
+      for (let j = -1; j < 6; j++) for (let i = -1; i < 6; i++) {
+        const edge = i < 0 || j < 0 || i > 4 || j > 4; if (edge && (i < 0 || i > 4) && (j < 0 || j > 4)) continue;
+        const px = x + i / 4, py = y + j / 4, at = reliefY(r, px, py, me.d, me.wet); dug[(j + 1) * 7 + i + 1] = groundY(w, px, py) - at; if (!edge) h[j * 5 + i] = at;
+      }
+      const damp = (i: number, j: number) => (me.d.length ? Math.round((ditchDepth(me.d, x + i / 4, y + j / 4) / MOAT_DEPTH) * 255) : 0), from = out.n;
       for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
-        const s = 125 + Math.floor(hash2(x * 4 + i, y * 4 + j, 5) * 7), X = x + i / 4, Z = y + j / 4, X2 = X + 0.25, Z2 = Z + 0.25, a = h[j * 5 + i], b = h[j * 5 + i + 1], c = h[j * 5 + i + 5], d = h[j * 5 + i + 6];
+        const s = 128, X = x + i / 4, Z = y + j / 4, X2 = X + 0.25, Z2 = Z + 0.25, a = h[j * 5 + i], b = h[j * 5 + i + 1], c = h[j * 5 + i + 5], d = h[j * 5 + i + 6];
         const ma = damp(i, j), mb = damp(i + 1, j), mc = damp(i, j + 1), md = damp(i + 1, j + 1);
         if (Math.abs(a - d) <= Math.abs(b - c)) { out.tri(X, a, Z, X, c, Z2, X2, d, Z2, 0, id, s, s, s, ma, mc, md); out.tri(X, a, Z, X2, d, Z2, X2, b, Z, 0, id, s, s, s, ma, md, mb); }
         else { out.tri(X, a, Z, X, c, Z2, X2, b, Z, 0, id, s, s, s, ma, mc, mb); out.tri(X2, b, Z, X, c, Z2, X2, d, Z2, 0, id, s, s, s, mb, mc, md); }
       }
+      // One light for each point, as on the fans beside it: the land rolls as it does there, and the dug bank adds its true slope.
+      out.roll(from, lie, (px, pz) => { const k = Math.round((pz - y) * 4 + 1) * 7 + Math.round((px - x) * 4 + 1); return [(dug[k + 1] - dug[k - 1]) * 2, (dug[k + 7] - dug[k - 7]) * 2]; });
     } else {
       // A fan from the middle. Sides that meet a finely cut neighbour carry its extra points, so no cracks open.
       const ring: number[] = [], side = (ax: number, ay: number, bx: number, by: number, fine: boolean) => { const n = fine ? 4 : 1; for (let k = 0; k < n; k++) ring.push(x + ax + (bx - ax) * k / n, y + ay + (by - ay) * k / n); };
