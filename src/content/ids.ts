@@ -22,6 +22,17 @@ export const SPECIES_IDS = [
   'lynx', 'sun_bear', 'prairie_dog', 'tasmanian_devil', 'emu', 'koala', 'buffalo',
   'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot',
   'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'ichthyosaurus',
+  // Lakeside wildlife reserve.
+  'black_rhino', 'grevy', 'wild_horse', 'caribou', 'musk_ox',
+  'yak', 'markhor', 'impala', 'saiga', 'pygmy_hippo',
+  'caracal', 'serval', 'ocelot', 'arctic_fox', 'maned_wolf', 'spectacled_bear',
+  'wallaby', 'wombat', 'beaver', 'river_otter', 'red_ruffed', 'patas',
+  'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw',
+  'alligator', 'gharial', 'marine_iguana',
+  'dugong', 'leopard_seal', 'vaquita', 'sperm_whale', 'thresher', 'lemon_shark',
+  'giant_squid', 'lionfish', 'moon_jelly', 'nautilus', 'clownfish', 'blue_tang',
+  'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia',
+  'centrosaurus', 'plateosaurus', 'argentinosaurus', 'liopleurodon', 'dunkleosteus',
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

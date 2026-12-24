@@ -20,6 +20,20 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  dugong: { low: .07, high: .53, breath: 520, rest: 'floor', school: .39, sway: .15 },
+  leopard_seal: { low: .15, high: .86, breath: 430, rest: 'surface', school: 0, sway: .49 },
+  vaquita: { low: .28, high: .84, breath: 260, rest: 'surface', school: .77, sway: .3 },
+  sperm_whale: { low: .19, high: .73, breath: 825, rest: 'surface', school: .57, sway: .17 },
+  thresher: { low: .16, high: .72, breath: 0, rest: 'cruise', school: .06, sway: .32 },
+  lemon_shark: { low: .09, high: .58, breath: 0, rest: 'floor', school: .51, sway: .26 },
+  giant_squid: { low: .17, high: .46, breath: 0, rest: 'cruise', school: 0, sway: .47 },
+  lionfish: { low: .12, high: .56, breath: 0, rest: 'floor', school: .05, sway: .27 },
+  moon_jelly: { low: .25, high: .82, breath: 0, rest: 'cruise', school: .38, sway: .48 },
+  nautilus: { low: .08, high: .42, breath: 0, rest: 'floor', school: .14, sway: .24 },
+  clownfish: { low: .08, high: .47, breath: 0, rest: 'floor', school: .79, sway: .45 },
+  blue_tang: { low: .25, high: .71, breath: 0, rest: 'cruise', school: .93, sway: .28 },
+  liopleurodon: { low: .16, high: .72, breath: 510, rest: 'surface', school: 0, sway: .31 },
+  dunkleosteus: { low: .14, high: .58, breath: 0, rest: 'cruise', school: .05, sway: .28 },
   tiger_shark: { low: 0.2, high: 0.74, breath: 0, rest: 'cruise', school: 0, sway: 0.26 },
   zebra_shark: { low: 0.09, high: 0.41, breath: 0, rest: 'floor', school: 0.12, sway: 0.21 },
   pacific_dolphin: { low: 0.23, high: 0.87, breath: 290, rest: 'surface', school: 0.87, sway: 0.41 },
@@ -56,7 +70,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
 const PADDLER: Style = { low: 0.92, high: 0.95, breath: 40, rest: 'surface', school: 0, sway: 0.1 };
 const styleOf = (sp: SpeciesDef) => STYLE[sp.id] ?? PADDLER;
 /** How often it plays, and how high it leaps out of the water when it does, in tiles. */
-const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { pacific_dolphin: [0.4, 1.2], harbor_seal: [0.24, 0.73], ichthyosaurus: [0.28, 0.99], bluefin: [0.11, 0.48], humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
+const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { thresher: [0.13, 0.53], leopard_seal: [0.13, 0.47], vaquita: [0.14, 0.33], sperm_whale: [0.08, 0.56], pacific_dolphin: [0.4, 1.2], harbor_seal: [0.24, 0.73], ichthyosaurus: [0.28, 0.99], bluefin: [0.11, 0.48], humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
 const BOUND = 46, ALOFT = 0.34;         // ticks from one leap to the next, and the share of it spent in the air
 const SURFACING = 70;                   // ticks set aside for each breath, enough to come up from the floor
 

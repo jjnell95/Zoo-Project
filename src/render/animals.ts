@@ -59,7 +59,7 @@ const PATIENCE = 14;
 /** What the herd's shader makes of a skin (view-herd.ts). */
 const COAT = { hair: 255, hide: 168, scales: 122, wet: 84 } as const;
 function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
-  if (skin === 'hide' && (SPECIES[s].group === 'prehistoric' || ['crocodile','komodo_dragon','giant_tortoise'].includes(s))) return COAT.scales;
+  if (skin === 'hide' && (SPECIES[s].group === 'prehistoric' || ['crocodile','komodo_dragon','giant_tortoise','alligator','gharial','marine_iguana'].includes(s))) return COAT.scales;
   return COAT[skin];
 }
 /** Body length in tiles as drawn. The sim keeps to the same measure (core/bodies.ts). */
