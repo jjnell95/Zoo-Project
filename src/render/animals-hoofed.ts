@@ -1,7 +1,7 @@
 // Hoofed animals and the elephant. Drawn in metres from side elevations of adults.
 import type { SpeciesId } from '../core/types.ts';
 import type { RigSpec } from './animals-motion.ts';
-import { bands, blot, fringe, shade, stripe, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, fringe, shade, stripe, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 import { hoofLeg } from './animals-limbs.ts';
 
 /* ---- Equids share a gait and skeleton. ---- */
@@ -10,7 +10,7 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
   const horse = species === 'horse', grevy = species === 'grevy';
   const W = horse ? '#BE8751' : '#F4F0E6';
   return {
-    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25 },
+    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, gape: 0.17 },
     build(b) {
       b.part('torso', null, [-0.05, 1.0, 0], s => {
         s.hull([[-0.78, 1.14, 0.98, 0.06], [-0.7, 1.29, 0.84, 0.2], [-0.45, 1.36, 0.73, 0.285], [-0.1, 1.29, 0.65, 0.325], [0.25, 1.29, 0.65, 0.3], [0.46, 1.37, 0.7, 0.23], [0.66, 1.17, 0.78, 0.13], [0.72, 1.06, 0.88, 0.07]], horse ? shade('#885234',W,'#EBD2A1',40,116) : W);
@@ -18,20 +18,21 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
       });
       b.part('neck', 'torso', [0.42, 1.08, 0], s => {
         s.limb([[0.36, 1.04, horse ? .267 : .24, horse ? .19 : .16], [0.62, 1.36, 0.2, 0.12], [0.88, 1.68, 0.135, 0.085]], horse ? shade('#75422B',W,'#E9C08A') : W, { seg: 8, caps: 'none' });
-        for(let i=0; i<17; i++) {
-          const f=i/16, x=.326+.534*f, y=1.24+.57*f;
-          s.lock([x,y,.008],[x-.079,y+.161+.015*Math.sin(i*4),.006],.082,[0,.18,1],K);
-          if (s.fine) for (let side of [-1,1]) {
-            const h = .128+.087*Math.sin(f*3.06)+.017*Math.cos(i*3.81);
-            s.lock([x+.028,y-.019,.046*side],[x-.076,h+y,.02*side],.073,[0,.05,side],K,horse ? '#50342A':i%2 ? W : K);
-          }
+        // A stiff mane with body to it: a blade standing on the crest from the withers to between the ears, and a brush of hair along
+        // its top. On a zebra the stripes of the neck run on through it, which the painted plate does for every part of the neck.
+        const crest = (f: number): V2 => [.3+.535*f, 1.325+.505*f], tall = (f: number) => (grevy ? .155 : .13)*Math.min(1, .3+f*3.6, .6+(1-f)*1.6), hair = horse ? '#3B2A24' : K;
+        s.limb([0,.12,.32,.56,.8,.93,1].map((f): Ring => { const [x,y] = crest(f), h = tall(f)*.5; return [x-.69*(h-.03), y+.727*(h-.03), h, .014+.02*Math.min(1,f*5,(1-f)*4+.4)]; }), hair, { seg: 4 });
+        for (let i=0; i<(s.fine ? 22 : 0); i++) {
+          const f = (i+.6)/22.4, [x,y] = crest(f), h = tall(f)-.03, lean = .012+.01*Math.sin(i*4.1), q = i%2 ? 1 : -1;
+          s.lock([x-.69*h*.72+.01,y+.727*h*.72+.01,q*.012],[x-.69*(h+.034)-lean,y+.727*(h+.034)+.01*Math.cos(i*2.3),q*.004],.064,[0,.12,q],hair,horse ? '#57392C' : hair,true);
         }
-        const m: V2[] = [[0.24, 1.4], [0.38, 1.56], [0.5, 1.69], [0.61, 1.81], [0.71, 1.91], [0.82, 1.98]], q: V2[] = [[0.3, 1.28], [0.44, 1.44], [0.55, 1.56], [0.66, 1.68], [0.77, 1.78], [0.88, 1.84]];
-        for (let i = 0; i < 5; i++) for (const z of [0.03, -0.03]) s.sheet([[[q[i][0], q[i][1], z], [q[i + 1][0], q[i + 1][1], z], [m[i + 1][0], m[i + 1][1], 0], [m[i][0], m[i][1], 0]]], !horse && i % 2 ? W : K);
       });
+      // The head is drawn along the line from the poll to the lips: a deep round jowl, a straight nose and a muzzle
+      // that widens again at the nostrils. From the corner of the mouth forward the lower jaw is a part of its own.
+      const muzzle = horse ? '#4A3830' : '#393338', lip = horse ? '#F6DFBA' : muzzle, mouth = '#4A2E31';
       b.part('head', 'neck', [0.88, 1.68, 0], s => {
-        s.limb([[.785,1.734,.097,.087],[.903,1.665,.158,.12],[1.012,1.57,.147,.106],[1.14,1.454,.101,.085],[1.252,1.336,.097,.084],[1.306,1.277,.084,.082],[1.333,1.228,.048,.062]],
-          (a,i) => horse ? i>=4 ? (i>4 && a<112 ? '#574239' : '#F6DFBA') : a>127 ? '#E0B175' : W : i >= 4 ? (a > 119 ? '#68595A' : '#393338') : i > 2 ? '#9D9086' : W, { seg: 10, caps: 'end' });
+        s.limb([[.785,1.734,.095,.087],[.903,1.665,.15,.122,.158],[1.007,1.564,.137,.11,.166],[1.072,1.502,.122,.097,.1],[1.131,1.445,.108,.087,.04],[1.241,1.339,.092,.084,.026],[1.303,1.28,.084,.087,.032],[1.344,1.24,.052,.066,.036]],
+          (a,i) => i > 3 && a > 162 ? mouth : horse ? i > 4 ? (a < 112 ? muzzle : lip) : i > 3 ? lip : a > 127 ? '#E0B175' : W : i > 4 ? (a > 119 ? '#68595A' : muzzle) : i > 3 ? '#9D9086' : W, { seg: 10, caps: 'end' });
         if (!horse) {
           // Converging cheek stripes, a dark eye stripe and finer bars on the bridge.
           for (let i = 0; i < 3; i++) {
@@ -44,8 +45,9 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           s.stamp(stripe([[.94,1.775],[1.085,1.6],[1.186,1.466]],[.014,.035,.01]),'#96532E');
           s.stamp(stripe([[1.07,1.368],[1.214,1.342],[1.26,1.319]],[.006,.062,.027]),'#EAC99A');
         }
-        s.stamp(blot(1.308,1.315,.026,7,.05,.94,.8),'#1D1819');
-        s.stamp(stripe([[1.224,1.263],[1.276,1.217],[1.327,1.205]], [.002,.011,.006]),'#1A1516');
+        // A comma of a nostril under the fold that rims it.
+        s.stamp(stripe([[1.283,1.322],[1.312,1.312],[1.338,1.284]],[.004,.03,.012]),'#0F0B0C');
+        s.stamp(stripe([[1.27,1.335],[1.305,1.334],[1.34,1.303]],[.003,.012,.003]),horse ? '#8A6F5C' : '#6A5D5E',{lift:1.6});
         s.stamp(blot(1.012,1.641,.037,7,.05,1.18,1),'#D3BCA3');
         s.gaze(1.011,1.645,.028);
         for (let j = 0; j < 5; j++) {
@@ -53,6 +55,8 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           s.lock([x,1.79,.01], [x-.037,1.899+.016*Math.sin(j*2),.004], .057,[0,.1,1],K,'#594b43');
         }
       });
+      b.part('jaw', 'head', [.955,1.532,0], s => s.limb([[.93,1.52,.05,.07,.064],[1.091,1.403,.05,.072,.058],[1.194,1.318,.04,.068,.036],[1.253,1.265,.03,.058,.028],[1.287,1.239,.012,.036,.016]],
+        (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#68595A' : muzzle) : horse ? '#E0B175' : W, { seg: 7 }));
       b.pair('ear', 'head', [.866,1.77,.066], s => {
         if (grevy) {
           s.leaf([.866,1.767,.066],[.792,2.064,.223],.208,[.86,.15,.49],K,'#C3A994',{broad:.68,cup:.063});
@@ -63,10 +67,15 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
         s.lock([.835,1.927,.136],[.822,1.999,.166],.079,[.91,.05,.45], K);
       }, { chiral: true });
       b.part('tail', 'torso', [-0.75, 1.18, 0], s => {
-        s.limb([[-0.72, 1.21, 0.035], [-0.84, 0.96, 0.028], [-0.88, 0.72, 0.05], [-0.88, 0.44, 0.015]], bands(W, W, K), { seg: 5 });
+        // The dock, and the hair that hangs from it: a full skirt on a horse, a tuft from halfway down on a zebra.
+        s.limb(horse ? [[-0.72, 1.21, 0.04], [-0.84, 0.96, 0.03], [-0.88, 0.72, 0.05], [-0.88, 0.44, 0.015]] : [[-0.72, 1.21, 0.04], [-0.79, 1.07, 0.034], [-0.845, 0.91, 0.027], [-0.872, 0.76, 0.034], [-0.88, 0.58, 0.046], [-0.874, 0.42, 0.012]], horse ? bands(W, W, K) : bands(W, K, W, K, K), { seg: 5 });
         if (horse) for (let j=0;j<11;j++) {
           const z=.048*Math.sin(j*7.2);
           s.lock([-.811,.985,z*.56],[-.96+.092*Math.cos(j*4.3),.26+.112*Math.sin(j*5),z],.096,[.2,.05,1],j%4?'#432F25':'#63432F',K);
+        }
+        else if (s.fine) for (let j=0;j<10;j++) {
+          const q = j*2.4, z = .03*Math.sin(q), x = .03*Math.cos(q);
+          s.lock([-.862+x*.4,.8-.012*j,z*.5],[-.878+x*1.4,.4+.07*Math.sin(j*5)-.004*j,z*1.5],.062,j%2 ? [.25,.05,1] : [1,.05,.25],K,'#3D3336');
         }
       });
       const stocking = horse ? bands('#936343','#64412D','#442E27','#211B1D') : bands(K, W, K, K);
