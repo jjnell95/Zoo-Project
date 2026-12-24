@@ -811,6 +811,7 @@ function mountain(sable: boolean): RigSpec {
         hoof: 0.044 * thick,
         up: layer,
         low: sock,
+        plain: sable,
         tag,
       });
       hoofLeg(b, 'hind', {
@@ -824,6 +825,7 @@ function mountain(sable: boolean): RigSpec {
         hoof: 0.046 * thick,
         up: layer,
         low: sock,
+        plain: sable,
         back: 0.118,
         foot: -0.041,
         tag,

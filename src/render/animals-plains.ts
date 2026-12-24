@@ -105,8 +105,8 @@ function ox(yak:boolean):RigSpec {
         if(yak) for(let j=-5;j<=5;j++) s.lock([-1.042,.71,j*.009],[-1.22+.114*Math.cos(j*7.6),.193+.044*Math.sin(j*3),j*.016],.149,[.4,.06,1],coat,darkFur);
       });
       const low=bands(yak?darkFur:winter,yak?coat:winter,fore,dark);
-      hoofLeg(b,'front',{x:.445,y:.73,k:.331,z:.231,top:.24,arm:.119,bone:.061,hoof:.09,up:coat,low});
-      hoofLeg(b,'hind',{x:-.616,y:.826,k:.391,z:.221,top:.289,arm:.146,bone:.063,hoof:.094,up:coat,low,back:.142,foot:-.04});
+      hoofLeg(b,'front',{x:.445,y:.73,k:.331,z:.231,top:.24,arm:.119,bone:.061,hoof:.09,up:coat,low,plain:true});
+      hoofLeg(b,'hind',{x:-.616,y:.826,k:.391,z:.221,top:.289,arm:.146,bone:.063,hoof:.094,up:coat,low,plain:true,back:.142,foot:-.04});
       b.muzzle=[1.391,.52];
     }
   };
@@ -212,8 +212,8 @@ function steppe(kind:Steppe):RigSpec {
         if(impala) s.limb([[-.49,.816,.041],[-.565,.734,.036],[-.603,.613,.031],[-.584,.487,.014]],shade(dark,milk,milk));
         else s.limb([[-.487,.791,.043],[-.567,.722,.053],[-.588,.652,.025]],bands(coat,belly));
       });
-      hoofLeg(b,'front',{x:.291,y:.638,k:.327,z:.097*lean,top:.111*lean,arm:.055*lean,bone:.023*lean,hoof:.039*lean,up:coat,low:socks});
-      hoofLeg(b,'hind',{x:-.32,y:.704,k:.352,z:.1*lean,top:.153*lean,arm:.076*lean,bone:.025*lean,hoof:.042*lean,up:coat,low:socks,back:.11,foot:-.067});
+      hoofLeg(b,'front',{x:.291,y:.638,k:.327,z:.097*lean,top:.111*lean,arm:.055*lean,bone:.023*lean,hoof:.039*lean,up:coat,low:socks,plain:deer||goat});
+      hoofLeg(b,'hind',{x:-.32,y:.704,k:.352,z:.1*lean,top:.153*lean,arm:.076*lean,bone:.025*lean,hoof:.042*lean,up:coat,low:socks,plain:deer||goat,back:.11,foot:-.067});
       b.muzzle=[saiga?.871:.829,.846];
     }
   };

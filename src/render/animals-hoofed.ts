@@ -70,8 +70,8 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
         }
       });
       const stocking = horse ? bands('#936343','#64412D','#442E27','#211B1D') : bands(K, W, K, K);
-      hoofLeg(b, 'front', { x: 0.42, y: 0.94, k: 0.45, z: 0.15, top: 0.17, wide: 0.09, arm: 0.085, bone: 0.042, hoof: 0.06, up: W, low: stocking });
-      hoofLeg(b, 'hind', { x: -0.44, y: 1.04, k: 0.52, z: 0.16, top: 0.25, wide: 0.125, arm: 0.1, bone: 0.045, hoof: 0.06, back: 0.17, foot: -0.12, up: W, low: stocking });
+      hoofLeg(b, 'front', { x: 0.42, y: 0.94, k: 0.45, z: 0.15, top: 0.17, wide: 0.09, arm: 0.085, bone: 0.042, hoof: 0.06, cloven: false, up: W, low: stocking });
+      hoofLeg(b, 'hind', { x: -0.44, y: 1.04, k: 0.52, z: 0.16, top: 0.25, wide: 0.125, arm: 0.1, bone: 0.045, hoof: 0.06, back: 0.17, foot: -0.12, cloven: false, up: W, low: stocking });
       b.muzzle = [1.35, 1.2];
     },
   };

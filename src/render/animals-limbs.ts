@@ -1,7 +1,9 @@
 // Ready-made legs for the common plans: hooves, paws and flat feet. All take the hip or shoulder joint and a few thicknesses.
-import type { Paint, RigBuilder, Shape, V2, V3 } from './animals-rig.ts';
+import type { Paint, Ring, RigBuilder, Shape, V2, V3 } from './animals-rig.ts';
 
-/** One pair of ungulate legs. x and y place the hip joint, k is the height of the carpus or hock, back is how far the hock sits behind the hip. */
+/** One pair of ungulate legs. x and y place the hip joint, k is the height of the carpus or hock, back is how far the hock sits behind the hip.
+ *  A slender leg is drawn bone by bone: a joint at the knee or hock, the cannon, the fetlock, a sloping pastern and the hoof.
+ *  A pillar (an elephant, a rhino, a hippo: nails, or a shank a fifth as thick as it is long) stays a column on a padded foot. */
 export interface HoofLeg {
   x: number; y: number; k: number; z: number;
   top: number; wide?: number;                 // half depth and half width where the leg leaves the body
@@ -10,30 +12,49 @@ export interface HoofLeg {
   back?: number; foot?: number;               // offsets of the middle joint (backward) and of the hoof (forward), from the hip
   bend?: 1 | -1;
   nails?: string;                             // broad keratin nails on a padded foot
-  up: Paint; low: Paint;                      // colours. low: spans cannon, cannon, pastern, hoof
+  cloven?: boolean;                           // two toes with a cleft between and dewclaws behind, the default for a slender leg. A horse says false
+  plain?: boolean;                            // the same outline from as few rings as a leg had before, for a drawing already near its budget
+  up: Paint; low: Paint;                      // colours. low: spans knee, cannon, pastern, hoof
   mark?: (s: Shape) => void; seg?: number; tag?: string;
 }
 export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): void {
   const f = which === 'front', kx = o.x - (o.back ?? (f ? 0 : 0.18)), sx = o.x + (o.foot ?? (f ? 0.02 : -0.1)), d = o.y - o.k, w = o.wide ?? o.top * 0.6, seg = o.seg ?? 6, z = o.z;
+  const B = o.bone, H = o.hoof, pillar = !!o.nails || B > o.k * 0.2, h = Math.min(o.k * 0.16, 0.11), at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
   b.leg(which, {
     hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: o.bend ?? (f ? -1 : 1), inset: true, tag: o.tag,
     upper: s => {
       const zz = [z * 0.3, z * 0.78, z, z, z];   // the top is buried in the body, so muscle runs into flank without a shelf
       s.limb(f
-        ? [[o.x - 0.1 * d, o.y + 0.3 * d, o.top * 0.6, w * 0.7], [o.x, o.y - d * 0.12, o.top, w], [o.x + (kx - o.x) * 0.5, o.y - d * 0.6, o.arm, o.arm * 0.84], [kx, o.k, o.bone * 1.4, o.bone * 1.2]]
-        : [[o.x - 0.04 * d, o.y + 0.28 * d, o.top * 0.62, w * 0.7], [o.x, o.y - d * 0.06, o.top, w], [o.x + 0.04 * d, o.y - d * 0.44, o.top * 0.68, w * 0.86], [o.x + (kx - o.x) * 0.55, o.y - d * 0.72, o.arm, o.arm * 0.8], [kx, o.k, o.bone * 1.5, o.bone * 1.2]], o.up, { z: zz, seg, caps: 'none' });
+        ? [[o.x - 0.1 * d, o.y + 0.3 * d, o.top * 0.6, w * 0.7], [o.x, o.y - d * 0.12, o.top, w], [o.x + (kx - o.x) * 0.5, o.y - d * 0.6, o.arm, o.arm * 0.84], [kx, o.k, B * 1.4, B * 1.2]]
+        : [[o.x - 0.04 * d, o.y + 0.28 * d, o.top * 0.62, w * 0.7], [o.x, o.y - d * 0.06, o.top, w], [o.x + 0.04 * d, o.y - d * 0.44, o.top * 0.68, w * 0.86], [o.x + (kx - o.x) * 0.55, o.y - d * 0.72, o.arm, o.arm * 0.8], [kx, o.k, B * 1.5, B * 1.2, pillar ? B * 1.5 : B * 1.8]], o.up, { z: zz, seg, caps: 'none' });
       o.mark?.(s);
     },
     lower: s => {
-      const h = Math.min(o.k * 0.16, 0.11), at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
-      s.limb([[kx, o.k + o.bone * 0.3, o.bone * 1.45, o.bone * 1.2], [at(o.k * 0.74), o.k * 0.74, o.bone, o.bone * 0.9], [at(h * 1.5), h * 1.5, o.bone * 0.98, o.bone * 0.9], [sx + o.hoof * 0.12, h * 0.8, o.hoof * 0.82, o.hoof * 0.72], [sx + o.hoof * 0.25, 0, o.hoof, o.hoof * 0.82]], o.low, { z, seg, caps: 'end', sole: true });
-      if (s.fine && o.nails) for (const a of [-.86,-.29,.29,.86]) {
-        const c = Math.cos(a), v = Math.sin(a), r = o.hoof;
-        s.stud([sx+r*(.21+.86*c),h*.43,z+r*.75*v],[c,.15,v],Math.min(h*.39,r*.19),r*.075,o.nails,{sides:9,long:1.24});
+      if (pillar) {
+        s.limb([[kx, o.k + B * 0.3, B * 1.45, B * 1.2], [at(o.k * 0.74), o.k * 0.74, B, B * 0.9], [at(h * 1.5), h * 1.5, B * 0.98, B * 0.9], [sx + H * 0.12, h * 0.8, H * 0.82, H * 0.72], [sx + H * 0.25, 0, H, H * 0.82]], o.low, { z, seg, caps: 'end', sole: true });
+        if (s.fine && o.nails) for (const a of [-.86,-.29,.29,.86]) {
+          const c = Math.cos(a), v = Math.sin(a), r = H;
+          s.stud([sx+r*(.21+.86*c),h*.43,z+r*.75*v],[c,.15,v],Math.min(h*.39,r*.19),r*.075,o.nails,{sides:9,long:1.24});
+        }
+        return;
+      }
+      // Side elevation from the joint down. The fetlock sits behind the line of the leg and the pastern slopes forward from it into
+      // the hoof, whose wall leans the same way. Sole, toe and heel are where they always were, which is what the stride is measured by.
+      // Up close and when there are triangles to spare, the joint is a knuckle of its own and the cannon runs straight between its ends.
+      const full = s.fine && !o.plain, yF = Math.min(h * 2.4, o.k * 0.4), xF = at(yF) - H * 0.42, yC = h * 0.94, xC = sx - H * 0.16, yN = o.k - B * 1.7, xN = kx + (xF - kx) * (o.k - yN) / (o.k - yF), back = f ? 1.42 : 1.8;
+      s.limb([...(full ? [[kx, o.k + B * (f ? 0.6 : 0.9), B * 1.1, B * 1.02, B * (f ? 1.1 : 1.7)], [kx + (f ? B * 0.08 : 0), o.k - B * 0.15, B * 1.44, B * 1.25, B * back]] : [[kx, o.k + B * 0.3, B * 1.45, B * 1.22, B * back]]) as Ring[],
+        [xN, yN, B * 1.02, B * 0.84, B * 1.12], ...(full ? [[xF + B * 0.05, yF + B * 1.6, B * 0.98, B * 0.82, B * 1.12] as Ring] : []),
+        [xF, yF, B * 1.2, B * 1.14, B * 1.5], ...(full ? [[(xF + xC) / 2 + B * 0.12, (yF + yC) / 2, B * 0.98, B * 0.96, B * 1.02] as Ring] : []), [xC, yC, H * 0.6, H * 0.7, H * 0.62], [sx + H * 0.25, 0, H, H * 0.82]], spans(o.low, full ? [0, 0, 1, 1, 2, 2, 3] : [0, 1, 2, 3]), { z, seg, caps: 'end', sole: true });
+      if (s.fine && (o.cloven ?? true)) {
+        const ink = '#1B1513';
+        s.stamp([[z - H * 0.05, yC * 0.92], [z + H * 0.05, yC * 0.92], [z + H * 0.11, 0], [z - H * 0.11, 0]], ink, { from: 'front', last: true, eps: H * 0.03, min: 0.3 });
+        if (full && H < B * 1.9) for (const q of [-1, 1]) s.stud([xF - B * 1.13, yF - B * 0.42, z + q * B * 0.56], [-0.75, -0.6, q * 0.3], B * 0.4, B * 0.34, ink, { sides: 6 });      // dewclaws. A camel's broad pad has none
       }
     },
   });
 }
+/** Colours given span by span for the four stretches of a lower leg, spread over however many rings draw them. */
+const spans = (low: Paint, to: number[]): Paint => (typeof low === 'string' ? low : (a, i) => low(a, to[Math.min(i, to.length - 1)]));
 
 /** Legs that walk on toes (cats, dogs) or on the whole sole (bears, apes, rodents). */
 export interface PawLeg {
