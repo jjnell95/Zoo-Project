@@ -124,7 +124,7 @@ try {
     assert.ok(stats.fast < stats.full * 0.7, 'Static surfaces should cut the work in a steady frame');
     assert.ok(stats.rgbError < 4, 'Compare cached and direct drawing at the same instant');
     if (close && park === 'Creative zoo') {
-      // Same fixed simulation and high quality as the visual review. Include
+      // Freeze the park after the adaptive pass and pin high quality. Include
       // the cost of the first focus and 16 settled frames at each subject.
       for (const spot of [['Savanna',39,61,7], ['Cafe',45.5,79.5,7.7]]) {
         const near = await page.evaluate(async ([, x, y, span]) => {

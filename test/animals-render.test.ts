@@ -469,3 +469,16 @@ test('waterline is local to the tank and survives growing the render batches', (
   }
   r.dispose();
 });
+
+test('the inspector can keep the whole standing giraffe clear at both camera angles', () => {
+  const r = renderer(), a = animal(31, 'giraffe', 10, 12), sim = zoo([a]);
+  const project = (x: number, y: number, z: number) => ({ x: 120 * x, y: 120 * (z * .45 - y) });
+  assert.equal(r.screenBox(a.id, project), null);
+  r.sync(sim, 1, 0, .1);
+  const front = r.screenBox(a.id, project)!;
+  assert.ok(front.t < project(a.x, 1, a.y).y && front.b >= project(a.x, 0, a.y).y);
+  assert.ok(front.l < 120 * a.x && front.r > 120 * a.x);
+  const side = r.screenBox(a.id, (x, y, z) => project(z, y, x))!;
+  assert.ok(front.r - front.l > side.r - side.l, 'the projection respects the body heading');
+  r.dispose();
+});

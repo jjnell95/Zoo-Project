@@ -8,6 +8,7 @@ The reference build is `f026da9` on main. Keep the HTML from that build and use 
 export CHROMIUM_PATH=/usr/bin/chromium
 npm run check && npm test && npm run build
 node tools/playtest.mjs
+node tools/desk-check.mjs
 node tools/visual-review.mjs .shots/current dist/zoo-director.html
 BENCH_NEAR=1 BENCH_JSON=.shots/current/timing.json node tools/benchmark.mjs
 CATALOGUE_DIR=.shots/portraits node tools/catalogue.mjs

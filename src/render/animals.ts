@@ -433,6 +433,27 @@ export class AnimalRenderer {
       return { x: k.spine[i], y: k.spine[i + 1] + k.scale * .45, z: k.spine[i + 2] };
     }
     const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }
+  /** Project the same oriented body used for picking. Only called on selection,
+   * so this also works for an animal seen at an angle or swimming underwater. */
+  screenBox(id: number, project: (x: number, y: number, z: number) => { x: number; y: number }) {
+    const k = this.actors.get(id);
+    if (!k || k.away) return null;
+    const box = { l: Infinity, t: Infinity, r: -Infinity, b: -Infinity };
+    const add = (x: number, y: number, z: number) => {
+      const q = project(x, y, z);
+      box.l = Math.min(box.l, q.x); box.r = Math.max(box.r, q.x);
+      box.t = Math.min(box.t, q.y); box.b = Math.max(box.b, q.y);
+    };
+    if (k.spine) {
+      for (let i = 0; i < k.spine.length; i += 3) add(k.spine[i], k.spine[i + 1], k.spine[i + 2]);
+    } else {
+      const { min, max } = k.rig.box, s = k.scale, c = Math.cos(k.heading), h = Math.sin(k.heading);
+      for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) {
+        for (const y of [min.y, max.y]) add(k.x + s * (x * c - z * h), k.floor + y * s, k.z + s * (x * h + z * c));
+      }
+    }
+    return box;
+  }
   /** Nearest animal along a ray in world space. Generous with small animals. */
   pick(ray: THREE.Ray): { id: number; distance: number } | null {
     let best: { id: number; distance: number } | null = null;

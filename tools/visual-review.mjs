@@ -176,6 +176,16 @@ try {
     await focus(39, 61, 10);
     await inspectGiraffe(page);
     await snap('08-inspector', 4);
+    // The original build only checked the feet. Keep it usable as a baseline.
+    const clear = await page.evaluate(() => {
+      const { sim, view } = window.menagerie;
+      if (!view.animalBounds) return true;
+      const a = sim.state.animals.find(a => a.species === 'giraffe' && a.sex === 'm');
+      const box = view.animalBounds(a.id);
+      const panel = document.querySelector('.inspect[data-kind="animal"]').getBoundingClientRect();
+      return box && box.r < panel.left && box.t >= 0 && box.b < innerHeight;
+    });
+    assert.ok(clear, 'The animal should be clear of its inspector');
     if (!want(6)) return;
     await click('Close-up');
     await page.waitForSelector('.wild-label');

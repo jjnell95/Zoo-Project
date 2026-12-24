@@ -30,22 +30,21 @@ two or three greens, natural rocks, real fur and stripe patterns. True isometric
 sculpted signs on the roof (a giant hot dog, a soda cup, an ice cream), a grand stone-and-timber entrance arch with ZOO on it. Guests dress for a zoo in the early 2000s: T-shirts, shorts, caps,
 sundresses, backpacks, strollers, balloons. Outside the fence: a parking lot with ordinary modern cars, a bus stop, park trees. Nothing from 1962 and nothing Googie.
 
-**Interface.** Chunky and friendly, like a good boxed PC game: carved wood frames, cream paper, raised buttons with a lit top edge and a darker foot, yellow lettering cut into the wood.
-Bark `#5B3A1E`, dark line `#3E2611`, wood `#9C6A39` to `#7C4F28`, tan `#E3C27C`, cream `#FFF6DC` to `#F6E5BB`, leaf button `#7CC04E` to `#3F8424`, deep green `#2C5F1E`, sun `#FFD02E`, red `#D8432B`, ink `#3A2A14`.
-Rounded corners 8 to 14 px. Type: Lilita One for signs, titles and buttons, Signika for everything else, tabular numerals. Contrast at least 4.5:1 for text. No emoji. No all-caps labels.
+**Interface.** The entrance sign, buttons and park panels share a green enamel frame, brass fittings and ivory exhibit plaques. Use the tokens in `src/ui/park.css`. Iron `#0b2624` outlines the enamel. A fine gold highlight and a darker bevel separate the top and foot of a raised key. Use pine `#164937` for selected labels, ivory `#fff6da` for lettering and warm ink `#372e21` on light paper. Selected tools and portraits carry a check as well as a color change. Keyboard focus has its own high-contrast outline. Keep the playfield unobstructed.
 
-**Layout** (src/ui). Everything opens in one of four places, and a place holds one thing at a time.
-- *Left edge* (dock.ts): four big picture buttons, Build, Adopt, Buildings, Staff. Under them small ones: undo, clear, research, messages, goals, zoo status, help, options.
-- *Beside it, the panel* (dock.ts, lists.ts): the catalog with tabs, a grid of pictures and prices, and the chosen thing at the foot: picture, name, price, what it likes in small pictures, how to use it, Animal facts.
-  The lists, goals and messages open in the same place. Offers from other zoos are messages with Accept and No thanks (offers.ts).
-- *Right* (inspect.ts): whatever was clicked. Animal: Status, Advice, Family. Exhibit: Exhibit, Advice, Guests, Staff. Guests have Status, Animals and Passport tabs. Staff: Job, Exhibits. Buildings have one page. Actions stand in a row at the foot.
-- *Middle* (books.ts): zoo status (overview, money, graphs, awards, advertising, loan), research with a money slider, animal facts in front of a painting of its home (biome.ts).
-- *Bottom* (hud.ts): pause and speed, date, cash, animals and guests with their happiness bars, exhibits, staff, rating. One line of news above it. In the corner, on top of the bar, a diamond map with turn, zoom and map view buttons round it.
+Use Lilita One on the two-line entrance sign, Roboto Slab for park plaques, headings and key figures, and Signika for controls and body copy. Use tabular numbers for live values, sentence case and the park's SVG symbols. Target 4.5 to 1 text contrast. Scale spacing, targets and type together in rem. Fine gaps between related keys and wider margins around a group help the player tell their functions apart.
 
-Faces are the language: green for liked, red for disliked, on every card of the catalog, for the animals of the exhibit that is selected or was last under the pointer (`app.client()`, `opinionOn` in catalogue.ts). Bars go green, yellow (under 70), red (under 45).
-Tools stay in hand until a right-click or Escape. Male and female take turns until the player picks one. Double-click, or Pick up, lifts an animal, a guest or somebody of the staff onto the cursor.
-Under 1240 px the map moves up onto the bar, under 1000 words in the bar give way to pictures. Under 720 px wide the big buttons are a row at the foot with More for the rest, the bar goes on top, and panels are sheets; under 480 px tall
-the buttons stay at the left and the catalog lies on its side. There a tool folds the catalog away and a card at the foot says what it does and asks for a yes.
+**Layout** in `src/ui` gives each activity a home.
+
+- The left desk in `dock.ts` has four picture keys for Build, Adopt, Buildings and Staff. Below are six shortcuts and the utility keys. Opening the catalogue on desktop folds the desk to a single column. Its tabs cover the shortcuts. The map, department buttons and utility keys stay available.
+- The adjacent panel shows portraits, prices in a budgeted zoo, a check on the chosen item and a detailed plaque below. An animal's common and scientific names, biome, space and group needs go together. Lists, goals and news use this space too.
+- The right inspector puts actions below the selected animal, exhibit, guest, staff member or building. For animals the tabs are Status, Advice, Habitat, Family and Guests. On selection, project the animal's oriented bounds and slide the camera enough to clear the panels.
+- The middle book holds zoo status, finances, research and species facts. Align each rating with its gauge. Tint the current ledger column and set off the total with a double rule.
+- The bottom bar has speed, date, cash, animals, guests, exhibits, staff and rating. A line of news appears above it. The diamond map sits above the bar with turn, zoom, overlay and guide controls.
+
+Green and red faces show which items the selected or last hovered exhibit's animals like or dislike. Gauges turn yellow below 70 and red below 45. A tool stays in hand until right-click or Escape. Sex alternates until the player chooses one. Double-click or Pick up lifts an animal, a guest or a member of staff onto the cursor.
+
+At narrow widths the bar trades words for pictures and five stars for one. Below 45 rem wide the picture keys move to the foot with More for the rest, the bar moves to the top, and panels rise as sheets. In landscape below 30 rem tall the buttons stay at left and the catalogue opens sideways. Selecting a tool folds away the catalogue and gives it a confirmation card.
 
 ## Words
 

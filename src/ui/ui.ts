@@ -145,7 +145,21 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     app.follow(null); offCentre(c.x, c.y, -((p.x - mid.x) * f.scale + f.dx), -((p.y - mid.y) * f.scale + f.dy), v.center().zoom / f.scale);
   }
   /** A panel must not lie on top of the thing it is about. */
-  function uncover(ref: Ref) { const p = refPoint(app.sim(), ref); if (!p || following || !playing) return; const s = game.view.project(p.x, p.y), r = room(); if (s.x < r.l + 12 || s.x > r.r - 12 || s.y < r.t + 12 || s.y > r.b - 8) aim(p.x, p.y); }
+  function uncover(ref: Ref) {
+    const p = refPoint(app.sim(), ref);
+    if (!p || following || !playing) return;
+    const v = game.view, s = v.project(p.x, p.y), r = room();
+    const body = ref.type === 'animal' && v.animalBounds(ref.id);
+    if (body && r.r - r.l > 70 && r.b - r.t > 70) {
+      // Leave air around the silhouette. Only pan as far as the panel requires.
+      const all = boxOf(world.getBoundingClientRect()), mid = { x: (all.l + all.r) / 2, y: (all.t + all.b) / 2 };
+      const f = fitInto(body, { l: r.l + 26, r: r.r - 26, t: r.t + 26, b: r.b - 26 }, mid, .33);
+      if (f.scale < .995 || Math.hypot(f.dx, f.dy) > 1)
+        offCentre(p.x, p.y, (mid.x - s.x) * f.scale - f.dx, (mid.y - s.y) * f.scale - f.dy, v.center().zoom / f.scale);
+      return;
+    }
+    if (s.x < r.l + 12 || s.x > r.r - 12 || s.y < r.t + 12 || s.y > r.b - 8) aim(p.x, p.y);
+  }
   /** Glide until the spot sits this many pixels left of and above the middle of the picture. */
   function offCentre(x: number, y: number, px: number, py: number, zoom?: number) {
     const v = game.view, k = zoom ? zoom / v.center().zoom : 1, dx = px * k, dy = py * k, o = v.project(x, y), a = v.project(x + 1, y), b = v.project(x, y + 1), ux = a.x - o.x, uy = a.y - o.y, wx = b.x - o.x, wy = b.y - o.y, det = ux * wy - wx * uy;
