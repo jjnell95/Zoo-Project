@@ -62,7 +62,8 @@ export function topComplaint(s: Suitability): Suitability['parts'][number] | nul
 }
 
 /** One thing the zookeeper would do next, and the tab of the catalog that has the cure. */
-export interface Advice { text: string; cat?: Category; item?: string; key: Tip['key'] }
+/** `assign` is set when the cure is to give this exhibit one of the staff there are, on the exhibit's Staff tab. */
+export interface Advice { text: string; cat?: Category; item?: string; key: Tip['key']; assign?: boolean }
 const CURES: Partial<Record<Tip['key'], Category>> = { terrain: 'ground', water: 'ground', foliage: 'plants', rocks: 'rocks', relief: 'height', space: 'barriers', shelter: 'shelters', climate: 'shelters', enrichment: 'toys', food: 'staff', health: 'staff', dirt: 'staff', calm: 'plants', fence: 'barriers', empty: 'animals' };
 /** The first thing on that shelf the sentence speaks of, so that the picture beside it shows what is meant. */
 function named(cat: Category, text: string): string | undefined {
@@ -71,7 +72,13 @@ function named(cat: Category, text: string): string | undefined {
 }
 function plain(t: Tip, tank: boolean): Advice {
   const cat = t.key === 'empty' && tank ? 'ocean' : t.key === 'social' && t.species ? catOf(SPECIES[t.species]) : CURES[t.key], a: Advice = { text: t.text, key: t.key };
-  if (cat === 'staff') return /\bHire\b/.test(t.text) ? { ...a, cat, item: t.key === 'health' ? 'h:vet' : tank ? 'h:aquarist' : 'h:keeper' } : a;
+  // The sim says which cure it means. The words are never read for it.
+  if (t.cure === 'hire') return { ...a, cat: 'staff', item: 'h:' + (t.role ?? (tank ? 'aquarist' : 'keeper')) };
+  if (t.cure === 'assign') return { ...a, assign: true };
+  if (cat === 'staff') return a;
+  if (t.fits?.length) return { ...a, cat: catOf(SPECIES[t.fits[0]]), item: 'a:' + t.fits[0] };
+  // The only fence a warning names is the one that failed, so open the whole shelf with the fences that hold marked.
+  if (t.key === 'fence' || t.key === 'space') return { ...a, cat };
   return t.key === 'empty' || !((t.key === 'terrain' && !t.species) || (t.key === 'water' && tank) || /\b(Take|Move|Clear|Separate)\b/.test(t.text)) ? { ...a, cat, item: t.key === 'social' && t.species ? 'a:' + t.species : cat && named(cat, t.text) } : a;   // no use offering more of something there is too much of
 }
 /** What the zookeeper would do next for one animal, the most useful thing first. Always at least one sentence. */
@@ -91,10 +98,10 @@ export function headcount(animals: readonly Animal[]): { species: SpeciesId; ani
   const m = new Map<SpeciesId, Animal[]>(); for (const a of animals) { const l = m.get(a.species); if (l) l.push(a); else m.set(a.species, [a]); }
   return [...m].map(([species, list]) => ({ species, animals: list }));
 }
-/** Who looks after this exhibit: assigned by name, or roaming. */
-export function carers(sim: Sim, ex: Exhibit): { named: Staff[]; roaming: Staff[] } {
+/** Who feeds and cleans here: zookeepers, or marine specialists for a tank, assigned by name or roaming. `hired` counts everybody with that job, wherever they work. */
+export function carers(sim: Sim, ex: Exhibit): { named: Staff[]; roaming: Staff[]; hired: number } {
   const role = ex.tank ? 'aquarist' : 'keeper', all = sim.state.staff.filter(s => s.role === role);
-  return { named: sim.state.staff.filter(s => s.assigned.includes(ex.id)), roaming: all.filter(s => !s.assigned.length) };
+  return { named: all.filter(s => s.assigned.includes(ex.id)), roaming: all.filter(s => !s.assigned.length), hired: all.length };
 }
 export const exhibitSize = (ex: Exhibit) => plural(ex.tiles.length, 'tile');
 export function centreOf(sim: Sim, ex: Exhibit): { x: number; y: number } {
