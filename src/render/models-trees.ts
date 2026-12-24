@@ -344,10 +344,14 @@ const monkeyPuzzle: Grow = (k, v, s, r) => {
 };
 
 const ginkgo: Grow = (k, v, s, r) => {
-  const n = [6, 5, 7][v], lumps: number[][] = []; for (let i = 0; i < n; i++) { const a = (i / n) * TAU + v * 0.7, t = i / (n - 1), y = 0.72 + ((i * 3) % n) / n * 0.55; lumps.push([Math.cos(a) * (0.22 - 0.05 * t), y, Math.sin(a) * (0.22 - 0.05 * t), 0.18, 0.25]); } lumps.push([0, 1.36, 0, 0.17, 0.3]);
-  wood(k, '#93806E', [[0, 0, 0], [0.01, 0.6, 0], [0, 1.45, 0]], [0.075, 0.05, 0.012], [0, 0.42, 0], lumps, 0.026, { roots: 4, seed: v, sag: 0, top: 1.1 });
+  // A ginkgo keeps one leader and puts out its limbs one at a time, each with a pad of leaves of its own. The crown is stepped and lopsided, and the sky shows between the tiers.
+  const n = [6, 5, 7][v], lean = [0.05, -0.045, 0.03][v], at = (y: number): V3 => [lean * Math.sin(y * 2.1), y, lean * 0.6 * Math.sin(y * 1.3 + v)], lumps: number[][] = [], paint = bark('#93806E', 1.1);
+  for (let i = 0; i < n; i++) { const t = i / (n - 1), a = i * 2.4 + v * 0.7 + (r() - 0.5) * 0.6, y = 0.66 + 0.6 * t + (r() - 0.5) * 0.07, [x, , z] = at(y), d = (0.21 - 0.11 * t) * (0.8 + r() * 0.45) + (i === 1 || i === 4 ? 0.07 : 0), R = 0.2 - 0.07 * t + (r() - 0.5) * 0.04; lumps.push([x + Math.cos(a) * d, y, z + Math.sin(a) * d, R, R * (0.62 + r() * 0.4)]); }
+  const tip = at(1.42); lumps.push([tip[0] + 0.03, 1.4, tip[2] - 0.02, 0.14, 0.28]);
+  wood(k, '#93806E', [at(0), at(0.5), at(1), at(1.45)], [0.075, 0.052, 0.034, 0.012], at(0.4), [], 0.026, { roots: 4, seed: v, top: 1.1 });
+  k.round(LIMB, () => k.mark('small', () => { for (const [x, y, z, R] of lumps.slice(0, n)) k.dress(bow(at(y - 0.12 - R * 0.5), [x, y - R * 0.15, z], 0.024, 0.01, [0, -0.03, 0], 4), paint); }));
   if (s === 'winter') { twigs(k, '#9B8B7C', lumps, r, 7, 0.011); return; }
-  crown(k, by<Tones>(s, ['#DDF47F', '#A6D74F', '#659F3C'], ['#B7E063', '#76BA48', '#3F823A'], ['#FFEA5C', '#F9C92F', '#CC9424'], ['', '', '']), lumps, v + 71, 5, { leaf: 'fan', size: 0.14, dense: 0.9 });
+  crown(k, by<Tones>(s, ['#DDF47F', '#A6D74F', '#659F3C'], ['#B7E063', '#76BA48', '#3F823A'], ['#FFEA5C', '#F9C92F', '#CC9424'], ['', '', '']), lumps, v + 71, 5, { leaf: 'fan', size: 0.14, dense: 1.2 });
   if (s === 'autumn') k.add(lathe([[0.26, 0.006], [0, 0.012]], 9, { wob: 0.16, seed: v }), '#F5C93C');
 };
 
