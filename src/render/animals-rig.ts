@@ -56,11 +56,15 @@ export class Shape {
   private tris: number[] = [];
   private over: number[] = [];                  // markings, which an eye must sit on top of
   private readonly pos = new Pile(); private readonly nor = new Pile(); private readonly col = new Pile(); private readonly solid: [number, number][] = []; private readonly drawn: [number, number][] = [];      // fine: what is laid down so far, and which stretches of it are the body and which lie on top
+  // Gaze also draws tiny highlights and nostrils. Keep the outline of
+  // the largest eye so only its iris, pupil and catchlight can blink.
+  private readonly eyes: [number, number, number, number, number][] = [];
   constructor(readonly fine = false) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
     if (!this.fine) return this.kit.build();
-    const g = new THREE.BufferGeometry(); if (this.pos.n) { g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3)); } return g;
+    const g = new THREE.BufferGeometry(); if (this.eyes.length) g.userData.eyes = this.eyes;
+    if (this.pos.n) { g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3)); } return g;
   }
   /** Lay down triangles. Colour is one for all or three numbers a corner. Without normals they are worked out. */
   private lay(p: number[] | Float32Array, c: string | number[] | Float32Array, n: number[] | Float32Array | null, keep: boolean): void {
@@ -273,7 +277,11 @@ export class Shape {
   /** A round eye with a light in it, a little larger than life, or it would be lost at the size a game is played at. */
   private bead(x: number, y: number, r0: number, color: string, at: (x: number, y: number) => number): this {
     const r = r0 * 1.22, c0 = dye(color), dark = c0[0] + c0[1] + c0[2] < 0.25, mid = at(x, y), disc = (u: number, v: number, k: number, lift: number, dome: number, n: number, c: string) => { const rim = Array.from({ length: n }, (_, i): V3 => { const a = (i / n) * Math.PI * 2, p = x + u * r + Math.cos(a) * k * r, q = y + v * r + Math.sin(a) * k * r * 0.86; return [p, q, (dome ? at(p, q) : mid) + lift * r]; }), m: V3 = [x + u * r, y + v * r, mid + (lift + dome) * r]; for (const s of [1, -1]) { const t: number[] = []; for (let i = 0; i < n; i++) { const a = rim[i], b = rim[(i + 1) % n]; s > 0 ? t.push(...a, ...b, ...m) : t.push(b[0], b[1], -b[2], a[0], a[1], -a[2], m[0], m[1], -m[2]); } if (dome) this.drawn.push([this.pos.n, this.pos.n + t.length]); this.lay(t, c, null, false); } };
-    disc(0, 0, 1, 0.07, 0.38, 16, color); if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF'); return this;
+    const first = this.pos.n/3;
+    disc(0, 0, 1, 0.07, 0.38, 16, color);
+    if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF');
+    this.eyes.push([first, this.pos.n/3, x, y, r]);
+    return this;
   }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks. */
   gaze(x: number, y: number, r: number, color = '#1B1418'): this {
@@ -456,6 +464,21 @@ export const meshKey = (p: Part): string => (p.same ? p.same + ':' + p.tag : p.t
 export function partGeometry(p: Part, fine = true): THREE.BufferGeometry {
   const s = new Shape(fine); p.draw(s);
   const g = s.build(), shared = p.tag.endsWith('=');
+  if (p.name === 'head' && g.userData.eyes) {
+    const eyes = g.userData.eyes as [number, number, number, number, number][];
+    const [, , x, y, r] = eyes.reduce((a,b) => a[4] >= b[4] ? a : b);
+    const pos = g.attributes.position;
+    const eyelids: [number,number][] = [];
+    for (const [start,end,u,v] of eyes) if (Math.hypot(x-u,y-v) < r) {
+      for (let i=start; i<end; i++) {
+        const t = (pos.getX(i)-x)/r;
+        const target = y + r*(.24*t*t - .16);
+        eyelids.push([i, target-pos.getY(i)]);
+      }
+    }
+    g.userData.eyelids = eyelids;
+  }
+  delete g.userData.eyes;
   if (p.tag.endsWith('~')) mirror(g);
   g.translate(-p.at[0], -p.at[1], shared ? p.at[2] : -p.at[2]); g.userData.marks = s.marks; g.computeBoundingBox(); g.computeBoundingSphere();
   if (fine) g.userData.rough = () => partGeometry(p, false); return g;      // the few facets that do from further off, drawn when somebody asks

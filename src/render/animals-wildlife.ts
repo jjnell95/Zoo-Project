@@ -65,8 +65,9 @@ function fox(species: 'red'|'fennec'|'arctic'): RigSpec {
       // the brush continuous as it sweeps from one side to the other.
       const brush = white ? .17 : .118;
       b.part('tail', 'torso', [-.35, .51, 0], s => {
-        s.limb([[-.31, .51, .056], [-.46, .436, .083], [-.57, .323, white ? .149 : .108], [-.695, .244, brush]],
-          shade(white || desert ? cream : '#E9924E',coat,back,48,128), {seg:8,caps:'none'});
+        s.limb([[-.31, .51, .056], [-.46, .436, .083], [-.57, .323, white ? .149 : .108], [-.695, .244, brush],
+          [-.695-.64*brush,.244-.12*brush,.77*brush],[-.695-.91*brush,.244-.14*brush,.23*brush]],
+          shade(white || desert ? cream : '#E9924E',coat,back,48,128), {seg:8,caps:'end'});
         if (s.fine) for(let i=0; i<19; i++) {
           const a=i*2*Math.PI/19, u=Math.cos(a), v=Math.sin(a);
           s.lock([-.565-.031*u,.327+.84*brush*u,.76*brush*v],[-.763+.033*Math.sin(i*5),.227+brush*1.07*u,.95*brush*v],

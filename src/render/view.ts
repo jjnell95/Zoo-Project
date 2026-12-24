@@ -126,7 +126,7 @@ export class Stage {
       if (rig.close) {
         const frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
-          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading);
+          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked);
           this.framed = frame;
         }
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);

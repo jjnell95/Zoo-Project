@@ -85,12 +85,13 @@ export class Rig {
 
   /** Start with a three-quarter view from the nearer side. On resize, fit
    * the animal to the new aspect ratio without undoing a manual turn. */
-  portrait(at: Subject, length: number, height: number, heading?: number) {
+  portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0) {
     if (!this.close) return;
     if (heading !== undefined) {
       const side = Math.sin(this.yaw - heading) < 0 ? -1 : 1;
-      this.yaw = heading + side * Math.PI / 3;
-      this.pitch = PORTRAIT_ELEVATION;
+      // A curled sleeper has its muzzle tucked against one flank.
+      this.yaw = heading + (tucked ? tucked * 1.57 : side * Math.PI / 3);
+      this.pitch = tucked ? .58 : PORTRAIT_ELEVATION;
     }
     this.span = this.goalSpan = portraitSpan(length,height,this.aspect,this.pitch);
     this.spin = this.glide = this.anchor = null;

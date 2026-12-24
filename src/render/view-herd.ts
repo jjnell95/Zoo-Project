@@ -40,6 +40,16 @@ function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
     const mould = cast(geo);
     mould.coat = g.userData.coat ?? 255;
     if (level !== DARK && g.userData.pattern) mould.pattern = projectPattern(g.userData.pattern, mould.pos, mould.col);
+    if (!level && geo.userData.eyelids) {
+      // On the head, unused UVs carry the signed distance to the closed
+      // lid. Look up the welded vertex after the eye discs are indexed.
+      const uv = mould.pattern ??= new Uint16Array(mould.n*2);
+      for (const [corner, delta] of geo.userData.eyelids) {
+        const i = mould.idx[corner]*2;
+        uv[i] = 0;
+        uv[i+1] = Math.max(1, Math.min(65535, 32768 + Math.round(delta*65536)));
+      }
+    }
     return mould;
   };
   let l = moulds.get(g); if (!l) moulds.set(g, l = []); const have = l[level]; if (have) return have; if (!level || !g.attributes.position?.count) return (l[level] = coated(g));
@@ -62,7 +72,17 @@ export class Herd {
         vec3 squares = vec3(dot(axes[0],axes[0]), dot(axes[1],axes[1]), dot(axes[2],axes[2]));
         vCoatNormal = objectNormal;
         objectNormal = axes * (objectNormal / max(squares, vec3(1e-9)));`,
-      vertexBegin: 'transformed = (pm * vec4(position, 1.0)).xyz; vHair = position; vPattern = individual(aPattern, vCoatSeed);',
+      vertexBegin: `
+        vec3 pose = position;
+        float blink = floor(vTint.r * .25);
+        vTint.r -= blink * 4.;
+        if (blink > 0. && aPattern.x == 0. && aPattern.y > 0.) {
+          float shut = blink * .0625;
+          pose.y += (aPattern.y - .5) * shut * .87;
+          vTint *= 1. - .992*shut;
+        }
+        transformed = (pm * vec4(pose, 1.0)).xyz;
+        vHair = position; vPattern = individual(aPattern, vCoatSeed);`,
       fragmentPars: 'varying vec3 vTint;' + COAT_PARS + PRINT_PARS,
       color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0); vec3 printTint = vTint;' + PRINT_COLOR + COAT_COLOR,
       normal: COAT_NORMAL, light: COAT_LIGHT,
@@ -98,7 +118,9 @@ export class Herd {
     const d = this.parts.value!.image.data as Float32Array; let p = 0;
     for (const o of L) {
       const m = o.instanceMatrix.array, c = o.instanceColor?.array, seeds = o.userData.coatSeeds as Float32Array | undefined;
-      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = c ? c[i * 3] : 1; d[p + 7] = c ? c[i * 3 + 1] : 1; d[p + 11] = c ? c[i * 3 + 2] : 1; d[p + 15] = seeds?.[i] ?? 0; }
+      // RGB multipliers stay below four. Only the head encodes a lid pose.
+      const lids = o.userData.lids as Uint8Array | undefined;
+      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = (c ? c[i * 3] : 1) + (lids ? lids[i]*4 : 0); d[p + 7] = c ? c[i * 3 + 1] : 1; d[p + 11] = c ? c[i * 3 + 2] : 1; d[p + 15] = seeds?.[i] ?? 0; }
     }
     this.parts.value!.needsUpdate = true;
   }
