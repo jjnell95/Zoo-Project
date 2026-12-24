@@ -1,7 +1,7 @@
 // Assign grain to the same paints the builders use for the geometry.
 // Nothing in this file changes the models, collision or barrier condition.
 import * as THREE from 'three';
-import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE } from './models-parts.ts';
+import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
 import { SURFACES } from './surface-data.ts';
 
 const materials = new Map<number, number>();
@@ -48,7 +48,7 @@ paint(
   '#E6C68E',
   '#F5DEB3',
 );
-paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D');
+paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
 paint('rock_boulder_cracked',
   // Colour courses of the moat. Its running bond is already in the mesh.
   '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',

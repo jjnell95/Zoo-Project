@@ -20,6 +20,7 @@ export const C = {
 } as const;
 export const LOGS = ['#8F5E34', '#9C693B', '#84552E'], PLANK = ['#B6804A', '#A6723F', '#C28E57'], WALNUT = ['#8A5C35', '#7A4F2C', '#96673E'];
 export const THATCH = ['#E3C06B', '#D3AC55', '#C39A45'], SHINGLE = { green: ['#4C9A48', '#418A3E', '#58A752'], red: ['#D0503A', '#BE4330', '#DC6047'], blue: ['#3F8FCB', '#347FB9', '#4F9FD8'], brown: ['#9A6B41', '#8A5D36', '#A97A4D'], slate: ['#7F8B93', '#717D86', '#8D989F'], purple: ['#8A62BE', '#7B54AE', '#9A73CB'], sand: ['#D9AE72', '#CB9E62', '#E3BC84'] } as const;
+export const LOOKOUT_LEAVES = ['#ACC659','#86A846','#628F38','#407438','#2E5D39'];
 export const FOLIAGE: Tones = ['#8CC653', '#5FA63F', '#3E7F33'];
 // Names the street outside still uses.
 export const DARK = '#38293F', OPAL = '#FFF6DC', WARM = '#FFE3A0', STEEL = '#A7B4B8';
