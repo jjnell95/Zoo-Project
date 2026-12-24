@@ -289,7 +289,7 @@ interface Planted { p: Prop; slot: Slot; variant: number; season: Season; lag: n
 export interface Sightline { x: number; y: number; z: number }
 /** Use the same height and pose in a planting preview and in the park.
  * This also covers new surface plants without listing individual names. */
-export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: number) {
+export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: number, scale = 1) {
   const w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(z))), t = ty*w.w + tx;
   if (WATER_ID[w.terrain[t]] && !r.tank[t]) {
     const p = PROPS[def];
@@ -298,7 +298,17 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
     if (p.needs === 'tidal' || def === 'cattail' || def === 'soft_rush' || def === 'sea_stars' || def === 'urchin_pool' || def === 'mussel_bed')
       return groundY(w, x, z) - WATER_DROP - p.height * .23;
   }
-  return reliefY(r, x, z, ditches(r, tx, ty), nearWater(r, tx, ty)) - .012;
+  const center = reliefY(r, x, z, ditches(r, tx, ty), nearWater(r, tx, ty)) - .012;
+  // A wide outcrop crosses a hillside. Bury the uphill face so the
+  // downhill columns and loose stones keep contact with the surface.
+  const rock = PROPS[def];
+  if (rock.kind !== 'rock' || rock.size !== 2 || r.tank[t]) return center;
+  let low = center;
+  for (let i=0; i<8; i++) {
+    const a = i*Math.PI/4, radius = .52*scale;
+    low = Math.min(low,groundY(w,x+radius*Math.cos(a),z+radius*Math.sin(a))-.012);
+  }
+  return Math.max(center-rock.height*scale*.38,low);
 }
 export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number, z: number, rot = 0, scale = 1) {
   if (def === 'clipped_hedge') return m.makeRotationY(Math.round(rot / (Math.PI / 2)) * Math.PI / 2).setPosition(x, y, z);
@@ -317,7 +327,7 @@ export class Plants {
     return p;
   }
   private seat(sim: Sim, p: Prop): number {
-    return p.id < 0 ? outerY(sim.state.world, p.x, p.y) - 0.012 : plantHeight(this.ground.relief, p.def, p.x, p.y);
+    return p.id < 0 ? outerY(sim.state.world, p.x, p.y) - 0.012 : plantHeight(this.ground.relief, p.def, p.x, p.y, p.scale);
   }
   private matrix(s: Planted): THREE.Matrix4 { return plantMatrix(mA, s.p.def, s.x, s.y, s.z, s.p.rot, s.p.scale); }
   /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
@@ -380,7 +390,8 @@ export class Plants {
       const r = (d.size === 2 ? .38 : .23) * (p.scale || 1) * (tree && bare ? 1.33 : 1);
       const slope = (dx: number, dz: number) => tank || p.id < 0 ? 0 :
         (groundY(w,x+dx,z+dz) - groundY(w,x-dx,z-dz)) / .32;
-      out.add(x, y + .012, z, 0, r, r, tank ? .32 : tree ? .57 : bare ? .43 : .32, slope(.16,0), slope(0,.16));
+      const level = p.id >= 0 && d.kind === 'rock' && d.size === 2 && !nearWater(this.ground.relief,x|0,z|0) ? groundY(w,x,z) : y+.012;
+      out.add(x, level, z, 0, r, r, tank ? .32 : tree ? .57 : bare ? .43 : .32, slope(.16,0), slope(0,.16));
     }
   }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }

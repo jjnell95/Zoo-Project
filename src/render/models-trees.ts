@@ -60,29 +60,50 @@ const acacia: Grow = (k, v, s, r) => {
     [[-0.22, 1.24, 0.1, 0.36], [0.2, 1.4, -0.1, 0.42], [0.26, 1.2, 0.26, 0.24], [-0.3, 1.36, -0.24, 0.26]],
     [[-0.24, 1.4, -0.04, 0.4], [0.27, 1.28, 0.12, 0.34], [0.02, 1.18, 0.34, 0.24], [0.1, 1.42, -0.3, 0.28]],
     [[0, 1.41, 0, 0.5], [-0.33, 1.23, 0.18, 0.25], [0.35, 1.25, -0.08, 0.27]],
-  ][v], fork: V3 = [(v - 1) * 0.06, 0.4, 0.01], paint = bark('#8A6A4E', 1.3), dark = rgb(tones[2]);
-  k.dress(pipe([[0, -0.01, 0], [0.012, 0.08, 0.01], [0.02 * (v - 1), 0.22, 0.012], fork], [0.115, 0.075, 0.058, 0.056], 7), paint);
+  ][v], fork: V3 = [(v - 1) * .148, .55+v*.093, .066-v*.052], paint = bark('#765844', 1.3, .21), dark = rgb(tones[2]);
+  k.dress(pipe([[0, -0.01, 0], [0.012, 0.08, 0.01], [fork[0]*.41-.025, .39, .012], fork], [.119,.081,.065,.047], 8), paint);
+  for (let i=0; i<5; i++) {
+    const a = i*1.29 + v, c = Math.cos(a), z = Math.sin(a);
+    const run = .164 + r()*.122;
+    k.dress(pipe([[0,.164,0],[c*.091,.055,z*.091],[c*run,-.008,z*run]],[.049,.039,.011],4),paint);
+    k.frond('grass',[[c*run,.005,z*run],[c*run*1.09,.123+r()*.102,z*run*1.09]],.108,
+      rgb('#6B5328'),{tip:rgb('#CCB754')});
+  }
   for (const [x, y, z, rad] of plates) {
-    k.dress(bow(fork, [x * 0.8, y - 0.15, z * 0.8], 0.042, 0.022, [x * 0.14, -0.05, z * 0.14], 5), paint);
+    const elbow: V3 = [x*.79,y-.254,z*.76];
+    k.dress(pipe([fork, [fork[0]*.54+x*.21,y-.42,fork[2]*.54+z*.18],elbow,[x*.8,y-.141,z*.8]],
+      [.044,.037,.024,.017],5), paint);
+    const side: V3 = [x*.67-z*.29,y-.203,z*.68+x*.39];
+    k.dress(rod(elbow,side,.021,4,.013),paint);
+    k.dress(rod(side,[x*.72-z*.64,y-.018,z*.72+x*.71],.013,3,.003),paint);
     for (let i = 0; i < 4; i++) { const a = i * 1.57 + r(); k.dress(rod([x * 0.8, y - 0.16, z * 0.8], [x + Math.cos(a) * rad * 0.6, y - 0.02, z + Math.sin(a) * rad * 0.6], 0.014, 3, 0.006), paint); }
     k.dress(lathe([[0, -0.03], [0.7, -0.022], [0.9, 0.01], [0.6, 0.05], [0, 0.07]], 8, { wob: 0.09, seed: v * 9 + rad * 50 }), (_a, _b, _c, up) => shade(dark, up > 0 ? 0.95 : 0.6), { p: [x, y - 0.01, z], s: [rad, 1, rad * 0.92] });
-    const n = Math.round(9 + rad * 34); for (let i = 0; i < n; i++) { const q = Math.sqrt((i + 0.4) / n), a = i * 2.4 + rad * 9, dx = Math.cos(a) * q, dz = Math.sin(a) * q; k.bunch('thorn', [x + dx * rad * 0.98, y + 0.055 * (1 - q * q) + 0.012, z + dz * rad * 0.9], 0.135 + r() * 0.063, shade(ramp(tones, 0.42 + (1 - q) * 0.35 + (r() - 0.5) * 0.5), 0.94 + r() * 0.12), [dx * 0.5, 1, dz * 0.5], Math.floor(r() * 8), 0.64, (r() - 0.5) * 0.56); }
+    const n = Math.round(9 + rad * 34); for (let i = 0; i < n; i++) { const q = Math.sqrt((i + 0.4) / n), a = i * 2.4 + rad * 9, dx = Math.cos(a) * q, dz = Math.sin(a) * q; k.bunch('thorn', [x + dx * rad * 0.98, y + 0.061 * (1 - q * q) + .019 + Math.sin(a*4)*.038, z + dz * rad * 0.9], 0.156 + r() * 0.093, shade(ramp(tones, 0.42 + (1 - q) * 0.35 + (r() - 0.5) * 0.5), 0.94 + r() * 0.12), [dx * 0.5, 1, dz * 0.5], Math.floor(r() * 8), 0.77, (r() - 0.5) * 0.83); }
   }
 };
 
 const baobab: Grow = (k, v, s, r) => {
-  const fat = [0.9, 1, 0.84][v], c = rgb('#B99A80'), lo = rgb('#80624E'), paint = (x: number, y: number, z: number, up: number): RGB => { const a = Math.atan2(z, x), m = 0.5 + 0.5 * Math.sin(a * 5 + y * 1.6) * Math.sin(y * 9 + a * 2); return shade(blend(lo, c, Math.min(1, 0.35 + y * 0.9 + m * 0.3)), (1 + 0.14 * up) * (1 - 0.16 * Math.max(0, Math.sin(y * 34 + Math.sin(a * 3) * 1.4)))); };
-  k.dress(lathe([[0.42 * fat, -0.01], [0.33 * fat, 0.09], [0.32 * fat, 0.3], [0.345 * fat, 0.58], [0.31 * fat, 0.88], [0.215 * fat, 1.08], [0.1, 1.18], [0, 1.2]], 11, { wob: 0.03, seed: v + 3, rib: 0.13, flat: true }), paint);
+  const fat = [.84, .95, .74][v], c = rgb('#B88E72'), lo = rgb('#643F30'), paint = (x: number, y: number, z: number, up: number): RGB => { const a = Math.atan2(z, x), m = 0.5 + 0.5 * Math.sin(a * 5 + y * 1.6) * Math.sin(y * 9 + a * 2); return shade(blend(lo, c, Math.min(1, 0.35 + y * 0.9 + m * 0.3)), (1 + 0.14 * up) * (1 - 0.16 * Math.max(0, Math.sin(y * 34 + Math.sin(a * 3) * 1.4)))); };
+  k.dress(lathe([[0.42 * fat, -0.01], [0.317 * fat, 0.12], [0.286 * fat, 0.3], [0.344 * fat, 0.56], [0.279 * fat, 0.88], [0.215 * fat, 1.08], [0.1, 1.18], [0, 1.2]], 11, { wob: 0.03, seed: v + 3, rib: 0.13, flat: true }), paint);
   if (v === 1) k.dress(lathe([[0.2, -0.01], [0.14, 0.12], [0.14, 0.42], [0.09, 0.66], [0, 0.76]], 7, { wob: 0.05, seed: 8, rib: 0.1, flat: true }), paint, { p: [0.33, 0, 0.12], r: [0, 0, -0.14] });
-  const n = 7, tips: number[][] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + r() * 0.5, R = 0.36 + r() * 0.14, y = 1.44 + r() * 0.3, x = Math.cos(a), z = Math.sin(a);
-    k.dress(pipe([[x * 0.1, 0.96, z * 0.1], [x * R * 0.66, 1.16 + r() * 0.08, z * R * 0.66], [x * R * 1.06, y + .03, z * R * 1.06]], [0.1, 0.05, 0.015], 6), paint); k.dress(rod([x * R * 0.7, 1.2, z * R * 0.7], [x * R * 1.26 - z * 0.13, y - 0.09, z * R * 1.26 + x * 0.13], 0.034, 4, 0.01), paint);
-    tips.push([x * R * 1.06, y + 0.03, z * R * 1.06, 0.125 + r() * 0.04, 0.085], [x * R * 1.26 - z * 0.13, y - 0.09, z * R * 1.26 + x * 0.13, 0.105, 0.075]);
+  // Winding ribs spread out beyond the swollen lower trunk.
+  for (let i=0; i<6; i++) {
+    const a = i*1.05+v, c = Math.cos(a), q = Math.sin(a);
+    const edge = .448 + .112*r();
+    k.dress(pipe([[c*.22*fat,.69,q*.22*fat],[c*.24*fat-.069*q,.214,q*.24*fat+.069*c],
+      [c*.328,.056,q*.328],[c*edge,-.023,q*edge]],[.046,.099,.081,.021],4),paint);
+    k.frond('grass',[[c*edge,.006,q*edge],[c*edge,.153+r()*.104,q*edge]],.112,
+      rgb('#54451A'),{tip:rgb('#AD9B43')});
   }
-  k.dress(pipe([[0, 1.05, 0], [0.03, 1.4, 0.02], [0.06, 1.72, -0.03]], [0.09, 0.05, 0.015], 5), paint); tips.push([0.06, 1.72, -0.03, 0.16, 0.1]);
+  const n = [6,5,6][v], tips: number[][] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * TAU + r() * 0.5, R = .29 + r()*.181, y = 1.37+r()*.342, x = Math.cos(a), z = Math.sin(a);
+    k.dress(pipe([[x*.113,.866,z*.113], [x*R*.722-z*.052,1.147+r()*.112,z*R*.722+x*.052], [x * R * 1.06, y + .03, z * R * 1.06]], [.112,.061,.014], 5), paint); k.dress(rod([x*R*.722-z*.052,1.183,z*R*.722+x*.052], [x * R * 1.26 - z * 0.13, y - 0.09, z * R * 1.26 + x * 0.13], 0.034, 4, 0.01), paint);
+    tips.push([x * R * 1.06, y + 0.03, z * R * 1.06, 0.169 + r() * 0.067, 0.125], [x * R * 1.26 - z * 0.13, y - 0.09, z * R * 1.26 + x * 0.13, 0.152, 0.097]);
+  }
+  k.dress(pipe([[0, 1.05, 0], [0.03, 1.4, 0.02], [0.06, 1.72, -0.03]], [0.09, 0.05, 0.015], 5), paint); tips.push([0.06, 1.72, -0.03, 0.207, 0.139]);
   if (s === 'winter') { twigs(k, '#9A826F', tips, r, 5, 0.011); return; }
-  crown(k, by<Tones>(s, ['#C2E374', '#86B848', '#4C7A34'], ['#A4CC5E', '#6E9F41', '#41692F'], ['#E3CD57', '#B79A3D', '#77692E'], ['', '', '']), tips, v + 20, 5, { leaf: 'compound', size: 0.1, dense: 0.85, flat: 0.8 });
+  crown(k, by<Tones>(s, ['#C2E374', '#86B848', '#4C7A34'], ['#A4CC5E', '#6E9F41', '#41692F'], ['#E3CD57', '#B79A3D', '#77692E'], ['', '', '']), tips, v + 20, 5, { leaf: 'compound', size: .15, dense: .76, flat: .91 });
   if (s === 'spring') tips.filter((_, i) => i % 3 === 0).forEach(([x, y, z]) => k.bunch('bloom', [x, y + 0.06, z], 0.07, rgb('#FFFDF4'), [0, 1, 0]));
 };
 
@@ -95,7 +116,28 @@ const euphorbia: Grow = (k, v, s, r) => {
   }
 };
 
+/** Fallen sheaths, moss and small ferns around humid trunks. They share
+ * the tree's draw call and do not change the number of plants in the pen. */
+function forestFloor(k: Plant, v: number, radius: number) {
+  const r = seeded(71+v*421);
+  for (let j=0; j<3; j++) {
+    const a = j*2.4 + v + r(), x = Math.cos(a)*radius, z = Math.sin(a)*radius;
+    const height = .091 + r()*.132;
+    for (let i=0; i<5; i++) {
+      const angle = i*2.4 + r(), dx = Math.cos(angle), dz = Math.sin(angle);
+      const w = .041 + r()*.019, length = .058 + r()*.12, y = height*(.46+r()*.68);
+      const at = (t: number): V3 => [x+dx*t*length,y*t*(2.36-1.66*t),z+dz*t*length];
+      k.frond(i%2 ? 'fern' : 'split',[at(0),at(.52),at(1)],w,rgb('#1D5225'),
+        {tip:rgb(j===0 ? '#9AC33C' : '#68AC41')});
+    }
+    const dx = Math.cos(a+1.4), dz = Math.sin(a+1.4);
+    k.bladeSurface('banana',1,1,(u,t) => [x+dx*.16*t-dz*u*.038,.007+t*.016,z+dz*.16*t+dx*u*.038],
+      rgb('#6C471D'),rgb('#C7943D'));
+  }
+}
+
 const kapok: Grow = (k, v, s, r) => {
+  forestFloor(k, v, .31);
   const lean = (v - 1) * 0.06, top: V3 = [lean, 1.98, 0], paint = bark('#C4BAA6', 2.2, 0.08); k.dress(pipe([[0, 0, 0], [0, 0.55, 0], [lean * 0.6, 1.3, 0], top], [0.14, 0.105, 0.088, 0.07], 8), paint);
   for (let i = 0; i < 6; i++) { const a = i * 1.047 + v * 0.4, c = Math.cos(a), q = Math.sin(a), at = (d: number, y: number, w: number): V3 => [c * d - q * w, y, q * d + c * w]; for (const w of [-1, 1]) { const o = 0.016 * w, g = [[0.04, 0.72], [0.13, 0.34], [0.24, 0.11], [0.4, -0.01]] as const; for (let j = 0; j < 3; j++) { const A = at(g[j][0], g[j][1], o * 0.4), B = at(g[j + 1][0], g[j + 1][1], o), C = at(g[j + 1][0] * 0.4, -0.01, o), D = at(g[j][0] * 0.4, -0.01, o); k.sheet([[A, B, C, D]], j ? '#A89D88' : '#BDB29C'); } } }
   const lumps = [
@@ -109,23 +151,78 @@ const kapok: Grow = (k, v, s, r) => {
 };
 
 const banana: Grow = (k, v, s, r) => {
-  const stems = [[[0, 0, 0.6, 7], [0.13, 0.1, 0.4, 5], [-0.12, 0.09, 0.26, 4]], [[0.03, -0.02, 0.62, 8], [-0.14, 0.08, 0.34, 5]], [[-0.06, 0, 0.6, 6], [0.12, -0.04, 0.46, 6], [0.02, 0.15, 0.2, 3]]][v], hi = rgb(by(s, '#BBE65C', '#A2D84E', '#B0CB4E', '#A3C651')), lo = rgb(by(s, '#5FA53A', '#4B9234', '#5F8A34', '#55843A'));
-  for (const [x, z, h, n] of stems) {
-    k.dress(pipe([[x, 0, z], [x * 1.05, h * 0.5, z], [x * 1.2, h, z]], [0.058, 0.044, 0.028], 7), (_x, y) => blend(rgb('#8A8A45'), rgb('#C3CE72'), Math.min(1, y / h)));
-    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r() * 0.5 + x * 9, L = 0.46 * (0.62 + h * 0.6), c = Math.cos(a), q = Math.sin(a), lift = 1.25 - (i % 3) * 0.32, b: V3 = [x * 1.2, h - 0.03, z], at = (t: number): V3 => [b[0] + c * L * t * (1.05 - lift * 0.3), b[1] + L * (Math.sin(lift) * t * 1.25 - t * t * 1.05), b[2] + q * L * t * (1.05 - lift * 0.3)]; k.bladeSurface('banana',4,2,(u,t) => {
-        const p = at(t), side = .098 * (.75+h*.5)*u;
-        return [p[0]-q*side, p[1]-.42*side*u+.018*u*Math.sin(a+t*4), p[2]+c*side];
-      },blend(lo,hi,.22+r()*.41),blend(lo,hi,.69+r()*.31)); }
+  forestFloor(k, v, .154);
+  const stems = [
+    [[0,0,.62,7],[.16,.07,.33,5],[-.093,.124,.21,4]],
+    [[.046,-.04,.71,8],[-.14,.081,.36,5]],
+    [[-.064,0,.59,6],[.12,-.04,.43,6],[.024,.154,.24,3]],
+  ][v];
+  const tones = by<Tones>(s, ['#D8EF66','#73B536','#176537'], ['#B8E85D','#529D34','#105834'],
+    ['#DADB4C','#709F29','#325826'], ['#BCDA54','#5D9832','#225937']);
+  for (const [x,z,h,n] of stems) {
+    const dx = x * 1.28, dz = z * 1.36;
+    k.dress(pipe([[x,0,z],[x*1.05,h*.56,z*1.14],[dx,h,dz]],[.054,.039,.022],6),
+      (_x,y) => blend(rgb('#75522F'),rgb('#C8D663'),Math.min(1,y/h)));
+    const spiral = x*11 + v;
+    for (let i=0; i<n; i++) {
+      const a = i*2.4 + r()*.38 + spiral, c = Math.cos(a), q = Math.sin(a);
+      const age = 1-i/n, L = (.27 + h*.32)*(.86 + r()*.21);
+      const turn = (r()-.5)*.14, arch = .54 + (1-age)*1.09;
+      const droop = .92 + r()*.18, w = (.075+r()*.031) * (.67 + h*.54);
+      const light = .075 + r()*.23 + (1-age)*.36;
+      k.bladeSurface('banana',4,2,(u,t) => {
+        const d = L*t*(.45+.56*age), side = u*w*(.32+.72*Math.sin(t*Math.PI*.79)) + turn*t*t;
+        const y = h-.032 + L*t*(arch-t*droop) - .039*u*u + .036*u*Math.sin(a+4*t);
+        return [dx + c*d-q*side, y, dz + q*d+c*side];
+      }, ramp(tones,light),ramp(tones,light+.29));
+    }
+    k.add(pipe([[dx,h-.033,dz],[dx+.014,h+.15,dz-.02],[dx+.028,h+.26,dz-.066]],[.01,.016,.002],4),'#C0D951');
   }
-  const [x, z, h] = stems[0]; k.add(pipe([[x * 1.2, h, z], [x + 0.1, h + 0.06, z + 0.08], [x + 0.14, h - 0.12, z + 0.12]], [0.013, 0.013, 0.011], 4), '#8E9A4F');
-  k.add(lathe([[0, 0], [0.055, 0.03], [0.06, 0.1], [0.03, 0.15]], 7, { rib: 0.2 }), s === 'winter' ? '#9FB24F' : '#FFDA3A', { p: [x + 0.12, h - 0.14, z + 0.1] }); k.add(lathe([[0, -0.07], [0.028, -0.02], [0, 0.03]], 6), '#8A2F56', { p: [x + 0.14, h - 0.17, z + 0.12] });
+  // A pendulous flower and overlapping hands of fruit. Small offshoots
+  // stay fruitless so that a grove has some empty space between the stems.
+  const [x,z,h] = stems[0];
+  if (v === 2) return;
+  k.add(pipe([[x*1.28,h,z],[x+.113,h+.056,z+.077],[x+.18,h-.238,z+.119]],[.013,.013,.007],4),'#839143');
+  for (let i=0; i<3; i++) {
+    k.add(lathe([[.012,0],[.047,.027],[.053,.071],[.04,.081]],7,{rib:.29,phase:i}),
+      s === 'winter' ? '#A4BD4A' : ['#DECC33','#FED34A','#ADC849'][i],{p:[x+.166-i*.009,h-.203+i*.05,z+.112]});
+  }
+  k.add(lathe([[0,-.08],[.035,-.022],[0,.026]],6),'#A42A56',{p:[x+.18,h-.213,z+.119]});
 };
 
 const treeFern: Grow = (k, v, s, r) => {
-  const h = [0.6, 0.5, 0.62][v], lean = [0.03, -0.05, 0.07][v], n = [15, 16, 14][v], hi = rgb(by(s, '#B4E063', '#95CC52', '#A8C255', '#93BC58')), lo = rgb(by(s, '#4F9440', '#3C813A', '#557F38', '#457A3E'));
-  k.dress(lathe([[0.085, 0], [0.055, 0.1], [0.064, 0.2], [0.048, 0.32], [0.058, 0.42], [0.044, 0.55], [0.056, 0.72]], 8, { stagger: true }), bark('#6B4F3C', 0.9, 0.2), { s: [1, h / 0.72, 1], r: [0, v, -lean / h] });
-  for (let i = 0; i < n; i++) { const a = (i / n) * TAU + r() * 0.25, L = 0.43 + r() * 0.05, lift = 1.0 - (i % 3) * 0.34, c = Math.cos(a), q = Math.sin(a), at = (t: number): V3 => [lean + c * L * t, h - 0.01 + L * (Math.tan(lift) * t * 0.7 - t * t * (0.62 + lift * 0.4)), q * L * t]; k.frond('fern', [at(0), at(0.32), at(0.66), at(1)], 0.095, blend(lo, hi, 0.25 + r() * 0.35 - (i % 3) * 0.1), { tip: blend(lo, hi, 0.75 + r() * 0.25) }); }
-  many(k, [0, 1, 2].map(i => pipe([[lean, h - 0.02, 0], [lean + Math.cos(i * 2.1) * 0.03, h + 0.12, Math.sin(i * 2.1) * 0.03], [lean + Math.cos(i * 2.1) * 0.06, h + 0.14, Math.sin(i * 2.1) * 0.06]], [0.012, 0.011, 0.008], 3)), '#A8864A');
+  forestFloor(k, v, .128);
+  const h = [.66,.55,.7][v], lean = [.053,-.087,.094][v], n = [15,13,14][v];
+  const tones = by<Tones>(s, ['#C9E761','#568C34','#13552D'], ['#99D453','#327F37','#16422B'],
+    ['#AEC460','#4E872D','#224836'], ['#96B452','#346F3E','#204832']);
+  k.dress(lathe([[.084,0],[.049,.1],[.062,.2],[.042,.32],[.056,.42],[.047,.55],[.063,.72]],8,
+    { stagger:true }),bark('#684739',.9,.24),{s:[1,h/.72,1],r:[0,0,-lean/h]});
+  // Older leaf scars and a skirt of spent fronds stop the crown floating
+  // when seen from below. A flush of new fronds rises from the middle.
+  for (let i=0; i<8; i++) {
+    const angle = i * 2.4, c = Math.cos(angle), q = Math.sin(angle);
+    const at = (d: number, drop: number): V3 => [lean+c*d,h-drop,q*d];
+    k.frond('fern', [at(.025,.045),at(.129,.115),at(.146,.203+r()*.205)],.058,
+      rgb('#493D26'),{tip:rgb(i%2 ? '#AA7742' : '#897338')});
+  }
+  for (let i=0; i<n; i++) {
+    const a = i*2.4 + r()*.2, c = Math.cos(a), z = Math.sin(a), tier = i/n;
+    const run = (.45 + r()*.122)*(1-.51*tier*tier), lift = .23+.37*tier;
+    const drop = .47 - .31*tier + r()*.077, curl = (r()-.5)*.108;
+    const base = .06 + r()*.19 + tier*.37, width = .082 + r()*.053;
+    k.bladeSurface('fern',4,2,(u,t) => {
+      const d = run*t, side = width*u + curl*t*t;
+      const y = h + lift*t - (drop + .13)*t*t - .041*u*u + .02*u*Math.sin(a+3*t);
+      return [lean+c*d-z*side,y,z*d+c*side];
+    },ramp(tones,base),ramp(tones,base+.28));
+  }
+  // Three croziers at different stages of unfurling.
+  for (let i=0; i<3; i++) {
+    const a = i*2.1+v, c = Math.cos(a), q = Math.sin(a), rise = .202 + i*.043;
+    const at = (d: number, y: number): V3 => [lean+c*d,h+y,q*d];
+    k.add(pipe([at(0,0),at(.032,rise-.03),at(.061,rise),at(.096,rise-.021),
+      at(.089,rise-.063),at(.064,rise-.052)],[.012,.009,.009,.009,.008,.007],3),i===1 ? '#BAD048' : '#C2A54A');
+  }
 };
 
 const bamboo: Grow = (k, v, s, r) => {

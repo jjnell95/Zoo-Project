@@ -35,13 +35,43 @@ const sandstoneSlab: Grow = (k, v) => {
   else if (v === 1) { slab(0.02, 0, 0.02, 0.56, 0.22, 0.42, 8, 0); slab(0.12, 0.21, -0.06, 0.4, 0.16, 0.31, 9, 0.5, -0.03); slab(0.2, 0.36, -0.1, 0.26, 0.14, 0.21, 17, 1.1); slab(-0.38, 0, 0.27, 0.16, 0.15, 0.14, 10, 2); }
   else { slab(-0.2, 0, 0, 0.36, 0.34, 0.38, 12, 0.3); slab(0.26, 0, 0.04, 0.31, 0.27, 0.32, 13, 1.2); slab(0, 0.32, -0.02, 0.5, 0.17, 0.33, 14, 0.6, 0.05); }
 };
-const basaltColumns: Grow = (k, v) => {
-  k.crease = 30; const s = 0.105, side = ['#6E737C', '#5A606B', '#7D8086'].map(rgb), cap = ['#B4B8BC', '#9BA0A8', '#C6C6C2'].map(rgb); let n = 0;
-  for (let q = -3; q <= 3; q++) for (let p = -3; p <= 3; p++) {
-    if (Math.abs(p + q) > 3) continue; const x = s * 1.74 * (p + q / 2), z = s * 1.5 * q, d = Math.hypot(x - [0.08, -0.12, 0][v], z + [0.12, 0.05, 0.02][v]), j = Math.abs(Math.sin((p * 12.9 + q * 78.2 + v) * 43.7)), h = Math.max(0.08, (v === 2 ? 0.95 - Math.abs(d - 0.2) * 1.9 : 0.96 - d * 1.75) - j * 0.16);
-    if (d > 0.47 || (j > 0.82 && d > 0.3)) continue; const i = n++ % 3; k.dress(lathe([[s * 1.02, 0], [s * 1.01, h - 0.016], [s * 0.88, h], [0, h + 0.004]], 6, { phase: Math.PI / 6 }), (a, y, b, up) => (up > 0.6 ? shade(cap[i], 0.95 + 0.1 * lumpy(a * 20, y, b * 20, i)) : shade(side[i], 0.6 + 0.55 * Math.min(1, y / 0.5))), { p: [x, 0, z] });
+const basaltColumns: Grow = (k,v,_s,r) => {
+  // Columnar jointing with broken, weathered caps and talus at the foot.
+  // A slight lean is shared across a flow. The fractures are individual.
+  k.crease = 29;
+  const size = .124, slope = [.124,-.086,.061][v], pitch = [.062,.115,-.081][v];
+  const mid = rgb('#696D76'), lo = rgb('#373C4A'), hi = rgb('#AAA795');
+  for (let q=-3; q<=3; q++) for (let p=-3; p<=3; p++) {
+    if (Math.abs(p+q)>3) continue;
+    const x = size*1.74*(p+q/2), z = size*1.5*q;
+    const d = Math.hypot(x-[.08,-.12,0][v],z+[.12,.05,.02][v]);
+    if (d > .535 || (d > .39 && r() < .26)) continue;
+    const cap = (v === 2 ? .96 - Math.abs(d-.18)*1.68 : 1.1 - d*1.68) - r()*.26;
+    const h = Math.max(.093,cap), radius = size*(.93+r()*.16), bevel = .017 + r()*.031;
+    const g = lathe([[radius,0],...(h>.42 ? [[radius*.97,h*.54] as [number,number]] : []),[radius*.914,h-bevel],[radius*(.62+r()*.2),h],[0,h+.014]],
+      6,{wob:.094,seed:17*p+v*4+q,phase:Math.PI/6+r()*.093});
+    const attr = g.attributes.position, dx = (r()-.5)*.35, dz = (r()-.5)*.33;
+    for (let i=0; i<attr.count; i++) {
+      const a=attr.getX(i), y=attr.getY(i), b=attr.getZ(i);
+      attr.setXYZ(i,a+y*slope,y+(dx*a+dz*b)*y/h,b+y*pitch);
+    }
+    g.computeVertexNormals();
+    const tone = .8 + r()*.37;
+    k.dress(g,(a,y,b,up) => {
+      const band = .88 + .22*lumpy(a*18,y*14,b*19,v);
+      const color = blend(lo,mid,Math.min(1,.09+y*1.46));
+      return shade(blend(color,hi,Math.max(0,up-.15)),tone*band);
+    },{p:[x,-.009,z]});
   }
+  k.mark('small', () => {
+    for (let j=0; j<5; j++) {
+      const a = j*2.4+v, d = .41+r()*.16, rad = .056+r()*.096;
+      k.dress(rough(3+j+v*5,0),(_x,y,_z,up) => blend(lo,mid,.34+.32*up+1.45*y),
+        {p:[d*Math.cos(a),rad*.32,d*Math.sin(a)],s:[rad,rad*.67,rad*.89]});
+    }
+  });
 };
+
 const iceSlab: Grow = (k, v) => {
   k.crease = 32; const hi = rgb('#FFFFFF'), mid = rgb('#CDEBF6'), lo = rgb('#5FB4D6'), paint = (x: number, y: number, z: number, up: number): RGB => { const t = 0.35 + up * 0.5 + 0.18 * lumpy(x * 9, y * 9, z * 9, v) + y * 0.3; return t < 0.5 ? blend(lo, mid, Math.max(0, t * 2)) : blend(mid, hi, Math.min(1, t * 2 - 1)); };
   const set = [[[0, 0, 0.46, 0.2, 0.4, 0], [0.14, -0.14, 0.26, 0.42, 0.24, -0.1], [-0.28, 0.2, 0.14, 0.16, 0.13, 0.1]], [[0.04, 0.05, 0.47, 0.18, 0.36, 0], [-0.2, -0.1, 0.22, 0.42, 0.24, 0.12], [0.26, -0.14, 0.17, 0.3, 0.17, -0.1]], [[0, 0, 0.48, 0.26, 0.4, 0], [-0.1, -0.08, 0.3, 0.4, 0.28, 0.05]]][v];

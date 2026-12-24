@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { field, yard } from './fixture-people.ts';
 import { TERRAIN_IDS } from '../src/content/ids.ts';
+import { plantHeight } from '../src/render/view-objects.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
 import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
 
@@ -168,4 +169,15 @@ test('reef beds leave channels of open sand and respect fresh water and construc
   assert.deepEqual(plants('reef'), reef);
   r.built.fill(12);
   assert.equal(plants('reef').length, 0);
+});
+
+test('wide outcrops sink into a slope while tree roots stay in the middle', () => {
+  const r = meadow(), w = r.world;
+  const seat = (scale: number) => plantHeight(r,'basalt_columns',12.5,12.5,scale);
+  const tree = () => plantHeight(r,'acacia',12.5,12.5);
+  assert.equal(seat(1),tree());
+  for (const z of [12,13]) w.heights[z*(w.w+1)+13] += 1;
+  assert.ok(seat(.7)<tree() && seat(1)<seat(.7));
+  r.tank.fill(SALT_TANK);
+  assert.equal(seat(1),tree());
 });
