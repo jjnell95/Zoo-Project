@@ -1,5 +1,7 @@
 // One drawing unit between ribs. Positive stations lead up to the head.
 // The joints overlap by a rounded shoulder so light never shows through a bend.
+import type { World } from '../core/types.ts';
+import { soilY, WATER_DROP, type Relief } from './view-relief.ts';
 import { blot, stripe, type Shape, type Slice } from './animals-rig.ts';
 import type { Cue, Joints, RigSpec } from './animals-motion.ts';
 
@@ -11,6 +13,46 @@ const HIDE: Record<Kind, Skin> = {
   reticulated_python: ['#826040', '#D7A243', '#F8DE9D', '#2B1B19', '#E4C474'],
   rattlesnake: ['#C09063', '#D6AD79', '#EBD09E', '#5D3B29', '#FFF0C1'],
 };
+
+/** A snake spans several terrain triangles, sometimes with only its tail
+ * still in the water. Sample the posed spine in world space. Adjacent
+ * sections share a height at the pivot. A raised hood carries its own
+ * weight, so the higher joints stop following the ground below them. */
+export function traceSpine(j: Joints, w: World, root: Float32Array, base: number, relief?: Relief): void {
+  const { m, rig } = j;
+  const scale = root[5], waterline = WATER_DROP + rig.float * scale;
+  function height(i: number, tip = 0): number {
+    const k = 12 * i, u = m[k + 3] + tip * m[k], v = m[k + 11] + tip * m[k + 8];
+    const x = root[3] + root[0] * u + root[2] * v;
+    const z = root[11] + root[8] * u + root[10] * v;
+    const floor = soilY(w, x, z, relief, waterline);
+    return (floor - base) / scale;
+  }
+
+  const fore = height(rig.neck[0]), hind = height(rig.tail[0]);
+  m[7] += (fore + hind) / 2;
+  m[4] += fore - hind;
+  // Along its local x axis each section is one drawing unit long.
+  // The head runs a little farther, right up to the tongue.
+  const tongue = j.at('tongue');
+  function follow(chain: readonly number[], h: number, front: boolean) {
+    for (let n = 0; n < chain.length + (front ? 1 : 0); n++) {
+      const i = chain[n] ?? rig.head, k = 12 * i;
+      const next = chain[n + 1] ?? (i === rig.head ? tongue : front ? rig.head : -1);
+      const tip = next < 0 ? height(i, -1) : height(next);
+      const span = next < 0 ? -1 : rig.parts[next].at[0] - rig.parts[i].at[0];
+      const lift = next < 0 ? 0 : Math.max(0, m[next * 12 + 7] - rig.parts[next].at[1]);
+      const end = Math.max(tip - lift, tip + Math.min(1, lift) * (h - tip));
+      m[k + 7] += h;
+      m[k + 4] += (end - h) / span;
+      h = end;
+    }
+    return h;
+  }
+  const chin = follow(rig.neck, fore, true);
+  m[tongue * 12 + 7] += chin;
+  follow(rig.tail, hind, false);
+}
 
 /** Travel one wavelength with every stride. Each joint adds only the difference
  * between adjacent tangents. A sleeping snake winds in a progressively tighter

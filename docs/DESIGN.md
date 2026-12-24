@@ -210,7 +210,9 @@ with animals that are badly housed. No two look alike: brick and lions, autumn a
 
 **Wild Shores.** The Adopt catalog and the Park guide share the living animal groups defined in `src/core/wildlife.ts`. Land includes 93 mammals, 18 reptiles and 25 birds. Ocean includes 18 mammals, 14 sharks and rays, 12 bony fish, six invertebrates and two sea turtles. The Park guide also matches scientific names. New IDs follow the original 192 so that a habitat variation or group movement derived from an existing ID keeps its seed.
 
-Each snake moves a chain of 16 parts. Travel advances a lateral wave along the spine. A resting snake winds into a coil. In salt water, the swimming model assigns species-specific depth bands, breathing intervals, groups and resting places. A seahorse can hold a flexible plant. A moray or a wobbegong can wait in ambush. Spider crabs use the tank floor and alternate four supporting legs with each step. The camera hides foreground staff and glass reflections only while following the subject.
+Each snake moves a chain of 16 parts. Travel advances a lateral wave along the spine. A resting snake winds into a coil. Each section follows the rendered terrain triangles and the waterline at a pond bank. Close-up shadows and mouse clicks follow the same joints as the tail and raised hood.
+
+In salt water, the swimming model assigns species-specific depth bands, breathing intervals, groups and resting places. A seahorse can hold a flexible plant. A moray or a wobbegong can wait in ambush. Spider crabs use the tank floor and alternate four supporting legs with each step. The camera hides foreground staff and glass reflections only while following the subject.
 
 A pregnant male seahorse stores the mother’s ID in `damOfYoung`. His pouch stays full through a save, and the family tree keeps both parents even if the mother leaves the park. Nine-banded armadillos have four offspring of the same sex.
 

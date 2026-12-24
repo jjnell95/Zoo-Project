@@ -4,6 +4,7 @@ import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } fro
 import { Rig as CameraRig } from '../src/render/view-camera.ts';
 import { CANOPY_BIRDS } from '../src/core/canopy.ts';
 import { SNAKES } from '../src/core/wildlife.ts';
+import { soilY } from '../src/render/view-relief.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
@@ -66,6 +67,39 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     }
   }
 });
+test('all four snakes keep a continuous spine over a ridge while a raised hood stays clear', () => {
+  for (const id of SNAKES) {
+    const a = animal(1, id, 12, 12, { act: 'eat', heading: .75 });
+    const sim = zoo([a]), w = sim.state.world, r = renderer(), rig = rigOf(id, true, false);
+    w.heights.fill(2);
+    w.heights[12 * (SIZE + 1) + 12] = 3;
+    r.sync(sim, 1, 1, .033);
+    const parts = r.scene.children as THREE.InstancedMesh[];
+    const matrix = (i: number) => parts[i].instanceMatrix.array;
+    for (const i of [...rig.tail, ...rig.neck, rig.head]) {
+      const p = rig.parts[i], at = p.at, m = matrix(i), parent = matrix(p.parent), from = rig.parts[p.parent].at;
+      // Displacing neighbouring plates independently would open cracks.
+      const joint = parent[13] + (at[0] - from[0])*parent[1] + (at[1] - from[1])*parent[5];
+      assert.ok(Math.abs(m[13] - joint) < 1e-5, `${id} open joint at ${p.name}`);
+      if (id === 'rattlesnake' && i === rig.tail.at(-1)) continue;
+      const floor = soilY(w, m[12], m[14]);
+      assert.ok(m[13] >= floor - 1e-4, `${id} buried at ${p.name}`);
+      if (i === rig.tail[0] || i === rig.neck[0]) assert.ok(Math.abs(m[13] - at[1]*m[5] - floor) < 1e-4);
+    }
+    if (id === 'king_cobra') {
+      const low = matrix(rig.head)[13];
+      a.act = 'roar';
+      for (let i = 1; i <= 40; i++) { sim.state.tick++; r.sync(sim, 1, 1 + i/30, 1/30); }
+      const head = matrix(rig.head);
+      assert.ok(head[13] > low + .15);
+      assert.ok(r.topOf(1)!.y > head[13]);
+      const ray = new THREE.Ray(new THREE.Vector3(head[12], head[13], head[14] + 2), new THREE.Vector3(0, 0, -1));
+      assert.equal(r.pick(ray)?.id, 1, 'the raised hood is clickable');
+    }
+    r.dispose();
+  }
+});
+
 test('snakes keep their bellies grounded while a wave travels through the spine, then coil up to sleep', () => {
   for (const s of SNAKES) {
     const r = rigOf(s, true, false), c = cue('walk', { mv: 1 });
