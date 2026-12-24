@@ -2,9 +2,45 @@
 import type { SpeciesId } from '../core/types.ts';
 import { curve, dice, level, lift, Peak } from './dsp.ts';
 
-export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl';
+export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl';
 /** Which call, how high (1 as made) and how loud. */
 export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
+  red_river_hog: ['grunt', 1.34],
+  dromedary: ['bray', .92],
+  sable_antelope: ['snort', 1.29],
+  mountain_goat: ['honk', 1.62, .77],
+  dhole: ['whistle', 1.19],
+  bat_eared_fox: ['squeak', 1.31],
+  wolverine: ['growl', 1.11],
+  coati: ['squeak', .92],
+  skunk: ['hiss', 1.14, .56],
+  armadillo: ['snort', 2.1, .54],
+  pangolin: ['snort', 2.36, .55],
+  snowshoe_hare: ['squeak', 1.39, .6],
+  king_cobra: ['hiss', .86],
+  anaconda: ['hiss', .71],
+  reticulated_python: ['hiss', .82],
+  rattlesnake: ['rattle', 1.02],
+  gila_monster: ['hiss', 1.28, .71],
+  frilled_lizard: ['hiss', 1.46],
+  panther_chameleon: ['hiss', 1.7, .44],
+  green_iguana: ['hiss', 1.12, .72],
+  leopard_gecko: ['squeak', 1.7, .65],
+  blue_tongue: ['hiss', 1.35, .63],
+  radiated_tortoise: ['grunt', 1.67, .48],
+  snapping_turtle: ['hiss', .78],
+  blue_whale: ['song', .46],
+  commerson: ['whistle', 1.1],
+  sand_tiger: ['bubble', .71],
+  wobbegong: ['bubble', .64],
+  moray: ['bubble', 1.09],
+  seahorse: ['bubble', 2.13, .6],
+  cuttlefish: ['bubble', 1.3],
+  spider_crab: ['bubble', .9],
+  mahi: ['bubble', 1.91],
+  wrasse: ['bubble', 1.05],
+  moorish_idol: ['bubble', 1.87],
+  triggerfish: ['bubble', 1.39],
   asian_elephant: ['trumpet', 1.17],
   indian_rhino: ['snort', 0.86],
   red_deer: ['horn', 1.08],
@@ -197,6 +233,21 @@ const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
   whistle: (sr, k) => { const d = row(sr, [[0, sweep(sr, 0.42, [[0, 1500 * k], [0.5, 2900 * k], [1, 2100 * k]], PUFF, [0.08])], [0.46, sweep(sr, 0.5, [[0, 2300 * k], [0.4, 1700 * k], [1, 3300 * k]], PUFF, [0.08]), 0.85]]), r = dice(57); for (let c = 0; c < 22; c++) { const at = Math.floor((0.05 + c * 0.021 + c * c * 0.0009) * sr); for (let i = 0; i < sr * 0.0016 && at + i < d.length; i++) d[at + i] += (r() * 2 - 1) * 0.35 * Math.exp(-i / (sr * 0.0005)); } return d; },
   song: (sr, k) => row(sr, [[0, sweep(sr, 0.7, [[0, 520 * k], [0.3, 840 * k], [0.7, 760 * k], [1, 1050 * k]], PUFF, [0.5, 0.32, 0.18, 0.08], 0.004)], [0.78, sweep(sr, 0.75, [[0, 900 * k], [0.5, 620 * k], [1, 540 * k]], PUFF, [0.42, 0.24, 0.1], 0.006), 0.8]]),
   bubble: (sr, k) => { const r = dice(58); return row(sr, Array.from({ length: 8 }, (_, i) => { const f = (330 + r() * 380) * k; return [i * 0.085 + r() * 0.05, sweep(sr, 0.07 + r() * 0.05, [[0, f], [1, f * 2.1]], [[0, 0], [0.1, 1], [1, 0]], []), 0.5 + 0.5 * r()] as const; })); },
+  // A rattle is a series of short, dry impacts. Speed up and vary the
+  // spacing slightly as the tail shakes.
+  rattle: (sr, k) => {
+    const d = new Float32Array(Math.ceil(sr * 1.19)), r = dice(122), a = new Peak(sr, 1.4), b = new Peak(sr, 1.8);
+    let phase = 0, pulse = 0;
+    for (let i = 0; i < d.length; i++) {
+      const t = i / d.length;
+      phase += (33 + 39 * Math.sin(t * Math.PI)) * k / sr;
+      if (phase >= 1) { phase = r() * .13; pulse = .73 + .27 * r(); }
+      const hit = (r() * 2 - 1) * pulse;
+      pulse *= Math.exp(-370 / sr);
+      d[i] = (a.step(hit, 2850) + .68 * b.step(hit, 5400)) * Math.min(1, t * 9, (1-t) * 6);
+    }
+    return d;
+  },
   hiss: (sr, k) => { const d = new Float32Array(Math.ceil(sr * 1.1)), r = dice(59), a = new Peak(sr, 1.1), b = new Peak(sr, 1.6), on = curve([[0, 0], [0.15, 0.8], [0.35, 1], [0.7, 0.45], [1, 0]]); for (let i = 0; i < d.length; i++) { const x = r() * 2 - 1, u = i / d.length; d[i] = (a.step(x, 3600 * k) + 0.7 * b.step(x, 900 * k)) * on(u) * (0.82 + 0.18 * Math.sin(TAU * 21 * i / sr)); } return d; },
   squeak: (sr, k) => { const h = (a: number, b: number, l: number) => sweep(sr, l, [[0, a * k], [0.35, b * k], [1, a * 0.9 * k]], PUFF, [0.32, 0.14]); return row(sr, [[0, h(1250, 1750, 0.09), 0.8], [0.13, h(1300, 1900, 0.09)], [0.27, h(1200, 1650, 0.14), 0.85]]); },
   horn: (sr, k) => call(sr, 1.6, k, { f: [[0, 118], [0.2, 164], [0.55, 172], [0.75, 150], [1, 104]], on: [[0, 0], [0.12, 0.8], [0.5, 1], [0.8, 0.6], [1, 0]], mouth: [[[0, 330], [0.4, 520], [1, 320]], [[0, 760], [0.4, 1050], [1, 720]]], rough: 0.14, rasp: 30, air: 0.05, q: 3 }, 60),

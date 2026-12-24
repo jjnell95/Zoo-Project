@@ -12,7 +12,7 @@ import { COAT_PARS, COAT_COLOR, COAT_NORMAL, COAT_LIGHT, coatMap } from './view-
 import { shadowOnly } from './view-light.ts';
 
 const PARS = /* glsl */`
-attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair; varying vec3 vCoatNormal; varying float vCoatSeed;
+attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair; varying vec3 vCoatNormal; varying float vCoatSeed; varying float vSurface;
 mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; vec4 a = texelFetch(uParts, ivec2(x, y), 0), b = texelFetch(uParts, ivec2(x + 1, y), 0), c = texelFetch(uParts, ivec2(x + 2, y), 0), t = texelFetch(uParts, ivec2(x + 3, y), 0); vCoatSeed = t.w; vTint = vec3(a.w, b.w, c.w); return mat4(vec4(a.xyz, 0.0), vec4(b.xyz, 0.0), vec4(c.xyz, 0.0), vec4(t.xyz, 1.0)); }
 `;
 const HIDDEN = 31, ROW = 64;
@@ -74,6 +74,9 @@ export class Herd {
         objectNormal = axes * (objectNormal / max(squares, vec3(1e-9)));`,
       vertexBegin: `
         vec3 pose = position;
+        float water = floor(vTint.g * .25);
+        vTint.g -= water * 4.;
+        vSurface = water * .025;
         float blink = floor(vTint.r * .25);
         vTint.r -= blink * 4.;
         if (blink > 0. && aPattern.x == 0. && aPattern.y > 0.) {
@@ -118,9 +121,11 @@ export class Herd {
     const d = this.parts.value!.image.data as Float32Array; let p = 0;
     for (const o of L) {
       const m = o.instanceMatrix.array, c = o.instanceColor?.array, seeds = o.userData.coatSeeds as Float32Array | undefined;
-      // RGB multipliers stay below four. Only the head encodes a lid pose.
+      // Above the RGB multipliers (all < 4), pack the lid pose in red
+      // and the waterline in green. No extra texture lookup per vertex.
+      const surface = o.userData.surface as Uint8Array | undefined;
       const lids = o.userData.lids as Uint8Array | undefined;
-      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = (c ? c[i * 3] : 1) + (lids ? lids[i]*4 : 0); d[p + 7] = c ? c[i * 3 + 1] : 1; d[p + 11] = c ? c[i * 3 + 2] : 1; d[p + 15] = seeds?.[i] ?? 0; }
+      for (let i = 0; i < o.count; i++, p += 16) { const j = i * 16; for (let q = 0; q < 16; q++) d[p + q] = m[j + q]; d[p + 3] = (c ? c[i * 3] : 1) + (lids ? lids[i]*4 : 0); d[p + 7] = (c ? c[i * 3 + 1] : 1) + (surface ? surface[i]*4 : 0); d[p + 11] = c ? c[i * 3 + 2] : 1; d[p + 15] = seeds?.[i] ?? 0; }
     }
     this.parts.value!.needsUpdate = true;
   }

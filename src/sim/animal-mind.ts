@@ -3,6 +3,8 @@
 // An animal is either going somewhere (a plan plus a moving act) or busy where it stands (any other act, until actUntil).
 // While it is busy, tx and ty hold the point it is facing. When time runs out it decides again.
 import type { Sim, Animal, AnimalAct, Building, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { ROCK_BASKERS } from '../core/wildlife.ts';
+import { SHORES_REPTILES } from '../content/ids.ts';
 import { BUILDINGS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
@@ -17,14 +19,18 @@ import { season } from './economy.ts';
 export const HIDE_BELOW = 55, PACE_BELOW = 35, SETTLED_AT = 68, REFUGE = 0.4;
 /** What a species is known for, and how often it feels like it against the other things it could do. Everybody does everything now and then. */
 type Fondness = Partial<Record<SpeciesId, number>>;
-const VOICES: Fondness = { lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
-const ROLLERS: Fondness = { giant_panda: 1.6, elephant: 0.5, zebra: 0.6, white_rhino: 0.5, woolly_rhino: 0.5, warthog: 0.7, bison: 0.5, camel: 0.3, brown_bear: 0.7, black_bear: 0.8, polar_bear: 0.8, red_panda: 0.5, lion: 0.6, tiger: 0.6, leopard: 0.5, black_panther: 0.5, snow_leopard: 0.6, cheetah: 0.5, jaguar: 0.4, smilodon: 0.5, gray_wolf: 0.5, hyena: 0.4, thylacine: 0.3, capybara: 0.3, hippo: 0.25, chimpanzee: 0.4, mammoth: 0.3, wildebeest: 0.25 };
-const TIDY: Fondness = { lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
-const TALL: Fondness = { brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
+const VOICES: Fondness = {
+  red_river_hog: .29, dromedary: .36, dhole: .82, bat_eared_fox: .24, wolverine: .25, skunk: .34, coati: .31,
+  king_cobra: .85, rattlesnake: .65, frilled_lizard: .83, green_iguana: .34, blue_tongue: .53,
+  lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
+const ROLLERS: Fondness = { red_river_hog: .69, dromedary: .42, dhole: .26, giant_panda: 1.6, elephant: 0.5, zebra: 0.6, white_rhino: 0.5, woolly_rhino: 0.5, warthog: 0.7, bison: 0.5, camel: 0.3, brown_bear: 0.7, black_bear: 0.8, polar_bear: 0.8, red_panda: 0.5, lion: 0.6, tiger: 0.6, leopard: 0.5, black_panther: 0.5, snow_leopard: 0.6, cheetah: 0.5, jaguar: 0.4, smilodon: 0.5, gray_wolf: 0.5, hyena: 0.4, thylacine: 0.3, capybara: 0.3, hippo: 0.25, chimpanzee: 0.4, mammoth: 0.3, wildebeest: 0.25 };
+const TIDY: Fondness = { ...Object.fromEntries(SHORES_REPTILES.map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
+  lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
+const TALL: Fondness = { mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
 /** Always up for a game, grown or not. */
-const PLAYFUL = new Set<SpeciesId>(['chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
+const PLAYFUL = new Set<SpeciesId>(['dhole','bat_eared_fox','coati','chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
 /** Likes to lie on top of a flat rock, where it can see and be seen. */
-const BASKERS = new Set<SpeciesId>(['lion', 'leopard', 'black_panther', 'jaguar', 'tiger', 'snow_leopard', 'cheetah', 'smilodon', 'ibex']);
+const BASKERS = new Set<SpeciesId>([...ROCK_BASKERS,'mountain_goat','lion', 'leopard', 'black_panther', 'jaguar', 'tiger', 'snow_leopard', 'cheetah', 'smilodon', 'ibex']);
 const MOVING = new Set<AnimalAct>(['walk', 'run', 'pace', 'swim', 'play']);
 
 /** Share of adult size, for collisions. */

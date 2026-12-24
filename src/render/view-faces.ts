@@ -71,13 +71,13 @@ export class Faces {
   get count(): number { return this.live.length; }
   frame(sim: Sim, alpha: number, dt: number, rig: Rig, dense: number, running: boolean): void {
     this.time += dt; const w = sim.state.world;
-    if (running && rig.span < BUBBLE.span && (this.clock += dt) > 0.6) { // look over the crowd in the picture for somebody in real need
+    if (!rig.close && running && rig.span < BUBBLE.span && (this.clock += dt) > 0.6) { // look over the crowd in the picture for somebody in real need
       this.clock = 0; const near = sim.state.guests.filter(g => { const dx = g.x - rig.x, dy = g.y - rig.y; return Math.abs(dx * rig.right.x + dy * rig.right.z) < rig.span * 0.48 && Math.abs(dx * rig.up.x + dy * rig.up.z) < rig.span / rig.aspect * 0.46; });
       if (near.length) for (let k = 0; k < 3; k++) { const g = near[Math.floor(Math.random() * near.length)]; if (g.state === 'use' || g.state === 'leave' || g.state === 'arrive') continue; const need = needOf(g); if (need) this.tell(g.id, need); } if (this.shown.size > 400) for (const [id, t] of this.shown) if (t < this.time - BUBBLE.rest) this.shown.delete(id);
     }
     let n = 0; const d = this.data;
     for (let i = this.live.length - 1; i >= 0; i--) {
-      const m = this.live[i]; m.age += dt; if (m.age > m.life + FACE.fade) { this.live.splice(i, 1); continue; } if (m.age < 0 || (m.group && rig.span > BUBBLE.span)) continue;
+      const m = this.live[i]; m.age += dt; if (m.age > m.life + FACE.fade) { this.live.splice(i, 1); continue; } if (rig.close || m.age < 0 || (m.group && rig.span > BUBBLE.span)) continue;
       if (m.animal) { const t = this.animals.topOf(m.animal); if (t) { m.x = t.x; m.y = t.y; m.z = t.z; } else if (!m.y) { const a = sim.d.byId.animal(m.animal); if (!a) { this.live.splice(i, 1); continue; } m.x = a.x; m.z = a.y; m.y = groundY(w, a.x, a.y) + 1; } }
       else { const g = sim.d.byId.group(m.group); if (!g) { this.live.splice(i, 1); continue; } m.x = lerp(g.px, g.x, alpha); m.z = lerp(g.py, g.y, alpha); m.y = groundY(w, m.x, m.z) + BODY.top * ADULT + 0.06; }
       const grow = this.still ? 1 : pop(Math.min(1, m.age / 0.24)), fade = 1 - Math.max(0, (m.age - m.life) / FACE.fade), half = m.size / 2 * dense, bob = this.still ? 0 : Math.sin(m.age * 6.5) * 2.2 * dense, o = n++ * STRIDE; d[o] = m.x; d[o + 1] = m.y; d[o + 2] = m.z; d[o + 3] = half * 1.25 + 3 * dense + bob; d[o + 4] = m.glyph; d[o + 5] = half * Math.max(0.05, grow); d[o + 6] = fade; d[o + 7] = 0; if (n === CAP) break;

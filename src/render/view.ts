@@ -65,7 +65,7 @@ export class Stage {
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
@@ -143,12 +143,12 @@ export class Stage {
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
-    this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
+    this.water.tint(sim, sight && watched ? watched.exhibit : 0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.barriers.clear(sight);
-    billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
+    billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);

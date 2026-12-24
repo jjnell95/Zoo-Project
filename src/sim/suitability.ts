@@ -71,6 +71,15 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  red_river_hog: 'group', dromedary: 'herd', sable_antelope: 'herd', mountain_goat: 'herd',
+  dhole: 'pack', bat_eared_fox: 'family', wolverine: 'pair', coati: 'band',
+  skunk: 'family', armadillo: 'group', pangolin: 'pair', snowshoe_hare: 'group',
+  king_cobra: 'pair', anaconda: 'group', reticulated_python: 'group', rattlesnake: 'group',
+  gila_monster: 'group', frilled_lizard: 'group', panther_chameleon: 'group', green_iguana: 'group',
+  leopard_gecko: 'group', blue_tongue: 'group', radiated_tortoise: 'group', snapping_turtle: 'group',
+  blue_whale: 'pod', commerson: 'pod', sand_tiger: 'group', wobbegong: 'group',
+  moray: 'group', seahorse: 'group', cuttlefish: 'group', spider_crab: 'group',
+  mahi: 'school', wrasse: 'group', moorish_idol: 'school', triggerfish: 'pair',
   prairie_dog: 'colony', emu: 'flock', pacific_dolphin: 'pod', harbor_seal: 'colony', bluefin: 'school', bluespot: 'school', ichthyosaurus: 'pod',
   black_rhino: 'pair', pygmy_hippo: 'pair', maned_wolf: 'pair', caracal: 'pair', serval: 'pair', ocelot: 'pair', shoebill: 'pair', secretary_bird: 'pair',
   arctic_fox: 'family', beaver: 'family', river_otter: 'family', wallaby: 'family', wombat: 'family', spectacled_bear: 'family',

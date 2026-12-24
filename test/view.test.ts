@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import type { World, Sim, Animal } from '../src/core/types.ts'; import { edgeCount, groundY, hEdge, vEdge, edgeInfo } from '../src/core/grid.ts'; import { BARRIER_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
-import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
+import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, soilY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from '../src/render/view-pick.ts'; import { MAX_SPAN, MIN_SPAN, Rig } from '../src/render/view-camera.ts';
 import { noiseAt, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { Sun } from '../src/render/view-light.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
 
@@ -61,6 +61,19 @@ test('land is lit as it rolls: no hard line where a rise begins, and flat ground
   const t = buildChunk(relief(w), 0, 0), at = new Map<string, Set<number>>(); for (let i = 0; i < t.soil; i++) { const k = `${t.pos[i * 3]},${t.pos[i * 3 + 2]}`; (at.get(k) ?? at.set(k, new Set()).get(k)!).add(t.nor[i * 4]); }
   for (const [k, v] of at) assert.equal(v.size, 1, `one light at ${k}`); const lean = (x: number) => [...at.get(`${x},4`)!][0]; assert.equal(lean(3), 0); assert.ok(lean(7) < -20 && lean(8) < -20, 'the rise leans back to the west');
 });
+test('belly contact follows the rendered triangles, from a dry ridge to a pond bed', () => {
+  const w = bumpy(), r = relief(w);
+  for (let y = 3; y < 7; y++) for (let x = 4; x < 9; x++) w.terrain[y*w.w+x] = FRESH;
+  const t = buildChunk(r, 0, 0), p = t.pos;
+  for (let i = 0; i < t.soil*3; i += 9) {
+    // Take an interior point of each face, including subdivided banks.
+    const at = (axis: number) => .24*p[i+axis] + .35*p[i+3+axis] + .41*p[i+6+axis];
+    const x = at(0), z = at(2);
+    assert.ok(Math.abs(soilY(w, x, z, r) - at(1)) < 1e-5, `surface at ${x}, ${z}`);
+    assert.ok(soilY(w, x, z, r, .12) >= at(1) - 1e-5, 'immersed segments stay above the pond bed');
+  }
+});
+
 test('water sinks its bed, dry land stays put', () => { const w = land(), r = relief(w); for (let y = 5; y < 9; y++) for (let x = 5; x < 9; x++) w.terrain[y * 20 + x] = FRESH; assert.ok(waterness(r, 7, 7) > 0.95 && waterness(r, 2, 2) === 0); assert.ok(reliefY(r, 7, 7, [], true) < 0.6 && nearWater(r, 4, 4) && !nearWater(r, 2, 2)); const s = shoreDistance(r); assert.ok(s[7 * 20 + 7] > s[5 * 20 + 5] && s[0] === 0); assert.deepEqual([...shoreDistance(relief(land()))].filter(Boolean), []); });
 test('a moat is dug on the animals\' side only', () => { const { w, r } = yard(), e = hEdge(w, 6, 4); assert.deepEqual(moatSides(r, e), [false, true]); assert.equal(ditches(r, 6, 3).length, 0); assert.ok(Math.abs(ditchDepth(ditches(r, 6, 4), 6.5, 4.05) - MOAT_DEPTH) < 1e-9); assert.equal(ditchDepth(ditches(r, 6, 6), 6.5, 6.5), 0); assert.deepEqual(moatSides({ ...r, exhibitAt: new Int32Array(360) }, e), [true, true]); });
 test('path slabs keep their outline in every arrangement of neighbours', () => { for (let m = 0; m < 256; m++) { const n = Array.from({ length: 8 }, (_, i) => !!(m >> i & 1)), o = slabOutline(n); assert.ok(o.length >= 4); let area = 0; o.forEach((a, i) => { const b = o[(i + 1) % o.length]; area += a.ox * b.oy - b.ox * a.oy; assert.ok(a.ox > -1e-9 && a.ox < 1 + 1e-9 && a.oy > -1e-9 && a.oy < 1 + 1e-9); }); assert.ok(-area / 2 > 0.7 && -area / 2 <= 1 + 1e-9, `mask ${m} area ${area / 2}`); } });

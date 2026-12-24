@@ -6,6 +6,21 @@ export const FOREST_BIRD_IDS = [
   'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl',
 ] as const;
 
+export const SHORES_MAMMALS = [
+  'red_river_hog', 'dromedary', 'sable_antelope', 'mountain_goat', 'dhole', 'bat_eared_fox',
+  'wolverine', 'coati', 'skunk', 'armadillo', 'pangolin', 'snowshoe_hare',
+] as const;
+export const SHORES_REPTILES = [
+  'king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake', 'gila_monster', 'frilled_lizard',
+  'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'radiated_tortoise', 'snapping_turtle',
+] as const;
+export const SHORES_MARINE = [
+  'blue_whale', 'commerson', 'sand_tiger', 'wobbegong', 'moray', 'seahorse',
+  'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish',
+] as const;
+export const SHORES_IDS = [...SHORES_MAMMALS, ...SHORES_REPTILES, ...SHORES_MARINE] as const;
+export type ShoresId = typeof SHORES_IDS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -39,6 +54,7 @@ export const SPECIES_IDS = [
   'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia',
   'centrosaurus', 'plateosaurus', 'argentinosaurus', 'liopleurodon', 'dunkleosteus',
   ...FOREST_BIRD_IDS,
+  ...SHORES_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

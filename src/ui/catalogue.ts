@@ -1,4 +1,5 @@
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
+import { animalGroups } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
 import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
@@ -150,7 +151,7 @@ export function departments(i: Item): string[] {
       if (a.biome !== 'mesozoic') return ['Ice Age'];
       return [a.diet === 'carnivore' || a.diet === 'piscivore' ? 'Meat eaters' : 'Plant eaters'];
     }
-    return [...habitats, ...(CANOPY_BIRDS.has(a.id) ? ['Flying birds'] : []), ...(a.status === 'EN' || a.status === 'CR' || a.status === 'EW' ? ['Endangered'] : []),
+    return [...habitats, ...animalGroups(a), ...(a.status === 'EN' || a.status === 'CR' || a.status === 'EW' ? ['Endangered'] : []),
       ...(a.water === 'swim' ? ['Swimmers'] : []), ...(a.mixes.length ? ['Mixed exhibits'] : [])];
   }
   if (tool.kind === 'prop') {

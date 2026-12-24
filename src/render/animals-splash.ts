@@ -11,6 +11,18 @@ export class Splashes {
     this.bead = make(new THREE.OctahedronGeometry(1, 1), 0.92, DROPS); this.foam = make(new THREE.RingGeometry(0.87, 1, 28).rotateX(-Math.PI / 2), 0.6, RINGS);
   }
   private r(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
+  /** A narrow exhalation disperses quickly, well before the drops would
+   * fall back. Reuse the swimming spray, including its bounded pool. */
+  blow(x: number, y: number, z: number, size: number): void {
+    const h = Math.sqrt(size);
+    for (let i = 0; i < 36; i++) {
+      const theta = this.r() * Math.PI * 2, v = this.r() * .27;
+      const d: Drop = { x, y: y + .043, z, vx: Math.cos(theta)*v + .18, vy: h*(1.16 + .91*this.r()),
+        vz: Math.sin(theta)*v, life: .33 + .32*this.r(), t: 0, floor: y, size: (.006+.012*this.r())*h };
+      if (this.drops.length < DROPS) this.drops.push(d);
+      else this.drops[Math.floor(this.r()*DROPS)] = d;
+    }
+  }
   /** `size` is about how long the animal is, in tiles. */
   burst(x: number, y: number, z: number, size: number): void {
     const n = Math.min(26, Math.round(7 + size * 9)), up = 0.9 + Math.min(1.5, size) * 0.9;

@@ -54,6 +54,19 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   clownfish: [0.46, 0.54, 0.11], blue_tang: [0.47, 0.54, 0.11], giganotosaurus: [0.43, 0.58, 0.07], baryonyx: [0.44, 0.56, 0.07],
   utahraptor: [0.38, 0.61, 0.08], corythosaurus: [0.44, 0.56, 0.09], edmontonia: [0.41, 0.6, 0.26], centrosaurus: [0.48, 0.52, 0.15],
   plateosaurus: [0.42, 0.59, 0.08], argentinosaurus: [0.49, 0.51, 0.1], liopleurodon: [0.5, 0.5, 0.13], dunkleosteus: [0.45, 0.55, 0.13],
+  // Wild Shores. Include the swing of the spine on snakes and the crab’s walking legs.
+  red_river_hog: [0.63, 0.53, 0.17], dromedary: [0.64, 0.41, 0.15], sable_antelope: [0.58, 0.46, 0.15],
+  mountain_goat: [0.58, 0.43, 0.16], dhole: [0.49, 0.56, 0.1], bat_eared_fox: [0.44, 0.57, 0.09],
+  wolverine: [0.48, 0.52, 0.14], coati: [0.39, 0.36, 0.09], skunk: [0.36, 0.52, 0.11],
+  armadillo: [0.42, 0.6, 0.1], pangolin: [0.43, 0.65, 0.11], snowshoe_hare: [0.5, 0.52, 0.2],
+  king_cobra: [0.56, 0.5, 0.17], anaconda: [0.56, 0.5, 0.18], reticulated_python: [0.56, 0.5, 0.18],
+  rattlesnake: [0.56, 0.49, 0.17], gila_monster: [0.45, 0.55, 0.11], frilled_lizard: [0.31, 0.69, 0.06],
+  panther_chameleon: [0.75, 0.54, 0.11], green_iguana: [0.29, 0.71, 0.07], leopard_gecko: [0.41, 0.59, 0.08],
+  blue_tongue: [0.55, 0.54, 0.11], radiated_tortoise: [0.57, 0.43, 0.27], snapping_turtle: [0.48, 0.54, 0.19],
+  blue_whale: [0.5, 0.5, 0.07], commerson: [0.5, 0.51, 0.1], sand_tiger: [0.5, 0.5, 0.07],
+  wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1],
+  cuttlefish: [0.52, 0.54, 0.23], spider_crab: [0.53, 0.49, 0.46], mahi: [0.49, 0.51, 0.09],
+  wrasse: [0.49, 0.52, 0.15], moorish_idol: [0.46, 0.54, 0.12], triggerfish: [0.51, 0.5, 0.14],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

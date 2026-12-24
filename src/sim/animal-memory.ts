@@ -78,7 +78,7 @@ export function prunePedigree(s: Sim): void {
   if (!old) return;
   const keep: Record<string, [number, number]> = {};
   let front = new Set<number>();
-  for (const a of s.state.animals) { front.add(a.id); if (a.pregnant) front.add(a.sireOfYoung); }
+  for (const a of s.state.animals) { front.add(a.id); if (a.pregnant) { front.add(a.sireOfYoung); if (a.damOfYoung) front.add(a.damOfYoung); } }
   for (let g = 0; g <= GENERATIONS && front.size; g++) {
     const next = new Set<number>();
     for (const id of [...front].sort((x, y) => x - y)) {

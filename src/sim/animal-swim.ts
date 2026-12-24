@@ -20,6 +20,18 @@ interface Style {
   sway: number;                         // variation in speed
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
+  blue_whale: { low: .21, high: .71, breath: 590, rest: 'surface', school: .29, sway: .11 },
+  commerson: { low: .31, high: .83, breath: 218, rest: 'surface', school: .84, sway: .41 },
+  sand_tiger: { low: .14, high: .65, breath: 0, rest: 'cruise', school: .31, sway: .19 },
+  wobbegong: { low: .04, high: .21, breath: 0, rest: 'floor', school: 0, sway: .22 },
+  moray: { low: .10, high: .42, breath: 0, rest: 'floor', school: 0, sway: .45 },
+  seahorse: { low: .23, high: .49, breath: 0, rest: 'floor', school: .16, sway: .27 },
+  cuttlefish: { low: .15, high: .62, breath: 0, rest: 'floor', school: .28, sway: .32 },
+  spider_crab: { low: 0, high: .09, breath: 0, rest: 'floor', school: 0, sway: .08 },
+  mahi: { low: .42, high: .83, breath: 0, rest: 'cruise', school: .75, sway: .28 },
+  wrasse: { low: .18, high: .62, breath: 0, rest: 'floor', school: .24, sway: .16 },
+  moorish_idol: { low: .28, high: .76, breath: 0, rest: 'cruise', school: .78, sway: .28 },
+  triggerfish: { low: .15, high: .58, breath: 0, rest: 'floor', school: .14, sway: .22 },
   dugong: { low: .07, high: .53, breath: 520, rest: 'floor', school: .39, sway: .15 },
   leopard_seal: { low: .15, high: .86, breath: 430, rest: 'surface', school: 0, sway: .49 },
   vaquita: { low: .28, high: .84, breath: 260, rest: 'surface', school: .77, sway: .3 },
@@ -70,7 +82,7 @@ const STYLE: Partial<Record<SpeciesId, Style>> = {
 const PADDLER: Style = { low: 0.92, high: 0.95, breath: 40, rest: 'surface', school: 0, sway: 0.1 };
 const styleOf = (sp: SpeciesDef) => STYLE[sp.id] ?? PADDLER;
 /** How often it plays, and how high it leaps out of the water when it does, in tiles. */
-const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { thresher: [0.13, 0.53], leopard_seal: [0.13, 0.47], vaquita: [0.14, 0.33], sperm_whale: [0.08, 0.56], pacific_dolphin: [0.4, 1.2], harbor_seal: [0.24, 0.73], ichthyosaurus: [0.28, 0.99], bluefin: [0.11, 0.48], humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
+const GAMES: Partial<Record<SpeciesId, [often: number, leap: number]>> = { commerson: [.18, .51], mahi: [.06, .27], thresher: [0.13, 0.53], leopard_seal: [0.13, 0.47], vaquita: [0.14, 0.33], sperm_whale: [0.08, 0.56], pacific_dolphin: [0.4, 1.2], harbor_seal: [0.24, 0.73], ichthyosaurus: [0.28, 0.99], bluefin: [0.11, 0.48], humpback: [0.16, 0.8], marlin: [0.23, 1.1], ribbon_seal: [0.27, 0.7], eagle_ray: [0.15, 0.74], dolphin: [0.32, 1.05], orca: [0.24, 1.25], sea_lion: [0.3, 0.7], sea_otter: [0.18, 0], beluga: [0.14, 0], walrus: [0.1, 0], manta_ray: [0.07, 0.75], great_white: [0.06, 0.9] };
 const BOUND = 46, ALOFT = 0.34;         // ticks from one leap to the next, and the share of it spent in the air
 const SURFACING = 70;                   // ticks set aside for each breath, enough to come up from the floor
 
@@ -90,13 +102,19 @@ function floorAt(s: Sim, x: number, y: number): number {
 
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
-  if (sp.id === 'octopus') { crawl(s, a, sp, r, peers, was); return; }
+  if (sp.id === 'octopus' || sp.id === 'spider_crab') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = a.hunger < STARVED && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.act !== 'swim') a.actUntil = tick;
   if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
+  // Seahorses hang onto stems, carpet sharks lie in ambush, eels wait at crevices.
+  if (a.act === 'sit' && (sp.id === 'seahorse' || sp.id === 'wobbegong' || sp.id === 'moray')) {
+    a.px = a.x; a.py = a.y;
+    rise(s, a, sp, st, size, 0);
+    return;
+  }
   // Resting animals drift. Everyone else keeps way on.
   const act = a.act, sway = 1 + st.sway * Math.sin((tick + a.id * 31) * 0.021);
   const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
@@ -123,7 +141,8 @@ function leap(s: Sim, a: Animal, sp: SpeciesDef, body: Body): boolean {
 function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed: number): void {
   const breath = breathing(s, a, st), top = ceiling(sp, st.breath > 0 || st.rest === 'surface');
   const ahead = 0.4 + size * 0.5, floor = Math.max(floorAt(s, a.x, a.y), floorAt(s, a.x + Math.cos(a.heading) * ahead, a.y + Math.sin(a.heading) * ahead));
-  const low = Math.min(top, floor + 0.1 + size * 0.12), want = clamp(breath ? top : a.tz, low, top);
+  const clearance = sp.id === 'seahorse' ? .31 : sp.id === 'wobbegong' ? .089 : .1 + size * .12;
+  const low = Math.min(top, floor + clearance), want = clamp(breath ? top : a.tz, low, top);
   const vz = a.z - a.pz, limit = 0.02 + Math.min(0.045, speed * 0.45) + (breath ? 0.012 : 0), aimed = clamp((want - a.z) * 0.07, -limit, limit);
   a.pz = a.z;
   a.z = clamp(a.z + clamp(aimed, vz - 0.008, vz + 0.008), 0.02, TANK_DEPTH - 0.1);
@@ -166,6 +185,20 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   }
   const kin = peers.filter(b => b !== a && b.species === a.species), dam = grown(s, a) ? undefined : peers.find(b => b.id === a.dam);
   const lively = Math.max(!grown(s, a) ? 0.25 : 0, GAMES[sp.id]?.[0] ?? 0);
+  if (sp.id === 'seahorse' && chance(g, .74)) {
+    const plants = s.d.propsAt.get(tileAt(s, a.x, a.y)) ?? [];
+    if (plants.some(p => PROPS[p.def].flexible)) {
+      to('sit', a.x, a.y, .48, 110 + Math.round(rand(g) * 96)); return;
+    }
+    const stems = r.cover.filter(t => s.d.propsAt.get(t)?.some(p => PROPS[p.def].flexible));
+    if (stems.length) {
+      const c = mid(s, pick(g, stems));
+      to('swim', c.x, c.y, .48, 280); return;
+    }
+  }
+  if ((sp.id === 'wobbegong' || sp.id === 'moray') && chance(g, .56)) {
+    to('sit', a.x, a.y, 0, 125 + Math.round(rand(g) * 119)); return;
+  }
   if (sp.id === 'sea_otter' && chance(g, 0.35)) { to('sit', a.x, a.y, TANK_DEPTH, 60 + Math.round(rand(g) * 120)); return; }
   // Schools follow whoever has been here longest, a little off to one side.
   const lead = dam ?? (kin.length && chance(g, st.school) ? kin.reduce((p, q) => (p.id < q.id ? p : q)) : undefined);
@@ -192,7 +225,7 @@ function open(s: Sim, a: Animal, sp: SpeciesDef, r: Region, tiles: readonly numb
   return best;
 }
 
-/** An octopus walks. It sits in the rocks, goes for a look round, and now and then jets across the floor. */
+/** Crabs and octopuses pick their way over the bottom. Only the octopus can jet. */
 function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
   const g = s.state, tick = g.tick, ex = s.d.byId.exhibit(a.exhibit)!, famished = a.hunger < STARVED && served(s, a), scared = !famished && a.composure < HIDE_BELOW;
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.plan !== 'feed') a.actUntil = tick;
@@ -208,7 +241,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     else settle(s, a, cover > 0.3 ? 'sit' : 'idle', 80, 220);
   };
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
-    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = chance(g, scared ? 0.6 : 0.15);
+    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id === 'octopus' && chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;
     if (!scared && hungry(s, a) && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
     else if (!scared && toys.length && chance(g, Math.max(0, 85 - a.stimulation) / 150)) { const b = pick(g, toys); x = b.x + 0.5; y = b.y + 0.5; a.plan = 'toy'; }

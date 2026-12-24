@@ -125,6 +125,10 @@ try {
   console.log('Wildlife camera, phone controls and immediate rename passed.');
   await checkPlanting(page, click);
   await checkBirds(page, click);
+  // The game disables precipitation when reduced motion is requested.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await checkShores(page, click);
+  await checkWeather(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
@@ -297,9 +301,111 @@ async function checkBirds(page, click) {
   assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.equal(await page.locator('.tour-choice').count(), 3);
+  assert.equal(await page.locator('.tour-choice').count(), 4);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
   console.log('Bird adoption and perch filters, phone flight guide, in-flight naming, saved landing and new tour passed.');
+}
+
+async function checkShores(page, click) {
+  const restart = async () => {
+    await page.reload();
+    await page.waitForSelector('html[data-ready]');
+  };
+  await restart();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click('Zoo tours');
+  const tours = page.locator('.tour-choices');
+  assert.equal(await tours.locator('img').count(), 4);
+  await tours.locator('img').evaluateAll((list) => Promise.all(list.map((img) => img.decode())));
+  assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await click('Wild Shores');
+  await page.waitForSelector('.bar');
+  await page.keyboard.press('Space');
+  const snapshot = () =>
+    page.evaluate(() => {
+      const { zooName, animals, exhibits } = window.menagerie.sim.state;
+      return [zooName, animals.length, exhibits.length, new Set(animals.map((a) => a.species)).size];
+    });
+  assert.deepEqual(await snapshot(), ['Wild Shores', 79, 36, 36]);
+  await click('Adopt');
+  const filter = page.getByLabel('Filter catalog');
+  const verify = async (label, species) => {
+    await filter.selectOption({ label });
+    await page.locator('[data-coach="item-a:' + species + '"]').waitFor();
+  };
+  await verify('Mammals (93)', 'red_river_hog');
+  await verify('Reptiles (18)', 'radiated_tortoise');
+  await verify('Snakes (4)', 'king_cobra');
+  await verify('Wild Shores (24)', 'panther_chameleon');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('u');
+  await verify('Marine mammals (18)', 'blue_whale');
+  await verify('Invertebrates (6)', 'cuttlefish');
+  await verify('Sharks and rays (14)', 'wobbegong');
+  await verify('Wild Shores (12)', 'seahorse');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+m');
+  const search = page.getByLabel('Search the zoo');
+  await search.fill('Potamochoerus porcus');
+  await page.locator('.guide-row').filter({ hasText: 'Red river hog' }).first().waitFor();
+  await search.fill('snakes');
+  await page.locator('.guide-row').filter({ hasText: 'King cobra' }).first().waitFor();
+  await search.fill('blue whale');
+  await page.locator('.guide-row').filter({ hasText: 'Blue whale' }).first().locator('.guide-camera').click();
+  await page
+    .locator('.wild-label')
+    .getByText(/Blue whale/)
+    .waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Name animal', exact: true }).filter({ visible: true }).first().click();
+  await page.locator('.name-row input').fill('Marina');
+  await click('Save name');
+  assert.equal(await page.locator('.wild-label b').textContent(), 'Marina');
+  await click('Back to zoo');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.keyboard.press('Control+s');
+  await page.locator('.slot-none').first().click();
+  await page.getByText(/Saved in slot [1-6]\./).waitFor();
+  await restart();
+  await click('Load game');
+  await page.locator('.slots .slot-row .slot').filter({ hasText: 'Wild Shores' }).last().click();
+  await page.waitForSelector('.bar');
+  assert.deepEqual(await snapshot(), ['Wild Shores', 79, 36, 36]);
+  assert.equal(
+    await page.evaluate(() => window.menagerie.sim.state.animals.find((a) => a.named && a.name === 'Marina')?.species),
+    'blue_whale',
+  );
+  console.log('Wild Shores tour, animal filters, scientific names, phone camera and whale save passed.');
+}
+
+async function checkWeather(page) {
+  // Seed 13 has a wet spell in the second six-day period. In a temperate
+  // park the same forecast produces rain in July and snow in January.
+  const frames = await page.evaluate(() => {
+    const { view, sim } = window.menagerie,
+      { gl } = view,
+      { tick, seed, startMonth, climate } = sim.state,
+      check = gl.debug.checkShaderErrors;
+    try {
+      gl.debug.checkShaderErrors = true;
+      return [6, 0].map((month) => {
+        Object.assign(sim.state, { tick: 120, seed: 13, startMonth: month, climate: 'temperate' });
+        view.frame(0.1, 1);
+        const drops = view.scene().children.find((o) => o.isPoints && o.material.uniforms?.flake);
+        return [drops?.visible, drops?.material.uniforms.flake.value, gl.info.render.points > 0, gl.getContext().getError()];
+      });
+    } finally {
+      Object.assign(sim.state, { tick, seed, startMonth, climate });
+      gl.debug.checkShaderErrors = check;
+    }
+  });
+  assert.deepEqual(frames, [
+    [true, 0, true, 0],
+    [true, 1, true, 0],
+  ]);
+  console.log('Rain and snow rendered without WebGL errors.');
 }

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { type SpeciesId } from '../src/core/types.ts';
 import { loadSim, saveSim, createSim } from '../src/sim/sim.ts';
 import { creativeZoo } from '../src/content/creative.ts';
-import { field } from './fixture-people.ts';
+import { field, yard } from './fixture-people.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { hash2 } from '../src/core/rng.ts';
 import { Stage } from '../src/render/view.ts';
@@ -211,4 +211,30 @@ test('the wildlife camera clears foreground glass, roofs and trees while preserv
     assert.equal(opacity(.5,1.4,.44,4), 1, 'next to the animal');
     assert.equal(opacity(1.5,0,.45,.3), 1, 'low foliage');
   }
+});
+
+test('close-ups remove the bright rim from only the selected tank and restore it on exit', () => {
+  const sim = field();
+  const near = yard(sim, 7, 7, 12, 12, 'tank_glass', 'sand'),
+    far = yard(sim, 22, 7, 12, 12, 'tank_glass', 'reef');
+  const a = spawnAnimal(sim, 'wrasse', 'm', 13, 13),
+    b = spawnAnimal(sim, 'seahorse', 'f', 27, 14);
+  const stage = new Stage(sim, true),
+    glass = (id: number) => stage.water.tanks.find((t) => t.id === id)!.mesh.material.uniforms;
+  stage.rig.resize(1280, 800);
+  stage.closeUp(true);
+  stage.frame(0.1, 1, null, { type: 'animal', id: a.id });
+  assert.equal(glass(near.id).uPortrait.value, true);
+  assert.equal(glass(far.id).uFocus.value.w, 1);
+  assert.equal(glass(far.id).uPortrait.value, false);
+  far.waterQuality = 60;
+  stage.frame(0.1, 1, null, { type: 'animal', id: b.id });
+  assert.equal(glass(near.id).uPortrait.value, false);
+  assert.equal(glass(far.id).uPortrait.value, true);
+  assert.ok(glass(far.id).uDirt.value > 0.25);
+  stage.closeUp(false);
+  stage.frame(0.1, 1, null, null);
+  assert.equal(glass(far.id).uPortrait.value, false);
+  assert.equal(glass(near.id).uFocus.value.w, 0);
+  stage.dispose();
 });

@@ -2,6 +2,7 @@
 // something to do with the hands, and a seat for anyone who has earned one. From further off, and for shadows, everybody is a
 // single small figure instead (people-figure.ts).
 import * as THREE from 'three';
+import type { PortraitSight } from './view-camera.ts';
 import type { Sim, StaffRole, Staff, GuestGroup, GuestMember, Building } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
@@ -40,6 +41,7 @@ function weatherAt(sim: Sim, tick: number): Weather {
 
 /** Guests and staff, instanced. */
 export class PeopleRenderer {
+  private sight?: PortraitSight;
   private crowd: Crowd | null = null; private figures: Figures | null = null; private cull: Culler | null = null; private far = false;
   private readonly parties = new Map<number, Party>(); private readonly crew = new Map<number, { stamp: number; weather: Weather; body: Body }>();
   private readonly taken = new Map<number, Set<number>>();
@@ -51,9 +53,10 @@ export class PeopleRenderer {
   constructor(public scene: THREE.Scene, private shade: Shade | null = null, private footing: ((x: number, y: number) => number) | null = null) {}
 
   /** `cull` says who is in the picture and whether figures will do. Without it everybody is drawn in full. */
-  sync(sim: Sim, alpha: number, time: number, cull: Culler | null = null, rideAngle?: (id: number) => number): void {
+  sync(sim: Sim, alpha: number, time: number, cull: Culler | null = null, rideAngle?: (id: number) => number, sight?: PortraitSight): void {
     const dt = this.last < 0 ? 0 : clamp(time - this.last, 0, 0.1); this.last = time; this.stamp++; this.drawn = 0;
     this.rideAngle = rideAngle;
+    this.sight = sight;
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
     this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
     for (const g of sim.state.guests) this.party(sim, g, alpha, time, dt);
@@ -61,6 +64,12 @@ export class PeopleRenderer {
     for (const [id, p] of this.parties) if (p.stamp !== this.stamp) { this.leave(p); this.parties.delete(id); }
     for (const [id, c] of this.crew) if (c.stamp !== this.stamp) this.crew.delete(id);
     crowd.end(!cull || cull.close); figures.flush();
+  }
+
+  /** Clear a line of sight for photographs without moving staff or
+   * changing any of the party's seats, strides or place in the queue. */
+  private blocksPhoto(b: Body, y: number) {
+    return this.sight && this.sight.opacity(b.x, y, b.z, .24, BODY.top * b.outfit.size + .19) < 1;
   }
 
   private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, duty: 0.5, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
@@ -194,6 +203,7 @@ export class PeopleRenderer {
       } else if (seated) { sit(); P.look = Math.sin(time * 0.45 + b.key) * 0.5; P.nod = -0.06; }
       else tool = this.linger(g, p, b, i, time);
       const extra = seated && p.pram && i === p.mount ? NONE : b.extra; this.hold(b, time, extra);
+      if (this.blocksPhoto(b, y0)) continue;
       this.crowd!.add(o, b.x, y0, b.z, b.heading, extra, tool); this.shadow(b, y0); this.mark(b.x, y0, b.z, BODY.top * o.size, g.id);
     }
   }
@@ -244,6 +254,7 @@ export class PeopleRenderer {
     c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
     b.y = b.fresh ? y : b.y + (y - b.y) * near(16, dt); if (b.fresh) b.heading = s.heading; b.x = x; b.z = z; b.fresh = false; b.heading += angDiff(b.heading, s.heading) * near(9, dt);
     this.stride(b, v, dt); if (this.cull && !this.cull.sees(b.x, b.y, b.z, this.cull.figureMargin)) { b.fresh = true; return; }
+    if (this.blocksPhoto(b,b.y)) return;
     if (this.far) { this.figure(b, b.y, 0, s.state === 'work' ? 0.7 : 0); this.mark(b.x, b.y, b.z, BODY.top * b.outfit.size, -s.id); return; }
     rest(); if (b.amp > 0.01) walk(b.phase, b.amp, b.duty); if (b.amp < 0.05) { P.look = Math.sin(time * 0.6 + b.key) * 0.35; P.lean += Math.sin(time * 0.8 + b.key) * 0.012; }
     const tool = this.labour(s, time);

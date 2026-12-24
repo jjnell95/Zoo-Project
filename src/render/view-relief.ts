@@ -38,6 +38,31 @@ export function waterness(r: Relief, x: number, y: number): number {
 }
 const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.48) / 0.4)); return WATER_BED * t * t * (3 - 2 * t); };
 
+/** Exact height of the triangle fan used by buildChunk on dry land. A
+ * straight line from the centre to an edge never leaves its triangle.
+ * At a pond, sample the bank mesh and optionally cap immersion for a swimmer. */
+export function soilY(w: World, px: number, py: number, r?: Relief, maxDepth = Infinity): number {
+  px = Math.max(0, Math.min(px, w.w - 1e-5));
+  py = Math.max(0, Math.min(py, w.h - 1e-5));
+  const x = Math.floor(px), y = Math.floor(py);
+  if (r && nearWater(r, x, y)) {
+    const u = Math.floor(px * 4) / 4, v = Math.floor(py * 4) / 4;
+    const a = groundY(w, u, v) - sink(r, u, v);
+    const b = groundY(w, u + .25, v) - sink(r, u + .25, v);
+    const c = groundY(w, u, v + .25) - sink(r, u, v + .25);
+    const d = groundY(w, u + .25, v + .25) - sink(r, u + .25, v + .25);
+    const s = (px - u) * 4, t = (py - v) * 4;
+    const bed = Math.abs(a - d) <= Math.abs(b - c)
+      ? (s > t ? a + s * (b - a) + t * (d - b) : a + t * (c - a) + s * (d - c))
+      : (s + t < 1 ? a + s * (b - a) + t * (c - a) : d + (1 - t) * (b - d) + (1 - s) * (c - d));
+    return Math.max(bed, groundY(w, px, py) - maxDepth);
+  }
+  if (!r && Number.isFinite(maxDepth) && WATER_ID[w.terrain[y*w.w+x]]) return groundY(w, px, py) - maxDepth;
+  const cx = x + .5, cy = y + .5, dx = px - cx, dy = py - cy;
+  const t = 2 * Math.max(Math.abs(dx), Math.abs(dy)), centre = groundY(w, cx, cy);
+  return t ? centre + t * (groundY(w, cx + dx / t, cy + dy / t) - centre) : centre;
+}
+
 /* ------------------------------------------------------------------ moats */
 export interface Ditch { x0: number; y0: number; x1: number; y1: number }
 /** Which side of an edge the ditch is dug on: the enclosed one, or both while nothing is enclosed yet. */

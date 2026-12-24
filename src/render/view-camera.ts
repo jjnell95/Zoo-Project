@@ -11,7 +11,7 @@ export const MIN_SPAN = 3.2, MAX_SPAN = 70;
  * A narrow phone is constrained by the animal's length, a wide monitor by
  * its height. Height includes the projection of its body along the ground. */
 export const portraitSpan = (length: number, height: number, aspect: number, pitch = ELEVATION) =>
-  clamp(Math.max(length*1.79, (height*Math.cos(pitch) + length*Math.sin(pitch)*.61)*aspect*1.55), 1.04, PORTRAIT_MAX);
+  clamp(Math.max(length*(height < length*.42 ? 1.48 : 1.69), (height*Math.cos(pitch) + length*Math.sin(pitch)*.61)*aspect*1.5), .93, PORTRAIT_MAX);
 
 type Subject = { x: number; y: number; up: number };
 /** Project the bounds of a foreground object against the animal, including

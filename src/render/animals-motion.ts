@@ -37,6 +37,7 @@ export interface Swim {
 }
 /** How a species carries itself. Everything has a sensible default, so a new species states only what is unusual. */
 export interface Plan {
+  serpentine?: boolean;                     // a continuous chain from snout to tail, driven by distance on the ground
   walk: Gait; run: Gait;
   stride: number; lift: number;              // multipliers on the gait table
   eat: 'graze' | 'browse' | 'gnaw' | 'hold' | 'peck' | 'filter' | 'trunk' | 'rear';   // rear: stands up on its hind legs to pull branches down
@@ -61,7 +62,7 @@ export interface Plan {
   hand: V3 | null;                           // where the right hand goes to feed, in standing coordinates
   look: number;                              // how far the head turns after visitors, radians
   heave: number;                             // side-to-side roll at the walk
-  voice: 'roar' | 'howl' | 'drum';           // how it makes itself heard: standing with its mouth open, sitting with its nose to the sky, or upright beating its chest
+  voice: 'roar' | 'howl' | 'drum' | 'stamp';           // how it makes itself heard: standing with its mouth open, sitting with its nose to the sky, or upright beating its chest
   gape?: number;                             // how wide it yawns, for the ones that are known for it
   sentry: number;                            // share of its idle time spent bolt upright on its hind legs, looking out
   oneLeg: number;                            // how readily it takes the weight off one hind leg when standing about, 0..1
@@ -114,6 +115,7 @@ export interface Cue {
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
+  brooding?: boolean;                         // a male seahorse carrying developing young
   flightTime?: number;                           // simulated seconds since takeoff
   crossing?: number;                              // fraction of the current flight
   turn: number; climb: number;                           // turning rate and rise, for swimmers
@@ -283,6 +285,16 @@ function lieDown(g: Pose, r: Rig, chin: number): void { g.df = g.dh = 1; g.foldF
 /** The posture an act asks for. */
 function posture(r: Rig, c: Cue): Pose {
   const g = goal.clear(); if (r.plan.swimmer) return afloat(g, r, c);
+  if (r.plan.serpentine) {
+    // Reuse the usual pose easing for a slow coil or a quick warning.
+    g.coil = c.act === 'sleep' ? 1 : c.act === 'sit' || c.act === 'hide' ? .86 : 0;
+    g.still = c.act === 'sleep' ? 1 : 0;
+    g.fan = c.act === 'roar' || c.act === 'rear' || c.act === 'show' ? 1 :
+      c.act === 'idle' ? .32 + .68 * pulse(c.t, 8, 3.5, c.seed) : c.act === 'court' ? .65 : 0;
+    g.head = c.act === 'drink' || c.act === 'eat' || g.coil ? 0 : 1;
+    g.nyaw = clamp(c.look, -.7, .7);
+    return g;
+  }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
@@ -365,6 +377,7 @@ function posture(r: Rig, c: Cue): Pose {
       const u = (t * 0.32 + s) % 1, k = u < 0.18 ? smooth(u / 0.18) : u < 0.72 ? 1 : u < 0.86 ? 1 - smooth((u - 0.72) / 0.14) : 0, shake = k * 0.05 * Math.sin(t * 21);
       if (r.trunk.length) { g.trunk = mix(-0.1, -3.3, k); g.curl = 0.12; g.head = 0.28 * k;       // trunk up like a trumpet
         g.df = -0.03 * k; g.stamp = 0.4 * k; }
+      else if (L.voice === 'stamp') { g.stamp = .91 * k; g.head = -.21 * k; g.jaw = .52 * k; g.ears = .71 * k; }
       else if (L.voice === 'howl') { sit(g, r, c); bend(g, r, 0.55 * k); g.head = mix(-0.3, 0.75, k) + shake; g.jaw = 0.42 * k; g.ears = 0.7 * k; }
       else if (L.voice === 'drum') { g.rear = L.rear * 0.4 + 0.75; g.dh = 0.12; bend(g, r, -0.3); g.head = -0.35 + 0.1 * k; g.reach = 0.6 + 0.4 * Math.sin(t * 17); g.jaw = 0.2 * k; }
       else { bend(g, r, mix(-0.1, r.legs.length > 2 ? 0.3 : 0.12, k)); g.head = mix(0, 0.12, k) + shake; g.jaw = 0.95 * k; g.fx = 0.05 * k; g.df = -0.02 * k; g.ears = 0.6 * k; g.tail = 0.25 * k; g.wing = 0.35 * k; }
@@ -442,7 +455,7 @@ function bed(r: Rig, c: Cue, g: Pose): number {
 }
 /** Ease the animal's posture toward what its act asks for. dt of Infinity snaps. */
 export function settle(r: Rig, c: Cue): void {
-  const g = posture(r, c); if (!r.plan.swimmer && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide')) g.up = bed(r, c, g);
+  const g = posture(r, c); if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide')) g.up = bed(r, c, g);
   const p = c.p, slow = c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);
@@ -452,6 +465,7 @@ export function settle(r: Rig, c: Cue): void {
 const FULL_REACH = 1.45;
 /** Stride length in drawing metres, for turning distance covered into stride position. */
 export function strideOf(r: Rig, run: number, speed: number, reach = 1): number {
+  if (r.plan.serpentine) return .51 * r.spec.len * reach;
   const a = GAITS[r.plan.walk], b = GAITS[r.plan.run], full = Math.min(mix(a.stride, b.stride, run) * r.legH * r.plan.stride, r.swing);
   return full * clamp(speed / (full * 0.9), 0.45, 1) * reach;   // slow steps are short steps
 }
@@ -463,6 +477,12 @@ export const hurry = (r: Rig, speed: number): number => clamp((speed / strideOf(
 export function animate(r: Rig, c: Cue): Joints {
   const J = r.joints, L = r.plan, p = c.p, t = c.t, s = c.seed, A = GAITS[L.walk], B = GAITS[L.run], live = 1 - p.still, h = r.legH, H = c.phase * TAU;
   J.reset();
+  if (L.serpentine && L.pose) {
+    L.pose(J, c);
+    compose(J, 0);
+    compose(J, 1);
+    return J;
+  }
   const bounce = mix(A.bounce, B.bounce, c.run) * c.mv * h, gp = mix(A.pitch, B.pitch, c.run) * c.mv, duty = mix(A.duty, B.duty, c.run) / Math.max(1, c.reach / (r.swing < Infinity ? 1.1 : FULL_REACH));     // beyond the reach of its legs an animal covers ground in the air, and each foot is down for less of the stride
 
   /* body */

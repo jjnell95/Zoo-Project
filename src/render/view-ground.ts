@@ -5,7 +5,7 @@ import type { Sim, TerrainId } from '../core/types.ts';
 import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
-import { Shade, patch, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
+import { Shade, patch, GLSL_CAUSTIC, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
@@ -24,13 +24,20 @@ vec4 ripples(vec2 p){
 export const GLSL_TILES = /* glsl */`
 uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad;                // uPad: tiles of outside land stored round the map
 struct Cell { int a; int b; float m; float wet; float shore; float mown; };
-Cell cellAt(vec2 p) {
+Cell cellAt(vec2 p, bool tankFloor) {
   vec2 q = p - 0.5 + uPad, i = floor(q), f = q - i, hi = uSize + uPad * 2.0 - 1.0;
   ivec2 c0 = ivec2(clamp(i, vec2(0.0), hi)), c1 = ivec2(clamp(i + 1.0, vec2(0.0), hi));
   vec4 t0 = texelFetch(uTiles, c0, 0), t1 = texelFetch(uTiles, ivec2(c1.x, c0.y), 0), t2 = texelFetch(uTiles, ivec2(c0.x, c1.y), 0), t3 = texelFetch(uTiles, c1, 0);
   vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);
   ivec4 id = ivec4(vec4(t0.r, t1.r, t2.r, t3.r) * 255.0 + 0.5);
   ivec4 fl = ivec4(vec4(t0.g, t1.g, t2.g, t3.g) * 255.0 + 0.5);
+  // Let substrates meet along soft, irregular banks. Exclude the lawn
+  // and paths outside the glass even on the diagonal corners of a tank.
+  if (tankFloor) {
+    w *= vec4(notEqual(fl & 2, ivec4(0)));
+    w /= max(.0001, dot(w, vec4(1.)));
+    id -= ivec4(equal(id, ivec4(12))) * 6 + ivec4(equal(id, ivec4(13))) * 7;
+  }
   vec4 pond = (vec4(equal(id, ivec4(12))) + vec4(equal(id, ivec4(13)))) * vec4(equal(fl & 2, ivec4(0)));
   vec4 s = vec4(dot(w, vec4(equal(id, ivec4(id.x)))), dot(w, vec4(equal(id, ivec4(id.y)))), dot(w, vec4(equal(id, ivec4(id.z)))), dot(w, vec4(equal(id, ivec4(id.w)))));
   Cell c; c.a = id.x; float best = s.x;
@@ -301,13 +308,20 @@ vec2 gp = vWorld.xz; float fw = max(length(vec2(fwidth(gp.x), fwidth(gp.y))) * 0
 ivec2 gt = ivec2(clamp(floor(gp + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
 float inTank = 0.0; vec3 g;
 if (vKind.x == 0) {
-  vec2 q = warp(gp); Cell c = cellAt(q); bool tankFloor = (flags & 2) != 0;
+  bool tankFloor = (flags & 2) != 0; Cell c = cellAt(warp(gp), tankFloor);
   vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); int id = c.a, id2 = c.b;
-  if (tankFloor) { id = int(gd.r * 255.0 + 0.5); id = isWater(id) ? 6 : id; id2 = id; }
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
-  // A beach round every pond, damp where the water laps.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
-  g = soil(id, gp, n1, n2, c, h1); if (id != id2) { vec3 other = soil(id2, gp, n1, n2, c, h2); if (isWater(id) != isWater(id2)) g = mix(other, g, smoothstep(-0.04, 0.04, c.m)); else g = mix(other, g, smoothstep(-0.16, 0.16, c.m * 1.25 + (h1 - h2) * 0.55 + (n2.w - 0.5) * (id < id2 ? 0.34 : -0.34))); }
+  g = soil(id, gp, n1, n2, c, h1);
+  if (id != id2) {
+    vec3 other = soil(id2, gp, n1, n2, c, h2);
+    if (tankFloor) {
+      float bank = c.m + (h1-h2)*.36 + (n2.w-.5)*(id < id2 ? .52 : -.52);
+      g = mix(other, g, smoothstep(-.44,.44,bank));
+    } else if (isWater(id) != isWater(id2)) g = mix(other, g, smoothstep(-0.04, 0.04, c.m));
+    else g = mix(other, g, smoothstep(-0.16, 0.16, c.m * 1.25 + (h1 - h2) * 0.55 + (n2.w - 0.5) * (id < id2 ? 0.34 : -0.34)));
+  }
+  // A beach round every pond, damp where the water laps.
   if (!tankFloor && c.wet > 0.05) { vec4 s = soilAt(4.0, gp / 2.5, 0.0); float beach = smoothstep(0.14, 0.38, c.wet + (n2.x - 0.5) * 0.16 + (s.b - 0.3) * 0.2); vec3 sand = mix(vec3(0.93, 0.78, 0.50), vec3(0.58, 0.44, 0.25), smoothstep(0.36, 0.56, c.wet)) * (0.5 + s.r); if (!isWater(id) || c.wet < 0.62) g = mix(g, sand, beach * (1.0 - smoothstep(0.55, 0.75, c.wet) * 0.6)); }
   if (steep > 0.05 && !isWater(id)) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
@@ -377,15 +391,7 @@ ${GLSL_RIPPLES}
 #endif
 ${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
-float caustic(vec2 p){
-  // Bright filaments where two wave fronts meet. Fade before they alias.
-  vec3 w = nz0(p * 1.2 + vec2(uTime * .08,uTime * .04)).xyz - .5;
-  vec3 q = nz0(3.1*p + w.xy*.68 - vec2(.09,-.08)*uTime).xyz + w.yzx*.35;
-  float d = min(q.x,min(q.y,q.z));
-  float f = min(max(q.x,q.y),min(max(q.x,q.z),max(q.y,q.z))) - d;
-  float flash = 1. - smoothstep(.0,.056, f);
-  return (.33 + .52 * flash + .48*w.z + .20*w.y) * (1. - smoothstep(.025,.095,fwidth(p.x)));
-}
+${GLSL_CAUSTIC}
 #endif
 `;
 const LIT = /* glsl */`

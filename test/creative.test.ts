@@ -149,7 +149,8 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('The three tours cover the collection with staff, clear doors, and working stadiums at both marine parks', async () => {
+test('The four tours cover the collection with staff, clear doors, and working stadiums at all three marine parks', async () => {
+  const { default: shores } = await import('../src/content/shores.zoo.txt');
   const { default: canopy } = await import('../src/content/canopy.zoo.txt');
   const { default: atlas } = await import('../src/content/atlas-gardens.zoo.txt');
   const { default: lakeside } = await import('../src/content/lakeside.zoo.txt');
@@ -157,7 +158,7 @@ test('The three tours cover the collection with staff, clear doors, and working 
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits] of [
-    [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
+    [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
   ] as const) {
     const park = loadSim(await openStore().unpack(code));
     const { state: st } = park;
