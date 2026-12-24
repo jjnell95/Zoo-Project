@@ -10,6 +10,7 @@ import { noticeLitter } from './derive.ts';
 import { openingRating, tickEconomy } from './economy.ts';
 import { collapse, judge, reconcile, settleGates, tickExhibits } from './exhibits.ts';
 import { tickExposure } from './exposure.ts';
+import { tickFeedings } from './feedings.ts';
 import { tickGuests } from './guests.ts';
 import { openingPost, sortOldMail, tickLetters } from './letters.ts';
 import { readState, writeState } from './save.ts';
@@ -35,6 +36,7 @@ function step(c: SimCore): void {
   const broken = tickExhibits(c);
   if (broken.length) settle(c, collapse(c, broken), null);
   tickShows(c);
+  tickFeedings(c);
   tickAnimals(c);
   tickExposure(c);
   tickGuests(c);

@@ -5,6 +5,7 @@ import { dist, edgeMid, edgeTiles, footprint, tx, ty } from '../core/grid.ts';
 import { barrierDef, viewSpotInfo } from './paths.ts';
 import { type Fallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { gateTiles } from './staff-nav.ts';
+import { due, stations } from './feedings.ts';
 import { forecast } from './suitability.ts';
 
 export type Task = Staff['task']['type'];
@@ -122,6 +123,11 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
     }
   }
   if (p.role === 'educator') {
+    for (const b of stations(s)) {
+      const f = b.feeding;
+      if (b.open && f?.exhibit && f.tile >= 0 && due(s, f) && mine(f.exhibit) && r.herd.has(f.exhibit))
+        add('talk', f.exhibit, f.tile, 230, mid(s, f.tile));
+    }
     if (!r.crowd) {
       r.crowd = new Map();
       for (const g of st.guests) if (g.state === 'view') { const l = r.crowd.get(g.goal.id); if (l) l.push(g); else r.crowd.set(g.goal.id, [g]); }

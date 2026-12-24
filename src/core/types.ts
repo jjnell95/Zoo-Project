@@ -170,6 +170,10 @@ export interface Prop { id: number; def: PropId; x: number; y: number; rot: numb
 export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   price: number; open: boolean; condition: number;               // 0..100
+  feeding?: {
+    days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
+    animal: number; guide: number; sessions: number; last: number; watched: number;
+  };
   show?: { next: number; until: number; tank: number; performers: number[] };   // a show stadium: tick of the next show, end of the one running (0 = none), the tank exhibit it uses and who performs
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
 }
@@ -197,6 +201,7 @@ export interface Exhibit {
 export type AnimalAct = 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
 export interface Animal {
   comments?: GuestComment[];
+  offeredUntil?: number;
   ateAt?: number; sleptAt?: number;
   id: number; species: SpeciesId; name: string; sex: 'm' | 'f';
   born: number;                                    // tick of birth
@@ -321,6 +326,7 @@ export type Command =
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
+  | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }
   | { type: 'setMarketing'; level: 0 | 1 | 2 | 3 }

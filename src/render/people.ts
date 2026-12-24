@@ -150,7 +150,7 @@ export class PeopleRenderer {
         } else if (mode === 'seat') {
           const s = seats![p.slots[i] ?? -1]; if (!s) continue; ({ x: lx, y: ly, z: lz, heading: lh, sit: seated } = s); if (seated) ly += 0.036;
           const spin = this.rideAngle?.(house.id) ?? 0;
-          if (house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express') {
+          if (house.def === 'carousel' || house.def === 'turtle_twirl' || house.def === 'wildlife_express' || house.def === 'swan_lake' || house.def === 'bee_flight') {
             const c = Math.cos(spin), v = Math.sin(spin), ox = lx;
             lx = c * ox + v * lz; lz = -v * ox + c * lz; lh -= spin;
           } else if (house.def === 'ferris_wheel') {

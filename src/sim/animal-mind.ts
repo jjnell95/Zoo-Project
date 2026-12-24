@@ -209,6 +209,8 @@ function turnIn(s: Sim, a: Animal): boolean {
 const middleOf = (b: Building) => { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return { x: b.x + fw / 2, y: b.y + fd / 2 }; };
 
 export const HUNGRY = 58, STARVED = 42;   // below the first it eats when it is free to, below the second it eats whatever else is going on
+export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY ||
+  (!!a.offeredUntil && a.offeredUntil > s.state.tick && a.hunger < 84 && a.composure > 30 && !a.sick && !a.escaped);
 /** Is there anything to eat in its exhibit? */
 export const served = (s: Sim, a: Animal) => { const ex = s.d.byId.exhibit(a.exhibit); return !!ex && ex.food > 0.05 && s.d.exhibitAt[ex.foodAt] === a.exhibit; };
 /** Set out for the food. False if there is none, or no way to it. */
@@ -245,7 +247,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (a.hunger < STARVED && toTable(s, a, sp)) return;
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
   a.plan = null;
-  if (a.hunger < HUNGRY && toTable(s, a, sp)) return;
+  if (hungry(s, a) && toTable(s, a, sp)) return;
   const h = HABITS[sp.diet], young = !grown(s, a), old = yearsOld(s, a) > sp.lifespan * 0.8, now = season(s), slow = SLOW.has(sp.id), sick = !!a.sick;
   const cold = now === 'winter' && !sp.coldHardy && st.climate !== 'tropical', hot = (now === 'summer' && !sp.heatHardy) || (st.climate === 'arid' && now === 'summer');
   const herd = herdCentre(s, a, sp, peers), astray = herd.n ? Math.max(0, Math.hypot(herd.x - a.x, herd.y - a.y) - 2 - Math.sqrt(herd.n) * (0.4 + lengthOf(bodyFor(s, a)) * 0.5)) : 0;

@@ -5,6 +5,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPE
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
 import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
+import { nearestExhibit } from '../sim/feedings.ts';
 import { PaintPlan } from './paint-plan.ts';
 import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
@@ -387,7 +388,8 @@ export class Tools {
     const rot = this.opts.rot, at = spot(rot), cmds: Command[] = [];
     if (move) cmds.push({ type: 'removeBuilding', id: move });
     cmds.push({ type: 'building', def: id, x: at.x, y: at.y, rot });
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true }, note: move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : '' };
+    const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true }, note: talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private forecastFor(ex: number, species: SpeciesId, add: number): Forecast | null {
     const sim = this.app.sim(), e = sim.d.byId.exhibit(ex), sp = SPECIES[species]; if (!e || !sp) return null;
@@ -486,6 +488,7 @@ export class Tools {
       const id = last.created[0], now = sim.d.byId.building(id);
       if (now && old.price != null && now.price !== old.price) sim.apply({ type: 'setPrice', building: id, price: old.price });
       if (now && old.open === false) sim.apply({ type: 'setOpen', building: id, open: false });
+      if (now?.def === 'encounter' && old.feeding) sim.apply({ type: 'talkInterval', building: id, days: old.feeding.days });
       this.moves.push({ gone: old.id!, made: id });
     }
     const built = plan.cmds[0].type === 'habitat';

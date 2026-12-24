@@ -81,6 +81,8 @@ export const CAUSES = {
   taught: { tone: 1, sum: 'Learned something at the {shop}', any: ['We learned so much at the {shop}!'], child: ['I touched a real skull at the {shop}!', 'Did you know a giraffe has a purple tongue? I know that now!'], parent: ['Now the kids know more about animals than I do.'], senior: ['You are never too old to learn something new.'] },
   directions: { tone: 1, sum: 'Got help at the information booth', any: ['The information booth gave us a map. Now we know where to go!'], child: ['I get to hold the map! We are going this way!'], senior: ['That nice young man at the booth told me where to find everything.'], parent: ['The booth told us which animals are awake. Very handy!'] },
   theater: { tone: 1, sum: 'Loved the talk at the animal theater', any: ['The zookeeper at the theater was so funny!'], child: ['The zookeeper let me ask a question in front of everybody!'], senior: ['A wonderful talk. I learned three new things.'], parent: ['The kids sat still for a whole talk. It is a miracle.'] },
+  feeding: { tone: 1, sum: 'Enjoyed the feeding at {place}', any: ['We got to watch the {plural} eat!', 'I learned what the {plural} eat every day.'], child: ['It was lunchtime for the {plural}!'] },
+  sponsor: { tone: 1, sum: 'Sponsored an animal at {place}', any: ['We sponsored {a} today!', 'Our gift will help the {plural}.'], child: ['Our name is on a certificate for {a}!'] },
   talk: { tone: 1, sum: 'Enjoyed the talk about the {plural}', any: ['{Staff} told us all about the {plural}. So interesting!', 'Our tour guide knows everything about {plural}!'], child: ['I asked {staff} a question, and it was a good one!'], parent: ['{Staff} answered every question the kids had about {plural}.'], senior: ['{Staff} really knows a lot about {plural}.'] },
   blind: { tone: 1, sum: 'Loved the viewing hut', any: ['You can get so close from the viewing hut! The {plural} have no idea we are here.'], child: ['We are spies! The {plural} cannot see us!'], couple: ['Shh! The viewing hut is our secret spot now.'], senior: ['Nice and quiet in the hut, and a perfect view of the {plural}.'] },
   deck: { tone: 1, sum: 'Loved the viewing platform', any: ['You can see everything from up here! Hello, {plural}!'], child: ['I am taller than the {plural} up here!'], senior: ['A lot of stairs, but what a view of the {plural}!'] },
@@ -171,6 +173,12 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
 };
 /** And about one shop or house. */
 const AT: Partial<Record<BuildingId, string[]>> = {
+  swan_lake: ['We pedaled right around the island!'], bee_flight: ['We went up so high in the yellow bee!'],
+  bat_cave: ['I saw a bat hanging upside down!'], nursery: ['I never knew an egg could be so big!'],
+  pan_mine: ['There was a little crystal in my pan!'], encounter: ['I learned how the zoo gets lunch ready for so many animals.'],
+  taco_truck: ['The salsa had quite a kick!'], noodle_house: ['That bowl of noodles really warmed me up.'],
+  fish_chips: ['I could eat those crispy fries all day!'], smoothie: ['Cold fruit and ice. Just what I needed.'],
+  safari_hats: ['This brim keeps the sun off my nose.'], umbrella_cart: ['Now we can stay dry!'],
   wildlife_express: ['All aboard! Our little train went right around the mountain.', 'We waved to everyone from the little red train!'],
   petting_farm: ['A little goat ate right out of my hand!', 'The goats tickled my fingers!'],
   cotton_candy: ['My tongue is pink from the cotton candy!'], fossil_store: ['A dinosaur tooth to put on my desk!'],

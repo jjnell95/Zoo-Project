@@ -102,6 +102,10 @@ export const BUILDING_IDS = [
   'rainforest_cafe','pizza_stand','pretzel_cart','lemonade','coffee','photo_booth','face_paint',
   'gazebo','family_room','fossil_arch','whale_fountain','trail_sign',
   'wildlife_express','petting_farm','rock_falls','fossil_store','cotton_candy','lighthouse','tree_house',
+  'taco_truck', 'noodle_house', 'smoothie', 'fish_chips', 'safari_hats',
+  'umbrella_cart', 'sponsor', 'picnic_pavilion', 'washrooms', 'tea_garden',
+  'swan_lake', 'bee_flight', 'bat_cave', 'nursery', 'pan_mine',
+  'encounter', 'high_walk', 'koi', 'flower_arch', 'mammoth_statue',
   // service
   'keeper_station','vet_hospital','research_lab','compost','filtration_plant','paleo_lab',
   // inside exhibits: shelter

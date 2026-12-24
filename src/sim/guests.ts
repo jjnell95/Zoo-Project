@@ -11,6 +11,7 @@ import { ACT_ON, attractionStamp, stamp, feel, FOR_GOOD, forgetOpinions, freshVi
 import { groupName } from './guest-names.ts';
 import { goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
 import type { Cause } from './guest-thoughts.ts';
+import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
 import { entranceTile, FAR, field, nearestPath, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable } from './paths.ts';
@@ -294,7 +295,7 @@ const kids = (g: GuestGroup) => { let n = 0; for (const m of g.members) if (m.ki
 
 export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   const st = s.state, now = st.tick;
-  v.via = 0; v.line = 0;
+  v.via = 0; v.line = 0; delete v.feeding;
   if (!walkable(s, v.at) || pathDistance(s, v.at, entranceTile(s)) === Infinity) { crossGrass(s, g, v); return; }
   aim(s, g, 'none', 0, v.at);
   if (g.mood < 15) { farewell(s, g, v, 'bye_bad'); return; }
@@ -331,7 +332,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   // One last treat on the way out, not a crawl round every counter in the place.
   if ((over ? now < v.plan : g.visited.length > 1) && chance(st, over ? 0.6 : 0.3) && treat(s, g, v)) return;
   if (over) { if (!lastBite(s, g, v)) farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 34 ? 'bye_bad' : 'bye_done'); return; }
-  if (seeSights(s, g, v) || pickExhibit(s, g, v)) return;
+  if (attendTalk(s, g, v) || seeSights(s, g, v) || pickExhibit(s, g, v)) return;
 
   // Nothing new left to see.
   const stock = s.state.animals.length;
@@ -404,6 +405,7 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     const base = c.def.price ?? 0, price = c.b.price;
     if (price > 0 && price > g.money) continue;
     let score = Math.min(gives, 100 - g[need]) * (0.6 + urgency) + 45 - far * 1.5 - Math.max(0, ahead - cap + 1) * 7 - (base > 0 ? Math.max(0, price / base - 1) * 24 : 0);
+    if (c.b.def === 'fish_chips' && g.seen.some(id => SPECIES[id].group === 'marine')) score += 15;
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
     if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
     if (c.b.def === 'lemonade') score += d.summer ? 18 : d.winter ? -14 : 0;
@@ -423,7 +425,13 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     const cap = def.capacity ?? 1, ahead = c.serving.length + c.waiting.length + (d.bound.get(b.id) ?? 0);
     if (ahead >= cap + lineLimit(c)) continue;
     let want = 0;
-    if (b.def === 'splash_pad') want = d.winter ? 0 : (n ? 52 : 18) + (d.summer ? 24 : 0);
+    if (b.def === 'encounter') continue; // parties allow time to get to the talk below
+    if (b.def === 'swan_lake') want = d.winter ? 12 : (g.members.length === 2 ? 81 : 48);
+    else if (b.def === 'bee_flight') want = n ? 76 : 23;
+    else if (b.def === 'nursery') want = s.state.animals.some(a => a.born >= 0 && !isAdult(s, a)) ? 75 : n ? 47 : 31;
+    else if (b.def === 'pan_mine') want = n ? 59 : 22;
+    else if (b.def === 'sponsor') want = beneficiary(s, g) ? g.mood * 0.75 : 0;
+    else if (b.def === 'splash_pad') want = d.winter ? 0 : (n ? 52 : 18) + (d.summer ? 24 : 0);
     else if (b.def === 'playground' || b.def === 'face_paint') want = n ? 54 : 0;
     else if (b.def === 'wildlife_express') want = n ? 72 : 42;
     else if (b.def === 'petting_farm') want = n ? 65 : 34;
@@ -450,6 +458,34 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
   }
   return !!best && visitService(s, g, v, best);
 }
+/** A scheduled talk is only worth the detour while seats remain and
+ * the guide is there. Account for other families still on their way. */
+function attendTalk(s: Sim, g: GuestGroup, v: Visit) {
+  for (const b of stations(s)) {
+    if (!b.feeding?.guide || shuns(s, v, b.id)) continue;
+    const c = services(s).byId.get(b.id);
+    if (!c || c.door < 0 || c.serving.length + (today(s).bound.get(b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
+    const arrival = s.state.tick + pathDistance(s, v.at, c.door) / (WALK * pace(g));
+    if (inviting(s, b, arrival) && visitService(s, g, v, c)) return true;
+  }
+  return false;
+}
+
+/** Support a favorite they met, or the last animal they visited. */
+function beneficiary(s: Sim, g: GuestGroup) {
+  let last: Animal | undefined;
+  for (let i = g.visited.length - 1; i >= 0; i--) {
+    const ex = g.visited[i];
+    if (!s.d.byId.exhibit(ex)) continue;
+    for (const a of s.d.animalsIn(ex)) {
+      if (!g.seen.includes(a.species) || a.escaped) continue;
+      if (g.loves.includes(a.species)) return a;
+      last ??= a;
+    }
+  }
+  return last;
+}
+
 /** Will they be at the stadium before the doors close? */
 const inTime = (s: Sim, c: Service, steps: Uint16Array): boolean => boarding(s, c.b) && s.state.tick + steps[c.door] / WALK < lastCall(c.b);
 /** A show that is about to start, or a house nobody in the party has been through yet. They count for as much as an exhibit does. */
@@ -702,6 +738,9 @@ function buyers(s: Sim, g: GuestGroup, c: Service): number {
 function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id);
   tally(today(s), g, -1);                                  // here now, so no longer on the way
+  if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick) || c.serving.length >= (c.def.capacity ?? 1))) {
+    shun(s, v, c.b.id, 90); decide(s, g, v); return;
+  }
   if (!c || !c.b.open || (c.def.role === 'show' && !boarding(s, c.b))) { decide(s, g, v); return; }
   if (c.serving.length < (c.def.capacity ?? 1) && !c.waiting.length) { serve(s, g, v, c); return; }
   if (c.waiting.length >= lineLimit(c)) {
@@ -716,7 +755,8 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   [v.sx, v.sy] = linePoint(s, c, c.waiting.length - 1);
 }
 function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
-  const { b, def } = c, price = b.price, n = buyers(s, g, c);
+  const { b, def } = c, price = b.price, gift = b.def === 'sponsor' ? beneficiary(s, g) : undefined;
+  const n = b.def === 'sponsor' && !gift ? 0 : buyers(s, g, c);
   v.line = 0;
   if (!n) {
     shun(s, v, b.id, FOR_GOOD);
@@ -729,18 +769,27 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     const bill = cents(price * n), take = cents(bill * (def.margin ?? 1) * v.parties);
     g.money = cents(g.money - bill); g.spent = cents(g.spent + bill);
     b.income = cents(b.income + take);
-    s.book(LEDGER[def.role] ?? 'shops', take, g.x, g.y);
+    if (gift) {
+      const e = s.d.byId.exhibit(gift.exhibit)!;
+      e.donations = cents(e.donations + take); s.state.counters.donations = cents(s.state.counters.donations + take);
+      s.book('donations', take, g.x, g.y);
+      remark(s, g, v, 'sponsor', { species: gift.species, animal: gift.id, exhibit: e.id }, 0, true);
+    } else s.book(LEDGER[def.role] ?? 'shops', take, g.x, g.y);
     const ratio = def.price ? price / def.price : 1;
     if (ratio > 1.25) { feel(g, -4 * Math.min(1, ratio - 1)); if (chance(s.state, 0.3)) remark(s, g, v, 'pricey', { building: b.def, price }, 3); }
     else if (ratio < 0.72 && chance(s.state, 0.25)) remark(s, g, v, 'bargain', { building: b.def, price });
   }
-  b.used += n * v.parties;
+  if (b.def !== 'encounter') b.used += n * v.parties;
   v.slot = 0;
   while (c.serving.some(o => o.visit!.slot === v.slot)) v.slot++;
   c.serving.push(g);
   g.state = def.role === 'rest' ? 'rest' : 'use';
   // A show lets everybody out together.
   g.until = def.role === 'show' ? curtain(b) + 1 + (g.id % 5) : s.state.tick + Math.round((def.serveTicks ?? 10) * (0.85 + 0.3 * rand(s.state)));
+  if (b.def === 'encounter' && b.feeding) {
+    v.feeding = b.feeding.next;
+    g.until = b.feeding.until || b.feeding.next + FEEDING_LENGTH;
+  }
   if (v.meal && def.dining === 'table') {
     v.meal = false;
     v.snack = g.until;
@@ -753,6 +802,15 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id), st = s.state;
   if (c) {
     const { b, def } = c, r = def.relief ?? {}, about = { building: b.def };
+    if (b.def === 'encounter') {
+      const f = b.feeding;
+      if (!f || !v.feeding || f.last !== v.feeding) { shun(s, v, b.id, 120); decide(s, g, v); return; }
+      b.used += g.members.length * v.parties;
+      const a = s.d.byId.animal(f.watched);
+      if (a && a.exhibit === f.exhibit && (a.ateAt ?? -1) >= f.last) {
+        remark(s, g, v, 'feeding', { animal: a.id, exhibit: f.exhibit, species: a.species }, 0, true);
+      } else remark(s, g, v, 'taught', about, 0, true);
+    }
     // The talk is only as good as whoever gives it.
     const strength = b.def === 'amphitheater' && !st.staff.some(p => p.role === 'educator') ? 0.35 : 1;
     for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
@@ -775,7 +833,8 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
     else {
       shun(s, v, b.id, FOR_GOOD);
-      if (b.def === 'balloon_cart') { g.carry = 'balloon'; if (chance(st, 0.6)) remark(s, g, v, 'balloon', about); }
+      if (b.def === 'encounter' || b.def === 'sponsor') { /* linked feedback above */ }
+      else if (b.def === 'balloon_cart') { g.carry = 'balloon'; if (chance(st, 0.6)) remark(s, g, v, 'balloon', about); }
       else if (def.role === 'shop') { if (g.carry !== 'balloon') g.carry = 'souvenir'; if (chance(st, 0.6)) remark(s, g, v, 'souvenir', about); }
       else if (def.role === 'show') { if (chance(st, 0.8)) remark(s, g, v, 'show', about); }
       else if (def.role === 'house') { if (chance(st, 0.6)) remark(s, g, v, 'house', about); }
@@ -879,6 +938,9 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
     case 'use': case 'rest': {
       const c = services(s).byId.get(g.goal.id);
       if (!c) { decide(s, g, v); return; }
+      if (c.b.def === 'encounter' && (!c.b.open || !v.feeding || (v.feeding !== c.b.feeding?.next && v.feeding !== c.b.feeding?.last))) {
+        shun(s, v, c.b.id, 90); decide(s, g, v); return;
+      }
       if (v.line) {
         feel(g, -0.012);
         if (now >= g.until || !c.b.open) {

@@ -1,13 +1,14 @@
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
-import { TICKS_PER_MONTH } from '../core/types.ts';
+import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
 import { spoken } from './animal-names.ts';
+import { program } from './feedings.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
@@ -576,6 +577,16 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       return it ? act(() => { it.name = name; }) : no('They are not here any more.');
     }
     case 'setAdmission': return Number.isFinite(cmd.price) ? act(() => { s.admission = cents(clamp(cmd.price, 0, 20)); }) : no('That is not a price.');
+    case 'talkInterval': {
+      const b = c.d.byId.building(cmd.building);
+      if (!b || b.def !== 'encounter' || ![7, 14, 30].includes(cmd.days)) return no('Choose a feeding talk and a schedule.');
+      return act(() => {
+        const f = program(c, b);
+        f.days = cmd.days;
+        if (f.last && !f.until && !f.guide)
+          f.next = Math.max(f.last + f.days * TICKS_PER_DAY, c.state.tick + 1);
+      });
+    }
     case 'setPrice': {
       const b = c.d.byId.building(cmd.building);
       if (!b) return no('That building is already gone.');

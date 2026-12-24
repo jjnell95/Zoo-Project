@@ -185,7 +185,7 @@ export function connected(s: Sim, tile: number): boolean {
 }
 
 /** Path tile guests use to reach a building: the one at its front, or the tile itself for path furniture. -1 when it is cut off. */
-export function doorTile(s: Sim, b: Building): number {
+export function doorTile(s: Sim, b: Pick<Building, 'x' | 'y' | 'rot' | 'def'>): number {
   const w = s.state.world, d = BUILDINGS[b.def];
   if (d.onPath) { const i = idx(w, b.x, b.y); return walkable(s, i) ? i : -1; }
   const f = frontTile(d, b.x, b.y, b.rot);

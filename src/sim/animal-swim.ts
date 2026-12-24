@@ -10,7 +10,7 @@ import { advance, depthAt, keepIn, keepOff, straight, tileAt, type Body, type Ga
 import { flightOf, pressureAt } from './exposure.ts';
 import { perform } from './shows.ts';
 import { likedToys } from './suitability.ts';
-import { bodyFor, growth, HIDE_BELOW, HUNGRY, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
+import { bodyFor, growth, HIDE_BELOW, hungry, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
 
 interface Style {
   low: number; high: number;            // usual band, share of the water column
@@ -133,7 +133,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     to('hide', c.x, c.y, TANK_DEPTH * st.low + 0.1, 90 + Math.round(rand(g) * 60));
     return;
   }
-  if (a.hunger < HUNGRY && served(s, a)) {
+  if (hungry(s, a) && served(s, a)) {
     const c = mid(s, ex.foodAt);
     if (Math.hypot(c.x - a.x, c.y - a.y) < Math.max(1.1, bodyFor(s, a).fore + 0.55)) { const bite = Math.min(1, ex.food); ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite); to('eat', c.x, c.y, band(), 30); return; }
     to('swim', c.x + rand(g) - 0.5, c.y + rand(g) - 0.5, band(), 160);
@@ -196,7 +196,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
     const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;
-    if (!scared && a.hunger < HUNGRY && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
+    if (!scared && hungry(s, a) && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
     else if (!scared && toys.length && chance(g, Math.max(0, 85 - a.stimulation) / 150)) { const b = pick(g, toys); x = b.x + 0.5; y = b.y + 0.5; a.plan = 'toy'; }
     else {
       const flight = flightOf(a), list = r.cover.length && (scared || chance(g, 0.6)) ? r.cover : ex.tiles;
