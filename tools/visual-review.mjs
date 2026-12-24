@@ -90,11 +90,10 @@ async function session(action, viewport = desktop, title = false) {
     }, [x,y,span,count]);
   };
   const snap = async (name, frames = 0) => {
-    if (!want(Number(name.split('-')[0]))) {
-      // Subsequent views see the same pose even when collecting a subset.
-      if (frames) await page.evaluate(n => window.renderReview(n), frames);
-      return;
-    }
+    // A skipped view still does all of its work, short of keeping the
+    // picture. Later views then start from the same pose, panels and browser
+    // painting as in a full run and hash the same.
+    const keep = want(Number(name.split('-')[0]));
     if (name !== '09-build') await page.mouse.move(-20, -20);
     const state = await page.evaluate(async frames => {
       await document.fonts.ready;
@@ -105,7 +104,15 @@ async function session(action, viewport = desktop, title = false) {
       const gl = view.gl.getContext();
       gl.finish();
       await Promise.all(Array.from(document.images).filter(i => i.src && i.offsetWidth).map(i => i.decode()));
-      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+      // Panels and the map redraw every 0.2 s of capped frame time (REFRESH
+      // in src/ui/ui.ts). Wait one whole period, or a view keeps the map of
+      // whichever shot was taken before it and its hash depends on the list.
+      const tick = () => new Promise(requestAnimationFrame);
+      for (let last = await tick(), sum = 0, extra = 2; sum < .2 || extra--;) {
+        const now = await tick();
+        sum += Math.min(.1, (now - last) / 1000);
+        last = now;
+      }
       const s = sim?.state;
       let skins = 0, ripples = 0;
       view.scene()?.traverse(o => {
@@ -124,10 +131,11 @@ async function session(action, viewport = desktop, title = false) {
       assert.ok(state.skins > 0,'Missing close-up rig');
     if (models.length && ['18-wading','19-surface'].includes(name)) assert.ok(state.ripples > 0,'Missing surface contact');
     assert.deepEqual(errors, []);
-    const png = await page.screenshot({ path: join(out, name + '.png'), animations: 'disabled',
+    const png = await page.screenshot({ path: keep ? join(out, name + '.png') : undefined, animations: 'disabled',
       // Don't freeze a one-off welcome toast or a floating sale halfway through fading out.
       style: '.news,.floaters{visibility:hidden!important}',
     });
+    if (!keep) return;
     const hash = createHash('sha256').update(png).digest('hex');
     shots.push({ name, ...state, models, hash, readyMs });
     console.log(name, state.seed ?? 'menu', state.tick ?? '', state.triangles, hash.slice(0, 10));

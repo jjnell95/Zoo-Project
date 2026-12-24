@@ -93,7 +93,8 @@ class Mesh:
         slots = {}
         for name in dict.fromkeys(self.paint):
             mat = bpy.data.materials.new(name)
-            mat.use_nodes = True
+            if mat.node_tree is None:  # Blender 4. Later materials always have nodes.
+                mat.use_nodes = True
             tree = mat.node_tree
             bsdf = tree.nodes.get('Principled BSDF')
             bsdf.inputs['Base Color'].default_value = (1,1,1,1)
@@ -108,3 +109,27 @@ class Mesh:
             face.material_index = slots[material]
             face.use_smooth = soft
         return obj
+
+
+def show_paint(obj):
+    """Blender's glTF exporter writes the active vertex paint separately.
+    Show the same product of linear paint and colour map in Blender. Use
+    only on a copy for viewing. An export needs the white base factor."""
+    for mat in obj.data.materials:
+        tree = mat.node_tree
+        base = tree.nodes.get('Principled BSDF').inputs['Base Color']
+        attr = tree.nodes.new('ShaderNodeVertexColor')
+        attr.layer_name = 'Paint'
+        attr.location = (-710,-100)
+        ink = attr.outputs['Color']
+        if base.is_linked:
+            image = base.links[0].from_node
+            image.location = (-760,300)
+            combine = tree.nodes.new('ShaderNodeMixRGB')
+            combine.blend_type = 'MULTIPLY'
+            combine.inputs['Fac'].default_value = 1
+            combine.location = (-398,185)
+            tree.links.new(image.outputs['Color'], combine.inputs[1])
+            tree.links.new(ink, combine.inputs[2])
+            ink = combine.outputs['Color']
+        tree.links.new(ink, base)

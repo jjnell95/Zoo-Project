@@ -9,9 +9,13 @@ import sys
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from zoo_mesh import show_paint
+
 
 def studio(source, output):
-    if not bpy.app.background or '--factory-startup' not in sys.argv:
+    # True for `blender --background --factory-startup` and for the bpy module.
+    if not bpy.app.background or not bpy.app.factory_startup:
         raise RuntimeError("Use bake.mjs --blend to prepare the workspace")
     with bpy.data.libraries.load(str(source)) as (library, data):
         data.scenes = list(library.scenes)
@@ -29,27 +33,7 @@ def studio(source, output):
             obj.data.display_type = 'STICK'
             obj.show_in_front = False
 
-    # Blender's glTF exporter writes the active vertex paint separately.
-    # Preview the same product of linear paint and colour map in Blender.
-    for mat in mesh.data.materials:
-        tree = mat.node_tree
-        base = tree.nodes.get('Principled BSDF').inputs['Base Color']
-        attr = tree.nodes.new('ShaderNodeVertexColor')
-        attr.layer_name = 'Paint'
-        attr.location = (-710,-100)
-        ink = attr.outputs['Color']
-        if base.is_linked:
-            image = base.links[0].from_node
-            image.location = (-760,300)
-            combine = tree.nodes.new('ShaderNodeMixRGB')
-            combine.blend_type = 'MULTIPLY'
-            combine.inputs['Fac'].default_value = 1
-            combine.location = (-398,185)
-            tree.links.new(image.outputs['Color'], combine.inputs[1])
-            tree.links.new(ink, combine.inputs[2])
-            ink = combine.outputs['Color']
-        tree.links.new(ink, base)
-
+    show_paint(mesh)
     bpy.context.view_layer.update()
     center = sum((Vector(p) for p in mesh.bound_box),Vector()) / 8
     tall = mesh.dimensions.z > 3
@@ -63,6 +47,8 @@ def studio(source, output):
             view.region_3d.view_location = mesh.matrix_world @ center
             view.region_3d.view_rotation = eye.to_track_quat('Z','Y')
             view.region_3d.view_perspective = 'ORTHO'
+    # The start-up cube, camera and lamp lost their scene above.
+    bpy.data.orphans_purge(do_recursive=True)
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(output.resolve()), compress=True)
 
