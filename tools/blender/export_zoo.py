@@ -1,4 +1,6 @@
-"""Export Zoo Director sources with Blender 4.3. No editing of the user's objects."""
+"""Export Zoo Director sources with Blender 4.3 or the bpy module 5.x.
+
+No editing of the user's objects."""
 from pathlib import Path
 import json
 import runpy
@@ -43,10 +45,12 @@ def export(ids=(), folder=None, save_blend=False):
                 with tempfile.TemporaryDirectory() as tmp:
                     library = Path(tmp) / "drawing.blend"
                     bpy.data.libraries.write(str(library), {scene})
-                    subprocess.run([bpy.app.binary_path, '--background', '--factory-startup',
-                                    '-t', '2', '--python-exit-code', '1', '--python',
-                                    str(STUDIO / "editable.py"), '--', str(library),
-                                    str(dest / (key + ".blend"))], check=True)
+                    # The bpy module has no executable. Its interpreter is Blender.
+                    blender = ([bpy.app.binary_path, '--background', '--factory-startup', '-t', '2',
+                                '--python-exit-code', '1', '--python'] if bpy.app.binary_path
+                               else [sys.executable])
+                    subprocess.run(blender + [str(STUDIO / "editable.py"), '--', str(library),
+                                              str(dest / (key + ".blend"))], check=True)
             print(key, path.stat().st_size, "bytes")
         finally:
             sys.path.pop(0)
@@ -55,7 +59,7 @@ def export(ids=(), folder=None, save_blend=False):
             materials = {slot.material for ob in objects for slot in ob.material_slots if slot.material}
             meshes = [o.data for o in objects if o.type == 'MESH']
             rigs = [o.data for o in objects if o.type == 'ARMATURE']
-            images = {n.image for m in materials if m.use_nodes for n in m.node_tree.nodes
+            images = {n.image for m in materials if m.node_tree for n in m.node_tree.nodes
                       if n.type == 'TEX_IMAGE' and n.image}
             bpy.data.scenes.remove(scene)
             for group, items in ((bpy.data.objects, objects), (bpy.data.meshes, meshes),

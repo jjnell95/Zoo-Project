@@ -4,19 +4,36 @@ The proof of concept contains the giraffe and the Rainforest Cafe. Both have edi
 
 ## Making an export
 
-From the repository root, install the development dependencies with `npm ci`. The scripts were exercised with Blender 4.3.2, its standard glTF exporter and NumPy. Set `BLENDER` to the executable if it is outside your path.
+From the repository root, install the development dependencies with `npm ci`. The scripts then need Blender in one of two forms.
+
+- **A Blender executable.** The scripts were first exercised with Blender 4.3.2, its standard glTF exporter and NumPy. Set `BLENDER` to the executable if it is outside your path.
+- **The `bpy` Python module**, for a machine with no Blender install such as a container or a build server. It is Blender built as a Python package. Version 5.3.1 needs Python 3.13 and about 0.9 GB, so it is not part of `npm ci`.
 
 ```sh
-node tools/blender/bake.mjs --out .tmp/gallery --blend
+python3 -m venv .tmp/bpy && .tmp/bpy/bin/pip install -r tools/blender/requirements.txt
+```
+
+`bake.mjs` prints which one it uses. `BLENDER` selects an executable and `ZOO_BPY_PYTHON` selects a Python that can import `bpy` and `numpy`. With neither set it tries `blender` on the path, then `.tmp/bpy`, then `python3` and `python`. The module was exercised with bpy 5.3.1 and NumPy 2.5.5 on Linux. It writes the same triangles, normals, paint, UVs, weights, pivots and coat image as Blender 4.3.2. Only the order of the joints in the file and the exporter's version note differ.
+
+```sh
+node tools/blender/bake.mjs --out .tmp/gallery --blend --preview
 node tools/blender/bake.mjs giraffe
 node tools/blender/bake.mjs rainforest_cafe
 ```
 
-The first command writes both GLBs and two editable Blender projects outside the shipping tree. The latter commands each replace one checked-in model. With no IDs the script exports both. It first bundles the real animal rig, building size and seating plan as `.tmp/blender/anchors.json`. Rebuild them after any change to the corresponding game data. No Draco library or external image files are needed.
+The first command writes both GLBs, two editable Blender projects and two preview sheets outside the shipping tree. The latter commands each replace one checked-in model. With no IDs the script exports both. It first bundles the real animal rig, building size and seating plan as `.tmp/blender/anchors.json`. Rebuild them after any change to the corresponding game data. No Draco library or external image files are needed.
 
 - `zoo_giraffe.py` creates the body, legs, small facial features, UVs, paint, weights and armature. The reticulation texture uses a fixed seed. Change the cross-sections to edit the silhouette.
 - `zoo_cafe.py` uses the lot dimensions and guest seat coordinates for the terrace, stools and tables. It constructs the thatch, timbers, shutters, fruit, kitchen, signs and terrace furniture.
-- `zoo_mesh.py` supplies shared mesh and colour helpers. `export_zoo.py` builds one temporary scene at a time. With `--blend`, a separate factory-startup Blender process opens only that model and saves a workspace with vertex colours and the coat visible in material preview. Overlays start hidden. Use the viewport overlays button to see the skeleton controls.
+- `zoo_mesh.py` supplies shared mesh and colour helpers. `export_zoo.py` builds one temporary scene at a time. With `--blend`, a separate factory-startup Blender process (or a second Python with the module) opens only that model and saves a workspace with vertex colours and the coat visible in material preview. Overlays start hidden. Use the viewport overlays button to see the skeleton controls.
+
+### Looking before a game build
+
+`--preview` adds `<id>.png` beside the export. Each sheet holds three stills of the model in a grey studio, left to right at 40, 90 and 220 degrees. At 0 the camera faces the animal's face or the building's entrance, at 90 its left side and at 180 its back. `--preview=0,top,180` chooses other views. Without `--out` the sheets go to `.tmp/gallery`. A still is 640 pixels on its long side at 8 samples and takes about 5 seconds of processor time.
+
+Use the sheet to check form, paint, UVs and the far side of a model in the two seconds before a game build. Its soft key light and Principled surface are not the game's shading. Judge colour, outline and size in the game with `tools/visual-review.mjs`.
+
+`preview.py` renders with Cycles on the processor and nothing else. EEVEE and Workbench need a display. Without one Blender aborts the whole process instead of raising a Python error, and a new scene starts on EEVEE. Any new headless script must set `scene.render.engine = 'CYCLES'` before it renders.
 
 Python is the reproducible source for these studies. Edits to an exported Blender project do not flow back into Python. Keep manual work in a separate project and export it to a separate folder before replacing a GLB. The preview's paint nodes multiply the colour in the viewport. Export vertex paint once, with a white base factor and only the coat image feeding the animal material.
 
