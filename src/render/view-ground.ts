@@ -9,7 +9,7 @@ import { Shade, patch, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
-import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell } from './view-texture.ts';
+import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
 import { APRON, CHUNK, PATH_RISE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
@@ -384,7 +384,7 @@ vec4 paint = vOwn.a > 0.5 ? vec4(vOwn.rgb, 0.0) : sheetAt();
 if (vSpray.x > 0.) {
   vec4 tuft = texture2D(uSprays,vSpray);
   if (tuft.a < .45) discard;
-  float height = fract(vSpray.y * 4.);
+  float height = fract(vSpray.y * ${LEAF_GRID}.0);
   paint.rgb *= tuft.rgb * 1.51;
   // Let the bottom few centimetres disappear into the surrounding turf.
   paint.rgb = mix(sheetAt().rgb * .65, paint.rgb, smoothstep(.0,.32,height));

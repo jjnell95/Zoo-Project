@@ -72,11 +72,11 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; if (s.shadows) { this.standing.begin(); this.standing.end(); } }
-  /** Soft patches under animals always, and under everything else when the lamp throws no shadows. */
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
+  /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
-    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.5 : 0.34, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end(); if (!bare) return;
-    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing); this.houses.shadows(this.standing); this.standing.end();
+    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.5 : 0.34, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end();
+    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); if (bare) this.houses.shadows(this.standing); this.standing.end();
   }
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
   /** A moat edge that comes or goes digs up the soil on both sides. */

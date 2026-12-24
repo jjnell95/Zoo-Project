@@ -19,7 +19,7 @@ import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
-import { GLSL_LEAF, GLSL_LEAF_FRAG, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
+import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { leafBoard } from './view-texture.ts';
 
@@ -77,7 +77,9 @@ const UP = /* glsl */`
 #endif
 `;
 const PLANT = /* glsl */`
-${GLSL_LEAF_FRAG}
+vec4 sampleLeaf = leafAt();
+if (sampleLeaf.a < .3) discard;
+diffuseColor *= sampleLeaf;
 ${DISSOLVE}
 diffuseColor.rgb *= vInst.rgb;
 bool isLeaf = dot(vLeaf,vLeaf) > 0.0;
@@ -87,9 +89,12 @@ if (isLeaf) {
   float light = smoothstep(-0.28, 0.93, normalize(vUp).y);
   float speck = nz(vLocal.xz*14.0 + vLocal.y*6.2).x;
   float jade = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.r * 0.67);
-  vec3 col = diffuseColor.rgb;
+  // Bring out the folds of each blade while preserving colour on dark leaves.
+  float glint = smoothstep(.96, 1.36, sampleLeaf.g);
+  vec3 col = diffuseColor.rgb * (.83 + .41 * glint);
+  col += .012 * glint * light;
   col = mix(col, vec3(dot(col,vec3(.28,.58,.14))), .135);
-  diffuseColor.rgb = mix(diffuseColor.rgb, col * mix(vec3(.46,.6,.62), vec3(.87,.84,.72),light) * (.78+speck*.41), jade);
+  diffuseColor.rgb = mix(diffuseColor.rgb, col * mix(vec3(.43,.53,.6), vec3(.9,.82,.71),light) * (.68+speck*.65), jade);
 } else if (vGlow > 11.5 && uNatural > 0.0) {
   // Blend projections along the three axes. Rounded limbs and stones
   // have no UV seams or stretching across the tops of boulders.
@@ -265,8 +270,20 @@ export class Plants {
       if (goal === s.op) continue; s.op += (goal - s.op) * k; if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
     }
   }
-  /** Dark patches at the foot of trees and bushes, for the picture without shadows. */
-  shadows(out: Blobs): void { for (const s of this.list) { const d = PROPS[s.p.def]; if (d.height < 0.25 || d.kind === 'aquatic') continue; const r = (d.size === 2 ? 0.34 : 0.2) * (s.p.scale || 1) * (d.kind === 'tree' ? 1.25 : 1); out.add(s.x, s.y, s.z, 0, r, r, 0.4); } }
+  /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
+   * even when the sun projects the whole canopy several tiles away. */
+  shadows(out: Blobs, bare = true): void {
+    const w = this.ground.relief.world;
+    for (const {x, y, z, p} of this.list) {
+      const d = PROPS[p.def];
+      if (d.height < .15 || d.needs === 'water' || (!bare && p.id < 0)) continue;
+      const tree = d.kind === 'tree', tank = d.needs === 'tank';
+      const r = (d.size === 2 ? .38 : .23) * (p.scale || 1) * (tree && bare ? 1.33 : 1);
+      const slope = (dx: number, dz: number) => tank || p.id < 0 ? 0 :
+        (groundY(w,x+dx,z+dz) - groundY(w,x-dx,z-dz)) / .32;
+      out.add(x, y + .012, z, 0, r, r, tank ? .32 : tree ? .57 : bare ? .43 : .32, slope(.16,0), slope(0,.16));
+    }
+  }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
   dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); this.list = []; this.tall = []; }
 }

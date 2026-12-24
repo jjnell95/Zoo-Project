@@ -30,7 +30,7 @@ class Board {
     for (let j = Math.floor(my - hy); j <= my + hy; j++) for (let i = Math.floor(mx - hx); i <= mx + hx; i++) {
       const dx = i + 0.5 - x, dy = j + 0.5 - y, across = -dx * sa + dy * ca; if (across > near || across < -near) continue; const t = (dx * ca + dy * sa) / len; if (t < -0.04 || t > 1.04) continue;
       const s = across - bend * t * t, k = Math.min(1, Math.max(0, t)), d = Math.abs(s) - table[(k * 48 + 0.5) | 0] * wide, in1 = Math.min(1, Math.max(0, 0.5 - d)) * Math.min(1, Math.max(0, (1.04 - t) * len * 0.7)) * Math.min(1, Math.max(0, (t + 0.04) * len * 0.7));
-      if (in1 <= 0) { if (shade && d < 2.2) { const p = this.round ? this.at(i, j) : i >= 0 && j >= 0 && i < this.w && j < this.h ? (j * this.w + i) * 4 : -1; if (p >= 0) { const f = 1 - shade * (1 - d / 2.2) * 0.8, c = this.c; c[p] *= f; c[p + 1] *= f; c[p + 2] *= f; } } continue; }
+      if (in1 <= 0) { if (shade && d < 2.2) { const p = this.round ? this.at(i, j) : i >= 0 && j >= 0 && i < this.w && j < this.h ? (j * this.w + i) * 4 : -1; if (p >= 0 && (this.round || (i >= this.x0 && i < this.x1 && j >= this.y0 && j < this.y1))) { const f = 1 - shade * (1 - d / 2.2) * 0.8, c = this.c; c[p] *= f; c[p + 1] *= f; c[p + 2] *= f; } } continue; }
       const v = tone + (s > 0 ? fold : -fold) + tip * (k - 0.4) + (Math.abs(s) < 0.55 ? rib : 0) - Math.max(0, d + 1.4) * 0.05; this.put(i, j, v * (1 + 0.16 * warm), v * (1 + 0.02 * warm), v * (1 - 0.22 * warm), in1, cover ? in1 : 0);
     }
   }
@@ -49,9 +49,14 @@ class Board {
 
 /* ------------------------------------------------------------------ leaves */
 /** What is on the board. `solid` is plain and full: anything that is no leaf looks there. */
-export const LEAF = { solid: 0, broad: 1, small: 2, lobed: 3, spray: 4, palm: 5, banana: 6, fern: 7, bamboo: 8, grass: 9, split: 10, bloom: 11, plume: 12, strand: 13, hedge: 14, puff: 15 } as const;
+export const LEAF = { solid: 0, broad: 1, small: 2, lobed: 3, spray: 4, palm: 5, banana: 6, fern: 7, bamboo: 8, grass: 9, split: 10, bloom: 11, plume: 12, strand: 13, hedge: 14, puff: 15,
+  oak: 16, maple: 17, compound: 18, silver: 19, fan: 20, fig: 21, poplar: 22, thorn: 23,
+  pine: 24, cedar: 25, tuft: 26, willow: 27, rosette: 28, spire: 29, ribbon: 30, bladder: 31,
+  net: 32, petal: 33, umbels: 34, tentacle: 35,
+} as const;
 export type LeafId = keyof typeof LEAF;
-const CELL = 128, GRID = 4;
+const CELL = 128, GRID = 6;
+export const LEAF_GRID = GRID, LEAF_PIXELS = CELL * GRID;
 /** Corner and size of a picture on the board, a little inside its square so that neighbors never show. */
 export const leafCell = (id: LeafId): [u: number, v: number, size: number] => { const n = LEAF[id], pad = 1.5 / (CELL * GRID); return [(n % GRID) / GRID + pad, Math.floor(n / GRID) / GRID + pad, 1 / GRID - pad * 2]; };
 
@@ -83,6 +88,82 @@ function paintLeaves(): Board {
   on('strand', 27, (r, X, Y) => { for (let s = 0; s < 5; s++) { const x = X + 16 + s * 24 + (r() - 0.5) * 6, top = 122 - r() * 30; b.leaf(x, Y + 2, Math.PI / 2, top, 1, 0.55, 0.6, { shape: NEEDLE }); for (let i = 0; i < 26; i++) { const t = i / 26, d = i % 2 ? 1 : -1; b.leaf(x, Y + 4 + t * (top - 12), Math.PI / 2 - d * (0.5 + r() * 0.3), 18, 2.9, 0.5 + r() * 0.26, (r() - 0.2) * 0.8, { shape: LANCE, shade: 0.2 }); } } });
   on('hedge', 29, (r, X, Y) => { for (let j = Y; j < Y + C; j++) for (let i = X; i < X + C; i++) { const p = (j * b.w + i) * 4; b.c[p] = b.c[p + 1] = b.c[p + 2] = 0.42; b.c[p + 3] = 1; } b.x0 = X; b.y0 = Y; b.x1 = X + C; b.y1 = Y + C; for (let i = 0; i < 520; i++) b.leaf(X + r() * C, Y + r() * C, r() * TAU, 11 + r() * 5, 3.8, 0.42 + (i / 520) * 0.3 + r() * 0.14, (r() - 0.35) * 0.8); });
   on('puff', 31, (r, X, Y) => { for (let i = 0; i < 210; i++) { const k = 1 - i / 210, a = r() * TAU, q = Math.sqrt(k) * 30 * r(); b.leaf(X + M + Math.cos(a) * q, Y + M + Math.sin(a) * q, a + (r() - 0.5) * 0.5, 22 + r() * 10, 1.9, 0.44 + 0.3 * (1 - k) + r() * 0.12, (r() - 0.4) * 0.6, { shape: NEEDLE, rib: 0, shade: 0.24 }); } });
+  // Paint sprays around branching stems. Light and the age of the leaves
+  // change together from the fork to the growing tip of each shoot.
+  const oak: Outline = t => Math.sin(Math.PI * t ** 1.32) ** .6 * (.8 + .2 * Math.cos(t * 31 - 1.4));
+  const toothed: Outline = t => OVAL(t) * (.86 + .14 * Math.cos(t * 39));
+  const heart: Outline = t => Math.sin(Math.PI * t ** .53) ** .75;
+  const fan: Outline = t => (.13 + t) * (1 - Math.max(0, t - .87) * 4);
+  const sprigs = (id: LeafId, seed: number, shape: Outline, arms: number, pairs: number, size: number, wide: number) => {
+    on(id, seed, (r, X, Y) => {
+      const compound = id === 'compound' || id === 'thorn', maple = id === 'maple';
+      for (let j = 0; j < arms; j++) {
+        const q = j / arms, h = 2.4 * j + r() * .39, a = h + (r() - .5) * .8;
+        const d = j < arms * .69 ? 9 + 7 * r() : r() * 7;
+        const l = (j < arms * .69 ? (52 - d) : 24) * (.79 + r() * .24);
+        const x = X + M + d * Math.cos(h), y = Y + M + d * Math.sin(h);
+        const c = Math.cos(a), s = Math.sin(a), bend = 11 * (r() - .5);
+        b.leaf(x, y, a, l, 1.14, .32 + q * .22, 1.84, { shape: NEEDLE, fold: .03, rib: 0, bend, shade: .2 });
+        for (let i = 0; i <= pairs * 2; i++) {
+          const last = i === pairs * 2, side = last ? 0 : i % 2 ? -1 : 1;
+          const t = .08 + i / (2 * pairs) * .91, dl = bend * t * t;
+          const ax = x + c * t * l - s * dl, ay = y + s * t * l + c * dl;
+          const spread = compound ? 1.17 - t * .34 + .12 * r() : .83 + .37 * r() - t * .24;
+          const angle = a + .037 * bend * t + side * spread;
+          const light = .3 + .26 * q + .18 * t + r() * .26, tint = r() * 1.45 - .6 + t * .36;
+          const len = size * (.65 + .48 * r()) * (last ? .78 : 1), width = wide * (.63 + r() * .54);
+          const turn = (r() - .5) * len * .49;
+          if (maple) for (const off of [-1.13, 1.13, -.64, .64]) {
+            b.leaf(ax, ay, angle + off, len * (1.08 - .36 * Math.abs(off)), width * .85, light * .98, tint,
+              { shape: toothed, rib: .09, shade: .16, bend: turn * .3 });
+          }
+          b.leaf(ax, ay, angle, len, width, light, tint, { shape, shade: maple ? .21 : .34, tip: .24, rib: .115, fold: .117, bend: turn });
+        }
+      }
+    });
+  };
+  sprigs('oak', 41, oak, 14, 5, 17, 5.1);
+  sprigs('maple', 43, toothed, 11, 3, 12.6, 3.8);
+  sprigs('compound', 45, OVAL, 20, 8, 9.7, 3.2);
+  sprigs('silver', 47, LANCE, 11, 6, 21, 3.2);
+  sprigs('fan', 49, fan, 14, 4, 14, 7);
+  sprigs('fig', 51, heart, 13, 4, 16, 6.4);
+  sprigs('poplar', 53, heart, 16, 6, 11, 4.2);
+  sprigs('thorn', 55, OVAL, 18, 8, 9.4, 2.6);
+
+  // Conifers branch again along each bough, and carry needles in
+  // whorls (larches) or in rows on opposite sides of the stem.
+  for (const [j, id] of (['pine','cedar','tuft'] as const).entries()) on(id, 56 + j, (r, X, Y) => {
+    const x = X + M, y = Y + 1, n = j === 1 ? 24 : 18;
+    b.leaf(x, y, Math.PI / 2, 121, 2.7, .46, 1.8, { shape: NEEDLE, rib: 0 });
+    for (let i = 0; i < n; i++) {
+      const t = i / n, side = i % 2 ? 1 : -1, a = Math.PI * .5 + (1.03 + r() * .25 - t * .3) * side;
+      const l = Math.min(58 - t * 32, (123 - t * 105) * 1.22) * (.78 + .2 * r());
+      const x0 = x - side, y0 = y + t * 105 + r() * 7, c = Math.cos(a), s = Math.sin(a);
+      b.leaf(x0, y0, a, l, 1.6, .41 + .18 * t, 1.3, { shape: NEEDLE });
+      for (let u = 0; u < l; u += j === 2 ? 8 : 2.5) {
+        const v = u / l, f = .34 + t * .11 + v * .24;
+        const rays = j === 2 ? 15 : 4;
+        for (let w = 0; w < rays; w++) {
+          const angle = j === 2 ? a + w / rays * TAU : a + (w % 2 ? 1 : -1) * (.42 + r() * .76 - v * .23);
+          b.leaf(x0 + c * u, y0 + s * u, angle, (j === 1 ? 9 : 12.9) * (.54 + r() * .64), j === 1 ? 1.95 : 1.12,
+            f + r() * .25, r() - .36, { shape: NEEDLE, rib: 0, fold: .04, shade: .17, bend: r() * 3 - 1.5 });
+        }
+      }
+    }
+  });
+  on('willow', 59, (r, X, Y) => {
+    for (let i = 0; i < 6; i++) {
+      const x = X + 11 + i * 21, max = 79 + r() * 46, bend = (r() - .5) * 18;
+      b.leaf(x, Y + 126, -Math.PI * .5, max, 1.04, .46, 1, { shape: NEEDLE, bend });
+      for (let q = 0; q < 22; q++) {
+        const v = q / 23, d = q % 2 ? -1 : 1;
+        b.leaf(x + v * v * bend, Y + 126 - (max - 12) * v, -Math.PI * .5 + d * (.44 + .6 * r()),
+          14 + r() * 21, 2.28, .42 + .33 * r() + i % 2 * .09, r(), { shape: LANCE, bend: -d * r() * 10 });
+      }
+    }
+  });
+
   return b;
 }
 let board: THREE.DataTexture | null = null;

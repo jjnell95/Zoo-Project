@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Kit, soften, type Place } from './kit.ts';
 import { lathe, placed, seeded, type Tones, type V3 } from './models-util.ts';
-import { leafBoard, leafCell, type LeafId } from './view-texture.ts';
+import { leafBoard, leafCell, LEAF_PIXELS, type LeafId } from './view-texture.ts';
 
 export type RGB = [number, number, number];
 const seen = new Map<string, RGB>(), tmp = new THREE.Color();
@@ -80,9 +80,9 @@ export function crown(k: Kit, tones: Tones, lumps: number[][], seed: number, seg
     if (P) P.mark('hearts', () => P.dress(g, (_x, py) => blend(shade(dark, 0.8), shade(rgb(tones[1]), 0.72), (py - lo) / (hi - lo)), place)); else k.add(g, tones[2], place);
     if (!P) return; const q = o.size ?? Math.min(0.26, Math.max(0.09, R * 0.6)), m = Math.max(5, Math.round((o.dense ?? 1) * 6.2 * (R * R + h * h) / 2 / (q * q * 0.5 * flat))), under = o.under ?? -0.42;
     for (let j = 0; j < m; j++) {
-      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy) * (0.9 + r() * 0.22 + 0.075 * Math.cos(5 * a + i)), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * (0.7 + r() * .16), pz = z + dz * R * 0.84;
+      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy) * (0.915 + r() * 0.33 + 0.123 * Math.cos(5 * a + i)), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * (.69 + r() * .31), pz = z + dz * R * 0.84;
       if (lumps.some((l, w) => w !== i && ((px - l[0]) / l[3]) ** 2 + ((py - l[1]) / (l[4] ?? l[3] * 0.8)) ** 2 + ((pz - l[2]) / l[3]) ** 2 < 0.5)) continue;
-      const u = (py - lo) / (hi - lo), c = ramp(tones, 0.02 + u * 0.62 + dy * 0.2 + (r() - 0.5) * 0.42), v = 0.78 + r() * 0.38;
+      const u = (py - lo) / (hi - lo), c = ramp(tones, .035 + u * .67 + dy * .16 + (r() - .5) * .48), v = .74 + r() * .45;
       P.bunch(id, [px, py, pz], q * (0.71 + r() * 0.55), shade(c, v), [(px - cx) * 1.6 + dx * 0.35, (py - cy) * 1.5 + dy * 0.4 + 0.22, (pz - cz) * 1.6 + dz * 0.35], Math.floor(r() * 8), flat, flat < 1 ? (r() - 0.5) * 0.35 : r() * 1.57);
     }
   });
@@ -113,7 +113,7 @@ if (aLeaf.z != 0.0) {
 export const GLSL_LEAF_FRAG_PARS = /* glsl */`
 uniform sampler2D uLeaf; varying vec2 vLeaf;
 /** The picture at this dot. Small pictures of leaves lose their edges, so what is left of them is made to count for more. */
-vec4 leafAt(){ vec4 t = texture2D(uLeaf, vLeaf); vec2 q = vLeaf * 512.0, dx = dFdx(q), dy = dFdy(q); t.a *= 1.0 + 0.11 * max(0.0, log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))); t.a = clamp((t.a - 0.46) / max(fwidth(t.a), 0.04) + 0.5, 0.0, 1.0); return vec4(t.rgb / 0.7, t.a); }
+vec4 leafAt(){ vec4 t = texture2D(uLeaf, vLeaf); vec2 q = vLeaf * ${LEAF_PIXELS}.0, dx = dFdx(q), dy = dFdy(q); t.a *= 1.0 + 0.11 * max(0.0, log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6))); t.a = clamp((t.a - 0.46) / max(fwidth(t.a), 0.04) + 0.5, 0.0, 1.0); return vec4(t.rgb / 0.7, t.a); }
 `;
 export const GLSL_LEAF_FRAG = /* glsl */`
 { vec4 leaf = leafAt(); if (leaf.a < 0.3) discard; diffuseColor.rgb *= leaf.rgb; diffuseColor.a *= leaf.a; }
