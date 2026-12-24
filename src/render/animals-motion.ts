@@ -3,7 +3,7 @@
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
-import { balance } from './animals-balance.ts';
+import { balance, quadruped } from './animals-balance.ts';
 import type { Binding } from './animals-skin.ts';
 import type { Footing } from './animals-contact.ts';
 import type { AnimalAct } from '../core/types.ts';
@@ -123,7 +123,7 @@ export interface Cue {
   brooding?: boolean;                         // a male seahorse carrying developing young
   flightTime?: number;                           // simulated seconds since takeoff
   crossing?: number;                              // fraction of the current flight
-  turn: number; climb: number;                           // turning rate and rise, for swimmers
+  turn: number; climb: number;                           // turning rate and vertical travel angle
   power?: number;                                       // effort left on a glide
   air: number; dry: number;                              // swimmers: 0..1 at the surface, 0..1 out of the water altogether
   over: number; leaps: number; spin: number;             // performers: 0..1 how far clear of the water, how many leaps so far, and how far turned about its own length
@@ -153,7 +153,7 @@ export interface RigSpec {
   /** One continuous hull. Every part on the spine shares its rim with
    * its neighbour, including on young animals with relatively large heads. */
   continuous?: boolean;
-  size: number;                              // body length in tiles, used only if the species table has no entry
+  size: number;                              // size cue for breathing, fallback length in tiles for missing species
   len: number;                               // metres in this drawing that SPECIES.size measures
   wingspan?: number;                         // tip to tip, in the same units as len
   young?: number;                            // newborn size against adult, default 0.45
@@ -496,7 +496,10 @@ export function animate(r: Rig, c: Cue): Joints {
   const bounce = mix(A.bounce, B.bounce, c.run) * c.mv * h, gp = mix(A.pitch, B.pitch, c.run) * c.mv, duty = mix(A.duty, B.duty, c.run) / Math.max(1, c.reach / (r.swing < Infinity ? 1.1 : FULL_REACH));     // beyond the reach of its legs an animal covers ground in the air, and each foot is down for less of the stride
 
   /* body */
-  const breath = Math.sin(t * (p.still > 0.5 ? 1.3 : 2.1) + s * 9) * (p.still > 0.5 ? 0.016 : 0.009);
+  // Keep the breath continuous when the animal settles. Switching clock
+  // rates mid-breath made the ribcage jump at the start and end of sleep.
+  const rate = 2.48 - .92*clamp(r.spec.size,0,1) + .26*(s-.5);
+  const breath = (Math.sin(t*rate+s*9) + .13*Math.sin(2*t*rate+s*18)) * (.009+.006*p.still);
   if (!r.spec.continuous) { J.sy[0] = 1 + breath; J.sz[0] = 1 + breath * 1.2; }
   const hopping = (L.run === 'hop' ? 1 : 0) * c.mv, air = hopping ? Math.max(0, Math.sin((Math.PI * (c.phase - duty)) / (1 - duty))) * (c.phase > duty ? 1 : 0) : 0;
   const lift = hopping ? bounce * (0.45 + 0.55 * c.run) * air - 0.06 * h * hopping * (1 - air) : bounce * (c.run > 0.5 && (L.run === 'gallop' || L.run === 'bound') ? -Math.cos(H - 0.9) : -Math.cos(2 * H + 0.4));
@@ -559,7 +562,10 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  const four = r.legs.length===4 && L.inertia===undefined && !L.swimmer &&
+    (L.walk==='lateral' || L.walk==='pacing' || L.walk==='diagonal' || L.walk==='amble');
   if (L.inertia !== undefined) balance(J, c, L.inertia);
+  else if (four) quadruped(J,c,A.at[0],A.at[2],A.duty);
   compose(J, 0);
   /* legs: put each foot where it belongs, then bend the leg to meet it */
   const S = strideOf(r, c.run, c.speed, c.reach) * duty * c.mv, up = mix(A.lift, B.lift, c.run) * L.lift * h * c.mv * (c.act === 'pace' ? 0.7 : 1);
@@ -568,7 +574,7 @@ export function animate(r: Rig, c: Cue): Joints {
     let ph = c.phase - off; ph -= Math.floor(ph);
     let fx: number, fy = 0;
     if (ph < duty) fx = S * (0.5 - ph / duty);
-    else if (L.inertia !== undefined) {
+    else if (L.inertia !== undefined || four) {
       // Sweep back just before touchdown to meet the ground at its speed.
       const u = (ph - duty) / (1 - duty), v = Math.min(.88, (1 - duty) / duty);
       fx = S * ((1 + v) * u*u*u * (10 + u * (6*u - 15)) - v*u - .5);

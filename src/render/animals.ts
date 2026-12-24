@@ -28,7 +28,7 @@ import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { fossilCoat } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine } from './animals-snakes.ts';
-import { soilY, type Relief } from './view-relief.ts';
+import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
 import { drawnSize } from '../core/bodies.ts';
 import { angDiff, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -153,13 +153,13 @@ interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
   skin?: ArtSkin;
   feet?: Float32Array;
+  wake: number;
   spine?: Float32Array;
   x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
   size: number; tone: [number, number, number]; apart: number;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
 }
 
 const LOOK_RANGE = 6;          // tiles. Visitors further off are not worth turning for
-const POND_SURFACE = 0.1, POND_BED = 0.44;   // below the bank, as the ground is drawn (view-relief.ts)
 const TOP_CADENCE = 4.2, FAR_REACH = 5;           // strides per second, and how much longer than natural a stride may get. At 8x speed legs would otherwise blur
 const root = new Float32Array(12), GROUND_LIGHT = TERRAIN_IDS.map(t => { const c = new THREE.Color(TERRAIN[t].color); return Math.sqrt(c.r * 0.3 + c.g * 0.6 + c.b * 0.1); });
 
@@ -293,6 +293,7 @@ export class AnimalRenderer {
           for (let j = 0; j < 3; j++) feet[next++] = M[j]*x + M[j+4]*y + M[j+8]*z + M[j+12];
         }
       }
+      if (k.wake > 0 && !held) this.wake(k,w,star);
     }
     for (const [id,k] of this.actors) if (k.seen !== this.frame) { k.skin?.dispose(); this.actors.delete(id); }
     for (const b of this.batches.values()) b.flush(); this.splashes.step(held ? 0 : dt);
@@ -334,7 +335,7 @@ export class AnimalRenderer {
   private join(a: Animal, grown: number, young: boolean): Actor {
     const seed = hash2(a.id, 17), rig = rigOf(a.species, a.sex === 'm', young), v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
     const cue = newCue(seed, a.sex === 'm'); cue.grown = grown;
-    return { a, rig, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
+    return { a, rig, wake:0, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
   }
   private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
     return rig.keys.map((k,i)=>{
@@ -349,6 +350,44 @@ export class AnimalRenderer {
   }
 
   /** Place, pace and mood for this frame. */
+  /** Emit from the surface contact, at intervals of distance travelled.
+   * A stationary or submerged animal leaves the last wave to die away. */
+  private wake(k: Actor, w: World, star?: Turn) {
+    const {cue:c, rig:r, feet} = k, tank = !!r.plan.swimmer;
+    if (tank ? c.air < .5 || c.over > .02 || c.dry > .05 :
+      c.act === 'fly' || c.act === 'perch' || !waterAt(w,k.x,k.z)) {
+      k.wake=0;
+      return;
+    }
+
+    const wading = !tank && c.act!=='swim' && !!feet?.length;
+    const long = Math.min(2,r.spec.len*k.scale);
+    const interval = wading ? .1+.125*long : .105+.094*long;
+    if (k.wake < interval) return;
+    k.wake %= interval;
+    let x=k.x, z=k.z;
+    if (wading) {
+      let foot=0;
+      for (let i=3; i<feet.length; i+=3) if (feet[i+1]<feet[foot+1]) foot=i;
+      x=feet[foot]; z=feet[foot+2];
+      if (!waterAt(w,x,z)) return;
+    }
+    if (!tank && this.relief && waterness(this.relief,x,z)<.64) return;
+    const level = star ? star.water : groundY(w,x,z)+(tank ? TANK_DEPTH : -POND_SURFACE);
+    let span = wading ? .132+.158*long : .173+.246*long;
+    // A tank is raised above the walk, so trim crests near its glass.
+    if (tank && !star && this.relief) {
+      const pond = this.relief.tank, ix=Math.floor(x), iz=Math.floor(z);
+      const at = iz*w.w+ix;
+      if (!pond[at]) return;
+      if (ix===0 || !pond[at-1]) span=Math.min(span,(x-ix)*.75);
+      if (iz===0 || !pond[at-w.w]) span=Math.min(span,(z-iz)*.75);
+      if (ix+1===w.w || !pond[at+1]) span=Math.min(span,(ix+1-x)*.75);
+      if (iz+1===w.h || !pond[at+w.w]) span=Math.min(span,(iz+1-z)*.75);
+    }
+    if (span*this.dots>7) this.splashes.trail(x,level,z,span,k.heading,wading);
+  }
+
   private move(k: Actor, a: Animal, sim: Sim, w: World, alpha: number, time: number, dt: number, held: boolean, grown: number): void {
     const c = k.cue, r = k.rig, jump = Math.abs(a.x - a.px) + Math.abs(a.y - a.py) > 2;
     let x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), head = a.heading; const y = jump ? a.z : lerp(a.pz, a.z, alpha), star = this.cast.get(a.id);
@@ -385,6 +424,8 @@ export class AnimalRenderer {
       c.power = snap || carried ? thrust : lerp(c.power ?? 1, thrust, 1 - Math.exp(-dt * 9));
     }
     if (snap || carried || dt > .24) c.footing = undefined;
+    if (snap || carried || k.away || this.dots <= 55) k.wake=0;
+    else if (!held) k.wake+=gone;
     if (!held && !carried) {
       // A broad animal pivoting about its hips still takes small steps.
       const arc = r.plan.inertia === undefined ? 0 : Math.abs(angDiff(old, k.heading)) * k.scale * .62 * r.legH;

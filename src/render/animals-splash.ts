@@ -1,14 +1,52 @@
 // Water thrown up by animals: a handful of drops and a ring of foam wherever one goes in or comes out. All of it in two draw calls, and none when nothing is wet.
 import * as THREE from 'three';
 
-const DROPS = 160, RINGS = 14, PULL = 5.2;
+const DROPS = 160, RINGS = 42, PULL = 5.2;
+// The advancing and trailing crests travel outward together. Flash a
+// breaking wave on re-entry, leave a bow wave open behind a swimmer,
+// and break up the edge where the sun misses the troughs.
+const vertexShader = /* glsl */`
+varying vec2 vPoint;
+varying vec3 vWave;
+void main() {
+  vPoint = position.xz;
+  vWave = instanceColor; // age, form, phase
+  gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+}`;
+const fragmentShader = /* glsl */`
+varying vec2 vPoint;
+varying vec3 vWave;
+void main() {
+  float age = vWave.x, form = vWave.y;
+  float phase = vWave.z + age * 2.9;
+  vec2 p = vPoint;
+  float n = sin(phase + p.y*14. + p.x*6.) * sin(p.x*21. - phase - p.y*8.);
+  float r = length(p) + .022*n;
+  float pixel = clamp(fwidth(r), .006, .16);
+  float width = mix(.042, .081, step(.75,form));
+  float wave = 1. - smoothstep(width*.54,width+pixel, abs(r-.859));
+  float second = 1. - smoothstep(.005,.034+pixel,abs(r-.64));
+  float glint = .61 + .39*smoothstep(-.5,.7,n);
+  float bow = form < .25 ? smoothstep(-.59,.16,p.x) *
+    mix(.12,1.,smoothstep(.11,.51,abs(p.y))) : 1.;
+  float alpha = (1. - smoothstep(.15,1.,age))*bow*glint;
+  alpha *= (wave + .48*second)*min(1.,width*1.3/pixel);
+  alpha *= form > .75 ? .82 : form > .25 ? .47 : .42;
+  gl_FragColor = vec4(.67,.94,1.,alpha);
+  #include <colorspace_fragment>
+}`;
 interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number }
-interface Ring { x: number; y: number; z: number; t: number; life: number; size: number }
+interface Ring { x: number; y: number; z: number; t: number; life: number; size: number; form: number; heading: number }
+const phase = new THREE.Color();
 export class Splashes {
   private readonly drops: Drop[] = []; private readonly rings: Ring[] = []; private readonly bead: THREE.InstancedMesh; private readonly foam: THREE.InstancedMesh; private readonly m = new THREE.Matrix4(); private seed = 1;
   constructor(private scene: THREE.Object3D) {
-    const make = (g: THREE.BufferGeometry, opacity: number, n: number) => { const o = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: '#F2FBFC', transparent: true, opacity, depthWrite: false }), n); o.count = 0; o.visible = false; o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 4; return o; };
-    this.bead = make(new THREE.OctahedronGeometry(1, 1), 0.92, DROPS); this.foam = make(new THREE.RingGeometry(0.87, 1, 28).rotateX(-Math.PI / 2), 0.6, RINGS);
+    const make = (g: THREE.BufferGeometry, material: THREE.Material, n: number) => { const o = new THREE.InstancedMesh(g, material, n); o.count = 0; o.visible = false; o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 4; return o; };
+    this.bead = make(new THREE.OctahedronGeometry(1, 1),
+      new THREE.MeshBasicMaterial({color:'#F2FBFC',transparent:true,opacity:.92,depthWrite:false}), DROPS);
+    this.foam = make(new THREE.RingGeometry(.46,1,32).rotateX(-Math.PI/2),
+      new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,depthWrite:false}), RINGS);
+    this.foam.name = 'Surface ripples';
   }
   private r(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
   /** A narrow exhalation disperses quickly, well before the drops would
@@ -27,14 +65,31 @@ export class Splashes {
   burst(x: number, y: number, z: number, size: number): void {
     const n = Math.min(26, Math.round(7 + size * 9)), up = 0.9 + Math.min(1.5, size) * 0.9;
     for (let i = 0; i < n; i++) { const a = this.r() * Math.PI * 2, o = this.r(), d: Drop = { x: x + Math.cos(a) * size * 0.16, y: y + 0.02, z: z + Math.sin(a) * size * 0.16, vx: Math.cos(a) * (0.25 + 0.7 * o) * Math.sqrt(size), vy: up * (0.55 + 0.75 * this.r()), vz: Math.sin(a) * (0.25 + 0.7 * o) * Math.sqrt(size), t: 0, life: 1.4, size: 0.018 + 0.026 * this.r() * Math.min(1.6, size + 0.4), floor: y - 0.04 }; if (this.drops.length < DROPS) this.drops.push(d); else this.drops[(this.r() * DROPS) | 0] = d; }
-    const ring: Ring = { x, y: y + 0.015, z, t: 0, life: 0.9, size: 0.25 + size * 0.5 }; if (this.rings.length < RINGS) this.rings.push(ring); else this.rings[(this.r() * RINGS) | 0] = ring;
+    if (this.rings.length >= RINGS) this.rings.shift();
+    this.rings.push({x,y:y+.027,z,t:0,life:.95,size:.25+size*.5,form:1,heading:0});
+  }
+
+  /** Less foam around a wading foot than on a dive. Reserve the final
+   * slots for performers, even in a crowded flock. */
+  trail(x: number, y: number, z: number, size: number, heading: number, wading: boolean) {
+    if (this.rings.length >= RINGS-10) return;
+    this.rings.push({x,y:y+(wading ? .006 : .027),z,size,t:0,life:wading ? .96 : 1.18,form:wading ? .5 : 0,heading});
   }
   step(dt: number): void {
     if (!this.drops.length && !this.rings.length) { if (this.bead.parent) { this.scene.remove(this.bead, this.foam); } return; }
     if (!this.bead.parent) this.scene.add(this.bead, this.foam); const e = this.m.elements, put = (o: THREE.InstancedMesh, i: number, x: number, y: number, z: number, s: number) => { this.m.identity(); e[0] = e[5] = e[10] = s; e[12] = x; e[13] = y; e[14] = z; o.setMatrixAt(i, this.m); };
     for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.t += dt; d.vy -= PULL * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.t > d.life || (d.vy < 0 && d.y < d.floor)) this.drops.splice(i, 1); }
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].t += dt) > this.rings[i].life) this.rings.splice(i, 1);
-    this.drops.forEach((d, i) => put(this.bead, i, d.x, d.y, d.z, d.size * (1 - 0.5 * d.t / d.life))); this.rings.forEach((r, i) => { const u = r.t / r.life; put(this.foam, i, r.x, r.y, r.z, r.size * (0.3 + 0.7 * Math.sqrt(u)) * (u > 0.7 ? (1 - u) / 0.3 : 1)); });
+    this.drops.forEach((d, i) => put(this.bead, i, d.x, d.y, d.z, d.size * (1 - 0.5 * d.t / d.life)));
+    this.rings.forEach((r,i) => {
+      const u=r.t/r.life, size=r.size*(.16+.84*Math.sqrt(u));
+      const a = Math.cos(r.heading)*size, b = Math.sin(r.heading)*size;
+      const aspect = r.form===0 ? 1.25 : 1;
+      this.m.set(a,0,-b*aspect,r.x, 0,1,0,r.y, b,0,a*aspect,r.z, 0,0,0,1);
+      this.foam.setMatrixAt(i,this.m);
+      this.foam.setColorAt(i,phase.setRGB(u,r.form,r.x*2+r.z*3));
+    });
+    if (this.foam.instanceColor) this.foam.instanceColor.needsUpdate = true;
     this.bead.count = this.drops.length; this.foam.count = this.rings.length; this.bead.visible = this.bead.count > 0; this.foam.visible = this.foam.count > 0; this.bead.instanceMatrix.needsUpdate = this.foam.instanceMatrix.needsUpdate = true;
   }
   dispose(): void { this.scene.remove(this.bead, this.foam); for (const o of [this.bead, this.foam]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }

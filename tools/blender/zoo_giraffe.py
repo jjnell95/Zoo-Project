@@ -1,5 +1,5 @@
 """Waffles. Authored in the coordinates of the game's standing giraffe."""
-from math import cos, sin, pi, tau
+from math import asin, cos, sin, pi, tau
 from random import Random
 import struct
 import zlib
@@ -187,7 +187,12 @@ def body(m):
             # Cream runs further up the brisket and underside.
             brightness=.775+.21*s**.47
             shade=(brightness,min(1,brightness+.01),min(1,brightness+.024))
-            uv=patch(x+.051*z,y+.055*cos(ang))
+            # Follow the arc over the back rather than projecting the
+            # broad tops of the shoulders onto one thin strip of paint.
+            turn = max(0., min(1., (y-2.61)*1.64))
+            cap = rz * (asin(cos(ang))-cos(ang))
+            uv=patch(x+.051*z-.7*cap*turn,
+                     y+.055*cos(ang)+cap*(.85-.59*turn))
             row.append(m.v((x,y,z),shade,spine(y) if x>.19 else 'torso',uv))
         rings.append(row)
     m.bridge(rings)

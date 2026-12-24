@@ -52,3 +52,37 @@ export function balance(j: Joints, c: Cue, inertia: number): void {
     j.rx[n] *= 0.38;
   }
 }
+
+/** Shift the shoulders and hips independently over the supporting feet.
+ * A pacing pair carries weight together. A diagonal pair mostly twists the
+ * spine. The leg solver runs afterwards so the stance stays planted. */
+export function quadruped(j: Joints, c: Cue, fore: number, hind: number, duty: number) {
+  const r = j.rig, p = c.p;
+  const standing = (1-p.limp)*(1-p.still)*(1-p.sat)*
+    (1-Math.min(1, p.foldH+p.foldF+Math.abs(p.roll)+p.rear+p.splay));
+  const walking = standing*c.mv*(1-.86*c.run);
+  if (walking < .001) return;
+  const t = c.phase-.5*duty+.04, tau = 2*Math.PI;
+  const shoulder = Math.cos(tau*(t-fore)), hip = Math.cos(tau*(t-hind));
+  const sweep = (shoulder+hip)*.5;
+  // A lead into the turn, followed by the shoulders and a trailing tail.
+  const lead = clamp(c.turn*.38,-1,1)*walking;
+  const twist = .032*(hip-shoulder)*walking;
+  j.oz[0] += r.halfW*.15*sweep*walking;
+  j.oy[0] -= r.legH*.006*(1-Math.abs(sweep))*walking;
+  j.ry[0] += twist;
+  j.rx[0] += .041*lead;
+  const free = 1-Math.min(1,Math.abs(p.n0)+Math.abs(p.head)+Math.abs(p.df));
+  const neck = r.neck, N = neck.length;
+  for (let i=0; i<N; i++) {
+    const n=neck[i];
+    j.ry[n] -= free*(twist*.67+lead*.175)/N;
+    j.rz[n] += free*.023*walking*Math.sin(t*2*tau-i*.64)/N;
+    j.rx[n] -= free*j.rx[0]*.54/N;
+  }
+  if (r.head>=0) {
+    j.ry[r.head] -= free*((N ? .33 : 1)*twist + .21*lead);
+    j.rx[r.head] -= free*j.rx[0]*(N ? .4 : .81);
+  }
+  if (r.plan.tail!=='still') for (const n of r.tail) j.ry[n]+=(.28*lead-twist)/r.tail.length;
+}

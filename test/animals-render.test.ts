@@ -482,3 +482,58 @@ test('the inspector can keep the whole standing giraffe clear at both camera ang
   assert.ok(front.r - front.l > side.r - side.l, 'the projection respects the body heading');
   r.dispose();
 });
+
+test('Pacing transfers weight to the supporting side and the head leads the turn', () => {
+  const r = rigOf('giraffe',true,false), c = cue('walk',{mv:1,speed:r.legH});
+  settle(r,c);
+  const sample = (phase:number,turn:number) => {
+    c.phase=phase;
+    c.turn=turn;
+    const j=animate(r,c);
+    return {side:j.oz[0], gaze:j.ry[r.head]+r.neck.reduce((a,n)=>a+j.ry[n],0)};
+  };
+  const left=sample(.3,0), right=sample(.8,0);
+  assert.ok(left.side<-.01 && right.side>.01);
+  assert.ok(Math.abs(left.side+right.side)<1e-6);
+  assert.ok(sample(.8,1).gaze<right.gaze-.05);
+  assert.ok(sample(.8,-1).gaze>right.gaze+.05);
+  c.mv=0;
+  assert.equal(sample(.8,1).side,0);
+});
+
+test('The chest continues the same breath on the transition to sleep', () => {
+  const r = rigOf('zebra',true,false), c=cue('idle',{t:83.123});
+  c.p.still=.4999;
+  const a=animate(r,c).sy[0];
+  c.p.still=.5001;
+  assert.ok(Math.abs(animate(r,c).sy[0]-a)<.00001);
+});
+
+test('Steps disturb the shallows and only surface swimmers leave a wake', () => {
+  for (const [species,z,visible] of [
+    ['flamingo',0,true],['dolphin',TANK_DEPTH-.075,true],['dolphin',.56,false],['reef_shark',TANK_DEPTH-.075,false],
+  ] as const) {
+    const r = renderer(), a=animal(1,species,9,13,{act:'swim',z,pz:z}), s=zoo([a]);
+    s.state.world.terrain.fill(TERRAIN_IDS.indexOf('fresh'));
+    const advance = (move:boolean) => {
+      if (move) { a.px=a.x; a.x+=.043; }
+      s.state.tick++;
+      r.sync(s,1,s.state.tick*.05,.05,148);
+    };
+    for (let n=0; n<40; n++) advance(true);
+    const ripple=r.scene.getObjectByName('Surface ripples') as THREE.InstancedMesh | undefined;
+    assert.equal(!!ripple?.visible,visible,species+' '+z);
+    if (ripple) {
+      assert.ok(ripple.count>0 && ripple.count<=32);
+      const saved = ripple.instanceMatrix.array.slice();
+      const ages = ripple.instanceColor!.array.slice();
+      r.sync(s,1,2.1,.1,148);
+      assert.deepEqual(ripple.instanceMatrix.array,saved);
+      assert.deepEqual(ripple.instanceColor!.array,ages);
+      for (let n=0; n<30; n++) advance(false);
+      assert.equal(ripple.visible,false);
+      assert.equal(ripple.parent,null);
+    }
+    r.dispose();
+  }
+});
