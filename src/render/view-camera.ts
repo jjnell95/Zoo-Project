@@ -11,6 +11,25 @@ export const MIN_SPAN = 3.2, MAX_SPAN = 70;
  * its height. Height includes the projection of its body along the ground. */
 export const portraitSpan = (length: number, height: number, aspect: number) =>
   clamp(Math.max(length*1.88, (height*COS + length*SIN*.61)*aspect*1.55), 1.4, 22);
+/** Project the bounds of a foreground object against the animal, including
+ * the ends of its body. Keep scenery behind it intact. A narrow transition
+ * eases a tree out of the way before it covers the subject. */
+export class PortraitSight {
+  constructor(readonly eye: THREE.Vector3, readonly x: number, readonly base: number, readonly z: number,
+    readonly halfWidth: number, readonly height: number) {}
+
+  opacity(x: number, y: number, z: number, radius: number, top: number) {
+    const dx = x - this.x, dz = z - this.z;
+    const side = Math.abs(dx * this.eye.z - dz * this.eye.x) / COS;
+    const along = (dx * this.eye.x + dz * this.eye.z) / COS;
+    const edge = side - radius - this.halfWidth;
+    const back = -along - radius * .5;
+    const low = this.base + Math.min(.16, this.height * .22) + (along - radius) * TAN - (y + top);
+    const gap = Math.max(edge, back, low);
+    return gap < 0 ? 0 : gap > .24 ? 1 : gap / .24;
+  }
+}
+
 /** Where a zoo opens: an exhibit of ten by ten takes up half the picture, and a lion side on is some 55 pixels long on a screen 1280 wide. */
 export const HOME_SPAN = 22;
 const DIST = 160, SPIN = 0.42;

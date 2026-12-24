@@ -7,7 +7,7 @@ import { BARRIER_IDS } from '../content/ids.ts';
 import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
-import { HOME_SPAN, Rig, portraitSpan } from './view-camera.ts';
+import { HOME_SPAN, Rig, PortraitSight, portraitSpan } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
@@ -117,12 +117,14 @@ export class Stage {
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
+    let sight: PortraitSight | undefined;
     const at = follow && this.where(follow, alpha);
     const watched = follow?.type === 'animal' && sim.d.byId.animal(follow.id);
     if (at && watched) {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);
         const frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
           const p = rig.drop(spot.x,spot.up,spot.y);
@@ -137,8 +139,10 @@ export class Stage {
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
-    const sel = this.marks.selected, looks: Sightline[] = rig.close && at ? [at] : []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
-    this.plants.clear(looks, rig.toEye, dt, this.cutaway); this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway);
+    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
+    this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
+    this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
+    this.barriers.clear(sight);
     billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;

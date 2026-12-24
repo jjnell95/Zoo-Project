@@ -5,7 +5,7 @@ import { type SpeciesId } from '../src/core/types.ts';
 import { createSim } from '../src/sim/sim.ts';
 import { creativeZoo } from '../src/content/creative.ts';
 import { rigOf } from '../src/render/animals.ts';
-import { Rig, portraitSpan, MIN_SPAN } from '../src/render/view-camera.ts';
+import { Rig, PortraitSight, portraitSpan, MIN_SPAN } from '../src/render/view-camera.ts';
 import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from '../src/render/patterns.ts';
 import { projectPattern } from '../src/render/view-pattern.ts';
 
@@ -63,4 +63,19 @@ test('The first giraffes start clear of the rocks in the plains', () => {
   const s = createSim(creativeZoo()).state;
   const stone = s.props.find(p => p.def === 'sandstone_slab')!;
   for (const a of s.animals.filter(a => a.species === 'giraffe')) assert.ok(Math.hypot(a.x-stone.x,a.y-stone.y)>1);
+});
+
+test('the wildlife camera clears foreground glass, roofs and trees while preserving the background at every turn', () => {
+  const k = Math.sqrt(1/3);
+  for (const x of [-1,1]) for (const z of [-1,1]) {
+    const sight = new PortraitSight(new THREE.Vector3(x*k,k,z*k), 25, 0, 30, .42, .5);
+    const opacity = (along:number,side:number,r:number,h:number) =>
+      sight.opacity(25 + along*x + side*z,0,30 + along*z - side*x,r,h);
+    assert.equal(opacity(1,0,.55,2.2), 0, 'glass in front');
+    assert.equal(opacity(1.5,0,1.1,2.3), 0, 'roof in front');
+    assert.equal(opacity(2,0,.64,3.2), 0, 'tree in front');
+    assert.equal(opacity(-1,0,.7,5), 1, 'tree behind');
+    assert.equal(opacity(.5,1.4,.44,4), 1, 'next to the animal');
+    assert.equal(opacity(1.5,0,.45,.3), 1, 'low foliage');
+  }
 });
