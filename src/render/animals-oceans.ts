@@ -3,13 +3,14 @@
 // vertically, fish sweep their tail sideways, and rays fly with their pectorals.
 import type { RigSpec } from './animals-motion.ts';
 import { bands, blot, shade, stripe, type Blade, type RigBuilder, type Shape, type V3 } from './animals-rig.ts';
+import { profile, orbit } from './animals-paleo.ts';
 import { afloat, glide, wing, shark, level } from './animals-marine.ts';
 
 const up: V3 = [0, 1, 0], side: V3 = [0, 0, 1], white = '#F7F3E9', ink = '#192334', blue = '#416887', tau = Math.PI * 2;
 const arc: RigSpec['sitter'] = c => { c.p.roll = 0.36; c.phase = 0.19; c.mv = 1; };
 
 /** Draw the rear half of a fish on a four-metre working scale. */
-function scull(b: RigBuilder, back: string, flank: string, belly: string, kind: 'speed' | 'ray' | 'whale' | 'reptile', finlets?: string) {
+function scull(b: RigBuilder, back: string, flank: string, belly: string, kind: 'speed' | 'ray' | 'reptile', finlets?: string) {
   const comb = (s: Shape, start: number) => {
     if (!finlets) return;
     for (let i = start; i < start + 4; i++) for (const d of [-1, 1]) {
@@ -17,12 +18,11 @@ function scull(b: RigBuilder, back: string, flank: string, belly: string, kind: 
       s.foil([[[x + 0.052, y, 0], [x - 0.048, y * 0.9, 0], 0.013], [[x - 0.031, y + 0.081 * d, 0], [x - 0.053, y + 0.075 * d, 0], 0.005]], side, finlets);
     }
   };
-  const skin = shade(back, flank, belly, 36, 103), thick = kind === 'whale' ? 1.36 : kind === 'speed' ? 0.87 : 1, saw = kind === 'ray';
+  const skin = shade(back, flank, belly, 36, 103), thick = kind === 'speed' ? 0.87 : 1, saw = kind === 'ray';
   b.part('tail', 'torso', [-0.42, 0, 0], s => {
     s.hull([[-1.03, 0.13 * thick, -0.113 * thick, 0.112 * thick], [-0.763, 0.182 * thick, -0.162 * thick, 0.17 * thick], [-0.5, 0.22 * thick, -0.207 * thick, 0.192 * thick], [-0.34, 0.194 * thick, -0.184 * thick, 0.171 * thick]], skin);
     level(s, [[[-0.536, -0.132, 0.089], [-0.776, -0.123, 0.089], 0.017], [[-0.772, -0.186, 0.274], [-0.902, -0.151, 0.245], 0.005]], flank, belly);
     comb(s, 0);
-    if (kind === 'whale') speckles(s, -0.882, 0.117, 5, 0.166, 0.024);
   });
   b.part('tail2', 'tail', [-0.978, 0, 0], s => {
     s.hull([[-1.519, 0.066, -0.047, 0.054], [-1.299, 0.086 * thick, -0.079 * thick, 0.077], [-1.02, 0.131 * thick, -0.114 * thick, 0.112 * thick], [-0.94, 0.114 * thick, -0.09 * thick, 0.09]], skin);
@@ -35,32 +35,99 @@ function scull(b: RigBuilder, back: string, flank: string, belly: string, kind: 
     s.foil([[[-1.425, -0.003, 0], [-1.648, 0.011, 0], 0.056], [[-1.64, lo * 0.64, 0], [-1.8, lo * 0.4, 0], 0.031], [[-1.945, lo, 0], [-1.981, lo + 0.014, 0], 0.006]], side, flank);
   });
 }
-function speckles(s: Shape, x: number, step: number, count: number, span: number, radius: number) {
-  for (let i = 0; i < count; i++) {
-    const x0 = x + step * i, z = span * (0.57 + 0.14 * Math.sin(i * 4));
-    for (const side of [-1, 1]) s.stamp(blot(x0, side * z, radius, 5, 0.14), white, { from: 'top', min: 0.22 });
-    if (i % 2) s.stamp(blot(x0, 0, radius, 5, 0.18), white, { from: 'top' });
-    s.stamp(blot(x0, 0.04 + Math.sin(i * 7) * 0.029, radius * 1.13, 5, 0.1), white);
+// A whale shark has a broad terminal mouth and an irregular chequer of
+// creamy spots between pale transverse bands. Paint in the rest pose so
+// both the portrait and all the swimming sections carry the same map.
+function constellation(s: Shape, from: number, to: number, n: number) {
+  const milk = '#E9E9CB', pearl = '#C7D6C3', bar = '#86AAA8';
+  for (let i = 0; i < n; i++) {
+    const x = from + (to - from)*i/(n-1);
+    const w = x < .88 ? .394 - (.88-x)*(.072 + Math.max(0,-x)*.052) : .396 - (x-.88)**3*.048;
+    const h = x < .45 ? .39 - (.45-x)*(.064 + Math.max(0,-x)*.07) : .39 - (x-.45)**2*.099;
+    const nose = x > 1.37, scale = (.65 + .91*h) * (nose ? .82 : 1);
+    const wave = Math.sin(x*37.7);
+    const r = (.023 + wave*.004)*scale;
+    // Offset the columns on opposite slopes. The flank spots get smaller
+    // towards the peduncle and split either side of the five gill slits.
+    if (i%3===1 && x < 1.27) {
+      const m = x - .052;
+      if (s.fine) s.stamp(stripe([[m-.017,-w*.84],[m+.025,0],[m-.02,w*.84]], [.006,.008,.005]), bar, { from:'top',eps:.003 });
+      if (x<.89) s.stamp(stripe([[m-.016,h*.72],[m-.057,h*.27],[m-.068,-h*.21]], [.006,.009,.003]), bar, { eps:.004 });
+    }
+    for (const d of [-1,1]) {
+      const offset = .014*Math.cos(x*65+d*2);
+      const z = w*(.59 + .13*Math.sin(i*8+d));
+      s.stamp(blot(x+offset, d*z, r, 5, .11), milk, {from:'top', min:.35, eps:.004});
+      if (s.fine) s.stamp(blot(x+.032*d, d*w*(.21+.073*wave), r*.92, 5, .14), pearl, {from:'top',eps:.004});
+    }
+    if (!s.fine && i%2) s.stamp(blot(x, 0, r, 5, .12), milk, {from:'top'});
+    if (x<.92 || x>1.26 && x<1.69) {
+      s.stamp(blot(x-.014, h*(.35+.088*wave), r, 5, .12), milk, {eps:.005});
+      if (s.fine || i%2) s.stamp(blot(x+.021, h*(.021+.093*Math.cos(i*6.9)),r*.8,5,.08),pearl,{eps:.004});
+    }
   }
 }
-const slate = '#365474', petrol = '#4D8394';
+
 const whale_shark: RigSpec = {
-  size: 2.65, len: 4, young: 0.25, female: 1.11,
-  plan: afloat({ stride: 0.75, amp: 0.203, idle: 0.26, limber: 0.8 }, { pose: glide(-0.07), eat: 'filter' }),
+  continuous: true,
+  size: 2.65, len: 4, young: .25, female: 1.11,
+  plan: afloat({ stride: .75, amp: .203, idle: .26, limber: .8 }, { pose: glide(-.07), eat: 'filter' }),
   sitter: arc,
   build(b) {
-    b.part('torso', null, [0, 0, 0], s => {
-      s.hull([[-0.498, 0.302, -0.28, 0.263], [-0.02, 0.379, -0.325, 0.322], [0.467, 0.406, -0.358, 0.365], [0.918, 0.379, -0.356, 0.384], [1.43, 0.291, -0.291, 0.414], [1.813, 0.204, -0.184, 0.367], [1.984, 0.089, -0.113, 0.27]], shade(slate, petrol, white, 58, 111), { seg: 10, square: 0.85 });
-      for (let n = 0; n < 5; n++) s.stamp(stripe([[0.93 + n * 0.066, 0.101], [0.89 + n * 0.066, -0.152]], [0.012, 0.018]), '#29364A');
-      for (let n = 0; n < 7; n++) s.stamp(stripe([[-0.387 + n * 0.29, 0.25], [-0.351 + n * 0.29, 0.103]], [0.01, 0.021]), '#88A6AD');
-      speckles(s, -0.352, 0.141, 15, 0.353, 0.031);
-      s.foil([[[0.247, 0.347, 0], [-0.34, 0.302, 0], 0.062], [[-0.017, 0.593, 0], [-0.309, 0.535, 0], 0.042], [[-0.253, 0.79, 0], [-0.361, 0.731, 0], 0.012]], side, slate);
-      s.box(0.04, 0.138, 0.484, ink, [1.98, -0.017, 0], [0, 0, -0.14]);
-      s.stamp(stripe([[1.986, -0.027], [1.876, -0.054], [1.809, -0.018]], [0.085, 0.053, 0.008]), ink).gaze(1.704, 0.04, 0.041);
+    const back = '#2B485B', flank = '#457480', belly = '#E3DCC1', rim = '#1E3444';
+    const body = profile([
+      [-1.55,.077,-.053,.061],[-1.273,.122,-.099,.103],[-.978,.185,-.162,.157],
+      [-.717,.247,-.228,.2],[-.42,.31,-.284,.261],[-.008,.378,-.335,.323],
+      [.455,.396,-.355,.366],[.92,.376,-.356,.391],[1.316,.313,-.303,.415],
+      [1.688,.22,-.207,.393],[1.904,.145,-.143,.341],[1.981,.077,-.103,.285],
+    ],shade(back,flank,belly,55,114),{seg:11, square:.87,soft:13});
+    b.part('torso',null,[0,0,0],s => {
+      body(s,4,11);
+      constellation(s,-.354,1.829,21);
+      // The lip is curved around the broad front of the head.
+      s.stamp(blot(0,-.022,.07,14,.015,4.48,.96), rim, {from:'front',min:.25,eps:.005});
+      s.stamp(blot(0,-.023,.056,12,.02,4.9,.88), '#131E2A',{from:'front',min:.29,eps:.009});
+      s.stamp(stripe([[1.998,-.018],[1.937,-.04],[1.849,-.062],[1.803,-.039]],[.046,.043,.028,.005]),rim);
+      const arc: V3[] = Array.from({ length:7 },(_,i)=>{
+        const u=(i-3)/3;
+        return [1.989-.079*u*u,-.086+.035*u*u,.335*u];
+      });
+      s.tube(arc,[.008,.017,.019,.02,.019,.017,.008],'#C6C8A9',4);
+      for (let n=0;n<5;n++) {
+        const x=.919+n*.077;
+        s.stamp(stripe([[x,.164-n*.007],[x-.042,.033],[x-.029,-.176+n*.004]], [.002,.019,.008]), '#1C3545');
+      }
+      orbit(s,1.721,.026,.036,'#A87536',rim);
+      s.foil([[[.237,.338,0],[-.366,.288,0],.064], [[.051,.591,0],[-.304,.519,0],.046],
+        [[-.137,.768,0],[-.301,.686,0],.028],[[-.277,.817,0],[-.344,.781,0],.009]], side, back);
     });
-    b.pair('fin', 'torso', [0.56, -0.19, 0.254], s => s.foil([[[0.866, -0.149, 0.206], [0.325, -0.15, 0.211], 0.083], [[0.628, -0.249, 0.576], [0.236, -0.254, 0.558], 0.055], [[0.187, -0.292, 0.917], [0.02, -0.272, 0.89], 0.021]], up, [petrol, slate], white), { chiral: true });
-    scull(b, slate, petrol, white, 'whale');
-    b.muzzle = [1.968, -0.034];
+    b.pair('fin','torso',[.56,-.19,.254],s => {
+      s.foil([[[.88,-.139,.195],[.289,-.146,.204],.082],[[.716,-.21,.448],[.25,-.221,.449],.065],
+        [[.381,-.27,.769],[.191,-.272,.755],.033],[[.157,-.273,.966],[.065,-.256,.926],.011]],up,[flank,back],belly);
+      for (let j=0;j<7;j++) {
+        const z=.37+j*.078;
+        s.stamp(blot(.87-.72*z+.072*Math.sin(j*5),z,.018,5,.1), '#CAD7C6', {from:'top',eps:.004});
+      }
+    },{chiral:true});
+    b.part('tail','torso',[-.42,0,0],s=>{
+      body(s,2,4);
+      constellation(s,-.922,-.49,5);
+      level(s,[[[-.49,-.137,.107],[-.75,-.102,.105],.024],[[-.779,-.182,.288],[-.919,-.152,.245],.008]], flank,belly);
+    });
+    b.part('tail2','tail',[-.978,0,0],s=>{
+      body(s,0,2);
+      constellation(s,-1.37,-1.035,4);
+      s.foil([[[-1,.125,0],[-1.27,.095,0],.023],[[-1.161,.251,0],[-1.243,.22,0],.007]],side,back);
+      s.foil([[[-1.094,-.117,0],[-1.278,-.083,0],.018],[[-1.206,-.207,0],[-1.275,-.187,0],.008]],side,flank);
+    });
+    b.part('tail3','tail2',[-1.463,0,0],s=>{
+      // The upper lobe is longer and has a shallow trailing notch.
+      s.foil([[[-1.405,.013,0],[-1.669,0,0],.061],[[-1.575,.273,0],[-1.773,.163,0],.045],
+        [[-1.799,.487,0],[-1.911,.389,0],.022],[[-1.932,.551,0],[-2.026,.504,0],.009]], side,back);
+      s.foil([[[-1.406,-.009,0],[-1.662,.011,0],.056],[[-1.638,-.265,0],[-1.817,-.124,0],.038],
+        [[-1.899,-.42,0],[-1.982,-.38,0],.009]],side,flank);
+    });
+    b.muzzle=[1.968,-.034];
   },
 };
 

@@ -55,17 +55,17 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
   const a = new THREE.Vector3(),
     b = new THREE.Vector3();
   let joins = 0;
-  for (const id of COAST_SEAS) {
+  for (const id of [...COAST_SEAS, 'whale_shark'] as const) {
     if (!rigOf(id, true, false).spec.continuous) continue;
     for (const young of [true, false]) {
       const r = rigOf(id, true, young);
-      const seams = [...r.tail, ...r.neck, r.head].flatMap((child) => {
+      const seams = [...r.tail, ...r.neck, r.head].filter(child => child >= 0).flatMap((child) => {
         const parent = r.parts[child].parent,
           x = r.parts[child].at[0];
         const left = rim(r, parent, x),
           right = rim(r, child, x);
         // A forked fin overlaps the peduncle and has no shared cross section.
-        if (child === r.tail.at(-1) && ['xiphactinus', 'helicoprion', 'leedsichthys'].includes(id)) return [];
+        if (child === r.tail.at(-1) && ['xiphactinus', 'helicoprion', 'leedsichthys', 'whale_shark'].includes(id)) return [];
         const shared = Array.from(left.keys()).filter((key) => right.has(key));
         assert.ok(shared.length >= 12, id + ' ' + r.parts[child].name + ' ' + shared.length);
         return [{ parent, child, index: shared.map((key) => [left.get(key)!, right.get(key)!]) }];

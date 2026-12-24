@@ -61,7 +61,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   const k = (male ? 1 : 0) + (young ? 2 : 0);
   const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len;
   const fossil = rig.plan.inertia !== undefined || !!rig.plan.swimmer && SPECIES[s]?.group === 'prehistoric';
-  if (fossil) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus');
+  if (fossil || rig.spec.continuous) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus');
   rig.geo.forEach((g, i) => {
     if (rig.bindings) g.userData.flexible = true;
     g.userData.scale = scale;
@@ -69,7 +69,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
     const partName = rig.parts[i].name;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
       s === 'cuttlefish' && partName === 'torso' ? 76 :
-      rig.bindings ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
+      fossil ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
     const part = rig.parts[i];
     g.userData.pattern = transferFor(s, part.name, part.at);
   });
