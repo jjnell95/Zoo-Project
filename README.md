@@ -42,6 +42,10 @@ Open the **Park guide** below the minimap or press **Shift + M**. Search for a s
 
 Select a resident and choose **Close-up** to open the same wildlife camera. Use the left and right arrows to switch animals. Drag to turn and tilt the camera, use **Q** and **E** for quarter turns and zoom with the wheel or a pinch. Press **R** to frame the animal again. The pencil lets you name an animal while you watch it. Pause with **Space** and press **P** to make a postcard. **Back to zoo** or **Escape** returns to your previous view.
 
+Try photographing two zebras in the same exhibit. Look at the bends in their stripes and compare them after you save and reload. For a close view of the wildflowers, paint a meadow and lower the camera to animal height.
+
+![A red fox resting in a meadow, photographed in Zoo Director](docs/fox-meadow.jpg)
+
 ## Give guests a day out
 
 The 100 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
@@ -92,7 +96,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 
 The guide and portrait tools are optional. To regenerate either one locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.
 
-The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Animal models, plants, buildings, music and sounds are made in code. See [Habitat materials](src/render/SURFACES.md) for the source of the ground, rock and bark textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
+The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Animal models, plants, buildings, music and sounds are made in code. See [Habitat materials](src/render/SURFACES.md) for sources for the terrain, rock, bark and building textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
 
 ## About
 

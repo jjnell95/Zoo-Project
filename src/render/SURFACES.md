@@ -1,6 +1,6 @@
 # Habitat materials
 
-Zoo Director embeds a texture array of ground, bark and stone surfaces. The source diffuse maps are public domain under the [CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/) from [Poly Haven](https://polyhaven.com/license).
+Zoo Director embeds a texture array of soils, bark, stone, timber, plaster and roofing. The source diffuse maps are public domain under the [CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/) from [Poly Haven](https://polyhaven.com/license).
 
 | Source | Artist |
 |---|---|
@@ -20,5 +20,13 @@ Zoo Director embeds a texture array of ground, bark and stone surfaces. The sour
 | [Rock Boulder Cracked](https://polyhaven.com/a/rock_boulder_cracked) | Dario Barresi, Dimitrios Savva |
 | [Lichen Rock](https://polyhaven.com/a/lichen_rock) | Rico Cilliers |
 | [Pine Bark](https://polyhaven.com/a/pine_bark) | Dimitrios Savva |
+| [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel |
+| [Oak Wood Planks](https://polyhaven.com/a/oak_wood_planks) | Dimitrios Savva |
+| [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) | Amal Kumar |
+| [Roof Slates 03](https://polyhaven.com/a/roof_slates_03) | Rob Tuytel |
+| [Reed Roof 03](https://polyhaven.com/a/reed_roof_03) | Rob Tuytel |
+| [Stacked Stone Wall](https://polyhaven.com/a/stacked_stone_wall) | Dimitrios Savva |
+| [Stone Brick Wall 001](https://polyhaven.com/a/stone_brick_wall_001) | Dimitrios Savva, Rico Cilliers |
+| [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel |
 
 The game uses these textures locally. To regenerate the packed WebP with ImageMagick, download the 1K diffuse JPEG for each material, name it after the asset ID and pass the directory to `node tools/surfaces.mjs`.

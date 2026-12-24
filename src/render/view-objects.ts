@@ -23,6 +23,7 @@ import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
+import { MASONRY_PARS, MASONRY, markMaterials } from './view-masonry.ts';
 import { leafBoard } from './view-texture.ts';
 
 /* ------------------------------------------------------------------ materials */
@@ -52,6 +53,7 @@ if (uSnow > 0.03) { ${FACE_UP} float lie = smoothstep(0.62, 0.72, abs(fn.y)) * s
 const SOLID = /* glsl */`
 ${DISSOLVE}
 diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
+${MASONRY}
 float code = floor(vInst.a), house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
 ${DUST.replace('SNOWBIAS', '-0.24')}
 float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
@@ -64,7 +66,7 @@ if (uWear > 0.0 && house < 0.5) {
   vec3 ramp = cond < 0.5 ? mix(vec3(0.888, 0.063, 0.145), vec3(0.814, 0.658, 0.042), cond * 2.0) : mix(vec3(0.814, 0.658, 0.042), vec3(0.003, 0.156, 0.168), cond * 2.0 - 1.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, ramp * (0.75 + 0.5 * dot(diffuseColor.rgb, vec3(0.33))), 0.85 * uWear);
 }
-totalEmissiveRadiance += diffuseColor.rgb * min(vGlow, 1.0) * 0.6 * vInst.r;
+totalEmissiveRadiance += diffuseColor.rgb * clamp(vGlow, 0.0, 1.0) * 0.6 * vInst.r;
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
 const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal;';
@@ -150,10 +152,18 @@ if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb 
 
 export class Stuff {
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
-  constructor(shade: Shade) {
-    const base = (cover = true) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true }); return cover ? sampled(m) : m; };
-    this.plant = patch(base(), shade, { key: 'plant', uniforms: { ...details, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
-    this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
+  constructor(shade: Shade, indoors = false) {
+    // The main canvas holds its alpha at one. Catalog portraits instead
+    // need each solid fragment to write its own alpha over a clear target.
+    const base = (cover = true) => {
+      const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+      return cover && !indoors ? sampled(m) : m;
+    };
+    this.plant = patch(base(), shade, { indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    this.solid = patch(base(), shade, {
+      indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: details, vertexPars: INST_V + MASONRY_PARS,
+      vertexBegin: INST_B + 'vBuild = position;', fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
+    });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
       color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
     // Wind also moves the shadow.
@@ -196,7 +206,9 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
 }
 export const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0): THREE.BufferGeometry | null => {
   const have = shapes.get(key); if (have) return have; const g = make(); if (!g || !g.attributes.position) return null;
-  const s = scalar(slim(g), 'aGlow', () => glow); shapes.set(key, s); return s;
+  const s = scalar(slim(g), 'aGlow', () => glow);
+  if (glow === 0 && key.endsWith(':body')) markMaterials(s);
+  shapes.set(key, s); return s;
 };
 export const barrierShape = (id: BarrierId, gate: boolean) => { const k = `barrier:${id}:${gate}`; let m: ReturnType<typeof barrierModel> | null = null; const get = () => (m ??= barrierModel(id, gate)); return { body: solidShape(k + ':body', () => get().body)!, glass: solidShape(k + ':glass', () => get().glass) }; };
 const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();

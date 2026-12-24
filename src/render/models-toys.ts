@@ -17,12 +17,60 @@ const woodenShelter: Build = ({ b }) => {
   const n = 34, y = (v: number) => 1.24 - v * 0.27; for (let i = 0; i < 3; i++) { const v0 = i / 3, v1 = v0 + 0.42, sets = new Map<string, V3[][]>(), edge: V3[][] = []; for (let j = 0; j < n; j++) { const x0 = -1.01 + (j / n) * 2.02, x1 = -1.01 + ((j + 1) / n) * 2.02, z = (v: number) => 0.5 - Math.min(1.02, v) * 1.0, d0 = pick(j, i) * 0.03, d1 = pick(j + 1, i) * 0.03, lift = (2 - i) * 0.016, a: V3 = [x0, y(v1) + lift - d0, z(v1)], b2: V3 = [x1, y(v1) + lift - d1, z(v1)], c: V3 = [x1, y(v0) + lift, z(v0)], e: V3 = [x0, y(v0) + lift, z(v0)], col = THATCH[Math.floor(pick(j, i, 3) * 3)]; const l = sets.get(col), q: V3[] = [e, c, b2, a]; if (l) l.push(q); else sets.set(col, [q]); edge.push([a, b2, [b2[0], b2[1] - 0.05, b2[2]], [a[0], a[1] - 0.05, a[2]]]); if (!i) edge.push([[x0, y(0) - 0.05, 0.49], [x1, y(0) - 0.05, 0.49], c, e]); } for (const [c, q] of sets) upper(b, q, c); b.sheet(edge, '#9A7230'); }
   b.sheet([[[-1.01, 1.17, 0.49], [1.01, 1.17, 0.49], [1.01, 0.9, -0.5], [-1.01, 0.9, -0.5]]], '#6B4A28'); for (const s of [-1, 1]) b.sheet([[[s * 1.01, 1.17, 0.49], [s * 1.01, 1.27, 0.5], [s * 1.01, 0.99, -0.52], [s * 1.01, 0.91, -0.5]]], '#9A7230');
 };
+/** Trailing ivy anchored against the ledge. The two folded halves of
+ * each leaf catch different amounts of sun as the vine turns. */
+function trailingIvy(k: Kit, x:number, length:number, seed:number) {
+  const rand = seeded(seed);
+  const stem:V3[] = [];
+  const n = Math.ceil(length*22);
+  fern(k,x,1.075,.435-.24*x*x,.179,5,seed,['#7AAB3F','#467F32']);
+  for(let i=0;i<=n;i++) {
+    const t = i/n;
+    const p:V3 = [x+.027*Math.sin(seed+6*t), 1.102-length*t,
+      .443 + .241*(1-Math.exp(-8*t)) - .26*x*x + .018*Math.cos(4*t)];
+    stem.push(p);
+    if (i===0) continue;
+    const s = i%2 === 1 ? 1 : -1, w = (.055+rand()*.032)*(1-.35*t);
+    const at = (u:number,v:number,d:number):V3=>[p[0]+u*s*w,p[1]+v*w,p[2]+d*w];
+    const mid=at(.63,-.62,.54), tip=at(1.07,-1.49,.79);
+    const tone=['#4E852D','#80A842','#5F933A','#A9C34F'];
+    const a = Math.floor(rand()*3);
+    k.sheet([[p,at(.54,.1,.18),at(.89,-.31,.25),mid],[mid,at(.89,-.31,.25),at(1.26,-.44,.51),tip]],tone[a+1]);
+    k.sheet([[p,at(-.13,-.53,.17),at(.16,-.78,.24),mid],[mid,at(.16,-.78,.24),at(.18,-1.17,.52),tip]],tone[a]);
+  }
+  k.tube(stem,stem.map((_,i)=>.0065-.0035*i/n),'#4C5E26',{seg:4});
+}
+
 const rockCave: Build = ({ b }) => {
   // Big boulders leaning on one another round a dark hole.
   const set: [number, number, number, number, number, number][] = [[-0.74, 0.18, 0.3, 0.82, 0.42, 1], [0.74, 0.16, 0.31, 0.88, 0.44, 2], [-0.62, -0.46, 0.4, 1.02, 0.46, 3], [0.6, -0.48, 0.42, 1.08, 0.44, 4], [0, -0.62, 0.5, 1.12, 0.38, 5], [0.88, 0.62, 0.14, 0.32, 0.17, 6], [-0.86, 0.66, 0.16, 0.28, 0.15, 7], [-0.66, 0.86, 0.09, 0.14, 0.08, 8]];
   for (const [x, z, rx, h, rz, s] of set) facet(b, stone(s, 10, 0.12), ROCK[s % 3], { p: [x, 0, z], s: [rx, h, rz], r: [0, s * 1.3, 0] }, 0.16, 0.5, 0.0);
   facet(b, lathe([[0.86, 0], [1, 0.34], [0.9, 0.78], [0.5, 1.06], [0, 1.1]], 13, { wob: 0.09, seed: 9 }), ROCK[2], { p: [0.02, 0.82, 0.08], s: [0.92, 0.32, 0.6], r: [0.06, 0.12, 0.03] }, 0.14, 0.5, 0.0); facet(b, stone(12, 10, 0.1), ROCK[0], { p: [-0.18, 0.94, -0.3], s: [0.58, 0.38, 0.46] }, 0.16, 0.5, 0.0); facet(b, stone(14, 9, 0.1), ROCK[1], { p: [0.46, 0.92, -0.32], s: [0.36, 0.28, 0.34] }, 0.16, 0.5, 0.0);
-  b.box(1.02, 0.88, 0.7, CAVE, { p: [0, 0.44, 0.0] }); b.sheet([[[-0.56, 0, 0.36], [0.55, 0, 0.36], [0.5, 0.88, 0.36], [-0.5, 0.88, 0.36]]], CAVE); bedding(b, 0, 0.62, 0.52, 0.26, 0, 2);
+  // Recess the bedding under the overhang. Receding rock faces darken
+  // into the chamber and the daylight at the mouth picks out the straw.
+  b.box(1.04,.88,.43,CAVE, {p:[0,.44,-.347]});
+  b.box(1.08,.024,.79,'#5F422C',{p:[0,.009,.24]});
+  for (const sign of [-1,1]) {
+    for (let i=0; i<3; i++) {
+      const z = .369 - .21*i;
+      facet(b, stone(31+i,8,.19), ROCK[sign>0?2:1],
+        { p: [sign*(.493+.05*i),0,z], s:[.19,.55+.12*i,.292] },.19,.47,0);
+    }
+    facet(b,stone(43+sign,9,.11),ROCK[1],
+      {p:[.466*sign,.493,.198], s:[.242,.406,.314], r:[.17,.15,.35*sign]},.16,.46,0);
+    for(let i=0;i<4;i++) {
+      const u=.19-.14*i, v=u-.15, edge=(x:number,y:number,z:number):V3=>[sign*x,y,z];
+      b.sheet([[edge(.367,.012,u),edge(.367,.012,v),edge(.36,.6,v),edge(.36,.6,u)],
+        [edge(.36,.6,u),edge(.36,.6,v),edge(.18,.852,v),edge(.18,.852,u)]],
+        ['#685141','#493528','#34231A','#251911'][i]);
+    }
+  }
+  bedding(b,0,.4,.407,.458,.02,2);
+  for(const [x,y,z,s] of [[-.61,0,.625,.22],[.495,0,.621,.25],[.67,0,.459,.21],[-.5,0,.73,.176],[-.66,0,.35,.28]]) {
+    fern(b,x,y,z,s,6,x*100);
+  }
+  trailingIvy(b,-.59,.53,9); trailingIvy(b,-.452,.307,11); trailingIvy(b,.39,.44,13);
+  trailingIvy(b,.48,.238,17); trailingIvy(b,.102,.153,41);
   // Green on top, where the dirt collects.
   for (const [x, y, z, s] of [[-0.2, 1.27, -0.26, 0.36], [0.42, 1.13, 0.1, 0.26], [-0.72, 0.8, 0.12, 0.16], [0.7, 0.86, 0.14, 0.15]]) facet(b, lathe([[1, 0], [0.8, 0.12], [0, 0.2]], 11, { flat: true, wob: 0.14, seed: s * 100 }), FOLIAGE, { p: [x, y, z], s: [s, 0.36, s * 0.74] }, 0.2); fern(b, -0.42, 1.28, -0.18, 0.24, 7, 2); fern(b, 0.62, 1.1, -0.1, 0.2, 6, 4); fern(b, 0.92, 0, 0.36, 0.24, 7, 6); fern(b, -0.95, 0, 0.34, 0.22, 7, 8);
 };

@@ -1,0 +1,130 @@
+// Assign grain to the same paints the builders use for the geometry.
+// Nothing in this file changes the models, collision or barrier condition.
+import * as THREE from 'three';
+import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE } from './models-parts.ts';
+import { SURFACES } from './surface-data.ts';
+
+const materials = new Map<number, number>();
+// Kit writes flat linear colours into a float32 buffer. Matching them in
+// linear space avoids converting every corner to sRGB when a zoo opens.
+const key = (r: number, g: number, b: number) => (Math.round(r * 4096) * 4097 + Math.round(g * 4096)) * 4097 + Math.round(b * 4096);
+function paint(id: keyof typeof SURFACES, ...swatches: string[]) {
+  for (const swatch of swatches) {
+    const { r, g, b } = new THREE.Color(swatch);
+    materials.set(key(r, g, b), SURFACES[id][0]);
+  }
+}
+paint('rough_wood', ...LOGS, ...WALNUT, C.logDark, C.logLight, C.logEnd, '#6B4A28', '#4E331C', '#5C4226');
+paint('oak_wood_planks', ...PLANK);
+paint('clay_roof_tiles_02', ...SHINGLE.red, ...SHINGLE.sand);
+paint(
+  'roof_slates_03',
+  ...SHINGLE.brown,
+  ...SHINGLE.slate,
+  ...SHINGLE.blue,
+  ...SHINGLE.green,
+  ...SHINGLE.purple,
+  '#3E9C86',
+  '#348A76',
+  '#4BAE97',
+);
+paint('reed_roof_03', ...THATCH, C.thatch, C.straw, '#C7A469');
+paint('stacked_stone_wall', ...STONES, C.mortar);
+paint('stone_brick_wall_001', C.stone, C.stoneLight, C.sandstone, C.slabDark);
+paint(
+  'white_plaster_02',
+  '#D8CFBF',
+  '#DDD5C6',
+  '#E7E0D2',
+  C.slab,
+  C.plaster,
+  C.cream,
+  '#D5CEBF',
+  '#BDB5A5',
+  '#CFC8B9',
+  '#E4DED1',
+  '#C3BBAB',
+  '#EFD3A0',
+  '#E6C68E',
+  '#F5DEB3',
+);
+paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D');
+paint('rock_boulder_cracked', '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
+
+/** Use the negative half of the existing lamp channel on unlit faces.
+ * Low five bits are the surface layer. High bits select the grain axis.
+ * Only the original faces are tagged. A cutaway or reduced mesh carries
+ * the same values and reads from the same object-local coordinates. */
+export function markMaterials(g: THREE.BufferGeometry) {
+  const { position: p, color: c, aGlow: tags } = g.attributes;
+  for (let k = 0; k < p.count; k += 3) {
+    const layer = materials.get(key(c.getX(k), c.getY(k), c.getZ(k)));
+    if (layer === undefined) continue;
+    let axis = 0;
+    if (layer === SURFACES.rough_wood[0] || layer === SURFACES.oak_wood_planks[0]) {
+      const width = (a: number, b: number, c: number) => Math.max(a, b, c) - Math.min(a, b, c);
+      const x = width(p.getX(k), p.getX(k + 1), p.getX(k + 2));
+      const y = width(p.getY(k), p.getY(k + 1), p.getY(k + 2));
+      const z = width(p.getZ(k), p.getZ(k + 1), p.getZ(k + 2));
+      axis = y >= x && y >= z ? 1 : z >= x ? 2 : 0;
+    }
+    const code = -(layer + axis * 32);
+    tags
+      .setX(k, code)
+      .setX(k + 1, code)
+      .setX(k + 2, code);
+  }
+}
+
+export const MASONRY_PARS = 'varying vec3 vBuild;';
+export const MASONRY = /* glsl */ `
+if (vGlow < -.5 && uNatural > .5) {
+  int code = int(.5 - vGlow);
+  int layer = code & 31;
+  int grain = code >> 5;
+  vec3 dp = dFdx(vBuild), dq = dFdy(vBuild);
+  float near = 1. - smoothstep(.019,.069,max(length(dp),length(dq)));
+  if (near > .001) {
+    vec3 n = abs(normalize(cross(dp,dq)));
+    vec3 place = vBuild;
+    // Masonry is laid continuously along a run of fence. Offset the
+    // timbers of adjoining sections without rotating their grain.
+    if (floor(vInst.a) < 19.5) {
+      if (layer == ${SURFACES.stacked_stone_wall[0]} || layer == ${SURFACES.white_plaster_02[0]}) {
+        place = vWorld;
+        n = abs(normalize(cross(dFdx(vWorld),dFdy(vWorld))));
+      } else {
+        place += vec3(.36,.64,.83) * dot(vWorld.xz,vec2(.217,.373));
+      }
+    }
+    vec2 st = n.y > max(n.x,n.z) ? place.xz : vec2(n.x>n.z ? place.z : place.x,-place.y);
+    vec2 uv;
+    float strength;
+    if (layer == ${SURFACES.rough_wood[0]} || layer == ${SURFACES.oak_wood_planks[0]}) {
+      // Follow the actual beams. Rafter, fence post and top rail all
+      // keep their own grain even when the entire building turns.
+      vec3 q = grain==0 ? place.yzx : grain==1 ? place.xzy : place.xyz;
+      vec3 f = grain==0 ? n.yzx : grain==1 ? n.xzy : n.xyz;
+      uv = vec2(f.x > f.y ? q.y : q.x,q.z);
+      if (f.z > max(f.x,f.y)) uv = q.xy;
+      uv = layer == ${SURFACES.rough_wood[0]} ? uv * vec2(1.47,.82) : uv.yx * vec2(.74,.66);
+      strength = .26;
+    } else if (layer == ${SURFACES.reed_roof_03[0]} || layer == ${SURFACES.roof_slates_03[0]} || layer == ${SURFACES.clay_roof_tiles_02[0]}) {
+      vec2 slope = n.x>n.z ? vBuild.zx : vBuild.xz;
+      uv = layer == ${SURFACES.reed_roof_03[0]} ? slope * 1.18 :
+        layer == ${SURFACES.clay_roof_tiles_02[0]} ? slope.yx * .85 : slope * .56;
+      strength = .23;
+    } else if (layer == ${SURFACES.leafy_grass[0]}) {
+      uv = st * 2.4;
+      strength = .32;
+    } else {
+      uv = st * (layer == ${SURFACES.rock_boulder_cracked[0]} ? 1. : .65);
+      strength = layer == ${SURFACES.white_plaster_02[0]} ? .105 : .215;
+    }
+    vec3 sampleRGB = texture(uSurface,vec3(uv,float(layer))).rgb;
+    float grainTone = reliefOf(sampleRGB,layer);
+    float splash = (1. - smoothstep(.0,.19,vBuild.y)) * (.135-.04*grainTone);
+    diffuseColor.rgb *= 1. + near*(strength*grainTone - splash);
+  }
+}
+`;

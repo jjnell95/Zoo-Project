@@ -24,6 +24,14 @@ const materials = [
   ['rock_boulder_cracked', '2eee29ef1257ce79569e4be0b76cd1ad'],
   ['lichen_rock', '453cc496091c1be83d0151249c97cecd'],
   ['pine_bark', '7bb38cccfc647aeaf2f5b6488c815e75'],
+  ['rough_wood', '92d4b3dd46bab95248f5a7680b7882e7'],
+  ['oak_wood_planks', 'e9e25ac7abcc482f73214fda23e2de25'],
+  ['clay_roof_tiles_02', '43c45fa3ac4c68ffb28aa813cec32608'],
+  ['roof_slates_03', 'b416c53d9720ff8b057631ccc6331bf3'],
+  ['reed_roof_03', '04a976b9cce671035a35f74d5c24bdf4'],
+  ['stacked_stone_wall', '2cbffed522bb448211a3641fc6e5a9dc'],
+  ['stone_brick_wall_001', 'fe05d5a4be3e01e7d922e7e935d8dfd9'],
+  ['white_plaster_02', '7b10c2686bcfd76d1f309a20fd06b57e'],
 ];
 const files = materials.map(([id, md5]) => {
   const file = join(input, id + '.jpg');
@@ -32,12 +40,12 @@ const files = materials.map(([id, md5]) => {
   return file;
 });
 const target = 'src/render/surfaces.webp';
-execFileSync('montage', [...files, '-tile', '4x4', '-geometry', '512x512!+0+0', '-strip', '-quality', '81', target]);
+execFileSync('montage', [...files, '-tile', '4x', '-geometry', '512x512!+0+0', '-strip', '-quality', '81', target]);
 // Record the signal range in the final texture. The shader uses this to
 // preserve shadows and highlights across very different soils.
 const size = 512;
-const raw = execFileSync('convert', [target, '-depth', '8', 'rgb:-'], { maxBuffer: 16 << 20 });
-if (raw.length !== 16 * size * size * 3) throw new Error('Unexpected texture dimensions');
+const raw = execFileSync('convert', [target, '-depth', '8', 'rgb:-'], { maxBuffer: 32 << 20 });
+if (raw.length !== materials.length * size * size * 3) throw new Error('Unexpected texture dimensions');
 const rows = materials.map(([id], k) => {
   const x0 = (k % 4) * size, y0 = Math.floor(k / 4) * size;
   let mean = 0, variance = 0;
