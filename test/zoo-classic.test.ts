@@ -129,6 +129,28 @@ test('shows: dolphins leap out of the water in time, guests buy tickets and leav
   ok(s, { type: 'setOpen', building: b.id, open: false }); const shut = demand(s).show; ok(s, { type: 'setOpen', building: b.id, open: true }); assert.ok(demand(s).show > shut * 1.1, `${before} ${shut}`);
   const t = loadSim(saveSim(s)); run(s, 400); run(t, 400); assert.equal(saveSim(t), saveSim(s));
 });
+test('seal performers follow the bend in an L-shaped tank to the show ring', () => {
+  const s = land({ size: [56, 56] }), { x, y } = s.state.entrance;
+  const tiles = box(s, x - 16, y - 34, 21, 32);
+  s.apply({ type: 'bulldoze', tiles, what: 'props' });
+  s.apply({ type: 'sculpt', tiles, op: 'level' });
+  const edges = new Set(rect(s, x - 14, y - 24, 14, 7));
+  for (const edge of rect(s, x - 5, y - 32, 5, 8)) if (!edges.delete(edge)) edges.add(edge);
+  ok(s, { type: 'barrier', edges: [...edges], barrier: 'tank_glass' });
+  const e = s.state.exhibits[0];
+  ok(s, { type: 'path', tiles: box(s, x, y - 16, 1, 16), path: 'concrete' });
+  ok(s, { type: 'path', tiles: box(s, x - 14, y - 16, 14, 1), path: 'concrete' });
+  const a = buy(s, 'harbor_seal', x - 2, y - 31);
+  const b = s.d.byId.building(ok(s, { type: 'building', def: 'show_stadium', x: x - 14, y: y - 15, rot: 2 }).created![0])!;
+  b.show = { next: 1, until: 1 + LENGTH, tank: e.id, performers: [a.id] };
+  a.act = 'show'; a.plan = 'show'; a.actUntil = b.show.until;
+  run(s, LENGTH, () => {
+    assert.equal(s.d.exhibitAt[Math.floor(a.y) * s.state.world.w + Math.floor(a.x)], e.id);
+    assert.equal(a.escaped, false);
+  });
+  assert.ok(a.x < x - 8, 'reached the seats');
+});
+
 test('tired or unhappy animals skip the show, and the player is told why, once', () => {
   const { s, b, pod } = seaside(); run(s, 900, () => { for (const a of pod) a.energy = 10; }); assert.equal(s.state.shows ?? 0, 0); assert.equal(b.used, 0); const told = s.state.messages.filter(m => /^No show today\. The dolphins are tired\.$/.test(m.text)); assert.equal(told.length, 1);
   run(s, 600, () => { for (const a of pod) a.energy = 90; }); assert.ok(s.state.shows! >= 1);

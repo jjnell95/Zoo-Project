@@ -5,7 +5,7 @@ import { TANK_DEPTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { yearsOld } from './animal-memory.ts';
-import { depthAt } from './animal-nav.ts';
+import { depthAt, showWaypoint } from './animal-nav.ts';
 import { spoken } from './animal-names.ts';
 import { centre } from './derive.ts';
 import { doorTile, entranceTile, FAR, field } from './paths.ts';
@@ -96,8 +96,11 @@ export function perform(s: Sim, a: Animal, sp: SpeciesDef): boolean {
   const b = stadiums(s).find(q => q.show?.performers.includes(a.id)), w = b?.show, ex = s.d.byId.exhibit(a.exhibit);
   if (!b || !w || !w.until || !ex?.tank) return false;
   const n = w.performers.length, i = w.performers.indexOf(a.id), t = LENGTH - (w.until - s.state.tick), c = arena(s, b, ex), size = sp.size;
-  const turn = (0.15 + size * 0.04) / c.r, angle = t * turn + i * Math.PI * 2 / n, px = c.x + Math.cos(angle) * c.r, py = c.y + Math.sin(angle) * c.r;
-  const dx = px - a.x, dy = py - a.y, d = Math.hypot(dx, dy), step = Math.min(d, 0.3), placed = d < 0.7;
+  const turn = Math.min(0.35, (0.15 + size * 0.04) / c.r), angle = t * turn + i * Math.PI * 2 / n, px = c.x + Math.cos(angle) * c.r, py = c.y + Math.sin(angle) * c.r;
+  const target = showWaypoint(s, a, px, py);
+  if (!target) return false;
+  const dx = target.x - a.x, dy = target.y - a.y, d = Math.hypot(dx, dy), step = Math.min(d, 0.3);
+  const placed = d < 0.7 && target.x === px && target.y === py;
   if (d > 1e-4) { a.x += dx / d * step; a.y += dy / d * step; }
   const along = placed ? angle + Math.PI / 2 : Math.atan2(dy, dx);
   a.heading += clamp(angDiff(a.heading, along), -0.35, 0.35);
@@ -112,7 +115,15 @@ export function perform(s: Sim, a: Animal, sp: SpeciesDef): boolean {
 /** The ring: as deep in the tank as there is room for, and as near the seats. */
 export function arena(s: Sim, b: Building, ex: Exhibit): { x: number; y: number; r: number } {
   const m = middle(b);
-  let best = ex.tiles[0], top = -Infinity;
-  for (const t of ex.tiles) { const c = centre(s.state.world, t), v = Math.min(2, depthAt(s, t)) * 3 - Math.hypot(c.x - m.x, c.y - m.y) * 0.4; if (v > top + 1e-9) { top = v; best = t; } }
-  return { ...centre(s.state.world, best), r: clamp(depthAt(s, best) + 0.05, 0.55, 1.6) };
+  let best = ex.tiles[0], top = -Infinity, r = 0;
+  for (const t of ex.tiles) {
+    const c = centre(s.state.world, t);
+    // Depth counts Manhattan steps to a wall tile. A diagonal cut in the
+    // glass can be much closer. Inscribe the ring in the clear diamond,
+    // leaving room to turn even in a one-tile channel.
+    const room = clamp(depthAt(s, t) * Math.SQRT1_2 - 0.1, 0.35, 1.6);
+    const score = room * 5 - Math.hypot(c.x - m.x, c.y - m.y) * 0.4;
+    if (score > top + 1e-9) { top = score; best = t; r = room; }
+  }
+  return { ...centre(s.state.world, best), r };
 }
