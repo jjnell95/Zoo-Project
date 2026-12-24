@@ -58,8 +58,8 @@ paint('rock_boulder_cracked', '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C90
 export function markMaterials(g: THREE.BufferGeometry) {
   const { position: p, color: c, aGlow: tags } = g.attributes;
   for (let k = 0; k < p.count; k += 3) {
-    const layer = materials.get(key(c.getX(k), c.getY(k), c.getZ(k)));
-    if (layer === undefined) continue;
+    const layer = g.userData.surfaces?.[k/3] ?? materials.get(key(c.getX(k), c.getY(k), c.getZ(k)));
+    if (!layer) continue;
     let axis = 0;
     if (layer === SURFACES.rough_wood[0] || layer === SURFACES.oak_wood_planks[0]) {
       const width = (a: number, b: number, c: number) => Math.max(a, b, c) - Math.min(a, b, c);

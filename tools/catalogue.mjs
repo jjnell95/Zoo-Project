@@ -1,5 +1,6 @@
 // Regenerate the menu art after changing models. Requires Playwright like pictures.mjs.
 // CHROMIUM_PATH=/usr/bin/chromium node tools/catalogue.mjs [terrain path ...]
+import { embeddedModels } from './embedded-models.mjs';
 import { build } from 'esbuild';
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ const bundle = await build({
       return atlas.toDataURL('image/webp', 0.86);
     };
   ` },
-  bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl' },
+  plugins:[embeddedModels], bundle: true, write: false, format: 'iife', loader: { '.webp': 'dataurl' },
 });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
