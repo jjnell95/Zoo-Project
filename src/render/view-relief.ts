@@ -6,7 +6,7 @@ import { TERRAIN_IDS, BARRIER_IDS } from '../content/ids.ts';
 import { TERRAIN } from '../content/terrain.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY, hEdge, vEdge, edgeTiles, edgeInfo } from '../core/grid.ts';
-import { warp } from './view-shade.ts';
+import { noiseAt, warp } from './view-shade.ts';
 
 export const CHUNK = 16;
 export const WATER_DROP = 0.1;      // pond surface below the bank
@@ -37,7 +37,7 @@ export function waterness(r: Relief, x: number, y: number): number {
   const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
   return (pond(r, ix, iy) * (1 - u) + pond(r, ix + 1, iy) * u) * (1 - v) + (pond(r, ix, iy + 1) * (1 - u) + pond(r, ix + 1, iy + 1) * u) * v;
 }
-const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.48) / 0.4)); return WATER_BED * t * t * (3 - 2 * t); };
+const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.245) / 0.74)); return WATER_BED * t * t * (3 - 2 * t); };
 
 /** Exact height of the triangle fan used by buildChunk on dry land. A
  * straight line from the centre to an edge never leaves its triangle.
@@ -167,7 +167,7 @@ const TUFT: Partial<Record<string, [number, number, number, number]>> = {
   lichen_rock: [.34, 4, .085, .058], moraine: [.11, 3, .084, .057],
   straw: [1.45, 6, 0.26, 0.12], fescue: [1.62, 7, 0.28, 0.12], bamboo_mat: [0.36, 4, 0.12, 0.08],
   leaves: [0.25, 3, 0.1, 0.06], meadow: [0.83, 4, 0.15, 0.11], silt: [0.32, 4, 0.18, 0.07],
-  lawn: [0.22, 3, 0.085, 0.05], savanna: [1.66, 5, 0.218, 0.143], prairie: [1.52, 5, 0.223, 0.14], jungle: [1.25, 4, 0.177, 0.155], woodland: [.68, 4, .136, .11], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.16, 5, 0.13, 0.08], mud: [0.45, 4, 0.22, 0.05],
+  lawn: [0.22, 3, 0.085, 0.05], savanna: [2.12, 5, 0.264, 0.19], prairie: [1.52, 5, 0.223, 0.14], jungle: [2.03, 4, 0.231, 0.206], woodland: [.86, 4, .163, .131], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.49, 5, 0.158, 0.114], mud: [0.45, 4, 0.22, 0.05],
 };
 const CHIPS: Partial<Record<string, [number, number]>> = {
   moraine: [1.75,.115], tidal_rock: [1.35,.074], blue_ice: [.46,.105],
@@ -176,6 +176,70 @@ const CHIPS: Partial<Record<string, [number, number]>> = {
 
 const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIPS[t]);
 const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;
+
+function chipStone(out: Tris, id: number, px: number, py: number, pz: number, a: number, s: number, h: number, tone: number) {
+  // A tilted, bevelled rim replaces the pointed pyramid. Darken the
+  // buried edge so the stones sit in the sand even without shadows.
+  const v: [number,number,number][] = [];
+  for (let q=0;q<5;q++) {
+    const t=a-q*1.256637, f=s*(.78+hash2(px*263+q,pz*263,134)*.54);
+    v.push([Math.cos(t)*f,h*(.61+.27*hash2(px*263+q,pz*263,139)),Math.sin(t)*f*.84]);
+  }
+  const dark=Math.floor(tone*.63);
+  for (let q=0;q<5;q++) {
+    const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%5];
+    out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, px+.65*ax,py+ay,pz+.65*az, MODE.chip,id,dark,dark,tone);
+    out.tri(px+.65*ax,py+ay,pz+.65*az, px+bx,py-.012,pz+bz, px+.65*bx,py+by,pz+.65*bz, MODE.chip,id,tone,dark,tone);
+    out.tri(px+.65*ax,py+ay,pz+.65*az, px+.65*bx,py+by,pz+.65*bz, px,py+h,pz, MODE.chip,id,tone,tone,tone+12);
+  }
+}
+
+// Stands of rushes on open freshwater banks. Use a dedicated range of the
+// blade tags so these stay rooted when the travelling fine-grass patch moves.
+export const RUSH = 104;
+function fringes(r: Relief, x: number, y: number, out: Tris) {
+  const w = r.world;
+  let green = false, bank = false;
+  for (let j=-1; j<=1; j++) for (let i=-1; i<=1; i++) {
+    const u=x+i, v=y+j;
+    if (u < 0 || v < 0 || u >= w.w || v >= w.h) continue;
+    if (!pond(r,u,v)) bank = true;
+    else {
+      const t = TERRAIN_IDS[w.terrain[v*w.w+u]];
+      if (t === 'fresh' || t === 'swamp' || t === 'reed_channel') green = true;
+    }
+  }
+  if (!bank) return;
+  const field = noiseAt((x+.5)*.79,(y+.5)*.79,0);
+  const stone = TERRAIN_IDS.indexOf('limestone'), reed = TERRAIN_IDS.indexOf('marsh');
+  for (let k=0; k<12; k++) {
+    const u = x*4 + k%4, v = y*3 + Math.floor(k/4);
+    const px = (u+.12+hash2(u,v,317)*.76)/4, pz = (v+.12+hash2(u,v,319)*.76)/3;
+    const wet = waterness(r,px,pz);
+    if (wet < .24 || wet > .59) continue;
+    const py = soilY(w,px,pz,r);
+    if (py < groundY(w,px,pz)-.17) continue;
+    const angle = hash2(u,v,308)*6.283, scale = .48+.78*hash2(u,v,307);
+    if (hash2(u,v,310) < .19 + field*.18) {
+      // Low stones of varying sizes, with the base tucked into the slope.
+      const size = scale*(.047+.105*hash2(u,v,309)), tone = 69+Math.floor(hash2(u,v,301)*56);
+      chipStone(out,stone,px,py-size*.12,pz,angle,size,size*.68,tone);
+      continue;
+    }
+    if (!green || hash2(u,v,321) > 1.12 - field*1.32) continue;
+    const tall = .14+.23*scale;
+    for (let i=0;i<10;i++) {
+      const a=angle+2.4*i, dx=Math.cos(a), dz=Math.sin(a), width=.012*scale;
+      const h=tall*(.36+.67*hash2(u+i,v,303)), run=tall*(.1+.49*hash2(u,v+i,304));
+      const sx=px+dx*.019, sz=pz+dz*.019, mx=sx+dx*run*.28, mz=sz+dz*run*.28;
+      const base=py-.038, mid=py+h*.6, tip=py+h, wx=dz*width, wz=-dx*width;
+      const c=83+Math.floor(hash2(u,v+i,317)*54);
+      out.tri(sx-wx,base,sz-wz, sx+wx,base,sz+wz, mx-wx,mid,mz-wz, MODE.blade,reed,33,33,c,RUSH,RUSH,RUSH+1);
+      out.tri(sx+wx,base,sz+wz, mx+wx,mid,mz+wz, mx-wx,mid,mz-wz, MODE.blade,reed,33,c,c,RUSH,RUSH+1,RUSH+1);
+      out.tri(mx-wx,mid,mz-wz, mx+wx,mid,mz+wz, sx+dx*run,tip,sz+dz*run, MODE.blade,reed,c,c,c+44,RUSH+1,RUSH+1,RUSH+2);
+    }
+  }
+}
 
 /** Everything flat on the ground inside one chunk: soil and moat walls first, then path slabs, then tufts and stones. */
 export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()): Tris {
@@ -227,6 +291,7 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   out.hard = out.n;
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
     const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile]; if (w.path[tile] || r.built[tile]) continue;
+    if (me.wet && !me.d.length && !r.tank[tile]) fringes(r,x,y,out);
     // Tufts and stones, scattered by hash so they never move between rebuilds.
     const tuft = tuftOf[id], chip = chipOf[id], place = (seed: number): [number, number, number] | null => {
       const px = x + 0.08 + hash2(x, y, seed) * 0.84, py = y + 0.08 + hash2(x, y, seed + 1) * 0.84;
@@ -234,13 +299,18 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
       if (me.wet && waterness(r, px, py) > 0.36) return null;
       return [px, reliefY(r, px, py, me.d, me.wet), py];
     };
-    if (tuft) for (let k = 0, c = Math.floor(tuft[0] + hash2(x, y, 20)); k < c; k++) {
+    // Large loose stands alternate with short open turf. Adjacent chunks
+    // agree on where a stand begins, even after a local terrain edit.
+    const stand = tuft ? noiseAt((x+.5)*.59,(y+.5)*.59,2) : 0;
+    const growth = Math.max(.12, Math.min(2.25,(stand-.21)*3.48));
+    const density = tuft ? tuft[0] * growth + (me.wet ? 1.22 : 0) : 0;
+    if (tuft) for (let k = 0, c = Math.floor(density + hash2(x, y, 20)); k < c; k++) {
       const p = place(30 + k * 7); if (!p) continue;
       // A pair of small intersecting sprays, rooted in the surface. The
       // fourth byte stores one of four corners, plus a leaf type. All blades
       // in a clump bend together and use the same wind as the canopy.
-      const size = .37 + hash2(x, y, 32 + k*7) * .76;
-      const tone = 87 + Math.floor(hash2(x, y, 33+k*7) * 51);
+      const size = (.4 + hash2(x, y, 32 + k*7) * .82) * (.66 + .61*stand + (me.wet ? .28 : 0));
+      const tone = 78 + Math.floor(hash2(x, y, 33+k*7) * 64);
       const angle = hash2(x, y, 34+k*7) * 3.142;
       const kinds = tuft[1] >= 4 ? 2 : 1;
       const [px,py,pz] = p;
@@ -250,7 +320,7 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
         const tip = py + tuft[2]*size*(.64 + hash2(y,x+b,45+k)*.48);
         const left = px - dx, right = px + dx, z0 = pz - dz, z1 = pz + dz, root = py-.012;
         const low = Math.floor(tone * .32), high = Math.min(255,tone+18);
-        const cell = hash2(x, y+b, 77+k) < .079 && tuft[1] >= 5 ? 4 : 0;
+        const cell = hash2(x, y+b, 77+k) < .17 && tuft[1] >= 5 ? 4 : 0;
         out.tri(left,root,z0, right,root,z1, right,tip,z1, MODE.blade,id, low,low,high,cell,cell+1,cell+3);
         out.tri(left,root,z0, right,tip,z1, left,tip,z0, MODE.blade,id, low,high,high,cell,cell+3,cell+2);
       }
@@ -259,20 +329,7 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
       const p = place(130 + k * 7); if (!p) continue;
       const s = chip[1] * (.54 + hash2(x, y, 131+k*7)*.77), a = hash2(x,y,132+k*7)*6.28;
       const tone = 84+Math.floor(hash2(x,y,133+k*7)*72), h = s*(.24+.32*hash2(y,x,k+38));
-      // A tilted, bevelled rim replaces the pointed pyramid. Darken the
-      // buried edge so the stones sit in the sand even without shadows.
-      const v: [number,number,number][] = [];
-      for (let q=0;q<5;q++) {
-        const t=a-q*1.256637, f=s*(.78+hash2(x+q,y,134+k)*.54);
-        v.push([Math.cos(t)*f,h*(.61+.27*hash2(x+q,y,139+k)),Math.sin(t)*f*.84]);
-      }
-      const [px,py,pz]=p, dark=Math.floor(tone*.63);
-      for (let q=0;q<5;q++) {
-        const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%5];
-        out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, px+.65*ax,py+ay,pz+.65*az, MODE.chip,id,dark,dark,tone);
-        out.tri(px+.65*ax,py+ay,pz+.65*az, px+bx,py-.012,pz+bz, px+.65*bx,py+by,pz+.65*bz, MODE.chip,id,tone,dark,tone);
-        out.tri(px+.65*ax,py+ay,pz+.65*az, px+.65*bx,py+by,pz+.65*bz, px,py+h,pz, MODE.chip,id,tone,tone,tone+12);
-      }
+      chipStone(out,id,p[0],p[1],p[2],a,s,h,tone);
     }
   }
   return out;

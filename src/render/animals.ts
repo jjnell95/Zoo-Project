@@ -264,7 +264,7 @@ export class AnimalRenderer {
         if (b.lids) b.lids[n] = eyelids(c, k.rig);
         t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
-      if (dots > 90 && k.rig.legs.length) {
+      if (dots > 55 && k.rig.legs.length) {
         // Save the sole positions while these joint matrices still belong
         // to this animal. Its neighbour can borrow the rig on the next pass.
         const feet = k.feet ??= new Float32Array(k.rig.legs.length * 3);
@@ -300,13 +300,13 @@ export class AnimalRenderer {
         continue;
       }
       const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
-      if (k.feet && this.dots > 90) {
+      if (k.feet && this.dots > 55) {
         let next = 0;
         for (const leg of k.rig.legs) {
-          const x = k.feet[next++], y = k.feet[next++], z = k.feet[next++], floor = groundY(w,x,z);
-          const r = Math.max(.029,(leg.toe + leg.heel)*k.scale*.99);
+          const x = k.feet[next++], y = k.feet[next++], z = k.feet[next++], floor = soilY(w,x,z,this.relief);
+          const r = Math.max(.043,(leg.toe + leg.heel)*k.scale*1.21);
           const contact = Math.min(1, 1 - (y - floor)/(r * 1.24));
-          if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.33:.51)*contact, k.slope, k.bank);
+          if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.43:.62)*contact, k.slope, k.bank);
         }
       }
       out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : TANK_DEPTH))), k.slope, k.bank);

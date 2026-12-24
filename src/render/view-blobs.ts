@@ -5,13 +5,13 @@ import * as THREE from 'three';
 const STRIDE = 9;
 const VERT = /* glsl */`
 attribute vec4 aPlace; attribute vec4 aShape; attribute float aDark; varying vec3 vUv;
-void main(){ vec2 q = position.xz; vec3 p = vec3(q.x * aShape.x, 0.012 + q.x * aShape.x * aShape.z + q.y * aShape.y * aShape.w, q.y * aShape.y); float c = cos(aPlace.w), s = sin(aPlace.w); vUv = vec3(q, aDark);
+void main(){ vec2 q = position.xz; vec3 p = vec3(q.x * aShape.x, 0.006 + q.x * aShape.x * aShape.z + q.y * aShape.y * aShape.w, q.y * aShape.y); float c = cos(aPlace.w), s = sin(aPlace.w); vUv = vec3(q, aDark);
   gl_Position = projectionMatrix * viewMatrix * vec4(p.x * c - p.z * s + aPlace.x, p.y + aPlace.y, p.x * s + p.z * c + aPlace.z, 1.0); }
 `;
 // A negative darkness means a square footprint.
 const FRAG = /* glsl */`
 precision mediump float; varying vec3 vUv;
-void main(){ vec2 a = abs(vUv.xy); float d = vUv.z < 0.0 ? max(a.x, a.y) : length(a); gl_FragColor = vec4(0.055, 0.045, 0.075, abs(vUv.z) * (vUv.z < 0.0 ? 1.0 - smoothstep(0.72, 1.0, d) : 1.0 - smoothstep(0.25, 1.0, d))); }
+void main(){ vec2 a = abs(vUv.xy); float d = vUv.z < 0.0 ? max(a.x, a.y) : length(a); gl_FragColor = vec4(0.062, 0.046, 0.029, abs(vUv.z) * (vUv.z < 0.0 ? 1.0 - smoothstep(0.72, 1.0, d) : 1.0 - smoothstep(0.12, 1.0, d))); }
 `;
 export class Blobs {
   private data = new Float32Array(STRIDE * 128); private n = 0; private geo!: THREE.InstancedBufferGeometry; private buf!: THREE.InstancedInterleavedBuffer; private readonly mesh: THREE.Mesh; private readonly material: THREE.ShaderMaterial;

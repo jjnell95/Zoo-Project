@@ -12,7 +12,7 @@ import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -201,6 +201,19 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
       surface *= vec3(.76,.72,.66);
       surface = mix(surface, lum * vec3(.43,.66,.2), smoothstep(.32,.72,mid.z*.52+lo.x*.48)*.85);
     }
+    // On exposed ground the low-frequency colour and a finer grain should
+    // survive the same mip transitions. Reuse the two existing noise samples.
+    if (id == 7 || id == 16 || id == 22) {
+      float seams = smoothstep(.39,.68,lo.r*.47 + mid.b*.31 + s.r*.22);
+      surface *= mix(vec3(.66,.69,.76),vec3(1.04,1.26,1.31),seams);
+      surface = mix(surface,lum*vec3(1.21,.88,.51),.23);
+    } else if (id == 1 || id == 2) {
+      float drift = smoothstep(.33,.68,lo.b*.43 + lo.g*.24 + mid.r*.33);
+      surface *= mix(vec3(.68,.77,.76),vec3(1.11,1.08,.87),drift);
+    } else if (id == 3 || id == 4 || id == 15) {
+      float leaf = smoothstep(.23,.72,mid.z*.62 + lo.b*.38);
+      surface *= mix(vec3(.65,.83,.99),vec3(1.11,1.05,.74),leaf);
+    }
     g = surface;
   }
   if (id >= ${TERRAIN_IDS.indexOf('swamp')}) g = wildSoil(g,id,p,lo,mid,s);
@@ -345,11 +358,27 @@ if (vKind.x == 0) {
       float bank = c.m + (h1-h2)*.36 + (n2.w-.5)*(id < id2 ? .52 : -.52);
       g = mix(other, g, smoothstep(-.44,.44,bank));
     } else if (isWater(id) != isWater(id2)) g = mix(other, g, smoothstep(-0.04, 0.04, c.m));
-    else g = mix(other, g, smoothstep(-0.16, 0.16, c.m * 1.25 + (h1 - h2) * 0.55 + (n2.w - 0.5) * (id < id2 ? 0.34 : -0.34)));
+    else {
+      // Keep the tile centre legible for the brush. Across the boundary use
+      // one signed field, so the two materials agree when their order swaps.
+      float rough = (n2.w-.5)*.46 + (n1.w-.5)*.29;
+      float cut = c.m + (h1-h2)*.62 + (id < id2 ? rough : -rough);
+      float blend = mix(smoothstep(-.67,.67,cut), smoothstep(-.19,.19,cut),.32);
+      g = mix(other,g,blend) * (1. - .22*blend*(1.-blend));
+    }
   }
-  // A beach round every pond, damp where the water laps.
-  if (!tankFloor && c.wet > 0.05) { vec4 s = soilAt(4.0, gp / 2.5, 0.0); float beach = smoothstep(0.14, 0.38, c.wet + (n2.x - 0.5) * 0.16 + (s.b - 0.3) * 0.2); vec3 sand = bank(isWater(id) ? id : id2, c.wet, s.r); if (!isWater(id) || c.wet < 0.62) g = mix(g, sand, beach * (1.0 - smoothstep(0.55, 0.75, c.wet) * 0.6)); }
-  if (steep > 0.05 && !isWater(id)) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
+  // Vary the width of the bank. A hydrated lip ties the grass and rock to
+  // the pond, with actual sand restricted to the little exposed bars.
+  if (!tankFloor && c.wet > .02 && c.wet < .82) {
+    vec4 grit = soilAt(4.,gp/1.43,0.);
+    float ragged = (n2.x-.5)*.24 + (grit.r-.5)*.2;
+    float beach = smoothstep(.12,.48,c.wet+ragged+(n1.z-.5)*.21);
+    float damp = smoothstep(.14,.52,c.wet+ragged*.38)*(1.-smoothstep(.60,.82,c.wet));
+    vec3 silt = bank(isWater(id) ? id : id2, c.wet, grit.r);
+    g = mix(g*mix(vec3(1.),vec3(.53,.57,.55),damp),silt,
+      max(damp,beach)*(1.-smoothstep(.55,.82,c.wet)));
+  }
+  if (steep > 0.05 && !isWater(id) && c.wet < .19) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
   if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + n2.z * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
@@ -400,8 +429,17 @@ if (KIND.x == 1 || KIND.x == 4) {
       vec2 corner = vec2(float(tag & 1),float((tag >> 1) & 1));
       vSpray = cell.xy + cell.z * corner;
       c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
-      if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.113,.236,.048)*TONE,.77);
+      if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.081,.203,.042)*TONE,.77);
+      if (KIND.y==1 || KIND.y==7) c = mix(c,vec3(.53,.374,.123)*TONE,.46);
+      if (tag >= 4) c *= mix(vec3(1.), vec3(1.36,1.25,1.01), corner.y);
       float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45);
+    } else if (tag >= ${RUSH}) {
+      float t = float(tag - ${RUSH}) * .5;
+      float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
+      transformed.xz += vec2(.024,.013)*sway;
+      c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
+      c = mix(c,vec3(.81,.84,.85),uSnow*.57);
+      vSpray = vec2(-1.,t);
     } else {
       ${COVER_VERTEX}
     }

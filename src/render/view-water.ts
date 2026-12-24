@@ -23,13 +23,19 @@ float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z, swell = w1 * 0
 int id = isWater(c.a) ? c.a : isWater(c.b) ? c.b : ${TERRAIN_IDS.indexOf('fresh')};
 float blendBank = (isWater(c.b) ? 0.5 : 0.) * (1.-smoothstep(0.,.49,c.m));
 vec3 base = mix(uTerA[id],uTerA[c.b],blendBank), deep = mix(uTerB[id],uTerB[c.b],blendBank);
-float depth = clamp((D - 0.45 + (swell - 0.5) * 0.5) / 2.3, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
+float depth = clamp((D - 0.38 + (swell - 0.5) * 0.48) / 2.55, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
-col *= 1.0 + (swell - 0.5) * 0.55; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
+if (id == ${TERRAIN_IDS.indexOf('fresh')}) {
+  // A green reflection in the shallows gives way to the colder deep pool.
+  float gap = smoothstep(.28,1.75,D + (w2-.5)*.54);
+  col = mix(vec3(.105,.326,.25),col*vec3(.56,.83,.76),gap);
+  col = mix(col,vec3(.018,.208,.262),depth*.5);
+}
+col *= 1.0 + (swell - 0.5) * 0.42; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
 // Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
-float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.22, 0.26, 0.20) * (1.0 - smoothstep(0.0, 0.07 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
+float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
 float reach = c.wet - 0.56 - (swell - 0.5) * 0.16, foam = (1.0 - smoothstep(0.0, 0.09 + wf, reach)) * (0.55 + 0.45 * smoothstep(0.4, 0.6, w3)), lap = (1.0 - smoothstep(0.0, 0.02 + wf, abs(reach - 0.14 - 0.03 * sin(uTime * 0.8 + p.x)))) * 0.5 * smoothstep(0.45, 0.6, w2);
-col = mix(col, vec3(0.97, 1.0, 1.0), max(foam * 0.8, lap * (1.0 - smoothstep(1.3, 1.6, D))));
+col = mix(col, vec3(0.97, 1.0, 1.0), max(foam*.18, lap*.37*(1.0 - smoothstep(1.3, 1.6, D))));
 float spark = smoothstep(0.70, 0.78, w3 * 0.55 + w2 * 0.45) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
 // each frequency before it can shimmer across a distant pond.
 float macro = 1. - smoothstep(.004,.031,fw);
@@ -51,10 +57,12 @@ if (macro > .001) {
   spark *= mix(1.,smoothstep(.57,.96,ripples),macro);
 }
 col = mix(col,vec3(1.),spark * (.85-.42*macro) * near);
-float opacity = mix(0.62, 0.93, smoothstep(0.0, 0.7, depth));
+float opacity = mix(0.58, 0.91, smoothstep(0.0, 0.8, depth));
+float shallow = 1.-smoothstep(.57,.93,c.wet);
+col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);
 ${GLSL_SHALLOWS}
 diffuseColor.rgb = col;
-diffuseColor.a = smoothstep(-wf - 0.03, wf + 0.05, c.wet - 0.5) * opacity; diffuseColor.a = max(diffuseColor.a, foam * 0.75 * smoothstep(-0.02, 0.02, c.wet - 0.5));
+diffuseColor.a = smoothstep(.49-wf,.71+wf,c.wet+(w2-.5)*.05)*opacity;
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
 if (diffuseColor.a < 0.01) discard;
 `;

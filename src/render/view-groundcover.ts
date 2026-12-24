@@ -7,6 +7,7 @@ import { TERRAIN_IDS } from '../content/ids.ts';
 import { soilType } from '../content/terrain.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
+import { noiseAt } from './view-shade.ts';
 import { ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
 
 // Frequency, maximum blade height in tiles, breadth, and flowers.
@@ -14,18 +15,18 @@ type Grass = [frequency: number, height: number, width: number, flower?: number]
 const stands: Partial<Record<TerrainId, Grass>> = {
   lawn: [0.72, 0.039, 0.0038, 0.018],
   meadow: [0.94, 0.098, 0.0058, 0.245],
-  savanna: [0.74, 0.091, 0.0048, 0.009],
+  savanna: [0.74, 0.105, 0.0063, 0.012],
   straw: [0.61, 0.133, 0.0043],
   prairie: [0.82, 0.115, 0.0055, 0.046],
   fescue: [0.97, 0.14, 0.005],
-  jungle: [0.61, 0.094, 0.009, 0.011],
+  jungle: [0.66, 0.13, 0.013, 0.016],
   moss: [0.69, 0.051, 0.0061],
   bamboo_mat: [0.34, 0.088, 0.0072],
   woodland: [0.38, 0.072, 0.0068, 0.016],
   leaves: [0.13, 0.058, 0.0061],
   taiga: [0.28, 0.06, 0.006],
   needlebed: [0.17, 0.046, 0.0044],
-  redearth: [0.13, 0.063, 0.0037],
+  redearth: [0.33, 0.085, 0.0059],
   mud: [0.17, 0.082, 0.0049],
   peat: [0.34, 0.105, 0.0059, 0.015],
   silt: [0.11, 0.098, 0.0035],
@@ -208,14 +209,14 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
   for (let i = 0; i < count * count; i++) {
     const u = x * count + (i % count),
       v = z * count + Math.floor(i / count);
-    const patch = hash2(u >> 2, v >> 2, 101);
-    if (hash2(u, v, 100) > frequency * (0.39 + patch * 1.04)) continue;
+    const patch = noiseAt(u/count*1.62, v/count*1.62, 1);
+    if (hash2(u, v, 100) > frequency * Math.max(.07, patch * 2.55 - .35)) continue;
     const px = (u + 0.14 + hash2(u, v, 102) * 0.72) / count,
       pz = (v + 0.14 + hash2(u, v, 103) * 0.72) / count;
     if ((wet && waterness(r, px, pz) > 0.31) || (d.length && ditchDepth(d, px, pz) > 0.018)) continue;
     const py = reliefY(r, px, pz, d, wet) - 0.005;
     const a = hash2(u, v, 104) * TAU,
-      h = height * (0.46 + hash2(u, v, 105) * 0.58) * (0.65 + patch * 0.48);
+      h = height * (0.46 + hash2(u, v, 105) * 0.58) * (0.37 + patch * 1.27);
     const col = dry ? (hash2(u >> 1, v >> 1, 106) > 0.18 ? STRAW : GREEN) : woods ? GREEN : GRASS;
     const tone = 81 + Math.floor(hash2(u, v, 107) * 53);
     const blades = 3 + Math.floor(hash2(u, v, 108) * 4);
@@ -313,9 +314,12 @@ export const COVER_VERTEX = /* glsl */ `
   float show = (1. - smoothstep(2.42,3.43,length(p - uCover.xy))) * uCover.z;
   float sway = (sin(uTime*1.6 + p.x*1.7 + p.y*2.3) + sin(uTime*2.46 + p.x*4.6) * .39) * uWind;
   transformed.xz += t*t * vec2(.012,.005) * sway;
-  transformed.y -= (1.-show) * .24;
+  // A linear drop hides short grass for most of the fade. Keep it above
+  // ground through the middle of the range, then sink it at the perimeter.
+  float sink = 1.-show;
+  transformed.y -= sink*sink*sink*.3;
   if (materialId == ${GREEN}) c = vec3(.101,.205,.044)*TONE;
-  if (materialId == ${STRAW}) c *= vec3(1.08,.95,.74);
+  if (materialId == ${STRAW}) c = mix(c,vec3(.58,.411,.135)*TONE,.65);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
   if (materialId == ${ROOT_SHADE}) {
     transformed = position;

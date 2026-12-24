@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { field, yard } from './fixture-people.ts';
 import { TERRAIN_IDS } from '../src/content/ids.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
-import { ditches, ditchDepth, MODE, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
+import { buildChunk, ditches, ditchDepth, MODE, RUSH, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
 
 function meadow(moat = false): Relief {
   const s = field(),
@@ -117,4 +117,29 @@ test('eelgrass and red algae appear only on suitable saltwater tank beds', () =>
   assert.deepEqual(tile(r).pos,bed.pos);
   r.built[i] = 12;
   assert.equal(tile(r).n,0);
+});
+
+test('rushes appear at natural freshwater banks only, and rebuild deterministically', () => {
+  const r = meadow(), { world: w } = r;
+  const lake = (id: 'fresh' | 'salt' | 'meltwater') => {
+    for (let y=3; y<12; y++) for (let x=3; x<12; x++) w.terrain[y*w.w+x] = TERRAIN_IDS.indexOf(id);
+    const g = buildChunk(r, 0, 0);
+    const roots = [];
+    for (let i=g.hard; i<g.n; i++) {
+      if (g.mat[i*4] === MODE.blade && g.mat[i*4+3] === RUSH) {
+        const x = g.pos[i*3], z = g.pos[i*3+2];
+        const wet = waterness(r,x,z);
+        assert.ok(wet > .12 && wet < .7, 'blades hug the water line');
+        roots.push([x,z]);
+      }
+    }
+    return roots;
+  };
+  const bank = lake('fresh');
+  assert.ok(bank.length > 0);
+  assert.equal(lake('salt').length, 0);
+  assert.equal(lake('meltwater').length, 0);
+  assert.deepEqual(lake('fresh'), bank);
+  r.tank.fill(1);
+  assert.equal(lake('fresh').length, 0);
 });

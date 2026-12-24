@@ -2,16 +2,16 @@
 import * as THREE from 'three';
 import type { Rig } from './view-camera.ts';
 
-/** Toward the key light. West and a little north, 44 degrees up: at rest it comes over the viewer's left shoulder. */
-export const KEY = new THREE.Vector3(-0.86, 0.98, -0.5).normalize();
+/** Toward the key light. West and a little north, 51 degrees up: at rest it comes over the viewer's left shoulder. */
+export const KEY = new THREE.Vector3(-0.81, 1.16, -0.48).normalize();
 const FILL = new THREE.Vector3(0.45, 0.5, 0.9).normalize();
-const KEY_POWER = 2.62, SKY_POWER = 1.2, FILL_POWER = 0.42;
+const KEY_POWER = 2.56, SKY_POWER = 1.24, FILL_POWER = 0.48;
 /** Sky and bounce colours for a scene, plus the fill. Returned so the season can warm or cool them. */
 export function fillLights(scene: THREE.Object3D): { sky: THREE.HemisphereLight; fill: THREE.DirectionalLight } {
-  const sky = new THREE.HemisphereLight('#E6F0FA', '#A9917C', SKY_POWER), fill = new THREE.DirectionalLight('#D9E8FF', FILL_POWER); fill.position.copy(FILL); scene.add(sky, fill); return { sky, fill };
+  const sky = new THREE.HemisphereLight('#d2eaff', '#bd986e', SKY_POWER), fill = new THREE.DirectionalLight('#d7ebff', FILL_POWER); fill.position.copy(FILL); scene.add(sky, fill); return { sky, fill };
 }
 export function keyLight(scene: THREE.Object3D, map: number, radius: number): THREE.DirectionalLight {
-  const l = new THREE.DirectionalLight('#FFF1DC', KEY_POWER); l.castShadow = true; l.shadow.mapSize.set(map, map); l.shadow.radius = radius; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.022; scene.add(l, l.target); return l;
+  const l = new THREE.DirectionalLight('#ffebcc', KEY_POWER); l.castShadow = true; l.shadow.mapSize.set(map, map); l.shadow.radius = radius; l.shadow.bias = -0.0006; l.shadow.normalBias = 0.022; scene.add(l, l.target); return l;
 }
 
 /** What draws a thing into the shadow map. Only depth is kept there, so there is nothing to work out per dot. `bend` may move the corners first, as the thing's own material does. */
@@ -30,7 +30,7 @@ export class Sun {
     if (!this.on) { if (l.castShadow && !l.shadow.map) { l.shadow.map = this.plate(); l.shadow.needsUpdate = true; } return; }   // drawn once: shaders that could look at a map must be given one, or nothing they draw appears
     if (++this.age >= (busy && r.span < AFAR ? STALE.busy + (r.span < NEAR ? 0 : 1) : STALE.calm)) l.shadow.needsUpdate = true;
     if (step !== this.step || Math.hypot(r.x - this.at.x, r.y - this.at.y) > DRIFT) {
-      if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); l.shadow.normalBias = 0.012 + half * 0.0009; l.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
+      if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); l.shadow.normalBias = 0.009 + half * 0.00084; l.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
       this.at.x = r.x; this.at.y = r.y; const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * KEY.x + r.datum * KEY.y + r.y * KEY.z;
       l.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(KEY, d); l.position.copy(l.target.position).addScaledVector(KEY, 130); l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true;
     }
