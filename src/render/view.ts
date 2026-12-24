@@ -137,7 +137,9 @@ export class Stage {
     this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
+    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
+    this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
+    this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
