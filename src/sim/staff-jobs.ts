@@ -221,13 +221,13 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
 }
 const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine specialist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };
 /** The same in words, to follow the sentence that names the trouble: who is seeing to it, or what the player has to do. '' when there is nothing to add.
- *  `them` stands for whoever is hungry when the need is an exhibit's. */
-export function helpSays(s: Sim, need: Need, id: number, them = 'them', h: Help = helpFor(s, need, id)): string {
+ *  `them` stands for whoever is hungry when the need is an exhibit's. `brief` leaves out what a button beside the words already says: hire, assign. */
+export function helpSays(s: Sim, need: Need, id: number, them = 'them', h: Help = helpFor(s, need, id), brief = false): string {
   const a = need === 'heal' || need === 'capture' ? s.d.byId.animal(id) : undefined, e = s.d.byId.exhibit(a ? a.exhibit : id), job = JOB[h.role], who = h.who?.name ?? `Your ${job}`;
   const obj = a ? (a.sex === 'm' ? 'him' : 'her') : them, place = need === 'capture' ? a?.name : e?.name;
   switch (h.state) {
-    case 'none': return need === 'feed' ? `Hire a ${job} to feed ${obj}.` : need !== 'capture' ? `Hire a ${job}.` : h.role === 'vet' ? 'Hire a veterinarian, quick!' : `Hire a ${job} to bring ${obj} back.`;
-    case 'unassigned': return `No ${job} looks after ${e?.name ?? 'this exhibit'}. Assign one to it.`;
+    case 'none': return brief ? '' : need === 'feed' ? `Hire a ${job} to feed ${obj}.` : need !== 'capture' ? `Hire a ${job}.` : h.role === 'vet' ? 'Hire a veterinarian, quick!' : `Hire a ${job} to bring ${obj} back.`;
+    case 'unassigned': return `No ${job} looks after ${e?.name ?? 'this exhibit'}.${brief ? '' : ' Assign one to it.'}`;
     case 'nowhere': return a && onTheMend(s, a) ? `${a.sex === 'm' ? 'His' : 'Her'} exhibit is being fixed first.` : `There is no exhibit for ${obj} to go to.`;
     case 'done': return need === 'feed' && e && e.food > 0.05 ? `There is food in ${e.name} now.` : '';
     case 'blocked': return `${who} cannot find a way to ${place ?? 'get there'}.`;

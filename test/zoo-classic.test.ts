@@ -6,7 +6,8 @@ import { hEdge } from '../src/core/grid.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH, type Animal, type Command, type PropId, type Sim, type SpeciesId } from '../src/core/types.ts';
 import { AWARDS } from '../src/content/awards.ts';
 import { BARRIERS, BUILDINGS, DIGS, PATHS, PROPS, RESEARCH, SANDBOX, SCENARIOS, SPECIES, SPECIES_IDS } from '../src/content/index.ts';
-import { zookeeperSays, zookeeperTips } from '../src/sim/advice.ts';
+import { lowest, zookeeperSays, zookeeperTips } from '../src/sim/advice.ts';
+import { holds } from '../src/sim/animal-escape.ts';
 import { awardsLeft, hasAward, tested } from '../src/sim/awards.ts';
 import { arrivalRate, calendar, demand, fairPrice } from '../src/sim/economy.ts';
 import { modernName } from '../src/sim/exhibit-names.ts';
@@ -91,6 +92,35 @@ test('the zookeeper says what would help most first, with amounts, in at most fo
   a.sick = 'a head cold'; assert.match(zookeeperSays(s, { type: 'animal', id: a.id })[0], new RegExp(`^${a.name} has a head cold\\. Hire a veterinarian\\.$`)); a.sick = null;
   const cheetah = land(); fence(cheetah, 10, 10, 9, 8, 'steel_mesh'); const c = body(cheetah, 'cheetah', 14, 14); ok(cheetah, { type: 'prop', items: Array.from({ length: 54 }, (_, i) => ({ def: 'acacia' as const, x: 10.5 + i % 9, y: 10.5 + Math.floor(i / 9) })) }); assert.ok(zookeeperSays(cheetah, { type: 'animal', id: c.id }).includes('There are too many trees in here for a cheetah. Clear a few of them.'));
   for (const id of SPECIES_IDS) { const t = land(), wet = SPECIES[id].water === 'aquatic'; fence(t, 10, 10, 6, 6, wet ? 'tank_glass' : 'chain_link'); body(t, id, 12.5, 12.5); for (const line of zookeeperSays(t, { type: 'exhibit', id: t.state.exhibits[0].id })) assert.ok(/^[A-Z].*[.!]$/.test(line) && line.length < 150 && !/undefined|NaN|\u2014|\byard\b|\ba [aeio]|\b1 /.test(line), `${id}: ${line}`); }
+});
+test('the zookeeper promises no help that is not coming: nobody hired, nobody assigned, or who it is and what they are doing', () => {
+  const { s, e, lions, x, y } = pride(), [a] = lions, says = () => zookeeperSays(s, { type: 'animal', id: a.id }), tip = (key: string, ref: { type: 'animal' | 'exhibit'; id: number } = { type: 'exhibit', id: e.id }) => zookeeperTips(s, ref).find(q => q.key === key)!;
+  fence(s, x + 12, y, 5, 5); const other = s.state.exhibits[1], hire = (role: 'vet' | 'keeper') => s.d.byId.staff(ok(s, { type: 'hire', role, x: x - 1, y: y + 9 }).created![0])!;
+  // Sick. The one vet is kept to another exhibit, so nobody is on the way and nobody says so.
+  a.sick = 'a head cold'; assert.equal(says()[0], `${a.name} has a head cold. Hire a veterinarian.`); assert.deepEqual([tip('health').cure, tip('health').role], ['hire', 'vet']);
+  const vet = hire('vet'); ok(s, { type: 'assign', staff: vet.id, exhibits: [other.id] });
+  assert.equal(says()[0], `${a.name} has a head cold. No veterinarian looks after ${e.name}. Assign one to it.`); assert.equal(tip('health').cure, 'assign');
+  ok(s, { type: 'assign', staff: vet.id, exhibits: [] }); assert.equal(says()[0], `${a.name} has a head cold. ${vet.name} will come soon.`); assert.equal(tip('health').cure, undefined);
+  let t = 0; while (vet.task.type !== 'heal' && t++ < 60) s.step(); a.sick = 'a head cold'; assert.equal(says()[0], `${a.name} has a head cold. ${vet.name} is on the way.`); a.sick = null;
+  // Hungry and dirty. A zookeeper who works elsewhere is no help, and one who is busy is named.
+  for (const l of lions) l.hunger = 20; e.food = 0; e.dirt = 80;
+  assert.equal(tip('food').text, 'The lions are hungry. Hire a zookeeper to feed them.'); assert.equal(tip('dirt').text, 'The exhibit needs cleaning. Hire a zookeeper.'); assert.equal(tip('food').cure, 'hire'); assert.equal(tip('food', { type: 'animal', id: a.id }).text, `${a.name} is hungry. Hire a zookeeper to feed him.`);
+  const k = hire('keeper'); ok(s, { type: 'assign', staff: k.id, exhibits: [other.id] });
+  assert.equal(tip('food').text, `The lions are hungry. No zookeeper looks after ${e.name}. Assign one to it.`); assert.equal(tip('dirt').text, `The exhibit needs cleaning. No zookeeper looks after ${e.name}. Assign one to it.`); assert.deepEqual([tip('food').cure, tip('dirt').cure], ['assign', 'assign']);
+  ok(s, { type: 'assign', staff: k.id, exhibits: [] }); t = 0; while (k.task.type !== 'feed' && t++ < 60) s.step(); for (const l of lions) l.hunger = 20;
+  assert.equal(tip('food').text, `The lions are hungry. ${k.name} is on the way with food.`); assert.equal(tip('dirt').text, `The exhibit needs cleaning. ${k.name} is busy with other work. Hire another zookeeper to help.`); assert.deepEqual([tip('food').cure, tip('dirt').cure, tip('dirt').role], [undefined, 'hire', 'keeper']);
+  t = 0; while (e.food < 2 && t++ < 400) s.step(); for (const l of lions) l.hunger = 20; assert.equal(tip('food').text, `The lions are hungry. There is food in ${e.name} now.`);
+  // Out. Somebody comes for him, by name, and nobody is promised when there is nobody.
+  a.exhibit = 0; a.escaped = true; assert.match(says()[0], new RegExp(`^${a.name} is out! ${vet.name} (will come for him soon|is on the way|is busy and will come after that)\\.$`)); ok(s, { type: 'fire', id: vet.id }); assert.equal(says()[0], `${a.name} is out! Hire a veterinarian, quick!`);
+});
+test('an empty exhibit is only recommended to animals its fence would hold, and a low need is named in place of a guess', () => {
+  const s = land(); fence(s, 10, 10, 10, 10, 'split_rail'); ok(s, { type: 'terrain', tiles: box(s, 10, 10, 10, 10), terrain: 'savanna' });
+  const e = s.state.exhibits[0], tips = zookeeperTips(s, { type: 'exhibit', id: e.id }), home = tips.find(q => q.fits); assert.match(tips[0].text, /^This exhibit is empty\./);
+  assert.ok(home && home.fits!.length > 0 && home.fits!.length <= 3, tips.map(q => q.text).join('\n')); for (const id of home.fits!) assert.ok(holds(s, e.id, id).ok, id); assert.doesNotMatch(home.text, /cheetahs|giraffes|lions/);
+  // Behind glass that only a fish could love, on savanna: nobody would stay in, and it says that.
+  const weak = land(); fence(weak, 10, 10, 10, 10, 'split_rail'); ok(weak, { type: 'terrain', tiles: box(weak, 10, 10, 10, 10), terrain: 'snow' }); const cold = zookeeperTips(weak, { type: 'exhibit', id: weak.state.exhibits[0].id });
+  assert.ok(cold.every(q => !q.fits || q.fits.every(id => holds(weak, weak.state.exhibits[0].id, id).ok))); if (!cold.some(q => q.fits)) assert.ok(cold.length === 1 || /^The fence would not hold any animal that likes this ground\./.test(cold[1].text), cold.map(q => q.text).join('\n'));
+  assert.equal(lowest([body(s, 'lion', 30, 30, { energy: 20, stimulation: 30 })]), 'tired'); assert.equal(lowest([body(s, 'lion', 30, 30)]), ''); assert.equal(lowest([body(s, 'lion', 30, 30, { stimulation: 12, health: 40 })]), 'bored');
 });
 test('lions next to zebras: both hear of it, and it halves the zebras\' opinion of the place', () => {
   const { s, x, y } = pride(), z = body(s, 'zebra', x + 2, y + 2), says = zookeeperSays(s, { type: 'animal', id: z.id }); assert.match(says[0], /terrified. Lions hunt zebras! Move the lions out today/); assert.ok(suitability(s, z).score < 45);

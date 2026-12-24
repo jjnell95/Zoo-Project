@@ -1,5 +1,5 @@
 // Enclosures: finding them, keeping their identity while the player redraws fences, gates, and daily wear.
-import type { Animal, BarrierDef, Exhibit, Staff, World } from '../core/types.ts';
+import type { Animal, BarrierDef, Exhibit, Sim, Staff, World } from '../core/types.ts';
 import { TICKS_PER_DAY, DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { edgeMid, edgeTiles, footprint, idx, tx, ty } from '../core/grid.ts';
@@ -12,6 +12,7 @@ import { waterAt } from './world.ts';
 import { autoName, PLAIN, residentName } from './exhibit-names.ts';
 import { grown } from './animal-memory.ts';
 import { lookOf } from './economy.ts';
+import { helpSays } from './staff-jobs.ts';
 
 declare module '../core/types.ts' { interface Exhibit { foul?: boolean } }   // the player has been told about this water, and it has not cleared since
 export const MIN_TILES = 4, MAX_TILES = 900;
@@ -360,9 +361,13 @@ function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, sp
   if (e.waterQuality > 75) delete e.foul;
   if (!e.foul && e.waterQuality < 55) {
     e.foul = true;
-    c.say('bad', filtered ? `The water in ${e.name} is turning green. It needs a marine specialist.` : `The water in ${e.name} is going bad. Build a water filter within 12 tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
+    c.say('bad', filtered ? `The water in ${e.name} is turning green. ${helpSays(c, 'filter', e.id) || 'It needs a marine specialist.'}` : `The water in ${e.name} is going bad. Build a water filter within ${FILTER_REACH} tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
   }
 }
+/** How far a water filter reaches, in tiles, for the sentences that send the player to build one. */
+export const FILTER_REACH = BUILDINGS.filtration_plant.radius ?? 12;
+/** Is this tank within reach of a water filter that is running? */
+export const hasFilter = (s: Sim, e: Exhibit) => s.state.buildings.some(b => BUILDINGS[b.def].role === 'filter' && b.open && inRange(s.state.world, b, e));
 /** Does a plant reach a tank? Measured from the middle of the plant to the nearest tile of water. */
 export function inRange(w: World, b: { def: keyof typeof BUILDINGS; x: number; y: number; rot: 0 | 1 | 2 | 3 }, e: Pick<Exhibit, 'tiles'>): boolean {
   const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), x = b.x + fw / 2, y = b.y + fd / 2, r = BUILDINGS[b.def].radius ?? 12;
@@ -390,7 +395,7 @@ function warnWorn(c: SimCore, edge: number, def: BarrierDef): void {
 /** Clear away barriers that have given way. The caller refreshes exhibits afterwards. */
 export function collapse(c: SimCore, edges: number[]): Touched {
   const w = c.state.world, touched = nothingTouched(), told = new Set<number>(), down: Fallen[] = [];
-  const helped = c.state.staff.some(p => p.role === 'groundskeeper'), next = (cost: number) => (!helped ? 'Put it back, or hire a maintenance worker to do it' : !c.state.freeBuild && cost > c.state.money ? `Putting it back costs ${dollars(cost)}, and you do not have that much` : 'A maintenance worker is on the way to fix it');
+  const helped = c.state.staff.some(p => p.role === 'groundskeeper'), next = (cost: number) => (!helped ? 'Put it back, or hire a maintenance worker to do it' : !c.state.freeBuild && cost > c.state.money ? `Putting it back costs ${dollars(cost)}, and you do not have that much` : 'A maintenance worker will come to fix it');
   for (const e of edges) {
     if (w.barrier[e]) down.push({ edge: e, barrier: w.barrier[e], tick: c.state.tick });
     const def = barrierAt(w, e), id = edgeTiles(w, e).map(t => (t < 0 ? 0 : c.d.exhibitAt[t])).find(Boolean) ?? 0;

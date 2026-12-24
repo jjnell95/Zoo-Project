@@ -6,6 +6,8 @@ import { growsOn, tankPlant } from '../core/roots.ts';
 import { buildStamp, grown, perSim } from './animal-memory.ts';
 import { season } from './economy.ts';
 import { spoken, withA } from './animal-names.ts';
+import { FILTER_REACH, hasFilter } from './exhibits.ts';
+import { helpFor, helpSays } from './staff-jobs.ts';
 
 /* ------------------------------------------------------------------ what is in an exhibit */
 export interface Facts {
@@ -158,7 +160,7 @@ const HEAT = { arid: 1, tropical: 0.85, continental: 0.75, temperate: 0.6, coast
 /** Who shares the exhibit: heads per species, young counted by how much room they take. */
 interface Company { species: SpeciesId; adults: number; young: number }
 interface Case { s: Sim; ex: Exhibit; f: Facts; sp: SpeciesDef; own: Company; others: Company[] }
-type Judged = { score: number; advice: string } | null; // null = the part does not apply to this species
+type Judged = { score: number; advice: string | (() => string) } | null; // null = the part does not apply to this species. Advice that has to look things up is only worked out when somebody wants it
 
 function company(s: Sim, ex: Exhibit): Map<SpeciesId, Company> {
   const by = new Map<SpeciesId, Company>();
@@ -293,7 +295,13 @@ function water(c: Case): Judged {
     if (!ex.tank) return { score: 0, advice: `${They(c)} need${s} a tank. Put aquarium glass all the way around.` };
     const match = !sp.salinity || ex.salinity === sp.salinity, score = ex.waterQuality * (match ? 1 : 0.35);
     if (!match) return { score, advice: `${They(c)} need${s} ${sp.salinity} water. Change the water in this tank.` };
-    return { score, advice: 'The water is getting cloudy. Build a water filter within 12 tiles and hire a marine specialist.' };
+    // Say what is missing, not everything a tank could ever want: a filter first, and then whoever looks after the water.
+    return { score, advice: () => {
+      const staff = helpFor(c.s, 'filter', ex.id), cloudy = 'The water is getting cloudy.';
+      if (!hasFilter(c.s, ex)) return `${cloudy} Build a water filter within ${FILTER_REACH} tiles${staff.state === 'none' ? ' and hire a marine specialist' : ''}.`;
+      const say = helpSays(c.s, 'filter', ex.id, 'them', staff);
+      return say ? `${cloudy} ${say}` : '';
+    } };
   }
   if (sp.water === 'drink') {
     if (fresh > 0 || ex.tank) return { score: 100, advice: '' };
@@ -303,7 +311,9 @@ function water(c: Case): Judged {
   const share = Math.max(0.12, (sp.terrain.fresh ?? 0) + (sp.terrain.salt ?? 0)), want = Math.max(3, Math.round(share * f.tiles));
   const amount = clamp((right + (sp.salinity ? 0.6 : 1) * other) / want / NEARLY, 0, 1), clean = right + other ? 0.5 + ex.waterQuality / 200 : 1;
   const score = 100 * amount * clean, n = Math.max(1, want - right);
-  if (amount >= 0.8) return { score, advice: 'The pool is dirty. A zookeeper can clean it.' };
+  // Dirty water is only to blame when it costs more than the water that is missing.
+  const more = `${They(c)} would like ${some(n)}${right ? ' more' : ''} tile${n === 1 ? '' : 's'} of ${kind} water to swim in.`;
+  if (clean < 1 && 1 - clean >= 1 - amount) return { score, advice: () => { const say = helpSays(c.s, 'clean', ex.id); return say ? `The pool is dirty. ${say}` : amount < 1 ? more : 'The pool is still a little dirty. It clears up now that the exhibit is clean.'; } };
   return { score, advice: `${They(c)} would like ${some(n)}${right ? ' more' : ''} tile${n === 1 ? '' : 's'} of ${kind} water to swim in.` };
 }
 
@@ -393,7 +403,7 @@ function judge(c: Case, fine = FINE): Suitability {
     const r = p.judge(c);
     if (!r) continue;
     const score = clamp(r.score, 0, 100);
-    parts.push({ key: p.key, label: p.label, score, weight: p.weight, advice: score < fine ? r.advice : '' });
+    parts.push({ key: p.key, label: p.label, score, weight: p.weight, advice: score < fine ? (typeof r.advice === 'string' ? r.advice : r.advice()) : '' });
     sum += score * p.weight; total += p.weight;
     if (p.key === 'terrain' || p.key === 'foliage') { habitat += score * p.weight; home += p.weight; }
     if (p.key === 'company' && score <= 0) hunted = true;
