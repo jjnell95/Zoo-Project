@@ -372,7 +372,7 @@ export class Plants {
     this.photographing = !!sight;
     for (const s of full ? this.list : this.tall) {
       let goal = cutaway ? 0.22 : 1;
-      for (const t of targets) { const dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
+      for (let i = 0; i < targets.length; i++) { const t = targets[i], dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
       if (sight?.inTree && BOUGHS[s.p.def] && Math.hypot(s.x-sight.x,s.z-sight.z)<.82) goal = 1;
       else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;
