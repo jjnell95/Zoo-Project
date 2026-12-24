@@ -1,7 +1,7 @@
 // Forest birds share the macaw's articulated wrist, opposable toes and
 // landing posture. The outer flight feathers extend further in raptors.
 import { BIRD } from './animals-birds.ts';
-import { branchBird, flightPose, macawTail, type Plumage } from './animals-flight.ts';
+import { branchBird, flightPose, macawTail, openWings, type Plumage } from './animals-flight.ts';
 import { bands, shade, stripe, blot, type RigBuilder, type Shape, type V3 } from './animals-rig.ts';
 import type { Cue, Joints, RigSpec } from './animals-motion.ts';
 import type { FOREST_BIRD_IDS } from '../content/ids.ts';
@@ -82,6 +82,7 @@ function flightBird(bird: Bird): RigSpec {
   return {
     size: bird.size,
     len: bird.length,
+    wingspan: openWings(bird.wing),
     young: bird.young ?? 0.44,
     female: bird.female ?? 0.98,
     sitter: bird.sitter,

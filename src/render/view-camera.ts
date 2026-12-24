@@ -53,6 +53,7 @@ export class Rig {
   private spin: { from: number; to: number; t: number } | null = null;
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
   private chase: Subject | null = null;
+  private bodySpan = 0;
   constructor(private w: number, private h: number, public datum: number) { this.yaw = this.yawOf(0); this.apply(); }
 
   resize(width: number, height: number): void { this.width = Math.max(1, width); this.height = Math.max(1, height); this.apply(); }
@@ -85,7 +86,7 @@ export class Rig {
 
   /** Start with a three-quarter view from the nearer side. On resize, fit
    * the animal to the new aspect ratio without undoing a manual turn. */
-  portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0) {
+  portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0, wingspan = 0) {
     if (!this.close) return;
     if (heading !== undefined) {
       const side = Math.sin(this.yaw - heading) < 0 ? -1 : 1;
@@ -93,10 +94,20 @@ export class Rig {
       this.yaw = heading + (tucked ? tucked * 1.57 : side * Math.PI / 3);
       this.pitch = tucked ? .58 : PORTRAIT_ELEVATION;
     }
-    this.span = this.goalSpan = portraitSpan(length,height,this.aspect,this.pitch);
+    this.bodySpan = portraitSpan(length,height,this.aspect,this.pitch);
+    this.frameWings(wingspan);
+    this.span = this.goalSpan;
     this.spin = this.glide = this.anchor = null;
     this.chase = at;
     this.axes(); this.centre(at); this.apply();
+  }
+
+  /** Give an open wing room on both tall and wide screens. Ease back to
+   * the original composition on landing unless the player zoomed by hand. */
+  frameWings(wingspan: number) {
+    if (!this.close || !this.bodySpan) return;
+    this.goalSpan = Math.min(PORTRAIT_MAX, Math.max(this.bodySpan, wingspan * Math.max(1.2, 1.05 * this.aspect)));
+    if (this.still) this.span = this.goalSpan;
   }
 
   /** Drag the scenery around the animal, with a lower limit so the camera
@@ -116,6 +127,7 @@ export class Rig {
   }
   zoomBy(factor: number, nx?: number, ny?: number): void {
     if (!(factor > 0)) return;
+    this.bodySpan = 0;
     this.goalSpan = clamp(this.goalSpan / factor, this.close ? PORTRAIT_MIN : MIN_SPAN, this.close ? PORTRAIT_MAX : MAX_SPAN);
     if (this.chase || nx === undefined || ny === undefined) this.anchor = null;
     else { const p = this.plane(nx, ny); this.anchor = { nx, ny, x: p.x, y: p.y }; this.glide = null; }

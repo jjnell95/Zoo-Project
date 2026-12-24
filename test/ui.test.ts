@@ -202,7 +202,7 @@ test('offers read as ordinary messages, and the exhibit in a sentence can be fou
 /** Whatever a player can read must sound like a zoo, today, and never like a farm or 1962. */
 test('no word of the old game is left in the interface', () => {
   const words = [...allItems().flatMap(i => [i.name, i.cost, i.blurb, ...i.facts]).filter(t => !allItems().some(i => i.species && i.blurb === t)), ...PANELS.flatMap(p => [p.title, ...p.tabs.flatMap(t => [t.name, t.hint])]), ...Object.values(OVERLAY).flatMap(o => [o.name, o.blurb]), ...Object.values(ROLE).flatMap(r => [r.name, r.blurb, r.does]), ...Object.values(LEDGER)];
-  for (const t of words) assert.ok(!/\byards?\b|\bvisitors?\b|\bcomposure\b|\bposting|\bmenagerie\b|\baquarist|\bgroundskeeper|\bbarn\b|\b19\d\d\b|\u2014/i.test(t), t);
+  for (const t of words) assert.ok(!/\byards?\b|\bvisitors?\b|\bcomposure\b|\bposting|\bmenagerie\b|\baquarist|\bgroundskeeper|\bbarn\b(?! owls?\b)|\b19\d\d\b|\u2014/i.test(t), t);
 });
 test('a zoo written down as the page closes is there when it opens again', async () => {
   const kept = new Map<string, string>(); (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };

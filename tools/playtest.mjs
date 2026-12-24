@@ -229,65 +229,72 @@ async function checkBirds(page, click) {
     await page.reload();
     await page.waitForSelector('html[data-ready]');
   };
-  const flightTab = page.locator('.guide-tabs').getByText('Flight', {exact:true});
-  const bird = () => page.evaluate(() => window.menagerie.sim.state.animals.find(a => a.species === 'hyacinth' && a.act === 'fly'));
-  await page.setViewportSize({width:1280, height:800});
+  const flightTab = page.locator('.guide-tabs').getByText('Flight', { exact: true });
+  const bird = () =>
+    page.evaluate(() => window.menagerie.sim.state.animals.find((a) => a.species === 'hyacinth' && a.act === 'fly'));
+  await page.setViewportSize({ width: 1280, height: 800 });
   await restart();
   await click('Load game');
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   await click('Adopt');
   const filter = page.getByLabel('Filter catalog');
-  await filter.selectOption({label:'Flying birds (13)'});
+  await filter.selectOption({ label: 'Flying birds (13)' });
   await page.locator('[data-coach="item-a:barn_owl"]').waitFor();
   await page.keyboard.press('Escape');
   await page.evaluate(() => {
-    const game=window.menagerie;
-    for(let n=0;n<6;n++) game.sim.step();
-    game.view.frame(.05,1,true);
+    const game = window.menagerie;
+    for (let n = 0; n < 6; n++) game.sim.step();
+    game.view.frame(0.05, 1, true);
   });
   const before = await bird();
   assert.ok(before?.flight && before.z > 0);
   await page.keyboard.press('Shift+m');
   await flightTab.click();
-  assert.equal(await page.locator('.guide-row').count(),29);
-  await page.setViewportSize({width:390,height:844});
-  assert.equal(await flightTab.getAttribute('aria-pressed'),'true');
-  const target=page.locator('.guide-row').filter({hasText:'Hyacinth macaw'}).filter({hasText:'Flying'});
+  assert.equal(await page.locator('.guide-row').count(), 29);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await flightTab.getAttribute('aria-pressed'), 'true');
+  const target = page.locator('.guide-row').filter({ hasText: 'Hyacinth macaw' }).filter({ hasText: 'Flying' });
   await target.locator('.guide-camera').click();
-  await page.locator('.wild-label').getByText(/Hyacinth macaw.*Flying/).waitFor();
-  await page.getByRole('button',{name:'Name animal',exact:true}).filter({visible:true}).first().click();
+  await page
+    .locator('.wild-label')
+    .getByText(/Hyacinth macaw.*Flying/)
+    .waitFor();
+  await page.getByRole('button', { name: 'Name animal', exact: true }).filter({ visible: true }).first().click();
   await page.locator('.name-row input').fill('Indigo');
   await click('Save name');
   await click('Back to zoo');
-  await page.setViewportSize({width:1280,height:800});
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.keyboard.press('Control+s');
   await page.locator('.slot-none').first().click();
   await page.getByText(/Saved in slot [1-6]\./).waitFor();
   await restart();
   await click('Load game');
-  await page.locator('.slots .slot-row .slot').filter({hasText:'Canopy Bird Park'}).last().click();
+  await page.locator('.slots .slot-row .slot').filter({ hasText: 'Canopy Bird Park' }).last().click();
   await page.waitForSelector('.bar');
   const restored = await bird();
-  assert.equal(restored.name,'Indigo');
-  assert.equal(restored.id,before.id);
-  assert.deepEqual(restored.flight,before.flight);
-  assert.equal(restored.z,before.z);
+  assert.equal(restored.name, 'Indigo');
+  assert.equal(restored.id, before.id);
+  assert.deepEqual(restored.flight, before.flight);
+  assert.equal(restored.z, before.z);
   await page.evaluate(() => {
-    const game=window.menagerie;
-    for(let n=0;n<32;n++) game.sim.step();
-    game.view.frame(.05,1,true);
+    const game = window.menagerie;
+    for (let n = 0; n < 32; n++) game.sim.step();
+    game.view.frame(0.05, 1, true);
   });
   await page.keyboard.press('Shift+m');
-  await page.locator('.guide-tabs').getByText('Named',{exact:true}).click();
-  await page.locator('.guide-row').filter({hasText:'Indigo'}).locator('.guide-camera').click();
-  await page.locator('.wild-label').getByText(/Hyacinth macaw.*Perched/).waitFor();
-  assert.equal(await page.locator('.wild-label b').textContent(),'Indigo');
+  await page.locator('.guide-tabs').getByText('Named', { exact: true }).click();
+  await page.locator('.guide-row').filter({ hasText: 'Indigo' }).locator('.guide-camera').click();
+  await page
+    .locator('.wild-label')
+    .getByText(/Hyacinth macaw.*Perched/)
+    .waitFor();
+  assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.equal(await page.locator('.tour-choice').count(),3);
+  assert.equal(await page.locator('.tour-choice').count(), 3);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
-  assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName),'Canopy Bird Park');
+  assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
   console.log('Bird adoption filter, phone flight guide, in-flight naming, saved landing and new tour passed.');
 }

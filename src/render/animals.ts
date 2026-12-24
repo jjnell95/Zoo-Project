@@ -292,6 +292,10 @@ export class AnimalRenderer {
       const elapsed = Math.max(0, sim.state.tick - a.flight.start - 1 + alpha);
       c.crossing = Math.min(1, elapsed / Math.max(1, a.actUntil - a.flight.start));
       c.flightTime = elapsed / TICKS_PER_SEC;
+    } else if (c.flightTime !== undefined && c.p.flight > .001 && !carried) {
+      // Fold the wings from the final stroke. Switching to the idle clock
+      // while they are still open would jump to a different beat on touchdown.
+      c.crossing = 1;
     } else c.crossing = c.flightTime = undefined;
     const S = r.plan.swimmer, snap = c.dt === Infinity;
     if (!held && !carried) {
@@ -338,8 +342,10 @@ export class AnimalRenderer {
     const pose = a.act === 'sleep' ? r.plan.sleep[Math.floor(hash2(a.id,a.actUntil,7)*r.plan.sleep.length)] : null;
     const rise = r.plan.swimmer ? 0 : b.max.y*s*(pose && pose !== 'stand' ? .31 : .51);
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
-    const heading = this.actors.get(a.id)?.heading ?? a.heading;
-    return { dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
+    const actor = this.actors.get(a.id), heading = actor?.heading ?? a.heading;
+    const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
+    const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
+    return { wingspan, dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
       length: (b.max.x-b.min.x)*s, height: (b.max.y-b.min.y)*s };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null; const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }

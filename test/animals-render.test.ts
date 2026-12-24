@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
+import { Rig as CameraRig } from '../src/render/view-camera.ts';
 import { CANOPY_BIRDS } from '../src/core/canopy.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
@@ -65,29 +66,81 @@ test('no act breaks a joint, and feet stay on the ground', () => {
   }
 });
 test('All canopy birds put their feet on the branch and drive the primaries with their wrists', () => {
- for (const species of CANOPY_BIRDS) {
-  const r = rigOf(species, true, false);
-  const frame = (act: AnimalAct, t: number) => {
-    const c = cue(act, { t, crossing: .5 });
-    settle(r, c);
-    const j = animate(r, c);
-    assert.ok(j.m.every(Number.isFinite));
-    return {
-      feet: lowest(r,/Foot/),
-      tip: lowest(r,/hand/),
-      tail: lowest(r,/tail/),
-      reach: j.m[j.at('handR') * 12 + 11] - j.m[j.at('handL') * 12 + 11],
+  for (const species of CANOPY_BIRDS) {
+    const r = rigOf(species, true, false);
+    const frame = (act: AnimalAct, t: number) => {
+      const c = cue(act, { t, crossing: 0.5 });
+      settle(r, c);
+      const j = animate(r, c);
+      assert.ok(j.m.every(Number.isFinite));
+      return {
+        feet: lowest(r, /Foot/),
+        tip: lowest(r, /hand/),
+        tail: lowest(r, /tail/),
+        reach: j.m[j.at('handR') * 12 + 11] - j.m[j.at('handL') * 12 + 11],
+      };
     };
-  };
-  const rest = frame('perch', 0);
-  assert.ok(Math.abs(rest.feet) < .016, species + ' feet on wood');
-  if (species === 'macaw' || species === 'hyacinth') assert.ok(rest.tail < -.12, species + ' tail hangs beneath branch');
-  assert.ok(r.geo[r.head].userData.eyelids?.length, species + ' eyelids');
-  const sky = Array.from({ length: 24 }, (_, i) => frame('fly', i / 48));
-  assert.ok(sky.every(a => a.feet > rest.feet + .03), 'feet tucked');
-  assert.ok(Math.max(...sky.map(a => a.reach)) > rest.reach + .08, 'wrists extend');
-  assert.ok(Math.max(...sky.map(a => a.tip)) - Math.min(...sky.map(a => a.tip)) > .27, species + ' wing beats');
- }
+    const rest = frame('perch', 0);
+    assert.ok(Math.abs(rest.feet) < 0.016, species + ' feet on wood');
+    if (species === 'macaw' || species === 'hyacinth') assert.ok(rest.tail < -0.12, species + ' tail hangs beneath branch');
+    assert.ok(r.geo[r.head].userData.eyelids?.length, species + ' eyelids');
+    const sky = Array.from({ length: 24 }, (_, i) => frame('fly', i / 48));
+    assert.ok(
+      sky.every((a) => a.feet > rest.feet + 0.03),
+      'feet tucked',
+    );
+    assert.ok(Math.max(...sky.map((a) => a.reach)) > rest.reach + 0.08, 'wrists extend');
+    assert.ok(Math.max(...sky.map((a) => a.tip)) - Math.min(...sky.map((a) => a.tip)) > 0.27, species + ' wing beats');
+  }
+});
+
+test('The tips of the primaries fit a close-up in both orientations across a full wing beat', () => {
+  for (const species of CANOPY_BIRDS) {
+    const a = animal(1, species, 12, 20, {
+      act: 'fly',
+      actUntil: 18,
+      flight: { x: 9, y: 20, z: 0, start: 0, tree: 0 },
+      z: 1,
+      pz: 1,
+      sex: 'f',
+    });
+    const sim = zoo([a]),
+      r = renderer(),
+      f = r.framing(sim, a);
+    assert.ok(f.wingspan > f.length, species);
+    const cameras = [
+      [390, 844],
+      [1280, 720],
+    ].map(([width, height]) => {
+      const view = new CameraRig(SIZE, SIZE, 0);
+      view.resize(width, height);
+      view.close = true;
+      view.portrait({ x: a.x + f.dx, y: a.y + f.dz, up: a.z + f.rise }, f.length, f.height, 0, 0, f.wingspan);
+      return new THREE.Matrix4().multiplyMatrices(view.camera.projectionMatrix, view.camera.matrixWorldInverse);
+    });
+    const point = new THREE.Vector3(),
+      part = new THREE.Matrix4(),
+      screen = new THREE.Matrix4();
+    let edge = 0;
+    for (let i = 0; i < 24; i++) {
+      sim.state.tick = 1 + Math.floor(i / 4);
+      r.sync(sim, (i % 4) / 4, i / 40, 1 / 40, 400);
+      for (const mesh of r.scene.children) {
+        if (!(mesh instanceof THREE.InstancedMesh) || !mesh.count) continue;
+        mesh.getMatrixAt(0, part);
+        const p = mesh.geometry.attributes.position;
+        for (const camera of cameras) {
+          screen.multiplyMatrices(camera, part);
+          for (let j = 0; j < p.count; j++) {
+            point.fromBufferAttribute(p, j).applyMatrix4(screen);
+            edge = Math.max(edge, Math.abs(point.x), Math.abs(point.y));
+          }
+        }
+      }
+    }
+    r.dispose();
+    assert.ok(edge > 0.3 && edge < 1, species + ' reaches ' + edge);
+  }
 });
 
 test('a planted foot does not slide', () => {

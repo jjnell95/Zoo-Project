@@ -1749,7 +1749,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     id: 'barn_owl', name: 'Western barn owl', plural: 'Western barn owls', latin: 'Tyto alba', group: 'land', biome: 'temperate', range: 'Open country and woodland edges of Europe and Africa', status: 'LC', diet: 'carnivore',
     fact: 'Its heart-shaped face guides sounds toward the ears. This owl can locate a mouse in complete darkness.',
     designNote: 'Set a nest away from the path and use broadleaf trees to shade the resting places.',
-    cost: 510, release: 15, popularity: 73, babyAppeal: 2.08, lifespan: 12, maturity: 1, gestation: 2, litter: [1, 5], breed: 0.088,
+    cost: 510, release: 15, popularity: 59, babyAppeal: 2.08, lifespan: 12, maturity: 1, gestation: 2, litter: [1, 5], breed: 0.088,
     size: 0.156, space: 19, spaceEach: 4, groupMin: 1, groupMax: 6, terrain: { lawn: 0.37, woodland: 0.32, prairie: 0.26, fresh: 0.05 }, foliage: 0.23, rocks: 0.18, relief: 1,
     shelter: ['nest', 'den'], coldHardy: true, heatHardy: true, water: 'drink', flight: 3.9, force: 7, jump: 3.1, climbs: false, danger: 0,
     prey: [], mixes: [], foodCost: 11, speed: 0.49,

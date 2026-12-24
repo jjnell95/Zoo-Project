@@ -8,6 +8,10 @@ const ink = '#201E24';
 const shoulder: V3 = [0.057, 0.302, 0.083];
 const wrist: V3 = [0.07, 0.185, 0.133];
 
+// Shoulder, outstretched arm and the long primary beyond each wrist.
+// Let the camera allow for a whole wing beat, even in a glide.
+export const openWings = (hand = 1) => 2 * (0.21 + 0.45 * hand);
+
 export interface Plumage {
   mantle: string;
   breast: string;
@@ -326,6 +330,7 @@ const scarlet: Plumage = {
 const macaw: RigSpec = {
   size: 0.25,
   len: 0.881,
+  wingspan: openWings(),
   young: 0.43,
   female: 0.972,
   plan: {

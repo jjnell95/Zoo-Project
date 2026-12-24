@@ -70,23 +70,27 @@ if (uWear > 0.0 && house < 0.5) {
 totalEmissiveRadiance += diffuseColor.rgb * clamp(vGlow, 0.0, 1.0) * 0.6 * vInst.r;
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
-const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; uniform vec4 uPerch;';
+const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; varying float vObscures; uniform vec4 uPerch;';
 const UP = /* glsl */`
   // Keep the grain in the wood as the wind moves a branch.
   vLocal = position;
+  vObscures = 0.;
 
 #ifdef USE_INSTANCING
   vUp = mat3(instanceMatrix) * normal;
   // Clear whole bunches and whole hanging roots in a portrait, keeping
   // the branch under the bird's feet. No circular cuts across the wood.
   if (uPerch.w > 0.) {
-    bool leaves = aLeaf.z != 0.;
+    bool leaves = dot(aLeaf.xy,aLeaf.xy) > 0.;
     vec3 center = leaves ? position : aSpine;
     if (leaves || dot(center,center)>0.) {
       vec3 world = (modelMatrix * instanceMatrix * vec4(center,1.)).xyz;
       vec3 local = mat3(viewMatrix) * (world - uPerch.xyz - vec3(0.,.4*uPerch.w,0.));
       vec2 outline = local.xy * (leaves ? vec2(.74,.77) : vec2(.9,.47));
-      if (local.z > -.17 && dot(outline,outline) < uPerch.w*uPerch.w) transformed=vec3(0.);
+      // A frond has several joints. Collapsing just one to the trunk
+      // would stretch the attached faces into ribbons across the bird.
+      float front = dot(world.xz - uPerch.xz, vec2(viewMatrix[0][2],viewMatrix[2][2]));
+      if (front > -.105 && local.z > -.08 && dot(outline,outline) < uPerch.w*uPerch.w) vObscures = 1.;
     }
   }
 #else
@@ -95,7 +99,8 @@ const UP = /* glsl */`
 `;
 const PLANT = /* glsl */`
 vec4 sampleLeaf = leafAt();
-if (sampleLeaf.a < .3) discard;
+// Keep the base of the trunk attached to the landing branch.
+if (sampleLeaf.a < .3 || (vObscures > .0001 && vWorld.y > uPerch.y - .08)) discard;
 diffuseColor *= sampleLeaf;
 ${DISSOLVE}
 diffuseColor.rgb *= vInst.rgb;

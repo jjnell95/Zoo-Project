@@ -132,7 +132,7 @@ export class Marks {
   private solidOf(geos: (THREE.BufferGeometry | null | undefined)[], ok: boolean): THREE.Group { const g = new THREE.Group(); for (const x of geos) if (x) { const m = new THREE.Mesh(own(x), ok ? this.good : this.bad); m.renderOrder = ORDER.ghost; g.add(m); } return g; }
   /** Models are rebuilt only when the kind of ghost changes, then moved. */
   private stand(sim: Sim, g: Ghost): void {
-    const root = this.ghostRoot, w = sim.state.world, fresh = (key: string, make: () => THREE.Object3D[]) => { if (key === this.ghostKey) return; this.ghostKey = key; this.ghostNote = ''; this.clearGhost(); root.add(...make()); };
+    const root = this.ghostRoot, w = sim.state.world, fresh = (key: string, make: () => THREE.Object3D[]) => { if (key === this.ghostKey) return; this.ghostKey = key; this.ghostNote = ''; this.clearGhost(); for (const part of make()) root.add(part); };
     if (g.kind === 'habitat' && g.ok) {
       // A furnished preview. Reuse the same meshes when the player moves the plan.
       const { structures, plants } = g;
