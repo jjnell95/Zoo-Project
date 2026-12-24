@@ -208,6 +208,7 @@ type Parts = GameState['ratingParts'];
 const mover = (now: Parts, was: Parts, way: number) => PARTS.reduce((a, b) => ((now[b] - was[b]) * RATING_WEIGHTS[b] * way > (now[a] - was[a]) * RATING_WEIGHTS[a] * way ? b : a));
 
 /** Why attendance moved the way it did: whichever cause shifted most from one month to the next, or null when chance did more than any of them.
+ *  Only what demand() counts is ever named. The weather is not part of it, so it is never given as a reason.
  *  `ratio` is this month's guests over last month's. `month` is the one that has just ended. */
 function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month: number): string | null {
   const up = ratio > 1, way = up ? 1 : -1, shift = (k: typeof KINDS[number]) => Math.log(Math.max(0.01, now[k]) / Math.max(0.01, was[k])) * way;
@@ -216,7 +217,7 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
   if (top === 'open') return up ? 'The gate was open for longer.' : 'The gate was closed for part of the month.';
   if (top === 'show') return up ? 'There is more to see at your zoo.' : 'There is less to see at your zoo.';
   if (top === 'season') return up ? `${SEASON[when]} is a good time to visit the zoo.` : `Fewer people go out in ${SEASON[when].toLowerCase()}.`;
-  if (top === 'price' && up && s.state.admission > fairPrice(s) * 1.15) return null;      // still too much, and a few more paid it
+  if (top === 'price' && up && s.state.admission > fairPrice(s) * 1.15) return 'Fewer guests minded the ticket price, but it is still high.';      // still too much, and a few more paid it
   if (top === 'price') return up ? 'Guests like the ticket price.' : `Guests think the ticket price is too high. About ${dollars(fairPrice(s))} would be fair.`;
   if (top === 'marketing') return up ? 'The advertising is working.' : 'You are advertising less.';
   if (top === 'press') return up ? 'People are talking about your zoo.' : 'People are not talking about your zoo as much.';
@@ -224,6 +225,8 @@ function attendanceCause(s: Sim, now: Demand, was: Demand, ratio: number, month:
   const parts = booksOf(s.state).parts, about = parts ? ABOUT[mover(s.state.ratingParts, parts, up ? 1 : -1)] : 'your zoo';
   return up ? `Word is spreading about ${about}.` : `People have heard bad things about ${about}.`;
 }
+/** What to say when chance outweighed everything demand() counts. It is true whatever happened, and it blames nothing. */
+export const byChance = (more: boolean) => (more ? 'Some months are just busier.' : 'Some months are just quieter.');
 /** One line on the month: whatever changed most, and why. */
 function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand): { tone: 'good' | 'bad' | 'info'; text: string } {
   const k = booksOf(s.state), net = m.income - m.expense, people = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'guest' : 'guests'}`;
@@ -241,7 +244,7 @@ function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand
   if (dg && k.demand) {
     // A good or bad week is only worth a line when nothing else happened.
     const share = Math.abs(dg) / Math.max(60, last.guests), cause = attendanceCause(s, pull, k.demand, Math.max(1, m.guests) / Math.max(1, last.guests), (s.state.startMonth + m.month) % 12);
-    news.push({ size: cause ? share : share / 3, tone: dg > 0 ? 'good' : 'bad', text: `${people(m.guests)} came, ${Math.abs(dg).toLocaleString('en-US')} ${dg > 0 ? 'more' : 'fewer'} than last month. ${cause ?? (dg > 0 ? 'The weather was lovely.' : 'The weather was not very good.')}` });
+    news.push({ size: cause ? share : share / 3, tone: dg > 0 ? 'good' : 'bad', text: `${people(m.guests)} came, ${Math.abs(dg).toLocaleString('en-US')} ${dg > 0 ? 'more' : 'fewer'} than last month. ${cause ?? byChance(dg > 0)}` });
   }
   const dr = m.rating - last.rating;
   if (k.parts && Math.abs(dr) >= 1) {
