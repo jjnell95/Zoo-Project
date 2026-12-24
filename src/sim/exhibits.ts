@@ -13,6 +13,7 @@ import { autoName, PLAIN, residentName } from './exhibit-names.ts';
 import { grown } from './animal-memory.ts';
 import { lookOf } from './economy.ts';
 import { helpSays } from './staff-jobs.ts';
+import { connected, viewSpots } from './paths.ts';
 
 declare module '../core/types.ts' { interface Exhibit { foul?: boolean } }   // the player has been told about this water, and it has not cleared since
 export const MIN_TILES = 4, MAX_TILES = 900;
@@ -363,6 +364,11 @@ function tankWater(c: SimCore, e: Exhibit, filtered: boolean, bodies: number, sp
     e.foul = true;
     c.say('bad', filtered ? `The water in ${e.name} is turning green. ${helpSays(c, 'filter', e.id) || 'It needs a marine specialist.'}` : `The water in ${e.name} is going bad. Build a water filter within ${FILTER_REACH} tiles.`, centre(c.state.world, e.tiles[e.tiles.length >> 1]), { type: 'exhibit', id: e.id });
   }
+}
+/** Can guests see in? 'none': there is no path beside it. 'cut': there is one, and nobody can walk to it from the front gate. */
+export function viewing(s: Sim, exhibit: number): 'none' | 'cut' | 'ok' {
+  const spots = viewSpots(s, exhibit);
+  return !spots.length ? 'none' : spots.some(t => connected(s, t)) ? 'ok' : 'cut';
 }
 /** How far a water filter reaches, in tiles, for the sentences that send the player to build one. */
 export const FILTER_REACH = BUILDINGS.filtration_plant.radius ?? 12;

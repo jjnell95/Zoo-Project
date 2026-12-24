@@ -19,6 +19,7 @@ import { passport } from './passport.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 import { ACT_ON } from '../sim/guest-memory.ts';
 import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
+import { viewing } from '../sim/exhibits.ts';
 
 function since(now: number, tick?: number) {
   if (tick == null) return 'No record yet';
@@ -129,8 +130,8 @@ export class Inspector {
       section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : this.vacant(b2, id))), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
     let seenAt = '', seen: 'none' | 'cut' | 'ok' = 'ok';
-    const viewing = () => { const d = sim.d.versions, k = `${d.paths} ${d.barriers} ${d.buildings} ${d.exhibits}`; if (k !== seenAt) { seenAt = k; const spots = api.viewSpots(sim, id); seen = !spots.length ? 'none' : spots.some(t => api.connected(sim, t)) ? 'ok' : 'cut'; } return seen; };
-    const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => viewing() === 'cut' ? 'The path next to this exhibit does not reach the front gate. Join it to the main path.' : 'Guests have nowhere to stand. Build a path right next to the fence.'), () => viewing() !== 'ok'),
+    const viewed = () => { const d = sim.d.versions, k = `${d.paths} ${d.barriers} ${d.buildings} ${d.exhibits}`; if (k !== seenAt) { seenAt = k; seen = viewing(sim, id); } return seen; };
+    const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => viewed() === 'cut' ? 'The path next to this exhibit does not reach the front gate. Join it to the main path.' : 'Guests have nowhere to stand. Build a path right next to the fence.'), () => viewed() !== 'ok'),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
     const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check the staff who should stay with this exhibit. Everyone else goes where they are needed.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),

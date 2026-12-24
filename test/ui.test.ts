@@ -16,6 +16,7 @@ import { exhibitNamed, isHeld, outcomeOf, pending, sender } from '../src/ui/offe
 import { api } from '../src/ui/simapi.ts';
 import { openStore } from '../src/saves.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
+import { viewing } from '../src/sim/exhibits.ts';
 import type { Letter, ScenarioDef } from '../src/core/types.ts';
 import { LETTERS, LETTER_KINDS } from '../src/content/letters.ts';
 import { BARRIER_IDS, BUILDING_IDS, PATH_IDS, PROP_IDS, RESEARCH, SCENARIOS, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
@@ -177,6 +178,12 @@ test('a cure never hands back the thing that failed, and staff are hired or assi
   sim.apply({ type: 'assign', staff: vet.id, exhibits: [other.id] }); assert.deepEqual([tip('health').cat, tip('health').assign], [undefined, true]);
   const k = hire('keeper'); assert.deepEqual(carers(sim, ex), { named: [], roaming: [k], hired: 1 }); sim.apply({ type: 'assign', staff: k.id, exhibits: [other.id] }); assert.deepEqual(carers(sim, ex), { named: [], roaming: [], hired: 1 }); assert.deepEqual(carers(sim, other).named, [k]);
   lion.hunger = 10; ex.food = 0; assert.deepEqual([tip('food').cat, tip('food').assign], [undefined, true]); sim.apply({ type: 'fire', id: k.id }); assert.deepEqual([tip('food').cat, tip('food').item], ['staff', 'h:keeper']);
+});
+test('a path beside an exhibit counts for guests only when it reaches the front gate', () => {
+  const sim = createSim({ scenario: BARE, zooName: 'T', allResearch: true, money: 1e5 }), { x, y } = sim.state.entrance, w = sim.state.world; sim.apply({ type: 'barrier', edges: perimeter(w, { x: x + 9, y: y - 9, w: 5, h: 5 }), barrier: 'chain_link' });
+  const ex = sim.state.exhibits[0], lay = (...at: [number, number][]) => assert.ok(sim.apply({ type: 'path', tiles: at.map(([i, j]) => idx(w, i, j)), path: 'gravel' }).ok); assert.equal(viewing(sim, ex.id), 'none');
+  lay([x + 8, y - 8], [x + 8, y - 7]); assert.ok(api.viewSpots(sim, ex.id).length > 0, 'a stub beside the fence is somewhere to stand'); assert.equal(viewing(sim, ex.id), 'cut', 'and nobody can walk to it');
+  lay([x + 2, y - 7], [x + 3, y - 7], [x + 4, y - 7], [x + 5, y - 7], [x + 6, y - 7], [x + 7, y - 7]); assert.equal(viewing(sim, ex.id), 'ok'); assert.equal(viewing(sim, 9999), 'none');
 });
 test('a building knows whether anybody can reach its front', () => {
   const sim = createSim({ scenario: BARE, zooName: 'T' }), { x, y } = sim.state.entrance, put = (bx: number, by: number, rot: 0 | 1 | 2 | 3) => { const o = sim.apply({ type: 'building', def: 'restroom', x: bx, y: by, rot }); assert.ok(o.ok, o.reason); return sim.d.byId.building(o.created![0])!; };
