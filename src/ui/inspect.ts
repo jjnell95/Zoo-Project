@@ -29,8 +29,8 @@ function since(now: number, tick?: number) {
 const CARRY: Record<GuestGroup['carry'], string> = { none: 'Nothing', balloon: 'A balloon', food: 'A snack', souvenir: 'A souvenir' };
 
 const HUNGRY = 15;                                           // fed this little, food comes before every other complaint
-/** A picture for each tab that has a cure. */
-const CURE: Partial<Record<Category, Pic>> = { ground: { kind: 'terrain', id: 'savanna' }, plants: { kind: 'prop', id: 'acacia' }, rocks: { kind: 'prop', id: 'boulder' }, shelters: { kind: 'building', id: 'lean_to' }, toys: { kind: 'building', id: 'climbing_frame' }, barriers: { kind: 'barrier', id: 'chain_link' }, animals: { kind: 'species', id: 'lion' }, ocean: { kind: 'species', id: 'dolphin' } };
+/** A picture for each tab that has a cure. Fences get a plain sign and no picture: the one fence a picture could show may be the one that failed. */
+const CURE: Partial<Record<Category, Pic>> = { ground: { kind: 'terrain', id: 'savanna' }, plants: { kind: 'prop', id: 'acacia' }, rocks: { kind: 'prop', id: 'boulder' }, shelters: { kind: 'building', id: 'lean_to' }, toys: { kind: 'building', id: 'climbing_frame' }, animals: { kind: 'species', id: 'lion' }, ocean: { kind: 'species', id: 'dolphin' } };
 type TabDef = { id: string; name: Child; make: (b: Binds) => Child };
 
 export class Inspector {
@@ -66,7 +66,7 @@ export class Inspector {
   }
   private cure(c: Category, item?: string) {
     const { app } = this, it = item ? itemOf(item) : undefined, shown = it && !('icon' in it.pic) ? it.pic : CURE[c] ?? null;
-    return h('button', { class: 'cure', title: `Open ${tabName(c)}`, 'aria-label': `Open ${tabName(c)}`, onclick: () => { app.sfx('open'); app.dock(c, item, !item && c !== 'height'); } }, shown ? app.portrait(shown.kind, shown.id) : icon(c === 'height' ? 'raise' : 'paw'));
+    return h('button', { class: 'cure', title: `Open ${tabName(c)}`, 'aria-label': `Open ${tabName(c)}`, onclick: () => { app.sfx('open'); app.dock(c, item, !item && c !== 'height'); } }, shown ? app.portrait(shown.kind, shown.id) : icon(c === 'height' ? 'raise' : c === 'barriers' ? 'wall' : 'paw'));
   }
   private says(b: Binds, get: () => string) { return h('p', { class: 'says' }, h('b', null, 'Your zookeeper says: '), b.text(h('span'), get)); }
 
