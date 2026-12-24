@@ -12,16 +12,17 @@ const data = await build({
     export { NAME } from './src/core/brand.ts';
     export { logo } from './src/ui/logo.ts';
     export { columns, sheets } from './src/ui/art/index.ts';
-    export { SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS } from './src/content/index.ts';
+    export { parks } from './src/ui/parks.ts';
+    export { SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS, PROP_IDS, TERRAIN_IDS, soilType } from './src/content/index.ts';
     export { SANDBOX } from './src/content/index.ts';
     export { createSim, loadSim } from './src/sim/sim.ts';
     export { blankPlot } from './src/content/creative.ts';
     export { habitatFor } from './src/sim/habitats.ts';
     export { money } from './src/core/money.ts';
   ` },
-  bundle: true, format: 'esm', platform: 'node', loader: { '.webp': 'dataurl' }, write: false,
+  bundle: true, format: 'esm', platform: 'node', loader: { '.webp': 'dataurl', '.txt': 'text' }, write: false,
 });
-const { NAME, logo, columns, sheets, SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS, SANDBOX, blankPlot, createSim, loadSim, habitatFor, money } =
+const { NAME, logo, columns, sheets, parks, PROP_IDS, TERRAIN_IDS, soilType, SPECIES, BUILDINGS, PROPS, TERRAIN, DIGS, SANDBOX, blankPlot, createSim, loadSim, habitatFor, money } =
   await import('data:text/javascript;base64,' + Buffer.from(data.outputFiles[0].text).toString('base64'));
 const embed = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64');
 const font = file => embed('node_modules/' + file, 'font/woff2');
@@ -31,6 +32,18 @@ const marine = 5 + Math.ceil(count('land') / 7);
 const prehistoric = marine + Math.ceil(count('marine') / 7);
 const fossil = prehistoric + Math.ceil(count('prehistoric') / 6);
 const perPage = 18, parkMap = fossil + Math.ceil(DIGS.length / perPage);
+const wildlife = parkMap + parks.length, terrain = wildlife + 1;
+const scenery = terrain + Math.ceil(TERRAIN_IDS.length / 16);
+const facilities = scenery + Math.ceil(PROP_IDS.length / 20);
+const tours = parks.map(park => {
+  const sim = loadSim(inflateRawSync(Buffer.from(park.code.trim().slice(4), 'base64')).toString());
+  return { ...park, sim, residents: new Set(sim.state.animals.map(a => a.species)) };
+});
+const home = id => {
+  const park = tours.findIndex(p => p.residents.has(id));
+  if (park < 0) throw new Error('No tour for ' + id);
+  return parkMap + park;
+};
 const sprite = (type, id, size) => {
   const i = sheets[type].ids.indexOf(id);
   if (i === -1) throw new Error('Missing illustration ' + id);
@@ -42,10 +55,10 @@ const sheet = (theme, label, title, intro, body) => {
   pages.push(`<section id="p${n}" class="${theme}">
     <header><b>${NAME}</b> <span>Field guide</span> <strong>${label}</strong></header>
     <h1>${title}</h1><p class="intro">${intro}</p>${body}
-    <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Park map</a><b>${two(n)}</b></footer>
+    <footer><a href="#p1">Contents</a><a href="#p5">Land</a><a href="#p${marine}">Ocean</a><a href="#p${prehistoric}">Dinosaurs</a><a href="#p${fossil}">Fossil sites</a><a href="#p${parkMap}">Maps</a><a href="#p${terrain}">Terrain</a><a href="#p${scenery}">Planting</a><a href="#p${facilities}">Buildings</a><b>${two(n)}</b></footer>
   </section>`);
 };
-const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[fossil,'Fossil sites'],[parkMap,'Park map']];
+const contents = [[2,'First steps'],[3,'Guest experiences'],[4,'Planting ideas'],[5,'Land animals'],[marine,'Marine life'],[prehistoric,'Prehistoric life'],[fossil,'Fossil sites'],[parkMap,'Tour maps'],[wildlife,'Names and photos'],[terrain,'Terrain'],[scenery,'Planting index'],[facilities,'Buildings']];
 pages.push(`<section class="cover" id="p1">
   ${logo(NAME)}
   <div class="guide"><h1>Field guide</h1><p>${Object.keys(SPECIES).length} species and their habitats</p></div>
@@ -80,13 +93,13 @@ sheet('ocean', 'Guest experiences', 'A day at the zoo',
 // These combinations use the actual catalog materials, including the plants that require water.
 const palettes = [
   ['Savanna', 'savanna', 'clay', 'acacia', 'elephant_grass', 'termite_mound'],
-  ['Rainforest', 'jungle', 'moss', 'kapok', 'tree_fern', 'bromeliad'],
-  ['Temperate forest', 'woodland', 'meadow', 'oak', 'maple', 'berry_bush'],
+  ['Rainforest', 'jungle', 'moss', 'kapok', 'caladium', 'hibiscus'],
+  ['Temperate forest', 'leaves', 'meadow', 'oak', 'maple', 'coneflower'],
   ['Dry valley', 'sand', 'dunes', 'date_palm', 'barrel_cactus', 'sandstone_slab'],
-  ['High mountains', 'scree', 'shale', 'spruce', 'cushion_plant', 'slate'],
+  ['High mountains', 'scree', 'shale', 'bristlecone', 'cushion_plant', 'slate'],
   ['Marsh and pond', 'peat', 'fresh', 'reeds', 'papyrus', 'lotus'],
   ['Ancient forest', 'jungle', 'shale', 'cycad', 'ginkgo', 'giant_fern'],
-  ['Tropical tank', 'reef', 'lagoon', 'staghorn_coral', 'anemone', 'sponge'],
+  ['Tropical tank', 'reef', 'lagoon', 'staghorn_coral', 'anemone', 'table_coral'],
 ];
 sheet('land', 'Planting ideas', 'Ground, trees and water',
   'Use Build to paint a base and a second texture. Place a few tall plants first, then fill the gaps with smaller ones. These combinations are a starting point for your own designs.',
@@ -118,11 +131,11 @@ for (const [group,label,per,first] of [['land','Land animals',7,5],['marine','Ma
       return `<article class="profile" id="bio-${a.id}">
         ${sprite('species', a.id, 105)}
         <div><h2>${a.name}</h2><div class="spec">${money(a.cost)} each &nbsp; · &nbsp; Group of ${groupSize} &nbsp; · &nbsp; ${a.space} tiles + ${a.spaceEach} per extra animal</div>
-          <p>${a.designNote}</p></div>${plan(a)}
+          <p>${a.designNote}</p></div><a href="#p${home(a.id)}" title="Visit ${a.name} on a park map">${plan(a)}</a>
       </article>`;
     }).join('');
     sheet(group, label + ' &nbsp; / &nbsp; ' + (j / per + 1) + ' of ' + Math.ceil(animals.length / per), label,
-      'The maps show a Natural plan on level tropical ground. The numbers below each map give the width and depth in tiles. The price covers one animal. Construction costs extra.',
+      'Each plan shows a Natural habitat on flat tropical ground, measured in tiles. Select a plan to find the animal on a tour map. Prices exclude construction.',
       `<div class="profiles">${profiles}</div><div class="key"><span>Plant</span><span>Rock</span><span>Shelter or toy</span><em>${part[0].name} to ${part.at(-1).name}</em></div>`);
   }
 }
@@ -137,46 +150,103 @@ for (let i = 0; i < DIGS.length; i += places) {
 }
 
 
-/** Plan view of the actual bonus park. A moving animal never moves its enclosure on paper. */
-const atlas = loadSim(inflateRawSync(Buffer.from(readFileSync('src/content/atlas-gardens.zoo.txt','utf8').trim().slice(4), 'base64')).toString());
-const { world, exhibits, buildings } = atlas.state;
-const svg = [], marks = [];
-for (let y = 0; y < world.h; y++) {
-  for (let x = 0; x < world.w; x++) {
-    if (!world.path[y * world.w + x]) continue;
-    let end = x + 1;
-    while (end < world.w && world.path[y * world.w + end]) end++;
-    svg.push(`<rect x="${x}" y="${y}" width="${end-x}" height="1.02" fill="#fff6d9"/>`);
-    x = end - 1;
+// Plan views come from the tour saves. Destinations stay tied to exhibits
+// even as the animals wander. Adjacent tiles of the same color share a run.
+const archways = {
+  'Lakeside Wildlife Park': [[64,47,'Kingfisher Island'], [39,4,'Fossil Basin'], [65,88,'Lakeside Gardens']],
+  'Atlas Gardens': [[29,64.5,'Fossil trail / Savanna'], [99,64.5,'Ocean walk / Forest']],
+};
+for (const [i, park] of tours.entries()) {
+  const { sim, name, residents } = park;
+  const { world, exhibits, buildings, animals } = sim.state;
+  const svg = [], marks = [];
+  const swatch = n => {
+    if (world.path[n]) return '#fff6d9';
+    const ground = TERRAIN[TERRAIN_IDS[world.terrain[n]]];
+    if (ground.water) return ground.color;
+    if (soilType(ground.id) === 'lawn') return '#a9c779';
+    return ground.color + '79';
+  };
+  for (let y = 0; y < world.h; y++) {
+    for (let x = 0; x < world.w;) {
+      const color = swatch(y * world.w + x);
+      let end = x + 1;
+      while (end < world.w && swatch(y * world.w + end) === color) end++;
+      svg.push(`<rect x="${x}" y="${y}" width="${end-x+.01}" height="1.02" fill="${color}"/>`);
+      x = end;
+    }
   }
+  const location = (x,y) => `left:${100*x/world.w}%;top:${100*y/world.h}%`;
+  const tints = { mesozoic:'#ffd6a0', boreal:'#dce9da', wetland:'#bce4cf', savanna:'#ffebad', prairie:'#e0edaf', polar:'#e4f8fa', alpine:'#deedeb', desert:'#ffdfaf', rainforest:'#baebbe' };
+  for (const ex of exhibits) {
+    const animal = sim.d.animalsIn(ex.id)[0], species = SPECIES[animal.species];
+    const xs = ex.tiles.map(t => t % world.w), ys = ex.tiles.map(t => Math.floor(t / world.w));
+    const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)+1-x, h = Math.max(...ys)+1-y;
+    const color = ex.tank ? '#aff0f3' : tints[species.biome] || '#e6efb5';
+    const size = Math.round(Math.min(63, w*5.34, h*6.3));
+    svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${color}" stroke="${ex.tank?'#36838a':'#597447'}" stroke-width=".22"/>`);
+    marks.push(`<a style="${location(x+w/2,y+h/2)}" href="#bio-${species.id}" aria-label="${species.name}">${sprite('species',species.id,size)}</a>`);
+  }
+  for (const b of buildings) {
+    const d = BUILDINGS[b.def];
+    if (!['show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
+    const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
+    marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
+  }
+  const links = tours.map((p,j) => i !== j ? `<a href="#p${parkMap + j}">${p.name} &nbsp; / &nbsp; ${parkMap+j}</a>` : '').join('');
+  sheet('land','Zoo tours &nbsp; / &nbsp; ' + (i+1) + ' of ' + tours.length,name,
+    `Choose <b>Zoo tours</b> and open this park to meet ${animals.length} animals from ${residents.size} species. Select a portrait on this map to see a habitat plan. Open the <b>Park guide</b> in the game to find individual animals.`,
+    `<div class="atlas"><svg viewBox="0 0 ${world.w} ${world.h}" xmlns="http://www.w3.org/2000/svg">
+        <rect width="${world.w}" height="${world.h}" fill="#98b671"/>${svg.join('')}</svg>${marks.join('')}
+        ${archways[name].map(([x,y,text]) => `<b class="arch" style="${location(x,y)}">${text}</b>`).join('')}
+        <b class="arch gate" style="${location(world.w/2, world.h-4)}">Entrance</b>
+     </div>
+     <div class="mapnote"><a href="#p${wildlife}">Name and photograph an animal &nbsp; / &nbsp; ${wildlife}</a>${links}</div>`);
 }
-const location = (x,y) => `left:${100*x/world.w}%;top:${100*y/world.h}%`;
-const tints = { mesozoic:'#ffd6a0', boreal:'#dce9da', wetland:'#bce4cf', savanna:'#ffebad', prairie:'#e0edaf', polar:'#e4f8fa', alpine:'#deedeb', desert:'#ffdfaf', rainforest:'#baebbe' };
-for (const ex of exhibits) {
-  const animal = atlas.d.animalsIn(ex.id)[0], species = SPECIES[animal.species];
-  const xs = ex.tiles.map(t => t % world.w), ys = ex.tiles.map(t => Math.floor(t / world.w));
-  const x = Math.min(...xs), y = Math.min(...ys), w = Math.max(...xs)+1-x, h = Math.max(...ys)+1-y;
-  const color = ex.tank ? '#aff0f3' : tints[species.biome] || '#e6efb5';
-  const size = Math.round(Math.min(63, w*5.34, h*6.3));
-  svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${color}" stroke="${ex.tank?'#36838a':'#597447'}" stroke-width=".22"/>`);
-  marks.push(`<a style="${location(x+w/2,y+h/2)}" href="#bio-${species.id}" aria-label="${species.name}">${sprite('species',species.id,size)}</a>`);
-}
-for (const b of buildings) {
-  const d = BUILDINGS[b.def];
-  if (!['show_stadium','wildlife_express','ferris_wheel','fossil_pit','fossil_arch','aviary','splash_pad','butterfly_dome','tree_house','reef_tunnel','touch_pool','whale_fountain','fountain','reptile_house','rock_falls','gazebo','primate_house','insect_house','lighthouse','carousel'].includes(d.id)) continue;
-  const [w,h] = b.rot%2 ? [d.d,d.w] : [d.w,d.d];
-  marks.push(`<span style="${location(b.x+w/2,b.y+h/2)}">${sprite('building',d.id,Math.min(31,Math.max(19,w*6.1)))}</span>`);
-}
-sheet('land','Bonus park','Atlas Gardens',
-  `Choose <b>Load game</b>, then <b>Atlas Gardens</b>. The park opens paused with ${atlas.state.animals.length} animals. Press Space to play. Select a portrait on this map to read about that animal.`,
-  `<div class="atlas"><svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
-      <rect width="128" height="128" fill="#729564"/><rect x="2" y="2" width="124" height="124" rx="3" fill="#a9c779"/>
-      ${svg.join('')}</svg>${marks.join('')}
-    <b class="arch" style="${location(29,64.5)}">Fossil trail &nbsp; / &nbsp; Savanna</b>
-    <b class="arch" style="${location(99,64.5)}">Ocean walk &nbsp; / &nbsp; Forest</b>
-    <b class="arch gate" style="${location(64,124)}">Entrance</b>
-   </div>
-   <div class="mapnote">To keep your changes, use <b>Options → Save → Download zoo</b>. Open your copy with <b>Load game → Open zoo file</b>.</div>`);
+
+sheet('ocean','Wildlife camera','Meet the residents',
+  'Start a tour of Lakeside Wildlife Park. Open the <b>Park guide</b> under the minimap or press <b>Shift + M</b>. Search for <b>macaw</b> and choose the camera next to one of the birds.',
+  `<img class="park camera" src="${embed('docs/wildlife-camera.webp','image/webp')}" alt="A scarlet macaw in the wildlife camera">
+  <div class="how">
+    <div><h2>Pick a name</h2><p>Use the pencil to name this bird. Type a name or choose Suggest, then save it. The Named tab in the Park guide will take you back to the same bird.</p></div>
+    <div><h2>Meet the flock</h2><p>Use the left and right arrows to change animals. To name a new pair or group together, check Name on adoption before placing them in an exhibit.</p></div>
+    <div><h2>Frame your picture</h2><p>Swipe or use Q and E to turn. Pinch or use the wheel to zoom. Wait for a good pose and pause with Space. Press P to make a postcard.</p></div>
+    <div><h2>Bring the zoo home</h2><p>Choose Back to zoo, then Options → Save → Download zoo. Keep the file with your photos. To resume, choose Load game → Open zoo file.</p></div>
+  </div><aside>Select any animal in the zoo and choose <b>Close-up</b> to open its camera.</aside>`);
+
+// The reference pages use catalog prices so a plan can be costed offline.
+const AZ = (a,b) => a.name.localeCompare(b.name,'en');
+const catalog = (start, type, title, text, items, details) => {
+  const soil = type === 'terrain', per = soil ? 16 : 20;
+  if (pages.length + 1 !== start) throw new Error('Check the page number for ' + title);
+  for (let i = 0; i < items.length; i += per) {
+    const cards = items.slice(i,i+per).map(item => {
+      const [a,b] = details(item);
+      return `<article>${sprite(type,item.id,soil ? 103 : 84)}<h2>${item.name}</h2><b>${a}</b><span>${b}</span></article>`;
+    });
+    sheet(soil ? 'ocean' : type === 'building' ? 'prehistoric' : 'land',
+      'Reference &nbsp; / &nbsp; ' + (i / per + 1) + ' of ' + Math.ceil(items.length/per), title, text,
+      `<div class="cards ${soil?'soil':''}">${cards.join('')}</div>`);
+  }
+};
+catalog(terrain, 'terrain', 'Terrain and water',
+  'Prices are per tile. The last line shows the ground type an animal will recognize. Mix textures of the same type for a varied landscape that still meets its needs.',
+  TERRAIN_IDS.map(id => TERRAIN[id]).sort((a,b) =>
+    AZ(TERRAIN[soilType(a.id)],TERRAIN[soilType(b.id)]) || AZ(a,b)),
+  t => [money(t.cost), TERRAIN[soilType(t.id)].name]);
+const kinds = {tree:'Tree',shrub:'Shrub',grass:'Low plant',aquatic:'Aquatic',rock:'Rock',garden:'Garden'};
+const place = {land:'Land',water:'Water',tank:'Tank',any:'Land or water'};
+const rank = p => Object.keys(kinds).indexOf(p.kind);
+catalog(scenery, 'prop', 'Planting index',
+  'Trees come first, then shrubs, low plants, aquatic scenery, rocks and garden decorations. Check the price, placement and one suggested setting below each picture.',
+  PROP_IDS.map(id=>PROPS[id]).sort((a,b) => rank(a)-rank(b) || AZ(a,b)),
+  p => [money(p.cost) + ' · ' + place[p.needs || 'land'], kinds[p.kind] + ' · ' + p.biomes[0]]);
+catalog(facilities, 'building', 'Buildings and amenities',
+  'Allow enough room for the footprint in tiles and a path to the door. Compare the purchase price with monthly upkeep before expanding. The entrance comes with the zoo.',
+  Object.values(BUILDINGS).sort(AZ), b => [
+    b.role === 'entrance' ? 'Included' : money(b.cost) + ' · ' + b.w + ' × ' + b.d,
+    b.role === 'entrance' ? 'Fixed location' : money(b.upkeep) + ' monthly'
+  ]);
 
 const css = `
 @page { size: letter; margin: 0 }
@@ -195,7 +265,7 @@ header,footer {font-weight:600; border-bottom:2px solid var(--main); padding-bot
 header strong,footer b {margin-left:auto}
 header b,footer b {font:400 21px Lilita}
 header span {padding-left:14px; border-left:2px solid #af9563}
-footer {border-top:2px solid var(--main); padding:11px 0 0; border-bottom:0; gap:24px; margin-top:auto; font-size:15px}
+footer {border-top:2px solid var(--main); padding:11px 0 0; border-bottom:0; gap:20px; margin-top:auto; font-size:15px}
 h1,h2 {font-family:Lilita; font-weight:400; color:var(--main)}
 h1 {font-size:45px; line-height:1.03; margin:20px 0 9px}
 h2 {font-size:23px; line-height:1.08; margin-bottom:4px}
@@ -209,20 +279,27 @@ aside {background:var(--tint); color:var(--main); padding:12px 16px; font-size:1
 .guide {margin-top:-15px; width:816px; padding:7px 40px 15px; background:#154c3c; border-block:4px solid #fcd77a; color:#fff7de; box-shadow:0 4px 0 #2d2517}
 .guide h1 {color:#ffda72; font-size:53px; margin:0 0 3px}
 .guide p {font-weight:600; font-size:21px}
-nav {padding:11px 19px; margin-top:17px; width:444px; background:#fff8e4f7; border:3px solid #715330; color:#24563f; border-radius:15px; font-size:19px; font-weight:600; display:grid; gap:10px 18px; grid-template-columns:1fr 1fr; text-align:left; box-shadow:0 3px 0 #402904}
+nav {padding:11px 19px; margin-top:17px; width:484px; background:#fff8e4f7; border:3px solid #715330; color:#24563f; border-radius:15px; font-size:19px; font-weight:600; display:grid; gap:10px 18px; grid-template-columns:1fr 1fr; text-align:left; box-shadow:0 3px 0 #402904}
 nav b {margin-right:10px; color:#93461f}
 .atlas {position:relative; width:704px; height:704px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
 .atlas svg {width:100%; height:100%}
 .atlas a,.atlas span,.arch {position:absolute; transform:translate(-50%,-50%); display:block}
 .arch {font-size:13px; line-height:18px; white-space:nowrap; background:#285d42; color:#fff7df; border-radius:8px; padding:0 9px}
 .arch.gate {background:#8c471d}
-.mapnote {font-size:15px; color:var(--main); margin:11px 14px 5px}
+.mapnote {display:flex; justify-content:space-between; font-weight:600; font-size:15px; color:var(--main); margin:11px 14px 5px}
 .park {width:100%; height:404px; object-fit:cover; border:3px solid #6b4c26; border-radius:12px}
+.park.camera {height:454px}
 .how {display:grid; grid-template-columns:1fr 1fr; gap:16px 26px; margin-top:22px}
 .how p,.stop p {font-size:17px;line-height:1.28}
 .pic {height:var(--s); width:var(--s); background-size:calc(var(--s) * ${columns}) auto; background-repeat:no-repeat; display:block; flex:none}
 ${['species','building','prop','terrain'].map(k => `.pic.${k}{background-image:url('${sheets[k].src}')}`).join('\n')}
 article {border-bottom:1px solid #d7c9a8; display:flex; align-items:center; gap:14px}
+.cards {display:grid; grid-template-columns:repeat(4,1fr); grid-auto-rows:148px; column-gap:10px}
+.cards.soil {grid-auto-rows:184px}
+.cards article {text-align:center; flex-direction:column; justify-content:center; gap:1px; font-size:14.5px}
+.cards h2 {font:600 17px/1.05 Signika,sans-serif; margin:0}
+.cards b {font-weight:600}
+.cards span {color:#634d36}
 .stop {height:99px; gap:18px}
 .stop .pic {width:99px}
 .palette {display:grid; grid-template-columns:154px repeat(5,1fr); gap:7px; height:87px}
@@ -232,6 +309,7 @@ article {border-bottom:1px solid #d7c9a8; display:flex; align-items:center; gap:
 .profiles {height:714px; display:grid; grid-auto-rows:1fr}
 .profile {gap:12px}
 .profile .pic {margin-block:-3px}
+.profile a {margin-left:auto}
 .profile h2 {font-size:21px; margin:0}
 .profile p {line-height:1.14; margin-top:4px; font-size:15.8px}
 .spec {color:var(--main); font-size:15px; font-weight:600; margin-top:2px}
