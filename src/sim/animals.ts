@@ -161,7 +161,7 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
 
   if (a.health <= 0) { lose(s, a, sp, stranded); return; }
   if (stranded) sayAbout(s, a, 'stranded', 'bad', `${label(a)} is out of the water! Get ${a.sex === 'm' ? 'him' : 'her'} into a tank right away.`);
-  else if (a.hunger < 14 && ex && ex.food > 1) sayOnce(s, a, peers, 'hunger', `${label(a)} went too long without a meal. There is food in ${ex.name} now. Hire another ${ex.tank ? 'marine specialist' : 'zookeeper'} so it does not happen again.`);
+  else if (a.hunger < 14 && ex && ex.food > 1) { const h = helpFor(s, 'feed', ex.id); sayOnce(s, a, peers, 'hunger', `${label(a)} went too long without a meal. There is food in ${ex.name} now. ${h.state === 'none' || h.state === 'unassigned' ? helpSays(s, 'feed', ex.id, a.sex === 'm' ? 'him' : 'her', h) : `Hire another ${ex.tank ? 'marine specialist' : 'zookeeper'} so it does not happen again.`}`); }
   else if (a.hunger < 14 && !ex) sayOnce(s, a, peers, 'hunger', `${label(a)} is loose and getting hungry. ${a.sex === 'm' ? 'He' : 'She'} needs an exhibit to go to.`);
   else if (a.hunger < 14) sayOnce(s, a, peers, 'hunger', `${label(a)} is very hungry! ${helpSays(s, 'feed', ex!.id, a.sex === 'm' ? 'him' : 'her')}`);
   else if (a.happiness < 32 && ex) {
