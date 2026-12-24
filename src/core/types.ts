@@ -338,7 +338,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; spots?: { x: number; y: number }[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
@@ -406,7 +406,7 @@ export type Ghost =
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string; colors?: string[] }
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
-  | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId }[]; ok: boolean }
+  | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
 export interface View {

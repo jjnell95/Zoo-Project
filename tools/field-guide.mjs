@@ -102,12 +102,12 @@ const palettes = [
   ['Tropical tank', 'reef', 'lagoon', 'staghorn_coral', 'anemone', 'table_coral'],
 ];
 sheet('land', 'Planting ideas', 'Ground, trees and water',
-  'Use Build to paint a base and a second texture. Place a few tall plants first, then fill the gaps with smaller ones. These combinations are a starting point for your own designs.',
+  'Paint a base and a second texture. Under Trees, pick a plant and choose Custom. Combine up to six types or load a starter mix. Pick a width and density, then choose Use mix.',
   palettes.map(([label, ...ids]) => `<article class="palette"><h2>${label}</h2>${ids.map((id,i) => {
     const item = i < 2 ? TERRAIN[id] : PROPS[id];
     return `<div>${sprite(i < 2 ? 'terrain' : 'prop', id, 61)}${item.name}</div>`;
   }).join('')}</article>`).join('') +
-  '<aside>Lotus grows in water. Reef animals need a glass tank. Check each species’ preferences before planting inside a fence.</aside>');
+  '<aside>Save named mixes in this browser. One stroke can plant a bank and a pond. Undo takes back the whole stroke.</aside>');
 
 // Print real planner footprints. Coordinates use the same tile units as the game.
 const sim = createSim({ scenario: blankPlot({ ...SANDBOX, climate: 'tropical', size: [48, 48] }), zooName: NAME, freeBuild: true, allResearch: true });

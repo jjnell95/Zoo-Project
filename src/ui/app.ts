@@ -1,5 +1,5 @@
 // What the parts of the interface know about each other.
-import type { Sim, Ref, Command, Outcome, OverlayId, SpeciesId, View } from '../core/types.ts';
+import type { Sim, Ref, Command, Outcome, OverlayId, PropId, SpeciesId, View } from '../core/types.ts';
 import type { Game, Sfx } from '../core/game.ts';
 import type { Prefs } from './prefs.ts';
 import type { Tools } from './tools.ts';
@@ -28,6 +28,7 @@ export interface App {
   toast(text: string, tone?: Tone, go?: () => void, ms?: number): void;
   ask(q: Question): Promise<boolean>;
   nameAnimals(ids: readonly number[]): void;
+  plantMix(id: PropId): void;
   /** Apply a command, make the right noise, and say why if it is refused. */
   run(cmd: Command, sfx?: Sfx): Outcome;
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;

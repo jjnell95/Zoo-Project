@@ -123,6 +123,101 @@ try {
   assert.deepEqual(await named(), ['Misty', ...names.slice(1)]);
   assert.deepEqual(errors, []);
   console.log('Wildlife camera, phone controls and immediate rename passed.');
+  await checkPlanting(page, click);
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
+}
+
+async function checkPlanting(page, click) {
+  const tree = (id) => page.locator('[data-coach="item-r:' + id + '"]').click();
+  const library = page.getByLabel('Mix library', { exact: true });
+  const title = page.getByLabel('Mix name', { exact: true });
+  const plants = () => page.evaluate(() => window.menagerie.sim.state.props);
+  const defs = ['oak', 'maple', 'birch', 'maidenhair', 'hydrangea', 'wild_rose'];
+  const name = 'Autumn walk';
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await page.reload();
+  await page.waitForSelector('html[data-ready]');
+  await click('Creative zoo');
+  await page.waitForSelector('.bar');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('j');
+  await tree('oak');
+  await click('Custom');
+  await title.fill(name);
+  for (const id of defs.slice(1)) await page.locator('[data-plant="' + id + '"]').click();
+  await click('Lush');
+  await click('7 × 7');
+  await page.getByLabel('Find a plant or rock').fill('fern');
+  for (const [width, height] of [
+    [320, 568],
+    [531, 320],
+    [568, 320],
+    [844, 390],
+    [390, 844],
+    [1536, 864],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const hidden = await page.locator('.mix-editor').evaluate((el) =>
+      [...el.querySelectorAll('.mix-storage button, .mix-slot, .mix-brush button, .mix-footer button')]
+        .filter((b) => {
+          const r = b.getBoundingClientRect();
+          return !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })
+        .map((b) => b.innerText || b.title),
+    );
+    assert.deepEqual(hidden, [], 'Planting controls at ' + width + ' × ' + height);
+  }
+  await page.locator('.mix-editor').getByText('Save', { exact: true }).click();
+  await click('Use mix');
+  await page.locator('.det h3').getByText(name, { exact: true }).waitFor();
+  const before = await plants();
+  const location = await page.evaluate(() => {
+    const { view, sim } = window.menagerie;
+    for (let y = 38; y >= 10; y -= 4)
+      for (let x = 18; x < 80; x += 4) {
+        const items = [];
+        for (let a = -7; a <= 7; a++) for (let b = -5; b <= 5; b++) items.push({ def: 'oak', x: x + a + 0.5, y: y + b + 0.5 });
+        const r = sim.preview({ type: 'prop', items });
+        if (r.ok && r.planting.length > items.length - 8) {
+          view.focus(x + 0.5, y + 0.5, 23);
+          return { x: x + 0.5, y: y + 0.5 };
+        }
+      }
+  });
+  assert.ok(location, 'Space for a grove');
+  await page.waitForFunction(({ x, y }) => {
+    const center = window.menagerie.view.center();
+    return Math.hypot(center.x - x, center.y - y) < 1;
+  }, location);
+  const [a, z] = await page.evaluate(({ x, y }) => {
+    const { view } = window.menagerie;
+    return [view.project(x, y - 1), view.project(x + 5, y - 1)];
+  }, location);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(z.x, z.y, { steps: 6 });
+  await page.mouse.up();
+  const placed = (await plants()).slice(before.length);
+  assert.ok(placed.length > 20);
+  assert.deepEqual(new Set(placed.map((p) => p.def)), new Set(defs));
+  await page.keyboard.press('Control+z');
+  assert.deepEqual(await plants(), before);
+  await page.reload();
+  await page.waitForSelector('html[data-ready]');
+  await click('Load game');
+  await click('Lakeside Wildlife Park');
+  await page.waitForSelector('.bar');
+  await page.keyboard.press('j');
+  await tree('acacia');
+  await click('Custom');
+  await library.selectOption({ label: name });
+  assert.equal(await title.inputValue(), name);
+  assert.deepEqual(
+    new Set(await page.locator('.mix-tile[aria-pressed="true"]').evaluateAll((nodes) => nodes.map((n) => n.dataset.plant))),
+    new Set(defs),
+  );
+  assert.deepEqual(await page.locator('.mix-brush [aria-pressed="true"]').allTextContents(), ['Lush', '7 × 7']);
+  console.log('Mixed planting, small screens, Undo and loading in a second park passed.');
 }

@@ -265,7 +265,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
     if (stop) { why ||= stop; if (t >= 0) bad.add(t); }
   }
   if (!found.length) return no(why || 'Nothing to put there.', [...bad]);
-  return { ok: true, cost, ...(why ? { reason: why, bad: [...bad] } : {}), at: found[0], build: ed => {
+  return { ok: true, cost, ...(why ? { reason: why, bad: [...bad] } : {}), at: found[0], planting: found, build: ed => {
     const made = found.map((p): Prop => ({ id: c.id(), ...p }));
     putProps(c, ed, made); shed.clear(ed);
     return made.map(p => p.id);
@@ -683,6 +683,7 @@ const report = (p: Plan, created?: number[] | void): Outcome => {
   if (p.bad?.length) o.bad = p.bad;
   if (created) o.created = created;
   if (p.spots) o.spots = p.spots;
+  if (p.planting) o.planting = p.planting;
   return o;
 };
 /** The exhibits whose residents will have something to say about a command. */
