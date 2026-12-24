@@ -8,6 +8,9 @@ import { resolve } from 'node:path';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const tmp = resolve(root, '.tmp/blender');
+const args = process.argv.slice(2);
+// Name the runner, or stop, before doing any work.
+const blender = args.includes('--anchors-only') ? null : runner();
 mkdirSync(tmp, { recursive: true });
 const source = await build({
   stdin: { loader: 'ts', resolveDir: root, contents: `
@@ -60,9 +63,8 @@ function fail(message) {
   process.exit(1);
 }
 
-const args = process.argv.slice(2);
-if (!args.includes('--anchors-only')) {
-  const { cmd, flags, label } = runner();
+if (blender) {
+  const { cmd, flags, label } = blender;
   console.log('Using', label);
   const script = (name, list) => {
     const run = spawnSync(cmd, [...flags, resolve(root,'tools/blender',name), '--', ...list], { cwd:root, stdio:'inherit' });

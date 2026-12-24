@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { field } from './fixture-people.ts';
@@ -147,4 +148,24 @@ test('the same giraffe stays posed, picked, grounded and selectable across detai
   assert.equal(actors().length,0);
   assert.equal(view.pick(ray),null);
   view.dispose();
+});
+
+test('the model workshop writes its anchors without Blender and explains a missing runner', () => {
+  const bake = (args: string[], env: Record<string,string>) => spawnSync(process.execPath,['tools/blender/bake.mjs',...args],
+    {encoding:'utf8', env:{...process.env, BLENDER:'', ZOO_BPY_PYTHON:'', ...env}});
+  assert.equal(bake(['--anchors-only'],{}).status,0);
+  const anchors = JSON.parse(readFileSync('.tmp/blender/anchors.json','utf8'));
+  const rig = rigOf('giraffe',true,false);
+  assert.deepEqual(anchors.giraffe.bones.map((b: {name:string}) => b.name),rig.parts.map(p => p.name));
+  assert.equal(anchors.giraffe.feet.length,4);
+  assert.deepEqual(anchors.rainforest_cafe.seats,SEATS.rainforest_cafe);
+  const missing = bake([],{BLENDER:'.tmp/blender/no-such-blender'});
+  assert.equal(missing.status,1);
+  assert.match(missing.stderr,/BLENDER is not a Blender executable/);
+  const both = bake([],{BLENDER:'a', ZOO_BPY_PYTHON:'b'});
+  assert.equal(both.status,1);
+  assert.match(both.stderr,/not both/);
+  const wrong = bake([],{ZOO_BPY_PYTHON:process.execPath});
+  assert.equal(wrong.status,1);
+  assert.match(wrong.stderr,/cannot import bpy/);
 });

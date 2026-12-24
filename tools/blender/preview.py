@@ -35,6 +35,7 @@ def studio(key):
     scene.cycles.use_adaptive_sampling = False
     scene.cycles.use_denoising = False
     scene.cycles.max_bounces = 2
+    scene.render.use_persistent_data = True
     scene.render.threads_mode = 'FIXED'
     scene.render.threads = 3
     scene.render.image_settings.file_format = 'PNG'
