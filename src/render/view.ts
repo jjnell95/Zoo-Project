@@ -167,6 +167,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
+  let firstFrame = false;
   const resize = () => {
     demand.wake();
     width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight);
@@ -204,10 +205,11 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
   const view: View = {
-    setSim(sim) {
+    setSim(sim, opening) {
       const old = stage, w = sim.state.world, next = new Stage(sim, still); ghost = null; chase = null;
-      next.rig.resize(width, height);
-      if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
+      next.rig.resize(width, height); firstFrame = true;
+      if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
+      else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
@@ -224,6 +226,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         return;
       }
       if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
+      firstFrame = false;
       stage.frame(step, alpha, ghost, chase); draw(step); spent = (performance.now() - start) / 1000; watch(start);
     },
     resize,
@@ -244,7 +247,15 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
     orbit(dx,dy) { demand.wake(); stage?.rig.orbit(dx,dy); },
     rotate(d) { demand.wake(); stage?.rig.rotate(d); },
-    focus(x, y, zoom) { demand.wake(); chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
+    focus(x, y, zoom) {
+      demand.wake(); chase = null;
+      if (!stage) return;
+      // The UI can refine the starting point once the toolbars have been
+      // measured. All those adjustments belong to the same first picture.
+      const { rig, sim } = stage, up = groundY(sim.state.world, x, y);
+      if (firstFrame) rig.openAt(x, up, y, zoom ?? rig.span);
+      else rig.focus(x, up, y, zoom);
+    },
     follow(ref, closeUp = false) {
       demand.wake(); chase = ref;
       if (!stage) return;

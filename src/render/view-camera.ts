@@ -137,6 +137,12 @@ export class Rig {
     if (!at) { this.chase = null; return; }
     this.chase = at; this.glide = null; this.anchor = null;
   }
+  /** Put the opening exhibit in the first frame. Skipping the glide here
+   * avoids preparing animals and repainting terrain along an unseen route. */
+  openAt(x: number, up: number, y: number, span: number): void {
+    const p = this.drop(x, up, y);
+    this.place(p.x, p.y, span);
+  }
   /** Jump, no easing. */
   place(x: number, y: number, span: number, rot = this.rot): void { this.x = x; this.y = y; this.span = this.goalSpan = clamp(span, this.close ? PORTRAIT_MIN : MIN_SPAN, this.close ? PORTRAIT_MAX : MAX_SPAN); this.rot = rot; this.yaw = this.yawOf(rot); this.pitch = ELEVATION; this.spin = this.glide = this.anchor = this.chase = null; this.bound(); this.apply(); }
   private settle(): void {

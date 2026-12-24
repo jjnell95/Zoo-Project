@@ -71,3 +71,19 @@ test('a paused camera can finish following, even when a guest stands at the map 
   assert.equal(rig.settling, false);
   assert.ok(rig.moving);
 });
+
+test('a zoo opens on the final point of a focus, including high ground and a phone screen', () => {
+  for (const [w, h] of [[390, 844], [1440, 760]]) for (const height of [0.3, 2, 4.1]) {
+    const first = new Rig(96, 96, 2), glide = new Rig(96, 96, 2);
+    first.resize(w,h); glide.resize(w,h);
+    first.openAt(28, height, 76, 32);
+    glide.place(48, 48, 22);
+    glide.focus(28, height, 76, 32);
+    for (let t = 0; t < 90; t++) glide.update(1 / 60);
+    assert.equal(first.moving, false);
+    assert.equal(glide.moving, false);
+    assert.equal(first.span, glide.span);
+    assert.deepEqual(first.camera.matrixWorld.elements, glide.camera.matrixWorld.elements);
+    assert.deepEqual(first.camera.projectionMatrix.elements, glide.camera.projectionMatrix.elements);
+  }
+});
