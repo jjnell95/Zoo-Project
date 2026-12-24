@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bench } from './fixture-animals.ts';
 import { field, must, yard } from './fixture-people.ts';
-import { BOUGHS, GRIP } from '../src/core/canopy.ts';
+import { BOUGHS, CANOPY_BIRDS, GRIP } from '../src/core/canopy.ts';
 import { groundY } from '../src/core/grid.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
 import { region } from '../src/sim/animal-nav.ts';
@@ -16,7 +16,10 @@ import type { Sim, Animal } from '../src/core/types.ts';
 
 import { habitatFor } from '../src/sim/habitats.ts';
 import { allItems, matches } from '../src/ui/catalogue.ts';
-import { CANOPY_BIRDS } from '../src/core/canopy.ts';
+import { openStore } from '../src/saves.ts';
+import { connected, viewSpots } from '../src/sim/paths.ts';
+import { nearestExhibit, stations } from '../src/sim/feedings.ts';
+import { directory, searchStops } from '../src/ui/guide.ts';
 
 function launch(s: Sim, a: Animal) {
   return takeWing(s, a, region(s, a.exhibit)!, s.state.animals, bodyFor(s, a));
@@ -149,4 +152,99 @@ test('Search finds each landing tree and all bird habitat styles offer branches 
         assert.ok(Math.cos(p.rot) * (cx - p.x) - Math.sin(p.rot) * (cy - p.y) >= 0);
       }
     }
+});
+
+test('A trunk planted during a crossing closes the route even if the original branch is still there', () => {
+  const b = new Bench();
+  b.yard(8, 8, 12, 12, 'steel_mesh', 'woodland');
+  b.prop('oak', 16.5, 12.5).rot = Math.PI;
+  b.rebuild();
+  const a = spawnAnimal(b, 'bald_eagle', 'f', 10.5, 12.5);
+  assert.ok(launch(b, a));
+  const destination = a.flight!.tree;
+  b.run(2);
+  b.prop('beech', 13.5, 12.5);
+  b.rebuild();
+  b.run(1);
+  assert.notEqual(a.flight?.tree, destination);
+  // Inspect the first landing. A healthy bird can take off again as
+  // soon as its next ordinary choice of activity.
+  for (let i = 0; i < 40 && a.act === 'fly'; i++) b.step();
+  assert.ok(!a.escaped && a.z === 0 && !a.flight, a.act + ' at ' + a.z);
+  assert.notEqual(a.act, 'perch');
+});
+
+async function tour() {
+  const { default: code } = await import('../src/content/canopy.zoo.txt');
+  return loadSim(await openStore().unpack(code));
+}
+
+test('Adoption, the flight directory and saved names point to the right birds during a crossing', async () => {
+  const s = await tour();
+  const adoption = allItems().filter((i) => i.species && matches(i, 'flying birds'));
+  assert.equal(adoption.length, 13);
+  assert.deepEqual(new Set(adoption.map((i) => i.species)), CANOPY_BIRDS);
+  const airborne = s.state.animals.filter((a) => a.act === 'fly');
+  assert.deepEqual(new Set(airborne.map((a) => a.species)), CANOPY_BIRDS);
+  const book = directory(s),
+    birds = searchStops(book, 'Flight', '');
+  assert.equal(birds.length, 29);
+  assert.deepEqual(new Set(birds.slice(0, 13).map((p) => p.camera)), new Set(airborne.map((a) => a.id)));
+  const chosen = airborne.find((a) => a.species === 'hyacinth')!;
+  for (let n = 0; n < 4; n++) s.step();
+  const ref = { type: 'animal' as const, id: chosen.id };
+  must(s, { type: 'rename', ref, name: 'Indigo' });
+  const copy = loadSim(writeState(s.state)),
+    named = searchStops(directory(copy), 'Named', '');
+  assert.equal(named[0].title, 'Indigo');
+  assert.deepEqual(named[0].ref, ref);
+  assert.ok(named[0].sub.includes('Flying'));
+  const arrivals = new Set<number>();
+  for (let i = 0; i < 40; i++) {
+    s.step();
+    copy.step();
+    for (const a of airborne) {
+      const b = copy.d.byId.animal(a.id)!;
+      assert.deepEqual([a.act, a.x, a.y, a.z, a.heading], [b.act, b.x, b.y, b.z, b.heading], a.species);
+      if (b.act === 'perch') arrivals.add(b.id);
+    }
+  }
+  assert.equal(arrivals.size, 13);
+  const perched = searchStops(directory(copy), 'Flight', 'Indigo')[0];
+  assert.equal(perched.camera, chosen.id);
+  assert.match(perched.sub, /Perched/);
+});
+
+test('Every tour habitat has a route between branches. The lagoon paths and feeding stands work', async () => {
+  const s = await tour(),
+    st = s.state;
+  st.world.path.forEach((p, t) => {
+    if (p) assert.ok(connected(s, t), String(t));
+  });
+  for (const e of st.exhibits) {
+    assert.ok(viewSpots(s, e.id).length >= 3, e.name);
+    const r = region(s, e.id)!;
+    const a = s.d.animalsIn(e.id)[0];
+    const direct = r.boughs.some((start) => {
+      const b: Animal = { ...a, x: start.x, y: start.y, z: start.top, act: 'perch' };
+      return takeWing(s, b, r, [], bodyFor(s, b));
+    });
+    assert.ok(direct, a.species + ' has a branch-to-branch flight');
+  }
+  const talks = stations(s);
+  assert.equal(new Set(talks.map((b) => nearestExhibit(s, b))).size, 3);
+  for (let i = 0; i < 480; i++) {
+    s.step();
+    const claimed = new Set<string>();
+    for (const a of st.animals) {
+      const t = Math.floor(a.y) * st.world.w + Math.floor(a.x);
+      assert.ok(!a.escaped && a.exhibit && s.d.exhibitAt[t] === a.exhibit, a.species);
+      if (a.act === 'perch' || a.flight?.tree) {
+        const spot = a.tx + ',' + a.ty;
+        assert.ok(!claimed.has(spot), 'a single bird claims ' + spot);
+        claimed.add(spot);
+      }
+    }
+  }
+  for (const b of talks) assert.ok(b.feeding?.sessions, b.id + ' held a talk');
 });

@@ -35,6 +35,35 @@ export function dimensions(sp: SpeciesDef, style: HabitatStyle, boxWidth?: numbe
   return { width, depth, cut };
 }
 
+type Cell = Spot & { i:number; j:number; key:number; soil:TerrainId };
+
+/** Find two clear landing trees in the same row or column. A pond can
+ * lie between them, but leave the strip free of trunks, rocks and roofs. */
+function flightLane(spots: Cell[], cells: Cell[], width: number, depth: number) {
+  const open = new Set(spots.map(t => t.key));
+  for (const t of cells) if (TERRAIN[t.soil].water) open.add(t.key);
+  let best = -Infinity;
+  let lane: { first:Cell; last:Cell; angle:number; middle:Set<number> } | undefined;
+  for (const a of spots) for (const b of spots) {
+    const across = a.j === b.j;
+    if (!across && a.i !== b.i) continue;
+    const distance = across ? b.i - a.i : b.j - a.j;
+    if (distance < 3 || distance > 8) continue;
+    const mid = ((across ? width : depth) - 1) / 2;
+    const start = across ? a.i : a.j;
+    if (start > mid || start + distance < mid) continue;
+    const score = Math.min(6, distance) - .15 * Math.abs(2*start + distance - 2*mid);
+    if (score <= best) continue;
+    const middle = new Set<number>();
+    const step = across ? 1 : width;
+    for (let k = a.key + step; k < b.key && open.has(k); k += step) middle.add(k);
+    if (middle.size !== distance - 1) continue;
+    lane = {first:a, last:b, angle:across ? 0 : -Math.PI/2, middle};
+    best = score;
+  }
+  return lane;
+}
+
 const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && soilType(k) === id)]));
 export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const sp = SPECIES[cmd.species], { width, depth, cut } = dimensions(sp, cmd.style, cmd.boxWidth);
@@ -47,7 +76,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const value = (b: typeof safe[number]) => b.cost * (box ? 1 : 0.45) + (1 - b.view) * 46 + (b.strength * 0.86 < sp.force ? 21 : 0) + (sp.flight > 4 ? b.expose * 24 : 0);
   safe.sort((a, b) => value(a) - value(b));
   const fence = safe[0]?.id;
-  const cells: (Spot & { i: number; j: number; key: number; soil: TerrainId })[] = [];
+  const cells: Cell[] = [];
   for (let j = 0; j < depth; j++) for (let i = 0; i < width; i++) {
     if (Math.min(i, width - 1 - i) + Math.min(j, depth - 1 - j) < cut) continue;
     cells.push({ x: i + x0, y: j + y0, i, j, key: j * width + i, soil: 'lawn' });
@@ -98,7 +127,9 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   // Leave sightlines open in the middle and plant groups along the outside.
   const border = (t: typeof cells[number]) => Math.min(t.i, t.j, width - t.i - 1, depth - t.j - 1);
   const priority = (t: typeof cells[number]) => rnd(t.key + 650) + 0.43 * border(t) + 0.36 * (t.i / width + t.j / depth);
-  const spots = cells.filter(t => free.has(t.key)).sort((a, b) => priority(a) - priority(b));
+  let spots = cells.filter(t => free.has(t.key)).sort((a, b) => priority(a) - priority(b));
+  const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
+  if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
   const local = PROP_IDS.map(id => PROPS[id]).filter(p => s.unlocked(p) && p.kind !== 'garden' && suits(p, sp) &&
     (tank ? p.needs === 'tank' || p.needs === 'any' : p.needs !== 'water' && p.needs !== 'tank'));
   function plant(rocks: boolean, goal: number) {
@@ -117,7 +148,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
       // Put the first perches on the perimeter, reaching into open air.
       const perch = perches.length && n < Math.max(2,starterGroup(sp)) ? perches[n % perches.length] : null;
       const p = perch ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
-      const rot = perch ? Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i) : rnd(740 + t.key) * 6.28;
+      const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
+        Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);
       const offset = (k: number) => p.size === 2 ? 0.5 : rnd(k) < 0.5 ? 0.25 : 0.75;
       plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot, scale: 0.85 + rnd(980 + t.key) * 0.3 });
       goal -= amount(p); n++;

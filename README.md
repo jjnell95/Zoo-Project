@@ -16,13 +16,14 @@ npm run build
 | Start here | What you get |
 |---|---|
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Canopy Bird Park** | Follow 29 birds in 13 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
 | **Zoo tours → Lakeside Wildlife Park** | Explore Kingfisher Island, watch 133 animals in 53 exhibits, catch a harbor seal show or follow one of four feeding talks. |
 | **Zoo tours → Atlas Gardens** | Visit 321 animals across 128 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The tours cover all 180 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start either tour paused. Press **Space** to play. In the illustrated field guide, select an animal on either map to jump to its habitat plan and care notes.
+The tours cover all 192 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Build your first habitat
 
@@ -36,11 +37,17 @@ For a custom enclosure, drag fences or aquarium glass under **Build**. Paint ter
 
 To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of ten starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
 
-To make a flight path, choose **Perches** or search for **perch** in Trees. Leave a clear lane between two trees in the same enclosure. Try **Macaw grove** for a tropical flock. A bird can land on a free branch, look around, fly to the next tree or come down for a meal. Open the wildlife camera to follow it.
-
 Enter a name and choose **Save** to keep up to twelve mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 100 land animals, 40 marine species and 40 prehistoric or recently extinct animals. The landscaping tools offer 32 ground materials, 14 barriers and 12 path surfaces. The 160 scenery pieces include 57 trees, 34 shrubs, 18 grasses and flowering plants, 29 aquatic pieces, 14 rocks and eight garden decorations.
+Choose from 112 land animals, 40 marine species and 40 prehistoric or recently extinct animals. The landscaping tools offer 32 ground materials, 14 barriers and 12 path surfaces. The 161 scenery pieces include 58 trees and perches, 34 shrubs, 18 grasses and flowering plants, 29 aquatic pieces, 14 rocks and eight garden decorations.
+
+## Follow a flight
+
+1. Choose **Zoo tours → Canopy Bird Park**. Open the **Park guide** under the minimap with **Shift + M**. Select **Flight** for a list of individual birds, with those in the air first. Click a camera and watch a takeoff or landing. To start at the moment of takeoff, open the park through **Load game** and press **Space** to play.
+2. In your own park, choose **Adopt → Land → Flying birds**. All three habitat plans leave space between two branches. For a custom enclosure choose **Trees → Perches**. Leave a clear strip between two trees within eight tiles of each other. Try **Macaw grove** for parrots or a low **Driftwood perch** for snowy owls.
+3. Birds need empty branches and enough room to approach them. A pond can lie under a flight path. Trees, walls and buildings can get in the way. A hungry bird returns to the ground for food. You can name a bird in midair and save it partway through a flight.
+
+The flying birds are the scarlet and hyacinth macaws, sulphur-crested cockatoo, rainbow lorikeet, toco toucan, rhinoceros hornbill, laughing kookaburra, common kingfisher, bald eagle, peregrine falcon, western barn owl, snowy owl and Eurasian eagle-owl.
 
 ## Find and photograph an animal
 
@@ -95,11 +102,12 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
 | `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
-| `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Run `npm run build` after updating either park. |
+| `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
+| `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Run `npm run build` after updating a park. |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
-| `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, naming and painting a saved plant mix in the standalone game after a build. |
+| `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, naming in flight, saved landings and painting a saved plant mix in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
 
 The guide, portrait, benchmark and browser test tools are optional. To use them locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.

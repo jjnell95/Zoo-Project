@@ -2,7 +2,7 @@
 import type { SpeciesId } from '../core/types.ts';
 import { curve, dice, level, lift, Peak } from './dsp.ts';
 
-export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech';
+export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl';
 /** Which call, how high (1 as made) and how loud. */
 export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   asian_elephant: ['trumpet', 1.17],
@@ -59,6 +59,18 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   scarlet_ibis: ['honk', 1.69],
   secretary_bird: ['screech', .9],
   puffin: ['grunt', 1.96],
+  hyacinth: ['squawk', 0.71],
+  cockatoo: ['squawk', 1.27],
+  lorikeet: ['squawk', 1.72],
+  toucan: ['toco', 1],
+  hornbill: ['hornbill', 1],
+  kookaburra: ['laugh', 1],
+  kingfisher: ['peep', 1.22],
+  bald_eagle: ['peep', 0.64],
+  peregrine: ['falcon', 1],
+  barn_owl: ['rasp', 1],
+  snowy_owl: ['owl', 1.38],
+  eagle_owl: ['owl', 0.95],
   macaw: ['squawk', .9],
   alligator: ['hiss', .7],
   gharial: ['hiss', .93],
@@ -141,6 +153,32 @@ function sweep(sr: number, long: number, f: readonly (readonly [number, number])
 const PUFF = [[0, 0], [0.12, 1], [0.5, 0.7], [1, 0]] as const;
 
 const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
+  // A low round hoot, then a shorter note. The rasp of a barn owl
+  // comes almost entirely from air through a narrow band of resonance.
+  owl: (sr,k) => {
+    const note = (f:number, t:number) => sweep(sr,t,[[0,.9*f*k],[.19,f*k],[.6,.94*f*k],[1,.76*f*k]],
+      [[0,0],[.19,1],[.5,.87],[.86,.38],[1,0]],[.29,.064,.018],.006);
+    return row(sr,[[0,note(296,.54)],[.72,note(232,.32),.76]]);
+  },
+  rasp: (sr,k) => call(sr,.93,k,{f:[[0,820],[.6,1270],[1,820]],on:[[0,0],[.13,.43],[.68,1],[1,0]],
+    mouth:[[[0,1880],[.64,2550],[1,1700]],[[0,3530],[1,4200]]],air:.975,rough:.28,rasp:90,q:2},221),
+  peep: (sr,k) => {
+    const whistle=(f:number,t:number) => sweep(sr,t,[[0,.79*f*k],[.32,f*k],[.7,.92*f*k],[1,.63*f*k]], PUFF,[.125,.03],.02);
+    return row(sr,[[0,whistle(2280,.206)],[.285,whistle(2660,.134),.95],[.465,whistle(2410,.142),.72]]);
+  },
+  falcon: (sr,k) => row(sr,[1440,1380,1500,1350,1160].map((f,i)=>[i*.135,
+    call(sr,.117,k,{f:[[0,.9*f],[.25,f],[1,f*.62]],on:PUFF,mouth:[[[0,1450],[1,1140]],[[0,2810],[1,2380]]],air:.12,rough:.28,rasp:65},92+i),
+    1-.054*i])),
+  toco: (sr,k) => row(sr,[450,428,463].map((f,i)=>[i*.39,
+    call(sr,.19,k,{f:[[0,f],[.5,.75*f],[1,.68*f]],on:PUFF,mouth:[[[0,486],[1,371]],[[0,1210],[1,770]]],air:.21,rough:.28,rasp:37},71+i)])),
+  hornbill: (sr,k) => row(sr,[311,395].map((f,i)=>[i*.47,
+    call(sr,.37,k,{f:[[0,.78*f],[.45,f],[1,.93*f]],on:PUFF,mouth:[[[0,751],[1,664]],[[0,1405],[1,1120]]],air:.065,rough:.18,rasp:42,q:7},64+i)])),
+  // A kookaburra's rising chuckle accelerates into loud, falling cackles.
+  laugh: (sr,k) => row(sr,[472,521,553,665,783,935,871,926,779,638,498].map((f,i)=>[
+    [0,.165,.307,.432,.544,.64,.77,.92,1.091,1.27,1.47][i],
+    call(sr,i<5?.108:.152,k,{f:[[0,.76*f],[.23,f],[.65,.84*f],[1,.57*f]],on:PUFF,
+      mouth:[[[0,985],[1,651]],[[0,2180],[1,1220]]],air:.065,rough:.21,rasp:39},87+i),
+    Math.min(.48+.092*i,1)-.14*Math.max(0,i-7)])),
   roar: (sr, k) => call(sr, 1.75, k, { f: [[0, 92], [0.25, 138], [0.5, 124], [1, 66]], on: [[0, 0], [0.1, 0.5], [0.24, 1], [0.55, 0.85], [1, 0]], mouth: [[[0, 300], [0.3, 620], [0.6, 560], [1, 280]], [[0, 900], [0.3, 1350], [1, 800]], [[0, 2300], [1, 2100]]], rough: 0.62, rasp: 27, air: 0.3, q: 3 }, 11),
   growl: (sr, k) => call(sr, 1.15, k, { f: [[0, 78], [0.4, 96], [1, 62]], on: [[0, 0], [0.18, 0.9], [0.6, 1], [1, 0]], mouth: [[[0, 300], [0.5, 480], [1, 300]], [[0, 980], [1, 860]]], rough: 0.8, rasp: 23, air: 0.34, q: 3 }, 12),
   rex: (sr, k) => row(sr, [[0, call(sr, 2.1, k, { f: [[0, 60], [0.22, 104], [0.55, 88], [1, 40]], on: [[0, 0], [0.08, 0.7], [0.25, 1], [0.6, 0.8], [1, 0]], mouth: [[[0, 220], [0.28, 560], [0.6, 430], [1, 190]], [[0, 700], [0.3, 1250], [1, 600]], [[0, 1900], [1, 1500]]], rough: 0.7, rasp: 19, air: 0.36, q: 3 }, 13)], [0.05, call(sr, 0.9, k, { f: [[0, 340], [0.3, 460], [1, 210]], on: [[0, 0], [0.2, 1], [1, 0]], mouth: [[[0, 1400], [1, 900]], [[0, 2600], [1, 2000]]], rough: 0.55, rasp: 44, air: 0.25, q: 5 }, 14), 0.42]]),
@@ -166,4 +204,4 @@ const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
 };
 const DEEP: ReadonlySet<Voice> = new Set(['roar', 'growl', 'rex', 'hum', 'grunt', 'horn', 'snort']);
 /** The call of a species, ready to play. Whistles and squeaks sit where the ear is keenest, so they are held back. */
-export function voiceOf(s: SpeciesId, sr: number): Float32Array { const [v, k = 1, loud = 1] = VOICE[s], hold = v === 'whistle' || v === 'squeak' || v === 'squawk' || v === 'giggle' || v === 'screech' ? 0.55 : v === 'howl' || v === 'song' || v === 'trumpet' ? 0.72 : 1; const d = MAKE[v](sr, k); if (DEEP.has(v)) lift(d, Math.min(0.85, 0.62 / k ** 0.5), sr); return level(d, 0.17 * loud * hold, 0.8); }
+export function voiceOf(s: SpeciesId, sr: number): Float32Array { const [v, k = 1, loud = 1] = VOICE[s], hold = v === 'peep' || v === 'rasp' || v === 'falcon' || v === 'whistle' || v === 'squeak' || v === 'squawk' || v === 'giggle' || v === 'screech' ? 0.55 : v === 'howl' || v === 'song' || v === 'trumpet' ? 0.72 : 1; const d = MAKE[v](sr, k); if (DEEP.has(v)) lift(d, Math.min(0.85, 0.62 / k ** 0.5), sr); return level(d, 0.17 * loud * hold, 0.8); }

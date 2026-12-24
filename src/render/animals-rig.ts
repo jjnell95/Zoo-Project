@@ -58,7 +58,7 @@ export class Shape {
   private readonly pos = new Pile(); private readonly nor = new Pile(); private readonly col = new Pile(); private readonly solid: [number, number][] = []; private readonly drawn: [number, number][] = [];      // fine: what is laid down so far, and which stretches of it are the body and which lie on top
   // Gaze also draws tiny highlights and nostrils. Keep the outline of
   // the largest eye so only its iris, pupil and catchlight can blink.
-  private readonly eyes: [number, number, number, number, number][] = [];
+  private readonly eyes: [number, number, number, number, number, front?: boolean][] = [];
   constructor(readonly fine = false) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
@@ -292,6 +292,15 @@ export class Shape {
     this.eyes.push([first, this.pos.n/3, x, y, r]);
     return this;
   }
+  /** An owl looks forward. Attach the iris to the curved facial disc
+   * and register both eyes for the same blink as a side-facing gaze. */
+  frontEye(z: number, y: number, r: number, iris: string, pupil: number) {
+    const first = this.pos.n / 3;
+    this.stamp(blot(z, y, r, 14, .012, .98, 1), iris, { from: 'front', last: true, eps: .004 });
+    this.stamp(blot(z, y, pupil, 12, .01), '#14121A', { from: 'front', last: true, eps: .0052 });
+    this.stamp(blot(z+.005, y+.007, .0047, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
+    if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
+  }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks. */
   gaze(x: number, y: number, r: number, color = '#1B1418'): this {
     const at = (px: number, py: number): number => {
@@ -474,14 +483,14 @@ export function partGeometry(p: Part, fine = true): THREE.BufferGeometry {
   const s = new Shape(fine); p.draw(s);
   const g = s.build(), shared = p.tag.endsWith('=');
   if (p.name === 'head' && g.userData.eyes) {
-    const eyes = g.userData.eyes as [number, number, number, number, number][];
+    const eyes = g.userData.eyes as [number, number, number, number, number, front?: boolean][];
     const [, , x, y, r] = eyes.reduce((a,b) => a[4] >= b[4] ? a : b);
     const pos = g.attributes.position;
     const eyelids: [number,number][] = [];
-    for (const [start,end,u,v] of eyes) if (Math.hypot(x-u,y-v) < r) {
+    for (const [start,end,u,v,radius,front] of eyes) if (front || Math.hypot(x-u,y-v) < r) {
       for (let i=start; i<end; i++) {
-        const t = (pos.getX(i)-x)/r;
-        const target = y + r*(.24*t*t - .16);
+        const t = front ? (pos.getZ(i)-u)/radius : (pos.getX(i)-x)/r;
+        const target = (front ? v : y) + (front ? radius : r)*(.24*t*t - .16);
         eyelids.push([i, target-pos.getY(i)]);
       }
     }

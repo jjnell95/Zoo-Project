@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
+import { CANOPY_BIRDS } from '../src/core/canopy.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
@@ -63,8 +64,9 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     }
   }
 });
-test('Parrots reach for the bough with both feet and drive the primaries with the wrists', () => {
-  const r = rigOf('macaw', true, false);
+test('All canopy birds put their feet on the branch and drive the primaries with their wrists', () => {
+ for (const species of CANOPY_BIRDS) {
+  const r = rigOf(species, true, false);
   const frame = (act: AnimalAct, t: number) => {
     const c = cue(act, { t, crossing: .5 });
     settle(r, c);
@@ -78,11 +80,14 @@ test('Parrots reach for the bough with both feet and drive the primaries with th
     };
   };
   const rest = frame('perch', 0);
-  assert.ok(Math.abs(rest.feet) < .016 && rest.tail < -.12, 'feet on wood and tail below');
+  assert.ok(Math.abs(rest.feet) < .016, species + ' feet on wood');
+  if (species === 'macaw' || species === 'hyacinth') assert.ok(rest.tail < -.12, species + ' tail hangs beneath branch');
+  assert.ok(r.geo[r.head].userData.eyelids?.length, species + ' eyelids');
   const sky = Array.from({ length: 24 }, (_, i) => frame('fly', i / 48));
   assert.ok(sky.every(a => a.feet > rest.feet + .03), 'feet tucked');
   assert.ok(Math.max(...sky.map(a => a.reach)) > rest.reach + .08, 'wrists extend');
-  assert.ok(Math.max(...sky.map(a => a.tip)) - Math.min(...sky.map(a => a.tip)) > .27, 'wing beats');
+  assert.ok(Math.max(...sky.map(a => a.tip)) - Math.min(...sky.map(a => a.tip)) > .27, species + ' wing beats');
+ }
 });
 
 test('a planted foot does not slide', () => {

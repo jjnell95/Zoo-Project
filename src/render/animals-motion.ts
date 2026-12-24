@@ -114,6 +114,7 @@ export interface Cue {
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
+  flightTime?: number;                           // simulated seconds since takeoff
   crossing?: number;                              // fraction of the current flight
   turn: number; climb: number;                           // turning rate and rise, for swimmers
   air: number; dry: number;                              // swimmers: 0..1 at the surface, 0..1 out of the water altogether

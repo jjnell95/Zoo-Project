@@ -21,7 +21,7 @@
 //      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
-import { TANK_DEPTH } from '../core/types.ts';
+import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { drawnSize } from '../core/bodies.ts';
 import { angDiff, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -284,10 +284,15 @@ export class AnimalRenderer {
     const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.act;
     const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots); k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
-    k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' ? 13 : act === 'run' ? 9 : 6)));
+    k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
-    c.crossing = a.flight ? Math.min(1,Math.max(0,(sim.state.tick-a.flight.start-1+alpha)/Math.max(1,a.actUntil-a.flight.start))) : undefined;
+    // A paused flight keeps the exact wing position, including on reload.
+    if (a.flight) {
+      const elapsed = Math.max(0, sim.state.tick - a.flight.start - 1 + alpha);
+      c.crossing = Math.min(1, elapsed / Math.max(1, a.actUntil - a.flight.start));
+      c.flightTime = elapsed / TICKS_PER_SEC;
+    } else c.crossing = c.flightTime = undefined;
     const S = r.plan.swimmer, snap = c.dt === Infinity;
     if (!held && !carried) {
       const v = gone / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;

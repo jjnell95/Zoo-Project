@@ -2,12 +2,12 @@
 // node tools/run.mjs tools/lakeside.ts
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { SANDBOX, SPECIES, BUILDINGS, BUILDING_IDS, PROP_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { SANDBOX, SPECIES, BUILDING_IDS, PROP_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { blankPlot } from '../src/content/creative.ts';
 import { patch } from '../src/content/grounds-kit.ts';
-import { footprint, frontTile, idx } from '../src/core/grid.ts';
+import { parkSite } from './park-site.ts';
 import { hash2 } from '../src/core/rng.ts';
-import type { BuildingId, Command, PathId, PropId, Rot, SetupKit, StaffRole, SpeciesId, TerrainId } from '../src/core/types.ts';
+import type { BuildingId, PathId, PropId, Rot, SetupKit, SpeciesId, TerrainId } from '../src/core/types.ts';
 import { openStore } from '../src/saves.ts';
 import { inRange } from '../src/sim/exhibits.ts';
 import { LEAD, nearestExhibit, program, stations } from '../src/sim/feedings.ts';
@@ -96,16 +96,7 @@ function build(z: SetupKit) {
     st = s.state,
     w = st.world;
   st.admission = 3;
-  const at = (x: number, y: number) => idx(w, x, y);
-  const run = (cmd: Command) => {
-    const outcome = s.apply(cmd);
-    if (!outcome.ok) throw Error(JSON.stringify(cmd).slice(0, 144) + ' ' + outcome.reason);
-    return outcome;
-  };
-  const free = (x: number, y: number) => {
-    const t = at(x, y);
-    return !!w.owned[t] && !w.path[t] && !s.d.exhibitAt[t] && !s.d.buildingAt[t] && !s.d.propsAt.get(t)?.length;
-  };
+  const {at, run, free, pick, near, outside, hire} = parkSite(z);
   const lake = (x: number, y: number) => {
     const a = Math.atan2(y - 64, x - 64);
     const d = Math.hypot((x - 64) * 0.93, y - 64) + 1.12 * Math.sin(5 * a + 0.28) + 1.08 * Math.cos(3 * a - 0.86);
@@ -276,32 +267,6 @@ function build(z: SetupKit) {
     ['pan_mine', 62, 17],
     ['bat_cave', 42, 36, 2],
   ];
-  const pick = (id: BuildingId, x: number, y: number, rot: Rot) => {
-    const d = BUILDINGS[id],
-      [width, depth] = footprint(d, rot);
-    if (x < 2 || x + width > 126 || y < 2 || y + depth > 125) return false;
-    for (let i = x; i < x + width; i++)
-      for (let j = y; j < y + depth; j++) {
-        if (d.onPath ? !w.path[at(i, j)] || s.d.buildingAt[at(i, j)] : !free(i, j)) return false;
-      }
-    const f = frontTile(d, x, y, rot);
-    if (d.needsPath && !w.path[at(f.x, f.y)]) return false;
-    const cmd = { type: 'building' as const, def: id, x, y, rot };
-    const check = s.preview(cmd);
-    if (!check.ok || (d.needsPath && check.reason)) return false;
-    run(cmd);
-    return true;
-  };
-  const near = (id: BuildingId, x: number, y: number, radius = 16, first: Rot = 0) => {
-    const order = ([first, 0, 1, 2, 3] as Rot[]).filter((v, i, l) => l.indexOf(v) === i);
-    for (let gap = 0; gap <= radius; gap++) {
-      for (let j = -gap; j <= gap; j++)
-        for (const i of gap === Math.abs(j) ? [0] : [gap - Math.abs(j), Math.abs(j) - gap]) {
-          for (const rot of order) if (pick(id, x + i, y + j, rot)) return st.buildings.at(-1)!;
-        }
-    }
-    throw Error('No site for ' + [id, x, y].join(' '));
-  };
   for (const [id, x, y, rot = 0] of venues) near(id, x, y, 12, rot);
   // Share a filter between tanks where their service radii overlap.
   for (const [x, y] of [
@@ -312,10 +277,6 @@ function build(z: SetupKit) {
     [108, 87],
   ])
     near('filtration_plant', x, y);
-  const outside = (def: BuildingId, x: number, y: number, rot: Rot) => {
-    const f = frontTile(BUILDINGS[def], x, y, rot);
-    return [f.x, f.y] as Point;
-  };
   // Care stations and guest stops at each fork.
   const stops: Venue[] = [
     ['reptile_house', 33, 35],
@@ -498,10 +459,6 @@ function build(z: SetupKit) {
   ])
     z.hill(x, y, d, l);
 
-  const hire = (role: StaffRole, [x, y]: Point, exhibits: number[] = []) => {
-    z.staff(role, x, y);
-    if (exhibits.length) run({ type: 'assign', staff: st.staff.at(-1)!.id, exhibits });
-  };
   // Give each care team a short walk between neighbors. The large northern
   // reserves and the tanks get a dedicated zookeeper or aquarist.
   const teams: SpeciesId[][] = [

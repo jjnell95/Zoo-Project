@@ -4,7 +4,7 @@
 import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { chance, randInt } from '../core/rng.ts';
 import type { Animal, Sim } from '../core/types.ts';
-import { PROPS } from '../content/index.ts';
+import { PROPS, SPECIES } from '../content/index.ts';
 import { DEN, HARD, ROCK, fits, straight, tileAt, type Body, type Bough, type Region } from './animal-nav.ts';
 
 const MASK = HARD | DEN | ROCK;
@@ -12,7 +12,7 @@ const feet = (s: Sim, x: number, y: number) => groundY(s.state.world, x, y);
 const dxy = (a: Animal, x: number, y: number) => Math.hypot(a.x - x, a.y - y);
 const close = (a: Animal, x: number, y: number) => Math.hypot(a.tx - x, a.ty - y) < 0.00001;
 const turn = (a: Animal, heading: number) => {
-  a.heading += clamp(angDiff(a.heading, heading), -0.42, 0.42);
+  a.heading = angDiff(0, a.heading + clamp(angDiff(a.heading, heading), -0.5, 0.5));
 };
 const along = (dir: number, p: Bough) => (Math.cos(dir - p.facing) >= 0 ? p.facing : p.facing + Math.PI);
 const inside = (s: Sim, a: Animal, x: number, y: number) => s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit;
@@ -23,8 +23,8 @@ const corridor = (s: Sim, a: Animal, x: number, y: number) => inside(s, a, x, y)
 function clear(s: Sim, a: Animal, x: number, y: number) {
   const d = dxy(a, x, y);
   if (d > 7.5 || !corridor(s, a, x, y)) return false;
-  for (let i = 0.09; i < d; i += 0.115) {
-    const u = i / d,
+  for (let i = 1, n = Math.ceil(d / 0.115); i <= n; i++) {
+    const u = i / n,
       fx = a.x + (x - a.x) * u,
       fy = a.y + (y - a.y) * u;
     const tile = tileAt(s, fx, fy);
@@ -45,7 +45,11 @@ function launch(s: Sim, a: Animal, x: number, y: number, z: number, tree: number
   a.tz = z;
   a.act = 'fly';
   a.plan = null;
-  a.actUntil = s.state.tick + Math.max(7, Math.ceil(3 + distance * 4.25));
+  // Face the crossing before pushing off. The camera interpolates the
+  // turn while the first few motion steps are still close to the launch.
+  if (x !== a.x || y !== a.y) a.heading = Math.atan2(y - a.y, x - a.x);
+  const pace = 4.25 * Math.sqrt(0.51 / SPECIES[a.species].speed);
+  a.actUntil = s.state.tick + Math.max(7, Math.ceil(3 + distance * pace));
   return true;
 }
 
@@ -122,7 +126,7 @@ export function fly(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body
     return;
   }
   const p = q.tree ? r.boughs.find((b) => b.id === q.tree && close(a, b.x, b.y)) : null;
-  if ((q.tree && !p) || !corridor(s, a, a.tx, a.ty) || (!p && (q.x !== a.tx || q.y !== a.ty) && !r.dry.includes(tileAt(s, a.tx, a.ty)))) {
+  if ((q.tree && !p) || !clear(s, a, a.tx, a.ty) || (!p && (q.x !== a.tx || q.y !== a.ty) && !r.dry.includes(tileAt(s, a.tx, a.ty)))) {
     down(s, a, r, peers, body);
     return;
   }

@@ -1,4 +1,5 @@
 // Folded primaries slide over the flanks and fan out with the wing joint.
+import { FOREST_BIRDS } from './animals-forest.ts';
 import { FLIGHT } from './animals-flight.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { BIRD, birdLeg } from './animals-birds.ts';
@@ -94,7 +95,7 @@ function bill(s:Shape,x:number,y:number) {
   for(let i=0;i<6;i++)s.lock([x-.073,y+.067,.015],[x-.213,y+.102-.016*i,.03*Math.sin(i*5)],.04,[0,.13,1],'#758492');
 }
 
-export const AVIARY = { ...FLIGHT, puffin:puffin(), scarlet_ibis:wader('scarlet_ibis'), shoebill:wader('shoebill'), secretary_bird:wader('secretary_bird') };
+export const AVIARY = { ...FLIGHT, ...FOREST_BIRDS, puffin:puffin(), scarlet_ibis:wader('scarlet_ibis'), shoebill:wader('shoebill'), secretary_bird:wader('secretary_bird') };
 
 function puffin():RigSpec {
   const orange='#EC6127',h=.214;

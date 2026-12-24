@@ -19,30 +19,38 @@ export interface Plumage {
   primaryEdge: string;
   rump: string;
   toes: string;
+  collar?: string;
+  bars?: string;
+  spots?: string;
+  broad?: boolean;
 }
 
-function flightPose(j: Joints, c: Cue, frequency: number) {
+export function flightPose(j: Joints, c: Cue, frequency: number, glide = 0) {
   const w = c.p.flight,
     sit = c.p.perched,
-    phase = c.t * frequency * 2 * Math.PI;
+    phase = (c.flightTime ?? c.t) * frequency * 2 * Math.PI;
+  // Broad wings hold a short glide in the middle of a long flight.
+  // The primaries continue to flex during the transition into the flare.
+  const coast = c.flightTime && c.crossing ? glide * Math.min(1, c.flightTime / c.crossing / 2) * Math.sin(Math.PI * c.crossing) ** 6 : 0;
   const cruise = Math.sin(Math.PI * (c.crossing ?? 0.5)),
-    beat = Math.sin(phase);
+    beat = Math.sin(phase) * (1 - coast) + 0.18 * coast;
+  const flex = Math.cos(phase) * (1 - coast);
   const spread = w + (1 - w) * c.p.wing * 0.61;
   for (const n of j.rig.wings) {
     const side = j.rig.parts[n].side;
     const outer = j.at(side > 0 ? 'handR' : 'handL');
     const opening = w * (0.78 + (1 - cruise) * 0.207);
     j.rx[n] = side * (-1.26 * spread - beat * opening);
-    j.ry[n] = side * (0.181 * spread + 0.1 * w * Math.cos(phase));
+    j.ry[n] = side * (0.181 * spread + 0.1 * w * flex);
     j.rz[n] = -0.048 * w * beat;
-    j.rz[outer] = spread * 0.905 - 0.123 * w * Math.cos(phase);
-    j.rx[outer] = -side * (0.216 * spread - 0.375 * w * Math.cos(phase - 0.32));
+    j.rz[outer] = spread * 0.905 - 0.123 * w * flex;
+    j.rx[outer] = -side * (0.216 * spread - 0.375 * w * (1 - coast) * Math.cos(phase - 0.32));
     j.ry[outer] = -side * 0.154 * spread;
   }
   const tail = j.rig.tail[0];
   j.rz[tail] += sit * (0.619 + 0.045 * Math.sin(c.t * 2)) + w * (0.106 - 0.054 * beat);
   j.sz[tail] = 1 + w * 0.47;
-  j.oy[0] += w * 0.013 * Math.sin(phase + 0.9);
+  j.oy[0] += w * 0.013 * (1 - coast) * Math.sin(phase + 0.9);
   // Hold the gaze through most of a turn, then glance and cock the head.
   if (sit > 0.001 || c.act === 'idle') {
     j.ry[j.rig.head] += 0.175 * Math.tanh(6 * Math.sin(c.t * 1.64 + c.seed * 6)) * (1 - w);
@@ -157,9 +165,17 @@ function pinions(s: Shape, p: Plumage) {
   for (let j = 0; j < n; j++) {
     const t = j / (n - 1),
       q = Math.sin(Math.PI * t);
-    const tip: V3 = [-0.367 + 0.178 * t * t, 0.069 + 0.075 * t + 0.058 * t * t, 0.061 + 0.031 * t];
+    const tip: V3 = [-0.367 + 0.178 * t * t - (p.broad ? 0.048 * q : 0), 0.069 + 0.075 * t + 0.058 * t * t, 0.061 + 0.031 * t];
     const base: V3 = [0.049, 0.207 + 0.045 * t, 0.091 + 0.01 * q];
-    s.lock(base, tip, s.fine ? 0.052 : 0.081, [-0.17, -0.065, 1], j % 3 ? p.primaries : p.primaryEdge, j % 4 ? p.primaries : p.primaryEdge);
+    s.lock(
+      base,
+      tip,
+      s.fine ? 0.052 : 0.081,
+      [-0.17, -0.065, 1],
+      j % 3 ? p.primaries : p.primaryEdge,
+      j % 4 ? p.primaries : p.primaryEdge,
+      !!p.broad,
+    );
     // blue-green edge meeting the secondaries
     s.lock(
       [0.039, 0.21 + 0.042 * t, 0.105 + 0.01 * q],
@@ -184,14 +200,27 @@ function pinions(s: Shape, p: Plumage) {
       [-0.039 - 0.028 * q - 0.036 * t, 0.135 + 0.145 * t, 0.148 + 0.021 * q - 0.029 * Math.abs(t - 0.47)],
       s.fine ? 0.045 : 0.067,
       [-0.11, -0.02, 1],
-      p.breast,
       p.shoulder,
+      j % 3 ? p.shoulder : p.coverts,
       true,
     );
+    // Pale tips and narrow bars follow the folded wrist as the wing opens.
+    if (p.spots && s.fine) {
+      const x = -0.071 - 0.028 * q - 0.036 * t,
+        y = 0.131 + 0.145 * t;
+      s.lock([x + 0.018, y + 0.009, 0.152 + 0.021 * q], [x - 0.003, y, 0.155 + 0.018 * q], 0.011, [-0.1, 0, 1], p.spots);
+    }
+    if (p.bars && s.fine && j % 2 === 0) {
+      const u = 0.792;
+      const x = base[0] + (tip[0] - base[0]) * u,
+        y = base[1] + (tip[1] - base[1]) * u;
+      const z = base[2] + (tip[2] - base[2]) * u + 0.009;
+      s.lock([x - 0.008, y + 0.018, z], [x + 0.01, y - 0.013, z], 0.013, [0, 0, 1], p.bars);
+    }
   }
 }
 
-function branchBird(b: RigBuilder, p: Plumage, tag: string, zygodactyl = true) {
+export function branchBird(b: RigBuilder, p: Plumage, tag: string, zygodactyl = true) {
   b.part(
     'torso',
     null,
@@ -240,7 +269,7 @@ function branchBird(b: RigBuilder, p: Plumage, tag: string, zygodactyl = true) {
           [0.122, 0.407, 0.233, 0.094],
           [0.16, 0.339, 0.263, 0.062],
         ],
-        shade(p.mantle, p.breast, p.breast, 52, 121),
+        shade(p.collar ?? p.mantle, p.collar ?? p.breast, p.collar ?? p.breast, 52, 121),
         { seg: 7 },
       );
     },
@@ -251,7 +280,7 @@ function branchBird(b: RigBuilder, p: Plumage, tag: string, zygodactyl = true) {
   grasp(b, p, zygodactyl, tag);
 }
 
-function macawTail(b: RigBuilder, p: Plumage) {
+export function macawTail(b: RigBuilder, p: Plumage) {
   const chick = b.v.young;
   b.part(
     'tail',

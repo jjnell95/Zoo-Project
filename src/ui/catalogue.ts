@@ -1,5 +1,5 @@
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
-import { BOUGHS } from '../core/canopy.ts';
+import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
 import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { api } from './simapi.ts';
@@ -63,6 +63,7 @@ export const groupWords = (s: SpeciesDef) => s.groupMax <= 1 ? 'Lives alone' : s
 export function speciesFacts(s: SpeciesDef): string[] {
   const f = [`${groupWords(s)}. Needs ${plural(s.space, 'tile')}${s.spaceEach ? `, and ${s.spaceEach} more for each friend` : ''}.`, `Food costs ${money(s.foodCost)} a month.`];
   if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
+  if (CANOPY_BIRDS.has(s.id)) f.push('Choose Perches under Foliage. Leave a clear route between two branches.');
   if (s.danger >= 2) f.push('Dangerous if it gets out.'); return f;
 }
 
@@ -149,7 +150,7 @@ export function departments(i: Item): string[] {
       if (a.biome !== 'mesozoic') return ['Ice Age'];
       return [a.diet === 'carnivore' || a.diet === 'piscivore' ? 'Meat eaters' : 'Plant eaters'];
     }
-    return [...habitats, ...(a.status === 'EN' || a.status === 'CR' || a.status === 'EW' ? ['Endangered'] : []),
+    return [...habitats, ...(CANOPY_BIRDS.has(a.id) ? ['Flying birds'] : []), ...(a.status === 'EN' || a.status === 'CR' || a.status === 'EW' ? ['Endangered'] : []),
       ...(a.water === 'swim' ? ['Swimmers'] : []), ...(a.mixes.length ? ['Mixed exhibits'] : [])];
   }
   if (tool.kind === 'prop') {
