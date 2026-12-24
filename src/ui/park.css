@@ -313,7 +313,7 @@
   .mm.playing .seg.speed, .mm.playing .bar .cell { height: 2rem; }
 }
 @container mm (max-width: 44.99rem) {
-  .mm.playing .seg.speed { height: 2rem; }
+  .mm.playing .seg.speed { height: 2.25rem; }
   .playing .head-b { width: 2.25rem; height: 2.25rem; }
 }
 
@@ -383,6 +383,11 @@ button.soil-row .ic { color: #764521; }
 .in-name .btn.rename-pet { min-height: 1.46rem; padding: 0 .32rem; margin-top: .18rem; font-size: .8rem; }
 .in-name .rename-pet .ic { width: .86rem; height: .86rem; }
 .mm .tick.name-adopt { min-height: 1.7rem; font-size: .86rem; }
+/* Under a finger the two keys beside a resident's name and the catalog's filters are as tall as any other key. */
+@media (pointer: coarse) {
+  .mm .in-name .btn.rename-pet { min-height: 2.25rem; padding-inline: .5rem; font-size: .875rem; }
+  .mm .departments select, .mm .departments .unfilter { height: 2.5rem; }
+}
 .modal.names { width: min(32rem,calc(100vw - 1rem)); }
 .name-row { display: grid; grid-template-columns: 4.3rem 1fr auto; align-items: end; gap: .65rem; padding: .55rem 0; border-bottom: 1px solid #bba66e; }
 .name-row:first-child { padding-top: .05rem; }
