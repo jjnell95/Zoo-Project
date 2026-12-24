@@ -158,7 +158,7 @@ const ABOUT: Partial<Record<SpeciesId, string[]>> = {
   red_ruffed: ['Those rusty coats stand out against the green leaves.'],
   patas: ['I never knew a monkey could run that fast!'],
   shoebill: ['I thought that bird was a statue until it moved.'],
-  scarlet_ibis: ['It\'s like a flower bed that walks around!'],
+  scarlet_ibis: ['The whole flock looks like a patch of red flowers!'],
   secretary_bird: ['That bird has such fancy feathers behind its head.'],
   puffin: ['It\'s wearing a rainbow on its beak.'],
   macaw: ['Red, yellow and blue, all on one wing!'],

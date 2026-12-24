@@ -47,7 +47,9 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   gharial: [0.52, 0.48, 0.08], marine_iguana: [0.33, 0.68, 0.09], dugong: [0.49, 0.51, 0.12], leopard_seal: [0.5, 0.5, 0.09],
   vaquita: [0.49, 0.49, 0.09], sperm_whale: [0.51, 0.49, 0.08], thresher: [0.26, 0.74, 0.05], lemon_shark: [0.43, 0.57, 0.07],
   giant_squid: [0.64, 0.36, 0.05], lionfish: [0.46, 0.54, 0.16], moon_jelly: [0.47, 0.49, 0.47], nautilus: [0.59, 0.4, 0.21],
-  clownfish: [0.46, 0.54, 0.11], blue_tang: [0.47, 0.54, 0.11],
+  clownfish: [0.46, 0.54, 0.11], blue_tang: [0.47, 0.54, 0.11], giganotosaurus: [0.43, 0.58, 0.07], baryonyx: [0.44, 0.56, 0.07],
+  utahraptor: [0.38, 0.61, 0.08], corythosaurus: [0.44, 0.56, 0.09], edmontonia: [0.41, 0.6, 0.26], centrosaurus: [0.48, 0.52, 0.15],
+  plateosaurus: [0.42, 0.59, 0.08], argentinosaurus: [0.49, 0.51, 0.1], liopleurodon: [0.5, 0.5, 0.13], dunkleosteus: [0.45, 0.55, 0.13],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();
