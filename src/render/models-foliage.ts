@@ -80,10 +80,10 @@ export function crown(k: Kit, tones: Tones, lumps: number[][], seed: number, seg
     if (P) P.mark('hearts', () => P.dress(g, (_x, py) => blend(shade(dark, 0.8), shade(rgb(tones[1]), 0.72), (py - lo) / (hi - lo)), place)); else k.add(g, tones[2], place);
     if (!P) return; const q = o.size ?? Math.min(0.26, Math.max(0.09, R * 0.6)), m = Math.max(5, Math.round((o.dense ?? 1) * 6.2 * (R * R + h * h) / 2 / (q * q * 0.5 * flat))), under = o.under ?? -0.42;
     for (let j = 0; j < m; j++) {
-      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * 0.78, pz = z + dz * R * 0.84;
+      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy) * (0.9 + r() * 0.22 + 0.075 * Math.cos(5 * a + i)), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * (0.7 + r() * .16), pz = z + dz * R * 0.84;
       if (lumps.some((l, w) => w !== i && ((px - l[0]) / l[3]) ** 2 + ((py - l[1]) / (l[4] ?? l[3] * 0.8)) ** 2 + ((pz - l[2]) / l[3]) ** 2 < 0.5)) continue;
-      const u = (py - lo) / (hi - lo), c = ramp(tones, 0.02 + u * 0.62 + dy * 0.2 + (r() - 0.5) * 0.42), v = 0.92 + r() * 0.16;
-      P.bunch(id, [px, py, pz], q * (0.86 + r() * 0.3), shade(c, v), [(px - cx) * 1.6 + dx * 0.35, (py - cy) * 1.5 + dy * 0.4 + 0.22, (pz - cz) * 1.6 + dz * 0.35], Math.floor(r() * 8), flat, flat < 1 ? (r() - 0.5) * 0.35 : r() * 1.57);
+      const u = (py - lo) / (hi - lo), c = ramp(tones, 0.02 + u * 0.62 + dy * 0.2 + (r() - 0.5) * 0.42), v = 0.78 + r() * 0.38;
+      P.bunch(id, [px, py, pz], q * (0.71 + r() * 0.55), shade(c, v), [(px - cx) * 1.6 + dx * 0.35, (py - cy) * 1.5 + dy * 0.4 + 0.22, (pz - cz) * 1.6 + dz * 0.35], Math.floor(r() * 8), flat, flat < 1 ? (r() - 0.5) * 0.35 : r() * 1.57);
     }
   });
 }

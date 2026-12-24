@@ -7,17 +7,19 @@ import * as THREE from 'three';
 import { soften } from './kit.ts';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
+import { PRINT_COLOR, PRINT_PARS, PRINT_VERTEX, plates, projectPattern } from './view-pattern.ts';
+import { COAT_PARS, COAT_COLOR, COAT_NORMAL, COAT_LIGHT, coatMap } from './view-coat.ts';
 import { shadowOnly } from './view-light.ts';
 
 const PARS = /* glsl */`
-attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair;
+attribute float aPart; uniform highp sampler2D uParts; varying vec3 vTint; varying vec3 vHair; varying vec3 vCoatNormal;
 mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; vec4 a = texelFetch(uParts, ivec2(x, y), 0), b = texelFetch(uParts, ivec2(x + 1, y), 0), c = texelFetch(uParts, ivec2(x + 2, y), 0), t = texelFetch(uParts, ivec2(x + 3, y), 0); vTint = vec3(a.w, b.w, c.w); return mat4(vec4(a.xyz, 0.0), vec4(b.xyz, 0.0), vec4(c.xyz, 0.0), vec4(t.xyz, 1.0)); }
 `;
 const HIDDEN = 31, ROW = 64;
 /** Plain copies of a part: the smallest detail kept, in tiles, and how many times that a marking must measure to stay. The last is for shadows, which have no markings. */
 const CUTS = [[0.01, 2], [0.032, 3.6], [0.04, 99]] as const, DARK = 3;
 /** One part at one level of detail, ready to be copied: corners that are alike are shared. */
-interface Mould { n: number; coat: number; pos: Float32Array; nor: Int8Array; col: Uint8Array; idx: Uint32Array }
+interface Mould { pattern?: Uint16Array; n: number; coat: number; pos: Float32Array; nor: Int8Array; col: Uint8Array; idx: Uint32Array }
 const moulds = new WeakMap<THREE.BufferGeometry, (Mould | null)[]>(), rough = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 const facets = (g: THREE.BufferGeometry): THREE.BufferGeometry => { let r = rough.get(g); if (!r) rough.set(g, r = (g.userData.rough as undefined | (() => THREE.BufferGeometry))?.() ?? g); return r; };
 function cast(g: THREE.BufferGeometry): Mould {
@@ -34,8 +36,14 @@ function cast(g: THREE.BufferGeometry): Mould {
 }
 /** The mould for a level, or null while its plain copy is still being made. `userData.scale` is tiles per unit of the drawing. */
 function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
-  let l = moulds.get(g); if (!l) moulds.set(g, l = []); const have = l[level]; if (have) return have; if (!level || !g.attributes.position?.count) return (l[level] = { ...cast(g), coat: g.userData.coat ?? 255 });
-  const q = plainer(facets(g), CUTS[level - 1][0] / (g.userData.scale ?? 1), CUTS[level - 1][1]); return q ? (l[level] = { ...cast(soften(q)), coat: g.userData.coat ?? 255 }) : null;
+  const coated = (geo: THREE.BufferGeometry) => {
+    const mould = cast(geo);
+    mould.coat = g.userData.coat ?? 255;
+    if (level !== DARK && g.userData.pattern) mould.pattern = projectPattern(g.userData.pattern, mould.pos, mould.col);
+    return mould;
+  };
+  let l = moulds.get(g); if (!l) moulds.set(g, l = []); const have = l[level]; if (have) return have; if (!level || !g.attributes.position?.count) return (l[level] = coated(g));
+  const q = plainer(facets(g), CUTS[level - 1][0] / (g.userData.scale ?? 1), CUTS[level - 1][1]); return q ? (l[level] = coated(soften(q))) : null;
 }
 
 export class Herd {
@@ -44,14 +52,21 @@ export class Herd {
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
-    const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, { key: 'herd', uniforms: { uParts: this.parts }, vertexPars: PARS, vertexBegin: 'mat4 pm = partMatrix(); transformed = (pm * vec4(position, 1.0)).xyz; vHair = position * length(pm[0].xyz) + aPart * 3.7;', fragmentPars: 'varying vec3 vTint; varying vec3 vHair;',
-      // The fourth colour says what covers it: 1 hair, 0.66 bare hide, 0.33 wet skin. Hair runs in fine streaks along the body, hide is blotched and creased. Both fade by themselves as the animal gets smaller.
-      color: `float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0);
-      { vec2 q = vec2(vHair.x, vHair.y + vHair.z * 0.62); float hair = step(0.8, coat), hide = step(0.5, coat) - hair, streak = nz(q * vec2(17.0, 64.0)).x + nz(q * vec2(26.0, 97.0) + 11.0).y - 1.0, blot = nz(q * 7.0 + 5.0).z - 0.5, crease = nz(vec2(q.x * 52.0, q.y * 15.0)).w + nz(q * 40.0).y - 1.0;
-        diffuseColor.rgb *= 1.0 + hair * (0.2 * streak + 0.12 * blot) + hide * (0.2 * blot + 0.13 * crease); }`,
-      // A pale edge along the back, as from an open sky behind, lifts a coat off ground of the same colour. Warm light comes back up from the ground, and wet skin shines.
-      light: `{ float edge = smoothstep(0.45, 0.95, 1.0 - abs(normal.z)) * smoothstep(-0.1, 0.75, normal.y); reflectedLight.directDiffuse += edge * (vec3(0.12, 0.115, 0.1) + diffuseColor.rgb * 0.35); reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.15, 0.115, 0.07) * (1.0 - 0.6 * normal.y);
-        float wet = 1.0 - smoothstep(0.33, 0.5, coat); if (wet > 0.0) reflectedLight.directDiffuse += wet * vec3(0.5, 0.52, 0.52) * pow(max(0.0, dot(normal, normalize(vec3(-0.42, 0.72, 0.55)))), 22.0); }` });
+    const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, {
+      key: 'herd', uniforms: { uParts: this.parts, uCoats: coatMap, ...plates }, vertexPars: PARS + PRINT_VERTEX,
+      // The normal and the position must turn with the very same joint.
+      // The columns are orthogonal but a stretched joint can have unequal axes.
+      vertexNormal: `
+        mat4 pm = partMatrix();
+        mat3 axes = mat3(pm);
+        vec3 squares = vec3(dot(axes[0],axes[0]), dot(axes[1],axes[1]), dot(axes[2],axes[2]));
+        vCoatNormal = objectNormal;
+        objectNormal = axes * (objectNormal / max(squares, vec3(1e-9)));`,
+      vertexBegin: 'transformed = (pm * vec4(position, 1.0)).xyz; vHair = position; vPattern = aPattern;',
+      fragmentPars: 'varying vec3 vTint;' + COAT_PARS + PRINT_PARS,
+      color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0); vec3 printTint = vTint;' + PRINT_COLOR + COAT_COLOR,
+      normal: COAT_NORMAL, light: COAT_LIGHT,
+    });
     this.depth = shadowOnly('herd', v => v.replace('#include <common>', `#include <common>\n${PARS}`).replace('#include <begin_vertex>', 'vHair = vec3(0.0); vec3 transformed = (partMatrix() * vec4(position, 1.0)).xyz;').replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += 0.03 * abs(projectionMatrix[2][2]);'), { uParts: this.parts });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), m); this.mesh.customDepthMaterial = this.depth; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.visible = false;
     this.mesh.onBeforeShadow = () => { if (this.cast) this.mesh.geometry.setDrawRange(this.main, this.cast); }; this.mesh.onAfterShadow = () => this.mesh.geometry.setDrawRange(0, this.main); scene.add(this.pen, this.mesh);
@@ -90,6 +105,7 @@ export class Herd {
   private build(total: number): void {
     this.dark = this.shadows && this.ready(DARK); const near = this.list.map(o => mouldOf(o.geometry, this.level) ?? mouldOf(o.geometry, 0)!), dark = this.dark ? this.list.map(o => mouldOf(o.geometry, DARK)!) : null, sum = (l: Mould[] | null, f: (m: Mould) => number) => (l ?? []).reduce((n, m, i) => n + f(m) * this.list[i].count, 0);
     this.main = sum(near, m => m.idx.length); this.cast = sum(dark, m => m.idx.length); const n = sum(near, m => m.n) + sum(dark, m => m.n), pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), col = new Uint8Array(n * 4), part = new Float32Array(n), idx = new Uint32Array(this.main + this.cast); let v = 0, t = 0;
+    const patterns = new Uint16Array(n * 2);
     for (const set of dark ? [near, dark] : [near]) {
       let id = 0;
       this.list.forEach((o, q) => {
@@ -97,11 +113,12 @@ export class Herd {
         for (let k = 0; k < o.count; k++, id++) {
           if (!k) for (let i = 0; i < g.n; i++) { const w = (v + i) * 4, u = i * 3; pos[(v + i) * 3] = g.pos[u]; pos[(v + i) * 3 + 1] = g.pos[u + 1]; pos[(v + i) * 3 + 2] = g.pos[u + 2]; nor[w] = g.nor[u]; nor[w + 1] = g.nor[u + 1]; nor[w + 2] = g.nor[u + 2]; col[w] = g.col[u]; col[w + 1] = g.col[u + 1]; col[w + 2] = g.col[u + 2]; col[w + 3] = g.coat; }
           else { pos.copyWithin(v * 3, first * 3, (first + g.n) * 3); nor.copyWithin(v * 4, first * 4, (first + g.n) * 4); col.copyWithin(v * 4, first * 4, (first + g.n) * 4); }
+          if (g.pattern) patterns.set(g.pattern, v * 2);
           part.fill(id, v, v + g.n); const I = g.idx; for (let i = 0; i < I.length; i++) idx[t + i] = I[i] + v; v += g.n; t += I.length;
         }
       });
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, this.main);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('color', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aPattern', new THREE.BufferAttribute(patterns, 2, true)); g.setAttribute('aPart', new THREE.BufferAttribute(part, 1)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, this.main);
     this.mesh.geometry.dispose(); this.mesh.geometry = g;
     const rows = Math.ceil(total / ROW); if (!this.parts.value || this.parts.value.image.height < rows) { this.parts.value?.dispose(); const h = Math.ceil(rows * 1.5) + 1, t = new THREE.DataTexture(new Float32Array(ROW * 4 * h * 4), ROW * 4, h, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; this.parts.value = t; }
   }

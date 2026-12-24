@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { type SpeciesId } from '../src/core/types.ts';
+import { createSim } from '../src/sim/sim.ts';
+import { creativeZoo } from '../src/content/creative.ts';
+import { rigOf } from '../src/render/animals.ts';
+import { Rig, portraitSpan, MIN_SPAN } from '../src/render/view-camera.ts';
+import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from '../src/render/patterns.ts';
+import { projectPattern } from '../src/render/view-pattern.ts';
+
+test('Coats are attached to the species and stay within their painting in every pose variant', () => {
+  const ids = Object.keys(PATTERNS) as SpeciesId[], rows = Math.ceil(ids.length / PATTERN_COLS);
+  for (const [i,id] of ids.entries()) {
+    for (const male of [true, false]) for (const young of [true, false]) {
+      const r = rigOf(id,male,young);
+      let marked = 0;
+      r.geo.forEach((g,part) => {
+        if (!g.userData.pattern) return;
+        const uv = projectPattern(g.userData.pattern,g.attributes.position.array as Float32Array,g.attributes.color.array as Float32Array);
+        assert.equal(uv.length,2 * g.attributes.position.count);
+        for (let j=0; j<uv.length; j+=2) {
+          if (!uv[j] && !uv[j+1]) continue;
+          const x = uv[j]/65535*PATTERN_COLS - i%PATTERN_COLS, y = uv[j+1]/65535*rows - Math.floor(i/PATTERN_COLS);
+          const inset = Math.min(x,y,1-x,1-y)*PATTERN_SIDE;
+          assert.ok(inset > .9, id + ' ' + r.parts[part].name + ' at ' + [x,y].join(','));
+          marked++;
+        }
+      });
+      assert.ok(marked > 100, id);
+    }
+  }
+  const material = (id: SpeciesId) => rigOf(id,true,false).geo[0].userData.coat;
+  assert.equal(new Set([material('elephant'),material('tiger'),material('crocodile'),material('dolphin')]).size,4);
+});
+
+test('A close-up follows a tall animal right to the boundary and through each turn', () => {
+  for (const still of [false,true]) for (const [width,height] of [[390,844],[1450,810]]) {
+    const r = new Rig(16,16,0), at = { x:.1, y:15.9, up:3 };
+    r.resize(width,height); r.close = true; r.still = still;
+    const span = portraitSpan(1.6,2.1,r.aspect);
+    assert.ok(span >= 1.6 && span/r.aspect > 2.1);
+    r.place(2,2,span); r.follow(at);
+    for (let i=0;i<36;i++) r.update(.05);
+    for (let turn=0;turn<4;turn++) {
+      r.rotate(1);
+      for (let step=0;step<12;step++) {
+        r.update(.04);
+        const p = new THREE.Vector3(at.x,at.up,at.y).project(r.camera);
+        assert.ok(Math.abs(p.x)<.001 && Math.abs(p.y)<.001, 'lost center on turn ' + turn + ' step ' + step);
+      }
+      assert.equal(r.settling,false);
+    }
+    r.zoomBy(20);
+    for (let i=0;i<36;i++) r.update(.05);
+    assert.ok(r.span<MIN_SPAN);
+    r.close=false; r.follow(null); r.place(4,8,r.span);
+    assert.equal(r.span,MIN_SPAN);
+  }
+});
+
+test('The first giraffes start clear of the rocks in the plains', () => {
+  const s = createSim(creativeZoo()).state;
+  const stone = s.props.find(p => p.def === 'sandstone_slab')!;
+  for (const a of s.animals.filter(a => a.species === 'giraffe')) assert.ok(Math.hypot(a.x-stone.x,a.y-stone.y)>1);
+});

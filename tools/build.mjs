@@ -14,7 +14,7 @@ const still = f => { const p = `src/ui/art/${f}.webp`; return existsSync(p) ? `u
 const icon = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="15" fill="#3F8424" stroke="#1D3F12" stroke-width="4"/><g fill="#FFD02E" stroke="#3E2611" stroke-width="3"><ellipse cx="32" cy="42" rx="13" ry="10.500"/><ellipse cx="15.500" cy="30" rx="5.500" ry="7.500" transform="rotate(-24 15.500 30)"/><ellipse cx="25.500" cy="19" rx="5.500" ry="7.800" transform="rotate(-8 25.500 19)"/><ellipse cx="38.500" cy="19" rx="5.500" ry="7.800" transform="rotate(8 38.500 19)"/><ellipse cx="48.500" cy="30" rx="5.500" ry="7.500" transform="rotate(24 48.500 30)"/></g></svg>');
 // Keep the license texts with the embedded library and fonts when the HTML travels alone.
 const notices = ['three', '@fontsource/lilita-one', '@fontsource-variable/signika', '@fontsource-variable/roboto-slab']
-  .map(pkg => pkg + '\n' + readFileSync(`node_modules/${pkg}/LICENSE`, 'utf8')).join('\n\n');
+  .map(pkg => pkg + '\n' + readFileSync(`node_modules/${pkg}/LICENSE`, 'utf8')).join('\n\n') + '\n\n' + readFileSync('src/render/SURFACES.md', 'utf8');
 const page = (css, js) => `<!DOCTYPE html>
 <html lang="en">
 <head>

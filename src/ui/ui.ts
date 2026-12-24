@@ -12,6 +12,7 @@ import { Tools, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
+import { Wildlife } from './wildlife.ts';
 import { Inspector } from './inspect.ts';
 import { Books } from './books.ts';
 import { Dialogs } from './dialogs.ts';
@@ -89,13 +90,14 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     select(ref, tab) { if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
     show(ref) { const p = refPoint(app.sim(), ref); if (isPhone()) { books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y); },
     go(x, y) { if (isPhone()) { books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
+    closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref); root.classList.toggle('following', !!ref); }, following: () => following,
     book: (t, a) => { hud.closePop(); if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(),
     dock: (c, item, liked) => { if (c) { books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
     list: (id, f) => { hud.closePop(); if (id) { books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
-    portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: () => dialogs.postcard(), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
+    portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };
   /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. */
@@ -167,6 +169,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, () => {}), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
   world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, books.el, newex.el, coach.el, dock.card, title.el);
 
+  const wildlife = new Wildlife(app, () => {
+    game.view.setOverlay(overlay); game.view.showGrid(grid); game.view.cutaway(faded);
+  });
+
   function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
@@ -185,6 +191,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     return near ? { x: (e.x + 2 * near.x) / 3, y: (e.y + 2 * near.y) / 3 } : isPhone() ? { x: e.x - 1.5, y: e.y - 4.5 } : { x: e.x - 3, y: e.y - 8 };
   }
   function enter(play: boolean, next?: ScenarioDef) {
+    wildlife.leave(true);
     if (faded) game.view.cutaway(faded = false);
     playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); lists.open(null); newex.close(); hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following', 'more-open', 'fold'); game.view.follow(null); inspect.open(null); if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
     if (play) title.hide(); else { coach.stop(); hud.clear(); title.show(next); }
@@ -192,17 +199,17 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */
   const ui: Ui = {
     simChanged() {
-      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
+      if (bound !== game.sim) { detach?.(); detach = null; bound = game.sim; if (bound) { const s = bound, off = [hud.attach(s), s.on('outcome', e => { if (playing) { wildlife.leave(); app.setOverlay('none'); app.tools.set(null); app.select(null); } setTimeout(() => { if (game.sim === s && playing) dialogs.outcome(e.outcome === 'won', toTitle); }, 700); })]; detach = () => { for (const f of off) f(); }; } }
       if (!game.sim) { if (playing) enter(false); return; }
       if (wanted || playing) { wanted = false; enter(true); dialogs.release(); coach.start(game.sim); refresh(); const p = opening(game.sim), zoom = Math.min(30, Math.max(14, root.clientWidth / 26)); if (isPhone()) openOn({ ...p, zoom }); else aim(p.x, p.y, zoom); coach.look(); }   // a finger needs bigger tiles than a mouse
     },
     toast: (t, tone) => hud.toast(t, tone), loaded,
     frame(dt) {
       if (!playing || !game.sim) { title.frame(dt); portraits.pump(share(dt, 6)); return; }
-      pan(dt); app.tools.frame(dt); hud.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
+      if (!wildlife.active) { pan(dt); app.tools.frame(dt); } hud.frame(dt); newex.frame(dt); coach.frame(dt); portraits.pump(share(dt, 5)); clock += dt; if (clock >= REFRESH) { clock = 0; refresh(); }
     },
   };
-  function refresh() { hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
+  function refresh() { if (wildlife.active) { wildlife.update(); return; } hud.update(); dock.update(); lists.update(); inspect.update(); books.update(); coach.update(); }
   function pan(dt: number) { if (!keys.size) return; const s = 900 * dt, x = (keys.has('l') ? 1 : 0) - (keys.has('r') ? 1 : 0), y = (keys.has('u') ? 1 : 0) - (keys.has('d') ? 1 : 0); if (x || y) { app.follow(null); game.view.pan(x * s, y * s); app.tools.nudge(); } }
 
   /* ---- keys ---- */
@@ -214,6 +221,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   const MOVE: Record<string, string> = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd', KeyA: 'l', KeyD: 'r', KeyW: 'u', KeyS: 'd' };
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches('input:not([type=checkbox]):not([type=range]),textarea,select') || t.isContentEditable);
   addEventListener('keydown', e => {
+    if (wildlife.active && !dialogs.open()) { wildlife.key(e); return; }
     if (e.key === 'Escape') { if (typing(e.target) && !dialogs.open()) { e.preventDefault(); (e.target as HTMLElement).blur(); return; } if (dialogs.back() || (!playing && title.back()) || hud.closePop()) e.preventDefault(); else if (playing) { e.preventDefault(); if (app.tools.cancel()) return; if (root.classList.contains('more-open')) root.classList.remove('more-open'); else if (newex.close()) return; else if (books.current()) books.open(null); else if (lists.current()) app.list(null); else if (dock.category()) app.dock(null); else if (inspect.current()) app.select(null); else if (overlay !== 'none') app.setOverlay('none'); else app.menu(); } return; }
     if (typing(e.target) || !playing || dialogs.open()) return;
     const onButton = keyed && document.activeElement instanceof HTMLElement && document.activeElement.matches('button,summary,input');

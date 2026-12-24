@@ -34,6 +34,7 @@ export interface App {
   /** Select and bring into view. */
   show(ref: Ref): void;
   go(x: number, y: number): void;
+  closeUp(id: number): void;
   follow(ref: Ref | null): void; following(): Ref | null;
   /** Open a big page. `arg` picks a part of it: a tab of the zoo status, a species, a research node, or 'digs' under research. */
   book(tab: BookTab | null, arg?: string): void; bookOpen(): BookTab | null;
@@ -51,7 +52,7 @@ export interface App {
   fit(tiles: { x: number; y: number; w: number; h: number }, beside?: boolean): void;
   overlay(): OverlayId; setOverlay(o: OverlayId): void;
   portrait(kind: PortraitKind, id: string, cls?: string): HTMLElement;
-  menu(): void; postcard(): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
+  menu(): void; postcard(animal?: number): void; saveDialog(mode: 'save' | 'load'): void; settings(): void; help(): void;
   prefsChanged(): void;
   touch(): boolean;
 }

@@ -7,7 +7,7 @@ import { BARRIER_IDS } from '../content/ids.ts';
 import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
-import { HOME_SPAN, Rig } from './view-camera.ts';
+import { HOME_SPAN, Rig, portraitSpan } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
@@ -40,6 +40,21 @@ export class Stage {
   private sky: WeatherView;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
+  private previous: {x:number; y:number; span:number; rot:number} | null = null;
+  private framed = '';
+  /** The camera comes back to exactly the same park view when the player
+   * has finished looking, even if they turned it or switched animals. */
+  closeUp(on: boolean) {
+    const r = this.rig;
+    if (on && !this.previous) this.previous = { x:r.x, y:r.y, span:r.span, rot:r.rot };
+    r.close = on;
+    if (!on && this.previous) {
+      const p = this.previous;
+      r.place(p.x,p.y,p.span,p.rot);
+      this.previous = null;
+    }
+    this.framed = '';
+  }
   dense = 1; cutaway = false; private shadows = true; private stood = '';
   constructor(readonly sim: Sim, still: boolean) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
@@ -102,12 +117,27 @@ export class Stage {
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
-    const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    const at = follow && this.where(follow, alpha);
+    const watched = follow?.type === 'animal' && sim.d.byId.animal(follow.id);
+    if (at && watched) {
+      const f = this.animals.framing(sim,watched);
+      const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
+      if (rig.close) {
+        const frame = watched.id + '/' + rig.width + '/' + rig.height;
+        if (frame !== this.framed) {
+          const p = rig.drop(spot.x,spot.up,spot.y);
+          rig.place(p.x,p.y,portraitSpan(f.length,f.height,rig.aspect));
+          this.framed = frame;
+        }
+      }
+      rig.follow(spot);
+    } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
+    rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
-    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
+    const sel = this.marks.selected, looks: Sightline[] = rig.close && at ? [at] : []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway); this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway);
     billing(sim, this.animals.cast); this.animals.sync(this.brink.update(alpha, dt), alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
@@ -132,7 +162,14 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
-  const resize = () => { demand.wake(); width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight); gl.setPixelRatio(pace.now.dots); gl.setSize(width, height, false); if (stage) { stage.dense = pace.now.dots; stage.rig.resize(width, height); } };
+  const resize = () => {
+    demand.wake();
+    width = Math.max(1, canvas.clientWidth); height = Math.max(1, canvas.clientHeight);
+    // A close-up has a smaller draw list, so keep the detail in fur and leaves.
+    const ratio = stage?.rig.close ? Math.max(pace.now.dots, Math.min(1, 1920 / Math.max(width, height))) : pace.now.dots;
+    gl.setPixelRatio(ratio); gl.setSize(width, height, false);
+    if (stage) { stage.dense = ratio; stage.rig.resize(width, height); }
+  };
   /** Start again from what this device should manage, or put into effect a change of pace. */
   const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.at = pace.steps.length - 1; suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
   const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
@@ -202,7 +239,14 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
     rotate(d) { demand.wake(); stage?.rig.rotate(d); },
     focus(x, y, zoom) { demand.wake(); chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
-    follow(ref) { demand.wake(); chase = ref; if (!ref) stage?.rig.follow(null); },
+    follow(ref, closeUp = false) {
+      demand.wake(); chase = ref;
+      if (!stage) return;
+      const before = stage.rig.close;
+      stage.closeUp(!!ref && closeUp);
+      if (before !== stage.rig.close) resize();
+      if (!ref) stage.rig.follow(null);
+    },
     setGhost(g) { if (g !== ghost) demand.wake(); ghost = g; stage?.marks.setGhost(g); },
     setOverlay(o) { demand.wake(); overlay = o; stage?.marks.setOverlay(o); },
     select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
@@ -216,7 +260,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       // Render one clean frame and leave a placement in progress exactly as it was.
       const guides = [...stage.marks.guides, stage.faces.bubbles], visible = guides.map(o => o.visible);
       const u = stage.ground.u, uniforms = [u.uGrid, u.uOverOn, stage.shade.u.uWear], values = uniforms.map(v => v.value);
+      const ratio = gl.getPixelRatio();
       try {
+        // Redraw prints from the scene, including on machines playing at reduced resolution.
+        if (fullSize) gl.setPixelRatio(Math.max(ratio, Math.min(2.5, 2160 / Math.max(width, height))));
         for (const o of guides) o.visible = false;
         for (const v of uniforms) v.value = 0;
         draw(0);
@@ -229,6 +276,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         g.drawImage(canvas, 0, 0, c.width, c.height);
         return c.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
       } finally {
+        if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
         demand.wake();
         guides.forEach((o, i) => { o.visible = visible[i]; });
         uniforms.forEach((v, i) => { v.value = values[i]; });

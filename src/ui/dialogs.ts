@@ -54,9 +54,9 @@ export class Dialogs {
     const close = this.show('Options', () => h('div', { class: 'menu-l' }, item('play', 'Back to the zoo', () => close()), item('save', 'Save', () => this.saves('save')), item('into', 'Load', () => this.saves('load')), item('camera', 'Make a postcard', () => this.postcard()), item('sliders', 'Settings', () => this.settings()), item('ask', 'How to play', () => this.help()), app.sim().scenario.goals.length ? item('flag', 'About this scenario', () => this.brief()) : null,
       item('out', 'Main menu', async () => { if (await this.ask({ title: 'Go to the main menu?', body: 'Your zoo is saved. Press Continue on the main menu to come back to it.', yes: 'Main menu', no: 'Stay' })) { this.closeAll(); toTitle(); } })), { cls: 'small menu' });
   }
-  postcard() {
+  postcard(animal?: number) {
     this.app.sfx('click');
-    this.show('Zoo postcard', close => postcard(this.app, close), { cls: 'wide keepsake' });
+    this.show('Zoo postcard', close => postcard(this.app, close, animal), { cls: 'wide keepsake' });
   }
   brief() {
     const { app } = this, s = app.sim().scenario, fresh = !app.sim().state.tick, pic = shotFor(s), done = app.sim().state.goalsDone;

@@ -135,7 +135,7 @@ const birch: Grow = (k, v, s, r) => {
     const n = stems.length === 1 ? 6 : stems.length === 2 ? 4 : 3; for (let i = 0; i < n; i++) { const u = i / (n - 1), p = at(0.56 + u * 0.39), a = i * 2.4 + v + x * 20, R = 0.23 * (1 - u * 0.5); lumps.push([p[0] + Math.cos(a) * R * 0.4, p[1], p[2] + Math.sin(a) * R * 0.4, R, 0.24 - u * 0.05]); }
   }
   if (s === 'winter') { twigs(k, '#9C8580', lumps, r, 10, 0.009); return; }
-  const tones = by<Tones>(s, ['#D2F47E', '#96D652', '#529A3C'], ['#C2E368', '#82BB48', '#437F35'], ['#FFE35A', '#F2BE36', '#BE8628'], ['', '', '']); crown(k, tones, lumps, v + 41, 6, { leaf: 'small', size: 0.135, dense: 1.1 });
+  const tones = by<Tones>(s, ['#D2F47E', '#96D652', '#529A3C'], ['#C2E368', '#82BB48', '#437F35'], ['#FFE35A', '#F2BE36', '#BE8628'], ['', '', '']); crown(k, tones, lumps, v + 41, 6, { leaf: 'small', size: 0.137, dense: 1.05 });
   for (const [x, y, z, R] of lumps) for (let i = 0; i < 4; i++) { const a = i * 1.57 + r() * 1.2, c = Math.cos(a) * R * 0.8, q = Math.sin(a) * R * 0.8; k.frond('strand', [[x + c * 1.1, y - 0.2 - r() * 0.08, z + q * 1.1], [x + c, y + 0.03, z + q]], 0.075, ramp(tones, 0.3 + r() * 0.5)); }
 };
 

@@ -20,6 +20,7 @@ import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, 
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
+import { GLSL_SURFACE, details } from './view-surface.ts';
 import { leafBoard } from './view-texture.ts';
 
 /* ------------------------------------------------------------------ materials */
@@ -64,14 +65,48 @@ if (uWear > 0.0 && house < 0.5) {
 totalEmissiveRadiance += diffuseColor.rgb * min(vGlow, 1.0) * 0.6 * vInst.r;
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
+const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal;';
 const UP = /* glsl */`
+  // Keep the grain in the wood as the wind moves a branch.
+  vLocal = position;
+
 #ifdef USE_INSTANCING
   vUp = mat3(instanceMatrix) * normal;
 #else
   vUp = normal;
 #endif
 `;
-const PLANT = `${GLSL_LEAF_FRAG}${DISSOLVE} diffuseColor.rgb *= vInst.rgb;
+const PLANT = /* glsl */`
+${GLSL_LEAF_FRAG}
+${DISSOLVE}
+diffuseColor.rgb *= vInst.rgb;
+bool isLeaf = dot(vLeaf,vLeaf) > 0.0;
+if (isLeaf) {
+  // Translucent tips catch the sun. Inside the crown the colour is
+  // cooler and deeper, particularly around the foot of each spray.
+  float light = smoothstep(-0.28, 0.93, normalize(vUp).y);
+  float speck = nz(vLocal.xz*14.0 + vLocal.y*6.2).x;
+  float jade = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.r * 0.67);
+  vec3 col = diffuseColor.rgb;
+  col = mix(col, vec3(dot(col,vec3(.28,.58,.14))), .135);
+  diffuseColor.rgb = mix(diffuseColor.rgb, col * mix(vec3(.46,.6,.62), vec3(.87,.84,.72),light) * (.78+speck*.41), jade);
+} else if (vGlow > 11.5 && uNatural > 0.0) {
+  // Blend projections along the three axes. Rounded limbs and stones
+  // have no UV seams or stretching across the tops of boulders.
+  int layer = int(vGlow + .5);
+  bool bark = layer == 12 || layer == 15;
+  vec3 at = vLocal * (bark ? vec3(2.75,1.05,2.75) : vec3(1.2)) + vInst.rgb * 2.6;
+  vec3 n = abs(vUp);
+  n *= n; n *= n; n /= max(dot(n,vec3(1.)), 1e-5);
+  vec3 grain = n.x * texture(uSurface,vec3(at.zy,vGlow)).rgb
+             + n.y * texture(uSurface,vec3(at.xz,vGlow)).rgb
+             + n.z * texture(uSurface,vec3(at.xy,vGlow)).rgb;
+  float d = reliefOf(grain,layer);
+  float foot = smoothstep(0.,bark ? .26 : .11,vLocal.y);
+  diffuseColor.rgb *= mix(.53,1.,foot) * clamp(1. + d * (bark ? .5 : .46), .17, 1.95);
+  diffuseColor.rgb *= mix(vec3(1.),clamp(grain / max(.08,dot(grain,vec3(.25,.6,.15))),.5,1.7),.59);
+}
+
 if (uSnow > 0.03) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
 const PLANT_LIGHT = /* glsl */`
 // Sun comes through leaves: the side away from it is never as dark as a wall would be.
@@ -81,7 +116,7 @@ export class Stuff {
   readonly plant: THREE.MeshLambertMaterial; readonly solid: THREE.MeshLambertMaterial; readonly glass: THREE.MeshLambertMaterial; readonly plantDepth: THREE.MeshDepthMaterial; readonly solidDepth = shadowOnly('solid');
   constructor(shade: Shade) {
     const base = (cover = true) => { const m = new THREE.MeshLambertMaterial({ vertexColors: true }); return cover ? sampled(m) : m; };
-    this.plant = patch(base(), shade, { key: 'plant', uniforms: { uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + 'varying vec3 vUp;', vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + 'varying vec3 vUp;', color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    this.plant = patch(base(), shade, { key: 'plant', uniforms: { ...details, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
     this.solid = patch(base(), shade, { key: 'solid', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F, color: SOLID });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
       color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
@@ -112,6 +147,12 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const g = slim(propModel(id, variant, season), true), mark = `${id}:${variant}:${print(g)}`, twin = prints.get(mark);
   if (twin) { g.dispose(); shapes.set(key, twin); return twin; }
   const d = PROPS[id], top = Math.max(0.05, g.boundingBox!.max.y), k = d.kind === 'rock' ? 0 : d.kind === 'tree' ? 1.1 : d.kind === 'aquatic' ? 1.6 : d.kind === 'garden' ? (id === 'flower_bed' ? 0.3 : 0.12) : 1;
+  // The unused light channel on plant meshes selects the material.
+  const rock = d.kind === 'rock' && !['ice_slab', 'amethyst', 'obsidian', 'geode'].includes(id);
+  const trunk = d.kind === 'tree' || id === 'hollow_log';
+  const layer = trunk ? (/pine|spruce|redwood|larch|cypress|wollemi/.test(id) ? 15 : 12) :
+    rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : 0;
+  scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
   shapes.set(key, g); prints.set(mark, g); return g;
 }

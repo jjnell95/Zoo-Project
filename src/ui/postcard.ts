@@ -1,5 +1,6 @@
 // A photograph of the current view, with an optional souvenir border. All the art
 // comes from this park and the same model portraits seen in the catalog.
+import { SPECIES } from '../content/species.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { columns, sheets, side } from './art/index.ts';
 import type { App } from './app.ts';
@@ -12,11 +13,12 @@ const colors = ['#24785C', '#BC5439', '#257387', '#AA742C'];
 const load = async (src: string) => { const image = new Image(); image.src = src; await image.decode(); return image; };
 type Picture = { image: HTMLImageElement; index: number };
 
-export function postcard(app: App, close: () => void): Child {
+export function postcard(app: App, close: () => void, animal?: number): Child {
   const sim = app.sim(), s = sim.state, ref = app.selected();
-  const guest = ref?.type === 'guest' ? sim.d.byId.group(ref.id) : null;
+  const subject = animal === undefined ? null : sim.d.byId.animal(animal);
+  const guest = !subject && ref?.type === 'guest' ? sim.d.byId.group(ref.id) : null;
   const date = monthYear(s.startMonth, s.startYear, Math.floor(s.tick / TICKS_PER_MONTH));
-  const cap = h('input', { type: 'text', value: s.zooName, maxlength: 36, autocomplete: 'off' });
+  const cap = h('input', { type: 'text', value: subject?.name ?? s.zooName, maxlength: 40, autocomplete: 'off' });
   const blank = h('input', { type: 'checkbox' });
   const field = h('label', { class: 'field' }, h('span', null, 'Caption'), cap);
   const canvas = h('canvas', { role: 'img', 'aria-label': 'Your zoo postcard' });
@@ -34,9 +36,9 @@ export function postcard(app: App, close: () => void): Child {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
     const visit = guest?.visit?.stamps?.map(e => e.source) ?? [];
-    const star = ref?.type === 'animal' ? sim.d.byId.animal(ref.id)?.species :
+    const star = subject ? subject.species : ref?.type === 'animal' ? sim.d.byId.animal(ref.id)?.species :
       ref?.type === 'building' ? sim.d.byId.building(ref.id)?.def : null;
-    const residents = ref?.type === 'exhibit' ? sim.d.animalsIn(ref.id) : s.animals;
+    const residents = subject ? (subject.exhibit ? sim.d.animalsIn(subject.exhibit) : [subject]) : ref?.type === 'exhibit' ? sim.d.animalsIn(ref.id) : s.animals;
     const ids = visit.length ? visit : [...new Set([star, ...residents.map(a => a.species)].filter(Boolean))];
     const photo = await load(source);
     const cache = new Map<string, Promise<HTMLImageElement>>();
@@ -63,7 +65,7 @@ export function postcard(app: App, close: () => void): Child {
       c.fillStyle = '#21573B'; c.font = '400 ' + (w * 0.059) + 'px "Lilita One", sans-serif';
       c.fillText(cap.value.trim() || s.zooName, gap, strip * 0.58, width);
       c.fillStyle = '#74502F'; c.font = '600 ' + (w * 0.027) + 'px Signika, sans-serif';
-      c.fillText((guest ? guest.name + ' · ' : '') + date, gap, strip * 0.91, width);
+      c.fillText((subject ? SPECIES[subject.species].name + ' · ' + s.zooName + ' · ' : guest ? guest.name + ' · ' : '') + date, gap, strip * 0.91, width);
       pictures.forEach(({ image, index }, i) => {
         c.save(); c.translate(w - (pictures.length - i - 0.5) * (d + gap), strip * 0.58);
         c.rotate(i % 2 ? 0.07 : -0.06);
@@ -78,7 +80,7 @@ export function postcard(app: App, close: () => void): Child {
     cap.oninput = paint;
     blank.onchange = () => { cap.disabled = blank.checked; paint(); };
     paint(); save.disabled = false;
-    note.textContent = visit.length ? 'With stamps from ' + guest!.name + '’s visit.' : 'For a different photo, close this window and move the view.';
+    note.textContent = visit.length ? 'With stamps from ' + guest!.name + '’s visit.' : subject ? 'Save this postcard or choose Photo only for a borderless picture.' : 'For a different photo, close this window and move the view.';
   }
   void prepare().catch(() => { note.textContent = 'The camera could not take a picture. Close this window and try again.'; });
   return [h('div', { class: 'print' }, canvas), h('div', { class: 'photo-edit' }, field,

@@ -4,7 +4,13 @@ import { clamp } from '../core/grid.ts';
 
 export const ELEVATION = Math.asin(1 / Math.sqrt(3));      // 35.26 degrees
 const TAN = Math.tan(ELEVATION), COS = Math.cos(ELEVATION), SIN = Math.sin(ELEVATION);
-export const MIN_SPAN = 7, MAX_SPAN = 70;
+export const MIN_SPAN = 3.2, MAX_SPAN = 70;
+
+/** Fit an animal, with space at the top and bottom for the photo controls.
+ * A narrow phone is constrained by the animal's length, a wide monitor by
+ * its height. Height includes the projection of its body along the ground. */
+export const portraitSpan = (length: number, height: number, aspect: number) =>
+  clamp(Math.max(length*1.88, (height*COS + length*SIN*.61)*aspect*1.55), 1.4, 22);
 /** Where a zoo opens: an exhibit of ten by ten takes up half the picture, and a lion side on is some 55 pixels long on a screen 1280 wide. */
 export const HOME_SPAN = 22;
 const DIST = 160, SPIN = 0.42;
@@ -16,18 +22,20 @@ export class Rig {
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 420);
   readonly right = new THREE.Vector3(); readonly up = new THREE.Vector3(); readonly toEye = new THREE.Vector3();
   x = 0; y = 0; span = HOME_SPAN; rot = 0; yaw = 0;
-  width = 1; height = 1; still = false;                    // still: no easing, for people who ask for less motion
+  width = 1; height = 1; close = false; still = false;                    // still: no easing, for people who ask for less motion
   private goalSpan = HOME_SPAN; private anchor: { nx: number; ny: number; x: number; y: number } | null = null;
   private spin: { from: number; to: number; t: number } | null = null;
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
-  private chase: { x: number; y: number } | null = null;
+  private chase: { x: number; y: number; up: number } | null = null;
   constructor(private w: number, private h: number, public datum: number) { this.yaw = this.yawOf(0); this.apply(); }
 
   resize(width: number, height: number): void { this.width = Math.max(1, width); this.height = Math.max(1, height); this.apply(); }
   get aspect() { return this.width / this.height; }
   get settling() {
-    return !!this.spin || !!this.glide || Math.abs(this.goalSpan - this.span) > 1e-3 ||
-      !!this.chase && (Math.abs(clamp(this.chase.x, 0, this.w) - this.x) > 1e-3 || Math.abs(clamp(this.chase.y, 0, this.h) - this.y) > 1e-3);
+    if (this.spin || this.glide || Math.abs(this.goalSpan - this.span) > 1e-3) return true;
+    if (!this.chase) return false;
+    const p = this.drop(this.chase.x,this.chase.up,this.chase.y);
+    return Math.abs(p.x - this.x) > 1e-3 || Math.abs(p.y - this.y) > 1e-3;
   }
   get moving() { return this.settling || !!this.chase; }
   get spinning() { return !!this.spin; }
@@ -51,7 +59,7 @@ export class Rig {
   }
   zoomBy(factor: number, nx?: number, ny?: number): void {
     if (!(factor > 0)) return;
-    this.goalSpan = clamp(this.goalSpan / factor, MIN_SPAN, MAX_SPAN);
+    this.goalSpan = clamp(this.goalSpan / factor, this.close ? .94 : MIN_SPAN, MAX_SPAN);
     if (this.chase || nx === undefined || ny === undefined) this.anchor = null;
     else { const p = this.plane(nx, ny); this.anchor = { nx, ny, x: p.x, y: p.y }; this.glide = null; }
     if (this.still) this.settle();
@@ -64,16 +72,16 @@ export class Rig {
   }
   focus(x: number, up: number, y: number, span?: number): void {
     const p = this.drop(x, up, y); this.chase = null; this.anchor = null;
-    if (span) this.goalSpan = clamp(span, MIN_SPAN, MAX_SPAN);
+    if (span) this.goalSpan = clamp(span, this.close ? .94 : MIN_SPAN, MAX_SPAN);
     const far = Math.hypot(p.x - this.x, p.y - this.y); this.glide = { x0: this.x, y0: this.y, x1: p.x, y1: p.y, t: 0, len: clamp(0.3 + far * 0.012, 0.3, 0.85) };
     if (this.still) this.settle();
   }
   follow(at: { x: number; up: number; y: number } | null): void {
     if (!at) { this.chase = null; return; }
-    this.chase = this.drop(at.x, at.up, at.y); this.glide = null; this.anchor = null;
+    this.chase = at; this.glide = null; this.anchor = null;
   }
   /** Jump, no easing. */
-  place(x: number, y: number, span: number, rot = this.rot): void { this.x = x; this.y = y; this.span = this.goalSpan = clamp(span, MIN_SPAN, MAX_SPAN); this.rot = rot; this.yaw = this.yawOf(rot); this.spin = this.glide = this.anchor = this.chase = null; this.bound(); this.apply(); }
+  place(x: number, y: number, span: number, rot = this.rot): void { this.x = x; this.y = y; this.span = this.goalSpan = clamp(span, this.close ? .94 : MIN_SPAN, MAX_SPAN); this.rot = rot; this.yaw = this.yawOf(rot); this.spin = this.glide = this.anchor = this.chase = null; this.bound(); this.apply(); }
   private settle(): void {
     if (this.spin) { this.yaw = this.yawOf(this.rot); this.spin = null; }
     this.span = this.goalSpan; this.axes();
@@ -85,14 +93,21 @@ export class Rig {
 
   update(dt: number): void {
     if (!this.moving) return;
+    const turning = !!this.spin;
     if (this.spin) { this.spin.t += dt / SPIN; if (this.spin.t >= 1) { this.yaw = this.yawOf(this.rot); this.spin = null; } else this.yaw = this.spin.from + (this.spin.to - this.spin.from) * ease(this.spin.t); this.axes(); }
     const gap = Math.log(this.goalSpan / this.span);
     if (Math.abs(gap) < 0.002) { this.span = this.goalSpan; if (this.anchor) this.hold(); this.anchor = null; } else { this.span *= Math.exp(gap * (1 - Math.exp(-dt * 14))); if (this.anchor) this.hold(); }
     if (this.glide) { const g = this.glide; g.t += dt / g.len; const k = easeOut(Math.min(1, g.t)); this.x = g.x0 + (g.x1 - g.x0) * k; this.y = g.y0 + (g.y1 - g.y0) * k; if (g.t >= 1) this.glide = null; }
-    if (this.chase) { const k = 1 - Math.exp(-dt * 7); this.x += (this.chase.x - this.x) * k; this.y += (this.chase.y - this.y) * k; }
+    if (this.chase) {
+      // Reproject after the turn. Keeping the old screen point makes tall
+      // animals slip off screen halfway through a rotation.
+      const p = this.drop(this.chase.x, this.chase.up, this.chase.y);
+      const k = this.still || turning ? 1 : 1 - Math.exp(-dt * (this.close ? 19 : 9));
+      this.x += (p.x - this.x)*k; this.y += (p.y - this.y)*k;
+    }
     this.bound(); this.apply();
   }
-  private bound(): void { this.x = clamp(this.x, 0, this.w); this.y = clamp(this.y, 0, this.h); }
+  private bound(): void { if (this.chase) return; this.x = clamp(this.x, 0, this.w); this.y = clamp(this.y, 0, this.h); }
   private axes(): void {
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
     this.toEye.set(c * COS, SIN, s * COS); this.right.set(s, 0, -c); this.up.set(-c * SIN, COS, -s * SIN);

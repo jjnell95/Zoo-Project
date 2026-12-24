@@ -9,6 +9,7 @@ export interface HoofLeg {
   bone: number; hoof: number;                 // half depth of the cannon and of the hoof
   back?: number; foot?: number;               // offsets of the middle joint (backward) and of the hoof (forward), from the hip
   bend?: 1 | -1;
+  nails?: string;                             // broad keratin nails on a padded foot
   up: Paint; low: Paint;                      // colours. low: spans cannon, cannon, pastern, hoof
   mark?: (s: Shape) => void; seg?: number; tag?: string;
 }
@@ -26,6 +27,10 @@ export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): voi
     lower: s => {
       const h = Math.min(o.k * 0.16, 0.11), at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
       s.limb([[kx, o.k + o.bone * 0.3, o.bone * 1.45, o.bone * 1.2], [at(o.k * 0.74), o.k * 0.74, o.bone, o.bone * 0.9], [at(h * 1.5), h * 1.5, o.bone * 0.98, o.bone * 0.9], [sx + o.hoof * 0.12, h * 0.8, o.hoof * 0.82, o.hoof * 0.72], [sx + o.hoof * 0.25, 0, o.hoof, o.hoof * 0.82]], o.low, { z, seg, caps: 'end', sole: true });
+      if (s.fine && o.nails) for (const a of [-.86,-.29,.29,.86]) {
+        const c = Math.cos(a), v = Math.sin(a), r = o.hoof;
+        s.stud([sx+r*(.21+.86*c),h*.43,z+r*.75*v],[c,.15,v],Math.min(h*.39,r*.19),r*.075,o.nails,{sides:9,long:1.24});
+      }
     },
   });
 }
@@ -35,6 +40,7 @@ export interface PawLeg {
   x: number; y: number; z: number; k: number;  // shoulder or hip joint, height of the middle joint
   top: number; wide?: number; arm: number;     // half depth and width of shoulder or thigh, half depth above the middle joint
   bone: number; paw: number;                   // half depth of the shin at its thinnest, half width of the paw
+  toes?: string;                              // rounded digital pads for cats
   toe?: number;                                // how far the paw reaches forward, default 1.6 paws
   back?: number; foot?: number;                // offsets from the hip: middle joint (backward), sole (forward)
   flat?: boolean;                              // hind leg with the knee in front and the heel on the ground
@@ -57,6 +63,15 @@ export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void 
     lower: s => {
       const h = Math.min(o.paw * 0.95, o.k * 0.4), thick = f || o.flat ? o.arm : o.bone * 1.2, at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
       s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * toe, o.paw, o.paw * 0.95]], o.low, { z, seg, caps: 'end', sole: true });
+      if (s.fine && o.toes) {
+        // Four distinct toes. The outer toes are set back at the edges of
+        // the central pad and rest above the sole used for foot planting.
+        for (const a of [-.74, -.255, .255, .74]) {
+          const r = o.paw, t = Math.abs(a);
+          s.tube([[sx+.53*r,h*.49,z+a*r*.88], [sx+(1.53-.56*t)*r,h*.341,z+a*r]],
+            [r*(.36-.055*t), Math.min(.294*h,r*(.327-.072*t))],o.toes,5);
+        }
+      }
       o.markLow?.(s);
     },
   });

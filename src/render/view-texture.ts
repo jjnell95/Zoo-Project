@@ -24,7 +24,7 @@ class Board {
   }
   /** One leaf from its stalk at (x,y), heading `a`: a light rib, one half in shade, and a soft shadow on what it lies over. `warm` above 0 leans to yellow, below to blue. */
   leaf(x: number, y: number, a: number, len: number, wide: number, tone: number, warm: number, o: { shape?: Outline; rib?: number; fold?: number; shade?: number; tip?: number; cover?: boolean; bend?: number } = {}): void {
-    const shape = o.shape ?? OVAL, rib = o.rib ?? 0.07, fold = o.fold ?? 0.07, shade = o.shade ?? 0.3, tip = o.tip ?? 0.1, bend = o.bend ?? 0, ca = Math.cos(a), sa = Math.sin(a), cover = o.cover !== false, reach = len + wide + 3;
+    const shape = o.shape ?? OVAL, rib = o.rib ?? 0.12, fold = o.fold ?? 0.105, shade = o.shade ?? 0.4, tip = o.tip ?? 0.17, bend = o.bend ?? 0, ca = Math.cos(a), sa = Math.sin(a), cover = o.cover !== false, reach = len + wide + 3;
     const mx = x + ca * len / 2, my = y + sa * len / 2, hx = Math.abs(ca) * len / 2 + Math.abs(sa) * (wide + Math.abs(bend)) + 3, hy = Math.abs(sa) * len / 2 + Math.abs(ca) * (wide + Math.abs(bend)) + 3; if (reach <= 0) return;
     const table = tableOf(shape), near = wide + Math.abs(bend) + 3;
     for (let j = Math.floor(my - hy); j <= my + hy; j++) for (let i = Math.floor(mx - hx); i <= mx + hx; i++) {
@@ -61,9 +61,9 @@ function paintLeaves(): Board {
   { const X = 0, Y = 0; for (let j = Y; j < Y + C; j++) for (let i = X; i < X + C; i++) { const p = (j * b.w + i) * 4; b.c[p] = b.c[p + 1] = b.c[p + 2] = 0.7; b.c[p + 3] = 1; } }
   /** Leaves pointing out from the middle in rings, the outer ones first, so that they overlap like tiles on a roof. */
   const bunch = (r: () => number, X: number, Y: number, n: number, len: number, wide: number, shape: Outline, spread = 0.7, R = M - 4) => {
-    for (let i = 0; i < n; i++) { const k = 1 - i / n, q = Math.sqrt(k) * (R - len * 0.72), a = i * 2.4 + r() * 0.8, l = len * (0.8 + r() * 0.35), h = a + (r() - 0.5) * 2 * spread; b.leaf(X + M + Math.cos(a) * q - Math.cos(h) * l * 0.25, Y + M + Math.sin(a) * q - Math.sin(h) * l * 0.25, h, l, wide * (0.85 + r() * 0.3), 0.5 + 0.3 * (1 - k) + r() * 0.16, (r() - 0.35) * 0.9, { shape }); }
+    for (let i = 0; i < n; i++) { const k = 1 - i / n, q = Math.sqrt(k) * (R - len * 0.72), a = i * 2.4 + r() * 0.8, l = len * (0.8 + r() * 0.35), h = a + (r() - 0.5) * 2 * spread; b.leaf(X + M + Math.cos(a) * q - Math.cos(h) * l * 0.25, Y + M + Math.sin(a) * q - Math.sin(h) * l * 0.25, h, l, wide * (0.85 + r() * 0.3), 0.42 + 0.34 * (1 - k) + r() * 0.24, (r() - 0.35) * 1.3, { shape, bend: (r() - 0.5) * len * .32 }); }
   };
-  on('broad', 3, (r, X, Y) => bunch(r, X, Y, 46, 30, 9.5, OVAL)); on('small', 5, (r, X, Y) => bunch(r, X, Y, 120, 16, 5, OVAL, 1.1));
+  on('broad', 3, (r, X, Y) => bunch(r, X, Y, 64, 25, 7.8, OVAL)); on('small', 5, (r, X, Y) => bunch(r, X, Y, 146, 14, 4.2, OVAL, 1.1));
   on('lobed', 7, (r, X, Y) => { for (let i = 0; i < 26; i++) { const k = 1 - i / 26, q = Math.sqrt(k) * 40, a = i * 2.4 + r(), x = X + M + Math.cos(a) * q, y = Y + M + Math.sin(a) * q, h = a + (r() - 0.5), tone = 0.52 + 0.26 * (1 - k) + r() * 0.16, w = (r() - 0.35) * 0.9; for (const [d, l] of [[-1.5, 0.62], [1.5, 0.62], [-0.75, 0.9], [0.75, 0.9], [0, 1]]) b.leaf(x, y, h + d, 21 * l, 5.6, tone, w, { shape: LANCE, shade: 0.12 }); } });
   // A twig of needles growing up the square, thinner to the tip.
   on('spray', 9, (r, X, Y) => { for (let s = 0; s < 2; s++) for (let i = 0; i < 44; i++) { const t = i / 44, y = Y + 4 + t * 104, l = (s ? 40 : 52) * (1 - t * 0.66) * (0.8 + r() * 0.3); for (const d of [-1, 1]) b.leaf(X + M + (r() - 0.5) * 5, y, Math.PI / 2 - d * (0.95 - t * 0.45 + (r() - 0.5) * 0.2), l, 2.3, 0.44 + s * 0.16 + t * 0.12 + r() * 0.14, (r() - 0.4) * 0.6, { shape: NEEDLE, rib: 0, fold: 0.05, shade: 0.2 }); } b.leaf(X + M, Y + 2, Math.PI / 2, 120, 2, 0.5, 0.8, { shape: NEEDLE }); });
@@ -75,8 +75,8 @@ function paintLeaves(): Board {
   // Long narrow leaves hanging from the top of the square.
   on('bamboo', 17, (r, X, Y) => { for (let i = 0; i < 24; i++) { const k = i / 24, a = -Math.PI / 2 + (r() - 0.5) * 2.5, q = r() * 20; b.leaf(X + M + (r() - 0.5) * 38, Y + C - 14 - q, a, 48 + r() * 36, 4.7, 0.48 + k * 0.26 + r() * 0.14, (r() - 0.3) * 0.8, { shape: LANCE, bend: (r() - 0.5) * 12 }); } });
   const tuft = (r: () => number, X: number, Y: number, n: number, wide: number, high: number) => { for (let i = 0; i < n; i++) { const k = i / n, x = X + M + (r() - 0.5) * 40, a = Math.PI / 2 - (x - X - M) * 0.016 - (r() - 0.5) * 0.6; b.leaf(x, Y + 1, a, high * (0.62 + r() * 0.4) * (0.75 + 0.25 * Math.sin(a)), wide, 0.4 + k * 0.28 + r() * 0.12, (r() - 0.3) * 0.8, { shape: BLADE, tip: 0.36, rib: 0.03, bend: (r() - 0.5) * 34 }); } };
-  on('grass', 19, (r, X, Y) => tuft(r, X, Y, 48, 2.6, 118));
-  on('plume', 21, (r, X, Y) => { tuft(r, X, Y, 34, 2.2, 92); for (let i = 0; i < 9; i++) { const x = X + M + (i - 4) * 9 + (r() - 0.5) * 6, h = 84 + r() * 22, a = Math.PI / 2 - (i - 4) * 0.07, tx = x + Math.cos(a) * h, ty = Y + Math.sin(a) * h; b.leaf(x, Y + 1, a, h, 1.1, 0.74, 0.9, { shape: NEEDLE }); for (let j = 0; j < 16; j++) b.leaf(tx - Math.cos(a) * j * 1.7, ty - Math.sin(a) * j * 1.7, a + (j % 2 ? 0.42 : -0.42), 11, 2, 0.8 + r() * 0.18, 1, { shape: LANCE, shade: 0.12 }); } });
+  on('grass', 19, (r, X, Y) => tuft(r, X, Y, 36, 1.73, 118));
+  on('plume', 21, (r, X, Y) => { tuft(r, X, Y, 31, 1.56, 97); for (let i = 0; i < 6; i++) { const x = X + M + (i - 2.5) * 7 + (r() - 0.5) * 16, h = 79 + r() * 33, a = Math.PI / 2 - (i - 2.5) * 0.087 + (r()-.5)*.18, tx = x + Math.cos(a) * h, ty = Y + Math.sin(a) * h; b.leaf(x, Y + 1, a, h, 1.1, 0.74, 0.9, { shape: NEEDLE }); for (let j = 0; j < 16; j++) b.leaf(tx - Math.cos(a) * j * 1.7, ty - Math.sin(a) * j * 1.7, a + (j % 2 ? 0.42 : -0.42), 6.3, 1.28, 0.7 + r() * 0.15, 1, { shape: LANCE, shade: 0.12 }); } });
   on('split', 23, (r, X, Y) => { // a big heart of a leaf, slit to the rib
     for (let j = 2; j < C - 2; j++) for (let i = 2; i < C - 2; i++) { const t = (j - 6) / (C - 12), s = (i + 0.5 - M) / (M - 4), e = Math.abs(s); if (t < 0 || t > 1) continue; const w = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.62)), 0.7), vein = t - e * 0.42, slit = Math.abs(((vein * 6.5 + 40) % 1) - 0.5) * 2, cut = e > 0.34 ? Math.min(1, Math.max(0, (slit - 0.24 * (e - 0.2) * 1.5) * 12)) : 1, a = Math.min(1, Math.max(0, (w - e) * (M - 4) + 0.5)) * (t < 0.12 ? 1 : cut); if (a <= 0) continue; const v = 0.62 + (s > 0 ? 0.08 : -0.03) + 0.1 * (1 - slit) - e * 0.08 + (e < 0.04 ? 0.2 : 0); b.put(X + i, Y + j, v, v, v * 0.92, a); } void r; });
   on('bloom', 25, (r, X, Y) => { for (let i = 0; i < 34; i++) { const a = i * 2.4, q = Math.sqrt(1 - i / 34) * 48; b.leaf(X + M + Math.cos(a) * q * 0.7, Y + M + Math.sin(a) * q * 0.7, a, 17, 5, 0.34 + r() * 0.12, -0.4, { shape: OVAL }); } for (let i = 0; i < 26; i++) { const k = 1 - i / 26, a = i * 2.4 + 1, q = Math.sqrt(k) * 46, x = X + M + Math.cos(a) * q, y = Y + M + Math.sin(a) * q, h = r() * TAU, t = 0.86 + r() * 0.12; for (let p = 0; p < 5; p++) b.leaf(x, y, h + (p / 5) * TAU, 11.5, 4.6, t, 0, { shape: OVAL, rib: -0.03, fold: 0.02, shade: 0.16 }); b.stone(x, y, 2.6, 1, 0, 0.82, 2.4, { shade: 0 }); } });
@@ -89,7 +89,7 @@ let board: THREE.DataTexture | null = null;
 /** The board of leaves, painted once and kept for the session. */
 export function leafBoard(): THREE.DataTexture {
   if (board) return board; const b = paintLeaves(), t = board = new THREE.DataTexture(b.bytes(), b.w, b.h, THREE.RGBAFormat);
-  t.minFilter = THREE.LinearMipmapNearestFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
 }
 
 /* ------------------------------------------------------------------ grounds */

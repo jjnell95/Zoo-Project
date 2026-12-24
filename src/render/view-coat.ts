@@ -1,0 +1,82 @@
+import * as THREE from 'three';
+
+/** Coat detail travels with the bone. A different zoo coming into view,
+ * and hence a different position in the draw list, must not shift it. */
+export const coatMap = { value: new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1) };
+coatMap.value.needsUpdate = true;
+const SIDE = 512;
+export async function readCoats(source: string): Promise<void> {
+  if (coatMap.value.image.width > 1) return;
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  if (image.width !== SIDE || image.height !== 3 * SIDE) throw new Error('Incorrect coat sheet size');
+  const canvas = document.createElement('canvas');
+  canvas.width = SIDE; canvas.height = SIDE * 3;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.drawImage(image, 0, 0);
+  const n = SIDE * SIDE * 4, pixels = ctx.getImageData(0, 0, SIDE, SIDE * 3).data;
+  const packed = new Uint8Array(n);
+  for (let p = 0; p < n; p += 4) {
+    packed[p] = pixels[p]; packed[p + 1] = pixels[p + n];
+    packed[p + 2] = pixels[p + n * 2]; packed[p + 3] = 255;
+  }
+  const t = new THREE.DataTexture(packed, SIDE, SIDE);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  coatMap.value.dispose(); coatMap.value = t;
+}
+
+export const COAT_PARS = /* glsl */`
+varying vec3 vHair;
+varying vec3 vCoatNormal;
+uniform sampler2D uCoats;
+
+// Bind-pose coordinates in metres, independent of view, age, zoom and gait.
+vec3 fibre(vec3 p, vec3 n) {
+  vec3 w = n*n; w *= w;
+  w /= max(.00001,w.x + w.y + w.z);
+  return texture2D(uCoats,p.zy).rgb * w.x +
+         texture2D(uCoats,p.xz).rgb * w.y +
+         texture2D(uCoats,p.xy).rgb * w.z;
+}
+`;
+export const COAT_COLOR = /* glsl */`
+float fur = step(.9,coat), leather = step(.58,coat) - fur, scale = step(.41,coat) - leather - fur;
+float wet = 1. - step(.41,coat);
+vec3 at = vHair * (.53 + leather * .16 + fur * .21);
+vec3 grain = fibre(at,vCoatNormal) - .5;
+vec3 up = normalize(vCoatNormal);
+float coatHeight = dot(grain,vec3(fur * 1.25,leather * 1.5,scale * 1.6 + wet * .20));
+if (coat > .701 && coat < .8) {
+  float arch = at.y + at.x * .2 + at.z * at.z * 1.9 + grain.y*.006;
+  float ridge = smoothstep(.47,.965,sin(arch * 126.));
+  coatHeight += (.14-ridge*.47) * (1. - smoothstep(.005,.021,fwidth(arch)));
+}
+float dapples = texture2D(uCoats, vec2(at.x - at.z*.45, at.y + at.z*.32)*.31).g - .5;
+diffuseColor.rgb *= max(.30, 1.0 + coatHeight + (.70 - .52 * wet)*dapples);
+// A little more occlusion on the underside of a tail, chin or barrel.
+diffuseColor.rgb *= mix(vec3(.67,.61,.55),vec3(1.),smoothstep(-1.,.22,up.y));
+`;
+// A faint relief over the actual geometry. Derivatives fade to zero with
+// distance as the renderer selects smaller versions of the same texture.
+export const COAT_NORMAL = /* glsl */`
+normal = normalize(normal + vec3(-dFdx(coatHeight), -dFdy(coatHeight), 0.) * (.18 * fur + .45 * leather + .52 * scale));
+`;
+export const COAT_LIGHT = /* glsl */`
+{
+  float ring = smoothstep(.42,.97,1. - abs(normal.z));
+  float edge = ring * smoothstep(-.15,.75,normal.y);
+  reflectedLight.directDiffuse += edge * (vec3(.105,.10,.09) + diffuseColor.rgb * .32) * (.80 + .42 * fur + coatHeight);
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.13,.105,.068) * (1. - .6 * normal.y);
+  float angle = max(0.,dot(normal,normalize(vec3(-.42,.72,.55))));
+  vec3 glint = vec3(.57,.61,.64) * pow(angle,23.) * wet;
+  glint += vec3(.15,.21,.22) * ring * wet * smoothstep(-.5,.35, normal.y);
+  glint += vec3(.051,.044,.031) * pow(angle,12.) * (leather*.34 + scale*.74 + fur*.44);
+  reflectedLight.directDiffuse += glint;
+}
+`;
