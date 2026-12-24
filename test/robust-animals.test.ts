@@ -24,10 +24,14 @@ function clutter(species: SpeciesId, seed: number) {
 }
 
 test('nobody starves beside food, however the yard is packed', () => {
-  for (const [i, id] of (['pronghorn', 'lemur', 'penguin', 'komodo_dragon', 'diplodocus', 'tyrannosaurus', 'hippo', 'tiger', 'giant_tortoise', 'red_panda', 'snow_leopard', 'parasaurolophus', 'orangutan', 'capybara'] as const).entries()) {
-    const { s, e } = clutter(id, i * 7 + 3), hungry = new Map<number, number>(); let worst = 0, starved = 0, out = 0; s.on('death', d => { if (d.cause === 'hunger') starved++; }); s.on('escape', () => out++);
+  const sample = ['pronghorn', 'lemur', 'penguin', 'komodo_dragon', 'diplodocus', 'tyrannosaurus', 'hippo', 'tiger', 'giant_tortoise', 'red_panda', 'snow_leopard', 'parasaurolophus', 'orangutan', 'capybara'] as const;
+  const species = process.env.HERDS === '1'
+    ? (Object.keys(SPECIES) as SpeciesId[]).filter(id => SPECIES[id].water !== 'aquatic')
+    : sample;
+  for (const [i, id] of species.entries()) for (const seed of process.env.HERDS === '1' ? [i * 11 + 1, i * 7 + 3, 45] : [i * 7 + 3]) {
+    const { s, e } = clutter(id, seed), hungry = new Map<number, number>(); let worst = 0, starved = 0, out = 0; s.on('death', d => { if (d.cause === 'hunger') starved++; }); s.on('escape', () => out++);
     run(s, 2400, () => { e.food = 20; e.dirt = 0; for (const a of s.state.animals) if (a.hunger < 42) { const n = (hungry.get(a.id) ?? 0) + 1; hungry.set(a.id, n); worst = Math.max(worst, n); } else hungry.delete(a.id); });
-    assert.equal(starved, 0, `${starved} ${id} starved`); assert.ok(worst < 1000, `one ${id} went hungry for ${worst} ticks with food in the yard`); assert.equal(out, 0, `${id} got through a rampart`); assert.deepEqual(audit(s), []);
+    assert.equal(starved, 0, `${starved} ${id} starved in yard ${seed}`); assert.ok(worst < 1000, `one ${id} in yard ${seed} went hungry for ${worst} ticks with food in the yard`); assert.equal(out, 0, `${id} got through a rampart`); assert.deepEqual(audit(s), []);
   }
 });
 test('a rock on the feeding place, or a stream across the yard, moves the food', () => {
