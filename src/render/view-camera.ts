@@ -58,8 +58,10 @@ export class Rig {
 
   resize(width: number, height: number): void { this.width = Math.max(1, width); this.height = Math.max(1, height); this.apply(); }
   get aspect() { return this.width / this.height; }
+  // Only a change of projection invalidates every square in the ground cache.
+  get changingLens() { return !!this.spin || Math.abs(this.goalSpan - this.span) > 1e-3; }
   get settling() {
-    if (this.spin || this.glide || Math.abs(this.goalSpan - this.span) > 1e-3) return true;
+    if (this.changingLens || this.glide) return true;
     if (!this.chase) return false;
     const p = this.drop(this.chase.x,this.chase.up,this.chase.y);
     return Math.abs(p.x - this.x) > 1e-3 || Math.abs(p.y - this.y) > 1e-3;

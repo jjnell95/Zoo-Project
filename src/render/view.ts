@@ -208,7 +208,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const s = stage!, { scene, rig, ground } = s;
     const w = canvas.width, h = canvas.height;
     snap(rig.camera, w, h);
-    ground.show(gl, rig.camera, w, h, dt);
+    // During an animated zoom or turn the expensive paint would survive
+    // for a single frame. Keep the normal grid, ghosts and stills exact.
+    const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
+    ground.show(gl, rig.camera, w, h, dt, movingPaint);
     const plain = software && !held && pace.now.bare && !rig.close && s.cull.level === 2 && w * h < 2304000;
     if (!plain || rig.moving || ghost || overlay !== 'none' || s.cutaway || s.marks.selected || !dt || paused) {
       quiet = 0;

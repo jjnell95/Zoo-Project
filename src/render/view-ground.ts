@@ -563,10 +563,10 @@ export class Ground {
   /** Light on tank floors and glints on open sea cost something on every pixel, so they are only compiled in once a zoo has them. */
   private know(what: 'TANKS' | 'SEA'): void { const m = this.material, d = m.defines ??= {}; if (what in d) return; d[what] = ''; m.needsUpdate = true; }
   /** Get the picture of the ground up to date for this camera. Before every frame. */
-  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1): void {
+  show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
     const u = this.u, s = this.seen; if (s.grid !== u.uGrid.value || s.plain !== this.shade.u.uPlain.value) { s.grid = u.uGrid.value; s.plain = this.shade.u.uPlain.value; this.sheet.redo(); }
     const soft = this.shade.stamp + u.uTiles.value!.version; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
-    this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt);
+    this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt, moving);
   }
   private readonly seen = { grid: 0, plain: 0, soft: -1 };
   /** Where the sole of a boot comes to rest: on the slab, on the soil, at the bottom of a ditch, or wading to the hip. */
