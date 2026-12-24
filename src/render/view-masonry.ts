@@ -50,6 +50,7 @@ paint(
 );
 paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
 paint('rock_boulder_cracked',
+  '#FFE7D0', '#F1B69B', '#D98D74', // Mineral block
   // Colour courses of the moat. Its running bond is already in the mesh.
   '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',

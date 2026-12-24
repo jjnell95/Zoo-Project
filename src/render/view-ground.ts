@@ -10,6 +10,7 @@ import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
+import { SURFACES } from './surface-data.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
 import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
@@ -266,10 +267,26 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     const float u = 0.125; vec2 c = floor(p / u), f = p / u - c; float k = mod(c.x - c.y, 4.0); vec2 q, o, size;
     if (k < 1.0) { q = f; o = c; size = vec2(2.0, 1.0); } else if (k < 2.0) { q = f + vec2(1.0, 0.0); o = c - vec2(1.0, 0.0); size = vec2(2.0, 1.0); }
     else if (k > 2.5) { q = f; o = c; size = vec2(1.0, 2.0); } else { q = f + vec2(0.0, 1.0); o = c - vec2(0.0, 1.0); size = vec2(1.0, 2.0); }
-    vec2 e = min(q, size - q) * u; float h = hash1(o), gap = 1.0 - smoothstep(0.004, 0.004 + fw, min(e.x, e.y));
-    vec3 col = base * (0.86 + 0.26 * h * near + 0.13 * (1.0 - near)); if (size.x > 1.5) col *= 0.94;
-    return mix(col, vec3(0.70, 0.52, 0.40), gap * 0.55 * near);
+    // Vary each fired brick while keeping the worn surface continuous
+    // across tile boundaries. Taper the sunlit arris before subpixel zoom.
+    vec2 e = min(q, size - q) * u;
+    float h = hash1(o), d = min(e.x, e.y), detail = 1. - smoothstep(.005, .02, fw);
+    float grain = 0.;
+    if (uNatural > 0.) {
+      const int clay = ${SURFACES.rock_boulder_cracked[0]};
+      grain = reliefOf(texture(uSurface, vec3(p*.72, float(clay))).rgb, clay);
+    }
+    d += .0016*grain*detail;
+    float rim = ln(d - .008, .004, fw)*detail;
+    float shade = e.x < e.y ? step(q.x, size.x*.5) : step(q.y, size.y*.5);
+    float heat = hash1(o + 5.);
+    vec3 brick = base * mix(vec3(.99, 1.22, 1.37), vec3(1.00, .88, .83), heat);
+    brick *= .96 + (.27*(h-.5) + .105*grain)*near + (shade-.55)*.34*rim;
+    // Fine, recessed mortar sits below the rounded edges of the pavers.
+    float mortar = ln(d, .0045, fw);
+    return mix(mix(base*.98, brick, near), vec3(.39,.25,.16), mortar*.91*near);
   }
+
   if (id == 3) {                                    // patterned tile: cream squares, a blue diamond on every corner, a red star in the middle of the tile
     vec2 g = p * 2.0, c = floor(g), f = fract(g) - 0.5, a = abs(f), q = abs(fract(g + 0.5) - 0.5); float w = fw * 2.0, h = hash1(c), odd = mod(c.x + c.y, 2.0);
     vec3 col = base * (0.95 + 0.08 * h);
@@ -331,12 +348,26 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     return mix(base*(.9+.14*nz(p*6.0).x),base*.43,1.0-smoothstep(-fw,fw,print));
   }
   vec2 b = acrossX > 0.5 ? p.yx : p;                // boardwalk: planks across the way you walk
-  const float w = 0.1429; float n = floor(b.x / w), h = hash1(vec2(n, floor(b.y * 0.5 + hash1(vec2(n, 2.0))))), e = min(fract(b.x / w), 1.0 - fract(b.x / w)) * w;
-  vec3 col = base * (0.86 + 0.24 * h);
-  float grain = nz(vec2(b.x * 14.0, b.y * 1.6)).x; col *= 1.0 + (grain - 0.5) * 0.16 * near;
-  vec2 nail = vec2(fract(b.x / w) - 0.5, abs(fract(b.y) - 0.5) - 0.36) * vec2(w, 1.0);
-  col = mix(col, vec3(0.16, 0.09, 0.06), (1.0 - smoothstep(0.006, 0.006 + fw, length(nail))) * near * 0.7);
-  return mix(col, base * 0.36, ln(e, 0.007, fw) * 0.9);
+  const float w = 1. / 7.;
+  float n = floor(b.x / w), across = fract(b.x / w) - .5;
+  float row = b.y*.5 + .5*mod(n, 2.), along = fract(row);
+  float h = hash1(vec2(n, floor(row)));
+  float e = (.5-abs(across))*w, end = (.5-abs(along-.5))*2.;
+  float grain = nz(vec2(b.x*21., b.y*1.6)).x - .5;
+  if (uNatural > 0.) {
+    const int wood = ${SURFACES.rough_wood[0]};
+    // Sample between the plank edges. An unbroken grain along the board
+    // makes the shaded seams line up with the nail pairs.
+    vec2 uv = b*vec2(1.25, .64) + vec2(.026*grain, 0.);
+    grain += reliefOf(texture(uSurface, vec3(uv, float(wood))).rgb, wood)*.43;
+  }
+  vec3 col = base * (1. + (.30*(h-.5) + .25*grain - .093*abs(across))*near);
+  vec2 nail = vec2((abs(across)-.244)*w, abs(fract(b.y)-.5)-.411);
+  col = mix(col, vec3(.105,.07,.05), (1.-smoothstep(.0045,.0045+fw,length(nail)))*near*.72);
+  float edge = min(e, end);
+  col *= 1. + .14*ln(edge-.011,.004,fw)*step(0.,across)*near;
+  return mix(col, base*.29, ln(edge,.0055,fw)*.93);
+
 }
 `;
 

@@ -110,8 +110,37 @@ const elephantHouse: Build = (q) => {
 const beachBall = (k: Kit, x: number, y: number, z: number, r: number, turn: V3, colors: readonly string[]) => { const g = new Kit(), o = orb(1, 24, 12); o.translate(0, -1, 0); wedges(g, o, 6, colors); for (const s of [-1, 1]) g.add(lathe([[0.26, 0], [0.16, 0.035], [0, 0.045]], 12), C.white, { p: [0, s * 0.965, 0], r: s > 0 ? [0, 0, 0] : [Math.PI, 0, 0] }); paste(k, g, { p: [x, y, z], r: turn, s: r }); };
 const bigBall: Build = ({ b }) => { beachBall(b, 0, 0.27, 0, 0.27, [0.45, 0.3, 0.5], [C.red, C.white, C.yellow, C.white, C.blue, C.white]); };
 const saltLick: Build = ({ b }) => {
-  b.add(lathe([[0.2, 0], [0.155, 0.05], [0.15, 0.17], [0, 0.175]], 12, { wob: 0.05, seed: 2 }), '#7A5533', { top: '#E0BC86' }); for (let i = 1; i < 3; i++) b.add(hoop(0.05 * i, 0.05 * i, 0.004, 12, 3), '#B98F5C', { p: [0, 0.178, 0], r: [Math.PI / 2, 0, 0] }); b.box(0.22, 0.2, 0.2, '#FFD9D0', { p: [0, 0.275, 0], r: [0, 0.4, 0], top: '#FFF1EC' }); egg(b, [0.08, 0.35, 0.05], [0.09, 0.05, 0.08], '#FFF6F2', [0, 0, 0], 8, 5); b.add(lathe([[1, 0], [0.6, 0.006], [0, 0.008]], 12, { flat: true, wob: 0.15, seed: 7 }), '#C9A879', { s: [0.32, 1, 0.29] });
-  many(b, [[0.24, 0.12], [-0.2, 0.18], [0.1, -0.24]].map(([x, z]) => { const e = orb(0.028, 6, 3); e.translate(x, 0, z); return e; }), '#FFE4DC'); };
+  // A hewn stump, with buttresses below and a sliver of exposed end grain.
+  const r = seeded(309);
+  b.add(lathe([[.184, 0], [.158, .056], [.149, .155], [.146, .173], [.129, .18], [0, .18]],
+    17, { wob: .036, seed: 41 }), WALNUT[1], { top: C.logEnd });
+  for (let i = 0; i < 7; i++) {
+    const a = TAU*i/7, c = Math.cos(a), s = Math.sin(a), toe = .198 + r()*.068;
+    b.add(pipe([[.115*c, .14, .115*s], [.151*c, .05, .151*s], [toe*c, 0, toe*s]],
+      [.026, .044, .009], 6), WALNUT[i % 3]);
+  }
+  b.add(hoop(.12, .12, .002, 18, 4), '#BD8950', { p: [0, .181, 0], r: [Math.PI/2, 0, 0] });
+  // Weathering rounds over a square block. A shallow worn hollow catches
+  // the light on the lip. Keep the centre recess round as the sides flare.
+  const block = lathe([[.086, .174], [.099, .189], [.098, .292], [.088, .354], [.071, .38],
+    [.043, .375], [.035, .363], [.021, .358], [0, .358]], 16, { wob: .046, seed: 17 });
+  const pos = block.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), radius = Math.hypot(x, z);
+    if (radius < .05) continue;
+    const q = radius / (x**6 + z**6)**(1/6);
+    pos.setX(i, x*q*1.08);
+    pos.setZ(i, z*q);
+    pos.setY(i, pos.getY(i) - Math.max(0, pos.getY(i) - .3)*z*1.45);
+  }
+  facet(b, block, ['#FFE7D0', '#F1B69B', '#D98D74'], { r: [0, .4, 0] }, .13, .55, -.075);
+  for (let i = 0; i < 14; i++) {
+    const a = 2.4*i, d = .183 + r()*.118, size = .008 + r()*.015;
+    b.add(lathe([[size, 0], [size*.73, size*.7], [0, size]], 5, { wob: .2, seed: i }),
+      i%3 ? '#F3D4BD' : '#CFA086', { p: [Math.cos(a)*d, 0, Math.sin(a)*d] });
+  }
+};
+
 const scratchingPost: Build = ({ b }) => {
   b.add(lathe([[0.27, 0], [0.26, 0.05], [0, 0.055]], 16), WALNUT[0], { top: PLANK[2] }); b.add(pipe([[0, 0.03, 0], [0.01, 0.5, 0], [0, 0.88, 0]], [0.085, 0.08, 0.078], 12), C.log); for (let i = 0; i < 13; i++) b.add(lathe([[0.084, -0.018], [0.1, 0], [0.084, 0.018]], 12), i % 2 ? ROPE : '#CBAA6C', { p: [0.008, 0.16 + i * 0.038, 0] }); b.add(disc(0.078, 0.012, 12), C.logEnd, { p: [0, 0.875, 0] });
   // A shelf to lie on, a dangling thing to bat at, and proof of use.
