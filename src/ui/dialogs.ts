@@ -1,5 +1,6 @@
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
 import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
+import { mixEditor } from './mix-editor.ts';
 import { nameSheet } from './naming.ts';
 import { postcard } from './postcard.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
@@ -11,7 +12,7 @@ import type { App, Question } from './app.ts';
 import type { SaveMeta, Speed } from '../core/game.ts';
 import { DIFFICULTY, SCENARIOS } from '../content/index.ts';
 import { fact, paws, shotFor, shotOf } from './shots.ts';
-import type { ScenarioDef } from '../core/types.ts';
+import type { ScenarioDef, PropId } from '../core/types.ts';
 import { nextUp } from './order.ts';
 import { ago, monthYear, months, num, money, plural } from './text.ts';
 
@@ -39,6 +40,11 @@ export class Dialogs {
   closeAll() { for (const s of [...this.stack].reverse()) s.close(); }
   /** Forget the speed to go back to: the zoo underneath has been replaced. */
   release() { this.held = null; }
+
+  plantMix(id: PropId) {
+    this.app.sfx('open');
+    this.show('Planting mix', close => mixEditor(this.app, id, close), { cls: 'plant-mix' });
+  }
 
   nameAnimals(ids: readonly number[], onClose?: () => void) {
     const animals = this.app.sim().state.animals.filter(a => ids.includes(a.id));
@@ -180,7 +186,7 @@ export class Dialogs {
       step('species', 'zebra', 'Design a habitat', 'Pick a species in Adopt. Choose Build habitat, turn it or shuffle it, then place it on open ground. You can change every part.'),
       step('species', 'giraffe', 'Adopt animals', 'Choose a male, a female or a group and place them inside the exhibit. A green face means they like it.'),
       step('species', 'macaw', 'Name an animal', 'Select an animal and choose Name animal. Find it again under Named in the park guide. The camera opens a close-up.'),
-      step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Try Mix under Foliage to plant a variety at once.'),
+      step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Under Trees, pick a plant and choose Custom to save a mix of up to six types.'),
       step('path', 'concrete', 'Bring the guests', 'Build a path next to the fence so guests can see in. They get hungry, thirsty and tired too.'),
       step('staff', 'keeper', 'Hire staff', 'Zookeepers feed the animals. Maintenance workers clean up and fix fences.'),
       step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine specialist.'),

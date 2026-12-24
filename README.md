@@ -34,6 +34,10 @@ The tours cover all 180 species. Each one opens a fresh, playable copy with unli
 
 For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
+To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of nine starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+
+Enter a name and choose **Save** to keep up to twelve mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
+
 Choose from 100 land animals, 40 marine species and 40 prehistoric or recently extinct animals. The landscaping tools offer 32 ground materials, 14 barriers and 12 path surfaces. The 160 scenery pieces include 57 trees, 34 shrubs, 18 grasses and flowering plants, 29 aquatic pieces, 14 rocks and eight garden decorations.
 
 ## Find and photograph an animal
@@ -93,7 +97,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
-| `node tools/playtest.mjs` | Test group adoption, offline saves, mobile controls and naming in the standalone game after a build. |
+| `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, naming and painting a saved plant mix in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CHROMIUM_PATH` to use a system browser. |
 
 The guide, portrait, benchmark and browser test tools are optional. To use them locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.

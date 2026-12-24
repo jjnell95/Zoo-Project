@@ -8,8 +8,7 @@ import { exposureOn, exposureField } from '../sim/exposure.ts';
 import { ORDER } from './view-water.ts';
 import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
-import { WATER_DROP, WATER_ID, nearWater, reliefY, ditches } from './view-relief.ts';
-import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, propShape } from './view-objects.ts';
+import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, propShape } from './view-objects.ts';
 import { plantSeason, monthFloat } from './view-shade.ts';
 import { leafy } from './models-foliage.ts';
 import type { Brink } from './view-brink.ts';
@@ -170,10 +169,8 @@ export class Marks {
       batches.forEach(({ def, items }, k) => {
         const m = root.children[k] as THREE.InstancedMesh; m.count = items.length;
         items.forEach((p, i) => {
-          const tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y)));
-          const pond = WATER_ID[w.terrain[ty * w.w + tx]] && (def === 'water_lily' || def === 'lotus');
-          const y = pond ? groundY(w, p.x, p.y) - WATER_DROP : reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty));
-          m.setMatrixAt(i, mm.makeTranslation(p.x, y, p.y));
+          const y = plantHeight(r, def, p.x, p.y);
+          m.setMatrixAt(i, plantMatrix(mm, def, p.x, y, p.y, p.rot, p.scale));
         });
         m.instanceMatrix.needsUpdate = true;
       });

@@ -255,6 +255,18 @@ export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId):
 /* ------------------------------------------------------------------ plants */
 interface Planted { p: Prop; slot: Slot; variant: number; season: Season; lag: number; x: number; y: number; z: number; tall: number; reach: number; op: number }
 export interface Sightline { x: number; y: number; z: number }
+/** Use the same height and pose in a planting preview and in the park.
+ * This also covers new surface plants without listing individual names. */
+export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: number) {
+  const w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(z))), t = ty*w.w + tx;
+  if (PROPS[def].needs === 'water' && WATER_ID[w.terrain[t]] && !r.tank[t]) return groundY(w, x, z) - WATER_DROP + .004;
+  return reliefY(r, x, z, ditches(r, tx, ty), nearWater(r, tx, ty)) - .012;
+}
+export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number, z: number, rot = 0, scale = 1) {
+  if (def === 'clipped_hedge') return m.makeRotationY(Math.round(rot / (Math.PI / 2)) * Math.PI / 2).setPosition(x, y, z);
+  return m.compose(v1.set(x, y, z), q.setFromAxisAngle(Y, rot), v2.setScalar(scale || 1));
+}
+
 export class Plants {
   private readonly all = new Map<number, Planted>(); private list: Planted[] = []; private tall: Planted[] = [];
   private readonly pools = new Map<THREE.BufferGeometry, Pool>(); private cursor = 0; private version = -1; private stamp = 0;
@@ -267,13 +279,9 @@ export class Plants {
     return p;
   }
   private seat(sim: Sim, p: Prop): number {
-    const r = this.ground.relief, w = r.world; if (p.id < 0) return outerY(w, p.x, p.y) - 0.012;
-    const tx = Math.min(w.w - 1, Math.max(0, Math.floor(p.x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(p.y))), t = ty * w.w + tx;
-    if (PROPS[p.def].needs === 'water' && WATER_ID[w.terrain[t]] && !r.tank[t]) return groundY(sim.state.world, p.x, p.y) - WATER_DROP + 0.004;
-    return reliefY(r, p.x, p.y, ditches(r, tx, ty), nearWater(r, tx, ty)) - 0.012;
+    return p.id < 0 ? outerY(sim.state.world, p.x, p.y) - 0.012 : plantHeight(this.ground.relief, p.def, p.x, p.y);
   }
-  /** A hedge is only a hedge if its pieces line up. */
-  private matrix(s: Planted): THREE.Matrix4 { if (s.p.def === 'clipped_hedge') return mA.makeRotationY(Math.round(s.p.rot / (Math.PI / 2)) * Math.PI / 2).setPosition(s.x, s.y, s.z); return mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.p.rot), v2.setScalar(s.p.scale || 1)); }
+  private matrix(s: Planted): THREE.Matrix4 { return plantMatrix(mA, s.p.def, s.x, s.y, s.z, s.p.rot, s.p.scale); }
   /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
   sync(sim: Sim, force = false): void {
     if (!force && sim.d.versions.props === this.version) return;

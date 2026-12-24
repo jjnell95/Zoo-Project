@@ -6,6 +6,7 @@ import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges }
 import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
+import { scatterMix, type GardenMix } from './planting.ts';
 import { PaintPlan } from './paint-plan.ts';
 import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
@@ -26,7 +27,7 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -92,6 +93,10 @@ export class Tools {
 
   set(t: Tool | null) {
     if (t?.kind !== 'terrain') this.exitPaint();
+    if (t?.kind === 'prop' && this.opts.garden && t.id !== this.opts.garden.ids[0]) {
+      this.opts.garden = undefined;
+      this.opts.scatter = this.opts.mix = false;
+    }
     this.opts.target = undefined;
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.boxWidth = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
@@ -285,7 +290,7 @@ export class Tools {
     for (const q of strokeTiles(s.last, p.tile)) for (const i of brushTiles(w, q, size)) {
       if (t.kind === 'prop') {
         if (s.seen.has(i)) continue; s.seen.add(i);
-        if (this.opts.scatter) { const at = scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, PROPS[t.id].size, this.salt); if (at) s.items.push(at); }
+        if (this.opts.scatter && !this.opts.garden) { const at = scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, PROPS[t.id].size, this.salt); if (at) s.items.push(at); }
       } else s.seen.add(i);
     }
     if (t.kind === 'prop' && !this.opts.scatter) { const at = snapProp(p.fx, p.fy, PROPS[t.id].size); if (!s.items.some(i => i.x === at.x && i.y === at.y) && (!s.items.length || Math.hypot(at.x - s.items[s.items.length - 1].x, at.y - s.items[s.items.length - 1].y) >= (PROPS[t.id].size === 2 ? 1 : 0.5))) s.items.push(at); }
@@ -325,6 +330,12 @@ export class Tools {
       }
       case 'prop': {
         const d = PROPS[t.id];
+        if (o.scatter && o.mix && o.garden) {
+          const tiles = s?.seen ?? brushTiles(w, tile!, o.scatterBrush);
+          const mix = scatterMix(sim, tiles, o.garden, this.salt);
+          if (!mix.length) return { cmds: [], ghost: { kind: 'tiles', tiles: [...tiles] }, note: 'Drag to scatter' };
+          return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: o.garden.name };
+        }
         const items = s ? s.items : o.scatter ? brushTiles(w, tile!, o.scatterBrush).map(i => scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, d.size, this.salt)).filter((i): i is Pt => !!i) : [snapProp(p.fx, p.fy, d.size)];
         if (!items.length) return { cmds: [], ghost: { kind: 'tiles', tiles: brushTiles(w, tile!, o.scatterBrush) }, note: 'Drag to scatter' };
         if (o.scatter && o.mix) {
@@ -401,7 +412,7 @@ export class Tools {
   /** Preview every command. A moved building is judged as if the old one were already gone. */
   private judge(plan: Plan): Outcome {
     const sim = this.app.sim(); let cost = 0, ok = plan.cmds.length > 0, reason: string | undefined, caution: string | undefined, bad: number[] = [];
-    if (plan.cmds.length === 1 && plan.cmds[0].type === 'buyAnimal') return sim.preview(plan.cmds[0]);
+    if (plan.cmds.length === 1 && (plan.cmds[0].type === 'buyAnimal' || plan.cmds[0].type === 'prop')) return sim.preview(plan.cmds[0]);
     const moving = plan.cmds.length === 2 && plan.cmds[0].type === 'removeBuilding';
     for (const c of plan.cmds) { const r = sim.preview(c); cost += r.cost; if (!r.ok && !(moving && c.type === 'building' && this.overOld(plan))) { ok = false; reason ??= r.reason; } if (r.bad) bad = bad.concat(r.bad); if (r.ok) caution ??= r.reason; }
     if (ok && cost > 0 && plan.cmds.length > 1 && !sim.state.freeBuild && cost > sim.state.money) { ok = false; reason = `That costs ${money(cost)}. You have ${money(sim.state.money)}.`; }
@@ -468,6 +479,14 @@ export class Tools {
       this.app.game.view.setGhost(g); this.readout = { ...NOTHING, note: out.reason ?? plan.note }; return this.drawTag();
     }
     if (g?.kind === 'animal' && out.spots) g.spots = out.spots;
+    if (g?.kind === 'prop' && out.planting) {
+      const skipped = g.items.length - out.planting.length;
+      g.items = out.planting;
+      if (this.opts.scatter || skipped) {
+        const title = this.opts.garden?.name || (this.opts.mix ? 'Mixed planting' : 'Scatter');
+        plan.note = title + ' · ' + g.items.length + (skipped ? ' placed, ' + skipped + ' skipped' : '');
+      }
+    }
     if (g) { if (g.kind === 'tiles' || g.kind === 'edges') g.bad = g.bad ?? (out.ok ? out.bad : out.bad?.length ? out.bad : g.kind === 'tiles' ? g.tiles : g.edges); else g.ok = out.ok; }
     this.app.game.view.setGhost(g);
     this.readout = { cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
@@ -579,7 +598,7 @@ export class Tools {
     const p = this.app.game.view.project(f.x + 0.5, f.y + 0.5), word = f.open ? 'Front' : 'Needs a path here', t = this.front.firstElementChild!; if (t.textContent !== word) t.textContent = word;
     this.front.classList.toggle('open', f.open); this.front.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
   }
-  reset() { this.grip(false); this.over = 0; this.unhover(); this.opts.sexSet = false; this.moves = []; this.deeds = []; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
+  reset() { if (this.opts.garden) { this.opts.garden = undefined; this.opts.mix = this.opts.scatter = false; } this.grip(false); this.over = 0; this.unhover(); this.opts.sexSet = false; this.moves = []; this.deeds = []; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
 }
 /** How a newcomer would like it there: a face, whether the fence holds, and the first thing it would ask for. */
 export const foreCard = (f: Forecast, danger = false) => { const who = f.total === 1 ? 'it' : 'them'; return h('div', { class: 'fore' }, face(f.risk || danger ? -1 : faceFor(f.score)), h('div', null, h('b', null, danger ? 'Check the exhibit first.' : f.score >= 85 ? f.first ? 'A great home.' : 'A perfect home.' : f.score >= 70 ? 'A good home.' : f.score >= 45 ? 'An okay home.' : 'Not a good home yet.'),
