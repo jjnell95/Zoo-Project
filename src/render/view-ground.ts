@@ -283,8 +283,11 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     vec3 brick = base * mix(vec3(.99, 1.22, 1.37), vec3(1.00, .88, .83), heat);
     brick *= .96 + (.27*(h-.5) + .105*grain)*near + (shade-.55)*.34*rim;
     // Fine, recessed mortar sits below the rounded edges of the pavers.
-    float mortar = ln(d, .0045, fw);
-    return mix(mix(base*.98, brick, near), vec3(.39,.25,.16), mortar*.91*near);
+    // The mortar is narrower than one pixel at park zoom. Keep a little
+    // pale lime across the footprint so the pattern still reads as brick.
+    float mortar = 1. - smoothstep(.003, .005 + fw*.78, max(0.,d));
+    vec3 lime = mix(vec3(.57,.395,.276), vec3(.41,.26,.17), detail);
+    return mix(mix(base*.98, brick, near), lime, mortar*(.53 + .27*detail)*near);
   }
 
   if (id == 3) {                                    // patterned tile: cream squares, a blue diamond on every corner, a red star in the middle of the tile
