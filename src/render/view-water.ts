@@ -19,7 +19,7 @@ vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q, false); c.wet = fray(c.wet, 
 float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth(c.wet), 0.004), D = c.shore;
 // Two sheets of ripples sliding over one another. What matters is how they lean, for that is what catches the sun.
 // The fine chop lies in streaks across the line of sight, as wind rows do seen from a height. All of it is read eased, so no ripple has a corner.
-vec2 across = normalize(dFdx(p) + vec2(1e-6, 0.0));
+vec2 across = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0]) + vec2(1e-6, 0.0));
 vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = vec2(dot(p, across) * 3.3, dot(p, vec2(-across.y, across.x)) * 8.6) + vec2(-uTime * 0.2, uTime * 0.16);
 float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
 int id = isWater(c.a) ? c.a : isWater(c.b) ? c.b : ${TERRAIN_IDS.indexOf('fresh')};
@@ -65,7 +65,8 @@ float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);
 ${GLSL_SHALLOWS}
 diffuseColor.rgb = col;
-diffuseColor.a = smoothstep(.49-wf,.71+wf,c.wet+(w2-.5)*.05)*opacity;
+// The water has an edge: it comes on within a hand's breadth of the bank, and closer still when seen from close by.
+diffuseColor.a = smoothstep(.495-wf,mix(.61,.555,1.-smoothstep(.004,.012,fw))+wf,c.wet+(w2-.5)*.04)*opacity;
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
 if (diffuseColor.a < 0.01) discard;
 `;

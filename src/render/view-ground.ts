@@ -385,13 +385,13 @@ if (vKind.x == 0) {
   vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); int id = c.a, id2 = c.b;
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
-  g = soil(id, gp, n1, n2, c, h1);
+  g = soil(id, gp, n1, n2, c, h1); h2 = h1;
   if (id != id2) {
     vec3 other = soil(id2, gp, n1, n2, c, h2);
     if (tankFloor) {
       float bank = c.m + (h1-h2)*.36 + (n2.w-.5)*(id < id2 ? .52 : -.52);
       g = mix(other, g, smoothstep(-.44,.44,bank));
-    } else if (isWater(id) != isWater(id2)) g = mix(other, g, smoothstep(-0.04, 0.04, c.m));
+    } else if (isWater(id) != isWater(id2)) { float under = smoothstep(.47, .55, c.wet); g = isWater(id) ? mix(other, g, under) : mix(g, other, under); }
     else {
       // Keep the tile centre legible for the brush. Across the boundary use
       // one signed field, so the two materials agree when their order swaps.
@@ -401,16 +401,20 @@ if (vKind.x == 0) {
       g = mix(other,g,blend) * (1. - .22*blend*(1.-blend));
     }
   }
-  // Vary the width of the bank. A hydrated lip ties the grass and rock to
-  // the pond, with actual sand restricted to the little exposed bars.
+  // A bank is not a ring. Here the land's own cover runs down to a dark wet lip, there a bar of silt lies open, and how wide
+  // either is wanders along the shore. Next to the water the silt is soaked, in a line that follows the water's edge.
   if (!tankFloor && c.wet > .02 && c.wet < .82) {
-    vec4 grit = soilAt(4.,gp/1.43,0.);
-    float ragged = (n2.x-.5)*.24 + (grit.r-.5)*.2;
-    float beach = smoothstep(.12,.48,c.wet+ragged+(n1.z-.5)*.21);
-    float damp = smoothstep(.14,.52,c.wet+ragged*.38)*(1.-smoothstep(.60,.82,c.wet));
-    vec3 silt = bank(isWater(id) ? id : id2, c.wet, grit.r);
-    g = mix(g*mix(vec3(1.),vec3(.53,.57,.55),damp),silt,
-      max(damp,beach)*(1.-smoothstep(.55,.82,c.wet)));
+    vec4 grit = soilAt(4.,gp/1.43,0.), along = nz(gp*.43+23.);
+    int pool = isWater(id) ? id : id2;
+    float bar = smoothstep(.34,.64,along.x*.62+n2.y*.38);
+    float ragged = (n2.x-.5)*.13 + (grit.r-.5)*.17 + ((isWater(id) ? h2 : h1)-.5)*.1;
+    float from = mix(.4,.1,bar) - ragged;
+    float beach = smoothstep(from,from+.085,c.wet);
+    float damp = smoothstep(from-.17,from+.03,c.wet)*(1.-smoothstep(.60,.82,c.wet));
+    float soaked = smoothstep(.405,.455,c.wet+(grit.g-.5)*.08+(along.w-.5)*.05);
+    vec3 silt = mix(bank(pool,0.,grit.r),bank(pool,1.,grit.r),soaked*.86+.14*smoothstep(.2,.45,c.wet));
+    silt = mix(silt,vec3(.74,.82,.89)*(.62+.5*grit.r),uSnow*.62*(1.-.75*soaked));
+    g = mix(g*mix(vec3(1.),vec3(.64,.69,.63),damp),silt,beach*(1.-smoothstep(.55,.82,c.wet)));
   }
   if (steep > 0.05 && !isWater(id) && c.wet < .19) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
@@ -418,7 +422,7 @@ if (vKind.x == 0) {
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
   if (uSnow > 0.02 && !tankFloor && !isWater(id)) {
     vec4 s = soilAt(7.0, gp / 2.8, 0.0); float th = 0.08 + uSnow * 0.74, s0 = ((flags & 4) != 0 && id != 9 ? 0.26 : 0.0) +      // keepers clear a good part of every exhibit
-       nz(gp * 0.31 + 50.0).w * 0.62 + nz(gp * 1.5 + 5.0).x * 0.22 + (1.0 - s.b) * 0.12 + c.wet * 0.3 + vAux * 0.1 + steep * 0.9, lie = smoothstep(-0.02, 0.10, th - s0);
+       nz(gp * 0.31 + 50.0).w * 0.62 + nz(gp * 1.5 + 5.0).x * 0.22 + (1.0 - s.b) * 0.12 + c.wet * 0.12 + smoothstep(.3, .46, c.wet) * 0.5 + vAux * 0.1 + steep * 0.9, lie = smoothstep(-0.02, 0.10, th - s0);
     g = mix(g, mix(vec3(0.97, 0.985, 1.0), vec3(0.80, 0.89, 0.98), clamp(s.g * 1.1 - 0.1, 0.0, 1.0)) * (0.72 + 0.56 * s.r), lie);
   }
   g *= vTone; inTank = tankFloor ? 1.0 : 0.0;
