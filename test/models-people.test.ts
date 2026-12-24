@@ -1,4 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
+import { PortraitSight } from '../src/render/view-camera.ts';
 import { PeopleRenderer } from '../src/render/people.ts'; import type { Culler } from '../src/render/view-batch.ts';
 import type { Sim, GuestKind, Rot, BuildingId } from '../src/core/types.ts';
 const N = 24;
@@ -79,5 +80,36 @@ test('the purchased umbrella opens in rain and closes in a fair spell at either 
       if (level === 0) assert.equal(count('brim'), 1);
     }
   }
+  r.dispose();
+});
+
+test('only people between the camera and its subject step out of a photograph', () => {
+  const scene = new THREE.Scene(),
+    r = new PeopleRenderer(scene),
+    s = world();
+  s.state.guests.push(party(41, 5.5, 5.5, ['adult'], { state: 'view' }));
+  s.state.staff.push({
+    id: 9,
+    role: 'keeper',
+    x: 8.5,
+    y: 8.5,
+    px: 8.5,
+    py: 8.5,
+    heading: 1,
+    state: 'idle',
+    task: { type: 'none', id: 0, tile: -1 },
+  });
+  settle(r, s);
+  const shoot = (x: number, z: number) =>
+    r.sync(s, 1, 9, null, undefined, new PortraitSight(new THREE.Vector3(0, 0.4, 1).normalize(), x, 0, z, 0.7, 0.45));
+  shoot(8.5, 7.8);
+  assert.equal(r.pick(down(8.5, 8.5)), null);
+  assert.equal(r.pick(down(5.5, 5.5))?.id, 41);
+  shoot(5.5, 5);
+  assert.equal(r.pick(down(8.5, 8.5))?.id, 9);
+  assert.equal(r.pick(down(5.5, 5.5)), null);
+  r.sync(s, 1, 9);
+  assert.equal(r.pick(down(5.5, 5.5))?.id, 41);
+  assert.equal(r.pick(down(8.5, 8.5))?.id, 9);
   r.dispose();
 });

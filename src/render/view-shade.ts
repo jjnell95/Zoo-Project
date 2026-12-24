@@ -152,6 +152,18 @@ export class Shade {
 export const GLSL_CLOUD = /* glsl */`
 uniform float uTime; uniform sampler2D uSky; uniform vec4 uSkyAt;
 `;
+/** Project the same pattern of refracted light on the tank floor and the animals above it. */
+export const GLSL_CAUSTIC = /* glsl */`
+float caustic(vec2 p){
+  // Bright filaments where two wave fronts meet. Fade before they alias.
+  vec3 w = nz0(p * 1.2 + vec2(uTime * .08,uTime * .04)).xyz - .5;
+  vec3 q = nz0(3.1*p + w.xy*.68 - vec2(.09,-.08)*uTime).xyz + w.yzx*.35;
+  float d = min(q.x,min(q.y,q.z));
+  float f = min(max(q.x,q.y),min(max(q.x,q.z),max(q.y,q.z))) - d;
+  float flash = 1. - smoothstep(.0,.056, f);
+  return (.33 + .52 * flash + .48*w.z + .20*w.y) * (1. - smoothstep(.025,.095,fwidth(p.x)));
+}
+`;
 /** The soft edge of a lamp shadow: four filtered looks at the corners of a square that is turned a little, so that along the map's own axes they fall
  *  at four even steps. The edge comes out as smooth as from a dozen looks, with no grain and nothing to work out per pixel. */
 const SOFT = /* glsl */`

@@ -1,6 +1,7 @@
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, HabitatCommand, HabitatStyle, Prop, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
+import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROP_IDS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
@@ -139,6 +140,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     const worth = (p: typeof options[number]) => amount(p) / (box ? p.cost : Math.sqrt(p.cost));
     options.sort((a, b) => worth(b) - worth(a));
     const perches = !rocks && CANOPY_BIRDS.has(sp.id) ? options.filter(p=>BOUGHS[p.id]) : [];
+    // Where the local biome supports them, reserve the first suitable
+    // rock for basking and the first flexible stem for a seahorse.
+    const feature = rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
+      !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) : null;
     let n = 0;
     while (goal > 0.001 && spots.length > 1) {
       const t = spots.shift()!;
@@ -147,7 +152,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
       const pool = within.length ? within : options;
       // Put the first perches on the perimeter, reaching into open air.
       const perch = perches.length && n < Math.max(2,starterGroup(sp)) ? perches[n % perches.length] : null;
-      const p = perch ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      const p = perch ?? (n === 0 ? feature : null) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
       const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
         Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);
       const offset = (k: number) => p.size === 2 ? 0.5 : rnd(k) < 0.5 ? 0.25 : 0.75;

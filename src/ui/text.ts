@@ -1,6 +1,7 @@
 // Numbers and codes turned into words. Everything here is pure, so it can be tested without a page.
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
-import type { AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
+import { ROCK_BASKERS, SNAKES } from '../core/wildlife.ts';
+import type { SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
 
 import * as M from '../core/money.ts';
@@ -82,7 +83,29 @@ export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: st
 export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Fast' }, { v: 8, name: 'Very fast' }];
 
 const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
-export const actWord = (a: AnimalAct) => ACT[a];
+export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): string {
+  if (a === 'sit' && onRock && species && ROCK_BASKERS.has(species)) return 'Basking on a rock';
+  if (species && SNAKES.has(species)) {
+    if (a === 'walk' || a === 'run') return 'Slithering';
+    if (a === 'sleep' || a === 'sit') return 'Coiled up';
+    if (a === 'roar') return species === 'rattlesnake' ? 'Rattling' : species === 'king_cobra' ? 'Spreading its hood' : 'Hissing';
+  }
+  if (a === 'sit') {
+    if (species === 'seahorse') return 'Holding on to a plant';
+    if (species === 'wobbegong') return 'Lying in ambush';
+    if (species === 'moray') return 'Waiting on the reef';
+  }
+  if (species === 'spider_crab' && a === 'walk') return 'Walking on the seabed';
+  if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
+  if (a === 'roar') {
+    if (species === 'frilled_lizard') return 'Flaring its frill';
+    if (species === 'green_iguana') return 'Displaying its dewlap';
+    if (species === 'blue_tongue') return 'Flashing its tongue';
+    if (species === 'skunk') return 'Stamping its front feet';
+    if (species === 'dhole') return 'Whistling';
+  }
+  return ACT[a];
+}
 const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];
 export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'Walking', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Looking around', flee: 'Running away', leave: 'Going home' };

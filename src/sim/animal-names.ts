@@ -23,6 +23,15 @@ const RANGE: Record<string, Names> = {
   stone: { m: 'Agate Basalt Cobble Flint Garnet Gneiss Granite Jasper Marl Onyx Schist Slate Tuff', f: 'Beryl Breccia Crystal Dolomite Gemma Ivory Jade Mica Opal Quartzite Sienna Topaz Umber' },
 };
 const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
+  red_river_hog: 'africa', dromedary: 'desert', sable_antelope: 'africa', mountain_goat: 'west',
+  dhole: 'asia', bat_eared_fox: 'africa', wolverine: 'north', coati: 'south',
+  skunk: 'west', armadillo: 'south', pangolin: 'asia', snowshoe_hare: 'west',
+  king_cobra: 'asia', anaconda: 'south', reticulated_python: 'asia', rattlesnake: 'west',
+  gila_monster: 'west', frilled_lizard: 'outback', panther_chameleon: 'madagascar', green_iguana: 'south',
+  leopard_gecko: 'asia', blue_tongue: 'outback', radiated_tortoise: 'madagascar', snapping_turtle: 'west',
+  blue_whale: 'sea', commerson: 'sea', sand_tiger: 'sea', wobbegong: 'sea',
+  moray: 'sea', seahorse: 'sea', cuttlefish: 'sea', spider_crab: 'sea',
+  mahi: 'sea', wrasse: 'sea', moorish_idol: 'sea', triggerfish: 'sea',
   asian_elephant: 'asia', indian_rhino: 'asia', red_deer: 'north', kudu: 'africa', scimitar_oryx: 'africa', bongo: 'africa', cougar: 'west', clouded_leopard: 'asia', lynx: 'north', sun_bear: 'asia', prairie_dog: 'west', tasmanian_devil: 'outback', emu: 'outback', koala: 'outback', buffalo: 'africa',
   black_rhino: 'africa', grevy: 'africa', wild_horse: 'desert', caribou: 'north', musk_ox: 'north', yak: 'asia',
   markhor: 'asia', impala: 'africa', saiga: 'desert', pygmy_hippo: 'africa', caracal: 'africa', serval: 'africa',
@@ -60,6 +69,15 @@ export function nameFor(s: Sim, sp: SpeciesDef, sex: 'm' | 'f'): string {
 }
 
 const YOUNG: Partial<Record<SpeciesId, string>> = {
+  red_river_hog: 'piglet', dromedary: 'calf', sable_antelope: 'calf', mountain_goat: 'kid',
+  dhole: 'pup', bat_eared_fox: 'kit', wolverine: 'kit', coati: 'kit',
+  skunk: 'kit', armadillo: 'pup', pangolin: 'pup', snowshoe_hare: 'leveret',
+  king_cobra: 'hatchling', anaconda: 'newborn', reticulated_python: 'hatchling', rattlesnake: 'newborn',
+  gila_monster: 'hatchling', frilled_lizard: 'hatchling', panther_chameleon: 'hatchling', green_iguana: 'hatchling',
+  leopard_gecko: 'hatchling', blue_tongue: 'newborn', radiated_tortoise: 'hatchling', snapping_turtle: 'hatchling',
+  blue_whale: 'calf', commerson: 'calf', sand_tiger: 'pup', wobbegong: 'pup',
+  moray: 'larva', seahorse: 'fry', cuttlefish: 'hatchling', spider_crab: 'larva',
+  mahi: 'fry', wrasse: 'fry', moorish_idol: 'fry', triggerfish: 'fry',
   asian_elephant: 'calf', indian_rhino: 'calf', red_deer: 'calf', kudu: 'calf', scimitar_oryx: 'calf', bongo: 'calf', cougar: 'cub',
   clouded_leopard: 'cub', lynx: 'kitten', sun_bear: 'cub', prairie_dog: 'pup', tasmanian_devil: 'joey', emu: 'chick', koala: 'joey',
   buffalo: 'calf', tiger_shark: 'pup', zebra_shark: 'pup', pacific_dolphin: 'calf', leatherback: 'hatchling', bluefin: 'fry', harbor_seal: 'pup',
@@ -84,13 +102,22 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   gazelle: 'fawn', wildebeest: 'calf', gemsbok: 'calf', hyena: 'cub', meerkat: 'pup', black_bear: 'cub', mandrill: 'infant', chimpanzee: 'infant', leopard: 'cub', black_panther: 'cub', ibex: 'kid', emperor_penguin: 'chick', walrus: 'calf', orca: 'calf', great_white: 'pup', woolly_rhino: 'calf',
 };
 export const youngWord = (id: SpeciesId) => YOUNG[id] ?? 'hatchling';
-const EGGS = new Set<SpeciesId>(['hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra', 'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl', 'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw', 'alligator', 'gharial', 'marine_iguana', 'giant_squid', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'argentinosaurus', 'emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
+const EGGS = new Set<SpeciesId>(['king_cobra', 'reticulated_python', 'gila_monster', 'frilled_lizard', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'radiated_tortoise', 'snapping_turtle', 'moray', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'hyacinth', 'cockatoo', 'lorikeet', 'toucan', 'hornbill', 'kookaburra', 'kingfisher', 'bald_eagle', 'peregrine', 'barn_owl', 'snowy_owl', 'eagle_owl', 'shoebill', 'scarlet_ibis', 'secretary_bird', 'puffin', 'macaw', 'alligator', 'gharial', 'marine_iguana', 'giant_squid', 'lionfish', 'nautilus', 'clownfish', 'blue_tang', 'giganotosaurus', 'baryonyx', 'utahraptor', 'corythosaurus', 'edmontonia', 'centrosaurus', 'plateosaurus', 'argentinosaurus', 'emu', 'leatherback', 'bluefin', 'zebra_shark', 'allosaurus', 'iguanodon', 'protoceratops', 'dimetrodon', 'therizinosaurus', 'crowned_crane', 'cassowary', 'marlin', 'carnotaurus', 'styracosaurus', 'pachycephalosaurus', 'kentrosaurus', 'dilophosaurus', 'amargasaurus', 'ostrich', 'flamingo', 'penguin', 'peafowl', 'crocodile', 'komodo_dragon', 'giant_tortoise', 'sea_turtle', 'octopus', 'sunfish', 'triceratops', 'tyrannosaurus', 'stegosaurus', 'diplodocus', 'velociraptor', 'ankylosaurus', 'parasaurolophus', 'dodo', 'emperor_penguin', 'spinosaurus', 'brachiosaurus']);
 export const hatches = (id: SpeciesId) => EGGS.has(id);
 
 const HOOF = ['colic', 'a foot abscess', 'lungworm', 'foot rot'], CAT = ['a head cold', 'a tooth abscess', 'ringworm'], BEAR = ['a tooth abscess', 'a chest cold', 'mange'], DOG = ['mange', 'kennel cough', 'a tooth abscess'], APE = ['a chest cold', 'an ear infection', 'an upset stomach'];
 const BIRD = ['bumblefoot', 'a crop infection', 'a respiratory infection'], REPTILE = ['mouth rot', 'a chest infection', 'a gut parasite'], WHALE = ['pneumonia', 'a skin infection', 'an eye infection'], FISH = ['white spot', 'fin rot', 'a parasite'], SOFT = ['a skin infection', 'a bitten arm', 'a parasite'], GIANT = ['a bone infection', 'an upset stomach', 'a fever the textbooks do not cover'];
 const SMALL = ['a chest cold', 'mites', 'an upset stomach'];
 const AILMENT: Partial<Record<SpeciesId, string[]>> = {
+  red_river_hog: HOOF, dromedary: HOOF, sable_antelope: HOOF, mountain_goat: HOOF,
+  dhole: DOG, bat_eared_fox: DOG, wolverine: SMALL, coati: SMALL,
+  skunk: SMALL, armadillo: SMALL, pangolin: SMALL, snowshoe_hare: SMALL,
+  king_cobra: REPTILE, anaconda: REPTILE, reticulated_python: REPTILE, rattlesnake: REPTILE,
+  gila_monster: REPTILE, frilled_lizard: REPTILE, panther_chameleon: REPTILE, green_iguana: REPTILE,
+  leopard_gecko: REPTILE, blue_tongue: REPTILE, radiated_tortoise: REPTILE, snapping_turtle: REPTILE,
+  blue_whale: WHALE, commerson: WHALE, sand_tiger: FISH, wobbegong: FISH,
+  moray: FISH, seahorse: FISH, cuttlefish: SOFT, spider_crab: SOFT,
+  mahi: FISH, wrasse: FISH, moorish_idol: FISH, triggerfish: FISH,
   cougar: CAT, lynx: CAT, clouded_leopard: CAT, sun_bear: BEAR, emu: BIRD, koala: SMALL, prairie_dog: SMALL, tasmanian_devil: SMALL,
   pacific_dolphin: WHALE, harbor_seal: WHALE, tiger_shark: FISH, zebra_shark: FISH, bluefin: FISH, bluespot: FISH, ichthyosaurus: REPTILE, leatherback: REPTILE, dimetrodon: REPTILE,
   caracal: CAT, serval: CAT, ocelot: CAT,

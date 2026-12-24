@@ -224,6 +224,7 @@ export interface Animal {
   exposure: number;                                // current visitor pressure 0..100, for the overlay and the inspector
   sick: string | null; pregnant: number;           // tick due, 0 = not
   sireOfYoung: number;
+  damOfYoung?: number;                            // the female when a seahorse carries eggs in his pouch
   escaped: boolean; sedated: number;               // tick until
   welfareLog: number[];                            // last 24 monthly happiness averages
 }

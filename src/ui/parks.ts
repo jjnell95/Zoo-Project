@@ -1,5 +1,7 @@
 // The tours open fresh copies of portable saves generated with the
-// regular habitat builders in tools/canopy.ts, lakeside.ts and atlas.ts.
+// regular habitat builders in tools/shores.ts, canopy.ts, lakeside.ts and atlas.ts.
+import shores from '../content/shores.zoo.txt';
+import shorePhoto from './art/shores.webp';
 import canopy from '../content/canopy.zoo.txt';
 import canopyPhoto from './art/canopy.webp';
 import lakeside from '../content/lakeside.zoo.txt';
@@ -21,6 +23,17 @@ export interface Park {
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Wild Shores',
+    code: shores,
+    photo: shorePhoto,
+    animals: 79,
+    species: 36,
+    size: 112,
+    highlights: ['blue_whale', 'red_river_hog'],
+    description: 'Meet a blue whale, watch the dolphins perform and follow the river inland to the cobra house and the mountain goats.',
+    start: [56, 71, 22],
+  },
   {
     name: 'Canopy Bird Park',
     code: canopy,

@@ -206,7 +206,13 @@ with animals that are badly housed. No two look alike: brick and lions, autumn a
 
 **Creative zoo.** `creativeZoo()` in `src/content/creative.ts` opens Suncrest Zoo in May on a tropical map. Six exhibits hold 39 animals from all three collections. Guests can see trained dolphins, ride a train and a wheel or explore the midway. The rest of the 96 × 96 site is available for expansion. Creative and Freeform zoos use the existing `sandbox` save format.
 
-**Zoo tours.** Three parks cover every species. Canopy Bird Park opens with 29 birds in 13 habitats and three feeding talks on a 64 × 64 site. The larger parks each occupy 128 × 128 tiles. A tour starts a fresh, running zoo with all research and unlimited funds. Load game opens the same park paused. Atlas Gardens has 128 habitats in four districts. Lakeside Wildlife Park has 53 exhibits arranged around a lake, four feeding talks and a harbor seal show. The regular habitat planner and simulation build the parks in `tools/canopy.ts`, `tools/atlas.ts` and `tools/lakeside.ts`. The field guide reads the same portable saves from `src/content` to place the portraits on its maps.
+**Zoo tours.** Four parks cover every species. Wild Shores opens with 79 animals, 36 exhibits, six feeding talks and a Commerson’s dolphin show on a 112 × 112 site. Canopy Bird Park opens with 29 birds in 13 habitats and three feeding talks on a 64 × 64 site. The two largest parks each occupy 128 × 128 tiles. A tour starts a fresh, running zoo with all research and unlimited funds. Load game opens the same park paused. Atlas Gardens has 128 habitats in four districts. Lakeside Wildlife Park has 53 exhibits arranged around a lake, four feeding talks and a harbor seal show. The regular habitat planner and simulation build the parks in `tools/shores.ts`, `tools/canopy.ts`, `tools/atlas.ts` and `tools/lakeside.ts`. The field guide reads the same portable saves from `src/content` to place the portraits on its maps.
+
+**Wild Shores.** The Adopt catalog and the Park guide share the living animal groups defined in `src/core/wildlife.ts`. Land includes 93 mammals, 18 reptiles and 25 birds. Ocean includes 18 mammals, 14 sharks and rays, 12 bony fish, six invertebrates and two sea turtles. The Park guide also matches scientific names. New IDs follow the original 192 so that a habitat variation or group movement derived from an existing ID keeps its seed.
+
+Each snake moves a chain of 16 parts. Travel advances a lateral wave along the spine. A resting snake winds into a coil. In salt water, the swimming model assigns species-specific depth bands, breathing intervals, groups and resting places. A seahorse can hold a flexible plant. A moray or a wobbegong can wait in ambush. Spider crabs use the tank floor and alternate four supporting legs with each step. The camera hides foreground staff and glass reflections only while following the subject.
+
+A pregnant male seahorse stores the mother’s ID in `damOfYoung`. His pouch stays full through a save, and the family tree keeps both parents even if the mother leaves the park. Nine-banded armadillos have four offspring of the same sex.
 
 **Flight.** The 13 species under Flying birds can fly to 17 kinds of perch, including driftwood. The habitat planner reserves a clear lane between facing branches. Each bird claims one landing site. It can cross open water and turns back or descends if the player changes the route. The flight origin, target and clock are part of the save. The model and the simulation use the same branch coordinates after rotation and scaling. Wing speed varies by species. Eagles, falcons and owls can glide between beats. The wildlife camera makes room for the open wings and moves closer after landing. Zooming manually overrides the automatic adjustment. Open Flight in the Park guide to see airborne birds first.
 
@@ -232,23 +238,23 @@ Held by `test/balance.test.ts`, `test/rules.test.ts` and `test/letters.test.ts`.
 - Offers and requests pay a careful zoo at most 5 percent of its income. Everything a zoo with one exhibit is offered in a year comes to less than a zookeeper and a maintenance worker cost.
 - No price beats the fair one by enough to matter, and no trick beats running a decent zoo.
 
-The table shows how many months the simulated players took on each map’s default seed with all 192 species in the game. Reproduce the results with `BALANCE=1 npm test -- balance`.
+The table shows how many months the simulated players took on each map’s default seed with all 228 species in the game. Reproduce the results with `BALANCE=1 npm test -- balance`.
 
 | scenario | level | months | deadline |
 |---|---|---|---|
 | Your First Zoo | Tutorial | 2 (novice 4) | none |
-| Bear Rescue | Beginner | 4 (novice 7) | 20 |
+| Bear Rescue | Beginner | 8 (novice 7) | 20 |
 | Safari Without Fences | Beginner | 9 (novice 9) | 22 |
 | Big Cat Country | Intermediate | 11 | 26 |
-| Snow Zoo | Intermediate | 17 | 34 |
-| Zoo in Debt | Intermediate | 16 | 32 |
-| Ocean Park | Intermediate | 14 | 32 |
+| Snow Zoo | Intermediate | 18 | 34 |
+| Zoo in Debt | Intermediate | 22 | 32 |
+| Ocean Park | Intermediate | 15 | 32 |
 | Into the Rainforest | Intermediate | 17 | 34 |
-| Downtown Zoo | Advanced | 13 | 28 |
-| Rare Babies | Advanced | 32 | 54 |
-| Shark Cove | Advanced | 23 | 34 |
-| Ice Age Zoo | Advanced | 22 | 38 |
-| Dinosaur Park | Expert | 31 | 52 |
+| Downtown Zoo | Advanced | 14 | 28 |
+| Rare Babies | Advanced | 30 | 54 |
+| Shark Cove | Advanced | 14 | 34 |
+| Ice Age Zoo | Advanced | 21 | 38 |
+| Dinosaur Park | Expert | 30 | 52 |
 
 ## Buildings, fences and paths
 
@@ -269,7 +275,7 @@ a ladybug that is the insect house, a gorilla on the thatch, a netted dome of pa
 
 ## Animals
 
-`src/content/species.ts` contains 192 species. The catalog groups them into 112 land, 40 marine and 40 prehistoric or recently extinct species. Fossil expeditions visit 30 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
+`src/content/species.ts` and `src/content/species-shores.ts` define 228 species. The catalog groups them into 136 land, 52 marine and 40 prehistoric or recently extinct species. Fossil expeditions visit 30 dig sites. `fact` is one surprising detail and `designNote` gives a short piece of zookeeper advice.
 
 - **Drawing.** A rig is a handful of stations in metres (`animals-<group>.ts`). `Shape` (animals-rig.ts) runs curves through them: up close every form is round, colors run into one another over a few degrees (`soft`), markings follow
   the surface and take its light, `lock` lays hair and feathers. The same drawing comes out as a few flat facets for copies seen from further off and for shadows (`userData.rough`). The close models keep toes, claws, eye details and whiskers.

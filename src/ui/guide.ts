@@ -1,6 +1,7 @@
 // A directory and north-up plan of the actual zoo. It is built while the
 // clock is stopped, so renames, new residents and closures need no cache.
 import type { Ref, Sim, SpeciesId, BuildingId } from '../core/types.ts';
+import { animalGroups } from '../core/wildlife.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
@@ -20,6 +21,7 @@ export interface Stop {
   x: number;
   y: number;
   species?: SpeciesId;
+  keywords?: string;
   building?: BuildingId;
   camera?: number;
   group: Group;
@@ -34,6 +36,11 @@ const fold = (s: string) =>
     .replace(/[\u0300-\u036f'’]/g, '')
     .replace(/[-_]/g, ' ');
 const order = (a: Stop, b: Stop) => a.title.localeCompare(b.title, 'en') || a.ref.id - b.ref.id;
+
+const keywords = (id: SpeciesId) => {
+  const sp = SPECIES[id];
+  return [sp.latin, ...animalGroups(sp)].join(' ');
+};
 
 export function directory(s: Sim) {
   const { state: st } = s;
@@ -53,6 +60,7 @@ export function directory(s: Sim) {
       group: 'Animals',
       sub: residents.length ? plural(residents.length, 'animal') + ' · ' + [...kinds].join(', ') : 'Empty exhibit',
       species: main?.species,
+      keywords: [...new Set(residents.map(a => a.species))].map(keywords).join(' '),
       camera: main?.id,
       score: main ? SPECIES[main.species].popularity : 0,
     });
@@ -66,7 +74,8 @@ export function directory(s: Sim) {
       group: 'Named',
       named: !!a.named,
       title: a.name,
-      sub: SPECIES[a.species].name + (bird ? ' · ' + actWord(a.act) : ''),
+      sub: SPECIES[a.species].name + ' · ' + actWord(a.act, a.species, a.plan === 'perch'),
+      keywords: keywords(a.species),
       flight: bird ? (a.act === 'fly' ? 3 : a.act === 'perch' ? 2 : 1) : 0,
       camera: a.id,
       species: a.species,
@@ -154,11 +163,11 @@ export function searchStops(book: ReturnType<typeof directory>, tab: Tab, text: 
     rest: Stop[] = [];
   for (const p of book.individuals) {
     if (matches(p.title)) named.push(p);
-    else if (matches(p.title + ' ' + p.sub)) rest.push(p);
+    else if (matches(p.title + ' ' + p.sub + ' ' + (p.keywords ?? ''))) rest.push(p);
   }
   return [
     ...named.sort((a, b) => Number(fold(b.title) === q) - Number(fold(a.title) === q) || b.score - a.score),
-    ...book.places.filter((p) => matches(p.title + ' ' + p.sub)),
+    ...book.places.filter((p) => matches(p.title + ' ' + p.sub + ' ' + (p.keywords ?? ''))),
     ...rest,
   ];
 }
@@ -195,7 +204,7 @@ export function parkGuide(app: App, close: () => void) {
   let tab: Tab = 'Highlights';
   const query = h('input', {
     type: 'search',
-    placeholder: 'Find animals and places',
+    placeholder: 'Find names, groups or places',
     'aria-label': 'Search the zoo',
     autocomplete: 'off',
     'data-first': !app.touch() && innerWidth > 690,

@@ -125,7 +125,7 @@ export class Wildlife {
     if (!a) { this.leave(); return; }
     const text = (el: HTMLElement,s: string) => { if (el.textContent !== s) el.textContent = s; };
     text(this.line,a.name); this.line.title = a.name;
-    text(this.caption,SPECIES[a.species].name + ' · ' + actWord(a.act));
+    text(this.caption,SPECIES[a.species].name + ' · ' + actWord(a.act, a.species, a.plan === 'perch'));
     text(this.locality,sim.d.byId.exhibit(a.exhibit)?.name ?? '');
     this.prev.disabled = this.next.disabled = this.nearby(a).length <= 1;
     const paused = !this.app.game.speed();

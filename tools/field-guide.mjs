@@ -153,6 +153,7 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Wild Shores': [[26,3.5,'Headwaters'], [84,3.5,'Sun Terraces'], [56,44.8,'Canopy Walk'], [56,74.5,'Lighthouse Lagoon'], [85,92,'Dolphin Theater']],
   'Canopy Bird Park': [[31,3.4,'Owl Ridge'], [32,25,'Lagoon'], [23,37,'Red Gum Walk']],
   'Lakeside Wildlife Park': [[64,47,'Kingfisher Island'], [39,4,'Fossil Basin'], [65,88,'Lakeside Gardens']],
   'Atlas Gardens': [[29,64.5,'Fossil trail / Savanna'], [99,64.5,'Ocean walk / Forest']],
@@ -202,7 +203,7 @@ for (const [i, park] of tours.entries()) {
         ${archways[name].map(([x,y,text]) => `<b class="arch" style="${location(x,y)}">${text}</b>`).join('')}
         <b class="arch gate" style="${location(world.w/2, world.h-4)}">Entrance</b>
      </div>
-     <div class="mapnote"><a href="#p${wildlife}">Name and photograph an animal &nbsp; / &nbsp; ${wildlife}</a>${links}</div>`);
+     <div class="mapnote"><a href="#p${wildlife}">Wildlife camera &nbsp; / &nbsp; ${wildlife}</a>${links}</div>`);
 }
 
 sheet('ocean','Wildlife camera','Meet the residents',
@@ -287,7 +288,8 @@ nav b {margin-right:10px; color:#93461f}
 .atlas a,.atlas span,.arch {position:absolute; transform:translate(-50%,-50%); display:block}
 .arch {font-size:13px; line-height:18px; white-space:nowrap; background:#285d42; color:#fff7df; border-radius:8px; padding:0 9px}
 .arch.gate {background:#8c471d}
-.mapnote {display:flex; justify-content:space-between; font-weight:600; font-size:15px; color:var(--main); margin:11px 14px 5px}
+.mapnote {display:flex; justify-content:space-between; align-items:center; font-weight:600; font-size:14px; color:var(--main); margin:10px 14px 5px}
+.mapnote a {background:var(--tint); padding:5px 8px; border-radius:5px; white-space:nowrap}
 .park {width:100%; height:404px; object-fit:cover; border:3px solid #6b4c26; border-radius:12px}
 .park.camera {height:454px}
 .how {display:grid; grid-template-columns:1fr 1fr; gap:16px 26px; margin-top:22px}

@@ -3,13 +3,14 @@ import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
 import { Rig as CameraRig } from '../src/render/view-camera.ts';
 import { CANOPY_BIRDS } from '../src/core/canopy.ts';
+import { SNAKES } from '../src/core/wildlife.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { partGeometry } from '../src/render/animals-rig.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
-const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything that stands on legs
+const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything with legs or a belly on the ground
 const ACTS: AnimalAct[] = ['idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear'];
 const SIZE = 40;
 const animal = (id: number, species: SpeciesId, x: number, y: number, o: Partial<Animal> = {}): Animal => ({ id, species, sex: 'm', x, y, z: 0, px: x, py: y, pz: 0, heading: 0, act: 'idle', actUntil: 0, sedated: 0, sick: null, ...o }) as Animal;
@@ -61,8 +62,38 @@ test('no act breaks a joint, and feet stay on the ground', () => {
     for (let k = 0; k < 12; k++) {
       c.phase = k / 12; c.t += 0.13; settle(r, c); animate(r, c); c.dt = 0.05;
       assert.ok(r.joints.m.every(Number.isFinite), `${s} ${act}: bad matrix`);
-      if (act !== 'swim' && act !== 'sleep' && act !== 'roll') { const y = lowest(r, /Lower|Foot/) / r.spec.len; assert.ok(y > -0.04, `${s} ${act}: foot ${y.toFixed(3)} under`); assert.ok(y < (r.plan.run === 'hop' ? 0.3 : 0.12), `${s} ${act}: ${y.toFixed(3)} in the air`); }
+      if (act !== 'swim' && act !== 'sleep' && act !== 'roll') { const y = lowest(r, SNAKES.has(s) ? /torso|tail|neck|head/ : /Lower|Foot/) / r.spec.len; assert.ok(y > -0.04, `${s} ${act}: foot ${y.toFixed(3)} under`); assert.ok(y < (r.plan.run === 'hop' ? 0.3 : 0.12), `${s} ${act}: ${y.toFixed(3)} in the air`); }
     }
+  }
+});
+test('snakes keep their bellies grounded while a wave travels through the spine, then coil up to sleep', () => {
+  for (const s of SNAKES) {
+    const r = rigOf(s, true, false), c = cue('walk', { mv: 1 });
+    assert.ok(r.plan.serpentine);
+    assert.equal(r.legs.length, 0);
+    assert.equal(r.neck.length + r.tail.length, 13);
+    settle(r, c);
+    const motion: number[] = [];
+    for (let i=0;i<24;i++) {
+      c.phase = i/24;
+      const j = animate(r, c);
+      motion.push(j.m[12*r.tail[3]+11]);
+      assert.ok(Math.abs(lowest(r, /torso|neck|tail|head/)) < .008 * r.spec.len, s);
+      for (let k=1;k<r.tail.length;k++) {
+        const a=12*r.tail[k-1], b=12*r.tail[k];
+        const d = Math.hypot(...[3,7,11].map(n=>j.m[b+n]-j.m[a+n]));
+        assert.ok(d >= .999 && d < 1.03, s+' spine length');
+      }
+    }
+    assert.ok(Math.max(...motion)-Math.min(...motion)>2.2, s+' lateral travel');
+    const rest=cue('sleep'); settle(r, rest);
+    const j = animate(r, rest), n = j.at('tongue');
+    assert.equal(eyelids(rest,r),0);
+    assert.ok(j.sx[n]<.1 && j.m[12*r.head+3]<4, s+' curled up');
+    const show = cue('roar'); settle(r,show);
+    animate(r,show);
+    if (s === 'king_cobra') assert.ok(j.sz[r.neck[4]]>2.5 && j.m[12*r.head+7] > 3.5);
+    if (s === 'rattlesnake') assert.ok(j.m[12*r.tail[6]+7] > .95);
   }
 });
 test('All canopy birds put their feet on the branch and drive the primaries with their wrists', () => {
@@ -310,5 +341,59 @@ test('a whole group of moon jellies shares one transparent bell draw', () => {
   assert.equal(transparent[0].count,17);
   assert.equal((transparent[0].material as THREE.Material).depthWrite,false);
   assert.equal(transparent[0].castShadow,false);
+  r.dispose();
+});
+
+test('shores animals carry their distinctive movements into each individual pose', () => {
+  const pose = (id: SpeciesId, act: AnimalAct, options: Partial<Cue> = {}) => {
+    const rig = rigOf(id, true, false),
+      c = cue(act, options);
+    settle(rig, c);
+    return animate(rig, c);
+  };
+  const ch = pose('panther_chameleon', 'idle', { t: 0.2 });
+  assert.ok(Math.abs(ch.ry[ch.at('turretL')] - ch.ry[ch.at('turretR')]) > 0.24, 'the eyes can look in different directions');
+  const ruff = pose('frilled_lizard', 'sleep'),
+    folded = ruff.sz[ruff.at('ruff')];
+  const open = pose('frilled_lizard', 'roar', { t: 1 });
+  assert.ok(open.sz[open.at('ruff')] > 2 * folded, 'frill opens for display');
+  const hare = pose('snowshoe_hare', 'idle'),
+    i = hare.rig.ears[0],
+    alert = hare.rz[i];
+  assert.ok(hare.rig.ears.length === 2);
+  const bound = pose('snowshoe_hare', 'run', { mv: 1, run: 1, speed: 2, phase: 0.64 });
+  assert.ok(bound.rz[i] > alert + 0.35, 'ears fold back during a bound');
+  const brooding = pose('seahorse', 'swim', { brooding: true }),
+    p = brooding.at('pouch');
+  assert.ok(brooding.sx[p] > 1.4 && brooding.sz[p] > 1.3);
+  assert.equal(pose('seahorse', 'swim').sx[p], 1, 'a second male does not inherit the full brood pouch');
+  assert.equal(rigOf('seahorse', false, false).joints.at('pouch'), -1);
+  const moray = pose('moray', 'sit', { t: 0 }),
+    jaw = moray.rig.jaw,
+    gape = moray.rz[jaw];
+  assert.ok(Math.abs(pose('moray', 'sit', { t: 0.5 }).rz[jaw] - gape) > 0.12, 'gills are ventilated even in ambush');
+  const crab = pose('spider_crab', 'walk', { mv: 1, phase: 0.01 });
+  const legs = crab.rig.parts.map((p, i) => (p.name.startsWith('walk') ? i : -1)).filter((i) => i >= 0);
+  const lifted = () => legs.filter((i) => Math.abs(crab.rx[i]) > 0.06);
+  assert.equal(legs.length, 8);
+  const first = lifted();
+  assert.equal(first.length, 4);
+  pose('spider_crab', 'walk', { mv: 1, phase: 0.51 });
+  assert.equal(lifted().length, 4);
+  assert.equal(lifted().filter((i) => first.includes(i)).length, 0);
+});
+
+test('waterline is local to the tank and survives growing the render batches', () => {
+  const swimmers = Array.from({ length: 21 }, (_, i) => animal(i + 1, 'commerson', 5 + i, 12, { act: 'swim', z: 1, pz: 1 }));
+  const r = renderer(),
+    sim = zoo(swimmers);
+  sim.state.world.heights.fill(5);
+  r.sync(sim, 1, 1, 0.016);
+  const batches = (r.scene.children as THREE.InstancedMesh[]).filter((m) => m.userData.surface);
+  assert.ok(batches.length > 3);
+  for (const m of batches) {
+    assert.equal(m.count, 21);
+    for (const h of m.userData.surface.slice(0, m.count)) assert.equal(h / 40, 2.5 + TANK_DEPTH);
+  }
   r.dispose();
 });

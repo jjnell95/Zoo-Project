@@ -5,6 +5,7 @@ import { TERRAIN_IDS } from '../content/ids.ts';
 import type { Sim } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { groundY } from '../core/grid.ts';
+import type { PortraitSight } from './view-camera.ts';
 import { Shade, patch, GLSL_NOISE } from './view-shade.ts';
 import { GLSL_TILES, type Ground } from './view-ground.ts';
 import { nearWater, WATER_DROP } from './view-relief.ts';
@@ -12,7 +13,7 @@ import { nearWater, WATER_DROP } from './view-relief.ts';
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
 
 const POND = /* glsl */`
-vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q);
+vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q, false);
 float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth(c.wet), 0.004), D = c.shore;
 // Two sheets of ripples sliding over one another. What matters is how they lean, for that is what catches the sun.
 vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16);
@@ -58,14 +59,30 @@ void main(){ vec4 p = modelMatrix * vec4(position, 1.0); vWorld = p.xyz; vN = no
   if (aFace.x < 0.5) p.y += sin(p.x * 2.1 + uTime * 1.1) * 0.012 + cos(p.z * 2.7 - uTime * 0.9) * 0.012;
   gl_Position = projectionMatrix * viewMatrix * p; }
 `;
+// A second aquarium can lie between the lens and the photographed animal.
+// Only its water in front of the subject is cut away. The far background
+// still looks through glass into a full tank, in every orbit direction.
+const IN_FRONT = /* glsl */`
+uniform vec4 uFocus;
+bool inFront() {
+  return uFocus.w > .5 && (viewMatrix * vec4(vWorld - uFocus.xyz, 0.)).z > 0.;
+}
+`;
 const TANK_F = /* glsl */`
 precision highp float;
 ${GLSL_NOISE}
-varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
+varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform bool uPortrait;
+${IN_FRONT}
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
+  if (!uPortrait && inFront()) discard;
   vec3 through = mix(uClear, uMurk, uDirt); float glow = mix(0.065, 0.62, uDirt), white = 0.0;
-  if (vFace.x < 0.5) {
+  // In the wildlife camera, look through the near pane at the subject.
+  // Preserve salinity and dirty water, but keep the bright rim and
+  // reflected window frames from running across the animal's face.
+  if (uPortrait) {
+    through *= vec3(1.046, 1.027, 1.016);
+  } else if (vFace.x < 0.5) {
     vec2 p = vWorld.xz, r = vec2(p.x * 0.8 + p.y * 0.8, (p.x - p.y) * 2.1);
     float swell = nz0(p * 0.75 + vec2(uTime * 0.11, uTime * 0.07)).x * 0.6 + nz0(p * 1.9 - vec2(uTime * 0.1, 0.0)).y * 0.4 - 0.58, sf = max(fwidth(swell), 0.003);
     float gl = nz0(r + vec2(uTime * 0.13, sin(uTime * 0.3) * 0.2)).z * 0.6 + nz0(r * 2.1 - vec2(uTime * 0.17, 0.0)).y * 0.4 - 0.69, gf = max(fwidth(gl), 0.004);
@@ -89,7 +106,8 @@ const raw = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
 /** The far walls seen from inside: deep water, so the tank reads as a full volume and not as an empty frame. */
 const FAR_F = /* glsl */`
 precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
-void main(){ if (vFace.x < 0.5) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
+${IN_FRONT}
+void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
 const CLEAR = { salt: raw(0.70, 0.87, 0.95), fresh: raw(0.74, 0.90, 0.88) }, MURK = raw(0.41, 0.44, 0.2);
 
@@ -98,6 +116,7 @@ export interface Tank { key: string; id: number; level: number; tiles: Set<numbe
 
 export class Water {
   readonly tanks: Tank[] = []; private readonly shelf: Coat[] = []; private wet: Uint8Array | null = null;
+  private readonly focus = new THREE.Vector4(0,0,0,0);
   private pond: THREE.Mesh | null = null;
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
@@ -157,11 +176,13 @@ export class Water {
     this.tint(sim);
   }
   /** Water quality and salinity drift slowly; read them every frame, they cost nothing. */
-  tint(sim: Sim): void {
-    for (const t of this.tanks) { const e = sim.d.byId.exhibit(t.id); if (!e) continue; const u = t.mesh.material.uniforms, q = 1 - e.waterQuality / 100; u.uDirt.value = Math.min(1, Math.max(0, q * 1.15 - 0.08)); u.uClear.value = CLEAR[e.salinity]; }
+  tint(sim: Sim, portraitTank = 0, sight?: PortraitSight): void {
+    if (sight) this.focus.set(sight.x, sight.base + .5 * sight.height, sight.z, 1);
+    else this.focus.w = 0;
+    for (const t of this.tanks) { const e = sim.d.byId.exhibit(t.id); if (!e) continue; const u = t.mesh.material.uniforms, q = 1 - e.waterQuality / 100; u.uDirt.value = Math.min(1, Math.max(0, q * 1.15 - 0.08)); u.uClear.value = CLEAR[e.salinity]; u.uPortrait.value = t.id === portraitTank; }
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

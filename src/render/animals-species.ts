@@ -16,9 +16,20 @@ import { PLAINS } from './animals-plains.ts';
 import { RIVER } from './animals-river.ts';
 import { AVIARY } from './animals-aviary.ts';
 import { WATERS } from './animals-waterworld.ts';
+import { SNAKE_RIGS } from './animals-snakes.ts';
+import { LIZARDS } from './animals-lizards.ts';
+import { TURTLES } from './animals-turtles.ts';
+import { SHORE_HOOFSTOCK } from './animals-shore-hoofstock.ts';
+import { SHORE_CARNIVORES } from './animals-shore-carnivores.ts';
+import { ARMORED_MAMMALS } from './animals-armor.ts';
+import { HARES } from './animals-hare.ts';
+import { PELAGIC } from './animals-pelagic.ts';
+import { REEF } from './animals-reef.ts';
+import { COILS } from './animals-coils.ts';
+import { SHORE_INVERTEBRATES } from './animals-shore-invertebrates.ts';
 import { ICE_AGE } from './animals-iceage.ts';
 
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

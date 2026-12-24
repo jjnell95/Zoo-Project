@@ -220,38 +220,51 @@ export function animalMonth(s: Sim): void {
   for (const f of [...st.animals]) if (f.sex === 'f') court(s, f);
   prunePedigree(s);
 }
-/** Will she conceive this month? */
+/** Does this pair start a family this month? */
 function court(s: Sim, f: Animal): void {
   const st = s.state, sp = SPECIES[f.species], ready = (a: Animal) => grown(s, a) && a.happiness > 65 && !a.sick && a.health > 45 && yearsOld(s, a) < sp.lifespan * 0.85;
   if (f.pregnant || !f.exhibit || !ready(f)) return;
-  const here = s.d.animalsIn(f.exhibit).filter(a => a.species === f.species), males = here.filter(a => a.sex === 'm' && ready(a));
-  if (!males.length) return;
+  const here = s.d.animalsIn(f.exhibit).filter(a => a.species === f.species);
+  const pouch = f.species === 'seahorse';
+  const males = here.filter(a => a.sex === 'm' && ready(a) && !a.pregnant);
+  if (!males.length || (pouch && here.some(a => a.damOfYoung === f.id))) return;
   // She raises one litter at a time.
   if (here.some(a => a.dam === f.id && yearsOld(s, a) < Math.min(1, sp.maturity * 0.6))) return;
   const m = pick(st, males), close = kinship(s, f.id, m.id), room = suitability(s, f).parts.find(p => p.key === 'space')?.score ?? 0;
   const crowding = (room < 60 ? 0.3 : room < 85 ? 0.7 : 1) * (here.length >= sp.groupMax * 1.5 ? 0 : here.length > sp.groupMax ? 0.3 : 1);
   if (!chance(st, sp.breed * crowding * (1 - 2 * Math.min(0.5, close)) * (1 - Math.min(0.5, f.inbreeding)) * (studbooks(s) ? 1.3 : 1))) return;
-  f.pregnant = st.tick + Math.round(sp.gestation * TICKS_PER_MONTH); f.sireOfYoung = m.id;
+  const carrier = pouch ? m : f;
+  carrier.pregnant = st.tick + Math.round(sp.gestation * TICKS_PER_MONTH);
+  carrier.sireOfYoung = m.id;
+  if (pouch) {
+    carrier.damOfYoung = f.id;
+    sayAbout(s, m, 'expecting', 'info', `${m.name} is carrying eggs from ${f.name} in his pouch. Watch for tiny seahorses!`);
+    return;
+  }
   sayAbout(s, f, 'expecting', 'info', `${label(f)} ${hatches(f.species) ? 'has eggs on the way' : 'is going to have a baby'}. ${m.name} is the father.`);
 }
-function deliver(s: Sim, f: Animal): void {
-  const st = s.state, sp = SPECIES[f.species], sire = f.sireOfYoung, close = kinship(s, f.id, sire), young: Animal[] = [];
-  f.pregnant = 0; f.sireOfYoung = 0;
+function deliver(s: Sim, carrier: Animal): void {
+  const st = s.state, sp = SPECIES[carrier.species], sire = carrier.sireOfYoung, dam = carrier.damOfYoung ?? carrier.id;
+  const close = kinship(s, dam, sire), young: Animal[] = [];
+  const parent = carrier.damOfYoung ? 'father' : 'mother';
+  carrier.pregnant = 0; carrier.sireOfYoung = 0; delete carrier.damOfYoung;
+  // Nine-banded armadillos usually produce a litter of identical quadruplets.
+  const sharedSex = carrier.species === 'armadillo' ? (chance(st, 0.5) ? 'm' : 'f') : undefined;
   const n = Math.max(1, Math.round(randInt(st, sp.litter[0], sp.litter[1]) * (1 - close)));
   for (let i = 0; i < n; i++) {
     const near = (v: number) => Math.floor(v) + clamp(v - Math.floor(v) + (rand(st) - 0.5) * 0.5, 0.15, 0.85);
-    const a = spawnAnimal(s, f.species, chance(st, 0.5) ? 'm' : 'f', near(f.x), near(f.y), { ageYears: 0, sire, dam: f.id });
-    a.exhibit = f.exhibit; a.escaped = f.escaped; a.z = a.pz = a.tz = f.z; a.composure = f.composure; a.happiness = Math.max(60, f.happiness);
+    const a = spawnAnimal(s, carrier.species, sharedSex ?? (chance(st, 0.5) ? 'm' : 'f'), near(carrier.x), near(carrier.y), { ageYears: 0, sire, dam });
+    a.exhibit = carrier.exhibit; a.escaped = carrier.escaped; a.z = a.pz = a.tz = carrier.z; a.composure = carrier.composure; a.happiness = Math.max(60, carrier.happiness);
     st.counters.births++;
     if (sp.status === 'EN' || sp.status === 'CR' || sp.status === 'EW') st.rareBirths = (st.rareBirths ?? 0) + 1;
     young.push(a);
     s.emit('birth', { animal: a.id });
   }
-  const [one, all] = spoken(f.species), first = young[0], eggs = hatches(f.species), count = String(WORDS[n] ?? n), names = young.slice(0, 3).map(a => a.name);
+  const [one, all] = spoken(carrier.species), first = young[0], eggs = hatches(carrier.species), count = String(WORDS[n] ?? n), names = young.slice(0, 3).map(a => a.name);
   if (n > 3) names.push(n === 4 ? 'another' : 'the rest');
   const text = n === 1
-    ? `A baby ${one} ${eggs ? 'has hatched' : 'was born'}! ${f.name} is the proud mother. Say hello to ${first.name}!`
-    : `${count[0].toUpperCase()}${count.slice(1)} baby ${all} ${eggs ? 'have hatched' : 'were born'}! ${f.name} is the proud mother. Say hello to ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}!`;
-  s.say('good', text, { x: f.x, y: f.y }, { type: 'animal', id: first.id });
-  if (close >= 0.12) sayAbout(s, f, 'inbreeding', 'info', `${f.name}'s babies have parents who are close relatives, so they may not be as healthy. Adopt a new ${spoken(sp.id)[0]} for the next family.`);
+    ? `A baby ${one} ${eggs ? 'has hatched' : 'was born'}! ${carrier.name} is the proud ${parent}. Say hello to ${first.name}!`
+    : `${count[0].toUpperCase()}${count.slice(1)} baby ${all} ${eggs ? 'have hatched' : 'were born'}! ${carrier.name} is the proud ${parent}. Say hello to ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}!`;
+  s.say('good', text, { x: carrier.x, y: carrier.y }, { type: 'animal', id: first.id });
+  if (close >= 0.12) sayAbout(s, carrier, 'inbreeding', 'info', `${carrier.name}'s babies have parents who are close relatives, so they may not be as healthy. Adopt a new ${spoken(sp.id)[0]} for the next family.`);
 }

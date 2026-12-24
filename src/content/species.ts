@@ -1,3 +1,4 @@
+import { SHORES } from './species-shores.ts';
 import { FOREST_BIRD_IDS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // Numbers are compressed but ordered like life: a tortoise outlives an elephant, an okapi startles before a zebra, a zebra before a capybara.
@@ -7,9 +8,9 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // water 'drink' goes with a token share of fresh water, 'swim' with a real pool, salt where salinity says so.
 
 // What a hunter takes if housed with it. Grouped by the size of hunter it needs.
-const SMALL: SpeciesId[] = [...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo'];
-const MEDIUM: SpeciesId[] = ['saiga', 'impala', 'shoebill', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi'];
-const LARGE: SpeciesId[] = ['grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
+const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo'];
+const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi'];
+const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 
 export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   /* ---------------------------------------------------------------- open from the start */
@@ -20,7 +21,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 450, release: 20, popularity: 62, babyAppeal: 1.5, lifespan: 20, maturity: 2, gestation: 5, litter: [1, 1], breed: 0.14,
     size: 0.6, space: 24, spaceEach: 7, groupMin: 3, groupMax: 12, terrain: { savanna: 0.75, redearth: 0.2, fresh: 0.05 }, foliage: 0.12, rocks: 0.3, relief: 1,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 5.1, force: 18, jump: 1.1, climbs: false, danger: 0,
-    prey: [], mixes: ['giraffe', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'buffalo', 'kudu', 'impala'], foodCost: 16, speed: 0.6,
+    prey: [], mixes: ['sable_antelope', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'buffalo', 'kudu', 'impala'], foodCost: 16, speed: 0.6,
   },
   ostrich: {
     id: 'ostrich', name: 'Ostrich', plural: 'Ostriches', latin: 'Struthio camelus', group: 'land', biome: 'savanna', range: 'Savannas and semi-desert across Africa', status: 'LC', diet: 'omnivore',
@@ -47,7 +48,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 180, release: 8, popularity: 60, babyAppeal: 2, lifespan: 10, maturity: 1, gestation: 2, litter: [2, 5], breed: 0.24, research: 'forest_floor',
     size: 0.3, space: 12, spaceEach: 3, groupMin: 4, groupMax: 14, terrain: { lawn: 0.4, mud: 0.25, fresh: 0.35 }, foliage: 0.2, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 1.1, force: 8, jump: 0.5, climbs: false, danger: 0,
-    prey: [], mixes: ['giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis'], foodCost: 8, speed: 0.35,
+    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis'], foodCost: 8, speed: 0.35,
   },
   flamingo: {
     id: 'flamingo', name: 'American flamingo', plural: 'American flamingos', latin: 'Phoenicopterus ruber', group: 'land', biome: 'wetland', range: 'Salt lagoons of the Caribbean, Yucatan and the Galapagos', status: 'LC', diet: 'filter',
@@ -110,7 +111,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 360, release: 12, popularity: 46, babyAppeal: 1.6, lifespan: 18, maturity: 2, gestation: 4, litter: [1, 1], breed: 0.16,
     size: 0.55, space: 24, spaceEach: 6, groupMin: 4, groupMax: 14, terrain: { savanna: 0.8, mud: 0.15, fresh: 0.05 }, foliage: 0.08, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 4.9, force: 26, jump: 1.1, climbs: false, danger: 0,
-    prey: [], mixes: ['zebra', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'gemsbok', 'crowned_crane', 'buffalo', 'impala'], foodCost: 14, speed: 0.6,
+    prey: [], mixes: ['sable_antelope', 'zebra', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'gemsbok', 'crowned_crane', 'buffalo', 'impala'], foodCost: 14, speed: 0.6,
   },
 
   /* ---------------------------------------------------------------- dry country */
@@ -121,7 +122,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 2200, release: 40, popularity: 91, babyAppeal: 2, lifespan: 22, maturity: 3, gestation: 6, litter: [1, 1], breed: 0.1,
     size: 1, space: 36, spaceEach: 10, groupMin: 2, groupMax: 8, terrain: { savanna: 0.75, redearth: 0.25 }, foliage: 0.18, rocks: 0.1, relief: 0,
     shelter: ['great', 'heated'], coldHardy: false, heatHardy: true, water: 'none', flight: 5, force: 32, jump: 1, climbs: false, danger: 1,
-    prey: [], mixes: ['zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala'], foodCost: 42, speed: 0.6,
+    prey: [], mixes: ['sable_antelope', 'zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala'], foodCost: 42, speed: 0.6,
   },
   cheetah: {
     id: 'cheetah', name: 'Cheetah', plural: 'Cheetahs', latin: 'Acinonyx jubatus', group: 'land', biome: 'savanna', range: 'Open country in eastern and southern Africa, with a few left in Iran', status: 'VU', diet: 'carnivore',
@@ -148,7 +149,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 520, release: 8, popularity: 52, babyAppeal: 1.6, lifespan: 26, maturity: 3, gestation: 5.5, litter: [1, 1], breed: 0.1,
     size: 0.78, space: 22, spaceEach: 7, groupMin: 2, groupMax: 8, terrain: { sand: 0.65, redearth: 0.15, scree: 0.2 }, foliage: 0.06, rocks: 0.5, relief: 1,
     shelter: ['open'], coldHardy: true, heatHardy: true, water: 'none', flight: 3.1, force: 28, jump: 0.8, climbs: false, danger: 0,
-    prey: [], mixes: ['peafowl'], foodCost: 18, speed: 0.45,
+    prey: [], mixes: ['dromedary', 'peafowl'], foodCost: 18, speed: 0.45,
   },
   white_rhino: {
     id: 'white_rhino', name: 'White rhinoceros', plural: 'White rhinoceroses', latin: 'Ceratotherium simum', group: 'land', biome: 'savanna', range: 'Grasslands of southern Africa, with small herds moved to eastern Africa', status: 'NT', diet: 'grazer',
@@ -343,7 +344,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 440, release: 16, popularity: 46, babyAppeal: 1.9, lifespan: 16, maturity: 2, gestation: 3.5, litter: [1, 1], breed: 0.15, research: 'cold_country',
     size: 0.36, space: 18, spaceEach: 4, groupMin: 3, groupMax: 12, terrain: { scree: 0.7, lawn: 0.2, snow: 0.1 }, foliage: 0.1, rocks: 2, relief: 4,
     shelter: ['open', 'den'], coldHardy: true, heatHardy: false, water: 'none', flight: 5.2, force: 28, jump: 2.3, climbs: false, danger: 1,
-    prey: [], mixes: ['alpaca', 'markhor', 'yak'], foodCost: 10, speed: 0.5,
+    prey: [], mixes: ['mountain_goat', 'alpaca', 'markhor', 'yak'], foodCost: 10, speed: 0.5,
   },
   emperor_penguin: {
     id: 'emperor_penguin', name: 'Emperor penguin', plural: 'Emperor penguins', latin: 'Aptenodytes forsteri', group: 'land', biome: 'polar', range: 'Antarctica', status: 'NT', diet: 'piscivore',
@@ -381,7 +382,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 950, release: 35, popularity: 62, babyAppeal: 1.6, lifespan: 40, maturity: 5, gestation: 4, litter: [2, 5], breed: 0.05, research: 'reptile_house',
     size: 0.3, space: 12, spaceEach: 5, groupMin: 2, groupMax: 10, terrain: { savanna: 0.45, lawn: 0.25, sand: 0.15, mud: 0.1, fresh: 0.05 }, foliage: 0.14, rocks: 0.5, relief: 0,
     shelter: ['heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 1.3, force: 26, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['lemur', 'flamingo', 'peafowl', 'dodo'], foodCost: 6, speed: 0.2,
+    prey: [], mixes: ['radiated_tortoise', 'lemur', 'flamingo', 'peafowl', 'dodo'], foodCost: 6, speed: 0.2,
   },
 
   /* ---------------------------------------------------------------- giants */
@@ -468,7 +469,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 850, release: 32, popularity: 76, babyAppeal: 1.5, lifespan: 13, maturity: 2.5, gestation: 4, litter: [2, 4], breed: 0.08, research: 'saltwater',
     size: 0.38, space: 26, spaceEach: 6, groupMin: 2, groupMax: 10, terrain: { sand: 0.45, reef: 0.55 }, foliage: 0.16, rocks: 1.2, relief: 1,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 5, force: 16, jump: 0.8, climbs: false, danger: 0,
-    prey: ['octopus'], mixes: ['sea_turtle', 'manta_ray'], foodCost: 20, speed: 0.75,
+    prey: ['moorish_idol', 'seahorse', 'octopus'], mixes: ['sea_turtle', 'manta_ray'], foodCost: 20, speed: 0.75,
   },
   sea_otter: {
     id: 'sea_otter', name: 'Sea otter', plural: 'Sea otters', latin: 'Enhydra lutris', group: 'marine', biome: 'coast', range: 'Kelp coasts of the North Pacific', status: 'EN', diet: 'carnivore',
@@ -495,7 +496,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 3200, release: 55, popularity: 84, babyAppeal: 1.6, lifespan: 26, maturity: 4, gestation: 5, litter: [1, 1], breed: 0.04, research: 'reef_craft',
     size: 0.85, space: 54, spaceEach: 14, groupMin: 1, groupMax: 5, terrain: { sand: 0.65, reef: 0.35 }, foliage: 0.08, rocks: 0.5, relief: 1,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.2, force: 22, jump: 1.5, climbs: false, danger: 0,
-    prey: [], mixes: ['reef_shark', 'sea_turtle', 'hammerhead', 'whale_shark', 'eagle_ray', 'humpback', 'bluefin', 'bluespot', 'leatherback', 'zebra_shark', 'blue_tang'], foodCost: 36, speed: 0.6,
+    prey: [], mixes: ['moorish_idol', 'wrasse', 'reef_shark', 'sea_turtle', 'hammerhead', 'whale_shark', 'eagle_ray', 'humpback', 'bluefin', 'bluespot', 'leatherback', 'zebra_shark', 'blue_tang'], foodCost: 36, speed: 0.6,
   },
   octopus: {
     id: 'octopus', name: 'Giant Pacific octopus', plural: 'Giant Pacific octopuses', latin: 'Enteroctopus dofleini', group: 'marine', biome: 'coast', range: 'Cool coasts of the North Pacific', status: 'LC', diet: 'carnivore',
@@ -540,7 +541,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 2600, release: 90, popularity: 88, babyAppeal: 1.6, lifespan: 21, maturity: 4, gestation: 4.5, litter: [2, 5], breed: 0.05, research: 'open_ocean',
     size: 0.72, space: 52, spaceEach: 10, groupMin: 3, groupMax: 10, terrain: { sand: 0.7, reef: 0.3 }, foliage: 0.08, rocks: 0.5, relief: 1,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 5.7, force: 36, jump: 1.2, climbs: false, danger: 1,
-    prey: ['octopus', 'reef_shark'], mixes: ['manta_ray', 'sea_turtle', 'sunfish'], foodCost: 40, speed: 0.85,
+    prey: ['moorish_idol', 'seahorse', 'octopus', 'reef_shark'], mixes: ['manta_ray', 'sea_turtle', 'sunfish'], foodCost: 40, speed: 0.85,
   },
   orca: {
     id: 'orca', name: 'Orca', plural: 'Orcas', latin: 'Orcinus orca', group: 'marine', biome: 'coast', range: 'Every ocean, most of all cold seas', status: 'DD', diet: 'carnivore',
@@ -549,7 +550,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 7200, release: 60, popularity: 100, babyAppeal: 2.4, lifespan: 34, maturity: 5, gestation: 6, litter: [1, 1], breed: 0.04, research: 'open_ocean',
     size: 1.7, space: 90, spaceEach: 24, groupMin: 2, groupMax: 6, terrain: { sand: 0.9, reef: 0.1 }, foliage: 0.05, rocks: 0.4, relief: 1,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3, force: 72, jump: 4.5, climbs: false, danger: 1,
-    prey: ['dugong', 'leopard_seal', 'vaquita', 'thresher', 'lemon_shark', 'giant_squid', 'dunkleosteus', 'harbor_seal', 'pacific_dolphin', 'bluefin', 'bluespot', 'leatherback', 'zebra_shark', 'ichthyosaurus', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'great_white', 'manta_ray', 'sunfish', 'dolphin', 'beluga', 'walrus', 'octopus'], mixes: [], foodCost: 150, speed: 1.1,
+    prey: ['mahi', 'wobbegong', 'sand_tiger', 'commerson', 'wrasse', 'dugong', 'leopard_seal', 'vaquita', 'thresher', 'lemon_shark', 'giant_squid', 'dunkleosteus', 'harbor_seal', 'pacific_dolphin', 'bluefin', 'bluespot', 'leatherback', 'zebra_shark', 'ichthyosaurus', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'great_white', 'manta_ray', 'sunfish', 'dolphin', 'beluga', 'walrus', 'octopus'], mixes: [], foodCost: 150, speed: 1.1,
   },
   great_white: {
     id: 'great_white', name: 'Great white shark', plural: 'Great white sharks', latin: 'Carcharodon carcharias', group: 'marine', biome: 'coast', range: 'Cool coasts around the world', status: 'VU', diet: 'carnivore',
@@ -558,7 +559,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 5400, release: 80, popularity: 98, babyAppeal: 1.7, lifespan: 26, maturity: 5, gestation: 5, litter: [2, 5], breed: 0.04, research: 'open_ocean',
     size: 1.2, space: 70, spaceEach: 24, groupMin: 1, groupMax: 3, terrain: { sand: 0.85, reef: 0.15 }, foliage: 0.05, rocks: 0.4, relief: 1,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.2, force: 60, jump: 2.5, climbs: false, danger: 2,
-    prey: ['dugong', 'leopard_seal', 'vaquita', 'thresher', 'lemon_shark', 'giant_squid', 'dunkleosteus', 'harbor_seal', 'pacific_dolphin', 'bluefin', 'bluespot', 'leatherback', 'zebra_shark', 'ichthyosaurus', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'manta_ray', 'sunfish', 'dolphin', 'octopus'], mixes: [], foodCost: 90, speed: 0.95,
+    prey: ['mahi', 'wobbegong', 'sand_tiger', 'commerson', 'wrasse', 'dugong', 'leopard_seal', 'vaquita', 'thresher', 'lemon_shark', 'giant_squid', 'dunkleosteus', 'harbor_seal', 'pacific_dolphin', 'bluefin', 'bluespot', 'leatherback', 'zebra_shark', 'ichthyosaurus', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'manta_ray', 'sunfish', 'dolphin', 'octopus'], mixes: [], foodCost: 90, speed: 0.95,
   },
 
   /* ---------------------------------------------------------------- lost worlds */
@@ -798,7 +799,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 5500, release: 105, popularity: 96, babyAppeal: 1.45, lifespan: 38, maturity: 5, gestation: 8, litter: [2, 5], breed: 0.05, research: 'open_ocean',
     size: 2.65, space: 79, spaceEach: 30, groupMin: 1, groupMax: 4, terrain: { sand: 0.38, reef: 0.62 }, foliage: 0.13, rocks: 0.6, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.2, force: 65, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['manta_ray', 'eagle_ray', 'sea_turtle', 'sunfish', 'bluefin', 'zebra_shark'], foodCost: 107, speed: 0.43,
+    prey: [], mixes: ['blue_whale', 'manta_ray', 'eagle_ray', 'sea_turtle', 'sunfish', 'bluefin', 'zebra_shark'], foodCost: 107, speed: 0.43,
   },
   narwhal: {
     id: 'narwhal', name: 'Narwhal', plural: 'Narwhals', latin: 'Monodon monoceros', group: 'marine', biome: 'polar', range: 'Arctic waters off Greenland and Canada', status: 'LC', diet: 'piscivore',
@@ -834,7 +835,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 2700, release: 62, popularity: 82, babyAppeal: 1.45, lifespan: 21, maturity: 2.5, gestation: 2, litter: [2, 5], breed: 0.09, research: 'open_ocean',
     size: 1.14, space: 49, spaceEach: 16, groupMin: 1, groupMax: 4, terrain: { sand: 0.7, reef: 0.3 }, foliage: 0.09, rocks: 0.25, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.8, force: 26, jump: 0, climbs: false, danger: 1,
-    prey: [], mixes: ['sunfish'], foodCost: 51, speed: 1.02,
+    prey: [], mixes: ['mahi', 'sunfish'], foodCost: 51, speed: 1.02,
   },
   eagle_ray: {
     id: 'eagle_ray', name: 'Spotted eagle ray', plural: 'Spotted eagle rays', latin: 'Aetobatus narinari', group: 'marine', biome: 'reef', range: 'Tropical reefs and bays in the Atlantic Ocean', status: 'EN', diet: 'piscivore',
@@ -843,7 +844,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1650, release: 79, popularity: 80, babyAppeal: 1.65, lifespan: 18, maturity: 2.5, gestation: 5, litter: [1, 3], breed: 0.11, research: 'reef_craft',
     size: 1, space: 33, spaceEach: 10, groupMin: 2, groupMax: 9, terrain: { sand: 0.47, reef: 0.53 }, foliage: 0.2, rocks: 0.7, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.1, force: 21, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['sea_turtle', 'manta_ray', 'whale_shark', 'sawfish', 'manatee', 'bluespot', 'zebra_shark'], foodCost: 34, speed: 0.56,
+    prey: [], mixes: ['wrasse', 'sea_turtle', 'manta_ray', 'whale_shark', 'sawfish', 'manatee', 'bluespot', 'zebra_shark'], foodCost: 34, speed: 0.56,
   },
   humpback: {
     id: 'humpback', name: 'Humpback whale', plural: 'Humpback whales', latin: 'Megaptera novaeangliae', group: 'marine', biome: 'coast', range: 'Oceans worldwide, from polar feeding grounds to warm breeding grounds', status: 'LC', diet: 'filter',
@@ -852,7 +853,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 8800, release: 85, popularity: 99, babyAppeal: 1.9, lifespan: 40, maturity: 4, gestation: 7, litter: [1, 1], breed: 0.05, research: 'open_ocean',
     size: 3.35, space: 90, spaceEach: 39, groupMin: 1, groupMax: 5, terrain: { sand: 0.76, reef: 0.24 }, foliage: 0.09, rocks: 0.3, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.5, force: 78, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['dolphin', 'sunfish', 'manta_ray', 'pacific_dolphin'], foodCost: 155, speed: 0.5,
+    prey: [], mixes: ['blue_whale', 'dolphin', 'sunfish', 'manta_ray', 'pacific_dolphin'], foodCost: 155, speed: 0.5,
   },
   ribbon_seal: {
     id: 'ribbon_seal', name: 'Ribbon seal', plural: 'Ribbon seals', latin: 'Histriophoca fasciata', group: 'marine', biome: 'polar', range: 'Bering Sea and Sea of Okhotsk', status: 'LC', diet: 'piscivore',
@@ -979,7 +980,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 950, release: 90, popularity: 66, babyAppeal: 1.85, lifespan: 18, maturity: 2, gestation: 4, litter: [1, 1], breed: 0.12, research: 'grasslands',
     size: 0.55, space: 25, spaceEach: 6, groupMin: 3, groupMax: 12, terrain: { sand: 0.45, savanna: 0.45, redearth: 0.1 }, foliage: 0.075, rocks: 0.35, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'none', flight: 5, force: 29, jump: 1.7, climbs: false, danger: 1,
-    prey: [], mixes: ['gazelle', 'gemsbok', 'ostrich', 'grevy'], foodCost: 19, speed: 0.68,
+    prey: [], mixes: ['dromedary', 'gazelle', 'gemsbok', 'ostrich', 'grevy'], foodCost: 19, speed: 0.68,
   },
   bongo: {
     id: 'bongo', name: 'Bongo', plural: 'Bongos', latin: 'Tragelaphus eurycerus', group: 'land', biome: 'rainforest', range: 'Dense forests of western, central and eastern Africa', status: 'NT', diet: 'browser',
@@ -1079,7 +1080,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 5100, release: 55, popularity: 91, babyAppeal: 1.62, lifespan: 26, maturity: 4, gestation: 7, litter: [2, 4], breed: 0.075, research: 'open_ocean',
     size: 1.24, space: 64, spaceEach: 23, groupMin: 1, groupMax: 2, terrain: { sand: 0.77, reef: 0.23 }, foliage: 0.08, rocks: 0.25, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.25, force: 61, jump: 0, climbs: false, danger: 3,
-    prey: ['sea_turtle', 'leatherback', 'bluefin', 'marlin', 'harbor_seal', 'ribbon_seal', 'sea_otter', 'eagle_ray', 'bluespot', 'sea_lion', 'reef_shark', 'octopus'], mixes: [], foodCost: 86, speed: 0.87,
+    prey: ['mahi', 'wobbegong', 'sand_tiger', 'commerson', 'wrasse', 'sea_turtle', 'leatherback', 'bluefin', 'marlin', 'harbor_seal', 'ribbon_seal', 'sea_otter', 'eagle_ray', 'bluespot', 'sea_lion', 'reef_shark', 'octopus'], mixes: [], foodCost: 86, speed: 0.87,
   },
   zebra_shark: {
     id: 'zebra_shark', name: 'Zebra shark', plural: 'Zebra sharks', latin: 'Stegostoma tigrinum', group: 'marine', biome: 'reef', range: 'Shallow tropical reefs of the Indian and western Pacific Oceans', status: 'EN', diet: 'piscivore',
@@ -1097,7 +1098,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 3700, release: 48, popularity: 92, babyAppeal: 2.2, lifespan: 27, maturity: 3.5, gestation: 5, litter: [1, 1], breed: 0.091, research: 'open_ocean',
     size: 0.58, space: 36, spaceEach: 9, groupMin: 4, groupMax: 14, terrain: { sand: 0.82, reef: 0.18 }, foliage: 0.11, rocks: 0.36, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.7, force: 33, jump: 0, climbs: false, danger: 1,
-    prey: ['octopus'], mixes: ['dolphin', 'humpback'], foodCost: 52, speed: 1.06,
+    prey: ['octopus'], mixes: ['commerson', 'dolphin', 'humpback'], foodCost: 52, speed: 1.06,
   },
   leatherback: {
     id: 'leatherback', name: 'Leatherback sea turtle', plural: 'Leatherback sea turtles', latin: 'Dermochelys coriacea', group: 'marine', biome: 'coast', range: 'Open oceans from tropical beaches to subpolar feeding grounds', status: 'VU', diet: 'carnivore',
@@ -1115,7 +1116,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1170, release: 34, popularity: 68, babyAppeal: 1.47, lifespan: 22, maturity: 2.5, gestation: 2, litter: [2, 5], breed: 0.12, research: 'open_ocean',
     size: 0.74, space: 40, spaceEach: 8, groupMin: 5, groupMax: 16, terrain: { sand: 0.84, reef: 0.16 }, foliage: 0.06, rocks: 0.25, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4, force: 29, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['manta_ray', 'sunfish', 'whale_shark'], foodCost: 32, speed: 1.16,
+    prey: [], mixes: ['mahi', 'manta_ray', 'sunfish', 'whale_shark'], foodCost: 32, speed: 1.16,
   },
   harbor_seal: {
     id: 'harbor_seal', name: 'Harbor seal', plural: 'Harbor seals', latin: 'Phoca vitulina', group: 'marine', biome: 'coast', range: 'Temperate and Arctic shores of the northern oceans', status: 'LC', diet: 'piscivore',
@@ -1124,7 +1125,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1870, release: 33, popularity: 77, babyAppeal: 2.13, lifespan: 23, maturity: 3, gestation: 5, litter: [1, 1], breed: 0.13, research: 'kelp_forest',
     size: 0.43, space: 23, spaceEach: 6, groupMin: 2, groupMax: 10, terrain: { sand: 0.89, reef: 0.11 }, foliage: 0.15, rocks: 0.8, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.2, force: 26, jump: 0, climbs: false, danger: 1,
-    prey: ['octopus'], mixes: ['ribbon_seal', 'sea_otter'], foodCost: 36, speed: 0.68,
+    prey: ['octopus'], mixes: ['commerson', 'ribbon_seal', 'sea_otter'], foodCost: 36, speed: 0.68,
   },
   bluespot: {
     id: 'bluespot', name: 'Bluespotted ribbontail ray', plural: 'Bluespotted ribbontail rays', latin: 'Taeniura lymma', group: 'marine', biome: 'reef', range: 'Reef flats of the tropical Indo-Pacific', status: 'LC', diet: 'carnivore',
@@ -1225,7 +1226,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1250, release: 49, popularity: 72, babyAppeal: 1.8, lifespan: 17, maturity: 2, gestation: 4, litter: [1, 1], breed: 0.14, research: 'cold_country',
     size: 0.57, space: 30, spaceEach: 7, groupMin: 3, groupMax: 14, terrain: { taiga: 0.49, snow: 0.32, prairie: 0.14, fresh: 0.05 }, foliage: 0.16, rocks: 0.65, relief: 1,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: false, water: 'drink', flight: 5.7, force: 25, jump: 1.8, climbs: false, danger: 1,
-    prey: [], mixes: ['moose', 'musk_ox'], foodCost: 20, speed: 0.69,
+    prey: [], mixes: ['snowshoe_hare', 'moose', 'musk_ox'], foodCost: 20, speed: 0.69,
   },
   musk_ox: {
     id: 'musk_ox', name: 'Musk ox', plural: 'Musk oxen', latin: 'Ovibos moschatus', group: 'land', biome: 'polar', range: 'Arctic tundra of Greenland and North America', status: 'LC', diet: 'grazer',
@@ -1252,7 +1253,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1200, release: 51, popularity: 68, babyAppeal: 1.78, lifespan: 15, maturity: 2, gestation: 3, litter: [1, 2], breed: 0.132, research: 'cold_country',
     size: 0.41, space: 24, spaceEach: 6, groupMin: 2, groupMax: 9, terrain: { scree: 0.47, prairie: 0.27, taiga: 0.21, fresh: 0.05 }, foliage: 0.14, rocks: 1.45, relief: 3,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 5.7, force: 19, jump: 3.3, climbs: false, danger: 1,
-    prey: [], mixes: ['ibex', 'yak'], foodCost: 17, speed: 0.65,
+    prey: [], mixes: ['mountain_goat', 'ibex', 'yak'], foodCost: 17, speed: 0.65,
   },
   impala: {
     id: 'impala', name: 'Impala', plural: 'Impalas', latin: 'Aepyceros melampus', group: 'land', biome: 'savanna', range: 'Open woodlands of eastern and southern Africa', status: 'LC', diet: 'grazer',
@@ -1261,7 +1262,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 330, release: 10, popularity: 50, babyAppeal: 1.65, lifespan: 13, maturity: 1.5, gestation: 3, litter: [1, 1], breed: 0.18,
     size: 0.35, space: 23, spaceEach: 5, groupMin: 4, groupMax: 16, terrain: { savanna: 0.7, redearth: 0.18, woodland: 0.07, fresh: 0.05 }, foliage: 0.15, rocks: 0.21, relief: 1,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 6.3, force: 14, jump: 3.2, climbs: false, danger: 0,
-    prey: [], mixes: ['gazelle', 'giraffe', 'kudu', 'ostrich', 'wildebeest', 'zebra'], foodCost: 12, speed: 0.94,
+    prey: [], mixes: ['sable_antelope', 'bat_eared_fox', 'gazelle', 'giraffe', 'kudu', 'ostrich', 'wildebeest', 'zebra'], foodCost: 12, speed: 0.94,
   },
   saiga: {
     id: 'saiga', name: 'Saiga antelope', plural: 'Saiga antelopes', latin: 'Saiga tatarica', group: 'land', biome: 'prairie', range: 'Open steppe of Kazakhstan and neighboring countries', status: 'NT', diet: 'grazer',
@@ -1516,7 +1517,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1830, release: 55, popularity: 72, babyAppeal: 1.77, lifespan: 23, maturity: 4, gestation: 5, litter: [2, 5], breed: 0.079, research: 'saltwater',
     size: 0.76, space: 36, spaceEach: 9, groupMin: 2, groupMax: 8, terrain: { sand: 0.73, reef: 0.27 }, foliage: 0.15, rocks: 0.37, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.3, force: 40, jump: 0, climbs: false, danger: 2,
-    prey: ['clownfish', 'blue_tang', 'octopus', 'nautilus'], mixes: [], foodCost: 47, speed: 0.67,
+    prey: ['moorish_idol', 'seahorse', 'clownfish', 'blue_tang', 'octopus', 'nautilus'], mixes: [], foodCost: 47, speed: 0.67,
   },
   giant_squid: {
     id: 'giant_squid', name: 'Giant squid', plural: 'Giant squid', latin: 'Architeuthis dux', group: 'marine', biome: 'coast', range: 'Deep water in oceans worldwide', status: 'LC', diet: 'carnivore',
@@ -1534,7 +1535,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 850, release: 17, popularity: 68, babyAppeal: 1.6, lifespan: 12, maturity: 1, gestation: 1, litter: [2, 5], breed: 0.147, research: 'reef_craft',
     size: 0.18, space: 14, spaceEach: 3, groupMin: 1, groupMax: 7, terrain: { reef: 0.79, sand: 0.21 }, foliage: 0.31, rocks: 1.06, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 2.8, force: 6, jump: 0, climbs: false, danger: 0,
-    prey: ['clownfish', 'blue_tang'], mixes: [], foodCost: 15, speed: 0.32,
+    prey: ['moorish_idol', 'seahorse', 'clownfish', 'blue_tang'], mixes: [], foodCost: 15, speed: 0.32,
   },
   moon_jelly: {
     id: 'moon_jelly', name: 'Moon jelly', plural: 'Moon jellies', latin: 'Aurelia aurita', group: 'marine', biome: 'coast', range: 'Coastal waters of the North Atlantic', status: 'LC', diet: 'filter',
@@ -1552,7 +1553,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 970, release: 35, popularity: 69, babyAppeal: 1.67, lifespan: 19, maturity: 4.5, gestation: 6, litter: [1, 2], breed: 0.087, research: 'reef_craft',
     size: 0.16, space: 13, spaceEach: 2, groupMin: 2, groupMax: 9, terrain: { reef: 0.61, sand: 0.39 }, foliage: 0.24, rocks: 1.19, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.5, force: 6, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: [], foodCost: 11, speed: 0.27,
+    prey: [], mixes: ['spider_crab'], foodCost: 11, speed: 0.27,
   },
   clownfish: {
     id: 'clownfish', name: 'Common clownfish', plural: 'Common clownfish', latin: 'Amphiprion ocellaris', group: 'marine', biome: 'reef', range: 'Sheltered reefs from Southeast Asia to northern Australia', status: 'LC', diet: 'omnivore',
@@ -1561,7 +1562,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 175, release: 6, popularity: 59, babyAppeal: 1.86, lifespan: 9, maturity: 1, gestation: 1, litter: [2, 4], breed: 0.173, research: 'reef_craft',
     size: 0.15, space: 9, spaceEach: 1, groupMin: 3, groupMax: 16, terrain: { reef: 0.76, sand: 0.24 }, foliage: 0.33, rocks: 0.72, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.2, force: 2, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['blue_tang', 'sea_turtle'], foodCost: 5, speed: 0.49,
+    prey: [], mixes: ['moorish_idol', 'seahorse', 'blue_tang', 'sea_turtle'], foodCost: 5, speed: 0.49,
   },
   blue_tang: {
     id: 'blue_tang', name: 'Blue tang', plural: 'Blue tangs', latin: 'Paracanthurus hepatus', group: 'marine', biome: 'reef', range: 'Coral reefs of the Indo-Pacific', status: 'LC', diet: 'omnivore',
@@ -1570,7 +1571,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 205, release: 8, popularity: 58, babyAppeal: 1.75, lifespan: 12, maturity: 1.5, gestation: 1, litter: [2, 4], breed: 0.158, research: 'reef_craft',
     size: 0.16, space: 12, spaceEach: 2, groupMin: 4, groupMax: 22, terrain: { reef: 0.72, sand: 0.28 }, foliage: 0.32, rocks: 0.87, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.7, force: 3, jump: 0, climbs: false, danger: 0,
-    prey: [], mixes: ['clownfish', 'manta_ray', 'sea_turtle'], foodCost: 7, speed: 0.58,
+    prey: [], mixes: ['moorish_idol', 'clownfish', 'manta_ray', 'sea_turtle'], foodCost: 7, speed: 0.58,
   },
   /* ---------------------------------------------------------------- deep time */
   giganotosaurus: {
@@ -1772,4 +1773,5 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     shelter: ['nest', 'den'], coldHardy: true, heatHardy: false, water: 'drink', flight: 4.7, force: 11, jump: 3.4, climbs: false, danger: 0,
     prey: ['lorikeet', 'kingfisher', 'puffin', 'scarlet_ibis', 'barn_owl', 'prairie_dog'], mixes: [], foodCost: 22, speed: 0.55,
   },
+  ...SHORES,
 };
