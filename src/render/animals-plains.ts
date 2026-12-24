@@ -1,7 +1,7 @@
 // Steppe, tundra and forest. The rare browsers share a base skeleton,
 // with individual face profiles, pelage and horn growth.
 import type { RigSpec } from './animals-motion.ts';
-import { bands, blot, stripe, shade, type Shape, type V3 } from './animals-rig.ts';
+import { bands, blot, DOE, stripe, shade, type Shape, type V3 } from './animals-rig.ts';
 import { hoofLeg } from './animals-limbs.ts';
 
 const dark='#2B2223', milk='#FAEDDA';
@@ -33,7 +33,7 @@ const pygmy_hippo: RigSpec = {
       s.stamp(stripe([[.632,.694],[.714,.732],[.769,.715]],[.001,.013,.002]),'#917071');
       s.stamp(stripe([[.802,.476],[.948,.459],[1.061,.449]],[.001,.016,.009]),'#34242B');
       for(let i=0;i<16;i++) s.stamp(blot(.916+.028*(i%4),.493+.011*Math.floor(i/4)+.006*Math.sin(i*5),.003,5,.12),'#B68E76');
-      s.gaze(.726,.68,.025);
+      s.gaze(.726,.68,.025,undefined,DOE);
     });
     b.part('jaw','head',[.683,.531,0],s => {
       s.limb([[.642,.51,.068,.092],[.788,.468,.049,.097],[.928,.424,.037,.119],[1.038,.422,.031,.098]],bands('#614447',lips,'#A57060'));
@@ -86,7 +86,7 @@ function ox(yak:boolean):RigSpec {
         s.stamp(blot(1.356,.64,.027,8,.07,1.48,.81),'#201B1A');
         s.stamp(stripe([[1.217,.528],[1.309,.494],[1.40,.527]],[0,.017,.01]),'#1D1416');
         s.stamp(blot(1.084,.983,.058,9,.1,1.34,.72),fore);
-        s.gaze(1.084,.979,.032);
+        s.gaze(1.084,.979,.032,undefined,{iris:DOE.iris});
         for(const side of [-1,1]) {
           const horn:V3[]=yak ? [[.896,1.163,.149],[.83,1.24,.349],[.701,1.34,.535],[.682,1.54,.61],[.768,1.707,.593],[.883,1.819,.511]]
             :[[.931,1.241,.047],[.925,1.242,.214],[.934,1.109,.335],[.944,.921,.419],[1.037,.838,.489],[1.172,.891,.52],[1.245,1.026,.476]];
@@ -199,7 +199,7 @@ function steppe(kind:Steppe):RigSpec {
           s.stamp(blot(.82,.89,.011,7,.1,1.27,.76),'#120F0E');
           s.stamp(stripe([[.693,.884],[.764,.866],[.808,.851]],[.002,.008,.005]),dark);
         }
-        s.gaze(.636,1.038,.021);
+        s.gaze(.636,1.038,.021,undefined,{...DOE,tilt:-.35});
         if(beard) for(let j=0;j<10;j++) {
           const x=.657+j*.013;
           for(const z of [-1,1]) s.lock([x,.929,.034*z],[x-.109,.559+.063*Math.sin(j*8),.052*z],.072,[.39,0,z],top,dark);
