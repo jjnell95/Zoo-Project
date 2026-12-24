@@ -52,6 +52,7 @@ test('the Blender cafe fits its lot and retains all twelve functional seats and 
 test('broken, wrongly scaled and mismatched models leave the procedural drawings available', async () => {
   const library = new AssetRegistry();
   await assert.rejects(readModel({...source,scale:2},cafe),/in tiles/);
+  await assert.rejects(readModel({...source,scale:-1},cafe),/positive/);
   await assert.rejects(readModel({...source,id:'entrance'},cafe),/Wrong content/);
   await assert.rejects(readModel(source,cafe.slice(0,25)));
   const {body} = library.building(source.id,buildingModel);

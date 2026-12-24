@@ -30,3 +30,7 @@ Zoo Director embeds a texture array of soils, bark, stone, timber, plaster and r
 | [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel |
 
 The game uses these textures locally. To regenerate the packed WebP with ImageMagick, download the 1K diffuse JPEG for each material, name it after the asset ID and pass the directory to `node tools/surfaces.mjs`.
+
+## Original artwork
+
+The giraffe mesh, weight painting, reticulated coat texture and Rainforest Cafe were made for Zoo Director. The Blender Python sources in `tools/blender` generate the geometry, markings, lettering and material assignments. The cafe uses the local wood, reed, stone and plaster surfaces credited above. The game drives the animal skeleton with its own motion system. No third-party animal meshes, building kits, motion clips or proprietary game art are part of these models.

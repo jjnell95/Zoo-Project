@@ -71,26 +71,35 @@ function building(source: BuildingSource, root: THREE.Object3D): Authored {
 /** Accept GLB 2.0 and self-contained JSON glTF. The network is never a
  * fallback for missing art, including for a misconfigured Blender export. */
 export async function readModel(source: ModelSource, data: ArrayBuffer): Promise<Authored> {
+  valid(Number.isFinite(source.scale) && source.scale>0, 'Scale must be positive');
   const manager = new THREE.LoadingManager();
+  // GLTFLoader can recover from an unreadable image with an unpainted
+  // material. Preserve the animal's markings with the procedural fallback.
+  let failed = false;
+  manager.onError = () => { failed = true; };
   manager.setURLModifier(url => {
     valid(/^(blob:|data:)/.test(url), 'External dependencies are unsupported');
     return url;
   });
-  const {scene} = await new GLTFLoader(manager).parseAsync(data,'');
+  const {scene,parser} = await new GLTFLoader(manager).parseAsync(data,'');
+  valid(!failed, 'A buffer or texture failed to decode');
+  const coat = parser.json.materials?.some((m: {pbrMetallicRoughness?: {baseColorTexture?: unknown}}) =>
+    m.pbrMetallicRoughness?.baseColorTexture);
   scene.updateMatrixWorld(true);
   const root = scene.children[0];
   valid(root?.userData.zooId === source.id && root.userData.zooKind === source.kind, 'Wrong content identity');
-  return source.kind === 'building' ? building(source,scene) : animal(source,scene);
+  return source.kind === 'building' ? building(source,scene) : animal(source,scene,!!coat);
 }
 
 /** Use glTF weights in their original order. Convert bone rest axes to the
  * local axes of the rig, whose animated joints are translations at rest. */
-function animal(source: AnimalSource, root: THREE.Object3D): Authored {
+function animal(source: AnimalSource, root: THREE.Object3D, coat: boolean): Authored {
   const meshes: THREE.SkinnedMesh[] = [];
   root.traverse(o => { if (o instanceof THREE.SkinnedMesh) meshes.push(o); });
   valid(meshes.length === 1,'Use one continuous skinned primitive per animal');
   const { skeleton, geometry, material: paint, bindMatrix } = meshes[0];
   valid(paint instanceof THREE.MeshStandardMaterial && !paint.transparent,'Expected opaque coat material');
+  valid(!coat || paint.map, 'Missing coat texture');
   valid(!paint.map || geometry.attributes.uv,'A painted coat requires UVs');
   valid(source.enter > source.leave && source.leave>0,'Invalid detail distances');
   const {position,normal,skinIndex,skinWeight} = geometry.attributes;
