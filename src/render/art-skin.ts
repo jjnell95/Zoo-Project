@@ -41,7 +41,9 @@ export class ArtSkin {
     }
     mesh.name = 'Portrait skin';
     mesh.bind(skeleton,new THREE.Matrix4());
-    mesh.frustumCulled = false; // Culled with the existing actor before posing it.
+    // The herd's broad check includes animals just outside the view, since
+    // they may still cast shadows. Cull each camera pass with the live pose.
+    mesh.boundingSphere = new THREE.Sphere();
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.raycast = () => {}; // AnimalRenderer picks the posed parts below.
     this.parts = bones.map(() => new THREE.Box3());
@@ -69,6 +71,9 @@ export class ArtSkin {
       this.parts[i].copy(extent).applyMatrix4(matrix);
       this.bounds.union(this.parts[i]);
     }
+    // Each skinned position is a convex combination of these joint extents.
+    // A single sphere contains them, without reskinning thousands of points.
+    this.bounds.getBoundingSphere(this.mesh.boundingSphere!);
   }
 
   /** Bake just the still pose for the portrait studio and placement preview.

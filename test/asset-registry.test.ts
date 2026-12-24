@@ -120,6 +120,11 @@ test('the same giraffe stays posed, picked, grounded and selectable across detai
     a.act = act;
     for (let i=0; i<20; i++) step(216);
     assert.equal(actors()[0],actor);
+    assert.ok(actor.frustumCulled && actor.boundingSphere);
+    const point = new THREE.Vector3();
+    for (let i=0;i<actor.geometry.attributes.position.count;i++) {
+      assert.ok(actor.boundingSphere.containsPoint(actor.getVertexPosition(i,point)),act+' vertex '+i);
+    }
     actor.computeBoundingBox();
     const b=actor.boundingBox!, floor=groundY(sim.state.world,a.x,a.y);
     assert.ok(b.min.y-floor>-.18 && b.min.y-floor<.1 && b.max.y-floor<3.5,act+' sole '+(b.min.y-floor));
