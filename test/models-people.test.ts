@@ -63,3 +63,21 @@ test('people keep their feet where they put them, and when the clock runs too fa
     if (v <= 2.5) assert.ok(planted > 40 && slip / planted < (v / 120) * (v < 2 ? 0.33 : 0.22), `${size} at ${v}: slides ${((slip / planted / v) * 12000).toFixed(0)}% over ${planted}`); else assert.ok(low > 0.004, `${size} at ${v}: lowest ${low.toFixed(3)}`); assert.ok(low > -0.012, `${size} at ${v}: ${low.toFixed(3)} under ground`);
   }
 });
+
+test('the purchased umbrella opens in rain and closes in a fair spell at either drawing distance', async () => {
+  const { PART_IDS } = await import('../src/render/people-parts.ts');
+  const { weather, SPELL } = await import('../src/sim/weather.ts');
+  const scene = new THREE.Scene(), r = new PeopleRenderer(scene), s = world({ seed: 256 });
+  s.state.guests.push(party(2, 4, 4, ['adult'], { visit: { umbrella: true, sunhat: true } }));
+  const count = (n: 'umbrella' | 'brim') => inner(r).crowd.bins[PART_IDS.indexOf(n)].count;
+  for (const level of [0, 2]) {
+    const eye = { level, far: level > 0, close: level === 0, sees: () => true } as unknown as Culler;
+    for (const wet of [true, false]) {
+      for (s.state.tick = 0; s.state.tick < SPELL * 70 && (weather(s.state) === 'rain') !== wet; s.state.tick += SPELL);
+      r.sync(s, 1, 2, eye);
+      assert.equal(count('umbrella'), wet ? 1 : 0);
+      if (level === 0) assert.equal(count('brim'), 1);
+    }
+  }
+  r.dispose();
+});

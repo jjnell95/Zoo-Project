@@ -105,7 +105,7 @@ function hunt(s: Sim, g: GuestGroup, v: Visit, y: Trespass, hunters: Animal[]): 
     a.plan = null; a.stimulation = Math.min(100, a.stimulation + 12); a.composure = Math.min(100, a.composure + 12);
     settle(s, a, 'enrich', 40, 70, g.x, g.y);
     y.laps = 0; g.path = [];
-    if (!y.hat) { y.hat = true; feel(g, -20); g.carry = 'none'; remark(s, g, v, 'hat', { species: a.species, exhibit: y.exhibit }, 20, true); }
+    if (!y.hat) { y.hat = true; delete v.sunhat; feel(g, -20); g.carry = 'none'; remark(s, g, v, 'hat', { species: a.species, exhibit: y.exhibit }, 20, true); }
   }
 }
 /** Out again, and what they make of it. */

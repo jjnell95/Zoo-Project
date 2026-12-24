@@ -24,6 +24,8 @@ import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
 import { FrameDemand, Pace, sharpness, type Step } from './view-pace.ts';
 import { Studio } from './view-portrait.ts';
+import { weather } from '../sim/weather.ts';
+import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
 import { carve, wanted } from './view-lite.ts';
@@ -35,6 +37,7 @@ export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
+  private sky: WeatherView;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
   dense = 1; cutaway = false; private shadows = true; private stood = '';
@@ -42,6 +45,7 @@ export class Stage {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
+    this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
@@ -99,6 +103,7 @@ export class Stage {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
     const at = follow && this.where(follow, alpha); rig.follow(at ? { x: at.x, up: at.y + 0.2, y: at.z } : null); rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1); this.water.tint(sim); this.plants.turn(sim); this.barriers.weather(sim, dt);
@@ -110,7 +115,7 @@ export class Stage {
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
   }
   dispose(): void {
-    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 

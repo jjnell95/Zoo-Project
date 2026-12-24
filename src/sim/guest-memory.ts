@@ -12,6 +12,8 @@ export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
 
 export interface Visit {
+  sunhat?: boolean;             // purchased for the outing
+  umbrella?: boolean;
   feeding?: number;             // scheduled start of the talk being attended
   stamps?: { mark: Stamp; source: SpeciesId | BuildingId }[];  // first encounter of each kind, in order
   at: number;                    // path tile they are on, or last were

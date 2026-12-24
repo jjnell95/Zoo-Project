@@ -58,7 +58,7 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
       ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
       goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
       loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
-    }, spare: { comments, visit: v => alike(VISIT)(v) && shape({ at: TILE, feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
+    }, spare: { comments, visit: v => alike(VISIT)(v) && shape({ at: TILE, sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
   },
   staff: {
     most: 2000, need: {

@@ -7,9 +7,10 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
+import { weather } from '../sim/weather.ts';
 import { modelMaterial } from './kit.ts';
 import { BODY, PARTS, type PartId } from './people-parts.ts';
-import { JOINT, TOOL, CAMERA, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
+import { JOINT, TOOL, CAMERA, umbrellaFor, balloonFor, foodFor, souvenirFor, handbagFor, strollerFor, guestOutfit, staffOutfit, type Outfit, type Piece, type Weather } from './people-looks.ts';
 import { DECK_Y } from './models-venues.ts';
 import { hub } from './models-midway.ts';
 import { INDOORS, SEATS, type Spot } from './models-seats.ts';
@@ -81,12 +82,22 @@ export class PeopleRenderer {
     this.parties.set(g.id, p); return p;
   }
   /** What the party has picked up since. */
-  private load(g: GuestGroup, p: Party): void {
-    if (p.carry === g.carry) return; p.carry = g.carry;
+  private load(g: GuestGroup, p: Party, sim: Sim): void {
+    const open = g.visit?.umbrella && g.state !== 'rest' && g.state !== 'use' && weather(sim.state) === 'rain';
+    const key = g.carry + (open ? '+rain' : '') + (g.visit?.sunhat ? '+hat' : '');
+    if (p.carry === key) return;
+    const hatChange = p.carry.endsWith('+hat') !== !!g.visit?.sunhat;
+    p.carry = key;
+    const adult = Math.max(0, g.members.findIndex((m, i) => m.kind !== 'child' && i !== p.mount));
     const kid = g.members.findIndex(m => m.kind === 'child'), first = kid >= 0 ? kid : 0;
     p.bodies.forEach((b, i) => {
       b.extra = [];
-      if (g.carry === 'balloon' && i === first) b.extra.push(balloonFor(g.id));
+      if (i === adult && hatChange) {
+        b.outfit = guestOutfit(g.members[i], g.id, p.weather, !!g.visit?.sunhat);
+        b.cut = tailor(b.outfit);
+      }
+      if (open && i === adult && i !== p.mount) b.extra.push(umbrellaFor(g.id));
+      else if (g.carry === 'balloon' && i === first) b.extra.push(balloonFor(g.id));
       else if (g.carry === 'food' && (i !== p.mount)) b.extra.push(foodFor(g.members[i].look | 0));
       else if (g.carry === 'souvenir' && i === (p.mount === 0 ? Math.min(1, p.size - 1) : 0)) b.extra.push(souvenirFor(g.id));
       if (p.pram && i === p.mount) { b.extra = [strollerFor(p.bodies[p.rider].outfit, g.id)]; return; }
@@ -114,7 +125,7 @@ export class PeopleRenderer {
     if (this.cull && !this.cull.sees(x, groundY(w, x, y), y, this.cull.figureMargin)) {      // out of the picture: give up the seat and start afresh on the way back in
       if (p.place) { this.leave(p); p.place = ''; p.seen = -1; p.still = afoot ? 0 : 1; for (const b of p.bodies) b.fresh = true; } return;
     }
-    this.load(g, p);
+    this.load(g, p, sim);
     // The trail lets the ones behind go round corners instead of across them.
     const k0 = ((p.seen % TRAIL) + TRAIL) % TRAIL, gone = p.seen < 0 ? 9 : Math.sqrt((x - p.trail[k0 * 2]) ** 2 + (y - p.trail[k0 * 2 + 1]) ** 2);
     if (gone > 1.6) { p.heading = g.heading; p.seen = TRAIL - 1; for (let i = 0; i < TRAIL; i++) { const b = (TRAIL - 1 - i) * STEP; p.trail[i * 2] = x - Math.cos(g.heading) * b; p.trail[i * 2 + 1] = y - Math.sin(g.heading) * b; } if (gone < 9) for (const b of p.bodies) b.fresh = true; }
@@ -215,7 +226,8 @@ export class PeopleRenderer {
   /** Arms adjust to whatever is in the hand. */
   private hold(b: Body, time: number, extra: readonly Piece[] = b.extra): void {
     for (const e of extra) {
-      if (e.part === 'balloon') { reach(P.R, 1, 0.85, 0.1, 0, false); P.tipR = b.amp * 0.5 + Math.sin(time * 1.3 + b.key) * 0.09; }
+      if (e.part === 'umbrella') { reach(P.R, 1, 1.04, 0.05, 0, false); P.tipR = 0.14; }
+      else if (e.part === 'balloon') { reach(P.R, 1, 0.85, 0.1, 0, false); P.tipR = b.amp * 0.5 + Math.sin(time * 1.3 + b.key) * 0.09; }
       else if (e.part === 'food' || e.part === 'cup') { const bite = hash2(b.key, Math.floor(time / 2.4), 33) < 0.35 ? smooth(clamp(Math.sin((time / 2.4 % 1) * Math.PI) * 1.6, 0, 1)) : 0; reach(P.R, 1, 0.45 + bite * 0.95, 0, 0.25 + bite * 0.35, true); }
       else if (e.part === 'plush') reach(P.R, 1, 0.62, -0.02, 0.35, true);
       else if (e.joint === JOINT.ground) continue;
@@ -258,7 +270,7 @@ export class PeopleRenderer {
   /** The whole person in one piece. A balloon is worth drawing at any distance. */
   private figure(b: Body, y: number, seat: number, raise: number): void {
     this.figures!.add(b.x, y, b.z, b.heading, seat ? 0 : Math.sin(b.phase) * b.amp, seat, raise, b.outfit.size, b.cut);
-    if (b.extra.some(e => e.part === 'balloon' || e.part === 'stroller')) { rest(); P.R.swing = 0.85; P.R.out = 0.1; this.crowd!.add(b.outfit, b.x, y, b.z, b.heading, b.extra, null, false); }
+    if (b.extra.some(e => e.part === 'balloon' || e.part === 'stroller' || e.part === 'umbrella')) { rest(); P.R.swing = 0.85; P.R.out = 0.1; this.crowd!.add(b.outfit, b.x, y, b.z, b.heading, b.extra, null, false); }
   }
   /** What a jointed person throws on the ground, read back from the pose. */
   private shadow(b: Body, y: number): void { this.figures!.add(b.x, y - P.drop * b.outfit.size, b.z, b.heading, (P.legR - P.legL) / 2, Math.min(P.legL, P.legR) > 0.9 ? 1.4 : 0, P.R.swing > 1.2 ? P.R.swing * 0.5 : 0, b.outfit.size, b.cut); }

@@ -34,7 +34,7 @@ const shorts = (p: Piece[], cloth: string, skin: string, sock: string, shoe: str
 const bare = (p: Piece[], skin: string, sock: string, shoe: string) => { for (const s of SIDES) p.push(piece('thigh', `thigh${s}`, skin), piece('shin', `shin${s}`, skin, sock, shoe)); };
 const arms = (p: Piece[], sleeve: string, fore: string, hand: string) => { for (const s of SIDES) p.push(piece('arm', `arm${s}`, sleeve, hand, fore)); };
 
-export function guestOutfit(m: GuestMember, group: number, weather: Weather): Outfit {
+export function guestOutfit(m: GuestMember, group: number, weather: Weather, safari = false): Outfit {
   const L = Number.isInteger(m.look) ? m.look : Math.floor(m.look * 1e9), h = (salt: number) => hash2(L, salt, 5), child = m.kind === 'child', old = m.kind === 'senior', p: Piece[] = [];
   // Families resemble each other; their taste in clothes is their own.
   const base = Math.floor(hash2(group, 1, 9) * SKIN.length), skin = SKIN[Math.max(0, Math.min(SKIN.length - 1, base + Math.floor(h(1) * 3) - 1))], hair = old ? pickOf(GREY, L, 2) : HAIR[base > 3 ? Math.floor(h(2) * 2) : Math.floor((hash2(group, 2, 9) * 4 + h(2) * 2.99))], she = h(3) < 0.5;
@@ -52,7 +52,8 @@ export function guestOutfit(m: GuestMember, group: number, weather: Weather): Ou
   p.push(piece('head', 'head', skin));
   const curly = base > 3 && h(27) < 0.4, style: PartId = curly ? 'curls' : she && !(old && h(14) < 0.6) ? (h(15) < 0.42 ? 'ponytail' : 'hairLong') : 'hairShort'; p.push(piece(style, 'hair', hair, accent));
   const hat = h(16);
-  if (weather === 'cold') { if (hat < 0.55 || child) p.push(piece('beanie', 'head', accent, '#FFFFFF', pickOf(BRIGHT, L, 17))); }
+  if (safari) p.push(piece('brim', 'head', '#FACB64', '#226449'));
+  else if (weather === 'cold') { if (hat < 0.55 || child) p.push(piece('beanie', 'head', accent, '#FFFFFF', pickOf(BRIGHT, L, 17))); }
   else if (hat < (child ? 0.42 : old ? 0.3 : weather === 'warm' ? 0.36 : 0.22)) p.push(piece('cap', 'head', pickOf(BRIGHT, L, 17), pickOf(BRIGHT, L, 18))); else if (she && !child && weather === 'warm' && hat < 0.46) p.push(piece('brim', 'head', pickOf(['#FFFFFF', '#F9B8CF', '#BFE3FF', '#FFE27A'], L, 17), accent));
   if (weather === 'warm' && !child && h(28) < 0.34) p.push(piece('shades', 'head', '#26262C', pickOf(['#26262C', '#E8403A', '#FFFFFF'], L, 29)));
   if (h(30) < (child ? 0.3 : old ? 0.12 : 0.3)) p.push(piece('backpack', 'back', pickOf(BRIGHT, L, 31) === '#FFFFFF' ? '#2F7FD6' : pickOf(BRIGHT, L, 31), '#3A3F48'));
@@ -71,6 +72,7 @@ export function staffOutfit(role: StaffRole, seed: number, weather: Weather): Ou
 }
 
 const BALLOON = ['#E8403A', '#FFD23B', '#2F7FD6', '#3FBF5A', '#F56FA6', '#F0862B', '#A66BD4'], ICE = ['#FF9FC0', '#FFF3D2', '#A6E3B8', '#7A4A30', '#FFD26A', '#F7F7F4'];
+export const umbrellaFor = (id: number) => piece('umbrella', 'handR', pickOf(['#E43647', '#385EBF', '#199A95', '#DE54A1', '#FF8412'], id, 91), '#FFF4CB');
 export const balloonFor = (id: number) => piece('balloon', 'handR', pickOf(BALLOON, id, 60));
 export const foodFor = (look: number) => (hash2(look, 65, 77) < 0.6 ? piece('food', 'handR', pickOf(ICE, look, 61), pickOf(ICE, look, 62), '#D9994E') : piece('cup', 'handR', pickOf(['#E8403A', '#2F7FD6', '#F0862B'], look, 61), '#FFFFFF', pickOf(['#E8403A', '#FFFFFF', '#FFD23B'], look, 62)));
 const PLUSH: [string, string, string][] = [['#B5763C', '#F0CF9A', '#8E5A2C'], ['#FAFAF7', '#FFFFFF', '#2A2A2E'], ['#F2932E', '#FFF0D8', '#3A2A20'], ['#9FB0C2', '#DCE4EC', '#8798AC'], ['#F7C948', '#FFF1C4', '#B5722B']];

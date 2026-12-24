@@ -326,3 +326,15 @@ button.soil-row .ic { color: #764521; }
 .box-width { display: flex; flex: 1 0 100%; align-items: center; gap: .4rem; padding-inline: .25rem; font-size: .9rem; }
 .box-width input { flex: 1; min-width: 0; }
 .box-width b { min-width: 4rem; text-align: end; }
+
+.playing .bar .cell-date .sky .ic { width: 100%; height: 100%; display: block; color: #ffd159; }
+.playing .bar .cell-date .sky :is(.sky-rain,.sky-cloudy,.sky-snow) { color: #b4e6ff; }
+.playing .bar .cell-date .sky .sky-hot { color: #ff9662; }
+.outlook { padding: .45rem; }
+.sky-row { display: grid; grid-template-columns: 1.65rem 1fr auto; gap: .52rem; align-items: center;
+  padding: .33rem .46rem; border-bottom: 1px solid #b79d6a; }
+.sky-row:first-child { background: var(--pine,#1d5042); color: #fff9df; border-radius: .2rem; }
+.sky-row i { color: #8d4e16; display: flex; justify-content: center; }
+.sky-row:first-child i { color: #ffcf62; }
+.sky-row i .ic { width: 1.3rem; height: 1.3rem; }
+.outlook p { margin: .55rem .3rem .2rem; }

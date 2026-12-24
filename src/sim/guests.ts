@@ -4,6 +4,7 @@ import { TICKS_PER_DAY } from '../core/types.ts';
 import { BUILDINGS, PATH_IDS, PATHS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, dist, footprint, idx, inside, tx, ty } from '../core/grid.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
+import { weather, type Weather } from './weather.ts';
 import { isAdult } from './animals.ts';
 import { arrivalRate, fairPrice, lookOf, season } from './economy.ts';
 import { sightings } from './exposure.ts';
@@ -49,19 +50,20 @@ interface Draw { appeal: number; species: SpeciesId[] }
 /** Tallies of who is where, rebuilt each tick, and lookups that only change when something is built. */
 interface Day {
   tick: number; draws: Map<number, Draw> | null; bound: Map<number, number>; inbound: Set<GuestGroup>; spot: Map<number, number>; loose: Animal[];
-  summer: boolean; winter: boolean; detours: number; out: Set<GuestGroup>;
+  summer: boolean; winter: boolean; weather: Weather; detours: number; out: Set<GuestGroup>;
   rev: number; walks: number[];
 }
 const days = new WeakMap<Sim, Day>();
 function today(s: Sim): Day {
   let d = days.get(s);
-  if (!d) days.set(s, d = { tick: -1, draws: null, bound: new Map(), inbound: new Set(), spot: new Map(), loose: [], summer: false, winter: false, detours: 0, out: new Set(), rev: -1, walks: [] });
+  if (!d) days.set(s, d = { tick: -1, draws: null, bound: new Map(), inbound: new Set(), spot: new Map(), loose: [], summer: false, winter: false, weather: 'clear', detours: 0, out: new Set(), rev: -1, walks: [] });
   if (d.tick === s.state.tick) return d;
   d.tick = s.state.tick; d.draws = null; d.detours = 0; d.out.clear();
   d.bound.clear(); d.inbound.clear(); d.spot.clear(); d.loose.length = 0;
   for (const a of s.state.animals) if (!a.exhibit && a.escaped && a.sedated <= d.tick && SPECIES[a.species].danger >= 1) d.loose.push(a);
   for (const g of s.state.guests) tally(d, g, 1);
   const now = season(s);
+  d.weather = weather(s.state);
   d.summer = now === 'summer'; d.winter = now === 'winter';
   return d;
 }
@@ -328,6 +330,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (g.money < 0.15 * g.members.length && Math.min(g.hunger, g.thirst) < 32) { farewell(s, g, v, 'bye_broke'); return; }
 
   const over = late();
+  if (!over && weatherStop(s, g, v)) return;
   if (over && unmet) { feel(g, -15); farewell(s, g, v, 'bye_bad'); return; }       // that is what they will tell the neighbors
   // One last treat on the way out, not a crawl round every counter in the place.
   if ((over ? now < v.plan : g.visited.length > 1) && chance(st, over ? 0.6 : 0.3) && treat(s, g, v)) return;
@@ -375,15 +378,35 @@ function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need): void {
   else if (near.b.price > g.money || near.b.price > (near.def.price ?? 0) * 1.15) remark(s, g, v, 'pricey', { building: near.b.def, price: near.b.price }, heavy);
   else remark(s, g, v, 'line', { building: near.b.def }, heavy);
 }
+/** A family can stop at a nearby cart on the way to another exhibit.
+ * Keep the detour short and only make it while the weather calls for it. */
+function weatherStop(s: Sim, g: GuestGroup, v: Visit) {
+  const d = today(s);
+  const match = d.weather === 'rain' && !v.umbrella ? 'umbrella_cart'
+    : d.weather === 'hot' && !v.sunhat ? 'safari_hats' : undefined;
+  if (!match || hash2(g.id, 86) > (d.weather === 'rain' ? 0.81 : 0.59)) return false;
+  let nearest: Service | undefined, distance = 9;
+  for (const c of services(s).outfitters) {
+    if (match !== c.b.def || c.door < 0 || !c.b.open || g.money < c.b.price || shuns(s, v, c.b.id)) continue;
+    if (c.waiting.length + c.serving.length + (d.bound.get(c.b.id) ?? 0) >= (c.def.capacity ?? 1) + 1) continue;
+    const walk = pathDistance(s, v.at, c.door);
+    if (walk < distance) { nearest = c; distance = walk; }
+  }
+  return !!nearest && visitService(s, g, v, nearest);
+}
+
 /** Consider the walk by path, not straight-line distance through an exhibit.
  * Inbound parties already reserve a place, and nobody queues with a hot meal. */
 function tableForLunch(s: Sim, g: GuestGroup, v: Visit): boolean {
   const d = today(s), steps = field(s, v.at);
-  let best: Service | undefined, distance = Math.min(11, Math.ceil((v.snack - s.state.tick) * WALK * pace(g)));
+  const limit = Math.min(11, Math.ceil((v.snack - s.state.tick) * WALK * pace(g)));
+  let best: Service | undefined, distance = limit;
   for (const c of services(s).list) {
     if (c.def.dining !== 'table' || c.door < 0 || !c.b.open || shuns(s, v, c.b.id)) continue;
-    if (steps[c.door] >= distance || c.serving.length + (d.bound.get(c.b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
-    distance = steps[c.door];
+    const shade = c.b.def === 'picnic_pavilion' && (d.weather === 'rain' || d.weather === 'hot' || d.weather === 'snow');
+    const effort = steps[c.door] - (shade ? 4 : 0);
+    if (steps[c.door] >= limit || effort >= distance || c.serving.length + (d.bound.get(c.b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
+    distance = effort;
     best = c;
   }
   return !!best && visitService(s, g, v, best);
@@ -405,6 +428,10 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     const base = c.def.price ?? 0, price = c.b.price;
     if (price > 0 && price > g.money) continue;
     let score = Math.min(gives, 100 - g[need]) * (0.6 + urgency) + 45 - far * 1.5 - Math.max(0, ahead - cap + 1) * 7 - (base > 0 ? Math.max(0, price / base - 1) * 24 : 0);
+    if (d.weather === 'rain' || d.weather === 'snow') {
+      if (c.def.dining === 'restaurant' || c.b.def === 'picnic_pavilion') score += 14;
+    }
+    if (d.weather === 'hot' && (c.b.def === 'smoothie' || c.b.def === 'lemonade')) score += 9;
     if (c.b.def === 'fish_chips' && g.seen.some(id => SPECIES[id].group === 'marine')) score += 15;
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
     if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
@@ -425,7 +452,7 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     const cap = def.capacity ?? 1, ahead = c.serving.length + c.waiting.length + (d.bound.get(b.id) ?? 0);
     if (ahead >= cap + lineLimit(c)) continue;
     let want = 0;
-    if (b.def === 'encounter') continue; // parties allow time to get to the talk below
+    if (b.def === 'encounter' || b.def === 'umbrella_cart' || b.def === 'safari_hats') continue; // handled separately
     if (b.def === 'swan_lake') want = d.winter ? 12 : (g.members.length === 2 ? 81 : 48);
     else if (b.def === 'bee_flight') want = n ? 76 : 23;
     else if (b.def === 'nursery') want = s.state.animals.some(a => a.born >= 0 && !isAdult(s, a)) ? 75 : n ? 47 : 31;
@@ -449,6 +476,10 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def === 'amphitheater') want = s.state.staff.some(p => p.role === 'educator') ? 52 : 6;
     else if (def.role === 'teach') want = 40;
     else if (b.def === 'ice_cream_cart') want = d.summer ? 44 : d.winter ? 0 : 24;
+    if (d.weather === 'rain' || d.weather === 'snow') {
+      if (def.role === 'house') want += 16;
+      if (def.role === 'ride' && b.def !== 'bat_cave') want *= 0.55;
+    }
     if (want <= 0 || b.price > g.money) continue;
     // A party collecting stamps will walk a little farther for a new experience.
     const mark = attractionStamp(def);
@@ -722,6 +753,10 @@ function buyers(s: Sim, g: GuestGroup, c: Service): number {
   if (b.price <= 0) return g.members.length;
   // Up to the usual price almost everybody buys. At double, hardly anybody does.
   const ratio = base > 0 ? b.price / base : 1 + b.price * 4, will = clamp(1.95 - ratio * 0.95 + (g.mood - 60) / 250, 0, 1);
+  if (b.def === 'umbrella_cart' || b.def === 'safari_hats') {
+    const sky = today(s).weather, buying = b.def === 'umbrella_cart' ? sky === 'rain' && !g.visit?.umbrella : sky === 'hot' && !g.visit?.sunhat;
+    return buying && b.price <= g.money && chance(s.state, will) ? 1 : 0;
+  }
   let n = 0;
   for (const m of g.members) {
     const child = m.kind === 'child';
@@ -834,6 +869,8 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     else {
       shun(s, v, b.id, FOR_GOOD);
       if (b.def === 'encounter' || b.def === 'sponsor') { /* linked feedback above */ }
+      else if (b.def === 'umbrella_cart') { v.umbrella = true; remark(s, g, v, 'raincoat', about, 0, true); }
+      else if (b.def === 'safari_hats') { v.sunhat = true; remark(s, g, v, 'sunhat', about, 0, true); }
       else if (b.def === 'balloon_cart') { g.carry = 'balloon'; if (chance(st, 0.6)) remark(s, g, v, 'balloon', about); }
       else if (def.role === 'shop') { if (g.carry !== 'balloon') g.carry = 'souvenir'; if (chance(st, 0.6)) remark(s, g, v, 'souvenir', about); }
       else if (def.role === 'show') { if (chance(st, 0.8)) remark(s, g, v, 'show', about); }
@@ -916,7 +953,10 @@ function drain(g: GuestGroup, d: Day): void {
   let load = 1;
   for (const m of g.members) if (m.kind === 'senior') load = 1.25; else if (m.kind === 'child') load = Math.max(load, 1.12);
   g.hunger = Math.max(0, g.hunger - 0.06);
-  g.thirst = Math.max(0, g.thirst - 0.073 * hot);
+  const outside = walking || g.state === 'view';
+  const heat = d.weather === 'hot' && outside ? g.visit?.sunhat ? 0.92 : 1.14 : 1;
+  if (outside && d.weather === 'rain' && !g.visit?.umbrella) load *= 1.12;
+  g.thirst = Math.max(0, g.thirst - 0.073 * hot * heat);
   g.bladder = Math.max(0, g.bladder - 0.05);
   g.energy = Math.max(0, g.energy - (walking ? 0.105 : g.state === 'rest' ? 0 : 0.05) * load);
   if (g.hunger < 14) feel(g, -0.05);
