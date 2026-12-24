@@ -2,7 +2,9 @@
 from pathlib import Path
 import json
 import runpy
+import subprocess
 import sys
+import tempfile
 
 import bpy
 
@@ -38,7 +40,13 @@ def export(ids=(), folder=None, save_blend=False):
             if 'FINISHED' not in result:
                 raise RuntimeError("GLB export failed")
             if save_blend:
-                bpy.data.libraries.write(str(dest / (key + ".blend")), {scene}, compress=True)
+                with tempfile.TemporaryDirectory() as tmp:
+                    library = Path(tmp) / "drawing.blend"
+                    bpy.data.libraries.write(str(library), {scene})
+                    subprocess.run([bpy.app.binary_path, '--background', '--factory-startup',
+                                    '-t', '2', '--python-exit-code', '1', '--python',
+                                    str(STUDIO / "editable.py"), '--', str(library),
+                                    str(dest / (key + ".blend"))], check=True)
             print(key, path.stat().st_size, "bytes")
         finally:
             sys.path.pop(0)
