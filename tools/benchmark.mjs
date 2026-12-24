@@ -1,11 +1,13 @@
 // Optional reproducible software WebGL run. Measures the actual single-file
 // game, including UI, simulation and browser compositing, without a server.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const html = readFileSync(process.argv[2] ?? 'dist/zoo-director.html');
+const report = { bytes: html.length, samples: [] };
+const close = Boolean(process.env.BENCH_NEAR);
 const url = 'http://127.0.0.1/benchmark';
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
@@ -27,8 +29,10 @@ try {
       return route.abort();
     });
     const click = (name) => page.getByText(name, { exact: true }).filter({ visible: true }).first().click();
+    const loading = Date.now();
     await page.goto(url);
     await page.waitForSelector('html[data-ready]');
+    const readyMs = Date.now() - loading;
     if (park === 'Atlas Gardens') await click('Load game');
     const start = Date.now();
     await click(park);
@@ -41,7 +45,7 @@ try {
       const draw = gl.render,
         frame = view.frame,
         chip = gl.getContext();
-      const stats = (window.results = { times: [], triangles: [] });
+      const stats = (window.results = { times: [], triangles: [], calls: [] });
       let last = performance.now(),
         camera,
         cached = 0;
@@ -79,6 +83,7 @@ try {
         }
         stats.times.push(now - last);
         last = now;
+        stats.calls.push(gl.info.render.calls);
         stats.triangles.push(gl.info.render.triangles);
         if (stats.times.length === 38) {
           view.frame = frame;
@@ -89,9 +94,25 @@ try {
     });
     await page.waitForFunction(() => window.results.times.length >= 38);
     const stats = await page.evaluate(() => window.results);
-    const median = (a) => Math.round(a.slice(8).sort((x, y) => x - y)[15]);
-    console.log(park, {
-      openMs,
+    // Sample after timing the run. Collecting otherwise changes frame pacing.
+    // heap and array backing stores are separate CDP counters, not GPU bytes.
+    const cdp = await page.context().newCDPSession(page);
+    const memory = async () => {
+      await cdp.send('HeapProfiler.collectGarbage');
+      const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage');
+      const gpu = await page.evaluate(() => {
+        const { gl } = window.menagerie.view;
+        return { ...gl.info.memory, programs: gl.info.programs.length, width: gl.domElement.width, height: gl.domElement.height };
+      });
+      return { heapBytes: usedSize, backingBytes: backingStorageSize, ...gpu };
+    };
+    const median = (a) => {
+      const sorted = a.slice(8).sort((x, y) => x - y);
+      return Math.round(sorted[Math.floor(sorted.length / 2)]);
+    };
+    const record = sample => { console.log(sample.park, sample); report.samples.push(sample); };
+    record({
+      park, readyMs, openMs, ...await memory(), medianCalls: median(stats.calls),
       medianFrameMs: median(stats.times),
       medianTriangles: median(stats.triangles),
       fast: stats.fast,
@@ -102,8 +123,43 @@ try {
     assert.equal(stats.glError, 0, 'The software renderer did not complete both passes');
     assert.ok(stats.fast < stats.full * 0.7, 'Static surfaces should cut the work in a steady frame');
     assert.ok(stats.rgbError < 4, 'Compare cached and direct drawing at the same instant');
+    if (close && park === 'Creative zoo') {
+      // Same fixed simulation and high quality as the visual review. Include
+      // the cost of the first focus and 16 settled frames at each subject.
+      for (const spot of [['Savanna',39,61,7], ['Cafe',45.5,79.5,7.7]]) {
+        const near = await page.evaluate(async ([, x, y, span]) => {
+          const { view, setSpeed } = window.menagerie;
+          setSpeed(0);
+          view.hold(0);
+          const frame = view.frame;
+          view.frame = () => {};
+          const times = [], triangles = [], calls = [];
+          const gl = view.gl.getContext();
+          let last = performance.now();
+          view.focus(x,y,span);
+          for (let i = 0; i < 24; i++) {
+            await new Promise(requestAnimationFrame);
+            frame.call(view, 1 / 30, 1, false);
+            gl.finish();
+            const now = performance.now();
+            times.push(now - last); last = now;
+            triangles.push(view.info.render.triangles);
+            calls.push(view.info.render.calls);
+          }
+          view.frame = frame;
+          return { times, triangles, calls, error: gl.getError() };
+        }, spot);
+        assert.equal(near.error, 0);
+        record({ park: spot[0], firstFocusMs: Math.round(near.times[0]), ...await memory(),
+          medianFrameMs: median(near.times), medianTriangles: median(near.triangles), medianCalls: median(near.calls) });
+      }
+    }
+    assert.deepEqual(errors, []);
     await page.close();
   }
+  if (process.env.BENCH_JSON) writeFileSync(process.env.BENCH_JSON, JSON.stringify({
+    ...report, browser: browser.version(),
+  }, null, 2) + '\n');
 } finally {
   await browser.close();
 }

@@ -50,7 +50,7 @@ try {
   p.on('console', m => { if (m.type() === 'error') console.error(m.text()); });
   await p.addScriptTag({ content: bundle.outputFiles[0].text });
   const kinds = await p.evaluate(() => window.kinds), n = 8, px = 144;
-  const dir = 'src/ui/art';
+  const dir = process.env.CATALOGUE_DIR || 'src/ui/art';
   mkdirSync(dir, { recursive: true });
   const imports = [], entries = [];
   const selected = process.argv.slice(2);
