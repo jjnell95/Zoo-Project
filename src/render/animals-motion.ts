@@ -63,6 +63,7 @@ export interface Plan {
   wade: boolean;                             // long legs: walks through ponds instead of swimming them
   rear: number;                              // body angle when sitting or feeding upright
   upright: number;                           // body angle when a four-footed walker runs on its hind legs, 0 = it never does
+  chest?: V3;                                // knuckle target on the chest for alternating beats
   hand: V3 | null;                           // where the right hand goes to feed, in standing coordinates
   look: number;                              // how far the head turns after visitors, radians
   heave: number;                             // side-to-side roll at the walk
@@ -389,7 +390,14 @@ function posture(r: Rig, c: Cue): Pose {
         g.df = -0.03 * k; g.stamp = 0.4 * k; }
       else if (L.voice === 'stamp') { g.stamp = .91 * k; g.head = -.21 * k; g.jaw = .52 * k; g.ears = .71 * k; }
       else if (L.voice === 'howl') { sit(g, r, c); bend(g, r, 0.55 * k); g.head = mix(-0.3, 0.75, k) + shake; g.jaw = 0.42 * k; g.ears = 0.7 * k; }
-      else if (L.voice === 'drum') { g.rear = L.rear * 0.4 + 0.75; g.dh = 0.12; bend(g, r, -0.3); g.head = -0.35 + 0.1 * k; g.reach = 0.6 + 0.4 * Math.sin(t * 17); g.jaw = 0.2 * k; }
+      else if (L.voice === 'drum') {
+        g.rear = L.rear * .4 + .75;
+        g.dh = .12;
+        bend(g, r, -.3);
+        g.head = L.chest ? -.49 + .04*k : -.35 + .1*k;
+        g.reach = L.chest ? 1 : .6 + .4*Math.sin(t*17);
+        g.jaw = .2*k;
+      }
       else { bend(g, r, mix(-0.1, r.legs.length > 2 ? 0.3 : 0.12, k)); g.head = mix(0, 0.12, k) + shake; g.jaw = 0.95 * k; g.fx = 0.05 * k; g.df = -0.02 * k; g.ears = 0.6 * k; g.tail = 0.25 * k; g.wing = 0.35 * k; }
       break;
     }
@@ -671,7 +679,16 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   }
   if (front && p.paw > 0) { const beat = 0.08 * Math.sin(c.t * 6 + l.side); dx = mix(dx, (a + b) * (0.34 + beat), p.paw); dy = mix(dy, -(a + b) * (0.5 - beat), p.paw); }
   if (front && p.lift > 0 && l.side > 0 === c.seed > 0.5) { dx = mix(dx, (a + b) * (0.62 + 0.05 * Math.sin(c.t * 5.2)), p.lift); dy = mix(dy, -(a + b) * 0.16, p.lift); dz = mix(dz, -l.side * l.hip[2] * 0.5, p.lift); }
-  if (front && p.reach > 0 && L.hand) { const H = L.hand; dx = mix(dx, H[0] - l.hip[0], p.reach); dy = mix(dy, H[1] - l.hip[1], p.reach); dz = mix(dz, H[2] * l.side - l.hip[2], p.reach); }
+  if (front && p.reach > 0 && L.hand) {
+    const drum = c.act === 'roar' && L.chest;
+    const H = drum || L.hand;
+    // Cupped hands rebound alternately while the torso is upright. A
+    // shorter contact than recoil gives a distinct tap on the chest.
+    const rebound = drum ? 1 - Math.pow(.5 + .5*l.side*Math.sin(c.t*21+c.seed*7),2) : 0;
+    dx = mix(dx, H[0] + rebound*.135 - l.hip[0], p.reach);
+    dy = mix(dy, H[1] - rebound*.157 - l.hip[1], p.reach);
+    dz = mix(dz, (H[2] + rebound*.078)*l.side - l.hip[2], p.reach);
+  }
   /* two-bone solution */
   const abd = Math.atan2(dz, Math.max(-dy, 0.35 * (a + b))) - l.out;
   if (dy < 0) dy = -Math.sqrt(dy * dy + dz * dz) * Math.cos(l.out);

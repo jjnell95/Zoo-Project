@@ -10,24 +10,108 @@ const facing = (s: Shape, x: number, y: number, z: number, r: number, white = '#
 const INK = '#231F24';
 
 /* ---- western gorilla: high shoulders, long arms, weight on the knuckles ---- */
-const JET = '#2E2A2F', JET_D = '#211E23', SILVER = '#9A9A9C', FACE = '#3F383B';
+const JET = '#38353A', JET_D = '#211F25', SILVER = '#938F8A', FACE = '#4C484C';
 const gorilla: RigSpec = {
   size: 0.4, len: 1.6, young: 0.3, female: 0.76,
-  plan: { voice: 'drum', walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.62, 0.86, 0.06], sit: 'upright', rear: 0.42, sleep: ['side'], headDown: -0.45, stoop: [0.35, 0.4], walkNeck: 0, runNeck: 0.05, neckMax: 1.5, tail: 'still', heave: 0.05, stride: 0.95, shy: 0.4, look: 1.1 },
+  plan: { voice: 'drum', walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.62, 0.86, 0.06], chest: [.377,.685,.125], sit: 'upright', rear: 0.42, sleep: ['side'], headDown: -0.45, stoop: [0.35, 0.4], walkNeck: 0, runNeck: 0.05, neckMax: 1.5, tail: 'still', heave: 0.05, stride: 0.95, shy: 0.4, look: 1.1 },
   build(b) {
-    const silver = b.v.male && !b.v.young;
-    b.part('torso', null, [-0.2, 0.8, 0], s => s.hull([[-0.56, 0.66, 0.46, 0.1], [-0.48, 0.8, 0.36, 0.21], [-0.26, 0.98, 0.36, 0.265], [0, 1.18, 0.46, 0.32], [0.2, 1.33, 0.6, 0.34], [0.36, 1.3, 0.72, 0.27], [0.46, 1.14, 0.84, 0.13]], (a, i) => (silver && i > 0 && i < 4 && a < 80 ? SILVER : a > 115 ? JET_D : JET)), { tag: silver ? 'silver' : '' });
-    b.part('neck', 'torso', [0.3, 1.14, 0], s => s.limb([[0.24, 1.12, 0.18, 0.18], [0.44, 1.26, 0.17, 0.155]], JET));
-    b.part('head', 'neck', [0.42, 1.26, 0], s => {
-      const c = silver ? 0.07 : 0;     // crest
-      s.hull([[0.32, 1.42 + c, 1.16, 0.12], [0.43, 1.5 + c, 1.1, 0.155], [0.54, 1.44, 1.06, 0.15]], a => (silver && a < 40 ? '#5B3A2E' : JET), { seg: 8 });
-      s.hull([[0.53, 1.375, 1.06, 0.13], [0.6, 1.36, 1.03, 0.115], [0.66, 1.26, 1.02, 0.1], [0.7, 1.19, 1.05, 0.075]], FACE, { seg: 8 });
-      for (const z of [1, -1]) s.limb([[0.565, 1.375, 0.026, 0.04], [0.588, 1.366, 0.028, 0.045], [0.575, 1.345, 0.012, 0.02]], '#2A2326', { seg: 5, z: [0.015 * z, 0.055 * z, 0.105 * z] }).limb([[0.65, 1.235, 0.026, 0.026], [0.684, 1.205, 0.02, 0.022]], '#2A2326', { seg: 6, z: 0.026 * z }).limb([[0.45, 1.35, 0.03, 0.012], [0.455, 1.3, 0.02, 0.01]], FACE, { seg: 5, z: 0.165 * z });      // brow, nostrils, small ears
-      facing(s, 0.619, 1.312, 0.05, 0.018, '#C98A48');
-    }, { tag: silver ? 'silver' : '' });
-    pawLeg(b, 'front', { x: 0.26, y: 1.06, k: 0.6, z: 0.29, top: 0.17, wide: 0.12, arm: 0.105, bone: 0.082, paw: 0.082, toe: 1.1, foot: 0.08, up: JET, low: bands(JET, JET_D, JET_D), mark: s => { for (const [x, y, z] of [[0.2, 0.92, 0.38], [0.3, 0.86, 0.38], [0.2, 0.76, 0.375], [0.28, 0.72, 0.375]] as V3[]) s.lock([x, y, z], [x - 0.05, y - 0.2, z + 0.005], 0.1, [0, 0, 1], JET, '#3B363C'); } });
-    pawLeg(b, 'hind', { x: -0.36, y: 0.6, k: 0.33, z: 0.17, top: 0.19, wide: 0.12, arm: 0.1, bone: 0.078, paw: 0.075, toe: 1.9, flat: true, back: -0.07, up: JET, low: bands(JET, JET_D, JET_D) });
-    b.muzzle = [0.7, 1.09];
+    const silver = b.v.male && !b.v.young, tag = silver ? 'silver' : '';
+    const fur = shade('#575154', JET, JET_D, 41, 119);
+    // The silver mantle spreads out across the haunches, tapering away
+    // below the shoulders. Leave a warmer brown sheen in the crown.
+    b.part('torso', null, [-.2,.8,0], s => {
+      s.hull([[-.56,.66,.46,.1],[-.48,.8,.36,.21],[-.26,.98,.36,.265],[0,1.18,.46,.32],
+        [.2,1.33,.6,.35],[.36,1.3,.72,.285],[.46,1.14,.84,.13]], (a,i) => {
+        if (silver && i<4) {
+          const edge = [58,92,75,44][i];
+          if (a < edge) return i===0 || i===3 ? '#746F6F' : SILVER;
+          if (a < edge+22) return '#585458';
+        }
+        return a<56 ? '#514A4B' : a>115 ? JET_D : JET;
+      }, {seg:7,soft:17});
+    }, {tag});
+    b.part('neck', 'torso', [.3,1.14,0], s =>
+      s.limb([[.22,1.12,.207,.212],[.435,1.265,.19,.183]], fur));
+    b.part('head', 'neck', [.42,1.26,0], s => {
+      const crest = silver ? .068 : 0;
+      s.hull([[.295,1.403+crest,1.136,.108],[.41,1.49+crest,1.08,.17],[.496,1.49+crest*.62,1.054,.166],
+        [.568,1.402,1.09,.137]], a => a<41 ? (silver?'#7B5541':'#59463E') : a<67 ? '#473B39' : JET, {seg:9,soft:18});
+      s.hull([[.482,1.403,1.068,.146],[.563,1.386,1.086,.154],[.615,1.347,1.095,.128,.61],
+        [.649,1.288,1.106,.114],[.706,1.19,1.112,.087]], shade('#61585A',FACE,'#333039'), {seg:10});
+      // Recessed, forward-facing eyes. Stamp both on this curved facial
+      // plane before drawing the projecting brow and the bridge of the nose.
+      for (const side of [-1,1]) {
+        const z = .057*side;
+        s.stamp(blot(z,1.31,.028,10,.045,1.37,.81),'#251F22',{from:'front',last:true,eps:.002});
+        s.frontEye(z,1.309,.0164,'#88522D',.0118);
+      }
+      for (const q of [-1,1]) {
+        s.tube([[.591,1.33,-.01*q],[.609,1.337,.019*q],[.592,1.349,.069*q],
+          [.565,1.343,.116*q],[.513,1.324,.151*q]],[.032,.033,.038,.032,.012],'#403A3A',5);
+        s.limb([[.445,1.344,.023,.014],[.456,1.311,.036,.021],[.463,1.276,.021,.012]],FACE,{seg:6,z:.166*q});
+        if (s.fine) {
+          s.stud([.454,1.311,.182*q],[.12,0,q],.018,.004,'#302B31',{sides:6,long:1.3});
+          for (let k=0;k<3;k++)
+            s.lock([.507+.024*k,1.32-.044*k,.145*q],[.434+.043*k,1.177-.056*k,.16*q],.069,
+              [.32,.1,q],k===0?'#4B4444':'#3E3839',JET);
+        }
+      }
+      // A broad, flattened nose with two swept nostrils and a central septum.
+      s.hull([[.606,1.311,1.169,.053],[.668,1.282,1.17,.098],[.708,1.253,1.185,.083],
+        [.717,1.24,1.207,.052]], shade('#524D50','#38353B','#211F25'), {seg:8,square:.74});
+      for (const q of [-1,1]) {
+        s.stamp([[.012*q,1.20],[.017*q,1.226],[.042*q,1.242],[.068*q,1.235],[.065*q,1.213],[.048*q,1.20]],
+          '#100F14',{from:'front',last:true,eps:.004});
+      }
+      s.hull([[.601,1.164,1.108,.105],[.673,1.159,1.102,.105],[.708,1.144,1.106,.068]],
+        shade('#5D5051','#41393D','#231F25'),{seg:7});
+    }, {tag});
+    b.part('jaw','head',[.544,1.142,0],s => {
+      s.hull([[.495,1.178,1.058,.113],[.608,1.112,1.012,.121],[.676,1.104,1.028,.096],[.704,1.095,1.068,.064]],
+        shade('#1A1319','#504448','#302D34',50,114), {seg:8});
+      if (s.fine) s.hull([[.59,1.12,1.09,.075],[.668,1.109,1.1,.066]],'#673839',{seg:6});
+    });
+    // During a chest beat the elbows fold sharply. Round overlapping ends
+    // at the elbow and knee keep all four joints closed through that turn.
+    b.leg('front', {
+      hip:[.26,1.06,.29], knee:[.196,.6,.29], sole:[.34,0,.29], bend:1, chiral:true,
+      upper:s => {
+        s.limb([[.196,1.246,.126,.109],[.256,1.088,.201,.152],[.229,.859,.163,.136],
+          [.196,.628,.126,.108],[.198,.529,.074,.08]],fur,{seg:7,z:[.125,.246,.29,.29,.29]});
+        for (const [x,y,z] of [[.17,1.07,.36],[.24,1.03,.38],[.325,.994,.357],[.19,.906,.399],[.27,.856,.395],[.22,.792,.397]])
+          s.lock([x,y,z],[x-.045,y-.213,z+.018],.114,[-.16,.14,1], '#454044',JET);
+      },
+      lower:s => {
+        s.limb([[.185,.678,.073,.082],[.199,.581,.129,.111],[.252,.39,.12,.105],
+          [.307,.191,.085,.075],[.337,.102,.075,.083],[.353,.048,.068,.082],[.344,0,.055,.072]],
+          (a,i) => i<3 ? (a<53 ? '#454146' : JET) : i===3 ? JET_D : '#302D33', {seg:7,z:.29,sole:true});
+        if (s.fine) {
+          // Knuckles take the weight, with the thumb curling inwards.
+          for (const k of [-1.5,-.5,.5,1.5]) {
+            const z=.29+.041*k, x=.417-.013*Math.abs(k);
+            s.jointed([[.379,.092,z],[x,.047,z],[x-.009,.026,z],[x-.044,.025,z]],
+              [.024,.025,.022,.017],k<0?'#4A4245':'#423D42',5);
+          }
+          s.jointed([[.334,.113,.243],[.363,.079,.21],[.36,.046,.212]],[.036,.029,.02],FACE,6);
+        }
+      },
+    });
+    b.leg('hind', {
+      hip:[-.36,.6,.17], knee:[-.29,.33,.17], sole:[-.384,0,.17], bend:-1, chiral:true, tag,
+      upper:s => s.limb([[-.375,.741,.107,.092],[-.36,.596,.196,.144],[-.313,.427,.15,.126],
+        [-.291,.327,.113,.103],[-.301,.271,.076,.075]], silver ? (a,i) => i<2 && a>70 ? '#706B69' : JET : fur,
+        {seg:7,z:[.098,.155,.17,.17,.17]}),
+      lower:s => {
+        s.limb([[-.291,.403,.075,.084],[-.298,.316,.106,.094],[-.364,.159,.09,.082],[-.389,.079,.074,.074],
+          [-.362,0,.098,.08,.091]],bands(JET,JET,JET_D,'#353036'),{seg:6,z:.17,sole:true});
+        if (s.fine) for (let k=-2;k<=2;k++) {
+          const z=.17+k*.033;
+          s.jointed([[-.34,.05,z],[-.252-.01*Math.abs(k),.033,z],[-.216-.012*Math.abs(k),.022,z]],
+            [.026,.024,.016],k===-2?'#51484A':'#443D40',4);
+        }
+      },
+    });
+    b.muzzle = [.706,1.105];
   },
 };
 

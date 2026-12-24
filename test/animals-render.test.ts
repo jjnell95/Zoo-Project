@@ -537,3 +537,29 @@ test('Steps disturb the shallows and only surface swimmers leave a wake', () => 
     r.dispose();
   }
 });
+
+test('gorillas blink, move the lower jaw and trade chest beats with both feet grounded', () => {
+  const r=rigOf('gorilla',true,false), head=r.geo[r.head];
+  assert.ok(r.jaw>=0 && head.userData.eyelids?.length>40);
+  assert.equal(eyelids(cue('sleep'),r),16);
+  const strokes:number[]=[];
+  // Sample a call from the same instant on the pose clock as both legs.
+  // Measure both hands in world space. A pose high on the torso in the
+  // rest frame would put the knuckles at face height once the ape stands.
+  for (let i=0;i<16;i++) {
+    const c=cue('roar',{ t:i/40 });
+    settle(r,c);
+    const j=animate(r,c), m=j.m;
+    assert.ok(j.rz[r.jaw]<-.1);
+    const hands=r.legs.filter(l=>l.front).map(l=>{
+      const o=12*l.lower, [x,y,z]=l.sole.map((v,k)=>v-l.knee[k]);
+      const height=m[o+4]*x+m[o+5]*y+m[o+6]*z+m[o+7];
+      const belowJaw=m[12*r.jaw+7]-height;
+      assert.ok(belowJaw>.2 && belowJaw<.38);
+      return m[o]*x+m[o+1]*y+m[o+2]*z+m[o+3];
+    });
+    strokes.push(hands[0]-hands[1]);
+    for (const part of [/hindLowerL/,/hindLowerR/]) assert.ok(Math.abs(lowest(r,part))<.045);
+  }
+  assert.ok(Math.max(...strokes)>.17 && Math.min(...strokes)<-.17);
+});
