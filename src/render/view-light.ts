@@ -1,7 +1,6 @@
 // One lamp plan for the world and for portraits: warm key from the north-west, cool sky, a faint fill from the far side.
 import * as THREE from 'three';
 import type { Rig } from './view-camera.ts';
-import { ELEVATION } from './view-camera.ts';
 
 /** Toward the key light. West and a little north, 44 degrees up: at rest it comes over the viewer's left shoulder. */
 export const KEY = new THREE.Vector3(-0.86, 0.98, -0.5).normalize();
@@ -27,7 +26,7 @@ export class Sun {
   readonly light: THREE.DirectionalLight; private readonly right = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private step = -99; private age = 99; private on = true; private at = { x: 1e9, y: 0 };
   constructor(private scene: THREE.Object3D, private size = 2048) { this.light = keyLight(scene, size, 2.2); this.light.shadow.autoUpdate = false; this.right.set(-KEY.z, 0, KEY.x).normalize(); this.up.crossVectors(KEY, this.right).normalize(); }
   fit(r: Rig, busy = true): void {
-    const l = this.light, hw = r.span / 2, hh = hw / r.aspect / Math.sin(ELEVATION), need = Math.hypot(hw, hh) * 0.93 + 2.2 + DRIFT, step = Math.ceil(Math.log(need) / Math.log(1.18)), half = 1.18 ** step, cam = l.shadow.camera;
+    const l = this.light, hw = r.span / 2, hh = hw / r.aspect / r.toEye.y, need = Math.hypot(hw, hh) * 0.93 + 2.2 + DRIFT, step = Math.ceil(Math.log(need) / Math.log(1.18)), half = 1.18 ** step, cam = l.shadow.camera;
     if (!this.on) { if (l.castShadow && !l.shadow.map) { l.shadow.map = this.plate(); l.shadow.needsUpdate = true; } return; }   // drawn once: shaders that could look at a map must be given one, or nothing they draw appears
     if (++this.age >= (busy && r.span < AFAR ? STALE.busy + (r.span < NEAR ? 0 : 1) : STALE.calm)) l.shadow.needsUpdate = true;
     if (step !== this.step || Math.hypot(r.x - this.at.x, r.y - this.at.y) > DRIFT) {

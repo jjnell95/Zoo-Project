@@ -316,7 +316,8 @@ export class AnimalRenderer {
     const s = drawnLength(a.species)/r.spec.len * build(r.spec, grown, a.sex === 'm');
     const b = r.box, half = (b.max.x + b.min.x) * s * .33;
     const rise = r.plan.swimmer ? 0 : b.max.y*s*(a.act === 'sleep' && r.plan.sleep[0] !== 'stand' ? .31 : .51);
-    return { dx: Math.cos(a.heading)*half, dz: Math.sin(a.heading)*half, rise,
+    const heading = this.actors.get(a.id)?.heading ?? a.heading;
+    return { dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading,
       length: (b.max.x-b.min.x)*s, height: (b.max.y-b.min.y)*s };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null; const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }

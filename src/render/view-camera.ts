@@ -3,28 +3,34 @@ import * as THREE from 'three';
 import { clamp } from '../core/grid.ts';
 
 export const ELEVATION = Math.asin(1 / Math.sqrt(3));      // 35.26 degrees
-const TAN = Math.tan(ELEVATION), COS = Math.cos(ELEVATION), SIN = Math.sin(ELEVATION);
+const PORTRAIT_ELEVATION = Math.PI / 8;
+const PORTRAIT_MIN = .68, PORTRAIT_MAX = 22;
 export const MIN_SPAN = 3.2, MAX_SPAN = 70;
 
 /** Fit an animal, with space at the top and bottom for the photo controls.
  * A narrow phone is constrained by the animal's length, a wide monitor by
  * its height. Height includes the projection of its body along the ground. */
-export const portraitSpan = (length: number, height: number, aspect: number) =>
-  clamp(Math.max(length*1.88, (height*COS + length*SIN*.61)*aspect*1.55), 1.4, 22);
+export const portraitSpan = (length: number, height: number, aspect: number, pitch = ELEVATION) =>
+  clamp(Math.max(length*1.79, (height*Math.cos(pitch) + length*Math.sin(pitch)*.61)*aspect*1.55), 1.04, PORTRAIT_MAX);
+
+type Subject = { x: number; y: number; up: number };
 /** Project the bounds of a foreground object against the animal, including
  * the ends of its body. Keep scenery behind it intact. A narrow transition
  * eases a tree out of the way before it covers the subject. */
 export class PortraitSight {
+  private readonly cos: number;
   constructor(readonly eye: THREE.Vector3, readonly x: number, readonly base: number, readonly z: number,
-    readonly halfWidth: number, readonly height: number) {}
+    readonly halfWidth: number, readonly height: number) {
+    this.cos = Math.hypot(eye.x,eye.z);
+  }
 
   opacity(x: number, y: number, z: number, radius: number, top: number) {
     const dx = x - this.x, dz = z - this.z;
-    const side = Math.abs(dx * this.eye.z - dz * this.eye.x) / COS;
-    const along = (dx * this.eye.x + dz * this.eye.z) / COS;
+    const side = Math.abs(dx * this.eye.z - dz * this.eye.x) / this.cos;
+    const along = (dx * this.eye.x + dz * this.eye.z) / this.cos;
     const edge = side - radius - this.halfWidth;
     const back = -along - radius * .5;
-    const low = this.base + Math.min(.16, this.height * .22) + (along - radius) * TAN - (y + top);
+    const low = this.base + Math.min(.16, this.height * .22) + (along - radius) * this.eye.y / this.cos - (y + top);
     const gap = Math.max(edge, back, low);
     return gap < 0 ? 0 : gap > .24 ? 1 : gap / .24;
   }
@@ -41,11 +47,12 @@ export class Rig {
   readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 420);
   readonly right = new THREE.Vector3(); readonly up = new THREE.Vector3(); readonly toEye = new THREE.Vector3();
   x = 0; y = 0; span = HOME_SPAN; rot = 0; yaw = 0;
+  private pitch = ELEVATION;
   width = 1; height = 1; close = false; still = false;                    // still: no easing, for people who ask for less motion
   private goalSpan = HOME_SPAN; private anchor: { nx: number; ny: number; x: number; y: number } | null = null;
   private spin: { from: number; to: number; t: number } | null = null;
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
-  private chase: { x: number; y: number; up: number } | null = null;
+  private chase: Subject | null = null;
   constructor(private w: number, private h: number, public datum: number) { this.yaw = this.yawOf(0); this.apply(); }
 
   resize(width: number, height: number): void { this.width = Math.max(1, width); this.height = Math.max(1, height); this.apply(); }
@@ -63,22 +70,52 @@ export class Rig {
 
   /** Ground point under a normalised screen position (-1..1), on the datum plane. */
   plane(nx: number, ny: number, span = this.span): { x: number; y: number } {
-    const a = nx * span / 2, b = ny * (span / this.aspect) / 2 / SIN;
+    const a = nx * span / 2, b = ny * (span / this.aspect) / 2 / this.toEye.y;
     return { x: this.x + this.right.x * a - this.fx * b, y: this.y + this.right.z * a - this.fz * b };
   }
-  private get fx() { return this.toEye.x / COS; }
-  private get fz() { return this.toEye.z / COS; }
+  private get fx() { return -this.right.z; }
+  private get fz() { return this.right.x; }
   /** Datum-plane point that shows (x, up, y) in the same place on screen. */
-  drop(x: number, up: number, y: number): { x: number; y: number } { const k = (up - this.datum) / TAN; return { x: x - this.fx * k, y: y - this.fz * k }; }
+  drop(x: number, up: number, y: number): { x: number; y: number } { const k = (up - this.datum) * this.up.y / this.toEye.y; return { x: x - this.fx * k, y: y - this.fz * k }; }
+
+  private centre(at: Subject) {
+    const p = this.drop(at.x,at.up,at.y);
+    this.x = p.x; this.y = p.y;
+  }
+
+  /** Start with a three-quarter view from the nearer side. On resize, fit
+   * the animal to the new aspect ratio without undoing a manual turn. */
+  portrait(at: Subject, length: number, height: number, heading?: number) {
+    if (!this.close) return;
+    if (heading !== undefined) {
+      const side = Math.sin(this.yaw - heading) < 0 ? -1 : 1;
+      this.yaw = heading + side * Math.PI / 3;
+      this.pitch = PORTRAIT_ELEVATION;
+    }
+    this.span = this.goalSpan = portraitSpan(length,height,this.aspect,this.pitch);
+    this.spin = this.glide = this.anchor = null;
+    this.chase = at;
+    this.axes(); this.centre(at); this.apply();
+  }
+
+  /** Drag the scenery around the animal, with a lower limit so the camera
+   * never sees under the ground or beyond the edge of the surrounding park. */
+  orbit(dx: number, dy: number) {
+    if (!this.close || !this.chase) return;
+    this.spin = null;
+    this.yaw += dx * Math.PI * 2 / Math.max(600,this.width);
+    this.pitch = clamp(this.pitch - dy * 1.4 / Math.max(420,this.height), Math.PI / 14, Math.PI / 3);
+    this.axes(); this.centre(this.chase); this.apply();
+  }
 
   /** Slide the picture by pixels: the land follows the hand. */
   pan(dx: number, dy: number): void {
     const k = this.span / this.width; this.glide = null; this.anchor = null; this.chase = null;
-    this.x -= this.right.x * dx * k + this.fx * dy * k / SIN; this.y -= this.right.z * dx * k + this.fz * dy * k / SIN; this.bound(); this.apply();
+    this.x -= this.right.x * dx * k + this.fx * dy * k / this.toEye.y; this.y -= this.right.z * dx * k + this.fz * dy * k / this.toEye.y; this.bound(); this.apply();
   }
   zoomBy(factor: number, nx?: number, ny?: number): void {
     if (!(factor > 0)) return;
-    this.goalSpan = clamp(this.goalSpan / factor, this.close ? .94 : MIN_SPAN, MAX_SPAN);
+    this.goalSpan = clamp(this.goalSpan / factor, this.close ? PORTRAIT_MIN : MIN_SPAN, this.close ? PORTRAIT_MAX : MAX_SPAN);
     if (this.chase || nx === undefined || ny === undefined) this.anchor = null;
     else { const p = this.plane(nx, ny); this.anchor = { nx, ny, x: p.x, y: p.y }; this.glide = null; }
     if (this.still) this.settle();
@@ -91,21 +128,22 @@ export class Rig {
   }
   focus(x: number, up: number, y: number, span?: number): void {
     const p = this.drop(x, up, y); this.chase = null; this.anchor = null;
-    if (span) this.goalSpan = clamp(span, this.close ? .94 : MIN_SPAN, MAX_SPAN);
+    if (span) this.goalSpan = clamp(span, this.close ? PORTRAIT_MIN : MIN_SPAN, this.close ? PORTRAIT_MAX : MAX_SPAN);
     const far = Math.hypot(p.x - this.x, p.y - this.y); this.glide = { x0: this.x, y0: this.y, x1: p.x, y1: p.y, t: 0, len: clamp(0.3 + far * 0.012, 0.3, 0.85) };
     if (this.still) this.settle();
   }
-  follow(at: { x: number; up: number; y: number } | null): void {
+  follow(at: Subject | null): void {
     if (!at) { this.chase = null; return; }
     this.chase = at; this.glide = null; this.anchor = null;
   }
   /** Jump, no easing. */
-  place(x: number, y: number, span: number, rot = this.rot): void { this.x = x; this.y = y; this.span = this.goalSpan = clamp(span, this.close ? .94 : MIN_SPAN, MAX_SPAN); this.rot = rot; this.yaw = this.yawOf(rot); this.spin = this.glide = this.anchor = this.chase = null; this.bound(); this.apply(); }
+  place(x: number, y: number, span: number, rot = this.rot): void { this.x = x; this.y = y; this.span = this.goalSpan = clamp(span, this.close ? PORTRAIT_MIN : MIN_SPAN, this.close ? PORTRAIT_MAX : MAX_SPAN); this.rot = rot; this.yaw = this.yawOf(rot); this.pitch = ELEVATION; this.spin = this.glide = this.anchor = this.chase = null; this.bound(); this.apply(); }
   private settle(): void {
-    if (this.spin) { this.yaw = this.yawOf(this.rot); this.spin = null; }
+    if (this.spin) { this.yaw = this.close ? this.spin.to : this.yawOf(this.rot); this.spin = null; }
     this.span = this.goalSpan; this.axes();
     if (this.anchor) this.hold();
     if (this.glide) { this.x = this.glide.x1; this.y = this.glide.y1; this.glide = null; }
+    if (this.chase) this.centre(this.chase);
     this.anchor = null; this.bound(); this.apply();
   }
   private hold(): void { const a = this.anchor!, p = this.plane(a.nx, a.ny); this.x += a.x - p.x; this.y += a.y - p.y; }
@@ -113,7 +151,7 @@ export class Rig {
   update(dt: number): void {
     if (!this.moving) return;
     const turning = !!this.spin;
-    if (this.spin) { this.spin.t += dt / SPIN; if (this.spin.t >= 1) { this.yaw = this.yawOf(this.rot); this.spin = null; } else this.yaw = this.spin.from + (this.spin.to - this.spin.from) * ease(this.spin.t); this.axes(); }
+    if (this.spin) { this.spin.t += dt / SPIN; if (this.spin.t >= 1) { this.yaw = this.close ? this.spin.to : this.yawOf(this.rot); this.spin = null; } else this.yaw = this.spin.from + (this.spin.to - this.spin.from) * ease(this.spin.t); this.axes(); }
     const gap = Math.log(this.goalSpan / this.span);
     if (Math.abs(gap) < 0.002) { this.span = this.goalSpan; if (this.anchor) this.hold(); this.anchor = null; } else { this.span *= Math.exp(gap * (1 - Math.exp(-dt * 14))); if (this.anchor) this.hold(); }
     if (this.glide) { const g = this.glide; g.t += dt / g.len; const k = easeOut(Math.min(1, g.t)); this.x = g.x0 + (g.x1 - g.x0) * k; this.y = g.y0 + (g.y1 - g.y0) * k; if (g.t >= 1) this.glide = null; }
@@ -129,7 +167,8 @@ export class Rig {
   private bound(): void { if (this.chase) return; this.x = clamp(this.x, 0, this.w); this.y = clamp(this.y, 0, this.h); }
   private axes(): void {
     const c = Math.cos(this.yaw), s = Math.sin(this.yaw);
-    this.toEye.set(c * COS, SIN, s * COS); this.right.set(s, 0, -c); this.up.set(-c * SIN, COS, -s * SIN);
+    const cos = Math.cos(this.pitch), sin = Math.sin(this.pitch);
+    this.toEye.set(c * cos, sin, s * cos); this.right.set(s, 0, -c); this.up.set(-c * sin, cos, -s * sin);
   }
   apply(): void {
     this.axes();

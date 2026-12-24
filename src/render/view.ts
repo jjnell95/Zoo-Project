@@ -7,7 +7,7 @@ import { BARRIER_IDS } from '../content/ids.ts';
 import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
-import { HOME_SPAN, Rig, PortraitSight, portraitSpan } from './view-camera.ts';
+import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
@@ -124,13 +124,12 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);
         const frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
-          const p = rig.drop(spot.x,spot.up,spot.y);
-          rig.place(p.x,p.y,portraitSpan(f.length,f.height,rig.aspect));
+          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading);
           this.framed = frame;
         }
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height);
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
@@ -241,6 +240,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     },
     pan(dx, dy) { demand.wake(); chase = null; stage?.rig.pan(dx, dy); },
     zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
+    orbit(dx,dy) { demand.wake(); stage?.rig.orbit(dx,dy); },
     rotate(d) { demand.wake(); stage?.rig.rotate(d); },
     focus(x, y, zoom) { demand.wake(); chase = null; if (stage) stage.rig.focus(x, groundY(stage.sim.state.world, x, y), y, zoom); },
     follow(ref, closeUp = false) {

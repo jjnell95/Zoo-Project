@@ -40,7 +40,7 @@ Choose from 100 land animals, 40 marine species and 40 prehistoric or recently e
 
 Open the **Park guide** below the minimap or press **Shift + M**. Search for a species, exhibit, individual name or attraction. Select a pin to visit it, or use the camera button to follow an animal. The **Named** tab keeps your picks together.
 
-Select a resident and choose **Close-up** to open the same wildlife camera. Use the left and right arrows to switch animals, **Q** and **E** to turn and the wheel or a pinch to zoom. The pencil lets you name an animal while you watch it. Pause with **Space** and press **P** to make a postcard. **Back to zoo** or **Escape** returns to your previous view.
+Select a resident and choose **Close-up** to open the same wildlife camera. Use the left and right arrows to switch animals. Drag to turn and tilt the camera, use **Q** and **E** for quarter turns and zoom with the wheel or a pinch. Press **R** to frame the animal again. The pencil lets you name an animal while you watch it. Pause with **Space** and press **P** to make a postcard. **Back to zoo** or **Escape** returns to your previous view.
 
 ## Give guests a day out
 

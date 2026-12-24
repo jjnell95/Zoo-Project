@@ -7,6 +7,7 @@ import { creativeZoo } from '../src/content/creative.ts';
 import { field } from './fixture-people.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { hash2 } from '../src/core/rng.ts';
+import { Stage } from '../src/render/view.ts';
 import { Herd } from '../src/render/view-herd.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
@@ -100,6 +101,59 @@ test('A close-up follows a tall animal right to the boundary and through each tu
     r.close=false; r.follow(null); r.place(4,8,r.span);
     assert.equal(r.span,MIN_SPAN);
   }
+});
+
+test('continuous orbit centres the face from either side and keeps a manual angle through turns and resizing', () => {
+  const at = {x:.1,y:31.9,up:2.1};
+  for (const still of [false,true]) for (let n=0; n<8; n++) {
+    const rig = new Rig(32,32,.5), point = new THREE.Vector3(at.x,at.up,at.y);
+    const centred = () => {
+      const p = point.clone().project(rig.camera);
+      assert.ok(Math.hypot(p.x,p.y)<1e-6);
+    };
+    rig.resize(1280,720); rig.place(8,9,21,2); rig.still = still;
+    const eye = rig.toEye.clone(), heading = Math.PI*n/4;
+    rig.orbit(168,-72); // The building camera is fixed.
+    assert.deepEqual(rig.toEye,eye);
+    rig.close = true;
+    rig.portrait(at,1.9,2.1,heading);
+    centred();
+    const f = rig.toEye.x*Math.cos(heading) + rig.toEye.z*Math.sin(heading);
+    assert.ok(f>.4 && f<.6);
+    for (const dy of [38,1800,-1800,100]) {
+      rig.orbit(165,dy); centred();
+      assert.ok(rig.toEye.y>.2 && rig.toEye.y<.9);
+    }
+    const custom = rig.toEye.clone();
+    rig.resize(390,844); rig.portrait(at,1.9,2.1); centred();
+    assert.ok(custom.distanceTo(rig.toEye)<1e-7);
+    for (let i=0;i<4;i++) {
+      rig.rotate(1); centred();
+      for (let j=0;j<12;j++) { rig.update(.04); centred(); }
+    }
+    assert.ok(custom.distanceTo(rig.toEye)<1e-7);
+    rig.close = false; rig.place(8,9,21,2);
+    assert.deepEqual(rig.toEye,eye);
+  }
+});
+
+test('leaving the wildlife camera restores the map after zooming and changing animals', () => {
+  const sim = field();
+  const birds = [spawnAnimal(sim,'macaw','m',14,36),spawnAnimal(sim,'macaw','f',17,30)];
+  const stage = new Stage(sim,true), r = stage.rig;
+  r.resize(1280,800); r.place(9,18,24,2);
+  const initial = r.camera.matrixWorld.clone();
+  for (const a of birds) {
+    stage.closeUp(true);
+    stage.frame(.1,1,null,{type:'animal',id:a.id});
+    assert.ok(r.span < 3);
+    r.zoomBy(1.25); r.rotate(1); r.orbit(340,110);
+  }
+  stage.closeUp(false);
+  stage.frame(.1,1,null,null);
+  assert.deepEqual([r.x,r.y,r.span,r.rot],[9,18,24,2]);
+  assert.ok(initial.equals(r.camera.matrixWorld));
+  stage.dispose();
 });
 
 test('The first giraffes start clear of the rocks in the plains', () => {

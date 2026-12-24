@@ -3,7 +3,7 @@ import type { Animal, Ref } from '../core/types.ts';
 import { SPECIES } from '../content/species.ts';
 import { h } from './dom.ts';
 import { icon } from './icons.ts';
-import { btn, iconBtn } from './parts.ts';
+import { btn, iconBtn, refPoint } from './parts.ts';
 import { actWord } from './text.ts';
 
 /** An unobstructed, live portrait. Zoom and turns are local to this visit.
@@ -27,7 +27,8 @@ export class Wildlife {
   constructor(private app: App, private restore: () => void) {
     const view = app.game.view;
     const panel = this.panel = h('section', { class:'wildlife', hidden:true, role:'region', 'aria-label':'Wildlife camera', tabindex:'-1' },
-      h('div',{class:'wild-title'}, icon('camera'), 'Wildlife camera',this.locality),
+      h('div',{class:'wild-title'}, icon('camera'), 'Wildlife camera',this.locality,
+        h('span',{class:'wild-drag'},icon('move'),'Drag to turn and tilt')),
       this.done,
       h('div',{class:'wild-bottom'},
         h('div',{class:'wild-label'}, this.prev,
@@ -37,6 +38,7 @@ export class Wildlife {
           iconBtn('turnRight','Turn right (E)',() => view.rotate(1)),
           iconBtn('minus','Zoom out',() => view.zoomBy(.8)),
           iconBtn('plus','Zoom in',() => view.zoomBy(1.25)),
+          iconBtn('crosshair','Frame animal (R)',() => this.reframe()),
           iconBtn('pencil','Name animal',() => this.rename()),
           btn('Postcard',() => app.postcard(this.id ?? undefined),{kind:'main',icon:'camera',title:'Take a postcard (P)'})
         )
@@ -54,6 +56,7 @@ export class Wildlife {
     };
     panel.addEventListener('pointerdown', e => {
       if (e.target !== panel || e.button !== 0) return;
+      panel.focus({preventScroll:true});
       panel.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId,[e.clientX,e.clientY]);
       this.pinch = distance(); this.moved = this.pointers.size > 1;
@@ -62,9 +65,11 @@ export class Wildlife {
       const p = this.pointers.get(e.pointerId);
       if (!p) return;
       if (this.pointers.size === 1) {
-        if (!this.moved && Math.abs(e.clientX-p[0])>64) {
-          view.rotate(e.clientX>p[0] ? -1 : 1); this.moved = true;
-        }
+        const dx = e.clientX - p[0], dy = e.clientY - p[1];
+        if (!this.moved && dx*dx + dy*dy < 25) return;
+        this.pointers.set(e.pointerId,[e.clientX,e.clientY]);
+        this.moved = true;
+        view.orbit(dx,dy);
       } else {
         this.pointers.set(e.pointerId,[e.clientX,e.clientY]);
         const span = distance();
@@ -112,6 +117,7 @@ export class Wildlife {
     this.visit(group[(i+dir+group.length)%group.length].id);
   }
   private toggle() { this.app.game.togglePause(); this.update(); }
+  private reframe() { if (this.id !== null) this.visit(this.id); }
   private rename() { if (this.id != null) this.app.nameAnimals([this.id]); }
   update() {
     if (this.id == null) return;
@@ -132,21 +138,22 @@ export class Wildlife {
   }
   leave(reset = false) {
     if (this.id == null) return;
-    const {app} = this, id = this.id, view = app.game.view;
+    const {app} = this, view = app.game.view;
     this.id = null; this.panel.hidden = true;
     this.pointers.clear(); app.root.classList.remove('shooting');
     view.follow(null);
     if (reset) return;
     this.restore();
+    // Selecting a search result jumps to the animal. Taking a picture
+    // should leave the previous panels and view where the player left them.
     const selected = app.selected();
-    const oldId = selected?.type === 'animal' ? selected.id : null;
-    const live = oldId !== null && app.sim().d.byId.animal(oldId);
-    if (live) {
-      view.select(selected);
-      if (this.old?.id === oldId) app.follow(this.old);
-      app.root.querySelector<HTMLButtonElement>('.visit-animal')?.focus({preventScroll:true});
-    } else if (app.sim().d.byId.animal(id)) app.show({type:'animal',id});
-    else app.select(null);
+    if (selected && refPoint(app.sim(),selected)) view.select(selected);
+    else if (selected) app.select(null);
+    if (this.old && refPoint(app.sim(),this.old)) app.follow(this.old);
+    this.old = null;
+    const target = app.root.querySelector<HTMLButtonElement>('.visit-animal') ??
+      app.root.querySelector<HTMLButtonElement>('.rd-guide');
+    target?.focus({preventScroll:true});
   }
   key(e: KeyboardEvent) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Enter') return;
@@ -155,6 +162,7 @@ export class Wildlife {
     if (e.repeat) return;
     switch(e.code) {
       case 'Escape': this.leave(); break;
+      case 'KeyR': this.reframe(); break;
       case 'KeyP': this.app.postcard(this.id ?? undefined); break;
       case 'Space': this.toggle(); break;
       case 'KeyQ': view.rotate(-1); break;
