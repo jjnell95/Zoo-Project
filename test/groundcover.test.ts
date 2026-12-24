@@ -71,7 +71,7 @@ test('Blade roots follow the dry side of a moat and shoreline', () => {
       if (t.mat[4 * i + 3] & 7) continue;
       const x = t.pos[3 * i],
         z = t.pos[3 * i + 2];
-      assert.ok(ditchDepth(d, x, z) < 0.045 && waterness(r, x, z) < 0.36);
+      assert.ok(ditchDepth(d, x, z, .18) === 0 && waterness(r, x, z) < 0.36);
     }
   }
 });

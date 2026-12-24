@@ -201,7 +201,7 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     if (hash2(u, v, 100) > frequency * Math.max(.07, patch * 2.55 - .35)) continue;
     const px = (u + 0.14 + hash2(u, v, 102) * 0.72) / count,
       pz = (v + 0.14 + hash2(u, v, 103) * 0.72) / count;
-    if ((wet && waterness(r, px, pz) > 0.31) || (d.length && ditchDepth(d, px, pz) > 0.018)) continue;
+    if ((wet && waterness(r, px, pz) > 0.31) || (d.length && ditchDepth(d, px, pz, .205) > 0)) continue;
     const py = reliefY(r, px, pz, d, wet) - 0.005;
     const a = hash2(u, v, 104) * TAU,
       h = height * (0.46 + hash2(u, v, 105) * 0.58) * (0.37 + patch * 1.27);

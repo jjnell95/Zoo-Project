@@ -86,11 +86,13 @@ export function ditches(r: Relief, x: number, y: number): Ditch[] {
   for (let j = Math.max(0, y - 1); j <= Math.min(w.h - 1, y + 1); j++) { test(vEdge(w, x, j)); test(vEdge(w, x + 1, j)); }
   return out;
 }
-/** A flat bed a quarter tile wide against the wall, then a slope the animal can walk out of. */
-export function ditchDepth(d: Ditch[], x: number, y: number): number {
+/** A flat bed a quarter tile wide against the wall, then a slope the animal
+ * can walk out of. Clearance reserves room for the whole root on the bank.
+ * The sampled ground reaches the top again at .75, beyond the .56 profile. */
+export function ditchDepth(d: Ditch[], x: number, y: number, clearance = 0): number {
   let best = 0;
   for (const s of d) {
-    const cx = Math.min(Math.max(x, s.x0), s.x1), cy = Math.min(Math.max(y, s.y0), s.y1), k = Math.hypot(x - cx, y - cy);
+    const cx = Math.min(Math.max(x, s.x0), s.x1), cy = Math.min(Math.max(y, s.y0), s.y1), k = Math.hypot(x - cx, y - cy) - clearance;
     const v = k <= 0.251 ? 1 : k >= 0.56 ? 0 : (0.56 - k) / 0.31;
     if (v > best) best = v;
   }
@@ -334,7 +336,12 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
     // Tufts and stones, scattered by hash so they never move between rebuilds.
     const tuft = tuftOf[id], chip = chipOf[id], place = (seed: number): [number, number, number] | null => {
       const px = x + 0.08 + hash2(x, y, seed) * 0.84, py = y + 0.08 + hash2(x, y, seed + 1) * 0.84;
-      if (me.d.length && ditchDepth(me.d, px, py) > 0.02) return null;
+      if (me.d.length && ditchDepth(me.d, px, py, .25) > 0) return null;
+      // Keep the outside lip free of plants projecting through the coping.
+      if ((px-x < .2 && w.barrier[vEdge(w,x,y)] === MOAT) ||
+          (x+1-px < .2 && w.barrier[vEdge(w,x+1,y)] === MOAT) ||
+          (py-y < .2 && w.barrier[hEdge(w,x,y)] === MOAT) ||
+          (y+1-py < .2 && w.barrier[hEdge(w,x,y+1)] === MOAT)) return null;
       if (me.wet && waterness(r, px, py) > 0.36) return null;
       return [px, reliefY(r, px, py, me.d, me.wet), py];
     };

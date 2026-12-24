@@ -49,7 +49,11 @@ paint(
   '#F5DEB3',
 );
 paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D');
-paint('rock_boulder_cracked', '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
+paint('rock_boulder_cracked',
+  // Colour courses of the moat. Its running bond is already in the mesh.
+  '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',
+  '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
+  '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
 
 /** Use the negative half of the existing lamp channel on unlit faces.
  * Low five bits are the surface layer. High bits select the grain axis.
