@@ -25,15 +25,16 @@ export function setType(text: string, w: number, h: number, most: number, wide: 
   }
   return best;
 }
+export type HeadShot = (id: SpeciesId) => Promise<CanvasImageSource | null>;
 interface Placed { key: string; face: SignFace; def: 'exhibit_sign' | 'welcome_arch'; paint: PaintId | null; x: number; y: number; z: number; rot: number }
 
 export class Signs {
   private readonly sheet = typeof document === 'undefined' ? null : document.createElement('canvas');
   private map: THREE.CanvasTexture | null = null; private readonly mat: THREE.MeshLambertMaterial; private readonly mesh: THREE.Mesh;
   private list: Placed[] = []; private stamp = ''; private clock = 9; private edits = -1; private typed = false;
-  private readonly heads = new Map<SpeciesId, HTMLImageElement | null>();
-  /** `picture` gives a species' portrait as an address an image can load, or ''. `wake` asks for a frame, for when it has come in and the zoo stands still. */
-  constructor(private scene: THREE.Object3D, private shade: Shade, private houses: Houses, private picture: (id: SpeciesId) => string, private wake: () => void) {
+  private readonly heads = new Map<SpeciesId, CanvasImageSource | null>(); private gone = false;
+  /** `picture` gives the portrait of a species. `wake` asks for a frame, for when it has come in and the zoo stands still. */
+  constructor(private scene: THREE.Object3D, private shade: Shade, private houses: Houses, private picture: HeadShot, private wake: () => void) {
     this.mat = patch(new THREE.MeshLambertMaterial(), this.shade, { key: 'sign', color: 'totalEmissiveRadiance += diffuseColor.rgb * 0.2;' });      // letters stay plain to read on the side away from the sun
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false; scene.add(this.mesh);
   }
@@ -53,14 +54,13 @@ export class Signs {
     const stamp = out.map(s => `${s.key}@${s.x},${s.y.toFixed(3)},${s.z},${s.rot}`).join(';');
     if (stamp === this.stamp) return; this.stamp = stamp; this.list = out; this.draw();
   }
-  private head(id: SpeciesId): HTMLImageElement | null {
-    const have = this.heads.get(id); if (have !== undefined) return have?.complete ? have : null;
-    const url = this.picture(id); if (!url) { this.heads.set(id, null); return null; }
-    const img = new Image(); this.heads.set(id, img); img.onload = () => { this.draw(); this.wake(); }; img.src = url; return null;
+  private head(id: SpeciesId): CanvasImageSource | null {
+    const have = this.heads.get(id); if (have !== undefined) return have;
+    this.heads.set(id, null); void this.picture(id).then(img => { if (!img || this.gone) return; this.heads.set(id, img); this.draw(); this.wake(); }, () => {}); return null;
   }
   /** Lay out the sheet and draw every face on it. */
   private draw(): void {
-    const g = this.sheet?.getContext('2d'); if (!g || !this.list.length) return;
+    const g = this.sheet?.getContext('2d'); if (!g || !this.list.length || this.gone) return;
     if (!this.typed && document.fonts) { this.typed = true; void Promise.all([document.fonts.load(PLATE), document.fonts.load(SHOW)]).then(() => { this.draw(); this.wake(); }, () => {}); }
     const at = new Map<string, { x: number; y: number; w: number }>(), kinds = [...new Map(this.list.map(s => [s.key, s])).values()].sort((a, b) => a.def.length - b.def.length || (a.key < b.key ? -1 : 1)); let x = 0, y = 0;
     for (const s of kinds) { const w = s.def === 'welcome_arch' ? ROW : ROW / 2; if (x + w > ROW) { x = 0; y += HIGH; } at.set(s.key, { x, y, w }); x += w; }
@@ -112,5 +112,5 @@ export class Signs {
     if (over) { this.lines(g, over, SHOW, W / 2, 58, W * 0.8, 62, 1, put, 58); this.lines(g, text, SHOW, W / 2, 161, W - 84, 166, 1, put, 150); }
     else this.lines(g, text, SHOW, W / 2, HIGH / 2, W - 84, HIGH - 48, 2, put, 170);
   }
-  dispose(): void { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.map?.dispose(); this.mat.dispose(); this.heads.clear(); }
+  dispose(): void { this.gone = true; this.scene.remove(this.mesh); this.mesh.geometry.dispose(); this.map?.dispose(); this.mat.dispose(); this.heads.clear(); }
 }

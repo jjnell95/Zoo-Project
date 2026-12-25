@@ -447,6 +447,8 @@ export interface View {
   cutaway(on: boolean): void;                      // fade tall scenery and buildings for construction
   /** PNG data URL of a content model, cached. */
   portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
+  /** Where the pictures of animals on signs come from, for whoever has them ready made. null: draw one live. */
+  heads?(from: (species: SpeciesId) => Promise<CanvasImageSource | null>): void;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;

@@ -4,7 +4,7 @@ import './title.css';
 import './park.css';
 import './paint-shop.css';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
-import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim } from '../core/types.ts';
+import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim, SpeciesId } from '../core/types.ts';
 import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
@@ -33,14 +33,20 @@ const REFRESH = 0.2, OVERLAYS = Object.keys(OVERLAY) as OverlayId[];
 /** Small catalog pictures are made offline with the same Studio as the big live portraits.
  * Decode each sheet once. Keep rendering individual guests, new items and close-ups on demand. */
 const art = new Map<PortraitKind, Promise<HTMLImageElement>>();
+function printed(kind: PortraitKind): Promise<HTMLImageElement> {
+  let image = art.get(kind);
+  if (!image) { const el = new Image(); el.src = sheets[kind].src; art.set(kind, image = el.decode().then(() => el)); }
+  return image;
+}
+/** One animal cut from its sheet, for the signs beside the exhibits. */
+async function headshot(id: SpeciesId): Promise<CanvasImageSource | null> {
+  const i = sheets.species.ids.indexOf(id); if (i < 0) return null;
+  const img = await printed('species'), c = h('canvas', { width: side, height: side }); c.getContext('2d')?.drawImage(img, (i % columns) * side, Math.floor(i / columns) * side, side, side, 0, 0, side, side); return c;
+}
 function thumbnail(kind: PortraitKind, id: string, cls: string): HTMLElement | null {
   const sheet = sheets[kind], i = sheet.ids.indexOf(id);
   if (i < 0) return null;
-  let image = art.get(kind);
-  if (!image) {
-    const el = new Image(); el.src = sheet.src;
-    art.set(kind, image = el.decode().then(() => el));
-  }
+  const image = printed(kind);
   const cell = h('canvas', { width: side, height: side, class: 'por', 'aria-hidden': 'true' });
   const box = h('span', { class: `portrait p-${kind} ${cls}` }, cell);
   void image.then(img => {
@@ -76,6 +82,7 @@ class Portraits {
 }
 
 export function createUi(root: HTMLElement, game: Game): Ui {
+  game.view.heads?.(headshot);
   const prefs = loadPrefs(), portraits = new Portraits(game), keys = new Set<string>(), world = h('div', { class: 'world' });
   let playing = false, wanted = false, overlay: OverlayId = 'none', following: Ref | null = null, grid = false, faded = false, clock = 0, detach: (() => void) | null = null, bound: Sim | null = null;
   let resume: Category | null = null;                        // the tab of the catalog a page was opened from. Its Close button and Escape lead back there; going anywhere else forgets it
