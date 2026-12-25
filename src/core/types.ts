@@ -177,7 +177,16 @@ export interface Building {
   };
   show?: { next: number; until: number; tank: number; performers: number[] };   // a show stadium: tick of the next show, end of the one running (0 = none), the tank exhibit it uses and who performs
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
+  paint?: Coat;                                    // absent = the zoo's colors
+  words?: string;                                  // what the player had written on a sign. Absent = it finds its own (src/sim/signs.ts)
 }
+/** Cans of paint and ready-made zoo colors: src/content/paints.ts. */
+export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow';
+export type SchemeId = 'safari' | 'jungle' | 'harbor' | 'fair' | 'candy' | 'autumn' | 'royal' | 'frost';
+/** Main and accent. null follows the zoo's colors, 'own' is how the building came. */
+export type Coat = [main: PaintId | 'own' | null, accent: PaintId | 'own' | null];
+/** A ready-made scheme, or the player's own main and accent. */
+export type ZooColors = SchemeId | [main: PaintId, accent: PaintId];
 
 /** A remark stays attached to what was actually seen, even after the party leaves. */
 export interface GuestComment {
@@ -198,6 +207,7 @@ export interface Exhibit {
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
   intended?: SpeciesId;                            // whom the player means to keep here. Says something only while nobody lives here
+  stain?: PaintId;                                 // what its fence is painted in. Absent = as it was built
 }
 
 export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
@@ -301,6 +311,7 @@ export interface GameState {
   letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
+  colors?: ZooColors;                              // what every building wears that has no paint of its own. Absent = as they were built
 }
 
 /* ------------------------------------------------------------------ commands */
@@ -318,7 +329,11 @@ export type Command =
   | { type: 'path'; tiles: number[]; path: PathId | null }
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
   | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
-  | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot }
+  | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string }
+  | { type: 'paint'; building: number; coat: Coat | null }           // free, and one step of undo, as are the three below. null: the zoo's colors
+  | { type: 'zooColors'; colors: ZooColors | null }                  // null: everything as it was built
+  | { type: 'stain'; exhibit: number; stain: PaintId | null }        // the whole fence of an exhibit
+  | { type: 'signWords'; building: number; words: string }           // '' lets the sign find its own words again
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
   | { type: 'moveGate'; exhibit: number; edge: number }
@@ -413,7 +428,8 @@ export type Ghost =
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
-  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
+  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; words?: string }
+  | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };

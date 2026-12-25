@@ -1,0 +1,55 @@
+/* Paint cans, scheme cards and the brush. Dressed with the tokens of park.css. */
+.paint-shop { grid-column: 1 / -1; display: grid; gap: .5rem; }
+.paint-say, .paint-tip { margin: 0; font-size: .875rem; line-height: 1.35; color: var(--soft); }
+.paint-say b { color: var(--pine); font-family: var(--plate-font); }
+.schemes { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: .375rem; }
+.scheme {
+  position: relative; display: grid; align-content: start; gap: .25rem; padding: .3rem .25rem .3rem; min-height: 4.1rem; border-radius: .25rem; border: 1px solid var(--card-line);
+  background: linear-gradient(#fffdf3, #f3e7c6); box-shadow: inset 0 1px 0 #fff, 0 1px 1px #0002; color: var(--warm-ink); font-weight: 600; font-size: .8125rem; line-height: 1.1; text-align: center;
+}
+.scheme:hover { background: linear-gradient(#fffef8, #ffe9ae); }
+.scheme[aria-pressed=true] { background: var(--pine); border-color: var(--iron); color: var(--ivory); }
+.scheme.wide { grid-column: 1 / -1; grid-template-columns: 5.4rem 1fr; align-items: center; min-height: 0; text-align: left; gap: .625rem; } .scheme.wide .awnings { height: 1.6rem; }
+.awnings { display: grid; grid-template-columns: repeat(3, 1fr); gap: .1875rem; height: 2rem; }
+/* A striped awning over a counter in the accent. */
+.awnings i {
+  display: block; border-radius: .125rem .125rem .1rem .1rem; box-shadow: inset 0 0 0 1px #0003, 0 1px 1px #0003;
+  background: linear-gradient(#fff5, #fff0 22%, #0000 54%, #0004 55%, #0000 66%), linear-gradient(var(--trim), var(--trim)) 0 100% / 100% 45% no-repeat, repeating-linear-gradient(90deg, var(--paint) 0 .28rem, #fffaf0 .28rem .5rem);
+}
+.paint-row { flex: 1 1 100%; min-width: 0; }
+.paint-head { display: flex; align-items: baseline; gap: .4rem; margin: 0 0 .2rem; font-size: .875rem; }
+.paint-head b { color: var(--pine); }
+.paint-name { color: var(--soft); }
+.cans { display: grid; grid-template-columns: repeat(10, minmax(0, 1.75rem)); gap: .22rem; }
+.can {
+  position: relative; flex: none; display: grid; place-items: center; aspect-ratio: 1; border-radius: .22rem; border: 1px solid var(--iron);
+  background: linear-gradient(#fff6, #fff0 40%, #0000 70%, #0003), var(--paint, #f8edcf); box-shadow: inset 0 1px 0 #fff8, 0 1px 1px #0003;
+}
+.can:hover { transform: translateY(-1px); }
+.can .ic { width: 1rem; height: 1rem; color: #fff; filter: drop-shadow(0 0 1px #0b2624) drop-shadow(0 1px 1px #0b2624); }
+.can-own { background: repeating-linear-gradient(135deg, #f8edcf 0 .25rem, #e7d6a9 .25rem .5rem); } .can-own .ic { color: var(--pine); filter: none; }
+/* No paint to show yet: the zoo is as it was built. */
+.can-zoo { background: linear-gradient(#fff5, #0000 45%, #0002), var(--paint), conic-gradient(#d5382c 0 25%, #f4ba2d 0 50%, #2c6a40 0 75%, #3a7fbb 0); }
+.can[aria-pressed=true] { border-color: var(--iron); box-shadow: 0 0 0 2px #fff9e4, 0 0 0 4px #bc832d; z-index: 1; }
+/* A check as well as the ring, dark round light, so that it shows on every paint. */
+.can[aria-pressed=true]::after { content: ''; position: absolute; right: -.28rem; top: -.28rem; width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid var(--iron); background: var(--pine) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff9e4' stroke-width='2'%3E%3Cpath d='M3 6.200l2 2L9 4'/%3E%3C/svg%3E") center / 100%; }
+.own-colors, .det-paint { display: grid; gap: .5rem; }
+.playing .det.det-paint { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .5rem; }
+/* Five tabs in a row, one of them long. */
+.playing .tabs:has([data-coach='cat-colors']) > * { padding-inline: .2rem; font-size: .875rem; }
+.paint-go[aria-pressed=true] { background: var(--brass); box-shadow: var(--pressed); color: var(--warm-ink); }
+.dressed { display: contents; }
+.sec .paint-row + .paint-row { margin-top: .5rem; }
+.sign-words { font-family: var(--plate-font); }
+.sec > .name-box { display: block; margin-bottom: .3rem; }
+.sec > .name-box .sign-words { width: 100%; min-height: 2rem; padding: .25rem .5rem; border-radius: .22rem; border: 1px solid var(--card-line); background: #fff4d6; color: var(--pine); font-weight: 700; font-size: 1rem; text-align: left; text-shadow: none; }
+
+/* On a phone a can has to be big enough for a thumb. The sheet leaves the cans to the card at the foot of the picture, where each row slides. */
+@media (pointer: coarse) { .cans { grid-template-columns: repeat(auto-fill, 2.25rem); gap: .375rem; } }
+.mm .tc-opts:has(.paint-row) { min-width: 0; overflow: hidden; }
+.mm .toolcard .tc-opts .paint-row { flex: 1 1 100%; min-width: 0; }
+.mm .tc-opts .cans { display: flex; flex-wrap: nowrap; gap: .3rem; overflow-x: auto; padding: .3rem .3rem .35rem; scrollbar-width: none; }
+.mm .tc-opts .can { flex: 0 0 auto; width: 2rem; }
+.tc-opts .paint-head { margin: 0; font-size: .8125rem; }
+@container mm (max-width: 44.99rem) { .det-paint .paint-row { display: none; } }
+@container mm (max-height: 29.99rem) { .det-paint .paint-row { display: none; } .mm .toolcard .tc-opts .paint-row { flex: 1 1 0; } }

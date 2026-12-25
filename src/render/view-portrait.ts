@@ -14,6 +14,8 @@ import { snap } from './view-sheet.ts';
 import { wrap } from './view-batch.ts';
 import { barrierShape, buildingShape, propShape, Stuff } from './view-objects.ts';
 import { fillLights, keyLight } from './view-light.ts';
+import { isPaint } from '../content/paints.ts';
+import { paintedColors } from './models-paint.ts';
 
 type Kind = Parameters<View['portrait']>[0];
 /** A guest may come with who it is, as guest:kind:look:party, and then has its own face and clothes. */
@@ -53,7 +55,10 @@ export class Studio {
   }
   private pose(kind: Kind, id: string, clear: (() => void)[]): void {
     if (kind === 'prop') this.put(propShape(id as PropId, 0, 'summer'), this.leaf, clear);
-    else if (kind === 'building') { const s = buildingShape(id as BuildingId); this.put(s.body, this.mat, clear); this.put(s.spin, this.mat, clear); this.put(s.glow, this.lit, clear); this.put(s.glass, this.pane, clear); }
+    else if (kind === 'building') {
+      // With its paint after its name: gift_shop:teal:cream. A dash is the color it was built in.
+      const [def, main, accent] = id.split(':'), s = buildingShape(def as BuildingId), can = (v?: string) => (isPaint(v) ? v : null), dress = (m: THREE.Mesh | null, g: THREE.BufferGeometry | null) => { if (m && g && (can(main) || can(accent))) m.geometry.setAttribute('color', paintedColors(g, can(main), can(accent))); };
+      dress(this.put(s.body, this.mat, clear), s.body); dress(this.put(s.spin, this.mat, clear), s.spin); this.put(s.glow, this.lit, clear); this.put(s.glass, this.pane, clear); }
     else if (kind === 'barrier' && id !== 'moat') { const s = barrierShape(id as BarrierId, false); for (const x of [-0.5, 0.5]) { this.put(s.body, this.mat, clear, x); this.put(s.glass, this.pane, clear, x); } }
     else if (kind === 'species' || kind === 'staff') {
       const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(id as SpeciesId) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));

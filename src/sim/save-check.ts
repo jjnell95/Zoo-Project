@@ -4,6 +4,7 @@ import type { GameState, GuestGroup, Sim } from '../core/types.ts';
 import { BARRIER_IDS, SPECIES_IDS } from '../content/index.ts';
 import { freshVisit } from './guest-memory.ts';
 import { MAX_TILES } from './exhibits.ts';
+import { isCoat, isColors, isPaint } from '../content/paints.ts';
 
 export type Check = (v: unknown) => boolean;
 type Plain = Record<string, unknown>;
@@ -39,11 +40,11 @@ const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS) },
+  }, spare: { comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), stain: isPaint },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: {} },
-  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK } },
+  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, paint: isCoat, words: text(200) } },
   exhibits: EXHIBIT,
   animals: {
     most: 5000, need: {
@@ -99,5 +100,6 @@ export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
   shows: whole(0), clean: whole(0, 1e5), rareBirths: whole(0), held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
   terms: shape({ months: v => v === null || whole(1, 1200)(v), targets: list(num(0, 1e9), 50) }),
   ruins: list(shape({ exhibit: v => isPlain(v) && sound(v, EXHIBIT), tick: TICK, crew: list(shape({ id: REF, was: list(REF, 5000), left: list(REF, 5000) }), 2000) }), 100),
+  colors: isColors,
   fallen: list(shape({ edge: whole(0, 1e6), barrier: whole(1, BARRIER_IDS.length), tick: TICK }), 50000),
 };

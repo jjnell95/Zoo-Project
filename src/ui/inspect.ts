@@ -14,6 +14,7 @@ import { spark } from './chart.ts';
 import { buildingFacts, itemOf, tabName, type Pic } from './catalogue.ts';
 import { feedingPanel } from './talks.ts';
 import { comments } from './comments.ts';
+import { buildingColors, dressed, fenceColor, signPanel } from './paint-shop.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
 import { daySoFar } from './guest-day.ts';
@@ -132,7 +133,7 @@ export class Inspector {
         row(bb, ROLE[job].name, care),
         meter(bb, e.tank ? 'Weakest wall' : 'Weakest fence', weakest)),
       bb.show(h('p', { class: 'note warn' }, 'Repair worn sections by drawing over them with the same fence, or hire a maintenance worker.'), () => weakest() < 40),
-      h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' }))];
+      h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' })), fenceColor(app, bb, E)];
     const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
       section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), this.layout(bb, id), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
@@ -214,14 +215,14 @@ export class Inspector {
     const set = (v: number) => app.run({ type: 'setPrice', building: id, price: Math.max(0, Math.round(v * 40) / 40) }, 'click');
     const shut = b.show(h('div', { class: 'alarm' }, icon('alert'), h('span', null, 'Guests cannot get in. Build a path to the front.'), h('div', null, btn('Paths', () => app.dock('paths'), { icon: 'path' }))), () => !frontOpen(sim, B()));
     const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
-      x.def === 'encounter' ? feedingPanel(app, b, B) : null,
+      signPanel(app, b, B), x.def === 'encounter' ? feedingPanel(app, b, B) : null,
       sells ? section('Price', h('div', { class: 'price-row' }, stepper(b, 'Price', () => price(B().price), () => set(B().price - 0.025), () => set(B().price + 0.025)), b.swap(h('span', { class: 'price-say' }), () => priceWord(B().price / d.price!), () => { const w = priceWord(B().price / d.price!); return [face(w === HIGH ? -1 : w === STEEP ? 0 : 1), h('small', null, w)]; }))) : null,
       h('div', { class: 'facts2' }, sells ? [row(b, 'Earned this month', () => cash(B().income)), row(b, 'Earned last month', () => cash(B().incomeLast))] : null, d.capacity && !inside ? row(b, 'Guests served', () => num(B().used)) : null, x.show || d.role === 'show' ? row(b, 'Next show', () => { const w = B().show, now = sim.state.tick; if (!w || !api.stageFor(sim, B())) return 'Needs a tank with show animals nearby'; return w.until > now ? 'On right now!' : w.next <= now ? 'Starting soon' : `In ${plural(Math.max(1, Math.ceil((w.next - now) / TICKS_PER_DAY)), 'day')}`; }) : null, d.serveTicks && !inside ? row(b, 'Waiting in line', () => B().queue ? num(B().queue) : 'Nobody') : null, d.upkeep ? row(b, 'Upkeep', () => `${money(d.upkeep)} a month`) : null),
       d.role === 'bin' ? meter(b, 'Room left', () => 100 - B().litterLoad) : null, front ? null : meter(b, 'Condition', () => B().condition), inside ? buildingFacts(d).slice(1, 2).map(f => h('p', { class: 'note' }, f)) : null,
-      front ? [h('div', { class: 'facts2' }, row(b, 'Guests this month', () => num(sim.state.counters.guestsThisMonth)), row(b, 'Guests last month', () => num(sim.state.counters.guestsLastMonth)), row(b, 'Admission price', () => price(sim.state.admission))), h('div', { class: 'btns' }, btn('Change the price', () => app.book('zoo', 'overview'), { icon: 'ticket' }))] : null);
+      front ? [h('div', { class: 'facts2' }, row(b, 'Guests this month', () => num(sim.state.counters.guestsThisMonth)), row(b, 'Guests last month', () => num(sim.state.counters.guestsLastMonth)), row(b, 'Admission price', () => price(sim.state.admission))), h('div', { class: 'btns' }, btn('Change the price', () => app.book('zoo', 'overview'), { icon: 'ticket' }))] : null, buildingColors(app, b, B));
     const sell = async () => { const back = -sim.preview({ type: 'removeBuilding', id }).cost; if (await app.ask({ title: `Sell the ${lower(d.name)}?`, body: back > 0 ? `You get ${money(back)} back.` : 'You get nothing back for it.', yes: 'Sell it', no: 'Keep it', danger: true })) app.run({ type: 'removeBuilding', id }, 'demolish'); };
     const door = d.serveTicks && !inside ? this.act('gate', '', 'Open or close', () => { app.run({ type: 'setOpen', building: id, open: !B().open }, 'click'); b.update(); }) : null; if (door) b.text(door.querySelector('span')!, () => B().open ? 'Close' : 'Open');
-    return [this.head(app.portrait('building', x.def), d.name, () => `${roleWord[d.role]}${B().open ? '' : ', closed'}`), shut, body, front ? this.foot(this.act('crosshair', 'Go there', 'Bring it to the middle of the view', () => app.show({ type: 'building', id }))) : this.foot(door, this.act('move', 'Move', 'Put it somewhere else', () => app.tools.set({ kind: 'building', id: x.def, move: id })), this.act('coin', 'Sell', 'Take it down and get some money back', () => void sell()))];
+    return [this.head(dressed(app, b, B), d.name, () => `${roleWord[d.role]}${B().open ? '' : ', closed'}`), shut, body, front ? this.foot(this.act('crosshair', 'Go there', 'Bring it to the middle of the view', () => app.show({ type: 'building', id }))) : this.foot(door, this.act('move', 'Move', 'Put it somewhere else', () => app.tools.set({ kind: 'building', id: x.def, move: id })), this.act('coin', 'Sell', 'Take it down and get some money back', () => void sell()))];
   }
 
   /* ---------------------------------------------------------------- guests */

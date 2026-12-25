@@ -2,6 +2,7 @@
 import './style.css';
 import './title.css';
 import './park.css';
+import './paint-shop.css';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
 import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim } from '../core/types.ts';
 import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
@@ -269,6 +270,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (e.key === '?' || e.key === 'F1') { e.preventDefault(); app.help(); }
     else if (e.key === '/') { e.preventDefault(); dock.searchAll(); }
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
+    else if (e.code === 'KeyC') { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
     else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.tool?.kind === 'place' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);

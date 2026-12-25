@@ -12,6 +12,7 @@ import { program } from './feedings.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
+import { finish, planLook } from './paint.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { answer, noteYoung } from './letters.ts';
 import { easeEarth } from './smooth.ts';
@@ -339,7 +340,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
   return { ok: true, cost: def.cost + steps * SCULPT, at, ...(open ? {} : { reason: 'Its front door needs a path before anyone can use it.' }), build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
-    const b = freshBuilding(c, cmd);
+    const b = finish(freshBuilding(c, cmd), cmd);
     putBuilding(c, ed, b);
     return [b.id];
   } };
@@ -753,6 +754,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'bulldoze': return planBulldoze(c, cmd);
     case 'removeBuilding': return planRemoveBuilding(c, cmd.id);
     case 'moveGate': return planGate(c, cmd);
+    case 'paint': case 'zooColors': case 'stain': case 'signWords': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'moveAnimal': return planMove(c, cmd);
     case 'transferAnimal': return planTransfer(c, cmd.id);
