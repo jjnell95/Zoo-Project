@@ -18,11 +18,11 @@ import type { Command, Rot, Sim, StampCommand } from '../src/core/types.ts';
 
 const TURNS = [0, 1, 2, 3] as Rot[], EVERY = TURNS.flatMap(rot => [false, true].map(flip => ({ rot, flip }))), PARTS: PrintPart[] = ['all', 'garden', 'built', 'exhibit'];
 const parks = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens'].map(f => { const s = loadSim(inflateRawSync(Buffer.from(readFileSync(`src/content/${f}.zoo.txt`, 'utf8').replace(/\s+/g, '').slice(4), 'base64')).toString()); s.state.freeBuild = false; s.state.money = 5e6; return s; });
-// Everything a zoo can wear: paint, stained fences, words on its signs and borders along its paths.
-for (const [k, s] of parks.entries()) { const r = dice(k + 40); for (const b of s.state.buildings.filter(q => q.def === 'trail_sign').slice(0, 4)) { ok(s, { type: 'removeBuilding', id: b.id }); s.apply({ type: 'building', def: 'exhibit_sign', x: b.x, y: b.y, rot: b.rot }); } for (let i = 0; i < 260; i++) { const c = lookCommand(s, r); if (c.type !== 'zooColors') s.apply(c); } }
 const bare = (o: Parameters<typeof land>[0] = {}): Sim => { const s = land({ size: [96, 96], money: 5e6, ...o }), w = s.state.world; w.heights.fill(2); ok(s, { type: 'bulldoze', tiles: box(s, 2, 2, 92, 93), what: 'props' }); (s as unknown as { undos: unknown[] }).undos.length = 0; return loadSim(hash(s)); };
 const take = (s: Sim, x: number, y: number, w: number, h: number, part: PrintPart = 'all'): Taken => { const t = takeArea(s, { x, y, w, h }, part); if (typeof t === 'string') throw new Error(t); return t; };
 const stamp = (print: Blueprint, x: number, y: number, rot: Rot = 0, flip = false): StampCommand => ({ type: 'stamp', print, x, y, rot, flip });
+// Everything a zoo can wear: paint, stained fences, words on its signs and borders along its paths.
+for (const [k, s] of parks.entries()) { const r = dice(k + 40); for (const b of s.state.buildings.filter(q => q.def === 'trail_sign').slice(0, 4)) { ok(s, { type: 'removeBuilding', id: b.id }); s.apply({ type: 'building', def: 'exhibit_sign', x: b.x, y: b.y, rot: b.rot }); } for (let i = 0; i < 260; i++) { const c = lookCommand(s, r); if (c.type !== 'zooColors') s.apply(c); } }
 /** The box round an exhibit, a tile wider if there is room. */
 const round = (s: Sim, id: number): Area => { const w = s.state.world, e = s.d.byId.exhibit(id)!, xs = e.tiles.map(t => t % w.w), ys = e.tiles.map(t => Math.floor(t / w.w)), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 }; };
 /** The blueprint without what a second reading could tell differently: the name, and the order things were found in. */
