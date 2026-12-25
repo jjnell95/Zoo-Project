@@ -1,11 +1,12 @@
 // How a planting mix is laid out on the ground. Even mixes treat every tile alone. The others are read off one slow map of
 // the whole zoo, so groves, clearings and drifts run on from stroke to stroke, whichever way the brush was dragged.
-import type { PropDef, PropId, Sim } from '../core/types.ts';
+import type { Biome, PropDef, PropId, Sim } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { clamp, hEdge, idx, inside, vEdge } from '../core/grid.ts';
 import { growsOn } from '../core/roots.ts';
-import { PROPS } from '../content/index.ts';
+import { PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import type { Layout } from '../content/wilds.ts';
+import { idealLeaf, leafOf } from '../sim/suitability.ts';
 import { noise, waterAt } from '../sim/world.ts';
 
 export const LAYOUTS: Record<Layout, { name: string; hint: string }> = {
@@ -23,7 +24,8 @@ type Share = readonly [shrub: number, grass: number, ground: number];
 const ROLES: readonly Role[] = ['shrub', 'grass', 'ground'];
 /** `size` is how far one grove or clearing reaches and `gap` the least distance between trunks, in tiles. `wood` is the share of the ground
  *  under groves. `trees` and `lone` are how many of the places for a trunk are taken inside one and outside, and `small` the share of slim trees in the
- *  middle of a grove. `beds` is the share of the ground planted low under the trees, round the edge of a grove and out in the open, and `mix` what grows there. */
+ *  middle of a grove. `beds` says how much sooner a bed lies under the trees, round the edge of a grove or out in the open, `thick` how many plants it has
+ *  to a tile and `mix` which kinds. How many beds there are is not said here. That depends on the animals of the habitat (`greens`). */
 interface Plan {
   size: number; gap: number; wood: number; trees: number; lone: number; small: number; specimen?: boolean;
   beds: Share; thick: number; mix: readonly [Share, Share, Share]; stones: number;
@@ -34,9 +36,11 @@ const PLANS: Record<Layout, Plan> = {
   layered: { size: 5.5, gap: 1.4, wood: 0.5, trees: 0.7, lone: 0.12, small: 0.55, beds: [0.5, 0.66, 0.22], thick: 1.75, mix: [[4, 2, 2], [4, 2, 2], [2, 2, 4]], stones: 0.3 },
   margin: { size: 5.5, gap: 2, wood: 0.42, trees: 0.9, lone: 0.06, small: 0.35, beds: [0.25, 0.3, 0.18], thick: 1.5, mix: [[3, 2, 2], [3, 3, 2], [1, 3, 2]], stones: 0.35 },
 };
-/** Light, natural and lush, against the counts above. */
-const FULL = { light: 0.65, natural: 1, lush: 1.4 } as const;
-/** A lush planting takes a quarter more of the places for trees, a light one a tenth fewer. */
+/** Light, natural and lush, against the greenery the animals of the habitat like. A light planting still suits them, and so does a lush one. */
+const FULL = { light: 0.85, natural: 1, lush: 1.25 } as const;
+/** Each time the same ground is painted again it is filled a little further, gently at first, so that a second stroke spoils nothing. */
+const fuller = (pass: number) => 1 + 0.2 * pass + 0.05 * pass * pass, PASSES = 24;
+/** At most a quarter more of the places for trees are taken than the plan says. */
 const LUSH = 1.25, wooded = (full: number) => Math.min(LUSH, 0.75 + full * 0.25);
 /** Smooth noise crowds round its middle. This spreads it out again, so that 0.7 is about higher than seven tenths of the ground. */
 const rank = (v: number, tight = 0.11) => 1 / (1 + Math.exp((0.5 - v) / tight));
@@ -44,13 +48,26 @@ const role = (d: PropDef): Role => d.height <= 0.36 ? 'ground' : d.kind === 'shr
 /** Plants that like wet feet: reeds stand in the shallows, and the lush ones grow on the bank. */
 const wetFeet = (d: PropDef) => d.kind !== 'rock' && d.kind !== 'tree' && d.needs !== 'water' && (d.needs === 'any' || d.needs === 'tidal' || d.biomes.includes('wetland'));
 
+/** How much greenery to a tile a mix should come to (`leafOf`). Animals of the open plains mind more than a few trees and tufts, the ones from the jungle hardly know
+ *  what too much is. So it is read from the land animals of the habitat most of the plants belong to: a little more than they need, which all but the pickiest still like. */
+const greens = new Map<Biome, number>();
+function greenery(ids: readonly PropId[]): number {
+  const n = new Map<Biome, number>(); for (const id of ids) for (const b of PROPS[id].biomes) if (b !== 'garden') n.set(b, (n.get(b) ?? 0) + 1);
+  const home = [...n].reduce<[Biome, number]>((a, b) => (b[1] > a[1] ? b : a), ['garden', 0])[0]; let v = greens.get(home);
+  if (v === undefined) {
+    const all = SPECIES_IDS.map(id => SPECIES[id]).filter(q => q.water !== 'aquatic'), own = all.filter(q => q.biome === home), who = own.length ? own : all;
+    greens.set(home, v = 1.4 * who.reduce((a, q) => a + idealLeaf(q), 0) / who.length);
+  }
+  return v;
+}
+
 export interface Laid { def: PropId; x: number; y: number }
 /** What a stroke over these tiles would add. The first pass follows the composition and leaves alone what already stands, so a
  *  stroke that overlaps an older one only carries on from it. A stroke with nothing left to add thickens what is there. */
 export function composeMix(sim: Sim, tiles: Iterable<number>, ids: readonly PropId[], layout: Layout, density: keyof typeof FULL): Laid[] {
   const list = [...tiles], page = new Page(sim, ids, PLANS[layout], layout === 'margin');
-  for (let pass = 0; pass < 11; pass++) {
-    const out = list.flatMap(t => page.plant(t, FULL[density] * (1 + 0.4 * pass), pass));
+  for (let pass = 0; pass < PASSES; pass++) {
+    const out = list.flatMap(t => page.plant(t, FULL[density] * fuller(pass), pass));
     if (out.length) return out;
   }
   // Nowhere to plant at all. One plant on the first tile lets the command that checks it say why.
@@ -61,10 +78,17 @@ export function composeMix(sim: Sim, tiles: Iterable<number>, ids: readonly Prop
 /** A place for a tree, and how full a planting has to be before it is taken. */
 interface Trunk { def: PropDef; from: number }
 interface Lie { near: number; wet: boolean; shore: number; rim: boolean; v: number; bed: number }
+/** Low plants for one tile: `want` of them out of `from`. The higher the `rank`, the sooner it is planted. `leaf` is the greenery that brings, `tree` that of a tree on the tile. */
+interface Bed { rank: number; want: number; from: PropDef[]; share: Share; leaf: number; tree: number }
+/** A bed is weighed against everything this many tiles round it. */
+const ROUND = 4;
+/** Where the trees alone are as much as the habitat wants, this share of it is planted low all the same. A grove needs its beds. */
+const LEAST = 0.4;
 class Page {
   private seed: number; private w: Sim['state']['world'];
   private sites = new Map<number, number>(); private trees = new Map<number, Trunk | null>(); private pools = new Map<string, PropDef[]>(); private lies = new Map<number, Lie>(); private wooded: boolean;
-  constructor(private sim: Sim, private ids: readonly PropId[], private p: Plan, private banks: boolean) { this.w = sim.state.world; this.seed = sim.state.seed; this.wooded = ids.some(id => PROPS[id].kind === 'tree'); }
+  private beds = new Map<number, Bed>(); private dues = new Map<number, number>(); private green: number; private flowers: boolean;
+  constructor(private sim: Sim, private ids: readonly PropId[], private p: Plan, private banks: boolean) { this.w = sim.state.world; this.seed = sim.state.seed; this.wooded = ids.some(id => PROPS[id].kind === 'tree'); this.green = greenery(ids); this.flowers = !this.wooded && ids.filter(id => PROPS[id].biomes.includes('garden')).length * 2 > ids.length; }
 
   /* ---- the ground ---- */
   private tile(x: number, y: number) { return inside(this.w, x, y) ? idx(this.w, x, y) : -1; }
@@ -164,41 +188,60 @@ class Page {
       if (taken && !(whole && here.length)) put(trunk.def, true);
       if (whole) return out;
     }
-    const { near, wet, shore, rim, v, bed } = this.lie(t, x, y);
-    // Low beside a path and a little higher behind it, so a planted walk opens like a stage.
-    const tall = near === 1 ? LOW : near === 2 ? 0.85 : 9;
-    const low = pool.filter(q => q.kind !== 'tree' && q.height <= tall), stones = low.filter(q => q.kind === 'rock'), plants = low.filter(q => q.kind !== 'rock');
+    const { rim } = this.lie(t, x, y), stones = this.low(t, x, y).filter(q => q.kind === 'rock');
     // A rock, a log or a termite mound now and then, never two together.
     if (stones.length && !trunk && this.lone(x, y, 3) && hash2(x, y, this.seed + 509) < p.stones * Math.min(1.5, full) && !(rim && stones[0].size === 2)) {
       const s = stones[Math.floor(hash2(x, y, this.seed + 521) * stones.length)];
       if (s.size === 2 ? !here.length : !here.some(q => PROPS[q.def].kind === 'rock')) put(s, true);
       if (s.size === 2) return out;
     }
-    if (!plants.length) return out;
+    const { want, from, share } = this.bed(t);
+    const h = hash2(x, y, this.seed + 541), planted = want && full >= this.due(t);
+    // Beds spread first. Only then do they grow thicker.
+    let n = Math.max(h < 0.03 * full ? 1 : 0, planted ? Math.min(4, Math.floor(want * (1 + 0.1 * pass) + h * 1.7 - 0.4)) : 0);
+    if (trunk || out.length) n = Math.min(3, n);
+    for (let i = here.filter(q => !/tree|rock/.test(PROPS[q.def].kind)).length; i < n && from.length; i++) { const def = this.bedding(from, share, x, y, i); if (def) put(def); }
+    return out;
+  }
+  /** Low beside a path and a little higher behind it, so a planted walk opens like a stage. */
+  private low(t: number, x: number, y: number) { const { near } = this.lie(t, x, y), tall = near === 1 ? LOW : near === 2 ? 0.85 : 9; return this.pool(t).filter(q => q.kind !== 'tree' && q.height <= tall); }
+  /** What the composition would plant low on a tile, and how much it would like to. Nothing here depends on what has been planted. */
+  private bed(t: number): Bed {
+    const known = this.beds.get(t); if (known) return known;
+    const x = t % this.w.w, y = Math.floor(t / this.w.w), p = this.p, { wet, shore, rim, v, bed } = this.lie(t, x, y), trunk = this.tree(t), whole = trunk?.def.size === 2, tree = trunk && trunk.from < 1 ? leafOf(trunk.def) : 0;
+    const plants = whole ? [] : this.low(t, x, y).filter(q => q.kind !== 'rock'), out: Bed = { rank: -9, want: 0, from: [], share: [1, 1, 1], leaf: 0, tree };
+    this.beds.set(t, out); if (!plants.length) return out;
     const wetter = plants.filter(wetFeet), floats = plants.filter(q => q.needs === 'water');
-    let want: number, from: PropDef[], share: Share;
-    if (wet && !this.sim.d.byId.exhibit(d.exhibitAt[t])?.tank) {
-      // Lilies lie in rafts with open water between. Reeds keep to the shallows.
-      const reeds = wetter.length && shore === 1 && bed > 0.55, raft = floats.length && bed < 0.36;
-      from = reeds ? wetter : raft ? floats : []; share = [1, 1, 1];
-      want = reeds ? 1.2 + (bed - 0.55) * 4 : raft ? 0.5 + (0.36 - bed) * 5 : 0;
-      if (pass > 1 && !from.length) { from = floats.length ? floats : wetter; want = 0.3; }
+    if (wet && !this.sim.d.byId.exhibit(this.sim.d.exhibitAt[t])?.tank) {
+      // Lilies lie in rafts with open water between. Reeds keep to the shallows. The rest of the water is planted last of all.
+      if (wetter.length && shore === 1 && bed > 0.55) { out.from = wetter; out.rank = bed - 0.55; out.want = 1.2 + out.rank * 4; }
+      else if (floats.length && bed < 0.36) { out.from = floats; out.rank = 0.36 - bed; out.want = 0.5 + out.rank * 5; }
+      else { out.from = floats.length ? floats : wetter; out.rank = bed - 3; out.want = 0.6; }
     } else {
       const zone = v > 0 ? 0 : v > -0.14 ? 1 : 2, dry = plants.filter(q => q.kind !== 'aquatic' && !(q.kind === 'grass' && q.needs === 'any'));
-      share = p.mix[zone]; from = dry.length ? dry : plants;
+      out.share = p.mix[zone]; out.from = dry.length ? dry : plants;
       // Beds are thick in the middle and end at a clear edge. Between them the ground stays open, but for a stray.
       let cover = p.beds[zone] * (dry.length ? 1 : 0.4) * (this.wooded ? 1 : 1.25);   // a meadow has the ground to itself
       if (this.banks) cover *= shore === 2 ? 1.6 : shore === 3 ? 1.1 : 0.8;
-      if (shore === 1 && wetter.length) { from = wetter; cover = this.banks ? 0.7 : 0.6; }
+      if (shore === 1 && wetter.length) { out.from = wetter; cover = this.banks ? 0.8 : 0.6; }
       if (rim) cover *= 0.45;
-      const deep = bed - 1 + cover + pass * 0.09;            // beds widen when the same ground is painted again
-      want = deep > 0 ? p.thick * (0.55 + 0.6 * Math.min(1, deep / 0.25)) : 0;
+      out.rank = bed - 1 + cover; out.want = p.thick * (0.55 + 0.6 * clamp(out.rank / 0.25, 0, 1));
     }
-    const h = hash2(x, y, this.seed + 541);
-    want = want ? Math.min(4, Math.floor(want * full + h * 1.7 - 0.4)) : h < 0.03 * full ? 1 : 0;
-    if (trunk || out.length) want = Math.min(3, want);
-    for (let i = here.filter(q => !/tree|rock/.test(PROPS[q.def].kind)).length; i < want && from.length; i++) { const def = this.bedding(from, share, x, y, i); if (def) put(def); }
+    const n = Math.min(4, Math.floor(out.want + hash2(x, y, this.seed + 541) * 1.7 - 0.4));
+    for (let i = 0; i < n; i++) { const def = this.bedding(out.from, out.share, x, y, i); if (def) out.leaf += leafOf(def); }
     return out;
+  }
+  /** How full a planting has to be before the bed on this tile is planted: when all the trees round about, and every bed that comes before it, still leave some of the
+   *  greenery that suits the habitat. So there are fewer beds under trees and more in the open, and any exhibit comes out about as green as its animals like.
+   *  Garden flowers outside an exhibit are for the guests, who like twice as many. */
+  private due(t: number): number {
+    const known = this.dues.get(t); if (known !== undefined) return known;
+    const x = t % this.w.w, y = Math.floor(t / this.w.w), home = this.sim.d.exhibitAt[t], { rank } = this.bed(t); let n = 0, trees = 0, beds = 0;
+    for (let j = -ROUND; j <= ROUND; j++) for (let i = -ROUND; i <= ROUND; i++) {
+      const q = this.tile(x + i, y + j); if (q < 0 || this.w.path[q] || this.sim.d.buildingAt[q] || this.sim.d.exhibitAt[q] !== home) continue;
+      const b = this.bed(q); n++; trees += b.tree; if (b.rank > rank) beds += b.leaf;
+    }
+    const v = Math.min(trees + beds, beds / LEAST) / (this.green * n * (this.flowers && !home ? 2 : 1)); this.dues.set(t, v); return v;
   }
   /** A tree already stands too close, whoever planted it. */
   private crowded(x: number, y: number) {

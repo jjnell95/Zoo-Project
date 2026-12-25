@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { box, field, must, pave, yard } from './fixture-people.ts';
-import { PROPS, TERRAIN } from '../src/content/index.ts';
+import { box, field, herd, must, pave, yard } from './fixture-people.ts';
+import { PROPS, SPECIES, TERRAIN } from '../src/content/index.ts';
 import { LANDSCAPES } from '../src/content/wilds.ts';
-import type { Sim } from '../src/core/types.ts';
+import type { Biome, Sim, TerrainId } from '../src/core/types.ts';
+import { zookeeperSays } from '../src/sim/advice.ts';
+import { forecast } from '../src/sim/suitability.ts';
 import { waterAt } from '../src/sim/world.ts';
 import { composeMix, LAYOUTS, LOW } from '../src/ui/planting-layout.ts';
 import { decodeMixes, GARDENS, landscapeMix, scatterMix, type GardenMix, type PlantSite } from '../src/ui/planting.ts';
@@ -41,6 +43,32 @@ test('a layout costs more than an even mix at times, but never three times as mu
       laid += cost(scatterMix(s, tiles, mix, 1)); even += cost(scatterMix(s, tiles, { ...mix, layout: undefined }, 1));
     }
     assert.ok(laid > 0 && laid < even * 3, `${mix.name}: ${laid} against ${even}`);
+  }
+});
+
+test('animals like a laid-out mix of their own habitat as much as an even one, and nobody asks to clear it', () => {
+  const home: Record<string, [Biome, TerrainId]> = {
+    'Oak woodland': ['temperate', 'woodland'], 'Sunlit meadow': ['prairie', 'prairie'], 'Savanna shade': ['savanna', 'savanna'], 'Rainforest trail': ['rainforest', 'jungle'], 'Desert garden': ['desert', 'sand'],
+    'Fern canyon': ['mesozoic', 'jungle'], 'Lily pond': ['wetland', 'marsh'], 'Macaw grove': ['rainforest', 'jungle'], 'Cypress swamp': ['wetland', 'marsh'], 'Freshwater marsh': ['wetland', 'marsh'], 'Arctic tundra': ['polar', 'tundra'],
+    'Tide pools': ['coast', 'tidal_rock'], 'Glacier margin': ['alpine', 'moraine'], Savanna: ['savanna', 'savanna'], 'Woodland glade': ['temperate', 'woodland'], 'Rainforest floor': ['rainforest', 'jungle'], 'Desert wash': ['desert', 'sand'],
+  };
+  for (const mix of GARDENS.filter(g => g.layout)) {
+    const [biome, soil] = home[mix.name], kinds = Object.values(SPECIES).filter(q => q.biome === biome && q.water !== 'aquatic'), land = LANDSCAPES.find(l => l.name === mix.name);
+    /** The mean score for Plants, and how often the zookeeper would have some of them cleared. */
+    const paint = (even: boolean, strokes: number) => {
+      let score = 0, clear = 0, n = 0;
+      for (const [w, h] of [[8, 8], [12, 10]]) for (let k = 0; k < 8; k++) {
+        const s = field({ seed: 1000 + k * 37 }), e = yard(s, 10, 10, w, h, 'moat', soil), tiles = [...e.tiles]; if (land) must(s, landscapeStroke(s, land, tiles)); else if (mix.name === 'Lily pond') must(s, { type: 'terrain', terrain: 'fresh', tiles: box(s, 13, 13, 4, 3) });
+        for (let i = 0; i < strokes; i++) { const items = scatterMix(s, tiles, even ? { ...mix, layout: undefined } : mix, i + 1); if (items.length) must(s, { type: 'prop', items }); }
+        for (const q of kinds) {
+          n++; score += forecast(s, e.id, q.id).parts.find(p => p.key === 'foliage')!.score;
+          if (!even && strokes === 1) { herd(s, q.id, 12, 12, Math.max(1, q.groupMin)); if (zookeeperSays(s, { type: 'exhibit', id: e.id }).some(t => /too many (plants|trees)/.test(t))) clear++; s.state.animals.length = 0; }
+        }
+      }
+      return { score: score / n, clear: clear / n };
+    };
+    const laid = paint(false, 1), even = paint(true, 1), twice = paint(false, 2), said = `${mix.name}: ${laid.score.toFixed(0)} laid out, ${even.score.toFixed(0)} even, ${twice.score.toFixed(0)} painted twice, ${(100 * laid.clear).toFixed(1)}% too many`;
+    assert.ok(laid.score > 90 && laid.score > even.score - 2, said); assert.ok(laid.clear < 0.03, said); assert.ok(twice.score > 88, said);
   }
 });
 
@@ -121,6 +149,22 @@ test('the four new landscapes keep small pools, a dry wash, matching plants and 
     const s = field({ seed }), tiles = box(s, 8, 8, 30, 24), wet = (l: typeof savanna) => landscapeStroke(s, l, tiles).soils!.filter(id => TERRAIN[id].water).length / tiles.length;
     for (const land of [savanna, glade, rain, wash]) assert.deepEqual(new Set(landscapeStroke(s, land, tiles).soils), new Set([...land.banks, land.pond]), `${land.name} ${seed}`);
     assert.ok(wet(savanna) < 0.12 && wet(glade) < 0.12 && wet(rain) < 0.25); assert.equal(wet(wash), 0);
+  }
+  // No puddles: a pond has three tiles or more, unless it runs on past the edge of the brush. Nor does one tile of a soil lie on its own in another.
+  for (const land of LANDSCAPES) for (const seed of seeds) {
+    const s = field({ seed }), tiles = box(s, 6, 6, 40, 40), soils = landscapeStroke(s, land, tiles).soils!, at = (x: number, y: number) => soils[y * 40 + x], beside = (x: number, y: number) => [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]] as const;
+    let alone = 0;
+    for (let y = 2; y < 38; y++) for (let x = 2; x < 38; x++) {
+      const same = beside(x, y).filter(q => at(...q) === at(x, y));
+      if (at(x, y) === land.pond) assert.ok(same.length > 1 || same.some(q => beside(...q).filter(r => at(...r) === land.pond).length > 1), `${land.name} ${seed}: a puddle at ${x},${y}`);
+      else if (!same.length && !beside(x, y).some(q => at(...q) === land.pond)) alone++;
+    }
+    assert.ok(alone < 12, `${land.name} ${seed}: ${alone} tiles of soil on their own`);
+  }
+  // The desert is for desert animals. Camels and fennec foxes like it at least as much as plain sand.
+  for (const [id, least] of [['camel', 75], ['dromedary', 75], ['fennec', 80], ['gemsbok', 75], ['rattlesnake', 72], ['meerkat', 85]] as const) {
+    let score = 0; for (const seed of seeds) { const s = field({ seed }), e = yard(s, 10, 10, 14, 12); must(s, landscapeStroke(s, wash, [...e.tiles])); score += forecast(s, e.id, id).parts.find(p => p.key === 'terrain')!.score / seeds.length; }
+    assert.ok(score > least, `${id}: ${score.toFixed(0)}`);
   }
   // Water needs level ground. Dry sand runs down a slope and across the floor of a tank.
   const s = field({ seed: 608 }), tiles = box(s, 8, 8, 25, 23), sandy = () => landscapeStroke(s, wash, tiles).soils!.map((id, i) => (id === 'sand' ? i : -1)).filter(i => i >= 0), flat = sandy();
