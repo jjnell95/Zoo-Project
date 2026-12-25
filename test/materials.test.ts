@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SURFACES } from '../src/render/surface-data.ts';
 import { barrierShape, buildingShape, Stuff } from '../src/render/view-objects.ts';
+import { surfaceOf } from '../src/render/surface-tag.ts';
 import { Shade } from '../src/render/view-shade.ts';
 
 function paintCodes(g: THREE.BufferGeometry) {
@@ -13,8 +14,7 @@ function paintCodes(g: THREE.BufferGeometry) {
     assert.ok(code <= 0 && Number.isInteger(code));
     assert.equal(tag.getX(i + 1), code);
     assert.equal(tag.getX(i + 2), code);
-    // Above these seven bits travels what the face wears of the player's paint (models-paint.ts).
-    if (-code & 127) result.add(-code & 127);
+    if (surfaceOf(code)) result.add(surfaceOf(code));
   }
   return result;
 }

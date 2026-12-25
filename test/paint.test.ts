@@ -9,6 +9,7 @@ import type { Building, Command, Sim } from '../src/core/types.ts';
 import { exhibitBeside, MOST_WORDS, signFace } from '../src/sim/signs.ts';
 import { barrierShape, buildingShape } from '../src/render/view-objects.ts';
 import { paintedColors, wear, PAINT } from '../src/render/models-paint.ts';
+import { roleOf } from '../src/render/surface-tag.ts';
 import { buildingModel } from '../src/render/models.ts';
 import { version } from '../src/render/view-lite.ts';
 import { setType } from '../src/render/view-signs.ts';
@@ -21,7 +22,7 @@ function park() {
   return { s, stand: put(s, 'snack_kiosk', 20, 19), shop: put(s, 'gift_shop', 22, 18), e: s.state.exhibits[0] };
 }
 /** What a mark says: 0 nothing, 1 main, 2 accent. */
-const role = (glow: number) => Math.floor(Math.max(0, 0.5 - glow) / 128) % 4;
+const role = roleOf;
 
 test('paint, zoo colors, fence paint and sign words are free, previewed truly and undone exactly', () => {
   const { s, shop, e } = park(), sign = put(s, 'exhibit_sign', 12, 20);

@@ -35,7 +35,9 @@ export class Signs {
   private readonly heads = new Map<SpeciesId, CanvasImageSource | null>(); private gone = false;
   /** `picture` gives the portrait of a species. `wake` asks for a frame, for when it has come in and the zoo stands still. */
   constructor(private scene: THREE.Object3D, private shade: Shade, private houses: Houses, private picture: HeadShot, private wake: () => void) {
-    this.mat = patch(new THREE.MeshLambertMaterial(), this.shade, { key: 'sign', color: 'totalEmissiveRadiance += diffuseColor.rgb * 0.2;' });      // letters stay plain to read on the side away from the sun
+    this.mat = patch(new THREE.MeshLambertMaterial(), this.shade, { key: 'sign', vertexPars: 'attribute float aHigh; varying float vHigh;', vertexBegin: 'vHigh = aHigh;', fragmentPars: 'varying float vHigh;',
+      // Letters stay plain to read on the side away from the sun. In the evening a lamp under the eaves shines down on them.
+      color: 'totalEmissiveRadiance += diffuseColor.rgb * (0.2 + uLamps * vec3(0.86, 0.66, 0.42) * (0.34 + 0.6 * vHigh * vHigh));' });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false; scene.add(this.mesh);
   }
   /** Names change as animals move in, so the signs are read over now and then, and at once after an edit. */
@@ -73,7 +75,7 @@ export class Signs {
   }
   /** Two faces for every sign, front and back. */
   private hang(at: Map<string, { x: number; y: number; w: number }>, high: number): void {
-    const n = this.list.length * 12, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2); let i = 0;
+    const n = this.list.length * 12, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), top = new Float32Array(n); let i = 0;
     for (const s of this.list) {
       const L = LETTERING[s.def], p = at.get(s.key)!;
       for (const side of [1, -1]) {
@@ -81,11 +83,11 @@ export class Signs {
         for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
           const dx = (u - 0.5) * L.w, dz = L.z;
           pos.set([s.x + dx * cs + dz * sn, s.y + L.y + (v - 0.5) * L.h, s.z - dx * sn + dz * cs], i * 3); nor.set([sn, 0, cs], i * 3);
-          uv.set([(p.x + e + u * (p.w - 2 * e)) / ROW, 1 - (p.y + e + (1 - v) * (HIGH - 2 * e)) / high], i * 2); i++;
+          uv.set([(p.x + e + u * (p.w - 2 * e)) / ROW, 1 - (p.y + e + (1 - v) * (HIGH - 2 * e)) / high], i * 2); top[i] = v; i++;
         }
       }
     }
-    const g = this.mesh.geometry; g.dispose(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    const g = this.mesh.geometry; g.dispose(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aHigh', new THREE.BufferAttribute(top, 1));
   }
   private lines(g: CanvasRenderingContext2D, text: string, font: string, x: number, y: number, w: number, h: number, most: number, paint: (line: string, x: number, y: number) => void, top = 1e9): number {
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';

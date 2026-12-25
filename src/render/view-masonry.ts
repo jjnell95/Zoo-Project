@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
 import { SURFACES } from './surface-data.ts';
-import { SIGN, WINDOW } from './view-mood.ts';
+import { SIGN, WINDOW, setLamp, setSurface, surfaceOf } from './surface-tag.ts';
 
 const materials = new Map<number, number>();
 // Kit writes flat linear colours into a float32 buffer. Matching them in
@@ -57,10 +57,9 @@ paint('rock_boulder_cracked',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
   '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
 
-// Panes light up in the evening. They have no grain, so they get a number of their own, out of reach of the layers.
-const [glass, shine] = [C.window, C.shine].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
-/** Use the negative half of the existing lamp channel on unlit faces.
- * Low five bits are the surface layer. High bits select the grain axis.
+// Panes light up in the evening. They have no grain. Most are of one blue, the rest are the dark glass of the great barn and the yellow glass of a few houses.
+const [shine, ...glass] = [C.shine, C.window, '#4F8FA8', '#F7C66A', '#FFD98A'].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
+/** Write what each face is made of into its tag (surface-tag.ts): the layer, and 32 or 64 more for the way the grain runs.
  * Only the original faces are tagged. A cutaway or reduced mesh carries
  * the same values and reads from the same object-local coordinates. */
 export function markMaterials(g: THREE.BufferGeometry) {
@@ -68,8 +67,8 @@ export function markMaterials(g: THREE.BufferGeometry) {
   let pane = false;
   for (let k = 0; k < p.count; k += 3) {
     const swatch = key(c.getX(k), c.getY(k), c.getZ(k));
-    pane = swatch === glass || (pane && swatch === shine);               // the gleam lies on the pane before it. Elsewhere the same pale blue is a wet nose or a lemon
-    if (pane) { tags.setX(k, WINDOW).setX(k + 1, WINDOW).setX(k + 2, WINDOW); continue; }
+    pane = glass.includes(swatch) || (pane && swatch === shine);               // the gleam lies on the pane before it. Elsewhere the same pale blue is a wet nose or a lemon
+    if (pane) { setLamp(tags, k, WINDOW); continue; }
     const layer = g.userData.surfaces?.[k/3] ?? materials.get(swatch);
     if (!layer) continue;
     let axis = 0;
@@ -80,20 +79,15 @@ export function markMaterials(g: THREE.BufferGeometry) {
       const z = width(p.getZ(k), p.getZ(k + 1), p.getZ(k + 2));
       axis = y >= x && y >= z ? 1 : z >= x ? 2 : 0;
     }
-    const code = -(layer + axis * 32);
-    tags
-      .setX(k, code)
-      .setX(k + 1, code)
-      .setX(k + 2, code);
+    setSurface(tags, k, layer + axis * 32);
   }
 }
 
 export const MASONRY_PARS = 'varying vec3 vBuild;';
 export const MASONRY = /* glsl */ `
-if (vGlow < -.5 && vGlow > -190. && uNatural > .5) {
-  int code = int(.5 - vGlow);
-  int layer = code & 31;
-  int grain = code >> 5;
+if (madeOf > 0 && uNatural > .5) {
+  int layer = madeOf & 31;
+  int grain = madeOf >> 5;
   vec3 dp = dFdx(vBuild), dq = dFdy(vBuild);
   float near = 1. - smoothstep(.019,.069,max(length(dp),length(dq)));
   if (near > .001) {
@@ -159,5 +153,5 @@ if (vGlow < -.5 && vGlow > -190. && uNatural > .5) {
 /** Whatever is painted and stands above the awning of a shop is its sign: a giant hot dog, a soda cup, the letters over the gate. Roofs have a surface of their own and stay dark. */
 export function markSigns(g: THREE.BufferGeometry, above: number) {
   const { position: p, aGlow: tags } = g.attributes;
-  for (let k = 0; k < p.count; k += 3) if (tags.getX(k) === 0 && Math.min(p.getY(k), p.getY(k + 1), p.getY(k + 2)) > above) (tags as THREE.BufferAttribute).setX(k, SIGN).setX(k + 1, SIGN).setX(k + 2, SIGN);
+  for (let k = 0; k < p.count; k += 3) if (tags.getX(k) <= 0 && !surfaceOf(tags.getX(k)) && Math.min(p.getY(k), p.getY(k + 1), p.getY(k + 2)) > above) setLamp(tags, k, SIGN);
 }
