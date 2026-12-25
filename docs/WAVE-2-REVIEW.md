@@ -178,6 +178,31 @@ The slowest frame of each warm run occurred at the same place in PR 13 and the r
 
 In Suncrest the secondary passes drew 39,942 triangles at index 125, 95,616 at 126 and none at 127. Both builds also drew a shadow map at 126. In Atlas, frame 94 combined 184,850 secondary triangles with a shadow map. At index 78 both parks showed a similar rise in secondary work after the zoom, with no shadow map. Start a GPU trace at these three transitions. Time the ground and the shadows separately before changing either one. High quality on hardware already bypasses the smaller preview used here.
 
+### Suncrest cross-checks
+
+Two additional software comparisons used a standalone runner. It verifies the original HTML files, opens each one in a fresh local sandbox and runs the benchmark’s own camera functions. The first comparison ran PR 13 followed by the reviewed game. The second repeated that pair and reversed the order for a second round. All 1,536 requested frames matched the original per-frame drawing counts. These visits were separate from the main study. The portable runner cannot request garbage collection between laps.
+
+| High, warm laps | PR 13 | Reviewed | Total change | Other 120 frames | Median drag frame |
+|---|---:|---:|---:|---:|---:|
+| Portable, one round | 105.24 s | 111.48 s | +5.9% | +14.4% | −52.7% |
+| Portable, two rounds | 103.49 s | 98.32 s | −5.0% | +3.2% | −60.1% |
+
+The full lap changed direction between tests. The saving during a drag was consistent. The other 120 frames took longer on average in each study. The size of that increase varied considerably. Frame 126 remained the longest warm frame in each of the six additional visits.
+
+A separate trace repeated the reviewed Suncrest high route. It added a blocking pixel read after terrain painting and after a shadow map update. This changes scheduling, so the measurements below serve only to locate work during a transition. The frame indices and geometry matched the normal route. Times include the additional waits.
+
+| Warm frame | Total ms | Terrain ms | Shadow ms |
+|---|---:|---:|---:|
+| 78 · zoom settles | 2183.9 | 1446.7 | 0.0 |
+| 94 · leave wildlife | 2218.0 | 1465.5 | 45.7 |
+| 95 · next paused frame | 731.1 | 0.0 | 0.0 |
+| 126 · return turn settles | 2441.0 | 1693.8 | 84.7 |
+| 127 · next overview frame | 749.7 | 0.0 | 0.0 |
+
+At the three transitions, repainting the terrain accounted for 66–69% of elapsed time in this trace. At 95 and 127 the renderer reused the painting. The main scene and other work still dominated the full warm lap, which spent 22.5 of 101.6 seconds painting terrain and 3.6 seconds updating shadows.
+
+If hardware shows the same pattern on exit, test retaining the previous park painting while the wildlife camera is open. At this resolution another 1,536 × 1,024 RGBA8 colour texture alone would occupy 6 MiB. It would need to track changes in the park while the camera was away. Keep the single cache until the expected gain justifies that memory and invalidation work.
+
 ### Opening the game and memory
 
 **Menu ready / park open, milliseconds**
@@ -225,6 +250,17 @@ The [first-cycle giraffe](VISUAL-DEVELOPMENT.md#model-cost) carried its own coat
 ### Filtering control
 
 In a separate pair of Suncrest high pilot builds, changing only the material array’s anisotropy from 1 to 4 produced identical per-frame draw counts. The cold lap took 106.4 and 107.8 seconds respectively. The warm lap took 101.9 and 104.2 seconds. One run per setting cannot establish a 2% cost. I kept the 4× cap for sharper oblique views. These pilot results are separate from the final comparison.
+
+After tracing the warm lap, I held the reviewed game at tick 104. I replayed the same main-scene geometry and terrain batches at 1× and 4×, in a balanced order. Each measurement took the median of eight draws per setting after warm-up. The menu, game clock and camera stayed fixed. Terrain replays drew the original batches without copying them back to the final sheet. Main-scene replays used the existing sheet and shadow textures.
+
+| Frozen view and pass | 1×, ms | 4×, ms | Change |
+|---|---:|---:|---:|
+| Overview, main scene | 687.05 | 692.75 | +0.8% |
+| Overview, terrain | 1619.30 | 1660.55 | +2.5% |
+| Zebra close-up, main scene | 276.85 | 269.90 | −2.5% |
+| Zebra close-up, terrain | 912.65 | 969.75 | +6.3% |
+
+At 4×, a second comparison turned only the fine sample off and on for the close-up terrain. The medians were 884.45 and 881.40 ms. All five pairs had overlapping ranges. The close terrain cost of filtering warrants a hardware check. The study provides little evidence for removing the fine layer.
 
 ## Measurement method
 
