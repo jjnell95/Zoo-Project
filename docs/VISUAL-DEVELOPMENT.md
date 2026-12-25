@@ -172,3 +172,27 @@ With both models the cached views drew 26.5% of the direct Suncrest triangle cou
 2. **Check distribution in other browsers.** This computer's managed Chromium blocks direct `file://` navigation. The tests delivered the exact standalone bytes from memory with networking disabled and rejected every external request. Verify a double-click from disk, browser storage, audio and local file import/export in the intended desktop browsers. Test real touch targets, pinch gestures, large text and assistive technology on hardware.
 3. **Review the two model studies before adding more.** The pipeline supports the game's skeleton and named opaque materials. A wider library would need per-family rig mappings, size and memory budgets, and a review of colour and silhouette changes at the distance switch. Separate textures, arbitrary third-party animation clips, transparency and mesh compression are outside this proof of concept. The Blender Python workflow was exercised locally. A live Blender MCP connection was unavailable.
 4. **Release review.** The project is on a local branch. The checkpoint contains no deployment or new GitHub merge. Use the comparison gallery, playtest and measurements when deciding whether to publish it.
+
+## Second cycle
+
+This cycle was built as file-disjoint packages in separate worktrees and merged in two waves. The second wave was stopped early, so only its committed stages are in; see the open list below.
+
+What changed for the player:
+
+- Care feedback reports what was measured. Meters read Fed and Refreshed, a vet no longer counts as a feeder, and "will come soon" is said only when that job is the next one a free member of staff would take (`helpFor` in `src/sim/staff-jobs.ts`). Simulation outcomes and saves are unchanged: 84 monthly save hashes matched the previous build with message text blanked.
+- An exhibit's Advice tab opens with a "ready for animals" list from `src/sim/readiness.ts`.
+- Cash and rating open their zoo status tabs, each catalog tab keeps its place, and the title pages, dialogs and park share one skin, one focus ring and one set of tokens, which a test ties to `docs/DESIGN.md`.
+- Ponds have eased shorelines, lit banks and a waterline. Terrain borders are ragged. The wildlife camera has air behind its subject.
+- Hoofed animals have jointed legs, blended necks and tails, and eyes with lids. Zebras, the gorilla, penguins and the tyrannosaur were reshaped. Rocks, trunks and toys were reworked.
+- The far giraffe herd and the authored near giraffe now wear the same coat plate.
+- The main pass draws only what is in the picture, picture quality steps back up after a long calm, and the benchmark has a fixed camera route.
+- The Blender workshop runs from the `bpy` pip module with no Blender install.
+
+Measured on the final tree: type check clean; 851 tests, 837 pass, 14 skipped by default, none fail; playtest, desk check at 14 viewport and text sizes, model check with all four fallbacks, and the 24-view review pass. The offline file is 13,448,658 bytes, down from 14,593,266, mostly from storing the giraffe coat as WebP.
+
+Open at this checkpoint:
+
+- Frame time against the previous release was not measured. The fixed-route benchmark exists; the comparison run does not.
+- The interface and rendering reviews of the first wave did not finish. Only the care review did, and its one major finding is fixed.
+- Not started or not committed: ground detail near the lens, anisotropic filtering, wall masonry scale, the curled sleeping pose, the dolphin, skinned shadows at lower detail, and the steps for adding a second authored animal.
+- The executable Blender route is untested here; only the `bpy` module route was run.

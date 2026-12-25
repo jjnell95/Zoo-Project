@@ -419,7 +419,8 @@ button.line-m:hover .news-t { text-decoration: underline; text-underline-offset:
 .tab-body > * + * { margin-top: .625rem; }
 .tab-body > .sec, .tab-body > div > .sec { margin-top: .875rem; }
 .tab-body > .meter + .meter { margin-top: .4375rem; }
-.says { padding-top: .5rem; border-top: 2px dashed var(--dash); }
+.says { padding-top: .5rem; border-top: 2px dashed var(--dash); overflow-wrap: anywhere; }
+.alarm span { overflow-wrap: anywhere; }
 .says b { color: var(--deep); }
 .facts2 { padding-top: .25rem; border-top: 2px dashed var(--dash); }
 .advice { display: grid; gap: .4375rem; }

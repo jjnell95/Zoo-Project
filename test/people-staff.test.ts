@@ -129,6 +129,7 @@ test('what is promised is what the work list holds: help that is said to be comi
   const s = smallZoo({ services: false }), st = s.state, count: Record<string, number> = {}; must(s, { type: 'assign', staff: st.staff.find(p => p.role === 'vet')!.id, exhibits: [st.exhibits[0].id, st.exhibits[1].id] });
   const check = (need: Need, id: number) => {
     const h = helpFor(s, need, id), has = (p: (typeof st.staff)[number]) => jobsFor(s, p).some(j => j.type === need && j.id === id); count[h.state] = (count[h.state] ?? 0) + 1;
+    if (h.state === 'soon') { const w = h.who!, j = jobsFor(s, w).find(q => !(w.duty && st.tick < w.duty.skipTo && w.duty.skip.includes(`${q.type}:${q.id}`))); assert.ok(j && j.type === need && j.id === id, `${need} ${id} is promised soon by ${w.name}, whose next job is ${j?.type} ${j?.id}`); }
     if (h.state === 'coming' || h.state === 'working') { assert.equal(h.who!.task.type, need); assert.equal(h.who!.task.id, id); }
     else if (h.state === 'soon' || h.state === 'busy') assert.ok(has(h.who!), `${need} ${id} is ${h.state} for ${h.who!.name}, who has no such job`);
     else if (h.state !== 'blocked') assert.ok(!st.staff.some(has), `${need} ${id} is ${h.state}, and somebody has the job`);

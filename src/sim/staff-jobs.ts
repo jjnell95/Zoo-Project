@@ -216,7 +216,9 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
   if (!open) return { state: need === 'capture' && a && !a.exhibit ? 'nowhere' : 'done', role };
   const key = `${need}:${id}`, free = mine.filter(p => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(key)));
   if (!free.length) return { state: 'blocked', role, who: mine[0] };
-  const idle = free.find(p => p.task.type === 'none' || p.task.type === 'patrol');
+  // "Soon" is a promise: make it only when this is the very job a free person would set out for next, not just one on their list.
+  const next = (p: Staff) => jobsFor(s, p).find(j => !(p.duty && now < p.duty.skipTo && p.duty.skip.includes(`${j.type}:${j.id}`)) && !(j.type === 'talk' && j.score < 0));
+  const idle = free.find(p => { if (p.task.type !== 'none' && p.task.type !== 'patrol') return false; const j = next(p); return !!j && j.type === need && j.id === id; });
   return idle ? { state: 'soon', role, who: idle } : { state: 'busy', role, who: free[0] };
 }
 /** Each job in plain words, for a sentence. */
