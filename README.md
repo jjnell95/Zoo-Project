@@ -62,6 +62,8 @@ Drag with **Curve** for a smooth bend or an S, or with **Round** for a circle or
 
 Press **C** and drag a box around any part of your zoo, or click an exhibit. It is in your hand as a blueprint: **R** turns it, **F** flips it, and every click builds another. Take everything, only the garden, only the paths and buildings, or whole exhibits. **Ctrl + X** moves a place instead. A blueprint keeps the paint, the fence color, the words on your signs and the borders of your paths.
 
+![A blossom garden blueprint in hand beside the library](docs/blueprints.webp)
+
 Save your best designs under **Buildings → Blueprints** and share them as a short code or a file. Eight examples are ready to build: a welcome plaza, a picnic court, a blossom garden, a lantern garden, a flamingo lagoon, a savanna lookout, a treetop walk and a snowy hot spring. Changed your mind twice? **Ctrl + Y** puts back what you undid.
 
 ## Make it yours
@@ -76,7 +78,11 @@ Press **K** or the sun key on the map to see your zoo by day, at golden hour, in
 
 Put up two **Climbing poles** inside an exhibit and a rope ties itself between them. Add more poles, a **Treetop tower** or a strong tree within about 5 tiles, and the ropes grow into a whole route through the air. While you hold a pole, green ropes show where it will reach, and a short line tells you what is in the way when it cannot. Siamangs swing hand over hand and sing by turns. Spider monkeys use their tail as a fifth hand. Golden lion tamarins run along the top, and two-toed sloths take their time, upside down. Babies ride on a parent.
 
+![Spider monkeys on ropes on a misty morning](docs/treetops.webp)
+
 Try a **Hot spring** for Japanese macaques: when it gets cold, the troop climbs in to soak while steam rises over the snowy stones. A gerenuk stands on its hind legs to eat leaves other antelopes cannot reach, and a crested porcupine turns its back and rattles its quills when anyone comes too close. Dig a long pool and watch pelicans or a giant otter family fish in a line. Look closely among the kelp for a leafy seadragon.
+
+![Japanese macaques in a steaming hot spring in the evening](docs/hot-spring.webp)
 
 ![New animals: siamang, golden lion tamarin, Pallas's cat, Japanese macaque, giant otter and leafy seadragon](docs/new-animals.webp)
 
@@ -183,7 +189,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 29 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
 | `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
-| `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Run `npm run build` after updating a park. |
+| `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Then run `node tools/run.mjs tools/treetop-walk.ts` to add the four homes on ropes, and `npm run build`. |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
@@ -196,6 +202,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/run.mjs tools/visual-parks.ts` | Create five playable photo stops in `.shots/parks`. Open a `.zoo.txt` file in Load game and use Park guide → Named. |
 | `node tools/visual-gallery.mjs .shots/before .shots/after .shots/compare.html` | Pair two sets of PNGs in a self-contained comparison viewer. Optionally append a benchmark summary or one or more matching fixed-route summaries. |
 | `node tools/compare-runs.mjs .shots/measurements` | Summarise interleaved benchmark runs as described in the [visual review](docs/VISUAL-DEVELOPMENT.md). |
+| `node tools/frame-counters.mjs [html] [folder]` | Count triangles and draw calls at fixed views, for comparing two builds on a busy machine. Add `--compare` and two folders to see the difference. |
 | `node tools/desk-check.mjs` | Check the park at 15 layout settings, the live menu at 10 compact sizes and search, filters, book navigation and the folded phone catalogue. |
 | `node tools/check-models.mjs` | Verify the standalone GLB and JSON glTF paths, image failure and procedural fallbacks after a normal build. |
 | `node tools/blender/bake.mjs --out .tmp/gallery --blend` | Optionally regenerate the two GLBs and editable projects with Blender. |
