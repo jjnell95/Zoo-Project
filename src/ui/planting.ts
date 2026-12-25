@@ -19,7 +19,7 @@ export const landscapeMix = ({name, mix, density, layout}: Landscape): GardenMix
 });
 export const GARDENS: GardenMix[] = [
   { name: 'Oak woodland', ids: ['oak', 'maple', 'birch', 'cinnamon_fern', 'wild_rose', 'hollow_log'], density: 'natural', width: 5, layout: 'grove' },
-  { name: 'Sunlit meadow', ids: ['bluestem', 'lupine', 'poppy', 'coneflower', 'sunflower', 'feather_grass'], density: 'lush', width: 5, layout: 'open' },
+  { name: 'Sunlit meadow', ids: ['bluestem', 'lupine', 'poppy', 'coneflower', 'sunflower', 'feather_grass'], density: 'natural', width: 5, layout: 'open' },
   { name: 'Savanna shade', ids: ['acacia', 'baobab', 'elephant_grass', 'thorn_scrub', 'termite_mound'], density: 'light', width: 7, layout: 'open' },
   {
     name: 'Rainforest trail',
