@@ -192,7 +192,7 @@ export class Tools {
   /** What the pointer would report from the middle of the cursor's tile. Lines of fence run along its north side. */
   private under(c: Pt): Pick {
     const w = this.app.sim().state.world, t = this.tool, line = t?.kind === 'barrier' && this.opts.barrier === 'run', own = t?.kind === 'gate' ? t.exhibit : 0, d = this.app.sim().d;
-    const fenced = t?.kind === 'gate' || (t?.kind === 'clear' && this.opts.clear === 'barriers') ? tileEdges(w, c.x, c.y).find(e => w.barrier[e] && (!own || edgeTiles(w, e).some(q => q >= 0 && d.exhibitAt[q] === own))) : undefined;
+    const fenced = t?.kind === 'gate' || t?.kind === 'paint' || (t?.kind === 'clear' && this.opts.clear === 'barriers') ? tileEdges(w, c.x, c.y).find(e => w.barrier[e] && (!own || edgeTiles(w, e).some(q => q >= 0 && d.exhibitAt[q] === own))) : undefined;
     return { tile: { ...c }, fx: c.x + (line ? 0 : 0.5), fy: c.y + (line ? 0 : 0.5), edge: fenced ?? hEdge(w, c.x, c.y), ref: null };
   }
 
@@ -226,7 +226,7 @@ export class Tools {
   /** The exhibit whose fence the pointer is on, if that fence takes paint. */
   private fenced(p: Pick): Exhibit | undefined {
     const sim = this.app.sim(), w = sim.state.world, type = p.edge >= 0 ? w.barrier[p.edge] : 0, off = Math.min(Math.abs(p.fx - Math.round(p.fx)), Math.abs(p.fy - Math.round(p.fy)));
-    if (!type || !stainable(BARRIER_IDS[type - 1]) || off > 0.4) return undefined;
+    if (!type || !stainable(BARRIER_IDS[type - 1]) || (off > 0.4 && !this.cursor)) return undefined;
     const ids = edgeTiles(w, p.edge).map(t => (t < 0 ? 0 : sim.d.exhibitAt[t])), on = p.tile ? sim.d.exhibitAt[idx(w, p.tile.x, p.tile.y)] : 0; return sim.d.byId.exhibit(ids.includes(on) && on ? on : ids.find(id => id) ?? 0);
   }
   /** A building under the brush, or else the fence it is held to. */
