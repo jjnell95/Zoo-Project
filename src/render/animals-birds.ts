@@ -1,7 +1,7 @@
 // Ostrich, flamingo, two penguins and peafowl. Drawn in metres. The joint halfway down a bird's leg is its ankle, so it points back.
 import type { SpeciesId } from '../core/types.ts';
 import type { Plan, RigSpec } from './animals-motion.ts';
-import { bands, shade, type Paint, type RigBuilder, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 
 const INK = '#2A2226';
 export interface BirdLeg { hip: V3; ankle: V2; sole: V2; thigh: number; shin: number; bone: number; toe: number; claws?: boolean; up: Paint; low: string; feather?: number; tag?: string }
@@ -68,24 +68,55 @@ const flamingo: RigSpec = {
 
 /* ---- African penguin ---- */
 const TUX = '#2B2A31', SHIRT = '#F7F3EA';
+/** A penguin's wing is a stiff paddle: thick at the leading edge, dark outside and pale within, its root sunk in the shoulder. `l` is its length, `c` its widest chord and `out` how far the tip stands off the body. */
+function flipper(s: Shape, [x, y, z]: V3, l: number, c: number, out: number, top: string, under: string): void {
+  s.foil([[[x + c * 0.34, y + l * 0.05, z - c * 0.4], [x - c * 0.22, y + l * 0.03, z - c * 0.4], c * 0.1], [[x + c * 0.58, y - l * 0.14, z + out * 0.3], [x - c * 0.36, y - l * 0.17, z + out * 0.32], c * 0.15], [[x + c * 0.5, y - l * 0.5, z + out * 0.68], [x - c * 0.5, y - l * 0.54, z + out * 0.7], c * 0.13], [[x + c * 0.16, y - l * 0.82, z + out * 0.92], [x - c * 0.56, y - l * 0.84, z + out * 0.93], c * 0.085], [[x - c * 0.3, y - l, z + out], [x - c * 0.5, y - l * 0.99, z + out], c * 0.02]], [0, 0.1, 1], top, under);
+}
+/** A webbed foot flat on the ground: a pad that fans out forward, three toes lying on it and a blunt nail on each. `l` is its length ahead of the ankle. */
+function webFoot(s: Shape, x: number, z: number, l: number, color: string, nail: string): void {
+  s.limb([[x - l * 0.42, l * 0.2, l * 0.2, l * 0.2], [x + l * 0.1, l * 0.15, l * 0.14, l * 0.36], [x + l * 0.62, l * 0.085, l * 0.08, l * 0.56], [x + l * 0.86, l * 0.05, l * 0.045, l * 0.5]], color, { z, seg: 6 });
+  if (s.fine) for (const d of [-1, 0, 1]) { const w = d * l * 0.46, e = d ? 0.9 : 1.04; s.tube([[x - l * 0.05, l * 0.3, z + w * 0.15], [x + l * 0.5 * e, l * 0.2, z + w * 0.62], [x + l * e, l * 0.1, z + w]], [l * 0.13, l * 0.1, l * 0.065], color, 4).stud([x + l * e, l * 0.1, z + w], [1, -0.35, d * 0.4], l * 0.06, l * 0.2, nail, { sides: 4 }); }
+}
 const penguin: RigSpec = {
   size: 0.16, len: 0.64, young: 0.4, female: 0.95,
   plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, headDown: -0.2, neckMax: 1.4, shy: 0.15, tail: 'still', heave: 0,
     pose: (j, c) => { for (const w of j.rig.wings) { const s = j.rig.parts[w].side; j.rx[w] = -s * (0.12 + 0.3 * c.mv + (c.act === 'swim' ? 0.5 + 0.55 * Math.sin(c.t * 7 + c.seed * 9) : 0) + c.p.wing * 0.8 + 0.04 * Math.sin(c.t * 1.3 + c.seed * 20)); } } },
   build(b) {
-    const chick = b.v.young, K = chick ? '#7B706B' : TUX, W = chick ? '#B8ACA2' : SHIRT, tag = chick ? 'down' : '';
+    const chick = b.v.young, K = chick ? '#7B706B' : TUX, W = chick ? '#B8ACA2' : SHIRT, HORN = chick ? '#4A4446' : '#26232A', tag = chick ? 'down' : '';
     b.part('torso', null, [-0.02, 0.3, 0], s => {
-      s.limb([[0.02, 0.535, 0.055, 0.06], [0.014, 0.465, 0.088, 0.094, 0.078], [0.012, 0.42, 0.106, 0.11, 0.088], [0.014, 0.32, 0.128, 0.13, 0.098], [0.01, 0.19, 0.126, 0.132, 0.102], [-0.01, 0.095, 0.09, 0.106, 0.088], [-0.02, 0.052, 0.045, 0.062, 0.055]], (a, i) => (a > 85 ? K : !chick && (i === 1 && a < 85 || (a > 50 && i > 1 && i < 5)) ? K : W), { seg: 10 });
-      if (!chick) for (const [y, z] of [[0.33, 0.03], [0.28, -0.035], [0.24, 0.02]]) s.sheet([[[0.139, y + 0.009, z - 0.007], [0.14, y, z + 0.009], [0.139, y - 0.009, z - 0.004]]], K);
+      const T: Ring[] = [[0.02, 0.535, 0.04, 0.044], [0.0165, 0.468, 0.085, 0.093, 0.079], [0.016, 0.458, 0.089, 0.097, 0.082], [0.0155, 0.446, 0.093, 0.101, 0.084], [0.015, 0.433, 0.097, 0.105, 0.087], [0.0145, 0.418, 0.102, 0.109, 0.089], [0.014, 0.4, 0.108, 0.114, 0.092], [0.0143, 0.385, 0.112, 0.117, 0.093], [0.016, 0.31, 0.128, 0.13, 0.1], [0.012, 0.19, 0.126, 0.132, 0.102], [-0.008, 0.095, 0.092, 0.106, 0.088], [-0.02, 0.052, 0.045, 0.062, 0.055]];
+      // The black horseshoe runs down each side to the thigh, painted on. From further off a facet is all there is to carry it.
+      const lo = s.fine ? 47 : 35, hi = 65;
+      s.limb(T, (a, i) => (a > 88 || (!chick && i > 5 && i < 10 && a > lo && a < hi) ? K : W), { seg: 12, soft: 2 });
+      if (chick) return;
+      // Over the top of the breast it is an arch, which no ring of colour can be. It is cut to lie on the rings the breast is drawn with, a hair clear of them.
+      const ring = (i: number, a: number): V3 => { const p = T[i - 1], q = T[i + 1], u = Math.atan2(q[1] - p[1], q[0] - p[0]), [x, y, r, w = r] = T[i], d = Math.cos(a) * (r + 0.0024); return [x - Math.sin(u) * d, y + Math.cos(u) * d, Math.sin(a) * (w + 0.0024)]; };
+      const on = (y: number, deg: number, z: number): V3 => { let i = 1; while (i < 6 && T[i + 1][1] > y) i++; const f = (T[i][1] - y) / (T[i][1] - T[i + 1][1]), a = (deg * Math.PI) / 180, A = ring(i, a), B = ring(i + 1, a); return [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, (A[2] + (B[2] - A[2]) * f) * z]; };
+      const arch = (deg: number, top: number, wide: number) => (deg >= wide ? 0.385 : 0.385 + (top - 0.385) * (1 - (deg / wide) ** 1.7) ** (1 / 1.7)), band: V3[][] = [], cut = s.fine ? [0, 6, 12, 18, 24, 30, 36, 41, 45, 47, 53, 59, 65] : [0, 12, 24, 36, 47, 56, 65], m = s.fine ? 3 : 1;
+      for (let j = 0; j + 1 < cut.length; j++) for (let k = 0; k < m; k++) for (const z of [1, -1]) {
+        const at = (deg: number, f: number) => { const y0 = arch(deg, 0.444, lo), y1 = arch(deg, 0.468, hi); return on(y0 + (y1 - y0) * f, deg, z); }, A = at(cut[j], (k + 1) / m), B = at(cut[j + 1], (k + 1) / m), C = at(cut[j + 1], k / m), D = at(cut[j], k / m);
+        band.push(z > 0 ? [A, B, C] : [A, C, B], z > 0 ? [A, C, D] : [A, D, C]);
+      }
+      s.face(band, K);
+      // Then the few spots no two birds share.
+      for (const [z, y, r] of [[0.03, 0.335, 0.008], [-0.036, 0.29, 0.0065], [0.018, 0.235, 0.007], [-0.012, 0.38, 0.0055], [0.05, 0.26, 0.005], [-0.05, 0.2, 0.006]]) s.stamp(blot(z, y, r, 5, 0.3), K, { from: 'front', eps: 0.0025 });
     }, { tag });
-    b.part('neck', 'torso', [0.02, 0.51, 0], s => s.limb([[0.018, 0.49, 0.066, 0.07], [0.025, 0.56, 0.05, 0.052]], (a, _) => (a > 70 ? K : W), { seg: 7, caps: 'none' }), { tag });
+    // Black throat under the chin and a black nape. Between them the white of the breast comes up the side of the neck to meet the band over the eye.
+    b.part('neck', 'torso', [0.02, 0.51, 0], s => s.limb([[0.016, 0.47, 0.072, 0.08], [0.022, 0.53, 0.058, 0.064], [0.026, 0.578, 0.05, 0.053]], (a, i) => (a < (i ? 66 : 92) || (i && a > 120) ? K : W), { seg: 10, caps: 'none', soft: 3 }), { tag });
     b.part('head', 'neck', [0.025, 0.56, 0], s => {
-      s.limb([[-0.03, 0.585, 0.035, 0.036], [0.02, 0.592, 0.055, 0.052], [0.065, 0.582, 0.04, 0.037], [0.088, 0.574, 0.022, 0.02], [0.135, 0.56, 0.014, 0.012], [0.15, 0.55, 0.004, 0.004]], (a, i) => (i > 1 ? (chick ? K : TUX) : chick ? K : i === 0 && a > 40 && a < 140 ? W : K), { seg: 8 });
-      if (!chick) s.stamp([[0.04, 0.615], [0.075, 0.6], [0.07, 0.588], [0.045, 0.592]], '#E79A93'); s.gaze(0.055, 0.59, 0.009, chick ? INK : '#120E12');
+      s.limb([[-0.034, 0.588, 0.03, 0.032], [-0.006, 0.597, 0.05, 0.05], [0.03, 0.598, 0.054, 0.051], [0.062, 0.59, 0.042, 0.04], [0.084, 0.58, 0.026, 0.024]], K, { seg: 10 });
+      // The bill is deep and blunt, hooked at the tip, with a pale bar across it.
+      s.limb([[0.07, 0.574, 0.027, 0.022, 0.005], [0.102, 0.57, 0.025, 0.017, 0.004], [0.122, 0.566, 0.022, 0.014, 0.004], [0.134, 0.562, 0.019, 0.012, 0.004], [0.147, 0.555, 0.011, 0.007, 0.004], [0.151, 0.546, 0.002, 0.002]], bands(HORN, HORN, chick ? HORN : '#B5B1AE', HORN), { seg: 8 });
+      if (!chick) {
+        s.stamp(stripe([[0.076, 0.609], [0.05, 0.63], [0.014, 0.634], [-0.01, 0.614], [-0.012, 0.585], [0.002, 0.558], [0.02, 0.543]], [0.004, 0.01, 0.015, 0.02, 0.024, 0.028, 0.03]), W, { eps: 0.002 });
+        s.stamp(stripe([[0.082, 0.597], [0.062, 0.612], [0.04, 0.617]], [0.008, 0.012, 0.004]), '#E79A93', { eps: 0.002 });
+      }
+      s.gaze(0.05, 0.598, 0.0105, INK, chick ? undefined : { iris: '#7A5234', lid: '#E79A93', tilt: -0.2 });
     }, { tag });
-    b.pair('wing', 'torso', [0.01, 0.43, 0.105], s => s.plate([[0.03, 0.02], [0.035, -0.08], [0, -0.2], [-0.035, -0.23], [-0.045, -0.12], [-0.03, 0.01]], [0.01, 0.43, 0.115], [1, 0, 0], [0, 0.98, -0.16], K, { back: W, thick: 0.012 }), { chiral: true, tag });
-    b.part('tail', 'torso', [-0.06, 0.09, 0], s => s.limb([[-0.05, 0.1, 0.03, 0.03], [-0.12, 0.03, 0.01, 0.02]], K, { seg: 4 }), { tag });
-    b.leg('hind', { hip: [-0.01, 0.12, 0.05], knee: [0.004, 0.06, 0.05], sole: [-0.005, 0, 0.05], bend: -1, upper: s => s.limb([[-0.01, 0.13, 0.03], [0.004, 0.055, 0.02]], W, { z: 0.05, seg: 5 }), lower: s => { s.limb([[0.004, 0.065, 0.02], [-0.005, 0.014, 0.018]], TUX, { z: 0.05, seg: 4 }).plate([[-0.03, -0.012], [0.05, -0.03], [0.04, -0.008], [0.062, 0], [0.04, 0.012], [0.05, 0.032], [-0.03, 0.012]], [-0.005, 0.006, 0.05], [1, 0, 0], [0, 0, -1], TUX, { thick: 0.012 }); }, tag });
+    b.part('jaw', 'head', [0.066, 0.571, 0], s => s.limb([[0.064, 0.571, 0.004, 0.02, 0.017], [0.1, 0.567, 0.003, 0.015, 0.014], [0.122, 0.563, 0.003, 0.012, 0.012], [0.134, 0.559, 0.003, 0.009, 0.009], [0.145, 0.553, 0.002, 0.004, 0.004]], bands(HORN, HORN, chick ? HORN : '#B5B1AE', HORN), { seg: 6 }), { tag });
+    b.pair('wing', 'torso', [0.01, 0.43, 0.105], s => flipper(s, [0.012, 0.435, 0.105], 0.25, 0.066, 0.05, K, W), { chiral: true, tag });
+    b.part('tail', 'torso', [-0.06, 0.09, 0], s => s.limb([[-0.05, 0.1, 0.03, 0.036], [-0.09, 0.06, 0.016, 0.03], [-0.12, 0.03, 0.006, 0.018]], K, { seg: 5 }), { tag });
+    b.leg('hind', { hip: [-0.01, 0.12, 0.05], knee: [0.004, 0.06, 0.05], sole: [-0.005, 0, 0.05], bend: -1, upper: s => s.limb([[-0.01, 0.13, 0.03], [0.004, 0.055, 0.02]], W, { z: 0.05, seg: 5 }), lower: s => { s.limb([[0.004, 0.065, 0.02], [-0.005, 0.014, 0.018]], TUX, { z: 0.05, seg: 5 }); webFoot(s, -0.005, 0.05, 0.052, TUX, INK); }, tag });
     b.muzzle = [0.15, 0.545];
   },
 };
@@ -101,15 +132,15 @@ const emperor_penguin: RigSpec = {
     b.part('torso', null, [-0.03, 0.56, 0], s => {
       s.limb([[0.045, 1.0, 0.085, 0.095], [0.035, 0.9, 0.13, 0.145, 0.12], [0.03, 0.8, 0.165, 0.18, 0.145], [0.035, 0.6, 0.212, 0.215, 0.165], [0.03, 0.36, 0.215, 0.222, 0.175], [-0.01, 0.17, 0.155, 0.18, 0.15], [-0.03, 0.09, 0.08, 0.11, 0.1]], (a, i) => (a > 92 ? K : !chick && a > 78 && i < 5 ? E : !chick && i === 0 ? GOLD_L : W), { seg: 10, soft: 4 });
     }, { tag });
-    b.part('neck', 'torso', [0.04, 0.95, 0], s => s.limb([[0.04, 0.92, 0.108, 0.115], [0.045, 1.05, 0.078, 0.082]], (a) => (a > 88 ? E : chick ? W : GOLD_L), { seg: 8, caps: 'none', soft: 4 }), { tag });
+    b.part('neck', 'torso', [0.04, 0.95, 0], s => s.limb([[0.04, 0.92, 0.108, 0.115], [0.045, 1.05, 0.078, 0.082]], (a) => (a < 92 ? E : chick ? W : GOLD_L), { seg: 8, caps: 'none', soft: 4 }), { tag });
     b.part('head', 'neck', [0.045, 1.05, 0], s => {
       s.limb([[-0.035, 1.085, 0.055, 0.058], [0.035, 1.095, 0.085, 0.082], [0.105, 1.085, 0.06, 0.056], [0.14, 1.075, 0.034, 0.03], [0.205, 1.045, 0.017, 0.016], [0.232, 1.026, 0.006, 0.006]], (a, i) => (chick ? (i > 2 ? '#2F3036' : i > 0 && a > 40 ? '#F4F2EC' : E) : i > 2 && a > 100 ? '#E8806A' : E), { seg: 8, soft: 4 });
       if (!chick) for (const z of [1, -1]) s.stamp([[0.045, 1.115], [0.075, 1.085], [0.06, 1.035], [0.02, 1.01], [-0.03, 1.015], [-0.035, 1.06], [0, 1.1]], GOLD, { eps: 0.004, side: z as 1 | -1 });
       s.gaze(0.098, 1.1, 0.012, chick ? INK : '#7A5A3A');
     }, { tag });
-    b.pair('wing', 'torso', [0.02, 0.84, 0.17], s => s.plate([[0.05, 0.03], [0.06, -0.12], [0.02, -0.34], [-0.04, -0.4], [-0.075, -0.22], [-0.05, 0.02]], [0.02, 0.84, 0.185], [1, 0, 0], [0, 0.985, -0.13], K, { back: chick ? K : W, thick: 0.02, round: true }), { chiral: true, tag });
+    b.pair('wing', 'torso', [0.02, 0.84, 0.17], s => flipper(s, [0.02, 0.845, 0.172], 0.43, 0.115, 0.07, K, chick ? K : W), { chiral: true, tag });
     b.part('tail', 'torso', [-0.1, 0.16, 0], s => s.limb([[-0.09, 0.18, 0.05, 0.05], [-0.2, 0.05, 0.016, 0.035]], K, { seg: 5 }), { tag });
-    b.leg('hind', { hip: [-0.015, 0.2, 0.085], knee: [0.005, 0.1, 0.085], sole: [-0.01, 0, 0.085], bend: -1, upper: s => s.limb([[-0.015, 0.22, 0.055], [0.005, 0.09, 0.036]], W, { z: 0.085, seg: 6 }), lower: s => { s.limb([[0.005, 0.11, 0.036], [-0.01, 0.022, 0.032]], E, { z: 0.085, seg: 5 }).plate([[-0.05, -0.022], [0.085, -0.052], [0.07, -0.014], [0.105, 0], [0.07, 0.02], [0.085, 0.055], [-0.05, 0.022]], [-0.01, 0.01, 0.085], [1, 0, 0], [0, 0, -1], '#2B2A30', { thick: 0.02 }); }, tag });
+    b.leg('hind', { hip: [-0.015, 0.2, 0.085], knee: [0.005, 0.1, 0.085], sole: [-0.01, 0, 0.085], bend: -1, upper: s => s.limb([[-0.015, 0.22, 0.055], [0.005, 0.09, 0.036]], W, { z: 0.085, seg: 6 }), lower: s => { s.limb([[0.005, 0.11, 0.036], [-0.01, 0.022, 0.032]], E, { z: 0.085, seg: 5 }); webFoot(s, -0.01, 0.085, 0.088, '#2B2A30', INK); }, tag });
     b.muzzle = [0.235, 1.02];
   },
 };
