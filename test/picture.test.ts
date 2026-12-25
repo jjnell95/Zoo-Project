@@ -5,6 +5,7 @@ import { groundY, tileEdges } from '../src/core/grid.ts';
 import { PATH_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
 import * as THREE from 'three';
 import { Plants, Stuff, buildingShape, buildingSpot } from '../src/render/view-objects.ts';
+import { lightsOf } from '../src/render/view-lamps.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { flowPaths, lay } from '../src/render/view-flow.ts';
 import { ovalTiles } from '../src/ui/curve.ts';
@@ -51,4 +52,12 @@ test('the side of a boardwalk goes down to the water in one line, round a bend a
   // The outer faces are the upright ones of the kerb. Their lower corners lie right below the upper ones.
   for (let i = g.soil; i < g.hard; i += 3) if (g.mat[i * 4] === MODE.kerb && Math.abs(g.nor[i * 4 + 1]) < 3) for (let k = 0; k < 3; k++) { const [x, y, z] = g.pos.slice((i + k) * 3, (i + k) * 3 + 3), up = y - groundY(w, x, z); if (up > 0.04) continue; const key = `${x.toFixed(3)},${z.toFixed(3)}`; (ends.get(key) ?? ends.set(key, new Set()).get(key)!).add(+up.toFixed(3)); deep = Math.min(deep, up); shallow = Math.max(shallow, up); }
   assert.ok(ends.size > 20 && deep < -0.2 && shallow > -0.05, `${ends.size} ${deep} ${shallow}`); for (const [at, ys] of ends) assert.equal(ys.size, 1, `${at}: ${[...ys]}`);
+});
+
+test('awnings have a top, and the lamp over a door hangs under its eaves', () => {
+  // Look straight down on the middle of each awning: something has to be there before the floor.
+  for (const [id, z, y] of [['encounter', 0, 1.3], ['high_walk', 0, 1.8], ['touch_pool', -0.65, 1.1], ['butterfly_dome', 1.4, 1]] as const) {
+    const mesh = new THREE.Mesh(buildingShape(id).body, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); for (const x of [-0.3, 0.02, 0.3]) for (const d of [-0.06, 0, 0.06]) { const hit = new THREE.Raycaster(new THREE.Vector3(x, 5, z + d), new THREE.Vector3(0, -1, 0)).intersectObject(mesh)[0]; assert.ok(hit && hit.point.y > y, `${id}: ${hit?.point.y}`); }
+  }
+  for (const id of ['encounter', 'washrooms', 'first_aid', 'vet_hospital'] as const) { const g = buildingShape(id).body; g.computeBoundingBox(); for (const l of lightsOf(id)) if (l.size) assert.ok(l.z <= g.boundingBox!.max.z, `${id}: a lamp hangs in the air at ${l.z}`); }
 });
