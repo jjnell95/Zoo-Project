@@ -97,6 +97,16 @@ test('whom an exhibit is for is saved with it, and nonsense in a save is dropped
   must(s, { type: 'planFor', exhibit: e.id, species: null }); assert.equal(written(s), before, 'and taken back it leaves no trace');
 });
 
+test('undoing a fence removal hours later gives the empty exhibit back with its plan', () => {
+  for (const ticks of [0, 40]) {
+    const s = field(), e = yard(s, 10, 10, 8, 8, 'split_rail'), other = yard(s, 18, 10, 8, 8, 'split_rail'), V = s.state.world.w * (s.state.world.h + 1), wall = Array.from({ length: 8 }, (_, k) => V + (10 + k) * (s.state.world.w + 1) + 18);
+    must(s, { type: 'planFor', exhibit: e.id, species: 'zebra' }); herd(s, 'capybara', 21, 13, 2); must(s, { type: 'barrier', edges: wall, barrier: null }); assert.equal(s.state.exhibits.length, 1);
+    for (let i = 0; i < ticks; i++) s.step();
+    if (ticks) assert.equal(planOf(s, e.id), undefined, 'others live there now'); assert.ok(s.undo().ok);
+    const homes = s.state.exhibits.map(x => [planOf(s, x.id), s.d.animalsIn(x.id).length]); assert.equal(homes.length, 2); assert.deepEqual(homes.find(h => !h[1]), ['zebra', 0], `after ${ticks} ticks`); assert.ok(homes.some(h => h[1] === 2 && !h[0])); assert.ok(s.d.byId.exhibit(other.id));
+  }
+});
+
 test('making a plan is not an undo step and does not get in the way of one', () => {
   const s = field(), clean = written(s), e = yard(s, 10, 10, 6, 6, 'split_rail'), fence = written(s), money = s.state.money, trees = s.state.props.length;
   must(s, { type: 'prop', items: [{ def: 'acacia', x: 12.5, y: 12.5 }] }); must(s, { type: 'planFor', exhibit: e.id, species: 'zebra' });
@@ -174,10 +184,17 @@ test('little ground left to walk on, and no corner to itself for a shy animal', 
   const s = field(), { x, y } = s.state.entrance, e = yard(s, x + 2, y - 8, 6, 6, 'moat', 'savanna'), plan = (species: SpeciesId) => must(s, { type: 'planFor', exhibit: e.id, species });
   plan('zebra'); pond(s, x + 3, y - 7, 4, 4); pond(s, x + 3, y - 3, 3, 1); const [f] = layout(s, e.id); assert.equal(f.text, 'Only 17 of 36 tiles are free to walk on. Water takes up the rest. Clear some of it.'); assert.equal(f.tiles.length, 19);
   plan('hippo'); assert.deepEqual(keys(s, e), []); assert.ok(s.undo().ok && s.undo().ok);
-  plan('okapi'); assert.deepEqual(keys(s, e), [], 'no path, no guests'); pave(s, x + 1, y - 9, 8, 1); pave(s, x + 1, y - 2, 8, 1); pave(s, x + 1, y - 9, 1, 8); pave(s, x + 8, y - 9, 1, 8);
+  plan('okapi'); assert.deepEqual(keys(s, e), [], 'no path, no guests'); pave(s, x + 1, y - 9, 8, 1); pave(s, x + 1, y - 2, 8, 1); pave(s, x + 1, y - 9, 1, 8); pave(s, x + 8, y - 9, 1, 8); assert.deepEqual(keys(s, e), [], 'nor from a path that is not joined to the gate'); pave(s, x, y - 2, 1, 3);
   const [q] = layout(s, e.id); assert.equal(q.key, 'quiet'); assert.match(q.text, /^Okapis are shy, /); assert.ok(q.tiles.length && q.tiles.every(t => s.d.exhibitAt[t] === e.id));
   plan('zebra'); assert.deepEqual(keys(s, e), [], 'a zebra does not mind'); plan('okapi');
   must(s, { type: 'barrier', edges: rim(s, x + 2, y - 8, 6, 6), barrier: 'stone_wall' }); assert.deepEqual(keys(s, e), [], 'nobody presses through a wall');
+});
+
+test('nobody is said to crowd a shy animal from a path no guest can reach', () => {
+  const s = field(), { x, y } = s.state.entrance, e = yard(s, x + 2, y - 10, 5, 5, 'moat', 'savanna'); must(s, { type: 'planFor', exhibit: e.id, species: 'okapi' });
+  pave(s, x + 1, y - 11, 7, 1); pave(s, x + 1, y - 5, 7, 1); pave(s, x + 1, y - 11, 1, 7); pave(s, x + 7, y - 11, 1, 7);
+  assert.equal(viewing(s, e.id), 'cut'); assert.deepEqual(keys(s, e), []);
+  pave(s, x, y - 5, 1, 6); assert.equal(viewing(s, e.id), 'ok'); assert.deepEqual(keys(s, e), ['quiet'], 'joined to the gate it is true');
 });
 
 test('a tank has nothing across its way, and the parks that come with the game are told only what is so', () => {

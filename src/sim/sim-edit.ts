@@ -136,7 +136,10 @@ export function undo(c: SimCore): Outcome {
     if (state.ruins) state.ruins = state.ruins.filter(r => !shut.some(e => e.id === r.exhibit.id));
     clearFallen(c, ed.touched.edges);
   }
+  // Company of another kind moved in when the fence came down, and the plan for whoever was to live here went with it (keepPlan). It comes back with the empty exhibit.
+  const lost = clean ? [] : ed.exhibits.filter(was => { const e = d.byId.exhibit(was.id); return was.intended && e && !e.intended && d.animalsIn(e.id).length > 0; });
   settle(c, back, null, known);
+  for (const was of lost) { const e = d.byId.exhibit(was.id); if (e && !d.animalsIn(e.id).length) e.intended = was.intended; }
   if (!clean) for (const [id, n] of ed.charged) spend(c, id, -n);
   if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => d.byId.exhibit(e))])]; }
   // Reverse the entry rather than book a new one, so the ledger reads as if it never happened.
