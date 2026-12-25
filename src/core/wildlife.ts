@@ -36,6 +36,7 @@ export const LAND_BIRDS = new Set<SpeciesId>([
   'scarlet_ibis',
   'secretary_bird',
   'puffin',
+  'pelican',
 ]);
 export const SHARKS_RAYS = new Set<SpeciesId>([
   'reef_shark',
@@ -62,6 +63,7 @@ export const BONY_FISH = new Set<SpeciesId>([
   'blue_tang',
   'moray',
   'seahorse',
+  'leafy_seadragon',
   'mahi',
   'wrasse',
   'moorish_idol',

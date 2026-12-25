@@ -2,7 +2,7 @@
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
-import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
@@ -12,9 +12,14 @@ import { program } from './feedings.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
+import { finish, planLook } from './paint.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
+import { strungSays } from './treetops.ts';
+import { isPost } from '../core/treetops.ts';
 import { answer, noteYoung } from './letters.ts';
 import { easeEarth } from './smooth.ts';
+import { spotOf } from './redo.ts';
+import { planStamp, stampSites } from './stamp.ts';
 import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
 import { ask, charge, ground, react, sites } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
@@ -22,9 +27,8 @@ import { begin, commit, putBuilding, putProps, setByte, settle, takeBuildings, t
 import { cents, cleanName, type Edit, type SimCore } from './sim-core.ts';
 import { putDown } from './trespass.ts';
 import { growsOn } from '../core/roots.ts';
-import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
+import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP, SCULPT } from './world.ts';
 
-const SCULPT = 6;                      // dollars per vertex per level
 const REFUND = 0.5;
 const OUTSIDE = 'That tile is outside your land.';
 
@@ -147,10 +151,12 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
   if (cmd.path === null) return planBulldoze(c, { type: 'bulldoze', tiles: cmd.tiles, what: 'paths' });
   const def = entry(PATHS, cmd.path), code = PATH_IDS.indexOf(cmd.path) + 1;
   if (!def) return no('There is no such path.');
+  const trim = cmd.edging ? entry(EDGINGS, cmd.edging) : null, edge = trim ? EDGING_IDS.indexOf(trim.id) + 1 : 0, had = (t: number) => w.edging?.[t] ?? 0, trims = (t: number) => cmd.edging !== undefined && had(t) !== edge;
+  if (trim === undefined) return no('There is no such border.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
   const s = new Sieve(cmd.tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
-    if (w.path[t] === code) return undefined;
+    if (w.path[t] === code) return trims(t) ? null : undefined;
     const b = wallsOn(c, t), ex = exhibitOn(c, t);
     if (b) return `${The(b)} is in the way.`;
     if (ex) return `Guests cannot walk through ${ex.name}. Keep the path outside the fence.`;
@@ -158,8 +164,10 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
     return slope(c, t) > MAX_STEP ? 'That is too steep for a path.' : null;
   });
   if (!s.good.length) return no(s.why || `That is ${lower(def.name)} already.`, s.bad);
-  return { ok: true, cost: s.good.length * def.cost, ...s.rest, build: ed => {
-    for (const t of s.good) { setByte(ed, w.path, t, code); ed.touched.paths.add(t); }
+  const cost = s.good.reduce((n, t) => n + (w.path[t] === code ? 0 : def.cost) + (trim && trims(t) ? trim.cost : 0), 0);
+  return { ok: true, cost, ...s.rest, build: ed => {
+    if (trim) w.edging ??= new Uint8Array(w.w * w.h);
+    for (const t of s.good) { setByte(ed, w.path, t, code); if (trims(t)) setByte(ed, w.edging!, t, edge); ed.touched.paths.add(t); }
     takeProps(c, ed, s.good.flatMap(t => c.d.propsAt.get(t) ?? []));
   } };
 }
@@ -336,10 +344,10 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
     }
   }
   const front = frontTile(def, x, y, rot), open = !def.needsPath || (inside(w, front.x, front.y) && w.path[idx(w, front.x, front.y)] !== 0);
-  return { ok: true, cost: def.cost + steps * SCULPT, at, ...(open ? {} : { reason: 'Its front door needs a path before anyone can use it.' }), build: ed => {
+  return { ok: true, cost: def.cost + steps * SCULPT, at, ...(!open ? { reason: 'Its front door needs a path before anyone can use it.' } : isPost(def.id) ? { reason: strungSays(c, def.id, x, y, rot) } : {}), build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
-    const b = freshBuilding(c, cmd);
+    const b = finish(freshBuilding(c, cmd), cmd);
     putBuilding(c, ed, b);
     return [b.id];
   } };
@@ -368,9 +376,9 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
   });
   if (!props.size && !buildings.size && !paths.length) return no(s.why || (what === 'paths' ? 'No path there.' : 'Nothing to clear there.'), s.bad);
   // Whatever stood here before the zoo did was never paid for.
-  const refund = worth([...props].filter(p => p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]]));
+  const refund = worth([...props].filter(p => p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]])) + worth(paths.filter(t => w.edging?.[t]).map(t => EDGINGS[EDGING_IDS[w.edging![t] - 1]]));
   return { ok: true, cost: -cents(refund) || 0, key: 'refunds', at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
-    for (const t of paths) { setByte(ed, w.path, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
+    for (const t of paths) { setByte(ed, w.path, t, 0); if (w.edging) setByte(ed, w.edging, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
     takeProps(c, ed, props); takeBuildings(c, ed, buildings);
   } };
 }
@@ -580,8 +588,8 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
   return { ok: true, cost: 0, reason: caution(c, def, h.ex, a.id), act: () => {
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
-    if (a.act === 'fly' || a.act === 'perch') a.z = a.pz = a.tz = 0;
-    delete a.flight;
+    if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
+    delete a.flight; delete a.aloft;
     a.act = 'idle'; a.actUntil = c.state.tick;
     if (far) a.composure = Math.max(0, a.composure - 15);       // nobody enjoys a crate
     moveIn(c, a, def, h.ex);
@@ -734,6 +742,8 @@ function planExpedition(c: SimCore, id: string): Plan {
 }
 
 /* ------------------------------------------------------------------ the two entry points */
+// Blueprints (stamp.ts) are built by the same rules and out of the same parts.
+export { Shed, Sieve, freshBuilding, heldBy, layEarth, mine, needs, no, OUTSIDE, SCULPT, REFUND, The, type Plan };
 function plan(c: SimCore, cmd: Command): Plan {
   const p = draft(c, cmd);
   if (c.free) p.cost = 0;
@@ -744,6 +754,7 @@ function draft(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
     case 'habitat': return planHabitat(c, cmd);
     case 'place': return planPlace(c, cmd);
+    case 'stamp': case 'shift': return planStamp(c, cmd);
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
@@ -753,6 +764,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'bulldoze': return planBulldoze(c, cmd);
     case 'removeBuilding': return planRemoveBuilding(c, cmd.id);
     case 'moveGate': return planGate(c, cmd);
+    case 'paint': case 'zooColors': case 'stain': case 'signWords': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'moveAnimal': return planMove(c, cmd);
     case 'transferAnimal': return planTransfer(c, cmd.id);
@@ -768,6 +780,7 @@ const report = (p: Plan, created?: number[] | void): Outcome => {
   if (created) o.created = created;
   if (p.spots) o.spots = p.spots;
   if (p.planting) o.planting = p.planting;
+  if (p.earth) o.earth = p.earth;
   return o;
 };
 /** The exhibits whose residents will have something to say about a command. */
@@ -781,10 +794,13 @@ function affected(c: SimCore, cmd: Command): Set<number> {
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
     case 'barrier': return sites(c, [], cmd.edges);
+    case 'stamp': case 'shift': return sites(c, stampSites(c, cmd));
     default: return new Set();
   }
 }
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
+/** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
+const kept = (cmd: Command): Command => Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);
@@ -796,11 +812,12 @@ export function apply(c: SimCore, cmd: Command): Outcome {
     c.book(key, -p.cost, p.at?.x, p.at?.y);
     return report(p, made);
   }
-  const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), made = p.build(ed), was = c.state.money;
+  const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), spot = spotOf(c, cmd), made = p.build(ed), was = c.state.money;
   settle(c, ed.touched, ed); p.after?.();
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);
   if (!c.free) { react(c, before, ed); if (cmd.type !== 'path') ed.charged = charge(c, p.cost, ground(c, ed.touched), ed.touched.edges); }
+  ed.cmd = kept(cmd); ed.spot = spot; ed.made = made ?? undefined;
   commit(c, ed);
   return report(p, made);
 }

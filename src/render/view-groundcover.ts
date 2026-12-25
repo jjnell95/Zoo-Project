@@ -49,7 +49,8 @@ const GRASS = 8,
   KELP = 72,
   DULSE = 80,
   AMBER = 88,
-  ROOT_SHADE = 96;
+  ROOT_SHADE = 96,
+  LITTER = ROOT_SHADE + 4;     // crumbs of soil, a dry stem, a fallen leaf, by the last two bits. Its neighbors 104 and up are the rushes of view-relief.ts
 
 /** Fan the blades away from the root. Three triangles put a bend at the
  * waist and let the tip follow the wind further than the base. */
@@ -84,6 +85,21 @@ function blade(
   out.tri(x - sx, y, z - sz, x + sx, y, z + sz, mx + sx * 0.6, my, mz + sz * 0.6, MODE.blade, id, root, root, tone, r, r, m);
   out.tri(x - sx, y, z - sz, mx + sx * 0.6, my, mz + sz * 0.6, mx - sx * 0.6, my, mz - sz * 0.6, MODE.blade, id, root, tone, tone, r, m, m);
   out.tri(mx - sx * 0.6, my, mz - sz * 0.6, mx + sx * 0.6, my, mz + sz * 0.6, tx, ty, tz, MODE.blade, id, tone, tone, tip, m, m, t);
+}
+
+/** The finest growth is one long triangle, bowed only by its lean: at this size the eye reads a stroke, and three fit where one bent blade did. */
+function wisp(out: Tris, id: number, x: number, y: number, z: number, h: number, w: number, a: number, lean: number, tone: number, tag: number) {
+  const dx = Math.cos(a), dz = Math.sin(a), sx = dz * w, sz = -dx * w;
+  out.tri(x - sx, y, z - sz, x + sx, y, z + sz, x + dx * h * lean, y + h * (1 - lean * 0.24), z + dz * h * lean, MODE.blade, id, Math.floor(tone * 0.4), Math.floor(tone * 0.4), Math.min(255, Math.floor(tone * 1.5)), tag, tag, tag + 2);
+}
+/** What lies between the clumps: crumbs of soil, dry stems and, under trees, leaves. */
+function litter(out: Tris, id: number, x: number, y: number, z: number, a: number, size: number, kind: number, tone: number) {
+  const dx = Math.cos(a), dz = Math.sin(a), tag = LITTER + kind;
+  if (kind === 1) { const l = size * 5.2, w = size * 0.27; out.tri(x - dz * w, y + 0.0015, z + dx * w, x + dz * w, y + 0.0015, z - dx * w, x + dx * l, y + size * 0.7, z + dz * l, MODE.blade, id, tone, tone, tone, tag); return; }
+  const l = size * (kind === 2 ? 1.7 : 1), w = size * (kind === 2 ? 0.75 : 0.85), up = y + size * (kind === 2 ? 0.34 : 0.62), low = y - size * 0.1;
+  out.tri(x - dx * l, low, z - dz * l, x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone, tone, tone + 22, tag);
+  out.tri(x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l, low, z + dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone - 12, tone, tone + 10, tag);
+  out.tri(x - dx * l, low, z - dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, x + dz * w, low, z - dx * w, MODE.blade, id, tone - 20, tone + 8, tone - 20, tag);
 }
 
 function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number, turn: number, color: number) {
@@ -193,38 +209,39 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     wet = nearWater(r, x, z);
   const dry = id === savanna || id === straw || id === earth;
   const woods = id === woodland || id === jungle || id === moss;
-  const count = id === meadow ? 8 : 7;
+  const count = id === meadow ? 8 : 7, flow = r.flow;
   for (let i = 0; i < count * count; i++) {
     const u = x * count + (i % count),
       v = z * count + Math.floor(i / count);
-    const patch = noiseAt(u/count*1.62, v/count*1.62, 1);
-    if (hash2(u, v, 100) > frequency * Math.max(.07, patch * 2.55 - .35)) continue;
-    const px = (u + 0.14 + hash2(u, v, 102) * 0.72) / count,
-      pz = (v + 0.14 + hash2(u, v, 103) * 0.72) / count;
+    // Two sizes of drift: glades a couple of tiles across, and thick and thin places a stride apart within them.
+    const patch = noiseAt(u/count*1.62, v/count*1.62, 1), near = noiseAt(u/count*4.3 + 9, v/count*4.3 + 5, 2);
+    const px = (u + 0.1 + hash2(u, v, 102) * 0.8) / count,
+      pz = (v + 0.1 + hash2(u, v, 103) * 0.8) / count, grows = hash2(u, v, 100) <= frequency * Math.max(.07, patch * 2.55 - .35) * (0.55 + 0.9 * near);
+    const loose = !grows && hash2(u, v, 150) < (woods ? 0.62 : dry ? 0.5 : 0.3);
+    if (!grows && !loose) continue;
+    if (flow?.near[tile] && flow.covers(px, pz, 0.05)) continue;
     if ((wet && waterness(r, px, pz) > 0.31) || (d.length && ditchDepth(d, px, pz, .205) > 0)) continue;
     const py = reliefY(r, px, pz, d, wet) - 0.005;
-    const a = hash2(u, v, 104) * TAU,
-      h = height * (0.46 + hash2(u, v, 105) * 0.58) * (0.37 + patch * 1.27);
+    const a = hash2(u, v, 104) * TAU;
+    if (loose) {
+      const roll = hash2(u, v, 151), kind = roll < 0.4 ? 0 : roll < (woods ? 0.55 : 0.92) ? 1 : 2;
+      litter(out, id, px, py + 0.005, pz, a, 0.0075 + 0.0105 * hash2(u, v, 152) ** 2, kind, 78 + Math.floor(hash2(u, v, 153) * 78));
+      continue;
+    }
+    // One clump in seven is a tussock, taller, wider and with a dry heart. The rest are sprigs: a blade or two in a fine undergrowth.
+    const tussock = hash2(u, v, 109) < 0.09 + 0.1 * patch,
+      h = height * (0.5 + hash2(u, v, 105) * 0.66) * (0.37 + patch * 1.27) * (tussock ? 1.3 : 0.92);
     const col = dry ? (hash2(u >> 1, v >> 1, 106) > 0.18 ? STRAW : GREEN) : woods ? GREEN : GRASS;
-    const tone = 81 + Math.floor(hash2(u, v, 107) * 53);
-    const blades = 3 + Math.floor(hash2(u, v, 108) * 4);
-    for (let k = 0; k < blades; k++) {
-      const length = h * (0.52 + 0.61 * hash2(u, v, 110 + k));
-      const lean = 0.12 + hash2(u, v, 120 + k) * 0.95;
-      const spread = k * 2.4 + a;
-      blade(
-        out,
-        id,
-        px + Math.cos(spread) * 0.009,
-        py,
-        pz + Math.sin(spread) * 0.009,
-        length,
-        width * (0.56 + 0.65 * hash2(u, v, 130 + k)),
-        spread,
-        lean,
-        tone + 4 * k,
-        col,
-      );
+    // Light and dark come clump by clump, over a slower wash of both.
+    const tone = 62 + Math.floor(hash2(u, v, 107) * 50 + near * 34);
+    const blades = tussock ? 9 + Math.floor(hash2(u, v, 108) * 5) : 1 + Math.floor(hash2(u, v, 108) * 2.2), fringe = tussock ? 4 : 3 + Math.floor(hash2(u, v, 111) * 3);
+    for (let k = 0; k < blades + fringe; k++) {
+      const q = hash2(u, v, 110 + k), long = h * (0.42 + 0.72 * q), spread = k * 2.4 + a, dead = hash2(u, v, 160 + k) < 0.13;
+      // Outer blades of a tussock arch over, the inner ones stand.
+      const rim = tussock ? k / blades : 0.5, lean = Math.min(1.15, 0.1 + 0.55 * rim + hash2(u, v, 120 + k) * 0.62), root = (tussock ? 0.005 + 0.019 * Math.sqrt(rim) : 0.006 + 0.012 * q);
+      const bx = px + Math.cos(spread) * root, bz = pz + Math.sin(spread) * root, w = width * (0.44 + 0.42 * hash2(u, v, 130 + k)), t = Math.min(150, tone + (k % 5) * 6), c = dead && !dry ? STRAW : col;
+      if (k < blades) blade(out, id, bx, py, bz, long, w, spread, lean, t, c);
+      else wisp(out, id, bx + Math.cos(spread) * 0.013, py, bz + Math.sin(spread) * 0.013, long * 0.72, w * 0.92, spread, lean, t, c);
     }
     if (flowers && hash2(u, v, 140) < flowers)
       bloom(out, id, px, py, pz, height * (0.79 + 0.74 * hash2(u, v, 141)), a, hash2(u >> 1, v >> 1, 142));
@@ -306,10 +323,18 @@ export const COVER_VERTEX = /* glsl */ `
   // ground through the middle of the range, then sink it at the perimeter.
   float sink = 1.-show;
   transformed.y -= sink*sink*sink*.3;
-  if (materialId == ${GREEN}) c = vec3(.101,.205,.044)*TONE;
+  // Green shoots keep something of the ground they stand in, or they look planted on a dry plain.
+  if (materialId == ${GREEN}) c = mix(c, vec3(.101,.205,.044)*TONE, .74);
   if (materialId == ${STRAW}) c = mix(c,vec3(.58,.411,.135)*TONE,.65);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
-  if (materialId == ${ROOT_SHADE}) {
+  if ((tag & 252) == ${LITTER}) {
+    t = float(tag & 3) * .5;
+    // t is the kind here: soil, straw or leaf. None of it bends.
+    transformed.xz = p;
+    c = (t < .25 ? mix(c, vec3(.17,.115,.066)*TONE, .7) : t < .75 ? vec3(.50,.385,.17)*TONE : mix(vec3(.36,.17,.055), vec3(.42,.29,.09), fract(p.x*7.3 + p.y*5.1))*TONE);
+    c = mix(c, vec3(.8,.86,.92), uSnow*.5);
+    vSpray = vec2(-1.,1.);
+  } else if (materialId == ${ROOT_SHADE}) {
     transformed = position;
     vSpray = vec2(-3.,t*show);
   } else if (materialId >= ${EEL}) {

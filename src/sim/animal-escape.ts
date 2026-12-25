@@ -60,7 +60,7 @@ export function setLoose(s: Sim, a: Animal, how: string): void {
 /** Once a day: does it try the fence? If there is a weak place it runs for it, in full view, and breach() does the rest. */
 export function tryFence(s: Sim, a: Animal, sp: SpeciesDef): void {
   const st = s.state, w = st.world, size = growth(s, a);
-  if (a.sedated > st.tick || a.sick || s.d.byId.exhibit(a.exhibit)?.tank) return;
+  if (a.aloft || a.sedated > st.tick || a.sick || s.d.byId.exhibit(a.exhibit)?.tank) return;
   const grim = Math.max(0, 60 - a.happiness) / 60, odds = (0.002 + 0.09 * grim * grim + (a.composure < 35 ? 0.008 : 0)) * (size < 0.8 ? 0.3 : 1);
   if (!chance(st, odds)) return;
   const all = waysOut(s, a.exhibit, sp, size);

@@ -8,6 +8,8 @@ import { season } from './economy.ts';
 import { spoken, withA } from './animal-names.ts';
 import { FILTER_REACH, hasFilter } from './exhibits.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
+import { climbing } from './treetops.ts';
+import { isPost, isTreetop } from '../core/treetops.ts';
 
 /* ------------------------------------------------------------------ what is in an exhibit */
 export interface Facts {
@@ -17,6 +19,7 @@ export interface Facts {
   rocks: number; relief: number; shade: number; // shade summed over tiles
   shelters: { id: number; def: BuildingDef }[];
   toys: Set<BuildingId>;
+  posts?: number;                               // climbing poles the player is only holding
 }
 const factCache = perSim(() => new Map<number, Facts>());
 /** Everything about an exhibit that only changes when somebody builds. */
@@ -58,22 +61,26 @@ export function facts(s: Sim, ex: Exhibit): Facts {
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export const count = (n: number) => NUMBER[n] ?? String(n);
 const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-/** Common names keep only the capitals that belong to proper nouns, which no plant or terrain here has. */
-const lower = (t: string) => t.toLowerCase();
+/** Common names keep only the capitals that belong to proper nouns. */
+const PROPER = /^(African|American|Colorado|Douglas|French|Irish|Italian|Japanese|Joshua|Lebanon)$/;
+const lower = (t: string) => t.replace(/[A-Za-z]+/g, w => (PROPER.test(w) ? w : w.toLowerCase()));
 const list = (a: string[], word = 'and') => (a.length < 2 ? a[0] ?? '' : `${a.slice(0, -1).join(', ')} ${word} ${a[a.length - 1]}`);
 /** "about six", or "one": nobody says "about one". */
 const some = (n: number) => (n > 2 ? `about ${count(n)}` : count(n));
 /** Names that do not take an s at the end. */
-const MASS = /(grass|bamboo|scrub|bluestem|spinifex|kelp|coral|papyrus|campion|reed|reeds|eelgrass|horsetail)$/;
+const MASS = /(grass|bamboo|scrub|bluestem|spinifex|kelp|coral|papyrus|campion|reed|reeds|eelgrass|horsetail|poppies|lupines|angel wings|sea oats|algae)$/;
 export function plants(n: number, id: PropId): string {
   const name = lower(PROPS[id].name);
   if (/columns$/.test(name)) return n === 1 ? `stack of ${name}` : `stacks of ${name}`;
-  if (PROPS[id].kind === 'rock') return n === 1 ? name : /(sh|ch|x)$/.test(name) ? `${name}es` : /shelf$/.test(name) ? name.replace(/f$/, 'ves') : `${name}s`;
+  if (/crystals$/.test(name)) return n === 1 ? `cluster of ${name}` : `clusters of ${name}`;
+  if (n > 1 && / of /.test(name)) return name.replace(' of ', 's of ');      // birds of paradise
+  if (PROPS[id].kind === 'rock') return n === 1 ? name : /ony$/.test(name) ? name.replace(/y$/, 'ies') : /(sh|ch|x)$/.test(name) ? `${name}es` : /shelf$/.test(name) ? name.replace(/f$/, 'ves') : `${name}s`;
   if (MASS.test(name)) return n === 1 ? `clump of ${name}` : `clumps of ${name}`;
   if (n === 1) return name;
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  gerenuk: 'herd', pallas_cat: 'pair', crested_porcupine: 'family', japanese_macaque: 'troop',
   ceratosaurus: 'group', acrocanthosaurus: 'pair', yutyrannus: 'group', gallimimus: 'flock', citipati: 'flock',
   archelon: 'group', plesiosaurus: 'group', tylosaurus: 'pair', shonisaurus: 'group',
   basilosaurus: 'pair', livyatan: 'pair', helicoprion: 'group', xiphactinus: 'school',
@@ -89,8 +96,10 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   mahi: 'school', wrasse: 'group', moorish_idol: 'school', triggerfish: 'pair',
   prairie_dog: 'colony', emu: 'flock', pacific_dolphin: 'pod', harbor_seal: 'colony', bluefin: 'school', bluespot: 'school', ichthyosaurus: 'pod',
   black_rhino: 'pair', pygmy_hippo: 'pair', maned_wolf: 'pair', caracal: 'pair', serval: 'pair', ocelot: 'pair', shoebill: 'pair', secretary_bird: 'pair',
+  platypus: 'pair', pelican: 'flock', leafy_seadragon: 'group',
   arctic_fox: 'family', beaver: 'family', river_otter: 'family', wallaby: 'family', wombat: 'family', spectacled_bear: 'family',
   patas: 'troop', red_ruffed: 'troop',
+  siamang: 'family', spider_monkey: 'troop', golden_lion_tamarin: 'family', two_toed_sloth: 'group',
   puffin: 'colony', marine_iguana: 'colony',
   hyacinth: 'flock', cockatoo: 'flock', lorikeet: 'flock', toucan: 'flock',
   hornbill: 'pair', kookaburra: 'family', kingfisher: 'pair', bald_eagle: 'pair',
@@ -152,7 +161,7 @@ export const shelterUnits = (sp: SpeciesDef) => Math.max(0.4, 1.5 * sp.size ** 1
 /** Toys in the catalog that a species cares for. */
 const likes = (id: SpeciesId) => BUILDING_IDS.filter(b => { const d = BUILDINGS[b]; return !!d.enrich && (d.likes === 'all' || (d.likes?.includes(id) ?? false)); });
 const LIKES = new Map<SpeciesId, BuildingId[]>();
-export function likedToys(id: SpeciesId): BuildingId[] { let l = LIKES.get(id); if (!l) { l = likes(id); LIKES.set(id, l); } return l; }
+export function likedToys(id: SpeciesId): BuildingId[] { let l = LIKES.get(id); if (!l) { l = likes(id); const best = (b: BuildingId) => isTreetop(id) ? isPost(b) : id === 'japanese_macaque' && b === 'hot_spring'; l = [...l.filter(best), ...l.filter(b => !best(b))]; LIKES.set(id, l); } return l; }      // what a species is known for comes first: ropes in the treetops, a hot spring for a macaque
 
 const COLD = { continental: 1, temperate: 0.85, coastal: 0.55, arid: 0.4, tropical: 0 } as const;
 const HEAT = { arid: 1, tropical: 0.85, continental: 0.75, temperate: 0.6, coastal: 0.45 } as const;
@@ -388,7 +397,15 @@ function climate(c: Case): Judged {
 
 const DULL = 40;                        // for an exhibit without a single toy. Nice to have, not a must
 const ENOUGH_TOYS = 2;
+/** For those who live in the treetops the ropes come first by a long way, and count for more than toys do to anybody else. */
+const ALOFT = 18;
+function ropes(c: Case): Judged {
+  const { s, ex, f, sp } = c; if (!isTreetop(sp.id)) return null;
+  const up = climbing(s, ex.id, sp.id, f.posts), others = likedToys(sp.id).filter(id => !isPost(id)), toy = !others.length || others.some(id => f.toys.has(id));
+  return { score: 0.86 * up.score + (toy ? 14 : 0), advice: up.advice ? `${They(c)} ${several(c) ? up.advice : up.advice.replace(/^have /, 'has ')}` : `${They(c)} would like something to play with. Try ${offer(s, others).what}.` };
+}
 function enrichment(c: Case): Judged {
+  if (isTreetop(c.sp.id)) return ropes(c);
   const { s, f, sp } = c, all = likedToys(sp.id), full = Math.min(ENOUGH_TOYS, all.length);
   if (!full) return null;
   const have = all.filter(id => f.toys.has(id)).length, missing = all.filter(id => !f.toys.has(id)), o = missing.length ? offer(s, missing) : null;
@@ -403,9 +420,9 @@ function judge(c: Case, fine = FINE): Suitability {
   for (const p of PARTS) {
     const r = p.judge(c);
     if (!r) continue;
-    const score = clamp(r.score, 0, 100);
-    parts.push({ key: p.key, label: p.label, score, weight: p.weight, advice: score < fine ? (typeof r.advice === 'string' ? r.advice : r.advice()) : '' });
-    sum += score * p.weight; total += p.weight;
+    const score = clamp(r.score, 0, 100), high = p.key === 'enrichment' && isTreetop(c.sp.id), weight = high ? ALOFT : p.weight;
+    parts.push({ key: p.key, label: high ? 'Ropes' : p.label, score, weight, advice: score < fine ? (typeof r.advice === 'string' ? r.advice : r.advice()) : '' });
+    sum += score * weight; total += weight;
     if (p.key === 'terrain' || p.key === 'foliage') { habitat += score * p.weight; home += p.weight; }
     if (p.key === 'company' && score <= 0) hunted = true;
   }
@@ -467,7 +484,7 @@ export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number
 /** The same exhibit with one more thing in it. New ground takes the place of whatever there is too much of. */
 function withOne(f: Facts, sp: SpeciesDef, what: Thing): Facts {
   if ('prop' in what) { const p = PROPS[what.prop]; return { ...f, props: new Map(f.props).set(what.prop, (f.props.get(what.prop) ?? 0) + 1), rocks: f.rocks + (p.kind === 'rock' ? p.size : 0), shade: f.shade + p.shade * (p.size === 2 ? 2 : 0.6) }; }
-  if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
+  if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, posts: isPost(what.building) ? 1 : 0, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
   if (!('terrain' in what)) return f;
   const soil = soilType(what.terrain);
   const over = (Object.entries(f.ground) as [TerrainId, number][]).filter(([id, n]) => n > 0 && id !== soil).sort((a, b) => b[1] - (sp.terrain[b[0]] ?? 0) * f.tiles - a[1] + (sp.terrain[a[0]] ?? 0) * f.tiles)[0];

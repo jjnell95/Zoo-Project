@@ -1,13 +1,57 @@
 // Shared by the robustness tests: a strict audit of a running game, and a generator of commands that range from sensible to absurd.
 import { derive, type DerivedCore } from '../src/sim/derive.ts';
 import { scanRegions } from '../src/sim/exhibits.ts';
-import { BARRIER_IDS, BUILDING_IDS, DIGS, PATH_IDS, PROP_IDS, RELIC_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { BARRIER_IDS, BUILDING_IDS, DIGS, EDGING_IDS, PATH_IDS, PLACE_IDS, PROP_IDS, RELIC_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { TREETOP_IDS } from '../src/content/ids.ts';
+import { STARTERS } from '../src/content/starters.ts';
+import type { Area, Blueprint, PrintPart } from '../src/core/blueprint.ts';
+import { takeArea } from '../src/sim/blueprint.ts';
+import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
+import { PAINT_IDS, SCHEME_IDS, paintable } from '../src/content/paints.ts';
+import { isSign } from '../src/sim/signs.ts';
 import { edgeTiles, hEdge, vEdge } from '../src/core/grid.ts';
-import type { Command, Sim, StaffRole } from '../src/core/types.ts';
+import type { Command, PaintId, Sim, StaffRole } from '../src/core/types.ts';
 import { dice } from './core-util.ts';
 
 export type Dice = ReturnType<typeof dice>;
 
+/** Something that only changes how the zoo looks: paint, zoo colors, a stained fence, words on a sign, a border. */
+export function lookCommand(s: Sim, r: Dice): Command {
+  const st = s.state, can = <T>(l: readonly T[]) => r.of(l), coat = (): PaintId | 'own' | null => (r.next() < 0.2 ? null : r.next() < 0.2 ? 'own' : can(PAINT_IDS)), signs = st.buildings.filter(b => isSign(b.def)), wearing = st.buildings.filter(b => paintable(b.def)), roll = r.int(5);
+  if (roll === 0 && wearing.length) return { type: 'paint', building: can(wearing).id, coat: [coat(), coat()] };
+  if (roll === 1 && st.exhibits.length) return { type: 'stain', exhibit: can(st.exhibits).id, stain: r.next() < 0.15 ? null : can(PAINT_IDS) };
+  if (roll === 2 && signs.length) return { type: 'signWords', building: can(signs).id, words: can(['', 'Shh! Cubs asleep', 'Pandas & Co. \u{1F43C}', 'By the sea']) };
+  if (roll === 3) return { type: 'zooColors', colors: r.next() < 0.2 ? null : r.next() < 0.5 ? can(SCHEME_IDS) : [can(PAINT_IDS), can(PAINT_IDS)] };
+  const { path } = st.world, tiles: number[] = []; for (let t = r.int(path.length), n = 0; n < path.length && tiles.length < 9; n++, t = (t + 1) % path.length) if (path[t]) tiles.push(t);
+  return { type: 'path', tiles, path: tiles.length ? PATH_IDS[path[tiles[0]] - 1] : 'brick', edging: r.next() < 0.15 ? null : can(EDGING_IDS) };
+}
+const examples = STARTERS.map(q => readPrintCode(q.code) as Blueprint), STYLES = ['box', 'natural', 'reserve'] as const;
+/** Everything that builds many things at once, and the ways to build that came later: habitats, places, blueprints, moving house, mixed ground, smoothing, and somewhere to climb and to soak. Mostly sensible, near what stands there already. */
+export function grandCommand(s: Sim, r: Dice): Command {
+  const st = s.state, w = st.world, rot = r.int(4) as 0, flip = r.next() < 0.4, room = st.exhibits.length ? r.of(st.exhibits) : null, wrong = r.next() < 0.08, odd = () => r.of(ODD);
+  const near = (t: number, d: number) => ({ x: (t % w.w) + r.int(2 * d + 1) - d, y: Math.floor(t / w.w) + r.int(2 * d + 1) - d }), any = () => (room && r.next() < 0.4 ? near(r.of(room.tiles), 9) : { x: r.int(w.w), y: r.int(w.h) });
+  const area = (): Area => {
+    const e = room && r.next() < 0.7 ? room.tiles : [r.int(w.w * w.h)], xs = e.map(t => t % w.w), ys = e.map(t => Math.floor(t / w.w)), out = r.int(3), x = Math.max(0, Math.min(...xs) - out), y = Math.max(0, Math.min(...ys) - out);
+    return { x, y, w: Math.min(w.w - x, Math.max(...xs) - x + 1 + out + (e.length > 1 ? 0 : r.int(12))), h: Math.min(w.h - y, Math.max(...ys) - y + 1 + out + (e.length > 1 ? 0 : r.int(12))), ...(e.length > 1 && r.next() < 0.3 ? { exhibit: room!.id } : {}) };
+  };
+  const part = () => r.of<PrintPart>(['all', 'all', 'garden', 'built', 'exhibit']), roll = r.int(20);
+  if (roll < 3) return { type: 'habitat', species: r.next() < 0.3 ? r.of([...TREETOP_IDS, 'japanese_macaque', 'river_otter', 'pelican', 'pallas_cat'] as const) : r.of(SPECIES_IDS), ...any(), variation: r.int(40), style: r.of(STYLES), ...(wrong ? { x: odd() } : {}) };
+  if (roll < 5) return { type: 'place', place: r.of(PLACE_IDS), ...any(), rot: wrong ? odd() as 0 : rot };
+  if (roll < 10) {
+    let print = r.of(examples); if (r.next() < 0.75) { const t = takeArea(s, area(), part()); if (typeof t !== 'string') print = t.print; }
+    if (r.next() < 0.3) { const back = readPrintCode(printCode(print)); if (typeof back !== 'string') print = back; }
+    if (wrong) print = { ...print, ...r.of([{ w: print.w + 1 }, { soil: [] }, { plants: [{ def: 'oak', x: odd(), y: 1, rot: 0, scale: 1 }] }, { fence: [[odd(), 'split_rail']] }, { rooms: [{ at: odd() }] }]) } as Blueprint;
+    return { type: 'stamp', print, ...any(), rot, flip };
+  }
+  if (roll < 14) { const from = area(), far = r.next() < 0.5 ? { x: from.x + r.int(7) - 3, y: from.y + r.int(7) - 3 } : any(); return { type: 'shift', from: wrong ? { ...from, w: odd() } : from, part: part(), ...far, rot: r.next() < 0.5 ? 0 : rot, flip }; }
+  if (roll < 15) { const { x, y } = any(), tiles = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => (y + Math.floor(k / 3)) * w.w + x + k % 3); return { type: 'terrain', tiles, terrain: 'lawn', soils: tiles.map(() => r.of(TERRAIN_IDS)).slice(wrong ? 1 : 0) }; }
+  if (roll < 16) { const { x, y } = any(), n = 2 + r.int(8); return { type: 'sculpt', tiles: Array.from({ length: n * n }, (_, k) => (y + Math.floor(k / n)) * w.w + x + k % n), op: 'smooth' }; }
+  if (roll < 18 && room) { const t = r.of(room.tiles); return { type: 'building', def: r.of(['climbing_pole', 'climbing_pole', 'treetop_tower', 'hot_spring'] as const), x: t % w.w, y: Math.floor(t / w.w), rot }; }
+  if (roll < 19 && room) { const all = TREETOP_IDS.filter(() => !room.tank), t = r.of(room.tiles); return { type: 'buyAnimal', species: r.of(all.length ? [...all, 'japanese_macaque', 'river_otter', 'pallas_cat', 'crested_porcupine'] as const : ['leafy_seadragon'] as const), sex: r.of(['m', 'f']), group: r.next() < 0.5, x: (t % w.w) + r.next(), y: Math.floor(t / w.w) + r.next() }; }
+  if (st.guests.length && r.next() < 0.6) { const g = r.of(st.guests), p = any(); return { type: 'moveGuest', id: g.id, x: wrong ? odd() : p.x + r.next(), y: p.y + r.next() }; }
+  const talk = st.buildings.find(b => b.def === 'encounter'); if (talk && r.next() < 0.5) return { type: 'talkInterval', building: talk.id, days: r.of([7, 14, 30]) };
+  return { type: 'planFor', exhibit: room?.id ?? 1, species: r.next() < 0.3 ? null : r.of(SPECIES_IDS) };
+}
 /** Path of the first number in a plain value that is not finite, or ''. */
 export function badNumber(v: unknown, at = 'state', depth = 0): string {
   if (typeof v === 'number') return Number.isFinite(v) ? '' : `${at} is ${v}`;

@@ -54,7 +54,7 @@ test('up close a form is round and its colors run together, from further off it 
 test('variants share a mesh only when the shape really is the same', () => {
   for (const s of ALL) for (const male of [true, false]) for (const young of [true, false]) {
     const r = rigOf(s, male, young);
-    r.parts.forEach((p, i) => { const own = partGeometry(p); for (const k of ['position', 'color']) assert.deepEqual(own.attributes[k].array, r.geo[i].attributes[k].array, `${s} ${male ? 'm' : 'f'} ${young ? 'young' : 'grown'} ${p.name}: needs a tag (${k})`); });
+    r.parts.forEach((p, i) => { const own = partGeometry(p); for (const k of ['position', 'color']) assert.deepEqual(own.attributes[k].array, r.drawn[i].attributes[k].array, `${s} ${male ? 'm' : 'f'} ${young ? 'young' : 'grown'} ${p.name}: needs a tag (${k})`); });     // as drawn, before the parts are joined (animals-weld.ts)
   }
 });
 test('faces of closed parts point outward', () => {

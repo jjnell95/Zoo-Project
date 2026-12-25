@@ -153,6 +153,7 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Willow Bend Zoo': [[52.5,86,'Fountain Court'], [14,60,'Treetop Hollow'], [43,24,'Savanna Walk'], [84,18,'Tarn Hill'], [58,60,'Willow Lake'], [82,79,'Kelp Cove']],
   'Fossil Coast': [[60,5,'Glacier Ridge'], [26,36,'Cypress Swamp'], [91,36,'Ancient Seas'], [60,80,'Tide Pools']],
   'Wild Shores': [[26,3.5,'Headwaters'], [84,3.5,'Sun Terraces'], [56,44.8,'Canopy Walk'], [56,74.5,'Lighthouse Lagoon'], [85,92,'Dolphin Theater']],
   'Canopy Bird Park': [[31,3.4,'Owl Ridge'], [32,25,'Lagoon'], [23,37,'Red Gum Walk']],
@@ -284,12 +285,12 @@ aside {background:var(--tint); color:var(--main); padding:12px 16px; font-size:1
 .guide p {font-weight:600; font-size:21px}
 nav {padding:11px 19px; margin-top:17px; width:484px; background:#fff8e4f7; border:3px solid #715330; color:#24563f; border-radius:15px; font-size:19px; font-weight:600; display:grid; gap:10px 18px; grid-template-columns:1fr 1fr; text-align:left; box-shadow:0 3px 0 #402904}
 nav b {margin-right:10px; color:#93461f}
-.atlas {position:relative; width:704px; height:704px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
+.atlas {position:relative; width:688px; height:688px; flex:none; align-self:center; border:3px solid var(--main); border-radius:13px; overflow:hidden}
 .atlas svg {width:100%; height:100%}
 .atlas a,.atlas span,.arch {position:absolute; transform:translate(-50%,-50%); display:block}
 .arch {font-size:13px; line-height:18px; white-space:nowrap; background:#285d42; color:#fff7df; border-radius:8px; padding:0 9px}
 .arch.gate {background:#8c471d}
-.mapnote {display:flex; justify-content:space-between; align-items:center; font-weight:600; font-size:14px; color:var(--main); margin:10px 14px 5px}
+.mapnote {display:flex; flex-wrap:wrap; gap:6px; justify-content:center; align-items:center; font-weight:600; font-size:14px; color:var(--main); margin:10px 14px 5px}
 .mapnote a {background:var(--tint); padding:5px 6px; font-size:13px; border-radius:5px; white-space:nowrap}
 .park {width:100%; height:404px; object-fit:cover; border:3px solid #6b4c26; border-radius:12px}
 .park.camera {height:454px}

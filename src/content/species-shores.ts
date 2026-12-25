@@ -290,7 +290,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.415, space: 43, spaceEach: 11, groupMin: 3, groupMax: 10,
     terrain: { sand: 0.79, reef: 0.21 }, foliage: 0.11, rocks: 0.46, relief: 0,
     shelter: [], coldHardy: true, heatHardy: false, water: 'aquatic', salinity: 'salt', flight: 3.7, force: 27, jump: 0, climbs: false, danger: 0,
-    prey: ['clownfish', 'blue_tang', 'moorish_idol', 'seahorse'], mixes: ['pacific_dolphin', 'harbor_seal'], foodCost: 58, speed: 0.91,
+    prey: ['clownfish', 'blue_tang', 'moorish_idol', 'seahorse', 'leafy_seadragon'], mixes: ['pacific_dolphin', 'harbor_seal'], foodCost: 58, speed: 0.91,
   },
   sand_tiger: {
     id: 'sand_tiger', name: 'Sand tiger shark', plural: 'Sand tiger sharks', latin: 'Carcharias taurus', group: 'marine',
@@ -301,7 +301,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.81, space: 52, spaceEach: 17, groupMin: 1, groupMax: 5,
     terrain: { sand: 0.83, reef: 0.17 }, foliage: 0.09, rocks: 0.47, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.9, force: 55, jump: 0, climbs: false, danger: 2,
-    prey: ['bluefin', 'mahi', 'lionfish', 'clownfish', 'blue_tang', 'octopus', 'moray', 'moorish_idol', 'wrasse', 'triggerfish', 'seahorse', 'cuttlefish'], mixes: [], foodCost: 81, speed: 0.71,
+    prey: ['bluefin', 'mahi', 'lionfish', 'clownfish', 'blue_tang', 'octopus', 'moray', 'moorish_idol', 'wrasse', 'triggerfish', 'seahorse', 'leafy_seadragon', 'cuttlefish'], mixes: [], foodCost: 81, speed: 0.71,
   },
   wobbegong: {
     id: 'wobbegong', name: 'Spotted wobbegong', plural: 'Spotted wobbegongs', latin: 'Orectolobus maculatus', group: 'marine',
@@ -312,7 +312,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.675, space: 38, spaceEach: 12, groupMin: 1, groupMax: 4,
     terrain: { sand: 0.39, reef: 0.61 }, foliage: 0.22, rocks: 1.15, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.25, force: 38, jump: 0, climbs: false, danger: 1,
-    prey: ['clownfish', 'blue_tang', 'moorish_idol', 'seahorse', 'triggerfish', 'nautilus', 'cuttlefish'], mixes: [], foodCost: 36, speed: 0.38,
+    prey: ['clownfish', 'blue_tang', 'moorish_idol', 'seahorse', 'leafy_seadragon', 'triggerfish', 'nautilus', 'cuttlefish'], mixes: [], foodCost: 36, speed: 0.38,
   },
   moray: {
     id: 'moray', name: 'Green moray', plural: 'Green morays', latin: 'Gymnothorax funebris', group: 'marine',
@@ -323,7 +323,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.58, space: 26, spaceEach: 8, groupMin: 1, groupMax: 3,
     terrain: { sand: 0.29, reef: 0.71 }, foliage: 0.21, rocks: 1.29, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.95, force: 31, jump: 0, climbs: false, danger: 1,
-    prey: ['clownfish', 'blue_tang', 'seahorse', 'moorish_idol', 'cuttlefish', 'triggerfish'], mixes: [], foodCost: 26, speed: 0.53,
+    prey: ['clownfish', 'blue_tang', 'seahorse', 'leafy_seadragon', 'moorish_idol', 'cuttlefish', 'triggerfish'], mixes: [], foodCost: 26, speed: 0.53,
   },
   seahorse: {
     id: 'seahorse', name: 'Yellow seahorse', plural: 'Yellow seahorses', latin: 'Hippocampus kuda', group: 'marine',
@@ -345,7 +345,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.265, space: 24, spaceEach: 7, groupMin: 1, groupMax: 4,
     terrain: { sand: 0.58, reef: 0.42 }, foliage: 0.21, rocks: 0.83, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.1, force: 14, jump: 0, climbs: false, danger: 0,
-    prey: ['clownfish', 'blue_tang', 'seahorse', 'moorish_idol'], mixes: [], foodCost: 24, speed: 0.48,
+    prey: ['clownfish', 'blue_tang', 'seahorse', 'leafy_seadragon', 'moorish_idol'], mixes: [], foodCost: 24, speed: 0.48,
   },
   spider_crab: {
     id: 'spider_crab', name: 'Japanese spider crab', plural: 'Japanese spider crabs', latin: 'Macrocheira kaempferi', group: 'marine',
@@ -367,7 +367,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.396, space: 42, spaceEach: 8, groupMin: 3, groupMax: 12,
     terrain: { sand: 0.88, reef: 0.12 }, foliage: 0.08, rocks: 0.37, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.61, force: 25, jump: 0, climbs: false, danger: 0,
-    prey: ['seahorse', 'blue_tang', 'moorish_idol', 'clownfish', 'triggerfish'], mixes: ['bluefin', 'marlin'], foodCost: 35, speed: 1.04,
+    prey: ['seahorse', 'leafy_seadragon', 'blue_tang', 'moorish_idol', 'clownfish', 'triggerfish'], mixes: ['bluefin', 'marlin'], foodCost: 35, speed: 1.04,
   },
   wrasse: {
     id: 'wrasse', name: 'Humphead wrasse', plural: 'Humphead wrasses', latin: 'Cheilinus undulatus', group: 'marine',
@@ -378,7 +378,7 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.505, space: 32, spaceEach: 10, groupMin: 1, groupMax: 4,
     terrain: { sand: 0.32, reef: 0.68 }, foliage: 0.2, rocks: 0.92, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.3, force: 29, jump: 0, climbs: false, danger: 0,
-    prey: ['nautilus', 'spider_crab', 'seahorse'], mixes: ['manta_ray', 'eagle_ray'], foodCost: 42, speed: 0.45,
+    prey: ['nautilus', 'spider_crab', 'seahorse', 'leafy_seadragon'], mixes: ['manta_ray', 'eagle_ray'], foodCost: 42, speed: 0.45,
   },
   moorish_idol: {
     id: 'moorish_idol', name: 'Moorish idol', plural: 'Moorish idols', latin: 'Zanclus cornutus', group: 'marine',
@@ -400,6 +400,6 @@ export const SHORES: Record<ShoresId, SpeciesDef> = {
     size: 0.15, space: 19, spaceEach: 5, groupMin: 1, groupMax: 2,
     terrain: { sand: 0.32, reef: 0.68 }, foliage: 0.24, rocks: 1.05, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.37, force: 9, jump: 0, climbs: false, danger: 0,
-    prey: ['nautilus', 'seahorse'], mixes: [], foodCost: 16, speed: 0.5,
+    prey: ['nautilus', 'seahorse', 'leafy_seadragon'], mixes: [], foodCost: 16, speed: 0.5,
   },
 };

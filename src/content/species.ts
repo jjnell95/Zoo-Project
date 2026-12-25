@@ -1,5 +1,8 @@
 import { FOSSIL_COAST } from './species-coast.ts';
+import { LANDLIFE } from './species-landlife.ts';
 import { SHORES } from './species-shores.ts';
+import { WATERLIFE } from './species-waterlife.ts';
+import { TREETOP_LIFE } from './species-treetop.ts';
 import { FOREST_BIRD_IDS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // Numbers are compressed but ordered like life: a tortoise outlives an elephant, an okapi startles before a zebra, a zebra before a capybara.
@@ -9,9 +12,10 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // water 'drink' goes with a token share of fresh water, 'swim' with a real pool, salt where salinity says so.
 
 // What a hunter takes if housed with it. Grouped by the size of hunter it needs.
-const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo'];
-const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi'];
+const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'platypus', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'];
+const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
+SMALL.push('spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'); MEDIUM.push('siamang');
 
 export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   /* ---------------------------------------------------------------- open from the start */
@@ -31,7 +35,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 260, release: 10, popularity: 42, babyAppeal: 1.6, lifespan: 22, maturity: 2, gestation: 1.5, litter: [3, 7], breed: 0.16,
     size: 0.45, space: 20, spaceEach: 6, groupMin: 2, groupMax: 8, terrain: { savanna: 0.6, sand: 0.2, redearth: 0.2 }, foliage: 0.08, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'none', flight: 5.2, force: 26, jump: 1.2, climbs: false, danger: 1,
-    prey: [], mixes: ['zebra', 'giraffe', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'grevy', 'impala'], foodCost: 10, speed: 0.75,
+    prey: [], mixes: ['zebra', 'giraffe', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'grevy', 'impala', 'gerenuk'], foodCost: 10, speed: 0.75,
   },
   warthog: {
     id: 'warthog', name: 'Common warthog', plural: 'Common warthogs', latin: 'Phacochoerus africanus', group: 'land', biome: 'savanna', range: 'Savannas south of the Sahara', status: 'LC', diet: 'grazer',
@@ -49,7 +53,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 180, release: 8, popularity: 60, babyAppeal: 2, lifespan: 10, maturity: 1, gestation: 2, litter: [2, 5], breed: 0.24, research: 'forest_floor',
     size: 0.3, space: 12, spaceEach: 3, groupMin: 4, groupMax: 14, terrain: { lawn: 0.4, mud: 0.25, fresh: 0.35 }, foliage: 0.2, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 1.1, force: 8, jump: 0.5, climbs: false, danger: 0,
-    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis'], foodCost: 8, speed: 0.35,
+    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis', 'japanese_macaque', 'spider_monkey'], foodCost: 8, speed: 0.35,
   },
   flamingo: {
     id: 'flamingo', name: 'American flamingo', plural: 'American flamingos', latin: 'Phoenicopterus ruber', group: 'land', biome: 'wetland', range: 'Salt lagoons of the Caribbean, Yucatan and the Galapagos', status: 'LC', diet: 'filter',
@@ -58,7 +62,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 140, release: 10, popularity: 54, babyAppeal: 1.5, lifespan: 30, maturity: 3, gestation: 1, litter: [1, 1], breed: 0.12,
     size: 0.3, space: 10, spaceEach: 1, groupMin: 8, groupMax: 40, terrain: { mud: 0.45, sand: 0.15, fresh: 0.4 }, foliage: 0.12, rocks: 0, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 4.1, force: 2, jump: 0.6, climbs: false, danger: 0,
-    prey: [], mixes: ['capybara', 'peafowl', 'giant_tortoise', 'crowned_crane', 'scarlet_ibis'], foodCost: 6, speed: 0.35,
+    prey: [], mixes: ['capybara', 'peafowl', 'giant_tortoise', 'crowned_crane', 'scarlet_ibis', 'pelican'], foodCost: 6, speed: 0.35,
   },
   peafowl: {
     id: 'peafowl', name: 'Indian peafowl', plural: 'Indian peafowl', latin: 'Pavo cristatus', group: 'land', biome: 'garden', range: 'Woodland edges and farmland in India and Sri Lanka', status: 'LC', diet: 'omnivore',
@@ -103,7 +107,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 210, release: 9, popularity: 40, babyAppeal: 1.8, lifespan: 11, maturity: 1.2, gestation: 2.5, litter: [1, 1], breed: 0.2,
     size: 0.27, space: 18, spaceEach: 3, groupMin: 4, groupMax: 16, terrain: { savanna: 0.85, redearth: 0.15 }, foliage: 0.1, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'none', flight: 5.6, force: 8, jump: 1.2, climbs: false, danger: 0,
-    prey: [], mixes: ['zebra', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'impala'], foodCost: 7, speed: 0.75,
+    prey: [], mixes: ['zebra', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'impala', 'gerenuk'], foodCost: 7, speed: 0.75,
   },
   wildebeest: {
     id: 'wildebeest', name: 'Wildebeest', plural: 'Wildebeest', latin: 'Connochaetes taurinus', group: 'land', biome: 'savanna', range: 'Plains of eastern and southern Africa', status: 'LC', diet: 'grazer',
@@ -123,10 +127,10 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 2200, release: 40, popularity: 91, babyAppeal: 2, lifespan: 22, maturity: 3, gestation: 6, litter: [1, 1], breed: 0.1,
     size: 1, space: 36, spaceEach: 10, groupMin: 2, groupMax: 8, terrain: { savanna: 0.75, redearth: 0.25 }, foliage: 0.18, rocks: 0.1, relief: 0,
     shelter: ['great', 'heated'], coldHardy: false, heatHardy: true, water: 'none', flight: 5, force: 32, jump: 1, climbs: false, danger: 1,
-    prey: [], mixes: ['sable_antelope', 'zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala'], foodCost: 42, speed: 0.6,
+    prey: [], mixes: ['sable_antelope', 'zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala', 'gerenuk'], foodCost: 42, speed: 0.6,
   },
   cheetah: {
-    id: 'cheetah', name: 'Cheetah', plural: 'Cheetahs', latin: 'Acinonyx jubatus', group: 'land', biome: 'savanna', range: 'Open country in eastern and southern Africa, with a few left in Iran', status: 'VU', diet: 'carnivore',
+    id: 'cheetah', name: 'Cheetah', plural: 'Cheetahs', latin: 'Acinonyx jubatus', group: 'land', cat: true, biome: 'savanna', range: 'Open country in eastern and southern Africa, with a few left in Iran', status: 'VU', diet: 'carnivore',
     fact: 'The cheetah is the fastest land animal. Some zoos raise a cheetah cub with a puppy to help it feel calm.',
     designNote: 'Likes savanna grass, a hill to look out from and lots of space. Do not house it with zebras or gazelles.',
     cost: 1300, release: 50, popularity: 84, babyAppeal: 2.2, lifespan: 12, maturity: 1.8, gestation: 2, litter: [2, 4], breed: 0.06, research: 'grasslands',
@@ -186,7 +190,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 130, release: 7, popularity: 80, babyAppeal: 2.2, lifespan: 10, maturity: 1, gestation: 1.5, litter: [2, 5], breed: 0.26, research: 'grasslands',
     size: 0.15, space: 8, spaceEach: 1, groupMin: 5, groupMax: 20, terrain: { sand: 0.5, redearth: 0.5 }, foliage: 0.1, rocks: 1.6, relief: 1,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'none', flight: 2.4, force: 4, jump: 0.8, climbs: true, danger: 0,
-    prey: [], mixes: ['aardvark'], foodCost: 4, speed: 0.3,
+    prey: [], mixes: ['aardvark', 'crested_porcupine'], foodCost: 4, speed: 0.3,
   },
 
   /* ---------------------------------------------------------------- forest floor */
@@ -247,7 +251,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
 
   /* ---------------------------------------------------------------- big cats */
   lion: {
-    id: 'lion', name: 'Lion', plural: 'Lions', latin: 'Panthera leo', group: 'land', biome: 'savanna', range: 'Savannas south of the Sahara, and one corner of Gujarat, India', status: 'VU', diet: 'carnivore',
+    id: 'lion', name: 'Lion', plural: 'Lions', latin: 'Panthera leo', group: 'land', cat: true, biome: 'savanna', range: 'Savannas south of the Sahara, and one corner of Gujarat, India', status: 'VU', diet: 'carnivore',
     fact: 'A lion\'s roar can be heard five miles away.',
     designNote: 'Likes savanna grass, acacia trees, big rocks and a den. Keep a pride together, and keep it away from zebras.',
     cost: 1400, release: 45, popularity: 97, babyAppeal: 2.3, lifespan: 15, maturity: 2, gestation: 2.5, litter: [1, 4], breed: 0.16,
@@ -256,7 +260,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM, ...LARGE, 'thylacine'], mixes: [], foodCost: 48, speed: 0.55,
   },
   tiger: {
-    id: 'tiger', name: 'Tiger', plural: 'Tigers', latin: 'Panthera tigris', group: 'land', biome: 'rainforest', range: 'Forests from India to Sumatra and the Russian Far East', status: 'EN', diet: 'carnivore',
+    id: 'tiger', name: 'Tiger', plural: 'Tigers', latin: 'Panthera tigris', group: 'land', cat: true, biome: 'rainforest', range: 'Forests from India to Sumatra and the Russian Far East', status: 'EN', diet: 'carnivore',
     fact: 'Every tiger has its own stripes, and the stripes are on its skin as well as its fur.',
     designNote: 'Likes jungle plants, a pool to swim in and a den. One or two are plenty. Needs a tall fence.',
     cost: 1800, release: 70, popularity: 97, babyAppeal: 2.3, lifespan: 16, maturity: 2.5, gestation: 2.5, litter: [1, 3], breed: 0.1, research: 'big_cats',
@@ -265,7 +269,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM, ...LARGE, 'giant_panda', 'thylacine'], mixes: [], foodCost: 54, speed: 0.55,
   },
   jaguar: {
-    id: 'jaguar', name: 'Jaguar', plural: 'Jaguars', latin: 'Panthera onca', group: 'land', biome: 'rainforest', range: 'Forest and wetland from Mexico to northern Argentina', status: 'NT', diet: 'carnivore',
+    id: 'jaguar', name: 'Jaguar', plural: 'Jaguars', latin: 'Panthera onca', group: 'land', cat: true, biome: 'rainforest', range: 'Forest and wetland from Mexico to northern Argentina', status: 'NT', diet: 'carnivore',
     fact: 'The jaguar has the strongest bite for its size of all the big cats.',
     designNote: 'Likes thick jungle, a pool and a dark den. It is a loner and a good climber.',
     cost: 1500, release: 40, popularity: 82, babyAppeal: 2.2, lifespan: 16, maturity: 2.2, gestation: 2.5, litter: [1, 2], breed: 0.1, research: 'big_cats',
@@ -274,7 +278,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM, 'giant_tortoise', 'zebra', 'thylacine'], mixes: [], foodCost: 38, speed: 0.55,
   },
   leopard: {
-    id: 'leopard', name: 'Leopard', plural: 'Leopards', latin: 'Panthera pardus', group: 'land', biome: 'savanna', range: 'Africa and southern Asia', status: 'VU', diet: 'carnivore',
+    id: 'leopard', name: 'Leopard', plural: 'Leopards', latin: 'Panthera pardus', group: 'land', cat: true, biome: 'savanna', range: 'Africa and southern Asia', status: 'VU', diet: 'carnivore',
     fact: 'A leopard can carry a meal heavier than itself up into a tree.',
     designNote: 'Likes savanna, trees to climb, rocks and a den. Lives alone or in a pair. Climbs, so use tall iron bars.',
     cost: 1450, release: 45, popularity: 86, babyAppeal: 2.3, lifespan: 16, maturity: 2.2, gestation: 2.5, litter: [1, 3], breed: 0.1, research: 'big_cats',
@@ -283,7 +287,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM], mixes: [], foodCost: 34, speed: 0.55,
   },
   black_panther: {
-    id: 'black_panther', name: 'Black panther', plural: 'Black panthers', latin: 'Panthera pardus', group: 'land', biome: 'rainforest', range: 'Mostly the rainforests of Southeast Asia', status: 'VU', diet: 'carnivore',
+    id: 'black_panther', name: 'Black panther', plural: 'Black panthers', latin: 'Panthera pardus', group: 'land', cat: true, biome: 'rainforest', range: 'Mostly the rainforests of Southeast Asia', status: 'VU', diet: 'carnivore',
     fact: 'A black panther is a leopard with black fur. In bright light you can still see its spots.',
     designNote: 'Likes thick jungle, a dark den and rocks to rest on. Lives alone or in a pair. Needs a tall fence.',
     cost: 1750, release: 50, popularity: 93, babyAppeal: 2.3, lifespan: 16, maturity: 2.2, gestation: 2.5, litter: [1, 3], breed: 0.09, research: 'big_cats',
@@ -312,7 +316,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, 'pronghorn', 'kangaroo', 'warthog', 'moose', 'bison', 'thylacine'], mixes: [], foodCost: 40, speed: 0.45,
   },
   snow_leopard: {
-    id: 'snow_leopard', name: 'Snow leopard', plural: 'Snow leopards', latin: 'Panthera uncia', group: 'land', biome: 'alpine', range: 'High mountains of Central and South Asia', status: 'VU', diet: 'carnivore',
+    id: 'snow_leopard', name: 'Snow leopard', plural: 'Snow leopards', latin: 'Panthera uncia', group: 'land', cat: true, biome: 'alpine', range: 'High mountains of Central and South Asia', status: 'VU', diet: 'carnivore',
     fact: 'It cannot roar. It says hello with a soft puffing sound called chuffing.',
     designNote: 'Likes rocky hills, snow and a den up high. Build the ground up so it can climb.',
     cost: 1900, release: 60, popularity: 86, babyAppeal: 2.3, lifespan: 15, maturity: 2, gestation: 2.5, litter: [1, 3], breed: 0.08, research: 'cold_country',
@@ -423,7 +427,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 4400, release: 115, popularity: 90, babyAppeal: 2.5, lifespan: 34, maturity: 4.5, gestation: 5, litter: [1, 1], breed: 0.05, research: 'primates',
     size: 0.32, space: 26, spaceEach: 9, groupMin: 1, groupMax: 4, terrain: { jungle: 0.85, woodland: 0.15 }, foliage: 0.45, rocks: 0.6, relief: 1,
     shelter: ['heated', 'nest'], coldHardy: false, heatHardy: true, water: 'none', flight: 4.9, force: 50, jump: 1, climbs: true, danger: 2,
-    prey: [], mixes: [], foodCost: 44, speed: 0.3,
+    prey: [], mixes: ['siamang'], foodCost: 44, speed: 0.3,
   },
   chimpanzee: {
     id: 'chimpanzee', name: 'Chimpanzee', plural: 'Chimpanzees', latin: 'Pan troglodytes', group: 'land', biome: 'rainforest', range: 'Forests of central and west Africa', status: 'EN', diet: 'omnivore',
@@ -470,7 +474,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 850, release: 32, popularity: 76, babyAppeal: 1.5, lifespan: 13, maturity: 2.5, gestation: 4, litter: [2, 4], breed: 0.08, research: 'saltwater',
     size: 0.38, space: 26, spaceEach: 6, groupMin: 2, groupMax: 10, terrain: { sand: 0.45, reef: 0.55 }, foliage: 0.16, rocks: 1.2, relief: 1,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 5, force: 16, jump: 0.8, climbs: false, danger: 0,
-    prey: ['moorish_idol', 'seahorse', 'octopus'], mixes: ['sea_turtle', 'manta_ray'], foodCost: 20, speed: 0.75,
+    prey: ['moorish_idol', 'seahorse', 'leafy_seadragon', 'octopus'], mixes: ['sea_turtle', 'manta_ray'], foodCost: 20, speed: 0.75,
   },
   sea_otter: {
     id: 'sea_otter', name: 'Sea otter', plural: 'Sea otters', latin: 'Enhydra lutris', group: 'marine', biome: 'coast', range: 'Kelp coasts of the North Pacific', status: 'EN', diet: 'carnivore',
@@ -542,7 +546,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 2600, release: 90, popularity: 88, babyAppeal: 1.6, lifespan: 21, maturity: 4, gestation: 4.5, litter: [2, 5], breed: 0.05, research: 'open_ocean',
     size: 0.72, space: 52, spaceEach: 10, groupMin: 3, groupMax: 10, terrain: { sand: 0.7, reef: 0.3 }, foliage: 0.08, rocks: 0.5, relief: 1,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 5.7, force: 36, jump: 1.2, climbs: false, danger: 1,
-    prey: ['moorish_idol', 'seahorse', 'octopus', 'reef_shark'], mixes: ['manta_ray', 'sea_turtle', 'sunfish'], foodCost: 40, speed: 0.85,
+    prey: ['moorish_idol', 'seahorse', 'leafy_seadragon', 'octopus', 'reef_shark'], mixes: ['manta_ray', 'sea_turtle', 'sunfish'], foodCost: 40, speed: 0.85,
   },
   orca: {
     id: 'orca', name: 'Orca', plural: 'Orcas', latin: 'Orcinus orca', group: 'marine', biome: 'coast', range: 'Every ocean, most of all cold seas', status: 'DD', diet: 'carnivore',
@@ -583,7 +587,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [], mixes: ['mammoth', 'bison'], foodCost: 70, speed: 0.45,
   },
   smilodon: {
-    id: 'smilodon', name: 'Saber-toothed cat', plural: 'Saber-toothed cats', latin: 'Smilodon fatalis', group: 'prehistoric', biome: 'prairie', range: 'Ice Age North America and western South America', status: 'EX', diet: 'carnivore',
+    id: 'smilodon', name: 'Saber-toothed cat', plural: 'Saber-toothed cats', latin: 'Smilodon fatalis', group: 'prehistoric', cat: true, biome: 'prairie', range: 'Ice Age North America and western South America', status: 'EX', diet: 'carnivore',
     fact: 'Its two front teeth were as long as a banana, but its bite was weaker than a lion\'s.',
     designNote: 'Likes prairie grass, some trees, rocks and a den. Keep it away from everything it could eat.',
     cost: 6500, release: 120, popularity: 95, babyAppeal: 2.3, lifespan: 15, maturity: 2, gestation: 2.5, litter: [1, 3], breed: 0.1, research: 'lost_worlds',
@@ -764,7 +768,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 820, release: 62, popularity: 71, babyAppeal: 1.8, lifespan: 22, maturity: 2, gestation: 1.5, litter: [1, 3], breed: 0.15, research: 'grasslands',
     size: 0.31, space: 18, spaceEach: 4, groupMin: 2, groupMax: 9, terrain: { lawn: 0.37, savanna: 0.25, mud: 0.17, fresh: 0.21 }, foliage: 0.2, rocks: 0.4, relief: 0,
     shelter: ['open', 'nest', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 4.3, force: 12, jump: 2.3, climbs: false, danger: 0,
-    prey: [], mixes: ['flamingo', 'gazelle', 'zebra', 'giraffe', 'wildebeest', 'ostrich', 'scarlet_ibis'], foodCost: 12, speed: 0.52,
+    prey: [], mixes: ['flamingo', 'gazelle', 'zebra', 'giraffe', 'wildebeest', 'ostrich', 'scarlet_ibis', 'pelican'], foodCost: 12, speed: 0.52,
   },
   cassowary: {
     id: 'cassowary', name: 'Southern cassowary', plural: 'Southern cassowaries', latin: 'Casuarius casuarius', group: 'land', biome: 'rainforest', range: 'Rainforests of New Guinea and northeastern Australia', status: 'LC', diet: 'omnivore',
@@ -791,7 +795,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 710, release: 21, popularity: 66, babyAppeal: 1.8, lifespan: 18, maturity: 1.5, gestation: 3, litter: [1, 1], breed: 0.14, research: 'grasslands',
     size: 0.45, space: 19, spaceEach: 6, groupMin: 1, groupMax: 3, terrain: { savanna: 0.38, redearth: 0.36, sand: 0.21, fresh: 0.05 }, foliage: 0.13, rocks: 0.6, relief: 1,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.9, force: 25, jump: 0.5, climbs: false, danger: 0,
-    prey: [], mixes: ['meerkat', 'gazelle', 'ostrich'], foodCost: 17, speed: 0.43,
+    prey: [], mixes: ['meerkat', 'gazelle', 'ostrich', 'crested_porcupine'], foodCost: 17, speed: 0.43,
   },
   whale_shark: {
     id: 'whale_shark', name: 'Whale shark', plural: 'Whale sharks', latin: 'Rhincodon typus', group: 'marine', biome: 'reef', range: 'Warm oceans around the world', status: 'EN', diet: 'filter',
@@ -972,7 +976,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 770, release: 25, popularity: 68, babyAppeal: 1.85, lifespan: 17, maturity: 2, gestation: 4, litter: [1, 1], breed: 0.14, research: 'grasslands',
     size: 0.61, space: 27, spaceEach: 6, groupMin: 3, groupMax: 10, terrain: { savanna: 0.64, redearth: 0.21, woodland: 0.1, fresh: 0.05 }, foliage: 0.21, rocks: 0.4, relief: 1,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 6.2, force: 24, jump: 2.45, climbs: false, danger: 0,
-    prey: [], mixes: ['gazelle', 'giraffe', 'ostrich', 'zebra', 'impala'], foodCost: 21, speed: 0.73,
+    prey: [], mixes: ['gazelle', 'giraffe', 'ostrich', 'zebra', 'impala', 'gerenuk'], foodCost: 21, speed: 0.73,
   },
   scimitar_oryx: {
     id: 'scimitar_oryx', name: 'Scimitar-horned oryx', plural: 'Scimitar-horned oryx', latin: 'Oryx dammah', group: 'land', biome: 'desert', range: 'Dry grasslands on the southern edge of the Sahara', status: 'EN', diet: 'grazer',
@@ -993,7 +997,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [], mixes: ['okapi', 'peafowl'], foodCost: 24, speed: 0.64,
   },
   cougar: {
-    id: 'cougar', name: 'Cougar', plural: 'Cougars', latin: 'Puma concolor', group: 'land', biome: 'temperate', range: 'Forests, deserts and mountains from Canada to Patagonia', status: 'LC', diet: 'carnivore',
+    id: 'cougar', name: 'Cougar', plural: 'Cougars', latin: 'Puma concolor', group: 'land', cat: true, biome: 'temperate', range: 'Forests, deserts and mountains from Canada to Patagonia', status: 'LC', diet: 'carnivore',
     fact: 'Cougar, puma and mountain lion are names for the same cat. Cubs have spots that fade as they grow.',
     designNote: 'Build high ledges, rocky hiding places and a tall fence a cat cannot climb.',
     cost: 1550, release: 45, popularity: 80, babyAppeal: 2.1, lifespan: 17, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.11, research: 'big_cats',
@@ -1002,7 +1006,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['pronghorn', 'ibex', 'red_deer', 'prairie_dog', 'raccoon', 'peafowl', 'capybara', 'alpaca'], mixes: [], foodCost: 43, speed: 0.88,
   },
   clouded_leopard: {
-    id: 'clouded_leopard', name: 'Clouded leopard', plural: 'Clouded leopards', latin: 'Neofelis nebulosa', group: 'land', biome: 'rainforest', range: 'Forests in the Himalayan foothills and mainland Southeast Asia', status: 'VU', diet: 'carnivore',
+    id: 'clouded_leopard', name: 'Clouded leopard', plural: 'Clouded leopards', latin: 'Neofelis nebulosa', group: 'land', cat: true, biome: 'rainforest', range: 'Forests in the Himalayan foothills and mainland Southeast Asia', status: 'VU', diet: 'carnivore',
     fact: 'Flexible ankles let this cat descend a tree headfirst. Its tail can be almost as long as its head and body together.',
     designNote: 'Keep paths away from the densest trees. A heated shelter and a climb-proof fence are essential.',
     cost: 2150, release: 72, popularity: 86, babyAppeal: 2.27, lifespan: 17, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.09, research: 'big_cats',
@@ -1011,7 +1015,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['red_panda', 'peafowl', 'lemur', 'meerkat', 'koala', 'prairie_dog'], mixes: [], foodCost: 36, speed: 0.81,
   },
   lynx: {
-    id: 'lynx', name: 'Eurasian lynx', plural: 'Eurasian lynxes', latin: 'Lynx lynx', group: 'land', biome: 'boreal', range: 'Cool forests from northern Europe to eastern Asia', status: 'LC', diet: 'carnivore',
+    id: 'lynx', name: 'Eurasian lynx', plural: 'Eurasian lynxes', latin: 'Lynx lynx', group: 'land', cat: true, biome: 'boreal', range: 'Cool forests from northern Europe to eastern Asia', status: 'LC', diet: 'carnivore',
     fact: 'Wide, fur-covered feet help a lynx cross deep snow. Each ear ends in a dark tuft of hair.',
     designNote: 'Give this shy cat a rocky forest, a little snow, a den and a tall unclimbable fence.',
     cost: 1320, release: 37, popularity: 74, babyAppeal: 2.1, lifespan: 18, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.12, research: 'cold_country',
@@ -1285,7 +1289,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   /* ---------------------------------------------------------------- cats, small mammals and primates */
   caracal: {
-    id: 'caracal', name: 'Caracal', plural: 'Caracals', latin: 'Caracal caracal', group: 'land', biome: 'desert', range: 'Dry woodland and scrub across Africa and western Asia', status: 'LC', diet: 'carnivore',
+    id: 'caracal', name: 'Caracal', plural: 'Caracals', latin: 'Caracal caracal', group: 'land', cat: true, biome: 'desert', range: 'Dry woodland and scrub across Africa and western Asia', status: 'LC', diet: 'carnivore',
     fact: 'A caracal can leap high enough to snatch a bird in flight. Long black tufts rise from the tips of its ears.',
     designNote: 'Make a warm stretch of scrub with boulders and places to hide. Choose a high fence a cat cannot climb.',
     cost: 1720, release: 38, popularity: 72, babyAppeal: 2.13, lifespan: 15, maturity: 1.5, gestation: 2, litter: [1, 3], breed: 0.123, research: 'big_cats',
@@ -1294,7 +1298,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['meerkat', 'prairie_dog', 'fennec', 'scarlet_ibis', 'macaw'], mixes: [], foodCost: 30, speed: 0.86,
   },
   serval: {
-    id: 'serval', name: 'Serval', plural: 'Servals', latin: 'Leptailurus serval', group: 'land', biome: 'savanna', range: 'Tall grass beside water across much of Africa', status: 'LC', diet: 'carnivore',
+    id: 'serval', name: 'Serval', plural: 'Servals', latin: 'Leptailurus serval', group: 'land', cat: true, biome: 'savanna', range: 'Tall grass beside water across much of Africa', status: 'LC', diet: 'carnivore',
     fact: 'Servals use their broad ears to hear prey moving under grass. Very long legs help them pounce from above.',
     designNote: 'Plant long grass between a shallow pool and a quiet den. Tall fencing keeps these agile cats inside.',
     cost: 1840, release: 33, popularity: 74, babyAppeal: 2.09, lifespan: 15, maturity: 1.5, gestation: 2, litter: [1, 3], breed: 0.128, research: 'big_cats',
@@ -1303,7 +1307,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['meerkat', 'prairie_dog', 'scarlet_ibis', 'macaw'], mixes: [], foodCost: 28, speed: 0.83,
   },
   ocelot: {
-    id: 'ocelot', name: 'Ocelot', plural: 'Ocelots', latin: 'Leopardus pardalis', group: 'land', biome: 'rainforest', range: 'Thickets and forests from the southern United States to Argentina', status: 'LC', diet: 'carnivore',
+    id: 'ocelot', name: 'Ocelot', plural: 'Ocelots', latin: 'Leopardus pardalis', group: 'land', cat: true, biome: 'rainforest', range: 'Thickets and forests from the southern United States to Argentina', status: 'LC', diet: 'carnivore',
     fact: 'A chain of dark streaks and spots runs down each side of an ocelot. It often spends the day asleep on a branch.',
     designNote: 'Plant thick jungle cover and add a climbing frame. Allow space for each cat and a warm den.',
     cost: 2100, release: 41, popularity: 77, babyAppeal: 2.17, lifespan: 16, maturity: 1.5, gestation: 2, litter: [1, 2], breed: 0.108, research: 'big_cats',
@@ -1345,7 +1349,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 450, release: 16, popularity: 61, babyAppeal: 2.25, lifespan: 14, maturity: 1.5, gestation: 2, litter: [1, 1], breed: 0.17,
     size: 0.31, space: 20, spaceEach: 5, groupMin: 2, groupMax: 10, terrain: { woodland: 0.47, prairie: 0.32, lawn: 0.16, fresh: 0.05 }, foliage: 0.2, rocks: 0.31, relief: 1,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 5, force: 13, jump: 2.6, climbs: false, danger: 0,
-    prey: [], mixes: ['emu', 'kangaroo', 'koala', 'wombat'], foodCost: 12, speed: 0.73,
+    prey: [], mixes: ['emu', 'kangaroo', 'koala', 'wombat', 'platypus'], foodCost: 12, speed: 0.73,
   },
   wombat: {
     id: 'wombat', name: 'Common wombat', plural: 'Common wombats', latin: 'Vombatus ursinus', group: 'land', biome: 'temperate', range: 'Forests and heathland of southeastern Australia and Tasmania', status: 'LC', diet: 'grazer',
@@ -1354,7 +1358,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 825, release: 20, popularity: 68, babyAppeal: 2.27, lifespan: 19, maturity: 2, gestation: 2, litter: [1, 1], breed: 0.153, research: 'forest_floor',
     size: 0.28, space: 15, spaceEach: 5, groupMin: 1, groupMax: 4, terrain: { woodland: 0.51, prairie: 0.24, redearth: 0.2, fresh: 0.05 }, foliage: 0.22, rocks: 0.79, relief: 1,
     shelter: ['den', 'open'], coldHardy: true, heatHardy: false, water: 'drink', flight: 4.5, force: 24, jump: 0.3, climbs: false, danger: 0,
-    prey: [], mixes: ['koala', 'wallaby'], foodCost: 15, speed: 0.37,
+    prey: [], mixes: ['koala', 'wallaby', 'platypus'], foodCost: 15, speed: 0.37,
   },
   beaver: {
     id: 'beaver', name: 'North American beaver', plural: 'North American beavers', latin: 'Castor canadensis', group: 'land', biome: 'wetland', range: 'Streams and ponds across North America', status: 'LC', diet: 'browser',
@@ -1368,11 +1372,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   river_otter: {
     id: 'river_otter', name: 'Giant otter', plural: 'Giant otters', latin: 'Pteronura brasiliensis', group: 'land', biome: 'wetland', range: 'Rivers and lakes in tropical South America', status: 'EN', diet: 'piscivore',
     fact: 'Each giant otter has its own pale throat pattern. Family members lift their chins out of the water to recognize one another.',
-    designNote: 'Give a family a long swimming pool with shady banks and a warm retreat. Add a floating toy.',
+    designNote: 'Give a family a long pool and an open bank where they can eat their fish. Add shade, a warm den and a float ring.',
     cost: 2210, release: 84, popularity: 88, babyAppeal: 2.37, lifespan: 14, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.135, research: 'forest_floor',
     size: 0.43, space: 34, spaceEach: 7, groupMin: 3, groupMax: 10, terrain: { fresh: 0.44, jungle: 0.26, mud: 0.17, lawn: 0.13 }, foliage: 0.25, rocks: 0.39, relief: 0,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 4, force: 25, jump: 1.3, climbs: true, danger: 1,
-    prey: ['scarlet_ibis', 'puffin'], mixes: [], foodCost: 37, speed: 0.8,
+    prey: ['scarlet_ibis', 'puffin', 'platypus'], mixes: [], foodCost: 37, speed: 0.8,
   },
   red_ruffed: {
     id: 'red_ruffed', name: 'Red ruffed lemur', plural: 'Red ruffed lemurs', latin: 'Varecia rubra', group: 'land', biome: 'rainforest', range: 'Rainforest of the Masoala Peninsula in Madagascar', status: 'CR', diet: 'omnivore',
@@ -1518,7 +1522,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 1830, release: 55, popularity: 72, babyAppeal: 1.77, lifespan: 23, maturity: 4, gestation: 5, litter: [2, 5], breed: 0.079, research: 'saltwater',
     size: 0.76, space: 36, spaceEach: 9, groupMin: 2, groupMax: 8, terrain: { sand: 0.73, reef: 0.27 }, foliage: 0.15, rocks: 0.37, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 3.3, force: 40, jump: 0, climbs: false, danger: 2,
-    prey: ['moorish_idol', 'seahorse', 'clownfish', 'blue_tang', 'octopus', 'nautilus'], mixes: [], foodCost: 47, speed: 0.67,
+    prey: ['moorish_idol', 'seahorse', 'leafy_seadragon', 'clownfish', 'blue_tang', 'octopus', 'nautilus'], mixes: [], foodCost: 47, speed: 0.67,
   },
   giant_squid: {
     id: 'giant_squid', name: 'Giant squid', plural: 'Giant squid', latin: 'Architeuthis dux', group: 'marine', biome: 'coast', range: 'Deep water in oceans worldwide', status: 'LC', diet: 'carnivore',
@@ -1536,7 +1540,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 850, release: 17, popularity: 68, babyAppeal: 1.6, lifespan: 12, maturity: 1, gestation: 1, litter: [2, 5], breed: 0.147, research: 'reef_craft',
     size: 0.18, space: 14, spaceEach: 3, groupMin: 1, groupMax: 7, terrain: { reef: 0.79, sand: 0.21 }, foliage: 0.31, rocks: 1.06, relief: 0,
     shelter: [], coldHardy: false, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 2.8, force: 6, jump: 0, climbs: false, danger: 0,
-    prey: ['moorish_idol', 'seahorse', 'clownfish', 'blue_tang'], mixes: [], foodCost: 15, speed: 0.32,
+    prey: ['moorish_idol', 'seahorse', 'leafy_seadragon', 'clownfish', 'blue_tang'], mixes: [], foodCost: 15, speed: 0.32,
   },
   moon_jelly: {
     id: 'moon_jelly', name: 'Moon jelly', plural: 'Moon jellies', latin: 'Aurelia aurita', group: 'marine', biome: 'coast', range: 'Coastal waters of the North Atlantic', status: 'LC', diet: 'filter',
@@ -1776,4 +1780,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   ...SHORES,
   ...FOSSIL_COAST,
+  ...LANDLIFE,
+  ...WATERLIFE,
+  ...TREETOP_LIFE,
 };

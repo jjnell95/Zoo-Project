@@ -78,11 +78,13 @@ export class Outskirts {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(t.pos.slice(0, t.n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(t.nor.slice(0, t.n * 4), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(t.mat.slice(0, t.n * 4), 4));
     this.land.geometry.dispose(); this.land.geometry = g; this.range = [soil, t.n]; g.setDrawRange(0, t.n); this.ground.sheet.redo();
   }
+  /** The feet of the street lamps, for the light they throw in the evening. */
+  readonly lamps: { x: number; y: number; z: number }[] = [];
   private put(key: string, make: () => THREE.BufferGeometry, x: number, up: number, z: number, turn = 0, glow = 0, lite?: () => THREE.BufferGeometry): number { const i = this.things.add(this.things.shape(key, () => solidShape(`street:${key}`, make, glow)!, lite && (() => solidShape(`street:${key}:lite`, lite, glow)!)), this.m.makeRotationY(turn).setPosition(x, up, z)); this.things.look(i, 1, 1, 1, 20 + packState(100, 1)); return i; }
   private furnish(): void {
     const w = this.sim.state.world, base = outerY(w, 0, w.h), gx = this.sim.state.entrance.x + 0.5, z = w.h + STREET.near - 0.18, lamp = buildingShape('lamp' as BuildingId), L = lotOf(this.sim);
     this.put('stop', stopModel, gx + 4.3, base + 0.055, w.h + (STREET.walk + STREET.near) / 2 - 0.12); this.put('parking', parkingModel, L.drive + 1.35, base, w.h + STREET.far + 0.42);
-    const light = (x: number, y: number, up: number) => { this.put('lamp', () => lamp.body, x, base + up, y); if (lamp.glow) this.put('lamp:glow', () => lamp.glow!, x, base + up, y, 0, 1); }; for (let x = gx - 3; x > -APRON; x -= 7) light(x, z, 0.055); for (let x = gx + 7.5; x < w.w + APRON; x += 7) light(x, z, 0.055); for (const x of [L.x0 + 0.34, L.x1 - 0.34]) light(x, w.h + (STREET.lot + STREET.end) / 2, 0.013);
+    const light = (x: number, y: number, up: number) => { this.lamps.push({ x, y: base + up, z: y }); this.put('lamp', () => lamp.body, x, base + up, y); if (lamp.glow) this.put('lamp:glow', () => lamp.glow!, x, base + up, y, 0, 1); }; for (let x = gx - 3; x > -APRON; x -= 7) light(x, z, 0.055); for (let x = gx + 7.5; x < w.w + APRON; x += 7) light(x, z, 0.055); for (const x of [L.x0 + 0.34, L.x1 - 0.34]) light(x, w.h + (STREET.lot + STREET.end) / 2, 0.013);
   }
   /** Where the land the zoo owns stops, an iron railing stands unless there is a barrier or a building in the way. Every fourth length begins with a stone pillar. */
   private rail(): void {

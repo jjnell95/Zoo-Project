@@ -11,6 +11,7 @@ import { openStore } from '../src/saves.ts';
 import { setupIssues } from '../src/sim/setup.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { suitability } from '../src/sim/suitability.ts';
+import { untilAct } from './acts.mjs';
 
 const folder = process.argv[2] ?? '.shots/parks';
 mkdirSync(folder, { recursive: true });
@@ -55,17 +56,18 @@ for (const [species, name, x, y] of [['grevy','Vesper',36.5,60.5], ['pacific_dol
 }
 await exportPark(sun, 'Suncrest Portraits', ['Chege','Vesper','Waffles','Sam','Aster','Quartzite']);
 
-for (const [id, tick, name, subjects] of [
-  ['big_cats', 1910, 'Tiger Hollow', ['Sally']],
-  ['pedigree', 1260, 'Red Panda Grove', ['Dolly']],
-  ['shark_cove', 0, 'Penguin Beach', ['Rashidi']],
-  ['long_winter', 0, 'Emperor Point', ['Bjorn','Toby']],
+// The first two are saved as soon as somebody of the kind is asleep,
+// the named one if it is among the first to drop off.
+for (const [id, sleeper, name, stars] of [
+  ['big_cats', 'tiger', 'Tiger Hollow', ['Sally']],
+  ['pedigree', 'red_panda', 'Red Panda Grove', ['Dolly']],
+  ['shark_cove', '', 'Penguin Beach', ['Rashidi']],
+  ['long_winter', '', 'Emperor Point', ['Bjorn','Toby']],
 ] as const) {
   const scenario = SCENARIOS.find(d => d.id === id);
   assert.ok(scenario, id);
   const sim = createSim({ scenario, zooName:scenario.place });
-  while (sim.state.tick < tick) sim.step();
-  if (tick) assert.equal(sim.state.animals.find(a => a.name === subjects[0])?.act, 'sleep');
-  await exportPark(sim, name, subjects);
+  const found = sleeper && untilAct(sim, sleeper, 'sleep', stars[0]);
+  await exportPark(sim, name, found ? [sim.state.animals.find(a => a.id === found)!.name] : stars);
 }
 writeFileSync(join(folder, 'guide.json'), JSON.stringify(parks, null, 2) + '\n');

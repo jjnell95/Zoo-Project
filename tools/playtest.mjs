@@ -302,7 +302,7 @@ async function checkBirds(page, click) {
   assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.equal(await page.locator('.tour-choice').count(), 5);
+  assert.equal(await page.locator('.tour-choice').count(), 6);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
@@ -318,7 +318,7 @@ async function checkShores(page, click) {
   await page.setViewportSize({ width: 390, height: 844 });
   await click('Zoo tours');
   const tours = page.locator('.tour-choices');
-  assert.equal(await tours.locator('img').count(), 5);
+  assert.equal(await tours.locator('img').count(), 6);
   await tours.locator('img').evaluateAll((list) => Promise.all(list.map((img) => img.decode())));
   assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -338,7 +338,7 @@ async function checkShores(page, click) {
     await filter.selectOption({ label });
     await page.locator('[data-coach="item-a:' + species + '"]').waitFor();
   };
-  await verify('Mammals (93)', 'red_river_hog');
+  await verify('Mammals (102)', 'red_river_hog');
   await verify('Reptiles (18)', 'radiated_tortoise');
   await verify('Snakes (4)', 'king_cobra');
   await verify('Wild Shores (24)', 'panther_chameleon');

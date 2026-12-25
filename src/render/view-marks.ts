@@ -1,20 +1,27 @@
 // Drawn on top of the model: selection rings, outlines, flight distance, ghosts of what is about to be built, and the heat overlays.
+import { ropeShape } from './view-ropes.ts';
 import * as THREE from 'three';
 import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, SpeciesId, StaffRole } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { edgeInfo, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
+import { coverOf } from '../sim/blueprint.ts';
 import { exposureOn, exposureField } from '../sim/exposure.ts';
 import { bestView, viewField } from '../sim/views.ts';
 import { ORDER } from './view-water.ts';
+import { sketchFlow, type Flow } from './view-flow.ts';
 import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
-import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, propShape } from './view-objects.ts';
+import { coatOf } from '../content/paints.ts';
+import { paintedColors } from './models-paint.ts';
+import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, besidePath, propShape } from './view-objects.ts';
 import { plantSeason, monthFloat } from './view-shade.ts';
 import { leafy } from './models-foliage.ts';
 import type { Brink } from './view-brink.ts';
+import { PrintGhost } from './view-blueprint.ts';
 import type { AnimalRenderer } from './animals.ts';
 import type { PeopleRenderer } from './people.ts';
+import { ghostLift } from './view-mood.ts';
 
 type RGB = [number, number, number];
 const rgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -42,20 +49,21 @@ const LIFT = 0.075;                                         // clears a path sla
 export class Marks {
   private readonly ink = new Ink(); private readonly draw: THREE.Mesh; private readonly through: THREE.Mesh;
   private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
-  private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
+  private readonly good: THREE.MeshLambertMaterial; /** Green enough to be a plan, and pale enough to show its paint. */ private readonly dyed = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.3); private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
   private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
   private overlay: OverlayId = 'none'; private overClock = 9; private overEdits = -1; private fade = 0; private overOf = 0; private best = -1;
+  private readonly drawing = new PrintGhost({ good: printInk('#2E8A2A', '#D3F9B4', 0.13, 0.93), bad: printInk('#B3200F', '#FF9A86', 0.6, 0.5) });
   selected: Ref | null = null;
   constructor(private scene: THREE.Object3D, private ground: Ground, private animals: AnimalRenderer, private people: PeopleRenderer, private brink: Brink) {
     const m = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
     this.matA = m({ polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }); this.matB = m({ depthTest: false, opacity: 0.28 });
     this.draw = new THREE.Mesh(this.ink.geo, this.matA); this.through = new THREE.Mesh(this.ink.geo, this.matB);
     for (const x of [this.draw, this.through]) { x.frustumCulled = false; x.renderOrder = ORDER.marks; x.visible = false; scene.add(x); }
-    this.good = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72); this.bad = ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86); this.goodPlant = leafy(ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72)); this.badPlant = leafy(ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86)); scene.add(this.ghostRoot);
+    this.good = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72); this.bad = ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86); this.goodPlant = leafy(ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.72)); this.badPlant = leafy(ghostMaterial(rgb('#B3200F'), rgb('#FF9A86'), 0.86)); scene.add(this.ghostRoot, this.drawing.root);
   }
 
   /* ---- overlays ---- */
-  get guides() { return [this.draw, this.through, this.ghostRoot]; }
+  get guides() { return [this.draw, this.through, this.ghostRoot, this.drawing.root]; }
   setOverlay(o: OverlayId): void { this.overlay = o; this.overClock = 9; }
   get wantsWear() { return this.overlay === 'barriers'; }
   private heat(sim: Sim, dt: number): void {
@@ -104,13 +112,27 @@ export class Marks {
       if (!v) this.strip(w, x + o, y, x + o, y + 1 - (s ? 0 : width), width, c, a); if (!e) this.strip(w, x + 1 - o, y + (n ? 0 : width), x + 1 - o, y + 1, width, c, a);
     }
   }
+  /** What is about to be laid, with the outline it will have: the tiles as `flow` draws them, and a line along their open sides. */
+  private flowing(w: World, f: Flow, tiles: Iterable<number>, paint: (i: number) => [RGB, number], width: number): void {
+    const up = 0.03; let k = 0;
+    for (const i of tiles) {
+      const x = i % w.w, y = (i / w.w) | 0, rim = f.shape(x, y), [c, a] = paint(k++), n = rim.length; let mx = 0, my = 0; for (const q of rim) { mx += (x + q.ix) / n; my += (y + q.iy) / n; }
+      const mid = this.y(w, mx, my) + up;
+      for (let j = 0; j < n; j++) {
+        const p = rim[j], q = rim[(j + 1) % n], ax = x + p.ix, ay = y + p.iy, bx = x + q.ix, by = y + q.iy; if (Math.abs(ax - bx) + Math.abs(ay - by) < 1e-5) continue;
+        this.ink.vert(mx, mid, my, c, a); this.ink.vert(ax, this.y(w, ax, ay) + up, ay, c, a); this.ink.vert(bx, this.y(w, bx, by) + up, by, c, a);
+        if (p.open) { const l = Math.hypot(bx - ax, by - ay), nx = ((by - ay) / l) * width / 2, ny = (-(bx - ax) / l) * width / 2; this.strip(w, ax - nx, ay - ny, bx - nx, by - ny, width, CHALK, 0.95, up + 0.002); }
+      }
+    }
+  }
+  private drawn: { of: Ghost; flow: Flow } | null = null;
   private at<T extends { x: number; y: number; px: number; py: number }>(o: T, alpha: number): [number, number] { return [lerp(o.px, o.x, alpha), lerp(o.py, o.y, alpha)]; }
 
   private selection(sim: Sim, alpha: number, time: number, span: number): void {
     const r = this.selected; if (!r) return; const w = sim.state.world, line = Math.min(0.16, Math.max(0.04, span * 0.0022)), beat = 1 + Math.sin(time * 3) * 0.035;
     if (r.type === 'animal') {
       const a = sim.d.byId.animal(r.id); if (!a) return; const [x, y] = this.brink.at(a, alpha), size = Math.max(0.24, (SPECIES[a.species]?.size ?? 0.6) * 0.55);
-      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank || a.act==='fly' || a.act==='perch' ? groundY(w, x, y) + this.brink.height(a,alpha) - (e?.tank ? .12 : 0) : undefined;
+      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank || a.act==='fly' || a.act==='perch' || a.aloft ? groundY(w, x, y) + this.brink.height(a,alpha) - (e?.tank ? .12 : 0) : undefined;
       // Water hides what is in it from the depth test, so marks in a tank lean on the faint see-through pass, turned up.
       const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, PICKED, see, { up });
       if (this.overlay === 'exposure') this.flight(sim, r.id, x, y, alpha, line, see);
@@ -148,15 +170,21 @@ export class Marks {
       });
       structures.forEach((b, i) => {
         const p = buildingSpot(sim, b.def, b.x, b.y, b.rot), obj = root.children[i];
-        obj.position.set(p.x, p.y, p.z); obj.rotation.y = facing(b.rot);
+        obj.position.set(p.x, p.y, p.z); obj.rotation.y = p.turn;
       });
       plants.forEach((p, i) => {
         const obj = root.children[structures.length + i];
         obj.position.set(p.x, groundY(plot, p.x, p.y), p.y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
       });
     } else if (g.kind === 'building') {
-      fresh(`b:${g.def}:${g.ok}`, () => { const s = buildingShape(g.def as BuildingId); return [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; });
-      const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = facing(g.rot);
+      const coat = g.ok ? coatOf(sim.state, g) : [null, null] as const, dyed = !!(coat[0] || coat[1]), ropes = g.ropes ?? [];
+      fresh(`b:${g.def}:${g.ok}:${coat}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => {
+        const s = buildingShape(g.def as BuildingId), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
+        if (dyed) for (const [i, geo] of [s.body, s.glow, s.spin, s.glass].filter(x => !!x).entries()) if (geo === s.body || geo === s.spin) { const m = o.children[i] as THREE.Mesh; m.geometry.setAttribute('color', paintedColors(geo!, coat[0], coat[1])); m.material = this.dyed; }
+        if (!g.ok || !ropes.length) return [o];
+        const m = new THREE.Mesh(ropeShape(ropes, true), this.good); m.geometry.userData.mine = true; m.renderOrder = ORDER.ghost; return [o, m];
+      });
+      const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = s.turn;
     } else if (g.kind === 'prop') {
       const groups = new Map<PropId, typeof g.items>();
       for (const p of g.items.slice(0, 400)) {
@@ -173,8 +201,8 @@ export class Marks {
       batches.forEach(({ def, items }, k) => {
         const m = root.children[k] as THREE.InstancedMesh; m.count = items.length;
         items.forEach((p, i) => {
-          const y = plantHeight(r, def, p.x, p.y, p.scale);
-          m.setMatrixAt(i, plantMatrix(mm, def, p.x, y, p.y, p.rot, p.scale));
+          const [x, z] = besidePath(sim, def, p.x, p.y), y = plantHeight(r, def, x, z, p.scale);
+          m.setMatrixAt(i, plantMatrix(mm, def, x, y, z, p.rot, p.scale));
         });
         m.instanceMatrix.needsUpdate = true;
       });
@@ -198,7 +226,15 @@ export class Marks {
   }
   private sketch(sim: Sim, g: Ghost, time: number, span: number): void {
     const w = sim.state.world, line = Math.min(0.16, Math.max(0.045, span * 0.0026)), pulse = 0.8 + 0.2 * Math.sin(time * 5);
-    if (g.kind === 'habitat') {
+    if (g.kind === 'stamp') {
+      const p = g.print, cover = coverOf(p), all: number[] = [], has = (x: number, y: number) => { const i = x - g.x, j = y - g.y; return i >= 0 && j >= 0 && i < p.w && j < p.h && x >= 0 && y >= 0 && x < w.w && y < w.h && cover[j * p.w + i] > 0; };
+      for (let i = 0; i < cover.length; i++) { const x = g.x + i % p.w, y = g.y + Math.floor(i / p.w); if (has(x, y)) all.push(y * w.w + x); }
+      // Around the paths the line runs where their kerb will be, and not up and down the steps of the tiles.
+      const { flow, land } = this.drawing, at = land ?? w, ink = g.ok ? CHALK : NO, paved = (t: number) => !!flow && at.path[t] > 0;
+      this.outline(at, has, all.filter(t => !paved(t)), line * 2.3, ink, 1);
+      if (flow) for (const t of all) { if (!paved(t)) continue; const x = t % w.w, y = Math.floor(t / w.w); for (let side = 0; side < 4; side++) { const rim = has(x + [-1, 0, 1, 0][side], y + [0, 1, 0, -1][side]) ? [] : flow.kerb(x, y, side); for (let k = 0; k + 1 < rim.length; k++) this.strip(at, rim[k][0], rim[k][1], rim[k + 1][0], rim[k + 1][1], line * 1.7, ink, 1, 0.075); } }
+      if (g.from) { const old = new Set(g.from); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && old.has(y * w.w + x), old, line * 1.6, PICKED, pulse); }
+    } else if (g.kind === 'habitat') {
       const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const plot = g.ok && g.heights ? { ...w, heights: g.heights } : w;
       const bad = new Set(g.bad ?? []);                       // where it is known what is in the way, the rest of the plan stays pale
@@ -211,6 +247,12 @@ export class Marks {
       }
     } else if (g.kind === 'tiles') {
       const bad = new Set(g.bad ?? []), cut = new Set(g.cut ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      if (g.flow) {
+        const f = this.drawn?.of === g ? this.drawn.flow : (this.drawn = { of: g, flow: sketchFlow(this.ground.relief, all, g.flow, bad) }).flow, list = [...all].filter(i => f.has(i)), path = g.flow !== 'patch';
+        this.flowing(w, f, list, k => { const i = list[k], b = bad.has(i); return [b ? NO : cut.has(i) ? CUT : c, b ? 0.62 : cut.has(i) ? 0.8 : path ? 0.78 : 0.5]; }, line);
+        for (const i of cut) { const [x, y] = f.clear(i % w.w + 0.5, ((i / w.w) | 0) + 0.5, 0.36); this.strip(w, x - 0.2, y + 0.2, x + 0.2, y - 0.2, 0.16, BARK, 0.75, 0.036); }
+        return;
+      }
       const palette = new Map<string, ReturnType<typeof rgb>>();
       let k = 0;
       for (const i of all) {
@@ -220,6 +262,7 @@ export class Marks {
         if (cut.has(i)) this.strip(w, x + 0.2, y + 0.8, x + 0.8, y + 0.2, 0.16, BARK, 0.75, 0.004);   // a stripe as well as a color, for eyes that see red and orange alike
       }
       this.outline(w, has, all, line, CHALK, 0.95);
+      if (g.frame) { const f = g.frame, box: number[] = []; for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) if (x === f.x || y === f.y || x === f.x + f.w - 1 || y === f.y + f.h - 1) box.push(y * w.w + x); this.outline(w, (x, y) => x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h, box, line * 2, CHALK, 1); }
     } else if (g.kind === 'edges') {
       const bad = new Set(g.bad ?? []), one = g.edges.length === 1;
       for (const e of g.edges) { const i = edgeInfo(w, e), x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1, b = bad.has(e) || g.barrier === null; this.strip(w, i.x, i.y, x1, y1, line * 2 + 0.36, BARK, 0.35); this.strip(w, i.x, i.y, x1, y1, line * 0.9 + 0.29, b ? NO : CHALK, one ? pulse : 1, 0.004); for (const [px, py] of [[i.x, i.y], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? NO : YES); }
@@ -231,6 +274,12 @@ export class Marks {
       const a = facing(g.rot), dx = Math.sin(a), dy = Math.cos(a), hw = (g.rot % 2 ? fw : fd) / 2, mx = g.x + fw / 2 + dx * (hw + 0.14), my = g.y + fd / 2 + dy * (hw + 0.14), tip: [number, number] = [mx + dx * 0.34, my + dy * 0.34];
       for (const s of [-1, 1]) this.strip(w, mx - dy * 0.26 * s, my + dx * 0.26 * s, tip[0], tip[1], line * 1.6, g.ok ? CHALK : NO, pulse);
       if (D.radius && D.radius < 20) this.ring(w, g.x + fw / 2, g.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, c, 0.8, { dash: true, fill: 0.08 });
+    } else if (g.kind === 'paint') {
+      // The thing itself wears the paint already (Houses and Barriers). This says which one it is.
+      const b = g.building && sim.d.byId.building(g.building), e = g.exhibit && sim.d.byId.exhibit(g.exhibit), c = g.ok ? CHALK : NO;
+      if (b && BUILDINGS[b.def].onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.3, line, c, pulse); }
+      else if (b) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), t = new Set<number>(); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) t.add((b.y + j) * w.w + b.x + i); this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, t, line * 1.3, c, pulse); }
+      else if (e) { const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, c, pulse); }
     } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
     else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
   }
@@ -238,10 +287,11 @@ export class Marks {
 
   frame(sim: Sim, alpha: number, time: number, dt: number, span: number): void {
     this.heat(sim, dt); this.ink.begin(); this.selection(sim, alpha, time, span);
+    if (this.ghost?.kind === 'stamp') this.drawing.show(sim, this.ghost, this.ground.relief, plantSeason(monthFloat(sim.state), sim.state.climate, 0), span); else this.drawing.hide();
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }
     const on = !this.ink.empty; this.draw.visible = this.through.visible = on; if (on) this.ink.end();
   }
-  dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
+  dispose(): void { this.clearGhost(); this.drawing.dispose(); this.scene.remove(this.drawing.root, this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.dyed, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
 }
 
 const COOL_HOT: RGB[] = [TEAL, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), WARN], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], SEEN: RGB[] = [rgb('#F1EDE4'), rgb('#8FC1BF'), TEAL], FENCED = rgb('#5A2312'), GRUBBY: RGB[] = [GOLD, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [WARN, rgb('#F2A65A'), GOLD, rgb('#7FB069'), TEAL];
@@ -250,6 +300,8 @@ const ramp = (r: RGB[], v: number): RGB => { const k = Math.min(0.9999, Math.max
 /** Paper tinted one colour in the shade and another in the light, see-through but with its near faces hiding its far ones. */
 function ghostMaterial(dark: RGB, light: RGB, strength: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: true });
-  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ float l = clamp(sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * 1.25 - 0.1, 0.0, 1.0); vec3 t = mix(vec3(${dark.map(v => v.toFixed(4)).join()}), vec3(${light.map(v => v.toFixed(4)).join()}), l); diffuseColor.rgb = mix(diffuseColor.rgb, t, ${strength.toFixed(2)}); totalEmissiveRadiance += diffuseColor.rgb * 0.16; }`); };
+  m.onBeforeCompile = s => { s.uniforms.uLift = ghostLift; s.fragmentShader = 'uniform float uLift;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ float l = clamp(sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * 1.25 - 0.1, 0.0, 1.0); vec3 t = mix(vec3(${dark.map(v => v.toFixed(4)).join()}), vec3(${light.map(v => v.toFixed(4)).join()}), l); diffuseColor.rgb = mix(diffuseColor.rgb, t, ${strength.toFixed(2)}); totalEmissiveRadiance += diffuseColor.rgb * uLift; }`); };
   m.customProgramCacheKey = () => `mm-ghost-${strength}`; return m;
 }
+/** For a whole design in hand: near enough its own colors to be judged by, with a breath of green for yes, or red for no. */
+const printInk = (dark: string, light: string, strength: number, opacity: number) => { const ink = () => Object.assign(ghostMaterial(rgb(dark), rgb(light), strength), { opacity }); return { solid: ink(), leaf: leafy(ink()) }; };

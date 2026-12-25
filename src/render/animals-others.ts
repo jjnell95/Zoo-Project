@@ -43,8 +43,8 @@ const capybara: RigSpec = {
       for (const z of [1, -1]) s.box(0.022, 0.016, 0.022, INK, [0.685, 0.572, 0.03 * z]); s.stamp(stripe([[0.6, 0.425], [0.71, 0.418]], [0.006, 0.01]), INK).gaze(0.47, 0.607, 0.016);
     });
     b.pair('ear', 'head', [0.31, 0.63, 0.07], s => s.leaf([0.315, 0.625, 0.07], [0.3, 0.682, 0.095], 0.056, [0.7, 0, 0.6], HAZEL_D, '#5C3D2A', { broad: 0.6, foot: 0.9 }), { chiral: true });
-    pawLeg(b, 'front', { x: 0.17, y: 0.32, k: 0.17, z: 0.115, top: 0.11, wide: 0.07, arm: 0.05, bone: 0.033, paw: 0.036, toe: 1.7, up: HAZEL, low: bands(HAZEL_D, HAZEL_D, '#5C3D2A') });
-    pawLeg(b, 'hind', { x: -0.3, y: 0.33, k: 0.17, z: 0.125, top: 0.16, wide: 0.085, arm: 0.056, bone: 0.036, paw: 0.037, toe: 2, flat: true, back: -0.05, up: HAZEL, low: bands(HAZEL_D, HAZEL_D, '#5C3D2A') });
+    pawLeg(b, 'front', { x: 0.17, y: 0.32, k: 0.17, z: 0.115, top: 0.11, wide: 0.07, arm: 0.05, bone: 0.033, paw: 0.036, toe: 1.7, toes: '#5C3D2A', up: HAZEL, low: bands(HAZEL_D, HAZEL_D, '#5C3D2A') });
+    pawLeg(b, 'hind', { x: -0.3, y: 0.33, k: 0.17, z: 0.125, top: 0.16, wide: 0.085, arm: 0.056, bone: 0.036, paw: 0.037, toe: 2, flat: true, back: -0.05, toes: '#5C3D2A', up: HAZEL, low: bands(HAZEL_D, HAZEL_D, '#5C3D2A') });
     b.muzzle = [0.69, 0.35];
   },
 };

@@ -31,6 +31,8 @@ import { WORKS, crateInto } from './models-works.ts';
 import { HOUSES } from './models-houses.ts';
 import { PARK } from './models-park.ts';
 import { TOYS } from './models-toys.ts';
+import { SIGNS } from './models-signs.ts';
+import { TREETOPS } from './models-treetop.ts';
 import { buildBarrier } from './models-barriers.ts';
 
 const ALL: readonly PropId[] = [...PROP_IDS, ...RELIC_IDS];
@@ -45,7 +47,7 @@ export function propModel(id: PropId, variant: number, season: Season): THREE.Bu
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
   return k.grown(def.height, reachOf(id), BOUGHS[id]);
 }
-const BUILD: Record<BuildingId, Build> = { ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS };
+const BUILD: Record<BuildingId, Build> = { ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS, ...SIGNS, ...TREETOPS };
 const made = (k: Kit) => (k.empty ? undefined : k.build());
 
 /** Footprint centred on x/z at rot 0 (front faces +z), standing on y=0. `glow`: parts that light up (globes, windows). `spin`: a part that turns about its own y axis (carousel). */

@@ -1,6 +1,6 @@
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
 import * as THREE from 'three';
-import type { View, Sim, Ref, Pick, Ghost, OverlayId } from '../core/types.ts';
+import type { View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
@@ -12,13 +12,16 @@ import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { setHaze } from './view-haze.ts';
 import { Ground } from './view-ground.ts';
-import { Water } from './view-water.ts';
+import { Water, ORDER } from './view-water.ts';
 import { Backdrop } from './view-backdrop.ts';
 import { Culler } from './view-batch.ts';
 import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
 import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
 import { Marks } from './view-marks.ts';
+import { Signs, type HeadShot } from './view-signs.ts';
+import { Ropes, hidden } from './view-ropes.ts';
+import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
@@ -31,7 +34,12 @@ import { leavesFor } from '../sim/animal-browse.ts';
 import { weather } from '../sim/weather.ts';
 import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
+import { Springs } from './view-springs.ts';
+import { Mood } from './view-mood.ts';
+import { Lamps } from './view-lamps.ts';
+import { Motes } from './view-motes.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
+import { Edgings } from './view-edging.ts';
 import { carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
@@ -39,9 +47,11 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
-  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
+  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
+  /** The light the zoo is shown in, the lamps that go on with it, and what flies about in it. */
+  readonly mood: Mood; private readonly lamps: Lamps; private readonly motes: Motes; private readonly afar = new THREE.Color();
   backdrop?: Backdrop;
   private slow = 0; private border = 0; private month = -9; private lastTick = -1; private idle = 1; time = 0; hover: Sightline | null = null;
   /** Device pixels per CSS pixel. */
@@ -63,13 +73,14 @@ export class Stage {
   dense = 1; cutaway = false; private shadows = true; private stood = '';
   /** A still is being taken: the wildlife camera shows what stands in its way whole or not at all. */
   print = false;
-  constructor(readonly sim: Sim, still: boolean) {
+  constructor(readonly sim: Sim, still: boolean, picture: HeadShot = async () => null, wake = () => {}) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
-    this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
-    this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
-    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.afar; const lights = fillLights(this.scene); this.sun = new Sun(this.scene);
+    this.sky = new WeatherView(this.scene, this.sun.light, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
+    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
@@ -79,7 +90,7 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.mood.plain(!s.shadows); this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
     const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world, !bare, this.rig.close); if (bare) this.people.ground(b, 0.42); b.end();
@@ -103,11 +114,13 @@ export class Stage {
     if (this.rooms) this.rezone();
     const land = this.landTiles;
     if (land || this.rooms) this.ground.readTiles(sim);
+    // A path bends with whatever comes to lie, or stand, beside it.
+    const bent = land || this.fences || this.turf.size ? this.ground.reline() : [];
     if (land) { const list = land === 'all' ? null : [...land]; this.ground.touch(list); this.water.buildPonds(list); }
     // Grass does not grow through floors: a new building only thins the tufts under it.
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
     if (land || this.rooms) this.water.buildTanks(sim);
-    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); this.houses.sync(sim); if (land) this.houses.reseat(sim);
+    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); if (bent?.length) this.plants.reseat(sim, new Set(bent)); this.houses.sync(sim); if (land || bent?.length || this.fences) this.houses.reseat(sim); this.ropes.sync(sim);
     if (this.fences) this.barriers.sync(sim); if (land) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
   }
@@ -135,33 +148,39 @@ export class Stage {
         const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
+          const side = rig.yaw - f.heading; if (!this.framed && watched.aloft) for (const turn of [side, -side, side * 1.5, side * -1.5, side * 2.2, side * -2.2]) {      // never from behind a pole
+            rig.yaw = f.heading + turn; rig.portrait(spot,f.length,f.height,undefined,0,f.wingspan); if (!hidden(treetops(sim), spot, rig.toEye)) break;
+          }
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species), this.print);
-        sight.meal = meal;
+        const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
+        sight.meal = meal; sight.posts = posts;
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
     rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
-    this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
-    this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
+    this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
+    this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
     this.water.tint(sim, sight && watched ? watched.exhibit : 0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
-    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
+    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
+    const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
-    this.barriers.clear(sight);
-    billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
-    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
+    this.signs.frame(sim, dt, this.cull); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
+    billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
+    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull); this.ropes.commit(this.cull, rig.width * this.dense / rig.span); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
+    const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
@@ -175,7 +194,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const info = chip.getExtension('WEBGL_debug_renderer_info');
   const software = !!info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
-  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
+  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', mood: LightId = 'day', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
   let firstFrame = false;
@@ -231,7 +250,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       return;
     }
     const v = s.sim.d.versions;
-    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid].join('/');
+    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid, s.mood.stamp].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
     saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };
@@ -240,14 +259,17 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     if (probe || !(pace.wondering || (!held && pace.curious && !(++glance & 7)))) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
     const look = () => { if (!probe) return; const r = chip.isContextLost() ? chip.WAIT_FAILED : chip.clientWaitSync(probe, 0, 0), took = (performance.now() - start) / 1000; if (r === chip.TIMEOUT_EXPIRED && took < 2) { setTimeout(look, 2); return; } chip.deleteSync(probe); probe = null; spent = Math.max(spent, took); }; if (probe) setTimeout(look, 0);
   };
+  /** The animal on a sign: the ready-made picture if there is one, else its portrait drawn here. */
+  let ready: HeadShot = async () => null;
+  const head: HeadShot = async id => { const have = await ready(id); if (have) return have; const url = view.portrait('species', id, 192); if (!url) return null; const img = new Image(); img.src = url; await img.decode(); return img; };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
   const view: View = {
     setSim(sim, opening) {
-      const old = stage, w = sim.state.world, next = new Stage(sim, still); ghost = null; chase = null;
+      const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
-      next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
+      next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
       // What the last park cost says little about this one. The picture may be a step dearer from the start: shaders are built here anyway.
       const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
@@ -257,7 +279,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
-      if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active)) {
+      if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active || stage.mood.turning)) {
         // Simplifying models can outlast the glide to a large park. These
         // copies make future frames cheaper, but the current one is complete.
         if (wanted()) carve(4);
@@ -308,13 +330,18 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     setOverlay(o) { demand.wake(); overlay = o; stage?.marks.setOverlay(o); },
     select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
     cutaway(on) { demand.wake(); if (stage) stage.cutaway = on; },
+    light(id, atOnce = false) { demand.wake(); mood = id; stage?.mood.set(id, atOnce); },
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
+    heads(from) { ready = from; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
+    design(print, px) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
-    snapshot(fullSize = false) {
+    snapshot(fullSize = false, light = mood) {
       if (!stage) return '';
+      // Another light for this picture alone, or the one the zoo is still on its way to.
+      const { mood: held, rig } = stage, lent = light !== mood; if (lent || held.turning) { held.set(light, true); if (!rig.close) stage.frame(0, last, null, chase); }
       // A foreground tree or fence caught half way through its fade would be printed as a ghost. The next frame puts the fade back.
       if (stage.rig.close) { stage.print = true; try { stage.frame(0, last, null, chase); } finally { stage.print = false; } }
       // Render one clean frame and leave a placement in progress exactly as it was.
@@ -337,7 +364,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         return c.toDataURL('image/jpeg', fullSize ? 0.96 : 0.86);
       } finally {
         if (gl.getPixelRatio() !== ratio) gl.setPixelRatio(ratio);
-        demand.wake();
+        demand.wake(); if (lent) held.set(mood, true);
         guides.forEach((o, i) => { o.visible = visible[i]; });
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }

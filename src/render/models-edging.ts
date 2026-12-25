@@ -1,0 +1,62 @@
+// What runs along the sides of a path: half a tile of each, laid along x with the path on the +z side. Pieces meet end to end
+// round every bend, so whatever sticks out at one end has room at the other.
+import type { BufferGeometry } from 'three';
+import type { EdgingId } from '../core/types.ts';
+import type { Season } from './view-shade.ts';
+import { seeded, upper, type V3 } from './models-util.ts';
+import { Plant, ramp, shade } from './models-foliage.ts';
+import type { Kit } from './kit.ts';
+
+/** Length of a piece, and how far its middle lies outside the kerb. Rope stands on the paving itself. */
+export const PIECE = 0.5, ASIDE: Record<EdgingId, number> = { stone: 0.005, timber: 0.02, flowers: 0.09, hedge: 0.08, rope: -0.04 };
+/** How much longer than its place a piece is laid. Thick ones would gape on the outside of a bend. */
+export const LAP: Record<EdgingId, number> = { stone: 1.01, timber: 1.01, flowers: 1.05, hedge: 1.09, rope: 1 };
+/** Pieces that grow are leafy, bend in the wind and turn with the seasons. */
+export const GROWS: ReadonlySet<EdgingId> = new Set(['flowers', 'hedge']);
+/** Kinds of the same thing, so that a long run does not repeat itself. The second kind of rope is the post alone, for where a run begins. */
+export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 2 };
+
+const GREENS: Record<Season, [string, string, string]> = { spring: ['#A5D862', '#6DB445', '#3F8534'], summer: ['#8FCB55', '#5CA43C', '#357A2E'], autumn: ['#A3BF55', '#76963F', '#4E6B2E'], winter: ['#7DA65E', '#527F48', '#34593A'] };
+const FLOWERS: [string, string, string][] = [['#F2433F', '#FFC928', '#FFFFFF'], ['#F78FB6', '#FFFFFF', '#8A4FCB'], ['#FFD43A', '#FF8A3D', '#FFF3C4']];
+
+/** A dressed block with its top edges taken off. */
+function block(k: Kit, x: number, l: number, h: number, d: number, side: string, top: string): void {
+  const a = l / 2, b = d / 2, c = 0.014, y = h - c, low = (i: number, j: number, q: number, v: number): V3 => [x + i * (a - q), v, j * (b - q)], round: [number, number][] = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
+  const faces: V3[][] = [], bevel: V3[][] = []; round.forEach(([i, j], n) => { const [p, q] = round[(n + 1) % 4]; faces.push([low(i, j, 0, -0.02), low(p, q, 0, -0.02), low(p, q, 0, y), low(i, j, 0, y)]); bevel.push([low(i, j, 0, y), low(p, q, 0, y), low(p, q, c, h), low(i, j, c, h)]); });
+  upper(k, faces, side); upper(k, bevel, top); upper(k, [round.map(([i, j]) => low(i, j, c, h))], top);
+}
+
+/** One piece, standing on y = 0. */
+export function edgingModel(id: EdgingId, kind: number, season: Season): BufferGeometry {
+  const k = new Plant(), r = seeded(kind * 31 + id.length * 7 + 3), T = GREENS[season];
+  if (id === 'stone') {
+    const at = kind ? [0.15, 0.19, 0.16] : [0.18, 0.15, 0.17], sides = ['#B7AF9F', '#A79F90', '#C2BAAA'], tops = ['#DDD6C6', '#CFC7B6', '#E6E0D2']; let x = -PIECE / 2;
+    at.forEach((l, i) => { const q = (i + kind) % 3; block(k, x + l / 2, l - 0.012, 0.088 + (i % 2) * 0.008, 0.1, sides[q], tops[q]); x += l; });
+  } else if (id === 'timber') {
+    const bark = kind ? '#8A5C38' : '#94643E', cut = '#D9AC74', R = 0.044;
+    k.tube([[-PIECE / 2 + 0.006, R * 0.92, 0], [PIECE / 2 - 0.006, R * 0.92, 0]], [R, R * 0.96], bark, { seg: 8 });
+    for (const x of [-1, 1]) k.cyl(R * 0.7, R * 0.7, 0.004, cut, { seg: 8, p: [x * (PIECE / 2 - 0.005), R * 0.92, 0], r: [0, 0, -x * Math.PI / 2] });
+    k.cyl(0.017, 0.02, 0.115, '#6E4628', { seg: 6, p: [kind ? 0.09 : -0.08, -0.01, -R - 0.006], top: cut });
+  } else if (id === 'rope') {
+    const x = (kind ? 1 : -1) * PIECE / 2, h = 0.235; k.cyl(0.021, 0.024, h, '#8D5F3A', { seg: 7, p: [x, -0.005, 0] }); k.cyl(0.012, 0.025, 0.018, '#C79762', { seg: 7, p: [x, h - 0.006, 0] });
+    const pts: V3[] = [], n = 6; if (!kind) { for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x + t * PIECE, h * 0.8 - 0.075 * 4 * t * (1 - t), 0]); } k.tube(pts, pts.map(() => 0.0105), '#E3CC9A', { seg: 5 }); }
+    k.cyl(0.027, 0.027, 0.026, '#D2B77F', { seg: 7, p: [x, h * 0.8 - 0.014, 0] });
+  } else if (id === 'hedge') {
+    const a = PIECE / 2, b = 0.07, h = 0.205, q = 0.055; upper(k, [[[-a, 0, b], [a, 0, b], [a, h * 0.85, b], [-a, h * 0.85, b]], [[a, 0, -b], [-a, 0, -b], [-a, h * 0.85, -b], [a, h * 0.85, -b]]], T[2]);
+    upper(k, [[[-a, h * 0.85, b], [a, h * 0.85, b], [a, h, q], [-a, h, q]], [[a, h * 0.85, -b], [-a, h * 0.85, -b], [-a, h, -q], [a, h, -q]], [[-a, h, q], [a, h, q], [a, h, -q], [-a, h, -q]]], T[1]);
+    const tones: [string, string, string] = [T[0], T[1], T[2]];
+    for (let i = 0; i < 7; i++) { const x = ((i + 0.5 + (r() - 0.5) * 0.4) / 7 - 0.5) * PIECE; k.bunch('small', [x, h, (i % 2 ? 1 : -1) * 0.028], 0.058, ramp(tones, 0.66 + (r() - 0.5) * 0.3), [0, 1, 0], Math.floor(r() * 8)); for (const s of [1, -1]) for (const y of [0.3, 0.78]) k.bunch('small', [x + 0.03, h * y, s * (b - 0.004)], 0.056, ramp(tones, 0.2 + y * 0.42 + (r() - 0.5) * 0.24), [0, 0.35, s], Math.floor(r() * 8)); }
+    if (season === 'spring') for (let i = 0; i < 4; i++) star(k, [((i * 0.618 + 0.2) % 1 - 0.5) * PIECE * 0.9, h + 0.012, ((i * 0.38 + 0.3) % 1 - 0.5) * 0.1], 0.015, '#FFFFFF');
+  } else {
+    const tones: [string, string, string] = [T[0], T[1], T[2]]; for (let i = 0; i < 12; i++) { const x = ((i + 0.5) / 12 - 0.5) * PIECE, z = (i % 3 - 1) * 0.055; k.bunch('broad', [x, 0.06 + r() * 0.025, z], 0.075, shade(ramp(tones, 0.3 + r() * 0.5), 1), [(r() - 0.5) * 0.5, 1, z * 9], Math.floor(r() * 8)); }
+    const set = season === 'winter' ? ['#FFFFFF', '#7BA35B', '#FFFFFF'] : FLOWERS[kind], many = season === 'winter' ? 3 : 11;
+    for (let i = 0; i < many; i++) { const x = ((i + 0.5) / many - 0.5) * PIECE, z = ((i * 0.618) % 1 - 0.5) * 0.14, h = 0.13 + r() * 0.03 - Math.abs(z) * 0.4; star(k, [x, h, z], 0.036 + r() * 0.01, set[(i * 2 + (i % 4 ? 0 : 1)) % 3]); }
+  }
+  return id === 'hedge' ? k.grown(0.235, 0.34) : id === 'flowers' ? k.grown(season === 'winter' ? 0.13 : 0.165, 0.34) : k.build();
+}
+/** A flower seen from above: five petals round an eye, in seven triangles. */
+function star(k: Plant, [x, y, z]: V3, r: number, color: string): void {
+  const at = (t: number, q: number, up: number): V3 => [x + Math.cos(-t) * q, y + up, z + Math.sin(-t) * q], petals: V3[][] = [];
+  for (let i = 0; i < 5; i++) { const t = (i / 5) * Math.PI * 2 + x * 40; petals.push([[x, y - 0.003, z], at(t - 0.5, r, 0), at(t, r * 1.12, 0.003), at(t + 0.5, r, 0)]); }
+  upper(k, petals, color); const eye = color === '#FFC928' || color === '#FFD43A' ? '#B8551E' : '#FFC72E'; upper(k, [Array.from({ length: 4 }, (_, i) => at((i / 4) * Math.PI * 2, r * 0.34, 0.006))], eye);
+}

@@ -1,7 +1,7 @@
 // Cats, the wolf, bears and the red panda. Drawn in metres.
 import type { SpeciesId } from '../core/types.ts';
 import type { Plan, RigSpec } from './animals-motion.ts';
-import { bands, blot, scatter, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, nosePad, scatter, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 import { pawLeg } from './animals-limbs.ts';
 
 /* ------------------------------------------------------------------ cats: one plan, five builds */
@@ -19,8 +19,12 @@ export interface Cat {
 }
 type Ringy = [number, number, number][];         // tail stations, the middle one is the second joint
 export const CAT: Partial<Plan> = { run: 'bound', sleep: ['side', 'sternal', 'curl'], sit: 'dog', eat: 'gnaw', headDown: -0.35, walkNeck: -0.2, runNeck: -0.12, tail: 'sway', tailRun: 0.5, shy: 0.62, look: 1.1, waterline: 0.8, heave: 0.03, neckMax: 1.5 };
-/** The nose of a bear or a dog: a round black button. */
-const button = (s: Shape, x: number, y: number, n: number): Shape => s.limb([[x - n * 0.7, y + n * 0.12, n * 0.24, n * 0.4], [x - n * 0.15, y + n * 0.06, n * 0.48, n * 0.74], [x + n * 0.3, y - n * 0.04, n * 0.42, n * 0.6], [x + n * 0.52, y - n * 0.12, n * 0.18, n * 0.26]], '#1F181A', { seg: 7 });
+/** The color of the paw itself, when a leg is painted in stretches. */
+const hue = (low: Paint): string => (typeof low === 'string' ? low : low(0, 2));
+/** A small dark eye set into the side of a broad face, looking a little forward. */
+const peer = (s: Shape, x: number, y: number, r: number, iris = '#3B2215', lid = '#17100F'): Shape => { const z = s.reach(x, y, 0, [0, 0, 1]); return s.orb(x, y, z > 0 ? z : r, r * 1.08, [0.42, 0.1, 0.9], iris, lid, 0.66, 0.3); };
+/** The nose of a bear or a dog: a round black button, set on whatever muzzle it is given. */
+const button = (s: Shape, x: number, y: number, n: number): Shape => { const out = s.reach(x - n * 2, y, 0.001, [1, 0, 0]); nosePad(s, out > 0 ? x - n * 2 + out - n * 0.1 : x, y, n * 0.74, 0.72); return s; };
 export function cat(b: RigBuilder, o: Cat): void {
   const { L, H, D, W, S } = o, a = -L / 2, e = L / 2, hr = H * (o.rump ?? 0.98), low = H - D, [hx, hy] = o.neck;
   b.part('torso', null, [0, H * 0.72, 0], s => {
@@ -214,8 +218,8 @@ const gray_wolf: RigSpec = {
     b.pair('ear', 'head', [0.61, 1.03, 0.062], s => s.leaf([0.61, 1.02, 0.062], [0.59, 1.165, 0.09], 0.105, [0.9, 0, 0.4], PEWTER_D, OAT, { broad: 0.32, foot: 0.9 }), { chiral: true });
     b.part('tail', 'torso', [-0.43, 0.7, 0], s => { s.limb([[-0.41, 0.73, 0.04], [-0.52, 0.6, 0.066], [-0.58, 0.43, 0.076]], shade(PEWTER_D, PEWTER, OAT, 70, 120), { seg: 6, caps: 'none' }); });
     b.part('tail2', 'tail', [-0.58, 0.43, 0], s => s.limb([[-0.58, 0.44, 0.076], [-0.6, 0.31, 0.062], [-0.6, 0.18, 0.012]], bands(PEWTER, INK), { seg: 6 }));
-    pawLeg(b, 'front', { x: 0.31, y: 0.6, k: 0.39, z: 0.09, top: 0.13, wide: 0.066, arm: 0.047, bone: 0.032, paw: 0.041, toe: 1.6, up: bands(PEWTER, PEWTER, OAT), low: OAT });
-    pawLeg(b, 'hind', { x: -0.28, y: 0.62, k: 0.225, z: 0.09, top: 0.15, wide: 0.068, arm: 0.05, bone: 0.03, paw: 0.039, toe: 1.6, up: bands(PEWTER, PEWTER, PEWTER, OAT), low: OAT });
+    pawLeg(b, 'front', { x: 0.31, y: 0.6, k: 0.39, z: 0.09, top: 0.13, wide: 0.066, arm: 0.047, bone: 0.032, paw: 0.041, toe: 1.6, toes: OAT, claw: '#3A3432', up: bands(PEWTER, PEWTER, OAT), low: OAT });
+    pawLeg(b, 'hind', { x: -0.28, y: 0.62, k: 0.225, z: 0.09, top: 0.15, wide: 0.068, arm: 0.05, bone: 0.03, paw: 0.039, toe: 1.6, toes: OAT, claw: '#3A3432', up: bands(PEWTER, PEWTER, PEWTER, OAT), low: OAT });
     b.muzzle = [0.945, 0.805];
   },
 };
@@ -240,8 +244,8 @@ const hyena: RigSpec = {
     b.pair('ear', 'head', [0.61, 1.12, 0.09], s => s.leaf([0.61, 1.11, 0.085], [0.575, 1.255, 0.14], 0.145, [0.9, 0, 0.45], D, MUZZLE, { broad: 0.6, foot: 0.9 }), { chiral: true, tag });
     b.part('tail', 'torso', [-0.47, 0.6, 0], s => { s.limb([[-0.46, 0.61, 0.032], [-0.55, 0.5, 0.03], [-0.6, 0.36, 0.05], [-0.61, 0.21, 0.008]], bands(A, D, PEPPER), { seg: 6 }); }, { tag });
     const dots = (l: V2[]) => (cub ? undefined : (s: Shape) => { for (const [x, y] of l) s.stamp(blot(x, y, 0.024, 5), PEPPER); });
-    pawLeg(b, 'front', { x: 0.33, y: 0.64, k: 0.42, z: 0.105, top: 0.155, wide: 0.08, arm: 0.056, bone: 0.039, paw: 0.049, toe: 1.6, tag, up: A, low: bands(A, D, MUZZLE), mark: dots([[0.29, 0.6], [0.36, 0.55], [0.3, 0.48]]) });
-    pawLeg(b, 'hind', { x: -0.31, y: 0.54, k: 0.21, z: 0.1, top: 0.16, wide: 0.078, arm: 0.055, bone: 0.035, paw: 0.046, toe: 1.6, tag, up: A, low: bands(A, D, MUZZLE), mark: dots([[-0.36, 0.55], [-0.27, 0.5], [-0.36, 0.42], [-0.29, 0.38], [-0.4, 0.33]]) });
+    pawLeg(b, 'front', { x: 0.33, y: 0.64, k: 0.42, z: 0.105, top: 0.155, wide: 0.08, arm: 0.056, bone: 0.039, paw: 0.049, toe: 1.6, tag, toes: MUZZLE, claw: '#2B2422', up: A, low: bands(A, D, MUZZLE), mark: dots([[0.29, 0.6], [0.36, 0.55], [0.3, 0.48]]) });
+    pawLeg(b, 'hind', { x: -0.31, y: 0.54, k: 0.21, z: 0.1, top: 0.16, wide: 0.078, arm: 0.055, bone: 0.035, paw: 0.046, toe: 1.6, tag, toes: MUZZLE, claw: '#2B2422', up: A, low: bands(A, D, MUZZLE), mark: dots([[-0.36, 0.55], [-0.27, 0.5], [-0.36, 0.42], [-0.29, 0.38], [-0.4, 0.33]]) });
     b.muzzle = [1.0, 0.84];
   },
 };
@@ -259,12 +263,12 @@ const BEAR: Partial<Plan> = { run: 'gallop', eat: 'gnaw', sleep: ['side', 'stern
 function bear(b: RigBuilder, o: Bear): void {
   b.part('torso', null, [0, o.front[1], 0], s => s.hull(o.hull, o.coat));
   b.part('neck', 'torso', o.neckAt, s => { s.limb(o.neck, o.neckPaint, { seg: 7 }); o.bib?.(s); });
-  b.part('head', 'neck', o.headAt, s => { s.limb(o.head, o.headPaint, { seg: 8, caps: 'end' }).gaze(...o.eye); button(s, o.nose[0], o.nose[1], o.ns); o.face?.(s); });
+  b.part('head', 'neck', o.headAt, s => { s.limb(o.head, o.headPaint, { seg: 8, caps: 'end' }); o.face?.(s); peer(s, ...o.eye); button(s, o.nose[0], o.nose[1], o.ns); });
   const [mx, my] = o.muzzle, q = mx - o.headAt[0]; b.part('jaw', 'head', [mx - q * 0.52, my + q * 0.1, 0], s => s.limb([[mx - q * 0.56, my + q * 0.07, q * 0.09, q * 0.17], [mx - q * 0.28, my + q * 0.035, q * 0.075, q * 0.13], [mx - q * 0.07, my + q * 0.035, q * 0.045, q * 0.085]], a => (a < 38 ? '#A2504E' : typeof o.headPaint === 'string' ? o.headPaint : o.headPaint(150, 3)), { seg: 7 }));
   b.pair('ear', 'head', [o.ear[0][0], o.ear[0][1], o.ear[0][2]], s => s.leaf(o.ear[0], [0, 1, 2].map(i => o.ear[0][i] + (o.ear[1][i] - o.ear[0][i]) * 0.72) as V3, o.ear[2] * 1.12, [0.9, 0, 0.45], o.ear[3], o.ear[4], { broad: 0.56, foot: 1 }), { chiral: true });
   b.part('tail', 'torso', o.tail[0], s => s.limb([[o.tail[0][0], o.tail[0][1], o.tail[2]], [o.tail[1][0], o.tail[1][1], o.tail[2] * 0.3]], o.tail[3], { seg: 5 }));
-  pawLeg(b, 'front', { x: o.front[0], y: o.front[1], z: o.front[2], k: o.front[3], top: o.top, arm: o.leg * 1.25, bone: o.leg, paw: o.paw, toe: 1.7, up: o.arms, low: o.armLow, foot: 0.02 });
-  pawLeg(b, 'hind', { x: o.hind[0], y: o.hind[1], z: o.hind[2], k: o.hind[3], top: o.top * 1.1, arm: o.leg * 1.3, bone: o.leg * 1.02, paw: o.paw * 0.95, toe: 1.8, flat: true, up: o.legs, low: o.legLow });
+  pawLeg(b, 'front', { x: o.front[0], y: o.front[1], z: o.front[2], k: o.front[3], top: o.top, arm: o.leg * 1.25, bone: o.leg, paw: o.paw, toe: 1.7, toes: hue(o.armLow), claw: '#2A2421', up: o.arms, low: o.armLow, foot: 0.02 });
+  pawLeg(b, 'hind', { x: o.hind[0], y: o.hind[1], z: o.hind[2], k: o.hind[3], top: o.top * 1.1, arm: o.leg * 1.3, bone: o.leg * 1.02, paw: o.paw * 0.95, toe: 1.8, flat: true, toes: hue(o.legLow), claw: '#2A2421', up: o.legs, low: o.legLow });
   b.muzzle = o.muzzle;
 }
 const UMBRE = '#7E5232', UMBRE_D = '#5A3823', UMBRE_L = '#A87A4C';
@@ -333,7 +337,7 @@ const red_panda: RigSpec = {
       s.limb([[0.19, 0.335, 0.062, 0.072], [0.255, 0.335, 0.085, 0.098], [0.315, 0.32, 0.07, 0.074], [0.345, 0.305, 0.04, 0.042], [0.385, 0.297, 0.03, 0.03]], (a, i) => (i > 2 || (i > 1 && a > 100) ? CREAMY : a > 110 ? COAL : RUST), { seg: 8, caps: 'end' });
       // The mask: pale cheeks and brows, a russet tear track between them.
       s.stamp([[0.31, 0.335], [0.345, 0.3], [0.32, 0.265], [0.27, 0.27], [0.255, 0.315]], CREAMY).stamp(blot(0.312, 0.385, 0.016, 4, 0.05), CREAMY).stamp(stripe([[0.325, 0.345], [0.305, 0.3], [0.285, 0.262]], [0.012, 0.022, 0.014]), RUST_D, { lift: 1.8 });
-      button(s, 0.388, 0.312, 0.018).gaze(0.33, 0.343, 0.009);
+      peer(button(s, 0.388, 0.312, 0.02), 0.327, 0.345, 0.0105);
     });
     b.pair('ear', 'head', [0.24, 0.4, 0.058], s => s.leaf([0.24, 0.395, 0.058], [0.228, 0.462, 0.098], 0.08, [0.9, 0, 0.3], CREAMY, '#5C2A1C', { broad: 0.45, foot: 1 }), { chiral: true });
     const tail: Ring[] = [[-.19,.275,.034],[-.28,.25,.05],[-.33,.225,.054],[-.38,.195,.055],
@@ -341,8 +345,8 @@ const red_panda: RigSpec = {
     const rings = bands(RUST, '#DDA06A', RUST, '#DDA06A', RUST, '#DDA06A', RUST, RUST_D);
     b.part('tail', 'torso', [-.21,.27,0], s => s.limb(tail, rings, { span:[0,3], seg:6, caps:'none' }));
     b.part('tail2', 'tail', [-.38,.195,0], s => s.limb(tail, rings, { span:[3,8], seg:6, caps:'end' }));
-    pawLeg(b, 'front', { x: 0.13, y: 0.22, k: 0.135, z: 0.06, top: 0.06, wide: 0.04, arm: 0.034, bone: 0.028, paw: 0.03, toe: 1.5, up: COAL, low: COAL });
-    pawLeg(b, 'hind', { x: -0.14, y: 0.23, k: 0.13, z: 0.062, top: 0.075, wide: 0.045, arm: 0.036, bone: 0.028, paw: 0.029, toe: 1.7, flat: true, up: bands(RUST, COAL), low: COAL });
+    pawLeg(b, 'front', { x: 0.13, y: 0.22, k: 0.135, z: 0.06, top: 0.06, wide: 0.04, arm: 0.034, bone: 0.028, paw: 0.03, toe: 1.5, toes: COAL, claw: '#D8CDBE', up: COAL, low: COAL });
+    pawLeg(b, 'hind', { x: -0.14, y: 0.23, k: 0.13, z: 0.062, top: 0.075, wide: 0.045, arm: 0.036, bone: 0.028, paw: 0.029, toe: 1.7, flat: true, toes: COAL, claw: '#D8CDBE', up: bands(RUST, COAL), low: COAL });
     b.muzzle = [0.385, 0.27];
   },
 };
@@ -362,8 +366,8 @@ const meerkat: RigSpec = {
     b.pair('ear', 'head', [0.13, 0.186, 0.037], s => s.leaf([0.133, 0.176, 0.037], [0.122, 0.2, 0.048], 0.024, [0.7, 0, 0.8], '#33241E', '#33241E', { broad: 0.6, foot: 0.9 }), { chiral: true });
     b.part('tail', 'torso', [-0.125, 0.13, 0], s => s.limb([[-0.12, 0.132, 0.016], [-0.18, 0.11, 0.0125], [-0.235, 0.085, 0.0105]], BISCUIT, { seg: 5, caps: 'none' }));
     b.part('tail2', 'tail', [-0.235, 0.085, 0], s => s.limb([[-0.232, 0.086, 0.0105], [-0.285, 0.07, 0.009], [-0.33, 0.066, 0.003]], bands(BISCUIT, '#33241E'), { seg: 5 }));
-    pawLeg(b, 'front', { x: 0.075, y: 0.105, k: 0.063, z: 0.028, top: 0.032, wide: 0.019, arm: 0.0155, bone: 0.0115, paw: 0.0135, toe: 1.7, up: BISCUIT, low: BISCUIT });
-    pawLeg(b, 'hind', { x: -0.075, y: 0.11, k: 0.065, z: 0.03, top: 0.043, wide: 0.024, arm: 0.019, bone: 0.0125, paw: 0.0135, toe: 2.1, flat: true, up: BISCUIT, low: BISCUIT });
+    pawLeg(b, 'front', { x: 0.075, y: 0.105, k: 0.063, z: 0.028, top: 0.032, wide: 0.019, arm: 0.0155, bone: 0.0115, paw: 0.0135, toe: 1.7, toes: BISCUIT, claw: '#4A382C', up: BISCUIT, low: BISCUIT });
+    pawLeg(b, 'hind', { x: -0.075, y: 0.11, k: 0.065, z: 0.03, top: 0.043, wide: 0.024, arm: 0.019, bone: 0.0125, paw: 0.0135, toe: 2.1, flat: true, toes: BISCUIT, claw: '#4A382C', up: BISCUIT, low: BISCUIT });
     b.muzzle = [0.232, 0.146];
   },
 };

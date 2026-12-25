@@ -1,7 +1,7 @@
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
 import type { Exhibit, GameState, Goal, Letter, ScenarioDef, World } from '../core/types.ts';
-import { BARRIER_IDS, BUILDINGS, DIGS, FORMER, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIER_IDS, BUILDINGS, DIGS, EDGING_IDS, FORMER, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { NAME } from '../core/brand.ts';
 import { MAX_SAVE_CHARS } from '../core/game.ts';
 import { edgeCount, footprint } from '../core/grid.ts';
@@ -13,6 +13,7 @@ import { DOLLARS, START_YEAR } from '../core/types.ts';
 import { yearOne } from './economy.ts';
 import { modernName } from './exhibit-names.ts';
 import { mendDay } from './guest-day.ts';
+import { mendLooks } from './paint.ts';
 import { MAX_LEVEL } from './world.ts';
 
 const APP = 'modern-menagerie', VERSION = 1;      // an old name, and it stays: every save there is has it
@@ -98,10 +99,11 @@ export function writeState(s: GameState): string {
   for (const k of LISTS) delete rest[k];
   const world: Record<string, unknown> = { w: s.world.w, h: s.world.h };
   for (const k of LAYERS) world[k] = pack(s.world[k]);
+  const edged = s.world.edging?.some(v => v > 0); if (edged) world.edging = pack(s.world.edging!);
   if (s.ruins) rest.ruins = s.ruins.map(r => ({ ...r, exhibit: packed(r.exhibit) }));
   const lists: Record<string, Rows> = {};
   for (const k of LISTS) lists[k] = toRows(k === 'exhibits' ? s.exhibits.map(packed) : s[k]);
-  return JSON.stringify({ app: APP, v: VERSION, ids: { terrain: TERRAIN_IDS, path: PATH_IDS, barrier: BARRIER_IDS }, world, lists, rest: pickle(rest) });
+  return JSON.stringify({ app: APP, v: VERSION, ids: { terrain: TERRAIN_IDS, path: PATH_IDS, barrier: BARRIER_IDS, ...(edged ? { edging: EDGING_IDS } : {}) }, world, lists, rest: pickle(rest) });
 }
 
 /* ------------------------------------------------------------------ in */
@@ -163,6 +165,8 @@ export function readState(text: string): Loaded {
   for (const k of LAYERS) world[k] = unpack(rw[k], size[k], k);
   const ids = (raw.ids ?? {}) as Record<string, unknown>;
   remap(world.terrain, strings(ids.terrain), TERRAIN_IDS, 0); remap(world.path, strings(ids.path), PATH_IDS, 1); remap(world.barrier, strings(ids.barrier), BARRIER_IDS, 1);
+  // What runs along the paths came later and is only to look at. A layer that cannot be read is left out, and there is none where there is no path.
+  if (rw.edging !== undefined) try { const a = unpack(rw.edging, n, 'edging'); remap(a, strings(ids.edging), EDGING_IDS, 1); for (let i = 0; i < n; i++) if (!world.path[i] || a[i] > EDGING_IDS.length) a[i] = 0; if (a.some(v => v > 0)) world.edging = a; } catch { /* the paths are whole without it */ }
   for (let i = 0; i < e; i++) world.barrierCond[i] = world.barrier[i] ? Math.min(100, world.barrierCond[i]) : 0;
   for (let i = 0; i < world.heights.length; i++) if (world.heights[i] > MAX_LEVEL) throw new Error('This save is damaged: the ground does not hold together.');
 
@@ -206,6 +210,7 @@ export function readState(text: string): Loaded {
     sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters), awards: prizes(r.awards),
   };
   for (const g of state.guests) mendDay(g.visit);
+  mendLooks(state.buildings);
   for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   return { state, scenario, dated: num(r.startYear, 1) > 1900 };
 }

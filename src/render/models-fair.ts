@@ -192,6 +192,7 @@ const tide: Build = ({ b }) => {
   }
   for (const f of [-1, 1]) post(b, 0.57 * f, -0.7, 0, 1.09, 0.037, C.log);
   awning(b, 1.45, 0.62, 0.97, 1.19, 0.16, 8, 4, [C.teal, C.white], { z: -0.65 });
+  b.box(1.15, 0.03, 0.32, C.teal, { p: [0, 1.19, -0.65] });
 };
 const aquarium: Build = ({ b, t, s }) => {
   plinth(b, 3.97, 2.98, 0.11, C.blueDark, C.water);
@@ -241,6 +242,7 @@ const butterflies: Build = ({ b, s, t }) => {
   globe(b, 0, 2.1, 0, 0.124, C.gold);
   door(b, 0.69, 0.93, { p: [0, 0.02, 1.474] }, '#4A966F', bone, { arch: true });
   awning(b, 1.04, 0.46, 0.87, 1.08, 0.14, 6, 4, [C.pink, bone], { z: 1.4 });
+  b.box(0.78, 0.03, 0.2, C.pink, { p: [0, 1.08, 1.4] });
 };
 export const FAIR = {
   cotton_candy: candy, pizza_stand: pizza, pretzel_cart: pretzel, lemonade, coffee, photo_booth: photo, face_paint: paint,

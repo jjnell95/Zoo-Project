@@ -71,7 +71,7 @@ test('every overlay but none explains its colors', () => { for (const [k, o] of 
 
 test('every item is sold once, under a tab of one of the four buttons, in words a child can read', () => {
   const all = allItems(); assert.equal(new Set(all.map(i => i.key)).size, all.length); assert.deepEqual(PANELS.map(p => p.name), ['Build', 'Adopt', 'Buildings', 'Staff']);
-  assert.equal(all.length, BARRIER_IDS.length + TERRAIN_IDS.length + 4 + PATH_IDS.length + PROP_IDS.length + BUILDING_IDS.length - 1 + PLACE_IDS.length + SPECIES_IDS.length + 5);
+  assert.equal(all.length, BARRIER_IDS.length + TERRAIN_IDS.length + 4 + PATH_IDS.length + PROP_IDS.length + BUILDING_IDS.length - 1 + PLACE_IDS.length + SPECIES_IDS.length + 5 + 1 + 2);   // four ways to shape land, five kinds of staff, one paint brush and the two blueprint tools
   for (const i of all) { assert.ok(i.name && i.cost && i.blurb && i.facts.length && i.facts.every(Boolean), i.key); assert.ok(!/undefined|NaN|\u2014/.test([i.name, i.cost, i.blurb, ...i.facts].join(' ')), i.key); assert.ok(TABS.some(t => t.id === i.cat), `${i.key} is under no tab`); assert.equal(itemOfTool(i.tool)?.key, i.key); }
   for (const t of TABS) assert.ok(all.some(i => i.cat === t.id), `${t.id} is empty`);
   assert.equal(itemOf('a:dolphin')!.cat, 'ocean'); assert.equal(itemOf('a:mammoth')!.cat, 'dinos'); assert.equal(itemOf('r:boulder')!.cat, 'rocks'); assert.equal(itemOf('r:flower_bed')!.cat, 'scenery'); assert.equal(itemOf('u:bench')!.cat, 'scenery'); assert.equal(itemOf('u:snack_kiosk')!.cat, 'food'); assert.equal(itemOf('u:lean_to')!.cat, 'shelters'); assert.equal(itemOf('u:salt_lick')!.cat, 'toys');
@@ -80,6 +80,9 @@ test('locks name the research that opens them, and search finds habitats', () =>
   const sim = createSim({ scenario: BARE, zooName: 'T' }), get = (k: string) => itemOf(k)!;
   assert.equal(lockReason(sim, get('b:split_rail')), ''); assert.match(lockReason(sim, get('b:moat')), /^Research .+ first\.$/); assert.notEqual(lockReason(sim, get('a:gorilla')), ''); assert.equal(lockReason(sim, get('a:zebra')), '');
   assert.ok(matches(get('a:zebra'), 'SAVANNA zeb')); assert.ok(!matches(get('a:zebra'), 'penguin')); assert.ok(matches(get('u:research_lab'), 'Lab') && !matches(get('r:sandstone_slab'), 'lab'));
+  // What a player types who has only heard of it.
+  for (const [q, k] of [['rope', 'u:climbing_pole'], ['ropes', 'u:treetop_tower'], ['signs', 'u:welcome_arch'], ['curve', 'p:brick'], ['border', 'p:gravel'], ['round plaza', 'p:brick'], ['scheme', 'c:paint']]) assert.ok(matches(get(k), q), q);
+  for (const id of ['siamang', 'two_toed_sloth'] as const) assert.ok(favorites(sim, SPECIES[id]).some(i => i.key === 'u:climbing_pole'), id);
 });
 test('the faces in the catalog say what the animals like, and the pictures beside a thing agree with them', () => {
   const sim = createSim({ scenario: BARE, zooName: 'T', allResearch: true }), on = (k: string, ...who: (keyof typeof SPECIES)[]) => opinionOn(sim, itemOf(k)!, who);

@@ -74,11 +74,13 @@ const tileOf = (s: Sim, x: number, y: number) => {
   return clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1);
 };
 /** The few that need a private corner. Everybody else takes a crowd for granted. Kept as words, so a species can be listed before it is in the catalog. */
-const SHY = new Set<string>(['okapi', 'snow_leopard', 'red_panda', 'giant_anteater', 'gorilla', 'giant_panda', 'leopard', 'clouded_leopard', 'thylacine']);
+const SHY = new Set<string>(['okapi', 'snow_leopard', 'red_panda', 'giant_anteater', 'gorilla', 'giant_panda', 'leopard', 'clouded_leopard', 'thylacine', 'pallas_cat']);
 export const isShy = (id: SpeciesId): boolean => SHY.has(id);
 const USED_TO_US = 0.33;                // share of its flight distance that an ordinary zoo animal still keeps
+/** People mean less to an animal that sits above their heads. */
+const HIGH = 0.6;
 /** Flight distance today: the species' own, much less for one that is not shy, less for a bold animal, less for one that has got used to guests. */
-export const flightOf = (a: Animal) => SPECIES[a.species].flight * (SHY.has(a.species) ? 1 : USED_TO_US) * (1.35 - 0.7 * a.bold) * (1 - 0.4 * a.habit);
+export const flightOf = (a: Animal) => SPECIES[a.species].flight * (SHY.has(a.species) ? 1 : USED_TO_US) * (1.35 - 0.7 * a.bold) * (1 - 0.4 * a.habit) * (a.aloft ? HIGH : 1);
 const crowd = (g: GuestGroup) => CROWD[Math.min(g.members.length, CROWD.length - 1)];
 /** Pressure of one group on something at (x,y) with this flight distance. */
 function pressure(s: Sim, g: GuestGroup, blinds: Post[], x: number, y: number, flight: number, coverHere: number): number {
@@ -260,7 +262,8 @@ export function calmAdvice(s: Sim, a: Animal): string {
   const ex = s.d.byId.exhibit(a.exhibit), sides = pressedSides(s, a).filter(x => x.share > 0.12);
   let refuge = 0;
   for (const t of ex?.tiles ?? []) refuge = Math.max(refuge, s.d.cover[t]);
-  if (refuge < 0.4) return `${who} ${are} shy. Give ${herd ? 'them' : 'it'} some thick plants or a shelter to hide in.`;
+  const bare = SPECIES[a.species].foliage < 0.15;      // at home among stones, and soon has more trees than it likes
+  if (refuge < 0.4) return `${who} ${are} shy. Give ${herd ? 'them' : 'it'} ${bare ? '' : 'some thick plants or '}a shelter to hide in.`;
   if (sides.length >= 3) return `${who} ${are} shy, and guests look in from every side. Put a solid fence or a hedge along one or two of them.`;
-  return `${who} ${are} shy. A bamboo fence, a hedge or some trees between ${herd ? 'them' : 'it'} and the path would help.`;
+  return `${who} ${are} shy. A bamboo fence${bare ? ' or a hedge' : ', a hedge or some trees'} between ${herd ? 'them' : 'it'} and the path would help.`;
 }

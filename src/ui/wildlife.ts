@@ -1,11 +1,13 @@
 import type { App } from './app.ts';
+import { turnLight } from './daylight.ts';
 import type { Animal, Ref } from '../core/types.ts';
 import { SPECIES } from '../content/species.ts';
 import { cameraRoutes } from './camera-routes.ts';
 import { h } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, iconBtn, refPoint } from './parts.ts';
-import { actWord } from './text.ts';
+import { habitWord } from '../sim/animal-habits.ts';
+import { doing } from './text.ts';
 
 /** An unobstructed, live portrait. Zoom and turns are local to this visit.
  * Pausing or renaming an animal is an ordinary change to the game. */
@@ -43,6 +45,7 @@ export class Wildlife {
           iconBtn('minus','Zoom out',() => view.zoomBy(.8)),
           iconBtn('plus','Zoom in',() => view.zoomBy(1.25)),
           iconBtn('crosshair','Frame animal (R)',() => this.reframe()),
+          iconBtn('light','Change the light (K)',() => turnLight(app)),
           iconBtn('pencil','Name animal',() => this.rename()),
           btn('Postcard',() => app.postcard(this.id ?? undefined),{kind:'main',icon:'camera',title:'Take a postcard (P)'})
         )
@@ -144,7 +147,7 @@ export class Wildlife {
     if (!a) { this.leave(); return; }
     const text = (el: HTMLElement,s: string) => { if (el.textContent !== s) el.textContent = s; };
     text(this.line,a.name); this.line.title = a.name;
-    text(this.caption,SPECIES[a.species].name + ' · ' + actWord(a.act, a.species, a.plan === 'perch'));
+    text(this.caption,SPECIES[a.species].name + ' · ' + (habitWord(sim, a) ?? doing(a)));
     text(this.locality,sim.d.byId.exhibit(a.exhibit)?.name ?? '');
     const route = this.nearby(a);
     text(this.position, (route.indexOf(a)+1)+' / '+route.length);
@@ -186,6 +189,7 @@ export class Wildlife {
       case 'Escape': this.leave(); break;
       case 'KeyR': this.reframe(); break;
       case 'KeyP': this.app.postcard(this.id ?? undefined); break;
+      case 'KeyK': turnLight(this.app, e.shiftKey); break;
       case 'Space': this.toggle(); break;
       case 'KeyQ': view.rotate(-1); break;
       case 'KeyE': view.rotate(1); break;

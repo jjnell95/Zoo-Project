@@ -1,0 +1,93 @@
+/* Blueprints: a little model of the design on a sheet of blue drawing paper. */
+.mm { --plan-paper: linear-gradient(rgba(255,255,255,.13) 1px, transparent 1px) 0 0 / .75rem .75rem, linear-gradient(90deg, rgba(255,255,255,.13) 1px, transparent 1px) 0 0 / .75rem .75rem, radial-gradient(circle at 50% 42%, #4f8fb4, #28587c 88%); }
+.mm .it-blueprints .it-pic, .mm .det-pic.bg-blueprints, .mm .tc-pic.bg-blueprints, .print-card > .portrait { background: var(--plan-paper); }
+.it-blueprints .pic-ic, .bg-blueprints .pic-ic { width: 55%; height: 55%; margin: auto; color: #fff; stroke-width: 1.7; filter: drop-shadow(0 1px 1px rgba(10,30,50,.6)); }
+.panel .tabs.wordy .tab { font-size: .8125rem; padding: 0 .1rem; letter-spacing: -.012em; }
+.it-blueprints .it-pic { display: grid; place-items: center; }
+.det.det-blueprints { grid-template-columns: 6.5rem minmax(0, 1fr); }
+.mm .det-blueprints .det-pic { width: 6.5rem; height: 6.5rem; }
+.print-parts, .print-turn, .print-keep { flex: 1 1 100%; display: flex; gap: .25rem; }
+.print-parts button, .print-turn .btn, .print-keep .btn { flex: 1 1 auto; padding-inline: .4rem; }
+/* Four choices in full words, two and two. On a phone held sideways they are one row again. */
+.print-parts { display: grid; grid-template-columns: 3fr 2fr; }
+@container mm (max-height: 29.99rem) { .print-parts { display: inline-flex; } }
+.print-turn .btn[aria-pressed=true] { background: linear-gradient(#F3AE2E, #FFD95E); }
+.print-keep .ib { flex: none; }
+.key-clear { background: linear-gradient(#c57945, #964828); }
+.key-clear:hover { background: linear-gradient(#dd9157, #b5552c); }
+
+.modal.print-sheet { width: min(34rem, calc(100vw - 1.5rem)); }
+.print-card { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: .875rem; align-items: center; margin-bottom: .625rem; }
+.print-card > .portrait { display: block; width: 100%; aspect-ratio: 1; border: 1px solid #1d4562; border-radius: .25rem; overflow: hidden; }
+.print-card > .portrait .por { width: 100%; height: 100%; object-fit: contain; }
+.print-card dl { margin: 0; display: grid; gap: .5rem; }
+.print-card dt { font-size: .8rem; font-weight: 600; color: var(--soft); }
+.print-card dd { margin: 0; font-weight: 650; line-height: 1.25; }
+.print-name input { flex: 1; min-width: 0; }
+.print-sheet textarea { width: 100%; resize: vertical; font: .8rem/1.35 ui-monospace, monospace; word-break: break-all; } .print-sheet textarea:placeholder-shown { word-break: normal; }
+.print-found h3 { margin: .25rem 0 .5rem; }
+.print-sheet .form-note.bad { color: var(--bad); font-weight: 600; }
+@container mm (max-width: 30rem) { .print-card { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .625rem; } }
+/* On a low screen a smaller picture leaves the name, the code and the keys under them in view. */
+@container mm (max-height: 40rem) { .print-card { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .625rem; margin-bottom: .375rem; } .print-card dl { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .25rem .5rem; } .print-sheet .form-note:empty { min-height: 0; margin: 0; } }
+@container mm (max-height: 24rem) { .print-card { grid-template-columns: 5rem minmax(0, 1fr); margin-bottom: .25rem; } .print-card dl { gap: 0 .5rem; } .print-card dd { line-height: 1.15; } .print-sheet .modal-body { padding-block: .5rem; } .mm .print-name { display: flex; flex-direction: row; align-items: center; gap: .5rem; } .print-sheet .btns { margin-top: .375rem; } }
+/* The desk: undo, redo, copy and clear in one row, and the last two keys share theirs. */
+@container mm (min-width: 45rem) and (min-height: 30rem) {
+  .playing:not(.dock-open) .smalls .sm:nth-last-child(-n+2):not(.phone-only, .map-only) { grid-column: span 2; }
+}
+/* On the card of a phone the four keys share one row, and leave the ground in view. */
+@container mm (max-width: 77.49rem) { .panel .tabs.wordy .tab { font-size: .77rem; } }
+@container mm (max-width: 44.99rem) {
+  .panel .tabs.wordy { overflow-x: auto; scrollbar-width: none; padding-top: .125rem; margin-top: -.125rem; }
+  .panel .tabs.wordy .tab { flex: 1 0 auto; padding: 0 .3rem; font-size: .875rem; }
+  .mm .tc-opts :is(.print-turn, .print-keep) { flex: 1 1 40%; min-width: 0; }
+  .mm .tc-opts :is(.print-turn, .print-keep) .btn { min-width: 0; padding-inline: .2rem; gap: .2rem; font-size: .84rem; }
+  /* One of your own has a fifth key, to delete it: words before pictures. */
+  .mm .tc-opts :is(.print-turn:has(+ .print-keep .ib), .print-keep:has(.ib)) { flex: 1 1 auto; min-width: max-content; } .mm .tc-opts .print-keep:has(.ib) .btn { padding-inline: .3rem; } .mm .tc-opts .print-keep:has(.ib) .btn .ic { display: none; }
+}
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) { .mm .tc-opts :is(.print-turn:has(+ .print-keep .ib), .print-keep:has(.ib)) { flex: 0 0 auto; } }
+/* A line between the player's own designs and the examples. */
+.shelf-name { grid-column: 1 / -1; margin: .25rem .125rem -.0625rem; padding-top: .3rem; border-top: 1px solid var(--dash); font: 650 .9rem/1.2 var(--text); color: var(--soft); }
+.grid > .it + .shelf-name { margin-top: .4rem; }
+.det.det-blueprints { align-content: start; }
+/* Two short choices of a curved path stand side by side. */
+.det-paths .det-opts .seg button { padding-inline: .36rem; }
+/* On a small phone held sideways the tabs move up beside the search key, so that the list keeps a row of its own. */
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
+  .mm:not(.fold, .more-open) .panel:not(.list, [hidden]):has(> .tabs:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .head { grid-area: 1 / 2; margin: 0 .25rem 0 0; align-self: center; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .head > .sign { display: none; }
+  .panel:not(.list) > .tabs:not([hidden]) { grid-area: 1 / 1; align-self: end; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .paper { grid-area: 2 / 1 / 3 / 3; min-height: 0; }
+  /* While something is looked for, the box takes the place of the tabs. */
+  .panel:not(.list):has(.find:not([hidden])) > .tabs { visibility: hidden; }
+  .panel:not(.list):has(.find:not([hidden])) > .head { grid-area: 1 / 1 / 2 / 3; margin: 0; }
+}
+/* With a tool in hand a small phone needs its few inches for the ground, held sideways or upright. The big keys and the second row of the bar step aside, and come back with Done or More. */
+@container mm (max-width: 44.99rem) and (max-height: 40rem) {
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > * { --foot: 0rem; --top: 2.875rem; }
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > .side { display: none; }
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > .bar { grid-template-rows: 1fr; }
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > .bar > :is(.cell-animals, .cell-guests, .cell-rate) { display: none; }
+}
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
+  .mm.has-tool.has-card.fold .news { display: none; }
+  /* The page of an animal, a building or an exhibit needs them as well: between two rows of keys and two of the bar it would show a single line. Closing it brings them back. */
+  .mm.has-inspect:not(.dock-open, .list-open, .has-book, .has-tool, .more-open, .touring) > * { --foot: 0rem; --top: 2.875rem; }
+  .mm.has-inspect:not(.dock-open, .list-open, .has-book, .has-tool, .more-open, .touring) > .side { display: none; }
+  .mm.has-inspect:not(.dock-open, .list-open, .has-book, .has-tool, .more-open, .touring) > .bar { grid-template-rows: 1fr; }
+  .mm.has-inspect:not(.dock-open, .list-open, .has-book, .has-tool, .more-open, .touring) > .bar > :is(.cell-animals, .cell-guests, .cell-rate) { display: none; }
+  .mm:not([data-overlay=views]) .inspect:not(.tall) { max-height: 58%; }
+  .mm .inspect .in-foot { padding-top: .3rem; }
+  .mm .inspect .act { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: .3rem; min-height: 2.5rem; padding-block: .125rem; }
+  .mm .toolcard .tc { padding: .25rem .4rem; row-gap: .3rem; }
+  .mm .toolcard .tc-pic { width: 2.25rem; height: 2.25rem; } .mm .toolcard .tc-pic .portrait { width: 100%; height: 100%; }
+  /* Five keys for the view are more than fit in one row downward. */
+  .mm:not(.map-on) .corner { grid-template-columns: auto auto; }
+  .mm:not(.map-on) .corner .rd-guide { grid-column: 2; }
+  .mm:not(.has-inspect) :is(.legend, .news) { right: 6.625rem; }
+}
+/* Three tools in a row, also where the plaque stands beside the list. */
+@container mm (min-width: 45rem) and (max-height: 29.99rem) { .panel[data-cat=blueprints] .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Little height to spare: a smaller picture leaves every key in the open. */
+@container mm (max-height: 39.99rem) and (min-width: 45rem) and (min-height: 30rem) { .det.det-blueprints { grid-template-columns: 4rem minmax(0, 1fr); } .mm .det-blueprints .det-pic { width: 4rem; height: 4rem; } }

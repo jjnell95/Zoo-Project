@@ -28,7 +28,7 @@ export const RESEARCH: ResearchNode[] = [
   n('amusements', 'hospitality', 2, 'Rides and decorations', ['menus'], 'A miniature railway, Ferris wheel, spinning turtles, splash park, carousel, aviary and decorations.'),
   n('members', 'hospitality', 3, 'Zoo membership', ['interpretation', 'amusements'], 'Families come back again and again. That is 15 percent more guests.'),
   n('saltwater', 'marine', 1, 'Ocean animals', [], 'Build tanks for manatees, sea lions, sea turtles and sharks.'),
-  n('kelp_forest', 'marine', 2, 'Kelp forest', ['saltwater'], 'Kelp, sea otters, harbor seals, ribbon seals and walruses.'),
+  n('kelp_forest', 'marine', 2, 'Kelp forest', ['saltwater'], 'Kelp, sea otters, leafy seadragons, seals and walruses.'),
   n('reef_craft', 'marine', 2, 'Coral reef', ['saltwater'], 'Bright corals, eagle rays, sawfish, manta rays and an octopus.'),
   n('keeper_talks', 'marine', 2, 'Animal shows', ['saltwater'], 'Build a stadium near a tank of harbor seals, sea lions, dolphins, belugas or orcas.'),
   n('open_ocean', 'marine', 3, 'Dolphins and whales', ['kelp_forest', 'reef_craft'], 'The stars of the ocean. They need very big tanks.'),

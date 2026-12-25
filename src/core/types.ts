@@ -1,5 +1,6 @@
 // The contract. Every module builds against this file. Change it only by adding.
 import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId } from '../content/ids.ts';
+import type { Area, Blueprint, PrintPart } from './blueprint.ts';
 export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId };
 
 /* ------------------------------------------------------------------ time and space
@@ -28,6 +29,7 @@ export interface World {
   barrierCond: Uint8Array;    // edgeCount, 0..100 condition
   litter: Uint8Array;         // w*h 0..255
   owned: Uint8Array;          // w*h 1 = buildable zoo land
+  edging?: Uint8Array;        // w*h what runs along the sides of a path, 0 = none, else index+1 into EDGING_IDS. Only to look at, and only there once something has been laid
 }
 
 /* ------------------------------------------------------------------ content definitions */
@@ -36,6 +38,8 @@ export type Track = 'husbandry' | 'design' | 'hospitality' | 'marine' | 'deeptim
 export interface Unlockable { research?: string }   // research node id that unlocks it. Absent = available from the start
 
 export interface TerrainDef { id: TerrainId; name: string; cost: number; color: string; colorB: string; water?: 'fresh' | 'salt'; biomes: Biome[] }
+export type EdgingId = 'stone' | 'timber' | 'flowers' | 'hedge' | 'rope';
+export interface EdgingDef { id: EdgingId; name: string; cost: number; hint: string }
 export interface PathDef extends Unlockable { id: PathId; name: string; cost: number; color: string; speed: number; appeal: number }
 
 export interface BarrierDef extends Unlockable {
@@ -91,6 +95,7 @@ export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE
 export interface SpeciesDef extends Unlockable {
   id: SpeciesId; name: string; plural: string; latin: string;
   group: 'land' | 'marine' | 'prehistoric';
+  cat?: true;                           // of the cat family, big or small, living or extinct: what Big Cat Country keeps
   biome: Biome; range: string;          // plain-English native range
   status: Status; diet: Diet;
   fact: string;                         // one checked, surprising sentence
@@ -177,7 +182,16 @@ export interface Building {
   };
   show?: { next: number; until: number; tank: number; performers: number[] };   // a show stadium: tick of the next show, end of the one running (0 = none), the tank exhibit it uses and who performs
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
+  paint?: Coat;                                    // absent = the zoo's colors
+  words?: string;                                  // what the player had written on a sign. Absent = it finds its own (src/sim/signs.ts)
 }
+/** Cans of paint and ready-made zoo colors: src/content/paints.ts. */
+export type PaintId = 'poppy' | 'brick' | 'tangerine' | 'sunflower' | 'cream' | 'leaf' | 'pine' | 'mint' | 'teal' | 'sky' | 'ocean' | 'navy' | 'grape' | 'lilac' | 'rose' | 'cocoa' | 'storm' | 'snow';
+export type SchemeId = 'safari' | 'jungle' | 'harbor' | 'fair' | 'candy' | 'autumn' | 'royal' | 'frost';
+/** Main and accent. null follows the zoo's colors, 'own' is how the building came. */
+export type Coat = [main: PaintId | 'own' | null, accent: PaintId | 'own' | null];
+/** A ready-made scheme, or the player's own main and accent. */
+export type ZooColors = SchemeId | [main: PaintId, accent: PaintId];
 
 /** A remark stays attached to what was actually seen, even after the party leaves. */
 export interface GuestComment {
@@ -198,9 +212,10 @@ export interface Exhibit {
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
   intended?: SpeciesId;                            // whom the player means to keep here. Says something only while nobody lives here
+  stain?: PaintId;                                 // what its fence is painted in. Absent = as it was built
 }
 
-export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
+export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear' | 'climb' | 'swing';
 export interface Animal {
   named?: boolean;                               // player chose this name
   comments?: GuestComment[];
@@ -301,6 +316,7 @@ export interface GameState {
   letters?: Letter[];                              // newest last. Absent in saves from before the post came
   sandbox: boolean;                                // free play: no goals
   freeBuild: boolean;                              // money never runs out
+  colors?: ZooColors;                              // what every building wears that has no paint of its own. Absent = as they were built
 }
 
 /* ------------------------------------------------------------------ commands */
@@ -310,15 +326,25 @@ export interface HabitatCommand {
 }
 /** A ready-made corner for guests, built in one go. x,y is the north-west tile of what it covers once turned. */
 export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: number; rot: Rot }
+/** Set a blueprint down with its north-west corner at x, y, once mirrored and turned. */
+export interface StampCommand { type: 'stamp'; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
+/** Pick up a part of the zoo and set it down elsewhere, in one go. */
+export interface ShiftCommand { type: 'shift'; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
 export type Command =
   | HabitatCommand
   | PlaceCommand
+  | StampCommand
+  | ShiftCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
-  | { type: 'path'; tiles: number[]; path: PathId | null }
+  | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null }   // without edging, what runs along a path already stays
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
   | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
-  | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot }
+  | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string }
+  | { type: 'paint'; building: number; coat: Coat | null }           // free, and one step of undo, as are the three below. null: the zoo's colors
+  | { type: 'zooColors'; colors: ZooColors | null }                  // null: everything as it was built
+  | { type: 'stain'; exhibit: number; stain: PaintId | null }        // the whole fence of an exhibit
+  | { type: 'signWords'; building: number; words: string }           // '' lets the sign find its own words again
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
   | { type: 'moveGate'; exhibit: number; edge: number }
@@ -345,7 +371,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
@@ -386,6 +412,7 @@ export interface Sim {
   apply(cmd: Command): Outcome;
   preview(cmd: Command): Outcome;                     // validity and cost, no mutation
   undo(): Outcome; canUndo(): boolean;                // last construction command
+  redo(): Outcome; canRedo(): boolean;                // the last one that was undone, until something else is built
   unlocked(u: Unlockable): boolean;                   // research gate
   /** Does this species like (1), not mind (0) or dislike (-1) such a thing in its exhibit? Used by the catalog, the ghost and the faces.
    *  With `exhibit` (an id) it answers for one more of them in there as it is now, so the tenth tree can be one too many. */
@@ -405,18 +432,23 @@ export interface Suitability { score: number; parts: SuitabilityPart[] }
 export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
 
 /* ------------------------------------------------------------------ renderer */
+/** What light the zoo is shown in. Only for show: nothing in the sim depends on it. */
+export type LightId = 'day' | 'golden' | 'evening' | 'misty';
 export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
-  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
-  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
+  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat;
+      ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
+  | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
-  | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
+  | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
+  | { kind: 'stamp'; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
 export interface View {
   setSim(sim: Sim, opening?: { x: number; y: number; span: number }): void;
   frame(dt: number, alpha: number, paused?: boolean): void;             // dt real seconds, alpha 0..1 between last two ticks
@@ -431,10 +463,16 @@ export interface View {
   cutaway(on: boolean): void;                      // fade tall scenery and buildings for construction
   /** PNG data URL of a content model, cached. */
   portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
+  /** Where the pictures of animals on signs come from, for whoever has them ready made. null: draw one live. */
+  heads?(from: (species: SpeciesId) => Promise<CanvasImageSource | null>): void;
+  /** The same of a whole blueprint, as a little model of it. */
+  design(print: Blueprint, px?: number): string;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;
   center(): { x: number; y: number; zoom: number; rot: number };
-  snapshot(fullSize?: boolean): string;               // JPEG data URL of the view, without placement guides
+  /** The light the zoo is shown in. It eases over unless `atOnce`. */
+  light(mood: LightId, atOnce?: boolean): void;
+  snapshot(fullSize?: boolean, light?: LightId): string;  // JPEG data URL of the view, without placement guides. `light`: a mood for this picture alone
   quality(q: 'auto' | 'low' | 'high'): void;
 }

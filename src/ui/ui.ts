@@ -2,14 +2,18 @@
 import './style.css';
 import './title.css';
 import './park.css';
+import './paint-shop.css';
+import './blueprints.css';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
-import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim } from '../core/types.ts';
+import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim, SpeciesId } from '../core/types.ts';
+import type { Blueprint } from '../core/blueprint.ts';
 import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
 import { Tools, poseable, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
+import { turnLight } from './daylight.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
 import { Wildlife } from './wildlife.ts';
@@ -20,6 +24,8 @@ import { Dialogs } from './dialogs.ts';
 import { NewExhibit } from './newex.ts';
 import { Title } from './title.ts';
 import { Coach } from './coach.ts';
+import { blueprintSheet } from './blueprint-sheet.ts';
+import { printKey } from './print-items.ts';
 import { centreOf, iconBtn, planOf, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
 import { boxOf, fitInto, takes, type Box } from './boxes.ts';
@@ -32,14 +38,20 @@ const REFRESH = 0.2, OVERLAYS = Object.keys(OVERLAY) as OverlayId[];
 /** Small catalog pictures are made offline with the same Studio as the big live portraits.
  * Decode each sheet once. Keep rendering individual guests, new items and close-ups on demand. */
 const art = new Map<PortraitKind, Promise<HTMLImageElement>>();
+function printed(kind: PortraitKind): Promise<HTMLImageElement> {
+  let image = art.get(kind);
+  if (!image) { const el = new Image(); el.src = sheets[kind].src; art.set(kind, image = el.decode().then(() => el)); }
+  return image;
+}
+/** One animal cut from its sheet, for the signs beside the exhibits. */
+async function headshot(id: SpeciesId): Promise<CanvasImageSource | null> {
+  const i = sheets.species.ids.indexOf(id); if (i < 0) return null;
+  const img = await printed('species'), c = h('canvas', { width: side, height: side }); c.getContext('2d')?.drawImage(img, (i % columns) * side, Math.floor(i / columns) * side, side, side, 0, 0, side, side); return c;
+}
 function thumbnail(kind: PortraitKind, id: string, cls: string): HTMLElement | null {
   const sheet = sheets[kind], i = sheet.ids.indexOf(id);
   if (i < 0) return null;
-  let image = art.get(kind);
-  if (!image) {
-    const el = new Image(); el.src = sheet.src;
-    art.set(kind, image = el.decode().then(() => el));
-  }
+  const image = printed(kind);
   const cell = h('canvas', { width: side, height: side, class: 'por', 'aria-hidden': 'true' });
   const box = h('span', { class: `portrait p-${kind} ${cls}` }, cell);
   void image.then(img => {
@@ -50,15 +62,15 @@ function thumbnail(kind: PortraitKind, id: string, cls: string): HTMLElement | n
 
 /** Milliseconds of a frame for drawing them: few, but on a machine that takes long over a frame anyhow a quarter of it, or a shelf would stay blank for seconds. */
 const share = (dt: number, least: number) => Math.max(least, Math.min(45, dt * 250));
-interface Wanted { img: HTMLImageElement; kind: PortraitKind; id: string; px: number; key: string }
+interface Wanted { img: HTMLImageElement; kind: PortraitKind; id: string; px: number; key: string; print?: Blueprint }
 class Portraits {
   private done = new Map<string, string>(); private queue: Wanted[] = []; private seen: IntersectionObserver | null = null; private waiting = new WeakMap<Element, Wanted>();
   constructor(private game: Game) { if (typeof IntersectionObserver !== 'undefined') this.seen = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) { const w = this.waiting.get(e.target); this.seen!.unobserve(e.target); if (w) this.queue.push(w); } }, { rootMargin: '120px' }); }
-  make(kind: PortraitKind, id: string, cls = ''): HTMLElement {
-    if (!/\bhuge\b/.test(cls)) { const cell = thumbnail(kind, id, cls); if (cell) return cell; }
+  make(kind: PortraitKind, id: string, cls = '', print?: Blueprint): HTMLElement {
+    if (!print && !/\bhuge\b/.test(cls)) { const cell = thumbnail(kind, id, cls); if (cell) return cell; }
     const px = /\bhuge\b/.test(cls) ? 480 : 192, key = `${kind}:${id}:${px}`, img = h('img', { class: 'por', alt: '', draggable: 'false' }), box = h('span', { class: `portrait p-${kind} ${cls}` }, img), url = this.done.get(key);
     img.onload = () => img.classList.remove('wait'); img.classList.add('wait');
-    if (url) img.src = url; else if (url === '') img.replaceWith(this.stand(kind)); else { const want = { img, kind, id, px, key }; if (this.seen) { this.waiting.set(img, want); this.seen.observe(img); } else this.queue.push(want); }
+    if (url) img.src = url; else if (url === '') img.replaceWith(this.stand(kind)); else { const want = { img, kind, id, px, key, print }; if (this.seen) { this.waiting.set(img, want); this.seen.observe(img); } else this.queue.push(want); }
     return box;
   }
   /** A pictogram where no picture can be drawn. */
@@ -68,13 +80,14 @@ class Portraits {
     while (this.queue.length && performance.now() < end) {
       // What is on the screen now comes before what was scrolled past or shut away again.
       const at = Math.max(0, this.queue.findIndex(w => w.img.offsetParent)), q = this.queue.splice(at, 1)[0]; let url = this.done.get(q.key);
-      if (url == null) { try { url = this.game.view.portrait(q.kind, q.id, q.px) || ''; } catch { url = ''; } this.done.set(q.key, url); if (this.done.size > 700) for (const k of this.done.keys()) if (k.startsWith('staff:guest:')) this.done.delete(k); }
+      if (url == null) { try { url = (q.print ? this.game.view.design(q.print, q.px) : this.game.view.portrait(q.kind, q.id, q.px)) || ''; } catch { url = ''; } this.done.set(q.key, url); if (this.done.size > 700) for (const k of this.done.keys()) if (k.startsWith('staff:guest:') || k.startsWith('terrain:print:')) this.done.delete(k); }
       if (url) q.img.src = url; else q.img.replaceWith(this.stand(q.kind));
     }
   }
 }
 
 export function createUi(root: HTMLElement, game: Game): Ui {
+  game.view.heads?.(headshot);
   const prefs = loadPrefs(), portraits = new Portraits(game), keys = new Set<string>(), world = h('div', { class: 'world' });
   let playing = false, wanted = false, overlay: OverlayId = 'none', following: Ref | null = null, grid = false, faded = false, clock = 0, detach: (() => void) | null = null, bound: Sim | null = null;
   let resume: Category | null = null;                        // the tab of the catalog a page was opened from. Its Close button and Escape lead back there; going anywhere else forgets it
@@ -87,7 +100,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game, root, prefs, tools: null as unknown as Tools,
     sim: () => { if (!game.sim) throw new Error('No zoo is open.'); return game.sim; }, playing: () => playing && !!game.sim,
     sfx: (s: Sfx, o) => game.audio.play(s, o), toast: (t, tone, go, ms) => hud.toast(t, tone, go, ms), ask: q => dialogs.ask(q), nameAnimals: ids => dialogs.nameAnimals(ids, refresh),
-    plantMix: id => dialogs.plantMix(id),
+    plantMix: id => dialogs.plantMix(id), blueprint: what => blueprintSheet(app, dialogs, what), design: (print, cls) => portraits.make('terrain', `print:${printKey(print)}:${JSON.stringify(app.sim().state.colors ?? '')}`, cls, print),
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),
     select(ref, tab) { app.tools.mark([]); if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
@@ -198,7 +211,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game.view.setOverlay(overlay); game.view.showGrid(grid); game.view.cutaway(faded);
   });
 
-  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
+  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(prefs.light, prefs.still); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
     wanted = true; dialogs.release(); game.start(n);
@@ -251,6 +264,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (typing(e.target) || !playing || dialogs.open()) return;
     const onButton = keyed && document.activeElement instanceof HTMLElement && document.activeElement.matches('button,summary,input');
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey) { e.preventDefault(); app.tools.undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || (e.code === 'KeyZ' && e.shiftKey))) { e.preventDefault(); app.tools.redo(); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyC' || e.code === 'KeyX' || e.code === 'KeyV') && !String(getSelection() ?? '')) { e.preventDefault(); if (e.repeat) return; if (e.code === 'KeyV') { if (!app.tools.again()) app.dock('blueprints'); } else app.dock('blueprints', e.code === 'KeyX' ? 'bc:move' : 'bc:copy'); return; }
     if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') { e.preventDefault(); if (!e.repeat) app.saveDialog('save'); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.shiftKey && (ROSTERS[e.code] || e.code === 'KeyZ')) {
@@ -260,7 +275,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       else app.book(books.current() === 'zoo' ? null : 'zoo');
       app.sfx('click'); return;
     }
-    if (!onButton && app.tools.tool) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : e.key === 'Enter' && !e.repeat && app.tools.press()) { e.preventDefault(); return; } }
+    // With a tool in hand the arrows are for the ground, also from the key that was pressed last: a paint can or a brush size has no use for them. Enter belongs to that key until then.
+    if (app.tools.tool && !(onButton && document.activeElement!.matches('input:not([type=checkbox])'))) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : !onButton && e.key === 'Enter' && !e.repeat && app.tools.press()) { if (onButton) (document.activeElement as HTMLElement).blur(); e.preventDefault(); return; } }
     const m = MOVE[e.code]; if (m && !(onButton && e.code.startsWith('Arrow'))) { keys.add(m); if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
     // Space pauses when it comes up, unless it was held down to drag the view.
     if (e.code === 'Space') { if (onButton) return; e.preventDefault(); if (!e.repeat) { space = true; app.tools.grip(true); } return; }
@@ -271,7 +287,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
-    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.tool?.kind === 'place' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.tool?.kind === 'place' || app.tools.bends() || app.tools.tool?.kind === 'stamp' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyC' && e.shiftKey) { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); }
+    else if (e.code === 'KeyC') { const on = app.tools.tool?.kind === 'copy'; app.sfx(on ? 'close' : 'open'); app.dock(on ? null : 'blueprints', 'bc:copy'); }
+    else if (e.code === 'KeyF' && app.tools.tool?.kind === 'stamp') app.tools.flip();
     else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { game.setSpeed(e.code === 'Digit1' ? 1 : e.code === 'Digit2' ? 3 : 8); refresh(); }
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');
@@ -279,6 +298,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyV') { toggleCutaway(); app.sfx('click'); }
     else if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat) { if (e.shiftKey) openGuide(); else hud.toggleMap(); } }
     else if (e.code === 'KeyO') { app.setOverlay(OVERLAYS[(OVERLAYS.indexOf(overlay) + (e.shiftKey ? OVERLAYS.length - 1 : 1)) % OVERLAYS.length]); app.sfx('click'); refresh(); }
+    else if (e.code === 'KeyK') { turnLight(app, e.shiftKey); refresh(); }
     else if (e.key === '+' || e.key === '=') v.zoomBy(1.25); else if (e.key === '-') v.zoomBy(0.8);
   });
   addEventListener('keyup', e => {

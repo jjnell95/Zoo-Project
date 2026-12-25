@@ -7,6 +7,7 @@ export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
 
 /** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
 const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  gerenuk: [0.53, 0.35, 0.09], pallas_cat: [0.58, 0.83, 0.2], crested_porcupine: [0.55, 0.62, 0.17], japanese_macaque: [0.62, 0.42, 0.22],
   zebra: [0.57, 0.39, 0.14], giraffe: [0.55, 0.3, 0.1], lion: [0.56, 0.58, 0.12], elephant: [0.49, 0.35, 0.17], white_rhino: [0.61, 0.44, 0.16],
   hippo: [0.62, 0.45, 0.2], cheetah: [0.51, 0.71, 0.09], ostrich: [0.45, 0.47, 0.18], warthog: [0.65, 0.46, 0.13], gorilla: [0.45, 0.37, 0.25],
   lemur: [0.32, 0.39, 0.08], okapi: [0.61, 0.4, 0.13], orangutan: [0.41, 0.35, 0.22], tiger: [0.55, 0.6, 0.11], red_panda: [0.38, 0.62, 0.1],
@@ -41,7 +42,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   musk_ox: [0.58, 0.46, 0.2], yak: [0.58, 0.54, 0.2], markhor: [0.57, 0.42, 0.14], impala: [0.57, 0.43, 0.12],
   saiga: [0.63, 0.42, 0.13], pygmy_hippo: [0.58, 0.44, 0.16], caracal: [0.65, 0.54, 0.1], serval: [0.6, 0.55, 0.08],
   ocelot: [0.61, 0.81, 0.1], arctic_fox: [0.48, 0.71, 0.12], maned_wolf: [0.6, 0.48, 0.1], spectacled_bear: [0.6, 0.47, 0.17],
-  wallaby: [0.32, 0.71, 0.14], wombat: [0.62, 0.49, 0.24], beaver: [0.5, 0.71, 0.19], river_otter: [0.41, 0.62, 0.08],
+  wallaby: [0.32, 0.71, 0.14], wombat: [0.62, 0.49, 0.24], beaver: [0.5, 0.71, 0.19], river_otter: [0.46, 0.64, 0.08], platypus: [0.51, 0.51, 0.13], pelican: [0.56, 0.45, 0.16],
   red_ruffed: [0.42, 0.61, 0.12], patas: [0.31, 0.73, 0.09], shoebill: [0.56, 0.45, 0.13], scarlet_ibis: [0.62, 0.48, 0.1],
   hyacinth: [0.35, 0.67, 0.14], cockatoo: [0.44, 0.57, 0.2], lorikeet: [0.36, 0.66, 0.17],
   toucan: [0.56, 0.44, 0.15], hornbill: [0.51, 0.49, 0.13], kookaburra: [0.46, 0.54, 0.17],
@@ -64,7 +65,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   panther_chameleon: [0.75, 0.54, 0.11], green_iguana: [0.29, 0.71, 0.07], leopard_gecko: [0.41, 0.59, 0.08],
   blue_tongue: [0.55, 0.54, 0.11], radiated_tortoise: [0.57, 0.43, 0.27], snapping_turtle: [0.48, 0.54, 0.19],
   blue_whale: [0.5, 0.5, 0.07], commerson: [0.5, 0.51, 0.1], sand_tiger: [0.5, 0.5, 0.07],
-  wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1],
+  wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1], leafy_seadragon: [0.47, 0.56, 0.06],
   cuttlefish: [0.52, 0.54, 0.23], spider_crab: [0.53, 0.49, 0.46], mahi: [0.49, 0.51, 0.09],
   wrasse: [0.49, 0.52, 0.15], moorish_idol: [0.46, 0.54, 0.12], triggerfish: [0.51, 0.5, 0.14],
   ceratosaurus: [0.408, 0.594, 0.063], acrocanthosaurus: [0.396, 0.606, 0.061], yutyrannus: [0.414, 0.601, 0.074],
@@ -75,6 +76,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   shonisaurus: [0.506, 0.496, 0.100], basilosaurus: [0.504, 0.500, 0.047], livyatan: [0.488, 0.518, 0.116],
   helicoprion: [0.511, 0.491, 0.095], xiphactinus: [0.481, 0.523, 0.067], leedsichthys: [0.489, 0.512, 0.121],
   asteroceras: [0.587, 0.428, 0.139], anomalocaris: [0.514, 0.488, 0.188], eurypterus: [0.510, 0.496, 0.117],
+  siamang: [0.19, 0.18, 0.17], spider_monkey: [0.57, 0.79, 0.14], golden_lion_tamarin: [0.4, 0.78, 0.09], two_toed_sloth: [0.6, 0.37, 0.17],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

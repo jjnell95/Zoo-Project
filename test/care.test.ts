@@ -210,7 +210,7 @@ test('nobody is said to crowd a shy animal from a path no guest can reach', () =
 
 test('a tank has nothing across its way, and the parks that come with the game are told only what is so', () => {
   const s = field(), tank = yard(s, 10, 10, 8, 8, 'tank_glass'); must(s, { type: 'planFor', exhibit: tank.id, species: 'dolphin' }); assert.ok(tank.tank); assert.deepEqual(layout(s, tank.id), []);
-  const parks = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens'].map(f => loadSim(inflateRawSync(Buffer.from(readFileSync(`src/content/${f}.zoo.txt`, 'utf8').replace(/\s+/g, '').slice(4), 'base64')).toString('utf8'))); parks.push(createSim(creativeZoo()));
+  const parks = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens', 'willow'].map(f => loadSim(inflateRawSync(Buffer.from(readFileSync(`src/content/${f}.zoo.txt`, 'utf8').replace(/\s+/g, '').slice(4), 'base64')).toString('utf8'))); parks.push(createSim(creativeZoo()));
   let n = 0, found = 0;
   for (const z of parks) for (const e of z.state.exhibits) {
     n++; for (const f of layout(z, e.id)) {

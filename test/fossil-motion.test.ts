@@ -159,8 +159,8 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
     }
     return count;
   };
-  // A bird stays rigid all over. A zebra bends at the neck and tail and
-  // nowhere else, so both kinds of part sit side by side in the herd.
+  // A bird stays rigid all over. A zebra bends at the neck, tail and legs
+  // and nowhere else, so both kinds of part sit side by side in the herd.
   spawnAnimal(sim, 'flamingo', 'm', 7, 7);
   spawnAnimal(sim, 'zebra', 'm', 8, 8);
   spawnAnimal(sim, 'yutyrannus', 'm', 9, 9);
@@ -178,17 +178,20 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
   shade.dispose();
 });
 
-test('a zebra bends only its neck and the root of its tail', () => {
+test('a zebra bends its neck, the root of its tail and its legs, and nothing else', () => {
   const r = rigOf('zebra', true, false),
     part = (name: string) => r.byName.get(name)!;
   const links = (name: string) => r.bindings![part(name)].links.map((l) => (l.undo ? '-' : '+') + r.parts[l.index].name);
   assert.deepEqual(links('torso'), []);
   assert.deepEqual(links('head'), []);
-  assert.deepEqual(links('frontUpperR'), []);
+  for (const which of ['front', 'hind']) for (const side of ['R', 'L']) {
+    assert.deepEqual(links(which + 'Upper' + side), ['-' + which + 'Upper' + side, '+' + which + 'Lower' + side]);
+    assert.deepEqual(links(which + 'Lower' + side), ['-' + which + 'Lower' + side]);
+  }
   assert.deepEqual(links('neck'), ['-neck', '+head']);
   assert.deepEqual(links('tail'), ['-tail']);
-  for (const name of ['torso', 'head', 'earR', 'frontLowerR']) assert.ok(!r.geo[part(name)].userData.flexible, name);
-  for (const name of ['neck', 'tail']) assert.ok(r.geo[part(name)].userData.flexible, name);
+  for (const name of ['torso', 'head', 'earR']) assert.ok(!r.geo[part(name)].userData.flexible, name);
+  for (const name of ['neck', 'tail', 'frontUpperR', 'hindLowerL']) assert.ok(r.geo[part(name)].userData.flexible, name);
   assert.ok(!rigOf('flamingo', true, false).bindings && !rigOf('crocodile', true, false).bindings);
   // No link on a head set straight on the body: tusks and ears ride on it.
   const elephant = rigOf('elephant', true, false);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SURFACES } from '../src/render/surface-data.ts';
 import { barrierShape, buildingShape, Stuff } from '../src/render/view-objects.ts';
+import { surfaceOf } from '../src/render/surface-tag.ts';
 import { Shade } from '../src/render/view-shade.ts';
 
 function paintCodes(g: THREE.BufferGeometry) {
@@ -13,7 +14,7 @@ function paintCodes(g: THREE.BufferGeometry) {
     assert.ok(code <= 0 && Number.isInteger(code));
     assert.equal(tag.getX(i + 1), code);
     assert.equal(tag.getX(i + 2), code);
-    if (code < 0) result.add(-code);
+    if (surfaceOf(code)) result.add(surfaceOf(code));
   }
   return result;
 }

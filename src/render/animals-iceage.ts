@@ -157,8 +157,8 @@ const thylacine: RigSpec = {
     b.pair('ear', 'head', [0.44, 0.735, 0.045], s => s.leaf([0.44, 0.725, 0.045], [0.415, 0.815, 0.07], 0.07, [0.9, 0, 0.4], HONEY, HONEY_L, { broad: 0.6, foot: 0.9 }), { chiral: true });
     b.part('tail', 'torso', [-0.42, 0.47, 0], s => { s.limb([[-0.38, 0.485, 0.072, 0.062], [-0.52, 0.43, 0.045, 0.042], [-0.66, 0.385, 0.028, 0.027]], HONEY, { seg: 6, caps: 'none' }); for (const x of [-0.46, -0.53]) s.stamp(stripe([[x + 0.02, 0.55], [x - 0.015, 0.4]], [0.03, 0]), CHOC); });
     b.part('tail2', 'tail', [-0.65, 0.387, 0], s => s.limb([[-0.64, 0.39, 0.028, 0.027], [-0.8, 0.345, 0.018], [-0.91, 0.32, 0.006]], bands(HONEY, CHOC), { seg: 5 }));
-    pawLeg(b, 'front', { x: 0.27, y: 0.42, k: 0.25, z: 0.062, top: 0.09, wide: 0.05, arm: 0.034, bone: 0.022, paw: 0.026, toe: 1.6, up: HONEY, low: bands(HONEY, HONEY_L) });
-    pawLeg(b, 'hind', { x: -0.29, y: 0.44, k: 0.16, z: 0.065, top: 0.125, wide: 0.058, arm: 0.036, bone: 0.021, paw: 0.026, toe: 1.7, up: HONEY, low: bands(HONEY, HONEY_L), mark: s => { for (const [y, l] of [[0.46, 0.12], [0.38, 0.1]]) s.stamp(stripe([[-0.42, y + 0.02], [-0.42 + l, y - 0.03]], [0.026, 0]), CHOC); } });
+    pawLeg(b, 'front', { x: 0.27, y: 0.42, k: 0.25, z: 0.062, top: 0.09, wide: 0.05, arm: 0.034, bone: 0.022, paw: 0.026, toe: 1.6, toes: HONEY_L, claw: '#4A3A2C', up: HONEY, low: bands(HONEY, HONEY_L) });
+    pawLeg(b, 'hind', { x: -0.29, y: 0.44, k: 0.16, z: 0.065, top: 0.125, wide: 0.058, arm: 0.036, bone: 0.021, paw: 0.026, toe: 1.7, toes: HONEY_L, claw: '#4A3A2C', up: HONEY, low: bands(HONEY, HONEY_L), mark: s => { for (const [y, l] of [[0.46, 0.12], [0.38, 0.1]]) s.stamp(stripe([[-0.42, y + 0.02], [-0.42 + l, y - 0.03]], [0.026, 0]), CHOC); } });
     b.muzzle = [0.79, 0.56];
   },
 };

@@ -128,6 +128,7 @@
 .mm .it-label { border-top-color: #88643282; color: #362815; }
 .mm .it-c { font-weight: 650; color: #32623a; }
 .mm .it.dear .it-c { color: var(--bad); }
+.mm .it.dear[aria-selected=true] .it-c { color: #ffb8a8; }
 .mm .det { border-top: 1px solid #bca475; }
 .mm .find .ic { color: var(--ink); }
 .mm .departments select { border-radius: .125rem; }
@@ -211,8 +212,8 @@
   .smalls .desk-aid { display: grid; }
   .playing .smalls .sm { height: clamp(1.825rem,4.8vh,2.15rem); }
   .playing .smalls .sm .ic { width: 1.13rem; height: 1.13rem; filter: drop-shadow(0 1px 0 #153632); }
-  .playing .smalls .sm:nth-child(2) { background: linear-gradient(#c57945,#964828); }
-  .playing .smalls .sm:nth-child(2):hover { background: linear-gradient(#dd9157,#b5552c); }
+  .playing .smalls .key-clear { background: linear-gradient(#c57945,#964828); }
+  .playing .smalls .key-clear:hover { background: linear-gradient(#dd9157,#b5552c); }
   .playing .smalls .sm[aria-pressed=true] { color: #352112; background: var(--brass); }
   .playing .smalls .sm[aria-pressed=true] .ic { filter: none; }
   .playing .smalls .sm[aria-disabled=true] { opacity: .72; }
@@ -225,7 +226,8 @@
   .playing .corner .rd-bl, .playing .corner .rd-br { bottom: .36rem; }
   .playing .corner .rd-bl, .playing .corner .rd-tl { left: .36rem; }
   .playing .corner .rd-br, .playing .corner .rd-tr { right: .36rem; }
-  .playing .corner .rd-eye { top: -.62rem; margin-left: -.875rem; }
+  .playing .corner .rd-eye { top: -.62rem; margin-left: -1.8rem; }
+  .playing .corner .rd-sun { top: -.62rem; margin-left: .05rem; }
   .playing .corner .ic { width: .95rem; height: .95rem; }
   /* A short list does not fill a column: the page ends under what it holds and the park shows below. A long one stops above the bar. */
   .playing .panel:not(.list) { bottom: auto; max-height: min(54rem, calc(100% - var(--foot) - 2 * var(--gap))); }
@@ -302,6 +304,7 @@
   .playing .it:not(.it-wide) .it-pic { height: 2.75rem; }
   .playing .det-t .det-b { display: none; }
   .playing .det { max-height: 45vh; min-height: 4rem; overflow-y: auto; grid-template-columns: 3.25rem minmax(0,1fr); }
+  .playing .det.det-none { grid-template-columns: minmax(0,1fr); }   /* a hint has no picture to stand beside */
   .playing .det-pic { width: 3.25rem; height: 3.25rem; }   /* a smaller picture leaves the list two whole rows */
 }
 @container mm (max-width: 44.99rem) {
@@ -528,16 +531,27 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wild-title { left:.66rem; top:.66rem; font-size:.86rem; }
   .wildlife > .btn { right:.66rem; top:.66rem; }
   .wild-place { display:none; }
-  .wild-controls { width:100%; justify-content:space-between; }
+  .wild-controls { width:100%; justify-content:space-between; gap:.18rem; }
 }
 @container mm (max-width: 26.25rem) or (max-height: 31.25rem) {
   .wild-controls .btn span { display:none; }
-  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,10vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,8.9vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
   .wild-bottom { padding:.29rem; }
+}
+@container mm (max-width: 19rem) { .wild-title > .ic { display:none; } }
+/* Upright there is height to spare: two rows of five, so that every key is as wide as a thumb. The postcard takes the room of two. */
+@container mm (orientation: portrait) and (max-width: 34rem) {
+  .wild-bottom { width:min(96%,24rem); }
+  .wild-title { max-width:calc(100% - 9.7rem); }
+  .wild-controls { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.29rem; }
+  .wildlife .wild-controls :is(.ib,.btn) { width:100%; height:2.5rem; }
+  .wildlife .wild-controls .btn { grid-column:span 2; } .wild-controls .btn span { display:inline; }
+  .wildlife .wild-label .ib { width:2.5rem; height:2.5rem; }
 }
 @container mm (orientation: landscape) and (max-height: 31.25rem) {
   .wild-bottom { flex-direction:row; }
   .wild-label > div { width:9rem; flex:initial; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,5.8vw,2.49rem); }
   .wild-title, .wildlife > .btn { top:.4rem; }
 }
 
@@ -723,6 +737,8 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .playing.dock-open .corner { padding-block: 1.9rem; }
   .playing.dock-open .corner .rd { width: 1.59rem; height: 1.59rem; }
   .playing.dock-open .corner .rd:is(.rd-eye,.rd-guide) { margin-left: -.795rem; }
+  /* Three keys fill the narrow map from side to side. The fourth stands on its frame. */
+  .playing.dock-open .corner .rd-sun { top: -1.3rem; margin-left: -.795rem; }
   .playing.dock-open .corner :is(.rd-tl,.rd-bl) { left: .24rem; }
   .playing.dock-open .corner :is(.rd-tr,.rd-br) { right: .24rem; }
   .playing.dock-open .corner :is(.rd-tl,.rd-tr,.rd-eye) { top: .24rem; }

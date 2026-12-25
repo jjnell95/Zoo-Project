@@ -9,6 +9,7 @@ type Change = [number, TerrainId | undefined];
 export class PaintPlan {
   private colors = new Map<number, TerrainId>();
   private strokes: Change[][] = [];
+  private taken: Change[][] = [];
   get size() { return this.colors.size; }
 
   private put(into: Map<number, TerrainId>, sim: Sim, cmd: Paint) {
@@ -27,6 +28,7 @@ export class PaintPlan {
     const changes = this.put(this.colors, sim, cmd);
     if (!this.size) this.clear();
     else if (changes.length) {
+      this.taken.length = 0;
       this.strokes.push(changes);
       if (this.strokes.length > 48) this.strokes.shift();
     }
@@ -34,11 +36,18 @@ export class PaintPlan {
   undo() {
     const last = this.strokes.pop();
     if (!last) return this.clear();
-    for (const [tile, old] of last.reverse()) {
-      if (old) this.colors.set(tile, old); else this.colors.delete(tile);
-    }
+    this.taken.push(this.swap(last));
   }
-  clear() { this.colors.clear(); this.strokes.length = 0; }
+  redo() { const next = this.taken.pop(); if (next) this.strokes.push(this.swap(next)); }
+  /** How many brushstrokes can be put back. */
+  get undone() { return this.taken.length; }
+  /** Step across one stroke, and return the way back over it. */
+  private swap(stroke: Change[]): Change[] {
+    const back: Change[] = stroke.reverse().map(([tile]) => [tile, this.colors.get(tile)]);
+    for (const [tile, soil] of stroke) if (soil) this.colors.set(tile, soil); else this.colors.delete(tile);
+    return back;
+  }
+  clear() { this.colors.clear(); this.strokes.length = this.taken.length = 0; }
 
   /** With a stroke, return a preview without touching the stored plan. */
   command(sim: Sim, stroke?: Paint): Paint | null {
