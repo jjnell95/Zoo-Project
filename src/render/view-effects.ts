@@ -66,7 +66,7 @@ export class Effects {
   /** Marks over animals and the balloon cart. Runs a few times a second and only for what is in view. */
   private watch(sim: Sim, alpha: number, rig: Rig): void {
     const w = sim.state.world, far = rig.span > 44, near = (x: number, y: number) => { const dx = x - rig.x, dy = y - rig.y, u = dx * rig.right.x + dy * rig.right.z, v = (dx * rig.up.x + dy * rig.up.z); return Math.abs(u) < rig.span * 0.55 && Math.abs(v) < rig.span / rig.aspect * 0.6; };
-    if (!far) for (const a of sim.state.animals) {
+    if (!far && !rig.close) for (const a of sim.state.animals) {
       if (a.act !== 'court' && a.act !== 'sleep') continue; if (Math.random() > (a.act === 'court' ? 0.36 : 0.24)) continue;
       const x = lerp(a.px, a.x, alpha), z = lerp(a.py, a.y, alpha); if (!near(x, z)) continue; const size = SPECIES[a.species]?.size ?? 0.7, y = groundY(w, x, z) + lerp(a.pz, a.z, alpha) + Math.min(1.5, 0.28 + size * (a.act === 'sleep' ? 0.35 : 0.62));
       if (a.act === 'court') this.emit('heart', x + rnd(-0.12, 0.12), y, z + rnd(-0.12, 0.12), { vy: this.calm ? 0 : 0.34, life: 1.7, size: rnd(0.13, 0.19), turn: rnd(0, 6) });
@@ -137,7 +137,9 @@ export class Effects {
         if (k === 'heart' || k === 'zed') this.e.set(0, face, k === 'zed' ? -0.15 : wob * 2, 'YXZ'); else if (k === 'bit' || (k === 'leaf' && p.y > p.floor)) this.e.set(p.turn, p.turn * 0.7, p.turn * 0.4); else this.e.set(0, p.turn, 0);
         this.m.compose(this.p.set(p.x + rig.right.x * wob, p.y, p.z + rig.right.z * wob), this.q.setFromEuler(this.e), this.s.set(size * sx, size * sy, size)); s.mesh.setMatrixAt(n, this.m); s.mesh.setColorAt(n, c); n++;
       }
-      s.mesh.count = n; s.mesh.visible = n > 0; if (n) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; }
+      // Keep ageing marks from the park view without putting a floating
+      // heart or sleep symbol across the animal's face in a photograph.
+      s.mesh.count = n; s.mesh.visible = n > 0 && !(rig.close && s.mesh.material === this.marks); if (n) { s.mesh.instanceMatrix.needsUpdate = true; s.mesh.instanceColor!.needsUpdate = true; }
     }
   }
   dispose(): void { for (const s of Object.values(this.sets)) { this.scene.remove(s.mesh); s.mesh.dispose(); s.mesh.geometry.dispose(); } this.mat.dispose(); this.marks.dispose(); }

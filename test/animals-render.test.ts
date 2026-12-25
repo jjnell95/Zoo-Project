@@ -7,6 +7,7 @@ import { SNAKES } from '../src/core/wildlife.ts';
 import { soilY } from '../src/render/view-relief.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
+import { Effects } from '../src/render/view-effects.ts';
 import { Footing } from '../src/render/animals-contact.ts';
 import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { DOE, Shape, partGeometry } from '../src/render/animals-rig.ts';
@@ -308,9 +309,11 @@ test('a close-up eye has an iris, a pupil and lids, and only the eye itself blin
   // The iris is brown round a dark pupil. Without one the whole bead is dark.
   const [from] = (eye.userData.eyes as number[][])[0];
   assert.ok(!dark(eye, from) && dark(eye, from + 2 * 16 * 3) && dark(bare, (bare.userData.eyes as number[][])[0][0]));
-  // In the game: the zebra's lids stay open on the skull while the eye closes.
-  const head = rigOf('zebra', true, false), g = head.geo[head.head];
-  assert.equal(g.userData.eyelids.length, 2 * (16 + 12 + 7) * 3);
+  // Lids stay on the skull while the iris, pupil and glint close together.
+  for (const species of ['zebra', 'grevy', 'penguin', 'emperor_penguin'] as const) {
+    const head = rigOf(species, true, false), g = head.geo[head.head];
+    assert.equal(g.userData.eyelids.length, 2 * (16 + 12 + 7) * 3, species);
+  }
 });
 
 test('drawn sizes keep the order of the real ones and never vanish', () => {
@@ -598,4 +601,55 @@ test('a horse parts its lips to call and never gapes like a lion', () => {
   const lion = rigOf('lion', true, false); let open = 0;
   for (let i = 0; i < 40; i++) { const c = cue('roar', { t: i / 3 }); settle(lion, c); open = Math.max(open, -animate(lion, c).rz[lion.jaw]); }
   assert.ok(open > 0.8);
+});
+
+test('a curled sleeper faces the lens after turning to lie down or extending a nap', () => {
+  const a = animal(198, 'tiger', 11, 11, {act: 'idle', heading: -2.5, sex: 'f'});
+  const sim = zoo([a]), r = renderer();
+  r.sync(sim, 1, 0, .1, 1200);
+  a.act = 'sleep';
+  a.actUntil = 2098;
+  a.heading = Math.PI / 2;
+  const first = r.framing(sim, a);
+  assert.equal(first.tucked, 1);
+  assert.equal(first.heading, a.heading);
+  r.sync(sim, 1, .1, .1, 1200);
+  for (let i = 0; i < 10; i++) {
+    a.actUntil++;
+    assert.equal(r.framing(sim, a).tucked, first.tucked);
+  }
+});
+
+test('the wildlife camera follows a wading penguin down into the shallows', () => {
+  for (const species of ['penguin', 'emperor_penguin'] as const) {
+    const a = animal(1, species, 12.5, 12.5), sim = zoo([a]), r = renderer();
+    r.sync(sim, 1, 0, .1, 1200);
+    const dry = r.framing(sim, a), head = r.topOf(a.id)!.y;
+    sim.state.world.terrain.fill(TERRAIN_IDS.indexOf('fresh'));
+    for (let i = 1; i <= 25; i++) {
+      sim.state.tick++;
+      r.sync(sim, 1, i / 10, .1, 1200);
+    }
+    const wet = r.framing(sim, a), drop = head - r.topOf(a.id)!.y;
+    assert.ok(drop > .1);
+    assert.ok(Math.abs(dry.rise - wet.rise - drop) < .001, species + ' shifted below the centre of the picture');
+    assert.equal(wet.height, dry.height);
+  }
+});
+
+test('park icons clear the wildlife picture immediately and still expire while the camera is open', () => {
+  const scene = new THREE.Scene(), rig = new CameraRig(SIZE, SIZE, 0), fx = new Effects(scene);
+  const sim = zoo([]), visible = () => scene.children.filter(o => o.visible).length;
+  fx.calm = true;
+  fx.confetti(4, 0, 4); // reduced motion uses a single heart
+  fx.frame(sim, 1, .1, rig, false);
+  assert.equal(visible(), 1);
+  rig.close = true;
+  fx.frame(sim, 1, 0, rig, false);
+  assert.equal(visible(), 0);
+  fx.frame(sim, 1, 3, rig, false);
+  rig.close = false;
+  fx.frame(sim, 1, 0, rig, false);
+  assert.equal(visible(), 0);
+  fx.dispose();
 });
