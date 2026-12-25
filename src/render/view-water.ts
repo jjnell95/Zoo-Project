@@ -160,9 +160,9 @@ void main(){
 const raw = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
 /** The far walls seen from inside: deep water, so the tank reads as a full volume and not as an empty frame. */
 const FAR_F = /* glsl */`
-precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
+precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform vec4 uAir, uAirAt;
 ${IN_FRONT}
-void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
+void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 

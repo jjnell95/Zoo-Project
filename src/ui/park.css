@@ -529,16 +529,17 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wild-title { left:.66rem; top:.66rem; font-size:.86rem; }
   .wildlife > .btn { right:.66rem; top:.66rem; }
   .wild-place { display:none; }
-  .wild-controls { width:100%; justify-content:space-between; }
+  .wild-controls { width:100%; justify-content:space-between; gap:.18rem; }
 }
 @container mm (max-width: 26.25rem) or (max-height: 31.25rem) {
   .wild-controls .btn span { display:none; }
-  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,10vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,8.9vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
   .wild-bottom { padding:.29rem; }
 }
 @container mm (orientation: landscape) and (max-height: 31.25rem) {
   .wild-bottom { flex-direction:row; }
   .wild-label > div { width:9rem; flex:initial; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,5.8vw,2.49rem); }
   .wild-title, .wildlife > .btn { top:.4rem; }
 }
 
