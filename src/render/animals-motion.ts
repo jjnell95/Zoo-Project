@@ -158,6 +158,8 @@ export interface RigSpec {
   /** One continuous hull. Every part on the spine shares its rim with
    * its neighbour, including on young animals with relatively large heads. */
   continuous?: boolean;
+  /** The base of the neck and top of the chest share a single edge. */
+  joinedNeck?: boolean;
   size: number;                              // size cue for breathing, fallback length in tiles for missing species
   len: number;                               // metres in this drawing that SPECIES.size measures
   wingspan?: number;                         // tip to tip, in the same units as len
@@ -829,11 +831,16 @@ function sprawl(r: Rig, l: Leg, J: Joints, p: Pose, fx: number, fy: number, t: n
 /** Model-space matrices from part `from` on, parents first. 0 does the body alone, which the legs need before they can be solved. */
 function compose(J: Joints, from: number, to = from ? J.rig.parts.length : 1): void {
   const P = J.rig.parts, m = J.m;
+  const collar = J.rig.spec.joinedNeck ? J.rig.neck[0] : -1;
   for (let i = from; i < to; i++) {
     const q = P[i], cx = Math.cos(J.rx[i]), sx = Math.sin(J.rx[i]), cy = Math.cos(J.ry[i]), sy = Math.sin(J.ry[i]), cz = Math.cos(J.rz[i]), sz = Math.sin(J.rz[i]), g = J.grow[i], o = i * 12;
     const a0 = (cy * cz + sy * sx * sz) * g, a1 = (-cy * sz + sy * sx * cz) * g, a2 = sy * cx * g, b0 = cx * sz * g, b1 = cx * cz * g, b2 = -sx * g, c0 = (-sy * cz + cy * sx * sz) * g, c1 = (sy * sz + cy * sx * cz) * g, c2 = cy * cx * g;
     if (q.parent < 0) { m[o] = a0; m[o + 1] = a1; m[o + 2] = a2; m[o + 3] = q.at[0] + J.ox[i]; m[o + 4] = b0; m[o + 5] = b1; m[o + 6] = b2; m[o + 7] = q.at[1] + J.oy[i]; m[o + 8] = c0; m[o + 9] = c1; m[o + 10] = c2; m[o + 11] = q.at[2] + J.oz[i]; continue; }
     const w = q.parent * 12, e = P[q.parent].at, x = q.at[0] - e[0] + J.ox[i], y = q.at[1] - e[1] + J.oy[i], z = q.at[2] - e[2] + J.oz[i];
-    for (let k = 0; k < 12; k += 4) { const u = m[w + k], v = m[w + k + 1], n = m[w + k + 2]; m[o + k] = u * a0 + v * b0 + n * c0; m[o + k + 1] = u * a1 + v * b1 + n * c1; m[o + k + 2] = u * a2 + v * b2 + n * c2; m[o + k + 3] = u * x + v * y + n * z + m[w + k + 3]; }
+    // Only a shared collar inherits the chest stretch. Apply it to the
+    // parent's basis so it carries the pivot as well as the skin. Feet
+    // and flippers still use the original rigid body transform.
+    const height = i === collar ? J.sy[0] : 1, width = i === collar ? J.sz[0] : 1;
+    for (let k = 0; k < 12; k += 4) { const u = m[w + k], v = m[w + k + 1] * height, n = m[w + k + 2] * width; m[o + k] = u * a0 + v * b0 + n * c0; m[o + k + 1] = u * a1 + v * b1 + n * c1; m[o + k + 2] = u * a2 + v * b2 + n * c2; m[o + k + 3] = u * x + v * y + n * z + m[w + k + 3]; }
   }
 }

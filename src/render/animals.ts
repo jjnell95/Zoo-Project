@@ -61,8 +61,9 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   const k = (male ? 1 : 0) + (young ? 2 : 0);
   const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len;
   const fossil = rig.plan.inertia !== undefined || !!rig.plan.swimmer && SPECIES[s]?.group === 'prehistoric';
-  // Only flexible parts pay for skinning. Most living mammals need just the neck and tail root.
-  const supple = !fossil && !rig.spec.continuous && rig.legs.length === 4 && !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s];
+  // Only flexible parts pay for skinning. Penguins share the short neck and tail-root blend.
+  const supple = rig.spec.joinedNeck || (!fossil && !rig.spec.continuous && rig.legs.length === 4 &&
+    !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s]);
   if (fossil || rig.spec.continuous || supple) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus',supple);
   rig.supple = supple;
   rig.geo.forEach((g, i) => {

@@ -690,11 +690,12 @@ test('the shoulders, tail and haunches stay on the skin through a curl and the r
   }
 });
 
-test('both halves of a cat tail share their bend when standing, walking or curled', () => {
+test('tail bends and penguin necks stay joined while moving, breathing and resting', () => {
   const v = new THREE.Vector3();
-  for (const species of ['tiger', 'lion', 'jaguar', 'snow_leopard', 'cheetah'] as const) {
+  for (const species of ['tiger', 'lion', 'jaguar', 'snow_leopard', 'cheetah', 'red_panda', 'penguin', 'emperor_penguin'] as const) {
     const r = rigOf(species, false, false);
-    const [a, b] = r.tail;
+    const penguin = species === 'penguin' || species === 'emperor_penguin';
+    const [a, b] = penguin ? [0, r.neck[0]] : r.tail;
     const points = (part: number, geometry: THREE.BufferGeometry) => {
       const p = geometry.attributes.position, map = new Map<string, number>();
       for (let i = 0; i < p.count; i++) {
@@ -707,17 +708,20 @@ test('both halves of a cat tail share their bend when standing, walking or curle
       const mesh = (p: number) => rough ? r.geo[p].userData.rough() as THREE.BufferGeometry : r.geo[p];
       const left = points(a, mesh(a)), right = points(b, mesh(b));
       const shared = Array.from(left.keys()).filter(k => right.has(k));
-      assert.ok(shared.length >= 5, species + ' open tail cross section');
+      assert.ok(shared.length >= 5, species + ' open cross section');
       if (rough) continue;
-      for (const act of ['idle', 'walk', 'sleep'] as const) for (const seed of [.15, .85]) {
-        const c = cue(act, {seed, style: (r.plan.sleep.indexOf('curl') + .5)/r.plan.sleep.length, male: false, mv: act === 'walk' ? 1 : 0});
+      const actions = penguin ? ['idle', 'walk', 'swim', 'roar'] as const : ['idle', 'walk', 'sleep'] as const;
+      for (const act of actions) for (const seed of [.15, .85]) {
+        const style = penguin ? 0 : (r.plan.sleep.indexOf('curl') + .5) / r.plan.sleep.length;
+        const c = cue(act, {seed, style, male: false, mv: act === 'walk' || act === 'swim' ? 1 : 0});
         settle(r, c);
         const j = animate(r, c), m = j.m;
         const posed = (part: number, keys: Map<string, number>) => {
           const skin = r.geo[part].clone();
-          bendPortrait(skin, j, r.bindings![part]);
+          if (r.geo[part].userData.flexible) bendPortrait(skin, j, r.bindings![part]);
           return shared.flatMap(k => {
             v.fromBufferAttribute(skin.attributes.position, keys.get(k)!);
+            v.set(v.x * j.sx[part], v.y * j.sy[part], v.z * j.sz[part]);
             return [0, 4, 8].map(row => {
               const o = part * 12 + row;
               return m[o]*v.x + m[o+1]*v.y + m[o+2]*v.z + m[o+3];
@@ -725,7 +729,7 @@ test('both halves of a cat tail share their bend when standing, walking or curle
           });
         };
         const base = posed(a, left), tip = posed(b, right);
-        assert.ok(base.every((n, i) => Math.abs(n-tip[i]) < 1e-5), species + ' tail seam during ' + act);
+        assert.ok(base.every((n, i) => Math.abs(n-tip[i]) < 1e-5), species + ' seam during ' + act);
       }
     }
   }

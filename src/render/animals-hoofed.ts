@@ -10,7 +10,7 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
   const horse = species === 'horse', grevy = species === 'grevy';
   const W = horse ? '#BE8751' : '#F4F0E6';
   return {
-    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, bite: 0.3 },
+    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, bite: horse ? .3 : .244 },
     build(b) {
       b.part('torso', null, [-0.05, 1.0, 0], s => {
         s.hull([[-0.78, 1.14, 0.98, 0.06], [-0.7, 1.29, 0.84, 0.2], [-0.45, 1.36, 0.73, 0.285], [-0.1, 1.29, 0.65, 0.325], [0.25, 1.29, 0.65, 0.3], [0.46, 1.37, 0.7, 0.23], [0.66, 1.17, 0.78, 0.13], [0.72, 1.06, 0.88, 0.07]], horse ? shade('#885234',W,'#EBD2A1',40,116) : W);
@@ -81,6 +81,9 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           s.stamp(stripe([[1.283,1.332],[1.307,1.332],[1.324,1.313],[1.328,1.284],[1.314,1.27]], [0,.024,.04,.028,0]),'#160F13',{lift:1.5});
           s.stamp(stripe([[1.187,1.352],[1.235,1.314],[1.286,1.259],[1.328,1.213]], [0,.009,.011,.003]),'#1C151A');
           s.stamp(stripe([[.962,1.637],[.992,1.618],[1.024,1.603],[1.065,1.613]], [0,.012,.01,0]),'#A6927B',{lift:1.6});
+          // Short central incisors inside the overhanging lip.
+          if (s.fine) for (const side of [-1, 1])
+            s.limb([[1.299,1.293,.016,.02],[1.256,1.251,.011,.018]], '#D3B89D', { seg: 6, z: .0185*side, square: .55 });
           s.gaze(1.009,1.644,.022,'#110B0E',{...DOE,fold:'#B8A68F',tilt:-.4});
         }
         for (let j = 0; j < 5; j++) {
@@ -88,8 +91,16 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           s.lock([x,1.79,.01], [x-.037,1.899+.016*Math.sin(j*2),.004], .057,[0,.1,1],K,'#594b43');
         }
       });
-      b.part('jaw', 'head', [.955,1.532,0], s => { s.limb([[.93,1.52,.05,.07,.064],[1.091,1.403,.05,.072,.058],[1.194,1.318,.04,.068,.036],[1.253,1.265,.03,horse ? .058 : .071,.028],horse ? [1.287,1.239,.012,.036,.016] : [1.302,1.225,.024,.052,.018]],
-        (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#574950' : muzzle) : horse ? '#E0B175' : W, { seg: 7 }); jowl(s); });
+      b.part('jaw', 'head', [.955,1.532,0], s => {
+        s.limb([[.93,1.52,.05,.07,.064],[1.091,1.403,.05,.072,.058],[1.194,1.318,.04,.068,.036],
+          [1.253,1.265,.03,horse ? .058 : .071,.028],horse ? [1.287,1.239,.012,.036,.016] : [1.302,1.225,.024,.052,.018]],
+          (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#574950' : muzzle) : horse ? '#E0B175' : W, { seg: 7 });
+        jowl(s);
+        if (horse || !s.fine) return;
+        // A soft cheek bridges the hinge. Only the lips part when braying.
+        s.limb([[1.038,1.458,.065,.054],[1.139,1.423,.059,.053],[1.185,1.385,.046,.045],
+          [1.211,1.346,.015,.038],[1.249,1.313,.013,.033],[1.264,1.295,.006,.017]], (a,i) => i < 2 ? '#41242A' : a < 64 ? '#8D4B50' : '#673C40', {seg:6});
+      });
       b.pair('ear', 'head', [.866,1.77,.066], s => {
         if (grevy) {
           s.leaf([.866,1.767,.066],[.792,2.064,.223],.208,[.86,.15,.49],K,'#C3A994',{broad:.68,cup:.063});
