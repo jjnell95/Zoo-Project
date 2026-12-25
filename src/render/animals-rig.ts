@@ -38,7 +38,9 @@ class Pile {
   done(): Float32Array { return this.a.slice(0, this.n); }
 }
 /* ---- rounding off: the few stations a drawing gives are the bones of a curve */
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
+/** Where one lock of hair grows: the place, the way out, the color of the skin there, and an even chance of its own. */
+export interface Root { at: V3; out: V3; hue: RGB; odd: number }
 const dyes = new Map<string, RGB>(), tint = new THREE.Color();
 const dye = (c: string): RGB => { let d = dyes.get(c); if (!d) { tint.set(c); dyes.set(c, d = [tint.r, tint.g, tint.b]); } return d; };
 /** Reads values between stations s: smooth, and unless `free` never beyond what the two stations on either side say. */
@@ -67,6 +69,8 @@ export class Shape {
   /** `detail` above 1 draws a fine form with that many times the corners round it and more stations along it, for the wildlife camera. */
   /** The smallest piece of a marking worth keeping, in square metres. A drawing the size of a cat lowers it, or its pupils come out ragged. */
   grain = 2e-5;
+  /** Locks are laid down from outside only. Hair that lies close hides the back of its neighbors, and twice as much of it can be had. */
+  thin = false;
   constructor(readonly fine = false, readonly detail = 1) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
@@ -274,16 +278,35 @@ export class Shape {
     return this.face(rim.map((p, i): V3[] => { const q = rim[(i + 1) % k]; return [[p.x, p.y, p.z], [q.x, q.y, q.z], [tip.x, tip.y, tip.z]]; }), color);
   }
   /** One lock of hair or a long feather: a flat spindle from root to tip that lies on the body, `n` being the way out from it. It is lit mostly as the body under it is, so that many make a coat and not a pine cone. */
-  lock(root: V3, tip: V3, wide: number, n: V3, color: string, tipColor = color, rounded = false): this {
+  lock(root: V3, tip: V3, wide: number, n: V3, color: string | RGB, tipColor = color, rounded = false): this {
     const d: V3 = [tip[0] - root[0], tip[1] - root[1], tip[2] - root[2]], l = Math.hypot(...d) || 1, m = Math.hypot(...n) || 1, N: V3 = [n[0] / m, n[1] / m, n[2] / m], sx = d[1] * N[2] - d[2] * N[1], sy = d[2] * N[0] - d[0] * N[2], sz = d[0] * N[1] - d[1] * N[0], q = Math.hypot(sx, sy, sz) || 1, S: V3 = [sx / q, sy / q, sz / q];
-    if (this.fine && !rounded) return this.tuft(root, d, l, S, N, wide, dye(color), dye(tipColor));
-    const at = (t: number, s: number, h: number): V3 => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide) as V3, a = at(0, -0.6, 0), b = at(0, 0.6, 0), c = at(0.45, -1, 0.02), e = at(0.45, 1, 0.02), r = at(0.42, 0, 0.26), o = at(0, 0, 0.12), t = at(1, 0, 0), P: number[] = [], C: number[] = [], K: number[] = [], u = dye(color), w = dye(tipColor);
+    const hue = (c: string | RGB) => typeof c === 'string' ? dye(c) : c;
+    if (this.fine && !rounded) return this.tuft(root, d, l, S, N, wide, hue(color), hue(tipColor));
+    const at = (t: number, s: number, h: number): V3 => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide) as V3, a = at(0, -0.6, 0), b = at(0, 0.6, 0), c = at(0.45, -1, 0.02), e = at(0.45, 1, 0.02), r = at(0.42, 0, 0.26), o = at(0, 0, 0.12), t = at(1, 0, 0), P: number[] = [], C: number[] = [], K: number[] = [], u = hue(color), w = hue(tipColor);
     const left = rounded ? at(.932,-.68,.025) : t, right = rounded ? at(.932,.68,.025) : t;
     const put = (x: V3, y: V3, z: V3) => { for (const v of [x, y, z]) { P.push(...v); C.push(...(v === t || v === left || v === right ? w : u)); const k = v === c || v === a || (rounded && v === left) ? -0.55 : v === e || v === b || (rounded && v === right) ? 0.55 : 0, f = [N[0] + S[0] * k + (d[0] / l) * 0.15, N[1] + S[1] * k + (d[1] / l) * 0.15, N[2] + S[2] * k + (d[2] / l) * 0.15], g = Math.hypot(...f); K.push(f[0] / g, f[1] / g, f[2] / g); } };
     // Seen from outside, S runs to the viewer's right when the lock points up.
     for (const [x, y, z] of [[a, o, r], [a, r, c], [o, b, e], [o, e, r], [c, r, left], [r, e, right]] as [V3, V3, V3][]) { put(x, y, z); }
     if (rounded && this.fine) { put(left, r, t); put(r, right, t); }
-    if (this.fine) { this.lay(P, C, K, false); this.lay(P.flatMap((_, i) => (i % 9 ? [] : [...P.slice(i, i + 3), ...P.slice(i + 6, i + 9), ...P.slice(i + 3, i + 6)])), C.flatMap((_, i) => (i % 9 ? [] : [...C.slice(i, i + 3), ...C.slice(i + 6, i + 9), ...C.slice(i + 3, i + 6)])), null, false); } else this.sheet([[a, c, t, e, b]], color); return this;
+    if (this.fine || typeof color !== 'string') { this.lay(P, C, K, false); this.lay(P.flatMap((_, i) => (i % 9 ? [] : [...P.slice(i, i + 3), ...P.slice(i + 6, i + 9), ...P.slice(i + 3, i + 6)])), C.flatMap((_, i) => (i % 9 ? [] : [...C.slice(i, i + 3), ...C.slice(i + 6, i + 9), ...C.slice(i + 3, i + 6)])), null, false); } else if (this.thin) this.face([[a, b, e, t, c]], color); else this.sheet([[a, c, t, e, b]], color); return this;
+  }
+  /** Points spread evenly over the bodies drawn so far, each with the way out and the color there: where hair grows (animals-pelt.ts). At most n that pass `keep`. */
+  roots(n: number, seed: number, keep: (r: Root) => boolean, last = false): Root[] {
+    const T = this.fine ? this.pos.a : this.tris, N = this.nor.a, C = this.col.a, spans = this.fine ? (last ? this.solid.slice(-1) : this.solid) : [[0, T.length]], tri: number[] = [], upTo: number[] = [], out: Root[] = []; let area = 0;
+    for (const [a, b] of spans) for (let i = a; i < b; i += 9) {
+      const x = T[i], y = T[i + 1], z = T[i + 2], ux = T[i + 3] - x, uy = T[i + 4] - y, uz = T[i + 5] - z, vx = T[i + 6] - x, vy = T[i + 7] - y, vz = T[i + 8] - z, w = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx); tri.push(i); upTo.push(area += w / 2);
+    }
+    const odd = (i: number, k: number) => { const v = Math.sin((i + 1) * 12.9898 + (k + seed) * 78.233) * 43758.5453; return v - Math.floor(v); }, all: Root[] = [];
+    for (let i = 0, t = 0; i < n * 7; i++) {
+      const at = ((i + odd(i, 1)) / (n * 7)) * area; while (t < upTo.length - 1 && upTo[t] < at) t++;
+      let u = odd(i, 2), v = odd(i, 3); if (u + v > 1) { u = 1 - u; v = 1 - v; } const o = tri[t], w = 1 - u - v, f = (a: ArrayLike<number>, k: number) => a[o + k] * w + a[o + 3 + k] * u + a[o + 6 + k] * v, p: V3 = [f(T, 0), f(T, 1), f(T, 2)];
+      let q: V3; if (this.fine) q = [f(N, 0), f(N, 1), f(N, 2)]; else { const a = [T[o + 3] - T[o], T[o + 4] - T[o + 1], T[o + 5] - T[o + 2]], b = [T[o + 6] - T[o], T[o + 7] - T[o + 1], T[o + 8] - T[o + 2]]; q = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+      const l = Math.hypot(...q) || 1, r: Root = { at: p, out: [q[0] / l, q[1] / l, q[2] / l], hue: this.fine ? [f(C, 0), f(C, 1), f(C, 2)] : [0, 0, 0], odd: odd(i, 4) }; if (keep(r)) all.push(r);
+    }
+    // No two closer than they need be: the thickest patches are thinned until n are left.
+    const gap = 0.62 * Math.sqrt((area * all.length) / (n * 7) / n), order = all.map((_, i) => i).sort((a, b) => odd(a, 5) - odd(b, 5));
+    for (const g of [gap, gap * 0.6, 0]) for (const i of order) { const r = all[i]; if (out.length >= n) return out; if (out.includes(r)) continue; if (out.every(q => Math.hypot(q.at[0] - r.at[0], q.at[1] - r.at[1], q.at[2] - r.at[2]) >= g)) out.push(r); }
+    return out;
   }
   /** A lock up close: the hair parts toward its end into three uneven strands, darker at the root where the next lock lies over it. */
   private tuft(root: V3, d: V3, l: number, S: V3, N: V3, wide: number, color: RGB, tip: RGB): this {
@@ -296,7 +319,7 @@ export class Shape {
       for (const i of [t[0], t[2], t[1]]) { P.push(...pts[i]); C.push(...hue[i]); K.push(...way[i]); }
       for (const i of t) { Q.push(...pts[i]); D.push(...hue[i]); }
     }
-    const first = this.pos.n; this.lay(P, C, K, false); this.lay(Q, D, null, false); this.loose.push([first, this.pos.n]); return this;
+    const first = this.pos.n; this.lay(P, C, K, false); if (!this.thin) this.lay(Q, D, null, false); this.loose.push([first, this.pos.n]); return this;
   }
   box(w: number, h: number, d: number, color: string, p: V3, r?: V3): this { if (this.fine) return this.borrow(k => k.box(w, h, d, color, { p, r })); this.kit.box(w, h, d, color, { p, r }); return this; }
   /** A cupped leaf from base to tip, `inner` colour on the side it faces: ears. `face` need not be exact, it is squared to the leaf. */

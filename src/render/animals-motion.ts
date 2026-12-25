@@ -48,7 +48,7 @@ export interface Plan {
   stride: number; lift: number;              // multipliers on the gait table
   eat: 'graze' | 'browse' | 'gnaw' | 'hold' | 'peck' | 'filter' | 'trunk' | 'rear';   // rear: stands up on its hind legs to pull branches down
   drink: 'reach' | 'splay' | 'trunk' | 'peck';
-  sleep: ('sternal' | 'side' | 'curl' | 'stand' | 'tuck' | 'stork' | 'prone')[];   // one is picked each time it settles. tuck: bill under the wing, stork: the same on one leg
+  sleep: ('sternal' | 'side' | 'curl' | 'stand' | 'tuck' | 'stork' | 'prone' | 'huddle')[];   // one is picked each time it settles. huddle: sitting up with the head on the chest and the hands in the lap, tuck: bill under the wing, stork: the same on one leg
   sit: 'sternal' | 'dog' | 'upright' | 'squat' | 'haunch' | 'perch';      // squat: upright with the knees drawn up, as monkeys sit
   neckW: number[];                           // how a bend is shared along the neck, base first
   neckMax: number;                           // furthest the neck will drop, radians
@@ -84,6 +84,7 @@ export interface Plan {
   grip?: [hand: number, foot: number];       // for those who live on ropes: how far past the last joint a hand and a foot close on what they hold
   erect?: number;                            // how far a four-footed climber stands up against a post, radians
   slung?: number;                            // and when it swings by its hands
+  tuck?: number;                             // where a squatting animal sets its feet: ahead of the hip, in lengths of the leg
   squat?: readonly AnimalAct[];              // what it does sitting down, where others would stand
   /** Where a baby rides, on a grown body as drawn, and how it lies there: against the chest, along the back, or belly to belly. */
   carry?: { at: V3; how: 'chest' | 'back' | 'belly'; mine: V3 };
@@ -102,6 +103,7 @@ export class Pose {
   rear = 0; roll = 0;                        // body pitched up about the hips, laid on its side
   foldF = 0; foldH = 0;                      // legs tucked for lying
   limp = 0; reach = 0;                       // legs trailing with the body; hands at the mouth
+  lap = 0;                                   // hands on the knees, for whoever has wrists
   fx = 0; hx = 0; splay = 0;                 // feet placed forward or apart, in leg lengths
   n0 = 0; n1 = 0; n2 = 0; head = 0; tilt = 0; nyaw = 0; hyaw = 0;
   ears = 0; jaw = 0; tail = 0; coil = 0; wing = 0; fan = 0; trunk = 0; curl = 0;
@@ -113,13 +115,14 @@ export class Pose {
   up = 0;                                    // drawing metres the body is raised so that nothing of it lies in the ground
   still = 0;                                 // damps the small movements of idling
   clear(): this {
-    this.flight = this.perched = this.nest = 0;
+    this.flight = this.perched = this.nest = this.lap = 0;
     this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = this.tilt = 0;
     this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = this.up = this.paw = this.lift = 0; return this;
   }
   /** Move a share k of the way to g. Face, hands and trunk are quicker than the body: they go by q. */
   toward(g: Pose, k: number, q: number): void {
     this.nest += (g.nest - this.nest)*k;
+    this.lap += (g.lap - this.lap)*k;
     this.flight += (g.flight - this.flight)*q;
     this.perched += (g.perched - this.perched)*k;
     this.df += (g.df - this.df) * k; this.dh += (g.dh - this.dh) * k; this.rear += (g.rear - this.rear) * k; this.roll += (g.roll - this.roll) * k; this.foldF += (g.foldF - this.foldF) * k; this.foldH += (g.foldH - this.foldH) * k; this.limp += (g.limp - this.limp) * k;
@@ -463,7 +466,7 @@ function posture(r: Rig, c: Cue): Pose {
     case 'eat':
       if (c.bite !== undefined && !(L.eat === 'hold' && L.hand)) nibble(g, r, c, c.bite, sway);
       else if (L.eat === 'browse') { bend(g, r, L.browse + 0.05 * sway); g.head = L.browse * 0.7 + 0.08 * Math.sin(t * 5); g.jaw = 0.12 + 0.1 * Math.sin(t * 5); g.nyaw = 0.25 * sway; }
-      else if (L.eat === 'hold' && L.hand) { sit(g, r, c); const up = 0.5 + 0.5 * Math.sin(t * 1.5 + s * 9); g.reach = 0.45 + 0.55 * up; g.head = -0.22 - 0.1 * up; g.jaw = 0.1 * Math.abs(Math.sin(t * 6)); }
+      else if (L.eat === 'hold' && L.hand) { sit(g, r, c); const up = 0.5 + 0.5 * Math.sin(t * 1.5 + s * 9); g.reach = 0.45 + 0.55 * up; g.head = (r.neck.length || L.sit !== 'squat' ? -0.22 : -0.22 - 0.5 * L.rear) - 0.1 * up; g.jaw = 0.1 * Math.abs(Math.sin(t * 6)); }
       else if (L.eat === 'trunk') { const up = smooth(0.5 + 0.5 * Math.sin(t * 1.1 + s * 9)); g.trunk = mix(0.1, -1, up); g.curl = mix(0.25, -1.9, up); g.head = 0.05 * up; }
       else if (L.eat === 'peck') { const k = pulse(t, 1.1, 0.8, s); mouthDown(g, r, c, 0.55 + 0.45 * smooth(k)); }
       else if (L.eat === 'filter') { mouthDown(g, r, c, 1); g.nyaw = 0.4 * Math.sin(t * 1.3 + s * 9); g.fx = 0.05; }
@@ -501,6 +504,7 @@ function posture(r: Rig, c: Cue): Pose {
           g.hyaw = Math.atan2(Math.cos(n)*Math.sin(a), Math.cos(a));
         }
       }
+      else if (style === 'huddle') { sit(g, r, c); g.lap = 1; g.still = 0.9; g.head -= 0.72; if (r.neck.length) g.n0 -= 0.22; if (r.tail.length > 2) { g.tail = -0.4; g.coil = c.seed > 0.5 ? 1.2 : -1.2; } g.hyaw = 0.22 * (c.seed > 0.5 ? 1 : -1); }
       else if (style === 'tuck' || style === 'stork') {
         if (style === 'tuck') { g.df = g.dh = 1; g.foldH = 1; } else g.lame = 1;
         const q = c.seed > 0.5 ? 1 : -1; if (r.neck.length > 1) { g.n0 = 0.75; g.n1 = 1.55; g.head = 0.75; g.nyaw = 0.3 * q; } else { g.n0 = 0.25; g.hyaw = 2.75 * q; g.head = -0.5; }     // a short neck turns the head right round and lays the bill along the back
@@ -611,13 +615,15 @@ function soak(g: Pose, r: Rig, c: Cue): void {
   if (upright) { g.reach = 0; g.fx = 0.5; g.head += 0.12 + 0.07 * nod; } else { bend(g, r, 0.12 + 0.03 * nod); g.head = 0.06; }
   g.nyaw = 0.22 * wave(c.t * 0.2, c.seed); g.hyaw = 0.2 * wave(c.t * 0.16, c.seed + 0.4); g.jaw = 0;
 }
+/** Hands that turn on the arm, as those of a monkey do. */
+const wrists = (r: Rig): boolean => !!r.plan.hand && r.legs.some(l => l.front && l.foot >= 0);
 function sit(g: Pose, r: Rig, c: Cue): void {
   switch (r.plan.sit) {
     case 'dog': if (c.peek) { g.df = g.dh = 0.86; g.foldF = g.foldH = 0.12; bend(g, r, 0.1); g.tail = 0.05; g.still = 0.3; break; }      // flat on its belly with its feet under it
       if (c.act === 'sit' && c.style > 0.42) { g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, 0.1); g.head = 0.02; g.tail = 0.1; break; }       // stretched out like a sphinx, head up
       g.df = -0.03; g.dh = 1.08; g.sat = 1; bend(g, r, 0.12); g.head = -0.38; g.tail = 0.2; break;     // the head stays level while the back slopes
     case 'upright': g.dh = 1; g.rear = r.plan.rear; g.foldH = 0; g.hx = 1; g.reach = 0.3; bend(g, r, -r.plan.rear * 0.45); g.head = -r.plan.rear * 0.5; break;
-    case 'squat': g.dh = 1; g.rear = r.plan.rear; g.foldH = 1; g.fx = 0.12; bend(g, r, -r.plan.rear * 0.4); g.head = -r.plan.rear * 0.52; break;
+    case 'squat': g.dh = 1; g.rear = r.plan.rear; g.foldH = 1; g.fx = 0.12; bend(g, r, -r.plan.rear * 0.4); g.head = -r.plan.rear * (r.neck.length ? 0.52 : 0.92); if (wrists(r)) { g.lap = 1; g.fx = 0; } break;
     case 'haunch': g.dh = 0.3; g.rear = 0.12; g.reach = 0.2; g.head = -0.05; break;
     case 'perch': g.df = g.dh = 1; g.foldH = 1; break;
     default: g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, 0.06 * wave(c.t * 0.5, c.seed)); break;
@@ -704,7 +710,7 @@ export function animate(r: Rig, c: Cue): Joints {
     J.rz[e] = p.ears * 1.05 + f * 0.35; J.ry[e] = sd * (f * 0.5 - 0.12 * small * wave(t * 0.6, s + sd)); J.rx[e] = -sd * p.ears * 0.25;
   }
 
-  if (p.rear > 0.01) { const k = Math.min(1, p.rear * 2.5) * fall; if (N) { J.rz[r.neck[0]] -= k * 0.4; J.rz[r.head] -= k * 0.5; } }     // sat upright, it still looks straight ahead
+  if (p.rear > 0.01) { const k = Math.min(1, p.rear * 2.5) * fall; if (N) { J.rz[r.neck[0]] -= k * 0.4; J.rz[r.head] -= k * 0.5; } else if (L.sit === 'squat') J.rz[r.head] -= k * 0.9; }     // sat upright, it still looks straight ahead
 
   /* tail */
   const T = r.tail.length;
@@ -749,8 +755,9 @@ export function animate(r: Rig, c: Cue): Joints {
   compose(J, 0);
   /* legs: put each foot where it belongs, then bend the leg to meet it */
   const S = strideOf(r, c.run, c.speed, c.reach) * duty * c.mv, up = mix(A.lift, B.lift, c.run) * L.lift * h * c.mv * (c.act === 'pace' ? 0.7 : 1);
-  for (let i = 0; i < r.legs.length; i++) {
-    const l = r.legs[i], q = (l.front ? 0 : 2) + (l.side > 0 ? 0 : 1), off = mix(A.at[q], B.at[q], c.run);
+  const knees = p.lap > 0.001;      // hands come to rest on the knees, so those have to be found first
+  for (let n = 0; n < r.legs.length; n++) {
+    const i = knees ? r.legs.length - 1 - n : n, l = r.legs[i], q = (l.front ? 0 : 2) + (l.side > 0 ? 0 : 1), off = mix(A.at[q], B.at[q], c.run);
     let ph = c.phase - off; ph -= Math.floor(ph);
     let fx: number, fy = 0;
     if (ph < duty) fx = S * (0.5 - ph / duty);
@@ -835,7 +842,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   if (!front && p.hx > 0) x = mix(x, hipX + (a + b) * 0.86, p.hx);
   if (air) y += air * h * 0.22;
   if (fold > 0 && !front && l.bend < 0 && l.toe > 0) {   // flat feet stay flat, knees up beside the belly
-    x = mix(x, hipX + (tall(l, h) ? -0.08 : mix(0.3, 0.74, clamp((a + b) / (r.back - r.belly) - 1.2, 0, 1))) * (a + b), fold); z = mix(z, l.ankle[2] + l.side * r.halfW * 0.22, fold);
+    x = mix(x, hipX + (L.tuck ?? (tall(l, h) ? -0.08 : mix(0.3, 0.74, clamp((a + b) / (r.back - r.belly) - 1.2, 0, 1)))) * (a + b), fold); z = mix(z, l.ankle[2] + l.side * r.halfW * 0.22, fold);
   } else if (fold > 0) {   // thigh one way, shank back the other, both along the ground
     const e = Math.max(a * 0.16, l.end * 0.9), d = clamp(hipY - e, -a, a), k = Math.sqrt(a * a - d * d) * 0.96, dir = l.bend > 0 ? -1 : 1, fy2 = l.ankle[1] * 0.5 + Math.max(b * 0.09, 0.8 * (l.bend > 0 ? l.heel : l.toe));
     x = mix(x, hipX + dir * k - dir * b * 0.97, fold); y = mix(y, fy2, fold); z = mix(z, l.ankle[2] + l.side * r.halfW * 0.18, fold);
@@ -869,6 +876,10 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   }
   if (front && p.paw > 0) { const beat = 0.08 * Math.sin(c.t * 6 + l.side); dx = mix(dx, (a + b) * (0.34 + beat), p.paw); dy = mix(dy, -(a + b) * (0.5 - beat), p.paw); }
   if (front && p.lift > 0 && l.side > 0 === c.seed > 0.5) { dx = mix(dx, (a + b) * (0.62 + 0.05 * Math.sin(c.t * 5.2)), p.lift); dy = mix(dy, -(a + b) * 0.16, p.lift); dz = mix(dz, -l.side * l.hip[2] * 0.5, p.lift); }
+  if (front && p.lap > 0) {
+    const n = r.legs.find(q => !q.front && q.side === l.side)!, u = n.upAng + J.rz[n.upper], w = J.rx[n.upper], vy = n.upLen * Math.sin(u), vz = n.knee[2] - n.hip[2], over = 1.15 * n.end;
+    dx = mix(dx, n.hip[0] + n.upLen * Math.cos(u) + over * Math.cos(J.rz[0] + 0.5) - l.hip[0], p.lap); dy = mix(dy, n.hip[1] + vy * Math.cos(w) - vz * Math.sin(w) + over * Math.sin(1.1 - J.rz[0]) - l.hip[1], p.lap); dz = mix(dz, n.hip[2] + vy * Math.sin(w) + vz * Math.cos(w) - l.side * 0.02 * h - l.hip[2], p.lap);
+  }
   if (front && p.reach > 0 && L.hand) {
     const drum = c.act === 'roar' && L.chest;
     const H = drum || L.hand;
@@ -909,6 +920,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   if (l.foot >= 0) { // keep the sole level, heel leading up as it leaves the ground
     const roll = -(J.rz[l.upper] + J.rz[l.lower] + J.rz[0]);
     J.rz[l.foot] = -.8*p.flight*p.limp + roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
+    if (front && L.hand) J.rz[l.foot] = mix(mix(J.rz[l.foot], -1.75, p.lap * (1 - p.limp)), -0.45, p.reach);      // the hand goes on from the arm, bent over a knee or closed round a fruit
   }
 }
 /** A long metatarsus amplifies even a small change of roll into a lot of
