@@ -262,7 +262,8 @@ export function calmAdvice(s: Sim, a: Animal): string {
   const ex = s.d.byId.exhibit(a.exhibit), sides = pressedSides(s, a).filter(x => x.share > 0.12);
   let refuge = 0;
   for (const t of ex?.tiles ?? []) refuge = Math.max(refuge, s.d.cover[t]);
-  if (refuge < 0.4) return `${who} ${are} shy. Give ${herd ? 'them' : 'it'} some thick plants or a shelter to hide in.`;
+  const bare = SPECIES[a.species].foliage < 0.15;      // at home among stones, and soon has more trees than it likes
+  if (refuge < 0.4) return `${who} ${are} shy. Give ${herd ? 'them' : 'it'} ${bare ? '' : 'some thick plants or '}a shelter to hide in.`;
   if (sides.length >= 3) return `${who} ${are} shy, and guests look in from every side. Put a solid fence or a hedge along one or two of them.`;
-  return `${who} ${are} shy. A bamboo fence, a hedge or some trees between ${herd ? 'them' : 'it'} and the path would help.`;
+  return `${who} ${are} shy. A bamboo fence${bare ? ' or a hedge' : ', a hedge or some trees'} between ${herd ? 'them' : 'it'} and the path would help.`;
 }

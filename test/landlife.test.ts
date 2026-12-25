@@ -10,6 +10,7 @@ import { animate, newPose, settle, type Cue } from '../src/render/animals-motion
 import { habitWord, springUnder } from '../src/sim/animal-habits.ts';
 import { leavesFor } from '../src/sim/animal-browse.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
+import { calmAdvice } from '../src/sim/exposure.ts';
 import { loadSim } from '../src/sim/sim.ts';
 import { writeState } from '../src/sim/save.ts';
 import { likedToys, suitability } from '../src/sim/suitability.ts';
@@ -44,6 +45,11 @@ test('a troop soaks in the cold, each in a place of its own, and hardly bothers 
     }); return { wet: wet / all, most };
   };
   const winter = share(0), summer = share(6); assert.ok(winter.wet > 0.35 && winter.most >= 4, `${winter.wet.toFixed(2)} of the time, ${winter.most} at once`); assert.ok(summer.wet < winter.wet * 0.5, `${summer.wet.toFixed(2)} in summer`);
+});
+test("nobody tells the player to plant trees for a Pallas's cat, which wants stones", () => {
+  const s = field(), { x, y } = s.state.entrance; yard(s, x + 2, y - 14, 10, 9, 'moat', 'scree'); const a = spawnAnimal(s, 'pallas_cat', 'm', x + 6, y - 11), b = spawnAnimal(s, 'okapi', 'm', x + 7, y - 11); a.composure = b.composure = 30;
+  assert.match(calmAdvice(s, a), /shelter to hide in/); assert.doesNotMatch(calmAdvice(s, a), /plants|trees/); assert.match(calmAdvice(s, b), /thick plants/);
+  build(s, 'rock_den', x + 4, y - 9); assert.match(calmAdvice(s, a), /A bamboo fence or a hedge between/);
 });
 test('macaques without a hot spring ask for one first', () => {
   const s = field(), { x, y } = s.state.entrance, ex = yard(s, x + 2, y - 14, 10, 9, 'moat', 'woodland'), says = () => suitability(s, s.state.animals[0]).parts.find(p => p.key === 'enrichment')!.advice;
