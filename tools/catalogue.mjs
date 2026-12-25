@@ -20,7 +20,11 @@ const bundle = await build({
       atlas.width = n * px;
       atlas.height = Math.ceil(ids.length / n) * px;
       const g = atlas.getContext('2d');
-      g.imageSmoothingQuality = 'high';
+      // These are already antialiased at 1.5×. Bilinear filtering keeps
+      // the alpha edge tight. Cubic filtering produces a halo of almost
+      // transparent pixels that grows the embedded WebP substantially.
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = 'low';
       for (let i=0; i<ids.length; i++) {
         const image = new Image();
         image.src = studio.take(kind, ids[i], px * 1.5);
