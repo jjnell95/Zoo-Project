@@ -68,6 +68,8 @@ export class Backdrop {
   private drifted = 0;
   private marks = 0;
   private readonly lamps: THREE.Light[] = [];
+  /** How often the scenery has been drawn afresh, for tuning. */
+  redraws = 0;
 
   constructor(
     private scene: THREE.Scene,
@@ -124,6 +126,7 @@ export class Backdrop {
         this.view.copy(c.matrixWorld);
         this.lens.copy(c.projectionMatrix);
         this.age = this.drifted = 0;
+        this.redraws++;
         this.stamp = stamp;
         this.marks = marks;
       }

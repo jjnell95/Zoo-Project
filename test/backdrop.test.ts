@@ -99,6 +99,7 @@ test('one view shares stationary surfaces, keeping live depth, herd, lights and 
   assert.deepEqual(draw('summer', 900), [7, 37]);
   buffer.drop();
   assert.deepEqual(draw('summer', 900), [8, 38]);
+  assert.equal(buffer.redraws, 8);
   buffer.dispose();
   assert.equal(scene.children.length, 6);
 });

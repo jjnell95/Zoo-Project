@@ -25,6 +25,8 @@ const DRIFT = 1.2, STALE = { busy: 2, calm: 4 } as const, NEAR = 16, AFAR = 36; 
 const BEAT = 0.9 / 60;
 /** Keeps the shadow map over what is on screen. Its centre moves in whole texels and its size in steps, so edges never crawl, and it is only drawn again when what it holds has had time to move. */
 export class Sun {
+  /** How often the map has been asked for afresh, for tuning. */
+  maps = 0;
   readonly light: THREE.DirectionalLight; private readonly right = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private step = -99; private age = 99; private old = 99; private slack = 1; private on = true; private at = { x: 1e9, y: 0 };
   constructor(private scene: THREE.Object3D, private size = 2048) { this.light = keyLight(scene, size, 2.2); this.light.shadow.autoUpdate = false; this.right.set(-KEY.z, 0, KEY.x).normalize(); this.up.crossVectors(KEY, this.right).normalize(); }
   fit(r: Rig, busy = true, dt = 1): void {
@@ -36,7 +38,7 @@ export class Sun {
       this.at.x = r.x; this.at.y = r.y; const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * KEY.x + r.datum * KEY.y + r.y * KEY.z;
       l.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(KEY, d); l.position.copy(l.target.position).addScaledVector(KEY, 130); l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true;
     }
-    if (l.shadow.needsUpdate) { this.age = this.old = 0; l.shadow.map ??= this.plate(); }
+    if (l.shadow.needsUpdate) { this.age = this.old = 0; this.maps++; l.shadow.map ??= this.plate(); }
   }
   /** three.js would hang a full picture behind the depth. The thinnest there is will do. */
   private plate(): THREE.WebGLRenderTarget {

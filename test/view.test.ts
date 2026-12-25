@@ -194,7 +194,7 @@ test('a lamp that throws no shadows still has a map for the shaders to hold, unt
 test('the shadow map is drawn as often on a fast screen as on one of sixty frames a second, and no more often on a slow one than before', () => {
   const count = (span: number, busy: boolean, fps: number, slack = 1) => {
     const rig = new Rig(80, 80, 1), sun = new Sun(new THREE.Scene()); rig.resize(1280, 720); rig.place(40, 40, span); sun.set(true, 2048, false, slack); let n = 0;
-    for (let i = 0; i < fps * 3; i++) { sun.fit(rig, busy, 1 / fps); if (i >= fps && sun.light.shadow.needsUpdate) n++; sun.light.shadow.needsUpdate = false; }
+    for (let i = 0; i < fps * 3; i++) { const was = sun.maps; sun.fit(rig, busy, 1 / fps); assert.equal(sun.light.shadow.needsUpdate, sun.maps > was, 'the lamp keeps count'); if (i >= fps && sun.light.shadow.needsUpdate) n++; sun.light.shadow.needsUpdate = false; }
     sun.dispose(); return n / 2;
   };
   // Close by with animals walking, a little further off, far away, and with the park paused.
