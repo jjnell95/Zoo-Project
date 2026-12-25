@@ -1,7 +1,7 @@
 // Cats, the wolf, bears and the red panda. Drawn in metres.
 import type { SpeciesId } from '../core/types.ts';
 import type { Plan, RigSpec } from './animals-motion.ts';
-import { bands, blot, scatter, shade, stripe, type Paint, type RigBuilder, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, scatter, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 import { pawLeg } from './animals-limbs.ts';
 
 /* ------------------------------------------------------------------ cats: one plan, five builds */
@@ -68,8 +68,14 @@ export function cat(b: RigBuilder, o: Cat): void {
     if (o.tufts) s.tube([[hx - 0.196 * S, hy + 0.54 * S, 0.28 * S], [hx - 0.21 * S, hy + 0.67 * S, 0.31 * S], [hx - 0.27 * S, hy + 0.92 * S, 0.36 * S]], [0.048 * S, 0.039 * S, 0.001 * S], INK, 5);
   }, { chiral: true });
   const mid = (o.tail.length - 1) >> 1;
-  b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail.slice(0, mid + 1), o.tailPaint, { seg: 5, caps: 'none' }));
-  b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail.slice(mid), o.tail2Paint, { seg: 5 }));
+  // The two halves share one cross-section at the bend. In a tight
+  // curl even a slight difference in their tangents used to open a gap.
+  const tailBands: Paint = (a, i) => {
+    const dye = i < mid ? o.tailPaint : o.tail2Paint;
+    return typeof dye === 'string' ? dye : dye(a, i < mid ? i : i - mid);
+  };
+  b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail, tailBands, { span: [0, mid], seg: 5, bends: 2, caps: 'none' }));
+  b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail, tailBands, { span: [mid, o.tail.length - 1], seg: 5, bends: 2, caps: 'end' }));
   pawLeg(b, 'front', { x: e - 0.17 * L, y: H * 0.72, k: H * 0.47, z: W * 0.66, top: D * 0.36, wide: W * 0.44, arm: o.leg * 1.2, bone: o.leg, paw: o.paw, up: o.main, low: o.pawColor ?? o.main, mark: o.arm, toes: o.pawColor ?? o.main, toe: 1.37 });
   pawLeg(b, 'hind', { x: a + 0.2 * L, y: hr * 0.72, k: H * 0.27, z: W * 0.66, top: D * 0.44, wide: W * 0.46, arm: o.leg * 1.2, bone: o.leg * 0.84, paw: o.paw * 0.95, up: o.main, low: o.pawColor ?? o.main, mark: o.thigh, toes: o.pawColor ?? o.main, toe: 1.37 });
   b.muzzle = [hx + (0.28 + 0.22 * (o.nose ?? 1)) * S, hy - 0.24 * S];
@@ -330,8 +336,11 @@ const red_panda: RigSpec = {
       button(s, 0.388, 0.312, 0.018).gaze(0.33, 0.343, 0.009);
     });
     b.pair('ear', 'head', [0.24, 0.4, 0.058], s => s.leaf([0.24, 0.395, 0.058], [0.228, 0.462, 0.098], 0.08, [0.9, 0, 0.3], CREAMY, '#5C2A1C', { broad: 0.45, foot: 1 }), { chiral: true });
-    b.part('tail', 'torso', [-0.21, 0.27, 0], s => s.limb([[-0.19, 0.275, 0.034], [-0.28, 0.25, 0.05], [-0.33, 0.225, 0.054], [-0.38, 0.195, 0.055]], bands(RUST, '#DDA06A', RUST), { seg: 6, caps: 'none' }));
-    b.part('tail2', 'tail', [-0.38, 0.195, 0], s => s.limb([[-0.375, 0.197, 0.055], [-0.42, 0.175, 0.055], [-0.47, 0.158, 0.054], [-0.52, 0.148, 0.052], [-0.57, 0.145, 0.048], [-0.64, 0.155, 0.014]], bands('#DDA06A', RUST, '#DDA06A', RUST, RUST_D), { seg: 6 }));
+    const tail: Ring[] = [[-.19,.275,.034],[-.28,.25,.05],[-.33,.225,.054],[-.38,.195,.055],
+      [-.42,.175,.055],[-.47,.158,.054],[-.52,.148,.052],[-.57,.145,.048],[-.64,.155,.014]];
+    const rings = bands(RUST, '#DDA06A', RUST, '#DDA06A', RUST, '#DDA06A', RUST, RUST_D);
+    b.part('tail', 'torso', [-.21,.27,0], s => s.limb(tail, rings, { span:[0,3], seg:6, caps:'none' }));
+    b.part('tail2', 'tail', [-.38,.195,0], s => s.limb(tail, rings, { span:[3,8], seg:6, caps:'end' }));
     pawLeg(b, 'front', { x: 0.13, y: 0.22, k: 0.135, z: 0.06, top: 0.06, wide: 0.04, arm: 0.034, bone: 0.028, paw: 0.03, toe: 1.5, up: COAL, low: COAL });
     pawLeg(b, 'hind', { x: -0.14, y: 0.23, k: 0.13, z: 0.062, top: 0.075, wide: 0.045, arm: 0.036, bone: 0.028, paw: 0.029, toe: 1.7, flat: true, up: bands(RUST, COAL), low: COAL });
     b.muzzle = [0.385, 0.27];

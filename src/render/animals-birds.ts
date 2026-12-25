@@ -78,16 +78,28 @@ function webFoot(s: Shape, x: number, z: number, l: number, color: string, nail:
   if (s.fine) for (const d of [-1, 0, 1]) { const w = d * l * 0.46, e = d ? 0.9 : 1.04; s.tube([[x - l * 0.05, l * 0.3, z + w * 0.15], [x + l * 0.5 * e, l * 0.2, z + w * 0.62], [x + l * e, l * 0.1, z + w]], [l * 0.13, l * 0.1, l * 0.065], color, 4).stud([x + l * e, l * 0.1, z + w], [1, -0.35, d * 0.4], l * 0.06, l * 0.2, nail, { sides: 4 }); }
 }
 const penguin: RigSpec = {
+  joinedNeck: true,
   size: 0.16, len: 0.64, young: 0.4, female: 0.95,
   plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, headDown: -0.2, neckMax: 1.4, shy: 0.15, tail: 'still', heave: 0,
     pose: (j, c) => { for (const w of j.rig.wings) { const s = j.rig.parts[w].side; j.rx[w] = -s * (0.12 + 0.3 * c.mv + (c.act === 'swim' ? 0.5 + 0.55 * Math.sin(c.t * 7 + c.seed * 9) : 0) + c.p.wing * 0.8 + 0.04 * Math.sin(c.t * 1.3 + c.seed * 20)); } } },
   build(b) {
     const chick = b.v.young, K = chick ? '#7B706B' : TUX, W = chick ? '#B8ACA2' : SHIRT, HORN = chick ? '#4A4446' : '#26232A', tag = chick ? 'down' : '';
+    // Draw the body and neck from a single outline before splitting them
+    // at the shoulder. The high collar must move with the skull in a call.
+    const T: Ring[] = [[.018,.489,.076,.082,.071], [0.0165, 0.468, 0.085, 0.093, 0.079], [0.016, 0.458, 0.089, 0.097, 0.082], [0.0155, 0.446, 0.093, 0.101, 0.084], [0.015, 0.433, 0.097, 0.105, 0.087], [0.0145, 0.418, 0.102, 0.109, 0.089], [0.014, 0.4, 0.108, 0.114, 0.092], [0.0143, 0.385, 0.112, 0.117, 0.093], [0.016, 0.31, 0.128, 0.13, 0.1], [0.012, 0.19, 0.126, 0.132, 0.102], [-0.008, 0.095, 0.092, 0.106, 0.088], [-0.02, 0.052, 0.045, 0.062, 0.055]];
+    const neck: Ring[] = [[.026,.59,.03,.031],[.025,.571,.049,.049],[.024,.553,.053,.055],
+      [.022,.53,.058,.064],[.021,.508,.068,.072]];
+    const form = [...neck, ...T], shoulder = neck.length + 1;
+    const coat = (s: Shape, head: boolean) => s.limb(form, (a, j) => {
+      // Black throat and nape with a white band that runs to the eye.
+      if (j < 3) return a < 60 || a > 114 ? K : W;
+      const i = j - neck.length;
+      const horseshoe = !chick && i > 5 && i < 10 && a > (s.fine ? 47 : 35) && a < 65;
+      return a > 88 || horseshoe ? K : W;
+    }, { seg: 12, soft: 2, span: head ? [0, shoulder] : [shoulder, form.length-1], caps: head ? 'none' : 'end' });
     b.part('torso', null, [-0.02, 0.3, 0], s => {
-      const T: Ring[] = [[0.02, 0.535, 0.04, 0.044], [0.0165, 0.468, 0.085, 0.093, 0.079], [0.016, 0.458, 0.089, 0.097, 0.082], [0.0155, 0.446, 0.093, 0.101, 0.084], [0.015, 0.433, 0.097, 0.105, 0.087], [0.0145, 0.418, 0.102, 0.109, 0.089], [0.014, 0.4, 0.108, 0.114, 0.092], [0.0143, 0.385, 0.112, 0.117, 0.093], [0.016, 0.31, 0.128, 0.13, 0.1], [0.012, 0.19, 0.126, 0.132, 0.102], [-0.008, 0.095, 0.092, 0.106, 0.088], [-0.02, 0.052, 0.045, 0.062, 0.055]];
-      // The black horseshoe runs down each side to the thigh, painted on. From further off a facet is all there is to carry it.
+      coat(s, false);
       const lo = s.fine ? 47 : 35, hi = 65;
-      s.limb(T, (a, i) => (a > 88 || (!chick && i > 5 && i < 10 && a > lo && a < hi) ? K : W), { seg: 12, soft: 2 });
       if (chick) return;
       // Over the top of the breast it is an arch, which no ring of colour can be. It is cut to lie on the rings the breast is drawn with, a hair clear of them.
       const ring = (i: number, a: number): V3 => { const p = T[i - 1], q = T[i + 1], u = Math.atan2(q[1] - p[1], q[0] - p[0]), [x, y, r, w = r] = T[i], d = Math.cos(a) * (r + 0.0024); return [x - Math.sin(u) * d, y + Math.cos(u) * d, Math.sin(a) * (w + 0.0024)]; };
@@ -101,8 +113,7 @@ const penguin: RigSpec = {
       // Then the few spots no two birds share.
       for (const [z, y, r] of [[0.03, 0.335, 0.008], [-0.036, 0.29, 0.0065], [0.018, 0.235, 0.007], [-0.012, 0.38, 0.0055], [0.05, 0.26, 0.005], [-0.05, 0.2, 0.006]]) s.stamp(blot(z, y, r, 5, 0.3), K, { from: 'front', eps: 0.0025 });
     }, { tag });
-    // Black throat under the chin and a black nape. Between them the white of the breast comes up the side of the neck to meet the band over the eye.
-    b.part('neck', 'torso', [0.02, 0.51, 0], s => s.limb([[0.016, 0.47, 0.072, 0.08], [0.022, 0.53, 0.058, 0.064], [0.026, 0.578, 0.05, 0.053]], (a, i) => (a < (i ? 66 : 92) || (i && a > 120) ? K : W), { seg: 10, caps: 'none', soft: 3 }), { tag });
+    b.part('neck', 'torso', [.02,.51,0], s => coat(s, true), { tag });
     b.part('head', 'neck', [0.025, 0.56, 0], s => {
       s.limb([[-0.034, 0.588, 0.03, 0.032], [-0.006, 0.597, 0.05, 0.05], [0.03, 0.598, 0.054, 0.051], [0.062, 0.59, 0.042, 0.04], [0.084, 0.58, 0.026, 0.024]], K, { seg: 10 });
       // The bill is deep and blunt, hooked at the tip, with a pale bar across it.
@@ -124,19 +135,26 @@ const penguin: RigSpec = {
 /* ---- emperor penguin: twice the height, a gray-blue back, and gold at the ear ---- */
 const DUSK = '#4E5966', DUSK_D = '#23242C', GOLD = '#F2B63C', GOLD_L = '#F9E3A0';
 const emperor_penguin: RigSpec = {
+  joinedNeck: true,
   size: 0.28, len: 1.14, young: 0.36, female: 0.96,
   plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, headDown: -0.2, neckMax: 1.6, shy: 0.1, tail: 'still', heave: 0,
     pose: (j, c) => { for (const w of j.rig.wings) { const s = j.rig.parts[w].side; j.rx[w] = -s * (0.05 + 0.18 * c.mv + (c.act === 'swim' ? 0.5 + 0.55 * Math.sin(c.t * 5 + c.seed * 9) : 0) + c.p.wing * 0.7 + 0.03 * Math.sin(c.t * 1.1 + c.seed * 20)); } } },
   build(b) {
     const chick = b.v.young, K = chick ? '#A9AEB2' : DUSK, E = chick ? '#989DA2' : DUSK_D, W = chick ? '#C7CACB' : SHIRT, tag = chick ? 'down' : '';
-    b.part('torso', null, [-0.03, 0.56, 0], s => {
-      s.limb([[0.045, 1.0, 0.085, 0.095], [0.035, 0.9, 0.13, 0.145, 0.12], [0.03, 0.8, 0.165, 0.18, 0.145], [0.035, 0.6, 0.212, 0.215, 0.165], [0.03, 0.36, 0.215, 0.222, 0.175], [-0.01, 0.17, 0.155, 0.18, 0.15], [-0.03, 0.09, 0.08, 0.11, 0.1]], (a, i) => (a > 92 ? K : !chick && a > 78 && i < 5 ? E : !chick && i === 0 ? GOLD_L : W), { seg: 10, soft: 4 });
-    }, { tag });
-    b.part('neck', 'torso', [0.04, 0.95, 0], s => s.limb([[0.04, 0.92, 0.108, 0.115], [0.045, 1.05, 0.078, 0.082]], (a) => (a < 92 ? E : chick ? W : GOLD_L), { seg: 8, caps: 'none', soft: 4 }), { tag });
+    const form: Ring[] = [[.045,1.085,.05,.054],[.045,1.065,.065,.071],[.045,1.049,.079,.08],
+      [.044,1.018,.086,.089],[.043,.983,.097,.104],[.04,.948,.11,.122], [0.035, 0.9, 0.13, 0.145, 0.12], [0.03, 0.8, 0.165, 0.18, 0.145], [0.035, 0.6, 0.212, 0.215, 0.165], [0.03, 0.36, 0.215, 0.222, 0.175], [-0.01, 0.17, 0.155, 0.18, 0.15], [-0.03, 0.09, 0.08, 0.11, 0.1]];
+    const shoulder = 6;
+    const coat = (s: Shape, head: boolean) => s.limb(form, (a, i) => {
+      if (a > 92) return i < 4 ? E : K;
+      if (!chick && a > 78 && i < 10) return E;
+      return !chick && i < shoulder ? GOLD_L : W;
+    }, { seg: 10, soft: 4, span: head ? [0, shoulder] : [shoulder, form.length-1], caps: head ? 'none' : 'end' });
+    b.part('torso', null, [-.03,.56,0], s => coat(s, false), { tag });
+    b.part('neck', 'torso', [.04,.95,0], s => coat(s, true), { tag });
     b.part('head', 'neck', [0.045, 1.05, 0], s => {
       s.limb([[-0.035, 1.085, 0.055, 0.058], [0.035, 1.095, 0.085, 0.082], [0.105, 1.085, 0.06, 0.056], [0.14, 1.075, 0.034, 0.03], [0.205, 1.045, 0.017, 0.016], [0.232, 1.026, 0.006, 0.006]], (a, i) => (chick ? (i > 2 ? '#2F3036' : i > 0 && a > 40 ? '#F4F2EC' : E) : i > 2 && a > 100 ? '#E8806A' : E), { seg: 8, soft: 4 });
       if (!chick) for (const z of [1, -1]) s.stamp([[0.045, 1.115], [0.075, 1.085], [0.06, 1.035], [0.02, 1.01], [-0.03, 1.015], [-0.035, 1.06], [0, 1.1]], GOLD, { eps: 0.004, side: z as 1 | -1 });
-      s.gaze(0.098, 1.1, 0.012, chick ? INK : '#7A5A3A');
+      s.gaze(.098, 1.1, .012, '#100D12', { iris: chick ? '#483831' : '#735037', lid: '#15151D', fold: chick ? '#B2AFAD' : '#414046', tilt: -.16 });
     }, { tag });
     b.pair('wing', 'torso', [0.02, 0.84, 0.17], s => flipper(s, [0.02, 0.845, 0.172], 0.43, 0.115, 0.07, K, chick ? K : W), { chiral: true, tag });
     b.part('tail', 'torso', [-0.1, 0.16, 0], s => s.limb([[-0.09, 0.18, 0.05, 0.05], [-0.2, 0.05, 0.016, 0.035]], K, { seg: 5 }), { tag });

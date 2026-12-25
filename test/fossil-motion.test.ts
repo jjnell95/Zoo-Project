@@ -55,8 +55,11 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
   const a = new THREE.Vector3(),
     b = new THREE.Vector3();
   let joins = 0;
-  for (const id of [...COAST_SEAS, 'whale_shark'] as const) {
-    if (!rigOf(id, true, false).spec.continuous) continue;
+  for (const id of [...COAST_SEAS, 'whale_shark', 'dolphin', 'pacific_dolphin'] as const) {
+    const continuous = rigOf(id, true, false).spec.continuous;
+    const dolphin = id === 'dolphin' || id === 'pacific_dolphin';
+    if (dolphin) assert.ok(continuous, id + ' needs a shared skin');
+    if (!continuous) continue;
     for (const young of [true, false]) {
       const r = rigOf(id, true, young);
       const seams = [...r.tail, ...r.neck, r.head].filter(child => child >= 0).flatMap((child) => {
@@ -70,6 +73,7 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
         assert.ok(shared.length >= 12, id + ' ' + r.parts[child].name + ' ' + shared.length);
         return [{ parent, child, index: shared.map((key) => [left.get(key)!, right.get(key)!]) }];
       });
+      if (dolphin) assert.equal(seams.length, 4, 'skull, peduncle and flukes must stay connected');
       joins += seams.length;
       for (let i = 0; i <= 8; i++) {
         const c: Cue = {
@@ -104,7 +108,7 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
         const sections = r.parts.map((_, n) => posed(r, n));
         for (const { parent, child, index } of seams)
           for (const pair of index)
-            for (const attr of ['position', 'normal']) {
+            for (const attr of dolphin ? ['position', 'normal', 'color'] : ['position', 'normal']) {
               a.fromBufferAttribute(sections[parent].attributes[attr], pair[0]);
               b.fromBufferAttribute(sections[child].attributes[attr], pair[1]);
               assert.ok(a.distanceTo(b) < 0.00002, id + ' ' + r.parts[child].name + ' ' + attr + ' ' + a.distanceTo(b));
@@ -174,7 +178,7 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
   shade.dispose();
 });
 
-test('a living mammal bends only its neck and the root of its tail', () => {
+test('a zebra bends only its neck and the root of its tail', () => {
   const r = rigOf('zebra', true, false),
     part = (name: string) => r.byName.get(name)!;
   const links = (name: string) => r.bindings![part(name)].links.map((l) => (l.undo ? '-' : '+') + r.parts[l.index].name);

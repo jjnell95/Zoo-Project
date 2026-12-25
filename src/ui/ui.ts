@@ -95,7 +95,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     go(x, y) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref); root.classList.toggle('following', !!ref); }, following: () => following,
-    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; if (!t || !books.current() || from) resume = t && from !== 'clear' ? from : null; if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
+    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; resume = t && from !== 'clear' ? from : null; if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
     dock: (c, item, liked) => { if (c) { resume = null; books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
     list: (id, f) => { hud.closePop(); if (id) { resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,

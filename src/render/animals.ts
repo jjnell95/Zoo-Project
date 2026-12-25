@@ -61,8 +61,9 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   const k = (male ? 1 : 0) + (young ? 2 : 0);
   const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len;
   const fossil = rig.plan.inertia !== undefined || !!rig.plan.swimmer && SPECIES[s]?.group === 'prehistoric';
-  // Living four-footed mammals bend at the neck and the root of the tail only, so just those parts pay for it.
-  const supple = !fossil && !rig.spec.continuous && rig.legs.length === 4 && !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s];
+  // Only flexible parts pay for skinning. Penguins share the short neck and tail-root blend.
+  const supple = rig.spec.joinedNeck || (!fossil && !rig.spec.continuous && rig.legs.length === 4 &&
+    !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s]);
   if (fossil || rig.spec.continuous || supple) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus',supple);
   rig.supple = supple;
   rig.geo.forEach((g, i) => {
@@ -480,12 +481,22 @@ export class AnimalRenderer {
     const r = rigOf(a.species, a.sex === 'm', grown < .6);
     const s = drawnLength(a.species)/r.spec.len * build(r.spec, grown, a.sex === 'm');
     const b = r.box, half = (b.max.x + b.min.x) * s * .33;
-    const pose = a.act === 'sleep' ? r.plan.sleep[Math.floor(hash2(a.id,a.actUntil,7)*r.plan.sleep.length)] : null;
+    const seen = this.actors.get(a.id), actor = seen?.a.species === a.species ? seen : undefined;
+    // A sleep can be extended without the sleeper actually changing sides.
+    // Use its chosen pose as long as that act is still being drawn.
+    const sleeping = a.act === 'sleep' || a.sedated > sim.state.tick;
+    const style = sleeping ? (actor?.cue.act === 'sleep' ? actor.cue.style : hash2(a.id, a.actUntil, 7)) : 0;
+    const pose = sleeping ? r.plan.sleep[Math.floor(style * r.plan.sleep.length)] : null;
     // The cobra's hood can lift well above the straight, resting spine.
     const high = r.plan.serpentine && a.species === 'king_cobra' ? r.spec.len * .32 : b.max.y;
-    const rise = r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : .51);
+    // The shore is higher than the wading animal's feet. Follow the same
+    // eased waterline as the model. A stadium sightline already uses floor.
+    const sink = actor && !this.cast.has(a.id) ? actor.sink : 0;
+    const rise = (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : .51)) - sink;
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
-    const actor = this.actors.get(a.id), heading = actor?.heading ?? a.heading;
+    // A cat may just have turned to lie down. Aim the first portrait at
+    // its resting side, even before the previous frame's turn has eased out.
+    const heading = tucked ? a.heading : actor?.heading ?? a.heading;
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
     return { wingspan, dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,

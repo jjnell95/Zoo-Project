@@ -22,4 +22,5 @@ import p19 from './shark_cove.webp';
 import p20 from './short_visit.webp';
 import p21 from './tar_and_ice.webp';
 import p22 from './the_pit.webp';
-export const PICTURES: Record<string, string> = { 'big_cats': p0, 'deep_time': p1, 'first_yard': p2, 'front-tall': p3, 'front-wide': p4, 'long_winter': p5, 'low_tide': p6, 'map-city': p7, 'map-desert': p8, 'map-island': p9, 'map-jungle': p10, 'map-meadow': p11, 'map-savanna': p12, 'map-snowfield': p13, 'map-valley': p14, 'no_fences': p15, 'pedigree': p16, 'rainforest': p17, 'red_ink': p18, 'shark_cove': p19, 'short_visit': p20, 'tar_and_ice': p21, 'the_pit': p22 };
+export const PICTURES: Record<string, string> = { 'big_cats': p0, 'deep_time': p1, 'first_yard': p2, 'long_winter': p5, 'low_tide': p6, 'map-city': p7, 'map-desert': p8, 'map-island': p9, 'map-jungle': p10, 'map-meadow': p11, 'map-savanna': p12, 'map-snowfield': p13, 'map-valley': p14, 'no_fences': p15, 'pedigree': p16, 'rainforest': p17, 'red_ink': p18, 'shark_cove': p19, 'short_visit': p20, 'tar_and_ice': p21, 'the_pit': p22 };
+export const FRONT_STILLS: Record<string, string> = { 'front-tall': p3, 'front-wide': p4 };

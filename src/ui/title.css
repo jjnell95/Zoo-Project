@@ -292,6 +292,43 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
   .front .home { padding-bottom: 7vh; }
 }
 
+/* In the live portrait the animals are in the centre, directly behind the
+   painted cover's menu. Put the sign above them and the choices below.
+   On short landscape screens the animals flank the centre column. */
+@media (aspect-ratio < 1/1), (max-height: 480px) {
+  .front.live .home {
+    flex-direction: column; justify-content: start; gap: 0;
+    padding: max(.5rem, env(safe-area-inset-top)) 0 max(.6rem, env(safe-area-inset-bottom));
+  }
+  .front.live .title-sign { margin: 0; width: min(84vw, 46vh, 30rem); }
+  .front.live .planks {
+    flex: none; width: min(93vw, 26rem); grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(.375rem, .95vh, .7rem); margin: auto 0 0;
+  }
+  .front.live .planks > * { grid-column: auto; }
+  .front.live .home:not(.has-save) .creative { grid-column: 1 / -1; }
+  .front.live .plank {
+    justify-content: center; min-height: clamp(2.5rem, 6vh, 3.5rem);
+    padding: .25rem .95rem .34rem; gap: .4rem;
+  }
+  .front.live .plank b { font-size: min(4.65vw, 1.13rem); }
+  .front.live .plank small, .front.live .plank > .ic { display: none; }
+  .front.live .plank.main > .ic { display: block; margin: 0; width: 1.1rem; height: 1.1rem; }
+  .front.live .visit-stage { flex: none; position: static; margin: .75rem 0 0; transform: none; }
+}
+/* Keep the lion and zebra to the left of the choices. On small phones
+   reserve the rivets for the primary action so Creative zoo fits too. */
+@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
+  .front.live .home { justify-content: safe center; padding-block: .25rem; padding-inline-start: min(4vw, 2.5rem); }
+  .front.live .title-sign { width: min(36vw, 48vh, calc(100vh - 11rem)); }
+  .front.live .planks { width: min(58vw, clamp(14rem, 32vw, 17.5rem)); margin-top: .5rem; }
+  .front.live .plank { min-height: clamp(40px, 12vh, 2.5rem); padding-inline: .34rem; text-align: center; }
+  .front.live .plank:not(.main)::before, .front.live .plank:not(.main)::after { display: none; }
+  .front.live .plank b { font-size: clamp(.875rem, 2.17vw, 1rem); }
+  .front.live .home.has-save .plank.main > .ic { display: none; }
+  .front.live .visit-stage { margin-top: .55rem; }
+}
+
 /* Tours are kept apart from the player's saves. */
 .modal.tours { width: 83rem; }
 .tour-choices { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .68rem; }

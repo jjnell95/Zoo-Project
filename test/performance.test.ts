@@ -141,3 +141,21 @@ test('game time follows the clock at 5 to 120 frames per second and never races 
   assert.equal(frameTicks(0.43, 1), 2.5);
   assert.equal(frameTicks(-0.01, 1), 0);
 });
+
+test('a pool keeps the near end of a long copy scaled along local Z in both passes', () => {
+  const rig = new Rig(128, 128, 1), cull = new Culler(), scene = new THREE.Scene();
+  rig.resize(1280, 720); rig.place(64, 64, 12);
+  const pool = new Pool(scene, new THREE.BoxGeometry(.1, .1, 1), { material: new THREE.MeshBasicMaterial() });
+  const centre = new THREE.Vector3(rig.x, rig.datum, rig.y), p = centre.clone().addScaledVector(rig.right, 8.2);
+  const m = new THREE.Matrix4().makeScale(1, 1, 8).setPosition(p);
+  const end = new THREE.Vector3(0, 0, -.5 * Math.sign(rig.right.z)).applyMatrix4(m).sub(centre);
+  assert.ok(Math.abs(end.dot(rig.right)) < rig.span / 2 && Math.abs(end.dot(rig.up)) < rig.span / 2 / rig.aspect);
+  pool.add({ pool: null, i: -1 }, m, 1, 1, 1, 0);
+  for (const shadows of [true, false]) {
+    cull.update(rig, 100, shadows);
+    pool.commit(cull);
+    const mesh = scene.children[0] as THREE.InstancedMesh;
+    assert.ok(mesh.visible && mesh.count === 1, 'visible end was clipped');
+  }
+  pool.dispose();
+});

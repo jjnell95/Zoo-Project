@@ -93,6 +93,7 @@ export class Pose {
   fx = 0; hx = 0; splay = 0;                 // feet placed forward or apart, in leg lengths
   n0 = 0; n1 = 0; n2 = 0; head = 0; tilt = 0; nyaw = 0; hyaw = 0;
   ears = 0; jaw = 0; tail = 0; coil = 0; wing = 0; fan = 0; trunk = 0; curl = 0;
+  nest = 0;                                  // tail along the flank, signed by the side the sleeper chose
   flight = 0; perched = 0;                  // wings spread or weight on the branch
   stamp = 0; lame = 0;                       // one forefoot working; one leg drawn up
   paw = 0; lift = 0;                         // both forefeet off the ground and tucked; one of them held up to the mouth
@@ -100,12 +101,13 @@ export class Pose {
   up = 0;                                    // drawing metres the body is raised so that nothing of it lies in the ground
   still = 0;                                 // damps the small movements of idling
   clear(): this {
-    this.flight = this.perched = 0;
+    this.flight = this.perched = this.nest = 0;
     this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = this.tilt = 0;
     this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = this.up = this.paw = this.lift = 0; return this;
   }
   /** Move a share k of the way to g. Face, hands and trunk are quicker than the body: they go by q. */
   toward(g: Pose, k: number, q: number): void {
+    this.nest += (g.nest - this.nest)*k;
     this.flight += (g.flight - this.flight)*q;
     this.perched += (g.perched - this.perched)*k;
     this.df += (g.df - this.df) * k; this.dh += (g.dh - this.dh) * k; this.rear += (g.rear - this.rear) * k; this.roll += (g.roll - this.roll) * k; this.foldF += (g.foldF - this.foldF) * k; this.foldH += (g.foldH - this.foldH) * k; this.limp += (g.limp - this.limp) * k;
@@ -137,6 +139,7 @@ export interface Cue {
 
 /** Joint state for one rig. Shared scratch: written and read once per animal per frame. */
 export class Joints {
+  spine = 0; // yaw of the shoulders relative to the rump for a curled sleeper
   readonly rx: Float32Array; readonly ry: Float32Array; readonly rz: Float32Array;     // roll, yaw (positive to the animal's left), pitch (positive up)
   readonly ox: Float32Array; readonly oy: Float32Array; readonly oz: Float32Array; readonly grow: Float32Array;  // offset, scale passed on to children
   readonly sx: Float32Array; readonly sy: Float32Array; readonly sz: Float32Array;     // scale of this part alone
@@ -148,13 +151,15 @@ export class Joints {
   }
   /** Part index by name, -1 when this animal has none. */
   at(name: string): number { return this.rig.byName.get(name) ?? -1; }
-  reset(): void { const n = this.rig.parts.length; this.all.fill(0, 0, n * 6); this.all.fill(1, n * 6); }
+  reset(): void { this.spine = 0; const n = this.rig.parts.length; this.all.fill(0, 0, n * 6); this.all.fill(1, n * 6); }
 }
 
 export interface RigSpec {
   /** One continuous hull. Every part on the spine shares its rim with
    * its neighbour, including on young animals with relatively large heads. */
   continuous?: boolean;
+  /** The base of the neck and top of the chest share a single edge. */
+  joinedNeck?: boolean;
   size: number;                              // size cue for breathing, fallback length in tiles for missing species
   len: number;                               // metres in this drawing that SPECIES.size measures
   wingspan?: number;                         // tip to tip, in the same units as len
@@ -180,6 +185,7 @@ export class Rig {
   readonly legH: number; readonly hipF: V2; readonly hipH: V2; readonly belly: number; readonly back: number; readonly halfW: number; readonly lieW: number; readonly mid: number;
   readonly box = new THREE.Box3();           // standing, in drawing metres
   readonly down: { neck: number; head: number; df: number }; readonly rest: { neck: number; head: number };
+  readonly foldedTail?: ReturnType<typeof foldTail>;
   private readonly tailLow: Float32Array;    // steepest angle that keeps the tail out of the ground, by height of its root
   readonly swing: number;                   // the longest stride its legs allow, where they work like oars
   readonly squat: number;                   // how much of the way to the ground the body goes when it lies down: a long foot bone keeps it a little off
@@ -212,6 +218,7 @@ export class Rig {
     this.squat = this.legs.reduce((q, l) => (l.sprawl ? q : Math.min(q, (l.hip[1] - l.thick * 0.9) / this.belly, tall(l, this.legH) ? (l.hip[1] - l.ankle[1] * 1.25) / this.belly : 1)), 1);
     this.swing = this.legs.reduce((q, l) => (l.sprawl ? Math.min(q, l.lowLen * 1.5 / GAITS.sprawl.duty) : q), Infinity);
     this.rest = this.solveRest();
+    if (this.tail.length === 2 && this.plan.sleep.includes('curl')) this.foldedTail = foldTail(this);
     const w = this.plan.waterline; this.float = this.plan.swimPitch < -1 ? this.hipH[1] + (2 * w - 1) * this.halfW : this.belly + (this.back - this.belly) * w;
     this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color, v = g.attributes.position; if (c) for (let i = 0; i + 2 < c.count; i += 9) { const ux = v.getX(i + 1) - v.getX(i), uy = v.getY(i + 1) - v.getY(i), uz = v.getZ(i + 1) - v.getZ(i), wx = v.getX(i + 2) - v.getX(i), wy = v.getY(i + 2) - v.getY(i), wz = v.getZ(i + 2) - v.getZ(i), a = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); sum += a * Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n += a; } } this.light = n ? sum / n : 0.5;
   }
@@ -277,6 +284,51 @@ export class Rig {
   }
 }
 
+/** A wolf carries a hanging brush and a cat a much flatter tail. Measure
+ * the two links in their own rest pose once, then lay the bend outside
+ * the haunch and turn the tip forward along the side, just clear of it. */
+function foldTail(r: Rig) {
+  const [base, tip] = r.tail, a = r.parts[base].at, b = r.parts[tip].at;
+  const v = r.geo[tip].attributes.position;
+  if (!v?.count) return;
+  let far = 0, x = 0, y = 0;
+  for (let i = 0; i < v.count; i++) {
+    const d = v.getX(i) ** 2 + v.getY(i) ** 2;
+    if (d > far) { far = d; x = -v.getX(i); y = -v.getY(i); }
+  }
+  const dx = a[0] - b[0], dy = a[1] - b[1], first = Math.hypot(dx, dy), last = Math.sqrt(far);
+  if (Math.min(first, last) < .001) return;
+  const radius = r.geo[tip].boundingBox!.max.z, height = a[1] - (r.belly - .008 * r.spec.len) * r.squat;
+  // A bobtail cannot reach the flank from the rump. Keep its short sweep.
+  if (first + last < Math.hypot(height, r.lieW + radius)) return;
+  // A bent tip can dip well below its end points. Fit its underside,
+  // otherwise the bed correction would lift the whole animal by its tail.
+  const tipPitch = -Math.atan2(y, x), sine = Math.sin(tipPitch), cosine = Math.cos(tipPitch);
+  let deep = radius;
+  for (let i = 0; i < v.count; i++) deep = Math.max(deep, -v.getX(i) * sine - v.getY(i) * cosine);
+  // A hanging brush has a short first link. Leave enough reach sideways
+  // for the bend to clear the hip before trying to put the brush down.
+  const hip = Math.min(.82, (r.lieW + .6 * radius) / first);
+  const slope = Math.min(Math.acos(hip), Math.asin(clamp((height - deep) / first, -.45, .92)));
+  const pitch = slope - Math.atan2(dy, dx), across = first * Math.cos(slope);
+  const yaw = Math.PI - Math.asin(clamp((r.lieW + radius) / across, .83, .995));
+  const bend = Math.PI + Math.asin(clamp((across * Math.sin(yaw) - r.halfW - radius) / last, -.27, .36)) - yaw;
+  // Undo the downward pitch before turning the tip, so its yaw is around
+  // the vertical even when the base was nearly upright in the drawing.
+  // Only bow a long waist, clear of both pairs of legs. Short-backed
+  // animals already reach their brush by tucking the chin.
+  const origin = r.parts[0].at[0];
+  const waist = r.legs.length === 4 && r.legs.every(l => l.bend > 0 && l.foot < 0) && r.neck.length === 1 ?
+    Math.min(r.hipF[0] - origin, origin - r.hipH[0], r.parts[r.neck[0]].at[0] - origin, origin - a[0]) : 0;
+  return {
+    waist: waist > .09 * r.spec.len ? waist * .94 : 0,
+    pitch, yaw,
+    roll: Math.asin(Math.sin(pitch) * Math.sin(bend)),
+    turn: Math.atan2(Math.cos(pitch) * Math.sin(bend), Math.cos(bend)),
+    tip: tipPitch - Math.atan2(Math.sin(pitch) * Math.cos(bend), Math.cos(pitch)),
+  };
+}
+
 /* ---- small signals ---- */
 const TAU = Math.PI * 2;
 const wave = (t: number, s: number) => (Math.sin(t * 0.7 + s * 40) + Math.sin(t * 1.27 + s * 71) * 0.6) / 1.6;
@@ -339,9 +391,13 @@ function posture(r: Rig, c: Cue): Pose {
       else if (style === 'curl') {
         lieDown(g, r, .98);
         const q = c.seed > .5 ? 1 : -1;
-        g.nyaw = 1.22 * q;
-        g.hyaw = 1.17 * q;
-        g.coil = (r.tail.length > 1 ? 1.96 : 1.45) * q;
+        // A short neck already folds the cheek into the shoulder as the
+        // chin drops. Long muzzles turn further back, to rest beside a paw.
+        const tucked = clamp((-g.n0 - 1.32) / .73, 0, 1);
+        g.nyaw = (1.54 - .32 * tucked) * q;
+        g.hyaw = (1.36 - .19 * tucked) * q;
+        if (r.foldedTail) g.nest = q;
+        else g.coil = (r.tail.length > 1 ? 1.96 : 1.45) * q;
         g.ears = .4;
         // Turn around the vertical through the jaw, even when the neck
         // points steeply down. A turn about the tilted neck axis would
@@ -563,6 +619,15 @@ export function animate(r: Rig, c: Cue): Joints {
     // The resting correction is computed for the whole pose. Raising
     // the body must not lower the tip again on a long, folded tail.
     J.rz[r.tail[0]] = Math.min(J.rz[r.tail[0]], r.tailLimit(y - p.up) - pitch);
+    if (r.foldedTail && Math.abs(p.nest) > .0001) {
+      const f = r.foldedTail, a = r.tail[0], b = r.tail[1], w = Math.abs(p.nest);
+      J.rx[a] *= 1 - w;
+      J.ry[a] = J.ry[a] * (1 - w) + f.yaw * p.nest;
+      J.rz[a] = mix(J.rz[a], f.pitch - pitch, w);
+      J.rx[b] = J.rx[b] * (1 - w) + f.roll * p.nest;
+      J.ry[b] = J.ry[b] * (1 - w) + f.turn * p.nest;
+      J.rz[b] = mix(J.rz[b], f.tip, w);
+    }
   }
 
   /* trunk, wings */
@@ -593,6 +658,22 @@ export function animate(r: Rig, c: Cue): Joints {
     } else { const u = (ph - duty) / (1 - duty); fx = S * (smooth(u) - 0.5); fy = up * Math.sin(Math.PI * Math.min(1, u * 1.05)); }
     if (l.sprawl) { sprawl(r, l, J, p, fx, fy, t); continue; }
     step[0] = fx; step[1] = fy; step[2] = air * hopping; solve(r, l, J, p, c, i, ph, duty);
+  }
+  if (r.foldedTail?.waist && Math.abs(p.nest) > .0001) {
+    // Bow about the waist after solving the legs. The rear half turns
+    // with the root. The skin interpolates through the same arc to the
+    // rigid shoulders, taking the neck and both forelegs with them.
+    const angle = J.spine = -.76 * p.nest, sn = Math.sin(angle), co = Math.cos(angle);
+    J.ry[0] -= angle / 2;
+    compose(J, 0);
+    for (let i = 1; i < r.parts.length; i++) {
+      const part = r.parts[i];
+      if (part.parent !== 0 || part.at[0] <= at0[0]) continue;
+      const x = part.at[0] - at0[0] + J.ox[i], z = part.at[2] - at0[2] + J.oz[i];
+      J.ox[i] += x * (co - 1) + z * sn;
+      J.oz[i] += z * (co - 1) - x * sn;
+      J.ry[i] += angle;
+    }
   }
   compose(J, 1);
   if (c.footing) levelFeet(J, c.footing);
@@ -699,6 +780,20 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   if (!front && sat > 0) { const u = bone[0], w = bone[1]; bones(l, -1); bone[0] = u + wrap(bone[0] - u) * sat; bone[1] = w + wrap(bone[1] - w) * sat; }     // on its haunches the joint points the other way
   J.rz[l.upper] = wrap(bone[0] - l.upAng); J.rx[l.upper] = -abd;
   J.rz[l.lower] = wrap(bone[1] - l.lowAng - J.rz[l.upper]);
+  if (Math.abs(p.nest) > .0001 && l.bend > 0 && l.foot < 0 && r.legs.length === 4) {
+    // Fold the two shanks in plan as well as in elevation. The near paw
+    // comes under the cheek, the hocks tuck either side of the rump.
+    const w = Math.abs(p.nest), near = l.side * p.nest > 0;
+    const hip = (front ? (near ? -.68 : .18) : 2.82) * l.side * w;
+    const turn = (front ? (near ? -2.19 : 1.91) : 2.70) * l.side * w - hip;
+    // Cancel the parent's pitch before steering in the horizontal plane.
+    const pitch = J.rz[l.upper], tip = pitch + J.rz[l.lower];
+    J.rx[l.upper] *= 1 - w;
+    J.ry[l.upper] = hip;
+    J.rx[l.lower] = Math.asin(Math.sin(pitch) * Math.sin(turn));
+    J.ry[l.lower] = Math.atan2(Math.cos(pitch) * Math.sin(turn), Math.cos(turn));
+    J.rz[l.lower] = tip - Math.atan2(Math.sin(pitch) * Math.cos(turn), Math.cos(pitch));
+  }
   if (l.foot >= 0) { // keep the sole level, heel leading up as it leaves the ground
     const roll = -(J.rz[l.upper] + J.rz[l.lower] + J.rz[0]);
     J.rz[l.foot] = -.8*p.flight*p.limp + roll * (1 - p.limp) - swing * 0.75 - p.lame * 0.2 * (l.side > 0 === c.seed > 0.5 ? 1 : 0);
@@ -736,11 +831,16 @@ function sprawl(r: Rig, l: Leg, J: Joints, p: Pose, fx: number, fy: number, t: n
 /** Model-space matrices from part `from` on, parents first. 0 does the body alone, which the legs need before they can be solved. */
 function compose(J: Joints, from: number, to = from ? J.rig.parts.length : 1): void {
   const P = J.rig.parts, m = J.m;
+  const collar = J.rig.spec.joinedNeck ? J.rig.neck[0] : -1;
   for (let i = from; i < to; i++) {
     const q = P[i], cx = Math.cos(J.rx[i]), sx = Math.sin(J.rx[i]), cy = Math.cos(J.ry[i]), sy = Math.sin(J.ry[i]), cz = Math.cos(J.rz[i]), sz = Math.sin(J.rz[i]), g = J.grow[i], o = i * 12;
     const a0 = (cy * cz + sy * sx * sz) * g, a1 = (-cy * sz + sy * sx * cz) * g, a2 = sy * cx * g, b0 = cx * sz * g, b1 = cx * cz * g, b2 = -sx * g, c0 = (-sy * cz + cy * sx * sz) * g, c1 = (sy * sz + cy * sx * cz) * g, c2 = cy * cx * g;
     if (q.parent < 0) { m[o] = a0; m[o + 1] = a1; m[o + 2] = a2; m[o + 3] = q.at[0] + J.ox[i]; m[o + 4] = b0; m[o + 5] = b1; m[o + 6] = b2; m[o + 7] = q.at[1] + J.oy[i]; m[o + 8] = c0; m[o + 9] = c1; m[o + 10] = c2; m[o + 11] = q.at[2] + J.oz[i]; continue; }
     const w = q.parent * 12, e = P[q.parent].at, x = q.at[0] - e[0] + J.ox[i], y = q.at[1] - e[1] + J.oy[i], z = q.at[2] - e[2] + J.oz[i];
-    for (let k = 0; k < 12; k += 4) { const u = m[w + k], v = m[w + k + 1], n = m[w + k + 2]; m[o + k] = u * a0 + v * b0 + n * c0; m[o + k + 1] = u * a1 + v * b1 + n * c1; m[o + k + 2] = u * a2 + v * b2 + n * c2; m[o + k + 3] = u * x + v * y + n * z + m[w + k + 3]; }
+    // Only a shared collar inherits the chest stretch. Apply it to the
+    // parent's basis so it carries the pivot as well as the skin. Feet
+    // and flippers still use the original rigid body transform.
+    const height = i === collar ? J.sy[0] : 1, width = i === collar ? J.sz[0] : 1;
+    for (let k = 0; k < 12; k += 4) { const u = m[w + k], v = m[w + k + 1] * height, n = m[w + k + 2] * width; m[o + k] = u * a0 + v * b0 + n * c0; m[o + k + 1] = u * a1 + v * b1 + n * c1; m[o + k + 2] = u * a2 + v * b2 + n * c2; m[o + k + 3] = u * x + v * y + n * z + m[w + k + 3]; }
   }
 }

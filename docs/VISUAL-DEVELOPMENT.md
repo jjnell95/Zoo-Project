@@ -1,5 +1,7 @@
 # Zoo Director visual review
 
+The [second cycle follow-up](WAVE-2-REVIEW.md) compares pull requests 12 and 13 with the reviewed build. It includes the interface and rendering audits, the fixed camera routes and the close-up studies.
+
 ## Inspecting the game
 
 The reference is `f026da9` on main. Keep a copy of that revision's standalone HTML as `.shots/original.html`. Use the current review scripts for both builds. The tools use Playwright and Chromium as described in the [README](../README.md). The game has no new runtime installation steps.
@@ -81,6 +83,8 @@ The numbered evidence refers to the files in each review set. These are observat
 The commits change rendering, controls, tools and documentation. The simulation, content IDs, balance, save format, guest seating and build costs are unchanged. To revisit one art stage, regenerate its dependent portraits and scenario pictures before rebuilding.
 
 ## Model cost
+
+The figures below describe the first cycle. The [updated cost study](WAVE-2-REVIEW.md#the-giraffe) measures the smaller giraffe with the shared coat painting.
 
 | Asset | Source GLB | Gzip | Encoded in HTML | Near triangles |
 | --- | ---: | ---: | ---: | ---: |

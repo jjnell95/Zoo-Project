@@ -10,10 +10,10 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 });
 const matrix = [[1440,900],[1366,768],[1152,720],[1024,600],[900,540],[820,670],[768,1024],
-  [720,480],[844,390],[390,844],[320,568],[1280,720,true],[1024,768,true],[390,844,true]];
+  [720,480],[720,360],[844,390],[390,844],[320,568],[1280,720,true],[1024,768,true],[390,844,true]];
 const errors = [];
 try {
-  const page = await browser.newPage({ offline: true, reducedMotion: 'reduce' });
+  const page = await browser.newPage({ offline: true, hasTouch: true, reducedMotion: 'reduce' });
   page.setDefaultTimeout(120000);   // starting a zoo on a software renderer can take longer than the usual half minute on a busy machine
   const url = 'http://127.0.0.1/desk-check';
   const body = readFileSync(html);
@@ -22,8 +22,8 @@ try {
     route.fulfill({ body, contentType: 'text/html' }) : (errors.push('Network request'), route.abort()));
   await page.goto(url);
   await page.waitForSelector('html[data-ready]');
-  async function layout(name, selector) {
-    for (const [width,height,large] of matrix) {
+  async function layout(name, selector, sizes = matrix) {
+    for (const [width,height,large] of sizes) {
       await page.setViewportSize({ width, height });
       const label = [name,width,height,large && 'large'].filter(Boolean).join('-');
       const failures = await page.evaluate(async ([selector,large]) => {
@@ -39,6 +39,23 @@ try {
             issues.push(id(el)+' outside screen');
           else if (!el.contains(top) && !el.disabled && getComputedStyle(el).pointerEvents !== 'none')
             issues.push(id(el)+' covered by '+id(top));
+        }
+        if (document.querySelector('.front.live .home')) {
+          // The cast stands in the middle of a portrait. In a wide view
+          // it flanks the sign. Leave the animals clear for pointerdown.
+          const xs = innerWidth < innerHeight ? [.25, .5, .75] : [.16, .84];
+          if (innerWidth >= 700 && innerHeight <= 480) xs.push(.31, .72);
+          if (innerWidth >= 568 && innerHeight <= 480) {
+            for (const b of document.querySelectorAll('.front.live .plank b')) {
+              const r = b.getBoundingClientRect();
+              if (r.height > parseFloat(getComputedStyle(b).lineHeight) + 1 || b.scrollWidth > b.clientWidth + 1)
+                issues.push(b.textContent+' does not fit on a plank');
+            }
+          }
+          for (const x of xs) {
+            const hit = document.elementFromPoint(innerWidth*x, innerHeight*.47);
+            if (!hit?.matches('.home, .front')) issues.push('Live stage blocked at '+x+' by '+id(hit));
+          }
         }
         const bounds = ['.bar','.side','.corner','.panel'].map(s => document.querySelector(s)?.getBoundingClientRect());
         for (const [i,a] of bounds.entries()) for (const [j,b] of bounds.entries()) {
@@ -56,6 +73,36 @@ try {
     await page.evaluate(() => document.documentElement.classList.remove('mm-large'));
   }
   await layout('menu','.home button');
+  // Keep the stage still across resizes. The real menu controls, labels
+  // and event targets should remain usable with a save present too.
+  const compact = matrix.filter(([w,h]) => w < h || h <= 480);
+  compact.push([568,320], [568,320,true], [720,360,true]);
+  await page.evaluate(() => {
+    const {front} = window.menagerie;
+    const {ready, canAnimate} = front;
+    window.restoreStage = () => Object.assign(front, {ready, canAnimate});
+    front.ready = front.canAnimate = () => true;
+  });
+  await layout('live','.home button',compact);
+  await page.evaluate(() => {
+    const again = document.querySelector('.again');
+    const resume = document.querySelector('.creative').cloneNode(true);
+    resume.classList.remove('creative');
+    resume.querySelector('b').textContent = 'Continue';
+    resume.querySelector('small').textContent = 'Atlas Gardens, Autosave';
+    again.append(resume);
+    again.closest('.home').classList.add('has-save');
+    document.querySelector('.creative').classList.remove('main');
+  });
+  await layout('live-save','.home button',compact);
+  await page.evaluate(() => {
+    window.restoreStage();
+    document.querySelector('.again').replaceChildren();
+    document.querySelector('.home').classList.remove('has-save');
+    document.querySelector('.creative').classList.add('main');
+  });
+  await page.waitForSelector('.front:not(.live)');
+  console.log('Live stage with and without Continue at '+compact.length+' compact layouts passed');
   await page.getByText('Creative zoo',{exact:true}).click();
   await page.waitForSelector('.bar');
   // Keep the simulated park still while cycling DOM sizes.
@@ -67,6 +114,118 @@ try {
   await page.waitForSelector('.panel .it');
   await page.mouse.move(-10,-10);
   await layout('adopt',buttons+',.panel>.head button,.panel .tabs button');
+  // Exercise transitions as well as hit targets. Save all mismatches so an
+  // old offline file can be audited in one pass.
+  page.setDefaultTimeout(12000);
+  const panel = page.locator('.panel:not(.list)'), tab = id => panel.locator('[data-coach=cat-' + id + ']');
+  const find = panel.locator('.find input'), filter = page.getByLabel('Filter catalog'), sort = page.getByLabel('Sort catalog');
+  const check = (ok, label) => { if (!ok) errors.push(label); };
+  const capture = async label => {
+    if (shots) await page.screenshot({path: shots + '/' + label + '.png', animations: 'disabled'});
+  };
+  await tab('dinos').click();
+  await sort.selectOption('price');
+  await panel.locator('.head-find').click();
+  await find.fill('zebra');
+  await tab('ocean').click();
+  await tab('dinos').click();
+  check(await find.isVisible() && await find.inputValue() === 'zebra', 'Tab lost its search');
+  await tab('ocean').click();
+  await filter.selectOption('Ancient seas');
+  const ancient = await panel.locator('.it-dinos').count();
+  check(await tab('dinos').getAttribute('aria-selected') === 'true' && await filter.isVisible()
+    && await filter.inputValue() === 'Ancient seas' && ancient > 0 && ancient === await panel.locator('.it').count()
+    && await panel.locator('[data-coach="item-a:archelon"]').isVisible(), 'Ancient seas hidden by an old search');
+  check(await sort.inputValue() === 'price', 'Tab lost sort order');
+  await capture('ancient-seas');
+  if (await find.isVisible()) await find.press('Escape');
+  await panel.locator('.departments .unfilter').click();
+  check(await filter.inputValue() === '' && await sort.inputValue() === '', 'Reset kept a filter or sort');
+
+  await tab('animals').click();
+  const zebra = panel.locator('[data-coach="item-a:zebra"]');
+  await panel.locator('.head-find').click();
+  await find.fill('zebra');
+  await page.locator('.sm[data-coach=cat-clear]').tap();
+  check(await panel.locator('.it-clear').first().isVisible() && !await panel.locator('.found').isVisible()
+    && !await filter.isVisible(), 'Removal tools still say Searching all tabs');
+  check(await panel.getAttribute('aria-label') === 'Clear things away', 'Removal panel announces the previous catalog');
+  await capture('clear');
+  await page.locator('.big-adopt').click();
+  check(await find.isVisible() && await find.inputValue() === 'zebra', 'Lost the search on leaving Clear');
+  await find.press('Escape');
+  await sort.selectOption('abc');
+  const gridTop = () => panel.locator('.grid').evaluate(el => el.scrollTop);
+  const facts = panel.locator('.det-facts'), close = page.locator('.book .head-b');
+  const restored = async label => {
+    check(await panel.isVisible() && await zebra.evaluate(el => el.matches('.kept[aria-selected=false]'))
+      && await panel.locator('.it[aria-selected=true]').count() === 0 && !await page.locator('.toolcard').isVisible(), label);
+  };
+  await zebra.click();
+  const top = await gridTop();
+  check(top > 0, 'Scroll test did not leave the first page');
+  await facts.click();
+  await page.locator('.book[data-page=species]').waitFor();
+  await page.keyboard.press('Escape');
+  await restored('Escape did not return to an unarmed catalog item');
+  check(Math.abs(await gridTop() - top) < 2 && await sort.inputValue() === 'abc', 'Lost scroll or sort on Escape');
+  await facts.click();
+  await close.click();
+  await restored('Close did not return to an unarmed catalog item');
+  await facts.click();
+  const cash = page.locator('.cell-cash'), rating = page.locator('.cell-rate');
+  const status = async name => {
+    check(await page.locator('.book [role=tab][aria-selected=true]').innerText() === name
+      && await cash.getAttribute('aria-pressed') === String(name === 'Money')
+      && await rating.getAttribute('aria-pressed') === String(name === 'Overview'), 'Wrong active status key on ' + name);
+  };
+  await cash.click();
+  await status('Money');
+  await rating.click();
+  await status('Overview');
+  await page.locator('.book [role=tab][aria-selected=true]').press('ArrowRight');
+  await status('Money');
+  await close.click();
+  check(!await panel.isVisible(), 'Closing zoo status unexpectedly reopens the catalog');
+  await cash.click();
+  await cash.click();
+  check(!await page.locator('.book').isVisible(), 'Cash toggle left the book open');
+
+  const folded = page.locator('.toolcard [aria-label="Animal facts"]');
+  for (const [width,height,large] of matrix.filter(([w,h]) => w <= 390 || h < 480)) {
+    const label = width + 'x' + height + (large ? '-large' : '');
+    await page.setViewportSize({width,height});
+    await page.evaluate(large => document.documentElement.classList.toggle('mm-large', !!large), large);
+    await page.locator('.big-adopt').tap();
+    await zebra.tap();
+    await folded.tap();
+    await close.tap();
+    await restored(label + ' folded catalog did not return to the remembered item');
+    check(await zebra.evaluate(el => {
+      const card = el.getBoundingClientRect(), grid = el.closest('.grid').getBoundingClientRect();
+      const hit = document.elementFromPoint(card.left + card.width/2, card.top + card.height/2);
+      return card.top >= grid.top - 1 && card.bottom <= grid.bottom + 1 && el.contains(hit);
+    }), label + ' remembered item is outside the grid after reading its facts');
+    // Native select arrows take up space even though scrollWidth on a
+    // select reports the full control. Include an allowance for the arrow.
+    for (const select of [filter, sort]) {
+      const lost = await select.evaluate(el => {
+        const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
+        ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
+        const text = el.selectedOptions[0].text;
+        const padded = ctx.measureText(text).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        return padded + 17 > el.clientWidth ? text : '';
+      });
+      check(!lost, label + ' clipped selection ' + lost);
+    }
+    await capture('phone-return-' + label);
+    await facts.tap();
+    await close.tap();
+    await restored(label + ' could not reopen the plaque on a short screen');
+    await panel.locator('.head-b[aria-label="Close"]').tap();
+  }
+  console.log('Checked catalog history, shortcuts, book navigation and phone return');
+
   assert.deepEqual(errors,[]);
   console.log('Entrance, park and adoption at '+matrix.length+' viewport / text size combinations passed');
 } finally { await browser.close(); }

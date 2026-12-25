@@ -32,7 +32,7 @@ const QUICK: [Category, string, string, Pic][] = [
   ['dinos', 'Dinos', 'I', { kind: 'species', id: 'triceratops' }],
 ];
 /** Where the player was in one tab of the catalog: the search, the two filters, how far down the list they were and what they had picked. */
-type Place = { q: string; group: string; sort: string; scroll: number; item: string | null };
+type Place = { q: string; group: string; sort: string; scroll: number; item: string | null; folded: boolean };
 const picOf = (app: App, p: Item['pic'], cls = '') => 'icon' in p ? icon(p.icon, 'pic-ic') : app.portrait(p.kind, p.id, cls);
 
 export class Dock {
@@ -44,7 +44,9 @@ export class Dock {
     if (this.cat === 'ocean' && this.group.value === 'Ancient seas') {
       this.group.value = '';   // the ocean tab has no such cards of its own to come back to
       this.app.dock('dinos');
+      // An explicit shortcut takes precedence over this tab's saved search.
       this.group.value = 'Ancient seas';
+      if (this.q) return this.finding(false);
     }
     this.fillGrid();
   } });
@@ -105,7 +107,7 @@ export class Dock {
   open(cat: Category | null, itemKey?: string, liked = false) {
     const { app } = this, same = cat === this.cat, panel = cat && panelOf(cat), top = this.grid.offsetHeight ? this.grid.scrollTop : this.at, it = itemKey && cat !== 'clear' ? itemOf(itemKey) : undefined;
     // Every tab keeps its place. A folded sheet has lost its own scrolling, so the last one seen counts.
-    if (!same && this.cat && this.cat !== 'clear') this.mem[this.cat] = { q: this.q, group: this.group.value, sort: this.sort.value, scroll: top, item: (this.item ?? this.kept)?.key ?? null };
+    if (!same && this.cat && this.cat !== 'clear') this.mem[this.cat] = { q: this.q, group: this.group.value, sort: this.sort.value, scroll: top, item: (this.item ?? this.kept)?.key ?? null, folded: !this.grid.offsetHeight };
     const was = !same && cat ? this.mem[cat] : undefined;
     if (!same) { this.peek = null; this.item = this.kept = null; this.q = this.search.value = ''; this.finding(false); if (!liked) this.likedOnly = false; }
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
@@ -117,9 +119,13 @@ export class Dock {
       // Something asked for by name has to be in the list: then the search and a filter that leaves it out give way.
       let group = same ? this.group.value : was?.group ?? ''; if (it) { if (this.q) this.finding(false); if (group && !departments(it).includes(group)) group = ''; } else if (was?.q) { this.q = this.search.value = was.q; this.find.hidden = false; this.title.hidden = true; }
       const before = this.shown; this.title.textContent = panel!.title; this.panel.setAttribute('aria-label', panel!.title); this.drawTabs(); this.drawFilters(group, same ? this.sort.value : was?.sort ?? ''); this.shown = '?'; this.likesKey = '?'; this.fillLikes(); this.fillGrid();
+      // A remembered item shows its details without arming the placement tool.
+      // Its plaque takes room from the grid, so lay it out before scrolling.
+      if (!it && was?.item && (this.kept = itemOf(was.item) ?? null)) { this.refresh(); this.drawDet(); }
       this.grid.scrollTop = this.at = same ? this.shown === before ? top : 0 : was?.scroll ?? 0;
-      // What was in hand is shown again, and is not in hand: a click on the ground must not adopt anything.
-      if (it) { this.pick(it); this.cards.get(it.key)?.el.scrollIntoView({ block: 'nearest' }); } else if (was?.item && (this.kept = itemOf(was.item) ?? null)) this.refresh();
+      if (it) this.pick(it);
+      const reveal = it ?? (was?.folded ? this.kept : null);
+      if (reveal) this.cards.get(reveal.key)?.el.scrollIntoView({ block: 'nearest' });
     }
     this.detKey = ''; if (cat !== 'clear') this.drawDet(); this.b.update(); this.drawCard();
   }
@@ -214,7 +220,7 @@ export class Dock {
       opts.length ? h('div', { class: 'det-opts' }, opts) : null, sp ? btn('Animal facts', () => app.book('species', sp.id, true), { kind: 'main', cls: 'det-facts' }) : null);
   }
   private drawClear() {
-    const { app } = this, b = this.detB = new Binds(), o = app.tools.opts; this.title.textContent = 'Clear things away'; this.strip.hidden = true; this.filters.hidden = true; this.likes.hidden = true; this.likesKey = '?'; this.shown = this.detKey = 'clear'; this.finding(false); this.grid.classList.add('wide'); this.det.className = 'det det-none';
+    const { app } = this, b = this.detB = new Binds(), o = app.tools.opts; this.title.textContent = 'Clear things away'; this.panel.setAttribute('aria-label', this.title.textContent); this.strip.hidden = true; this.filters.hidden = this.found.hidden = this.likes.hidden = true; this.likesKey = '?'; this.shown = this.detKey = 'clear'; this.finding(false); this.grid.classList.add('wide'); this.det.className = 'det det-none';
     fill(this.grid, CLEAR.map(c => { const x = h('button', { class: 'it it-wide it-clear', role: 'option', onclick: () => { app.sfx('click'); app.tools.setOpts({ clear: c.v }); if (app.tools.tool?.kind !== 'clear') app.tools.set({ kind: 'clear' }); if (isPhone()) app.root.classList.add('fold'); this.detB.update(); } }, h('span', { class: 'it-pic' }, picOf(app, c.pic)), h('span', { class: 'it-t' }, h('b', null, c.name), h('small', null, c.blurb))); b.attr(x, 'aria-selected', () => String(o.clear === c.v)); return x; }));
     fill(this.det, h('p', null, 'Click a spot, or drag a box around what should go. You can always undo.'));
   }

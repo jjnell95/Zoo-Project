@@ -13,5 +13,17 @@ for (const w of want) {
   const name = kind === 'scenario' ? id : `${kind}-${id}`, bytes = Buffer.from(url.split(',')[1], 'base64'); writeFileSync(`${OUT}/${name}.webp`, bytes); console.log(name, (bytes.length / 1024).toFixed(0) + ' KB');
 }
 await b.close();
-const all = readdirSync(OUT).filter(f => f.endsWith('.webp')).sort(), key = f => f.slice(0, -5).replace(/-(.)/g, (_, c) => c.toUpperCase());
-writeFileSync(`${OUT}/index.ts`, `// Written by tools/pictures.mjs. Pictures taken with the game's own engine.\n${all.map((f, i) => `import p${i} from './${f}';`).join('\n')}\nexport const PICTURES: Record<string, string> = { ${all.map((f, i) => `'${f.slice(0, -5)}': p${i}`).join(', ')} };\n`);
+// Menu choices use a picture by id. The front stage draws live over
+// the painted cover. Keep its two reference frames out of the game bundle.
+const all = readdirSync(OUT).filter(f => f.endsWith('.webp')).sort();
+const pictures = (name, stage) => {
+  const entries = all.flatMap((f, i) => f.startsWith('front-') === stage ? [`'${f.slice(0, -5)}': p${i}`] : []);
+  return `export const ${name}: Record<string, string> = { ${entries.join(', ')} };`;
+};
+writeFileSync(`${OUT}/index.ts`, [
+  '// Written by tools/pictures.mjs. Pictures taken with the game\'s own engine.',
+  ...all.map((f, i) => `import p${i} from './${f}';`),
+  pictures('PICTURES', false),
+  pictures('FRONT_STILLS', true),
+  '',
+].join('\n'));

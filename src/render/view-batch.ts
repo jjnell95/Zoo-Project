@@ -107,7 +107,14 @@ export class Pool {
     };
     for (let i = 0; i < n; i++) {
       const o = i * 16, x = M[o] * c.x + M[o + 4] * c.y + M[o + 8] * c.z + M[o + 12], y = M[o + 1] * c.x + M[o + 5] * c.y + M[o + 9] * c.z + M[o + 13], z = M[o + 2] * c.x + M[o + 6] * c.y + M[o + 10] * c.z + M[o + 14];
-      const reach = this.r * Math.max(Math.hypot(M[o], M[o + 1], M[o + 2]), Math.hypot(M[o + 4], M[o + 5], M[o + 6])); if (!cull.sees(x, y, z, reach)) continue;
+      // Same bound as Matrix4.getMaxScaleOnAxis, without unpacking each
+      // instance. A long local Z axis can reach back into the picture.
+      const reach = this.r * Math.sqrt(Math.max(
+        M[o] ** 2 + M[o + 1] ** 2 + M[o + 2] ** 2,
+        M[o + 4] ** 2 + M[o + 5] ** 2 + M[o + 6] ** 2,
+        M[o + 8] ** 2 + M[o + 9] ** 2 + M[o + 10] ** 2,
+      ));
+      if (!cull.sees(x, y, z, reach)) continue;
       if (cull.shows(x, y, z, reach)) put(i); else beyond[late++] = i;
     }
     this.shown = k; for (let j = 0; j < late; j++) put(beyond[j]); this.cast = k;

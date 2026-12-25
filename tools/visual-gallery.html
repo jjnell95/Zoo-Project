@@ -42,7 +42,7 @@ nav div{flex:1}
 main{min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto}
 #mount{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;
   background:radial-gradient(ellipse at 50% 40%,#2f6651,transparent 75%),repeating-linear-gradient(135deg,#041914,#041914 1px,#081f1d 1px,#081f1d 5px)}
-#image{position:absolute;overflow:hidden;background:#132e24;box-shadow:0 0 0 1px #301808,0 0 0 3px #c09354,0 0 0 5px #0a170e,0 8px 24px #000b}
+#image{position:absolute;container-type:inline-size;overflow:hidden;background:#132e24;box-shadow:0 0 0 1px #301808,0 0 0 3px #c09354,0 0 0 5px #0a170e,0 8px 24px #000b}
 #image img,#image input{display:block;position:absolute;inset:0;width:100%;height:100%;user-select:none;pointer-events:none}
 #image input{cursor:ew-resize;pointer-events:auto;opacity:0;margin:0;touch-action:pan-y}
 #image:has(input:focus-visible){outline:3px solid #ffe463;outline-offset:4px}
@@ -52,6 +52,12 @@ main{min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto
 #divide svg{width:26px;height:26px}
 .caption{position:absolute;top:7%;color:#fff7e3;background:#0b302ee6;border:1px solid var(--rim);line-height:1;padding:5px 9px 6px;border-radius:5px;font-weight:600;font-size:14px;box-shadow:0 1px 3px #0006}
 #old{left:12px}#new{right:12px}
+@container(max-width:200px){
+  #old,#new{font-size:11px;padding:4px 5px}
+  #old{left:4px}#new{right:4px}
+  #divide span{width:28px;height:28px}
+  #divide svg{width:19px;height:19px}
+}
 footer{color:var(--ink);background:var(--paper);border-top:3px solid var(--rim);box-shadow:inset 0 2px #fff0c9,0 -3px 0 #271e14;padding:12px 20px 15px;display:flex;align-items:center;gap:14px}
 #notes{flex:1}
 footer h2{font-size:clamp(17px,1.55vw,24px);letter-spacing:-.5px;font-weight:800}
@@ -73,6 +79,7 @@ dialog button{float:right;color:var(--text);padding:0 9px;margin-left:8px}
 dialog p{font-size:15px;margin:10px 0}
 table{width:100%;text-align:right;border-spacing:0;font-variant-numeric:tabular-nums;font-size:15px;margin:16px 0}
 th,td{padding:6px;border-bottom:1px solid #bc956176}
+td .range{display:block;font-size:.84em;color:#704e2c;font-weight:400}
 thead{background:#0d4034;color:#ffefc5}
 tr :first-child{text-align:left}
 tbody tr :last-child{background:#d9ad523d;font-weight:700}
@@ -189,22 +196,22 @@ tbody tr :last-child{background:#d9ad523d;font-weight:700}
   <h2 id="report-title">Review notes</h2>
   <p>Choose <b>Split</b> and drag across the picture. For the inspector and the wildlife camera, switch between the full frames to compare the new framing.</p>
   <p>Use the arrow keys to move through the park, 1 to 3 to change views and F to expand. With the divider selected, the arrow keys move it instead.</p>
-  <p>Both builds ran offline in Chromium. These WebP copies come from the full-size PNG captures. Each pair uses the same park, clock and effects seed. The phone views use touch emulation.</p>
+  <p>Both builds ran offline in Chromium. These WebP copies come from the full-size PNG captures. Each pair uses the same park, clock and effects seed. The phone views use compact browser windows. Portrait controls also use touch emulation.</p>
   <div id="results"></div>
   <p id="build"></p>
 </dialog>
 <script>
-const {shots,builds,timing} = /* EVIDENCE */;
+const {shots,builds,timing,route} = /* EVIDENCE */;
 const descriptions = {
   '01-menu':['Main menu','The entrance sign brings the same green enamel, cream lettering and brass fittings to both sides of the park gate.'],
-  '02-suncrest':['Suncrest Zoo','Follow the herringbone path from the savanna to the marine tank. Warmer light and shadows tie the buildings, trees and animals to the ground.'],
+  '02-suncrest':['Suncrest Zoo','Follow the herringbone path from the savanna to the marine tank. Check the shadows under the trees and the animals at this distance.'],
   '03-rainforest':['Rainforest','Look at the gorillas in the clearing. Folded banana leaves, ferns and leaf litter break up the open spaces under the trees.'],
   '04-savanna':['Savanna','Dry grass fades into trampled earth around the herd. Clumps of grass and low plants thin out near the water.'],
   '05-marine':['Marine tank','Continuous panes and a slender top rail open the view into the tank. Look for the darker water and planted reef below the swimmers.'],
-  '06-wildlife':['Giraffe close-up','Meet Waffles. A rigged giraffe with a painted coat, expressive eyes and a moving jaw steps in at close range. Compare the full frames to see the new camera angle.'],
-  '07-adoption':['Adoption','The selected animal carries a check mark and a deep green nameplate. The narrower tool strip leaves more of the habitat visible.'],
-  '08-inspector':['Animal inspector','Selecting Waffles frames the whole giraffe beside his chart. The camera now checks the outline of the animal, including his head.'],
-  '09-build':['Construction','An active fence tool stays highlighted during a drag. Look beyond the preview for the new treehouse staircase, braces and branched canopy.'],
+  '06-wildlife':['Giraffe close-up','Meet Waffles. A rigged giraffe with a painted coat, expressive eyes and a moving jaw steps in at close range. Look through the grass at the ground under his hooves.'],
+  '07-adoption':['Adoption','The selected animal carries a check mark and a deep green nameplate. Compare the portraits in the catalogue with the animals in the park.'],
+  '08-inspector':['Animal inspector','Selecting Waffles frames the whole giraffe beside his chart. His head and feet should clear the panel.'],
+  '09-build':['Construction','An active fence tool stays highlighted during a drag. Look beyond the preview for the treehouse staircase, braces and branched canopy.'],
   '10-management':['Zoo management','Read the welfare numbers alongside their bars. This operating zoo has two completed months and a third in progress.'],
   '11-mobile':['Mobile park','The status strip and five main tools frame a tall view of the savanna. Camera controls stay within reach along the right edge.'],
   '12-atlas':['Atlas Gardens','This busy saved park tests the cost of long sightlines. Distant animals use lighter models and the renderer reuses still scenery.'],
@@ -216,10 +223,28 @@ const descriptions = {
   '18-wading':['Wading birds','Look down at the flamingos’ legs. The water responds to their steps while birds on the bank leave dry grass undisturbed.'],
   '19-surface':['At the surface','The wakes follow animals near the surface. Deeper swimmers slip below the highlights without drawing rings on the water above.'],
   '20-pacing':['Walking herd','The giraffes shift weight with each stride. The close model follows the same gait and turns as its distant counterpart.'],
-  '21-canopy':['Toucan grove','The same 97 plants surround a clear flight corridor in both builds. Look for differences in the height, leaf shape and colour of the forest floor.'],
+  '21-canopy':['Toucan grove','The same 97 plants surround a clear flight corridor in both builds. Follow the trunks down to the ferns and leaf litter.'],
   '22-terrace':['Lunch on the terrace','Eight guests have arrived at the Rainforest Cafe. The people, furniture and striped parasols share the same small terrace.'],
   '23-silverback':['Gorilla close-up','Neo lifts his hands to his chest. Compare the face, nostrils, knuckles and the meeting of the arms and shoulders.'],
-  '24-reef':['Whale shark','Look at Trixie’s curved mouth, five gill slits, cream markings and longer upper tail lobe. Her tail now bends continuously as she swims.'],
+  '24-reef':['Whale shark','Follow the rows of cream spots from Trixie’s gill slits along her flanks to the tall, forked tail.'],
+  '25-tyrannosaur':['Tyrannosaur','Quartzite roars at Suncrest. Check the jaw hinge and the profile of the teeth against the enclosure.'],
+  '26-emperor':['Emperor penguin','At Snow Zoo, follow Bjorn’s golden collar up to the dark cap and look for the glint in his eye.'],
+  '27-penguin':['Penguin colony','Rashidi calls in the shallows at Shark Cove. Look at the waterline and the position of his feet relative to the camera controls.'],
+  '28-plains':['Plains zebra','Follow the stripes from Chege’s ears past his eyes and down to the nostrils.'],
+  '29-grevy':['Grévy’s zebra','Vesper has a pair of broad, rounded ears. Compare the muzzle and cheek stripes with Chege’s in the previous view.'],
+  '30-dolphin':['Bottlenose dolphin','Sam swims through a turn. Trace the reflection where the head meets the body and along the narrowing tail.'],
+  '31-tiger':['Sleeping tiger','Sally has settled down in Big Cat Country. Look at the distance between the nose, forepaws and tail.'],
+  '32-red-panda':['Red panda','Dolly folds her striped tail around her body. Both photographs catch the same moment of her nap.'],
+  '33-stone':['Stone wall','Look past the adult to Toby in the gap between the walls. Compare the grain on the stone faces at the edges of the frame.'],
+  '34-bank':['Savanna floor','Fine grass and grit sit over the broad colour patches around Nellie. Watch the edge of each patch as you move the divider.'],
+  '35-pacific':['Pacific white-sided dolphin','Look along Aster’s pale flank and down the spine to the notch between the flukes.'],
+  '36-turn':['Turning the camera','The software renderer uses a smaller ground texture during a drag. Compare the animal and the terrain, then advance one frame.'],
+  '37-release':['Camera at rest','This is the first stationary frame after the turn. Full ground detail returns at the same angle.'],
+  '38-ancient-seas':['Ancient seas','After a search for zebras in the dinosaur tab, use the Ocean shortcut. It should show the prehistoric swimmers.'],
+  '39-remembered':['Back to adoption','Close the plains zebra’s field guide on a phone. Its card should be visible with no active placement tool.'],
+  '40-masonry':['Masonry at Snow Zoo','Look at the scale of the stone courses by the penguin enclosure. The joints follow the actual blocks.'],
+  '41-stage-portrait':['Meet the animals','On a phone, check that all six species are visible and within reach. The sign sits above the cast and the buttons below.'],
+  '42-stage-landscape':['Turn the phone','In landscape the animals stand on both sides. Keep the middle free for the menu.'],
 };
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2,'0');
@@ -245,6 +270,7 @@ function fit() {
   const zoom = Math.min((pane.clientWidth-rim)/s.width, (pane.clientHeight-rim)/s.height);
   $('image').style.width = Math.round(s.width * zoom)+'px';
   $('image').style.height = Math.round(s.height * zoom)+'px';
+  setMode(mode);
 }
 function setMode(key) {
   mode = key;
@@ -253,8 +279,10 @@ function setMode(key) {
   $('image').style.setProperty('--cut', cut+'%');
   $('before').hidden = mode === 'last';
   $('after').hidden = mode === 'first';
-  $('old').hidden = cut < 27 || mode !== 'split';
-  $('new').hidden = cut > 73 || mode !== 'split';
+  const width = parseFloat($('image').style.width);
+  const room = width <= 200 ? 52 : 82;
+  $('old').hidden = mode !== 'split' || cut * width / 100 < room;
+  $('new').hidden = mode !== 'split' || (100 - cut) * width / 100 < room;
   $('divide').hidden = $('slider').hidden = mode !== 'split';
   $('slider').value = cut;
   $('slider').setAttribute('aria-valuetext',cut+'% before, '+(100-cut)+'% after');
@@ -278,7 +306,6 @@ function show(i) {
   $('facts').textContent = details.join('   ·   ');
   document.title = title+' · Zoo Director';
   fit();
-  setMode(mode);
 }
 function expand() {
   const wide = document.body.classList.toggle('wide');
@@ -311,17 +338,47 @@ document.addEventListener('keydown', e => {
   else return;
   e.preventDefault();
 });
-if (timing) {
-  const table = document.createElement('table');
-  function row(body,values,tag) {
-    const node = document.createElement('tr');
-    for (const value of values) {
-      const cell = document.createElement(tag);
-      cell.textContent = value;
-      node.append(cell);
-    }
-    body.append(node);
+function row(body,values,tag) {
+  const node = document.createElement('tr');
+  for (const value of values) {
+    const cell = document.createElement(tag);
+    cell.textContent = value;
+    node.append(cell);
   }
+  body.append(node);
+  return node;
+}
+if (route) {
+  const label = document.createElement('p'), caption = document.createElement('p');
+  const table = document.createElement('table'), runs = new Set(route.rows.flatMap(r => r.runs));
+  const device = !route.renderer ? 'WebGL' : /swiftshader|llvmpipe|software rasterizer|softpipe|lavapipe|warp\b|basic render driver/i.test(route.renderer) ? 'Software WebGL' : 'Hardware WebGL';
+  label.textContent = device + ' · Fixed camera route' +
+    (runs.size === 1 ? ' · ' + ([...runs][0] === 1 ? 'One run per build' : 'Medians of ' + [...runs][0] + ' runs per build') : '');
+  label.title = route.renderer || '';
+  row(table.createTHead(), ['Warm lap','Before','After'], 'th');
+  const body = table.createTBody();
+  for (const r of route.rows) {
+    const location = r.park === 'atlas' ? 'Atlas Gardens' : 'Suncrest';
+    const pin = r.pin === 'plain' ? 'light' : 'high';
+    const again = route.rows.some(t => t !== r && t.park === r.park && t.pin === r.pin);
+    const title = location + ' · ' + pin + (again ? ' · tick ' + r.tick : '');
+    const tr = row(body, [title, ...r.seconds.map(t => t.toFixed(2) + ' s')], 'td');
+    for (const [i, pair] of r.ranges.entries()) {
+      if (r.runs[i] < 2) continue;
+      const range = document.createElement('span');
+      range.className = 'range';
+      range.textContent = pair.map(n => n.toFixed(1)).join('–') + ' s';
+      tr.cells[i+1].append(range);
+    }
+    row(body, ['Median frame', ...r.medians.map(t => t.toFixed(1) + ' ms')], 'td');
+  }
+  caption.textContent = 'Lower times are faster.' +
+    ([...runs].some(n => n > 1) ? ' The smaller figures show the range of lap times.' : '') +
+    ' Each frame includes waiting for a pixel readback. The totals exclude simulation and browser scheduling.' +
+    (route.rows.every(r => r.steady) ? '' : ' Draw counts varied between runs. Treat small differences with caution.');
+  $('results').append(label,table,caption);
+} else if (timing) {
+  const table = document.createElement('table');
   const label = document.createElement('p');
   const trials = timing.live.runs === 1 ? 'One run per build' : 'Medians of '+timing.live.runs+' runs per build';
   label.textContent = trials+' on software WebGL. The procedural build uses the updated renderer without the two embedded models.';
@@ -342,7 +399,8 @@ if (timing) {
 }
 $('build').textContent = 'HTML fingerprints  ·  '+builds.map(b => b.sha256.slice(0,12)).join('  →  ');
 new ResizeObserver(fit).observe($('mount'));
-const start = shots.findIndex(s => s.name==='06-wildlife');
+const firstView = shots.some(s => s.name === '28-plains') ? '28-plains' : '06-wildlife';
+const start = shots.findIndex(s => s.name === firstView);
 show(Math.max(0,start));
 </script>
 </body>

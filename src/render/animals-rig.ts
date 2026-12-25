@@ -173,6 +173,13 @@ export class Shape {
       const level = o.sole && i === n - 1, l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, tx = level ? 0 : (q[0] - p[0]) / l, ty = level ? -1 : (q[1] - p[1]) / l, z = Array.isArray(o.z) ? o.z[i] : o.z ?? 0;
       out.push(Array.from({ length: seg }, (_, k): V3 => { const [c, s] = this.section(o, seg, k), d = c * (c > 0 ? r : r2); return [x - ty * d, y + tx * d, z + s * w]; }));
     }
+    // As for a hull, find the tangent from the whole chain before
+    // cutting a low-detail limb into its independently moving parts.
+    if (o.span) {
+      const [first, end] = o.span;
+      const dye: Paint = typeof paint === 'function' ? (a, i) => paint(a, i + first) : paint;
+      return this.skin(out.slice(first, end + 1), dye, seg, !!o.flat, o.caps);
+    }
     return this.skin(out, paint, seg, !!o.flat, o.caps);
   }
   /** Upright slices from rump (small x) to chest (large x): give the back line and the belly line straight from the side elevation. */

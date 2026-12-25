@@ -3,6 +3,7 @@
 //   node tools/benchmark.mjs [html]                 the parks as they open, on the real clock
 //   BENCH_NEAR=1 node tools/benchmark.mjs [html]    and two close views at full quality
 //   BENCH_ROUTE=1 node tools/benchmark.mjs [html]   a fixed camera route, for comparing two builds
+//   BENCH_ROUTE=1 BENCH_GPU=1 node tools/benchmark.mjs [html]    full quality on a local GPU
 // Set BENCH_JSON to a file to keep the report. Compare builds with the route:
 // the other two modes time whatever the real clock lets the park get up to.
 //
@@ -29,9 +30,13 @@ const html = readFileSync(process.argv[2] ?? 'dist/zoo-director.html');
 const report = { bytes: html.length, sha256: createHash('sha256').update(html).digest('hex'), samples: [] };
 const close = Boolean(process.env.BENCH_NEAR);
 const url = 'http://127.0.0.1/benchmark';
+// Plain mode depends on the software renderer's scenery cache. Never
+// silently substitute a software run for a requested hardware comparison.
+const hardware = process.env.BENCH_GPU === '1';
+assert.ok(!hardware || process.env.BENCH_ROUTE, 'BENCH_GPU=1 requires BENCH_ROUTE=1');
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
+  args: hardware ? ['--enable-gpu', '--enable-webgl'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 });
 if (process.env.BENCH_ROUTE) {
   try { await route(); } finally { await browser.close(); }
@@ -259,7 +264,21 @@ try {
 /** The fixed route. See the top of the file. */
 async function route() {
   const only = (name, all) => (process.env[name] ? all.filter(v => process.env[name].split(',').includes(v[0])) : all);
-  const parks = only('BENCH_PARKS', [['suncrest', 'Creative zoo'], ['atlas', 'Load game', 'Atlas Gardens']]), pins = only('BENCH_PINS', [['high'], ['plain']]), laps = Number(process.env.BENCH_LAPS) || 2;
+  const parks = only('BENCH_PARKS', [['suncrest', 'Creative zoo'], ['atlas', 'Load game', 'Atlas Gardens']]), pins = only('BENCH_PINS', hardware ? [['high']] : [['high'], ['plain']]), laps = Number(process.env.BENCH_LAPS ?? 2);
+  assert.ok(parks.length && pins.length && Number.isSafeInteger(laps) && laps >= 1, 'Select a valid route, quality and positive lap count');
+  assert.ok(!hardware || !process.env.BENCH_PINS || process.env.BENCH_PINS === 'high', 'Hardware routes support the high setting only');
+  const software = /swiftshader|llvmpipe|softpipe|software rasterizer|lavapipe|warp\b|basic render driver/i;
+  if (hardware) {
+    // Detect a missing graphics device before waiting for the game to boot.
+    const probe = await browser.newPage({ offline: true });
+    const name = await probe.evaluate(() => {
+      const gl = document.createElement('canvas').getContext('webgl2');
+      const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+      return ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    });
+    await probe.close();
+    assert.ok(name && !software.test(name), 'Hardware WebGL2 unavailable. Renderer was ' + (name || 'unidentified'));
+  }
   const before = loadavg();
   if (process.env.BENCH_STRICT) assert.ok(before[0] < 1.5, `The machine is busy (load ${before[0].toFixed(2)}): timings would say more about that than about the build`);
   const out = { route: 1, bytes: html.length, sha256: createHash('sha256').update(html).digest('hex'), browser: browser.version(), load: { before }, samples: [] };
@@ -288,11 +307,26 @@ async function route() {
     await page.goto(url);
     await page.waitForSelector('html[data-ready]');
     const readyMs = Date.now() - loading;
+    const device = await page.evaluate(() => {
+      const chip = window.menagerie.view.gl.getContext(), info = chip.getExtension('WEBGL_debug_renderer_info');
+      const models = performance.getEntriesByType('measure').filter(m => m.name.startsWith('zoo-model/')).map(m => m.name.slice(10)).sort();
+      return { renderer: info && chip.getParameter(info.UNMASKED_RENDERER_WEBGL), models };
+    });
+    assert.ok(device.renderer, 'Cannot identify WebGL renderer');
+    assert.equal(software.test(device.renderer), !hardware, 'Unexpected WebGL device: ' + device.renderer);
+    out.renderer ??= device.renderer;
+    out.models ??= device.models;
+    assert.equal(out.renderer, device.renderer);
+    assert.deepEqual(out.models, device.models);
+    if (process.env.EXPECT_MODELS) assert.equal(device.models.length, Number(process.env.EXPECT_MODELS));
     await page.evaluate(high => {
       const game = window.menagerie, { view } = game, { gl } = view, set = game.setSpeed, chip = gl.getContext(), dot = new Uint8Array(4);
       game.setSpeed = () => set(0);
       // The full picture is held at its first step. The plain one is whatever a machine without a chip begins on: holding it would switch off the kept scenery that such a machine plays with.
-      if (high) { view.quality('high'); view.hold(0); }
+      if (high) view.quality('high');
+      // hold(-1) releases the lock. Querying that at the end of the cold
+      // lap lets the quality governor change the very lap being measured.
+      window.routeStep = high ? view.hold(0) : null;
       const frame = view.frame.bind(view), draw = gl.render, lamp = gl.shadowMap.render, real = performance.now.bind(performance);
       const tally = () => ({ main: 0, shadow: 0, other: 0, calls: 0, maps: 0, redraws: 0 });
       let now = tally();
@@ -354,9 +388,10 @@ async function route() {
         ];
         for (const s of segments) names.push(s[0]);
         const frames = await window.lap(segments);
-        return { names, frames, star: star.species, at, tick: sim.state.tick, seed: sim.state.seed, step: view.hold(-1), size: [view.gl.domElement.width, view.gl.domElement.height], error: view.gl.getContext().getError() };
+        return { names, frames, star: star.species, at, tick: sim.state.tick, seed: sim.state.seed, step: window.routeStep ?? view.hold(-1), size: [view.gl.domElement.width, view.gl.domElement.height], error: view.gl.getContext().getError() };
       });
       assert.equal(run.error, 0);
+      assert.deepEqual(run.size, pin === 'high' ? [1152,720] : [864,540], 'Unexpected drawing buffer');
       assert.deepEqual(errors, []);
       const of = name => run.frames.filter(f => run.names[f[0]] === name), asleep = of('asleep');
       const awake = run.frames.filter(f => f[6] > 0), ms = awake.map(f => f[1]), mid = median(ms);

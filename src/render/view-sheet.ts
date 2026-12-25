@@ -92,6 +92,9 @@ export class Sheet {
   private wait = 0;
   private readonly at = new THREE.Vector2();
   private readonly cut = new THREE.Box2();
+  /** Device pixels per tile of the target being painted. A preview can
+   * be smaller than the display, especially on high-density screens. */
+  readonly pixelsPerTile = { value: 0 };
   /** Squares painted in the last frame, for tuning. */
   painted = 0;
   /** What lies under the paint. Along the edge of the land a dot is part land and part this, so it is kept close to the colour of the land there. */
@@ -169,6 +172,7 @@ export class Sheet {
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     });
     target.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
+    this.pixelsPerTile.value = target.width / (c.right - c.left);
     for (const t of this.twins) t.mesh.geometry = t.of.geometry;
     const was = gl.getRenderTarget(), alpha = gl.getClearAlpha();
     gl.getClearColor(this.clear);
@@ -197,6 +201,7 @@ export class Sheet {
       ky = h / (c.top - c.bottom),
       p = c.position,
       lens = [kx, ky, e[0], e[1], e[2], e[4], e[5], e[6]].map((v) => v.toFixed(7)).join();
+    this.pixelsPerTile.value = kx;
     if (lens !== this.lens) {
       this.lens = lens;
       this.hard++;

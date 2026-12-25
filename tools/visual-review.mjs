@@ -1,7 +1,9 @@
 // Photograph the actual offline game, including its normal panels. All clock
 // control lives in this test. No special screenshot path in the shipped game.
 // node tools/visual-review.mjs [directory] [html] [comma-separated shot numbers]
+// Views 25–42 add wildlife, catalogue, masonry and live entrance checks. Request by number.
 import assert from 'node:assert/strict';
+import { wildlifeDetails } from './visual-wildlife.mjs';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -89,7 +91,7 @@ async function session(action, viewport = desktop, title = false) {
       window.renderReview(count);
     }, [x,y,span,count]);
   };
-  const snap = async (name, frames = 0) => {
+  const snap = async (name, frames = 0, extra = {}) => {
     // A skipped view still does all of its work, short of keeping the
     // picture. Later views then start from the same pose, panels and browser
     // painting as in a full run and hash the same.
@@ -108,7 +110,7 @@ async function session(action, viewport = desktop, title = false) {
       // in src/ui/ui.ts). Wait one whole period, or a view keeps the map of
       // whichever shot was taken before it and its hash depends on the list.
       const tick = () => new Promise(requestAnimationFrame);
-      for (let last = await tick(), sum = 0, extra = 2; sum < .2 || extra--;) {
+      if (sim) for (let last = await tick(), sum = 0, extra = 2; sum < .2 || extra--;) {
         const now = await tick();
         sum += Math.min(.1, (now - last) / 1000);
         last = now;
@@ -137,7 +139,7 @@ async function session(action, viewport = desktop, title = false) {
     });
     if (!keep) return;
     const hash = createHash('sha256').update(png).digest('hex');
-    shots.push({ name, ...state, models, hash, readyMs });
+    shots.push({ name, ...state, ...extra, models, hash, readyMs });
     console.log(name, state.seed ?? 'menu', state.tick ?? '', state.triangles, hash.slice(0, 10));
   };
   try {
@@ -356,6 +358,66 @@ try {
     await wildlife(page,'Trixie',0,-136);
     await snap('24-reef');
   });
+  if (list) await wildlifeDetails(session, wildlife, enabled);
+  if (enabled.has(38)) await session(async ({page,start,focus,snap}) => {
+    await start('Creative zoo');
+    await focus(55, 60, 13);
+    const panel = page.locator('.panel:not(.list)');
+    await page.locator('.big-adopt').click();
+    await panel.locator('[data-coach=cat-dinos]').click();
+    await panel.locator('.head-find').click();
+    await panel.locator('.find input').fill('zebra');
+    await panel.locator('[data-coach=cat-ocean]').click();
+    await page.getByLabel('Filter catalog').selectOption('Ancient seas');
+    await snap('38-ancient-seas', 2, {results: await panel.locator('.it-dinos').count()});
+  });
+  if (enabled.has(39)) await session(async ({page,start,focus,snap}) => {
+    await start('Creative zoo');
+    await focus(40.5, 61.5, 12, 5);
+    await page.locator('.big-adopt').tap();
+    await page.getByLabel('Sort catalog').selectOption('abc');
+    const card = page.locator('[data-coach="item-a:zebra"]');
+    await card.tap();
+    await page.locator('.toolcard [aria-label="Animal facts"]').tap();
+    await page.locator('.book .head-b').tap();
+    await page.locator('.panel .kept').waitFor();
+    await snap('39-remembered', 2);
+  }, phone);
+  if (enabled.has(40)) await session(async ({start,focus,snap}) => {
+    await start('Scenarios', 'Snow Zoo', 'Play');
+    await focus(39.7, 37.4, 3.75, 6);
+    await snap('40-masonry');
+  });
+  // The entrance is a separate realtime scene. Step by frame so a slow
+  // software renderer can show it before falling back to the still cover.
+  for (const [index, label, viewport] of [[41, 'portrait', phone], [42, 'landscape', {width:720,height:360}]]) {
+    if (!enabled.has(index)) continue;
+    await session(async ({page, click, snap}) => {
+      // Keep the browser clock for loading and model measurements. Wait
+      // for the last native callback to hand the loop to the test clock.
+      await page.evaluate(() => {
+        const frame = requestAnimationFrame.bind(window);
+        window.nextNativeFrame = () => new Promise(frame);
+      });
+      await page.clock.install();
+      await page.evaluate(() => window.nextNativeFrame());
+      await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 600)));
+      // The live stage advances the animals while compileAsync polls
+      // for shaders. Use Three's synchronous compile in the capture only,
+      // so machine load cannot change the number of poses before drawing.
+      await page.evaluate(() => {
+        const { gl } = window.menagerie.view;
+        gl.compileAsync = async (...args) => gl.compile(...args);
+      });
+      const stageStepMs = 16, stageFrames = 2; // build, then draw
+      await page.clock.runFor(2 * stageStepMs);
+      await click('Meet the animals');
+      await page.mouse.move(-20,-20);
+      for (let i = 0; i < stageFrames; i++) await page.clock.runFor(stageStepMs);
+      assert.ok(await page.locator('.front.live').isVisible(), 'Live animal stage did not load');
+      await snap(index + '-stage-' + label, 0, { stageStepMs, stageFrames });
+    }, viewport, 'live');
+  }
   shots.sort((a,b) => a.name.localeCompare(b.name));
   assert.ok(shots.length > 0 && (!list || shots.length === enabled.size), 'Unknown or missing shot');
   const manifest = {

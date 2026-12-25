@@ -11,7 +11,7 @@ import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { SURFACES } from './surface-data.ts';
-import { GLSL_SURFACE, details } from './view-surface.ts';
+import { GLSL_SURFACE, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
 import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
@@ -140,6 +140,7 @@ float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
 vec4 nzm(vec2 p){ vec2 i = floor(p), f = p - i; return textureGrad(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, dFdx(p) / 64.0, dFdy(p) / 64.0); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
 uniform highp sampler2DArray uSoil;
+uniform float uGroundPixels;
 ${GLSL_SURFACE}
 const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
@@ -161,6 +162,16 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     vec3 grain = mix(sampleA, sampleB, blend);
     float variation = reliefOf(grain, int(mat.x)) * (1.0 + 0.85 * blend * (1.0 - blend));
     float highLight = max(0.13, 1.0 + variation * mat.z); lift = clamp(0.5 + variation * 0.3, 0., 1.);          // tufts, stones and litter as they stand in the picture
+    // Fade in another scale when a surface texel spans several pixels.
+    // Keep the extra grain out of the height field: zooming must not move
+    // the edges of a sand bank. Both passes use the same world coordinates.
+    float detail = smoothstep(1.02, 2.62, uGroundPixels * mat.y / ${SURFACE_SIDE.toFixed(1)});
+    if (detail > 0.) {
+      vec2 fineUV = mat2(.8,-.6,.6,.8) * uv * 4.85 + lo.zy * .19;
+      vec3 fine = texture(uSurface,vec3(fineUV,mat.x)).rgb;
+      float fibre = reliefOf(fine,int(mat.x));
+      highLight *= 1. + detail * clamp(fibre * mat.z * .52,-.36,.46);
+    }
     s.r = mix(0.5 + (highLight - 1.0) * 0.5 / k.y, s.r, mat.w);
     s.g = mix(0.5 + variation * 0.125, s.g, mat.w);
     s.b = mix(0.5 + variation * 0.17, s.b, mat.w);
@@ -619,7 +630,7 @@ export class Ground {
     });
     this.cover = new GroundCover(this.group,this.material);
     this.u.uCover.value = this.cover.focus;
-    this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u, ...details, uSoil: { value: soilStack() } }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
+    this.paint = new THREE.ShaderMaterial({ uniforms: { ...shade.u, ...this.u, ...details, uGroundPixels: this.sheet.pixelsPerTile, uSoil: { value: soilStack() } }, vertexShader: PAINT_V, fragmentShader: PAINT, side: THREE.DoubleSide, blending: THREE.NoBlending });
     this.plain = patch(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), shade, { key: 'plain', indoors: true });
     this.baseY = levelY(Math.min(commonLevel(w), minLevel(w.heights) + 1)) - 0.62;
     for (let i = 0; i < this.cw * this.ch; i++) { this.chunks.push(null); this.dirty.add(i); }
