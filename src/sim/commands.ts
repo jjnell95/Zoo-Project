@@ -26,9 +26,8 @@ import { begin, commit, putBuilding, putProps, setByte, settle, takeBuildings, t
 import { cents, cleanName, type Edit, type SimCore } from './sim-core.ts';
 import { putDown } from './trespass.ts';
 import { growsOn } from '../core/roots.ts';
-import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
+import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP, SCULPT } from './world.ts';
 
-const SCULPT = 6;                      // dollars per vertex per level
 const REFUND = 0.5;
 const OUTSIDE = 'That tile is outside your land.';
 

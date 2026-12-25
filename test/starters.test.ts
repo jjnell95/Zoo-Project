@@ -5,7 +5,7 @@ import { box, hash, land, ok } from './core-util.ts';
 import { audit } from './robust-util.ts';
 import { desk, withPage } from './fixture-dom.ts';
 import { STARTERS as CODES } from '../src/content/starters.ts';
-import { RESEARCH, SPECIES } from '../src/content/index.ts';
+import { RESEARCH, SPECIES, TERRAIN, TERRAIN_IDS } from '../src/content/index.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { printCost, printResearch, takeArea, turnPrint, type Taken } from '../src/sim/blueprint.ts';
 import { forecast } from '../src/sim/suitability.ts';
@@ -32,6 +32,14 @@ test('each can be built any way round on level ground and undone, reads back the
     for (const e of s.state.exhibits) { assert.ok(e.intended && e.stain, print.name); const f = forecast(s, e.id, e.intended!, SPECIES[e.intended!].groupMin + 1); assert.ok(f.score >= 80, `${print.name}: ${f.score}`); const sign = s.state.buildings.find(b => b.def === 'exhibit_sign')!; assert.equal(exhibitBeside(s, sign)!.id, e.id); }
     assert.ok(s.undo().ok); assert.equal(hash(s), before);
   }
+});
+
+test('the price on the card is what each costs on bare, level ground, its hills included', () => {
+  for (const { print } of starters()) {
+    const s = land({ size: [64, 64], money: 1e6 }), w = s.state.world, plain = TERRAIN_IDS.find(id => !TERRAIN[id].water && !print.soil.includes(id))!; w.heights.fill(2); w.terrain.fill(TERRAIN_IDS.indexOf(plain)); ok(s, { type: 'bulldoze', tiles: box(s, 2, 2, 60, 58), what: 'props' });
+    assert.equal(printCost(print), s.preview({ type: 'stamp', print, x: 14, y: 14, rot: 0 }).cost, print.name);
+  }
+  assert.ok(starters().some(s => s.print.rise));
 });
 
 test('they show what the tools can do, and most of them need no research', () => {
