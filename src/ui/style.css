@@ -226,7 +226,7 @@ button.chip:hover { border-color: var(--red); background: linear-gradient(#FFF6D
 .it-dinos, .bg-dinos { background: linear-gradient(#FBE6BE, #D8B06E); }
 .it-ground .it-pic, .it-paths .it-pic { padding: 0; }
 .it-ground .por, .it-paths .por { object-fit: cover; }
-.it-barriers, .it-buildings, .it-food, .it-scenery, .it-shelters, .it-toys, .it-staff, .it-clear, .it-height, .bg-barriers, .bg-buildings, .bg-food, .bg-scenery, .bg-shelters, .bg-toys, .bg-staff, .bg-height { background: linear-gradient(#D6EEF8, #B9DC92); }
+.it-barriers, .it-buildings, .it-food, .it-scenery, .it-places, .it-shelters, .it-toys, .it-staff, .it-clear, .it-height, .bg-barriers, .bg-buildings, .bg-food, .bg-scenery, .bg-places, .bg-shelters, .bg-toys, .bg-staff, .bg-height { background: linear-gradient(#D6EEF8, #B9DC92); }
 .grid.wide { grid-template-columns: minmax(0, 1fr); }
 .it-wide { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; background: var(--cream); min-height: 5.25rem; }
 .it-wide .it-pic { height: 100%; min-height: 4.875rem; background: linear-gradient(#D6EEF8, #B9DC92); display: grid; place-items: center; }
@@ -929,3 +929,7 @@ button.stamp:hover > span { border-color: #a04a11; background: #ffdd72; }
 }
 .land-mosaic { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); height: 100%; }
 .land-mosaic .portrait { min-width: 0; min-height: 0; }
+/* a ready-made place: its focal point in front of two of its plants */
+.pic-group { position: relative; display: block; width: 100%; height: 100%; }
+.pic-group .portrait { position: absolute; left: -6%; top: 0; width: 66%; height: 66%; } .pic-group .portrait:nth-child(2) { left: 40%; }
+.pic-group .portrait:last-child { left: 16%; top: 30%; width: 70%; height: 70%; }

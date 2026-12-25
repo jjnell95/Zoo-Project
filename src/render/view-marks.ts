@@ -197,8 +197,14 @@ export class Marks {
     if (g.kind === 'habitat') {
       const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const plot = g.ok && g.heights ? { ...w, heights: g.heights } : w;
-      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : 0.48, 0.03));
+      const bad = new Set(g.bad ?? []);                       // where it is known what is in the way, the rest of the plan stays pale
+      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : bad.has(t) ? 0.8 : bad.size ? 0.22 : 0.48, 0.03));
       this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
+      // An arrow at each way in: leaf green where the player's path is there to meet it.
+      for (const j of g.joins ?? []) {
+        const a = facing(j.rot), dx = Math.sin(a), dy = Math.cos(a), mx = j.x + 0.5 + dx * 0.22, my = j.y + 0.5 + dy * 0.22;
+        for (const s of [-1, 1]) this.strip(w, mx - dy * 0.3 * s, my + dx * 0.3 * s, mx - dx * 0.42, my - dy * 0.42, line * 1.8, !g.ok ? NO : j.open ? YES : CHALK, pulse);
+      }
     } else if (g.kind === 'tiles') {
       const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const palette = new Map<string, ReturnType<typeof rgb>>();

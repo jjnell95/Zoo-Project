@@ -4,14 +4,16 @@ import { fossilGroups, fossilWords } from '../core/prehistory.ts';
 import { animalGroups } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
-import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PLACES, PLACE_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { placeBill, placeResearch } from '../sim/places.ts';
 import { api } from './simapi.ts';
 import type { Tool } from './tools.ts';
 import type { Category, PanelId, PortraitKind } from './app.ts';
 import type { IconId } from './icons.ts';
 import { BIOME, ROLE, inline, join, level, money, plural, price, strengthWords, viewWords, cap } from './text.ts';
 
-export interface Pic { kind: PortraitKind; id: string }
+/** `by`: smaller things to stand beside it, for something made of several. */
+export interface Pic { kind: PortraitKind; id: string; by?: readonly Pic[] }
 export interface Item {
   key: string; cat: Category; name: string; cost: string; price: number; tool: Tool;
   pic: Pic | { icon: IconId };
@@ -37,7 +39,8 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
   { id: 'buildings', name: 'Buildings', title: 'Buildings', tabs: [
     { id: 'buildings', name: 'Buildings', hint: 'The front has to touch a path so guests can walk in.' },
     { id: 'food', name: 'Food and shops', hint: 'Hungry guests go home. Happy guests buy souvenirs.' },
-    { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' }] },
+    { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' },
+    { id: 'places', name: 'Places', hint: 'Whole corners for guests, ready to put down. Change any part of them afterwards.' }] },
   { id: 'staff', name: 'Staff', title: 'Hire staff', tabs: [{ id: 'staff', name: 'Staff', hint: 'Animals only get fed if you have a zookeeper.' }] },
 ];
 export const TABS: Tab[] = PANELS.flatMap(p => p.tabs);
@@ -86,6 +89,7 @@ export function allItems(): Item[] {
       facts: [BOUGHS[id] ? 'A low branch gives birds a perch.' : '', d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? 'Grows in a tank.' : d.needs === 'water' ? 'Place on pond water.' : d.needs === 'tidal' ? 'Plant in a saltwater pond or tank.' : d.needs === 'any' ? 'Use on land or in water.' : ''].filter(Boolean) });
   }
   for (const id of BUILDING_IDS) { const d = BUILDINGS[id]; if (d.role === 'entrance') continue; out.push({ key: 'u:' + id, cat: buildingTab(d), name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'building', id }, pic: { kind: 'building', id }, research: d.research, blurb: d.blurb, facts: buildingFacts(d) }); }
+  for (const id of PLACE_IDS) { const d = PLACES[id], b = placeBill(id); out.push({ key: 'k:' + id, cat: 'places', name: d.name, price: b.cost, cost: money(b.cost), tool: { kind: 'place', id }, pic: { ...d.pic, by: d.by.map(q => ({ kind: 'prop', id: q })) }, research: placeResearch(id)[0], blurb: `${d.blurb} ${d.tip}`, facts: [`${b.width} by ${b.depth} tiles. Upkeep ${money(b.upkeep)} a month.`, 'A path that is there already is kept.'] }); }
   for (const id of SPECIES_IDS) { const d = SPECIES[id]; if (!d) continue; out.push({ key: 'a:' + id, cat: d.group === 'marine' ? 'ocean' : d.group === 'prehistoric' ? 'dinos' : 'animals', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'animal', id }, pic: { kind: 'species', id }, research: d.research, blurb: d.designNote, facts: speciesFacts(d), species: id, biomes: [d.biome] }); }
   for (const id of Object.keys(ROLE) as StaffRole[]) out.push({ key: 'h:' + id, cat: 'staff', name: ROLE[id].name, price: 0, cost: `${money(api.WAGES[id])} a month`, tool: { kind: 'staff', id }, pic: { kind: 'staff', id }, blurb: ROLE[id].blurb, facts: [`${ROLE[id].does}.`] });
   return cache = out;
@@ -95,7 +99,7 @@ export function itemOf(key: string): Item | undefined { if (!byKey.size) for (co
 /** The item a tool came from. A building being moved, or an animal picked up, came from none. */
 export function itemOfTool(t: Tool | null): Item | undefined {
   if (!t) return undefined;
-  const pre: Partial<Record<Tool['kind'], string>> = { barrier: 'b:', terrain: 't:', path: 'p:', prop: 'r:', building: 'u:', animal: 'a:', staff: 'h:' };
+  const pre: Partial<Record<Tool['kind'], string>> = { barrier: 'b:', terrain: 't:', path: 'p:', prop: 'r:', building: 'u:', place: 'k:', animal: 'a:', staff: 'h:' };
   return t.kind === 'sculpt' ? itemOf('s:' + t.op) : pre[t.kind] && 'id' in t ? itemOf(pre[t.kind]! + t.id) : undefined;
 }
 
