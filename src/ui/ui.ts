@@ -8,7 +8,7 @@ import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
-import { Tools, type Arrow } from './tools.ts';
+import { Tools, poseable, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
@@ -22,7 +22,7 @@ import { Title } from './title.ts';
 import { Coach } from './coach.ts';
 import { centreOf, iconBtn, planOf, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
-import { boxOf, fitInto, type Box } from './boxes.ts';
+import { boxOf, fitInto, takes, type Box } from './boxes.ts';
 import { BUILDINGS } from '../content/index.ts';
 import { columns, sheets, side } from './art/index.ts';
 import { OVERLAY } from './text.ts';
@@ -90,23 +90,23 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     plantMix: id => dialogs.plantMix(id),
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),
-    select(ref, tab) { if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
+    select(ref, tab) { app.tools.mark([]); if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
     show(ref, span) { const p = refPoint(app.sim(), ref); if (isPhone()) { resume = null; books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y, span); },
     go(x, y) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref); root.classList.toggle('following', !!ref); }, following: () => following,
-    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; resume = t && from !== 'clear' ? from : null; if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
-    dock: (c, item, liked) => { if (c) { resume = null; books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
-    list: (id, f) => { hud.closePop(); if (id) { resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
+    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; resume = t && from !== 'clear' ? from : null; if (t) { app.tools.mark([]); if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
+    dock: (c, item, liked) => { const was = room(); if (c) { resume = null; books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!, was); }, dockOpen: () => dock.category(),
+    list: (id, f) => { hud.closePop(); if (id) { app.tools.mark([]); resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };
-  /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. */
+  /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. With nobody in it yet, those it is being made ready for. */
   function client(): Client | null {
-    const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))]; return l.length ? { species: l, exhibit: id } : null; }, r = inspect.current();
-    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id), plan = c ? undefined : planOf(sim, r.id); if (c) return c; if (plan) return { species: [plan], exhibit: r.id }; }   // nobody lives there yet: the animal it is being made ready for
+    const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))], plan = planOf(sim, id); return l.length ? { species: l, exhibit: id } : plan ? { species: [plan], exhibit: id } : null; }, r = inspect.current();
+    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id); if (c) return c; }
     return app.tools.over ? of(app.tools.over) : null;
   }
   /** What is left of the picture between the panels. */
@@ -114,7 +114,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const all = boxOf(world.getBoundingClientRect()), out = { ...all }, W = all.r - all.l;
     for (const e of [dock.side, dock.panel, lists.el, inspect.el, hud.bar, dock.card]) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
-      if (r.width > W * 0.6 || e === dock.card) { if (r.top + r.bottom < all.t + all.b) out.t = Math.max(out.t, r.bottom); else out.b = Math.min(out.b, r.top); } else if (r.left + r.right < all.l + all.r) out.l = Math.max(out.l, r.right); else out.r = Math.min(out.r, r.left);
+      // A sheet or a bar goes right across. The catalog of a phone on its side can take two thirds and still stands at the left.
+      if (r.width > W * 0.9 || e === dock.card) { if (r.top + r.bottom < all.t + all.b) out.t = Math.max(out.t, r.bottom); else out.b = Math.min(out.b, r.top); } else if (r.left + r.right < all.l + all.r) out.l = Math.max(out.l, r.right); else out.r = Math.min(out.r, r.left);
     }
     return out;
   }
@@ -145,11 +146,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const f = fitInto(box, { l: r.l + 12, t: r.t + 12, r: r.r - 12, b: r.b - 12 }, mid, 0.25); if (f.scale > 0.995 && Math.hypot(f.dx, f.dy) < 1) return;
     app.follow(null); offCentre(c.x, c.y, -((p.x - mid.x) * f.scale + f.dx), -((p.y - mid.y) * f.scale + f.dy), v.center().zoom / f.scale);
   }
-  /** A panel must not lie on top of the thing it is about. */
-  function uncover(ref: Ref) {
+  /** A panel must not lie on top of the thing it is about. With `was`, the room there was before a panel opened, only if that is what covers it:
+   *  a player who has moved on to work elsewhere is not fetched back. */
+  function uncover(ref: Ref, was?: Box) {
     const p = refPoint(app.sim(), ref);
     if (!p || following || !playing) return;
     const v = game.view, s = v.project(p.x, p.y), r = room();
+    if (was && !takes(was, r, s)) return;
     const body = ref.type === 'animal' && v.animalBounds(ref.id);
     if (body && r.r - r.l > 70 && r.b - r.t > 70) {
       // Leave air around the silhouette. Only pan as far as the panel requires.
@@ -268,7 +271,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
-    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.opts.habitat)) app.tools.rotate(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.tool?.kind === 'place' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { game.setSpeed(e.code === 'Digit1' ? 1 : e.code === 'Digit2' ? 3 : 8); refresh(); }
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');

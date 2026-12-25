@@ -76,6 +76,7 @@ function plain(t: Tip, tank: boolean): Advice {
   // The sim says which cure it means. The words are never read for it.
   if (t.cure === 'hire') return { ...a, cat: 'staff', item: 'h:' + (t.role ?? (tank ? 'aquarist' : 'keeper')) };
   if (t.cure === 'assign') return { ...a, assign: true };
+  if (t.cure === 'open') return a;       // nothing to buy
   if (t.cure === 'filter') return { ...a, cat: 'buildings', item: 'u:filtration_plant' };
   if (cat === 'staff') return a;
   if (t.fits?.length) return { ...a, cat: catOf(SPECIES[t.fits[0]]), item: 'a:' + t.fits[0], fits: t.fits };
@@ -91,22 +92,9 @@ export const adviceIn = (sim: Sim, exhibit: number): Advice[] => api.tips(sim, {
 export const adviceOf = (t: Tip, tank: boolean): Advice => plain(t, tank);
 
 /* ---- is this exhibit ready for animals? ---- */
-/** Which animal the player means to keep in an exhibit nobody lives in yet. Only remembered while the game is open: after loading, the list asks again. */
-const plans = new WeakMap<Sim, Map<number, SpeciesId>>();
-export const planOf = (sim: Sim, exhibit: number): SpeciesId | undefined => plans.get(sim)?.get(exhibit);
-export function planFor(sim: Sim, exhibit: number, species: SpeciesId | null): void {
-  let m = plans.get(sim);
-  if (!m) {
-    const kept = new Map<number, SpeciesId>();
-    plans.set(sim, m = kept);
-    // A clean undo rewinds the id counter. A later fence may receive that
-    // id, whereas repairing a broken fence still belongs to its old yard.
-    sim.on('exhibits', ({ ids }) => {
-      for (const id of ids) if (id >= sim.state.nextId) kept.delete(id);
-    });
-  }
-  if (species) m.set(exhibit, species); else m.delete(exhibit);
-}
+/** Which animal the player means to keep in an exhibit nobody lives in yet. The exhibit remembers it, in a save as well. */
+export const planOf = (sim: Sim, exhibit: number): SpeciesId | undefined => sim.d.byId.exhibit(exhibit)?.intended;
+export const planFor = (sim: Sim, exhibit: number, species: SpeciesId | null): void => { sim.apply({ type: 'planFor', exhibit, species }); };
 const READY_EVERY = 12;                 // ticks a reading stays good while nothing is built, hired or adopted
 const readings = new WeakMap<Sim, Map<number, { key: string; r: Readiness | null }>>();
 /** The list for one exhibit and whoever is planned for it. Asked for by every row of a list five times a second, so a reading is kept until something changes. */

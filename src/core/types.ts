@@ -1,6 +1,6 @@
 // The contract. Every module builds against this file. Change it only by adding.
-import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId } from '../content/ids.ts';
-export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId };
+import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId } from '../content/ids.ts';
+export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId };
 
 /* ------------------------------------------------------------------ time and space
  * Tile (x,y): integers, x east 0..w-1, y south 0..h-1. Tile centre is (x+.5, y+.5). One tile is about 4 m.
@@ -197,6 +197,7 @@ export interface Exhibit {
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
+  intended?: SpeciesId;                            // whom the player means to keep here. Says something only while nobody lives here
 }
 
 export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
@@ -307,13 +308,16 @@ export type HabitatStyle = 'box' | 'natural' | 'reserve';
 export interface HabitatCommand {
   type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
 }
+/** A ready-made corner for guests, built in one go. x,y is the north-west tile of what it covers once turned. */
+export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: number; rot: Rot }
 export type Command =
   | HabitatCommand
+  | PlaceCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
-  | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' ; level?: number }
+  | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null }
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
-  | { type: 'prop'; items: { def: PropId; x: number; y: number }[] }
+  | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot }
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
@@ -327,6 +331,7 @@ export type Command =
   | { type: 'moveStaff'; id: number; x: number; y: number }
   | { type: 'moveGuest'; id: number; x: number; y: number }   // picked up and put down, anywhere. Yes, there too
   | { type: 'rename'; ref: Ref | 'zoo'; name: string }
+  | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
@@ -400,12 +405,13 @@ export interface Suitability { score: number; parts: SuitabilityPart[] }
 export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
 
 /* ------------------------------------------------------------------ renderer */
-export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'litter' | 'scenery' | 'barriers';
+export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
-      structures: { def: BuildingId; x: number; y: number; rot: Rot }[] }
-  | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string; colors?: string[] }
+      structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
+      joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }

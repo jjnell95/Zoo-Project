@@ -7,7 +7,7 @@ import type { Tools } from './tools.ts';
 /** The four big buttons. */
 export type PanelId = 'build' | 'adopt' | 'buildings' | 'staff';
 /** Every tab behind them, and the one thing that has none: clearing. 'animals' is the Land tab. */
-export type Category = 'barriers' | 'paths' | 'plants' | 'rocks' | 'ground' | 'height' | 'animals' | 'ocean' | 'dinos' | 'shelters' | 'toys' | 'buildings' | 'food' | 'scenery' | 'staff' | 'clear';
+export type Category = 'barriers' | 'paths' | 'plants' | 'rocks' | 'ground' | 'height' | 'animals' | 'ocean' | 'dinos' | 'shelters' | 'toys' | 'buildings' | 'food' | 'scenery' | 'places' | 'staff' | 'clear';
 /** What else opens beside the buttons: the lists of the bottom bar, the goals and the messages. */
 export type ListId = 'goals' | 'messages' | 'animals' | 'guests' | 'exhibits' | 'staff';
 /** The big pages in the middle: zoo status, research, and the facts about one animal. */

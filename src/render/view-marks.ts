@@ -5,6 +5,7 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { edgeInfo, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
 import { exposureOn, exposureField } from '../sim/exposure.ts';
+import { bestView, viewField } from '../sim/views.ts';
 import { ORDER } from './view-water.ts';
 import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
@@ -18,7 +19,7 @@ import type { PeopleRenderer } from './people.ts';
 type RGB = [number, number, number];
 const rgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 /** Sun yellow for what is picked, leaf green for yes, red for no, white lines, and dark wood under them so that they show on snow and sand alike. */
-const PICKED = rgb('#FFD02E'), YES = rgb('#63D23C'), NO = rgb('#EE3B28'), CHALK = rgb('#FFFFFF'), GOLD = rgb('#F7C531'), BARK = rgb('#2E1B0C'), TEAL = rgb('#1C7F96'), WARN = rgb('#E8432E');
+const PICKED = rgb('#FFD02E'), YES = rgb('#63D23C'), NO = rgb('#EE3B28'), CHALK = rgb('#FFFFFF'), GOLD = rgb('#F7C531'), BARK = rgb('#2E1B0C'), TEAL = rgb('#1C7F96'), WARN = rgb('#E8432E'), CUT = rgb('#FF9A1F');
 
 /** Flat strips and patches laid over the ground, collected afresh each time and drawn in one call. */
 class Ink {
@@ -43,7 +44,7 @@ export class Marks {
   private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
   private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
   private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
-  private overlay: OverlayId = 'none'; private overClock = 9; private fade = 0;
+  private overlay: OverlayId = 'none'; private overClock = 9; private overEdits = -1; private fade = 0; private overOf = 0; private best = -1;
   selected: Ref | null = null;
   constructor(private scene: THREE.Object3D, private ground: Ground, private animals: AnimalRenderer, private people: PeopleRenderer, private brink: Brink) {
     const m = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
@@ -59,9 +60,12 @@ export class Marks {
   get wantsWear() { return this.overlay === 'barriers'; }
   private heat(sim: Sim, dt: number): void {
     const u = this.ground.u.uOverOn, on = this.overlay !== 'none'; this.fade += ((on ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 12)); if (this.fade < 0.01) this.fade = 0; if (this.fade > 0.99) this.fade = 1; u.value = this.fade;
-    if (!on || (this.overClock += dt) < 1) return; this.overClock = 0;
+    const only = this.overlay === 'views' && this.selected?.type === 'exhibit' ? this.selected.id : 0; if (only !== this.overOf) { this.overOf = only; this.overClock = 9; }
+    // At once after an edit: a zoo that stands still is drawn for a moment only, and would keep the old colors.
+    if (!on || ((this.overClock += dt) < 1 && sim.edits === this.overEdits)) return; this.overClock = 0; this.overEdits = sim.edits;
     const w = sim.state.world, d = sim.d, out = this.ground.over, n = w.w * w.h, put = (i: number, c: RGB, a: number) => { const k = i * 4; out[k] = c[0] * 255; out[k + 1] = c[1] * 255; out[k + 2] = c[2] * 255; out[k + 3] = a * 255; };
     if (this.overlay === 'exposure') { exposureField(sim); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, d.exposure[i])); put(i, ramp(COOL_HOT, v), 0.5 + 0.36 * Math.min(1, v * 2.5)); } }
+    else if (this.overlay === 'views') { const v = viewField(sim, only); this.best = only ? bestView(sim, only)?.spot.tile ?? -1 : -1; for (let i = 0; i < n; i++) { const why = v.why[i]; put(i, why ? why === 1 ? GOLD : FENCED : ramp(SEEN, Math.max(0, v.q[i])), v.q[i] < 0 ? 0 : 0.86); } }
     else if (this.overlay === 'cover') for (let i = 0; i < n; i++) { const v = Math.min(1, d.cover[i]); put(i, ramp(LEAFY, v), 0.25 + 0.6 * v); }
     else if (this.overlay === 'litter') for (let i = 0; i < n; i++) { const v = Math.min(1, w.litter[i] / 160); put(i, ramp(GRUBBY, v), v > 0.02 ? 0.35 + 0.5 * v : 0); }
     else if (this.overlay === 'scenery') { let top = 4; for (let i = 0; i < n; i++) if (d.scenery[i] > top) top = d.scenery[i]; for (let i = 0; i < n; i++) { const v = d.scenery[i] / top; put(i, v < 0 ? WARN : ramp(PRETTY, v), v < 0 ? Math.min(0.7, -v * 2) : 0.2 + 0.6 * v); } }
@@ -116,7 +120,7 @@ export class Marks {
       if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, PICKED, 1); return; }
       const [fw, fd] = footprint(D, b.rot), list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((b.y + j) * w.w + b.x + i);
       this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, PICKED, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, PICKED, 0.7, { dash: true, fill: 0.08 });
-    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95); }
+    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95); if (this.overlay === 'views' && this.overOf === r.id && this.best >= 0) this.ring(w, this.best % w.w + 0.5, ((this.best / w.w) | 0) + 0.5, 0.36 * beat, line * 1.3, PICKED, 1); }
   }
   /** The heart of the game made visible: how far this animal needs people to stay, and who is not. */
   private flight(sim: Sim, id: number, x: number, y: number, alpha: number, line: number, see: number): void {
@@ -197,16 +201,23 @@ export class Marks {
     if (g.kind === 'habitat') {
       const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const plot = g.ok && g.heights ? { ...w, heights: g.heights } : w;
-      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : 0.48, 0.03));
+      const bad = new Set(g.bad ?? []);                       // where it is known what is in the way, the rest of the plan stays pale
+      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : bad.has(t) ? 0.8 : bad.size ? 0.22 : 0.48, 0.03));
       this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
+      // An arrow at each way in: leaf green where the player's path is there to meet it.
+      for (const j of g.joins ?? []) {
+        const a = facing(j.rot), dx = Math.sin(a), dy = Math.cos(a), mx = j.x + 0.5 + dx * 0.22, my = j.y + 0.5 + dy * 0.22;
+        for (const s of [-1, 1]) this.strip(w, mx - dy * 0.3 * s, my + dx * 0.3 * s, mx - dx * 0.42, my - dy * 0.42, line * 1.8, !g.ok ? NO : j.open ? YES : CHALK, pulse);
+      }
     } else if (g.kind === 'tiles') {
-      const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      const bad = new Set(g.bad ?? []), cut = new Set(g.cut ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const palette = new Map<string, ReturnType<typeof rgb>>();
       let k = 0;
       for (const i of all) {
         const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i), paint = g.colors?.[k++];
         if (paint && !palette.has(paint)) palette.set(paint, rgb(paint));
-        this.patch(w, x, y, b ? NO : paint ? palette.get(paint)! : c, b ? 0.62 : paint ? 0.83 : 0.5, 0.03);
+        this.patch(w, x, y, b ? NO : cut.has(i) ? CUT : paint ? palette.get(paint)! : c, b ? 0.62 : cut.has(i) ? 0.8 : paint ? 0.83 : 0.5, 0.03);
+        if (cut.has(i)) this.strip(w, x + 0.2, y + 0.8, x + 0.8, y + 0.2, 0.16, BARK, 0.75, 0.004);   // a stripe as well as a color, for eyes that see red and orange alike
       }
       this.outline(w, has, all, line, CHALK, 0.95);
     } else if (g.kind === 'edges') {
@@ -233,7 +244,7 @@ export class Marks {
   dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
 }
 
-const COOL_HOT: RGB[] = [TEAL, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), WARN], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], GRUBBY: RGB[] = [GOLD, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [WARN, rgb('#F2A65A'), GOLD, rgb('#7FB069'), TEAL];
+const COOL_HOT: RGB[] = [TEAL, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), WARN], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], SEEN: RGB[] = [rgb('#F1EDE4'), rgb('#8FC1BF'), TEAL], FENCED = rgb('#5A2312'), GRUBBY: RGB[] = [GOLD, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [WARN, rgb('#F2A65A'), GOLD, rgb('#7FB069'), TEAL];
 const ramp = (r: RGB[], v: number): RGB => { const k = Math.min(0.9999, Math.max(0, v)) * (r.length - 1), i = Math.floor(k), f = k - i, a = r[i], b = r[i + 1]; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)]; };
 
 /** Paper tinted one colour in the shade and another in the light, see-through but with its near faces hiding its far ones. */

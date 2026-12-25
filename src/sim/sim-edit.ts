@@ -116,7 +116,10 @@ export function undo(c: SimCore): Outcome {
     const next = ed.exhibits.map((was): Exhibit => {
       const now = live.get(was.id);
       if (!now || now.tiles !== was.tiles || now.gate !== was.gate || now.tank !== was.tank) known!.add(was.id);
-      return now ? Object.assign(now, was) : was;
+      if (!now) return was;
+      // Whom it is for was never part of the building work, so it stays as the player last said.
+      const { intended } = now; Object.assign(now, was); if (intended) now.intended = intended; else delete now.intended;
+      return now;
     });
     state.exhibits.splice(0, state.exhibits.length, ...next);
     if (known.size) { d.exhibitAt.fill(0); for (const e of next) for (const i of e.tiles) d.exhibitAt[i] = e.id; }
@@ -133,7 +136,10 @@ export function undo(c: SimCore): Outcome {
     if (state.ruins) state.ruins = state.ruins.filter(r => !shut.some(e => e.id === r.exhibit.id));
     clearFallen(c, ed.touched.edges);
   }
+  // Company of another kind moved in when the fence came down, and the plan for whoever was to live here went with it (keepPlan). It comes back with the empty exhibit.
+  const lost = clean ? [] : ed.exhibits.filter(was => { const e = d.byId.exhibit(was.id); return was.intended && e && !e.intended && d.animalsIn(e.id).length > 0; });
   settle(c, back, null, known);
+  for (const was of lost) { const e = d.byId.exhibit(was.id); if (e && !d.animalsIn(e.id).length) e.intended = was.intended; }
   if (!clean) for (const [id, n] of ed.charged) spend(c, id, -n);
   if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => d.byId.exhibit(e))])]; }
   // Reverse the entry rather than book a new one, so the ledger reads as if it never happened.

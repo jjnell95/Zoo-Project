@@ -74,11 +74,16 @@ function land(s: Sim): Land {
   c.tight = new Uint8Array(n); for (let t = 0; t < n; t++) { const x = t % w.w, y = (t / w.w) | 0, v = vEdge(w, x, y); if (fenced(t, x, y) || stiff(t) || c.walled[t] || c.walled[t + w.w] || c.walled[v] || c.walled[v + 1]) c.tight[t] = 1; }
   return c;
 }
-/** A shelter is entered from its front. If the front opens on a fence or a rock, animals squeeze in anywhere. */
-function hangDoors(s: Sim, c: Land, b: Building): void {
-  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), front: number[] = [], rest: number[] = [];
+/** The edges round a building, those its front opens on and the others. */
+export function wallsOf(w: World, b: Building): { front: number[]; rest: number[] } {
+  const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), front: number[] = [], rest: number[] = [];
   for (let x = b.x; x < b.x + fw; x++) { (b.rot === 2 ? front : rest).push(hEdge(w, x, b.y)); (b.rot === 0 ? front : rest).push(hEdge(w, x, b.y + fd)); }
   for (let y = b.y; y < b.y + fd; y++) { (b.rot === 1 ? front : rest).push(vEdge(w, b.x, y)); (b.rot === 3 ? front : rest).push(vEdge(w, b.x + fw, y)); }
+  return { front, rest };
+}
+/** A shelter is entered from its front. If the front opens on a fence or a rock, animals squeeze in anywhere. */
+function hangDoors(s: Sim, c: Land, b: Building): void {
+  const w = s.state.world, { front, rest } = wallsOf(w, b);
   const usable = front.some(e => !w.barrier[e] && edgeTiles(w, e).every(t => t >= 0 && !(c.solid[t] & (HARD | ROCK | WATER))));
   if (usable) for (const e of rest) c.walled[e] = 1;
 }
@@ -109,6 +114,9 @@ function bridge(s: Sim, c: Land, tiles: readonly number[]): void {
     for (let t = hit, back = from.get(t)!; back >= 0; t = back, back = from.get(t)!) { c.walled[edgeBetween(w, t, back)] = 0; if (c.solid[back]) c.over[back] = 1; }
   }
 }
+
+/** What is in the way where, for telling the player about it (layout.ts). To read, not to keep or change. */
+export const groundOf = (s: Sim): Pick<Land, 'solid' | 'walled' | 'over'> => land(s);
 
 /** Flags that stop this species. Swimmers in a tank pass over everything. */
 export const maskFor = (sp: SpeciesDef, tank: boolean) => (tank ? 0 : HARD | ROCK | DEN | (sp.water === 'swim' || sp.water === 'aquatic' ? 0 : WATER));
@@ -342,8 +350,10 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   }
   // Coming in to its target it stops minding the fence, or a big animal could never reach food left near one.
   const goal = goalOf(s, tx, ty), x0 = a.x, y0 = a.y;
-  shift(s, a, nx, ny, g, g.clear * Math.min(1, left / (1 + g.clear)), goal, EASE * pace);
   const press = a.hunger < 28 ? 0 : a.hunger < 42 ? 0.4 : 1;     // a hungry one squeezes past, and a starving one minds nobody
+  // Nor does a starving one keep its distance from walls. At the corner of a shelter only one step of two gets it anywhere, and leaning away from the fence
+  // undid that step: it could stand there until it died.
+  shift(s, a, nx, ny, g, g.clear * Math.min(1, left / (1 + g.clear)), goal, press ? EASE * pace : 0);
   // Its nose is at the fence, or against a neighbor it cannot get round, and what it came for is within reach of it: that is as close as it gets.
   // Rocks and neighbors never push harder than it walks, or two in a corner would hold each other there until they starved.
   const held = (a.plan === 'leave' ? 0 : keepIn(s, a, g, goal, g.turn, pace * SHOVE * press)) + (alone ? 0 : keepOff(s, a, g, near, bodies, goal, Math.min(0.05, tank(g) ? Math.max(0.03, pace * 0.6) : pace * 0.6) * press)), got = far2d(a.x - x0, a.y - y0);
@@ -371,7 +381,7 @@ function reachIn(near: Herd): number {
 /** One swims well above the other. */
 const apartInDepth = (a: Animal, b: Animal, p: Body, q: Body) => Math.abs(a.z - b.z) > Math.max(0.35, (p.half + q.half) * 1.1);
 /** Slide the animal by (dx, dy) without crossing anything. */
-function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
+export function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
 /** Nothing at all on the tiles a body lies over, so there is nothing to look at more closely. True most of the time. */
 function clearRound(c: Land, w: World, a: Animal, p: Body): boolean {
   const ch = Math.cos(a.heading), sh = Math.sin(a.heading), r = AIR + p.half, x0 = a.x - ch * p.aft, x1 = a.x + ch * p.fore, y0 = a.y - sh * p.aft, y1 = a.y + sh * p.fore;
@@ -444,7 +454,7 @@ export function fits(s: Sim, x: number, y: number, heading: number, body: Body):
   }
   return (c.solid[ty * w.w + tx] & (HARD | ROCK | DEN)) === 0;
 }
-const TRUNK = Object.fromEntries(Object.values(PROPS).map(p => [p.id, p.kind === 'rock' ? (p.size === 2 ? 0.45 : 0.2) : p.kind === 'tree' ? (p.id === 'baobab' ? 0.34 : p.size === 2 ? 0.16 : 0.09) : 0]));
+export const TRUNK = Object.fromEntries(Object.values(PROPS).map(p => [p.id, p.kind === 'rock' ? (p.size === 2 ? 0.45 : 0.2) : p.kind === 'tree' ? (p.id === 'baobab' ? 0.34 : p.size === 2 ? 0.16 : 0.09) : 0]));
 const goalOf = (s: Sim, tx: number, ty: number) => { const t = tileAt(s, tx, ty); return land(s).solid[t] & DEN ? s.d.buildingAt[t] : 0; };
 
 /** Put an animal at (nx,ny), or as near as the walls allow. The only place that changes x and y, one axis at a time, so no barrier is ever crossed. */

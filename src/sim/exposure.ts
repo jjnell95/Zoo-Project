@@ -51,12 +51,13 @@ export function cast(s: Sim, gx: number, gy: number, ax: number, ay: number): vo
 interface Post { x: number; y: number; r2: number }
 interface Posts { stamp: number; blinds: Post[]; decks: Post[] }
 const postCache = perSim<Posts>(() => ({ stamp: -1, blinds: [], decks: [] }));
+/** Only those that are open. Opening or closing one counts as building (`setOpen`), so the stamp notices. */
 function posts(s: Sim): Posts {
   const c = postCache(s), v = s.d.versions.buildings;
   if (c.stamp === v) return c;
   c.stamp = v; c.blinds = []; c.decks = [];
   for (const b of s.state.buildings) {
-    if (BUILDINGS[b.def].role !== 'view') continue;
+    if (!b.open || BUILDINGS[b.def].role !== 'view') continue;
     const def = BUILDINGS[b.def], [fw, fd] = footprint(def, b.rot), r = def.radius ?? 1.6;
     (b.def === 'viewing_blind' ? c.blinds : c.decks).push({ x: b.x + fw / 2, y: b.y + fd / 2, r2: r * r });
   }
@@ -98,6 +99,12 @@ export function pressureAt(s: Sim, x: number, y: number, flight: number): number
   for (const g of s.state.guests) sum += pressure(s, g, blinds, x, y, flight, here);
   return scale(sum);
 }
+
+/** The same from a single family of three standing at `from`, if nobody else were about. For telling whether a place is quiet whoever comes by. */
+export function familyAt(s: Sim, from: { x: number; y: number }, x: number, y: number, flight: number): number {
+  return scale(pressure(s, { x: from.x, y: from.y, members: FAMILY } as GuestGroup, posts(s).blinds, x, y, flight, s.d.cover[tileOf(s, x, y)]));
+}
+const FAMILY: GuestGroup['members'] = [{ kind: 'adult', look: 0 }, { kind: 'adult', look: 0 }, { kind: 'child', look: 0 }];
 
 /** Who is pressing on this animal, strongest first. The amounts add up to the total. */
 export function exposureOn(s: Sim, a: Animal): { total: number; flight: number; sources: { group: number; distance: number; amount: number }[] } {
@@ -164,8 +171,10 @@ export function whyUnseen(s: Sim, exhibit: number, from: readonly number[]): 'fa
     cast(s, x, y, a.x, a.y); plants += line.planting; fence += 1 - line.view;
   }
   if (!n) return null; const near = Math.max(1, n - far); plants /= near; fence /= near;
-  return far / n > 0.45 && far / n > plants ? 'far' : plants < 0.25 && fence < 0.35 ? null : plants >= fence ? 'plants' : 'fence';
+  return far / n > 0.45 && far / n > plants ? 'far' : plants < 0.25 && fence < 0.35 ? null : worse(plants, fence);
 }
+/** Which of the two takes more of the view, planting or the fence. */
+export const worse = (plants: number, fence: number): 'plants' | 'fence' => plants >= fence ? 'plants' : 'fence';
 /** Residents grouped by exhibit with the box they currently occupy, built once a tick. */
 interface Herd { id: number; x0: number; y0: number; x1: number; y1: number; far: number; animals: Animal[] }
 interface Herds { tick: number; count: number; list: Herd[] }

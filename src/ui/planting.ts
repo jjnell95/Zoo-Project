@@ -4,37 +4,40 @@ import type { PropId, Sim } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { PROP_IDS, PROPS } from '../content/index.ts';
 import { growsOn, type Water } from '../core/roots.ts';
-import { LANDSCAPES, type Landscape } from '../content/wilds.ts';
+import { LANDSCAPES, type Landscape, type Layout } from '../content/wilds.ts';
 import { waterAt } from '../sim/world.ts';
+import { composeMix, isLayout } from './planting-layout.ts';
 
 export const PALETTE_SIZE = 6,
   SHELF_SIZE = 16;
 export type Density = 'light' | 'natural' | 'lush';
-export type GardenMix = { name: string; ids: PropId[]; density: Density; width: 3 | 5 | 7 };
+/** Without a layout every tile is planted on its own, as mixes were before there were any. */
+export type GardenMix = { name: string; ids: PropId[]; density: Density; width: 3 | 5 | 7; layout?: Layout };
 export const DENSITIES = { light: 0.16, natural: 0.34, lush: 0.64 } as const;
-export const landscapeMix = ({name, mix, density}: Landscape): GardenMix => ({
-  name, ids: [...mix], density, width: density === 'light' ? 7 : 5,
+export const landscapeMix = ({name, mix, density, layout}: Landscape): GardenMix => ({
+  name, ids: [...mix], density, width: density === 'light' ? 7 : 5, layout,
 });
 export const GARDENS: GardenMix[] = [
-  { name: 'Oak woodland', ids: ['oak', 'maple', 'birch', 'cinnamon_fern', 'wild_rose', 'hollow_log'], density: 'natural', width: 5 },
-  { name: 'Sunlit meadow', ids: ['bluestem', 'lupine', 'poppy', 'coneflower', 'sunflower', 'feather_grass'], density: 'lush', width: 5 },
-  { name: 'Savanna shade', ids: ['acacia', 'baobab', 'elephant_grass', 'thorn_scrub', 'termite_mound'], density: 'light', width: 7 },
+  { name: 'Oak woodland', ids: ['oak', 'maple', 'birch', 'cinnamon_fern', 'wild_rose', 'hollow_log'], density: 'natural', width: 5, layout: 'grove' },
+  { name: 'Sunlit meadow', ids: ['bluestem', 'lupine', 'poppy', 'coneflower', 'sunflower', 'feather_grass'], density: 'natural', width: 5, layout: 'open' },
+  { name: 'Savanna shade', ids: ['acacia', 'baobab', 'elephant_grass', 'thorn_scrub', 'termite_mound'], density: 'light', width: 7, layout: 'open' },
   {
     name: 'Rainforest trail',
     ids: ['kapok', 'tree_fern', 'heliconia', 'elephant_ear', 'philodendron', 'rain_orchid'],
     density: 'lush',
     width: 5,
+    layout: 'layered',
   },
-  { name: 'Desert garden', ids: ['saguaro', 'agave', 'ocotillo', 'yucca', 'barrel_cactus', 'sandstone_slab'], density: 'light', width: 5 },
-  { name: 'Fern canyon', ids: ['cycad', 'lycopod', 'monkey_puzzle', 'seed_fern', 'horsetail', 'ammonite'], density: 'natural', width: 5 },
-  { name: 'Lily pond', ids: ['willow', 'reeds', 'pickerelweed', 'lotus', 'water_lily', 'water_poppy'], density: 'natural', width: 5 },
+  { name: 'Desert garden', ids: ['saguaro', 'agave', 'ocotillo', 'yucca', 'barrel_cactus', 'sandstone_slab'], density: 'light', width: 5, layout: 'open' },
+  { name: 'Fern canyon', ids: ['cycad', 'lycopod', 'monkey_puzzle', 'seed_fern', 'horsetail', 'ammonite'], density: 'natural', width: 5, layout: 'layered' },
+  { name: 'Lily pond', ids: ['willow', 'reeds', 'pickerelweed', 'lotus', 'water_lily', 'water_poppy'], density: 'natural', width: 5, layout: 'margin' },
   {
     name: 'Coral shelf',
     ids: ['staghorn_coral', 'brain_coral', 'table_coral', 'sea_fan', 'bubble_coral', 'giant_clam'],
     density: 'natural',
     width: 5,
   },
-  { name: 'Macaw grove', ids: ['kapok', 'mango', 'banyan', 'bromeliad', 'heliconia', 'philodendron'], density: 'light', width: 7 },
+  { name: 'Macaw grove', ids: ['kapok', 'mango', 'banyan', 'bromeliad', 'heliconia', 'philodendron'], density: 'light', width: 7, layout: 'grove' },
   { name: 'Kelp garden', ids: ['kelp', 'ribbon_kelp', 'sea_lettuce', 'seagrass', 'dulse'], density: 'lush', width: 5 },
   ...LANDSCAPES.map(landscapeMix),
 ];
@@ -58,7 +61,8 @@ export function decodeMixes(raw: string): GardenMix[] {
       )
         continue;
       if (typeof entry.density !== 'string' || !Object.hasOwn(DENSITIES, entry.density) || ![3, 5, 7].includes(entry.width)) continue;
-      shelf.push({ name, ids, density: entry.density, width: entry.width });
+      // A layout this version does not know plants evenly.
+      shelf.push({ name, ids, density: entry.density, width: entry.width, ...(isLayout(entry.layout) ? { layout: entry.layout } : {}) });
       if (shelf.length === SHELF_SIZE) break;
     }
   } catch {
@@ -90,6 +94,7 @@ export function scatterMix(sim: Sim, tiles: Iterable<number>, mix: GardenMix, sa
     d = sim.d;
   const allowed = mix.ids.filter((id) => catalog.has(id) && sim.unlocked(PROPS[id]));
   if (!allowed.length) return [];
+  if (isLayout(mix.layout)) return composeMix(sim, tiles, allowed, mix.layout, mix.density);
   const sites: Water[] = [null, 'fresh', 'salt', 'fresh', 'salt'];
   const groups = sites.map((water, index) => allowed.filter(id => growsOn(PROPS[id], water, index >= 3)));
   const small = groups.map((group) => group.filter((id) => PROPS[id].size === 1));

@@ -33,15 +33,33 @@ The five tours cover all 252 species. Each one opens a fresh, playable copy with
 2. Pick a species and press **Build habitat**. **Box** saves on fencing, **Natural** leaves room for young animals, and **Reserve** gives you extra space. Turn the plan with **R** or try a new layout with **F**.
 3. Click open land to build. On a touch screen, tap to preview and press **Build** to confirm. You can undo the entire habitat before adopting.
 4. Click inside to adopt. Choose **Pair** or **Group** to move several animals in together. Check **Name on adoption** to name the whole group. Select any resident and choose **Name animal** to rename it later. Find it again in **Animals → Named**.
-5. Run a path from the entrance along the fence. Hire a zookeeper for land animals. The planner can add a water filter for a new tank or reuse one within 12 tiles. Hire a marine specialist to care for the animals.
+5. Run a path from the entrance along the fence. Draw it with **Line**, **Brush** or **Plaza**. Any part that guests could not reach from the front gate shows in striped orange. Hire a zookeeper for land animals. The planner can add a water filter for a new tank or reuse one within 12 tiles. Hire a marine specialist to care for the animals.
 
-For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
+For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, **Smooth** steep banks into gentle slopes, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
-To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of fifteen starter mixes from the **Mix library**. Choose the density and width, then press **Use mix**. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+To place one tree or rock just so, keep **Single** and press **R** or **Turn** to turn it an eighth at a time. **Shift + R** turns it back. Choose **Small**, **Medium** or **Large**, or leave **Vary angle** and **Vary size** on for a natural look. Alt + click a plant to take up a single one with the same direction and size, even while you are planting a mix.
+
+To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of nineteen starter mixes from the **Mix library**. Choose the density, width and layout, then press **Use mix**. **Groves**, **Open country**, **Layered** and **Water's edge** arrange the plants in clumps, beds and clearings and keep the ground beside a path low. **Even** scatters them everywhere. One stroke plants about as much as the animals of that habitat like. Paint the same ground again to fill it in a little more, but go easy where animals like open country. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+
+![The same savanna planted evenly on the left, and laid out as groves, watering holes and open grass on the right](docs/planting-layouts.webp)
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
 Choose from 136 land animals, 52 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 14 barriers and 12 path surfaces. The 197 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 20 rocks and eight garden decorations.
+
+## Add a ready-made place
+
+![Guests at the Savanna viewing bay beside a giraffe exhibit, with a feeding talk on the left](docs/viewing-bay.webp)
+
+Open **Buildings** and choose **Places** for five small corners that are ready for guests: a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. It turns itself to meet your path, and a viewing place turns its open side to an exhibit. If a path is in the way, or there is no exhibit in view, it says so. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like. Tired guests sit down on benches beside an exhibit before they go home, and some of those watching go over to a feeding talk next to it.
+
+## Look after an exhibit
+
+Select an exhibit and open **Advice**. The list at the top checks the fence, ground, water, shelter and room, whether the animals get along and have the company they need, who feeds them and where guests can stand. An empty exhibit remembers which animal you are planning for, even after you save and load.
+
+**Layout** tells you when something is in the animals' way: a pond that cuts the exhibit in two, a shelter with its door against a fence, or no quiet corner for a shy animal. Press **Show me** to light up the spot. It is only a tip and never changes how happy the animals are.
+
+Leaf eaters go to the plants you give them. A giraffe eats from treetops, a goat from bushes and an elephant from either, so leave some open ground beside the tree.
 
 ## Explore Fossil Coast
 
@@ -49,7 +67,7 @@ Choose from 136 land animals, 52 marine species and 64 prehistoric or recently e
 
 Choose **Zoo tours → Fossil Coast** to see all 12 new dinosaurs and 12 prehistoric sea creatures. Follow the west bank for the dinosaurs or cross the river for the ocean tanks. Press **Shift + M**, search for **feathered tyrannosaur** and select the camera to follow Yutyrannus. Choose **Dinosaurs**, **Ancient seas** or **Fossil Coast** in the camera and use the arrows to visit one animal of each species on the route.
 
-To create your own landscape, press **T**, select a ground material and open **Mix landscape…**. Choose **Cypress swamp**, **Freshwater marsh**, **Arctic tundra**, **Tide pools** or **Glacier margin**. Drag across flat ground to paint the banks and water together. **Plant mix** loads a matching set of six plants and scenery pieces. Try extending a marsh in two strokes and watch the channels join up.
+To create your own landscape, press **T**, select a ground material and open **Mix landscape…**. Choose **Cypress swamp**, **Freshwater marsh**, **Arctic tundra**, **Tide pools**, **Glacier margin**, **Savanna**, **Woodland glade**, **Rainforest floor** or **Desert wash**. Drag across flat ground to paint the banks and water together. **Plant mix** loads a matching set of six plants and scenery pieces. Try extending a marsh in two strokes and watch the channels join up. Desert wash paints dry sand channels, so it works on slopes too.
 
 ## Explore Wild Shores
 
@@ -89,6 +107,10 @@ The 100 building models include the entrance, guest facilities, staff buildings,
 
 Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
 
+Under the passport stamps, **Their day so far** lists what has happened to that party: the animals they saw, what they ate and rode, and what went wrong, like a line that was too long or a hedge in the way. Click a line to go there.
+
+Press **O** for the **Views** layer, which colors the paths by how well guests can see. Gold means plants or buildings are in the way and dark brown means a fence is. Click an exhibit to check just that one. Its **Guests** tab says where the best spot is.
+
 A feeding talk needs a tour guide and a spot within five path tiles of a view of the animals. Select the station to schedule talks. Open the calendar for the weather forecast. On rainy days guests buy umbrellas and look for a covered table. During a hot spell they seek drinks and safari hats. A sponsorship booth lets guests donate to the exhibit of an animal they have seen.
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
@@ -101,7 +123,7 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | Right drag or Space and drag | Move with a tool selected |
 | Wheel or pinch | Zoom |
 | Q / E | Turn the view |
-| R / Shift + R | Rotate a building or habitat in either direction |
+| R / Shift + R | Rotate a building, place, habitat or single plant in either direction |
 | F | Shuffle a habitat plan |
 | Space, 1, 2, 3 | Pause or choose a speed |
 | G, M, O | Toggle the grid, toggle the map, cycle information layers |

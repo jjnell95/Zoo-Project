@@ -16,11 +16,14 @@ import { feedingPanel } from './talks.ts';
 import { comments } from './comments.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
+import { daySoFar } from './guest-day.ts';
+import { viewLine } from '../sim/views.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 import { ACT_ON } from '../sim/guest-memory.ts';
 import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
 import { VIEW_SAYS, type ReadyRow } from '../sim/readiness.ts';
 import { count } from '../sim/suitability.ts';
+import { layout, type Finding } from '../sim/layout.ts';
 
 function since(now: number, tick?: number) {
   if (tick == null) return 'No record yet';
@@ -51,7 +54,9 @@ export class Inspector {
     const { b, app } = this, n = typeof name === 'string' ? h('h2', { class: 'sign' }, name) : rename ? editable(b, 'Click to rename', name, rename, 'sign') : b.text(h('h2', { class: 'sign' }), name);
     return h('header', { class: 'head in-head' }, h('span', { class: 'in-pic' }, pic), h('div', { class: 'in-name' }, n, b.text(h('p'), sub)), iconBtn('up', 'Show more', () => { this.el.classList.toggle('tall'); }, 'head-b in-grow'), iconBtn('close', 'Close', () => { app.sfx('close'); app.select(null); }, 'head-b'));
   }
-  private tabbed(label: string, defs: TabDef[]) { if (!defs.some(d => d.id === this.tab)) this.tab = defs[0].id; return tabs(this.b, label, defs, () => this.tab, id => { this.tab = id; this.app.sfx('click'); }); }
+  private tabbed(label: string, defs: TabDef[]) { if (!defs.some(d => d.id === this.tab)) this.tab = defs[0].id; return tabs(this.b, label, defs, () => this.tab, id => { this.turn(id); this.app.sfx('click'); }); }
+  /** Ground lit up by the page being left goes dark: nothing on the next one says what it was. */
+  private turn(tab: string) { this.tab = tab; this.app.tools.mark([]); }
   private foot(...kids: Child[]) { return h('footer', { class: 'in-foot' }, ...kids); }
   private act(id: Parameters<typeof icon>[0], label: string, title: string, f: () => void) { return h('button', { class: 'act', title, onclick: () => { this.app.sfx('click'); f(); } }, icon(id), h('span', null, label)); }
   private followBtn(r: Ref) { const { app } = this, on = () => app.following()?.type === r.type && app.following()?.id === r.id, x = this.act('crosshair', 'Follow', 'Keep the view on them', () => { app.follow(on() ? null : r); this.b.update(); }); this.b.attr(x, 'aria-pressed', () => String(on())); return x; }
@@ -107,7 +112,7 @@ export class Inspector {
     const head = this.head(pic, () => E().name, () => `${e.tank ? 'Tank' : 'Exhibit'}, ${exhibitSize(E())}`, name => app.run({ type: 'rename', ref: me, name }));
     const care = () => { const c = carers(sim, E()); return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `Any ${lower(ROLE[job].name)}` : 'Nobody!'; }, uncared = () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return r.reason; } return ''; };
-    const ready = () => readyFor(sim, id), idle = () => uncared() && carers(sim, E()).hired > 0, toStaff = () => { this.tab = 'care'; b.update(); };      // there are people with the job, and all of them are kept to other exhibits
+    const ready = () => readyFor(sim, id), idle = () => uncared() && carers(sim, E()).hired > 0, toStaff = () => { this.turn('care'); b.update(); };      // there are people with the job, and all of them are kept to other exhibits
     const warn = () => leak() || (uncared() ? ready()?.rows.find(r => r.key === 'carer')?.text ?? '' : 'The water is getting dirty. This tank needs a water filter building nearby.');
     const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warn), under(b, warn, b.swap(h('div'), () => leak() ? 'f' : idle() ? 'a' : uncared() ? 's' : 'w', () => leak() ? btn('Fences', () => app.dock('barriers', undefined, true), { icon: 'wall' }) : idle() ? btn('Assign', toStaff, { icon: 'person' }) : uncared() ? btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }) : btn('Build one', () => app.dock('buildings', 'u:filtration_plant'), { icon: 'house' })))), () => living().length > 0 && (!!leak() || uncared() || (E().tank && !api.filtered(sim, E()))));
     let fenceVersion = -1, fence: number[] = [];
@@ -129,10 +134,14 @@ export class Inspector {
       bb.show(h('p', { class: 'note warn' }, 'Repair worn sections by drawing over them with the same fence, or hire a maintenance worker.'), () => weakest() < 40),
       h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' }))];
     const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
-      section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), section('What is in it', this.makeup(bb, E))];
+      section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), this.layout(bb, id), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
     const seen = () => ready()?.rows.find(r => r.key === 'viewing');
+    // Where the best spot is, or what spoils it. Animals move, so it is asked again once a day and not at every refresh.
+    let lineAt = '', line = ''; const best = () => { const k = `${sim.edits} ${Math.floor(sim.state.tick / TICKS_PER_DAY)}`; if (k !== lineAt) { lineAt = k; line = viewLine(sim, id); } return line; }, showing = () => app.overlay() === 'views';
+    const views = (bb: Binds) => { const x = h('button', { class: 'btn btn-plain', title: 'Color the paths by how well guests can see (O)', onclick: () => { app.setOverlay(showing() ? 'none' : 'views'); app.sfx('click'); b.update(); } }, icon('eye'), bb.text(h('span'), () => showing() ? 'Hide views' : 'Show views')); bb.attr(x, 'aria-pressed', () => String(showing())); return h('div', { class: 'btns' }, x); };
     const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => seen()?.text ?? VIEW_SAYS.none), () => seen()?.done === false),
+      bb.show(bb.text(h('p', { class: 'note' }), best), () => seen()?.done !== false && !!best()), views(bb),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
     const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check the staff who should stay with this exhibit. Everyone else goes where they are needed.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),
@@ -171,6 +180,22 @@ export class Inspector {
     if (r.done) { mark.append(h('span', null, r.label, ' ', h('small', { style: 'font-weight:400;color:var(--soft)' }, r.text))); return mark; }
     const a = adviceOf(r.tip!, tank); mark.append(h('span', null, r.label), h('p', { style: 'grid-column:2' }, r.text));
     return h('div', { class: 'tip-row' }, mark, a.cat ? this.cure(a.cat, a.item) : a.assign ? h('button', { class: 'cure', title: 'Choose staff for this exhibit', 'aria-label': 'Choose staff for this exhibit', onclick: () => { this.app.sfx('open'); staff(); } }, icon('person')) : null);
+  }
+  /** What gets in their way when they walk about. For the player to know: it is no part of how well the exhibit suits them. */
+  private layout(b: Binds, id: number): HTMLElement {
+    const { app } = this, sim = app.sim(), found = () => layout(sim, id), key = (f: Finding) => f.text + f.tiles.join(), lit = (f: Finding) => app.tools.marked.join() === f.tiles.join();
+    return b.swap(h('div'), () => found().map(key).join('|'), b2 => {
+      app.tools.mark([]);                  // the ground has changed under what was shown
+      return found().length ? section('Layout', h('div', { class: 'advice' }, found().map(f => {
+        const show = btn('Show me', () => { app.sfx('click'); if (lit(f)) app.tools.mark([]); else this.point(f.tiles); b.update(); }, { icon: 'crosshair', title: 'Show it on the ground. Escape puts it away' });
+        return h('div', { class: 'tip-row spot' }, h('p', null, f.text), b2.attr(show, 'aria-pressed', () => String(lit(f))));
+      }))) : null;
+    });
+  }
+  /** Light up some ground and bring it into view. */
+  private point(tiles: number[]) {
+    const { app } = this, w = app.sim().state.world.w, mid = (l: number[]) => (Math.min(...l) + Math.max(...l) + 1) / 2;
+    app.tools.set(null); app.tools.mark(tiles); app.go(mid(tiles.map(t => t % w)), mid(tiles.map(t => (t / w) | 0)));
   }
   private makeup(bb: Binds, E: () => Exhibit): HTMLElement {
     const sim = this.app.sim(), w = sim.state.world, v = () => { const d = sim.d.versions; return [d.terrain, d.props, d.barriers, d.buildings].join(); }, { app } = this;
@@ -227,7 +252,7 @@ export class Inspector {
     const likes = (bb: Binds) => [section(g.loves.length > 1 ? 'Favorite animals' : 'Favorite animal', g.loves.length ? h('div', { class: 'favs' }, g.loves.map(s => h('button', { class: 'fav', onclick: () => app.book('species', s) }, app.portrait('species', s), h('b', null, speciesName(s, 2)), sim.state.animals.some(a => a.species === s) ? face(1) : h('small', null, 'Not in your zoo')))) : h('p', { class: 'dim' }, 'They like them all!')),
       section('Seen so far', bb.list(h('div', { class: 'chips' }), () => G().seen, s => s, get => h('button', { class: 'chip', title: speciesName(get(), 2), onclick: () => app.book('species', get()) }, app.portrait('species', get())), 'Nothing yet.')), meter(bb, 'Learned', () => G().learning)];
     return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes },
-      { id: 'thoughts', name: 'Thoughts', make: bb => comments(app, bb, 'guest', () => G().comments, 'No comments yet. Follow along to hear what they think.') }, { id: 'passport', name: 'Passport', make: bb => passport(app, bb, G) }]), this.foot(this.followBtn(me), this.liftBtn(me))];
+      { id: 'thoughts', name: 'Thoughts', make: bb => comments(app, bb, 'guest', () => G().comments, 'No comments yet. Follow along to hear what they think.') }, { id: 'passport', name: 'Passport', make: bb => [passport(app, bb, G), daySoFar(app, bb, G)] }]), this.foot(this.followBtn(me), this.liftBtn(me))];
   }
 
   /* ---------------------------------------------------------------- staff */

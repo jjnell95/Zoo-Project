@@ -2,7 +2,7 @@
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
-import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
@@ -10,9 +10,11 @@ import { maskFor, standable } from './animal-nav.ts';
 import { spoken } from './animal-names.ts';
 import { program } from './feedings.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
+import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { answer, noteYoung } from './letters.ts';
+import { easeEarth } from './smooth.ts';
 import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
 import { ask, charge, ground, react, sites } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
@@ -26,8 +28,8 @@ const SCULPT = 6;                      // dollars per vertex per level
 const REFUND = 0.5;
 const OUTSIDE = 'That tile is outside your land.';
 
-/** `build` plans change the zoo through an Edit and can be undone. The others act at once. */
-interface Plan extends Outcome { key?: LedgerKey; at?: { x: number; y: number }; build?: (ed: Edit) => number[] | void; act?: () => number[] | void }
+/** `build` plans change the zoo through an Edit and can be undone, and `after` runs once the exhibits have been matched with it. The others act at once. A `quiet` act is no event: undo is as exact after it as before. */
+interface Plan extends Outcome { key?: LedgerKey; at?: { x: number; y: number }; build?: (ed: Edit) => number[] | void; after?: () => void; act?: () => number[] | void; quiet?: boolean }
 const no = (reason: string, bad: number[] = [], cost = 0): Plan => ({ ok: false, cost, reason, ...(bad.length ? { bad } : {}) });
 const lower = (s: string) => s.toLowerCase();
 const the = (b: Building) => `the ${lower(BUILDINGS[b.def].name)}`;
@@ -112,7 +114,7 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
 }
 
 function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan {
-  if (cmd.op !== 'raise' && cmd.op !== 'lower' && cmd.op !== 'level') return no('Raise it, lower it or level it.');
+  if (cmd.op !== 'raise' && cmd.op !== 'lower' && cmd.op !== 'level' && cmd.op !== 'smooth') return no('Raise it, lower it, level it or smooth it.');
   const w = c.state.world, held = new Map<number, string | null>();
   const holder = (v: number) => { let h = held.get(v); if (h === undefined) held.set(v, h = heldBy(c, v)); return h; };
   const s = new Sieve(cmd.tiles, t => {
@@ -121,6 +123,12 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
     return by.every(Boolean) ? `${by[0]![0].toUpperCase()}${by[0]!.slice(1)} is in the way.` : null;
   });
   if (!s.good.length) return no(s.why || 'Nothing to shape there.', s.bad);
+  if (cmd.op === 'smooth') {
+    const { want, rough } = easeEarth(w, s.good.flatMap(t => corners(w, t)), v => holder(v) !== null), job = moveEarth(w, want, v => holder(v) !== null);
+    if ('stuck' in job) return no(`Too steep beside ${holder(job.stuck) ?? 'the next slope'}.`, s.good);
+    if (!job.steps) return no(`That is as smooth as it gets.${rough.length ? ` ${cap(holder(rough[0])!)} holds the rest in place.` : ''}`, s.bad);
+    return { ok: true, cost: job.steps * SCULPT, ...s.rest, build: ed => layEarth(c, ed, job.moves) };
+  }
   const first = levels(c, s.good[0]), target = clamp(Math.round(cmd.level !== undefined && Number.isFinite(cmd.level) ? cmd.level : (first[0] + first[1] + first[2] + first[3]) / 4), 0, MAX_LEVEL);
   const want = new Map<number, number>();
   for (const t of s.good) for (const v of corners(w, t)) if (!holder(v)) want.set(v, cmd.op === 'level' ? target : clamp(w.heights[v] + (cmd.op === 'raise' ? 1 : -1), 0, MAX_LEVEL));
@@ -262,7 +270,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
         const seed = t * 4 + k;
         found.push({
           def: def.id, x: def.size === 2 ? x + 0.5 : x + 0.25 + 0.5 * (k & 1), y: def.size === 2 ? y + 0.5 : y + 0.25 + 0.5 * (k >> 1),
-          rot: Math.floor(hash2(seed, 1, c.state.seed) * 628) / 100, scale: Math.round(85 + hash2(seed, 2, c.state.seed) * 30) / 100,
+          rot: turned(it.rot) ?? Math.floor(hash2(seed, 1, c.state.seed) * 628) / 100, scale: grown(it.scale) ?? Math.round(85 + hash2(seed, 2, c.state.seed) * 30) / 100,
         });
         cost += shed.take(def.id) ? 0 : def.cost;
       }
@@ -276,6 +284,11 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
     return made.map(p => p.id);
   } };
 }
+/** How the player wants a plant turned and grown, in the same steps as nature's own. Anything that is no number is left to nature.
+ *  The sizes stay inside nature's range, so a branch still holds a bird and a trunk still clears its tile. Price, cover and shade go by the kind of plant alone. */
+const FULL_TURN = Math.PI * 2;
+const turned = (v?: number) => (Number.isFinite(v) ? Math.round((((v! % FULL_TURN) + FULL_TURN) % FULL_TURN) * 100) / 100 : undefined);
+const grown = (v?: number) => (Number.isFinite(v) ? Math.round(clamp(v!, 0.85, 1.15) * 100) / 100 : undefined);
 const cell = (fx: number, fy: number) => (fx >= 0.5 ? 1 : 0) | (fy >= 0.5 ? 2 : 0);
 
 /* ------------------------------------------------------------------ buildings */
@@ -432,6 +445,61 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
     for (const e of edges) { setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, 100); ed.touched.edges.add(e); }
     for (const b of structures) putBuilding(c, ed, freshBuilding(c, b));
     if (typeof filter === 'object') putBuilding(c, ed, freshBuilding(c, filter));
+    putProps(c, ed, plants.map(p => ({ ...p, id: c.id() })));
+  }, after: () => { const e = exhibitOn(c, tiles[0]); if (e) e.intended = cmd.species; } };
+}
+
+/* ------------------------------------------------------------------ ready-made places */
+/** Path, beds, seats and a building or two in one edit, by the rules each of them follows on its own. A path the player has already laid where the
+ *  place wants one is kept as it is, with whatever stands on it, and costs nothing. So is a pond where the place wants water. */
+function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
+  const w = c.state.world, def = entry(PLACES, cmd.place);
+  if (!def || ![0, 1, 2, 3].includes(cmd.rot)) return no('There is no such place.');
+  if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return no(OUTSIDE);
+  const locked = placeResearch(def.id).find(research => !c.unlocked({ research }));
+  if (locked) return no(needs(c, locked));
+  const plan = placeFor(cmd), at = { x: cmd.x + plan.width / 2, y: cmd.y + plan.depth / 2 }, ids = plan.tiles.filter(p => inside(w, p.x, p.y)).map(p => idx(w, p.x, p.y));
+  if (ids.length < plan.tiles.length) return no(OUTSIDE, ids);
+  const own = new Map(ids.map((t, i) => [t, plan.tiles[i]])), broken = new Set(c.state.fallen?.map(f => f.edge)), old: Prop[] = [];
+  const cut = (t: number) => tileEdges(w, tx(w, t), ty(w, t)).some((e, d) => own.has(t + [-w.w, 1, w.w, -1][d]) && (w.barrier[e] || broken.has(e)));
+  const s = new Sieve(ids, t => {
+    const p = own.get(t)!, b = wallsOn(c, t), ex = exhibitOn(c, t), water = waterAt(w, t);
+    if (!mine(c, t)) return OUTSIDE;
+    if (b) return `${The(b)} is in the way.`;
+    if (ex) return `That goes outside the fence, not in ${ex.name}.`;
+    if (cut(t)) return 'There is a fence in the way.';
+    if (p.path ? !w.path[t] && water && def.path !== 'boardwalk' : water && (p.built || p.plants.some(q => !growsOn(PROPS[q.def], water)))) return 'That needs dry land.';
+    if (!p.path && w.path[t]) return 'There is a path in the way.';
+    const here = c.d.propsAt.get(t) ?? [];
+    if (here.some(q => PROPS[q.def].relic)) return 'There is a landmark here. Choose a clear spot.';
+    old.push(...here);
+    return null;
+  });
+  if (s.bad.length) return no(s.why, s.bad);
+
+  // Foundations and ponds are leveled. Paths and beds follow the ground, which must not rise more than a building would stand.
+  const steep = 'The ground is too steep here. Level it or try another spot.', high = (t: number) => corners(w, t).map(v => w.heights[v]), all = ids.flatMap(high).sort((a, b) => a - b), middle = all[all.length >> 1];
+  if (all.at(-1)! - all[0] > 2) return no(steep, ids.filter(t => high(t).some(l => l !== middle)));
+  const stands = plan.stands.filter(b => { const t = idx(w, b.x, b.y); return !BUILDINGS[b.def].onPath || !(buildingOn(c, t) || t === gateTile(c)); });
+  const paths = ids.filter(t => own.get(t)!.path && !w.path[t]), soils = ids.flatMap(t => { const { soil } = own.get(t)!; return soil && !w.path[t] && !waterAt(w, t) && w.terrain[t] !== terrainIndex(soil) ? [{ t, soil }] : []; });
+  const flat = [...new Set([...ids.filter(t => own.get(t)!.built), ...soils.filter(q => TERRAIN[q.soil].water).map(q => q.t)].flatMap(t => corners(w, t)))], floor = flat.map(v => w.heights[v]).sort((a, b) => a - b)[flat.length >> 1];
+  const pinned = (v: number) => heldBy(c, v) !== null || tilesAt(w, v).some(t => c.d.exhibitAt[t]), held = flat.filter(v => w.heights[v] !== floor && pinned(v));
+  const job = moveEarth(w, new Map(flat.map(v => [v, floor])), pinned);
+  if (held.length || 'stuck' in job) return no(steep, ids.filter(t => !held.length || corners(w, t).some(v => held.includes(v))));
+
+  const shed = new Shed(c), plants = plan.tiles.flatMap(p => p.plants);
+  let cost = paths.length * PATHS[def.path].cost + job.steps * SCULPT;
+  for (const { soil } of soils) cost += TERRAIN[soil].cost;
+  for (const b of stands) cost += BUILDINGS[b.def].cost;
+  for (const p of plants) if (!shed.take(p.def)) cost += PROPS[p.def].cost;
+  const way = reach(c, plan), reason = !way.joined ? 'Guests cannot get in yet. Join its path to one of yours.' : !way.open ? 'The path beside it does not lead to the gate yet.' : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
+  return { ok: true, cost, at, reason, build: ed => {
+    shed.clear(ed);
+    layEarth(c, ed, job.moves);
+    takeProps(c, ed, old);
+    for (const { t, soil } of soils) { setByte(ed, w.terrain, t, terrainIndex(soil)); ed.touched.ground.add(t); }
+    for (const t of paths) { setByte(ed, w.path, t, PATH_IDS.indexOf(def.path) + 1); ed.touched.paths.add(t); }
+    for (const b of stands) putBuilding(c, ed, freshBuilding(c, b));
     putProps(c, ed, plants.map(p => ({ ...p, id: c.id() })));
   } };
 }
@@ -603,7 +671,15 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if (BUILDINGS[b.def].price === undefined) return no('Nobody pays for that.');
       return Number.isFinite(cmd.price) ? act(() => { b.price = cents(clamp(cmd.price, 0, 10)); }) : no('That is not a price.');
     }
-    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; }) : no('That building is already gone.'); }
+    // Where people stand to watch, and what that does to the animals, is worked out ahead and kept until something is built. A lookout that shuts is as good as gone.
+    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if (BUILDINGS[b.def].role === 'view') c.d.versions.buildings++; }) : no('That building is already gone.'); }
+    case 'planFor': {
+      const e = c.d.byId.exhibit(cmd.exhibit), { species } = cmd;
+      if (!e) return no('That exhibit is not there any more.');
+      if (species !== null && !entry(SPECIES, species)) return no('Nobody has heard of that animal.');
+      if (species !== null && c.d.animalsIn(e.id).length) return no(`Animals live in ${e.name} already.`);
+      return { ...act(() => { if (species) e.intended = species; else delete e.intended; }), quiet: true };
+    }
     case 'setSalinity': {
       const e = c.d.byId.exhibit(cmd.exhibit);
       if (!e) return no('That exhibit is no longer there.');
@@ -667,6 +743,7 @@ function plan(c: SimCore, cmd: Command): Plan {
 function draft(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
     case 'habitat': return planHabitat(c, cmd);
+    case 'place': return planPlace(c, cmd);
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
@@ -715,12 +792,12 @@ export function apply(c: SimCore, cmd: Command): Outcome {
   const key = p.key ?? (p.cost < 0 ? 'refunds' : 'construction');
   if (!p.build) {
     const made = p.act?.();
-    c.rev++;
+    if (!p.quiet) c.rev++;
     c.book(key, -p.cost, p.at?.x, p.at?.y);
     return report(p, made);
   }
   const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), made = p.build(ed), was = c.state.money;
-  settle(c, ed.touched, ed);
+  settle(c, ed.touched, ed); p.after?.();
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);
   if (!c.free) { react(c, before, ed); if (cmd.type !== 'path') ed.charged = charge(c, p.cost, ground(c, ed.touched), ed.touched.edges); }

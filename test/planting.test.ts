@@ -29,7 +29,7 @@ test('a single stroke crosses a shore and a tank without putting the wrong plant
 });
 test('one undo restores the whole stroke including its cost, leaving pre-existing plants untouched', () => {
   const s = land(),
-    items = scatterMix(s, box(s, 10, 10, 9, 9), GARDENS[0], 13);
+    items = scatterMix(s, box(s, 10, 10, 9, 9), { ...GARDENS[0], layout: undefined }, 13); // evenly, so that one oak can only stand in the way of one plant
   const first = items[0];
   ok(s, { type: 'prop', items: [{ ...first, def: 'oak' }] });
   const initial = structuredClone(s.state.props);
@@ -57,20 +57,26 @@ test('drag direction and frame rate cannot reshuffle the brush, denser strokes f
   const s = land(),
     tiles = box(s, 10, 10, 25, 25),
     sort = (a: PlantSite, b: PlantSite) => a.y - b.y || a.x - b.x;
-  let last: PlantSite[] = [];
-  for (const density of Object.keys(DENSITIES) as GardenMix['density'][]) {
-    const mix = { ...GARDENS[0], density },
-      a = scatterMix(s, tiles, mix, 2),
-      b = scatterMix(s, [...tiles].reverse(), mix, 2);
-    assert.deepEqual(a.sort(sort), b.sort(sort));
-    assert.ok(last.length < a.length && last.every((p) => a.some((q) => q.def === p.def && q.x === p.x && q.y === p.y)));
-    assert.notDeepEqual(a, scatterMix(s, tiles, mix, 3).sort(sort));
-    last = a;
+  // Even planting takes a new roll of the dice for each stroke. A layout belongs to the ground, so it stays put.
+  for (const layout of [undefined, GARDENS[0].layout!]) {
+    let last: PlantSite[] = [];
+    for (const density of Object.keys(DENSITIES) as GardenMix['density'][]) {
+      const mix = { ...GARDENS[0], density, layout },
+        a = scatterMix(s, tiles, mix, 2),
+        b = scatterMix(s, [...tiles].reverse(), mix, 2);
+      assert.deepEqual(a.sort(sort), b.sort(sort));
+      assert.ok(last.length < a.length && last.every((p) => a.some((q) => q.def === p.def && q.x === p.x && q.y === p.y)));
+      const next = scatterMix(s, tiles, mix, 3).sort(sort);
+      if (layout) assert.deepEqual(a, next);
+      else assert.notDeepEqual(a, next);
+      last = a;
+    }
+    assert.equal(new Set(last.map((p) => p.def)).size, GARDENS[0].ids.length);
   }
-  assert.equal(new Set(last.map((p) => p.def)).size, GARDENS[0].ids.length);
 });
 test('saved brushes accept only known purchasable items, widths and densities', () => {
-  assert.deepEqual(decodeMixes(JSON.stringify(GARDENS)), GARDENS);
+  // There are more starter mixes than places on the shelf, so read them back a shelf at a time.
+  for (let i = 0; i < GARDENS.length; i += SHELF_SIZE) assert.deepEqual(decodeMixes(JSON.stringify(GARDENS.slice(i, i + SHELF_SIZE))), GARDENS.slice(i, i + SHELF_SIZE));
   for (const raw of [
     '',
     null,

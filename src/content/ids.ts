@@ -189,3 +189,6 @@ export const BUILDING_IDS = [
   'toy_ball','salt_lick','scent_post','float_toy','hide_box','puzzle_feeder','tire_swing','ice_block','basking_lamp','mud_wallow','climbing_frame','current_jet',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
+/** Ready-made places: see places.ts. */
+export const PLACE_IDS = ['savanna_bay', 'picnic_nook', 'wetland_overlook', 'cafe_courtyard', 'entrance_garden'] as const;
+export type PlaceId = typeof PLACE_IDS[number];

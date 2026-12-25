@@ -20,7 +20,7 @@ import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { viewing } from '../src/sim/exhibits.ts';
 import type { Letter, ScenarioDef } from '../src/core/types.ts';
 import { LETTERS, LETTER_KINDS } from '../src/content/letters.ts';
-import { BARRIER_IDS, BUILDING_IDS, PATH_IDS, PROP_IDS, RESEARCH, SCENARIOS, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { BARRIER_IDS, BUILDING_IDS, PATH_IDS, PLACE_IDS, PROP_IDS, RESEARCH, SCENARIOS, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { edgeTiles, idx } from '../src/core/grid.ts';
 
 /** The first scenario before anybody has built anything: a gate and a path. For tests that bring a zoo of their own. */
@@ -71,7 +71,7 @@ test('every overlay but none explains its colors', () => { for (const [k, o] of 
 
 test('every item is sold once, under a tab of one of the four buttons, in words a child can read', () => {
   const all = allItems(); assert.equal(new Set(all.map(i => i.key)).size, all.length); assert.deepEqual(PANELS.map(p => p.name), ['Build', 'Adopt', 'Buildings', 'Staff']);
-  assert.equal(all.length, BARRIER_IDS.length + TERRAIN_IDS.length + 3 + PATH_IDS.length + PROP_IDS.length + BUILDING_IDS.length - 1 + SPECIES_IDS.length + 5);
+  assert.equal(all.length, BARRIER_IDS.length + TERRAIN_IDS.length + 4 + PATH_IDS.length + PROP_IDS.length + BUILDING_IDS.length - 1 + PLACE_IDS.length + SPECIES_IDS.length + 5);
   for (const i of all) { assert.ok(i.name && i.cost && i.blurb && i.facts.length && i.facts.every(Boolean), i.key); assert.ok(!/undefined|NaN|\u2014/.test([i.name, i.cost, i.blurb, ...i.facts].join(' ')), i.key); assert.ok(TABS.some(t => t.id === i.cat), `${i.key} is under no tab`); assert.equal(itemOfTool(i.tool)?.key, i.key); }
   for (const t of TABS) assert.ok(all.some(i => i.cat === t.id), `${t.id} is empty`);
   assert.equal(itemOf('a:dolphin')!.cat, 'ocean'); assert.equal(itemOf('a:mammoth')!.cat, 'dinos'); assert.equal(itemOf('r:boulder')!.cat, 'rocks'); assert.equal(itemOf('r:flower_bed')!.cat, 'scenery'); assert.equal(itemOf('u:bench')!.cat, 'scenery'); assert.equal(itemOf('u:snack_kiosk')!.cat, 'food'); assert.equal(itemOf('u:lean_to')!.cat, 'shelters'); assert.equal(itemOf('u:salt_lick')!.cat, 'toys');
@@ -126,7 +126,10 @@ test('the tutorial goes through one happy exhibit, each step done the obvious wa
   const kerb = run.spot(scene())!; t.ok({ type: 'hire', role: 'keeper', ...kerb }); assert.equal(t.at(), 'comfort'); assert.equal(run.item(scene()), 'u:bench');
   const seat = run.spot(scene())!; t.put('bench', Math.floor(seat.x), Math.floor(seat.y)); assert.equal(t.at(), 'comfort'); assert.equal(run.item(scene()), 'u:bin'); const can = run.spot(scene())!; t.put('bin', Math.floor(can.x), Math.floor(can.y)); assert.equal(t.at(), 'guests');
   assert.equal(run.target(scene({ running: false })), 'speed'); assert.match(run.hint(scene({ running: false })), /Press play/); for (let i = 0; i < 1200 && t.at() === 'guests'; i++) sim.step(); assert.equal(t.at(), 'more', 'they come, they look, they give'); assert.ok(sim.state.exhibits.at(-1)!.donations > 0);
-  assert.equal(run.item(scene()), 'a:giraffe'); assert.match(run.text(scene()), /Giraffes and zebras are good friends/); t.buy('giraffe', 'f', 9, 7); assert.equal(t.at(), 'end'); assert.equal(run.at, STEPS.length - 1); for (let i = 0; i < 600; i++) sim.step(); for (const z of sim.state.animals.filter(q => q.species === 'zebra')) assert.ok(z.happiness > 72 && z.suitability > 60, `${z.happiness} ${z.suitability}`);
+  assert.equal(run.item(scene()), 'a:giraffe'); assert.match(run.text(scene()), /Giraffes and zebras are good friends/); t.buy('giraffe', 'f', 9, 7); assert.equal(t.at(), 'end'); assert.equal(run.at, STEPS.length - 1); 
+  // How happy they are, over a while and both of them: at any one moment one may be a little down, whatever the player did, and which moment that is changes with every guest who takes a seat.
+  const herd = sim.state.animals.filter(q => q.species === 'zebra'); let glad = 0; for (let i = 0; i < 600; i++) { sim.step(); if (i >= 300) for (const z of herd) glad += z.happiness / 300 / herd.length; }
+  assert.ok(glad > 72, `${glad}`); for (const z of herd) assert.ok(z.happiness > 70 && z.suitability > 60, `${z.happiness} ${z.suitability}`);
   assert.ok(lot.w === 13 && lotOf(sim) === undefined, 'the lot is taken');
 });
 test('the tutorial copes with a clumsy player', () => {

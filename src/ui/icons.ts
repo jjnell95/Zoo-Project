@@ -62,6 +62,7 @@ const G = {
   raise: { p: 'M2 21h20M12 17V8', f: 'M12 2l6 8H6z' },
   lower: { p: 'M2 3h20M12 7v9', f: 'M12 22l6-8H6z' },
   flat: { p: 'M2 12h20M7 4v4M17 4v4M7 16v4M17 16v4' },
+  smooth: { p: 'M2 21h20M3 8l4-4 5 4 5-4 4 4', f: 'M2 18.500c5 0 6-7 10-7s5 7 10 7z' },
   move: { p: 'M12 5v14M5 12h14', f: 'M12 1l3.5 5h-7zM12 23l3.5-5h-7zM1 12l5-3.500v7zM23 12l-5-3.500v7z' },
   gate: { p: 'M3 2v20M21 2v20M3 8h18M3 17h18M9 8v9M15 8v9' },
   crosshair: { p: `${disc(12, 12, 6)}M12 1v6M12 17v6M1 12h6M17 12h6` },

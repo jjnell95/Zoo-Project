@@ -334,6 +334,8 @@ function shelter(c: Case): Judged {
   return { score, advice: have ? `The shelter is too small for all of them. Add another, like ${o.what}.${o.after}` : `${They(c)} would like ${o.what} to sleep in.${o.after}` };
 }
 
+/** Two animals that would rather live alone, and could be a couple. One too many by the sum, and said to be fine all the same. */
+export const couple = (s: Sim, exhibit: number, id: SpeciesId): boolean => { const l = SPECIES[id].groupMax === 1 ? s.d.animalsIn(exhibit).filter(a => a.species === id && grown(s, a)) : []; return l.length === 2 && l[0].sex !== l[1].sex; };
 function social(c: Case): Judged {
   // Young at their mother's side fill a group up but do not crowd it.
   const { sp, own, s, ex } = c, all = own.adults + own.young, [one, many] = spoken(sp.id);
@@ -343,8 +345,7 @@ function social(c: Case): Judged {
   }
   if (own.adults <= sp.groupMax) return { score: 100, advice: '' };
   const n = own.adults - sp.groupMax;
-  const males = sp.groupMax === 1 && s.d.animalsIn(ex.id).filter(a => a.species === sp.id && a.sex === 'm').length;
-  return { score: 100 * clamp(1 - n / (sp.groupMax + 1) * 0.8, 0, 1), advice: sp.groupMax === 1 ? `${upper(many)} like to live alone${males === 1 && n === 1 ? ', though a pair is fine for having babies' : ''}. Move ${count(n)} to another exhibit.` : `There are too many ${many} in here. Move ${count(n)} to another exhibit.` };
+  return { score: 100 * clamp(1 - n / (sp.groupMax + 1) * 0.8, 0, 1), advice: sp.groupMax === 1 ? `${upper(many)} like to live alone${couple(s, ex.id, sp.id) ? ', though a pair is fine for having babies' : ''}. Move ${count(n)} to another exhibit.` : `There are too many ${many} in here. Move ${count(n)} to another exhibit.` };
 }
 
 function neighbors(c: Case): Judged {

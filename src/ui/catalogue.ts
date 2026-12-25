@@ -4,14 +4,16 @@ import { fossilGroups, fossilWords } from '../core/prehistory.ts';
 import { animalGroups } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
-import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PLACES, PLACE_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { placeBill, placeResearch } from '../sim/places.ts';
 import { api } from './simapi.ts';
 import type { Tool } from './tools.ts';
 import type { Category, PanelId, PortraitKind } from './app.ts';
 import type { IconId } from './icons.ts';
 import { BIOME, ROLE, inline, join, level, money, plural, price, strengthWords, viewWords, cap } from './text.ts';
 
-export interface Pic { kind: PortraitKind; id: string }
+/** `by`: smaller things to stand beside it, for something made of several. */
+export interface Pic { kind: PortraitKind; id: string; by?: readonly Pic[] }
 export interface Item {
   key: string; cat: Category; name: string; cost: string; price: number; tool: Tool;
   pic: Pic | { icon: IconId };
@@ -23,11 +25,11 @@ export interface Tab { id: Category; name: string; hint: string }
 export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[] = [
   { id: 'build', name: 'Build', title: 'Build exhibits', tabs: [
     { id: 'barriers', name: 'Fences', hint: 'Drag from corner to corner. A fence that goes all the way around makes an exhibit.' },
-    { id: 'paths', name: 'Paths', hint: 'Guests walk on paths. Lay one next to every exhibit.' },
+    { id: 'paths', name: 'Paths', hint: 'Guests walk on paths. Draw a line, paint freely or fill a plaza, and lay one next to every exhibit.' },
     { id: 'plants', name: 'Foliage', hint: 'Animals like the trees and plants they know from home.' },
     { id: 'rocks', name: 'Rocks', hint: 'Many animals like a rock or two to climb on or hide behind.' },
-    { id: 'ground', name: 'Terrain', hint: 'Choose a terrain, then use Mix landscape to paint swamps, marshes, tundra, tide pools or glaciers.' },
-    { id: 'height', name: 'Height', hint: 'Make hills and valleys. Some animals love a good lookout.' }] },
+    { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Pick any terrain, then Mix landscape paints a whole savanna, woodland, rainforest, desert, swamp, tundra and more.' },
+    { id: 'height', name: 'Height', hint: 'Make hills and valleys. Some animals love a good lookout. Paths can follow gentle slopes, but buildings need flat ground.' }] },
   { id: 'adopt', name: 'Adopt', title: 'Adopt animals', tabs: [
     { id: 'animals', name: 'Land', hint: 'Pick a species to adopt it or build a habitat for it.' },
     { id: 'ocean', name: 'Ocean', hint: 'Ocean animals live in tanks. Build one with aquarium glass all the way around.' },
@@ -37,7 +39,8 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
   { id: 'buildings', name: 'Buildings', title: 'Buildings', tabs: [
     { id: 'buildings', name: 'Buildings', hint: 'The front has to touch a path so guests can walk in.' },
     { id: 'food', name: 'Food and shops', hint: 'Hungry guests go home. Happy guests buy souvenirs.' },
-    { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' }] },
+    { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' },
+    { id: 'places', name: 'Places', hint: 'Whole corners for guests, ready to put down. Change any part of them afterwards.' }] },
   { id: 'staff', name: 'Staff', title: 'Hire staff', tabs: [{ id: 'staff', name: 'Staff', hint: 'Animals only get fed if you have a zookeeper.' }] },
 ];
 export const TABS: Tab[] = PANELS.flatMap(p => p.tabs);
@@ -76,9 +79,9 @@ export function allItems(): Item[] {
   if (cache && cache.some(i => i.species)) return cache;
   const out: Item[] = [];
   for (const id of BARRIER_IDS) { const d = BARRIERS[id]; out.push({ key: 'b:' + id, cat: 'barriers', name: d.name, price: d.cost, cost: `${money(d.cost)} a piece`, tool: { kind: 'barrier', id }, pic: { kind: 'barrier', id }, research: d.research, blurb: d.blurb, facts: [`${strengthWords(d.strength)}.`, `${cap(viewWords(d.view))}.`, d.climbable && d.height < 4 ? 'Good climbers can get over it.' : 'Nothing can climb it.', d.decay >= 1.5 ? 'Needs repairs often.' : d.decay <= 0.4 ? 'Hardly ever needs repairs.' : 'Needs repairs now and then.'] }); }
-  for (const id of TERRAIN_IDS) { const d = TERRAIN[id]; out.push({ key: 't:' + id, cat: 'ground', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'terrain', id }, pic: { kind: 'terrain', id }, biomes: d.biomes, blurb: d.water ? `${d.water === 'salt' ? 'Salt' : 'Fresh'} water to swim and splash in.` : soilType(id) === id ? 'Paint it inside an exhibit.' : `Animals count it as ${TERRAIN[soilType(id)].name.toLowerCase()}.`, facts: ['One click covers a whole exhibit.'] }); }
-  const shape = (op: 'raise' | 'lower' | 'level', name: string, blurb: string, ic: IconId) => out.push({ key: 's:' + op, cat: 'height', name, price: 0, cost: 'By the tile', tool: { kind: 'sculpt', op }, pic: { icon: ic }, blurb, facts: ['Paths and buildings need flat ground.'] });
-  shape('raise', 'Raise land', 'Drag to build a hill, one step at a time.', 'raise'); shape('lower', 'Lower land', 'Drag to dig down, one step at a time.', 'lower'); shape('level', 'Flatten land', 'Drag to make everything as high as the spot where you start.', 'flat');
+  for (const id of TERRAIN_IDS) { const d = TERRAIN[id]; out.push({ key: 't:' + id, cat: 'ground', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'terrain', id }, pic: { kind: 'terrain', id }, biomes: d.biomes, blurb: d.water ? `${d.water === 'salt' ? 'Salt' : 'Fresh'} water to swim and splash in.` : soilType(id) === id ? 'Paint it inside an exhibit.' : `Animals count it as ${TERRAIN[soilType(id)].name.toLowerCase()}.`, facts: ['Pick a brush size, or choose Fill exhibit to cover a whole exhibit with one click.'] }); }
+  const shape = (op: 'raise' | 'lower' | 'level' | 'smooth', name: string, blurb: string, ic: IconId) => out.push({ key: 's:' + op, cat: 'height', name, price: 0, cost: 'By the tile', tool: { kind: 'sculpt', op }, pic: { icon: ic }, blurb, facts: ['Paths can follow gentle slopes. Buildings need flat ground and can level only a small bump.'] });
+  shape('raise', 'Raise land', 'Drag to build a hill, one step at a time.', 'raise'); shape('lower', 'Lower land', 'Drag to dig down, one step at a time.', 'lower'); shape('level', 'Flatten land', 'Drag to make everything as high as the spot where you start.', 'flat'); shape('smooth', 'Smooth land', 'Drag over a steep bank to make it gentler. Go over it again for more.', 'smooth');
   for (const id of [...PATH_IDS].sort((a, b) => PATHS[a].cost - PATHS[b].cost)) { const d = PATHS[id]; out.push({ key: 'p:' + id, cat: 'paths', name: d.name, price: d.cost, cost: `${money(d.cost)} a tile`, tool: { kind: 'path', id }, pic: { kind: 'path', id }, research: d.research, blurb: d.appeal >= 3 ? 'Guests love walking on it.' : d.appeal >= 1 ? 'Looks good and lasts.' : d.appeal < 0 ? 'Not pretty, but quick to walk on.' : 'Simple and cheap.', facts: ['Guests stop to look wherever a path runs beside an exhibit.'] }); }
   for (const id of PROP_IDS) {
     const d = PROPS[id], garden = d.kind === 'garden';
@@ -86,6 +89,7 @@ export function allItems(): Item[] {
       facts: [BOUGHS[id] ? 'A low branch gives birds a perch.' : '', d.size === 2 ? 'Fills a whole tile.' : 'Four fit on a tile.', d.cover >= 0.45 ? 'Good to hide behind.' : '', d.shade >= 0.6 ? 'Gives plenty of shade.' : '', d.needs === 'tank' ? 'Grows in a tank.' : d.needs === 'water' ? 'Place on pond water.' : d.needs === 'tidal' ? 'Plant in a saltwater pond or tank.' : d.needs === 'any' ? 'Use on land or in water.' : ''].filter(Boolean) });
   }
   for (const id of BUILDING_IDS) { const d = BUILDINGS[id]; if (d.role === 'entrance') continue; out.push({ key: 'u:' + id, cat: buildingTab(d), name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'building', id }, pic: { kind: 'building', id }, research: d.research, blurb: d.blurb, facts: buildingFacts(d) }); }
+  for (const id of PLACE_IDS) { const d = PLACES[id], b = placeBill(id); out.push({ key: 'k:' + id, cat: 'places', name: d.name, price: b.cost, cost: money(b.cost), tool: { kind: 'place', id }, pic: { ...d.pic, by: d.by.map(q => ({ kind: 'prop', id: q })) }, research: placeResearch(id)[0], blurb: `${d.blurb} ${d.tip}`, facts: [`${b.width} by ${b.depth} tiles. Upkeep ${money(b.upkeep)} a month.`, 'A path that is there already is kept.'] }); }
   for (const id of SPECIES_IDS) { const d = SPECIES[id]; if (!d) continue; out.push({ key: 'a:' + id, cat: d.group === 'marine' ? 'ocean' : d.group === 'prehistoric' ? 'dinos' : 'animals', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'animal', id }, pic: { kind: 'species', id }, research: d.research, blurb: d.designNote, facts: speciesFacts(d), species: id, biomes: [d.biome] }); }
   for (const id of Object.keys(ROLE) as StaffRole[]) out.push({ key: 'h:' + id, cat: 'staff', name: ROLE[id].name, price: 0, cost: `${money(api.WAGES[id])} a month`, tool: { kind: 'staff', id }, pic: { kind: 'staff', id }, blurb: ROLE[id].blurb, facts: [`${ROLE[id].does}.`] });
   return cache = out;
@@ -95,7 +99,7 @@ export function itemOf(key: string): Item | undefined { if (!byKey.size) for (co
 /** The item a tool came from. A building being moved, or an animal picked up, came from none. */
 export function itemOfTool(t: Tool | null): Item | undefined {
   if (!t) return undefined;
-  const pre: Partial<Record<Tool['kind'], string>> = { barrier: 'b:', terrain: 't:', path: 'p:', prop: 'r:', building: 'u:', animal: 'a:', staff: 'h:' };
+  const pre: Partial<Record<Tool['kind'], string>> = { barrier: 'b:', terrain: 't:', path: 'p:', prop: 'r:', building: 'u:', place: 'k:', animal: 'a:', staff: 'h:' };
   return t.kind === 'sculpt' ? itemOf('s:' + t.op) : pre[t.kind] && 'id' in t ? itemOf(pre[t.kind]! + t.id) : undefined;
 }
 
