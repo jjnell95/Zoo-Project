@@ -13,7 +13,7 @@ import { spawnAnimal } from '../src/sim/animals.ts';
 import { calmAdvice } from '../src/sim/exposure.ts';
 import { loadSim } from '../src/sim/sim.ts';
 import { writeState } from '../src/sim/save.ts';
-import { likedToys, suitability } from '../src/sim/suitability.ts';
+import { likedToys, plants, suitability } from '../src/sim/suitability.ts';
 import { build, field, must, yard } from './fixture-people.ts';
 import { Bench } from './fixture-animals.ts';
 
@@ -121,4 +121,8 @@ test('each of the four has things to play with and a planned home that suits it'
 test('all four differ by age, and by sex where life does', () => {
   const mesh = (id: SpeciesId, male: boolean, young: boolean) => rigOf(id, male, young).keys.join(); for (const id of LANDLIFE_IDS) assert.notEqual(mesh(id, true, false), mesh(id, true, true), id);
   assert.notEqual(mesh('gerenuk', true, false), mesh('gerenuk', false, false), 'only the buck has horns'); assert.ok(rigOf('gerenuk', true, false).box.max.y > rigOf('gerenuk', false, false).box.max.y + 0.15);
+});
+test('advice counts plants the way people do', () => {
+  const by = (name: RegExp) => Object.values(PROPS).find(p => name.test(p.name))!.id;
+  assert.equal(plants(2, by(/^Cedar of Lebanon$/)), 'cedars of Lebanon'); assert.equal(plants(2, by(/^Bird of paradise$/i)), 'birds of paradise'); assert.equal(plants(2, by(/^American elm$/)), 'American elms'); assert.equal(plants(3, by(/^Poppies$/)), 'clumps of poppies'); assert.equal(plants(1, by(/^Copper beech$/)), 'copper beech');
 });

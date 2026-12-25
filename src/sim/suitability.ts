@@ -61,17 +61,20 @@ export function facts(s: Sim, ex: Exhibit): Facts {
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 export const count = (n: number) => NUMBER[n] ?? String(n);
 const upper = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-/** Common names keep only the capitals that belong to proper nouns, which no plant or terrain here has. */
-const lower = (t: string) => t.toLowerCase();
+/** Common names keep only the capitals that belong to proper nouns. */
+const PROPER = /^(African|American|Colorado|Douglas|French|Irish|Italian|Japanese|Joshua|Lebanon)$/;
+const lower = (t: string) => t.replace(/[A-Za-z]+/g, w => (PROPER.test(w) ? w : w.toLowerCase()));
 const list = (a: string[], word = 'and') => (a.length < 2 ? a[0] ?? '' : `${a.slice(0, -1).join(', ')} ${word} ${a[a.length - 1]}`);
 /** "about six", or "one": nobody says "about one". */
 const some = (n: number) => (n > 2 ? `about ${count(n)}` : count(n));
 /** Names that do not take an s at the end. */
-const MASS = /(grass|bamboo|scrub|bluestem|spinifex|kelp|coral|papyrus|campion|reed|reeds|eelgrass|horsetail)$/;
+const MASS = /(grass|bamboo|scrub|bluestem|spinifex|kelp|coral|papyrus|campion|reed|reeds|eelgrass|horsetail|poppies|lupines|angel wings|sea oats|algae)$/;
 export function plants(n: number, id: PropId): string {
   const name = lower(PROPS[id].name);
   if (/columns$/.test(name)) return n === 1 ? `stack of ${name}` : `stacks of ${name}`;
-  if (PROPS[id].kind === 'rock') return n === 1 ? name : /(sh|ch|x)$/.test(name) ? `${name}es` : /shelf$/.test(name) ? name.replace(/f$/, 'ves') : `${name}s`;
+  if (/crystals$/.test(name)) return n === 1 ? `cluster of ${name}` : `clusters of ${name}`;
+  if (n > 1 && / of /.test(name)) return name.replace(' of ', 's of ');      // birds of paradise
+  if (PROPS[id].kind === 'rock') return n === 1 ? name : /ony$/.test(name) ? name.replace(/y$/, 'ies') : /(sh|ch|x)$/.test(name) ? `${name}es` : /shelf$/.test(name) ? name.replace(/f$/, 'ves') : `${name}s`;
   if (MASS.test(name)) return n === 1 ? `clump of ${name}` : `clumps of ${name}`;
   if (n === 1) return name;
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
