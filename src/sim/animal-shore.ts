@@ -22,9 +22,9 @@ const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
 export const shoreLife = (id: SpeciesId): ShoreLife | undefined => SHORE_LIFE[id];
 
 const centre = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
-const RESTING = new Set<Animal['act']>(['idle', 'sit', 'groom', 'social', 'swim']), LOOSE = new Set<Plan>(['dip', 'roam', 'herd', 'social', 'play', 'fish']);
-/** Nothing better to do than come along. */
-const free = (b: Animal) => (b.plan ? LOOSE.has(b.plan) : RESTING.has(b.act)) && b.composure > HIDE_BELOW && b.hunger > HUNGRY && !b.sick;
+const RESTING = new Set<Animal['act']>(['idle', 'sit', 'groom', 'social', 'swim']), LOOSE = new Set<Plan>(['dip', 'roam', 'herd', 'social', 'play', 'rest', 'fish']);
+/** Nothing better to do than come along, or nearly done with drying off. */
+const free = (s: Sim, b: Animal) => (b.plan ? LOOSE.has(b.plan) || (b.plan === 'dry' && b.act === 'rear' && b.actUntil < s.state.tick + 60) : RESTING.has(b.act)) && b.composure > HIDE_BELOW && b.hunger > HUNGRY && !b.sick;
 /** Is everybody who set out with it at the far side by now? Then they may as well turn and drive back. */
 export const landed = (a: Animal, peers: readonly Animal[]) => !peers.some(b => b !== a && b.species === a.species && b.plan === 'fish' && Math.hypot(b.tx - b.x, b.ty - b.y) > 1.2);
 const afloat = (s: Sim, a: Animal, x: number, y: number) => { const t = tileAt(s, x, y); return s.d.exhibitAt[t] === a.exhibit && wetAt(s, t); };
@@ -36,7 +36,7 @@ export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers
   // Three tiles of water to each, or they would swim over one another.
   const most = Math.min(party.most, Math.floor(r.wet.length / 3)), far = (b: Animal) => Math.hypot(b.x - a.x, b.y - a.y);
   // Those already out in a line come first. One line is all the water has room for.
-  const out = (b: Animal) => Number(b.plan === 'fish'), kin = peers.filter(b => b !== a && b.species === a.species && free(b) && (far(b) < 9 || out(b))).sort((p, q) => out(q) - out(p) || far(p) - far(q) || p.id - q.id);
+  const out = (b: Animal) => Number(b.plan === 'fish'), kin = peers.filter(b => b !== a && b.species === a.species && free(s, b) && (far(b) < 9 || out(b))).sort((p, q) => out(q) - out(p) || far(p) - far(q) || p.id - q.id);
   const crew = [a, ...kin.slice(0, most - 1)]; if (most < 2 || crew.length < 2 || peers.some(b => b.species === a.species && out(b) && !crew.includes(b))) return false;
   const x0 = crew.reduce((n, b) => n + b.x, 0) / crew.length, y0 = crew.reduce((n, b) => n + b.y, 0) / crew.length, gap = bodyFor(s, a).half * 2 + 0.22;
   const slot = (c: { x: number; y: number }, turn: number, i: number, pull = 1) => {

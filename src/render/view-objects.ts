@@ -251,7 +251,7 @@ export function buildingShape(id: BuildingId) {
   buildingParts.set(id, p); return p;
 }
 /** What is on the menu, by who lives there. */
-const dinnerFor = (sim: Sim, exhibit: number): Dinner => { const a = sim.d.animalsIn(exhibit)[0], d = a && SPECIES[a.species].diet; return d === 'carnivore' ? 'meat' : d === 'piscivore' || d === 'filter' ? 'fish' : 'greens'; };
+const dinnerFor = (sim: Sim, exhibit: number): Dinner => { const a = sim.d.animalsIn(exhibit)[0], d = a && SPECIES[a.species].diet; return d === 'carnivore' ? 'meat' : d === 'piscivore' || d === 'filter' || a?.species === 'platypus' ? 'fish' : 'greens'; };
 /** A trestle across the door of anything that is shut. */
 const trestle = () => { const k = new Kit(); for (const x of [-0.17, 0.17]) { k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, 0.045], r: [-0.35, 0, 0] }); k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, -0.045], r: [0.35, 0, 0] }); } for (let i = 0; i < 6; i++) k.box(0.075, 0.07, 0.03, i % 2 ? '#FFFFFF' : '#F2476A', { p: [-0.1875 + i * 0.075, 0.2, 0] }); return k.build(); };
 const block = () => { const k = new Kit(); k.box(1, 1, 1, '#A9A294', { p: [0, -0.5, 0] }); return k.build(); };

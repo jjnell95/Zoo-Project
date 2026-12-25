@@ -55,19 +55,18 @@ const platypus: RigSpec = {
     }, { tag });
     b.part('neck', 'torso', [.165, .112, 0], s => s.limb([[.12, .113, .078, .1], [.2, .11, .066, .089], [.262, .108, .058, .08]], fur, { seg: 10 }), { tag });
     b.part('head', 'neck', [.245, .108, 0], s => {
-      s.hull([[.205, .158, .055, .068], [.25, .17, .046, .081], [.3, .166, .05, .076], [.34, .142, .06, .062], [.365, .121, .069, .052]], shade(back, side, under, 55, 112), { seg: 11 });
+      s.hull([[.205, .158, .055, .068], [.25, .17, .046, .081], [.3, .166, .05, .076], [.34, .134, .062, .058], [.365, .108, .074, .046]], shade(back, side, under, 55, 112), { seg: 11 });
       // A bare shield of skin folds back from the bill over the forehead. The bill is broad, flat and soft, widest near the end.
-      s.hull([[.325, .152, .083, .052], [.345, .1455, .08, .061], [.36, .124, .079, .054]], slate, { seg: 10, soft: 3 });
+      s.hull([[.325, .152, .083, .052], [.345, .1455, .08, .061], [.366, .125, .078, .057]], slate, { seg: 10, soft: 3 });
       s.hull([[.345, .124, .078, .05], [.385, .11, .077, .054], [.43, .1, .0755, .064], [.468, .094, .0745, .066], [.49, .089, .074, .052], [.502, .083, .0745, .026]], (a, i) => (a > 104 ? lip : i > 3 ? '#565A64' : slate), { seg: 12, square: .9 });
       for (const z of [1, -1]) s.stamp(blot(.472, .0175 * z, .0052, 7, .05, 1.35, .8), INK, { from: 'top', eps: .0016 });
       // Eye and ear share one groove, high on the head, with a pale patch before it.
-      s.stamp(blot(.3215, .1295, .0115, 9, .1, 1.35, .75), '#CFA167', { eps: .0025 }).stamp(stripe([[.313, .147], [.288, .146], [.262, .14]], [.004, .009, .003]), '#2B1C14', { eps: .003 });
+      s.stamp(blot(.32, .13, .0095, 9, .1, 1.35, .72), '#BC9058', { eps: .0025 }).stamp(stripe([[.313, .147], [.288, .146], [.262, .14]], [.004, .009, .003]), '#2B1C14', { eps: .003 });
       s.gaze(.306, .1475, .009, '#120D0D', { iris: '#33211A', lid: '#38261A' });
     }, { tag });
     b.part('jaw', 'head', [.345, .079, 0], s => s.hull([[.335, .079, .06, .045], [.385, .0765, .062, .051], [.44, .075, .0635, .058], [.474, .0745, .065, .053], [.492, .0745, .068, .03]], a => (a > 80 ? '#C4AAA0' : lip), { seg: 10, square: .9 }), { tag });
     b.part('tail', 'torso', [-.255, .092, 0], s => {
       s.hull([[-.503, .058, .04, .026], [-.48, .072, .03, .063], [-.41, .088, .024, .084], [-.335, .108, .028, .079], [-.27, .136, .04, .066], [-.235, .15, .055, .055]], shade(back, young ? side : '#54371F', young ? under : '#8E6B45', 70, 122), { seg: 11 });
-      if (s.fine) for (let i = 0; i < 12; i++) { const z = (i % 2 ? 1 : -1) * (.012 + .0095 * (i >> 1)), x = -.3 - .013 * (i * 5 % 9); s.lock([x, .103 + .12 * (x + .335), z], [x - .07, .088 + .1 * (x + .37), z * 1.16], .017, [0, 1, 0], i % 3 ? back : '#7A5636'); }
     }, { tag });
     const limb = (which: 'front' | 'hind', hip: V3, knee: V3, wrist: V3, sole: V3, r: number, foot: (s: Shape) => void) => b.leg(which, { hip, knee, ankle: which === 'front' ? wrist : undefined, sole, bend: which === 'front' ? 1 : -1, sprawl: true, chiral: true, tag: which === 'hind' && male ? 'spur' : tag,
       upper: s => s.tube([[hip[0], hip[1], hip[2] * .5], [(hip[0] + knee[0]) / 2, (hip[1] + knee[1]) / 2 + r * .2, (hip[2] + knee[2]) / 2], knee], [r * 1.3, r * 1.15, r * .8], side, 7),
@@ -107,6 +106,7 @@ const giant_otter: RigSpec = {
         const pull = Math.max(0, Math.sin(t * 1.35 + c.seed * 9)), chew = Math.abs(Math.sin(t * 6.5));
         j.rz[neck] += (-.36 + .2 * pull) * eating; j.rz[head] += (-.1 + .3 * pull) * eating; j.rx[head] += .2 * Math.sin(t * .9 + c.seed * 5) * eating; j.rz[jaw] -= (.12 + .16 * chew) * eating; j.ry[neck] += .1 * Math.sin(t * .7) * eating;
       } else if (c.carry) j.rz[jaw] -= .2;
+      if (c.act === 'sleep') { const k = p.df * (1 - Math.min(1, Math.abs(p.roll))); j.rz[neck] = mix(j.rz[neck], -.46, k); j.rz[head] = mix(j.rz[head], .33, k); }        // chin on the mud, no more bent than it has to be
       const wet = p.limp * (c.act === 'swim' ? 1 : 0); if (!wet) return;
       const B = t * (3.4 + 2.2 * c.mv) + c.seed * 9, go = (.3 + .7 * c.mv) * wet, up = (c.peer ?? 0) * wet, roll = c.plunge ?? 0;
       // Under way the whole back works, and the flat tail drives. Going down it arches over and the tail follows it through the surface.
@@ -119,7 +119,7 @@ const giant_otter: RigSpec = {
   build(b) {
     const young = b.v.young, who = young ? 'pup' : b.v.male ? 'm' : 'f', tag = young ? 'pup' : '', D = young ? '#4C3024' : COCOA_D, M = young ? '#6B4632' : COCOA, L = young ? '#8A6045' : COCOA_L;
     const fur = shade(D, M, L, 46, 134), bib = BIB[who];
-    b.part('torso', null, [-.05, .22, 0], s => s.hull([[-.44, .25, .152, .052], [-.39, .306, .112, .098], [-.28, .352, .086, .13], [-.12, .357, .078, .134], [.08, .338, .08, .127], [.24, .347, .098, .121], [.34, .35, .13, .1], [.39, .335, .165, .07]], fur, { seg: 11 }), { tag });
+    b.part('torso', null, [-.05, .22, 0], s => s.hull([[-.44, .25, .152, .052], [-.39, .306, .112, .098], [-.28, .352, .086, .13], [-.12, .357, .078, .134], [.08, .338, .08, .127], [.24, .344, .098, .12], [.33, .336, .134, .093], [.39, .31, .175, .056]], fur, { seg: 11 }), { tag });
     b.part('neck', 'torso', [.27, .235, 0], s => {
       s.limb([[.2, .212, .1, .1], [.33, .247, .108, .106], [.44, .302, .102, .104], [.53, .35, .093, .102]], shade(D, M, L, 46, 140), { seg: 11 });
       for (const p of bib.cream) s.stamp(p, CREAM, { eps: .004, min: .03 }).stamp(p.map(([x], i): V2 => [x, (i < p.length / 2 ? 1 : -1) * (.05 + .016 * Math.sin(i * 5))]), CREAM, { from: 'front', eps: .003, min: .3 });
@@ -285,7 +285,7 @@ const leafy_seadragon: RigSpec = {
       s.gaze(.322, .216, .0255, '#2A1A10', { iris: '#F4C75A', lid: PLUM });
       spine(s, .305, .258, -.012, .036); spine(s, .35, .157, .008, -.03);
     });
-    b.part('dorsal', 'torso', [-.165, .05, 0], s => s.foil([[[-.12, .05, 0], [-.225, .022, 0], .004], [[-.14, .09, 0], [-.232, .058, 0], .002], [[-.165, .106, 0], [-.232, .074, 0], .0008]], [0, 0, 1], '#F7EFCB', '#F7EFCB'));
+    b.part('dorsal', 'torso', [-.17, .04, 0], s => s.plate([[.055, .008], [.04, .036], [.008, .055], [-.03, .052], [-.058, .032], [-.062, .004], [-.05, -.02], [.02, -.012]], [-.17, .04, 0], [1, .24, 0], [-.24, 1, 0], '#E6DCA6', { round: true }));
     b.pair('fin', 'neck', [.262, .157, .03], s => s.foil([[[.275, .175, .03], [.247, .142, .03], .004], [[.258, .19, .062], [.226, .148, .06], .002], [[.243, .188, .078], [.222, .158, .074], .0008]], [1, 0, .4], '#F7EFCB', '#F7EFCB'), { chiral: true });
     b.part('tail', 'torso', [-.19, -.02, 0], s => { s.limb([[-.165, -.016, .054, .042], [-.26, -.034, .038, .032], [-.36, -.055, .029, .026], [-.45, -.078, .024, .021]], skin, { seg: 8, square: .84 }); lines(s, -.41, -.25, 4, x => .02 + .21 * x, .026); spine(s, -.3, -.012, -.02, .03); spine(s, -.38, -.09, -.02, -.028); });
     b.part('tail2', 'tail', [-.44, -.076, 0], s => s.limb([[-.425, -.072, .0245, .021], [-.53, -.105, .018, .016], [-.61, -.148, .012, .011], [-.655, -.205, .007, .006], [-.66, -.25, .002, .002]], skin, { seg: 7 }));
