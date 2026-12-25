@@ -12,7 +12,9 @@ import { spawnAnimal } from '../src/sim/animals.ts';
 import { forecast } from '../src/sim/suitability.ts';
 import { readiness } from '../src/sim/readiness.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
-import { ropeShape } from '../src/render/view-ropes.ts';
+import { Ropes, ropeShape } from '../src/render/view-ropes.ts';
+import { Stuff } from '../src/render/view-objects.ts';
+import { Shade } from '../src/render/view-shade.ts';
 import { allItems, buildingFacts, speciesFacts } from '../src/ui/catalogue.ts';
 import { doing } from '../src/ui/text.ts';
 
@@ -133,4 +135,13 @@ test('nobody at rest on a deck sits with a rope in its face', () => {
 test('an animal indoors is still drawn small enough for the room', () => {
   const s = pen(), scale = (x: number, y: number) => { s.state.animals.length = 0; const a = spawnAnimal(s, 'diplodocus', 'm', x, y); a.born = -1e7; a.id = 7; Object.assign(a, { x, y, px: x, py: y }); const R = new AnimalRenderer(new THREE.Scene()); R.age = () => 99; for (let i = 0; i < 5; i++) { s.state.tick++; R.sync(s, 1, i / 10, 0.1, 200); } return (R as unknown as { actors: Map<number, { scale: number }> }).actors.get(a.id)!.scale; };
   ok(s, { type: 'building', def: 'heated_house', x: 12, y: 13, rot: 0 }); const d = BUILDINGS.heated_house; const inside = scale(12 + d.w / 2, 13 + d.d / 2), out = scale(20.5, 17.5); assert.ok(inside < out * 0.7, `${inside} and ${out}`);
+});
+
+test('an edit somewhere else leaves the drawn ropes alone, and one that moves a rope makes that exhibit new ones', () => {
+  const s = pen(), scene = new THREE.Scene(), r = new Ropes(scene, new Stuff(new Shade())), meshes = () => scene.children.slice(); fence(s, 26, 10, 10, 10, 'glass_wall');
+  for (const x of [12, 16, 28, 32]) pole(s, x, 14); r.sync(s); const first = meshes(); assert.equal(first.length, 2);
+  ok(s, { type: 'prop', items: [{ def: 'flower_bed', x: 3.5, y: 3.5 }] }); r.sync(s); assert.deepEqual(meshes().map(m => m.id), first.map(m => m.id));
+  let gone = 0; for (const m of first) (m as THREE.Mesh).geometry.addEventListener('dispose', () => gone++);
+  pole(s, 30, 17); r.sync(s); const next = meshes(); assert.equal(next.length, 2); assert.equal(next.filter(m => first.includes(m)).length, 1); assert.equal(gone, 1);
+  s.undo(); r.sync(s); assert.equal(meshes().length, 2); r.dispose(); assert.equal(scene.children.length, 0);
 });
