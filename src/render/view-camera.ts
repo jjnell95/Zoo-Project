@@ -25,6 +25,11 @@ export class PortraitSight {
     readonly halfWidth: number, readonly height: number, readonly inTree = false, readonly whole = false) {
     this.cos = Math.hypot(eye.x,eye.z);
   }
+  /** Foot of the tree or bush it is eating from. That one belongs in the picture, unless it stands in front of the animal. */
+  meal: { x: number; y: number } | null = null;
+  shares(x: number, z: number) {
+    return !!this.meal && this.meal.x === x && this.meal.y === z && ((x - this.x) * this.eye.x + (z - this.z) * this.eye.z) / this.cos < .55;
+  }
 
   opacity(x: number, y: number, z: number, radius: number, top: number) {
     const dx = x - this.x, dz = z - this.z;
@@ -95,7 +100,7 @@ export class Rig {
 
   /** Start with a three-quarter view from the nearer side. On resize, fit
    * the animal to the new aspect ratio without undoing a manual turn. */
-  portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0, wingspan = 0) {
+  portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0, wingspan = 0, meal = false) {
     if (!this.close) return;
     if (heading !== undefined) {
       const side = Math.sin(this.yaw - heading) < 0 ? -1 : 1;
@@ -103,7 +108,7 @@ export class Rig {
       // A lower, more frontal angle separates long necks from the scenery
       // behind them. Leave room for looking down when browsing.
       const tall = height > length * 1.24;
-      this.yaw = heading + (tucked ? tucked * 1.57 : side * (tall ? .79 : Math.PI/3));
+      this.yaw = heading + (tucked ? tucked * 1.57 : side * (meal ? 1.75 : tall ? .79 : Math.PI/3));      // with its head in a tree it is seen from the side, and the tree stands clear of it
       this.pitch = tucked ? .58 : tall ? .334 : PORTRAIT_ELEVATION;
     }
     this.bodySpan = portraitSpan(length,height,this.aspect,this.pitch) * (height>length*1.24 ? .932 : 1);

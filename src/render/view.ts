@@ -27,6 +27,7 @@ import { Blobs } from './view-blobs.ts';
 import { snap } from './view-sheet.ts';
 import { FrameDemand, Pace, sharpness, type Step } from './view-pace.ts';
 import { Studio } from './view-portrait.ts';
+import { leavesFor } from '../sim/animal-browse.ts';
 import { weather } from '../sim/weather.ts';
 import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
@@ -131,12 +132,13 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
-        const frame = watched.id + '/' + rig.width + '/' + rig.height;
+        const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
-          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan);
+          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species), this.print);
+        sight.meal = meal;
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
