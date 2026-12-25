@@ -6,8 +6,8 @@ import { ropeAt, sagOf, lengthOf, type Span } from '../core/treetops.ts';
 import { buildStamp } from '../sim/animal-memory.ts';
 import { treetops, type Net } from '../sim/treetops.ts';
 import { treeDeck } from './models-treetop.ts';
-import type { Stuff } from './view-objects.ts';
-import type { Culler } from './view-batch.ts';
+import { solidShape, type Stuff } from './view-objects.ts';
+import { wrap, type Culler } from './view-batch.ts';
 
 export const ROPE_R = 0.019;
 const tone = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as const; };
@@ -47,7 +47,7 @@ export class Ropes {
     const by = new Map<number, Span[]>(); for (const r of net.ropes) { const l = by.get(r.a.exhibit); if (l) l.push(r); else by.set(r.a.exhibit, [r]); }
     for (const spans of by.values()) { const near = ropeShape(spans, true), far = ropeShape(spans, false); this.made.push({ near, far, mesh: this.mesh(near) }); }
     for (const p of net.stops.values()) if (p.tree) {
-      if (!this.ledge) { this.ledge = treeDeck().clone(); this.ledge.setAttribute('aGlow', new THREE.Float32BufferAttribute(new Float32Array(this.ledge.attributes.position.count), 1)); this.ledge.computeBoundingSphere(); }
+      if (!this.ledge) { this.ledge = wrap(solidShape('ledge:body', treeDeck)!); this.ledge.computeBoundingSphere(); }
       const m = this.mesh(this.ledge); m.position.set(p.x, p.tie, p.y); m.updateMatrix(); m.matrixWorldNeedsUpdate = true; this.decks.push(m);
     }
   }

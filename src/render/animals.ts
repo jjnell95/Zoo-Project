@@ -529,7 +529,8 @@ export class AnimalRenderer {
     // The shore is higher than the wading animal's feet. Follow the same
     // eased waterline as the model. A stadium sightline already uses floor.
     const sink = actor && !this.cast.has(a.id) ? actor.sink : 0;
-    const hung = a.aloft?.way === 'rope' && isTreetop(a.species) ? KNACKS[a.species].hang * s * r.spec.len / drawnLength(a.species) : 0;
+    // A sloth sits up against the post with its whole length.
+    const hugs = a.aloft?.way === 'deck' && isTreetop(a.species) && KNACKS[a.species].style === 'crawl', hung = hugs ? r.spec.len * s * .92 : a.aloft?.way === 'rope' && isTreetop(a.species) ? KNACKS[a.species].hang * s * r.spec.len / drawnLength(a.species) : 0;
     const rise = hung ? Math.max(hung, high*s*.6) * .5 : (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : .51)) - sink;
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
     // A cat may just have turned to lie down. Aim the first portrait at
@@ -537,7 +538,7 @@ export class AnimalRenderer {
     const heading = tucked ? a.heading : actor?.heading ?? a.heading;
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
-    return { wingspan, dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
+    return { wingspan, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, (high-b.min.y)*s) };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null;
