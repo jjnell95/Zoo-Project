@@ -14,7 +14,8 @@ import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
 import { api } from './simapi.ts';
-import { frontOpen, guestFace, speciesName, topComplaint } from './parts.ts';
+import { frontOpen, guestFace, planFor, readyFor, speciesName, topComplaint } from './parts.ts';
+import { stillToDo } from '../sim/readiness.ts';
 import { ROLE, inline, join, lower, money, plural } from './text.ts';
 import { h } from './dom.ts';
 import { face, faceFor } from './icons.ts';
@@ -525,9 +526,11 @@ export class Tools {
       this.opts.habitat = false;
       const sp = SPECIES[t.id], group = sp.groupMin === 1 ? 'one' : 'at least ' + sp.groupMin;
       const exhibit = sim.state.exhibits.find(e => !yards.has(e.id));
-      const next = sp.water !== 'aquatic' ? 'Run a path along the fence for guests.'
-        : exhibit && api.filtered(sim, exhibit) ? 'Filter ready. Hire a marine specialist.' : 'Add a filter and hire a marine specialist.';
-      this.app.toast('Habitat ready! ' + (this.app.touch() ? 'Tap' : 'Click') + ' inside to adopt ' + group + '. ' + next, 'good');
+      // Remember who it was built for, and say what the list of things an exhibit needs still has on it. The list itself opens beside the catalog, except in the middle of the tour.
+      if (exhibit) planFor(sim, exhibit.id, t.id);
+      const r = exhibit ? readyFor(sim, exhibit.id) : null, tap = this.app.touch() ? 'Tap' : 'Click', open = exhibit ? () => this.app.select({ type: 'exhibit', id: exhibit.id }, 'good') : undefined;
+      this.app.toast(r?.left ? `Habitat built. Still to do: ${stillToDo(r)}. ${tap} inside to adopt ${group}.` : `Habitat ready! ${tap} inside to adopt ${group}.`, 'good', open);
+      if (open && !this.app.root.classList.contains('touring')) open();
     } else if (last.ok) this.report(t, last, yards);
     if (last.ok && !built && t.kind === 'animal') {
       this.opts.group = false;
