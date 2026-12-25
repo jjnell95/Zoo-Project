@@ -11,6 +11,7 @@ import { Shade, patch, GLSL_NOISE } from './view-shade.ts';
 import { GLSL_WILDS, GLSL_SHALLOWS } from './view-landscapes.ts';
 import { GLSL_TILES, type Ground } from './view-ground.ts';
 import { nearWater, WATER_DROP } from './view-relief.ts';
+import { GLSL_MOOD_PARS, GLSL_POND_MOOD, GLSL_TANK_MOOD } from './view-mood.ts';
 
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
 
@@ -41,6 +42,7 @@ col = mix(col, vec3(0.97, 1.0, 1.0), max(foam*.18, lap*.37*(1.0 - smoothstep(1.3
 // The sun on the water: short soft dashes, a few together where a swell leans to the light.
 float spark = smoothstep(0.71, 0.89, w3 * 0.62 + w2 * 0.38) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
 // each frequency before it can shimmer across a distant pond.
+spark *= 1.0 - 2.0 * min(uSheen.a, 0.44);        // the midday sun is not up
 float macro = 1. - smoothstep(.004,.031,fw);
 if (macro > .001) {
   vec2 st = vec2(p.x+p.y,p.x-p.y);
@@ -65,6 +67,7 @@ float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);
 ${GLSL_SHALLOWS}
 diffuseColor.rgb = col;
+${GLSL_POND_MOOD}
 // The water has an edge: it comes on within a hand's breadth of the bank, and closer still when seen from close by.
 diffuseColor.a = smoothstep(.495-wf,mix(.61,.555,1.-smoothstep(.004,.012,fw))+wf,c.wet+(w2-.5)*.04)*opacity;
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
@@ -90,6 +93,7 @@ const TANK_F = /* glsl */`
 precision highp float;
 ${GLSL_NOISE}
 varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform bool uPortrait; uniform float uLevel;
+${GLSL_MOOD_PARS}
 ${IN_FRONT}
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
@@ -148,6 +152,7 @@ void main(){
     through *= mix(vec3(1.),vec3(.81,.91,.96),smoothstep(.76,1.,y));
     white = max(white,.45*(1.-smoothstep(.008,.018+fwidth(y),y)));
   }
+  ${GLSL_TANK_MOOD}
   gl_FragColor = vec4(mix(through, vec3(0.86, 0.95, 0.94) * mix(1.0, 0.8, uDirt), white), mix(glow, 0.72, white));
 }
 `;
@@ -155,9 +160,9 @@ void main(){
 const raw = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
 /** The far walls seen from inside: deep water, so the tank reads as a full volume and not as an empty frame. */
 const FAR_F = /* glsl */`
-precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt;
+precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform vec4 uAir, uAirAt;
 ${IN_FRONT}
-void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
+void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 
@@ -172,7 +177,7 @@ export class Water {
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND,
+      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */
@@ -247,7 +252,7 @@ export class Water {
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

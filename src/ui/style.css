@@ -322,7 +322,8 @@ button.cell:hover { background: linear-gradient(#FFFBEE, #F3DCA6); }
 .rd:hover { background: linear-gradient(#FFFBEE, #EFCB83); }
 .rd:active, .rd[aria-pressed=true], .rd[aria-expanded=true] { background: linear-gradient(#F3AE2E, #FFDF75); box-shadow: inset 0 2px 4px rgba(90, 50, 0, .5); }
 .rd-tl { left: .625rem; top: .625rem; } .rd-tr { right: .625rem; top: .625rem; } .rd-bl { left: .625rem; bottom: .625rem; } .rd-br { right: .625rem; bottom: .625rem; }
-.rd-eye { left: 50%; top: -.875rem; margin-left: -1rem; }
+.rd-eye { left: 50%; top: -.875rem; margin-left: -2.0625rem; }
+.rd-sun { left: 50%; top: -.875rem; margin-left: .0625rem; }
 
 /* ------------------------------------------------------------------ news, map views */
 .news { position: absolute; z-index: 6; bottom: calc(var(--foot) + .5rem); left: calc(var(--map-w) + 1rem); right: .75rem; display: flex; justify-content: center; pointer-events: none; }
@@ -354,6 +355,11 @@ button.line-m:hover .news-t { text-decoration: underline; text-underline-offset:
 .over { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .5rem; align-items: center; width: 100%; padding: .3125rem .375rem; border-radius: .5rem; line-height: 1.2; }
 .over > i { width: 2rem; height: 2rem; border-radius: .4375rem; border: 2px solid var(--bark); }
 .over b, .over small { display: block; }
+.sky-of { overflow: hidden; }
+.sky-of-day { background: radial-gradient(circle at 68% 34%, #FFF8D8 0 16%, #FFE58A 18% 24%, transparent 27%), linear-gradient(#6CB9EA 0 62%, #6DAE45 64%); }
+.sky-of-golden { background: radial-gradient(circle at 34% 58%, #FFF3C4 0 15%, #FFC44F 18% 27%, transparent 42%), linear-gradient(#8F9BD6, #F9B66B 62%, #7A6A2C 64%); }
+.sky-of-evening { background: radial-gradient(circle at 30% 70%, #FFE9A8 0 7%, #FFB34D88 10%, transparent 30%), radial-gradient(circle at 70% 26%, #EEF2FF 0 11%, transparent 14%), linear-gradient(#1C2F78, #4B5FB4 62%, #23413F 64%); }
+.sky-of-misty { background: radial-gradient(circle at 64% 34%, #FFFDF0 0 15%, transparent 34%), linear-gradient(#C9D8DE, #EEF1EA 58%, #A9BFA6 80%); }
 .over small { color: var(--soft); }
 .over:hover { background: rgba(199, 156, 91, .25); }
 .over[aria-pressed=true] { background: #FFE08A; box-shadow: inset 0 0 0 2px #D79A22; }
@@ -940,6 +946,7 @@ button.stamp:hover > span { border-color: #a04a11; background: #ffdd72; }
 .photo-edit { display: flex; gap: .625rem; align-items: end; }
 .photo-edit .field { flex: 1; min-width: 0; }
 .photo-edit .field input { width: 100%; min-width: 0; }
+.photo-light .seg button { flex: 1 1 0; }
 .photo-edit .tick { flex: none; min-height: 2.375rem; }
 
 .land-picker { display: flex; flex: 1 1 100%; gap: .375rem; }

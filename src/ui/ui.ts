@@ -13,6 +13,7 @@ import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
 import { Tools, poseable, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
+import { turnLight } from './daylight.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
 import { Wildlife } from './wildlife.ts';
@@ -210,7 +211,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game.view.setOverlay(overlay); game.view.showGrid(grid); game.view.cutaway(faded);
   });
 
-  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
+  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(prefs.light); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
     wanted = true; dialogs.release(); game.start(n);
@@ -296,6 +297,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyV') { toggleCutaway(); app.sfx('click'); }
     else if (e.code === 'KeyM') { e.preventDefault(); if (!e.repeat) { if (e.shiftKey) openGuide(); else hud.toggleMap(); } }
     else if (e.code === 'KeyO') { app.setOverlay(OVERLAYS[(OVERLAYS.indexOf(overlay) + (e.shiftKey ? OVERLAYS.length - 1 : 1)) % OVERLAYS.length]); app.sfx('click'); refresh(); }
+    else if (e.code === 'KeyK') { turnLight(app, e.shiftKey); refresh(); }
     else if (e.key === '+' || e.key === '=') v.zoomBy(1.25); else if (e.key === '-') v.zoomBy(0.8);
   });
   addEventListener('keyup', e => {

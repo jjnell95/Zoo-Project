@@ -6,6 +6,7 @@ import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_CAUSTIC, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
+import { GLSL_DEW } from './view-mood.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
@@ -628,7 +629,7 @@ export class Ground {
       // Only flip the two-sided sprays. A smoothed ridge can point away
       // from the camera even while its front triangles are visible.
       normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
-      light: '#ifdef TANKS\nif (paint.a > 0.75) reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * caustic(vWorld.xz);\n#endif',
+      light: 'if (uOverOn > 0.0 && paint.a < 0.6) asDrawn = 0.8 * uOverOn;\n#ifdef TANKS\nif (paint.a > 0.75) { float net = caustic(vWorld.xz); reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * net; lampGain.y = .5 + .9 * net; }\n#endif' + GLSL_DEW,
     });
     this.cover = new GroundCover(this.group,this.material);
     this.u.uCover.value = this.cover.focus;

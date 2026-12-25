@@ -20,6 +20,7 @@ import type { Brink } from './view-brink.ts';
 import { PrintGhost } from './view-blueprint.ts';
 import type { AnimalRenderer } from './animals.ts';
 import type { PeopleRenderer } from './people.ts';
+import { ghostLift } from './view-mood.ts';
 
 type RGB = [number, number, number];
 const rgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
@@ -294,7 +295,7 @@ const ramp = (r: RGB[], v: number): RGB => { const k = Math.min(0.9999, Math.max
 /** Paper tinted one colour in the shade and another in the light, see-through but with its near faces hiding its far ones. */
 function ghostMaterial(dark: RGB, light: RGB, strength: number): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: true });
-  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ float l = clamp(sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * 1.25 - 0.1, 0.0, 1.0); vec3 t = mix(vec3(${dark.map(v => v.toFixed(4)).join()}), vec3(${light.map(v => v.toFixed(4)).join()}), l); diffuseColor.rgb = mix(diffuseColor.rgb, t, ${strength.toFixed(2)}); totalEmissiveRadiance += diffuseColor.rgb * 0.16; }`); };
+  m.onBeforeCompile = s => { s.uniforms.uLift = ghostLift; s.fragmentShader = 'uniform float uLift;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{ float l = clamp(sqrt(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))) * 1.25 - 0.1, 0.0, 1.0); vec3 t = mix(vec3(${dark.map(v => v.toFixed(4)).join()}), vec3(${light.map(v => v.toFixed(4)).join()}), l); diffuseColor.rgb = mix(diffuseColor.rgb, t, ${strength.toFixed(2)}); totalEmissiveRadiance += diffuseColor.rgb * uLift; }`); };
   m.customProgramCacheKey = () => `mm-ghost-${strength}`; return m;
 }
 /** For a whole design in hand: near enough its own colors to be judged by, with a breath of green for yes, or red for no. */

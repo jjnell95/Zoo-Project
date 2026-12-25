@@ -6,6 +6,7 @@ import { centreOf, gauge, iconBtn, stars } from './parts.ts';
 import { forecast, SKY } from './forecast.ts';
 import { weather } from '../sim/weather.ts';
 import { MiniMap } from './minimap.ts';
+import { LIGHTS, lightCard } from './daylight.ts';
 import type { App, ListId, Tone } from './app.ts';
 import type { Goal, GuestGroup, LedgerKey, OverlayId, Sim } from '../core/types.ts';
 import { DAYS_PER_MONTH, TICKS_PER_DAY } from '../core/types.ts';
@@ -45,7 +46,8 @@ export class Hud {
     this.bar = h('footer', { class: 'bar wood' }, speed, date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Guests in the zoo', () => S().guests.reduce((n, g) => n + g.members.length, 0), () => meanOf(S().guests, g => g.mood)), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
-    this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'));
+    const sun = iconBtn('light', 'Light (K)', e => this.popover(e.currentTarget as HTMLElement, 'Light', x => lightCard(app, x, () => this.closePop())), 'rd rd-sun'); b.attr(sun, 'title', () => `Light: ${LIGHTS[app.prefs.light].name} (K)`); b.attr(sun, 'aria-pressed', () => String(app.prefs.light !== 'day'));
+    this.corner = h('div', { class: 'corner wood', 'data-coach': 'map', role: 'group', 'aria-label': 'Map and view' }, h('div', { class: 'corner-in' }, this.map.el), iconBtn('turnLeft', 'Turn left (Q)', () => { v.rotate(-1); app.tools.nudge(); }, 'rd rd-tl'), iconBtn('turnRight', 'Turn right (E)', () => { v.rotate(1); app.tools.nudge(); }, 'rd rd-tr'), iconBtn('minus', 'Zoom out', () => v.zoomBy(0.8), 'rd rd-bl'), iconBtn('plus', 'Zoom in', () => v.zoomBy(1.25), 'rd rd-br'), eye, sun, iconBtn('map', 'Park guide (Shift M)', openGuide, 'rd rd-guide'));
     this.line = new Newsline(); this.news = this.line.el;
     this.legend = h('div', { class: 'legend wood', hidden: true, role: 'status' }, this.legendText, this.ramp, iconBtn('close', 'Back to the plain view', () => { app.sfx('close'); app.setOverlay('none'); }, 'sm'));
     this.keep = new Keepoff(app); this.thoughts = new Bubbles(app, this.keep); this.float = new Floaters(app, this.keep, () => this.thoughts.boxes());

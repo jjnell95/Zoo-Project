@@ -112,6 +112,7 @@ const G = {
   copy: { p: 'M9 8h11v13H9zM15 4.500V3H4v13h1.500', f: 'M12 11.500h5v2h-5zM12 15.500h5v2h-5z' },
   flip: { p: 'M12 2v3M12 8v3M12 13.500v3M12 19v3', f: 'M9.500 5v14H1.500zM14.500 5v14h8z' },
   share: { p: 'M8 12l8-5M8 12l8 5', f: `${disc(6, 12, 3)}${disc(18, 6, 3)}${disc(18, 18, 3)}` },
+  light: { p: 'M1 17h22M6 21h12M12 2v3.500M3.500 6l2.300 2.300M20.500 6l-2.300 2.300', f: 'M6 17a6 6 0 0 1 12 0z' },
 } satisfies Record<string, Glyph>;
 export type IconId = keyof typeof G;
 export const ICON_IDS = Object.keys(G) as IconId[];

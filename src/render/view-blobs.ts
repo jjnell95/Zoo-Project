@@ -2,6 +2,8 @@
 // picks them out from grass of their own colour. In the plain picture, which has no lamp shadows, everything gets one.
 import * as THREE from 'three';
 import { GLSL_HAZE_PARS, hazeUniforms, type HazeUniforms } from './view-haze.ts';
+import { GLSL_MOOD_PARS, type MoodUniforms } from './view-mood.ts';
+import { GLSL_NOISE } from './view-shade.ts';
 import type { TerrainId } from '../core/types.ts';
 import { TERRAIN_IDS } from '../content/ids.ts';
 import { TERRAIN } from '../content/terrain.ts';
@@ -16,11 +18,19 @@ void main(){ vec2 q = position.xz; vec3 p = vec3(q.x * aShape.x, 0.006 + q.x * a
 // The patch is laid over ground that the wildlife camera's air has already paled (view-haze.ts), so far off it takes the
 // same air: the colour here is the one the screen shows, not linear light.
 const FRAG = /* glsl */`
-precision mediump float; varying vec3 vUv; varying vec3 vWorld;
+precision highp float; varying vec3 vUv; varying vec3 vWorld;
 ${GLSL_HAZE_PARS}
+#ifdef AIR
+${GLSL_NOISE} uniform float uTime;
+${GLSL_MOOD_PARS}
+#endif
 void main(){ vec2 a = abs(vUv.xy); float d = vUv.z < 0.0 ? max(a.x, a.y) : length(a); vec3 dark = vec3(0.062, 0.046, 0.029); if (uHaze.a > 0.0) dark = mix(dark, pow(uHaze.rgb, vec3(0.4545)), hazeAt(vWorld));
   float firm = step(1.5, vUv.z), deep = abs(vUv.z) - 2.0 * firm;
-  gl_FragColor = vec4(dark, deep * (vUv.z < 0.0 ? 1.0 - smoothstep(0.72, 1.0, d) : 1.0 - smoothstep(mix(0.12, 0.42, firm), 1.0, d))); }
+  gl_FragColor = vec4(dark, deep * (vUv.z < 0.0 ? 1.0 - smoothstep(0.72, 1.0, d) : 1.0 - smoothstep(mix(0.12, 0.42, firm), 1.0, d)));
+  #ifdef AIR
+    if (uAir.a > 0.0) gl_FragColor.a *= 1.0 - min(1.0, 1.25 * airAt(vWorld, glowAt(vWorld.xz)));      // it lies under the same mist as the land
+  #endif
+}
 `;
 /** Add to a darkness for a patch with a firm middle: the line of shade right under a hoof, which a soft patch hides beneath the hoof itself. */
 export const FIRM = 2;
@@ -55,8 +65,8 @@ export function bodyPatch(dark: number, half: number, coat: number, ground: numb
 
 export class Blobs {
   private data = new Float32Array(STRIDE * 128); private n = 0; private geo!: THREE.InstancedBufferGeometry; private buf!: THREE.InstancedInterleavedBuffer; private readonly mesh: THREE.Mesh; private readonly material: THREE.ShaderMaterial;
-  constructor(private scene: THREE.Object3D, haze: HazeUniforms = hazeUniforms()) {
-    this.material = new THREE.ShaderMaterial({ uniforms: { uHazeAt: haze.uHazeAt, uHaze: haze.uHaze }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
+  constructor(private scene: THREE.Object3D, haze: HazeUniforms = hazeUniforms(), air?: MoodUniforms & Record<'uTime' | 'uNoise', THREE.IUniform>) {
+    this.material = new THREE.ShaderMaterial({ defines: air ? { AIR: '' } : {}, uniforms: { ...air, uHazeAt: haze.uHazeAt, uHaze: haze.uHaze }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -6 });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = 0.5; this.bind(); scene.add(this.mesh);
   }
   private bind(): void {

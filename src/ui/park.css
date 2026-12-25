@@ -225,7 +225,8 @@
   .playing .corner .rd-bl, .playing .corner .rd-br { bottom: .36rem; }
   .playing .corner .rd-bl, .playing .corner .rd-tl { left: .36rem; }
   .playing .corner .rd-br, .playing .corner .rd-tr { right: .36rem; }
-  .playing .corner .rd-eye { top: -.62rem; margin-left: -.875rem; }
+  .playing .corner .rd-eye { top: -.62rem; margin-left: -1.8rem; }
+  .playing .corner .rd-sun { top: -.62rem; margin-left: .05rem; }
   .playing .corner .ic { width: .95rem; height: .95rem; }
   /* A short list does not fill a column: the page ends under what it holds and the park shows below. A long one stops above the bar. */
   .playing .panel:not(.list) { bottom: auto; max-height: min(54rem, calc(100% - var(--foot) - 2 * var(--gap))); }
@@ -528,16 +529,17 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wild-title { left:.66rem; top:.66rem; font-size:.86rem; }
   .wildlife > .btn { right:.66rem; top:.66rem; }
   .wild-place { display:none; }
-  .wild-controls { width:100%; justify-content:space-between; }
+  .wild-controls { width:100%; justify-content:space-between; gap:.18rem; }
 }
 @container mm (max-width: 26.25rem) or (max-height: 31.25rem) {
   .wild-controls .btn span { display:none; }
-  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,10vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,8.9vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
   .wild-bottom { padding:.29rem; }
 }
 @container mm (orientation: landscape) and (max-height: 31.25rem) {
   .wild-bottom { flex-direction:row; }
   .wild-label > div { width:9rem; flex:initial; }
+  .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,5.8vw,2.49rem); }
   .wild-title, .wildlife > .btn { top:.4rem; }
 }
 
@@ -723,6 +725,8 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .playing.dock-open .corner { padding-block: 1.9rem; }
   .playing.dock-open .corner .rd { width: 1.59rem; height: 1.59rem; }
   .playing.dock-open .corner .rd:is(.rd-eye,.rd-guide) { margin-left: -.795rem; }
+  /* Three keys fill the narrow map from side to side. The fourth stands on its frame. */
+  .playing.dock-open .corner .rd-sun { top: -1.3rem; margin-left: -.795rem; }
   .playing.dock-open .corner :is(.rd-tl,.rd-bl) { left: .24rem; }
   .playing.dock-open .corner :is(.rd-tr,.rd-br) { right: .24rem; }
   .playing.dock-open .corner :is(.rd-tl,.rd-tr,.rd-eye) { top: .24rem; }

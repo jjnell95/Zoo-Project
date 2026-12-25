@@ -1,7 +1,7 @@
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
 import { hub, WHEEL, gondola, spokes } from './models-midway.ts';
-import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, Rot, Ghost, PaintId } from '../core/types.ts';
+import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, BuildingRole, Rot, Ghost, PaintId } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
@@ -26,7 +26,8 @@ import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
-import { MASONRY_PARS, MASONRY, markMaterials } from './view-masonry.ts';
+import { MASONRY_PARS, MASONRY, markMaterials, markSigns } from './view-masonry.ts';
+import { GLSL_LAMPLIT } from './view-mood.ts';
 import { leafBoard } from './view-texture.ts';
 import { coatOf, stainable } from '../content/paints.ts';
 import { PAINT, PAINT_PARS, buildingMarks, fenceMarks, paintUniforms, tag, wear } from './models-paint.ts';
@@ -72,6 +73,7 @@ if (uWear > 0.0 && house < 0.5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, ramp * (0.75 + 0.5 * dot(diffuseColor.rgb, vec3(0.33))), 0.85 * uWear);
 }
 totalEmissiveRadiance += diffuseColor.rgb * clamp(vGlow, 0.0, 1.0) * 0.6 * vInst.r;
+${GLSL_LAMPLIT}
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
 const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; varying vec3 vFace; varying float vObscures; uniform vec4 uPerch;';
@@ -257,9 +259,12 @@ export const solidShape = (key: string, make: () => THREE.BufferGeometry | undef
 };
 export const barrierShape = (id: BarrierId, gate: boolean) => { const k = `barrier:${id}:${gate}`; let m: ReturnType<typeof barrierModel> | null = null; const get = () => (m ??= barrierModel(id, gate)); return { body: solidShape(k + ':body', () => get().body, 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) }; };
 const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
+/** Who hangs up bulbs and a lit sign in the evening (view-lamps.ts). */
+export const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', 'drink', 'shop']);
 export function buildingShape(id: BuildingId) {
   let p = buildingParts.get(id); if (p) return p;
   const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
+  if (FESTIVE.has(BUILDINGS[id]?.role)) markSigns(p.body, 0.98);
   buildingParts.set(id, p); return p;
 }
 /** What is on the menu, by who lives there. */

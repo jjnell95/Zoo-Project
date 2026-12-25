@@ -1,4 +1,5 @@
 import type { App } from './app.ts';
+import { turnLight } from './daylight.ts';
 import type { Animal, Ref } from '../core/types.ts';
 import { SPECIES } from '../content/species.ts';
 import { cameraRoutes } from './camera-routes.ts';
@@ -44,6 +45,7 @@ export class Wildlife {
           iconBtn('minus','Zoom out',() => view.zoomBy(.8)),
           iconBtn('plus','Zoom in',() => view.zoomBy(1.25)),
           iconBtn('crosshair','Frame animal (R)',() => this.reframe()),
+          iconBtn('light','Change the light (K)',() => turnLight(app)),
           iconBtn('pencil','Name animal',() => this.rename()),
           btn('Postcard',() => app.postcard(this.id ?? undefined),{kind:'main',icon:'camera',title:'Take a postcard (P)'})
         )
@@ -187,6 +189,7 @@ export class Wildlife {
       case 'Escape': this.leave(); break;
       case 'KeyR': this.reframe(); break;
       case 'KeyP': this.app.postcard(this.id ?? undefined); break;
+      case 'KeyK': turnLight(this.app, e.shiftKey); break;
       case 'Space': this.toggle(); break;
       case 'KeyQ': view.rotate(-1); break;
       case 'KeyE': view.rotate(1); break;
