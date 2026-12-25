@@ -6,6 +6,7 @@ import { btn, guestFace, iconBtn, refPoint, speciesName, speciesOf, tabStrip } f
 import { PANELS, TABS, allItems, departments, fans, favorites, itemOf, itemOfTool, lockReason, matches, opinionOn, panelOf, suits, type Item, type Pic } from './catalogue.ts';
 import type { App, Category, PanelId } from './app.ts';
 import { foreCard, PLANT_SIZES, poseable, type Brush, type ClearWhat, type Sex, type Tool } from './tools.ts';
+import { PATH_MODES } from './path-draw.ts';
 import { LANDSCAPES } from '../content/wilds.ts';
 import { landscapeMix } from './planting.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
@@ -264,7 +265,8 @@ export class Dock {
       ], () => T.planning ? 'plan' : 'now', v => T.startPaint(v === 'plan')));
     }
     if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })));
-    if (t.kind === 'path') out.push(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })));
+    if (t.kind === 'path') out.push(segmented(b, 'How to draw the path', PATH_MODES.map(m => ({ v: m.v, text: [icon(m.ic), m.name], title: m.title })), () => o.pathMode, v => T.setOpts({ pathMode: v })));
+    if (t.kind === 'path') out.push(b.show(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), () => o.pathMode !== 'plaza'));
     if (t.kind === 'prop') {
       const garden = o.garden;
       out.push(segmented(b, 'Planting', [

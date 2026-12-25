@@ -19,7 +19,7 @@ import type { PeopleRenderer } from './people.ts';
 type RGB = [number, number, number];
 const rgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 /** Sun yellow for what is picked, leaf green for yes, red for no, white lines, and dark wood under them so that they show on snow and sand alike. */
-const PICKED = rgb('#FFD02E'), YES = rgb('#63D23C'), NO = rgb('#EE3B28'), CHALK = rgb('#FFFFFF'), GOLD = rgb('#F7C531'), BARK = rgb('#2E1B0C'), TEAL = rgb('#1C7F96'), WARN = rgb('#E8432E');
+const PICKED = rgb('#FFD02E'), YES = rgb('#63D23C'), NO = rgb('#EE3B28'), CHALK = rgb('#FFFFFF'), GOLD = rgb('#F7C531'), BARK = rgb('#2E1B0C'), TEAL = rgb('#1C7F96'), WARN = rgb('#E8432E'), CUT = rgb('#FF9A1F');
 
 /** Flat strips and patches laid over the ground, collected afresh each time and drawn in one call. */
 class Ink {
@@ -203,13 +203,14 @@ export class Marks {
       g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : 0.48, 0.03));
       this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
     } else if (g.kind === 'tiles') {
-      const bad = new Set(g.bad ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      const bad = new Set(g.bad ?? []), cut = new Set(g.cut ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const palette = new Map<string, ReturnType<typeof rgb>>();
       let k = 0;
       for (const i of all) {
         const x = i % w.w, y = (i / w.w) | 0, b = bad.has(i), paint = g.colors?.[k++];
         if (paint && !palette.has(paint)) palette.set(paint, rgb(paint));
-        this.patch(w, x, y, b ? NO : paint ? palette.get(paint)! : c, b ? 0.62 : paint ? 0.83 : 0.5, 0.03);
+        this.patch(w, x, y, b ? NO : cut.has(i) ? CUT : paint ? palette.get(paint)! : c, b ? 0.62 : cut.has(i) ? 0.8 : paint ? 0.83 : 0.5, 0.03);
+        if (cut.has(i)) this.strip(w, x + 0.2, y + 0.8, x + 0.8, y + 0.2, 0.16, BARK, 0.75, 0.004);   // a stripe as well as a color, for eyes that see red and orange alike
       }
       this.outline(w, has, all, line, CHALK, 0.95);
     } else if (g.kind === 'edges') {
