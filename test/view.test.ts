@@ -2,7 +2,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import type { World, Sim, Animal } from '../src/core/types.ts'; import { edgeCount, groundY, hEdge, vEdge, edgeInfo } from '../src/core/grid.ts'; import { BARRIER_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
 import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, soilY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from '../src/render/view-pick.ts'; import { MAX_SPAN, MIN_SPAN, Rig } from '../src/render/view-camera.ts';
-import { noiseAt, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { Sun } from '../src/render/view-light.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
+import { noiseAt, smoothNoiseAt, warp, fray, SHORE_REACH, GLSL_NOISE, packState, plantSeason, seasonWeights, snowCover } from '../src/render/view-shade.ts'; import { Brink, stepBack } from '../src/render/view-brink.ts'; import { Sun } from '../src/render/view-light.ts'; import { barrierMatrix } from '../src/render/view-objects.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, FRESH = TERRAIN_IDS.indexOf('fresh');
 const land = (w = 20, h = 18): World => ({ w, h, heights: new Uint8Array((w + 1) * (h + 1)).fill(2), terrain: new Uint8Array(w * h), path: new Uint8Array(w * h), barrier: new Uint8Array(edgeCount(w, h)), barrierCond: new Uint8Array(edgeCount(w, h)).fill(100), litter: new Uint8Array(w * h), owned: new Uint8Array(w * h).fill(1) });
@@ -61,6 +61,17 @@ test('land is lit as it rolls: no hard line where a rise begins, and flat ground
   const t = buildChunk(relief(w), 0, 0), at = new Map<string, Set<number>>(); for (let i = 0; i < t.soil; i++) { const k = `${t.pos[i * 3]},${t.pos[i * 3 + 2]}`; (at.get(k) ?? at.set(k, new Set()).get(k)!).add(t.nor[i * 4]); }
   for (const [k, v] of at) assert.equal(v.size, 1, `one light at ${k}`); const lean = (x: number) => [...at.get(`${x},4`)!][0]; assert.equal(lean(3), 0); assert.ok(lean(7) < -20 && lean(8) < -20, 'the rise leans back to the west');
 });
+test('a pond beside a rise is lit like the land round it: one light at every point, and the bank still leans to the water', () => {
+  const w = land(); for (let y = 0; y <= w.h; y++) for (let x = 8; x <= w.w; x++) w.heights[y * (w.w + 1) + x] = 4;
+  for (let y = 3; y < 7; y++) w.terrain[y * w.w + 9] = w.terrain[y * w.w + 10] = FRESH;
+  const r = relief(w), t = buildChunk(r, 0, 0), at = new Map<string, Set<string>>(); let banks = 0;
+  for (let i = 0; i < t.soil; i++) { const k = `${t.pos[i * 3]},${t.pos[i * 3 + 2]}`; (at.get(k) ?? at.set(k, new Set()).get(k)!).add(`${t.nor[i * 4]},${t.nor[i * 4 + 1]},${t.nor[i * 4 + 2]}`); }
+  for (const [k, v] of at) assert.equal(v.size, 1, `one light at ${k}`);
+  const lean = (x: number, z: number) => Number([...at.get(`${x},${z}`)!][0].split(',')[0]);
+  assert.equal(lean(8, 5), lean(8, 12), 'a finely cut tile and a fan agree on the same slope'); assert.ok(lean(8, 5) < -20); assert.equal(lean(13, 12), 0);
+  for (let z = 3; z <= 7; z += 0.25) for (let x = 9; x <= 12; x += 0.25) { const a = waterness(r, x, z), fall = waterness(r, x + 0.25, z) - waterness(r, x - 0.25, z); if (a > 0.3 && a < 0.9 && Math.abs(fall) > 0.25) { banks++; assert.ok(lean(x, z) * fall > 0, `the bank at ${x},${z} leans down to the water`); } }
+  assert.ok(banks > 3);
+});
 test('belly contact follows the rendered triangles, from a dry ridge to a pond bed', () => {
   const w = bumpy(), r = relief(w);
   for (let y = 3; y < 7; y++) for (let x = 4; x < 9; x++) w.terrain[y*w.w+x] = FRESH;
@@ -82,7 +93,22 @@ test('seasons cross-fade and always add up', () => { for (let m = 0; m < 12; m +
 test('snow falls only where it should', () => { assert.ok(snowCover(0.5, 'continental') > snowCover(0.5, 'temperate')); assert.equal(snowCover(6, 'continental'), 0); assert.equal(snowCover(0.5, 'tropical'), 0); assert.ok(Math.abs(snowCover(11.9, 'temperate') - snowCover(0.01, 'temperate')) < 0.1); });
 test('plants turn with the month and the climate', () => { assert.equal(plantSeason(9, 'temperate', 0), 'autumn'); assert.equal(plantSeason(0.5, 'tropical', 0), 'summer'); assert.notEqual(plantSeason(0.5, 'arid', 0), 'winter'); assert.equal(plantSeason(11.8, 'temperate', 0.4), 'winter'); });
 test('packed state keeps condition and opacity apart', () => { for (const c of [0, 35, 60, 100]) for (const o of [0, 0.22, 0.5, 1]) { const v = Math.fround(packState(c, o)); assert.equal(Math.floor(v), Math.round(c / 10)); assert.ok(Math.abs((v % 1) / 0.99 - o) < 0.02); } });
-test('noise repeats and stays in range', () => { for (let i = 0; i < 50; i++) { const v = noiseAt(i * 0.77 - 9, i * 1.3, i % 4); assert.ok(v >= 0 && v <= 1); assert.ok(Math.abs(v - noiseAt(i * 0.77 - 9 + 64, i * 1.3 - 64, i % 4)) < 1e-9); } });
+test('noise repeats and stays in range', () => { for (const f of [noiseAt, smoothNoiseAt]) for (let i = 0; i < 50; i++) { const v = f(i * 0.77 - 9, i * 1.3, i % 4); assert.ok(v >= 0 && v <= 1); assert.ok(Math.abs(v - f(i * 0.77 - 9 + 64, i * 1.3 - 64, i % 4)) < 1e-9); assert.equal(f(i - 9, i * 3, i % 4), noiseAt(i - 9, i * 3, i % 4)); } });
+test('the wobble of a shoreline bends without a kink, never folds the land, and never carries the middle of a tile across a straight bank', () => {
+  assert.ok(SHORE_REACH > 0.4 && SHORE_REACH < 0.495); let far = 0, turn = 0, tight = 9;
+  for (let i = 0; i < 6000; i++) {
+    const x = (i * 0.618) % 61 - 7, y = (i * 0.377) % 53 - 5, [u, v] = warp(x, y), e = 1e-4, a = warp(x - e, y), b = warp(x + e, y), c = warp(x, y + e); far = Math.max(far, Math.abs(u - x), Math.abs(v - y));
+    turn = Math.max(turn, Math.abs(a[0] + b[0] - 2 * u), Math.abs(a[1] + b[1] - 2 * v));          // a kink in the noise would show as a step in the slope
+    tight = Math.min(tight, ((b[0] - u) * (c[1] - v) - (c[0] - u) * (b[1] - v)) / (e * e));          // below zero the land would be drawn inside out there
+    for (const wet of [0, 0.2, 0.5, 0.8, 1]) { const f = fray(wet, x, y); assert.ok(Math.abs(f - wet) <= 0.0901 && (wet % 1 ? f > 0 && f < 1 && fray(wet + 0.01, x, y) > f : f === wet)); }
+  }
+  assert.ok(far < SHORE_REACH - 0.08 && far > 0.3, `moves by up to ${far}`); assert.ok(turn < 1e-5, `bends by ${turn}`); assert.ok(tight > 0.05, `squeezed to ${tight}`);
+  const w = land(60, 50), r = relief(w), wet: number[] = []; for (let i = 0; i < w.w * w.h; i++) if ((i * 7919) % 13 < 3) { w.terrain[i] = FRESH; wet.push(i); }
+  for (const i of wet) assert.ok(waterness(r, i % w.w + 0.5, ((i / w.w) | 0) + 0.5) > 0.3, `tile ${i}`);
+  w.terrain.fill(0); for (let i = 0; i < w.w * w.h; i++) if (i % w.w >= 30) w.terrain[i] = FRESH; for (let y = 0; y < w.h; y++) assert.ok(waterness(r, 30.5, y + 0.5) > 0.5 && waterness(r, 29.5, y + 0.5) < 0.5 && waterness(r, 28.9, y + 0.5) === 0 && waterness(r, 31.1, y + 0.5) === 1, `row ${y}`);
+  // The shader is written from the same tables: every number of the wobble appears in it.
+  for (const n of ['0.43', '0.54', '1.37', '0.24', '3.7', '0.72']) assert.ok(GLSL_NOISE.includes(n), n); assert.ok(GLSL_NOISE.includes('vec4 nzs(') && GLSL_NOISE.includes('float fray('));
+});
 
 test('animals keep back from a ditch and are otherwise left alone', () => {
   const { w, r } = yard(), [dx, dy] = stepBack(r, 4.1, 6.5); assert.ok(4.1 + dx >= 4.55 && dy === 0); assert.deepEqual(stepBack(r, 7.5, 6.5), [0, 0]); assert.deepEqual(stepBack(r, 3.9, 6.5), [0, 0]); assert.deepEqual(stepBack(r, -4, 99), [0, 0]);
@@ -118,7 +144,7 @@ test('every kind of ghost can be shown, replaced and taken away', () => {
 });
 
 /* Plain copies, pace and the land outside. */
-import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
+import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, EXCUSE, DWELL, LONGEST, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
 import { APRON, STREET, outerTerrain, outerY } from '../src/render/view-relief.ts'; import { wilds } from '../src/render/view-outskirts.ts'; import { fromAfar } from '../src/render/animals.ts'; import { createView } from '../src/render/view.ts';
 /** Reach of a model, pictures of leaves included. */
 const box = (g: THREE.BufferGeometry) => { const b = new THREE.Box3(), v = new THREE.Vector3(), p = g.attributes.position, l = g.attributes.aLeaf; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = l ? Math.hypot(l.getZ(i), l.getW(i)) * 0.6 : 0; b.min.min(v.clone().subScalar(r)); b.max.max(v.addScalar(r)); } return b; };
@@ -135,8 +161,8 @@ test('copies are made in the background, asked for once', () => { const g = prop
 /** Run a pretend machine: `cost` is the seconds of drawing a step takes, `beat` the time between refreshes of its screen. Logs when the picture changed and to what. */
 const drive = (p: Pace, cost: (s: Step, t: number) => number, seconds: number, beat = 1 / 60) => { let t = 0; const log: [number, number][] = []; while (t < seconds) { const work = cost(p.now, t), d = Math.max(1, Math.ceil(work / beat - 1e-6)) * beat; t += d; if (p.tick(d, work)) log.push([t, p.at]); } return log; };
 /** Pixels and corners, on a machine that needs `ms` for the full picture at one dot per pixel. */
-const chip = (ms: number) => (s: Step) => (ms / 1000) * (s.dots * s.dots * (s.shadows ? 0.6 : 0.4) + (s.shadows ? 0.4 : 0.22));
-test('slow drawing makes the picture plainer within two seconds, and then it stays as it is', () => {
+const chip = (ms: number) => (s: Step) => (ms / 1000) * (s.dots * s.dots * (s.shadows ? 0.6 : 0.4) + (s.shadows ? (s.stale ? 0.31 : 0.4) : 0.22));
+test('slow drawing makes the picture plainer within two seconds, and a machine that stays as slow keeps it', () => {
   const quick = new Pace(2, true); assert.deepEqual(drive(quick, chip(4), 60), []); assert.equal(quick.now.dots, 2);
   // A chip held up by a dense screen gives up sharpness and nothing else.
   const dense = new Pace(2, true), d = drive(dense, chip(9), 120); assert.ok(d.length >= 1 && d.length <= 2 && d[d.length - 1][0] < 2.5, JSON.stringify(d)); assert.ok(dense.now.dots < 1.7 && dense.now.shadows);
@@ -147,15 +173,90 @@ test('slow drawing makes the picture plainer within two seconds, and then it sta
   assert.ok(PATIENCE < 1);
 });
 test('the picture never swings back and forth', () => {
-  // Whatever the machine, including one that comes and goes and one that is held up by something other than drawing: down, at most one step back, then still.
+  // Whatever the machine, including one that comes and goes and one that is held up by something other than drawing: it may go back up, but only after a long wait each time, a step at a time, and ever more seldom once a step had to be given up again.
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 300; k++) { const p = new Pace([1, 1.35, 1.5, 2][k % 4], true), ms = 4 + rnd() * 80, wild = rnd() * 0.8, fixed = rnd() < 0.2 ? 0.03 : 0, log = drive(p, s => chip(ms)(s) * (1 + wild * (rnd() - 0.5)) + fixed, 90).map(l => l[1]), back = log.filter((v, i) => v < (i ? log[i - 1] : 0)).length; assert.ok(back <= 1 && log.length <= p.steps.length && (back === 0 || log[log.length - 1] < log[log.length - 2]), `${ms} ${log}`); }
+  for (let k = 0; k < 300; k++) {
+    const p = new Pace([1, 1.35, 1.5, 2][k % 4], true), ms = 4 + rnd() * 80, wild = rnd() * 0.8, fixed = rnd() < 0.2 ? 0.03 : 0, log = drive(p, s => chip(ms)(s) * (1 + wild * (rnd() - 0.5)) + fixed, 600), why = `${ms} ${wild} ${JSON.stringify(log)}`;
+    const was = (i: number) => (i > 0 ? log[i - 1][1] : 0), ups = log.flatMap(([t, at], i) => (at < was(i) ? [{ i, t, at, by: was(i) - at, since: t - (i ? log[i - 1][0] : 0) }] : []));
+    // A way up is a single step after a full wait, or else it takes back a change that bought nothing: then it follows that change and undoes just that.
+    for (const u of ups) assert.ok((u.by === 1 && u.since >= DWELL - 0.1) || (u.i > 0 && was(u.i) > was(u.i - 1) && u.at === was(u.i - 1)), why);
+    const tries = new Map<number, number[]>(); for (const u of ups) if (u.since >= DWELL - 0.1) tries.set(u.at, [...(tries.get(u.at) ?? []), u.t]);
+    for (const [, at] of tries) for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= DWELL * 2 ** i - 0.1, `the same step again, sooner than twice the last wait: ${why}`);
+    assert.ok(log.length <= p.steps.length + 14, why);
+  }
+});
+test('a picture made plainer in a hard moment gets its detail back a step at a time', () => {
+  // Thirty frames a second for five seconds, say while another program had the chip, and a quick machine ever after.
+  const p = new Pace(1, true), log = drive(p, (s, t) => chip(t < 5 ? 30 : 5)(s), 120), down = log.filter(([t]) => t < 5), up = log.filter(([t]) => t >= 5);
+  assert.ok(down.length >= 1 && down[0][0] < 2.2 && p.steps[down[down.length - 1][1]].bare, JSON.stringify(log)); assert.equal(p.at, 0, 'all of it comes back'); assert.ok(p.now.shadows && p.now.plain === 62);
+  // Out of the plainest picture after twice the wait, since every shader is built again; then one step for every wait.
+  assert.deepEqual(up.map(l => l[1]), [3, 2, 1, 0]); assert.ok(up[0][0] - 5 >= DWELL * 2 - 0.5 && up[0][0] - 5 < DWELL * 2 + 2, JSON.stringify(up)); for (let i = 1; i < up.length; i++) { const gap = up[i][0] - up[i - 1][0]; assert.ok(gap >= DWELL && gap < DWELL + 1, `${gap}`); }
+  assert.deepEqual(drive(p, chip(5), 600), [], 'and there it stays');
+  // Sharpness on a dense screen comes back the same way.
+  const dense = new Pace(2, true); drive(dense, (s, t) => chip(t < 5 ? 14 : 2)(s), 200); assert.equal(dense.now.dots, 2);
+  // A picture that would only just fit is left alone: there has to be room to spare.
+  const tight = new Pace(2, true), d = drive(tight, chip(9), 600); assert.ok(d.length >= 1 && d[d.length - 1][0] < 2.5, JSON.stringify(d)); assert.ok(tight.at > 0);
+});
+test('a step that had to be given up again is tried ever more seldom, and the picture settles on what the machine can always hold', () => {
+  // Half a minute with nothing to do and ten seconds of heavy going, over and over: full shadows are too much in the heavy stretches, the picture without them is not.
+  const p = new Pace(1, true), heavy = (t: number) => t % 40 >= 30, log = drive(p, (s, t) => chip(heavy(t) ? 22 : 5)(s), 3600), ups = log.filter(([, at], i) => i && at < log[i - 1][1]), held = p.steps.findIndex(s => !s.shadows);
+  for (const t of [600, 1800, 3600]) { const at = log.filter(l => l[0] <= t).pop()![1]; assert.ok(at >= held, `after ${t} s on step ${at}: ${JSON.stringify(log.slice(0, 30))}`); }
+  // Tries for a dearer picture than that grow rare: the wait doubles up to its longest.
+  const dear = ups.filter(([, at]) => at < held).map(l => l[0]); assert.ok(dear.length >= 2 && dear.length <= 3 + 3600 / LONGEST, `${dear}`); for (let i = 2; i < dear.length; i++) assert.ok(dear[i] - dear[i - 1] >= Math.min(LONGEST, DWELL * 2 ** (i - 1)) - 1, `${dear}`);
+  const changes = (from: number, to: number) => log.filter(l => l[0] >= from && l[0] < to).length; assert.ok(changes(1800, 3600) <= changes(0, 1800), 'fewer changes as time goes on'); assert.ok(changes(1800, 3600) <= 3600 / LONGEST * 4, `${changes(1800, 3600)} changes in the second half hour`);
+  // Most of the time is spent on the step that holds.
+  let on = 0, last = 0, at = 0; for (const [t, to] of log) { if (at === held) on += t - last; last = t; at = to; } if (at === held) on += 3600 - last; assert.ok(on > 3600 * 0.6, `${on} s of 3600 on the step that holds`);
+});
+test('another park is judged afresh, and a step that failed there is not tried again in a park as large', () => {
+  // Brought down to the plainest picture by a huge park. A small one is opened: one step back at once, and the rest with time.
+  const p = new Pace(1, true), last = p.steps.length - 1; drive(p, chip(30), 20); assert.equal(p.at, last);
+  assert.ok(p.reopen(300)); assert.equal(p.at, last - 1); assert.ok(!p.now.bare); assert.deepEqual(drive(p, chip(5), 60).map(l => l[1]), [last - 2, last - 3, last - 4].filter(v => v >= 0));
+  // The huge park again, where nothing helps: back down within two seconds, and the next time it is opened nothing is tried. A lighter park is another matter.
+  const q = new Pace(1, true); drive(q, chip(60), 20); assert.equal(q.at, last); assert.ok(q.reopen(5000)); const d = drive(q, chip(60), 20); assert.ok(d.length === 1 && d[0][0] < 2.2 && d[0][1] === last, JSON.stringify(d));
+  assert.equal(q.reopen(5000), false); assert.equal(q.reopen(4500), false); assert.equal(q.at, last); assert.ok(q.reopen(900)); assert.equal(q.at, last - 1);
+  // A step that held for a good while did not fail, whatever comes later.
+  const r = new Pace(1, true); drive(r, chip(30), 20); assert.ok(r.reopen(2000)); drive(r, (s, t) => chip(t < 60 ? 12 : 60)(s), 80); assert.equal(r.at, last); assert.ok(r.reopen(2000));
+  // The waits begin again too.
+  const w = new Pace(1, true); drive(w, (s, t) => chip(t % 40 >= 30 ? 22 : 5)(s), 900); w.reopen(100); const up = drive(w, chip(5), 200); assert.equal(w.at, 0); assert.ok(up[up.length - 1][0] < DWELL * 5 + 3, JSON.stringify(up));
+  // Nothing to go back to: a machine at its first step, and one that began on the plainest.
+  assert.equal(new Pace(2, true).reopen(10), false); const soft = new Pace(1, false); soft.least(); assert.equal(soft.reopen(10), false); assert.ok(soft.now.bare && !soft.curious);
+});
+test('the drawing is timed now and then only while there is a dearer picture to go back to', () => {
+  const p = new Pace(1, true); assert.ok(!p.curious); drive(p, chip(30), 10); assert.ok(p.curious); drive(p, chip(3), 200); assert.ok(!p.curious && p.at === 0);
+  // Frames that are late for other reasons than drawing, a screen of thirty frames a second among them, do not stand in the way of going back up; frames that are not timed count for little, and one timed frame in eight that is too dear is enough to wait.
+  const capped = new Pace(1, true); drive(capped, chip(30), 10, 1 / 30); assert.ok(capped.now.bare); drive(capped, chip(3), 200, 1 / 30); assert.equal(capped.at, 0);
+  const blind = new Pace(1, true); drive(blind, chip(30), 10); let n = 0, moved = false; for (let t = 0; t < 300; t += 1 / 60) moved = blind.tick(1 / 60, n++ % 8 ? 0.001 : 0.012) || moved; assert.ok(!moved && blind.now.bare, 'one frame in eight shows that there is no room');
+  // A hitch now and then does not start the wait again.
+  const hitch = new Pace(1, true); drive(hitch, chip(30), 10); n = 0; let at = -1; for (let t = 0; t < 60 && at < 0; t += 1 / 60) if (hitch.tick(1 / 60, n++ % 240 ? 0.002 : 0.014)) at = t; assert.ok(at > DWELL * 2 && at < DWELL * 2 + 12, `${at}`);
+  // While plain copies are being cut the picture is heavier than it will be, and no time to make it dearer.
+  const cut = new Pace(1, true); drive(cut, chip(30), 10); for (let t = 0; t < 100; t += 1 / 60) assert.equal(cut.tick(1 / 60, 0.002, true), false);
 });
 test('late frames that are not the fault of the drawing change nothing', () => {
   const capped = new Pace(2, true); assert.deepEqual(drive(capped, chip(3), 60, 1 / 30), [], 'a screen that shows thirty frames a second'); assert.deepEqual(drive(new Pace(1, true), chip(3), 60, 1 / 20), []);
   const away = new Pace(2, true); let n = 0; for (let i = 0; i < 3000; i++) if (away.tick(i % 300 === 299 ? 4 : 1 / 60, 0.004)) n++; assert.equal(n, 0, 'a tab left for a while'); const busy = new Pace(1, true); for (let i = 0; i < 400; i++) assert.equal(busy.tick(0.05, 0.008), false, 'a clock running at eight times the speed');
   const load = new Pace(1, true); load.pause(); for (let i = 0; i < 3; i++) assert.equal(load.tick(0.5), false, 'the first frames of a game');
   const low = new Pace(2, false), high = new Pace(2, true); assert.ok(low.now.dots === 1 && !low.now.shadows && low.now.plain > high.now.plain);
+});
+test('shadows are had for less before they are given up, and steps only ever get lighter', () => {
+  for (const top of [1, 1.35, 2]) {
+    const s = new Pace(top, true).steps, cheap = s.findIndex(x => x.stale), cost = s.map(chip(10));
+    assert.ok(cheap > 0 && s[cheap].shadows && s[cheap - 1].shadows && !s[cheap - 1].stale && !s[cheap + 1].shadows, 'between full shadows and none'); assert.ok(s[cheap].map! < 2048 && s[cheap].stale! > 1); assert.equal(s[cheap].dots, s[cheap - 1].dots);
+    for (let i = 1; i < s.length; i++) assert.ok(cost[i] <= cost[i - 1], `step ${i} of ${top}`); assert.ok(cost[cheap] < cost[cheap - 1] && cost[cheap] > cost[cheap + 1]);
+  }
+  assert.ok(new Pace(2, false).steps.every(s => !s.shadows && !s.stale));
+});
+test('a machine that begins on the plainest picture stays on it when its frames are late', () => {
+  // Without a graphics chip the game begins on the last step. Thirty frames a second there used to pass for a step down that had bought nothing, and the picture was made dearer for good.
+  for (const [beat, work] of [[0.03, 0.03], [0.05, 0.045], [0.12, 0.11]]) { const p = new Pace(1, false); p.least(); for (let i = 0; i < 400; i++) assert.equal(p.tick(beat, work), false, `${beat}`); assert.equal(p.at, p.steps.length - 1); assert.ok(p.now.bare); }
+});
+test('frames drawn while plain copies are still being cut say nothing about the machine, for a few seconds', () => {
+  // A quick chip that opens a large park: the first seconds are drawn with every leaf, and a third of each frame goes on cutting copies.
+  const quick = new Pace(1, true); let t = 0; for (; t < EXCUSE - 0.2; t += 1 / 20) assert.equal(quick.tick(1 / 20, 0.04, true), false); for (; t < 60; t += 1 / 60) assert.equal(quick.tick(1 / 60, 0.006), false); assert.equal(quick.at, 0);
+  // Without the word that copies are being cut, the same opening costs the picture for good.
+  const blind = new Pace(1, true); let fell = false; for (let i = 0; i < 80; i++) fell = blind.tick(1 / 20, 0.04) || fell; assert.ok(fell);
+  // A slow chip is not kept waiting: once the excuse is used up it is judged as ever, and the excuse comes back only when the cutting has stopped.
+  const slow = new Pace(1, true); let at = -1; for (let i = 0; i < 400 && at < 0; i++) if (slow.tick(1 / 12, 0.08, true)) at = i / 12; assert.ok(at > EXCUSE && at < EXCUSE + 2.5, `${at}`);
+  const again = new Pace(1, true); for (let i = 0; i < 30; i++) again.tick(1 / 12, 0.08, true); again.tick(1 / 60, 0.004); for (let i = 0; i < 40; i++) assert.equal(again.tick(1 / 12, 0.08, true), false);
 });
 test('small and touch screens start less sharp', () => { assert.equal(sharpness({ ratio: 3, coarse: true, width: 390, height: 844 }), 1.5); assert.equal(sharpness({ ratio: 2, coarse: true, width: 1024, height: 1366 }), 1.35); assert.equal(sharpness({ ratio: 2, coarse: false, width: 1440, height: 900 }), 2); assert.equal(sharpness({ ratio: 1, coarse: false, width: 1920, height: 1080 }), 1); });
 test('without WebGL the view says so in words', () => { const canvas = { getContext: () => null, addEventListener() {}, removeEventListener() {}, clientWidth: 100, clientHeight: 100 } as unknown as HTMLCanvasElement, was = console.error; console.error = () => {}; try { assert.throws(() => createView(canvas), /WebGL 2.*hardware acceleration/); } finally { console.error = was; } });
@@ -172,6 +273,23 @@ test('a lamp that throws no shadows still has a map for the shaders to hold, unt
   const rig = new Rig(20, 18, 1), sun = new Sun(new THREE.Scene()); rig.resize(800, 600); const map = () => sun.light.shadow.map;
   sun.set(false, 2048); sun.fit(rig); assert.ok(map()?.depthTexture?.compareFunction, 'a map with a comparison'); assert.equal(map()!.width, 1); assert.ok(sun.light.shadow.needsUpdate, 'and it is drawn once');
   sun.set(true, 2048); sun.fit(rig); assert.equal(map()!.width, 2048); sun.set(false, 2048, true); sun.fit(rig); assert.equal(map(), null); assert.ok(!sun.light.castShadow);
+});
+
+test('the shadow map is drawn as often on a fast screen as on one of sixty frames a second, and no more often on a slow one than before', () => {
+  const count = (span: number, busy: boolean, fps: number, slack = 1) => {
+    const rig = new Rig(80, 80, 1), sun = new Sun(new THREE.Scene()); rig.resize(1280, 720); rig.place(40, 40, span); sun.set(true, 2048, false, slack); let n = 0;
+    for (let i = 0; i < fps * 3; i++) { const was = sun.maps; sun.fit(rig, busy, 1 / fps); assert.equal(sun.light.shadow.needsUpdate, sun.maps > was, 'the lamp keeps count'); if (i >= fps && sun.light.shadow.needsUpdate) n++; sun.light.shadow.needsUpdate = false; }
+    sun.dispose(); return n / 2;
+  };
+  // Close by with animals walking, a little further off, far away, and with the park paused.
+  for (const [span, busy, per] of [[7, true, 2], [22, true, 3], [40, true, 4], [7, false, 4]] as const) {
+    for (const fps of [10, 15, 30, 60]) assert.ok(Math.abs(count(span, busy, fps) - fps / per) <= 0.5, `${span} tiles at ${fps}`);
+    for (const fps of [90, 120, 144, 165, 240]) { const n = count(span, busy, fps); assert.ok(n <= 60 / per * 1.12 && n >= 60 / per * 0.8, `${span} tiles at ${fps}: ${n}`); }
+  }
+  // Told to go easy, it waits twice as long.
+  assert.equal(count(7, true, 60, 2), 15); assert.equal(count(7, true, 30, 2), 7.5); assert.ok(count(7, true, 144, 2) <= 16.8);
+  // A map that has to be laid out afresh is drawn at once, whatever the wait.
+  const rig = new Rig(80, 80, 1), sun = new Sun(new THREE.Scene()); rig.resize(1280, 720); rig.place(40, 40, 22); sun.fit(rig, true, 1 / 144); sun.light.shadow.needsUpdate = false; rig.place(44, 40, 22); sun.fit(rig, true, 1 / 144); assert.ok(sun.light.shadow.needsUpdate); sun.dispose();
 });
 
 /* Faces, leaves and the ground pictures. */

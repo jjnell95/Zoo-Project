@@ -25,6 +25,7 @@ export interface LoftOpts {
   caps?: 'both' | 'start' | 'end' | 'none';
   sole?: boolean;               // the last ring lies level, for anything that stands on the ground
   soft?: number;                // degrees either side of a change of colour round the form over which one runs into the other, default 9. Small for feathers and masks
+  bends?: number;               // stations drawn to each span up close, at least. A neck the skin bends wants two or three, or it folds like card between its rings
 }
 
 const fold = (deg: number) => { const d = ((deg % 360) + 360) % 360; return d > 180 ? 360 - d : d; };
@@ -117,7 +118,7 @@ export class Shape {
     const span: [number, number] | undefined = o.span && [0, 0];
     for (let i = 0; i + 1 < n; i++) {
       if (o.span && span && o.span[0] === i) span[0] = Math.max(0, rings.length-1);
-      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = Math.max(1, Math.min(4, Math.ceil(busy[i])));
+      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = Math.max(o.bends ?? 1, Math.min(4, Math.ceil(busy[i])));
       if (!i || a) add(i, a, i); for (let k = 1; k < m; k++) { const u = k / m; if (u > a + 0.08 && u < b - 0.08) add(i, u, i); } add(i, b, i);
       if (o.span && span && o.span[1] === i + 1) span[1] = rings.length - 1;
     }
@@ -302,10 +303,11 @@ export class Shape {
     return this;
   }
   /** A round eye with a light in it, a little larger than life, or it would be lost at the size a game is played at. */
-  private bead(x: number, y: number, r0: number, color: string, at: (x: number, y: number) => number): this {
+  private bead(x: number, y: number, r0: number, color: string, at: (x: number, y: number) => number, iris?: string): this {
     const r = r0 * 1.22, c0 = dye(color), dark = c0[0] + c0[1] + c0[2] < 0.25, mid = at(x, y), disc = (u: number, v: number, k: number, lift: number, dome: number, n: number, c: string) => { const rim = Array.from({ length: n }, (_, i): V3 => { const a = (i / n) * Math.PI * 2, p = x + u * r + Math.cos(a) * k * r, q = y + v * r + Math.sin(a) * k * r * 0.86; return [p, q, (dome ? at(p, q) : mid) + lift * r]; }), m: V3 = [x + u * r, y + v * r, mid + (lift + dome) * r]; for (const s of [1, -1]) { const t: number[] = []; for (let i = 0; i < n; i++) { const a = rim[i], b = rim[(i + 1) % n]; s > 0 ? t.push(...a, ...b, ...m) : t.push(b[0], b[1], -b[2], a[0], a[1], -a[2], m[0], m[1], -m[2]); } if (dome) this.drawn.push([this.pos.n, this.pos.n + t.length]); this.lay(t, c, null, false); } };
     const first = this.pos.n/3;
-    disc(0, 0, 1, 0.07, 0.38, 16, color);
+    disc(0, 0, 1, 0.07, 0.38, 16, iris ?? color);
+    if (iris) disc(0.05, 0, 0.6, 0.235, 0.24, 12, color);     // the pupil rides just clear of the iris, to the same point
     if (dark) disc(0.22, 0.34, 0.22, 0.49, 0, 7, '#FFFFFF');
     this.eyes.push([first, this.pos.n/3, x, y, r]);
     return this;
@@ -319,11 +321,13 @@ export class Shape {
     this.stamp(blot(z+.005, y+.007, .0047, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
     if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
   }
-  /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks. */
-  gaze(x: number, y: number, r: number, color = '#1B1418'): this {
-    const at = (px: number, py: number): number => {
+  /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks.
+   *  `look` makes more of it up close: `iris` colours the eye and leaves `color` for the pupil, `lid` is the dark skin of the lids
+   *  drawn round it as an almond, `fold` the crease of the upper lid above that. `tilt` turns the almond to the line of the head, in radians. */
+  gaze(x: number, y: number, r: number, color = '#1B1418', look?: { iris?: string; lid?: string; fold?: string; tilt?: number }): this {
+    const at = (px: number, py: number, bare = false): number => {
       let z = -1;
-      for (const [T, from, to] of this.fine ? [...this.solid, ...this.drawn].map(([a, b]) => [this.pos.a, a, b] as const) : ([[this.tris, 0, this.tris.length], [this.over, 0, this.over.length]] as const)) for (let i = from; i < to; i += 9) {
+      for (const [T, from, to] of this.fine ? [...this.solid, ...(bare ? [] : this.drawn)].map(([a, b]) => [this.pos.a, a, b] as const) : ([[this.tris, 0, this.tris.length], [this.over, 0, this.over.length]] as const)) for (let i = from; i < to; i += 9) {
         if (px < Math.min(T[i], T[i + 3], T[i + 6]) - 1e-6 || px > Math.max(T[i], T[i + 3], T[i + 6]) + 1e-6 || py < Math.min(T[i + 1], T[i + 4], T[i + 7]) - 1e-6 || py > Math.max(T[i + 1], T[i + 4], T[i + 7]) + 1e-6) continue;
         const d = (T[i + 4] - T[i + 7]) * (T[i] - T[i + 6]) + (T[i + 6] - T[i + 3]) * (T[i + 1] - T[i + 7]); if (Math.abs(d) < 1e-10) continue;
         const u = ((T[i + 4] - T[i + 7]) * (px - T[i + 6]) + (T[i + 6] - T[i + 3]) * (py - T[i + 7])) / d, v = ((T[i + 7] - T[i + 1]) * (px - T[i + 6]) + (T[i] - T[i + 6]) * (py - T[i + 7])) / d;
@@ -331,7 +335,15 @@ export class Shape {
       }
       return z;
     };
-    const mid = at(x, y); if (mid < 0) return this; if (this.fine) return this.bead(x, y, r, color, (u, v) => { const z = at(u, v); return z < 0 ? mid - r : z; });
+    let mid = at(x, y); if (mid < 0) return this;
+    if (this.fine && look?.lid) {
+      // Lids lie on any marking already there and under the eye itself.
+      const R = r * 1.22, c = Math.cos(look.tilt ?? 0), v = Math.sin(look.tilt ?? 0), on = mid - at(x, y, true), turn = (p: V2[]): V2[] => p.map(([a, b]) => [x + (a * c - b * v) * R, y + (a * v + b * c) * R]);
+      this.stamp(turn([[-1.56, 0.2], [-0.86, 0.86], [0, 1.1], [0.9, 0.8], [1.86, -0.2], [0.82, -0.94], [-0.1, -1.1], [-0.98, -0.7]]), look.lid, { eps: on + r * 0.07 });
+      if (look.fold) this.stamp(stripe(turn([[-1.5, 0.5], [-0.75, 1.24], [0.1, 1.5], [0.95, 1.2], [1.6, 0.42]]), [0.02 * R, 0.24 * R, 0.3 * R, 0.24 * R, 0.02 * R]), look.fold, { eps: on + r * 0.04 });
+      mid = at(x, y);
+    }
+    if (this.fine) return this.bead(x, y, r, color, (u, v) => { const z = at(u, v); return z < 0 ? mid - r : z; }, look?.iris);
     const rim = ([[-r, 0], [-r * 0.15, -r * 0.72], [r, -r * 0.1], [r * 0.1, r * 0.72]] as V2[]).map(([u, v]): V3 => { const z = at(x + u, y + v); return [x + u, y + v, (z < 0 ? mid - r : z) + r * 0.08]; });
     for (const s of [1, -1]) {
       const c: V3 = [x, y, (mid + r * 0.42) * s], t: number[] = [];
@@ -431,6 +443,8 @@ export function paving(x0: number, y0: number, x1: number, y1: number, r: number
   }
   return out;
 }
+/** The eye of a grazing animal seen close: a dark brown iris round the pupil, between dark lids. Hand it to gaze. */
+export const DOE = { iris: '#4D2D19', lid: '#1F1819' } as const;
 /** Flank colouring: back, sides, belly. */
 export const shade = (back: string, side: string, belly: string, aBack = 40, aBelly = 125): Paint => a => (a < aBack ? back : a > aBelly ? belly : side);
 /** Where one round spot sits: on the flank at (x, y), or on the back at (x, z) to both sides of the spine. */

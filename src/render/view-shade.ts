@@ -7,6 +7,7 @@ import { TERRAIN } from '../content/terrain.ts';
 import { PATHS } from '../content/paths.ts';
 import { hash2 } from '../core/rng.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
+import { GLSL_HAZE, GLSL_HAZE_PARS, hazeUniforms } from './view-haze.ts';
 
 export type Season = 'winter' | 'spring' | 'summer' | 'autumn';
 export const SEASONS: Season[] = ['winter', 'spring', 'summer', 'autumn'];
@@ -26,18 +27,40 @@ export function noiseAt(x: number, y: number, c: number): number {
   const at = (i: number, j: number) => d[((((fy + j) % N) + N) % N * N + (((fx + i) % N) + N) % N) * 4 + c] / 255;
   return (at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v;
 }
-/** The scissor wobble applied to every terrain boundary. Same numbers as `warp` in GLSL. */
-export function warp(x: number, y: number): [number, number] {
-  return [
-    x + (noiseAt(x * 0.61, y * 0.61, 0) - 0.5) * 0.52 + (noiseAt(x * 2.15 + 17, y * 2.15 + 17, 2) - 0.5) * 0.21,
-    y + (noiseAt(x * 0.61, y * 0.61, 1) - 0.5) * 0.52 + (noiseAt(x * 2.15 + 17, y * 2.15 + 17, 3) - 0.5) * 0.21,
-  ];
+/** The same noise eased between lattice points, so that a line drawn where it crosses a value bends and never kinks. `nzs` in GLSL. */
+export function smoothNoiseAt(x: number, y: number, c: number): number {
+  const fx = Math.floor(x), fy = Math.floor(y), u = x - fx, v = y - fy;
+  return noiseAt(fx + u * u * (3 - 2 * u), fy + v * v * (3 - 2 * v), c);
 }
+/** The two swells of the wobble: how often each turns in a tile, how far it reaches from side to side, and where in the noise it reads. A broad one makes bays and
+ *  points, the other bends them within a tile. They are gentle enough that the land is never folded over itself. */
+const WARP: [turns: number, reach: number, from: number, channel: number][] = [[0.43, 0.54, 0, 0], [1.37, 0.24, 5, 2]];
+/** The ragged edge of water: a ripple in where the bank falls, a few to the tile. It cannot fold, and leaves dry land dry and open water open. */
+const FRAY: [turns: number, reach: number, from: number] = [3.7, 0.18, 17];
+/** The furthest a straight bank is drawn from where the tiles put it. Under half a tile, so the middle of a tile of water beside it is always drawn wet. */
+export const SHORE_REACH = WARP.reduce((t, o) => t + o[1] / 2, FRAY[1] / 2);
+/** The wobble applied to every terrain boundary and shoreline. Same numbers as `warp` in GLSL, which is written from the same table. */
+export function warp(x: number, y: number): [number, number] {
+  let dx = 0, dy = 0;
+  for (let k = 0; k < WARP.length; k++) {
+    const [f, reach, from, c] = WARP[k]; let a = smoothNoiseAt(x * f + from, y * f + from, c), b = smoothNoiseAt(x * f + from, y * f + from, c + 1);
+    if (!k) { a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); }          // the broad swell spends more of its time far out
+    dx += (a - 0.5) * reach; dy += (b - 0.5) * reach;
+  }
+  return [x + dx, y + dy];
+}
+/** How wet a place is drawn, from how wet the tiles make it (0 dry, 0.5 the bank, 1 open water). `fray` in GLSL. */
+export function fray(wet: number, x: number, y: number): number {
+  return wet <= 0 || wet >= 1 ? wet : wet + (smoothNoiseAt(x * FRAY[0] + FRAY[2], y * FRAY[0] + FRAY[2], 0) - 0.5) * FRAY[1] * 4 * wet * (1 - wet);
+}
+const glsl = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 export const GLSL_NOISE = /* glsl */`
 uniform sampler2D uNoise;
 vec4 nz0(vec2 p){ return textureLod(uNoise, (p + 0.5) / 64.0, 0.0); }
 vec4 nz(vec2 p){ return texture2D(uNoise, (p + 0.5) / 64.0); }
-vec2 warp(vec2 p){ return p + (nz0(p * 0.61).xy - 0.5) * 0.52 + (nz0(p * 2.15 + 17.0).zw - 0.5) * 0.21; }
+vec4 nzs(vec2 p){ vec2 i = floor(p), f = p - i; return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, 0.0); }
+vec2 warp(vec2 p){ vec2 a = nzs(p * ${glsl(WARP[0][0])} + ${glsl(WARP[0][2])}).${'xyzw'.slice(WARP[0][3], WARP[0][3] + 2)}; return p + (a * a * (3.0 - 2.0 * a) - 0.5) * ${glsl(WARP[0][1])}${WARP.slice(1).map(o => ` + (nzs(p * ${glsl(o[0])} + ${glsl(o[2])}).${'xyzw'.slice(o[3], o[3] + 2)} - 0.5) * ${glsl(o[1])}`).join('')}; }
+float fray(float wet, vec2 p){ return wet <= 0.0 || wet >= 1.0 ? wet : wet + (nzs(p * ${glsl(FRAY[0])} + ${glsl(FRAY[2])}).x - 0.5) * ${glsl(FRAY[1] * 4)} * wet * (1.0 - wet); }
 float hash1(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 `;
 
@@ -104,6 +127,7 @@ export class Shade {
     uTerA: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) }, uTerB: { value: Array.from({ length: MAX_T }, () => new THREE.Color()) },
     uPathC: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) }, uPathE: { value: Array.from({ length: MAX_P }, () => new THREE.Color()) },
     uSnow: { value: 0 }, uPlain: { value: 0 }, uWear: { value: 0 },                                  // uWear 1 = barrier condition overlay
+    ...hazeUniforms(),                                                         // air behind the subject of the wildlife camera (view-haze.ts)
   };
   readonly field = new THREE.Color();
   /** How deep the shade of a cloud is. */
@@ -213,11 +237,11 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${o.vertexPars ?? ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vertexNormal ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertexBegin ?? ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${WORLD_V}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${o.fragmentPars ?? ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${GLSL_HAZE_PARS}${o.fragmentPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.indoors ? '' : 'reflectedLight.directDiffuse *= texture2D(uSky, vWorld.xz * uSkyAt.xy + uSkyAt.zw).r;'}\n${o.light ?? ''}`)
-      .replace('#include <shadowmap_pars_fragment>', SOFT);
+      .replace('#include <shadowmap_pars_fragment>', SOFT).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLSL_HAZE}`);
   };
   mat.customProgramCacheKey = () => 'mm-' + o.key;
   return mat;

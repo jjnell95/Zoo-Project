@@ -2,7 +2,7 @@
 import { h, Binds, editable, segmented, type Child } from './dom.ts';
 import { face, faceFor, icon } from './icons.ts';
 import { api } from './simapi.ts';
-import { adviceFor, adviceIn, btn, carers, catOf, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
+import { adviceFor, adviceIn, adviceOf, btn, carers, catOf, planFor, planOf, readyFor, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
 import type { App, Category } from './app.ts';
 import type { Animal, Exhibit, GuestGroup, Ref } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
@@ -17,6 +17,10 @@ import { comments } from './comments.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
+import { ACT_ON } from '../sim/guest-memory.ts';
+import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
+import { VIEW_SAYS, type ReadyRow } from '../sim/readiness.ts';
+import { count } from '../sim/suitability.ts';
 
 function since(now: number, tick?: number) {
   if (tick == null) return 'No record yet';
@@ -26,8 +30,8 @@ function since(now: number, tick?: number) {
 const CARRY: Record<GuestGroup['carry'], string> = { none: 'Nothing', balloon: 'A balloon', food: 'A snack', souvenir: 'A souvenir' };
 
 const HUNGRY = 15;                                           // fed this little, food comes before every other complaint
-/** A picture for each tab that has a cure. */
-const CURE: Partial<Record<Category, Pic>> = { ground: { kind: 'terrain', id: 'savanna' }, plants: { kind: 'prop', id: 'acacia' }, rocks: { kind: 'prop', id: 'boulder' }, shelters: { kind: 'building', id: 'lean_to' }, toys: { kind: 'building', id: 'climbing_frame' }, barriers: { kind: 'barrier', id: 'chain_link' }, animals: { kind: 'species', id: 'lion' }, ocean: { kind: 'species', id: 'dolphin' } };
+/** A picture for each tab that has a cure. Fences get a plain sign and no picture: the one fence a picture could show may be the one that failed. */
+const CURE: Partial<Record<Category, Pic>> = { ground: { kind: 'terrain', id: 'savanna' }, plants: { kind: 'prop', id: 'acacia' }, rocks: { kind: 'prop', id: 'boulder' }, shelters: { kind: 'building', id: 'lean_to' }, toys: { kind: 'building', id: 'climbing_frame' }, animals: { kind: 'species', id: 'lion' }, ocean: { kind: 'species', id: 'dolphin' } };
 type TabDef = { id: string; name: Child; make: (b: Binds) => Child };
 
 export class Inspector {
@@ -54,34 +58,38 @@ export class Inspector {
   private liftBtn(r: Ref) { return this.act('hand', 'Pick up', 'Pick up and put down somewhere else. Double-click does the same', () => this.app.tools.lift(r)); }
 
   /** What the zookeeper would do, each with a way straight to the tab that has the cure. */
-  private advice(b: Binds, get: () => Advice[], none: string) {
-    return b.swap(h('div', { class: 'advice' }), () => get().map(a => a.text).join('|'), () => { const l = get(); return l.length ? l.slice(0, 6).map(a => h('div', { class: 'tip-row' }, h('p', null, a.text), a.cat && this.cure(a.cat, a.item))) : h('p', { class: 'allgood' }, face(1), h('span', null, none)); });
+  private advice(b: Binds, get: () => Advice[], none: string, staff?: () => void) {
+    return b.swap(h('div', { class: 'advice' }), () => get().map(a => a.text).join('|'), () => { const l = get(); return l.length ? l.slice(0, 6).map(a => this.tip(a, staff)) : h('p', { class: 'allgood' }, face(1), h('span', null, none)); });
+  }
+  /** One sentence and its cure: a shelf of the catalog, or the exhibit's own Staff tab when somebody has to be assigned. */
+  private tip(a: Advice, staff?: () => void) {
+    return h('div', { class: 'tip-row' }, h('p', null, a.text), a.cat ? this.cure(a.cat, a.item) : a.assign && staff ? h('button', { class: 'cure', title: 'Choose staff for this exhibit', 'aria-label': 'Choose staff for this exhibit', onclick: () => { this.app.sfx('open'); staff(); } }, icon('person')) : null);
   }
   private cure(c: Category, item?: string) {
     const { app } = this, it = item ? itemOf(item) : undefined, shown = it && !('icon' in it.pic) ? it.pic : CURE[c] ?? null;
-    return h('button', { class: 'cure', title: `Open ${tabName(c)}`, 'aria-label': `Open ${tabName(c)}`, onclick: () => { app.sfx('open'); app.dock(c, item, !item && c !== 'height'); } }, shown ? app.portrait(shown.kind, shown.id) : icon(c === 'height' ? 'raise' : 'paw'));
+    return h('button', { class: 'cure', title: `Open ${tabName(c)}`, 'aria-label': `Open ${tabName(c)}`, onclick: () => { app.sfx('open'); app.dock(c, item, !item && c !== 'height'); } }, shown ? app.portrait(shown.kind, shown.id) : icon(c === 'height' ? 'raise' : c === 'barriers' ? 'wall' : c === 'paths' ? 'path' : c === 'staff' ? 'person' : 'paw'));
   }
   private says(b: Binds, get: () => string) { return h('p', { class: 'says' }, h('b', null, 'Your zookeeper says: '), b.text(h('span'), get)); }
 
   /* ---------------------------------------------------------------- animal */
   private animal(id: number): HTMLElement[] | null {
-    const { app, b } = this, sim = app.sim(), A = () => sim.d.byId.animal(id)!, a = A(); if (!a) return null; const sp = SPECIES[a.species], me: Ref = { type: 'animal', id }, home = () => sim.d.byId.exhibit(A().exhibit), feeder = sp.water === 'aquatic' ? 'aquarist' : 'keeper';
+    const { app, b } = this, sim = app.sim(), A = () => sim.d.byId.animal(id)!, a = A(); if (!a) return null; const sp = SPECIES[a.species], me: Ref = { type: 'animal', id }, home = () => sim.d.byId.exhibit(A().exhibit);
     const age = () => { const y = api.ageYears(sim, A()); return y < 1 ? `${plural(Math.max(1, Math.round(y * 12)), 'month')} old` : `${plural(Math.floor(y), 'year')} old`; };
     const head = this.head(app.portrait('species', a.species), () => A().name, () => `${sp.name}, ${A().sex === 'm' ? 'male' : 'female'}`, name => app.run({ type: 'rename', ref: me, name }));
     head.querySelector('.in-name')!.append(h('div', { class:'pet-buttons' },
       btn('Name animal', () => app.nameAnimals([id]), { icon:'pencil', cls:'rename-pet' }),
       btn('Close-up', () => app.closeUp(id), { icon:'camera', cls:'rename-pet visit-animal', title:'Open the wildlife camera' })));
-    /** Whose job the trouble is, when nobody in the zoo has that job. */
-    const wanted = () => { const role = A().sick || A().escaped ? 'vet' : feeder; return sim.state.staff.some(s => s.role === role || (A().escaped && !A().sick && !sp.danger && s.role === 'keeper')) ? '' : role; };
-    const trouble = () => A().escaped ? `${A().name} got out!${wanted() ? '' : ' Help is on the way.'}` : A().sick ? `${A().name} is sick: ${lower(A().sick!)}.${wanted() ? '' : ' A veterinarian will come.'}` : `${A().name} is very hungry!`;
-    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), trouble), b.swap(h('div'), wanted, () => { const role = wanted(); return role ? btn(`Hire a ${lower(ROLE[role].name)}`, () => app.dock('staff', `h:${role}`), { icon: 'person' }) : A().escaped ? btn('Pick up', () => app.tools.lift(me), { icon: 'hand' }) : null; })), () => A().escaped || !!A().sick || A().hunger < HUNGRY);
+    /** The trouble, and who is seeing to it as the staff stand right now: nobody hired, nobody assigned here, busy, coming or at work. */
+    const amiss = () => A().escaped || !!A().sick || A().hunger < HUNGRY, need = (): Need => A().escaped ? 'capture' : A().sick ? 'heal' : 'feed', help = () => helpFor(sim, need(), need() === 'feed' ? A().exhibit : id), toStaff = () => app.select({ type: 'exhibit', id: A().exhibit }, 'care');
+    const trouble = () => { if (!amiss()) return ''; const what = A().escaped ? `${A().name} got out!` : A().sick ? `${A().name} is sick: ${lower(A().sick!)}.` : `${A().name} is very hungry!`, say = helpSays(sim, need(), need() === 'feed' ? A().exhibit : id, a.sex === 'm' ? 'him' : 'her', help(), true); return say ? `${what} ${say}` : what; };
+    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), trouble), under(b, trouble, b.swap(h('div'), () => amiss() ? `${need()} ${help().state} ${help().role}` : '', () => { if (!amiss()) return null; const { state, role } = help(); return state === 'none' ? btn(`Hire a ${lower(ROLE[role].name)}`, () => app.dock('staff', `h:${role}`), { icon: 'person' }) : state === 'unassigned' ? btn('Assign', toStaff, { icon: 'person' }) : A().escaped ? btn('Pick up', () => app.tools.lift(me), { icon: 'hand' }) : null; }))), amiss);
     const tips = () => adviceFor(sim, A()), first = () => tips()[0]?.text ?? (A().happiness >= 70 ? `${A().name} is happy here.` : '');
-    const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Hunger', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first),
+    const status = (bb: Binds) => [h('div', { class: 'meters' }, meter(bb, 'Happiness', () => A().happiness), meter(bb, 'Fed', () => A().hunger), meter(bb, 'Health', () => A().health), meter(bb, 'Suitability', () => A().suitability)), this.says(bb, first),
       h('div', { class: 'facts2' }, row(bb, 'Age', () => `${age()}${api.isAdult(sim, A()) ? '' : `, a ${youngWord(a.species)}`}`), row(bb, 'Right now', () => actWord(A().act, a.species, A().plan === 'perch')), h('div', { class: 'kv' }, h('span', null, 'Lives in'), bb.swap(h('b'), () => home()?.name ?? '', () => home() ? refLink(app, () => ({ type: 'exhibit', id: A().exhibit }), home()!.name) : 'No exhibit')),
         row(bb, 'Last meal', () => A().act === 'eat' ? 'Eating now' : since(sim.state.tick, A().ateAt)),
         row(bb, 'Last sleep', () => A().act === 'sleep' ? 'Asleep' : since(sim.state.tick, A().sleptAt)),
         bb.show(row(bb, 'Expecting', () => { if (A().damOfYoung) return 'Carrying eggs in his pouch'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => A().pregnant > 0))];
-    const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)))];
+    const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)))];
     const family = (bb: Binds) => bb.swap(h('div'), () => sim.state.animals.filter(k => k.sire === id || k.dam === id).map(k => k.id).join() + '|' + [a.sire, a.dam].map(p => !!sim.d.byId.animal(p)).join(), () => {
       const link = (p: Animal) => refLink(app, () => ({ type: 'animal', id: p.id }), [icon(p.sex === 'm' ? 'male' : 'female'), p.name]), kin = (k: number, role: string) => { const p = k ? sim.d.byId.animal(k) : null; return h('div', { class: 'kv' }, h('span', null, role), p ? link(p) : h('b', null, k ? 'No longer here' : 'Came from another zoo')); }, kids = sim.state.animals.filter(k => k.sire === id || k.dam === id);
       return [kin(A().sire, 'Father'), kin(A().dam, 'Mother'), section('Babies', kids.length ? h('div', { class: 'kids' }, kids.map(link)) : h('p', { class: 'dim' }, api.isAdult(sim, A()) ? 'None yet. A happy pair may have some.' : `${A().name} is still growing up.`)), a.sire || a.dam ? h('p', { class: 'note' }, `${inbreedingWord(A().inbreeding)}.${A().inbreeding >= 0.06 ? ' Babies do better when the parents are not related.' : ''}`) : null,
@@ -99,7 +107,9 @@ export class Inspector {
     const head = this.head(pic, () => E().name, () => `${e.tank ? 'Tank' : 'Exhibit'}, ${exhibitSize(E())}`, name => app.run({ type: 'rename', ref: me, name }));
     const care = () => { const c = carers(sim, E()); return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `Any ${lower(ROLE[job].name)}` : 'Nobody!'; }, uncared = () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return r.reason; } return ''; };
-    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), () => leak() || (uncared() ? `Nobody feeds these animals. Hire a ${lower(ROLE[job].name)}!` : 'The water is getting dirty. This tank needs a water filter building nearby.')), b.swap(h('div'), () => leak() ? 'f' : uncared() ? 's' : 'w', () => leak() ? btn('Fences', () => app.dock('barriers', undefined, true), { icon: 'wall' }) : uncared() ? btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }) : btn('Build one', () => app.dock('buildings', 'u:filtration_plant'), { icon: 'house' }))), () => living().length > 0 && (!!leak() || uncared() || (E().tank && !api.filtered(sim, E()))));
+    const ready = () => readyFor(sim, id), idle = () => uncared() && carers(sim, E()).hired > 0, toStaff = () => { this.tab = 'care'; b.update(); };      // there are people with the job, and all of them are kept to other exhibits
+    const warn = () => leak() || (uncared() ? ready()?.rows.find(r => r.key === 'carer')?.text ?? '' : 'The water is getting dirty. This tank needs a water filter building nearby.');
+    const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warn), under(b, warn, b.swap(h('div'), () => leak() ? 'f' : idle() ? 'a' : uncared() ? 's' : 'w', () => leak() ? btn('Fences', () => app.dock('barriers', undefined, true), { icon: 'wall' }) : idle() ? btn('Assign', toStaff, { icon: 'person' }) : uncared() ? btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }) : btn('Build one', () => app.dock('buildings', 'u:filtration_plant'), { icon: 'house' })))), () => living().length > 0 && (!!leak() || uncared() || (E().tank && !api.filtered(sim, E()))));
     let fenceVersion = -1, fence: number[] = [];
     const weakest = () => {
       if (fenceVersion !== sim.d.versions.barriers) {
@@ -114,17 +124,53 @@ export class Inspector {
       h('div', { class: 'two-months' }, h('span'), h('small', null, 'This month'), h('small', null, 'Last month'), h('span', null, 'Donations'), bb.text(h('b', { class: 'plus' }), () => cash(E().donations)), bb.text(h('b', { class: 'plus' }), () => cash(E().donationsLast)), E().spent != null && [h('span', null, 'Upkeep'), bb.text(h('b'), () => cash(Math.abs(E().spent ?? 0))), bb.text(h('b'), () => cash(Math.abs(E().spentLast ?? 0)))], h('span', null, 'Guests'), bb.text(h('b'), () => num(E().viewers)), bb.text(h('b'), () => num(E().viewersLast))),
       h('div', { class: 'facts2' },
         row(bb, 'Built', () => dayDate(sim.state, E().built ?? 0)),
-        row(bb, e.tank ? 'Aquarist' : 'Zookeeper', care),
+        row(bb, ROLE[job].name, care),
         meter(bb, e.tank ? 'Weakest wall' : 'Weakest fence', weakest)),
       bb.show(h('p', { class: 'note warn' }, 'Repair worn sections by drawing over them with the same fence, or hire a maintenance worker.'), () => weakest() < 40),
-      h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign zookeeper', () => { this.tab = 'care'; b.update(); }, { icon: 'person' }))];
-    const good = (bb: Binds) => [bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
-      section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!') : h('p', { class: 'dim' }, 'Adopt some animals first, and I will tell you what they need.'))), section('What is in it', this.makeup(bb, E))];
-    const view = (bb: Binds) => [bb.show(h('p', { class: 'note warn' }, 'Guests have nowhere to stand. Build a path right next to the fence.'), () => !api.viewSpots(sim, id).length),
+      h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' }))];
+    const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
+      section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), section('What is in it', this.makeup(bb, E))];
+    // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
+    const seen = () => ready()?.rows.find(r => r.key === 'viewing');
+    const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => seen()?.text ?? VIEW_SAYS.none), () => seen()?.done === false),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
     const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check the staff who should stay with this exhibit. Everyone else goes where they are needed.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),
       this.foot(this.act('crosshair', 'Go there', 'Bring it to the middle of the view', () => app.show(me)), this.act('gate', 'Move gate', 'Zookeepers go in through the gate', () => app.tools.set({ kind: 'gate', exhibit: id })), this.act('pencil', 'Rename', 'Give it another name', () => this.el.querySelector<HTMLElement>('.name-edit')?.click()))];
+  }
+  /** Ready for animals? What an exhibit still needs before somebody moves in, each row with its cure, at the top of the advice. The same facts as the sentences under it.
+   *  For an empty exhibit it has to know who is coming: the animal the habitat was built for, the one in the player's hand, or one picked here from those it would suit. */
+  private ready(b: Binds, id: number, staff: () => void): HTMLElement {
+    const { app } = this, sim = app.sim(), tank = !!sim.d.byId.exhibit(id)?.tank;
+    // Who would feel at home asks every species, so it is only worked out again when the exhibit changes.
+    let fitsAt = '', fits: Advice[] = [];
+    const suits = () => { const d = sim.d.versions, k = [d.terrain, d.props, d.barriers, d.buildings, d.exhibits, sim.state.research.done.length].join(); if (k !== fitsAt) { fitsAt = k; fits = adviceIn(sim, id).filter(a => a.key !== 'empty'); } return fits; };
+    const key = () => {
+      const t = app.tools.tool, empty = !sim.d.animalsIn(id).length;
+      if (empty && !planOf(sim, id) && t?.kind === 'animal' && (SPECIES[t.id].water === 'aquatic') === tank) planFor(sim, id, t.id);
+      const r = readyFor(sim, id); return r ? `${r.species.join()} ${r.planned} ${r.rows.map(x => x.text).join('|')} ${r.species.length ? '' : suits().map(a => a.text).join('|')}` : '';
+    };
+    return b.swap(h('section', { class: 'sec ready' }), key, () => {
+      const r = readyFor(sim, id); if (!r) return null;
+      const many = join(r.species.map(s => spoken(s)[1])), rows = h('div', { class: 'advice', role: 'list' }, [...r.rows.filter(x => !x.done), ...r.rows.filter(x => x.done)].map(x => this.check(x, tank, staff)));   // what is still to do first: on a phone only four rows show
+      if (!r.species.length) {
+        const l = suits(), pick = l.flatMap(a => a.fits ?? []), other = btn('Other animals', () => { app.sfx('open'); app.dock(tank ? 'ocean' : 'animals'); }, { icon: 'paw' });
+        return [h('h3', null, 'Ready for animals?'), h('p', { class: 'note' }, pick.length ? 'Who will live here? Pick one, and I will check the list for them.' : 'Pick an animal to adopt, and I will check the list for it.'),
+          h('div', { class: 'btns', style: 'margin:.375rem 0 .5rem' }, pick.map(s => h('button', { class: 'chip', title: `Plan for ${spoken(s)[1]}`, 'aria-label': `Plan for ${spoken(s)[1]}`, onclick: () => { app.sfx('click'); planFor(sim, id, s); b.update(); } }, app.portrait('species', s))), other),
+          l.filter(a => !a.fits).map(a => this.tip(a, staff)), rows];
+      }
+      if (!r.planned && r.ready) return [h('h3', null, 'Ready for animals'), h('p', { class: 'allgood' }, face(1), h('span', null, `Everything ${many} need is here.`))];
+      const sp = r.species[0], change = r.planned ? btn('Change', () => { app.sfx('click'); if (app.tools.tool?.kind === 'animal') app.tools.set(null); planFor(sim, id, null); b.update(); }, { kind: 'quiet', title: 'Plan for another animal' }) : null;
+      const adopt = r.planned ? h('div', { class: 'btns', style: 'margin-top:.5rem' }, btn(`Adopt ${many}`, () => { app.sfx('open'); app.dock(catOf(SPECIES[sp]), 'a:' + sp); }, { kind: r.ready ? 'main' : 'plain', icon: 'paw' }), change) : null;
+      return [h('h3', null, r.planned ? `Ready for ${many}?` : 'Ready for animals?'), h('p', { class: 'note', style: 'margin-bottom:.375rem' }, r.ready ? 'Yes! Everything on the list is done.' : r.left === 1 ? 'Nearly. One thing is still to do.' : `Not yet. ${cap(count(r.left))} things are still to do.`), rows, adopt];
+    });
+  }
+  /** One row of that list: a box that is checked or not, what it is about, and the button that cures it when it is not done. */
+  private check(r: ReadyRow, tank: boolean, staff: () => void): HTMLElement {
+    const mark = h('div', { class: 'tick', style: 'cursor:default;min-height:1.5rem', role: 'listitem', 'aria-label': `${r.label}: ${r.done ? 'done' : 'to do'}. ${r.text}` }, checkBox(r.done));
+    if (r.done) { mark.append(h('span', null, r.label, ' ', h('small', { style: 'font-weight:400;color:var(--soft)' }, r.text))); return mark; }
+    const a = adviceOf(r.tip!, tank); mark.append(h('span', null, r.label), h('p', { style: 'grid-column:2' }, r.text));
+    return h('div', { class: 'tip-row' }, mark, a.cat ? this.cure(a.cat, a.item) : a.assign ? h('button', { class: 'cure', title: 'Choose staff for this exhibit', 'aria-label': 'Choose staff for this exhibit', onclick: () => { this.app.sfx('open'); staff(); } }, icon('person')) : null);
   }
   private makeup(bb: Binds, E: () => Exhibit): HTMLElement {
     const sim = this.app.sim(), w = sim.state.world, v = () => { const d = sim.d.versions; return [d.terrain, d.props, d.barriers, d.buildings].join(); }, { app } = this;
@@ -173,7 +219,7 @@ export class Inspector {
     };
     const kinds = (k: GuestGroup['members'][number]['kind']) => g.members.filter(m => m.kind === k).length, who = [kinds('adult') && plural(kinds('adult'), 'adult'), kinds('child') && plural(kinds('child'), 'child', 'children'), kinds('senior') && plural(kinds('senior'), 'grandparent')].filter((s): s is string => !!s);
     const status = (bb: Binds) => [h('div', { class: 'bub-line' }, bb.swap(h('span'), () => String(faceFor(G().mood)), () => face(faceFor(G().mood))), bb.attr(bb.text(h('p', { class: 'bub' }), () => G().thought || 'What a nice day at the zoo.'), 'class', () => `bub b${G().thoughtTone}`)),
-      h('div', { class: 'meters' }, meter(bb, 'Happiness', () => G().mood), meter(bb, 'Hunger', () => G().hunger), meter(bb, 'Thirst', () => G().thirst), meter(bb, 'Restroom', () => G().bladder), meter(bb, 'Energy', () => G().energy)),
+      h('div', { class: 'meters' }, meter(bb, 'Happiness', () => G().mood), meter(bb, 'Fed', () => G().hunger), meter(bb, 'Refreshed', () => G().thirst), meter(bb, 'Restroom', () => G().bladder, { word: () => G().bladder < ACT_ON.bladder ? 'Now' : G().bladder < 70 ? 'Soon' : 'No need' }), meter(bb, 'Energy', () => G().energy)),
       h('div', { class: 'facts2' }, row(bb, 'Right now', activity),
         row(bb, 'Arrived', () => dayDate(sim.state, G().arrived, true)),
         row(bb, 'Time in zoo', () => plural(Math.floor(Math.max(0, sim.state.tick - G().arrived) / TICKS_PER_DAY) + 1, 'day')),
@@ -196,9 +242,13 @@ export class Inspector {
     return [this.head(app.portrait('staff', p.role), () => P().name, () => role.name, name => app.run({ type: 'rename', ref: me, name })), ...this.tabbed('Staff', [{ id: 'now', name: 'Job', make: now }, ...(picks ? [{ id: 'route', name: 'Exhibits', make: route }] : [])]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('out', 'Let go', 'They stop working here', () => void fire()))];
   }
 }
+/** Put an alarm's button on a line of its own when the words beside it would wrap to more than two lines, as they do in the narrow panel on a desk. On a phone the panel is wide enough to keep most buttons beside the words. */
+const under = <T extends HTMLElement>(b: Binds, text: () => string, box: T): T => b.css(box, 'grid-column', () => { const wide = box.parentElement?.clientWidth || 285, perLine = Math.max(8, (wide - 135) / 7.2); return text().length > 2.2 * perLine ? '2 / -1' : ''; });
 const HIGH = 'Too expensive', STEEP = 'A bit expensive', FAIR = 'A fair price', CHEAP = 'A bargain';
 const priceWord = (r: number) => r > 1.3 ? HIGH : r > 1.08 ? STEEP : r < 0.8 ? CHEAP : FAIR;
 const starWord = (n: number) => n >= 4.5 ? 'Guests adore it' : n >= 3.5 ? 'Guests love it' : n >= 2.5 ? 'Guests like it' : n >= 1.5 ? 'It could be better' : 'Guests are not impressed';
+/** The box of a list that is checked off, with or without its check. */
+const checkBox = (done: boolean) => { const c = icon('check'); c.style.opacity = done ? '1' : '0'; return h('i', { 'aria-hidden': 'true' }, c); };
 function tick(b: Binds, name: () => string, note: () => string, on: () => boolean, set: (v: boolean) => void): HTMLElement {
   const box = h('input', { type: 'checkbox', onchange: () => set(box.checked) }); b.add(() => { if (box.checked !== on()) box.checked = on(); }); return h('label', { class: 'tick' }, box, h('i', { 'aria-hidden': 'true' }, icon('check')), b.text(h('span'), name), b.text(h('small'), note));
 }

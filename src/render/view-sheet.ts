@@ -20,6 +20,8 @@ interface Square {
   j: number;
   hard: number;
   soft: number;
+  /** Not 0 when something small has changed on it since it was painted: the higher, the later it was noticed. */
+  late: number;
 }
 interface Twin {
   of: THREE.Mesh;
@@ -27,6 +29,8 @@ interface Twin {
 }
 /** Seconds in which every square in view has been gone over again after a gentle change. */
 const ROUND = 0.4;
+/** Seconds between two squares gone over for a change too small to hurry for, such as an exhibit a little dirtier than the day before. */
+export const TRICKLE = 0.5;
 
 /** Move a camera by less than a pixel so that the picture plane falls on whole pixels. The same land then always lands on the same dots, and nothing swims as the view slides. */
 export function snap(c: THREE.OrthographicCamera, w: number, h: number): void {
@@ -82,6 +86,10 @@ export class Sheet {
   private hard = 1;
   private soft = 1;
   private lens = '';
+  /** How the last camera laid the world on the squares: across and up the picture, in dots. */
+  private readonly lie = new Float64Array(6);
+  private marks = 0;
+  private wait = 0;
   private readonly at = new THREE.Vector2();
   private readonly cut = new THREE.Box2();
   /** Squares painted in the last frame, for tuning. */
@@ -114,6 +122,19 @@ export class Sheet {
   freshen(): void {
     this.soft++;
   }
+  /** Something small has changed inside this block of the world. Only the squares that show some of it are gone over, one now and then, and never in a burst. */
+  touch(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
+    const l = this.lie, S = this.side;
+    if (!S || !this.squares.length) return;
+    let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
+    for (let n = 0; n < 8; n++) {
+      const x = n & 1 ? x1 : x0, y = n & 2 ? y1 : y0, z = n & 4 ? z1 : z0, u = x * l[0] + y * l[1] + z * l[2], v = x * l[3] + y * l[4] + z * l[5];
+      ax = Math.min(ax, u); bx = Math.max(bx, u); ay = Math.min(ay, v); by = Math.max(by, v);
+    }
+    // A dot either way for the rounding of the picture plane and the width of a sample.
+    const i0 = Math.floor((ax - 2) / S), i1 = Math.floor((bx + 2) / S), j0 = Math.floor((ay - 2) / S), j1 = Math.floor((by + 2) / S);
+    for (const q of this.squares) if (!q.late && q.i >= i0 && q.i <= i1 && q.j >= j0 && q.j <= j1) q.late = ++this.marks;
+  }
   private fit(gl: THREE.WebGLRenderer, w: number, h: number): void {
     const side = Math.max(192, Math.ceil(Math.max(w, h) / 5 / 64) * 64),
       cols = Math.ceil(w / side) + 1,
@@ -137,7 +158,7 @@ export class Sheet {
     // very large screenshot. Prefer the smallest surface for a given pass count.
     const [a, b] = terrainBatch(cols, rows, side);
     if (a * b > 1) this.batch = new THREE.WebGLRenderTarget(a * side, b * side, { ...room, samples: 4, resolveDepthBuffer: false });
-    this.squares = Array.from({ length: cols * rows }, () => ({ i: NaN, j: NaN, hard: 0, soft: 0 }));
+    this.squares = Array.from({ length: cols * rows }, () => ({ i: NaN, j: NaN, hard: 0, soft: 0, late: 0 }));
   }
   /** A single filtered coat for a changing projection, without margins,
    * multisampling or copies. The ring and its invalidations stay intact. */
@@ -180,6 +201,7 @@ export class Sheet {
       this.lens = lens;
       this.hard++;
     }
+    this.lie.set([e[0] * kx, e[1] * kx, e[2] * kx, e[4] * ky, e[5] * ky, e[6] * ky]);
     const px = p.x * e[0] + p.y * e[1] + p.z * e[2],
       py = p.x * e[4] + p.y * e[5] + p.z * e[6],
       x0 = Math.round((px + c.left) * kx),
@@ -191,6 +213,9 @@ export class Sheet {
       j0 = Math.floor(y0 / S),
       j1 = Math.floor((y0 + h - 1) / S);
     let budget = Math.ceil((i1 - i0 + 1) * (j1 - j0 + 1) * Math.min(1, dt / ROUND));
+    // A machine that is already slow is not handed a quarter of the screen to paint in one frame. A still asks for a whole round and gets it.
+    if (dt >= 0.066 && dt < ROUND) budget = Math.min(budget, 2);
+    let late: [Square, number, number] | null = null;
     const fresh: [Square, number, number][] = [],
       old: [Square, number, number][] = [];
     for (let j = j0; j <= j1; j++)
@@ -198,7 +223,13 @@ export class Sheet {
         const q = this.squares[wrap(j, this.rows) * this.cols + wrap(i, this.cols)];
         if (q.i !== i || q.j !== j || q.hard !== this.hard) fresh.push([q, i, j]);
         else if (q.soft !== this.soft) old.push([q, i, j]);
+        else if (q.late && (!late || q.late < late[0].late)) late = [q, i, j];
       }
+    this.wait += dt;
+    if (late && !fresh.length && !old.length && this.wait >= TRICKLE) {
+      this.wait = 0;
+      fresh.push(late);
+    }
     if (old.length && budget > 0) {
       old.sort((a, b) => a[0].soft - b[0].soft);
       fresh.push(...old.slice(0, budget));
@@ -256,6 +287,7 @@ export class Sheet {
         q.j = j;
         q.hard = this.hard;
         q.soft = this.soft;
+        q.late = 0;
       }
     } finally {
       gl.setRenderTarget(was);

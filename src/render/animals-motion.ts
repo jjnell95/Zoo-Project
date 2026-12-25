@@ -69,6 +69,7 @@ export interface Plan {
   heave: number;                             // side-to-side roll at the walk
   voice: 'roar' | 'howl' | 'drum' | 'stamp';           // how it makes itself heard: standing with its mouth open, sitting with its nose to the sky, or upright beating its chest
   gape?: number;                             // how wide it yawns, for the ones that are known for it
+  bite?: number;                             // the widest its mouth ever opens, radians, for jaws that only part at the lips
   sentry: number;                            // share of its idle time spent bolt upright on its hind legs, looking out
   oneLeg: number;                            // how readily it takes the weight off one hind leg when standing about, 0..1
   shy: number;                               // 0..1 how low it crouches to hide
@@ -170,6 +171,8 @@ const RE = { neck: /^neck/, tail: /^tail/, trunk: /^trunk/, ear: /^ear/, wing: /
 /** A species as drawn for one sex and age, with everything the animator needs worked out once. */
 export class Rig {
   bindings?: Binding[];
+  /** A living mammal, bent only at the neck and the root of the tail. */
+  supple = false;
   readonly plan: Plan; readonly parts: Part[]; readonly legs: Leg[]; readonly muzzle: V2;
   readonly byName = new Map<string, number>(); readonly keys: string[]; readonly geo: THREE.BufferGeometry[];
   private readonly neckShare: number[];
@@ -536,7 +539,7 @@ export function animate(r: Rig, c: Cue): Joints {
       if (r.jaw >= 0) J.sx[r.jaw] = 1 - .16 * g;
     }
   }
-  if (r.jaw >= 0) { const open = p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0); J.rz[r.jaw] = -open; J.rz[r.head] += open * 0.75; }     // big jaws open upward
+  if (r.jaw >= 0) { const open = Math.min(L.bite ?? 9, p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0)); J.rz[r.jaw] = -open; J.rz[r.head] += open * 0.75; }     // big jaws open upward
   for (const e of r.ears) {
     const sd = r.parts[e].side, f = pulse(t, 3.4, 0.22, s + sd * 0.31) * (1 - 0.7 * p.still);
     J.rz[e] = p.ears * 1.05 + f * 0.35; J.ry[e] = sd * (f * 0.5 - 0.12 * small * wave(t * 0.6, s + sd)); J.rx[e] = -sd * p.ears * 0.25;

@@ -18,8 +18,8 @@ import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
 vec4 ripples(vec2 p){
-  vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16); float w1 = nz0(r1).x, w2 = nz0(r2 + 9.0).y, w3 = nz0(r3 + 3.0).z;
-  return vec4(w1 * 0.5 + w2 * 0.32 + w3 * 0.18, nz0(r1 + vec2(0.35, 0.0)).x - w1 + (nz0(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nz0(r1 + vec2(0.0, 0.35)).x - w1 + (nz0(r2 + vec2(9.0, 9.3)).y - w2) * 0.8, w3 * 0.55 + w2 * 0.45);
+  vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = p * 5.1 + vec2(-uTime * 0.2, uTime * 0.16); float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z;
+  return vec4(w1 * 0.5 + w2 * 0.32 + w3 * 0.18, nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8, w3 * 0.62 + w2 * 0.38);
 }
 `;
 /** Reads the tile texture and decides, per pixel, which ground is showing. Shared with the pond surface. */
@@ -126,24 +126,31 @@ const skins = TERRAIN_IDS.map(id => {
   return 'vec4(' + [SOIL[texture], strength, drift, scale].map(x => x.toFixed(3)).join(',') + ')';
 }).join(',');
 
+// How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
+const LUSH: Partial<Record<TerrainId, number>> = { lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3 };
+const lush = TERRAIN_IDS.map(id => (LUSH[id] ?? 0).toFixed(1)).join(',');
+
 const PARS = /* glsl */`
 ${GLSL_TILES}${GLSL_WILDS}${GLSL_BANK}
 uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform vec3 uPathC[${PATH_IDS.length}]; uniform vec3 uPathE[${PATH_IDS.length}];
 uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform vec3 uField;
 varying vec3 vWorld; varying vec3 vLie; flat varying ivec2 vKind; varying float vTone; varying float vAux;
 float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
+/** Noise eased between its points, and still blurred with distance: for edges drawn where it crosses a value, which must neither kink nor glitter. */
+vec4 nzm(vec2 p){ vec2 i = floor(p), f = p - i; return textureGrad(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, dFdx(p) / 64.0, dFdy(p) / 64.0); }
 float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
 uniform highp sampler2DArray uSoil;
 ${GLSL_SURFACE}
 const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
 const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
+const float LUSH[${TERRAIN_IDS.length}] = float[${TERRAIN_IDS.length}](${lush});
 /** One look at the stack, and in patches another one, turned and larger, so that no picture is seen to repeat. */
 vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, layer)); return other < 0.01 ? s : mix(s, texture(uSoil, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.77 + 7.3, layer)), other); }
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
 vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
   if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(bank(id,.49,.5), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
-  vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.);
+  vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.); float lift = -1.;
   if (uNatural > 0.) {
     // Two orientations break up tiling. Coarse color changes survive
     // zooming out, while a close view resolves individual blades and grit.
@@ -153,7 +160,7 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     vec3 sampleB = texture(uSurface, vec3(mat2(-0.48, 0.89, -0.89, -0.48) * uv * 0.79 + 0.345, mat.x)).rgb;
     vec3 grain = mix(sampleA, sampleB, blend);
     float variation = reliefOf(grain, int(mat.x)) * (1.0 + 0.85 * blend * (1.0 - blend));
-    float highLight = max(0.13, 1.0 + variation * mat.z);
+    float highLight = max(0.13, 1.0 + variation * mat.z); lift = clamp(0.5 + variation * 0.3, 0., 1.);          // tufts, stones and litter as they stand in the picture
     s.r = mix(0.5 + (highLight - 1.0) * 0.5 / k.y, s.r, mat.w);
     s.g = mix(0.5 + variation * 0.125, s.g, mat.w);
     s.b = mix(0.5 + variation * 0.17, s.b, mat.w);
@@ -161,7 +168,7 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     tint = mix(vec3(1.0), clamp(grain / max(0.045,lum), 0.55, 1.65), 0.63);
     if (id == 3 || id == 4) s.a *= 0.35;
   }
-  high = s.b;
+  high = lift < 0. ? s.b : lift;
   float drift = smoothstep(0.24, 0.76, lo.x * 0.68 + lo.y * 0.32); vec3 a = uTerA[id], b = uTerB[id], g = mix(a, b, clamp(s.g * 0.8 + (drift - 0.45) * k.z, 0.0, 1.0)) * max(0.12, 1.0 + (s.r * 2.0 - 1.0) * k.y);
   if (id == 0) { float kept = smoothstep(0.1, 0.8, c.mown); g = mix(g, g * vec3(1.32, 1.08, 0.72), (1.0 - 0.75 * kept) * 0.7 * smoothstep(0.55, 0.78, lo.w * 0.7 + mid.x * 0.3)); g *= 0.95 + 0.12 * smoothstep(0.35, 0.65, mid.z * 0.4 + lo.y * 0.6); }
   // Savanna is not a hayfield: green comes up through the dry grass in patches, and here and there the red ground shows.
@@ -222,7 +229,9 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
 }
 /** A bank too steep for grass: beds of stone, the color of whatever lies on top. */
 vec3 crag(int id, vec3 w, vec3 n, vec4 lo){
-  vec2 q = vec2(abs(n.x) > abs(n.z) ? w.z : w.x, w.y * 1.55 + lo.x * 0.5); vec4 s = soilAt(5.0, q * 0.55, 0.0); float bed = 0.5 + 0.5 * sin(w.y * 15.0 + s.g * 3.0 + lo.y * 5.0);
+  // The beds are read along the face. Where a face turns from one side of a hill to the next, the two readings are blended, so no seam runs up the corner.
+  float up = w.y * 1.55 + lo.x * 0.5, turn = smoothstep(-0.3, 0.3, (abs(n.x) - abs(n.z)) / max(abs(n.x) + abs(n.z), 1e-3)); vec4 s = mix(soilAt(5.0, vec2(w.x, up) * 0.55, 0.0), soilAt(5.0, vec2(w.z, up) * 0.55, 0.0), turn);
+  float bed = 0.5 + 0.5 * sin(w.y * 15.0 + s.g * 3.0 + lo.y * 5.0);
   if (id == ${TERRAIN_IDS.indexOf('blue_ice')} || id == ${TERRAIN_IDS.indexOf('glacier')}) {
     vec3 cliff = mix(vec3(.047,.24,.43),vec3(.44,.83,.94),smoothstep(.25,.63,s.r*.58+lo.w*.42));
     return cliff * (.72+.26*bed+.23*s.g);
@@ -381,44 +390,68 @@ vec2 gp = vWorld.xz; float fw = max(length(vec2(fwidth(gp.x), fwidth(gp.y))) * 0
 ivec2 gt = ivec2(clamp(floor(gp + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
 float inTank = 0.0; vec3 g;
 if (vKind.x == 0) {
-  bool tankFloor = (flags & 2) != 0; Cell c = cellAt(warp(gp), tankFloor);
+  bool tankFloor = (flags & 2) != 0; Cell c = cellAt(warp(gp), tankFloor); c.wet = fray(c.wet, gp);
   vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); int id = c.a, id2 = c.b;
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
-  g = soil(id, gp, n1, n2, c, h1);
+  g = soil(id, gp, n1, n2, c, h1); h2 = h1;
+  // The lines of a border and of a bank are bent by the same three readings of eased noise: long bends, short ones, and nibbles the size of a stone or a tuft.
+  bool shore = !tankFloor && c.wet > .02 && c.wet < .82; vec4 bend = vec4(.5), fine = vec4(.5), nib = vec4(.5);
+  if (shore || (id != id2 && !tankFloor)) { bend = nzm(gp*.92+11.); fine = nzm(gp*3.3+7.); nib = nzm(gp*9.7+3.); }
   if (id != id2) {
     vec3 other = soil(id2, gp, n1, n2, c, h2);
     if (tankFloor) {
-      float bank = c.m + (h1-h2)*.36 + (n2.w-.5)*(id < id2 ? .52 : -.52);
+      float bank = c.m + (h1-h2)*.2 + (n2.w-.5)*(id < id2 ? .52 : -.52);
       g = mix(other, g, smoothstep(-.44,.44,bank));
-    } else if (isWater(id) != isWater(id2)) g = mix(other, g, smoothstep(-0.04, 0.04, c.m));
+    } else if (isWater(id) != isWater(id2)) { float under = smoothstep(.47, .55, c.wet); g = isWater(id) ? mix(other, g, under) : mix(g, other, under); }
     else {
       // Keep the tile centre legible for the brush. Across the boundary use
       // one signed field, so the two materials agree when their order swaps.
-      float rough = (n2.w-.5)*.46 + (n1.w-.5)*.29;
-      float cut = c.m + (h1-h2)*.62 + (id < id2 ? rough : -rough);
-      float blend = mix(smoothstep(-.67,.67,cut), smoothstep(-.19,.19,cut),.32);
-      g = mix(other,g,blend) * (1. - .22*blend*(1.-blend));
+      // The edge is a line, not a haze. It wanders in long and short bends and is nibbled at the scale of a stone or a tuft, whatever
+      // stands taller in the two pictures leans over it, and where turf meets bare ground the turf sends tongues out. Two kinds of
+      // grass still run into one another softly.
+      float both = min(LUSH[id],LUSH[id2]);
+      float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nib.x-.5)*.1;
+      float creep = (LUSH[id]-LUSH[id2])*(.06 + .16*smoothstep(.3,.75,fine.z*.6+bend.y*.4));
+      float cut = c.m + clamp((h1-h2)*.16,-.06,.06) + (id < id2 ? rough : -rough) + creep;
+      float blend = mix(smoothstep(-.6,.6,cut), smoothstep(-.1,.1,cut),.74-.4*both);
+      g = mix(other,g,blend) * (1. - .2*blend*(1.-blend));
     }
   }
-  // Vary the width of the bank. A hydrated lip ties the grass and rock to
-  // the pond, with actual sand restricted to the little exposed bars.
-  if (!tankFloor && c.wet > .02 && c.wet < .82) {
-    vec4 grit = soilAt(4.,gp/1.43,0.);
-    float ragged = (n2.x-.5)*.24 + (grit.r-.5)*.2;
-    float beach = smoothstep(.12,.48,c.wet+ragged+(n1.z-.5)*.21);
-    float damp = smoothstep(.14,.52,c.wet+ragged*.38)*(1.-smoothstep(.60,.82,c.wet));
-    vec3 silt = bank(isWater(id) ? id : id2, c.wet, grit.r);
-    g = mix(g*mix(vec3(1.),vec3(.53,.57,.55),damp),silt,
-      max(damp,beach)*(1.-smoothstep(.55,.82,c.wet)));
+  // A bank is not a ring. Here the land's own cover runs down to a dark wet lip, there a bar of silt lies open, and how wide
+  // either is wanders along the shore. Next to the water the silt is soaked, in a line that follows the water's edge.
+  if (shore) {
+    vec4 grit = soilAt(4.,gp/1.43,0.), along = nz(gp*.43+23.);
+    int pool = isWater(id) ? id : id2, land = isWater(id) ? id2 : id;
+    // Meltwater and pack ice keep their white rim all the way round, and beside snow or ice the bank is frost, not sand.
+    bool icy = pool == ${TERRAIN_IDS.indexOf('meltwater')} || pool == ${TERRAIN_IDS.indexOf('pack_ice')};
+    float cold = land == ${TERRAIN_IDS.indexOf('snow')} || land == ${TERRAIN_IDS.indexOf('glacier')} || land == ${TERRAIN_IDS.indexOf('blue_ice')} ? .7 : 0.;
+    float bar = smoothstep(.34,.64,along.x*.62+n2.y*.38); if (icy) bar = .7+.3*bar;
+    float ragged = (bend.x-.5)*.13 + (fine.y-.5)*.13 + (nib.y-.5)*.07 + (grit.r-.5)*.07 + ((isWater(id) ? h2 : h1)-.5)*.04;
+    float from = mix(.4,.1,bar) - ragged;
+    float beach = smoothstep(from,from+.085,c.wet);
+    float damp = smoothstep(from-.17,from+.03,c.wet)*(1.-smoothstep(.60,.82,c.wet))*(1.-.8*bar);
+    float soaked = smoothstep(.405,.455,c.wet+(grit.g-.5)*.08+(along.w-.5)*.05);
+    vec3 silt = mix(bank(pool,0.,grit.r),bank(pool,1.,grit.r),soaked*.86+.14*smoothstep(.2,.45,c.wet));
+    // Silt is ground from what lies round the pool: greyer on scree, redder on red earth. Under turf it stays the colour of sand.
+    if (!icy && !isWater(land)) { vec3 kin = uTerB[land]; silt = mix(silt,kin*(dot(silt,vec3(.3,.6,.1))/max(dot(kin,vec3(.3,.6,.1)),.06)),.38*(1.-LUSH[land])); }
+    if (!icy) silt = mix(silt,vec3(.74,.82,.89)*(.62+.5*grit.r),max(uSnow*.62,cold)*(1.-.55*soaked));
+    g = mix(g*mix(vec3(1.),vec3(.64,.69,.63),damp),silt,beach*(1.-smoothstep(.55,.82,c.wet)));
   }
-  if (steep > 0.05 && !isWater(id) && c.wet < .19) { vec3 rock = crag(id, vWorld, face, n1); float rag = n2.z * 0.5 + n1.w * 0.28 + nz(gp * 2.6).y * 0.22, bare = max(smoothstep(0.12, 0.22, steep + (n2.y - 0.5) * 0.1), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)); g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare); }
+  // Where the slope is too much for the cover, the rock shows. The slope is known corner by corner of the fans, so its edge is broken up by the
+  // lie of the cover itself before it is drawn: a hem cut straight from the slope follows the triangles as a row of teeth.
+  if (steep > 0.05 && !isWater(id) && c.wet < .24) {
+    vec3 rock = crag(id, vWorld, face, n1); float chip = nz(gp * 2.6).y, rag = n2.z * 0.5 + n1.w * 0.28 + chip * 0.22;
+    float hold = steep + (n1.z - 0.5) * 0.09 + (n2.y - 0.5) * 0.1 + (chip - 0.5) * 0.07 + (0.5 - h1) * 0.06;
+    float bare = max(smoothstep(0.1, 0.2, hold), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)) * (1. - smoothstep(.12, .24, c.wet));
+    g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare);
+  }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);
   if (gd.a > 0.02) { float dv = nz(gp * 1.7 + 31.0).x * 0.45 + nz(gp * 5.3).y * 0.3 + n2.z * 0.25 - (0.86 - gd.a * 0.27); g = mix(g, g * vec3(0.50, 0.40, 0.32), 0.55 * smoothstep(-0.02, 0.09, dv)); }
   if (vAux > 0.02) g = mix(g, vec3(0.20, 0.17, 0.12), smoothstep(0.0, 1.0, vAux) * 0.6);
   if (uSnow > 0.02 && !tankFloor && !isWater(id)) {
     vec4 s = soilAt(7.0, gp / 2.8, 0.0); float th = 0.08 + uSnow * 0.74, s0 = ((flags & 4) != 0 && id != 9 ? 0.26 : 0.0) +      // keepers clear a good part of every exhibit
-       nz(gp * 0.31 + 50.0).w * 0.62 + nz(gp * 1.5 + 5.0).x * 0.22 + (1.0 - s.b) * 0.12 + c.wet * 0.3 + vAux * 0.1 + steep * 0.9, lie = smoothstep(-0.02, 0.10, th - s0);
+       nz(gp * 0.31 + 50.0).w * 0.62 + nz(gp * 1.5 + 5.0).x * 0.22 + (1.0 - s.b) * 0.12 + c.wet * 0.12 + smoothstep(.3, .46, c.wet) * 0.5 + vAux * 0.1 + steep * 0.9, lie = smoothstep(-0.02, 0.10, th - s0);
     g = mix(g, mix(vec3(0.97, 0.985, 1.0), vec3(0.80, 0.89, 0.98), clamp(s.g * 1.1 - 0.1, 0.0, 1.0)) * (0.72 + 0.56 * s.r), lie);
   }
   g *= vTone; inTank = tankFloor ? 1.0 : 0.0;
@@ -532,7 +565,7 @@ if (vSpray.x > 0.) {
   if (vSpray.x < -1.5) { paint.a = 1.; paint.rgb *= .53 + .47*vSpray.y; }
 }
 #ifdef SEA
-  if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0), smoothstep(0.70, 0.78, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.6), near); }
+  if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0, 0.99, 0.95), smoothstep(0.71, 0.89, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.45), near); }
 #endif
 // An overlay moves by the second, so it is laid over the paint and never kept in it. Lines of the grid go on top: the sheet says how dark in its alpha.
 if (uOverOn > 0.0 && vOwn.a < 0.5 && (int(texelFetch(uTiles, ivec2(clamp(floor(vWorld.xz + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0) {
@@ -542,6 +575,8 @@ if (paint.a < 0.36) paint.rgb = mix(paint.rgb, vec3(0.024, 0.011, 0.033), paint.
 diffuseColor.rgb = paint.rgb;
 `;
 
+/** How many shades of dirty an exhibit's ground can be painted. A little more dirt than yesterday then seldom changes anything. */
+export const DIRT_STEPS = 15;
 // What a block of ground is made of under the turf, top to bottom.
 const BEDS = ['#9A6A40', '#8A5B36', '#7A4F2F', '#6B4429', '#5C3A23'];
 /** Everything solid is drawn before the ground, so that no light is worked out for land that is hidden. */
@@ -560,7 +595,7 @@ export class Ground {
   private readonly group = new THREE.Group();
   private readonly chunks: (THREE.Mesh | null)[] = [];
   private readonly dirty = new Set<number>();
-  private readonly tiles: Uint8Array;
+  private readonly tiles: Uint8Array; private readonly before: Uint8Array;
   private readonly tris = new Tris();
   private readonly cw: number; private readonly ch: number;
   private rim: THREE.Mesh | null = null; private rimDirty = true;
@@ -571,7 +606,7 @@ export class Ground {
     const w = sim.state.world, n = w.w * w.h, A = this.apron = sample ? 0 : APRON;
     this.relief = { world: w, exhibitAt: sim.d.exhibitAt, tank: new Uint8Array(n), built: sim.d.buildingAt };
     this.cw = Math.ceil(w.w / CHUNK); this.ch = Math.ceil(w.h / CHUNK);
-    this.tiles = new Uint8Array((w.w + A * 2) * (w.h + A * 2) * 4); this.over = new Uint8Array(n * 4);
+    this.tiles = new Uint8Array((w.w + A * 2) * (w.h + A * 2) * 4); this.before = new Uint8Array(this.tiles.length); this.over = new Uint8Array(n * 4);
     const tex = (d: Uint8Array, f: THREE.MagnificationTextureFilter, pad = 0) => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, w.w + pad * 2, w.h + pad * 2, THREE.RGBAFormat); t.magFilter = f; t.minFilter = f; t.needsUpdate = true; return t; };
     this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter, A); this.u.uPad.value = A; this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
     this.u.uField.value = shade.field;
@@ -599,7 +634,7 @@ export class Ground {
   /** Get the picture of the ground up to date for this camera. Before every frame. */
   show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
     const u = this.u, s = this.seen; if (s.grid !== u.uGrid.value || s.plain !== this.shade.u.uPlain.value) { s.grid = u.uGrid.value; s.plain = this.shade.u.uPlain.value; this.sheet.redo(); }
-    const soft = this.shade.stamp + u.uTiles.value!.version; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
+    const soft = this.shade.stamp + this.turns; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
     this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt, moving);
   }
   private readonly seen = { grid: 0, plain: 0, soft: -1 };
@@ -617,11 +652,23 @@ export class Ground {
     const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); this.sea = false; for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; if (WATER_ID[t[k]]) this.sea = true; } }
     for (let i = 0; i < n; i++) {
       const ex = r.exhibitAt[i], k = (((i / w.w | 0) + A) * row + (i % w.w) + A) * 4; t[k] = w.terrain[i]; t[k + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0) | (kept[i] << 3);
-      t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.min(255, (dirt.get(ex) ?? 0) * 2.55) : 0;
+      t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.round(Math.min(100, dirt.get(ex) ?? 0) * DIRT_STEPS / 100) * (255 / DIRT_STEPS) : 0;
     }
     const rim = new Int32Array(TERRAIN_IDS.length); for (let i = 0; i < n; i++) { const x = i % w.w, y = (i / w.w) | 0; if (!x || !y || x === w.w - 1 || y === w.h - 1) rim[w.terrain[i]]++; } this.edge = rim.indexOf(Math.max(...rim));
     if (tanks.size) this.know('TANKS'); if (this.sea) this.know('SEA');
-    let sum = 0; for (let i = 0; i < t.length; i++) sum = (Math.imul(sum, 31) + t[i]) | 0; if (sum !== this.tileSum) { this.tileSum = sum; this.u.uTiles.value!.needsUpdate = true; }
+    // Dirt creeps up in every exhibit day by day. That alone is no reason to paint the whole park again: the sheet is told which blocks of land it lies on.
+    const b = this.before, soiled = new Set<number>(); let dirtier = false, other = !this.read; this.read = true;
+    for (let k = 0; k < t.length && !other; k += 4) {
+      if (t[k] !== b[k] || t[k + 1] !== b[k + 1] || t[k + 2] !== b[k + 2]) other = true;
+      else if (t[k + 3] !== b[k + 3]) { const i = k >> 2, x = i % row - A, y = (i / row | 0) - A; dirtier = true; soiled.add((y >> 3) * 4096 + (x >> 3)); }
+    }
+    if (other) this.turns++;
+    else for (const k of soiled) {
+      const x0 = (k % 4096) * 8, y0 = (k / 4096 | 0) * 8, x1 = Math.min(w.w, x0 + 8), y1 = Math.min(w.h, y0 + 8); let lo = 99, hi = 0;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const h = w.heights[y * (w.w + 1) + x]; if (h < lo) lo = h; if (h > hi) hi = h; }
+      this.sheet.touch(x0, levelY(lo) - 1, y0, x1, levelY(hi) + 0.2, y1);
+    }
+    if (other || dirtier) { b.set(t); this.u.uTiles.value!.needsUpdate = true; }
   }
   /** 0..7 how well the grass is kept: short and even for a few tiles round paths and buildings, let go beyond, and never cut inside an exhibit. */
   private kept(w: Sim['state']['world'], built: Int32Array, yard: Int32Array): Uint8Array {
@@ -666,7 +713,9 @@ export class Ground {
     const { soil, hard, n } = t, range: [number, number, number] = [soil, hard, n]; this.ranges[i] = range; m.onBeforeShadow = () => m.geometry.setDrawRange(0, range[0]); m.onAfterShadow = () => m.geometry.setDrawRange(0, range[this.level ? 1 : 2]); m.geometry.setDrawRange(0, range[this.level ? 1 : 2]);
   }
   /** The commonest ground along the rim of the map, `sea` whether open water lies beyond it. */
-  private edge = 0; private sea = false; private tileSum = NaN;
+  private edge = 0; private sea = false; private read = false;
+  /** Goes up when the tiles change in anything but dirt, and everything painted has to be gone over. */
+  private turns = 0;
   private level = 0; private readonly ranges: [number, number, number][] = [];
   /** Draw as much of the ground as the distance deserves. */
   detail(plain: boolean): void { const level = plain ? 1 : 0; if (level === this.level) return; this.level = level; this.chunks.forEach((m, i) => m?.geometry.setDrawRange(0, this.ranges[i][level ? 1 : 2])); }

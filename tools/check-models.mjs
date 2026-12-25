@@ -14,14 +14,14 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle','--use-angle=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader'],
 });
 const payload = bytes => gzipSync(bytes,{level:9}).toString('base64');
-function change(id, modify) {
+function change(id, modify, page = html) {
   const bytes = readFileSync(`src/render/assets/${id}.glb`);
   const source = payload(bytes);
-  assert.ok(html.includes(source),'Rebuild with this version of Node and the current models');
+  assert.ok(page.includes(source),'Rebuild with this version of Node and the current models');
   const end = 20+bytes.readUInt32LE(12);
   const gltf = JSON.parse(bytes.subarray(20,end).toString());
   const content = bytes.subarray(end+8);
-  return html.replace(source,payload(modify(gltf,content,bytes)));
+  return page.replace(source,payload(modify(gltf,content,bytes)));
 }
 
 async function read(label, code, expected, fallback = [], gzip = true) {
@@ -32,9 +32,7 @@ async function read(label, code, expected, fallback = [], gzip = true) {
   page.on('console',m=>{
     const text=m.text();
     if (text.startsWith('Using procedural model for ')) warnings.push(text.split(' ')[4]);
-    // Only the deliberately damaged PNG is expected to produce a decode error.
-    if (m.type()==='error' && !(label==='damaged PNG' && text.includes("Couldn't load texture")))
-      errors.push(text.slice(0,180));
+    if (m.type()==='error') errors.push(text.slice(0,180));
   });
   const url='http://127.0.0.1/check-art';
   await page.route('**/*',route=>{
@@ -67,14 +65,19 @@ async function read(label, code, expected, fallback = [], gzip = true) {
 try {
   const both=['giraffe','rainforest_cafe'];
   const reference=await read('offline HTML',html,both);
-  const json=await read('JSON glTF',change('rainforest_cafe',(gltf,bin)=>{
+  const inline=(gltf,bin)=>{
     gltf.buffers[0].uri='data:application/octet-stream;base64,'+bin.toString('base64');
     return Buffer.from(JSON.stringify(gltf));
-  }),both);
+  };
+  const json=await read('JSON glTF',change('giraffe',inline,change('rainforest_cafe',inline)),both);
   assert.equal(reference.building,json.building,'JSON and GLB have the same cafe');
-  const damaged=await read('damaged PNG',change('giraffe',(gltf,bin,bytes)=>{
-    const image=gltf.bufferViews[gltf.images[0].bufferView];
-    bin.fill(0,image.byteOffset,image.byteOffset+image.byteLength);
+  assert.equal(reference.animal,json.animal,'JSON and GLB have the same giraffe');
+  // The giraffe carries no image. Its coat is the plate the herd wears. One
+  // unusable model must leave the other in place.
+  const damaged=await read('damaged animal mesh',change('giraffe',(gltf,bin,bytes)=>{
+    assert.equal(gltf.images,undefined);
+    const points=gltf.bufferViews[gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION].bufferView];
+    bin.fill(0,points.byteOffset,points.byteOffset+points.byteLength);
     return bytes;
   }),['rainforest_cafe'],['giraffe']);
   const missing=await read('no gzip decoder',html,[],both,false);

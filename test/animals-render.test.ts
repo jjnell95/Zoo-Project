@@ -9,7 +9,7 @@ import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { Footing } from '../src/render/animals-contact.ts';
 import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/render/animals-motion.ts';
-import { partGeometry } from '../src/render/animals-rig.ts';
+import { DOE, Shape, partGeometry } from '../src/render/animals-rig.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
 const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything with legs or a belly on the ground
@@ -289,6 +289,29 @@ test('eyelids blink at an individual pace, close during sleep and stay open on f
   assert.equal(eyelids(cue('sleep'),r),16);
   assert.equal(eyelids(cue('sleep'),fish),0);
 });
+test('a close-up eye has an iris, a pupil and lids, and only the eye itself blinks', () => {
+  const dark = (g: THREE.BufferGeometry, i: number) => g.attributes.color.getX(i) + g.attributes.color.getY(i) + g.attributes.color.getZ(i) < .05;
+  const draw = (look?: Parameters<Shape['gaze']>[4]) => { const s = new Shape(true); s.hull([[0, .2, -.2, .15], [.4, .2, -.2, .15], [.8, .2, -.2, .15]], '#F4F0E6'); s.gaze(.4, .02, .03, '#120D0D', look); return s.build(); };
+  const bare = draw(), eye = draw({ iris: DOE.iris }), lidded = draw({ ...DOE, fold: '#C9BBA6', tilt: -.4 });
+  const count = (g: THREE.BufferGeometry) => g.attributes.position.count;
+  // Both sides: the pupil is a second disc of twelve, the lids are two stamps that follow the skull.
+  assert.equal(count(eye) - count(bare), 2 * 12 * 3);
+  assert.ok(count(lidded) > count(eye) + 60);
+  for (const g of [bare, eye, lidded]) {
+    const eyes = g.userData.eyes as [number, number, number, number, number][];
+    assert.equal(eyes.length, 1);
+    const [first, end, x, y, r] = eyes[0];
+    assert.equal(end, count(g));
+    assert.equal(end - first, g === bare ? 2 * (16 + 7) * 3 : 2 * (16 + 12 + 7) * 3);
+    for (let i = first; i < end; i++) assert.ok(Math.hypot(g.attributes.position.getX(i) - x, (g.attributes.position.getY(i) - y) / .86) <= r * 1.0001);
+  }
+  // The iris is brown round a dark pupil. Without one the whole bead is dark.
+  const [from] = (eye.userData.eyes as number[][])[0];
+  assert.ok(!dark(eye, from) && dark(eye, from + 2 * 16 * 3) && dark(bare, (bare.userData.eyes as number[][])[0][0]));
+  // In the game: the zebra's lids stay open on the skull while the eye closes.
+  const head = rigOf('zebra', true, false), g = head.geo[head.head];
+  assert.equal(g.userData.eyelids.length, 2 * (16 + 12 + 7) * 3);
+});
 
 test('drawn sizes keep the order of the real ones and never vanish', () => {
   const by = [...ALL].sort((a, b) => SPECIES[a].size - SPECIES[b].size);
@@ -562,4 +585,17 @@ test('gorillas blink, move the lower jaw and trade chest beats with both feet gr
     for (const part of [/hindLowerL/,/hindLowerR/]) assert.ok(Math.abs(lowest(r,part))<.045);
   }
   assert.ok(Math.max(...strokes)>.17 && Math.min(...strokes)<-.17);
+});
+
+test('a horse parts its lips to call and never gapes like a lion', () => {
+  for (const s of ['zebra', 'grevy', 'wild_horse'] as SpeciesId[]) {
+    const r = rigOf(s, true, false); assert.ok(r.jaw >= 0 && r.plan.bite);
+    let widest = 0;
+    for (const act of ACTS) for (let i = 0; i < 40; i++) { const c = cue(act, { t: i / 3 }); settle(r, c); widest = Math.max(widest, -animate(r, c).rz[r.jaw]); }
+    assert.ok(widest > 0.2 && widest <= r.plan.bite! + 1e-6, `${s} opens its mouth ${widest}`);
+  }
+  // A cat keeps the whole of its roar.
+  const lion = rigOf('lion', true, false); let open = 0;
+  for (let i = 0; i < 40; i++) { const c = cue('roar', { t: i / 3 }); settle(lion, c); open = Math.max(open, -animate(lion, c).rz[lion.jaw]); }
+  assert.ok(open > 0.8);
 });

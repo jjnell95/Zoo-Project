@@ -62,7 +62,13 @@ function draw({frames, size, cols}) {
     const k = '#211A19';
     base('#ceb598','#fffbee','#ece0cc',.21,1.51);
     wash(.05,.76,.57,.26,'#fffef9');
-    for (let j=0;j<18;j++) {
+    // The upright bars stop at the shoulder. From there bands lean forward the way those of the neck do, so the two
+    // never cross: where they did, the shoulder was a black thicket.
+    for (let i=0;i<7;i++) {
+      const y=1.375-i*.065, band=[[.262,y+.012,.004],[.335,y-.06,.027],[.425,y-.15,.027],[.487,y-.28,.023],[.53,y-.42,.004]].filter(q => q[1]>.87);
+      if (band.length>1) { band[band.length-1][2]=.004; stroke(band,k); }
+    }
+    for (let j=0;j<13;j++) {
       const x=-.382+j*.051;
       const drift=.048*Math.sin(j*.28);
       stroke([[x,1.5,.033],[x+.009,1.205,.033],[x+drift*.4,1.061,.028],
@@ -74,6 +80,8 @@ function draw({frames, size, cols}) {
       const x=.198+j*.045, y=1.37+j*.047;
       stroke([[x-.018,y+.148,.032],[x+.093,y+.052,.039],[x+.218,y-.058,.032],[x+.288,y-.199,.029],[x+.347,y-.362,.007]],k);
     }
+    // The breast carries the same thin bars as the neck above it, laid level.
+    for (let i=0;i<6;i++) { const y=.842+i*.047; stroke([[.575+i*.012,y+.004,.003],[.64+i*.01,y,.024],[.72+i*.012,y-.004,.022],[.79+i*.014,y-.014,.003]],k); }
     for(const [cx,sign] of [[-.486,-1],[.45,1]]) {
       for (let i=0;i<16;i++) {
         const y=.129+i*.048, a=sign*.021*Math.sin(i*.5);
@@ -88,8 +96,6 @@ function draw({frames, size, cols}) {
     wash(.12,.73,.56,.25,'#fffffb'); wash(-.52,.9,.31,.3,'#a5907955');
     // Barrel, shoulder and rump, with the paler shadow stripes of a plains zebra.
     for (const p of [
-      [[.52,1.51,.12],[.52,1.33,.095],[.49,1.22,.078],[.55,1.07,.058],[.61,.96,.018]],
-      [[.38,1.46,.095],[.36,1.24,.072],[.39,1.09,.067],[.46,.96,.065],[.51,.87,.006]],
       [[.23,1.44,.067],[.244,1.25,.065],[.225,1.08,.083],[.269,.94,.078],[.36,.8,.024]],
       [[.075,1.39,.096],[.092,1.22,.077],[.075,1.02,.067],[.083,.93,.078],[.134,.78,.046],[.168,.693,.003]],
       [[-.088,1.41,.11],[-.04,1.23,.085],[-.048,1.09,.077],[-.023,.96,.07],[-.013,.84,.062],[.003,.693,.008]],
@@ -105,14 +111,26 @@ function draw({frames, size, cols}) {
       const x = -.518 - i*.174;
       stroke([[x-.07,1.42-i*.092,0],[x+.023,1.28-i*.078,.024],[x+.12,1.189-i*.068,.025],[x+.204,1.094-i*.055,0]],ash);
     }
-    // The bands around the neck have a different direction.
-    for(let i=0; i<6; i++) {
-      const x=.406+i*.083, y=1.31+i*.069, w=.087-i*.007;
-      stroke([[x-.205,y+.117,w],[x-.09,y+.066,w*.96],[x+.037,y+.003,w*.84],[x+.16,y-.111,w*.84],[x+.275,y-.14,.006]], k,.006);
+    // From the withers forward the stripes fan round, from upright on the barrel to square across the neck. Each starts
+    // above the mane, so the mane is striped with the neck, and turns level as it reaches the breast or the throat: seen
+    // from in front, where one column of this painting is drawn out across the chest, that leaves clean bars.
+    const crest = f => [.183+.535*f, 1.449+.505*f];
+    const front = g => g<.2 ? [mix(.56,.70,g/.2), mix(.8,.93,g/.2)] : g<.35 ? [mix(.70,.745,(g-.2)/.15), mix(.93,1.1,(g-.2)/.15)] : [mix(.745,1.01,(g-.35)/.65), mix(1.1,1.57,(g-.35)/.65)];
+    const fan = [[.03,.05],[.15,.17],[.268,.42],[.386,.56],[.504,.69],[.622,.81],[.74,.92],[.858,1.03],[.976,1.14]];
+    for (const [i,[f,g]] of fan.entries()) {
+      const a = crest(f), b = front(g), at = (u,bow=.028) => [mix(a[0],b[0],u)+.608*bow*Math.sin(Math.PI*u), mix(a[1],b[1],u)+.794*bow*Math.sin(Math.PI*u)];
+      const w = .072-.003*i, hook = g<.5 ? [b[0]+.1,b[1]-.012] : [b[0]+.05,b[1]-.035];
+      stroke([[...at(0),w*.5],[...at(.22),w],[...at(.5),w*.96],[...at(.78),w*.8],[...at(1,0),w*.62],[...hook,.004]],k,.006);
     }
-    stroke([[.554,1.256,.03],[.601,1.153,.047],[.656,1.071,.065],[.684,.922,.034],[.65,.838,.002]],k);
-    stroke([[.554,1.063,.016],[.598,.973,.034],[.607,.866,.016]],k);
-    stroke([[.495,1.3,.03],[.545,1.233,.044],[.592,1.205,.023],[.624,1.123,0]],k);
+    // Level bars down the breast below the throat, which the fan passes by: one column of them is all a chest seen from in front shows.
+    for (const [y,x0,x1] of [[.985,.615,.8],[1.062,.655,.81]]) stroke([[x0,y+.004,.004],[mix(x0,x1,.3),y,.038],[mix(x0,x1,.7),y-.004,.036],[x1,y-.012,.004]],k);
+    // One thin stripe in the pale band the fan leaves where the neck runs into the chest. Thin, because the slope of the shoulder
+    // under the neck lies along it and shows the whole of it when the head is turned away.
+    { const a = crest(.212), b = [.725,1.035], at = u => [mix(a[0],b[0],u)+.017*Math.sin(Math.PI*u), mix(a[1],b[1],u)+.022*Math.sin(Math.PI*u)];
+      stroke([[...at(0),.02],[...at(.25),.034],[...at(.55),.036],[...at(.82),.034],[...at(1),.026],[b[0]+.07,b[1]-.02,.004]],k,.005); }
+    // The gap the fan leaves over the elbow is the triangle where the bars of the foreleg run up into the shoulder.
+    stroke([[.275,1.215,.004],[.325,1.16,.04],[.385,1.15,.036],[.43,1.2,.004]],k);
+    stroke([[.27,1.07,.004],[.33,1.035,.048],[.43,1.03,.046],[.51,1.075,.004]],k);
     // Tighter, wraparound markings on the forelegs and haunches.
     for(const side of [-1,1]) for(let j=0; j<9; j++) {
       const y=(side<0?.905:.946)-j*.088, x=side<0?-.55:.42;
@@ -120,6 +138,8 @@ function draw({frames, size, cols}) {
       stroke([[x-e,y+.049,w*.97],[x-e*.47,y+.007,w],[x+.027,y-.009,w*.89],[x+e*.71,y-.03,w*.64],[x+e,y-.066,.001]],k,.005);
     }
     wash(-.57,.13,.22,.26,'#b7a58a99'); wash(.43,.13,.18,.25,'#b7a58a99');
+    // Where the first painting of this plate left the dice, so that every plate after it keeps the spots it has.
+    seed = 2386882194;
   }
 
   function tiger() {
@@ -154,11 +174,11 @@ function draw({frames, size, cols}) {
   // Irregular tiles, bounded by the perpendicular bisectors of their
   // neighbours. Clip, shrink and round the corners leaving pale channels.
   function giraffe() {
-    base('#e8d2a4','#f9efd2','#e8d3af',.5,4.8);
+    base('#edd3a2','#fbe7c2','#eed6ad',.5,4.8);
     const pts=[];
-    for (let j=0;j<21;j++) for (let i=0;i<13;i++) {
-      const x=-1.46+.293*i+(j%2)*.148+near(.205);
-      const y=j*.274+.69+near(.194);
+    for (let j=0;j<17;j++) for (let i=0;i<10;i++) {
+      const x=-1.46+.38*i+(j%2)*.19+near(.25);
+      const y=j*.345+.69+near(.23);
       pts.push([x,y]);
     }
     for(const [x,y] of pts) {
@@ -176,9 +196,9 @@ function draw({frames, size, cols}) {
         poly=next;
       }
       const strength=clamp((y-.83)/.8)*clamp((5.06-y)/.55);
-      const r = (.84+near(.098))*Math.sqrt(strength);
+      const r = (.9+near(.06))*Math.sqrt(strength);
       if(!r || !poly.length) continue;
-      const tint=['#a95a26','#9d5029','#9a4824','#af6329','#98532b'][Math.floor(5*rand())];
+      const tint=['#a04e1f','#90441f','#96421c','#a8551f','#8c4520'][Math.floor(5*rand())];
       c.save(); c.translate(x,y); c.scale(r,r);
       c.beginPath();
       const mid = (p,q,t) => [mix(p[0],q[0],t),mix(p[1],q[1],t)];
@@ -193,6 +213,8 @@ function draw({frames, size, cols}) {
       for(let j=0;j<4;j++) wash(near(.35),near(.35),.053,.058,'#7e361b63');
       c.restore();
     }
+    // Where the first painting of this plate left the dice, as for the zebra above.
+    seed = 96110652;
   }
 
   function smallCat(serval) {

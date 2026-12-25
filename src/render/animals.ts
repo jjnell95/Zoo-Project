@@ -38,7 +38,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { transferFor, portraitPaint, projectPattern } from './view-pattern.ts';
 import { modelMaterial } from './kit.ts';
 import { BONY_FISH, LAND_REPTILES, SHARKS_RAYS, SNAKES } from '../core/wildlife.ts';
-import type { Blobs } from './view-blobs.ts';
+import { FIRM, GROUND_LIGHT, bodyPatch, standOut, type Blobs } from './view-blobs.ts';
 import type { Culler } from './view-batch.ts';
 import { BEND_FLOATS, bendPortrait, bindSkin, writeSkin } from './animals-skin.ts';
 import { Footing } from './animals-contact.ts';
@@ -61,9 +61,12 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   const k = (male ? 1 : 0) + (young ? 2 : 0);
   const have = e.rigs[k]; if (have) return have; const rig = e.rigs[k] = new Rig(e.spec, { male, young }, e.geometry), scale = drawnLength(s) / e.spec.len;
   const fossil = rig.plan.inertia !== undefined || !!rig.plan.swimmer && SPECIES[s]?.group === 'prehistoric';
-  if (fossil || rig.spec.continuous) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus');
+  // Living four-footed mammals bend at the neck and the root of the tail only, so just those parts pay for it.
+  const supple = !fossil && !rig.spec.continuous && rig.legs.length === 4 && !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s];
+  if (fossil || rig.spec.continuous || supple) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus',supple);
+  rig.supple = supple;
   rig.geo.forEach((g, i) => {
-    if (rig.bindings) g.userData.flexible = true;
+    if (rig.bindings && (!supple || rig.bindings[i].links.length)) g.userData.flexible = true;
     g.userData.scale = scale;
     g.userData.swimmer = !!rig.plan.swimmer;
     const partName = rig.parts[i].name;
@@ -161,12 +164,10 @@ interface Actor {
 
 const LOOK_RANGE = 6;          // tiles. Visitors further off are not worth turning for
 const TOP_CADENCE = 4.2, FAR_REACH = 5;           // strides per second, and how much longer than natural a stride may get. At 8x speed legs would otherwise blur
-const root = new Float32Array(12), GROUND_LIGHT = TERRAIN_IDS.map(t => { const c = new THREE.Color(TERRAIN[t].color); return Math.sqrt(c.r * 0.3 + c.g * 0.6 + c.b * 0.1); });
+const root = new Float32Array(12);
 
 const groundLight = (w: World, x: number, y: number) => GROUND_LIGHT[w.terrain[Math.min(w.h - 1, Math.max(0, Math.floor(y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(x)))]];
-/** A lion on dry grass is meant to be hard to see, but not by the visitors who paid. A coat within CLEAR of the lightness of the ground is printed a little darker, or lighter if it is the lighter of the two by enough. */
-const CLEAR = 0.13;
-export function standOut(coat: number, ground: number): number { const d = coat - ground; if (Math.abs(d) >= CLEAR) return 1; const to = d > 0.05 ? ground + CLEAR : ground - CLEAR; return Math.min(1.25, Math.max(0.68, (to / coat) ** 2)); }
+export { standOut };          // how a coat is told from the ground it stands on lives with the patch below it (view-blobs.ts)
 /** Writes model space into world space: heading, slope, size and place. */
 function setRoot(x: number, y: number, z: number, heading: number, slope: number, bank: number, scale: number): void {
   const ch = Math.cos(heading), sh = Math.sin(heading), cs = Math.cos(slope), ss = Math.sin(slope), cb = Math.cos(bank), sb = Math.sin(bank);
@@ -299,11 +300,12 @@ export class AnimalRenderer {
     for (const b of this.batches.values()) b.flush(); this.splashes.step(held ? 0 : dt);
   }
 
-  /** The dark patch each animal stands on: deeper where its coat is close to the colour of the ground, fainter the higher it floats, and none under one that is afloat in a pond. */
-  ground(out: Blobs, dark: number, w: World): void {
+  /** The dark patch each animal stands on: deeper where its coat is close to the colour of the ground, fainter the higher it floats, and none under one that is afloat in a pond.
+   *  `lamp` says the lamp throws shadows of its own. `close` is the wildlife camera, where each foot gets a firm line of shade that shows past the hoof. */
+  ground(out: Blobs, dark: number, w: World, lamp = false, close = false): void {
     for (const k of this.actors.values()) {
       const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
-      if (k.sink > 0.05) continue; const here = groundLight(w, k.x, k.z), alike = Math.max(0, 1 - Math.abs(k.rig.light - here) * 5);
+      if (k.sink > 0.05) continue; const body = bodyPatch(dark, long, k.rig.light, groundLight(w, k.x, k.z), lamp && !L.swimmer), alike = body.alike;
       if (k.spine && this.dots > 90) {
         // A single oval cuts across a coil and misses most of a moving tail.
         const curve = k.spine, scale = k.scale;
@@ -325,10 +327,13 @@ export class AnimalRenderer {
           const x = k.feet[next++], y = k.feet[next++], z = k.feet[next++], floor = soilY(w,x,z,this.relief);
           const r = Math.max(.043,(leg.toe + leg.heel)*k.scale*1.21);
           const contact = Math.min(1, 1 - (y - floor)/(r * 1.24));
-          if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.43:.62)*contact, k.slope, k.bank);
+          // Seen from low down the patch is a sliver that the hoof covers. There it is wider, firm to nearly half way out, and
+          // slid a little to the side the lamp's shadow falls on, so that it joins the foot to its shadow.
+          if (contact > .04 && close) out.add(x + r*.21, floor, z + r*.13, k.heading, r*(wader?1.2:1.56), r*(wader?.6:1.3), (wader?.5:.68)*contact*body.feet + FIRM, k.slope, k.bank);
+          else if (contact > .04) out.add(x, floor, z, k.heading, r*(wader?.92:1.16), r*(wader?.414:.86), (wader?.43:.62)*contact*body.feet, k.slope, k.bank);
         }
       }
-      out.add(k.x, k.ground, k.z, k.heading, long + 0.03 + 0.05 * alike, wide + 0.03 + 0.06 * alike, Math.min(.68, dark * (1 + .52 * alike)) * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : TANK_DEPTH))), k.slope, k.bank);
+      out.add(k.x, k.ground, k.z, k.heading, long * body.size + 0.03 + 0.05 * alike, wide * body.size + 0.03 + 0.06 * alike, body.dark * (wader?.76:1) * (1 - 0.6 * Math.min(1, up / (wader ? .58 : TANK_DEPTH))), k.slope, k.bank);
     }
   }
   /** A first sighting: no easing, straight into its present act. */
@@ -572,7 +577,8 @@ export class AnimalRenderer {
       } else {
         rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
           part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
-          if (rig.bindings) bendPortrait(part,J,rig.bindings[i]);
+          // A statue, a toy or a hedge is cut from the drawing as it stands, so the buildings keep the shapes and the counts they had.
+          if (rig.bindings && (authored || !rig.supple)) bendPortrait(part,J,rig.bindings[i]);
           parts.push(part.applyMatrix4(m)); } });
         this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
         if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer

@@ -2,8 +2,12 @@
 from math import cos, sin, tau
 from functools import lru_cache
 
+from pathlib import Path
+
 import bpy
 from mathutils import Vector
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @lru_cache(maxsize=512)
@@ -74,7 +78,9 @@ class Mesh:
             self.face(bottom[::-1])
             self.face(top)
 
-    def object(self, texture=None):
+    def object(self, texture=None, embed=True):
+        """`texture` is the colour map of the `Coat` UVs. With `embed` off it
+        is for viewing in Blender only and the export carries the UVs alone."""
         geo = bpy.data.meshes.new(self.name)
         geo.from_pydata(self.points, [], self.faces)
         geo.update()
@@ -93,7 +99,8 @@ class Mesh:
         slots = {}
         for name in dict.fromkeys(self.paint):
             mat = bpy.data.materials.new(name)
-            mat.use_nodes = True
+            if mat.node_tree is None:  # Blender 4. Later materials always have nodes.
+                mat.use_nodes = True
             tree = mat.node_tree
             bsdf = tree.nodes.get('Principled BSDF')
             bsdf.inputs['Base Color'].default_value = (1,1,1,1)
@@ -101,10 +108,35 @@ class Mesh:
             if texture:
                 image = tree.nodes.new('ShaderNodeTexImage')
                 image.image = texture
-                tree.links.new(image.outputs['Color'], bsdf.inputs['Base Color'])
+                if embed:
+                    tree.links.new(image.outputs['Color'], bsdf.inputs['Base Color'])
             slots[name] = len(geo.materials)
             geo.materials.append(mat)
         for face, material, soft in zip(geo.polygons, self.paint, self.soft):
             face.material_index = slots[material]
             face.use_smooth = soft
         return obj
+
+
+def show_paint(obj):
+    """Blender's glTF exporter writes the active vertex paint separately.
+    Show the same product of linear paint and colour map in Blender. Use
+    only on a copy for viewing. An export needs the white base factor."""
+    for mat in obj.data.materials:
+        tree = mat.node_tree
+        base = tree.nodes.get('Principled BSDF').inputs['Base Color']
+        attr = tree.nodes.new('ShaderNodeVertexColor')
+        attr.layer_name = 'Paint'
+        attr.location = (-710,-100)
+        ink = attr.outputs['Color']
+        image = next((n for n in tree.nodes if n.type == 'TEX_IMAGE' and n.image), None)
+        if image:
+            image.location = (-760,300)
+            combine = tree.nodes.new('ShaderNodeMixRGB')
+            combine.blend_type = 'MULTIPLY'
+            combine.inputs['Fac'].default_value = 1
+            combine.location = (-398,185)
+            tree.links.new(image.outputs['Color'], combine.inputs[1])
+            tree.links.new(ink, combine.inputs[2])
+            ink = combine.outputs['Color']
+        tree.links.new(ink, base)

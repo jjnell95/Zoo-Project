@@ -10,6 +10,7 @@ import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
 import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
+import { setHaze } from './view-haze.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
 import { Backdrop } from './view-backdrop.ts';
@@ -30,7 +31,7 @@ import { weather } from '../sim/weather.ts';
 import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
-import { carve, wanted } from './view-lite.ts';
+import { carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
@@ -59,13 +60,15 @@ export class Stage {
     this.framed = '';
   }
   dense = 1; cutaway = false; private shadows = true; private stood = '';
+  /** A still is being taken: the wildlife camera shows what stands in its way whole or not at all. */
+  print = false;
   constructor(readonly sim: Sim, still: boolean) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
-    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene); this.standing = new Blobs(this.scene); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
+    this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
@@ -75,10 +78,10 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
-    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end();
+    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world, !bare, this.rig.close); if (bare) this.people.ground(b, 0.42); b.end();
     const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); this.houses.shadows(this.standing); this.standing.end();
   }
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
@@ -133,11 +136,12 @@ export class Stage {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan);
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species));
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species), this.print);
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
     rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
+    setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
@@ -151,7 +155,7 @@ export class Stage {
     billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
-    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
+    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
   }
   dispose(): void {
     this.backdrop?.dispose();
@@ -169,7 +173,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const info = chip.getExtension('WEBGL_debug_renderer_info');
   const software = !!info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
-  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
+  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
   let firstFrame = false;
@@ -182,7 +186,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     if (stage) { stage.dense = ratio; stage.rig.resize(width, height); }
   };
   /** Start again from what this device should manage, or put into effect a change of pace. */
-  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.at = pace.steps.length - 1; suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
+  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.least(); suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
   const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
   const screen = (x: number, up: number, y: number) => { const r = canvas.getBoundingClientRect(); v.set(x, up, y).project(stage!.rig.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; };
   const beam = (nx: number, ny: number): Beam => { const r = stage!.rig, hw = r.span / 2, hh = hw / r.aspect; v.copy(r.camera.position).addScaledVector(r.right, nx * hw).addScaledVector(r.up, ny * hh); ray.origin.copy(v); ray.direction.copy(r.toEye).negate(); return { ox: v.x, oy: v.y, oz: v.z, dx: ray.direction.x, dy: ray.direction.y, dz: ray.direction.z }; };
@@ -207,6 +211,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const draw = (dt: number, paused = false) => {
     const s = stage!, { scene, rig, ground } = s;
     const w = canvas.width, h = canvas.height;
+    // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
+    gl.info.render.frame++;
     snap(rig.camera, w, h);
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
@@ -225,11 +231,11 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
-    saved.draw(gl, rig.camera, w, h, stamp, dt);
+    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };
-  /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
+  /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. While frames are late it is asked of every frame, and of one in eight while the picture might be made dearer again. */
   const watch = (start: number) => {
-    if (probe || !pace.wondering) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
+    if (probe || !(pace.wondering || (!held && pace.curious && !(++glance & 7)))) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
     const look = () => { if (!probe) return; const r = chip.isContextLost() ? chip.WAIT_FAILED : chip.clientWaitSync(probe, 0, 0), took = (performance.now() - start) / 1000; if (r === chip.TIMEOUT_EXPIRED && took < 2) { setTimeout(look, 2); return; } chip.deleteSync(probe); probe = null; spent = Math.max(spent, took); }; if (probe) setTimeout(look, 0);
   };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
@@ -239,7 +245,9 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
-      next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
+      next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
+      // What the last park cost says little about this one. The picture may be a step dearer from the start: shaders are built here anyway.
+      const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
     },
@@ -254,9 +262,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         spent = 0;
         return;
       }
-      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
-      firstFrame = false;
-      stage.frame(step, alpha, ghost, chase); draw(step, paused); spent = (performance.now() - start) / 1000; watch(start);
+      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0), wanted())) suit(); spent = 0;
+      firstFrame = false; carved();
+      // Cutting plain copies is work for later frames and none of the drawing of this one.
+      stage.frame(step, alpha, ghost, chase); draw(step, paused); const cut = carved(); spent = Math.max(0, (performance.now() - start - cut) / 1000); watch(start + cut);
     },
     resize,
     pick(cx, cy) {
@@ -304,6 +313,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot(fullSize = false) {
       if (!stage) return '';
+      // A foreground tree or fence caught half way through its fade would be printed as a ghost. The next frame puts the fade back.
+      if (stage.rig.close) { stage.print = true; try { stage.frame(0, last, null, chase); } finally { stage.print = false; } }
       // Render one clean frame and leave a placement in progress exactly as it was.
       const guides = [...stage.marks.guides, stage.faces.bubbles], visible = guides.map(o => o.visible);
       const u = stage.ground.u, uniforms = [u.uGrid, u.uOverOn, stage.shade.u.uWear], values = uniforms.map(v => v.value);

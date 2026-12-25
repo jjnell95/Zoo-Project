@@ -7,6 +7,7 @@ import { spoken, withA } from './animal-names.ts';
 import { growth, setOut, settle } from './animal-mind.ts';
 import { maskFor, region, standable, tileAt } from './animal-nav.ts';
 import { sideOf } from './exposure.ts';
+import { helpSays } from './staff-jobs.ts';
 
 export type Means = 'force' | 'jump' | 'climb';
 export interface WayOut { edge: number; tile: number; out: number; how: Means; barrier: BarrierDef; dx: number; dy: number }
@@ -43,7 +44,7 @@ const WAY: Record<Means, (fence: string, side: string) => string> = {
 };
 /** Mark an animal as out, tell the world, and send it running. */
 export function setLoose(s: Sim, a: Animal, how: string): void {
-  const sp = SPECIES[a.species], st = s.state;
+  const st = s.state;
   a.exhibit = 0; a.escaped = true; a.plan = null;
   settle(s, a, 'idle', 4, 14);
   st.counters.escapes++;
@@ -51,7 +52,7 @@ export function setLoose(s: Sim, a: Animal, how: string): void {
   const told = st.animals.some(b => b !== a && b.escaped && b.species === a.species && st.tick - (b.said?.escape ?? -9999) < 300);
   if (!told) {
     (a.said ??= {}).escape = st.tick;
-    s.say('bad', `The ${spoken(a.species)[0]} has escaped! ${a.name} ${how}. ${st.staff.some(p => p.role === 'vet' || (p.role === 'keeper' && sp.danger < 1)) ? 'Your staff are on the way.' : sp.danger >= 1 ? 'Hire a veterinarian, quick!' : `Hire a zookeeper to bring ${a.sex === 'm' ? 'him' : 'her'} back.`}`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
+    s.say('bad', `The ${spoken(a.species)[0]} has escaped! ${a.name} ${how}. ${helpSays(s, 'capture', a.id)}`, { x: a.x, y: a.y }, { type: 'animal', id: a.id });
   }
   s.emit('escape', { animal: a.id });
 }

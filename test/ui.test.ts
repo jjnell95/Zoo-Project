@@ -1,4 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { brushTiles, edgeRun, edgesIn, outline, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles } from '../src/ui/geom.ts';
 import { ago, cash, change, dayDate, delta, inline, join, money, monthYear, plural, price, BIOME, LEDGER, LEDGER_ORDER, OVERLAY, ROLE } from '../src/ui/text.ts';
 import { allItems, fans, favorites, itemOf, itemOfTool, lockReason, matches, opinionOn, PANELS, suits, TABS } from '../src/ui/catalogue.ts';
@@ -9,13 +10,14 @@ import { BIOMES_DRAWN } from '../src/ui/biome.ts';
 import { pointsPerMonth, unlocks } from '../src/ui/books.ts';
 import { defaultName, seedFrom } from '../src/ui/title.ts';
 import { nextUp } from '../src/ui/order.ts';
-import { adviceFor, adviceIn, frontOpen, topComplaint } from '../src/ui/parts.ts';
+import { adviceFor, adviceIn, carers, frontOpen, topComplaint } from '../src/ui/parts.ts';
 import { goalsKey, stillToHold } from '../src/ui/hud.ts';
 import { clearSpot, fitInto, meets, spotAt, spotBox, spots, within, type Box } from '../src/ui/boxes.ts';
 import { exhibitNamed, isHeld, outcomeOf, pending, sender } from '../src/ui/offers.ts';
 import { api } from '../src/ui/simapi.ts';
 import { openStore } from '../src/saves.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
+import { viewing } from '../src/sim/exhibits.ts';
 import type { Letter, ScenarioDef } from '../src/core/types.ts';
 import { LETTERS, LETTER_KINDS } from '../src/content/letters.ts';
 import { BARRIER_IDS, BUILDING_IDS, PATH_IDS, PROP_IDS, RESEARCH, SCENARIOS, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
@@ -162,6 +164,28 @@ test('complaints, fences and what to do about them', () => {
   const ex = sim.state.exhibits[0]; assert.ok(ex); assert.match(api.holds(sim, ex.id, 'lion').reason, /lion/i); assert.equal(api.holds(sim, ex.id, 'zebra').ok, true);
   sim.apply({ type: 'buyAnimal', species: 'zebra', sex: 'f', x: x - 6.5, y: y - 6.5 }); const [z] = sim.state.animals, tips = adviceFor(sim, z); assert.ok(z && tips.length > 1, 'a bare exhibit draws advice'); assert.ok(adviceIn(sim, ex.id).length > 1); for (const t of tips) if (t.cat) assert.ok(TABS.some(x => x.id === t.cat), t.text); for (const t of tips) if (t.item) assert.ok(itemOf(t.item), t.item); assert.ok(tips.some(t => t.cat === 'plants' || t.cat === 'ground')); assert.deepEqual(adviceIn(sim, 9999), []);
 });
+test('a cure never hands back the thing that failed, and staff are hired or assigned as the case may be', () => {
+  const sim = createSim({ scenario: BARE, zooName: 'T', allResearch: true, money: 1e5 }), { x, y } = sim.state.entrance, yardAt = (dx: number, b: 'chain_link' | 'split_rail') => { sim.apply({ type: 'barrier', edges: perimeter(sim.state.world, { x: x + dx, y: y - 9, w: 5, h: 5 }), barrier: b }); return sim.state.exhibits.at(-1)!; };
+  const ex = yardAt(-9, 'chain_link'), other = yardAt(4, 'split_rail'), lion = sim.d.byId.animal(sim.apply({ type: 'buyAnimal', species: 'lion', sex: 'm', x: x - 6.5, y: y - 6.5 }).created![0])!, tip = (key: string) => adviceIn(sim, ex.id).find(q => q.key === key)!;
+  // The lion can jump the chain link fence. The button opens the fences that hold him, not the chain link.
+  assert.match(tip('fence').text, /^Watch out! A lion can jump over the chain link fence\.$/); assert.equal(tip('fence').cat, 'barriers'); assert.equal(tip('fence').item, undefined);
+  // An empty exhibit offers the animal that would suit it best, if the fence would keep one in.
+  const vacant = adviceIn(sim, other.id); assert.match(vacant[0].text, /^This exhibit is empty\./); for (const q of vacant) { if (q.cat) assert.ok(TABS.some(c => c.id === q.cat), q.text); if (q.item) assert.ok(itemOf(q.item), q.item); }
+  const home = vacant.find(q => /good home/.test(q.text)); if (home) { assert.match(home.item!, /^a:/); assert.equal(api.holds(sim, other.id, home.item!.slice(2) as keyof typeof SPECIES).ok, true); }
+  // Only those who feed are the exhibit's carers. A vet with her name on the door feeds nobody.
+  const hire = (role: 'vet' | 'keeper') => sim.d.byId.staff(sim.apply({ type: 'hire', role, x, y: y - 2 }).created![0])!; assert.deepEqual(carers(sim, ex), { named: [], roaming: [], hired: 0 });
+  lion.sick = 'a cough'; assert.deepEqual([tip('health').cat, tip('health').item, tip('health').assign], ['staff', 'h:vet', undefined]);
+  const vet = hire('vet'); sim.apply({ type: 'assign', staff: vet.id, exhibits: [ex.id] }); assert.deepEqual(carers(sim, ex), { named: [], roaming: [], hired: 0 }); assert.equal(tip('health').cat, undefined);
+  sim.apply({ type: 'assign', staff: vet.id, exhibits: [other.id] }); assert.deepEqual([tip('health').cat, tip('health').assign], [undefined, true]);
+  const k = hire('keeper'); assert.deepEqual(carers(sim, ex), { named: [], roaming: [k], hired: 1 }); sim.apply({ type: 'assign', staff: k.id, exhibits: [other.id] }); assert.deepEqual(carers(sim, ex), { named: [], roaming: [], hired: 1 }); assert.deepEqual(carers(sim, other).named, [k]);
+  lion.hunger = 10; ex.food = 0; assert.deepEqual([tip('food').cat, tip('food').assign], [undefined, true]); sim.apply({ type: 'fire', id: k.id }); assert.deepEqual([tip('food').cat, tip('food').item], ['staff', 'h:keeper']);
+});
+test('a path beside an exhibit counts for guests only when it reaches the front gate', () => {
+  const sim = createSim({ scenario: BARE, zooName: 'T', allResearch: true, money: 1e5 }), { x, y } = sim.state.entrance, w = sim.state.world; sim.apply({ type: 'barrier', edges: perimeter(w, { x: x + 9, y: y - 9, w: 5, h: 5 }), barrier: 'chain_link' });
+  const ex = sim.state.exhibits[0], lay = (...at: [number, number][]) => assert.ok(sim.apply({ type: 'path', tiles: at.map(([i, j]) => idx(w, i, j)), path: 'gravel' }).ok); assert.equal(viewing(sim, ex.id), 'none');
+  lay([x + 8, y - 8], [x + 8, y - 7]); assert.ok(api.viewSpots(sim, ex.id).length > 0, 'a stub beside the fence is somewhere to stand'); assert.equal(viewing(sim, ex.id), 'cut', 'and nobody can walk to it');
+  lay([x + 2, y - 7], [x + 3, y - 7], [x + 4, y - 7], [x + 5, y - 7], [x + 6, y - 7], [x + 7, y - 7]); assert.equal(viewing(sim, ex.id), 'ok'); assert.equal(viewing(sim, 9999), 'none');
+});
 test('a building knows whether anybody can reach its front', () => {
   const sim = createSim({ scenario: BARE, zooName: 'T' }), { x, y } = sim.state.entrance, put = (bx: number, by: number, rot: 0 | 1 | 2 | 3) => { const o = sim.apply({ type: 'building', def: 'restroom', x: bx, y: by, rot }); assert.ok(o.ok, o.reason); return sim.d.byId.building(o.created![0])!; };
   assert.equal(frontOpen(sim, put(x + 6, y - 6, 0)), false); assert.equal(frontOpen(sim, put(x + 2, y - 10, 1)), true);
@@ -212,3 +236,19 @@ test('a zoo written down as the page closes is there when it opens again', async
     const text = 'x'.repeat(5000) + '\u00e9'; assert.equal(await next.unpack(await next.pack(text)), text); await assert.rejects(next.unpack('nonsense'), /MM1/);
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
 });
+test('the design notes and the style sheets describe one interface', () => {
+  const read = (f: string) => readFileSync(f, 'utf8'), park = read('src/ui/park.css'), sheets = [read('src/ui/style.css'), read('src/ui/title.css'), park], all = sheets.join('\n'), notes = read('docs/DESIGN.md');
+  // Every token the notes give a value for has that value in park.css.
+  const named = [...notes.matchAll(/`(--[a-z-]+)` `(#[0-9a-f]{6})`/g)]; assert.ok(named.length >= 6, `${named.length} tokens named`);
+  for (const [, token, value] of named) assert.match(park, new RegExp(`${token}: ${value};`), `${token} is ${value}`);
+  for (const [, token] of notes.matchAll(/`(--[a-z-]+)`/g)) assert.match(all, new RegExp(`${token}:`), `${token} is a token`);
+  // Lilita One is embedded for the entrance sign and the postcard, and no rule asks for it.
+  assert.equal(all.match(/Lilita One/g)?.length, 1); assert.doesNotMatch(all, /var\(--sign\)/);
+  // Nothing is set light in a heading face: a rule that names the plaque face asks for a bold weight.
+  for (const [rule] of all.matchAll(/font: [^;]*var\(--plate-font\)/g)) assert.match(rule, /font: [67]\d\d /, rule);
+  // One focus ring: a single rule draws an outline on :focus-visible, and the tick borrows it for its box.
+  const rings = [...all.matchAll(/^[^{}\n]*:focus-visible[^{}\n]*\{[^}]*outline: [^n][^}]*\}/gm)].map(m => m[0]); assert.equal(rings.length, 2, rings.join('\n')); for (const r of rings) assert.match(r, /outline: 2px solid var\(--ring\)/);
+  // The park and its dialogs switch layout on the size of .mm in rem. Pixels are for the title pages and the root type size alone.
+  for (const s of [park, sheets[0]]) for (const [q] of s.matchAll(/@media[^{]*\{/g)) assert.ok(!/px/.test(q) || /html/.test(s.slice(s.indexOf(q), s.indexOf(q) + 200)), q);
+});
+

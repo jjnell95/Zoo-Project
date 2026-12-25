@@ -1,0 +1,5 @@
+# Optional. Blender as a Python module, for bake.mjs on a machine with no
+# Blender install. Needs Python 3.13. About 0.9 GB, so it is not in npm ci.
+#   python3 -m venv .tmp/bpy && .tmp/bpy/bin/pip install -r tools/blender/requirements.txt
+bpy==5.3.1
+numpy>=2.2,<3

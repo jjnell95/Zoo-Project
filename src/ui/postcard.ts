@@ -12,6 +12,20 @@ import { monthYear } from './text.ts';
 const colors = ['#24785C', '#BC5439', '#257387', '#AA742C'];
 const load = async (src: string) => { const image = new Image(); image.src = src; await image.decode(); return image; };
 type Picture = { image: HTMLImageElement; index: number };
+/** What turns a grab of the screen into a print: the soft dark corners the wildlife camera shows on screen
+ * (`.wildlife` in park.css, which a photo of the canvas alone would lose), and under a border a breath of the
+ * card's own warm paper, so that photo and card look like one thing. */
+export function finish(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, paper: boolean) {
+  c.save();
+  c.beginPath(); c.rect(x, y, w, h); c.clip();
+  if (paper) { c.globalCompositeOperation = 'multiply'; c.fillStyle = '#FFF4DC'; c.globalAlpha = .42; c.fillRect(x, y, w, h); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; }
+  // An ellipse through the corners, as the browser draws the gradient on screen.
+  c.translate(x + w / 2, y + h / 2); c.scale(w / 2, h / 2);
+  const shade = c.createRadialGradient(0, 0, 0, 0, 0, Math.SQRT2);
+  shade.addColorStop(.55, 'rgba(14,24,14,0)'); shade.addColorStop(1, 'rgba(14,24,14,' + (paper ? .2 : .17) + ')');
+  c.fillStyle = shade; c.fillRect(-1, -1, 2, 2);
+  c.restore();
+}
 
 export function postcard(app: App, close: () => void, animal?: number): Child {
   const sim = app.sim(), s = sim.state, ref = app.selected();
@@ -25,7 +39,8 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
   const note = h('p', { class: 'note', role: 'status' }, 'Taking your photo…');
   const save = btn('Save picture', () => {
     const name = (cap.value.trim() || s.zooName).replace(/[^\p{L}\p{N} .-]/gu, '').trim().slice(0, 48);
-    const link = h('a', { href: blank.checked ? source : canvas.toDataURL('image/jpeg', 0.95), download: (name || 'My zoo') + '.jpg' });
+    // A wildlife photo keeps its soft corners without the border. A plain view of the zoo is saved as it was taken.
+    const link = h('a', { href: blank.checked && !subject ? source : canvas.toDataURL('image/jpeg', blank.checked ? 0.96 : 0.95), download: (name || 'My zoo') + '.jpg' });
     link.click();
   }, { kind: 'main', icon: 'save' });
   save.disabled = true;
@@ -57,6 +72,7 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
       const c = ctx!;
       c.fillStyle = '#FFF5D8'; c.fillRect(0, 0, canvas.width, canvas.height);
       c.drawImage(photo, margin, margin);
+      if (margin || subject) finish(c, margin, margin, w, h, !!margin);
       if (!margin) return;
       c.translate(margin, margin);
       c.strokeStyle = '#6F4A29'; c.lineWidth = w * 0.003; c.strokeRect(0, 0, w, h);

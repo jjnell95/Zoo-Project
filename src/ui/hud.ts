@@ -35,10 +35,10 @@ export class Hud {
       app.sfx('click');
       this.popover(e.currentTarget as HTMLElement, 'Park forecast', x => forecast(app, x));
     } }, b.text(h('b'), () => { const c = S(), n = api.calendar(app.sim()).monthsElapsed; return monthYear(c.startMonth, c.startYear, n); })), day = h('i', { class: 'day', 'aria-hidden': 'true' }); date.append(day); b.css(day, 'width', () => `${Math.round(((S().tick % (TICKS_PER_DAY * DAYS_PER_MONTH)) / (TICKS_PER_DAY * DAYS_PER_MONTH)) * 100)}%`); b.attr(date, 'title', () => `${SEASON[api.season(app.sim())]}, day ${1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH} · ${SKY[weather(S())]}. Click for forecast`);
-    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, icon('coin', 'cell-i'), b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`);
+    const cash = h('button', { class: 'cell cell-cash', onclick: tap(() => this.bookTab('money')) }, icon('coin', 'cell-i'), b.text(h('b'), () => S().freeBuild ? 'No limit' : money(S().money))); b.cls(cash, 'red', () => !S().freeBuild && S().money < 0); b.attr(cash, 'title', () => `${delta(net(app.sim()))} this month. Click for income and expenses`); b.attr(cash, 'aria-pressed', () => String(app.bookPage() === 'money'));
     const open = (id: ListId) => tap(() => app.list(app.listOpen() === id ? null : id)), cell = (id: ListId, ic: IconId, name: string, title: string, count: () => number, mood?: () => number) => {
       const x = h('button', { class: `cell cell-${id}`, title, onclick: open(id) }, icon(ic, 'cell-i'), h('span', { class: 'cell-n' }, name), b.text(h('b'), () => num(count())), mood && b.show(gauge(b, mood), () => count() > 0)); b.attr(x, 'aria-pressed', () => String(app.listOpen() === id)); if (mood) b.attr(x, 'title', () => `${title}. Happiness ${num(mood())} out of 100`); return x; };
-    const rate = h('button', { class: 'cell cell-rate', onclick: tap(() => this.bookTab('overview')) }, icon('star', 'gold'), h('span', { class: 'cell-n' }, 'Zoo rating'), b.text(h('b'), () => num(S().rating))); b.attr(rate, 'title', () => `${ratingWord(S().rating)}. Click for the zoo status`);
+    const rate = h('button', { class: 'cell cell-rate', onclick: tap(() => this.bookTab('overview')) }, icon('star', 'gold'), h('span', { class: 'cell-n' }, 'Zoo rating'), b.text(h('b'), () => num(S().rating))); b.attr(rate, 'title', () => `${ratingWord(S().rating)}. Click for the zoo status`); b.attr(rate, 'aria-pressed', () => String(app.bookPage() === 'overview'));
     rate.append(stars(b, () => S().rating / 20));
     date.prepend(b.swap(h('i', { class: 'cell-i sky' }), () => weather(S()), () => icon(weather(S()), 'sky-' + weather(S()))));
     date.append(b.text(h('small', { class: 'day-name' }), () => SEASON[api.season(app.sim())] + ' · Day ' + (1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH)));
@@ -51,8 +51,8 @@ export class Hud {
     this.keep = new Keepoff(app); this.thoughts = new Bubbles(app, this.keep); this.float = new Floaters(app, this.keep, () => this.thoughts.boxes());
     app.root.append(this.float.el, this.thoughts.el, this.legend, this.news, this.bar, this.corner);
   }
-  /** The zoo status on this tab, or shut again if it is showing. */
-  private bookTab(tab: string) { if (this.app.bookOpen() === 'zoo') this.app.book(null); else this.app.book('zoo', tab); }
+  /** The zoo status on this tab. Only the tab that is already showing shuts the page: from any other tab or page, the click goes where it says. */
+  private bookTab(tab: string) { if (this.app.bookPage() === tab) this.app.book(null); else this.app.book('zoo', tab); this.b.update(); }
   showOverlay(o: OverlayId) {
     const l = OVERLAY[o]; this.legend.hidden = o === 'none'; if (o === 'none') return; this.legendText.replaceChildren(h('b', null, l.name), h('span', null, l.blurb));
     this.ramp.replaceChildren(l.ends![0], h('i', { style: `background:linear-gradient(90deg,${l.ramp!.join()})` }), l.ends![1]);
@@ -63,7 +63,10 @@ export class Hud {
   popover(from: HTMLElement, title: string, make: (b: Binds) => HTMLElement) {
     if (this.pop?.from === from) return this.closePop();
     this.closePop(); const back = cameFrom(), b = new Binds(), el = h('div', { class: 'pop wood', role: 'dialog', 'aria-label': title, tabindex: '-1' }, h('h2', { class: 'sign' }, title), make(b)); this.app.root.append(el);
-    const r = from.getBoundingClientRect(), up = r.top > innerHeight / 2, w = el.offsetWidth; el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; if (up) el.style.bottom = `${innerHeight - r.top + 6}px`; else el.style.top = `${r.bottom + 6}px`;
+    const r = from.getBoundingClientRect(), up = r.top > innerHeight / 2, w = el.offsetWidth, map = from.closest('.corner')?.getBoundingClientRect();
+    // From a key on the map it stands beside the map, where there is room: above it, it would lie on the desk.
+    if (map && map.right + 6 + w + 8 <= innerWidth) { el.style.left = `${map.right + 6}px`; el.style.bottom = `${innerHeight - map.bottom}px`; }
+    else { el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; if (up) el.style.bottom = `${innerHeight - r.top + 6}px`; else el.style.top = `${r.bottom + 6}px`; el.style.maxHeight = `${(up ? r.top : innerHeight - r.bottom) - 14}px`; }   // no taller than the room it has: its list scrolls, and its title stays on the screen
     this.pop = { el, from, back, b }; from.setAttribute('aria-expanded', 'true'); el.focus({ preventScroll: true }); setTimeout(() => addEventListener('pointerdown', this.away, true));
   }
   private away = (e: Event) => { if (this.pop && !this.pop.el.contains(e.target as Node) && !this.pop.from.contains(e.target as Node)) this.closePop(); };

@@ -297,6 +297,4 @@ def build(spec, _scratch):
     kitchen(m)
     patio(m,r,spec['seats'])
     obj = m.object()
-    obj['zooId'] = 'rainforest_cafe'
-    obj['zooKind'] = 'building'
     obj['seats'] = len(spec['seats'])

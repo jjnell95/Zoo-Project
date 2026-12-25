@@ -70,10 +70,11 @@ if (uWear > 0.0 && house < 0.5) {
 totalEmissiveRadiance += diffuseColor.rgb * clamp(vGlow, 0.0, 1.0) * 0.6 * vInst.r;
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
-const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; varying float vObscures; uniform vec4 uPerch;';
+const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; varying vec3 vFace; varying float vObscures; uniform vec4 uPerch;';
 const UP = /* glsl */`
   // Keep the grain in the wood as the wind moves a branch.
   vLocal = position;
+  vFace = normal;
   vObscures = 0.;
 
 #ifdef USE_INSTANCING
@@ -164,7 +165,7 @@ if (isLeaf) {
   int layer = int(vGlow + .5);
   bool bark = layer == 12 || layer == 15;
   vec3 at = vLocal * (bark ? vec3(2.75,1.05,2.75) : vec3(1.2)) + vInst.rgb * 2.6;
-  vec3 n = abs(vUp);
+  vec3 n = abs(vFace);
   n *= n; n *= n; n /= max(dot(n,vec3(1.)), 1e-5);
   vec3 grain = n.x * texture(uSurface,vec3(at.zy,vGlow)).rgb
              + n.y * texture(uSurface,vec3(at.xz,vGlow)).rgb
@@ -372,7 +373,7 @@ export class Plants {
     this.photographing = !!sight;
     for (const s of full ? this.list : this.tall) {
       let goal = cutaway ? 0.22 : 1;
-      for (const t of targets) { const dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
+      for (let i = 0; i < targets.length; i++) { const t = targets[i], dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
       if (sight?.inTree && BOUGHS[s.p.def] && Math.hypot(s.x-sight.x,s.z-sight.z)<.82) goal = 1;
       else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;

@@ -38,14 +38,16 @@ export class Books {
   el: HTMLElement; private tab: BookTab | null = null; private b = new Binds(); private body = h('div', { class: 'paper book-body' }); private strip = h('div', { class: 'tabs', role: 'tablist' }); private title = h('h2', { class: 'sign' }); private back: HTMLElement | null = null;
   private fossilQuery = '';
   private zooTab: ZooTab = 'overview'; private graph = 'money'; private field: Track | 'digs' = 'husbandry'; private node = ''; private sp: SpeciesId = 'lion'; private months = '';
-  constructor(private app: App, private onOpen: (t: BookTab | null) => void) {
+  constructor(private app: App, private onOpen: (t: BookTab | null) => void, private onTurn: () => void = () => {}) {   // `onTurn`: another page is showing, or none. The keys that open them show it at once
     this.el = h('section', { class: 'book wood', hidden: true, role: 'dialog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, iconBtn('close', 'Close', () => { app.sfx('close'); this.open(null); }, 'head-b')), this.strip, this.body);
   }
   current() { return this.tab; }
+  /** The tab of the zoo status that is showing. */
+  page() { return this.tab === 'zoo' ? this.zooTab : null; }
   open(tab: BookTab | null, arg?: string) {
     const was = this.tab, held = this.el.contains(document.activeElement); if (tab && !was) this.back = cameFrom();
     this.fossilQuery = arg?.startsWith('digs:') ? SPECIES[arg.slice(5) as SpeciesId]?.name ?? '' : '';
-    this.tab = tab; this.el.hidden = !tab; this.app.root.classList.toggle('has-book', !!tab); this.b = new Binds(); this.onOpen(tab); if (!tab) { fill(this.body); if (was && held) this.back?.focus({ preventScroll: true }); return; }
+    this.tab = tab; this.el.hidden = !tab; this.app.root.classList.toggle('has-book', !!tab); this.b = new Binds(); this.onOpen(tab); if (!tab) { fill(this.body); if (was) this.onTurn(); if (was && held) this.back?.focus({ preventScroll: true }); return; }
     if (tab === 'zoo' && arg && ZOO.some(z => z.id === arg)) this.zooTab = arg as ZooTab; if (tab === 'species' && arg) this.sp = arg as SpeciesId; if (tab === 'research' && arg) { const n = RESEARCH.find(r => r.id === arg); this.node = n ? arg : ''; this.field = n?.track ?? 'digs'; }
     this.title.textContent = TITLES[tab]; this.el.setAttribute('aria-label', TITLES[tab]); this.el.dataset.page = tab; this.draw(); if (was !== tab) this.el.focus({ preventScroll: true });
   }
@@ -55,7 +57,7 @@ export class Books {
     if (this.tab === 'zoo') { this.strips(ZOO, () => this.zooTab, v => { this.zooTab = v; }); fill(this.body, this.zooTab === 'overview' ? this.overview(b) : this.zooTab === 'money' ? this.money(b) : this.zooTab === 'graphs' ? this.graphs() : this.zooTab === 'awards' ? this.awards() : this.zooTab === 'ads' ? this.ads(b) : this.loan(b)); }
     else if (this.tab === 'research') { const S = this.app.sim().state.research; this.strips([...(Object.keys(TRACK) as Track[]).map(t => ({ id: t as Track | 'digs', name: [TRACK[t], h('em', null, `${RESEARCH.filter(r => r.track === t && S.done.includes(r.id)).length}/${RESEARCH.filter(r => r.track === t).length}`)] as Child })), { id: 'digs' as const, name: 'Fossil digs' as Child }], () => this.field, v => { this.field = v; this.node = this.fossilQuery = ''; }); fill(this.body, this.research(b)); }
     else { this.strip.hidden = true; fill(this.body, this.facts(SPECIES[this.sp])); }
-    this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' });
+    this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' }); this.onTurn();
   }
   update() { if (!this.tab) return; if (this.tab === 'zoo' && (this.zooTab === 'money' || this.zooTab === 'graphs') && this.months !== String(this.app.sim().state.history.length)) { const at = this.body.scrollTop; this.draw(); this.body.scrollTop = at; } this.b.update(); }
 
@@ -164,9 +166,9 @@ export class Books {
       h('div', { class: 'fx-name' }, h('div', null, h('h2', null, s.name), h('p', { class: 'latin' }, s.latin)), h('span', { class: `status s-${s.status}` }, STATUS[s.status])),
       h('p', { class: 'fx-fact' }, h('b', null, 'Did you know? '), s.fact),
       h('div', { class: 'cols' }, h('div', null, section('In the wild', line('Home', BIOME[s.biome]), line('Lives in', s.range), line('Eats', DIET[s.diet]), line('Family', groupWords(s))), section('Guests', h('div', { class: 'meters' }, meter(b, 'Popularity', () => s.popularity, { word: () => s.popularity >= 80 ? 'Superstar' : s.popularity >= 55 ? 'Big favorite' : s.popularity >= 30 ? 'Well liked' : 'Not so famous' })))),
-        h('div', null, section('In your zoo', h('div', { class: 'chips' }, fav.map(f => h('button', { class: 'chip', title: f.name, 'aria-label': f.name, onclick: () => { this.open(null); app.dock(f.cat, f.key); } }, 'icon' in f.pic ? icon(f.pic.icon) : app.portrait(f.pic.kind, f.pic.id)))),
+        h('div', null, section('In your zoo', h('div', { class: 'chips' }, fav.map(f => h('button', { class: 'chip', title: f.name, 'aria-label': f.name, onclick: () => app.dock(f.cat, f.key) }, 'icon' in f.pic ? icon(f.pic.icon) : app.portrait(f.pic.kind, f.pic.id)))),
           line('Space', `${plural(s.space, 'tile')}${s.spaceEach ? `, ${s.spaceEach} more each` : ''}`), line('Plants', amount(s.foliage, ['Hardly any', 'A few', 'Plenty', 'Lots'])), s.water === 'aquatic' ? line('Water', `${s.salinity === 'fresh' ? 'Freshwater' : 'Saltwater'} tank`) : s.water === 'swim' ? line('Water', 'A pool to swim in') : s.water === 'drink' ? line('Water', 'A little to drink') : null, line('Shelter', s.shelter.length ? cap(join(s.shelter.map(shelterWord), 'or')) : 'Does not need one'), s.mixes.length ? line('Good neighbors', cap(join(s.mixes.slice(0, 4).map(m => spoken(m)[1])))) : null, line('Food', `${money(s.foodCost)} a month each`)))),
       h('div', { class: 'callout' }, icon('info'), h('p', null, h('b', null, 'Zookeeper tip. '), s.designNote)),
-      b.swap(h('div', { class: 'fx-go' }), () => `${can().ok}|${can().reason}|${sim.state.animals.filter(a => a.species === s.id).length}`, () => { const c = can(), n = sim.state.animals.filter(a => a.species === s.id).length; return [h('span', null, n ? `You have ${n}.` : 'You have none yet.'), c.ok ? btn(`Adopt for ${money(s.cost)}`, () => { this.open(null); app.dock(catOf(s), 'a:' + s.id); }, { kind: 'main', icon: 'paw' }) : [h('span', { class: 'locked-t' }, icon('lock'), c.reason ?? 'Not available yet.'), s.research && !sim.unlocked(s) ? btn('Research', () => this.open('research', s.research), { icon: 'flask' }) : dig ? btn('Fossil digs', () => this.open('research', 'digs:' + s.id), { icon: 'bone' }) : null]]; }));
+      b.swap(h('div', { class: 'fx-go' }), () => `${can().ok}|${can().reason}|${sim.state.animals.filter(a => a.species === s.id).length}`, () => { const c = can(), n = sim.state.animals.filter(a => a.species === s.id).length; return [h('span', null, n ? `You have ${n}.` : 'You have none yet.'), c.ok ? btn(`Adopt for ${money(s.cost)}`, () => app.dock(catOf(s), 'a:' + s.id), { kind: 'main', icon: 'paw' }) : [h('span', { class: 'locked-t' }, icon('lock'), c.reason ?? 'Not available yet.'), s.research && !sim.unlocked(s) ? btn('Research', () => this.open('research', s.research), { icon: 'flask' }) : dig ? btn('Fossil digs', () => this.open('research', 'digs:' + s.id), { icon: 'bone' }) : null]]; }));
   }
 }

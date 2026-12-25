@@ -3,6 +3,38 @@ import type { AnimalModel } from './asset-registry.ts';
 import type { Cue } from './animals-motion.ts';
 import { patch, type Shade } from './view-shade.ts';
 import { coatMap, COAT_COLOR, COAT_LIGHT, COAT_NORMAL, COAT_PARS } from './view-coat.ts';
+import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from './patterns.ts';
+import { INDIVIDUAL, PRINT_PARS, plates } from './view-pattern.ts';
+
+/** One painting for both distances. An authored animal with UVs and no
+ * image of its own wears its species' cell of the coat plate, laid out by the
+ * same side elevation as the herd's. A UV left of zero is vertex paint only. */
+const rows = Math.ceil(Object.keys(PATTERNS).length / PATTERN_COLS);
+const cellOf = (uv: string) => `(uPlateCell + clamp(${uv}, ${2/PATTERN_SIDE}, ${1-2/PATTERN_SIDE})) / vec2(${PATTERN_COLS}.,${rows}.)`;
+const PLATE_VERTEX = 'uniform vec2 uPlateCell; varying vec2 vPattern;';
+const PLATE_PARS = PRINT_PARS + 'uniform vec3 uBare;';
+// The vertex paint shades the form. The plate, or the bare coat where its
+// markings fade out, supplies the colour.
+const PLATE_COLOR = /* glsl */`
+if (vPattern.x > .0001) {
+  vec4 marks = uPrinted > .5 ? texture2D(uPlate,vPattern) : vec4(0.);
+  diffuseColor.rgb *= mix(uBare,marks.rgb,marks.a);
+}`;
+const plateUniforms = (plate: NonNullable<AnimalModel['plate']>) => ({ ...plates, uBare:{value:plate.bare},
+  uPlateCell:{value:new THREE.Vector2(plate.cell % PATTERN_COLS, Math.floor(plate.cell / PATTERN_COLS))} });
+/** The unlit studio version, for portraits and the placement preview. The
+ * herd's portraits also show the painting without an individual's shift. */
+export function stillPaint(material: THREE.MeshLambertMaterial, plate: NonNullable<AnimalModel['plate']>) {
+  material.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms,plateUniforms(plate));
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PLATE_VERTEX)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvPattern = uv.x < 0. ? vec2(0.) : ${cellOf('uv')};`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PLATE_PARS)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + PLATE_COLOR);
+  };
+  material.customProgramCacheKey = () => 'art-still';
+  return material;
+}
 
 const shift = new THREE.Matrix4(), delta = new THREE.Matrix4();
 const transform = new THREE.Matrix4();
@@ -24,21 +56,20 @@ export class ArtSkin {
     if (shade) {
       // Bind-space fibres, the same live cloud field, rim and contact light
       // as the instanced herd. Leave Three's skinning and UVs untouched.
+      const plate = template.plate;
       patch(mesh.material, shade, {
-        key:'art-skin', uniforms:{uCoats:coatMap, uCoatSeed:{value:seed}},
-        vertexPars:'varying vec3 vHair, vCoatNormal; varying float vCoatSeed, vSurface; uniform float uCoatSeed;',
-        vertexBegin:`
-          vHair = position; vCoatNormal = normal; vCoatSeed = uCoatSeed; vSurface = 0.;
-          #ifdef USE_MAP
-          // The upper right corner holds plain white for eyes and ears.
-          // Shift the coat plate only, keeping one pattern per animal.
-          if (vMapUv.x < .828) vMapUv += vec2(.045,.016) * sin(uCoatSeed*vec2(8.1,13.7));
-          #endif`,
-        fragmentPars:COAT_PARS,
-        color:'float coat = 1.;' + COAT_COLOR,
+        key:plate ? 'art-skin-plate' : 'art-skin',
+        uniforms:{uCoats:coatMap, uCoatSeed:{value:seed}, ...plate && plateUniforms(plate)},
+        vertexPars:'varying vec3 vHair, vCoatNormal; varying float vCoatSeed, vSurface; uniform float uCoatSeed;' +
+          (plate ? PLATE_VERTEX + INDIVIDUAL : ''),
+        // The same resident keeps the same shifted markings at any distance.
+        vertexBegin:'vHair = position; vCoatNormal = normal; vCoatSeed = uCoatSeed; vSurface = 0.;' +
+          (plate ? `vPattern = uv.x < 0. ? vec2(0.) : individual(${cellOf('uv')}, uCoatSeed);` : ''),
+        fragmentPars:COAT_PARS + (plate ? PLATE_PARS : ''),
+        color:(plate ? PLATE_COLOR : '') + 'float coat = 1.;' + COAT_COLOR,
         normal:COAT_NORMAL, light:COAT_LIGHT,
       });
-    }
+    } else if (template.plate) stillPaint(mesh.material,template.plate);
     mesh.name = 'Portrait skin';
     mesh.bind(skeleton,new THREE.Matrix4());
     // The herd's broad check includes animals just outside the view, since

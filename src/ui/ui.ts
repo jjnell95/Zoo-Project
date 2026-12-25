@@ -20,7 +20,7 @@ import { Dialogs } from './dialogs.ts';
 import { NewExhibit } from './newex.ts';
 import { Title } from './title.ts';
 import { Coach } from './coach.ts';
-import { centreOf, iconBtn, refPoint } from './parts.ts';
+import { centreOf, iconBtn, planOf, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
 import { boxOf, fitInto, type Box } from './boxes.ts';
 import { BUILDINGS } from '../content/index.ts';
@@ -77,6 +77,7 @@ class Portraits {
 export function createUi(root: HTMLElement, game: Game): Ui {
   const prefs = loadPrefs(), portraits = new Portraits(game), keys = new Set<string>(), world = h('div', { class: 'world' });
   let playing = false, wanted = false, overlay: OverlayId = 'none', following: Ref | null = null, grid = false, faded = false, clock = 0, detach: (() => void) | null = null, bound: Sim | null = null;
+  let resume: Category | null = null;                        // the tab of the catalog a page was opened from. Its Close button and Escape lead back there; going anywhere else forgets it
   root.classList.add('mm'); root.append(world);
 
   let space = false;                                         // Space is down
@@ -90,13 +91,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),
     select(ref, tab) { if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
-    show(ref, span) { const p = refPoint(app.sim(), ref); if (isPhone()) { books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y, span); },
-    go(x, y) { if (isPhone()) { books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
+    show(ref, span) { const p = refPoint(app.sim(), ref); if (isPhone()) { resume = null; books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y, span); },
+    go(x, y) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref); root.classList.toggle('following', !!ref); }, following: () => following,
-    book: (t, a) => { hud.closePop(); if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(),
-    dock: (c, item, liked) => { if (c) { books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
-    list: (id, f) => { hud.closePop(); if (id) { books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
+    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; if (!t || !books.current() || from) resume = t && from !== 'clear' ? from : null; if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
+    dock: (c, item, liked) => { if (c) { resume = null; books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
+    list: (id, f) => { hud.closePop(); if (id) { resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
@@ -105,7 +106,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. */
   function client(): Client | null {
     const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))]; return l.length ? { species: l, exhibit: id } : null; }, r = inspect.current();
-    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id); if (c) return c; }
+    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id), plan = c ? undefined : planOf(sim, r.id); if (c) return c; if (plan) return { species: [plan], exhibit: r.id }; }   // nobody lives there yet: the animal it is being made ready for
     return app.tools.over ? of(app.tools.over) : null;
   }
   /** What is left of the picture between the panels. */
@@ -171,8 +172,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     dialogs.show('Park guide', close => parkGuide(app, close), { cls: 'park-guide' });
   }
   const hud = new Hud(app, openGuide);
-  /** A small square button that opens something, and shows when it is open. */
-  const small = (id: Parameters<typeof icon>[0], label: string, open: () => boolean, f: () => void, coachId?: string) => { const x = iconBtn(id, label, () => { app.sfx(open() ? 'close' : 'open'); f(); }, 'sm'); hud.b.attr(x, 'aria-pressed', () => String(open())); if (coachId) x.dataset.coach = coachId; x.append(h('span', { class: 'sm-t' }, label.replace(/ \(.*| status$|^Your |^How to play$/g, m => m.startsWith('How') ? 'Help' : '').replace(/^./, c => c.toUpperCase()))); return x; };
+  /** A small square button that opens something, and shows when it is open. Its name is on a plaque of its own (park.css), so the slow one of the browser is not wanted. */
+  const small = (id: Parameters<typeof icon>[0], label: string, open: () => boolean, f: () => void, coachId?: string) => { const x = iconBtn(id, label, () => { app.sfx(open() ? 'close' : 'open'); f(); }, 'sm'); x.removeAttribute('title'); hud.b.attr(x, 'aria-pressed', () => String(open())); if (coachId) x.dataset.coach = coachId; x.append(h('span', { class: 'sm-t' }, label.replace(/ \(.*| status$|^Your |^How to play$/g, m => m.startsWith('How') ? 'Help' : '').replace(/^./, c => c.toUpperCase()))); return x; };
   const lab = small('flask', 'Research', () => books.current() === 'research', () => app.book(books.current() === 'research' ? null : 'research')), mail = small('chat', 'Messages', () => lists.current() === 'messages', () => app.list(lists.current() === 'messages' ? null : 'messages')), goals = small('flag', 'Goals', () => lists.current() === 'goals', () => app.list(lists.current() === 'goals' ? null : 'goals'), 'goals');
   const badge = (on: HTMLElement, text: () => string) => { const e = hud.b.text(h('em', { class: 'badge' }), text); hud.b.show(e, () => !!text()); on.append(e); return e; };
   badge(mail, () => { const n = pending(app.sim()).filter(l => l.state === 'open').length; return n ? '!' : hud.unread ? (hud.unread > 9 ? '9+' : String(hud.unread)) : ''; }); hud.b.cls(badge(goals, () => { const s = app.sim(), all = s.scenario.goals.length; return s.state.sandbox || !all ? '' : `${s.state.goalsDone.filter(Boolean).length}/${all}`; }), 'met', () => app.sim().state.goalsDone.every(Boolean));
@@ -181,12 +182,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   function toggleCutaway() { game.view.cutaway(faded = !faded); hud.b.update(); }
   const aids = [
     small('grid', 'Show building grid (G)', () => grid, toggleGrid),
-    small('cutaway', 'See through tall trees and buildings (V)', () => faded, toggleCutaway),
+    small('cutaway', 'See through tall things (V)', () => faded, toggleCutaway),
     small('camera', 'Postcard (P)', () => false, () => app.postcard()),
     small('save', 'Save game (Ctrl S)', () => false, () => app.saveDialog('save')),
   ].map(x => only('desk-aid', x));
-  const dock = new Dock(app, [lab, mail, goals, small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo')), only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), ...aids, small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
-  const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, () => {}), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
+  // Three groups after Undo and Clear: the picture (grid, cutaway), the zoo (status, goals, research, messages) and the game (postcard, save, help, options). `lead` opens a group where the desk is two keys wide.
+  const dock = new Dock(app, [aids[0], aids[1], only('lead', small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo'))), only('lead', goals), lab, mail, only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), only('lead', aids[2]), only('lead', aids[3]), small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
+  const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, t => { const c = resume; if (!t && c) { root.classList.remove('fold'); app.dock(c); } }, () => hud.b.update()), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
   world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, books.el, newex.el, coach.el, dock.card, title.el);
 
   const wildlife = new Wildlife(app, () => {
@@ -213,7 +215,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   function enter(play: boolean, next?: ScenarioDef) {
     wildlife.leave(true);
     if (faded) game.view.cutaway(faded = false);
-    playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); lists.open(null); newex.close(); hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following', 'more-open', 'fold'); game.view.follow(null); inspect.open(null); if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
+    playing = play; root.classList.toggle('playing', play); app.tools.reset(); dock.reset(); lists.open(null); newex.close(); hud.closePop(); app.setOverlay('none'); following = null; root.classList.remove('following', 'more-open', 'fold'); game.view.follow(null); inspect.open(null); resume = null; if (books.current()) books.open(null); if (game.sim) game.view.select(null); keys.clear();
     if (play) title.hide(); else { coach.stop(); hud.clear(); title.show(next); }
   }
   /** A sim arrives from the title page (wanted), or replaces the one being played. Anything else is scenery behind the title. */

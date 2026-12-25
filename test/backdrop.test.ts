@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { Backdrop } from '../src/render/view-backdrop.ts';
+import { Backdrop, SOON, LATE } from '../src/render/view-backdrop.ts';
 
 function sample() {
   const scene = new THREE.Scene(),
@@ -12,11 +12,12 @@ function sample() {
     walls = new THREE.MeshLambertMaterial();
   const glow = new THREE.DirectionalLight();
   const tree = new THREE.Mesh(undefined, pine),
-    herd = new THREE.Mesh();
+    herd = new THREE.Mesh(),
+    grove = new THREE.InstancedMesh(new THREE.BufferGeometry(), pine, 4);
   const house = new THREE.BatchedMesh(1, 12, 0, walls),
     rides = new THREE.BatchedMesh(1, 12, 0, walls);
   house.userData.stationary = true;
-  scene.add(glow, tree, herd, house, rides);
+  scene.add(glow, tree, herd, house, rides, grove);
   let target: THREE.WebGLRenderTarget | null = null,
     captures = 0,
     frames = 0,
@@ -52,8 +53,9 @@ function sample() {
     assert.ok(scene.children.every((o) => o.layers.mask === 1));
     assert.ok(!scene.children.at(-1)?.visible);
   };
+  let drift = 1;
   const draw = (stamp = 'spring', w = 864) => {
-    buffer.draw(gl, c, w, 540, stamp, 0.1);
+    buffer.draw(gl, c, w, 540, stamp, 0.1, drift);
     check();
     return [captures, frames];
   };
@@ -63,8 +65,16 @@ function sample() {
     c,
     scene,
     buffer,
+    glow,
+    grove,
+    house,
+    rides,
+    herd,
     fail: (on: boolean) => {
       broken = on;
+    },
+    cloud: (deep: number) => {
+      drift = deep;
     },
   };
 }
@@ -83,14 +93,63 @@ test('one view shares stationary surfaces, keeping live depth, herd, lights and 
   assert.deepEqual(draw(), [3, 4]);
   assert.deepEqual(draw('summer'), [4, 5]);
   assert.deepEqual(draw('summer', 900), [5, 6]);
-  for (let i = 0; i < 15; i++) draw('summer', 900);
-  assert.deepEqual(draw('summer', 900), [6, 22]);
+  for (let i = 0; i < 29; i++) draw('summer', 900);
+  assert.deepEqual(draw('summer', 900), [6, 36]);
   buffer.invalidate();
-  assert.deepEqual(draw('summer', 900), [7, 23]);
+  assert.deepEqual(draw('summer', 900), [7, 37]);
   buffer.drop();
-  assert.deepEqual(draw('summer', 900), [8, 24]);
+  assert.deepEqual(draw('summer', 900), [8, 38]);
+  assert.equal(buffer.redraws, 8);
   buffer.dispose();
-  assert.equal(scene.children.length, 5);
+  assert.equal(scene.children.length, 6);
+});
+
+test('kept scenery is drawn again sooner once something standing in it has changed, and only then', () => {
+  const { draw, buffer, glow, grove, house, rides, herd, cloud } = sample();
+  /** Frames of a tenth of a second until the scenery is next drawn afresh. */
+  let [drawn] = draw();
+  const wait = () => {
+    for (let n = 1; n < 99; n++) if (draw()[0] > drawn) return drawn++, n;
+    return 99;
+  };
+  const frames = (seconds: number) => {
+    let n = 0;
+    for (let age = 0; !(age > seconds); age += 0.1) n++;
+    return n;
+  };
+  const late = frames(LATE), soon = frames(SOON);
+  assert.ok(soon < late);
+  // Clouds alone: the long wait, every time.
+  assert.equal(wait(), late);
+  assert.equal(wait(), late);
+  // A tree turns with the season, a fence weathers, paper is dropped: copies are packed anew.
+  grove.instanceMatrix.needsUpdate = true;
+  assert.equal(wait(), soon);
+  assert.equal(wait(), late);
+  grove.count = 3;
+  assert.equal(wait(), soon);
+  grove.geometry = new THREE.BufferGeometry();
+  assert.equal(wait(), soon);
+  // A stall shuts: its batch counts the change. The weather dims the lamp.
+  house.userData.edits = 1;
+  assert.equal(wait(), soon);
+  glow.intensity *= 0.9;
+  assert.equal(wait(), soon);
+  glow.color.set('#daeaff');
+  assert.equal(wait(), soon);
+  // What is drawn live each frame never calls for a new picture.
+  rides.userData.edits = 5;
+  herd.geometry = new THREE.BufferGeometry();
+  assert.equal(wait(), late);
+  // Under cloud twice as deep the shade moves on twice as much in a second: the long wait is the old short one, and a thin sky buys no longer one.
+  cloud(2);
+  assert.equal(wait(), frames(LATE / 2));
+  assert.ok(frames(LATE / 2) <= soon);
+  grove.instanceMatrix.needsUpdate = true;
+  assert.equal(wait(), soon);
+  cloud(0.5);
+  assert.equal(wait(), late);
+  buffer.dispose();
 });
 
 test('an interrupted scenery pass restores the camera, lights and render target', () => {

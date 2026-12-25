@@ -46,4 +46,4 @@ const hedgeRow: Grow = (k, _v, s, r) => {
   if (s === 'spring') for (let i = 0; i < 6; i++) { const o = orb(0.016, 5, 2); o.translate(((i * 0.618) % 1 - 0.5) * 0.4, h + 0.02, ((i * 0.38 + 0.2) % 1 - 0.5) * 0.4); k.add(o, C.white); }
 };
 
-export const GARDEN = { flower_bed: bed(MIXED), flower_bed_red: bed(RED), flower_bed_yellow: bed(YELLOW), flower_bed_purple: bed(PURPLE), clipped_hedge: hedgeRow, topiary: clipped('flamingo', 0.56, 0.025, 0.042, 150, 0.15), elephant_topiary: clipped('elephant', 1.06, 0.035, 0.06, 274, 0), giraffe_topiary: clipped('giraffe', 0.86, 0.025, 0.053, 236, 0) } satisfies Record<string, Grow>;
+export const GARDEN = { flower_bed: bed(MIXED), flower_bed_red: bed(RED), flower_bed_yellow: bed(YELLOW), flower_bed_purple: bed(PURPLE), clipped_hedge: hedgeRow, topiary: clipped('flamingo', 0.56, 0.025, 0.042, 150, 0.15), elephant_topiary: clipped('elephant', 1.06, 0.035, 0.06, 274, 0), giraffe_topiary: clipped('giraffe', 0.86, 0.028, 0.053, 236, 0) } satisfies Record<string, Grow>;
