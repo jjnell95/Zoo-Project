@@ -222,3 +222,11 @@ test('basking and warning displays occur during normal play', () => {
     if (id === 'frilled_lizard' || id === 'blue_tongue' || id === 'rattlesnake') assert.ok(bask, id + ' basked');
   }
 });
+
+test('an idle tank animal is never described as standing', () => {
+  for (const id of SPECIES_IDS) if (SPECIES[id].water === 'aquatic') {
+    assert.equal(actWord('idle', id), 'At rest', id);
+  }
+  assert.equal(actWord('swim', 'dolphin'), 'Swimming');
+  assert.equal(actWord('idle', 'zebra'), 'Standing around');
+});

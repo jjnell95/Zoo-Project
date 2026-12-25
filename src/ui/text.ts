@@ -1,5 +1,6 @@
 // Numbers and codes turned into words. Everything here is pure, so it can be tested without a page.
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
+import { SPECIES } from '../content/index.ts';
 import { ROCK_BASKERS, SNAKES } from '../core/wildlife.ts';
 import type { SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
@@ -84,6 +85,7 @@ export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { 
 
 const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
 export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): string {
+  if (a === 'idle' && species && SPECIES[species].water === 'aquatic') return 'At rest';
   if (a === 'sit' && onRock && species && ROCK_BASKERS.has(species)) return 'Basking on a rock';
   if (species && SNAKES.has(species)) {
     if (a === 'walk' || a === 'run') return 'Slithering';
