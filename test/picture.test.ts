@@ -2,12 +2,13 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { box, land } from './core-util.ts';
 import { groundY, tileEdges } from '../src/core/grid.ts';
-import { PATH_IDS } from '../src/content/ids.ts';
+import { PATH_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
 import * as THREE from 'three';
 import { Plants, Stuff, buildingShape, buildingSpot } from '../src/render/view-objects.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { flowPaths, lay } from '../src/render/view-flow.ts';
 import { ovalTiles } from '../src/ui/curve.ts';
+import { buildChunk, MODE, type Relief } from '../src/render/view-relief.ts';
 import type { Prop, Rot } from '../src/core/types.ts';
 
 test('no part of an exhibit sign sticks through the fences round its tile', () => {
@@ -41,4 +42,13 @@ test('beside a curved kerb benches keep every foot on the paving, and no sign ha
     for (const [u, , v] of list) { const X = o.x + u * c + v * n, Y = o.z - u * n + v * c, d = f.depth(X, Y); if (def === 'bench') assert.ok(!d || d.d > 0.005, `bench ${x},${y} ${rot}: ${d?.d}`); else if (!f.covers(X, Y, 0.06)) { low++; assert.ok(o.y <= groundY(w, X, Y) + 0.001, `sign ${x},${y} ${rot}`); } }
   } }
   assert.ok(bent > 10 && low > 10);
+});
+
+test('the side of a boardwalk goes down to the water in one line, round a bend and past the end of the pond', () => {
+  const s = land(), w = s.state.world; for (const t of box(s, 1, 1, 14, 14)) { w.terrain[t] = TERRAIN_IDS.indexOf('lawn'); w.path[t] = 0; } for (const t of box(s, 2, 6, 6, 6)) w.terrain[t] = TERRAIN_IDS.indexOf('fresh');
+  for (const t of [...box(s, 2, 5, 9, 2), ...box(s, 9, 7, 2, 6)]) w.path[t] = PATH_IDS.indexOf('boardwalk') + 1;
+  const r: Relief = { world: w, exhibitAt: s.d.exhibitAt, tank: new Uint8Array(w.path.length), built: s.d.buildingAt }, g = buildChunk(r, 0, 0), ends = new Map<string, Set<number>>(); let deep = 9, shallow = -9;
+  // The outer faces are the upright ones of the kerb. Their lower corners lie right below the upper ones.
+  for (let i = g.soil; i < g.hard; i += 3) if (g.mat[i * 4] === MODE.kerb && Math.abs(g.nor[i * 4 + 1]) < 3) for (let k = 0; k < 3; k++) { const [x, y, z] = g.pos.slice((i + k) * 3, (i + k) * 3 + 3), up = y - groundY(w, x, z); if (up > 0.04) continue; const key = `${x.toFixed(3)},${z.toFixed(3)}`; (ends.get(key) ?? ends.set(key, new Set()).get(key)!).add(+up.toFixed(3)); deep = Math.min(deep, up); shallow = Math.max(shallow, up); }
+  assert.ok(ends.size > 20 && deep < -0.2 && shallow > -0.05, `${ends.size} ${deep} ${shallow}`); for (const [at, ys] of ends) assert.equal(ys.size, 1, `${at}: ${[...ys]}`);
 });

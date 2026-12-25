@@ -401,7 +401,9 @@ function slab(r: Relief, flow: Flow, x: number, y: number, out: Tris): void {
   const at = (px: number, py: number, up: number) => groundY(w, x + px, y + py) + up, top = PATH_RISE, kerb = PATH_RISE + 0.018;
   // A tile that a line cuts across is filled from the middle of what is left of it.
   let mx = 0.5, my = 0.5; if (bent) { mx = my = 0; for (const q of rim) { mx += q.ix / rim.length; my += q.iy / rim.length; } }
-  const mh = at(mx, my, top), drop = WATER_ID[w.terrain[y * w.w + x]] || (bent && nearWater(r, x, y)) ? 0.3 : 0.09;
+  const mh = at(mx, my, top), wet = nearWater(r, x, y);
+  // By water the outer face reaches down to the bank or the bed, wherever that is. Every point decides for itself, so that the face of one tile goes on where the last one ended.
+  const drop = (px: number, py: number) => (wet ? Math.min(0.3, 0.09 + 1.15 * sink(r, px, py)) : 0.09);
   for (let k = 0; k < rim.length; k++) {
     const a = rim[k], b = rim[(k + 1) % rim.length];
     out.tri(x + mx, mh, y + my, x + a.ix, at(a.ix, a.iy, top), y + a.iy, x + b.ix, at(b.ix, b.iy, top), y + b.iy, MODE.path, id, 128, 128, 128, aux);
@@ -409,7 +411,7 @@ function slab(r: Relief, flow: Flow, x: number, y: number, out: Tris): void {
     const s = 122 + Math.floor(hash2(x * 5 + k, y, 8) * 14);
     const A = [x + a.ox, at(a.ox, a.oy, kerb), y + a.oy], B = [x + b.ox, at(b.ox, b.oy, kerb), y + b.oy], C = [x + b.ix, at(b.ix, b.iy, kerb), y + b.iy], D = [x + a.ix, at(a.ix, a.iy, kerb), y + a.iy];
     out.quad(D, A, B, C, MODE.kerb, id, s);
-    out.quad(A, [A[0], A[1] - drop, A[2]], [B[0], B[1] - drop, B[2]], B, MODE.kerb, id, s - 26);
+    out.quad(A, [A[0], A[1] - drop(A[0], A[2]), A[2]], [B[0], B[1] - drop(B[0], B[2]), B[2]], B, MODE.kerb, id, s - 26);
     out.quad(C, [C[0], C[1] - 0.018, C[2]], [D[0], D[1] - 0.018, D[2]], D, MODE.kerb, id, s - 14);
   }
   // Two kinds of paving meet along a flush course of stone, half of it laid by either tile, in the edging of the one further down the list.
