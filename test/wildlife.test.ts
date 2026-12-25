@@ -12,6 +12,10 @@ import { Herd } from '../src/render/view-herd.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
 import { Rig, PortraitSight, portraitSpan, MIN_SPAN } from '../src/render/view-camera.ts';
+import { TERRAIN_IDS } from '../src/content/ids.ts';
+import { TERRAIN } from '../src/content/terrain.ts';
+import { Blobs, CLEAR, FIRM, GROUND_LIGHT, bodyPatch, standOut } from '../src/render/view-blobs.ts';
+import { hazeStrength } from '../src/render/view-haze.ts';
 import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from '../src/render/patterns.ts';
 import { projectPattern } from '../src/render/view-pattern.ts';
 
@@ -237,4 +241,128 @@ test('close-ups remove the bright rim from only the selected tank and restore it
   assert.equal(glass(far.id).uPortrait.value, false);
   assert.equal(glass(near.id).uFocus.value.w, 0);
   stage.dispose();
+});
+
+test('the wildlife camera puts air behind its subject at animal height, next to none at the usual angle and none over the park', () => {
+  // Strength by the sine of the pitch: all of it at the 12.9 degree floor, a trace at 22.5, nothing from 27 up.
+  const full = hazeStrength(Math.sin(Math.PI / 14));
+  assert.ok(full > .35 && full < .55);
+  assert.equal(hazeStrength(.1), full);
+  const usual = hazeStrength(Math.sin(Math.PI / 8));
+  assert.ok(usual > 0 && usual < full * .12, 'the ground stays clear at the usual angle: ' + usual);
+  assert.equal(hazeStrength(Math.sin(Math.PI / 6)), 0);
+  for (let s = .05, last = full; s < 1; s += .01) { const k = hazeStrength(s); assert.ok(k <= last + 1e-9, 'thins as the camera rises'); last = k; }
+
+  const sim = field();
+  yard(sim, 7, 7, 12, 12, 'chain_link', 'savanna');
+  const tank = yard(sim, 24, 7, 12, 12, 'tank_glass', 'sand');
+  const zebra = spawnAnimal(sim, 'zebra', 'm', 13, 13), fish = spawnAnimal(sim, 'wrasse', 'm', 30, 13);
+  assert.equal(fish.exhibit, tank.id);
+  const stage = new Stage(sim, true), u = stage.shade.u, r = stage.rig;
+  r.resize(1280, 800);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.equal(u.uHaze.value.w, 0, 'following an animal over the park');
+  stage.closeUp(true);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(Math.abs(u.uHaze.value.w - usual) < 1e-6);
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(Math.abs(u.uHaze.value.w - full) < 1e-6);
+  // The air stands behind the animal as the eye sees it, clear of its body, and is thickest by the far edge of the picture or a little beyond.
+  const at = u.uHazeAt.value, away = new THREE.Vector2(-r.toEye.x, -r.toEye.z).normalize();
+  assert.ok(Math.abs(at.x - away.x) < 1e-6 && Math.abs(at.y - away.y) < 1e-6);
+  const depth = (x: number, z: number) => (x * at.x + z * at.y - at.z) * at.w, here = stage.where({ type: 'animal', id: zebra.id }, 1)!;
+  assert.ok(depth(here.x, here.z) < 0 && depth(here.x + away.x * .6, here.z + away.y * .6) < 0, 'the subject is clear from nose to tail');
+  assert.ok(depth(here.x - away.x * 3, here.z - away.y * 3) < 0, 'and so is everything in front of it');
+  const edge = r.span / r.aspect / 2 / r.toEye.y, far = depth(here.x + away.x * edge, here.z + away.y * edge);
+  assert.ok(far > .3 && far <= 1, 'depth at the top of the picture: ' + far);
+  r.zoomBy(.2);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(1 / u.uHazeAt.value.w <= 12, 'a wide picture still fills with air');
+  r.orbit(0, -900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.equal(u.uHaze.value.w, 0, 'looking down');
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: fish.id });
+  stage.frame(.1, 1, null, { type: 'animal', id: fish.id });
+  assert.equal(u.uHaze.value.w, 0, 'water has its own depth');
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  r.orbit(0, 900);
+  stage.frame(.1, 1, null, { type: 'animal', id: zebra.id });
+  assert.ok(u.uHaze.value.w > .35);
+  stage.closeUp(false);
+  stage.frame(.1, 1, null, null);
+  assert.equal(u.uHaze.value.w, 0, 'back in the park');
+  // The patches under far animals lie on ground the air has paled, and read the same two numbers.
+  const blobs = (stage.underfoot as unknown as { material: THREE.ShaderMaterial }).material.uniforms;
+  assert.equal(blobs.uHaze, u.uHaze); assert.equal(blobs.uHazeAt, u.uHazeAt);
+  stage.dispose();
+});
+
+test('a still from the wildlife camera shows what stands in the way whole or not at all', () => {
+  const k = Math.sqrt(1/3), eye = new THREE.Vector3(k,k,k);
+  const soft = new PortraitSight(eye, 25, 0, 30, .42, .5), whole = new PortraitSight(eye, 25, 0, 30, .42, .5, false, true);
+  let partial = 0;
+  for (let along = -2; along <= 3; along += .05) for (let side = -2; side <= 2; side += .05) {
+    const x = 25 + along*k + side*k, z = 30 + along*k - side*k, a = soft.opacity(x,0,z,.55,2.2), b = whole.opacity(x,0,z,.55,2.2);
+    assert.ok(b === 0 || b === 1);
+    if (a === 0 || a === 1) assert.equal(b, a); else { partial++; assert.equal(b, a < .5 ? 0 : 1); }
+  }
+  assert.ok(partial > 20, 'the sample crosses the fade');
+});
+
+test('coats are told from the ground as it is painted, and the print never ends up closer to it', () => {
+  const light = (id: string) => GROUND_LIGHT[TERRAIN_IDS.indexOf(id as typeof TERRAIN_IDS[number])];
+  assert.equal(GROUND_LIGHT.length, TERRAIN_IDS.length);
+  for (const id of TERRAIN_IDS) {
+    const c = new THREE.Color(TERRAIN[id].color), swatch = Math.sqrt(c.r * .3 + c.g * .6 + c.b * .1);
+    assert.ok(light(id) > .2 && light(id) < swatch, id + ' is painted darker than its lighter swatch');
+  }
+  // Measured in the running game in May: savanna grass .56, rainforest floor .40, sand .81, snow .89. Spring grass
+  // measured .62 and is a little deeper in summer, which is what the table holds.
+  for (const [id, seen] of [['lawn', .57], ['savanna', .56], ['jungle', .4], ['woodland', .42], ['sand', .81], ['snow', .89], ['mud', .35], ['redearth', .46]] as const)
+    assert.ok(Math.abs(light(id) - seen) < .035, id + ' ' + light(id));
+  for (let ground = .2; ground < .95; ground += .025) for (let coat = .15; coat < .97; coat += .0125) {
+    const k = standOut(coat, ground), was = Math.abs(coat - ground), now = Math.abs(coat * Math.sqrt(k) - ground);
+    assert.ok(k >= .74 && k <= 1.25);
+    if (was >= CLEAR) assert.equal(k, 1);
+    // Further off than it was, and within a whisker of the furthest the print is allowed to take it.
+    else assert.ok(now > was && now > Math.min(CLEAR, .118 * coat) - .021, `coat ${coat} on ${ground} went from ${was} to ${now}`);
+  }
+  // Savanna grass is painted far darker than its swatch: giraffes and zebras on it keep their own colours,
+  // and a sauropod on the rainforest floor is no longer printed as a dark shape.
+  const coat = (id: SpeciesId) => rigOf(id, true, false).light;
+  for (const id of ['giraffe', 'zebra'] as const) assert.equal(standOut(coat(id), light('savanna')), 1, id);
+  assert.equal(standOut(coat('brachiosaurus'), light('jungle')), 1);
+  assert.equal(standOut(coat('gorilla'), light('jungle')), 1);
+  assert.ok(standOut(coat('lion'), light('savanna')) > 1, 'a lion on dry grass is lifted off it');
+  assert.ok(standOut(coat('polar_bear'), light('snow')) < 1, 'white on white can only go darker');
+});
+
+test('the shade under a big animal does not pile onto its lamp shadow, and each foot gets a firm line in the wildlife camera', () => {
+  // No lamp shadows: the patch is the only thing that sets an animal down, and stays as deep as ever.
+  assert.deepEqual(bodyPatch(.55, 1.7, .58, .3, false), { dark: .55, size: 1, alike: 0, feet: 1 });
+  const small = bodyPatch(.4, .45, .58, .3, true), giant = bodyPatch(.4, 1.7, .58, .3, true);
+  assert.equal(small.dark, .4); assert.equal(small.size, 1);
+  assert.ok(giant.dark <= .21 && giant.size < .8 && giant.feet < .7);
+  // A pale coat on ground of its own lightness gets a deeper patch to stand on. A dark coat would be lost in one.
+  assert.ok(bodyPatch(.4, .45, .55, .55, true).dark > .55);
+  const dark = bodyPatch(.4, .45, .23, .25, true);
+  assert.equal(dark.alike, 0); assert.ok(dark.dark < .3);
+
+  const sim = field();
+  spawnAnimal(sim, 'zebra', 'm', 20, 20);
+  const scene = new THREE.Scene(), herd = new Herd(scene, new Shade()), actors = new AnimalRenderer(herd.pen);
+  actors.sync(sim, 1, 1, .016, 300);
+  const patches = (close: boolean) => { const out: number[][] = []; actors.ground({ add: (...p: number[]) => { out.push(p); } } as unknown as Blobs, .4, sim.state.world, true, close); return out; };
+  const park = patches(false), camera = patches(true), feet = park.length - 1;
+  assert.ok(feet >= 2 && camera.length === park.length);
+  assert.ok(park.every(p => p[6] > 0 && p[6] < 1));
+  for (let i = 0; i < feet; i++) {
+    assert.ok(camera[i][6] > FIRM && camera[i][6] < FIRM + 1, 'firm');
+    assert.ok(camera[i][4] > park[i][4] * 1.2 && camera[i][5] > park[i][5] * 1.2, 'wide enough to show past the hoof');
+    assert.ok(Math.hypot(camera[i][0] - park[i][0], camera[i][2] - park[i][2]) < camera[i][4] * .3, 'still under the foot');
+  }
+  assert.deepEqual(camera[feet], park[feet]);
 });
