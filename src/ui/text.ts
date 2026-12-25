@@ -71,10 +71,11 @@ export const SEASON = { winter: 'Winter', spring: 'Spring', summer: 'Summer', au
 export const CLIMATE = { temperate: 'Temperate', continental: 'Continental', arid: 'Arid', tropical: 'Tropical', coastal: 'Coastal' } as const;
 export const LEDGER: Record<LedgerKey, string> = { admissions: 'Admission', food: 'Food and drinks', shops: 'Gift shops', rides: 'Rides and shows', donations: 'Donations', grants: 'Prizes and grants', transfers: 'Animals sent to zoos', refunds: 'Refunds', construction: 'Building', animals: 'Animals adopted', wages: 'Staff wages', feed: 'Animal food', upkeep: 'Upkeep', research: 'Research', expeditions: 'Dinosaur digs', interest: 'Loan interest', marketing: 'Advertising', land: 'Land', loan: 'Bank loan' };
 export const LEDGER_ORDER: LedgerKey[] = ['admissions', 'food', 'shops', 'rides', 'donations', 'grants', 'transfers', 'refunds', 'wages', 'feed', 'upkeep', 'research', 'marketing', 'expeditions', 'interest', 'construction', 'animals', 'land', 'loan'];
-/** `ramp` repeats the colors the renderer lays on the ground, low to high. `ends` names what they mean. */
-export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: string[]; ends?: [string, string] }> = {
+/** `ramp` repeats the colors the renderer lays on the ground, low to high. `ends` names what they mean. `blocked` are colors off the ramp, each for one thing that is in the way. */
+export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: string[]; ends?: [string, string]; blocked?: [string, string][] }> = {
   none: { name: 'Plain view', blurb: 'Just the zoo.' },
   quality: { name: 'Happy exhibits', blurb: 'How well each exhibit suits its animals.', ramp: ['#E8432E', '#F2A65A', '#F7C531', '#7FB069', '#1C7F96'], ends: ['Poor', 'Great'] },
+  views: { name: 'Views', blurb: 'What guests can see from the paths. Click an exhibit to check just that one.', ramp: ['#F1EDE4', '#8FC1BF', '#1C7F96'], ends: ['A peek', 'Great'], blocked: [['#F7C531', 'Plants or buildings'], ['#5A2312', 'Fence']] },
   litter: { name: 'Trash', blurb: 'Where trash is piling up.', ramp: ['#F7C531', '#E08A3A', '#8E3B2E'], ends: ['A little', 'A lot'] },
   scenery: { name: 'Pretty places', blurb: 'What guests enjoy walking past.', ramp: ['#F1EDE4', '#E9D43A', '#0B6E72'], ends: ['Plain', 'Pretty'] },
   barriers: { name: 'Fence repairs', blurb: 'Which fences need fixing.', ramp: ['#E8432E', '#F7C531', '#1C7F96'], ends: ['Broken', 'Like new'] },

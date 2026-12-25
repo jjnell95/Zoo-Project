@@ -7,6 +7,7 @@ import { chance, pick } from '../core/rng.ts';
 import { grown } from './animal-memory.ts';
 import { setOut, settle } from './animal-mind.ts';
 import { spoken } from './animal-names.ts';
+import { note } from './guest-day.ts';
 import { feel, remark, type Visit } from './guest-memory.ts';
 import { aimless, decide, leaveCross, stepAlong, visitOf } from './guests.ts';
 import { entranceTile, nearestPath, pathDistance, walkable } from './paths.ts';
@@ -50,6 +51,7 @@ export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit
   v.yard = { exhibit: ex.id, since: now, laps: hunters.length ? LAPS : 0, who, chased: false, hat: false };
   g.state = 'flee'; g.until = now + 6; v.scared = now;
   feel(g, hunters.length ? -25 : -8);
+  if (hunters.length) note(s, g, v, 'scare', ex.id, who);
   for (const a of herd) { a.composure = Math.max(0, a.composure - 12); if (hunters.includes(a) && a.act === 'sleep') { a.plan = null; a.actUntil = now + 8; } }
   if (who) remark(s, g, v, hunters.length ? 'dropped' : 'mingled', { species: who, exhibit: ex.id }, hunters.length ? 20 : 0, true); else remark(s, g, v, 'lifted', {}, 0, true);
 }

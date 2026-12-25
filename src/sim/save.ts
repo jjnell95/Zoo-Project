@@ -12,6 +12,7 @@ import { AWARDS } from '../content/awards.ts';
 import { DOLLARS, START_YEAR } from '../core/types.ts';
 import { yearOne } from './economy.ts';
 import { modernName } from './exhibit-names.ts';
+import { mendDay } from './guest-day.ts';
 import { MAX_LEVEL } from './world.ts';
 
 const APP = 'modern-menagerie', VERSION = 1;      // an old name, and it stays: every save there is has it
@@ -204,6 +205,7 @@ export function readState(text: string): Loaded {
     goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
     sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters), awards: prizes(r.awards),
   };
+  for (const g of state.guests) mendDay(g.visit);
   for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   return { state, scenario, dated: num(r.startYear, 1) > 1900 };
 }

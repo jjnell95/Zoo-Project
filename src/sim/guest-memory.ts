@@ -3,6 +3,7 @@
 import type { BuildingDef, BuildingId, GuestComment, GuestGroup, GuestNeed, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
+import { note } from './guest-day.ts';
 import { type About, type Cause, type Tone, gripeOf, phrase, subject, summary, toneOf, voiceOf } from './guest-thoughts.ts';
 
 export const STAMPS = ['land', 'marine', 'prehistoric', 'meal', 'ride', 'discovery', 'gift'] as const;
@@ -128,6 +129,7 @@ export function stamp(s: Sim, g: GuestGroup, v: Visit, mark: Stamp, source: Spec
       c.explorerBadges = (c.explorerBadges ?? 0) + v.parties;
     }
     feel(g, full ? 12 : 6);
+    note(s, g, v, full ? 'passport' : 'badge');
     remark(s, g, v, full ? 'fullPassport' : 'passport');
   }
 }

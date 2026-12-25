@@ -16,6 +16,8 @@ import { feedingPanel } from './talks.ts';
 import { comments } from './comments.ts';
 import { habitatChart } from './habitat-chart.ts';
 import { passport } from './passport.ts';
+import { daySoFar } from './guest-day.ts';
+import { viewLine } from '../sim/views.ts';
 import { spoken, youngWord } from '../sim/animal-names.ts';
 import { ACT_ON } from '../sim/guest-memory.ts';
 import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
@@ -132,7 +134,11 @@ export class Inspector {
       section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
     const seen = () => ready()?.rows.find(r => r.key === 'viewing');
+    // Where the best spot is, or what spoils it. Animals move, so it is asked again once a day and not at every refresh.
+    let lineAt = '', line = ''; const best = () => { const k = `${sim.edits} ${Math.floor(sim.state.tick / TICKS_PER_DAY)}`; if (k !== lineAt) { lineAt = k; line = viewLine(sim, id); } return line; }, showing = () => app.overlay() === 'views';
+    const views = (bb: Binds) => { const x = h('button', { class: 'btn btn-plain', title: 'Color the paths by how well guests can see (O)', onclick: () => { app.setOverlay(showing() ? 'none' : 'views'); app.sfx('click'); b.update(); } }, icon('eye'), bb.text(h('span'), () => showing() ? 'Hide views' : 'Show views')); bb.attr(x, 'aria-pressed', () => String(showing())); return h('div', { class: 'btns' }, x); };
     const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => seen()?.text ?? VIEW_SAYS.none), () => seen()?.done === false),
+      bb.show(bb.text(h('p', { class: 'note' }), best), () => seen()?.done !== false && !!best()), views(bb),
       section('What guests say', comments(app, bb, 'exhibit', () => E().comments, 'Nobody has said anything yet.'))];
     const care2 = (bb: Binds) => { const all = () => sim.state.staff.filter(p => p.role === job || p.role === 'vet' || p.role === 'educator'); return [h('p', { class: 'note' }, 'Check the staff who should stay with this exhibit. Everyone else goes where they are needed.'), bb.list(h('div', { class: 'ticks' }), all, p => p.id, (p, b2) => tick(b2, () => p().name, () => ROLE[p().role].name, () => p().assigned.includes(id), on => { app.run({ type: 'assign', staff: p().id, exhibits: on ? [...p().assigned, id] : p().assigned.filter(x => x !== id) }, 'click'); b.update(); }), 'There is nobody to assign yet.'), h('div', { class: 'btns' }, btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }))]; };
     return [head, alarm, ...this.tabbed('Exhibit', [{ id: 'now', name: 'Exhibit', make: now }, { id: 'good', name: 'Advice', make: good }, { id: 'guests', name: 'Guests', make: view }, { id: 'care', name: 'Staff', make: care2 }]),
@@ -227,7 +233,7 @@ export class Inspector {
     const likes = (bb: Binds) => [section(g.loves.length > 1 ? 'Favorite animals' : 'Favorite animal', g.loves.length ? h('div', { class: 'favs' }, g.loves.map(s => h('button', { class: 'fav', onclick: () => app.book('species', s) }, app.portrait('species', s), h('b', null, speciesName(s, 2)), sim.state.animals.some(a => a.species === s) ? face(1) : h('small', null, 'Not in your zoo')))) : h('p', { class: 'dim' }, 'They like them all!')),
       section('Seen so far', bb.list(h('div', { class: 'chips' }), () => G().seen, s => s, get => h('button', { class: 'chip', title: speciesName(get(), 2), onclick: () => app.book('species', get()) }, app.portrait('species', get())), 'Nothing yet.')), meter(bb, 'Learned', () => G().learning)];
     return [this.head(app.portrait('staff', guestFace(g)), g.name, () => g.members.length > 1 ? cap(join(who)) : guestCount(1)), ...this.tabbed('Guests', [{ id: 'now', name: 'Status', make: status }, { id: 'likes', name: 'Animals', make: likes },
-      { id: 'thoughts', name: 'Thoughts', make: bb => comments(app, bb, 'guest', () => G().comments, 'No comments yet. Follow along to hear what they think.') }, { id: 'passport', name: 'Passport', make: bb => passport(app, bb, G) }]), this.foot(this.followBtn(me), this.liftBtn(me))];
+      { id: 'thoughts', name: 'Thoughts', make: bb => comments(app, bb, 'guest', () => G().comments, 'No comments yet. Follow along to hear what they think.') }, { id: 'passport', name: 'Passport', make: bb => [passport(app, bb, G), daySoFar(app, bb, G)] }]), this.foot(this.followBtn(me), this.liftBtn(me))];
   }
 
   /* ---------------------------------------------------------------- staff */

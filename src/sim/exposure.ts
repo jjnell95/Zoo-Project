@@ -164,8 +164,10 @@ export function whyUnseen(s: Sim, exhibit: number, from: readonly number[]): 'fa
     cast(s, x, y, a.x, a.y); plants += line.planting; fence += 1 - line.view;
   }
   if (!n) return null; const near = Math.max(1, n - far); plants /= near; fence /= near;
-  return far / n > 0.45 && far / n > plants ? 'far' : plants < 0.25 && fence < 0.35 ? null : plants >= fence ? 'plants' : 'fence';
+  return far / n > 0.45 && far / n > plants ? 'far' : plants < 0.25 && fence < 0.35 ? null : worse(plants, fence);
 }
+/** Which of the two takes more of the view, planting or the fence. */
+export const worse = (plants: number, fence: number): 'plants' | 'fence' => plants >= fence ? 'plants' : 'fence';
 /** Residents grouped by exhibit with the box they currently occupy, built once a tick. */
 interface Herd { id: number; x0: number; y0: number; x1: number; y1: number; far: number; animals: Animal[] }
 interface Herds { tick: number; count: number; list: Herd[] }
