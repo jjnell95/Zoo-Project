@@ -1,8 +1,11 @@
 // What the zookeeper has to say about an animal or an exhibit: a few plain sentences, the one that would help most first.
 import type { Animal, Exhibit, Sim, SpeciesId, StaffRole, SuitabilityPart } from '../core/types.ts';
-import { SPECIES, SPECIES_IDS } from '../content/index.ts';
+import { PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
+import { topOf } from '../core/browse.ts';
+import { browseWish } from './animal-browse.ts';
 import { holds } from './animal-escape.ts';
-import { spoken } from './animal-names.ts';
+import { grown } from './animal-memory.ts';
+import { inline, spoken, withA } from './animal-names.ts';
 import { calmAdvice } from './exposure.ts';
 import { hasFilter } from './exhibits.ts';
 import { helpFor, helpSays, type Need } from './staff-jobs.ts';
@@ -30,7 +33,7 @@ export function lowest(herd: readonly Animal[]): string {
   return worst[1] < LOW ? worst[0] : '';
 }
 
-/** Up to four sentences about an animal or an exhibit, what would help most first. When there is nothing to improve there is one, and it says so. */
+/** Up to four sentences about an animal or an exhibit, what would help most first. When there is nothing to improve there is one, and it says so. A wish for leaves to eat may come after it. */
 export function zookeeperSays(s: Sim, ref: { type: 'animal' | 'exhibit'; id: number }): string[] { return zookeeperTips(s, ref).map(t => t.text); }
 export function zookeeperTips(s: Sim, ref: { type: 'animal' | 'exhibit'; id: number }): Tip[] {
   const a = ref.type === 'animal' ? s.d.byId.animal(ref.id) : undefined, ex = ref.type === 'exhibit' ? s.d.byId.exhibit(ref.id) : a && s.d.byId.exhibit(a.exhibit);
@@ -44,13 +47,21 @@ export function zookeeperTips(s: Sim, ref: { type: 'animal' | 'exhibit'; id: num
   for (const [species, l] of by) { const share = l.length / herd.length; for (const t of about(s, ex, species, l, !!a)) tips.push({ ...t, gain: t.gain * share, species }); }
   // Some things are the same whoever says them.
   if (ex.dirt > 45) tips.push({ key: 'dirt', gain: 0.1 * ex.dirt, ...staffed(s, 'The exhibit needs cleaning.', 'clean', ex.id) });
-  const said = new Set<string>(), out = tips.sort((p, q) => q.gain - p.gain).filter(t => t.gain >= WORTH && !said.has(t.text) && !!said.add(t.text)).slice(0, MOST);
-  if (out.length) return out;
+  const said = new Set<string>(), out = tips.sort((p, q) => q.gain - p.gain).filter(t => t.gain >= WORTH && !said.has(t.text) && !!said.add(t.text)).slice(0, MOST), wish = treat(s, by);
+  if (out.length) return out.length < MOST ? [...out, ...wish] : out;
   const happy = mean(herd.map(x => x.happiness)), who = a ? a.name : by.size > 1 ? 'Everybody in here' : `The ${spoken(herd[0].species)[herd.length > 1 ? 1 : 0]}`, one = a || by.size > 1 || herd.length === 1;
-  if (happy >= 70) return [{ key: 'happy', gain: 0, text: `${who} love${one ? 's' : ''} it here. Nice work!` }];
+  if (happy >= 70) return [{ key: 'happy', gain: 0, text: `${who} love${one ? 's' : ''} it here. Nice work!` }, ...wish];
   // Nothing to fix, and not happy yet. Say what is known and no more: a need that is low, or that they only just came.
   const low = lowest(herd), fresh = herd.some(x => !x.welfareLog.length), is = one ? 'is' : 'are';
   return [{ key: 'happy', gain: 0, text: low ? `${who} ${is} ${low}.` : fresh ? `${who} ${is} ${happy >= 50 ? 'settling in nicely' : 'still settling in'}.` : happy >= 50 ? `${who} ${is} doing all right.` : `${who} ${is} still a little unhappy.` }];
+}
+/** Leaf eaters with nothing in here at the height of their mouths. It costs them nothing, so it comes after everything that does. */
+function treat(s: Sim, by: Map<SpeciesId, Animal[]>): Tip[] {
+  for (const [species, l] of by) {
+    const a = l.find(x => grown(s, x)), plant = a && browseWish(s, a); if (!plant) continue;
+    const many = spoken(species)[1]; return [{ key: 'foliage', gain: 0, species, text: `${upper(many)} like to eat from ${topOf(species) > 1.3 && PROPS[plant].kind === 'tree' ? 'treetops' : PROPS[plant].kind === 'tree' ? 'trees' : 'bushes'}. Plant ${withA(inline(PROPS[plant].name))} with room to stand beside it.` }];
+  }
+  return [];
 }
 function about(s: Sim, ex: Exhibit, species: SpeciesId, herd: Animal[], alone: boolean): Tip[] {
   const lead = herd[0], sp = SPECIES[species], fit = suitability(s, lead, FINE), up = gains(fit), out: Tip[] = [], [one, many] = spoken(species);

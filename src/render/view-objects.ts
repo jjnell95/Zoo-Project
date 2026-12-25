@@ -375,6 +375,7 @@ export class Plants {
       let goal = cutaway ? 0.22 : 1;
       for (let i = 0; i < targets.length; i++) { const t = targets[i], dx = s.x - t.x, dz = s.z - t.z, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex), gate = s.reach + 0.2; if (along > 0.12 && side < gate && t.y + (along - s.reach) * rise < s.y + s.tall) goal = 0.22; }
       if (sight?.inTree && BOUGHS[s.p.def] && Math.hypot(s.x-sight.x,s.z-sight.z)<.82) goal = 1;
+      else if (sight?.shares(s.x,s.z)) goal = 1;
       else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;
       if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));

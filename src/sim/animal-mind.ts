@@ -5,12 +5,13 @@
 import type { Sim, Animal, AnimalAct, Building, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { SHORES_REPTILES } from '../content/ids.ts';
-import { BUILDINGS, SPECIES, SPECIES_IDS } from '../content/index.ts';
+import { BUILDINGS, PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
 import { grown, yearsOld, type Plan, TICKS_PER_YEAR } from './animal-memory.ts';
 import { advance, bodyOf, face, fits, keepIn, keepOff, maskFor, region, roomAt, standable, tileAt, walkTo, wetAt, type Body, type Crag, type Gait, type Region } from './animal-nav.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
+import { browse, larder, mealAt, scraps, shareOf, shuffle } from './animal-browse.ts';
 import { fly, takeWing } from './animal-flight.ts';
 import { flightOf, pressureAt } from './exposure.ts';
 import { likedToys } from './suitability.ts';
@@ -77,20 +78,28 @@ interface Wish { list: readonly number[]; near?: number; kin?: number; shy?: num
 /** Sample some tiles and take the one that suits best: near enough, with the herd, clear of others, off the rail, away from people. */
 function spot(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], wish: Wish): { x: number; y: number } | null {
   if (!wish.list.length) return null;
-  const w = s.state.world.w, people = crowd(s, a, 16), flight = flightOf(a), body = bodyFor(s, a), long = lengthOf(body), half = Math.min(Math.max(body.fore, body.aft), r.roomiest), nervous = (wish.shy ?? 1) * WARY * Math.max(0.15, 1.15 - a.composure / 100);
-  const patch = haunt(s, a, sp, r), herd = herdCentre(s, a, sp, peers), loose = 1.2 + Math.sqrt(herd.n) * (0.4 + long * 0.55);
+  const w = s.state.world.w, worth = taste(s, a, sp, r, peers, wish);
   let best = -1, top = -Infinity;
   for (let i = wish.tries ?? 12; i > 0; i--) {
-    const t = pick(s.state, wish.list), x = (t % w) + 0.5, y = ((t / w) | 0) + 0.5, d = Math.hypot(x - a.x, y - a.y);
-    let v = rand(s.state) * 0.6 - (wish.near === undefined ? d * 0.02 : Math.abs(d - wish.near) * 0.25);
-    v -= Math.max(0, half - roomAt(s, t)) * 2 + 0.16 * (wish.kin ?? 1) * Math.max(0, Math.hypot(x - patch.x, y - patch.y) - 2);
-    if (herd.n) v -= (wish.kin ?? 1) * 0.22 * Math.max(0, Math.hypot(x - herd.x, y - herd.y) - loose);
-    for (const g of people) { const p = 1 - Math.hypot(g.x - x, g.y - y) / flight; if (p > 0) v -= nervous * p * (1 - 0.8 * s.d.cover[t]); }
-    for (const b of peers) if (b !== a) { const reach = (long + lengthOf(bodyFor(s, b))) * 0.42 + 0.1, e = Math.hypot(b.x - x, b.y - y); if (e < reach) v -= 1.6 * (1.3 - e / reach); }
+    const t = pick(s.state, wish.list), v = rand(s.state) * 0.6 + worth((t % w) + 0.5, ((t / w) | 0) + 0.5);
     if (v > top) { top = v; best = t; }
   }
   const c = centre(s, best), wobble = 0.32;
   return { x: c.x + (rand(s.state) - 0.5) * 2 * wobble, y: c.y + (rand(s.state) - 0.5) * 2 * wobble };
+}
+/** What it thinks of a place to go to. */
+function taste(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], wish: Omit<Wish, 'list'>): (x: number, y: number) => number {
+  const people = crowd(s, a, 16), flight = flightOf(a), body = bodyFor(s, a), long = lengthOf(body), half = Math.min(Math.max(body.fore, body.aft), r.roomiest), nervous = (wish.shy ?? 1) * WARY * Math.max(0.15, 1.15 - a.composure / 100);
+  const patch = haunt(s, a, sp, r), herd = herdCentre(s, a, sp, peers), loose = 1.2 + Math.sqrt(herd.n) * (0.4 + long * 0.55);
+  return (x, y) => {
+    const t = tileAt(s, x, y), d = Math.hypot(x - a.x, y - a.y);
+    let v = -(wish.near === undefined ? d * 0.02 : Math.abs(d - wish.near) * 0.25);
+    v -= Math.max(0, half - roomAt(s, t)) * 2 + 0.16 * (wish.kin ?? 1) * Math.max(0, Math.hypot(x - patch.x, y - patch.y) - 2);
+    if (herd.n) v -= (wish.kin ?? 1) * 0.22 * Math.max(0, Math.hypot(x - herd.x, y - herd.y) - loose);
+    for (const g of people) { const p = 1 - Math.hypot(g.x - x, g.y - y) / flight; if (p > 0) v -= nervous * p * (1 - 0.8 * s.d.cover[t]); }
+    for (const b of peers) if (b !== a) { const reach = (long + lengthOf(bodyFor(s, b))) * 0.42 + 0.1, e = Math.hypot(b.x - x, b.y - y); if (e < reach) v -= 1.6 * (1.3 - e / reach); }
+    return v;
+  };
 }
 const SEASONING = 1500;                 // ticks a herd favours one part of the yard before it drifts to another
 /** The part of the yard this herd is using at the moment. Worked out from the clock, so there is nothing to remember and all of them agree.
@@ -263,10 +272,10 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   const mate = !young && a.happiness > 65 ? peers.find(b => b.species === a.species && b.sex !== a.sex && b.happiness > 65 && !b.pregnant && !a.pregnant && grown(s, b)) : undefined;
   const lively = (young ? 3.6 : a.happiness > 55 ? (PLAYFUL.has(sp.id) ? 1.3 : 0.45) : 0.05) * (sick || old || (slow && sp.id !== 'giant_panda') ? 0.2 : 1), cheer = (sick ? 0.2 : 1) * (a.happiness > 45 ? 1 : 0.5);
   const dam = young ? peers.find(b => b.id === a.dam) : undefined, behind = dam ? Math.hypot(dam.x - a.x, dam.y - a.y) - bodyFor(s, dam).fore - 0.4 : 0, crags = BASKERS.has(sp.id) && !sick ? r.crags.filter(c => !peers.some(b => b !== a && b.plan === 'perch' && Math.hypot(b.tx - c.x, b.ty - c.y) < 1.1)) : [];
-  const swims = sp.water === 'swim' && r.wet.length > 0;
+  const swims = sp.water === 'swim' && r.wet.length > 0, leaves = sp.diet === 'browser' && larder(s, r, sp.id, shareOf(s, a)).length > 0;
   const options: [number, () => boolean][] = [
     [r.grass.length ? h.graze : 0, () => go('graze', { list: r.grass, near: 0.6 + rand(st) * 3.4 })],
-    [r.plants.length ? h.browse : 0, () => go('browse', { list: r.plants, near: 1.5 + rand(st) * 3 })],
+    [r.plants.length || leaves ? h.browse : 0, () => { const near = 1.5 + rand(st) * 3; return (leaves && browse(s, a, sp, r, peers, taste(s, a, sp, r, peers, { near }), (x, y) => setOut(s, a, sp, 'browse', x, y))) || go('browse', { list: sp.diet === 'browser' ? scraps(s, r) : r.plants, near }); }],
     [h.rest * (hot ? 2 : 1) * (slow ? 2.5 : 1) + (sick ? 6 : 0), () => go('rest', { list: r.shade.length && (hot || chance(st, 0.75)) ? r.shade : r.dry, near: 2, tries: 10 })],
     [Math.max(0, 70 - a.energy) / 11 + (cold && dens.length ? 6 : 0) + (sick ? 2 : 0), () => bed(dens)],
     [toys.length ? Math.max(0, 85 - a.stimulation) / 20 : 0, () => { const b = pick(st, toys), p = beside(s, a, sp, b); return !!p && setOut(s, a, sp, 'toy', p.x, p.y); }],
@@ -342,7 +351,7 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   const st = s.state, t = tileAt(s, a.x, a.y), slow = SLOW.has(sp.id) || sp.diet === 'carnivore' ? 1.8 : 1;
   switch (a.plan) {
     case 'graze': settle(s, a, 'eat', 70, 170); break;
-    case 'browse': { const p = s.d.propsAt.get(t)?.[0]; settle(s, a, 'eat', 80, 170, p?.x, p?.y); break; }
+    case 'browse': { const p = (sp.diet === 'browser' && mealAt(s, a, r, a.tx, a.ty)) || s.d.propsAt.get(t)?.find(q => PROPS[q.def].kind !== 'rock' && PROPS[q.def].kind !== 'garden'); settle(s, a, 'eat', 80, 170, p?.x, p?.y); break; }
     case 'feed': {
       const ex = s.d.byId.exhibit(a.exhibit)!, bite = Math.min(1, ex.food), c = centre(s, ex.foodAt);
       ex.food -= bite; a.hunger = Math.min(100, a.hunger + 50 * bite);
@@ -430,6 +439,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: read
     else if (intent === 'swim') a.act = a.plan === 'pace' ? 'pace' : 'walk';
   } else {
     const facing = a.heading; if (a.act !== 'sleep' && a.act !== 'hide' && a.act !== 'sit' && a.act !== 'swim' && a.act !== 'roll') face(a, a.tx, a.ty, 0.09 / (0.5 + sp.size * 0.6));
+    if (a.act === 'eat' && a.plan === 'browse') shuffle(s, a, maskFor(sp, false));
     // Standing about, it still minds what its head and tail are doing: while it turns or is being moved, and now and then in case somebody has come close.
     if (a.plan !== 'leave' && !(a.act === 'sleep' && turnIn(s, a)) && (was > 0 || a.heading !== facing || (tick + a.id) % 4 === 0)) { const g = { mask: maskFor(sp, false), body: bodyFor(s, a) }; keepOff(s, a, g, peers, bodies); keepIn(s, a, g, 0, 0); }
   }

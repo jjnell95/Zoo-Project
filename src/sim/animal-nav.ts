@@ -379,7 +379,7 @@ function reachIn(near: Herd): number {
 /** One swims well above the other. */
 const apartInDepth = (a: Animal, b: Animal, p: Body, q: Body) => Math.abs(a.z - b.z) > Math.max(0.35, (p.half + q.half) * 1.1);
 /** Slide the animal by (dx, dy) without crossing anything. */
-function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
+export function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
 /** Nothing at all on the tiles a body lies over, so there is nothing to look at more closely. True most of the time. */
 function clearRound(c: Land, w: World, a: Animal, p: Body): boolean {
   const ch = Math.cos(a.heading), sh = Math.sin(a.heading), r = AIR + p.half, x0 = a.x - ch * p.aft, x1 = a.x + ch * p.fore, y0 = a.y - sh * p.aft, y1 = a.y + sh * p.fore;
@@ -452,7 +452,7 @@ export function fits(s: Sim, x: number, y: number, heading: number, body: Body):
   }
   return (c.solid[ty * w.w + tx] & (HARD | ROCK | DEN)) === 0;
 }
-const TRUNK = Object.fromEntries(Object.values(PROPS).map(p => [p.id, p.kind === 'rock' ? (p.size === 2 ? 0.45 : 0.2) : p.kind === 'tree' ? (p.id === 'baobab' ? 0.34 : p.size === 2 ? 0.16 : 0.09) : 0]));
+export const TRUNK = Object.fromEntries(Object.values(PROPS).map(p => [p.id, p.kind === 'rock' ? (p.size === 2 ? 0.45 : 0.2) : p.kind === 'tree' ? (p.id === 'baobab' ? 0.34 : p.size === 2 ? 0.16 : 0.09) : 0]));
 const goalOf = (s: Sim, tx: number, ty: number) => { const t = tileAt(s, tx, ty); return land(s).solid[t] & DEN ? s.d.buildingAt[t] : 0; };
 
 /** Put an animal at (nx,ny), or as near as the walls allow. The only place that changes x and y, one axis at a time, so no barrier is ever crossed. */

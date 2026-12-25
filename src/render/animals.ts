@@ -34,6 +34,7 @@ import { angDiff, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { BUILDINGS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { ageYears } from '../sim/animals.ts';
+import { leavesFor } from '../sim/animal-browse.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { transferFor, portraitPaint, projectPattern } from './view-pattern.ts';
 import { modelMaterial } from './kit.ts';
@@ -413,6 +414,7 @@ export class AnimalRenderer {
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.brooding = !!a.damOfYoung;
+    c.bite = act === 'eat' && a.plan === 'browse' ? leavesFor(sim, a)?.z || undefined : undefined; if (c.bite) c.bite /= k.scale;
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
     // A paused flight keeps the exact wing position, including on reload.
     if (a.flight) {
