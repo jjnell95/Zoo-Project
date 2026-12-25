@@ -44,7 +44,7 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'food', name: 'Food and shops', hint: 'Hungry guests go home. Happy guests buy souvenirs.' },
     { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' },
     { id: 'places', name: 'Places', hint: 'Whole corners for guests, ready to put down. Change any part of them afterwards.' },
-    { id: 'blueprints', name: 'Blueprints', hint: 'Copy any part of your zoo and set it down again, turn it, flip it, save it and share it.' }] },
+    { id: 'blueprints', name: 'Blueprints', hint: 'Copy or move any part of your zoo. Turn it, flip it, save it for later and share it.' }] },
   { id: 'staff', name: 'Staff', title: 'Hire staff', tabs: [{ id: 'staff', name: 'Staff', hint: 'Animals only get fed if you have a zookeeper.' }] },
 ];
 export const TABS: Tab[] = PANELS.flatMap(p => p.tabs);
