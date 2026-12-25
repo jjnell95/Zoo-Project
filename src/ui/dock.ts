@@ -34,7 +34,7 @@ const QUICK: [Category, string, string, Pic][] = [
 ];
 /** Where the player was in one tab of the catalog: the search, the two filters, how far down the list they were and what they had picked. */
 type Place = { q: string; group: string; sort: string; scroll: number; item: string | null; folded: boolean };
-const picOf = (app: App, p: Item['pic'], cls = '') => 'icon' in p ? icon(p.icon, 'pic-ic') : app.portrait(p.kind, p.id, cls);
+const picOf = (app: App, p: Item['pic'], cls = '') => 'icon' in p ? icon(p.icon, 'pic-ic') : p.by ? h('span', { class: 'pic-group' }, [...p.by, p].map(q => app.portrait(q.kind, q.id))) : app.portrait(p.kind, p.id, cls);
 
 export class Dock {
   side: HTMLElement; panel: HTMLElement; card: HTMLElement; smalls: HTMLElement;
@@ -137,7 +137,7 @@ export class Dock {
 
   /* ---- what the animals nearby think of it ---- */
   private fillLikes() {
-    const { app } = this, c = app.client(), good = c && this.cat && !['staff', 'paths', 'height', 'buildings', 'food', 'scenery', 'animals', 'ocean', 'dinos'].includes(this.cat), home = good ? app.sim().d.byId.exhibit(c.exhibit) : undefined, key = good ? [c.species.join(), this.likedOnly, home?.id, home?.name].join() : ''; if (key === this.likesKey) return; this.likesKey = key;
+    const { app } = this, c = app.client(), good = c && this.cat && !['staff', 'paths', 'height', 'buildings', 'food', 'scenery', 'places', 'animals', 'ocean', 'dinos'].includes(this.cat), home = good ? app.sim().d.byId.exhibit(c.exhibit) : undefined, key = good ? [c.species.join(), this.likedOnly, home?.id, home?.name].join() : ''; if (key === this.likesKey) return; this.likesKey = key;
     if (!good) { this.likes.hidden = true; if (this.likedOnly) { this.likedOnly = false; this.fillGrid(); } fill(this.likes); return; }
     const who = c.species.length > 1 ? 'animals' : spoken(c.species[0])[1], box = h('input', { type: 'checkbox', onchange: () => { this.likedOnly = box.checked; app.sfx('click'); this.fillGrid(); this.likesKey = ''; } }); box.checked = this.likedOnly;
     this.likes.hidden = false; fill(this.likes,
@@ -286,7 +286,7 @@ export class Dock {
       if (garden) out.push(h('button', { class:'mix-chips', title: garden.name + ' · ' + garden.density, 'aria-label': 'Edit ' + garden.name, onclick:()=>this.app.plantMix(t.id) },
         garden.ids.map(id => this.app.portrait('prop',id)), icon('pencil')));
     }
-    if (t.kind === 'building') out.push(btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }));
+    if (t.kind === 'building' || t.kind === 'place') out.push(btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }));
     if (t.kind === 'animal') {
       out.push(segmented(b, 'Animal tools', [
         { v: false, text: [icon('paw'), 'Adopt'], title: 'Adopt an animal' },
@@ -331,7 +331,7 @@ export class Dock {
     if (t.kind === 'terrain' && this.app.tools.opts.landscape) return this.app.tools.opts.landscape.name;
     if (t.kind === 'prop' && this.app.tools.opts.garden) return this.app.tools.opts.garden.name;
     const d = this.app.sim().d.byId; return t.kind === 'clear' ? `Clear ${CLEAR.find(c => c.v === this.app.tools.opts.clear)!.name.toLowerCase()}` : t.kind === 'gate' ? 'Move the gate' : t.kind === 'moveAnimal' ? d.animal(t.animal)?.name ?? '' : t.kind === 'moveStaff' ? d.staff(t.staff)?.name ?? '' : t.kind === 'moveGuest' ? d.group(t.guest)?.name ?? '' : itemOfTool(t)?.name ?? ''; }
-  private how(t: Tool): string { const tap = this.app.touch() ? 'Tap' : 'Click'; return t.kind === 'animal' && this.app.tools.opts.habitat ? `${tap} open ground to build a habitat.` : t.kind === 'gate' ? `${tap} a piece of this exhibit's fence.` : t.kind === 'moveAnimal' ? `${tap} inside an exhibit to put it down.` : t.kind === 'moveStaff' || t.kind === 'moveGuest' ? `${tap} where they should go.` : t.kind === 'building' ? `${tap} where it should stand.` : t.kind === 'animal' ? `${tap} inside an exhibit.` : t.kind === 'barrier' ? 'Drag from corner to corner.' : t.kind === 'staff' ? `${tap} where they should start.` : 'Drag to draw.'; }
+  private how(t: Tool): string { const tap = this.app.touch() ? 'Tap' : 'Click'; return t.kind === 'animal' && this.app.tools.opts.habitat ? `${tap} open ground to build a habitat.` : t.kind === 'gate' ? `${tap} a piece of this exhibit's fence.` : t.kind === 'moveAnimal' ? `${tap} inside an exhibit to put it down.` : t.kind === 'moveStaff' || t.kind === 'moveGuest' ? `${tap} where they should go.` : t.kind === 'building' || t.kind === 'place' ? `${tap} where it should stand.` : t.kind === 'animal' ? `${tap} inside an exhibit.` : t.kind === 'barrier' ? 'Drag from corner to corner.' : t.kind === 'staff' ? `${tap} where they should start.` : 'Drag to draw.'; }
   /** The card at the foot of the picture: wanted when the panel is not there to say it, or a finger has to confirm. */
   private drawCard() {
     const T = this.app.tools, t = T.tool, folded = isPhone() && this.app.root.classList.contains('fold'), from = t && !(t.kind === 'building' && t.move) ? itemOfTool(t) : undefined, want = !!t && (T.waiting() || folded || !(this.cat && (from || t.kind === 'clear'))), key = want ? `${JSON.stringify(t)}|${T.waiting()}|${folded}|${T.opts.clear}|${T.opts.habitat}|${T.opts.style}|${T.opts.turn}|${T.opts.target?.species}|${T.opts.landscape?.name}|${JSON.stringify(T.opts.garden)}|${T.planning}|${!!T.invoice}` : '';

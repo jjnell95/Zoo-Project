@@ -1,6 +1,6 @@
 // The contract. Every module builds against this file. Change it only by adding.
-import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId } from '../content/ids.ts';
-export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId };
+import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId } from '../content/ids.ts';
+export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId };
 
 /* ------------------------------------------------------------------ time and space
  * Tile (x,y): integers, x east 0..w-1, y south 0..h-1. Tile centre is (x+.5, y+.5). One tile is about 4 m.
@@ -308,8 +308,11 @@ export type HabitatStyle = 'box' | 'natural' | 'reserve';
 export interface HabitatCommand {
   type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
 }
+/** A ready-made corner for guests, built in one go. x,y is the north-west tile of what it covers once turned. */
+export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: number; rot: Rot }
 export type Command =
   | HabitatCommand
+  | PlaceCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null }
@@ -406,7 +409,8 @@ export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'l
 export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
-      structures: { def: BuildingId; x: number; y: number; rot: Rot }[] }
+      structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
+      joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
