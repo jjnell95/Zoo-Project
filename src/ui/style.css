@@ -265,6 +265,7 @@ button.chip:hover { border-color: var(--red); background: linear-gradient(#FFF6D
 .habitat-style .ib.sm { flex: none; padding: .25rem; }
 .habitat-style .seg button { padding-inline: .25rem; }
 .habitat-style button { padding-inline: .4rem; font-size: .875rem; }
+.path-edge { flex: 1 1 100%; } .path-edge button { flex: 1 1 auto; min-width: 0; padding-inline: .2rem; font-size: .8125rem; }
 .det-opts .sexes { flex: 1; } .sexes button { flex: 1; }
 .det-lock { display: flex; align-items: center; gap: .5rem; padding: .375rem .5rem; border-radius: .5rem; background: #F3DDA8; font-weight: 600; font-size: .875rem; line-height: 1.2; }
 .det-lock > span { flex: 1; }
@@ -796,6 +797,7 @@ kbd { padding: 0 .375rem .125rem; border-radius: .375rem; border: 1.5px solid va
   .tc-t { flex: 1; min-width: 0; }
   .tc-opts { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .375rem; }
   .tc-opts .seg { flex: 1 1 auto; } .tc-opts .seg button { flex: 1 1 auto; }
+  .tc-opts { min-width: 0; } .tc-opts .path-mode button { padding-inline: .25rem; } .tc-opts .path-mode .ic { display: none; }
   .tc-b { order: 4; flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
   .tc-b .btn { padding-inline: .5rem; }
   .tc-b .btn:not(.yes) .ic { display: none; }

@@ -7,9 +7,12 @@ import { PANELS, TABS, allItems, departments, fans, favorites, itemOf, itemOfToo
 import type { App, Category, PanelId } from './app.ts';
 import { foreCard, PLANT_SIZES, poseable, type Brush, type ClearWhat, type Sex, type Tool } from './tools.ts';
 import { PATH_MODES } from './path-draw.ts';
+import { BENDS } from './curve.ts';
+import { BRUSH_SHAPES } from './brush-shape.ts';
 import { LANDSCAPES } from '../content/wilds.ts';
 import { landscapeMix } from './planting.ts';
-import { BUILDINGS, SPECIES } from '../content/index.ts';
+import { BUILDINGS, EDGINGS, EDGING_IDS, SPECIES } from '../content/index.ts';
+import type { EdgingId } from '../core/types.ts';
 import { BIOME, money } from './text.ts';
 import { dimensions, starterGroup } from '../sim/habitats.ts';
 import { spoken } from '../sim/animal-names.ts';
@@ -232,6 +235,7 @@ export class Dock {
   /* ---- how to use what is in hand ---- */
   private options(t: Tool, b: Binds): HTMLElement[] {
     const T = this.app.tools, o = T.opts, out: HTMLElement[] = [], sizes = <B extends Brush>(v: B[], get: () => B, set: (x: B) => void) => segmented(b, 'Brush size', v.map(x => ({ v: x, text: x === 'yard' ? 'Fill exhibit' : x === 'rect' ? 'Box' : h('i', { class: `dot dot-${x}` }), title: x === 'yard' ? 'One click fills the whole exhibit' : x === 'rect' ? 'Drag a box and fill it' : `${x} by ${x} tiles` })), get, set);
+    const shapes = segmented(b, 'Brush shape', BRUSH_SHAPES.map(s => ({ v: s.v, text: s.name, title: s.title })), () => o.shape, v => T.setOpts({ shape: v }));
     if (t.kind === 'barrier') out.push(segmented(b, 'How to draw', [{ v: 'yard' as const, text: [icon('yard'), 'Box'], title: 'Drag from corner to corner' }, { v: 'run' as const, text: [icon('line'), 'Line'], title: 'Drag along the edges of the tiles' }], () => o.barrier, v => T.setOpts({ barrier: v })));
     if (t.kind === 'terrain' && o.target) {
       const sp = SPECIES[o.target.species];
@@ -253,7 +257,7 @@ export class Dock {
         this.app.dock('plants', 'r:' + garden.ids[0]);
         T.setOpts({ scatter: true, mix: true, scatterBrush: garden.width, garden });
       }, { icon: 'leaf', title: 'Switch to matching plants' })));
-      out.push(sizes<Brush>(['yard', 1, 2, 3, 4, 5, 'rect'], () => o.brush, x => T.setOpts({ brush: x, brushSet: true })));
+      out.push(sizes<Brush>(['yard', 1, 2, 3, 4, 5, 'rect'], () => o.brush, x => T.setOpts({ brush: x, brushSet: true })), b.show(shapes, () => o.brush !== 'yard'));
       if (T.invoice) {
         out.push(h('div', { class: 'paint-bill' },
           iconBtn('undo', 'Undo last brushstroke', () => T.undo(), 'sm'),
@@ -264,9 +268,11 @@ export class Dock {
         { v: 'plan', text: 'Plan first', title: 'Try several materials before you pay. Escape discards the plan.' }
       ], () => T.planning ? 'plan' : 'now', v => T.startPaint(v === 'plan')));
     }
-    if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })));
-    if (t.kind === 'path') out.push(segmented(b, 'How to draw the path', PATH_MODES.map(m => ({ v: m.v, text: [icon(m.ic), m.name], title: m.title })), () => o.pathMode, v => T.setOpts({ pathMode: v })));
-    if (t.kind === 'path') out.push(b.show(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), () => o.pathMode !== 'plaza'));
+    if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })), shapes);
+    if (t.kind === 'path') out.push(segmented(b, 'How to draw the path', PATH_MODES.map(m => ({ v: m.v, text: [icon(m.ic), m.name], title: m.title })), () => o.pathMode, v => T.setOpts({ pathMode: v }), 'path-mode'));
+    if (t.kind === 'path') out.push(b.show(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), () => o.pathMode !== 'plaza' && o.pathMode !== 'round'));
+    if (t.kind === 'path') out.push(b.show(segmented(b, 'Bend', BENDS.map(v => ({ v: v.v, text: v.name, title: v.title + ' (R)' })), () => o.bend, v => T.setOpts({ bend: v })), () => o.pathMode === 'curve'));
+    if (t.kind === 'path') out.push(segmented<EdgingId | ''>(b, 'Border', [{ v: '', text: 'No border', title: 'Just the plain edge' }, ...EDGING_IDS.map(id => ({ v: id, text: EDGINGS[id].name, title: `${EDGINGS[id].hint}, ${money(EDGINGS[id].cost)} a tile` }))], () => o.edging ?? '', v => T.setOpts({ edging: v || null }), 'path-edge'));
     if (t.kind === 'prop') {
       const garden = o.garden;
       out.push(segmented(b, 'Planting', [
@@ -275,7 +281,7 @@ export class Dock {
         { v: 'custom', text: garden ? 'Edit mix' : 'Custom', title: 'Choose up to six plants and rocks' },
       ], () => o.scatter ? o.mix ? o.garden ? 'custom' : 'mix' : 'scatter' : 'single',
       v => v === 'custom' ? this.app.plantMix(t.id) : T.setOpts({ scatter: v !== 'single', mix: v === 'mix', garden: undefined }), 'plant-mode'));
-      out.push(b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter));
+      out.push(b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter), b.show(shapes, () => o.scatter));
       if (t.id !== 'clipped_hedge') {
         out.push(b.show(h('div', { class: 'habitat-style' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }),
           segmented(b, 'Angle', [{ v: true, text: 'Vary angle', title: 'Let each one face its own way' }], () => o.plantRot == null, () => T.setOpts({ plantRot: undefined }))), () => poseable(t, o)));

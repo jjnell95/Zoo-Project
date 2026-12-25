@@ -25,7 +25,7 @@ export interface Tab { id: Category; name: string; hint: string }
 export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[] = [
   { id: 'build', name: 'Build', title: 'Build exhibits', tabs: [
     { id: 'barriers', name: 'Fences', hint: 'Drag from corner to corner. A fence that goes all the way around makes an exhibit.' },
-    { id: 'paths', name: 'Paths', hint: 'Guests walk on paths. Draw a line, paint freely or fill a plaza, and lay one next to every exhibit.' },
+    { id: 'paths', name: 'Paths', hint: 'Guests walk on paths. Draw a line or a curve, paint freely or fill a plaza, and lay one next to every exhibit.' },
     { id: 'plants', name: 'Foliage', hint: 'Animals like the trees and plants they know from home.' },
     { id: 'rocks', name: 'Rocks', hint: 'Many animals like a rock or two to climb on or hide behind.' },
     { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Pick any terrain, then Mix landscape paints a whole savanna, woodland, rainforest, desert, swamp, tundra and more.' },

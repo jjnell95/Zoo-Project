@@ -2,7 +2,7 @@
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
-import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
@@ -147,10 +147,12 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
   if (cmd.path === null) return planBulldoze(c, { type: 'bulldoze', tiles: cmd.tiles, what: 'paths' });
   const def = entry(PATHS, cmd.path), code = PATH_IDS.indexOf(cmd.path) + 1;
   if (!def) return no('There is no such path.');
+  const trim = cmd.edging ? entry(EDGINGS, cmd.edging) : null, edge = trim ? EDGING_IDS.indexOf(trim.id) + 1 : 0, had = (t: number) => w.edging?.[t] ?? 0, trims = (t: number) => cmd.edging !== undefined && had(t) !== edge;
+  if (trim === undefined) return no('There is no such border.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
   const s = new Sieve(cmd.tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
-    if (w.path[t] === code) return undefined;
+    if (w.path[t] === code) return trims(t) ? null : undefined;
     const b = wallsOn(c, t), ex = exhibitOn(c, t);
     if (b) return `${The(b)} is in the way.`;
     if (ex) return `Guests cannot walk through ${ex.name}. Keep the path outside the fence.`;
@@ -158,8 +160,10 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
     return slope(c, t) > MAX_STEP ? 'That is too steep for a path.' : null;
   });
   if (!s.good.length) return no(s.why || `That is ${lower(def.name)} already.`, s.bad);
-  return { ok: true, cost: s.good.length * def.cost, ...s.rest, build: ed => {
-    for (const t of s.good) { setByte(ed, w.path, t, code); ed.touched.paths.add(t); }
+  const cost = s.good.reduce((n, t) => n + (w.path[t] === code ? 0 : def.cost) + (trim && trims(t) ? trim.cost : 0), 0);
+  return { ok: true, cost, ...s.rest, build: ed => {
+    if (trim) w.edging ??= new Uint8Array(w.w * w.h);
+    for (const t of s.good) { setByte(ed, w.path, t, code); if (trims(t)) setByte(ed, w.edging!, t, edge); ed.touched.paths.add(t); }
     takeProps(c, ed, s.good.flatMap(t => c.d.propsAt.get(t) ?? []));
   } };
 }
@@ -368,9 +372,9 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
   });
   if (!props.size && !buildings.size && !paths.length) return no(s.why || (what === 'paths' ? 'No path there.' : 'Nothing to clear there.'), s.bad);
   // Whatever stood here before the zoo did was never paid for.
-  const refund = worth([...props].filter(p => p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]]));
+  const refund = worth([...props].filter(p => p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]])) + worth(paths.filter(t => w.edging?.[t]).map(t => EDGINGS[EDGING_IDS[w.edging![t] - 1]]));
   return { ok: true, cost: -cents(refund) || 0, key: 'refunds', at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
-    for (const t of paths) { setByte(ed, w.path, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
+    for (const t of paths) { setByte(ed, w.path, t, 0); if (w.edging) setByte(ed, w.edging, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
     takeProps(c, ed, props); takeBuildings(c, ed, buildings);
   } };
 }

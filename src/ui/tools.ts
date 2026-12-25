@@ -1,9 +1,9 @@
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
-import type { HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PlaceCommand, PlaceId, PropId, Ref, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
+import type { EdgingId, HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PlaceCommand, PlaceId, PropId, Ref, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
 import type { Sfx } from '../core/game.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PLACES, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
-import { brushTiles, crossedTiles, edgeRun, edgesIn, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
+import { crossedTiles, edgeRun, edgesIn, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { scatterMix, type GardenMix } from './planting.ts';
@@ -11,6 +11,9 @@ import type { Landscape } from '../content/wilds.ts';
 import { landscapeStroke } from './landscape-brush.ts';
 import { PaintPlan } from './paint-plan.ts';
 import { drawPath, pathGap, type PathMode } from './path-draw.ts';
+import { BENDS, follow, type Bend } from './curve.ts';
+import { areaTiles, brushShapeOf, shapeTiles, type BrushShape } from './brush-shape.ts';
+import { savePrefs } from './prefs.ts';
 import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
@@ -32,14 +35,14 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode; bend: Bend; edging?: EdgingId | null; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean; word?: string } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
 export interface Forecast { exhibit: string; species: SpeciesId; score: number; first: { label: string; advice: string } | null; risk: string; total: number; tank: boolean }
 /** What the cost tag and the tool strip both show. */
 export interface Readout { cost: string; note: string; bad: string; warn: string; forecast: Forecast | null; ready: boolean }
-interface Stroke { a: Pick; seen: Set<number>; last: Pt; items: { x: number; y: number }[]; xFirst: boolean | null }
+interface Stroke { a: Pick; seen: Set<number>; trail: Pt[]; last: Pt; items: { x: number; y: number }[]; xFirst: boolean | null }
 interface Ptr { x: number; y: number; sx: number; sy: number; type: string; mode: 'none' | 'tool' | 'pan' | 'pinch'; button: number; moved: boolean; held: boolean }
 
 const SOUND: Record<Tool['kind'], Sfx> = { barrier: 'fence', terrain: 'path', sculpt: 'path', path: 'path', prop: 'plant', building: 'place', place: 'place', animal: 'animal', moveAnimal: 'animal', staff: 'good', moveStaff: 'place', moveGuest: 'place', gate: 'fence', clear: 'demolish' };
@@ -61,7 +64,7 @@ const NOTHING: Readout = { cost: '', note: '', bad: '', warn: '', forecast: null
 
 export class Tools {
   tool: Tool | null = null;
-  opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, pathMode: 'line', scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
+  opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, pathMode: 'line', bend: 'free', shape: 'square', scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
   readout: Readout = NOTHING;
   private paint = new PaintPlan();
   /** Ground the player has asked to be shown, until Escape, a tool or another choice puts it away. */
@@ -88,6 +91,7 @@ export class Tools {
   private aloud = h('div', { class: 'sr', role: 'status' }); private hover = h('div', { class: 'hover', hidden: true, 'aria-hidden': 'true' }); private carried = h('div', { class: 'carried', hidden: true, 'aria-hidden': 'true' });
 
   constructor(private app: App, private world: HTMLElement) {
+    this.opts.shape = brushShapeOf(app.prefs.brush);
     this.tag = h('div', { class: 'tag', hidden: true, 'aria-hidden': 'true' }); this.front = h('div', { class: 'front-mark', hidden: true, 'aria-hidden': 'true' }, h('span')); app.root.append(this.front, this.hover, this.carried, this.tag, this.aloud);
     world.addEventListener('pointerdown', e => this.down(e)); world.addEventListener('pointermove', e => this.move(e));
     world.addEventListener('pointerup', e => this.up(e, true)); world.addEventListener('pointercancel', e => this.up(e, false));
@@ -129,13 +133,16 @@ export class Tools {
   }
   rotate(d: 1 | -1 = 1) {
     const o = this.opts;
-    if (o.habitat) this.setOpts({ turn: ((o.turn + d + 4) % 4) as Rot });
+    if (this.bends()) this.setOpts({ bend: BENDS[(BENDS.findIndex(b => b.v === o.bend) + d + BENDS.length) % BENDS.length].v });
+    else if (o.habitat) this.setOpts({ turn: ((o.turn + d + 4) % 4) as Rot });
     // The first turn starts from the way nature had it in the preview, so it does not jump.
     else if (poseable(this.tool, o)) this.setOpts({ plantRot: (o.plantRot ?? this.shownRot) - d * EIGHTH });
     else this.setOpts({ rot: ((o.rot + d + 4) % 4) as Rot, rotSet: true });
     this.app.sfx('click');
   }
-  setOpts(o: Partial<ToolOpts>) { if (o.target) { this.opts.landscape = undefined; this.exitPaint(); } this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
+  /** Is there a curve in hand, with a bend to choose? */
+  bends() { return this.tool?.kind === 'path' && this.opts.pathMode === 'curve'; }
+  setOpts(o: Partial<ToolOpts>) { if (o.shape) { this.app.prefs.brush = o.shape; savePrefs(this.app.prefs); } if (o.target) { this.opts.landscape = undefined; this.exitPaint(); } this.rest = null; Object.assign(this.opts, o); this.dirty = true; this.changed(); }
   /** What undo would take back, for the button's label. */
   undoing(): string { if (this.paint.size) return 'the last brushstroke'; const d = this.deeds[this.deeds.length - 1]; return !d || !this.app.sim().canUndo() ? '' : 'undo' in d ? d.undo : ''; }
   /** Keep a note of something done, wherever it was ordered from. */
@@ -298,14 +305,16 @@ export class Tools {
   /* ---- strokes ---- */
   private begin() {
     const p = this.pick; if (!p?.tile) return;
-    this.stroke = { a: p, seen: new Set(), last: p.tile, items: [], xFirst: null }; this.extend();
+    this.stroke = { a: p, seen: new Set(), trail: [], last: p.tile, items: [], xFirst: null }; this.extend();
   }
   private extend() {
     const s = this.stroke, p = this.pick, t = this.tool; if (!s || !p?.tile || !t) return;
     const w = this.app.sim().state.world;
     if (s.xFirst == null || (p.tile.x === s.a.tile!.x && p.tile.y === s.a.tile!.y)) { const dx = Math.abs(p.fx - s.a.fx), dy = Math.abs(p.fy - s.a.fy); s.xFirst = Math.max(dx, dy) < 0.4 ? null : dx >= dy; }
     const size = t.kind === 'prop' ? (this.opts.scatter ? this.opts.scatterBrush : 1) : this.width(t);
-    for (const q of (t.kind === 'path' ? crossedTiles : strokeTiles)(s.last, p.tile)) for (const i of brushTiles(w, q, size)) {
+    if (t.kind === 'path') { const at = this.cursor ? { x: p.tile.x + 0.5, y: p.tile.y + 0.5 } : { x: p.fx, y: p.fy }, end = s.trail.at(-1); if (this.opts.pathMode === 'curve') follow(s.trail, at); else if (!end || Math.hypot(end.x - at.x, end.y - at.y) > 0.3) s.trail.push(at); }
+    const shape = t.kind === 'path' ? 'square' : this.opts.shape;
+    for (const q of (t.kind === 'path' ? crossedTiles : strokeTiles)(s.last, p.tile)) for (const i of shapeTiles(w, q, size, shape)) {
       if (t.kind === 'prop') {
         if (s.seen.has(i)) continue; s.seen.add(i);
         if (this.opts.scatter && !this.opts.garden) { const at = scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, PROPS[t.id].size, this.salt); if (at) s.items.push(at); }
@@ -338,7 +347,8 @@ export class Tools {
             ghost: { kind: 'tiles', tiles, color: TERRAIN[t.id].color }, note };
         }
         const from = s?.a.tile ?? tile!, brush = t.kind === 'sculpt' ? o.dig : o.brush, yard = brush === 'yard' ? sim.d.byId.exhibit(sim.d.exhibitAt[idx(w, from.x, from.y)]) : undefined;
-        const tiles = yard ? yard.tiles : brush === 'rect' ? rectTiles(w, from, tile!) : s ? [...s.seen] : brushTiles(w, tile!, this.width(t));
+        const tiles = yard ? yard.tiles : brush === 'rect' ? areaTiles(w, from, tile!, o.shape) : s ? [...s.seen] : shapeTiles(w, tile!, this.width(t), o.shape);
+        const flow = !yard && o.shape !== 'square' ? 'patch' as const : undefined;
         if (t.kind === 'terrain' && o.landscape) {
           const stroke = landscapeStroke(sim, o.landscape, tiles);
           if (!stroke.tiles.length) return { cmds: [], ghost: null, note: 'Choose open ground' };
@@ -346,22 +356,22 @@ export class Tools {
             note: o.landscape.name + ' · ' + plural(stroke.tiles.length, 'tile') };
         }
         const cmd: Command = t.kind === 'terrain' ? { type: 'terrain', tiles, terrain: t.id } : { type: 'sculpt', tiles, op: t.op, ...(t.op === 'level' ? { level: w.heights[from.y * (w.w + 1) + from.x] } : {}) };
-        return { cmds: [cmd], ghost: { kind: 'tiles', tiles, color: t.kind === 'terrain' ? TERRAIN[t.id].color : undefined }, note: yard ? `All of ${yard.name}, ${plural(tiles.length, 'tile')}` : plural(tiles.length, 'tile') };
+        return { cmds: [cmd], ghost: { kind: 'tiles', tiles, color: t.kind === 'terrain' ? TERRAIN[t.id].color : undefined, flow }, note: yard ? `All of ${yard.name}, ${plural(tiles.length, 'tile')}` : plural(tiles.length, 'tile') };
       }
       case 'path': {
-        const { tiles, note } = drawPath(w, o.pathMode, o.pathWidth, tile!, s && { from: s.a.tile!, seen: s.seen, xFirst: s.xFirst ?? true });
-        return { cmds: [{ type: 'path', tiles, path: t.id }], ghost: { kind: 'tiles', tiles, color: PATHS[t.id].color }, note };
+        const { tiles, note } = drawPath(w, o.pathMode, o.pathWidth, tile!, s && { from: s.a.tile!, seen: s.seen, xFirst: s.xFirst ?? true, trail: s.trail }, o.bend);
+        return { cmds: [{ type: 'path', tiles, path: t.id, ...(o.edging === undefined ? {} : { edging: o.edging }) }], ghost: { kind: 'tiles', tiles, color: PATHS[t.id].color, flow: t.id }, note };
       }
       case 'prop': {
         const d = PROPS[t.id];
         if (o.scatter && o.mix && o.garden) {
-          const tiles = s?.seen ?? brushTiles(w, tile!, o.scatterBrush);
+          const tiles = s?.seen ?? shapeTiles(w, tile!, o.scatterBrush, o.shape);
           const mix = scatterMix(sim, tiles, o.garden, this.salt);
           if (!mix.length) return { cmds: [], ghost: { kind: 'tiles', tiles: [...tiles] }, note: o.garden.layout ? 'This spot stays open. Drag farther.' : 'Drag to scatter' };
           return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: o.garden.name };
         }
-        const items = s ? s.items : o.scatter ? brushTiles(w, tile!, o.scatterBrush).map(i => scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, d.size, this.salt)).filter((i): i is Pt => !!i) : [snapProp(p.fx, p.fy, d.size)];
-        if (!items.length) return { cmds: [], ghost: { kind: 'tiles', tiles: brushTiles(w, tile!, o.scatterBrush) }, note: 'Drag to scatter' };
+        const items = s ? s.items : o.scatter ? shapeTiles(w, tile!, o.scatterBrush, o.shape).map(i => scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, d.size, this.salt)).filter((i): i is Pt => !!i) : [snapProp(p.fx, p.fy, d.size)];
+        if (!items.length) return { cmds: [], ghost: { kind: 'tiles', tiles: shapeTiles(w, tile!, o.scatterBrush, o.shape) }, note: 'Drag to scatter' };
         if (o.scatter && o.mix) {
           const pool = PROP_IDS.filter(id => {
             const q = PROPS[id];

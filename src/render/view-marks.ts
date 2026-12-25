@@ -7,9 +7,10 @@ import { edgeInfo, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
 import { exposureOn, exposureField } from '../sim/exposure.ts';
 import { bestView, viewField } from '../sim/views.ts';
 import { ORDER } from './view-water.ts';
+import { sketchFlow, type Flow } from './view-flow.ts';
 import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
-import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, propShape } from './view-objects.ts';
+import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, besidePath, propShape } from './view-objects.ts';
 import { plantSeason, monthFloat } from './view-shade.ts';
 import { leafy } from './models-foliage.ts';
 import type { Brink } from './view-brink.ts';
@@ -104,6 +105,20 @@ export class Marks {
       if (!v) this.strip(w, x + o, y, x + o, y + 1 - (s ? 0 : width), width, c, a); if (!e) this.strip(w, x + 1 - o, y + (n ? 0 : width), x + 1 - o, y + 1, width, c, a);
     }
   }
+  /** What is about to be laid, with the outline it will have: the tiles as `flow` draws them, and a line along their open sides. */
+  private flowing(w: World, f: Flow, tiles: Iterable<number>, paint: (i: number) => [RGB, number], width: number): void {
+    const up = 0.03; let k = 0;
+    for (const i of tiles) {
+      const x = i % w.w, y = (i / w.w) | 0, rim = f.shape(x, y), [c, a] = paint(k++), n = rim.length; let mx = 0, my = 0; for (const q of rim) { mx += (x + q.ix) / n; my += (y + q.iy) / n; }
+      const mid = this.y(w, mx, my) + up;
+      for (let j = 0; j < n; j++) {
+        const p = rim[j], q = rim[(j + 1) % n], ax = x + p.ix, ay = y + p.iy, bx = x + q.ix, by = y + q.iy; if (Math.abs(ax - bx) + Math.abs(ay - by) < 1e-5) continue;
+        this.ink.vert(mx, mid, my, c, a); this.ink.vert(ax, this.y(w, ax, ay) + up, ay, c, a); this.ink.vert(bx, this.y(w, bx, by) + up, by, c, a);
+        if (p.open) { const l = Math.hypot(bx - ax, by - ay), nx = ((by - ay) / l) * width / 2, ny = (-(bx - ax) / l) * width / 2; this.strip(w, ax - nx, ay - ny, bx - nx, by - ny, width, CHALK, 0.95, up + 0.002); }
+      }
+    }
+  }
+  private drawn: { of: Ghost; flow: Flow } | null = null;
   private at<T extends { x: number; y: number; px: number; py: number }>(o: T, alpha: number): [number, number] { return [lerp(o.px, o.x, alpha), lerp(o.py, o.y, alpha)]; }
 
   private selection(sim: Sim, alpha: number, time: number, span: number): void {
@@ -148,7 +163,7 @@ export class Marks {
       });
       structures.forEach((b, i) => {
         const p = buildingSpot(sim, b.def, b.x, b.y, b.rot), obj = root.children[i];
-        obj.position.set(p.x, p.y, p.z); obj.rotation.y = facing(b.rot);
+        obj.position.set(p.x, p.y, p.z); obj.rotation.y = p.turn;
       });
       plants.forEach((p, i) => {
         const obj = root.children[structures.length + i];
@@ -156,7 +171,7 @@ export class Marks {
       });
     } else if (g.kind === 'building') {
       fresh(`b:${g.def}:${g.ok}`, () => { const s = buildingShape(g.def as BuildingId); return [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; });
-      const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = facing(g.rot);
+      const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = s.turn;
     } else if (g.kind === 'prop') {
       const groups = new Map<PropId, typeof g.items>();
       for (const p of g.items.slice(0, 400)) {
@@ -173,8 +188,8 @@ export class Marks {
       batches.forEach(({ def, items }, k) => {
         const m = root.children[k] as THREE.InstancedMesh; m.count = items.length;
         items.forEach((p, i) => {
-          const y = plantHeight(r, def, p.x, p.y, p.scale);
-          m.setMatrixAt(i, plantMatrix(mm, def, p.x, y, p.y, p.rot, p.scale));
+          const [x, z] = besidePath(sim, def, p.x, p.y), y = plantHeight(r, def, x, z, p.scale);
+          m.setMatrixAt(i, plantMatrix(mm, def, x, y, z, p.rot, p.scale));
         });
         m.instanceMatrix.needsUpdate = true;
       });
@@ -211,6 +226,12 @@ export class Marks {
       }
     } else if (g.kind === 'tiles') {
       const bad = new Set(g.bad ?? []), cut = new Set(g.cut ?? []), all = new Set(g.tiles), c = g.color ? rgb(g.color) : YES, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
+      if (g.flow) {
+        const f = this.drawn?.of === g ? this.drawn.flow : (this.drawn = { of: g, flow: sketchFlow(this.ground.relief, all, g.flow, bad) }).flow, list = [...all].filter(i => f.has(i)), path = g.flow !== 'patch';
+        this.flowing(w, f, list, k => { const i = list[k], b = bad.has(i); return [b ? NO : cut.has(i) ? CUT : c, b ? 0.62 : cut.has(i) ? 0.8 : path ? 0.78 : 0.5]; }, line);
+        for (const i of cut) { const [x, y] = f.clear(i % w.w + 0.5, ((i / w.w) | 0) + 0.5, 0.36); this.strip(w, x - 0.2, y + 0.2, x + 0.2, y - 0.2, 0.16, BARK, 0.75, 0.036); }
+        return;
+      }
       const palette = new Map<string, ReturnType<typeof rgb>>();
       let k = 0;
       for (const i of all) {
