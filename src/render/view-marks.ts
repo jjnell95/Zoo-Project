@@ -1,4 +1,5 @@
 // Drawn on top of the model: selection rings, outlines, flight distance, ghosts of what is about to be built, and the heat overlays.
+import { ropeShape } from './view-ropes.ts';
 import * as THREE from 'three';
 import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, SpeciesId, StaffRole } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
@@ -131,7 +132,7 @@ export class Marks {
     const r = this.selected; if (!r) return; const w = sim.state.world, line = Math.min(0.16, Math.max(0.04, span * 0.0022)), beat = 1 + Math.sin(time * 3) * 0.035;
     if (r.type === 'animal') {
       const a = sim.d.byId.animal(r.id); if (!a) return; const [x, y] = this.brink.at(a, alpha), size = Math.max(0.24, (SPECIES[a.species]?.size ?? 0.6) * 0.55);
-      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank || a.act==='fly' || a.act==='perch' ? groundY(w, x, y) + this.brink.height(a,alpha) - (e?.tank ? .12 : 0) : undefined;
+      const e = sim.d.byId.exhibit(a.exhibit), up = e?.tank || a.act==='fly' || a.act==='perch' || a.aloft ? groundY(w, x, y) + this.brink.height(a,alpha) - (e?.tank ? .12 : 0) : undefined;
       // Water hides what is in it from the depth test, so marks in a tank lean on the faint see-through pass, turned up.
       const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, PICKED, see, { up });
       if (this.overlay === 'exposure') this.flight(sim, r.id, x, y, alpha, line, see);
@@ -176,11 +177,12 @@ export class Marks {
         obj.position.set(p.x, groundY(plot, p.x, p.y), p.y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
       });
     } else if (g.kind === 'building') {
-      const coat = g.ok ? coatOf(sim.state, g) : [null, null] as const, dyed = !!(coat[0] || coat[1]);
-      fresh(`b:${g.def}:${g.ok}:${coat}`, () => {
+      const coat = g.ok ? coatOf(sim.state, g) : [null, null] as const, dyed = !!(coat[0] || coat[1]), ropes = g.ropes ?? [];
+      fresh(`b:${g.def}:${g.ok}:${coat}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => {
         const s = buildingShape(g.def as BuildingId), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
         if (dyed) for (const [i, geo] of [s.body, s.glow, s.spin, s.glass].filter(x => !!x).entries()) if (geo === s.body || geo === s.spin) { const m = o.children[i] as THREE.Mesh; m.geometry.setAttribute('color', paintedColors(geo!, coat[0], coat[1])); m.material = this.dyed; }
-        return [o];
+        if (!g.ok || !ropes.length) return [o];
+        const m = new THREE.Mesh(ropeShape(ropes, true), this.good); m.geometry.userData.mine = true; m.renderOrder = ORDER.ghost; return [o, m];
       });
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = s.turn;
     } else if (g.kind === 'prop') {

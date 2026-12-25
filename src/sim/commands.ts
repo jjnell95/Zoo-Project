@@ -14,6 +14,8 @@ import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { finish, planLook } from './paint.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
+import { strungSays } from './treetops.ts';
+import { isPost } from '../core/treetops.ts';
 import { answer, noteYoung } from './letters.ts';
 import { easeEarth } from './smooth.ts';
 import { planStamp, stampSites } from './stamp.ts';
@@ -342,7 +344,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
     }
   }
   const front = frontTile(def, x, y, rot), open = !def.needsPath || (inside(w, front.x, front.y) && w.path[idx(w, front.x, front.y)] !== 0);
-  return { ok: true, cost: def.cost + steps * SCULPT, at, ...(open ? {} : { reason: 'Its front door needs a path before anyone can use it.' }), build: ed => {
+  return { ok: true, cost: def.cost + steps * SCULPT, at, ...(!open ? { reason: 'Its front door needs a path before anyone can use it.' } : isPost(def.id) ? { reason: strungSays(c, def.id, x, y, rot) } : {}), build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
     const b = finish(freshBuilding(c, cmd), cmd);
@@ -586,8 +588,8 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
   return { ok: true, cost: 0, reason: caution(c, def, h.ex, a.id), act: () => {
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
-    if (a.act === 'fly' || a.act === 'perch') a.z = a.pz = a.tz = 0;
-    delete a.flight;
+    if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
+    delete a.flight; delete a.aloft;
     a.act = 'idle'; a.actUntil = c.state.tick;
     if (far) a.composure = Math.max(0, a.composure - 15);       // nobody enjoys a crate
     moveIn(c, a, def, h.ex);

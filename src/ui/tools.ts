@@ -27,6 +27,8 @@ import { api } from './simapi.ts';
 import { frontOpen, guestFace, planOf, readyFor, speciesName, topComplaint } from './parts.ts';
 import { stillToDo } from '../sim/readiness.ts';
 import { exhibitBeside, isSign } from '../sim/signs.ts';
+import { strung } from '../sim/treetops.ts';
+import { isPost } from '../core/treetops.ts';
 import { ROLE, inline, join, lower, money, plural } from './text.ts';
 import { h } from './dom.ts';
 import { face, faceFor } from './icons.ts';
@@ -494,7 +496,7 @@ export class Tools {
     cmds.push({ type: 'building', def: id, x: at.x, y: at.y, rot, ...(paint && { paint }), ...(words && { words }) });
     const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
     const says = id === 'exhibit_sign' ? exhibitBeside(sim, { ...at, rot, def: id }) : undefined;
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint }, note: says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, paint, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: says ? 'Sign for ' + says.name : talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private planPlace(id: PlaceId, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, def = PLACES[id];

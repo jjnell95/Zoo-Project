@@ -39,6 +39,10 @@ export type LandlifeId = typeof LANDLIFE_IDS[number];
 export const WATERLIFE_IDS = ['platypus', 'pelican', 'leafy_seadragon'] as const;
 export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
+/** They live on the ropes between climbing poles (core/treetops.ts). */
+export const TREETOP_IDS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
+export type TreetopId = typeof TREETOP_IDS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -76,6 +80,7 @@ export const SPECIES_IDS = [
   ...COAST_IDS,
   ...LANDLIFE_IDS,
   ...WATERLIFE_IDS,
+  ...TREETOP_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -199,6 +204,8 @@ export const BUILDING_IDS = [
   'hot_spring',
   // signs with the player's own words
   'exhibit_sign', 'welcome_arch',
+  // inside exhibits: posts with ropes between them
+  'climbing_pole', 'treetop_tower',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

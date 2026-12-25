@@ -594,7 +594,7 @@ export class Houses {
       if (D.height > 0.8 && !D.onPath) for (const t of targets) { const s = h.spot, dx = s.x - t.x, dz = s.z - t.z, half = Math.max(s.w, s.d) / 2, along = dx * ex + dz * ez, side = Math.abs(dx * ez - dz * ex); if (along > half * 0.7 && side < half + 0.15 && t.y + (along - half) * rise < s.y + D.height) goal = 0.3; }
       if (sight && D.height > .23 && h.b.def !== 'hot_spring') {      // whoever is in a spring is looked at in it
         const p = h.spot;
-        goal = sight.opacity(p.x,p.y,p.z,Math.hypot(p.w,p.d)*.5,D.height);
+        goal = sight.shares(p.x,p.z) ? 1 : sight.opacity(p.x,p.y,p.z,Math.hypot(p.w,p.d)*.5,D.height);
       }
       if (goal !== h.op) { h.op += (goal - h.op) * (sight ? 1 : k); if (Math.abs(goal - h.op) < 0.01) h.op = goal; look = true; }
       if (look) this.paint(h);

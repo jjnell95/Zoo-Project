@@ -48,6 +48,7 @@ const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
   red_fox: 'north', fennec: 'africa', painted_dog: 'africa', raccoon: 'west', tapir: 'asia', alpaca: 'south', crowned_crane: 'africa', cassowary: 'outback', aardvark: 'africa',
   zebra: 'africa', giraffe: 'africa', lion: 'africa', elephant: 'africa', white_rhino: 'africa', hippo: 'africa', cheetah: 'africa', ostrich: 'africa', warthog: 'africa', gorilla: 'africa', okapi: 'africa', crocodile: 'africa', penguin: 'africa', giant_tortoise: 'africa',
   lemur: 'madagascar', dodo: 'madagascar', orangutan: 'asia', tiger: 'asia', snow_leopard: 'asia', komodo_dragon: 'asia', peafowl: 'asia', red_panda: 'asia', giant_panda: 'east',
+  siamang: 'asia', spider_monkey: 'south', golden_lion_tamarin: 'south', two_toed_sloth: 'south',
   camel: 'desert', gray_wolf: 'north', brown_bear: 'north', polar_bear: 'north', bison: 'west', moose: 'north', pronghorn: 'west', jaguar: 'south', giant_anteater: 'south', capybara: 'south', flamingo: 'south', megatherium: 'south',
   kangaroo: 'outback', thylacine: 'outback', gazelle: 'africa', wildebeest: 'africa', gemsbok: 'africa', hyena: 'africa', meerkat: 'africa', mandrill: 'africa', chimpanzee: 'africa', leopard: 'africa', black_panther: 'asia', black_bear: 'west', ibex: 'north', emperor_penguin: 'north', woolly_rhino: 'north', mammoth: 'north', smilodon: 'west',
 };
@@ -105,6 +106,7 @@ const YOUNG: Partial<Record<SpeciesId, string>> = {
   plateosaurus: 'hatchling', argentinosaurus: 'hatchling', liopleurodon: 'pup', dunkleosteus: 'fry',
   red_fox: 'kit', fennec: 'kit', painted_dog: 'pup', raccoon: 'kit', tapir: 'calf', alpaca: 'cria', crowned_crane: 'chick', cassowary: 'chick', aardvark: 'cub',
   whale_shark: 'pup', narwhal: 'calf', manatee: 'calf', sawfish: 'pup', marlin: 'fry', eagle_ray: 'pup', humpback: 'calf', ribbon_seal: 'pup', mosasaurus: 'pup', megalodon: 'pup',
+  siamang: 'infant', spider_monkey: 'infant', golden_lion_tamarin: 'infant', two_toed_sloth: 'infant',
   zebra: 'foal', giraffe: 'calf', lion: 'cub', elephant: 'calf', white_rhino: 'calf', hippo: 'calf', cheetah: 'cub', ostrich: 'chick', warthog: 'piglet', gorilla: 'infant', lemur: 'infant', okapi: 'calf', orangutan: 'infant', tiger: 'cub', red_panda: 'cub', giant_panda: 'cub', snow_leopard: 'cub',
   camel: 'calf', gray_wolf: 'pup', brown_bear: 'cub', bison: 'calf', moose: 'calf', pronghorn: 'fawn', jaguar: 'cub', giant_anteater: 'pup', capybara: 'pup', flamingo: 'chick', kangaroo: 'joey', polar_bear: 'cub', penguin: 'chick', peafowl: 'chick',
   dolphin: 'calf', beluga: 'calf', sea_lion: 'pup', sea_otter: 'pup', reef_shark: 'pup', hammerhead: 'pup', manta_ray: 'pup', mammoth: 'calf', smilodon: 'cub', megatherium: 'calf', thylacine: 'joey', dodo: 'chick', elasmosaurus: 'calf',
@@ -147,6 +149,7 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
   lion: CAT, cheetah: CAT, tiger: CAT, snow_leopard: CAT, jaguar: CAT, smilodon: CAT, gray_wolf: DOG, thylacine: DOG, brown_bear: BEAR, polar_bear: BEAR, sea_lion: WHALE, sea_otter: WHALE, dolphin: WHALE, beluga: WHALE,
   gorilla: APE, orangutan: APE, lemur: APE, ostrich: BIRD, flamingo: BIRD, penguin: BIRD, peafowl: BIRD, dodo: BIRD, crocodile: REPTILE, komodo_dragon: REPTILE, giant_tortoise: REPTILE, sea_turtle: REPTILE,
   reef_shark: FISH, hammerhead: FISH, manta_ray: FISH, octopus: SOFT, elasmosaurus: REPTILE, sunfish: FISH, red_panda: SMALL, giant_panda: SMALL, giant_anteater: SMALL, capybara: SMALL, kangaroo: SMALL, warthog: SMALL,
+  siamang: APE, spider_monkey: APE, golden_lion_tamarin: APE, two_toed_sloth: SMALL,
   leopard: CAT, black_panther: CAT, hyena: DOG, black_bear: BEAR, mandrill: APE, chimpanzee: APE, emperor_penguin: BIRD, walrus: WHALE, orca: WHALE, great_white: FISH, meerkat: SMALL,
 };
 export const ailment = (s: Sim, sp: SpeciesDef): string => pick(s.state, AILMENT[sp.id] ?? (sp.group === 'prehistoric' && sp.biome === 'mesozoic' ? GIANT : HOOF));
@@ -165,6 +168,7 @@ const SPOKEN: Partial<Record<SpeciesId, [string, string]>> = {
   crocodile: ['crocodile', 'crocodiles'], giant_tortoise: ['tortoise', 'tortoises'], penguin: ['penguin', 'penguins'], peafowl: ['peacock', 'peacocks'], dolphin: ['dolphin', 'dolphins'], beluga: ['beluga', 'belugas'], sea_lion: ['sea lion', 'sea lions'], sea_turtle: ['sea turtle', 'sea turtles'],
   reef_shark: ['reef shark', 'reef sharks'], hammerhead: ['hammerhead', 'hammerheads'], manta_ray: ['manta ray', 'manta rays'], octopus: ['octopus', 'octopuses'], sunfish: ['sunfish', 'sunfish'],
   mammoth: ['mammoth', 'mammoths'], smilodon: ['saber-tooth', 'saber-tooths'], megatherium: ['ground sloth', 'ground sloths'],
+  golden_lion_tamarin: ['tamarin', 'tamarins'], two_toed_sloth: ['sloth', 'sloths'],
   gazelle: ['gazelle', 'gazelles'], hyena: ['hyena', 'hyenas'], black_bear: ['black bear', 'black bears'], ibex: ['ibex', 'ibex'], great_white: ['great white shark', 'great white sharks'], woolly_rhino: ['woolly rhino', 'woolly rhinos'],
 };
 /** The everyday word for one of them, and for more. */

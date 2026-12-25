@@ -27,7 +27,10 @@ export class PortraitSight {
   }
   /** Foot of the tree or bush it is eating from. That one belongs in the picture, unless it stands in front of the animal. */
   meal: { x: number; y: number } | null = null;
+  /** The posts it climbs between. A slim one never hides much. */
+  posts: readonly { x: number; y: number; rim: number }[] = [];
   shares(x: number, z: number) {
+    for (const p of this.posts) if (p.x === x && p.y === z && (p.rim < .5 || ((x - this.x) * this.eye.x + (z - this.z) * this.eye.z) / this.cos < .55)) return true;
     return !!this.meal && this.meal.x === x && this.meal.y === z && ((x - this.x) * this.eye.x + (z - this.z) * this.eye.z) / this.cos < .55;
   }
 

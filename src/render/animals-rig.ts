@@ -340,13 +340,13 @@ export class Shape {
     return this;
   }
   /** An owl looks forward. Attach the iris to the curved facial disc
-   * and register both eyes for the same blink as a side-facing gaze. */
-  frontEye(z: number, y: number, r: number, iris: string, pupil: number) {
+   * and register both eyes for the same blink as a side-facing gaze. `k` is for a head drawn smaller than an owl's. */
+  frontEye(z: number, y: number, r: number, iris: string, pupil: number, k = 1) {
     const first = this.pos.n / 3;
-    this.stamp(blot(z, y, r, 14, .012, .98, 1), iris, { from: 'front', last: true, eps: .004 });
-    this.stamp(blot(z, y, pupil, 12, .01), '#14121A', { from: 'front', last: true, eps: .0052 });
-    const k = Math.min(1, r / .0164);     // the light in a small eye is small
-    this.stamp(blot(z+.005*k, y+.007*k, .0047*k, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
+    this.stamp(blot(z, y, r, 14, .012, .98, 1), iris, { from: 'front', last: true, eps: .004*k, crumb: k < 1 ? 2e-7 : undefined });
+    this.stamp(blot(z, y, pupil, 12, .01), '#14121A', { from: 'front', last: true, eps: .0052*k, crumb: k < 1 ? 2e-7 : undefined });
+    const spark = Math.min(1, r / .0164);     // the light in a small eye is small
+    this.stamp(blot(z+.005*spark, y+.007*spark, .0047*spark, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063*k, crumb: k < 1 ? 2e-7 : undefined });
     if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
   }
   private under = -1;                           // the triangle that line last came out through
@@ -413,7 +413,7 @@ export class Shape {
    *  (x, y) and lands on both flanks; `from: 'top'` reads it as (x, z) laid on the back, 'front' as (z, y) on the face.
    *  `lift` stacks one marking on another. `min` skips faces turned further from view than this cosine: a round spot thrown
    *  onto a slanting back would smear, so spots go on flank and back separately. Pieces shift along the view axis only, so they meet without gaps over a ridge. */
-  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean } = {}): this {
+  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean; crumb?: number } = {}): this {
     const from = o.from ?? 'side', A = from === 'side' ? 0 : from === 'top' ? 0 : 2, B = from === 'top' ? 2 : 1, C = from === 'side' ? 2 : from === 'top' ? 1 : 0;
     const eps = (o.eps ?? 0.009) * (o.lift ?? 1), out: number[] = [], T: ArrayLike<number> = this.fine ? this.pos.a : this.tris, L = this.nor.a, turn: number[] = []; if (this.fine) poly = eased(poly);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -434,7 +434,7 @@ export class Shape {
       if (p.length < 3) continue;
       const clean = p.filter((r, j) => { const t = p[(j + 1) % p.length]; return Math.hypot(r[0] - t[0], r[1] - t[1]) > 1e-4; });
       if (clean.length < 3) continue;
-      const pts = clean.map(r => new THREE.Vector2(...r)), sliver = Math.abs(THREE.ShapeUtils.area(pts)); if (sliver < this.grain) continue;
+      const pts = clean.map(r => new THREE.Vector2(...r)), sliver = Math.abs(THREE.ShapeUtils.area(pts)); if (sliver < (o.crumb ?? this.grain)) continue;
       if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
       const lift = (r: THREE.Vector2): V3 => {
         const k1 = ((r.x - a[A]) * (c[B] - a[B]) - (r.y - a[B]) * (c[A] - a[A])) / area, k2 = ((b[A] - a[A]) * (r.y - a[B]) - (b[B] - a[B]) * (r.x - a[A])) / area, q: V3 = [0, 0, 0];

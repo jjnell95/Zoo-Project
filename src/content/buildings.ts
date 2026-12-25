@@ -1,4 +1,6 @@
 import type { BuildingId, BuildingDef, BuildingRole, SpeciesId } from '../core/types.ts';
+import { TREETOP_IDS } from './ids.ts';
+import { TREETOP_TOYS } from './species-treetop.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
@@ -116,6 +118,9 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   // signs
   exhibit_sign: b('exhibit_sign', 'Exhibit sign', 'decor', 45, 1, 1, 1, 1.09, 4, 'Shows the name of the exhibit beside it and who lives there. Or write your own words.', { onPath: true }),
   welcome_arch: b('welcome_arch', 'Welcome arch', 'decor', 260, 4, 1, 1, 2.32, 8, 'A big painted banner over the path. It says welcome, or anything you like.', { onPath: true }),
+  // posts for treetop animals, with ropes that tie themselves (core/treetops.ts)
+  climbing_pole: b('climbing_pole', 'Climbing pole', 'enrich', 95, 2, 1, 1, 2.05, 2, 'Put up two or more. Ropes tie themselves to every pole and strong tree within 5 tiles.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.75 })),
+  treetop_tower: b('treetop_tower', 'Treetop tower', 'enrich', 340, 6, 2, 2, 2.75, 5, 'Room for the whole family, with ropes to poles and trees nearby. A basket brings dinner up, so they can stay up.', inside({ enrich: 1, likes: [...TREETOP_IDS], radius: 4.25, research: 'enrichment_1' })),
 };
 
 // What the later arrivals play with, kept by toy so that the long lists above stay as they are.
@@ -124,3 +129,4 @@ const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
   puzzle_feeder: ['gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['japanese_macaque'],
 };
 for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }
+for (const [toy, who] of Object.entries(TREETOP_TOYS)) (BUILDINGS[toy as BuildingId].likes as SpeciesId[]).push(...who);

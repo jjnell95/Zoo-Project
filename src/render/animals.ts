@@ -44,6 +44,10 @@ import { FIRM, GROUND_LIGHT, bodyPatch, standOut, type Blobs } from './view-blob
 import type { Culler } from './view-batch.ts';
 import { BEND_FLOATS, bendPortrait, bindSkin, writeSkin } from './animals-skin.ts';
 import { Footing } from './animals-contact.ts';
+import { newGrip, type Grip } from './animals-climbing.ts';
+import { highAct, onRopes } from './animals-ropes.ts';
+import { treetops, type Net } from '../sim/treetops.ts';
+import { isTreetop, KNACKS, type TreetopId } from '../core/treetops.ts';
 import { Splashes } from './animals-splash.ts';
 import { dipOf, disguise, dives, PLUNGE } from './animals-dips.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
@@ -164,6 +168,10 @@ class Batch {
 interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
   skin?: ArtSkin;
+  /** For those who climb: their holds, the pose of the last frame, and the one that is being left behind. */
+  high?: { grip: Grip; how: string; last?: Float32Array; from?: Float32Array; fade: number; near: number; tick: number };
+  /** Where its body is in the world, for whoever rides on it. */
+  seat?: Float32Array;
   feet?: Float32Array;
   wake: number;
   damp: number;            // 0..1 how wet the fur is
@@ -198,6 +206,16 @@ function writeMatrix(out: Float32Array | number[], o: number, J: Joints, i: numb
   }
   out[o + 3] = 0; out[o + 7] = 0; out[o + 11] = 0; out[o + 15] = 1;
 }
+/** Put the root of a baby on the body that carries it: chest to chest, along the back, or belly to belly. Two on one back lie side by side. */
+function sitOn(by: Actor, k: Actor, id: number): void {
+  const m = by.seat!, how = k.rig.plan.carry!, at = by.rig.parts[0].at, s = k.scale, side = how.how === 'back' ? (id % 2 ? 1 : -1) * how.at[2] : 0, p = [how.at[0] - at[0], how.at[1] - at[1], side], ax = [0, 4, 8].map(o => { const l = Math.hypot(m[o], m[o + 1], m[o + 2]) || 1; return [m[o] / l, m[o + 1] / l, m[o + 2] / l]; });
+  const [sx, sy, sz] = how.how === 'chest' ? [-1, 1, -1] : how.how === 'belly' ? [1, -1, -1] : [1, 1, 1], q = how.mine;
+  for (let i = 0; i < 3; i++) {
+    const X = ax[0][i] * sx * s, Y = ax[1][i] * sy * s, Z = ax[2][i] * sz * s, w = m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i];
+    root[i * 4] = X; root[i * 4 + 1] = Y; root[i * 4 + 2] = Z; root[i * 4 + 3] = w - X * q[0] - Y * q[1] - Z * q[2];
+  }
+  k.x = root[3]; k.floor = root[7]; k.z = root[11];
+}
 /** A star of the show and the pool it does it in (view-stars.ts): the middle of the building, how it is turned, the height of the water, the ring the simulation has it swim in its own tank, and the one it is drawn on. */
 export interface Turn { x: number; z: number; turn: number; water: number; cx: number; cy: number; ring: { x: number; z: number; rx: number; rz: number } }
 const waterAt = (w: World, x: number, y: number) => inside(w, Math.floor(x), Math.floor(y)) && !!TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(y) * w.w + Math.floor(x)]]]?.water;
@@ -215,6 +233,8 @@ export class AnimalRenderer {
   private actors = new Map<number, Actor>(); 
   /** Who is on in the stadium just now. The view keeps it. */
   readonly cast = new Map<number, Turn>();
+  /** The ropes of this zoo. The view keeps it. */
+  net: Net | null = null;
   private stills = new Map<string, THREE.BufferGeometry>(); private splashes: Splashes;
   private frame = 0; private dots = 100; private lastTick = -1; private lastAlpha = -1;
   private readonly joint = new THREE.Sphere();
@@ -247,18 +267,31 @@ export class AnimalRenderer {
       k.away = false;
       const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!L.serpentine && !L.swimmer && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch') {
+      if (!L.serpentine && !L.swimmer && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
-      setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
-      if (k.rig.legs.length && !c.bath && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
+      const high = isTreetop(a.species) ? k.high ??= { grip: newGrip(), how: '', fade: 0, near: 0, tick: 0 } : undefined;
+      c.hold = undefined; c.beam = 0;
+      if (high && a.aloft) {
+        const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
+      }
+      setRoot(k.x, k.floor, k.z, k.heading, slope * (a.aloft ? 1 : tilt), bank * tilt, k.scale);
+      if (k.rig.legs.length && !c.bath && !a.aloft && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, y);
       } else c.footing = undefined;
+      const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away && Math.abs(a.x - lap.a.x) + Math.abs(a.y - lap.a.y) < 0.3;
       const J = animate(k.rig, c);
+      if (c.rides) sitOn(lap!, k, a.id); else if (high) {      // from one way of holding on to the next in a quarter of a second, or as long as a sloth takes
+        const how = c.hold ? (c.hold.mode === 'rim' ? 'post' : k.rig.tail.length > 3 && !c.hold.moving ? 'tail' : c.hold.mode) : c.beam ? 'beam' : a.aloft ? 'deck' : 'ground';
+        if (how !== high.how) { if (high.how && high.last && c.dt < 1 && sim.state.tick - high.tick < 12) { high.from = high.last.slice(); high.fade = 1; } high.how = how; }
+        if (high.fade > 0 && high.from) { const u = high.fade; J.blend(high.from, u * u * (3 - 2 * u)); high.fade = Math.max(0, high.fade - c.dt / (KNACKS[a.species as TreetopId].style === 'crawl' ? 1.5 : 0.28)); }
+        high.last = J.copy(high.last); high.tick = sim.state.tick;
+      }
+      if (high) { k.seat ??= new Float32Array(16); writeMatrix(k.seat, 0, J, 0); }
       if (L.serpentine) traceSpine(J, w, root, k.floor - k.y, this.relief);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
       // Warm colours vanish first with depth. Keep the markings clear at eye level.
@@ -318,7 +351,7 @@ export class AnimalRenderer {
    *  `lamp` says the lamp throws shadows of its own. `close` is the wildlife camera, where each foot gets a firm line of shade that shows past the hoof. */
   ground(out: Blobs, dark: number, w: World, lamp = false, close = false): void {
     for (const k of this.actors.values()) {
-      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
+      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' || k.a.aloft ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const body = bodyPatch(dark, long, k.rig.light, groundLight(w, k.x, k.z), lamp && !L.swimmer), alike = body.alike;
       if (k.spine && this.dots > 90) {
         // A single oval cuts across a coil and misses most of a moving tail.
@@ -421,8 +454,10 @@ export class AnimalRenderer {
       x += (home.x + fw / 2 - x) * 0.7 * f; z += (home.y + fd / 2 - z) * 0.7 * f; snug = 1 - f * (1 - Math.min(1, 0.74 * Math.min(fw / Math.max(c1, 1e-3), fd / Math.max(s1, 1e-3)) / drawnLength(a.species)));
     }
     const top = star ? star.water : groundY(w, x, z) + TANK_DEPTH;
-    const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.act;
-    const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots); k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
+    const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.aloft ? highAct(a) : a.act;
+    const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots);
+    if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
+    k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
@@ -532,15 +567,17 @@ export class AnimalRenderer {
     // The shore is higher than the wading animal's feet. Follow the same
     // eased waterline as the model. A stadium sightline already uses floor.
     const sink = actor && !this.cast.has(a.id) ? actor.sink : 0;
-    const rise = (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : .51)) - sink;
+    // A sloth sits up against the post with its whole length.
+    const hugs = a.aloft?.way === 'deck' && isTreetop(a.species) && KNACKS[a.species].style === 'crawl', hung = hugs ? r.spec.len * s * .92 : a.aloft?.way === 'rope' && isTreetop(a.species) ? KNACKS[a.species].hang * s * r.spec.len / drawnLength(a.species) : 0;
+    const rise = hung ? Math.max(hung, high*s*.6) * .5 : (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : .51)) - sink;
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
     // A cat may just have turned to lie down. Aim the first portrait at
     // its resting side, even before the previous frame's turn has eased out.
     const heading = tucked ? a.heading : actor?.heading ?? a.heading;
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
-    return { wingspan, dx: Math.cos(heading)*half, dz: Math.sin(heading)*half, rise, heading, tucked,
-      length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: (high-b.min.y)*s };
+    return { wingspan, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
+      length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, (high-b.min.y)*s) };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null;
     if (k.skin) return { x:k.x, y:k.skin.bounds.max.y, z:k.z };

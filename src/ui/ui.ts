@@ -284,10 +284,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     if (e.key === '?' || e.key === 'F1') { e.preventDefault(); app.help(); }
     else if (e.key === '/') { e.preventDefault(); dock.searchAll(); }
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
-    else if (e.code === 'KeyK') { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
     else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.tool?.kind === 'place' || app.tools.bends() || app.tools.tool?.kind === 'stamp' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyC' && e.shiftKey) { app.dock(dock.category() === 'colors' ? null : 'colors'); app.sfx('click'); }
     else if (e.code === 'KeyC') { const on = app.tools.tool?.kind === 'copy'; app.sfx(on ? 'close' : 'open'); app.dock(on ? null : 'blueprints', 'bc:copy'); }
     else if (e.code === 'KeyF' && app.tools.tool?.kind === 'stamp') app.tools.flip();
     else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });

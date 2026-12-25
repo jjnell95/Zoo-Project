@@ -75,7 +75,7 @@ export class Brink {
     for (const a of st.animals) {
       const flying = a.act === 'fly' || a.act === 'perch';
       const up = flying ? canopyDrop(r, this.real, a, alpha) : 0;
-      const [gx, gy] = !flying && moats && a.exhibit ? stepBack(r, lerp(a.px, a.x, alpha), lerp(a.py, a.y, alpha)) : [0, 0];
+      const [gx, gy] = !flying && !a.aloft && moats && a.exhibit ? stepBack(r, lerp(a.px, a.x, alpha), lerp(a.py, a.y, alpha)) : [0, 0];
       let s = this.steps.get(a.id);
       if (!s && !gx && !gy && !up) {
         this.animals.push(a);

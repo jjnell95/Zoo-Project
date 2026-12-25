@@ -2,7 +2,7 @@
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { ROCK_BASKERS, SNAKES } from '../core/wildlife.ts';
-import type { SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
+import type { Animal, SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
 
 import * as M from '../core/money.ts';
@@ -84,7 +84,7 @@ export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: st
 };
 export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Fast' }, { v: 8, name: 'Very fast' }];
 
-const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
+const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off', climb: 'Climbing', swing: 'Swinging along the ropes' };
 export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): string {
   if (a === 'idle' && species && SPECIES[species].water === 'aquatic') return 'At rest';
   if (a === 'sit' && onRock && species && ROCK_BASKERS.has(species)) return 'Basking on a rock';
@@ -107,7 +107,10 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
+  if (a === 'swing' && species === 'golden_lion_tamarin') return 'Running along the ropes';
+  if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
+    if (species === 'siamang') return 'Singing';
     if (species === 'frilled_lizard') return 'Flaring its frill';
     if (species === 'green_iguana') return 'Displaying its dewlap';
     if (species === 'blue_tongue') return 'Flashing its tongue';
@@ -116,6 +119,13 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'crested_porcupine') return 'Rattling its quills';
   }
   return ACT[a];
+}
+/** What an animal is up to, in a few words. */
+export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'sire'>): string {
+  const up = a.aloft; if (!up) return actWord(a.act, a.species, a.plan === 'perch');
+  if (up.way === 'ride') return a.act === 'sleep' ? 'Asleep on a parent' : up.at === a.sire ? 'Riding on its father' : 'Riding on its mother';
+  if (up.way === 'rope' && a.act !== 'swing') return a.act === 'eat' ? 'Eating in midair' : a.act === 'sleep' ? 'Asleep upside down' : a.act === 'groom' || a.act === 'roar' ? actWord(a.act, a.species) : a.species === 'golden_lion_tamarin' ? 'Sitting on a rope' : 'Hanging around';
+  return a.act === 'idle' ? 'Looking around' : a.act === 'sit' ? 'Resting up high' : actWord(a.act, a.species);
 }
 const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];

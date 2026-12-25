@@ -5,6 +5,7 @@ import { landscapeGroups } from '../content/wilds.ts';
 import { fossilGroups, fossilWords } from '../core/prehistory.ts';
 import { animalGroups } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
+import { isPost, isTreetop } from '../core/treetops.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
 import { soilType, BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PATHS, PATH_IDS, PLACES, PLACE_IDS, PROPS, PROP_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { placeBill, placeResearch } from '../sim/places.ts';
@@ -65,7 +66,7 @@ export function buildingFacts(d: BuildingDef): string[] {
   const f = [`${d.w} by ${d.d} ${d.w * d.d === 1 ? 'tile' : 'tiles'}. ${d.upkeep ? `Upkeep ${money(d.upkeep)} a month.` : 'No upkeep.'}`];
   if (d.shelter) f.push(`Room for about ${d.capacity} zebra-sized animals.`); else if (d.capacity && d.capacity > 1) f.push(`Serves ${d.capacity} guests at a time.`);
   if (d.price) f.push(`Sells for ${price(d.price)}.`);
-  if (d.radius) f.push(`Works within ${plural(Math.round(d.radius), 'tile')}.`);
+  if (isPost(d.id)) f.push('A rope can be 5 tiles long, from post to post.'); else if (d.radius) f.push(`Works within ${plural(Math.round(d.radius), 'tile')}.`);
   if (d.needsPath) f.push('The front has to touch a path.'); if (d.onPath) f.push('Goes on a path.');
   if (d.place === 'exhibit') f.push('Goes inside an exhibit.'); if (d.place === 'tank') f.push('Goes inside a tank.');
   return f;
@@ -75,6 +76,7 @@ export function speciesFacts(s: SpeciesDef): string[] {
   const f = [`${groupWords(s)}. Needs ${plural(s.space, 'tile')}${s.spaceEach ? `, and ${s.spaceEach} more for each friend` : ''}.`, `Food costs ${money(s.foodCost)} a month.`];
   if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
   if (CANOPY_BIRDS.has(s.id)) f.push('Choose Perches under Foliage. Leave a clear route between two branches.');
+  if (isTreetop(s.id)) f.push('Lives on ropes. Put up two or more climbing poles, under Toys.');
   if (s.danger >= 2) f.push('Dangerous if it gets out.'); return f;
 }
 

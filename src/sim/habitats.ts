@@ -11,6 +11,7 @@ import { growsOn, tankPlant } from '../core/roots.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
 import { hash2 } from '../core/rng.ts';
 import { idealLeaf, leafOf, likedToys, shelterUnits, suits } from './suitability.ts';
+import { isPost, isTreetop, NEAR, REACH } from '../core/treetops.ts';
 
 interface Spot { x: number; y: number }
 type Filter = Spot & { def: 'filtration_plant'; rot: Rot };
@@ -121,10 +122,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     const left = parts(new Set([...clear].filter(k => !keys.includes(k))));
     return (!CANOPY_BIRDS.has(sp.id) && left.length > parts(clear).length) || [...fronts, ...front ? [front] : []].some(f => !f.some(k => dry.has(k) && left.some(p => p.has(k))));
   };
-  const place = (id: BuildingId, a: number, b: number) => {
+  const place = (id: BuildingId, a: number, b: number, only?: number) => {
     const d = BUILDINGS[id], dist = (t: typeof cells[number]) => (t.i - a * (width - d.w)) ** 2 + (t.j - b * (depth - d.d)) ** 2;
     for (const t of cells.slice().sort((p, q) => dist(p) - dist(q))) {
-      if (t.i + d.w > width || t.j + d.d > depth) continue;
+      if (t.i + d.w > width || t.j + d.d > depth || (only !== undefined && t.key !== only)) continue;
       const keys = Array.from({ length: d.w * d.d }, (_, k) => t.key + (k % d.w) + Math.floor(k / d.w) * width);
       if (keys.some(k => !free.has(k))) continue;
       const front = d.shelter && t.j + d.d < depth ? Array.from({ length: d.w }, (_, k) => t.key + k + d.d * width) : [], flat = id === 'mud_wallow';
@@ -136,6 +137,23 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     }
     return false;
   };
+  /** Posts round the middle of the habitat, a comfortable rope apart. Returns the tiles that lie under the ropes, where nothing tall may stand. */
+  function ring(): Set<number> {
+    const family = cmd.style === 'reserve' ? 6 : box ? 3 : 4, want = sp.id === 'two_toed_sloth' ? family - 1 : family, tower = !box && s.unlocked(BUILDINGS.treetop_tower);
+    const set: Spot[] = [], under = new Set<number>(), solid = new Set(structures.flatMap(b => { const d = BUILDINGS[b.def]; return Array.from({ length: d.w * d.d }, (_, k) => (b.y - y0 + Math.floor(k / d.w)) * width + b.x - x0 + (k % d.w)); }));
+    const below = (p: Spot, q: Spot) => { const len = Math.hypot(p.x - q.x, p.y - q.y), out = new Set<number>(); for (let u = 0; u <= 1; u += 0.1 / len) for (const side of [-0.42, 0, 0.42]) out.add(Math.floor(p.y + (q.y - p.y) * u + (q.x - p.x) / len * side) * width + Math.floor(p.x + (q.x - p.x) * u - (q.y - p.y) / len * side)); return out; };
+    const tied = (p: Spot) => set.filter(q => { const g = Math.hypot(p.x - q.x, p.y - q.y); return g <= REACH - 0.2 && ![...below(p, q)].some(k => solid.has(k)); });
+    const rx = Math.min((width - 1) / 2 - 1.1, 2.7 + want * 0.14), ry = Math.min((depth - 1) / 2 - 1.1, 2.3 + want * 0.12), turn = rnd(41) * 0.7 + 0.35;
+    for (let n = 0; n < want; n++) {
+      const id: BuildingId = !n && tower ? 'treetop_tower' : 'climbing_pole', d = BUILDINGS[id], a = turn + n * Math.PI * 2 / want, gx = (width - d.w) / 2 + Math.cos(a) * rx, gy = (depth - d.d) / 2 + Math.sin(a) * ry, at = (c: Cell): Spot => ({ x: c.i + d.w / 2, y: c.j + d.d / 2 });
+      const spot = cells.filter(c => free.has(c.key) && set.every(q => Math.hypot(at(c).x - q.x, at(c).y - q.y) > NEAR + 0.9) && (!set.length || tied(at(c)).length)).sort((p, q) => Math.hypot(p.i - gx, p.j - gy) - Math.hypot(q.i - gx, q.j - gy))
+        .slice(0, 8).find(c => place(id, c.i / Math.max(1, width - d.w), c.j / Math.max(1, depth - d.d), c.key));
+      if (!spot) continue;
+      for (const q of tied(at(spot))) for (const k of below(at(spot), q)) under.add(k);
+      set.push(at(spot));
+    }
+    return under;
+  }
   const roofs = BUILDING_IDS.map(id => BUILDINGS[id]).filter(b => b.shelter && sp.shelter.includes(b.shelter) && s.unlocked(b));
   const winter = !box && !sp.coldHardy && s.state.climate !== 'tropical';
   const rank = (b: typeof roofs[number]) => winter && b.shelter === 'heated' ? -1 : b.cost;
@@ -146,9 +164,12 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     const bank = sp.id === 'platypus' ? pool : undefined;
     for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, bank ? bank.x : 0.1 + 0.25 * rnd(n + 25), bank ? bank.y : 0.1)) break;
   }
-  const toys = likedToys(sp.id).filter(k => s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));
+  // Treetop animals get their ropes before anything else: posts in a wide ring, each within reach of the next.
+  const roped = isTreetop(sp.id) ? ring() : new Set<number>(), later = [...roped].filter(k => free.delete(k));
+  const toys = likedToys(sp.id).filter(k => !isPost(k) && s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));
   const toyRank = (k: BuildingId) => k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
   toys.sort((a, b) => toyRank(a) - toyRank(b)).slice(0, box ? 1 : 2).forEach((k, i) => k === 'hot_spring' ? place(k, 0.5, 0.45) : place(k, i ? 0.72 : 0.33, i ? 0.25 : 0.73));      // a spring goes where everybody can see it
+  for (const k of later) free.add(k);
 
   // Leave sightlines open in the middle and plant groups along the outside.
   const border = (t: typeof cells[number]) => Math.min(t.i, t.j, width - t.i - 1, depth - t.j - 1);
@@ -175,7 +196,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
       const t = spots.shift()!;
       // Vary the canopy and undergrowth. Avoid a whole tree for a tiny last gap.
       const within = options.filter(p => amount(p) <= goal + (rocks ? 1 : 0.35));
-      const pool = within.length ? within : options;
+      const pool = (within.length ? within : options).filter(p => !roped.has(t.key) || (p.kind !== 'tree' && p.height < (p.kind === 'rock' ? 0.5 : 0.85)));
+      if (!pool.length) continue;
       // Put the first perches on the perimeter, reaching into open air.
       const perch = perches.length && n < Math.max(2,starterGroup(sp)) ? perches[n % perches.length] : null;
       const p = perch ?? (n === 0 ? feature : null) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
@@ -199,7 +221,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
       return [v, v + 1, v + stride, v + stride + 1].every(k => world.heights[k] === level);
     })) {
     const dry = new Set<number>();
-    for (const { i, j, key } of cells) if (i && j && [key, key - 1, key - width, key - width - 1].every(k => free.has(k))) dry.add(key);
+    for (const { i, j, key } of cells) if (i && j && [key, key - 1, key - width, key - width - 1].every(k => free.has(k) && !roped.has(k))) dry.add(key);
     const room = (k: number) => [-1, 1, -width, width].filter(d => dry.has(k + d)).length;
     const merit = (k: number) => room(k) + rnd(1300 + k);
     const peak = [...dry].sort((a, b) => merit(b) - merit(a))[0];

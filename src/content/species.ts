@@ -2,6 +2,7 @@ import { FOSSIL_COAST } from './species-coast.ts';
 import { LANDLIFE } from './species-landlife.ts';
 import { SHORES } from './species-shores.ts';
 import { WATERLIFE } from './species-waterlife.ts';
+import { TREETOP_LIFE } from './species-treetop.ts';
 import { FOREST_BIRD_IDS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // Numbers are compressed but ordered like life: a tortoise outlives an elephant, an okapi startles before a zebra, a zebra before a capybara.
@@ -14,6 +15,7 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'platypus', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'];
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
+SMALL.push('spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'); MEDIUM.push('siamang');
 
 export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   /* ---------------------------------------------------------------- open from the start */
@@ -51,7 +53,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 180, release: 8, popularity: 60, babyAppeal: 2, lifespan: 10, maturity: 1, gestation: 2, litter: [2, 5], breed: 0.24, research: 'forest_floor',
     size: 0.3, space: 12, spaceEach: 3, groupMin: 4, groupMax: 14, terrain: { lawn: 0.4, mud: 0.25, fresh: 0.35 }, foliage: 0.2, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 1.1, force: 8, jump: 0.5, climbs: false, danger: 0,
-    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis', 'japanese_macaque'], foodCost: 8, speed: 0.35,
+    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis', 'japanese_macaque', 'spider_monkey'], foodCost: 8, speed: 0.35,
   },
   flamingo: {
     id: 'flamingo', name: 'American flamingo', plural: 'American flamingos', latin: 'Phoenicopterus ruber', group: 'land', biome: 'wetland', range: 'Salt lagoons of the Caribbean, Yucatan and the Galapagos', status: 'LC', diet: 'filter',
@@ -425,7 +427,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 4400, release: 115, popularity: 90, babyAppeal: 2.5, lifespan: 34, maturity: 4.5, gestation: 5, litter: [1, 1], breed: 0.05, research: 'primates',
     size: 0.32, space: 26, spaceEach: 9, groupMin: 1, groupMax: 4, terrain: { jungle: 0.85, woodland: 0.15 }, foliage: 0.45, rocks: 0.6, relief: 1,
     shelter: ['heated', 'nest'], coldHardy: false, heatHardy: true, water: 'none', flight: 4.9, force: 50, jump: 1, climbs: true, danger: 2,
-    prey: [], mixes: [], foodCost: 44, speed: 0.3,
+    prey: [], mixes: ['siamang'], foodCost: 44, speed: 0.3,
   },
   chimpanzee: {
     id: 'chimpanzee', name: 'Chimpanzee', plural: 'Chimpanzees', latin: 'Pan troglodytes', group: 'land', biome: 'rainforest', range: 'Forests of central and west Africa', status: 'EN', diet: 'omnivore',
@@ -1780,4 +1782,5 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...FOSSIL_COAST,
   ...LANDLIFE,
   ...WATERLIFE,
+  ...TREETOP_LIFE,
 };
