@@ -476,7 +476,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
 /** Out on open ground: keep away from people, stop to graze or sniff, never through a building or a barrier. */
 export function wander(s: Sim, a: Animal, sp: SpeciesDef, peers: readonly Animal[], was: number): void {
   const st = s.state, w = st.world, mask = maskFor(sp, false);
-  a.z = 0;
+  a.z = Math.max(0, a.pz - 0.09);          // down off a rock or a rope, if it was on one
   live(s, a, false);
   if (a.actUntil <= st.tick) {
     const x0 = Math.floor(a.x), y0 = Math.floor(a.y), span = 8, people = crowd(s, a, 9);

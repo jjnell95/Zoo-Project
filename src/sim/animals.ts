@@ -113,7 +113,7 @@ export function tickAnimals(s: Sim): void {
     if ((!r || tank || a.sedated > tick) && (a.act === 'fly' || a.act === 'perch')) {
       delete a.flight; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
     }
-    if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.plan = null; a.tz = 0; }
+    if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.tz = 0; }      // a climb has no end of its own, and it would stand there for a year
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
     else if (tank) swim(s, a, sp, r, peers, was);
     else if (sp.water === 'aquatic') { a.act = 'idle'; a.plan = null; }

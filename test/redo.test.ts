@@ -51,6 +51,26 @@ test('once time has passed it is built again at today\'s price, by today\'s rule
   assert.equal(z.state.exhibits[0].gate, to); assert.equal(z.state.buildings.length, 1); assert.deepEqual(audit(z), []);
 });
 
+test('done again after a while, every order finds the building and the exhibit it was meant for, whatever their numbers are by now', () => {
+  // Everybody who comes to the zoo takes a number, so a second kiosk may well get the one the first had.
+  const w = 48, look = (s: ReturnType<typeof land>) => JSON.stringify([s.state.buildings.map(b => [b.def, b.x, b.y, b.paint, b.words]).sort(), s.state.exhibits.map(e => [e.tiles, e.gate, e.stain]).sort()]);
+  for (let seed = 1; seed <= 12; seed++) {
+    const s = land({ size: [w, w], seed: 5 }), r = dice(seed * 31), some = <T>(l: T[]) => r.of(l), jobs: (() => unknown)[] = []; s.state.world.heights.fill(1); s.apply({ type: 'bulldoze', tiles: box(s, 2, 2, 44, 38), what: 'props' }); s.step(); (s as unknown as { undos: unknown[] }).undos.length = 0;
+    for (let i = 0; i < 4; i++) jobs.push(() => fence(s, 3 + i * 8, 4, 6, 6), () => ok(s, { type: 'building', def: 'snack_kiosk', x: 3 + i * 5, y: 26, rot: 0 }));
+    jobs.push(() => ok(s, { type: 'place', place: 'cafe_courtyard', x: 28, y: 30, rot: 0 })); let odd = 0;
+    while (jobs.length || odd++ < 9) {
+      if (jobs.length && r.next() < 0.5) { jobs.splice(r.int(jobs.length), 1)[0](); continue; }
+      const e = s.state.exhibits.length ? some(s.state.exhibits) : null, k = s.state.buildings.filter(b => b.def === 'snack_kiosk' || b.def === 'exhibit_sign'), roll = r.int(5);
+      if (roll === 0 && e) s.apply({ type: 'stain', exhibit: e.id, stain: r.of(['teal', 'poppy', 'navy'] as const) }); else if (roll === 1 && k.length) s.apply({ type: 'paint', building: some(k).id, coat: [r.of(['teal', 'poppy', 'navy'] as const), null] });
+      else if (roll === 2 && k.length > 2) s.apply({ type: 'removeBuilding', id: some(k).id }); else if (roll === 3 && e) s.apply({ type: 'moveGate', exhibit: e.id, edge: some(rect(s, e.tiles[0] % w, Math.floor(e.tiles[0] / w), 6, 6)) });
+      else if (e) s.apply({ type: 'shift', from: { x: e.tiles[0] % w, y: Math.floor(e.tiles[0] / w), w: 6, h: 6, exhibit: e.id }, part: 'exhibit', x: 3 + r.int(4) * 8, y: 14, rot: 0 });
+    }
+    const was = look(s), wait = () => { for (let i = r.int(3); i >= 0; i--) ok(s, { type: 'hire', role: 'keeper', x: 40, y: 20 }); s.step(); };
+    for (let i = 0; i < 6; i++) { for (let n = 3 + r.int(12); n > 0; n--) s.undo(); if (r.next() < 0.8) wait(); for (let n = r.int(9); n > 0; n--) { const o = s.redo(); assert.ok(o.ok || !s.canRedo(), `seed ${seed}: ${o.reason}`); if (r.next() < 0.3) wait(); } }
+    while (s.canRedo()) { const o = s.redo(); assert.ok(o.ok, `seed ${seed}: ${o.reason}`); } assert.equal(look(s), was, `seed ${seed}`); assert.deepEqual(audit(s), []);
+  }
+});
+
 test('whom an exhibit is for stays as the player last said, also through a redo', () => {
   const s = land(); fence(s, 10, 10, 6, 6); const id = s.state.exhibits[0].id; ok(s, { type: 'prop', items: [{ def: 'oak', x: 12.5, y: 12.5 }] }); s.undo(); ok(s, { type: 'planFor', exhibit: id, species: 'lion' }); assert.ok(s.redo().ok);
   assert.equal(s.d.byId.exhibit(id)!.intended, 'lion'); assert.equal(s.state.props.filter(p => p.def === 'oak' && p.x === 12.5 && p.y === 12.5).length, 1);

@@ -18,6 +18,7 @@ import { strungSays } from './treetops.ts';
 import { isPost } from '../core/treetops.ts';
 import { answer, noteYoung } from './letters.ts';
 import { easeEarth } from './smooth.ts';
+import { spotOf } from './redo.ts';
 import { planStamp, stampSites } from './stamp.ts';
 import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
 import { ask, charge, ground, react, sites } from './reactions.ts';
@@ -812,12 +813,12 @@ export function apply(c: SimCore, cmd: Command): Outcome {
     c.book(key, -p.cost, p.at?.x, p.at?.y);
     return report(p, made);
   }
-  const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), made = p.build(ed), was = c.state.money;
+  const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), spot = spotOf(c, cmd), made = p.build(ed), was = c.state.money;
   settle(c, ed.touched, ed); p.after?.();
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);
   if (!c.free) { react(c, before, ed); if (cmd.type !== 'path') ed.charged = charge(c, p.cost, ground(c, ed.touched), ed.touched.edges); }
-  ed.cmd = kept(cmd); ed.made = made ?? undefined;
+  ed.cmd = kept(cmd); ed.spot = spot; ed.made = made ?? undefined;
   commit(c, ed);
   return report(p, made);
 }
