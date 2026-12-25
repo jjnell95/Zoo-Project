@@ -14,6 +14,8 @@ import { loadSim } from '../src/sim/sim.ts';
 import { writeState } from '../src/sim/save.ts';
 import { likedToys, suitability } from '../src/sim/suitability.ts';
 import { build, field, must, yard } from './fixture-people.ts';
+import { Springs } from '../src/render/view-springs.ts';
+import { Shade } from '../src/render/view-shade.ts';
 import { Bench } from './fixture-animals.ts';
 
 const calm = (b: Bench) => { for (const e of b.state.exhibits) { e.food = 20; e.dirt = 0; } for (const a of b.state.animals) { a.composure = 90; a.hunger = 90; a.energy = Math.max(a.energy, 60); a.sick = null; a.pregnant = 0; } };
@@ -111,4 +113,9 @@ test('each of the four has things to play with and a planned home that suits it'
 test('all four differ by age, and by sex where life does', () => {
   const mesh = (id: SpeciesId, male: boolean, young: boolean) => rigOf(id, male, young).keys.join(); for (const id of LANDLIFE_IDS) assert.notEqual(mesh(id, true, false), mesh(id, true, true), id);
   assert.notEqual(mesh('gerenuk', true, false), mesh('gerenuk', false, false), 'only the buck has horns'); assert.ok(rigOf('gerenuk', true, false).box.max.y > rigOf('gerenuk', false, false).box.max.y + 0.15);
+});
+
+test('steam drifts less for whoever asks for less motion', () => {
+  const { b } = bathers(0, 'japanese_macaque', 1), scene = new THREE.Scene(), springs = new Springs(scene, new Shade(), 0), sway = () => ((scene.getObjectByName('Steam') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uCalm.value as number;
+  springs.frame(b, 1, 0, 0, 0, false); assert.equal(sway(), 1); springs.frame(b, 1, 0, 0, 0, true); assert.ok(sway() < 0.5); springs.dispose();
 });
