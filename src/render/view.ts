@@ -30,7 +30,7 @@ import { weather } from '../sim/weather.ts';
 import { WeatherView } from './view-weather.ts';
 import { Sun, KEY, fillLights } from './view-light.ts';
 import { APRON, commonLevel, levelY } from './view-relief.ts';
-import { carve, wanted } from './view-lite.ts';
+import { carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
 
 const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Set(['swan_lake', 'bee_flight', 'koi', 'tea_garden', 'picnic_pavilion', 'flower_arch', 'pan_mine', 'encounter', 'high_walk', 'overlook_deck', 'tree_house', 'wildlife_express', 'petting_farm', 'amphitheater', 'carousel', 'turtle_twirl', 'splash_pad', 'ferris_wheel', 'playground', 'fossil_pit', 'touch_pool', 'butterfly_dome', 'gazebo', 'fountain', 'entrance', 'climbing_frame', 'mud_wallow', 'nest_platform', 'lean_to']);
@@ -75,7 +75,7 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, map, s.bare); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
     const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world); if (bare) this.people.ground(b, 0.42); b.end();
@@ -151,7 +151,7 @@ export class Stage {
     billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
-    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running);
+    this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
   }
   dispose(): void {
     this.backdrop?.dispose();
@@ -182,7 +182,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     if (stage) { stage.dense = ratio; stage.rig.resize(width, height); }
   };
   /** Start again from what this device should manage, or put into effect a change of pace. */
-  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.at = pace.steps.length - 1; suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
+  const fresh = () => { pace = new Pace(sharpness({ ratio: window.devicePixelRatio || 1, coarse, width: window.innerWidth, height: window.innerHeight }), quality === 'high' || (quality === 'auto' && !software)); if (quality === 'auto' && software) pace.least(); suit(); }, suit = () => { stage?.afford(pace.now, coarse ? 1024 : 2048); resize(); };
   const local = (x: number, y: number): [number, number] => { const r = canvas.getBoundingClientRect(); return [((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2]; };
   const screen = (x: number, up: number, y: number) => { const r = canvas.getBoundingClientRect(); v.set(x, up, y).project(stage!.rig.camera); return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height }; };
   const beam = (nx: number, ny: number): Beam => { const r = stage!.rig, hw = r.span / 2, hh = hw / r.aspect; v.copy(r.camera.position).addScaledVector(r.right, nx * hw).addScaledVector(r.up, ny * hh); ray.origin.copy(v); ray.direction.copy(r.toEye).negate(); return { ox: v.x, oy: v.y, oz: v.z, dx: ray.direction.x, dy: ray.direction.y, dz: ray.direction.z }; };
@@ -225,7 +225,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const v = s.sim.d.versions;
     const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
-    saved.draw(gl, rig.camera, w, h, stamp, dt);
+    saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };
   /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
   const watch = (start: number) => {
@@ -245,6 +245,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     },
     frame(dt, alpha, paused = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
+      // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A frame after one that drew the shadow map would be drawn from the buffers of the frame before.
+      gl.info.render.frame++;
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
       if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active)) {
@@ -254,9 +256,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
         spent = 0;
         return;
       }
-      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0))) suit(); spent = 0;
-      firstFrame = false;
-      stage.frame(step, alpha, ghost, chase); draw(step, paused); spent = (performance.now() - start) / 1000; watch(start);
+      if (!held && pace.tick(gap, Math.max(spent, probe ? gap : 0), wanted())) suit(); spent = 0;
+      firstFrame = false; carved();
+      // Cutting plain copies is work for later frames and none of the drawing of this one.
+      stage.frame(step, alpha, ghost, chase); draw(step, paused); const cut = carved(); spent = Math.max(0, (performance.now() - start - cut) / 1000); watch(start + cut);
     },
     resize,
     pick(cx, cy) {

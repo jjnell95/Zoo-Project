@@ -144,7 +144,7 @@ test('every kind of ghost can be shown, replaced and taken away', () => {
 });
 
 /* Plain copies, pace and the land outside. */
-import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
+import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, EXCUSE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
 import { APRON, STREET, outerTerrain, outerY } from '../src/render/view-relief.ts'; import { wilds } from '../src/render/view-outskirts.ts'; import { fromAfar } from '../src/render/animals.ts'; import { createView } from '../src/render/view.ts';
 /** Reach of a model, pictures of leaves included. */
 const box = (g: THREE.BufferGeometry) => { const b = new THREE.Box3(), v = new THREE.Vector3(), p = g.attributes.position, l = g.attributes.aLeaf; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = l ? Math.hypot(l.getZ(i), l.getW(i)) * 0.6 : 0; b.min.min(v.clone().subScalar(r)); b.max.max(v.addScalar(r)); } return b; };
@@ -161,7 +161,7 @@ test('copies are made in the background, asked for once', () => { const g = prop
 /** Run a pretend machine: `cost` is the seconds of drawing a step takes, `beat` the time between refreshes of its screen. Logs when the picture changed and to what. */
 const drive = (p: Pace, cost: (s: Step, t: number) => number, seconds: number, beat = 1 / 60) => { let t = 0; const log: [number, number][] = []; while (t < seconds) { const work = cost(p.now, t), d = Math.max(1, Math.ceil(work / beat - 1e-6)) * beat; t += d; if (p.tick(d, work)) log.push([t, p.at]); } return log; };
 /** Pixels and corners, on a machine that needs `ms` for the full picture at one dot per pixel. */
-const chip = (ms: number) => (s: Step) => (ms / 1000) * (s.dots * s.dots * (s.shadows ? 0.6 : 0.4) + (s.shadows ? 0.4 : 0.22));
+const chip = (ms: number) => (s: Step) => (ms / 1000) * (s.dots * s.dots * (s.shadows ? 0.6 : 0.4) + (s.shadows ? (s.stale ? 0.31 : 0.4) : 0.22));
 test('slow drawing makes the picture plainer within two seconds, and then it stays as it is', () => {
   const quick = new Pace(2, true); assert.deepEqual(drive(quick, chip(4), 60), []); assert.equal(quick.now.dots, 2);
   // A chip held up by a dense screen gives up sharpness and nothing else.
@@ -183,6 +183,27 @@ test('late frames that are not the fault of the drawing change nothing', () => {
   const load = new Pace(1, true); load.pause(); for (let i = 0; i < 3; i++) assert.equal(load.tick(0.5), false, 'the first frames of a game');
   const low = new Pace(2, false), high = new Pace(2, true); assert.ok(low.now.dots === 1 && !low.now.shadows && low.now.plain > high.now.plain);
 });
+test('shadows are had for less before they are given up, and steps only ever get lighter', () => {
+  for (const top of [1, 1.35, 2]) {
+    const s = new Pace(top, true).steps, cheap = s.findIndex(x => x.stale), cost = s.map(chip(10));
+    assert.ok(cheap > 0 && s[cheap].shadows && s[cheap - 1].shadows && !s[cheap - 1].stale && !s[cheap + 1].shadows, 'between full shadows and none'); assert.ok(s[cheap].map! < 2048 && s[cheap].stale! > 1); assert.equal(s[cheap].dots, s[cheap - 1].dots);
+    for (let i = 1; i < s.length; i++) assert.ok(cost[i] <= cost[i - 1], `step ${i} of ${top}`); assert.ok(cost[cheap] < cost[cheap - 1] && cost[cheap] > cost[cheap + 1]);
+  }
+  assert.ok(new Pace(2, false).steps.every(s => !s.shadows && !s.stale));
+});
+test('a machine that begins on the plainest picture stays on it when its frames are late', () => {
+  // Without a graphics chip the game begins on the last step. Thirty frames a second there used to pass for a step down that had bought nothing, and the picture was made dearer for good.
+  for (const [beat, work] of [[0.03, 0.03], [0.05, 0.045], [0.12, 0.11]]) { const p = new Pace(1, false); p.least(); for (let i = 0; i < 400; i++) assert.equal(p.tick(beat, work), false, `${beat}`); assert.equal(p.at, p.steps.length - 1); assert.ok(p.now.bare); }
+});
+test('frames drawn while plain copies are still being cut say nothing about the machine, for a few seconds', () => {
+  // A quick chip that opens a large park: the first seconds are drawn with every leaf, and a third of each frame goes on cutting copies.
+  const quick = new Pace(1, true); let t = 0; for (; t < EXCUSE - 0.2; t += 1 / 20) assert.equal(quick.tick(1 / 20, 0.04, true), false); for (; t < 60; t += 1 / 60) assert.equal(quick.tick(1 / 60, 0.006), false); assert.equal(quick.at, 0);
+  // Without the word that copies are being cut, the same opening costs the picture for good.
+  const blind = new Pace(1, true); let fell = false; for (let i = 0; i < 80; i++) fell = blind.tick(1 / 20, 0.04) || fell; assert.ok(fell);
+  // A slow chip is not kept waiting: once the excuse is used up it is judged as ever, and the excuse comes back only when the cutting has stopped.
+  const slow = new Pace(1, true); let at = -1; for (let i = 0; i < 400 && at < 0; i++) if (slow.tick(1 / 12, 0.08, true)) at = i / 12; assert.ok(at > EXCUSE && at < EXCUSE + 2.5, `${at}`);
+  const again = new Pace(1, true); for (let i = 0; i < 30; i++) again.tick(1 / 12, 0.08, true); again.tick(1 / 60, 0.004); for (let i = 0; i < 40; i++) assert.equal(again.tick(1 / 12, 0.08, true), false);
+});
 test('small and touch screens start less sharp', () => { assert.equal(sharpness({ ratio: 3, coarse: true, width: 390, height: 844 }), 1.5); assert.equal(sharpness({ ratio: 2, coarse: true, width: 1024, height: 1366 }), 1.35); assert.equal(sharpness({ ratio: 2, coarse: false, width: 1440, height: 900 }), 2); assert.equal(sharpness({ ratio: 1, coarse: false, width: 1920, height: 1080 }), 1); });
 test('without WebGL the view says so in words', () => { const canvas = { getContext: () => null, addEventListener() {}, removeEventListener() {}, clientWidth: 100, clientHeight: 100 } as unknown as HTMLCanvasElement, was = console.error; console.error = () => {}; try { assert.throws(() => createView(canvas), /WebGL 2.*hardware acceleration/); } finally { console.error = was; } });
 test('the land outside joins the map without a step, and the street side is level', () => {
@@ -198,6 +219,23 @@ test('a lamp that throws no shadows still has a map for the shaders to hold, unt
   const rig = new Rig(20, 18, 1), sun = new Sun(new THREE.Scene()); rig.resize(800, 600); const map = () => sun.light.shadow.map;
   sun.set(false, 2048); sun.fit(rig); assert.ok(map()?.depthTexture?.compareFunction, 'a map with a comparison'); assert.equal(map()!.width, 1); assert.ok(sun.light.shadow.needsUpdate, 'and it is drawn once');
   sun.set(true, 2048); sun.fit(rig); assert.equal(map()!.width, 2048); sun.set(false, 2048, true); sun.fit(rig); assert.equal(map(), null); assert.ok(!sun.light.castShadow);
+});
+
+test('the shadow map is drawn as often on a fast screen as on one of sixty frames a second, and no more often on a slow one than before', () => {
+  const count = (span: number, busy: boolean, fps: number, slack = 1) => {
+    const rig = new Rig(80, 80, 1), sun = new Sun(new THREE.Scene()); rig.resize(1280, 720); rig.place(40, 40, span); sun.set(true, 2048, false, slack); let n = 0;
+    for (let i = 0; i < fps * 3; i++) { const was = sun.maps; sun.fit(rig, busy, 1 / fps); assert.equal(sun.light.shadow.needsUpdate, sun.maps > was, 'the lamp keeps count'); if (i >= fps && sun.light.shadow.needsUpdate) n++; sun.light.shadow.needsUpdate = false; }
+    sun.dispose(); return n / 2;
+  };
+  // Close by with animals walking, a little further off, far away, and with the park paused.
+  for (const [span, busy, per] of [[7, true, 2], [22, true, 3], [40, true, 4], [7, false, 4]] as const) {
+    for (const fps of [10, 15, 30, 60]) assert.ok(Math.abs(count(span, busy, fps) - fps / per) <= 0.5, `${span} tiles at ${fps}`);
+    for (const fps of [90, 120, 144, 165, 240]) { const n = count(span, busy, fps); assert.ok(n <= 60 / per * 1.12 && n >= 60 / per * 0.8, `${span} tiles at ${fps}: ${n}`); }
+  }
+  // Told to go easy, it waits twice as long.
+  assert.equal(count(7, true, 60, 2), 15); assert.equal(count(7, true, 30, 2), 7.5); assert.ok(count(7, true, 144, 2) <= 16.8);
+  // A map that has to be laid out afresh is drawn at once, whatever the wait.
+  const rig = new Rig(80, 80, 1), sun = new Sun(new THREE.Scene()); rig.resize(1280, 720); rig.place(40, 40, 22); sun.fit(rig, true, 1 / 144); sun.light.shadow.needsUpdate = false; rig.place(44, 40, 22); sun.fit(rig, true, 1 / 144); assert.ok(sun.light.shadow.needsUpdate); sun.dispose();
 });
 
 /* Faces, leaves and the ground pictures. */

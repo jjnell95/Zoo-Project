@@ -146,6 +146,10 @@ export function plainer(g: THREE.BufferGeometry, cell: number, least = 0, later 
 export const wanted = (): boolean => queue.length > 0 && queue[queue.length - 1].now;
 /** Work on the queue for about this long. Returns how many are left. */
 export function carve(ms: number): number {
-  const until = performance.now() + ms; while (queue.length && performance.now() < until) { const j = queue.pop()!; for (const [k, v] of j.to) if (v === j) j.to.set(k, version(j.g, j.cell, j.least)); }
-  return queue.length;
+  if (!queue.length) return 0;
+  const from = performance.now(), until = from + ms; while (queue.length && performance.now() < until) { const j = queue.pop()!; for (const [k, v] of j.to) if (v === j) j.to.set(k, version(j.g, j.cell, j.least)); }
+  toil += performance.now() - from; return queue.length;
 }
+let toil = 0;
+/** Milliseconds gone on the queue since this was last asked. That time is not drawing and must not be taken for it. */
+export function carved(): number { const t = toil; toil = 0; return t; }

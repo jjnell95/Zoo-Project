@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { dice, land } from './core-util.ts';
 import { derive, smoothScenery } from '../src/sim/derive.ts';
-import { Culler } from '../src/render/view-batch.ts';
+import { Batch, Culler, Pool } from '../src/render/view-batch.ts';
 import { FrameDemand } from '../src/render/view-pace.ts';
 import { frameTicks } from '../src/core/game.ts';
 import { Rig } from '../src/render/view-camera.ts';
@@ -34,9 +34,53 @@ test('shifting, zooming and turning the camera keeps the entire visible rectangl
         const p = new THREE.Vector3(rig.x, rig.datum, rig.y).addScaledVector(rig.right, u * rig.span / 2).addScaledVector(rig.up, v * rig.span / (2 * rig.aspect));
         assert.ok(cull.sees(p.x, p.y, p.z, 0));
         assert.ok(cull.sees(p.x, p.y, p.z, cull.figureMargin));
+        assert.ok(cull.shows(p.x, p.y, p.z, 0), 'the main pass keeps every corner of the picture');
+        // Whatever is drawn in the main pass is also there to throw its shadow, and without shadows the two areas are one.
+        for (const far of [0.5, 1.5, 3, 6]) { const q = p.clone().addScaledVector(rig.right, u * far).addScaledVector(rig.up, v * far); assert.ok(!cull.shows(q.x, q.y, q.z, 0) || cull.sees(q.x, q.y, q.z, 0)); if (!shadows) assert.equal(cull.shows(q.x, q.y, q.z, 0), cull.sees(q.x, q.y, q.z, 0)); }
       }
     }
   }
+});
+
+test('with shadows on, the main pass draws only the copies in the picture and the lamp draws those waiting off screen as well', () => {
+  const rig = new Rig(128, 128, 1), cull = new Culler(), scene = new THREE.Scene(), pool = new Pool(scene, new THREE.BoxGeometry(0.4, 0.4, 0.4), { material: new THREE.MeshBasicMaterial() });
+  rig.resize(1280, 720); rig.place(64, 64, 12);
+  const m = new THREE.Matrix4(), spots: THREE.Vector3[] = [], hw = rig.span / 2, hh = hw / rig.aspect;
+  for (let j = -14; j <= 14; j++) for (let i = -14; i <= 14; i++) { const p = new THREE.Vector3(rig.x, rig.datum, rig.y).addScaledVector(rig.right, i * 0.9).addScaledVector(rig.up, j * 0.9); spots.push(p); pool.add({ pool: null, i: -1 }, m.makeTranslation(p.x, p.y, p.z), 1, 1, 1, i + j * 100); }
+  const inside = (pad: number) => spots.filter(p => { const d = p.clone().sub(new THREE.Vector3(rig.x, rig.datum, rig.y)); return Math.abs(d.dot(rig.right)) < hw + pad && Math.abs(d.dot(rig.up)) < hh + pad; }).length;
+  const drawn = () => { const mesh = scene.children[0] as THREE.InstancedMesh, lamp = mesh as unknown as { onBeforeShadow(): void; onAfterShadow(): void }, main = mesh.count; lamp.onBeforeShadow(); const cast = mesh.count; lamp.onAfterShadow(); assert.equal(mesh.count, main); return { mesh, main, cast }; };
+  cull.update(rig, 100, true); pool.commit(cull);
+  const lit = drawn(); assert.ok(lit.main >= inside(0) && lit.main <= inside(2.2), `${lit.main} in the main pass, ${inside(0)} in the picture`); assert.ok(lit.cast >= inside(3.2) && lit.cast > lit.main * 1.6, `${lit.cast} in the shadow map`);
+  // The copies in the picture come first and keep their order, so the main pass draws exactly what it drew before.
+  const a = lit.mesh.instanceMatrix.array, state = lit.mesh.geometry.attributes.aInst.array, seen = new Set<number>(); let last = -Infinity;
+  for (let k = 0; k < lit.cast; k++) { const p = new THREE.Vector3(a[k * 16 + 12], a[k * 16 + 13], a[k * 16 + 14]); assert.equal(cull.shows(p.x, p.y, p.z, lit.mesh.geometry.boundingSphere!.radius), k < lit.main); if (k === lit.main) last = -Infinity; assert.ok(state[k * 4 + 3] > last); last = state[k * 4 + 3]; seen.add(last); }
+  assert.equal(seen.size, lit.cast);
+  // A short pan moves nothing in or out without a new list, and a long one never leaves a hole at the edge.
+  for (let i = 0; i < 40; i++) { rig.place(64 + i * 0.23, 64 - i * 0.11, 12 + (i % 7) * 0.4); cull.update(rig, 100, true); pool.commit(cull); assert.ok(drawn().main >= inside(0)); }
+  rig.place(64, 64, 12); cull.update(rig, 100, false); pool.commit(cull);
+  const unlit = drawn(); assert.equal(unlit.main, unlit.cast); assert.ok(unlit.main >= inside(0) && unlit.main <= inside(1.4));
+  // Nothing in the picture, something beside it: the mesh stays in the scene for the lamp and draws no copy itself.
+  rig.place(20, 20, 12); cull.update(rig, 100, true); pool.commit(cull); assert.equal(drawn().cast, 0);
+  const edge = new Pool(scene, new THREE.BoxGeometry(0.4, 0.4, 0.4), { material: new THREE.MeshBasicMaterial() }), p = new THREE.Vector3(rig.x, rig.datum, rig.y).addScaledVector(rig.right, hw + 3);
+  edge.add({ pool: null, i: -1 }, m.makeTranslation(p.x, p.y, p.z), 1, 1, 1, 0); edge.commit(cull);
+  const beside = scene.children[1] as THREE.InstancedMesh; assert.ok(beside.visible); assert.equal(beside.count, 0); (beside as unknown as { onBeforeShadow(): void }).onBeforeShadow(); assert.equal(beside.count, 1);
+  pool.dispose(); edge.dispose();
+});
+
+test('a batch counts the changes in and near the picture, and none far outside it', () => {
+  const rig = new Rig(128, 128, 1), cull = new Culler(), scene = new THREE.Scene(), batch = new Batch(scene, new THREE.MeshBasicMaterial(), { cast: false, stationary: true }), mesh = scene.children[0], m = new THREE.Matrix4();
+  rig.resize(1280, 720); rig.place(64, 64, 20); cull.update(rig, 20, false);
+  const shape = batch.shape('box', () => new THREE.BoxGeometry(1, 1, 1).toNonIndexed()), edits = () => mesh.userData.edits as number, at = (right: number) => { const p = new THREE.Vector3(rig.x, rig.datum, rig.y).addScaledVector(rig.right, right); return m.makeTranslation(p.x, p.y, p.z); };
+  // Before the picture is known, everything counts.
+  const here = batch.add(shape, at(2)), far = batch.add(shape, at(60)); let n = edits(); assert.ok(n >= 2);
+  batch.commit(cull); n = edits();
+  batch.look(far, 1, 0, 0, 1); batch.move(far, at(55)); assert.equal(edits(), n, 'out of sight');
+  batch.look(here, 1, 0, 0, 1); assert.ok(edits() > n); n = edits();
+  batch.move(here, at(3)); assert.ok(edits() > n); n = edits();
+  // Coming into the picture, leaving it, and going for good all show.
+  batch.move(far, at(9)); assert.ok(edits() > n); n = edits(); batch.move(far, at(60)); assert.ok(edits() > n); n = edits();
+  const gone = batch.add(shape, at(58)); batch.remove(gone); assert.equal(edits(), n); batch.remove(here); assert.ok(edits() > n);
+  batch.dispose();
 });
 
 test('a paused view sleeps after settling and wakes on an edit, input or playing', () => {
