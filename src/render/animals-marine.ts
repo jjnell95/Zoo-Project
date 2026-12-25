@@ -4,7 +4,7 @@ import { profile } from './animals-paleo.ts';
 import { flippers } from './animals-propulsion.ts';
 import type { SpeciesId } from '../core/types.ts';
 import type { Cue, Joints, Plan, RigSpec, Swim } from './animals-motion.ts';
-import { bands, blot, paving, shade, stripe, type Blade, type Paint, type RigBuilder, type Shape, type Slice, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, nosePad, paving, shade, stripe, type Blade, type Paint, type RigBuilder, type Shape, type Slice, type V2, type V3 } from './animals-rig.ts';
 
 const INK = '#1F1C24', TAU = Math.PI * 2;
 const UP: V3 = [0, 1, 0], SIDE: V3 = [0, 0, 1];
@@ -222,7 +222,7 @@ const sea_otter: RigSpec = {
     b.part('torso', null, [0, 0, 0], s => s.hull([[-0.44, 0.07, -0.07, 0.08], [-0.34, 0.115, -0.115, 0.125], [-0.08, 0.135, -0.14, 0.15], [0.18, 0.12, -0.125, 0.135], [0.32, 0.095, -0.095, 0.1]], fur));
     b.part('head', 'torso', [0.3, 0.005, 0], s => {
       s.limb([[0.24, 0.0, 0.1, 0.1], [0.35, 0.01, 0.095, 0.1], [0.43, 0.02, 0.1, 0.105], [0.51, 0.01, 0.075, 0.08], [0.56, -0.002, 0.045, 0.05]], (a, i) => (i === 0 && a < 120 ? '#A98A68' : a > 100 && i < 2 ? '#C5AB86' : STRAWY), { seg: 8, caps: 'end' });
-      s.box(0.02, 0.026, 0.042, INK, [0.56, 0.022, 0]).gaze(0.495, 0.045, 0.014);
+      nosePad(s, 0.556, 0.026, 0.024, 0.8); s.gaze(0.495, 0.045, 0.014);
       for (const z of [1, -1]) s.limb([[0.545, -0.012, 0.03, 0.026], [0.575, -0.016, 0.012]], '#F1E6D2', { seg: 5, z: 0.03 * z }).limb([[0.4, 0.075, 0.02], [0.385, 0.092, 0.006]], PELT, { seg: 4, z: 0.085 * z });
     });
     b.part('tail', 'torso', [-0.4, 0, 0], s => s.limb([[-0.38, 0, 0.058, 0.075], [-0.54, -0.005, 0.034, 0.055], [-0.7, -0.01, 0.01, 0.022]], fur, { seg: 6 }));

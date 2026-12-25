@@ -19,6 +19,10 @@ mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; v
 const HIDDEN = 31, ROW = 64;
 /** Plain copies of a part: the smallest detail kept, in tiles, and how many times that a marking must measure to stay. The last is for shadows, which have no markings. */
 const CUTS = [[0.01, 2], [0.032, 3.6], [0.04, 99]] as const, DARK = 3;
+/** The level above them all, for the wildlife camera: more corners, so that no outline shows a straight edge. From how large a tile, against the size at which plain copies come in, the most parts there may be in the picture
+ *  (about a dozen animals: a herd that fills it is seen at the everyday size anyway), and the milliseconds a frame may spend on making it. */
+const CLOSE = 4, CLOSE_FROM = 4, CLOSE_MOST = 176, CLOSE_MS = 7;
+let deadline = 0;
 /** One part at one level of detail, ready to be copied: corners that are alike are shared. */
 interface Mould { pattern?: Uint16Array; n: number; coat: number; pos: Float32Array; nor: Int8Array; col: Uint8Array; idx: Uint32Array }
 const moulds = new WeakMap<THREE.BufferGeometry, (Mould | null)[]>(), rough = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
@@ -41,7 +45,7 @@ function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
     const mould = cast(geo);
     mould.coat = g.userData.coat ?? 255;
     if (level !== DARK && g.userData.pattern) mould.pattern = projectPattern(g.userData.pattern, mould.pos, mould.col);
-    if (!level && geo.userData.eyelids) {
+    if ((!level || level === CLOSE) && geo.userData.eyelids) {
       // On the head, unused UVs carry the signed distance to the closed
       // lid. Look up the welded vertex after the eye discs are indexed.
       const uv = mould.pattern ??= new Uint16Array(mould.n*2);
@@ -54,6 +58,7 @@ function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
     return mould;
   };
   let l = moulds.get(g); if (!l) moulds.set(g, l = []); const have = l[level]; if (have) return have; if (!level || !g.attributes.position?.count) return (l[level] = coated(g));
+  if (level === CLOSE) { const make = g.userData.close as undefined | ((until: number) => THREE.BufferGeometry | null), near = make ? make(deadline) : g; return near && performance.now() <= deadline ? (l[level] = coated(near)) : null; }
   const q = plainer(facets(g), CUTS[level - 1][0] / (g.userData.scale ?? 1), CUTS[level - 1][1]); return q ? (l[level] = coated(soften(q))) : null;
 }
 
@@ -120,17 +125,20 @@ export class Herd {
    *  Animals are what people came for, so they keep their full shape for longer than anything else. */
   gather(level = 0, near = 1, shadows = true): void {
     if (level) level = near > (this.level ? 0.6 : 0.54) ? 0 : near > 0.3 ? 1 : 2;
+    deadline = performance.now() + CLOSE_MS;
     const L = this.list; L.length = 0; let total = 0, same = true, k = 0;
     for (const o of this.pen.children) {
       if (!this.fits(o)) continue; o.layers.set(HIDDEN); if (!o.count) continue;
       L.push(o); total += o.count; if (this.sign[k] !== o.geometry.id || this.sign[k + 1] !== o.count) { same = false; this.sign[k] = o.geometry.id; this.sign[k + 1] = o.count; } k += 2;
     }
+    if (!level && shadows) { const ease = this.level === CLOSE ? 1.2 : 1; if (near * ease > CLOSE_FROM && total < CLOSE_MOST * ease) level = CLOSE; }
     if (this.sign.length !== k) { same = false; this.sign.length = k; }
     this.mesh.visible = total > 0; if (!total) return;
     if (this.shadows !== shadows) { this.shadows = shadows; same = false; }
     if (level !== this.level || !same || this.waiting) {
       this.waiting = !this.ready(level);
       if (!this.waiting) { this.level = level; same = false; }
+      else if (level === CLOSE && this.level !== 0 && this.level !== CLOSE) { this.level = 0; same = false; }      // the everyday drawing until then
     }
     if (shadows && !this.dark && this.ready(DARK)) { this.dark = true; same = false; }
     if (!same) this.build(total);

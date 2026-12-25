@@ -4,6 +4,7 @@
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
 import { balance, quadruped } from './animals-balance.ts';
+import { weld } from './animals-weld.ts';
 import type { Binding } from './animals-skin.ts';
 import type { Footing } from './animals-contact.ts';
 import type { AnimalAct } from '../core/types.ts';
@@ -176,6 +177,8 @@ export interface Aim { neck: number; head: number; rear: number; x: number; y: n
 const NECK_UP = 0.45, TRUNK_CURL = 0.12;   // radians a neck lifts above its drawn angle to feed, and the bend left in a trunk held out to a branch
 /** Does it stand on its toes with the ankle well off the ground? */
 const tall = (l: Leg, h: number) => l.foot >= 0 && l.ankle[1] > 0.17 * h;
+/** How many more corners round it a part has in front of the wildlife camera. */
+const CLOSE_UP = 1.7;
 const RE = { neck: /^neck/, tail: /^tail/, trunk: /^trunk/, ear: /^ear/, wing: /^wing/, fin: /^fin/ };
 /** A species as drawn for one sex and age, with everything the animator needs worked out once. */
 export class Rig {
@@ -204,6 +207,9 @@ export class Rig {
     this.parts.forEach((p, i) => this.byName.set(p.name, i));
     this.keys = this.parts.map(meshKey);
     this.geo = this.parts.map((p, i) => { let g = geometry.get(this.keys[i]); if (!g) geometry.set(this.keys[i], g = partGeometry(p)); return g; });
+    const drawn = this.keys.slice(); this.drawn = this.geo.slice(); this.grown = !this.plan.swimmer && !this.plan.serpentine && !spec.continuous;
+    if (this.grown) weld(this.parts, this.geo, this.keys, geometry, i => this.tipOf(i));
+    this.near = { keys: drawn, made: geometry, geo: [], done: false }; this.geo.forEach((g, i) => { g.userData.close ??= (until: number) => this.closeUp(until)?.[i] ?? null; });
     const all = (r: RegExp) => this.parts.map((_, i) => i).filter(i => r.test(this.parts[i].name));
     this.neck = all(RE.neck); this.tail = all(RE.tail); this.trunk = all(RE.trunk); this.ears = all(RE.ear); this.wings = all(RE.wing); this.fins = all(RE.fin);
     this.arms = all(/^arm[RL]$/); this.parts.forEach((p, i) => { if (p.side > 0) this.duos.set(p.name.slice(0, -1), [i, this.byName.get(p.name.slice(0, -1) + 'L') ?? -1]); });      // looked up by name every frame, so no names are built then
@@ -224,7 +230,28 @@ export class Rig {
     this.rest = this.solveRest();
     if (this.tail.length === 2 && this.plan.sleep.includes('curl')) this.foldedTail = foldTail(this);
     const w = this.plan.waterline; this.float = this.plan.swimPitch < -1 ? this.hipH[1] + (2 * w - 1) * this.halfW : this.belly + (this.back - this.belly) * w;
-    this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color, v = g.attributes.position; if (c) for (let i = 0; i + 2 < c.count; i += 9) { const ux = v.getX(i + 1) - v.getX(i), uy = v.getY(i + 1) - v.getY(i), uz = v.getZ(i + 1) - v.getZ(i), wx = v.getX(i + 2) - v.getX(i), wy = v.getY(i + 2) - v.getY(i), wz = v.getZ(i + 2) - v.getZ(i), a = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); sum += a * Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n += a; } } this.light = n ? sum / n : 0.5;
+    this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color, v = g.attributes.position; if (c) for (let i = 0; i + 2 < c.count; i += 3) { const ux = v.getX(i + 1) - v.getX(i), uy = v.getY(i + 1) - v.getY(i), uz = v.getZ(i + 1) - v.getZ(i), wx = v.getX(i + 2) - v.getX(i), wy = v.getY(i + 2) - v.getY(i), wz = v.getZ(i + 2) - v.getZ(i), a = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); sum += a * Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n += a; } } this.light = n ? sum / n : 0.5;
+  }
+  /** The parts as they were drawn, before they were joined. */
+  readonly drawn: readonly THREE.BufferGeometry[];
+  /** Are the parts of it joined into one skin? */
+  private readonly grown: boolean; private readonly near: { keys: string[]; made: Map<string, THREE.BufferGeometry>; geo: THREE.BufferGeometry[]; done: boolean };
+  /** The drawing with more corners to it, for the wildlife camera, or null while there is still some to do at `until`. A part or so is drawn each time it is asked for. */
+  private closeUp(until: number): THREE.BufferGeometry[] | null {
+    const n = this.near, keys = n.keys.map(k => '+' + k);
+    while (n.geo.length < this.parts.length) {
+      const i = n.geo.length, k = keys[i]; let g = n.made.get(k); if (!g) { if (performance.now() > until) return null; n.made.set(k, g = partGeometry(this.parts[i], true, CLOSE_UP)); } n.geo.push(g);
+    }
+    if (!n.done) { if (performance.now() > until) return null; n.done = true; if (this.grown) weld(this.parts, n.geo, keys, n.made, i => this.tipOf(i), true); }
+    return n.geo;
+  }
+  /** Where a part leads: the next joint along, the sole of a foot, the mouth, or else the far end of what is drawn. */
+  private tipOf(i: number): V3 {
+    const p = this.parts[i], leg = this.legs.find(l => l.upper === i || l.lower === i || l.foot === i);
+    if (leg) return leg.upper === i ? leg.knee : leg.lower === i ? leg.ankle : leg.sole;
+    if (p.name === 'head') return [this.muzzle[0], this.muzzle[1], 0];
+    const next = this.parts.find(q => q.parent === i && !q.side); if (next) return next.at;
+    const b = this.geo[i].boundingBox!, far = (lo: number, hi: number) => (Math.abs(lo) > Math.abs(hi) ? lo : hi); return [p.at[0] + far(b.min.x, b.max.x), p.at[1] + far(b.min.y, b.max.y), p.at[2]];
   }
   /** Lengths and angles the solver needs at every step, and how far the sole runs ahead of and behind the ankle's landing point, so a tilted foot can be lifted clear. */
   private measure(l: Leg): void {
@@ -762,7 +789,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   if (!front && p.hx > 0) x = mix(x, hipX + (a + b) * 0.86, p.hx);
   if (air) y += air * h * 0.22;
   if (fold > 0 && !front && l.bend < 0 && l.toe > 0) {   // flat feet stay flat, knees up beside the belly
-    x = mix(x, hipX + (tall(l, h) ? -0.08 : 0.3) * (a + b), fold); z = mix(z, l.ankle[2] + l.side * r.halfW * 0.22, fold);
+    x = mix(x, hipX + (tall(l, h) ? -0.08 : mix(0.3, 0.74, clamp((a + b) / (r.back - r.belly) - 1.2, 0, 1))) * (a + b), fold); z = mix(z, l.ankle[2] + l.side * r.halfW * 0.22, fold);
   } else if (fold > 0) {   // thigh one way, shank back the other, both along the ground
     const e = Math.max(a * 0.16, l.end * 0.9), d = clamp(hipY - e, -a, a), k = Math.sqrt(a * a - d * d) * 0.96, dir = l.bend > 0 ? -1 : 1, fy2 = l.ankle[1] * 0.5 + Math.max(b * 0.09, 0.8 * (l.bend > 0 ? l.heel : l.toe));
     x = mix(x, hipX + dir * k - dir * b * 0.97, fold); y = mix(y, fy2, fold); z = mix(z, l.ankle[2] + l.side * r.halfW * 0.18, fold);
@@ -813,12 +840,18 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   if (!front && sat > 0) { const u = bone[0], w = bone[1]; bones(l, -1); bone[0] = u + wrap(bone[0] - u) * sat; bone[1] = w + wrap(bone[1] - w) * sat; }     // on its haunches the joint points the other way
   J.rz[l.upper] = wrap(bone[0] - l.upAng); J.rx[l.upper] = -abd;
   J.rz[l.lower] = wrap(bone[1] - l.lowAng - J.rz[l.upper]);
+  if (fold > 0 && !front && l.bend < 0 && l.toe > 0 && r.legs.length > 2 && !tall(l, h)) {
+    // Knees that would stand up over the back of a sleeper lean out beside it.
+    const high = a * Math.sin(bone[0] + J.rz[0]), room = Math.max(0.1 * a, 0.2 * (r.back - l.hip[1]));
+    if (high > room) J.rx[l.upper] += l.side * fold * Math.min(1.45, Math.acos(room / high));
+  }
   if (Math.abs(p.nest) > .0001 && l.bend > 0 && l.foot < 0 && r.legs.length === 4) {
     // Fold the two shanks in plan as well as in elevation. The near paw
-    // comes under the cheek, the hocks tuck either side of the rump.
+    // comes under the cheek. Behind, the hocks lie beside the rump and the
+    // paws point the way the nose does, as in any cat that lies down.
     const w = Math.abs(p.nest), near = l.side * p.nest > 0;
-    const hip = (front ? (near ? -.68 : .18) : 2.82) * l.side * w;
-    const turn = (front ? (near ? -2.19 : 1.91) : 2.70) * l.side * w - hip;
+    const hip = front ? (near ? -.68 : .18) * l.side * w : (near ? .16 : .3) * l.side * w;
+    const turn = front ? (near ? -2.19 : 1.91) * l.side * w - hip : -(near ? .34 : .5) * l.side * w;
     // Cancel the parent's pitch before steering in the horizontal plane.
     const pitch = J.rz[l.upper], tip = pitch + J.rz[l.lower];
     J.rx[l.upper] *= 1 - w;

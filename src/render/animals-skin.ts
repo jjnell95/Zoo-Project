@@ -20,8 +20,9 @@ export interface Binding {
  * depend on the drawing, so measure them once per variant.
  * `supple` is for living mammals, whose body and head keep their shape:
  * only the neck gives, where it leaves the shoulders and again under the
- * skull, and the tail at its root. A curled sleeper can also bow its waist. */
-export function bindSkin(r: Rig, flexible: boolean, supple = false): Binding[] {
+ * skull, and the tail at its root. A curled sleeper can also bow its waist.
+ * `limbs` bends the legs at hip, knee and ankle as well. */
+export function bindSkin(r: Rig, flexible: boolean, supple = false, limbs = false): Binding[] {
   const bindings: Binding[] = r.parts.map((p) => {
     const rest = new Float32Array(BEND_FLOATS);
     rest.set(p.at);
@@ -85,6 +86,26 @@ export function bindSkin(r: Rig, flexible: boolean, supple = false): Binding[] {
       link(child, child, true, null, x, y, radius);
     }
   }
+  if (limbs) for (const leg of r.legs) {
+    const shin = leg.foot >= 0 ? leg.ankle : leg.sole;
+    // Where the thigh comes clear of the body. Above that it moves with
+    // the flank it lies on, or the shoulder would slide over the ribs.
+    const dx = leg.knee[0] - leg.hip[0], dy = leg.knee[1] - leg.hip[1], long = Math.hypot(dx, dy),
+      ex = shin[0] - leg.knee[0], ey = shin[1] - leg.knee[1], low = Math.hypot(ex, ey);
+    if (long < 0.0001 || low < 0.0001 || leg.sprawl) continue;
+    const knee = Math.min(0.3 * long, 0.34 * low, Math.max(0.12 * long, 1.15 * leg.end)),
+      clear = Math.min(0.72 * long, Math.max(0.46 * long, 0.9 * (leg.hip[1] - r.belly))) , top = -0.12 * long,
+      free = Math.min(clear, long - knee), half = (free - top) / 2;
+    link(leg.upper, leg.upper, true, null, dx, dy, half, (free + top) / 2 / half);
+    const kx = dx / long + ex / low, ky = dy / long + ey / low;
+    link(leg.upper, leg.lower, false, [dx, dy, leg.knee[2] - leg.hip[2]], kx, ky, knee);
+    link(leg.lower, leg.lower, true, null, kx, ky, knee);
+    if (leg.foot < 0) continue;
+    const gx = leg.sole[0] - leg.ankle[0], gy = leg.sole[1] - leg.ankle[1], foot = Math.hypot(gx, gy); if (foot < 0.0001) continue;
+    const ax = ex / low + gx / foot, ay = ey / low + gy / foot, heel = Math.min(0.28 * low, 0.34 * foot);
+    link(leg.lower, leg.foot, false, [ex, ey, leg.ankle[2] - leg.knee[2]], ax, ay, heel);
+    link(leg.foot, leg.foot, true, null, ax, ay, heel);
+  }
   return bindings;
 }
 /** Which way a part reaches from its joint, by the corner furthest from it in the side view. */
@@ -110,7 +131,7 @@ export function writeSkin(out: Float32Array, slot: number, j: Joints, binding: B
       rotation.setFromEuler(angles.set(0, j.spine, 0));
     } else {
       // The shoulder turn already belongs to the torso, not the neck.
-      const parentYaw = j.spine && n === j.rig.neck[0] ? j.spine : 0;
+      const part = j.rig.parts[n], parentYaw = j.spine && !part.parent && part.at[0] > j.rig.parts[0].at[0] ? j.spine : 0;
       rotation.setFromEuler(angles.set(j.rx[n], j.ry[n] - parentYaw, j.rz[n]));
     }
     // Take the shorter way round when interpolating from the identity.

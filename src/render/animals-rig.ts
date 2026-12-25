@@ -60,14 +60,16 @@ export class Shape {
   private tris: number[] = [];
   private over: number[] = [];                  // markings, which an eye must sit on top of
   private readonly pos = new Pile(); private readonly nor = new Pile(); private readonly col = new Pile(); private readonly solid: [number, number][] = []; private readonly drawn: [number, number][] = [];      // fine: what is laid down so far, and which stretches of it are the body and which lie on top
+  private readonly loose: [number, number][] = [];      // hair, which no seam need be cut into
   // Gaze also draws tiny highlights and nostrils. Keep the outline of
   // the largest eye so only its iris, pupil and catchlight can blink.
   private readonly eyes: [number, number, number, number, number, front?: boolean][] = [];
-  constructor(readonly fine = false) {}
+  /** `detail` above 1 draws a fine form with that many times the corners round it and more stations along it, for the wildlife camera. */
+  constructor(readonly fine = false, readonly detail = 1) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
     if (!this.fine) return this.kit.build();
-    const g = new THREE.BufferGeometry(); if (this.eyes.length) g.userData.eyes = this.eyes;
+    const g = new THREE.BufferGeometry(); g.userData.solid = this.solid; g.userData.loose = this.loose; if (this.eyes.length) g.userData.eyes = this.eyes;
     if (this.pos.n) { g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3)); } return g;
   }
   /** Lay down triangles. Colour is one for all or three numbers a corner. Without normals they are worked out. */
@@ -107,18 +109,20 @@ export class Shape {
   }
   /** The finer version of limb and hull. `at(i, u)` gives a station anywhere between two drawn ones: its middle, the way up from there, and the half measures. */
   private loft(n: number, at: (i: number, u: number) => { c: V3; up: V2; r: number; r2: number; w: number }, busy: number[], long: number[], paint: Paint, seg: number, o: LoftOpts): this {
-    const soft = o.soft ?? 9, col = (a: number, i: number) => (typeof paint === 'string' ? paint : paint(a, i)), half = Math.max(3, Math.round(seg * 0.82)), cuts: number[] = [];
+    const soft = o.soft ?? 9, col = (a: number, i: number) => (typeof paint === 'string' ? paint : paint(a, i)), half = Math.max(3, Math.round(seg * 0.82 * this.detail)), cuts: number[] = [];
     if (typeof paint !== 'string') for (let i = 0; i + 1 < n; i++) { let was = col(1, i); for (let a = 4; a < 180; a += 3) { const c = col(a, i); if (c !== was) { if (cuts.every(q => Math.abs(q - a + 1.5) > soft * 0.8)) cuts.push(a - 1.5); was = c; } } }
     let round: number[] = []; for (const a of cuts) for (const b of [a - soft, a + soft]) if (b > 3 && b < 177 && round.every(q => Math.abs(q - b) > 3)) round.push(b);
     const sure = [...round]; for (let k = 1; k < half; k++) { const a = (k * 180) / half; if (sure.every(q => Math.abs(q - a) > 90 / half)) round.push(a); } round = [0, ...round.sort((a, b) => a - b), 180];
     const angles = [...round, ...round.slice(1, -1).reverse().map(a => 360 - a)], e = (o.square ?? 1) * (o.flat ? 0.86 : 1), f = (v: number) => (Math.abs(v) < 1e-6 ? 0 : Math.sign(v) * Math.abs(v) ** e), sec = angles.map(a => [f(Math.cos((a * Math.PI) / 180)), f(Math.sin((a * Math.PI) / 180))]);
-    const rings: V3[][] = [], hue: RGB[][] = [], add = (i: number, u: number, span: number) => { const q = at(i, u); rings.push(sec.map(([c, s]): V3 => { const d = c * (c > 0 ? q.r : q.r2); return [q.c[0] + q.up[0] * d, q.c[1] + q.up[1] * d, q.c[2] + s * q.w]; })); hue.push(angles.map(a => dye(col(a > 180 ? 360 - a : a, span)))); };
+    // More corners fill the round out a little. Drawn in by as much, it lies no higher than the everyday form, and noses and eyes set on that stay out.
+    const lean = this.detail > 1 ? Math.cos(Math.PI / 2 / Math.max(3, Math.round(seg * 0.82))) / Math.cos(Math.PI / 2 / half) : 1;
+    const rings: V3[][] = [], hue: RGB[][] = [], add = (i: number, u: number, span: number) => { const q = at(i, u); rings.push(sec.map(([c, s]): V3 => { const d = c * (c > 0 ? q.r : q.r2) * lean; return [q.c[0] + q.up[0] * d, q.c[1] + q.up[1] * d, q.c[2] + s * q.w * lean]; })); hue.push(angles.map(a => dye(col(a > 180 ? 360 - a : a, span)))); };
     // Where one span is painted unlike the next, the colours meet over a short stretch either side of the station between them.
     const meet = (i: number) => i > 0 && i < n - 1 && typeof paint !== 'string' && round.some(a => col(a, i - 1) !== col(a, i)), step = (i: number, j: number) => { const q = at(Math.min(i, n - 2), i < n - 1 ? 0 : 1); return Math.min(0.24, Math.max(0.05, (0.16 * Math.min(q.r, q.w)) / Math.max(1e-6, long[j]))); };
     const span: [number, number] | undefined = o.span && [0, 0];
     for (let i = 0; i + 1 < n; i++) {
       if (o.span && span && o.span[0] === i) span[0] = Math.max(0, rings.length-1);
-      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = Math.max(o.bends ?? 1, Math.min(4, Math.ceil(busy[i])));
+      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = this.detail > 1 ? Math.max(o.bends ?? 1, Math.min(7, Math.ceil(busy[i] * this.detail))) : Math.max(o.bends ?? 1, Math.min(4, Math.ceil(busy[i])));
       if (!i || a) add(i, a, i); for (let k = 1; k < m; k++) { const u = k / m; if (u > a + 0.08 && u < b - 0.08) add(i, u, i); } add(i, b, i);
       if (o.span && span && o.span[1] === i + 1) span[1] = rings.length - 1;
     }
@@ -211,8 +215,8 @@ export class Shape {
   /** Free tube through points in space, for horns, antlers and anything that leaves the side plane. */
   tube(pts: V3[], radii: number[], color: string, seg = 5): this {
     if (!this.fine) { this.kit.tube(pts, radii, color, { seg }); return this; }
-    const n = pts.length, s = [0], m = seg < 5 ? 6 : Math.round(seg * 1.5), q = new THREE.Vector3(), line: THREE.Vector3[] = [], fat: number[] = []; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.max(1e-6, Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])));
-    const [X, Y, Z] = [0, 1, 2].map(k => track(s, pts.map(p => p[k]), true)), R = track(s, radii), sub = n > 2 ? 3 : 1; for (let i = 0; i + 1 < n; i++) for (let k = i ? 1 : 0; k <= sub; k++) { line.push(new THREE.Vector3(X(i, k / sub), Y(i, k / sub), Z(i, k / sub))); fat.push(R(i, k / sub)); }
+    const n = pts.length, s = [0], m = Math.round((seg < 5 ? 6 : seg * 1.5) * (this.detail > 1 ? 1.35 : 1)), q = new THREE.Vector3(), line: THREE.Vector3[] = [], fat: number[] = []; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.max(1e-6, Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])));
+    const [X, Y, Z] = [0, 1, 2].map(k => track(s, pts.map(p => p[k]), true)), R = track(s, radii), sub = n > 2 ? (this.detail > 1 ? 5 : 3) : 1; for (let i = 0; i + 1 < n; i++) for (let k = i ? 1 : 0; k <= sub; k++) { line.push(new THREE.Vector3(X(i, k / sub), Y(i, k / sub), Z(i, k / sub))); fat.push(R(i, k / sub)); }
     const u = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3(), rings = line.map((c, i): V3[] => {
       d.subVectors(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]).normalize(); if (!i) u.set(0, 1, 0).addScaledVector(d, -d.y).lengthSq() < 0.05 ? u.set(1, 0, 0).addScaledVector(d, -d.x) : 0; u.addScaledVector(d, -u.dot(d)).normalize(); v.crossVectors(d, u);
       return Array.from({ length: m }, (_, k): V3 => { const t = (k / m) * Math.PI * 2; q.copy(c).addScaledVector(u, Math.cos(t) * fat[i]).addScaledVector(v, Math.sin(t) * fat[i]); return [q.x, q.y, q.z]; });
@@ -270,6 +274,7 @@ export class Shape {
   /** One lock of hair or a long feather: a flat spindle from root to tip that lies on the body, `n` being the way out from it. It is lit mostly as the body under it is, so that many make a coat and not a pine cone. */
   lock(root: V3, tip: V3, wide: number, n: V3, color: string, tipColor = color, rounded = false): this {
     const d: V3 = [tip[0] - root[0], tip[1] - root[1], tip[2] - root[2]], l = Math.hypot(...d) || 1, m = Math.hypot(...n) || 1, N: V3 = [n[0] / m, n[1] / m, n[2] / m], sx = d[1] * N[2] - d[2] * N[1], sy = d[2] * N[0] - d[0] * N[2], sz = d[0] * N[1] - d[1] * N[0], q = Math.hypot(sx, sy, sz) || 1, S: V3 = [sx / q, sy / q, sz / q];
+    if (this.fine && !rounded) return this.tuft(root, d, l, S, N, wide, dye(color), dye(tipColor));
     const at = (t: number, s: number, h: number): V3 => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide) as V3, a = at(0, -0.6, 0), b = at(0, 0.6, 0), c = at(0.45, -1, 0.02), e = at(0.45, 1, 0.02), r = at(0.42, 0, 0.26), o = at(0, 0, 0.12), t = at(1, 0, 0), P: number[] = [], C: number[] = [], K: number[] = [], u = dye(color), w = dye(tipColor);
     const left = rounded ? at(.932,-.68,.025) : t, right = rounded ? at(.932,.68,.025) : t;
     const put = (x: V3, y: V3, z: V3) => { for (const v of [x, y, z]) { P.push(...v); C.push(...(v === t || v === left || v === right ? w : u)); const k = v === c || v === a || (rounded && v === left) ? -0.55 : v === e || v === b || (rounded && v === right) ? 0.55 : 0, f = [N[0] + S[0] * k + (d[0] / l) * 0.15, N[1] + S[1] * k + (d[1] / l) * 0.15, N[2] + S[2] * k + (d[2] / l) * 0.15], g = Math.hypot(...f); K.push(f[0] / g, f[1] / g, f[2] / g); } };
@@ -277,6 +282,19 @@ export class Shape {
     for (const [x, y, z] of [[a, o, r], [a, r, c], [o, b, e], [o, e, r], [c, r, left], [r, e, right]] as [V3, V3, V3][]) { put(x, y, z); }
     if (rounded && this.fine) { put(left, r, t); put(r, right, t); }
     if (this.fine) { this.lay(P, C, K, false); this.lay(P.flatMap((_, i) => (i % 9 ? [] : [...P.slice(i, i + 3), ...P.slice(i + 6, i + 9), ...P.slice(i + 3, i + 6)])), C.flatMap((_, i) => (i % 9 ? [] : [...C.slice(i, i + 3), ...C.slice(i + 6, i + 9), ...C.slice(i + 3, i + 6)])), null, false); } else this.sheet([[a, c, t, e, b]], color); return this;
+  }
+  /** A lock up close: the hair parts toward its end into three uneven strands, darker at the root where the next lock lies over it. */
+  private tuft(root: V3, d: V3, l: number, S: V3, N: V3, wide: number, color: RGB, tip: RGB): this {
+    const odd = (k: number) => { const v = Math.sin(root[0] * 57.3 + root[1] * 91.7 + root[2] * 33.1 + k * 12.9) * 43758.5; return v - Math.floor(v); };
+    // How far along, how far across, how high it stands off the body, and how much of the color of the tip it has.
+    const at: [number, number, number, number][] = [[0, this.detail > 1 ? -0.55 : 0, 0, -0.16], [0, 0.55, 0, -0.16], [0.4, -0.94, 0.05, 0], [0.4, 0.94, 0.05, 0], [0.6 + 0.08 * odd(1), -0.3, 0.13, 0.35], [0.62 + 0.08 * odd(2), 0.36, 0.13, 0.35], [0.76 + 0.14 * odd(3), -0.86, 0.02, 1], [1, 0.3 * odd(4) - 0.1, 0, 1], [0.74 + 0.16 * odd(5), 0.88, 0.02, 1]];
+    const P: number[] = [], C: number[] = [], K: number[] = [], Q: number[] = [], D: number[] = [], pts = at.map(([t, s, h]) => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide));
+    const hue = at.map(([, , , w]) => color.map((v, k) => (w < 0 ? v * (1 + w) : v + (tip[k] - v) * w))), way = at.map(([, s]) => { const f = [0, 1, 2].map(k => N[k] + S[k] * s * 0.42 + (d[k] / l) * 0.18), g = Math.hypot(...f); return f.map(v => v / g); });
+    for (const t of [...(this.detail > 1 ? [[0, 3, 1]] : []), [0, 2, 3], [2, 5, 3], [2, 4, 5], [2, 6, 4], [4, 7, 5], [5, 8, 3]]) {
+      for (const i of [t[0], t[2], t[1]]) { P.push(...pts[i]); C.push(...hue[i]); K.push(...way[i]); }
+      for (const i of t) { Q.push(...pts[i]); D.push(...hue[i]); }
+    }
+    const first = this.pos.n; this.lay(P, C, K, false); this.lay(Q, D, null, false); this.loose.push([first, this.pos.n]); return this;
   }
   box(w: number, h: number, d: number, color: string, p: V3, r?: V3): this { if (this.fine) return this.borrow(k => k.box(w, h, d, color, { p, r })); this.kit.box(w, h, d, color, { p, r }); return this; }
   /** A cupped leaf from base to tip, `inner` colour on the side it faces: ears. `face` need not be exact, it is squared to the leaf. */
@@ -327,6 +345,35 @@ export class Shape {
     this.stamp(blot(z, y, pupil, 12, .01), '#14121A', { from: 'front', last: true, eps: .0052 });
     this.stamp(blot(z+.005, y+.007, .0047, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
     if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
+  }
+  private under = -1;                           // the triangle that line last came out through
+  /** How far a line from (x, y, z) along the unit vector n runs before it comes out of the body for the last time. -Infinity when it misses. */
+  reach(x: number, y: number, z: number, n: V3): number {
+    let out = -Infinity; const T = this.pos.a;
+    for (const [from, to] of (this.fine ? this.solid : [])) for (let i = from; i < to; i += 9) {
+      const ax = T[i], ay = T[i + 1], az = T[i + 2], e = [T[i + 3] - ax, T[i + 4] - ay, T[i + 5] - az], f = [T[i + 6] - ax, T[i + 7] - ay, T[i + 8] - az], p = [n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0]], det = e[0] * p[0] + e[1] * p[1] + e[2] * p[2]; if (Math.abs(det) < 1e-12) continue;
+      const o = [x - ax, y - ay, z - az], a = (o[0] * p[0] + o[1] * p[1] + o[2] * p[2]) / det; if (a < 0 || a > 1) continue;
+      const q = [o[1] * e[2] - o[2] * e[1], o[2] * e[0] - o[0] * e[2], o[0] * e[1] - o[1] * e[0]], b = (n[0] * q[0] + n[1] * q[1] + n[2] * q[2]) / det; if (b < 0 || a + b > 1) continue; const t = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det; if (t > out) { out = t; this.under = i; }
+    }
+    return out;
+  }
+  /** A pair of round eyeballs in dark lids, looking along `way` (drawn for the right eye): for faces whose eyes point forward. It is set into
+   *  whatever has been drawn so far where a line through (x, y, z) that way comes out of it. `deep` is how far in the middle of the ball lies, in radii. */
+  orb(x: number, y: number, z: number, r: number, way: V3, iris: string, lid = '#1C1615', pupil = 0.5, deep = 0.45): this {
+    if (!this.fine) { for (const s of [1, -1]) this.stud([x, y, z * s], [way[0], way[1], way[2] * s], r, r * 0.8, iris).stud([x + way[0] * r * 0.5, y, (z + way[2] * r * 0.5) * s], [way[0], way[1], way[2] * s], r * 0.5, r * 0.6, '#120D0D'); return this; }
+    const l = Math.hypot(...way), n: V3 = [way[0] / l, way[1] / l, way[2] / l], u: V3 = [n[2], 0, -n[0]], h = Math.hypot(...u) || 1; u[0] /= h; u[2] /= h; const v: V3 = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+    const out = this.reach(x, y, z, n);
+    if (out > -Infinity) { const k = out - deep * r; x += n[0] * k; y += n[1] * k; z += n[2] * k; }
+    // A cap of the ball from one angle off its axis to another. Lids stand a little proud of it, and meet above and below in an almond.
+    const cap = (a0: number, a1: number, R: number, color: string | RGB, tall = 1, at: V2 = [0, 0]) => { const P: number[] = [], N: number[] = [], k = this.detail > 1 ? 20 : 14, on = (a: number, t: number) => { const c = Math.cos(a), q = Math.sin(a), e = Math.cos(t) * q + at[0], f = Math.sin(t) * q * tall + at[1], d = [0, 1, 2].map(i => n[i] * c + u[i] * e + v[i] * f), m = Math.hypot(...d); return d.map(w => w / m); };
+      for (let i = 0; i < k; i++) { const t = (i / k) * Math.PI * 2, w = ((i + 1) / k) * Math.PI * 2, a = on(a1, t), b = on(a1, w), c = on(a0, w), d = on(a0, t); for (const [p, q, o] of a0 > 0 ? [[a, b, c], [a, c, d]] : [[a, b, c]]) { for (const g of [p, q, o]) { P.push(x + g[0] * R, y + g[1] * R, z + g[2] * R); N.push(...g); } } }
+      const M = P.map((g, i) => (i % 3 === 2 ? -g : g)), K = N.map((g, i) => (i % 3 === 2 ? -g : g)); for (const L of [M, K]) for (let i = 0; i < L.length; i += 9) for (let j = 0; j < 3; j++) { const g = L[i + j]; L[i + j] = L[i + 3 + j]; L[i + 3 + j] = g; }
+      const C = typeof color === 'string' ? color : P.map((_, i) => color[i % 3]); this.lay(P, C, N, false); this.lay(M, C, K, false); };
+    // Under the ball lies skin of whatever color the face has there, for when lids, iris and pupil close to one dark line over it.
+    const u0 = this.under, c0 = this.col.a; cap(0, 1.7, r * 0.93, out > -Infinity ? [c0[u0], c0[u0 + 1], c0[u0 + 2]] : lid, 0.95); const first = this.pos.n / 3;
+    cap(0.95, 1.75, r * 1.13, lid, 0.86);
+    cap(0, 1.1, r, iris); cap(0, 1.1 * pupil, r * 1.05, '#0F0B0B'); cap(0, 0.17, r * 1.1, '#FFFFFF', 1, [0.24, 0.32]);
+    this.eyes.push([first, this.pos.n / 3, x + n[0] * r * 0.6, y, r]); return this;
   }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks.
    *  `look` makes more of it up close: `iris` colours the eye and leaves `color` for the pupil, `lid` is the dark skin of the lids
@@ -430,6 +477,8 @@ export function nosePad(s: Shape, x: number, y: number, r: number, height = .81)
   ],shade('#54494B','#30292E','#201820',43,121),{seg:8});
   for(const z of [-1,1])
     s.stamp(blot(z*r*.464,y+.066*h,.226*r,8,.07,.97,.79), '#0E090F', {from:'front',last:true,eps:r*.047});
+  // Healthy noses are wet: the sky lies on the top of the pad.
+  if (s.detail > 1) s.stamp(blot(0,y+.62*h,.3*r,12,.02,1.5,.42), '#8D8890', {from:'front',last:true,eps:r*.03,min:.02});
 }
 
 /** Rows of loose hair on both flanks. Each lock: root x, y, z, then how far it hangs back and down. */
@@ -518,8 +567,8 @@ export class RigBuilder {
 /** Mesh identity. The left copy of a symmetrical pair ('=') resolves to the right one. */
 export const meshKey = (p: Part): string => (p.same ? p.same + ':' + p.tag : p.tag.endsWith('=') ? p.name.replace(/L$/, 'R') + ':' + p.tag.slice(0, -1) : p.name + ':' + p.tag);
 /** Geometry of a part about its own joint. */
-export function partGeometry(p: Part, fine = true): THREE.BufferGeometry {
-  const s = new Shape(fine); p.draw(s);
+export function partGeometry(p: Part, fine = true, detail = 1): THREE.BufferGeometry {
+  const s = new Shape(fine, detail); p.draw(s);
   const g = s.build(), shared = p.tag.endsWith('=');
   if (p.name === 'head' && g.userData.eyes) {
     const eyes = g.userData.eyes as [number, number, number, number, number, front?: boolean][];

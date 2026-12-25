@@ -129,7 +129,7 @@ const raccoon: RigSpec = {
     b.part('head', 'neck', [0.398, 0.485, 0], s => {
       s.hull([[0.29, 0.545, 0.392, 0.134], [0.416, 0.663, 0.307, 0.203], [0.51, 0.65, 0.305, 0.194], [0.606, 0.565, 0.337, 0.119], [0.718, 0.452, 0.37, 0.067]], shade(smoke, cream, cream, 56, 127));
       s.stamp([[0.325, 0.513], [0.465, 0.544], [0.56, 0.532], [0.634, 0.482], [0.657, 0.429], [0.549, 0.429], [0.442, 0.402]], black);
-      s.gaze(0.566, 0.49, 0.03, '#8C603B').gaze(0.57, 0.49, 0.02).gaze(0.577, 0.499, 0.008, '#FFFFFF');
+      s.orb(0.572, 0.492, 0.13, 0.026, [0.55, 0.12, 0.82], '#7A4E2C', black, 0.62);
       nose(s, 0.713, 0.436, 0.044);
     });
     b.pair('ear', 'head', [0.395, 0.6, 0.105], s => s.leaf([0.39, 0.578, 0.114], [0.339, 0.736, 0.153], 0.157, [0.83, 0, 0.52], cream, black, { broad: 0.56, cup: .043 }), { chiral: true });
@@ -308,17 +308,17 @@ const koala: RigSpec = {
     b.part('head', 'neck', [0.225, 0.445, 0], s => {
       s.hull([[0.136, 0.531, 0.369, 0.096], [0.232, 0.606, 0.3, 0.171], [0.347, 0.584, 0.29, 0.159], [0.43, 0.481, 0.326, 0.084]], shade('#95939B', fur, cream, 39, 92));
       s.limb([[0.394, 0.429, 0.057, 0.041], [0.431, 0.425, 0.081, 0.054], [0.464, 0.41, 0.063, 0.042], [0.48, 0.403, 0.032, 0.019]], black, { seg: 8 });
-      for (const z of [-1, 1]) s.stud([0.389, 0.468, 0.116 * z], [0.71, 0.188, 0.69 * z], 0.02, 0.015, black);
+      s.orb(0.385, 0.475, 0.112, 0.0185, [0.68, 0.14, 0.72], '#6E4526', '#3A3437', 0.6);
     });
     b.pair('ear', 'head', [0.214, 0.537, 0.13], s => {
       s.leaf([0.218, 0.462, 0.117], [0.186, 0.672, 0.272], 0.222, [0.945, 0.118, 0.317], fur, cream, { foot: 0.681, broad: 0.736 });
-      for (let i = 0; i < 8; i++) {
-        const t = i * 0.638 - 0.7;
-        s.lock([0.211, 0.563 + Math.cos(t) * 0.057, 0.196 + Math.sin(t) * 0.072], [0.189, 0.579 + Math.cos(t) * 0.104, 0.213 + Math.sin(t) * 0.119], 0.065, [1, 0, 0], cloud, cream);
+      for (let i = 0; i < 10; i++) {
+        const t = i * 0.44 - 0.95;
+        s.lock([0.222, 0.565 + Math.cos(t) * 0.036, 0.198 + Math.sin(t) * 0.045], [0.194, 0.578 + Math.cos(t) * 0.115, 0.21 + Math.sin(t) * 0.12], 0.078, [1, 0.1, 0.1], cream, i % 2 ? cloud : '#E9E4D9');
       }
     }, { chiral: true });
-    pawLeg(b, 'front', { x: 0.155, y: 0.288, k: 0.154, z: 0.103, top: 0.082, arm: 0.051, bone: 0.04, paw: 0.041, up: fur, low: bands(fur, fur, black), toe: 1.53 });
-    pawLeg(b, 'hind', { x: -0.189, y: 0.277, k: 0.155, z: 0.107, top: 0.116, arm: 0.067, bone: 0.041, paw: 0.043, up: fur, low: bands(fur, fur, black), toe: 1.51, flat: true });
+    pawLeg(b, 'front', { x: 0.155, y: 0.288, k: 0.154, z: 0.103, top: 0.082, arm: 0.051, bone: 0.04, paw: 0.041, toes: black, claw: '#5C5558', up: fur, low: bands(fur, fur, black), toe: 1.53 });
+    pawLeg(b, 'hind', { x: -0.189, y: 0.277, k: 0.155, z: 0.107, top: 0.116, arm: 0.067, bone: 0.041, paw: 0.043, toes: black, claw: '#5C5558', up: fur, low: bands(fur, fur, black), toe: 1.51, flat: true });
     b.muzzle = [0.438, 0.336];
   },
 };
@@ -342,8 +342,8 @@ const tasmanian_devil: RigSpec = {
     b.part('jaw', 'head', [0.28, 0.179, 0], s => s.limb([[0.266, 0.183, 0.046, 0.081], [0.387, 0.149, 0.025, 0.06], [0.481, 0.154, 0.016, 0.029]], a => a < 61 ? rose : fur, { seg: 7 }));
     b.pair('ear', 'head', [0.251, 0.359, 0.086], s => s.leaf([0.265, 0.344, 0.08], [0.212, 0.452, 0.139], 0.11, [0.79, 0.236, 0.59], '#AD5350', rose, { foot: 0.696, broad: 0.668 }), { chiral: true });
     b.part('tail', 'torso', [-0.246, 0.232, 0], s => s.limb([[-0.232, 0.249, 0.054], [-0.381, 0.139, 0.04], [-0.494, 0.072, 0.026], [-0.603, 0.069, 0.009]], black, { seg: 6 }));
-    pawLeg(b, 'front', { x: 0.136, y: 0.232, k: 0.116, z: 0.081, top: 0.082, arm: 0.041, bone: 0.028, paw: 0.034, up: fur, low: black });
-    pawLeg(b, 'hind', { x: -0.154, y: 0.224, k: 0.118, z: 0.078, top: 0.09, arm: 0.046, bone: 0.03, paw: 0.032, up: fur, low: black, flat: true });
+    pawLeg(b, 'front', { x: 0.136, y: 0.232, k: 0.116, z: 0.081, top: 0.082, arm: 0.041, bone: 0.028, paw: 0.034, toes: black, claw: '#6A5C58', up: fur, low: black });
+    pawLeg(b, 'hind', { x: -0.154, y: 0.224, k: 0.118, z: 0.078, top: 0.09, arm: 0.046, bone: 0.03, paw: 0.032, toes: black, claw: '#6A5C58', up: fur, low: black, flat: true });
     b.muzzle = [0.49, 0.153];
   },
 };
@@ -363,8 +363,8 @@ const prairie_dog: RigSpec = {
     });
     b.pair('ear', 'head', [0.112, 0.192, 0.049], s => s.leaf([0.118, 0.178, 0.052], [0.097, 0.213, 0.071], 0.037, [0.692, 0.247, 0.633], tan, wheat, { broad: 0.58 }), { chiral: true });
     b.part('tail', 'torso', [-0.151, 0.138, 0], s => s.limb([[-0.15, 0.135, 0.021], [-0.203, 0.095, 0.018], [-0.224, 0.085, 0.017], [-0.254, 0.091, 0.01]], bands(coat, cream, black), { seg: 5 }));
-    pawLeg(b, 'front', { x: 0.069, y: 0.117, k: 0.062, z: 0.046, top: 0.036, arm: 0.019, bone: 0.014, paw: 0.015, up: coat, low: bands(coat, wheat, '#945E48') });
-    pawLeg(b, 'hind', { x: -0.097, y: 0.121, k: 0.064, z: 0.048, top: 0.056, arm: 0.03, bone: 0.016, paw: 0.019, up: coat, low: bands(coat, wheat, '#945E48'), flat: true });
+    pawLeg(b, 'front', { x: 0.069, y: 0.117, k: 0.062, z: 0.046, top: 0.036, arm: 0.019, bone: 0.014, paw: 0.015, toes: '#945E48', claw: '#3A2A24', up: coat, low: bands(coat, wheat, '#945E48') });
+    pawLeg(b, 'hind', { x: -0.097, y: 0.121, k: 0.064, z: 0.048, top: 0.056, arm: 0.03, bone: 0.016, paw: 0.019, toes: '#945E48', claw: '#3A2A24', up: coat, low: bands(coat, wheat, '#945E48'), flat: true });
     b.muzzle = [0.232, 0.129];
   },
 };
