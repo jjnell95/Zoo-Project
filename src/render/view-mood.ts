@@ -171,7 +171,7 @@ if (uLamps > 0.0) {
   else if (lampBits == ${WINDOW}) {
     // A room is lit well before the lamps outside mean anything: under a low sun the panes already glow.
     float glow = sqrt(uLamps) * open; vec3 warm = mix(vec3(0.98, 0.36, 0.07), vec3(1.0, 0.62, 0.22), clamp(nz0(vBuild.xy * 5.0 + vBuild.zx * 5.0).x * 1.3 - 0.1, 0.0, 1.0));
-    diffuseColor.rgb *= 1.0 - 0.94 * glow; totalEmissiveRadiance += warm * glow;
+    diffuseColor.rgb *= 1.0 - min(0.94, 1.5 * glow); totalEmissiveRadiance += warm * glow;
   } else if (vGlow > 0.5 && vGlow < 1.5) totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + vec3(0.22, 0.13, 0.04)) * uLamps * open;
 }
 `;

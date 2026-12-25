@@ -9,7 +9,12 @@ import { C } from '../src/render/models-parts.ts';
 import { paintedColors } from '../src/render/models-paint.ts';
 import { version } from '../src/render/view-lite.ts';
 import { isSign } from '../src/sim/signs.ts';
-import { FESTIVE, barrierShape, buildingShape } from '../src/render/view-objects.ts';
+import { lightsOf } from '../src/render/view-lamps.ts';
+import { LOOKS, warmthUniforms } from '../src/render/view-mood.ts';
+import { FESTIVE, barrierShape, buildingShape, propShape } from '../src/render/view-objects.ts';
+import { Stage } from '../src/render/view.ts';
+import { creativeZoo } from '../src/content/creative.ts';
+import { createSim } from '../src/sim/sim.ts';
 
 const face = () => new THREE.BufferAttribute(new Float32Array(3), 1);
 test('material, lamp and paint share a tag and never touch one another, whoever writes first', () => {
@@ -48,4 +53,26 @@ test('the plain copies for far away and for slow machines carry whole tags, wind
     if (had.has(SIGN)) assert.ok(left.has(SIGN), `${id} at ${cell}`);
   }
   for (const id of BARRIER_IDS) for (const gate of [false, true]) { const g = barrierShape(id, gate).body.attributes.aGlow; for (let i = 0; i < g.count; i++) assert.equal(lampOf(g.getX(i)), 0, id); }
+});
+test('from afar a window keeps all of its panes and a bare tree its limbs', () => {
+  const across = (g: THREE.BufferGeometry, end = g.attributes.position.count) => { const p = g.attributes.position; let sum = 0; const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); for (let i = 0; i < end; i += 3) { if (lampOf(g.attributes.aGlow.getX(i)) !== WINDOW) continue; a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); sum += b.cross(c).length() / 2; } return sum; };
+  for (const id of ['washrooms', 'restroom', 'gift_shop', 'cafeteria', 'lighthouse', 'nursery'] as const) for (const cell of [0.045, 0.105]) { const g = buildingShape(id).body; assert.ok(across(version(g, cell)) > across(g) * (cell < 0.1 ? 0.9 : 0.6), `${id} at ${cell}`); }      // the gleams, and slits no wider than a dot, may go
+  for (const id of ['oak', 'maple'] as const) { const g = version(propShape(id, 0, 'winter'), 0.05), p = g.attributes.position; let limbs = 0; for (let i = 0; i < g.userData.seen; i++) if (p.getY(i) > 0.5 && p.getY(i) < 0.95) limbs++; assert.ok(limbs > 300, `${id} ${limbs}`); }
+});
+
+test('signs, fountains, the hot spring and the gazebo have light of their own after dark, and all of it lies near the thing it belongs to', () => {
+  for (const id of ['exhibit_sign', 'welcome_arch', 'hot_spring', 'treetop_tower', 'whale_fountain', 'gazebo', 'butterfly_dome', 'show_stadium'] as const) assert.ok(lightsOf(id).some(l => l.reach > 1), id);
+  assert.ok(lightsOf('whale_fountain').some(l => l.cool) && !lightsOf('gift_shop').some(l => l.cool)); assert.ok(lightsOf('welcome_arch').filter(l => l.size).length >= 12, 'bulbs along the arch');
+  for (const id of BUILDING_IDS) { const s = buildingShape(id), box = s.body.boundingBox!.clone(); for (const g of [s.glow, s.glass, s.spin]) if (g) { g.computeBoundingBox(); box.union(g.boundingBox!); } for (const l of lightsOf(id)) if (l.size && l.size < 1) assert.ok(l.x > box.min.x - 0.2 && l.x < box.max.x + 0.2 && l.y < box.max.y + 0.2 && l.z > box.min.z - 0.2 && l.z < box.max.z + 0.5, `${id}: a bulb hangs on something`); }
+  // The bulbs of a shop hang from its own eaves, not from the parasols in front.
+  assert.ok(lightsOf('rainforest_cafe').filter(l => l.size === 0.2).every(l => l.z < 0.4));
+  for (const id of ['exhibit_sign', 'welcome_arch'] as const) assert.ok(Array.from(buildingShape(id).body.attributes.aGlow.array).some(t => lampOf(t) === SIGN && roleOf(t)), `${id}: the painted board is lit`);
+});
+
+test('the eye loses color only after dark, and steam and spring follow the light', () => {
+  const s = new Stage(createSim(creativeZoo()), true), u = s.shade.mood; assert.equal(u.uDusk.value, 0); assert.deepEqual(u.uTone.value.toArray(), [1, 1, 1]);
+  for (const [id, L] of Object.entries(LOOKS)) assert.equal(L.dusk > 0, id === 'evening');
+  s.mood.set('evening', true); assert.ok(u.uDusk.value > 0.1 && u.uTone.value.x < 0.7 && u.uTone.value.x < u.uTone.value.z); s.mood.set('day', true); assert.equal(u.uDusk.value, 0); assert.deepEqual(u.uTone.value.toArray(), [1, 1, 1]); s.dispose();
+  // One uniform, one object: what the mood writes is what the spring reads.
+  const w = warmthUniforms(u); for (const k of Object.keys(w) as (keyof typeof w)[]) assert.equal(w[k], u[k]);
 });
