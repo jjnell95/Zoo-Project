@@ -63,7 +63,7 @@ function snowySpring(): Blueprint {
   return b.finish();
 }
 function nightGarden(): Blueprint {
-  const b = new Board('Lantern garden', 21, 21), court = disc(10.5, 10.5, 3.6), isle = disc(10.5, 10.5, 1.2), walk = any(band([[2.5, 21], [2.8, 17], [6, 14], [10.5, 10.5]], 2.3), band([[18.5, 0], [18.2, 4], [15, 7], [10.5, 10.5]], 2.3), band([[10.5, 10.5], [6, 7.6], [3, 4.4], [0, 4]], 2), band([[10.5, 10.5], [15, 13.6], [18, 16.6], [21, 17]], 2)), green = disc(10.5, 10.5, 11.2);
+  const b = new Board('Lantern garden', 21, 21), court = disc(10.5, 10.5, 3.9), isle = disc(10.5, 10.5, 1.2), walk = any(band([[2.5, 21], [2.8, 17], [6, 14], [10.5, 10.5]], 2.3), band([[18.5, 0], [18.2, 4], [15, 7], [10.5, 10.5]], 2.3), band([[10.5, 10.5], [6, 7.6], [3, 4.4], [0, 4]], 2), band([[10.5, 10.5], [15, 13.6], [18, 16.6], [21, 17]], 2)), green = disc(10.5, 10.5, 11.2);
   b.soil('moss', green); b.path('flagstones', all(any(court, walk), not(isle)), 'flowers'); b.plants([['jacaranda', 10.5, 10.5, 1.15]]); b.drift(['lavender'], isle, 1);
   for (const [x, y] of [[3, 16], [6, 13], [8, 12], [12, 8], [15, 6], [17, 3], [7, 8], [3, 5], [13, 12], [17, 15], [3, 18], [18, 0]] as const) b.put('lamp', x, y); b.put('flower_arch', 2, 19, 0); b.put('flower_arch', 18, 1, 0); b.put('flower_arch', 1, 4, 1); b.put('flower_arch', 19, 16, 1); for (const [x, y, r] of [[10, 13, 2], [10, 7, 0], [7, 10, 3], [13, 10, 1]] as const) b.put('bench', x, y, r);
   b.put('koi', 13, 16, 2); b.put('gazebo', 6, 4, 0); b.put('bin', 11, 13);
@@ -74,19 +74,19 @@ function nightGarden(): Blueprint {
   return b.finish();
 }
 function foodCourt(): Blueprint {
-  const b = new Board('Picnic court', 24, 19), court = disc(12, 9, 6.6, 1.12), lawn = disc(12, 9, 3.2, 1.2), ways = any(rect(0, 8, 8, 2), rect(16, 8, 8, 2), rect(11, 13, 2, 6)), green = disc(12, 9, 11.8, 1.26);
+  const b = new Board('Picnic court', 24, 19), court = disc(12, 9, 6.6, 1.12), lawn = disc(12, 9, 4.2), ways = any(rect(0, 8, 8, 2), rect(16, 8, 8, 2), rect(11, 13, 2, 6)), green = disc(12, 9, 11.8, 1.26);
   b.soil('lawn', green); b.path('concrete', all(any(court, ways), not(lawn)), 'hedge');
   for (const [d, x, y, r, m, a] of [['taco_truck', 8, 2, 0, 'poppy', 'sunflower'], ['pretzel_cart', 10, 2, 0, 'tangerine', 'cream'], ['cotton_candy', 13, 2, 0, 'rose', 'snow'], ['lemonade', 14, 2, 0, 'sunflower', 'leaf'], ['popcorn_cart', 5, 6, 3, 'poppy', 'snow'], ['snack_kiosk', 5, 10, 3, 'mint', 'rose'], ['soda_fountain', 18, 6, 1, 'sky', null], ['umbrella_cart', 18, 10, 1, 'lilac', 'sunflower']] as const) b.put(d, x, y, r, [m, a]);
   b.put('gazebo', 11, 8, 0); b.put('picnic_table', 10, 10); b.put('picnic_table', 13, 10); b.put('picnic_table', 9, 8); b.put('picnic_table', 14, 8);
   for (const [x, y] of [[7, 5], [16, 5], [7, 12], [16, 12]] as const) b.put('lamp', x, y); for (const [x, y] of [[11, 3], [6, 8], [17, 9], [10, 13]] as const) b.put('bin', x, y); b.put('drinking_fountain', 13, 13); b.put('flower_arch', 11, 17, 0); b.put('flower_arch', 12, 17, 0); b.put('washrooms', 19, 5, 1, ['teal', null]); b.put('playground', 15, 15, 2);
-  b.drift(['flower_bed_yellow', 'flower_bed_red'], all(lawn, not(rect(9, 7.4, 6, 3.6))), 1, 5); b.plants([['dogwood', 12.3, 1.2], ['dogwood', 11.7, 1.7]]);
+  b.drift(['flower_bed_yellow', 'flower_bed_red'], all(lawn, not(disc(12, 9, 3.3)), not(rect(9, 7.4, 6, 3.6))), 1, 5); b.plants([['dogwood', 12.3, 1.2], ['dogwood', 11.7, 1.7]]);
   b.grove(['maple', 'oak', 'beech', 'maple'], all(green, any(band([[1.4, 6.4], [3.4, 3.4], [7, 1], [16.6, 0.8], [20.6, 3], [22.6, 6.4]], 2.5))), 1.85, 4); b.grove(['maple', 'oak', 'dogwood'], all(green, any(band([[2, 12], [5, 15.4], [8, 17.4]], 2), band([[22, 12], [20, 15]], 2))), 1.8, 2);
   b.drift(['sunflower', 'coneflower', 'poppy'], any(band([[7, 14.2], [8.8, 15.6], [9.6, 18]], 1.9), band([[14.4, 14.6], [14, 17.8]], 1.3), band([[18, 13.4], [19.6, 12]], 1.6)), 0.95, 3); b.drift(['wild_rose', 'berry_bush', 'azalea'], all(green, any(band([[2, 11.2], [5, 13.4]], 1.5), band([[22, 11], [20.4, 13.4]], 1.5), band([[3, 6.6], [6.6, 3]], 1.4), band([[15.8, 1.6], [18.6, 3.8]], 1.3))), 0.8, 7);
   return b.finish();
 }
 function blossomGarden(): Blueprint {
-  const b = new Board('Blossom garden', 23, 19), pond = any(loose(13.4, 9.4, 3.9, 1.35, 2), loose(8.4, 11.6, 2.1, 1.1, 5)), walk = band([[-2, 15], [4, 15], [10, 15], [15, 14.8], [18.4, 13], [19.6, 10], [18.8, 7], [16, 5], [12, 4], [8, 5], [5.6, 7.6], [3, 9.4], [0, 10], [-2, 10]], 2.1), green = disc(11.5, 9.5, 12, 1.24);
-  b.soil('moss', green); b.soil('fresh', all(pond, not(walk))); b.path('gravel', walk, 'stone');
+  const b = new Board('Blossom garden', 23, 19), pond = any(loose(13.4, 9.4, 3.9, 1.35, 2), loose(8.4, 11.6, 2.1, 1.1, 5)), walk = band([[-2, 15], [4, 15], [10, 15], [15, 14.8], [18.4, 13], [19.6, 10], [18.8, 7], [16, 5], [12, 4], [8, 5], [5.6, 7.6], [3, 9.4], [0, 10], [-2, 10]], 2.1), by = rect(18, 9, 1, 1), green = disc(11.5, 9.5, 12, 1.24);
+  b.soil('moss', green); b.soil('fresh', all(pond, not(walk), not(by))); b.path('gravel', any(walk, by), 'stone');
   b.put('tea_garden', 11, 1, 0); b.put('gazebo', 21, 10, 1); b.put('koi', 2, 11, 2); for (const [x, y, r] of [[9, 15, 2], [14, 14, 2], [19, 9, 1], [14, 4, 0], [6, 7, 3]] as const) b.put('bench', x, y, r); for (const [x, y] of [[3, 15], [12, 14], [18, 12], [16, 4], [4, 8]] as const) b.put('lamp', x, y); b.put('bin', 9, 4); b.put('flower_arch', 1, 15, 1); b.put('flower_arch', 0, 9, 1);
   b.plants([['japanese_maple', 7.8, 8.2, 1.15], ['japanese_maple', 16.3, 6.8, 1.15], ['japanese_maple', 11.2, 13.2, 1.1], ['japanese_maple', 5.3, 12.8, 1.15], ['slate', 10.2, 13.2], ['boulder', 8.8, 9.2], ['slate', 7.3, 9.7], ['boulder', 7.2, 10.2], ['slate', 17.3, 11.3], ['boulder', 17.2, 11.8]]);
   b.drift(['lotus', 'water_lily'], all(pond, any(disc(12, 8.2, 1.1), disc(15.4, 10.4, 1), disc(8, 12.2, 0.9))), 0.75, 4); b.drift(['iris', 'azalea', 'iris'], all(loose(12, 9.6, 6.2, 1.35, 2), not(pond), not(walk)), 0.5, 3);
