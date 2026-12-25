@@ -346,13 +346,14 @@ export class Shape {
     this.stamp(blot(z+.005, y+.007, .0047, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
     if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
   }
+  private under = -1;                           // the triangle that line last came out through
   /** How far a line from (x, y, z) along the unit vector n runs before it comes out of the body for the last time. -Infinity when it misses. */
   reach(x: number, y: number, z: number, n: V3): number {
     let out = -Infinity; const T = this.pos.a;
     for (const [from, to] of (this.fine ? this.solid : [])) for (let i = from; i < to; i += 9) {
       const ax = T[i], ay = T[i + 1], az = T[i + 2], e = [T[i + 3] - ax, T[i + 4] - ay, T[i + 5] - az], f = [T[i + 6] - ax, T[i + 7] - ay, T[i + 8] - az], p = [n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0]], det = e[0] * p[0] + e[1] * p[1] + e[2] * p[2]; if (Math.abs(det) < 1e-12) continue;
       const o = [x - ax, y - ay, z - az], a = (o[0] * p[0] + o[1] * p[1] + o[2] * p[2]) / det; if (a < 0 || a > 1) continue;
-      const q = [o[1] * e[2] - o[2] * e[1], o[2] * e[0] - o[0] * e[2], o[0] * e[1] - o[1] * e[0]], b = (n[0] * q[0] + n[1] * q[1] + n[2] * q[2]) / det; if (b >= 0 && a + b <= 1) out = Math.max(out, (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det);
+      const q = [o[1] * e[2] - o[2] * e[1], o[2] * e[0] - o[0] * e[2], o[0] * e[1] - o[1] * e[0]], b = (n[0] * q[0] + n[1] * q[1] + n[2] * q[2]) / det; if (b < 0 || a + b > 1) continue; const t = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / det; if (t > out) { out = t; this.under = i; }
     }
     return out;
   }
@@ -364,11 +365,13 @@ export class Shape {
     const out = this.reach(x, y, z, n);
     if (out > -Infinity) { const k = out - deep * r; x += n[0] * k; y += n[1] * k; z += n[2] * k; }
     // A cap of the ball from one angle off its axis to another. Lids stand a little proud of it, and meet above and below in an almond.
-    const cap = (a0: number, a1: number, R: number, color: string, tall = 1, at: V2 = [0, 0]) => { const P: number[] = [], N: number[] = [], k = this.detail > 1 ? 20 : 14, on = (a: number, t: number) => { const c = Math.cos(a), q = Math.sin(a), e = Math.cos(t) * q + at[0], f = Math.sin(t) * q * tall + at[1], d = [0, 1, 2].map(i => n[i] * c + u[i] * e + v[i] * f), m = Math.hypot(...d); return d.map(w => w / m); };
+    const cap = (a0: number, a1: number, R: number, color: string | RGB, tall = 1, at: V2 = [0, 0]) => { const P: number[] = [], N: number[] = [], k = this.detail > 1 ? 20 : 14, on = (a: number, t: number) => { const c = Math.cos(a), q = Math.sin(a), e = Math.cos(t) * q + at[0], f = Math.sin(t) * q * tall + at[1], d = [0, 1, 2].map(i => n[i] * c + u[i] * e + v[i] * f), m = Math.hypot(...d); return d.map(w => w / m); };
       for (let i = 0; i < k; i++) { const t = (i / k) * Math.PI * 2, w = ((i + 1) / k) * Math.PI * 2, a = on(a1, t), b = on(a1, w), c = on(a0, w), d = on(a0, t); for (const [p, q, o] of a0 > 0 ? [[a, b, c], [a, c, d]] : [[a, b, c]]) { for (const g of [p, q, o]) { P.push(x + g[0] * R, y + g[1] * R, z + g[2] * R); N.push(...g); } } }
       const M = P.map((g, i) => (i % 3 === 2 ? -g : g)), K = N.map((g, i) => (i % 3 === 2 ? -g : g)); for (const L of [M, K]) for (let i = 0; i < L.length; i += 9) for (let j = 0; j < 3; j++) { const g = L[i + j]; L[i + j] = L[i + 3 + j]; L[i + 3 + j] = g; }
-      this.lay(P, color, N, false); this.lay(M, color, K, false); };
-    cap(0.95, 1.75, r * 1.13, lid, 0.86); const first = this.pos.n / 3;
+      const C = typeof color === 'string' ? color : P.map((_, i) => color[i % 3]); this.lay(P, C, N, false); this.lay(M, C, K, false); };
+    // Under the ball lies skin of whatever color the face has there, for when lids, iris and pupil close to one dark line over it.
+    const u0 = this.under, c0 = this.col.a; cap(0, 1.7, r * 0.93, out > -Infinity ? [c0[u0], c0[u0 + 1], c0[u0 + 2]] : lid, 0.95); const first = this.pos.n / 3;
+    cap(0.95, 1.75, r * 1.13, lid, 0.86);
     cap(0, 1.1, r, iris); cap(0, 1.1 * pupil, r * 1.05, '#0F0B0B'); cap(0, 0.17, r * 1.1, '#FFFFFF', 1, [0.24, 0.32]);
     this.eyes.push([first, this.pos.n / 3, x + n[0] * r * 0.6, y, r]); return this;
   }

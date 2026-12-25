@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { SPECIES_IDS } from '../src/content/index.ts';
 import type { SpeciesId } from '../src/core/types.ts';
-import { rigOf } from '../src/render/animals.ts';
+import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
+import { Herd } from '../src/render/view-herd.ts';
+import { Shade } from '../src/render/view-shade.ts';
+import { spawnAnimal } from '../src/sim/animals.ts';
+import { field } from './fixture-people.ts';
 import { bendPortrait } from '../src/render/animals-skin.ts';
 import { Shape } from '../src/render/animals-rig.ts';
 import { hand } from '../src/render/animals-primate.ts';
@@ -99,4 +103,15 @@ test('the review tools wait for an act instead of counting on a tick', () => {
   const sim = park(40); assert.equal(untilAct(sim, 'tiger', 'sleep', 'Bo'), 2); assert.equal(sim.state.tick, 40);
   assert.equal(untilAct(park(7), 'tiger', 'sleep', 'Nobody'), 1);
   assert.throws(() => untilAct(park(90), 'tiger', 'sleep', 'Bo', 50), /50 ticks/);
+});
+
+test('the herd takes up the close drawing for a few animals near the lens, and not from further off, for a crowd or without shadows', () => {
+  const sim = field(), shade = new Shade(), herd = new Herd(new THREE.Scene(), shade), actors = new AnimalRenderer(herd.pen);
+  const drawn = (near: number, shadows = true) => { for (let k = 0; k < 400; k++) { herd.gather(0, near, shadows); if (!(herd as unknown as { waiting: boolean }).waiting) break; } return (herd as unknown as { main: number }).main / 3; };
+  spawnAnimal(sim, 'brown_bear', 'm', 7, 7); actors.sync(sim, 1, 1, 0.016);
+  const day = drawn(1), near = drawn(9); assert.ok(near > day * 1.8 && near < 19500, `${day} ${near}`);
+  assert.equal(drawn(3.6), near); assert.equal(drawn(3), day); assert.equal(drawn(9, false), day);
+  for (let i = 0; i < 20; i++) spawnAnimal(sim, 'brown_bear', 'm', 8 + i, 9);
+  actors.sync(sim, 1, 1.1, 0.016); assert.equal(drawn(9), day * 21);
+  actors.dispose(); herd.dispose(); shade.dispose();
 });

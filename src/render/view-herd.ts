@@ -19,8 +19,9 @@ mat4 partMatrix(){ int i = int(aPart + 0.5); int x = (i & 63) * 4, y = i >> 6; v
 const HIDDEN = 31, ROW = 64;
 /** Plain copies of a part: the smallest detail kept, in tiles, and how many times that a marking must measure to stay. The last is for shadows, which have no markings. */
 const CUTS = [[0.01, 2], [0.032, 3.6], [0.04, 99]] as const, DARK = 3;
-/** The level above them all, for the wildlife camera: more corners, so that no outline shows a straight edge. From how large a tile, against the size at which plain copies come in, and the milliseconds a frame may spend on it. */
-const CLOSE = 4, CLOSE_FROM = 4, CLOSE_MS = 7;
+/** The level above them all, for the wildlife camera: more corners, so that no outline shows a straight edge. From how large a tile, against the size at which plain copies come in, the most parts there may be in the picture
+ *  (about a dozen animals: a herd that fills it is seen at the everyday size anyway), and the milliseconds a frame may spend on making it. */
+const CLOSE = 4, CLOSE_FROM = 4, CLOSE_MOST = 176, CLOSE_MS = 7;
 let deadline = 0;
 /** One part at one level of detail, ready to be copied: corners that are alike are shared. */
 interface Mould { pattern?: Uint16Array; n: number; coat: number; pos: Float32Array; nor: Int8Array; col: Uint8Array; idx: Uint32Array }
@@ -123,13 +124,14 @@ export class Herd {
   /** Call after the animals have been posed. `level` says how plain things may be at this distance, `near` how large a tile is against the size at which plain copies come in.
    *  Animals are what people came for, so they keep their full shape for longer than anything else. */
   gather(level = 0, near = 1, shadows = true): void {
-    if (level) level = near > (this.level ? 0.6 : 0.54) ? 0 : near > 0.3 ? 1 : 2; else if (shadows && near > (this.level === CLOSE ? 0.85 : 1) * CLOSE_FROM) level = CLOSE;
+    if (level) level = near > (this.level ? 0.6 : 0.54) ? 0 : near > 0.3 ? 1 : 2;
     deadline = performance.now() + CLOSE_MS;
     const L = this.list; L.length = 0; let total = 0, same = true, k = 0;
     for (const o of this.pen.children) {
       if (!this.fits(o)) continue; o.layers.set(HIDDEN); if (!o.count) continue;
       L.push(o); total += o.count; if (this.sign[k] !== o.geometry.id || this.sign[k + 1] !== o.count) { same = false; this.sign[k] = o.geometry.id; this.sign[k + 1] = o.count; } k += 2;
     }
+    if (!level && shadows) { const ease = this.level === CLOSE ? 1.2 : 1; if (near * ease > CLOSE_FROM && total < CLOSE_MOST * ease) level = CLOSE; }
     if (this.sign.length !== k) { same = false; this.sign.length = k; }
     this.mesh.visible = total > 0; if (!total) return;
     if (this.shadows !== shadows) { this.shadows = shadows; same = false; }
