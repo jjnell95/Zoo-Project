@@ -1,10 +1,13 @@
 // A blueprint as a short line of text, to keep in the browser, paste to a friend or carry in a file. ZB1. and then bytes: the size, the names of what is
 // in it, the ground and paths in runs, and a few bytes for each fence, plant and building. Parts go by name, so a code outlives any change to the
 // order of the catalog. A code may come from a stranger, so it is read with care and refused in plain words when anything about it is wrong.
-import { PRINT_SIDE, type Blueprint } from '../core/blueprint.ts';
-import type { BarrierId, BuildingId, PathId, PropId, Rot, SpeciesId, TerrainId } from '../core/types.ts';
-import { BARRIERS, BUILDINGS, PATHS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
+import { PRINT_SIDE, type Blueprint, type PrintRoom, type PrintStand } from '../core/blueprint.ts';
+import type { BarrierId, Building, BuildingId, Coat, EdgingId, PaintId, PathId, PropId, Rot, SpeciesId, TerrainId } from '../core/types.ts';
+import { BARRIERS, BUILDINGS, EDGINGS, PATHS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeCount } from '../core/grid.ts';
+import { PAINTS } from '../content/paints.ts';
+import { finish, signWords } from './paint.ts';
+import { MOST_WORDS } from './signs.ts';
 import { cleanName } from './sim-core.ts';
 import { soundPrint } from './blueprint.ts';
 
@@ -12,6 +15,8 @@ export const CODE = 'ZB1.';
 /** The most a full drawing can come to, and then some. Longer text is not read at all. */
 export const MAX_CODE = 120_000;
 const FULL = 629;
+/** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
+const LOOKS = 1;
 
 class Out {
   readonly bytes: number[] = [];
@@ -42,18 +47,31 @@ export function printCode(p: Blueprint): string {
   o.num(plants.length); for (const q of plants) { const s = spot(q); o.num(s - last); last = s; o.num(plant.get(q.def)!); o.num(Math.round((q.scale - 0.85) * 100) * FULL + Math.round(q.rot * 100)); }
   o.num(p.stands.length); for (const b of p.stands) { o.num(stand.get(b.def)! * 4 + b.rot); o.num(b.y * p.w + b.x); }
   o.num(p.rooms.length); for (const r of p.rooms) { o.num(r.at); o.num(r.species ? species.get(r.species)! + 1 : 0); o.num(r.salinity === 'salt' ? 2 : r.salinity ? 1 : 0); o.num(r.gate === undefined ? 0 : r.gate + 1); }
+  looksOut(o, p, names);
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
   return CODE + btoa(s).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
 
+/** Paint, words on signs, stained fences and borders of paths. */
+function looksOut(o: Out, p: Blueprint, names: (l: string[]) => Map<string, number>): void {
+  const dressed = p.stands.flatMap((b, i) => (b.paint || b.words ? [{ i, coat: b.paint ?? [null, null], words: b.words ?? '' }] : [])), stained = p.rooms.flatMap((r, i) => (r.stain ? [{ i, stain: r.stain }] : []));
+  if (!dressed.length && !stained.length && !p.edging) return; o.num(LOOKS);
+  const paint = names([...dressed.flatMap(d => d.coat.filter((v): v is PaintId | 'own' => !!v)), ...stained.map(r => r.stain)]), can = (v: string | null) => (v ? paint.get(v)! + 1 : 0);
+  o.num(dressed.length); for (const d of dressed) { o.num(d.i); o.num(can(d.coat[0])); o.num(can(d.coat[1])); o.text(d.words); }
+  o.num(stained.length); for (const r of stained) { o.num(r.i); o.num(can(r.stain)); }
+  const trim = names((p.edging ?? []).filter((t): t is EdgingId => !!t)); if (trim.size) o.runs(p.edging!.map(t => (t ? trim.get(t)! + 1 : 0)));
+}
+const CANS = { ...PAINTS, own: true };
+
 /** Read a code. A string back is the reason it is no good, for the player to see. */
 export function readPrintCode(text: unknown): Blueprint | string {
+  const newer = 'That blueprint was made by a newer version of the game.';
   if (typeof text !== 'string' || !text.trim()) return 'Paste a blueprint code first.';
   if (text.length > MAX_CODE) return 'That is far too long to be a blueprint.';
   const code = text.replace(/\s+/g, '');
   if (code.startsWith('MM1.')) return 'That is the code of a whole zoo. Open it from Load game.';
-  if (!code.startsWith(CODE)) return /^ZB\d+\./.test(code) ? 'That blueprint was made by a newer version of the game.' : 'That is not a blueprint code. Codes begin with ZB1.';
+  if (!code.startsWith(CODE)) return /^ZB\d+\./.test(code) ? newer : 'That is not a blueprint code. Codes begin with ZB1.';
   const damaged = 'That code is damaged. Copy all of it and try again.'; let raw: string;
   try { raw = atob(code.slice(CODE.length).replace(/-/g, '+').replace(/_/g, '/')); } catch { return damaged; }
   const b = Uint8Array.from(raw, c => c.charCodeAt(0)), n = b.length - 2; if (n < 8 || check(b, n) !== (b[n] | (b[n + 1] << 8))) return damaged;
@@ -72,8 +90,17 @@ export function readPrintCode(text: unknown): Blueprint | string {
     });
     const stands = Array.from({ length: i.num(w * h) }, () => { const k = i.num(), t = i.num(w * h - 1); return { def: pick(stand, k >> 2), x: t % w, y: Math.floor(t / w), rot: (k & 3) as Rot }; });
     const rooms = Array.from({ length: i.num(w * h) }, () => { const at = i.num(w * h - 1), s = i.num(species.length), salt = i.num(2), gate = i.num(edgeCount(w, h)); return { at, ...(s ? { species: species[s - 1] } : {}), ...(salt ? { salinity: salt === 2 ? 'salt' as const : 'fresh' as const } : {}), ...(gate ? { gate: gate - 1 } : {}) }; });
-    const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };
-    if (i.at < n) return 'That blueprint was made by a newer version of the game.';       // which may write more behind what there is today
+    let edging: (EdgingId | null)[] | undefined;
+    if (i.at < n) {
+      if (i.num() !== LOOKS) return newer;
+      const paint = names<PaintId | 'own'>(CANS, 200), can = () => { const v = i.num(paint.length); return v ? paint[v - 1] : null; };
+      for (let k = i.num(stands.length); k > 0; k--) { const b: PrintStand = pick(stands, i.num()), coat: Coat = [can(), can()], words = i.text(4 * MOST_WORDS); if (!strange) finish(b as Building, { paint: coat, words: signWords(words) }); }
+      for (let k = i.num(rooms.length); k > 0; k--) { const r: PrintRoom = pick(rooms, i.num()), stain = can(); if (stain && stain !== 'own') r.stain = stain; }
+      const trim = names<EdgingId>(EDGINGS, 100); if (trim.length) edging = i.runs(w * h, trim.length).map(from(trim));
+      if (strange) return 'That blueprint uses something this version of the game does not have.';
+    }
+    const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };
+    if (i.at < n) return newer;       // which may write more behind what there is today
     return soundPrint(p) ? p : damaged;
   } catch { return damaged; }
 }

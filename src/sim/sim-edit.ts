@@ -104,7 +104,7 @@ export function undo(c: SimCore): Outcome {
   const ed = c.undos[c.undos.length - 1], { state, d } = c, no = (reason: string): Outcome => ({ ok: false, cost: 0, reason });
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
-  const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  const photo = snapshot(c, ed), homes = state.exhibits.map((e): [number, number] => [e.id, e.tiles[0]]), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
@@ -152,7 +152,7 @@ export function undo(c: SimCore): Outcome {
   if (ed.booked) c.emit('money', { delta: -ed.booked, key });
   c.undos.pop();
   c.rev = clean ? ed.revBefore : c.rev + 1;
-  c.redos.push({ ed, rev: c.rev, photo });
+  c.redos.push({ ed, rev: c.rev, photo, homes });
   react(c, before, null);
   return { ok: true, cost: ed.booked };
 }

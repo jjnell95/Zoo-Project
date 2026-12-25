@@ -78,8 +78,8 @@ export interface Edit {
   touched: Touched;
   cmd?: Command; made?: number[];                  // what was ordered and the ids it handed out, for doing it again later on
 }
-/** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
-export interface Undone { ed: Edit; rev: number; photo: () => void }
+/** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. `homes` is a tile of every exhibit there was. */
+export interface Undone { ed: Edit; rev: number; photo: () => void; homes: [id: number, tile: number][] }
 /** What needs refreshing after a change. */
 export interface Touched { ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
 export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Set(), edges: new Set(), tiles: new Set(), gates: new Set(), propsIn: [], propsOut: [], buildingsIn: [], buildingsOut: [] });

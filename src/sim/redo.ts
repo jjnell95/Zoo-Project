@@ -14,6 +14,8 @@ function restore<T extends object>(now: T, was: T): T { for (const k of Object.k
 export function snapshot(c: SimCore, ed: Edit): () => void {
   const s = c.state, props = s.props.slice(), buildings = s.buildings.slice(), messages = s.messages.slice(), { ruins, fallen, money, nextId } = s, { escapes } = s.counters, { rev } = c;
   const exhibits = s.exhibits.map(e => [e, { ...e }] as const), animals = s.animals.map(a => [a, { ...a }] as const), staff = s.staff.map(p => [p, p.assigned] as const), ledger = { ...s.ledger }, shed = s.post && { ...s.post.shed };
+  // Paint and words change on a building that stays where it is.
+  const { colors } = s, looks = s.buildings.map(b => [b, b.paint, b.words] as const);
   return () => {
     const was = new Map(s.exhibits.map(e => [e.id, { ...e }])), t = ed.touched, known = new Set<number>(), fill = <T>(list: T[], to: T[]) => { list.length = 0; for (const v of to) list.push(v); };
     for (const b of ed.bytes) { const now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; }
@@ -28,6 +30,8 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     if (known.size) { c.d.exhibitAt.fill(0); for (const e of s.exhibits) for (const i of e.tiles) c.d.exhibitAt[i] = e.id; }
     for (const [a, copy] of animals) restore(a, copy);
     for (const [p, list] of staff) p.assigned = list;
+    for (const [b, paint, words] of looks) { if (paint) b.paint = paint; else delete b.paint; if (words) b.words = words; else delete b.words; }
+    if (colors) s.colors = colors; else delete s.colors;
     if (ruins) s.ruins = ruins; else delete s.ruins;
     if (fallen) s.fallen = fallen; else delete s.fallen;
     s.ledger = ledger; if (shed) s.post!.shed = shed;
@@ -36,8 +40,13 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
   };
 }
 
-/** Orders that name a building by its number follow it to the new one. */
-function renumber(cmd: Command, ids: Map<number, number>): Command { return cmd.type === 'removeBuilding' && ids.has(cmd.id) ? { ...cmd, id: ids.get(cmd.id)! } : cmd; }
+/** Orders that name a building or an exhibit by its number follow it to the new one. */
+function renumber(cmd: Command, ids: Map<number, number>, rooms: Map<number, number>): Command {
+  if (cmd.type === 'removeBuilding') return ids.has(cmd.id) ? { ...cmd, id: ids.get(cmd.id)! } : cmd;
+  if (cmd.type === 'paint' || cmd.type === 'signWords') return ids.has(cmd.building) ? { ...cmd, building: ids.get(cmd.building)! } : cmd;
+  if (cmd.type === 'stain' || cmd.type === 'moveGate') return rooms.has(cmd.exhibit) ? { ...cmd, exhibit: rooms.get(cmd.exhibit)! } : cmd;
+  return cmd;
+}
 
 export function redo(c: SimCore): Outcome {
   const top = c.redos[c.redos.length - 1];
@@ -53,6 +62,7 @@ export function redo(c: SimCore): Outcome {
   const rest = c.redos.slice(0, -1), o = apply(c, ed.cmd!);
   if (!o.ok) return o;
   const ids = new Map((ed.made ?? []).map((id, i) => [id, o.created?.[i] ?? id]));
-  c.redos = rest.map(r => ({ ...r, rev: -1, ed: { ...r.ed, cmd: renumber(r.ed.cmd!, ids) } }));       // their moments went with this one
+  const rooms = new Map(top.homes.flatMap(([id, t]) => (!c.d.byId.exhibit(id) && c.d.exhibitAt[t] ? [[id, c.d.exhibitAt[t]] as const] : [])));
+  c.redos = rest.map(r => ({ ...r, rev: -1, ed: { ...r.ed, cmd: renumber(r.ed.cmd!, ids, rooms) } }));       // their moments went with this one
   return o;
 }

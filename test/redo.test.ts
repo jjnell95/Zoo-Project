@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { body, box, dice, fence, hash, land, ok, rect } from './core-util.ts';
-import { anyCommand, audit, unexplained } from './robust-util.ts';
+import { anyCommand, audit, lookCommand, unexplained } from './robust-util.ts';
 import { BUILDINGS, PATHS, SCENARIOS } from '../src/content/index.ts';
 import { createSim } from '../src/sim/sim.ts';
 import { hEdge } from '../src/core/grid.ts';
@@ -12,10 +12,10 @@ test('redo steps through random building in both directions, and every stop is t
   for (let seed = 1; seed <= 8; seed++) {
     const s = land({ seed, money: 4e5 }), r = dice(seed * 7919); fence(s, 12, 12, 9, 7); fence(s, 30, 14, 8, 8, 'tank_glass'); for (let i = 0; i < 4; i++) body(s, 'zebra', 13.5 + i, 14.5);
     const stops = [hash(s)]; let left = 0;
-    for (let i = 0; i < 160 && left < 40; i++) { const cmd = anyCommand(s, r), had = (s as unknown as { undos: unknown[] }).undos.length; if (!['terrain', 'sculpt', 'path', 'barrier', 'prop', 'building', 'bulldoze', 'removeBuilding', 'moveGate'].includes(cmd.type)) continue; s.apply(cmd); if ((s as unknown as { undos: unknown[] }).undos.length > had) { stops.push(hash(s)); left++; } }
+    for (let i = 0; i < 200 && left < 50; i++) { const cmd = i % 3 ? anyCommand(s, r) : lookCommand(s, r), had = (s as unknown as { undos: unknown[] }).undos.length; if (!['terrain', 'sculpt', 'path', 'barrier', 'prop', 'building', 'bulldoze', 'removeBuilding', 'moveGate', 'paint', 'zooColors', 'stain', 'signWords'].includes(cmd.type)) continue; s.apply(cmd); if ((s as unknown as { undos: unknown[] }).undos.length > had) { stops.push(hash(s)); left++; } }
     let at = stops.length - 1;
     // Wander to and fro, then all the way back and all the way on.
-    const walk = [...Array.from({ length: 60 }, () => (r.next() < 0.6 ? -1 : 1)), ...Array(80).fill(-1), ...Array(80).fill(1)];
+    const walk = [...Array.from({ length: 60 }, () => (r.next() < 0.6 ? -1 : 1)), ...Array(110).fill(-1), ...Array(110).fill(1)];
     for (const d of walk) {
       const can = d < 0 ? s.canUndo() && at > 0 : s.canRedo(); if (!can) continue;
       const o = d < 0 ? s.undo() : s.redo(); assert.ok(o.ok, o.reason); at += d; if (d > 0) redone++;
