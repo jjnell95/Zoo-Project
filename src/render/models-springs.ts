@@ -36,9 +36,9 @@ export const hotSpring: Build = ({ b, g }) => {
   b.add(lathe([[1.06, 0.02], [1.04, water - 0.012], [0, water - 0.01]], 36), '#8FC7BE', { s: [rx, 1, rz] }); b.add(lathe([[0.84, water - 0.0095], [0, water - 0.007]], 36), '#7BBAB6', { s: [rx, 1, rz] });
   const { ring, wet, moss } = rocks(); for (const q of [...ring, ...wet, ...moss]) b.add(stone(q.seed, q.seg + 3, q.wob * 0.75), q.tones[1], { p: q.p, s: q.s, r: q.r, top: q.tones[0] });
   // A stone lantern among the boulders, for bathing after dark.
-  const [lx, lz] = LANTERN; b.add(lathe([[0.1, 0], [0.085, 0.05], [0.04, 0.08], [0.034, 0.3], [0.088, 0.33], [0.088, 0.36], [0, 0.36]], 6), SLATE[1][1], { p: [lx, 0, lz], top: SLATE[1][0] });
-  g.add(lathe([[0.05, 0], [0.05, 0.1], [0, 0.1]], 6), '#FFD58A', { p: [lx, 0.36, lz] }); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; b.add(rod([lx + Math.cos(a) * 0.056, 0.35, lz + Math.sin(a) * 0.056], [lx + Math.cos(a) * 0.056, 0.47, lz + Math.sin(a) * 0.056], 0.011, 4), SLATE[1][2]); }
-  b.add(lathe([[0.125, -0.012], [0.13, 0.008], [0.05, 0.062], [0.022, 0.07], [0.026, 0.1], [0, 0.122]], 6), SLATE[0][1], { p: [lx, 0.468, lz], top: SLATE[0][0] });
+  const [lx, lz] = LANTERN; b.add(lathe([[0.1, 0], [0.085, 0.05], [0.04, 0.08], [0.034, 0.23], [0.088, 0.26], [0.088, 0.29], [0, 0.29]], 6), SLATE[1][1], { p: [lx, 0, lz], top: SLATE[1][0] });
+  g.add(lathe([[0.05, 0], [0.05, 0.1], [0, 0.1]], 6), '#FFD58A', { p: [lx, 0.29, lz] }); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; b.add(rod([lx + Math.cos(a) * 0.056, 0.28, lz + Math.sin(a) * 0.056], [lx + Math.cos(a) * 0.056, 0.4, lz + Math.sin(a) * 0.056], 0.011, 4), SLATE[1][2]); }
+  b.add(lathe([[0.125, -0.012], [0.13, 0.008], [0.05, 0.062], [0.022, 0.07], [0.026, 0.1], [0, 0.122]], 6), SLATE[0][1], { p: [lx, 0.398, lz], top: SLATE[0][0] });
   // The spout that keeps it hot.
   const from: V3 = [-0.55, 0.47, -0.62], to: V3 = [-0.31, 0.375, -0.38], along = (t: number, y = 0): V3 => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + y, from[2] + (to[2] - from[2]) * t];
   b.add(rod(from, to, 0.032, 9), CANE); b.add(rod(along(0.985), along(1.002), 0.024, 9), '#3A2F1C'); for (const t of [0.28, 0.72]) b.add(rod(along(t - 0.02), along(t + 0.02), 0.036, 9), CANE_D);
