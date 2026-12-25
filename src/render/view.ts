@@ -173,7 +173,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const info = chip.getExtension('WEBGL_debug_renderer_info');
   const software = !!info && /swiftshader|llvmpipe|softpipe|software rasterizer/i.test(String(chip.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.info.autoReset = false; gl.setClearColor('#BFE3EA'); gl.debug.checkShaderErrors = false;  // asking for the log stalls the first use of every shader
-  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null;
+  let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
   let firstFrame = false;
@@ -211,6 +211,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
   const draw = (dt: number, paused = false) => {
     const s = stage!, { scene, rig, ground } = s;
     const w = canvas.width, h = canvas.height;
+    // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
+    gl.info.render.frame++;
     snap(rig.camera, w, h);
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
@@ -231,9 +233,9 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
     saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };
-  /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. */
+  /** How long the drawing of this frame takes, seen from outside: a flag is put behind it in the queue, and looked at until it comes up. While frames are late it is asked of every frame, and of one in eight while the picture might be made dearer again. */
   const watch = (start: number) => {
-    if (probe || !pace.wondering) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
+    if (probe || !(pace.wondering || (!held && pace.curious && !(++glance & 7)))) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
     const look = () => { if (!probe) return; const r = chip.isContextLost() ? chip.WAIT_FAILED : chip.clientWaitSync(probe, 0, 0), took = (performance.now() - start) / 1000; if (r === chip.TIMEOUT_EXPIRED && took < 2) { setTimeout(look, 2); return; } chip.deleteSync(probe); probe = null; spent = Math.max(spent, took); }; if (probe) setTimeout(look, 0);
   };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
@@ -243,14 +245,14 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
-      next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next; suit();
+      next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
+      // What the last park cost says little about this one. The picture may be a step dearer from the start: shaders are built here anyway.
+      const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
     },
     frame(dt, alpha, paused = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
-      // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A frame after one that drew the shadow map would be drawn from the buffers of the frame before.
-      gl.info.render.frame++;
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
       if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active)) {

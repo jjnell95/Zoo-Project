@@ -1,7 +1,8 @@
 // Keeping up. When frames come too slowly for the better part of a second, and it is the drawing that holds them up, the picture
-// is made plainer, by as much at once as the lateness calls for. It only ever goes down, but for one step back if a change bought
-// nothing. Some screens and phones on low battery simply show fewer frames: there the drawing is long done when the next frame
-// falls due, and nothing is given up. Plain arithmetic, so it can be tested without a screen.
+// is made plainer, by as much at once as the lateness calls for. It comes back a step at a time, and only after a good while with
+// room to spare: a step that had to be given up again is left alone for twice as long each time, so the picture never swings.
+// Another park begins with a fresh mind. Some screens and phones on low battery simply show fewer frames: there the drawing is long
+// done when the next frame falls due, and nothing is given up. Plain arithmetic, so it can be tested without a screen.
 
 /** What a step gives: device pixels per CSS pixel at most, how soon plain copies are used, whether the lamp throws shadows, and whether shaders are built afresh without them.
  *  Shadows can be had for less: `map` is the most dots the shadow map may have along a side, and `stale` how many times longer it may go undrawn. */
@@ -14,12 +15,22 @@ const GRACE = 3, SETTLE = 0.6;
 export const EXCUSE = 4;
 /** Slower than this, the plainest picture is kept even if it was no help. Nothing is to be won by going back, and one bad guess would cost a slow machine dearly. */
 const CRAWL = 1 / 18;
+/** Going back up. The step above is tried after DWELL seconds in which it would have fitted with room to spare: what it is reckoned to cost stays under SPARE of the goal.
+ *  A frame without that room takes TOLL seconds off the count, so one hitch does not start the wait again, and a picture that is often too dear never gets there.
+ *  Leaving the plainest picture has every shader built again, and takes twice the wait. A step given up again waits twice as long as the last time, LONGEST at most. */
+export const DWELL = 12, SPARE = 0.7, TOLL = 1, LONGEST = 300;
+/** A step tried on opening a park and given up within this many seconds was too much for a park of that size. */
+const TRIAL = 30;
 /** Roughly what a frame costs at a step: most of it goes by the pixel, the rest by the corner and by the shadow map. */
 const weight = (s: Step) => s.dots * s.dots * (s.shadows ? 1 : 0.65) + (s.shadows ? (s.stale ? 0.26 : 0.35) : 0.2) * Math.sqrt(62 / s.plain);
 export class Pace {
   /** Steps from the full picture down to the least that still looks right. Sharpness goes first, then distant detail, then shadows. */
   readonly steps: Step[]; at = 0;
   private strain = 0; private readonly late: number[] = []; private rest = GRACE; private rested = 0; private before = 0; private from = 0; private settled = false; private lag = false; private excused = 0;
+  /** Where it began, and never goes above. Seconds with room to spare, the wait before a step that was given up (`bar` and all above it) is tried again, and whether the last change was a climb. */
+  private home = 0; private calm = 0; private wait = DWELL; private bar = -1; private risen = false;
+  /** Seconds since a step was tried on opening a park of size `trial`, and the size of the lightest park in which that failed. */
+  private since = Infinity; private trial = 0; private failed = Infinity;
   constructor(readonly top: number, high: boolean) {
     const s: Step[] = this.steps = []; if (!high) { s.push({ dots: Math.min(1, top), plain: 95, shadows: false }, { dots: Math.min(0.75, top), plain: 140, shadows: false, bare: true }); return; }
     for (let d = top; d > 1.05; d = Math.max(1, d * 0.8)) s.push({ dots: d, plain: 62, shadows: true });
@@ -28,21 +39,40 @@ export class Pace {
   get now(): Step { return this.steps[this.at]; }
   /** Is it worth finding out how long the drawing takes? */
   get wondering(): boolean { return !this.settled && this.lag; }
+  /** Could the picture be made dearer again? Then the drawing should be timed now and then even while frames are on time, since a waiting screen hides how long it takes. */
+  get curious(): boolean { return this.at > this.home; }
   /** The next few frames say nothing about the machine. */
   pause(): void { this.rest = GRACE; this.rested = 0; this.strain = this.late.length = 0; }
   /** Begin on the plainest picture. It was not come down to, so there is nothing to go back to when frames are late all the same. */
-  least(): void { this.at = this.from = this.steps.length - 1; }
+  least(): void { this.at = this.from = this.home = this.steps.length - 1; }
+  /** Another park is opened, with `load` a rough count of what stands in it. What was learnt in the last one is forgotten, and the picture is tried one step dearer at once, where loading hides the change. Not where that was given up before in a park no lighter. Returns true when the picture should change. */
+  reopen(load = 0): boolean {
+    this.pause(); this.settled = this.risen = false; this.calm = 0; this.wait = DWELL; this.bar = -1; this.since = Infinity;
+    if (this.at <= this.home || load >= this.failed * 0.8) return false;
+    this.at--; this.from = this.at; this.before = 0; this.since = 0; this.trial = load; return true;
+  }
+  /** One step up, once there has been room for it long enough. */
+  private rise(d: number, work: number): boolean {
+    const up = this.at - 1; if (up < this.home) return false;
+    if (work * weight(this.steps[up]) / weight(this.now) > GOAL * SPARE) { this.calm = Math.max(0, this.calm - TOLL); return false; }
+    if ((this.calm += d) < (up <= this.bar ? this.wait : DWELL) * (this.now.bare ? 2 : 1)) return false;
+    this.at = this.from = up; this.before = 0; this.calm = 0; this.settled = false; this.risen = true; this.pause(); this.rested = -Infinity; return true;
+  }
   /** Report how long the last frame took to come round, and how much of that was spent drawing. `cutting` says that copies are still being made for what is on screen. Returns true when the picture should change. */
   tick(dt: number, work = dt, cutting = false): boolean {
-    if (this.settled || !(dt > 0)) return false; this.lag = dt > SLOW;
+    if (!(dt > 0)) return false; this.lag = dt > SLOW;
     if (!cutting) this.excused = 0; else if ((this.excused += Math.min(dt, 0.1)) < EXCUSE) { this.pause(); return false; }
     if (this.rest > 0) { this.rest = (this.rested += dt) > SETTLE ? 0 : this.rest - 1; return false; }
-    const d = Math.min(dt, 0.5), late = this.late;                            // one long gap is a hidden tab or a loading game. Several running are a slow machine
-    if (d > SLOW && work > d * 0.5) { this.strain += d; late.push(dt); } else if ((this.strain = Math.max(0, this.strain - d * 2)) === 0) late.length = 0;
+    const d = Math.min(dt, 0.5), late = this.late; this.since += d;           // one long gap is a hidden tab or a loading game. Several running are a slow machine
+    const ours = d > SLOW && work > d * 0.5; if (ours) this.calm = 0; else if (!cutting && this.rise(d, work)) return true;
+    if (this.settled) return false;
+    if (ours) { this.strain += d; late.push(dt); } else if ((this.strain = Math.max(0, this.strain - d * 2)) === 0) late.length = 0;
     if (this.strain < PATIENCE || late.length < 2 || (late.length < 3 && late[0] < 0.4)) return false;
     const mid = late.sort((a, b) => a - b)[late.length >> 1]; this.pause(); this.rested = -Infinity;      // the middle one, so that a hitch does not pass for a slow machine
     if (this.at > this.from && mid > this.before * 0.93 && mid < CRAWL) { this.settled = true; this.at = this.from; return true; }
     if (this.at >= this.steps.length - 1) { this.settled = true; return false; }
+    if (this.risen) { this.risen = false; this.bar = Math.max(this.bar, this.at); this.wait = Math.min(LONGEST, this.wait * 2); }
+    if (this.since < TRIAL) this.failed = Math.min(this.failed, this.trial); this.since = Infinity;
     const want = (GOAL / mid) * weight(this.now); let to = this.at + 1; while (to < this.steps.length - 1 && weight(this.steps[to]) > want) to++;
     this.before = mid; this.from = this.at; this.at = to; return true;
   }
