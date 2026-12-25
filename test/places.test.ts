@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box, dice, fence, hash, land, ok } from './core-util.ts';
+import { build, field as park, herd, hire, pave, yard } from './fixture-people.ts';
 import { BUILDINGS, PATH_IDS, PATHS, PLACES, PLACE_IDS, PROPS, SCENARIOS, TERRAIN, TERRAIN_IDS } from '../src/content/index.ts';
 import { frontTile, idx } from '../src/core/grid.ts';
 import { buildingTiles } from '../src/sim/derive.ts';
@@ -54,6 +55,21 @@ test('every plan is a proper drawing: whole rows, known letters, an edge to join
     const kinds = new Set(p.tiles.flatMap(t => t.plants.map(q => q.def))); assert.ok(kinds.size >= 3 && kinds.size <= 7, `${id}: ${kinds.size} kinds`);
     assert.ok(placeResearch(id).length <= 1, `${id} waits for two kinds of research`);
   }
+});
+
+test('the tables are used and can be seen: takeout beside them, and no tall tree in front of one, whichever way the place is turned', () => {
+  // From each corner the camera looks along a diagonal, so a tree on a tile that touches a table by its corner hides it from one of them.
+  for (const id of PLACE_IDS) {
+    const p = placeFor(at(id, 0, 0, 0)), tables = p.stands.filter(b => BUILDINGS[b.def].dining === 'table'); if (!tables.length) continue;
+    for (const t of p.tiles) if (t.plants.some(q => PROPS[q.def].kind === 'tree')) for (const b of tables) assert.ok(Math.abs(t.x - b.x) !== 1 || Math.abs(t.y - b.y) !== 1, `${id}: a tree at ${t.x},${t.y} hides the table at ${b.x},${b.y}`);
+    if (p.stands.some(b => BUILDINGS[b.def].dining === 'restaurant')) assert.ok(p.stands.some(b => BUILDINGS[b.def].dining === 'takeout'), `${id}: a restaurant has seats of its own, so who uses the tables?`);
+  }
+  const s = park({ seed: 11 }), { x, y } = s.state.entrance, cmd = at('cafe_courtyard', 0, x + 4, y - 14); pave(s, x - 1, y - 22, 3, 23);
+  for (const [k, id] of (['zebra', 'giraffe'] as const).entries()) { yard(s, x - 13, y - 11 - k * 10, 9, 7, 'moat', 'savanna'); herd(s, id, x - 10, y - 8 - k * 10, 3); pave(s, x - 13, y - 4 - k * 10, 12, 1); }
+  build(s, 'restroom', x - 2, y - 6, 3); hire(s, 'keeper'); ok(s, cmd); const plan = placeFor(cmd); pave(s, x + 2, plan.joins[0].y, plan.joins[0].x - x - 1, 1);
+  for (let i = 0; i < 4000; i++) s.step();
+  const used = (def: string) => s.state.buildings.filter(b => b.def === def).map(b => b.used), tables = used('picnic_table'), said = `cafe ${used('rainforest_cafe')}, pizza ${used('pizza_stand')}, tables ${tables}`;
+  assert.ok(used('rainforest_cafe')[0] > 200, said); assert.equal(tables.length, 2); assert.ok(tables.every(n => n > 60), said);
 });
 
 test('every place in every direction costs what it said, can be walked, undoes exactly and survives a save', () => {

@@ -1,8 +1,9 @@
 // Ready-made places for guests: small examples of a well composed corner of a zoo. They are drawn as plans, one letter a tile, seen from above with
 // north at the top. Whatever is built from one is ordinary path, plants and furniture that the player may change afterwards.
 //
-// How they are composed: tall trees along the back (north and west, away from the usual camera), low planting where people look out, seats in the
-// shade with something to look at, a trash can by the food, and two or three kinds of plants that come back rather than one of everything.
+// How they are composed: tall trees along the back (north and east, away from the usual camera, which looks in from the south-west), low planting where
+// people look out, seats in the shade with something to look at, a trash can by the food, and two or three kinds of plants that come back rather than one
+// of everything. A place is often turned to meet a path, so no tall tree stands diagonally next to a table, where one of the four turns would hide it.
 import type { BuildingId, PathId, PlaceId, PropId, Rot, TerrainId } from '../core/types.ts';
 
 /** What grows on a tile: one plant that fills it (and which way it looks, if that matters), or one in each quarter: north-west, north-east, south-west,
@@ -48,9 +49,9 @@ export const PLACES: Record<PlaceId, PlaceDef> = {
     id: 'picnic_nook', name: 'Woodland picnic nook', blurb: 'Picnic tables in a clearing under tall trees.', tip: 'Put it near a food stand.',
     path: 'endgrain', soil: 'woodland',
     plan: [
-      'ODFOFF',
-      'F#B#FD',
-      'F:::#F',
+      'FDFDFO',
+      'F#B#FF',
+      'F:::#D',
       'F::::F',
       'LF::FF',
     ],
@@ -87,12 +88,12 @@ export const PLACES: Record<PlaceId, PlaceDef> = {
     pic: { kind: 'prop', id: 'lotus' }, by: ['willow', 'papyrus'],
   },
   cafe_courtyard: {
-    id: 'cafe_courtyard', name: 'Rainforest cafe courtyard', blurb: 'Lunch on a leafy patio, with tables in the shade.', tip: 'Hungry guests stay longer when they can sit down.',
+    id: 'cafe_courtyard', name: 'Rainforest cafe courtyard', blurb: 'Lunch on a leafy patio, and pizza at tables in the shade.', tip: 'Hungry guests stay longer when they can sit down.',
     path: 'endgrain', soil: 'jungle',
     plan: [
       'KP###PK',
       'PF###FP',
-      'F:::::F',
+      'F:::::#',
       'F#:H:#F',
       'HF:::FH',
     ],
@@ -102,7 +103,7 @@ export const PLACES: Record<PlaceId, PlaceDef> = {
       F: ['giant_fern', 'heliconia', 'giant_fern', 'giant_fern'],
       H: ['heliconia', 'giant_fern', 'giant_fern', 'heliconia'],
     },
-    stands: [['rainforest_cafe', 2, 0, 0], ['picnic_table', 1, 3, 3], ['picnic_table', 5, 3, 1], ['bin', 1, 2, 0]],
+    stands: [['rainforest_cafe', 2, 0, 0], ['picnic_table', 1, 3, 3], ['picnic_table', 5, 3, 1], ['pizza_stand', 6, 2, 1], ['bin', 1, 2, 0]],
     joins: [[3, 4, 0], [2, 4, 0], [4, 4, 0]],
     pic: { kind: 'building', id: 'rainforest_cafe' }, by: ['heliconia', 'banana'],
   },
