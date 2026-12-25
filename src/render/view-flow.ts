@@ -300,13 +300,18 @@ export function flowPaths(r: Relief): Flow {
 }
 /** Tiles round a drawing that are looked at with it. No line reaches further. */
 const ROOM = 14;
+/** The paths in a box of the map and round about it. */
+function around(w: World, x0: number, y0: number, x1: number, y1: number): Uint8Array {
+  const path = new Uint8Array(w.path.length), from = Math.max(0, x0 - ROOM), to = Math.min(w.w, x1 + ROOM); for (let y = Math.max(0, y0 - ROOM); y < Math.min(w.h, y1 + ROOM); y++) path.set(w.path.subarray(y * w.w + from, y * w.w + to), y * w.w + from); return path;
+}
+/** The lines in a box of the map, corners included, without working out those of the rest of it. */
+export const flowNear = (r: Relief, x0: number, y0: number, x1: number, y1: number): Flow => flowPaths({ ...r, world: { ...r.world, path: around(r.world, x0, y0, x1, y1) } });
 /** How some tiles will be drawn once they are laid: as path of this kind among the paths that are there, or as a patch of ground by themselves. Tiles that will be refused stay as they are. */
 export function sketchFlow(r: Relief, tiles: ReadonlySet<number>, kind: PathId | 'patch', refused: ReadonlySet<number>): Flow {
   const w = r.world; if (kind === 'patch') return new Flow({ plan: { w: w.w, h: w.h }, is: (x, y) => (tiles.has(y * w.w + x) ? 1 : 0) });
   // Only the paths round about matter to the lines here, and this is worked out again for every move of the pointer.
   let x0 = w.w, y0 = w.h, x1 = 0, y1 = 0; for (const t of tiles) { const x = t % w.w, y = (t / w.w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  const path = new Uint8Array(w.path.length), id = PATH_IDS.indexOf(kind) + 1, from = Math.max(0, x0 - ROOM), to = Math.min(w.w, x1 + ROOM);
-  for (let y = Math.max(0, y0 - ROOM); y < Math.min(w.h, y1 + ROOM); y++) path.set(w.path.subarray(y * w.w + from, y * w.w + to), y * w.w + from);
+  const path = around(w, x0, y0, x1, y1), id = PATH_IDS.indexOf(kind) + 1;
   for (const t of tiles) if (!refused.has(t) || !path[t]) path[t] = id;
   return flowPaths({ ...r, world: { ...w, path } });
 }

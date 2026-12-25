@@ -229,7 +229,10 @@ export class Marks {
     if (g.kind === 'stamp') {
       const p = g.print, cover = coverOf(p), all: number[] = [], has = (x: number, y: number) => { const i = x - g.x, j = y - g.y; return i >= 0 && j >= 0 && i < p.w && j < p.h && x >= 0 && y >= 0 && x < w.w && y < w.h && cover[j * p.w + i] > 0; };
       for (let i = 0; i < cover.length; i++) { const x = g.x + i % p.w, y = g.y + Math.floor(i / p.w); if (has(x, y)) all.push(y * w.w + x); }
-      this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
+      // Around the paths the line runs where their kerb will be, and not up and down the steps of the tiles.
+      const { flow, land } = this.drawing, at = land ?? w, ink = g.ok ? CHALK : NO, paved = (t: number) => !!flow && at.path[t] > 0;
+      this.outline(at, has, all.filter(t => !paved(t)), line * 2.3, ink, 1);
+      if (flow) for (const t of all) { if (!paved(t)) continue; const x = t % w.w, y = Math.floor(t / w.w); for (let side = 0; side < 4; side++) { const rim = has(x + [-1, 0, 1, 0][side], y + [0, 1, 0, -1][side]) ? [] : flow.kerb(x, y, side); for (let k = 0; k + 1 < rim.length; k++) this.strip(at, rim[k][0], rim[k][1], rim[k + 1][0], rim[k + 1][1], line * 1.7, ink, 1, 0.075); } }
       if (g.from) { const old = new Set(g.from); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && old.has(y * w.w + x), old, line * 1.6, PICKED, pulse); }
     } else if (g.kind === 'habitat') {
       const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);

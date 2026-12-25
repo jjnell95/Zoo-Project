@@ -334,7 +334,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     heads(from) { ready = from; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
-    design(print, px) { return (studio ??= new Studio(gl)).design(print, px); },
+    design(print, px) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },

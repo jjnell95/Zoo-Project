@@ -1,7 +1,7 @@
 // Stone, logs, flowers, hedges and rope along the sides of paths. Each open side of a tile is measured along the line the
 // kerb is drawn on and filled with pieces half a tile long, stretched a little so that they fit, and turned to follow it.
 import * as THREE from 'three';
-import type { EdgingId, Sim } from '../core/types.ts';
+import type { EdgingId, Sim, World } from '../core/types.ts';
 import { EDGING_IDS } from '../content/edgings.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -28,6 +28,19 @@ export function pieces(flow: Flow, x: number, y: number, side: number, aside: nu
   return out;
 }
 
+const M = new THREE.Matrix4();
+/** Every piece of the border of one tile: which of its kinds, where it goes, and how light it is. The matrix is used again for the next one. */
+export function eachPiece(w: World, flow: Flow, t: number, id: EdgingId, put: (kind: number, m: THREE.Matrix4, light: number) => void): void {
+  const x = t % w.w, y = (t / w.w) | 0, up = id === 'rope' ? PATH_RISE : 0;
+  for (let side = 0; side < 4; side++) {
+    // Nothing grows in the water beside a boardwalk, and logs and stones would sink.
+    const bx = x + [-1, 0, 1, 0][side], by = y + [0, 1, 0, -1][side]; if (id !== 'rope' && (WATER_ID[w.terrain[t]] || (bx >= 0 && by >= 0 && bx < w.w && by < w.h && WATER_ID[w.terrain[by * w.w + bx]]))) continue;
+    pieces(flow, x, y, side, ASIDE[id], (px, py) => groundY(w, px, py) + up).forEach((r, k) => {
+      const s = (2 / PIECE) * LAP[id]; M.set(r.dx * s, 0, r.nx, r.x, r.dy * s, 1, 0, r.y, r.dz * s, 0, r.nz, r.z, 0, 0, 0, 1); put(Math.floor(hash2(t, side * 8 + k, 92) * KINDS[id]), M, 0.93 + hash2(t, side * 8 + k, 91) * 0.14);
+    });
+  }
+}
+
 export class Edgings {
   private readonly pools = new Map<string, Pool>();
   private drawn: { flow: Flow | undefined; laid: Uint8Array; edit: number; season: Season } | null = null;
@@ -43,18 +56,8 @@ export class Edgings {
     const season = plantSeason(monthFloat(sim.state), sim.state.climate, 0); if (had && had.flow === flow && had.season === season && had.laid === now && had.edit === edit) return;
     for (const p of this.pools.values()) while (p.slots.length) p.remove(p.slots[p.slots.length - 1]);
     this.drawn = now ? { flow, laid: now, edit, season } : null; if (!now || !flow) return;
-    const m = new THREE.Matrix4();
     for (let t = 0; t < now.length; t++) if (now[t] && w.path[t]) {
-      const id = EDGING_IDS[now[t] - 1], x = t % w.w, y = (t / w.w) | 0, up = id === 'rope' ? PATH_RISE : 0;
-      for (let side = 0; side < 4; side++) {
-        // Nothing grows in the water beside a boardwalk, and logs and stones would sink.
-        const bx = x + [-1, 0, 1, 0][side], by = y + [0, 1, 0, -1][side]; if (id !== 'rope' && (WATER_ID[w.terrain[t]] || (bx >= 0 && by >= 0 && bx < w.w && by < w.h && WATER_ID[w.terrain[by * w.w + bx]]))) continue;
-        pieces(flow, x, y, side, ASIDE[id], (px, py) => groundY(w, px, py) + up).forEach((r, k) => {
-          const s = (2 / PIECE) * LAP[id], slot: Slot = { pool: null, i: -1 }, v = 0.93 + hash2(t, side * 8 + k, 91) * 0.14;
-          m.set(r.dx * s, 0, r.nx, r.x, r.dy * s, 1, 0, r.y, r.dz * s, 0, r.nz, r.z, 0, 0, 0, 1);
-          this.pool(id, Math.floor(hash2(t, side * 8 + k, 92) * KINDS[id]), season).add(slot, m, v, v, v, packState(100, 1));
-        });
-      }
+      const id = EDGING_IDS[now[t] - 1]; eachPiece(w, flow, t, id, (kind, m, v) => { const slot: Slot = { pool: null, i: -1 }; this.pool(id, kind, season).add(slot, m, v, v, v, packState(100, 1)); });
     }
   }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }

@@ -3,6 +3,7 @@ import type { Blueprint } from '../core/blueprint.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { printCode, readPrintCode } from '../sim/blueprint-code.ts';
 import { printCounts } from '../sim/blueprint.ts';
+import { STARTERS } from '../content/starters.ts';
 import { cap, inline, join, lower, plural } from './text.ts';
 
 export const SHELF_SIZE = 48, MAX_SHELF = 1_500_000;          // pieces, and characters in all: a browser gives a page about five million
@@ -37,6 +38,10 @@ export function keepPrint(print: Blueprint, name: string): Saved | string {
 }
 export function renamePrint(id: number, name: string): string { return store(savedPrints().map(e => { if (e.id !== id) return e; const print = { ...e.print, name }; return { id, print, code: printCode(print) }; })); }
 export function dropPrint(id: number): string { return store(savedPrints().filter(e => e.id !== id)); }
+
+let ready: { id: string; print: Blueprint; blurb: string }[] | null = null;
+/** The examples that come with the game. Nobody can rename or delete them, but a copy can be saved like any other blueprint. Read once, when they are first asked for. */
+export const starters = () => ready ??= STARTERS.flatMap(({ id, blurb, code }) => { const print = readPrintCode(code); return typeof print === 'string' ? [] : [{ id, print, blurb }]; });
 
 /** What is in it, in a line: the most telling things first. */
 export function contents(p: Blueprint): string {

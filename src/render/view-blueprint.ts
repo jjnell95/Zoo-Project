@@ -1,24 +1,32 @@
 // A blueprint in hand, as it would stand: the ground it brings, its paths, and every fence, plant and building in it. Each kind of thing is one
 // instanced draw, whatever the size of the blueprint, and nothing is worked out again until the pointer reaches another tile.
 import * as THREE from 'three';
-import type { BarrierId, BuildingId, Ghost, PropId, Sim, World } from '../core/types.ts';
+import type { BarrierId, BuildingId, EdgingId, Ghost, PaintId, PropId, Sim, World } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import { PATHS, PATH_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIER_IDS, BUILDINGS, PATH_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { coatOf } from '../content/paints.ts';
 import { edgeInfo, edgeTiles, groundY, hEdge, inside, vEdge } from '../core/grid.ts';
-import { coverOf, roomTiles } from '../sim/blueprint.ts';
+import { lengthOf, type Span } from '../core/treetops.ts';
+import { coverOf, roomTiles, standTiles } from '../sim/blueprint.ts';
+import { printRopes } from '../sim/print-zoo.ts';
 import { noise } from '../sim/world.ts';
+import { GROWS } from './models-edging.ts';
+import { paintedColors } from './models-paint.ts';
+import { lay, type Flow } from './view-flow.ts';
+import { fenceStains, pave, printBorders, printFlow } from './view-print-paths.ts';
+import { ropeShape } from './view-ropes.ts';
 import { ORDER } from './view-water.ts';
 import { wrap } from './view-batch.ts';
 import { plainer } from './view-lite.ts';
-import { PATH_RISE, type Relief } from './view-relief.ts';
-import { barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, propShape } from './view-objects.ts';
+import type { Relief } from './view-relief.ts';
+import { barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantHeight, plantMatrix, propShape } from './view-objects.ts';
 import type { Season } from './view-shade.ts';
 
 type Stamp = Extract<Ghost, { kind: 'stamp' }>;
 export interface Inks { solid: THREE.Material; leaf: THREE.Material }
 type RGB = [number, number, number];
 const tint = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as RGB; };
-const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), WALK = PATH_IDS.map(p => tint(PATHS[p].color)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E'), SHORE = tint('#D8C08A'), DEEP = tint('#2F93AB'), SEA = tint('#49B4CC');
+const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E'), SHORE = tint('#D8C08A'), DEEP = tint('#2F93AB'), SEA = tint('#49B4CC');
 const MANY = 150, FAR = 44;                                  // parts in one design, and tiles across the picture, past which the plain copies of the models will do
 const LIFT = 0.075, STRIDE = 24;                             // vertices to a tile: a two by two patch
 
@@ -66,48 +74,87 @@ class Slab {
   dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.removeFromParent(); }
 }
 
+/** The paving, drawn along its lines: as many triangles as that takes. */
+class Walk {
+  readonly mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 }));
+  private pos: number[] = []; private col: number[] = [];
+  constructor(root: THREE.Object3D) { this.mesh.frustumCulled = false; this.mesh.renderOrder = ORDER.marks - 0.4; this.mesh.visible = false; root.add(this.mesh); }
+  lay(w: World, flow: Flow | null, tiles: readonly number[], look: (t: number) => { ink?: RGB; a: number }): void {
+    this.mesh.visible = !!flow && tiles.length > 0; if (!flow || !tiles.length) return; const { pos, col } = this; pos.length = col.length = 0;
+    for (const t of tiles) { const { ink, a } = look(t); pave(w, flow, t, LIFT, (p, q, r, c) => { pos.push(...p, ...q, ...r); for (let k = 0; k < 3; k++) col.push(c[0], c[1], c[2], a); }, ink); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); this.mesh.geometry.dispose(); this.mesh.geometry = g;
+  }
+  dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.removeFromParent(); }
+}
+
 /** Things of one kind, with where each of them stands. */
-interface Row { base: THREE.BufferGeometry | null; cell: number; mesh: THREE.InstancedMesh; place: (m: THREE.Matrix4, i: number, at: Setting) => boolean; n: number }
+interface Row { base: THREE.BufferGeometry | null; cell: number; coat?: readonly [PaintId | null, PaintId | null]; mesh: THREE.InstancedMesh; place: (m: THREE.Matrix4, i: number, at: Setting) => boolean; n: number }
 interface Setting { sim: Sim; relief: Relief; x: number; y: number }
+/** A copy of a shape in its paint. */
+const dyed = (g: THREE.BufferGeometry, coat?: Row['coat']) => { const o = wrap(g); if (coat && (coat[0] || coat[1])) o.setAttribute('color', paintedColors(g, coat[0], coat[1])); return o; };
 const hidden = new THREE.Matrix4().makeScale(0, 0, 0), mm = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
 const gather = <K, T>(list: readonly T[], key: (t: T) => K) => { const out = new Map<K, T[]>(); for (const t of list) { const k = key(t), l = out.get(k); if (l) l.push(t); else out.set(k, [t]); } return out; };
 
 export class PrintGhost {
-  readonly root = new THREE.Group(); private slab = new Slab(this.root); private source = new Slab(this.root); private sea = new Slab(this.root, ORDER.ghost + 0.5); private rows: Row[] = [];
+  /** The land with the drawing on it, and the lines of the paths there, for the outline drawn around it. */
+  land: World | null = null; flow: Flow | null = null;
+  private trims = new Map<string, THREE.InstancedMesh>(); private ropes: THREE.Mesh | null = null; private colors = '';
+  readonly root = new THREE.Group(); private walk = new Walk(this.root); private slab = new Slab(this.root); private source = new Slab(this.root); private sea = new Slab(this.root, ORDER.ghost + 0.5); private rows: Row[] = [];
   private print: Blueprint | null = null; private season = ''; private key = ''; private bad: number[] | undefined; private from: Stamp['from']; private revision = -1;
   constructor(private inks: { good: Inks; bad: Inks }) {}
-  hide(): void { if (!this.root.visible) return; this.root.visible = false; this.clear(); this.key = ''; this.print = null; this.from = undefined; }
-  private clear(): void { for (const r of this.rows) { r.mesh.removeFromParent(); r.mesh.geometry.dispose(); r.mesh.dispose(); } this.rows = []; }
-  private row(g: THREE.BufferGeometry | null | undefined, leaf: boolean, n: number, place: Row['place'], cell = 0.05): void {
-    if (!g || !n) return; const mesh = new THREE.InstancedMesh(wrap(g), leaf ? this.inks.good.leaf : this.inks.good.solid, n); mesh.userData.leaf = leaf; mesh.frustumCulled = false; mesh.renderOrder = ORDER.ghost; this.root.add(mesh); this.rows.push({ base: g, cell, mesh, place, n });
+  hide(): void { if (!this.root.visible) return; this.root.visible = false; this.clear(); this.key = ''; this.print = null; this.from = undefined; this.land = this.flow = null; }
+  private clear(): void { for (const r of this.rows) { r.mesh.removeFromParent(); r.mesh.geometry.dispose(); r.mesh.dispose(); } this.rows = []; for (const m of this.trims.values()) { m.removeFromParent(); m.geometry.dispose(); m.dispose(); } this.trims.clear(); this.tie([], this.inks.good); }
+  /** The ropes that the climbing poles in it will tie. */
+  private tie(spans: readonly Span[], ink: Inks): void {
+    if (this.ropes) { this.ropes.removeFromParent(); this.ropes.geometry.dispose(); this.ropes = null; } if (!spans.length) return;
+    this.ropes = new THREE.Mesh(ropeShape(spans.filter(r => lengthOf(r) > 0), false), ink.solid); this.ropes.frustumCulled = false; this.ropes.renderOrder = ORDER.ghost; this.root.add(this.ropes);
+  }
+  private hem(w: World, flow: Flow | null, tiles: { t: number; id: EdgingId }[], season: Season, ink: Inks): void {
+    const all = flow && tiles.length ? printBorders(w, flow, tiles) : new Map<string, never>();
+    for (const [k, m] of this.trims) if (!all.has(k)) m.visible = false;
+    for (const [k, { id, kind, at }] of all) {
+      let m = this.trims.get(k); if (!m || m.instanceMatrix.count < at.length) { m?.removeFromParent(); m?.geometry.dispose(); m?.dispose(); this.trims.set(k, m = new THREE.InstancedMesh(wrap(edgingShape(id, kind, season)), ink.solid, Math.ceil(at.length * 1.4))); m.frustumCulled = false; m.renderOrder = ORDER.ghost; this.root.add(m); }
+      m.visible = true; m.material = GROWS.has(id) ? ink.leaf : ink.solid; m.count = at.length; at.forEach((o, i) => m!.setMatrixAt(i, o)); m.instanceMatrix.needsUpdate = true;
+    }
+  }
+  private row(g: THREE.BufferGeometry | null | undefined, leaf: boolean, n: number, place: Row['place'], cell = 0.05, coat?: Row['coat']): void {
+    if (!g || !n) return; const mesh = new THREE.InstancedMesh(dyed(g, coat), leaf ? this.inks.good.leaf : this.inks.good.solid, n); mesh.userData.leaf = leaf; mesh.frustumCulled = false; mesh.renderOrder = ORDER.ghost; this.root.add(mesh); this.rows.push({ base: g, cell, mesh, place, n, coat });
   }
   /** The same plain copies the park itself wears from far off, as they come off the bench. */
-  private lighten(): void { for (const r of this.rows) { const p = r.base && plainer(r.base, r.cell); if (!p) continue; const g = wrap(p); g.setDrawRange(0, p.userData.seen); r.mesh.geometry.dispose(); r.mesh.geometry = g; r.base = null; } }
-  private furnish(p: Blueprint, season: Season): void {
+  private lighten(): void { for (const r of this.rows) { const p = r.base && plainer(r.base, r.cell); if (!p) continue; const g = dyed(p, r.coat); g.setDrawRange(0, p.userData.seen); r.mesh.geometry.dispose(); r.mesh.geometry = g; r.base = null; } }
+  private furnish(sim: Sim, p: Blueprint, season: Season): void {
     this.clear();
-    for (const [def, list] of gather(p.plants, g => g.def)) this.row(propShape(def as PropId, 0, season), true, list.length, (m, i, at) => { const g = list[i], x = at.x + g.x, y = at.y + g.y; if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
-    for (const [def, list] of gather(p.stands, b => b.def)) { const s = buildingShape(def as BuildingId); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, facing(b.rot)), one); return true; }, 0.02); }
-    const gates = new Set(p.rooms.map(r => r.gate));
-    for (const [k, list] of gather(p.fence, f => `${f[1]}/${gates.has(f[0])}`)) {
-      const [id, gate] = k.split('/') as [BarrierId, string], s = barrierShape(id, gate === 'true');
-      for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); return true; });
+    for (const [def, list] of gather(p.plants, g => g.def)) this.row(propShape(def as PropId, 0, season), true, list.length, (m, i, at) => { const g = list[i], [x, y] = besidePath(at.sim, def, at.x + g.x, at.y + g.y); if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
+    for (const list of gather(p.stands, b => `${b.def}/${coatOf(sim.state, b)}`).values()) { const { def } = list[0], coat = coatOf(sim.state, list[0]), s = buildingShape(def as BuildingId); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.turn), one); return true; }, 0.02, g === s.body || g === s.spin ? coat : undefined); }
+    const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
+    for (const [k, list] of gather(p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}`)) {
+      const [id, gate, stain] = k.split('/') as [BarrierId, string, PaintId | ''], s = barrierShape(id, gate === 'true');
+      for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); return true; }, 0.05, stain && g === s.body ? [stain, null] : undefined);
     }
   }
   show(sim: Sim, g: Stamp, relief: Relief, season: Season, span = 20): void {
     const { print: p } = g, w = sim.state.world, key = `${g.x},${g.y},${g.ok},${g.earth?.length ?? 0}`; this.root.visible = true;
-    const fresh = p !== this.print || season !== this.season; if (fresh) { this.print = p; this.season = season; this.furnish(p, season); }
+    const colors = JSON.stringify(sim.state.colors ?? null), fresh = p !== this.print || season !== this.season || colors !== this.colors; if (fresh) { this.print = p; this.season = season; this.colors = colors; this.furnish(sim, p, season); }
     if (span > FAR || p.plants.length + p.fence.length + p.stands.length > MANY) this.lighten();
     if (!fresh && key === this.key && g.bad === this.bad && g.from === this.from && sim.edits === this.revision) return; this.key = key; this.bad = g.bad; this.from = g.from; this.revision = sim.edits;
     // The land as it will be: its hills, its ponds and its paths, for everything that stands on it.
-    const next: World = { ...w, heights: g.earth ? w.heights.slice() : w.heights, terrain: w.terrain.slice(), path: w.path.slice() }; if (g.earth && g.ok) for (const [c, l] of g.earth) next.heights[c] = l;
+    const next: World = { ...w, heights: g.earth ? w.heights.slice() : w.heights, terrain: w.terrain.slice(), path: w.path.slice(), barrier: w.barrier.slice() }; if (g.earth && g.ok) for (const [c, l] of g.earth) next.heights[c] = l;
     const cover = coverOf(p), tiles: number[] = []; for (let i = 0; i < cover.length; i++) { const x = g.x + i % p.w, y = g.y + Math.floor(i / p.w); if (!cover[i] || !inside(w, x, y)) continue; tiles.push(i); const t = y * w.w + x; if (p.soil[i]) next.terrain[t] = TERRAIN_IDS.indexOf(p.soil[i]!); next.path[t] = p.path[i] ? PATH_IDS.indexOf(p.path[i]!) + 1 : 0; }
-    const at: Setting = { sim: Object.create(sim, { state: { value: { ...sim.state, world: next } } }) as Sim, relief: Object.create(relief, { world: { value: next } }) as Relief, x: g.x, y: g.y }, ink = g.ok ? this.inks.good : this.inks.bad;
+    for (const [e, id] of p.fence) { const o = edgeInfo(p, e), x = g.x + o.x, y = g.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) continue; next.barrier[o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y)] = BARRIER_IDS.indexOf(id) + 1; }
+    const on = (i: number) => (g.y + Math.floor(i / p.w)) * w.w + g.x + i % p.w, walls = p.stands.filter(b => !BUILDINGS[b.def].onPath).flatMap(b => standTiles(p, b)), here = new Set(tiles), flow = printFlow(relief, next, p, g.x, g.y, walls.filter(i => here.has(i)).map(on)); if (flow) lay(next, flow); this.land = next; this.flow = flow;
+    const at: Setting = { sim: Object.create(sim, { state: { value: { ...sim.state, world: next } } }) as Sim, relief: Object.create(relief, { world: { value: next } }) as Relief, x: g.x, y: g.y }, ink = g.ok ? this.inks.good : this.inks.bad, paved = tiles.filter(i => p.path[i]);
     for (const r of this.rows) { r.mesh.material = r.mesh.userData.leaf ? ink.leaf : ink.solid; for (let i = 0; i < r.n; i++) r.mesh.setMatrixAt(i, r.place(mm, i, at) ? mm : hidden); r.mesh.instanceMatrix.needsUpdate = true; }
     const bad = new Set(g.bad ?? []);
-    this.slab.lay(tiles.length, k => { const i = tiles[k], x = g.x + i % p.w, y = g.y + Math.floor(i / p.w), t = y * w.w + x, path = next.path[t], no = bad.has(t); return { x, y, up: LIFT + (path ? PATH_RISE : 0), inset: path ? 0.015 : 0, c: no ? NO : !g.ok ? PALE : path ? WALK[path - 1] : SOIL[next.terrain[t]], ground: g.ok && !no && !path ? p : undefined, i, a: no ? 0.5 : !g.ok ? 0.26 : path ? (x + y) % 2 ? 0.92 : 0.98 : 0.9 }; }, next);
+    const soils = tiles.filter(i => !p.path[i] || p.soil[i]);
+    this.slab.lay(soils.length, k => { const i = soils[k], t = on(i), no = bad.has(t); return { x: t % w.w, y: Math.floor(t / w.w), up: LIFT, inset: 0, c: no ? NO : !g.ok ? PALE : SOIL[next.terrain[t]], ground: g.ok && !no ? p : undefined, i, a: no ? 0.5 : !g.ok ? 0.26 : 0.9 }; }, next);
+    this.walk.lay(next, flow, paved.map(on), t => (bad.has(t) ? { ink: NO, a: 0.62 } : !g.ok ? { ink: PALE, a: 0.3 } : { a: 0.97 }));
+    this.hem(next, flow, p.edging ? paved.flatMap(i => (p.edging![i] ? [{ t: on(i), id: p.edging![i]! }] : [])) : [], season, ink);
+    // The ropes hang as they do over the ground of the drawing, each end as much higher or lower as the land is here.
+    const net = g.ok ? printRopes(p) : null, up = (x: number, y: number, base: number) => { let top = 0; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) top = Math.max(top, groundY(next, Math.floor(g.x + x) + i, Math.floor(g.y + y) + j)); return top - base; };
+    this.tie(net ? net.ropes.map(r => ({ x0: g.x + r.x0, y0: g.y + r.y0, h0: r.h0 + up(r.x0, r.y0, r.a.base), x1: g.x + r.x1, y1: g.y + r.y1, h1: r.h1 + up(r.x1, r.y1, r.b.base) })) : [], ink);
     // A tank is shown full.
     const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: 1, inset: 0, c: SEA, a: 0.3 }), next);
     const old = g.from ?? []; this.source.lay(old.length, k => ({ x: old[k] % w.w, y: Math.floor(old[k] / w.w), up: LIFT, inset: 0.05, c: GONE, a: 0.42 }), w);
   }
-  dispose(): void { this.clear(); this.slab.dispose(); this.source.dispose(); this.sea.dispose(); }
+  dispose(): void { this.clear(); this.walk.dispose(); this.slab.dispose(); this.source.dispose(); this.sea.dispose(); }
 }
