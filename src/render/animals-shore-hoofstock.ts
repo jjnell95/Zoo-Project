@@ -1,5 +1,5 @@
 // From West African riverbanks to the Rockies.
-import { bands, blot, shade, stripe, type Shape, type V3 } from './animals-rig.ts';
+import { bands, blot, DOE, shade, stripe, type Shape, type V3 } from './animals-rig.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { hoofLeg } from './animals-limbs.ts';
 
@@ -153,7 +153,7 @@ const red_river_hog: RigSpec = {
           ),
           black,
         );
-        s.gaze(0.536, 0.512, 0.023);
+        s.gaze(0.536, 0.512, 0.023, undefined, DOE);
         for (const d of [-1, 1]) {
           for (let k = 0; k < 6; k++)
             s.lock(
@@ -419,7 +419,7 @@ const dromedary: RigSpec = {
           ),
           '#56341F',
         );
-        s.gaze(1.507, 2.264, 0.032);
+        s.gaze(1.507, 2.264, 0.032, undefined, DOE);
         s.stamp(blot(1.797, 2.183, 0.027, 7, 0.12, 1.61, 0.72), '#573722');
         s.stamp(
           stripe(
@@ -730,7 +730,7 @@ function mountain(sable: boolean): RigSpec {
                 s.lock([x, 0.979, 0.034 * d], [x - 0.09, 0.752 + 0.035 * Math.cos(i * 7.81), 0.041 * d], 0.038, [0.09, 0.05, d], cream, pale);
               }
           }
-          s.gaze(0.573, 1.116, 0.023);
+          s.gaze(0.573, 1.116, 0.023, undefined, sable ? { iris: DOE.iris } : { ...DOE, tilt: -0.35 });
           s.hull(
             [
               [0.766, 1.027, 0.966, 0.049],
@@ -811,6 +811,7 @@ function mountain(sable: boolean): RigSpec {
         hoof: 0.044 * thick,
         up: layer,
         low: sock,
+        plain: sable,
         tag,
       });
       hoofLeg(b, 'hind', {
@@ -824,6 +825,7 @@ function mountain(sable: boolean): RigSpec {
         hoof: 0.046 * thick,
         up: layer,
         low: sock,
+        plain: sable,
         back: 0.118,
         foot: -0.041,
         tag,

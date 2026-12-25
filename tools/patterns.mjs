@@ -88,8 +88,6 @@ function draw({frames, size, cols}) {
     wash(.12,.73,.56,.25,'#fffffb'); wash(-.52,.9,.31,.3,'#a5907955');
     // Barrel, shoulder and rump, with the paler shadow stripes of a plains zebra.
     for (const p of [
-      [[.52,1.51,.12],[.52,1.33,.095],[.49,1.22,.078],[.55,1.07,.058],[.61,.96,.018]],
-      [[.38,1.46,.095],[.36,1.24,.072],[.39,1.09,.067],[.46,.96,.065],[.51,.87,.006]],
       [[.23,1.44,.067],[.244,1.25,.065],[.225,1.08,.083],[.269,.94,.078],[.36,.8,.024]],
       [[.075,1.39,.096],[.092,1.22,.077],[.075,1.02,.067],[.083,.93,.078],[.134,.78,.046],[.168,.693,.003]],
       [[-.088,1.41,.11],[-.04,1.23,.085],[-.048,1.09,.077],[-.023,.96,.07],[-.013,.84,.062],[.003,.693,.008]],
@@ -105,14 +103,20 @@ function draw({frames, size, cols}) {
       const x = -.518 - i*.174;
       stroke([[x-.07,1.42-i*.092,0],[x+.023,1.28-i*.078,.024],[x+.12,1.189-i*.068,.025],[x+.204,1.094-i*.055,0]],ash);
     }
-    // The bands around the neck have a different direction.
-    for(let i=0; i<6; i++) {
-      const x=.406+i*.083, y=1.31+i*.069, w=.087-i*.007;
-      stroke([[x-.205,y+.117,w],[x-.09,y+.066,w*.96],[x+.037,y+.003,w*.84],[x+.16,y-.111,w*.84],[x+.275,y-.14,.006]], k,.006);
+    // From the withers forward the stripes fan round, from upright on the barrel to square across the neck. Each starts
+    // above the mane, so the mane is striped with the neck, and turns level as it reaches the breast or the throat: seen
+    // from in front, where one column of this painting is drawn out across the chest, that leaves clean bars.
+    const crest = f => [.183+.535*f, 1.449+.505*f];
+    const front = g => g<.2 ? [mix(.56,.70,g/.2), mix(.8,.93,g/.2)] : g<.35 ? [mix(.70,.745,(g-.2)/.15), mix(.93,1.1,(g-.2)/.15)] : [mix(.745,1.01,(g-.35)/.65), mix(1.1,1.57,(g-.35)/.65)];
+    const fan = [[.03,.05],[.15,.17],[.268,.42],[.386,.56],[.504,.69],[.622,.81],[.74,.92],[.858,1.03],[.976,1.14]];
+    for (const [i,[f,g]] of fan.entries()) {
+      const a = crest(f), b = front(g), at = (u,bow=.028) => [mix(a[0],b[0],u)+.608*bow*Math.sin(Math.PI*u), mix(a[1],b[1],u)+.794*bow*Math.sin(Math.PI*u)];
+      const w = .072-.003*i, hook = g<.5 ? [b[0]+.1,b[1]-.012] : [b[0]+.05,b[1]-.035];
+      stroke([[...at(0),w*.5],[...at(.22),w],[...at(.5),w*.96],[...at(.78),w*.8],[...at(1,0),w*.62],[...hook,.004]],k,.006);
     }
-    stroke([[.554,1.256,.03],[.601,1.153,.047],[.656,1.071,.065],[.684,.922,.034],[.65,.838,.002]],k);
-    stroke([[.554,1.063,.016],[.598,.973,.034],[.607,.866,.016]],k);
-    stroke([[.495,1.3,.03],[.545,1.233,.044],[.592,1.205,.023],[.624,1.123,0]],k);
+    // The gap the fan leaves over the elbow is the triangle where the bars of the foreleg run up into the shoulder.
+    stroke([[.275,1.215,.004],[.325,1.16,.04],[.385,1.15,.036],[.43,1.2,.004]],k);
+    stroke([[.27,1.07,.004],[.33,1.035,.048],[.43,1.03,.046],[.51,1.075,.004]],k);
     // Tighter, wraparound markings on the forelegs and haunches.
     for(const side of [-1,1]) for(let j=0; j<9; j++) {
       const y=(side<0?.905:.946)-j*.088, x=side<0?-.55:.42;
@@ -120,6 +124,8 @@ function draw({frames, size, cols}) {
       stroke([[x-e,y+.049,w*.97],[x-e*.47,y+.007,w],[x+.027,y-.009,w*.89],[x+e*.71,y-.03,w*.64],[x+e,y-.066,.001]],k,.005);
     }
     wash(-.57,.13,.22,.26,'#b7a58a99'); wash(.43,.13,.18,.25,'#b7a58a99');
+    // Where the first painting of this plate left the dice, so that every plate after it keeps the spots it has.
+    seed = 2386882194;
   }
 
   function tiger() {

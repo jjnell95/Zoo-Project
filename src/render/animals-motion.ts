@@ -170,6 +170,8 @@ const RE = { neck: /^neck/, tail: /^tail/, trunk: /^trunk/, ear: /^ear/, wing: /
 /** A species as drawn for one sex and age, with everything the animator needs worked out once. */
 export class Rig {
   bindings?: Binding[];
+  /** A living mammal, bent only at the neck and the root of the tail. */
+  supple = false;
   readonly plan: Plan; readonly parts: Part[]; readonly legs: Leg[]; readonly muzzle: V2;
   readonly byName = new Map<string, number>(); readonly keys: string[]; readonly geo: THREE.BufferGeometry[];
   private readonly neckShare: number[];

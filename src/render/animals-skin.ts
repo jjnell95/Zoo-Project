@@ -5,6 +5,8 @@ import { Euler, Quaternion, Vector3, type BufferGeometry } from 'three';
 import type { Joints, Rig } from './animals-motion.ts';
 
 export const BEND_FLOATS = 28; // rest position and two sets of pivot, plane, quaternion
+/** Marks a pivot in use. Anything added to it slides the blend along the plane's normal. */
+const PLANE = 4;
 interface Link {
   index: number;
   undo: boolean;
@@ -15,16 +17,34 @@ export interface Binding {
 }
 
 /** Rotations depend on the current animal. Landmarks and radius only
- * depend on the drawing, so measure them once per variant. */
-export function bindSkin(r: Rig, flexible: boolean): Binding[] {
+ * depend on the drawing, so measure them once per variant.
+ * `supple` is for living mammals, whose body and head keep their shape:
+ * only the neck gives, where it leaves the shoulders and again under the
+ * skull, and the tail at its root. Horns, ears and haunches stay put. */
+export function bindSkin(r: Rig, flexible: boolean, supple = false): Binding[] {
   const bindings: Binding[] = r.parts.map((p) => {
     const rest = new Float32Array(BEND_FLOATS);
     rest.set(p.at);
     // A small animal scaled up for the park shouldn't have giant scales.
-    rest[3] = 6 / r.spec.len;
+    // Fur keeps the grain it has on the rigid parts next to it.
+    rest[3] = supple ? 1 : 6 / r.spec.len;
     return { rest, links: [] };
   });
   if (!flexible) return bindings;
+  // The blend runs from -1 to 1 across the plane, `shift` radii further
+  // along (x, y). `undo` turns the near end of a child back onto its parent.
+  const link = (index: number, child: number, undo: boolean, pivot: ArrayLike<number> | null, x: number, y: number, radius: number, shift = 0) => {
+    const binding = bindings[index],
+      sign = undo ? -1 : 1;
+    if (binding.links.length > 1) return;
+    const start = 4 + 12 * binding.links.length,
+      scale = 1 / (Math.max(0.001, Math.hypot(x, y)) * radius);
+    if (pivot) binding.rest.set(pivot, start);
+    binding.rest[start + 3] = PLANE - shift * sign;
+    binding.rest[start + 4] = x * scale * sign;
+    binding.rest[start + 5] = y * scale * sign;
+    binding.links.push({ index: child, undo });
+  };
   for (const chain of [r.tail, [...r.neck, r.head]]) {
     for (let i = 0; i < chain.length; i++) {
       const child = chain[i];
@@ -39,6 +59,17 @@ export function bindSkin(r: Rig, flexible: boolean): Binding[] {
         dy = b[1] - a[1],
         distance = Math.hypot(dx, dy);
       if (distance < 0.0001) continue;
+      if (supple && (!parent || child === r.head)) {
+        const tail = chain === r.tail,
+          len = r.spec.len;
+        if (!parent && child !== r.head) {
+          // Hanging tails leave the rump at any angle: follow the drawing.
+          const [ex, ey] = end ? [end[0] - b[0], end[1] - b[1]] : farthest(r, child),
+            reach = Math.hypot(ex, ey);
+          if (reach > 0.0001) link(child, child, true, null, ex, ey, Math.min((tail ? 0.25 : 0.3) * reach, (tail ? 0.05 : 0.09) * len), tail ? 0.6 : 0.8);
+        } else if (parent) link(parent, child, false, [dx, dy, b[2] - a[2]], dx, dy, Math.min(0.25 * distance, 0.045 * len), -0.7);
+        continue;
+      }
       const ex = end ? end[0] - b[0] : dx,
         ey = end ? end[1] - b[1] : dy;
       const reach = Math.hypot(ex, ey);
@@ -47,25 +78,19 @@ export function bindSkin(r: Rig, flexible: boolean): Binding[] {
       const x = r.spec.continuous ? Math.sign(dx) : dx / distance + ex / reach;
       const y = r.spec.continuous ? 0 : dy / distance + ey / reach;
       const radius = Math.min(0.43 * distance, 0.41 * reach, (child === r.head ? 0.035 : 0.062) * r.spec.len);
-      const scale = 1 / (Math.max(0.001, Math.hypot(x, y)) * radius);
-      for (const index of [parent, child]) {
-        const binding = bindings[index],
-          undo = index === child,
-          sign = undo ? -1 : 1;
-        const start = 4 + 12 * binding.links.length;
-        if (!undo) {
-          binding.rest[start] = dx;
-          binding.rest[start + 1] = dy;
-          binding.rest[start + 2] = b[2] - a[2];
-        }
-        binding.rest[start + 3] = 1;
-        binding.rest[start + 4] = x * scale * sign;
-        binding.rest[start + 5] = y * scale * sign;
-        binding.links.push({ index: child, undo });
-      }
+      link(parent, child, false, [dx, dy, b[2] - a[2]], x, y, radius);
+      link(child, child, true, null, x, y, radius);
     }
   }
   return bindings;
+}
+/** Which way a part reaches from its joint, by the corner furthest from it in the side view. */
+function farthest(r: Rig, part: number): [number, number] {
+  const p = r.geo[part].attributes.position;
+  let x = 0,
+    y = 0;
+  if (p) for (let i = 0; i < p.count; i++) if (Math.hypot(p.getX(i), p.getY(i)) > Math.hypot(x, y)) { x = p.getX(i); y = p.getY(i); }
+  return [x, y];
 }
 
 const angles = new Euler(0, 0, 0, 'YXZ'),
@@ -109,7 +134,7 @@ export function bendPortrait(geometry: BufferGeometry, j: Joints, binding: Bindi
     plane.fromArray(packed, at + 4);
     for (let i = 0; i < positions.count; i++) {
       point.fromBufferAttribute(positions, i).sub(pivot);
-      const f = Math.min(1, 0.5 + 0.5 * point.dot(plane));
+      const f = Math.min(1, 0.5 + 0.5 * (point.dot(plane) + packed[at + 3] - PLANE));
       if (f <= 0) continue;
       const w = f * f * (3 - 2 * f);
       rot.set(packed[at + 8] * w, packed[at + 9] * w, packed[at + 10] * w, 1 + (packed[at + 11] - 1) * w).normalize();
@@ -141,7 +166,7 @@ void bendSkin(inout vec3 point,inout vec3 n) {
     vec4 pivot = texelFetch(uBends,at,0);
     if(pivot.w==0.) break;
     vec4 plane = texelFetch(uBends,at+ivec2(1,0),0);
-    float w=smoothstep(-1.,1.,dot(point-pivot.xyz,plane.xyz));
+    float w=smoothstep(-1.,1.,dot(point-pivot.xyz,plane.xyz)+pivot.w-${PLANE}.);
     if(w>0.){
       vec4 q=normalize(mix(vec4(0.,0.,0.,1.),texelFetch(uBends,at+ivec2(2,0),0),w));
       point=pivot.xyz+rotateBone(q,point-pivot.xyz)*(1.+plane.w*w);
