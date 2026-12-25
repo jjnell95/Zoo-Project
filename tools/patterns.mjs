@@ -62,7 +62,13 @@ function draw({frames, size, cols}) {
     const k = '#211A19';
     base('#ceb598','#fffbee','#ece0cc',.21,1.51);
     wash(.05,.76,.57,.26,'#fffef9');
-    for (let j=0;j<18;j++) {
+    // The upright bars stop at the shoulder. From there bands lean forward the way those of the neck do, so the two
+    // never cross: where they did, the shoulder was a black thicket.
+    for (let i=0;i<7;i++) {
+      const y=1.375-i*.065, band=[[.262,y+.012,.004],[.335,y-.06,.027],[.425,y-.15,.027],[.487,y-.28,.023],[.53,y-.42,.004]].filter(q => q[1]>.87);
+      if (band.length>1) { band[band.length-1][2]=.004; stroke(band,k); }
+    }
+    for (let j=0;j<13;j++) {
       const x=-.382+j*.051;
       const drift=.048*Math.sin(j*.28);
       stroke([[x,1.5,.033],[x+.009,1.205,.033],[x+drift*.4,1.061,.028],
@@ -74,6 +80,8 @@ function draw({frames, size, cols}) {
       const x=.198+j*.045, y=1.37+j*.047;
       stroke([[x-.018,y+.148,.032],[x+.093,y+.052,.039],[x+.218,y-.058,.032],[x+.288,y-.199,.029],[x+.347,y-.362,.007]],k);
     }
+    // The breast carries the same thin bars as the neck above it, laid level.
+    for (let i=0;i<6;i++) { const y=.842+i*.047; stroke([[.575+i*.012,y+.004,.003],[.64+i*.01,y,.024],[.72+i*.012,y-.004,.022],[.79+i*.014,y-.014,.003]],k); }
     for(const [cx,sign] of [[-.486,-1],[.45,1]]) {
       for (let i=0;i<16;i++) {
         const y=.129+i*.048, a=sign*.021*Math.sin(i*.5);
@@ -114,6 +122,12 @@ function draw({frames, size, cols}) {
       const w = .072-.003*i, hook = g<.5 ? [b[0]+.1,b[1]-.012] : [b[0]+.05,b[1]-.035];
       stroke([[...at(0),w*.5],[...at(.22),w],[...at(.5),w*.96],[...at(.78),w*.8],[...at(1,0),w*.62],[...hook,.004]],k,.006);
     }
+    // Level bars down the breast below the throat, which the fan passes by: one column of them is all a chest seen from in front shows.
+    for (const [y,x0,x1] of [[.985,.615,.8],[1.062,.655,.81]]) stroke([[x0,y+.004,.004],[mix(x0,x1,.3),y,.038],[mix(x0,x1,.7),y-.004,.036],[x1,y-.012,.004]],k);
+    // One thin stripe in the pale band the fan leaves where the neck runs into the chest. Thin, because the slope of the shoulder
+    // under the neck lies along it and shows the whole of it when the head is turned away.
+    { const a = crest(.212), b = [.725,1.035], at = u => [mix(a[0],b[0],u)+.017*Math.sin(Math.PI*u), mix(a[1],b[1],u)+.022*Math.sin(Math.PI*u)];
+      stroke([[...at(0),.02],[...at(.25),.034],[...at(.55),.036],[...at(.82),.034],[...at(1),.026],[b[0]+.07,b[1]-.02,.004]],k,.005); }
     // The gap the fan leaves over the elbow is the triangle where the bars of the foreleg run up into the shoulder.
     stroke([[.275,1.215,.004],[.325,1.16,.04],[.385,1.15,.036],[.43,1.2,.004]],k);
     stroke([[.27,1.07,.004],[.33,1.035,.048],[.43,1.03,.046],[.51,1.075,.004]],k);

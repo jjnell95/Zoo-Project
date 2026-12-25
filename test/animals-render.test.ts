@@ -586,3 +586,16 @@ test('gorillas blink, move the lower jaw and trade chest beats with both feet gr
   }
   assert.ok(Math.max(...strokes)>.17 && Math.min(...strokes)<-.17);
 });
+
+test('a horse parts its lips to call and never gapes like a lion', () => {
+  for (const s of ['zebra', 'grevy', 'wild_horse'] as SpeciesId[]) {
+    const r = rigOf(s, true, false); assert.ok(r.jaw >= 0 && r.plan.bite);
+    let widest = 0;
+    for (const act of ACTS) for (let i = 0; i < 40; i++) { const c = cue(act, { t: i / 3 }); settle(r, c); widest = Math.max(widest, -animate(r, c).rz[r.jaw]); }
+    assert.ok(widest > 0.2 && widest <= r.plan.bite! + 1e-6, `${s} opens its mouth ${widest}`);
+  }
+  // A cat keeps the whole of its roar.
+  const lion = rigOf('lion', true, false); let open = 0;
+  for (let i = 0; i < 40; i++) { const c = cue('roar', { t: i / 3 }); settle(lion, c); open = Math.max(open, -animate(lion, c).rz[lion.jaw]); }
+  assert.ok(open > 0.8);
+});

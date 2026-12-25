@@ -10,14 +10,14 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
   const horse = species === 'horse', grevy = species === 'grevy';
   const W = horse ? '#BE8751' : '#F4F0E6';
   return {
-    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, gape: 0.17 },
+    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, bite: 0.3 },
     build(b) {
       b.part('torso', null, [-0.05, 1.0, 0], s => {
         s.hull([[-0.78, 1.14, 0.98, 0.06], [-0.7, 1.29, 0.84, 0.2], [-0.45, 1.36, 0.73, 0.285], [-0.1, 1.29, 0.65, 0.325], [0.25, 1.29, 0.65, 0.3], [0.46, 1.37, 0.7, 0.23], [0.66, 1.17, 0.78, 0.13], [0.72, 1.06, 0.88, 0.07]], horse ? shade('#885234',W,'#EBD2A1',40,116) : W);
         if (horse) s.stamp(stripe([[-.82,0],[-.32,0],[.4,0],[.67,0]],[.028,.044,.04,.021]),'#583423',{from:'top'});
       });
       b.part('neck', 'torso', [0.42, 1.08, 0], s => {
-        s.limb([[0.36, 1.04, horse ? .267 : .24, horse ? .19 : .16], [0.62, 1.36, 0.2, 0.12], [0.88, 1.68, 0.135, 0.085]], horse ? shade('#75422B',W,'#E9C08A') : W, { seg: 8, caps: 'none' });
+        s.limb([[0.36, 1.04, horse ? .267 : .24, horse ? .19 : .16], [0.62, 1.36, 0.2, 0.12], [0.88, 1.68, 0.135, 0.085]], horse ? shade('#75422B',W,'#E9C08A') : W, { seg: 8, caps: 'none', bends: 3 });
         // A stiff mane with body to it: a blade standing on the crest from the withers to between the ears, and a brush of hair along
         // its top. On a zebra the stripes of the neck run on through it, which the painted plate does for every part of the neck.
         const crest = (f: number): V2 => [.3+.535*f, 1.325+.505*f], tall = (f: number) => (grevy ? .155 : .13)*Math.min(1, .3+f*3.6, .6+(1-f)*1.6), hair = horse ? '#3B2A24' : K;
