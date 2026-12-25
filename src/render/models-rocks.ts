@@ -1,8 +1,8 @@
 // Rock, ice and dead wood.
 import * as THREE from 'three';
-import { lathe, pipe, seeded, TAU, type Tones, type V3 } from './models-util.ts';
+import { lathe, pipe, seeded, TAU, type Tones, type V2, type V3 } from './models-util.ts';
 import { by, type Grow } from './models-trees.ts';
-import { blend, rgb, shade, type RGB } from './models-foliage.ts';
+import { blend, rgb, shade, type Plant, type RGB } from './models-foliage.ts';
 
 
 /** Smooth noise over space, about -1 to 1. */
@@ -35,40 +35,77 @@ const sandstoneSlab: Grow = (k, v) => {
   else if (v === 1) { slab(0.02, 0, 0.02, 0.56, 0.22, 0.42, 8, 0); slab(0.12, 0.21, -0.06, 0.4, 0.16, 0.31, 9, 0.5, -0.03); slab(0.2, 0.36, -0.1, 0.26, 0.14, 0.21, 17, 1.1); slab(-0.38, 0, 0.27, 0.16, 0.15, 0.14, 10, 2); }
   else { slab(-0.2, 0, 0, 0.36, 0.34, 0.38, 12, 0.3); slab(0.26, 0, 0.04, 0.31, 0.27, 0.32, 13, 1.2); slab(0, 0.32, -0.02, 0.5, 0.17, 0.33, 14, 0.6, 0.05); }
 };
-const basaltColumns: Grow = (k,v,_s,r) => {
-  // Columnar jointing with broken, weathered caps and talus at the foot.
-  // A slight lean is shared across a flow. The fractures are individual.
-  k.crease = 29;
-  const size = .124, slope = [.124,-.086,.061][v], pitch = [.062,.115,-.081][v];
-  const mid = rgb('#696D76'), lo = rgb('#373C4A'), hi = rgb('#AAA795');
-  for (let q=-3; q<=3; q++) for (let p=-3; p<=3; p++) {
-    if (Math.abs(p+q)>3) continue;
-    const x = size*1.74*(p+q/2), z = size*1.5*q;
-    const d = Math.hypot(x-[.08,-.12,0][v],z+[.12,.05,.02][v]);
-    if (d > .535 || (d > .39 && r() < .26)) continue;
-    const cap = (v === 2 ? .96 - Math.abs(d-.18)*1.68 : 1.1 - d*1.68) - r()*.26;
-    const h = Math.max(.093,cap), radius = size*(.93+r()*.16), bevel = .017 + r()*.031;
-    const g = lathe([[radius,0],...(h>.42 ? [[radius*.97,h*.54] as [number,number]] : []),[radius*.914,h-bevel],[radius*(.62+r()*.2),h],[0,h+.014]],
-      6,{wob:.094,seed:17*p+v*4+q,phase:Math.PI/6+r()*.093});
-    const attr = g.attributes.position, dx = (r()-.5)*.35, dz = (r()-.5)*.33;
-    for (let i=0; i<attr.count; i++) {
-      const a=attr.getX(i), y=attr.getY(i), b=attr.getZ(i);
-      attr.setXYZ(i,a+y*slope,y+(dx*a+dz*b)*y/h,b+y*pitch);
+/** How a lava bed cracks as it cools: each centre keeps the ground nearer to it than to any other, so the bed is shared out in many-sided cells.
+ *  A cell on the edge of the stand is cut off `far` from its own centre. `next` names the cell that has the whole of a side in common, or -1 where the side looks out on open air. */
+export function joints(sites: V2[], far: number): { rim: V2[]; next: number[] }[] {
+  const rims = sites.map((s, i) => {
+    let rim = Array.from({ length: 6 }, (_, k): V2 => [s[0] + Math.cos(k * TAU / 6 + i * 2.4) * far, s[1] + Math.sin(k * TAU / 6 + i * 2.4) * far]);
+    sites.forEach((o, j) => {
+      if (j === i) return; const nx = o[0] - s[0], nz = o[1] - s[1], d = (nx * (s[0] + o[0]) + nz * (s[1] + o[1])) / 2, side = (p: V2) => nx * p[0] + nz * p[1] - d, cut: V2[] = [];
+      rim.forEach((a, n) => { const b = rim[(n + 1) % rim.length], fa = side(a), fb = side(b); if (fa <= 0) cut.push(a); if (fa * fb < 0) { const t = fa / (fa - fb); cut.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } }); rim = cut;
+    });
+    return rim;
+  }), same = (p: V2, q: V2) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-7;
+  return rims.map((rim, i) => ({ rim, next: rim.map((a, n) => { const b = rim[(n + 1) % rim.length]; return rims.findIndex((o, j) => j !== i && o.some((p, m) => same(p, b) && same(o[(m + 1) % o.length], a))); }) }));
+}
+const BASALT = { lo: rgb('#30353F'), mid: rgb('#626A76'), hi: rgb('#ACADA1'), rust: rgb('#695D52'), lichen: rgb('#B4B58E'), ochre: rgb('#BC9E50'), moss: rgb('#56792F'), mossHi: rgb('#7C9A3E') };
+/** Paint for basalt: dark and a little blue low down and under a lip, stained with rust, bleached where the weather gets at the top of it,
+ *  with pale and mustard lichen on a dry stone and moss on a wet one. Nothing here follows the seasons. */
+const basalt = (seed: number, tone: number, wet: number, top: number) => (x: number, y: number, z: number, up: number): RGB => {
+  const B = BASALT, n = lumpy(x * 5.3, y * 4.1, z * 5.3, seed), f = lumpy(x * 17, y * 13, z * 17, seed + 4), lift = Math.max(0, up);
+  let c = blend(B.lo, B.mid, Math.min(1, Math.max(0, 0.3 + (y / top) * 0.55 + n * 0.22 + f * 0.1)));
+  c = blend(c, B.rust, Math.max(0, lumpy(x * 3.1 + 2, y * 6, z * 3.1, seed + 8) - 0.1) * 0.5 * (1 - lift));
+  c = blend(c, B.hi, Math.min(1, lift * lift * (0.62 + f * 0.25) + Math.max(0, y / top - 0.75) * 0.3));
+  const patch = lumpy(x * 8 + 1, y * 5, z * 8 - 2, seed + 11), green = lumpy(x * 4.2 - 1, y * 3, z * 4.2 + 3, seed + 15);
+  if (up > 0.3 && patch > 0.36 - wet * 0.1) c = blend(c, patch > 0.62 ? B.ochre : B.lichen, 0.5 * (1 - wet * 0.6));
+  if (wet && up > 0.3 && green + up * 0.5 + wet * 0.45 > 0.95) c = blend(c, green > 0.45 ? B.mossHi : B.moss, Math.min(0.78, up * 0.95));
+  return shade(c, tone * (0.93 + 0.09 * f));
+};
+/** A stand of basalt columns that share their joints. Each cell rises to its own height from `tall`, with a worn shoulder and a cap that broke off askew.
+ *  A wall is only built where it shows: down to the ground on the outside, down to the shoulder of a lower neighbour inside. */
+function colonnade(k: Plant, sites: V2[], tall: (x: number, z: number, i: number) => number, r: () => number, o: { far: number; lean: V2; seed: number; wet: number; top: number }): void {
+  const cells = joints(sites, o.far), col = cells.map(({ rim }, i) => {
+    const [sx, sz] = sites[i], h = tall(sx, sz, i), wide = Math.max(...rim.map(p => Math.hypot(p[0] - sx, p[1] - sz))), bevel = Math.min(h * 0.4, 0.022 + r() * 0.03), snap = r() < 0.3 ? 0.5 : 0.16, tx = (r() - 0.5) * snap, tz = (r() - 0.5) * snap, inset = 0.7 + r() * 0.14;
+    const at = (p: V2, q: number, drop: number): V3 => { const x = sx + (p[0] - sx) * q, z = sz + (p[1] - sz) * q; return [x, h - drop + (x - sx) * tx + (z - sz) * tz, z]; };
+    return { h, rim, shoulder: rim.map(p => at(p, 1, bevel)), cap: rim.map(p => at(p, inset, 0)), low: h - bevel - (Math.abs(tx) + Math.abs(tz)) * wide, tone: 0.84 + r() * 0.3 };
+  });
+  col.forEach((c, i) => {
+    const pos: number[] = [], n = c.rim.length, tri = (a: V3, b: V3, d: V3) => { for (const p of [a, b, d]) pos.push(p[0] + p[1] * o.lean[0], p[1], p[2] + p[1] * o.lean[1]); };
+    for (let e = 0; e < n; e++) {
+      const f = (e + 1) % n, a = c.shoulder[e], b = c.shoulder[f], j = cells[i].next[e], y0 = j < 0 ? -0.03 : col[j].low - 0.012;
+      tri(a, c.cap[e], b); tri(b, c.cap[e], c.cap[f]); if (e > 1) tri(c.cap[0], c.cap[e], c.cap[e - 1]);
+      if (y0 >= Math.max(a[1], b[1])) continue;
+      // A long face out in the open has a cross joint part of the way up, where the stain changes.
+      const steps = j < 0 && c.h > 0.6 ? [y0, c.h * (0.3 + 0.35 * ((i * 7 + e * 3) % 5) / 5)] : [y0]; let lo: [V3, V3] = [[c.rim[e][0], y0, c.rim[e][1]], [c.rim[f][0], y0, c.rim[f][1]]];
+      for (let s = 1; s <= steps.length; s++) { const hi: [V3, V3] = s < steps.length ? [[c.rim[e][0], steps[s], c.rim[e][1]], [c.rim[f][0], steps[s], c.rim[f][1]]] : [a, b]; tri(lo[0], hi[0], lo[1]); tri(lo[1], hi[0], hi[1]); lo = hi; }
     }
-    g.computeVertexNormals();
-    const tone = .8 + r()*.37;
-    k.dress(g,(a,y,b,up) => {
-      const band = .88 + .22*lumpy(a*18,y*14,b*19,v);
-      const color = blend(lo,mid,Math.min(1,.09+y*1.46));
-      return shade(blend(color,hi,Math.max(0,up-.15)),tone*band);
-    },{p:[x,-.009,z]});
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); k.dress(g, basalt(o.seed + i, c.tone, o.wet, o.top));
+  });
+}
+/** Basalt as it weathers out of a hillside. One stand is all columns; the other two are worn masses of the same stone with a rank of columns showing in one flank.
+ *  Pieces that came off lie at the foot. The first is dry and lichened, the second mossy, the third between the two. */
+const basaltColumns: Grow = (k, v, _s, r) => {
+  k.crease = 40;
+  const wet = [0, 1, 0.45][v], a = 0.2, lean: V2 = [[0.07, 0.035], [-0.05, 0.06], [0.03, -0.06]][v] as V2, sites: V2[] = [], grid = (keep: (x: number, z: number) => boolean) => { for (let q = -4; q <= 4; q++) for (let p = -4; p <= 4; p++) { const x = a * (p + q / 2) + (r() - 0.5) * a * 0.42, z = a * 0.866 * q + (r() - 0.5) * a * 0.42; if (keep(x, z)) sites.push([x, z]); } };
+  const step = (h: number) => Math.max(0.1, Math.round(h / 0.085) * 0.085 + (r() - 0.5) * 0.03), stand = (tall: (x: number, z: number) => number, seed: number) => colonnade(k, sites, (x, z) => step(tall(x, z)), r, { far: a * 0.62, lean, seed, wet, top: 0.95 });
+  // A worn mass stands `h` high and lies a little in the ground.
+  const mass = (x: number, z: number, rx: number, h: number, rz: number, d: number, seed: number, turn: number, tip = 0.07) => k.dress(rough(seed, d, { cuts: 11, flat: 0.74, wob: 0.12 }), basalt(seed, 0.97, wet, 0.95), { p: [x, h * 0.6 - 0.03, z], s: [rx, h * 0.6, rz], r: [tip, turn, -tip * 0.8] });
+  if (v === 0) {
+    const cx = 0.05, cz = -0.06; grid((x, z) => { const d = Math.hypot(x - cx, z - cz); return d < 0.44 && !(d > 0.34 && r() < 0.3); });
+    stand((x, z) => 1.02 - Math.hypot(x - cx, z - cz) * 1.4 - r() * 0.22, 3);
+  } else if (v === 1) {
+    mass(-0.12, 0.1, 0.4, 0.56, 0.33, 2, 21, 0.4); mass(0.24, 0.26, 0.25, 0.3, 0.2, 1, 23, 1.9, -0.1);
+    grid((x, z) => Math.hypot(x - 0.12, z + 0.2) < 0.31);
+    stand((x, z) => 1.0 - Math.hypot(x - 0.04, z + 0.12) * 1.5 - r() * 0.12, 31);
+  } else {
+    mass(0.16, -0.14, 0.38, 0.44, 0.31, 2, 41, 2.6); mass(-0.28, -0.26, 0.23, 0.3, 0.2, 1, 43, 0.7, -0.09);
+    grid((x, z) => Math.hypot(x + 0.12, z - 0.16) < 0.3);
+    stand((x, z) => 0.98 - Math.hypot(x + 0.02, z - 0.02) * 1.9 - r() * 0.12, 51);
   }
   k.mark('small', () => {
-    for (let j=0; j<5; j++) {
-      const a = j*2.4+v, d = .41+r()*.16, rad = .056+r()*.096;
-      k.dress(rough(3+j+v*5,0),(_x,y,_z,up) => blend(lo,mid,.34+.32*up+1.45*y),
-        {p:[d*Math.cos(a),rad*.32,d*Math.sin(a)],s:[rad,rad*.67,rad*.89]});
-    }
+    // A length or two of fallen column, lying where it rolled, and the rubble round it.
+    for (let j = 0; j < (v ? 1 : 2); j++) { const t = j * 2.7 + v * 1.3 + 0.4 + r() * 0.5, d = 0.44 + r() * 0.06, w = 0.058 + r() * 0.02, len = 0.07 + r() * 0.05; k.dress(lathe([[0, -len], [w * 0.8, -len], [w, -len * 0.7], [w * 1.04, len * 0.8], [w * 0.55, len], [0, len * 0.9]], 6, { wob: 0.07, seed: j + v * 3 }), basalt(60 + j, 0.84 + r() * 0.14, wet, 0.4), { p: [Math.cos(t) * d, w * 0.62, Math.sin(t) * d], r: [Math.PI / 2 - 0.2 + r() * 0.3, t + 1.2 + r(), 0] }); }
+    for (let j = 0; j < 4; j++) { const t = j * 1.7 + v * 2.1 + 0.9, d = 0.38 + r() * 0.17, rad = (j ? 0.04 : 0.07) + r() * 0.04; k.dress(rough(3 + j + v * 5, j ? 0 : 1, { cuts: 6 }), basalt(70 + j, 0.95, wet, 0.3), { p: [Math.cos(t) * d, rad * 0.4, Math.sin(t) * d], s: [rad * 1.25, rad * 0.75, rad], r: [0.2, t, 0.1] }); }
   });
 };
 

@@ -31,6 +31,9 @@ export class Plant extends Kit {
   /** Which bunches are blossom. */
   private readonly blooms: boolean[] = [];
   mark(kind: 'small' | 'hearts' | 'heads', build: () => void): this { const at = this.size; build(); this[kind].push([at, this.size - at]); return this; }
+  /** Limbs and roots are round however few sides they are given, so what `build` makes is shaded across every edge that bends less than `degrees`. Without `build` that goes for all that follows. */
+  private readonly rounds: [at: number, n: number, degrees: number][] = [];
+  round(degrees: number, build?: () => void): this { const at = this.size; build?.(); this.rounds.push([at, build ? this.size - at : Infinity, degrees]); return this; }
   /** A form painted point by point. */
   dress(g: THREE.BufferGeometry, paint: (x: number, y: number, z: number, up: number) => RGB, o: Place = {}): this {
     const q = placed(g.index ? g.toNonIndexed() : g, o); for (const k of Object.keys(q.attributes)) if (k !== 'position') q.deleteAttribute(k); soften(q); const p = q.attributes.position, n = q.attributes.normal, c = new Float32Array(p.count * 3);
@@ -88,7 +91,9 @@ export class Plant extends Kit {
     const box = (sx: number, sy: number) => { const q = new THREE.Box3(); if (wood) { q.min.set(b.min.x * sx, b.min.y * sy, b.min.z * sx); q.max.set(b.max.x * sx, b.max.y * sy, b.max.z * sx); } for (let i = 0; i < m; i++) { const flat = S[i * 3] || S[i * 3 + 1] || S[i * 3 + 2], r = flat ? Math.abs(L[i * 4 + 2]) * 0.4 : Math.hypot(L[i * 4 + 2], L[i * 4 + 3]) * 0.52, up = flat ? 0 : r * 0.95, x = P[i * 3] * sx, y = P[i * 3 + 1] * sy, z = P[i * 3 + 2] * sx; q.min.x = Math.min(q.min.x, x - r); q.max.x = Math.max(q.max.x, x + r); q.min.z = Math.min(q.min.z, z - r); q.max.z = Math.max(q.max.z, z + r); q.max.y = Math.max(q.max.y, y + up); q.min.y = Math.min(q.min.y, Math.max(0, y - up)); } return q; };
     let q = box(1, 1); const wide = Math.max(-q.min.x, q.max.x, -q.min.z, q.max.z), sx = Math.min(1, reach / wide), sy0 = height / q.max.y; let sy = sy0; for (let i = 0; i < 4; i++) { q = box(sx, sy); sy *= height / q.max.y; } q = box(sx, sy); q.max.y = height;
     const over = Math.max(-q.min.x, q.max.x, -q.min.z, q.max.z) / reach; if (over > 1) { q.min.x = Math.max(q.min.x, -reach); q.min.z = Math.max(q.min.z, -reach); q.max.x = Math.min(q.max.x, reach); q.max.z = Math.min(q.max.z, reach); }
-    let g = wood; if (g) { g.scale(sx, sy, sx); soften(g, this.crease); } const parts = { small: this.small, hearts: this.hearts, heads: this.heads };
+    let g = wood; if (g) { g.scale(sx, sy, sx); soften(g, this.crease); }
+    if (g) for (const [at, n, degrees] of this.rounds) { const part = new THREE.BufferGeometry(); part.setAttribute('position', new THREE.BufferAttribute((g.attributes.position.array as Float32Array).subarray(at * 3, Math.min(this.size, at + n) * 3), 3)); (g.attributes.normal.array as Float32Array).set(soften(part, degrees).attributes.normal.array as Float32Array, at * 3); }
+    const parts = { small: this.small, hearts: this.hearts, heads: this.heads };
     if (g && landing) {
       const limb = bough(g, landing), trunk = g;
       g = mergeGeometries([trunk, limb])!;
