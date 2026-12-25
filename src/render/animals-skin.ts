@@ -20,7 +20,7 @@ export interface Binding {
  * depend on the drawing, so measure them once per variant.
  * `supple` is for living mammals, whose body and head keep their shape:
  * only the neck gives, where it leaves the shoulders and again under the
- * skull, and the tail at its root. Horns, ears and haunches stay put. */
+ * skull, and the tail at its root. A curled sleeper can also bow its waist. */
 export function bindSkin(r: Rig, flexible: boolean, supple = false): Binding[] {
   const bindings: Binding[] = r.parts.map((p) => {
     const rest = new Float32Array(BEND_FLOATS);
@@ -45,6 +45,9 @@ export function bindSkin(r: Rig, flexible: boolean, supple = false): Binding[] {
     binding.rest[start + 5] = y * scale * sign;
     binding.links.push({ index: child, undo });
   };
+  // A self-link at the root bends only the skin of the waist. Rigid
+  // attachments on either side are carried by their joint matrices.
+  if (supple && r.foldedTail?.waist) link(0, 0, false, null, 1, 0, r.foldedTail.waist);
   for (const chain of [r.tail, [...r.neck, r.head]]) {
     for (let i = 0; i < chain.length; i++) {
       const child = chain[i];
@@ -100,7 +103,16 @@ export function writeSkin(out: Float32Array, slot: number, j: Joints, binding: B
   out.set(binding.rest, offset);
   for (let i = 0; i < binding.links.length; i++) {
     const { index: n, undo } = binding.links[i];
-    rotation.setFromEuler(angles.set(j.rx[n], j.ry[n], j.rz[n]));
+    if (n === 0) {
+      // An ordinary stride keeps this torso rigid. Unset the pivot so
+      // the lit and shadow shaders skip the quaternion and plane reads.
+      if (j.spine === 0) { out[offset + 7] = 0; continue; }
+      rotation.setFromEuler(angles.set(0, j.spine, 0));
+    } else {
+      // The shoulder turn already belongs to the torso, not the neck.
+      const parentYaw = j.spine && n === j.rig.neck[0] ? j.spine : 0;
+      rotation.setFromEuler(angles.set(j.rx[n], j.ry[n] - parentYaw, j.rz[n]));
+    }
     // Take the shorter way round when interpolating from the identity.
     const sign = (rotation.w < 0 ? -1 : 1) * (undo ? -1 : 1),
       p = offset + 12 + i * 12;
@@ -130,6 +142,7 @@ export function bendPortrait(geometry: BufferGeometry, j: Joints, binding: Bindi
     rot = new Quaternion();
   for (let k = 0; k < binding.links.length; k++) {
     const at = 4 + k * 12;
+    if (!packed[at + 3]) break;
     pivot.fromArray(packed, at);
     plane.fromArray(packed, at + 4);
     for (let i = 0; i < positions.count; i++) {

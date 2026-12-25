@@ -74,12 +74,16 @@ export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void 
   b.leg(which, {
     hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, tag: o.tag,
     upper: s => {
-      const zz = [z * 0.3, z * 0.8, z, z, z];
+      // A deep fold exposes the back of the hock. Round off the end of
+      // the haunch past the pivot so there is no open ring above the paw.
+      const hock = !f && !o.flat;
+      const zz = [z * 0.3, z * 0.8, z, z, z, z];
       s.limb(f
         ? [[o.x - 0.12 * d, o.y + 0.36 * d, o.top * 0.6, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + (kx - o.x) * 0.6, o.y - 0.62 * d, o.arm * 1.12, o.arm * 0.94], [kx, o.k - o.arm * 0.3, o.arm * 0.92, o.arm * 0.8]]
         : o.flat
           ? [[o.x - 0.05 * d, o.y + 0.36 * d, o.top * 0.62, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + (kx - o.x) * 0.7, o.y - 0.68 * d, o.arm * 1.12, o.arm], [kx, o.k - o.arm * 0.3, o.arm * 0.94, o.arm * 0.84]]
-          : [[o.x - 0.04 * d, o.y + 0.28 * d, o.top * 0.62, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + 0.06 * d, o.y - 0.44 * d, o.top * 0.72, w * 0.86], [o.x + (kx - o.x) * 0.6, o.y - 0.74 * d, o.arm, o.arm * 0.8], [kx, o.k, o.bone * 1.25, o.bone]], o.up, { z: zz, seg, caps: 'none' });
+          : [[o.x - 0.04 * d, o.y + 0.28 * d, o.top * 0.62, w * 0.6], [o.x, o.y - 0.06 * d, o.top, w], [o.x + 0.06 * d, o.y - 0.44 * d, o.top * 0.72, w * 0.86], [o.x + (kx - o.x) * 0.6, o.y - 0.74 * d, o.arm, o.arm * 0.8], [kx, o.k, o.bone * 1.25, o.bone],
+            [kx - .34 * o.bone, o.k - .77 * o.bone, .69 * o.bone, .56 * o.bone]], o.up, { z: zz, seg, caps: hock ? 'end' : 'none' });
       o.mark?.(s);
     },
     lower: s => {

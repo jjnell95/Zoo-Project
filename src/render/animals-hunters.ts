@@ -68,8 +68,14 @@ export function cat(b: RigBuilder, o: Cat): void {
     if (o.tufts) s.tube([[hx - 0.196 * S, hy + 0.54 * S, 0.28 * S], [hx - 0.21 * S, hy + 0.67 * S, 0.31 * S], [hx - 0.27 * S, hy + 0.92 * S, 0.36 * S]], [0.048 * S, 0.039 * S, 0.001 * S], INK, 5);
   }, { chiral: true });
   const mid = (o.tail.length - 1) >> 1;
-  b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail.slice(0, mid + 1), o.tailPaint, { seg: 5, caps: 'none' }));
-  b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail.slice(mid), o.tail2Paint, { seg: 5 }));
+  // The two halves share one cross-section at the bend. In a tight
+  // curl even a slight difference in their tangents used to open a gap.
+  const tailBands: Paint = (a, i) => {
+    const dye = i < mid ? o.tailPaint : o.tail2Paint;
+    return typeof dye === 'string' ? dye : dye(a, i < mid ? i : i - mid);
+  };
+  b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail, tailBands, { span: [0, mid], seg: 5, bends: 2, caps: 'none' }));
+  b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail, tailBands, { span: [mid, o.tail.length - 1], seg: 5, bends: 2, caps: 'end' }));
   pawLeg(b, 'front', { x: e - 0.17 * L, y: H * 0.72, k: H * 0.47, z: W * 0.66, top: D * 0.36, wide: W * 0.44, arm: o.leg * 1.2, bone: o.leg, paw: o.paw, up: o.main, low: o.pawColor ?? o.main, mark: o.arm, toes: o.pawColor ?? o.main, toe: 1.37 });
   pawLeg(b, 'hind', { x: a + 0.2 * L, y: hr * 0.72, k: H * 0.27, z: W * 0.66, top: D * 0.44, wide: W * 0.46, arm: o.leg * 1.2, bone: o.leg * 0.84, paw: o.paw * 0.95, up: o.main, low: o.pawColor ?? o.main, mark: o.thigh, toes: o.pawColor ?? o.main, toe: 1.37 });
   b.muzzle = [hx + (0.28 + 0.22 * (o.nose ?? 1)) * S, hy - 0.24 * S];

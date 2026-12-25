@@ -8,6 +8,7 @@ import { soilY } from '../src/render/view-relief.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { Effects } from '../src/render/view-effects.ts';
+import { bendPortrait } from '../src/render/animals-skin.ts';
 import { Footing } from '../src/render/animals-contact.ts';
 import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { DOE, Shape, partGeometry } from '../src/render/animals-rig.ts';
@@ -601,6 +602,103 @@ test('a horse parts its lips to call and never gapes like a lion', () => {
   const lion = rigOf('lion', true, false); let open = 0;
   for (let i = 0; i < 40; i++) { const c = cue('roar', { t: i / 3 }); settle(lion, c); open = Math.max(open, -animate(lion, c).rz[lion.jaw]); }
   assert.ok(open > 0.8);
+});
+
+test('curled sleepers bring the muzzle and tail around the same flank without propping up the chest', () => {
+  for (const species of ['tiger', 'snow_leopard', 'red_fox', 'gray_wolf', 'red_panda'] as const) {
+    for (const male of [false, true]) for (const seed of [.22, .78]) {
+      const r = rigOf(species, male, false), style = (r.plan.sleep.indexOf('curl') + .5) / r.plan.sleep.length;
+      const c = cue('sleep', {seed, style, male}), side = seed < .5 ? -1 : 1, length = r.spec.len;
+      settle(r, c);
+      for (const t of [0, 2, 4, 6]) {
+        c.t = t;
+        const {m} = animate(r, c), h = 12 * r.head, at = r.parts[r.head].at;
+        const nose = side * (m[h+11] + m[h+8]*(r.muzzle[0] - at[0]) + m[h+9]*(r.muzzle[1] - at[1]));
+        assert.ok(nose > .09*length && nose < .34*length, species + ' muzzle outside the chest and close to a paw');
+        const paw = r.legs.find(l => l.front && l.side === side)!;
+        const leg = 12 * paw.lower;
+        const z = side * (m[leg+11] + m[leg+8]*(paw.sole[0] - paw.knee[0]) + m[leg+9]*(paw.sole[1] - paw.knee[1]));
+        assert.ok(Math.abs(nose - z) < .083 * length, species + ' folded paw under the muzzle');
+        const tip = 12 * r.tail[1];
+        assert.ok(side * m[tip+11] > r.halfW, species + ' tail outside the flank');
+        assert.ok(lowest(r, /tail/) < .04 * length, species + ' tail in contact with the bed');
+        assert.ok(lowest(r, /torso/) < .05 * length, species + ' chest near ground');
+      }
+    }
+  }
+});
+
+test('the shoulders, tail and haunches stay on the skin through a curl and the return to standing', () => {
+  for (const species of ['tiger', 'gray_wolf'] as const) {
+    const r = rigOf(species, false, false), root = new THREE.Vector3(...r.parts[0].at);
+    // Mark the attachment points on the torso, then transform those points
+    // exactly as the skin shader does and compare them with the rigid joints.
+    const parts = [r.neck[0], r.tail[0], ...r.legs.map(l => l.upper)];
+    const pins = new THREE.BufferGeometry().setFromPoints(parts.map(i => new THREE.Vector3(...r.parts[i].at).sub(root)));
+    pins.setAttribute('normal', pins.attributes.position.clone());
+    for (const seed of [.15, .85]) {
+      const c = cue('idle', {seed, style: (r.plan.sleep.indexOf('curl') + .5)/r.plan.sleep.length, male: false});
+      settle(r, c);
+      c.dt = 1/20;
+      for (let f = 0; f < 150; f++) {
+        c.act = f < 76 ? 'sleep' : 'idle';
+        c.t += c.dt;
+        settle(r, c);
+        const j = animate(r, c), m = j.m, skin = pins.clone();
+        bendPortrait(skin, j, r.bindings![0]);
+        if (f === 75) assert.ok(Math.abs(j.spine) > .45, species + ' back stays straight');
+        if (f === 149) assert.ok(Math.abs(j.spine) < .001, species + ' back stays curled');
+        for (const [k, i] of parts.entries()) {
+          const v = new THREE.Vector3().fromBufferAttribute(skin.attributes.position, k);
+          for (const row of [0, 4, 8]) {
+            const at = m[row] * v.x + m[row+1] * v.y + m[row+2] * v.z + m[row+3];
+            assert.ok(Math.abs(at - m[i*12+row+3]) < 1e-5, species + ' ' + r.parts[i].name + ' lifted off the torso');
+          }
+        }
+      }
+    }
+  }
+});
+
+test('both halves of a cat tail share their bend when standing, walking or curled', () => {
+  const v = new THREE.Vector3();
+  for (const species of ['tiger', 'lion', 'jaguar', 'snow_leopard', 'cheetah'] as const) {
+    const r = rigOf(species, false, false);
+    const [a, b] = r.tail;
+    const points = (part: number, geometry: THREE.BufferGeometry) => {
+      const p = geometry.attributes.position, map = new Map<string, number>();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        map.set(v.toArray().map((x, k) => Math.round((x + r.parts[part].at[k])*1e5)).join(), i);
+      }
+      return map;
+    };
+    for (const rough of [false, true]) {
+      const mesh = (p: number) => rough ? r.geo[p].userData.rough() as THREE.BufferGeometry : r.geo[p];
+      const left = points(a, mesh(a)), right = points(b, mesh(b));
+      const shared = Array.from(left.keys()).filter(k => right.has(k));
+      assert.ok(shared.length >= 5, species + ' open tail cross section');
+      if (rough) continue;
+      for (const act of ['idle', 'walk', 'sleep'] as const) for (const seed of [.15, .85]) {
+        const c = cue(act, {seed, style: (r.plan.sleep.indexOf('curl') + .5)/r.plan.sleep.length, male: false, mv: act === 'walk' ? 1 : 0});
+        settle(r, c);
+        const j = animate(r, c), m = j.m;
+        const posed = (part: number, keys: Map<string, number>) => {
+          const skin = r.geo[part].clone();
+          bendPortrait(skin, j, r.bindings![part]);
+          return shared.flatMap(k => {
+            v.fromBufferAttribute(skin.attributes.position, keys.get(k)!);
+            return [0, 4, 8].map(row => {
+              const o = part * 12 + row;
+              return m[o]*v.x + m[o+1]*v.y + m[o+2]*v.z + m[o+3];
+            });
+          });
+        };
+        const base = posed(a, left), tip = posed(b, right);
+        assert.ok(base.every((n, i) => Math.abs(n-tip[i]) < 1e-5), species + ' tail seam during ' + act);
+      }
+    }
+  }
 });
 
 test('a curled sleeper faces the lens after turning to lie down or extending a nap', () => {
