@@ -320,7 +320,7 @@ try {
   check(names.every(Boolean), 'A key on the desk has no name');
   const shortcuts = names.flatMap(n => { const m = n.match(/\(((?:Ctrl |Shift )?[A-Z0-9/?])\)$/); return m ? [[m[1], n]] : []; }), claimed = new Map();
   for (const [key, name] of shortcuts) { const has = claimed.get(key); check(!has || has === name, key + ' stands for ' + has + ' and for ' + name); claimed.set(key, name); }
-  await page.evaluate(() => { const ask = matchMedia.bind(window); window.matchMedia = q => (q.includes('coarse') ? { matches: false } : ask(q)); });   // the keys are for those who have a keyboard
+  await page.evaluate(() => { const ask = matchMedia.bind(window); window.askAgain = () => { window.matchMedia = ask; }; window.matchMedia = q => (q.includes('coarse') ? { matches: false } : ask(q)); });   // the keys are for those who have a keyboard
   await page.keyboard.press('?');
   const help = await page.locator('.keys').innerText();
   for (const word of ['Copy part of the zoo', 'Move part of the zoo', 'Colors and paint', 'Change the light', 'Redo', 'Flip a blueprint']) check(help.includes(word), 'The help does not mention: ' + word);
@@ -349,7 +349,7 @@ try {
 
   // Under a finger: keys as wide as a thumb, ground to build on, and the way out of a sheet in view.
   const thumbs = (selector, what, label) => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(e => e.offsetWidth && (e.getBoundingClientRect().width < 39.5 || e.getBoundingClientRect().height < 39.5)).map(e => e.getAttribute('aria-label') || e.textContent), selector).then(l => check(!l.length, label + ' ' + what + ' too small to touch: ' + l));
-  check(await page.evaluate(() => { delete window.matchMedia; return matchMedia('(pointer: coarse)').matches; }), 'This browser does not take itself for a touch screen');
+  check(await page.evaluate(() => { window.askAgain(); return matchMedia('(pointer: coarse)').matches; }), 'This browser does not take itself for a touch screen');
   for (const [width,height,large] of [[430,932],[390,844],[360,740],[320,568],[844,390],[740,360],[667,375],[568,320],[390,844,true],[320,568,true]]) {
     const label = width + 'x' + height + (large ? '-large' : '') + ' touch';
     await page.evaluate(large => document.documentElement.classList.toggle('mm-large', !!large), large);
@@ -360,6 +360,8 @@ try {
     await page.locator('.toolcard').getByRole('button', {name: /Curve/}).evaluate(el => el.click());
     const ground = await page.evaluate(() => { const bar = document.querySelector('.bar').getBoundingClientRect(); return document.querySelector('.toolcard').getBoundingClientRect().top - (bar.top < innerHeight / 3 ? bar.bottom : 0); });
     check(ground >= 110, label + ' leaves ' + Math.round(ground) + ' pixels of the zoo beside a curved path');
+    const words = await page.evaluate(() => [...document.querySelectorAll('.toolcard .seg button')].filter(b => b.offsetWidth && b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
+    check(!words.length, label + ' cuts the words of the path tool: ' + words);
     await capture('touch-curve-' + label);
     await empty();
     await page.keyboard.press('Shift+C');

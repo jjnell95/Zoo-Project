@@ -902,6 +902,9 @@ kbd { padding: 0 .375rem .125rem; border-radius: .375rem; border: 1.5px solid va
   .tc-opts .seg button { padding-inline: .25rem; }
 }
 
+/* Large letters on the smallest phone: the six borders stand three and three. */
+@container mm (max-width: 19rem) { .tc-opts .path-edge { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); } .mm .toolcard .tc { padding-block: .25rem; row-gap: .25rem; } .mm .toolcard .tc-opts { gap: .25rem; } .mm .toolcard .tc-pic { width: 2.25rem; height: 2.25rem; } }
+
 /* fingers want bigger targets */
 @media (pointer: coarse) {
   .mm :is(.btn, .seg button, .chip-f, .row, .tick, .menu-i, .over, .res-list .ref, .kids .ref) { min-height: 2.5rem; }

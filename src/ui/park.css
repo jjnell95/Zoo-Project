@@ -537,6 +537,7 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,8.9vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
   .wild-bottom { padding:.29rem; }
 }
+@container mm (max-width: 19rem) { .wild-title > .ic { display:none; } }
 /* Upright there is height to spare: two rows of five, so that every key is as wide as a thumb. The postcard takes the room of two. */
 @container mm (orientation: portrait) and (max-width: 34rem) {
   .wild-bottom { width:min(96%,24rem); }

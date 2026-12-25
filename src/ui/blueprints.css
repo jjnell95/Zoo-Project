@@ -30,6 +30,7 @@
 @container mm (max-width: 30rem) { .print-card { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .625rem; } }
 /* On a low screen a smaller picture leaves the name, the code and the keys under them in view. */
 @container mm (max-height: 40rem) { .print-card { grid-template-columns: 6.5rem minmax(0, 1fr); gap: .625rem; margin-bottom: .375rem; } .print-card dl { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .25rem .5rem; } .print-sheet .form-note:empty { min-height: 0; margin: 0; } }
+@container mm (max-height: 24rem) { .print-card { grid-template-columns: 5rem minmax(0, 1fr); margin-bottom: .25rem; } .print-card dl { gap: 0 .5rem; } .print-card dd { line-height: 1.15; } .print-sheet .modal-body { padding-block: .5rem; } .mm .print-name { display: flex; flex-direction: row; align-items: center; gap: .5rem; } .print-sheet .btns { margin-top: .375rem; } }
 /* The desk: undo, redo, copy and clear in one row, and the last two keys share theirs. */
 @container mm (min-width: 45rem) and (min-height: 30rem) {
   .playing:not(.dock-open) .smalls .sm:nth-last-child(-n+2):not(.phone-only, .map-only) { grid-column: span 2; }
@@ -44,6 +45,7 @@
   /* One of your own has a fifth key, to delete it: words before pictures. */
   .mm .tc-opts :is(.print-turn:has(+ .print-keep .ib), .print-keep:has(.ib)) { flex: 1 1 auto; min-width: max-content; } .mm .tc-opts .print-keep:has(.ib) .btn { padding-inline: .3rem; } .mm .tc-opts .print-keep:has(.ib) .btn .ic { display: none; }
 }
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) { .mm .tc-opts :is(.print-turn:has(+ .print-keep .ib), .print-keep:has(.ib)) { flex: 0 0 auto; } }
 /* A line between the player's own designs and the examples. */
 .shelf-name { grid-column: 1 / -1; margin: .25rem .125rem -.0625rem; padding-top: .3rem; border-top: 1px solid var(--dash); font: 650 .9rem/1.2 var(--text); color: var(--soft); }
 .grid > .it + .shelf-name { margin-top: .4rem; }
