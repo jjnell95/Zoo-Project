@@ -57,8 +57,8 @@ export const buzzOf = (s: GameState): number => Math.min(LOUDEST, (s.post?.buzz 
 export const cents = (v: number) => Math.round(v * 100) / 100;
 import { cash as dollars } from '../core/money.ts';
 export { dollars };
-/** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter. */
-export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+/** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter, and nor is the half of a picture that no longer fits. */
+export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '').trim();
 export const cleanName = (v: unknown): string => cleanText(v, 40);
 export const MESSAGE_CAP = 160;
 export const UNDO_CAP = 60;
@@ -77,9 +77,10 @@ export interface Edit {
   charged: [number, number][];                     // what went on the books of which exhibits
   touched: Touched;
   cmd?: Command; made?: number[];                  // what was ordered and the ids it handed out, for doing it again later on
+  spot?: number;                                   // a tile of the building or exhibit the order names, which may have another number by then
 }
-/** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. `homes` is a tile of every exhibit there was. */
-export interface Undone { ed: Edit; rev: number; photo: () => void; homes: [id: number, tile: number][] }
+/** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
+export interface Undone { ed: Edit; rev: number; photo: () => void }
 /** What needs refreshing after a change. */
 export interface Touched { ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
 export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Set(), edges: new Set(), tiles: new Set(), gates: new Set(), propsIn: [], propsOut: [], buildingsIn: [], buildingsOut: [] });

@@ -55,8 +55,8 @@ export function mount(s: Sim, a: Animal, sp: SpeciesDef, peers: readonly Animal[
   a.plan = null; a.act = 'climb'; a.actUntil = s.state.tick + 9999; a.tx = a.x; a.ty = a.y;
   return true;
 }
-/** Let go of everything. Height is lost a little at a time by behave(). */
-export function letGo(s: Sim, a: Animal): void { delete a.aloft; a.plan = null; a.tz = 0; settle(s, a, 'idle', 6, 16); }
+/** Let go of everything. Height is lost a little at a time by behave(), and it does nothing else until it is down. */
+export function letGo(s: Sim, a: Animal): void { delete a.aloft; a.plan = null; a.tz = 0; settle(s, a, 'idle', 13, 20); }
 
 /* ------------------------------------------------------------------ carried */
 const CARRIED = 0.42;                   // share of the way to being grown for which a baby rides
@@ -69,7 +69,7 @@ export function ride(s: Sim, a: Animal, sp: SpeciesDef, all: readonly Animal[]):
   const who = sp.id === 'golden_lion_tamarin' ? [a.sire, a.dam] : [a.dam];
   const b = on ? all.find(q => q.id === on) : who.map(id => all.find(q => q.id === id)).find(q => fit(q) && near(q!));
   if (!b || !fit(b) || (on && (age >= sp.maturity * CARRIED || a.sick) && b.aloft?.way !== 'rope')) {
-    if (on) { if (b?.aloft && b.aloft.way === 'deck' && fit(b)) { a.aloft = { ...b.aloft, to: 0, goal: 0, halt: 0, turn: angDiff(0, b.aloft.turn + 1.2) }; settle(s, a, 'idle', 8, 20); a.plan = null; } else letGo(s, a); return !!a.aloft; }
+    if (on) { if (b?.aloft && b.aloft.way === 'deck' && fit(b)) { a.aloft = { ...b.aloft, to: 0, goal: 0, halt: 0 }; settle(s, a, 'idle', 8, 20); a.plan = null; } else letGo(s, a); return !!a.aloft; }
     return false;
   }
   if (!on) { a.aloft = { way: 'ride', at: b.id, to: 0, d: 0, turn: 0, goal: 0, halt: 0 }; a.plan = null; settle(s, a, 'sit', 40, 120); }
@@ -138,6 +138,8 @@ function descend(s: Sim, a: Animal, sp: SpeciesDef, r: Region, at: Stop): boolea
 export function treetop(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readonly Animal[]): void {
   const k = knack(sp), p = a.aloft!, tick = s.state.tick, net = treetops(s), at = net.stops.get(p.at), to = p.to ? net.stops.get(p.to) : undefined;
   if (!k || !at || at.exhibit !== a.exhibit || (p.to && (!to || !at.to.includes(to)))) { letGo(s, a); return; }
+  // Somebody put a fence between the post and the place on the ground it climbs from or to.
+  if ((p.way === 'up' || p.way === 'down' || a.act === 'climb') && (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit || !straight(s, at.x, at.y, a.tx, a.ty, 0, 0))) { letGo(s, a); return; }
   const on = others(all, a), pace = (a.sick ? 0.7 : 1) * (yearsOld(s, a) > sp.lifespan * 0.85 ? 0.75 : 1) * (0.94 + 0.12 * ((a.id * 0.618) % 1));
   if (p.way === 'up' || p.way === 'down') {
     const step = pace / wayUp(s, a, k, at).ticks;

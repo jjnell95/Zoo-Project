@@ -40,12 +40,18 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
   };
 }
 
-/** Orders that name a building or an exhibit by its number follow it to the new one. */
-function renumber(cmd: Command, ids: Map<number, number>, rooms: Map<number, number>): Command {
-  if (cmd.type === 'removeBuilding') return ids.has(cmd.id) ? { ...cmd, id: ids.get(cmd.id)! } : cmd;
-  if (cmd.type === 'paint' || cmd.type === 'signWords') return ids.has(cmd.building) ? { ...cmd, building: ids.get(cmd.building)! } : cmd;
-  if (cmd.type === 'stain' || cmd.type === 'moveGate') return rooms.has(cmd.exhibit) ? { ...cmd, exhibit: rooms.get(cmd.exhibit)! } : cmd;
-  return cmd;
+/** Where the building or exhibit stands that an order names by its number, if it names one. */
+export function spotOf(c: SimCore, cmd: Command): number | undefined {
+  if (cmd.type === 'removeBuilding' || cmd.type === 'paint' || cmd.type === 'signWords') { const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building); return b && b.y * c.state.world.w + b.x; }
+  return c.d.byId.exhibit(cmd.type === 'stain' || cmd.type === 'moveGate' ? cmd.exhibit : cmd.type === 'shift' ? cmd.from.exhibit ?? 0 : 0)?.tiles[0];
+}
+/** The same order for whatever stands there now. What was undone and built again has a new number, and its old one may be somebody else's. */
+function readdress(c: SimCore, { cmd, spot }: Edit): Command {
+  const o = cmd!; if (spot === undefined) return o; const building = c.d.buildingAt[spot], exhibit = c.d.exhibitAt[spot];
+  if (o.type === 'removeBuilding') return { ...o, id: building };
+  if (o.type === 'paint' || o.type === 'signWords') return { ...o, building };
+  if (o.type === 'stain' || o.type === 'moveGate') return { ...o, exhibit };
+  return o.type === 'shift' ? { ...o, from: { ...o.from, exhibit } } : o;
 }
 
 export function redo(c: SimCore): Outcome {
@@ -59,10 +65,8 @@ export function redo(c: SimCore): Outcome {
     react(c, before, null);
     return { ok: true, cost: -ed.booked || 0, ...(ed.made ? { created: ed.made } : {}) };
   }
-  const rest = c.redos.slice(0, -1), o = apply(c, ed.cmd!);
+  const rest = c.redos.slice(0, -1), o = apply(c, readdress(c, ed));
   if (!o.ok) return o;
-  const ids = new Map((ed.made ?? []).map((id, i) => [id, o.created?.[i] ?? id]));
-  const rooms = new Map(top.homes.flatMap(([id, t]) => (!c.d.byId.exhibit(id) && c.d.exhibitAt[t] ? [[id, c.d.exhibitAt[t]] as const] : [])));
-  c.redos = rest.map(r => ({ ...r, rev: -1, ed: { ...r.ed, cmd: renumber(r.ed.cmd!, ids, rooms) } }));       // their moments went with this one
+  c.redos = rest.map(r => ({ ...r, rev: -1 }));       // their moments went with this one
   return o;
 }

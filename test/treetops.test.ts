@@ -134,3 +134,26 @@ test('an animal indoors is still drawn small enough for the room', () => {
   const s = pen(), scale = (x: number, y: number) => { s.state.animals.length = 0; const a = spawnAnimal(s, 'diplodocus', 'm', x, y); a.born = -1e7; a.id = 7; Object.assign(a, { x, y, px: x, py: y }); const R = new AnimalRenderer(new THREE.Scene()); R.age = () => 99; for (let i = 0; i < 5; i++) { s.state.tick++; R.sync(s, 1, i / 10, 0.1, 200); } return (R as unknown as { actors: Map<number, { scale: number }> }).actors.get(a.id)!.scale; };
   ok(s, { type: 'building', def: 'heated_house', x: 12, y: 13, rot: 0 }); const d = BUILDINGS.heated_house; const inside = scale(12 + d.w / 2, 13 + d.d / 2), out = scale(20.5, 17.5); assert.ok(inside < out * 0.7, `${inside} and ${out}`);
 });
+
+test('the fence goes while they are up there: down they come softly, and off they walk, also from the middle of a climb', { timeout: 60000 }, () => {
+  for (const id of TREETOP_IDS) for (const way of ['up', 'down', 'deck', 'rope'] as const) {
+    const s = pen(); pole(s, 12, 14); pole(s, 16, 14); const [A, B] = [...treetops(s).stops.values()], a = spawnAnimal(s, id, 'm', 14.5, 17.5); a.born = -1e7; a.hunger = a.energy = 100;
+    a.aloft = { way, at: A.id, to: way === 'rope' ? B.id : 0, d: way === 'rope' ? 1.5 : 0.7, turn: 0, goal: 0, halt: 0 }; a.act = way === 'rope' ? 'swing' : way === 'deck' ? 'sit' : 'climb'; a.actUntil = s.state.tick + 9999; a.tx = A.x; a.ty = A.y + 0.72; for (let i = 0; i < 3; i++) s.step(); assert.ok(a.aloft && a.z > 0.3, `${id} ${way} ${a.z}`);
+    const w = s.state.world; ok(s, { type: 'barrier', edges: [...w.barrier.keys()].filter(e => w.barrier[e]), barrier: null }); assert.ok(a.escaped); const from = { x: a.x, y: a.y }; let fall = 0, went = 0;
+    for (let i = 0; i < 700; i++) { s.step(); fall = Math.max(fall, a.pz - a.z); went = Math.max(went, Math.hypot(a.x - from.x, a.y - from.y)); } assert.ok(fall < 0.1, `${id} ${way} drops ${fall}`); assert.ok(went > 1, `${id} ${way} stands there as if nailed down`);
+  }
+});
+
+test('a fence built between a pole and the spot below it: nobody climbs down on the wrong side', () => {
+  for (const way of ['up', 'down'] as const) for (const d of [0.9, 0.5, 0.05]) {
+    const s = pen(); pole(s, 16, 14); const A = [...treetops(s).stops.values()][0], a = spawnAnimal(s, 'siamang', 'm', 16.5, 16.5), at = () => s.d.exhibitAt[Math.floor(a.y) * s.state.world.w + Math.floor(a.x)]; a.born = -1e7; a.hunger = a.energy = 100;
+    Object.assign(a, { aloft: { way, at: A.id, to: 0, d, turn: Math.PI / 2, goal: 0, halt: 0 }, act: 'climb', actUntil: 1e9, tx: A.x, ty: A.y + 0.72 }); s.step(); const w = s.state.world; ok(s, { type: 'barrier', edges: Array.from({ length: 14 }, (_, i) => 15 * w.w + 10 + i), barrier: 'glass_wall' }); assert.equal(s.state.exhibits.length, 2);
+    for (let i = 0; i < 200; i++) { s.step(); assert.equal(at(), a.exhibit, `${way} ${d}, tick ${i}`); assert.ok(Math.hypot(a.x - a.px, a.y - a.py) < 0.4); }
+  }
+});
+
+test('a baby that is off sick, or has grown, sits down beside its parent without a jump', () => {
+  const s = pen(); ok(s, { type: 'building', def: 'treetop_tower', x: 14, y: 13, rot: 0 }); const A = [...treetops(s).stops.values()][0], ma = spawnAnimal(s, 'spider_monkey', 'f', 13.5, 17.5), kid = spawnAnimal(s, 'spider_monkey', 'f', 13.5, 17.5); ma.born = -SPECIES.spider_monkey.maturity * 1.5 * 12 * 720; ma.hunger = ma.energy = 100;
+  Object.assign(kid, { dam: ma.id, born: s.state.tick, aloft: { way: 'ride', at: ma.id, to: 0, d: 0, turn: 0, goal: 0, halt: 0 } }); Object.assign(ma, { aloft: { way: 'deck', at: A.id, to: 0, d: 0, turn: 0.4, goal: 0, halt: 0 }, act: 'sit', actUntil: 1e9 });
+  for (let i = 0; i < 30; i++) s.step(); assert.equal(kid.aloft?.way, 'ride'); kid.sick = 'a cold'; let far = 0; for (let i = 0; i < 6; i++) { s.step(); far = Math.max(far, Math.hypot(kid.x - kid.px, kid.y - kid.py)); } assert.notEqual(kid.aloft?.way, 'ride'); assert.ok(far < 0.25, `${far}`);
+});
