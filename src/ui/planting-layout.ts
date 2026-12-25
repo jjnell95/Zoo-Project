@@ -82,6 +82,8 @@ interface Lie { near: number; wet: boolean; shore: number; rim: boolean; v: numb
 interface Bed { rank: number; want: number; from: PropDef[]; share: Share; leaf: number; tree: number }
 /** A bed is weighed against everything this many tiles round it. */
 const ROUND = 4;
+/** Where the trees alone are as much as the habitat wants, this share of it is planted low all the same. A grove needs its beds. */
+const LEAST = 0.4;
 class Page {
   private seed: number; private w: Sim['state']['world'];
   private sites = new Map<number, number>(); private trees = new Map<number, Trunk | null>(); private pools = new Map<string, PropDef[]>(); private lies = new Map<number, Lie>(); private wooded: boolean;
@@ -196,7 +198,7 @@ class Page {
     const { want, from, share } = this.bed(t);
     const h = hash2(x, y, this.seed + 541), planted = want && full >= this.due(t);
     // Beds spread first. Only then do they grow thicker.
-    let n = planted ? Math.min(4, Math.floor(want * (1 + 0.1 * pass) + h * 1.7 - 0.4)) : h < 0.03 * full ? 1 : 0;
+    let n = Math.max(h < 0.03 * full ? 1 : 0, planted ? Math.min(4, Math.floor(want * (1 + 0.1 * pass) + h * 1.7 - 0.4)) : 0);
     if (trunk || out.length) n = Math.min(3, n);
     for (let i = here.filter(q => !/tree|rock/.test(PROPS[q.def].kind)).length; i < n && from.length; i++) { const def = this.bedding(from, share, x, y, i); if (def) put(def); }
     return out;
@@ -221,7 +223,7 @@ class Page {
       // Beds are thick in the middle and end at a clear edge. Between them the ground stays open, but for a stray.
       let cover = p.beds[zone] * (dry.length ? 1 : 0.4) * (this.wooded ? 1 : 1.25);   // a meadow has the ground to itself
       if (this.banks) cover *= shore === 2 ? 1.6 : shore === 3 ? 1.1 : 0.8;
-      if (shore === 1 && wetter.length) { out.from = wetter; cover = this.banks ? 0.7 : 0.6; }
+      if (shore === 1 && wetter.length) { out.from = wetter; cover = this.banks ? 0.8 : 0.6; }
       if (rim) cover *= 0.45;
       out.rank = bed - 1 + cover; out.want = p.thick * (0.55 + 0.6 * clamp(out.rank / 0.25, 0, 1));
     }
@@ -234,12 +236,12 @@ class Page {
    *  Garden flowers outside an exhibit are for the guests, who like twice as many. */
   private due(t: number): number {
     const known = this.dues.get(t); if (known !== undefined) return known;
-    const x = t % this.w.w, y = Math.floor(t / this.w.w), home = this.sim.d.exhibitAt[t], { rank } = this.bed(t); let n = 0, sum = 0;
+    const x = t % this.w.w, y = Math.floor(t / this.w.w), home = this.sim.d.exhibitAt[t], { rank } = this.bed(t); let n = 0, trees = 0, beds = 0;
     for (let j = -ROUND; j <= ROUND; j++) for (let i = -ROUND; i <= ROUND; i++) {
       const q = this.tile(x + i, y + j); if (q < 0 || this.w.path[q] || this.sim.d.buildingAt[q] || this.sim.d.exhibitAt[q] !== home) continue;
-      const b = this.bed(q); n++; sum += b.tree + (b.rank > rank ? b.leaf : 0);
+      const b = this.bed(q); n++; trees += b.tree; if (b.rank > rank) beds += b.leaf;
     }
-    const v = sum / (this.green * n * (this.flowers && !home ? 2 : 1)); this.dues.set(t, v); return v;
+    const v = Math.min(trees + beds, beds / LEAST) / (this.green * n * (this.flowers && !home ? 2 : 1)); this.dues.set(t, v); return v;
   }
   /** A tree already stands too close, whoever planted it. */
   private crowded(x: number, y: number) {
