@@ -16,7 +16,7 @@ export const HARD = 1, WATER = 2, ROCK = 4, DEN = 8;
 const WET = TERRAIN_IDS.map(t => !!TERRAIN[t].water);
 const GRASS = TERRAIN_IDS.map(soilType).map(t => t === 'lawn' || t === 'savanna' || t === 'prairie' || t === 'woodland' || t === 'taiga' || t === 'jungle' || t === 'mud');
 /** Buildings an animal can go into. Everything else it walks round. */
-const enterable = (b: Building) => !!BUILDINGS[b.def].shelter || b.def === 'hide_box' || b.def === 'climbing_frame';
+const enterable = (b: Building) => !!BUILDINGS[b.def].shelter || b.def === 'hide_box' || b.def === 'climbing_frame' || b.def === 'hot_spring';
 const flatOnGround = (b: Building) => b.def === 'mud_wallow' || BUILDINGS[b.def].onPath;
 
 interface Land {

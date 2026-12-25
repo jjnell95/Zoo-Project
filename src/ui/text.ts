@@ -107,6 +107,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'blue_tongue') return 'Flashing its tongue';
     if (species === 'skunk') return 'Stamping its front feet';
     if (species === 'dhole') return 'Whistling';
+    if (species === 'crested_porcupine') return 'Rattling its quills';
   }
   return ACT[a];
 }

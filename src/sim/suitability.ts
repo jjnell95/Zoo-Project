@@ -74,6 +74,7 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  gerenuk: 'herd', pallas_cat: 'pair', crested_porcupine: 'family', japanese_macaque: 'troop',
   ceratosaurus: 'group', acrocanthosaurus: 'pair', yutyrannus: 'group', gallimimus: 'flock', citipati: 'flock',
   archelon: 'group', plesiosaurus: 'group', tylosaurus: 'pair', shonisaurus: 'group',
   basilosaurus: 'pair', livyatan: 'pair', helicoprion: 'group', xiphactinus: 'school',

@@ -31,6 +31,7 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
+  gerenuk: [1.26, 0.65, 0.73, 0.55, 0.22],
   giraffe: [2, 1.27, 1.4, 1.26, 0.6], elephant: [1.18, 1.19, 1.35, 1.32, 1.05], okapi: [1.03, 0.85, 0.91, 0.82, 0.6], camel: [1.01, 1.03, 1.07, 1, 0.81], moose: [0.79, 0.58, 0.74, 0.79, 0.79], pronghorn: [0.7, 0.63, 0.67, 0.61, 0.46],
   triceratops: [0.53, 1.07, 1.17, 1.21, 1.21], stegosaurus: [0.5, 0.85, 0.9, 0.91, 0.89], diplodocus: [1, 1.44, 1.49, 1.49, 1.41], ankylosaurus: [0.42, 0.83, 0.88, 0.9, 0.89], parasaurolophus: [0.82, 1.11, 1.16, 1.13, 1.05],
   brachiosaurus: [2.74, 2.32, 2.32, 2.02, 0.89], megatherium: [1.14, 0.97, 0.98, 0.88, 0.67], tapir: [0.48, 0.68, 0.74, 0.8, 0.77], styracosaurus: [0.43, 0.87, 0.95, 0.98, 0.98], pachycephalosaurus: [0.88, 0.67, 0.79, 0.77, 0.58],
@@ -45,7 +46,9 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   gorilla: [0.9, 0.35, 0.35, 0.35, 0.35], red_panda: [0.46, 0.25, 0.25, 0.25, 0.25], giant_panda: [0.8, 0.45, 0.45, 0.45, 0.45], beaver: [0.65, 0.33, 0.33, 0.33, 0.33],
 };
 /** How large a cow is against a bull, where one can tell. */
-const COWS: Partial<Record<SpeciesId, number>> = { giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
+const COWS: Partial<Record<SpeciesId, number>> = { gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
+/** Does an animal of the share g of a full-grown bull have to stand up on its hind legs for leaves at height y? The sloths and dinosaurs that rear lean on their tails and keep their length. A gerenuk stands straight up and takes a third of the room. */
+export const upright = (id: SpeciesId, y: number, g: number): boolean => id === 'gerenuk' && y > 0.94 * g;
 export const cowOf = (id: SpeciesId): number => COWS[id] ?? 1;
 export const eatsLeaves = (id: SpeciesId): boolean => !!MOUTHS[id];
 export const topOf = (id: SpeciesId): number => MOUTHS[id]?.[0] ?? 0;
@@ -55,8 +58,10 @@ export function aheadAt(id: SpeciesId, y: number, g: number): number {
 }
 // Nearly as high as it could: nobody eats at full stretch all day. The tall ones do not stoop for a bush either. The lowest sprays hang a little under the rest.
 const COMFORT = 0.96, TALL = 1.3, SPRAY = 0.06;
+/** Share of its reach at which it likes to eat. A gerenuk does stretch: it is how it lives. */
+export const easyAt = (id: SpeciesId): number => (id === 'gerenuk' ? 0.93 : 0.82);
 /** The height at which this animal eats from a plant whose foot is `rise` above the ground it stands on, or 0 when the leaves are out of its reach. */
 export function biteAt(id: SpeciesId, g: number, c: Crown, scale: number, rise = 0): number {
   const m = topOf(id), top = m * g * COMFORT, least = m * g * (m > TALL ? 0.35 : 0.2), in0 = (c.high - c.low) * scale * 0.15, lo = Math.max(least, c.low * scale + in0 + rise), hi = Math.min(top, c.high * scale - in0 + rise);
-  return lo <= hi ? Math.min(hi, Math.max(lo, m * g * 0.82)) : hi >= least && hi === top && hi > c.low * scale + rise - SPRAY ? hi : 0;
+  return lo <= hi ? Math.min(hi, Math.max(lo, m * g * easyAt(id))) : hi >= least && hi === top && hi > c.low * scale + rise - SPRAY ? hi : 0;
 }

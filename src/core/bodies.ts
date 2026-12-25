@@ -7,6 +7,7 @@ export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
 
 /** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
 const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  gerenuk: [0.53, 0.35, 0.09], pallas_cat: [0.58, 0.83, 0.2], crested_porcupine: [0.55, 0.62, 0.17], japanese_macaque: [0.62, 0.42, 0.22],
   zebra: [0.57, 0.39, 0.14], giraffe: [0.55, 0.3, 0.1], lion: [0.56, 0.58, 0.12], elephant: [0.49, 0.35, 0.17], white_rhino: [0.61, 0.44, 0.16],
   hippo: [0.62, 0.45, 0.2], cheetah: [0.51, 0.71, 0.09], ostrich: [0.45, 0.47, 0.18], warthog: [0.65, 0.46, 0.13], gorilla: [0.45, 0.37, 0.25],
   lemur: [0.32, 0.39, 0.08], okapi: [0.61, 0.4, 0.13], orangutan: [0.41, 0.35, 0.22], tiger: [0.55, 0.6, 0.11], red_panda: [0.38, 0.62, 0.1],

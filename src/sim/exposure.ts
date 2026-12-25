@@ -74,7 +74,7 @@ const tileOf = (s: Sim, x: number, y: number) => {
   return clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1);
 };
 /** The few that need a private corner. Everybody else takes a crowd for granted. Kept as words, so a species can be listed before it is in the catalog. */
-const SHY = new Set<string>(['okapi', 'snow_leopard', 'red_panda', 'giant_anteater', 'gorilla', 'giant_panda', 'leopard', 'clouded_leopard', 'thylacine']);
+const SHY = new Set<string>(['okapi', 'snow_leopard', 'red_panda', 'giant_anteater', 'gorilla', 'giant_panda', 'leopard', 'clouded_leopard', 'thylacine', 'pallas_cat']);
 export const isShy = (id: SpeciesId): boolean => SHY.has(id);
 const USED_TO_US = 0.33;                // share of its flight distance that an ordinary zoo animal still keeps
 /** Flight distance today: the species' own, much less for one that is not shy, less for a bold animal, less for one that has got used to guests. */

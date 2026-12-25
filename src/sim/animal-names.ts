@@ -11,6 +11,7 @@ const HOUSE: Names = {
   f: 'Abby Annie Bella Betty Biscuit Bonnie Callie Candy Cleo Clover Coco Cookie Daisy Dixie Dolly Ellie Emma Fern Flora Gigi Ginger Goldie Gracie Hazel Holly Honey Iris Ivy Josie Kiki Lily Lola Lucy Lulu Maggie Maisie Marigold Millie Mimi Molly Nellie Olive Penny Phoebe Pippa Poppy Rosie Ruby Sadie Sally Sophie Stella Tess Tilly Trixie Willow Winnie Zoe',
 };
 const RANGE: Record<string, Names> = {
+  japan: { m: 'Akio Daichi Haru Hiro Kaito Kenji Ren Riku Shiro Sora Taro Yuki', f: 'Aiko Emi Hana Kiko Mika Mio Momo Nana Sakura Sumi Yuki Yuna' },
   africa: { m: 'Abasi Baraka Chege Dakarai Faraji Jabari Kamau Kito Kwame Mosi Neo Obi Rashidi Sefu Simwa Tendai Themba Zuberi', f: 'Abeni Adia Amara Asha Chausiku Dalila Efua Fatima Habiba Imani Kamaria Lulama Makena Neema Nia Panya Sanaa Subira Thandi Zawadi' },
   madagascar: { m: 'Andry Faly Hery Lova Rado Solo Toky', f: 'Haja Lalao Miora Nirina Soa Vola Zo' },
   asia: { m: 'Anand Arjun Bayu Dorje Hari Kiran Kunal Mohan Pemba Ravi Sanjay Suresh Tenzin Vikram', f: 'Anjali Chandra Dechen Indira Kamala Lhamo Meena Padma Priya Rani Sarita Uma' },
@@ -24,6 +25,7 @@ const RANGE: Record<string, Names> = {
   stone: { m: 'Agate Basalt Cobble Flint Garnet Gneiss Granite Jasper Marl Onyx Schist Slate Tuff', f: 'Beryl Breccia Crystal Dolomite Gemma Ivory Jade Mica Opal Quartzite Sienna Topaz Umber' },
 };
 const PLACE: Partial<Record<SpeciesId, keyof typeof RANGE>> = {
+  gerenuk: 'africa', pallas_cat: 'desert', crested_porcupine: 'africa', japanese_macaque: 'japan',
   red_river_hog: 'africa', dromedary: 'desert', sable_antelope: 'africa', mountain_goat: 'west',
   dhole: 'asia', bat_eared_fox: 'africa', wolverine: 'north', coati: 'south',
   skunk: 'west', armadillo: 'south', pangolin: 'asia', snowshoe_hare: 'west',
@@ -70,6 +72,7 @@ export function nameFor(s: Sim, sp: SpeciesDef, sex: 'm' | 'f'): string {
 }
 
 const YOUNG: Partial<Record<SpeciesId, string>> = {
+  gerenuk: 'fawn', pallas_cat: 'kitten', crested_porcupine: 'porcupette', japanese_macaque: 'infant',
   archelon: 'hatchling', plesiosaurus: 'pup', tylosaurus: 'pup', shonisaurus: 'pup',
   basilosaurus: 'calf', livyatan: 'calf', helicoprion: 'pup', xiphactinus: 'fry',
   leedsichthys: 'fry', asteroceras: 'hatchling', anomalocaris: 'juvenile', eurypterus: 'juvenile',
@@ -113,6 +116,7 @@ const HOOF = ['colic', 'a foot abscess', 'lungworm', 'foot rot'], CAT = ['a head
 const BIRD = ['bumblefoot', 'a crop infection', 'a respiratory infection'], REPTILE = ['mouth rot', 'a chest infection', 'a gut parasite'], WHALE = ['pneumonia', 'a skin infection', 'an eye infection'], FISH = ['white spot', 'fin rot', 'a parasite'], SOFT = ['a skin infection', 'a bitten arm', 'a parasite'], GIANT = ['a bone infection', 'an upset stomach', 'a fever the textbooks do not cover'];
 const SMALL = ['a chest cold', 'mites', 'an upset stomach'];
 const AILMENT: Partial<Record<SpeciesId, string[]>> = {
+  gerenuk: HOOF, pallas_cat: CAT, crested_porcupine: SMALL, japanese_macaque: APE,
   archelon: REPTILE, plesiosaurus: REPTILE, tylosaurus: REPTILE, shonisaurus: REPTILE,
   basilosaurus: WHALE, livyatan: WHALE, helicoprion: FISH, xiphactinus: FISH,
   leedsichthys: FISH, asteroceras: SOFT, anomalocaris: ['a torn flap', 'a parasite'], eurypterus: ['a cracked shell', 'a parasite'],
@@ -145,7 +149,7 @@ const AILMENT: Partial<Record<SpeciesId, string[]>> = {
 export const ailment = (s: Sim, sp: SpeciesDef): string => pick(s.state, AILMENT[sp.id] ?? (sp.group === 'prehistoric' && sp.biome === 'mesozoic' ? GIANT : HOOF));
 
 /** Species names inside a sentence: lower case, but places and genera keep their capitals. The interface uses this too. */
-const PROPER = new Set(['Grevy\'s', 'Przewalski\'s', 'Arctic', 'American', 'North', 'Giganotosaurus', 'Baryonyx', 'Utahraptor', 'Corythosaurus', 'Edmontonia', 'Centrosaurus', 'Plateosaurus', 'Argentinosaurus', 'Liopleurodon', 'Dunkleosteus', 'Asian', 'Eurasian', 'Atlantic', 'Tasmanian', 'Allosaurus', 'Iguanodon', 'Protoceratops', 'Dimetrodon', 'Therizinosaurus', 'Ichthyosaurus', 'Nile', 'Komodo', 'Aldabra', 'African', 'American', 'Indian', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus', 'Spinosaurus', 'Spinosaurs', 'Brachiosaurus', 'Brachiosaurs', "Thomson's", 'Alpine']);
+const PROPER = new Set(['Pallas\'s', 'Japanese', 'Grevy\'s', 'Przewalski\'s', 'Arctic', 'American', 'North', 'Giganotosaurus', 'Baryonyx', 'Utahraptor', 'Corythosaurus', 'Edmontonia', 'Centrosaurus', 'Plateosaurus', 'Argentinosaurus', 'Liopleurodon', 'Dunkleosteus', 'Asian', 'Eurasian', 'Atlantic', 'Tasmanian', 'Allosaurus', 'Iguanodon', 'Protoceratops', 'Dimetrodon', 'Therizinosaurus', 'Ichthyosaurus', 'Nile', 'Komodo', 'Aldabra', 'African', 'American', 'Indian', 'Bactrian', 'Bornean', 'California', 'Pacific', 'Triceratops', 'Tyrannosaurus', 'Stegosaurus', 'Diplodocus', 'Velociraptor', 'Ankylosaurus', 'Parasaurolophus', 'Elasmosaurus', 'Spinosaurus', 'Spinosaurs', 'Brachiosaurus', 'Brachiosaurs', "Thomson's", 'Alpine']);
 export const inline = (t: string) => t.split(' ').map(w => (PROPER.has(w) ? w : w.toLowerCase())).join(' ');
 export const oneOf = (sp: SpeciesDef) => inline(sp.name);
 export const manyOf = (sp: SpeciesDef) => inline(sp.plural);

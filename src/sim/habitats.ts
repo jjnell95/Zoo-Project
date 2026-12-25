@@ -144,8 +144,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, 0.1 + 0.25 * rnd(n + 25), 0.1)) break;
   }
   const toys = likedToys(sp.id).filter(k => s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));
-  const toyRank = (k: BuildingId) => box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
-  toys.sort((a, b) => toyRank(a) - toyRank(b)).slice(0, box ? 1 : 2).forEach((k, i) => place(k, i ? 0.72 : 0.33, i ? 0.25 : 0.73));
+  const toyRank = (k: BuildingId) => k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
+  toys.sort((a, b) => toyRank(a) - toyRank(b)).slice(0, box ? 1 : 2).forEach((k, i) => k === 'hot_spring' ? place(k, 0.5, 0.45) : place(k, i ? 0.72 : 0.33, i ? 0.25 : 0.73));      // a spring goes where everybody can see it
 
   // Leave sightlines open in the middle and plant groups along the outside.
   const border = (t: typeof cells[number]) => Math.min(t.i, t.j, width - t.i - 1, depth - t.j - 1);

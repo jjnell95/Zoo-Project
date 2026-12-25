@@ -1,4 +1,5 @@
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
+import { springUnder } from './animal-habits.ts';
 import type { Animal, Exhibit, GuestGroup, GuestKind, GuestMember, LedgerKey, Sim, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_DAY } from '../core/types.ts';
 import { BUILDINGS, PATH_IDS, PATHS, SPECIES, SPECIES_IDS } from '../content/index.ts';
@@ -720,7 +721,7 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
     if (calm(a.species) < UNEASY) { feel(g, -3); remark(s, g, v, 'uneasy', about, 6); continue; }
     feel(g, (2 + 7.5 * def.popularity / 100) * Math.min(1, 0.25 + clarity) * calm(a.species) * (first ? 1 : 0.2) * (love ? 1.7 : 1) * (young ? 1 + 0.5 * (def.babyAppeal - 1) : 1));
     if (!first && !love) continue;
-    const doing = lineOf(a), many = g.seen.length;
+    const doing = springUnder(s, a) ? null : lineOf(a), many = g.seen.length;
     if (love && first) remark(s, g, v, 'favourite', about, 0, true);
     else if (young && chance(s.state, 0.6)) remark(s, g, v, 'baby', about);
     else if (v.via && chance(s.state, 0.6)) remark(s, g, v, s.d.byId.building(v.via)?.def === 'viewing_blind' ? 'blind' : 'deck', about);
