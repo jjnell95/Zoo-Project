@@ -12,7 +12,7 @@ import { leavesFor } from '../src/sim/animal-browse.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { loadSim } from '../src/sim/sim.ts';
 import { writeState } from '../src/sim/save.ts';
-import { likedToys } from '../src/sim/suitability.ts';
+import { likedToys, suitability } from '../src/sim/suitability.ts';
 import { build, field, must, yard } from './fixture-people.ts';
 import { Bench } from './fixture-animals.ts';
 
@@ -98,6 +98,14 @@ test('in the water a macaque sits up to the chest with its eyes half shut', () =
   const rig = rigOf('japanese_macaque', true, false), lid = rig.byName.get('lids')!, down = (o: Partial<Cue>) => { const c = cue(o); settle(rig, c); animate(rig, c); return rig.joints.sy[lid]; };
   const soaking = Array.from({ length: 60 }, (_, i) => down({ act: 'enrich', bath: 1, t: i * 0.7 })); assert.ok(soaking.every(v => v > 0.5) && soaking.filter(v => v < 0.7).length > 30, 'half shut, and now and then all the way'); assert.equal(down({ act: 'sleep' }), 1); assert.ok(down({ t: 0.5 }) < 0.1, 'open otherwise');
   r.dispose();
+});
+
+test('each of the four has things to play with and a planned home that suits it', () => {
+  for (const id of LANDLIFE_IDS) {
+    assert.ok(likedToys(id).length >= 3, id); const s = field(), { x, y } = s.state.entrance; must(s, { type: 'habitat', species: id, x: x + 2, y: y - 26, style: 'natural', variation: 1 });
+    const e = s.state.exhibits.at(-1)!, t = e.tiles.find(t => !s.d.buildingAt[t] && !s.d.propsAt.get(t)?.length && s.state.world.terrain[t] !== undefined)!; const herd = Array.from({ length: Math.max(1, SPECIES[id].groupMin) }, (_, i) => spawnAnimal(s, id, i % 2 ? 'f' : 'm', t % s.state.world.w + 0.5, Math.floor(t / s.state.world.w) + 0.5, { ageYears: 5 }));
+    assert.ok(suitability(s, herd[0]).score >= 80, `${id}: ${JSON.stringify(suitability(s, herd[0]).parts.map(p => [p.key, Math.round(p.score)]))}`);
+  }
 });
 
 test('all four differ by age, and by sex where life does', () => {

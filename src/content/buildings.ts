@@ -1,4 +1,4 @@
-import type { BuildingId, BuildingDef, BuildingRole } from '../core/types.ts';
+import type { BuildingId, BuildingDef, BuildingRole, SpeciesId } from '../core/types.ts';
 const b = (id: BuildingId, name: string, role: BuildingRole, cost: number, upkeep: number, w: number, d: number, height: number, appeal: number, blurb: string, x: Partial<BuildingDef> = {}): BuildingDef => ({ id, name, blurb, role, cost, upkeep, w, d, height, appeal, place: 'grounds', ...x });
 const stall = (capacity: number, serveTicks: number, price: number, margin: number, relief: BuildingDef['relief'], x: Partial<BuildingDef> = {}): Partial<BuildingDef> => ({ needsPath: true, capacity, serveTicks, price, margin, relief, ...x });
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
@@ -114,3 +114,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   current_jet: b('current_jet', 'Water jet', 'enrich', 260, 14, 1, 1, 0.56, 0, 'Makes a stream of bubbles to race through.', { place: 'tank', enrich: 1, likes: ['archelon', 'plesiosaurus', 'tylosaurus', 'shonisaurus', 'basilosaurus', 'livyatan', 'helicoprion', 'xiphactinus', 'leedsichthys', 'asteroceras', 'anomalocaris', 'eurypterus', 'blue_whale', 'commerson', 'sand_tiger', 'wobbegong', 'moray', 'seahorse', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'dugong', 'leopard_seal', 'vaquita', 'sperm_whale', 'thresher', 'lemon_shark', 'giant_squid', 'lionfish', 'moon_jelly', 'nautilus', 'clownfish', 'blue_tang', 'liopleurodon', 'dunkleosteus', 'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot', 'ichthyosaurus', 'dolphin', 'beluga', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'manta_ray', 'sunfish', 'elasmosaurus', 'octopus', 'walrus', 'orca', 'great_white', 'whale_shark', 'narwhal', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal', 'mosasaurus', 'megalodon'], research: 'kelp_forest' }),
   hot_spring: b('hot_spring', 'Hot spring', 'enrich', 340, 8, 2, 2, 0.5, 3, 'A steaming pool in a ring of stones. Japanese macaques love to soak in it on a cold day.', inside({ enrich: 1, likes: ['japanese_macaque', 'capybara'], research: 'cold_country' })),
 };
+
+// What the later arrivals play with, kept by toy so that the long lists above stay as they are.
+const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
+  toy_ball: ['pallas_cat', 'japanese_macaque'], salt_lick: ['gerenuk', 'crested_porcupine'], scent_post: ['gerenuk', 'pallas_cat'], hide_box: ['pallas_cat', 'crested_porcupine'],
+  puzzle_feeder: ['gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['japanese_macaque'],
+};
+for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }

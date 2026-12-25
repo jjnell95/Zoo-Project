@@ -23,7 +23,7 @@ function rocks(): { ring: Rock[]; wet: Rock[]; moss: Rock[] } {
 }
 /** Pillows of snow for the stones, one to each and none on the wet ones. view-springs.ts lays them on when the ground is white. */
 export function springSnow(): THREE.BufferGeometry {
-  const k = new Kit(); rocks().ring.forEach(({ p, s, r, seed }, i) => { const w = 0.78 + 0.12 * Math.sin(i * 2.3); k.add(lathe([[0.84, -0.1], [1, 0.12], [0.93, 0.46], [0.62, 0.84], [0.26, 1], [0, 1.03]], 11, { wob: 0.07, seed: seed + 5, stagger: true }), '#F4F8FC', { p: [p[0] * 1.015, s[1] * 0.8, p[2] * 1.015], s: [s[0] * w, Math.min(0.075, s[1] * 0.34), s[2] * w], r }); });
+  const k = new Kit(); rocks().ring.forEach(({ p, s, r, seed }, i) => { const w = 0.78 + 0.12 * Math.sin(i * 2.3); k.add(lathe([[0.9, -0.1], [1, 0.2], [0.78, 0.74], [0, 1.03]], 9, { wob: 0.07, seed: seed + 5, stagger: true }), '#F4F8FC', { p: [p[0] * 1.015, s[1] * 0.8, p[2] * 1.015], s: [s[0] * w, Math.min(0.075, s[1] * 0.34), s[2] * w], r }); });
   return k.build();
 }
 /** Everything between the ground and the grass outside: gravel bed, pool, stones, moss and spout. */
