@@ -236,6 +236,7 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   for (let i = 0; i < TICKS_PER_MONTH; i++) s.step();
   ready('A month later');
   for (const a of st.animals) assert.ok(suitability(s, a).score >= 85, a.species);
+  for (const b of stations(s)) assert.ok(b.feeding!.sessions >= 2, `A talk at ${b.x},${b.y}`);
   assert.equal(st.counters.deaths + st.counters.escapes, 0);
   assert.ok(st.history.at(-1)!.guestHappiness > 70 && st.guests.length > 100);
 });

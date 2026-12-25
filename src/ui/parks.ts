@@ -35,8 +35,8 @@ export const parks: Park[] = [
     species: 24,
     size: 104,
     highlights: ['japanese_macaque', 'pelican'],
-    description: 'Stroll around the lake, walk between the ropes of the siamangs and follow four waterfalls up to a hot spring full of macaques.',
-    start: [50, 76, 36],
+    description: 'Cross the lake on a boardwalk, meet giant otters and pelicans, and follow four waterfalls up to a hot spring full of macaques.',
+    start: [53, 75, 32],
   },
   {
     name: 'Fossil Coast',

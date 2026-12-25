@@ -100,15 +100,22 @@ export function gardener(z: SetupKit) {
       for (let k = 0; k < Math.min(4, n); k++) { const q = (turn + [0, 3, 1, 2][k]) % 4, u = Math.min(0.999, Math.max(0, (v - 0.5) * 1.5 + 0.5 + 0.25 * (hash2(t, 64 + k, st.seed) - 0.5))); items.push({ def: fit[Math.floor(u * fit.length)], x: X(t) + 0.25 + 0.5 * (q & 1), y: Y(t) + 0.25 + 0.5 * (q >> 1) }); } }
     const good = items.filter(p => s.preview({ type: 'prop', items: [p] }).ok); if (good.length) s.apply({ type: 'prop', items: good }); return good.length;
   };
-  /** A grove: trunks a few steps apart and never in a row, kinds in company with their own. */
+  /** A grove: trees stand close in some places and leave a glade in others, never in a row, kinds in company with their own. */
   const grove = (tiles: Iterable<number>, kinds: PropId[], gap = 2, share = 1) => {
     const list = [...tiles].filter(t => free(t) && !s.d.propsAt.get(t)?.length && ![1, -1, w.w, -w.w, w.w + 1, w.w - 1, -w.w + 1, -w.w - 1].some(q => w.path[t + q])).sort((a, b) => hash2(a, 71, st.seed) - hash2(b, 71, st.seed)), stood: number[] = [];
     for (const t of s.state.props) if (PROPS[t.def].kind === 'tree') stood.push(at(Math.floor(t.x), Math.floor(t.y)));
     const items: { def: PropId; x: number; y: number }[] = [];
-    for (const t of list) { if (hash2(t, 72, st.seed) > share || stood.some(q => Math.hypot(X(q) - X(t), Y(q) - Y(t)) < gap)) continue;
+    for (const t of list) { const thick = noise(X(t) / 3.7, Y(t) / 3.7, st.seed + 77), room = gap * (thick > 0.5 ? 0.74 : 1.35);
+      if (thick < 0.34 || hash2(t, 72, st.seed) > share || stood.some(q => Math.hypot(X(q) - X(t), Y(q) - Y(t)) < room)) continue;
       const def = kinds[Math.min(kinds.length - 1, Math.floor(Math.min(0.999, Math.max(0, (noise(X(t) / 4, Y(t) / 4, st.seed + 73) - 0.5) * 1.6 + 0.5 + 0.4 * (hash2(t, 74, st.seed) - 0.5))) * kinds.length))], big = PROPS[def].size === 2, it = { def, x: X(t) + (big ? 0.5 : 0.25 + 0.5 * Math.floor(hash2(t, 75, st.seed) * 2)), y: Y(t) + (big ? 0.5 : 0.25 + 0.5 * Math.floor(hash2(t, 76, st.seed) * 2)) };
       if (s.preview({ type: 'prop', items: [it] }).ok) { items.push(it); stood.push(t); } }
     if (items.length) s.apply({ type: 'prop', items }); return items.length;
+  };
+
+  /** Where trees stand together their shade joins, and something else covers the ground: moss under oaks, needles under pines. */
+  const shade = (kind: (x: number, y: number) => TerrainId | null) => {
+    const near = new Map<number, number>(); for (const t of s.state.props) if (PROPS[t.def].kind === 'tree') { const x = Math.floor(t.x), y = Math.floor(t.y); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.hypot(i, j) < 2.1) { const q = at(x + i, y + j); near.set(q, (near.get(q) ?? 0) + (Math.hypot(i, j) < 1.2 ? 1 : 0.5)); } }
+    z.paint(2, 2, w.w - 4, w.h - 3, (x, y): TerrainId | null => { const t = at(x, y); return free(t) && !TERRAIN[TERRAIN_IDS[w.terrain[t]]].water && (near.get(t) ?? 0) >= 1.5 ? kind(x, y) : null; });
   };
 
   /** An exhibit in one go: ground, water, hills, plants, rocks, shelter, toys, fence and family. */
@@ -169,5 +176,5 @@ export function gardener(z: SetupKit) {
     if (o.stain) run({ type: 'stain', exhibit: e.id, stain: o.stain });
     return s.d.byId.exhibit(e.id)!;
   }
-  return { at, X, Y, run, every, neat, area, ribbon, path, free, plant, put, bed, grove, home };
+  return { at, X, Y, run, every, neat, area, ribbon, path, free, plant, put, bed, grove, shade, home };
 }

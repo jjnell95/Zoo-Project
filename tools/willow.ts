@@ -50,13 +50,19 @@ const REACHES: { line: P[]; width: number; level: number }[] = [
   { line: smoothLine([[63, 56], [61.8, 58], [60, 61]]), width: 4, level: 1 },
 ];
 const LAKE = blob(58, 67, 10.5, 7, -18, 0.13, 9);
+/** A lotus pond in the rainforest. */
+const HOLLOW = blob(37, 43, 2.7, 1.7, -14, 0.14, 7);
+/** A waterhole among rocks at the edge of the savanna. */
+const HOLE = blob(10.4, 23.6, 2.6, 1.8, 20, 0.14, 5);
 const OUT = smoothLine([[50, 69], [43, 69.8], [35, 71], [26, 70.4], [18, 71], [10, 73.4], [0, 74]]);
+/** Boards across the lake, by way of the island with the gazebo. */
+const CROSSING = smoothLine([[53.5, 77], [55, 73.6], [57.2, 70], [60, 67.6], [63.6, 67], [67, 68], [70.8, 69.4]]), ISLE: P = [60.4, 65.8];
 /** Rock falls between one reach and the next. */
 const FALLS: [x: number, y: number, rot: Rot][] = [[83, 14, 0], [79, 24, 0], [72, 34, 0], [62, 51, 0]];
 
 function build(z: SetupKit) {
   park.setup!(z);
-  const s = z.sim, st = s.state, w = st.world, g = gardener(z), site = parkSite(z), { at, X, Y, area, ribbon, path, plant, bed, grove, put, home, every, run } = g;
+  const s = z.sim, st = s.state, w = st.world, g = gardener(z), site = parkSite(z), { at, X, Y, area, ribbon, path, plant, bed, grove, shade, put, home, every, run } = g;
   st.admission = 2;
 
   /* ---------------- the land */
@@ -66,7 +72,7 @@ function build(z: SetupKit) {
   };
   const levels = WALKS.map(({ line, from, steps }) => { const at = steps.map(([x, y, level]) => ({ i: nearest(line, x, y).i, level })); return (i: number) => at.reduce((l, q) => i >= q.i ? q.level : l, from); });
   z.mold(0, 0, SIDE, SIDE, (x, y) => { for (const [k, q] of WALKS.entries()) { const p = nearest(q.line, x, y); if (p.d < q.width / 2 + 1.1) return levels[k](p.i); } return hill(x, y); });
-  const isle = every((x, y) => Math.hypot(x + 0.5 - 60, y + 0.5 - 66) < 2.1), lake = new Set([...area(LAKE)].filter(t => !isle.has(t))), out = ribbon(OUT, 4.6), tarn = area(TARN), reaches = REACHES.map(r => g.neat(ribbon(r.line, r.width))), wet = new Set([...lake, ...out, ...tarn, ...reaches.flatMap(r => [...r])]);
+  const isle = every((x, y) => Math.hypot(x + 0.5 - ISLE[0], (y + 0.5 - ISLE[1]) * 1.12) < 3.1), lake = new Set([...area(LAKE)].filter(t => !isle.has(t))), out = ribbon(OUT, 4.6), tarn = area(TARN), hollow = area(HOLLOW), hole = area(HOLE), reaches = REACHES.map(r => g.neat(ribbon(r.line, r.width))), wet = new Set([...lake, ...out, ...tarn, ...hollow, ...hole, ...reaches.flatMap(r => [...r])]);
   const pour = (tiles: Set<number>, level: number, water: TerrainId) => {
     const set = new Set<number>(); for (const t of tiles) for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) set.add((Y(t) + j) * (SIDE + 1) + X(t) + i);
     if ([...set].some(v => w.heights[v] !== level)) z.mold(0, 0, SIDE, SIDE, (x, y, now) => set.has(y * (SIDE + 1) + x) ? level : now);
@@ -76,15 +82,15 @@ function build(z: SetupKit) {
   /* ---------------- soils, by what grows there */
   z.paint(2, 2, SIDE - 4, SIDE - 3, (x, y, level): TerrainId => {
     const p = noise(x / 6, y / 6, 81), q = noise(x / 2.7, y / 2.7, 82), edge = 3 * (p - 0.5);
-    if (y < 23.6 + edge && x < 62 + edge) return p > 0.6 ? 'straw' : 'savanna';
+    if (y < 23.6 + edge && x < 62 + edge || y < 38 + edge && x < 13.4 + edge) return p > 0.6 ? 'straw' : 'savanna';
     if (level > 5.4) return p > 0.6 ? 'moraine' : p > 0.42 ? 'snow' : 'needlebed';
     if (level > 4.4) return p > 0.62 ? 'moraine' : p > 0.4 ? 'needlebed' : 'meadow';
-    if (x < 40 + edge && y < 66 + edge && y > 37 + edge) return p > 0.55 ? 'moss' : 'jungle';
+    if (x < 40.5 + edge && y < 66 + edge && y > 26 + edge) return p > 0.55 ? 'moss' : 'jungle';
     if (Math.hypot(x - 84, y - 82) < 8.5 + 2 * edge) return p > 0.56 ? 'dunes' : p > 0.4 ? 'shell_bed' : 'meadow';
     return p + 0.25 * (q - 0.5) > 0.5 ? 'meadow' : 'lawn';
   });
-  pour(tarn, 6, 'meltwater'); pour(reaches[0], 5, 'meltwater'); pour(reaches[1], 4, 'fresh'); pour(reaches[2], 3, 'fresh'); pour(new Set([...lake, ...out, ...reaches[3]]), 1, 'fresh');
-   z.paint(56, 62, 8, 8, (x, y) => isle.has(at(x, y)) ? 'meadow' : null);
+  pour(tarn, 6, 'meltwater'); pour(hollow, 2, 'fresh'); pour(hole, 2, 'fresh'); pour(reaches[0], 5, 'meltwater'); pour(reaches[1], 4, 'fresh'); pour(reaches[2], 3, 'fresh'); pour(new Set([...lake, ...out, ...reaches[3]]), 1, 'fresh');
+  z.paint(54, 60, 13, 12, (x, y) => isle.has(at(x, y)) ? 'meadow' : null);
 
   /* ---------------- walks and courts */
   const some = (cx: number, cy: number, rx: number, ry: number, turn = 0, seed = 1) => area(blob(cx, cy, rx, ry, turn, 0.16, seed));
@@ -95,6 +101,7 @@ function build(z: SetupKit) {
   pave(every((x, y) => (x >= 51 && x <= 53 && y >= 98 && y <= 101) || (x >= 51 && x <= 58 && y >= 98 && y <= 99) || (x >= 57 && x <= 58 && y >= 90 && y <= 99)), 'cobblestone', 'flowers');
   pave(some(81.8, 79.8, 3.7, 3.4, 0, 5), 'cobblestone', 'stone');
   for (const q of WALKS) pave(new Set([...ribbon(q.line, q.width)].filter(t => !planter.has(t))), q.kind, q.edge);
+  pave(ribbon(CROSSING, 1.7), 'gravel', 'timber');
   // A notch one tile wide between two walks is paved over.
   for (let n = 0; n < 2; n++) for (const t of every((x, y) => { const p = (i: number, j: number) => w.path[at(x + i, y + j)] > 0; return !w.path[at(x, y)] && !planter.has(at(x, y)) && (p(-1, 0) && p(1, 0) || p(0, -1) && p(0, 1)); })) { const by = [t - 1, t + 1, t - w.w, t + w.w].find(q => w.path[q])!; path([t], wet.has(t) ? 'boardwalk' : PATH_IDS[w.path[by] - 1]); }
 
@@ -136,7 +143,7 @@ function build(z: SetupKit) {
     { name: 'Platypus Creek', tiles: lie(10.6, 85.4, 4.4, 3.5, 0, 21), fence: 'split_rail', who: [{ id: 'platypus', m: 1, f: 1, young: 1 }],
       soils: [['mud', 0.21], ['woodland', 0.18], ['lawn', 0.14]], pools: [{ shape: blob(10, 85.9, 3.5, 2.4, 0, 0.12, 3), water: 'fresh' }], build: [['rock_den', 12, 82], ['float_toy', 9, 85], ['hide_box', 13, 85]], trees: ['willow', 'mangrove'], low: ['reeds', 'giant_fern', 'iris'], rocks: ['hollow_log'], float: ['water_lily'], stand: [12, 86] },
     { name: 'Kelp Forest', tiles: lie(75.6, 88, 4.6, 3.2, 0, 1, 0), fence: 'tank_glass', who: [{ id: 'leafy_seadragon', m: 2, f: 4 }],
-      soils: [['reef', 0.63], ['sand', 0.37]], build: [['current_jet', 74, 87]], trees: [], low: ['kelp', 'ribbon_kelp', 'kelp', 'seagrass'], rocks: ['basalt_columns', 'boulder'], leaf: 3, clear: [[74, 89]], stand: [75, 89] },
+      soils: [['reef', 0.63], ['sand', 0.37]], build: [['current_jet', 74, 87]], trees: [], low: ['kelp', 'ribbon_kelp', 'kelp', 'seagrass'], rocks: ['basalt_columns', 'boulder'], leaf: 1.7, clear: [[74, 89]], stand: [75, 89] },
     { name: 'Sea Otter Bay', tiles: lie(91, 77.6, 5.4, 3.6, 0, 1, 0), fence: 'tank_glass', who: [{ id: 'sea_otter', m: 2, f: 3, young: 1 }],
       soils: [['reef', 0.6], ['sand', 0.4]], build: [['float_toy', 89, 78], ['current_jet', 93, 76]], trees: [], low: ['kelp', 'seagrass', 'sea_lettuce'], rocks: ['boulder', 'basalt_columns'], leaf: 2.4, clear: [[89, 78]], stand: [90, 78] },
   ];
@@ -145,8 +152,11 @@ function build(z: SetupKit) {
 
   // Decks to look from: the walk widens to the fence, and boards and ropes always mean there is somebody to see.
   const decks: [number, number, number, number][] = [[24, 23.4, 3.6, 3.2], [51, 22, 3.4, 2.4], [36.5, 28.4, 3.2, 2.2], [44, 36, 1.8, 2.4], [14.2, 33.4, 2.2, 2.4], [17.2, 55, 2, 2.6], [27, 48.8, 3.2, 1.8], [11.6, 53, 2, 2.6], [24, 45.2, 2.8, 1.6], [45.4, 44.6, 1.8, 2.4],
-    [70, 18.4, 3.4, 2.4], [91.6, 23, 2, 2.4], [91, 36, 2, 2.2], [83, 43.4, 2.2, 2.2], [87, 50.4, 2, 2.6], [87.4, 65, 2.6, 2.6], [31, 88.4, 3.6, 1.8], [31, 83.6, 3.4, 2], [17, 82.4, 2.6, 2.4], [53.4, 75.4, 3.4, 2.4], [75.4, 82.6, 2.6, 3], [85.4, 77.4, 2, 2.4]];
-  for (const [x, y, rx, ry] of decks) attempt('deck ' + x + ',' + y, () => pave(new Set([...area(blob(x, y, rx, ry, 0, 0.05, 2, 2.6))].filter(t => !s.d.exhibitAt[t] && !s.d.buildingAt[t])), 'boardwalk', 'rope'));
+    [70, 18.4, 3.4, 2.4], [91.6, 23, 2, 2.4], [91, 36, 2, 2.2], [83, 43.4, 2.2, 2.2], [87, 50.4, 2, 2.6], [87.4, 65, 2.6, 2.6], [31, 88.4, 3.6, 1.8], [31, 83.6, 3.4, 2], [17, 82.4, 2.6, 2.4], [75.4, 82.6, 2.6, 3], [85.4, 77.4, 2, 2.4]];
+  // On the broad ones the boards leave a place for a tree, and the benches go round it.
+  const shadeTrees: [PropId, number, number][] = [['acacia', 23, 23], ['acacia', 51, 22], ['bamboo', 26, 49], ['japanese_maple', 70, 18], ['japanese_maple', 88, 50], ['willow', 32, 83], ['dogwood', 30, 88], ['stone_pine', 88, 65], ['magnolia', 76, 82]], gaps = new Set(shadeTrees.map(([, x, y]) => at(x, y)));
+  for (const [x, y, rx, ry] of decks) attempt('deck ' + x + ',' + y, () => pave(new Set([...area(blob(x, y, rx, ry, 0, 0.05, 2, 2.6))].filter(t => !s.d.exhibitAt[t] && !s.d.buildingAt[t] && !gaps.has(t))), 'boardwalk', 'rope'));
+  for (const [def, x, y] of shadeTrees) attempt('tree on a deck ' + x + ',' + y, () => put(def, x + 0.5, y + 0.5));
 
   /* ---------------- buildings */
   /** On the nearest site that has its front on a walk and looks this way. */
@@ -156,12 +166,15 @@ function build(z: SetupKit) {
   attempt('courtyard', () => run({ type: 'place', place: 'cafe_courtyard', x: 47, y: 51, rot: 0 }));
   attempt('bay', () => run({ type: 'place', place: 'savanna_bay', x: 31, y: 21, rot: 2 }));
   attempt('fountain', () => run({ type: 'building', def: 'whale_fountain', x: 52, y: 85, rot: 0 }));
+  attempt('gazebo', () => run({ type: 'building', def: 'gazebo', x: 60, y: 64, rot: 0 }));
   site.pick('welcome_arch', 52, 100, 0);
   for (const [x, y] of [[49, 81], [57, 81], [49, 89], [57, 89]]) { put('cherry', x + 0.5, y + 0.5); }
-  bed(corner, ['flower_bed_yellow', 'hydrangea', 'lavender'], 1.5, 1.2); bed(planter, ['lavender', 'hydrangea', 'wild_rose', 'feather_grass'], 2, 1.6);
+  // A clipped hedge round the fountain holds the court together in winter, with a line of yellow inside it.
+  for (let y = 84.25; y < 88; y += 0.5) for (let x = 51.25; x < 55; x += 0.5) { const d = Math.max(Math.abs(x - 53), Math.abs(y - 86)); if (d > 1) put(d > 1.5 ? 'clipped_hedge' : (x + y) % 1 ? 'flower_bed_yellow' : 'lavender', x, y); }
+  bed(corner, ['flower_bed_yellow', 'hydrangea', 'lavender'], 1.5, 1.2); bed(planter, ['hydrangea', 'lavender', 'hydrangea', 'wild_rose', 'hydrangea'], 2.5, 1.6);
   const stands: [BuildingId, number, number, Rot?, number?][] = [
     // The arrival court. The shops look west, over the topiary garden, and the north side stays open to the lake.
-    ['carousel', 41, 82, 0], ['gift_shop', 59, 92, 1], ['coffee', 59, 95, 1], ['info_booth', 59, 97, 1], ['washrooms', 38, 84, 0], ['ice_cream_cart', 61, 89, 1], ['lemonade', 61, 90, 1], ['photo_booth', 42, 89, 2], ['balloon_cart', 44, 89, 2], ['first_aid', 60, 100, 1],
+    ['carousel', 41, 82, 0], ['gift_shop', 59, 92, 1], ['coffee', 59, 95, 1], ['info_booth', 59, 97, 1], ['washrooms', 38, 84, 0], ['ice_cream_cart', 58, 80, 0, 4], ['face_paint', 47, 80, 0, 4], ['popcorn_cart', 61, 89, 1], ['lemonade', 61, 90, 1], ['photo_booth', 42, 89, 2], ['balloon_cart', 44, 89, 2], ['first_aid', 60, 100, 1],
     // By the lagoon, on the way to the platypus.
     ['family_room', 20, 77, 0], ['smoothie', 23, 80, 0], ['encounter', 26, 83, 0, 3], ['encounter', 35, 88, 2, 2], ['viewing_blind', 14, 81, 0, 5],
     // In the rainforest, where the ropes come close to the walk on both sides.
@@ -169,7 +182,7 @@ function build(z: SetupKit) {
     // The savanna walk.
     ['restroom', 43, 22, 0, 4], ['cafeteria', 44, 22, 0, 2], ['lemonade', 48, 23, 0], ['overlook_deck', 20, 26, 0, 4], ['encounter', 55, 23, 0, 2],
     // Up on the hill it is cool enough for a hot drink all year.
-    ['coffee', 87, 18, 0, 4], ['pretzel_cart', 89, 19, 0, 4], ['restroom', 91, 28, 1, 4], ['encounter', 72, 18, 0, 4], ['gazebo', 66, 39, 0, 4], ['butterfly_dome', 51, 31, 1, 4], ['overlook_deck', 91, 31, 1, 4],
+    ['coffee', 87, 18, 0, 4], ['pretzel_cart', 89, 19, 0, 4], ['lemonade', 65, 80, 0, 4], ['restroom', 91, 28, 1, 4], ['encounter', 72, 18, 0, 4], ['gazebo', 66, 39, 0, 4], ['butterfly_dome', 51, 31, 1, 4], ['overlook_deck', 91, 31, 1, 4],
     // Under the oaks below the pandas.
     ['taco_truck', 87, 57, 0, 4], ['restroom', 87, 60, 1, 4], ['soda_fountain', 87, 56, 1, 4], ['encounter', 87, 47, 1, 4], ['popcorn_cart', 80, 59, 2, 4], ['picnic_pavilion', 78, 54, 0, 4],
     // Kelp Cove.
@@ -196,57 +209,62 @@ function build(z: SetupKit) {
   const spots = [...every((x, y) => isWalk(at(x, y)) && y < 97)].flatMap(t => ([0, 1, 2, 3] as Rot[]).filter(rot => { const [i, j] = front[rot]; return !w.path[t - j * w.w - i] && !s.d.buildingAt[t - j * w.w - i] && !s.d.exhibitAt[t - j * w.w - i] && w.path[t + j * w.w + i]; }).map(rot => ({ t, rot, v: worth(t, rot) + (rot < 2 ? 1.5 : 0) }))).sort((a, b) => b.v - a.v || a.t - b.t);
   for (const { t, rot } of spots) if (!s.d.buildingAt[t] && far(seats, t, 6.4)) { run({ type: 'building', def: 'bench', x: X(t), y: Y(t), rot }); seats.push(t); }
   const rim = [...every((x, y) => { const t = at(x, y); return isWalk(t) && [1, -1, w.w, -w.w].filter(q => !w.path[t + q]).length === 1; })].sort((a, b) => (X(a) * 7 + Y(a) * 13) % 17 - (X(b) * 7 + Y(b) * 13) % 17), lamps: number[] = [], bins: number[] = [], doors = new Set(st.buildings.filter(b => BUILDINGS[b.def].needsPath).map(b => { const f = frontTile(BUILDINGS[b.def], b.x, b.y, b.rot); return at(f.x, f.y); }));
-  for (const t of rim) { if (s.d.buildingAt[t] || doors.has(t)) continue; if (far(lamps, t, Math.hypot(X(t) - 53, Y(t) - 82) < 14 ? 5.2 : 6.6)) { run({ type: 'building', def: 'lamp', x: X(t), y: Y(t), rot: 0 }); lamps.push(t); } else if (far(bins, t, 5.4)) { run({ type: 'building', def: 'bin', x: X(t), y: Y(t), rot: 0 }); bins.push(t); } }
+  for (const t of rim) { if (s.d.buildingAt[t] || doors.has(t)) continue; if (far(lamps, t, Math.hypot(X(t) - 53, Y(t) - 82) < 14 ? 5.2 : 5.9)) { run({ type: 'building', def: 'lamp', x: X(t), y: Y(t), rot: 0 }); lamps.push(t); } else if (far(bins, t, st.buildings.some(b => BUILDINGS[b.def].role === 'food' && Math.hypot(b.x - X(t), b.y - Y(t)) < 5) ? 3 : 5.4)) { run({ type: 'building', def: 'bin', x: X(t), y: Y(t), rot: 0 }); bins.push(t); } }
   for (const [x, y] of [[43, 59], [62, 46], [73, 59], [15, 58], [82, 73], [48, 26], [84, 33], [28, 86]]) attempt('post', () => { const t = rim.filter(q => !s.d.buildingAt[q] && !doors.has(q)).sort((a, b) => Math.hypot(X(a) - x, Y(a) - y) - Math.hypot(X(b) - x, Y(b) - y))[0]; run({ type: 'building', def: 'trail_sign', x: X(t), y: Y(t), rot: 0 }); });
-  st.buildings.filter(b => ['cafeteria', 'taco_truck', 'pizza_stand', 'fish_chips', 'noodle_house', 'popcorn_cart'].includes(b.def)).forEach(b => { for (let n = 0; n < 3; n++) try { site.near('picnic_table', b.x + 1, b.y + 2, 6, 1); } catch { /* no room */ } });
+  st.buildings.filter(b => ['cafeteria', 'taco_truck', 'pizza_stand', 'fish_chips', 'noodle_house', 'popcorn_cart', 'snack_kiosk'].includes(b.def)).forEach(b => { for (let n = 0; n < 5; n++) try { site.near('picnic_table', b.x + 1, b.y + 2, 8, 1); } catch { /* no room */ } });
 
   /* ---------------- planting: groves first, then beds along the walks and the water */
-  const spring: PropId[] = ['cherry', 'magnolia', 'dogwood'], oaks: PropId[] = ['oak', 'maple', 'oak', 'beech'], birches: PropId[] = ['birch', 'aspen'], pines: PropId[] = ['blue_spruce', 'larch', 'cedar'], bush: PropId[] = ['acacia', 'acacia', 'coral_tree', 'acacia', 'wattle', 'baobab'], palms: PropId[] = ['kapok', 'tree_fern', 'banana', 'cacao'];
+  const spring: PropId[] = ['cherry', 'magnolia', 'dogwood'], oaks: PropId[] = ['oak', 'maple', 'oak', 'cedar', 'beech'], birches: PropId[] = ['birch', 'aspen'], pines: PropId[] = ['blue_spruce', 'larch', 'cedar'], bush: PropId[] = ['acacia', 'acacia', 'coral_tree', 'acacia', 'wattle', 'baobab'], palms: PropId[] = ['kapok', 'tree_fern', 'mango', 'banana', 'traveller_palm', 'kapok', 'royal_palm'];
+  // Round the waterhole: baobabs, flat sandstone and aloes.
+  for (const [def, x, y] of [['baobab', 13.5, 20.5], ['baobab', 6.5, 21.5], ['baobab', 14.5, 25.5], ['sandstone_slab', 9.5, 20.5], ['sandstone_slab', 7.5, 25.5], ['arch_rock', 11.5, 19.5], ['termite_mound', 6.5, 18.5], ['boulder', 13.5, 23.5], ['coral_tree', 9.5, 27.5]] as const) attempt('waterhole ' + def, () => put(def, x, y));
+  bed(some(10.4, 23.6, 4.6, 3.6, 20, 25), ['torch_aloe', 'elephant_grass', 'papyrus', 'torch_aloe'], 1.8);
   // Round the lake: willows with their feet in the water, blossom on the west lawn, oaks up the east bank.
   for (const [x, y] of [[47.5, 63.5], [49.5, 74.5], [66.5, 74.5], [69.5, 61.5], [54.5, 58.5], [40.5, 73.5], [21.5, 67.5], [36.5, 67.5]]) { if (site.free(Math.floor(x), Math.floor(y))) put('willow', x, y); }
   grove(some(43.4, 77.6, 5.4, 3, 0, 2), [...spring, 'willow', 'cedar'], 1.8); grove(some(24, 100, 12, 1.6, 0, 16), ['willow', 'bald_cypress', 'cedar'], 2.2); grove(some(38, 63, 3.6, 3, 0, 3), oaks, 2.1); grove(some(78, 64, 4.4, 4, 0, 4), oaks, 2.1); grove(some(67, 66, 1.8, 4, 0, 5), spring, 2.2);
-  grove(some(76, 51.5, 6, 3.6, 0, 6), [...oaks, 'dogwood'], 1.9); grove(some(68, 30, 5, 3.6, 0, 7), pines, 1.7); grove(some(55.4, 34.6, 5.6, 4.8, 0, 8), [...birches, 'magnolia', 'dogwood'], 1.8); grove(some(67, 42, 2.6, 3.4, 0, 17), [...birches, 'dogwood'], 1.9); grove(some(37.4, 43, 4, 3.4, 0, 18), ['bamboo', 'banana', 'kapok', 'bamboo'], 1.4); grove(some(95, 43.5, 5, 1.6, 0, 9), pines, 1.7);
+  grove(some(76, 51.5, 6, 3.6, 0, 6), [...oaks, 'dogwood'], 1.9); grove(some(68, 30, 5, 3.6, 0, 7), pines, 1.7); grove(some(55.4, 34.6, 5.6, 4.8, 0, 8), [...birches, 'magnolia', 'dogwood'], 1.8); grove(some(67, 42, 2.6, 3.4, 0, 17), [...birches, 'dogwood'], 1.9); for (const [def, x, y] of [['banyan', 40.5, 40.5], ['traveller_palm', 34.5, 40.5], ['banyan', 39.5, 45.5], ['tree_fern', 34.5, 44.5], ['royal_palm', 36.5, 39.5], ['royal_palm', 38.5, 39.5]] as const) if (site.free(Math.floor(x), Math.floor(y))) put(def, x, y); grove(some(36.6, 43.4, 5.4, 4.8, 0, 18), ['bamboo', 'tree_fern', 'bamboo', 'banana'], 1.1); bed(some(37, 43, 4, 3.2, 0, 24), ['paradise', 'hibiscus', 'heliconia'], 1.4); grove(some(95, 43.5, 5, 1.6, 0, 9), pines, 1.7);
   grove(some(94, 58, 6, 1.8, 0, 10), oaks, 2.1); grove(some(97, 88, 4.6, 10, 0, 11), ['stone_pine', 'cypress'], 2.2); grove(some(66, 96, 14, 4, 0, 12), oaks, 2.1); grove(some(41, 98, 7, 3, 0, 13), spring, 2);
   grove(some(15, 96, 8, 4, 0, 14), ['willow', 'bald_cypress'], 2.4); grove(some(5, 76, 3, 5, 0, 15), ['willow', 'bald_cypress'], 2.4);
-  put('willow', 59.5, 65.5); put('willow', 60.5, 66.5);
+  attempt('isle', () => { put('willow', 58.5, 65.5); put('cherry', 62.5, 64.5); });
   const near = (t: number, r: number, f = (q: number) => w.path[q] > 0) => { for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (f(t + j * w.w + i)) return true; return false; }, land = (t: number) => !wet.has(t), water = (t: number) => wet.has(t);
-  const zone = (x: number, y: number): 'dry' | 'high' | 'jungle' | 'marsh' | 'coast' | 'garden' => y < 24.5 && x < 63 || y < 38 && x < 13 ? 'dry' : x > 62 && y < 40 ? 'high' : x < 41 && y < 67 && y > 27 ? 'jungle' : x < 44 && y >= 67 ? 'marsh' : Math.hypot(x - 84, y - 82) < 9.5 ? 'coast' : 'garden';
+  const zone = (x: number, y: number): 'dry' | 'high' | 'jungle' | 'marsh' | 'coast' | 'garden' => y < 24.5 && x < 63 || y < 38 && x < 13 ? 'dry' : x > 62 && y < 40 ? 'high' : x < 41 && y < 67 && y > 25 ? 'jungle' : x < 44 && y >= 67 ? 'marsh' : Math.hypot(x - 84, y - 82) < 9.5 ? 'coast' : 'garden';
   const inZone = (kind: ReturnType<typeof zone>) => every((x, y) => zone(x, y) === kind);
   bed(some(53.8, 36.6, 3, 2.2, -20, 21), ['lavender'], 2); bed(some(74.4, 49.6, 2.6, 1.6, 10, 22), ['lavender', 'coneflower'], 2);
   // Along the fence the game's own layouts do the planting: layered rainforest, a margin of reeds and a pine grove.
   plant(every((x, y) => zone(x, y) === 'jungle' && (x < 12 || y > 61 && x > 17)), ['kapok', 'tree_fern', 'banana', 'philodendron', 'maidenhair', 'elephant_ear'], 'layered'); plant(every((x, y) => zone(x, y) === 'marsh' && (x < 15 || y > 97)), ['willow', 'bald_cypress', 'sedge', 'cinnamon_fern', 'iris', 'royal_fern'], 'margin'); plant(every((x, y) => zone(x, y) === 'high' && (y < 7 || x > 90)), ['blue_spruce', 'larch', 'rowan', 'juniper', 'heather', 'lingonberry'], 'grove');
-  grove(inZone('jungle'), palms, 1.6, 0.9); grove(inZone('dry'), bush, 2.8, 0.4); grove(inZone('high'), pines, 1.9, 0.5); grove(inZone('coast'), ['stone_pine', 'cypress', 'stone_pine', 'fan_palm'], 1.9, 0.8);
+  grove(inZone('jungle'), palms, 1.25, 0.95); grove(inZone('dry'), bush, 2.8, 0.4); grove(inZone('high'), pines, 1.9, 0.5); grove(inZone('coast'), ['stone_pine', 'cypress', 'stone_pine', 'fan_palm'], 1.9, 0.8);
   grove(every((x, y) => zone(x, y) === 'garden' && noise(x / 5, y / 5, 95) > 0.6), [...birches, ...oaks], 1.9, 0.9); grove(every((x, y) => zone(x, y) === 'marsh' && noise(x / 5, y / 5, 95) > 0.52), ['willow', 'bald_cypress', 'dogwood'], 2.2, 0.8);
   grove(every((x, y) => (x > 90 || y > 92) && zone(x, y) === 'garden'), oaks, 2.2, 0.7);
+  shade((x, y) => { const k = zone(x, y); return k === 'garden' || k === 'marsh' ? 'moss' : k === 'high' ? 'needlebed' : null; });
   const beds: Record<ReturnType<typeof zone>, PropId[]> = {
     dry: ['torch_aloe', 'feather_grass', 'elephant_grass', 'protea', 'feather_grass'], high: ['heather', 'lupine', 'fireweed', 'edelweiss', 'lingonberry'], jungle: ['elephant_ear', 'philodendron', 'heliconia', 'maidenhair', 'philodendron'],
-    marsh: ['iris', 'cardinal_flower', 'sedge', 'iris', 'hydrangea'], coast: ['lavender', 'sea_oats', 'pampas', 'lavender'], garden: ['lavender', 'hydrangea', 'feather_grass', 'wild_rose', 'hydrangea', 'azalea'] };
-  /** What grows between the beds and the trees, thinner. */
+    marsh: ['iris', 'cardinal_flower', 'sedge', 'iris', 'hydrangea'], coast: ['lavender', 'sea_oats', 'pampas', 'lavender'], garden: ['hydrangea', 'feather_grass', 'hydrangea', 'lavender', 'feather_grass', 'wild_rose', 'hydrangea'] };
+  /** Tall grass in drifts, one kind at a time, with mown lawn between them. */
   const meadow: Record<ReturnType<typeof zone>, PropId[]> = {
-    dry: ['feather_grass', 'elephant_grass', 'thorn_scrub'], high: ['lupine', 'juniper', 'feather_grass', 'juniper', 'heather'], jungle: ['maidenhair', 'philodendron', 'cinnamon_fern', 'maidenhair', 'elephant_ear'],
-    marsh: ['cinnamon_fern', 'sedge', 'cinnamon_fern', 'sedge'], coast: ['pampas', 'sea_oats', 'feather_grass'], garden: ['bluestem', 'feather_grass', 'coneflower', 'bluestem', 'cinnamon_fern', 'bluestem', 'feather_grass'] };
-  for (const [kind, mix] of Object.entries(beds) as [ReturnType<typeof zone>, PropId[]][]) bed(every((x, y) => zone(x, y) === kind && near(at(x, y), 2) && noise(x / 4.5, y / 4.5, 91) > (kind === 'jungle' ? 0.35 : 0.5)), mix, kind === 'dry' || kind === 'jungle' ? 1.6 : 2);
+    dry: ['elephant_grass', 'feather_grass', 'elephant_grass'], high: ['heather', 'lupine', 'juniper', 'bluestem'], jungle: ['maidenhair', 'philodendron', 'cinnamon_fern', 'elephant_ear'],
+    marsh: ['sedge', 'cinnamon_fern', 'sedge', 'bluestem'], coast: ['pampas', 'sea_oats', 'feather_grass'], garden: ['bluestem', 'coneflower', 'feather_grass', 'bluestem'] };
+  for (const [kind, mix] of Object.entries(beds) as [ReturnType<typeof zone>, PropId[]][]) bed(every((x, y) => zone(x, y) === kind && near(at(x, y), 2) && noise(x / 4.5, y / 4.5, 91) > (kind === 'jungle' ? 0.35 : kind === 'garden' ? 0.57 : 0.52)), mix, kind === 'dry' || kind === 'jungle' ? 1.6 : 2.2, 3.4);
   // Every corner of a fence has something growing in it.
   for (const [kind, mix] of Object.entries(beds) as [ReturnType<typeof zone>, PropId[]][]) bed(every((x, y) => { const t = at(x, y); return zone(x, y) === kind && !s.d.exhibitAt[t] && [1, -1, w.w, -w.w].filter(q => s.d.exhibitAt[t + q]).length > 1; }), mix, 2);
   bed(every((x, y) => land(at(x, y)) && near(at(x, y), 1, water) && y > 26 && noise(x / 3, y / 3, 92) > 0.42), ['iris', 'sedge', 'cattail', 'sedge', 'cardinal_flower'], 1.7);
-  bed(every((x, y) => water(at(x, y)) && y > 26 && near(at(x, y), 2, land) && noise(x / 3.4, y / 3.4, 93) > 0.56), ['water_lily'], 1.1);
+  bed(every((x, y) => water(at(x, y)) && y > 26 && near(at(x, y), 2, land) && noise(x / 3.4, y / 3.4, 93) > 0.6), ['water_lily'], 1);
+  bed(hollow, ['lotus'], 1.2);
   for (const t of every((x, y) => land(at(x, y)) && near(at(x, y), 1, water) && hash2(x, y, 94) < 0.13)) { const it = { def: (['boulder', 'slate', 'boulder'] as PropId[])[t % 3], x: X(t) + 0.25, y: Y(t) + 0.75 }; if (site.free(X(t), Y(t)) && s.preview({ type: 'prop', items: [it] }).ok) run({ type: 'prop', items: [it] }); }
-  for (const [kind, mix] of Object.entries(meadow) as [ReturnType<typeof zone>, PropId[]][]) bed(every((x, y) => zone(x, y) === kind && noise(x / 5.5, y / 5.5, 96) > (kind === 'jungle' ? 0.36 : kind === 'coast' ? 0.36 : kind === 'high' ? 0.58 : 0.5)), mix, 1.2, 4);
+  for (const [kind, mix] of Object.entries(meadow) as [ReturnType<typeof zone>, PropId[]][]) bed(every((x, y) => zone(x, y) === kind && noise(x / 5.5, y / 5.5, 96) > (kind === 'jungle' ? 0.36 : kind === 'coast' ? 0.5 : kind === 'dry' ? 0.52 : 0.6)), mix, kind === 'jungle' ? 1.1 : 2.4, 5);
 
   /* ---------------- people */
-  const byName = (name: string) => st.exhibits.find(e => e.name === name)!, teams = [['Long Meadow'], ['Elephant Hollow', 'Quill Corner'], ['Lion Rocks'], ['Siamang Heights'], ['Tamarin Lookout', 'Spider Monkey Falls'], ['Tiger Falls'], ['Hot Spring Terrace'], ['Snow Leopard Ridge', 'Pallas Cat Crags'], ['Red Panda Glade', 'Panda Grove'], ['Penguin Cove'], ['Penguin Cove', 'Panda Grove'], ['Lantern Lagoon'], ['Lantern Lagoon', 'Otter Bend'], ['Otter Bend', 'Platypus Creek'], ['Kelp Forest'], ['Sea Otter Bay']];
+  const byName = (name: string) => st.exhibits.find(e => e.name === name)!, teams = [['Long Meadow'], ['Elephant Hollow', 'Quill Corner'], ['Lion Rocks'], ['Siamang Heights'], ['Tamarin Lookout'], ['Tamarin Lookout', 'Spider Monkey Falls'], ['Spider Monkey Falls'], ['Tiger Falls'], ['Hot Spring Terrace'], ['Snow Leopard Ridge', 'Pallas Cat Crags'], ['Red Panda Glade', 'Panda Grove'], ['Penguin Cove'], ['Penguin Cove', 'Panda Grove'], ['Lantern Lagoon'], ['Lantern Lagoon'], ['Lantern Lagoon', 'Otter Bend'], ['Otter Bend', 'Platypus Creek'], ['Kelp Forest'], ['Sea Otter Bay'], ['Sea Otter Bay', 'Kelp Forest']];
   if (sick.length) { console.log(sick.join('\n')); process.exitCode = 2; if (!DRAFT) throw Error('The plan does not fit'); }
   if (!sick.length) { for (const [i, team] of teams.entries()) {
     const homes = team.map(byName), spots = viewSpots(s, homes[0].id).filter(t => !s.d.buildingAt[t] && connected(s, t)), t = spots[spots.length >> 1];
-    site.hire(homes[0].tank ? 'aquarist' : 'keeper', [X(t), Y(t)], homes.map(e => e.id)); if (i % 3) site.hire('groundskeeper', [X(spots[0]), Y(spots[0])]); if (i % 5 === 2) site.hire('vet', [X(spots[0]), Y(spots[0])]); }
+    site.hire(homes[0].tank ? 'aquarist' : 'keeper', [X(t), Y(t)], homes.map(e => e.id)); site.hire('groundskeeper', [X(spots[0]), Y(spots[0])]); if (i % 5 === 2) site.hire('vet', [X(spots[0]), Y(spots[0])]); }
   for (const [i, b] of stations(s).entries()) { const e = nearestExhibit(s, b); if (!e) { throw Error('Nobody to feed at ' + b.x + ',' + b.y); } site.hire('educator', site.outside(b.def, b.x, b.y, b.rot), [e]); const f = program(s, b); f.next = LEAD + 1 + 40 * i; f.days = i % 2 ? 7 : 14; }
-  for (const box of [[44, 79, 18, 14, 16], [16, 74, 24, 14, 8], [12, 38, 6, 26, 8], [20, 23, 40, 6, 12], [62, 16, 30, 10, 9], [82, 30, 10, 34, 10], [70, 64, 18, 20, 9], [40, 28, 26, 32, 10], [60, 54, 24, 28, 7], [51, 92, 8, 9, 5]] as const) z.guests(box[4], box[0], box[1], box[2], box[3]); }
+  for (const box of [[45, 79, 16, 13, 30], [16, 74, 24, 14, 8], [12, 38, 6, 26, 8], [20, 23, 40, 6, 12], [62, 16, 30, 10, 9], [82, 30, 10, 34, 10], [70, 64, 18, 20, 9], [40, 28, 26, 32, 10], [60, 54, 24, 28, 10], [53, 64, 16, 14, 14], [51, 92, 8, 9, 5]] as const) z.guests(box[4], box[0], box[1], box[2], box[3]); }
 }
 
 const zoo = createSim({ scenario: { ...park, size: [SIDE, SIDE], setup: build, startMonth: 3 }, climate: 'temperate', seed: 60417, zooName: 'Willow Bend Zoo', freeBuild: true, allResearch: true });
 const issues = setupIssues(zoo); if (issues.length) { console.log(issues.join('\n')); if (!DRAFT) throw Error('Not everything was built'); }
-// Three weeks go by before the gates open, so that the monkeys are up on their ropes and the crowd has found its way round.
-for (let i = 0; i < 420; i++) zoo.step();
+// Ten days go by before the gates open, so that the monkeys are up on their ropes and the crowd has found its way round.
+for (let i = 0; i < 200; i++) zoo.step();
 const saved = saveSim(zoo);
 
 /* ------------------------------------------------------------------ it checks itself */
