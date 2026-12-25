@@ -1,7 +1,7 @@
 // Cats, the wolf, bears and the red panda. Drawn in metres.
 import type { SpeciesId } from '../core/types.ts';
 import type { Plan, RigSpec } from './animals-motion.ts';
-import { bands, blot, scatter, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, nosePad, scatter, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 import { pawLeg } from './animals-limbs.ts';
 
 /* ------------------------------------------------------------------ cats: one plan, five builds */
@@ -19,8 +19,10 @@ export interface Cat {
 }
 type Ringy = [number, number, number][];         // tail stations, the middle one is the second joint
 export const CAT: Partial<Plan> = { run: 'bound', sleep: ['side', 'sternal', 'curl'], sit: 'dog', eat: 'gnaw', headDown: -0.35, walkNeck: -0.2, runNeck: -0.12, tail: 'sway', tailRun: 0.5, shy: 0.62, look: 1.1, waterline: 0.8, heave: 0.03, neckMax: 1.5 };
-/** The nose of a bear or a dog: a round black button. */
-const button = (s: Shape, x: number, y: number, n: number): Shape => s.limb([[x - n * 0.7, y + n * 0.12, n * 0.24, n * 0.4], [x - n * 0.15, y + n * 0.06, n * 0.48, n * 0.74], [x + n * 0.3, y - n * 0.04, n * 0.42, n * 0.6], [x + n * 0.52, y - n * 0.12, n * 0.18, n * 0.26]], '#1F181A', { seg: 7 });
+/** A small dark eye set into the side of a broad face, looking a little forward. */
+const peer = (s: Shape, x: number, y: number, r: number, iris = '#3B2215', lid = '#17100F'): Shape => { const z = s.reach(x, y, 0, [0, 0, 1]); return s.orb(x, y, z > 0 ? z : r, r * 1.08, [0.42, 0.1, 0.9], iris, lid, 0.66, 0.3); };
+/** The nose of a bear or a dog: a round black button, set on whatever muzzle it is given. */
+const button = (s: Shape, x: number, y: number, n: number): Shape => { const out = s.reach(x - n * 2, y, 0.001, [1, 0, 0]); nosePad(s, out > 0 ? x - n * 2 + out - n * 0.1 : x, y, n * 0.74, 0.72); return s; };
 export function cat(b: RigBuilder, o: Cat): void {
   const { L, H, D, W, S } = o, a = -L / 2, e = L / 2, hr = H * (o.rump ?? 0.98), low = H - D, [hx, hy] = o.neck;
   b.part('torso', null, [0, H * 0.72, 0], s => {
@@ -259,7 +261,7 @@ const BEAR: Partial<Plan> = { run: 'gallop', eat: 'gnaw', sleep: ['side', 'stern
 function bear(b: RigBuilder, o: Bear): void {
   b.part('torso', null, [0, o.front[1], 0], s => s.hull(o.hull, o.coat));
   b.part('neck', 'torso', o.neckAt, s => { s.limb(o.neck, o.neckPaint, { seg: 7 }); o.bib?.(s); });
-  b.part('head', 'neck', o.headAt, s => { s.limb(o.head, o.headPaint, { seg: 8, caps: 'end' }).gaze(...o.eye); button(s, o.nose[0], o.nose[1], o.ns); o.face?.(s); });
+  b.part('head', 'neck', o.headAt, s => { s.limb(o.head, o.headPaint, { seg: 8, caps: 'end' }); o.face?.(s); peer(s, ...o.eye); button(s, o.nose[0], o.nose[1], o.ns); });
   const [mx, my] = o.muzzle, q = mx - o.headAt[0]; b.part('jaw', 'head', [mx - q * 0.52, my + q * 0.1, 0], s => s.limb([[mx - q * 0.56, my + q * 0.07, q * 0.09, q * 0.17], [mx - q * 0.28, my + q * 0.035, q * 0.075, q * 0.13], [mx - q * 0.07, my + q * 0.035, q * 0.045, q * 0.085]], a => (a < 38 ? '#A2504E' : typeof o.headPaint === 'string' ? o.headPaint : o.headPaint(150, 3)), { seg: 7 }));
   b.pair('ear', 'head', [o.ear[0][0], o.ear[0][1], o.ear[0][2]], s => s.leaf(o.ear[0], [0, 1, 2].map(i => o.ear[0][i] + (o.ear[1][i] - o.ear[0][i]) * 0.72) as V3, o.ear[2] * 1.12, [0.9, 0, 0.45], o.ear[3], o.ear[4], { broad: 0.56, foot: 1 }), { chiral: true });
   b.part('tail', 'torso', o.tail[0], s => s.limb([[o.tail[0][0], o.tail[0][1], o.tail[2]], [o.tail[1][0], o.tail[1][1], o.tail[2] * 0.3]], o.tail[3], { seg: 5 }));
@@ -333,7 +335,7 @@ const red_panda: RigSpec = {
       s.limb([[0.19, 0.335, 0.062, 0.072], [0.255, 0.335, 0.085, 0.098], [0.315, 0.32, 0.07, 0.074], [0.345, 0.305, 0.04, 0.042], [0.385, 0.297, 0.03, 0.03]], (a, i) => (i > 2 || (i > 1 && a > 100) ? CREAMY : a > 110 ? COAL : RUST), { seg: 8, caps: 'end' });
       // The mask: pale cheeks and brows, a russet tear track between them.
       s.stamp([[0.31, 0.335], [0.345, 0.3], [0.32, 0.265], [0.27, 0.27], [0.255, 0.315]], CREAMY).stamp(blot(0.312, 0.385, 0.016, 4, 0.05), CREAMY).stamp(stripe([[0.325, 0.345], [0.305, 0.3], [0.285, 0.262]], [0.012, 0.022, 0.014]), RUST_D, { lift: 1.8 });
-      button(s, 0.388, 0.312, 0.018).gaze(0.33, 0.343, 0.009);
+      peer(button(s, 0.388, 0.312, 0.02), 0.327, 0.345, 0.0105);
     });
     b.pair('ear', 'head', [0.24, 0.4, 0.058], s => s.leaf([0.24, 0.395, 0.058], [0.228, 0.462, 0.098], 0.08, [0.9, 0, 0.3], CREAMY, '#5C2A1C', { broad: 0.45, foot: 1 }), { chiral: true });
     const tail: Ring[] = [[-.19,.275,.034],[-.28,.25,.05],[-.33,.225,.054],[-.38,.195,.055],

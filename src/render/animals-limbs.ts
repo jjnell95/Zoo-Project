@@ -1,5 +1,6 @@
 // Ready-made legs for the common plans: hooves, paws and flat feet. All take the hip or shoulder joint and a few thicknesses.
 import type { Paint, Ring, RigBuilder, Shape, V2, V3 } from './animals-rig.ts';
+import { hand, type Hand } from './animals-primate.ts';
 
 /** One pair of ungulate legs. x and y place the hip joint, k is the height of the carpus or hock, back is how far the hock sits behind the hip.
  *  A slender leg is drawn bone by bone: a joint at the knee or hock, the cannon, the fetlock, a sloping pastern and the hoof.
@@ -63,6 +64,7 @@ export interface PawLeg {
   top: number; wide?: number; arm: number;     // half depth and width of shoulder or thigh, half depth above the middle joint
   bone: number; paw: number;                   // half depth of the shin at its thinnest, half width of the paw
   toes?: string;                              // rounded digital pads for cats
+  hand?: Partial<Hand> & Pick<Hand, 'skin' | 'nail'>;   // fingers and a thumb instead, for an ape or a monkey
   toe?: number;                                // how far the paw reaches forward, default 1.6 paws
   back?: number; foot?: number;                // offsets from the hip: middle joint (backward), sole (forward)
   flat?: boolean;                              // hind leg with the knee in front and the heel on the ground
@@ -72,7 +74,7 @@ export interface PawLeg {
 export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void {
   const f = which === 'front', kx = o.x - (o.back ?? (f ? 0.06 : o.flat ? -0.05 : 0.2) * o.y), sx = o.x + (o.foot ?? (f ? 0.02 : o.flat ? -0.04 : -0.1) * o.y), d = o.y - o.k, w = o.wide ?? o.top * 0.6, z = o.z, seg = o.seg ?? 6, toe = o.toe ?? 1.6;
   b.leg(which, {
-    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, tag: o.tag,
+    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, chiral: !!o.hand, tag: o.tag,
     upper: s => {
       // A deep fold exposes the back of the hock. Round off the end of
       // the haunch past the pivot so there is no open ring above the paw.
@@ -88,7 +90,8 @@ export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void 
     },
     lower: s => {
       const h = Math.min(o.paw * 0.95, o.k * 0.4), thick = f || o.flat ? o.arm : o.bone * 1.2, at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
-      s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * (s.fine && o.toes ? .66 : toe), o.paw * .94, o.paw * .95]], o.low, { z, seg, caps: 'end', sole: true });
+      s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * (s.fine && o.toes ? .66 : s.fine && o.hand ? 0.9 : toe), o.paw * .94, o.paw * .95]], o.low, { z, seg, caps: 'end', sole: true });
+      if (o.hand) hand(s, { x: sx + o.paw * 0.3, z, palm: o.paw, reach: o.paw * (toe - 0.1), ...o.hand });
       if (s.fine && o.toes) {
         // Four distinct toes. The outer toes are set back at the edges of
         // the central pad and rest above the sole used for foot planting.

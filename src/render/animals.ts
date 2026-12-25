@@ -65,7 +65,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
   // Only flexible parts pay for skinning. Penguins share the short neck and tail-root blend.
   const supple = rig.spec.joinedNeck || (!fossil && !rig.spec.continuous && rig.legs.length === 4 &&
     !rig.plan.swimmer && !rig.plan.serpentine && !LAND_REPTILES.has(s) && s !== 'dimetrodon' && !!SPECIES[s]);
-  if (fossil || rig.spec.continuous || supple) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus',supple);
+  if (fossil || rig.spec.continuous || supple) rig.bindings = bindSkin(rig,s !== 'asteroceras' && s !== 'anomalocaris' && s !== 'eurypterus',supple,rig.legs.length > 0 && !rig.plan.swimmer);
   rig.supple = supple;
   rig.geo.forEach((g, i) => {
     if (rig.bindings && (!supple || rig.bindings[i].links.length)) g.userData.flexible = true;
