@@ -410,8 +410,10 @@ button.line-m:hover .news-t { text-decoration: underline; text-underline-offset:
 .in-name h2 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .in-name p { font-size: .875rem; line-height: 1.2; color: #FFF1CC; text-shadow: 0 1px 1px var(--line), 0 0 2px var(--line); }
 .in-grow { display: none; }
-.alarm { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; align-items: center; margin-bottom: .375rem; padding: .375rem .5rem; border-radius: .5625rem; border: 2px solid var(--line); background: linear-gradient(#FFE9DF, #F9C9B6); font-weight: 600; line-height: 1.2; }
+.alarm { flex: none; display: flex; flex-wrap: wrap; gap: .375rem .5rem; align-items: center; margin-bottom: .375rem; padding: .375rem .5rem; border-radius: .5625rem; border: 2px solid var(--line); background: linear-gradient(#FFE9DF, #F9C9B6); font-weight: 600; line-height: 1.2; }
 .alarm > .ic { color: var(--red); }
+/* The words keep at least 11.5rem. A button that has no room beside them goes under them, at the right. */
+.alarm > .ic { flex: none; } .alarm > span { flex: 1 1 11.5rem; min-width: 0; } .alarm > div { flex: none; margin-left: auto; } .alarm > div:empty { display: none; } .alarm .btn { white-space: nowrap; }
 .tab-body { flex: 0 1 auto; min-height: 0; padding: .625rem .6875rem .75rem; overflow-y: auto; }
 .tab-body.only { padding-top: .5rem; }
 .tab-body > * + * { margin-top: .625rem; }
