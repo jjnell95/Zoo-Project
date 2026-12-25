@@ -7,6 +7,7 @@ import { PAINTED } from '../src/content/paints.ts';
 import { GLSL_TAG, GLSL_UNTAG, SIGN, WINDOW, lampOf, paintMark, roleOf, setLamp, setPaint, setSurface, surfaceOf, toneOf, type Lamp, type Role } from '../src/render/surface-tag.ts';
 import { C } from '../src/render/models-parts.ts';
 import { paintedColors } from '../src/render/models-paint.ts';
+import { LETTERING } from '../src/render/models-signs.ts';
 import { version } from '../src/render/view-lite.ts';
 import { isSign } from '../src/sim/signs.ts';
 import { lightsOf } from '../src/render/view-lamps.ts';
@@ -75,4 +76,11 @@ test('the eye loses color only after dark, and steam and spring follow the light
   s.mood.set('evening', true); assert.ok(u.uDusk.value > 0.1 && u.uTone.value.x < 0.7 && u.uTone.value.x < u.uTone.value.z); s.mood.set('day', true); assert.equal(u.uDusk.value, 0); assert.deepEqual(u.uTone.value.toArray(), [1, 1, 1]); s.dispose();
   // One uniform, one object: what the mood writes is what the spring reads.
   const w = warmthUniforms(u); for (const k of Object.keys(w) as (keyof typeof w)[]) assert.equal(w[k], u[k]);
+});
+
+test('a painted board is there from both sides, however plain the copy', () => {
+  for (const id of ['exhibit_sign', 'welcome_arch'] as const) for (const cell of [0, 0.02, 0.045]) {
+    const full = buildingShape(id).body, g = cell ? version(full, cell) : full, mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial()), { w, h, y, z } = LETTERING[id];
+    for (const side of [1, -1]) for (let i = 0; i < 9; i++) { const from = new THREE.Vector3((i / 8 - 0.5) * w * 0.9, y + ((i % 3) / 2 - 0.5) * h * 0.8, 3 * side), hit = new THREE.Raycaster(from, new THREE.Vector3(0, 0, -side)).intersectObject(mesh)[0]; assert.ok(hit && Math.abs(hit.point.z * side - z) < 0.01, `${id} ${cell} ${side}`); }
+  }
 });
