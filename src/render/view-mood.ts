@@ -200,6 +200,8 @@ export class Mood {
   private readonly tone = new THREE.Vector3(1, 1, 1);
   private readonly paleByDay: THREE.Color; private readonly hazeByDay: THREE.Vector4;
   constructor(readonly u: MoodUniforms, private rigging: Rigging) { this.paleByDay = rigging.clear.pale.clone(); this.hazeByDay = rigging.haze.clone(); }
+  /** The plain picture throws no shadows. A low sun that nothing stands in the way of would bleach the land, so it is turned down a little. */
+  private bare = false; plain(bare: boolean): void { if (bare !== this.bare) { this.bare = bare; this.u.uFine.value = bare ? 0 : 1; this.apply(this.now); } }
   get turning(): boolean { return this.t < 1; }
   /** Is there anything for the lamps to do, now or in a moment? */
   get lit(): boolean { return this.now.lamps > 0 || this.now.mist > 0 || this.id !== 'day'; }
@@ -210,7 +212,7 @@ export class Mood {
   frame(dt: number): void { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / TURN); this.apply(between(this.from, LOOKS[this.id], ease(this.t))); }
   private apply(l: Look): void {
     this.now = l; this.stamp++; const { sky, fill, clear, aim } = this.rigging, u = this.u;
-    clear.warm.setRGB(...l.key); clear.bright = l.power; clear.clouds = l.clouds; sky.color.setRGB(...l.sky); sky.groundColor.setRGB(...l.soil); sky.intensity = l.skyPower; fill.color.setRGB(...l.fill); fill.intensity = l.fillPower;
+    clear.warm.setRGB(...l.key); clear.bright = l.power * (this.bare ? 1 - 0.7 * Math.max(0, 1 - l.dir[1] / LOOKS.day.dir[1]) : 1); clear.clouds = l.clouds; sky.color.setRGB(...l.sky); sky.groundColor.setRGB(...l.soil); sky.intensity = l.skyPower; fill.color.setRGB(...l.fill); fill.intensity = l.fillPower;
     // A cloud over the evening is a dark one.
     clear.pale.copy(this.paleByDay); if (l !== LOOKS.day) clear.pale.lerp(sky.color, 0.75);
     this.dir.set(...l.dir); aim(this.dir); u.uSunward.value.copy(this.dir);

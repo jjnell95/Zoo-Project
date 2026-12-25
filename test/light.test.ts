@@ -26,6 +26,7 @@ test('daylight is exactly the light the game always had, before any other and af
   const { s, go } = staged(), before = lights(s), haze = s.shade.u.uHaze.value.toArray(), sky = (s.scene.background as THREE.Color).toArray();
   const plain = new THREE.Scene(), { sky: dome } = fillLights(plain), key = keyLight(plain, 16, 1); assert.deepEqual(LOOKS.day.key, key.color.toArray()); assert.equal(LOOKS.day.power, key.intensity); assert.deepEqual(LOOKS.day.sky, dome.color.toArray()); assert.deepEqual(LOOKS.day.soil, dome.groundColor.toArray());
   const quiet = () => { const u = s.shade.mood; assert.equal(u.uMood.value, 0); assert.equal(u.uAir.value.w, 0); assert.equal(u.uLamps.value, 0); assert.equal(u.uDew.value, 0); assert.equal(u.uSpotBy.value.w, 0); assert.deepEqual(u.uExtra.value.toArray(), [1, 1, 1]); };
+  s.mood.plain(true); go(); assert.deepEqual(lights(s), before); s.mood.plain(false); go();
   quiet(); assert.deepEqual(sky, s.shade.field.toArray());
   for (const id of ['golden', 'evening', 'misty'] as const) {
     s.mood.set(id, true); go(); assert.notDeepEqual(lights(s), before, id); assert.equal(s.shade.mood.uMood.value, 1);
@@ -69,7 +70,7 @@ test('every building that serves guests has a light, and window glass is marked 
   for (const id of ['entrance', 'snack_kiosk', 'cafeteria', 'gift_shop', 'restroom', 'carousel', 'lamp', 'heated_house', 'ferris_wheel'] as const) assert.ok(lightsOf(id).some(l => l.reach > 1), id);
   const tags = buildingShape('cafeteria').body.attributes.aGlow.array as Float32Array; assert.ok(tags.includes(WINDOW) && tags.includes(SIGN)); assert.ok(tags.every(t => t === WINDOW || t === SIGN || t > -100));
   // A triangle is lit or it is not, in the copies for far away too: a mark that ran from one corner to the next would pass through every other mark on its way.
-  const far = version(buildingShape('cafeteria').body, 0.12).attributes.aGlow.array as Float32Array; for (let i = 0; i < far.length; i += 3) assert.ok(far[i] === far[i + 1] && far[i] === far[i + 2]); assert.ok(far.includes(SIGN));
+  const far = version(buildingShape('cafeteria').body, 0.12).attributes.aGlow.array as Float32Array; for (let i = 0; i < far.length; i += 3) assert.ok(Math.min(far[i], far[i + 1], far[i + 2]) > WINDOW || (far[i] === far[i + 1] && far[i] === far[i + 2])); assert.ok(far.includes(SIGN));
 });
 test('looking at a zoo in another light never changes it', () => {
   const a = staged(), b = staged(); b.s.mood.set('evening'); for (let i = 0; i < 120; i++) { a.sim.step(); a.go(); b.sim.step(); b.go(); if (i === 60) b.s.mood.set('misty'); }

@@ -85,7 +85,7 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.shade.mood.uFine.value = s.shadows ? 1 : 0; this.stood = ''; }
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.mood.plain(!s.shadows); this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
     const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world, !bare, this.rig.close); if (bare) this.people.ground(b, 0.42); b.end();
