@@ -15,6 +15,8 @@ import { loadSim } from '../src/sim/sim.ts';
 import { writeState } from '../src/sim/save.ts';
 import { likedToys, plants, suitability } from '../src/sim/suitability.ts';
 import { build, field, must, yard } from './fixture-people.ts';
+import { Springs } from '../src/render/view-springs.ts';
+import { Shade } from '../src/render/view-shade.ts';
 import { Bench } from './fixture-animals.ts';
 
 const calm = (b: Bench) => { for (const e of b.state.exhibits) { e.food = 20; e.dirt = 0; } for (const a of b.state.animals) { a.composure = 90; a.hunger = 90; a.energy = Math.max(a.energy, 60); a.sick = null; a.pregnant = 0; } };
@@ -125,4 +127,9 @@ test('all four differ by age, and by sex where life does', () => {
 test('advice counts plants the way people do', () => {
   const by = (name: RegExp) => Object.values(PROPS).find(p => name.test(p.name))!.id;
   assert.equal(plants(2, by(/^Cedar of Lebanon$/)), 'cedars of Lebanon'); assert.equal(plants(2, by(/^Bird of paradise$/i)), 'birds of paradise'); assert.equal(plants(2, by(/^American elm$/)), 'American elms'); assert.equal(plants(3, by(/^Poppies$/)), 'clumps of poppies'); assert.equal(plants(1, by(/^Copper beech$/)), 'copper beech');
+});
+
+test('steam drifts less for whoever asks for less motion', () => {
+  const { b } = bathers(0, 'japanese_macaque', 1), scene = new THREE.Scene(), springs = new Springs(scene, new Shade(), 0), sway = () => ((scene.getObjectByName('Steam') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uCalm.value as number;
+  springs.frame(b, 1, 0, 0, 0, false); assert.equal(sway(), 1); springs.frame(b, 1, 0, 0, 0, true); assert.ok(sway() < 0.5); springs.dispose();
 });

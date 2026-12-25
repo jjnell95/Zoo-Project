@@ -37,15 +37,19 @@ export function ropeShape(spans: readonly Span[], fine: boolean, pin = 0.05): TH
 
 /** One mesh for all the ropes in an exhibit, and one more for each tree deck. A zoo without a climbing pole has none of either. */
 export class Ropes {
-  private stamp = -1; private readonly made: { near: THREE.BufferGeometry; far: THREE.BufferGeometry; mesh: THREE.Mesh }[] = []; private readonly decks: THREE.Mesh[] = [];
+  private stamp = -1; private made: { key: string; near: THREE.BufferGeometry; far: THREE.BufferGeometry; mesh: THREE.Mesh }[] = []; private readonly decks: THREE.Mesh[] = [];
   private ledge: THREE.BufferGeometry | null = null;
   constructor(private scene: THREE.Object3D, private stuff: Stuff) {}
   private mesh(g: THREE.BufferGeometry): THREE.Mesh { const m = new THREE.Mesh(g, this.stuff.solid); m.castShadow = m.receiveShadow = true; m.customDepthMaterial = this.stuff.solidDepth; m.matrixAutoUpdate = false; this.scene.add(m); return m; }
+  /** The sim ties its ropes again after every edit anywhere. Here only an exhibit whose ropes hang differently gets new ones, for each is thousands of corners. */
   sync(sim: Sim): void {
-    const stamp = buildStamp(sim); if (stamp === this.stamp) return; this.stamp = stamp; this.clear();
-    const net = treetops(sim); if (!net.ropes.length) return;
-    const by = new Map<number, Span[]>(); for (const r of net.ropes) { const l = by.get(r.a.exhibit); if (l) l.push(r); else by.set(r.a.exhibit, [r]); }
-    for (const spans of by.values()) { const near = ropeShape(spans, true), far = ropeShape(spans, false); this.made.push({ near, far, mesh: this.mesh(near) }); }
+    const stamp = buildStamp(sim); if (stamp === this.stamp) return; this.stamp = stamp;
+    const net = treetops(sim), by = new Map<number, Span[]>(), old = new Map(this.made.map(r => [r.key, r])); for (const r of net.ropes) { const l = by.get(r.a.exhibit); if (l) l.push(r); else by.set(r.a.exhibit, [r]); }
+    this.made = [...by].map(([id, spans]) => {
+      const key = `${id}/${spans.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join())}`, have = old.get(key); if (have) { old.delete(key); return have; }
+      const near = ropeShape(spans, true), far = ropeShape(spans, false); return { key, near, far, mesh: this.mesh(near) };
+    });
+    for (const r of old.values()) this.cut(r); for (const m of this.decks) this.scene.remove(m); this.decks.length = 0;
     for (const p of net.stops.values()) if (p.tree) {
       if (!this.ledge) { this.ledge = wrap(solidShape('ledge:body', treeDeck)!); this.ledge.computeBoundingSphere(); }
       const m = this.mesh(this.ledge); m.position.set(p.x, p.tie, p.y); m.updateMatrix(); m.matrixWorldNeedsUpdate = true; this.decks.push(m);
@@ -53,8 +57,8 @@ export class Ropes {
   }
   /** `dots` is pixels per tile: strands are for those who are close enough to see them. */
   commit(c: Culler, dots: number): void { const fine = c.level === 0 && dots > 95; for (const r of this.made) { r.mesh.geometry = fine ? r.near : r.far; r.mesh.castShadow = c.level < 2; } }
-  private clear(): void { for (const r of this.made) { this.scene.remove(r.mesh); r.near.dispose(); r.far.dispose(); } for (const m of this.decks) this.scene.remove(m); this.made.length = this.decks.length = 0; }
-  dispose(): void { this.clear(); this.ledge?.dispose(); }
+  private cut(r: Ropes['made'][number]): void { this.scene.remove(r.mesh); r.near.dispose(); r.far.dispose(); }
+  dispose(): void { for (const r of this.made) this.cut(r); for (const m of this.decks) this.scene.remove(m); this.made.length = this.decks.length = 0; this.ledge?.dispose(); }
 }
 /** Does a pole with its little roof stand between the camera and somebody up on the ropes? */
 export function hidden(net: Net, at: { x: number; y: number }, eye: { x: number; z: number }): boolean {

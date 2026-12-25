@@ -89,7 +89,8 @@ export class Springs {
   /** `level` is how plain the picture is: 0 close by, 1 and 2 from further off, where a few puffs do. `calm` asks for less motion. */
   frame(sim: Sim, winter: number, summer: number, snow: number, level: number, calm: boolean): void {
     const v = sim.d.versions, stamp = `${v.buildings}.${v.terrain}`; if (stamp !== this.stamp) { this.stamp = stamp; this.lay(sim); }
-    if (!this.n) return; this.own.uCold.value = 0.12 + 0.88 * Math.min(1, Math.max(winter, 0.45 * (1 - summer), 0.5 * this.own.uLamps.value));       // evening air is cool this.own.uCalm.value = calm ? 0.3 : 1;
+    if (!this.n) return; this.own.uCold.value = 0.12 + 0.88 * Math.min(1, Math.max(winter, 0.45 * (1 - summer), 0.5 * this.own.uLamps.value));       // evening air is cool
+    this.own.uCalm.value = calm ? 0.3 : 1;
     this.snow.visible = snow > 0.2; this.water.visible = true; this.steam.visible = true; this.steam.geometry.instanceCount = this.n * (level > 1 ? 6 : level ? 11 : PUFFS);
   }
   dispose(): void { this.scene.remove(this.water, this.steam, this.snow); this.water.dispose(); this.snow.dispose(); for (const o of [this.water, this.steam, this.snow]) { o.geometry.dispose(); o.material.dispose(); } }

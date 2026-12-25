@@ -8,7 +8,7 @@ import { edgeTiles, groundY } from '../core/grid.ts';
 import { roomTiles } from '../sim/blueprint.ts';
 import { stainable } from '../content/paints.ts';
 import { flowNear, type Flow } from './view-flow.ts';
-import { PATH_RISE, WATER_ID, type Relief } from './view-relief.ts';
+import { PATH_RISE, type Relief } from './view-relief.ts';
 import { eachPiece } from './view-edging.ts';
 
 type RGB = readonly [number, number, number];
@@ -42,4 +42,3 @@ export function fenceStains(p: Blueprint): Map<number, PaintId> {
   for (const [e, id] of p.fence) { if (!stainable(id)) continue; const by = edgeTiles(p, e).map(t => home.get(t)).filter((i): i is number => i !== undefined && !!p.rooms[i].stain).sort((a, b) => a - b)[0]; if (by !== undefined) m.set(e, p.rooms[by].stain!); }
   return m;
 }
-export const wetPath = (w: World, t: number) => WATER_ID[w.terrain[t]];

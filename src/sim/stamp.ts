@@ -8,7 +8,7 @@ import { edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } 
 import { growsOn } from '../core/roots.ts';
 import { spoken } from './animal-names.ts';
 import { coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
-import { Shed, Sieve, freshBuilding, heldBy, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
+import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions } from './exhibits.ts';
 import { program } from './feedings.ts';

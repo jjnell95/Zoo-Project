@@ -12,7 +12,9 @@ import { spawnAnimal } from '../src/sim/animals.ts';
 import { forecast } from '../src/sim/suitability.ts';
 import { readiness } from '../src/sim/readiness.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
-import { ropeShape } from '../src/render/view-ropes.ts';
+import { Ropes, ropeShape } from '../src/render/view-ropes.ts';
+import { Stuff } from '../src/render/view-objects.ts';
+import { Shade } from '../src/render/view-shade.ts';
 import { allItems, buildingFacts, speciesFacts } from '../src/ui/catalogue.ts';
 import { doing } from '../src/ui/text.ts';
 
@@ -176,4 +178,13 @@ test('a baby that is off sick, or has grown, sits down beside its parent without
   const s = pen(); ok(s, { type: 'building', def: 'treetop_tower', x: 14, y: 13, rot: 0 }); const A = [...treetops(s).stops.values()][0], ma = spawnAnimal(s, 'spider_monkey', 'f', 13.5, 17.5), kid = spawnAnimal(s, 'spider_monkey', 'f', 13.5, 17.5); ma.born = -SPECIES.spider_monkey.maturity * 1.5 * 12 * 720; ma.hunger = ma.energy = 100;
   Object.assign(kid, { dam: ma.id, born: s.state.tick, aloft: { way: 'ride', at: ma.id, to: 0, d: 0, turn: 0, goal: 0, halt: 0 } }); Object.assign(ma, { aloft: { way: 'deck', at: A.id, to: 0, d: 0, turn: 0.4, goal: 0, halt: 0 }, act: 'sit', actUntil: 1e9 });
   for (let i = 0; i < 30; i++) s.step(); assert.equal(kid.aloft?.way, 'ride'); kid.sick = 'a cold'; let far = 0; for (let i = 0; i < 6; i++) { s.step(); far = Math.max(far, Math.hypot(kid.x - kid.px, kid.y - kid.py)); } assert.notEqual(kid.aloft?.way, 'ride'); assert.ok(far < 0.25, `${far}`);
+});
+
+test('an edit somewhere else leaves the drawn ropes alone, and one that moves a rope makes that exhibit new ones', () => {
+  const s = pen(), scene = new THREE.Scene(), r = new Ropes(scene, new Stuff(new Shade())), meshes = () => scene.children.slice(); fence(s, 26, 10, 10, 10, 'glass_wall');
+  for (const x of [12, 16, 28, 32]) pole(s, x, 14); r.sync(s); const first = meshes(); assert.equal(first.length, 2);
+  ok(s, { type: 'prop', items: [{ def: 'flower_bed', x: 3.5, y: 3.5 }] }); r.sync(s); assert.deepEqual(meshes().map(m => m.id), first.map(m => m.id));
+  let gone = 0; for (const m of first) (m as THREE.Mesh).geometry.addEventListener('dispose', () => gone++);
+  pole(s, 30, 17); r.sync(s); const next = meshes(); assert.equal(next.length, 2); assert.equal(next.filter(m => first.includes(m)).length, 1); assert.equal(gone, 1);
+  s.undo(); r.sync(s); assert.equal(meshes().length, 2); r.dispose(); assert.equal(scene.children.length, 0);
 });
