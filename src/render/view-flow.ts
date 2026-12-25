@@ -198,6 +198,12 @@ export class Flow {
     return same ? null : out;
   }
 
+  /** The outer side of the kerb along an open side of a tile, with the way in at every point. Nothing along another path, a fence or a wall. */
+  kerb(x: number, y: number, side: number): [x: number, y: number, inX: number, inY: number][] {
+    const t = y * this.w + x; if (!this.at(x, y) || !this.open(x, y, side) || this.from.held?.(t, side)) return [];
+    const next = (side + 1) & 3, [dx, dy] = STEP[side], [ox, oy] = BEYOND[side], on = this.open(x, y, next) ? t * 4 + next : this.open(x + dx, y + dy, side) ? (t + dy * this.w + dx) * 4 + side : (t + (dy + oy) * this.w + dx + ox) * 4 + ((side + 3) & 3);
+    return [...this.marks.get(t * 4 + side)!, this.marks.get(on)![0]].map((p) => [...place(p, INSET), p.nx, p.ny]);
+  }
   /** The seam along a side where other paving begins, and the same line `wide` further in, for the course of stone that is laid along it. Nothing on any other side. */
   band(x: number, y: number, side: number, wide: number): [x: number, y: number, inX: number, inY: number][] {
     const a = this.at(x, y), b = this.at(x + BEYOND[side][0], y + BEYOND[side][1]); if (!b || a === b) return [];

@@ -28,6 +28,7 @@ export interface World {
   barrierCond: Uint8Array;    // edgeCount, 0..100 condition
   litter: Uint8Array;         // w*h 0..255
   owned: Uint8Array;          // w*h 1 = buildable zoo land
+  edging?: Uint8Array;        // w*h what runs along the sides of a path, 0 = none, else index+1 into EDGING_IDS. Only to look at, and only there once something has been laid
 }
 
 /* ------------------------------------------------------------------ content definitions */
@@ -36,6 +37,8 @@ export type Track = 'husbandry' | 'design' | 'hospitality' | 'marine' | 'deeptim
 export interface Unlockable { research?: string }   // research node id that unlocks it. Absent = available from the start
 
 export interface TerrainDef { id: TerrainId; name: string; cost: number; color: string; colorB: string; water?: 'fresh' | 'salt'; biomes: Biome[] }
+export type EdgingId = 'stone' | 'timber' | 'flowers' | 'hedge' | 'rope';
+export interface EdgingDef { id: EdgingId; name: string; cost: number; hint: string }
 export interface PathDef extends Unlockable { id: PathId; name: string; cost: number; color: string; speed: number; appeal: number }
 
 export interface BarrierDef extends Unlockable {
@@ -315,7 +318,7 @@ export type Command =
   | PlaceCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
-  | { type: 'path'; tiles: number[]; path: PathId | null }
+  | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null }   // without edging, what runs along a path already stays
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
   | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot }

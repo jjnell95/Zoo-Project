@@ -1,5 +1,5 @@
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
-import type { HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PlaceCommand, PlaceId, PropId, Ref, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
+import type { EdgingId, HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghost, Outcome, PathId, Pick, PlaceCommand, PlaceId, PropId, Ref, Rot, SpeciesId, StaffRole, TerrainId } from '../core/types.ts';
 import type { Sfx } from '../core/game.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PLACES, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
@@ -35,7 +35,7 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode; bend: Bend; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode; bend: Bend; edging?: EdgingId | null; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean; word?: string } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -360,7 +360,7 @@ export class Tools {
       }
       case 'path': {
         const { tiles, note } = drawPath(w, o.pathMode, o.pathWidth, tile!, s && { from: s.a.tile!, seen: s.seen, xFirst: s.xFirst ?? true, trail: s.trail }, o.bend);
-        return { cmds: [{ type: 'path', tiles, path: t.id }], ghost: { kind: 'tiles', tiles, color: PATHS[t.id].color, flow: t.id }, note };
+        return { cmds: [{ type: 'path', tiles, path: t.id, ...(o.edging === undefined ? {} : { edging: o.edging }) }], ghost: { kind: 'tiles', tiles, color: PATHS[t.id].color, flow: t.id }, note };
       }
       case 'prop': {
         const d = PROPS[t.id];

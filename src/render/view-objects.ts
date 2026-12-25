@@ -1,7 +1,7 @@
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
 import { hub, WHEEL, gondola, spokes } from './models-midway.ts';
-import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, Rot } from '../core/types.ts';
+import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, Rot } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
@@ -21,6 +21,7 @@ import type { Ground } from './view-ground.ts';
 import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { clearOf, flowOn } from './view-flow.ts';
+import { edgingModel, GROWS } from './models-edging.ts';
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
@@ -237,6 +238,12 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
   shapes.set(key, g); prints.set(mark, g); return g;
+}
+/** Half a tile of what runs along a path. Hedges and flowers are leafy, the rest is plain. */
+export function edgingShape(id: EdgingId, kind: number, season: Season): THREE.BufferGeometry {
+  const leaves = GROWS.has(id), key = `edging:${id}:${kind}:${leaves ? season : ''}`, have = shapes.get(key); if (have) return have;
+  const g = slim(edgingModel(id, kind, season), leaves), top = Math.max(0.05, g.boundingBox?.max.y ?? 0.2); scalar(g, 'aGlow', () => 0); if (leaves) scalar(g, 'aSway', (_x, y) => (id === 'flowers' ? 0.25 : 0.05) * Math.max(0, y / top) ** 1.6 * 0.4);
+  g.computeBoundingBox(); g.computeBoundingSphere(); shapes.set(key, g); return g;
 }
 export const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0): THREE.BufferGeometry | null => {
   const have = shapes.get(key); if (have) return have; const g = make(); if (!g || !g.attributes.position) return null;

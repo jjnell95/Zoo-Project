@@ -11,7 +11,8 @@ import { BENDS } from './curve.ts';
 import { BRUSH_SHAPES } from './brush-shape.ts';
 import { LANDSCAPES } from '../content/wilds.ts';
 import { landscapeMix } from './planting.ts';
-import { BUILDINGS, SPECIES } from '../content/index.ts';
+import { BUILDINGS, EDGINGS, EDGING_IDS, SPECIES } from '../content/index.ts';
+import type { EdgingId } from '../core/types.ts';
 import { BIOME, money } from './text.ts';
 import { dimensions, starterGroup } from '../sim/habitats.ts';
 import { spoken } from '../sim/animal-names.ts';
@@ -268,9 +269,10 @@ export class Dock {
       ], () => T.planning ? 'plan' : 'now', v => T.startPaint(v === 'plan')));
     }
     if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })), shapes);
-    if (t.kind === 'path') out.push(segmented(b, 'How to draw the path', PATH_MODES.map(m => ({ v: m.v, text: [icon(m.ic), m.name], title: m.title })), () => o.pathMode, v => T.setOpts({ pathMode: v })));
+    if (t.kind === 'path') out.push(segmented(b, 'How to draw the path', PATH_MODES.map(m => ({ v: m.v, text: [icon(m.ic), m.name], title: m.title })), () => o.pathMode, v => T.setOpts({ pathMode: v }), 'path-mode'));
     if (t.kind === 'path') out.push(b.show(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), () => o.pathMode !== 'plaza' && o.pathMode !== 'round'));
     if (t.kind === 'path') out.push(b.show(segmented(b, 'Bend', BENDS.map(v => ({ v: v.v, text: v.name, title: v.title + ' (R)' })), () => o.bend, v => T.setOpts({ bend: v })), () => o.pathMode === 'curve'));
+    if (t.kind === 'path') out.push(segmented<EdgingId | ''>(b, 'Border', [{ v: '', text: 'No border', title: 'Just the plain edge' }, ...EDGING_IDS.map(id => ({ v: id, text: EDGINGS[id].name, title: `${EDGINGS[id].hint}, ${money(EDGINGS[id].cost)} a tile` }))], () => o.edging ?? '', v => T.setOpts({ edging: v || null }), 'path-edge'));
     if (t.kind === 'prop') {
       const garden = o.garden;
       out.push(segmented(b, 'Planting', [
