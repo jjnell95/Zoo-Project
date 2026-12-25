@@ -4,6 +4,8 @@
 // the same numbers and the same pixels.
 //   node tools/frame-counters.mjs [html] [directory]
 //   node tools/frame-counters.mjs --compare [directory before] [directory after]
+// FRESH=1 has three.js send every changed buffer in the frame that changed it, as the game
+// itself does since it learnt to: set it for an older build, or its moving frames differ.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -19,6 +21,11 @@ if (process.argv[2] === '--compare') {
     console.log(`${s.name} pixels`.padEnd(44), `mean ${(sum / (p.length / 4 * 3)).toFixed(4)}/255, largest ${most}, ${differ} of ${p.length / 4} differ`);
   }
   for (const k of Object.keys(A.cadence)) row(`shadow maps a second, ${k}`, A.cadence[k], B.cadence[k]);
+  if (A.moving && B.moving) {
+    const differ = A.moving.frames.flatMap((f, i) => (f[0] === B.moving.frames[i][0] ? [] : [i]));
+    console.log('moving camera pixels'.padEnd(44), differ.length ? `frames ${differ.join(', ')} of ${A.moving.frames.length} differ` : `all ${A.moving.frames.length} frames the same`);
+    for (const k of ['mainTriangles', 'shadowTriangles', 'maps']) row(`moving camera ${k}`, A.moving[k], B.moving[k]);
+  }
   for (const k of ['frames', 'redraws', 'triangles', 'medianTriangles', 'p90Triangles', 'mostTriangles', 'worstError', 'meanError']) row(`running park ${k}`, A.running[k], B.running[k]);
   process.exit(0);
 }
@@ -31,7 +38,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'],
 });
-const report = { bytes: html.length, steady: [], cadence: {}, running: {} };
+const report = { bytes: html.length, steady: [], cadence: {}, moving: {}, running: {} };
 
 async function open(prefs) {
   const page = await browser.newPage({ offline: true, viewport: { width: 1152, height: 720 }, });
@@ -46,7 +53,7 @@ async function open(prefs) {
   await page.goto(url);
   await page.waitForSelector('html[data-ready]');
   // The page keeps its own loop for the interface. Every picture is asked for from here.
-  await page.evaluate(high => {
+  await page.evaluate(([high, fresh]) => {
     const game = window.menagerie, { view } = game, { gl } = view, set = game.setSpeed;
     game.setSpeed = () => set(0);
     if (high) { view.quality('high'); view.hold(0); }
@@ -63,13 +70,13 @@ async function open(prefs) {
     const still = fn => (...args) => { const at = performance.now(); performance.now = () => at; try { return fn(...args); } finally { delete performance.now; } };
     view.setSim = still(view.setSim.bind(view));
     /** One frame, and what went into it. `tick` moves the park on first. */
-    window.step = still((dt, tick = false, alpha = 1) => { if (tick) game.sim.step(); now = tally(); frame(dt, alpha, false); return now; });
+    window.step = still((dt, tick = false, alpha = 1) => { if (tick) game.sim.step(); now = tally(); if (fresh) gl.info.render.frame++; frame(dt, alpha, false); return now; });
     window.pixels = () => {
       const chip = gl.getContext(), { width, height } = gl.domElement, a = new Uint8Array(width * height * 4);
       chip.readPixels(0, 0, width, height, chip.RGBA, chip.UNSIGNED_BYTE, a); return a;
     };
     window.direct = camera => { now = tally(); gl.info.reset(); draw.call(gl, view.scene(), camera); };
-  }, prefs?.quality === 'high');
+  }, [prefs?.quality === 'high', !!process.env.FRESH]);
   const click = name => page.getByText(name, { exact: true }).filter({ visible: true }).first().click();
   return { page, click, start: async (...names) => { for (const n of names) await click(n); await page.waitForSelector('.bar'); await page.mouse.move(-20, -20); } };
 }
@@ -109,10 +116,24 @@ try {
         gl.render = draw; return out;
       });
       console.log(report.cadence);
+      // 3. The camera on the move with shadows on: pans, a zoom in, a turn and a zoom out, with the park stepping. Two builds that draw the same must agree on every frame.
+      report.moving = await page.evaluate(() => {
+        const { view } = window.menagerie, frames = [], moves = [], add = (n, fn) => { for (let i = 0; i < n; i++) moves.push(fn); };
+        view.focus(39, 61, 12); for (let i = 0; i < 14; i++) window.step(0.1);
+        add(14, () => view.pan(-43, 17)); add(10, () => view.pan(61, -38)); add(1, () => view.zoomBy(1.5)); add(5, () => view.pan(0, 55));
+        add(1, () => view.rotate(1)); add(7, () => view.pan(-90, 0)); add(1, () => view.zoomBy(0.45)); add(6, () => view.pan(120, 80));
+        for (const [i, move] of moves.entries()) {
+          move(); const f = window.step(0.1, i % 3 === 0), a = window.pixels(); let h = 2166136261;
+          for (let j = 0; j < a.length; j++) h = Math.imul(h ^ a[j], 16777619);
+          frames.push([(h >>> 0).toString(16), f.main, f.shadow]);
+        }
+        return { frames, mainTriangles: frames.reduce((n, f) => n + f[1], 0), shadowTriangles: frames.reduce((n, f) => n + f[2], 0), maps: frames.filter(f => f[2]).length };
+      });
+      console.log('moving camera', { ...report.moving, frames: report.moving.frames.length });
     }
     await page.close();
   }
-  // 3. A large park as a machine without a graphics chip plays it: scenery kept from frame to frame, the park running at ten frames a second.
+  // 4. A large park as a machine without a graphics chip plays it: scenery kept from frame to frame, the park running at ten frames a second.
   {
     const { page, start } = await open(null);
     await start('Load game', 'Atlas Gardens');

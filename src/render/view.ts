@@ -245,6 +245,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     },
     frame(dt, alpha, paused = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
+      // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A frame after one that drew the shadow map would be drawn from the buffers of the frame before.
+      gl.info.render.frame++;
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
       if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active)) {
