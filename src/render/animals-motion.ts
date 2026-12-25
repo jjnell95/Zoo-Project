@@ -134,6 +134,7 @@ export interface Cue {
   look: number; grown: number; male: boolean;            // bearing of something interesting, 0 newborn .. 1 adult
   slope: number; bank: number;                           // ground tilt along and across the body that the root has not taken up
   droop: number;                                         // 0..1 unwell
+  bite?: number;                                         // height of the leaves it is eating above its feet, in drawing metres
   p: Pose;
 }
 
@@ -170,6 +171,9 @@ export interface RigSpec {
   build(b: RigBuilder): void;
 }
 
+/** Joint angles that put the mouth at a height, and where it really comes to. `neck` is the pull of the trunk where there is one. */
+export interface Aim { neck: number; head: number; rear: number; x: number; y: number }
+const NECK_UP = 0.45, TRUNK_CURL = 0.12;   // radians a neck lifts above its drawn angle to feed, and the bend left in a trunk held out to a branch
 /** Does it stand on its toes with the ankle well off the ground? */
 const tall = (l: Leg, h: number) => l.foot >= 0 && l.ankle[1] > 0.17 * h;
 const RE = { neck: /^neck/, tail: /^tail/, trunk: /^trunk/, ear: /^ear/, wing: /^wing/, fin: /^fin/ };
@@ -250,6 +254,27 @@ export class Rig {
       for (let k = 0; k <= this.plan.neckMax; k += 0.04) if (this.mouth(k, abs + pitch * 0.5, h * this.belly, pitch)[1] <= y) return { neck: -k, head: abs - pitch * 0.5 + k, df };
     }
     return { neck: -this.plan.neckMax, head: abs + this.plan.neckMax, df: most };
+  }
+  private readonly aims = new Map<number, Aim>();
+  /** The bend that brings the mouth, or the tip of a trunk, to leaves at height y. As near as it gets when they are out of reach. Worked out once for each hundredth of its length. */
+  aim(y: number): Aim {
+    const key = Math.round(y / this.spec.len * 100), known = this.aims.get(key); if (known) return known;
+    const L = this.plan, rest = Math.max(0.01, this.muzzle[1]), trunk = L.eat === 'trunk' && this.trunk.length > 0;
+    // Down at the grass the nose points down, level with the eye it is held out, and above that it tips up.
+    const tip = y < rest ? L.headDown * (1 - y / rest) : Math.min(0.35, (y / rest - 1) * 0.9), out: Aim = { neck: 0, head: tip, rear: 0, x: this.muzzle[0], y: -Infinity };
+    const take = (at: V2, neck: number, head: number, rear: number) => { if (Math.abs(at[1] - y) < Math.abs(out.y - y) - 1e-6) { out.x = at[0]; out.y = at[1]; out.neck = neck; out.head = head; out.rear = rear; } };
+    if (trunk) for (let q = 0; q <= 3; q += 0.03) take(this.tip(q), -q, 0, 0);
+    else for (let k = L.neckMax; k >= -NECK_UP; k -= 0.03) take(this.mouth(k, tip, 0, 0), -k, tip + k, 0);
+    // Too high for four feet on the ground: up on two, if it is one of those that feed so.
+    if (L.eat === 'rear' && out.y < y - 0.02 * this.spec.len) for (let q = 0.1; q <= L.rear; q += 0.03) take(this.mouth(0.4 * q, 0.15 * q, 0.1 * this.belly, q), -0.4 * q, -0.45 * q, q);
+    this.aims.set(key, out); return out;
+  }
+  /** Where the end of the trunk is when it is held out by q, curled a little. */
+  private tip(q: number): V2 {
+    const K = this.trunk.length, last = this.trunk[K - 1], box = this.geo[last].boundingBox!, at = this.parts[last].at; let a = 0, px = 0, py = 0, cx = 0, cy = 0;
+    const go = (x: number, y: number) => { const dx = x - px, dy = y - py; cx += dx * Math.cos(a) - dy * Math.sin(a); cy += dx * Math.sin(a) + dy * Math.cos(a); px = x; py = y; };
+    this.trunk.forEach((n, i) => { go(this.parts[n].at[0], this.parts[n].at[1]); a += q / K + TRUNK_CURL * (0.25 + 0.5 * i); });
+    go(at[0] + (box.min.x + box.max.x) / 2, at[1] + box.min.y); return [cx, cy];
   }
   /** Lowest point of the head and the forward half of the neck as drawn, with the neck bent down by k and the head turned to `abs`: a mane reaches the ground before the chin does. */
   private under(k: number, abs: number, lower: number): number {
@@ -347,6 +372,13 @@ function bend(g: Pose, r: Rig, total: number): void { g.n0 = total * r.w(0); g.n
 function mouthDown(g: Pose, r: Rig, c: Cue, amt: number): void {
   const L = r.plan; bend(g, r, r.down.neck * amt * (1 - 0.16 * (1 - c.grown))); g.head = r.down.head * amt; g.df = r.down.df * amt; g.dh = L.stoop[1] * amt; if (L.stoop[0] > 0.3 && r.legs.length > 2) g.foldF = 0.9 * amt;
 }
+/** At the leaves of a tree or a bush: mouth where they are, a tug now and then, and the head working along the branch. A trunk goes out for them and back to the mouth. */
+function nibble(g: Pose, r: Rig, c: Cue, y: number, sway: number): void {
+  const a = r.aim(y), t = c.t, tug = pulse(t, 2.3, 0.6, c.seed);
+  if (r.trunk.length && r.plan.eat === 'trunk') { const q = Math.sin(t * 1.1 + c.seed * 9), out = smooth(clamp(0.5 + 1.1 * q, 0, 1)); g.trunk = mix(0.1, a.neck, out); g.curl = mix(-1.9 * (1 - out), TRUNK_CURL, out); return; }
+  bend(g, r, a.neck + 0.03 * sway - 0.05 * tug); g.head = a.head + 0.05 * Math.sin(t * 5) - 0.1 * tug; g.rear = a.rear; if (a.rear) { g.dh = 0.1; g.reach = 0.55 + 0.45 * tug; }
+  g.jaw = 0.1 + 0.08 * Math.sin(t * 5); g.nyaw = 0.12 * sway;
+}
 function lieDown(g: Pose, r: Rig, chin: number): void { g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, r.rest.neck * chin); g.head = r.rest.head * chin; }
 /** The posture an act asks for. */
 function posture(r: Rig, c: Cue): Pose {
@@ -370,7 +402,8 @@ function posture(r: Rig, c: Cue): Pose {
       if (L.sit === 'dog') { const k = pulse(t, 17, 2.6, s + 0.4); if (k > 0) { g.df = 0.5 * k; g.fx = 0.24 * k; g.tail = 0.9 * k; g.lame = 0; bend(g, r, 0.2 * k); g.head = 0.25 * k; g.jaw = 0.7 * k; } }       // a long stretch and a yawn
       break;
     case 'eat':
-      if (L.eat === 'browse') { bend(g, r, L.browse + 0.05 * sway); g.head = L.browse * 0.7 + 0.08 * Math.sin(t * 5); g.jaw = 0.12 + 0.1 * Math.sin(t * 5); g.nyaw = 0.25 * sway; }
+      if (c.bite !== undefined && !(L.eat === 'hold' && L.hand)) nibble(g, r, c, c.bite, sway);
+      else if (L.eat === 'browse') { bend(g, r, L.browse + 0.05 * sway); g.head = L.browse * 0.7 + 0.08 * Math.sin(t * 5); g.jaw = 0.12 + 0.1 * Math.sin(t * 5); g.nyaw = 0.25 * sway; }
       else if (L.eat === 'hold' && L.hand) { sit(g, r, c); const up = 0.5 + 0.5 * Math.sin(t * 1.5 + s * 9); g.reach = 0.45 + 0.55 * up; g.head = -0.22 - 0.1 * up; g.jaw = 0.1 * Math.abs(Math.sin(t * 6)); }
       else if (L.eat === 'trunk') { const up = smooth(0.5 + 0.5 * Math.sin(t * 1.1 + s * 9)); g.trunk = mix(0.1, -1, up); g.curl = mix(0.25, -1.9, up); g.head = 0.05 * up; }
       else if (L.eat === 'peck') { const k = pulse(t, 1.1, 0.8, s); mouthDown(g, r, c, 0.55 + 0.45 * smooth(k)); }
