@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { Rig } from '../src/render/view-camera.ts';
-import { Sheet, terrainBatch } from '../src/render/view-sheet.ts';
+import { Sheet, terrainBatch, TRICKLE } from '../src/render/view-sheet.ts';
+import { DIRT_STEPS, Ground } from '../src/render/view-ground.ts';
+import { Shade } from '../src/render/view-shade.ts';
+import { smallZoo } from './core-zoo.ts';
 
 type Sized = THREE.Texture<{ width: number; height: number }>;
 
@@ -184,4 +187,72 @@ test('a turning camera paints just once, preserves settled squares and honours e
   sheet.dispose();
   assert.equal(released,1);
   assert.equal(sheet.u.uSheet.value,null);
+});
+
+/** A chip that only counts: which squares were painted, by the corner of each in dots of the picture plane. */
+function counting() {
+  let target: THREE.WebGLRenderTarget | null = null;
+  const squares: string[] = [];
+  const gl = {
+    initRenderTarget() {}, getRenderTarget: () => target, setRenderTarget: (t: typeof target) => { target = t; },
+    getClearAlpha: () => 1, getClearColor: () => {}, setClearColor() {}, copyTextureToTexture() {},
+    render: (_: THREE.Scene, c: THREE.OrthographicCamera) => {
+      const side = target!.viewport.z / Math.round(target!.viewport.z / 192) || 192;
+      for (let x = 0; x < target!.viewport.z; x += side) for (let y = 0; y < target!.viewport.w; y += side) squares.push(Math.round(c.left + c.position.x + x) + ',' + Math.round(c.bottom + c.position.y + y));
+    },
+  } as unknown as THREE.WebGLRenderer;
+  return { gl, squares };
+}
+
+test('a small change goes over only the squares that show it, one at a time, and a season still goes over them all', () => {
+  const sheet = new Sheet(), camera = new THREE.OrthographicCamera(0, 960, 576, 0, 1, 200), { gl, squares } = counting();
+  camera.position.set(40, 30, 20); camera.updateMatrixWorld();
+  const paint = (dt: number) => { squares.length = 0; sheet.paint(gl, camera, 960, 576, dt); return squares.slice(); };
+  // Looking straight down the z axis, a dot of the picture is a unit of the world: squares of 192 dots, five by three and a bit in view.
+  const all = paint(1).length; assert.ok(all >= 15);
+  assert.equal(paint(1).length, 0);
+  // A block inside one square, and one lying across the corner where four meet.
+  sheet.touch(240, 230, 0, 250, 240, 3);
+  sheet.touch(570, 380, 0, 580, 390, 3);
+  // The first is painted at once if nothing has been lately, the rest keep their distance.
+  const seen: string[] = [], gaps: number[] = [];
+  for (let i = 0, last = 0; i < 400 && seen.length < 9; i++) { const got = paint(TRICKLE / 4); assert.ok(got.length <= 1, 'never a burst'); if (got.length) { seen.push(...got); gaps.push(i - last); last = i; } }
+  assert.deepEqual(gaps, [0, 4, 4, 4, 4]);
+  assert.deepEqual(seen, ['192,192', '384,192', '576,192', '384,384', '576,384'], 'the first noticed first, and no square twice');
+  for (let i = 0; i < 20; i++) assert.equal(paint(TRICKLE).length, 0);
+  // A change far outside the picture touches nothing that is kept.
+  sheet.touch(5000, 5000, 0, 5010, 5010, 3);
+  for (let i = 0; i < 4; i++) assert.equal(paint(TRICKLE).length, 0);
+  // A mark does not outlive a fresh coat: the season goes over everything and the trickle has nothing left to do.
+  sheet.touch(240, 230, 0, 250, 240, 3);
+  sheet.freshen();
+  let total = 0; for (let i = 0; i < 40; i++) total += paint(0.05).length;
+  assert.equal(total, all);
+  for (let i = 0; i < 4; i++) assert.equal(paint(TRICKLE).length, 0);
+  // A slow machine is given two squares a frame, however long the frame took.
+  sheet.freshen();
+  assert.equal(paint(0.1).length, 2);
+  sheet.dispose();
+});
+
+test('an exhibit that is a little dirtier repaints its own corner of the park, and new land repaints it all', () => {
+  const sim = smallZoo(), w = sim.state.world, scene = new THREE.Scene(), ground = new Ground(scene, new Shade(), sim), { gl } = counting();
+  const camera = new THREE.OrthographicCamera(-20, 20, 12, -12, 1, 200); camera.position.set(w.w / 2, 60, w.h / 2); camera.lookAt(w.w / 2, 0, w.h / 2); camera.updateMatrixWorld();
+  let whole = 0; const blocks: number[][] = [], sheet = ground.sheet, freshen = sheet.freshen.bind(sheet), touch = sheet.touch.bind(sheet);
+  sheet.freshen = () => { whole++; freshen(); }; sheet.touch = (...box) => { blocks.push(box); touch(...box); };
+  const look = () => { ground.readTiles(sim); ground.show(gl, camera, 960, 576, 1); };
+  look(); whole = 0;
+  look(); assert.deepEqual([whole, blocks.length], [0, 0], 'nothing changed, nothing to do');
+  const e = sim.state.exhibits[0], xs = [...e.tiles].map(i => i % w.w), ys = [...e.tiles].map(i => Math.floor(i / w.w));
+  // Less than a step of dirt is not painted at all.
+  e.dirt += 100 / DIRT_STEPS / 4; look(); assert.deepEqual([whole, blocks.length], [0, 0]);
+  e.dirt += 100 / DIRT_STEPS; look();
+  assert.equal(whole, 0, 'dirt alone never asks for the whole park');
+  assert.ok(blocks.length > 0 && blocks.length <= 6);
+  for (const [x0, y0, z0, x1, y1, z1] of blocks) { assert.ok(x1 > Math.min(...xs) && x0 <= Math.max(...xs) && z1 > Math.min(...ys) && z0 <= Math.max(...ys), 'only blocks the exhibit lies on'); assert.ok(y0 < y1); }
+  for (const x of [Math.min(...xs), Math.max(...xs) + 1]) for (const y of [Math.min(...ys), Math.max(...ys) + 1]) assert.ok(blocks.some(b => b[0] <= x && b[3] >= x && b[2] <= y && b[5] >= y), 'every corner of the exhibit is covered');
+  blocks.length = 0;
+  w.terrain[0] = w.terrain[0] ? 0 : 1; look();
+  assert.deepEqual([whole, blocks.length], [1, 0], 'other changes go over everything, as before');
+  ground.dispose();
 });
