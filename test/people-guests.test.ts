@@ -7,7 +7,7 @@ import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { BUILDINGS } from '../src/content/index.ts';
 import type { GuestGroup, Sim } from '../src/core/types.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
-import { box, field, herd, must, pave, rim, smallZoo, yard } from './fixture-people.ts';
+import { box, build, field, herd, hire, must, pave, rim, smallZoo, yard } from './fixture-people.ts';
 import { tileEdges } from '../src/core/grid.ts';
 
 const run = (s: Sim, n: number, each?: () => void) => { for (let i = 0; i < n; i++) { s.step(); each?.(); } };
@@ -115,6 +115,20 @@ test('a dangerous animal on the loose clears the walk', () => {
 test('an empty zoo, and one with no path at all, are survivable', () => {
   const s = field(); s.state.rating = 60; run(s, 1200, () => sound(s)); assert.ok(opinion(s).some(o => o.text === 'There are no animals'));
   s.state.world.path[entranceTile(s)] = 0; s.d.versions.paths++; assert.equal(spawnGroup(s), null); run(s, 100, () => sound(s));
+});
+test('a viewing bay is used: people sit on its benches, and those watching there go to the talk beside it', () => {
+  // A young zoo with two exhibits, where most of the day is the walk in and out. The bay and the station lie off the avenue, so nobody comes past them by chance.
+  const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 26, 1, 27); yard(s, x + 9, y - 19, 9, 7, 'moat', 'savanna'); yard(s, x - 10, y - 14, 8, 7, 'moat', 'savanna'); herd(s, 'zebra', x + 13, y - 16, 4); herd(s, 'capybara', x - 6, y - 11, 4);
+  must(s, { type: 'place', place: 'savanna_bay', x: x + 10, y: y - 22, rot: 0 }); pave(s, x, y - 20, 10, 1); pave(s, x + 17, y - 20, 2, 1);
+  const talk = build(s, 'encounter', x + 17, y - 21); for (let i = 0; i < 2; i++) hire(s, 'keeper'); hire(s, 'educator');
+  const sat = new Set<number>(), from = new Map<number, string>(); let came = 0;
+  run(s, 5000, () => { for (const g of s.state.guests) {
+    if (g.state === 'rest' && s.d.byId.building(g.goal.id)?.def === 'bench') { sat.add(g.id); assert.ok(g.energy < 100); }
+    if (g.goal.type === 'building' && g.goal.id === talk.id && from.get(g.id) === 'view') { came++; assert.ok(g.visit!.day!.some(m => m[0] === 'saw'), 'they have had their look, and it counts'); }
+    from.set(g.id, g.state);
+  } });
+  assert.ok(sat.size > 60, `${sat.size} parties sat down`); assert.ok(came >= 5, `${came} went over from the fence`);
+  assert.ok(talk.used > 5 * talk.feeding!.sessions, `${talk.used} people at ${talk.feeding!.sessions} talks`);
 });
 test('a crowd spreads out along the rail', () => {
   const s = field(), { x, y } = s.state.entrance; pave(s, x, y - 12, 1, 12); pave(s, x - 8, y - 12, 17, 2); yard(s, x - 8, y - 20, 16, 8, 'moat', 'savanna'); herd(s, 'zebra', x - 2, y - 17, 6);

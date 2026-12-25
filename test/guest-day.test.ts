@@ -84,6 +84,16 @@ test('failures say why: a wall, nobody home, nothing to eat, a line, a lion', ()
   assert.ok(all(q).some(m => m[0] === 'scare' && m[3] === 'lion'));
 });
 
+test('a steep price is given as the reason, and it is the one the party gives aloud', () => {
+  const s = smallZoo({ services: false }), { x, y } = s.state.entrance, why = new Map<string, number>(), seen = new Set<string>(); build(s, 'snack_kiosk', x + 2, y - 5, 1); build(s, 'soda_fountain', x + 2, y - 8, 1);
+  for (const b of s.state.buildings) if (BUILDINGS[b.def].price) b.price = Math.min(10, BUILDINGS[b.def].price! * 6);
+  run(s, 1800, () => { for (const g of s.state.guests) for (const [did, tick, id, of, , cause] of day(g)) {
+    if (did !== 'need' || of !== 'hunger' && of !== 'thirst' || tick !== s.state.tick || seen.has(`${g.id} ${of} ${tick}`)) continue; seen.add(`${g.id} ${of} ${tick}`); why.set(cause, (why.get(cause) ?? 0) + 1);
+    const def = s.d.byId.building(id)!.def, told = g.visit!.told; if (cause === 'price') assert.ok(told.includes(`pricey#${def}`), `${told}`); if (cause === 'line') assert.ok(told.includes(`line#${def}`), `${told}`);
+  } });
+  assert.ok((why.get('price') ?? 0) > 5, JSON.stringify([...why])); assert.equal(why.get('far'), undefined, `the counter is on the way in: ${JSON.stringify([...why])}`);
+});
+
 test('repeats become one line, and the dull old ones go first', () => {
   const s = field(), g = spawnGroup(s)!, v = g.visit = freshVisit(s, g, entranceTile(s), 0), rng = s.state.rng; g.loves = ['lion'];
   for (let i = 0; i < 3; i++) { s.state.tick++; note(s, g, v, 'bench', 10 + i, 'bench'); }
@@ -131,12 +141,14 @@ test('the Views layer gives every tile the view guests find there, and only wher
 
 test('it says what is in the way, planting or the fence, in the layer, the panel and the list alike', () => {
   const { s, x, y, e } = lane('hedge'), beside = idx(s.state.world, x, y - 13), row = () => readiness(s, e.id)!.rows.find(r => r.key === 'viewing')!;
-  assert.equal(viewField(s).why[beside], 2); assert.match(viewLine(s, e.id), /^The fence is hard to see through/); assert.equal(row().text, VIEW_SAYS.ok);
+  assert.equal(viewField(s).why[beside], 2); assert.match(viewLine(s, e.id), /^The fence is hard to see through/); assert.deepEqual([row().done, row().text], [true, 'Good enough for now.'], 'a hedge shows a little, and the list does not praise it');
   // Nothing at all to be seen: another path is no cure, and nobody says so.
+  must(s, { type: 'barrier', edges: rimOf(s, e.tiles), barrier: 'stockade' }); assert.deepEqual([viewLine(s, e.id), row().done, row().text], ['', false, VIEW_SAYS.fence], 'a sliver of light between the slats is no view');
   must(s, { type: 'barrier', edges: rimOf(s, e.tiles), barrier: 'stone_wall' }); assert.equal(viewLine(s, e.id), ''); assert.deepEqual([row().done, row().text], [false, VIEW_SAYS.fence]); assert.equal(viewField(s).why[beside], 2);
   must(s, { type: 'barrier', edges: rimOf(s, e.tiles), barrier: 'moat' }); assert.equal(viewField(s).why[beside], 0); assert.match(viewLine(s, e.id), /^The best view is from the path on the west side\.$/); assert.equal(row().text, VIEW_SAYS.ok);
-  must(s, { type: 'prop', items: box(s, x + 1, y - 16, 8, 7).flatMap(t => [0.25, 0.75].flatMap(a => [0.25, 0.75].map(b => ({ def: 'banana' as const, x: t % s.state.world.w + a, y: Math.floor(t / s.state.world.w) + b })))) });
-  assert.equal(viewField(s).why[beside], 1); assert.match(viewLine(s, e.id), /^Plants are in the way/);
+  const green = (from: number, wide: number) => must(s, { type: 'prop', items: box(s, x + from, y - 16, wide, 7).flatMap(t => [0.25, 0.75].flatMap(a => [0.25, 0.75].map(b => ({ def: 'banana' as const, x: t % s.state.world.w + a, y: Math.floor(t / s.state.world.w) + b })))) });
+  green(1, 1); assert.equal(viewField(s).why[beside], 1); assert.match(viewLine(s, e.id), /^Plants are in the way/); assert.deepEqual([row().done, row().text], [true, 'Good enough for now.']);
+  green(2, 7); assert.equal(viewField(s).why[beside], 1); assert.deepEqual([viewLine(s, e.id), row().done, row().text], ['', false, VIEW_SAYS.plants], 'a thicket from fence to fence shows nobody');
   // Behind a gap in the green, the best spot is the clear one, and nobody is told to build the path that is there.
   must(s, { type: 'bulldoze', tiles: box(s, x + 3, y - 16, 6, 7), what: 'props' }); assert.doesNotMatch(viewLine(s, e.id), /far back/);
   // A shop between the path and the fence is not a plant.

@@ -11,7 +11,7 @@ import { spoken } from './animal-names.ts';
 import { groundOf, HARD, maskFor, ROCK, wallsOf, walkTo, WATER } from './animal-nav.ts';
 import { buildingTiles } from './derive.ts';
 import { familyAt, isShy } from './exposure.ts';
-import { viewSpotInfo } from './paths.ts';
+import { connected, viewSpotInfo } from './paths.ts';
 import { count } from './suitability.ts';
 
 /** `tiles` is the ground it is about, `text` what happens there and then the cure. */
@@ -87,7 +87,7 @@ function crowded(s: Sim, e: Exhibit, ids: readonly SpeciesId[]): Finding[] {
 
 /** Shy animals settle where a family at the rail would leave them calm. The tiles are the best there is, for something to hide in. */
 function quiet(s: Sim, e: Exhibit, ids: readonly SpeciesId[]): Finding[] {
-  const shy = ids.filter(isShy), spots = shy.length ? viewSpotInfo(s, e.id) : []; if (!spots.length) return [];
+  const shy = ids.filter(isShy), spots = shy.length ? viewSpotInfo(s, e.id).filter(v => connected(s, v.tile)) : []; if (!spots.length) return [];
   const w = s.state.world, { solid } = groundOf(s), worst = shy.reduce((a, b) => SPECIES[b].flight > SPECIES[a].flight ? b : a), sp = SPECIES[worst], mask = maskFor(sp, false), roomy = (b: Building | undefined) => !!b && fitsIn(b, sp);
   const at: { t: number; felt: number }[] = [];
   for (const t of e.tiles.slice().sort((a, b) => s.d.cover[b] - s.d.cover[a] || a - b)) {

@@ -5,11 +5,11 @@ import { SPECIES } from '../content/index.ts';
 import { holds } from './animal-escape.ts';
 import { spoken } from './animal-names.ts';
 import { FINE, type Tip } from './advice.ts';
-import { FILTER_REACH, hasFilter, viewing } from './exhibits.ts';
+import { FILTER_REACH, hasFilter } from './exhibits.ts';
 import { JOB, serves } from './staff-jobs.ts';
 import { couple, forecast, suitability } from './suitability.ts';
 import { shutLookout } from './paths.ts';
-import { walledOff } from './views.ts';
+import { bestView, lookIn } from './views.ts';
 
 export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'neighbors' | 'group' | 'carer' | 'viewing';
 /** One row. `text` is a whole sentence either way. A row that is not done carries `tip`, the same kind of advice the zookeeper gives, which says what cures it, and `ask`, the cure in a few words for a line that lists several. */
@@ -79,10 +79,11 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
     const text = !c.hired ? (herd.length ? `Nobody feeds these animals. Hire a ${job}!` : `There is nobody to feed them yet. Hire a ${job}.`) : herd.length ? `Nobody is assigned to feed these animals. Give them a ${job}.` : `Your ${c.hired > 1 ? `${jobs} all look` : `${job} looks`} after other exhibits. Give this one a ${job}.`;
     rows.push({ key: 'carer', label: upper(job), done: false, text, ask: c.hired ? `assign a ${job}` : `hire a ${job}`, tip: { key: 'food', text, gain: 1, cure: c.hired ? 'assign' : 'hire', role: c.role } });
   }
-  const seen = viewing(s, exhibit), shut = seen === 'none' && shutLookout(s, exhibit), wall = seen === 'none' && !shut ? walledOff(s, exhibit) : null;      // a path that is there already is no cure for a wall
+  const seen = lookIn(s, exhibit), shut = seen !== 'ok' && shutLookout(s, exhibit), path = seen === 'none' || seen === 'cut';      // a path that is there already is no cure for a wall
   if (shut) rows.push({ key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS.shut, ask: 'open the lookout', tip: { key: 'view', text: VIEW_SAYS.shut, gain: 1, cure: 'open' } });
-  else if (wall) rows.push({ key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[wall], ask: 'open up the view', tip: { key: wall === 'plants' ? 'foliage' : wall === 'fence' ? 'fence' : 'view', text: VIEW_SAYS[wall], gain: 1 } });
-  else rows.push(seen === 'ok' ? { key: 'viewing', label: 'Guests', done: true, text: VIEW_SAYS.ok } : { key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[seen], ask: seen === 'cut' ? 'join the path to the gate' : 'build a path for guests', tip: { key: 'view', text: VIEW_SAYS[seen], gain: 1 } });
+  else if (seen === 'ok') rows.push({ key: 'viewing', label: 'Guests', done: true, text: bestView(s, exhibit)?.why ? FAIR : VIEW_SAYS.ok });      // the Guests tab says what is in the way
+  else if (!path) rows.push({ key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[seen], ask: 'open up the view', tip: { key: seen === 'plants' ? 'foliage' : seen === 'fence' ? 'fence' : 'view', text: VIEW_SAYS[seen], gain: 1 } });
+  else rows.push({ key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[seen], ask: seen === 'cut' ? 'join the path to the gate' : 'build a path for guests', tip: { key: 'view', text: VIEW_SAYS[seen], gain: 1 } });
 
   const left = rows.filter(r => !r.done).length;
   return { species, planned, tank: e.tank, rows, left, ready: species.length > 0 && !left };
