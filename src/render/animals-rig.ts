@@ -309,7 +309,8 @@ export class Shape {
     }
     // No two closer than they need be: the thickest patches are thinned until n are left.
     const gap = 0.62 * Math.sqrt((area * all.length) / (n * 7) / n), order = all.map((_, i) => i).sort((a, b) => odd(a, 5) - odd(b, 5));
-    for (const g of [gap, gap * 0.6, 0]) for (const i of order) { const r = all[i]; if (out.length >= n) return out; if (out.includes(r)) continue; if (out.every(q => Math.hypot(q.at[0] - r.at[0], q.at[1] - r.at[1], q.at[2] - r.at[2]) >= g)) out.push(r); }
+    const used = new Uint8Array(all.length), clear = (r: Root, g: number) => { for (const q of out) { const x = q.at[0] - r.at[0], y = q.at[1] - r.at[1], z = q.at[2] - r.at[2]; if (x * x + y * y + z * z < g * g) return false; } return true; };
+    for (const g of [gap, gap * 0.6, 0]) for (const i of order) { if (out.length >= n) return out; if (!used[i] && clear(all[i], g)) { used[i] = 1; out.push(all[i]); } }
     return out;
   }
   /** A lock up close: the hair parts toward its end into three uneven strands, darker at the root where the next lock lies over it. */
