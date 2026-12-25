@@ -90,7 +90,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     plantMix: id => dialogs.plantMix(id),
     run(cmd: Command, sfx?: Sfx): Outcome { const name = cmd.type === 'transferAnimal' ? app.sim().d.byId.animal(cmd.id)?.name : '', o = app.sim().apply(cmd); if (o.ok) { app.tools.note(cmd, name); if (sfx) app.sfx(sfx); } else { app.sfx('deny'); app.toast(o.reason ?? 'You cannot do that here.', 'bad'); } return o; },
     selected: () => inspect.current(),
-    select(ref, tab) { if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
+    select(ref, tab) { app.tools.mark([]); if (following && (!ref || ref.type !== following.type || ref.id !== following.id)) app.follow(null); inspect.open(ref, tab); game.view.select(ref); if (ref?.type === 'animal') { const a = app.sim().d.byId.animal(ref.id); if (a) app.sfx('animal', { species: a.species }); } dock.update(); if (ref) uncover(ref); },
     show(ref, span) { const p = refPoint(app.sim(), ref); if (isPhone()) { resume = null; books.open(null); lists.open(null); if (dock.category()) dock.open(null); } app.select(ref); if (p) aim(p.x, p.y, span); },
     go(x, y) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
@@ -103,10 +103,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
     prefsChanged() { savePrefs(prefs); applyPrefs(); if (playing && game.sim && !prefs.coachDone && !coach.active()) coach.start(game.sim); }, touch: () => app.tools.touch,
   };
-  /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. */
+  /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. With nobody in it yet, those it is being made ready for. */
   function client(): Client | null {
-    const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))]; return l.length ? { species: l, exhibit: id } : null; }, r = inspect.current();
-    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id), plan = c ? undefined : planOf(sim, r.id); if (c) return c; if (plan) return { species: [plan], exhibit: r.id }; }   // nobody lives there yet: the animal it is being made ready for
+    const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))], plan = planOf(sim, id); return l.length ? { species: l, exhibit: id } : plan ? { species: [plan], exhibit: id } : null; }, r = inspect.current();
+    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id); if (c) return c; }
     return app.tools.over ? of(app.tools.over) : null;
   }
   /** What is left of the picture between the panels. */

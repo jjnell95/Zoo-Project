@@ -197,6 +197,7 @@ export interface Exhibit {
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
+  intended?: SpeciesId;                            // whom the player means to keep here. Says something only while nobody lives here
 }
 
 export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
@@ -327,6 +328,7 @@ export type Command =
   | { type: 'moveStaff'; id: number; x: number; y: number }
   | { type: 'moveGuest'; id: number; x: number; y: number }   // picked up and put down, anywhere. Yes, there too
   | { type: 'rename'; ref: Ref | 'zoo'; name: string }
+  | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }

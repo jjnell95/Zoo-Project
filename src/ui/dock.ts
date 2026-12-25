@@ -2,7 +2,7 @@
 // for the panel (a phone), or for a tool that came from somewhere else, a card at the foot of the picture says what it does.
 import { h, Binds, isPhone, segmented, fill } from './dom.ts';
 import { face, icon } from './icons.ts';
-import { btn, guestFace, iconBtn, speciesName, speciesOf, tabStrip } from './parts.ts';
+import { btn, guestFace, iconBtn, refPoint, speciesName, speciesOf, tabStrip } from './parts.ts';
 import { PANELS, TABS, allItems, departments, fans, favorites, itemOf, itemOfTool, lockReason, matches, opinionOn, panelOf, suits, type Item, type Pic } from './catalogue.ts';
 import type { App, Category, PanelId } from './app.ts';
 import { foreCard, type Brush, type ClearWhat, type Sex, type Tool } from './tools.ts';
@@ -136,10 +136,13 @@ export class Dock {
 
   /* ---- what the animals nearby think of it ---- */
   private fillLikes() {
-    const { app } = this, c = app.client(), good = c && this.cat && !['staff', 'paths', 'height', 'buildings', 'food', 'scenery', 'animals', 'ocean', 'dinos'].includes(this.cat), key = good ? c.species.join() + this.likedOnly : ''; if (key === this.likesKey) return; this.likesKey = key;
+    const { app } = this, c = app.client(), good = c && this.cat && !['staff', 'paths', 'height', 'buildings', 'food', 'scenery', 'animals', 'ocean', 'dinos'].includes(this.cat), home = good ? app.sim().d.byId.exhibit(c.exhibit) : undefined, key = good ? [c.species.join(), this.likedOnly, home?.id, home?.name].join() : ''; if (key === this.likesKey) return; this.likesKey = key;
     if (!good) { this.likes.hidden = true; if (this.likedOnly) { this.likedOnly = false; this.fillGrid(); } fill(this.likes); return; }
     const who = c.species.length > 1 ? 'animals' : spoken(c.species[0])[1], box = h('input', { type: 'checkbox', onchange: () => { this.likedOnly = box.checked; app.sfx('click'); this.fillGrid(); this.likesKey = ''; } }); box.checked = this.likedOnly;
-    this.likes.hidden = false; fill(this.likes, h('label', { class: 'tick' }, box, h('i', { 'aria-hidden': 'true' }, icon('check')), h('span', null, this.cat === 'barriers' ? `Only fences that hold my ${who}` : `Show what my ${who} like`)));
+    this.likes.hidden = false; fill(this.likes,
+      // Whose tastes these are, and where they live: the pointer may have passed over another exhibit since.
+      home && h('div', { class: 'likes-for' }, h('span', { title: home.name }, 'For ', h('b', null, home.name)), iconBtn('crosshair', `Show ${home.name}`, () => { app.sfx('click'); const p = refPoint(app.sim(), { type: 'exhibit', id: home.id }); if (p) app.go(p.x, p.y); }, 'sm')),
+      h('label', { class: 'tick' }, box, h('i', { 'aria-hidden': 'true' }, icon('check')), h('span', null, this.cat === 'barriers' ? `Only fences that hold my ${who}` : `Show what my ${who} like`)));
   }
   private felt = new Map<string, -1 | 0 | 1>(); private feltFor = '';
   /** Which face an item wears for the animals the player is working for. Asked again only once something has been built or somebody has moved in. */

@@ -14,7 +14,7 @@ import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
 import { api } from './simapi.ts';
-import { frontOpen, guestFace, planFor, readyFor, speciesName, topComplaint } from './parts.ts';
+import { frontOpen, guestFace, planOf, readyFor, speciesName, topComplaint } from './parts.ts';
 import { stillToDo } from '../sim/readiness.ts';
 import { ROLE, inline, join, lower, money, plural } from './text.ts';
 import { h } from './dom.ts';
@@ -58,6 +58,8 @@ export class Tools {
   opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
   readout: Readout = NOTHING;
   private paint = new PaintPlan();
+  /** Ground the player has asked to be shown, until Escape, a tool or another choice puts it away. */
+  marked: number[] = [];
   planning = false;
   invoice = '';
   /** Set when the last pointer was a finger. */
@@ -94,7 +96,9 @@ export class Tools {
   onChange(cb: () => void) { this.listeners.add(cb); }
   private changed() { for (const cb of this.listeners) cb(); }
 
+  mark(tiles: number[]) { if (tiles === this.marked || (!tiles.length && !this.marked.length)) return; this.marked = tiles; this.clearGhost(); }
   set(t: Tool | null) {
+    this.marked = [];
     if (t?.kind !== 'terrain') this.exitPaint();
     if (t?.kind === 'prop' && this.opts.garden && t.id !== this.opts.garden.ids[0]) {
       this.opts.garden = undefined;
@@ -113,7 +117,7 @@ export class Tools {
     if (this.stroke) { this.stroke = null; this.dirty = true; for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none'; return true; }
     if (this.pinned) { this.pinned = null; this.clearGhost(); this.changed(); return true; }
     if (this.paint.size) { this.discardPaint(); return true; }
-    if (this.tool) { this.set(null); this.app.sfx('close'); return true; }
+    if (this.tool || this.marked.length) { this.set(null); this.app.sfx('close'); return true; }
     return false;
   }
   rotate(d: 1 | -1 = 1) {
@@ -263,7 +267,7 @@ export class Tools {
   private safePick(x: number, y: number): Pick | null { try { return this.app.game.view.pick(x, y); } catch { return null; } }
   private look() { if (this.cursor) { this.pick = this.under(this.cursor); this.at = this.app.game.view.project(this.cursor.x + 0.5, this.cursor.y + 0.5); } else if (this.at) this.pick = this.safePick(this.at.x, this.at.y); if (this.pick?.tile) this.heed(this.pick.tile); }
   /** Remember whose exhibit the pointer is in: the catalog says what they like. */
-  private heed(t: Pt) { const { state, d } = this.app.sim(), w = state.world, id = inside(w, t.x, t.y) ? d.exhibitAt[idx(w, t.x, t.y)] : 0; if (id && d.animalsIn(id).length) this.over = id; }
+  private heed(t: Pt) { const { state, d } = this.app.sim(), w = state.world, id = inside(w, t.x, t.y) ? d.exhibitAt[idx(w, t.x, t.y)] : 0; if (id && (d.animalsIn(id).length || planOf(this.app.sim(), id))) this.over = id; }
   /** Take an animal, a guest or somebody of the staff onto the cursor. False for anything that stays where it is. */
   lift(r: Ref): boolean {
     const d = this.app.sim().d.byId;
@@ -502,7 +506,7 @@ export class Tools {
     this.readout = { cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };
     this.drawTag();
   }
-  private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(this.paint.size ? this.proposal().ghost : null); }
+  private clearGhost() { this.plan = null; this.readout = NOTHING; this.tag.hidden = this.carried.hidden = true; this.tagKey = ''; if (this.app.game.sim) this.app.game.view.setGhost(this.paint.size ? this.proposal().ghost : this.marked.length ? { kind: 'tiles', tiles: this.marked, color: '#FFD02E' } : null); }
 
   commit(): boolean {
     const plan = this.plan, t = this.tool; if (!plan || !t || !plan.cmds.length) return false;
@@ -526,8 +530,7 @@ export class Tools {
       this.opts.habitat = false;
       const sp = SPECIES[t.id], group = sp.groupMin === 1 ? 'one' : 'at least ' + sp.groupMin;
       const exhibit = sim.state.exhibits.find(e => !yards.has(e.id));
-      // Remember who it was built for, and say what the list of things an exhibit needs still has on it. The list itself opens beside the catalog, except in the middle of the tour.
-      if (exhibit) planFor(sim, exhibit.id, t.id);
+      // Say what the list of things an exhibit needs still has on it. The list itself opens beside the catalog, except in the middle of the tour.
       const r = exhibit ? readyFor(sim, exhibit.id) : null, tap = this.app.touch() ? 'Tap' : 'Click', open = exhibit ? () => this.app.select({ type: 'exhibit', id: exhibit.id }, 'good') : undefined;
       this.app.toast(r?.left ? `Habitat built. Still to do: ${stillToDo(r)}. ${tap} inside to adopt ${group}.` : `Habitat ready! ${tap} inside to adopt ${group}.`, 'good', open);
       if (open && !this.app.root.classList.contains('touring')) open();

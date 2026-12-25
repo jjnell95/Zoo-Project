@@ -116,7 +116,10 @@ export function undo(c: SimCore): Outcome {
     const next = ed.exhibits.map((was): Exhibit => {
       const now = live.get(was.id);
       if (!now || now.tiles !== was.tiles || now.gate !== was.gate || now.tank !== was.tank) known!.add(was.id);
-      return now ? Object.assign(now, was) : was;
+      if (!now) return was;
+      // Whom it is for was never part of the building work, so it stays as the player last said.
+      const { intended } = now; Object.assign(now, was); if (intended) now.intended = intended; else delete now.intended;
+      return now;
     });
     state.exhibits.splice(0, state.exhibits.length, ...next);
     if (known.size) { d.exhibitAt.fill(0); for (const e of next) for (const i of e.tiles) d.exhibitAt[i] = e.id; }

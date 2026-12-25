@@ -74,11 +74,16 @@ function land(s: Sim): Land {
   c.tight = new Uint8Array(n); for (let t = 0; t < n; t++) { const x = t % w.w, y = (t / w.w) | 0, v = vEdge(w, x, y); if (fenced(t, x, y) || stiff(t) || c.walled[t] || c.walled[t + w.w] || c.walled[v] || c.walled[v + 1]) c.tight[t] = 1; }
   return c;
 }
-/** A shelter is entered from its front. If the front opens on a fence or a rock, animals squeeze in anywhere. */
-function hangDoors(s: Sim, c: Land, b: Building): void {
-  const w = s.state.world, [fw, fd] = footprint(BUILDINGS[b.def], b.rot), front: number[] = [], rest: number[] = [];
+/** The edges round a building, those its front opens on and the others. */
+export function wallsOf(w: World, b: Building): { front: number[]; rest: number[] } {
+  const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), front: number[] = [], rest: number[] = [];
   for (let x = b.x; x < b.x + fw; x++) { (b.rot === 2 ? front : rest).push(hEdge(w, x, b.y)); (b.rot === 0 ? front : rest).push(hEdge(w, x, b.y + fd)); }
   for (let y = b.y; y < b.y + fd; y++) { (b.rot === 1 ? front : rest).push(vEdge(w, b.x, y)); (b.rot === 3 ? front : rest).push(vEdge(w, b.x + fw, y)); }
+  return { front, rest };
+}
+/** A shelter is entered from its front. If the front opens on a fence or a rock, animals squeeze in anywhere. */
+function hangDoors(s: Sim, c: Land, b: Building): void {
+  const w = s.state.world, { front, rest } = wallsOf(w, b);
   const usable = front.some(e => !w.barrier[e] && edgeTiles(w, e).every(t => t >= 0 && !(c.solid[t] & (HARD | ROCK | WATER))));
   if (usable) for (const e of rest) c.walled[e] = 1;
 }
@@ -109,6 +114,9 @@ function bridge(s: Sim, c: Land, tiles: readonly number[]): void {
     for (let t = hit, back = from.get(t)!; back >= 0; t = back, back = from.get(t)!) { c.walled[edgeBetween(w, t, back)] = 0; if (c.solid[back]) c.over[back] = 1; }
   }
 }
+
+/** What is in the way where, for telling the player about it (layout.ts). To read, not to keep or change. */
+export const groundOf = (s: Sim): Pick<Land, 'solid' | 'walled' | 'over'> => land(s);
 
 /** Flags that stop this species. Swimmers in a tank pass over everything. */
 export const maskFor = (sp: SpeciesDef, tank: boolean) => (tank ? 0 : HARD | ROCK | DEN | (sp.water === 'swim' || sp.water === 'aquatic' ? 0 : WATER));

@@ -90,7 +90,7 @@ test('with animals in it the list and the advice under it say the same', () => {
   assert.equal(r.ready, false); assert.equal(r.left, r.rows.filter(x => !x.done).length);
 });
 
-test('the plan for an empty exhibit is kept beside the sim, and a reading is kept until something changes', () => {
+test('the plan for an empty exhibit is kept, and a reading is kept until something changes', () => {
   const s = fresh(), { x, y } = s.state.entrance; s.apply({ type: 'barrier', edges: perimeter(s.state.world, { x: x + 9, y: y - 9, w: 5, h: 5 }), barrier: 'split_rail' });
   const ex = s.state.exhibits[0]; assert.equal(planOf(s, ex.id), undefined); assert.equal(readyFor(s, ex.id)!.species.length, 0);
   const first = readyFor(s, ex.id); assert.equal(readyFor(s, ex.id), first, 'asked twice, worked out once');

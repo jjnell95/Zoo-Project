@@ -26,8 +26,8 @@ const SCULPT = 6;                      // dollars per vertex per level
 const REFUND = 0.5;
 const OUTSIDE = 'That tile is outside your land.';
 
-/** `build` plans change the zoo through an Edit and can be undone. The others act at once. */
-interface Plan extends Outcome { key?: LedgerKey; at?: { x: number; y: number }; build?: (ed: Edit) => number[] | void; act?: () => number[] | void }
+/** `build` plans change the zoo through an Edit and can be undone, and `after` runs once the exhibits have been matched with it. The others act at once. A `quiet` act is no event: undo is as exact after it as before. */
+interface Plan extends Outcome { key?: LedgerKey; at?: { x: number; y: number }; build?: (ed: Edit) => number[] | void; after?: () => void; act?: () => number[] | void; quiet?: boolean }
 const no = (reason: string, bad: number[] = [], cost = 0): Plan => ({ ok: false, cost, reason, ...(bad.length ? { bad } : {}) });
 const lower = (s: string) => s.toLowerCase();
 const the = (b: Building) => `the ${lower(BUILDINGS[b.def].name)}`;
@@ -433,7 +433,7 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
     for (const b of structures) putBuilding(c, ed, freshBuilding(c, b));
     if (typeof filter === 'object') putBuilding(c, ed, freshBuilding(c, filter));
     putProps(c, ed, plants.map(p => ({ ...p, id: c.id() })));
-  } };
+  }, after: () => { const e = exhibitOn(c, tiles[0]); if (e) e.intended = cmd.species; } };
 }
 
 /* ------------------------------------------------------------------ animals */
@@ -603,7 +603,15 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if (BUILDINGS[b.def].price === undefined) return no('Nobody pays for that.');
       return Number.isFinite(cmd.price) ? act(() => { b.price = cents(clamp(cmd.price, 0, 10)); }) : no('That is not a price.');
     }
-    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; }) : no('That building is already gone.'); }
+    // Where people stand to watch, and what that does to the animals, is worked out ahead and kept until something is built. A lookout that shuts is as good as gone.
+    case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if (BUILDINGS[b.def].role === 'view') c.d.versions.buildings++; }) : no('That building is already gone.'); }
+    case 'planFor': {
+      const e = c.d.byId.exhibit(cmd.exhibit), { species } = cmd;
+      if (!e) return no('That exhibit is not there any more.');
+      if (species !== null && !entry(SPECIES, species)) return no('Nobody has heard of that animal.');
+      if (species !== null && c.d.animalsIn(e.id).length) return no(`Animals live in ${e.name} already.`);
+      return { ...act(() => { if (species) e.intended = species; else delete e.intended; }), quiet: true };
+    }
     case 'setSalinity': {
       const e = c.d.byId.exhibit(cmd.exhibit);
       if (!e) return no('That exhibit is no longer there.');
@@ -715,12 +723,12 @@ export function apply(c: SimCore, cmd: Command): Outcome {
   const key = p.key ?? (p.cost < 0 ? 'refunds' : 'construction');
   if (!p.build) {
     const made = p.act?.();
-    c.rev++;
+    if (!p.quiet) c.rev++;
     c.book(key, -p.cost, p.at?.x, p.at?.y);
     return report(p, made);
   }
   const before = c.free ? [] : ask(c, affected(c, cmd)), ed = begin(c), made = p.build(ed), was = c.state.money;
-  settle(c, ed.touched, ed);
+  settle(c, ed.touched, ed); p.after?.();
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);
   if (!c.free) { react(c, before, ed); if (cmd.type !== 'path') ed.charged = charge(c, p.cost, ground(c, ed.touched), ed.touched.edges); }
