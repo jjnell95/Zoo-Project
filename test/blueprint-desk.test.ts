@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { box, fence, hash, land, ok } from './core-util.ts';
-import { desk, withPage } from './fixture-dom.ts';
+import { desk, withPage, type Fake } from './fixture-dom.ts';
 import { herd } from './fixture-people.ts';
 import { SPECIES } from '../src/content/index.ts';
 import { idx } from '../src/core/grid.ts';
@@ -17,7 +17,10 @@ import { printCode } from '../src/sim/blueprint-code.ts';
 import { takeArea, turnPrint, type Taken } from '../src/sim/blueprint.ts';
 import { contents, decodeShelf, dropPrint, keepPrint, nameFor, printFile, renamePrint, rereadShelf, savedPrints, MAX_SHELF, SHELF_SIZE } from '../src/ui/blueprints.ts';
 import { everyItem, itemOf, itemOfTool, lockReason, matches, panelOf, TABS } from '../src/ui/catalogue.ts';
+import { Binds, editable } from '../src/ui/dom.ts';
 import { PaintPlan } from '../src/ui/paint-plan.ts';
+import { printOptions } from '../src/ui/print-options.ts';
+import type { Tool } from '../src/ui/tools.ts';
 
 /** A small browser drawer that can be filled up. */
 function drawer(room = Infinity) { const kept = new Map<string, string>(); (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { if (v.length > room) throw new Error('full'); kept.set(k, v); } }; rereadShelf(); return kept; }
@@ -60,6 +63,17 @@ test('moving picks the place up, shows where it was, sets it down once and is on
   tools.set({ kind: 'copy' }); click(d, x + 19.5, y - 25); assert.equal(tools.tool!.kind, 'stamp', 'a copy may be taken at any time');
 }));
 
+test('another tool taken up halfway through a drag puts nothing down when the button comes up', () => withPage(() => {
+  drawer(); const s = zoo(), { x, y } = s.at, d = desk(s), { tools } = d; tools.set({ kind: 'copy' }); click(d, x + 5.5, y - 25.5); const { edits } = s;
+  tools.set({ kind: 'path', id: 'brick' }); press(d, x + 14.5, y - 10.5); d.point(x + 19.5, y - 12.5); assert.ok(tools.again()); let_go(d, x + 19.5, y - 12.5); assert.equal(s.edits, edits); click(d, x + 19.5, y - 12.5); assert.equal(s.edits, edits + 1);
+}));
+
+test('a blueprint that is still locked here can be kept, shared and thrown away, and a locked copy can be taken another way', () => withPage(() => {
+  drawer(); const s = zoo(), { x, y } = s.at, d = desk(s), { tools } = d, b = new Binds(() => true), words = (t: Tool) => printOptions(d.app, t, b).map(e => e.textContent).join(' '), e = keepPrint(sample(s), 'Stripes'); assert.ok(typeof e !== 'string');
+  tools.see(`s${e.id}`); assert.equal(tools.tool, null); assert.equal(tools.hand!.print, e.print); assert.equal(words({ kind: 'stamp', id: `s${e.id}` }), 'RenameShare'); tools.set({ kind: 'stamp', id: `s${e.id}` }); assert.equal(words(tools.tool!), 'TurnFlip RenameShare');
+  tools.set({ kind: 'copy' }); click(d, x + 5.5, y - 25.5); assert.match(words(tools.tool!), /Garden.*Turn.*Save/); drawer();
+}));
+
 test('redo at the desk: a moved building goes in one step, brushstrokes of a plan too, and new work forgets it', () => withPage(() => {
   drawer(); const s = zoo(), { x, y } = s.at, d = desk(s), { tools } = d, b = s.state.buildings.find(q => q.def === 'snack_kiosk')!; ok(s, { type: 'setPrice', building: b.id, price: 2.5 }); tools.set({ kind: 'building', id: 'snack_kiosk', move: b.id }); click(d, x + 1.5, y - 10.5);
   const now = () => s.state.buildings.filter(q => q.def === 'snack_kiosk').map(q => [q.y, q.price]); assert.deepEqual(now(), [[y - 11, 2.5]]); const moved = hash(s); tools.undo(); assert.deepEqual(now(), [[y - 20, 2.5]]); assert.ok(tools.redo()); assert.deepEqual(now(), [[y - 11, 2.5]]); assert.ok(hash(s) === moved); tools.undo(); assert.deepEqual(now(), [[y - 20, 2.5]]);
@@ -93,3 +107,8 @@ test('the ghost draws every part once in few calls, follows without rebuilding, 
   for (const rot of [0, 1, 2, 3] as const) { const q = turnPrint(p, rot, rot > 1), faces = q.fence.map(([e, id]) => fenceFlip(q, e, id)); assert.equal(faces.filter(Boolean).length, 13); }
   const model = new THREE.Group(), clear: (() => void)[] = [], mat = new THREE.MeshLambertMaterial(), points = diorama(model, p, { solid: mat, leaf: mat, lit: mat, pane: mat, depth: mat }, clear); assert.ok(model.children.length > 26 + 2 + 1); assert.ok(points.every(v => v.x >= -0.1 && v.x <= p.w + 0.1 && v.z >= -0.1 && v.z <= p.h + 0.1)); for (const c of clear) c(); assert.ok(printCode(p).length < 700);
 });
+
+test('Enter puts a name in, once', () => withPage(() => {
+  let name = 'Old', stopped = 0; const box = editable(new Binds(() => true), 'Name', () => name, v => { name = v; }) as unknown as Fake, [show, input] = box.children, key = (k: string) => input.fire('keydown', { key: k, preventDefault: () => { stopped++; } });
+  show.fire('click'); assert.equal(input.hidden, false); input.value = 'New'; key('Enter'); assert.equal(name, 'New'); assert.equal(input.hidden, true); assert.equal(stopped, 1, 'or the browser presses the button that has the focus again');
+}));

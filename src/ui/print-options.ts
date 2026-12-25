@@ -13,8 +13,8 @@ export function printOptions(app: App, t: Tool, b: Binds): HTMLElement[] {
   const T = app.tools, o = T.opts;
   if (t.kind === 'copy') return [choice(b, () => o.part, v => { T.setOpts({ part: v }); app.sfx('click'); })];
   if (t.kind !== 'stamp') return [];
-  const saved = t.id[0] === 's', example = t.id[0] === 'e', flip = b.attr(btn('Flip', () => T.flip(), { icon: 'flip', title: 'Mirror it (F)' }), 'aria-pressed', () => String(o.flip)), out: HTMLElement[] = [h('div', { class: 'print-turn' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }), flip)];
-  if (T.hand?.box) out.unshift(choice(b, () => T.hand?.part ?? 'all', v => { T.include(v); app.sfx('click'); }));
+  const saved = t.id[0] === 's', example = t.id[0] === 'e', held = T.tool?.kind === 'stamp', flip = b.attr(btn('Flip', () => T.flip(), { icon: 'flip', title: 'Mirror it (F)' }), 'aria-pressed', () => String(o.flip)), out: HTMLElement[] = !held ? [] : [h('div', { class: 'print-turn' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }), flip)];   // one that is still locked is only looked at, and can be kept, shared or thrown away all the same
+  if (held && T.hand?.box) out.unshift(choice(b, () => T.hand?.part ?? 'all', v => { T.include(v); app.sfx('click'); }));
   if (!t.move) out.push(h('div', { class: 'print-keep' }, saved ? btn('Rename', () => app.blueprint('keep'), { icon: 'pencil' }) : btn('Save', () => app.blueprint('keep'), { icon: 'save', ...(example ? {} : { kind: 'main' }), title: example ? 'Keep a copy of your own in the library' : 'Keep it in your library' }), btn('Share', () => app.blueprint('share'), { icon: 'share', title: 'A code or a file for a friend, or for another zoo' }),
     saved && iconBtn('bin', 'Delete from the library', () => app.blueprint('drop'), 'sm')));
   return out;

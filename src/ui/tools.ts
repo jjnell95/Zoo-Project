@@ -134,6 +134,7 @@ export class Tools {
     if (!same) { this.opts.plantRot = this.opts.plantScale = undefined; this.shownRot = 0; this.opts.boxWidth = undefined; this.opts.finish = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
     if (t && !this.app.prefs.handTip && !single(t)) { this.app.prefs.handTip = true; this.app.prefsChanged(); this.app.toast(this.touch ? 'One finger draws now. Use two fingers to move around.' : 'Dragging draws now. To move around, hold Space or the right button and drag. Right-click when you are done.', 'info', undefined, 12000); }   // said once, ever
+    for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none';   // letting go of a drag begun with one tool puts nothing down with the next
     this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
   }
   /** Step back once: drop the stroke, then the tool. True if something was cancelled. */
@@ -589,6 +590,8 @@ export class Tools {
   copyExhibit(id: number) { const sim = this.app.sim(), hand = takeHand(sim, `h${++this.copies}`, around(sim, id), 'exhibit'); if (typeof hand === 'string') { this.app.sfx('deny'); this.app.toast(hand, 'info'); return; } this.app.dock('blueprints'); this.take(hand); }
   /** Take a blueprint in hand, facing the way it was drawn. */
   take(hand: Hand, move = false) { this.hand = hand; if (!move) this.last = hand; holdItem(hand.id, hand.print, move); this.opts.rot = 0; this.opts.flip = false; this.set({ kind: 'stamp', id: hand.id, ...(move ? { move: true } : {}) }); }
+  /** Have a blueprint of the library or an example at hand for its sheets, without building with it: it is locked here. */
+  see(id: string) { this.hand = savedHand(id) ?? this.hand; this.opts.rot = 0; this.opts.flip = false; }
   /** Another choice of what comes along, while it is in hand. */
   include(part: PrintPart) { const h = this.hand; if (!h?.box) return; const next = takeHand(this.app.sim(), h.id, h.box, part); if (typeof next === 'string') { this.app.sfx('deny'); this.app.toast(next, 'info'); return; } this.hand = next; const move = this.tool?.kind === 'stamp' && !!this.tool.move; if (!move) this.last = next; holdItem(next.id, next.print, move); this.setOpts({}); }
   applyPaint() {
