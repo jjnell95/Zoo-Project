@@ -864,7 +864,7 @@ kbd { padding: 0 .375rem .125rem; border-radius: .375rem; border: 1.5px solid va
 @container mm (max-height: 43rem) and (min-width: 45rem) and (min-height: 30rem) { .det { grid-template-columns: 4rem minmax(0, 1fr); min-height: 5rem; } .det-pic { width: 4rem; height: 4rem; } .det-b { display: none; } .it-pic { height: 3rem; } }
 @container mm (max-height: 37.49rem) and (min-width: 45rem) and (min-height: 30rem) { .corner { display: none; } .panel { bottom: calc(var(--foot) + .5rem); } }
 
-@media (max-width: 374px) {
+@container mm (max-width: 23.375rem) {
   .tc-b { gap: .25rem; }
   .tc-b .btn { padding-inline: .375rem; font-size: .94rem; }
   .tc-b .yes .ic { display: none; }
