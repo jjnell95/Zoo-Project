@@ -30,6 +30,8 @@ export class Pace {
   get wondering(): boolean { return !this.settled && this.lag; }
   /** The next few frames say nothing about the machine. */
   pause(): void { this.rest = GRACE; this.rested = 0; this.strain = this.late.length = 0; }
+  /** Begin on the plainest picture. It was not come down to, so there is nothing to go back to when frames are late all the same. */
+  least(): void { this.at = this.from = this.steps.length - 1; }
   /** Report how long the last frame took to come round, and how much of that was spent drawing. `cutting` says that copies are still being made for what is on screen. Returns true when the picture should change. */
   tick(dt: number, work = dt, cutting = false): boolean {
     if (this.settled || !(dt > 0)) return false; this.lag = dt > SLOW;

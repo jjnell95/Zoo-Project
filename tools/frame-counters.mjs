@@ -67,10 +67,12 @@ async function open(prefs) {
       const tri = r.triangles - t - (now.shadow - s), calls = r.calls - c - (now.shadowCalls - sc);
       if (!own) now.other += tri; else { now.main += tri; now.mainCalls += calls; if (kept) now.redraws++; else if (scene.children.some(o => o.visible && o.material?.uniforms?.distanceMap)) now.kept = true; }
     };
-    const still = fn => (...args) => { const at = performance.now(); performance.now = () => at; try { return fn(...args); } finally { delete performance.now; } };
+    // The game's clock stands still within a frame and moves on by the frame's own length, so that its pacing sees the same on every machine.
+    let clock = performance.now();
+    const still = fn => (...args) => { const at = clock; performance.now = () => at; try { return fn(...args); } finally { delete performance.now; } };
     view.setSim = still(view.setSim.bind(view));
     /** One frame, and what went into it. `tick` moves the park on first. */
-    window.step = still((dt, tick = false, alpha = 1) => { if (tick) game.sim.step(); now = tally(); if (fresh) gl.info.render.frame++; frame(dt, alpha, false); return now; });
+    window.step = still((dt, tick = false, alpha = 1) => { if (tick) game.sim.step(); now = tally(); clock += dt * 1000; if (fresh) gl.info.render.frame++; frame(dt, alpha, false); return now; });
     window.pixels = () => {
       const chip = gl.getContext(), { width, height } = gl.domElement, a = new Uint8Array(width * height * 4);
       chip.readPixels(0, 0, width, height, chip.RGBA, chip.UNSIGNED_BYTE, a); return a;

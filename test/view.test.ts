@@ -165,6 +165,10 @@ test('shadows are had for less before they are given up, and steps only ever get
   }
   assert.ok(new Pace(2, false).steps.every(s => !s.shadows && !s.stale));
 });
+test('a machine that begins on the plainest picture stays on it when its frames are late', () => {
+  // Without a graphics chip the game begins on the last step. Thirty frames a second there used to pass for a step down that had bought nothing, and the picture was made dearer for good.
+  for (const [beat, work] of [[0.03, 0.03], [0.05, 0.045], [0.12, 0.11]]) { const p = new Pace(1, false); p.least(); for (let i = 0; i < 400; i++) assert.equal(p.tick(beat, work), false, `${beat}`); assert.equal(p.at, p.steps.length - 1); assert.ok(p.now.bare); }
+});
 test('frames drawn while plain copies are still being cut say nothing about the machine, for a few seconds', () => {
   // A quick chip that opens a large park: the first seconds are drawn with every leaf, and a third of each frame goes on cutting copies.
   const quick = new Pace(1, true); let t = 0; for (; t < EXCUSE - 0.2; t += 1 / 20) assert.equal(quick.tick(1 / 20, 0.04, true), false); for (; t < 60; t += 1 / 60) assert.equal(quick.tick(1 / 60, 0.006), false); assert.equal(quick.at, 0);
