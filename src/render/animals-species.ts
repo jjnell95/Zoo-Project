@@ -36,8 +36,9 @@ import { COAST_WHALES } from './animals-coast-whales.ts';
 import { COAST_FISH } from './animals-coast-fish.ts';
 import { COAST_INVERTEBRATES } from './animals-coast-invertebrates.ts';
 import { ICE_AGE } from './animals-iceage.ts';
+import { WATERLIFE } from './animals-waterlife.ts';
 
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...WATERLIFE };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

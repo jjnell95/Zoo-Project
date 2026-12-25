@@ -13,6 +13,7 @@ import { advance, bodyOf, face, fits, keepIn, keepOff, maskFor, region, roomAt, 
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { browse, larder, mealAt, scraps, shareOf, shuffle } from './animal-browse.ts';
 import { fly, takeWing } from './animal-flight.ts';
+import { fishTogether, goAshore, shoreLife } from './animal-shore.ts';
 import { flightOf, pressureAt } from './exposure.ts';
 import { likedToys } from './suitability.ts';
 import { season } from './economy.ts';
@@ -21,15 +22,16 @@ export const HIDE_BELOW = 55, PACE_BELOW = 35, SETTLED_AT = 68, REFUGE = 0.4;
 /** What a species is known for, and how often it feels like it against the other things it could do. Everybody does everything now and then. */
 type Fondness = Partial<Record<SpeciesId, number>>;
 const VOICES: Fondness = {
+  river_otter: .4, pelican: .16,
   red_river_hog: .29, dromedary: .36, dhole: .82, bat_eared_fox: .24, wolverine: .25, skunk: .34, coati: .31,
   king_cobra: .85, rattlesnake: .65, frilled_lizard: .83, green_iguana: .34, blue_tongue: .53,
   lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
 const ROLLERS: Fondness = { red_river_hog: .69, dromedary: .42, dhole: .26, giant_panda: 1.6, elephant: 0.5, zebra: 0.6, white_rhino: 0.5, woolly_rhino: 0.5, warthog: 0.7, bison: 0.5, camel: 0.3, brown_bear: 0.7, black_bear: 0.8, polar_bear: 0.8, red_panda: 0.5, lion: 0.6, tiger: 0.6, leopard: 0.5, black_panther: 0.5, snow_leopard: 0.6, cheetah: 0.5, jaguar: 0.4, smilodon: 0.5, gray_wolf: 0.5, hyena: 0.4, thylacine: 0.3, capybara: 0.3, hippo: 0.25, chimpanzee: 0.4, mammoth: 0.3, wildebeest: 0.25 };
-const TIDY: Fondness = { ...Object.fromEntries(SHORES_REPTILES.map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
+const TIDY: Fondness = { pelican: 1.1, platypus: .5, river_otter: .7, ...Object.fromEntries(SHORES_REPTILES.map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
   lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
-const TALL: Fondness = { mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
+const TALL: Fondness = { pelican: .3, mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
 /** Always up for a game, grown or not. */
-const PLAYFUL = new Set<SpeciesId>(['dhole','bat_eared_fox','coati','chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
+const PLAYFUL = new Set<SpeciesId>(['river_otter', 'dhole','bat_eared_fox','coati','chimpanzee', 'gorilla', 'lemur', 'mandrill', 'meerkat', 'gray_wolf', 'lion', 'elephant', 'black_bear', 'brown_bear', 'polar_bear', 'red_panda', 'giant_panda', 'penguin', 'emperor_penguin', 'cheetah', 'hyena', 'ibex', 'gazelle', 'velociraptor', 'kangaroo', 'snow_leopard', 'thylacine', 'smilodon', 'warthog']);
 /** Likes to lie on top of a flat rock, where it can see and be seen. */
 const BASKERS = new Set<SpeciesId>([...ROCK_BASKERS,'mountain_goat','lion', 'leopard', 'black_panther', 'jaguar', 'tiger', 'snow_leopard', 'cheetah', 'smilodon', 'ibex']);
 const MOVING = new Set<AnimalAct>(['walk', 'run', 'pace', 'swim', 'play']);
@@ -254,6 +256,7 @@ const HABITS = {
   grazer: { graze: 5, browse: 0.6, rest: 1, roam: 0.9 }, browser: { graze: 1.2, browse: 4.4, rest: 1, roam: 1 },
   omnivore: { graze: 2, browse: 2, rest: 1.4, roam: 1.4 }, insectivore: { graze: 2.4, browse: 2, rest: 1.6, roam: 1.4 },
   carnivore: { graze: 0, browse: 0, rest: 4, roam: 2 }, piscivore: { graze: 0, browse: 0, rest: 1.6, roam: 1.4 }, filter: { graze: 3, browse: 0, rest: 1.4, roam: 0.8 },
+  diver: { graze: 0, browse: 0, rest: 1, roam: 0.5 },
 } as const;
 /** Cold-blooded or simply unhurried: they lie where they are most of the day. */
 const SLOW = new Set(['crocodile', 'komodo_dragon', 'giant_tortoise', 'megatherium', 'ankylosaurus', 'stegosaurus', 'giant_panda']);
@@ -265,7 +268,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
   a.plan = null;
   if (hungry(s, a) && toTable(s, a, sp)) return;
-  const h = HABITS[sp.diet], young = !grown(s, a), old = yearsOld(s, a) > sp.lifespan * 0.8, now = season(s), slow = SLOW.has(sp.id), sick = !!a.sick;
+  const life = shoreLife(sp.id), h = HABITS[life?.idle ? 'diver' : sp.diet], young = !grown(s, a), old = yearsOld(s, a) > sp.lifespan * 0.8, now = season(s), slow = SLOW.has(sp.id), sick = !!a.sick;
   const cold = now === 'winter' && !sp.coldHardy && st.climate !== 'tropical', hot = (now === 'summer' && !sp.heatHardy) || (st.climate === 'arid' && now === 'summer');
   const herd = herdCentre(s, a, sp, peers), astray = herd.n ? Math.max(0, Math.hypot(herd.x - a.x, herd.y - a.y) - 2 - Math.sqrt(herd.n) * (0.4 + lengthOf(bodyFor(s, a)) * 0.5)) : 0;
   const dens = r.dens.filter(b => fitsIn(b, sp)), toys = r.toys.filter(b => likedToys(sp.id).includes(b.def));
@@ -291,7 +294,9 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [dam && behind > 0.3 ? 5 + 2 * Math.min(3, behind) : 0, () => follow(s, a, sp, dam!)],
     [mate ? (now === 'spring' ? 0.7 : 0.25) : 0, () => approach(mate!, 'court')],
     [r.shore.length && sp.water !== 'none' ? 0.6 + (hot ? 0.6 : 0) : 0, () => go('drink', { list: r.shore })],
-    [swims ? (sp.id === 'penguin' || sp.id === 'hippo' || sp.id === 'crocodile' ? 5 : 1.4) * (hot ? 1.6 : 1) : 0, () => go('dip', { list: r.wet, near: 2.5 })],
+    [swims ? (life?.swim ?? (sp.id === 'penguin' || sp.id === 'hippo' || sp.id === 'crocodile' ? 5 : 1.4)) * (hot ? 1.6 : 1) : 0, () => go('dip', { list: r.wet, near: 2.5 })],
+    [swims && life?.party && !sick ? life.party.often * (wetAt(s, tileAt(s, a.x, a.y)) ? 1.7 : 1) : 0, () => fishTogether(s, a, sp, r, peers)],
+    [life?.ashore && wetAt(s, tileAt(s, a.x, a.y)) ? 2.6 : 0, () => goAshore(s, a, sp, r, peers, life!.ashore!)],
     [h.roam * (slow ? 0.4 : 1) * (old ? 0.6 : 1), () => go('roam', { list: r.dry, near: 5, kin: 0.7 }, sp.speed >= 0.55 && !old && chance(st, 0.08) ? 'run' : 'walk')],
     [1, () => { settle(s, a, 'idle', 25, slow ? 160 : 70, a.x + rand(st) - 0.5, a.y + rand(st) - 0.5); return true; }],
   ];
@@ -359,6 +364,8 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     }
     case 'drink': { const f = nextToWater(s, t); settle(s, a, 'drink', 25, 50, f?.x, f?.y); break; }
     case 'dip': settle(s, a, wetAt(s, t) ? 'swim' : 'idle', 60, 200); break;
+    case 'fish': settle(s, a, wetAt(s, t) ? 'swim' : 'idle', 25, 60); break;
+    case 'catch': case 'dry': { const f = nextToWater(s, t); settle(s, a, a.plan === 'dry' ? 'rear' : 'eat', 90, 180, f?.x, f?.y); break; }
     case 'rest': settle(s, a, dozesStanding(sp) ? 'idle' : 'sit', Math.round(110 * slow), Math.round(260 * slow)); break;
     case 'shelter': settle(s, a, 'sleep', 180, 380); break;
     case 'toy': {
@@ -402,7 +409,7 @@ export function live(s: Sim, a: Animal, sheltered: boolean): void {
 export function gaitFor(s: Sim, a: Animal, sp: SpeciesDef, mask: number): Gait {
   const body = bodyFor(s, a), tired = (a.sick ? 0.7 : 1) * (0.92 + 0.16 * hash2(a.id, 9)) * (yearsOld(s, a) > sp.lifespan * 0.85 ? 0.75 : 1);
   const wet = mask !== 0 && wetAt(s, tileAt(s, a.x, a.y)), quick = a.act === 'run' ? 3 : a.act === 'play' ? 2.1 : a.plan === 'pace' ? 1.3 : wet && sp.id === 'penguin' ? 2.4 : 1;
-  return { mask, speed: STRIDE * sp.speed / 10 * quick * tired, stop: 0.1 + sp.size * 0.08, turn: (0.15 / (0.35 + sp.size * 0.6)) * (quick > 1.5 ? 1.4 : 1), glide: 0.3, direct: a.act === 'run' || a.plan === 'pace' || a.plan === 'hide', clear: Math.max(0.16, Math.min(1.6, body.fore * 0.95)), girth: Math.min(0.32, body.half * 0.9), body };
+  return { mask, speed: STRIDE * sp.speed / 10 * quick * tired, stop: 0.1 + sp.size * 0.08, turn: (0.15 / (0.35 + sp.size * 0.6)) * (quick > 1.5 ? 1.4 : 1), glide: 0.3, direct: a.act === 'run' || a.plan === 'pace' || a.plan === 'hide' || a.plan === 'fish', clear: Math.max(0.16, Math.min(1.6, body.fore * 0.95)), girth: Math.min(0.32, body.half * 0.9), body };
 }
 /** One tick of a land animal in its exhibit. */
 export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {

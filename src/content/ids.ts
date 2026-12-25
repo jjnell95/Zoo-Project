@@ -32,6 +32,10 @@ export const COAST_SEAS = [
 export const COAST_IDS = [...COAST_DINOSAURS, ...COAST_SEAS] as const;
 export type CoastId = typeof COAST_IDS[number];
 
+/** Rivers, lakes and kelp. */
+export const WATERLIFE_IDS = ['platypus', 'pelican', 'leafy_seadragon'] as const;
+export type WaterlifeId = typeof WATERLIFE_IDS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -67,6 +71,7 @@ export const SPECIES_IDS = [
   ...FOREST_BIRD_IDS,
   ...SHORES_IDS,
   ...COAST_IDS,
+  ...WATERLIFE_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

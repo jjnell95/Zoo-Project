@@ -61,6 +61,15 @@ export class Splashes {
       else this.drops[Math.floor(this.r()*DROPS)] = d;
     }
   }
+  private bubble(d: Drop): void { if (this.drops.length < DROPS) this.drops.push(d); }
+  /** Two or three bubbles coming up from somebody busy on the bottom. */
+  fizz(x: number, y: number, z: number): void {
+    for (let i = 0; i < 3; i++) this.bubble({ x: x + (this.r() - .5) * .1, y: y + .004, z: z + (this.r() - .5) * .1, vx: 0, vy: .34 + .2 * this.r(), vz: 0, t: 0, life: .2 + .2 * this.r(), size: .006 + .009 * this.r(), floor: y - .02 });
+  }
+  /** A drop running off a wet coat. */
+  drip(x: number, y: number, z: number, along: number, heading: number, floor: number): void {
+    const u = (this.r() - .5) * 2 * along; this.bubble({ x: x + Math.cos(heading) * u, y, z: z + Math.sin(heading) * u, vx: 0, vy: 0, vz: 0, t: 0, life: .8, size: .008 + .006 * this.r(), floor });
+  }
   /** `size` is about how long the animal is, in tiles. */
   burst(x: number, y: number, z: number, size: number): void {
     const n = Math.min(26, Math.round(7 + size * 9)), up = 0.9 + Math.min(1.5, size) * 0.9;
