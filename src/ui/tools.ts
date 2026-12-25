@@ -3,13 +3,14 @@ import type { HabitatCommand, HabitatStyle, BarrierId, BuildingId, Command, Ghos
 import type { Sfx } from '../core/game.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROP_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { clamp, edgeTiles, footprint, frontTile, hEdge, idx, inside, tileEdges } from '../core/grid.ts';
-import { brushTiles, edgeRun, edgesIn, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
+import { brushTiles, crossedTiles, edgeRun, edgesIn, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles, type Pt } from './geom.ts';
 import { hash2 } from '../core/rng.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { scatterMix, type GardenMix } from './planting.ts';
 import type { Landscape } from '../content/wilds.ts';
 import { landscapeStroke } from './landscape-brush.ts';
 import { PaintPlan } from './paint-plan.ts';
+import { drawPath, pathGap, type PathMode } from './path-draw.ts';
 import { paintPatch, type PaintTarget } from '../sim/ground-plan.ts';
 import { itemOfTool } from './catalogue.ts';
 import { habitatFor, starterGroup } from '../sim/habitats.ts';
@@ -23,14 +24,14 @@ import type { App } from './app.ts';
 
 export type ClearWhat = 'all' | 'props' | 'buildings' | 'paths' | 'barriers';
 export type Tool =
-  | { kind: 'barrier'; id: BarrierId } | { kind: 'terrain'; id: TerrainId } | { kind: 'sculpt'; op: 'raise' | 'lower' | 'level' }
+  | { kind: 'barrier'; id: BarrierId } | { kind: 'terrain'; id: TerrainId } | { kind: 'sculpt'; op: 'raise' | 'lower' | 'level' | 'smooth' }
   | { kind: 'path'; id: PathId } | { kind: 'prop'; id: PropId } | { kind: 'building'; id: BuildingId; move?: number }
   | { kind: 'animal'; id: SpeciesId } | { kind: 'moveAnimal'; animal: number } | { kind: 'staff'; id: StaffRole } | { kind: 'moveStaff'; staff: number } | { kind: 'moveGuest'; guest: number }
   | { kind: 'gate'; exhibit: number } | { kind: 'clear' };
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -55,7 +56,7 @@ const NOTHING: Readout = { cost: '', note: '', bad: '', warn: '', forecast: null
 
 export class Tools {
   tool: Tool | null = null;
-  opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
+  opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, pathMode: 'line', scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all' };
   readout: Readout = NOTHING;
   private paint = new PaintPlan();
   planning = false;
@@ -291,7 +292,7 @@ export class Tools {
     const w = this.app.sim().state.world;
     if (s.xFirst == null || (p.tile.x === s.a.tile!.x && p.tile.y === s.a.tile!.y)) { const dx = Math.abs(p.fx - s.a.fx), dy = Math.abs(p.fy - s.a.fy); s.xFirst = Math.max(dx, dy) < 0.4 ? null : dx >= dy; }
     const size = t.kind === 'prop' ? (this.opts.scatter ? this.opts.scatterBrush : 1) : this.width(t);
-    for (const q of strokeTiles(s.last, p.tile)) for (const i of brushTiles(w, q, size)) {
+    for (const q of (t.kind === 'path' ? crossedTiles : strokeTiles)(s.last, p.tile)) for (const i of brushTiles(w, q, size)) {
       if (t.kind === 'prop') {
         if (s.seen.has(i)) continue; s.seen.add(i);
         if (this.opts.scatter && !this.opts.garden) { const at = scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, PROPS[t.id].size, this.salt); if (at) s.items.push(at); }
@@ -301,7 +302,7 @@ export class Tools {
     s.last = p.tile;
   }
 
-  private width(t: Tool): number { const b = t.kind === 'sculpt' ? this.opts.dig : this.opts.brush; return b === 'yard' ? 3 : b === 'rect' ? 1 : b; }
+  private width(t: Tool): number { if (t.kind === 'path') return this.opts.pathWidth; const b = t.kind === 'sculpt' ? this.opts.dig : this.opts.brush; return b === 'yard' ? 3 : b === 'rect' ? 1 : b; }
 
   /** What would happen if the player let go now. */
   private planFor(p: Pick): Plan | null {
@@ -335,8 +336,8 @@ export class Tools {
         return { cmds: [cmd], ghost: { kind: 'tiles', tiles, color: t.kind === 'terrain' ? TERRAIN[t.id].color : undefined }, note: yard ? `All of ${yard.name}, ${plural(tiles.length, 'tile')}` : plural(tiles.length, 'tile') };
       }
       case 'path': {
-        const tiles = s ? pathTiles(w, s.a.tile!, tile!, s.xFirst ?? true, o.pathWidth) : brushTiles(w, tile!, o.pathWidth);
-        return { cmds: [{ type: 'path', tiles, path: t.id }], ghost: { kind: 'tiles', tiles, color: PATHS[t.id].color }, note: plural(tiles.length, 'tile') };
+        const { tiles, note } = drawPath(w, o.pathMode, o.pathWidth, tile!, s && { from: s.a.tile!, seen: s.seen, xFirst: s.xFirst ?? true });
+        return { cmds: [{ type: 'path', tiles, path: t.id }], ghost: { kind: 'tiles', tiles, color: PATHS[t.id].color }, note };
       }
       case 'prop': {
         const d = PROPS[t.id];
@@ -432,6 +433,7 @@ export class Tools {
   private settled(out: Outcome): boolean {
     const t = this.tool, cmd = this.plan?.cmds[0], w = this.app.sim().state.world; if (out.bad?.length) return false;
     if (t?.kind === 'clear') return true;
+    if (cmd?.type === 'sculpt') return cmd.op === 'smooth' && !out.cost;
     return cmd?.type === 'terrain' ? cmd.tiles.every(i => w.terrain[i] === TERRAIN_IDS.indexOf(cmd.terrain)) : cmd?.type === 'path' ? cmd.tiles.every(i => w.path[i] === PATH_IDS.indexOf(cmd.path!) + 1) : false;
   }
   private overOld(plan: Plan): boolean {
@@ -489,6 +491,7 @@ export class Tools {
       this.app.game.view.setGhost(g); this.readout = { ...NOTHING, note: out.reason ?? plan.note }; return this.drawTag();
     }
     if (g?.kind === 'animal' && out.spots) g.spots = out.spots;
+    if (g?.kind === 'tiles' && this.tool.kind === 'path' && this.stroke && out.ok) { const { cut, warn } = pathGap(this.app.sim(), g.tiles, out.bad); g.cut = cut; if (warn) plan.warn = out.reason ? `${out.reason} ${warn}` : warn; }
     if (g?.kind === 'prop' && out.planting) {
       const skipped = g.items.length - out.planting.length;
       g.items = out.planting;
@@ -556,7 +559,7 @@ export class Tools {
       case 'moveAnimal': return { stays: 'To undo that move, pick the animal up again.' };
       case 'staff': return { stays: `${staff.at(-1)!.name} works here now. Click them if you want to let them go.` };
       case 'moveStaff': case 'moveGuest': return { stays: 'People walk back by themselves.' };
-      case 'clear': return { undo: 'the clearing' }; case 'gate': return { undo: 'the move of the gate' }; case 'sculpt': return { undo: 'the digging' };
+      case 'clear': return { undo: 'the clearing' }; case 'gate': return { undo: 'the move of the gate' }; case 'sculpt': return { undo: t.op === 'smooth' ? 'the smoothing' : 'the digging' };
       case 'building': return { undo: `${t.move ? 'the move of ' : ''}the ${lower(BUILDINGS[t.id].name)}` };
       default: return { undo: `the ${lower((t.kind === 'barrier' ? BARRIERS[t.id] : t.kind === 'terrain' ? TERRAIN[t.id] : t.kind === 'path' ? PATHS[t.id] : PROPS[t.id]).name)}` };
     }

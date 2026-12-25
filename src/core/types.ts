@@ -310,7 +310,7 @@ export interface HabitatCommand {
 export type Command =
   | HabitatCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
-  | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' ; level?: number }
+  | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null }
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
   | { type: 'prop'; items: { def: PropId; x: number; y: number }[] }
@@ -405,7 +405,7 @@ export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: numb
 export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[] }
-  | { kind: 'tiles'; tiles: number[]; bad?: number[]; color?: string; colors?: string[] }
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }

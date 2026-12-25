@@ -13,6 +13,7 @@ import { habitatFor, starterGroup } from './habitats.ts';
 import { hireStaff, WAGES } from './staff.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { answer, noteYoung } from './letters.ts';
+import { easeEarth } from './smooth.ts';
 import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
 import { ask, charge, ground, react, sites } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
@@ -112,7 +113,7 @@ function planTerrain(c: SimCore, cmd: Extract<Command, { type: 'terrain' }>): Pl
 }
 
 function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan {
-  if (cmd.op !== 'raise' && cmd.op !== 'lower' && cmd.op !== 'level') return no('Raise it, lower it or level it.');
+  if (cmd.op !== 'raise' && cmd.op !== 'lower' && cmd.op !== 'level' && cmd.op !== 'smooth') return no('Raise it, lower it, level it or smooth it.');
   const w = c.state.world, held = new Map<number, string | null>();
   const holder = (v: number) => { let h = held.get(v); if (h === undefined) held.set(v, h = heldBy(c, v)); return h; };
   const s = new Sieve(cmd.tiles, t => {
@@ -121,6 +122,12 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
     return by.every(Boolean) ? `${by[0]![0].toUpperCase()}${by[0]!.slice(1)} is in the way.` : null;
   });
   if (!s.good.length) return no(s.why || 'Nothing to shape there.', s.bad);
+  if (cmd.op === 'smooth') {
+    const { want, rough } = easeEarth(w, s.good.flatMap(t => corners(w, t)), v => holder(v) !== null), job = moveEarth(w, want, v => holder(v) !== null);
+    if ('stuck' in job) return no(`Too steep beside ${holder(job.stuck) ?? 'the next slope'}.`, s.good);
+    if (!job.steps) return no(`That is as smooth as it gets.${rough.length ? ` ${cap(holder(rough[0])!)} holds the rest in place.` : ''}`, s.bad);
+    return { ok: true, cost: job.steps * SCULPT, ...s.rest, build: ed => layEarth(c, ed, job.moves) };
+  }
   const first = levels(c, s.good[0]), target = clamp(Math.round(cmd.level !== undefined && Number.isFinite(cmd.level) ? cmd.level : (first[0] + first[1] + first[2] + first[3]) / 4), 0, MAX_LEVEL);
   const want = new Map<number, number>();
   for (const t of s.good) for (const v of corners(w, t)) if (!holder(v)) want.set(v, cmd.op === 'level' ? target : clamp(w.heights[v] + (cmd.op === 'raise' ? 1 : -1), 0, MAX_LEVEL));

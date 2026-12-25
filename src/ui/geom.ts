@@ -27,6 +27,12 @@ export function strokeTiles(a: Pt, b: Pt): Pt[] {
   for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; out.push({ x: Math.round(a.x + (b.x - a.x) * t), y: Math.round(a.y + (b.y - a.y) * t) }); }
   return out;
 }
+/** The same, stepping only from side to side: guests do not cut corners, so a path painted at a slant needs the tiles between. */
+export function crossedTiles(a: Pt, b: Pt): Pt[] {
+  const nx = Math.abs(b.x - a.x), ny = Math.abs(b.y - a.y), out: Pt[] = [{ ...a }]; let { x, y } = a;
+  for (let i = 0, j = 0; i < nx || j < ny;) { if (j >= ny || (i < nx && (2 * i + 1) * ny <= (2 * j + 1) * nx)) { x += Math.sign(b.x - a.x); i++; } else { y += Math.sign(b.y - a.y); j++; } out.push({ x, y }); }
+  return out;
+}
 /** One-corner run of tiles. The first leg follows whichever way the drag set out. */
 export function pathTiles(d: Dim, a: Pt, b: Pt, xFirst: boolean, width = 1): number[] {
   const set = new Set<number>(), add = (x: number, y: number) => { for (const t of brushTiles(d, { x, y }, width)) set.add(t); };

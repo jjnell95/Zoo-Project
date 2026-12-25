@@ -40,11 +40,20 @@ export const tileLevel = (s: Sim, x: number, y: number) => {
 };
 /** A path tile nobody has built on. Benches and other onPath furniture do not count as building on it. */
 export function walkable(s: Sim, tile: number): boolean {
-  if (tile < 0 || !s.state.world.path[tile]) return false;
+  return tile >= 0 && !!s.state.world.path[tile] && unbuilt(s, tile);
+}
+/** Nothing solid stands there, so a path on it can be walked on. */
+function unbuilt(s: Sim, tile: number): boolean {
   const b = s.d.buildingAt[tile];
   if (!b) return true;
   const own = s.d.byId.building(b);
   return !own || !!BUILDINGS[own.def].onPath;
+}
+
+/** The tile next door in DIRS[d], or -1 where the map ends, a fence stands or the bank is too steep. Whether there is a path to step on is another question. */
+function nextDoor(s: Sim, x: number, y: number, d: number): number {
+  const w = s.state.world, nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+  return !inside(w, nx, ny) || w.barrier[tileEdges(w, x, y)[d]] || Math.abs(tileLevel(s, nx, ny) - tileLevel(s, x, y)) > MAX_STEP ? -1 : idx(w, nx, ny);
 }
 
 function rebuild(s: Sim, open: Uint8Array): void {
@@ -54,13 +63,10 @@ function rebuild(s: Sim, open: Uint8Array): void {
     const i = y * w.w + x;
     if (!walkable(s, i)) continue;
     open[i] |= FOOTING;
-    const e = tileEdges(w, x, y), here = tileLevel(s, x, y);
     // East and south only: the relation is symmetric, so each pair is tested once.
     for (const d of [1, 2] as const) {
-      const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
-      if (!inside(w, nx, ny) || w.barrier[e[d]]) continue;
-      const j = ny * w.w + nx;
-      if (!w.path[j] || !walkable(s, j) || Math.abs(tileLevel(s, nx, ny) - here) > MAX_STEP) continue;
+      const j = nextDoor(s, x, y, d);
+      if (!walkable(s, j)) continue;
       open[i] |= 1 << d; open[j] |= 1 << (d ^ 2);
     }
   }
@@ -182,6 +188,45 @@ export const entranceTile = (s: Sim): number => idx(s.state.world, Math.floor(s.
 /** Is the tile walkable path connected to the entrance? */
 export function connected(s: Sim, tile: number): boolean {
   return pathDistance(s, tile, entranceTile(s)) < Infinity;
+}
+
+/** Everywhere guests can walk to from the gate today, for `cutOff`. Kept apart from the cache above: guests notice when that one is
+ *  brought up to date, and looking at a plan must not be something they notice. */
+interface Reach { key: string; from: Uint8Array; seen: Uint8Array; queue: Int32Array }
+const reaches = new WeakMap<Sim, Reach>();
+function reach(s: Sim): Reach {
+  const v = s.d.versions, w = s.state.world, n = w.path.length, gate = entranceTile(s), key = [v.terrain, v.paths, v.barriers, v.buildings, gate, n].join();
+  const old = reaches.get(s);
+  if (old?.key === key) return old;
+  const from = new Uint8Array(n), queue = new Int32Array(n), r: Reach = { key, from, seen: new Uint8Array(n), queue };
+  let tail = 0;
+  if (walkable(s, gate)) { from[gate] = 1; queue[tail++] = gate; }
+  for (let head = 0; head < tail; head++) for (let d = 0, i = queue[head]; d < 4; d++) {
+    const j = nextDoor(s, i % w.w, (i / w.w) | 0, d);
+    if (j >= 0 && !from[j] && walkable(s, j)) { from[j] = 1; queue[tail++] = j; }
+  }
+  reaches.set(s, r);
+  return r;
+}
+/** Which of these tiles guests could not walk to from the front gate if every one of them were path. Asks the walking rules and changes
+ *  nothing. The work is in the size of the stroke and of any lonely paths it joins up, not of the zoo. */
+export function cutOff(s: Sim, tiles: readonly number[]): number[] {
+  const w = s.state.world, { from, seen, queue } = reach(s), gate = entranceTile(s);
+  // `seen`: 1 for a tile that would be path, 2 once it is reached.
+  seen.fill(0);
+  for (const t of tiles) if (unbuilt(s, t)) seen[t] = 1;
+  let tail = 0;
+  for (const t of tiles) {
+    if (seen[t] !== 1) continue;
+    let ok = from[t] === 1 || t === gate;
+    for (let d = 0; !ok && d < 4; d++) { const j = nextDoor(s, t % w.w, (t / w.w) | 0, d); ok = j >= 0 && from[j] === 1; }
+    if (ok) { seen[t] = 2; queue[tail++] = t; }
+  }
+  for (let head = 0; head < tail; head++) for (let d = 0, i = queue[head]; d < 4; d++) {
+    const j = nextDoor(s, i % w.w, (i / w.w) | 0, d);
+    if (j >= 0 && seen[j] !== 2 && !from[j] && (seen[j] === 1 || walkable(s, j))) { seen[j] = 2; queue[tail++] = j; }
+  }
+  return tiles.filter(t => seen[t] !== 2);
 }
 
 /** Path tile guests use to reach a building: the one at its front, or the tile itself for path furniture. -1 when it is cut off. */
