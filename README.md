@@ -37,9 +37,11 @@ The five tours cover all 252 species. Each one opens a fresh, playable copy with
 
 For a custom enclosure, drag fences or aquarium glass under **Build**. Paint terrain, raise hills, **Smooth** steep banks into gentle slopes, fill ponds and plant trees individually or with **Scatter** and **Mix**. To check the cost before changing the ground, choose **Plan first**, paint several materials and confirm the total. For a resident's needs, select the animal and open **Habitat**.
 
-To place one tree or rock just so, keep **Single** and press **R** or **Turn** to turn it an eighth at a time. **Shift + R** turns it back. Choose **Small**, **Medium** or **Large**, or leave **Vary angle** and **Vary size** on for a natural look. Alt + click a plant to copy its direction and size.
+To place one tree or rock just so, keep **Single** and press **R** or **Turn** to turn it an eighth at a time. **Shift + R** turns it back. Choose **Small**, **Medium** or **Large**, or leave **Vary angle** and **Vary size** on for a natural look. Alt + click a plant to take up a single one with the same direction and size, even while you are planting a mix.
 
-To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of nineteen starter mixes from the **Mix library**. Choose the density, width and layout, then press **Use mix**. **Groves**, **Open country**, **Layered** and **Water's edge** arrange the plants in clumps, beds and clearings and keep the ground beside a path low. **Even** scatters them everywhere. Paint the same ground again to fill it in. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+To design a planting brush, choose **Trees → any plant → Custom**. Pick up to six types or try one of nineteen starter mixes from the **Mix library**. Choose the density, width and layout, then press **Use mix**. **Groves**, **Open country**, **Layered** and **Water's edge** arrange the plants in clumps, beds and clearings and keep the ground beside a path low. **Even** scatters them everywhere. One stroke plants about as much as the animals of that habitat like. Paint the same ground again to fill it in a little more, but go easy where animals like open country. Each stroke follows the waterline, shows the cost and can be undone in one step. Try willows, water lilies and reeds on the banks of a pond.
+
+![The same savanna planted evenly on the left, and laid out as groves, watering holes and open grass on the right](docs/planting-layouts.webp)
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
@@ -47,7 +49,9 @@ Choose from 136 land animals, 52 marine species and 64 prehistoric or recently e
 
 ## Add a ready-made place
 
-Open **Buildings** and choose **Places** for five small corners that are ready for guests: a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like.
+![Guests at the Savanna viewing bay beside a giraffe exhibit, with a feeding talk on the left](docs/viewing-bay.webp)
+
+Open **Buildings** and choose **Places** for five small corners that are ready for guests: a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. It turns itself to meet your path, and a viewing place turns its open side to an exhibit. If a path is in the way, or there is no exhibit in view, it says so. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like. Tired guests sit down on benches beside an exhibit before they go home, and some of those watching go over to a feeding talk next to it.
 
 ## Look after an exhibit
 
