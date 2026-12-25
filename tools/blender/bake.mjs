@@ -18,7 +18,7 @@ const ids = readdirSync(resolve(root,'tools/blender')).map(f => /^zoo_(\w+)\.py$
 const source = await build({
   stdin: { loader: 'ts', resolveDir: root, contents: `
     import { rigOf } from './src/render/animals.ts';
-    import { PATTERNS } from './src/render/patterns.ts';
+    import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from './src/render/patterns.ts';
     import { SEATS } from './src/render/models-seats.ts';
     import { BUILDINGS } from './src/content/buildings.ts';
     import { SPECIES } from './src/content/species.ts';
@@ -30,7 +30,8 @@ const source = await build({
         // The standing adult male, which the game checks the mesh against.
         box: { min:[rig.box.min.x,rig.box.min.y], max:[rig.box.max.x,rig.box.max.y] }, len: rig.spec.len,
         // Side elevation of the shared coat painting, where the species has one.
-        plate: PATTERNS[id] ?? null };
+        plate: id in PATTERNS ? { frame: PATTERNS[id], side: PATTERN_SIDE,
+          cell: [Object.keys(PATTERNS).indexOf(id) % PATTERN_COLS, Math.floor(Object.keys(PATTERNS).indexOf(id) / PATTERN_COLS)] } : null };
     };
     const building = id => {
       const { w, d, height } = BUILDINGS[id];

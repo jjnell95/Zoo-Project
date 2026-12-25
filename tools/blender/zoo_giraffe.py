@@ -1,63 +1,14 @@
 """Waffles. Authored in the coordinates of the game's standing giraffe."""
 from math import asin, cos, sin, tau
 from random import Random
-import struct
-import zlib
 
-import bpy
 from mathutils import Vector
-import numpy as np
 
-from zoo_skin import Skin, bind, blend, mix, smooth, tint
+from zoo_skin import Skin, bind, blend, mix, plate_image, smooth, tint
 
 BEIGE, IVORY, SEAL, COCOA = 'E0AC69', 'FFE7BE', '271A1A', '774026'
-
-
-def coat_image(path):
-    """A reticulated coat. The grain runs through the patches. Compute
-    distances in rest space so the markings stay put under deformation."""
-    w,h = 512,768
-    rng = np.random.default_rng(3185)
-    y,x = np.mgrid[0:h,0:w]
-    a = x * 4 / w - 1.32
-    b = (h-1-y) * 5.58 / h - .1
-    u = a + .015*np.sin(b*15 + a*6) + .021*np.cos(8*b-6*a)
-    v = b + .014*np.sin(21*a + 9*b) + .022*np.cos(8*b+7*a)
-    d1,d2 = np.full_like(u,100),np.full_like(u,100)
-    dye = np.zeros_like(u)
-    for row in range(14):
-        for col in range(10):
-            x0 = -.66 + col*.411 + .198*(row%2) + rng.uniform(-.156,.156)
-            y0 = .87 + row*.345 + rng.uniform(-.133,.133)
-            patch = rng.uniform(.8,1.107)
-            d = (u-x0)**2 + (v-y0)**2
-            dye = np.where(d<d1,patch,dye)
-            d2 = np.minimum(d2,np.maximum(d,d1))
-            d1 = np.minimum(d1,d)
-    band = np.sqrt(d2)-np.sqrt(d1)
-    edge = .034 + .009*np.cos(a*20+b*6) + .008*np.sin(b*9-a*13)
-    ink = np.clip((band-edge)*53+.4,0,1)*np.clip((b-1.14)*4.1,0,1)
-    grain = .021*np.cos(b*23-a*8)+.035*np.sin(a*17+b*6)
-    light = np.array([255,226,183])*(1+grain[:,:,None]*.56)
-    umber = np.array([170,79,31])*(dye+grain-.174*np.minimum(d1*10,1))[:,:,None]
-    tex = light + (umber-light)*ink[:,:,None]
-    # Limit tiny tonal changes in the embedded PNG without banding edges.
-    tex = np.clip(np.round(tex/3)*3,0,255).astype(np.uint8)
-    tex[:95,-83:] = 255
-    def chunk(kind,data):
-        return (struct.pack('>I',len(data)) + kind + data +
-                struct.pack('>I',zlib.crc32(kind+data)))
-    rows = b''.join(b'\0'+row.tobytes() for row in tex)
-    path.write_bytes(b'\x89PNG\r\n\x1a\n' +
-                     chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0)) +
-                     chunk(b'IDAT',zlib.compress(rows,9))+chunk(b'IEND',b''))
-    image = bpy.data.images.load(str(path),check_existing=False)
-    image.pack()
-    return image
-
-
-def patch(x,y):
-    return ((x+1.32)/4,(y+.1)/5.58)
+# The lower legs, under the fading patches of the shared coat painting.
+BARE = 'FFE2B7'
 
 
 def spine(y):
@@ -106,7 +57,7 @@ def body(m):
             # broad tops of the shoulders onto one thin strip of paint.
             turn = max(0., min(1., (y-2.61)*1.64))
             cap = rz * (asin(cos(ang))-cos(ang))
-            uv=patch(x+.051*z-.7*cap*turn,
+            uv=m.coat(x+.051*z-.7*cap*turn,
                      y+.055*cos(ang)+cap*(.85-.59*turn))
             row.append(m.v((x,y,z),shade,spine(y) if x>.19 else 'torso',uv))
         rings.append(row)
@@ -157,7 +108,7 @@ def leg(m,front,side,sole):
             inner = max(0,-side*sin(a))
             shade = tint('FFFFFF',.984-.164*inner-.156*max(0,1-y))
             px,pz=x+cos(a)*w,z0+d*sin(a)
-            row.append(m.v((px,y,pz),shade,weight,patch(px,y)))
+            row.append(m.v((px,y,pz),shade,weight,m.coat(px,y)))
         rings.append(row)
     m.bridge(rings)
     # Each weight-bearing hoof has a paired set of toes with a cleft.
@@ -291,18 +242,17 @@ def tail(m):
                   '342222' if i%2 else SEAL,'tassel',4)
 
 
-def build(spec,scratch):
-    mesh=Skin('Reticulated giraffe','velvet')
+def build(spec,_scratch):
+    mesh=Skin('Reticulated giraffe','velvet',spec['plate'],BARE)
     body(mesh)
     for i,sole in enumerate(spec['feet']):
         leg(mesh,i<2,1 if i%2==0 else -1,sole)
     head(mesh)
     tail(mesh)
-    texture=coat_image(scratch/'reticulation.png')
-    obj=mesh.object(texture)
+    obj=mesh.object(plate_image(spec['plate'],BARE),embed=False)
     bind(obj,mesh.weights,'Giraffe',spec['bones']+[
         {'name':'jaw','at':[1.578,4.574,0],'parent':'head'},
         {'name':'blinkR','at':[1.655,4.762,.222],'parent':'head'},
         {'name':'blinkL','at':[1.655,4.762,-.222],'parent':'head'},
         {'name':'tassel','at':[-1.125,1.61,0],'parent':'tail'},
-    ])
+    ],BARE)

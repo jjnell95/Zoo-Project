@@ -32,9 +32,7 @@ async function read(label, code, expected, fallback = [], gzip = true) {
   page.on('console',m=>{
     const text=m.text();
     if (text.startsWith('Using procedural model for ')) warnings.push(text.split(' ')[4]);
-    // Only the deliberately damaged coat is expected to produce a decode error.
-    if (m.type()==='error' && !(label==='damaged coat image' && text.includes("Couldn't load texture")))
-      errors.push(text.slice(0,180));
+    if (m.type()==='error') errors.push(text.slice(0,180));
   });
   const url='http://127.0.0.1/check-art';
   await page.route('**/*',route=>{
@@ -67,7 +65,6 @@ async function read(label, code, expected, fallback = [], gzip = true) {
 try {
   const both=['giraffe','rainforest_cafe'];
   const reference=await read('offline HTML',html,both);
-  // The coat stays a WebP buffer view in both containers.
   const inline=(gltf,bin)=>{
     gltf.buffers[0].uri='data:application/octet-stream;base64,'+bin.toString('base64');
     return Buffer.from(JSON.stringify(gltf));
@@ -75,10 +72,12 @@ try {
   const json=await read('JSON glTF',change('giraffe',inline,change('rainforest_cafe',inline)),both);
   assert.equal(reference.building,json.building,'JSON and GLB have the same cafe');
   assert.equal(reference.animal,json.animal,'JSON and GLB have the same giraffe');
-  const damaged=await read('damaged coat image',change('giraffe',(gltf,bin,bytes)=>{
-    assert.equal(gltf.images[0].mimeType,'image/webp');
-    const image=gltf.bufferViews[gltf.images[0].bufferView];
-    bin.fill(0,image.byteOffset,image.byteOffset+image.byteLength);
+  // The giraffe carries no image. Its coat is the plate the herd wears. One
+  // unusable model must leave the other in place.
+  const damaged=await read('damaged animal mesh',change('giraffe',(gltf,bin,bytes)=>{
+    assert.equal(gltf.images,undefined);
+    const points=gltf.bufferViews[gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION].bufferView];
+    bin.fill(0,points.byteOffset,points.byteOffset+points.byteLength);
     return bytes;
   }),['rainforest_cafe'],['giraffe']);
   const missing=await read('no gzip decoder',html,[],both,false);

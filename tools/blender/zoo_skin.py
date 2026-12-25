@@ -4,11 +4,12 @@ from math import cos, sin, pi, tau
 
 import bpy
 from mathutils import Vector
+import numpy as np
 
-from zoo_mesh import Mesh, local, color, basis
+from zoo_mesh import Mesh, ROOT, local, color, basis
 
-# Where a coat image keeps plain white, for parts with vertex paint only.
-PLAIN = (.951, .954)
+# Left of the coat painting: vertex paint only. (The exporter turns V over.)
+PLAIN = (-1., 2.)
 
 
 def tint(shade,amount):
@@ -43,10 +44,20 @@ class Skin(Mesh):
     """One smooth weighted surface. `group` is a joint name or a dictionary
     of joint names and weights that sum to one. Leave `uv` out for parts
     that carry only vertex paint, such as a face, hooves or a tail."""
-    def __init__(self,name,surface):
+    def __init__(self,name,surface,plate=None,bare='FFFFFF'):
         super().__init__(name)
         self.shade=True
         self.surface=surface
+        self.plate=plate
+        self.bare=bare
+
+    def coat(self,x,y):
+        """The UV of a point of the standing animal's side elevation on its
+        species' shared coat painting, the one the distant herd wears. The
+        game multiplies the vertex paint by the painting, or by `bare`
+        where its markings fade out, so paint these vertices as shading."""
+        x0,y0,x1,y1=self.plate['frame']
+        return ((x-x0)/(x1-x0),1-(y-y0)/(y1-y0))
 
     def v(self,point,ink,group,uv=PLAIN):
         return self.vertex(point,ink,uv,group if isinstance(group,dict) else {group:1.})
@@ -98,13 +109,36 @@ class Skin(Mesh):
         self.bridge(rings)
 
 
-def bind(obj,weights,name,joints):
+def plate_image(plate,bare):
+    """The species' cell of the game's coat painting over the bare coat,
+    for looking at in Blender. It is never linked for export."""
+    sheet=bpy.data.images.load(str(ROOT/'src'/'render'/'patterns.webp'),check_existing=False)
+    w,h=sheet.size
+    pixels=np.empty(w*h*4,np.float32)
+    sheet.pixels.foreach_get(pixels)
+    bpy.data.images.remove(sheet)
+    side=plate['side']
+    col,row=plate['cell']
+    # Blender counts rows from the bottom of the file.
+    cell=pixels.reshape(h,w,4)[h-(row+1)*side:h-row*side,col*side:(col+1)*side]
+    alpha=cell[:,:,3:]
+    cell[:,:,:3]=cell[:,:,:3]*alpha+np.array(color(bare),np.float32)*(1-alpha)
+    cell[:,:,3]=1
+    image=bpy.data.images.new('Coat plate',side,side,alpha=False)
+    image.pixels.foreach_set(cell.ravel())
+    image.pack()
+    return image
+
+
+def bind(obj,weights,name,joints,bare=None):
     """Give the mesh an armature whose joints are the game's own pivots,
     from the anchors, plus any of jaw, blinkL, blinkR and tassel."""
     # glTF uses absolute inverse binds. The same pivots exist in the game
     # and drive the articulated procedural versions at greater distances.
     arm=bpy.data.armatures.new(name)
     owner=bpy.data.objects.new(name,arm)
+    if bare:
+        owner['zooCoat']=bare
     bpy.context.scene.collection.objects.link(owner)
     bpy.context.view_layer.objects.active=owner
     bpy.ops.object.mode_set(mode='EDIT')

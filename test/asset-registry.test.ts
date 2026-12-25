@@ -9,6 +9,7 @@ import { spawnAnimal } from '../src/sim/animals.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
 import { art, AssetRegistry } from '../src/render/asset-registry.ts';
 import { readModel } from '../src/render/import-model.ts';
+import { PATTERNS } from '../src/render/patterns.ts';
 import { SEATS } from '../src/render/models-seats.ts';
 import { buildingModel } from '../src/render/models.ts';
 import { version } from '../src/render/view-lite.ts';
@@ -61,19 +62,14 @@ test('broken, wrongly scaled and mismatched models leave the procedural drawings
   assert.equal(library.animal('giraffe',500),null);
 });
 
-// Node has no image decoder. Keep the exact exported mesh, inverse binds,
-// weights and UVs. The real embedded WebP is exercised by the offline browser.
+// The exact exported mesh, inverse binds, weights and UVs. The file holds no
+// image: the coat is the giraffe's cell of the painting the herd wears.
 async function giraffe() {
   const bytes = readFileSync('src/render/assets/giraffe.glb');
-  const json = bytes.subarray(20,20+bytes.readUInt32LE(12));
-  const document = JSON.parse(json.toString());
-  assert.equal(document.images[0].mimeType,'image/webp');
-  assert.deepEqual(document.extensionsRequired,['EXT_texture_webp']);
-  assert.deepEqual(document.textures[0].extensions,{EXT_texture_webp:{source:0}});
-  assert.ok(document.materials[0].pbrMetallicRoughness.baseColorTexture);
-  delete document.materials[0].pbrMetallicRoughness.baseColorTexture;
-  json.fill(32);
-  json.write(JSON.stringify(document));
+  const document = JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12)).toString());
+  assert.equal(document.images,undefined);
+  assert.equal(document.extensionsRequired,undefined);
+  assert.equal(document.nodes[document.scenes[0].nodes[0]].extras.zooCoat,'FFE2B7');
   const drawing = await readModel({kind:'species',id:'giraffe',scale:1,enter:122,leave:104},
     Uint8Array.from(bytes).buffer);
   assert.ok(drawing.kind === 'species');
@@ -95,6 +91,20 @@ test('the near giraffe has a weighted full skeleton and changes detail with hyst
     assert.ok(bone && !bone.extent.isEmpty(),p.name);
   }
   assert.ok(model.geometry.attributes.skinWeight.array.some(v => v>.01 && v<.99));
+  // Body and legs lie inside the plate. The face, ears, hooves and tail are paint only.
+  assert.equal(model.plate?.cell,Object.keys(PATTERNS).indexOf('giraffe'));
+  assert.ok(model.plate.bare.r>.9 && model.plate.bare.b<.6 && !model.material.map);
+  const uv = model.geometry.attributes.uv, at = model.geometry.attributes.position;
+  let coated = 0;
+  for (let i=0; i<uv.count; i++) {
+    if (uv.getX(i)<0) continue;
+    coated++;
+    const [x0,y0,x1,y1] = PATTERNS.giraffe;
+    assert.ok(uv.getX(i)<=1 && uv.getY(i)>=0 && uv.getY(i)<=1);
+    // The side elevation the herd projects, give or take the wrap over the back.
+    assert.ok(Math.abs(x0+uv.getX(i)*(x1-x0)-at.getX(i))<.35 && Math.abs(y0+uv.getY(i)*(y1-y0)-at.getY(i))<.35);
+  }
+  assert.ok(coated>1500 && coated<uv.count);
 });
 
 test('the same giraffe stays posed, picked, grounded and selectable across detail switches and removal', async () => {
@@ -160,6 +170,9 @@ test('the model workshop writes its anchors without Blender and explains a missi
   const rig = rigOf('giraffe',true,false);
   assert.deepEqual(anchors.giraffe.bones.map((b: {name:string}) => b.name),rig.parts.map(p => p.name));
   assert.equal(anchors.giraffe.feet.length,4);
+  assert.deepEqual(anchors.giraffe.plate.frame,PATTERNS.giraffe);
+  assert.ok(Math.abs(anchors.giraffe.box.max[1]-rig.box.max.y)<1e-6 && anchors.giraffe.len===rig.spec.len);
+  assert.deepEqual(Object.keys(anchors).sort(),['giraffe','rainforest_cafe']);
   assert.deepEqual(anchors.rainforest_cafe.seats,SEATS.rainforest_cafe);
   const missing = bake([],{BLENDER:'.tmp/blender/no-such-blender'});
   assert.equal(missing.status,1);
