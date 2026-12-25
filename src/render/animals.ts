@@ -75,7 +75,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
     const partName = rig.parts[i].name;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
       s === 'cuttlefish' && partName === 'torso' ? 76 :
-      s === 'japanese_macaque' && partName === 'head' ? 154 :
+      s === 'japanese_macaque' && (partName === 'head' || partName === 'lids') ? 154 :
       fossil ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
     const part = rig.parts[i];
     g.userData.pattern = transferFor(s, part.name, part.at);
@@ -113,6 +113,7 @@ const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.
  * eyelids. Each animal has its own cadence and the pose consumes no RNG. */
 export function eyelids(c: Cue, rig: Rig): number {
   if (rig.plan.serpentine || rig.plan.swimmer?.ride === null) return 0;
+  if (rig.byName.has('lids')) return 0;     // lids of their own, worked by the pose
   if (c.act === 'sleep') return 16;
   if (c.bath && c.bath > .6 && c.act === 'enrich') return Math.sin(c.t*.31 + c.seed*9) > -.72 ? 9 : 16;     // half shut in the warm water, and now and then all the way
   const gap = 3.1 + c.seed*4.7;

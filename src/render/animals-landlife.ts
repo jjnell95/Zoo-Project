@@ -1,7 +1,7 @@
 // Gerenuk, Pallas's cat, crested porcupine and Japanese macaque. Drawn in metres from side elevations of adults.
 import type { LandlifeId } from '../content/ids.ts';
 import type { Cue, Joints, RigSpec } from './animals-motion.ts';
-import { bands, blot, DOE, shade, stripe, type Paint, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, DOE, shade, stripe, type Paint, type Ring, type Shape, type Slice, type V2, type V3 } from './animals-rig.ts';
 import { hoofLeg, pawLeg } from './animals-limbs.ts';
 import { CAT } from './animals-hunters.ts';
 
@@ -13,6 +13,25 @@ const jit = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7
 const tone = (a: string, b: string, t: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 /** The same drawing on both flanks. */
 const both = (f: (z: 1 | -1) => void): void => { f(1); f(-1); };
+
+/** How far forward the skin of a face drawn as a hull stands at (y, z). */
+function faceAt(h: Slice[], y: number, z: number): number {
+  for (let i = h.length - 1; i > 0; i--) for (let t = 1; t >= 0; t -= 0.05) {
+    const a = h[i - 1], b = h[i], m = (k: number, d = 0) => (a[k] ?? d) + ((b[k] ?? d) - (a[k] ?? d)) * t, top = m(1), low = m(2), c = low + (top - low) * m(4, 0.5), r = y > c ? top - c : c - low; if (((y - c) / r) ** 2 + (z / m(3)) ** 2 <= 1) return m(0);
+  }
+  return h[0][0];
+}
+/** Real lids for eyes that look straight ahead, drawn shut in the color of the face, with the lashes along the edge. The part hangs from the brow, and `droop` lets it down. */
+function lids(s: Shape, o: { face: Slice[]; z: number; y: number; high: number; wide: number; bulge: number; color: string; lash: string }): void {
+  const n = s.fine ? 6 : 2, at = (u: number, v: number, q: number): V3 => { const e = Math.sqrt(Math.max(0, 1 - u * u)), z = o.z + u * o.wide, y = o.y - o.high * v * (0.35 + 0.65 * e); return [faceAt(o.face, y, z) + o.bulge * (0.25 + 0.75 * e), y, z * q]; };
+  both(q => { const band = (v0: number, v1: number, c: string) => s.face(Array.from({ length: n }, (_, i): V3[] => { const a = (i / n) * 2 - 1, b = ((i + 1) / n) * 2 - 1, p = [at(a, v0, q), at(a, v1, q), at(b, v1, q), at(b, v0, q)]; return q > 0 ? p.reverse() : p; }), c); band(0, 0.45, o.color); band(0.45, 0.88, o.color); band(0.88, 1, o.lash); });
+}
+/** How far the lids are down: asleep, blinking, or half shut in warm water. */
+function droop(j: Joints, c: Cue): void {
+  const i = j.at('lids'), gap = 3.1 + c.seed * 4.7, blink = Math.max(0, 1 - Math.abs(c.t % gap - gap / 2) / 0.12);
+  const shut = c.act === 'sleep' ? 1 : Math.max(blink, c.bath && c.act === 'enrich' ? (Math.sin(c.t * 0.31 + c.seed * 9) > -0.72 ? 0.56 : 1) : 0);
+  j.sx[i] = j.sx[j.rig.head]; j.sy[i] = Math.max(0.02, shut); if (shut < 0.02) j.ox[i] = -0.02;
+}
 
 /* ---- gerenuk: a neck and four stilts, and it stands on two of them to eat ---- */
 const FOX = '#A5623A', FAWN = '#CB9361', PALE = '#E9CFA6';
@@ -55,14 +74,15 @@ const gerenuk: RigSpec = {
     }, { chiral: true });
     b.part('tail', 'torso', [-0.43, 0.9, 0], s => { s.limb([[-0.415, 0.915, 0.021], [-0.462, 0.835, 0.015], [-0.482, 0.74, 0.0125]], shade(FOX, FAWN, MILK), { seg: 6 }); for (let i = 0; i < 5; i++) s.lock([-0.478, 0.765 - i * 0.008, 0.008 * (i - 2)], [-0.5 - 0.01 * (i % 2), 0.655, 0.014 * (i - 2)], 0.022, [-1, 0, (i - 2) * 0.4], INK); });
     const low = bands('#D9B184', '#DDB98D', '#E6C9A0', '#2C2427');
-    hoofLeg(b, 'front', { x: 0.2, y: 0.76, k: 0.43, z: 0.058, top: 0.095, wide: 0.05, arm: 0.031, bone: 0.0138, hoof: 0.0225, up: bands(FAWN, FAWN, '#D9B184'), low, mark: s => { if (s.fine) both(q => s.lock([0.212, 0.442, 0.058 + 0.012 * q], [0.216, 0.392, 0.058 + 0.014 * q], 0.021, [1, 0, q * 0.5], INK)); }, tag });
-    hoofLeg(b, 'hind', { x: -0.24, y: 0.82, k: 0.47, z: 0.062, top: 0.128, wide: 0.06, arm: 0.036, bone: 0.0145, hoof: 0.0225, back: 0.1, foot: -0.06, up: bands(FAWN, FAWN, FAWN, '#D9B184'), low, tag });
+    hoofLeg(b, 'front', { x: 0.2, y: 0.76, k: 0.43, z: 0.058, top: 0.095, wide: 0.05, arm: 0.032, bone: 0.0152, hoof: 0.0235, up: bands(FAWN, FAWN, '#D9B184'), low, mark: s => { if (s.fine) both(q => s.lock([0.212, 0.442, 0.058 + 0.012 * q], [0.216, 0.392, 0.058 + 0.014 * q], 0.021, [1, 0, q * 0.5], INK)); }, tag });
+    hoofLeg(b, 'hind', { x: -0.24, y: 0.82, k: 0.47, z: 0.062, top: 0.128, wide: 0.06, arm: 0.037, bone: 0.0172, hoof: 0.0235, back: 0.1, foot: -0.06, up: bands(FAWN, FAWN, FAWN, '#D9B184'), low, tag });
     b.muzzle = [0.763, 1.322];
   },
 };
 
 /* ---- Pallas's cat: a round grey cushion with a flat, disapproving face ---- */
 const FROST = '#BDB19C', FROST_D = '#94897A', FROST_L = '#E9DFCB', OCHRE = '#BC9F7A', SOOT = '#2B2523';
+const CAT_FACE: Slice[] = [[0.155, 0.27, 0.2, 0.06], [0.195, 0.31, 0.168, 0.1], [0.245, 0.317, 0.155, 0.115], [0.287, 0.306, 0.156, 0.104], [0.317, 0.286, 0.166, 0.08], [0.333, 0.262, 0.18, 0.046]];
 const pallas_cat: RigSpec = {
   size: 0.165, len: 0.62, young: 0.42, female: 0.94,
   plan: { ...CAT, run: 'gallop', sleep: ['curl', 'sternal'], shy: 0.72, stride: 0.86, stoop: [0.34, 0.1], walkNeck: -0.12, runNeck: -0.06, headDown: -0.3, tail: 'sway', tailRest: 0.05, tailRun: 0.25, tailUp: 0.35, heave: 0.05, look: 1, pose: creep },
@@ -72,7 +92,7 @@ const pallas_cat: RigSpec = {
       s.hull([[-0.262, 0.21, 0.115, 0.05], [-0.235, 0.26, 0.078, 0.1], [-0.14, 0.297, 0.056, 0.131], [-0.01, 0.292, 0.052, 0.137], [0.1, 0.284, 0.054, 0.126], [0.18, 0.272, 0.076, 0.1], [0.22, 0.235, 0.115, 0.05]], fur, { seg: 9, soft: 18 });
       // Winter fur hangs in a ragged skirt that half hides the legs, so the cat seems to roll along.
       for (let i = 0; i < 20; i++) { const x = 0.175 - (i / 19) * 0.4 + 0.012 * jit(i, 1), w = 0.112 - 0.75 * (x + 0.02) ** 2, c = tone(A, OCHRE, 0.1 + 0.4 * jit(i, 6)); both(z => s.lock([x, 0.096 + 0.016 * jit(i, 2), w * z], [x - 0.018 - 0.02 * jit(i, 3), 0.045 - 0.016 * jit(i, 4), (w - 0.012) * z], 0.04, [0, -0.25, z], c, tone(c, FROST_L, 0.5))); }
-      for (let i = 0; i < 9; i++) { const x = 0.13 - 0.36 * jit(i, 11), a = 0.5 + 1.1 * jit(i, 12), w = 0.133 - 0.9 * (x + 0.02) ** 2, y = 0.17 + 0.117 * Math.cos(a), c = tone(a < 0.8 ? D : A, A, 0.5); both(z => s.lock([x, y, Math.sin(a) * w * z], [x - 0.036, y - 0.026 * Math.sin(a) - 0.003, (Math.sin(a) * w + 0.012 * Math.cos(a) + 0.003) * z], 0.026, [0, Math.cos(a), z * Math.sin(a)], c, tone(c, FROST_L, 0.45))); }
+      for (let i = 0; i < 6; i++) { const x = 0.13 - 0.36 * jit(i, 11), a = 0.5 + 1.1 * jit(i, 12), w = 0.133 - 0.9 * (x + 0.02) ** 2, y = 0.17 + 0.117 * Math.cos(a), c = tone(a < 0.8 ? D : A, A, 0.5); both(z => s.lock([x, y, Math.sin(a) * w * z], [x - 0.036, y - 0.026 * Math.sin(a) - 0.003, (Math.sin(a) * w + 0.012 * Math.cos(a) + 0.003) * z], 0.026, [0, Math.cos(a), z * Math.sin(a)], c, tone(c, FROST_L, 0.45))); }
       if (!kid) for (const [x, l] of [[-0.08, 0.104], [-0.13, 0.116], [-0.18, 0.108]]) { const pts: V2[] = []; for (let k = -3; k <= 3; k++) pts.push([x - 0.02 * Math.abs(k / 3), k / 3 * 0.105]); s.stamp(stripe(pts, [0.001, 0.007, 0.009, 0.0095, 0.009, 0.007, 0.001]), '#675B50', { from: 'top', min: 0.35, eps: 0.0025 }); s.stamp(stripe([[x - 0.012, 0.262], [x - 0.024, 0.262 - l * 0.45], [x - 0.036, 0.262 - l]], [0.0085, 0.009, 0.001]), '#675B50', { eps: 0.0025, min: 0.62 }); }
     }, { tag });
     b.part('neck', 'torso', [0.13, 0.195, 0], s => {
@@ -82,7 +102,7 @@ const pallas_cat: RigSpec = {
     b.part('head', 'neck', [0.225, 0.24, 0], s => {
       s.grain = 1e-6;
       // Broader than it is high. The brow is flat and low, and the cheeks stand out past the ears.
-      s.hull([[0.155, 0.27, 0.2, 0.06], [0.195, 0.31, 0.168, 0.1], [0.245, 0.317, 0.155, 0.115], [0.287, 0.306, 0.156, 0.104], [0.317, 0.286, 0.166, 0.08], [0.333, 0.262, 0.18, 0.046]], (a, i) => (a < 66 ? (i < 2 ? D : A) : i > 1 || a > 100 ? FROST_L : A), { seg: 10, soft: 14 });
+      s.hull(CAT_FACE, (a, i) => (a < 66 ? (i < 2 ? D : A) : i > 1 || a > 100 ? FROST_L : A), { seg: 10, soft: 14 });
       const F = (z: number, y: number, r: number, c: string, sx = 1, sy = 1, eps = 0.0022) => s.stamp(blot(z, y, r, 10, 0.05, sx, sy), c, { from: 'front', last: true, eps, min: 0.05 });
       both(z => {
         F(0.044 * z, 0.2435, 0.0265, '#FFF8E8', 1.12, 0.9); F(0.0432 * z, 0.247, 0.0205, SOOT, 1.12, 0.86, 0.003);
@@ -108,6 +128,7 @@ const pallas_cat: RigSpec = {
       // Cheek fur stands straight out to the side and makes the face as wide as the shoulders.
       for (let i = 0; i < 15; i++) { const t = i / 14, x = 0.27 - 0.045 * (i % 2) - 0.012 * jit(i, 2), y = 0.258 - 0.092 * t, w = 0.1 - 0.036 * t * t, c = i % 2 ? tone(A, FROST_L, 0.5) : FROST_L; both(z => s.lock([x, y, w * z], [x - 0.034 - 0.012 * jit(i, 3), y - 0.012 - 0.028 * t, (w + 0.026 - 0.012 * t + 0.008 * jit(i, 9)) * z], 0.0165, [0.75, 0, 0.6 * z], c, tone(c, '#FFFDF6', 0.4))); }
     }, { tag });
+    b.part('lids', 'head', [0.225, 0.2635, 0], s => lids(s, { face: CAT_FACE, z: 0.0425, y: 0.2635, high: 0.0345, wide: 0.024, bulge: 0.0085, color: tone(A, FROST_L, 0.45), lash: SOOT }), { tag });
     b.pair('ear', 'head', [0.208, 0.28, 0.084], s => { s.leaf([0.21, 0.27, 0.082], [0.2, 0.309, 0.127], 0.054, [0.85, 0.1, 0.35], D, '#D9C7AC', { broad: 0.62, foot: 0.95 }); if (s.fine) for (const u of [-0.008, 0.003, 0.014]) s.lock([0.2155, 0.276, 0.092 + u * 0.8], [0.212, 0.298, 0.109 + u], 0.013, [0.9, 0.1, 0.3], '#F3E9D6'); }, { chiral: true, tag });
     const T: Ring[] = [[-0.21, 0.205, 0.04], [-0.268, 0.14, 0.042], [-0.318, 0.088, 0.043], [-0.375, 0.062, 0.042], [-0.43, 0.066, 0.041], [-0.478, 0.092, 0.037], [-0.5, 0.118, 0.018]];
     // Rings on the outer half and a black tip.
@@ -121,7 +142,7 @@ const pallas_cat: RigSpec = {
 };
 /** It goes with its belly to the ground, stops dead in the middle of a step, and when it keeps watch only the eyes come up over the edge. */
 function creep(j: Joints, c: Cue): void {
-  const stalk = c.mv * (1 - c.run), low = 0.024 * stalk * (0.55 + 0.45 * Math.sin(c.t * 0.9 + c.seed * 9)), n = j.rig.neck[0], h = j.rig.head;
+  droop(j, c); const stalk = c.mv * (1 - c.run), low = 0.024 * stalk * (0.55 + 0.45 * Math.sin(c.t * 0.9 + c.seed * 9)), n = j.rig.neck[0], h = j.rig.head;
   j.oy[0] -= low; j.rz[n] -= 1.6 * low; j.rz[h] += 1.6 * low;
   if (!c.peek) return;
   // Down behind the stone, then up for a long look: first one side, then the other.
@@ -208,6 +229,7 @@ function bristle(j: Joints, c: Cue): void {
 
 /* ---- Japanese macaque: a red face in a grey fur hood ---- */
 const MOSS = '#A8967E', MOSS_D = '#84735E', MOSS_L = '#D2C4AA', ROSE = '#DC8271', ROSE_D = '#BC6154', ROSE_L = '#EBA793';
+const RED_FACE: Slice[] = [[0.268, 0.588, 0.438, 0.08], [0.31, 0.584, 0.434, 0.074, 0.56], [0.333, 0.572, 0.431, 0.064, 0.55], [0.344, 0.554, 0.431, 0.053, 0.5], [0.353, 0.531, 0.433, 0.044], [0.364, 0.51, 0.437, 0.039], [0.375, 0.494, 0.443, 0.032], [0.3815, 0.478, 0.452, 0.019]];
 const japanese_macaque: RigSpec = {
   size: 0.16, len: 0.62, young: 0.36, female: 0.88,
   plan: { walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.35, 0.275, 0.036], sit: 'squat', rear: 0.86, sleep: ['sternal', 'side'], headDown: -0.4, stoop: [0.1, 0.1], walkNeck: 0, runNeck: 0.05, neckMax: 1.5, tail: 'still', tailRun: 0.1, heave: 0.035, shy: 0.4, look: 1.2, voice: 'roar', gape: 0.5, pose: hood },
@@ -218,17 +240,17 @@ const japanese_macaque: RigSpec = {
       s.hull([[-0.185, 0.35, 0.25, 0.06], [-0.162, 0.412, 0.208, 0.112], [-0.08, 0.455, 0.19, 0.144], [0.025, 0.471, 0.194, 0.146], [0.112, 0.47, 0.226, 0.13], [0.172, 0.442, 0.268, 0.095], [0.205, 0.395, 0.32, 0.045]], fur, { seg: 10, soft: 18 });
       s.stamp([[-0.21, 0.345], [-0.178, 0.35], [-0.16, 0.31], [-0.17, 0.262], [-0.21, 0.256]], R, { min: 0.02, eps: 0.003 }).stamp([[-0.21, 0.33], [-0.182, 0.33], [-0.176, 0.305], [-0.182, 0.278], [-0.21, 0.278]], RD, { min: 0.02, eps: 0.005 });
       // Long winter hair. It lies close along the back and parts into tufts lower down.
-      const n = kid ? 14 : 21; for (let i = 0; i < n; i++) { const x = 0.125 - 0.28 * ((i + jit(i, 1)) / n), low = i % 2, a = low ? 2.05 + 0.35 * jit(i, 12) : 0.85 + 1.05 * jit(i, 12), w = 0.143 - 1.5 * (x - 0.01) ** 2, y = 0.332 + 0.128 * Math.cos(a), c = tone(a > 1.9 ? L : a < 1.1 ? tone(D, A, 0.6) : A, A, 0.3); both(z => s.lock([x, y, Math.sin(a) * w * z], [x - 0.032 - 0.012 * jit(i, 3), y - (low ? 0.052 : 0.036 * Math.sin(a) + 0.004), (Math.sin(a) * w + (low ? -0.012 : 0.004 + 0.01 * Math.cos(a))) * z], 0.032, [0, Math.cos(a), z * Math.sin(a)], c, tone(c, L, 0.6))); }
+      const n = kid ? 14 : 18; for (let i = 0; i < n; i++) { const x = 0.125 - 0.28 * ((i + jit(i, 1)) / n), low = i % 2, a = low ? 2.05 + 0.35 * jit(i, 12) : 0.85 + 1.05 * jit(i, 12), w = 0.143 - 1.5 * (x - 0.01) ** 2, y = 0.332 + 0.128 * Math.cos(a), c = tone(a > 1.9 ? L : a < 1.1 ? tone(D, A, 0.6) : A, A, 0.3); both(z => s.lock([x, y, Math.sin(a) * w * z], [x - 0.032 - 0.012 * jit(i, 3), y - (low ? 0.052 : 0.036 * Math.sin(a) + 0.004), (Math.sin(a) * w + (low ? -0.012 : 0.004 + 0.01 * Math.cos(a))) * z], 0.032, [0, Math.cos(a), z * Math.sin(a)], c, tone(c, L, 0.6))); }
     }, { tag: body });
     b.part('neck', 'torso', [0.13, 0.4, 0], s => {
       s.limb([[0.06, 0.35, 0.05, 0.07], [0.13, 0.392, 0.092, 0.11], [0.2, 0.446, 0.094, 0.108], [0.25, 0.49, 0.075, 0.084]], shade(D, A, L, 44, 116), { seg: 10, soft: 16 });
-      for (let i = 0; i < 7; i++) both(z => { const t = i / 6, c = tone(A, L, 0.25 + 0.4 * jit(i, 2)); s.lock([0.22 - 0.03 * t, 0.522 - 0.125 * t, (0.06 + 0.045 * Math.sin(t * 2.4)) * z], [0.172 - 0.03 * t, 0.474 - 0.12 * t, (0.1 + 0.03 * Math.sin(t * 2.4)) * z], 0.04, [0, 0.3, z], c, tone(c, L, 0.6)); });
+      if (s.fine) for (let i = 0; i < 7; i++) both(z => { const t = i / 6, c = tone(A, L, 0.25 + 0.4 * jit(i, 2)); s.lock([0.22 - 0.03 * t, 0.522 - 0.125 * t, (0.06 + 0.045 * Math.sin(t * 2.4)) * z], [0.172 - 0.03 * t, 0.474 - 0.12 * t, (0.1 + 0.03 * Math.sin(t * 2.4)) * z], 0.04, [0, 0.3, z], c, tone(c, L, 0.6)); });
     }, { tag: body });
     // The bare face, in skin. The fur stands round it as a piece of its own.
     b.part('head', 'neck', [0.245, 0.495, 0], s => {
       s.grain = 1e-6;
       // A flat mask, broad across the eyes and narrow at the chin, and out of its lower half a short, round muzzle.
-      s.hull([[0.268, 0.588, 0.438, 0.08], [0.31, 0.584, 0.434, 0.074, 0.56], [0.333, 0.572, 0.431, 0.064, 0.55], [0.344, 0.554, 0.431, 0.053, 0.5], [0.353, 0.531, 0.433, 0.044], [0.364, 0.51, 0.437, 0.039], [0.375, 0.494, 0.443, 0.032], [0.3815, 0.478, 0.452, 0.019]], (a, i) => (i < 1 ? RD : i > 4 ? tone(R, RL, 0.55) : i > 3 ? tone(R, RL, 0.25) : a > 118 ? tone(R, RL, 0.4) : R), { seg: 10, soft: 12 });
+      s.hull(RED_FACE, (a, i) => (i < 1 ? RD : i > 4 ? tone(R, RL, 0.55) : i > 3 ? tone(R, RL, 0.25) : a > 118 ? tone(R, RL, 0.4) : R), { seg: 10, soft: 12 });
       const F = (z: number, y: number, r: number, c: string, sx = 1, sy = 1, eps = 0.0015) => s.stamp(blot(z, y, r, 12, 0.03, sx, sy), c, { from: 'front', last: true, eps, min: 0.04 });
       both(z => {
         F(0.0255 * z, 0.5365, 0.0185, tone(R, RD, 0.8), 1.1, 0.86); F(0.0255 * z, 0.536, 0.0128, '#2A1613', 1.22, 0.86, 0.0025); s.frontEye(0.0255 * z, 0.536, 0.0106, kid ? '#7A5130' : '#B4732F', 0.0058);
@@ -242,6 +264,7 @@ const japanese_macaque: RigSpec = {
       s.limb([[0.318, 0.445, 0.017, 0.036], [0.35, 0.4405, 0.0135, 0.029], [0.367, 0.442, 0.006, 0.015]], tone(R, RL, 0.5), { seg: 9 });
       both(z => { s.limb([[0.27, 0.537, 0.012, 0.006], [0.256, 0.543, 0.0185, 0.0075], [0.244, 0.541, 0.011, 0.005]], R, { seg: 6, z: 0.109 * z }); });
     }, { tag });
+    b.part('lids', 'head', [0.245, 0.5475, 0], s => lids(s, { face: RED_FACE, z: 0.0255, y: 0.5475, high: 0.0245, wide: 0.0172, bulge: 0.0072, color: tone(R, RL, 0.25), lash: '#6B2C26' }), { tag });
     b.part('hood', 'head', [0.245, 0.495, 0], s => {
       s.hull([[0.155, 0.545, 0.455, 0.06], [0.19, 0.6, 0.425, 0.098], [0.24, 0.623, 0.413, 0.108], [0.285, 0.617, 0.415, 0.1], [0.309, 0.603, 0.424, 0.083]], shade(tone(D, A, 0.4), A, L, 58, 120), { seg: 10, soft: 16 });
       // Hair stands round the face like a hood, longest on the cheeks.
@@ -267,7 +290,7 @@ const japanese_macaque: RigSpec = {
 };
 
 /** The fur of the head goes with the face, also while a baby's is small and flat. */
-function hood(j: Joints): void { const h = j.at('hood'); j.sx[h] = j.sx[j.rig.head]; }
+function hood(j: Joints, c: Cue): void { const h = j.at('hood'); j.sx[h] = j.sx[j.rig.head]; droop(j, c); }
 
 export const LANDLIFE_RIGS: Record<LandlifeId, RigSpec> = { gerenuk, pallas_cat, crested_porcupine, japanese_macaque };
 

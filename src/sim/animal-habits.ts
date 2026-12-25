@@ -67,7 +67,7 @@ function peer(s: Sim, a: Animal, sp: SpeciesDef, r: Region): boolean {
 export function keepWatch(s: Sim, a: Animal): void { const e = company(s, a); settle(s, a, 'sit', 150, 330, e.x, e.y); }
 
 /* ------------------------------------------------------------------ quills */
-const SPELL = 260, TOO_CLOSE = 1.25;           // ticks between two warnings, and tiles
+const SPELL = 260, TOO_CLOSE = 1.7;           // ticks between two warnings, and tiles
 const BUSY = new Set<Animal['act']>(['roar', 'sleep', 'hide', 'run', 'pace']);
 /** Somebody is too close for a porcupine: guests pressing up, or a neighbor of another kind. It stops, turns its back and rattles. True when it does. */
 export function warned(s: Sim, a: Animal, id: SpeciesId, peers: readonly Animal[]): boolean {

@@ -5,7 +5,7 @@ import { biteAt, crownOf } from '../src/core/browse.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { SPRING, springDip, springSeats } from '../src/core/springs.ts';
 import { TICKS_PER_MONTH, type Animal, type Rot, type SpeciesId } from '../src/core/types.ts';
-import { AnimalRenderer, eyelids, rigOf } from '../src/render/animals.ts';
+import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue } from '../src/render/animals-motion.ts';
 import { habitWord, springUnder } from '../src/sim/animal-habits.ts';
 import { leavesFor } from '../src/sim/animal-browse.ts';
@@ -95,7 +95,9 @@ test('in the water a macaque sits up to the chest with its eyes half shut', () =
   const [u, v] = springSeats(0)[0]; Object.assign(a, { x: spring.x + 1 + u, y: spring.y + 1 + v, act: 'enrich', plan: 'toy', actUntil: 9e9 }); a.px = a.x; a.py = a.y;
   let t = 0; const frame = () => { t += 0.05; b.state.tick++; r.sync(b, 1, t, 0.05, 200); }; for (let i = 0; i < 80; i++) frame();
   const top = r.topOf(a.id)!.y; a.act = 'idle' as Animal['act']; a.x = a.px = 10; a.y = a.py = 10; for (let i = 0; i < 80; i++) frame(); assert.ok(r.topOf(a.id)!.y - top > 0.1, 'lower than one on the grass');
-  const rig = rigOf('japanese_macaque', true, false); const lids = Array.from({ length: 60 }, (_, i) => eyelids(cue({ act: 'enrich', bath: 1, t: i }), rig)); assert.ok(lids.every(v => v === 9 || v === 16) && lids.filter(v => v === 9).length > 35, 'half shut, and now and then all the way'); r.dispose();
+  const rig = rigOf('japanese_macaque', true, false), lid = rig.byName.get('lids')!, down = (o: Partial<Cue>) => { const c = cue(o); settle(rig, c); animate(rig, c); return rig.joints.sy[lid]; };
+  const soaking = Array.from({ length: 60 }, (_, i) => down({ act: 'enrich', bath: 1, t: i * 0.7 })); assert.ok(soaking.every(v => v > 0.5) && soaking.filter(v => v < 0.7).length > 30, 'half shut, and now and then all the way'); assert.equal(down({ act: 'sleep' }), 1); assert.ok(down({ t: 0.5 }) < 0.1, 'open otherwise');
+  r.dispose();
 });
 
 test('all four differ by age, and by sex where life does', () => {
