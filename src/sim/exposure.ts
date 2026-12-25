@@ -77,8 +77,10 @@ const tileOf = (s: Sim, x: number, y: number) => {
 const SHY = new Set<string>(['okapi', 'snow_leopard', 'red_panda', 'giant_anteater', 'gorilla', 'giant_panda', 'leopard', 'clouded_leopard', 'thylacine']);
 export const isShy = (id: SpeciesId): boolean => SHY.has(id);
 const USED_TO_US = 0.33;                // share of its flight distance that an ordinary zoo animal still keeps
+/** People mean less to an animal that sits above their heads. */
+const HIGH = 0.6;
 /** Flight distance today: the species' own, much less for one that is not shy, less for a bold animal, less for one that has got used to guests. */
-export const flightOf = (a: Animal) => SPECIES[a.species].flight * (SHY.has(a.species) ? 1 : USED_TO_US) * (1.35 - 0.7 * a.bold) * (1 - 0.4 * a.habit);
+export const flightOf = (a: Animal) => SPECIES[a.species].flight * (SHY.has(a.species) ? 1 : USED_TO_US) * (1.35 - 0.7 * a.bold) * (1 - 0.4 * a.habit) * (a.aloft ? HIGH : 1);
 const crowd = (g: GuestGroup) => CROWD[Math.min(g.members.length, CROWD.length - 1)];
 /** Pressure of one group on something at (x,y) with this flight distance. */
 function pressure(s: Sim, g: GuestGroup, blinds: Post[], x: number, y: number, flight: number, coverHere: number): number {

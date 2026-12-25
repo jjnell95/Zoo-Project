@@ -19,6 +19,7 @@ import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
 import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
 import { Marks } from './view-marks.ts';
+import { Ropes } from './view-ropes.ts';
 import { billing } from './view-stars.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
@@ -39,7 +40,7 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
-  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
+  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly outskirts: Outskirts; readonly houses: Houses; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
   backdrop?: Backdrop;
@@ -68,7 +69,7 @@ export class Stage {
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
-    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
+    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.ropes = new Ropes(this.scene, this.stuff);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
@@ -107,7 +108,7 @@ export class Stage {
     // Grass does not grow through floors: a new building only thins the tufts under it.
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
     if (land || this.rooms) this.water.buildTanks(sim);
-    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); this.houses.sync(sim); if (land) this.houses.reseat(sim);
+    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); this.houses.sync(sim); if (land) this.houses.reseat(sim); this.ropes.sync(sim);
     if (this.fences) this.barriers.sync(sim); if (land) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
   }
@@ -155,13 +156,13 @@ export class Stage {
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.barriers.clear(sight);
     billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
-    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
+    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.ropes.commit(this.cull, rig.width * this.dense / rig.span); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.ropes, this.outskirts, this.barriers, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 

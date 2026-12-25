@@ -2,7 +2,7 @@
 import type { SpeciesId } from '../core/types.ts';
 import { curve, dice, level, lift, Peak } from './dsp.ts';
 
-export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl';
+export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl' | 'siamang';
 /** Which call, how high (1 as made) and how loud. */
 export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   ceratosaurus: ['rex', 1.22, .92],
@@ -182,6 +182,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   amargasaurus: ['horn', 0.68],
   mosasaurus: ['rex', 0.72],
   megalodon: ['bubble', 0.44],
+  siamang: ['siamang'], spider_monkey: ['bray', 1.75, .8], golden_lion_tamarin: ['peep', 1.42, .8], two_toed_sloth: ['rasp', .62, .6],
   zebra: ['bray', 1.1], giraffe: ['hum', 0.8], lion: ['roar'], elephant: ['trumpet'], white_rhino: ['snort', 0.75], hippo: ['grunt', 0.6], cheetah: ['squeak', 0.62], ostrich: ['horn', 1.05, 0.7], warthog: ['snort', 1.25],
   gorilla: ['grunt'], lemur: ['giggle', 0.9], okapi: ['hum', 1.2], orangutan: ['hoot', 0.62], tiger: ['roar', 1.12], red_panda: ['squeak', 0.9], giant_panda: ['hum', 1.7], snow_leopard: ['growl', 1.25], camel: ['hum', 1],
   gray_wolf: ['howl'], brown_bear: ['growl', 0.82], bison: ['snort', 0.68], moose: ['horn', 1.25, 0.8], pronghorn: ['snort', 1.5], jaguar: ['growl', 1.05], giant_anteater: ['snort', 1.35, 0.8], capybara: ['squeak', 0.72], flamingo: ['honk', 1.25],
@@ -213,6 +214,12 @@ function sweep(sr: number, long: number, f: readonly (readonly [number, number])
 const PUFF = [[0, 0], [0.12, 1], [0.5, 0.7], [1, 0]] as const;
 
 const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
+  // The throat sac booms on a closed mouth, and between two booms the mouth opens for a bark that jumps up at the end.
+  siamang: (sr,k) => {
+    const boom = (f:number,t:number) => sweep(sr,t,[[0,.86*f*k],[.3,f*k],[1,.93*f*k]],[[0,0],[.16,1],[.7,.86],[1,0]],[.34,.09,.03],.004);
+    const bark = (f:number,t:number,s:number) => call(sr,t,k,{f:[[0,.72*f],[.55,f],[1,1.34*f]],on:PUFF,mouth:[[[0,620],[1,1080]],[[0,1500],[1,2300]]],air:.07,rough:.1,rasp:40,q:5},s);
+    return row(sr,[[0,boom(212,.36)],[.41,bark(560,.2,301),.8],[.68,boom(218,.32)],[1.04,bark(640,.2,302),.85],[1.29,bark(780,.3,303),.8]]);
+  },
   // A low round hoot, then a shorter note. The rasp of a barn owl
   // comes almost entirely from air through a narrow band of resonance.
   owl: (sr,k) => {

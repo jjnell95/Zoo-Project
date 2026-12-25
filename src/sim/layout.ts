@@ -13,9 +13,11 @@ import { buildingTiles } from './derive.ts';
 import { familyAt, isShy } from './exposure.ts';
 import { connected, viewSpotInfo } from './paths.ts';
 import { count } from './suitability.ts';
+import { groves, snag, treetops } from './treetops.ts';
+import { isTreetop, REACH } from '../core/treetops.ts';
 
 /** `tiles` is the ground it is about, `text` what happens there and then the cure. */
-export interface Finding { key: 'door' | 'cut' | 'crowded' | 'quiet'; tiles: number[]; text: string }
+export interface Finding { key: 'door' | 'cut' | 'crowded' | 'quiet' | 'ropes'; tiles: number[]; text: string }
 
 const NOOK = 4;                         // fewer tiles than this behind a rock, or than one in 25, and nobody misses them
 const CORNER = 0.25;                    // a piece this small is a corner and not half of it
@@ -32,9 +34,17 @@ export function layout(s: Sim, exhibit: number): Finding[] {
   const e = s.d.byId.exhibit(exhibit); if (!e || e.tank) return [];             // swimmers in a tank pass over everything
   const lived = [...new Set(s.d.animalsIn(exhibit).map(a => a.species))], ids = lived.length ? lived : e.intended ? [e.intended] : [];
   const all = cache(s), key = `${buildStamp(s)} ${s.d.versions.paths} ${ids.join()}`, was = all.get(exhibit); if (was?.key === key) return was.found;
-  const land = ids.filter(id => SPECIES[id].water !== 'aquatic'), found = ids.length && !land.length ? [] : [...doors(s, e, land), ...cut(s, e, land), ...crowded(s, e, land), ...quiet(s, e, land)];
+  const land = ids.filter(id => SPECIES[id].water !== 'aquatic'), found = ids.length && !land.length ? [] : [...doors(s, e, land), ...cut(s, e, land), ...crowded(s, e, land), ...quiet(s, e, land), ...ropes(s, e, land)];
   if (all.size > s.state.exhibits.length + 8) all.clear();
   all.set(exhibit, { key, found }); return found;
+}
+/** Climbing poles that no rope joins to the rest, for those who live up there, with what is in the way when something is. */
+function ropes(s: Sim, e: Exhibit, ids: readonly SpeciesId[]): Finding[] {
+  if (!ids.some(isTreetop) || !treetops(s).stops.size) return [];
+  const [main, ...rest] = groves(s, e.id); if (!rest.length) return [];
+  const cut = rest.flat(), w = s.state.world, gap = cut.flatMap(a => main.map(b => ({ a, b, d: Math.hypot(a.x - b.x, a.y - b.y) }))).sort((p, q) => p.d - q.d || p.a.id - q.a.id)[0];
+  const why = gap.d <= REACH ? snag(s, gap.a, gap.b) : '';
+  return [{ key: 'ropes', tiles: cut.map(p => Math.floor(p.y) * w.w + Math.floor(p.x)), text: `${cut.length > 1 ? 'These climbing poles have' : 'This climbing pole has'} no rope to the others. ${why ? `${why} Move one of the two.` : 'Put one more between them, no more than 5 tiles from each.'}` }];
 }
 /** What stops these animals. Water counts as soon as one of them cannot swim. */
 const flagsFor = (ids: readonly SpeciesId[]) => ids.reduce((m, id) => m | maskFor(SPECIES[id], false), maskFor(SPECIES.penguin, false));

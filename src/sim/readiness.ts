@@ -10,8 +10,9 @@ import { JOB, serves } from './staff-jobs.ts';
 import { couple, forecast, suitability } from './suitability.ts';
 import { shutLookout } from './paths.ts';
 import { bestView, lookIn } from './views.ts';
+import { isTreetop } from '../core/treetops.ts';
 
-export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'neighbors' | 'group' | 'carer' | 'viewing';
+export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'neighbors' | 'group' | 'carer' | 'viewing' | 'climbing';
 /** One row. `text` is a whole sentence either way. A row that is not done carries `tip`, the same kind of advice the zookeeper gives, which says what cures it, and `ask`, the cure in a few words for a line that lists several. */
 export interface ReadyRow { key: ReadyKey; label: string; done: boolean; text: string; tip?: Tip; ask?: string }
 /** `species` are those who live here, or else the one the player plans for. `ready` is true when somebody is named and every row is done. */
@@ -66,6 +67,7 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
     const text = wrong || (hasFilter(s, e) ? '' : `Build a water filter within ${FILTER_REACH} tiles.`);
     rows.push(text ? { key: 'water', label: 'Water', done: false, text, ask: wrong ? 'change the water' : 'build a water filter', tip: wrong ? { key: 'water', text, gain: 1 } : { key: 'water', text, gain: 1, cure: 'filter' } } : { key: 'water', label: 'Water', done: true, text: 'A water filter reaches it.' });
   } else part('water', 'Water', 'There is enough water.', () => 'add water', 'water');
+  if (species.some(isTreetop)) part('climbing', 'Climbing', 'They can travel along the ropes.', () => 'put up climbing poles', 'enrichment');
   part('shelter', 'Shelter', 'There is a place to sleep.', () => 'add a shelter', 'shelter');
   part('room', 'Room', 'There is room for all of them.', () => 'make it bigger', 'space');
   if (lived.length) {

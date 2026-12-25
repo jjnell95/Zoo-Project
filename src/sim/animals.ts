@@ -4,6 +4,7 @@ import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
+import { isTreetop } from '../core/treetops.ts';
 import { chance, gauss, pick, rand, randInt } from '../core/rng.ts';
 import { grown, kinship, prunePedigree, recordBirth, sayAbout, TICKS_PER_YEAR, yearsOld } from './animal-memory.ts';
 import { ailment, hatches, nameFor, spoken, withA } from './animal-names.ts';
@@ -110,7 +111,8 @@ export function tickAnimals(s: Sim): void {
     if ((!r || tank || a.sedated > tick) && (a.act === 'fly' || a.act === 'perch')) {
       delete a.flight; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
     }
-    if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; a.pz = a.z; }
+    if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.plan = null; a.tz = 0; }
+    if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
     else if (tank) swim(s, a, sp, r, peers, was);
     else if (sp.water === 'aquatic') { a.act = 'idle'; a.plan = null; }
     else if (r) { behave(s, a, sp, r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
@@ -137,8 +139,8 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
 
   // Needs. Animals on grass, and swimmers after passing fish, feed themselves a little.
   // A meal is worth 50, so an animal eats about once a month.
-  const forage = (sp.diet === 'grazer' || sp.diet === 'browser') && part('terrain') > 50 ? 0.75 : 1;
-  a.hunger = clamp(a.hunger - APPETITE * forage * (a.sedated > st.tick ? 0.2 : ex ? 1 : 0.5), 0, 100);
+  const forage = (sp.diet === 'grazer' || sp.diet === 'browser') && part('terrain') > 50 ? 0.75 : 1, lazy = a.species === 'two_toed_sloth' ? 0.55 : 1;      // nothing with fur digests more slowly than a sloth
+  a.hunger = clamp(a.hunger - APPETITE * forage * lazy * (a.sedated > st.tick ? 0.2 : ex ? 1 : 0.5), 0, 100);
   if (!ex && (sp.diet === 'grazer' || sp.diet === 'browser')) a.hunger = Math.max(a.hunger, 30);   // the lawns are right there
   a.social = clamp(a.social + (part('social') - a.social) * 0.1, 0, 100);
   // A decent exhibit is interesting by itself. Toys and play go on top.

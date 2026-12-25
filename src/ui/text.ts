@@ -84,7 +84,7 @@ export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: st
 };
 export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Fast' }, { v: 8, name: 'Very fast' }];
 
-const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off' };
+const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off', climb: 'Climbing', swing: 'Swinging along the ropes' };
 export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): string {
   if (a === 'idle' && species && SPECIES[species].water === 'aquatic') return 'At rest';
   if (a === 'sit' && onRock && species && ROCK_BASKERS.has(species)) return 'Basking on a rock';
@@ -101,7 +101,10 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
+  if (a === 'swing' && species === 'golden_lion_tamarin') return 'Running along the ropes';
+  if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
+    if (species === 'siamang') return 'Singing';
     if (species === 'frilled_lizard') return 'Flaring its frill';
     if (species === 'green_iguana') return 'Displaying its dewlap';
     if (species === 'blue_tongue') return 'Flashing its tongue';

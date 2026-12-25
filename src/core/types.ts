@@ -200,7 +200,7 @@ export interface Exhibit {
   intended?: SpeciesId;                            // whom the player means to keep here. Says something only while nobody lives here
 }
 
-export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear';
+export type AnimalAct = 'fly' | 'perch' | 'idle' | 'walk' | 'run' | 'eat' | 'drink' | 'sleep' | 'hide' | 'pace' | 'swim' | 'play' | 'social' | 'sit' | 'enrich' | 'court' | 'show' | 'roar' | 'roll' | 'groom' | 'rear' | 'climb' | 'swing';
 export interface Animal {
   named?: boolean;                               // player chose this name
   comments?: GuestComment[];
