@@ -242,9 +242,8 @@ export class Inspector {
     return [this.head(app.portrait('staff', p.role), () => P().name, () => role.name, name => app.run({ type: 'rename', ref: me, name })), ...this.tabbed('Staff', [{ id: 'now', name: 'Job', make: now }, ...(picks ? [{ id: 'route', name: 'Exhibits', make: route }] : [])]), this.foot(this.followBtn(me), this.liftBtn(me), this.act('out', 'Let go', 'They stop working here', () => void fire()))];
   }
 }
-const LONG = 44;                                            // letters of an alarm that leave no room for a button beside them in the narrow panel
-/** Put an alarm's button on a line of its own under a long sentence, so that the words keep the whole width and do not wrap to four lines. */
-const under = <T extends HTMLElement>(b: Binds, text: () => string, box: T): T => b.css(box, 'grid-column', () => text().length > LONG ? '2 / -1' : '');
+/** Put an alarm's button on a line of its own when the words beside it would wrap to more than two lines, as they do in the narrow panel on a desk. On a phone the panel is wide enough to keep most buttons beside the words. */
+const under = <T extends HTMLElement>(b: Binds, text: () => string, box: T): T => b.css(box, 'grid-column', () => { const wide = box.parentElement?.clientWidth || 285, perLine = Math.max(8, (wide - 135) / 7.2); return text().length > 2.2 * perLine ? '2 / -1' : ''; });
 const HIGH = 'Too expensive', STEEP = 'A bit expensive', FAIR = 'A fair price', CHEAP = 'A bargain';
 const priceWord = (r: number) => r > 1.3 ? HIGH : r > 1.08 ? STEEP : r < 0.8 ? CHEAP : FAIR;
 const starWord = (n: number) => n >= 4.5 ? 'Guests adore it' : n >= 3.5 ? 'Guests love it' : n >= 2.5 ? 'Guests like it' : n >= 1.5 ? 'It could be better' : 'Guests are not impressed';
