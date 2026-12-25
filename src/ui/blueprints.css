@@ -35,7 +35,10 @@
   .playing:not(.dock-open) .smalls .sm:nth-last-child(-n+2):not(.phone-only, .map-only) { grid-column: span 2; }
 }
 /* On the card of a phone the four keys share one row, and leave the ground in view. */
+@container mm (max-width: 77.49rem) { .panel .tabs.wordy .tab { font-size: .77rem; } }
 @container mm (max-width: 44.99rem) {
+  .panel .tabs.wordy { overflow-x: auto; scrollbar-width: none; padding-top: .125rem; margin-top: -.125rem; }
+  .panel .tabs.wordy .tab { flex: 1 0 auto; padding: 0 .4rem; font-size: .875rem; }
   .mm .tc-opts :is(.print-turn, .print-keep) { flex: 1 1 40%; min-width: 0; }
   .mm .tc-opts :is(.print-turn, .print-keep) .btn { min-width: 0; padding-inline: .2rem; gap: .2rem; font-size: .84rem; }
 }

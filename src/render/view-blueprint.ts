@@ -9,6 +9,7 @@ import { coverOf, roomTiles } from '../sim/blueprint.ts';
 import { noise } from '../sim/world.ts';
 import { ORDER } from './view-water.ts';
 import { wrap } from './view-batch.ts';
+import { plainer } from './view-lite.ts';
 import { PATH_RISE, type Relief } from './view-relief.ts';
 import { barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, propShape } from './view-objects.ts';
 import type { Season } from './view-shade.ts';
@@ -18,6 +19,7 @@ export interface Inks { solid: THREE.Material; leaf: THREE.Material }
 type RGB = [number, number, number];
 const tint = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as RGB; };
 const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), WALK = PATH_IDS.map(p => tint(PATHS[p].color)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E'), SHORE = tint('#D8C08A'), DEEP = tint('#2F93AB'), SEA = tint('#49B4CC');
+const MANY = 150, FAR = 44;                                  // parts in one design, and tiles across the picture, past which the plain copies of the models will do
 const LIFT = 0.075, STRIDE = 24;                             // vertices to a tile: a two by two patch
 
 /** The tiles inside the exhibits of a blueprint, so that its fences show their face to the guests as built ones do. */
@@ -65,7 +67,7 @@ class Slab {
 }
 
 /** Things of one kind, with where each of them stands. */
-interface Row { mesh: THREE.InstancedMesh; place: (m: THREE.Matrix4, i: number, at: Setting) => boolean; n: number }
+interface Row { base: THREE.BufferGeometry | null; cell: number; mesh: THREE.InstancedMesh; place: (m: THREE.Matrix4, i: number, at: Setting) => boolean; n: number }
 interface Setting { sim: Sim; relief: Relief; x: number; y: number }
 const hidden = new THREE.Matrix4().makeScale(0, 0, 0), mm = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
 const gather = <K, T>(list: readonly T[], key: (t: T) => K) => { const out = new Map<K, T[]>(); for (const t of list) { const k = key(t), l = out.get(k); if (l) l.push(t); else out.set(k, [t]); } return out; };
@@ -76,22 +78,25 @@ export class PrintGhost {
   constructor(private inks: { good: Inks; bad: Inks }) {}
   hide(): void { if (!this.root.visible) return; this.root.visible = false; this.clear(); this.key = ''; this.print = null; this.from = undefined; }
   private clear(): void { for (const r of this.rows) { r.mesh.removeFromParent(); r.mesh.geometry.dispose(); r.mesh.dispose(); } this.rows = []; }
-  private row(g: THREE.BufferGeometry | null | undefined, leaf: boolean, n: number, place: Row['place']): void {
-    if (!g || !n) return; const mesh = new THREE.InstancedMesh(wrap(g), leaf ? this.inks.good.leaf : this.inks.good.solid, n); mesh.userData.leaf = leaf; mesh.frustumCulled = false; mesh.renderOrder = ORDER.ghost; this.root.add(mesh); this.rows.push({ mesh, place, n });
+  private row(g: THREE.BufferGeometry | null | undefined, leaf: boolean, n: number, place: Row['place'], cell = 0.05): void {
+    if (!g || !n) return; const mesh = new THREE.InstancedMesh(wrap(g), leaf ? this.inks.good.leaf : this.inks.good.solid, n); mesh.userData.leaf = leaf; mesh.frustumCulled = false; mesh.renderOrder = ORDER.ghost; this.root.add(mesh); this.rows.push({ base: g, cell, mesh, place, n });
   }
+  /** The same plain copies the park itself wears from far off, as they come off the bench. */
+  private lighten(): void { for (const r of this.rows) { const p = r.base && plainer(r.base, r.cell); if (!p) continue; const g = wrap(p); g.setDrawRange(0, p.userData.seen); r.mesh.geometry.dispose(); r.mesh.geometry = g; r.base = null; } }
   private furnish(p: Blueprint, season: Season): void {
     this.clear();
     for (const [def, list] of gather(p.plants, g => g.def)) this.row(propShape(def as PropId, 0, season), true, list.length, (m, i, at) => { const g = list[i], x = at.x + g.x, y = at.y + g.y; if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
-    for (const [def, list] of gather(p.stands, b => b.def)) { const s = buildingShape(def as BuildingId); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, facing(b.rot)), one); return true; }); }
+    for (const [def, list] of gather(p.stands, b => b.def)) { const s = buildingShape(def as BuildingId); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, facing(b.rot)), one); return true; }, 0.02); }
     const gates = new Set(p.rooms.map(r => r.gate));
     for (const [k, list] of gather(p.fence, f => `${f[1]}/${gates.has(f[0])}`)) {
       const [id, gate] = k.split('/') as [BarrierId, string], s = barrierShape(id, gate === 'true');
       for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); return true; });
     }
   }
-  show(sim: Sim, g: Stamp, relief: Relief, season: Season): void {
+  show(sim: Sim, g: Stamp, relief: Relief, season: Season, span = 20): void {
     const { print: p } = g, w = sim.state.world, key = `${g.x},${g.y},${g.ok},${g.earth?.length ?? 0}`; this.root.visible = true;
     const fresh = p !== this.print || season !== this.season; if (fresh) { this.print = p; this.season = season; this.furnish(p, season); }
+    if (span > FAR || p.plants.length + p.fence.length + p.stands.length > MANY) this.lighten();
     if (!fresh && key === this.key && g.bad === this.bad && g.from === this.from && sim.edits === this.revision) return; this.key = key; this.bad = g.bad; this.from = g.from; this.revision = sim.edits;
     // The land as it will be: its hills, its ponds and its paths, for everything that stands on it.
     const next: World = { ...w, heights: g.earth ? w.heights.slice() : w.heights, terrain: w.terrain.slice(), path: w.path.slice() }; if (g.earth && g.ok) for (const [c, l] of g.earth) next.heights[c] = l;

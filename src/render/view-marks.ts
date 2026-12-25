@@ -247,7 +247,7 @@ export class Marks {
 
   frame(sim: Sim, alpha: number, time: number, dt: number, span: number): void {
     this.heat(sim, dt); this.ink.begin(); this.selection(sim, alpha, time, span);
-    if (this.ghost?.kind === 'stamp') this.drawing.show(sim, this.ghost, this.ground.relief, plantSeason(monthFloat(sim.state), sim.state.climate, 0)); else this.drawing.hide();
+    if (this.ghost?.kind === 'stamp') this.drawing.show(sim, this.ghost, this.ground.relief, plantSeason(monthFloat(sim.state), sim.state.climate, 0), span); else this.drawing.hide();
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }
     const on = !this.ink.empty; this.draw.visible = this.through.visible = on; if (on) this.ink.end();
   }
