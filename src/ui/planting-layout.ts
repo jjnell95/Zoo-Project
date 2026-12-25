@@ -29,7 +29,7 @@ interface Plan {
   beds: Share; thick: number; mix: readonly [Share, Share, Share]; stones: number;
 }
 const PLANS: Record<Layout, Plan> = {
-  open: { size: 4.6, gap: 1.4, wood: 0.18, trees: 0.8, lone: 0.05, small: 0.3, specimen: true, beds: [0.35, 0.5, 0.15], thick: 2.5, mix: [[4, 1, 1], [3, 3, 1], [1, 5, 3]], stones: 0.5 },
+  open: { size: 5, gap: 1.4, wood: 0.18, trees: 0.8, lone: 0.05, small: 0.3, specimen: true, beds: [0.35, 0.5, 0.15], thick: 2.5, mix: [[4, 1, 1], [3, 3, 1], [1, 5, 3]], stones: 0.5 },
   grove: { size: 5.2, gap: 1.4, wood: 0.42, trees: 0.92, lone: 0.02, small: 0.2, beds: [0.2, 0.7, 0.08], thick: 2.2, mix: [[3, 1, 2], [4, 2, 1], [1, 3, 3]], stones: 0.5 },
   layered: { size: 5.5, gap: 1.4, wood: 0.5, trees: 0.7, lone: 0.12, small: 0.55, beds: [0.5, 0.66, 0.22], thick: 1.75, mix: [[4, 2, 2], [4, 2, 2], [2, 2, 4]], stones: 0.3 },
   margin: { size: 5.5, gap: 2, wood: 0.42, trees: 0.9, lone: 0.06, small: 0.35, beds: [0.25, 0.3, 0.18], thick: 1.5, mix: [[3, 2, 2], [3, 3, 2], [1, 3, 2]], stones: 0.35 },
