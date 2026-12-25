@@ -1,6 +1,6 @@
 // The picture behind the title: animals of the game crowding round the sign, close enough to touch, on a sunny day at the zoo.
 // It is a little stage of its own, seen at eye level through a long lens, and it borrows the game's animals, plants, buildings and lights.
-// Everything is put up piece by piece, a few milliseconds a frame, while a still of the same picture (src/ui/pictures) stands in for it.
+// Everything is put up piece by piece, a few milliseconds a frame, while the painted cover stays visible.
 import * as THREE from 'three';
 import type { Animal, AnimalAct, BuildingId, PropId, Sim, SpeciesId } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';

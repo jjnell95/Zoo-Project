@@ -3,7 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { NAME, TAGLINE, FILE } from '../src/core/brand.ts';
 import { FREE_MAPS, SANDBOX, SCENARIOS, SPECIES_IDS, freeMap } from '../src/content/index.ts';
-import { PICTURES } from '../src/ui/pictures/index.ts';
+import { FRONT_STILLS, PICTURES } from '../src/ui/pictures/index.ts';
 import { logo } from '../src/ui/logo.ts';
 import { PURSES, defaultName } from '../src/ui/title.ts';
 import { money } from '../src/ui/text.ts';
@@ -20,8 +20,13 @@ test('front 1: the sign and the page carry the name and claim nobody else\'s', (
   const files = ['tools/build.mjs', 'package.json', 'src/ui/title.ts', 'src/ui/logo.ts', 'src/ui/shots.ts', 'src/ui/dialogs.ts', 'src/main.ts', ...readdirSync('src/audio').map(f => 'src/audio/' + f)]; for (const f of files) assert.doesNotMatch(readFileSync(f, 'utf8'), /Zoo Tycoon|Microsoft|Blue Fang|1962/i, f);
 });
 test('front 2: every scenario and every map has a picture, and no picture is left over', () => {
-  const want = new Set([...SCENARIOS.map(s => s.id), ...FREE_MAPS.map(m => 'map-' + m.id), 'front-wide', 'front-tall']); for (const id of want) assert.ok(PICTURES[id]?.startsWith('data:image/webp'), `node tools/pictures.mjs ${id.startsWith('map-') ? 'map:' + id.slice(4) : 'scenario:' + id}`); for (const id of Object.keys(PICTURES)) assert.ok(want.has(id), id);
-  const bytes = Object.values(PICTURES).reduce((n, u) => n + u.length, 0); assert.ok(bytes < 1.6e6, `${bytes} characters of pictures`);
+  const want = [...SCENARIOS.map(s => s.id), ...FREE_MAPS.map(m => 'map-' + m.id)];
+  assert.deepEqual(Object.keys(PICTURES).sort(), want.sort());
+  for (const id of want) assert.ok(PICTURES[id]?.startsWith('data:image/webp'), `node tools/pictures.mjs ${id.startsWith('map-') ? 'map:' + id.slice(4) : 'scenario:' + id}`);
+  assert.deepEqual(Object.keys(FRONT_STILLS).sort(), ['front-tall', 'front-wide']);
+  for (const image of Object.values(FRONT_STILLS)) assert.ok(image.startsWith('data:image/webp'));
+  const bytes = (set: Record<string, string>) => Object.values(set).reduce((n, u) => n + u.length, 0);
+  assert.ok(bytes(PICTURES) + bytes(FRONT_STILLS) < 1.6e6, 'menu pictures and stage references');
 });
 test('front 3: freeform offers the purses it should, and every map starts with each of them', () => {
   assert.deepEqual(PURSES.map(p => (p ? money(p) : 'Unlimited')), ['$50,000', '$100,000', '$250,000', '$500,000', 'Unlimited']); assert.equal(defaultName('City Zoo'), 'City Zoo'); assert.equal(defaultName('Savanna'), 'Savanna Zoo');
