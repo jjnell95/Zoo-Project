@@ -57,12 +57,16 @@ export class Rig {
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
   private chase: Subject | null = null;
   private bodySpan = 0;
+  // Unlike an animated quarter turn, a hand drag applies its angles
+  // immediately. Remember the change for the next draw only.
+  private orbitPending = false;
+  private orbiting = false;
   constructor(private w: number, private h: number, public datum: number) { this.yaw = this.yawOf(0); this.apply(); }
 
   resize(width: number, height: number): void { this.width = Math.max(1, width); this.height = Math.max(1, height); this.apply(); }
   get aspect() { return this.width / this.height; }
   // Only a change of projection invalidates every square in the ground cache.
-  get changingLens() { return !!this.spin || Math.abs(this.goalSpan - this.span) > 1e-3; }
+  get changingLens() { return (this.close && (this.orbitPending || this.orbiting)) || !!this.spin || Math.abs(this.goalSpan - this.span) > 1e-3; }
   get settling() {
     if (this.changingLens || this.glide) return true;
     if (!this.chase) return false;
@@ -123,8 +127,10 @@ export class Rig {
   orbit(dx: number, dy: number) {
     if (!this.close || !this.chase) return;
     this.spin = null;
+    const oldPitch = this.pitch;
     this.yaw += dx * Math.PI * 2 / Math.max(600,this.width);
     this.pitch = clamp(this.pitch - dy * 1.4 / Math.max(420,this.height), Math.PI / 14, Math.PI / 3);
+    this.orbitPending ||= dx !== 0 || this.pitch !== oldPitch;
     this.axes(); this.centre(this.chase); this.apply();
   }
 
@@ -176,6 +182,8 @@ export class Rig {
   private hold(): void { const a = this.anchor!, p = this.plane(a.nx, a.ny); this.x += a.x - p.x; this.y += a.y - p.y; }
 
   update(dt: number): void {
+    this.orbiting = this.close && this.orbitPending;
+    this.orbitPending = false;
     if (!this.moving) return;
     const turning = !!this.spin;
     if (this.spin) { this.spin.t += dt / SPIN; if (this.spin.t >= 1) { this.yaw = this.close ? this.spin.to : this.yawOf(this.rot); this.spin = null; } else this.yaw = this.spin.from + (this.spin.to - this.spin.from) * ease(this.spin.t); this.axes(); }

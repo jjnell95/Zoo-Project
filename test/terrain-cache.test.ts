@@ -256,3 +256,24 @@ test('an exhibit that is a little dirtier repaints its own corner of the park, a
   assert.deepEqual([whole, blocks.length], [1, 0], 'other changes go over everything, as before');
   ground.dispose();
 });
+
+test('only a frame with a real wildlife drag uses the turning preview, even when the park is paused', () => {
+  const rig = new Rig(96, 96, 1);
+  rig.resize(1152, 720);
+  rig.place(45, 53, 32);
+  rig.close = true;
+  rig.portrait({ x: 42, y: 54, up: 1.2 }, 2, 1.5, 0);
+  const frame = () => { rig.update(.05); return rig.changingLens; };
+  assert.equal(frame(), false);
+  for (let i = 0; i < 5; i++) {
+    rig.orbit(18, i);
+    rig.orbit(0, 0);
+    assert.equal(frame(), true);
+  }
+  assert.equal(frame(), false, 'release must paint at full resolution immediately');
+  rig.orbit(0, 0);
+  assert.equal(frame(), false);
+  rig.orbit(0, 80);
+  rig.close = false;
+  assert.equal(frame(), false, 'the park must not inherit a pending wildlife turn');
+});
