@@ -11,6 +11,7 @@ import { Shade, patch, GLSL_NOISE } from './view-shade.ts';
 import { GLSL_WILDS, GLSL_SHALLOWS } from './view-landscapes.ts';
 import { GLSL_TILES, type Ground } from './view-ground.ts';
 import { nearWater, WATER_DROP } from './view-relief.ts';
+import { GLSL_MOOD_PARS, GLSL_POND_MOOD, GLSL_TANK_MOOD } from './view-mood.ts';
 
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
 
@@ -65,6 +66,7 @@ float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);
 ${GLSL_SHALLOWS}
 diffuseColor.rgb = col;
+${GLSL_POND_MOOD}
 // The water has an edge: it comes on within a hand's breadth of the bank, and closer still when seen from close by.
 diffuseColor.a = smoothstep(.495-wf,mix(.61,.555,1.-smoothstep(.004,.012,fw))+wf,c.wet+(w2-.5)*.04)*opacity;
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
@@ -90,6 +92,7 @@ const TANK_F = /* glsl */`
 precision highp float;
 ${GLSL_NOISE}
 varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform bool uPortrait; uniform float uLevel;
+${GLSL_MOOD_PARS}
 ${IN_FRONT}
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
@@ -148,6 +151,7 @@ void main(){
     through *= mix(vec3(1.),vec3(.81,.91,.96),smoothstep(.76,1.,y));
     white = max(white,.45*(1.-smoothstep(.008,.018+fwidth(y),y)));
   }
+  ${GLSL_TANK_MOOD}
   gl_FragColor = vec4(mix(through, vec3(0.86, 0.95, 0.94) * mix(1.0, 0.8, uDirt), white), mix(glow, 0.72, white));
 }
 `;
@@ -247,7 +251,7 @@ export class Water {
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

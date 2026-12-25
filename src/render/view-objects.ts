@@ -25,6 +25,7 @@ import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { MASONRY_PARS, MASONRY, markMaterials } from './view-masonry.ts';
+import { GLSL_LAMPLIT } from './view-mood.ts';
 import { leafBoard } from './view-texture.ts';
 
 /* ------------------------------------------------------------------ materials */
@@ -68,6 +69,7 @@ if (uWear > 0.0 && house < 0.5) {
   diffuseColor.rgb = mix(diffuseColor.rgb, ramp * (0.75 + 0.5 * dot(diffuseColor.rgb, vec3(0.33))), 0.85 * uWear);
 }
 totalEmissiveRadiance += diffuseColor.rgb * clamp(vGlow, 0.0, 1.0) * 0.6 * vInst.r;
+${GLSL_LAMPLIT}
 `;
 // Leaves are lit as the round thing they stand for, so snow settles on them by the same measure.
 const PLANT_DATA = 'varying vec3 vUp; varying vec3 vLocal; varying vec3 vFace; varying float vObscures; uniform vec4 uPerch;';

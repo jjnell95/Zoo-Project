@@ -53,13 +53,11 @@ export class WeatherView {
   private drops?: ReturnType<typeof precipitation>;
   private cloud?: number;
   private intensity = 0;
-  private readonly warm: THREE.Color;
-  private readonly pale = new THREE.Color('#daeaff');
-  private readonly bright: number;
+  /** The key light under a clear sky and under a grey one. The mood sets them (view-mood.ts). */
+  readonly clear: { warm: THREE.Color; pale: THREE.Color; bright: number; clouds: number };
 
   constructor(private scene: THREE.Scene, private key: THREE.DirectionalLight, private shade: Shade) {
-    this.warm = key.color.clone();
-    this.bright = key.intensity;
+    this.clear = { warm: key.color.clone(), pale: new THREE.Color('#daeaff'), bright: key.intensity, clouds: 1 };
   }
 
   frame(sky: Weather, rig: Rig, dt: number, time: number, density: number, running: boolean) {
@@ -67,9 +65,9 @@ export class WeatherView {
     this.cloud ??= target;
     this.cloud += (target - this.cloud) * (running ? 1 - Math.exp(-2.3 * dt) : 1);
     const q = this.cloud;
-    this.key.color.copy(this.warm).lerp(this.pale, Math.max(0, q) * 0.78);
-    this.key.intensity = this.bright * (1 - q * 0.23);
-    this.shade.clouds = (rig.still ? 0.08 : 0.16) + 0.17 * q;
+    this.key.color.copy(this.clear.warm).lerp(this.clear.pale, Math.max(0, q) * 0.78);
+    this.key.intensity = this.clear.bright * (1 - q * 0.23);
+    this.shade.clouds = ((rig.still ? 0.08 : 0.16) + 0.17 * q) * this.clear.clouds;
     const wet = !rig.still && (sky === 'rain' || sky === 'snow');
     if (!wet && !this.drops) return;
     if (!this.drops) { this.drops = precipitation(); this.scene.add(this.drops); }

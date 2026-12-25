@@ -4,7 +4,8 @@ import { SPECIES } from '../content/species.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { columns, sheets, side } from './art/index.ts';
 import type { App } from './app.ts';
-import { h, type Child } from './dom.ts';
+import { lightRow } from './daylight.ts';
+import { Binds, h, type Child } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn } from './parts.ts';
 import { monthYear } from './text.ts';
@@ -45,8 +46,12 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
   }, { kind: 'main', icon: 'save' });
   save.disabled = true;
   let source = '';
+  // Any light will do for a card. The zoo itself stays in the one it is in.
+  let light = app.prefs.light;
+  const rows = new Binds(), retake = () => { save.disabled = true; void prepare().catch(oops); };
+  const lights = lightRow(rows, () => light, v => { light = v; rows.update(); app.sfx('click'); retake(); });
   async function prepare() {
-    source = app.game.view.snapshot(true);
+    source = app.game.view.snapshot(true, light);
     if (!source) throw new Error('Empty view');
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
@@ -98,7 +103,8 @@ export function postcard(app: App, close: () => void, animal?: number): Child {
     paint(); save.disabled = false;
     note.textContent = visit.length ? 'With stamps from ' + guest!.name + '’s visit.' : subject ? 'Save this postcard or choose Photo only for a borderless picture.' : 'For a different photo, close this window and move the view.';
   }
-  void prepare().catch(() => { note.textContent = 'The camera could not take a picture. Close this window and try again.'; });
+  function oops() { note.textContent = 'The camera could not take a picture. Close this window and try again.'; }
+  void prepare().catch(oops);
   return [h('div', { class: 'print' }, canvas), h('div', { class: 'photo-edit' }, field,
-    h('label', { class: 'tick' }, blank, h('i', null, icon('check')), h('span', null, 'Photo only'))), note, h('div', { class: 'btns end' }, btn('Close', close), save)];
+    h('label', { class: 'tick' }, blank, h('i', null, icon('check')), h('span', null, 'Photo only'))), h('div', { class: 'field photo-light' }, h('span', null, 'Light'), lights), note, h('div', { class: 'btns end' }, btn('Close', close), save)];
 }

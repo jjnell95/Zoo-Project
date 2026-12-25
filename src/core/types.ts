@@ -405,6 +405,8 @@ export interface Suitability { score: number; parts: SuitabilityPart[] }
 export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
 
 /* ------------------------------------------------------------------ renderer */
+/** What light the zoo is shown in. Only for show: nothing in the sim depends on it. */
+export type LightId = 'day' | 'golden' | 'evening' | 'misty';
 export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
@@ -435,6 +437,8 @@ export interface View {
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;
   center(): { x: number; y: number; zoom: number; rot: number };
-  snapshot(fullSize?: boolean): string;               // JPEG data URL of the view, without placement guides
+  /** The light the zoo is shown in. It eases over unless `atOnce`. */
+  light(mood: LightId, atOnce?: boolean): void;
+  snapshot(fullSize?: boolean, light?: LightId): string;  // JPEG data URL of the view, without placement guides. `light`: a mood for this picture alone
   quality(q: 'auto' | 'low' | 'high'): void;
 }

@@ -9,6 +9,7 @@ import { icon } from './icons.ts';
 import { api } from './simapi.ts';
 import { btn, iconBtn } from './parts.ts';
 import type { App, Question } from './app.ts';
+import { lightRow, setLight } from './daylight.ts';
 import type { SaveMeta, Speed } from '../core/game.ts';
 import { DIFFICULTY, SCENARIOS } from '../content/index.ts';
 import { fact, paws, shotFor, shotOf } from './shots.ts';
@@ -173,6 +174,7 @@ export class Dialogs {
     const flip = (name: string, note: string, get: () => boolean, set: (v: boolean) => void) => { const i = h('input', { type: 'checkbox', onchange: () => { set(i.checked); app.prefsChanged(); app.sfx('click'); } }); i.checked = get(); return h('label', { class: 'tick' }, i, h('i', { 'aria-hidden': 'true' }, icon('check')), h('span', null, name), h('small', null, note)); };
     this.show(app.playing() ? 'Settings' : 'Options', () => h('div', { class: 'settings' }, slide('Music', () => p.music, v => { p.music = v; }), slide('Effects', () => p.effects, v => { p.effects = v; }),
       h('div', { class: 'field' }, h('span', null, 'Picture quality'), segmented(b, 'Picture quality', [{ v: 'auto' as const, text: 'Auto' }, { v: 'high' as const, text: 'Best' }, { v: 'low' as const, text: 'Fast' }], () => p.quality, v => { p.quality = v; app.prefsChanged(); })),
+      h('div', { class: 'field' }, h('span', null, 'Light'), lightRow(b, () => p.light, v => setLight(app, v))),
       h('div', { class: 'field' }, h('span', null, 'Text size'), segmented(b, 'Text size', [{ v: 'normal' as const, text: 'Normal' }, { v: 'large' as const, text: 'Large' }], () => p.size, v => { p.size = v; app.prefsChanged(); })),
       flip('Speech bubbles', 'Now and then you hear what guests are saying.', () => p.thoughts, v => { p.thoughts = v; }), flip('Tutorial', 'Tips along the way in the first scenario.', () => !p.coachDone, v => { p.coachDone = !v; }), flip('Less motion', 'Nothing slides or bounces.', () => p.still, v => { p.still = v; })), { cls: 'small' });
   }
@@ -193,7 +195,7 @@ export class Dialogs {
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),
       step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.')),
       app.touch() || matchMedia('(pointer: coarse)').matches ? h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around, or draw with the tool in hand'), k('Two\u00a0fingers', 'Move and zoom, any time'), k('Tap', 'Look at something')) :
-      h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('R', 'Turn a building, place, habitat or single plant'), k('F', 'Shuffle a habitat'), k('/', 'Search all catalogs'), k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('G V', 'Grid, cutaway view'), k('Shift A G', 'Animals or guests'), k('Shift E S', 'Exhibits or staff'), k('Shift Z', 'Zoo status'), k('Shift M', 'Park guide'), k('Alt Click', 'Copy a building, animal, plant or ground'), k('Ctrl S', 'Save game'), k('P', 'Make a postcard'), k('X', 'Clear things away'), k('Ctrl Z', 'Undo'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
+      h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('R', 'Turn a building, place, habitat or single plant'), k('F', 'Shuffle a habitat'), k('/', 'Search all catalogs'), k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('G V', 'Grid, cutaway view'), k('K', 'Change the light'), k('Shift A G', 'Animals or guests'), k('Shift E S', 'Exhibits or staff'), k('Shift Z', 'Zoo status'), k('Shift M', 'Park guide'), k('Alt Click', 'Copy a building, animal, plant or ground'), k('Ctrl S', 'Save game'), k('P', 'Make a postcard'), k('X', 'Clear things away'), k('Ctrl Z', 'Undo'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */

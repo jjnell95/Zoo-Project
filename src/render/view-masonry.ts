@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
 import { SURFACES } from './surface-data.ts';
+import { WINDOW } from './view-mood.ts';
 
 const materials = new Map<number, number>();
 // Kit writes flat linear colours into a float32 buffer. Matching them in
@@ -56,14 +57,20 @@ paint('rock_boulder_cracked',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
   '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
 
+// Panes light up in the evening. They have no grain, so they get a number of their own, out of reach of the layers.
+const [glass, shine] = [C.window, C.shine].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
 /** Use the negative half of the existing lamp channel on unlit faces.
  * Low five bits are the surface layer. High bits select the grain axis.
  * Only the original faces are tagged. A cutaway or reduced mesh carries
  * the same values and reads from the same object-local coordinates. */
 export function markMaterials(g: THREE.BufferGeometry) {
   const { position: p, color: c, aGlow: tags } = g.attributes;
+  let pane = false;
   for (let k = 0; k < p.count; k += 3) {
-    const layer = g.userData.surfaces?.[k/3] ?? materials.get(key(c.getX(k), c.getY(k), c.getZ(k)));
+    const swatch = key(c.getX(k), c.getY(k), c.getZ(k));
+    pane = swatch === glass || (pane && swatch === shine);               // the gleam lies on the pane before it. Elsewhere the same pale blue is a wet nose or a lemon
+    if (pane) { tags.setX(k, WINDOW).setX(k + 1, WINDOW).setX(k + 2, WINDOW); continue; }
+    const layer = g.userData.surfaces?.[k/3] ?? materials.get(swatch);
     if (!layer) continue;
     let axis = 0;
     if (layer === SURFACES.rough_wood[0] || layer === SURFACES.oak_wood_planks[0]) {
@@ -83,7 +90,7 @@ export function markMaterials(g: THREE.BufferGeometry) {
 
 export const MASONRY_PARS = 'varying vec3 vBuild;';
 export const MASONRY = /* glsl */ `
-if (vGlow < -.5 && uNatural > .5) {
+if (vGlow < -.5 && vGlow > -190. && uNatural > .5) {
   int code = int(.5 - vGlow);
   int layer = code & 31;
   int grain = code >> 5;

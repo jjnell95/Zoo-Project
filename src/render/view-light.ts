@@ -28,15 +28,19 @@ export class Sun {
   /** How often the map has been asked for afresh, for tuning. */
   maps = 0;
   readonly light: THREE.DirectionalLight; private readonly right = new THREE.Vector3(); private readonly up = new THREE.Vector3(); private step = -99; private age = 99; private old = 99; private slack = 1; private on = true; private at = { x: 1e9, y: 0 };
-  constructor(private scene: THREE.Object3D, private size = 2048) { this.light = keyLight(scene, size, 2.2); this.light.shadow.autoUpdate = false; this.right.set(-KEY.z, 0, KEY.x).normalize(); this.up.crossVectors(KEY, this.right).normalize(); }
+  private readonly dir = KEY.clone(); private lean = 1;
+  constructor(private scene: THREE.Object3D, private size = 2048) { this.light = keyLight(scene, size, 2.2); this.light.shadow.autoUpdate = false; this.frame(); }
+  private frame(): void { this.right.set(-this.dir.z, 0, this.dir.x).normalize(); this.up.crossVectors(this.dir, this.right).normalize(); }
+  /** Turn the key light. A low sun grazes the land, so its shadows are held a little further off what throws them. */
+  aim(dir: THREE.Vector3): void { if (dir.distanceToSquared(this.dir) < 1e-10) return; this.dir.copy(dir); this.lean = Math.min(2.4, Math.max(1, KEY.y / dir.y)); this.frame(); this.step = -99; }
   fit(r: Rig, busy = true, dt = 1): void {
     const l = this.light, hw = r.span / 2, hh = hw / r.aspect / r.toEye.y, need = Math.hypot(hw, hh) * 0.93 + 2.2 + DRIFT, step = Math.ceil(Math.log(need) / Math.log(1.18)), half = 1.18 ** step, cam = l.shadow.camera;
     if (!this.on) { if (l.castShadow && !l.shadow.map) { l.shadow.map = this.plate(); l.shadow.needsUpdate = true; } return; }   // drawn once: shaders that could look at a map must be given one, or nothing they draw appears
     const wait = (busy && r.span < AFAR ? STALE.busy + (r.span < NEAR ? 0 : 1) : STALE.calm) * this.slack; this.old += dt; if (++this.age >= wait && this.old >= wait * BEAT) l.shadow.needsUpdate = true;
     if (step !== this.step || Math.hypot(r.x - this.at.x, r.y - this.at.y) > DRIFT) {
-      if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); l.shadow.normalBias = 0.009 + half * 0.00084; l.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
-      this.at.x = r.x; this.at.y = r.y; const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * KEY.x + r.datum * KEY.y + r.y * KEY.z;
-      l.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(KEY, d); l.position.copy(l.target.position).addScaledVector(KEY, 130); l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true;
+      if (step !== this.step) { this.step = step; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = 260; cam.updateProjectionMatrix(); l.shadow.normalBias = (0.009 + half * 0.00084) * this.lean; l.shadow.radius = Math.min(3, Math.max(1.4, 26 / half * 2)); }
+      this.at.x = r.x; this.at.y = r.y; const texel = half * 2 / this.size, u = Math.round((r.x * this.right.x + r.datum * this.right.y + r.y * this.right.z) / texel) * texel, v = Math.round((r.x * this.up.x + r.datum * this.up.y + r.y * this.up.z) / texel) * texel, d = r.x * this.dir.x + r.datum * this.dir.y + r.y * this.dir.z;
+      l.target.position.set(0, 0, 0).addScaledVector(this.right, u).addScaledVector(this.up, v).addScaledVector(this.dir, d); l.position.copy(l.target.position).addScaledVector(this.dir, 130); l.updateMatrixWorld(); l.target.updateMatrixWorld(); l.shadow.needsUpdate = true;
     }
     if (l.shadow.needsUpdate) { this.age = this.old = 0; this.maps++; l.shadow.map ??= this.plate(); }
   }
