@@ -338,7 +338,7 @@ async function checkShores(page, click) {
     await filter.selectOption({ label });
     await page.locator('[data-coach="item-a:' + species + '"]').waitFor();
   };
-  await verify('Mammals (93)', 'red_river_hog');
+  await verify('Mammals (97)', 'red_river_hog');
   await verify('Reptiles (18)', 'radiated_tortoise');
   await verify('Snakes (4)', 'king_cobra');
   await verify('Wild Shores (24)', 'panther_chameleon');

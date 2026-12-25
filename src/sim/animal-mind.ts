@@ -13,7 +13,7 @@ import { advance, bodyOf, face, fits, keepIn, keepOff, maskFor, region, roomAt, 
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { browse, larder, mealAt, scraps, shareOf, shuffle } from './animal-browse.ts';
 import { fly, takeWing } from './animal-flight.ts';
-import { mount, toTreetops, treetop } from './animal-treetop.ts';
+import { mount, ride, toTreetops, treetop } from './animal-treetop.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { flightOf, pressureAt } from './exposure.ts';
 import { likedToys } from './suitability.ts';
@@ -416,6 +416,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   const tick = s.state.tick, here = tileAt(s, a.x, a.y), bodies = (b: Animal) => bodyFor(s, b);
   a.z = Math.max(0, a.pz - 0.09);          // down off a rock, if it was on one
   live(s, a, a.act === 'sleep' && s.d.cover[here] > 0.55);
+  if (isTreetop(sp.id) && ride(s, a, sp, all)) return;
   if (a.aloft) { treetop(s, a, sp, r, all); return; }
   // Those up on the ropes are out of the way, and out of reach.
   const peers = all.some(b => b.aloft) ? all.filter(b => !b.aloft) : all;

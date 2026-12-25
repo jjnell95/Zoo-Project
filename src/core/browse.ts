@@ -42,6 +42,7 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   snowshoe_hare: [0.32, 0.3, 0.32, 0.31, 0.27], green_iguana: [0.17, 0.3, 0.3, 0.3, 0.28], apatosaurus: [0.99, 1.45, 1.47, 1.44, 1.33], shunosaurus: [0.85, 1.12, 1.16, 1.14, 1.06], lambeosaurus: [0.8, 1.07, 1.11, 1.11, 1.04],
   psittacosaurus: [0.36, 0.45, 0.51, 0.53, 0.52],
   // These sit down to it and pull the leaves to them by hand.
+  two_toed_sloth: [0.23, 0.36, 0.38, 0.37, 0.36],
   gorilla: [0.9, 0.35, 0.35, 0.35, 0.35], red_panda: [0.46, 0.25, 0.25, 0.25, 0.25], giant_panda: [0.8, 0.45, 0.45, 0.45, 0.45], beaver: [0.65, 0.33, 0.33, 0.33, 0.33],
 };
 /** How large a cow is against a bull, where one can tell. */

@@ -75,6 +75,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   shonisaurus: [0.506, 0.496, 0.100], basilosaurus: [0.504, 0.500, 0.047], livyatan: [0.488, 0.518, 0.116],
   helicoprion: [0.511, 0.491, 0.095], xiphactinus: [0.481, 0.523, 0.067], leedsichthys: [0.489, 0.512, 0.121],
   asteroceras: [0.587, 0.428, 0.139], anomalocaris: [0.514, 0.488, 0.188], eurypterus: [0.510, 0.496, 0.117],
+  siamang: [0.19, 0.18, 0.17], spider_monkey: [0.57, 0.79, 0.14], golden_lion_tamarin: [0.4, 0.78, 0.09], two_toed_sloth: [0.6, 0.37, 0.17],
 };
 export interface Body { fore: number; aft: number; half: number }
 const cache = new Map<SpeciesId, Body & { size: number }>();

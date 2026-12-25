@@ -21,6 +21,7 @@ export function onRopes(sim: Sim, net: Net, a: Animal, k: Stand, grip: Grip): Fo
     const out = Math.hypot(dx, dz);
     return { ...NONE, hold: { ...base, mode: part, rope: { x0: 0, y0: 0, h0: 0, x1: 1, y1: 0, h1: 0 }, len: 1, sag: 0, d: 0, free: 1, moving: true, skin: out - at.skin, edge: out - at.rim } };
   }
+  if (p.way === 'deck' && knack.style === 'crawl') { const out = Math.hypot(dx, dz); return { ...NONE, hold: { ...base, deck: 1e3, mode: 'post', rope: { x0: 0, y0: 0, h0: 0, x1: 1, y1: 0, h1: 0 }, len: 1, sag: 0, d: 0, free: 1, moving: a.act === 'swing' || a.act === 'climb', skin: out - at.mast, edge: 1e3 } }; }
   const to = p.way === 'rope' && p.to ? net.stops.get(p.to) : undefined; if (!to) return NONE;
   const len = Math.hypot(to.x - at.x, to.y - at.y), ux = (to.x - at.x) / len, uz = (to.y - at.y) / len, d = Math.min(len, Math.max(0, dx * ux + dz * uz)), sag = sagOf(len);
   const rope = { x0: at.x, y0: at.y, h0: at.tie, x1: to.x, y1: to.y, h1: to.tie }, free = freeAt(d, len, seatAt(at.rim, knack), seatAt(to.rim, knack)), moving = a.act === 'swing';

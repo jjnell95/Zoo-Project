@@ -58,6 +58,25 @@ export function mount(s: Sim, a: Animal, sp: SpeciesDef, peers: readonly Animal[
 /** Let go of everything. Height is lost a little at a time by behave(). */
 export function letGo(s: Sim, a: Animal): void { delete a.aloft; a.plan = null; a.tz = 0; settle(s, a, 'idle', 6, 16); }
 
+/* ------------------------------------------------------------------ carried */
+const CARRIED = 0.42;                   // share of the way to being grown for which a baby rides
+/** A baby rides on one of its parents, up on the ropes and down on the ground, and is fed there. Fathers do the carrying among tamarins.
+ *  True while it rides, when there is nothing else for it to decide. */
+export function ride(s: Sim, a: Animal, sp: SpeciesDef, all: readonly Animal[]): boolean {
+  const p = a.aloft, on = p?.way === 'ride' ? p.at : 0, age = yearsOld(s, a); if (!isTreetop(sp.id) || (!on && (age >= sp.maturity * CARRIED || a.sick || (p && p.way !== 'deck')))) return false;
+  const fit = (b: Animal | undefined) => !!b && b.species === a.species && b.exhibit === a.exhibit && !b.sick && b.sedated <= s.state.tick && b.aloft?.way !== 'ride' && grown(s, b);
+  const near = (b: Animal) => far(b.x - a.x, b.y - a.y) < 0.95 && (Math.abs(b.pz - a.pz) < 0.35 || age < 0.03);
+  const who = sp.id === 'golden_lion_tamarin' ? [a.sire, a.dam] : [a.dam];
+  const b = on ? all.find(q => q.id === on) : who.map(id => all.find(q => q.id === id)).find(q => fit(q) && near(q!));
+  if (!b || !fit(b) || (on && (age >= sp.maturity * CARRIED || a.sick) && b.aloft?.way !== 'rope')) {
+    if (on) { if (b?.aloft && b.aloft.way === 'deck' && fit(b)) { a.aloft = { ...b.aloft, to: 0, goal: 0, halt: 0, turn: angDiff(0, b.aloft.turn + 1.2) }; settle(s, a, 'idle', 8, 20); a.plan = null; } else letGo(s, a); return !!a.aloft; }
+    return false;
+  }
+  if (!on) { a.aloft = { way: 'ride', at: b.id, to: 0, d: 0, turn: 0, goal: 0, halt: 0 }; a.plan = null; settle(s, a, 'sit', 40, 120); }
+  else if (a.actUntil <= s.state.tick) settle(s, a, chance(s.state, 0.45) ? 'sleep' : 'sit', 60, 200);
+  a.x = b.x; a.y = b.y; a.z = b.z; a.heading = b.heading; a.hunger = Math.max(a.hunger, 60); return true;
+}
+
 /* ------------------------------------------------------------------ where that is */
 /** The climb between a deck and the place on the ground it goes to or came from. */
 export const wayUp = (s: Sim, a: Animal, k: Knack, at: Stop) => climbOf(far(a.tx - at.x, a.ty - at.y), at.deck - groundY(s.state.world, a.tx, a.ty), at, k, growth(s, a));
@@ -70,7 +89,7 @@ function seat(s: Sim, a: Animal, p: Aloft, k: Knack, at: Stop, to: Stop | undefi
     a.x = at.x + Math.cos(t) * c.out; a.y = at.y + Math.sin(t) * c.out; p.turn = t; a.z = Math.max(0, groundY(w, a.tx, a.ty) + c.up - ground());
     facing = c.part === 'walk' && p.way === 'down' ? t : t + Math.PI;
   } else if (p.way === 'deck') {
-    a.x = at.x + Math.cos(p.turn) * rs; a.y = at.y + Math.sin(p.turn) * rs; a.z = Math.max(0, at.deck - ground()); facing = p.turn;
+    a.x = at.x + Math.cos(p.turn) * rs; a.y = at.y + Math.sin(p.turn) * rs; a.z = Math.max(0, at.deck - ground()); facing = k.style === 'crawl' ? p.turn + Math.PI : p.turn;      // a sloth sits with its arms round the post
   } else if (to) {
     const len = far(to.x - at.x, to.y - at.y), u = p.d / len, free = freeAt(p.d, len, rs, seatAt(to.rim, k)), deck = p.d < len / 2 ? at.deck : to.deck;
     a.x = at.x + (to.x - at.x) * u; a.y = at.y + (to.y - at.y) * u;

@@ -18,6 +18,8 @@ import { placeFor, placeSize, reach } from '../sim/places.ts';
 import { api } from './simapi.ts';
 import { frontOpen, guestFace, planOf, readyFor, speciesName, topComplaint } from './parts.ts';
 import { stillToDo } from '../sim/readiness.ts';
+import { strung } from '../sim/treetops.ts';
+import { isPost } from '../core/treetops.ts';
 import { ROLE, inline, join, lower, money, plural } from './text.ts';
 import { h } from './dom.ts';
 import { face, faceFor } from './icons.ts';
@@ -426,7 +428,7 @@ export class Tools {
     if (move) cmds.push({ type: 'removeBuilding', id: move });
     cmds.push({ type: 'building', def: id, x: at.x, y: at.y, rot });
     const talk = id === 'encounter' ? sim.d.byId.exhibit(nearestExhibit(sim, { ...at, rot, def: id })) : undefined;
-    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true }, note: talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
+    return { cmds, ghost: { kind: 'building', def: id, x: at.x, y: at.y, rot, ok: true, ...(isPost(id) && inside(w, at.x, at.y) ? { ropes: strung(sim, id, at.x, at.y, rot, move).ropes.map(({ x0, y0, h0, x1, y1, h1 }) => ({ x0, y0, h0, x1, y1, h1 })) } : {}) }, note: talk ? 'Feeding talk at ' + talk.name : move ? `Move the ${d.name.toLowerCase()}` : d.name, front: d.needsPath ? { ...frontTile(d, at.x, at.y, rot), open: door(rot) } : undefined, warn: d.needsPath && !door(rot) ? 'The front does not touch a path. Turn it, or build a path there.' : id === 'encounter' && !talk ? 'Place within five path tiles of a view of the animals.' : '' };
   }
   private planPlace(id: PlaceId, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, def = PLACES[id];

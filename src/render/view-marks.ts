@@ -1,4 +1,5 @@
 // Drawn on top of the model: selection rings, outlines, flight distance, ghosts of what is about to be built, and the heat overlays.
+import { ropeShape } from './view-ropes.ts';
 import * as THREE from 'three';
 import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, SpeciesId, StaffRole } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
@@ -155,7 +156,8 @@ export class Marks {
         obj.position.set(p.x, groundY(plot, p.x, p.y), p.y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
       });
     } else if (g.kind === 'building') {
-      fresh(`b:${g.def}:${g.ok}`, () => { const s = buildingShape(g.def as BuildingId); return [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; });
+      const ropes = g.ropes ?? [];
+      fresh(`b:${g.def}:${g.ok}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => { const s = buildingShape(g.def as BuildingId), out: THREE.Object3D[] = [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; if (g.ok && ropes.length) { const m = new THREE.Mesh(ropeShape(ropes, true), this.good); m.geometry.userData.mine = true; m.renderOrder = ORDER.ghost; out.push(m); } return out; });
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = facing(g.rot);
     } else if (g.kind === 'prop') {
       const groups = new Map<PropId, typeof g.items>();

@@ -46,7 +46,7 @@ import { Footing } from './animals-contact.ts';
 import { newGrip, type Grip } from './animals-climbing.ts';
 import { highAct, onRopes } from './animals-ropes.ts';
 import { treetops, type Net } from '../sim/treetops.ts';
-import { isTreetop, KNACKS } from '../core/treetops.ts';
+import { isTreetop, KNACKS, type TreetopId } from '../core/treetops.ts';
 import { Splashes } from './animals-splash.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
@@ -163,6 +163,8 @@ interface Actor {
   skin?: ArtSkin;
   /** For those who climb: their holds, the pose of the last frame, and the one that is being left behind. */
   high?: { grip: Grip; how: string; last?: Float32Array; from?: Float32Array; fade: number; near: number };
+  /** Where its body is in the world, for whoever rides on it. */
+  seat?: Float32Array;
   feet?: Float32Array;
   wake: number;
   spine?: Float32Array;
@@ -193,6 +195,16 @@ function writeMatrix(out: Float32Array | number[], o: number, J: Joints, i: numb
     out[o + r] = a * m0 + b * m4 + c * m8; out[o + 4 + r] = a * m1 + b * m5 + c * m9; out[o + 8 + r] = a * m2 + b * m6 + c * m10; out[o + 12 + r] = a * m3 + b * m7 + c * m11 + root[r * 4 + 3];
   }
   out[o + 3] = 0; out[o + 7] = 0; out[o + 11] = 0; out[o + 15] = 1;
+}
+/** Put the root of a baby on the body that carries it: chest to chest, along the back, or belly to belly. Two on one back lie side by side. */
+function sitOn(by: Actor, k: Actor, id: number): void {
+  const m = by.seat!, how = k.rig.plan.carry!, at = by.rig.parts[0].at, s = k.scale, side = how.how === 'back' ? (id % 2 ? 1 : -1) * how.at[2] : 0, p = [how.at[0] - at[0], how.at[1] - at[1], side], ax = [0, 4, 8].map(o => { const l = Math.hypot(m[o], m[o + 1], m[o + 2]) || 1; return [m[o] / l, m[o + 1] / l, m[o + 2] / l]; });
+  const [sx, sy, sz] = how.how === 'chest' ? [-1, 1, -1] : how.how === 'belly' ? [1, -1, -1] : [1, 1, 1], q = how.mine;
+  for (let i = 0; i < 3; i++) {
+    const X = ax[0][i] * sx * s, Y = ax[1][i] * sy * s, Z = ax[2][i] * sz * s, w = m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i];
+    root[i * 4] = X; root[i * 4 + 1] = Y; root[i * 4 + 2] = Z; root[i * 4 + 3] = w - X * q[0] - Y * q[1] - Z * q[2];
+  }
+  k.x = root[3]; k.floor = root[7]; k.z = root[11];
 }
 /** A star of the show and the pool it does it in (view-stars.ts): the middle of the building, how it is turned, the height of the water, the ring the simulation has it swim in its own tank, and the one it is drawn on. */
 export interface Turn { x: number; z: number; turn: number; water: number; cx: number; cy: number; ring: { x: number; z: number; rx: number; rz: number } }
@@ -254,20 +266,22 @@ export class AnimalRenderer {
       const high = isTreetop(a.species) ? k.high ??= { grip: newGrip(), how: '', fade: 0, near: 0 } : undefined;
       c.hold = undefined; c.beam = 0;
       if (high && a.aloft) {
-        const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (c.hold) c.hold.y = k.floor;
+        const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
       }
       setRoot(k.x, k.floor, k.z, k.heading, slope * (a.aloft ? 1 : tilt), bank * tilt, k.scale);
       if (k.rig.legs.length && !a.aloft && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, y);
       } else c.footing = undefined;
+      const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away;
       const J = animate(k.rig, c);
-      if (high) {      // from one way of holding on to the next in a quarter of a second
-        const how = c.hold ? (c.hold.mode === 'rim' ? 'post' : c.hold.mode) : c.beam ? 'beam' : a.aloft ? 'deck' : 'ground';
+      if (c.rides) sitOn(lap!, k, a.id); else if (high) {      // from one way of holding on to the next in a quarter of a second, or as long as a sloth takes
+        const how = c.hold ? (c.hold.mode === 'rim' ? 'post' : k.rig.tail.length > 3 && !c.hold.moving ? 'tail' : c.hold.mode) : c.beam ? 'beam' : a.aloft ? 'deck' : 'ground';
         if (how !== high.how) { if (high.how && high.last && c.dt < 1) { high.from = high.last.slice(); high.fade = 1; } high.how = how; }
-        if (high.fade > 0 && high.from) { const u = high.fade; J.blend(high.from, u * u * (3 - 2 * u)); high.fade = Math.max(0, high.fade - c.dt / 0.26); }
+        if (high.fade > 0 && high.from) { const u = high.fade; J.blend(high.from, u * u * (3 - 2 * u)); high.fade = Math.max(0, high.fade - c.dt / (KNACKS[a.species as TreetopId].style === 'crawl' ? 1.5 : 0.28)); }
         high.last = J.copy(high.last);
       }
+      if (high) { k.seat ??= new Float32Array(16); writeMatrix(k.seat, 0, J, 0); }
       if (L.serpentine) traceSpine(J, w, root, k.floor - k.y, this.relief);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
       // Warm colours vanish first with depth. Keep the markings clear at eye level.

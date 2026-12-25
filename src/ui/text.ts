@@ -2,7 +2,7 @@
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { ROCK_BASKERS, SNAKES } from '../core/wildlife.ts';
-import type { SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
+import type { Animal, SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
 
 import * as M from '../core/money.ts';
@@ -112,6 +112,13 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'dhole') return 'Whistling';
   }
   return ACT[a];
+}
+/** What an animal is up to, in a few words. */
+export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'sire'>): string {
+  const up = a.aloft; if (!up) return actWord(a.act, a.species, a.plan === 'perch');
+  if (up.way === 'ride') return a.act === 'sleep' ? 'Asleep on a parent' : up.at === a.sire ? 'Riding on its father' : 'Riding on its mother';
+  if (up.way === 'rope' && a.act !== 'swing') return a.act === 'eat' ? 'Eating in midair' : a.act === 'sleep' ? 'Asleep upside down' : a.act === 'groom' || a.act === 'roar' ? actWord(a.act, a.species) : a.species === 'golden_lion_tamarin' ? 'Sitting on a rope' : 'Hanging around';
+  return a.act === 'idle' ? 'Looking around' : a.act === 'sit' ? 'Resting up high' : actWord(a.act, a.species);
 }
 const TASK: Record<Staff['task']['type'], string> = { none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];

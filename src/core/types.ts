@@ -413,7 +413,8 @@ export type Ghost =
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
-  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
+  | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean;
+      ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };

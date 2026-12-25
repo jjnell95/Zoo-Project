@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { balance, quadruped } from './animals-balance.ts';
 import type { Binding } from './animals-skin.ts';
 import type { Footing } from './animals-contact.ts';
-import { aloft, type Hold } from './animals-climbing.ts';
+import { aloft, clinging, type Hold } from './animals-climbing.ts';
 import type { AnimalAct } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { RigBuilder, meshKey, partGeometry, type Leg, type Part, type V2, type V3, type Variant } from './animals-rig.ts';
@@ -79,7 +79,10 @@ export interface Plan {
   swimmer: Swim | null;
   grip?: [hand: number, foot: number];       // for those who live on ropes: how far past the last joint a hand and a foot close on what they hold
   erect?: number;                            // how far a four-footed climber stands up against a post, radians
+  slung?: number;                            // and when it swings by its hands
   squat?: readonly AnimalAct[];              // what it does sitting down, where others would stand
+  /** Where a baby rides, on a grown body as drawn, and how it lies there: against the chest, along the back, or belly to belly. */
+  carry?: { at: V3; how: 'chest' | 'back' | 'belly'; mine: V3 };
   dress?: (j: Joints, c: Cue) => void;       // runs after a pose on the ropes, for whatever has nothing to hold
   pose: null | ((j: Joints, c: Cue) => void); // runs after the body, neck and tail are set and before the legs are solved: trains, crests, fins
 }
@@ -127,6 +130,7 @@ export const newPose = (): Pose => new Pose();
 export interface Cue {
   footing?: Footing;                                    // close, ground-level views only
   hold?: Hold;                                          // what it holds on to, up on the ropes
+  rides?: boolean;                                      // a baby that holds on to its parent
   beam?: number;                                        // 1 when it goes along the top of a rope, one foot before the other
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
@@ -602,6 +606,7 @@ export const hurry = (r: Rig, speed: number): number => clamp((speed / strideOf(
 /** Fill the joints for one animal. */
 export function animate(r: Rig, c: Cue): Joints {
   const J = r.joints, L = r.plan, p = c.p, t = c.t, s = c.seed, A = GAITS[L.walk], B = GAITS[L.run], live = 1 - p.still, h = r.legH, H = c.phase * TAU;
+  if (c.rides) return clinging(r, c);
   if (c.hold) return aloft(r, c);
   J.reset();
   if (L.serpentine && L.pose) {
@@ -664,7 +669,8 @@ export function animate(r: Rig, c: Cue): Joints {
     J.rz[n] = -up - (i === 0 ? 0 : 0.03 * small * wave(t, s + i)); J.rx[n] = sw; J.ry[n] = sw + p.coil / T * 1.6;
     if (i === 0) J.rz[n] -= pitch * (L.tail === 'counter' ? 1 : 0.7);      // the tail keeps its own angle to the ground
   }
-  if (T && !L.swimmer && p.limp < 0.5 && over < 0.25) {
+  if (T && c.beam) J.rz[r.tail[0]] += 0.35 * c.beam;      // on a rope there is nothing under a tail to lie on
+  else if (T && !L.swimmer && p.limp < 0.5 && over < 0.25) {
     const q = r.parts[r.tail[0]].at, y = J.oy[0] + at0[1] + (q[0] - at0[0]) * sp + (q[1] - at0[1]) * cp;
     // The resting correction is computed for the whole pose. Raising
     // the body must not lower the tip again on a long, folded tail.

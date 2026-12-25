@@ -69,9 +69,9 @@ export function snag(s: Sim, a: Stop, b: Stop): string {
 }
 const between = (a: Stop, b: Stop): Span => ({ x0: a.x, y0: a.y, h0: a.tie, x1: b.x, y1: b.y, h1: b.tie });
 
-/** `extra` is a post the player is holding, for showing what it would do before it is built. */
-function weave(s: Sim, stamp: number, extra?: Post): Net {
-  const posts = s.state.buildings.filter(b => isPost(b.def)).map(b => postAt(s, b)), net: Net = { stamp, stops: new Map(), ropes: [] };
+/** `extra` is a post the player is holding, for showing what it would do before it is built, and `gone` the one it was before it was picked up. */
+function weave(s: Sim, stamp: number, extra?: Post, gone?: number): Net {
+  const posts = s.state.buildings.filter(b => isPost(b.def) && b.id !== gone).map(b => postAt(s, b)), net: Net = { stamp, stops: new Map(), ropes: [] };
   if (extra) posts.push(postAt(s, extra));
   if (!posts.length) return net;
   const w = s.state.world, trees = new Map<number, Stop>(), pairs: { a: Stop; b: Stop; len: number }[] = [];
@@ -98,9 +98,9 @@ function weave(s: Sim, stamp: number, extra?: Post): Net {
 }
 
 /** What a post would be tied to if it stood here, with the reason when there is something near enough and no rope. */
-export function strung(s: Sim, def: BuildingId, x: number, y: number, rot: Building['rot']): { ropes: Rope[]; why: string } {
+export function strung(s: Sim, def: BuildingId, x: number, y: number, rot: Building['rot'], gone?: number): { ropes: Rope[]; why: string } {
   if (!isPost(def)) return { ropes: [], why: '' };
-  const extra: Post = { id: -1, def, x, y, rot }, net = weave(s, 0, extra), me = net.stops.get(-1)!, ropes = net.ropes.filter(r => r.a === me || r.b === me);
+  const extra: Post = { id: -1, def, x, y, rot }, net = weave(s, 0, extra, gone), me = net.stops.get(-1)!, ropes = net.ropes.filter(r => r.a === me || r.b === me);
   const why = ropes.length ? '' : [...net.stops.values()].filter(q => q !== me && !q.tree && Math.hypot(q.x - me.x, q.y - me.y) <= REACH + 1.5 && Math.hypot(q.x - me.x, q.y - me.y) >= NEAR).sort((p, q) => Math.hypot(p.x - me.x, p.y - me.y) - Math.hypot(q.x - me.x, q.y - me.y)).map(q => snag(s, me, q)).find(Boolean) ?? '';
   return { ropes, why };
 }

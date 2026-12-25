@@ -58,26 +58,24 @@ export interface Aloft {
 }
 declare module './types.ts' { interface Animal { aloft?: Aloft } }
 
-/** How a species gets about up there. `hang` is how far its feet are below the rope, grown up, and `seat` how much of a deck it takes, both in tiles. */
-export interface Knack { style: 'swing' | 'run' | 'crawl'; pace: number; climb: number; hang: number; seat: number; dangle: number }
+/** How a species gets about up there. `hang` is how far its feet are below the rope, grown up, `seat` how much of a deck it takes, and `hold` how far its middle is from a post it climbs, all in tiles. */
+export interface Knack { style: 'swing' | 'run' | 'crawl'; pace: number; climb: number; hang: number; seat: number; hold: number; dangle: number }
 export const KNACKS: Record<TreetopId, Knack> = {
-  siamang: { style: 'swing', pace: 0.086, climb: 0.055, hang: 1.13, seat: 0.18, dangle: 1.6 },
-  spider_monkey: { style: 'swing', pace: 0.078, climb: 0.06, hang: 0.92, seat: 0.16, dangle: 2.4 },
-  golden_lion_tamarin: { style: 'run', pace: 0.11, climb: 0.085, hang: 0, seat: 0.095, dangle: 0.7 },
-  two_toed_sloth: { style: 'crawl', pace: 0.0145, climb: 0.018, hang: 0.4, seat: 0.16, dangle: 5 },
+  siamang: { style: 'swing', pace: 0.086, climb: 0.055, hang: 1.13, seat: 0.18, hold: 0.13, dangle: 1.6 },
+  spider_monkey: { style: 'swing', pace: 0.078, climb: 0.06, hang: 0.92, seat: 0.16, hold: 0.13, dangle: 2.4 },
+  golden_lion_tamarin: { style: 'run', pace: 0.11, climb: 0.085, hang: 0, seat: 0.095, hold: 0.09, dangle: 0.7 },
+  two_toed_sloth: { style: 'crawl', pace: 0.0145, climb: 0.018, hang: 0.5, seat: 0.16, hold: 0.17, dangle: 5 },
 };
 /** How far from the post an animal sits on a deck. */
 export const seatAt = (rim: number, k: Knack): number => Math.max(rim * 0.45, rim - k.seat * 0.62);
 const ease = (t: number) => { const u = t < 0 ? 0 : t > 1 ? 1 : t; return u * u * (3 - 2 * u); };
 /** How far out on a rope it is: 0 with its feet still on a deck, 1 hanging free. `d` is tiles from one post, `len` the whole rope, `ra` and `rb` where the decks at either end are sat on. */
 export const freeAt = (d: number, len: number, ra: number, rb: number): number => Math.min(ease((d - ra) / 0.5), ease((len - rb - d) / 0.5));
-/** From the skin of a post to the middle of whoever climbs it, grown up. */
-export const HOLD = 0.13;
 const UNDER = 0.4, OVER = 6;
 /** One way up a post: from `foot` tiles out on the ground, up `high` to a deck. `ticks` is how long it takes. */
 export interface Climb { foot: number; hold: number; rim: number; seat: number; high: number; ticks: number; walk: number; over: number }
 export function climbOf(foot: number, high: number, post: { rim: number; skin: number }, k: Knack, size: number): Climb {
-  const hold = post.skin + HOLD * size, walk = Math.max(1, Math.abs(foot - hold) / 0.055), rise = Math.max(1, (high - UNDER) / k.climb), over = OVER * (k.style === 'crawl' ? 4 : 1), ticks = walk + rise + over;
+  const hold = post.skin + k.hold * size, walk = Math.max(1, Math.abs(foot - hold) / 0.055), rise = Math.max(1, (high - UNDER) / k.climb), over = OVER * (k.style === 'crawl' ? 4 : 1), ticks = walk + rise + over;
   return { foot, hold, rim: post.rim, seat: seatAt(post.rim, k), high, ticks, walk: walk / ticks, over: over / ticks };
 }
 /** Where on that way the share d of it is: out from the middle, up from the ground, and which part of the climb it is. It goes round the rim of the deck, not through it. */
