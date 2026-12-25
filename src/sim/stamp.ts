@@ -71,7 +71,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const path = (t: number) => (lift.paths.has(t) ? 0 : w.path[t]), barrier = (e: number) => (lift.edges.has(e) ? 0 : w.barrier[e]);
   const building = (t: number): Building | undefined => { const id = c.d.buildingAt[t]; return id && !lift.buildings.has(id) ? c.d.byId.building(id) : undefined; };
   const room = (t: number): Exhibit | undefined => { const id = c.d.exhibitAt[t]; return id && !lift.rooms.has(id) ? c.d.byId.exhibit(id) : undefined; };
-  const plants = (t: number) => (c.d.propsAt.get(t) ?? []).filter(q => !lift.plants.has(q.id));
+  const none: Prop[] = [], plants = (t: number) => { const l = c.d.propsAt.get(t); return !l ? none : lift.plants.size ? l.filter(q => !lift.plants.has(q.id)) : l; };
   const soilAt = (t: number) => { const i = own.get(t); return (i !== undefined && p.soil[i]) || TERRAIN_IDS[w.terrain[t]]; }, wet = (t: number) => TERRAIN[soilAt(t)].water ?? null;
 
   const fences = new Map<number, number>(); for (const [e, id] of p.fence) fences.set(edgeOn(w, p, e, x0, y0), BARRIER_IDS.indexOf(id) + 1);
@@ -105,8 +105,8 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     if (kind === 2 && wet(t) && p.path[i] !== 'boardwalk') return 'Only a boardwalk can cross water.';
     if (kind === 1 && t === gate) return 'Guests need somewhere to step in from the gate.';
     // Two tiles of one path, one building or one exhibit, with somebody else's fence between them.
-    for (const [d, e] of tileEdges(w, x, y).entries()) {
-      const v = barrier(e), want = fences.get(e); if (want !== undefined ? !v || v === want : !v && !broken.has(e)) continue;
+    const around = tileEdges(w, x, y); for (let d = 0; d < 4; d++) {
+      const e = around[d], v = barrier(e), want = fences.get(e); if (want !== undefined ? !v || v === want : !v && !broken.has(e)) continue;
       const q = own.get([t - w.w, t + 1, t + w.w, t - 1][d]); if (want !== undefined || (q !== undefined && (p.fence.length || (kind === 2 && cover[q] === 2) || (kind === 3 && standOn.get(on(q)) === k)))) return want === undefined ? WALL : 'Another kind of fence stands there.';
     }
     if (def && !def.onPath) {
@@ -128,7 +128,9 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
 
   /* ---- the ground ---- */
   // With hills the land takes the shape of the blueprint. Without, it stays as it is, and only what has to stand level is leveled.
-  const pinned = (v: number) => tilesAt(w, v).some(t => (own.has(t) ? !mine(c, t) || !!building(t) && !BUILDINGS[building(t)!.def].onPath : !mine(c, t) || !!c.d.exhibitAt[t] && !lift.rooms.has(c.d.exhibitAt[t]) || !!building(t) && !BUILDINGS[building(t)!.def].onPath || !!waterAt(w, t) && !lift.ground.has(t)));
+  const walls = (t: number) => { const b = building(t); return !!b && !BUILDINGS[b.def].onPath; };
+  /** Corners that have to stay: beside somebody else's land, a building, or water that is not being painted over, and those of the exhibits next door. */
+  const pinned = (v: number) => tilesAt(w, v).some(t => { const i = own.get(t); return !mine(c, t) || walls(t) || (!!waterAt(w, t) && (i === undefined ? !lift.ground.has(t) : !p.soil[i])) || (i === undefined && !!c.d.exhibitAt[t] && !lift.rooms.has(c.d.exhibitAt[t])); });
   const flats = groups([...own].filter(([t, i]) => (cover[i] === 3 && !stays.has(standOn.get(t)!)) || (wet(t) && p.soil[i])).map(([t]) => t), t => corners(w, t));
   const shaped = p.rise && rises(w, p, own, p.rise, x0, y0), tries: Map<number, number>[] = shaped ? [shaped.all, shaped.inner] : [new Map()];
   let job: { moves: Map<number, number>; steps: number } | undefined, steep: number[] = [];

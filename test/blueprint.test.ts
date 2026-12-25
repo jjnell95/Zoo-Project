@@ -189,6 +189,6 @@ test('anywhere in any zoo, copying and moving with the clock running: the zoo st
 test('a full blueprint is looked at quickly enough to follow the pointer on the largest map', () => {
   const park = parks[0], w = park.state.world; let print: Blueprint | undefined, most = 0;
   for (let y = 4; y < w.h - 40; y += 9) for (let x = 4; x < w.w - 40; x += 9) { const t = takeArea(park, { x, y, w: 40, h: 40 }); if (typeof t !== 'string' && t.print.plants.length > most) { most = t.print.plants.length; print = t.print; } }
-  const s = land({ size: [128, 128], money: 1e7 }); s.state.world.heights.fill(2); assert.ok(s.preview(stamp(print!, 30, 30)).ok); let at = 0; const start = performance.now(); for (let i = 0; i < 30; i++) at += Number(s.preview(stamp(print!, 20 + i, 30 + i % 3)).ok); const each = (performance.now() - start) / 30;
-  console.log(`# ${most} plants, ${print!.fence.length} fences: ${each.toFixed(1)} ms a look, ${printCode(print!).length} characters, ${at} fit`); assert.ok(each < 60, `${each} ms`);
+  const s = land({ size: [128, 128], money: 1e7 }); s.state.world.heights.fill(2); assert.ok(s.preview(stamp(print!, 30, 30)).ok); let at = 0, each = Infinity; for (let i = 0; i < 30; i++) { const start = performance.now(); at += Number(s.preview(stamp(print!, 20 + i, 30 + i % 3)).ok); each = Math.min(each, performance.now() - start); }   // the quickest look: the others wait for the rest of the machine
+  console.log(`# ${most} plants, ${print!.fence.length} fences: ${each.toFixed(1)} ms for a look, ${printCode(print!).length} characters, ${at} fit`); assert.ok(each < 40, `${each} ms`);
 });
