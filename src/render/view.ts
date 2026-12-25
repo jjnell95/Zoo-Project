@@ -19,7 +19,7 @@ import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
 import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
 import { Marks } from './view-marks.ts';
-import { Ropes } from './view-ropes.ts';
+import { Ropes, hidden } from './view-ropes.ts';
 import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
 import { Effects } from './view-effects.ts';
@@ -136,8 +136,10 @@ export class Stage {
       if (rig.close) {
         const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height;
         if (frame !== this.framed) {
-          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal); const stop = !this.framed && watched.aloft && treetops(sim).stops.get(watched.aloft.at);
-          for (let i = 0; stop && i < 3 && (stop.x - spot.x) * rig.toEye.x + (stop.y - spot.y) * rig.toEye.z > .06; i++) { rig.yaw += Math.PI / 2; rig.portrait(spot,f.length,f.height,undefined,0,f.wingspan); }      // never from behind the pole it sits at
+          rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
+          const side = rig.yaw - f.heading; if (!this.framed && watched.aloft) for (const turn of [side, -side, side * 1.5, side * -1.5, side * 2.2, side * -2.2]) {      // never from behind a pole
+            rig.yaw = f.heading + turn; rig.portrait(spot,f.length,f.height,undefined,0,f.wingspan); if (!hidden(treetops(sim), spot, rig.toEye)) break;
+          }
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         const up = watched.aloft, posts = up ? [up.at, up.to].flatMap(id => treetops(sim).stops.get(id) ?? []) : [], post = posts[0];

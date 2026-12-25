@@ -66,8 +66,8 @@ export const KNACKS: Record<TreetopId, Knack> = {
   golden_lion_tamarin: { style: 'run', pace: 0.11, climb: 0.085, hang: 0, seat: 0.095, hold: 0.09, dangle: 0.7 },
   two_toed_sloth: { style: 'crawl', pace: 0.0145, climb: 0.018, hang: 0.5, seat: 0.16, hold: 0.17, dangle: 5 },
 };
-/** How far from the post an animal sits on a deck. */
-export const seatAt = (rim: number, k: Knack): number => Math.max(rim * 0.45, rim - k.seat * 0.62);
+/** How far from the post an animal sits on a deck. A sloth stays near enough to put its arms round it. */
+export const seatAt = (rim: number, k: Knack): number => k.style === 'crawl' ? Math.min(0.25, rim - k.seat * 0.62) : Math.max(rim * 0.45, rim - k.seat * 0.62);
 const ease = (t: number) => { const u = t < 0 ? 0 : t > 1 ? 1 : t; return u * u * (3 - 2 * u); };
 /** How far out on a rope it is: 0 with its feet still on a deck, 1 hanging free. `d` is tiles from one post, `len` the whole rope, `ra` and `rb` where the decks at either end are sat on. */
 export const freeAt = (d: number, len: number, ra: number, rb: number): number => Math.min(ease((d - ra) / 0.5), ease((len - rb - d) / 0.5));

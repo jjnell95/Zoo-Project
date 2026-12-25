@@ -12,6 +12,7 @@ import { season } from './economy.ts';
 import { treetops, type Net, type Rope, type Stop } from './treetops.ts';
 
 const PECKISH = 50;                     // up here it leaves the walk down for its dinner until it is hungrier than this
+const CLEAR = 0.5;                      // radians between where it sits on a deck and a rope that leaves from there
 const GAP = 0.8;                        // tiles between two on the same rope
 const far = (x: number, y: number) => Math.sqrt(x * x + y * y);
 const knack = (sp: SpeciesDef): Knack | null => (isTreetop(sp.id) ? KNACKS[sp.id] : null);
@@ -168,13 +169,16 @@ export function treetop(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: reado
   const called = (tick + a.id) % 8 === 4 && a.plan !== 'down' && a.plan !== 'feed' && a.act !== 'swing' && a.hunger < STARVED && served(s, a);
   if (a.actUntil <= tick || called) ponder(s, a, sp, k, r, net, at, to, on);
 }
-/** Two on a deck make room for each other. */
+/** Two on a deck make room for each other, and nobody sits with a rope in its face. */
 function jostle(a: Animal, p: Aloft, k: Knack, at: Stop, on: readonly Animal[]): void {
   for (const b of on) {
     const q = b.aloft!; if (q.at !== at.id || q.way === 'rope') continue;
     const need = 2 * Math.asin(Math.min(1, (k.seat + KNACKS[b.species as keyof typeof KNACKS].seat) / 2 / seatAt(at.rim, k))), off = angDiff(q.turn, p.turn);
     if (Math.abs(off) < need) p.turn = angDiff(0, p.turn + (off > 0 || (off === 0 && a.id > b.id) ? 1 : -1) * Math.min(0.09, (need - Math.abs(off)) / 2 + 0.004));
   }
+  let push = 0;
+  for (const q of at.to) { const off = angDiff(Math.atan2(q.y - at.y, q.x - at.x), p.turn); if (Math.abs(off) < CLEAR) push += (off < 0 ? -1 : 1) * (CLEAR - Math.abs(off)); }
+  if (Math.abs(push) > 0.01) p.turn = angDiff(0, p.turn + clamp(push, -0.05, 0.05));
 }
 function arrive(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net, here: Stop, from: Stop, on: readonly Animal[]): void {
   const p = a.aloft!, goal = p.goal;

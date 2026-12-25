@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { Sim } from '../core/types.ts';
 import { ropeAt, sagOf, lengthOf, type Span } from '../core/treetops.ts';
 import { buildStamp } from '../sim/animal-memory.ts';
-import { treetops } from '../sim/treetops.ts';
+import { treetops, type Net } from '../sim/treetops.ts';
 import { treeDeck } from './models-treetop.ts';
 import type { Stuff } from './view-objects.ts';
 import type { Culler } from './view-batch.ts';
@@ -55,4 +55,10 @@ export class Ropes {
   commit(c: Culler, dots: number): void { const fine = c.level === 0 && dots > 95; for (const r of this.made) { r.mesh.geometry = fine ? r.near : r.far; r.mesh.castShadow = c.level < 2; } }
   private clear(): void { for (const r of this.made) { this.scene.remove(r.mesh); r.near.dispose(); r.far.dispose(); } for (const m of this.decks) this.scene.remove(m); this.made.length = this.decks.length = 0; }
   dispose(): void { this.clear(); this.ledge?.dispose(); }
+}
+/** Does a pole with its little roof stand between the camera and somebody up on the ropes? */
+export function hidden(net: Net, at: { x: number; y: number }, eye: { x: number; z: number }): boolean {
+  const flat = Math.hypot(eye.x, eye.z) || 1, ex = eye.x / flat, ez = eye.z / flat;
+  for (const p of net.stops.values()) { const dx = p.x - at.x, dz = p.y - at.y, near = dx * ex + dz * ez; if (!p.tree && near > 0.05 && near < 3 && Math.abs(dx * ez - dz * ex) < 0.42) return true; }
+  return false;
 }
