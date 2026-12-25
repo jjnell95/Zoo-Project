@@ -133,19 +133,22 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
+| `BENCH_ROUTE=1 BENCH_JSON=route-live1.json node tools/benchmark.mjs` | Run the fixed camera route in Suncrest and Atlas Gardens. Add `BENCH_GPU=1` to require a hardware renderer at high quality. |
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
 | `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |
 | `node tools/visual-review.mjs` | Capture 24 repeatable game views, a contact sheet and camera records in `.shots/review`. |
-| `node tools/visual-gallery.mjs .shots/before .shots/after .shots/compare.html` | Pair two sets of PNGs in a self-contained comparison viewer. Optionally add a fourth argument with a benchmark summary. |
+| `node tools/visual-review.mjs .shots/details dist/zoo-director.html 25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42` | Inspect wildlife, a camera drag and release, catalogue navigation, wall textures and the live entrance on phones. |
+| `node tools/run.mjs tools/visual-parks.ts` | Create five playable photo stops in `.shots/parks`. Open a `.zoo.txt` file in Load game and use Park guide → Named. |
+| `node tools/visual-gallery.mjs .shots/before .shots/after .shots/compare.html` | Pair two sets of PNGs in a self-contained comparison viewer. Optionally append a benchmark summary or one or more matching fixed-route summaries. |
 | `node tools/compare-runs.mjs .shots/measurements` | Summarise interleaved benchmark runs as described in the [visual review](docs/VISUAL-DEVELOPMENT.md). |
-| `node tools/desk-check.mjs` | Check the entrance and park controls across phone, tablet and desktop layouts. |
+| `node tools/desk-check.mjs` | Check the park at 15 layout settings, the live menu at 10 compact sizes and search, filters, book navigation and the folded phone catalogue. |
 | `node tools/check-models.mjs` | Verify the standalone GLB and JSON glTF paths, image failure and procedural fallbacks after a normal build. |
 | `node tools/blender/bake.mjs --out .tmp/gallery --blend` | Optionally regenerate the two GLBs and editable projects with Blender. |
 
 The guide, portrait, benchmark and browser test tools are optional. To use them locally, run `npm install --no-save --package-lock=false playwright` and `npx playwright install chromium` first. If Chromium is already installed, set `CHROMIUM_PATH` to its executable instead of downloading another copy. The game build uses the artwork included in `src/ui/art`.
 
-The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Most models are procedural. The game includes an authored giraffe for close views and a furnished Rainforest Cafe. The [Blender workflow](tools/blender/README.md) covers scale, materials, skeletons, export, optional MCP and the procedural fallback. Blender is optional. See the [visual review](docs/VISUAL-DEVELOPMENT.md) for before-and-after checks, performance and known limitations. See [Habitat materials](src/render/SURFACES.md) for sources for the terrain, rock, bark and building textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
+The simulation in `src/sim` runs without a display. The same seed and commands give the same zoo. The renderer in `src/render` and interface in `src/ui` read from it. Most models are procedural. The game includes an authored giraffe for close views and a furnished Rainforest Cafe. The [Blender workflow](tools/blender/README.md) covers scale, materials, skeletons, export, optional MCP and the procedural fallback. Blender is optional. The [visual review](docs/VISUAL-DEVELOPMENT.md) records the original studies. The [follow-up](docs/WAVE-2-REVIEW.md) covers the fixed-route timings, new close-ups and interface checks. See [Habitat materials](src/render/SURFACES.md) for sources for the terrain, rock, bark and building textures. Look in `src/content` to change species, research, prices and scenarios. [Design notes](docs/DESIGN.md) describe the rules and formulas.
 
 ## About
 
