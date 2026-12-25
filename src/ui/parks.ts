@@ -1,5 +1,7 @@
 // The tours open fresh copies of portable saves generated with the
-// regular habitat builders in tools/coast.ts, shores.ts, canopy.ts, lakeside.ts and atlas.ts.
+// regular habitat builders in tools/willow.ts, coast.ts, shores.ts, canopy.ts, lakeside.ts and atlas.ts.
+import willow from '../content/willow.zoo.txt';
+import willowPhoto from './art/willow.webp';
 import coast from '../content/coast.zoo.txt';
 import coastPhoto from './art/coast.webp';
 import shores from '../content/shores.zoo.txt';
@@ -25,6 +27,17 @@ export interface Park {
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Willow Bend Zoo',
+    code: willow,
+    photo: willowPhoto,
+    animals: 130,
+    species: 24,
+    size: 104,
+    highlights: ['japanese_macaque', 'pelican'],
+    description: 'Stroll around the lake, walk between the ropes of the siamangs and follow four waterfalls up to a hot spring full of macaques.',
+    start: [50, 76, 36],
+  },
   {
     name: 'Fossil Coast',
     code: coast,

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FREE_MAPS, freeMap, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
-import { WATERLIFE_IDS } from '../src/content/ids.ts';
+import { LANDLIFE_IDS, TREETOP_IDS, WATERLIFE_IDS } from '../src/content/ids.ts';
 import { blankPlot, creativeZoo } from '../src/content/creative.ts';
 import { TICKS_PER_MONTH } from '../src/core/types.ts';
 import { createSim, saveSim, loadSim } from '../src/sim/sim.ts';
@@ -150,28 +150,30 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('All five tours cover the collection with staff, clear doors and shows at all four marine parks', async () => {
+test('All six tours cover the collection with staff, clear doors and shows at all four marine parks', async () => {
   const { default: coast } = await import('../src/content/coast.zoo.txt');
   const { default: shores } = await import('../src/content/shores.zoo.txt');
   const { default: canopy } = await import('../src/content/canopy.zoo.txt');
   const { default: atlas } = await import('../src/content/atlas-gardens.zoo.txt');
   const { default: lakeside } = await import('../src/content/lakeside.zoo.txt');
+  const { default: willow } = await import('../src/content/willow.zoo.txt');
   const { inRange } = await import('../src/sim/exhibits.ts');
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
-  for (const [code, name, animals, exhibits] of [
+  for (const [code, name, animals, exhibits, species = exhibits] of [
     [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 142, 57],
-  ] as const) {
+    [willow, 'Willow Bend Zoo', 130, 19, 24],     // giraffes with gerenuks and ostriches, pelicans with flamingos, and two shared treetops
+  ] as [string, string, number, number, number?][]) {
     const park = loadSim(await openStore().unpack(code));
     const { state: st } = park;
     assert.equal(st.zooName, name);
     assert.equal(st.animals.length, animals);
     assert.ok(st.sandbox && st.freeBuild);
     assert.equal(st.exhibits.length, exhibits);
-    assert.equal(new Set(st.animals.map(a => a.species)).size, exhibits);
+    assert.equal(new Set(st.animals.map(a => a.species)).size, species);
     for (const a of st.animals) collection.add(a.species);
     assert.ok(st.buildings.every(b => frontOpen(park, b)));
-    if (code !== canopy) assert.ok(stadiums(park).some(b => inBusiness(park, b)));
+    if (code !== canopy && code !== willow) assert.ok(stadiums(park).some(b => inBusiness(park, b)));
     const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
     for (const e of st.exhibits) {
       const family = park.d.animalsIn(e.id), owner = SPECIES[family[0].species];
@@ -181,9 +183,7 @@ test('All five tours cover the collection with staff, clear doors and shows at a
     }
     for (const a of st.animals) assert.ok(suitability(park, a).score >= 90, a.species);
   }
-  // The tours are saved parks. Species added to the catalog since they were built are in none of them.
-  const since = new Set<string>(WATERLIFE_IDS);
-  assert.deepEqual(collection, new Set(SPECIES_IDS.filter(id => !since.has(id))));
+  assert.deepEqual(collection, new Set(SPECIES_IDS));
 });
 
 test('Lakeside has connected viewing walks, guided feedings and shows inside the rounded seal tank', async () => {
@@ -207,4 +207,35 @@ test('Lakeside has connected viewing walks, guided feedings and shows inside the
   assert.equal(st.counters.deaths, 0);
   assert.ok(st.shows! >= 2 && stadiums(s)[0].used > 0);
   for (const b of stations(s)) assert.ok(b.feeding!.sessions && b.used, 'Guide and guests at ' + b.x + ',' + b.y);
+});
+
+test('Willow Bend is ready for its guests, keeps itself for a month, and the tour list describes the parks it opens', async () => {
+  const { parks } = await import('../src/ui/parks.ts');
+  const { connected, viewSpots } = await import('../src/sim/paths.ts');
+  const { stations, nearestExhibit } = await import('../src/sim/feedings.ts');
+  const { bestView } = await import('../src/sim/views.ts');
+  const { readiness } = await import('../src/sim/readiness.ts');
+  const { exhibitBeside } = await import('../src/sim/signs.ts');
+  const { groves } = await import('../src/sim/treetops.ts');
+  assert.equal(parks.length, 6);
+  for (const p of parks) {
+    const { state: st } = loadSim(await openStore().unpack(p.code));
+    assert.deepEqual([p.name, p.animals, p.species, p.size], [st.zooName, st.animals.length, new Set(st.animals.map(a => a.species)).size, st.world.w]);
+    assert.ok(p.highlights.every(id => st.animals.some(a => a.species === id)), p.name);
+    assert.match(p.photo.slice(0, 23), /^data:image\/webp;base64,/);
+  }
+  const s = loadSim(await openStore().unpack(parks.find(p => p.name === 'Willow Bend Zoo')!.code)), st = s.state, w = st.world;
+  const ready = (when: string) => { for (const e of st.exhibits) assert.deepEqual(readiness(s, e.id)!.rows.filter(r => !r.done).map(r => r.text), [], `${when}: ${e.name}`); };
+  for (const id of [...LANDLIFE_IDS, ...TREETOP_IDS, ...WATERLIFE_IDS]) assert.ok(st.animals.some(a => a.species === id), id);
+  w.path.forEach((p, t) => { if (p) assert.ok(connected(s, t), `${t % w.w},${Math.floor(t / w.w)}`); });
+  for (const e of st.exhibits) assert.ok(viewSpots(s, e.id).length >= 8 && bestView(s, e.id)!.q > 0.75, e.name);
+  for (const id of TREETOP_IDS) assert.ok(groves(s, st.animals.find(a => a.species === id)!.exhibit)[0].length >= 4, id);
+  assert.equal(new Set(stations(s).map(b => nearestExhibit(s, b))).size, 7);
+  assert.equal(new Set(st.buildings.filter(b => b.def === 'exhibit_sign').map(b => exhibitBeside(s, b)?.id)).size, st.exhibits.length);
+  ready('Opening');
+  for (let i = 0; i < TICKS_PER_MONTH; i++) s.step();
+  ready('A month later');
+  for (const a of st.animals) assert.ok(suitability(s, a).score >= 85, a.species);
+  assert.equal(st.counters.deaths + st.counters.escapes, 0);
+  assert.ok(st.history.at(-1)!.guestHappiness > 70 && st.guests.length > 100);
 });

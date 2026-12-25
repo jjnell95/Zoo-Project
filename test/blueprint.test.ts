@@ -17,7 +17,7 @@ import { waterAt } from '../src/sim/world.ts';
 import type { Command, Rot, Sim, StampCommand } from '../src/core/types.ts';
 
 const TURNS = [0, 1, 2, 3] as Rot[], EVERY = TURNS.flatMap(rot => [false, true].map(flip => ({ rot, flip }))), PARTS: PrintPart[] = ['all', 'garden', 'built', 'exhibit'];
-const parks = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens'].map(f => { const s = loadSim(inflateRawSync(Buffer.from(readFileSync(`src/content/${f}.zoo.txt`, 'utf8').replace(/\s+/g, '').slice(4), 'base64')).toString()); s.state.freeBuild = false; s.state.money = 5e6; return s; });
+const parks = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens', 'willow'].map(f => { const s = loadSim(inflateRawSync(Buffer.from(readFileSync(`src/content/${f}.zoo.txt`, 'utf8').replace(/\s+/g, '').slice(4), 'base64')).toString()); s.state.freeBuild = false; s.state.money = 5e6; return s; });
 const bare = (o: Parameters<typeof land>[0] = {}): Sim => { const s = land({ size: [96, 96], money: 5e6, ...o }), w = s.state.world; w.heights.fill(2); ok(s, { type: 'bulldoze', tiles: box(s, 2, 2, 92, 93), what: 'props' }); (s as unknown as { undos: unknown[] }).undos.length = 0; return loadSim(hash(s)); };
 const take = (s: Sim, x: number, y: number, w: number, h: number, part: PrintPart = 'all'): Taken => { const t = takeArea(s, { x, y, w, h }, part); if (typeof t === 'string') throw new Error(t); return t; };
 const stamp = (print: Blueprint, x: number, y: number, rot: Rot = 0, flip = false): StampCommand => ({ type: 'stamp', print, x, y, rot, flip });
