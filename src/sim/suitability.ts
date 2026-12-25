@@ -158,7 +158,7 @@ export const shelterUnits = (sp: SpeciesDef) => Math.max(0.4, 1.5 * sp.size ** 1
 /** Toys in the catalog that a species cares for. */
 const likes = (id: SpeciesId) => BUILDING_IDS.filter(b => { const d = BUILDINGS[b]; return !!d.enrich && (d.likes === 'all' || (d.likes?.includes(id) ?? false)); });
 const LIKES = new Map<SpeciesId, BuildingId[]>();
-export function likedToys(id: SpeciesId): BuildingId[] { let l = LIKES.get(id); if (!l) { l = likes(id); if (isTreetop(id)) l = [...l.filter(isPost), ...l.filter(b => !isPost(b))]; LIKES.set(id, l); } return l; }      // something to climb on comes first for those who live up there
+export function likedToys(id: SpeciesId): BuildingId[] { let l = LIKES.get(id); if (!l) { l = likes(id); const best = (b: BuildingId) => isTreetop(id) ? isPost(b) : id === 'japanese_macaque' && b === 'hot_spring'; l = [...l.filter(best), ...l.filter(b => !best(b))]; LIKES.set(id, l); } return l; }      // what a species is known for comes first: ropes in the treetops, a hot spring for a macaque
 
 const COLD = { continental: 1, temperate: 0.85, coastal: 0.55, arid: 0.4, tropical: 0 } as const;
 const HEAT = { arid: 1, tropical: 0.85, continental: 0.75, temperate: 0.6, coastal: 0.45 } as const;

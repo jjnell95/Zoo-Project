@@ -107,13 +107,13 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   // Buildings and big rocks must leave the ground in front of every shelter open, and may not wall off part of the exhibit.
   const dry = new Set(free), clear = new Set(sp.water === 'swim' ? cells.map(t => t.key) : dry), fronts: number[][] = [];
   /** The parts such ground falls into, less the nooks nobody misses. */
-  const parts = (on: Set<number>) => {
+  const parts = (on: Set<number>, least = Math.max(4, cells.length / 25)) => {
     const seen = new Set<number>(), out: Set<number>[] = [];
     for (const k of on) if (!seen.has(k)) {
       const part = new Set([k]);
       for (const q of part) for (const r of [q - width, q + width, q % width ? q - 1 : -1, (q + 1) % width ? q + 1 : -1]) if (on.has(r)) part.add(r);
       for (const q of part) seen.add(q);
-      if (part.size >= Math.max(4, cells.length / 25)) out.push(part);
+      if (part.size >= least) out.push(part);
     }
     return out;
   };
@@ -122,14 +122,18 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     const left = parts(new Set([...clear].filter(k => !keys.includes(k))));
     return (!CANOPY_BIRDS.has(sp.id) && left.length > parts(clear).length) || [...fronts, ...front ? [front] : []].some(f => !f.some(k => dry.has(k) && left.some(p => p.has(k))));
   };
-  const place = (id: BuildingId, a: number, b: number, only?: number) => {
+  /** Would this cut off even a tile or two? Animals get to those by walking through whatever is in the way. */
+  const nooks = (keys: number[]) => !tank && !CANOPY_BIRDS.has(sp.id) && parts(new Set([...clear].filter(k => !keys.includes(k))), 1).length > parts(clear, 1).length;
+  /** `neat` asks for a place that leaves no nook behind it. Without it such places come first, and the others will do. */
+  const place = (id: BuildingId, a: number, b: number, only?: number, neat?: boolean): boolean => {
+    if (neat === undefined) return place(id, a, b, only, true) || place(id, a, b, only, false);
     const d = BUILDINGS[id], dist = (t: typeof cells[number]) => (t.i - a * (width - d.w)) ** 2 + (t.j - b * (depth - d.d)) ** 2;
     for (const t of cells.slice().sort((p, q) => dist(p) - dist(q))) {
       if (t.i + d.w > width || t.j + d.d > depth || (only !== undefined && t.key !== only)) continue;
       const keys = Array.from({ length: d.w * d.d }, (_, k) => t.key + (k % d.w) + Math.floor(k / d.w) * width);
       if (keys.some(k => !free.has(k))) continue;
       const front = d.shelter && t.j + d.d < depth ? Array.from({ length: d.w }, (_, k) => t.key + k + d.d * width) : [], flat = id === 'mud_wallow';
-      if (!flat && spoils(keys, d.shelter ? front : undefined)) continue;
+      if (!flat && (spoils(keys, d.shelter ? front : undefined) || (neat && nooks(keys)))) continue;
       for (const k of keys) { free.delete(k); if (!flat) clear.delete(k); }
       if (d.shelter) fronts.push(front);
       structures.push({ x: t.x, y: t.y, rot: 0, def: id });
@@ -146,8 +150,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     const rx = Math.min((width - 1) / 2 - 1.1, 2.7 + want * 0.14), ry = Math.min((depth - 1) / 2 - 1.1, 2.3 + want * 0.12), turn = rnd(41) * 0.7 + 0.35;
     for (let n = 0; n < want; n++) {
       const id: BuildingId = !n && tower ? 'treetop_tower' : 'climbing_pole', d = BUILDINGS[id], a = turn + n * Math.PI * 2 / want, gx = (width - d.w) / 2 + Math.cos(a) * rx, gy = (depth - d.d) / 2 + Math.sin(a) * ry, at = (c: Cell): Spot => ({ x: c.i + d.w / 2, y: c.j + d.d / 2 });
-      const spot = cells.filter(c => free.has(c.key) && set.every(q => Math.hypot(at(c).x - q.x, at(c).y - q.y) > NEAR + 0.9) && (!set.length || tied(at(c)).length)).sort((p, q) => Math.hypot(p.i - gx, p.j - gy) - Math.hypot(q.i - gx, q.j - gy))
-        .slice(0, 8).find(c => place(id, c.i / Math.max(1, width - d.w), c.j / Math.max(1, depth - d.d), c.key));
+      const near = cells.filter(c => free.has(c.key) && set.every(q => Math.hypot(at(c).x - q.x, at(c).y - q.y) > NEAR + 0.9) && (!set.length || tied(at(c)).length)).sort((p, q) => Math.hypot(p.i - gx, p.j - gy) - Math.hypot(q.i - gx, q.j - gy))
+        .slice(0, 8), put = (neat: boolean) => near.find(c => place(id, c.i / Math.max(1, width - d.w), c.j / Math.max(1, depth - d.d), c.key, neat)), spot = put(true) ?? put(false);
       if (!spot) continue;
       for (const q of tied(at(spot))) for (const k of below(at(spot), q)) under.add(k);
       set.push(at(spot));

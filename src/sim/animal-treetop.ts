@@ -9,7 +9,7 @@ import { grown, yearsOld } from './animal-memory.ts';
 import { growth, hungry, HUNGRY, PACE_BELOW, served, setOut, settle, STARVED, HIDE_BELOW, SETTLED_AT } from './animal-mind.ts';
 import { maskFor, straight, tileAt, walkTo, type Region } from './animal-nav.ts';
 import { season } from './economy.ts';
-import { treetops, type Net, type Rope, type Stop } from './treetops.ts';
+import { feet, treetops, type Net, type Rope, type Stop } from './treetops.ts';
 
 const PECKISH = 50;                     // up here it leaves the walk down for its dinner until it is hungrier than this
 const GAP = 0.8;                        // tiles between two on the same rope
@@ -19,12 +19,6 @@ const others = (peers: readonly Animal[], a: Animal) => peers.filter(b => b !== 
 const ropeOf = (net: Net, a: number, b: number): Rope | undefined => net.ropes.find(r => (r.a.id === a && r.b.id === b) || (r.a.id === b && r.b.id === a));
 
 /* ------------------------------------------------------------------ getting on */
-/** Places on the ground from which a post can be climbed: the middle of each side that is free. */
-function feet(s: Sim, stop: Stop, r: Region): { x: number; y: number }[] {
-  const out = stop.tree ? 0.36 : Math.max(0.5, Math.round(stop.rim)) + 0.22, w = s.state.world;
-  return [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([i, j]) => ({ x: stop.x + i * out, y: stop.y + j * out }))
-    .filter(p => p.x > 0 && p.y > 0 && p.x < w.w && p.y < w.h && r.dry.includes(tileAt(s, p.x, p.y)) && straight(s, stop.x, stop.y, p.x, p.y, 0, 0));
-}
 /** Room on the deck for one more, counting those who are on their way there. */
 function room(net: Net, stop: Stop, k: Knack, on: readonly Animal[]): boolean {
   let used = 0;
@@ -69,7 +63,7 @@ export function ride(s: Sim, a: Animal, sp: SpeciesDef, all: readonly Animal[]):
   const who = sp.id === 'golden_lion_tamarin' ? [a.sire, a.dam] : [a.dam];
   const b = on ? all.find(q => q.id === on) : who.map(id => all.find(q => q.id === id)).find(q => fit(q) && near(q!));
   if (!b || !fit(b) || (on && (age >= sp.maturity * CARRIED || a.sick) && b.aloft?.way !== 'rope')) {
-    if (on) { if (b?.aloft && b.aloft.way === 'deck' && fit(b)) { a.aloft = { ...b.aloft, to: 0, goal: 0, halt: 0, turn: angDiff(0, b.aloft.turn + 1.2) }; settle(s, a, 'idle', 8, 20); a.plan = null; } else letGo(s, a); return !!a.aloft; }
+    if (on) { if (b?.aloft && b.aloft.way === 'deck' && fit(b)) { a.aloft = { ...b.aloft, to: 0, goal: 0, halt: 0 }; settle(s, a, 'idle', 8, 20); a.plan = null; } else letGo(s, a); return !!a.aloft; }
     return false;
   }
   if (!on) { a.aloft = { way: 'ride', at: b.id, to: 0, d: 0, turn: 0, goal: 0, halt: 0 }; a.plan = null; settle(s, a, 'sit', 40, 120); }
@@ -227,7 +221,9 @@ function ponder(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net
     // With somewhere better to climb down, and time, it goes there first.
     if (!cold && a.hunger >= 30 && !a.sick) { const near = nearestTable(s, a, sp, r, net, at); if (near !== at.id && depart(s, a, net, at, near, k, on)) return; }
     if (descend(s, a, sp, r, at)) return;
-    for (const q of reachable(at)) if (feet(s, q, r).length && depart(s, a, net, at, q.id, k, on)) return;
+    const ways = reachable(at).filter(q => feet(s, q, r).length); for (const q of ways) if (depart(s, a, net, at, q.id, k, on)) return;
+    // Water or rocks all round every post: it drops down where it is, rather than starve up there.
+    if (!ways.length && !feet(s, at, r).length) { letGo(s, a); return; }
     settle(s, a, 'idle', 10, 24); a.plan = 'down'; return;
   }
   const places = reachable(at), kin = on.filter(b => b.species === a.species), beside = kin.filter(b => b.aloft!.way === 'deck' && b.aloft!.at === at.id && !b.aloft!.to && b.act !== 'sleep');

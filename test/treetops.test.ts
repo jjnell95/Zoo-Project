@@ -109,6 +109,21 @@ test('a baby rides on its parent, on the ropes too, and gets off when it has gro
   }
 });
 
+test('getting off its parent, a baby stays where it is and shuffles aside', () => {
+  const s = pen(), id = 'golden_lion_tamarin'; ok(s, { type: 'building', def: 'treetop_tower', x: 14, y: 13, rot: 0 }); const stop = [...treetops(s).stops.values()][0];
+  const pa = spawnAnimal(s, id, 'm', stop.x, stop.y), kid = spawnAnimal(s, id, 'f', stop.x, stop.y, { ageYears: 0, sire: pa.id, dam: 0 }); pa.born = -1e5;
+  pa.aloft = { way: 'deck', at: stop.id, to: 0, d: 0, turn: 1, goal: 0, halt: 0 }; pa.act = 'sleep'; pa.actUntil = 9999; kid.aloft = { ...pa.aloft, way: 'ride', at: pa.id }; for (let i = 0; i < 40; i++) s.step(); assert.equal(kid.aloft?.way, 'ride');
+  kid.born = -1e5; let most = 0; for (let i = 0; i < 60; i++) { s.step(); if (kid.aloft?.way === 'deck' && !kid.aloft.to) most = Math.max(most, Math.hypot(kid.x - kid.px, kid.y - kid.py)); } assert.equal(kid.aloft?.way, 'deck'); assert.ok(most < 0.15, `it jumps ${most.toFixed(2)} tiles`); assert.ok(Math.hypot(kid.x - pa.x, kid.y - pa.y) > 0.15, 'and makes room');
+});
+
+test('with water all round every pole nobody starves up there, and the player hears what is wrong', { timeout: 60000 }, () => {
+  const s = pen(), at = [[13, 13], [17, 13], [15, 16]]; for (const [x, y] of at) pole(s, x, y); const ex = s.d.exhibitAt[14 * s.state.world.w + 11], ropes = () => forecast(s, ex, 'siamang', 3).parts.find(p => p.label === 'Ropes')!; const was = ropes().score;
+  for (let i = 0; i < 3; i++) spawnAnimal(s, 'siamang', i ? 'f' : 'm', 14.5, 14.5 + i * 0.3, { ageYears: 6 }); live(s, 1200, () => {}); for (let i = 0; i < 3000 && !s.state.animals.every(a => a.aloft); i++) live(s, 1, () => {}); assert.ok(s.state.animals.every(a => a.aloft));
+  ok(s, { type: 'terrain', tiles: at.flatMap(([x, y]) => [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].map(([i, j]) => j * s.state.world.w + i)), terrain: 'fresh' });
+  let low = 100; live(s, 2400, a => { low = Math.min(low, a.hunger); }); assert.ok(low > 15, `hungriest ${low.toFixed(0)}`);
+  assert.ok(ropes().score < was / 2); assert.match(ropes().advice, /no way up to the ropes/); assert.ok(!readiness(s, ex)!.rows.find(r => r.key === 'climbing')!.done);
+});
+
 test('in the picture a hand, a foot or the tail always has hold of the rope', () => {
   const s = flat(); pole(s, 10, 10); pole(s, 14, 10); const [A, B] = [...treetops(s).stops.values()], v = new THREE.Vector3();
   for (const id of TREETOP_IDS) for (const act of ['swing', 'idle'] as const) {

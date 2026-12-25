@@ -45,6 +45,10 @@ test('a troop soaks in the cold, each in a place of its own, and hardly bothers 
   };
   const winter = share(0), summer = share(6); assert.ok(winter.wet > 0.35 && winter.most >= 4, `${winter.wet.toFixed(2)} of the time, ${winter.most} at once`); assert.ok(summer.wet < winter.wet * 0.5, `${summer.wet.toFixed(2)} in summer`);
 });
+test('macaques without a hot spring ask for one first', () => {
+  const s = field(), { x, y } = s.state.entrance, ex = yard(s, x + 2, y - 14, 10, 9, 'moat', 'woodland'), says = () => suitability(s, s.state.animals[0]).parts.find(p => p.key === 'enrichment')!.advice;
+  for (let i = 0; i < 4; i++) spawnAnimal(s, 'japanese_macaque', i ? 'f' : 'm', x + 5 + i, y - 11, { ageYears: 6 }); assert.match(says(), /Try a hot spring/); build(s, 'hot_spring', x + 8, y - 9); assert.doesNotMatch(says(), /hot spring/); assert.ok(ex);
+});
 test('nobody else walks through a hot spring, and capybaras are welcome', () => {
   const { b } = bathers(0, 'wild_horse', 4); b.run(3000, () => { calm(b); for (const a of b.state.animals) assert.ok(!springUnder(b, a), `a horse in the bath at ${b.state.tick}`); });
   const c = bathers(0, 'capybara', 3).b; let soaked = 0; c.run(3000, () => { calm(c); soaked += c.state.animals.filter(a => habitWord(c, a) === 'Soaking in the hot spring').length; }); assert.ok(soaked > 100);
