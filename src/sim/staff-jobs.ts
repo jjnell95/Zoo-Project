@@ -219,7 +219,8 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
   const idle = free.find(p => p.task.type === 'none' || p.task.type === 'patrol');
   return idle ? { state: 'soon', role, who: idle } : { state: 'busy', role, who: free[0] };
 }
-const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine specialist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };
+/** Each job in plain words, for a sentence. */
+export const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine specialist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };
 /** The same in words, to follow the sentence that names the trouble: who is seeing to it, or what the player has to do. '' when there is nothing to add.
  *  `them` stands for whoever is hungry when the need is an exhibit's. `brief` leaves out what a button beside the words already says: hire, assign. */
 export function helpSays(s: Sim, need: Need, id: number, them = 'them', h: Help = helpFor(s, need, id), brief = false): string {

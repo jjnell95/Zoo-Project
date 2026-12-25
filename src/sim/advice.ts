@@ -4,14 +4,15 @@ import { SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { holds } from './animal-escape.ts';
 import { spoken } from './animal-names.ts';
 import { calmAdvice } from './exposure.ts';
+import { hasFilter } from './exhibits.ts';
 import { helpFor, helpSays, type Need } from './staff-jobs.ts';
 import { forecast, gains, suitability } from './suitability.ts';
 
 /** `key` says what it is about, for a picture or a button beside the words: a part of the suitability, or one of the daily needs.
- *  `cure` is set when the answer is to hire somebody with the job in `role`, or to assign one of those there are to this exhibit. `fits` are the species an empty exhibit would suit, best first. */
-export interface Tip { key: SuitabilityPart['key'] | 'food' | 'health' | 'dirt' | 'calm' | 'fence' | 'loose' | 'empty' | 'happy'; text: string; gain: number; species?: SpeciesId; cure?: 'hire' | 'assign'; role?: StaffRole; fits?: SpeciesId[] }
+ *  `cure` is set when the answer is to hire somebody with the job in `role`, to assign one of those there are to this exhibit, or to build a water filter. 'view' is about where guests stand. `fits` are the species an empty exhibit would suit, best first. */
+export interface Tip { key: SuitabilityPart['key'] | 'food' | 'health' | 'dirt' | 'calm' | 'fence' | 'loose' | 'empty' | 'happy' | 'view'; text: string; gain: number; species?: SpeciesId; cure?: 'hire' | 'assign' | 'filter'; role?: StaffRole; fits?: SpeciesId[] }
 const MOST = 4;
-const FINE = 88;                        // a part this good is not worth a word
+export const FINE = 88;                 // a part this good is not worth a word
 const WORTH = 0.6;                      // points of happiness, about, below which nobody brings it up
 
 const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
@@ -54,7 +55,9 @@ export function zookeeperTips(s: Sim, ref: { type: 'animal' | 'exhibit'; id: num
 function about(s: Sim, ex: Exhibit, species: SpeciesId, herd: Animal[], alone: boolean): Tip[] {
   const lead = herd[0], sp = SPECIES[species], fit = suitability(s, lead, FINE), up = gains(fit), out: Tip[] = [], [one, many] = spoken(species);
   const who = alone ? lead.name : `The ${herd.length > 1 ? many : one}`, are = !alone && herd.length > 1 ? 'are' : 'is';
-  fit.parts.forEach((p, i) => { if (p.advice) out.push({ key: p.key, text: p.advice, gain: 0.5 * up[i] }); });
+  // Cloudy water in a tank is cured by a filter or by somebody to look after it, never by new ground.
+  const wet = (): Pick<Tip, 'cure' | 'role'> => { if (!hasFilter(s, ex)) return { cure: 'filter' }; const h = helpFor(s, 'filter', ex.id); return h.state === 'none' ? { cure: 'hire', role: h.role } : h.state === 'unassigned' ? { cure: 'assign', role: h.role } : {}; };
+  fit.parts.forEach((p, i) => { if (p.advice) out.push({ key: p.key, text: p.advice, gain: 0.5 * up[i], ...(p.key === 'water' && ex.tank && sp.water === 'aquatic' && (!sp.salinity || ex.salinity === sp.salinity) ? wet() : null) }); });
   const ill = herd.filter(a => a.sick), hunger = mean(herd.map(a => a.hunger)), calm = mean(herd.map(a => a.composure)), quiet = herd.map(a => calmAdvice(s, a)).find(Boolean);
   if (ill.length) out.push({ key: 'health', gain: 18 + 10 * ill.length / herd.length, ...staffed(s, `${ill[0].name} has ${ill[0].sick}.`, 'heal', ill[0].id) });
   if (hunger < 40) out.push({ key: 'food', gain: 6 + 0.4 * (40 - hunger), ...staffed(s, `${who} ${are} hungry.`, 'feed', ex.id, are === 'are' ? 'them' : lead.sex === 'm' ? 'him' : 'her') });
