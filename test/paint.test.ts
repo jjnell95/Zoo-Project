@@ -83,6 +83,8 @@ test('bad looks in a save are dropped and the zoo opens', () => {
   const t = loadSim(saveSim(s)), b = (id: number) => t.d.byId.building(id)!;
   assert.equal(t.state.colors, undefined); assert.equal(b(stand.id).paint, undefined); assert.deepEqual(b(shop.id).paint, ['navy', null]); assert.equal(t.state.exhibits[0].stain, undefined); assert.equal(b(bench.id).paint, undefined); assert.equal(b(bench.id).words, undefined);
   assert.ok(b(sign.id).words!.length <= MOST_WORDS && b(sign.id).words!.startsWith('A long story'));
+  // Half a panda is no panda: what does not fit is left off whole, or it would not come back from a blueprint code the way it went in.
+  ok(t, { type: 'signWords', building: sign.id, words: `${'a'.repeat(MOST_WORDS - 1)}\u{1F43C}` }); assert.equal(b(sign.id).words, 'a'.repeat(MOST_WORDS - 1));
 });
 
 test('a sign speaks for the exhibit beside it until the player writes on it', () => {

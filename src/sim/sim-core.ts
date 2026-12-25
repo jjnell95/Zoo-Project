@@ -57,8 +57,8 @@ export const buzzOf = (s: GameState): number => Math.min(LOUDEST, (s.post?.buzz 
 export const cents = (v: number) => Math.round(v * 100) / 100;
 import { cash as dollars } from '../core/money.ts';
 export { dollars };
-/** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter. */
-export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+/** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter, and nor is the half of a picture that no longer fits. */
+export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '').trim();
 export const cleanName = (v: unknown): string => cleanText(v, 40);
 export const MESSAGE_CAP = 160;
 export const UNDO_CAP = 60;
