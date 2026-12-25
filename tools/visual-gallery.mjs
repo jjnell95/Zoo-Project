@@ -76,7 +76,7 @@ try {
   for (const [i, right] of b.shots.entries()) {
     const left = a.shots[i];
     assert.match(right.name,/^\d\d-[a-z-]+$/);
-    for (const key of ['tick','month','zoo','seed','width','height']) assert.equal(left[key],right[key],key);
+    for (const key of ['tick','month','zoo','seed','width','height','stageStepMs','stageFrames']) assert.equal(left[key],right[key],key);
     const { name, width, height, seed, tick, zoo, camera } = right;
     // The inspector deliberately clears the panel. The wildlife camera
     // also uses live body bounds. For those portraits, verify the exact

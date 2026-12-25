@@ -393,16 +393,29 @@ try {
   for (const [index, label, viewport] of [[41, 'portrait', phone], [42, 'landscape', {width:720,height:360}]]) {
     if (!enabled.has(index)) continue;
     await session(async ({page, click, snap}) => {
+      // Keep the browser clock for loading and model measurements. Wait
+      // for the last native callback to hand the loop to the test clock.
+      await page.evaluate(() => {
+        const frame = requestAnimationFrame.bind(window);
+        window.nextNativeFrame = () => new Promise(frame);
+      });
       await page.clock.install();
+      await page.evaluate(() => window.nextNativeFrame());
       await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 600)));
+      // The live stage advances the animals while compileAsync polls
+      // for shaders. Use Three's synchronous compile in the capture only,
+      // so machine load cannot change the number of poses before drawing.
+      await page.evaluate(() => {
+        const { gl } = window.menagerie.view;
+        gl.compileAsync = async (...args) => gl.compile(...args);
+      });
+      const stageStepMs = 16, stageFrames = 2; // build, then draw
+      await page.clock.runFor(2 * stageStepMs);
       await click('Meet the animals');
       await page.mouse.move(-20,-20);
-      for (let i = 0; i < 60; i++) {
-        await page.clock.runFor(16);
-        if (await page.evaluate(() => window.menagerie.front.ready())) break;
-      }
+      for (let i = 0; i < stageFrames; i++) await page.clock.runFor(stageStepMs);
       assert.ok(await page.locator('.front.live').isVisible(), 'Live animal stage did not load');
-      await snap(index + '-stage-' + label);
+      await snap(index + '-stage-' + label, 0, { stageStepMs, stageFrames });
     }, viewport, 'live');
   }
   shots.sort((a,b) => a.name.localeCompare(b.name));
