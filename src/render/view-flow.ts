@@ -206,6 +206,11 @@ export class Flow {
     const next = (side + 1) & 3, [dx, dy] = STEP[side], [ox, oy] = BEYOND[side], on = this.open(x, y, next) ? t * 4 + next : this.open(x + dx, y + dy, side) ? (t + dy * this.w + dx) * 4 + side : (t + (dy + oy) * this.w + dx + ox) * 4 + ((side + 3) & 3);
     return [...this.marks.get(t * 4 + side)!, this.marks.get(on)![0]].map((p) => [...place(p, INSET), p.nx, p.ny]);
   }
+  /** The side that comes before an open one on the way round, as tile * 4 + side. */
+  before(x: number, y: number, side: number): number {
+    const was = (side + 3) & 3, [dx, dy] = STEP[side], [ox, oy] = BEYOND[side], t = y * this.w + x, back = t - dy * this.w - dx;
+    return this.open(x, y, was) ? t * 4 + was : this.open(x - dx, y - dy, side) ? back * 4 + side : (back + oy * this.w + ox) * 4 + ((side + 1) & 3);
+  }
   /** The seam along a side where other paving begins, and the same line `wide` further in, for the course of stone that is laid along it. Nothing on any other side. */
   band(x: number, y: number, side: number, wide: number): [x: number, y: number, inX: number, inY: number][] {
     const a = this.at(x, y), b = this.at(x + BEYOND[side][0], y + BEYOND[side][1]); if (!b || a === b) return [];

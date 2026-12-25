@@ -4,7 +4,7 @@ import { box, hash, land, ok } from './core-util.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { EDGINGS, EDGING_IDS, PATHS, PATH_IDS } from '../src/content/index.ts';
 import { ASIDE, edgingModel, KINDS, PIECE } from '../src/render/models-edging.ts';
-import { pieces } from '../src/render/view-edging.ts';
+import { eachPiece, pieces } from '../src/render/view-edging.ts';
 import { flowPaths } from '../src/render/view-flow.ts';
 import type { Relief } from '../src/render/view-relief.ts';
 import type { Command, EdgingId, Sim } from '../src/core/types.ts';
@@ -51,6 +51,14 @@ test('pieces follow the kerb end to end, and stay away from fences', () => {
   }
   assert.ok(n > 30); for (const [i, a] of ends.entries()) assert.ok(ends.some((b, j) => j !== i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-6), 'every piece meets the next');
   const t = tiles[0]; w.barrier[t] = 1; assert.equal(pieces(flowPaths(r), t % w.w, (t / w.w) | 0, 3, 0, () => 0).length, 0);
+});
+test('no rope ends in the air: there is a post at both ends of every length', () => {
+  const s = land(), w = s.state.world, tiles = box(s, 20, 20, 7, 3); for (const t of tiles) w.path[t] = PATH_IDS.indexOf('boardwalk') + 1; for (const t of box(s, 25, 23, 1, 4)) w.path[t] = PATH_IDS.indexOf('brick') + 1;
+  // Rope on part of it, and a fence along some of that.
+  w.edging = new Uint8Array(w.path.length); for (const t of box(s, 20, 20, 4, 3)) w.edging[t] = EDGING_IDS.indexOf('rope') + 1; for (const t of box(s, 24, 20, 3, 3)) w.edging[t] = EDGING_IDS.indexOf('stone') + 1; w.barrier[20 * w.w + 21] = 1;
+  const f = flowPaths({ world: w, exhibitAt: s.d.exhibitAt, tank: new Uint8Array(w.path.length), built: s.d.buildingAt }), posts: number[][] = [], ends: number[][] = [];
+  for (const t of tiles) if (EDGING_IDS[w.edging[t] - 1] === 'rope') eachPiece(w, f, t, 'rope', (kind, m) => { const e = m.elements, at = (k: number) => [e[12] + e[0] * k, e[14] + e[2] * k]; if (kind) posts.push(at(PIECE / 2)); else { ends.push(at(-PIECE / 2), at(PIECE / 2)); posts.push(at(-PIECE / 2)); } });
+  assert.ok(ends.length > 20); for (const a of ends) assert.ok(posts.some(b => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.02), String(a)); assert.ok(posts.length <= ends.length / 2 + 4);
 });
 test('every border has a name, a hint and a light model that fits its place', () => {
   for (const id of EDGING_IDS) for (let kind = 0; kind < KINDS[id]; kind++) for (const season of ['winter', 'summer'] as const) {

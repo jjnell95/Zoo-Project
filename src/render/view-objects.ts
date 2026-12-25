@@ -1,7 +1,7 @@
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
 import { hub, WHEEL, gondola, spokes } from './models-midway.ts';
-import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, BuildingRole, Rot, Ghost, PaintId } from '../core/types.ts';
+import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, BuildingRole, Rot, Ghost, PaintId, World } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
@@ -9,7 +9,7 @@ import { BOUGHS } from '../core/canopy.ts';
 import type { PortraitSight } from './view-camera.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
-import { angDiff, edgeInfo, edgeTiles, footprint, groundY, vertexLevel } from '../core/grid.ts';
+import { angDiff, edgeInfo, edgeTiles, footprint, groundY, tileEdges, vertexLevel } from '../core/grid.ts';
 import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
@@ -63,8 +63,8 @@ ${DISSOLVE}
 ${GLSL_TAG}
 diffuseColor.rgb = mix(diffuseColor.rgb * vInst.rgb, diffuseColor.rgb, step(1.5, vGlow));
 ${MASONRY}
-float code = floor(vInst.a), house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
-${DUST.replace('SNOWBIAS', '-0.24')}
+float code = floor(vInst.a), sunk = step(39.5, code); code -= 20.0 * sunk; float house = step(19.5, code), cond = (code - house * 20.0) / 10.0;
+${DUST.replace('SNOWBIAS', '-0.24').replace('uSnow > 0.03', 'uSnow > 0.03 && sunk < 0.5')}
 float worn = clamp((0.45 - cond) / 0.4, 0.0, 1.0);
 if (worn > 0.0) {
   float rn = nz(vec2((vWorld.x + vWorld.z) * 4.0, vWorld.y * 5.0)).x * 0.6 + nz(vec2((vWorld.x - vWorld.z) * 9.0, vWorld.y * 14.0)).y * 0.4;
@@ -185,7 +185,7 @@ if (isLeaf) {
   diffuseColor.rgb *= mix(vec3(1.),clamp(grain / max(.08,dot(grain,vec3(.25,.6,.15))),.5,1.7),.59);
 }
 
-if (uSnow > 0.03 && (vGlow < .5 || vGlow > 11.5)) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
+if (uSnow > 0.03 && vInst.a >= 1.0 && (vGlow < .5 || vGlow > 11.5)) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
 const PLANT_LIGHT = /* glsl */`
 // Sun comes through leaves: the side away from it is never as dark as a wall would be.
 if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
@@ -281,20 +281,33 @@ const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v1 = new THREE
 /** Turn that takes a model whose front faces south to one that faces `rot`. */
 export const facing = (rot: Rot) => -rot * Math.PI / 2;
 /** How far path furniture keeps from the middle of its tile: toward the back, and to one side. */
-const SETBACK: Partial<Record<BuildingId, readonly [number, number]>> = { bench: [0.27, 0], exhibit_sign: [0.41, 0], welcome_arch: [0, 0] };
+const SETBACK: Partial<Record<BuildingId, readonly [number, number]>> = { bench: [0.27, 0], exhibit_sign: [0.34, 0], welcome_arch: [0, 0] };
+/** A sign is wider than its tile. With a fence across one end of it, it moves up so that its roof and post do not stick through. */
+function besideFence(w: World, x: number, y: number, rot: Rot): number {
+  const edges = tileEdges(w, x, y), left = w.barrier[edges[(rot + 3) & 3]] > 0, right = w.barrier[edges[(rot + 1) & 3]] > 0; return left === right ? 0 : left ? 0.23 : -0.23;
+}
 /** Where a building stands: centre of its footprint, on the highest corner. Path furniture steps back to the edge so people can pass. */
 export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, rot: Rot): { x: number; y: number; z: number; low: number; w: number; d: number; turn: number } {
   const D = BUILDINGS[def], w = sim.state.world, [fw, fd] = footprint(D, rot); let lo = Infinity, hi = 0;
   for (let j = 0; j <= fd; j++) for (let i = 0; i <= fw; i++) { const l = vertexLevel(w, Math.min(w.w, Math.max(0, x + i)), Math.min(w.h, Math.max(0, y + j))) * LEVEL_H; lo = Math.min(lo, l); hi = Math.max(hi, l); }
   if (D.onPath) {
-    const [back, side] = SETBACK[def] ?? [0.31, 0.3], a = facing(rot), at = [x + 0.5 - Math.sin(a) * back + Math.cos(a) * side, y + 0.5 - Math.cos(a) * back - Math.sin(a) * side], on = w.path[y * w.w + x] > 0;
+    const [back, aside] = SETBACK[def] ?? [0.31, 0.3], side = def === 'exhibit_sign' ? besideFence(w, x, y, rot) : aside, a = facing(rot), at = [x + 0.5 - Math.sin(a) * back + Math.cos(a) * side, y + 0.5 - Math.cos(a) * back - Math.sin(a) * side], on = w.path[y * w.w + x] > 0;
     // Beside a kerb that runs at a slant a bench turns with it, and all of them stand clear of it.
     const kerb = on ? flowOn(w)?.depth(at[0], at[1]) : null, off = kerb && def === 'bench' ? angDiff(a, Math.atan2(kerb.nx, kerb.ny)) : 0, turn = Math.abs(off) < 0.9 ? a + off : a;
-    const [px, py] = on ? clearOf(w, at[0], at[1], 0.17) : at, h = groundY(w, px, py) + (on ? PATH_RISE : 0);
+    let [px, py] = on ? clearOf(w, at[0], at[1], 0.17) : at; const flow = on ? flowOn(w) : undefined, c = Math.cos(turn), n = Math.sin(turn), foot = (u: number, v: number): [number, number] => [px + u * c + v * n, py - u * n + v * c];
+    // Round a bend the kerb cuts in under the ends of a bench. It moves in until all of its feet stand on the paving.
+    if (def === 'bench' && kerb) for (let k = 0; k < 4; k++) {
+      let least = 0.06, dx = 0, dy = 0; for (const u of [-0.36, 0.36]) for (const v of [-0.13, 0.1]) { const q = flow!.depth(...foot(u, v)); if (q && q.d < least) { least = q.d; dx = q.nx * (0.07 - q.d); dy = q.ny * (0.07 - q.d); } }
+      if (!dx && !dy) break; px += dx; py += dy;
+    }
+    let h = groundY(w, px, py) + (on ? PATH_RISE : 0);
+    // A sign with one post beyond the kerb stands as low as the grass there, or that post would hang in the air.
+    if (def === 'exhibit_sign' && flow) for (const u of [-0.51, 0.51]) { const [x, y] = foot(u, 0); if (!flow.covers(x, y)) h = Math.min(h, groundY(w, x, y)); }
     return { x: px, y: h, z: py, low: h, w: 0.5, d: 0.5, turn };
   }
   return { x: x + fw / 2, y: hi, z: y + fd / 2, low: lo, w: fw, d: fd, turn: facing(rot) };
 }
+const inTank = (sim: Sim, b: Building): boolean => { const id = sim.d.exhibitAt[b.y * sim.state.world.w + b.x]; return !!id && !!sim.d.byId.exhibit(id)?.tank; };
 /** One edge of barrier: x runs along the edge and is sheared to the ground at both ends, so posts stay upright. */
 export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0, flip = false): THREE.Matrix4 {
   const w = sim.state.world, i = edgeInfo(w, e), x0 = i.x, y0 = i.y, x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1;
@@ -311,7 +324,7 @@ export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId):
 }
 
 /* ------------------------------------------------------------------ plants */
-interface Planted { p: Prop; slot: Slot; variant: number; season: Season; lag: number; x: number; y: number; z: number; tall: number; reach: number; op: number }
+interface Planted { p: Prop; slot: Slot; sunk: boolean; variant: number; season: Season; lag: number; x: number; y: number; z: number; tall: number; reach: number; op: number }
 export interface Sightline { x: number; y: number; z: number }
 /** Use the same height and pose in a planting preview and in the park.
  * This also covers new surface plants without listing individual names. */
@@ -361,6 +374,9 @@ export class Plants {
   }
   /** A plant beside a path that bends steps back from the kerb. */
   private spot(sim: Sim, p: Prop): [number, number] { return p.id < 0 ? [p.x, p.y] : besidePath(sim, p.def, p.x, p.y); }
+  private sunk(p: Prop): boolean { const { world: w, tank } = this.ground.relief; return p.id >= 0 && tank[Math.floor(p.y) * w.w + Math.floor(p.x)] > 0; }
+  /** What the shader hears of a plant: how far it has faded, and that no snow falls on what stands in a tank. */
+  private look(s: Planted): number { return packState(s.sunk ? 0 : 100, s.op); }
   private matrix(s: Planted): THREE.Matrix4 { return plantMatrix(mA, s.p.def, s.x, s.y, s.z, s.p.rot, s.p.scale); }
   /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
   sync(sim: Sim, force = false): void {
@@ -370,9 +386,9 @@ export class Plants {
     for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
       this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
       const d = PROPS[p.def]; if (!d) continue;
-      const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
+      const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, sunk: this.sunk(p), variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
       const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
-      this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), packState(100, 1)); this.all.set(p.id, s);
+      this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), this.look(s)); this.all.set(p.id, s);
     }
     for (const [id, s] of this.all) if (this.marks.get(id) !== this.stamp) { s.slot.pool!.remove(s.slot); this.all.delete(id); this.marks.delete(id); }
     this.list = [...this.all.values()]; this.tall = this.list.filter(s => s.tall > 0.8);
@@ -382,6 +398,7 @@ export class Plants {
     const w = sim.state.world;
     for (const s of this.list) {
       if (tiles && !tiles.has(Math.floor(s.p.y) * w.w + Math.floor(s.p.x))) continue;
+      const sunk = this.sunk(s.p); if (sunk !== s.sunk) { s.sunk = sunk; s.slot.pool!.state(s.slot.i, this.look(s)); }
       const [x, z] = this.spot(sim, s.p), y = this.seat(sim, s.p, [x, z]); if (Math.abs(y - s.y) + Math.abs(x - s.x) + Math.abs(z - s.z) < 1e-4) continue; s.x = x; s.y = y; s.z = z; s.slot.pool!.move(s.slot.i, this.matrix(s));
     }
   }
@@ -409,7 +426,7 @@ export class Plants {
       else if (sight?.shares(s.x,s.z)) goal = 1;
       else if (sight && s.tall > .2) goal = sight.opacity(s.x, s.y, s.z, s.reach, s.tall);
       else if (s.tall <= .8) goal = 1;
-      if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, packState(100, s.op));
+      if (goal === s.op) continue; s.op += (goal - s.op) * (full ? 1 : k); if (Math.abs(goal - s.op) < 0.01) s.op = goal; s.slot.pool!.state(s.slot.i, this.look(s));
     }
   }
   /** Follow sloping ground under a trunk. Roots cast a soft contact shadow
@@ -501,7 +518,7 @@ export class Barriers {
 }
 
 /* ------------------------------------------------------------------ buildings and small furniture */
-interface House { b: Building; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
+interface House { b: Building; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
@@ -546,7 +563,7 @@ export class Houses {
   }
   private put(sim: Sim, b: Building): void {
     const g = buildingShape(b.def), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${part}`, () => geo), id) : -1;
-    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
+    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
     if (b.def === 'ferris_wheel') {
       // In the menu the wheel is one mesh. In the park each cabin hangs from its own pivot.
       const part = (name: string, make: () => THREE.BufferGeometry) =>
@@ -557,7 +574,7 @@ export class Houses {
     this.all.set(b.id, h); this.place(h); this.paint(h);
   }
   private paint(h: House): void {
-    const shut = !h.b.open, code = 20 + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
+    const shut = !h.b.open, code = (h.sunk ? 40 : 20) + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
     if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
     if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
     for (const i of h.parts) this.solid.look(i, ...w, code);
@@ -578,7 +595,7 @@ export class Houses {
     if (h.glass >= 0) this.glass.remove(h.glass);
     this.all.delete(id);
   }
-  reseat(sim: Sim): void { for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); this.place(h); this.paint(h); } }
+  reseat(sim: Sim): void { for (const h of this.all.values()) { h.spot = buildingSpot(sim, h.b.def, h.b.x, h.b.y, h.b.rot); h.sunk = inTank(sim, h.b); this.place(h); this.paint(h); } }
   shadows(out: Blobs): void {
     for (const h of this.all.values()) {
       const s = h.spot, d = BUILDINGS[h.b.def], small = d.onPath || d.role === 'enrich' || d.role === 'rest';

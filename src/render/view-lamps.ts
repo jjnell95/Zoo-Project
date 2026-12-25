@@ -63,7 +63,8 @@ export function lightsOf(id: BuildingId): Light[] {
   for (let i = 0; i < p.count; i++) { const h = p.getY(i); if (h > 0.68 && h < 1.25 && p.getZ(i) > z - 0.05 && p.getZ(i) < most) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); y = Math.min(y, h); } }
   const wide = x1 - x0;
   if (z < 0) { out.push({ x: 0, y: 1, z: 0, reach: Math.max(D.w, D.d) * 0.85 + 0.6, power: 0.62, size: 0, color: WARM }); return out; }
-  out.push({ x: (x0 + x1) / 2, y: y - 0.02, z: z + 0.32, reach: party ? 1.7 + wide * 0.55 : 1.8, power: party ? 0.86 : 0.6, size: party ? 0 : 0.9, color: WARM });
+  out.push({ x: (x0 + x1) / 2, y: y - 0.02, z: z + 0.32, reach: party ? 1.7 + wide * 0.55 : 1.8, power: party ? 0.86 : 0.6, size: 0, color: WARM });
+  if (!party) out.push(bulb((x0 + x1) / 2, y - 0.02, z - 0.03, 0.9));      // the pool lies before the door, the lamp itself hangs under the eaves
   if (party && wide > 0.5) { const n = Math.round(wide / 0.13); for (let i = 0; i <= n; i++) { const t = i / n, sag = Math.abs(Math.sin(t * Math.PI * Math.max(1, Math.round(wide)))); out.push({ x: x0 + wide * t, y: y + 0.03 - sag * 0.045, z: z + 0.03, reach: 0, power: 0, size: 0.2, color: PARTY[i % PARTY.length] }); } }
   return out;
 }

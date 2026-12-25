@@ -10,6 +10,7 @@ import { stainable } from '../content/paints.ts';
 import { flowNear, type Flow } from './view-flow.ts';
 import { PATH_RISE, type Relief } from './view-relief.ts';
 import { eachPiece } from './view-edging.ts';
+import { EDGING_IDS } from '../content/edgings.ts';
 
 type RGB = readonly [number, number, number];
 type Corner = readonly [x: number, y: number, z: number];
@@ -30,8 +31,8 @@ export function printFlow(relief: Relief, next: World, p: Blueprint, x: number, 
 }
 /** The pieces of its borders, by kind. */
 export function printBorders(w: World, flow: Flow, tiles: readonly { t: number; id: EdgingId }[]): Map<string, { id: EdgingId; kind: number; at: THREE.Matrix4[] }> {
-  const out = new Map<string, { id: EdgingId; kind: number; at: THREE.Matrix4[] }>();
-  for (const { t, id } of tiles) eachPiece(w, flow, t, id, (kind, m) => { const k = `${id}:${kind}`; let l = out.get(k); if (!l) out.set(k, l = { id, kind, at: [] }); l.at.push(m.clone()); });
+  const out = new Map<string, { id: EdgingId; kind: number; at: THREE.Matrix4[] }>(), laid = new Map(tiles.map(q => [q.t, q.id])), on = (t: number) => laid.get(t) ?? EDGING_IDS[(w.edging?.[t] ?? 0) - 1];
+  for (const { t, id } of tiles) eachPiece(w, flow, t, id, (kind, m) => { const k = `${id}:${kind}`; let l = out.get(k); if (!l) out.set(k, l = { id, kind, at: [] }); l.at.push(m.clone()); }, on);
   return out;
 }
 const stains = new WeakMap<Blueprint, Map<number, PaintId>>();

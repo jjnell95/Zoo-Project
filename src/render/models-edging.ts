@@ -13,8 +13,8 @@ export const PIECE = 0.5, ASIDE: Record<EdgingId, number> = { stone: 0.005, timb
 export const LAP: Record<EdgingId, number> = { stone: 1.01, timber: 1.01, flowers: 1.05, hedge: 1.09, rope: 1 };
 /** Pieces that grow are leafy, bend in the wind and turn with the seasons. */
 export const GROWS: ReadonlySet<EdgingId> = new Set(['flowers', 'hedge']);
-/** Kinds of the same thing, so that a long run does not repeat itself. */
-export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 1 };
+/** Kinds of the same thing, so that a long run does not repeat itself. The second kind of rope is the post alone, for where a run begins. */
+export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 2 };
 
 const GREENS: Record<Season, [string, string, string]> = { spring: ['#A5D862', '#6DB445', '#3F8534'], summer: ['#8FCB55', '#5CA43C', '#357A2E'], autumn: ['#A3BF55', '#76963F', '#4E6B2E'], winter: ['#7DA65E', '#527F48', '#34593A'] };
 const FLOWERS: [string, string, string][] = [['#F2433F', '#FFC928', '#FFFFFF'], ['#F78FB6', '#FFFFFF', '#8A4FCB'], ['#FFD43A', '#FF8A3D', '#FFF3C4']];
@@ -38,8 +38,8 @@ export function edgingModel(id: EdgingId, kind: number, season: Season): BufferG
     for (const x of [-1, 1]) k.cyl(R * 0.7, R * 0.7, 0.004, cut, { seg: 8, p: [x * (PIECE / 2 - 0.005), R * 0.92, 0], r: [0, 0, -x * Math.PI / 2] });
     k.cyl(0.017, 0.02, 0.115, '#6E4628', { seg: 6, p: [kind ? 0.09 : -0.08, -0.01, -R - 0.006], top: cut });
   } else if (id === 'rope') {
-    const x = -PIECE / 2, h = 0.235; k.cyl(0.021, 0.024, h, '#8D5F3A', { seg: 7, p: [x, -0.005, 0] }); k.cyl(0.012, 0.025, 0.018, '#C79762', { seg: 7, p: [x, h - 0.006, 0] });
-    const pts: V3[] = [], n = 6; for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x + t * PIECE, h * 0.8 - 0.075 * 4 * t * (1 - t), 0]); } k.tube(pts, pts.map(() => 0.0105), '#E3CC9A', { seg: 5 });
+    const x = (kind ? 1 : -1) * PIECE / 2, h = 0.235; k.cyl(0.021, 0.024, h, '#8D5F3A', { seg: 7, p: [x, -0.005, 0] }); k.cyl(0.012, 0.025, 0.018, '#C79762', { seg: 7, p: [x, h - 0.006, 0] });
+    const pts: V3[] = [], n = 6; if (!kind) { for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x + t * PIECE, h * 0.8 - 0.075 * 4 * t * (1 - t), 0]); } k.tube(pts, pts.map(() => 0.0105), '#E3CC9A', { seg: 5 }); }
     k.cyl(0.027, 0.027, 0.026, '#D2B77F', { seg: 7, p: [x, h * 0.8 - 0.014, 0] });
   } else if (id === 'hedge') {
     const a = PIECE / 2, b = 0.07, h = 0.205, q = 0.055; upper(k, [[[-a, 0, b], [a, 0, b], [a, h * 0.85, b], [-a, h * 0.85, b]], [[a, 0, -b], [-a, 0, -b], [-a, h * 0.85, -b], [a, h * 0.85, -b]]], T[2]);
