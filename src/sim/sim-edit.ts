@@ -6,6 +6,7 @@ import { addPropAt, buildingTiles, dropPropAt, propTile, retile, smoothScenery, 
 import { reconcile, scanRegions, settleGates } from './exhibits.ts';
 import { ask, ground, react, sites, spend } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
+import { snapshot } from './redo.ts';
 import { UNDO_CAP, cents, dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 
 export function begin(c: SimCore): Edit {
@@ -92,6 +93,7 @@ export function commit(c: SimCore, ed: Edit): void {
   if (c.free) return;
   ed.revAfter = ++c.rev;
   ed.closed = ed.exhibits.filter(e => !c.d.byId.exhibit(e.id));
+  c.redos.length = 0;
   c.undos.push(ed);
   if (c.undos.length > UNDO_CAP) c.undos.shift();
 }
@@ -102,7 +104,7 @@ export function undo(c: SimCore): Outcome {
   const ed = c.undos[c.undos.length - 1], { state, d } = c, no = (reason: string): Outcome => ({ ok: false, cost: 0, reason });
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
-  const clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
@@ -150,6 +152,7 @@ export function undo(c: SimCore): Outcome {
   if (ed.booked) c.emit('money', { delta: -ed.booked, key });
   c.undos.pop();
   c.rev = clean ? ed.revBefore : c.rev + 1;
+  c.redos.push({ ed, rev: c.rev, photo });
   react(c, before, null);
   return { ok: true, cost: ed.booked };
 }

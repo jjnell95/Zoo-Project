@@ -16,6 +16,7 @@ import { finish, planLook } from './paint.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { answer, noteYoung } from './letters.ts';
 import { easeEarth } from './smooth.ts';
+import { planStamp, stampSites } from './stamp.ts';
 import { barrierAt, inRange, judge, nameAfterResidents, perimeter, placeFood, rimEdges, scanRegions } from './exhibits.ts';
 import { ask, charge, ground, react, sites } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
@@ -739,6 +740,8 @@ function planExpedition(c: SimCore, id: string): Plan {
 }
 
 /* ------------------------------------------------------------------ the two entry points */
+// Blueprints (stamp.ts) are built by the same rules and out of the same parts.
+export { Shed, Sieve, freshBuilding, heldBy, layEarth, mine, needs, no, OUTSIDE, SCULPT, REFUND, The, type Plan };
 function plan(c: SimCore, cmd: Command): Plan {
   const p = draft(c, cmd);
   if (c.free) p.cost = 0;
@@ -749,6 +752,7 @@ function draft(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
     case 'habitat': return planHabitat(c, cmd);
     case 'place': return planPlace(c, cmd);
+    case 'stamp': case 'shift': return planStamp(c, cmd);
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
@@ -774,6 +778,7 @@ const report = (p: Plan, created?: number[] | void): Outcome => {
   if (created) o.created = created;
   if (p.spots) o.spots = p.spots;
   if (p.planting) o.planting = p.planting;
+  if (p.earth) o.earth = p.earth;
   return o;
 };
 /** The exhibits whose residents will have something to say about a command. */
@@ -787,10 +792,13 @@ function affected(c: SimCore, cmd: Command): Set<number> {
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
     case 'barrier': return sites(c, [], cmd.edges);
+    case 'stamp': case 'shift': return sites(c, stampSites(c, cmd));
     default: return new Set();
   }
 }
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
+/** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
+const kept = (cmd: Command): Command => Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);
@@ -807,6 +815,7 @@ export function apply(c: SimCore, cmd: Command): Outcome {
   c.book(key, -p.cost, p.at?.x, p.at?.y);
   ed.key = key; ed.booked = -p.cost || 0; ed.moved = cents(c.state.money - was);
   if (!c.free) { react(c, before, ed); if (cmd.type !== 'path') ed.charged = charge(c, p.cost, ground(c, ed.touched), ed.touched.edges); }
+  ed.cmd = kept(cmd); ed.made = made ?? undefined;
   commit(c, ed);
   return report(p, made);
 }

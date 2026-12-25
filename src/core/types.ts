@@ -1,5 +1,6 @@
 // The contract. Every module builds against this file. Change it only by adding.
 import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId } from '../content/ids.ts';
+import type { Area, Blueprint, PrintPart } from './blueprint.ts';
 export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId };
 
 /* ------------------------------------------------------------------ time and space
@@ -324,9 +325,15 @@ export interface HabitatCommand {
 }
 /** A ready-made corner for guests, built in one go. x,y is the north-west tile of what it covers once turned. */
 export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: number; rot: Rot }
+/** Set a blueprint down with its north-west corner at x, y, once mirrored and turned. */
+export interface StampCommand { type: 'stamp'; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
+/** Pick up a part of the zoo and set it down elsewhere, in one go. */
+export interface ShiftCommand { type: 'shift'; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
 export type Command =
   | HabitatCommand
   | PlaceCommand
+  | StampCommand
+  | ShiftCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null }   // without edging, what runs along a path already stays
@@ -363,7 +370,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[] } // cost > 0 is spending. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed
@@ -404,6 +411,7 @@ export interface Sim {
   apply(cmd: Command): Outcome;
   preview(cmd: Command): Outcome;                     // validity and cost, no mutation
   undo(): Outcome; canUndo(): boolean;                // last construction command
+  redo(): Outcome; canRedo(): boolean;                // the last one that was undone, until something else is built
   unlocked(u: Unlockable): boolean;                   // research gate
   /** Does this species like (1), not mind (0) or dislike (-1) such a thing in its exhibit? Used by the catalog, the ghost and the faces.
    *  With `exhibit` (an id) it answers for one more of them in there as it is now, so the tenth tree can be one too many. */
@@ -429,13 +437,14 @@ export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
-  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch' }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat }
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
-  | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean };
+  | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
+  | { kind: 'stamp'; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
 export interface View {
   setSim(sim: Sim, opening?: { x: number; y: number; span: number }): void;
   frame(dt: number, alpha: number, paused?: boolean): void;             // dt real seconds, alpha 0..1 between last two ticks
@@ -452,6 +461,8 @@ export interface View {
   portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
   /** Where the pictures of animals on signs come from, for whoever has them ready made. null: draw one live. */
   heads?(from: (species: SpeciesId) => Promise<CanvasImageSource | null>): void;
+  /** The same of a whole blueprint, as a little model of it. */
+  design(print: Blueprint, px?: number): string;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;

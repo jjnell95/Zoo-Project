@@ -1,5 +1,6 @@
 // What the parts of the interface know about each other.
 import type { Sim, Ref, Command, Outcome, OverlayId, PropId, SpeciesId, View } from '../core/types.ts';
+import type { Blueprint } from '../core/blueprint.ts';
 import type { Game, Sfx } from '../core/game.ts';
 import type { Prefs } from './prefs.ts';
 import type { Tools } from './tools.ts';
@@ -7,7 +8,7 @@ import type { Tools } from './tools.ts';
 /** The four big buttons. */
 export type PanelId = 'build' | 'adopt' | 'buildings' | 'staff';
 /** Every tab behind them, and the one thing that has none: clearing. 'animals' is the Land tab. */
-export type Category = 'barriers' | 'paths' | 'plants' | 'rocks' | 'ground' | 'height' | 'animals' | 'ocean' | 'dinos' | 'shelters' | 'toys' | 'buildings' | 'food' | 'scenery' | 'places' | 'colors' | 'staff' | 'clear';
+export type Category = 'barriers' | 'paths' | 'plants' | 'rocks' | 'ground' | 'height' | 'animals' | 'ocean' | 'dinos' | 'shelters' | 'toys' | 'buildings' | 'food' | 'scenery' | 'places' | 'colors' | 'staff' | 'clear' | 'blueprints';
 /** What else opens beside the buttons: the lists of the bottom bar, the goals and the messages. */
 export type ListId = 'goals' | 'messages' | 'animals' | 'guests' | 'exhibits' | 'staff';
 /** The big pages in the middle: zoo status, research, and the facts about one animal. */
@@ -29,6 +30,10 @@ export interface App {
   ask(q: Question): Promise<boolean>;
   nameAnimals(ids: readonly number[]): void;
   plantMix(id: PropId): void;
+  /** The sheets of the blueprint library: name and keep one, hand it on, or read one from a code or a file. */
+  blueprint(what: 'keep' | 'share' | 'open' | 'drop'): void;
+  /** A picture of a whole design. */
+  design(print: Blueprint, cls?: string): HTMLElement;
   /** Apply a command, make the right noise, and say why if it is refused. */
   run(cmd: Command, sfx?: Sfx): Outcome;
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;

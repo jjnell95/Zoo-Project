@@ -1,0 +1,58 @@
+// Doing again what undo took back. While nothing has happened since, the zoo is put back exactly as it was in the moment before the undo, down to
+// the takings of a kiosk and the shape of a tree. Once time has passed, or somebody has moved in, that moment is gone: then the same order is given
+// again, at today's price and by today's rules, and it can be refused like any other.
+import type { Building, Command, Outcome, Prop } from '../core/types.ts';
+import { apply } from './commands.ts';
+import { ask, ground, react, sites } from './reactions.ts';
+import { settle } from './sim-edit.ts';
+import type { Edit, SimCore, Touched } from './sim-core.ts';
+
+/** Make an object what it was, in place: others may be holding on to it. */
+function restore<T extends object>(now: T, was: T): T { for (const k of Object.keys(now)) if (!(k in was)) delete (now as Record<string, unknown>)[k]; return Object.assign(now, was); }
+
+/** Remember everything undo is about to touch, and hand back the way to put it there again. */
+export function snapshot(c: SimCore, ed: Edit): () => void {
+  const s = c.state, props = s.props.slice(), buildings = s.buildings.slice(), messages = s.messages.slice(), { ruins, fallen, money, nextId } = s, { escapes } = s.counters, { rev } = c;
+  const exhibits = s.exhibits.map(e => [e, { ...e }] as const), animals = s.animals.map(a => [a, { ...a }] as const), staff = s.staff.map(p => [p, p.assigned] as const), ledger = { ...s.ledger }, shed = s.post && { ...s.post.shed };
+  return () => {
+    const was = new Map(s.exhibits.map(e => [e.id, { ...e }])), t = ed.touched, known = new Set<number>(), fill = <T>(list: T[], to: T[]) => { list.length = 0; for (const v of to) list.push(v); };
+    for (const b of ed.bytes) { const now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; }
+    fill<Prop>(s.props, props); fill<Building>(s.buildings, buildings); fill(s.messages, messages);
+    for (const [e, copy] of exhibits) {
+      const now = was.get(e.id), { intended } = now ?? copy;      // whom it is for is the player's to say at any time, and no part of the building work
+      restore(e, copy); if (intended) e.intended = intended; else delete e.intended;
+      if (!now || now.tiles !== e.tiles || now.gate !== e.gate || now.tank !== e.tank) known.add(e.id);
+    }
+    const here = new Set(exhibits.map(([e]) => e.id)); for (const id of was.keys()) if (!here.has(id)) known.add(id);
+    fill(s.exhibits, exhibits.map(([e]) => e));
+    if (known.size) { c.d.exhibitAt.fill(0); for (const e of s.exhibits) for (const i of e.tiles) c.d.exhibitAt[i] = e.id; }
+    for (const [a, copy] of animals) restore(a, copy);
+    for (const [p, list] of staff) p.assigned = list;
+    if (ruins) s.ruins = ruins; else delete s.ruins;
+    if (fallen) s.fallen = fallen; else delete s.fallen;
+    s.ledger = ledger; if (shed) s.post!.shed = shed;
+    s.counters.escapes = escapes; s.nextId = nextId; s.money = money; c.rev = rev;
+    const again: Touched = { ...t, tiles: new Set() }; settle(c, again, null, known);
+  };
+}
+
+/** Orders that name a building by its number follow it to the new one. */
+function renumber(cmd: Command, ids: Map<number, number>): Command { return cmd.type === 'removeBuilding' && ids.has(cmd.id) ? { ...cmd, id: ids.get(cmd.id)! } : cmd; }
+
+export function redo(c: SimCore): Outcome {
+  const top = c.redos[c.redos.length - 1];
+  if (!top) return { ok: false, cost: 0, reason: 'Nothing to redo.' };
+  const { ed } = top;
+  if (c.rev === top.rev) {
+    const before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+    top.photo(); c.redos.pop(); c.undos.push(ed);
+    if (ed.booked) c.emit('money', { delta: ed.booked, key: ed.key });
+    react(c, before, null);
+    return { ok: true, cost: -ed.booked || 0, ...(ed.made ? { created: ed.made } : {}) };
+  }
+  const rest = c.redos.slice(0, -1), o = apply(c, ed.cmd!);
+  if (!o.ok) return o;
+  const ids = new Map((ed.made ?? []).map((id, i) => [id, o.created?.[i] ?? id]));
+  c.redos = rest.map(r => ({ ...r, rev: -1, ed: { ...r.ed, cmd: renumber(r.ed.cmd!, ids) } }));       // their moments went with this one
+  return o;
+}
