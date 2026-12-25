@@ -209,6 +209,8 @@ function build(z: SetupKit) {
     const e = s.d.byId.exhibit(s.d.exhibitAt[at(x, y)])!;
     const n = starterGroup(def);
     z.animals(species, x + 0.5, y + 0.5, 1, n - 1);
+    // The tour shows each of the first 32 materials. A home draws its second rock from a list that has grown since.
+    if (species === 'markhor') run({ type: 'terrain', terrain: 'shale', tiles: e.tiles.filter((t) => TERRAIN_IDS[w.terrain[t]] === 'limestone') });
     sites.set(species, e.id);
   }
   // Place the midway by hand. The train runs at the foot of the
@@ -542,7 +544,7 @@ for (const id of BUILDING_IDS.slice(BUILDING_IDS.indexOf('taco_truck'), BUILDING
     id,
   );
 }
-for (const [i, id] of TERRAIN_IDS.entries()) assert.ok(world.terrain.includes(i), id);
+for (const [i, id] of TERRAIN_IDS.slice(0, 32).entries()) assert.ok(world.terrain.includes(i), id);
 world.path.forEach((p, t) => {
   if (p) assert.ok(connected(restored, t), String(t));
 });
@@ -562,5 +564,5 @@ for (const e of exhibits) {
 }
 assert.equal(new Set(stations(restored).map((b) => nearestExhibit(restored, b))).size, 4);
 assert.ok(stadiums(restored).some((b) => inBusiness(restored, b)));
-console.log(animals.length, 'animals in', exhibits.length, 'habitats with', restored.state.staff.length, 'staff');
+console.log(animals.length, 'animals in', exhibits.length, 'habitats with', restored.state.staff.length, 'staff. Now run tools/treetop-walk.ts to add the homes on ropes.');
 writeFileSync(process.argv[2] || 'src/content/lakeside.zoo.txt', (await openStore().pack(original)) + '\n');
