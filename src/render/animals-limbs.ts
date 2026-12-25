@@ -63,7 +63,8 @@ export interface PawLeg {
   x: number; y: number; z: number; k: number;  // shoulder or hip joint, height of the middle joint
   top: number; wide?: number; arm: number;     // half depth and width of shoulder or thigh, half depth above the middle joint
   bone: number; paw: number;                   // half depth of the shin at its thinnest, half width of the paw
-  toes?: string;                              // rounded digital pads for cats
+  toes?: string;                              // rounded digital pads for cats, dogs and bears
+  claw?: string;                              // blunt claws that always show, on those that cannot draw them in
   hand?: Partial<Hand> & Pick<Hand, 'skin' | 'nail'>;   // fingers and a thumb instead, for an ape or a monkey
   toe?: number;                                // how far the paw reaches forward, default 1.6 paws
   back?: number; foot?: number;                // offsets from the hip: middle joint (backward), sole (forward)
@@ -99,6 +100,7 @@ export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void 
           const r = o.paw, t = Math.abs(a), pad = Math.min(.34*h, r*(.338-.057*t));
           s.tube([[sx+.45*r, .61*h, z+a*r*.88], [sx+(toe+.27-.51*t)*r, pad+.026*h, z+a*r]],
             [Math.min(.48*h,r*(.424-.074*t)),pad],o.toes,6);
+          if (o.claw && s.detail > 1) s.tube([[sx+(toe+.3-.51*t)*r, pad*1.25, z+a*r], [sx+(toe+.55-.5*t)*r, pad*.95, z+a*r*1.03], [sx+(toe+.72-.48*t)*r, pad*.2, z+a*r*1.04]], [r*.085,r*.07,.002], o.claw, 4);
         }
       }
       o.markLow?.(s);
