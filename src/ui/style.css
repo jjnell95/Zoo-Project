@@ -877,7 +877,7 @@ kbd { padding: 0 .375rem .125rem; border-radius: .375rem; border: 1.5px solid va
   .book, .has-inspect .book { left: var(--slot); right: var(--gap); bottom: calc(var(--foot) + .375rem); max-height: none; min-height: 0; }
   .dock-open.has-inspect .inspect { display: none; }
 }
-@container mm (max-height: 43rem) and (min-width: 45rem) and (min-height: 30rem) { .det { grid-template-columns: 4rem minmax(0, 1fr); min-height: 5rem; } .det.det-none { grid-template-columns: minmax(0, 1fr); } .det-pic { width: 4rem; height: 4rem; } .det-b { display: none; } .it-pic { height: 3rem; } }
+@container mm (max-height: 43rem) and (min-width: 45rem) and (min-height: 30rem) { .det { grid-template-columns: 4rem minmax(0, 1fr); min-height: 5rem; } .det-pic { width: 4rem; height: 4rem; } .det-b { display: none; } .it-pic { height: 3rem; } }
 @container mm (max-height: 37.49rem) and (min-width: 45rem) and (min-height: 30rem) { .corner { display: none; } .panel { bottom: calc(var(--foot) + .5rem); }
   /* The list gives way first, down to a row of it, and then the plaque scrolls: its lowest buttons must not end up behind the bar. */
   .mm.playing .panel:not(.list) .grid { flex-shrink: 99; } .panel:not(.list) .det:not(.det-none) { flex-shrink: 1; min-height: 3.5rem; overflow-y: auto; }

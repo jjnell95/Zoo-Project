@@ -123,7 +123,7 @@ export class Dock {
     const was = !same && cat ? this.mem[cat] : undefined;
     if (!same) { this.peek = null; this.item = this.kept = null; this.q = this.search.value = ''; this.finding(false); if (!liked) this.likedOnly = false; }
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
-    this.cat = cat; if (!same) { this.held = ''; this.det.style.minHeight = ''; } this.panel.hidden = !cat; app.root.classList.toggle('dock-open', !!cat); app.root.classList.remove('more-open'); this.panel.dataset.cat = cat ?? '';
+    this.cat = cat; if (!same) this.held = this.tall = this.det.style.minHeight = ''; this.panel.hidden = !cat; app.root.classList.toggle('dock-open', !!cat); app.root.classList.remove('more-open'); this.panel.dataset.cat = cat ?? '';
     if (!cat) app.tools.set(null);
     else if (cat === 'clear') { if (itemKey) app.tools.setOpts({ clear: itemKey.slice(2) as ClearWhat }); this.drawClear(); app.tools.set({ kind: 'clear' }); }
     else {
@@ -208,14 +208,14 @@ export class Dock {
     fill(this.grid, list.length ? list.flatMap((i, k) => [rows[k] ?? null, this.cardOf(i).el, !this.q && i.key === 'bc:move' && codeCard(this.app)]) : h('p', { class: 'empty' }, this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();
     if (this.peek && !list.includes(this.peek)) this.peek = null; this.drawDet();   // the card below follows the list at once: what is marked comes back with it, and what has left it is not described any longer
   }
-  private held = '';
+  private held = ''; private tall = '';
   /** Before the pointer stops at a card, make the plaque as tall as it will get. Were it to grow then, it would push the list up from under the pointer and
    *  lie over the very card it describes. The thing with the longest words stands for all of them. */
   private steady() {
     const all = this.visible(), words = (i: Item) => i.name.length * 2 + i.blurb.length + (i.facts[0]?.length ?? 0), long = (l: Item[]) => l.reduce<Item | null>((a, i) => (!a || words(i) > words(a) ? i : a), null);
-    const key = [this.shown.length, this.cat, this.q, innerWidth, innerHeight, document.documentElement.className, this.group.value].join('|'); if (key === this.held) return; this.held = key; const { det } = this, was = this.peek, sim = this.app.sim(); det.style.minHeight = ''; if (isPhone() || (this.cat === 'colors' && !this.q)) return;
+    const key = [this.shown.length, this.cat, this.q, innerWidth, innerHeight, document.documentElement.className, this.group.value].join('|'); if (key === this.held) return; this.held = key; const { det } = this, was = this.peek, sim = this.app.sim(); this.tall = det.style.minHeight = ''; if (isPhone() || (this.cat === 'colors' && !this.q)) return;
     let top = det.offsetHeight || 0; for (const it of [all[0] ?? null, long(all), long(all.filter(i => lockReason(sim, i))), long(all.filter(i => i.species || !i.price))]) if (it) { this.peek = it; this.detKey = ''; this.drawDet(); top = Math.max(top, det.offsetHeight || 0); }
-    this.peek = was; this.detKey = ''; this.drawDet(); if (top) det.style.minHeight = `${top}px`;
+    this.peek = was; if (top) this.tall = `${top}px`; this.detKey = ''; this.drawDet();
   }
   private tap(it: Item, byKey: boolean) { if (this.item?.key === it.key && this.app.tools.tool && !this.app.tools.planning) { this.app.sfx('close'); this.app.tools.set(null); return; } this.pick(it, byKey); }
   private pick(it: Item, byKey = false) {
@@ -232,7 +232,7 @@ export class Dock {
   /* ---- the chosen thing ---- */
   private drawDet() {
     if (this.cat === 'colors' && !this.q) { if (this.detKey !== 'colors') { this.detKey = 'colors'; this.det.className = 'det det-paint'; fill(this.det, this.shop.tool()); } return; }
-    if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item ?? (this.kept && this.cards.get(this.kept.key)?.el.isConnected ? this.kept : null), lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.style}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.opts.landscape?.name}|${JSON.stringify(app.tools.opts.garden)}|${app.tools.planning}|${!!app.tools.invoice}|${!!app.tools.opts.finish}|${app.tools.tool?.kind === 'stamp' ? app.tools.hand?.part : ''}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds();
+    if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item ?? (this.kept && this.cards.get(this.kept.key)?.el.isConnected ? this.kept : null), lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.style}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.opts.landscape?.name}|${JSON.stringify(app.tools.opts.garden)}|${app.tools.planning}|${!!app.tools.invoice}|${!!app.tools.opts.finish}|${app.tools.tool?.kind === 'stamp' ? app.tools.hand?.part : ''}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds(); this.det.style.minHeight = this.item ? '' : this.tall;
     if (!it) { const t = TABS.find(x => x.id === this.cat); this.det.className = 'det det-none'; fill(this.det, h('p', null, t?.hint ?? '')); return; }
     this.det.className = `det det-${it.cat}`;
     const sp = it.species ? speciesOf(it.species) : undefined, pics = sp ? favorites(sim, sp).map(f => chip(app, f.pic, f.name, () => app.dock(f.cat, f.key))) : it.cat === 'scenery' || it.cat === 'height' || it.cat === 'paths' || it.cat === 'staff' || it.cat === 'food' || it.cat === 'buildings' || it.cat === 'blueprints' ? [] : fans(sim, it).map(id => chip(app, { kind: 'species', id }, speciesName(id, 2), () => app.book('species', id, true)));

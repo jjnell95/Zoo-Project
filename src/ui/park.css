@@ -303,6 +303,7 @@
   .playing .it:not(.it-wide) .it-pic { height: 2.75rem; }
   .playing .det-t .det-b { display: none; }
   .playing .det { max-height: 45vh; min-height: 4rem; overflow-y: auto; grid-template-columns: 3.25rem minmax(0,1fr); }
+  .playing .det.det-none { grid-template-columns: minmax(0,1fr); }   /* a hint has no picture to stand beside */
   .playing .det-pic { width: 3.25rem; height: 3.25rem; }   /* a smaller picture leaves the list two whole rows */
 }
 @container mm (max-width: 44.99rem) {

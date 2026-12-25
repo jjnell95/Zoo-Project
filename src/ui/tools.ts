@@ -709,16 +709,21 @@ export class Tools {
       if (r.bad) this.tag.append(h('div', { class: 'tag-bad' }, r.bad));
       if (r.warn) this.tag.append(h('div', { class: 'tag-warn' }, r.warn));
       if (f) this.tag.append(foreCard(f, !!r.warn));
-      if (this.cursor) { this.tag.append(h('div', { class: 'tag-key' }, this.tool && single(this.tool) ? 'Press Enter to put it here' : this.stroke ? 'Press Enter to finish' : 'Press Enter to start here')); this.aloud.textContent = [r.note, r.cost, r.bad || r.warn, f && `${f.score} out of 100 in ${f.exhibit}`].filter(Boolean).join('. '); }
+      if (this.cursor) { if (!(r.bad && this.tool && single(this.tool))) this.tag.append(h('div', { class: 'tag-key' }, this.tool && single(this.tool) ? 'Press Enter to put it here' : this.stroke ? 'Press Enter to finish' : 'Press Enter to start here')); this.aloud.textContent = [r.note, r.cost, r.bad || r.warn, f && `${f.score} out of 100 in ${f.exhibit}`].filter(Boolean).join('. '); }
       this.tag.classList.toggle('no', !!r.bad);
     }
     this.tag.hidden = false; this.carry(at);
-    const box = this.app.root.getBoundingClientRect(), floor = (this.app.root.querySelector('.bar')?.getBoundingClientRect().top ?? box.bottom) - 8, tw = this.tag.offsetWidth, th = this.tag.offsetHeight, up = this.touch;
+    const box = this.app.root.getBoundingClientRect(), { ceiling, floor } = this.clear(box), tw = this.tag.offsetWidth, th = this.tag.offsetHeight, up = this.touch;
     const high = !up && (this.tool?.kind === 'building' || this.tool?.kind === 'place' || this.tool?.kind === 'stamp');      // clear of the ground the front opens on
     let x = up ? at.x - tw / 2 : at.x + (high ? 44 : 20), y = up ? at.y - th - 46 : high ? at.y - th - 18 : at.y + 22;
-    const lies = this.plan?.ghost?.kind === 'stamp' && !up ? below(this.app, this.plan.ghost) : null; if (lies && lies.y + th + 14 < floor) { x = lies.x - tw / 2; y = lies.y + 14; }   // a whole design is not to be written over
-    if (!up && x + tw > box.right - 8) x = at.x - tw - 16; if (!up && y + th > floor) y = at.y - th - 14;
-    this.tag.style.transform = `translate(${Math.round(Math.max(8, Math.min(x, box.right - tw - 8)))}px,${Math.round(Math.max(8, y))}px)`;
+    const lies = this.plan?.ghost?.kind === 'stamp' && !up ? below(this.app, this.plan.ghost) : null; if (lies) { x = lies.x - tw / 2; y = Math.min(lies.y + 14, floor - th - 6); }   // a whole design is not to be written over, or only its near corner
+    if (!up && x + tw > box.right - 8) x = at.x - tw - 16; if (!up && y + th > floor) y = Math.min(at.y - th - 14, floor - th);
+    this.tag.style.transform = `translate(${Math.round(Math.max(8, Math.min(x, box.right - tw - 8)))}px,${Math.round(Math.max(ceiling, y))}px)`;
+  }
+  /** How far up and down a tag may lie: between the bar, which is at the top of a phone, and whatever stands along the bottom. */
+  private clear(box: DOMRect): { ceiling: number; floor: number } {
+    const { root } = this.app, bar = root.querySelector('.bar')?.getBoundingClientRect(), card = root.querySelector('.toolcard')?.getBoundingClientRect(), high = !!bar && bar.top < box.top + box.height / 3;
+    return { ceiling: high ? bar.bottom + 6 : 8, floor: Math.min(!bar || high ? box.bottom : bar.top, card?.height ? card.top : Infinity) - 8 };
   }
   /** Guests are carried by the picture: the ground only shows where they would land. */
   private carry(at: Pt) {

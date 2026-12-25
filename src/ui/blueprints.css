@@ -44,3 +44,19 @@
 .shelf-name { grid-column: 1 / -1; margin: .25rem .125rem -.0625rem; padding-top: .3rem; border-top: 1px solid var(--dash); font: 650 .9rem/1.2 var(--text); color: var(--soft); }
 .grid > .it + .shelf-name { margin-top: .4rem; }
 .det.det-blueprints { align-content: start; }
+/* Two short choices of a curved path stand side by side. */
+.det-paths .det-opts .seg button { padding-inline: .36rem; }
+/* On a small phone held sideways the tabs move up beside the search key, so that the list keeps a row of its own. */
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
+  .panel:not(.list):has(> .tabs:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  .panel:not(.list)[hidden], .fold .panel:not(.list), .more-open .panel:not(.list) { display: none; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .head { grid-area: 1 / 2; margin: 0 .25rem 0 0; align-self: center; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .head > .sign { display: none; }
+  .panel:not(.list) > .tabs:not([hidden]) { grid-area: 1 / 1; align-self: end; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .paper { grid-area: 2 / 1 / 3 / 3; min-height: 0; }
+  /* While something is looked for, the box takes the place of the tabs. */
+  .panel:not(.list):has(.find:not([hidden])) > .tabs { visibility: hidden; }
+  .panel:not(.list):has(.find:not([hidden])) > .head { grid-area: 1 / 1 / 2 / 3; margin: 0; }
+}
+/* Three tools in a row, also where the plaque stands beside the list. */
+@container mm (min-width: 45rem) and (max-height: 29.99rem) { .panel[data-cat=blueprints] .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
