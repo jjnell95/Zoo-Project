@@ -591,6 +591,36 @@ test('gorillas blink, move the lower jaw and trade chest beats with both feet gr
   assert.ok(Math.max(...strokes)>.17 && Math.min(...strokes)<-.17);
 });
 
+test('the tyrannosaur closes both rows of teeth and keeps a roar within a plausible gape', () => {
+  for (const young of [true, false]) {
+    const r = rigOf('tyrannosaurus', true, young);
+    const enamel = new THREE.Color('#F5E3BD');
+    const row = (part: number) => {
+      const {position, color} = r.geo[part].attributes;
+      const teeth = new THREE.Box3();
+      const v = new THREE.Vector3(), at = new THREE.Vector3(...r.parts[part].at);
+      for (let i = 0; i < position.count; i++) {
+        if (Math.abs(color.getX(i)-enamel.r) + Math.abs(color.getY(i)-enamel.g) + Math.abs(color.getZ(i)-enamel.b) < .00001)
+          teeth.expandByPoint(v.fromBufferAttribute(position, i).add(at));
+      }
+      assert.ok(teeth.max.x - teeth.min.x > .9 && teeth.min.z < 0 && teeth.max.z > 0, r.parts[part].name);
+      return teeth;
+    };
+    const top = row(r.head), bottom = row(r.jaw);
+    assert.ok(top.min.y < bottom.max.y && top.max.z > bottom.max.z, 'lower teeth close inside the upper row');
+    let shut = Infinity, widest = 0;
+    for (let frame = 0; frame <= 64; frame++) {
+      const c = cue('roar', {t: frame / 20, grown: young ? .3 : 1});
+      settle(r, c);
+      const j = animate(r, c);
+      const open = -j.rz[r.jaw];
+      shut = Math.min(shut, open);
+      widest = Math.max(widest, open);
+    }
+    assert.ok(shut < .02 && widest > .8 && widest < 1, 'gape during a complete call');
+  }
+});
+
 test('a horse parts its lips to call and never gapes like a lion', () => {
   for (const s of ['zebra', 'grevy', 'wild_horse'] as SpeciesId[]) {
     const r = rigOf(s, true, false); assert.ok(r.jaw >= 0 && r.plan.bite);

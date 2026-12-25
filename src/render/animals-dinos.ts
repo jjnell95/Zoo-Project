@@ -12,27 +12,65 @@ const DINO: Partial<Plan> = { skin: 'hide', tail: 'sway', tailRun: 0.08, tailRes
 
 /* ------------------------------------------------------------------ Tyrannosaurus */
 const RUST_D = '#6B3227', RUST = '#A35638', BUFF = '#E8D1A4', BAR = '#43222A', AMBER = '#E3A83A';
+/** Recurved upper crowns alternate with a slightly narrower lower row.
+ * Both are inside the lips at rest and move with their own jaw. */
+function rexTeeth(s: Shape, upper: boolean): void {
+  const enamel = '#F5E3BD';
+  for (let i = 0; i < (upper ? 9 : 8); i++) {
+    const u = (i + (upper ? 0 : .5)) / 8;
+    const x = 3.74 + 1.06 * u, y = upper ? 4.185 + .059 * u : 4.1 + .034 * u;
+    const length = (upper ? -.216 : .171) * (.77 + .23 * Math.sin(Math.PI * u));
+    const w = (upper ? .22 : .185) - .114 * u;
+    for (const side of [-1, 1]) {
+      const z = side * w;
+      if (s.fine) {
+        s.jointed([[x,y,z], [x-.004,y+length*.49,z], [x-.036,y+length,z*.92]],
+          [upper ? .056 : .043, upper ? .041 : .031, .003], enamel, 3);
+      } else {
+        s.sheet([[[x-.05,y,z],[x-.032,y+length,z],[x+.05,y,z]]], enamel);
+      }
+    }
+  }
+}
 const tyrannosaurus: RigSpec = {
   size: 2.9, len: 11.5, young: 0.24, female: 1.05,
-  plan: { ...DINO, walk: 'biped', run: 'biped', eat: 'gnaw', sleep: ['sternal'], sit: 'perch', neckMax: 1.5, headDown: -0.75, stoop: [0.25, 0.25], walkNeck: -0.12, runNeck: -0.22, stride: 1.05, lift: 0.8, tail: 'sway', shy: 0.3, look: 0.75, waterline: 0.8,
-    pose: (j, c) => { for (const a of j.rig.arms) { const s = j.rig.parts[a].side; j.rz[a] = 0.1 * Math.sin(c.t * 1.1 + s) - 0.25 * c.p.df + 0.12 * c.mv * Math.sin(c.phase * TAU); j.rx[a] = -s * 0.08; } if (c.act === 'roar') j.rz[j.at('jaw')] *= 1.9; } },      // a roar opens the mouth as far as it goes
+  plan: { ...DINO, walk: 'biped', run: 'biped', eat: 'gnaw', sleep: ['sternal'], sit: 'perch', neckMax: 1.5, headDown: -0.75, stoop: [0.25, 0.25], walkNeck: -0.12, runNeck: -0.22, stride: 1.05, lift: 0.8, tail: 'sway', shy: 0.3, look: 0.75, waterline: 0.8, bite: .96,
+    pose: (j, c) => {
+      for (const a of j.rig.arms) {
+        const s = j.rig.parts[a].side;
+        j.rz[a] = 0.1 * Math.sin(c.t * 1.1 + s) - 0.25 * c.p.df + 0.12 * c.mv * Math.sin(c.phase * TAU);
+        j.rx[a] = -s * 0.08;
+      }
+      // Keep the gape under 56 degrees, with some lift at the skull
+      // and the greater share of the motion at the lower jaw.
+      j.rz[j.rig.head] += .36 * j.rz[j.rig.jaw];
+    },
+  },
   build(b) {
     const skin = shade(RUST_D, RUST, BUFF, 40, 100);
     b.part('torso', null, [0, 3.45, 0], s => {
       s.hull([[-1.0, 4.1, 2.78, 0.56], [-0.45, 4.3, 2.45, 0.76], [0.4, 4.4, 2.15, 0.88], [1.3, 4.38, 2.02, 0.9], [2.0, 4.3, 2.3, 0.76], [2.5, 4.18, 2.75, 0.52]], skin);
       bars(s, BAR, [[-0.55, 4.28, 1.05, 0.24, 0.25], [0.1, 4.37, 1.35, 0.28, 0.2], [0.8, 4.4, 1.45, 0.3, 0.15], [1.5, 4.37, 1.3, 0.28, 0.1]]);
     });
-    b.part('neck', 'torso', [2.1, 3.45, 0], s => { s.limb([[1.95, 3.4, 0.92, 0.7], [2.5, 3.72, 0.82, 0.6], [2.95, 4.15, 0.7, 0.52], [3.3, 4.5, 0.56, 0.46]], skin, { seg: 8, caps: 'none' }); s.stamp(stripe([[2.0, 4.55], [2.5, 3.9], [2.6, 3.4]], [0.26, 0.24, 0]), BAR); });
+    b.part('neck', 'torso', [2.1, 3.45, 0], s => { s.limb([[1.95, 3.4, 0.92, 0.7], [2.5, 3.72, 0.82, 0.6], [2.95, 4.15, .7, .52, .60], [3.3, 4.5, .56, .46, .234]], skin, { seg: 8, caps: 'none' }); s.stamp(stripe([[2.0, 4.55], [2.5, 3.9], [2.6, 3.4]], [0.26, 0.24, 0]), BAR); });
     b.part('head', 'neck', [3.1, 4.4, 0], s => {
       s.hull([[2.88, 4.92, 4.16, 0.44], [3.22, 5.13, 4.04, 0.66], [3.6, 5.15, 4.06, 0.62], [4.1, 5.03, 4.1, 0.43], [4.6, 4.92, 4.12, 0.36], [4.88, 4.76, 4.15, 0.3], [4.99, 4.5, 4.18, 0.19]], (a, i) => (a > 150 ? '#8E463E' : a > 100 ? '#C07A50' : a < 40 ? RUST_D : i > 2 ? '#8F4833' : RUST), { flat: true, square: 0.75 });
       // A lit brow over the eye, rough ridge down the nose. The teeth stay behind the lips where they belong.
       for (const z of [1, -1]) s.limb([[3.34, 5.03, 0.08, 0.07], [3.66, 5.13, 0.1, 0.09], [3.98, 5.04, 0.02, 0.03]], AMBER, { seg: 5, z: [0.46 * z, 0.47 * z, 0.35 * z] });
       s.stamp(stripe([[3.95, 5.1], [4.4, 4.96], [4.84, 4.8]], [0.16, 0.12, 0.06]), AMBER, { min: 0.25 }).stamp(stripe([[3.26, 4.62], [3.62, 4.76], [3.98, 4.64]], [0.1, 0.26, 0.06]), BAR);
-      s.gaze(3.68, 4.76, 0.08, '#F0C04A').gaze(3.69, 4.76, 0.037, INK);
+      s.stamp(blot(4.76, 4.56, .061, 9, .19, 1.34, .76), '#392126');
+      s.gaze(3.68, 4.76, .082, INK, {iris:'#EDB343',lid:'#311E1A',fold:'#AE6031',tilt:-.09});
+      rexTeeth(s, true);
     });
     b.part('jaw', 'head', [3.15, 4.1, 0], s => {
       s.hull([[3.0, 4.24, 3.62, 0.44], [3.5, 4.19, 3.48, 0.48], [4.1, 4.19, 3.6, 0.34], [4.6, 4.21, 3.76, 0.27], [4.9, 4.22, 3.94, 0.17]], (a, i) => (a < 40 ? '#B4574F' : BUFF), { seg: 8, flat: true });
-      const t: V3[][] = []; for (let i = 0; i < 6; i++) for (const z of [1, -1]) { const x = 3.75 + i * 0.18, w = (0.27 - i * 0.022) * z; t.push([[x - 0.045, 4.1, w], [x, 4.29, w * 0.95], [x + 0.045, 4.1, w]]); } s.sheet(t, '#F4EBD6');
+      // The rear of the tongue rises to cover the throat behind the
+      // tooth rows. As the jaws close it fits inside the skull.
+      if (s.fine) s.hull([
+        [3.24,4.31,4.04,.16],[3.42,4.52,4.03,.274],[3.58,4.395,4.09,.24],
+        [3.77,4.25,4.11,.17],[4.21,4.24,4.13,.102],[4.56,4.21,4.17,.052],
+      ], '#88373C', {seg:5});
+      rexTeeth(s, false);
     });
     b.pair('arm', 'torso', [2.15, 2.85, 0.56], s => { s.limb([[2.15, 2.98, 0.17], [2.0, 2.62, 0.12], [2.2, 2.42, 0.075], [2.32, 2.4, 0.06]], bands(RUST, RUST, RUST_D), { seg: 5, z: [0.56, 0.64, 0.62, 0.6] }); for (const q of [0.57, 0.64]) s.limb([[2.3, 2.42, 0.05], [2.42, 2.34, 0.035], [2.44, 2.22, 0.003]], INK, { seg: 4, z: q }); }, { chiral: true });
     b.part('tail', 'torso', [-0.85, 3.5, 0], s => { s.hull([[-2.8, 3.98, 3.02, 0.38], [-1.8, 4.06, 2.86, 0.5], [-1.0, 4.098, 2.782, 0.558], [-0.75, 4.0, 2.88, 0.5]], skin); bars(s, BAR, [[-1.2, 4.1, 0.85, 0.24, 0.25], [-1.85, 4.06, 0.8, 0.24, 0.25], [-2.45, 4.01, 0.68, 0.22, 0.2]]); });
