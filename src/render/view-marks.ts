@@ -44,7 +44,7 @@ export class Marks {
   private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
   private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
   private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
-  private overlay: OverlayId = 'none'; private overClock = 9; private fade = 0; private overOf = 0; private best = -1;
+  private overlay: OverlayId = 'none'; private overClock = 9; private overEdits = -1; private fade = 0; private overOf = 0; private best = -1;
   selected: Ref | null = null;
   constructor(private scene: THREE.Object3D, private ground: Ground, private animals: AnimalRenderer, private people: PeopleRenderer, private brink: Brink) {
     const m = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...o });
@@ -61,7 +61,8 @@ export class Marks {
   private heat(sim: Sim, dt: number): void {
     const u = this.ground.u.uOverOn, on = this.overlay !== 'none'; this.fade += ((on ? 1 : 0) - this.fade) * (1 - Math.exp(-dt * 12)); if (this.fade < 0.01) this.fade = 0; if (this.fade > 0.99) this.fade = 1; u.value = this.fade;
     const only = this.overlay === 'views' && this.selected?.type === 'exhibit' ? this.selected.id : 0; if (only !== this.overOf) { this.overOf = only; this.overClock = 9; }
-    if (!on || (this.overClock += dt) < 1) return; this.overClock = 0;
+    // At once after an edit: a zoo that stands still is drawn for a moment only, and would keep the old colors.
+    if (!on || ((this.overClock += dt) < 1 && sim.edits === this.overEdits)) return; this.overClock = 0; this.overEdits = sim.edits;
     const w = sim.state.world, d = sim.d, out = this.ground.over, n = w.w * w.h, put = (i: number, c: RGB, a: number) => { const k = i * 4; out[k] = c[0] * 255; out[k + 1] = c[1] * 255; out[k + 2] = c[2] * 255; out[k + 3] = a * 255; };
     if (this.overlay === 'exposure') { exposureField(sim); for (let i = 0; i < n; i++) { const v = Math.min(1, Math.max(0, d.exposure[i])); put(i, ramp(COOL_HOT, v), 0.5 + 0.36 * Math.min(1, v * 2.5)); } }
     else if (this.overlay === 'views') { const v = viewField(sim, only); this.best = only ? bestView(sim, only)?.spot.tile ?? -1 : -1; for (let i = 0; i < n; i++) { const why = v.why[i]; put(i, why ? why === 1 ? GOLD : FENCED : ramp(SEEN, Math.max(0, v.q[i])), v.q[i] < 0 ? 0 : 0.86); } }

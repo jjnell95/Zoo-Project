@@ -28,7 +28,7 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'paths', name: 'Paths', hint: 'Guests walk on paths. Draw a line, paint freely or fill a plaza, and lay one next to every exhibit.' },
     { id: 'plants', name: 'Foliage', hint: 'Animals like the trees and plants they know from home.' },
     { id: 'rocks', name: 'Rocks', hint: 'Many animals like a rock or two to climb on or hide behind.' },
-    { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Mix landscape paints swamps, tundra and tide pools.' },
+    { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Pick any terrain, then Mix landscape paints a whole savanna, woodland, rainforest, desert, swamp, tundra and more.' },
     { id: 'height', name: 'Height', hint: 'Make hills and valleys. Some animals love a good lookout. Paths can follow gentle slopes, but buildings need flat ground.' }] },
   { id: 'adopt', name: 'Adopt', title: 'Adopt animals', tabs: [
     { id: 'animals', name: 'Land', hint: 'Pick a species to adopt it or build a habitat for it.' },

@@ -22,7 +22,7 @@ import { Title } from './title.ts';
 import { Coach } from './coach.ts';
 import { centreOf, iconBtn, planOf, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
-import { boxOf, fitInto, type Box } from './boxes.ts';
+import { boxOf, fitInto, takes, type Box } from './boxes.ts';
 import { BUILDINGS } from '../content/index.ts';
 import { columns, sheets, side } from './art/index.ts';
 import { OVERLAY } from './text.ts';
@@ -95,9 +95,9 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     go(x, y) { if (isPhone()) { resume = null; books.open(null); lists.open(null); } app.follow(null); aim(x, y); },
     closeUp(id) { keys.clear(); hud.closePop(); wildlife.visit(id); },
     follow(ref) { if (!ref && !following) return; following = ref; game.view.follow(ref); root.classList.toggle('following', !!ref); }, following: () => following,
-    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; resume = t && from !== 'clear' ? from : null; if (t) { if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
-    dock: (c, item, liked) => { if (c) { resume = null; books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!); }, dockOpen: () => dock.category(),
-    list: (id, f) => { hud.closePop(); if (id) { resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
+    book: (t, a, back) => { hud.closePop(); const from = back ? dock.category() : null; resume = t && from !== 'clear' ? from : null; if (t) { app.tools.mark([]); if (dock.category()) dock.open(null); lists.open(null); newex.close(); } books.open(t, a); }, bookOpen: () => books.current(), bookPage: () => books.page(),
+    dock: (c, item, liked) => { const was = room(); if (c) { resume = null; books.open(null); lists.open(null); if (c === 'animals' || c === 'ocean' || c === 'dinos') newex.close(); } dock.open(c, item, liked); if (c && inspect.current() && !following) uncover(inspect.current()!, was); }, dockOpen: () => dock.category(),
+    list: (id, f) => { hud.closePop(); if (id) { app.tools.mark([]); resume = null; books.open(null); if (dock.category()) dock.open(null); } lists.open(id, f); if (id === 'messages') hud.unread = 0; dock.update(); }, listOpen: () => lists.current(),
     client, closed: id => newex.open(id), naming: () => !newex.el.hidden, fit,
     overlay: () => overlay, setOverlay(o) { overlay = o; game.view.setOverlay(o); root.dataset.overlay = o; hud.showOverlay(o); },
     portrait: (k, id, cls) => portraits.make(k, id, cls), menu: () => dialogs.menu(toTitle), postcard: id => dialogs.postcard(id), saveDialog: m => dialogs.saves(m, loaded), settings: () => dialogs.settings(), help: () => dialogs.help(),
@@ -114,7 +114,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const all = boxOf(world.getBoundingClientRect()), out = { ...all }, W = all.r - all.l;
     for (const e of [dock.side, dock.panel, lists.el, inspect.el, hud.bar, dock.card]) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
-      if (r.width > W * 0.6 || e === dock.card) { if (r.top + r.bottom < all.t + all.b) out.t = Math.max(out.t, r.bottom); else out.b = Math.min(out.b, r.top); } else if (r.left + r.right < all.l + all.r) out.l = Math.max(out.l, r.right); else out.r = Math.min(out.r, r.left);
+      // A sheet or a bar goes right across. The catalog of a phone on its side can take two thirds and still stands at the left.
+      if (r.width > W * 0.9 || e === dock.card) { if (r.top + r.bottom < all.t + all.b) out.t = Math.max(out.t, r.bottom); else out.b = Math.min(out.b, r.top); } else if (r.left + r.right < all.l + all.r) out.l = Math.max(out.l, r.right); else out.r = Math.min(out.r, r.left);
     }
     return out;
   }
@@ -145,11 +146,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const f = fitInto(box, { l: r.l + 12, t: r.t + 12, r: r.r - 12, b: r.b - 12 }, mid, 0.25); if (f.scale > 0.995 && Math.hypot(f.dx, f.dy) < 1) return;
     app.follow(null); offCentre(c.x, c.y, -((p.x - mid.x) * f.scale + f.dx), -((p.y - mid.y) * f.scale + f.dy), v.center().zoom / f.scale);
   }
-  /** A panel must not lie on top of the thing it is about. */
-  function uncover(ref: Ref) {
+  /** A panel must not lie on top of the thing it is about. With `was`, the room there was before a panel opened, only if that is what covers it:
+   *  a player who has moved on to work elsewhere is not fetched back. */
+  function uncover(ref: Ref, was?: Box) {
     const p = refPoint(app.sim(), ref);
     if (!p || following || !playing) return;
     const v = game.view, s = v.project(p.x, p.y), r = room();
+    if (was && !takes(was, r, s)) return;
     const body = ref.type === 'animal' && v.animalBounds(ref.id);
     if (body && r.r - r.l > 70 && r.b - r.t > 70) {
       // Leave air around the silhouette. Only pan as far as the panel requires.

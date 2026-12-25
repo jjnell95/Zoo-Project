@@ -211,7 +211,7 @@ export class Tools {
     if (!it || (a && s.scenario.only && !s.scenario.only.includes(a.species))) { this.app.toast('That item is unavailable here.'); return; }
     this.app.dock(it.cat, it.key);
     if (b) this.setOpts({ rot: b.rot, rotSet: true });
-    if (tool.kind === 'prop') this.setOpts({ plantRot: plant!.rot, plantScale: plant!.scale });
+    if (tool.kind === 'prop') this.setOpts({ scatter: false, mix: false, garden: undefined, plantRot: plant!.rot, plantScale: plant!.scale });   // one plant like that one, whatever was being planted before
     if (tool.kind === 'terrain') this.setOpts({ brush: 1, brushSet: true });
   }
 
@@ -431,14 +431,22 @@ export class Tools {
   private planPlace(id: PlaceId, p: Pick): Plan {
     const sim = this.app.sim(), w = sim.state.world, def = PLACES[id];
     const lay = (rot: Rot): PlaceCommand => { const [fw, fd] = placeSize(id, rot); return { type: 'place', place: id, x: Math.round(p.fx - fw / 2), y: Math.round(p.fy - fd / 2), rot }; };
+    const overlook = def.view && !def.pond;                   // without water of its own there is only an exhibit to look at
     if (!this.opts.rotSet) {                                  // turned so that guests can walk in, and a view has an exhibit in it, until the player says otherwise
-      const worth = (rot: Rot) => { const cmd = lay(rot); if (!sim.preview(cmd).ok) return 0; const r = reach(sim, placeFor(cmd), def.view ? rot : null); return 1 + (r.joined ? 2 : 0) + (r.joins[0].open ? 1 : 0) + (r.seen ? 4 : 0); };
+      const worth = (rot: Rot) => {
+        const cmd = lay(rot), o = sim.preview(cmd), r = reach(sim, placeFor(cmd), def.view ? rot : null);
+        // Every plan has its tall trees along the north. Between equals they go north or east, which is away from the camera as a zoo opens.
+        const behind = rot < 2 ? 0.5 : 0;
+        // Facing the animals with nothing but a path in the way: say so, and do not turn the benches to the fence instead.
+        if (!o.ok) return overlook && r.seen && o.bad?.length && o.bad.every(t => w.path[t]) ? 5 + behind : 0;
+        return 1 + (r.joined ? 2 : 0) + (r.joins[0].open ? 1 : 0) + (r.seen ? 8 : 0) + behind;
+      };
       let best = worth(this.opts.rot); for (const rot of [0, 1, 2, 3] as Rot[]) { const v = worth(rot); if (v > best) { best = v; this.opts.rot = rot; } }
     }
-    const cmd = lay(this.opts.rot), plan = placeFor(cmd), { joined, joins } = reach(sim, plan), shown = plan.tiles.filter(t => inside(w, t.x, t.y)), door = joins.find(j => j.open) ?? joins[0];
+    const cmd = lay(this.opts.rot), plan = placeFor(cmd), { joined, joins, seen } = reach(sim, plan, def.view ? this.opts.rot : null), shown = plan.tiles.filter(t => inside(w, t.x, t.y)), door = joins.find(j => j.open) ?? joins[0];
     const color = (t: typeof shown[number]) => { const i = idx(w, t.x, t.y); return t.path ? PATHS[w.path[i] ? PATH_IDS[w.path[i] - 1] : plan.path].color : TERRAIN[t.soil ?? TERRAIN_IDS[w.terrain[i]]].color; };
     const ghost: Ghost = { kind: 'habitat', ok: true, tiles: shown.map(t => idx(w, t.x, t.y)), colors: shown.map(color), plants: plan.tiles.flatMap(t => t.plants), structures: plan.stands, joins };
-    return { cmds: [cmd], ghost, note: `${def.name} · ${plan.width}\u00a0×\u00a0${plan.depth}`, front: joined && !door.open ? undefined : { x: door.x, y: door.y, open: door.open, word: 'Way in' } };
+    return { cmds: [cmd], ghost, note: `${def.name} · ${plan.width}\u00a0×\u00a0${plan.depth}`, front: joined && !door.open ? undefined : { x: door.x, y: door.y, open: door.open, word: 'Way in' }, warn: overlook && !seen ? 'There is no exhibit in view. Turn the open side to one.' : '' };
   }
   private forecastFor(ex: number, species: SpeciesId, add: number): Forecast | null {
     const sim = this.app.sim(), e = sim.d.byId.exhibit(ex), sp = SPECIES[species]; if (!e || !sp) return null;
@@ -519,6 +527,7 @@ export class Tools {
     }
     if (g?.kind === 'animal' && out.spots) g.spots = out.spots;
     if (g?.kind === 'tiles' && this.tool.kind === 'path' && this.stroke && out.ok) { const { cut, warn } = pathGap(this.app.sim(), g.tiles, out.bad); g.cut = cut; if (warn) plan.warn = out.reason ? `${out.reason} ${warn}` : warn; }
+    if (this.tool.kind === 'place' && plan.warn && out.ok && out.reason) plan.warn = `${out.reason} ${plan.warn}`;
     if (g?.kind === 'prop' && out.planting) {
       const skipped = g.items.length - out.planting.length;
       g.items = out.planting;
