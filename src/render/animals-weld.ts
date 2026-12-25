@@ -160,18 +160,18 @@ function mirrored(g: BufferGeometry): BufferGeometry {
 }
 
 /** Give every part of a rig that grows out of another its share of the seam between them. Parts and keys that change are replaced
- *  in the two lists. `made` holds what has been drawn for this species already: the same part between the same neighbors is made once. */
-export function weld(parts: readonly Part[], geo: BufferGeometry[], keys: string[], made: Map<string, BufferGeometry>, end: (i: number) => readonly number[], much = 1): void {
+ *  in the two lists. With `cut` the drawing gets more corners along the seam as well. `made` holds what has been drawn for this species already: the same part between the same neighbors is made once. */
+export function weld(parts: readonly Part[], geo: BufferGeometry[], keys: string[], made: Map<string, BufferGeometry>, end: (i: number) => readonly number[], cut = false): void {
   const joins: [child: number, parent: number][] = [];
   parts.forEach((p, i) => { if (p.parent >= 0 && GROWS.test(p.name) && geo[i].userData.solid?.length && geo[p.parent].userData.solid?.length) joins.push([i, p.parent]); });
   if (!joins.length) return;
   const forms = new Map<number, Form>(), form = (i: number) => { let f = forms.get(i); if (!f) forms.set(i, f = new Form(geo[i], parts[i].at)); return f; };
-  const wide = new Map<number, number>(), width = (i: number) => { let w = wide.get(i); if (w === undefined) wide.set(i, w = 0.62 * much * form(i).girth(parts[i].at, end(i))); return w; };
+  const wide = new Map<number, number>(), width = (i: number) => { let w = wide.get(i); if (w === undefined) wide.set(i, w = 0.62 * form(i).girth(parts[i].at, end(i))); return w; };
   const names = keys.slice(), done: [number, BufferGeometry][] = [];
   for (const i of new Set(joins.flat())) {
     const mine = joins.filter(j => j.includes(i)), key = names[i] + mine.map(([c, p]) => '&' + names[c === i ? p : c]).join(''); keys[i] = key;
     let g = made.get(key);
-    if (!g) made.set(key, g = join(geo[i], parts[i].at, mine.map(([c, p]) => ({ form: form(c === i ? p : c), wide: width(c), both: parts[c].side > 0 && !parts[i].side }))));
+    if (!g) made.set(key, g = join(geo[i], parts[i].at, mine.map(([c, p]) => ({ form: form(c === i ? p : c), wide: width(c), both: parts[c].side > 0 && !parts[i].side })), cut));
     done.push([i, g]);
   }
   for (const [i, g] of done) geo[i] = g;
@@ -182,6 +182,6 @@ export function weld(parts: readonly Part[], geo: BufferGeometry[], keys: string
   });
 }
 
-function join(g: BufferGeometry, at: readonly number[], seams: Seam[]): BufferGeometry {
-  const s = new Sheet(g, at, seams); s.refine((g.userData.loose as [number, number][] | undefined) ?? []); s.round(); return s.build(g);
+function join(g: BufferGeometry, at: readonly number[], seams: Seam[], cut: boolean): BufferGeometry {
+  const s = new Sheet(g, at, seams); if (cut) s.refine((g.userData.loose as [number, number][] | undefined) ?? []); s.round(); return s.build(g);
 }

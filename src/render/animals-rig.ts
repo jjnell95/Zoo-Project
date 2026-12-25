@@ -287,10 +287,10 @@ export class Shape {
   private tuft(root: V3, d: V3, l: number, S: V3, N: V3, wide: number, color: RGB, tip: RGB): this {
     const odd = (k: number) => { const v = Math.sin(root[0] * 57.3 + root[1] * 91.7 + root[2] * 33.1 + k * 12.9) * 43758.5; return v - Math.floor(v); };
     // How far along, how far across, how high it stands off the body, and how much of the color of the tip it has.
-    const at: [number, number, number, number][] = [[0, -0.55, 0, -0.16], [0, 0.55, 0, -0.16], [0.4, -0.94, 0.05, 0], [0.4, 0.94, 0.05, 0], [0.6 + 0.08 * odd(1), -0.3, 0.13, 0.35], [0.62 + 0.08 * odd(2), 0.36, 0.13, 0.35], [0.76 + 0.14 * odd(3), -0.86, 0.02, 1], [1, 0.3 * odd(4) - 0.1, 0, 1], [0.74 + 0.16 * odd(5), 0.88, 0.02, 1]];
+    const at: [number, number, number, number][] = [[0, this.detail > 1 ? -0.55 : 0, 0, -0.16], [0, 0.55, 0, -0.16], [0.4, -0.94, 0.05, 0], [0.4, 0.94, 0.05, 0], [0.6 + 0.08 * odd(1), -0.3, 0.13, 0.35], [0.62 + 0.08 * odd(2), 0.36, 0.13, 0.35], [0.76 + 0.14 * odd(3), -0.86, 0.02, 1], [1, 0.3 * odd(4) - 0.1, 0, 1], [0.74 + 0.16 * odd(5), 0.88, 0.02, 1]];
     const P: number[] = [], C: number[] = [], K: number[] = [], Q: number[] = [], D: number[] = [], pts = at.map(([t, s, h]) => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide));
     const hue = at.map(([, , , w]) => color.map((v, k) => (w < 0 ? v * (1 + w) : v + (tip[k] - v) * w))), way = at.map(([, s]) => { const f = [0, 1, 2].map(k => N[k] + S[k] * s * 0.42 + (d[k] / l) * 0.18), g = Math.hypot(...f); return f.map(v => v / g); });
-    for (const t of [[0, 3, 1], [0, 2, 3], [2, 5, 3], [2, 4, 5], [2, 6, 4], [4, 7, 5], [5, 8, 3]]) {
+    for (const t of [...(this.detail > 1 ? [[0, 3, 1]] : []), [0, 2, 3], [2, 5, 3], [2, 4, 5], [2, 6, 4], [4, 7, 5], [5, 8, 3]]) {
       for (const i of [t[0], t[2], t[1]]) { P.push(...pts[i]); C.push(...hue[i]); K.push(...way[i]); }
       for (const i of t) { Q.push(...pts[i]); D.push(...hue[i]); }
     }

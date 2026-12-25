@@ -207,7 +207,7 @@ export class Rig {
     this.parts.forEach((p, i) => this.byName.set(p.name, i));
     this.keys = this.parts.map(meshKey);
     this.geo = this.parts.map((p, i) => { let g = geometry.get(this.keys[i]); if (!g) geometry.set(this.keys[i], g = partGeometry(p)); return g; });
-    const drawn = this.keys.slice(); this.grown = !this.plan.swimmer && !this.plan.serpentine && !spec.continuous;
+    const drawn = this.keys.slice(); this.drawn = this.geo.slice(); this.grown = !this.plan.swimmer && !this.plan.serpentine && !spec.continuous;
     if (this.grown) weld(this.parts, this.geo, this.keys, geometry, i => this.tipOf(i));
     this.near = { keys: drawn, made: geometry, geo: [], done: false }; this.geo.forEach((g, i) => { g.userData.close ??= (until: number) => this.closeUp(until)?.[i] ?? null; });
     const all = (r: RegExp) => this.parts.map((_, i) => i).filter(i => r.test(this.parts[i].name));
@@ -230,8 +230,10 @@ export class Rig {
     this.rest = this.solveRest();
     if (this.tail.length === 2 && this.plan.sleep.includes('curl')) this.foldedTail = foldTail(this);
     const w = this.plan.waterline; this.float = this.plan.swimPitch < -1 ? this.hipH[1] + (2 * w - 1) * this.halfW : this.belly + (this.back - this.belly) * w;
-    this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color, v = g.attributes.position; if (c) for (let i = 0; i + 2 < c.count; i += 9) { const ux = v.getX(i + 1) - v.getX(i), uy = v.getY(i + 1) - v.getY(i), uz = v.getZ(i + 1) - v.getZ(i), wx = v.getX(i + 2) - v.getX(i), wy = v.getY(i + 2) - v.getY(i), wz = v.getZ(i + 2) - v.getZ(i), a = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); sum += a * Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n += a; } } this.light = n ? sum / n : 0.5;
+    this.joints = new Joints(this); let sum = 0, n = 0; for (const g of this.geo) { const c = g.attributes.color, v = g.attributes.position; if (c) for (let i = 0; i + 2 < c.count; i += 3) { const ux = v.getX(i + 1) - v.getX(i), uy = v.getY(i + 1) - v.getY(i), uz = v.getZ(i + 1) - v.getZ(i), wx = v.getX(i + 2) - v.getX(i), wy = v.getY(i + 2) - v.getY(i), wz = v.getZ(i + 2) - v.getZ(i), a = Math.hypot(uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx); sum += a * Math.sqrt(c.getX(i) * 0.3 + c.getY(i) * 0.6 + c.getZ(i) * 0.1); n += a; } } this.light = n ? sum / n : 0.5;
   }
+  /** The parts as they were drawn, before they were joined. */
+  readonly drawn: readonly THREE.BufferGeometry[];
   /** Are the parts of it joined into one skin? */
   private readonly grown: boolean; private readonly near: { keys: string[]; made: Map<string, THREE.BufferGeometry>; geo: THREE.BufferGeometry[]; done: boolean };
   /** The drawing with more corners to it, for the wildlife camera, or null while there is still some to do at `until`. A part or so is drawn each time it is asked for. */
@@ -240,7 +242,7 @@ export class Rig {
     while (n.geo.length < this.parts.length) {
       const i = n.geo.length, k = keys[i]; let g = n.made.get(k); if (!g) { if (performance.now() > until) return null; n.made.set(k, g = partGeometry(this.parts[i], true, CLOSE_UP)); } n.geo.push(g);
     }
-    if (!n.done) { if (performance.now() > until) return null; n.done = true; if (this.grown) weld(this.parts, n.geo, keys, n.made, i => this.tipOf(i)); }
+    if (!n.done) { if (performance.now() > until) return null; n.done = true; if (this.grown) weld(this.parts, n.geo, keys, n.made, i => this.tipOf(i), true); }
     return n.geo;
   }
   /** Where a part leads: the next joint along, the sole of a foot, the mouth, or else the far end of what is drawn. */

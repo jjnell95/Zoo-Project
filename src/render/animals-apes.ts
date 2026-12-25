@@ -109,7 +109,7 @@ const orangutan: RigSpec = {
     b.part('torso', null, [-0.12, 0.6, 0], s => {
       s.hull([[-0.42, 0.52, 0.32, 0.09], [-0.35, 0.66, 0.24, 0.19], [-0.15, 0.82, 0.25, 0.24], [0.05, 0.96, 0.36, 0.255], [0.2, 1.0, 0.48, 0.22], [0.3, 0.88, 0.6, 0.11]], shade(RED_L, RED, RED_D, 40, 110));
       // The coat hangs in long locks, three rows deep, darker underneath.
-      for (const z of [1, -1]) for (const [row, y, l, w, c] of [[0, 0.52, 0.32, 0.225, [RED_D, '#9A4623']], [1, 0.68, 0.3, 0.24, [RED, '#A24A25']], [2, 0.82, 0.26, 0.2, [RED_L, RED]]] as [number, number, number, number, string[]][]) for (let i = 0; i < 6 - row; i++) { const x = -0.36 + row * 0.1 + i * 0.105; s.lock([x, y, (w - 0.03 * Math.abs(i - 2.5)) * z], [x - 0.06, y - l * (0.85 + 0.2 * (i % 2)), (w + 0.03) * z], 0.13, [0, 0.25, z], c[i % 2]); }
+      for (const z of [1, -1]) for (const [row, y, l, w, c] of [[0, 0.52, 0.32, 0.225, [RED_D, '#9A4623']], [1, 0.68, 0.3, 0.24, [RED, '#A24A25']], [2, 0.82, 0.26, 0.2, [RED_L, RED]]] as [number, number, number, number, string[]][]) for (let i = 0; i < 9 - row; i++) { const x = -0.375 + row * 0.085 + i * 0.07, hang = l * (0.82 + 0.24 * ((i * 0.62 + row * 0.35) % 1)); s.lock([x, y + 0.012 * (i % 2), (w - 0.02 * Math.abs(i - 4)) * z], [x - 0.05 - 0.02 * (i % 3), y - hang, (w + 0.03) * z], 0.092, [0, 0.25, z], c[i % 2]); }
     });
     b.part('neck', 'torso', [0.16, 0.84, 0], s => { s.limb([[0.12, 0.84, 0.17, 0.16], [0.28, 0.95, 0.13, 0.13]], RED); for (const z of [1, -1]) for (const [x, y] of [[0.24, 0.98], [0.16, 0.9], [0.27, 0.86]]) s.lock([x, y, 0.13 * z], [x - 0.1, y - 0.22, 0.2 * z], 0.12, [0, 0.2, z], RED_L, RED); });
     b.part('head', 'neck', [0.27, 0.95, 0], s => {
@@ -127,8 +127,8 @@ const orangutan: RigSpec = {
       s.stamp([[-0.05, 0.853], [0, 0.858], [0.05, 0.853], [0.05, 0.849], [0, 0.853], [-0.05, 0.849]], '#3A2623', { from: 'front', eps: 0.002, min: 0.05 }).stamp(stripeOf(0.44, 0.842, 0.525, 0.853, 0.005), '#3A2623', { eps: 0.002 });
       s.orb(0.42, 1.004, 0.031, 0.0125, [0.95, 0.12, 0.3], '#8A5428', dark, 0.55);
       for (const [x, z] of [[0.475, 0], [0.44, 0.05], [0.44, -0.05], [0.4, 0.085], [0.4, -0.085]]) s.lock([x, 0.835, z], [x - 0.05, 0.685 + Math.abs(z), z * 0.8], 0.07, [0.7, 0, z * 12], RED_L, RED);
-    }, { tag: lord ? 'lord' : '' });
-    const fringe = (l: [number, number][], z: number, c: string, d: number) => (s: Shape) => { for (const [x, y] of l) { s.lock([x, y, z + 0.05], [x - 0.07, y - d, z + 0.075], 0.11, [0, 0, 1], c, RED_D); s.lock([x - 0.05, y, z], [x - 0.15, y - d, z + 0.01], 0.1, [-1, 0, 0.4], RED_D); } };
+    }, { tag: lord ? 'lord' : b.v.young ? 'kid' : '' });
+    const fringe = (l: [number, number][], z: number, c: string, d: number) => (s: Shape) => { for (const [x, y] of l) { s.lock([x + 0.02, y, z + 0.05], [x - 0.04, y - d * 0.9, z + 0.075], 0.075, [0, 0, 1], c, RED_D); s.lock([x - 0.035, y + 0.02, z + 0.035], [x - 0.11, y - d, z + 0.055], 0.075, [-0.5, 0, 1], RED_D, c); s.lock([x - 0.05, y, z], [x - 0.15, y - d, z + 0.01], 0.08, [-1, 0, 0.4], RED_D); } };
     pawLeg(b, 'front', { x: 0.14, y: 0.8, k: 0.44, z: 0.21, top: 0.12, wide: 0.09, arm: 0.075, bone: 0.055, paw: 0.05, toe: 1.8, foot: 0.12, back: 0.02, up: RED, low: bands(RED, HAND, HAND), hand: { skin: HAND, nail: '#2C1F1D', reach: 0.125, slim: 0.95 }, mark: fringe([[0.12, 0.76], [0.16, 0.62], [0.12, 0.52]], 0.2, RED, 0.2), markLow: fringe([[0.14, 0.42], [0.18, 0.32]], 0.2, RED, 0.17) });
     pawLeg(b, 'hind', { x: -0.27, y: 0.46, k: 0.25, z: 0.15, top: 0.13, wide: 0.09, arm: 0.075, bone: 0.054, paw: 0.05, toe: 2, flat: true, back: -0.06, up: RED, low: bands(RED, HAND, HAND), hand: { skin: HAND, nail: '#2C1F1D', reach: 0.13, thumb: 0.9, slim: 0.95 } });
     b.muzzle = [0.5, 0.82];
@@ -208,8 +208,8 @@ const lemur: RigSpec = {
     b.part('neck', 'torso', [0.13, 0.3, 0], s => s.limb([[0.1, 0.29, 0.06, 0.05], [0.19, 0.36, 0.045, 0.043]], shade(DOVE_D, DOVE, CHALKY, 60, 100)));
     b.part('head', 'neck', [0.18, 0.365, 0], s => {
       s.limb([[0.15, 0.378, 0.04, 0.045], [0.195, 0.38, 0.056, 0.058], [0.235, 0.368, 0.044, 0.042], [0.26, 0.358, 0.024, 0.022], [0.305, 0.345, 0.014, 0.014]], (a, i) => (i > 2 ? INK : a < 40 ? DOVE_D : CHALKY), { seg: 8 });
-      s.stamp(blot(0.227, 0.38, 0.0215, 9, 0.06, 1.1, 1), INK, { eps: 0.0022 }).stamp(blot(0.036, 0.386, 0.02, 9, 0.06, 0.8, 1), INK, { from: 'front', eps: 0.0022 }).stamp(blot(-0.036, 0.386, 0.02, 9, 0.06, 0.8, 1), INK, { from: 'front', eps: 0.0022 });
-      s.orb(0.232, 0.381, 0.0335, 0.0125, [0.66, 0.1, 0.75], '#E08A2B', INK, 0.42);
+      s.stamp(blot(0.226, 0.38, 0.0235, 9, 0.06, 1.1, 1), INK, { eps: 0.0022 }).stamp(blot(0.036, 0.386, 0.02, 9, 0.06, 0.8, 1), INK, { from: 'front', eps: 0.0022 }).stamp(blot(-0.036, 0.386, 0.02, 9, 0.06, 0.8, 1), INK, { from: 'front', eps: 0.0022 });
+      s.orb(0.231, 0.381, 0.0335, 0.0165, [0.6, 0.1, 0.8], '#EE922A', INK, 0.4);
     });
     b.pair('ear', 'head', [0.18, 0.425, 0.035], s => s.leaf([0.18, 0.42, 0.035], [0.168, 0.478, 0.058], 0.045, [0.9, 0, 0.35], CHALKY, DOVE_D, { broad: 0.4, foot: 1 }), { chiral: true });
     b.part('tail', 'torso', [-0.18, 0.35, 0], s => s.limb([[-0.17, 0.35, 0.022], [-0.24, 0.39, 0.026], [-0.29, 0.44, 0.029], [-0.325, 0.5, 0.031], [-0.34, 0.565, 0.032]], bands(CHALKY, INK, CHALKY, INK), { seg: 5, caps: 'none' }));
