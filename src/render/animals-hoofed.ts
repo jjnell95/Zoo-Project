@@ -30,6 +30,8 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
       // The head is drawn along the line from the poll to the lips: a deep round jowl, a straight nose and a muzzle
       // that widens again at the nostrils. From the corner of the mouth forward the lower jaw is a part of its own.
       const muzzle = horse ? '#4A3830' : '#393338', lip = horse ? '#F6DFBA' : muzzle, mouth = '#4A2E31';
+      // Finer stripes run down the jowl toward the corner of the mouth, across the head and the jaw alike.
+      const jowl = (s: Shape) => { if (!horse) for (let i = 0; i < 4; i++) s.stamp(stripe([[.992-.03*i,1.607-.043*i],[1.045-.03*i,1.54-.047*i],[1.108-.032*i,1.474-.048*i],[1.162-.036*i,1.412-.046*i]], [.003,.021,.018,.002]), K); };
       b.part('head', 'neck', [0.88, 1.68, 0], s => {
         s.limb([[.785,1.734,.095,.087],[.903,1.665,.15,.122,.158],[1.007,1.564,.137,.11,.166],[1.072,1.502,.122,.097,.1],[1.131,1.445,.108,.087,.04],[1.241,1.339,.092,.084,.026],[1.303,1.28,.084,.087,.032],[1.344,1.24,.052,.066,.036]],
           (a,i) => i > 3 && a > 162 ? mouth : horse ? i > 4 ? (a < 112 ? muzzle : lip) : i > 3 ? lip : a > 127 ? '#E0B175' : W : i > 4 ? (a > 119 ? '#68595A' : muzzle) : i > 3 ? '#9D9086' : W, { seg: 10, caps: 'end' });
@@ -41,6 +43,7 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           }
           for (const k of [-1,0,1]) s.stamp(stripe([[.923,k*.039],[1.074,k*.041],[1.212,k*.031]], [.01,.017,.004]), K, {from:'top'});
           s.stamp(stripe([[1.002,1.657],[1.056,1.603],[1.137,1.53],[1.203,1.411]], [.049,.041,.028,.006]), K);
+          jowl(s);
         } else {
           s.stamp(stripe([[.94,1.775],[1.085,1.6],[1.186,1.466]],[.014,.035,.01]),'#96532E');
           s.stamp(stripe([[1.07,1.368],[1.214,1.342],[1.26,1.319]],[.006,.062,.027]),'#EAC99A');
@@ -54,8 +57,8 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           s.lock([x,1.79,.01], [x-.037,1.899+.016*Math.sin(j*2),.004], .057,[0,.1,1],K,'#594b43');
         }
       });
-      b.part('jaw', 'head', [.955,1.532,0], s => s.limb([[.93,1.52,.05,.07,.064],[1.091,1.403,.05,.072,.058],[1.194,1.318,.04,.068,.036],[1.253,1.265,.03,.058,.028],[1.287,1.239,.012,.036,.016]],
-        (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#68595A' : muzzle) : horse ? '#E0B175' : W, { seg: 7 }));
+      b.part('jaw', 'head', [.955,1.532,0], s => { s.limb([[.93,1.52,.05,.07,.064],[1.091,1.403,.05,.072,.058],[1.194,1.318,.04,.068,.036],[1.253,1.265,.03,.058,.028],[1.287,1.239,.012,.036,.016]],
+        (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#68595A' : muzzle) : horse ? '#E0B175' : W, { seg: 7 }); jowl(s); });
       b.pair('ear', 'head', [.866,1.77,.066], s => {
         if (grevy) {
           s.leaf([.866,1.767,.066],[.792,2.064,.223],.208,[.86,.15,.49],K,'#C3A994',{broad:.68,cup:.063});
