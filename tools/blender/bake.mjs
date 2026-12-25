@@ -3,7 +3,7 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -12,20 +12,32 @@ const args = process.argv.slice(2);
 // Name the runner, or stop, before doing any work.
 const blender = args.includes('--anchors-only') ? null : runner();
 mkdirSync(tmp, { recursive: true });
+// A model is a file zoo_<content ID>.py. Its anchors are the game's own
+// measurements of that species or building, so nothing here names one.
+const ids = readdirSync(resolve(root,'tools/blender')).map(f => /^zoo_(\w+)\.py$/.exec(f)?.[1]).filter(Boolean).sort();
 const source = await build({
   stdin: { loader: 'ts', resolveDir: root, contents: `
     import { rigOf } from './src/render/animals.ts';
+    import { PATTERNS } from './src/render/patterns.ts';
     import { SEATS } from './src/render/models-seats.ts';
     import { BUILDINGS } from './src/content/buildings.ts';
-    const { w, d, height } = BUILDINGS.rainforest_cafe;
-    const rig = rigOf('giraffe',true,false);
-    export default {
-      rainforest_cafe: { w,d,height,seats: SEATS.rainforest_cafe },
-      giraffe: {
+    import { SPECIES } from './src/content/species.ts';
+    const species = id => {
+      const rig = rigOf(id,true,false);
+      return { kind:'species',
         bones: rig.parts.map(p => ({name:p.name, at:p.at, parent:rig.parts[p.parent]?.name})),
         feet: rig.legs.map(p => p.sole),
-      },
+        // The standing adult male, which the game checks the mesh against.
+        box: { min:[rig.box.min.x,rig.box.min.y], max:[rig.box.max.x,rig.box.max.y] }, len: rig.spec.len,
+        // Side elevation of the shared coat painting, where the species has one.
+        plate: PATTERNS[id] ?? null };
     };
+    const building = id => {
+      const { w, d, height } = BUILDINGS[id];
+      return { kind:'building', w,d,height, seats: SEATS[id] ?? [] };
+    };
+    export default Object.fromEntries(${JSON.stringify(ids)}.flatMap(id =>
+      id in SPECIES ? [[id,species(id)]] : id in BUILDINGS ? [[id,building(id)]] : []));
   ` },
   platform: 'node', format: 'esm', bundle: true, loader: { '.webp':'dataurl' }, write: false,
 });
