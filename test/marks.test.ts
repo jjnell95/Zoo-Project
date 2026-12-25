@@ -33,7 +33,7 @@ test('material, lamp and paint share a tag and never touch one another, whoever 
 
 const pane = new THREE.Color(C.window), isPane = (g: THREE.BufferGeometry, i: number) => { const c = g.attributes.color; return Math.abs(c.getX(i) - pane.r) + Math.abs(c.getY(i) - pane.g) + Math.abs(c.getZ(i) - pane.b) < 1e-5; };
 test('every building keeps its grain, its lit windows and its lit sign when it takes paint', () => {
-  let both = 0;
+  let both = 0; for (const id of ['great_barn', 'paleo_lab', 'reptile_house'] as const) assert.ok(Array.from(buildingShape(id).body.attributes.aGlow.array).some(t => lampOf(t) === WINDOW), id);
   for (const id of BUILDING_IDS) {
     const g = buildingShape(id).body, a = g.attributes.aGlow, p = g.attributes.position, coat = paintedColors(g, 'navy', 'rose');
     for (let i = 0; i < a.count; i += 3) {

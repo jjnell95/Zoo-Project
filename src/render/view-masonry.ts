@@ -57,8 +57,8 @@ paint('rock_boulder_cracked',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
   '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
 
-// Panes light up in the evening. They have no grain.
-const [glass, shine] = [C.window, C.shine].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
+// Panes light up in the evening. They have no grain. Most are of one blue, the rest are the dark glass of the great barn and the yellow glass of a few houses.
+const [shine, ...glass] = [C.shine, C.window, '#4F8FA8', '#F7C66A', '#FFD98A'].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
 /** Write what each face is made of into its tag (surface-tag.ts): the layer, and 32 or 64 more for the way the grain runs.
  * Only the original faces are tagged. A cutaway or reduced mesh carries
  * the same values and reads from the same object-local coordinates. */
@@ -67,7 +67,7 @@ export function markMaterials(g: THREE.BufferGeometry) {
   let pane = false;
   for (let k = 0; k < p.count; k += 3) {
     const swatch = key(c.getX(k), c.getY(k), c.getZ(k));
-    pane = swatch === glass || (pane && swatch === shine);               // the gleam lies on the pane before it. Elsewhere the same pale blue is a wet nose or a lemon
+    pane = glass.includes(swatch) || (pane && swatch === shine);               // the gleam lies on the pane before it. Elsewhere the same pale blue is a wet nose or a lemon
     if (pane) { setLamp(tags, k, WINDOW); continue; }
     const layer = g.userData.surfaces?.[k/3] ?? materials.get(swatch);
     if (!layer) continue;
