@@ -153,6 +153,7 @@ for (let i = 0; i < DIGS.length; i += places) {
 // Plan views come from the tour saves. Destinations stay tied to exhibits
 // even as the animals wander. Adjacent tiles of the same color share a run.
 const archways = {
+  'Willow Bend Zoo': [[52.5,86,'Fountain Court'], [14,60,'Treetop Hollow'], [43,24,'Savanna Walk'], [84,18,'Tarn Hill'], [58,60,'Willow Lake'], [82,79,'Kelp Cove']],
   'Fossil Coast': [[60,5,'Glacier Ridge'], [26,36,'Cypress Swamp'], [91,36,'Ancient Seas'], [60,80,'Tide Pools']],
   'Wild Shores': [[26,3.5,'Headwaters'], [84,3.5,'Sun Terraces'], [56,44.8,'Canopy Walk'], [56,74.5,'Lighthouse Lagoon'], [85,92,'Dolphin Theater']],
   'Canopy Bird Park': [[31,3.4,'Owl Ridge'], [32,25,'Lagoon'], [23,37,'Red Gum Walk']],
