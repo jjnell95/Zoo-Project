@@ -3,7 +3,6 @@
 // else has its corners gathered on a coarse grid. Colours and wind come along.
 import * as THREE from 'three';
 import { soften } from './kit.ts';
-import { WINDOW } from './view-mood.ts';
 
 /** The camera never drops below 35 degrees, so nothing that faces down this steeply can ever be seen. It still casts a shadow. */
 const UNDER = -0.86;
@@ -130,8 +129,6 @@ export function version(g: THREE.BufferGeometry, cell: number, least = 0): THREE
   lay(up); const own = g.attributes.normal.array; for (const i of L.list) { for (let j = 0; j < 3; j++) { pos[v * 3 + j] = all[i * 3 + j]; nor[v * 3 + j] = own[i * 3 + j]; } src[v] = dye[v] = i; v++; } lay(under);
   const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   for (const k of Object.keys(g.attributes)) { if (k === 'position' || k === 'normal') continue; const A = g.attributes[k] as THREE.BufferAttribute, s = A.itemSize, from = k === 'color' || k === 'aMask' || k === 'aGlow' ? dye : src, to = new (A.array.constructor as Float32ArrayConstructor)(total * s); for (let i = 0; i < total; i++) for (let j = 0; j < s; j++) to[i * s + j] = A.array[from[i] * s + j]; if (k === 'aLeaf') for (let i = 0; i < total; i++) { const w = L.wide(src[i]); to[i * 4 + 2] *= w; to[i * 4 + 3] *= w; }
-    // A pane or a sign is lit or it is not. A mark that ran from one corner to the next would pass through every other on its way.
-    if (k === 'aGlow') for (let i = 0; i + 2 < total; i += 3) if (Math.min(to[i], to[i + 1], to[i + 2]) <= WINDOW) to[i] = to[i + 1] = to[i + 2] = A.array[dye[i]];
     o.setAttribute(k, new THREE.BufferAttribute(to, s, A.normalized)); }
   o.boundingBox = g.boundingBox; o.boundingSphere = g.boundingSphere; o.userData.seen = up.length * 3 + m; if (leaves) o.userData.cast = up.length * 3 + Math.ceil(m / 12) * 6; return o;
 }

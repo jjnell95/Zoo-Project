@@ -6,6 +6,7 @@ import { C, PLANK, SHINGLE, WALNUT, LOGS, deeper } from './models-parts.ts';
 import { ENAMEL, FRAME, RIM } from './models-signs.ts';
 import { PAINTS, PAINT_IDS, stainable, type Painted, type Stained } from '../content/paints.ts';
 import type { BarrierId, BuildingId, PaintId } from '../core/types.ts';
+import { paintMark, roleOf, setPaint, toneOf } from './surface-tag.ts';
 
 /** Shades of one color, the plainest first: the others keep their distance from it, lighter or darker, whatever they are painted. */
 type Family = string | readonly string[];
@@ -79,8 +80,6 @@ const STAINS: Record<Stained, readonly Family[]> = {
 const DOOR = 0.36;
 
 /* ------------------------------------------------------------------ marks */
-/** What a face wears: 0 nothing, 1 the main color, 2 the accent, and how much lighter or darker than plain, in sixteenths. */
-export const MARK = (role: 0 | 1 | 2, shade: number) => role * 128 + Math.round(shade * 16) * 512;
 const hexOf = new THREE.Color(), light = (hex: string) => { const c = hexOf.set(hex); return c.r * 0.3 + c.g * 0.59 + c.b * 0.11; };
 const srgb = (v: number) => Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
 /** A color as it is written, 0xRRGGBB. Faces of one color come in runs, so the last answer is mostly the next. */
@@ -89,7 +88,7 @@ function table(a: Pick<Areas, 'main' | 'accent'>): Map<number, number> {
   const m = new Map<number, number>();
   for (const [role, list] of [[1, a.main], [2, a.accent]] as const) for (const f of list ?? []) {
     const tones = typeof f === 'string' ? [f] : f, plain = light(tones[0]);
-    for (const t of tones) { const k = parseInt(t.slice(1), 16); if (!m.has(k)) m.set(k, MARK(role, Math.min(1.6, Math.max(0.45, light(t) / plain)))); }
+    for (const t of tones) { const k = parseInt(t.slice(1), 16); if (!m.has(k)) m.set(k, paintMark(role, Math.min(1.6, Math.max(0.45, light(t) / plain)))); }
   }
   return m;
 }
@@ -98,9 +97,9 @@ function marks(g: THREE.BufferGeometry, by: Map<number, number>, spared: (i: num
   const p = g.attributes.position, c = g.attributes.color; if (!p || !c || !by.size) return null; const out = new Uint16Array(p.count / 3); let any = false;
   for (let i = 0; i < p.count; i += 3) {
     const v = by.get(written(c.getX(i), c.getY(i), c.getZ(i))); if (!v) continue;
-    const mid = (k: 0 | 1 | 2) => (p.getComponent(i, k) + p.getComponent(i + 1, k) + p.getComponent(i + 2, k)) / 3, x = mid(0), y = mid(1), z = mid(2), role = (v >> 7) & 3;
+    const mid = (k: 0 | 1 | 2) => (p.getComponent(i, k) + p.getComponent(i + 1, k) + p.getComponent(i + 2, k)) / 3, x = mid(0), y = mid(1), z = mid(2), role = roleOf(-v);
     if (spared(i, x, y, z, role)) continue;
-    out[i / 3] = role === 1 && trim?.(x, y, z) ? v + 128 : v; any = true;
+    out[i / 3] = role === 1 && trim?.(x, y, z) ? v + paintMark(2, 0) - paintMark(1, 0) : v; any = true;
   }
   return any ? out : null;
 }
@@ -111,10 +110,9 @@ export function buildingMarks(id: BuildingId, g: THREE.BufferGeometry): Uint16Ar
 export function fenceMarks(id: BarrierId, gate: boolean, g: THREE.BufferGeometry): Uint16Array | null {
   return stainable(id) ? marks(g, table({ main: STAINS[id] }), (_i, x) => gate && Math.abs(x) < DOOR) : null;
 }
-/** Write the marks into the channel the surface tags travel in, above the seven bits those use. */
+/** Write the marks into the tags of a shape. */
 export function tag(g: THREE.BufferGeometry, m: Uint16Array | null): void {
-  if (!m) return; const a = g.attributes.aGlow.array as Float32Array;
-  for (let t = 0; t < m.length; t++) if (m[t]) for (let k = 0; k < 3; k++) a[t * 3 + k] -= m[t];
+  if (!m) return; for (let t = 0; t < m.length; t++) if (m[t]) setPaint(g.attributes.aGlow, t * 3, m[t]);
 }
 
 /* ------------------------------------------------------------------ putting it on */
@@ -125,15 +123,13 @@ export function wear(bright: number, main: PaintId | null | undefined, accent?: 
 }
 export const paintUniforms = { uPaint: { value: linear } };
 export const PAINT_PARS = `uniform vec3 uPaint[${linear.length}];`;
-/** After vInst is read and before anything is lit. All three corners of a face carry the same mark. */
+/** After vInst is read and the tag is taken apart (surface-tag.ts), and before anything is lit. */
 export const PAINT = /* glsl */`
 {
-  float mark = floor(max(0.0, 0.5 - aGlow) / 128.0);
-  if (mark > 0.5) vGlow = aGlow + mark * 128.0;
   if (max(vInst.g, vInst.b) > 1.5) {
-    if (mark > 0.5) {
-      float role = mod(mark, 4.0), can = role < 1.5 ? vInst.g : vInst.b;
-      if (can > 1.5) vColor.rgb = min(vec3(1.0), uPaint[int(can - 1.5)] * floor(mark / 4.0) / 16.0);
+    if (paintRole > 0) {
+      float can = paintRole == 1 ? vInst.g : vInst.b;
+      if (can > 1.5) vColor.rgb = min(vec3(1.0), uPaint[int(can - 1.5)] * paintTone);
       else vColor.rgb = color;
     } else vColor.rgb = color;
     #ifdef USE_BATCHING
@@ -146,6 +142,6 @@ export const PAINT = /* glsl */`
 /** The same on paper: the colors of a shape as this coat leaves them, for portraits and ghosts. */
 export function paintedColors(g: THREE.BufferGeometry, main: PaintId | null, accent: PaintId | null): THREE.BufferAttribute {
   const c = g.attributes.color, a = g.attributes.aGlow, out = Float32Array.from(c.array as Float32Array), on = [main, accent].map(p => (p ? linear[PAINT_IDS.indexOf(p)] : null));
-  for (let i = 0; i < c.count; i++) { const v = Math.floor(Math.max(0, 0.5 - a.getX(i)) / 128), p = v ? on[(v % 4) - 1] : null; if (!p) continue; const k = Math.floor(v / 4) / 16; out[i * 3] = Math.min(1, p.r * k); out[i * 3 + 1] = Math.min(1, p.g * k); out[i * 3 + 2] = Math.min(1, p.b * k); }
+  for (let i = 0; i < c.count; i++) { const v = a.getX(i), role = roleOf(v), p = role ? on[role - 1] : null; if (!p) continue; const k = toneOf(v); out[i * 3] = Math.min(1, p.r * k); out[i * 3 + 1] = Math.min(1, p.g * k); out[i * 3 + 2] = Math.min(1, p.b * k); }
   return new THREE.BufferAttribute(out, 3);
 }

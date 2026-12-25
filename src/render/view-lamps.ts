@@ -8,7 +8,8 @@ import { groundY } from '../core/grid.ts';
 import { hub, WHEEL } from './models-midway.ts';
 import { FESTIVE, buildingShape, buildingSpot, facing } from './view-objects.ts';
 import { APRON, WATER_ID } from './view-relief.ts';
-import { GLOW_TOP, WINDOW, type MoodUniforms } from './view-mood.ts';
+import { GLOW_TOP, type MoodUniforms } from './view-mood.ts';
+import { WINDOW, lampOf } from './surface-tag.ts';
 
 type RGB = [number, number, number];
 /** Bulbs round the rim of the big wheel. */
@@ -34,7 +35,7 @@ export function lightsOf(id: BuildingId): Light[] {
   const have = known.get(id); if (have) return have; const out: Light[] = [], D = BUILDINGS[id], { body, glow } = buildingShape(id); known.set(id, out); if (!D) return out;
   const warm = D.role === 'enrich' || D.role === 'shelter';
   if (glow) for (const k of lumps(glow, 0.3, () => true)) { const lamp = D.role === 'light', small = k.r < 0.12 && !lamp; out.push({ x: k.x, y: k.y, z: k.z, reach: lamp ? 3 : small ? 1.5 : 2.1, power: lamp ? 0.98 : small ? 0.3 : 0.7, size: lamp ? 2.5 : small ? 0.55 : 1.1, color: warm ? EMBER : WARM }); }
-  const tags = body.attributes.aGlow; if (tags) for (const k of lumps(body, 0.34, i => tags.getX(i) === WINDOW)) { const l = Math.hypot(k.nx, k.nz) || 1; out.push({ x: k.x + k.nx / l * 0.45, y: k.y, z: k.z + k.nz / l * 0.45, reach: 1.25, power: 0.42, size: 0, color: WARM }); }
+  const tags = body.attributes.aGlow; if (tags) for (const k of lumps(body, 0.34, i => lampOf(tags.getX(i)) === WINDOW)) { const l = Math.hypot(k.nx, k.nz) || 1; out.push({ x: k.x + k.nx / l * 0.45, y: k.y, z: k.z + k.nz / l * 0.45, reach: 1.25, power: 0.42, size: 0, color: WARM }); }
   if (id === 'ferris_wheel') { out.push({ x: 0, y: 0.9, z: 0.8, reach: 3.2, power: 0.8, size: 0, color: WARM }); return out; }
   const party = FESTIVE.has(D.role); if (D.onPath || !(party || PORCH.has(D.role))) return out;
   // The front edge of the awning or the eaves, at a height a hand could reach.

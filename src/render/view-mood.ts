@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { LightId } from '../core/types.ts';
 import { KEY } from './view-light.ts';
+import { SIGN, WINDOW } from './surface-tag.ts';
 import type { Rig } from './view-camera.ts';
 
 type RGB = [number, number, number];
@@ -142,14 +143,12 @@ if (uDew > 0.0) {
   totalEmissiveRadiance += vec3(1.0, 0.96, 0.86) * (uDew * dot1 * wink * grass * step(0.80, h) * (1.0 - smoothstep(0.02, 0.05, wide)));
 }
 `;
-/** Marks in the lamp channel of a model, out of reach of the surface layers: a pane of window glass (view-masonry.ts), and a painted sign with a light turned on it. */
-export const WINDOW = -200, SIGN = -240;
-/** Lamps, lit globes and windows. A place that is shut keeps its windows dark. */
+/** Lamps, lit globes, and the panes and signs that carry a lamp in their tag (surface-tag.ts). A place that is shut keeps its windows dark. */
 export const GLSL_LAMPLIT = /* glsl */`
 if (uLamps > 0.0) {
   float open = smoothstep(0.82, 0.95, vInst.r);
-  if (vGlow < -220.0) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.46) * (0.62 * uLamps * open);
-  else if (vGlow < -190.0) {
+  if (lampBits == ${SIGN}) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.46) * (0.62 * uLamps * open);
+  else if (lampBits == ${WINDOW}) {
     float glow = uLamps * open; vec3 warm = mix(vec3(1.0, 0.46, 0.13), vec3(1.0, 0.76, 0.38), clamp(nz0(vBuild.xy * 5.0 + vBuild.zx * 5.0).x * 1.3 - 0.1, 0.0, 1.0));
     diffuseColor.rgb *= 1.0 - 0.75 * glow; totalEmissiveRadiance += warm * glow;
   } else if (vGlow > 0.5 && vGlow < 1.5) totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + vec3(0.22, 0.13, 0.04)) * uLamps * open;
