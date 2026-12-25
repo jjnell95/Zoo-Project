@@ -165,6 +165,7 @@ test('a turning camera paints just once, preserves settled squares and honours e
     draws=copies=0;
     sheet.paint(gl,camera,1151,719,1/30,moving);
     assert.equal(sheet.u.uSheetMoving.value,moving);
+    assert.equal(sheet.pixelsPerTile.value, (moving ? 576 : 1151) / 2, 'detail follows the actual target');
     assert.equal(target,nested);
     assert.equal(alpha,.3);
   };

@@ -10,10 +10,10 @@ export const details = {
 };
 details.uSurface.value.needsUpdate = true;
 
-const SIDE = 512;
+export const SURFACE_SIDE = 512;
 export async function readSurfaces(source: string) {
   if (details.uNatural.value > 0) return;
-  const image = new Image();
+  const SIDE = SURFACE_SIDE, image = new Image();
   image.src = source;
   await image.decode();
   if (image.width !== 4 * SIDE || image.height !== COUNT / 4 * SIDE) throw new Error('Incorrect surface sheet size');
@@ -32,6 +32,9 @@ export async function readSurfaces(source: string) {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.generateMipmaps = true;
+  // Oblique ground and walls need more samples along the foreshortened
+  // axis. Three caps this to the device limit and handles missing support.
+  t.anisotropy = 4;
   t.needsUpdate = true;
   details.uSurface.value.dispose();
   details.uSurface.value = t;

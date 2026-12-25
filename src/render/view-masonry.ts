@@ -122,6 +122,22 @@ if (vGlow < -.5 && uNatural > .5) {
     } else if (layer == ${SURFACES.leafy_grass[0]}) {
       uv = st * 2.4;
       strength = .32;
+    } else if (layer == ${SURFACES.stacked_stone_wall[0]}) {
+      // The fence already models every stone and joint. Give those faces
+      // the grain of a single stone instead of printing a wall on each one.
+      if (floor(vInst.a) < 19.5) {
+        layer = ${SURFACES.rock_boulder_cracked[0]};
+        uv = st * 1.32;
+        strength = .155;
+      } else {
+        uv = st * .46;
+        strength = .21;
+      }
+    } else if (layer == ${SURFACES.stone_brick_wall_001[0]}) {
+      // The cut-stone atlas has about half as many courses per image
+      // as the rubble wall. Give both a course height around .12 tiles.
+      uv = st * .96;
+      strength = .22;
     } else {
       uv = st * (layer == ${SURFACES.rock_boulder_cracked[0]} ? 1. : .65);
       strength = layer == ${SURFACES.white_plaster_02[0]} ? .105 : .215;
