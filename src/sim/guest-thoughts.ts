@@ -107,6 +107,10 @@ export const CAUSES = {
 } as const satisfies Record<string, CauseDef>;
 /** What people say about one kind of animal and no other, now and then in place of the lines above. */
 const ABOUT: Partial<Record<SpeciesId, string[]>> = {
+  gerenuk: ['It is standing up to eat, just like I do!', 'How does it balance like that?'],
+  pallas_cat: ['Who are you frowning at, kitty?', 'I can only see two eyes behind that rock!'],
+  crested_porcupine: ['Listen, its tail is rattling!', 'I would not want to sit on that!'],
+  japanese_macaque: ['Look at that happy red face!', 'I want a hot bath like that too!'],
   red_river_hog: ['I love the white tassels on those ears!'],
   dromedary: ['One hump and feet as wide as plates!'],
   sable_antelope: ['Look how far back those horns curve!'],

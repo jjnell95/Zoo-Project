@@ -1,7 +1,7 @@
 // Eating leaves. An animal that browses picks a plant with leaves at the height of its mouth and a place beside it: clear ground, room for its body, nose to the trunk
 // and nobody there already. Nothing is kept about it but the usual plan and target. While it eats, tx and ty are the foot of the plant, and the rest is worked out from that.
 import type { Animal, Prop, PropId, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
-import { aheadAt, biteAt, cowOf, crownOf, eatsLeaves, spreadAt, topOf } from '../core/browse.ts';
+import { aheadAt, biteAt, easyAt, cowOf, crownOf, eatsLeaves, spreadAt, topOf, upright } from '../core/browse.ts';
 import { PROPS, PROP_IDS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { hash2, rand } from '../core/rng.ts';
@@ -50,14 +50,18 @@ function stemmed(s: Sim, x: number, y: number, h: number, a: Body): boolean {
   }
   return false;
 }
+/** The ground covered by an animal that has stood up on its hind legs. */
+const tall = (b: Body): Body => ({ fore: b.fore * 0.3, aft: b.aft * 0.7, half: b.half });
+/** The body to keep clear of trunks and neighbors: the whole of it, or only what is under one that stands up to eat. */
+export function stance(s: Sim, a: Animal): Body { const b = bodyFor(s, a); if (a.species !== 'gerenuk' || a.act !== 'eat' || a.plan !== 'browse') return b; const m = leavesFor(s, a); return m && upright(a.species, m.z, shareOf(s, a)) ? tall(b) : b; }
 /** Every place round this plant where the animal could stand and eat, nearest to it first. */
 function* stands(s: Sim, a: Animal, sp: SpeciesDef, p: Prop, others: { x: number; y: number; h: number; b: Body }[]): Generator<{ x: number; y: number }> {
-  const w = s.state.world, body = bodyFor(s, a), g = shareOf(s, a), mask = maskFor(sp, false), from = Math.atan2(a.y - p.y, a.x - p.x), about = mealOf(s, sp.id, g, p, p.x, p.y), food = s.d.byId.exhibit(a.exhibit)?.foodAt ?? -9; if (!about) return;
+  const w = s.state.world, whole = bodyFor(s, a), g = shareOf(s, a), mask = maskFor(sp, false), from = Math.atan2(a.y - p.y, a.x - p.x), about = mealOf(s, sp.id, g, p, p.x, p.y), food = s.d.byId.exhibit(a.exhibit)?.foodAt ?? -9; if (!about) return;
   for (let i = 0; i < ANGLES; i++) {
     const t = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) / ANGLES * Math.PI * 2, c = Math.cos(t), n = Math.sin(t); let x = p.x + c * about.away, y = p.y + n * about.away;
     if (x < 0 || y < 0 || x >= w.w || y >= w.h) continue;
     const m = mealOf(s, sp.id, g, p, x, y); if (!m) continue;      // on a slope the leaves are higher from one side than from the other
-    x = p.x + c * m.away; y = p.y + n * m.away; if (x < 0 || y < 0 || x >= w.w || y >= w.h) continue;
+    const body = upright(sp.id, m.z, g) ? tall(whole) : whole; x = p.x + c * m.away; y = p.y + n * m.away; if (x < 0 || y < 0 || x >= w.w || y >= w.h) continue;
     const at = tileAt(s, x, y), h = t + Math.PI, ahead = Math.max(body.fore, m.away - TRUNK[p.def] - 0.1);
     if (Math.hypot(food % w.w + 0.5 - x, Math.floor(food / w.w) + 0.5 - y) < body.fore + 0.6) continue;      // not in the way of everybody's dinner
     if (s.d.exhibitAt[at] !== a.exhibit || !standable(s, at, mask) || wetAt(s, at) || !fits(s, x, y, h, { ...body, fore: ahead }) || stemmed(s, x, y, h, body) || others.some(q => touching(x, y, h, body, ahead, q))) continue;
@@ -68,13 +72,13 @@ const SAMPLE = 36, TRIES = 24, WAYS = 4;   // plants weighed up in a jungle, tho
 /** Off to the leaves it likes best. `worth` says how good a part of the exhibit is, `go` sets out and is false when there is no way. False when there is nothing it can get at. */
 export function browse(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], worth: (x: number, y: number) => number, go: (x: number, y: number) => boolean): boolean {
   const g = shareOf(s, a), list = larder(s, r, sp.id, g); if (!list.length) return false;
-  const luck = rand(s.state) * 1e6, like = topOf(sp.id) * g * 0.82, others: { x: number; y: number; h: number; b: Body }[] = [];
+  const luck = rand(s.state) * 1e6, easy = easyAt(sp.id), like = topOf(sp.id) * g * easy, fond = easy > 0.9 ? 3 : 0.8, others: { x: number; y: number; h: number; b: Body }[] = [];
   for (const b of peers) {
     if (b === a) continue; const o = bodyFor(s, b);
     if (!MOVING.has(b.act)) others.push({ x: b.x, y: b.y, h: b.heading, b: o });
     else if (b.plan === 'browse') { const q = SPECIES[b.species].diet === 'browser' && mealAt(s, b, r, b.tx, b.ty); others.push({ x: b.tx, y: b.ty, h: q ? Math.atan2(q.y - b.ty, q.x - b.tx) : b.heading, b: o }); }
   }
-  const some = list.length <= SAMPLE ? list : [...new Set(Array.from({ length: SAMPLE }, (_, i) => list[Math.floor(hash2(i, luck, 5) * list.length)]))], ranked = some.map(p => { const d = PROPS[p.def], m = mealOf(s, sp.id, g, p, p.x, p.y); return { p, v: worth(p.x, p.y) + 0.6 * hash2(p.id, luck) - (m?.z ? Math.abs(m.z - like) * 0.8 : 0.8) - (d.kind === 'tree' || d.kind === 'shrub' ? 0 : 0.8) }; }).sort((p, q) => q.v - p.v || p.p.id - q.p.id);
+  const some = list.length <= SAMPLE ? list : [...new Set(Array.from({ length: SAMPLE }, (_, i) => list[Math.floor(hash2(i, luck, 5) * list.length)]))], ranked = some.map(p => { const d = PROPS[p.def], m = mealOf(s, sp.id, g, p, p.x, p.y); return { p, v: worth(p.x, p.y) + 0.6 * hash2(p.id, luck) - (m?.z ? Math.abs(m.z - like) * fond : fond) - (d.kind === 'tree' || d.kind === 'shrub' ? 0 : 0.8) }; }).sort((p, q) => q.v - p.v || p.p.id - q.p.id);
   let ways = 0; for (const { p } of ranked.slice(0, TRIES)) for (const at of stands(s, a, sp, p, others)) { if (go(at.x, at.y)) return true; if (++ways >= WAYS) return false; break; }
   return false;
 }
@@ -107,5 +111,5 @@ export function browseWish(s: Sim, a: Animal): PropId | null {
   const g = shareOf(s, a);
   for (const p of larder(s, r, sp.id, g)) for (const _ of stands(s, a, sp, p, [])) return null;
   const right = PROP_IDS.filter(id => { const d = PROPS[id], c = crownOf(d); return c && !d.relic && (d.kind === 'tree' || d.kind === 'shrub') && d.biomes.includes(sp.biome) && s.unlocked(d) && biteAt(sp.id, g, c, 1) > 0; });
-  const like = topOf(sp.id) * g * 0.82; return right.sort((p, q) => Math.abs(biteAt(sp.id, g, crownOf(PROPS[p])!, 1) - like) - Math.abs(biteAt(sp.id, g, crownOf(PROPS[q])!, 1) - like))[0] ?? null;
+  const like = topOf(sp.id) * g * easyAt(sp.id); return right.sort((p, q) => Math.abs(biteAt(sp.id, g, crownOf(PROPS[p])!, 1) - like) - Math.abs(biteAt(sp.id, g, crownOf(PROPS[q])!, 1) - like))[0] ?? null;
 }

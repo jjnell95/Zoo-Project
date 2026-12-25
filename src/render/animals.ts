@@ -25,6 +25,7 @@ import { ArtSkin } from './art-skin.ts';
 import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
+import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine } from './animals-snakes.ts';
@@ -74,6 +75,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
     const partName = rig.parts[i].name;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
       s === 'cuttlefish' && partName === 'torso' ? 76 :
+      s === 'japanese_macaque' && partName === 'head' ? 154 :
       fossil ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
     const part = rig.parts[i];
     g.userData.pattern = transferFor(s, part.name, part.at);
@@ -93,7 +95,7 @@ function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
   if (s === 'spider_crab') return 146;
   if (s === 'armadillo' || s === 'pangolin') return 127;
   if (s === 'marine_iguana' || LAND_REPTILES.has(s) && !SNAKES.has(s)) return 111;
-  if (s === 'mountain_goat' || s === 'musk_ox' || s === 'yak' || s === 'mammoth') return 235;
+  if (s === 'pallas_cat' || s === 'japanese_macaque' || s === 'mountain_goat' || s === 'musk_ox' || s === 'yak' || s === 'mammoth') return 235;
   if (s === 'hippo' || s === 'pygmy_hippo') return 154;
   if (skin === 'hide' && (SPECIES[s].group === 'prehistoric' || LAND_REPTILES.has(s))) return COAT.scales;
   return COAT[skin];
@@ -112,6 +114,7 @@ const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.
 export function eyelids(c: Cue, rig: Rig): number {
   if (rig.plan.serpentine || rig.plan.swimmer?.ride === null) return 0;
   if (c.act === 'sleep') return 16;
+  if (c.bath && c.bath > .6 && c.act === 'enrich') return Math.sin(c.t*.31 + c.seed*9) > -.72 ? 9 : 16;     // half shut in the warm water, and now and then all the way
   const gap = 3.1 + c.seed*4.7;
   const t = c.t % gap;
   return Math.round(16*Math.max(0, 1 - Math.abs(t - .5*gap)/.113));
@@ -244,7 +247,7 @@ export class AnimalRenderer {
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
       setRoot(k.x, k.floor, k.z, k.heading, slope * tilt, bank * tilt, k.scale);
-      if (k.rig.legs.length && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
+      if (k.rig.legs.length && !c.bath && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, y);
       } else c.footing = undefined;
@@ -402,7 +405,7 @@ export class AnimalRenderer {
       const t = Math.atan2(z - star.cy, x - star.cx), c0 = Math.cos(star.turn), s0 = Math.sin(star.turn), { ring } = star, lx = ring.x + Math.cos(t) * ring.rx, lz = ring.z + Math.sin(t) * ring.rz, dx = -Math.sin(t) * ring.rx, dz = Math.cos(t) * ring.rz;
       x = star.x + lx * c0 + lz * s0; z = star.z - lx * s0 + lz * c0; head = Math.atan2(-dx * s0 + dz * c0, dx * c0 + dz * s0);
     }
-    let snug = 1; const roof = !star && !r.plan.swimmer && sim.d?.buildingAt ? sim.d.buildingAt[Math.floor(z) * w.w + Math.floor(x)] : 0, home = roof ? sim.d.byId.building(roof) : undefined, H = home && BUILDINGS[home.def];
+    let snug = 1; const roof = !star && !r.plan.swimmer && sim.d?.buildingAt ? sim.d.buildingAt[Math.floor(z) * w.w + Math.floor(x)] : 0, home = roof ? sim.d.byId.building(roof) : undefined, H = home && BUILDINGS[home.def], spring = home?.def === 'hot_spring' ? home : undefined;
     if (home && H && (H.shelter === 'great' || H.shelter === 'heated')) {      // indoors: drawn in to the middle, and no longer than the room, so that no ear comes through a wall. The further in, the more so
       const [fw, fd] = footprint(H, home.rot), f = Math.min(1, Math.max(0, Math.min(x - home.x, home.x + fw - x, z - home.y, home.y + fd - z) / 0.6)), c1 = Math.abs(Math.cos(a.heading)), s1 = Math.abs(Math.sin(a.heading));
       x += (home.x + fw / 2 - x) * 0.7 * f; z += (home.y + fd / 2 - z) * 0.7 * f; snug = 1 - f * (1 - Math.min(1, 0.74 * Math.min(fw / Math.max(c1, 1e-3), fd / Math.max(s1, 1e-3)) / drawnLength(a.species)));
@@ -413,7 +416,7 @@ export class AnimalRenderer {
     const turn = angDiff(k.heading, head), old = k.heading;
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
-    c.brooding = !!a.damOfYoung;
+    c.brooding = !!a.damOfYoung; c.peek = act === 'sit' && a.plan === 'peer' ? 1 : 0; c.bath = spring && act === 'enrich' ? 1 : 0;
     c.bite = act === 'eat' && a.plan === 'browse' ? leavesFor(sim, a)?.z || undefined : undefined; if (c.bite) c.bite /= k.scale;
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
     // A paused flight keeps the exact wing position, including on reload.
@@ -455,7 +458,7 @@ export class AnimalRenderer {
     }
     // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
     const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
-    const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : 0;
+    const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : spring ? springDip(x - spring.x - 1, z - spring.y - 1) : 0;
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
     if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
       const lastAir = c.air, u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
@@ -470,6 +473,7 @@ export class AnimalRenderer {
       if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
       k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
     } else { if (wet && k.sink < 0.02 && !snap && c.speed > 0.2) this.splashes.burst(x, groundY(w, x, z) - POND_SURFACE, z, Math.min(1.2, r.spec.len * k.scale) * (act === 'play' || act === 'run' ? 0.9 : 0.5)); k.sink += (want - k.sink) * ease; }
+    if (c.bath && !held && this.dots > 80 && k.sink > 0.06 && Math.floor(c.t * 0.5) !== Math.floor((c.t - dt) * 0.5)) { this.splashes.trail(x, y + groundY(w, x, z) + SPRING.water, z, r.spec.len * k.scale * 0.62, k.heading, true); }
     settle(r, c);
   }
 

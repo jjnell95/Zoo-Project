@@ -32,6 +32,9 @@ export const COAST_SEAS = [
 export const COAST_IDS = [...COAST_DINOSAURS, ...COAST_SEAS] as const;
 export type CoastId = typeof COAST_IDS[number];
 
+export const LANDLIFE_IDS = ['gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'] as const;
+export type LandlifeId = typeof LANDLIFE_IDS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -67,6 +70,7 @@ export const SPECIES_IDS = [
   ...FOREST_BIRD_IDS,
   ...SHORES_IDS,
   ...COAST_IDS,
+  ...LANDLIFE_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -187,6 +191,7 @@ export const BUILDING_IDS = [
   'lean_to','rock_den','nest_platform','heated_house','great_barn',
   // inside exhibits: toys and treats
   'toy_ball','salt_lick','scent_post','float_toy','hide_box','puzzle_feeder','tire_swing','ice_block','basking_lamp','mud_wallow','climbing_frame','current_jet',
+  'hot_spring',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

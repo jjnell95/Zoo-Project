@@ -5,6 +5,7 @@ import { cameraRoutes } from './camera-routes.ts';
 import { h } from './dom.ts';
 import { icon } from './icons.ts';
 import { btn, iconBtn, refPoint } from './parts.ts';
+import { habitWord } from '../sim/animal-habits.ts';
 import { actWord } from './text.ts';
 
 /** An unobstructed, live portrait. Zoom and turns are local to this visit.
@@ -144,7 +145,7 @@ export class Wildlife {
     if (!a) { this.leave(); return; }
     const text = (el: HTMLElement,s: string) => { if (el.textContent !== s) el.textContent = s; };
     text(this.line,a.name); this.line.title = a.name;
-    text(this.caption,SPECIES[a.species].name + ' · ' + actWord(a.act, a.species, a.plan === 'perch'));
+    text(this.caption,SPECIES[a.species].name + ' · ' + (habitWord(sim, a) ?? actWord(a.act, a.species, a.plan === 'perch')));
     text(this.locality,sim.d.byId.exhibit(a.exhibit)?.name ?? '');
     const route = this.nearby(a);
     text(this.position, (route.indexOf(a)+1)+' / '+route.length);

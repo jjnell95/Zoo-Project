@@ -1,4 +1,5 @@
 import { FOSSIL_COAST } from './species-coast.ts';
+import { LANDLIFE } from './species-landlife.ts';
 import { SHORES } from './species-shores.ts';
 import { FOREST_BIRD_IDS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
@@ -9,8 +10,8 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // water 'drink' goes with a token share of fresh water, 'swim' with a real pool, salt where salinity says so.
 
 // What a hunter takes if housed with it. Grouped by the size of hunter it needs.
-const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo'];
-const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi'];
+const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'];
+const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 
 export const SPECIES: Record<SpeciesId, SpeciesDef> = {
@@ -31,7 +32,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 260, release: 10, popularity: 42, babyAppeal: 1.6, lifespan: 22, maturity: 2, gestation: 1.5, litter: [3, 7], breed: 0.16,
     size: 0.45, space: 20, spaceEach: 6, groupMin: 2, groupMax: 8, terrain: { savanna: 0.6, sand: 0.2, redearth: 0.2 }, foliage: 0.08, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'none', flight: 5.2, force: 26, jump: 1.2, climbs: false, danger: 1,
-    prey: [], mixes: ['zebra', 'giraffe', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'grevy', 'impala'], foodCost: 10, speed: 0.75,
+    prey: [], mixes: ['zebra', 'giraffe', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'grevy', 'impala', 'gerenuk'], foodCost: 10, speed: 0.75,
   },
   warthog: {
     id: 'warthog', name: 'Common warthog', plural: 'Common warthogs', latin: 'Phacochoerus africanus', group: 'land', biome: 'savanna', range: 'Savannas south of the Sahara', status: 'LC', diet: 'grazer',
@@ -49,7 +50,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 180, release: 8, popularity: 60, babyAppeal: 2, lifespan: 10, maturity: 1, gestation: 2, litter: [2, 5], breed: 0.24, research: 'forest_floor',
     size: 0.3, space: 12, spaceEach: 3, groupMin: 4, groupMax: 14, terrain: { lawn: 0.4, mud: 0.25, fresh: 0.35 }, foliage: 0.2, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 1.1, force: 8, jump: 0.5, climbs: false, danger: 0,
-    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis'], foodCost: 8, speed: 0.35,
+    prey: [], mixes: ['armadillo', 'coati', 'green_iguana', 'giant_anteater', 'flamingo', 'peafowl', 'megatherium', 'tapir', 'scarlet_ibis', 'japanese_macaque'], foodCost: 8, speed: 0.35,
   },
   flamingo: {
     id: 'flamingo', name: 'American flamingo', plural: 'American flamingos', latin: 'Phoenicopterus ruber', group: 'land', biome: 'wetland', range: 'Salt lagoons of the Caribbean, Yucatan and the Galapagos', status: 'LC', diet: 'filter',
@@ -103,7 +104,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 210, release: 9, popularity: 40, babyAppeal: 1.8, lifespan: 11, maturity: 1.2, gestation: 2.5, litter: [1, 1], breed: 0.2,
     size: 0.27, space: 18, spaceEach: 3, groupMin: 4, groupMax: 16, terrain: { savanna: 0.85, redearth: 0.15 }, foliage: 0.1, rocks: 0.2, relief: 0,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'none', flight: 5.6, force: 8, jump: 1.2, climbs: false, danger: 0,
-    prey: [], mixes: ['zebra', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'impala'], foodCost: 7, speed: 0.75,
+    prey: [], mixes: ['zebra', 'giraffe', 'ostrich', 'white_rhino', 'warthog', 'wildebeest', 'gemsbok', 'crowned_crane', 'aardvark', 'kudu', 'scimitar_oryx', 'impala', 'gerenuk'], foodCost: 7, speed: 0.75,
   },
   wildebeest: {
     id: 'wildebeest', name: 'Wildebeest', plural: 'Wildebeest', latin: 'Connochaetes taurinus', group: 'land', biome: 'savanna', range: 'Plains of eastern and southern Africa', status: 'LC', diet: 'grazer',
@@ -123,7 +124,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 2200, release: 40, popularity: 91, babyAppeal: 2, lifespan: 22, maturity: 3, gestation: 6, litter: [1, 1], breed: 0.1,
     size: 1, space: 36, spaceEach: 10, groupMin: 2, groupMax: 8, terrain: { savanna: 0.75, redearth: 0.25 }, foliage: 0.18, rocks: 0.1, relief: 0,
     shelter: ['great', 'heated'], coldHardy: false, heatHardy: true, water: 'none', flight: 5, force: 32, jump: 1, climbs: false, danger: 1,
-    prey: [], mixes: ['sable_antelope', 'zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala'], foodCost: 42, speed: 0.6,
+    prey: [], mixes: ['sable_antelope', 'zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala', 'gerenuk'], foodCost: 42, speed: 0.6,
   },
   cheetah: {
     id: 'cheetah', name: 'Cheetah', plural: 'Cheetahs', latin: 'Acinonyx jubatus', group: 'land', biome: 'savanna', range: 'Open country in eastern and southern Africa, with a few left in Iran', status: 'VU', diet: 'carnivore',
@@ -186,7 +187,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 130, release: 7, popularity: 80, babyAppeal: 2.2, lifespan: 10, maturity: 1, gestation: 1.5, litter: [2, 5], breed: 0.26, research: 'grasslands',
     size: 0.15, space: 8, spaceEach: 1, groupMin: 5, groupMax: 20, terrain: { sand: 0.5, redearth: 0.5 }, foliage: 0.1, rocks: 1.6, relief: 1,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'none', flight: 2.4, force: 4, jump: 0.8, climbs: true, danger: 0,
-    prey: [], mixes: ['aardvark'], foodCost: 4, speed: 0.3,
+    prey: [], mixes: ['aardvark', 'crested_porcupine'], foodCost: 4, speed: 0.3,
   },
 
   /* ---------------------------------------------------------------- forest floor */
@@ -791,7 +792,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 710, release: 21, popularity: 66, babyAppeal: 1.8, lifespan: 18, maturity: 1.5, gestation: 3, litter: [1, 1], breed: 0.14, research: 'grasslands',
     size: 0.45, space: 19, spaceEach: 6, groupMin: 1, groupMax: 3, terrain: { savanna: 0.38, redearth: 0.36, sand: 0.21, fresh: 0.05 }, foliage: 0.13, rocks: 0.6, relief: 1,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'drink', flight: 4.9, force: 25, jump: 0.5, climbs: false, danger: 0,
-    prey: [], mixes: ['meerkat', 'gazelle', 'ostrich'], foodCost: 17, speed: 0.43,
+    prey: [], mixes: ['meerkat', 'gazelle', 'ostrich', 'crested_porcupine'], foodCost: 17, speed: 0.43,
   },
   whale_shark: {
     id: 'whale_shark', name: 'Whale shark', plural: 'Whale sharks', latin: 'Rhincodon typus', group: 'marine', biome: 'reef', range: 'Warm oceans around the world', status: 'EN', diet: 'filter',
@@ -972,7 +973,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     cost: 770, release: 25, popularity: 68, babyAppeal: 1.85, lifespan: 17, maturity: 2, gestation: 4, litter: [1, 1], breed: 0.14, research: 'grasslands',
     size: 0.61, space: 27, spaceEach: 6, groupMin: 3, groupMax: 10, terrain: { savanna: 0.64, redearth: 0.21, woodland: 0.1, fresh: 0.05 }, foliage: 0.21, rocks: 0.4, relief: 1,
     shelter: ['open', 'heated'], coldHardy: true, heatHardy: true, water: 'drink', flight: 6.2, force: 24, jump: 2.45, climbs: false, danger: 0,
-    prey: [], mixes: ['gazelle', 'giraffe', 'ostrich', 'zebra', 'impala'], foodCost: 21, speed: 0.73,
+    prey: [], mixes: ['gazelle', 'giraffe', 'ostrich', 'zebra', 'impala', 'gerenuk'], foodCost: 21, speed: 0.73,
   },
   scimitar_oryx: {
     id: 'scimitar_oryx', name: 'Scimitar-horned oryx', plural: 'Scimitar-horned oryx', latin: 'Oryx dammah', group: 'land', biome: 'desert', range: 'Dry grasslands on the southern edge of the Sahara', status: 'EN', diet: 'grazer',
@@ -1776,4 +1777,5 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   ...SHORES,
   ...FOSSIL_COAST,
+  ...LANDLIFE,
 };

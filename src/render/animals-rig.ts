@@ -63,6 +63,8 @@ export class Shape {
   // Gaze also draws tiny highlights and nostrils. Keep the outline of
   // the largest eye so only its iris, pupil and catchlight can blink.
   private readonly eyes: [number, number, number, number, number, front?: boolean][] = [];
+  /** The smallest piece of a marking worth keeping, in square metres. A drawing the size of a cat lowers it, or its pupils come out ragged. */
+  grain = 2e-5;
   constructor(readonly fine = false) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
@@ -325,7 +327,8 @@ export class Shape {
     const first = this.pos.n / 3;
     this.stamp(blot(z, y, r, 14, .012, .98, 1), iris, { from: 'front', last: true, eps: .004 });
     this.stamp(blot(z, y, pupil, 12, .01), '#14121A', { from: 'front', last: true, eps: .0052 });
-    this.stamp(blot(z+.005, y+.007, .0047, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
+    const k = Math.min(1, r / .0164);     // the light in a small eye is small
+    this.stamp(blot(z+.005*k, y+.007*k, .0047*k, 7, .02), '#FFFDF6', { from: 'front', last: true, eps: .0063 });
     if (this.fine) this.eyes.push([first, this.pos.n / 3, z, y, r, true]);
   }
   /** An eye set into whatever has been drawn so far, so that it neither floats nor sinks.
@@ -384,7 +387,7 @@ export class Shape {
       if (p.length < 3) continue;
       const clean = p.filter((r, j) => { const t = p[(j + 1) % p.length]; return Math.hypot(r[0] - t[0], r[1] - t[1]) > 1e-4; });
       if (clean.length < 3) continue;
-      const pts = clean.map(r => new THREE.Vector2(...r)), sliver = Math.abs(THREE.ShapeUtils.area(pts)); if (sliver < 2e-5) continue;
+      const pts = clean.map(r => new THREE.Vector2(...r)), sliver = Math.abs(THREE.ShapeUtils.area(pts)); if (sliver < this.grain) continue;
       if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
       const lift = (r: THREE.Vector2): V3 => {
         const k1 = ((r.x - a[A]) * (c[B] - a[B]) - (r.y - a[B]) * (c[A] - a[A])) / area, k2 = ((b[A] - a[A]) * (r.y - a[B]) - (b[B] - a[B]) * (r.x - a[A])) / area, q: V3 = [0, 0, 0];

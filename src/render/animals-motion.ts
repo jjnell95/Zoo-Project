@@ -47,7 +47,7 @@ export interface Plan {
   eat: 'graze' | 'browse' | 'gnaw' | 'hold' | 'peck' | 'filter' | 'trunk' | 'rear';   // rear: stands up on its hind legs to pull branches down
   drink: 'reach' | 'splay' | 'trunk' | 'peck';
   sleep: ('sternal' | 'side' | 'curl' | 'stand' | 'tuck' | 'stork' | 'prone')[];   // one is picked each time it settles. tuck: bill under the wing, stork: the same on one leg
-  sit: 'sternal' | 'dog' | 'upright' | 'haunch' | 'perch';
+  sit: 'sternal' | 'dog' | 'upright' | 'squat' | 'haunch' | 'perch';      // squat: upright with the knees drawn up, as monkeys sit
   neckW: number[];                           // how a bend is shared along the neck, base first
   neckMax: number;                           // furthest the neck will drop, radians
   headDown: number;                          // extra tuck of the head when the mouth is on the ground
@@ -135,6 +135,8 @@ export interface Cue {
   slope: number; bank: number;                           // ground tilt along and across the body that the root has not taken up
   droop: number;                                         // 0..1 unwell
   bite?: number;                                         // height of the leaves it is eating above its feet, in drawing metres
+  peek?: number;                                         // 0..1 keeping watch over the edge of a stone
+  bath?: number;                                         // 0..1 sitting in a hot spring
   p: Pose;
 }
 
@@ -173,7 +175,7 @@ export interface RigSpec {
 
 /** Joint angles that put the mouth at a height, and where it really comes to. `neck` is the pull of the trunk where there is one. */
 export interface Aim { neck: number; head: number; rear: number; x: number; y: number }
-const NECK_UP = 0.45, TRUNK_CURL = 0.12;   // radians a neck lifts above its drawn angle to feed, and the bend left in a trunk held out to a branch
+const NECK_UP = 0.45, TRUNK_CURL = 0.12, TIPTOE = 0.09;   // radians a neck lifts above its drawn angle to feed, and the bend left in a trunk held out to a branch
 /** Does it stand on its toes with the ankle well off the ground? */
 const tall = (l: Leg, h: number) => l.foot >= 0 && l.ankle[1] > 0.17 * h;
 const RE = { neck: /^neck/, tail: /^tail/, trunk: /^trunk/, ear: /^ear/, wing: /^wing/, fin: /^fin/ };
@@ -266,7 +268,11 @@ export class Rig {
     if (trunk) for (let q = 0; q <= 3; q += 0.03) take(this.tip(q), -q, 0, 0);
     else for (let k = L.neckMax; k >= -NECK_UP; k -= 0.03) take(this.mouth(k, tip, 0, 0), -k, tip + k, 0);
     // Too high for four feet on the ground: up on two, if it is one of those that feed so.
-    if (L.eat === 'rear' && out.y < y - 0.02 * this.spec.len) for (let q = 0.1; q <= L.rear; q += 0.03) take(this.mouth(0.4 * q, 0.15 * q, 0.1 * this.belly, q), -0.4 * q, -0.45 * q, q);
+    if (L.eat === 'rear' && out.y < y - 0.02 * this.spec.len) {
+      if (L.hand) for (let q = 0.1; q <= L.rear; q += 0.03) take(this.mouth(0.4 * q, 0.15 * q, 0.1 * this.belly, q), -0.4 * q, -0.45 * q, q);
+      // A gerenuk stands bolt upright on its toes whatever the height, and lets the neck do the rest.
+      else for (let k = 2.5; k >= 0.5; k -= 0.03) take(this.mouth(k, 0.12, -TIPTOE * this.belly, L.rear), -k, 0.12 - L.rear + k, L.rear);
+    }
     this.aims.set(key, out); return out;
   }
   /** Where the end of the trunk is when it is held out by q, curled a little. */
@@ -376,7 +382,7 @@ function mouthDown(g: Pose, r: Rig, c: Cue, amt: number): void {
 function nibble(g: Pose, r: Rig, c: Cue, y: number, sway: number): void {
   const a = r.aim(y), t = c.t, tug = pulse(t, 2.3, 0.6, c.seed);
   if (r.trunk.length && r.plan.eat === 'trunk') { const q = Math.sin(t * 1.1 + c.seed * 9), out = smooth(clamp(0.5 + 1.1 * q, 0, 1)); g.trunk = mix(0.1, a.neck, out); g.curl = mix(-1.9 * (1 - out), TRUNK_CURL, out); return; }
-  bend(g, r, a.neck + 0.03 * sway - 0.05 * tug); g.head = a.head + 0.05 * Math.sin(t * 5) - 0.1 * tug; g.rear = a.rear; if (a.rear) { g.dh = 0.1; g.reach = 0.55 + 0.45 * tug; }
+  bend(g, r, a.neck + 0.03 * sway - 0.05 * tug); g.head = a.head + 0.05 * Math.sin(t * 5) - 0.1 * tug; g.rear = a.rear; if (a.rear) { g.dh = 0.1; g.reach = 0.55 + 0.45 * tug; if (!r.plan.hand) { g.df = g.dh = -TIPTOE; g.paw = Math.min(1, a.rear * 1.3); } }      // hooves bent in front of the chest, one of them on the branch
   g.jaw = 0.1 + 0.08 * Math.sin(t * 5); g.nyaw = 0.12 * sway;
 }
 function lieDown(g: Pose, r: Rig, chin: number): void { g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, r.rest.neck * chin); g.head = r.rest.head * chin; }
@@ -409,7 +415,7 @@ function posture(r: Rig, c: Cue): Pose {
       else if (L.eat === 'peck') { const k = pulse(t, 1.1, 0.8, s); mouthDown(g, r, c, 0.55 + 0.45 * smooth(k)); }
       else if (L.eat === 'filter') { mouthDown(g, r, c, 1); g.nyaw = 0.4 * Math.sin(t * 1.3 + s * 9); g.fx = 0.05; }
       else if (L.eat === 'gnaw') { mouthDown(g, r, c, 0.97 - 0.1 * pulse(t, 2.6, 0.7, s)); g.dh = Math.max(g.dh, 0.12); g.hyaw = 0.25 * Math.sin(t * 2.6); g.jaw = 0.16 + 0.12 * Math.sin(t * 7); }
-      else if (L.eat === 'rear' && mood(t, 9, 0.65, s)) { const pull = 0.5 + 0.5 * Math.sin(t * 1.7 + s * 9); g.dh = 0.1; g.rear = L.rear; g.reach = 0.55 + 0.45 * pull; bend(g, r, -L.rear * 0.4); g.head = -L.rear * 0.45 + 0.12 * pull; g.jaw = 0.1 + 0.1 * Math.sin(t * 5); }
+      else if (L.eat === 'rear' && L.hand && mood(t, 9, 0.65, s)) { const pull = 0.5 + 0.5 * Math.sin(t * 1.7 + s * 9); g.dh = 0.1; g.rear = L.rear; g.reach = 0.55 + 0.45 * pull; bend(g, r, -L.rear * 0.4); g.head = -L.rear * 0.45 + 0.12 * pull; g.jaw = 0.1 + 0.1 * Math.sin(t * 5); }
       else { const up = mood(t, 5, 0.22, s); mouthDown(g, r, c, up ? 0.45 : 1 + 0.02 * Math.sin(t * 6)); g.nyaw = up ? 0.2 * sway : 0.28 * wave(t * 0.6, s + 0.2); g.jaw = 0.08; if (L.eat === 'graze') g.stamp = -0.25; }
       break;
     case 'drink':
@@ -473,6 +479,7 @@ function posture(r: Rig, c: Cue): Pose {
     case 'social': bend(g, r, -0.2 + 0.14 * sway); g.nyaw = 0.5 * wave(t * 0.6, s) + look * 0.2; g.hyaw = 0.35 * Math.sin(t * 1.1 + s * 9); g.head = 0.1 * Math.sin(t * 1.7); g.tail = 0.15; g.curl = 0.5 + 0.4 * sway; g.trunk = -0.35; break;
     case 'sit': sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); g.hyaw += look * 0.35; break;
     case 'enrich': {
+      if (c.bath) { soak(g, r, c); break; }
       const k = smooth(0.5 + 0.5 * Math.sin(t * 1.4 + s * 9));
       if (L.sit === 'dog' && r.legs.length > 2 && mood(t, 4.5, 0.55, s)) { const j = pulse(t, 2.2, 1.1, s); g.dh = 0.35 * (1 - j); g.df = 0.42 * (1 - j); g.rear = 0.55 * j; g.paw = j; g.tail = 0.5; g.coil = 0.4 * Math.sin(t * 4); g.head = -0.25; g.jaw = 0.25 * j; break; }      // crouch, wiggle, pounce
       if (L.hand && r.legs.length > 2) { sit(g, r, c); g.reach = 0.6 + 0.4 * Math.sin(t * 3.1); g.head = -0.35 + 0.15 * k; g.hyaw = 0.3 * Math.sin(t * 1.3); break; } mouthDown(g, r, c, 0.55 + 0.3 * k); g.nyaw = 0.35 * Math.sin(t * 1.9); g.stamp = 1; g.curl = 0.4 + 0.5 * k; g.trunk = -0.1; break; }
@@ -545,11 +552,19 @@ function afloat(g: Pose, r: Rig, c: Cue): Pose {
   if (c.droop > 0) { g.still = Math.max(g.still, 0.5 * c.droop); g.roll += 0.28 * c.droop * (s > 0.5 ? 1 : -1); }   // an ailing fish lists
   return g;
 }
+/** In a hot spring: down on its seat with the water round its chest, hands on its knees, hardly moving. Whoever does not sit upright lies down in it. */
+function soak(g: Pose, r: Rig, c: Cue): void {
+  const upright = r.plan.sit === 'upright' || r.plan.sit === 'squat', nod = Math.sin(c.t * 0.42 + c.seed * 9); sit(g, r, c); g.still = 0.75;
+  if (upright) { g.reach = 0; g.fx = 0.5; g.head += 0.12 + 0.07 * nod; } else { bend(g, r, 0.12 + 0.03 * nod); g.head = 0.06; }
+  g.nyaw = 0.22 * wave(c.t * 0.2, c.seed); g.hyaw = 0.2 * wave(c.t * 0.16, c.seed + 0.4); g.jaw = 0;
+}
 function sit(g: Pose, r: Rig, c: Cue): void {
   switch (r.plan.sit) {
-    case 'dog': if (c.act === 'sit' && c.style > 0.42) { g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, 0.1); g.head = 0.02; g.tail = 0.1; break; }       // stretched out like a sphinx, head up
+    case 'dog': if (c.peek) { g.df = g.dh = 0.86; g.foldF = g.foldH = 0.12; bend(g, r, 0.1); g.tail = 0.05; g.still = 0.3; break; }      // flat on its belly with its feet under it
+      if (c.act === 'sit' && c.style > 0.42) { g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, 0.1); g.head = 0.02; g.tail = 0.1; break; }       // stretched out like a sphinx, head up
       g.df = -0.03; g.dh = 1.08; g.sat = 1; bend(g, r, 0.12); g.head = -0.38; g.tail = 0.2; break;     // the head stays level while the back slopes
     case 'upright': g.dh = 1; g.rear = r.plan.rear; g.foldH = 0; g.hx = 1; g.reach = 0.3; bend(g, r, -r.plan.rear * 0.45); g.head = -r.plan.rear * 0.5; break;
+    case 'squat': g.dh = 1; g.rear = r.plan.rear; g.foldH = 1; g.fx = 0.12; bend(g, r, -r.plan.rear * 0.4); g.head = -r.plan.rear * 0.52; break;
     case 'haunch': g.dh = 0.3; g.rear = 0.12; g.reach = 0.2; g.head = -0.05; break;
     case 'perch': g.df = g.dh = 1; g.foldH = 1; break;
     default: g.df = g.dh = 1; g.foldF = g.foldH = 1; bend(g, r, 0.06 * wave(c.t * 0.5, c.seed)); break;
@@ -558,14 +573,14 @@ function sit(g: Pose, r: Rig, c: Cue): void {
 
 /** How far a body at rest has to be raised so that thigh, shoulder or chin lie on the ground and not in it. Tried out once for each way of resting. */
 function bed(r: Rig, c: Cue, g: Pose): number {
-  const key = `${c.act}${c.act === 'sleep' ? Math.floor(c.style * r.plan.sleep.length) : c.style > 0.42}${c.seed > 0.5}`, have = r.beds.get(key); if (have !== undefined) return have;
+  const key = `${c.bath ? 'bath' : c.peek ? 'peek' : c.act}${c.act === 'sleep' ? Math.floor(c.style * r.plan.sleep.length) : c.style > 0.42}${c.seed > 0.5}`, have = r.beds.get(key); if (have !== undefined) return have;
   const p = newPose(); p.toward(g, 1, 1); const m = animate(r, { ...c, t: 5, phase: 0, speed: 0, mv: 0, run: 0, slope: 0, bank: 0, droop: 0, p }).m; let low = 0;
   r.geo.forEach((q, i) => { const v = q.attributes.position, o = i * 12; if (v) for (let k = 0; k < v.count; k++) low = Math.min(low, m[o + 4] * v.getX(k) + m[o + 5] * v.getY(k) + m[o + 6] * v.getZ(k) + m[o + 7]); });
   const up = Math.max(0, -low - 0.004 * r.spec.len); r.beds.set(key, up); return up;
 }
 /** Ease the animal's posture toward what its act asks for. dt of Infinity snaps. */
 export function settle(r: Rig, c: Cue): void {
-  const g = posture(r, c); if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide')) g.up = bed(r, c, g);
+  const g = posture(r, c); if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || c.bath)) g.up = bed(r, c, g);
   const p = c.p, slow = c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);

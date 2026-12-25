@@ -12,6 +12,7 @@ import { drawPlan } from './minimap.ts';
 import { fill, h } from './dom.ts';
 import { icon } from './icons.ts';
 import { centreOf, iconBtn, refPoint } from './parts.ts';
+import { habitWord } from '../sim/animal-habits.ts';
 import { actWord, dayDate, plural } from './text.ts';
 
 type Group = 'Animals' | 'Named' | 'Attractions' | 'Services';
@@ -75,7 +76,7 @@ export function directory(s: Sim) {
       group: 'Named',
       named: !!a.named,
       title: a.name,
-      sub: SPECIES[a.species].name + ' · ' + actWord(a.act, a.species, a.plan === 'perch'),
+      sub: SPECIES[a.species].name + ' · ' + (habitWord(s, a) ?? actWord(a.act, a.species, a.plan === 'perch')),
       keywords: keywords(a.species),
       flight: bird ? (a.act === 'fly' ? 3 : a.act === 'perch' ? 2 : 1) : 0,
       camera: a.id,

@@ -5,6 +5,7 @@ import { curve, dice, level, lift, Peak } from './dsp.ts';
 export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl';
 /** Which call, how high (1 as made) and how loud. */
 export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
+  gerenuk: ['bray', 1.52, .62], pallas_cat: ['growl', 1.86, .72], crested_porcupine: ['rattle', .74, .9], japanese_macaque: ['hoot', 1.62, .8],
   ceratosaurus: ['rex', 1.22, .92],
   acrocanthosaurus: ['rex', .87],
   yutyrannus: ['growl', .7, .95],
