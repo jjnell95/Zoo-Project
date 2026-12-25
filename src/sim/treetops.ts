@@ -5,7 +5,7 @@ import { BUILDINGS, PROPS } from '../content/index.ts';
 import { footprint, groundY } from '../core/grid.ts';
 import { isPost, LEAST_TIE, lengthOf, NEAR, POSTS, REACH, ropeAt, sagOf, tieOf, TIE, DROP, TREE_DECK, type Span, type TreetopId } from '../core/treetops.ts';
 import { buildStamp, perSim } from './animal-memory.ts';
-import { straight, tileAt } from './animal-nav.ts';
+import { region, straight, tileAt, type Region } from './animal-nav.ts';
 
 /** Somewhere to sit up high: a post the player built, or a tree with a rope tied to it. Heights are in the world, not above the ground. */
 export interface Stop { id: number; tree: boolean; x: number; y: number; base: number; deck: number; tie: number; rim: number; mast: number; skin: number; table?: boolean; exhibit: number; to: Stop[] }
@@ -113,15 +113,23 @@ export function strungSays(s: Sim, def: BuildingId, x: number, y: number, rot: B
   return `${ropes.length > 1 ? 'Ropes' : 'A rope'} will run to ${[posts ? n(posts, 'post') : '', trees ? n(trees, 'tree') : ''].filter(Boolean).join(' and ')}.`;
 }
 
+/** Places on the ground from which a post can be climbed: the middle of each side that is free. */
+export function feet(s: Sim, stop: Stop, r: Region): { x: number; y: number }[] {
+  const out = stop.tree ? 0.36 : Math.max(0.5, Math.round(stop.rim)) + 0.22, w = s.state.world;
+  return [[0, 1], [1, 0], [0, -1], [-1, 0]].map(([i, j]) => ({ x: stop.x + i * out, y: stop.y + j * out }))
+    .filter(p => p.x > 0 && p.y > 0 && p.x < w.w && p.y < w.h && r.dry.includes(tileAt(s, p.x, p.y)) && straight(s, stop.x, stop.y, p.x, p.y, 0, 0));
+}
 /** Ropes that make a good home for each of them. More never hurts. */
 const ROPES: Record<TreetopId, number> = { siamang: 3, spider_monkey: 3, golden_lion_tamarin: 2, two_toed_sloth: 1 };
 /** How good the climbing is for an animal that lives up there, 0..100, and what would make it better. `extra` counts posts that are only being thought about. */
 export function climbing(s: Sim, exhibit: number, id: TreetopId, extra = 0): { score: number; stops: number; ropes: number; loose: Stop[]; advice: string } {
-  const all = groves(s, exhibit), main = all[0] ?? [], loose = all.slice(1).flat(), stops = main.length + extra, ropes = main.reduce((n, p) => n + p.to.length, 0) / 2 + (stops > 1 ? extra : 0), want = ROPES[id], few = want - ropes;
-  const score = !stops ? 0 : stops === 1 || !ropes ? 35 : 55 + 45 * Math.min(1, ropes / want) - (loose.length ? 8 : 0);
+  const all = groves(s, exhibit), main = all[0] ?? [], loose = all.slice(1).flat(), stops = main.length + extra, ropes = main.reduce((n, p) => n + p.to.length, 0) / 2 + (stops > 1 ? extra : 0), want = ROPES[id], few = want - ropes, ground = region(s, exhibit);
+  const shut = main.length > 0 && !!ground && !main.some(p => feet(s, p, ground).length);      // a post in a pond, or boxed in by rocks and fences
+  const score = !stops ? 0 : shut ? 20 : stops === 1 || !ropes ? 35 : 55 + 45 * Math.min(1, ropes / want) - (loose.length ? 8 : 0);
   const advice = !stops ? 'have nowhere to climb. Put up two climbing poles within 5 tiles of each other, and a rope will run between them.'
+    : shut ? 'have no way up to the ropes. Keep some dry, open ground right next to a climbing pole.'
     : !ropes ? all.length > 1 ? 'have climbing poles, but no rope runs between them. Put them within 5 tiles, with nothing in the way.' : 'have only one climbing pole. Put up another within 5 tiles, and a rope will run between them.'
-    : loose.length ? 'cannot reach every pole, because the ropes are in separate pieces. Put one more climbing pole between them.'
+    : loose.length ? 'cannot reach every pole, because the ropes are in separate pieces. Put another climbing pole between them, or clear what is in the way.'
     : few > 0 ? `would like ${few > 1 ? `${NUMBER[few]} more climbing poles` : 'one more climbing pole'}, for a longer trip through the treetops.` : '';
   return { score, stops, ropes, loose, advice };
 }

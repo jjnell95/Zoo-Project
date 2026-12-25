@@ -5,7 +5,7 @@ import { BARRIERS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN_IDS, TERRAIN 
 import { edgeTiles, idx } from '../src/core/grid.ts';
 import { habitatFor, starterGroup } from '../src/sim/habitats.ts';
 import { layout } from '../src/sim/layout.ts';
-import { wallsOf } from '../src/sim/animal-nav.ts';
+import { groundOf, wallsOf } from '../src/sim/animal-nav.ts';
 import { holds } from '../src/sim/animal-escape.ts';
 import { forecast } from '../src/sim/suitability.ts';
 import { loadSim } from '../src/sim/sim.ts';
@@ -247,4 +247,14 @@ test('Every shelter in a planned habitat opens on free ground inside it, and the
     }
   }
   assert.deepEqual(wrong, []);
+});
+
+test('A planned habitat hardly ever leaves a nook that animals can only reach through a toy or a climbing pole', () => {
+  const s = plot(), wrong: string[] = []; let n = 0;
+  for (const species of ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'crested_porcupine', 'chimpanzee', 'impala'] as const) for (const style of ['box', 'natural', 'reserve'] as const) for (let variation = 0; variation < 8; variation++) {
+    ok(s, { ...pattern, species, style, variation }); n++; const { over } = groundOf(s);
+    for (const b of s.state.buildings) if (BUILDINGS[b.def].enrich && buildingTiles(s.state.world, b).some(t => over[t])) wrong.push([species, style, variation, b.def].join(' '));
+    s.undo();
+  }
+  assert.ok(wrong.length <= n * 0.05, `${wrong.length} of ${n}: ${wrong.join(', ')}`);
 });
