@@ -84,6 +84,16 @@ test('failures say why: a wall, nobody home, nothing to eat, a line, a lion', ()
   assert.ok(all(q).some(m => m[0] === 'scare' && m[3] === 'lion'));
 });
 
+test('a steep price is given as the reason, and it is the one the party gives aloud', () => {
+  const s = smallZoo({ services: false }), { x, y } = s.state.entrance, why = new Map<string, number>(), seen = new Set<string>(); build(s, 'snack_kiosk', x + 2, y - 5, 1); build(s, 'soda_fountain', x + 2, y - 8, 1);
+  for (const b of s.state.buildings) if (BUILDINGS[b.def].price) b.price = Math.min(10, BUILDINGS[b.def].price! * 6);
+  run(s, 1800, () => { for (const g of s.state.guests) for (const [did, tick, id, of, , cause] of day(g)) {
+    if (did !== 'need' || of !== 'hunger' && of !== 'thirst' || tick !== s.state.tick || seen.has(`${g.id} ${of} ${tick}`)) continue; seen.add(`${g.id} ${of} ${tick}`); why.set(cause, (why.get(cause) ?? 0) + 1);
+    const def = s.d.byId.building(id)!.def, told = g.visit!.told; if (cause === 'price') assert.ok(told.includes(`pricey#${def}`), `${told}`); if (cause === 'line') assert.ok(told.includes(`line#${def}`), `${told}`);
+  } });
+  assert.ok((why.get('price') ?? 0) > 5, JSON.stringify([...why])); assert.equal(why.get('far'), undefined, `the counter is on the way in: ${JSON.stringify([...why])}`);
+});
+
 test('repeats become one line, and the dull old ones go first', () => {
   const s = field(), g = spawnGroup(s)!, v = g.visit = freshVisit(s, g, entranceTile(s), 0), rng = s.state.rng; g.loves = ['lion'];
   for (let i = 0; i < 3; i++) { s.state.tick++; note(s, g, v, 'bench', 10 + i, 'bench'); }

@@ -378,11 +378,13 @@ function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need): void {
   const heavy = need === 'bladder' ? 9 : 7;
   // They stay away for a while after a long line, and for good from a counter where they chose not to buy.
   const until = near ? v.shun.find(e => e[0] === near.b.id && e[1] > s.state.tick)?.[1] ?? 0 : 0, spurned = until >= FOR_GOOD;
-  note(s, g, v, 'need', near?.b.id, need, !near ? 'none' : near.b.price > g.money || spurned && near.b.price > (near.def.price ?? 0) * 1.15 ? 'price' : spurned ? ''
-    : until || near.serving.length + near.waiting.length + (today(s).bound.get(near.b.id) ?? 0) >= (near.def.capacity ?? 1) + lineLimit(near) ? 'line' : 'far');
-  if (!near || near.def.role === 'rest') remark(s, g, v, UNMET[need], {}, heavy);
-  else if (near.b.price > g.money || near.b.price > (near.def.price ?? 0) * 1.15) remark(s, g, v, 'pricey', { building: near.b.def, price: near.b.price }, heavy);
-  else remark(s, g, v, 'line', { building: near.b.def }, heavy);
+  const full = !!near && (until > 0 && !spurned || near.serving.length + near.waiting.length + (today(s).bound.get(near.b.id) ?? 0) >= (near.def.capacity ?? 1) + lineLimit(near));
+  // A steep price keeps them from setting out at all, so it counts even if they never stood at the counter. One reason, for what they say and for their day so far.
+  const why = !near ? 'none' : near.b.price > g.money || near.b.price > (near.def.price ?? 0) * 1.15 && !full ? 'price' : full ? 'line' : spurned ? '' : 'far';
+  note(s, g, v, 'need', near?.b.id, need, why);
+  if (near && why === 'price') remark(s, g, v, 'pricey', { building: near.b.def, price: near.b.price }, heavy);
+  else if (near && why === 'line' && near.def.role !== 'rest') remark(s, g, v, 'line', { building: near.b.def }, heavy);
+  else remark(s, g, v, UNMET[need], {}, heavy);
 }
 /** A family can stop at a nearby cart on the way to another exhibit.
  * Keep the detour short and only make it while the weather calls for it. */
