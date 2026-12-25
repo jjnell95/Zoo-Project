@@ -48,8 +48,7 @@
 .det-paths .det-opts .seg button { padding-inline: .36rem; }
 /* On a small phone held sideways the tabs move up beside the search key, so that the list keeps a row of its own. */
 @container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
-  .panel:not(.list):has(> .tabs:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
-  .panel:not(.list)[hidden], .fold .panel:not(.list), .more-open .panel:not(.list) { display: none; }
+  .mm:not(.fold, .more-open) .panel:not(.list, [hidden]):has(> .tabs:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
   .panel:not(.list):has(> .tabs:not([hidden])) > .head { grid-area: 1 / 2; margin: 0 .25rem 0 0; align-self: center; }
   .panel:not(.list):has(> .tabs:not([hidden])) > .head > .sign { display: none; }
   .panel:not(.list) > .tabs:not([hidden]) { grid-area: 1 / 1; align-self: end; }
@@ -60,3 +59,5 @@
 }
 /* Three tools in a row, also where the plaque stands beside the list. */
 @container mm (min-width: 45rem) and (max-height: 29.99rem) { .panel[data-cat=blueprints] .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Little height to spare: a smaller picture leaves every key in the open. */
+@container mm (max-height: 39.99rem) and (min-width: 45rem) and (min-height: 30rem) { .det.det-blueprints { grid-template-columns: 4rem minmax(0, 1fr); } .mm .det-blueprints .det-pic { width: 4rem; height: 4rem; } }
