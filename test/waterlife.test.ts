@@ -12,6 +12,7 @@ import { actWord } from '../src/ui/text.ts';
 import { AnimalRenderer, eyelids, rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue } from '../src/render/animals-motion.ts';
 import { dipOf, disguise, dives, scoop } from '../src/render/animals-dips.ts';
+import { soilY, type Relief } from '../src/render/view-relief.ts';
 import { land } from './core-util.ts';
 import { Bench } from './fixture-animals.ts';
 import { field, herd, yard } from './fixture-people.ts';
@@ -124,13 +125,17 @@ test('poses: a rising otter shows its throat, forefeet row by turns, bills go in
 });
 
 test('drawn: a platypus goes down to the bed, a wet coat darkens and dries, and a seadragon takes the color of the weed beside it', () => {
-  const SIZE = 40, terrain = new Uint8Array(SIZE * SIZE), relief = { world: { w: SIZE, h: SIZE } } as never; void relief;
+  const SIZE = 40, terrain = new Uint8Array(SIZE * SIZE), FRESH = TERRAIN_IDS.indexOf('fresh');
   const zoo = (a: Animal): Sim => ({ state: { tick: 0, animals: [a], guests: [], world: { w: SIZE, h: SIZE, heights: new Uint8Array((SIZE + 1) ** 2), terrain } } }) as unknown as Sim;
   const beast = (species: SpeciesId, act: Animal['act']) => ({ id: 1, species, sex: 'm', x: 12.5, y: 12.5, z: 0, px: 12.5, py: 12.5, pz: 0, heading: 0, act, actUntil: 0, sedated: 0, sick: null, plan: null }) as unknown as Animal;
   const r = new AnimalRenderer(new THREE.Scene()); r.age = () => 99; const a = beast('river_otter', 'idle'), sim = zoo(a), tone = () => (r.scene.children[0] as THREE.InstancedMesh).instanceColor!.array[0];
   let t = 1; const go = (n: number) => { for (let k = 0; k < n; k++) { sim.state.tick += .33; t += 1 / 30; r.sync(sim, 1, t, 1 / 30); } };
-  go(60); const dry = tone(); terrain.fill(TERRAIN_IDS.indexOf('fresh')); a.act = 'swim'; go(90); const wet = tone(); assert.ok(wet < dry * .87, `${wet} after a swim, ${dry} before`);
+  go(60); const dry = tone(); terrain.fill(FRESH); a.act = 'swim'; go(90); const wet = tone(); assert.ok(wet < dry * .87, `${wet} after a swim, ${dry} before`);
   terrain.fill(0); a.act = 'idle'; go(30); assert.ok(tone() < dry * .93, 'still wet on the bank'); go(1200); assert.ok(tone() > dry * .96, 'dry in the end'); r.dispose();
+  // Under for part of every round, down to the bed of the pond and not through it.
+  terrain.fill(FRESH); const diver = beast('platypus', 'swim'), pond = zoo(diver), world = pond.state.world, bare = () => new Int32Array(SIZE * SIZE), bed: Relief = { world, exhibitAt: bare(), tank: new Uint8Array(SIZE * SIZE), built: bare() };
+  const d = new AnimalRenderer(new THREE.Scene(), bed); d.age = () => 99; let top = -9, low = 9; for (let k = 0; k < 900; k++) { pond.state.tick += .33; t += 1 / 30; d.sync(pond, 1, t, 1 / 30); if (k < 60) continue; const y = (d.scene.children[0] as THREE.InstancedMesh).instanceMatrix.array[13]; top = Math.max(top, y); low = Math.min(low, y); }
+  const floor = soilY(world, 12.5, 12.5, bed); assert.ok(top > -.16 && low < top - .15, `between ${low.toFixed(2)} and ${top.toFixed(2)}`); assert.ok(low > floor, `the bed is at ${floor.toFixed(2)}`); d.dispose();
   const weed = (def?: PropId) => { const s = zoo(beast('leafy_seadragon', 'sit')); (s as { d: unknown }).d = { propsAt: new Map(def ? [[12 * SIZE + 12, [{ def, x: 12.7, y: 12.5 }]]] : []) }; return disguise(s, s.state.animals[0]); };
   const kelp = weed('kelp'), grass = weed('seagrass'), sand = weed(); assert.ok(kelp[0] > kelp[1] && kelp[1] > kelp[2], 'brown'); assert.ok(grass[1] > grass[0] && grass[1] > grass[2], 'green'); assert.ok(sand[2] > kelp[2] && sand[2] > grass[2], 'pale');
 });

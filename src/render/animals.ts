@@ -480,7 +480,7 @@ export class AnimalRenderer {
       if (out > 0.02 && was < 0.02) { c.leaps++; this.splashes.burst(x, top, z, long * 0.55); } else if (out < 0.02 && was > 0.02) this.splashes.burst(x, top, z, long);
       if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
       k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
-    } else { if (wet && k.sink < 0.02 && !snap && c.speed > 0.2) this.splashes.burst(x, groundY(w, x, z) - POND_SURFACE, z, Math.min(1.2, r.spec.len * k.scale) * (act === 'play' || act === 'run' ? 0.9 : 0.5)); const deep = c.dive ? c.dive * Math.max(0, groundY(w, x, z) - soilY(w, x, z, this.relief) + r.belly * k.scale * .55 - want) : 0; k.sink += (want - k.sink) * ease; k.sink = Math.max(k.sink, want + deep); this.soak(k, wet || swim, held, snap); }
+    } else { if (wet && k.sink < 0.02 && !snap && c.speed > 0.2) this.splashes.burst(x, groundY(w, x, z) - POND_SURFACE, z, Math.min(1.2, r.spec.len * k.scale) * (act === 'play' || act === 'run' ? 0.9 : 0.5)); const deep = c.dive ? c.dive * Math.max(0, this.water(w, k, r.spec.len * k.scale * .4) + r.belly * k.scale * .55 - want) : 0; k.sink += (want - k.sink) * ease; k.sink = Math.max(k.sink, want + deep); this.soak(k, wet || swim, held, snap); }
     settle(r, c);
   }
 
@@ -494,6 +494,10 @@ export class AnimalRenderer {
     if ((was < .3) !== (c.dive < .3)) { const [x, z] = at(.2); this.splashes.trail(x, top, z, .2 + .3 * long, k.heading, true); if (d.under > .5 && k.rig.spec.size > .3) this.splashes.burst(x, top, z, .3 * long); }
     else if (c.dive > .6 && Math.floor(tick / 5) !== Math.floor((tick - dt * TICKS_PER_SEC) / 5)) { const [x, z] = at(.3); this.splashes.fizz(x, top, z); }
     if (beat < PLUNGE && d.beat >= PLUNGE && d.beat < .5 && beat >= 0) { const [x, z] = at(.62); this.splashes.burst(x, top, z, .34 * long); }
+  }
+  /** Depth of the water where it is shallowest under the whole length of a diver, so that it follows a bank up and does not go into it. */
+  private water(w: World, k: Actor, reach: number): number {
+    let deep = Infinity; for (const f of [-1, 0, 1]) { const x = k.x + Math.cos(k.heading) * reach * f, z = k.z + Math.sin(k.heading) * reach * f; deep = Math.min(deep, groundY(w, x, z) - soilY(w, x, z, this.relief)); } return deep;
   }
   /** Fur takes up water at once and gives it back slowly. Feathers and bare skin shed it. */
   private soak(k: Actor, wet: boolean, held: boolean, snap: boolean): void {
