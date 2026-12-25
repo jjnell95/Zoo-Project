@@ -13,6 +13,7 @@ import { tickExposure } from './exposure.ts';
 import { tickFeedings } from './feedings.ts';
 import { tickGuests } from './guests.ts';
 import { openingPost, sortOldMail, tickLetters } from './letters.ts';
+import { redo } from './redo.ts';
 import { readState, writeState } from './save.ts';
 import { setupKit } from './setup.ts';
 import { settle, undo } from './sim-edit.ts';
@@ -25,7 +26,7 @@ import { MAX_SIDE, MIN_SIDE, makeLand } from './world.ts';
 export interface SimOptions { scenario: ScenarioDef; zooName: string; money?: number; size?: [number, number]; seed?: number; climate?: GameState['climate']; freeBuild?: boolean; allResearch?: boolean }
 
 const LAST_YEAR = 1900;                    // a year past this one is a real one, and no game starts in one
-const engine: Engine = { apply, preview, undo, step, liking };
+const engine: Engine = { apply, preview, undo, redo, step, liking };
 
 function step(c: SimCore): void {
   const s = c.state;

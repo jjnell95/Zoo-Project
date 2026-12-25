@@ -76,14 +76,17 @@ export interface Edit {
   animals: Map<number, Animal>; assigned: Map<number, number[]>;
   charged: [number, number][];                     // what went on the books of which exhibits
   touched: Touched;
+  cmd?: Command; made?: number[];                  // what was ordered and the ids it handed out, for doing it again later on
 }
+/** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
+export interface Undone { ed: Edit; rev: number; photo: () => void }
 /** What needs refreshing after a change. */
 export interface Touched { ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
 export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Set(), edges: new Set(), tiles: new Set(), gates: new Set(), propsIn: [], propsOut: [], buildingsIn: [], buildingsOut: [] });
 
 type Handler = (e: never) => void;
 export interface Engine {
-  apply(c: SimCore, cmd: Command): Outcome; preview(c: SimCore, cmd: Command): Outcome; undo(c: SimCore): Outcome; step(c: SimCore): void;
+  apply(c: SimCore, cmd: Command): Outcome; preview(c: SimCore, cmd: Command): Outcome; undo(c: SimCore): Outcome; redo(c: SimCore): Outcome; step(c: SimCore): void;
   liking(c: SimCore, species: SpeciesId, what: Parameters<Sim['liking']>[1], exhibit?: number): -1 | 0 | 1;
 }
 
@@ -92,6 +95,8 @@ export class SimCore implements Sim {
   /** While a scenario lays out its zoo: no prices, no research gates, no land limits, nothing to undo. */
   free = false;
   undos: Edit[] = [];
+  /** Taken back and not yet built over, the last one on top. */
+  redos: Undone[] = [];
   /** Counts everything that happens other than construction, so undo knows whether time has moved on. */
   rev = 0;
   readonly nodes = new Map(RESEARCH.map(r => [r.id, r]));
@@ -106,6 +111,8 @@ export class SimCore implements Sim {
   preview(cmd: Command): Outcome { return this.engine.preview(this, cmd); }
   undo(): Outcome { const r = this.engine.undo(this); if (r.ok) this.edits++; return r; }
   canUndo(): boolean { return this.undos.length > 0; }
+  redo(): Outcome { const r = this.engine.redo(this); if (r.ok) this.edits++; return r; }
+  canRedo(): boolean { return this.redos.length > 0; }
 
   hasResearch(node: string): boolean {
     const list = this.state.research.done;

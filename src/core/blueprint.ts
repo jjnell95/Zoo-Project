@@ -1,0 +1,20 @@
+// A blueprint: part of a zoo as a drawing that can be turned, mirrored and set down anywhere. Ground, water, hills, paths, fences, plants and
+// buildings. Never animals, people or money. Everything in one is counted from its own north-west corner, and its edges and corners are numbered
+// as on a map of its own size (grid.ts). A blueprint is never changed once it is made: whatever alters one makes another.
+import type { BarrierId, BuildingId, PathId, Prop, Rot, SpeciesId, TerrainId } from './types.ts';
+
+export const PRINT_SIDE = 40;                                // tiles along a side at most
+/** What is taken from an area: all of it, the ground and plants, what guests walk on and use, or whole exhibits. */
+export type PrintPart = 'all' | 'garden' | 'built' | 'exhibit';
+export interface PrintStand { def: BuildingId; x: number; y: number; rot: Rot }
+/** An enclosure that is closed all the way around. `at` is a tile in it. */
+export interface PrintRoom { at: number; species?: SpeciesId; salinity?: 'fresh' | 'salt'; gate?: number }
+export interface Blueprint {
+  name: string; w: number; h: number;
+  soil: (TerrainId | null)[]; path: (PathId | null)[];       // per tile. A tile with neither, and no building on it, is no part of the blueprint and stays as it is
+  fence: [number, BarrierId][];
+  plants: Omit<Prop, 'id'>[]; stands: PrintStand[]; rooms: PrintRoom[];
+  rise?: number[];                                           // per corner, levels above the lowest. Absent: it lies the way the land does
+}
+/** The rectangle of a map that something is taken from. With `exhibit`, no other exhibit in it counts. */
+export interface Area { x: number; y: number; w: number; h: number; exhibit?: number }
