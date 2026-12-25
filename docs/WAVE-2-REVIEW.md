@@ -167,6 +167,17 @@ The biggest change outside the drag was in Suncrest on high. Moving across the p
 
 Median frame time rose by 1.1–8.9% across the four routes. The 90th percentile fell by 13.1–48.6%. At the 99th percentile, high quality still showed occasional long frames in both builds. For example, Suncrest went from 2,185 to 2,320 ms. A longer run on a physical device would give more useful evidence about these outliers.
 
+### Where to profile on hardware
+
+The slowest frame of each warm run occurred at the same place in PR 13 and the reviewed game. The table shows the zero-based index in the high-quality frame log and elapsed milliseconds for each run.
+
+| Park | Frame | Event | PR 13 | Reviewed |
+|---|---:|---|---:|---:|
+| Suncrest | 126 | The return turn settles | 2,275 / 2,345 | 2,582 / 2,506 |
+| Atlas | 94 | The first park frame after leaving the wildlife camera | 2,470 / 2,688 | 2,675 / 2,864 |
+
+In Suncrest the secondary passes drew 39,942 triangles at index 125, 95,616 at 126 and none at 127. Both builds also drew a shadow map at 126. In Atlas, frame 94 combined 184,850 secondary triangles with a shadow map. At index 78 both parks showed a similar rise in secondary work after the zoom, with no shadow map. Start a GPU trace at these three transitions. Time the ground and the shadows separately before changing either one. High quality on hardware already bypasses the smaller preview used here.
+
 ### Opening the game and memory
 
 **Menu ready / park open, milliseconds**
