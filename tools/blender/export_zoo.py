@@ -12,19 +12,64 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[2]
 STUDIO = ROOT / "tools" / "blender"
-SOURCES = {"rainforest_cafe": "zoo_cafe.py", "giraffe": "zoo_giraffe.py"}
+ANCHORS = ROOT / ".tmp" / "blender" / "anchors.json"
+
+
+def sources():
+    """Every model with a source here: zoo_<content ID>.py. bake.mjs lists
+    them and measures each one's rig or lot in the game's own code."""
+    return {key: STUDIO / ("zoo_" + key + ".py") for key in json.loads(ANCHORS.read_text())}
+
+
+def identify(scene, key, spec):
+    """The importer matches a file to its content by these two properties
+    of the first object. A source never names itself."""
+    root, = (obj for obj in scene.objects if obj.parent is None)
+    extras = {name: root[name] for name in root.keys()}
+    for name in extras:
+        del root[name]
+    root['zooId'] = key
+    root['zooKind'] = spec['kind']
+    for name, value in extras.items():
+        root[name] = value
+    return root
+
+
+def measure(key, spec, scene):
+    """Stop here on what the game would refuse on loading, with the numbers."""
+    mesh, = (obj for obj in scene.objects if obj.type == 'MESH')
+    points = [mesh.matrix_world @ v.co for v in mesh.data.vertices]
+    # The game's X, Y (up) and Z from Blender's X, Z and -Y.
+    low, high = ([f(p[i] for p in points) for i in (0,2)] for f in (min, max))
+    if spec['kind'] == 'species':
+        (x0, _), (x1, top), size = spec['box']['min'], spec['box']['max'], spec['len']
+        fits = (abs(high[1]-top) < .08*size and abs(low[1]) < .04*size and
+                abs(high[0]-x1) < .09*size and abs(low[0]-x0) < .09*size)
+        want = f"x {x0:.3f} to {x1:.3f}, y 0 to {top:.3f}"
+    else:
+        deep = max(abs(p[1]) for p in points)
+        wide = max(abs(low[0]), abs(high[0]))
+        fits = (wide < spec['w']/2+.36 and deep < spec['d']/2+.36 and
+                abs(high[1]-spec['height']) < .06 and abs(low[1]) < .06)
+        want = f"{spec['w']} by {spec['d']} tiles, {spec['height']} tall, on the ground"
+    if not fits:
+        raise ValueError(f"{key} spans x {low[0]:.3f} to {high[0]:.3f}, y {low[1]:.3f} to {high[1]:.3f}. "
+                         f"The game expects {want}")
 
 
 def export(ids=(), folder=None, save_blend=False):
     dest = Path(folder or ROOT / "src" / "render" / "assets")
     dest.mkdir(parents=True, exist_ok=True)
-    data = json.loads((ROOT / ".tmp" / "blender" / "anchors.json").read_text())
+    data = json.loads(ANCHORS.read_text())
+    files = sources()
     window = bpy.context.window
     previous = window.scene
     if bpy.context.mode != 'OBJECT':
         raise RuntimeError("Switch Blender to Object Mode before exporting")
-    for key in ids or SOURCES:
-        source = STUDIO / SOURCES[key]
+    for key in ids or files:
+        if key not in files:
+            raise KeyError(f"No tools/blender/zoo_{key}.py for a species or building called {key}")
+        source = files[key]
         scene = bpy.data.scenes.new("Zoo / " + key)
         window.scene = scene
         # Run from disk each time so changes also appear in interactive Blender.
@@ -32,6 +77,8 @@ def export(ids=(), folder=None, save_blend=False):
         try:
             build = runpy.run_path(str(source))["build"]
             build(data[key], ROOT / ".tmp" / "blender")
+            identify(scene, key, data[key])
+            measure(key, data[key], scene)
             path = dest / (key + ".glb")
             result = bpy.ops.export_scene.gltf(
                 filepath=str(path), export_format='GLB', use_active_scene=True,

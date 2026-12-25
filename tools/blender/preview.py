@@ -17,7 +17,7 @@ from mathutils import Vector
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from export_zoo import ROOT, SOURCES, STUDIO
+from export_zoo import ANCHORS, ROOT, identify, sources
 from zoo_mesh import show_paint
 
 # 0 looks at the face or the entrance, 90 at the left side, 180 at the back.
@@ -59,7 +59,8 @@ def aim(obj, toward):
 
 def render(key, spec, angles, folder):
     scene = studio(key)
-    runpy.run_path(str(STUDIO / SOURCES[key]))["build"](spec, ROOT / ".tmp" / "blender")
+    runpy.run_path(str(sources()[key]))["build"](spec, ROOT / ".tmp" / "blender")
+    identify(scene, key, spec)
     mesh, = (obj for obj in scene.objects if obj.type == 'MESH')
     show_paint(mesh)
     bpy.context.view_layer.update()
@@ -152,7 +153,7 @@ if __name__ == "__main__":
     parser.add_argument("--angles", default=",".join(map(str, ANGLES)))
     parser.add_argument("ids", nargs="*")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
-    data = json.loads((ROOT / ".tmp" / "blender" / "anchors.json").read_text())
+    data = json.loads(ANCHORS.read_text())
     args.out.mkdir(parents=True, exist_ok=True)
-    for key in args.ids or SOURCES:
+    for key in args.ids or data:
         render(key, data[key], args.angles.split(","), args.out.resolve())

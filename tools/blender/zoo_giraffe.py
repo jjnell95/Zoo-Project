@@ -1,148 +1,14 @@
 """Waffles. Authored in the coordinates of the game's standing giraffe."""
-from math import asin, cos, sin, pi, tau
+from math import asin, cos, sin, tau
 from random import Random
-import struct
-import zlib
 
-import bpy
 from mathutils import Vector
-import numpy as np
 
-from zoo_mesh import Mesh, local, color, basis
+from zoo_skin import Skin, bind, blend, mix, plate_image, smooth, tint
 
-PLAIN = (.951, .954)
 BEIGE, IVORY, SEAL, COCOA = 'E0AC69', 'FFE7BE', '271A1A', '774026'
-
-
-def coat_image(path):
-    """A reticulated coat. The grain runs through the patches. Compute
-    distances in rest space so the markings stay put under deformation."""
-    w,h = 512,768
-    rng = np.random.default_rng(3185)
-    y,x = np.mgrid[0:h,0:w]
-    a = x * 4 / w - 1.32
-    b = (h-1-y) * 5.58 / h - .1
-    u = a + .015*np.sin(b*15 + a*6) + .021*np.cos(8*b-6*a)
-    v = b + .014*np.sin(21*a + 9*b) + .022*np.cos(8*b+7*a)
-    d1,d2 = np.full_like(u,100),np.full_like(u,100)
-    dye = np.zeros_like(u)
-    for row in range(14):
-        for col in range(10):
-            x0 = -.66 + col*.411 + .198*(row%2) + rng.uniform(-.156,.156)
-            y0 = .87 + row*.345 + rng.uniform(-.133,.133)
-            patch = rng.uniform(.8,1.107)
-            d = (u-x0)**2 + (v-y0)**2
-            dye = np.where(d<d1,patch,dye)
-            d2 = np.minimum(d2,np.maximum(d,d1))
-            d1 = np.minimum(d1,d)
-    band = np.sqrt(d2)-np.sqrt(d1)
-    edge = .034 + .009*np.cos(a*20+b*6) + .008*np.sin(b*9-a*13)
-    ink = np.clip((band-edge)*53+.4,0,1)*np.clip((b-1.14)*4.1,0,1)
-    grain = .021*np.cos(b*23-a*8)+.035*np.sin(a*17+b*6)
-    light = np.array([255,226,183])*(1+grain[:,:,None]*.56)
-    umber = np.array([170,79,31])*(dye+grain-.174*np.minimum(d1*10,1))[:,:,None]
-    tex = light + (umber-light)*ink[:,:,None]
-    # Limit tiny tonal changes in the embedded PNG without banding edges.
-    tex = np.clip(np.round(tex/3)*3,0,255).astype(np.uint8)
-    tex[:95,-83:] = 255
-    def chunk(kind,data):
-        return (struct.pack('>I',len(data)) + kind + data +
-                struct.pack('>I',zlib.crc32(kind+data)))
-    rows = b''.join(b'\0'+row.tobytes() for row in tex)
-    path.write_bytes(b'\x89PNG\r\n\x1a\n' +
-                     chunk(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0)) +
-                     chunk(b'IDAT',zlib.compress(rows,9))+chunk(b'IEND',b''))
-    image = bpy.data.images.load(str(path),check_existing=False)
-    image.pack()
-    return image
-
-
-def tint(shade,amount):
-    return tuple(min(1,max(0,t*amount)) for t in color(shade))
-
-
-def blend(a,b,s):
-    return tuple(x*(1-s)+y*s for x,y in zip(color(a),color(b)))
-
-
-def patch(x,y):
-    return ((x+1.32)/4,(y+.1)/5.58)
-
-
-def mix(a,b,t):
-    if t <= .0001:
-        return {a:1.}
-    if t >= .9999:
-        return {b:1.}
-    s=t*t*(3-2*t)
-    return {a:1-s,b:s}
-
-
-def smooth(rows,steps=2):
-    """Cubic interpolation through the section landmarks."""
-    for i in range(len(rows)-1):
-        a,b,c,d = rows[max(0,i-1)],rows[i],rows[i+1],rows[min(i+2,len(rows)-1)]
-        for j in range(steps):
-            t=j/steps
-            yield tuple(y+.5*t*(z-x+t*(2*x-5*y+4*z-w+t*(3*(y-z)+w-x)))
-                        for x,y,z,w in zip(a,b,c,d))
-    yield rows[-1]
-
-
-class Skin(Mesh):
-    def __init__(self):
-        super().__init__("Reticulated giraffe")
-        self.shade=True
-        self.surface='velvet'
-
-    def v(self,point,ink,group,uv=PLAIN):
-        return self.vertex(point,ink,uv,group if isinstance(group,dict) else {group:1.})
-
-    def bridge(self,rings):
-        prev=None
-        for row in rings:
-            if prev:
-                self.join(prev,row)
-            else:
-                self.face(row[::-1])
-            prev=row
-        self.face(prev)
-
-    def spindle(self,centers,ink,group,sides=8):
-        # Cross-sections transported along a centreline. Used for the
-        # eyebrow ridges, nostril rims, tufts, mane, lips and tail.
-        points=[Vector(p[:3]) for p in centers]
-        rim=[]
-        u=None
-        for i,(p,values) in enumerate(zip(points,centers)):
-            axis=(points[min(len(points)-1,i+1)]-points[max(0,i-1)]).normalized()
-            if u is None:
-                u,v=basis(axis)
-            else:
-                v=axis.cross(u).normalized()
-                u=v.cross(axis)
-            shade=ink[i] if isinstance(ink,list) else ink
-            joint=group[i] if isinstance(group,list) else group
-            rim.append([self.v(p+values[3]*cos(tau*j/sides)*u+
-                               values[-1]*sin(tau*j/sides)*v,shade,joint)
-                        for j in range(sides)])
-        self.bridge(rim)
-
-    def oval(self,p,radii,ink,joint,angle=0,sides=10,bands=6):
-        rings=[]
-        for i in range(bands+1):
-            a=(i/bands-.5)*pi*.97
-            row=[]
-            for j in range(sides):
-                b=j*tau/sides
-                x=radii[0]*cos(a)*cos(b)
-                y=radii[1]*sin(a)
-                z=-radii[2]*cos(a)*sin(b)
-                row.append(self.v((p[0]+x*cos(angle)-y*sin(angle),
-                                   p[1]+y*cos(angle)+x*sin(angle),p[2]+z),
-                                  tint(ink,.914+.086*sin(a)),joint))
-            rings.append(row)
-        self.bridge(rings)
+# The lower legs, under the fading patches of the shared coat painting.
+BARE = 'FFE2B7'
 
 
 def spine(y):
@@ -191,7 +57,7 @@ def body(m):
             # broad tops of the shoulders onto one thin strip of paint.
             turn = max(0., min(1., (y-2.61)*1.64))
             cap = rz * (asin(cos(ang))-cos(ang))
-            uv=patch(x+.051*z-.7*cap*turn,
+            uv=m.coat(x+.051*z-.7*cap*turn,
                      y+.055*cos(ang)+cap*(.85-.59*turn))
             row.append(m.v((x,y,z),shade,spine(y) if x>.19 else 'torso',uv))
         rings.append(row)
@@ -242,7 +108,7 @@ def leg(m,front,side,sole):
             inner = max(0,-side*sin(a))
             shade = tint('FFFFFF',.984-.164*inner-.156*max(0,1-y))
             px,pz=x+cos(a)*w,z0+d*sin(a)
-            row.append(m.v((px,y,pz),shade,weight,patch(px,y)))
+            row.append(m.v((px,y,pz),shade,weight,m.coat(px,y)))
         rings.append(row)
     m.bridge(rings)
     # Each weight-bearing hoof has a paired set of toes with a cleft.
@@ -376,43 +242,17 @@ def tail(m):
                   '342222' if i%2 else SEAL,'tassel',4)
 
 
-def bind(obj,weights,joints):
-    # glTF uses absolute inverse binds. The same pivots exist in the game
-    # and drive the articulated procedural versions at greater distances.
-    arm=bpy.data.armatures.new('Giraffe')
-    owner=bpy.data.objects.new('Giraffe',arm)
-    owner['zooId']='giraffe'
-    owner['zooKind']='species'
-    bpy.context.scene.collection.objects.link(owner)
-    bpy.context.view_layer.objects.active=owner
-    bpy.ops.object.mode_set(mode='EDIT')
-    for joint in joints:
-        bone=arm.edit_bones.new(joint['name'])
-        bone.head=local(joint['at'])
-        bone.tail=Vector(bone.head)+Vector((0,0,.126))
-        if joint.get('parent'):
-            bone.parent=arm.edit_bones[joint['parent']]
-    bpy.ops.object.mode_set(mode='OBJECT')
-    obj.parent=owner
-    groups={j['name']:obj.vertex_groups.new(name=j['name']) for j in joints}
-    for i,vertex in enumerate(weights):
-        for group,w in vertex.items():
-            groups[group].add([i],w,'REPLACE')
-    obj.modifiers.new('Skin','ARMATURE').object=owner
-
-
-def build(spec,scratch):
-    mesh=Skin()
+def build(spec,_scratch):
+    mesh=Skin('Reticulated giraffe','velvet',spec['plate'],BARE)
     body(mesh)
     for i,sole in enumerate(spec['feet']):
         leg(mesh,i<2,1 if i%2==0 else -1,sole)
     head(mesh)
     tail(mesh)
-    texture=coat_image(scratch/'reticulation.png')
-    obj=mesh.object(texture)
-    bind(obj,mesh.weights,spec['bones']+[
+    obj=mesh.object(plate_image(spec['plate'],BARE),embed=False)
+    bind(obj,mesh.weights,'Giraffe',spec['bones']+[
         {'name':'jaw','at':[1.578,4.574,0],'parent':'head'},
         {'name':'blinkR','at':[1.655,4.762,.222],'parent':'head'},
         {'name':'blinkL','at':[1.655,4.762,-.222],'parent':'head'},
         {'name':'tassel','at':[-1.125,1.61,0],'parent':'tail'},
-    ])
+    ],BARE)

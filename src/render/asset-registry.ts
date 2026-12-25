@@ -24,6 +24,9 @@ export interface AnimalModel {
   geometry: THREE.BufferGeometry;
   material: THREE.MeshLambertMaterial;
   bones: readonly BoneMapping[];
+  // The species' cell of the shared coat painting, which the distant herd
+  // wears too, and the colour under its markings. UVs then span that cell.
+  plate?: { cell: number; bare: THREE.Color };
   // Enter and leave the near model at different apparent heights to keep
   // wheel steps at the transition from repeatedly allocating skeletons.
   enter: number;

@@ -5,6 +5,8 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { SURFACES } from './surface-data.ts';
 import { rigOf } from './animals.ts';
 import type { Authored, BoneMapping } from './asset-registry.ts';
+import { stillPaint } from './art-skin.ts';
+import { PATTERNS } from './patterns.ts';
 
 type BuildingSource = { kind:'building'; id:BuildingId; scale:number };
 type AnimalSource = { kind:'species'; id:SpeciesId; scale:number; enter:number; leave:number };
@@ -144,7 +146,14 @@ function animal(source: AnimalSource, root: THREE.Object3D, coat: boolean): Auth
   const material = new THREE.MeshLambertMaterial({
     map:paint.map, vertexColors:!!geometry.attributes.color, color:paint.color, side:paint.side,
   });
-  const model={geometry,material,bones,enter:source.enter,leave:source.leave};
+  // UVs with no image of their own are the side elevation of the species'
+  // shared coat plate, so the near animal and the distant herd match.
+  const cell = Object.keys(PATTERNS).indexOf(source.id), bare = root.children[0].userData.zooCoat ?? 'FFFFFF';
+  valid(/^[0-9a-f]{6}$/i.test(bare),'The colour under the coat is six hexadecimal digits');
+  const plate = !paint.map && geometry.attributes.uv && cell >= 0 ? { cell, bare:new THREE.Color('#' + bare) } : undefined;
+  valid(paint.map || !geometry.attributes.uv || plate,'UVs need a coat image or a painted plate for the species');
+  if (plate) stillPaint(material,plate);
+  const model={geometry,material,bones,plate,enter:source.enter,leave:source.leave};
   skeleton.dispose();
   paint.dispose();
   return {kind:'species',id:source.id,bounds,materials:[paint.name],model};

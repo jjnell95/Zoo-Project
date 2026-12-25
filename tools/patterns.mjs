@@ -174,11 +174,11 @@ function draw({frames, size, cols}) {
   // Irregular tiles, bounded by the perpendicular bisectors of their
   // neighbours. Clip, shrink and round the corners leaving pale channels.
   function giraffe() {
-    base('#e8d2a4','#f9efd2','#e8d3af',.5,4.8);
+    base('#edd3a2','#fbe7c2','#eed6ad',.5,4.8);
     const pts=[];
-    for (let j=0;j<21;j++) for (let i=0;i<13;i++) {
-      const x=-1.46+.293*i+(j%2)*.148+near(.205);
-      const y=j*.274+.69+near(.194);
+    for (let j=0;j<17;j++) for (let i=0;i<10;i++) {
+      const x=-1.46+.38*i+(j%2)*.19+near(.25);
+      const y=j*.345+.69+near(.23);
       pts.push([x,y]);
     }
     for(const [x,y] of pts) {
@@ -196,9 +196,9 @@ function draw({frames, size, cols}) {
         poly=next;
       }
       const strength=clamp((y-.83)/.8)*clamp((5.06-y)/.55);
-      const r = (.84+near(.098))*Math.sqrt(strength);
+      const r = (.9+near(.06))*Math.sqrt(strength);
       if(!r || !poly.length) continue;
-      const tint=['#a95a26','#9d5029','#9a4824','#af6329','#98532b'][Math.floor(5*rand())];
+      const tint=['#a04e1f','#90441f','#96421c','#a8551f','#8c4520'][Math.floor(5*rand())];
       c.save(); c.translate(x,y); c.scale(r,r);
       c.beginPath();
       const mid = (p,q,t) => [mix(p[0],q[0],t),mix(p[1],q[1],t)];
@@ -213,6 +213,8 @@ function draw({frames, size, cols}) {
       for(let j=0;j<4;j++) wash(near(.35),near(.35),.053,.058,'#7e361b63');
       c.restore();
     }
+    // Where the first painting of this plate left the dice, as for the zebra above.
+    seed = 96110652;
   }
 
   function smallCat(serval) {
