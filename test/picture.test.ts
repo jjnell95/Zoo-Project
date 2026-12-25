@@ -1,0 +1,32 @@
+// Things that stand where the eye expects them: nothing sticks through a fence, floats, or sinks.
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { box, land } from './core-util.ts';
+import { tileEdges } from '../src/core/grid.ts';
+import { PATH_IDS } from '../src/content/ids.ts';
+import * as THREE from 'three';
+import { Plants, Stuff, buildingShape, buildingSpot } from '../src/render/view-objects.ts';
+import { Shade } from '../src/render/view-shade.ts';
+import type { Prop, Rot } from '../src/core/types.ts';
+
+test('no part of an exhibit sign sticks through the fences round its tile', () => {
+  const s = land(), w = s.state.world, x = 20, y = 20; for (const t of box(s, 17, 17, 7, 7)) w.path[t] = PATH_IDS.indexOf('concrete') + 1;
+  const shape = buildingShape('exhibit_sign').body, p = shape.attributes.position;
+  for (const rot of [0, 1, 2, 3] as Rot[]) for (const end of [null, 1, 3]) {
+    const edges = tileEdges(w, x, y); for (const e of edges) w.barrier[e] = 0;
+    // The fence it has its back to, and one at right angles to that.
+    const up = [rot, ...(end === null ? [] : [(rot + end) & 3])]; for (const k of up) w.barrier[edges[k]] = 1;
+    const o = buildingSpot(s, 'exhibit_sign', x, y, rot), c = Math.cos(o.turn), n = Math.sin(o.turn);
+    let least = 9; for (let i = 0; i < p.count; i++) { const X = o.x + p.getX(i) * c + p.getZ(i) * n - x, Z = o.z - p.getX(i) * n + p.getZ(i) * c - y; for (const k of up) least = Math.min(least, [Z, 1 - X, 1 - Z, X][k]); }
+    assert.ok(least > 0.015, `facing ${rot}, fence at ${end}: ${least.toFixed(3)}`);
+  }
+});
+
+test('no snow lies on what stands under water in a tank', () => {
+  const s = land(), w = s.state.world, tank = new Uint8Array(w.w * w.h), prop = (id: number, x: number): Prop => ({ id, def: 'boulder', x, y: 20.5, rot: 0, scale: 1 }) as Prop;
+  s.state.props = [prop(9001, 20.5), prop(9002, 24.5)]; tank[20 * w.w + 20] = 1;
+  const plants = new Plants(new THREE.Scene(), new Stuff(new Shade()), { relief: { world: w, exhibitAt: s.d.exhibitAt, tank, built: s.d.buildingAt } } as never); plants.sync(s, true);
+  // Below 1 the shader keeps the snow away. What comes after the point is how far a plant has faded.
+  const state = (id: number) => { const { slot } = (plants as unknown as { all: Map<number, { slot: { i: number; pool: { read(i: number, m: THREE.Matrix4): number[] } } }> }).all.get(id)!; return slot.pool.read(slot.i, new THREE.Matrix4())[3]; };
+  assert.ok(state(9001) < 1 && state(9001) > 0.95); assert.ok(state(9002) >= 1);
+  tank[20 * w.w + 20] = 0; tank[20 * w.w + 24] = 1; plants.reseat(s, null); assert.ok(state(9001) >= 1 && state(9002) < 1); plants.dispose();
+});

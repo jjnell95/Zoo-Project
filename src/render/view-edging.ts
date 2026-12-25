@@ -30,13 +30,16 @@ export function pieces(flow: Flow, x: number, y: number, side: number, aside: nu
 
 const M = new THREE.Matrix4();
 /** Every piece of the border of one tile: which of its kinds, where it goes, and how light it is. The matrix is used again for the next one. */
-export function eachPiece(w: World, flow: Flow, t: number, id: EdgingId, put: (kind: number, m: THREE.Matrix4, light: number) => void): void {
+export function eachPiece(w: World, flow: Flow, t: number, id: EdgingId, put: (kind: number, m: THREE.Matrix4, light: number) => void, on: (t: number) => EdgingId | undefined = (i) => EDGING_IDS[(w.edging?.[i] ?? 0) - 1]): void {
   const x = t % w.w, y = (t / w.w) | 0, up = id === 'rope' ? PATH_RISE : 0;
   for (let side = 0; side < 4; side++) {
     // Nothing grows in the water beside a boardwalk, and logs and stones would sink.
     const bx = x + [-1, 0, 1, 0][side], by = y + [0, 1, 0, -1][side]; if (id !== 'rope' && (WATER_ID[w.terrain[t]] || (bx >= 0 && by >= 0 && bx < w.w && by < w.h && WATER_ID[w.terrain[by * w.w + bx]]))) continue;
+    // Every length of rope brings the post at its far end. The first one of a run needs one at the near end too.
+    const was = id === 'rope' ? flow.before(x, y, side) : 0, first = id === 'rope' && (on(was >> 2) !== 'rope' || !flow.kerb((was >> 2) % w.w, ((was >> 2) / w.w) | 0, was & 3).length);
     pieces(flow, x, y, side, ASIDE[id], (px, py) => groundY(w, px, py) + up).forEach((r, k) => {
-      const s = (2 / PIECE) * LAP[id]; M.set(r.dx * s, 0, r.nx, r.x, r.dy * s, 1, 0, r.y, r.dz * s, 0, r.nz, r.z, 0, 0, 0, 1); put(Math.floor(hash2(t, side * 8 + k, 92) * KINDS[id]), M, 0.93 + hash2(t, side * 8 + k, 91) * 0.14);
+      const s = (2 / PIECE) * LAP[id]; M.set(r.dx * s, 0, r.nx, r.x, r.dy * s, 1, 0, r.y, r.dz * s, 0, r.nz, r.z, 0, 0, 0, 1); const light = 0.93 + hash2(t, side * 8 + k, 91) * 0.14;
+      put(id === 'rope' ? 0 : Math.floor(hash2(t, side * 8 + k, 92) * KINDS[id]), M, light); if (first && !k) put(1, M, light);
     });
   }
 }

@@ -257,7 +257,7 @@ export class Mood {
       this.lit3.copy(rig.toEye).addScaledVector(rig.right, -0.75).addScaledVector(rig.up, 0.35).normalize(); by.set(this.lit3.x, this.lit3.y, this.lit3.z, by.w);
     }
     this.u.uAir.value.w = this.now.mist * (1 - 0.7 * reading); if (!this.now.mist) return; const e = rig.toEye, level = Math.hypot(e.x, e.z), dx = -e.x / level, dz = -e.z / level, deep = Math.max(3, rig.span / rig.aspect / e.y), k = 1 / (deep * (rig.close ? 0.9 : 1.06));
-    this.u.uAirAt.value.set(dx * k, dz * k, (rig.x * dx + rig.y * dz) * k - (rig.close ? -0.1 : 0.42), rig.close ? 0.85 : 1);
+    this.u.uAirAt.value.set(dx * k, dz * k, (rig.x * dx + rig.y * dz) * k - (rig.close ? -0.1 : 0.42), rig.close ? 0.35 : 1);      // breath over a pond must not hide the one who swims in it
   }
   /** What land beyond the horizon looks like in this light, for one that is `field` by day. Under snow the lamps are turned down: white ground gives back three times the light that brick does. It is also where a blue sky shows most, so the eye loses a little more of the color. */
   horizon(field: THREE.Color, out: THREE.Color, snow = 0): void {
