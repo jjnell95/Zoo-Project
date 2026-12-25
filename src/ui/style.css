@@ -189,7 +189,7 @@ button.chip:hover { border-color: var(--red); background: linear-gradient(#FFF6D
 .big-more { display: none; }
 .smalls { display: grid; grid-template-columns: 1fr 1fr; gap: .3125rem; margin-top: .4375rem; }
 .smalls .sm { width: 100%; height: 2.125rem; }
-.phone-only, .map-only, .sm-t { display: none; }
+.phone-only, .map-only, .sm-t, .sm-name { display: none; }
 
 /* the catalog, and the lists that take its place */
 .panel { position: absolute; z-index: 4; left: var(--slot); top: var(--gap); bottom: calc(var(--map-h) + 1.5rem); max-height: 46rem; width: var(--panel); padding: .3125rem .375rem .4375rem; display: flex; flex-direction: column; animation: pop .16s ease-out; }

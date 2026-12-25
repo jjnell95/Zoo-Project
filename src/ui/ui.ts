@@ -182,13 +182,13 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   function toggleCutaway() { game.view.cutaway(faded = !faded); hud.b.update(); }
   const aids = [
     small('grid', 'Show building grid (G)', () => grid, toggleGrid),
-    small('cutaway', 'See through tall trees and buildings (V)', () => faded, toggleCutaway),
+    small('cutaway', 'See through tall things (V)', () => faded, toggleCutaway),
     small('camera', 'Postcard (P)', () => false, () => app.postcard()),
     small('save', 'Save game (Ctrl S)', () => false, () => app.saveDialog('save')),
   ].map(x => only('desk-aid', x));
   // Three groups after Undo and Clear: the picture (grid, cutaway), the zoo (status, goals, research, messages) and the game (postcard, save, help, options). `lead` opens a group where the desk is two keys wide.
   const dock = new Dock(app, [aids[0], aids[1], only('lead', small('zoo', 'Zoo status', () => books.current() === 'zoo', () => app.book(books.current() === 'zoo' ? null : 'zoo'))), only('lead', goals), lab, mail, only('phone-only', small('yard', 'Exhibits', () => lists.current() === 'exhibits', () => app.list('exhibits'))), only('phone-only', small('person', 'Your staff', () => lists.current() === 'staff', () => app.list('staff'))), only('map-only', small('map', 'Map (M)', () => prefs.map, () => hud.toggleMap())), only('lead', aids[2]), only('lead', aids[3]), small('ask', 'How to play', () => false, () => app.help()), small('sliders', 'Options', () => false, () => app.menu())]);
-  const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, t => { const c = resume; if (!t && c) { root.classList.remove('fold'); app.dock(c); } }), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
+  const lists = new Lists(app), inspect = new Inspector(app), books = new Books(app, t => { const c = resume; if (!t && c) { root.classList.remove('fold'); app.dock(c); } }, () => hud.b.update()), dialogs = new Dialogs(app), coach = new Coach(app), newex = new NewExhibit(app), title = new Title(app, dialogs, begin, loaded);
   world.after(coach.marks); root.append(dock.side, dock.panel, lists.el, inspect.el, books.el, newex.el, coach.el, dock.card, title.el);
 
   const wildlife = new Wildlife(app, () => {
