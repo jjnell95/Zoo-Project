@@ -211,8 +211,8 @@
   .smalls .desk-aid { display: grid; }
   .playing .smalls .sm { height: clamp(1.825rem,4.8vh,2.15rem); }
   .playing .smalls .sm .ic { width: 1.13rem; height: 1.13rem; filter: drop-shadow(0 1px 0 #153632); }
-  .playing .smalls .sm:nth-child(2) { background: linear-gradient(#c57945,#964828); }
-  .playing .smalls .sm:nth-child(2):hover { background: linear-gradient(#dd9157,#b5552c); }
+  .playing .smalls .key-clear { background: linear-gradient(#c57945,#964828); }
+  .playing .smalls .key-clear:hover { background: linear-gradient(#dd9157,#b5552c); }
   .playing .smalls .sm[aria-pressed=true] { color: #352112; background: var(--brass); }
   .playing .smalls .sm[aria-pressed=true] .ic { filter: none; }
   .playing .smalls .sm[aria-disabled=true] { opacity: .72; }

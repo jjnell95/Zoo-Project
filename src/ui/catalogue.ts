@@ -1,4 +1,6 @@
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
+import type { Blueprint } from '../core/blueprint.ts';
+import { PRINT_TOOLS, libraryItems, printItemOf, printLock } from './print-items.ts';
 import { landscapeGroups } from '../content/wilds.ts';
 import { fossilGroups, fossilWords } from '../core/prehistory.ts';
 import { animalGroups } from '../core/wildlife.ts';
@@ -17,6 +19,7 @@ export interface Pic { kind: PortraitKind; id: string; by?: readonly Pic[] }
 export interface Item {
   key: string; cat: Category; name: string; cost: string; price: number; tool: Tool;
   pic: Pic | { icon: IconId };
+  print?: Blueprint;                                        // its picture is the design itself
   research?: string; blurb: string; facts: string[]; biomes?: Biome[]; species?: SpeciesId;
 }
 
@@ -40,7 +43,8 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'buildings', name: 'Buildings', hint: 'The front has to touch a path so guests can walk in.' },
     { id: 'food', name: 'Food and shops', hint: 'Hungry guests go home. Happy guests buy souvenirs.' },
     { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' },
-    { id: 'places', name: 'Places', hint: 'Whole corners for guests, ready to put down. Change any part of them afterwards.' }] },
+    { id: 'places', name: 'Places', hint: 'Whole corners for guests, ready to put down. Change any part of them afterwards.' },
+    { id: 'blueprints', name: 'Blueprints', hint: 'Copy any part of your zoo and set it down again, turn it, flip it, save it and share it.' }] },
   { id: 'staff', name: 'Staff', title: 'Hire staff', tabs: [{ id: 'staff', name: 'Staff', hint: 'Animals only get fed if you have a zookeeper.' }] },
 ];
 export const TABS: Tab[] = PANELS.flatMap(p => p.tabs);
@@ -92,13 +96,17 @@ export function allItems(): Item[] {
   for (const id of PLACE_IDS) { const d = PLACES[id], b = placeBill(id); out.push({ key: 'k:' + id, cat: 'places', name: d.name, price: b.cost, cost: money(b.cost), tool: { kind: 'place', id }, pic: { ...d.pic, by: d.by.map(q => ({ kind: 'prop', id: q })) }, research: placeResearch(id)[0], blurb: `${d.blurb} ${d.tip}`, facts: [`${b.width} by ${b.depth} tiles. Upkeep ${money(b.upkeep)} a month.`, 'A path that is there already is kept.'] }); }
   for (const id of SPECIES_IDS) { const d = SPECIES[id]; if (!d) continue; out.push({ key: 'a:' + id, cat: d.group === 'marine' ? 'ocean' : d.group === 'prehistoric' ? 'dinos' : 'animals', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'animal', id }, pic: { kind: 'species', id }, research: d.research, blurb: d.designNote, facts: speciesFacts(d), species: id, biomes: [d.biome] }); }
   for (const id of Object.keys(ROLE) as StaffRole[]) out.push({ key: 'h:' + id, cat: 'staff', name: ROLE[id].name, price: 0, cost: `${money(api.WAGES[id])} a month`, tool: { kind: 'staff', id }, pic: { kind: 'staff', id }, blurb: ROLE[id].blurb, facts: [`${ROLE[id].does}.`] });
+  out.push(...PRINT_TOOLS);
   return cache = out;
 }
+/** With the player's own blueprints, which come and go. */
+export const everyItem = (): Item[] => [...allItems(), ...libraryItems()];
 const byKey = new Map<string, Item>();
-export function itemOf(key: string): Item | undefined { if (!byKey.size) for (const i of allItems()) byKey.set(i.key, i); return byKey.get(key); }
+export function itemOf(key: string): Item | undefined { if (key.startsWith('bp:')) return printItemOf(key.slice(3)); if (!byKey.size) for (const i of allItems()) byKey.set(i.key, i); return byKey.get(key); }
 /** The item a tool came from. A building being moved, or an animal picked up, came from none. */
 export function itemOfTool(t: Tool | null): Item | undefined {
   if (!t) return undefined;
+  if (t.kind === 'copy') return itemOf(t.move ? 'bc:move' : 'bc:copy'); if (t.kind === 'stamp') return printItemOf(t.id);
   const pre: Partial<Record<Tool['kind'], string>> = { barrier: 'b:', terrain: 't:', path: 'p:', prop: 'r:', building: 'u:', place: 'k:', animal: 'a:', staff: 'h:' };
   return t.kind === 'sculpt' ? itemOf('s:' + t.op) : pre[t.kind] && 'id' in t ? itemOf(pre[t.kind]! + t.id) : undefined;
 }
@@ -107,6 +115,7 @@ export function itemOfTool(t: Tool | null): Item | undefined {
 export function lockReason(sim: Sim, it: Item): string {
   if (it.species) { const c = sim.canBuy(it.species); return c.ok ? '' : c.reason ?? (it.research ? `Research ${researchName(it.research)} first.` : 'Not available here.'); }
   if (it.tool.kind === 'barrier' && sim.scenario.noBarriers?.includes(it.tool.id)) return 'Not allowed in this scenario.';
+  if (it.print) return printLock(sim, it.print, researchName);
   return it.research && !sim.unlocked({ research: it.research } as Unlockable) ? `Research ${researchName(it.research)} first.` : '';
 }
 

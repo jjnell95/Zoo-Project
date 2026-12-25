@@ -106,6 +106,10 @@ const G = {
   trophy: { p: 'M7.500 5H3.500c0 4 1.500 6 4.500 6M16.500 5h4c0 4-1.500 6-4.500 6M12 14v4M8 21h8', f: 'M7 3h10v6a5 5 0 0 1-10 0zM9.500 18h5l1 3h-7z' },
   globe: { p: `${disc(12, 12, 9)}M3 12h18M12 3c3 2.500 4 5.500 4 9s-1 6.500-4 9c-3-2.500-4-5.500-4-9s1-6.500 4-9z` },
   gift: { p: 'M4 9h16v4H4zM5.500 13v8h13v-8M12 9v12M12 9C9 9 6.500 7.500 7.500 5S12 6 12 9c0-3 3.500-6.500 4.500-4S15 9 12 9z' },
+  redo: { p: 'M15 7l5 5-5 5M19.500 12H10a5 5 0 0 0 0 10h2' },
+  copy: { p: 'M9 8h11v13H9zM15 4.500V3H4v13h1.500', f: 'M12 11.500h5v2h-5zM12 15.500h5v2h-5z' },
+  flip: { p: 'M12 2v3M12 8v3M12 13.500v3M12 19v3', f: 'M9.500 5v14H1.500zM14.500 5v14h8z' },
+  share: { p: 'M8 12l8-5M8 12l8 5', f: `${disc(6, 12, 3)}${disc(18, 6, 3)}${disc(18, 18, 3)}` },
 } satisfies Record<string, Glyph>;
 export type IconId = keyof typeof G;
 export const ICON_IDS = Object.keys(G) as IconId[];

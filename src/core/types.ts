@@ -419,13 +419,13 @@ export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
-  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[] }   // cut: path guests could not reach
+  | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; frame?: Area }   // cut: path guests could not reach. frame: the box being drawn
   | { kind: 'edges'; edges: number[]; bad?: number[]; barrier: BarrierId | null }
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean }
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
-  | { kind: 'stamp'; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: { tiles: number[]; edges: number[] } };   // print: as it will lie. from: what is being picked up
+  | { kind: 'stamp'; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
 export interface View {
   setSim(sim: Sim, opening?: { x: number; y: number; span: number }): void;
   frame(dt: number, alpha: number, paused?: boolean): void;             // dt real seconds, alpha 0..1 between last two ticks
@@ -440,6 +440,8 @@ export interface View {
   cutaway(on: boolean): void;                      // fade tall scenery and buildings for construction
   /** PNG data URL of a content model, cached. */
   portrait(kind: 'species' | 'prop' | 'building' | 'barrier' | 'staff' | 'path' | 'terrain', id: string, px?: number): string;
+  /** The same of a whole blueprint, as a little model of it. */
+  design(print: Blueprint, px?: number): string;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px
   /** Projected selection bounds of a visible animal, in client pixels. */
   animalBounds(id: number): { l: number; r: number; t: number; b: number } | null;

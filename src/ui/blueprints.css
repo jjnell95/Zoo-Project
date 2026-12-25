@@ -1,0 +1,33 @@
+/* Blueprints: a little model of the design on a sheet of blue drawing paper. */
+.mm { --plan-paper: linear-gradient(rgba(255,255,255,.13) 1px, transparent 1px) 0 0 / .75rem .75rem, linear-gradient(90deg, rgba(255,255,255,.13) 1px, transparent 1px) 0 0 / .75rem .75rem, radial-gradient(circle at 50% 42%, #4f8fb4, #28587c 88%); }
+.mm .it-blueprints .it-pic, .mm .det-pic.bg-blueprints, .mm .tc-pic.bg-blueprints, .print-card > .portrait { background: var(--plan-paper); }
+.it-blueprints .pic-ic, .bg-blueprints .pic-ic { width: 55%; height: 55%; margin: auto; color: #fff; stroke-width: 1.7; filter: drop-shadow(0 1px 1px rgba(10,30,50,.6)); }
+.panel .tabs.wordy .tab { font-size: .8125rem; padding: 0 .1rem; letter-spacing: -.012em; }
+.it-blueprints .it-pic { display: grid; place-items: center; }
+.det.det-blueprints { grid-template-columns: 6.5rem minmax(0, 1fr); }
+.mm .det-blueprints .det-pic { width: 6.5rem; height: 6.5rem; }
+.print-shelf { display: flex; align-items: center; gap: .375rem; padding: 0 .125rem .375rem; font-weight: 600; font-size: .9rem; color: var(--soft); }
+.print-shelf span:first-child { flex: 1; min-width: 0; }
+.print-parts, .print-turn, .print-keep { flex: 1 1 100%; display: flex; gap: .25rem; }
+.print-parts button, .print-turn .btn, .print-keep .btn { flex: 1 1 auto; padding-inline: .4rem; }
+.print-turn .btn[aria-pressed=true] { background: linear-gradient(#F3AE2E, #FFD95E); }
+.print-keep .ib { flex: none; }
+.key-clear { background: linear-gradient(#c57945, #964828); }
+.key-clear:hover { background: linear-gradient(#dd9157, #b5552c); }
+
+.modal.print-sheet { width: min(34rem, calc(100vw - 1.5rem)); }
+.print-card { display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr); gap: .875rem; align-items: center; margin-bottom: .625rem; }
+.print-card > .portrait { display: block; width: 100%; aspect-ratio: 1; border: 1px solid #1d4562; border-radius: .25rem; overflow: hidden; }
+.print-card > .portrait .por { width: 100%; height: 100%; object-fit: contain; }
+.print-card dl { margin: 0; display: grid; gap: .5rem; }
+.print-card dt { font-size: .8rem; font-weight: 600; color: var(--soft); }
+.print-card dd { margin: 0; font-weight: 650; line-height: 1.25; }
+.print-name input { flex: 1; min-width: 0; }
+.print-sheet textarea { width: 100%; resize: vertical; font: .8rem/1.35 ui-monospace, monospace; word-break: break-all; }
+.print-found h3 { margin: .25rem 0 .5rem; }
+.print-sheet .form-note.bad { color: var(--bad); font-weight: 600; }
+@container mm (max-width: 30rem) { .print-card { grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .625rem; } }
+/* The desk: undo, redo, copy and clear in one row, and the last two keys share theirs. */
+@container mm (min-width: 45rem) and (min-height: 30rem) {
+  .playing:not(.dock-open) .smalls .sm:nth-last-child(-n+2):not(.phone-only, .map-only) { grid-column: span 2; }
+}

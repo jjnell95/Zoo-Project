@@ -10,6 +10,8 @@ import { PeopleRenderer } from './people.ts';
 import { Shade } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
+import type { Blueprint } from '../core/blueprint.ts';
+import { diorama } from './view-diorama.ts';
 import { snap } from './view-sheet.ts';
 import { wrap } from './view-batch.ts';
 import { barrierShape, buildingShape, propShape, Stuff } from './view-objects.ts';
@@ -46,6 +48,13 @@ export class Studio {
     try { url = this.shoot(kind, size); } finally { this.holder.clear(); for (const c of clear) c(); }
     if (!id.startsWith('guest:')) this.done.set(key, url); return url;
   }
+  /** A whole blueprint, standing on a cut piece of its own ground. */
+  design(print: Blueprint, px = 192): string {
+    if (this.gl.getContext().isContextLost()) return '';
+    const clear: (() => void)[] = [], size = Math.max(16, Math.min(640, Math.round(px)));
+    const points = diorama(this.holder, print, { solid: this.mat, leaf: this.leaf, lit: this.lit, pane: this.pane, depth: this.stuff.plantDepth }, clear);
+    try { return this.shoot('terrain', size, points); } finally { this.holder.clear(); for (const c of clear) c(); }
+  }
   private put(g: THREE.BufferGeometry | null, m: THREE.Material, clear: (() => void)[], x = 0): THREE.Mesh | null {
     if (!g) return null; const o = wrap(g), k = new THREE.Mesh(o, m); k.position.x = x;
     if (m === this.leaf) k.customDepthMaterial = this.stuff.plantDepth;
@@ -81,11 +90,13 @@ export class Studio {
     else { w.terrain.fill(1, 0, 6); rooms.fill(1, 0, 6); for (let x = 0; x < 3; x++) w.barrier[hEdge(w, x, 2)] = BARRIER_IDS.indexOf('moat') + 1; const s = barrierShape('moat', false); for (let x = 0; x < 3; x++) { const m = this.put(s.body, this.mat, clear, x + 0.5)!; m.position.y = 1; m.position.z = 2; m.rotation.y = Math.PI; } }
     b.ground.readTiles(b.sim); b.ground.touch(null); b.ground.update(); b.water.buildPonds(); this.holder.add(b.root);
   }
-  private shoot(kind: Kind, size: number): string {
+  private shoot(kind: Kind, size: number, points?: THREE.Vector3[]): string {
     // Frame by the points themselves: a box round a thin diagonal thing leaves it tiny.
     const eye = new THREE.Vector3(...EYE[kind]).normalize(), right = new THREE.Vector3(eye.z, 0, -eye.x).normalize(), up = new THREE.Vector3().crossVectors(eye, right), p = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     this.holder.updateMatrixWorld(true);
-    this.holder.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const a = o.geometry.attributes.position as THREE.BufferAttribute | undefined; if (!a) return; const leaf = o.geometry.attributes.aLeaf as THREE.BufferAttribute | undefined, spine = o.geometry.attributes.aSpine as THREE.BufferAttribute | undefined;
+    // A design says itself what has to be in the picture: it has too many leaves to go through.
+    for (const q of points ?? []) { const u = q.dot(right), v = q.dot(up), d = q.dot(eye); x0 = Math.min(x0, u - 0.2); x1 = Math.max(x1, u + 0.2); y0 = Math.min(y0, v); y1 = Math.max(y1, v + 0.1); z0 = Math.min(z0, d - 1); z1 = Math.max(z1, d + 1); }
+    if (!points) this.holder.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const a = o.geometry.attributes.position as THREE.BufferAttribute | undefined; if (!a) return; const leaf = o.geometry.attributes.aLeaf as THREE.BufferAttribute | undefined, spine = o.geometry.attributes.aSpine as THREE.BufferAttribute | undefined;
       for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const flat = leaf && !(spine!.getX(i) || spine!.getY(i) || spine!.getZ(i)), r = leaf ? Math.hypot(leaf.getZ(i), leaf.getW(i)) * (flat ? 0.68 : 0.8) : 0, u = p.dot(right), v = p.dot(up), d = p.dot(eye); if (u - r < x0) x0 = u - r; if (u + r > x1) x1 = u + r; if (v - r * 0.6 < y0) y0 = v - r * 0.6; if (v + r > y1) y1 = v + r; if (d - r < z0) z0 = d - r; if (d + r > z1) z1 = d + r; } });
     if (x1 < x0) return '';
     const half = Math.max(x1 - x0, y1 - y0, 0.02) / 2 * 1.06, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, mid = (z0 + z1) / 2, depth = (z1 - z0) / 2, at = new THREE.Vector3().addScaledVector(right, cx).addScaledVector(up, cy).addScaledVector(eye, mid), c = this.cam;
