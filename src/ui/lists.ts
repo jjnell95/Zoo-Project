@@ -2,7 +2,8 @@
 import { h, Binds, fill } from './dom.ts';
 import { face, faceFor, icon } from './icons.ts';
 import { api } from './simapi.ts';
-import { adviceFor, btn, gauge, iconBtn, refLink, speciesName, stars } from './parts.ts';
+import { adviceFor, btn, gauge, iconBtn, readyFor, refLink, speciesName, stars } from './parts.ts';
+import { count } from '../sim/suitability.ts';
 import type { App, ListId } from './app.ts';
 import type { Animal, Exhibit, GuestGroup, Letter, Message, Ref, Staff } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
@@ -94,10 +95,13 @@ export class Lists {
   }
   private exhibits(b: Binds) {
     const { app } = this, sim = app.sim(), by = this.by.exhibits, joy = (e: Exhibit) => meanOf(sim.d.animalsIn(e.id), a => a.happiness), got = (e: Exhibit) => e.donations + e.donationsLast, worth = (e: Exhibit) => by === 'money' ? got(e) : by === 'happy' ? (sim.d.animalsIn(e.id).length ? joy(e) : -1) : (e.stars ?? 0) * 1e6 + e.viewers + e.viewersLast;
-    const who = (e: Exhibit) => { const l = [...new Set(sim.d.animalsIn(e.id).map(a => a.species))]; return l.length ? cap(join(l.slice(0, 3).map(s => spoken(s)[1]))) : 'Empty'; };
+    // An exhibit that is not ready for its animals says so here, and its row opens the list of what it still needs.
+    const left = (e: Exhibit) => readyFor(sim, e.id)?.left ?? 0;
+    const who = (e: Exhibit) => { const l = [...new Set(sim.d.animalsIn(e.id).map(a => a.species))]; const base = l.length ? cap(join(l.slice(0, 3).map(s => spoken(s)[1]))) : 'Empty', n = left(e); return n ? `${base}. ${cap(count(n))} ${n === 1 ? 'thing' : 'things'} to do` : base; };
     return this.browse(b, () => sim.state.exhibits.filter(e => !this.query || this.matches(e.name) || sim.d.animalsIn(e.id).some(a => this.matches(a.name, speciesName(a.species), speciesName(a.species, 2)))).sort((x, y) => worth(y) - worth(x)), e => e.id, (g, bb) => {
       const pic = bb.swap(h('span', { class: 'row-p' }), () => sim.d.animalsIn(g().id)[0]?.species ?? '', () => { const a = sim.d.animalsIn(g().id)[0]; return a ? app.portrait('species', a.species) : icon(g().tank ? 'wave' : 'yard', 'pic-ic'); });
-      return this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e' }, bb.text(h('b'), () => cash(g().donations)), h('small', null, 'this month')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => sim.d.animalsIn(g().id).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
+      const x = this.row(bb, () => ({ type: 'exhibit', id: g().id }), pic, () => g().name, () => who(g()), by === 'money' ? h('span', { class: 'row-e' }, bb.text(h('b'), () => cash(g().donations)), h('small', null, 'this month')) : by === 'happy' ? bb.show(moodOf(bb, () => joy(g())), () => sim.d.animalsIn(g().id).length > 0) : g().stars != null ? stars(bb, () => g().stars ?? 0) : h('span', { class: 'row-e' }, bb.text(h('b'), () => num(g().viewers)), h('small', null, 'guests this month')));
+      x.addEventListener('click', () => { if (left(g())) app.select({ type: 'exhibit', id: g().id }, 'good'); }); return x;
     }, 'No exhibits yet. Press Build and draw a fence that goes all the way around.');
   }
   private staff(b: Binds) {

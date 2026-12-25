@@ -8,6 +8,7 @@ import { allItems } from './catalogue.ts';
 import type { Animal, Building, Exhibit, GuestGroup, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
 import { SPECIES, BUILDINGS } from '../content/index.ts';
 import { frontTile, idx, inside } from '../core/grid.ts';
+import { carersOf, type Readiness } from '../sim/readiness.ts';
 
 export interface BtnOpts { icon?: IconId; kind?: 'main' | 'plain' | 'quiet' | 'warn'; title?: string; cls?: string }
 export const btn = (text: Child, onclick: (e: MouseEvent) => void, o: BtnOpts = {}) =>
@@ -62,9 +63,9 @@ export function topComplaint(s: Suitability): Suitability['parts'][number] | nul
 }
 
 /** One thing the zookeeper would do next, and the tab of the catalog that has the cure. */
-/** `assign` is set when the cure is to give this exhibit one of the staff there are, on the exhibit's Staff tab. */
-export interface Advice { text: string; cat?: Category; item?: string; key: Tip['key']; assign?: boolean }
-const CURES: Partial<Record<Tip['key'], Category>> = { terrain: 'ground', water: 'ground', foliage: 'plants', rocks: 'rocks', relief: 'height', space: 'barriers', shelter: 'shelters', climate: 'shelters', enrichment: 'toys', food: 'staff', health: 'staff', dirt: 'staff', calm: 'plants', fence: 'barriers', empty: 'animals' };
+/** `assign` is set when the cure is to give this exhibit one of the staff there are, on the exhibit's Staff tab. `fits` are the animals an empty exhibit would suit. */
+export interface Advice { text: string; cat?: Category; item?: string; key: Tip['key']; assign?: boolean; fits?: SpeciesId[] }
+const CURES: Partial<Record<Tip['key'], Category>> = { view: 'paths', terrain: 'ground', water: 'ground', foliage: 'plants', rocks: 'rocks', relief: 'height', space: 'barriers', shelter: 'shelters', climate: 'shelters', enrichment: 'toys', food: 'staff', health: 'staff', dirt: 'staff', calm: 'plants', fence: 'barriers', empty: 'animals' };
 /** The first thing on that shelf the sentence speaks of, so that the picture beside it shows what is meant. */
 function named(cat: Category, text: string): string | undefined {
   const t = text.toLowerCase(); let best: string | undefined, at = Infinity;
@@ -75,16 +76,38 @@ function plain(t: Tip, tank: boolean): Advice {
   // The sim says which cure it means. The words are never read for it.
   if (t.cure === 'hire') return { ...a, cat: 'staff', item: 'h:' + (t.role ?? (tank ? 'aquarist' : 'keeper')) };
   if (t.cure === 'assign') return { ...a, assign: true };
+  if (t.cure === 'filter') return { ...a, cat: 'buildings', item: 'u:filtration_plant' };
   if (cat === 'staff') return a;
-  if (t.fits?.length) return { ...a, cat: catOf(SPECIES[t.fits[0]]), item: 'a:' + t.fits[0] };
+  if (t.fits?.length) return { ...a, cat: catOf(SPECIES[t.fits[0]]), item: 'a:' + t.fits[0], fits: t.fits };
   // The only fence a warning names is the one that failed, so open the whole shelf with the fences that hold marked.
-  if (t.key === 'fence' || t.key === 'space') return { ...a, cat };
+  if (t.key === 'fence' || t.key === 'space' || t.key === 'view') return { ...a, cat };
   return t.key === 'empty' || !((t.key === 'terrain' && !t.species) || (t.key === 'water' && tank) || /\b(Take|Move|Clear|Separate)\b/.test(t.text)) ? { ...a, cat, item: t.key === 'social' && t.species ? 'a:' + t.species : cat && named(cat, t.text) } : a;   // no use offering more of something there is too much of
 }
 /** What the zookeeper would do next for one animal, the most useful thing first. Always at least one sentence. */
 export const adviceFor = (sim: Sim, a: Animal): Advice[] => api.tips(sim, { type: 'animal', id: a.id }).map(t => plain(t, !!sim.d.byId.exhibit(a.exhibit)?.tank));
 /** The same for everybody in an exhibit. */
 export const adviceIn = (sim: Sim, exhibit: number): Advice[] => api.tips(sim, { type: 'exhibit', id: exhibit }).map(t => plain(t, !!sim.d.byId.exhibit(exhibit)?.tank));
+/** The cure for a row of the list of what an exhibit still needs: the same buttons the advice has. */
+export const adviceOf = (t: Tip, tank: boolean): Advice => plain(t, tank);
+
+/* ---- is this exhibit ready for animals? ---- */
+/** Which animal the player means to keep in an exhibit nobody lives in yet. Only remembered while the game is open: after loading, the list asks again. */
+const plans = new WeakMap<Sim, Map<number, SpeciesId>>();
+export const planOf = (sim: Sim, exhibit: number): SpeciesId | undefined => plans.get(sim)?.get(exhibit);
+export function planFor(sim: Sim, exhibit: number, species: SpeciesId | null): void {
+  let m = plans.get(sim); if (!m) plans.set(sim, m = new Map());
+  if (species) m.set(exhibit, species); else m.delete(exhibit);
+}
+const READY_EVERY = 12;                 // ticks a reading stays good while nothing is built, hired or adopted
+const readings = new WeakMap<Sim, Map<number, { key: string; r: Readiness | null }>>();
+/** The list for one exhibit and whoever is planned for it. Asked for by every row of a list five times a second, so a reading is kept until something changes. */
+export function readyFor(sim: Sim, exhibit: number): Readiness | null {
+  let m = readings.get(sim); if (!m) readings.set(sim, m = new Map());
+  const d = sim.d.versions, st = sim.state, plan = planOf(sim, exhibit) ?? '';
+  const key = `${Math.floor(st.tick / READY_EVERY)} ${d.terrain} ${d.paths} ${d.barriers} ${d.props} ${d.buildings} ${d.exhibits} ${st.animals.length} ${sim.d.animalsIn(exhibit).length} ${plan} ${st.staff.map(p => `${p.id}:${p.assigned.join('.')}`).join()}`;
+  const was = m.get(exhibit); if (was?.key === key) return was.r;
+  const r = api.readiness(sim, exhibit, plan || undefined); m.set(exhibit, { key, r }); return r;
+}
 /** The picture of a party of guests: whoever is first among them. */
 export const guestFace = (g: GuestGroup | undefined) => (g?.members[0] ? `guest:${g.members[0].kind}:${g.members[0].look}:${g.id}` : 'guest');
 export const catOf = (s: SpeciesDef): Category => s.group === 'marine' ? 'ocean' : s.group === 'prehistoric' ? 'dinos' : 'animals';
@@ -100,8 +123,8 @@ export function headcount(animals: readonly Animal[]): { species: SpeciesId; ani
 }
 /** Who feeds and cleans here: zookeepers, or marine specialists for a tank, assigned by name or roaming. `hired` counts everybody with that job, wherever they work. */
 export function carers(sim: Sim, ex: Exhibit): { named: Staff[]; roaming: Staff[]; hired: number } {
-  const role = ex.tank ? 'aquarist' : 'keeper', all = sim.state.staff.filter(s => s.role === role);
-  return { named: all.filter(s => s.assigned.includes(ex.id)), roaming: all.filter(s => !s.assigned.length), hired: all.length };
+  const c = carersOf(sim, ex.id);
+  return { named: c.named, roaming: c.mine.filter(s => !s.assigned.length), hired: c.hired };
 }
 export const exhibitSize = (ex: Exhibit) => plural(ex.tiles.length, 'tile');
 export function centreOf(sim: Sim, ex: Exhibit): { x: number; y: number } {

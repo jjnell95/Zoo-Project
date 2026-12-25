@@ -20,7 +20,7 @@ import { Dialogs } from './dialogs.ts';
 import { NewExhibit } from './newex.ts';
 import { Title } from './title.ts';
 import { Coach } from './coach.ts';
-import { centreOf, iconBtn, refPoint } from './parts.ts';
+import { centreOf, iconBtn, planOf, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
 import { boxOf, fitInto, type Box } from './boxes.ts';
 import { BUILDINGS } from '../content/index.ts';
@@ -106,7 +106,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. */
   function client(): Client | null {
     const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))]; return l.length ? { species: l, exhibit: id } : null; }, r = inspect.current();
-    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id); if (c) return c; }
+    if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id), plan = c ? undefined : planOf(sim, r.id); if (c) return c; if (plan) return { species: [plan], exhibit: r.id }; }   // nobody lives there yet: the animal it is being made ready for
     return app.tools.over ? of(app.tools.over) : null;
   }
   /** What is left of the picture between the panels. */
