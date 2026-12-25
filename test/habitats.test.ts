@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hash, land, ok } from './core-util.ts';
-import { BARRIERS, BUILDINGS, SPECIES, SPECIES_IDS, TERRAIN_IDS, TERRAIN } from '../src/content/index.ts';
-import { idx } from '../src/core/grid.ts';
+import { BARRIERS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN_IDS, TERRAIN } from '../src/content/index.ts';
+import { edgeTiles, idx } from '../src/core/grid.ts';
 import { habitatFor, starterGroup } from '../src/sim/habitats.ts';
+import { layout } from '../src/sim/layout.ts';
+import { wallsOf } from '../src/sim/animal-nav.ts';
 import { holds } from '../src/sim/animal-escape.ts';
 import { forecast } from '../src/sim/suitability.ts';
 import { loadSim } from '../src/sim/sim.ts';
@@ -225,4 +227,24 @@ test('adjustable boxes keep room for the whole family and work in every directio
   for (const boxWidth of [0, 4, 8.5, NaN, 25, 1000000]) {
     assert.equal(s.apply({ ...pattern, style: 'box', boxWidth }).ok, false);
   }
+});
+
+test('Every shelter in a planned habitat opens on free ground inside it, and the advice finds nothing wrong with the layout', () => {
+  const s = plot(), w = s.state.world, wrong: string[] = [];
+  // The biggest animals need several shelters, so more of their layouts are tried, and each of those is turned all four ways.
+  for (const species of SPECIES_IDS) if (SPECIES[species].water !== 'aquatic') for (const style of ['box', 'natural', 'reserve'] as const) {
+    const big = SPECIES[species].size > 1.9;
+    for (let n = 0; n < (big ? 32 : 4); n++) {
+      const variation = big ? n >> 2 : n, rot = (n % 4) as 0 | 1 | 2 | 3, name = [species, style, variation, rot].join(' ');
+      ok(s, { ...pattern, species, style, variation, rot });
+      const e = s.state.exhibits[0], inside = new Set(e.tiles), taken = new Set<number>();
+      for (const b of s.state.buildings) if (b.def !== 'mud_wallow') for (const t of buildingTiles(w, b)) taken.add(t);
+      for (const p of s.state.props) if (PROPS[p.def].kind === 'rock' && PROPS[p.def].size === 2) taken.add(idx(w, Math.floor(p.x), Math.floor(p.y)));
+      const open = (t: number) => inside.has(t) && !taken.has(t) && !TERRAIN[TERRAIN_IDS[w.terrain[t]]].water;
+      for (const b of s.state.buildings) if (BUILDINGS[b.def].shelter && !wallsOf(w, b).front.some(k => edgeTiles(w, k).some(open))) wrong.push(name + ': ' + b.def + ' is blocked');
+      for (const f of layout(s, e.id)) if (f.key !== 'quiet') wrong.push(name + ': ' + f.text);
+      s.undo();
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
