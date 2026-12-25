@@ -8,6 +8,8 @@ import { FINE, type Tip } from './advice.ts';
 import { FILTER_REACH, hasFilter, viewing } from './exhibits.ts';
 import { JOB, serves } from './staff-jobs.ts';
 import { couple, forecast, suitability } from './suitability.ts';
+import { shutLookout } from './paths.ts';
+import { walledOff } from './views.ts';
 
 export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'neighbors' | 'group' | 'carer' | 'viewing';
 /** One row. `text` is a whole sentence either way. A row that is not done carries `tip`, the same kind of advice the zookeeper gives, which says what cures it, and `ask`, the cure in a few words for a line that lists several. */
@@ -22,7 +24,8 @@ const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 const list = (l: string[]) => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0] ?? '';
 
 /** The sentences about where guests stand, for the list and for the Guests tab alike. */
-export const VIEW_SAYS = { none: 'Guests have nowhere to stand. Build a path right next to the fence.', cut: 'The path next to this exhibit does not reach the front gate. Join it to the main path.', ok: 'Guests can walk up and look in.' } as const;
+export const VIEW_SAYS = { none: 'Guests have nowhere to stand. Build a path right next to the fence.', cut: 'The path next to this exhibit does not reach the front gate. Join it to the main path.', ok: 'Guests can walk up and look in.', shut: 'The lookout here is closed, and it has the only view. Open it so guests can see in.',
+  plants: 'Guests can walk up, but plants block the view. Clear some of them.', building: 'Guests can walk up, but a building blocks the view. Move it, or build a path on another side.', fence: 'Guests can walk up, but the fence blocks the view. Use one they can see through.' } as const;
 
 /** Who feeds and cleans here: zookeepers, or marine specialists for a tank. `mine` are those who come to this exhibit, `named` those of them it was given to, `hired` everybody with the job wherever they work. */
 export function carersOf(s: Sim, exhibit: number): { role: StaffRole; hired: number; mine: Sim['state']['staff']; named: Sim['state']['staff'] } {
@@ -76,8 +79,10 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
     const text = !c.hired ? (herd.length ? `Nobody feeds these animals. Hire a ${job}!` : `There is nobody to feed them yet. Hire a ${job}.`) : herd.length ? `Nobody is assigned to feed these animals. Give them a ${job}.` : `Your ${c.hired > 1 ? `${jobs} all look` : `${job} looks`} after other exhibits. Give this one a ${job}.`;
     rows.push({ key: 'carer', label: upper(job), done: false, text, ask: c.hired ? `assign a ${job}` : `hire a ${job}`, tip: { key: 'food', text, gain: 1, cure: c.hired ? 'assign' : 'hire', role: c.role } });
   }
-  const seen = viewing(s, exhibit);
-  rows.push(seen === 'ok' ? { key: 'viewing', label: 'Guests', done: true, text: VIEW_SAYS.ok } : { key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[seen], ask: seen === 'cut' ? 'join the path to the gate' : 'build a path for guests', tip: { key: 'view', text: VIEW_SAYS[seen], gain: 1 } });
+  const seen = viewing(s, exhibit), shut = seen === 'none' && shutLookout(s, exhibit), wall = seen === 'none' && !shut ? walledOff(s, exhibit) : null;      // a path that is there already is no cure for a wall
+  if (shut) rows.push({ key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS.shut, ask: 'open the lookout', tip: { key: 'view', text: VIEW_SAYS.shut, gain: 1, cure: 'open' } });
+  else if (wall) rows.push({ key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[wall], ask: 'open up the view', tip: { key: wall === 'plants' ? 'foliage' : wall === 'fence' ? 'fence' : 'view', text: VIEW_SAYS[wall], gain: 1 } });
+  else rows.push(seen === 'ok' ? { key: 'viewing', label: 'Guests', done: true, text: VIEW_SAYS.ok } : { key: 'viewing', label: 'Guests', done: false, text: VIEW_SAYS[seen], ask: seen === 'cut' ? 'join the path to the gate' : 'build a path for guests', tip: { key: 'view', text: VIEW_SAYS[seen], gain: 1 } });
 
   const left = rows.filter(r => !r.done).length;
   return { species, planned, tank: e.tank, rows, left, ready: species.length > 0 && !left };

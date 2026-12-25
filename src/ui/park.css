@@ -364,6 +364,29 @@ button.soil-row .ic { color: #764521; }
 .speaker:hover { color: #ad421c; }
 .quote-date { margin-left: auto; }
 
+/* A party's day so far. What went wrong has the warning sign as well as its color. */
+.day { display: grid; gap: .2rem; }
+.day-go { display: grid; grid-template-columns: 1.1rem minmax(0, 1fr) auto; gap: .45rem; align-items: center; width: 100%; padding: .25rem .4rem; text-align: left; line-height: 1.2; border: 1px solid #d3bd8c; border-radius: .25rem; background: #fff9e1; }
+button.day-go { min-height: 2.5rem; }
+button.day-go:hover { background: #ffde89; border-color: #906429; }
+.day-go .ic { width: 1.05rem; height: 1.05rem; color: var(--pine); }
+.day-go .day-r { width: .7rem; height: .7rem; color: #764521; }
+.day-go b, .day-go small { display: block; overflow-wrap: anywhere; }
+.day-go b { font-weight: 680; }
+.day-go small { color: #674e31; font-size: .85rem; }
+.day-i.bad .day-go { background: #ffede6; border-color: #d98c74; }
+.day-i.bad .day-go > .ic:first-child { color: #a83215; }
+/* Colors of an overlay that stand for one thing each, under its name. */
+.legend-keys { display: flex; flex-wrap: wrap; gap: .1rem .75rem; margin-top: .2rem; font-size: .875rem; font-weight: 600; }
+.legend-keys em { display: inline-flex; align-items: center; gap: .3rem; font-style: normal; }
+.legend-keys i { width: .85rem; height: .85rem; border-radius: .2rem; border: 2px solid #fff; }
+@container mm (max-width: 44.99rem) {
+  .mm[data-overlay=views] .legend { flex-wrap: wrap; gap: .1rem .6rem; }
+  .mm[data-overlay=views] .legend-t { display: contents; }
+  .legend .legend-keys { order: 9; flex: 1 0 100%; margin: 0; }
+  .mm[data-overlay=views]:not(.has-book) :is(.news, .newex) { margin-top: 4.9rem; }
+}
+
 
 .paint-bill { display: flex; flex: 1 0 100%; align-items: center; gap: .24rem; min-width: 0; }
 .paint-bill .btn { flex: 1; padding-inline: .25rem; font-size: .9rem; }

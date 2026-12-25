@@ -9,8 +9,8 @@ import { helpFor, helpSays, type Need } from './staff-jobs.ts';
 import { forecast, gains, suitability } from './suitability.ts';
 
 /** `key` says what it is about, for a picture or a button beside the words: a part of the suitability, or one of the daily needs.
- *  `cure` is set when the answer is to hire somebody with the job in `role`, to assign one of those there are to this exhibit, or to build a water filter. 'view' is about where guests stand. `fits` are the species an empty exhibit would suit, best first. */
-export interface Tip { key: SuitabilityPart['key'] | 'food' | 'health' | 'dirt' | 'calm' | 'fence' | 'loose' | 'empty' | 'happy' | 'view'; text: string; gain: number; species?: SpeciesId; cure?: 'hire' | 'assign' | 'filter'; role?: StaffRole; fits?: SpeciesId[] }
+ *  `cure` is set when the answer is to hire somebody with the job in `role`, to assign one of those there are to this exhibit, to build a water filter, or to open a building that is closed. 'view' is about where guests stand. `fits` are the species an empty exhibit would suit, best first. */
+export interface Tip { key: SuitabilityPart['key'] | 'food' | 'health' | 'dirt' | 'calm' | 'fence' | 'loose' | 'empty' | 'happy' | 'view'; text: string; gain: number; species?: SpeciesId; cure?: 'hire' | 'assign' | 'filter' | 'open'; role?: StaffRole; fits?: SpeciesId[] }
 const MOST = 4;
 export const FINE = 88;                 // a part this good is not worth a word
 const WORTH = 0.6;                      // points of happiness, about, below which nobody brings it up

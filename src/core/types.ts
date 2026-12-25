@@ -402,7 +402,7 @@ export interface Suitability { score: number; parts: SuitabilityPart[] }
 export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
 
 /* ------------------------------------------------------------------ renderer */
-export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'litter' | 'scenery' | 'barriers';
+export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
   | { kind: 'habitat'; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];

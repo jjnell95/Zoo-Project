@@ -76,6 +76,7 @@ function plain(t: Tip, tank: boolean): Advice {
   // The sim says which cure it means. The words are never read for it.
   if (t.cure === 'hire') return { ...a, cat: 'staff', item: 'h:' + (t.role ?? (tank ? 'aquarist' : 'keeper')) };
   if (t.cure === 'assign') return { ...a, assign: true };
+  if (t.cure === 'open') return a;       // nothing to buy
   if (t.cure === 'filter') return { ...a, cat: 'buildings', item: 'u:filtration_plant' };
   if (cat === 'staff') return a;
   if (t.fits?.length) return { ...a, cat: catOf(SPECIES[t.fits[0]]), item: 'a:' + t.fits[0], fits: t.fits };

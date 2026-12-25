@@ -54,7 +54,7 @@ export class Hud {
   /** The zoo status on this tab. Only the tab that is already showing shuts the page: from any other tab or page, the click goes where it says. */
   private bookTab(tab: string) { if (this.app.bookPage() === tab) this.app.book(null); else this.app.book('zoo', tab); this.b.update(); }
   showOverlay(o: OverlayId) {
-    const l = OVERLAY[o]; this.legend.hidden = o === 'none'; if (o === 'none') return; this.legendText.replaceChildren(h('b', null, l.name), h('span', null, l.blurb));
+    const l = OVERLAY[o]; this.legend.hidden = o === 'none'; if (o === 'none') return; this.legendText.replaceChildren(h('b', null, l.name), h('span', null, l.blurb), ...(l.blocked ? [h('div', { class: 'legend-keys' }, 'Blocked by', l.blocked.map(([c, t]) => h('em', null, h('i', { style: `background:${c}` }), t)))] : []));
     this.ramp.replaceChildren(l.ends![0], h('i', { style: `background:linear-gradient(90deg,${l.ramp!.join()})` }), l.ends![1]);
   }
   toggleMap() { this.app.prefs.map = !this.app.prefs.map; this.app.prefsChanged(); }

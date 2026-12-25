@@ -18,8 +18,8 @@ export const barrierDef = (v: number): BarrierDef | null => DEFS[v] ?? null;
 
 /** A place to stand and watch one exhibit. `via` is a viewing blind or overlook deck entered from this tile, or 0.
  *  `plain` is the quality from the path itself, which is what is left when the lookout is closed.
- *  `x,y` is where to stand inside the lookout, or the middle of the tile. */
-export interface ViewSpot { tile: number; quality: number; plain: number; x: number; y: number; lookX: number; lookY: number; via: number }
+ *  `sum` is how much shows from the path. `x,y` is where to stand inside the lookout, or the middle of the tile. */
+export interface ViewSpot { tile: number; quality: number; plain: number; sum: number; x: number; y: number; lookX: number; lookY: number; via: number }
 
 interface Cache {
   terrain: number; paths: number; barriers: number; buildings: number;   // versions this was built from
@@ -29,7 +29,7 @@ interface Cache {
   queue: Int32Array;
   rev: number;
 }
-interface View { stamp: number; sign: number; spots: ViewSpot[] }
+interface View { stamp: number; sign: number; spots: ViewSpot[]; all: ViewSpot[] }
 const caches = new WeakMap<Sim, Cache>();
 const FOOTING = 16;            // so that a lone paving stone, with nowhere to step from it, still counts as a change
 
@@ -200,8 +200,9 @@ export function doorTile(s: Sim, b: Pick<Building, 'x' | 'y' | 'rot' | 'def'>): 
 }
 
 /** Share of the view that survives a straight look from a to b (tile centres): barriers crossed, then planting in between.
- *  `over` is how much of the planting an elevated visitor sees past, 0..1. Blinds and decks never block their own visitors. */
-export function sightThrough(s: Sim, ax: number, ay: number, bx: number, by: number, over = 0): number {
+ *  `over` is how much of the planting an elevated visitor sees past, 0..1. Blinds and decks never block their own visitors. Without `fences` or `roofs` it is as if there were no fences, or no buildings, on the way. */
+export function sightThrough(s: Sim, ax: number, ay: number, bx: number, by: number, over = 0, fences = true, roofs = true): number {
+  if (over >= 1 && !fences) return 1;
   const w = s.state.world, dx = bx - ax, dy = by - ay;
   let x = Math.floor(ax), y = Math.floor(ay), left = 1;
   const ex = Math.floor(bx), ey = Math.floor(by), sx = Math.sign(dx), sy = Math.sign(dy);
@@ -213,28 +214,34 @@ export function sightThrough(s: Sim, ax: number, ay: number, bx: number, by: num
     if (mx < my) { v = w.barrier[e[sx > 0 ? 1 : 3]]; x += sx; mx += tdx; } else { v = w.barrier[e[sy > 0 ? 2 : 0]]; y += sy; my += tdy; }
     if (!inside(w, x, y)) return 0;
     const def = barrierDef(v);
-    if (def) left *= def.view;
+    if (def && fences) left *= def.view;
     if (left < 0.02) return 0;
     if (x === ex && y === ey) break;
     const i = idx(w, x, y), b = s.d.buildingAt[i], role = b ? s.d.byId.building(b)?.def : undefined;
-    if (role && BUILDINGS[role].role === 'view') continue;
+    if (role && (!roofs || BUILDINGS[role].role === 'view')) continue;
     left *= 1 - 0.85 * s.d.tall[i] * (1 - over);
   }
   return left;
 }
 
 /** Where to stand to watch an exhibit, best first, with how good each place is and where to look. */
-export function viewSpotInfo(s: Sim, exhibit: number): ViewSpot[] {
+export function viewSpotInfo(s: Sim, exhibit: number): ViewSpot[] { return viewOf(s, exhibit).spots; }
+/** Every tile of path near an exhibit, with how good its view is, in no order. The places above are a spread of the best of these. */
+export function nearbyViews(s: Sim, exhibit: number): ViewSpot[] { return viewOf(s, exhibit).all; }
+export const lookoutOpen = (s: Sim, p: ViewSpot): boolean => p.via !== 0 && !!s.d.byId.building(p.via)?.open;
+/** How good a place is just now: the path itself has to do while the lookout is closed. */
+export const worth = (s: Sim, p: ViewSpot): number => (lookoutOpen(s, p) ? p.quality : p.plain);
+function viewOf(s: Sim, exhibit: number): View {
   const c = cache(s), v = s.d.versions, stamp = v.terrain + v.paths + v.barriers + v.props + v.buildings + v.exhibits;
   if (c.stamp !== stamp) { c.stamp = stamp; for (const id of c.views.keys()) if (!s.d.byId.exhibit(id)) c.views.delete(id); }
   const hit = c.views.get(exhibit);
-  if (hit && hit.stamp === stamp) return hit.spots;
+  if (hit && hit.stamp === stamp) return hit;
   // Something was built. Working the spots out again is slow, so do it only where the change can be seen from.
   const sign = surroundings(s, c, exhibit);
-  if (hit && hit.sign === sign) { hit.stamp = stamp; return hit.spots; }
-  const spots = findSpots(s, exhibit);
-  c.views.set(exhibit, { stamp, sign, spots });
-  return spots;
+  if (hit && hit.sign === sign) { hit.stamp = stamp; return hit; }
+  const view = { stamp, sign, ...findSpots(s, exhibit) };
+  c.views.set(exhibit, view);
+  return view;
 }
 /** Tiles round an exhibit that can matter: the walk along it, or with lookouts about, a deck six tiles off, its footprint and its door. */
 const BESIDE = VIEW_RANGE + 1, LOOKOUT = 11;
@@ -254,9 +261,9 @@ function surroundings(s: Sim, c: Cache, exhibit: number): number {
   return h;
 }
 
-function findSpots(s: Sim, exhibit: number): ViewSpot[] {
+function findSpots(s: Sim, exhibit: number): Pick<View, 'spots' | 'all'> {
   const e = s.d.byId.exhibit(exhibit);
-  if (!e || !e.tiles.length) return [];
+  if (!e || !e.tiles.length) return { spots: [], all: [] };
   const w = s.state.world, mine = new Set(e.tiles);
   // A blind or deck lends its position to the path tile at its door, while it is open.
   const lookouts = new Map<number, { x: number; y: number; id: number; deck: boolean }>();
@@ -281,17 +288,18 @@ function findSpots(s: Sim, exhibit: number): ViewSpot[] {
   }
   for (const door of lookouts.keys()) if (!mine.has(door)) cand.add(door);
 
-  const spots: ViewSpot[] = [];
+  const all: ViewSpot[] = [];
   for (const t of cand) {
     const plain = judge(s, tx(w, t) + 0.5, ty(w, t) + 0.5, e.tiles, false);
-    let best: ViewSpot = { tile: t, quality: plain.q, plain: plain.q, x: tx(w, t) + 0.5, y: ty(w, t) + 0.5, lookX: plain.x, lookY: plain.y, via: 0 };
+    let best: ViewSpot = { tile: t, quality: plain.q, plain: plain.q, sum: plain.sum, x: tx(w, t) + 0.5, y: ty(w, t) + 0.5, lookX: plain.x, lookY: plain.y, via: 0 };
     const lo = lookouts.get(t);
     if (lo) {
       const j = judge(s, lo.x, lo.y, e.tiles, lo.deck), q = Math.min(1, j.q * 1.35 + 0.12);
-      if (j.q > 0.03 && q > best.quality) best = { tile: t, quality: q, plain: plain.q, x: lo.x, y: lo.y, lookX: j.x, lookY: j.y, via: lo.id };
+      if (j.q > 0.03 && q > best.quality) best = { tile: t, quality: q, plain: plain.q, sum: plain.sum, x: lo.x, y: lo.y, lookX: j.x, lookY: j.y, via: lo.id };
     }
-    if (best.quality > 0.04) spots.push(best);
+    all.push(best);
   }
+  const spots = all.filter(p => p.quality > 0.04);
   spots.sort((a, b) => b.quality - a.quality || a.tile - b.tile);
   // Greedy spread: each pick makes its neighbours less attractive, so the list walks around the perimeter.
   const picked: ViewSpot[] = [], weight = spots.map(p => p.quality);
@@ -306,7 +314,7 @@ function findSpots(s: Sim, exhibit: number): ViewSpot[] {
       if (d < 4) weight[i] *= 0.4 + 0.15 * d;
     }
   }
-  return picked;
+  return { spots: picked, all };
 }
 
 /** Point inside a blind or deck closest to the exhibit, if it is close enough to be of use. */
@@ -320,20 +328,30 @@ function lookoutPoint(s: Sim, b: Building, tiles: number[]): { x: number; y: num
   return at;
 }
 
-/** Quality 0..1 of a standing point, and the middle of what it shows. */
-function judge(s: Sim, x: number, y: number, tiles: number[], deck: boolean): { q: number; x: number; y: number } {
+/** Quality 0..1 of a standing point, how much it shows, and the middle of that. Leave the planting, the fences or the buildings out to learn what they take away. */
+export function judge(s: Sim, x: number, y: number, tiles: number[], deck: boolean, plants = true, fences = true, roofs = true): { q: number; sum: number; x: number; y: number } {
   const w = s.state.world, range = deck ? 8 : 5.5;
   let sum = 0, best = 0, wx = 0, wy = 0;
   for (const t of tiles) {
     const bx = tx(w, t) + 0.5, by = ty(w, t) + 0.5, d = dist(x, y, bx, by);
     if (d > range) continue;
-    const v = sightThrough(s, x, y, bx, by, deck ? 0.5 : 0) * (1 - d / (range + 2));
+    const v = sightThrough(s, x, y, bx, by, !plants ? 1 : deck ? 0.5 : 0, fences, roofs) * (1 - d / (range + 2));
     if (v <= 0) continue;
     sum += v; wx += bx * v; wy += by * v; if (v > best) best = v;
   }
-  if (sum <= 0) return { q: 0, x, y };
+  if (sum <= 0) return { q: 0, sum, x, y };
   // Mostly the clearest line, partly how much of the exhibit is in view.
-  return { q: Math.min(1, best * 0.75 + Math.min(1, sum / 8) * 0.45), x: wx / sum, y: wy / sum };
+  return { q: Math.min(1, best * 0.75 + Math.min(1, sum / 8) * 0.45), sum, x: wx / sum, y: wy / sum };
+}
+
+/** A lookout guests can walk up to that would show them this exhibit, if only it were open. */
+export function shutLookout(s: Sim, exhibit: number): Building | undefined {
+  const e = s.d.byId.exhibit(exhibit); if (!e) return undefined;
+  return s.state.buildings.find(b => {
+    if (b.open || BUILDINGS[b.def].role !== 'view') return false;
+    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1;
+    return !!p && door >= 0 && connected(s, door) && judge(s, p.x, p.y, e.tiles, b.def !== 'viewing_blind').q > 0.03;
+  });
 }
 
 /** Path tiles from which an exhibit can be watched (within 3 tiles, some view through the barrier), best first. */

@@ -79,6 +79,7 @@ test('guests are not said to see an exhibit from a deck that is shut, and nobody
   for (let i = 0; i < 900 && !s.state.guests.some(g => g.state === 'view' && g.visit?.via === deck.id); i++) s.step();
   assert.ok(s.state.guests.some(g => g.visit?.via === deck.id), 'somebody went up');
   must(s, { type: 'setOpen', building: deck.id, open: false }); assert.equal(viewing(s, e.id), 'none');
+  const seen = readiness(s, e.id)!.rows.find(r => r.key === 'viewing')!; assert.match(seen.text, /^The lookout here is closed/); assert.equal(adviceOf(seen.tip!, false).cat, undefined, 'nothing to buy, only to open');
   s.step(); assert.ok(s.state.guests.every(g => g.visit?.via !== deck.id), 'they come down again');
   must(s, { type: 'setOpen', building: deck.id, open: true }); assert.equal(viewing(s, e.id), 'ok');
 });
