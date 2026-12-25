@@ -54,7 +54,9 @@ export class Inspector {
     const { b, app } = this, n = typeof name === 'string' ? h('h2', { class: 'sign' }, name) : rename ? editable(b, 'Click to rename', name, rename, 'sign') : b.text(h('h2', { class: 'sign' }), name);
     return h('header', { class: 'head in-head' }, h('span', { class: 'in-pic' }, pic), h('div', { class: 'in-name' }, n, b.text(h('p'), sub)), iconBtn('up', 'Show more', () => { this.el.classList.toggle('tall'); }, 'head-b in-grow'), iconBtn('close', 'Close', () => { app.sfx('close'); app.select(null); }, 'head-b'));
   }
-  private tabbed(label: string, defs: TabDef[]) { if (!defs.some(d => d.id === this.tab)) this.tab = defs[0].id; return tabs(this.b, label, defs, () => this.tab, id => { this.tab = id; this.app.sfx('click'); }); }
+  private tabbed(label: string, defs: TabDef[]) { if (!defs.some(d => d.id === this.tab)) this.tab = defs[0].id; return tabs(this.b, label, defs, () => this.tab, id => { this.turn(id); this.app.sfx('click'); }); }
+  /** Ground lit up by the page being left goes dark: nothing on the next one says what it was. */
+  private turn(tab: string) { this.tab = tab; this.app.tools.mark([]); }
   private foot(...kids: Child[]) { return h('footer', { class: 'in-foot' }, ...kids); }
   private act(id: Parameters<typeof icon>[0], label: string, title: string, f: () => void) { return h('button', { class: 'act', title, onclick: () => { this.app.sfx('click'); f(); } }, icon(id), h('span', null, label)); }
   private followBtn(r: Ref) { const { app } = this, on = () => app.following()?.type === r.type && app.following()?.id === r.id, x = this.act('crosshair', 'Follow', 'Keep the view on them', () => { app.follow(on() ? null : r); this.b.update(); }); this.b.attr(x, 'aria-pressed', () => String(on())); return x; }
@@ -110,7 +112,7 @@ export class Inspector {
     const head = this.head(pic, () => E().name, () => `${e.tank ? 'Tank' : 'Exhibit'}, ${exhibitSize(E())}`, name => app.run({ type: 'rename', ref: me, name }));
     const care = () => { const c = carers(sim, E()); return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `Any ${lower(ROLE[job].name)}` : 'Nobody!'; }, uncared = () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return r.reason; } return ''; };
-    const ready = () => readyFor(sim, id), idle = () => uncared() && carers(sim, E()).hired > 0, toStaff = () => { this.tab = 'care'; b.update(); };      // there are people with the job, and all of them are kept to other exhibits
+    const ready = () => readyFor(sim, id), idle = () => uncared() && carers(sim, E()).hired > 0, toStaff = () => { this.turn('care'); b.update(); };      // there are people with the job, and all of them are kept to other exhibits
     const warn = () => leak() || (uncared() ? ready()?.rows.find(r => r.key === 'carer')?.text ?? '' : 'The water is getting dirty. This tank needs a water filter building nearby.');
     const alarm = b.show(h('div', { class: 'alarm' }, icon('alert'), b.text(h('span'), warn), under(b, warn, b.swap(h('div'), () => leak() ? 'f' : idle() ? 'a' : uncared() ? 's' : 'w', () => leak() ? btn('Fences', () => app.dock('barriers', undefined, true), { icon: 'wall' }) : idle() ? btn('Assign', toStaff, { icon: 'person' }) : uncared() ? btn('Hire', () => app.dock('staff', 'h:' + job), { icon: 'person' }) : btn('Build one', () => app.dock('buildings', 'u:filtration_plant'), { icon: 'house' })))), () => living().length > 0 && (!!leak() || uncared() || (E().tank && !api.filtered(sim, E()))));
     let fenceVersion = -1, fence: number[] = [];

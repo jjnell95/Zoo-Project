@@ -7,6 +7,9 @@ export const within = (a: Box, b: Box) => a.l >= b.l && a.r <= b.r && a.t >= b.t
 export const grow = (a: Box, by: number): Box => ({ l: a.l - by, t: a.t - by, r: a.r + by, b: a.b + by });
 export const boxOf = (r: { left: number; top: number; right: number; bottom: number }): Box => ({ l: r.left, t: r.top, r: r.right, b: r.bottom });
 
+/** Whether a room that was `before` and is `now` has lost ground, and the spot was in it: what lay off the screen or under a panel already is not newly covered. */
+export const takes = (before: Box, now: Box, at: Pt) => within({ l: at.x, t: at.y, r: at.x, b: at.y }, before) && !within(before, now);
+
 /** The side of the speaker a remark hangs on. `x`, `y` is its top left corner, `tail` how far along its edge the point sits, in pixels. */
 export interface Spot { side: 'up' | 'down' | 'left' | 'right'; slide: -1 | 0 | 1; x: number; y: number; tail: number }
 const GAP = 12, REACH = 16, NIB = 18;                        // off the head and feet, off either side, and the least from a corner to the point

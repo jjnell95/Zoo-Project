@@ -7,7 +7,6 @@ import type { App } from './app.ts';
 import { h, type Binds } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { section } from './parts.ts';
-import { dayDate } from './text.ts';
 
 const PIC: Partial<Record<Did, IconId>> = { saw: 'paw', talk: 'chat', feeding: 'food', show: 'star', ride: 'ticket', visit: 'house', food: 'food', drink: 'drop', gift: 'gift', badge: 'trophy', passport: 'trophy' };
 const NEEDED: Record<string, Record<string, string>> = {
@@ -56,7 +55,7 @@ export function daySoFar(app: App, b: Binds, guest: () => GuestGroup) {
   return section('Their day so far', b.list(h('div', { class: 'day' }), day, m => m.join('|'), (get, bb) => {
     const m = get(), bad = failed(m[0]), text = dayLine(m);
     return bb.swap(h('div', { class: 'day-i' + (bad ? ' bad' : '') }), () => place(m)?.name ?? '', () => {
-      const at = place(m), says = [icon(bad ? 'alert' : PIC[m[0]] ?? 'check'), h('span', null, h('b', null, text), h('small', null, at ? `${at.name}, ` : '', dayDate(sim.state, m[1], true)))];
+      const at = place(m), says = [icon(bad ? 'alert' : PIC[m[0]] ?? 'check'), h('span', null, h('b', null, text), at ? h('small', null, at.name) : null)];
       return at ? h('button', { class: 'day-go', title: `Show ${at.name}`, 'aria-label': `${text}. Show ${at.name}`, onclick: () => app.show(at.ref) }, says, icon('right', 'day-r')) : h('div', { class: 'day-go' }, says);
     });
   }, 'They have only just come in.'));
