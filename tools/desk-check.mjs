@@ -44,6 +44,14 @@ try {
           // The cast stands in the middle of a portrait. In a wide view
           // it flanks the sign. Leave the animals clear for pointerdown.
           const xs = innerWidth < innerHeight ? [.25, .5, .75] : [.16, .84];
+          if (innerWidth >= 700 && innerHeight <= 480) xs.push(.31, .72);
+          if (innerWidth >= 568 && innerHeight <= 480) {
+            for (const b of document.querySelectorAll('.front.live .plank b')) {
+              const r = b.getBoundingClientRect();
+              if (r.height > parseFloat(getComputedStyle(b).lineHeight) + 1 || b.scrollWidth > b.clientWidth + 1)
+                issues.push(b.textContent+' does not fit on a plank');
+            }
+          }
           for (const x of xs) {
             const hit = document.elementFromPoint(innerWidth*x, innerHeight*.47);
             if (!hit?.matches('.home, .front')) issues.push('Live stage blocked at '+x+' by '+id(hit));
@@ -68,6 +76,7 @@ try {
   // Keep the stage still across resizes. The real menu controls, labels
   // and event targets should remain usable with a save present too.
   const compact = matrix.filter(([w,h]) => w < h || h <= 480);
+  compact.push([568,320], [568,320,true], [720,360,true]);
   await page.evaluate(() => {
     const {front} = window.menagerie;
     const {ready, canAnimate} = front;

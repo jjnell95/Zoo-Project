@@ -316,12 +316,16 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
   .front.live .plank.main > .ic { display: block; margin: 0; width: 1.1rem; height: 1.1rem; }
   .front.live .visit-stage { flex: none; position: static; margin: .75rem 0 0; transform: none; }
 }
+/* Keep the lion and zebra to the left of the choices. On small phones
+   reserve the rivets for the primary action so Creative zoo fits too. */
 @media (min-aspect-ratio: 1/1) and (max-height: 480px) {
-  .front.live .home { justify-content: center; padding-block: .25rem; }
-  .front.live .title-sign { width: min(36vw, 48vh); }
-  .front.live .planks { width: min(20rem, 58vw); margin-top: .5rem; }
-  .front.live .plank { min-height: 2.5rem; padding-inline: .75rem; }
-  .front.live .plank b { font-size: min(3.2vw, 1rem); }
+  .front.live .home { justify-content: safe center; padding-block: .25rem; padding-inline-start: min(4vw, 2.5rem); }
+  .front.live .title-sign { width: min(36vw, 48vh, calc(100vh - 11rem)); }
+  .front.live .planks { width: min(58vw, clamp(14rem, 32vw, 17.5rem)); margin-top: .5rem; }
+  .front.live .plank { min-height: clamp(40px, 12vh, 2.5rem); padding-inline: .34rem; text-align: center; }
+  .front.live .plank:not(.main)::before, .front.live .plank:not(.main)::after { display: none; }
+  .front.live .plank b { font-size: clamp(.875rem, 2.17vw, 1rem); }
+  .front.live .home.has-save .plank.main > .ic { display: none; }
   .front.live .visit-stage { margin-top: .55rem; }
 }
 
