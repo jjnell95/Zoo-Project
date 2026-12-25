@@ -58,11 +58,11 @@ const treetopTower: Build = ({ b }) => {
   const { rim } = POSTS.treetop_tower!, H = 2.28;
   // Four legs that lean in, a mast up the middle, and braces between.
   for (let i = 0; i < 4; i++) {
-    const a = i * TAU / 4 + TAU / 8, foot = on(0.98, a, 0), head = on(0.6, a, H); log(b, foot, head, 0.056, LOGS[i % 3], 9);
-    b.add(orb(0.11, 8, 4), C.stone, { p: [foot[0], -0.05, foot[2]], s: [1, 0.7, 1] });
-    const next = i * TAU / 4 + TAU / 8 + TAU / 4, lo = on(0.903, a, 0.46), hi = on(0.903, next, 0.46); log(b, lo, hi, 0.026, LOGS[2], 6);
+    const a = i * TAU / 4 + TAU / 8, foot = on(1.05, a, 0), head = on(0.6, a, H); log(b, foot, head, 0.056, LOGS[i % 3], 9);
+    b.add(orb(0.125, 8, 4), C.stone, { p: [foot[0], -0.05, foot[2]], s: [1, 0.7, 1] });
+    const next = i * TAU / 4 + TAU / 8 + TAU / 4, lo = on(0.959, a, 0.46), hi = on(0.959, next, 0.46); log(b, lo, hi, 0.026, LOGS[2], 6);
     log(b, on(0.612, a, H - 0.07), on(0.612, next, H - 0.07), 0.036, LOGS[1], 7);
-    b.add(hoop(0.066, 0.066, 0.014, 10, 4), HEMP, { p: on(0.807, a, DECK - 0.02), r: [Math.PI / 2, 0, 0] });
+    b.add(hoop(0.066, 0.066, 0.014, 10, 4), HEMP, { p: on(0.849, a, DECK - 0.02), r: [Math.PI / 2, 0, 0] });
   }
   b.add(pipe([[0, 0, 0], [0.01, 0.6, 0], [0, 1.3, 0], [0, 2.3, 0]], [0.105, 0.085, 0.075, 0.06], 9, 0.04), LOGS[0]); wound(b, 0.082, TIE - 0.06, 6);
   boards(b, rim, 11, DECK, 0);

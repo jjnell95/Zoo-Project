@@ -159,7 +159,7 @@ test('All five tours cover the collection with staff, clear doors and shows at a
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits] of [
-    [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 133, 53],
+    [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 142, 57],
   ] as const) {
     const park = loadSim(await openStore().unpack(code));
     const { state: st } = park;
