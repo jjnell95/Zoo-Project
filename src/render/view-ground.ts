@@ -395,6 +395,9 @@ if (vKind.x == 0) {
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
   g = soil(id, gp, n1, n2, c, h1); h2 = h1;
+  // The lines of a border and of a bank are bent by the same three readings of eased noise: long bends, short ones, and nibbles the size of a stone or a tuft.
+  bool shore = !tankFloor && c.wet > .02 && c.wet < .82; vec4 bend = vec4(.5), fine = vec4(.5), nib = vec4(.5);
+  if (shore || (id != id2 && !tankFloor)) { bend = nzm(gp*.92+11.); fine = nzm(gp*3.3+7.); nib = nzm(gp*9.7+3.); }
   if (id != id2) {
     vec3 other = soil(id2, gp, n1, n2, c, h2);
     if (tankFloor) {
@@ -407,9 +410,8 @@ if (vKind.x == 0) {
       // The edge is a line, not a haze. It wanders in long and short bends and is nibbled at the scale of a stone or a tuft, whatever
       // stands taller in the two pictures leans over it, and where turf meets bare ground the turf sends tongues out. Two kinds of
       // grass still run into one another softly.
-      vec4 bend = nzm(gp*.92+11.), fine = nzm(gp*3.3+7.);
       float both = min(LUSH[id],LUSH[id2]);
-      float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nzm(gp*9.7+3.).x-.5)*.1;
+      float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nib.x-.5)*.1;
       float creep = (LUSH[id]-LUSH[id2])*(.06 + .16*smoothstep(.3,.75,fine.z*.6+bend.y*.4));
       float cut = c.m + clamp((h1-h2)*.16,-.06,.06) + (id < id2 ? rough : -rough) + creep;
       float blend = mix(smoothstep(-.6,.6,cut), smoothstep(-.1,.1,cut),.74-.4*both);
@@ -418,14 +420,14 @@ if (vKind.x == 0) {
   }
   // A bank is not a ring. Here the land's own cover runs down to a dark wet lip, there a bar of silt lies open, and how wide
   // either is wanders along the shore. Next to the water the silt is soaked, in a line that follows the water's edge.
-  if (!tankFloor && c.wet > .02 && c.wet < .82) {
+  if (shore) {
     vec4 grit = soilAt(4.,gp/1.43,0.), along = nz(gp*.43+23.);
     int pool = isWater(id) ? id : id2, land = isWater(id) ? id2 : id;
     // Meltwater and pack ice keep their white rim all the way round, and beside snow or ice the bank is frost, not sand.
     bool icy = pool == ${TERRAIN_IDS.indexOf('meltwater')} || pool == ${TERRAIN_IDS.indexOf('pack_ice')};
     float cold = land == ${TERRAIN_IDS.indexOf('snow')} || land == ${TERRAIN_IDS.indexOf('glacier')} || land == ${TERRAIN_IDS.indexOf('blue_ice')} ? .7 : 0.;
     float bar = smoothstep(.34,.64,along.x*.62+n2.y*.38); if (icy) bar = .7+.3*bar;
-    float ragged = (nzm(gp*.92+11.).x-.5)*.13 + (nzm(gp*3.3+7.).y-.5)*.13 + (nzm(gp*9.7+3.).y-.5)*.07 + (grit.r-.5)*.07 + ((isWater(id) ? h2 : h1)-.5)*.04;
+    float ragged = (bend.x-.5)*.13 + (fine.y-.5)*.13 + (nib.y-.5)*.07 + (grit.r-.5)*.07 + ((isWater(id) ? h2 : h1)-.5)*.04;
     float from = mix(.4,.1,bar) - ragged;
     float beach = smoothstep(from,from+.085,c.wet);
     float damp = smoothstep(from-.17,from+.03,c.wet)*(1.-smoothstep(.60,.82,c.wet))*(1.-.8*bar);
