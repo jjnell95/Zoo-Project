@@ -24,15 +24,15 @@ export function exhibitBeside(s: Sim, b: Spot): Exhibit | undefined {
   }
   return best ? s.d.byId.exhibit(best) : undefined;
 }
-/** The one guests come to see: the favorite among those who live there, or whoever it is being made ready for. */
-function star(s: Sim, e: Exhibit): SpeciesId | undefined {
-  const here = [...new Set(s.d.animalsIn(e.id).map(a => a.species))];
-  return here.sort((a, b) => SPECIES[b].popularity - SPECIES[a].popularity || (a < b ? -1 : 1))[0] ?? e.intended;
+/** Whose picture goes beside the words: the one they name, or else the one guests come to see, the favorite among those who live there. An empty exhibit shows whom it is being made ready for. */
+function star(s: Sim, e: Exhibit, words: string): SpeciesId | undefined {
+  const here = [...new Set(s.d.animalsIn(e.id).map(a => a.species))], said = ` ${words.toLowerCase().replace(/[^a-z0-9]+/g, ' ')}`, named = (id: SpeciesId) => (said.includes(` ${id.replace(/_/g, ' ')}`) ? id.length : 0);
+  return here.sort((a, b) => named(b) - named(a) || SPECIES[b].popularity - SPECIES[a].popularity || (a < b ? -1 : 1))[0] ?? e.intended;
 }
 export interface SignFace { text: string; /** A small line over it. */ over?: string; species?: SpeciesId; exhibit?: number }
 export function signFace(s: Sim, b: Spot & Pick<Building, 'words'>): SignFace {
   if (b.def === 'welcome_arch') return b.words ? { text: b.words } : { over: 'Welcome to', text: s.state.zooName };
   const e = exhibitBeside(s, b), face: SignFace = { text: b.words || e?.name || s.state.zooName };
-  if (e) { face.exhibit = e.id; const species = star(s, e); if (species) face.species = species; }
+  if (e) { face.exhibit = e.id; const species = star(s, e, face.text); if (species) face.species = species; }
   return face;
 }
