@@ -95,7 +95,16 @@ export const adviceOf = (t: Tip, tank: boolean): Advice => plain(t, tank);
 const plans = new WeakMap<Sim, Map<number, SpeciesId>>();
 export const planOf = (sim: Sim, exhibit: number): SpeciesId | undefined => plans.get(sim)?.get(exhibit);
 export function planFor(sim: Sim, exhibit: number, species: SpeciesId | null): void {
-  let m = plans.get(sim); if (!m) plans.set(sim, m = new Map());
+  let m = plans.get(sim);
+  if (!m) {
+    const kept = new Map<number, SpeciesId>();
+    plans.set(sim, m = kept);
+    // A clean undo rewinds the id counter. A later fence may receive that
+    // id, whereas repairing a broken fence still belongs to its old yard.
+    sim.on('exhibits', ({ ids }) => {
+      for (const id of ids) if (id >= sim.state.nextId) kept.delete(id);
+    });
+  }
   if (species) m.set(exhibit, species); else m.delete(exhibit);
 }
 const READY_EVERY = 12;                 // ticks a reading stays good while nothing is built, hired or adopted
@@ -104,7 +113,10 @@ const readings = new WeakMap<Sim, Map<number, { key: string; r: Readiness | null
 export function readyFor(sim: Sim, exhibit: number): Readiness | null {
   let m = readings.get(sim); if (!m) readings.set(sim, m = new Map());
   const d = sim.d.versions, st = sim.state, plan = planOf(sim, exhibit) ?? '';
-  const key = `${Math.floor(st.tick / READY_EVERY)} ${d.terrain} ${d.paths} ${d.barriers} ${d.props} ${d.buildings} ${d.exhibits} ${st.animals.length} ${sim.d.animalsIn(exhibit).length} ${plan} ${st.staff.map(p => `${p.id}:${p.assigned.join('.')}`).join()}`;
+  // Opening a filter, changing salt water or renaming a carer need not
+  // touch a map version. Successful commands and undo advance edits even
+  // while paused. Tick-driven changes still use the short refresh window.
+  const key = `${sim.edits} ${Math.floor(st.tick / READY_EVERY)} ${d.terrain} ${d.paths} ${d.barriers} ${d.props} ${d.buildings} ${d.exhibits} ${st.animals.length} ${sim.d.animalsIn(exhibit).length} ${plan} ${st.staff.length}`;
   const was = m.get(exhibit); if (was?.key === key) return was.r;
   const r = api.readiness(sim, exhibit, plan || undefined); m.set(exhibit, { key, r }); return r;
 }

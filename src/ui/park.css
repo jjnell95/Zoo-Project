@@ -695,6 +695,18 @@ button.soil-row .ic { color: #764521; }
   .playing.dock-open .big b { font-size: .76rem; }
   .playing.dock-open .smalls .sm { height: 1.56rem; }
 }
+@container mm (max-height: 29.99rem) and (min-width: 45rem) {
+  /* Keep the chosen filter and sort readable beside the exhibit plaque.
+     Leave the park map and its corner keys clear at the narrow end. */
+  .playing .panel:not(.list):has(.departments:not([hidden])) {
+    width: min(32rem, calc(100% - var(--slot) - 12rem));
+  }
+  .playing .panel:not(.list):has(.departments:not([hidden])) > .paper {
+    grid-template-columns: minmax(0, 1fr) clamp(8rem, 100% - 17.8rem, 11rem);
+  }
+  .playing .departments select { padding-inline: .18rem; }
+  .playing .departments select + select { flex: 1.32; }
+}
 @container mm (max-width: 44.99rem) {
   .playing .big { border-width: 1px; background: var(--key); box-shadow: var(--raised); }
   .playing .big b { font: 680 clamp(.7rem,3.32vw,.86rem)/1.12 var(--text); }
@@ -703,6 +715,13 @@ button.soil-row .ic { color: #764521; }
   .playing .bar .speed button { padding-inline: .17rem; }
   .playing.more-open .smalls { max-width: calc(100vw - .75rem); grid-template-columns: repeat(4,minmax(0,4.25rem)); }
   .playing .panel .grid { padding: .18rem; }
+  /* Leave a whole row of animals, including their prices, when returning
+     from the field guide. On very short screens the plaque can scroll. */
+  .playing .panel:not(.list):has(.det:not(.det-none)) {
+    min-height: min(31rem, calc(100% - var(--foot) - var(--top) - .5rem));
+  }
+  .playing .panel:not(.list):has(.det:not(.det-none)) .grid { min-height: 7.7rem; }
+  .playing .panel .det:not(.det-none) { flex-shrink: 1; min-height: 3.5rem; overflow-y: auto; }
   .playing .panel .it-label { font-weight: 620; }
 }
 .playing .book .cols .span2 { padding-top: .75rem; border-top: 1px solid var(--dash); margin-top: .7rem; }

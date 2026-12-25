@@ -120,3 +120,50 @@ test('a row that is done never says more than the zookeeper under it', () => {
   }
   assert.ok(rows > 20, `only ${rows} rows were read`);
 });
+
+test('tank advice follows filter and salinity edits while paused', () => {
+  const s = fresh([96, 96]), e = habitat(s, 'dolphin')!, filter = s.state.buildings.find(b => b.def === 'filtration_plant')!;
+  const water = () => readyFor(s, e.id)!.rows.find(r => r.key === 'water')!;
+  assert.equal(water().done, true);
+  assert.ok(s.apply({ type: 'setOpen', building: filter.id, open: false }).ok);
+  assert.equal(water().done, false, 'closing the filter should be visible before the next tick');
+  assert.ok(s.apply({ type: 'setOpen', building: filter.id, open: true }).ok);
+  assert.equal(water().done, true);
+  const w = s.state.world.w;
+  assert.ok(e.tiles.some(i => s.apply({ type: 'buyAnimal', x: i % w + .5, y: Math.floor(i / w) + .5, species: 'dolphin', sex: 'f' }).ok));
+  assert.equal(water().done, true);
+  assert.ok(s.apply({ type: 'setSalinity', exhibit: e.id, salinity: 'fresh' }).ok);
+  assert.match(water().text, /salt water/i);
+  assert.ok(s.apply({ type: 'setSalinity', exhibit: e.id, salinity: 'salt' }).ok);
+  assert.equal(water().done, true);
+  assert.equal(s.state.tick, 0);
+});
+
+test('renaming a carer refreshes the name on a paused exhibit checklist', () => {
+  const s = fresh([96, 96]), e = habitat(s, 'dolphin')!, { x, y } = s.state.entrance;
+  const carer = () => readyFor(s, e.id)!.rows.find(r => r.key === 'carer')!.text;
+  const id = s.apply({ type: 'hire', role: 'aquarist', x, y: y - 2 }).created![0];
+  assert.ok(s.apply({ type: 'assign', staff: id, exhibits: [e.id] }).ok);
+  assert.ok(carer().includes(s.d.byId.staff(id)!.name));
+  assert.ok(s.apply({ type: 'rename', ref: { type: 'staff', id }, name: 'Marina' }).ok);
+  assert.equal(carer(), 'Marina looks after it.');
+  assert.equal(s.state.tick, 0);
+});
+
+test('undoing a fence cannot pass a species plan on to a different yard with the same id', () => {
+  const s = fresh(), { x, y } = s.state.entrance;
+  const yard = (dx: number) => {
+    const edges = perimeter(s.state.world, { x: x + dx, y: y - 9, w: 5, h: 5 });
+    assert.ok(s.apply({ type: 'barrier', edges, barrier: 'split_rail' }).ok);
+    return s.state.exhibits.at(-1)!.id;
+  };
+  const kept = yard(9), removed = yard(-12);
+  planFor(s, kept, 'zebra');
+  planFor(s, removed, 'tiger');
+  assert.ok(s.undo().ok);
+  const replacement = yard(-7);
+  assert.equal(replacement, removed, 'the paused construction undo recycled the id');
+  assert.equal(planOf(s, kept), 'zebra');
+  assert.equal(planOf(s, replacement), undefined);
+  assert.deepEqual(readyFor(s, replacement)!.species, []);
+});
