@@ -4,7 +4,7 @@ import type { Sim, SpeciesId } from '../core/types.ts';
 import { Band } from './band.ts';
 import { dice, drum, level, note, Peak, RATE, type Drum, type Tone } from './dsp.ts';
 import type { Mood } from './tunes.ts';
-import { VOICE, voiceOf } from './voices.ts';
+import { MUTE, VOICE, verse, voiceOf } from './voices.ts';
 
 /** Scenarios with music of their own. Everything else goes by its climate, and most of the world gets the zoo band. */
 const SCENE: Record<string, Mood> = { low_tide: 'ocean', shark_cove: 'ocean', long_winter: 'snow', tar_and_ice: 'dino', deep_time: 'dino', rainforest: 'jungle', no_fences: 'savanna', the_pit: 'zoo' };
@@ -94,8 +94,8 @@ export function createAudio(): AudioApi {
       if (fxVol <= 0) return; fx!.bed(sim ? mood : 'zoo'); if ((birdIn -= dt) <= 0) { birdIn = mood === 'snow' ? 14 + R() * 20 : 5 + R() * 11; fx!.bird(now + 0.02); }
       if (!sim) return; const dist = (a: { x: number; y: number }) => Math.hypot(a.x - focus.x, a.y - focus.y), side = (a: { x: number; y: number }) => Math.max(-0.8, Math.min(0.8, (a.x - focus.x + a.y - focus.y) / focus.zoom)), size = (a: { x: number; y: number }) => (0.42 / (1 + dist(a) / 9)) * Math.min(1, 26 / focus.zoom);
       // Whoever is seen to roar is heard to roar. The others call now and then.
-      if ((scan += dt) > 0.25) { scan = 0; for (const a of sim.state.animals) { if (a.act !== 'roar' || heard.get(a.id) === a.actUntil || dist(a) > focus.zoom * 0.62) continue; heard.set(a.id, a.actUntil); if (now - lastCall < 2.2) continue; lastCall = now; callIn = Math.max(callIn, 5); fx!.call(a.species, now + 0.02, size(a) * 1.5, side(a), focus.zoom > 20); break; } if (heard.size > 400) heard.clear(); }
-      if ((callIn -= dt) <= 0) { callIn = 9 + R() * 14; const near = sim.state.animals.filter(a => dist(a) < focus.zoom * 0.8 && a.act !== 'sleep'); if (near.length) { const a = near[Math.floor(R() * near.length)]; lastCall = now; fx!.call(a.species, now + 0.02, size(a) * 0.8, side(a), true); } }
+      if ((scan += dt) > 0.25) { scan = 0; for (const a of sim.state.animals) { if (a.act !== 'roar' || MUTE.has(a.species) || dist(a) > focus.zoom * 0.62) continue; const part = verse(a, now); if (heard.get(a.id) === part) continue; heard.set(a.id, part); if (now - lastCall < (a.species === 'siamang' ? 0.9 : 2.2)) continue; lastCall = now; callIn = Math.max(callIn, 5); fx!.call(a.species, now + 0.02, size(a) * 1.5, side(a), focus.zoom > 20); break; } if (heard.size > 400) heard.clear(); }
+      if ((callIn -= dt) <= 0) { callIn = 9 + R() * 14; const near = sim.state.animals.filter(a => dist(a) < focus.zoom * 0.8 && a.act !== 'sleep' && !MUTE.has(a.species)); if (near.length) { const a = near[Math.floor(R() * near.length)]; lastCall = now; fx!.call(a.species, now + 0.02, size(a) * 0.8, side(a), true); } }
     },
   };
 }

@@ -130,7 +130,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [], mixes: ['sable_antelope', 'zebra', 'ostrich', 'white_rhino', 'warthog', 'gazelle', 'wildebeest', 'gemsbok', 'crowned_crane', 'kudu', 'grevy', 'impala', 'gerenuk'], foodCost: 42, speed: 0.6,
   },
   cheetah: {
-    id: 'cheetah', name: 'Cheetah', plural: 'Cheetahs', latin: 'Acinonyx jubatus', group: 'land', biome: 'savanna', range: 'Open country in eastern and southern Africa, with a few left in Iran', status: 'VU', diet: 'carnivore',
+    id: 'cheetah', name: 'Cheetah', plural: 'Cheetahs', latin: 'Acinonyx jubatus', group: 'land', cat: true, biome: 'savanna', range: 'Open country in eastern and southern Africa, with a few left in Iran', status: 'VU', diet: 'carnivore',
     fact: 'The cheetah is the fastest land animal. Some zoos raise a cheetah cub with a puppy to help it feel calm.',
     designNote: 'Likes savanna grass, a hill to look out from and lots of space. Do not house it with zebras or gazelles.',
     cost: 1300, release: 50, popularity: 84, babyAppeal: 2.2, lifespan: 12, maturity: 1.8, gestation: 2, litter: [2, 4], breed: 0.06, research: 'grasslands',
@@ -251,7 +251,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
 
   /* ---------------------------------------------------------------- big cats */
   lion: {
-    id: 'lion', name: 'Lion', plural: 'Lions', latin: 'Panthera leo', group: 'land', biome: 'savanna', range: 'Savannas south of the Sahara, and one corner of Gujarat, India', status: 'VU', diet: 'carnivore',
+    id: 'lion', name: 'Lion', plural: 'Lions', latin: 'Panthera leo', group: 'land', cat: true, biome: 'savanna', range: 'Savannas south of the Sahara, and one corner of Gujarat, India', status: 'VU', diet: 'carnivore',
     fact: 'A lion\'s roar can be heard five miles away.',
     designNote: 'Likes savanna grass, acacia trees, big rocks and a den. Keep a pride together, and keep it away from zebras.',
     cost: 1400, release: 45, popularity: 97, babyAppeal: 2.3, lifespan: 15, maturity: 2, gestation: 2.5, litter: [1, 4], breed: 0.16,
@@ -260,7 +260,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM, ...LARGE, 'thylacine'], mixes: [], foodCost: 48, speed: 0.55,
   },
   tiger: {
-    id: 'tiger', name: 'Tiger', plural: 'Tigers', latin: 'Panthera tigris', group: 'land', biome: 'rainforest', range: 'Forests from India to Sumatra and the Russian Far East', status: 'EN', diet: 'carnivore',
+    id: 'tiger', name: 'Tiger', plural: 'Tigers', latin: 'Panthera tigris', group: 'land', cat: true, biome: 'rainforest', range: 'Forests from India to Sumatra and the Russian Far East', status: 'EN', diet: 'carnivore',
     fact: 'Every tiger has its own stripes, and the stripes are on its skin as well as its fur.',
     designNote: 'Likes jungle plants, a pool to swim in and a den. One or two are plenty. Needs a tall fence.',
     cost: 1800, release: 70, popularity: 97, babyAppeal: 2.3, lifespan: 16, maturity: 2.5, gestation: 2.5, litter: [1, 3], breed: 0.1, research: 'big_cats',
@@ -269,7 +269,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM, ...LARGE, 'giant_panda', 'thylacine'], mixes: [], foodCost: 54, speed: 0.55,
   },
   jaguar: {
-    id: 'jaguar', name: 'Jaguar', plural: 'Jaguars', latin: 'Panthera onca', group: 'land', biome: 'rainforest', range: 'Forest and wetland from Mexico to northern Argentina', status: 'NT', diet: 'carnivore',
+    id: 'jaguar', name: 'Jaguar', plural: 'Jaguars', latin: 'Panthera onca', group: 'land', cat: true, biome: 'rainforest', range: 'Forest and wetland from Mexico to northern Argentina', status: 'NT', diet: 'carnivore',
     fact: 'The jaguar has the strongest bite for its size of all the big cats.',
     designNote: 'Likes thick jungle, a pool and a dark den. It is a loner and a good climber.',
     cost: 1500, release: 40, popularity: 82, babyAppeal: 2.2, lifespan: 16, maturity: 2.2, gestation: 2.5, litter: [1, 2], breed: 0.1, research: 'big_cats',
@@ -278,7 +278,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM, 'giant_tortoise', 'zebra', 'thylacine'], mixes: [], foodCost: 38, speed: 0.55,
   },
   leopard: {
-    id: 'leopard', name: 'Leopard', plural: 'Leopards', latin: 'Panthera pardus', group: 'land', biome: 'savanna', range: 'Africa and southern Asia', status: 'VU', diet: 'carnivore',
+    id: 'leopard', name: 'Leopard', plural: 'Leopards', latin: 'Panthera pardus', group: 'land', cat: true, biome: 'savanna', range: 'Africa and southern Asia', status: 'VU', diet: 'carnivore',
     fact: 'A leopard can carry a meal heavier than itself up into a tree.',
     designNote: 'Likes savanna, trees to climb, rocks and a den. Lives alone or in a pair. Climbs, so use tall iron bars.',
     cost: 1450, release: 45, popularity: 86, babyAppeal: 2.3, lifespan: 16, maturity: 2.2, gestation: 2.5, litter: [1, 3], breed: 0.1, research: 'big_cats',
@@ -287,7 +287,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, ...MEDIUM], mixes: [], foodCost: 34, speed: 0.55,
   },
   black_panther: {
-    id: 'black_panther', name: 'Black panther', plural: 'Black panthers', latin: 'Panthera pardus', group: 'land', biome: 'rainforest', range: 'Mostly the rainforests of Southeast Asia', status: 'VU', diet: 'carnivore',
+    id: 'black_panther', name: 'Black panther', plural: 'Black panthers', latin: 'Panthera pardus', group: 'land', cat: true, biome: 'rainforest', range: 'Mostly the rainforests of Southeast Asia', status: 'VU', diet: 'carnivore',
     fact: 'A black panther is a leopard with black fur. In bright light you can still see its spots.',
     designNote: 'Likes thick jungle, a dark den and rocks to rest on. Lives alone or in a pair. Needs a tall fence.',
     cost: 1750, release: 50, popularity: 93, babyAppeal: 2.3, lifespan: 16, maturity: 2.2, gestation: 2.5, litter: [1, 3], breed: 0.09, research: 'big_cats',
@@ -316,7 +316,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [...SMALL, 'pronghorn', 'kangaroo', 'warthog', 'moose', 'bison', 'thylacine'], mixes: [], foodCost: 40, speed: 0.45,
   },
   snow_leopard: {
-    id: 'snow_leopard', name: 'Snow leopard', plural: 'Snow leopards', latin: 'Panthera uncia', group: 'land', biome: 'alpine', range: 'High mountains of Central and South Asia', status: 'VU', diet: 'carnivore',
+    id: 'snow_leopard', name: 'Snow leopard', plural: 'Snow leopards', latin: 'Panthera uncia', group: 'land', cat: true, biome: 'alpine', range: 'High mountains of Central and South Asia', status: 'VU', diet: 'carnivore',
     fact: 'It cannot roar. It says hello with a soft puffing sound called chuffing.',
     designNote: 'Likes rocky hills, snow and a den up high. Build the ground up so it can climb.',
     cost: 1900, release: 60, popularity: 86, babyAppeal: 2.3, lifespan: 15, maturity: 2, gestation: 2.5, litter: [1, 3], breed: 0.08, research: 'cold_country',
@@ -587,7 +587,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [], mixes: ['mammoth', 'bison'], foodCost: 70, speed: 0.45,
   },
   smilodon: {
-    id: 'smilodon', name: 'Saber-toothed cat', plural: 'Saber-toothed cats', latin: 'Smilodon fatalis', group: 'prehistoric', biome: 'prairie', range: 'Ice Age North America and western South America', status: 'EX', diet: 'carnivore',
+    id: 'smilodon', name: 'Saber-toothed cat', plural: 'Saber-toothed cats', latin: 'Smilodon fatalis', group: 'prehistoric', cat: true, biome: 'prairie', range: 'Ice Age North America and western South America', status: 'EX', diet: 'carnivore',
     fact: 'Its two front teeth were as long as a banana, but its bite was weaker than a lion\'s.',
     designNote: 'Likes prairie grass, some trees, rocks and a den. Keep it away from everything it could eat.',
     cost: 6500, release: 120, popularity: 95, babyAppeal: 2.3, lifespan: 15, maturity: 2, gestation: 2.5, litter: [1, 3], breed: 0.1, research: 'lost_worlds',
@@ -997,7 +997,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: [], mixes: ['okapi', 'peafowl'], foodCost: 24, speed: 0.64,
   },
   cougar: {
-    id: 'cougar', name: 'Cougar', plural: 'Cougars', latin: 'Puma concolor', group: 'land', biome: 'temperate', range: 'Forests, deserts and mountains from Canada to Patagonia', status: 'LC', diet: 'carnivore',
+    id: 'cougar', name: 'Cougar', plural: 'Cougars', latin: 'Puma concolor', group: 'land', cat: true, biome: 'temperate', range: 'Forests, deserts and mountains from Canada to Patagonia', status: 'LC', diet: 'carnivore',
     fact: 'Cougar, puma and mountain lion are names for the same cat. Cubs have spots that fade as they grow.',
     designNote: 'Build high ledges, rocky hiding places and a tall fence a cat cannot climb.',
     cost: 1550, release: 45, popularity: 80, babyAppeal: 2.1, lifespan: 17, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.11, research: 'big_cats',
@@ -1006,7 +1006,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['pronghorn', 'ibex', 'red_deer', 'prairie_dog', 'raccoon', 'peafowl', 'capybara', 'alpaca'], mixes: [], foodCost: 43, speed: 0.88,
   },
   clouded_leopard: {
-    id: 'clouded_leopard', name: 'Clouded leopard', plural: 'Clouded leopards', latin: 'Neofelis nebulosa', group: 'land', biome: 'rainforest', range: 'Forests in the Himalayan foothills and mainland Southeast Asia', status: 'VU', diet: 'carnivore',
+    id: 'clouded_leopard', name: 'Clouded leopard', plural: 'Clouded leopards', latin: 'Neofelis nebulosa', group: 'land', cat: true, biome: 'rainforest', range: 'Forests in the Himalayan foothills and mainland Southeast Asia', status: 'VU', diet: 'carnivore',
     fact: 'Flexible ankles let this cat descend a tree headfirst. Its tail can be almost as long as its head and body together.',
     designNote: 'Keep paths away from the densest trees. A heated shelter and a climb-proof fence are essential.',
     cost: 2150, release: 72, popularity: 86, babyAppeal: 2.27, lifespan: 17, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.09, research: 'big_cats',
@@ -1015,7 +1015,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['red_panda', 'peafowl', 'lemur', 'meerkat', 'koala', 'prairie_dog'], mixes: [], foodCost: 36, speed: 0.81,
   },
   lynx: {
-    id: 'lynx', name: 'Eurasian lynx', plural: 'Eurasian lynxes', latin: 'Lynx lynx', group: 'land', biome: 'boreal', range: 'Cool forests from northern Europe to eastern Asia', status: 'LC', diet: 'carnivore',
+    id: 'lynx', name: 'Eurasian lynx', plural: 'Eurasian lynxes', latin: 'Lynx lynx', group: 'land', cat: true, biome: 'boreal', range: 'Cool forests from northern Europe to eastern Asia', status: 'LC', diet: 'carnivore',
     fact: 'Wide, fur-covered feet help a lynx cross deep snow. Each ear ends in a dark tuft of hair.',
     designNote: 'Give this shy cat a rocky forest, a little snow, a den and a tall unclimbable fence.',
     cost: 1320, release: 37, popularity: 74, babyAppeal: 2.1, lifespan: 18, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.12, research: 'cold_country',
@@ -1289,7 +1289,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   },
   /* ---------------------------------------------------------------- cats, small mammals and primates */
   caracal: {
-    id: 'caracal', name: 'Caracal', plural: 'Caracals', latin: 'Caracal caracal', group: 'land', biome: 'desert', range: 'Dry woodland and scrub across Africa and western Asia', status: 'LC', diet: 'carnivore',
+    id: 'caracal', name: 'Caracal', plural: 'Caracals', latin: 'Caracal caracal', group: 'land', cat: true, biome: 'desert', range: 'Dry woodland and scrub across Africa and western Asia', status: 'LC', diet: 'carnivore',
     fact: 'A caracal can leap high enough to snatch a bird in flight. Long black tufts rise from the tips of its ears.',
     designNote: 'Make a warm stretch of scrub with boulders and places to hide. Choose a high fence a cat cannot climb.',
     cost: 1720, release: 38, popularity: 72, babyAppeal: 2.13, lifespan: 15, maturity: 1.5, gestation: 2, litter: [1, 3], breed: 0.123, research: 'big_cats',
@@ -1298,7 +1298,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['meerkat', 'prairie_dog', 'fennec', 'scarlet_ibis', 'macaw'], mixes: [], foodCost: 30, speed: 0.86,
   },
   serval: {
-    id: 'serval', name: 'Serval', plural: 'Servals', latin: 'Leptailurus serval', group: 'land', biome: 'savanna', range: 'Tall grass beside water across much of Africa', status: 'LC', diet: 'carnivore',
+    id: 'serval', name: 'Serval', plural: 'Servals', latin: 'Leptailurus serval', group: 'land', cat: true, biome: 'savanna', range: 'Tall grass beside water across much of Africa', status: 'LC', diet: 'carnivore',
     fact: 'Servals use their broad ears to hear prey moving under grass. Very long legs help them pounce from above.',
     designNote: 'Plant long grass between a shallow pool and a quiet den. Tall fencing keeps these agile cats inside.',
     cost: 1840, release: 33, popularity: 74, babyAppeal: 2.09, lifespan: 15, maturity: 1.5, gestation: 2, litter: [1, 3], breed: 0.128, research: 'big_cats',
@@ -1307,7 +1307,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
     prey: ['meerkat', 'prairie_dog', 'scarlet_ibis', 'macaw'], mixes: [], foodCost: 28, speed: 0.83,
   },
   ocelot: {
-    id: 'ocelot', name: 'Ocelot', plural: 'Ocelots', latin: 'Leopardus pardalis', group: 'land', biome: 'rainforest', range: 'Thickets and forests from the southern United States to Argentina', status: 'LC', diet: 'carnivore',
+    id: 'ocelot', name: 'Ocelot', plural: 'Ocelots', latin: 'Leopardus pardalis', group: 'land', cat: true, biome: 'rainforest', range: 'Thickets and forests from the southern United States to Argentina', status: 'LC', diet: 'carnivore',
     fact: 'A chain of dark streaks and spots runs down each side of an ocelot. It often spends the day asleep on a branch.',
     designNote: 'Plant thick jungle cover and add a climbing frame. Allow space for each cat and a warm den.',
     cost: 2100, release: 41, popularity: 77, babyAppeal: 2.17, lifespan: 16, maturity: 1.5, gestation: 2, litter: [1, 2], breed: 0.108, research: 'big_cats',

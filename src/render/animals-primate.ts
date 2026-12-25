@@ -8,6 +8,7 @@ export interface Hand {
   skin: string; nail: string;
   fist?: boolean;              // walks on its knuckles, with the fingers folded back under
   thumb?: number;              // how far the thumb, or the great toe of a foot that grips, stands off to the side. 0 lays it along the others
+  small?: boolean;             // a hand no larger than a leaf: fewer sides to a finger, and no nails until it fills the picture
   slim?: number;               // thickness of the fingers, 1 for a chimpanzee
 }
 /** Middle finger longest, little finger shortest. */
@@ -15,7 +16,7 @@ const LONG = [0.9, 1, 0.95, 0.78];
 export function hand(s: Shape, o: Hand): void {
   if (!s.fine) return;
   // From across the exhibit five sides to a finger are plenty.
-  const bone = (pts: V3[], radii: number[]) => (s.detail > 1 ? s.tube(pts, radii, o.skin, 6) : s.jointed(pts, radii, o.skin, 5));
+  const bone = (pts: V3[], radii: number[]) => (o.small ? s.jointed(pts, radii, o.skin, s.detail > 1 ? 8 : 4) : s.detail > 1 ? s.tube(pts, radii, o.skin, 6) : s.jointed(pts, radii, o.skin, 5));
   const { x, z, palm: w, reach: L } = o, r = w * 0.27 * (o.slim ?? 1), high = Math.max(r * 1.3, w * 0.62);
   LONG.forEach((long, k) => {
     const a = (k - 1.5) / 1.5, side = z + a * w * 0.8, out = side + a * w * 0.12, tip = x + L * long;

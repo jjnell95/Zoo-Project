@@ -1,9 +1,13 @@
 import type { ScenarioDef, Goal } from '../core/types.ts';
 import { GROUNDS } from './grounds.ts';
+import { SPECIES } from './species.ts';
 import { FREE_MAPS, freeScenario, type FreeMap } from './grounds-free.ts';
 // The scenarios, easiest first. Every one opens on a living zoo with something wrong with it. Briefs and goals give amounts as the player sees them, ten times the sim's own.
 const g = (kind: Goal['kind'], target: number, label: string, x: Partial<Goal> = {}): Goal => ({ kind, target, label, ...x });
 const have = (species: Goal['species'], count: number, label: string) => g('have_species', count, label, { species, count });
+
+/** Every cat there is, so that a new one counts in Big Cat Country from the day it joins. */
+const CATS = Object.values(SPECIES).filter(s => s.cat).map(s => s.id);
 
 /** What `difficulty` is called, 1 to 5. */
 export const DIFFICULTY = ['', 'Tutorial', 'Beginner', 'Intermediate', 'Advanced', 'Expert'] as const;
@@ -23,7 +27,7 @@ export const SCENARIOS: ScenarioDef[] = [
     view: { x: 29, y: 38, span: 25 }, setup: GROUNDS.no_fences },
   { id: 'big_cats', name: 'Big Cat Country', place: 'Tiger Ridge', difficulty: 3, size: [52, 52], seed: 11213, climate: 'temperate', money: 16000, loan: 0, startMonth: 5, startYear: 1, deadlineMonths: 26,
     brief: 'This zoo keeps cats and nothing else. You have tigers and leopards. Find room for lions, jaguars, cheetahs and more, and remember that every one of them can jump.', lesson: 'Strong fences and picky animals.',
-    goals: [g('species_count', 7, 'Have 7 kinds of cats'), g('animal_happiness', 82, 'Keep animal happiness at 82 for a month'), g('guests_month', 1200, 'Welcome 1,200 guests in a month')], research: ['big_cats'], only: ['lion', 'tiger', 'leopard', 'jaguar', 'cheetah', 'black_panther', 'snow_leopard', 'smilodon'],
+    goals: [g('species_count', 7, 'Have 7 kinds of cats'), g('animal_happiness', 82, 'Keep animal happiness at 82 for a month'), g('guests_month', 1200, 'Welcome 1,200 guests in a month')], research: ['big_cats'], only: CATS,
     view: { x: 27, y: 38, span: 24 }, setup: GROUNDS.big_cats },
   { id: 'long_winter', name: 'Snow Zoo', place: 'Frost Lake', difficulty: 3, size: [52, 52], seed: 4409, climate: 'continental', money: 14000, loan: 4000, startMonth: 11, startYear: 1, deadlineMonths: 34,
     brief: 'It is cold up here, and polar bears love it. Fewer guests come in winter, so save some money for it. Choose animals with thick fur, or build heated houses for the others.', lesson: 'Cold weather, warm animals and saving money.',

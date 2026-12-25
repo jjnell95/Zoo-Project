@@ -149,8 +149,9 @@ class Sheet {
 }
 
 /** Reflect a finished part left to right, about its own joint. */
-function mirrored(g: BufferGeometry): BufferGeometry {
-  const out = new BufferGeometry(); out.userData = { ...g.userData };
+function mirrored(g: BufferGeometry, own: BufferGeometry): BufferGeometry {
+  // Its few facets for further off are its own: those of the other side would point a lizard's leg in through the body.
+  const out = new BufferGeometry(); out.userData = { ...g.userData, rough: own.userData.rough };
   for (const name of ['position', 'normal', 'color']) {
     const a = g.attributes[name].array, b = new Float32Array(a.length), s = name === 'color' ? 1 : -1;
     for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const from = i + [3, 0, 6][k], to = i + k * 3; b[to] = a[from]; b[to + 1] = a[from + 1]; b[to + 2] = a[from + 2] * s; }
@@ -178,7 +179,7 @@ export function weld(parts: readonly Part[], geo: BufferGeometry[], keys: string
   // The left limb is the right one in a mirror, seam and all.
   parts.forEach((p, i) => {
     if (!LEFT.test(p.name)) return; const r = parts.findIndex(q => q.name === p.name.slice(0, -1) + 'R'); if (r < 0 || keys[r] === names[r]) return;
-    const key = keys[r] + '~'; let g = made.get(key); if (!g) made.set(key, g = mirrored(geo[r])); geo[i] = g; keys[i] = key;
+    const key = keys[r] + '~'; let g = made.get(key); if (!g) made.set(key, g = mirrored(geo[r], geo[i])); geo[i] = g; keys[i] = key;
   });
 }
 

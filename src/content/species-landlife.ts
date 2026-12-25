@@ -16,7 +16,7 @@ export const LANDLIFE: Record<LandlifeId, SpeciesDef> = {
     prey: [], mixes: ['giraffe', 'gazelle', 'kudu', 'ostrich', 'crested_porcupine'], foodCost: 11, speed: 0.82,
   },
   pallas_cat: {
-    id: 'pallas_cat', name: 'Pallas\'s cat', plural: 'Pallas\'s cats', latin: 'Otocolobus manul', group: 'land',
+    id: 'pallas_cat', name: 'Pallas\'s cat', plural: 'Pallas\'s cats', latin: 'Otocolobus manul', group: 'land', cat: true,
     biome: 'alpine', range: 'Cold, rocky steppe from Iran and Mongolia to the Himalayas', status: 'LC', diet: 'carnivore',
     fact: 'It is no bigger than a house cat. The thick fur makes it look twice as heavy, and its pupils shrink to dots instead of slits.',
     designNote: 'Scatter rocks and add a cave to peek out from. This shy cat likes stones better than trees.',
