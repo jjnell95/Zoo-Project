@@ -3,7 +3,7 @@
 // single small figure instead (people-figure.ts).
 import * as THREE from 'three';
 import type { PortraitSight } from './view-camera.ts';
-import type { Sim, StaffRole, Staff, GuestGroup, GuestMember, Building } from '../core/types.ts';
+import type { Sim, World, StaffRole, Staff, GuestGroup, GuestMember, Building } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
@@ -23,7 +23,7 @@ import type { Shade } from './view-shade.ts';
 import type { Blobs } from './view-blobs.ts';
 import type { Culler } from './view-batch.ts';
 import { buildingSpot } from './view-objects.ts';
-import { clearOf, flowOn } from './view-flow.ts';
+import { flowOn } from './view-flow.ts';
 import { PATH_RISE } from './view-relief.ts';
 
 /* ------------------------------------------------------------------ who is where */
@@ -127,6 +127,11 @@ export class PeopleRenderer {
       ax = bx; ay = by;
     }
   }
+  /** Where somebody at (x, y), whose party is on the path at (px, py), is drawn so that nobody stands in the kerb or the flowers beside it. */
+  private aside(w: World, px: number, py: number, x: number, y: number): [number, number] {
+    const tx = Math.floor(x), ty = Math.floor(y), f = flowOn(w); if (f?.near[ty * w.w + tx]) return f.clear(x, y, 0.14);
+    return w.path[ty * w.w + tx] ? [x, y] : [clamp(x, Math.floor(px) + 0.12, Math.floor(px) + 0.88), clamp(y, Math.floor(py) + 0.12, Math.floor(py) + 0.88)];
+  }
   private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); const f = flowOn(w); return groundY(w, x, y) + ((f?.near[cy * w.w + cx] ? f.covers(x, y) : w.path[cy * w.w + cx]) ? PATH_RISE : 0); }
 
   private party(sim: Sim, g: GuestGroup, alpha: number, time: number, dt: number): void {
@@ -163,7 +168,7 @@ export class PeopleRenderer {
       if (!house || !spot || !D) {
         if (still < 1) { this.trace(p, x, y, b.walkBack); const side = b.walkSide + p.lane, h = this.at.h, wx = this.at.x - Math.sin(h) * side, wz = this.at.y + Math.cos(h) * side; tx = wx + (tx - wx) * still; tz = wz + (tz - wz) * still; if (still < 0.5) face = h; }
         // Where the tiles of a path step to the side, the kerb cuts the corner, and so does everybody on it.
-        if (paved) { const [kx, kz] = clearOf(w, tx, tz, 0.14), e = b.fresh ? 1 : near(9, dt); b.kx += (kx - tx - b.kx) * e; b.kz += (kz - tz - b.kz) * e; tx += b.kx; tz += b.kz; }
+        if (paved) { const [kx, kz] = this.aside(w, x, y, tx, tz), e = b.fresh ? 1 : near(9, dt); b.kx += (kx - tx - b.kx) * e; b.kz += (kz - tz - b.kz) * e; tx += b.kx; tz += b.kz; }
         ty = this.level(sim, tx, tz);
       } else {
         let lx = 0, ly = 0, lz = 0, lh = 0;

@@ -1,10 +1,13 @@
 // Paths, plazas and patches of ground whose outlines flow: the lines the picture draws through the tiles, and the tools that draw them.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { dice } from './core-util.ts';
-import { Flow, flowPaths, sketchFlow, type Drawn } from '../src/render/view-flow.ts';
+import { Flow, flowPaths, lay, sketchFlow, type Drawn } from '../src/render/view-flow.ts';
 import { INSET, buildChunk, slabOutline, type Relief } from '../src/render/view-relief.ts';
 import { bow, follow, ovalTiles, ribbon, steady } from '../src/ui/curve.ts';
 import { areaTiles, BRUSH_SHAPES, brushShapeOf, shapeTiles } from '../src/ui/brush-shape.ts';
+import * as THREE from 'three';
+import { smallZoo } from './fixture-people.ts';
+import { PeopleRenderer } from '../src/render/people.ts';
 import { drawPath, PATH_MODES } from '../src/ui/path-draw.ts';
 import { ICON_IDS } from '../src/ui/icons.ts';
 import { PATH_IDS } from '../src/content/ids.ts';
@@ -96,6 +99,12 @@ test('whoever walks a slanted path is drawn on its paving, and plants keep clear
     assert.equal(f.covers(a, b), on, `${x} ${y}`); assert.ok(Math.hypot(a - x, b - y) < 0.7);
   }
   assert.ok(moved > 60); assert.deepEqual(f.clear(20.5, 13.5, 0.14), [20.5, 13.5], 'nothing moves away from the path');
+});
+
+test('a party that spreads out beside a path stays on it', () => {
+  const s = smallZoo({ staff: false }), w = s.state.world, { x, y } = s.state.entrance; for (let i = 0; i < 260 && !s.state.guests.length; i++) s.step(); const g = s.state.guests[0]; assert.ok(g);
+  const f = lay(w, flowPaths(relief(w))), people = new PeopleRenderer(new THREE.Scene()), aside = (people as unknown as { aside(w: World, px: number, py: number, x: number, y: number): [number, number] }).aside.bind(people);
+  for (const [dx, dy] of [[0.6, 0], [-0.7, 0.2], [0, 0.1], [0.4, -0.3]]) { const [a, b] = aside(w, x + 0.5, y - 1.5, x + 0.5 + dx, y - 1.5 + dy); assert.ok(f.covers(a, b), `${dx} ${dy}`); }
 });
 
 test('different paving meets along the same line, and a round floor in a plaza is round', () => {
