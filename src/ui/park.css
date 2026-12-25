@@ -131,6 +131,7 @@
 .mm .det { border-top: 1px solid #bca475; }
 .mm .find .ic { color: var(--ink); }
 .mm .departments select { border-radius: .125rem; }
+.mm .panel[data-cat=clear] .head-find { display: none; }   /* nothing to search for among five ways to clear */
 /* A tab keeps its filters, its search and its place. These put it back as it was. */
 .mm .unfilter { flex: none; min-height: 1.875rem; padding: .1rem .5rem .2rem; font-size: .875rem; }
 .found { display: flex; align-items: center; gap: .375rem; padding: 0 .125rem .35rem; font-size: .875rem; font-weight: 600; color: var(--soft); }
@@ -300,7 +301,8 @@
   .playing .smalls .sm { height: 1.79rem; }
   .playing .it:not(.it-wide) .it-pic { height: 2.75rem; }
   .playing .det-t .det-b { display: none; }
-  .playing .det { max-height: 45vh; min-height: 4rem; overflow-y: auto; }
+  .playing .det { max-height: 45vh; min-height: 4rem; overflow-y: auto; grid-template-columns: 3.25rem minmax(0,1fr); }
+  .playing .det-pic { width: 3.25rem; height: 3.25rem; }   /* a smaller picture leaves the list two whole rows */
 }
 @container mm (max-width: 44.99rem) {
   .playing .bar, .playing .side { border-radius: 0; }
@@ -395,6 +397,8 @@ button.soil-row .ic { color: #764521; }
   .mm .in-name .btn.rename-pet { min-height: 2.25rem; padding-inline: .5rem; font-size: .875rem; }
   .mm .departments select, .mm .departments .unfilter { height: 2.5rem; }
 }
+/* A phone on its side: both keys on one line, which leaves the page under them a line more. */
+@container mm (max-height: 29.99rem) and (min-width: 45rem) { .mm .in-name .btn.rename-pet { padding-inline: .3rem; } }
 .modal.names { width: min(32rem,calc(100vw - 1rem)); }
 .name-row { display: grid; grid-template-columns: 4.3rem 1fr auto; align-items: end; gap: .65rem; padding: .55rem 0; border-bottom: 1px solid #bba66e; }
 .name-row:first-child { padding-top: .05rem; }
