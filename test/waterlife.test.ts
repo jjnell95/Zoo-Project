@@ -139,3 +139,12 @@ test('drawn: a platypus goes down to the bed, a wet coat darkens and dries, and 
   const weed = (def?: PropId) => { const s = zoo(beast('leafy_seadragon', 'sit')); (s as { d: unknown }).d = { propsAt: new Map(def ? [[12 * SIZE + 12, [{ def, x: 12.7, y: 12.5 }]]] : []) }; return disguise(s, s.state.animals[0]); };
   const kelp = weed('kelp'), grass = weed('seagrass'), sand = weed(); assert.ok(kelp[0] > kelp[1] && kelp[1] > kelp[2], 'brown'); assert.ok(grass[1] > grass[0] && grass[1] > grass[2], 'green'); assert.ok(sand[2] > kelp[2] && sand[2] > grass[2], 'pale');
 });
+
+test('slow swimmers reach their dinner in time in a big tank, and a seadragon does not hang by one stem for months', { timeout: 60000 }, () => {
+  for (const id of ['leafy_seadragon', 'moon_jelly', 'spider_crab'] as const) {
+    const s = field({ size: [64, 48] }), { x, y } = s.state.entrance, e = yard(s, x + 1, y - 16, 24, 12, 'tank_glass'); s.apply({ type: 'prop', items: e.tiles.filter((_, i) => i % 3 === 0).map(t => ({ def: 'kelp', x: t % 64 + 0.5, y: Math.floor(t / 64) + 0.5 })) });
+    herd(s, id, x + 21, y - 12, 4); let low = 100, stay = 0; const at = new Map<number, { x: number; y: number; n: number }>();
+    for (let i = 0; i < 5400; i++) { s.step(); e.food = 20; e.dirt = 0; e.waterQuality = 100; for (const a of s.state.animals) { low = Math.min(low, a.hunger); const q = at.get(a.id); if (q && Math.hypot(q.x - a.x, q.y - a.y) < 0.3) stay = Math.max(stay, ++q.n); else at.set(a.id, { x: a.x, y: a.y, n: 0 }); } }
+    assert.ok(low > (id === 'spider_crab' ? 2 : 12), `the hungriest ${id} is at ${low.toFixed(0)}`); if (id === 'leafy_seadragon') assert.ok(stay < 2200, `one stays put for ${stay} ticks`);
+  }
+});

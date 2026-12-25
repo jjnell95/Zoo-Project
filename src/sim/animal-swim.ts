@@ -11,7 +11,7 @@ import { advance, depthAt, keepIn, keepOff, straight, tileAt, type Body, type Ga
 import { flightOf, pressureAt } from './exposure.ts';
 import { perform } from './shows.ts';
 import { likedToys } from './suitability.ts';
-import { bodyFor, growth, HIDE_BELOW, hungry, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, STARVED } from './animal-mind.ts';
+import { bodyFor, growth, HIDE_BELOW, hungry, live, pace, PACE_BELOW, REFUGE, served, SETTLED_AT, settle, starved } from './animal-mind.ts';
 
 interface Style {
   low: number; high: number;            // usual band, share of the water column
@@ -120,8 +120,9 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
-  const famished = a.hunger < STARVED && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
-  if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.act !== 'swim') a.actUntil = tick;
+  const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  const slow = sp.speed < 0.35, table = famished && slow ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;      // on its way to dinner
+  if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
   if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
   // Seahorses hang onto stems, seadragons hover beside them, carpet sharks lie in ambush, eels wait at crevices.
   if (a.act === 'sit' && (sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray')) {
@@ -131,7 +132,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   }
   // Resting animals drift. Everyone else keeps way on.
   const act = a.act, sway = 1 + st.sway * Math.sin((tick + a.id * 31) * 0.021);
-  const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
+  const drive = act === 'sleep' ? (st.rest === 'cruise' ? 0.45 : 0.06) : act === 'hide' ? 0.18 : act === 'sit' ? 0.08 : act === 'play' || (bound && act === 'swim') ? 1.9 : act === 'pace' ? 1.15 : act === 'eat' || act === 'enrich' ? 0.4 : 0.8;
   // Speed peaks shortly after the stroke. Gliding loses speed gradually.
   const coast = sp.group === 'prehistoric' && act === 'swim'
     ? .65 + .47 * strokePower(sp.id, a.id, tick - 3) : 1;
@@ -205,10 +206,10 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   if ((sp.id === 'seahorse' || sp.id === 'leafy_seadragon') && chance(g, .74)) {
     const seahorse = sp.id === 'seahorse', hold = seahorse ? .48 : .86;      // a seadragon hangs halfway up the kelp, and stays there longer
     const plants = s.d.propsAt.get(tileAt(s, a.x, a.y)) ?? [];
-    if (plants.some(p => PROPS[p.def].flexible)) {
+    if (plants.some(p => PROPS[p.def].flexible) && (seahorse || a.act === 'swim' || chance(g, .5))) {      // and then drifts on to the next clump, or it would seem stuck
       to('sit', a.x, a.y, hold, Math.round((110 + Math.round(rand(g) * 96)) * (seahorse ? 1 : 2.6))); return;
     }
-    const stems = r.cover.filter(t => s.d.propsAt.get(t)?.some(p => PROPS[p.def].flexible));
+    const stems = r.cover.filter(t => (seahorse || t !== tileAt(s, a.x, a.y)) && s.d.propsAt.get(t)?.some(p => PROPS[p.def].flexible));
     if (stems.length) {
       let c = mid(s, pick(g, stems));
       if (!seahorse) { const d = mid(s, pick(g, stems)); if (Math.hypot(d.x - a.x, d.y - a.y) < Math.hypot(c.x - a.x, c.y - a.y)) c = d; }
@@ -246,7 +247,7 @@ function open(s: Sim, a: Animal, sp: SpeciesDef, r: Region, tiles: readonly numb
 
 /** Crabs and octopuses pick their way over the bottom. Only the octopus can jet. */
 function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
-  const g = s.state, tick = g.tick, ex = s.d.byId.exhibit(a.exhibit)!, famished = a.hunger < STARVED && served(s, a), scared = !famished && a.composure < HIDE_BELOW;
+  const g = s.state, tick = g.tick, ex = s.d.byId.exhibit(a.exhibit)!, famished = starved(s, a) && served(s, a), scared = !famished && a.composure < HIDE_BELOW;
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.plan !== 'feed') a.actUntil = tick;
   live(s, a, a.act === 'sleep' && s.d.cover[tileAt(s, a.x, a.y)] > 0.3);
   const going = a.plan !== null && a.plan !== undefined && (a.act === 'walk' || a.act === 'swim' || a.act === 'pace');
@@ -276,7 +277,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     a.actUntil = tick + 60 + Math.round(Math.hypot(a.tx - a.x, a.ty - a.y) / sp.speed * 40);
   } else if (going) {
     const jet = a.act === 'swim';
-    const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12, body: bodyFor(s, a) };
+    const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : famished && a.plan === 'feed' ? 1.2 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12, body: bodyFor(s, a) };
     if (advance(s, a, a.tx, a.ty, gait, was, peers, b => bodyFor(s, b)) !== 'going') arrive();
   }
   // It climbs over what is on the floor instead of swimming above it.

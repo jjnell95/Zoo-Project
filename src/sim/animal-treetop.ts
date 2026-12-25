@@ -6,7 +6,7 @@ import { angDiff, clamp, groundY } from '../core/grid.ts';
 import { chance, pick, rand } from '../core/rng.ts';
 import { climbAt, climbOf, freeAt, isTreetop, KNACKS, ropeAt, seatAt, sagOf, type Aloft, type Knack } from '../core/treetops.ts';
 import { grown, yearsOld } from './animal-memory.ts';
-import { growth, hungry, HUNGRY, PACE_BELOW, served, setOut, settle, STARVED, HIDE_BELOW, SETTLED_AT } from './animal-mind.ts';
+import { growth, haul, hungry, HUNGRY, PACE_BELOW, served, setOut, settle, starved, HIDE_BELOW, SETTLED_AT } from './animal-mind.ts';
 import { maskFor, straight, tileAt, walkTo, type Region } from './animal-nav.ts';
 import { season } from './economy.ts';
 import { feet, treetops, type Net, type Rope, type Stop } from './treetops.ts';
@@ -160,7 +160,7 @@ export function treetop(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: reado
     seat(s, a, p, k, at, to);
   }
   // What it was doing is over, or it is called away from it.
-  const called = (tick + a.id) % 8 === 4 && a.plan !== 'down' && a.plan !== 'feed' && a.act !== 'swing' && a.hunger < STARVED && served(s, a);
+  const called = (tick + a.id) % 8 === 4 && a.plan !== 'down' && a.plan !== 'feed' && a.act !== 'swing' && starved(s, a) && served(s, a);
   if (a.actUntil <= tick || called) ponder(s, a, sp, k, r, net, at, to, on);
 }
 /** Two on a deck make room for each other, and nobody sits with a rope in its face. */
@@ -184,9 +184,10 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net
   const p = a.aloft!, goal = p.goal;
   Object.assign(p, { way: 'deck', at: here.id, to: 0, d: 0, turn: Math.atan2(from.y - here.y, from.x - here.x), goal: 0, halt: 0 });
   seat(s, a, p, k, here, undefined);
-  if (goal && goal !== here.id && depart(s, a, net, here, goal, k, on)) return;
+  const called = a.plan !== 'feed' && a.plan !== 'down' && starved(s, a) && served(s, a);      // a long trip is cut short for dinner
+  if (goal && goal !== here.id && !called && depart(s, a, net, here, goal, k, on)) return;
   if (a.plan === 'down' && descend(s, a, sp, r, here)) return;
-  settle(s, a, 'idle', a.plan === 'feed' ? 2 : 10, a.plan === 'feed' ? 5 : 34);
+  const brief = called || a.plan === 'feed'; settle(s, a, 'idle', brief ? 2 : 10, brief ? 5 : 34);
 }
 /** Hang about on a rope. */
 function dangle(s: Sim, a: Animal, k: Knack): void {
@@ -202,7 +203,7 @@ function dangle(s: Sim, a: Animal, k: Knack): void {
 function ponder(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net, at: Stop, to: Stop | undefined, on: readonly Animal[]): void {
   const st = s.state, p = a.aloft!, young = !grown(s, a), old = yearsOld(s, a) > sp.lifespan * 0.8, scared = a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT);
   const cold = season(s) === 'winter' && st.climate !== 'tropical' && !sp.coldHardy && r.dens.length > 0 && a.energy < 80;
-  const eats = served(s, a) && (a.hunger < STARVED || (!scared && (a.hunger < PECKISH || (a.hunger > HUNGRY && hungry(s, a)))));
+  const eats = served(s, a) && (starved(s, a) || (!scared && (a.hunger < Math.max(PECKISH, 35 + haul(s, a)) || (a.hunger > HUNGRY && hungry(s, a)))));
   // There is dinner in the basket of a tower, for those whose ropes lead to one. The others have to go down for theirs.
   const table = eats && !a.sick && !cold ? [at, ...reachable(at)].filter(q => q.table && (q === at || a.hunger >= 25)).sort((m, n) => miles(at, m) - miles(at, n) || m.id - n.id)[0] : undefined;
   if (table) a.plan = 'feed'; else if (a.sick || cold || eats) a.plan = 'down'; else if (a.plan === 'feed') a.plan = null;

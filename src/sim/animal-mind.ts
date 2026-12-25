@@ -234,7 +234,13 @@ function turnIn(s: Sim, a: Animal): boolean {
 const middleOf = (b: Building) => { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); return { x: b.x + fw / 2, y: b.y + fd / 2 }; };
 
 export const HUNGRY = 58, STARVED = 42;   // below the first it eats when it is free to, below the second it eats whatever else is going on
-export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY ||
+/** About how much hungrier it will be by the time it gets to its dinner. For life in a tank and on the ropes, where some are so slow that they have to set out in time. */
+export function haul(s: Sim, a: Animal): number {
+  const ex = s.d.byId.exhibit(a.exhibit); if (!ex || a.hunger > 90 || !(ex.tank || isTreetop(a.species))) return 0;
+  const c = centre(s, ex.foodAt); return Math.min(50, Math.hypot(c.x - a.x, c.y - a.y) / SPECIES[a.species].speed * 0.85);
+}
+export const starved = (s: Sim, a: Animal) => a.hunger < STARVED || a.hunger < 20 + haul(s, a);
+export const hungry = (s: Sim, a: Animal) => a.hunger < HUNGRY || a.hunger < 35 + haul(s, a) ||
   (!!a.offeredUntil && a.offeredUntil > s.state.tick && a.hunger < 84 && a.composure > 30 && !a.sick && !a.escaped);
 /** Is there anything to eat in its exhibit? */
 export const served = (s: Sim, a: Animal) => { const ex = s.d.byId.exhibit(a.exhibit); return !!ex && ex.food > 0.05 && s.d.exhibitAt[ex.foodAt] === a.exhibit; };
@@ -270,7 +276,7 @@ const dozesStanding = (sp: SpeciesDef) => sp.group === 'prehistoric' ? sp.size >
 
 function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
   const st = s.state;
-  if (a.hunger < STARVED && toTable(s, a, sp)) return;
+  if (starved(s, a) && toTable(s, a, sp)) return;
   if (a.composure < HIDE_BELOW && isTreetop(sp.id) && !a.sick && toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit), true)) return;
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
   a.plan = null;
@@ -444,7 +450,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     else decide(s, a, sp, r, peers);
   }
   // Hunger ends any rest, and drives even a frightened animal out to eat.
-  else if ((tick + a.id) % 8 === 4 && a.hunger < STARVED && a.act !== 'eat' && a.plan !== 'feed' && a.plan !== 'leave' && toTable(s, a, sp)) { /* on its way */ }
+  else if ((tick + a.id) % 8 === 4 && a.act !== 'eat' && a.plan !== 'feed' && a.plan !== 'leave' && starved(s, a) && toTable(s, a, sp)) { /* on its way */ }
   // Nerves break into whatever it was doing.
   else if ((tick + a.id) % 8 === 0 && a.composure < HIDE_BELOW && a.plan !== 'hide' && a.plan !== 'pace' && a.plan !== 'retreat' && a.plan !== 'leave' && a.plan !== 'feed' && a.plan !== 'chase' && !(a.act === 'idle' && a.plan === null)) decide(s, a, sp, r, peers);
   else if (warned(s, a, sp.id, peers)) { /* back turned, quills up */ }
