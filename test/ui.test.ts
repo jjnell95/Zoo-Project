@@ -1,4 +1,5 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { brushTiles, edgeRun, edgesIn, outline, pathTiles, perimeter, rectOf, rectTiles, scatterAt, snapProp, strokeTiles } from '../src/ui/geom.ts';
 import { ago, cash, change, dayDate, delta, inline, join, money, monthYear, plural, price, BIOME, LEDGER, LEDGER_ORDER, OVERLAY, ROLE } from '../src/ui/text.ts';
 import { allItems, fans, favorites, itemOf, itemOfTool, lockReason, matches, opinionOn, PANELS, suits, TABS } from '../src/ui/catalogue.ts';
@@ -235,3 +236,19 @@ test('a zoo written down as the page closes is there when it opens again', async
     const text = 'x'.repeat(5000) + '\u00e9'; assert.equal(await next.unpack(await next.pack(text)), text); await assert.rejects(next.unpack('nonsense'), /MM1/);
   } finally { delete (globalThis as { localStorage?: unknown }).localStorage; }
 });
+test('the design notes and the style sheets describe one interface', () => {
+  const read = (f: string) => readFileSync(f, 'utf8'), park = read('src/ui/park.css'), sheets = [read('src/ui/style.css'), read('src/ui/title.css'), park], all = sheets.join('\n'), notes = read('docs/DESIGN.md');
+  // Every token the notes give a value for has that value in park.css.
+  const named = [...notes.matchAll(/`(--[a-z-]+)` `(#[0-9a-f]{6})`/g)]; assert.ok(named.length >= 6, `${named.length} tokens named`);
+  for (const [, token, value] of named) assert.match(park, new RegExp(`${token}: ${value};`), `${token} is ${value}`);
+  for (const [, token] of notes.matchAll(/`(--[a-z-]+)`/g)) assert.match(all, new RegExp(`${token}:`), `${token} is a token`);
+  // Lilita One is embedded for the entrance sign and the postcard, and no rule asks for it.
+  assert.equal(all.match(/Lilita One/g)?.length, 1); assert.doesNotMatch(all, /var\(--sign\)/);
+  // Nothing is set light in a heading face: a rule that names the plaque face asks for a bold weight.
+  for (const [rule] of all.matchAll(/font: [^;]*var\(--plate-font\)/g)) assert.match(rule, /font: [67]\d\d /, rule);
+  // One focus ring: a single rule draws an outline on :focus-visible, and the tick borrows it for its box.
+  const rings = [...all.matchAll(/^[^{}\n]*:focus-visible[^{}\n]*\{[^}]*outline: [^n][^}]*\}/gm)].map(m => m[0]); assert.equal(rings.length, 2, rings.join('\n')); for (const r of rings) assert.match(r, /outline: 2px solid var\(--ring\)/);
+  // The park and its dialogs switch layout on the size of .mm in rem. Pixels are for the title pages and the root type size alone.
+  for (const s of [park, sheets[0]]) for (const [q] of s.matchAll(/@media[^{]*\{/g)) assert.ok(!/px/.test(q) || /html/.test(s.slice(s.indexOf(q), s.indexOf(q) + 200)), q);
+});
+
