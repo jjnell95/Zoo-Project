@@ -3,7 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import { fence, hash, land, ok } from './core-util.ts';
 import { TREETOP_IDS } from '../src/content/ids.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../src/content/index.ts';
-import { groundY } from '../src/core/grid.ts';
+import { angDiff, groundY } from '../src/core/grid.ts';
 import { climbAt, climbOf, isTreetop, KNACKS, mendAloft, POST_IDS, POSTS, REACH, ropeAt, sagOf } from '../src/core/treetops.ts';
 import type { Animal, Sim, SpeciesId } from '../src/core/types.ts';
 import { groves, strung, strungSays, treetops } from '../src/sim/treetops.ts';
@@ -104,7 +104,7 @@ test('take the poles away and everybody comes down softly, inside the exhibit', 
 test('a baby rides on its parent, on the ropes too, and gets off when it has grown', { timeout: 60000 }, () => {
   for (const id of TREETOP_IDS) {
     const s = home(id), ma = spawnAnimal(s, id, 'f', 20.5, 20.5), pa = spawnAnimal(s, id, 'm', 20.7, 20.5), kid = spawnAnimal(s, id, 'f', 20.5, 20.6); for (const a of [ma, pa]) a.born = -SPECIES[id].maturity * 1.5 * 12 * 720; kid.dam = ma.id; kid.sire = pa.id; kid.born = s.state.tick;
-    const kin = id === 'golden_lion_tamarin' ? [pa, ma] : [ma]; let rode = 0, high = 0; live(s, 1500, a => { if (a === kid && a.aloft?.way === 'ride') { rode++; const at = a.aloft.at, who = kin.find(q => q.id === at)!; assert.ok(who, `${id} on somebody else`); if (a.z > 0.6) high++; assert.ok(Math.hypot(a.x - who.x, a.y - who.y) < 0.4); } }); assert.ok(rode > 1000, `${id} ${rode}`); assert.ok(high > 200, `${id} never left the ground`);
+    const kin = id === 'golden_lion_tamarin' ? [pa, ma] : [ma]; let rode = 0, high = 0, late = 0; live(s, 1500, a => { if (a === kid && a.aloft?.way === 'ride') { rode++; const at = a.aloft.at, who = kin.find(q => q.id === at)!; assert.ok(who, `${id} on somebody else`); if (a.z > 0.6) high++; const off = Math.hypot(a.x - who.x, a.y - who.y); assert.ok(off < 1); if (off > 0.2) late++; } }); assert.ok(rode > 1000, `${id} ${rode}`); assert.ok(late < 30, `${id} was ${late} ticks behind its parent`); assert.ok(high > 200, `${id} never left the ground`);
     assert.match(doing(kid), /parent|mother|father/); kid.born = ma.born; live(s, 400, () => {}); assert.notEqual(kid.aloft?.way, 'ride', id);
   }
 });
@@ -122,4 +122,15 @@ test('in the picture a hand, a foot or the tail always has hold of the rope', ()
     assert.ok(worst < 0.06, `${id} ${act}: ${worst.toFixed(3)} from the rope`); s.state.animals.length = 0;
   }
   assert.ok(ropeShape(treetops(s).ropes, false).attributes.position.count < ropeShape(treetops(s).ropes, true).attributes.position.count / 2, 'a plain rope for far away');
+});
+
+test('nobody at rest on a deck sits with a rope in its face', () => {
+  const s = pen(); for (const [x, y] of [[12, 13], [16, 13], [14, 17]]) pole(s, x, y); const net = treetops(s), at = [...net.stops.values()][0]; assert.equal(at.to.length, 2);
+  const a = spawnAnimal(s, 'siamang', 'm', at.x, at.y); a.born = -1e7; a.hunger = 100; a.energy = 100; a.aloft = { way: 'deck', at: at.id, to: 0, d: 0, turn: Math.atan2(at.to[0].y - at.y, at.to[0].x - at.x), goal: 0, halt: 0 }; a.act = 'sit'; a.actUntil = s.state.tick + 60;
+  for (let i = 0; i < 40; i++) s.step(); assert.equal(a.aloft?.way, 'deck'); for (const q of at.to) assert.ok(Math.abs(angDiff(Math.atan2(q.y - at.y, q.x - at.x), a.aloft!.turn)) > 0.6);
+});
+
+test('an animal indoors is still drawn small enough for the room', () => {
+  const s = pen(), scale = (x: number, y: number) => { s.state.animals.length = 0; const a = spawnAnimal(s, 'diplodocus', 'm', x, y); a.born = -1e7; a.id = 7; Object.assign(a, { x, y, px: x, py: y }); const R = new AnimalRenderer(new THREE.Scene()); R.age = () => 99; for (let i = 0; i < 5; i++) { s.state.tick++; R.sync(s, 1, i / 10, 0.1, 200); } return (R as unknown as { actors: Map<number, { scale: number }> }).actors.get(a.id)!.scale; };
+  ok(s, { type: 'building', def: 'heated_house', x: 12, y: 13, rot: 0 }); const d = BUILDINGS.heated_house; const inside = scale(12 + d.w / 2, 13 + d.d / 2), out = scale(20.5, 17.5); assert.ok(inside < out * 0.7, `${inside} and ${out}`);
 });

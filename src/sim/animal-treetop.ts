@@ -12,7 +12,6 @@ import { season } from './economy.ts';
 import { treetops, type Net, type Rope, type Stop } from './treetops.ts';
 
 const PECKISH = 50;                     // up here it leaves the walk down for its dinner until it is hungrier than this
-const CLEAR = 0.5;                      // radians between where it sits on a deck and a rope that leaves from there
 const GAP = 0.8;                        // tiles between two on the same rope
 const far = (x: number, y: number) => Math.sqrt(x * x + y * y);
 const knack = (sp: SpeciesDef): Knack | null => (isTreetop(sp.id) ? KNACKS[sp.id] : null);
@@ -75,7 +74,8 @@ export function ride(s: Sim, a: Animal, sp: SpeciesDef, all: readonly Animal[]):
   }
   if (!on) { a.aloft = { way: 'ride', at: b.id, to: 0, d: 0, turn: 0, goal: 0, halt: 0 }; a.plan = null; settle(s, a, 'sit', 40, 120); }
   else if (a.actUntil <= s.state.tick) settle(s, a, chance(s.state, 0.45) ? 'sleep' : 'sit', 60, 200);
-  a.x = b.x; a.y = b.y; a.z = b.z; a.heading = b.heading; a.hunger = Math.max(a.hunger, 60); return true;
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, step = Math.min(1, 0.2 / Math.max(1e-6, Math.sqrt(dx * dx + dy * dy + dz * dz)));      // it scrambles over, and then it is where its parent is
+  a.x += dx * step; a.y += dy * step; a.z += dz * step; a.heading = b.heading; a.hunger = Math.max(a.hunger, 60); return true;
 }
 
 /* ------------------------------------------------------------------ where that is */
@@ -176,9 +176,15 @@ function jostle(a: Animal, p: Aloft, k: Knack, at: Stop, on: readonly Animal[]):
     const need = 2 * Math.asin(Math.min(1, (k.seat + KNACKS[b.species as keyof typeof KNACKS].seat) / 2 / seatAt(at.rim, k))), off = angDiff(q.turn, p.turn);
     if (Math.abs(off) < need) p.turn = angDiff(0, p.turn + (off > 0 || (off === 0 && a.id > b.id) ? 1 : -1) * Math.min(0.09, (need - Math.abs(off)) / 2 + 0.004));
   }
-  let push = 0;
-  for (const q of at.to) { const off = angDiff(Math.atan2(q.y - at.y, q.x - at.x), p.turn); if (Math.abs(off) < CLEAR) push += (off < 0 ? -1 : 1) * (CLEAR - Math.abs(off)); }
-  if (Math.abs(push) > 0.01) p.turn = angDiff(0, p.turn + clamp(push, -0.05, 0.05));
+  if (!at.to.length) return;
+  const clear = 0.35 + 2 * k.seat, ropes = at.to.map(q => Math.atan2(q.y - at.y, q.x - at.x)).sort((m, n) => m - n); if (ropes.every(r => Math.abs(angDiff(r, p.turn)) >= clear)) return;
+  // The nearest gap between two ropes that is wide enough, or else the middle of the widest.
+  let to = p.turn, least = Infinity;
+  for (let i = 0; i < ropes.length; i++) {
+    const lo = ropes[i], wide = i + 1 < ropes.length ? ropes[i + 1] - lo : ropes[0] + Math.PI * 2 - lo, half = wide / 2, mid = lo + half, slack = Math.max(0, half - clear), off = angDiff(mid, p.turn), spot = mid + clamp(off, -slack, slack), cost = Math.abs(angDiff(p.turn, spot)) + Math.max(0, clear - half) * 20;
+    if (cost < least) { least = cost; to = spot; }
+  }
+  p.turn = angDiff(0, p.turn + clamp(angDiff(p.turn, to), -0.05, 0.05));
 }
 function arrive(s: Sim, a: Animal, sp: SpeciesDef, k: Knack, r: Region, net: Net, here: Stop, from: Stop, on: readonly Animal[]): void {
   const p = a.aloft!, goal = p.goal;

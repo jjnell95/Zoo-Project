@@ -124,12 +124,19 @@ function party(s: Sim): GuestMember[] {
   else add('adult', randInt(r, 3, 5));
   return out.map(kind => ({ kind, look: Math.floor(rand(r) * 1e9) }));
 }
+const FIRST = 252;
+/** Any species at all, each as likely as the next. Those that joined the game after the first 252 take their share from a sliver of every
+ *  draw, so that the same luck still brings the same favorites to a zoo as before they were added. */
+function anySpecies(s: Sim): SpeciesId {
+  const more = SPECIES_IDS.length - FIRST, u = rand(s.state) * FIRST, i = Math.floor(u), share = more / SPECIES_IDS.length, left = u - i - (1 - share);
+  return more > 0 && left >= 0 ? SPECIES_IDS[FIRST + Math.min(more - 1, Math.floor(left / share * more))] : SPECIES_IDS[i];
+}
 /** Two favourites. Half the time the zoo's own animals are the reason they came. */
 function favourites(s: Sim): SpeciesId[] {
   const out: SpeciesId[] = [], a = s.state.animals;
   while (out.length < 2) {
-    let best: SpeciesId = a.length && chance(s.state, 0.5) ? pick(s.state, a).species : pick(s.state, SPECIES_IDS);
-    const other = pick(s.state, SPECIES_IDS);
+    let best: SpeciesId = a.length && chance(s.state, 0.5) ? pick(s.state, a).species : anySpecies(s);
+    const other = anySpecies(s);
     if (!a.length && SPECIES[other].popularity > SPECIES[best].popularity) best = other;
     if (!out.includes(best)) out.push(best);
     else if (chance(s.state, 0.4)) break;

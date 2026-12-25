@@ -162,7 +162,7 @@ interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
   skin?: ArtSkin;
   /** For those who climb: their holds, the pose of the last frame, and the one that is being left behind. */
-  high?: { grip: Grip; how: string; last?: Float32Array; from?: Float32Array; fade: number; near: number };
+  high?: { grip: Grip; how: string; last?: Float32Array; from?: Float32Array; fade: number; near: number; tick: number };
   /** Where its body is in the world, for whoever rides on it. */
   seat?: Float32Array;
   feet?: Float32Array;
@@ -263,7 +263,7 @@ export class AnimalRenderer {
       }
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
-      const high = isTreetop(a.species) ? k.high ??= { grip: newGrip(), how: '', fade: 0, near: 0 } : undefined;
+      const high = isTreetop(a.species) ? k.high ??= { grip: newGrip(), how: '', fade: 0, near: 0, tick: 0 } : undefined;
       c.hold = undefined; c.beam = 0;
       if (high && a.aloft) {
         const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
@@ -273,13 +273,13 @@ export class AnimalRenderer {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, y);
       } else c.footing = undefined;
-      const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away;
+      const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away && Math.abs(a.x - lap.a.x) + Math.abs(a.y - lap.a.y) < 0.3;
       const J = animate(k.rig, c);
       if (c.rides) sitOn(lap!, k, a.id); else if (high) {      // from one way of holding on to the next in a quarter of a second, or as long as a sloth takes
         const how = c.hold ? (c.hold.mode === 'rim' ? 'post' : k.rig.tail.length > 3 && !c.hold.moving ? 'tail' : c.hold.mode) : c.beam ? 'beam' : a.aloft ? 'deck' : 'ground';
-        if (how !== high.how) { if (high.how && high.last && c.dt < 1) { high.from = high.last.slice(); high.fade = 1; } high.how = how; }
+        if (how !== high.how) { if (high.how && high.last && c.dt < 1 && sim.state.tick - high.tick < 12) { high.from = high.last.slice(); high.fade = 1; } high.how = how; }
         if (high.fade > 0 && high.from) { const u = high.fade; J.blend(high.from, u * u * (3 - 2 * u)); high.fade = Math.max(0, high.fade - c.dt / (KNACKS[a.species as TreetopId].style === 'crawl' ? 1.5 : 0.28)); }
-        high.last = J.copy(high.last);
+        high.last = J.copy(high.last); high.tick = sim.state.tick;
       }
       if (high) { k.seat ??= new Float32Array(16); writeMatrix(k.seat, 0, J, 0); }
       if (L.serpentine) traceSpine(J, w, root, k.floor - k.y, this.relief);
@@ -443,7 +443,8 @@ export class AnimalRenderer {
     const top = star ? star.water : groundY(w, x, z) + TANK_DEPTH;
     const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.aloft ? highAct(a) : a.act;
     const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots);
-    if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
+    if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
+    k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }

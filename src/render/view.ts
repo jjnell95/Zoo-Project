@@ -142,7 +142,7 @@ export class Stage {
           }
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
-        const up = watched.aloft, posts = up ? [up.at, up.to].flatMap(id => treetops(sim).stops.get(id) ?? []) : [], post = posts[0];
+        const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
         sight.meal = meal; sight.posts = posts;
       }
