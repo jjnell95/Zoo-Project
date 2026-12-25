@@ -395,6 +395,9 @@ if (vKind.x == 0) {
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
   g = soil(id, gp, n1, n2, c, h1); h2 = h1;
+  // The lines of a border and of a bank are bent by the same three readings of eased noise: long bends, short ones, and nibbles the size of a stone or a tuft.
+  bool shore = !tankFloor && c.wet > .02 && c.wet < .82; vec4 bend = vec4(.5), fine = vec4(.5), nib = vec4(.5);
+  if (shore || (id != id2 && !tankFloor)) { bend = nzm(gp*.92+11.); fine = nzm(gp*3.3+7.); nib = nzm(gp*9.7+3.); }
   if (id != id2) {
     vec3 other = soil(id2, gp, n1, n2, c, h2);
     if (tankFloor) {
@@ -407,9 +410,8 @@ if (vKind.x == 0) {
       // The edge is a line, not a haze. It wanders in long and short bends and is nibbled at the scale of a stone or a tuft, whatever
       // stands taller in the two pictures leans over it, and where turf meets bare ground the turf sends tongues out. Two kinds of
       // grass still run into one another softly.
-      vec4 bend = nzm(gp*.92+11.), fine = nzm(gp*3.3+7.);
       float both = min(LUSH[id],LUSH[id2]);
-      float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nzm(gp*9.7+3.).x-.5)*.1;
+      float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nib.x-.5)*.1;
       float creep = (LUSH[id]-LUSH[id2])*(.06 + .16*smoothstep(.3,.75,fine.z*.6+bend.y*.4));
       float cut = c.m + clamp((h1-h2)*.16,-.06,.06) + (id < id2 ? rough : -rough) + creep;
       float blend = mix(smoothstep(-.6,.6,cut), smoothstep(-.1,.1,cut),.74-.4*both);
@@ -418,14 +420,14 @@ if (vKind.x == 0) {
   }
   // A bank is not a ring. Here the land's own cover runs down to a dark wet lip, there a bar of silt lies open, and how wide
   // either is wanders along the shore. Next to the water the silt is soaked, in a line that follows the water's edge.
-  if (!tankFloor && c.wet > .02 && c.wet < .82) {
+  if (shore) {
     vec4 grit = soilAt(4.,gp/1.43,0.), along = nz(gp*.43+23.);
     int pool = isWater(id) ? id : id2, land = isWater(id) ? id2 : id;
     // Meltwater and pack ice keep their white rim all the way round, and beside snow or ice the bank is frost, not sand.
     bool icy = pool == ${TERRAIN_IDS.indexOf('meltwater')} || pool == ${TERRAIN_IDS.indexOf('pack_ice')};
     float cold = land == ${TERRAIN_IDS.indexOf('snow')} || land == ${TERRAIN_IDS.indexOf('glacier')} || land == ${TERRAIN_IDS.indexOf('blue_ice')} ? .7 : 0.;
     float bar = smoothstep(.34,.64,along.x*.62+n2.y*.38); if (icy) bar = .7+.3*bar;
-    float ragged = (nzm(gp*.92+11.).x-.5)*.13 + (nzm(gp*3.3+7.).y-.5)*.13 + (nzm(gp*9.7+3.).y-.5)*.07 + (grit.r-.5)*.07 + ((isWater(id) ? h2 : h1)-.5)*.04;
+    float ragged = (bend.x-.5)*.13 + (fine.y-.5)*.13 + (nib.y-.5)*.07 + (grit.r-.5)*.07 + ((isWater(id) ? h2 : h1)-.5)*.04;
     float from = mix(.4,.1,bar) - ragged;
     float beach = smoothstep(from,from+.085,c.wet);
     float damp = smoothstep(from-.17,from+.03,c.wet)*(1.-smoothstep(.60,.82,c.wet))*(1.-.8*bar);
@@ -573,6 +575,8 @@ if (paint.a < 0.36) paint.rgb = mix(paint.rgb, vec3(0.024, 0.011, 0.033), paint.
 diffuseColor.rgb = paint.rgb;
 `;
 
+/** How many shades of dirty an exhibit's ground can be painted. A little more dirt than yesterday then seldom changes anything. */
+export const DIRT_STEPS = 15;
 // What a block of ground is made of under the turf, top to bottom.
 const BEDS = ['#9A6A40', '#8A5B36', '#7A4F2F', '#6B4429', '#5C3A23'];
 /** Everything solid is drawn before the ground, so that no light is worked out for land that is hidden. */
@@ -591,7 +595,7 @@ export class Ground {
   private readonly group = new THREE.Group();
   private readonly chunks: (THREE.Mesh | null)[] = [];
   private readonly dirty = new Set<number>();
-  private readonly tiles: Uint8Array;
+  private readonly tiles: Uint8Array; private readonly before: Uint8Array;
   private readonly tris = new Tris();
   private readonly cw: number; private readonly ch: number;
   private rim: THREE.Mesh | null = null; private rimDirty = true;
@@ -602,7 +606,7 @@ export class Ground {
     const w = sim.state.world, n = w.w * w.h, A = this.apron = sample ? 0 : APRON;
     this.relief = { world: w, exhibitAt: sim.d.exhibitAt, tank: new Uint8Array(n), built: sim.d.buildingAt };
     this.cw = Math.ceil(w.w / CHUNK); this.ch = Math.ceil(w.h / CHUNK);
-    this.tiles = new Uint8Array((w.w + A * 2) * (w.h + A * 2) * 4); this.over = new Uint8Array(n * 4);
+    this.tiles = new Uint8Array((w.w + A * 2) * (w.h + A * 2) * 4); this.before = new Uint8Array(this.tiles.length); this.over = new Uint8Array(n * 4);
     const tex = (d: Uint8Array, f: THREE.MagnificationTextureFilter, pad = 0) => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, w.w + pad * 2, w.h + pad * 2, THREE.RGBAFormat); t.magFilter = f; t.minFilter = f; t.needsUpdate = true; return t; };
     this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter, A); this.u.uPad.value = A; this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
     this.u.uField.value = shade.field;
@@ -630,7 +634,7 @@ export class Ground {
   /** Get the picture of the ground up to date for this camera. Before every frame. */
   show(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
     const u = this.u, s = this.seen; if (s.grid !== u.uGrid.value || s.plain !== this.shade.u.uPlain.value) { s.grid = u.uGrid.value; s.plain = this.shade.u.uPlain.value; this.sheet.redo(); }
-    const soft = this.shade.stamp + u.uTiles.value!.version; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
+    const soft = this.shade.stamp + this.turns; if (s.soft !== soft) { s.soft = soft; this.sheet.freshen(); }
     this.sheet.under.copy(this.shade.u.uTerA.value[this.edge]).lerp(this.shade.u.uTerB.value[this.edge], 0.4); this.sheet.paint(gl, c, w, h, dt, moving);
   }
   private readonly seen = { grid: 0, plain: 0, soft: -1 };
@@ -648,11 +652,23 @@ export class Ground {
     const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); this.sea = false; for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; if (WATER_ID[t[k]]) this.sea = true; } }
     for (let i = 0; i < n; i++) {
       const ex = r.exhibitAt[i], k = (((i / w.w | 0) + A) * row + (i % w.w) + A) * 4; t[k] = w.terrain[i]; t[k + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0) | (kept[i] << 3);
-      t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.min(255, (dirt.get(ex) ?? 0) * 2.55) : 0;
+      t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.round(Math.min(100, dirt.get(ex) ?? 0) * DIRT_STEPS / 100) * (255 / DIRT_STEPS) : 0;
     }
     const rim = new Int32Array(TERRAIN_IDS.length); for (let i = 0; i < n; i++) { const x = i % w.w, y = (i / w.w) | 0; if (!x || !y || x === w.w - 1 || y === w.h - 1) rim[w.terrain[i]]++; } this.edge = rim.indexOf(Math.max(...rim));
     if (tanks.size) this.know('TANKS'); if (this.sea) this.know('SEA');
-    let sum = 0; for (let i = 0; i < t.length; i++) sum = (Math.imul(sum, 31) + t[i]) | 0; if (sum !== this.tileSum) { this.tileSum = sum; this.u.uTiles.value!.needsUpdate = true; }
+    // Dirt creeps up in every exhibit day by day. That alone is no reason to paint the whole park again: the sheet is told which blocks of land it lies on.
+    const b = this.before, soiled = new Set<number>(); let dirtier = false, other = !this.read; this.read = true;
+    for (let k = 0; k < t.length && !other; k += 4) {
+      if (t[k] !== b[k] || t[k + 1] !== b[k + 1] || t[k + 2] !== b[k + 2]) other = true;
+      else if (t[k + 3] !== b[k + 3]) { const i = k >> 2, x = i % row - A, y = (i / row | 0) - A; dirtier = true; soiled.add((y >> 3) * 4096 + (x >> 3)); }
+    }
+    if (other) this.turns++;
+    else for (const k of soiled) {
+      const x0 = (k % 4096) * 8, y0 = (k / 4096 | 0) * 8, x1 = Math.min(w.w, x0 + 8), y1 = Math.min(w.h, y0 + 8); let lo = 99, hi = 0;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const h = w.heights[y * (w.w + 1) + x]; if (h < lo) lo = h; if (h > hi) hi = h; }
+      this.sheet.touch(x0, levelY(lo) - 1, y0, x1, levelY(hi) + 0.2, y1);
+    }
+    if (other || dirtier) { b.set(t); this.u.uTiles.value!.needsUpdate = true; }
   }
   /** 0..7 how well the grass is kept: short and even for a few tiles round paths and buildings, let go beyond, and never cut inside an exhibit. */
   private kept(w: Sim['state']['world'], built: Int32Array, yard: Int32Array): Uint8Array {
@@ -697,7 +713,9 @@ export class Ground {
     const { soil, hard, n } = t, range: [number, number, number] = [soil, hard, n]; this.ranges[i] = range; m.onBeforeShadow = () => m.geometry.setDrawRange(0, range[0]); m.onAfterShadow = () => m.geometry.setDrawRange(0, range[this.level ? 1 : 2]); m.geometry.setDrawRange(0, range[this.level ? 1 : 2]);
   }
   /** The commonest ground along the rim of the map, `sea` whether open water lies beyond it. */
-  private edge = 0; private sea = false; private tileSum = NaN;
+  private edge = 0; private sea = false; private read = false;
+  /** Goes up when the tiles change in anything but dirt, and everything painted has to be gone over. */
+  private turns = 0;
   private level = 0; private readonly ranges: [number, number, number][] = [];
   /** Draw as much of the ground as the distance deserves. */
   detail(plain: boolean): void { const level = plain ? 1 : 0; if (level === this.level) return; this.level = level; this.chunks.forEach((m, i) => m?.geometry.setDrawRange(0, this.ranges[i][level ? 1 : 2])); }
