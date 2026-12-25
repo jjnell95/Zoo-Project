@@ -42,7 +42,7 @@ const climbingPole: Build = ({ b }) => {
   wound(b, 0.079, 0.86, 4); wound(b, 0.071, TIE - 0.05, 5);
   boards(b, rim, 5, DECK, 0.5);
   for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.5; b.add(rod(on(0.05, a, DECK - 0.3), on(rim * 0.8, a, DECK - 0.05), 0.021, 6), LOGS[2]); }
-  browse(b, 0.045, TIE - 0.1, 0.02, 0.4, 5, 0.2);
+  browse(b, 0.045, DECK - 0.2, 0.02, 0.4, 5, 0.2);      // below the boards, out of the face of whoever sits on them
   roof(b, { w: 0.5, d: 0.5, y: 1.82, h: 0.23, round: 20, n: 20, courses: 3, jag: 0.02, lip: 0.022 });
 };
 

@@ -71,11 +71,13 @@ export class Shape {
   grain = 2e-5;
   /** Locks are laid down from outside only. Hair that lies close hides the back of its neighbors, and twice as much of it can be had. */
   thin = false;
+  /** Lowest and highest point and half the width of the body before any long hair grew on it: what it lies down on and bumps into things with. */
+  girth?: [low: number, high: number, half: number];
   constructor(readonly fine = false, readonly detail = 1) {}
   /** The finished part. */
   build(): THREE.BufferGeometry {
     if (!this.fine) return this.kit.build();
-    const g = new THREE.BufferGeometry(); g.userData.solid = this.solid; g.userData.loose = this.loose; if (this.eyes.length) g.userData.eyes = this.eyes;
+    const g = new THREE.BufferGeometry(); g.userData.solid = this.solid; g.userData.loose = this.loose; if (this.girth) g.userData.girth = this.girth; if (this.eyes.length) g.userData.eyes = this.eyes;
     if (this.pos.n) { g.setAttribute('position', new THREE.BufferAttribute(this.pos.done(), 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col.done(), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.nor.done(), 3)); } return g;
   }
   /** Lay down triangles. Colour is one for all or three numbers a corner. Without normals they are worked out. */
@@ -290,6 +292,8 @@ export class Shape {
     if (rounded && this.fine) { put(left, r, t); put(r, right, t); }
     if (this.fine || typeof color !== 'string') { this.lay(P, C, K, false); this.lay(P.flatMap((_, i) => (i % 9 ? [] : [...P.slice(i, i + 3), ...P.slice(i + 6, i + 9), ...P.slice(i + 3, i + 6)])), C.flatMap((_, i) => (i % 9 ? [] : [...C.slice(i, i + 3), ...C.slice(i + 6, i + 9), ...C.slice(i + 3, i + 6)])), null, false); } else if (this.thin) this.face([[a, b, e, t, c]], color); else this.sheet([[a, c, t, e, b]], color); return this;
   }
+  /** Remember the measures of the bare body. */
+  measure(): void { if (this.girth || !this.fine) return; const g: [number, number, number] = [Infinity, -Infinity, 0], P = this.pos.a; for (const [a, b] of this.solid) for (let i = a; i < b; i += 3) { g[0] = Math.min(g[0], P[i + 1]); g[1] = Math.max(g[1], P[i + 1]); g[2] = Math.max(g[2], P[i + 2]); } this.girth = g; }
   /** Points spread evenly over the bodies drawn so far, each with the way out and the color there: where hair grows (animals-pelt.ts). At most n that pass `keep`. */
   roots(n: number, seed: number, keep: (r: Root) => boolean, last = false): Root[] {
     const T = this.fine ? this.pos.a : this.tris, N = this.nor.a, C = this.col.a, spans = this.fine ? (last ? this.solid.slice(-1) : this.solid) : [[0, T.length]], tri: number[] = [], upTo: number[] = [], out: Root[] = []; let area = 0;

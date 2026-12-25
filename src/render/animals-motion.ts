@@ -245,7 +245,7 @@ export class Rig {
     this.arms = all(/^arm[RL]$/); this.parts.forEach((p, i) => { if (p.side > 0) this.duos.set(p.name.slice(0, -1), [i, this.byName.get(p.name.slice(0, -1) + 'L') ?? -1]); });      // looked up by name every frame, so no names are built then
     this.head = this.byName.get('head') ?? -1; this.jaw = this.byName.get('jaw') ?? -1;
     const t = this.geo[0].boundingBox ?? new THREE.Box3(), at = this.parts[0].at;
-    this.belly = t.min.y + at[1]; this.back = t.max.y + at[1]; this.halfW = t.max.z; this.mid = (this.belly + this.back) / 2;
+    [this.belly, this.back, this.halfW] = (this.geo[0].userData.girth as V3 | undefined) ?? [t.min.y + at[1], t.max.y + at[1], t.max.z]; this.mid = (this.belly + this.back) / 2;
     const f = this.legs.find(l => l.front), h = this.legs.find(l => !l.front) ?? f;
     this.lieW = this.legs.reduce((w, l) => Math.max(w, ...[l.upper, l.lower].map(i => 0.97 * ((this.geo[i].boundingBox?.max.z ?? 0) + this.parts[i].at[2]))), this.halfW);    // lying on its side it rests on whichever is wider, body, thigh or shank
     this.hipH = h ? [h.hip[0], h.hip[1]] : [at[0], at[1]]; this.hipF = f && f !== h ? [f.hip[0], f.hip[1]] : [this.hipH[0] + Math.max(0.3, t.max.x - t.min.x) * 0.5, this.hipH[1]];
@@ -504,7 +504,7 @@ function posture(r: Rig, c: Cue): Pose {
           g.hyaw = Math.atan2(Math.cos(n)*Math.sin(a), Math.cos(a));
         }
       }
-      else if (style === 'huddle') { sit(g, r, c); g.lap = 1; g.still = 0.9; g.head -= 0.72; if (r.neck.length) g.n0 -= 0.22; if (r.tail.length > 2) { g.tail = -0.4; g.coil = c.seed > 0.5 ? 1.2 : -1.2; } g.hyaw = 0.22 * (c.seed > 0.5 ? 1 : -1); }
+      else if (style === 'huddle') { sit(g, r, c); g.lap = 1; g.still = 0.9; g.head -= r.neck.length ? 0.72 : 0.42; if (r.neck.length) g.n0 -= 0.22; if (r.tail.length > 2) { g.tail = 0.45; g.coil = c.seed > 0.5 ? 0.8 : -0.8; } g.hyaw = 0.22 * (c.seed > 0.5 ? 1 : -1); }
       else if (style === 'tuck' || style === 'stork') {
         if (style === 'tuck') { g.df = g.dh = 1; g.foldH = 1; } else g.lame = 1;
         const q = c.seed > 0.5 ? 1 : -1; if (r.neck.length > 1) { g.n0 = 0.75; g.n1 = 1.55; g.head = 0.75; g.nyaw = 0.3 * q; } else { g.n0 = 0.25; g.hyaw = 2.75 * q; g.head = -0.5; }     // a short neck turns the head right round and lays the bill along the back

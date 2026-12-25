@@ -51,7 +51,7 @@ const mixV = (p: V3, q: V3, k: number): V3 => [mix(p[0], q[0], k), mix(p[1], q[1
 const siamang: RigSpec = {
   size: 0.21, len: 0.92, young: 0.36, female: 0.93,
   plan: {
-    walk: 'biped', run: 'biped', stride: 1.1, lift: 1.25, eat: 'hold', hand: [0.18, 0.92, 0.02], squat: ['eat', 'groom', 'social', 'roar', 'enrich'], drink: 'reach', sit: 'perch', sleep: ['sternal'], voice: 'howl', walkNeck: 0, runNeck: 0, tail: 'still', heave: 0.1, shy: 0.8, look: 1.2, oneLeg: 0, sentry: 0,
+    walk: 'biped', run: 'biped', stride: 1.1, lift: 1.25, eat: 'hold', hand: [0.18, 0.92, 0.02], squat: ['idle', 'eat', 'groom', 'social', 'roar', 'enrich'], drink: 'reach', sit: 'perch', sleep: ['sternal'], voice: 'howl', walkNeck: 0, runNeck: 0, tail: 'still', heave: 0.1, shy: 0.8, look: 1.2, oneLeg: 0, sentry: 0,
     headDown: -0.1, neckMax: 0.4, tilt: 0, waterline: 0.8, grip: [0.062, 0.05], carry: { at: [0.115, 0.7, 0], how: 'chest', mine: [0.09, 0.66, 0] }, dress: sing, pose: siamangArms,
   },
   build(b: RigBuilder) {
@@ -61,7 +61,7 @@ const siamang: RigSpec = {
     // A deep barrel of a chest on a narrow waist, stooped at the shoulders, under a long loose coat.
     b.part('torso', null, [-0.02, 0.6, 0], s => {
       s.limb([[-0.082, 0.362, 0.045, 0.06], [-0.072, 0.42, 0.108, 0.122], [-0.04, 0.53, 0.118, 0.13], [-0.008, 0.67, 0.142, 0.158], [0.01, 0.79, 0.142, 0.174], [0.024, 0.87, 0.112, 0.146], [0.036, 0.935, 0.084, 0.098], [0.04, 0.972, 0.06, 0.068]], coat, { seg: s.detail > 1 ? 9 : 7 });
-      pelt(s, hair(70, 0.125, { far: 26, both: true, keep: (x, y, z, n) => n[1] < 0.5 && !(x > 0.04 && y > 0.74 && z < 0.1), flow: (x, y) => [x < 0 ? -0.4 : 0.12, -1, 0], long: (x, y) => (y > 0.85 ? 0.055 : x < 0 ? 0.14 : 0.1) * k, wide: 0.042 }));
+      pelt(s, hair(70, 0.125, { far: 26, both: true, keep: (x, y, z, n) => n[1] < 0.5 && !(x > 0.04 && y > 0.74 && z < 0.1), flow: (x, y) => [x < 0 ? -0.22 : 0.12, -1, 0], long: (x, y) => (y > 0.85 ? 0.055 : x < 0 ? 0.14 : 0.1) * k, wide: 0.042 }));
     }, { tag });
     b.part('head', 'torso', [0.035, 0.945, 0], s => {
       // The skull is broad and low, and fur makes it broader still: it stands out behind the cheeks and runs into the shoulders without a neck.
@@ -83,14 +83,14 @@ const siamang: RigSpec = {
       s.thin = false;
     }, { tag });
     b.part('jaw', 'head', [0.062, 0.928, 0], s => {
-      s.hull([[0.052, 0.934, 0.884, 0.054], [0.1, 0.926, 0.876, 0.048], [0.142, 0.922, 0.884, 0.036], [0.156, 0.916, 0.896, 0.022]], shade('#6A3436', FL, F, 50, 122), { seg: 8 });
+      s.hull([[0.052, 0.934, 0.884, 0.054], [0.1, 0.926, 0.876, 0.048], [0.142, 0.922, 0.884, 0.036], [0.156, 0.916, 0.896, 0.022]], shade(s.fine ? '#6A3436' : FD, FL, F, 50, 122), { seg: 8 });
       // Short grizzled hair on the chin and along the jaw.
       const m = s.detail > 1 ? 9 : s.fine ? 6 : 2; s.thin = true; if (!kid) for (const w of [1, -1]) for (let i = 0; i < m; i++) { const t = (i + 0.3) / m, z = (0.004 + 0.05 * t) * w, x = 0.151 - 0.062 * t * t; s.lock([x, 0.898, z], [x - 0.004, 0.858 + 0.014 * t + 0.006 * (i % 2), z * 1.16], 0.05 / m + 0.007, [1, -0.2, z * 14], '#857C75', '#B9B0A5'); }
       s.thin = false;
     }, { tag });
     // The throat sac. It hangs in a loose fold of bare skin, and is as large as the head when it sings.
     b.part('sac', 'head', [0.098, 0.905, 0], s => {
-      s.hull([[0.0, 0.87, 0.81, 0.045], [0.018, 0.9, 0.76, 0.086], [0.06, 0.918, 0.716, 0.115], [0.11, 0.92, 0.704, 0.123], [0.162, 0.902, 0.722, 0.108], [0.2, 0.868, 0.766, 0.071], [0.215, 0.834, 0.8, 0.028]], shade(SAC, SAC_L, '#97807A', 40, 132), { seg: 7, soft: 16 });
+      s.hull([[-0.012, 0.87, 0.81, 0.045], [0.004, 0.9, 0.76, 0.086], [0.044, 0.918, 0.716, 0.115], [0.092, 0.92, 0.704, 0.123], [0.142, 0.902, 0.722, 0.108], [0.18, 0.868, 0.766, 0.071], [0.193, 0.834, 0.8, 0.028]], shade(SAC, SAC_L, '#97807A', 40, 132), { seg: 7, soft: 16 });
     });
     const arm = { chiral: true, tag };
     b.pair('arm', 'torso', [0.012, 0.86, 0.13], s => {
@@ -129,18 +129,18 @@ function hooks(s: Shape, x: number, z: number, r: number, long: number, skin: st
 const spider: RigSpec = {
   size: 0.17, len: 0.66, young: 0.4, female: 0.95,
   plan: {
-    walk: 'diagonal', run: 'bound', eat: 'hold', hand: [0.335, 0.425, 0.022], sit: 'squat', rear: 0.86, tuck: 0.52, sleep: ['huddle'], headDown: -0.4, stoop: [0.3, 0.36], squat: ['groom'], neckMax: 1.4, tail: 'sway', tailRest: 0.12, tailRun: -0.2, tailUp: 0.5,
-    heave: 0.05, shy: 0.45, look: 1.3, stride: 1.05, oneLeg: 0, grip: [0.026, 0.026], erect: 1.05, slung: 0.42, carry: { at: [-0.05, 0.522, 0], how: 'back', mine: [0, 0.318, 0] },
+    walk: 'diagonal', run: 'bound', eat: 'hold', hand: [0.335, 0.425, 0.022], sit: 'squat', rear: 0.86, tuck: 0.3, sleep: ['huddle'], headDown: -0.4, stoop: [0.3, 0.36], squat: ['groom'], neckMax: 1.4, tail: 'sway', tailRest: 0.12, tailRun: -0.2, tailUp: 0.5,
+    heave: 0.05, shy: 0.45, look: 1.3, stride: 1.05, oneLeg: 0, grip: [0.026, 0.004], erect: 1.05, slung: 0.42, carry: { at: [-0.05, 0.522, 0], how: 'back', mine: [0, 0.318, 0] },
   },
   build(b) {
     const kid = b.v.young, tag = kid ? 'kid' : '', F = kid ? MASK_L : MASK, FD = kid ? '#A07A69' : MASK_D, fur = shade(TAN_D, TAN, BUFF, 46, 116), k = kid ? 0.7 : 1;
     b.part('torso', null, [0, 0.42, 0], s => {
       s.hull([[-0.215, 0.475, 0.39, 0.03], [-0.18, 0.515, 0.345, 0.075], [-0.09, 0.527, 0.308, 0.098], [0.03, 0.518, 0.312, 0.101], [0.13, 0.513, 0.335, 0.09], [0.195, 0.5, 0.37, 0.064], [0.225, 0.475, 0.405, 0.03]], fur, { seg: 9 });
       pelt(s, { n: 74, far: 14, both: true, long: (x, y) => (y < 0.38 ? 0.05 : 0.062) * k, wide: 0.03, lift: 0.14, hang: 0.08, tint: 0.3, color: TAN, keep: x => x < 0.17, flow: (x, y) => [-1, y > 0.47 ? -0.3 : -1, 0] });
-    }, { tag });
-    b.part('head', 'torso', [0.205, 0.462, 0], s => {
-      // The neck comes along, for there is not much of it.
+      // There is not much of a neck.
       s.limb([[0.145, 0.43, 0.056, 0.055], [0.18, 0.452, 0.072, 0.068], [0.225, 0.492, 0.064, 0.06], [0.262, 0.522, 0.054, 0.053]], shade(TAN_D, TAN, BUFF, 60, 120), { seg: 7 });
+    }, { tag });
+    b.part('head', 'torso', [0.25, 0.512, 0], s => {
       s.hull([[0.185, 0.565, 0.5, 0.035], [0.215, 0.604, 0.478, 0.06], [0.262, 0.62, 0.472, 0.069], [0.3, 0.604, 0.476, 0.059], [0.314, 0.585, 0.49, 0.045]], a => (a > 108 ? TAN_L : COAL), { seg: 8 });
       // The black hair of the crown grows forward and stands up over the brow.
       pelt(s, { n: 40, close: 130, far: 8, both: true, last: true, long: (x, y) => (y > 0.575 ? 0.04 : 0.03) * k, wide: 0.02, lift: 0.34, tint: 0.5, color: COAL, keep: (x, y, z, n) => x > 0.2 && x < 0.312 && y > 0.53 && n[0] < 0.75 && !(z > 0.05 && y < 0.572), flow: (x, y, z) => (y > 0.585 ? [1, 0.25, z * 4] : [0.1, -1, z]) });
@@ -158,7 +158,7 @@ const spider: RigSpec = {
       s.thin = false;
     }, { tag });
     // Four links, so that it can take hold of a rope and still hang in a curve. The last is bare underneath, like the palm of a hand.
-    const T: [number, number, number][] = [[-0.2, 0.44, 0.034], [-0.385, 0.505, 0.0285], [-0.505, 0.66, 0.0245], [-0.475, 0.85, 0.0205], [-0.36, 0.93, 0.0115]], shades = [TAN_D, '#64402A', '#43302A', COAL];
+    const T: [number, number, number][] = [[-0.2, 0.44, 0.034], [-0.385, 0.505, 0.0285], [-0.495, 0.662, 0.0245], [-0.47, 0.852, 0.0205], [-0.36, 0.93, 0.0115]], shades = [TAN_D, '#64402A', '#43302A', COAL];
     for (let i = 0; i < 4; i++) {
       const [x, y, r] = T[i], [x1, y1, r1] = T[i + 1], a = Math.atan2(y1 - y, x1 - x), bend = i ? 0.016 : 0.004, c = shades[i];
       b.part(i ? `tail${i + 1}` : 'tail', i > 1 ? `tail${i}` : i ? 'tail' : 'torso', [x, y, 0], s => {
@@ -174,10 +174,9 @@ const spider: RigSpec = {
       foot: s => hooks(s, 0.15, 0.078, 0.0175, 0.092, COAL),
     });
     b.leg('hind', {
-      hip: [-0.155, 0.43, 0.062], knee: [-0.09, 0.24, 0.078], ankle: [-0.158, 0.03, 0.078], sole: [-0.145, 0, 0.078], bend: -1, chiral: true, tag,
+      hip: [-0.155, 0.43, 0.062], knee: [-0.09, 0.24, 0.078], sole: [-0.155, 0, 0.078], bend: -1, chiral: true, tag,
       upper: s => { s.limb([[-0.16, 0.482, 0.022, 0.02], [-0.158, 0.455, 0.055, 0.04], [-0.142, 0.39, 0.056, 0.045], [-0.112, 0.3, 0.039, 0.035], [-0.091, 0.24, 0.029, 0.0275], [-0.084, 0.214, 0.017, 0.016]], TAN, { seg: 6, z: [0.04, 0.05, 0.066, 0.076, 0.078, 0.078] }); sleeve(8, (x, y) => y < 0.45 && y > 0.26)(s); },
-      lower: s => { s.limb([[-0.093, 0.264, 0.016, 0.016], [-0.09, 0.24, 0.029, 0.027], [-0.115, 0.155, 0.0255, 0.024], [-0.15, 0.065, 0.0165, 0.017], [-0.159, 0.026, 0.0135, 0.0145]], bands(TAN_D, '#4A342A', COAL), { seg: 6, z: 0.078, caps: 'both' }); sleeve(6, (x, y) => y < 0.24 && y > 0.09)(s); },
-      foot: s => hooks(s, -0.156, 0.078, 0.018, 0.1, COAL, true),
+      lower: s => { s.limb([[-0.093, 0.264, 0.016, 0.016], [-0.09, 0.24, 0.029, 0.027], [-0.115, 0.155, 0.0255, 0.024], [-0.15, 0.065, 0.0165, 0.017], [-0.159, 0.026, 0.0135, 0.0145]], bands(TAN_D, '#4A342A', COAL), { seg: 6, z: 0.078, caps: 'both' }); sleeve(6, (x, y) => y < 0.24 && y > 0.09)(s); hooks(s, -0.156, 0.078, 0.018, 0.1, COAL, true); },
     });
     b.muzzle = [0.37, 0.49];
   },
@@ -213,11 +212,11 @@ const tamarin: RigSpec = {
       s.thin = true; const q = s.detail > 1 ? 15 : 8; if (s.fine) for (const w of [1, -1]) for (let i = 0; i < q; i++) { const a = 0.12 + (i / (q - 1)) * 2.7, y = 0.1815 + Math.cos(a) * 0.0275, z = Math.sin(a) * 0.0275; s.lock([0.1455, y, z * w], [0.13 - 0.005 * (i % 2), y + Math.cos(a) * 0.017 - 0.006, (z + Math.sin(a) * 0.019) * w], 0.05 / q + 0.004, [1, Math.cos(a) * 0.7, Math.sin(a) * 0.7 * w], GOLD, MANE_L); }
       s.thin = false;
     }, { tag });
-    const T: [number, number, number][] = [[-0.098, 0.138, 0.0125], [-0.162, 0.098, 0.0125], [-0.24, 0.062, 0.0135], [-0.345, 0.05, 0.0075]];
+    const T: [number, number, number][] = [[-0.098, 0.138, 0.0125], [-0.162, 0.098, 0.0125], [-0.23, 0.062, 0.0135], [-0.312, 0.05, 0.0075]];
     for (let i = 0; i < 3; i++) {
       const [x, y, r] = T[i], [x1, y1, r1] = T[i + 1], a = Math.atan2(y1 - y, x1 - x); b.part(i ? `tail${i + 1}` : 'tail', i > 1 ? 'tail2' : i ? 'tail' : 'torso', [x, y, 0], s => {
         s.limb([[x - Math.cos(a) * 0.012, y - Math.sin(a) * 0.012, r * 0.8], [x, y, r], [(x + x1) / 2, (y + y1) / 2 - 0.002, r * 1.12], [x1, y1, r1], [x1 + Math.cos(a) * 0.01, y1 + Math.sin(a) * 0.01, r1 * 0.5]], i > 1 ? shade(GOLD_D, GOLD, GOLD_L) : fur, { seg: 6 });
-        pelt(s, silk(12, 0.03, { close: 40, lift: 0.2, flow: () => [Math.cos(a), Math.sin(a), 0] }));
+        pelt(s, silk(12, i > 1 ? 0.02 : 0.03, { close: 40, lift: 0.2, keep: x => x > -0.297, flow: () => [Math.cos(a), Math.sin(a), 0] }));
       }, { tag });
     }
     const claws = (s: Shape, x: number, z: number, long: number) => { const n = s.fine ? 4 : 2, w = s.fine ? 0.0026 : 0.005; s.limb([[x - 0.008, 0.0095, 0.0068, 0.0066], [x + 0.002, 0.0075, 0.0072, 0.008], [x + 0.016, 0.0045, 0.0042, 0.0082]], MITT, { seg: 6, z }); for (let i = 0; i < n; i++) { const q = (i - (n - 1) / 2) * (s.fine ? 0.0046 : 0.008), l = long - 0.002 * Math.abs(i - 1.4); s.jointed([[x + 0.012, 0.0052, z + q], [x + l * 0.62, 0.0056, z + q * 1.15], [x + l, 0.0022, z + q * 1.2]], [w * 1.1, w, w * 0.6], MITT, s.detail > 1 ? 7 : 4); if (s.detail > 1) s.stud([x + l - 0.001, 0.0025, z + q * 1.2], [1, -0.25, 0], 0.0015, 0.0062, '#3A2A22', { sides: 5 }); } s.jointed([[x - 0.002, 0.006, z - 0.006], [x + 0.008, 0.0045, z - 0.0115], [x + 0.0155, 0.0024, z - 0.0125]], [w * 1.15, w, w * 0.6], MITT, s.detail > 1 ? 7 : 4); };
@@ -250,7 +249,7 @@ const sloth: RigSpec = {
     const shag = (n: number, long: number, o: Partial<Pelt>): Pelt => ({ n, long: long * k, wide: 0.032, flow: (x, y, z) => [-0.45, y > 0.235 ? 0.2 : 1, z * 0.4], lift: 0.15, tint: 0.32, color: HUSK, ...o });
     b.part('torso', null, [0, 0.165, 0], s => {
       s.hull([[-0.245, 0.19, 0.1, 0.045], [-0.215, 0.24, 0.05, 0.095], [-0.12, 0.27, 0.028, 0.125], [0.02, 0.268, 0.028, 0.126], [0.13, 0.25, 0.045, 0.11], [0.195, 0.225, 0.08, 0.075], [0.22, 0.2, 0.11, 0.04]], fur, { seg: 8 });
-      pelt(s, shag(96, 0.115, { far: 18, both: true, keep: x => x < 0.17, wide: 0.036 })); pelt(s, shag(10, 0.12, { close: 26, both: true, seed: 5, keep: (x, y) => y > 0.21 && x < 0.15, tip: MOSSY, lift: 0.22 }));
+      pelt(s, shag(96, 0.115, { far: 18, both: true, keep: x => x < 0.17, wide: 0.036, long: x => (x < -0.12 ? 0.05 : 0.115) * k, flow: (x, y, z) => [x < -0.12 ? 0.1 : -0.45, y > 0.235 ? 0.2 : 1, z * 0.4] })); pelt(s, shag(10, 0.12, { close: 26, both: true, seed: 5, keep: (x, y) => y > 0.21 && x < 0.15 && x > -0.1, tip: MOSSY, lift: 0.22 }));
     }, { tag });
     b.part('neck', 'torso', [0.195, 0.17, 0], s => { s.limb([[0.15, 0.165, 0.085, 0.078], [0.225, 0.185, 0.075, 0.07], [0.275, 0.2, 0.064, 0.062]], fur, { seg: 7 }); pelt(s, shag(22, 0.085, { far: 4, both: true, keep: (x, y, z, n) => n[0] < 0.6 && n[0] > -0.6 })); }, { tag });
     b.part('head', 'neck', [0.27, 0.198, 0], s => {

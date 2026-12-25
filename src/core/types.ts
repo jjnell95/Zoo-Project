@@ -95,6 +95,7 @@ export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE
 export interface SpeciesDef extends Unlockable {
   id: SpeciesId; name: string; plural: string; latin: string;
   group: 'land' | 'marine' | 'prehistoric';
+  cat?: true;                           // of the cat family, big or small, living or extinct: what Big Cat Country keeps
   biome: Biome; range: string;          // plain-English native range
   status: Status; diet: Diet;
   fact: string;                         // one checked, surprising sentence

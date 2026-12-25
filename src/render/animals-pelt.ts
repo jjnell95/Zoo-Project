@@ -28,7 +28,7 @@ export function pelt(s: Shape, o: Pelt): void {
   // Many short locks lie closer than a few that have to cover the same ground.
   const n = o.both ? Math.ceil(all / 2) : all, k = s.fine ? (s.detail > 1 ? 0.8 : 1) : 1.7, wide = o.wide * k, long = typeof o.long === 'number' ? () => o.long as number : o.long;
   const keep = (r: Root) => (!o.both || r.at[2] > 0.001) && (o.keep?.(r.at[0], r.at[1], r.at[2], r.out) ?? true);
-  s.thin = !o.loose;
+  s.measure(); s.thin = !o.loose;
   for (const r of s.roots(n, o.seed ?? 1, keep, o.last)) {
     const [x, y, z] = r.at, N = r.out, f = o.flow(x, y, z), d = f[0] * N[0] + f[1] * N[1] + f[2] * N[2], t: V3 = [f[0] - N[0] * d, f[1] - N[1] * d, f[2] - N[2] * d], m = Math.hypot(...t) || 1;
     const L = long(x, y, z) * (0.74 + 0.52 * r.odd), fall = (o.hang ?? 0) * L, up = (o.lift ?? 0.16) * (0.6 + 0.8 * ((r.odd * 7.3) % 1)), h = 1 / Math.hypot(1, up), sink = 0.05 * wide;

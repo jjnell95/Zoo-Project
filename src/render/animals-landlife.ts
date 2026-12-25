@@ -97,14 +97,14 @@ const pallas_cat: RigSpec = {
       s.thin = true;
       for (let i = 0; i < 20; i++) { const x = 0.175 - (i / 19) * 0.4 + 0.016 * jit(i, 1), w = 0.114 - 0.75 * (x + 0.02) ** 2 + 0.008 * jit(i, 5), c = tone(A, OCHRE, 0.05 + 0.25 * jit(i, 6)); both(z => s.lock([x, 0.1 + 0.026 * jit(i, 2), w * z], [x - 0.012 - 0.034 * jit(i, 3), 0.058 - 0.034 * jit(i, 4), (w - 0.012) * z], 0.034 + 0.012 * jit(i, 7), [0, -0.25, z], c, tone(c, FROST_L, 0.5))); }
       s.thin = false;
-      pelt(s, { n: 56, far: 10, both: true, long: 0.044, wide: 0.022, lift: 0.17, tint: 0.4, color: A, keep: (x, y) => y > 0.12 && x < 0.19, flow: (x, y) => [-0.8, y > 0.25 ? -0.25 : -1, 0] });
+      pelt(s, { n: 56, close: 300, far: 10, both: true, long: s.detail > 1 ? 0.05 : 0.044, wide: s.detail > 1 ? 0.0125 : 0.022, lift: 0.15, tint: 0.4, color: A, keep: (x, y) => y > 0.12 && x < 0.19, flow: (x, y) => [-0.8, y > 0.25 ? -0.25 : -1, 0] });
       if (!kid) for (const [x, l] of [[-0.08, 0.104], [-0.13, 0.116], [-0.18, 0.108]]) { const pts: V2[] = []; for (let k = -3; k <= 3; k++) pts.push([x - 0.02 * Math.abs(k / 3), k / 3 * 0.105]); s.stamp(stripe(pts, [0.001, 0.007, 0.009, 0.0095, 0.009, 0.007, 0.001]), '#675B50', { from: 'top', min: 0.35, eps: 0.0025 }); s.stamp(stripe([[x - 0.012, 0.262], [x - 0.024, 0.262 - l * 0.45], [x - 0.036, 0.262 - l]], [0.0085, 0.009, 0.001]), '#675B50', { eps: 0.0025, min: 0.62 }); }
     }, { tag });
     b.part('neck', 'torso', [0.13, 0.195, 0], s => {
       s.limb([[0.06, 0.18, 0.09, 0.1], [0.14, 0.192, 0.104, 0.114], [0.215, 0.216, 0.092, 0.104], [0.25, 0.228, 0.07, 0.08]], shade(D, A, FROST_L, 40, 112), { seg: 10, soft: 16 });
       s.thin = true;
       for (let i = 0; i < 11; i++) { const a = (i / 10 - 0.5) * 2.5; s.lock([0.215, 0.205 - 0.072 * Math.cos(a), 0.094 * Math.sin(a)], [0.196 - 0.012 * jit(i, 5), 0.14 - 0.03 * Math.cos(a), 0.112 * Math.sin(a)], 0.036, [0.7, -0.5, Math.sin(a)], tone(FROST_L, A, 0.4 * jit(i, 8)), tone(FROST_L, OCHRE, 0.35)); }
-      s.thin = false; pelt(s, { n: 24, close: 90, far: 4, both: true, long: 0.05, wide: 0.024, lift: 0.2, hang: 0.1, tint: 0.35, color: A, keep: (x, y, z, n) => n[0] < 0.7, flow: () => [-0.5, -1, 0] });
+      s.thin = false; pelt(s, { n: 24, close: 150, far: 4, both: true, long: 0.05, wide: s.detail > 1 ? 0.0135 : 0.024, lift: 0.2, hang: 0.1, tint: 0.35, color: A, keep: (x, y, z, n) => n[0] < 0.7, flow: () => [-0.5, -1, 0] });
     }, { tag });
     b.part('head', 'neck', [0.225, 0.24, 0], s => {
       s.grain = 1e-6;
