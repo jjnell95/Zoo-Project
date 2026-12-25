@@ -71,7 +71,8 @@ export class Studio {
     if (kind === 'terrain') {
       w.terrain.fill(TERRAIN_IDS.indexOf(id as TerrainId));
       if (TERRAIN[id as TerrainId].water) {
-        const bank = id === 'pack_ice' ? 'blue_ice' : id === 'meltwater' ? 'moraine'
+        // Several landscapes share plain fresh water. Its picture keeps the lawn bank of the printed sheet.
+        const bank = id === 'pack_ice' ? 'blue_ice' : id === 'meltwater' ? 'moraine' : id === 'fresh' ? 'lawn'
           : LANDSCAPES.find(l => l.pond === id)?.banks[0] ?? (id === 'salt' ? 'sand' : 'lawn');
         w.terrain[0] = w.terrain[1] = TERRAIN_IDS.indexOf(bank);
       }

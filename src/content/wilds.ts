@@ -1,5 +1,6 @@
 import type { PropId, TerrainId } from '../core/types.ts';
 
+export type Layout = 'open' | 'grove' | 'layered' | 'margin';
 /** A landscape keeps the land brush, the matching planting mix and the
  * shop filters together. Related items can also be used individually. */
 export interface Landscape {
@@ -7,12 +8,15 @@ export interface Landscape {
   group: string;
   hint: string;
   banks: [TerrainId, TerrainId, TerrainId];
+  /** Fills the low ground. Usually a pool, but a desert wash runs dry. */
   pond: TerrainId;
   waterline: number;
   mix: PropId[];
   also: PropId[];
   other?: TerrainId[];
   density: 'natural' | 'light' | 'lush';
+  /** How the mix is laid out (planting-layout.ts). */
+  layout: Layout;
 }
 export const LANDSCAPES: Landscape[] = [
   {
@@ -25,6 +29,7 @@ export const LANDSCAPES: Landscape[] = [
     mix: ['water_tupelo', 'bald_cypress', 'royal_fern', 'buttonbush', 'skunk_cabbage', 'duckweed'],
     also: ['saw_palmetto', 'hollow_log', 'mangrove', 'horsetail', 'cinnamon_fern', 'pitcher', 'water_lily'],
     density: 'natural',
+    layout: 'margin',
   },
   {
     name: 'Freshwater marsh',
@@ -36,6 +41,7 @@ export const LANDSCAPES: Landscape[] = [
     mix: ['cattail', 'cardinal_flower', 'marsh_marigold', 'spatterdock', 'water_clover', 'soft_rush'],
     also: ['wild_calla', 'reeds', 'papyrus', 'wild_rice', 'iris', 'sedge', 'willow', 'pickerelweed', 'water_hyacinth', 'water_poppy'],
     density: 'lush',
+    layout: 'margin',
   },
   {
     name: 'Arctic tundra',
@@ -47,6 +53,7 @@ export const LANDSCAPES: Landscape[] = [
     mix: ['dwarf_birch', 'arctic_poppy', 'purple_saxifrage', 'reindeer_lichen', 'crowberry', 'arctic_lupine'],
     also: ['mountain_avens', 'dwarf_willow', 'moss_campion', 'heather', 'cloudberry', 'cottongrass', 'lingonberry', 'erratic'],
     density: 'natural',
+    layout: 'open',
   },
   {
     name: 'Tide pools',
@@ -58,6 +65,7 @@ export const LANDSCAPES: Landscape[] = [
     mix: ['sea_palm', 'irish_moss', 'surfgrass', 'coralline', 'sea_stars', 'urchin_pool'],
     also: ['feather_boa_kelp', 'mussel_bed', 'driftwood', 'sea_oats', 'sea_lettuce', 'dulse', 'bladderwrack'],
     density: 'natural',
+    layout: 'margin',
   },
   {
     name: 'Glacier margin',
@@ -70,6 +78,58 @@ export const LANDSCAPES: Landscape[] = [
     mix: ['mountain_hemlock', 'glacier_lily', 'snow_buttercup', 'fireweed', 'serac', 'iceberg'],
     also: ['ice_arch', 'moss_campion', 'reindeer_lichen', 'ice_slab', 'blue_spruce', 'erratic', 'edelweiss'],
     density: 'light',
+    layout: 'open',
+  },
+  {
+    name: 'Savanna',
+    group: 'Savanna',
+    hint: 'Green and dry grass, red earth and small watering holes.',
+    banks: ['savanna', 'straw', 'redearth'],
+    pond: 'fresh',
+    waterline: 0.26,
+    mix: ['acacia', 'baobab', 'elephant_grass', 'thorn_scrub', 'papyrus', 'termite_mound'],
+    also: ['sausage_tree', 'euphorbia', 'feather_grass', 'torch_aloe', 'wattle', 'boulder'],
+    other: ['clay'],
+    density: 'light',
+    layout: 'open',
+  },
+  {
+    name: 'Woodland glade',
+    group: 'Woodlands',
+    hint: 'Forest floor and fallen leaves around a sunny meadow and a small pond.',
+    banks: ['woodland', 'leaves', 'meadow'],
+    pond: 'fresh',
+    waterline: 0.26,
+    mix: ['oak', 'birch', 'cinnamon_fern', 'wild_rose', 'hollow_log', 'water_lily'],
+    also: ['maple', 'beech', 'elm', 'dogwood', 'rowan', 'maidenhair', 'berry_bush', 'azalea', 'snowdrop', 'slate'],
+    other: ['lawn'],
+    density: 'natural',
+    layout: 'grove',
+  },
+  {
+    name: 'Rainforest floor',
+    group: 'Rainforest',
+    hint: 'Moss and fallen bamboo leaves between deep green pools.',
+    banks: ['jungle', 'moss', 'bamboo_mat'],
+    pond: 'fresh',
+    waterline: 0.33,
+    mix: ['kapok', 'tree_fern', 'philodendron', 'heliconia', 'elephant_ear', 'victoria_lily'],
+    also: ['banana', 'bamboo', 'banyan', 'giant_fern', 'bromeliad', 'rain_orchid', 'caladium', 'water_hyacinth'],
+    density: 'lush',
+    layout: 'layered',
+  },
+  {
+    name: 'Desert wash',
+    group: 'Desert',
+    hint: 'Dry sand channels wind through red earth, clay and dunes. No water needed.',
+    banks: ['redearth', 'clay', 'dunes'],
+    pond: 'sand',
+    waterline: 0.4,
+    mix: ['palo_verde', 'saguaro', 'agave', 'ocotillo', 'barrel_cactus', 'sandstone_slab'],
+    also: ['yucca', 'joshua_tree', 'opuntia', 'sagebrush', 'spinifex', 'quiver_tree', 'spire', 'arch_rock'],
+    other: ['saltpan'],
+    density: 'light',
+    layout: 'open',
   },
 ];
 

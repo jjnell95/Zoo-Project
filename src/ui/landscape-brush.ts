@@ -13,6 +13,7 @@ export function landscapeStroke(sim: Sim, land: Landscape, brush: readonly numbe
     d = sim.d;
   const tiles: number[] = [],
     soils: TerrainId[] = [];
+  const dry = !TERRAIN[land.pond].water;                  // a sand channel may run down a slope, or along the floor of a tank
   const n = seed + TERRAIN_IDS.indexOf(land.banks[0]) * 37;
   for (const t of brush) {
     if (!w.owned[t] || w.path[t] || d.buildingAt[t]) continue;
@@ -22,13 +23,13 @@ export function landscapeStroke(sim: Sim, land: Landscape, brush: readonly numbe
     const b = 0.69 * noise(x / 3.2, y / 2.3, n + 3) + 0.31 * hash2(x, y, n + 17);
     const tank = d.byId.exhibit(d.exhibitAt[t])?.tank;
     const bank = land.banks[b < 0.56 ? 0 : b < 0.71 ? 1 : 2];
-    let id = h < land.waterline && !tank && flat(w, x, y) ? land.pond : bank;
+    let id = h < land.waterline && (dry || (!tank && flat(w, x, y))) ? land.pond : bank;
     // Existing plants have priority over the shoreline, including
     // water lilies planted in a previous pass. Never drown a grove.
     const plants = d.propsAt.get(t);
     if (!tank && plants?.length && plants.some((p) => !growsOn(PROPS[p.def], TERRAIN[id].water ?? null))) {
       id = id === bank ? land.pond : bank;
-      if ((id === land.pond && !flat(w, x, y)) || plants.some((p) => !growsOn(PROPS[p.def], TERRAIN[id].water ?? null))) continue;
+      if ((id === land.pond && !dry && !flat(w, x, y)) || plants.some((p) => !growsOn(PROPS[p.def], TERRAIN[id].water ?? null))) continue;
     }
     tiles.push(t);
     soils.push(id);
