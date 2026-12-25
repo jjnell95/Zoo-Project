@@ -16,16 +16,17 @@ npm run build
 | Start here | What you get |
 |---|---|
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Willow Bend Zoo** | Cross the lake on a boardwalk, then follow four waterfalls up the hill. Meet 130 animals in 19 exhibits, with siamangs on ropes, macaques in a hot spring, giant otters, pelicans and leafy seadragons. Stop at one of seven feeding talks. |
 | **Zoo tours → Fossil Coast** | Follow 68 animals through 29 habitats from the glacier to the tide pools. Catch a beluga show or one of six guided feedings. |
 | **Zoo tours → Wild Shores** | Follow 79 animals through 36 habitats, from mountain goats and wolverines to giant cuttlefish and blue whales. Catch a dolphin show or stop at one of six guided feedings. |
 | **Zoo tours → Canopy Bird Park** | Follow 29 birds in 13 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
-| **Zoo tours → Lakeside Wildlife Park** | Explore Kingfisher Island, watch 133 animals in 53 exhibits, catch a harbor seal show or follow one of four feeding talks. |
+| **Zoo tours → Lakeside Wildlife Park** | Walk the Treetop Walk under swinging siamangs, explore Kingfisher Island, watch 142 animals in 57 exhibits, catch a harbor seal show or follow one of four feeding talks. |
 | **Zoo tours → Atlas Gardens** | Visit 321 animals across 128 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The five tours cover all 252 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The six tours cover all 263 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
 
 ## Build your first habitat
 
@@ -45,13 +46,39 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 136 land animals, 52 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 14 barriers and 12 path surfaces. The 197 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 20 rocks and eight garden decorations.
+Choose from 146 land animals, 53 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 14 barriers and 12 path surfaces. The 197 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 20 rocks and eight garden decorations.
 
 ## Add a ready-made place
 
 ![Guests at the Savanna viewing bay beside a giraffe exhibit, with a feeding talk on the left](docs/viewing-bay.webp)
 
 Open **Buildings** and choose **Places** for five small corners that are ready for guests: a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. It turns itself to meet your path, and a viewing place turns its open side to an exhibit. If a path is in the way, or there is no exhibit in view, it says so. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like. Tired guests sit down on benches beside an exhibit before they go home, and some of those watching go over to a feeding talk next to it.
+
+## Draw paths that flow
+
+Drag with **Curve** for a smooth bend or an S, or with **Round** for a circle or an oval. **Brush** evens out a shaky hand. Slanted and bending paths are drawn with clean, flowing edges, and guests keep to them. Press **R** to change the bend. Give a path a border of stone, timber, flowers, hedge or rope, and draw over it to change your mind. Ground, water, height and planting brushes can be **Square**, **Round** or **Natural**. Drag a Natural box of fresh water for a pond with an uneven shore.
+
+## Copy, save and share a design
+
+Press **C** and drag a box around any part of your zoo, or click an exhibit. It is in your hand as a blueprint: **R** turns it, **F** flips it, and every click builds another. Take everything, only the garden, only the paths and buildings, or whole exhibits. **Ctrl + X** moves a place instead. A blueprint keeps the paint, the fence color, the words on your signs and the borders of your paths.
+
+Save your best designs under **Buildings → Blueprints** and share them as a short code or a file. Eight examples are ready to build: a welcome plaza, a picnic court, a blossom garden, a lantern garden, a flamingo lagoon, a savanna lookout, a treetop walk and a snowy hot spring. Changed your mind twice? **Ctrl + Y** puts back what you undid.
+
+## Make it yours
+
+Open **Buildings → Colors** (**Shift + C**) to dress every building in one of eight schemes or in two colors of your own. Take the paint brush to give a single building or the whole fence of an exhibit its own color. Hold **Alt** and click to copy a color. Painting is free and can be undone. Put up exhibit signs and a welcome arch, and write your own words on them.
+
+Press **K** or the sun key on the map to see your zoo by day, at golden hour, in the evening or on a misty morning. Lamps, shop windows, signs, rides and aquariums glow in the evening in the colors you chose, and fireflies come out near the trees. A postcard can use any light you like. It only changes how your zoo looks: guests come and go as before.
+
+![Willow Bend Zoo in the evening, with lamps along a curved boardwalk](docs/willow-evening.webp)
+
+## Life in the treetops
+
+Put up two **Climbing poles** inside an exhibit and a rope ties itself between them. Add more poles, a **Treetop tower** or a strong tree within about 5 tiles, and the ropes grow into a whole route through the air. While you hold a pole, green ropes show where it will reach, and a short line tells you what is in the way when it cannot. Siamangs swing hand over hand and sing by turns. Spider monkeys use their tail as a fifth hand. Golden lion tamarins run along the top, and two-toed sloths take their time, upside down. Babies ride on a parent.
+
+Try a **Hot spring** for Japanese macaques: when it gets cold, the troop climbs in to soak while steam rises over the snowy stones. A gerenuk stands on its hind legs to eat leaves other antelopes cannot reach, and a crested porcupine turns its back and rattles its quills when anyone comes too close. Dig a long pool and watch pelicans or a giant otter family fish in a line. Look closely among the kelp for a leafy seadragon.
+
+![New animals: siamang, golden lion tamarin, Pallas's cat, Japanese macaque, giant otter and leafy seadragon](docs/new-animals.webp)
 
 ## Look after an exhibit
 
@@ -103,7 +130,7 @@ Try photographing two zebras in the same exhibit. Look at the bends in their str
 
 ## Give guests a day out
 
-The 100 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
+The 105 building models include the entrance, guest facilities, staff buildings, animal shelters and enrichment.
 
 Connect a miniature railway, splash park, butterfly garden or cafe to the paths. A path beside a viewing area gives guests a chance to see animals. Select a guest and open **Passport** to see what they have actually done. Sightings, meals, rides, discoveries and souvenirs earn up to seven stamps. Three different stamps earn an explorer badge. Open **Guests** to see who is hungry, thirsty or tired and jump to the facilities they need.
 
@@ -123,12 +150,15 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | Right drag or Space and drag | Move with a tool selected |
 | Wheel or pinch | Zoom |
 | Q / E | Turn the view |
-| R / Shift + R | Rotate a building, place, habitat or single plant in either direction |
-| F | Shuffle a habitat plan |
+| R / Shift + R | Rotate a building, place, habitat, blueprint or single plant, or bend a curved path |
+| F | Shuffle a habitat plan or flip a blueprint |
+| C / Ctrl + X / Ctrl + V | Copy part of the zoo, move it, take up the last copy again |
+| Shift + C | Colors and paint |
+| K / Shift + K | Change the light |
 | Space, 1, 2, 3 | Pause or choose a speed |
 | G, M, O | Toggle the grid, toggle the map, cycle information layers |
 | Right-click or Escape | Put away a tool or close a panel |
-| Ctrl / Cmd + Z | Undo construction |
+| Ctrl / Cmd + Z, Ctrl / Cmd + Y | Undo and redo |
 | Shift + A, G, E, S, Z | Open animals, guests, exhibits, staff or zoo status |
 | Shift + M | Open the Park guide and find an animal or attraction |
 | V | Cut away trees and buildings in the way |
@@ -148,6 +178,8 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `npm test` | Run the standard tests. Add `-- people` to select matching test files. |
 | `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
+| `node tools/run.mjs tools/willow.ts` | Rebuild Willow Bend Zoo and check every home. Add `--year` to let the park run for twelve months. Run `npm run build` after updating a park. |
+| `node tools/starters.mjs` | Rebuild the example blueprints after a change to `tools/starter-prints.ts`. |
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 29 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
 | `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
