@@ -102,13 +102,34 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
 
   const structures: Habitat['structures'] = [], plants: Habitat['plants'] = [];
   const free = new Set(cells.filter(t => !TERRAIN[t.soil].water).map(t => t.key));
+  // Buildings and big rocks must leave the ground in front of every shelter open, and may not wall off part of the exhibit.
+  const dry = new Set(free), clear = new Set(sp.water === 'swim' ? cells.map(t => t.key) : dry), fronts: number[][] = [];
+  /** The parts such ground falls into, less the nooks nobody misses. */
+  const parts = (on: Set<number>) => {
+    const seen = new Set<number>(), out: Set<number>[] = [];
+    for (const k of on) if (!seen.has(k)) {
+      const part = new Set([k]);
+      for (const q of part) for (const r of [q - width, q + width, q % width ? q - 1 : -1, (q + 1) % width ? q + 1 : -1]) if (on.has(r)) part.add(r);
+      for (const q of part) seen.add(q);
+      if (part.size >= Math.max(4, cells.length / 25)) out.push(part);
+    }
+    return out;
+  };
+  const spoils = (keys: number[], front?: number[]) => {
+    if (tank) return false;
+    const left = parts(new Set([...clear].filter(k => !keys.includes(k))));
+    return (!CANOPY_BIRDS.has(sp.id) && left.length > parts(clear).length) || [...fronts, ...front ? [front] : []].some(f => !f.some(k => dry.has(k) && left.some(p => p.has(k))));
+  };
   const place = (id: BuildingId, a: number, b: number) => {
     const d = BUILDINGS[id], dist = (t: typeof cells[number]) => (t.i - a * (width - d.w)) ** 2 + (t.j - b * (depth - d.d)) ** 2;
     for (const t of cells.slice().sort((p, q) => dist(p) - dist(q))) {
       if (t.i + d.w > width || t.j + d.d > depth) continue;
       const keys = Array.from({ length: d.w * d.d }, (_, k) => t.key + (k % d.w) + Math.floor(k / d.w) * width);
       if (keys.some(k => !free.has(k))) continue;
-      for (const k of keys) free.delete(k);
+      const front = d.shelter && t.j + d.d < depth ? Array.from({ length: d.w }, (_, k) => t.key + k + d.d * width) : [], flat = id === 'mud_wallow';
+      if (!flat && spoils(keys, d.shelter ? front : undefined)) continue;
+      for (const k of keys) { free.delete(k); if (!flat) clear.delete(k); }
+      if (d.shelter) fronts.push(front);
       structures.push({ x: t.x, y: t.y, rot: 0, def: id });
       return true;
     }
@@ -154,6 +175,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
       // Put the first perches on the perimeter, reaching into open air.
       const perch = perches.length && n < Math.max(2,starterGroup(sp)) ? perches[n % perches.length] : null;
       const p = perch ?? (n === 0 ? feature : null) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      if (p.kind === 'rock' && p.size === 2) { if (spoils([t.key])) continue; clear.delete(t.key); }
       const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
         Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);
       const offset = (k: number) => p.size === 2 ? 0.5 : rnd(k) < 0.5 ? 0.25 : 0.75;

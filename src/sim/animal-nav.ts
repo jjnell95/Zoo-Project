@@ -350,8 +350,10 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   }
   // Coming in to its target it stops minding the fence, or a big animal could never reach food left near one.
   const goal = goalOf(s, tx, ty), x0 = a.x, y0 = a.y;
-  shift(s, a, nx, ny, g, g.clear * Math.min(1, left / (1 + g.clear)), goal, EASE * pace);
   const press = a.hunger < 28 ? 0 : a.hunger < 42 ? 0.4 : 1;     // a hungry one squeezes past, and a starving one minds nobody
+  // Nor does a starving one keep its distance from walls. At the corner of a shelter only one step of two gets it anywhere, and leaning away from the fence
+  // undid that step: it could stand there until it died.
+  shift(s, a, nx, ny, g, g.clear * Math.min(1, left / (1 + g.clear)), goal, press ? EASE * pace : 0);
   // Its nose is at the fence, or against a neighbor it cannot get round, and what it came for is within reach of it: that is as close as it gets.
   // Rocks and neighbors never push harder than it walks, or two in a corner would hold each other there until they starved.
   const held = (a.plan === 'leave' ? 0 : keepIn(s, a, g, goal, g.turn, pace * SHOVE * press)) + (alone ? 0 : keepOff(s, a, g, near, bodies, goal, Math.min(0.05, tank(g) ? Math.max(0.03, pace * 0.6) : pace * 0.6) * press)), got = far2d(a.x - x0, a.y - y0);
