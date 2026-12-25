@@ -2,13 +2,19 @@
 // the ropes between climbing poles and the name on an exhibit sign, is worked out again where the copy stands.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { box, fence, hash, land, ok, rect } from './core-util.ts';
 import { audit } from './robust-util.ts';
 import { BUILDINGS, EDGINGS, EDGING_IDS, PATHS } from '../src/content/index.ts';
-import { coatOf } from '../src/content/paints.ts';
+import { PAINTS, coatOf } from '../src/content/paints.ts';
 import { idx } from '../src/core/grid.ts';
 import type { Blueprint, PrintPart } from '../src/core/blueprint.ts';
 import type { Command, Rot, Sim } from '../src/core/types.ts';
+import { Ground } from '../src/render/view-ground.ts';
+import { PrintGhost } from '../src/render/view-blueprint.ts';
+import { diorama } from '../src/render/view-diorama.ts';
+import { Shade } from '../src/render/view-shade.ts';
+import { printRopes } from '../src/sim/print-zoo.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { printCost, soundPrint, takeArea, turnPrint, type Taken } from '../src/sim/blueprint.ts';
 import { exhibitBeside, signFace } from '../src/sim/signs.ts';
@@ -88,4 +94,17 @@ test('redo of paint, stain, zoo colors, words and borders, at once and long afte
   for (let i = steps.length - 2; i >= 0; i--) { assert.ok(s.undo().ok); assert.equal(hash(s), steps[i]); } for (let i = 1; i < steps.length; i++) { assert.ok(s.redo().ok); assert.equal(hash(s), steps[i], `step ${i}`); }
   while (s.canUndo()) s.undo(); s.step(); for (let i = 1; i < steps.length; i++) { const o = s.redo(); assert.ok(o.ok, `${i}: ${o.reason}`); }
   const w = s.state.world, b = s.state.buildings.find(q => q.def === 'snack_kiosk')!; assert.equal(b.paint, undefined); assert.equal(s.state.buildings.find(q => q.def === 'exhibit_sign')!.words, 'Quiet'); assert.deepEqual(s.state.colors, ['navy', 'snow']); assert.equal(s.state.exhibits[0].stain, 'brick'); assert.ok(tiles.every(t => EDGING_IDS[w.edging![t] - 1] === 'rope')); assert.deepEqual(audit(s), []); assert.ok(BUILDINGS.exhibit_sign);
+});
+
+test('the ghost and the model wear it all: paint, stain, borders along the flowing line, ropes, and the zoo\'s colors on what has none', () => {
+  const { s } = corner(), p = take(s, 10, 10, 12, 13).print, ink = () => ({ solid: new THREE.MeshLambertMaterial(), leaf: new THREE.MeshLambertMaterial() }), inks = { good: ink(), bad: ink() }, g = new PrintGhost(inks), relief = new Ground(new THREE.Group(), new Shade(), s).relief;
+  const colors = (o: THREE.Mesh) => { const c = o.geometry.attributes.color.array as Float32Array, seen = new Set<string>(); for (let i = 0; i < c.length; i += 3) seen.add([c[i], c[i + 1], c[i + 2]].map(v => v.toFixed(3)).join()); return seen; }, paint = (hex: string, k = 1) => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k].map(v => Math.min(1, v).toFixed(3)).join(); };
+  const has = (root: THREE.Object3D, hex: string) => { let n = 0; root.traverse(o => { if (o instanceof THREE.Mesh && o.visible && o.geometry.attributes.color) { const all = colors(o); if (Array.from({ length: 21 }, (_, k) => paint(hex, (k + 7) / 16)).some(c => all.has(c))) n++; } }); return n; };
+  const show = (print: Blueprint, over: object = {}) => { g.show(s, { kind: 'stamp', print, x: 40, y: 30, ok: true, ...over }, relief, 'summer'); return g.root.children.filter(c => c.visible); }, near = (o: THREE.Object3D[]) => o.length;
+  const dressed = near(show(p)); assert.ok(has(g.root, PAINTS.teal.hex) && has(g.root, PAINTS.navy.hex) && has(g.root, PAINTS.grape.hex)); assert.ok(g.flow && g.land!.path[idx(g.land!, 45, 39)] > 0);
+  // Borders and ropes are drawn only where there are any, and follow the pointer.
+  const bare = { ...p, edging: undefined }, without = near(show(bare as Blueprint)); assert.ok(without < dressed, `${without} of ${dressed}`); const noPoles = near(show({ ...bare, stands: p.stands.filter(b => b.def !== 'climbing_pole') } as Blueprint)); assert.ok(noPoles < without); assert.equal(printRopes(p)!.ropes.length, ropes(s, s.state.exhibits[0].id)); assert.equal(printRopes({ ...p, stands: [] }), null);
+  // Paint of the zoo on the shop, whose main color is left to it.
+  assert.equal(has(g.root, PAINTS.leaf.hex), 0); ok(s, { type: 'zooColors', colors: ['leaf', 'snow'] }); show(p); assert.ok(has(g.root, PAINTS.leaf.hex)); show(p, { ok: false }); show(p, { x: -3, y: 70 }); g.hide(); assert.equal(g.root.children.filter(c => c instanceof THREE.InstancedMesh).length, 0); g.dispose();
+  const model = new THREE.Group(), clear: (() => void)[] = [], mat = new THREE.MeshLambertMaterial(), all = { solid: mat, leaf: mat, lit: mat, pane: mat, depth: mat }; diorama(model, p, all, clear); const plain = new THREE.Group(); diorama(plain, bare as Blueprint, all, clear); assert.ok(model.children.length > plain.children.length + 9, 'pieces of hedge'); for (const c of ['teal', 'navy', 'grape'] as const) assert.ok(has(model, PAINTS[c].hex), c); for (const c of clear) c();
 });

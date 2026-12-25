@@ -192,6 +192,8 @@ export class Dialogs {
       step('path', 'concrete', 'Bring the guests', 'Build a path next to the fence so guests can see in. They get hungry, thirsty and tired too.'),
       step('staff', 'keeper', 'Hire staff', 'Zookeepers feed the animals. Maintenance workers clean up and fix fences.'),
       step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine specialist.'),
+      step('building', 'gazebo', 'Use blueprints', 'Press Copy and drag a box around any part of your zoo to build it again. Under Blueprints there are examples to start from.'),
+      step('building', 'carousel', 'Pick your colors', 'Open Colors under Buildings. Dress the whole zoo at once, or paint a single building or fence.'),
       step('building', 'gift_shop', 'Collect stamps', 'Pick a guest and open Passport. Guests earn an explorer badge at three different stops. Look for missing stamps to plan your next attraction.'),
       step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.')),
       app.touch() || matchMedia('(pointer: coarse)').matches ? h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around, or draw with the tool in hand'), k('Two\u00a0fingers', 'Move and zoom, any time'), k('Tap', 'Look at something')) :
