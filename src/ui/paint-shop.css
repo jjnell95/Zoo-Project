@@ -53,3 +53,6 @@
 .tc-opts .paint-head { margin: 0; font-size: .8125rem; }
 @container mm (max-width: 44.99rem) { .det-paint .paint-row { display: none; } }
 @container mm (max-height: 29.99rem) { .det-paint .paint-row { display: none; } .mm .toolcard .tc-opts .paint-row { flex: 1 1 0; } }
+@container mm (max-width: 23.375rem) { .playing .panel .tabs:has([data-coach='cat-colors']) .tab { padding-inline: .125rem; font-size: .75rem; } }
+/* A short screen under a finger: the rows of the brush slide here too, and the schemes keep some room. */
+@media (pointer: coarse) { @container mm (max-height: 43rem) { .det-paint .cans { display: flex; overflow-x: auto; padding: .3rem; margin: -.1rem -.3rem; scrollbar-width: none; } .det-paint .can { flex: 0 0 auto; width: 2.25rem; } } }
