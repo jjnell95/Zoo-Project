@@ -185,6 +185,8 @@ export function between(a: Look, b: Look, t: number): Look {
   const out = {} as Record<string, number | number[]>;
   for (const k of Object.keys(a) as (keyof Look)[]) { const x = a[k], y = b[k]; out[k] = typeof x === 'number' ? x + (y as number - x) * t : x.map((v, i) => v + ((y as RGB)[i] - v) * t); }
   const d = new THREE.Vector3(...(out.dir as RGB)); d.y = Math.max(d.y, 0.3); out.dir = d.normalize().toArray();
+  // On its way the sun stands high. What reaches level ground goes evenly from the one to the other, or the zoo would flash as it passes.
+  out.power = (a.power * a.dir[1] + (b.power * b.dir[1] - a.power * a.dir[1]) * t) / d.y;
   return out as unknown as Look;
 }
 
