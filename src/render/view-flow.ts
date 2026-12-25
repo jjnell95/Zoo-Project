@@ -151,18 +151,20 @@ export class Flow {
   since(was: Flow): number[] {
     const out: number[] = []; for (const [t, sum] of this.sums) if (was.sums.get(t) !== sum) out.push(t); for (const t of was.sums.keys()) if (!this.sums.has(t)) out.push(t); return out;
   }
-  /** Which way the path runs at a tile, as an angle from 0 to pi, from the kerbs round about. Nothing far from a line that flows. */
+  /** Which way the path runs at a tile, as an angle from 0 to pi, where it is not the way of the tiles: along a slant or a curve, and halfway round the bend of a narrow path. */
   way(x: number, y: number): number | null {
-    let c = 0, s = 0, any = false;
-    for (let j = y - 2; j <= y + 2; j++) for (let i = x - 2; i <= x + 2; i++) {
-      const rim = this.rims.get(j * this.w + i); if (!rim || i < 0 || i >= this.w) continue;
-      for (let k = 0; k < rim.length; k++) {
-        const a = rim[k], b = rim[(k + 1) % rim.length]; if (!a.open) continue;
-        const dx = b.ox - a.ox, dy = b.oy - a.oy, l = Math.hypot(dx, dy); if (l < 1e-6) continue; const px = i + a.ox - x - 0.5, py = j + a.oy - y - 0.5, f = l / (0.3 + px * px + py * py) ** 2;
-        c += ((dx * dx - dy * dy) / (l * l)) * f; s += ((2 * dx * dy) / (l * l)) * f; any = true;
+    let c = 0, d = 0, all = 0;
+    for (let j = Math.max(0, y - 2); j <= y + 2; j++) for (let i = Math.max(0, x - 2); i <= Math.min(this.w - 1, x + 2); i++) for (let side = 0; side < 4; side++) {
+      const list = this.at(i, j) && this.open(i, j, side) ? this.marks.get((j * this.w + i) * 4 + side)! : []; for (const p of list) {
+        // Twice the angle, so that both kerbs of a path say the same.
+        const f = p.lean / (0.3 + (p.x - x - 0.5) ** 2 + (p.y - y - 0.5) ** 2) ** 2; c += (p.ny * p.ny - p.nx * p.nx) * f; d -= 2 * p.nx * p.ny * f; all += f;
       }
     }
-    if (!any) return null; const a = Math.atan2(s, c) / 2; return a < 0 ? a + Math.PI : a;
+    if (!all) {
+      const [w, s, e, n] = [0, 1, 2, 3].map((side) => !this.open(x, y, side));
+      return w !== e && n !== s && this.rims.has(y * this.w + x) && !this.at(x + (w ? -1 : 1), y + (n ? -1 : 1)) ? (w === s ? Math.PI / 4 : Math.PI * 0.75) : null;
+    }
+    if (Math.hypot(c, d) < 0.35 * all) return null; const a = Math.atan2(d, c) / 2; return a < 0 ? a + Math.PI : a;
   }
   /** What a corner that stays a corner looks like. */
   private corner(a: Corner, tile: number, before: number, after: number): number {

@@ -697,8 +697,9 @@ export class Ground {
     // Most edits only change the soil, and leave every line where it is.
     if (was && this.ruled.every((q, k) => q.length === plan[k].length && q.every((v, i) => v === plan[k][i]))) { lay(r.world, was); return []; }
     this.ruled = plan.map(q => q.slice()); const now = r.flow = lay(r.world, flowPaths(r)); if (!was) return null;
-    const moved = now.since(was); if (moved.length) this.touch(moved, 0);
-    return [...new Set(moved.flatMap(t => { const out: number[] = [], x = t % w, y = (t / w) | 0; for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) out.push(j * w + i); return out; }))];
+    // The tufts beside a line make way for it, so the tiles round about go with it.
+    const near = new Set<number>(); for (const t of now.since(was)) { const x = t % w, y = (t / w) | 0; for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) near.add(j * w + i); }
+    const moved = [...near]; if (moved.length) this.touch(moved, 0); return moved;
   }
   /** Everything the lines were last drawn from. */
   private ruled: (Uint8Array | Int32Array)[] = [];
