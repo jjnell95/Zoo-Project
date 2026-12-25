@@ -80,7 +80,8 @@ for (const sc of SCENARIOS) test(`${sc.name}, played by three kinds of player`, 
     play(s, kind === 'careful' ? new Careful(s, STYLES[sc.id]) : new Novice(s, kind), sc.deadlineMonths ?? 48, () => { low = Math.min(low, s.state.money); });
     const won = s.state.outcome === 'won', months = Math.ceil(s.state.tick / TICKS_PER_MONTH), missed = sc.goals.filter((_, i) => !s.state.goalsDone[i]).map(g => g.label);
     console.log(`${sc.name}, ${kind}: ${won ? `won in ${months} of ${sc.deadlineMonths ?? 'any'}` : `not won by ${months}, missing ${missed.join(', ')}`}. Lowest cash ${low.toFixed(0)}, best month ${Math.max(...s.state.history.map(m => m.guests), s.state.counters.guestsThisMonth)}, ${(100 * mail / taken).toFixed(0)}% of the income by post`);
-    if (kind === 'careful') { assert.ok(won, `${sc.id}: ${missed.join(', ')}`); assert.ok(!sc.deadlineMonths || (months >= sc.deadlineMonths * (sc.difficulty <= 2 ? 0.2 : 0.38) && months <= sc.deadlineMonths * 0.9), `${sc.id}: ${months} of ${sc.deadlineMonths}`); assert.ok(mail < taken * 0.2, `${sc.id}: ${mail} of ${taken.toFixed(0)}`); }
+    // One map is one draw. On 13 other maps of Snow Zoo a careful player needed 11 to 17 of its 34 months, so the floor leaves room for a lucky one.
+    if (kind === 'careful') { assert.ok(won, `${sc.id}: ${missed.join(', ')}`); assert.ok(!sc.deadlineMonths || (months >= sc.deadlineMonths * (sc.difficulty <= 2 ? 0.2 : 0.28) && months <= sc.deadlineMonths * 0.9), `${sc.id}: ${months} of ${sc.deadlineMonths}`); assert.ok(mail < taken * 0.2, `${sc.id}: ${mail} of ${taken.toFixed(0)}`); }
     // Somebody careless still wins the tutorial and the scenarios for beginners. Packing small pens wins nothing.
     else if (kind === 'novice' && sc.difficulty <= 2) assert.ok(won, `${sc.id} is too hard for a beginner: ${missed.join(', ')}`); else if (kind === 'exploiter') assert.ok(!won, `${sc.id} falls to the ${kind}`);
   }

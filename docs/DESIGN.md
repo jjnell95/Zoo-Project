@@ -274,7 +274,7 @@ that old saves load. They are not in `PROP_IDS`, so the catalog, advice and bots
 ## Balance targets
 
 Held by `test/balance.test.ts`, `test/rules.test.ts` and `test/letters.test.ts`. `test/words.test.ts` reads every sentence in the source for words we do not use. `BALANCE=1 npm test -- balance` plays every scenario with three kinds of player (`BALANCE=the_pit` just the one); `CURVES=1 npm test -- rules` prints the exposure table.
-- A careful player (test/bots.ts) wins every scenario in 38 to 90 percent of the deadline, sooner in those for beginners, which leave plenty of time. A novice wins the tutorial and the scenarios for beginners. An exploiter who packs small pens with animals wins nothing.
+- A careful player (test/bots.ts) wins every scenario in 28 to 90 percent of the deadline, sooner in those for beginners, which leave plenty of time. A novice wins the tutorial and the scenarios for beginners. An exploiter who packs small pens with animals wins nothing.
 - Freeform with $500,000 is enough for six good exhibits and more in the first half year. After two years a careful zoo of 20 exhibits earns about $45,000 a month over its costs, the price of one elephant.
 - An ordinary animal in the right habitat sits at 75 or better, 85 as a rule, with paths on all four sides and a crowd on them, and at least 12 points better than on a bare lawn (lion, zebra, elephant, giraffe, hippo, camel). Only shy species gain from
   a hedge or a set-back path, and most from a viewing hut (`test/rules.test.ts`).
