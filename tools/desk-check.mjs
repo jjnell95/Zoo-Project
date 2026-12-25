@@ -267,6 +267,7 @@ try {
     await page.evaluate(large => document.documentElement.classList.toggle('mm-large', !!large), large);
     await page.setViewportSize({width,height});
     await empty();
+    await pressed('.corner button,.bar button', 'bar and keys for the view', label);
     await page.mouse.move(width - 4, height / 2);
     await page.locator('.big-buildings').click();
     // Every name in full. A strip may slide on a narrow phone, but then the tab that is open is all there.
@@ -294,6 +295,9 @@ try {
     const inHand = '.toolcard button,.panel:not(.list) .det button,.bar button';
     await pressed(inHand, 'keys for a blueprint', label);
     check(await page.locator('.mm').evaluate(() => [...document.querySelectorAll('.toolcard .print-keep button,.panel:not(.list) .det .print-keep button')].filter(b => b.offsetWidth).every(b => !/Delete|Rename/.test(b.getAttribute('aria-label') ?? b.textContent))), label + ' an example can be deleted');
+    // Whatever stands around it, there has to be ground left to build on.
+    const ground = await page.evaluate(() => { const card = document.querySelector('.toolcard'), bar = document.querySelector('.bar').getBoundingClientRect(); return card.offsetHeight ? card.getBoundingClientRect().top - (bar.top < innerHeight / 3 ? bar.bottom : 0) : innerHeight; });
+    check(ground >= 110, label + ' leaves ' + Math.round(ground) + ' pixels of the zoo beside a blueprint');
     await capture('blueprint-' + label);
     await empty();
     await page.keyboard.press('Shift+C');
