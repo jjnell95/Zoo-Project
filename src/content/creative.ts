@@ -128,4 +128,7 @@ function suncrest(z: SetupKit): void {
   z.guests(8, 66, 55, 16, 12); z.guests(6, 31, 55, 2, 13); z.guests(5, 48, 51, 18, 4);
   z.guests(14, 32, 68, 34, 2); z.guests(8, 46, 55, 2, 13); z.guests(8, 42, 70, 8, 11);
   z.guests(8, 32, 81, 33, 2); z.guests(6, 43, 84, 11, 10);
+  // The signs go up last, so that everything else keeps its number, and with the number its size and turn.
+  z.building('welcome_arch', 48, 90);
+  z.building('exhibit_sign', 32, 55, 1); z.building('exhibit_sign', 33, 81); z.building('exhibit_sign', 50, 81); z.building('exhibit_sign', 67, 66); z.building('exhibit_sign', 52, 51);
 }

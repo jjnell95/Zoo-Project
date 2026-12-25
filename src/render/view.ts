@@ -1,6 +1,6 @@
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
 import * as THREE from 'three';
-import type { View, Sim, Ref, Pick, Ghost, OverlayId } from '../core/types.ts';
+import type { View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId } from '../core/types.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
@@ -19,6 +19,7 @@ import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
 import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
 import { Marks } from './view-marks.ts';
+import { Signs, type HeadShot } from './view-signs.ts';
 import { billing } from './view-stars.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
@@ -41,7 +42,7 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
-  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
+  readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
   backdrop?: Backdrop;
@@ -65,12 +66,12 @@ export class Stage {
   dense = 1; cutaway = false; private shadows = true; private stood = '';
   /** A still is being taken: the wildlife camera shows what stands in its way whole or not at all. */
   print = false;
-  constructor(readonly sim: Sim, still: boolean) {
+  constructor(readonly sim: Sim, still: boolean, picture: HeadShot = async () => null, wake = () => {}) {
     const w = sim.state.world; this.rig = new Rig(w.w, w.h, levelY(commonLevel(w))); this.rig.still = still; this.roomAt = new Int32Array(w.w * w.h); this.tankAt = new Uint8Array(w.w * w.h);
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.shade.field; fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade);
-    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground);
+    this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
@@ -154,10 +155,11 @@ export class Stage {
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
     this.water.tint(sim, sight && watched ? watched.exhibit : 0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
-    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
+    const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
+    const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
-    this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
+    this.signs.frame(sim, dt, this.cull); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     billing(sim, this.animals.cast); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
@@ -165,7 +167,7 @@ export class Stage {
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.houses, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
@@ -244,10 +246,13 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     if (probe || !(pace.wondering || (!held && pace.curious && !(++glance & 7)))) return; probe = chip.fenceSync(chip.SYNC_GPU_COMMANDS_COMPLETE, 0); chip.flush();
     const look = () => { if (!probe) return; const r = chip.isContextLost() ? chip.WAIT_FAILED : chip.clientWaitSync(probe, 0, 0), took = (performance.now() - start) / 1000; if (r === chip.TIMEOUT_EXPIRED && took < 2) { setTimeout(look, 2); return; } chip.deleteSync(probe); probe = null; spent = Math.max(spent, took); }; if (probe) setTimeout(look, 0);
   };
+  /** The animal on a sign: the ready-made picture if there is one, else its portrait drawn here. */
+  let ready: HeadShot = async () => null;
+  const head: HeadShot = async id => { const have = await ready(id); if (have) return have; const url = view.portrait('species', id, 192); if (!url) return null; const img = new Image(); img.src = url; await img.decode(); return img; };
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
   const view: View = {
     setSim(sim, opening) {
-      const old = stage, w = sim.state.world, next = new Stage(sim, still); ghost = null; chase = null;
+      const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
@@ -313,6 +318,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
     cutaway(on) { demand.wake(); if (stage) stage.cutaway = on; },
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
+    heads(from) { ready = from; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
     project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },

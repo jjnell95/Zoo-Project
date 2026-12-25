@@ -1,7 +1,7 @@
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
 import { hub, WHEEL, gondola, spokes } from './models-midway.ts';
-import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, Rot } from '../core/types.ts';
+import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, Rot, Ghost, PaintId } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
@@ -28,6 +28,8 @@ import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './model
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { MASONRY_PARS, MASONRY, markMaterials } from './view-masonry.ts';
 import { leafBoard } from './view-texture.ts';
+import { coatOf, stainable } from '../content/paints.ts';
+import { PAINT, PAINT_PARS, buildingMarks, fenceMarks, paintUniforms, tag, wear } from './models-paint.ts';
 
 /* ------------------------------------------------------------------ materials */
 const INST_V = /* glsl */`
@@ -195,8 +197,8 @@ export class Stuff {
     };
     this.plant = patch(base(), shade, { indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uPerch: { value: this.perch }, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
     this.solid = patch(base(), shade, {
-      indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: details, vertexPars: INST_V + MASONRY_PARS,
-      vertexBegin: INST_B + 'vBuild = position;', fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
+      indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
+      vertexBegin: INST_B + 'vBuild = position;' + PAINT, fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
     });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
       color: `${DISSOLVE} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); }` });
@@ -245,17 +247,19 @@ export function edgingShape(id: EdgingId, kind: number, season: Season): THREE.B
   const g = slim(edgingModel(id, kind, season), leaves), top = Math.max(0.05, g.boundingBox?.max.y ?? 0.2); scalar(g, 'aGlow', () => 0); if (leaves) scalar(g, 'aSway', (_x, y) => (id === 'flowers' ? 0.25 : 0.05) * Math.max(0, y / top) ** 1.6 * 0.4);
   g.computeBoundingBox(); g.computeBoundingSphere(); shapes.set(key, g); return g;
 }
-export const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0): THREE.BufferGeometry | null => {
+/** `dyes` says which faces take paint. */
+export const solidShape = (key: string, make: () => THREE.BufferGeometry | undefined, glow = 0, dyes?: (g: THREE.BufferGeometry) => Uint16Array | null): THREE.BufferGeometry | null => {
   const have = shapes.get(key); if (have) return have; const g = make(); if (!g || !g.attributes.position) return null;
   const s = scalar(slim(g), 'aGlow', () => glow);
   if (glow === 0 && key.endsWith(':body')) markMaterials(s);
+  if (dyes) tag(s, dyes(s));
   shapes.set(key, s); return s;
 };
-export const barrierShape = (id: BarrierId, gate: boolean) => { const k = `barrier:${id}:${gate}`; let m: ReturnType<typeof barrierModel> | null = null; const get = () => (m ??= barrierModel(id, gate)); return { body: solidShape(k + ':body', () => get().body)!, glass: solidShape(k + ':glass', () => get().glass) }; };
+export const barrierShape = (id: BarrierId, gate: boolean) => { const k = `barrier:${id}:${gate}`; let m: ReturnType<typeof barrierModel> | null = null; const get = () => (m ??= barrierModel(id, gate)); return { body: solidShape(k + ':body', () => get().body, 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) }; };
 const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
 export function buildingShape(id: BuildingId) {
   let p = buildingParts.get(id); if (p) return p;
-  const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body)!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin) };
+  const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
   buildingParts.set(id, p); return p;
 }
 /** What is on the menu, by who lives there. */
@@ -268,12 +272,14 @@ const block = () => { const k = new Kit(); k.box(1, 1, 1, '#A9A294', { p: [0, -0
 const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), mA = new THREE.Matrix4(), mB = new THREE.Matrix4();
 /** Turn that takes a model whose front faces south to one that faces `rot`. */
 export const facing = (rot: Rot) => -rot * Math.PI / 2;
+/** How far path furniture keeps from the middle of its tile: toward the back, and to one side. */
+const SETBACK: Partial<Record<BuildingId, readonly [number, number]>> = { bench: [0.27, 0], exhibit_sign: [0.41, 0], welcome_arch: [0, 0] };
 /** Where a building stands: centre of its footprint, on the highest corner. Path furniture steps back to the edge so people can pass. */
 export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, rot: Rot): { x: number; y: number; z: number; low: number; w: number; d: number; turn: number } {
   const D = BUILDINGS[def], w = sim.state.world, [fw, fd] = footprint(D, rot); let lo = Infinity, hi = 0;
   for (let j = 0; j <= fd; j++) for (let i = 0; i <= fw; i++) { const l = vertexLevel(w, Math.min(w.w, Math.max(0, x + i)), Math.min(w.h, Math.max(0, y + j))) * LEVEL_H; lo = Math.min(lo, l); hi = Math.max(hi, l); }
   if (D.onPath) {
-    const back = def === 'bench' ? 0.27 : 0.31, a = facing(rot), at = [x + 0.5 - Math.sin(a) * back + (def === 'bench' ? 0 : Math.cos(a) * 0.3), y + 0.5 - Math.cos(a) * back - (def === 'bench' ? 0 : Math.sin(a) * 0.3)], on = w.path[y * w.w + x] > 0;
+    const [back, side] = SETBACK[def] ?? [0.31, 0.3], a = facing(rot), at = [x + 0.5 - Math.sin(a) * back + Math.cos(a) * side, y + 0.5 - Math.cos(a) * back - Math.sin(a) * side], on = w.path[y * w.w + x] > 0;
     // Beside a kerb that runs at a slant a bench turns with it, and all of them stand clear of it.
     const kerb = on ? flowOn(w)?.depth(at[0], at[1]) : null, off = kerb && def === 'bench' ? angDiff(a, Math.atan2(kerb.nx, kerb.ny)) : 0, turn = Math.abs(off) < 0.9 ? a + off : a;
     const [px, py] = on ? clearOf(w, at[0], at[1], 0.17) : at, h = groundY(w, px, py) + (on ? PATH_RISE : 0);
@@ -418,8 +424,15 @@ export class Plants {
 }
 
 /* ------------------------------------------------------------------ barriers */
+export type PaintGhost = Extract<Ghost, { kind: 'paint' }>;
 const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
-interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; cond: number; body: Slot; glass: Slot | null }
+interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; cond: number; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
+/** The paint on a length of fence: that of the exhibit it is round. Between two painted ones the older has its way. */
+function stainOf(sim: Sim, e: number, id: BarrierId, trial: PaintGhost | null): PaintId | null {
+  if (!stainable(id)) return null; let out: PaintId | null = null, by = Infinity;
+  for (const t of edgeTiles(sim.state.world, e)) { const ex = t < 0 ? 0 : sim.d.exhibitAt[t], s = !ex ? null : trial?.exhibit === ex ? trial.stain : sim.d.byId.exhibit(ex)?.stain; if (s && ex < by) { out = s; by = ex; } }
+  return out;
+}
 export class Barriers {
   private readonly all = new Map<number, Fence>(); private readonly pools = new Map<string, Pool>(); private clock = 0;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {}
@@ -438,8 +451,8 @@ export class Barriers {
   }
   private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
     const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
-    const f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, cond, body: { pool: null, i: -1 }, glass: null };
-    this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, t, t, t, st);
+    const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, cond, t, stain, body: { pool: null, i: -1 }, glass: null };
+    this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
   }
@@ -459,6 +472,12 @@ export class Barriers {
     }
   }
 
+  private trial: PaintGhost | null = null; private worn = '';
+  /** Put the paint on that each exhibit has, or is trying on. Only what differs is touched. */
+  dress(sim: Sim, trial: PaintGhost | null): void {
+    const now = `${sim.edits}|${sim.d.versions.exhibits}|${trial?.exhibit ?? 0}${trial?.stain ?? ''}`; if (now === this.worn) return; this.worn = now; this.trial = trial;
+    for (const [e, f] of this.all) { const s = stainOf(sim, e, BARRIER_IDS[f.type - 1], trial); if (s === f.stain) continue; f.stain = s; f.body.pool!.tint(f.body.i, wear(f.t, s)); }
+  }
   /** What is drawn on an edge now, 0 for nothing. */
   type(e: number): number { return this.all.get(e)?.type ?? 0; }
   /** After the ground moved, or as boards weather. */
@@ -474,7 +493,7 @@ export class Barriers {
 }
 
 /* ------------------------------------------------------------------ buildings and small furniture */
-interface House { b: Building; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; spot: ReturnType<typeof buildingSpot>; rot: Rot }
+interface House { b: Building; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
@@ -519,25 +538,31 @@ export class Houses {
   }
   private put(sim: Sim, b: Building): void {
     const g = buildingShape(b.def), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${part}`, () => geo), id) : -1;
-    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot };
+    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
     if (b.def === 'ferris_wheel') {
       // In the menu the wheel is one mesh. In the park each cabin hangs from its own pivot.
       const part = (name: string, make: () => THREE.BufferGeometry) =>
-        this.turning.add(this.turning.shape(name, () => solidShape(name, make)!), id);
+        this.turning.add(this.turning.shape(name, () => solidShape(name, make, 0, g => buildingMarks('ferris_wheel', g))!), id);
       h.spin = part('spokes', () => { const k = new Kit(); spokes(k); return k.build(); });
       h.cabins = Array.from({ length: WHEEL.cars }, (_, i) => part('gondola-' + i, () => gondola(i).build()));
     }
     this.all.set(b.id, h); this.place(h); this.paint(h);
   }
   private paint(h: House): void {
-    const shut = !h.b.open, code = 20 + packState(h.b.condition, h.op), t = shut ? 0.74 : 1;
+    const shut = !h.b.open, code = 20 + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
     if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
     if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
-    for (const i of h.parts) this.solid.look(i, t, t, t, code);
-    if (h.cabins) for (const i of h.cabins) this.turning.look(i, t, t, t, code);
-    if (h.spin >= 0) this.turning.look(h.spin, t, t, t, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
+    for (const i of h.parts) this.solid.look(i, ...w, code);
+    if (h.cabins) for (const i of h.cabins) this.turning.look(i, ...w, code);
+    if (h.spin >= 0) this.turning.look(h.spin, ...w, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
     if (h.glow >= 0) this.solid.look(h.glow, shut ? 0.2 : 1, shut ? 0.2 : 1, shut ? 0.24 : 1, code); if (h.glass >= 0) this.glass.look(h.glass, 1, 1, 1, code);
     h.open = h.b.open; h.cond = Math.round(h.b.condition / 10);
+  }
+  private worn = '';
+  /** Put on the colors each building has now, or is trying on. */
+  dress(sim: Sim, trial: PaintGhost | null): void {
+    const now = `${sim.edits}|${trial?.building ?? 0}${trial?.coat ?? ''}`; if (now === this.worn) return; this.worn = now;
+    for (const [id, h] of this.all) { const c = coatOf(sim.state, trial?.building === id ? { def: h.b.def, paint: trial.coat } : h.b); if (c[0] === h.coat[0] && c[1] === h.coat[1]) continue; h.coat = c; this.paint(h); }
   }
   private drop(id: number, h: House): void {
     for (const i of [...h.parts, h.glow, h.sign, h.base]) if (i >= 0) this.solid.remove(i);

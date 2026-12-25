@@ -10,6 +10,8 @@ import { ORDER } from './view-water.ts';
 import { sketchFlow, type Flow } from './view-flow.ts';
 import { wrap } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
+import { coatOf } from '../content/paints.ts';
+import { paintedColors } from './models-paint.ts';
 import { barrierFlip, barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantHeight, plantMatrix, besidePath, propShape } from './view-objects.ts';
 import { plantSeason, monthFloat } from './view-shade.ts';
 import { leafy } from './models-foliage.ts';
@@ -43,7 +45,7 @@ const LIFT = 0.075;                                         // clears a path sla
 export class Marks {
   private readonly ink = new Ink(); private readonly draw: THREE.Mesh; private readonly through: THREE.Mesh;
   private readonly matA: THREE.MeshBasicMaterial; private readonly matB: THREE.MeshBasicMaterial;
-  private readonly good: THREE.MeshLambertMaterial; private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
+  private readonly good: THREE.MeshLambertMaterial; /** Green enough to be a plan, and pale enough to show its paint. */ private readonly dyed = ghostMaterial(rgb('#2E8A2A'), rgb('#D3F9B4'), 0.3); private readonly bad: THREE.MeshLambertMaterial; private readonly goodPlant: THREE.MeshLambertMaterial; private readonly badPlant: THREE.MeshLambertMaterial;
   private readonly ghostRoot = new THREE.Group(); private ghostKey = ''; private ghost: Ghost | null = null; private ghostNote = '';
   private overlay: OverlayId = 'none'; private overClock = 9; private overEdits = -1; private fade = 0; private overOf = 0; private best = -1;
   selected: Ref | null = null;
@@ -170,7 +172,12 @@ export class Marks {
         obj.position.set(p.x, groundY(plot, p.x, p.y), p.y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
       });
     } else if (g.kind === 'building') {
-      fresh(`b:${g.def}:${g.ok}`, () => { const s = buildingShape(g.def as BuildingId); return [this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok)]; });
+      const coat = g.ok ? coatOf(sim.state, g) : [null, null] as const, dyed = !!(coat[0] || coat[1]);
+      fresh(`b:${g.def}:${g.ok}:${coat}`, () => {
+        const s = buildingShape(g.def as BuildingId), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
+        if (dyed) for (const [i, geo] of [s.body, s.glow, s.spin, s.glass].filter(x => !!x).entries()) if (geo === s.body || geo === s.spin) { const m = o.children[i] as THREE.Mesh; m.geometry.setAttribute('color', paintedColors(geo!, coat[0], coat[1])); m.material = this.dyed; }
+        return [o];
+      });
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = s.turn;
     } else if (g.kind === 'prop') {
       const groups = new Map<PropId, typeof g.items>();
@@ -252,6 +259,12 @@ export class Marks {
       const a = facing(g.rot), dx = Math.sin(a), dy = Math.cos(a), hw = (g.rot % 2 ? fw : fd) / 2, mx = g.x + fw / 2 + dx * (hw + 0.14), my = g.y + fd / 2 + dy * (hw + 0.14), tip: [number, number] = [mx + dx * 0.34, my + dy * 0.34];
       for (const s of [-1, 1]) this.strip(w, mx - dy * 0.26 * s, my + dx * 0.26 * s, tip[0], tip[1], line * 1.6, g.ok ? CHALK : NO, pulse);
       if (D.radius && D.radius < 20) this.ring(w, g.x + fw / 2, g.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, c, 0.8, { dash: true, fill: 0.08 });
+    } else if (g.kind === 'paint') {
+      // The thing itself wears the paint already (Houses and Barriers). This says which one it is.
+      const b = g.building && sim.d.byId.building(g.building), e = g.exhibit && sim.d.byId.exhibit(g.exhibit), c = g.ok ? CHALK : NO;
+      if (b && BUILDINGS[b.def].onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.3, line, c, pulse); }
+      else if (b) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), t = new Set<number>(); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) t.add((b.y + j) * w.w + b.x + i); this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, t, line * 1.3, c, pulse); }
+      else if (e) { const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, c, pulse); }
     } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
     else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
   }
@@ -262,7 +275,7 @@ export class Marks {
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }
     const on = !this.ink.empty; this.draw.visible = this.through.visible = on; if (on) this.ink.end();
   }
-  dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
+  dispose(): void { this.clearGhost(); this.scene.remove(this.draw, this.through, this.ghostRoot); this.ink.geo.dispose(); for (const m of [this.matA, this.matB, this.good, this.dyed, this.bad, this.goodPlant, this.badPlant]) m.dispose(); }
 }
 
 const COOL_HOT: RGB[] = [TEAL, rgb('#5FB4B2'), rgb('#F4E3C1'), rgb('#F58E8C'), WARN], LEAFY: RGB[] = [rgb('#F1EDE4'), rgb('#A9C68A'), rgb('#3D6B3C')], SEEN: RGB[] = [rgb('#F1EDE4'), rgb('#8FC1BF'), TEAL], FENCED = rgb('#5A2312'), GRUBBY: RGB[] = [GOLD, rgb('#E08A3A'), rgb('#8E3B2E')], PRETTY: RGB[] = [rgb('#F1EDE4'), rgb('#E9D43A'), rgb('#0B6E72')], MARKS: RGB[] = [WARN, rgb('#F2A65A'), GOLD, rgb('#7FB069'), TEAL];

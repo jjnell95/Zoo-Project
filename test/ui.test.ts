@@ -71,7 +71,7 @@ test('every overlay but none explains its colors', () => { for (const [k, o] of 
 
 test('every item is sold once, under a tab of one of the four buttons, in words a child can read', () => {
   const all = allItems(); assert.equal(new Set(all.map(i => i.key)).size, all.length); assert.deepEqual(PANELS.map(p => p.name), ['Build', 'Adopt', 'Buildings', 'Staff']);
-  assert.equal(all.length, BARRIER_IDS.length + TERRAIN_IDS.length + 4 + PATH_IDS.length + PROP_IDS.length + BUILDING_IDS.length - 1 + PLACE_IDS.length + SPECIES_IDS.length + 5);
+  assert.equal(all.length, BARRIER_IDS.length + TERRAIN_IDS.length + 4 + PATH_IDS.length + PROP_IDS.length + BUILDING_IDS.length - 1 + PLACE_IDS.length + SPECIES_IDS.length + 5 + 1);   // four ways to shape land, five kinds of staff and one paint brush
   for (const i of all) { assert.ok(i.name && i.cost && i.blurb && i.facts.length && i.facts.every(Boolean), i.key); assert.ok(!/undefined|NaN|\u2014/.test([i.name, i.cost, i.blurb, ...i.facts].join(' ')), i.key); assert.ok(TABS.some(t => t.id === i.cat), `${i.key} is under no tab`); assert.equal(itemOfTool(i.tool)?.key, i.key); }
   for (const t of TABS) assert.ok(all.some(i => i.cat === t.id), `${t.id} is empty`);
   assert.equal(itemOf('a:dolphin')!.cat, 'ocean'); assert.equal(itemOf('a:mammoth')!.cat, 'dinos'); assert.equal(itemOf('r:boulder')!.cat, 'rocks'); assert.equal(itemOf('r:flower_bed')!.cat, 'scenery'); assert.equal(itemOf('u:bench')!.cat, 'scenery'); assert.equal(itemOf('u:snack_kiosk')!.cat, 'food'); assert.equal(itemOf('u:lean_to')!.cat, 'shelters'); assert.equal(itemOf('u:salt_lick')!.cat, 'toys');

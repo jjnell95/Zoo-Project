@@ -257,6 +257,7 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
     if (old?.intended) fresh.intended = old.intended;
+    const stain = old?.stain ?? from?.stain; if (stain) fresh.stain = stain;
     if (old && current) for (const k of ['donations', 'donationsLast', 'viewers', 'viewersLast', 'spent', 'spentLast'] as const) fresh[k] = old[k] ?? 0;
     if (from && kept.has(from)) from.food -= fresh.food;
     list.push(fresh);

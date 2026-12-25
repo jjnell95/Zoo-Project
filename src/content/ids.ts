@@ -192,6 +192,8 @@ export const BUILDING_IDS = [
   // inside exhibits: toys and treats
   'toy_ball','salt_lick','scent_post','float_toy','hide_box','puzzle_feeder','tire_swing','ice_block','basking_lamp','mud_wallow','climbing_frame','current_jet',
   'hot_spring',
+  // signs with the player's own words
+  'exhibit_sign', 'welcome_arch',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

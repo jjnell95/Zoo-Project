@@ -76,6 +76,7 @@ export class Pool {
   }
   move(i: number, m: THREE.Matrix4): void { m.toArray(this.mats, i * 16); this.dirty = true; }
   state(i: number, v: number): void { if (this.inst[i * 4 + 3] === v) return; this.inst[i * 4 + 3] = v; this.dirty = true; }
+  tint(i: number, [r, g, b]: readonly [number, number, number]): void { this.inst.set([r, g, b], i * 4); this.dirty = true; }
   /** Tint and state of a copy, to carry over when it changes shape. */
   read(i: number, m: THREE.Matrix4): [number, number, number, number] { m.fromArray(this.mats, i * 16); const k = i * 4; return [this.inst[k], this.inst[k + 1], this.inst[k + 2], this.inst[k + 3]]; }
   private room(n: number): THREE.InstancedMesh {
