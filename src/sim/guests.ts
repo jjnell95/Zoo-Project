@@ -16,7 +16,7 @@ import type { Cause } from './guest-thoughts.ts';
 import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
-import { entranceTile, FAR, field, lookoutOpen, nearestPath, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
+import { entranceTile, FAR, field, lookoutOpen, nearestPath, NOTICE, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
 import { groundRoute } from './staff-nav.ts';
 
 const MAX_GROUPS = 170;
@@ -663,7 +663,6 @@ function beginView(s: Sim, g: GuestGroup, v: Visit): void {
   const p = spots(s, e.id).find(q => q.tile === g.goal.tile);
   if (p) face(g, p.lookX, p.lookY, 0.8);
 }
-const NOTICE = 0.13;           // clarity at which an animal counts as seen
 /** What fear does to a sight. An animal at its ease is worth all of it, one looking for a way out about a third. */
 const poise = (a: Animal) => clamp(0.2 + 0.8 * (a.composure - 45) / 30, 0.2, 1);
 const UNEASY = 0.55;           // poise below which anybody can see that it is frightened

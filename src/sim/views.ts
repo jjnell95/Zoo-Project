@@ -5,13 +5,14 @@ import { BUILDINGS } from '../content/index.ts';
 import { dist, tx, ty } from '../core/grid.ts';
 import { perSim } from './animal-memory.ts';
 import { sideOf, whyUnseen, worse } from './exposure.ts';
-import { entranceTile, FAR, field, judge, lookoutOpen, nearbyViews, pathRevision, type ViewSpot, viewSpots, worth } from './paths.ts';
+import { viewing } from './exhibits.ts';
+import { entranceTile, FAR, field, judge, lookoutOpen, makesOut, nearbyViews, pathRevision, type ViewSpot, viewSpotInfo, viewSpots, worth } from './paths.ts';
 
 /** One tile of path near an exhibit: how good its view is, 0..1, and what is in the way when less than a third of what could be seen from there is left. */
 export interface Look { spot: ViewSpot; q: number; why: Block | null }
 export type Block = 'plants' | 'building' | 'fence';
 const POOR = 28;                        // exhibit.look below which people feel they have not seen much
-const LEFT = 1 / 3, NOTHING = 0.04;     // quality below which nobody stops to look
+const LEFT = 1 / 3;
 /** The order guests go by. */
 const beats = (a: Look, b: Look) => a.q > b.q || a.q === b.q && a.spot.tile < b.spot.tile;
 
@@ -61,17 +62,28 @@ export function bestView(s: Sim, exhibit: number): Look | null {
   for (const l of viewsOf(s, exhibit)) if (!best || beats(l, best)) best = l;
   return best;
 }
-/** What walls an exhibit off, when guests can walk up to it and still see nothing at all. */
-export function walledOff(s: Sim, exhibit: number): Block | null {
-  const near = viewsOf(s, exhibit), most = (why: Block) => near.filter(l => l.why === why).length * 2 > near.length;
-  return near.length && near.every(l => l.spot.quality <= NOTHING) ? most('plants') ? 'plants' : most('building') ? 'building' : 'fence' : null;
+/** What guests get of an exhibit from the places where they stop. 'ok': one of them at least shows the animals. 'cut': only one on a path that does not reach the gate does.
+ *  A block: they can walk up and still see next to nothing, and this is what is in the way. 'none': there is nowhere to stand. */
+export function lookIn(s: Sim, exhibit: number): 'none' | 'cut' | 'ok' | Block {
+  const e = s.d.byId.exhibit(exhibit); if (!e) return 'none';
+  const w = s.state.world, steps = field(s, entranceTile(s)), shows = (p: ViewSpot) => {
+    const up = lookoutOpen(s, p);
+    return up ? makesOut(s, p.x, p.y, e, s.d.byId.building(p.via)!.def !== 'viewing_blind') : makesOut(s, tx(w, p.tile) + 0.5, ty(w, p.tile) + 0.5, e, false);
+  };
+  const spots = viewSpotInfo(s, exhibit), reached = (p: ViewSpot) => steps[p.tile] < FAR;
+  const best = bestView(s, exhibit), near = spots.filter(reached);
+  // Where little is in the way at the best spot there is no wall to speak of, even if most of the ground lies behind something.
+  if (near.length && !best?.why || near.some(shows)) return 'ok';
+  if (spots.some(p => !reached(p) && shows(p))) return 'cut';
+  // The best spot is where most of them stop, so the reason there is the one they give.
+  return best?.why ?? (viewing(s, exhibit) === 'cut' ? 'cut' : 'none');
 }
 
 const NOW = { far: ' Right now the animals are far from the path.', plants: ' Right now plants or buildings hide some of the animals.', fence: ' From other spots the fence is hard to see through.' };
-/** One line for an exhibit guests can look into: where the best spot is, or what spoils even that one. Empty while they cannot look in at all, which the list of what it still needs explains. */
+/** One line for an exhibit guests can look into: where the best spot is, or what spoils even that one. Empty while they get to see nothing, which the list of what it still needs explains. */
 export function viewLine(s: Sim, exhibit: number): string {
   const e = s.d.byId.exhibit(exhibit), best = bestView(s, exhibit);
-  if (!e || !best || best.q <= NOTHING) return '';
+  if (!e || !best || lookIn(s, exhibit) !== 'ok') return '';
   const w = s.state.world, { spot: p, why } = best, n = e.tiles.length, x = tx(w, p.tile), y = ty(w, p.tile);
   let mx = 0, my = 0;
   for (const t of e.tiles) { mx += tx(w, t) / n; my += ty(w, t) / n; }

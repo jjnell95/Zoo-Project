@@ -1,8 +1,9 @@
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
-import type { Sim, BarrierDef, Building } from '../core/types.ts';
-import { BARRIERS, BUILDINGS, BARRIER_IDS } from '../content/index.ts';
+import type { Sim, BarrierDef, Building, Exhibit } from '../core/types.ts';
+import { BARRIERS, BUILDINGS, BARRIER_IDS, SPECIES } from '../content/index.ts';
 import { DIRS, dist, edgeTiles, footprint, frontTile, idx, inside, tileEdges, tx, ty, vertexLevel } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
+import { carries, cast, line, SIGHT } from './exposure.ts';
 
 /** Distance in a field to somewhere there is no way to. */
 export const FAR = 0xffff;
@@ -389,13 +390,32 @@ export function judge(s: Sim, x: number, y: number, tiles: number[], deck: boole
   return { q: Math.min(1, best * 0.75 + Math.min(1, sum / 8) * 0.45), sum, x: wx / sum, y: wy / sum };
 }
 
+/** Clarity at which an animal counts as seen. */
+export const NOTICE = 0.13;
+/** A place shows an exhibit when an animal in the open and at its ease can be made out on this share of the ground, or on this many tiles of a large one. With less, most parties go home without having seen anybody. */
+const SHOWN = 1 / 6, PLENTY = 10;
+/** Whether somebody at this point gets to see the residents. A place can be fair by `judge` and still show nothing: through a stockade no animal is ever clear enough to count.
+ *  It goes by the line and the fading of sightings(), for the largest animal, which shows from farthest. */
+export function makesOut(s: Sim, x: number, y: number, e: Exhibit, deck: boolean): boolean {
+  const w = s.state.world, herd = s.d.animalsIn(e.id), ids = herd.length ? herd.map(a => a.species) : e.intended ? [e.intended] : [], size = Math.max(0, ...ids.map(id => SPECIES[id].size));
+  const reach = SIGHT + (deck ? 3 : 0) + carries(size), dims = 0.75 - 0.4 * Math.min(1, size / 1.2), enough = Math.min(PLENTY, e.tiles.length * SHOWN);
+  let n = 0;
+  for (const t of e.tiles) {
+    const ax = tx(w, t) + 0.5, ay = ty(w, t) + 0.5, d = dist(x, y, ax, ay), best = (1 - (d / reach) ** 2 * dims) * (1 - 0.45 * s.d.cover[t]);
+    if (d > reach || best < NOTICE) continue;
+    cast(s, x, y, ax, ay);
+    if (best * line.view * (1 - line.planting * (deck ? 0.5 : 1)) >= NOTICE && ++n >= enough) return true;
+  }
+  return false;
+}
+
 /** A lookout guests can walk up to that would show them this exhibit, if only it were open. */
 export function shutLookout(s: Sim, exhibit: number): Building | undefined {
   const e = s.d.byId.exhibit(exhibit); if (!e) return undefined;
   return s.state.buildings.find(b => {
     if (b.open || BUILDINGS[b.def].role !== 'view') return false;
-    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1;
-    return !!p && door >= 0 && connected(s, door) && judge(s, p.x, p.y, e.tiles, b.def !== 'viewing_blind').q > 0.03;
+    const p = lookoutPoint(s, b, e.tiles), door = p ? doorTile(s, b) : -1, deck = b.def !== 'viewing_blind';
+    return !!p && door >= 0 && connected(s, door) && judge(s, p.x, p.y, e.tiles, deck).q > 0.03 && makesOut(s, p.x, p.y, e, deck);
   });
 }
 

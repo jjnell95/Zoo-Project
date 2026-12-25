@@ -84,6 +84,17 @@ test('guests are not said to see an exhibit from a deck that is shut, and nobody
   must(s, { type: 'setOpen', building: deck.id, open: true }); assert.equal(viewing(s, e.id), 'ok');
 });
 
+test('a closed lookout is only offered where opening it would show something, and stray path does not hide it', () => {
+  const s = field(), { x, y } = s.state.entrance, e = yard(s, x + 2, y - 16, 8, 8, 'moat', 'savanna'), seen = () => row(s, e, 'viewing')!;
+  pave(s, x, y - 4, 6, 1); pave(s, x, y - 4, 1, 4); herd(s, 'zebra', x + 5, y - 12, 3);
+  const deck = build(s, 'overlook_deck', x + 3, y - 6, 0); must(s, { type: 'setOpen', building: deck.id, open: false });
+  pave(s, x + 5, y - 17, 1, 1); assert.equal(viewing(s, e.id), 'cut', 'one tile on the far side, joined to nothing');
+  assert.match(seen().text, /^The lookout here is closed/); must(s, { type: 'setOpen', building: deck.id, open: true }); assert.equal(seen().done, true, 'and opening it is the cure');
+  // Through wooden slats there is nothing to see from up there either.
+  must(s, { type: 'setOpen', building: deck.id, open: false }); must(s, { type: 'barrier', edges: rim(s, x + 2, y - 16, 8, 8), barrier: 'stockade' });
+  assert.equal(seen().done, false); assert.doesNotMatch(seen().text, /lookout/); must(s, { type: 'setOpen', building: deck.id, open: true }); assert.match(seen().text, /^Guests can walk up, but the fence blocks the view/);
+});
+
 /* ------------------------------------------------------------------ whom it is for */
 test('whom an exhibit is for is saved with it, and nonsense in a save is dropped quietly', () => {
   const s = field(), e = yard(s, 10, 10, 6, 6, 'split_rail'), before = written(s);
