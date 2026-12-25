@@ -103,11 +103,13 @@ export class Stage {
     if (this.rooms) this.rezone();
     const land = this.landTiles;
     if (land || this.rooms) this.ground.readTiles(sim);
+    // A path bends with whatever comes to lie, or stand, beside it.
+    const bent = land || this.fences || this.turf.size ? this.ground.reline() : [];
     if (land) { const list = land === 'all' ? null : [...land]; this.ground.touch(list); this.water.buildPonds(list); }
     // Grass does not grow through floors: a new building only thins the tufts under it.
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
     if (land || this.rooms) this.water.buildTanks(sim);
-    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); this.houses.sync(sim); if (land) this.houses.reseat(sim);
+    this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); if (bent?.length) this.plants.reseat(sim, new Set(bent)); this.houses.sync(sim); if (land || bent?.length) this.houses.reseat(sim);
     if (this.fences) this.barriers.sync(sim); if (land) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
   }

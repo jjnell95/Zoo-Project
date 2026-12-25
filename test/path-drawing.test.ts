@@ -22,7 +22,7 @@ const stroke = (points: [number, number][], width = 1) => {
 
 test('line, brush and plaza each cover what the drag asked for', () => {
   const to = { x: 6, y: 5 }, s = stroke([[2, 2], [2, 5], [6, 5]]);
-  assert.deepEqual(PATH_MODES.map(m => m.v), ['line', 'brush', 'plaza']);
+  assert.deepEqual(PATH_MODES.map(m => m.v), ['line', 'curve', 'brush', 'plaza', 'round']);
   assert.equal(drawPath(D, 'line', 1, to, s).tiles.length, 8); assert.ok(drawPath(D, 'line', 1, to, s).tiles.includes(idx(D, 6, 2)));
   const b = drawPath(D, 'brush', 1, to, s); assert.deepEqual(sorted(b.tiles), sorted([...s.seen])); assert.ok(b.tiles.includes(idx(D, 2, 5))); assert.ok(!b.tiles.includes(idx(D, 6, 2)));
   const p = drawPath(D, 'plaza', 3, to, s); assert.equal(p.tiles.length, 20); assert.equal(p.note, '5 by 4 tiles');

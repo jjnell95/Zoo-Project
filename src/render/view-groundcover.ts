@@ -193,7 +193,7 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     wet = nearWater(r, x, z);
   const dry = id === savanna || id === straw || id === earth;
   const woods = id === woodland || id === jungle || id === moss;
-  const count = id === meadow ? 8 : 7;
+  const count = id === meadow ? 8 : 7, flow = r.flow;
   for (let i = 0; i < count * count; i++) {
     const u = x * count + (i % count),
       v = z * count + Math.floor(i / count);
@@ -201,6 +201,7 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     if (hash2(u, v, 100) > frequency * Math.max(.07, patch * 2.55 - .35)) continue;
     const px = (u + 0.14 + hash2(u, v, 102) * 0.72) / count,
       pz = (v + 0.14 + hash2(u, v, 103) * 0.72) / count;
+    if (flow?.near[tile] && flow.covers(px, pz, 0.05)) continue;
     if ((wet && waterness(r, px, pz) > 0.31) || (d.length && ditchDepth(d, px, pz, .205) > 0)) continue;
     const py = reliefY(r, px, pz, d, wet) - 0.005;
     const a = hash2(u, v, 104) * TAU,

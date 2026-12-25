@@ -9,7 +9,7 @@ import { BOUGHS } from '../core/canopy.ts';
 import type { PortraitSight } from './view-camera.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
-import { edgeInfo, edgeTiles, footprint, groundY, vertexLevel } from '../core/grid.ts';
+import { angDiff, edgeInfo, edgeTiles, footprint, groundY, vertexLevel } from '../core/grid.ts';
 import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
@@ -20,6 +20,7 @@ import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch
 import type { Ground } from './view-ground.ts';
 import type { Blobs } from './view-blobs.ts';
 import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
+import { clearOf, flowOn } from './view-flow.ts';
 import { ORDER } from './view-water.ts';
 import { shadowOnly } from './view-light.ts';
 import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './models-foliage.ts';
@@ -261,14 +262,17 @@ const Y = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v1 = new THREE
 /** Turn that takes a model whose front faces south to one that faces `rot`. */
 export const facing = (rot: Rot) => -rot * Math.PI / 2;
 /** Where a building stands: centre of its footprint, on the highest corner. Path furniture steps back to the edge so people can pass. */
-export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, rot: Rot): { x: number; y: number; z: number; low: number; w: number; d: number } {
+export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, rot: Rot): { x: number; y: number; z: number; low: number; w: number; d: number; turn: number } {
   const D = BUILDINGS[def], w = sim.state.world, [fw, fd] = footprint(D, rot); let lo = Infinity, hi = 0;
   for (let j = 0; j <= fd; j++) for (let i = 0; i <= fw; i++) { const l = vertexLevel(w, Math.min(w.w, Math.max(0, x + i)), Math.min(w.h, Math.max(0, y + j))) * LEVEL_H; lo = Math.min(lo, l); hi = Math.max(hi, l); }
   if (D.onPath) {
-    const back = def === 'bench' ? 0.27 : 0.31, a = facing(rot), px = x + 0.5 - Math.sin(a) * back + (def === 'bench' ? 0 : Math.cos(a) * 0.3), py = y + 0.5 - Math.cos(a) * back - (def === 'bench' ? 0 : Math.sin(a) * 0.3), h = groundY(w, px, py) + (w.path[y * w.w + x] ? PATH_RISE : 0);
-    return { x: px, y: h, z: py, low: h, w: 0.5, d: 0.5 };
+    const back = def === 'bench' ? 0.27 : 0.31, a = facing(rot), at = [x + 0.5 - Math.sin(a) * back + (def === 'bench' ? 0 : Math.cos(a) * 0.3), y + 0.5 - Math.cos(a) * back - (def === 'bench' ? 0 : Math.sin(a) * 0.3)], on = w.path[y * w.w + x] > 0;
+    // Beside a kerb that runs at a slant a bench turns with it, and all of them stand clear of it.
+    const kerb = on ? flowOn(w)?.depth(at[0], at[1]) : null, off = kerb && def === 'bench' ? angDiff(a, Math.atan2(kerb.nx, kerb.ny)) : 0, turn = Math.abs(off) < 0.9 ? a + off : a;
+    const [px, py] = on ? clearOf(w, at[0], at[1], 0.17) : at, h = groundY(w, px, py) + (on ? PATH_RISE : 0);
+    return { x: px, y: h, z: py, low: h, w: 0.5, d: 0.5, turn };
   }
-  return { x: x + fw / 2, y: hi, z: y + fd / 2, low: lo, w: fw, d: fd };
+  return { x: x + fw / 2, y: hi, z: y + fd / 2, low: lo, w: fw, d: fd, turn: facing(rot) };
 }
 /** One edge of barrier: x runs along the edge and is sheared to the ground at both ends, so posts stay upright. */
 export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0, flip = false): THREE.Matrix4 {
@@ -311,6 +315,10 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
   }
   return Math.max(center-rock.height*scale*.38,low);
 }
+/** Where a plant is drawn: where it grows, unless a path bends across that spot. */
+export function besidePath(sim: Sim, def: PropId, x: number, y: number): [number, number] {
+  const w = sim.state.world, d = PROPS[def]; return w.path[Math.floor(y) * w.w + Math.floor(x)] ? [x, y] : clearOf(w, x, y, def === 'clipped_hedge' ? 0.26 : d.size === 1 ? d.kind === 'garden' ? 0.2 : 0.13 : d.kind === 'rock' ? 0.42 : 0.2);
+}
 export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number, z: number, rot = 0, scale = 1) {
   if (def === 'clipped_hedge') return m.makeRotationY(Math.round(rot / (Math.PI / 2)) * Math.PI / 2).setPosition(x, y, z);
   return m.compose(v1.set(x, y, z), q.setFromAxisAngle(Y, rot), v2.setScalar(scale || 1));
@@ -327,9 +335,11 @@ export class Plants {
     if (!p) { const d = PROPS[id]; this.pools.set(g, p = new Pool(this.scene, g, { material: this.stuff.plant, depth: this.stuff.plantDepth, cast: d.height >= 0.25, castTo: d.height >= 0.6 ? 2 : d.height >= 0.4 ? 1 : 0 })); }
     return p;
   }
-  private seat(sim: Sim, p: Prop): number {
-    return p.id < 0 ? outerY(sim.state.world, p.x, p.y) - 0.012 : plantHeight(this.ground.relief, p.def, p.x, p.y, p.scale);
+  private seat(sim: Sim, p: Prop, [x, y]: [number, number]): number {
+    return p.id < 0 ? outerY(sim.state.world, x, y) - 0.012 : plantHeight(this.ground.relief, p.def, x, y, p.scale);
   }
+  /** A plant beside a path that bends steps back from the kerb. */
+  private spot(sim: Sim, p: Prop): [number, number] { return p.id < 0 ? [p.x, p.y] : besidePath(sim, p.def, p.x, p.y); }
   private matrix(s: Planted): THREE.Matrix4 { return plantMatrix(mA, s.p.def, s.x, s.y, s.z, s.p.rot, s.p.scale); }
   /** Match the plants on screen to the state. Works by id, so undo and load need no special care. */
   sync(sim: Sim, force = false): void {
@@ -339,7 +349,7 @@ export class Plants {
     for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
       this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
       const d = PROPS[p.def]; if (!d) continue;
-      const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), s: Planted = { p, slot: { pool: null, i: -1 }, variant, season, lag, x: p.x, y: this.seat(sim, p), z: p.y, tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
+      const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
       const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);
       this.pool(propShape(p.def, variant, season), p.def).add(s.slot, this.matrix(s), v * (1 + warm), v, v * (1 - warm), packState(100, 1)); this.all.set(p.id, s);
     }
@@ -351,7 +361,7 @@ export class Plants {
     const w = sim.state.world;
     for (const s of this.list) {
       if (tiles && !tiles.has(Math.floor(s.p.y) * w.w + Math.floor(s.p.x))) continue;
-      const y = this.seat(sim, s.p); if (Math.abs(y - s.y) < 1e-4) continue; s.y = y; s.slot.pool!.move(s.slot.i, this.matrix(s));
+      const [x, z] = this.spot(sim, s.p), y = this.seat(sim, s.p, [x, z]); if (Math.abs(y - s.y) + Math.abs(x - s.x) + Math.abs(z - s.z) < 1e-4) continue; s.x = x; s.y = y; s.z = z; s.slot.pool!.move(s.slot.i, this.matrix(s));
     }
   }
   /** Let a few plants at a time notice that the season has changed. */
@@ -482,7 +492,7 @@ export class Houses {
   /** Only the moving parts of a ride need a new matrix every frame. */
   private spin(h: House): void {
     const s = h.spot;
-    mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, facing(h.rot)), v2.setScalar(1));
+    mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.turn), v2.setScalar(1));
     if (h.cabins) {
       const y = WHEEL.center;
       mB.makeRotationZ(h.turn).setPosition(y * Math.sin(h.turn), y * (1 - Math.cos(h.turn)), 0);
@@ -491,7 +501,7 @@ export class Houses {
     } else this.turning.move(h.spin, mB.makeRotationY(h.turn).premultiply(mA));
   }
   private place(h: House): void {
-    const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, facing(h.rot)), v2.setScalar(1));
+    const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.turn), v2.setScalar(1));
     for (const i of h.parts) this.solid.move(i, mA); if (h.glow >= 0) this.solid.move(h.glow, mA); if (h.glass >= 0) this.glass.move(h.glass, mA);
     if (h.spin >= 0) this.spin(h);
     if (h.sign >= 0) this.solid.move(h.sign, mB.makeTranslation(0, 0, BUILDINGS[h.b.def].d / 2 + 0.1).premultiply(mA));
@@ -575,7 +585,7 @@ export class Houses {
     if (!this.litter) { const cap = Math.ceil(n * 1.6) + 32; this.scrap.setAttribute('aInst', new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); this.litter = new THREE.InstancedMesh(this.scrap, this.stuff.solid, cap); this.litter.frustumCulled = false; this.litter.receiveShadow = true; this.scene.add(this.litter); }
     const inst = this.scrap.attributes.aInst as THREE.InstancedBufferAttribute, C = [[1, 1, 1], [0.95, 0.88, 0.7], [0.92, 0.35, 0.42], [0.55, 0.8, 0.86]]; let j = 0;
     for (let i = 0; i < L.length; i++) if (L[i] > 12) for (let k = 0, c = Math.min(5, 1 + (L[i] / 48 | 0)); k < c; k++) {
-      const x = (i % w.w) + 0.12 + hash2(i, k, 1) * 0.76, y = ((i / w.w) | 0) + 0.12 + hash2(i, k, 2) * 0.76, s = 0.8 + hash2(i, k, 4) * 0.5, t = C[Math.floor(hash2(i, k, 5) * 4)];
+      const [x, y] = clearOf(w, (i % w.w) + 0.12 + hash2(i, k, 1) * 0.76, ((i / w.w) | 0) + 0.12 + hash2(i, k, 2) * 0.76, 0.17), s = 0.8 + hash2(i, k, 4) * 0.5, t = C[Math.floor(hash2(i, k, 5) * 4)];
       this.litter.setMatrixAt(j, mA.compose(v1.set(x, groundY(w, x, y) + (w.path[i] ? PATH_RISE : 0) + 0.004, y), q.setFromAxisAngle(Y, hash2(i, k, 3) * 6.28), v2.setScalar(s))); inst.setXYZW(j++, t[0], t[1], t[2], 20 + packState(100, 1));
     }
     this.litter.count = j; this.litter.visible = true; this.litter.instanceMatrix.needsUpdate = true; inst.needsUpdate = true;

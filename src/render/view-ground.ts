@@ -10,6 +10,7 @@ import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
+import { flowPaths, lay } from './view-flow.ts';
 import { SURFACES } from './surface-data.ts';
 import { GLSL_SURFACE, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
@@ -268,7 +269,8 @@ vec4 flecks(vec2 p, int id, float fw){
   vec3 bloom = k < 0.55 ? vec3(1.0, 1.0, 0.96) : k < 0.8 ? vec3(1.0, 0.75, 0.05) : vec3(0.92, 0.35, 0.55); if (!leafy && k < 0.55) bloom = mix(vec3(0.95, 0.65, 0.05), bloom, smoothstep(r * 0.3, r * 0.42, length(d)));
   return vec4(leafy ? leaf : bloom, a * (leafy ? .76 : flatFlowers*.86));
 }
-vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
+vec3 paving(int id, vec2 p, float turn, float fw, vec3 base){
+  vec2 run = vec2(cos(turn * 3.15396), sin(turn * 3.15396)), b = vec2(dot(p, run), dot(p, vec2(-run.y, run.x)));      // along the way the path goes, and across it
   float near = 1.0 - smoothstep(0.02, 0.075, fw);
   if (id == 0) {                                    // dirt: packed earth with a few stones trodden into it
     vec2 g = p / 0.055; vec2 c = floor(g); float h = hash1(c), r = length(fract(g) - 0.5 - (vec2(h, hash1(c + 3.0)) - 0.5) * 0.4);
@@ -359,7 +361,7 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     return mix(roundel,base*.29,smoothstep(.48-fw*4.0,.48+fw*4.0,r)*.9);
   }
   if (id == 11) {                                   // alternating three-toed tracks in sandstone
-    vec2 q = acrossX > .5 ? p.yx : p;
+    vec2 q = b.yx;
     q.y *= 2.0; float foot = mod(floor(q.y), 2.0)-.5;
     vec2 k = (fract(q) - vec2(.5+.26*foot,.54)) * vec2(1.0,.5);
     float print = length(k*vec2(.93,1.12))-.095;
@@ -370,7 +372,7 @@ vec3 paving(int id, vec2 p, float acrossX, float fw, vec3 base){
     }
     return mix(base*(.9+.14*nz(p*6.0).x),base*.43,1.0-smoothstep(-fw,fw,print));
   }
-  vec2 b = acrossX > 0.5 ? p.yx : p;                // boardwalk: planks across the way you walk
+                                                    // boardwalk: planks across the way you walk
   const float w = 1. / 7.;
   float n = floor(b.x / w), across = fract(b.x / w) - .5;
   float row = b.y*.5 + .5*mod(n, 2.), along = fract(row);
@@ -635,7 +637,7 @@ export class Ground {
     this.baseY = levelY(Math.min(commonLevel(w), minLevel(w.heights) + 1)) - 0.62;
     for (let i = 0; i < this.cw * this.ch; i++) { this.chunks.push(null); this.dirty.add(i); }
     this.scene.add(this.group);
-    this.readTiles(sim);
+    this.readTiles(sim); this.reline();
   }
 
   /** Have a piece of land painted on the sheet: the first `count` corners of its shape. */
@@ -651,7 +653,7 @@ export class Ground {
   private readonly seen = { grid: 0, plain: 0, soft: -1 };
   /** Where the sole of a boot comes to rest: on the slab, on the soil, at the bottom of a ditch, or wading to the hip. */
   footing(x: number, y: number): number {
-    const r = this.relief, w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(y))), t = ty * w.w + tx, level = groundY(w, x, y); if (w.path[t]) return level + PATH_RISE; if (r.tank[t]) return level;
+    const r = this.relief, w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(y))), t = ty * w.w + tx, level = groundY(w, x, y); if (r.flow?.near[t] ? r.flow.covers(x, y) : w.path[t]) return level + PATH_RISE; if (r.tank[t] || w.path[t]) return level;
     const d = ditches(r, tx, ty); return Math.max(reliefY(r, x, y, d, nearWater(r, tx, ty)), d.length ? -9 : level - WATER_DROP - 0.17);
   }
   /** Copy everything the shader needs to know about each tile. Small enough to do whole. */
@@ -689,6 +691,17 @@ export class Ground {
     for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const i = y * W + x; d[i] = Math.min(d[i], at(x + 1, y) + 1, at(x, y + 1) + 1, at(x + 1, y + 1) + 1.4, at(x - 1, y + 1) + 1.4); out[i] = yard[i] ? 0 : Math.round(7 * Math.min(1, Math.max(0, (6.5 - d[i]) / 2.5))); }
     return out;
   }
+  /** Work out afresh how the paths are drawn, after one of them, a fence or a building has come or gone. Returns the tiles where something lies differently now, and all of them the first time. */
+  reline(): number[] | null {
+    const r = this.relief, { w, h } = r.world, was = r.flow, plan = [r.world.path, r.world.barrier, r.world.heights, r.built];
+    // Most edits only change the soil, and leave every line where it is.
+    if (was && this.ruled.every((q, k) => q.length === plan[k].length && q.every((v, i) => v === plan[k][i]))) { lay(r.world, was); return []; }
+    this.ruled = plan.map(q => q.slice()); const now = r.flow = lay(r.world, flowPaths(r)); if (!was) return null;
+    const moved = now.since(was); if (moved.length) this.touch(moved, 0);
+    return [...new Set(moved.flatMap(t => { const out: number[] = [], x = t % w, y = (t / w) | 0; for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) out.push(j * w + i); return out; }))];
+  }
+  /** Everything the lines were last drawn from. */
+  private ruled: (Uint8Array | Int32Array)[] = [];
   /** Mark chunks that touch these tiles, neighbours included. */
   touch(tiles: number[] | null, reach = 2): void {
     this.cover.invalidate();

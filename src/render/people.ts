@@ -22,11 +22,12 @@ import { F, P, build, reach, rest, sit, walk } from './people-pose.ts';
 import type { Shade } from './view-shade.ts';
 import type { Blobs } from './view-blobs.ts';
 import type { Culler } from './view-batch.ts';
-import { buildingSpot, facing } from './view-objects.ts';
+import { buildingSpot } from './view-objects.ts';
+import { clearOf, flowOn } from './view-flow.ts';
 import { PATH_RISE } from './view-relief.ts';
 
 /* ------------------------------------------------------------------ who is where */
-interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; heading: number; phase: number; amp: number; duty: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
+interface Body { key: number; x: number; y: number; z: number; ex: number; ey: number; ez: number; kx: number; kz: number; heading: number; phase: number; amp: number; duty: number; fresh: boolean; outfit: Outfit; cut: Float32Array; extra: Piece[]; walkBack: number; walkSide: number; standFwd: number; standSide: number }
 const TRAIL = 14, STEP = 0.09, NONE: readonly Piece[] = [];
 interface Party { stamp: number; weather: Weather; size: number; carry: string; heading: number; still: number; place: string; slots: number[]; trail: Float32Array; seen: number; bodies: Body[]; rider: number; mount: number; lane: number; pram: boolean }
 
@@ -72,7 +73,7 @@ export class PeopleRenderer {
     return this.sight && this.sight.opacity(b.x, y, b.z, .24, BODY.top * b.outfit.size + .19) < 1;
   }
 
-  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, duty: 0.5, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
+  private newBody(key: number, outfit: Outfit): Body { return { key, x: 0, y: 0, z: 0, ex: 0, ey: 0, ez: 0, kx: 0, kz: 0, heading: 0, phase: hash2(key, 3) * 6.28, amp: 0, duty: 0.5, fresh: true, outfit, cut: tailor(outfit), extra: [], walkBack: 0, walkSide: 0, standFwd: 0, standSide: 0 }; }
 
   /* ---------------------------------------------------------------- guests */
   private dress(sim: Sim, g: GuestGroup): Party {
@@ -126,7 +127,7 @@ export class PeopleRenderer {
       ax = bx; ay = by;
     }
   }
-  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); return groundY(w, x, y) + (w.path[cy * w.w + cx] ? PATH_RISE : 0); }
+  private level(sim: Sim, x: number, y: number): number { const w = sim.state.world, cx = clamp(Math.floor(x), 0, w.w - 1), cy = clamp(Math.floor(y), 0, w.h - 1); const f = flowOn(w); return groundY(w, x, y) + ((f?.near[cy * w.w + cx] ? f.covers(x, y) : w.path[cy * w.w + cx]) ? PATH_RISE : 0); }
 
   private party(sim: Sim, g: GuestGroup, alpha: number, time: number, dt: number): void {
     const p = this.dress(sim, g), w = sim.state.world, n = p.size; if (!n) return; p.stamp = this.stamp;
@@ -153,7 +154,7 @@ export class PeopleRenderer {
       this.leave(p); p.place = place;
       if (house && seats) { let set = this.taken.get(house.id); if (!set) this.taken.set(house.id, set = new Set()); let k = Math.floor(hash2(g.id, house.id, 27) * seats.length); for (let tries = 0; p.slots.length < n && tries < seats.length; tries++, k = (k + 1) % seats.length) if (!set.has(k)) { set.add(k); p.slots.push(k); } }
     }
-    const D = house && BUILDINGS[house.def], spot = house && buildingSpot(sim, house.def, house.x, house.y, house.rot), a = house ? facing(house.rot) : 0, ca = Math.cos(a), sa = Math.sin(a), dirX = Math.cos(p.heading), dirZ = Math.sin(p.heading);
+    const D = house && BUILDINGS[house.def], spot = house && buildingSpot(sim, house.def, house.x, house.y, house.rot), a = spot ? spot.turn : 0, ca = Math.cos(a), sa = Math.sin(a), dirX = Math.cos(p.heading), dirZ = Math.sin(p.heading), paved = !house && w.path[clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1)] > 0;
 
     for (let q = 0; q < n; q++) {
       // The one on somebody's shoulders goes last, once there are shoulders to sit on.
@@ -161,6 +162,8 @@ export class PeopleRenderer {
       let tx = x + dirX * b.standFwd - dirZ * b.standSide, tz = y + dirZ * b.standFwd + dirX * b.standSide, ty = 0, face = p.heading, seated = false;
       if (!house || !spot || !D) {
         if (still < 1) { this.trace(p, x, y, b.walkBack); const side = b.walkSide + p.lane, h = this.at.h, wx = this.at.x - Math.sin(h) * side, wz = this.at.y + Math.cos(h) * side; tx = wx + (tx - wx) * still; tz = wz + (tz - wz) * still; if (still < 0.5) face = h; }
+        // Where the tiles of a path step to the side, the kerb cuts the corner, and so does everybody on it.
+        if (paved) { const [kx, kz] = clearOf(w, tx, tz, 0.14), e = b.fresh ? 1 : near(9, dt); b.kx += (kx - tx - b.kx) * e; b.kz += (kz - tz - b.kz) * e; tx += b.kx; tz += b.kz; }
         ty = this.level(sim, tx, tz);
       } else {
         let lx = 0, ly = 0, lz = 0, lh = 0;
