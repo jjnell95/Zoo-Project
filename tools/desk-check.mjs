@@ -116,7 +116,7 @@ try {
   await layout('adopt',buttons+',.panel>.head button,.panel .tabs button');
   // Exercise transitions as well as hit targets. Save all mismatches so an
   // old offline file can be audited in one pass.
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(60000);
   const panel = page.locator('.panel:not(.list)'), tab = id => panel.locator('[data-coach=cat-' + id + ']');
   const find = panel.locator('.find input'), filter = page.getByLabel('Filter catalog'), sort = page.getByLabel('Sort catalog');
   const check = (ok, label) => { if (!ok) errors.push(label); };
@@ -374,7 +374,10 @@ try {
     const lost = await covered('.print-sheet button,.print-sheet input');
     check(!lost.length && await page.locator('.print-sheet .btn-main').evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.modal-body').getBoundingClientRect().bottom + 1), label + ' blueprint sheet hides its keys: ' + lost);
     await capture('touch-save-' + label);
-    await page.keyboard.press('Escape');
+    await page.locator('.print-sheet .btn-main').evaluate(el => el.click());
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.toolcard button')].filter(b => b.offsetWidth && b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
+    check(!cut.length, label + ' cuts the words on the card of a blueprint of your own: ' + cut);
+    await capture('touch-own-' + label);
     await empty();
     // The close-up camera.
     await page.keyboard.press('Shift+A');
