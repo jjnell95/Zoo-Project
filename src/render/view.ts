@@ -85,7 +85,7 @@ export class Stage {
     );
   }
   /** How much of a picture this machine can afford. */
-  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.stood = ''; }
+  afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.shade.mood.uFine.value = s.shadows ? 1 : 0; this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
     const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world, !bare, this.rig.close); if (bare) this.people.ground(b, 0.42); b.end();
@@ -150,7 +150,7 @@ export class Stage {
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
     rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
-    this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
+    this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
     carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
@@ -164,7 +164,7 @@ export class Stage {
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.houses.commit(this.cull); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
-    const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle); this.motes.frame(this.mood.now.flies, this.mood.now.pollen, dots, dt);
+    const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
   }
   dispose(): void {
     this.backdrop?.dispose();

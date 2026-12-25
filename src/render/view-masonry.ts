@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
 import { SURFACES } from './surface-data.ts';
-import { WINDOW } from './view-mood.ts';
+import { SIGN, WINDOW } from './view-mood.ts';
 
 const materials = new Map<number, number>();
 // Kit writes flat linear colours into a float32 buffer. Matching them in
@@ -156,3 +156,8 @@ if (vGlow < -.5 && vGlow > -190. && uNatural > .5) {
   }
 }
 `;
+/** Whatever is painted and stands above the awning of a shop is its sign: a giant hot dog, a soda cup, the letters over the gate. Roofs have a surface of their own and stay dark. */
+export function markSigns(g: THREE.BufferGeometry, above: number) {
+  const { position: p, aGlow: tags } = g.attributes;
+  for (let k = 0; k < p.count; k += 3) if (tags.getX(k) === 0 && Math.min(p.getY(k), p.getY(k + 1), p.getY(k + 2)) > above) (tags as THREE.BufferAttribute).setX(k, SIGN).setX(k + 1, SIGN).setX(k + 2, SIGN);
+}

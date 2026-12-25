@@ -6,7 +6,7 @@ import type { BuildingId, BuildingRole, Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { groundY } from '../core/grid.ts';
 import { hub, WHEEL } from './models-midway.ts';
-import { buildingShape, buildingSpot, facing } from './view-objects.ts';
+import { FESTIVE, buildingShape, buildingSpot, facing } from './view-objects.ts';
 import { APRON, WATER_ID } from './view-relief.ts';
 import { GLOW_TOP, WINDOW, type MoodUniforms } from './view-mood.ts';
 
@@ -16,8 +16,8 @@ const SPOKES = 20;
 /** A light on a model, in its own space. `reach` is how far its pool goes, 0 for a bulb that only shines itself. `size` is how wide its halo is, 0 for none. */
 export interface Light { x: number; y: number; z: number; reach: number; power: number; size: number; color: RGB }
 const WARM: RGB = [1, 0.68, 0.32], EMBER: RGB = [1, 0.5, 0.2], PARTY: RGB[] = [[1, 0.72, 0.34], [1, 0.42, 0.34], [1, 0.8, 0.42], [0.45, 0.86, 0.7], [1, 0.62, 0.28], [0.98, 0.5, 0.72]];
-/** Who hangs bulbs along the awning, and who only has a lamp over the door. */
-const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', 'drink', 'shop']), PORCH: ReadonlySet<BuildingRole> = new Set(['house', 'show', 'restroom', 'firstaid', 'ride', 'teach', 'view', 'staff', 'vet', 'research', 'paleo']);
+/** Who has only a lamp over the door. Shops and the gate hang bulbs along the awning. */
+const PORCH: ReadonlySet<BuildingRole> = new Set(['house', 'show', 'restroom', 'firstaid', 'ride', 'teach', 'view', 'staff', 'vet', 'research', 'paleo']);
 /** Middles of the lumps a mesh falls into, with how far each reaches. Two are one when they lie within `gap`. */
 function lumps(g: THREE.BufferGeometry, gap: number, want: (i: number) => boolean): { x: number; y: number; z: number; nx: number; nz: number; n: number; r: number }[] {
   const p = g.attributes.position, q = g.attributes.normal, all: { x: number; y: number; z: number; nx: number; nz: number; n: number; r: number }[] = [];
@@ -89,7 +89,8 @@ export class Lamps {
   /** `turn` is how far round a ride is just now. */
   frame(on: boolean, pixels: number, dt: number, still: boolean, turn: (id: number) => number): void {
     this.halos.visible = on && this.u.uLamps.value > 0.02; if (!on) return;
-    const v = this.sim.d.versions, key = `${v.buildings}.${v.terrain}.${v.exhibits}`; this.wait -= dt;
+    let shut = 0; for (const b of this.sim.state.buildings) if (!b.open) shut = (Math.imul(shut, 31) + b.id) | 0;                 // opening and closing is told to nobody else
+    const v = this.sim.d.versions, key = `${v.buildings}.${v.terrain}.${v.exhibits}.${shut}`; this.wait -= dt;
     // While land is being shaped under the hand, a few times a second will do.
     if (key !== this.seen && (this.wait <= 0 || !this.stamped)) { this.seen = key; this.wait = 0.2; this.draw(); }
     if (!this.halos.visible) return; const m = this.halos.material.uniforms; m.uPixels.value = pixels; m.uStir.value = still ? 0 : 1;

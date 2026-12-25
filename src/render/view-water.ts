@@ -42,6 +42,7 @@ col = mix(col, vec3(0.97, 1.0, 1.0), max(foam*.18, lap*.37*(1.0 - smoothstep(1.3
 // The sun on the water: short soft dashes, a few together where a swell leans to the light.
 float spark = smoothstep(0.71, 0.89, w3 * 0.62 + w2 * 0.38) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
 // each frequency before it can shimmer across a distant pond.
+spark *= 1.0 - 2.0 * min(uSheen.a, 0.44);        // the midday sun is not up
 float macro = 1. - smoothstep(.004,.031,fw);
 if (macro > .001) {
   vec2 st = vec2(p.x+p.y,p.x-p.y);
@@ -176,7 +177,7 @@ export class Water {
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND,
+      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */

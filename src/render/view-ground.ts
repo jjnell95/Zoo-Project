@@ -627,7 +627,7 @@ export class Ground {
       // Only flip the two-sided sprays. A smoothed ridge can point away
       // from the camera even while its front triangles are visible.
       normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
-      light: '#ifdef TANKS\nif (paint.a > 0.75) { float net = caustic(vWorld.xz); reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * net; lampGain.y = .5 + .9 * net; }\n#endif' + GLSL_DEW,
+      light: 'if (uOverOn > 0.0 && paint.a < 0.6) asDrawn = 0.8 * uOverOn;\n#ifdef TANKS\nif (paint.a > 0.75) { float net = caustic(vWorld.xz); reflectedLight.directDiffuse *= vec3(.39,.52,.68) + .84 * net; lampGain.y = .5 + .9 * net; }\n#endif' + GLSL_DEW,
     });
     this.cover = new GroundCover(this.group,this.material);
     this.u.uCover.value = this.cover.focus;
