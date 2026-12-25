@@ -43,6 +43,7 @@ type Need = typeof NEEDS[number];
 const UNMET: Record<Need, Cause> = { bladder: 'restroom', thirst: 'thirsty', hunger: 'hungry', energy: 'nobench' };
 const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
 const TREATS = new Set(['ride', 'house', 'show']);   // nobody goes there to sit down or for a drink
+const BESIDE = 4, SIT = 70;                    // steps to a bench that are no detour, and energy below which people take one that is right there
 const FAR_ENOUGH = 80;                         // tiles anybody will walk for a sandwich
 const cents = (v: number) => Math.round(v * 100) / 100;
 
@@ -296,6 +297,8 @@ function crossGrass(s: Sim, g: GuestGroup, v: Visit): void {
 /* ------------------------------------------------------------------ making up their mind */
 const kids = (g: GuestGroup) => { let n = 0; for (const m of g.members) if (m.kind === 'child') n++; return n; };
 
+const packed = (s: Sim) => s.state.guests.length > MAX_GROUPS * 0.85;
+
 export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   const st = s.state, now = st.tick;
   v.via = 0; v.line = 0; delete v.feeding;
@@ -304,7 +307,7 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (g.mood < 15) { farewell(s, g, v, 'bye_bad'); return; }
   if (now - g.arrived > LAST_CALL) { farewell(s, g, v, 'bye_done'); return; }
 
-  const home = pathDistance(s, v.at, entranceTile(s)) / WALK + (st.guests.length > MAX_GROUPS * 0.85 ? 80 : 0), late = () => now + home > v.plan;
+  const home = pathDistance(s, v.at, entranceTile(s)) / WALK + (packed(s) ? 80 : 0), late = () => now + home > v.plan;
   // A meal from a counter is carried to a table. A very urgent need comes first.
   if (v.meal) {
     if (g.bladder >= 15 && g.thirst >= 12 && now < v.snack && tableForLunch(s, g, v)) return;
@@ -335,6 +338,10 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   if (over && unmet) { feel(g, -15); farewell(s, g, v, 'bye_bad'); return; }       // that is what they will tell the neighbors
   // One last treat on the way out, not a crawl round every counter in the place.
   if ((over ? now < v.plan : g.visited.length > 1) && chance(st, over ? 0.6 : 0.3) && treat(s, g, v)) return;
+  // Nobody walks far for a seat this late, but one right here is welcome before the way home. It is what the benches beside an exhibit are for, and it takes no time from anything they still
+  // meant to see. In a packed park they make room for the next party, as fewer would get in if everybody stayed longer.
+  const seat = over && g.energy < SIT && !packed(s) ? seatBeside(s, v) : undefined;
+  if (seat && visitService(s, g, v, seat)) return;
   if (over) { if (!lastBite(s, g, v)) farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 34 ? 'bye_bad' : 'bye_done'); return; }
   if (attendTalk(s, g, v) || seeSights(s, g, v) || pickExhibit(s, g, v)) return;
 
@@ -420,6 +427,13 @@ function tableForLunch(s: Sim, g: GuestGroup, v: Visit): boolean {
   return !!best && visitService(s, g, v, best);
 }
 
+/** The nearest free bench, if one is only a few steps away, like those that look out over an exhibit. */
+function seatBeside(s: Sim, v: Visit): Service | undefined {
+  const d = today(s), steps = field(s, v.at);
+  let near: Service | undefined, far = BESIDE + 1;
+  for (const c of services(s).list) if (c.b.def === 'bench' && c.b.open && c.door >= 0 && steps[c.door] < far && c.serving.length + (d.bound.get(c.b.id) ?? 0) < (c.def.capacity ?? 1) && !shuns(s, v, c.b.id)) { near = c; far = steps[c.door]; }
+  return near;
+}
 /** Best place to deal with a need, or null when there is none worth walking to. */
 function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | null {
   const d = today(s), steps = field(s, v.at), urgency = 1 - g[need] / 100;
