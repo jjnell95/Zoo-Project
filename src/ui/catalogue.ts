@@ -115,7 +115,7 @@ export function itemOfTool(t: Tool | null): Item | undefined {
 export function lockReason(sim: Sim, it: Item): string {
   if (it.species) { const c = sim.canBuy(it.species); return c.ok ? '' : c.reason ?? (it.research ? `Research ${researchName(it.research)} first.` : 'Not available here.'); }
   if (it.tool.kind === 'barrier' && sim.scenario.noBarriers?.includes(it.tool.id)) return 'Not allowed in this scenario.';
-  if (it.print) return printLock(sim, it.print, researchName);
+  if (it.print) return it.tool.kind === 'stamp' && it.tool.move ? '' : printLock(sim, it.print, researchName);
   return it.research && !sim.unlocked({ research: it.research } as Unlockable) ? `Research ${researchName(it.research)} first.` : '';
 }
 

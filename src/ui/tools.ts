@@ -68,7 +68,7 @@ export class Tools {
   tool: Tool | null = null;
   opts: ToolOpts = { group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, pathMode: 'line', scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all', part: 'all', flip: false };
   /** The blueprint in hand: a fresh copy, or one from the library. */
-  hand: Hand | null = null; private copies = 0; private last: Hand | null = null;
+  hand: Hand | null = null; private copies = 0; private looked: { hand: Hand | null; key: string; out: Outcome } | null = null; private last: Hand | null = null;
   readout: Readout = NOTHING;
   private paint = new PaintPlan();
   /** Ground the player has asked to be shown, until Escape, a tool or another choice puts it away. */
@@ -488,6 +488,8 @@ export class Tools {
   private judge(plan: Plan): Outcome {
     const sim = this.app.sim(); let cost = 0, ok = plan.cmds.length > 0, reason: string | undefined, caution: string | undefined, bad: number[] = [];
     if (plan.cmds.length === 1 && (plan.cmds[0].type === 'buyAnimal' || plan.cmds[0].type === 'prop')) return sim.preview(plan.cmds[0]);
+    // A design of hundreds of parts is looked over once for every tile it is held over, not once for every wiggle of the mouse.
+    if (plan.cmds[0]?.type === 'stamp' || plan.cmds[0]?.type === 'shift') { const { x, y, rot, flip } = plan.cmds[0], s = sim.state, key = [x, y, rot, flip, sim.edits, s.money, s.research.done.length].join(); if (this.looked?.hand !== this.hand || this.looked?.key !== key) this.looked = { hand: this.hand, key, out: sim.preview(plan.cmds[0]) }; return this.looked!.out; }
     const moving = plan.cmds.length === 2 && plan.cmds[0].type === 'removeBuilding';
     for (const c of plan.cmds) { const r = sim.preview(c); cost += r.cost; if (!r.ok && !(moving && c.type === 'building' && this.overOld(plan))) { ok = false; reason ??= r.reason; } if (r.bad) bad = bad.concat(r.bad); if (r.ok) caution ??= r.reason; }
     if (ok && cost > 0 && plan.cmds.length > 1 && !sim.state.freeBuild && cost > sim.state.money) { ok = false; reason = `That costs ${money(cost)}. You have ${money(sim.state.money)}.`; }
@@ -545,9 +547,9 @@ export class Tools {
   /** The copy key of an exhibit's own panel. */
   copyExhibit(id: number) { const sim = this.app.sim(), hand = takeHand(sim, `h${++this.copies}`, around(sim, id), 'exhibit'); if (typeof hand === 'string') { this.app.sfx('deny'); this.app.toast(hand, 'info'); return; } this.app.dock('blueprints'); this.take(hand); }
   /** Take a blueprint in hand, facing the way it was drawn. */
-  take(hand: Hand, move = false) { this.hand = hand; if (!move) this.last = hand; holdItem(hand.id, hand.print); this.opts.rot = 0; this.opts.flip = false; this.set({ kind: 'stamp', id: hand.id, ...(move ? { move: true } : {}) }); }
+  take(hand: Hand, move = false) { this.hand = hand; if (!move) this.last = hand; holdItem(hand.id, hand.print, move); this.opts.rot = 0; this.opts.flip = false; this.set({ kind: 'stamp', id: hand.id, ...(move ? { move: true } : {}) }); }
   /** Another choice of what comes along, while it is in hand. */
-  include(part: PrintPart) { const h = this.hand; if (!h?.box) return; const next = takeHand(this.app.sim(), h.id, h.box, part); if (typeof next === 'string') { this.app.sfx('deny'); this.app.toast(next, 'info'); return; } this.hand = this.last = next; holdItem(next.id, next.print); this.setOpts({}); }
+  include(part: PrintPart) { const h = this.hand; if (!h?.box) return; const next = takeHand(this.app.sim(), h.id, h.box, part); if (typeof next === 'string') { this.app.sfx('deny'); this.app.toast(next, 'info'); return; } this.hand = next; const move = this.tool?.kind === 'stamp' && !!this.tool.move; if (!move) this.last = next; holdItem(next.id, next.print, move); this.setOpts({}); }
   applyPaint() {
     if (!this.planning || !this.paint.size || this.tool?.kind !== 'terrain') return;
     this.plan = this.proposal();
@@ -697,7 +699,7 @@ export class Tools {
     const p = this.app.game.view.project(f.x + 0.5, f.y + 0.5), word = f.open ? f.word ?? 'Front' : 'Needs a path here', t = this.front.firstElementChild!; if (t.textContent !== word) t.textContent = word;
     this.front.classList.toggle('open', f.open); this.front.style.transform = `translate(${Math.round(p.x)}px,${Math.round(p.y)}px)`;
   }
-  reset() { if (this.opts.garden) { this.opts.garden = undefined; this.opts.mix = this.opts.scatter = false; } this.grip(false); this.over = 0; this.unhover(); this.opts.sexSet = false; this.moves = []; this.deeds = []; this.undone = []; this.hand = this.last = null; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
+  reset() { if (this.opts.garden) { this.opts.garden = undefined; this.opts.mix = this.opts.scatter = false; } this.grip(false); this.over = 0; this.unhover(); this.opts.sexSet = false; this.moves = []; this.deeds = []; this.undone = []; this.hand = this.last = this.looked = null; this.home = null; this.aloud.textContent = ''; this.ptrs.clear(); this.at = null; this.pick = null; this.set(null); }
 }
 /** How a newcomer would like it there: a face, whether the fence holds, and the first thing it would ask for. */
 export const foreCard = (f: Forecast, danger = false) => { const who = f.total === 1 ? 'it' : 'them'; return h('div', { class: 'fore' }, face(f.risk || danger ? -1 : faceFor(f.score)), h('div', null, h('b', null, danger ? 'Check the exhibit first.' : f.score >= 85 ? f.first ? 'A great home.' : 'A perfect home.' : f.score >= 70 ? 'A good home.' : f.score >= 45 ? 'An okay home.' : 'Not a good home yet.'),

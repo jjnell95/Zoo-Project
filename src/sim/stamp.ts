@@ -219,7 +219,7 @@ function groups(tiles: number[], feet: (t: number) => number[]): { tiles: number
 /** What the corners of the ground should be for the hills of a blueprint to stand on this land. `inner` leaves the ones on its outline alone, for a tight spot. */
 function rises(w: World, p: Blueprint, own: Map<number, number>, rise: number[], x0: number, y0: number): { all: Map<number, number>; inner: Map<number, number> } {
   const at = new Map<number, number>(), edge = new Set<number>(); for (const t of own.keys()) for (const v of corners(w, t)) at.set(v, 0);
-  for (const v of at.keys()) { at.set(v, rise[(Math.floor(v / (w.w + 1)) - y0) * (p.w + 1) + v % (w.w + 1) - x0]); if (tilesAt(w, v).some(t => !own.has(t)) || tilesAt(w, v).length < 4) edge.add(v); }
+  for (const v of at.keys()) { at.set(v, rise[(Math.floor(v / (w.w + 1)) - y0) * (p.w + 1) + v % (w.w + 1) - x0]); const around = tilesAt(w, v); if (around.length < 4 || around.some(t => !own.has(t))) edge.add(v); }
   const top = Math.max(...at.values()), base = Math.min(MAX_LEVEL - top, Math.max(0, middle([...edge].map(v => w.heights[v] - at.get(v)!)))), all = new Map([...at].map(([v, l]) => [v, base + l]));
   return { all, inner: new Map([...all].filter(([v]) => !edge.has(v))) };
 }

@@ -25,7 +25,7 @@ export function blueprintSheet(app: App, dialogs: Dialogs, what: 'keep' | 'share
   if (what === 'drop') { if (saved) void app.ask({ title: 'Delete this blueprint?', body: `“${saved.print.name}” will leave your library. What you have built from it stays.`, yes: 'Delete', danger: true }).then(yes => { if (!yes) return; app.tools.set(null); const no = dropPrint(saved.id); app.sfx(no ? 'deny' : 'demolish'); if (no) app.toast(no, 'bad'); app.dock('blueprints'); }); return; }
   app.sfx('open');
   if (what === 'keep') dialogs.show(saved ? 'Rename blueprint' : 'Save blueprint', close => {
-    const note = h('p', { class: 'form-note', role: 'status' }), input = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Name', spellcheck: 'false', autocomplete: 'off', value: saved?.print.name ?? nameFor(print), 'data-first': true });
+    const note = h('p', { class: 'form-note', role: 'status' }), input = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Name', spellcheck: 'false', autocomplete: 'off', value: saved?.print.name ?? nameFor(print, app.tools.hand?.called), 'data-first': true });
     const done = () => {
       const name = cleanName(input.value); if (!name) { note.textContent = 'Give it a name first.'; input.focus(); return; }
       const made = saved ? renamePrint(saved.id, name) || saved : keepPrint(print, name); if (typeof made === 'string') { app.sfx('deny'); note.textContent = made; return; }
@@ -35,7 +35,7 @@ export function blueprintSheet(app: App, dialogs: Dialogs, what: 'keep' | 'share
     return [facts(app, print), h('label', { class: 'field print-name' }, h('span', null, 'Name'), input), note, h('div', { class: 'btns end' }, btn('Cancel', close), btn('Save', done, { kind: 'main', icon: 'check' }))];
   }, { cls: 'print-sheet' });
   else dialogs.show('Share blueprint', () => {
-    const name = print.name || nameFor(print), code = printCode({ ...print, name }), note = h('p', { class: 'form-note', role: 'status' }), out = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Blueprint code', spellcheck: 'false', onfocus: () => out.select() }); out.value = code;
+    const name = print.name || nameFor(print, app.tools.hand?.called), code = printCode({ ...print, name }), note = h('p', { class: 'form-note', role: 'status' }), out = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Blueprint code', spellcheck: 'false', onfocus: () => out.select() }); out.value = code;
     const copy = async () => { out.focus(); out.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* ask the clipboard itself */ } if (!ok) try { await navigator.clipboard.writeText(code); ok = true; } catch { /* the text stays selected */ } note.textContent = ok ? 'Copied. Paste it anywhere.' : 'Selected. Copy it with your keyboard.'; };
     const file = async () => {
       const as = printFile(name); try { if (app.game.download) { if (!await app.game.download(as, code)) throw new Error(); } else { const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); h('a', { download: as, href: url }).click(); setTimeout(() => URL.revokeObjectURL(url), 30000); } note.textContent = `Check your downloads for ${as}.`; } catch { note.textContent = 'The file could not be saved here. Copy the code instead.'; }

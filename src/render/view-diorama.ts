@@ -8,7 +8,7 @@ import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { coverOf } from '../sim/blueprint.ts';
 import { wrap } from './view-batch.ts';
-import { fenceFlip } from './view-blueprint.ts';
+import { drawnGround, fenceFlip, tanked } from './view-blueprint.ts';
 import { barrierMatrix, barrierShape, buildingShape, buildingSpot, facing, plantMatrix, propShape } from './view-objects.ts';
 import { PATH_RISE, WATER_DROP } from './view-relief.ts';
 
@@ -30,12 +30,20 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   for (let i = 0; i < n; i++) {
     if (!cover[i]) continue; const x = i % p.w, y = Math.floor(i / p.w), path = p.path[i], up = path ? PATH_RISE : wet(i) ? -WATER_DROP : 0, at = (a: number, b: number, d = up) => [a, world.heights[b * W + a] * LEVEL_H + d, b];
     const lawn = !path && !p.soil[i] ? rgb('#8FA06A') : null, [a, b] = path ? [rgb(PATHS[path].color), rgb(PATHS[path].color)] : lawn ? [lawn, lawn] : tone(p.soil[i]!), mix = path ? 0 : hash2(x, y, 5) * 0.55, c = a.map((v, q) => v + (b[q] - v) * mix) as [number, number, number], shade = path ? ((x + y) % 2 ? 0.94 : 1) : 1;
-    quad(at(x, y), at(x, y + 1), at(x + 1, y + 1), at(x + 1, y), c, shade);
+    if (path || lawn) quad(at(x, y), at(x, y + 1), at(x + 1, y + 1), at(x + 1, y), c, shade);
+    else for (let q = 0; q < 2; q++) for (let r = 0; r < 2; r++) {
+      const v = (a1: number, b1: number) => [x + a1 / 2, groundY(world, x + a1 / 2, y + b1 / 2) + up, y + b1 / 2]; for (const [a1, b1] of [[q, r], [q, r + 1], [q + 1, r + 1], [q, r], [q + 1, r + 1], [q + 1, r]]) { pos.push(...v(a1, b1)); col.push(...drawnGround(p, i, a1, b1, 0.6 * hash2(2 * x + a1, 2 * y + b1, 5), c)); }
+    }
     // The cut sides, and the small steps down to water and off a path.
     for (const [dx, dy, ax, ay, bx, by] of [[0, -1, 1, 0, 0, 0], [1, 0, 1, 1, 1, 0], [0, 1, 0, 1, 1, 1], [-1, 0, 0, 0, 0, 1]] as const) {
       const next = (y + dy) * p.w + x + dx; if (!there(x + dx, y + dy)) { quad(at(x + ax, y + ay), at(x + ax, y + ay, -0.12), at(x + bx, y + by, -0.12), at(x + bx, y + by), path ? KERB : c, 0.8); const foot = (q: number, r: number) => [q, -DEEP, r]; quad(at(x + ax, y + ay, -0.12), foot(x + ax, y + ay), foot(x + bx, y + by), at(x + bx, y + by, -0.12), dx ? CLAY : EARTH); } else { const low = p.path[next] ? PATH_RISE : wet(next) ? -WATER_DROP : 0; if (low < up) quad(at(x + ax, y + ay), at(x + ax, y + ay, low), at(x + bx, y + by, low), at(x + bx, y + by), path ? KERB : EARTH); }
     }
     for (const [a1, b1] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) { const v = at(a1, b1, 0); points.push(new THREE.Vector3(v[0], v[1], v[2]), new THREE.Vector3(v[0], -DEEP, v[2])); }
+  }
+  // A tank is full to a tile's height.
+  const full = tanked(p); if (full.some(Boolean)) {
+    const top: number[] = []; full.forEach((v, i) => { if (!v) return; const x = i % p.w, y = Math.floor(i / p.w), h = groundY(world, x + 0.5, y + 0.5) + 1; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) top.push(x + a, h, y + b); });
+    const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#7FD0DE', transparent: true, opacity: 0.34, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   const soil = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), block = new THREE.Mesh(g, soil); block.castShadow = block.receiveShadow = true; root.add(block); clear.push(() => { g.dispose(); soil.dispose(); });

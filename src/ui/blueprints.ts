@@ -44,9 +44,9 @@ export function contents(p: Blueprint): string {
   return out.length ? join(out.slice(0, 3)) : 'Bare ground';
 }
 /** A name to begin with, from what stands out in it. */
-export function nameFor(p: Blueprint): string {
+export function nameFor(p: Blueprint, called?: string): string {
   const kind = p.rooms.find(r => r.species)?.species, big = [...p.stands].filter(b => !BUILDINGS[b.def].onPath).sort((a, b) => BUILDINGS[b.def].cost - BUILDINGS[a.def].cost)[0], tally = new Map<string, number>(); for (const q of p.plants) tally.set(PROPS[q.def].name, (tally.get(PROPS[q.def].name) ?? 0) + PROPS[q.def].size);
-  const plant = [...tally].sort((a, b) => b[1] - a[1])[0]?.[0], base = kind ? `${cap(inline(SPECIES[kind].name))} ${SPECIES[kind].water === 'aquatic' ? 'tank' : 'exhibit'}` : p.rooms.length ? 'Exhibit' : big ? `${BUILDINGS[big.def].name} corner` : plant ? `${plant} garden` : p.path.some(Boolean) ? 'Path' : 'Pond';
+  const plant = [...tally].sort((a, b) => b[1] - a[1])[0]?.[0], base = called ? called : kind ? `${cap(inline(SPECIES[kind].name))} ${SPECIES[kind].water === 'aquatic' ? 'tank' : 'exhibit'}` : p.rooms.length ? 'Exhibit' : big ? `${BUILDINGS[big.def].name} corner` : plant ? `${plant} garden` : p.path.some(Boolean) ? 'Path' : 'Pond';
   const short = base.slice(0, 36).trim(), taken = new Set(savedPrints().map(e => lower(e.print.name))); let name = short; for (let n = 2; taken.has(lower(name)); n++) name = `${short} ${n}`; return name;
 }
 /** A file to carry one in. */

@@ -15,8 +15,9 @@ import type { Season } from './view-shade.ts';
 
 type Stamp = Extract<Ghost, { kind: 'stamp' }>;
 export interface Inks { solid: THREE.Material; leaf: THREE.Material }
-const tint = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as const; };
-const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), WALK = PATH_IDS.map(p => tint(PATHS[p].color)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E');
+type RGB = [number, number, number];
+const tint = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as RGB; };
+const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), WALK = PATH_IDS.map(p => tint(PATHS[p].color)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E'), SHORE = tint('#D8C08A'), DEEP = tint('#3F9DB4');
 const LIFT = 0.075, STRIDE = 24;                             // vertices to a tile: a two by two patch
 
 /** The tiles inside the exhibits of a blueprint, so that its fences show their face to the guests as built ones do. */
@@ -36,16 +37,28 @@ function patch(out: Float32Array, k: number, w: World, x: number, y: number, up:
 }
 /** Slow light and shade over the ground, the same wherever it is asked for. */
 const mottle = (x: number, y: number) => 0.7 * noise(x / 2.6, y / 2.6, 17) + 0.3 * noise(x * 1.7, y * 1.7, 5);
+/** The color of the drawn ground at a corner, a side or the middle of a tile, `a` and `b` being 0, 1 or 2 half tiles into it. Neighbors run into each other,
+ *  a pond has a pale shore, and the floor of a tank is seen through its water. Under a path, and where the blueprint says nothing, `other` is the color. */
+export function drawnGround(p: Blueprint, i: number, a: number, b: number, light: number, other: RGB, out: RGB = [0, 0, 0]): RGB {
+  const x = i % p.w, y = Math.floor(i / p.w), xs = a === 0 ? [x - 1, x] : a === 2 ? [x, x + 1] : [x], ys = b === 0 ? [y - 1, y] : b === 2 ? [y, y + 1] : [y]; let n = 0, water = 0, r = 0, g = 0, l = 0;
+  for (const j of ys) for (const k of xs) { if (k < 0 || j < 0 || k >= p.w || j >= p.h) continue; const id = p.path[j * p.w + k] ? null : p.soil[j * p.w + k]; if (!id) continue; const s = TERRAIN_IDS.indexOf(id), c = SOIL[s], d = DARK[s]; n++; if (TERRAIN[id].water) water++; r += c[0] + (d[0] - c[0]) * light; g += c[1] + (d[1] - c[1]) * light; l += c[2] + (d[2] - c[2]) * light; }
+  if (!n) { out[0] = other[0]; out[1] = other[1]; out[2] = other[2]; return out; }
+  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? 0.5 : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
+  for (let q = 0; q < 3; q++) { out[q] += (SHORE[q] - out[q]) * shore; out[q] += (DEEP[q] - out[q]) * deep; } return out;
+}
+const tanks = new WeakMap<Blueprint, Uint8Array>();
+/** The tiles that will be under water behind glass. */
+export function tanked(p: Blueprint): Uint8Array { let t = tanks.get(p); if (!t) { tanks.set(p, t = new Uint8Array(p.w * p.h)); for (const r of p.rooms) if (r.salinity) for (const i of roomTiles(p, r)) t[i] = 1; } return t; }
 class Slab {
   readonly mesh: THREE.Mesh; private n = 0; private pos = new Float32Array(0); private col = new Float32Array(0);
   constructor(root: THREE.Object3D) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = ORDER.marks - 0.5; this.mesh.visible = false; root.add(this.mesh);
   }
-  lay(tiles: number, put: (k: number) => { x: number; y: number; up: number; inset: number; c: readonly [number, number, number]; d?: readonly [number, number, number]; a: number }, w: World): void {
+  lay(tiles: number, put: (k: number) => { x: number; y: number; up: number; inset: number; c: RGB; ground?: Blueprint; i?: number; a: number }, w: World): void {
     this.mesh.visible = tiles > 0; if (!tiles) return;
     if (tiles > this.n) { this.n = Math.ceil(tiles * 1.3); this.pos = new Float32Array(this.n * STRIDE * 3); this.col = new Float32Array(this.n * STRIDE * 4); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 4)); this.mesh.geometry.dispose(); this.mesh.geometry = g; }
-    for (let k = 0; k < tiles; k++) { const { x, y, up, inset, c, d, a } = put(k); patch(this.pos, k * STRIDE * 3, w, x, y, up, inset); for (let v = k * STRIDE; v < (k + 1) * STRIDE; v++) { const m = d ? mottle(this.pos[v * 3], this.pos[v * 3 + 2]) : 0; for (let q = 0; q < 3; q++) this.col[v * 4 + q] = d ? c[q] + (d[q] - c[q]) * m : c[q]; this.col[v * 4 + 3] = a; } }
+    for (let k = 0; k < tiles; k++) { const { x, y, up, inset, c, ground, i = 0, a } = put(k), ink: RGB = [0, 0, 0]; patch(this.pos, k * STRIDE * 3, w, x, y, up, inset); for (let v = k * STRIDE; v < (k + 1) * STRIDE; v++) { const px = this.pos[v * 3], pz = this.pos[v * 3 + 2], k3 = ground ? drawnGround(ground, i, Math.round((px - x) * 2), Math.round((pz - y) * 2), mottle(px, pz), c, ink) : c; for (let q = 0; q < 3; q++) this.col[v * 4 + q] = k3[q]; this.col[v * 4 + 3] = a; } }
     const g = this.mesh.geometry; g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; g.setDrawRange(0, tiles * STRIDE);
   }
   dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.removeFromParent(); }
@@ -86,7 +99,7 @@ export class PrintGhost {
     const at: Setting = { sim: Object.create(sim, { state: { value: { ...sim.state, world: next } } }) as Sim, relief: Object.create(relief, { world: { value: next } }) as Relief, x: g.x, y: g.y }, ink = g.ok ? this.inks.good : this.inks.bad;
     for (const r of this.rows) { r.mesh.material = r.mesh.userData.leaf ? ink.leaf : ink.solid; for (let i = 0; i < r.n; i++) r.mesh.setMatrixAt(i, r.place(mm, i, at) ? mm : hidden); r.mesh.instanceMatrix.needsUpdate = true; }
     const bad = new Set(g.bad ?? []);
-    this.slab.lay(tiles.length, k => { const i = tiles[k], x = g.x + i % p.w, y = g.y + Math.floor(i / p.w), t = y * w.w + x, path = next.path[t], no = bad.has(t); return { x, y, up: LIFT + (path ? PATH_RISE : 0), inset: path ? 0.015 : 0, c: no ? NO : !g.ok ? PALE : path ? WALK[path - 1] : SOIL[next.terrain[t]], d: g.ok && !no && !path ? DARK[next.terrain[t]] : undefined, a: no ? 0.5 : !g.ok ? 0.26 : path ? (x + y) % 2 ? 0.92 : 0.98 : 0.9 }; }, next);
+    this.slab.lay(tiles.length, k => { const i = tiles[k], x = g.x + i % p.w, y = g.y + Math.floor(i / p.w), t = y * w.w + x, path = next.path[t], no = bad.has(t); return { x, y, up: LIFT + (path ? PATH_RISE : 0), inset: path ? 0.015 : 0, c: no ? NO : !g.ok ? PALE : path ? WALK[path - 1] : SOIL[next.terrain[t]], ground: g.ok && !no && !path ? p : undefined, i, a: no ? 0.5 : !g.ok ? 0.26 : path ? (x + y) % 2 ? 0.92 : 0.98 : 0.9 }; }, next);
     const old = g.from ?? []; this.source.lay(old.length, k => ({ x: old[k] % w.w, y: Math.floor(old[k] / w.w), up: LIFT, inset: 0.05, c: GONE, a: 0.42 }), w);
   }
   dispose(): void { this.clear(); this.slab.dispose(); this.source.dispose(); }

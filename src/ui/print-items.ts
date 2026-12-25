@@ -22,7 +22,7 @@ export function printItem(id: string, p: Blueprint): Item {
 export const libraryItems = (): Item[] => savedPrints().map(e => printItem(`s${e.id}`, e.print));
 let held: Item | null = null;
 /** What the pointer carries, saved or not. */
-export function holdItem(id: string, p: Blueprint): void { held = printItem(id, p); }
+export function holdItem(id: string, p: Blueprint, move = false): void { const it = printItem(id, p); held = move ? { ...it, name: 'Moving', price: 0, cost: 'Half price', tool: { kind: 'stamp', id, move: true }, blurb: `${contents(p)}. Click where all of it should go.`, facts: [] } : it; }
 export const printItemOf = (id: string): Item | undefined => (held?.key === `bp:${id}` ? held : libraryItems().find(i => i.key === `bp:${id}`));
 /** The first thing that stands in the way of building one here, or nothing. */
 export function printLock(sim: Sim, p: Blueprint, nodeName: (id: string) => string): string {

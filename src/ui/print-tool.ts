@@ -8,8 +8,8 @@ import { coverOf, takeArea, turnPrint } from '../sim/blueprint.ts';
 import { contents, savedPrints } from './blueprints.ts';
 import { rectOf, type Pt } from './geom.ts';
 
-/** What the pointer carries. `box` and `part` are how a copy was taken, for taking it again another way and for a move, and `lies` is where its paper lay. */
-export interface Hand { id: string; print: Blueprint; box?: Area; part?: PrintPart; lies?: Area; edits: number }
+/** What the pointer carries. `called` is the name of the one exhibit in it. `box` and `part` are how a copy was taken, for taking it again another way and for a move, and `lies` is where its paper lay. */
+export interface Hand { id: string; print: Blueprint; box?: Area; part?: PrintPart; lies?: Area; edits: number; called?: string }
 export const PARTS: { v: PrintPart; name: string; title: string }[] = [
   { v: 'all', name: 'Everything', title: 'Ground, plants, paths, fences and buildings' }, { v: 'garden', name: 'Garden', title: 'Plants, ponds and painted ground' },
   { v: 'built', name: 'Paths and buildings', title: 'Paths, benches, stands and shops' }, { v: 'exhibit', name: 'Exhibit', title: 'Whole exhibits, with their fences. Click inside one, or drag around several' },
@@ -51,7 +51,7 @@ export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean
   return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}` };
 }
 /** Take a box of the ground in hand. Asked again for another choice, or because the zoo has changed. A string says why it cannot be done. */
-export function takeHand(sim: Sim, id: string, box: Area, part: PrintPart): Hand | string { const t = takeArea(sim, box, part); return typeof t === 'string' ? t : { id, print: t.print, box, part, lies: t.area, edits: sim.edits }; }
+export function takeHand(sim: Sim, id: string, box: Area, part: PrintPart): Hand | string { const t = takeArea(sim, box, part); return typeof t === 'string' ? t : { id, print: t.print, box, part, lies: t.area, edits: sim.edits, ...(t.rooms.length === 1 && part === 'exhibit' ? { called: t.rooms[0].name } : {}) }; }
 export const savedHand = (id: string): Hand | null => { const e = savedPrints().find(s => `s${s.id}` === id); return e ? { id, print: e.print, edits: 0 } : null; };
 /** The lowest point of a design on the screen, for the tag that goes with it. */
 export function below(app: App, g: Extract<Ghost, { kind: 'stamp' }>): Pt { const v = app.game.view, all = [[0, 0], [g.print.w, 0], [0, g.print.h], [g.print.w, g.print.h]].map(([x, y]) => v.project(g.x + x, g.y + y)); return { x: all.reduce((n, q) => n + q.x, 0) / 4, y: Math.max(...all.map(q => q.y)) }; }
