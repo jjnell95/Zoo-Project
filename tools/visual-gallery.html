@@ -362,7 +362,7 @@ if (route) {
     const pin = r.pin === 'plain' ? 'light' : 'high';
     const again = route.rows.some(t => t !== r && t.park === r.park && t.pin === r.pin);
     const title = location + ' · ' + pin + (again ? ' · tick ' + r.tick : '');
-    const tr = row(body, [title, ...r.seconds.map(t => t.toFixed(1) + ' s')], 'td');
+    const tr = row(body, [title, ...r.seconds.map(t => t.toFixed(2) + ' s')], 'td');
     for (const [i, pair] of r.ranges.entries()) {
       if (r.runs[i] < 2) continue;
       const range = document.createElement('span');
