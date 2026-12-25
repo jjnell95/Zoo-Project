@@ -459,7 +459,7 @@ export class AnimalRenderer {
     }
     // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
     const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
-    const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : spring ? springDip(x - spring.x - 1, z - spring.y - 1) : 0;
+    const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : spring ? Math.min(springDip(x - spring.x - 1, z - spring.y - 1), Math.max(0, r.box.max.y * k.scale * 0.55 - SPRING.water)) : 0;      // a little one sits where it is shallow
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
     if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
       const lastAir = c.air, u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);

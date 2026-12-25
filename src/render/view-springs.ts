@@ -13,7 +13,7 @@ const PUFFS = 22;
 const WATER_V = /* glsl */`
 varying vec2 vAt; varying vec3 vPlace;
 void main() { vAt = position.xz; vec4 w = instanceMatrix * vec4(position, 1.0); vPlace = w.xyz; gl_Position = projectionMatrix * modelViewMatrix * w; }`;
-// Rings run out from under the spout, and the light breaks up on slow swells. The rim is left to the painted pool below.
+// Rings run out from under the spout, and the light breaks up on slow swells. It pales toward the shallow rim.
 const WATER_F = /* glsl */`
 uniform float uTime; uniform float uCold; varying vec2 vAt; varying vec3 vPlace;
 ${GLSL_NOISE}
@@ -22,8 +22,8 @@ void main() {
   vec2 q = vAt * 5.2; float a = nzs(q + vec2(t * 0.31, t * 0.17)).x, b = nzs(q * 1.7 - vec2(t * 0.23, -t * 0.29) + 11.0).y;
   float swell = smoothstep(0.42, 0.95, a * 0.6 + b * 0.55), d = length(vAt - vec2(-0.42, -0.53)), ring = sin(d * 58.0 - t * 7.0) * exp(-d * 5.2) * (1.0 - smoothstep(0.008, 0.03, px));
   vec3 c = mix(vec3(0.22, 0.52, 0.52), vec3(0.62, 0.86, 0.83), clamp(0.2 + swell * 0.7 + ring * 0.8, 0.0, 1.0)); c = mix(c, vec3(0.86, 0.95, 0.96), 0.08 * uCold);
-  float edge = 1.0 - smoothstep(0.9, 1.0, r + (a - 0.5) * 0.05);
-  gl_FragColor = vec4(c, edge * (0.38 + 0.26 * swell + 0.3 * max(0.0, ring)));
+  float edge = 1.0 - smoothstep(0.96, 1.0, r);
+  gl_FragColor = vec4(mix(c, vec3(0.62, 0.86, 0.83), 0.35 * smoothstep(0.72, 1.0, r)), edge * 0.96);      // all but opaque: the pool below is painted for portraits, and in winter the snow lies on it
   #include <colorspace_fragment>
 }`;
 const STEAM_V = /* glsl */`
@@ -55,7 +55,7 @@ export class Springs {
   private stamp = ''; private n = 0;
   constructor(private scene: THREE.Object3D, shade: Shade, order: number) {
     const uniforms = { uTime: shade.u.uTime, uNoise: shade.u.uNoise, ...this.own }, make = (vertexShader: string, fragmentShader: string) => new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false });
-    this.water = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), make(WATER_V, WATER_F), 4);
+    this.water = new THREE.InstancedMesh(new THREE.CircleGeometry(1.03, 40).rotateX(-Math.PI / 2), make(WATER_V, WATER_F), 4);
     const quad = new THREE.InstancedBufferGeometry(); quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); quad.setIndex([0, 1, 2, 0, 2, 3]);
     this.steam = new THREE.Mesh(quad, make(STEAM_V, STEAM_F));
     this.water.name = 'Hot spring'; this.steam.name = 'Steam'; this.water.renderOrder = order; this.steam.renderOrder = order + 5;
@@ -82,7 +82,7 @@ export class Springs {
   frame(sim: Sim, winter: number, summer: number, snow: number, level: number, calm: boolean): void {
     const v = sim.d.versions, stamp = `${v.buildings}.${v.terrain}`; if (stamp !== this.stamp) { this.stamp = stamp; this.lay(sim); }
     if (!this.n) return; this.own.uCold.value = 0.12 + 0.88 * Math.min(1, Math.max(winter, 0.45 * (1 - summer))); this.own.uCalm.value = calm ? 0.3 : 1;
-    this.snow.visible = snow > 0.2; this.water.visible = level < 2; this.steam.visible = true; this.steam.geometry.instanceCount = this.n * (level > 1 ? 6 : level ? 11 : PUFFS);
+    this.snow.visible = snow > 0.2; this.water.visible = true; this.steam.visible = true; this.steam.geometry.instanceCount = this.n * (level > 1 ? 6 : level ? 11 : PUFFS);
   }
   dispose(): void { this.scene.remove(this.water, this.steam, this.snow); this.water.dispose(); this.snow.dispose(); for (const o of [this.water, this.steam, this.snow]) { o.geometry.dispose(); o.material.dispose(); } }
 }
