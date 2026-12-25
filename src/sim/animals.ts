@@ -31,6 +31,8 @@ const FRIGHT = 0.175;                   // more off for every point of calm belo
 const studbooks = (s: Sim) => s.state.research.done.includes('studbooks');
 const label = (a: Animal) => `${a.name} the ${spoken(a.species)[0]}`;
 const he = (a: Animal) => (a.sex === 'm' ? 'He' : 'She');
+/** The father carries the eggs. */
+const BROODING_FATHERS = new Set<SpeciesId>(['seahorse', 'leafy_seadragon']);
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 /* ------------------------------------------------------------------ coming and going */
@@ -229,7 +231,7 @@ function court(s: Sim, f: Animal): void {
   const st = s.state, sp = SPECIES[f.species], ready = (a: Animal) => grown(s, a) && a.happiness > 65 && !a.sick && a.health > 45 && yearsOld(s, a) < sp.lifespan * 0.85;
   if (f.pregnant || !f.exhibit || !ready(f)) return;
   const here = s.d.animalsIn(f.exhibit).filter(a => a.species === f.species);
-  const pouch = f.species === 'seahorse';
+  const pouch = BROODING_FATHERS.has(f.species);
   const males = here.filter(a => a.sex === 'm' && ready(a) && !a.pregnant);
   if (!males.length || (pouch && here.some(a => a.damOfYoung === f.id))) return;
   // She raises one litter at a time.
@@ -242,7 +244,7 @@ function court(s: Sim, f: Animal): void {
   carrier.sireOfYoung = m.id;
   if (pouch) {
     carrier.damOfYoung = f.id;
-    sayAbout(s, m, 'expecting', 'info', `${m.name} is carrying eggs from ${f.name} in his pouch. Watch for tiny seahorses!`);
+    sayAbout(s, m, 'expecting', 'info', `${m.name} is carrying eggs from ${f.name} ${f.species === 'seahorse' ? 'in his pouch' : 'under his tail'}. Watch for tiny ${f.species === 'seahorse' ? 'seahorses' : 'seadragons'}!`);
     return;
   }
   sayAbout(s, f, 'expecting', 'info', `${label(f)} ${hatches(f.species) ? 'has eggs on the way' : 'is going to have a baby'}. ${m.name} is the father.`);

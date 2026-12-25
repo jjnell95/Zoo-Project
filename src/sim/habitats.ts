@@ -87,11 +87,12 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   // Fill from different centres, stopping each soil at its share of the exhibit.
   // Put water down first to get a continuous pool with a gently irregular shore.
   const mix = (Object.entries(sp.terrain) as [TerrainId, number][]).sort(([a, p], [b, q]) => Number(!!TERRAIN[b].water) - Number(!!TERRAIN[a].water) || p - q);
-  let remaining = cells.slice(), share = 0;
+  let remaining = cells.slice(), share = 0, pool: Spot | undefined;
   for (const [n, [soil, fraction]] of mix.entries()) {
     const wet = TERRAIN[soil].water, colors = tones.get(soil)!.filter(k => TERRAIN[k].biomes.includes(sp.biome));
     const alt = colors.length ? colors[Math.floor(rnd(38 + n) * colors.length)] : undefined;
     const cx = (wet ? 0.65 + rnd(1) * 0.23 : rnd(n + 3)) * width, cy = (wet ? 0.28 + rnd(2) * 0.45 : rnd(n + 12)) * depth;
+    if (wet) pool ??= { x: cx / width, y: cy / depth };
     const distance = (t: typeof cells[number]) => (t.i - cx) ** 2 + (t.j - cy) ** 2 * 0.84 + rnd(50 + t.key) * 2.2;
     remaining.sort((a, b) => distance(a) - distance(b));
     share += fraction;
@@ -141,7 +142,9 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const roof = roofs.sort((a, b) => rank(a) - rank(b))[0];
   if (roof && roof.capacity) {
     const demand = shelterUnits(sp) * starterGroup(sp);
-    for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, 0.1 + 0.25 * rnd(n + 25), 0.1)) break;
+    // A platypus digs in at the water's edge. The first dry ground beside the pool will do.
+    const bank = sp.id === 'platypus' ? pool : undefined;
+    for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, bank ? bank.x : 0.1 + 0.25 * rnd(n + 25), bank ? bank.y : 0.1)) break;
   }
   const toys = likedToys(sp.id).filter(k => s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));
   const toyRank = (k: BuildingId) => k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
@@ -165,7 +168,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     // Where the local biome supports them, reserve the first suitable
     // rock for basking and the first flexible stem for a seahorse.
     const feature = rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
-      !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) : null;
+      !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) :
+      !rocks && sp.id === 'leafy_seadragon' ? options.find(p => p.id === 'kelp') ?? options.find(p => p.flexible) : null;
     let n = 0;
     while (goal > 0.001 && spots.length > 1) {
       const t = spots.shift()!;

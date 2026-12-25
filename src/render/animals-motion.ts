@@ -77,12 +77,15 @@ export interface Plan {
   chin: number;                              // how flat it lays its head when asleep on its belly, 0..1
   skin: 'hair' | 'hide' | 'wet';             // hair or feathers, bare skin or scales, and skin that shines
   swimmer: Swim | null;
+  stroke: null | ((j: Joints, c: Cue) => void); // runs after the legs are solved: forefeet that row
+  airing: boolean;                           // birds: spreads its wings and holds them out to dry
+  shutEyed: boolean;                         // dives with its eyes closed
   pose: null | ((j: Joints, c: Cue) => void); // runs after the body, neck and tail are set and before the legs are solved: trains, crests, fins
 }
 const PLAN: Plan = {
   walk: 'lateral', run: 'gallop', stride: 1, lift: 1, eat: 'graze', drink: 'reach', sleep: ['sternal'], sit: 'sternal', neckW: [1], neckMax: 2, headDown: -0.3, stoop: [0, 0],
   walkNeck: -0.06, runNeck: -0.25, browse: 0.35, tail: 'swish', tailRest: 0, tailRun: 0.5, tailUp: 1, bob: 0, tilt: 1, waterline: 0.62, swimPitch: 0.08, wade: false, rear: 1, upright: 0, hand: null, look: 0.9,
-  heave: 0.02, voice: 'roar', sentry: 0, oneLeg: 0.25, shy: 0.5, chin: 1, skin: 'hair', swimmer: null, pose: null,
+  heave: 0.02, voice: 'roar', sentry: 0, oneLeg: 0.25, shy: 0.5, chin: 1, skin: 'hair', swimmer: null, stroke: null, shutEyed: false, airing: false, pose: null,
 };
 
 /** Posture. All angles are added to the drawn stance. Written out number by number, because looping over names every frame costs a boxed copy of each. */
@@ -138,6 +141,9 @@ export interface Cue {
   bite?: number;                                         // height of the leaves it is eating above its feet, in drawing metres
   peek?: number;                                         // 0..1 keeping watch over the edge of a stone
   bath?: number;                                         // 0..1 sitting in a hot spring
+  dive?: number; plunge?: number;                        // pond swimmers: 0..1 how far under, and -1..1 how fast it is going down or coming up
+  carry?: boolean;                                       // on its way to the bank with a fish
+  peer?: number; beat?: number;                          // 0..1 standing up out of the water for a look, and where it is in a scoop of the bill (animals-dips.ts)
   p: Pose;
 }
 
@@ -540,7 +546,7 @@ function posture(r: Rig, c: Cue): Pose {
       break;
     }
     case 'rear': {      // up on the hind legs, and down again after a good look
-      const u = (t * 0.2 + s) % 1, k = u < 0.16 ? smooth(u / 0.16) : u < 0.62 ? 1 : u < 0.78 ? 1 - smooth((u - 0.62) / 0.16) : 0, hoof = L.sit === 'sternal' && !L.hand, a = hoof ? 0.72 : 1.05;
+      const u = L.airing ? 0.3 : (t * 0.2 + s) % 1, k = u < 0.16 ? smooth(u / 0.16) : u < 0.62 ? 1 : u < 0.78 ? 1 - smooth((u - 0.62) / 0.16) : 0, hoof = L.sit === 'sternal' && !L.hand, a = hoof ? 0.72 : 1.05;
       if (r.legs.length < 4) { bend(g, r, 0.35 * k); g.head = 0.1; g.wing = 0.9 * k; g.nyaw = 0.5 * wave(t, s); break; }
       g.rear = a * k; g.dh = 0.1 * k; g.hx = hoof ? 0 : 0.12 * k; g.paw = k; bend(g, r, -a * 0.35 * k); g.head = -a * 0.35 * k; g.nyaw = 0.6 * wave(t * 0.9, s) * k; g.ears = -0.1; g.jaw = 0.12 * k; g.trunk = -2.9 * k; g.tail = 0.3 * k; break;
     }
@@ -734,6 +740,7 @@ export function animate(r: Rig, c: Cue): Joints {
     if (l.sprawl) { sprawl(r, l, J, p, fx, fy, t); continue; }
     step[0] = fx; step[1] = fy; step[2] = air * hopping; solve(r, l, J, p, c, i, ph, duty);
   }
+  if (L.stroke) L.stroke(J, c);
   if (r.foldedTail?.waist && Math.abs(p.nest) > .0001) {
     // Bow about the waist after solving the legs. The rear half turns
     // with the root. The skin interpolates through the same arc to the

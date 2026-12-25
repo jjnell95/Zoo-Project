@@ -97,7 +97,13 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'seahorse') return 'Holding on to a plant';
     if (species === 'wobbegong') return 'Lying in ambush';
     if (species === 'moray') return 'Waiting on the reef';
+    if (species === 'leafy_seadragon') return 'Hiding among the plants';
   }
+  if (a === 'swim') {
+    if (species === 'platypus') return 'Searching the bottom for food';
+    if (species === 'leafy_seadragon') return 'Drifting like seaweed';
+  }
+  if (species === 'pelican' && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
