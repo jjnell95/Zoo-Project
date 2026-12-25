@@ -46,7 +46,8 @@ export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): voi
         [xN, yN, B * 1.02, B * 0.84, B * 1.12], ...(full ? [[xF + B * 0.05, yF + B * 1.6, B * 0.98, B * 0.82, B * 1.12] as Ring] : []),
         [xF, yF, B * 1.2, B * 1.14, B * 1.5], ...(full ? [[(xF + xC) / 2 + B * 0.12, (yF + yC) / 2, B * 0.98, B * 0.96, B * 1.02] as Ring] : []), [xC, yC, H * 0.6, H * 0.7, H * 0.62], [sx + H * 0.25, 0, H, H * 0.82]], spans(o.low, full ? [0, 0, 1, 1, 2, 2, 3] : [0, 1, 2, 3]), { z, seg, caps: 'end', sole: true });
       if (s.fine && (o.cloven ?? true)) {
-        const ink = '#1B1513';
+        // Horn a shade darker than the hoof, so the cleft of a pale foot is a line and not a black spike at its toe.
+        const horn = typeof o.low === 'string' ? o.low : o.low(0, 3), ink = /^#[0-9a-f]{6}$/i.test(horn) ? '#' + [1, 3, 5].map(i => Math.round(parseInt(horn.slice(i, i + 2), 16) * 0.62).toString(16).padStart(2, '0')).join('') : '#1B1513';
         s.stamp([[z - H * 0.05, yC * 0.92], [z + H * 0.05, yC * 0.92], [z + H * 0.11, 0], [z - H * 0.11, 0]], ink, { from: 'front', last: true, eps: H * 0.03, min: 0.3 });
         if (full && H < B * 1.9) for (const q of [-1, 1]) s.stud([xF - B * 1.13, yF - B * 0.42, z + q * B * 0.56], [-0.75, -0.6, q * 0.3], B * 0.4, B * 0.34, ink, { sides: 6 });      // dewclaws. A camel's broad pad has none
       }
