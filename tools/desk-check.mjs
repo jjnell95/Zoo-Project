@@ -22,8 +22,8 @@ try {
     route.fulfill({ body, contentType: 'text/html' }) : (errors.push('Network request'), route.abort()));
   await page.goto(url);
   await page.waitForSelector('html[data-ready]');
-  async function layout(name, selector) {
-    for (const [width,height,large] of matrix) {
+  async function layout(name, selector, sizes = matrix) {
+    for (const [width,height,large] of sizes) {
       await page.setViewportSize({ width, height });
       const label = [name,width,height,large && 'large'].filter(Boolean).join('-');
       const failures = await page.evaluate(async ([selector,large]) => {
@@ -39,6 +39,15 @@ try {
             issues.push(id(el)+' outside screen');
           else if (!el.contains(top) && !el.disabled && getComputedStyle(el).pointerEvents !== 'none')
             issues.push(id(el)+' covered by '+id(top));
+        }
+        if (document.querySelector('.front.live .home')) {
+          // The cast stands in the middle of a portrait. In a wide view
+          // it flanks the sign. Leave the animals clear for pointerdown.
+          const xs = innerWidth < innerHeight ? [.25, .5, .75] : [.16, .84];
+          for (const x of xs) {
+            const hit = document.elementFromPoint(innerWidth*x, innerHeight*.47);
+            if (!hit?.matches('.home, .front')) issues.push('Live stage blocked at '+x+' by '+id(hit));
+          }
         }
         const bounds = ['.bar','.side','.corner','.panel'].map(s => document.querySelector(s)?.getBoundingClientRect());
         for (const [i,a] of bounds.entries()) for (const [j,b] of bounds.entries()) {
@@ -56,6 +65,35 @@ try {
     await page.evaluate(() => document.documentElement.classList.remove('mm-large'));
   }
   await layout('menu','.home button');
+  // Keep the stage still across resizes. The real menu controls, labels
+  // and event targets should remain usable with a save present too.
+  const compact = matrix.filter(([w,h]) => w < h || h <= 480);
+  await page.evaluate(() => {
+    const {front} = window.menagerie;
+    const {ready, canAnimate} = front;
+    window.restoreStage = () => Object.assign(front, {ready, canAnimate});
+    front.ready = front.canAnimate = () => true;
+  });
+  await layout('live','.home button',compact);
+  await page.evaluate(() => {
+    const again = document.querySelector('.again');
+    const resume = document.querySelector('.creative').cloneNode(true);
+    resume.classList.remove('creative');
+    resume.querySelector('b').textContent = 'Continue';
+    resume.querySelector('small').textContent = 'Atlas Gardens, Autosave';
+    again.append(resume);
+    again.closest('.home').classList.add('has-save');
+    document.querySelector('.creative').classList.remove('main');
+  });
+  await layout('live-save','.home button',compact);
+  await page.evaluate(() => {
+    window.restoreStage();
+    document.querySelector('.again').replaceChildren();
+    document.querySelector('.home').classList.remove('has-save');
+    document.querySelector('.creative').classList.add('main');
+  });
+  await page.waitForSelector('.front:not(.live)');
+  console.log('Live stage with and without Continue at '+compact.length+' compact layouts passed');
   await page.getByText('Creative zoo',{exact:true}).click();
   await page.waitForSelector('.bar');
   // Keep the simulated park still while cycling DOM sizes.
