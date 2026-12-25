@@ -226,6 +226,40 @@ try {
   }
   console.log('Checked catalog history, shortcuts, book navigation and phone return');
 
+  // Short windows: a tool in hand, and the Views layer with an exhibit open, leave the bar and their own buttons in reach.
+  const covered = selector => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(el => {
+    const r = el.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2;
+    // Buttons that a scrolling row or plaque holds back are one swipe away.
+    const pane = el.closest('.tc-opts,.det')?.getBoundingClientRect();
+    if (!r.width || (pane && (x > pane.right || y > pane.bottom))) return false;
+    const hit = document.elementFromPoint(x, y); return !hit || !(el.contains(hit) || hit.contains(el));
+  }).map(el => el.getAttribute('aria-label') || el.textContent), selector);
+  const empty = async () => {
+    for (let i = 0; i < 9 && await page.locator('.mm:is(.has-tool,.dock-open,.list-open,.has-inspect,.has-book)').count(); i++) await page.keyboard.press('Escape');
+  };
+  await page.evaluate(() => document.documentElement.classList.remove('mm-large'));
+  for (const [width,height] of [[1366,500],[844,390],[740,360],[667,375],[640,360],[568,320]]) {
+    const label = width + 'x' + height, on = async (selector, what) => { const lost = await covered(selector); check(!lost.length, label + ' ' + what + ' covered: ' + lost); };
+    await page.setViewportSize({width,height});
+    await empty();
+    await page.keyboard.press('Shift+E');
+    await page.locator('.list .row').first().click();
+    if (await page.locator('.mm.list-open').count()) await page.keyboard.press('Shift+E');
+    while (await page.locator('.mm').getAttribute('data-overlay') !== 'views') await page.keyboard.press('o');
+    await on('.legend button,.legend .legend-keys em,.legend .ramp i', 'key to the views');
+    await capture('views-' + label);
+    await page.locator('.legend button').evaluate(el => el.click());
+    await page.keyboard.press('j');
+    await panel.locator('[data-coach="item-r:oak"]').evaluate(el => el.click());
+    await on('.bar button', 'bar with an oak in hand');
+    await on('.toolcard button,.panel:not(.list) .det button', 'way to plant');
+    // The plaque keeps inside its frame.
+    check(await page.evaluate(() => { const d = document.querySelector('.panel:not(.list) .det'), p = d.closest('.panel'); return !d.offsetHeight || d.getBoundingClientRect().bottom <= p.getBoundingClientRect().bottom + 1; }), label + ' plaque runs out of the catalog');
+    await capture('oak-' + label);
+  }
+  await empty();
+  console.log('Checked the tool card, the plaque and the Views key in six short windows');
+
   assert.deepEqual(errors,[]);
   console.log('Entrance, park and adoption at '+matrix.length+' viewport / text size combinations passed');
 } finally { await browser.close(); }

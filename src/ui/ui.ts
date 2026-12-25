@@ -114,7 +114,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     const all = boxOf(world.getBoundingClientRect()), out = { ...all }, W = all.r - all.l;
     for (const e of [dock.side, dock.panel, lists.el, inspect.el, hud.bar, dock.card]) {
       const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
-      if (r.width > W * 0.6 || e === dock.card) { if (r.top + r.bottom < all.t + all.b) out.t = Math.max(out.t, r.bottom); else out.b = Math.min(out.b, r.top); } else if (r.left + r.right < all.l + all.r) out.l = Math.max(out.l, r.right); else out.r = Math.min(out.r, r.left);
+      // A sheet or a bar goes right across. The catalog of a phone on its side can take two thirds and still stands at the left.
+      if (r.width > W * 0.9 || e === dock.card) { if (r.top + r.bottom < all.t + all.b) out.t = Math.max(out.t, r.bottom); else out.b = Math.min(out.b, r.top); } else if (r.left + r.right < all.l + all.r) out.l = Math.max(out.l, r.right); else out.r = Math.min(out.r, r.left);
     }
     return out;
   }

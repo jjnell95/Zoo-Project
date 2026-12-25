@@ -386,7 +386,27 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .legend .legend-keys { order: 9; flex: 1 0 100%; margin: 0; }
   .mm[data-overlay=views]:not(.has-book) :is(.news, .newex) { margin-top: 4.9rem; }
 }
-
+/* On its side a phone is wide and low: name, colors and close button share a line beside the buttons. */
+@container mm (max-height: 29.99rem) and (min-width: 45rem) {
+  .mm:not(.list-open, .dock-open:not(.fold)) .legend { left: calc(var(--slot) + .5rem); transform: none; max-width: calc(100% - var(--slot) - 1rem); }
+  .mm .legend-t > span { display: none; }
+  .mm.has-inspect:not(.dock-open) .legend { flex-wrap: wrap; justify-content: space-between; gap: .1rem .6rem; max-width: calc(100% - var(--slot) - var(--info) - 1.5rem); }
+  .mm.has-inspect:not(.dock-open) .legend-t { display: contents; }
+  .mm.has-inspect:not(.dock-open) .legend-keys { order: 9; flex: 1 0 100%; margin: 0; }
+  /* What a list or the open catalog leaves of the picture has room for the scale only. */
+  .mm:is(.list-open, .dock-open:not(.fold)) .legend { left: auto; right: var(--gap); transform: none; max-width: none; gap: .5rem; }
+  .mm:is(.list-open, .dock-open:not(.fold)) .legend-t { display: none; }
+  .mm:is(.list-open, .dock-open:not(.fold)) .ramp i { width: 2.25rem; }
+}
+/* A small one keeps clear of the round keys. With an exhibit open the views are what is looked at, so its sheet shows the name until more is asked for. */
+@container mm (max-height: 29.99rem) and (max-width: 44.99rem) {
+  .mm:not(.has-inspect) :is(.legend, .news) { right: 3.75rem; }
+  .mm[data-overlay=views].has-inspect .legend { flex-wrap: nowrap; white-space: nowrap; }
+  .mm.has-inspect .legend .legend-keys { order: 0; flex: 0 1 auto; flex-wrap: nowrap; }
+  .mm.has-inspect .ramp i { width: 3rem; }
+  .mm[data-overlay=views].has-inspect:not(.has-book) .news { margin-top: 3.25rem; }
+  .mm[data-overlay=views] .inspect:not(.tall) { max-height: 4.25rem; }
+}
 
 .paint-bill { display: flex; flex: 1 0 100%; align-items: center; gap: .24rem; min-width: 0; }
 .paint-bill .btn { flex: 1; padding-inline: .25rem; font-size: .9rem; }
