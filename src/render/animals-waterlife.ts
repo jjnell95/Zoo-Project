@@ -4,8 +4,8 @@ import type { SpeciesId } from '../core/types.ts';
 import { BIRD } from './animals-birds.ts';
 import { scoop } from './animals-dips.ts';
 import { pawLeg } from './animals-limbs.ts';
-import type { Cue, Joints, RigSpec } from './animals-motion.ts';
-import { bands, blot, shade, stripe, type Paint, type Shape, type V2, type V3 } from './animals-rig.ts';
+import type { Joints, RigSpec } from './animals-motion.ts';
+import { blot, shade, stripe, type Paint, type Shape, type V2, type V3 } from './animals-rig.ts';
 
 const TAU = Math.PI * 2, INK = '#1B1618';
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v), mix = (a: number, b: number, t: number) => a + (b - a) * t;

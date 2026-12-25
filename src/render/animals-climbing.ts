@@ -196,7 +196,7 @@ function head(r: Rig, J: Joints, c: Cue, yaw: number, pitch: number): void {
 /* ------------------------------------------------------------------ up a post */
 /** Hand over hand up the bark. A hand or a foot that has hold stays at its height while the body goes by. */
 function climbing(r: Rig, c: Cue, h: Hold): Joints {
-  const J = r.joints, L = limbsOf(r), arm = L[0], leg = L[2], A = arm.a + arm.b + arm.tip, B = leg.a + leg.b + leg.tip, z = h.y / h.scale, S = 0.62 * Math.min(A, B * 1.3), shoulder = r.parts[arm.upper].at, hip = r.parts[leg.upper].at;
+  const J = r.joints, L = limbsOf(r), arm = L[0], leg = L[2], A = arm.a + arm.b + arm.tip, B = leg.a + leg.b + leg.tip, z = h.y / h.scale, S = 0.62 * Math.min(A, B * 1.3), hip = r.parts[leg.upper].at;
   const rim = h.mode === 'rim', lean = rim ? 0.12 : 0.16, q0 = z / S, x = h.skin / h.scale;
   const roll = 0.09 * Math.sin(q0 * Math.PI * 2), nap = !h.moving && c.act === 'sleep', feeds = !h.moving && c.act === 'eat';
   // One that goes on four feet stands up along the post, with its hips where its legs can still hold on.
