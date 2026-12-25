@@ -3,6 +3,7 @@
 // else has its corners gathered on a coarse grid. Colours and wind come along.
 import * as THREE from 'three';
 import { soften } from './kit.ts';
+import { WINDOW, lampOf } from './surface-tag.ts';
 
 /** The camera never drops below 35 degrees, so nothing that faces down this steeply can ever be seen. It still casts a shadow. */
 const UNDER = -0.86;
@@ -32,7 +33,7 @@ function formsOf(P: Float32Array): { forms: number[][]; id: Int32Array } {
   return { forms: [...at.values()], id };
 }
 /** `cell` is the smallest size worth keeping, in the units of the model. Markings lie in the ranges `marks` and are kept as they are if they measure `least` times that size, or else go. */
-function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number, marks: [number, number][], least: number, hearts: [number, number][] = [], keep = 0, heads: [number, number][] = []): Cut {
+function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number, marks: [number, number][], least: number, hearts: [number, number][] = [], keep = 0, heads: [number, number][] = [], glass: (t: number) => boolean = () => false, built = false): Cut {
   const out: Cut = { pos: [], from: [], dye: [] }, area = (o: number) => len(norm(P, o)) / 2, copy = (t: number) => { for (let k = 0; k < 9; k++) out.pos.push(P[t * 9 + k]); out.from.push(t * 3, t * 3 + 1, t * 3 + 2); out.dye.push(t); };
   const p = new THREE.Vector3(), c = new THREE.Vector3(), many = forms.reduce((k, l) => k + (l.length <= 4 ? 1 : 0), 0) > 40; let turn = 0, nth = 0;
   for (const list of forms) {
@@ -46,6 +47,7 @@ function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number,
       const far = cell > 0.06; if (far && nth++ % 2) continue; const r = long * (far ? 0.62 : 0.42), u = ax[0].clone().multiplyScalar(r), v = ax[1].clone().multiplyScalar(r); if (u.clone().cross(v).y < 0) v.negate();
       const q = [u.clone().add(v), v.clone().sub(u), u.clone().add(v).negate(), u.clone().sub(v)].map(d => d.add(c).toArray() as P3); for (const t of [[0, 1, 2], [0, 2, 3]]) { for (const k of t) out.pos.push(...q[k]); out.from.push(big * 3, big * 3, big * 3); out.dye.push(big); } continue;
     }
+    if (glass(list[0]) && list.length <= 12 && wide > cell) { list.forEach(copy); continue; }        // a window stays a window: half a pane looks broken, most of all when it is lit
     if (long < cell || (list.length <= 2 && wide < cell * 2)) continue;
     // Facets on different sides of a form are often painted differently, so colour goes by the way a face looks, then by place. A corner bends in the wind like the nearest old one.
     const dir = list.map(t => { const n = norm(P, t * 9), l = len(n) || 1; return [n[0] / l, n[1] / l, n[2] / l]; });
@@ -64,8 +66,9 @@ function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number,
     if (marks.some(([at, n]) => list[0] * 3 >= at && list[0] * 3 < at + n)) { if (long > cell * least) list.forEach(copy); continue; }
     if (list.length <= 4 && thin < cell) {
       // A blade or a leaf: one triangle does for each side of it, a little broader for what it stands for. Of very many, every second one goes.
-      if (many && turn++ % 2) continue; const pts: P3[] = []; for (const t of list) for (let j = 0; j < 9; j += 3) { const o = t * 9 + j; if (!pts.some(v => Math.abs(v[0] - P[o]) + Math.abs(v[1] - P[o + 1]) + Math.abs(v[2] - P[o + 2]) < 1e-5)) pts.push([P[o], P[o + 1], P[o + 2]]); }
-      if (wide > cell * 2.4 || pts.length < 4 || pts.length > 7) { list.forEach(copy); continue; }
+      const sheet = built && wide > cell * 1.4;                    // on a building it is a door or a notice, and there is no second one like it
+      if (many && !sheet && turn++ % 2) continue; const pts: P3[] = []; for (const t of list) for (let j = 0; j < 9; j += 3) { const o = t * 9 + j; if (!pts.some(v => Math.abs(v[0] - P[o]) + Math.abs(v[1] - P[o + 1]) + Math.abs(v[2] - P[o + 2]) < 1e-5)) pts.push([P[o], P[o + 1], P[o + 2]]); }
+      if (sheet || wide > cell * 2.4 || pts.length < 4 || pts.length > 7) { list.forEach(copy); continue; }
       let best: P3[] = pts, top = -1; for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) for (let k = j + 1; k < pts.length; k++) { const m = len(norm([...pts[i], ...pts[j], ...pts[k]], 0)); if (m > top + 1e-9) { top = m; best = [pts[i], pts[j], pts[k]]; } }
       const all: P3 = [0, 0, 0]; let turned = 0; for (const t of list) { const f = norm(P, t * 9); for (let j = 0; j < 3; j++) all[j] += f[j]; turned += len(f); }
       const k = many ? 2 : 1.25, apart = (i: number) => { const u = best[(i + 1) % 3], v = best[(i + 2) % 3]; return Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); }, tip = best[[0, 1, 2].reduce((a, b) => (apart(b) < apart(a) ? b : a))], foot = best.filter(v => v !== tip), mid = [0, 1, 2].map(j => (foot[0][j] + foot[1][j]) / 2), [a, b, d] = best.map(v => (v === tip ? v : v.map((x, j) => mid[j] + (x - mid[j]) * k) as P3)), f = norm([...a, ...b, ...d], 0), both = len(all) < turned * 0.4, fits = f[0] * all[0] + f[1] * all[1] + f[2] * all[2] >= 0;
@@ -120,7 +123,7 @@ function thinned(g: THREE.BufferGeometry, cell: number): { list: number[]; wide:
 }
 /** A model at one size of detail. `userData.seen` corners come first, those that can ever face the camera; the rest only the lamp sees. */
 export function version(g: THREE.BufferGeometry, cell: number, least = 0): THREE.BufferGeometry {
-  const all = g.attributes.position.array as Float32Array, leaves = g.userData.leaves as { from: number; small: [number, number][]; hearts: [number, number][]; heads?: [number, number][] } | undefined, P = leaves ? all.subarray(0, leaves.from * 3) : all, { forms, id } = formsOf(P), q = plain(P, forms, id, cell, leaves ? leaves.small : g.userData.marks ?? [], leaves ? 99 : least, leaves?.hearts, leaves && cell <= 0.06 ? 60 : 0, leaves?.heads),      // a trunk with a bend in it stays as it is a little longer
+  const all = g.attributes.position.array as Float32Array, leaves = g.userData.leaves as { from: number; small: [number, number][]; hearts: [number, number][]; heads?: [number, number][] } | undefined, P = leaves ? all.subarray(0, leaves.from * 3) : all, { forms, id } = formsOf(P), tags = leaves ? null : g.attributes.aGlow, q = plain(P, forms, id, cell, leaves ? leaves.small : g.userData.marks ?? [], leaves ? 99 : least, leaves?.hearts, leaves && cell <= 0.06 ? 60 : 0, leaves?.heads, t => !!tags && lampOf(tags.getX(t * 3)) === WINDOW, !!tags && !g.attributes.aSway),      // a trunk with a bend in it stays as it is a little longer
     n = q.dye.length, up: number[] = [], under: number[] = [], N = new Float32Array(n * 9);
   const L = leaves ? thinned(g, cell) : { list: [] as number[], wide: () => 1 }, m = L.list.length, total = n * 3 + m, pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), src = new Uint32Array(total), dye = new Uint32Array(total);
   for (let t = 0; t < n; t++) { const f = norm(q.pos, t * 9), l = len(f) || 1; (f[1] < UNDER * l ? under : up).push(t); }

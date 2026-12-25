@@ -22,6 +22,8 @@ export interface Look {
   extra: RGB;
   /** Lamps and windows: how far they are turned up, and the colour a pool of lamp light has on the ground. The glow round a tank likewise. */
   lamps: number; pool: RGB; aqua: RGB;
+  /** How much color the eye loses after sunset where no lamp reaches. What a lamp lights keeps all of its own. */
+  dusk: number;
   /** Light along the edge that faces a low sun. */
   rim: RGB;
   /** Pale air between near and far. Clear air is 0. */
@@ -39,24 +41,24 @@ const NONE: RGB = [0, 0, 0], ALL: RGB = [1, 1, 1];
 export const LOOKS: Record<LightId, Look> = {
   day: {
     dir: KEY.toArray(), key: ink('#ffebcc'), power: 2.56, sky: ink('#d2eaff'), soil: ink('#bd986e'), skyPower: 1.24, fill: ink('#d7ebff'), fillPower: 0.48, clouds: 1,
-    extra: ALL, lamps: 0, pool: NONE, aqua: NONE, rim: NONE, air: ink('#dfe8ea'), mist: 0, sheen: ink('#9fc6d8'), still: 0, glit: NONE, shine: ALL, within: 0, lantern: 0, flies: 0, pollen: 0, dew: 0,
+    extra: ALL, lamps: 0, pool: NONE, aqua: NONE, dusk: 0, rim: NONE, air: ink('#dfe8ea'), mist: 0, sheen: ink('#9fc6d8'), still: 0, glit: NONE, shine: ALL, within: 0, lantern: 0, flies: 0, pollen: 0, dew: 0,
   },
   // The sun has come round to the other side and stands a hand above the trees. What it does not reach is filled by a blue sky.
   golden: {
     dir: toward(0.5, 0.42, 0.86), key: ink('#ffcd86'), power: 8.4, sky: ink('#a6b8fb'), soil: ink('#d09068'), skyPower: 1.3, fill: ink('#ffb98a'), fillPower: 0.24, clouds: 0.45,
-    extra: [1.1, 0.8, 0.56], lamps: 0.34, pool: ink('#ffa648', 0.22), aqua: ink('#8fe6da', 0.3), rim: [0.85, 0.4, 0.12], air: ink('#ffdca6'), mist: 0.2,
+    extra: [1.1, 0.8, 0.56], lamps: 0.34, pool: ink('#ffa648', 0.22), aqua: ink('#8fe6da', 0.3), dusk: 0, rim: [0.85, 0.4, 0.12], air: ink('#ffdca6'), mist: 0.2,
     sheen: ink('#e9a878'), still: 0.26, glit: [1.05, 0.62, 0.24], shine: [1, 0.84, 0.62], within: 0, lantern: 0, flies: 0, pollen: 1, dew: 0,
   },
   // Just after sunset, while the sky still lights the paths. The lamps do the rest.
   evening: {
     dir: toward(-0.92, 0.82, 0.12), key: ink('#86acff'), power: 2.05, sky: ink('#5c90f7'), soil: ink('#6474b8'), skyPower: 2.0, fill: ink('#ff9472'), fillPower: 0.26, clouds: 0.4,
-    extra: [0.2, 0.26, 0.42], lamps: 1, pool: ink('#ffc06c', 1.7), aqua: ink('#4fd8ee', 0.55), rim: [0.10, 0.17, 0.42], air: ink('#34489a'), mist: 0.12,
+    extra: [0.2, 0.26, 0.42], lamps: 1, pool: ink('#ffc06c', 1.7), aqua: ink('#4fd8ee', 0.55), dusk: 0.27, rim: [0.10, 0.17, 0.42], air: ink('#34489a'), mist: 0.12,
     sheen: ink('#33509e'), still: 0.42, glit: [0.1, 0.13, 0.26], shine: [0.42, 0.55, 0.86], within: 1, lantern: 1, flies: 1, pollen: 0, dew: 0,
   },
   // A pale sun low behind the trees. The far side of the park has not quite woken up.
   misty: {
     dir: toward(0.86, 0.56, 0.2), key: ink('#ffe2b4'), power: 2.7, sky: ink('#d3e4f0'), soil: ink('#a9a290'), skyPower: 1.4, fill: ink('#e4ecf4'), fillPower: 0.4, clouds: 0.5,
-    extra: [0.72, 0.76, 0.78], lamps: 0.3, pool: ink('#ffc27a', 0.2), aqua: ink('#a8e6ea', 0.24), rim: [0.2, 0.18, 0.13], air: ink('#e2e8e6'), mist: 1,
+    extra: [0.72, 0.76, 0.78], lamps: 0.3, pool: ink('#ffc27a', 0.2), aqua: ink('#a8e6ea', 0.24), dusk: 0, rim: [0.2, 0.18, 0.13], air: ink('#e2e8e6'), mist: 1,
     sheen: ink('#cfdcdf'), still: 0.34, glit: [0.55, 0.5, 0.4], shine: [0.8, 0.86, 0.88], within: 0, lantern: 0, flies: 0, pollen: 0, dew: 1,
   },
 };
@@ -68,10 +70,12 @@ export const moodUniforms = () => ({
   uFine: { value: 1 },
   /** The map of lamp light (view-lamps.ts), and how a place in the world finds its dot on it. */
   uGlow: { value: blank() as THREE.Texture }, uGlowAt: { value: new THREE.Vector4(0, 0, 0.5, 0.5) },
-  uLamps: { value: 0 }, uPool: { value: new THREE.Vector3() }, uAqua: { value: new THREE.Vector3() },
+  uLamps: { value: 0 }, uDusk: { value: 0 }, uPool: { value: new THREE.Vector3() }, uAqua: { value: new THREE.Vector3() },
   uExtra: { value: new THREE.Vector3(1, 1, 1) }, uRim: { value: new THREE.Vector3() }, uSunward: { value: KEY.clone() },
   uAir: { value: new THREE.Vector4(0, 0, 0, 0) }, uAirAt: { value: new THREE.Vector4(0, 0, 0, 0) },
   uSheen: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlit: { value: new THREE.Vector3() }, uShine: { value: new THREE.Vector4(1, 1, 1, 0) }, uDew: { value: 0 },
+  /** How bright and what color level ground is, against a fair day. For the few surfaces that are drawn without lamps, such as steam. */
+  uTone: { value: new THREE.Vector3(1, 1, 1) },
   /** Where the lantern shines, and how far; and the way toward whoever holds it, and how bright it is. */
   uSpot: { value: new THREE.Vector4(0, 0, 0, 1) }, uSpotBy: { value: new THREE.Vector4(0, 1, 0, 0) },
 });
@@ -81,7 +85,7 @@ function blank() { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.n
 /** Heights go into one byte of the map of lamp light. */
 export const GLOW_TOP = 8;
 export const GLSL_MOOD_PARS = /* glsl */`
-uniform float uMood, uFine, uLamps, uDew; uniform sampler2D uGlow; uniform vec4 uGlowAt, uAir, uAirAt, uSheen, uShine, uSpot, uSpotBy; uniform vec3 uPool, uAqua, uExtra, uRim, uSunward, uGlit;
+uniform float uMood, uFine, uLamps, uDusk, uDew; uniform sampler2D uGlow; uniform vec4 uGlowAt, uAir, uAirAt, uSheen, uShine, uSpot, uSpotBy; uniform vec3 uPool, uAqua, uExtra, uRim, uSunward, uGlit;
 /** r lamp light, g the glow of tanks, both as square roots, b how near open water is, a the height of the land. */
 vec4 glowAt(vec2 p){ return textureLod(uGlow, p * uGlowAt.xy + uGlowAt.zw, 0.0); }
 /** How thick the air is at a place: it thickens away from the eye, lies low, and drifts. More of it stands over water. */
@@ -95,6 +99,12 @@ float airAt(vec3 p, vec4 g){
   return uAir.a * ((0.05 + 0.56 * far * far) * (0.62 + 0.38 * low) * (0.72 + 0.5 * bank) + 0.17 * bank * bank * exp(-2.4 * up) + uAirAt.w * g.b * exp(-1.5 * up) * (0.16 + 0.46 * bank));
 }
 `;
+/** For things that are drawn without lamps, in either shader: how light it is after dark (`uTone`), and the lamp light that falls on a place. */
+export const GLSL_WARMTH = /* glsl */`
+uniform float uMood; uniform vec3 uTone, uPool; uniform sampler2D uGlow; uniform vec4 uGlowAt;
+vec3 warmth(vec2 p){ float g = textureLod(uGlow, p * uGlowAt.xy + uGlowAt.zw, 0.0).r; return uPool * g * g; }
+`;
+export const warmthUniforms = ({ uMood, uTone, uPool, uGlow, uGlowAt }: MoodUniforms) => ({ uMood, uTone, uPool, uGlow, uGlowAt });
 /** Runs after a surface has been lit. `moodD` and `moodI` hold the light before the surface's own shader added to it. A surface may raise `asDrawn` where its colours are
  *  a message, such as an information layer: those are shown much as painted, whatever the light. */
 export const GLSL_MOOD_KEEP = 'vec3 moodD = reflectedLight.directDiffuse, moodI = reflectedLight.indirectDiffuse; vec2 lampGain = vec2(1.0); float asDrawn = 0.0; vec4 glowHere = vec4(0.0); if (uMood > 0.0) glowHere = glowAt(vWorld.xz);';
@@ -105,6 +115,16 @@ if (uMood > 0.0) {
   vec3 faceTo = inverseTransformDirection(normal, viewMatrix);
   float edge = 1.0 - abs(normal.z); edge *= edge;
   reflectedLight.directDiffuse += uRim * edge * edge * smoothstep(-0.1, 0.75, dot(faceTo, uSunward)) * (0.10 + diffuseColor.rgb);
+  if (uDusk > 0.0) {
+    // By starlight a strong blue is not stronger than a strong red. Without this, white, lilac and navy paint all turn to neon under a blue sky.
+    const vec3 seen = vec3(0.34, 0.54, 0.12); vec3 night = vec3(0.80, 0.91, 1.12);
+    #ifdef ONE_LOOK
+      // Blossom is the one thing here that is lilac all over. It must not outshine the lamps.
+      reflectedLight.directDiffuse.b = min(reflectedLight.directDiffuse.b, 3.1 * max(reflectedLight.directDiffuse.r, reflectedLight.directDiffuse.g)); reflectedLight.indirectDiffuse.b = min(reflectedLight.indirectDiffuse.b, 3.1 * max(reflectedLight.indirectDiffuse.r, reflectedLight.indirectDiffuse.g));
+    #endif
+    reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, night * dot(reflectedLight.directDiffuse, seen), uDusk);
+    reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, night * dot(reflectedLight.indirectDiffuse, seen), uDusk);
+  }
   if (uLamps > 0.0) {
     vec4 g = glowHere;
     if (g.r * uPool.r + g.g * uAqua.g > 0.004) {
@@ -149,8 +169,8 @@ if (uLamps > 0.0) {
   float open = smoothstep(0.82, 0.95, vInst.r);
   if (lampBits == ${SIGN}) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.46) * (0.62 * uLamps * open);
   else if (lampBits == ${WINDOW}) {
-    float glow = uLamps * open; vec3 warm = mix(vec3(1.0, 0.46, 0.13), vec3(1.0, 0.76, 0.38), clamp(nz0(vBuild.xy * 5.0 + vBuild.zx * 5.0).x * 1.3 - 0.1, 0.0, 1.0));
-    diffuseColor.rgb *= 1.0 - 0.75 * glow; totalEmissiveRadiance += warm * glow;
+    float glow = uLamps * open; vec3 warm = mix(vec3(0.98, 0.36, 0.07), vec3(1.0, 0.62, 0.22), clamp(nz0(vBuild.xy * 5.0 + vBuild.zx * 5.0).x * 1.3 - 0.1, 0.0, 1.0));
+    diffuseColor.rgb *= 1.0 - 0.94 * glow; totalEmissiveRadiance += warm * glow;
   } else if (vGlow > 0.5 && vGlow < 1.5) totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + vec3(0.22, 0.13, 0.04)) * uLamps * open;
 }
 `;
@@ -221,10 +241,10 @@ export class Mood {
     // A cloud over the evening is a dark one.
     clear.pale.copy(this.paleByDay); if (l !== LOOKS.day) clear.pale.lerp(sky.color, 0.75);
     this.dir.set(...l.dir); aim(this.dir); u.uSunward.value.copy(this.dir);
-    u.uMood.value = l === LOOKS.day ? 0 : 1; u.uLamps.value = l.lamps; u.uPool.value.set(...l.pool); u.uAqua.value.set(...l.aqua); u.uExtra.value.set(...l.extra); u.uRim.value.set(...l.rim);
+    u.uMood.value = l === LOOKS.day ? 0 : 1; u.uLamps.value = l.lamps; u.uDusk.value = l.dusk; u.uPool.value.set(...l.pool); u.uAqua.value.set(...l.aqua); u.uExtra.value.set(...l.extra); u.uRim.value.set(...l.rim);
     u.uAir.value.set(...l.air, l.mist); u.uSheen.value.set(...l.sheen, l.still); u.uGlit.value.set(...l.glit); u.uShine.value.set(...l.shine, l.within); u.uDew.value = l.dew; ghostLift.value = 0.16 + 0.5 * l.lamps;
     const d = LOOKS.day, on = (q: Look, i: number) => q.key[i] * q.power * q.dir[1] + q.sky[i] * q.skyPower + q.fill[i] * q.fillPower * 0.45;
-    this.tone.set(on(l, 0) / on(d, 0), on(l, 1) / on(d, 1), on(l, 2) / on(d, 2));
+    this.tone.set(on(l, 0) / on(d, 0), on(l, 1) / on(d, 1), on(l, 2) / on(d, 2)); u.uTone.value.copy(this.tone);
     const h = this.rigging.haze, by = this.hazeByDay; h.set(by.x * this.tone.x, by.y * this.tone.y, by.z * this.tone.z, h.w); if (l === d) h.set(by.x, by.y, by.z, h.w);
   }
   /** Lay the air out for this camera: it begins in front of the middle of the picture and is full at the far edge. In the wildlife camera the animal stays clear of it, and most of it lifts while an information layer is read (`reading` 0..1). */

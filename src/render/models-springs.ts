@@ -6,6 +6,8 @@ import type { Build } from './models-parts.ts';
 import { SPRING } from '../core/springs.ts';
 
 const SLATE: Tones[] = [['#8C8780', '#7B766F', '#625E59'], ['#989287', '#867F75', '#6B665E'], ['#818386', '#707377', '#585B60']], WET: Tones = ['#5F5D5B', '#535150', '#434241'], CANE = '#C9B064', CANE_D = '#9A8142', MOSS: Tones = ['#8FA653', '#6E8841', '#516A34'];
+/** Where the lantern stands. */
+const LANTERN = [0.9, -0.36] as const;
 const stone = (seed: number, seg = 11, wob = 0.11) => lathe([[0.86, 0], [1, 0.26], [0.93, 0.58], [0.66, 0.88], [0.24, 1], [0, 1.01]], seg, { wob, seed, stagger: true });
 interface Rock { p: V3; s: V3; r: V3; seed: number; seg: number; wob: number; tones: Tones }
 /** The ring, the wet stones at the water line and the boulders at the back. Two low, flat stones on the near side make a way in. */
@@ -27,12 +29,16 @@ export function springSnow(): THREE.BufferGeometry {
   return k.build();
 }
 /** Everything between the ground and the grass outside: gravel bed, pool, stones, moss and spout. */
-export const hotSpring: Build = ({ b }) => {
+export const hotSpring: Build = ({ b, g }) => {
   const { water, rx, rz } = SPRING, r = seeded(11);
   b.add(lathe([[1, 0], [0.95, 0.02], [0.8, 0.04]], 40, { flat: true, wob: 0.045, seed: 5 }), '#857B69', { s: [0.93, 1, 0.9] });
   // Milky mineral water, paler over the shallow shelf.
   b.add(lathe([[1.06, 0.02], [1.04, water - 0.012], [0, water - 0.01]], 36), '#8FC7BE', { s: [rx, 1, rz] }); b.add(lathe([[0.84, water - 0.0095], [0, water - 0.007]], 36), '#7BBAB6', { s: [rx, 1, rz] });
   const { ring, wet, moss } = rocks(); for (const q of [...ring, ...wet, ...moss]) b.add(stone(q.seed, q.seg + 3, q.wob * 0.75), q.tones[1], { p: q.p, s: q.s, r: q.r, top: q.tones[0] });
+  // A stone lantern among the boulders, for bathing after dark.
+  const [lx, lz] = LANTERN; b.add(lathe([[0.1, 0], [0.085, 0.05], [0.04, 0.08], [0.034, 0.3], [0.088, 0.33], [0.088, 0.36], [0, 0.36]], 6), SLATE[1][1], { p: [lx, 0, lz], top: SLATE[1][0] });
+  g.add(lathe([[0.05, 0], [0.05, 0.1], [0, 0.1]], 6), '#FFD58A', { p: [lx, 0.36, lz] }); for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; b.add(rod([lx + Math.cos(a) * 0.056, 0.35, lz + Math.sin(a) * 0.056], [lx + Math.cos(a) * 0.056, 0.47, lz + Math.sin(a) * 0.056], 0.011, 4), SLATE[1][2]); }
+  b.add(lathe([[0.125, -0.012], [0.13, 0.008], [0.05, 0.062], [0.022, 0.07], [0.026, 0.1], [0, 0.122]], 6), SLATE[0][1], { p: [lx, 0.468, lz], top: SLATE[0][0] });
   // The spout that keeps it hot.
   const from: V3 = [-0.55, 0.47, -0.62], to: V3 = [-0.31, 0.375, -0.38], along = (t: number, y = 0): V3 => [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t + y, from[2] + (to[2] - from[2]) * t];
   b.add(rod(from, to, 0.032, 9), CANE); b.add(rod(along(0.985), along(1.002), 0.024, 9), '#3A2F1C'); for (const t of [0.28, 0.72]) b.add(rod(along(t - 0.02), along(t + 0.02), 0.036, 9), CANE_D);

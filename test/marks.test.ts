@@ -8,6 +8,7 @@ import { GLSL_TAG, GLSL_UNTAG, SIGN, WINDOW, lampOf, paintMark, roleOf, setLamp,
 import { C } from '../src/render/models-parts.ts';
 import { paintedColors } from '../src/render/models-paint.ts';
 import { version } from '../src/render/view-lite.ts';
+import { isSign } from '../src/sim/signs.ts';
 import { FESTIVE, barrierShape, buildingShape } from '../src/render/view-objects.ts';
 
 const face = () => new THREE.BufferAttribute(new Float32Array(3), 1);
@@ -34,7 +35,7 @@ test('every building keeps its grain, its lit windows and its lit sign when it t
       const t = a.getX(i); assert.ok(t <= 0 && Number.isInteger(t) && t > -(2 ** 16), id); assert.ok(a.getX(i + 1) === t && a.getX(i + 2) === t, id); assert.ok(surfaceOf(t) < 96 && lampOf(t) <= SIGN && roleOf(t) <= 2, id);
       // Glass is glass: lit from behind, never painted over.
       if (isPane(g, i)) { assert.equal(lampOf(t), WINDOW, id); assert.equal(roleOf(t), 0, id); assert.equal(coat.getX(i), g.attributes.color.getX(i)); }
-      if (lampOf(t) === SIGN) { assert.ok(FESTIVE.has(BUILDINGS[id].role) && Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > 0.98 && !surfaceOf(t), id); if (roleOf(t)) both++; }
+      if (lampOf(t) === SIGN) { assert.ok(isSign(id) || FESTIVE.has(BUILDINGS[id].role) && Math.min(p.getY(i), p.getY(i + 1), p.getY(i + 2)) > 0.98, id); assert.equal(surfaceOf(t), 0, id); if (roleOf(t)) both++; }
     }
   }
   assert.ok(both > 50, 'some lit signs take paint');

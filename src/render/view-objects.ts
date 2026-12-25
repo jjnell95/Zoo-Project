@@ -29,6 +29,7 @@ import { GLSL_SURFACE, details } from './view-surface.ts';
 import { MASONRY_PARS, MASONRY, markMaterials, markSigns } from './view-masonry.ts';
 import { GLSL_LAMPLIT } from './view-mood.ts';
 import { leafBoard } from './view-texture.ts';
+import { isSign } from '../sim/signs.ts';
 import { coatOf, stainable } from '../content/paints.ts';
 import { GLSL_TAG, GLSL_UNTAG } from './surface-tag.ts';
 import { PAINT, PAINT_PARS, buildingMarks, fenceMarks, paintUniforms, tag, wear } from './models-paint.ts';
@@ -266,7 +267,7 @@ export const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', '
 export function buildingShape(id: BuildingId) {
   let p = buildingParts.get(id); if (p) return p;
   const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
-  if (FESTIVE.has(BUILDINGS[id]?.role)) markSigns(p.body, 0.98);
+  if (isSign(id) || FESTIVE.has(BUILDINGS[id]?.role)) markSigns(p.body, id === 'exhibit_sign' ? 0.3 : id === 'welcome_arch' ? 1.3 : 0.98);
   buildingParts.set(id, p); return p;
 }
 /** What is on the menu, by who lives there. */
