@@ -35,6 +35,8 @@ const EXTRA: Partial<Record<BuildingId, Light[]>> = {
   show_stadium: [spot(3.4, 0.62), pool(1.8, 0.7, 0, 0.5)], splash_pad: [pool(1.9, 0.7), spot(1.9, 0.35)], touch_pool: [pool(1.4, 0.6)], swan_lake: [pool(2.4, 0.6), spot(2.4, 0.35)], reef_tunnel: [pool(2.4, 0.8)],
   hot_spring: [spot(2.4, 0.66, 0.5, -0.2)], treetop_tower: [spot(2, 0.45), bulb(0, 1.72, 0, 0.75, EMBER)],
 };
+/** Where parasols stand in front of a shop, how far forward its own eaves can be. */
+const EAVES: Partial<Record<BuildingId, number>> = { rainforest_cafe: 0.27, cafeteria: 0.47 };
 /** Who has only a lamp over the door. Shops and the gate hang bulbs along the awning. */
 const PORCH: ReadonlySet<BuildingRole> = new Set(['house', 'show', 'restroom', 'firstaid', 'ride', 'teach', 'view', 'staff', 'vet', 'research', 'paleo']);
 /** Middles of the lumps a mesh falls into, with how far each reaches. Two are one when they lie within `gap`. */
@@ -57,8 +59,8 @@ export function lightsOf(id: BuildingId): Light[] {
   if (id === 'ferris_wheel') { out.push({ x: 0, y: 0.9, z: 0.8, reach: 3.2, power: 0.8, size: 0, color: WARM }); return out; }
   const party = FESTIVE.has(D.role); if (D.onPath || !(party || PORCH.has(D.role))) return out;
   // The front edge of the awning or the eaves, at a height a hand could reach.
-  const p = body.attributes.position; let z = -9, x0 = 9, x1 = -9, y = 9; for (let i = 0; i < p.count; i++) { const h = p.getY(i); if (h > 0.68 && h < 1.25) z = Math.max(z, p.getZ(i)); }
-  for (let i = 0; i < p.count; i++) { const h = p.getY(i); if (h > 0.68 && h < 1.25 && p.getZ(i) > z - 0.05) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); y = Math.min(y, h); } }
+  const p = body.attributes.position, most = EAVES[id] ?? 9; let z = -9, x0 = 9, x1 = -9, y = 9; for (let i = 0; i < p.count; i++) { const h = p.getY(i); if (h > 0.68 && h < 1.25 && p.getZ(i) < most) z = Math.max(z, p.getZ(i)); }
+  for (let i = 0; i < p.count; i++) { const h = p.getY(i); if (h > 0.68 && h < 1.25 && p.getZ(i) > z - 0.05 && p.getZ(i) < most) { x0 = Math.min(x0, p.getX(i)); x1 = Math.max(x1, p.getX(i)); y = Math.min(y, h); } }
   const wide = x1 - x0;
   if (z < 0) { out.push({ x: 0, y: 1, z: 0, reach: Math.max(D.w, D.d) * 0.85 + 0.6, power: 0.62, size: 0, color: WARM }); return out; }
   out.push({ x: (x0 + x1) / 2, y: y - 0.02, z: z + 0.32, reach: party ? 1.7 + wide * 0.55 : 1.8, power: party ? 0.86 : 0.6, size: party ? 0 : 0.9, color: WARM });
@@ -91,7 +93,7 @@ void main(){ vBulb = vec4(aBulb.rgb, step(aBulb.w, 0.4)); gl_Position = projecti
 const FRAG = /* glsl */`
 varying vec4 vBulb; uniform float uLamps;
 void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; if (d > 1.0) discard; float ring = 1.0 - d, wide = ring * ring * ring, core = exp(-d * d * mix(120.0, 7.0, vBulb.w));
-  gl_FragColor = vec4((vBulb.rgb * wide * mix(0.42, 0.55, vBulb.w) + mix(vBulb.rgb, vec3(1.0, 0.93, 0.78), 0.6) * core * mix(0.7, 0.95, vBulb.w)) * uLamps, 1.0); }
+  gl_FragColor = vec4((vBulb.rgb * wide * mix(0.42, 0.55, vBulb.w) * sqrt(uLamps) + mix(vBulb.rgb, vec3(1.0, 0.93, 0.78), 0.6) * core * mix(0.7, 0.95, vBulb.w)) * sqrt(uLamps), 1.0); }
 `;
 /** Keeps the map of lamp light and the halos round the lamps in step with the zoo. Nothing is worked out until some other light than day is wanted. */
 export class Lamps {

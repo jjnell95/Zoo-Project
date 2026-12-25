@@ -169,7 +169,8 @@ if (uLamps > 0.0) {
   float open = smoothstep(0.82, 0.95, vInst.r);
   if (lampBits == ${SIGN}) totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.46) * (0.62 * uLamps * open);
   else if (lampBits == ${WINDOW}) {
-    float glow = uLamps * open; vec3 warm = mix(vec3(0.98, 0.36, 0.07), vec3(1.0, 0.62, 0.22), clamp(nz0(vBuild.xy * 5.0 + vBuild.zx * 5.0).x * 1.3 - 0.1, 0.0, 1.0));
+    // A room is lit well before the lamps outside mean anything: under a low sun the panes already glow.
+    float glow = sqrt(uLamps) * open; vec3 warm = mix(vec3(0.98, 0.36, 0.07), vec3(1.0, 0.62, 0.22), clamp(nz0(vBuild.xy * 5.0 + vBuild.zx * 5.0).x * 1.3 - 0.1, 0.0, 1.0));
     diffuseColor.rgb *= 1.0 - 0.94 * glow; totalEmissiveRadiance += warm * glow;
   } else if (vGlow > 0.5 && vGlow < 1.5) totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + vec3(0.22, 0.13, 0.04)) * uLamps * open;
 }
@@ -237,7 +238,7 @@ export class Mood {
   frame(dt: number): void { if (this.t >= 1) return; this.t = Math.min(1, this.t + dt / TURN); this.apply(between(this.from, LOOKS[this.id], ease(this.t))); }
   private apply(l: Look): void {
     this.now = l; this.stamp++; const { sky, fill, clear, aim } = this.rigging, u = this.u;
-    clear.warm.setRGB(...l.key); clear.bright = l.power * (this.bare ? 1 - 0.7 * Math.max(0, 1 - l.dir[1] / LOOKS.day.dir[1]) : 1); clear.clouds = l.clouds; sky.color.setRGB(...l.sky); sky.groundColor.setRGB(...l.soil); sky.intensity = l.skyPower; fill.color.setRGB(...l.fill); fill.intensity = l.fillPower;
+    clear.warm.setRGB(...l.key); clear.bright = l.power * (this.bare ? 1 - 0.85 * Math.max(0, 1 - l.dir[1] / LOOKS.day.dir[1]) : 1); clear.clouds = l.clouds; sky.color.setRGB(...l.sky); sky.groundColor.setRGB(...l.soil); sky.intensity = l.skyPower; fill.color.setRGB(...l.fill); fill.intensity = l.fillPower;
     // A cloud over the evening is a dark one.
     clear.pale.copy(this.paleByDay); if (l !== LOOKS.day) clear.pale.lerp(sky.color, 0.75);
     this.dir.set(...l.dir); aim(this.dir); u.uSunward.value.copy(this.dir);
@@ -258,9 +259,9 @@ export class Mood {
     this.u.uAir.value.w = this.now.mist * (1 - 0.7 * reading); if (!this.now.mist) return; const e = rig.toEye, level = Math.hypot(e.x, e.z), dx = -e.x / level, dz = -e.z / level, deep = Math.max(3, rig.span / rig.aspect / e.y), k = 1 / (deep * (rig.close ? 0.9 : 1.06));
     this.u.uAirAt.value.set(dx * k, dz * k, (rig.x * dx + rig.y * dz) * k - (rig.close ? -0.1 : 0.42), rig.close ? 0.85 : 1);
   }
-  /** What land beyond the horizon looks like in this light, for one that is `field` by day. Under snow the lamps are turned down: white ground gives back three times the light that brick does. */
+  /** What land beyond the horizon looks like in this light, for one that is `field` by day. Under snow the lamps are turned down: white ground gives back three times the light that brick does. It is also where a blue sky shows most, so the eye loses a little more of the color. */
   horizon(field: THREE.Color, out: THREE.Color, snow = 0): void {
-    out.copy(field); if (!this.u.uMood.value) return; this.u.uPool.value.set(...this.now.pool).multiplyScalar(1 - 0.45 * snow);
+    out.copy(field); if (!this.u.uMood.value) return; this.u.uPool.value.set(...this.now.pool).multiplyScalar(1 - 0.45 * snow); this.u.uDusk.value = this.now.dusk * (1 + 0.7 * snow);
     out.r *= this.tone.x; out.g *= this.tone.y; out.b *= this.tone.z; const [r, g, b] = this.now.air, m = Math.min(0.8, this.now.mist * 0.7);
     out.r += (r - out.r) * m; out.g += (g - out.g) * m; out.b += (b - out.b) * m;
   }
