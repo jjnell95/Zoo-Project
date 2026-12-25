@@ -189,7 +189,9 @@ export class Water {
       }
     }
     if (!pos.length) { if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); this.pond = null; } return; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeBoundingSphere();
+    // Water is lit as lying level, also where the land under it slopes: lit face by face, a pond on a hillside shows the squares it is laid in.
+    const up = new Float32Array(pos.length); for (let i = 1; i < up.length; i += 3) up[i] = 1; g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
     if (this.pond) { this.pond.geometry.dispose(); this.pond.geometry = g; }
     else { this.pond = new THREE.Mesh(g, this.material); this.pond.renderOrder = ORDER.pond; this.pond.receiveShadow = true; this.scene.add(this.pond); }
   }
