@@ -5,7 +5,7 @@ import { face, icon } from './icons.ts';
 import { btn, guestFace, iconBtn, speciesName, speciesOf, tabStrip } from './parts.ts';
 import { PANELS, TABS, allItems, departments, fans, favorites, itemOf, itemOfTool, lockReason, matches, opinionOn, panelOf, suits, type Item, type Pic } from './catalogue.ts';
 import type { App, Category, PanelId } from './app.ts';
-import { foreCard, type Brush, type ClearWhat, type Sex, type Tool } from './tools.ts';
+import { foreCard, PLANT_SIZES, poseable, type Brush, type ClearWhat, type Sex, type Tool } from './tools.ts';
 import { LANDSCAPES } from '../content/wilds.ts';
 import { landscapeMix } from './planting.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
@@ -271,6 +271,13 @@ export class Dock {
       ], () => o.scatter ? o.mix ? o.garden ? 'custom' : 'mix' : 'scatter' : 'single',
       v => v === 'custom' ? this.app.plantMix(t.id) : T.setOpts({ scatter: v !== 'single', mix: v === 'mix', garden: undefined }), 'plant-mode'));
       out.push(b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter));
+      if (t.id !== 'clipped_hedge') {
+        out.push(b.show(h('div', { class: 'habitat-style' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }),
+          segmented(b, 'Angle', [{ v: true, text: 'Vary angle', title: 'Let each one face its own way' }], () => o.plantRot == null, () => T.setOpts({ plantRot: undefined }))), () => poseable(t, o)));
+        out.push(b.show(h('div', { class: 'habitat-style' }, segmented(b, 'Size', [
+          { v: PLANT_SIZES.small, text: 'Small' }, { v: PLANT_SIZES.medium, text: 'Medium' }, { v: PLANT_SIZES.large, text: 'Large' }, { v: 0, text: 'Vary size', title: 'Let each one grow to its own size' },
+        ] as { v: number; text: string; title?: string }[], () => o.plantScale ?? 0, v => T.setOpts({ plantScale: v || undefined }))), () => poseable(t, o)));
+      }
       if (garden) out.push(h('button', { class:'mix-chips', title: garden.name + ' · ' + garden.density, 'aria-label': 'Edit ' + garden.name, onclick:()=>this.app.plantMix(t.id) },
         garden.ids.map(id => this.app.portrait('prop',id)), icon('pencil')));
     }
