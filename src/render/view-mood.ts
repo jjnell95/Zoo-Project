@@ -86,14 +86,17 @@ vec4 glowAt(vec2 p){ return textureLod(uGlow, p * uGlowAt.xy + uGlowAt.zw, 0.0);
 /** How thick the air is at a place: it thickens away from the eye, lies low, and drifts. More of it stands over water. */
 float airAt(vec3 p, vec4 g){
   float far = clamp(dot(p.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0), up = max(0.0, p.y - g.a * ${GLOW_TOP}.0);
-  float roll = nz0(p.xz * 0.16 + vec2(-uTime * 0.021, uTime * 0.012)).x; if (uFine > 0.0) roll = roll * 0.62 + nz0(p.xz * 0.43 + vec2(-uTime * 0.035, 7.0)).y * 0.38;
+  // A thin veil has no drifts in it worth working out.
+  float roll = 0.54;
+  if (uAir.a > 0.4) roll = nz0(p.xz * 0.16 + vec2(-uTime * 0.021, uTime * 0.012)).x;
+  if (uAir.a * uFine > 0.4) roll = roll * 0.62 + nz0(p.xz * 0.43 + vec2(-uTime * 0.035, 7.0)).y * 0.38;
   float low = exp(-0.62 * up), bank = smoothstep(0.32, 0.74, roll);
   return uAir.a * ((0.05 + 0.56 * far * far) * (0.62 + 0.38 * low) * (0.72 + 0.5 * bank) + 0.17 * bank * bank * exp(-2.4 * up) + uAirAt.w * g.b * exp(-1.5 * up) * (0.16 + 0.46 * bank));
 }
 `;
 /** Runs after a surface has been lit. `moodD` and `moodI` hold the light before the surface's own shader added to it. A surface may raise `asDrawn` where its colours are
  *  a message, such as an information layer: those are shown much as painted, whatever the light. */
-export const GLSL_MOOD_KEEP = 'vec3 moodD = reflectedLight.directDiffuse, moodI = reflectedLight.indirectDiffuse; vec2 lampGain = vec2(1.0); float asDrawn = 0.0;';
+export const GLSL_MOOD_KEEP = 'vec3 moodD = reflectedLight.directDiffuse, moodI = reflectedLight.indirectDiffuse; vec2 lampGain = vec2(1.0); float asDrawn = 0.0; vec4 glowHere = vec4(0.0); if (uMood > 0.0) glowHere = glowAt(vWorld.xz);';
 export const GLSL_MOOD = /* glsl */`
 if (uMood > 0.0) {
   reflectedLight.directDiffuse = moodD + (reflectedLight.directDiffuse - moodD) * uExtra;
@@ -102,8 +105,8 @@ if (uMood > 0.0) {
   float edge = 1.0 - abs(normal.z); edge *= edge;
   reflectedLight.directDiffuse += uRim * edge * edge * smoothstep(-0.1, 0.75, dot(faceTo, uSunward)) * (0.10 + diffuseColor.rgb);
   if (uLamps > 0.0) {
-    vec4 g = glowAt(vWorld.xz);
-    if (g.r + g.g > 0.01) {
+    vec4 g = glowHere;
+    if (g.r * uPool.r + g.g * uAqua.g > 0.004) {
       vec2 slope = vec2(0.0);
       #ifndef ONE_LOOK
         // The light falls off away from a lamp, so the way it climbs is the way to the lamp. Walls and flanks turned to it are lit, the others are not.
@@ -124,9 +127,10 @@ if (uMood > 0.0) {
 `;
 /** Runs on the finished colour, after the air of the wildlife camera (view-haze.ts). */
 export const GLSL_AIR = /* glsl */`
-if (uAir.a > 0.0) { float thick = min(0.86, airAt(vWorld, glowAt(vWorld.xz))); vec3 seen = gl_FragColor.rgb; seen = mix(seen, vec3(dot(seen, vec3(0.3, 0.6, 0.1))), thick * 0.35);
+if (uAir.a > 0.0) { float thick = min(0.86, airAt(vWorld, glowHere)); vec3 seen = gl_FragColor.rgb; seen = mix(seen, vec3(dot(seen, vec3(0.3, 0.6, 0.1))), thick * 0.35);
   // The sun reaches into some of it: a little rose here, a little blue there.
-  gl_FragColor.rgb = mix(seen, uAir.rgb * mix(vec3(0.95, 0.99, 1.04), vec3(1.06, 1.0, 0.92), nz0(vWorld.xz * 0.07 + 11.0).z), thick); }
+  vec3 air = uAir.rgb; if (uAir.a > 0.4) air *= mix(vec3(0.95, 0.99, 1.04), vec3(1.06, 1.0, 0.92), nz0(vWorld.xz * 0.07 + 11.0).z);
+  gl_FragColor.rgb = mix(seen, air, thick); }
 `;
 /** Drops of dew: a point of light here and there on whatever faces up, that comes and goes as one looks. Only from near by, where a drop is a dot. */
 export const GLSL_DEW = /* glsl */`
