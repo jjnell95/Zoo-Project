@@ -43,7 +43,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   // A tank is full to a tile's height.
   const full = tanked(p); if (full.some(Boolean)) {
     const top: number[] = []; full.forEach((v, i) => { if (!v) return; const x = i % p.w, y = Math.floor(i / p.w), h = groundY(world, x + 0.5, y + 0.5) + 1; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) top.push(x + a, h, y + b); });
-    const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#7FD0DE', transparent: true, opacity: 0.34, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
+    const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#3FA9C2', transparent: true, opacity: 0.32, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
   const soil = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), block = new THREE.Mesh(g, soil); block.castShadow = block.receiveShadow = true; root.add(block); clear.push(() => { g.dispose(); soil.dispose(); });

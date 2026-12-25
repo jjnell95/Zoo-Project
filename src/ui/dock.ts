@@ -61,7 +61,7 @@ export class Dock {
   private filters = h('div', { class: 'departments', hidden: true }, this.group, this.sort, this.again);
   private found = h('div', { class: 'found', hidden: true }, h('span', null, 'Searching all tabs'), btn('Clear search', () => { this.app.sfx('click'); this.finding(false); }, { cls: 'unfilter' }));
   private title = h('h2', { class: 'sign' }); private strip = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Kind' }); private likes = h('div', { class: 'likes-bar' }); private grid: HTMLElement; private det = h('aside', { class: 'det', 'aria-live': 'polite' }); private search: HTMLInputElement; private find: HTMLElement; private shelf = h('div', { class: 'print-shelf', hidden: true });
-  private cards = new Map<string, { el: HTMLElement; b: Binds }>(); private shown = ''; private detKey = ''; private detB = new Binds(); private cardKey = ''; private cardB = new Binds(); private likesKey = '';
+  private cards = new Map<string, { el: HTMLElement; b: Binds; print?: Item['print'] }>(); private shown = ''; private detKey = ''; private detB = new Binds(); private cardKey = ''; private cardB = new Binds(); private likesKey = '';
 
   constructor(private app: App, extra: HTMLElement[]) {
     const b = this.b = new Binds(() => !!app.game.sim);
@@ -182,7 +182,7 @@ export class Dock {
     return list.map((i, n) => ({ i, n, lock: lockReason(sim, i) ? 1 : 0 })).sort((a, b) => a.lock - b.lock || a.n - b.n).map(x => x.i);
   }
   private cardOf(it: Item) {
-    let c = this.cards.get(it.key); if (c) return c; const b = new Binds(), app = this.app, big = it.cat === 'staff';
+    let c = this.cards.get(it.key); if (c && c.print === it.print) return c; const b = new Binds(), app = this.app, big = it.cat === 'staff';
     const el = h('button', { class: `it it-${it.cat} ${big ? 'it-wide' : ''}`, role: 'option', title: big ? undefined : it.name, 'data-coach': 'item-' + it.key, onclick: (e: MouseEvent) => this.tap(it, !e.detail), onpointerenter: (e: PointerEvent) => { if (e.pointerType === 'mouse' && !this.item) { this.peek = it; this.drawDet(); } }, onfocus: (e: FocusEvent) => { if ((e.target as HTMLElement).matches(':focus-visible')) { this.peek = it; this.drawDet(); } } },
       h('span', { class: 'it-pic' }, showOf(app, it)), big ? h('span', { class: 'it-t' }, h('b', null, it.name), h('small', null, it.blurb), h('em', null, it.cost)) : [
         h('span', { class: 'it-label' + (it.name.length > 18 || /\S{13}/.test(it.name) ? ' long' : '') }, it.name),
@@ -191,12 +191,12 @@ export class Dock {
     b.add((() => { let was: string | null = null; const spot = h('span', { class: 'it-face' }); el.append(spot); return () => { const lock = !!lockReason(app.sim(), it), v = lock ? 0 : this.opinion(it), k = lock ? 'lock' : v ? `${v}` : ''; if (k === was) return; was = k; spot.replaceChildren(...(lock ? [icon('lock')] : v ? [face(v)] : [])); spot.className = `it-face ${lock ? 'is-lock' : ''}`; }; })());
     b.cls(el, 'locked', () => !!lockReason(app.sim(), it)); b.cls(el, 'dear', () => it.price > 0 && !app.sim().state.freeBuild && app.sim().state.money < it.price);
     b.attr(el, 'aria-selected', () => String(this.item?.key === it.key)); b.cls(el, 'kept', () => !this.item && this.kept?.key === it.key); b.attr(el, 'aria-label', () => { const v = this.opinion(it); return `${it.name}, ${it.cost}${lockReason(app.sim(), it) ? ', locked' : ''}${v > 0 ? ', your animals like it' : v < 0 ? ', your animals do not like it' : ''}`; });
-    c = { el, b }; this.cards.set(it.key, c); return c;
+    c = { el, b, print: it.print }; this.cards.set(it.key, c); return c;   // a blueprint that has been renamed is another drawing
   }
   private fillGrid() {
     if (!this.cat || this.cat === 'clear') return;
     this.filters.hidden = !!this.q || this.group.options.length < 2; this.found.hidden = !this.q; this.again.hidden = !this.group.value && !this.sort.value;
-    this.shelf.hidden = this.cat !== 'blueprints' || !!this.q; if (!this.shelf.hidden) fill(this.shelf, shelfLine(this.app)); this.grid.classList.toggle('prints', this.cat === 'blueprints' && !this.q);
+    this.shelf.hidden = this.cat !== 'blueprints' || !!this.q; if (!this.shelf.hidden) fill(this.shelf, shelfLine(this.app));
     this.grid.classList.toggle('unlimited', !!this.app.sim().state.freeBuild);
     const list = this.visible(), key = list.map(i => i.key).join() || 'empty:' + this.q; if (key === this.shown) return; this.shown = key; this.grid.classList.toggle('wide', this.cat === 'staff');
     fill(this.grid, list.length ? list.map(i => this.cardOf(i).el) : h('p', { class: 'empty' }, this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();

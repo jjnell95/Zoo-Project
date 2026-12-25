@@ -17,7 +17,7 @@ type Stamp = Extract<Ghost, { kind: 'stamp' }>;
 export interface Inks { solid: THREE.Material; leaf: THREE.Material }
 type RGB = [number, number, number];
 const tint = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as RGB; };
-const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), WALK = PATH_IDS.map(p => tint(PATHS[p].color)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E'), SHORE = tint('#D8C08A'), DEEP = tint('#3F9DB4');
+const SOIL = TERRAIN_IDS.map(t => tint(TERRAIN[t].color)), DARK = TERRAIN_IDS.map(t => tint(TERRAIN[t].colorB)), WALK = PATH_IDS.map(p => tint(PATHS[p].color)), NO = tint('#EE3B28'), PALE = tint('#F6C4B4'), GONE = tint('#FFD02E'), SHORE = tint('#D8C08A'), DEEP = tint('#2F93AB'), SEA = tint('#49B4CC');
 const LIFT = 0.075, STRIDE = 24;                             // vertices to a tile: a two by two patch
 
 /** The tiles inside the exhibits of a blueprint, so that its fences show their face to the guests as built ones do. */
@@ -43,7 +43,7 @@ export function drawnGround(p: Blueprint, i: number, a: number, b: number, light
   const x = i % p.w, y = Math.floor(i / p.w), xs = a === 0 ? [x - 1, x] : a === 2 ? [x, x + 1] : [x], ys = b === 0 ? [y - 1, y] : b === 2 ? [y, y + 1] : [y]; let n = 0, water = 0, r = 0, g = 0, l = 0;
   for (const j of ys) for (const k of xs) { if (k < 0 || j < 0 || k >= p.w || j >= p.h) continue; const id = p.path[j * p.w + k] ? null : p.soil[j * p.w + k]; if (!id) continue; const s = TERRAIN_IDS.indexOf(id), c = SOIL[s], d = DARK[s]; n++; if (TERRAIN[id].water) water++; r += c[0] + (d[0] - c[0]) * light; g += c[1] + (d[1] - c[1]) * light; l += c[2] + (d[2] - c[2]) * light; }
   if (!n) { out[0] = other[0]; out[1] = other[1]; out[2] = other[2]; return out; }
-  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? 0.5 : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
+  const shore = water && water < n ? 0.55 : 0, deep = tanked(p)[i] ? 0.66 : 0; out[0] = r / n; out[1] = g / n; out[2] = l / n;
   for (let q = 0; q < 3; q++) { out[q] += (SHORE[q] - out[q]) * shore; out[q] += (DEEP[q] - out[q]) * deep; } return out;
 }
 const tanks = new WeakMap<Blueprint, Uint8Array>();
@@ -51,9 +51,9 @@ const tanks = new WeakMap<Blueprint, Uint8Array>();
 export function tanked(p: Blueprint): Uint8Array { let t = tanks.get(p); if (!t) { tanks.set(p, t = new Uint8Array(p.w * p.h)); for (const r of p.rooms) if (r.salinity) for (const i of roomTiles(p, r)) t[i] = 1; } return t; }
 class Slab {
   readonly mesh: THREE.Mesh; private n = 0; private pos = new Float32Array(0); private col = new Float32Array(0);
-  constructor(root: THREE.Object3D) {
+  constructor(root: THREE.Object3D, order = ORDER.marks - 0.5) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = ORDER.marks - 0.5; this.mesh.visible = false; root.add(this.mesh);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.mesh.visible = false; root.add(this.mesh);
   }
   lay(tiles: number, put: (k: number) => { x: number; y: number; up: number; inset: number; c: RGB; ground?: Blueprint; i?: number; a: number }, w: World): void {
     this.mesh.visible = tiles > 0; if (!tiles) return;
@@ -71,7 +71,7 @@ const hidden = new THREE.Matrix4().makeScale(0, 0, 0), mm = new THREE.Matrix4(),
 const gather = <K, T>(list: readonly T[], key: (t: T) => K) => { const out = new Map<K, T[]>(); for (const t of list) { const k = key(t), l = out.get(k); if (l) l.push(t); else out.set(k, [t]); } return out; };
 
 export class PrintGhost {
-  readonly root = new THREE.Group(); private slab = new Slab(this.root); private source = new Slab(this.root); private rows: Row[] = [];
+  readonly root = new THREE.Group(); private slab = new Slab(this.root); private source = new Slab(this.root); private sea = new Slab(this.root, ORDER.ghost + 0.5); private rows: Row[] = [];
   private print: Blueprint | null = null; private season = ''; private key = ''; private bad: number[] | undefined; private from: Stamp['from']; private revision = -1;
   constructor(private inks: { good: Inks; bad: Inks }) {}
   hide(): void { if (!this.root.visible) return; this.root.visible = false; this.clear(); this.key = ''; this.print = null; this.from = undefined; }
@@ -100,7 +100,9 @@ export class PrintGhost {
     for (const r of this.rows) { r.mesh.material = r.mesh.userData.leaf ? ink.leaf : ink.solid; for (let i = 0; i < r.n; i++) r.mesh.setMatrixAt(i, r.place(mm, i, at) ? mm : hidden); r.mesh.instanceMatrix.needsUpdate = true; }
     const bad = new Set(g.bad ?? []);
     this.slab.lay(tiles.length, k => { const i = tiles[k], x = g.x + i % p.w, y = g.y + Math.floor(i / p.w), t = y * w.w + x, path = next.path[t], no = bad.has(t); return { x, y, up: LIFT + (path ? PATH_RISE : 0), inset: path ? 0.015 : 0, c: no ? NO : !g.ok ? PALE : path ? WALK[path - 1] : SOIL[next.terrain[t]], ground: g.ok && !no && !path ? p : undefined, i, a: no ? 0.5 : !g.ok ? 0.26 : path ? (x + y) % 2 ? 0.92 : 0.98 : 0.9 }; }, next);
+    // A tank is shown full.
+    const deep = tanked(p), pool = g.ok ? tiles.filter(i => deep[i]) : []; this.sea.lay(pool.length, k => ({ x: g.x + pool[k] % p.w, y: g.y + Math.floor(pool[k] / p.w), up: 1, inset: 0, c: SEA, a: 0.3 }), next);
     const old = g.from ?? []; this.source.lay(old.length, k => ({ x: old[k] % w.w, y: Math.floor(old[k] / w.w), up: LIFT, inset: 0.05, c: GONE, a: 0.42 }), w);
   }
-  dispose(): void { this.clear(); this.slab.dispose(); this.source.dispose(); }
+  dispose(): void { this.clear(); this.slab.dispose(); this.source.dispose(); this.sea.dispose(); }
 }

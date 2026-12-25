@@ -8,7 +8,7 @@ import type { Tool } from './tools.ts';
 import { plural } from './text.ts';
 
 /** Which of the four, by picture as well as by word. */
-const choice = (b: Binds, get: () => (typeof PARTS)[number]['v'], set: (v: (typeof PARTS)[number]['v']) => void) => segmented(b, 'What to take', PARTS.map(p => ({ v: p.v, text: p.v === 'built' ? 'Paths' : p.v === 'all' ? 'All' : p.name, title: `${p.name}. ${p.title}` })), get, set, 'print-parts');
+const choice = (b: Binds, get: () => (typeof PARTS)[number]['v'], set: (v: (typeof PARTS)[number]['v']) => void) => segmented(b, 'What to take', PARTS.map(p => ({ v: p.v, text: p.name, title: p.title })), get, set, 'print-parts');
 
 export function printOptions(app: App, t: Tool, b: Binds): HTMLElement[] {
   const T = app.tools, o = T.opts;

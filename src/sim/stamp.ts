@@ -92,12 +92,12 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const tankAt = (t: number): 'fresh' | 'salt' | null => { const e = room(t); if (e) return e.tank ? e.salinity : null; const l = label ? label[t] : -1; return l >= 0 && tanks[l] ? salts.get(l) ?? 'salt' : null; };
 
   /* ---- tile by tile ---- */
-  const old: Prop[] = [], kept = new Set<Building>(), keptPlants = new Set<object>(), stays = new Set<number>();
+  const old: Prop[] = [], keptPlants = new Set<object>(), stays = new Set<number>();
   const s = new Sieve([...own.keys()], t => {
     const i = own.get(t)!, kind = cover[i], b = building(t), ex = room(t), k = standOn.get(t), stand = k === undefined ? undefined : p.stands[k], def = stand && BUILDINGS[stand.def], tank = tankAt(t), x = t % w.w, y = Math.floor(t / w.w);
     if (!mine(c, t)) return OUTSIDE;
     const twin = !!b && !!stand && b.def === stand.def && b.x === x0 + stand.x && b.y === y0 + stand.y && b.rot === stand.rot;
-    if (twin) { kept.add(b); stays.add(k!); }
+    if (twin) stays.add(k!);
     if (b && !twin && (!BUILDINGS[b.def].onPath || stand)) return `${The(b)} is in the way.`;
     if (ex && (!standing || kind === 2 || def?.place === 'grounds')) return kind === 2 ? `Guests cannot walk through ${ex.name}. Keep the path outside the fence.` : `That goes outside the fence, not in ${ex.name}.`;
     if (kind !== 2 && path(t)) return 'There is a path in the way.';

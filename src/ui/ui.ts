@@ -72,7 +72,7 @@ class Portraits {
     while (this.queue.length && performance.now() < end) {
       // What is on the screen now comes before what was scrolled past or shut away again.
       const at = Math.max(0, this.queue.findIndex(w => w.img.offsetParent)), q = this.queue.splice(at, 1)[0]; let url = this.done.get(q.key);
-      if (url == null) { try { url = (q.print ? this.game.view.design(q.print, q.px) : this.game.view.portrait(q.kind, q.id, q.px)) || ''; } catch { url = ''; } this.done.set(q.key, url); if (this.done.size > 700) for (const k of this.done.keys()) if (k.startsWith('staff:guest:')) this.done.delete(k); }
+      if (url == null) { try { url = (q.print ? this.game.view.design(q.print, q.px) : this.game.view.portrait(q.kind, q.id, q.px)) || ''; } catch { url = ''; } this.done.set(q.key, url); if (this.done.size > 700) for (const k of this.done.keys()) if (k.startsWith('staff:guest:') || k.startsWith('terrain:print:')) this.done.delete(k); }
       if (url) q.img.src = url; else q.img.replaceWith(this.stand(q.kind));
     }
   }

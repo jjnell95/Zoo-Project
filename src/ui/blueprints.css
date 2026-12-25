@@ -10,6 +10,9 @@
 .print-shelf span:first-child { flex: 1; min-width: 0; }
 .print-parts, .print-turn, .print-keep { flex: 1 1 100%; display: flex; gap: .25rem; }
 .print-parts button, .print-turn .btn, .print-keep .btn { flex: 1 1 auto; padding-inline: .4rem; }
+/* Four choices in full words, two and two. On a phone held sideways they are one row again. */
+.print-parts { display: grid; grid-template-columns: 3fr 2fr; }
+@container mm (max-height: 29.99rem) { .print-parts { display: inline-flex; } }
 .print-turn .btn[aria-pressed=true] { background: linear-gradient(#F3AE2E, #FFD95E); }
 .print-keep .ib { flex: none; }
 .key-clear { background: linear-gradient(#c57945, #964828); }
@@ -30,4 +33,9 @@
 /* The desk: undo, redo, copy and clear in one row, and the last two keys share theirs. */
 @container mm (min-width: 45rem) and (min-height: 30rem) {
   .playing:not(.dock-open) .smalls .sm:nth-last-child(-n+2):not(.phone-only, .map-only) { grid-column: span 2; }
+}
+/* On the card of a phone the four keys share one row, and leave the ground in view. */
+@container mm (max-width: 44.99rem) {
+  .mm .tc-opts :is(.print-turn, .print-keep) { flex: 1 1 40%; min-width: 0; }
+  .mm .tc-opts :is(.print-turn, .print-keep) .btn { min-width: 0; padding-inline: .2rem; gap: .2rem; font-size: .84rem; }
 }

@@ -73,6 +73,7 @@ export function readPrintCode(text: unknown): Blueprint | string {
     const stands = Array.from({ length: i.num(w * h) }, () => { const k = i.num(), t = i.num(w * h - 1); return { def: pick(stand, k >> 2), x: t % w, y: Math.floor(t / w), rot: (k & 3) as Rot }; });
     const rooms = Array.from({ length: i.num(w * h) }, () => { const at = i.num(w * h - 1), s = i.num(species.length), salt = i.num(2), gate = i.num(edgeCount(w, h)); return { at, ...(s ? { species: species[s - 1] } : {}), ...(salt ? { salinity: salt === 2 ? 'salt' as const : 'fresh' as const } : {}), ...(gate ? { gate: gate - 1 } : {}) }; });
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };
-    return i.at === n && soundPrint(p) ? p : damaged;
+    if (i.at < n) return 'That blueprint was made by a newer version of the game.';       // which may write more behind what there is today
+    return soundPrint(p) ? p : damaged;
   } catch { return damaged; }
 }
