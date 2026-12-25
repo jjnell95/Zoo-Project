@@ -135,7 +135,7 @@ export class Tools {
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
     if (t && !this.app.prefs.handTip && !single(t)) { this.app.prefs.handTip = true; this.app.prefsChanged(); this.app.toast(this.touch ? 'One finger draws now. Use two fingers to move around.' : 'Dragging draws now. To move around, hold Space or the right button and drag. Right-click when you are done.', 'info', undefined, 12000); }   // said once, ever
     for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none';   // letting go of a drag begun with one tool puts nothing down with the next
-    this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
+    this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if ((!t && this.cursor) || (this.touch && !this.ptrs.size)) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
   }
   /** Step back once: drop the stroke, then the tool. True if something was cancelled. */
   cancel(): boolean {

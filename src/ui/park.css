@@ -538,6 +538,16 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wildlife .ib,.wild-controls .btn { width:clamp(1.75rem,8.9vw,2.49rem); height:2.42rem; padding:0; min-width:0; }
   .wild-bottom { padding:.29rem; }
 }
+@container mm (max-width: 19rem) { .wild-title > .ic { display:none; } }
+/* Upright there is height to spare: two rows of five, so that every key is as wide as a thumb. The postcard takes the room of two. */
+@container mm (orientation: portrait) and (max-width: 34rem) {
+  .wild-bottom { width:min(96%,24rem); }
+  .wild-title { max-width:calc(100% - 9.7rem); }
+  .wild-controls { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.29rem; }
+  .wildlife .wild-controls :is(.ib,.btn) { width:100%; height:2.5rem; }
+  .wildlife .wild-controls .btn { grid-column:span 2; } .wild-controls .btn span { display:inline; }
+  .wildlife .wild-label .ib { width:2.5rem; height:2.5rem; }
+}
 @container mm (orientation: landscape) and (max-height: 31.25rem) {
   .wild-bottom { flex-direction:row; }
   .wild-label > div { width:9rem; flex:initial; }
