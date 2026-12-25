@@ -1,13 +1,25 @@
 // Shared by the robustness tests: a strict audit of a running game, and a generator of commands that range from sensible to absurd.
 import { derive, type DerivedCore } from '../src/sim/derive.ts';
 import { scanRegions } from '../src/sim/exhibits.ts';
-import { BARRIER_IDS, BUILDING_IDS, DIGS, PATH_IDS, PROP_IDS, RELIC_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { BARRIER_IDS, BUILDING_IDS, DIGS, EDGING_IDS, PATH_IDS, PROP_IDS, RELIC_IDS, RESEARCH, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { PAINT_IDS, SCHEME_IDS, paintable } from '../src/content/paints.ts';
+import { isSign } from '../src/sim/signs.ts';
 import { edgeTiles, hEdge, vEdge } from '../src/core/grid.ts';
-import type { Command, Sim, StaffRole } from '../src/core/types.ts';
+import type { Command, PaintId, Sim, StaffRole } from '../src/core/types.ts';
 import { dice } from './core-util.ts';
 
 export type Dice = ReturnType<typeof dice>;
 
+/** Something that only changes how the zoo looks: paint, zoo colors, a stained fence, words on a sign, a border. */
+export function lookCommand(s: Sim, r: Dice): Command {
+  const st = s.state, can = <T>(l: readonly T[]) => r.of(l), coat = (): PaintId | 'own' | null => (r.next() < 0.2 ? null : r.next() < 0.2 ? 'own' : can(PAINT_IDS)), signs = st.buildings.filter(b => isSign(b.def)), wearing = st.buildings.filter(b => paintable(b.def)), roll = r.int(5);
+  if (roll === 0 && wearing.length) return { type: 'paint', building: can(wearing).id, coat: [coat(), coat()] };
+  if (roll === 1 && st.exhibits.length) return { type: 'stain', exhibit: can(st.exhibits).id, stain: r.next() < 0.15 ? null : can(PAINT_IDS) };
+  if (roll === 2 && signs.length) return { type: 'signWords', building: can(signs).id, words: can(['', 'Shh! Cubs asleep', 'Pandas & Co. \u{1F43C}', 'By the sea']) };
+  if (roll === 3) return { type: 'zooColors', colors: r.next() < 0.2 ? null : r.next() < 0.5 ? can(SCHEME_IDS) : [can(PAINT_IDS), can(PAINT_IDS)] };
+  const { path } = st.world, tiles: number[] = []; for (let t = r.int(path.length), n = 0; n < path.length && tiles.length < 9; n++, t = (t + 1) % path.length) if (path[t]) tiles.push(t);
+  return { type: 'path', tiles, path: tiles.length ? PATH_IDS[path[tiles[0]] - 1] : 'brick', edging: r.next() < 0.15 ? null : can(EDGING_IDS) };
+}
 /** Path of the first number in a plain value that is not finite, or ''. */
 export function badNumber(v: unknown, at = 'state', depth = 0): string {
   if (typeof v === 'number') return Number.isFinite(v) ? '' : `${at} is ${v}`;

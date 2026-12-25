@@ -35,7 +35,7 @@
 .can[aria-pressed=true]::after { content: ''; position: absolute; right: -.28rem; top: -.28rem; width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid var(--iron); background: var(--pine) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23fff9e4' stroke-width='2'%3E%3Cpath d='M3 6.200l2 2L9 4'/%3E%3C/svg%3E") center / 100%; }
 .own-colors, .det-paint { display: grid; gap: .5rem; }
 .playing .det.det-paint { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .5rem; }
-/* Five tabs in a row, one of them long. */
+/* Six tabs in a row. */
 @container mm (min-width: 45rem) and (min-height: 30rem) { .playing .panel .tabs:has([data-coach='cat-colors']) .tab { padding-inline: .1875rem; font-size: .8125rem; } }
 .paint-go[aria-pressed=true] { background: var(--brass); box-shadow: var(--pressed); color: var(--warm-ink); }
 .dressed { display: contents; }

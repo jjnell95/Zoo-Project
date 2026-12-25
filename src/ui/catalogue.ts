@@ -1,6 +1,6 @@
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
 import type { Blueprint } from '../core/blueprint.ts';
-import { PRINT_TOOLS, libraryItems, printItemOf, printLock } from './print-items.ts';
+import { PRINT_TOOLS, libraryItems, printItemOf, printLock, starterItems } from './print-items.ts';
 import { landscapeGroups } from '../content/wilds.ts';
 import { fossilGroups, fossilWords } from '../core/prehistory.ts';
 import { animalGroups } from '../core/wildlife.ts';
@@ -42,11 +42,11 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'toys', name: 'Toys', hint: 'Animals get bored too. Put toys inside their exhibits.' }] },
   { id: 'buildings', name: 'Buildings', title: 'Buildings', tabs: [
     { id: 'buildings', name: 'Buildings', hint: 'The front has to touch a path so guests can walk in.' },
-    { id: 'food', name: 'Food and shops', hint: 'Hungry guests go home. Happy guests buy souvenirs.' },
+    { id: 'food', name: 'Shops', hint: 'Food, drinks and souvenirs. Hungry guests go home, and happy guests buy a balloon.' },
     { id: 'scenery', name: 'Scenery', hint: 'Benches, trash cans and flowers keep guests smiling.' },
     { id: 'places', name: 'Places', hint: 'Whole corners for guests, ready to put down. Change any part of them afterwards.' },
-    { id: 'colors', name: 'Colors', hint: 'Dress the whole zoo in one set of colors, or paint buildings and fences one by one.' },
-    { id: 'blueprints', name: 'Blueprints', hint: 'Copy or move any part of your zoo. Turn it, flip it, save it for later and share it.' }] },
+    { id: 'blueprints', name: 'Blueprints', hint: 'Copy or move any part of your zoo, and save it for later. Or start with one of the examples.' },
+    { id: 'colors', name: 'Colors', hint: 'Dress the whole zoo in one set of colors, or paint buildings and fences one by one.' }] },
   { id: 'staff', name: 'Staff', title: 'Hire staff', tabs: [{ id: 'staff', name: 'Staff', hint: 'Animals only get fed if you have a zookeeper.' }] },
 ];
 export const TABS: Tab[] = PANELS.flatMap(p => p.tabs);
@@ -103,8 +103,8 @@ export function allItems(): Item[] {
   out.push(...PRINT_TOOLS);
   return cache = out;
 }
-/** With the player's own blueprints, which come and go. */
-export const everyItem = (): Item[] => [...allItems(), ...libraryItems()];
+/** With the player's own blueprints, which come and go, and the examples after them. */
+export const everyItem = (): Item[] => [...allItems(), ...libraryItems(), ...starterItems()];
 const byKey = new Map<string, Item>();
 export function itemOf(key: string): Item | undefined { if (key.startsWith('bp:')) return printItemOf(key.slice(3)); if (!byKey.size) for (const i of allItems()) byKey.set(i.key, i); return byKey.get(key); }
 /** The item a tool came from. A building being moved, or an animal picked up, came from none. */

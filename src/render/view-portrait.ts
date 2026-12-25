@@ -1,6 +1,6 @@
 // Pictures of single things for the interface, taken with the game's own renderer into one small target.
 import * as THREE from 'three';
-import type { Sim, SpeciesId, PropId, BuildingId, BarrierId, PathId, TerrainId, StaffRole, GuestMember, View, World, GameState } from '../core/types.ts';
+import type { Sim, SpeciesId, PropId, BuildingId, BarrierId, PathId, TerrainId, StaffRole, GuestMember, View, World, GameState, ZooColors } from '../core/types.ts';
 import { TERRAIN_IDS, PATH_IDS, BARRIER_IDS, PROP_IDS, BUILDING_IDS, SPECIES_IDS } from '../content/ids.ts';
 import { LANDSCAPES } from '../content/wilds.ts';
 import { TERRAIN } from '../content/terrain.ts';
@@ -51,10 +51,10 @@ export class Studio {
     if (!id.startsWith('guest:')) this.done.set(key, url); return url;
   }
   /** A whole blueprint, standing on a cut piece of its own ground. */
-  design(print: Blueprint, px = 192): string {
+  design(print: Blueprint, px = 192, colors?: ZooColors): string {
     if (this.gl.getContext().isContextLost()) return '';
     const clear: (() => void)[] = [], size = Math.max(16, Math.min(640, Math.round(px)));
-    const points = diorama(this.holder, print, { solid: this.mat, leaf: this.leaf, lit: this.lit, pane: this.pane, depth: this.stuff.plantDepth }, clear);
+    const points = diorama(this.holder, print, { solid: this.mat, leaf: this.leaf, lit: this.lit, pane: this.pane, depth: this.stuff.plantDepth }, clear, colors);
     try { return this.shoot('terrain', size, points); } finally { this.holder.clear(); for (const c of clear) c(); }
   }
   private put(g: THREE.BufferGeometry | null, m: THREE.Material, clear: (() => void)[], x = 0): THREE.Mesh | null {

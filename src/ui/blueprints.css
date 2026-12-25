@@ -6,8 +6,6 @@
 .it-blueprints .it-pic { display: grid; place-items: center; }
 .det.det-blueprints { grid-template-columns: 6.5rem minmax(0, 1fr); }
 .mm .det-blueprints .det-pic { width: 6.5rem; height: 6.5rem; }
-.print-shelf { display: flex; align-items: center; gap: .375rem; padding: 0 .125rem .375rem; font-weight: 600; font-size: .9rem; color: var(--soft); }
-.print-shelf span:first-child { flex: 1; min-width: 0; }
 .print-parts, .print-turn, .print-keep { flex: 1 1 100%; display: flex; gap: .25rem; }
 .print-parts button, .print-turn .btn, .print-keep .btn { flex: 1 1 auto; padding-inline: .4rem; }
 /* Four choices in full words, two and two. On a phone held sideways they are one row again. */
@@ -38,7 +36,42 @@
 @container mm (max-width: 77.49rem) { .panel .tabs.wordy .tab { font-size: .77rem; } }
 @container mm (max-width: 44.99rem) {
   .panel .tabs.wordy { overflow-x: auto; scrollbar-width: none; padding-top: .125rem; margin-top: -.125rem; }
-  .panel .tabs.wordy .tab { flex: 1 0 auto; padding: 0 .4rem; font-size: .875rem; }
+  .panel .tabs.wordy .tab { flex: 1 0 auto; padding: 0 .3rem; font-size: .875rem; }
   .mm .tc-opts :is(.print-turn, .print-keep) { flex: 1 1 40%; min-width: 0; }
   .mm .tc-opts :is(.print-turn, .print-keep) .btn { min-width: 0; padding-inline: .2rem; gap: .2rem; font-size: .84rem; }
 }
+/* A line between the player's own designs and the examples. */
+.shelf-name { grid-column: 1 / -1; margin: .25rem .125rem -.0625rem; padding-top: .3rem; border-top: 1px solid var(--dash); font: 650 .9rem/1.2 var(--text); color: var(--soft); }
+.grid > .it + .shelf-name { margin-top: .4rem; }
+.det.det-blueprints { align-content: start; }
+/* Two short choices of a curved path stand side by side. */
+.det-paths .det-opts .seg button { padding-inline: .36rem; }
+/* On a small phone held sideways the tabs move up beside the search key, so that the list keeps a row of its own. */
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
+  .mm:not(.fold, .more-open) .panel:not(.list, [hidden]):has(> .tabs:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .head { grid-area: 1 / 2; margin: 0 .25rem 0 0; align-self: center; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .head > .sign { display: none; }
+  .panel:not(.list) > .tabs:not([hidden]) { grid-area: 1 / 1; align-self: end; }
+  .panel:not(.list):has(> .tabs:not([hidden])) > .paper { grid-area: 2 / 1 / 3 / 3; min-height: 0; }
+  /* While something is looked for, the box takes the place of the tabs. */
+  .panel:not(.list):has(.find:not([hidden])) > .tabs { visibility: hidden; }
+  .panel:not(.list):has(.find:not([hidden])) > .head { grid-area: 1 / 1 / 2 / 3; margin: 0; }
+}
+/* With a tool in hand such a phone needs its few inches for the ground. The big keys and the second row of the bar step aside, and come back with Done or More. */
+@container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > * { --foot: 0rem; --top: 2.875rem; }
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > .side { display: none; }
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > .bar { grid-template-rows: 1fr; }
+  .mm.has-tool.has-card.fold:not(.more-open, .has-book) > .bar > :is(.cell-animals, .cell-guests, .cell-rate) { display: none; }
+  .mm.has-tool.has-card.fold .news { display: none; }
+  .mm .toolcard .tc { padding: .25rem .4rem; row-gap: .3rem; }
+  .mm .toolcard .tc-pic { width: 2.25rem; height: 2.25rem; } .mm .toolcard .tc-pic .portrait { width: 100%; height: 100%; }
+  /* Five keys for the view are more than fit in one row downward. */
+  .mm:not(.map-on) .corner { grid-template-columns: auto auto; }
+  .mm:not(.map-on) .corner .rd-guide { grid-column: 2; }
+  .mm:not(.has-inspect) :is(.legend, .news) { right: 6.625rem; }
+}
+/* Three tools in a row, also where the plaque stands beside the list. */
+@container mm (min-width: 45rem) and (max-height: 29.99rem) { .panel[data-cat=blueprints] .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Little height to spare: a smaller picture leaves every key in the open. */
+@container mm (max-height: 39.99rem) and (min-width: 45rem) and (min-height: 30rem) { .det.det-blueprints { grid-template-columns: 4rem minmax(0, 1fr); } .mm .det-blueprints .det-pic { width: 4rem; height: 4rem; } }

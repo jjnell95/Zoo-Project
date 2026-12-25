@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { box, dice, fence, hash, land, ok, rect } from './core-util.ts';
-import { audit, unexplained } from './robust-util.ts';
+import { audit, lookCommand, unexplained } from './robust-util.ts';
 import { herd, hire, smallZoo } from './fixture-people.ts';
 import { BARRIERS, BUILDINGS, PATH_IDS, PATHS, PROPS, SCENARIOS, TERRAIN, TERRAIN_IDS } from '../src/content/index.ts';
 import { hEdge, idx, vEdge } from '../src/core/grid.ts';
@@ -21,10 +21,12 @@ const parks = ['coast', 'shores', 'canopy', 'lakeside', 'atlas-gardens'].map(f =
 const bare = (o: Parameters<typeof land>[0] = {}): Sim => { const s = land({ size: [96, 96], money: 5e6, ...o }), w = s.state.world; w.heights.fill(2); ok(s, { type: 'bulldoze', tiles: box(s, 2, 2, 92, 93), what: 'props' }); (s as unknown as { undos: unknown[] }).undos.length = 0; return loadSim(hash(s)); };
 const take = (s: Sim, x: number, y: number, w: number, h: number, part: PrintPart = 'all'): Taken => { const t = takeArea(s, { x, y, w, h }, part); if (typeof t === 'string') throw new Error(t); return t; };
 const stamp = (print: Blueprint, x: number, y: number, rot: Rot = 0, flip = false): StampCommand => ({ type: 'stamp', print, x, y, rot, flip });
+// Everything a zoo can wear: paint, stained fences, words on its signs and borders along its paths.
+for (const [k, s] of parks.entries()) { const r = dice(k + 40); for (const b of s.state.buildings.filter(q => q.def === 'trail_sign').slice(0, 4)) { ok(s, { type: 'removeBuilding', id: b.id }); s.apply({ type: 'building', def: 'exhibit_sign', x: b.x, y: b.y, rot: b.rot }); } for (let i = 0; i < 260; i++) { const c = lookCommand(s, r); if (c.type !== 'zooColors') s.apply(c); } }
 /** The box round an exhibit, a tile wider if there is room. */
 const round = (s: Sim, id: number): Area => { const w = s.state.world, e = s.d.byId.exhibit(id)!, xs = e.tiles.map(t => t % w.w), ys = e.tiles.map(t => Math.floor(t / w.w)), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 }; };
 /** The blueprint without what a second reading could tell differently: the name, and the order things were found in. */
-const plain = (p: Blueprint) => ({ ...p, name: '', fence: [...p.fence].sort((a, b) => a[0] - b[0]), plants: p.plants.map(q => `${q.def} ${q.x} ${q.y} ${q.rot} ${q.scale}`).sort(), stands: p.stands.map(b => `${b.def} ${b.x} ${b.y} ${b.rot}`).sort(), rooms: p.rooms.map(r => { const t = roomTiles(p, r); return `${Math.min(...t)} ${t.length} ${r.species} ${r.salinity} ${r.gate}`; }).sort() });
+const plain = (p: Blueprint) => ({ ...p, name: '', fence: [...p.fence].sort((a, b) => a[0] - b[0]), plants: p.plants.map(q => `${q.def} ${q.x} ${q.y} ${q.rot} ${q.scale}`).sort(), stands: p.stands.map(b => `${b.def} ${b.x} ${b.y} ${b.rot} ${b.paint} ${b.words}`).sort(), rooms: p.rooms.map(r => { const t = roomTiles(p, r); return `${Math.min(...t)} ${t.length} ${r.species} ${r.salinity} ${r.gate} ${r.stain}`; }).sort() });
 /** Preview, build, look, take back, build again. */
 function build(s: Sim, cmd: Command, msg: string) {
   const before = hash(s), p = s.preview(cmd); assert.ok(hash(s) === before, `${msg}: the preview changed the zoo`); assert.ok(p.ok, `${msg}: ${p.reason}`);
@@ -51,23 +53,23 @@ test('eight ways to lay a blueprint: four turns come round again, two flips canc
 });
 
 test('every exhibit of every tour park can be copied whole and built on bare ground, facing any way, with its fence closed and its species planned', () => {
-  let n = 0, tanks = 0, hills = 0;
+  let n = 0, tanks = 0, hills = 0, stains = 0;
   for (const [k, park] of parks.entries()) {
     const s = bare({ seed: k + 3 });
     for (const [i, e] of park.state.exhibits.entries()) {
       const a = round(park, e.id); if (a.w > PRINT_SIDE || a.h > PRINT_SIDE) { assert.match(takeArea(park, a, 'exhibit') as string, /40 by 40/); continue; }
       const t = takeArea(park, { ...a, exhibit: e.id }, 'exhibit'); if (typeof t === 'string') throw new Error(`${e.name}: ${t}`); const { print } = t, msg = `${k} ${e.name}`;
       assert.ok(soundPrint(print), msg); assert.equal(print.rooms.length, 1); assert.equal(coverOf(print).filter(Boolean).length, e.tiles.length, msg); const { rot, flip } = EVERY[i % 8], cmd = stamp(print, 24, 24, rot, flip); if (print.rise) hills++;
-      build(s, cmd, msg); const made = s.state.exhibits; assert.equal(made.length, 1, msg); assert.equal(made[0].tiles.length, e.tiles.length, msg); assert.equal(made[0].tank, e.tank, msg); if (e.tank) { tanks++; assert.equal(made[0].salinity, e.salinity, msg); }
+      build(s, cmd, msg); const made = s.state.exhibits; assert.equal(made.length, 1, msg); assert.equal(made[0].tiles.length, e.tiles.length, msg); assert.equal(made[0].tank, e.tank, msg); assert.equal(made[0].stain, e.stain, msg); if (e.stain) stains++; if (e.tank) { tanks++; assert.equal(made[0].salinity, e.salinity, msg); }
       const lives = park.d.animalsIn(e.id); if (lives.length) assert.ok(lives.some(q => q.species === made[0].intended), msg); assert.ok(s.state.world.barrier[made[0].gate], msg);
       assert.equal(s.state.animals.length, 0); assert.equal(s.state.staff.length, 0); s.undo(); n++;
     }
   }
-  assert.ok(n > 90 && tanks > 15 && hills > 5, `${n} exhibits, ${tanks} tanks, ${hills} with hills`);
+  assert.ok(n > 90 && tanks > 15 && hills > 5 && stains > 40, `${n} exhibits, ${tanks} tanks, ${hills} with hills, ${stains} stained`);
 });
 
 test('any rectangle, any part: what was copied is what stands there, reads back the same, and goes through text unchanged', () => {
-  const r = dice(9); let n = 0; const tally: Record<PrintPart, number> = { all: 0, garden: 0, built: 0, exhibit: 0 };
+  const r = dice(9); let n = 0, borders = 0, painted = 0; const tally: Record<PrintPart, number> = { all: 0, garden: 0, built: 0, exhibit: 0 };
   for (const [k, park] of parks.entries()) {
     const w = park.state.world, s = bare({ seed: 50 + k });
     for (let i = 0; i < 26; i++) {
@@ -77,13 +79,13 @@ test('any rectangle, any part: what was copied is what stands there, reads back 
       const { rot, flip } = EVERY[i % 8], cmd = stamp(print, 20, 20, rot, flip), p = s.preview(cmd);
       // Plants that live in a tank want one around them, and a part of a tank has none to give.
       if (!p.ok) { assert.match(p.reason!, part === 'garden' ? /only lives in a tank|tank or|tank\./ : /too steep/, `${msg}: ${p.reason}`); continue; }
-      build(s, cmd, msg); const lies = turnPrint(print, rot, flip), again = take(s, 20, 20, lies.w, lies.h).print, c = coverOf(lies); tally[part]++; n++;
-      for (let q = 0; q < c.length; q++) if (c[q]) { assert.equal(again.path[q], lies.path[q], msg); if (lies.soil[q]) assert.equal(again.soil[q], lies.soil[q], msg); }
+      build(s, cmd, msg); const lies = turnPrint(print, rot, flip), again = take(s, 20, 20, lies.w, lies.h).print, c = coverOf(lies); tally[part]++; n++; painted += lies.stands.filter(b => b.paint).length;
+      for (let q = 0; q < c.length; q++) if (c[q]) { assert.equal(again.path[q], lies.path[q], msg); assert.equal(again.edging?.[q] ?? null, lies.edging?.[q] ?? null, msg); if (lies.edging?.[q]) borders++;  if (lies.soil[q]) assert.equal(again.soil[q], lies.soil[q], msg); }
       assert.deepEqual(plain(again).plants, plain(lies).plants, msg); assert.deepEqual(plain(again).stands, plain(lies).stands, msg); assert.deepEqual(plain(again).fence, plain(lies).fence, msg);
       refused(s, cmd, ALREADY, false); s.undo();
     }
   }
-  assert.ok(n > 60 && PARTS.every(p => tally[p] > 4), JSON.stringify(tally));
+  assert.ok(n > 60 && PARTS.every(p => tally[p] > 4), JSON.stringify(tally)); assert.ok(borders > 60 && painted > 24, `${borders} borders, ${painted} painted`);
 });
 
 /** Bare ground with a path from the gate, a kiosk, a bench, a bed of flowers and a zebra exhibit with one tree and a pond. */

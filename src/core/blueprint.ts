@@ -1,17 +1,19 @@
 // A blueprint: part of a zoo as a drawing that can be turned, mirrored and set down anywhere. Ground, water, hills, paths, fences, plants and
 // buildings. Never animals, people or money. Everything in one is counted from its own north-west corner, and its edges and corners are numbered
 // as on a map of its own size (grid.ts). A blueprint is never changed once it is made: whatever alters one makes another.
-import type { BarrierId, BuildingId, PathId, Prop, Rot, SpeciesId, TerrainId } from './types.ts';
+import type { BarrierId, BuildingId, Coat, EdgingId, PaintId, PathId, Prop, Rot, SpeciesId, TerrainId } from './types.ts';
 
 export const PRINT_SIDE = 40;                                // tiles along a side at most
 /** What is taken from an area: all of it, the ground and plants, what guests walk on and use, or whole exhibits. */
 export type PrintPart = 'all' | 'garden' | 'built' | 'exhibit';
-export interface PrintStand { def: BuildingId; x: number; y: number; rot: Rot }
+/** `paint` and `words` are the building's own. One without them wears the colors of the zoo it stands in, and a sign finds its own words. */
+export interface PrintStand { def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string }
 /** An enclosure that is closed all the way around. `at` is a tile in it. */
-export interface PrintRoom { at: number; species?: SpeciesId; salinity?: 'fresh' | 'salt'; gate?: number }
+export interface PrintRoom { at: number; species?: SpeciesId; salinity?: 'fresh' | 'salt'; gate?: number; stain?: PaintId }
 export interface Blueprint {
   name: string; w: number; h: number;
   soil: (TerrainId | null)[]; path: (PathId | null)[];       // per tile. A tile with neither, and no building on it, is no part of the blueprint and stays as it is
+  edging?: (EdgingId | null)[];                              // per tile, what runs along a path. Absent: no borders anywhere
   fence: [number, BarrierId][];
   plants: Omit<Prop, 'id'>[]; stands: PrintStand[]; rooms: PrintRoom[];
   rise?: number[];                                           // per corner, levels above the lowest. Absent: it lies the way the land does

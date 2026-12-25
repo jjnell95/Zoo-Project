@@ -3,7 +3,7 @@
 // costs nothing, so an exhibit can share a fence with its neighbor and a design can be laid over itself.
 import type { Building, Exhibit, Prop, ShiftCommand, StampCommand, TerrainId, World } from '../core/types.ts';
 import type { Blueprint, PrintStand } from '../core/blueprint.ts';
-import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROPS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PROPS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
 import { growsOn } from '../core/roots.ts';
 import { spoken } from './animal-names.ts';
@@ -12,6 +12,7 @@ import { Shed, Sieve, freshBuilding, heldBy, layEarth, mine, needs, no, OUTSIDE,
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions } from './exhibits.ts';
 import { program } from './feedings.ts';
+import { dress, finish, hasWood, same } from './paint.ts';
 import { cutOff } from './paths.ts';
 import { clearFallen } from './ruins.ts';
 import { putBuilding, putProps, setByte, takeBuildings, takeProps } from './sim-edit.ts';
@@ -149,14 +150,22 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   /* ---- the bill ---- */
   const shed = new Shed(c), have = (t: number, id: string) => w.terrain[t] === terrainIndex(id as never);
   const soils = [...own].flatMap(([t, i]) => (p.soil[i] && !have(t, p.soil[i]!) ? [{ t, soil: p.soil[i]! }] : [])), paths = [...own].flatMap(([t, i]) => { const id = p.path[i], v = id ? PATH_IDS.indexOf(id) + 1 : 0; return id && path(t) !== v ? [{ t, id, v }] : []; });
+  // What runs along a path. One that was there already keeps its border when the blueprint names none, as with any path that is drawn over.
+  const trims = [...own].flatMap(([t, i]) => {
+    if (cover[i] !== 2) return []; const id = p.edging?.[i], now = w.edging?.[t] ?? 0, had = lift.paths.has(t) ? 0 : now, v = id ? EDGING_IDS.indexOf(id) + 1 : had;
+    return v === now && v === had ? [] : [{ t, v, cost: id && v !== had ? EDGINGS[id].cost : 0 }];
+  });
+  // The look of what stands there already. Whatever the blueprint names goes on, as free as any coat of paint.
+  const looks = p.stands.flatMap((b, k) => { const was = stays.has(k) ? building(on(b.y * p.w + b.x)) : undefined, next = was && finish({ ...was }, b); return was && next && !(same(next.paint, was.paint) && next.words === was.words) ? [next] : []; });
+  const coats = standing ? p.rooms.flatMap(r => { const e = room(on(r.at)); return e && r.stain && e.stain !== r.stain && hasWood(c, e) ? [{ id: e.id, stain: r.stain }] : []; }) : [];
   const rails = [...fences].filter(([e, v]) => barrier(e) !== v || w.barrierCond[e] < 100), beds = p.plants.filter(q => !keptPlants.has(q)), stands = p.stands.map((b, k) => ({ b, k })).filter(({ k }) => !stays.has(k));
   if (taken) { const plain = around(c, lift, own); if (plain) for (const t of lift.ground) if (!own.has(t) && !have(t, plain) && !building(t) && !plants(t).length) soils.push({ t, soil: plain }); }
-  let cost = job.steps * SCULPT; for (const { soil } of soils) cost += TERRAIN[soil].cost; for (const { id } of paths) cost += PATHS[id].cost;
+  let cost = job.steps * SCULPT; for (const { soil } of soils) cost += TERRAIN[soil].cost; for (const { id } of paths) cost += PATHS[id].cost; for (const q of trims) cost += q.cost;
   for (const [e, v] of rails) { const def = BARRIERS[BARRIER_IDS[v - 1]]; cost += barrier(e) === v ? def.cost * (1 - w.barrierCond[e] / 100) : !taken && shed.take(def.id) ? 0 : def.cost; }
   for (const q of beds) if (taken || !shed.take(q.def)) cost += PROPS[q.def].cost; for (const { b } of stands) cost += BUILDINGS[b.def].cost;
-  if (!cost && !paths.length && !rails.length && !beds.length && !stands.length && !old.length && !lift.edges.size) return no(ALREADY);
+  if (!cost && !trims.length && !looks.length && !coats.length && !paths.length && !rails.length && !beds.length && !stands.length && !old.length && !lift.edges.size) return no(ALREADY);
   // What is picked up pays for half of itself, as if it had been cleared away. So a move costs half of what a copy does, like moving one building.
-  if (taken) { let back = 0; for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
+  if (taken) { let back = 0; for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
 
   const walk = [...own].filter(([, i]) => cover[i] === 2).map(([t]) => t), shut = p.stands.find(b => BUILDINGS[b.def].needsPath && !front(b).some(([x, y]) => { const i = x0 + x, j = y0 + y, t = inside(w, i, j) ? idx(w, i, j) : -1, k = own.get(t); return t >= 0 && (k === undefined ? path(t) > 0 : cover[k] === 2); }));
   const reason = paths.length && cutOff(c, walk).length === walk.length ? 'Guests cannot get in yet. Join its path to one of yours.' : shut ? `The front of the ${lower(BUILDINGS[shut.def].name)} does not touch a path yet.` : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
@@ -166,15 +175,19 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     crew = ed.assigned; shed.clear(ed); if (rails.length || lift.edges.size) clearFallen(c, [...fences.keys(), ...lift.edges]);
     if (taken) {
       for (const e of lift.edges) if (!fences.has(e)) bytes(e, 0);
-      for (const t of lift.paths) if (!(cover[own.get(t) ?? -1] === 2)) { setByte(ed, w.path, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
+      for (const t of lift.paths) if (!(cover[own.get(t) ?? -1] === 2)) { setByte(ed, w.path, t, 0); if (w.edging) setByte(ed, w.edging, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
       takeProps(c, ed, taken.plants); takeBuildings(c, ed, taken.stands);
     }
     layEarth(c, ed, job.moves); takeProps(c, ed, old);
     for (const { t, soil } of soils) { setByte(ed, w.terrain, t, terrainIndex(soil)); ed.touched.ground.add(t); }
     for (const { t, v } of paths) { setByte(ed, w.path, t, v); ed.touched.paths.add(t); }
+    if (trims.some(q => q.v)) w.edging ??= new Uint8Array(w.w * w.h);
+    for (const { t, v } of trims) { setByte(ed, w.edging!, t, v); ed.touched.paths.add(t); }
+    for (const { id, paint, words } of looks) { const find = () => c.d.byId.building(id); dress(find, 'paint', paint).build!(ed); dress(find, 'words', words).build!(ed); }
+    for (const { id, stain } of coats) dress(() => c.d.byId.exhibit(id), 'stain', stain).build!(ed);
     for (const [e, v] of rails) bytes(e, v);
     for (const { b, k } of stands) {
-      const was = taken?.stands[k], next = freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y });
+      const was = taken?.stands[k], next = finish(freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y }), b);
       // A building that only changes its place keeps its till, its price and its wear.
       if (was) { const { price, open, condition, income, incomeLast, used, litterLoad } = was; Object.assign(next, { price, open, condition, income, incomeLast, used, litterLoad }); }
       putBuilding(c, ed, next); made.set(k, next);
@@ -189,7 +202,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
         const { name, food, dirt, waterQuality, donations, donationsLast, viewers, viewersLast, built, spent, spentLast } = was; Object.assign(e, { name, food, dirt, waterQuality, donations, donationsLast, viewers, viewersLast, built, spent, spentLast });
         c.state.ruins = c.state.ruins?.filter(q => q.exhibit.id !== was.id);
       }
-      if (r.salinity) e.salinity = r.salinity; if (r.species) e.intended = r.species;
+      if (r.stain && hasWood(c, e)) e.stain = r.stain; if (r.salinity) e.salinity = r.salinity; if (r.species) e.intended = r.species;
       if (r.gate !== undefined) { const to = edgeOn(w, p, r.gate, x0, y0); if (perimeter(c, e).includes(to)) { e.gate = to; e.gateManual = true; placeFood(c, e); } }
     });
     if (taken) {

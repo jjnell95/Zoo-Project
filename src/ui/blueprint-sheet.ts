@@ -25,7 +25,7 @@ export function blueprintSheet(app: App, dialogs: Dialogs, what: 'keep' | 'share
   if (what === 'drop') { if (saved) void app.ask({ title: 'Delete this blueprint?', body: `“${saved.print.name}” will leave your library. What you have built from it stays.`, yes: 'Delete', danger: true }).then(yes => { if (!yes) return; app.tools.set(null); const no = dropPrint(saved.id); app.sfx(no ? 'deny' : 'demolish'); if (no) app.toast(no, 'bad'); app.dock('blueprints'); }); return; }
   app.sfx('open');
   if (what === 'keep') dialogs.show(saved ? 'Rename blueprint' : 'Save blueprint', close => {
-    const note = h('p', { class: 'form-note', role: 'status' }), input = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Name', spellcheck: 'false', autocomplete: 'off', value: saved?.print.name ?? nameFor(print, app.tools.hand?.called), 'data-first': true });
+    const note = h('p', { class: 'form-note', role: 'status' }), input = h('input', { type: 'text', maxlength: 40, 'aria-label': 'Name', spellcheck: 'false', autocomplete: 'off', value: saved?.print.name ?? nameFor(print, app.tools.hand?.called ?? (id[0] === 'e' ? print.name : undefined)), 'data-first': true });
     const done = () => {
       const name = cleanName(input.value); if (!name) { note.textContent = 'Give it a name first.'; input.focus(); return; }
       const made = saved ? renamePrint(saved.id, name) || saved : keepPrint(print, name); if (typeof made === 'string') { app.sfx('deny'); note.textContent = made; return; }

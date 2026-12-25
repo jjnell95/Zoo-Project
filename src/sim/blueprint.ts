@@ -2,8 +2,11 @@
 // The command that builds one is in stamp.ts, and the text that carries one from player to player in blueprint-code.ts.
 import type { BarrierDef, Building, Exhibit, Prop, Rot, Sim, SpeciesId, TerrainId, Unlockable } from '../core/types.ts';
 import { PRINT_SIDE, type Area, type Blueprint, type PrintPart, type PrintRoom, type PrintStand } from '../core/blueprint.ts';
-import { BARRIERS, BARRIER_IDS, BUILDINGS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { isCoat, isPaint } from '../content/paints.ts';
 import { edgeCount, edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
+import { signWords } from './paint.ts';
+import { isSign } from './signs.ts';
 
 /* ------------------------------------------------------------------ turning */
 const FULL = Math.PI * 2;
@@ -25,7 +28,7 @@ function turned(p: Blueprint, rot: Rot, flip: boolean): Blueprint {
   const face = (r: Rot) => (((flip ? 4 - r : r) + rot) % 4) as Rot;
   const spread = <T>(list: T[]) => { const out = new Array<T>(list.length); list.forEach((v, i) => { out[tile(i)] = v; }); return out; };
   const out: Blueprint = {
-    name: p.name, w, h, soil: spread(p.soil), path: spread(p.path), fence: p.fence.map(([e, id]) => [edge(e), id]),
+    name: p.name, w, h, soil: spread(p.soil), path: spread(p.path), ...(p.edging ? { edging: spread(p.edging) } : {}), fence: p.fence.map(([e, id]) => [edge(e), id]),
     plants: p.plants.map(q => { const [x, y] = go(q.x, q.y); return { ...q, x, y, rot: angle((flip ? -q.rot : q.rot) + (4 - rot) * Math.PI / 2) }; }),
     stands: p.stands.map(b => { const [bw, bd] = footprint(BUILDINGS[b.def], b.rot), [x, y] = go(b.x + bw / 2, b.y + bd / 2), [fw, fd] = rot % 2 ? [bd, bw] : [bw, bd]; return { ...b, x: Math.round(x - fw / 2), y: Math.round(y - fd / 2), rot: face(b.rot) }; }),
     rooms: p.rooms.map(r => ({ ...r, at: tile(r.at), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
@@ -58,11 +61,11 @@ export function takeArea(s: Sim, area: Area, part: PrintPart = 'all'): Taken | s
   for (const b of s.state.buildings) {
     const d = BUILDINGS[b.def], [fw, fd] = footprint(d, b.rot), x = b.x - x0, y = b.y - y0; if (d.role === 'entrance' || x < 0 || y < 0 || x + fw > pw || y + fd > ph) continue;
     let ok = true; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) ok &&= usable(idx(w, b.x + i, b.y + j)); if (!ok) continue;
-    stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;
+    stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot, ...(b.paint ? { paint: [b.paint[0], b.paint[1]] } : {}), ...(b.words ? { words: b.words } : {}) }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;
   }
   for (let i = 0; i < n; i++) {
     const t = at(i); if (!usable(t)) continue; const soil = TERRAIN_IDS[w.terrain[t]], path = w.path[t] ? PATH_IDS[w.path[t] - 1] : null;
-    print.path[i] = path; if (!path || TERRAIN[soil].water) print.soil[i] = soil;
+    print.path[i] = path; if (path && w.edging?.[t]) (print.edging ??= Array(n).fill(null))[i] = EDGING_IDS[w.edging[t] - 1]; if (!path || TERRAIN[soil].water) print.soil[i] = soil;
     const room = s.d.exhibitAt[t]; if (room && (!area.exhibit || room === area.exhibit) && whole(room) && !rooms.some(e => e.id === room)) rooms.push(s.d.byId.exhibit(room)!);
     if (path || under[i]) continue;
     let used = 0;
@@ -82,7 +85,7 @@ export function takeArea(s: Sim, area: Area, part: PrintPart = 'all'): Taken | s
   }
   for (const e of rooms) {
     const i = edgeInfo(w, e.gate < 0 ? 0 : e.gate), t = e.tiles[0], room: PrintRoom = { at: (Math.floor(t / w.w) - y0) * pw + t % w.w - x0 }, species = lodger(s, e);
-    if (species) room.species = species; if (e.tank) room.salinity = e.salinity; if (e.gate >= 0 && e.gateManual) room.gate = i.horizontal ? hEdge(size, i.x - x0, i.y - y0) : vEdge(size, i.x - x0, i.y - y0);
+    if (species) room.species = species; if (e.stain) room.stain = e.stain; if (e.tank) room.salinity = e.salinity; if (e.gate >= 0 && e.gateManual) room.gate = i.horizontal ? hEdge(size, i.x - x0, i.y - y0) : vEdge(size, i.x - x0, i.y - y0);
     print.rooms.push(room);
   }
   const rise: number[] = []; for (let y = 0; y <= ph; y++) for (let x = 0; x <= pw; x++) rise.push(w.heights[(y0 + y) * (w.w + 1) + x0 + x]); print.rise = rise;
@@ -119,7 +122,7 @@ function choose(t: Taken, part: PrintPart): Taken | string {
   const stands = p.stands.map((b, i) => ({ b, i })).filter(({ b }) => stand(b) && standTiles(p, b).every(on)), plants = p.plants.map((q, i) => ({ q, i })).filter(({ q }) => part !== 'built' && on(tileAt(p, q)));
   const held = p.fence.filter(([e]) => fence(e) && edgeTiles(p, e).some(on));
   const print: Blueprint = {
-    name: p.name, w, h, soil: cut(earth), path: cut(path), fence: held.map(([e, id]) => [edge(e), id]), plants: plants.map(({ q }) => ({ ...q, x: q.x - x0, y: q.y - y0 })), stands: stands.map(({ b }) => ({ ...b, x: b.x - x0, y: b.y - y0 })),
+    name: p.name, w, h, soil: cut(earth), path: cut(path), ...(p.edging && path.some((id, i) => id && on(i) && p.edging![i]) ? { edging: cut(p.edging) } : {}), fence: held.map(([e, id]) => [edge(e), id]), plants: plants.map(({ q }) => ({ ...q, x: q.x - x0, y: q.y - y0 })), stands: stands.map(({ b }) => ({ ...b, x: b.x - x0, y: b.y - y0 })),
     rooms: rooms.map(r => ({ ...r, at: tile(r.at), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
   };
   if (p.rise && part !== 'built') {
@@ -144,7 +147,7 @@ export function coverOf(p: Blueprint): Uint8Array {
 }
 /** What all of it costs on bare, level ground that is nothing like it. */
 export function printCost(p: Blueprint): number {
-  let n = 0; for (const t of p.soil) if (t) n += TERRAIN[t].cost; for (const t of p.path) if (t) n += PATHS[t].cost; for (const [, id] of p.fence) n += BARRIERS[id].cost;
+  let n = 0; for (const t of p.soil) if (t) n += TERRAIN[t].cost; for (const t of p.path) if (t) n += PATHS[t].cost; for (const t of p.edging ?? []) if (t) n += EDGINGS[t].cost; for (const [, id] of p.fence) n += BARRIERS[id].cost;
   for (const q of p.plants) n += PROPS[q.def].cost; for (const b of p.stands) n += BUILDINGS[b.def].cost; return n;
 }
 export const printUpkeep = (p: Blueprint): number => p.stands.reduce((n, b) => n + BUILDINGS[b.def].upkeep, 0);
@@ -165,11 +168,13 @@ export function soundPrint(p: Blueprint): boolean {
   const n = p.w * p.h, corners = (p.w + 1) * (p.h + 1);
   if (![p.soil, p.path, p.fence, p.plants, p.stands, p.rooms].every(Array.isArray) || p.soil.length !== n || p.path.length !== n) return false;
   for (let i = 0; i < n; i++) if ((p.soil[i] !== null && !own(TERRAIN, p.soil[i])) || (p.path[i] !== null && !own(PATHS, p.path[i]))) return false;
+  if (p.edging !== undefined && (!Array.isArray(p.edging) || p.edging.length !== n || !p.edging.every((t, i) => t === null || (own(EDGINGS, t) && p.path[i])))) return false;
   if (p.rise !== undefined && (!Array.isArray(p.rise) || p.rise.length !== corners || !p.rise.every(l => whole(l, 0, 8)))) return false;
   const edges = new Set<number>(); for (const f of p.fence) { if (!Array.isArray(f) || !whole(f[0], 0, edgeCount(p.w, p.h) - 1) || !own(BARRIERS, f[1]) || edges.has(f[0])) return false; edges.add(f[0]); }
   const full = new Uint8Array(n), walls = new Uint8Array(n);
   for (const b of p.stands) {
     if (!b || !own(BUILDINGS, b.def) || !whole(b.rot, 0, 3)) return false; const d = BUILDINGS[b.def], [fw, fd] = footprint(d, b.rot); if (d.role === 'entrance' || !whole(b.x, 0, p.w - fw) || !whole(b.y, 0, p.h - fd)) return false;
+    if ((b.paint !== undefined && !isCoat(b.paint)) || (b.words !== undefined && !(isSign(b.def) && signWords(b.words) === b.words))) return false;
     for (const i of standTiles(p, b)) { if (full[i] || !!p.path[i] !== !!d.onPath) return false; full[i] = 1; if (!d.onPath) walls[i] = 1; }
   }
   const cells = new Uint8Array(n);
@@ -179,7 +184,7 @@ export function soundPrint(p: Blueprint): boolean {
   }
   const c = coverOf(p); if (!c.some(Boolean)) return false; const homes = new Set<number>();
   for (const r of p.rooms) {
-    if (!r || !whole(r.at, 0, n - 1) || (r.species !== undefined && !own(SPECIES, r.species)) || ![undefined, 'fresh', 'salt'].includes(r.salinity) || (r.gate !== undefined && !edges.has(r.gate))) return false;
+    if (!r || !whole(r.at, 0, n - 1) || (r.species !== undefined && !own(SPECIES, r.species)) || ![undefined, 'fresh', 'salt'].includes(r.salinity) || (r.stain !== undefined && !isPaint(r.stain)) || (r.gate !== undefined && !edges.has(r.gate))) return false;
     for (const t of roomTiles(p, r)) { const x = t % p.w, y = Math.floor(t / p.w); if (homes.has(t) || !c[t] || p.path[t]) return false; homes.add(t); if ((!x || !y || x === p.w - 1 || y === p.h - 1) && tileEdges(p, x, y).some((e, d) => !edges.has(e) && edgeTiles(p, e)[d === 0 || d === 3 ? 0 : 1] < 0)) return false; }
   }
   good.add(p); return true;

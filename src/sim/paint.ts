@@ -10,11 +10,11 @@ export type LookCommand = Extract<Command, { type: 'paint' | 'zooColors' | 'stai
 type LookPlan = Outcome & { build?: (ed: Edit) => void };
 const no = (reason: string): LookPlan => ({ ok: false, cost: 0, reason });
 /** Set a field that may be absent, and remember how it was. `find` looks the thing up again: undo may come long after. */
-function dress<T extends object, K extends keyof T>(find: () => T | undefined, key: K, v: T[K] | undefined): LookPlan {
+export function dress<T extends object, K extends keyof T>(find: () => T | undefined, key: K, v: T[K] | undefined): LookPlan {
   const put = (o: T | undefined, x: T[K] | undefined) => { if (!o) return; if (x === undefined) delete o[key]; else o[key] = x; };
   return { ok: true, cost: 0, build: ed => { const was = find()?.[key]; ed.log.push(() => put(find(), was)); put(find(), v); } };
 }
-const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 /** Has this exhibit any fence that takes paint? */
 export const hasWood = (c: SimCore, e: Exhibit) => perimeter(c, e).some(x => { const f = barrierAt(c.state.world, x); return f && stainable(f.id); });
 
