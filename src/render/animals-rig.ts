@@ -25,6 +25,7 @@ export interface LoftOpts {
   caps?: 'both' | 'start' | 'end' | 'none';
   sole?: boolean;               // the last ring lies level, for anything that stands on the ground
   soft?: number;                // degrees either side of a change of colour round the form over which one runs into the other, default 9. Small for feathers and masks
+  bends?: number;               // stations drawn to each span up close, at least. A neck the skin bends wants two or three, or it folds like card between its rings
 }
 
 const fold = (deg: number) => { const d = ((deg % 360) + 360) % 360; return d > 180 ? 360 - d : d; };
@@ -117,7 +118,7 @@ export class Shape {
     const span: [number, number] | undefined = o.span && [0, 0];
     for (let i = 0; i + 1 < n; i++) {
       if (o.span && span && o.span[0] === i) span[0] = Math.max(0, rings.length-1);
-      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = Math.max(1, Math.min(4, Math.ceil(busy[i])));
+      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = Math.max(o.bends ?? 1, Math.min(4, Math.ceil(busy[i])));
       if (!i || a) add(i, a, i); for (let k = 1; k < m; k++) { const u = k / m; if (u > a + 0.08 && u < b - 0.08) add(i, u, i); } add(i, b, i);
       if (o.span && span && o.span[1] === i + 1) span[1] = rings.length - 1;
     }

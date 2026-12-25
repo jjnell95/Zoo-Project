@@ -10,32 +10,28 @@ const facing = (s: Shape, x: number, y: number, z: number, r: number, white = '#
 const INK = '#231F24';
 
 /* ---- western gorilla: high shoulders, long arms, weight on the knuckles ---- */
-const JET = '#38353A', JET_D = '#211F25', SILVER = '#938F8A', FACE = '#4C484C';
+const JET = '#38353A', JET_D = '#211F25', SILVER = '#7B7774', GRIZZLE = '#595557', FACE = '#4C484C';
 const gorilla: RigSpec = {
   size: 0.4, len: 1.6, young: 0.3, female: 0.76,
   plan: { voice: 'drum', walk: 'lateral', run: 'gallop', eat: 'hold', hand: [0.62, 0.86, 0.06], chest: [.377,.685,.125], sit: 'upright', rear: 0.42, sleep: ['side'], headDown: -0.45, stoop: [0.35, 0.4], walkNeck: 0, runNeck: 0.05, neckMax: 1.5, tail: 'still', heave: 0.05, stride: 0.95, shy: 0.4, look: 1.1 },
   build(b) {
     const silver = b.v.male && !b.v.young, tag = silver ? 'silver' : '';
     const fur = shade('#575154', JET, JET_D, 41, 119);
-    // The silver mantle spreads out across the haunches, tapering away
-    // below the shoulders. Leave a warmer brown sheen in the crown.
+    // The silver saddle lies over the loins and haunches to one line along the flank, so its edge is a curve and
+    // not a stair, greying out through grizzled hair below it. It stops short of the shoulders, which stay as dark as the arms.
     b.part('torso', null, [-.2,.8,0], s => {
       s.hull([[-.56,.66,.46,.1],[-.48,.8,.36,.21],[-.26,.98,.36,.265],[0,1.18,.46,.32],
         [.2,1.33,.6,.35],[.36,1.3,.72,.285],[.46,1.14,.84,.13]], (a,i) => {
-        if (silver && i<4) {
-          const edge = [58,92,75,44][i];
-          if (a < edge) return i===0 || i===3 ? '#746F6F' : SILVER;
-          if (a < edge+22) return '#585458';
-        }
-        return a<56 ? '#514A4B' : a>115 ? JET_D : JET;
-      }, {seg:7,soft:17});
+        if (silver && i<3) { if (a<76) return SILVER; if (a<98) return GRIZZLE; }
+        return a<54 ? '#514A4B' : a>120 ? JET_D : JET;
+      }, {seg:10,soft:17});
     }, {tag});
     b.part('neck', 'torso', [.3,1.14,0], s =>
       s.limb([[.22,1.12,.207,.212],[.435,1.265,.19,.183]], fur));
     b.part('head', 'neck', [.42,1.26,0], s => {
       const crest = silver ? .068 : 0;
       s.hull([[.295,1.403+crest,1.136,.108],[.41,1.49+crest,1.08,.17],[.496,1.49+crest*.62,1.054,.166],
-        [.568,1.402,1.09,.137]], a => a<41 ? (silver?'#7B5541':'#59463E') : a<67 ? '#473B39' : JET, {seg:9,soft:18});
+        [.568,1.402,1.09,.137]], a => a<41 ? (silver?'#6E4B3A':'#59463E') : a<67 ? '#473B39' : JET, {seg:9,soft:18});
       s.hull([[.482,1.403,1.068,.146],[.563,1.386,1.086,.154],[.615,1.347,1.095,.128,.61],
         [.649,1.288,1.106,.114],[.706,1.19,1.112,.087]], shade('#61585A',FACE,'#333039'), {seg:10});
       // Recessed, forward-facing eyes. Stamp both on this curved facial
@@ -78,13 +74,11 @@ const gorilla: RigSpec = {
       upper:s => {
         s.limb([[.196,1.246,.126,.109],[.256,1.088,.201,.152],[.229,.859,.163,.136],
           [.196,.628,.126,.108],[.198,.529,.074,.08]],fur,{seg:7,z:[.125,.246,.29,.29,.29]});
-        for (const [x,y,z] of [[.17,1.07,.36],[.24,1.03,.38],[.325,.994,.357],[.19,.906,.399],[.27,.856,.395],[.22,.792,.397]])
-          s.lock([x,y,z],[x-.045,y-.213,z+.018],.114,[-.16,.14,1], '#454044',JET);
       },
       lower:s => {
         s.limb([[.185,.678,.073,.082],[.199,.581,.129,.111],[.252,.39,.12,.105],
           [.307,.191,.085,.075],[.337,.102,.075,.083],[.353,.048,.068,.082],[.344,0,.055,.072]],
-          (a,i) => i<3 ? (a<53 ? '#454146' : JET) : i===3 ? JET_D : '#302D33', {seg:7,z:.29,sole:true});
+          (a,i) => i<4 ? (a<53 ? '#454146' : JET) : '#2E2B31', {seg:7,z:.29,sole:true});
         if (s.fine) {
           // Knuckles take the weight, with the thumb curling inwards.
           for (const k of [-1.5,-.5,.5,1.5]) {
@@ -99,11 +93,11 @@ const gorilla: RigSpec = {
     b.leg('hind', {
       hip:[-.36,.6,.17], knee:[-.29,.33,.17], sole:[-.384,0,.17], bend:-1, chiral:true, tag,
       upper:s => s.limb([[-.375,.741,.107,.092],[-.36,.596,.196,.144],[-.313,.427,.15,.126],
-        [-.291,.327,.113,.103],[-.301,.271,.076,.075]], silver ? (a,i) => i<2 && a>70 ? '#706B69' : JET : fur,
+        [-.291,.327,.113,.103],[-.301,.271,.076,.075]], silver ? (a,i) => i<1 ? (a>64 ? SILVER : GRIZZLE) : i<2 && a>76 ? GRIZZLE : JET : fur,
         {seg:7,z:[.098,.155,.17,.17,.17]}),
       lower:s => {
         s.limb([[-.291,.403,.075,.084],[-.298,.316,.106,.094],[-.364,.159,.09,.082],[-.389,.079,.074,.074],
-          [-.362,0,.098,.08,.091]],bands(JET,JET,JET_D,'#353036'),{seg:6,z:.17,sole:true});
+          [-.362,0,.098,.08,.091]],bands(JET,JET,JET,'#322E34'),{seg:6,z:.17,sole:true});
         if (s.fine) for (let k=-2;k<=2;k++) {
           const z=.17+k*.033;
           s.jointed([[-.34,.05,z],[-.252-.01*Math.abs(k),.033,z],[-.216-.012*Math.abs(k),.022,z]],
