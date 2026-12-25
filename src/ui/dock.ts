@@ -79,6 +79,10 @@ export class Dock {
       b.text(h('span'), () => app.sim().state.zooName));
     this.side = h('nav', { class: 'side wood', 'aria-label': 'Build and manage' }, plate, h('div', { class: 'bigs' }, bigs, more), quick, this.smalls);
     this.smalls.addEventListener('click', () => app.root.classList.remove('more-open'));
+    // The name of the small key under the pointer or the keyboard, on one plaque under the desk.
+    const name = h('span', { class: 'sm-name', 'aria-hidden': 'true' }), say = (e: Event) => { const k = (e.target as HTMLElement).closest('.sm'); if (k) { name.textContent = k.getAttribute('aria-label'); name.classList.add('on'); } }, hush = () => name.classList.remove('on'); this.side.append(name);
+    this.smalls.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') say(e); }); this.smalls.addEventListener('pointerleave', hush);
+    this.smalls.addEventListener('focusin', e => { if ((e.target as HTMLElement).matches(':focus-visible')) say(e); }); this.smalls.addEventListener('focusout', hush);
 
     this.search = h('input', { type: 'search', placeholder: 'Search all tabs', 'aria-label': 'Find something', autocomplete: 'off', spellcheck: 'false', oninput: () => { this.q = this.search.value.trim(); this.fillGrid(); } });
     this.search.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.finding(false); } });
@@ -179,6 +183,7 @@ export class Dock {
     this.grid.classList.toggle('unlimited', !!this.app.sim().state.freeBuild);
     const list = this.visible(), key = list.map(i => i.key).join() || 'empty:' + this.q; if (key === this.shown) return; this.shown = key; this.grid.classList.toggle('wide', this.cat === 'staff');
     fill(this.grid, list.length ? list.map(i => this.cardOf(i).el) : h('p', { class: 'empty' }, this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();
+    if (this.peek && !list.includes(this.peek)) this.peek = null; this.drawDet();   // the card below follows the list at once: what is marked comes back with it, and what has left it is not described any longer
   }
   private tap(it: Item, byKey: boolean) { if (this.item?.key === it.key && this.app.tools.tool && !this.app.tools.planning) { this.app.sfx('close'); this.app.tools.set(null); return; } this.pick(it, byKey); }
   private pick(it: Item, byKey = false) {

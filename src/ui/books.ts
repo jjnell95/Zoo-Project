@@ -38,7 +38,7 @@ export class Books {
   el: HTMLElement; private tab: BookTab | null = null; private b = new Binds(); private body = h('div', { class: 'paper book-body' }); private strip = h('div', { class: 'tabs', role: 'tablist' }); private title = h('h2', { class: 'sign' }); private back: HTMLElement | null = null;
   private fossilQuery = '';
   private zooTab: ZooTab = 'overview'; private graph = 'money'; private field: Track | 'digs' = 'husbandry'; private node = ''; private sp: SpeciesId = 'lion'; private months = '';
-  constructor(private app: App, private onOpen: (t: BookTab | null) => void) {
+  constructor(private app: App, private onOpen: (t: BookTab | null) => void, private onTurn: () => void = () => {}) {   // `onTurn`: another page is showing, or none. The keys that open them show it at once
     this.el = h('section', { class: 'book wood', hidden: true, role: 'dialog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, iconBtn('close', 'Close', () => { app.sfx('close'); this.open(null); }, 'head-b')), this.strip, this.body);
   }
   current() { return this.tab; }
@@ -47,7 +47,7 @@ export class Books {
   open(tab: BookTab | null, arg?: string) {
     const was = this.tab, held = this.el.contains(document.activeElement); if (tab && !was) this.back = cameFrom();
     this.fossilQuery = arg?.startsWith('digs:') ? SPECIES[arg.slice(5) as SpeciesId]?.name ?? '' : '';
-    this.tab = tab; this.el.hidden = !tab; this.app.root.classList.toggle('has-book', !!tab); this.b = new Binds(); this.onOpen(tab); if (!tab) { fill(this.body); if (was && held) this.back?.focus({ preventScroll: true }); return; }
+    this.tab = tab; this.el.hidden = !tab; this.app.root.classList.toggle('has-book', !!tab); this.b = new Binds(); this.onOpen(tab); if (!tab) { fill(this.body); if (was) this.onTurn(); if (was && held) this.back?.focus({ preventScroll: true }); return; }
     if (tab === 'zoo' && arg && ZOO.some(z => z.id === arg)) this.zooTab = arg as ZooTab; if (tab === 'species' && arg) this.sp = arg as SpeciesId; if (tab === 'research' && arg) { const n = RESEARCH.find(r => r.id === arg); this.node = n ? arg : ''; this.field = n?.track ?? 'digs'; }
     this.title.textContent = TITLES[tab]; this.el.setAttribute('aria-label', TITLES[tab]); this.el.dataset.page = tab; this.draw(); if (was !== tab) this.el.focus({ preventScroll: true });
   }
@@ -57,7 +57,7 @@ export class Books {
     if (this.tab === 'zoo') { this.strips(ZOO, () => this.zooTab, v => { this.zooTab = v; }); fill(this.body, this.zooTab === 'overview' ? this.overview(b) : this.zooTab === 'money' ? this.money(b) : this.zooTab === 'graphs' ? this.graphs() : this.zooTab === 'awards' ? this.awards() : this.zooTab === 'ads' ? this.ads(b) : this.loan(b)); }
     else if (this.tab === 'research') { const S = this.app.sim().state.research; this.strips([...(Object.keys(TRACK) as Track[]).map(t => ({ id: t as Track | 'digs', name: [TRACK[t], h('em', null, `${RESEARCH.filter(r => r.track === t && S.done.includes(r.id)).length}/${RESEARCH.filter(r => r.track === t).length}`)] as Child })), { id: 'digs' as const, name: 'Fossil digs' as Child }], () => this.field, v => { this.field = v; this.node = this.fossilQuery = ''; }); fill(this.body, this.research(b)); }
     else { this.strip.hidden = true; fill(this.body, this.facts(SPECIES[this.sp])); }
-    this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' });
+    this.body.scrollTop = 0; if (this.node) this.body.querySelector(`[data-node="${this.node}"]`)?.scrollIntoView({ block: 'center' }); this.onTurn();
   }
   update() { if (!this.tab) return; if (this.tab === 'zoo' && (this.zooTab === 'money' || this.zooTab === 'graphs') && this.months !== String(this.app.sim().state.history.length)) { const at = this.body.scrollTop; this.draw(); this.body.scrollTop = at; } this.b.update(); }
 

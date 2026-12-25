@@ -63,7 +63,10 @@ export class Hud {
   popover(from: HTMLElement, title: string, make: (b: Binds) => HTMLElement) {
     if (this.pop?.from === from) return this.closePop();
     this.closePop(); const back = cameFrom(), b = new Binds(), el = h('div', { class: 'pop wood', role: 'dialog', 'aria-label': title, tabindex: '-1' }, h('h2', { class: 'sign' }, title), make(b)); this.app.root.append(el);
-    const r = from.getBoundingClientRect(), up = r.top > innerHeight / 2, w = el.offsetWidth; el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; if (up) el.style.bottom = `${innerHeight - r.top + 6}px`; else el.style.top = `${r.bottom + 6}px`;
+    const r = from.getBoundingClientRect(), up = r.top > innerHeight / 2, w = el.offsetWidth, map = from.closest('.corner')?.getBoundingClientRect();
+    // From a key on the map it stands beside the map, where there is room: above it, it would lie on the desk.
+    if (map && map.right + 6 + w + 8 <= innerWidth) { el.style.left = `${map.right + 6}px`; el.style.bottom = `${innerHeight - map.bottom}px`; }
+    else { el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`; if (up) el.style.bottom = `${innerHeight - r.top + 6}px`; else el.style.top = `${r.bottom + 6}px`; el.style.maxHeight = `${(up ? r.top : innerHeight - r.bottom) - 14}px`; }   // no taller than the room it has: its list scrolls, and its title stays on the screen
     this.pop = { el, from, back, b }; from.setAttribute('aria-expanded', 'true'); el.focus({ preventScroll: true }); setTimeout(() => addEventListener('pointerdown', this.away, true));
   }
   private away = (e: Event) => { if (this.pop && !this.pop.el.contains(e.target as Node) && !this.pop.from.contains(e.target as Node)) this.closePop(); };
