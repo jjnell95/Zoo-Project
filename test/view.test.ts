@@ -144,7 +144,7 @@ test('every kind of ghost can be shown, replaced and taken away', () => {
 });
 
 /* Plain copies, pace and the land outside. */
-import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, EXCUSE, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
+import { version, carve, plainer } from '../src/render/view-lite.ts'; import { Pace, sharpness, PATIENCE, EXCUSE, DWELL, LONGEST, type Step } from '../src/render/view-pace.ts'; import { propShape, barrierShape } from '../src/render/view-objects.ts'; import { BARRIER_IDS as FENCES, PROP_IDS } from '../src/content/ids.ts';
 import { APRON, STREET, outerTerrain, outerY } from '../src/render/view-relief.ts'; import { wilds } from '../src/render/view-outskirts.ts'; import { fromAfar } from '../src/render/animals.ts'; import { createView } from '../src/render/view.ts';
 /** Reach of a model, pictures of leaves included. */
 const box = (g: THREE.BufferGeometry) => { const b = new THREE.Box3(), v = new THREE.Vector3(), p = g.attributes.position, l = g.attributes.aLeaf; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const r = l ? Math.hypot(l.getZ(i), l.getW(i)) * 0.6 : 0; b.min.min(v.clone().subScalar(r)); b.max.max(v.addScalar(r)); } return b; };
@@ -162,7 +162,7 @@ test('copies are made in the background, asked for once', () => { const g = prop
 const drive = (p: Pace, cost: (s: Step, t: number) => number, seconds: number, beat = 1 / 60) => { let t = 0; const log: [number, number][] = []; while (t < seconds) { const work = cost(p.now, t), d = Math.max(1, Math.ceil(work / beat - 1e-6)) * beat; t += d; if (p.tick(d, work)) log.push([t, p.at]); } return log; };
 /** Pixels and corners, on a machine that needs `ms` for the full picture at one dot per pixel. */
 const chip = (ms: number) => (s: Step) => (ms / 1000) * (s.dots * s.dots * (s.shadows ? 0.6 : 0.4) + (s.shadows ? (s.stale ? 0.31 : 0.4) : 0.22));
-test('slow drawing makes the picture plainer within two seconds, and then it stays as it is', () => {
+test('slow drawing makes the picture plainer within two seconds, and a machine that stays as slow keeps it', () => {
   const quick = new Pace(2, true); assert.deepEqual(drive(quick, chip(4), 60), []); assert.equal(quick.now.dots, 2);
   // A chip held up by a dense screen gives up sharpness and nothing else.
   const dense = new Pace(2, true), d = drive(dense, chip(9), 120); assert.ok(d.length >= 1 && d.length <= 2 && d[d.length - 1][0] < 2.5, JSON.stringify(d)); assert.ok(dense.now.dots < 1.7 && dense.now.shadows);
@@ -173,9 +173,63 @@ test('slow drawing makes the picture plainer within two seconds, and then it sta
   assert.ok(PATIENCE < 1);
 });
 test('the picture never swings back and forth', () => {
-  // Whatever the machine, including one that comes and goes and one that is held up by something other than drawing: down, at most one step back, then still.
+  // Whatever the machine, including one that comes and goes and one that is held up by something other than drawing: it may go back up, but only after a long wait each time, a step at a time, and ever more seldom once a step had to be given up again.
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  for (let k = 0; k < 300; k++) { const p = new Pace([1, 1.35, 1.5, 2][k % 4], true), ms = 4 + rnd() * 80, wild = rnd() * 0.8, fixed = rnd() < 0.2 ? 0.03 : 0, log = drive(p, s => chip(ms)(s) * (1 + wild * (rnd() - 0.5)) + fixed, 90).map(l => l[1]), back = log.filter((v, i) => v < (i ? log[i - 1] : 0)).length; assert.ok(back <= 1 && log.length <= p.steps.length && (back === 0 || log[log.length - 1] < log[log.length - 2]), `${ms} ${log}`); }
+  for (let k = 0; k < 300; k++) {
+    const p = new Pace([1, 1.35, 1.5, 2][k % 4], true), ms = 4 + rnd() * 80, wild = rnd() * 0.8, fixed = rnd() < 0.2 ? 0.03 : 0, log = drive(p, s => chip(ms)(s) * (1 + wild * (rnd() - 0.5)) + fixed, 600), why = `${ms} ${wild} ${JSON.stringify(log)}`;
+    const was = (i: number) => (i > 0 ? log[i - 1][1] : 0), ups = log.flatMap(([t, at], i) => (at < was(i) ? [{ i, t, at, by: was(i) - at, since: t - (i ? log[i - 1][0] : 0) }] : []));
+    // A way up is a single step after a full wait, or else it takes back a change that bought nothing: then it follows that change and undoes just that.
+    for (const u of ups) assert.ok((u.by === 1 && u.since >= DWELL - 0.1) || (u.i > 0 && was(u.i) > was(u.i - 1) && u.at === was(u.i - 1)), why);
+    const tries = new Map<number, number[]>(); for (const u of ups) if (u.since >= DWELL - 0.1) tries.set(u.at, [...(tries.get(u.at) ?? []), u.t]);
+    for (const [, at] of tries) for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= DWELL * 2 ** i - 0.1, `the same step again, sooner than twice the last wait: ${why}`);
+    assert.ok(log.length <= p.steps.length + 14, why);
+  }
+});
+test('a picture made plainer in a hard moment gets its detail back a step at a time', () => {
+  // Thirty frames a second for five seconds, say while another program had the chip, and a quick machine ever after.
+  const p = new Pace(1, true), log = drive(p, (s, t) => chip(t < 5 ? 30 : 5)(s), 120), down = log.filter(([t]) => t < 5), up = log.filter(([t]) => t >= 5);
+  assert.ok(down.length >= 1 && down[0][0] < 2.2 && p.steps[down[down.length - 1][1]].bare, JSON.stringify(log)); assert.equal(p.at, 0, 'all of it comes back'); assert.ok(p.now.shadows && p.now.plain === 62);
+  // Out of the plainest picture after twice the wait, since every shader is built again; then one step for every wait.
+  assert.deepEqual(up.map(l => l[1]), [3, 2, 1, 0]); assert.ok(up[0][0] - 5 >= DWELL * 2 - 0.5 && up[0][0] - 5 < DWELL * 2 + 2, JSON.stringify(up)); for (let i = 1; i < up.length; i++) { const gap = up[i][0] - up[i - 1][0]; assert.ok(gap >= DWELL && gap < DWELL + 1, `${gap}`); }
+  assert.deepEqual(drive(p, chip(5), 600), [], 'and there it stays');
+  // Sharpness on a dense screen comes back the same way.
+  const dense = new Pace(2, true); drive(dense, (s, t) => chip(t < 5 ? 14 : 2)(s), 200); assert.equal(dense.now.dots, 2);
+  // A picture that would only just fit is left alone: there has to be room to spare.
+  const tight = new Pace(2, true), d = drive(tight, chip(9), 600); assert.ok(d.length >= 1 && d[d.length - 1][0] < 2.5, JSON.stringify(d)); assert.ok(tight.at > 0);
+});
+test('a step that had to be given up again is tried ever more seldom, and the picture settles on what the machine can always hold', () => {
+  // Half a minute with nothing to do and ten seconds of heavy going, over and over: full shadows are too much in the heavy stretches, the picture without them is not.
+  const p = new Pace(1, true), heavy = (t: number) => t % 40 >= 30, log = drive(p, (s, t) => chip(heavy(t) ? 22 : 5)(s), 3600), ups = log.filter(([, at], i) => i && at < log[i - 1][1]), held = p.steps.findIndex(s => !s.shadows);
+  for (const t of [600, 1800, 3600]) { const at = log.filter(l => l[0] <= t).pop()![1]; assert.ok(at >= held, `after ${t} s on step ${at}: ${JSON.stringify(log.slice(0, 30))}`); }
+  // Tries for a dearer picture than that grow rare: the wait doubles up to its longest.
+  const dear = ups.filter(([, at]) => at < held).map(l => l[0]); assert.ok(dear.length >= 2 && dear.length <= 3 + 3600 / LONGEST, `${dear}`); for (let i = 2; i < dear.length; i++) assert.ok(dear[i] - dear[i - 1] >= Math.min(LONGEST, DWELL * 2 ** (i - 1)) - 1, `${dear}`);
+  const changes = (from: number, to: number) => log.filter(l => l[0] >= from && l[0] < to).length; assert.ok(changes(1800, 3600) <= changes(0, 1800), 'fewer changes as time goes on'); assert.ok(changes(1800, 3600) <= 3600 / LONGEST * 4, `${changes(1800, 3600)} changes in the second half hour`);
+  // Most of the time is spent on the step that holds.
+  let on = 0, last = 0, at = 0; for (const [t, to] of log) { if (at === held) on += t - last; last = t; at = to; } if (at === held) on += 3600 - last; assert.ok(on > 3600 * 0.6, `${on} s of 3600 on the step that holds`);
+});
+test('another park is judged afresh, and a step that failed there is not tried again in a park as large', () => {
+  // Brought down to the plainest picture by a huge park. A small one is opened: one step back at once, and the rest with time.
+  const p = new Pace(1, true), last = p.steps.length - 1; drive(p, chip(30), 20); assert.equal(p.at, last);
+  assert.ok(p.reopen(300)); assert.equal(p.at, last - 1); assert.ok(!p.now.bare); assert.deepEqual(drive(p, chip(5), 60).map(l => l[1]), [last - 2, last - 3, last - 4].filter(v => v >= 0));
+  // The huge park again, where nothing helps: back down within two seconds, and the next time it is opened nothing is tried. A lighter park is another matter.
+  const q = new Pace(1, true); drive(q, chip(60), 20); assert.equal(q.at, last); assert.ok(q.reopen(5000)); const d = drive(q, chip(60), 20); assert.ok(d.length === 1 && d[0][0] < 2.2 && d[0][1] === last, JSON.stringify(d));
+  assert.equal(q.reopen(5000), false); assert.equal(q.reopen(4500), false); assert.equal(q.at, last); assert.ok(q.reopen(900)); assert.equal(q.at, last - 1);
+  // A step that held for a good while did not fail, whatever comes later.
+  const r = new Pace(1, true); drive(r, chip(30), 20); assert.ok(r.reopen(2000)); drive(r, (s, t) => chip(t < 60 ? 12 : 60)(s), 80); assert.equal(r.at, last); assert.ok(r.reopen(2000));
+  // The waits begin again too.
+  const w = new Pace(1, true); drive(w, (s, t) => chip(t % 40 >= 30 ? 22 : 5)(s), 900); w.reopen(100); const up = drive(w, chip(5), 200); assert.equal(w.at, 0); assert.ok(up[up.length - 1][0] < DWELL * 5 + 3, JSON.stringify(up));
+  // Nothing to go back to: a machine at its first step, and one that began on the plainest.
+  assert.equal(new Pace(2, true).reopen(10), false); const soft = new Pace(1, false); soft.least(); assert.equal(soft.reopen(10), false); assert.ok(soft.now.bare && !soft.curious);
+});
+test('the drawing is timed now and then only while there is a dearer picture to go back to', () => {
+  const p = new Pace(1, true); assert.ok(!p.curious); drive(p, chip(30), 10); assert.ok(p.curious); drive(p, chip(3), 200); assert.ok(!p.curious && p.at === 0);
+  // Frames that are late for other reasons than drawing, a screen of thirty frames a second among them, do not stand in the way of going back up; frames that are not timed count for little, and one timed frame in eight that is too dear is enough to wait.
+  const capped = new Pace(1, true); drive(capped, chip(30), 10, 1 / 30); assert.ok(capped.now.bare); drive(capped, chip(3), 200, 1 / 30); assert.equal(capped.at, 0);
+  const blind = new Pace(1, true); drive(blind, chip(30), 10); let n = 0, moved = false; for (let t = 0; t < 300; t += 1 / 60) moved = blind.tick(1 / 60, n++ % 8 ? 0.001 : 0.012) || moved; assert.ok(!moved && blind.now.bare, 'one frame in eight shows that there is no room');
+  // A hitch now and then does not start the wait again.
+  const hitch = new Pace(1, true); drive(hitch, chip(30), 10); n = 0; let at = -1; for (let t = 0; t < 60 && at < 0; t += 1 / 60) if (hitch.tick(1 / 60, n++ % 240 ? 0.002 : 0.014)) at = t; assert.ok(at > DWELL * 2 && at < DWELL * 2 + 12, `${at}`);
+  // While plain copies are being cut the picture is heavier than it will be, and no time to make it dearer.
+  const cut = new Pace(1, true); drive(cut, chip(30), 10); for (let t = 0; t < 100; t += 1 / 60) assert.equal(cut.tick(1 / 60, 0.002, true), false);
 });
 test('late frames that are not the fault of the drawing change nothing', () => {
   const capped = new Pace(2, true); assert.deepEqual(drive(capped, chip(3), 60, 1 / 30), [], 'a screen that shows thirty frames a second'); assert.deepEqual(drive(new Pace(1, true), chip(3), 60, 1 / 20), []);
