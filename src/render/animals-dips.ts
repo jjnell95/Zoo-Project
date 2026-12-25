@@ -21,7 +21,7 @@ const DIVERS: Partial<Record<SpeciesId, (a: Pick<Animal, 'id' | 'plan'>, tick: n
   // The line dives by turns, so there is always a head up. Idling, the whole family stands up at once to see who is coming.
   river_otter: (a, tick, out) => {
     if (a.plan === 'fish') out.under = 0.85 * between(clock(tick, 46, (a.id % 3) / 3), 0.12, 0.62, 0.09);
-    else { out.up = between(clock(tick - (a.id % 4) * 3, 150), 0.06, 0.44); out.under = 0.9 * between(clock(tick, 150, (a.id % 5) * 0.04), 0.58, 0.84); }
+    else { const q = clock(tick - (a.id % 4) * 3, 120); if (!a.plan) out.up = between(q, 0.05, 0.56); out.under = 0.9 * between(q, 0.66, 0.9); }
   },
   // Every bill goes in at the same moment. Between two drives they only sit on the water every other time.
   pelican: (a, tick, out) => { if (a.plan === 'fish' || Math.floor(tick / SCOOP) % 2 === 0) out.beat = clock(tick, SCOOP); },

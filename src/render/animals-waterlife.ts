@@ -62,7 +62,7 @@ const platypus: RigSpec = {
       for (const z of [1, -1]) s.stamp(blot(.472, .0175 * z, .0052, 7, .05, 1.35, .8), INK, { from: 'top', eps: .0016 });
       // Eye and ear share one groove, high on the head, with a pale patch before it.
       s.stamp(blot(.3215, .1295, .0115, 9, .1, 1.35, .75), '#CFA167', { eps: .0025 }).stamp(stripe([[.313, .147], [.288, .146], [.262, .14]], [.004, .009, .003]), '#2B1C14', { eps: .003 });
-      s.gaze(.306, .1475, .009, '#120D0D', { iris: '#33211A', lid: '#2B1C14' });
+      s.gaze(.306, .1475, .009, '#120D0D', { iris: '#33211A', lid: '#38261A' });
     }, { tag });
     b.part('jaw', 'head', [.345, .079, 0], s => s.hull([[.335, .079, .06, .045], [.385, .0765, .062, .051], [.44, .075, .0635, .058], [.474, .0745, .065, .053], [.492, .0745, .068, .03]], a => (a > 80 ? '#C4AAA0' : lip), { seg: 10, square: .9 }), { tag });
     b.part('tail', 'torso', [-.255, .092, 0], s => {
@@ -97,7 +97,7 @@ const BIB: Record<'m' | 'f' | 'pup', { cream: V2[][]; brown: [number, number, nu
 };
 const giant_otter: RigSpec = {
   size: .43, len: 1.66, young: .36, female: .93,
-  plan: { sleep: ['side', 'curl'], sit: 'sternal', eat: 'hold', hand: [.63, .165, .055], run: 'bound', stride: 1.12, walkNeck: .05, runNeck: -.12, headDown: -.3, tail: 'sway', tailRest: .1, tailRun: .3, heave: .035,
+  plan: { sleep: ['sternal', 'side'], sit: 'sternal', eat: 'hold', hand: [.63, .165, .055], run: 'bound', stride: 1.12, walkNeck: .05, runNeck: -.12, headDown: -.3, tail: 'sway', tailRest: .1, tailRun: .3, heave: .035,
     waterline: .9, swimPitch: .04, voice: 'howl', shy: .3, look: 1.2, gape: .75, chin: 1,
     pose: (j, c) => {
       const [neck, head, jaw, tail, tail2, fish] = [j.rig.neck[0], j.rig.head, j.rig.jaw, j.rig.tail[0], j.rig.tail[1], j.at('fish')], p = c.p, t = c.t;
@@ -134,7 +134,7 @@ const giant_otter: RigSpec = {
         s.stamp(stripe([[.011 * z, .353], [.021 * z, .3445], [.032 * z, .347]], [.002, .009, .002]), INK, { from: 'front', eps: .003 });
       }
       s.stamp([[-.028, .363], [.028, .363], [.017, .346], [0, .34], [-.017, .346]], D, { from: 'front', eps: .0016 });
-      s.gaze(.641, .386, .0155, '#140E0D', { iris: '#3B2115', lid: '#1E120E', fold: L, tilt: -.25 });
+      s.gaze(.641, .386, .0155, '#140E0D', { iris: '#3B2115', lid: D, fold: L, tilt: -.25 });
       if (s.fine) for (const z of [1, -1]) for (let i = 0; i < 6; i++) s.jointed([[.716 - .006 * i, .33 - .007 * (i % 3), .06 * z], [.746 - .01 * i, .314 - .012 * (i % 3), .12 * z], [.726 - .02 * i, .289 - .013 * (i % 3), .17 * z]], [.0012, .0009, .0002], '#D9CBB2');
     }, { tag });
     b.part('jaw', 'head', [.61, .32, 0], s => s.limb([[.585, .315, .027, .062], [.655, .305, .025, .054], [.713, .304, .017, .037], [.73, .308, .008, .022]], a => (a < 74 ? '#8E4A48' : CREAM), { seg: 9 }));
@@ -166,7 +166,7 @@ function openWing(j: Joints, k: number, droop: number, beat = 0): void {
 const pelican: RigSpec = {
   joinedNeck: true,
   size: .4, len: 1.5, young: .33, female: .86, wingspan: 2.5,
-  plan: { ...BIRD, walk: 'waddle', run: 'waddle', stride: 1.15, bob: 0, neckW: [.42, .58], neckMax: 2.7, headDown: -.75, eat: 'peck', drink: 'peck', sleep: ['tuck'], sit: 'perch', oneLeg: .05, shy: .4, look: 1.1, waterline: .3, swimPitch: -.04, airing: true, runNeck: -.05,
+  plan: { ...BIRD, walk: 'waddle', run: 'waddle', stride: 1.15, bob: 0, neckW: [.42, .58], neckMax: 2.7, headDown: -.75, eat: 'peck', drink: 'peck', sleep: ['tuck'], sit: 'perch', oneLeg: .05, shy: .4, look: 1.1, waterline: .43, swimPitch: .06, airing: true, runNeck: -.05,
     pose: (j, c) => {
       const [n1, n2, head, jaw, pouch] = [j.rig.neck[0], j.rig.neck[1], j.rig.head, j.rig.jaw, j.at('pouch')], p = c.p, t = c.t, s = c.seed * 9, wet = p.limp * (c.act === 'swim' ? 1 : 0);
       // Wings: held out and stirred now and then to dry, half open in a hurry or a quarrel.
@@ -211,7 +211,6 @@ const pelican: RigSpec = {
     b.part('neck', 'torso', [.215, .52, 0], s => s.limb([[.12, .49, .15, .15], [.235, .565, .108, .1], [.315, .66, .072, .066], [.342, .76, .057, .053], [.325, .835, .0525, .0485]], shade(W, W, R, 40, 135), { seg: 10, bends: 3, caps: 'start' }), { tag });
     b.part('neck2', 'neck', [.33, .815, 0], s => {
       s.limb([[.337, .775, .046, .042], [.327, .826, .0533, .0493], [.3, .885, .05, .046], [.263, .97, .047, .043], [.255, 1.045, .05, .046], [.285, 1.105, .056, .052]], shade(W, W, R, 40, 135), { seg: 9, bends: 2 });
-      if (s.fine) for (let i = 0; i < 6; i++) s.lock([.214 - .002 * i, .985 - .03 * i, 0], [.18 + .004 * i, .95 - .032 * i, 0], .03, [-1, .2, .2], W, S);
     }, { tag });
     b.part('head', 'neck2', [.275, 1.09, 0], s => {
       s.limb([[.225, 1.11, .044, .044], [.27, 1.136, .062, .056], [.322, 1.136, .058, .052], [.368, 1.12, .042, .038], [.4, 1.106, .024, .03]], W, { seg: 10 });

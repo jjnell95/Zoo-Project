@@ -260,7 +260,7 @@ export class AnimalRenderer {
       // Warm colours vanish first with depth. Keep the markings clear at eye level.
       const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
       // A soaked coat is darker, and stays so for a while on the bank.
-      const soaked = 1 - .27*k.damp, hue = k.hue ?? PLAIN_HUE;
+      const soaked = 1 - .21*k.damp, hue = k.hue ?? PLAIN_HUE;
       const tr = hue[0] * k.tone[0] * (1 + (.98 - .67*depth) * lit) * k.apart * soaked;
       const tg = hue[1] * k.tone[1] * (1 + (.42 - .21*depth) * lit) * k.apart * soaked;
       const tb = hue[2] * k.tone[2] * (1 + .23 * lit) * k.apart * (soaked + .05*k.damp);

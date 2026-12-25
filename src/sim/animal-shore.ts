@@ -4,7 +4,7 @@ import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { clamp } from '../core/grid.ts';
 import { pick, rand } from '../core/rng.ts';
 import type { Plan } from './animal-memory.ts';
-import { bodyFor, HIDE_BELOW, setOut, STARVED } from './animal-mind.ts';
+import { bodyFor, HIDE_BELOW, HUNGRY, setOut } from './animal-mind.ts';
 import { tileAt, wetAt, type Region } from './animal-nav.ts';
 
 interface ShoreLife {
@@ -16,15 +16,17 @@ interface ShoreLife {
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
   platypus: { swim: 7, idle: true },
-  river_otter: { swim: 2.6, party: { most: 8, often: 3.4, bow: 0.16 }, ashore: 'catch' },
+  river_otter: { swim: 2.6, party: { most: 8, often: 4.6, bow: 0.16 }, ashore: 'catch' },
   pelican: { swim: 2, party: { most: 8, often: 4.2, bow: 0.34 }, ashore: 'dry' },
 };
 export const shoreLife = (id: SpeciesId): ShoreLife | undefined => SHORE_LIFE[id];
 
 const centre = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
-const RESTING = new Set<Animal['act']>(['idle', 'sit', 'groom', 'social', 'swim']);
+const RESTING = new Set<Animal['act']>(['idle', 'sit', 'groom', 'social', 'swim']), LOOSE = new Set<Plan>(['dip', 'roam', 'herd', 'social', 'play', 'fish']);
 /** Nothing better to do than come along. */
-const free = (b: Animal) => !b.plan && RESTING.has(b.act) && b.composure > HIDE_BELOW && b.hunger > STARVED && !b.sick;
+const free = (b: Animal) => (b.plan ? LOOSE.has(b.plan) : RESTING.has(b.act)) && b.composure > HIDE_BELOW && b.hunger > HUNGRY && !b.sick;
+/** Is everybody who set out with it at the far side by now? Then they may as well turn and drive back. */
+export const landed = (a: Animal, peers: readonly Animal[]) => !peers.some(b => b !== a && b.species === a.species && b.plan === 'fish' && Math.hypot(b.tx - b.x, b.ty - b.y) > 1.2);
 const afloat = (s: Sim, a: Animal, x: number, y: number) => { const t = tileAt(s, x, y); return s.d.exhibitAt[t] === a.exhibit && wetAt(s, t); };
 
 /** Gather whoever is free into a line across the water and drive the fish to the far side. The two ends swim ahead, so that it closes like a horseshoe.
@@ -33,8 +35,9 @@ export function fishTogether(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers
   const { party } = SHORE_LIFE[sp.id] ?? {}; if (!party) return false;
   // Three tiles of water to each, or they would swim over one another.
   const most = Math.min(party.most, Math.floor(r.wet.length / 3)), far = (b: Animal) => Math.hypot(b.x - a.x, b.y - a.y);
-  const crew = [a, ...peers.filter(b => b !== a && b.species === a.species && free(b) && far(b) < 9).sort((p, q) => far(p) - far(q) || p.id - q.id).slice(0, most - 1)];
-  if (most < 2 || crew.length < 2) return false;
+  // Those already out in a line come first. One line is all the water has room for.
+  const out = (b: Animal) => Number(b.plan === 'fish'), kin = peers.filter(b => b !== a && b.species === a.species && free(b) && (far(b) < 9 || out(b))).sort((p, q) => out(q) - out(p) || far(p) - far(q) || p.id - q.id);
+  const crew = [a, ...kin.slice(0, most - 1)]; if (most < 2 || crew.length < 2 || peers.some(b => b.species === a.species && out(b) && !crew.includes(b))) return false;
   const x0 = crew.reduce((n, b) => n + b.x, 0) / crew.length, y0 = crew.reduce((n, b) => n + b.y, 0) / crew.length, gap = bodyFor(s, a).half * 2 + 0.22;
   const slot = (c: { x: number; y: number }, turn: number, i: number, pull = 1) => {
     const k = (i - (crew.length - 1) / 2) * pull, on = party.bow * gap * Math.abs(k) ** 1.5;

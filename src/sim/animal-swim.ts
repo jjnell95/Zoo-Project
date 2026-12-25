@@ -203,14 +203,15 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   const kin = peers.filter(b => b !== a && b.species === a.species), dam = grown(s, a) ? undefined : peers.find(b => b.id === a.dam);
   const lively = Math.max(!grown(s, a) ? 0.25 : 0, GAMES[sp.id]?.[0] ?? 0);
   if ((sp.id === 'seahorse' || sp.id === 'leafy_seadragon') && chance(g, .74)) {
-    const hold = sp.id === 'seahorse' ? .48 : .86;      // a seadragon hangs halfway up the kelp
+    const seahorse = sp.id === 'seahorse', hold = seahorse ? .48 : .86;      // a seadragon hangs halfway up the kelp, and stays there longer
     const plants = s.d.propsAt.get(tileAt(s, a.x, a.y)) ?? [];
     if (plants.some(p => PROPS[p.def].flexible)) {
-      to('sit', a.x, a.y, hold, 110 + Math.round(rand(g) * 96)); return;
+      to('sit', a.x, a.y, hold, Math.round((110 + Math.round(rand(g) * 96)) * (seahorse ? 1 : 2.6))); return;
     }
     const stems = r.cover.filter(t => s.d.propsAt.get(t)?.some(p => PROPS[p.def].flexible));
     if (stems.length) {
-      const c = mid(s, pick(g, stems));
+      let c = mid(s, pick(g, stems));
+      if (!seahorse) { const d = mid(s, pick(g, stems)); if (Math.hypot(d.x - a.x, d.y - a.y) < Math.hypot(c.x - a.x, c.y - a.y)) c = d; }
       to('swim', c.x, c.y, hold, 280); return;
     }
   }
