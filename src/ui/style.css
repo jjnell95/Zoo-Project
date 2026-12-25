@@ -906,7 +906,8 @@ kbd { padding: 0 .375rem .125rem; border-radius: .375rem; border: 1.5px solid va
 @media (pointer: coarse) {
   .mm :is(.btn, .seg button, .chip-f, .row, .tick, .menu-i, .over, .res-list .ref, .kids .ref) { min-height: 2.5rem; }
   .mm .speed button { min-height: 0; }
-  .mm .stepper .sm, .mm .head-b, .mm .likes-for .ib { width: 2.5rem; height: 2.5rem; }
+  .mm :is(.stepper, .toolcard, .det-opts) .sm, .mm .head-b.head-b, .mm .likes-for .ib { width: 2.5rem; height: 2.5rem; }
+  .mm .land-picker select { height: 2.5rem; }
   .mm .chip { width: 2.5rem; height: 2.5rem; }
 }
 .mm-still .mm *, .mm-still .mm *::before, .mm-still .mm *::after { animation: none !important; transition: none !important; }

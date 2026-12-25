@@ -45,14 +45,15 @@
 .sec > .name-box .sign-words { width: 100%; min-height: 2rem; padding: .25rem .5rem; border-radius: .22rem; border: 1px solid var(--card-line); background: #fff4d6; color: var(--pine); font-weight: 700; font-size: 1rem; text-align: left; text-shadow: none; }
 
 /* On a phone a can has to be big enough for a thumb. The sheet leaves the cans to the card at the foot of the picture, where each row slides. */
-@media (pointer: coarse) { .cans { grid-template-columns: repeat(auto-fill, 2.25rem); gap: .375rem; } }
+@media (pointer: coarse) { .cans { grid-template-columns: repeat(auto-fill, 2.5rem); gap: .375rem; } }
 .mm .tc-opts:has(.paint-row) { min-width: 0; overflow: hidden; }
 .mm .toolcard .tc-opts .paint-row { flex: 1 1 100%; min-width: 0; }
 .mm .tc-opts .cans { display: flex; flex-wrap: nowrap; gap: .3rem; overflow-x: auto; padding: .3rem .3rem .35rem; scrollbar-width: none; }
 .mm .tc-opts .can { flex: 0 0 auto; width: 2rem; }
+@media (pointer: coarse) { .mm .tc-opts .can { width: 2.5rem; } }
 .tc-opts .paint-head { margin: 0; font-size: .8125rem; }
 @container mm (max-width: 44.99rem) { .det-paint .paint-row { display: none; } }
 @container mm (max-height: 29.99rem) { .det-paint .paint-row { display: none; } .mm .toolcard .tc-opts .paint-row { flex: 1 1 0; } }
 @container mm (max-width: 23.375rem) { .playing .panel .tabs:has([data-coach='cat-colors']) .tab { padding-inline: .125rem; font-size: .75rem; } }
 /* A short screen under a finger: the rows of the brush slide here too, and the schemes keep some room. */
-@media (pointer: coarse) { @container mm (max-height: 43rem) { .det-paint .cans { display: flex; overflow-x: auto; padding: .3rem; margin: -.1rem -.3rem; scrollbar-width: none; } .det-paint .can { flex: 0 0 auto; width: 2.25rem; } } }
+@media (pointer: coarse) { @container mm (max-height: 43rem) { .det-paint .cans { display: flex; overflow-x: auto; padding: .3rem; margin: -.1rem -.3rem; scrollbar-width: none; } .det-paint .can { flex: 0 0 auto; width: 2.5rem; } } }

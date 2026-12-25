@@ -211,7 +211,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     game.view.setOverlay(overlay); game.view.showGrid(grid); game.view.cutaway(faded);
   });
 
-  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(prefs.light); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
+  function applyPrefs() { game.audio.setMusic(prefs.music); game.audio.setEffects(prefs.effects); game.view.quality(prefs.quality); game.view.light(prefs.light, prefs.still); document.documentElement.classList.toggle('mm-still', prefs.still); document.documentElement.classList.toggle('mm-large', prefs.size === 'large'); root.classList.toggle('map-on', prefs.map); }
   /** The tutorial opens on a zoo that is alive. So does a scenario that has just been read about on the title page: nobody falls for a zoo that stands still. Otherwise the brief comes first, and closing it starts the clock. */
   function begin(n: NewGame, read = false) {
     wanted = true; dialogs.release(); game.start(n);
@@ -275,7 +275,8 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       else app.book(books.current() === 'zoo' ? null : 'zoo');
       app.sfx('click'); return;
     }
-    if (!onButton && app.tools.tool) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : e.key === 'Enter' && !e.repeat && app.tools.press()) { e.preventDefault(); return; } }
+    // With a tool in hand the arrows are for the ground, also from the key that was pressed last: a paint can or a brush size has no use for them. Enter belongs to that key until then.
+    if (app.tools.tool && !(onButton && document.activeElement!.matches('input:not([type=checkbox])'))) { const a = e.code.startsWith('Arrow') ? MOVE[e.code] as Arrow : null; if (a ? app.tools.step(a, e.shiftKey ? 5 : 1) : !onButton && e.key === 'Enter' && !e.repeat && app.tools.press()) { if (onButton) (document.activeElement as HTMLElement).blur(); e.preventDefault(); return; } }
     const m = MOVE[e.code]; if (m && !(onButton && e.code.startsWith('Arrow'))) { keys.add(m); if (e.code.startsWith('Arrow')) e.preventDefault(); return; }
     // Space pauses when it comes up, unless it was held down to drag the view.
     if (e.code === 'Space') { if (onButton) return; e.preventDefault(); if (!e.repeat) { space = true; app.tools.grip(true); } return; }

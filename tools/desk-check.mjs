@@ -333,7 +333,62 @@ try {
   check(await page.locator('.mm.has-tool').count() === 0 && await panel.isVisible(), 'Escape closed more than the tool');
   await page.keyboard.press('Escape');
   check(!await panel.isVisible() && !await page.locator('.modal').count(), 'Escape did not close the catalog alone');
+  // A paint can, picked with the keyboard, is used with the keyboard: the arrows leave the can for the ground, and Enter paints there.
+  await page.keyboard.press('Shift+C');
+  await panel.locator('.det-paint .can').nth(4).focus();
+  await page.keyboard.press('Enter');
+  check(await page.locator('.mm.has-tool').count() === 1 && await page.evaluate(() => document.activeElement.matches('.can')), 'Enter on a paint can does not take up the brush, or loses the can');
+  await page.keyboard.press('ArrowRight');
+  check(await page.locator('.tag-key').isVisible(), 'The arrows do not reach the ground from a paint can');
+  check(await panel.locator('.grid').getAttribute('role') === 'group', 'The paint cans claim to be a list to choose from');
+  // Less motion: another light is there at once.
+  check(await page.evaluate(() => { const { view } = window.menagerie, light = view.light; let last = []; view.light = (...a) => { last = a; light(...a); }; dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyK', key: 'k' })); view.light = light; return last[0] === 'golden' && last[1] === true; }), 'The light glides for somebody who asked for less motion');
+  await page.keyboard.press('Shift+K');
+  await empty();
   console.log('Checked the design tools in twelve windows, the names of the keys, the help and Escape');
+
+  // Under a finger: keys as wide as a thumb, ground to build on, and the way out of a sheet in view.
+  const thumbs = (selector, what, label) => page.evaluate(selector => [...document.querySelectorAll(selector)].filter(e => e.offsetWidth && (e.getBoundingClientRect().width < 39.5 || e.getBoundingClientRect().height < 39.5)).map(e => e.getAttribute('aria-label') || e.textContent), selector).then(l => check(!l.length, label + ' ' + what + ' too small to touch: ' + l));
+  check(await page.evaluate(() => { delete window.matchMedia; return matchMedia('(pointer: coarse)').matches; }), 'This browser does not take itself for a touch screen');
+  for (const [width,height,large] of [[430,932],[390,844],[360,740],[320,568],[844,390],[740,360],[667,375],[568,320],[390,844,true],[320,568,true]]) {
+    const label = width + 'x' + height + (large ? '-large' : '') + ' touch';
+    await page.evaluate(large => document.documentElement.classList.toggle('mm-large', !!large), large);
+    await page.setViewportSize({width,height});
+    await empty();
+    await page.keyboard.press('y');
+    await panel.locator('[data-coach="item-p:concrete"]').evaluate(el => el.click());
+    await page.locator('.toolcard').getByRole('button', {name: /Curve/}).evaluate(el => el.click());
+    const ground = await page.evaluate(() => { const bar = document.querySelector('.bar').getBoundingClientRect(); return document.querySelector('.toolcard').getBoundingClientRect().top - (bar.top < innerHeight / 3 ? bar.bottom : 0); });
+    check(ground >= 110, label + ' leaves ' + Math.round(ground) + ' pixels of the zoo beside a curved path');
+    await capture('touch-curve-' + label);
+    await empty();
+    await page.keyboard.press('Shift+C');
+    await panel.locator('.paint-go').evaluate(el => el.click());
+    await pressed('.toolcard .tc-b button,.bar button', 'paint brush', label);
+    await thumbs('.toolcard :is(.can, .tc-b button)', 'paint brush', label);
+    await empty();
+    await page.keyboard.press('h');
+    await tab('blueprints').evaluate(el => el.click());
+    await panel.locator('[data-coach="item-bp:eplaza"]').evaluate(el => el.click());
+    await page.locator('.toolcard').getByRole('button', {name: 'Save'}).evaluate(el => el.click());
+    const lost = await covered('.print-sheet button,.print-sheet input');
+    check(!lost.length && await page.locator('.print-sheet .btn-main').evaluate(el => el.getBoundingClientRect().bottom <= el.closest('.modal-body').getBoundingClientRect().bottom + 1), label + ' blueprint sheet hides its keys: ' + lost);
+    await capture('touch-save-' + label);
+    await page.keyboard.press('Escape');
+    await empty();
+    // The close-up camera.
+    await page.keyboard.press('Shift+A');
+    await page.locator('.list .row').first().evaluate(el => el.click());
+    await page.locator('.inspect').getByRole('button', {name: 'Close-up'}).evaluate(el => el.click());
+    await pressed('.wildlife button', 'keys of the camera', label);
+    if (width < height) await thumbs('.wild-bottom button', 'keys of the camera', label);
+    await capture('touch-camera-' + label);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => document.documentElement.classList.remove('mm-large'));
+  }
+  await page.setViewportSize({width: 1440, height: 900});
+  await empty();
+  console.log('Checked the curve, the brush, the blueprint sheet and the camera under a finger in ten windows');
 
   assert.deepEqual(errors,[]);
   console.log('Entrance, park and adoption at '+matrix.length+' viewport / text size combinations passed');

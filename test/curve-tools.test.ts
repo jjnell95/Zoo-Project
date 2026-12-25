@@ -3,6 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict';
 import { desk, withPage } from './fixture-dom.ts';
 import { land } from './core-util.ts';
 import { EDGING_IDS, TERRAIN_IDS } from '../src/content/index.ts';
+import { idx } from '../src/core/grid.ts';
 
 const joined = (w: number, tiles: number[]) => { const all = new Set(tiles), seen = new Set([tiles[0]]); for (const t of seen) for (const n of [t - 1, t + 1, t - w, t + w]) if (all.has(n)) seen.add(n); return seen.size === all.size; };
 const drag = (d: ReturnType<typeof desk>, way: [number, number][]) => { d.world.fire('pointerdown', d.point(...way[0])); for (const p of way.slice(1)) d.point(...p); d.world.fire('pointerup', d.point(...way[way.length - 1])); };
@@ -22,4 +23,11 @@ test('a brush shape is remembered, and used for strokes and boxes of ground', ()
   drag(d, [[30.5, 30.5]]); assert.equal(sand() - had, 21); assert.ok(tools.undo()); assert.equal(sand(), had);
   tools.setOpts({ brush: 'rect' }); drag(d, [[30.5, 30.5], [37.5, 35.5]]); const oval = sand() - had; assert.ok(oval > 28 && oval < 48, `${oval}`); assert.ok(tools.undo());
   tools.setOpts({ shape: 'square' }); drag(d, [[30.5, 30.5], [37.5, 35.5]]); assert.equal(sand() - had, 48);
+}));
+
+test('a finger that has been lifted points at nothing: the next tool waits for a tap', () => withPage(() => {
+  const s = land(), d = desk(s), { tools } = d, { x, y } = s.state.entrance, tap = (px: number, py: number) => { const e = { ...d.point(px, py), pointerId: 2, pointerType: 'touch' }; d.world.fire('pointerdown', e); tools.frame(0.016); d.world.fire('pointerup', e); };
+  tools.set({ kind: 'building', id: 'bench' }); tap(x + 3.5, y - 6.5); assert.ok(tools.waiting(), 'a tap shows it and asks'); assert.ok(d.ghost());
+  tools.set({ kind: 'path', id: 'concrete' }); tools.frame(0.6); assert.equal(d.ghost(), null, 'nothing is drawn where the last thing would have stood'); assert.equal(tools.readout.note, '');
+  tap(x + 3.5, y - 6.5); assert.ok(s.state.world.path[idx(s.state.world, x + 3, y - 7)], 'and a finger still draws');
 }));
