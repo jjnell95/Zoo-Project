@@ -515,6 +515,12 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
 /** A scheduled talk is only worth the detour while seats remain and
  * the guide is there. Account for other families still on their way. */
 function attendTalk(s: Sim, g: GuestGroup, v: Visit, passing = false) {
+  const c = talkFor(s, g, v, passing);
+  if (!c || !visitService(s, g, v, c)) return false;
+  v.via = 0;
+  return true;
+}
+function talkFor(s: Sim, g: GuestGroup, v: Visit, passing: boolean): Service | undefined {
   let nearest: Service | undefined, best = passing ? 10 : Infinity;
   for (const b of stations(s)) {
     if (!b.feeding?.guide || shuns(s, v, b.id)) continue;
@@ -526,10 +532,10 @@ function attendTalk(s: Sim, g: GuestGroup, v: Visit, passing = false) {
     const arrival = s.state.tick + steps / (WALK * pace(g));
     if (inviting(s, b, arrival)) { nearest = c; best = steps; }
   }
-  if (!nearest || !visitService(s, g, v, nearest)) return false;
-  v.via = 0;
-  return true;
+  return nearest;
 }
+/** Some families in reach of a guide like a live talk, whether they pass by or are at the fence already. They look round for one now and then. */
+const listens = (s: Sim, g: GuestGroup) => (s.state.tick + g.id) % 16 === 0 && hash2(g.id, 71) < 0.42;
 
 /** Support a favorite they met, or the last animal they visited. */
 function beneficiary(s: Sim, g: GuestGroup) {
@@ -726,7 +732,9 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
   }
   v.shown += (now - v.shown) / ++v.looks;
 }
-function endView(s: Sim, g: GuestGroup, v: Visit): void {
+function endView(s: Sim, g: GuestGroup, v: Visit): void { lookedAt(s, g, v); decide(s, g, v); }
+/** What the stop was worth, once it is over. */
+function lookedAt(s: Sim, g: GuestGroup, v: Visit): void {
   const st = s.state, e = s.d.byId.exhibit(g.goal.id), r = draws(s).get(g.goal.id);
   if (e) {
     const about = { exhibit: e.id, species: r?.species[0] };
@@ -746,7 +754,6 @@ function endView(s: Sim, g: GuestGroup, v: Visit): void {
     }
     if (e.dirt > 58) { feel(g, -2.5 * e.dirt / 100); if (chance(st, 0.5)) remark(s, g, v, 'dirty', about, 5); }
   }
-  decide(s, g, v);
 }
 /** Nobody saw anything. Was it cover, the fence, or plain distance? Each has a different cure. The second word is for their day so far, which tells planting from the fence. */
 function whyUnseen(s: Sim, g: GuestGroup, e: Exhibit): [Cause, string] {
@@ -1019,6 +1026,8 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       if (!s.d.byId.exhibit(g.goal.id) || !walkable(s, v.at) || shutOut(s, v)) { decide(s, g, v); return; }
       if (v.looked + LOOK_EVERY <= now) look(s, g, v);
       if (now >= g.until || (v.best < NOTICE && now > g.until - 18)) endView(s, g, v);
+      // The talk beside them is about the animals they are watching, so it is worth being home a little later for.
+      else if (v.best >= NOTICE && listens(s, g) && talkFor(s, g, v, true)) { lookedAt(s, g, v); if (!attendTalk(s, g, v, true)) decide(s, g, v); }
       return;
     case 'use': case 'rest': {
       const c = services(s).byId.get(g.goal.id);
@@ -1067,8 +1076,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       if (shutOut(s, v)) { decide(s, g, v); return; }
       // Some families passing a guide on their way to an exhibit stop
       // for a live talk. Never interrupt a meal, a queue or a walk home.
-      if (g.goal.type === 'exhibit' && !v.off && now + FEEDING_LENGTH < v.plan &&
-          (now + g.id) % 16 === 0 && hash2(g.id, 71) < 0.42 && attendTalk(s, g, v, true)) return;
+      if (g.goal.type === 'exhibit' && !v.off && now + FEEDING_LENGTH < v.plan && listens(s, g) && attendTalk(s, g, v, true)) return;
       if (!g.path.length && g.state === 'wander' && v.sx < 0) { if (now >= g.until) decide(s, g, v); return; }
       const r = advance(s, g, v, WALK * pace(g) * PATH_SPEED[s.state.world.path[v.at]] * (g.energy < 25 ? 0.82 : 1));
       if (r === 'going') return;
