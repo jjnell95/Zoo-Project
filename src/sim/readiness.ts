@@ -1,4 +1,4 @@
-// Is this exhibit ready for animals? A short list anybody can read: the fence, the ground and plants, water, shelter, room, somebody to feed them, and a path for guests.
+// Is this exhibit ready for animals? A short list anybody can read: the fence, the ground and plants, water, shelter, room, how those who live there get along, somebody to feed them, and a path for guests.
 // Nothing new is measured here. Every row asks the same question the advice, the alarms and the staff ask, so that the list and the sentences under it never disagree.
 import type { Sim, SpeciesId, StaffRole, SuitabilityPart } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
@@ -7,9 +7,9 @@ import { spoken } from './animal-names.ts';
 import { FINE, type Tip } from './advice.ts';
 import { FILTER_REACH, hasFilter, viewing } from './exhibits.ts';
 import { JOB, serves } from './staff-jobs.ts';
-import { forecast, suitability } from './suitability.ts';
+import { couple, forecast, suitability } from './suitability.ts';
 
-export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'carer' | 'viewing';
+export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'neighbors' | 'group' | 'carer' | 'viewing';
 /** One row. `text` is a whole sentence either way. A row that is not done carries `tip`, the same kind of advice the zookeeper gives, which says what cures it, and `ask`, the cure in a few words for a line that lists several. */
 export interface ReadyRow { key: ReadyKey; label: string; done: boolean; text: string; tip?: Tip; ask?: string }
 /** `species` are those who live here, or else the one the player plans for. `ready` is true when somebody is named and every row is done. */
@@ -31,7 +31,8 @@ export function carersOf(s: Sim, exhibit: number): { role: StaffRole; hired: num
 }
 
 /** The list for one exhibit, in the order a builder would go through it. `intended` is the species the player plans to keep, and only counts while nobody lives there.
- *  Rows that depend on who lives there are left out until somebody is named, and so are water and shelter for animals that want neither. */
+ *  Rows that depend on who lives there are left out until somebody is named, and so are water and shelter for animals that want neither.
+ *  Company is a matter for those who have moved in: an empty exhibit is not short of friends, so a plan gets no such rows. */
 export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readiness | null {
   const e = s.d.byId.exhibit(exhibit); if (!e) return null;
   const herd = s.d.animalsIn(exhibit), lived = [...new Set(herd.map(a => a.species))], planned = !lived.length && !!intended && !!SPECIES[intended], species = lived.length ? lived : planned ? [intended!] : [];
@@ -39,13 +40,13 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
   /** The worst of some parts over everybody, by the points it costs. Null when all of them are good, undefined when none applies. */
   const worst = (...keys: SuitabilityPart['key'][]) => {
     let best: { p: SuitabilityPart; id: SpeciesId } | null | undefined, lost = 0; fair = false;
-    for (const { id, fit } of fits) for (const p of fit.parts) { if (!keys.includes(p.key)) continue; best ??= null; if (p.score < FINE) fair = true; const l = (GOOD - p.score) * p.weight; if (p.score < GOOD && p.advice && l > lost) { lost = l; best = { p, id }; } }
+    for (const { id, fit } of fits) for (const p of fit.parts) { if (!keys.includes(p.key)) continue; best ??= null; if (p.score < FINE) fair = true; const l = (GOOD - p.score) * p.weight; if (p.score < GOOD && p.advice && l > lost && !(p.key === 'social' && couple(s, exhibit, id))) { lost = l; best = { p, id }; } }
     return best;
   };
   let fair = false;                     // good enough to be done, and still something the zookeeper may bring up: the row must not say more than that
-  const part = (key: ReadyKey, label: string, good: string, ask: (k: SuitabilityPart['key']) => string, ...keys: SuitabilityPart['key'][]) => {
+  const part = (key: ReadyKey, label: string, good: string, ask: (k: SuitabilityPart['key'], id: SpeciesId) => string, ...keys: SuitabilityPart['key'][]) => {
     const w = worst(...keys); if (w === undefined) return;
-    rows.push(w ? { key, label, done: false, text: w.p.advice, ask: ask(w.p.key), tip: { key: w.p.key, text: w.p.advice, gain: 1, species: w.id } } : { key, label, done: true, text: fair ? FAIR : good });
+    rows.push(w ? { key, label, done: false, text: w.p.advice, ask: ask(w.p.key, w.id), tip: { key: w.p.key, text: w.p.advice, gain: 1, species: w.id } } : { key, label, done: true, text: fair ? FAIR : good });
   };
 
   if (species.length) {
@@ -64,6 +65,10 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
   } else part('water', 'Water', 'There is enough water.', () => 'add water', 'water');
   part('shelter', 'Shelter', 'There is a place to sleep.', () => 'add a shelter', 'shelter');
   part('room', 'Room', 'There is room for all of them.', () => 'make it bigger', 'space');
+  if (lived.length) {
+    part('neighbors', 'Neighbors', 'They all get along.', () => 'separate the animals', 'company');
+    part('group', 'Group', lived.every(id => SPECIES[id].groupMax === 1) ? `${They} like to live alone.` : 'Nobody is lonely.', (_, id) => herd.filter(a => a.species === id).length < SPECIES[id].groupMin ? 'adopt some company' : 'move some out', 'social');
+  }
 
   const c = carersOf(s, exhibit), job = JOB[c.role], jobs = `${job}s`;
   if (c.mine.length) rows.push({ key: 'carer', label: upper(job), done: true, text: c.named.length ? `${list(c.named.map(p => p.name))} look${c.named.length > 1 ? '' : 's'} after it.` : `Your ${c.mine.length > 1 ? `${jobs} come` : `${job} comes`} by.` });

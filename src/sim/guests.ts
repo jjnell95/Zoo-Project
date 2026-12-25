@@ -99,6 +99,8 @@ function draws(s: Sim): Map<number, Draw> {
 }
 const spots = viewSpotInfo;
 const lookoutOpen = (s: Sim, p: ViewSpot) => p.via !== 0 && !!s.d.byId.building(p.via)?.open;
+/** On the way to a lookout, or in it, and it has shut. */
+const shutOut = (s: Sim, v: Visit) => v.via !== 0 && !s.d.byId.building(v.via)?.open;
 const worth = (s: Sim, p: ViewSpot) => (lookoutOpen(s, p) ? p.quality : p.plain);
 
 /* ------------------------------------------------------------------ arriving */
@@ -984,7 +986,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
   switch (g.state) {
     case 'arrive': if (advance(s, g, v, WALK * pace(g)) !== 'going') atGate(s, g, v); return;
     case 'view':
-      if (!s.d.byId.exhibit(g.goal.id) || !walkable(s, v.at)) { decide(s, g, v); return; }
+      if (!s.d.byId.exhibit(g.goal.id) || !walkable(s, v.at) || shutOut(s, v)) { decide(s, g, v); return; }
       if (v.looked + LOOK_EVERY <= now) look(s, g, v);
       if (now >= g.until || (v.best < NOTICE && now > g.until - 18)) endView(s, g, v);
       return;
@@ -1032,6 +1034,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
     }
     default: {                                               // 'walk' and 'wander'
       if (v.pause > now) return;
+      if (shutOut(s, v)) { decide(s, g, v); return; }
       // Some families passing a guide on their way to an exhibit stop
       // for a live talk. Never interrupt a meal, a queue or a walk home.
       if (g.goal.type === 'exhibit' && !v.off && now + FEEDING_LENGTH < v.plan &&

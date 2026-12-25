@@ -21,6 +21,7 @@ import { ACT_ON } from '../sim/guest-memory.ts';
 import { helpFor, helpSays, type Need } from '../sim/staff-jobs.ts';
 import { VIEW_SAYS, type ReadyRow } from '../sim/readiness.ts';
 import { count } from '../sim/suitability.ts';
+import { layout, type Finding } from '../sim/layout.ts';
 
 function since(now: number, tick?: number) {
   if (tick == null) return 'No record yet';
@@ -129,7 +130,7 @@ export class Inspector {
       bb.show(h('p', { class: 'note warn' }, 'Repair worn sections by drawing over them with the same fence, or hire a maintenance worker.'), () => weakest() < 40),
       h('div', { class: 'btns' }, btn('Adopt animals', () => app.dock(e.tank ? 'ocean' : people()[0] ? catOf(SPECIES[people()[0].species]) : 'animals'), { kind: 'main', icon: 'paw' }), btn('Assign staff', toStaff, { icon: 'person' }))];
     const good = (bb: Binds) => [this.ready(bb, id, toStaff), bb.show(meter(bb, 'Suits them', () => E().quality), () => living().length > 0), meter(bb, 'Clean', () => 100 - E().dirt), E().tank ? meter(bb, 'Clear water', () => E().waterQuality) : null, E().tank ? h('div', { class: 'kv' }, h('span', null, 'Water'), segmented(bb, 'Water', [{ v: 'fresh' as const, text: 'Fresh' }, { v: 'salt' as const, text: 'Salt' }], () => E().salinity, v => app.run({ type: 'setSalinity', exhibit: id, salinity: v }, 'click'))) : null,
-      section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), section('What is in it', this.makeup(bb, E))];
+      section('Your zookeeper recommends', bb.swap(h('div'), () => String(living().length > 0), b2 => living().length ? this.advice(b2, () => adviceIn(sim, id), 'This exhibit is just right. Well done!', toStaff) : h('p', { class: 'dim' }, 'When animals live here, I will tell you what they would like.'))), this.layout(bb, id), section('What is in it', this.makeup(bb, E))];
     // A path beside the fence only counts when guests can walk to it from the front gate. Looked at again when a path or a fence changes.
     const seen = () => ready()?.rows.find(r => r.key === 'viewing');
     const view = (bb: Binds) => [bb.show(bb.text(h('p', { class: 'note warn' }), () => seen()?.text ?? VIEW_SAYS.none), () => seen()?.done === false),
@@ -171,6 +172,22 @@ export class Inspector {
     if (r.done) { mark.append(h('span', null, r.label, ' ', h('small', { style: 'font-weight:400;color:var(--soft)' }, r.text))); return mark; }
     const a = adviceOf(r.tip!, tank); mark.append(h('span', null, r.label), h('p', { style: 'grid-column:2' }, r.text));
     return h('div', { class: 'tip-row' }, mark, a.cat ? this.cure(a.cat, a.item) : a.assign ? h('button', { class: 'cure', title: 'Choose staff for this exhibit', 'aria-label': 'Choose staff for this exhibit', onclick: () => { this.app.sfx('open'); staff(); } }, icon('person')) : null);
+  }
+  /** What gets in their way when they walk about. For the player to know: it is no part of how well the exhibit suits them. */
+  private layout(b: Binds, id: number): HTMLElement {
+    const { app } = this, sim = app.sim(), found = () => layout(sim, id), key = (f: Finding) => f.text + f.tiles.join(), lit = (f: Finding) => app.tools.marked.join() === f.tiles.join();
+    return b.swap(h('div'), () => found().map(key).join('|'), b2 => {
+      app.tools.mark([]);                  // the ground has changed under what was shown
+      return found().length ? section('Layout', h('div', { class: 'advice' }, found().map(f => {
+        const show = btn('Show me', () => { app.sfx('click'); if (lit(f)) app.tools.mark([]); else this.point(f.tiles); b.update(); }, { icon: 'crosshair', title: 'Show it on the ground. Escape puts it away' });
+        return h('div', { class: 'tip-row spot' }, h('p', null, f.text), b2.attr(show, 'aria-pressed', () => String(lit(f))));
+      }))) : null;
+    });
+  }
+  /** Light up some ground and bring it into view. */
+  private point(tiles: number[]) {
+    const { app } = this, w = app.sim().state.world.w, mid = (l: number[]) => (Math.min(...l) + Math.max(...l) + 1) / 2;
+    app.tools.set(null); app.tools.mark(tiles); app.go(mid(tiles.map(t => t % w)), mid(tiles.map(t => (t / w) | 0)));
   }
   private makeup(bb: Binds, E: () => Exhibit): HTMLElement {
     const sim = this.app.sim(), w = sim.state.world, v = () => { const d = sim.d.versions; return [d.terrain, d.props, d.barriers, d.buildings].join(); }, { app } = this;

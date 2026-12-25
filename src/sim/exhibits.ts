@@ -87,8 +87,10 @@ export function nameAfterResidents(c: SimCore, e: Exhibit): boolean {
 export function judge(c: SimCore, e: Exhibit): void {
   const l = c.d.animalsIn(e.id);
   e.quality = l.length ? l.reduce((n, a) => n + a.suitability, 0) / l.length : 0;
-  e.stars = starsOf(c, e, l);
+  e.stars = starsOf(c, e, l); keepPlan(e, l);
 }
+/** A plan that has come true stays, so a habitat whose zebras have all gone is still one for zebras. Once only others live here it is out of date. */
+function keepPlan(e: Exhibit, herd: readonly Animal[]): void { if (e.intended && herd.length && !herd.some(a => a.species === e.intended)) delete e.intended; }
 const STAR_ANIMAL = 125;                  // popularity that earns all five by itself. Nobody has it without young ones about, or good company
 /** How popular an exhibit is with guests, 0 to 5 in halves: who lives there, young ones above all, whether they look happy, how well they can be seen, and whether it is clean. */
 export function starsOf(c: SimCore, e: Exhibit, herd: Animal[]): number {
@@ -254,6 +256,7 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
       waterQuality: from && from.tank === region.tank ? from.waterQuality : 100, food: from && kept.has(from) ? from.food * share : old?.food ?? 0, foodAt: old && region.tiles.includes(old.foodAt) ? old.foodAt : region.tiles[0],
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
+    if (old?.intended) fresh.intended = old.intended;
     if (old && current) for (const k of ['donations', 'donationsLast', 'viewers', 'viewersLast', 'spent', 'spentLast'] as const) fresh[k] = old[k] ?? 0;
     if (from && kept.has(from)) from.food -= fresh.food;
     list.push(fresh);
@@ -347,7 +350,7 @@ export function tickExhibits(c: SimCore): number[] {
     if (l && e.food > 0.05) e.spent = Math.round(((e.spent ?? 0) + l.feed / DAYS_PER_MONTH) * 100) / 100;
     e.food = e.food < 0.05 ? 0 : e.food * 0.985;
     e.quality = n ? l!.fit / n : 0;
-    e.stars = starsOf(c, e, l?.herd ?? []);
+    e.stars = starsOf(c, e, l?.herd ?? []); if (l) keepPlan(e, l.herd);
     if (n) nameAfterResidents(c, e);
     if (n && !e.tank) setTable(c, e);
     if (e.tank) tankWater(c, e, filters.some(f => inRange(w, f, e)), l?.size ?? 0, spread);

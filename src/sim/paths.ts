@@ -244,7 +244,8 @@ function surroundings(s: Sim, c: Cache, exhibit: number): number {
   let h = 0x811c9dc5, x0 = w.w, y0 = w.h, x1 = 0, y1 = 0;
   const mix = (v: number) => { h = Math.imul(h ^ v, 0x01000193); h ^= h >>> 15; };
   for (const t of e?.tiles ?? []) { const x = t % w.w, y = (t / w.w) | 0; mix(t); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-  const far = s.state.buildings.some(b => BUILDINGS[b.def].role === 'view' && b.x > x0 - LOOKOUT && b.x < x1 + LOOKOUT && b.y > y0 - LOOKOUT && b.y < y1 + LOOKOUT) ? LOOKOUT : BESIDE;
+  let far = BESIDE;
+  for (const b of s.state.buildings) if (b.open && BUILDINGS[b.def].role === 'view' && b.x > x0 - LOOKOUT && b.x < x1 + LOOKOUT && b.y > y0 - LOOKOUT && b.y < y1 + LOOKOUT) { far = LOOKOUT; mix(b.id); }
   mix(far);
   for (let y = Math.max(0, y0 - far); y <= Math.min(w.h - 1, y1 + far); y++) for (let x = Math.max(0, x0 - far); x <= Math.min(w.w - 1, x1 + far); x++) {
     const i = y * w.w + x;
@@ -257,10 +258,10 @@ function findSpots(s: Sim, exhibit: number): ViewSpot[] {
   const e = s.d.byId.exhibit(exhibit);
   if (!e || !e.tiles.length) return [];
   const w = s.state.world, mine = new Set(e.tiles);
-  // A blind or deck lends its position to the path tile at its door.
+  // A blind or deck lends its position to the path tile at its door, while it is open.
   const lookouts = new Map<number, { x: number; y: number; id: number; deck: boolean }>();
   for (const b of s.state.buildings) {
-    if (BUILDINGS[b.def].role !== 'view') continue;
+    if (!b.open || BUILDINGS[b.def].role !== 'view') continue;
     const door = doorTile(s, b);
     if (door < 0) continue;
     const p = lookoutPoint(s, b, e.tiles);
