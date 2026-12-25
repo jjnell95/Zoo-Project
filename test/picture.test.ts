@@ -1,11 +1,13 @@
 // Things that stand where the eye expects them: nothing sticks through a fence, floats, or sinks.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { box, land } from './core-util.ts';
-import { tileEdges } from '../src/core/grid.ts';
+import { groundY, tileEdges } from '../src/core/grid.ts';
 import { PATH_IDS } from '../src/content/ids.ts';
 import * as THREE from 'three';
 import { Plants, Stuff, buildingShape, buildingSpot } from '../src/render/view-objects.ts';
 import { Shade } from '../src/render/view-shade.ts';
+import { flowPaths, lay } from '../src/render/view-flow.ts';
+import { ovalTiles } from '../src/ui/curve.ts';
 import type { Prop, Rot } from '../src/core/types.ts';
 
 test('no part of an exhibit sign sticks through the fences round its tile', () => {
@@ -29,4 +31,14 @@ test('no snow lies on what stands under water in a tank', () => {
   const state = (id: number) => { const { slot } = (plants as unknown as { all: Map<number, { slot: { i: number; pool: { read(i: number, m: THREE.Matrix4): number[] } } }> }).all.get(id)!; return slot.pool.read(slot.i, new THREE.Matrix4())[3]; };
   assert.ok(state(9001) < 1 && state(9001) > 0.95); assert.ok(state(9002) >= 1);
   tank[20 * w.w + 20] = 0; tank[20 * w.w + 24] = 1; plants.reseat(s, null); assert.ok(state(9001) >= 1 && state(9002) < 1); plants.dispose();
+});
+
+test('beside a curved kerb benches keep every foot on the paving, and no sign hangs in the air', () => {
+  const s = land(), w = s.state.world, tiles = new Set(ovalTiles(w, { x: 12, y: 12 }, { x: 26, y: 26 })); assert.ok(tiles.size > 120); for (const t of tiles) w.path[t] = PATH_IDS.indexOf('concrete') + 1;
+  const f = lay(w, flowPaths({ world: w, exhibitAt: s.d.exhibitAt, tank: new Uint8Array(w.path.length), built: s.d.buildingAt })), feet = (def: 'bench' | 'exhibit_sign') => { const p = buildingShape(def).body.attributes.position; return Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)]).filter(q => q[1] < 0.02); };
+  let bent = 0, low = 0; for (const def of ['bench', 'exhibit_sign'] as const) { const list = feet(def); assert.ok(list.length > 10); for (const t of tiles) for (const rot of [0, 1, 2, 3] as Rot[]) {
+    const x = t % w.w, y = (t / w.w) | 0, o = buildingSpot(s, def, x, y, rot), c = Math.cos(o.turn), n = Math.sin(o.turn); if (f.near[t] && o.turn % (Math.PI / 2)) bent++;
+    for (const [u, , v] of list) { const X = o.x + u * c + v * n, Y = o.z - u * n + v * c, d = f.depth(X, Y); if (def === 'bench') assert.ok(!d || d.d > 0.005, `bench ${x},${y} ${rot}: ${d?.d}`); else if (!f.covers(X, Y, 0.06)) { low++; assert.ok(o.y <= groundY(w, X, Y) + 0.001, `sign ${x},${y} ${rot}`); } }
+  } }
+  assert.ok(bent > 10 && low > 10);
 });

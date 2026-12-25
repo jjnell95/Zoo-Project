@@ -294,7 +294,15 @@ export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, ro
     const [back, aside] = SETBACK[def] ?? [0.31, 0.3], side = def === 'exhibit_sign' ? besideFence(w, x, y, rot) : aside, a = facing(rot), at = [x + 0.5 - Math.sin(a) * back + Math.cos(a) * side, y + 0.5 - Math.cos(a) * back - Math.sin(a) * side], on = w.path[y * w.w + x] > 0;
     // Beside a kerb that runs at a slant a bench turns with it, and all of them stand clear of it.
     const kerb = on ? flowOn(w)?.depth(at[0], at[1]) : null, off = kerb && def === 'bench' ? angDiff(a, Math.atan2(kerb.nx, kerb.ny)) : 0, turn = Math.abs(off) < 0.9 ? a + off : a;
-    const [px, py] = on ? clearOf(w, at[0], at[1], 0.17) : at, h = groundY(w, px, py) + (on ? PATH_RISE : 0);
+    let [px, py] = on ? clearOf(w, at[0], at[1], 0.17) : at; const flow = on ? flowOn(w) : undefined, c = Math.cos(turn), n = Math.sin(turn), foot = (u: number, v: number): [number, number] => [px + u * c + v * n, py - u * n + v * c];
+    // Round a bend the kerb cuts in under the ends of a bench. It moves in until all of its feet stand on the paving.
+    if (def === 'bench' && kerb) for (let k = 0; k < 4; k++) {
+      let least = 0.06, dx = 0, dy = 0; for (const u of [-0.36, 0.36]) for (const v of [-0.13, 0.1]) { const q = flow!.depth(...foot(u, v)); if (q && q.d < least) { least = q.d; dx = q.nx * (0.07 - q.d); dy = q.ny * (0.07 - q.d); } }
+      if (!dx && !dy) break; px += dx; py += dy;
+    }
+    let h = groundY(w, px, py) + (on ? PATH_RISE : 0);
+    // A sign with one post beyond the kerb stands as low as the grass there, or that post would hang in the air.
+    if (def === 'exhibit_sign' && flow) for (const u of [-0.51, 0.51]) { const [x, y] = foot(u, 0); if (!flow.covers(x, y)) h = Math.min(h, groundY(w, x, y)); }
     return { x: px, y: h, z: py, low: h, w: 0.5, d: 0.5, turn };
   }
   return { x: x + fw / 2, y: hi, z: y + fd / 2, low: lo, w: fw, d: fd, turn: facing(rot) };
