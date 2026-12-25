@@ -148,3 +148,39 @@ test('cans and schemes have plain names, distinct colors and contrast between ma
   assert.equal(PAINT_IDS.length, 18); for (const a of PAINT_IDS) { assert.match(PAINTS[a].name, /^[A-Z][a-z]+( [a-z]+)?$/); for (const b of PAINT_IDS) if (a !== b) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 32, `${a} and ${b}`); }
   assert.equal(SCHEME_IDS.length, 8); for (const id of SCHEME_IDS) { assert.ok(SCHEMES[id].blurb.endsWith('.') && !SCHEMES[id].blurb.includes('\u2014')); for (const [a, b] of SCHEMES[id].pairs) assert.ok(apart(PAINTS[a].hex, PAINTS[b].hex) > 60, `${id}: ${a} on ${b}`); }
 });
+
+/* ---- the brush in the player's hand */
+import { desk, withPage, type Fake } from './fixture-dom.ts';
+import { edgeMid, hEdge } from '../src/core/grid.ts';
+import { Binds } from '../src/ui/dom.ts';
+import { buildingColors, signPanel, swatches } from '../src/ui/paint-shop.ts';
+
+test('the brush tries a coat on, puts it on with one step of undo, and Alt+click takes colors along', () => withPage(() => {
+  const { s, stand, shop, e } = park(), d = desk(s), { tools } = d, hover = (x: number, y: number, id = 0) => { d.point(x, y, id ? { type: 'building', id } : null); tools.nudge(); tools.frame(0.1); };
+  tools.set({ kind: 'paint' }); tools.setOpts({ coat: ['rose', null] }); hover(20.5, 19.5, stand.id);
+  assert.deepEqual(d.ghost(), { kind: 'paint', building: stand.id, coat: ['rose', null], ok: true }); assert.equal(tools.readout.cost, 'Free'); assert.equal(stand.paint, undefined, 'only tried on');
+  assert.ok(tools.commit()); assert.deepEqual(stand.paint, ['rose', null]); assert.equal(tools.undoing(), 'the paint'); assert.equal(tools.tool?.kind, 'paint', 'the brush stays in hand');
+  assert.equal(tools.commit(), false, 'it is that color already'); assert.ok(tools.undo()); assert.equal(stand.paint, undefined);
+  // Its colors as they are to be seen go onto the brush, then onto the shop.
+  ok(s, { type: 'paint', building: stand.id, coat: ['navy', 'cream'] }); d.point(20.5, 19.5, { type: 'building', id: stand.id }); d.world.fire('pointerdown', { altKey: true, button: 0, pointerId: 1, pointerType: 'mouse', clientX: 205, clientY: 195 });
+  assert.deepEqual(tools.opts.coat, ['navy', 'cream']); hover(23, 19, shop.id); tools.commit(); assert.deepEqual(shop.paint, ['navy', 'cream']);
+  // Held to a fence it paints all of it. Held to a lawn it does nothing.
+  const w = s.state.world, m = edgeMid(w, hEdge(w, 12, 20)); d.point(m.x, m.y - 0.05); const at = d.app.game.view.pick(0, 0); at.edge = hEdge(w, 12, 20); tools.nudge(); tools.frame(0.1);
+  assert.deepEqual(d.ghost(), { kind: 'paint', exhibit: e.id, stain: 'navy', ok: true }); tools.commit(); assert.equal(e.stain ?? s.d.byId.exhibit(e.id)!.stain, 'navy');
+  hover(30.5, 30.5); assert.equal(d.ghost(), null); assert.equal(tools.commit(), false);
+}));
+
+test('a building takes its paint and its words along when it moves, and a new sign turns its back to the fence', () => withPage(() => {
+  const { s, shop } = park(), arch = put(s, 'welcome_arch', 17, 20, { words: 'Hello!', paint: ['sky', null] }), d = desk(s), { tools } = d, to = (x: number, y: number) => { d.point(x, y); tools.nudge(); tools.frame(0.1); };
+  tools.set({ kind: 'building', id: 'welcome_arch', move: arch.id }); to(19.5, 20.5); assert.ok(tools.commit()); const now = s.state.buildings.find(b => b.def === 'welcome_arch')!; assert.deepEqual([now.x, now.words, now.paint], [19, 'Hello!', ['sky', null]]);
+  ok(s, { type: 'paint', building: shop.id, coat: ['teal', null] }); tools.set({ kind: 'building', id: 'exhibit_sign' }); to(12.5, 20.5); assert.equal(tools.opts.rot, 0); assert.match(tools.readout.note, /^Sign for /); assert.equal(tools.opts.finish, undefined);
+  fence(s, 10, 21, 6, 6); ok(s, { type: 'barrier', edges: rect(s, 10, 14, 6, 6), barrier: null }); tools.set(null); tools.set({ kind: 'building', id: 'exhibit_sign' }); to(12.5, 20.5); assert.equal(tools.opts.rot, 2, 'the exhibit is south of the path now');
+}));
+
+test('the panels: a can for every paint, words for a sign, and nothing where nothing can be painted', () => withPage(() => {
+  const { s, shop, stand } = park(), sign = put(s, 'exhibit_sign', 12, 20), bench = put(s, 'bench', 9, 20), { app } = desk(s), b = new Binds(), ran: Command[] = []; (app as { run: unknown }).run = (c: Command) => { ran.push(c); return s.apply(c); };
+  const el = buildingColors(app, b, () => shop) as unknown as Fake, rows = el.all('paint-row'); assert.equal(rows.length, 2); assert.equal(rows[0].all('can').length, 20); assert.equal(rows[0].all('can-zoo')[0].getAttribute('aria-pressed'), 'true');
+  const teal = rows[0].all('can').find(c => c.getAttribute('title') === 'Teal')!; teal.fire('click'); assert.deepEqual(shop.paint, ['teal', null]); assert.equal(teal.getAttribute('aria-pressed'), 'true'); assert.equal(rows[0].all('paint-name')[0].textContent, 'Teal');
+  assert.equal(buildingColors(app, b, () => bench), null); assert.equal(signPanel(app, b, () => stand), null); assert.ok((signPanel({ ...app, sim: () => s } as typeof app, b, () => sign) as unknown as Fake).textContent.includes(s.state.exhibits[0].name)); assert.equal(ran.length, 1);
+  const row = swatches(b, 'Paint', () => null, () => {}, { none: null }) as unknown as Fake; for (const c of row.all('can')) assert.ok(c.getAttribute('aria-label'));
+}));

@@ -32,8 +32,8 @@ export class Signs {
   private map: THREE.CanvasTexture | null = null; private readonly mat: THREE.MeshLambertMaterial; private readonly mesh: THREE.Mesh;
   private list: Placed[] = []; private stamp = ''; private clock = 9; private edits = -1; private typed = false;
   private readonly heads = new Map<SpeciesId, HTMLImageElement | null>();
-  /** `picture` gives a species' portrait as an address an image can load, or ''. */
-  constructor(private scene: THREE.Object3D, private shade: Shade, private houses: Houses, private picture: (id: SpeciesId) => string) {
+  /** `picture` gives a species' portrait as an address an image can load, or ''. `wake` asks for a frame, for when it has come in and the zoo stands still. */
+  constructor(private scene: THREE.Object3D, private shade: Shade, private houses: Houses, private picture: (id: SpeciesId) => string, private wake: () => void) {
     this.mat = patch(new THREE.MeshLambertMaterial(), this.shade, { key: 'sign', color: 'totalEmissiveRadiance += diffuseColor.rgb * 0.2;' });      // letters stay plain to read on the side away from the sun
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false; scene.add(this.mesh);
   }
@@ -56,12 +56,12 @@ export class Signs {
   private head(id: SpeciesId): HTMLImageElement | null {
     const have = this.heads.get(id); if (have !== undefined) return have?.complete ? have : null;
     const url = this.picture(id); if (!url) { this.heads.set(id, null); return null; }
-    const img = new Image(); this.heads.set(id, img); img.onload = () => this.draw(); img.src = url; return null;
+    const img = new Image(); this.heads.set(id, img); img.onload = () => { this.draw(); this.wake(); }; img.src = url; return null;
   }
   /** Lay out the sheet and draw every face on it. */
   private draw(): void {
     const g = this.sheet?.getContext('2d'); if (!g || !this.list.length) return;
-    if (!this.typed && document.fonts) { this.typed = true; void Promise.all([document.fonts.load(PLATE), document.fonts.load(SHOW)]).then(() => this.draw(), () => {}); }
+    if (!this.typed && document.fonts) { this.typed = true; void Promise.all([document.fonts.load(PLATE), document.fonts.load(SHOW)]).then(() => { this.draw(); this.wake(); }, () => {}); }
     const at = new Map<string, { x: number; y: number; w: number }>(), kinds = [...new Map(this.list.map(s => [s.key, s])).values()].sort((a, b) => a.def.length - b.def.length || (a.key < b.key ? -1 : 1)); let x = 0, y = 0;
     for (const s of kinds) { const w = s.def === 'welcome_arch' ? ROW : ROW / 2; if (x + w > ROW) { x = 0; y += HIGH; } at.set(s.key, { x, y, w }); x += w; }
     const rows = y + HIGH, k = [1, 0.5, 0.25].find(q => rows * q <= TALLEST) ?? 0.25, W = ROW * k, H = 2 ** Math.ceil(Math.log2(rows * k));
@@ -105,7 +105,7 @@ export class Signs {
   }
   /** Big round letters on enamel, light on dark or dark on light, whatever the board is painted. */
   private banner(g: CanvasRenderingContext2D, s: Placed, W: number): void {
-    const face = s.paint ? PAINTS[s.paint].hex : ENAMEL, pale = bright(face) > 0.62, ink = pale ? INK : IVORY, edge = pale ? 'rgba(255,255,255,.55)' : 'rgba(10,22,18,.5)';
+    const face = s.paint ? PAINTS[s.paint].hex : ENAMEL, pale = bright(face) > 0.56, ink = pale ? INK : IVORY, edge = pale ? 'rgba(255,255,255,.55)' : 'rgba(10,22,18,.5)';
     g.fillStyle = face; g.fillRect(0, 0, W, HIGH); const { over, text } = s.face;
     g.strokeStyle = pale ? '#A8762A' : '#E9C062'; g.lineWidth = 6; g.beginPath(); g.roundRect(9, 9, W - 18, HIGH - 18, 26); g.stroke();
     g.lineJoin = 'round'; const put = (l: string, x: number, y: number) => { g.strokeStyle = edge; g.lineWidth = 12; g.strokeText(l, x, y + 4); g.fillStyle = ink; g.fillText(l, x, y); };

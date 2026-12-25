@@ -36,7 +36,7 @@
 .own-colors, .det-paint { display: grid; gap: .5rem; }
 .playing .det.det-paint { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .5rem; }
 /* Five tabs in a row, one of them long. */
-.playing .tabs:has([data-coach='cat-colors']) > * { padding-inline: .2rem; font-size: .875rem; }
+@container mm (min-width: 45rem) and (min-height: 30rem) { .playing .panel .tabs:has([data-coach='cat-colors']) .tab { padding-inline: .1875rem; font-size: .8125rem; } }
 .paint-go[aria-pressed=true] { background: var(--brass); box-shadow: var(--pressed); color: var(--warm-ink); }
 .dressed { display: contents; }
 .sec .paint-row + .paint-row { margin-top: .5rem; }

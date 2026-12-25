@@ -65,7 +65,7 @@ export const dressed = (app: App, b: Binds, B: () => Building) => { const key = 
 /** The words on a sign: typed over like any name, and given back to the sign with one button. */
 export function signPanel(app: App, b: Binds, B: () => Building): HTMLElement | null {
   const { id, def } = B(); if (!isSign(def)) return null; const say = () => { const f = signFace(app.sim(), B()); return f.over ? `${f.over} ${f.text}` : f.text; };
-  const words = editable(b, 'Click to write on the sign', say, v => app.run({ type: 'signWords', building: id, words: v }, 'click'), 'sign-words'); words.querySelector('input')!.maxLength = MOST_WORDS;
+  const words = editable(b, 'Click to write on the sign', say, v => app.run({ type: 'signWords', building: id, words: v }, 'click'), 'sign-words', MOST_WORDS);
   return section('What it says', words, h('p', { class: 'note' }, def === 'exhibit_sign' ? 'Up to 28 letters. Left alone, it shows the name of the nearest exhibit.' : 'Up to 28 letters. Left alone, it welcomes guests to your zoo.'),
     b.show(btn(def === 'exhibit_sign' ? 'Use the exhibit’s name' : 'Use the zoo’s name', () => app.run({ type: 'signWords', building: id, words: '' }, 'click'), { icon: 'undo' }), () => !!B().words));
 }

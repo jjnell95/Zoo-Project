@@ -13,7 +13,8 @@ function paintCodes(g: THREE.BufferGeometry) {
     assert.ok(code <= 0 && Number.isInteger(code));
     assert.equal(tag.getX(i + 1), code);
     assert.equal(tag.getX(i + 2), code);
-    if (code < 0) result.add(-code);
+    // Above these seven bits travels what the face wears of the player's paint (models-paint.ts).
+    if (-code & 127) result.add(-code & 127);
   }
   return result;
 }

@@ -93,6 +93,7 @@ export function allItems(): Item[] {
   for (const id of PLACE_IDS) { const d = PLACES[id], b = placeBill(id); out.push({ key: 'k:' + id, cat: 'places', name: d.name, price: b.cost, cost: money(b.cost), tool: { kind: 'place', id }, pic: { ...d.pic, by: d.by.map(q => ({ kind: 'prop', id: q })) }, research: placeResearch(id)[0], blurb: `${d.blurb} ${d.tip}`, facts: [`${b.width} by ${b.depth} tiles. Upkeep ${money(b.upkeep)} a month.`, 'A path that is there already is kept.'] }); }
   for (const id of SPECIES_IDS) { const d = SPECIES[id]; if (!d) continue; out.push({ key: 'a:' + id, cat: d.group === 'marine' ? 'ocean' : d.group === 'prehistoric' ? 'dinos' : 'animals', name: d.name, price: d.cost, cost: money(d.cost), tool: { kind: 'animal', id }, pic: { kind: 'species', id }, research: d.research, blurb: d.designNote, facts: speciesFacts(d), species: id, biomes: [d.biome] }); }
   for (const id of Object.keys(ROLE) as StaffRole[]) out.push({ key: 'h:' + id, cat: 'staff', name: ROLE[id].name, price: 0, cost: `${money(api.WAGES[id])} a month`, tool: { kind: 'staff', id }, pic: { kind: 'staff', id }, blurb: ROLE[id].blurb, facts: [`${ROLE[id].does}.`] });
+  out.push({ key: 'c:paint', cat: 'colors', name: 'Paint brush', price: 0, cost: 'Free', tool: { kind: 'paint' }, pic: { icon: 'brush' }, blurb: 'Paint a building, or the whole fence of an exhibit.', facts: ['Pick a main color and an accent. You can always undo.'] });
   return cache = out;
 }
 const byKey = new Map<string, Item>();
@@ -101,7 +102,7 @@ export function itemOf(key: string): Item | undefined { if (!byKey.size) for (co
 export function itemOfTool(t: Tool | null): Item | undefined {
   if (!t) return undefined;
   const pre: Partial<Record<Tool['kind'], string>> = { barrier: 'b:', terrain: 't:', path: 'p:', prop: 'r:', building: 'u:', place: 'k:', animal: 'a:', staff: 'h:' };
-  return t.kind === 'sculpt' ? itemOf('s:' + t.op) : pre[t.kind] && 'id' in t ? itemOf(pre[t.kind]! + t.id) : undefined;
+  return t.kind === 'paint' ? itemOf('c:paint') : t.kind === 'sculpt' ? itemOf('s:' + t.op) : pre[t.kind] && 'id' in t ? itemOf(pre[t.kind]! + t.id) : undefined;
 }
 
 /** Empty when it can be used now, otherwise the reason in one sentence. */

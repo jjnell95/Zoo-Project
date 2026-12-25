@@ -4,7 +4,7 @@ import { circle, decal, lathe, pipe, rect, rod, type V2, type V3 } from './model
 import { type Build, C, SHINGLE, bunting, bush, egg, flag, gable, log, paste, FOLIAGE } from './models-parts.ts';
 
 /** Where the lettering goes, on both sides of the board: width and height of the field, the middle of it, and how far it stands out. In the proportions the letters are drawn in, 2 to 1 and 4 to 1. */
-export const LETTERING = { exhibit_sign: { w: 1.08, h: 0.54, y: 0.62, z: 0.0275 }, welcome_arch: { w: 1.76, h: 0.44, y: 1.61, z: 0.0535 } } as const;
+export const LETTERING = { exhibit_sign: { w: 1.08, h: 0.54, y: 0.62, z: 0.0275 }, welcome_arch: { w: 1.56, h: 0.39, y: 1.6, z: 0.0535 } } as const;
 export const PLAQUE = '#FFF4D6', FRAME = '#9A6A3C', ENAMEL = '#2F7F4A', RIM = '#F0B93A', INK = '#164937';
 
 /** The same flat shapes on the front and on the back, `z` off the middle of the board. */
@@ -19,7 +19,7 @@ const exhibitSign: Build = ({ b }) => {
 };
 /** Two garlanded posts and a board as wide as a bus between them. */
 const welcomeArch: Build = ({ b }) => {
-  const X = 0.55, W = 0.95, y0 = 1.375, y1 = 1.8, N = 18;
+  const X = 0.51, W = 0.815, y0 = 1.375, y1 = 1.8, N = 18;
   for (const s of [-1, 1]) {
     b.add(lathe([[0.13, 0], [0.13, 0.1], [0.105, 0.14], [0.105, 0.2], [0, 0.205]], 12), C.stone, { p: [s * X, 0, 0], top: C.stoneLight });
     b.add(rod([s * X, 0.15, 0], [s * X, 2.24, 0], 0.05, 10, 0.036), C.logLight);
@@ -29,13 +29,13 @@ const welcomeArch: Build = ({ b }) => {
     const vine: V3[] = Array.from({ length: 15 }, (_, i) => { const a = i * 0.9 + s, r = 0.062; return [s * X + Math.cos(a) * r, 0.2 + i * 0.066, Math.sin(a) * r]; });
     b.add(pipe(vine, vine.map(() => 0.012), 4), C.greenDark);
     for (let i = 1; i < 14; i++) { const [x, y, z] = vine[i]; egg(b, [x + (x - s * X) * 0.35, y, z * 1.35], [0.04, 0.026, 0.04], i % 2 ? C.green : '#5FA63F', [0, i, 0], 6, 3); if (i % 3 === 0) egg(b, [x + (x - s * X) * 0.7, y + 0.026, z * 1.7], 0.022, i % 2 ? C.white : C.yellow, [0, 0, 0], 6, 4); }
-    flag(b, s * X, 2.2, 0, 0.36, 0.2, [ENAMEL, RIM], s > 0 ? 0 : Math.PI, true);
-    bush(b, s * (X + 0.1), 0, -0.1, 0.085, FOLIAGE, s + 4);
+    flag(b, s * X, 2.2, 0, 0.32, 0.19, [ENAMEL, RIM], s > 0 ? 0 : Math.PI, true);
+    bush(b, s * (X + 0.04), 0, -0.1, 0.075, FOLIAGE, s + 4);
   }
   // The board: straight below, a wide curve above, enamel inside a gilt rim.
   const outline = (e: number): V2[] => [[-W - e, y0 - e], [W + e, y0 - e], ...Array.from({ length: N + 1 }, (_, i): V2 => { const t = i / N, x = W - 2 * W * t; return [x * (1 + e / W), y1 + e + 0.13 * Math.sin(Math.PI * t) ** 1.2]; })];
-  b.slab(outline(0.045), 0.07, RIM); b.slab(outline(0), 0.1, ENAMEL);
-  mark(b, 0.051, k => { for (const [w, h, x, y] of [[0.42, 0.055, 0, 1.75], [0.44, 0.15, -0.5, 1.56], [0.3, 0.15, -0.08, 1.56], [0.52, 0.15, 0.39, 1.56]]) decal(k, rect(w, h, x, y), C.cream); });
+  b.slab(outline(0.04), 0.07, RIM); b.slab(outline(0), 0.1, ENAMEL);
+  mark(b, 0.051, k => { for (const [w, h, x, y] of [[0.36, 0.05, 0, 1.73], [0.4, 0.14, -0.43, 1.55], [0.26, 0.14, -0.06, 1.55], [0.44, 0.14, 0.33, 1.55]]) decal(k, rect(w, h, x, y), C.cream); });
   bunting(b, [-X + 0.05, 1.32, 0], [X - 0.05, 1.32, 0], 7, [ENAMEL, RIM], 0.06, 0.1);
 };
 export const SIGNS = { exhibit_sign: exhibitSign, welcome_arch: welcomeArch } satisfies Record<string, Build>;

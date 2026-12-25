@@ -110,10 +110,10 @@ export function segmented<T extends string | number | boolean>(b: Binds, label: 
 }
 
 /** A name with a pencil: click, type, Enter. Escape puts the old name back. */
-export function editable(b: Binds, label: string, get: () => string, set: (v: string) => void, cls = ''): HTMLElement {
+export function editable(b: Binds, label: string, get: () => string, set: (v: string) => void, cls = '', most = 40): HTMLElement {
   const text = b.text(h('span', { class: 'name-text' }), get);
   const show = h('button', { class: `name-edit ${cls}`, title: label, 'aria-label': label }, text);
-  const input = h('input', { class: `name-input ${cls}`, type: 'text', maxlength: 40, 'aria-label': label, hidden: true, spellcheck: 'false', autocomplete: 'off' });
+  const input = h('input', { class: `name-input ${cls}`, type: 'text', maxlength: most, 'aria-label': label, hidden: true, spellcheck: 'false', autocomplete: 'off' });
   const box = h('span', { class: 'name-box' }, show, input);
   let open = false;
   const done = (save: boolean, refocus: boolean) => {

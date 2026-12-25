@@ -4,7 +4,7 @@ import { BUILDINGS } from './buildings.ts';
 
 /** Bright, but all of one family: about as strong as the grass is green, so that any two stand well side by side, in June and in the snow. New ones go at the end. */
 export const PAINTS: Record<PaintId, { name: string; hex: string }> = {
-  poppy: { name: 'Poppy red', hex: '#D5382C' }, brick: { name: 'Brick', hex: '#A4452F' }, tangerine: { name: 'Tangerine', hex: '#E07930' }, sunflower: { name: 'Sunflower', hex: '#F4BA2D' },
+  poppy: { name: 'Poppy red', hex: '#D5382C' }, brick: { name: 'Brick', hex: '#A4452F' }, tangerine: { name: 'Tangerine', hex: '#DB7530' }, sunflower: { name: 'Sunflower', hex: '#F4BA2D' },
   cream: { name: 'Cream', hex: '#F7E8C3' }, leaf: { name: 'Leaf green', hex: '#7FB23E' }, pine: { name: 'Pine green', hex: '#2C6A40' }, mint: { name: 'Mint', hex: '#8FD0B2' }, teal: { name: 'Teal', hex: '#1C8F8B' },
   sky: { name: 'Sky blue', hex: '#7DC2E6' }, ocean: { name: 'Ocean blue', hex: '#3A7FBB' }, navy: { name: 'Navy', hex: '#2D4870' }, grape: { name: 'Grape', hex: '#774CAB' }, lilac: { name: 'Lilac', hex: '#B79CDA' },
   rose: { name: 'Rose', hex: '#E76F99' }, cocoa: { name: 'Cocoa', hex: '#7B4C30' }, storm: { name: 'Storm gray', hex: '#5A6970' }, snow: { name: 'Snow white', hex: '#F7F6F0' },
