@@ -2,7 +2,7 @@
 // The deck, the place where the ropes are tied and the skin that is climbed lie where core/treetops.ts says they do.
 import type * as THREE from 'three';
 import { Kit } from './kit.ts';
-import { bow, hoop, lathe, many, orb, pipe, rod, TAU, type V3 } from './models-util.ts';
+import { bow, circle, decal, hoop, lathe, many, orb, pipe, rod, TAU, type V3 } from './models-util.ts';
 import { type Build, C, LOGS, PLANK, log, roof } from './models-parts.ts';
 import { DROP, POSTS, TIE, TREE_DECK } from '../core/treetops.ts';
 
@@ -26,13 +26,19 @@ function browse(k: Kit, x: number, y: number, z: number, a0: number, n: number, 
   for (let i = 0; i < n; i++) { const a = a0 + (i / (n - 1) - 0.5) * 1.9, tip: V3 = [x + Math.cos(a) * long * (0.7 + 0.3 * (i % 2)), y - long * (0.55 + 0.25 * ((i * 7) % 3)), z + Math.sin(a) * long * (0.7 + 0.3 * (i % 2))]; leaf(k, [x, y, z], tip, long * 0.42, LEAF[i % 3]); }
 }
 
+/** A rope with knots in it that hangs from a bracket at the edge of a deck. `foot` is where it ends. */
+function line(k: Kit, a: number, out: number, top: number, foot = 0.02) {
+  k.add(pipe([on(out - 0.1, a, top - 0.03), on(out, a, top - 0.022), on(out, a, top - 0.06), on(out + 0.004, a, (top + foot) / 2), on(out, a, foot)], [0.013, 0.013, 0.0145, 0.0145, 0.0145], 5), HEMP);
+  for (let y = top - 0.2; y > foot + 0.05; y -= 0.19) k.add(orb(0.026, 6, 4), HEMP_D, { p: on(out, a, y - 0.026), s: [1, 0.85, 1] });
+  k.add(orb(0.034, 7, 4), HEMP, { p: on(out, a, foot - 0.005), s: [1, 1.2, 1] });
+}
 const climbingPole: Build = ({ b }) => {
   const { rim } = POSTS.climbing_pole!, r = 0.062;
   b.add(pipe([[0, 0, 0], [0.012, 0.35, 0.008], [-0.008, 0.8, -0.006], [0.006, 1.3, 0.004], [0, 1.92, 0]], [0.098, 0.074, 0.068, r, 0.052], 9, 0.04), LOGS[1]);
   // Stones round the foot, trodden into the ground.
   many(b, Array.from({ length: 6 }, (_, i) => { const a = i * TAU / 6 + 0.3, g = orb(0.055 + 0.016 * (i % 3), 7, 4); g.scale(1, 0.62, 1); g.translate(Math.cos(a) * 0.125, -0.012, Math.sin(a) * 0.125); return g; }), C.stone);
-  // Pegs up two sides, and rope where hands go most.
-  for (let i = 0; i < 6; i++) { const y = 0.16 + i * 0.135, a = (i % 2) * Math.PI + 0.7; b.add(rod(on(0.04, a, y), on(0.155, a, y + 0.022), 0.019, 6, 0.016), C.logLight); }
+  // A knotted rope to climb on each side, clear of the deck.
+  for (let i = 0; i < 4; i++) line(b, i * TAU / 4, POSTS.climbing_pole!.skin, DECK);
   wound(b, 0.079, 0.86, 4); wound(b, 0.071, TIE - 0.05, 5);
   boards(b, rim, 5, DECK, 0.5);
   for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.5; b.add(rod(on(0.05, a, DECK - 0.3), on(rim * 0.8, a, DECK - 0.05), 0.021, 6), LOGS[2]); }
@@ -68,7 +74,7 @@ const treetopTower: Build = ({ b }) => {
     b.add(bow([p[0] - 0.12, p[1] + 0.1, p[2]], [p[0], p[1] + 0.34, p[2]], 0.008, 0.008, [-0.02, 0.03, 0], 4), HEMP_D); b.add(bow([p[0] + 0.12, p[1] + 0.1, p[2]], [p[0], p[1] + 0.34, p[2]], 0.008, 0.008, [0.02, 0.03, 0], 4), HEMP_D); b.add(rod([p[0], p[1] + 0.33, p[2]], [p[0], H, p[2]], 0.009, 4), HEMP_D); }
   // A box to sleep in, stuffed with straw.
   { const a = 0.76 + Math.PI, p = on(0.32, a, DECK), t = -a + Math.PI / 2; b.box(0.26, 0.2, 0.2, LOGS[2], { p: [p[0], p[1] + 0.1, p[2]], r: [0, t, 0] }); b.box(0.3, 0.024, 0.25, PLANK[2], { p: [p[0], p[1] + 0.212, p[2]], r: [0.09, t, 0] });
-    b.add(lathe([[0.066, 0], [0.066, 0.01], [0, 0.01]], 14), C.dark, { p: [p[0] + Math.cos(a) * 0.097, p[1] + 0.1, p[2] + Math.sin(a) * 0.097], r: [Math.PI / 2, 0, -(a - Math.PI / 2)] }); }
+    decal(b, circle(0.062, 0, 0, 16), C.dark, { p: [p[0] + Math.cos(a) * 0.1035, p[1] + 0.1, p[2] + Math.sin(a) * 0.1035], r: [0, t, 0] }); }
   browse(b, 0.06, TIE - 0.12, -0.04, -0.7, 7, 0.27); browse(b, -0.05, TIE - 0.14, 0.05, 2.4, 6, 0.25);
   roof(b, { w: 1.2, d: 1.2, y: H - 0.04, h: 0.51, round: 6, n: 40, courses: 5, jag: 0.032, lip: 0.035 });
 };
@@ -80,5 +86,6 @@ export function treeDeck(): THREE.BufferGeometry {
   if (deck) return deck;
   const k = new Kit(), { rim, mast } = TREE_DECK; boards(k, rim, 5, -DROP, 0.3); wound(k, mast + 0.016, -0.06, 5); wound(k, mast + 0.02, -DROP - 0.1, 3);
   for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + 0.3; k.add(rod(on(mast * 0.8, a, -DROP - 0.24), on(rim * 0.8, a, -DROP - 0.05), 0.02, 6), LOGS[2]); }
+  for (let i = 0; i < 4; i++) line(k, i * TAU / 4, TREE_DECK.skin, -DROP, -DROP - 0.62);
   return deck = k.build();
 }

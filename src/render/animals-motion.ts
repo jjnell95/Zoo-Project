@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { balance, quadruped } from './animals-balance.ts';
 import type { Binding } from './animals-skin.ts';
 import type { Footing } from './animals-contact.ts';
+import { aloft, type Hold } from './animals-climbing.ts';
 import type { AnimalAct } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { RigBuilder, meshKey, partGeometry, type Leg, type Part, type V2, type V3, type Variant } from './animals-rig.ts';
@@ -76,6 +77,10 @@ export interface Plan {
   chin: number;                              // how flat it lays its head when asleep on its belly, 0..1
   skin: 'hair' | 'hide' | 'wet';             // hair or feathers, bare skin or scales, and skin that shines
   swimmer: Swim | null;
+  grip?: [hand: number, foot: number];       // for those who live on ropes: how far past the last joint a hand and a foot close on what they hold
+  erect?: number;                            // how far a four-footed climber stands up against a post, radians
+  squat?: readonly AnimalAct[];              // what it does sitting down, where others would stand
+  dress?: (j: Joints, c: Cue) => void;       // runs after a pose on the ropes, for whatever has nothing to hold
   pose: null | ((j: Joints, c: Cue) => void); // runs after the body, neck and tail are set and before the legs are solved: trains, crests, fins
 }
 const PLAN: Plan = {
@@ -121,6 +126,8 @@ export const newPose = (): Pose => new Pose();
 /** What the animator knows about one animal right now. */
 export interface Cue {
   footing?: Footing;                                    // close, ground-level views only
+  hold?: Hold;                                          // what it holds on to, up on the ropes
+  beam?: number;                                        // 1 when it goes along the top of a rope, one foot before the other
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
@@ -153,6 +160,14 @@ export class Joints {
   /** Part index by name, -1 when this animal has none. */
   at(name: string): number { return this.rig.byName.get(name) ?? -1; }
   reset(): void { this.spine = 0; const n = this.rig.parts.length; this.all.fill(0, 0, n * 6); this.all.fill(1, n * 6); }
+  /** Keep the pose for later. */
+  copy(out?: Float32Array): Float32Array { if (!out || out.length !== this.all.length) return this.all.slice(); out.set(this.all); return out; }
+  /** Go a share k of the way back to a pose that was kept. Angles take the short way round. */
+  blend(was: Float32Array, k: number): void {
+    const a = this.all, n = this.rig.parts.length * 3; if (was.length !== a.length) return;
+    for (let i = 0; i < a.length; i++) { let d = was[i] - a[i]; if (i < n) { while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; } a[i] += d * k; }
+    compose(this, 0); compose(this, 1);
+  }
 }
 
 export interface RigSpec {
@@ -394,6 +409,7 @@ function posture(r: Rig, c: Cue): Pose {
     return g;
   }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
+  if (L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
     case 'run': bend(g, r, L.runNeck); g.head = -L.runNeck * 0.7; g.tail = L.tailRun; g.ears = 0.45; break;
@@ -565,7 +581,7 @@ function bed(r: Rig, c: Cue, g: Pose): number {
 }
 /** Ease the animal's posture toward what its act asks for. dt of Infinity snaps. */
 export function settle(r: Rig, c: Cue): void {
-  const g = posture(r, c); if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide')) g.up = bed(r, c, g);
+  const g = posture(r, c); if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || r.plan.squat?.includes(c.act))) g.up = bed(r, c, g);
   const p = c.p, slow = c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);
@@ -586,6 +602,7 @@ export const hurry = (r: Rig, speed: number): number => clamp((speed / strideOf(
 /** Fill the joints for one animal. */
 export function animate(r: Rig, c: Cue): Joints {
   const J = r.joints, L = r.plan, p = c.p, t = c.t, s = c.seed, A = GAITS[L.walk], B = GAITS[L.run], live = 1 - p.still, h = r.legH, H = c.phase * TAU;
+  if (c.hold) return aloft(r, c);
   J.reset();
   if (L.serpentine && L.pose) {
     L.pose(J, c);
@@ -758,6 +775,7 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   /* where the ankle should be, in model space */
   let x = l.ankle[0] + fx + (front ? p.fx : 0) * h, y = l.ankle[1] + fy, z = l.ankle[2] + l.side * p.splay * h * (front ? 1 : 0.2);
   if (front && p.splay > 0) x += p.splay * 0.5 * h;
+  if (c.beam) z *= 1 - 0.86 * c.beam;
   const hipY = m[4] * (l.hip[0] - at0[0]) + m[5] * (l.hip[1] - at0[1]) + m[6] * l.hip[2] + m[7], hipX = m[0] * (l.hip[0] - at0[0]) + m[1] * (l.hip[1] - at0[1]) + m[2] * l.hip[2] + m[3];
   if (!front && p.hx > 0) x = mix(x, hipX + (a + b) * 0.86, p.hx);
   if (air) y += air * h * 0.22;
@@ -862,7 +880,7 @@ function sprawl(r: Rig, l: Leg, J: Joints, p: Pose, fx: number, fy: number, t: n
 }
 
 /** Model-space matrices from part `from` on, parents first. 0 does the body alone, which the legs need before they can be solved. */
-function compose(J: Joints, from: number, to = from ? J.rig.parts.length : 1): void {
+export function compose(J: Joints, from: number, to = from ? J.rig.parts.length : 1): void {
   const P = J.rig.parts, m = J.m;
   const collar = J.rig.spec.joinedNeck ? J.rig.neck[0] : -1;
   for (let i = from; i < to; i++) {

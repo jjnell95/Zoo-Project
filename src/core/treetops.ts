@@ -18,13 +18,13 @@ export const NEAR = 1.3;
 export const TIE = 1.7, DROP = 0.66;
 /** Lower than this a rope would drag the feet of whoever swings on it. */
 export const LEAST_TIE = 1.32;
-/** What the player builds to climb on: how far the deck reaches from the middle of the post, how thick the post is, and how far out the skin of what they climb is. A tower has nets down its sides, and a basket the zookeepers pull up with a share of the food. */
+/** What the player builds to climb on: how far the deck reaches from the middle of the post, how thick the post is, and how far out they climb up to it. Knotted ropes hang from the deck of a pole on four sides, and nets from that of a tower. A tower has a basket too, which the zookeepers pull up with a share of the food. */
 export const POSTS: Partial<Record<BuildingId, { rim: number; mast: number; skin: number; table?: boolean }>> = {
-  climbing_pole: { rim: 0.31, mast: 0.062, skin: 0.062 },
+  climbing_pole: { rim: 0.31, mast: 0.062, skin: 0.335 },
   treetop_tower: { rim: 0.72, mast: 0.075, skin: 0.78, table: true },
 };
 /** The deck lashed to a tree that holds a rope. */
-export const TREE_DECK = { rim: 0.27, mast: 0.085, skin: 0.085 };
+export const TREE_DECK = { rim: 0.27, mast: 0.085, skin: 0.295 };
 export const POST_IDS = Object.keys(POSTS) as BuildingId[];
 export const isPost = (id: BuildingId): boolean => !!POSTS[id] && !!BUILDINGS[id];
 
