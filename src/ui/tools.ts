@@ -30,7 +30,7 @@ export type Tool =
 export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
-export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
+export interface ToolOpts { landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -43,6 +43,10 @@ interface Ptr { x: number; y: number; sx: number; sy: number; type: string; mode
 const SOUND: Record<Tool['kind'], Sfx> = { barrier: 'fence', terrain: 'path', sculpt: 'path', path: 'path', prop: 'plant', building: 'place', animal: 'animal', moveAnimal: 'animal', staff: 'good', moveStaff: 'place', moveGuest: 'place', gate: 'fence', clear: 'demolish' };
 /** Placed with one press: on a touch screen these wait for a confirming tap so the forecast can be read first. */
 const single = (t: Tool) => t.kind === 'building' || t.kind === 'animal' || t.kind === 'moveAnimal' || t.kind === 'staff' || t.kind === 'moveStaff' || t.kind === 'moveGuest' || t.kind === 'gate';
+/** One plant or rock is turned an eighth at a time. A hedge is a square block that has to meet its neighbors, so it is neither turned nor sized. */
+const EIGHTH = Math.PI / 4;
+export const PLANT_SIZES = { small: 0.85, medium: 1, large: 1.15 } as const;
+export const poseable = (t: Tool | null, o: ToolOpts): t is Extract<Tool, { kind: 'prop' }> => t?.kind === 'prop' && !o.scatter && t.id !== 'clipped_hedge';
 /** Put away after one use. What comes out of the catalog stays in hand until the player puts it away. */
 const once = (t: Tool) => t.kind === 'moveAnimal' || t.kind === 'moveStaff' || t.kind === 'moveGuest' || t.kind === 'gate' || (t.kind === 'building' && !!t.move);
 /** What was last done, for the player who wants it back. Building can be taken back. What `stays` says why it cannot. */
@@ -74,6 +78,7 @@ export class Tools {
   private pick: Pick | null = null; private stroke: Stroke | null = null;
   private pinned: Pick | null = null;                      // a touch placement waiting to be confirmed
   private salt = 1; private pinch: { d: number; x: number; y: number } | null = null;
+  private shownRot = 0;                                     // how the last single plant stood in the preview
   private plan: Plan | null = null; private keyFore = ''; private fore: Forecast | null = null;
   private tag: HTMLElement; private tagKey = ''; private listeners = new Set<() => void>();
   private front: HTMLElement; private moves: { gone: number; made: number }[] = []; private deeds: Deed[] = [];
@@ -107,7 +112,7 @@ export class Tools {
     this.opts.target = undefined;
     this.opts.landscape = undefined;
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
-    if (!same) { this.opts.boxWidth = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
+    if (!same) { this.opts.plantRot = this.opts.plantScale = undefined; this.shownRot = 0; this.opts.boxWidth = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
     if (t && !this.app.prefs.handTip && !single(t)) { this.app.prefs.handTip = true; this.app.prefsChanged(); this.app.toast(this.touch ? 'One finger draws now. Use two fingers to move around.' : 'Dragging draws now. To move around, hold Space or the right button and drag. Right-click when you are done.', 'info', undefined, 12000); }   // said once, ever
     this.tool = t; this.stroke = null; this.pinned = null; this.rest = null; if (!t && this.cursor) { this.cursor = null; this.at = null; } this.clearGhost(); this.dirty = !!this.at; this.app.root.classList.toggle('has-tool', !!t); if (!t) this.app.root.classList.remove('fold'); this.changed();
@@ -123,6 +128,8 @@ export class Tools {
   rotate(d: 1 | -1 = 1) {
     const o = this.opts;
     if (o.habitat) this.setOpts({ turn: ((o.turn + d + 4) % 4) as Rot });
+    // The first turn starts from the way nature had it in the preview, so it does not jump.
+    else if (poseable(this.tool, o)) this.setOpts({ plantRot: (o.plantRot ?? this.shownRot) - d * EIGHTH });
     else this.setOpts({ rot: ((o.rot + d + 4) % 4) as Rot, rotSet: true });
     this.app.sfx('click');
   }
@@ -202,6 +209,7 @@ export class Tools {
     if (!it || (a && s.scenario.only && !s.scenario.only.includes(a.species))) { this.app.toast('That item is unavailable here.'); return; }
     this.app.dock(it.cat, it.key);
     if (b) this.setOpts({ rot: b.rot, rotSet: true });
+    if (tool.kind === 'prop') this.setOpts({ plantRot: plant!.rot, plantScale: plant!.scale });
     if (tool.kind === 'terrain') this.setOpts({ brush: 1, brushSet: true });
   }
 
@@ -347,7 +355,7 @@ export class Tools {
         if (o.scatter && o.mix && o.garden) {
           const tiles = s?.seen ?? brushTiles(w, tile!, o.scatterBrush);
           const mix = scatterMix(sim, tiles, o.garden, this.salt);
-          if (!mix.length) return { cmds: [], ghost: { kind: 'tiles', tiles: [...tiles] }, note: 'Drag to scatter' };
+          if (!mix.length) return { cmds: [], ghost: { kind: 'tiles', tiles: [...tiles] }, note: o.garden.layout ? 'This spot stays open. Drag farther.' : 'Drag to scatter' };
           return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: o.garden.name };
         }
         const items = s ? s.items : o.scatter ? brushTiles(w, tile!, o.scatterBrush).map(i => scatterAt({ x: i % w.w, y: (i / w.w) | 0 }, d.size, this.salt)).filter((i): i is Pt => !!i) : [snapProp(p.fx, p.fy, d.size)];
@@ -365,7 +373,8 @@ export class Tools {
           });
           return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: 'Mixed planting · ' + mix.length };
         }
-        return { cmds: [{ type: 'prop', items: items.map(i => ({ def: t.id, x: i.x, y: i.y })) }], ghost: { kind: 'prop', def: t.id, items, ok: true }, note: items.length > 1 ? `${items.length} of them` : d.name };
+        const pose = poseable(t, o) ? { ...(o.plantRot == null ? {} : { rot: o.plantRot }), ...(o.plantScale == null ? {} : { scale: o.plantScale }) } : {}, posed = items.map(i => ({ def: t.id, x: i.x, y: i.y, ...pose }));
+        return { cmds: [{ type: 'prop', items: posed }], ghost: { kind: 'prop', def: t.id, items: posed, ok: true }, note: items.length > 1 ? `${items.length} of them` : d.name };
       }
       case 'building': return this.planBuilding(t.id, t.move, p);
       case 'animal': case 'moveAnimal': {
@@ -501,6 +510,7 @@ export class Tools {
         plan.note = title + ' · ' + g.items.length + (skipped ? ' placed, ' + skipped + ' skipped' : '');
       }
     }
+    if (g?.kind === 'prop' && !this.opts.scatter) this.shownRot = g.items.at(-1)?.rot ?? 0;
     if (g) { if (g.kind === 'tiles' || g.kind === 'edges') g.bad = g.bad ?? (out.ok ? out.bad : out.bad?.length ? out.bad : g.kind === 'tiles' ? g.tiles : g.edges); else g.ok = out.ok; }
     this.app.game.view.setGhost(g);
     this.readout = { cost: plan.free ?? (out.cost > 0 ? money(out.cost) : out.cost < 0 ? `${money(-out.cost)} back` : out.ok && plan.cmds.length ? 'Free' : ''), note: plan.note, bad: out.ok || !plan.cmds.length ? '' : out.reason ?? plan.warn ?? 'That does not fit there.', warn: out.ok ? plan.warn || (plan.cmds.length ? out.reason ?? '' : '') : '', forecast: plan.forecast ?? null, ready: out.ok };

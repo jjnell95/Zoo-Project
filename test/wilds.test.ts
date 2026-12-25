@@ -36,7 +36,7 @@ test('Ground keeps the original save codes and all new water is shared between n
   assert.deepEqual([ground.fresh, ground.salt, ground.snow, ground.mud, ground.scree, ground.reef], [3, 2, 2, 2, 2, 1]);
 });
 
-test('All five landscape brushes are continuous, preview each soil, charge once per tile and undo in one step', () => {
+test('All nine landscape brushes are continuous, preview each soil, charge once per tile and undo in one step', () => {
   for (const land of LANDSCAPES) {
     const s = field({ seed: 608 }),
       w = s.state.world,

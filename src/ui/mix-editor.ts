@@ -8,6 +8,7 @@ import { icon } from './icons.ts';
 import { itemOf } from './catalogue.ts';
 import { BIOME, money } from './text.ts';
 import { GARDENS, PALETTE_SIZE, SHELF_SIZE, keepMixes, shelf, type GardenMix, type Density } from './planting.ts';
+import { LAYOUTS, isLayout } from './planting-layout.ts';
 
 const kinds: Record<PropDef['kind'], string> = {
   tree: 'Trees',
@@ -26,7 +27,8 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     active = T.opts.garden;
   let ids: PropId[] = active ? [...active.ids] : [first],
     density: Density = active?.density ?? 'natural',
-    width = T.opts.scatterBrush;
+    width = T.opts.scatterBrush,
+    layout = active?.layout;
   let saved = shelf();
   const b = new Binds(),
     unlocked = (id: PropId) => sim.unlocked(PROPS[id]);
@@ -101,6 +103,18 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
       refresh();
     },
   );
+  const plan = h(
+    'select',
+    {
+      'aria-label': 'Layout',
+      onchange: () => {
+        layout = isLayout(plan.value) ? plan.value : undefined;
+        refresh();
+      },
+    },
+    option('', 'Even'),
+    Object.entries(LAYOUTS).map(([id, { name }]) => option(id, name)),
+  );
   const use = btn(
     'Use mix',
     () => {
@@ -116,7 +130,7 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     { kind: 'main', icon: 'check' },
   );
   function recipe(): GardenMix {
-    return { ids: [...ids], density, width, name: name.value.trim().slice(0, 32) || 'Custom mix' };
+    return { ids: [...ids], density, width, name: name.value.trim().slice(0, 32) || 'Custom mix', ...(layout ? { layout } : {}) };
   }
   function redrawLibrary(selected = '') {
     fill(
@@ -146,6 +160,7 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     name.value = m.name;
     density = m.density;
     width = m.width;
+    layout = m.layout;
     kind.value = habitat.value = search.value = '';
     list();
     if (ids.length < m.ids.length) note.textContent = 'Some types need research. Only available types are on the brush.';
@@ -231,8 +246,10 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
       }),
     );
     for (const [id, el] of cards) el.setAttribute('aria-pressed', String(ids.includes(id)));
+    plan.value = layout ?? '';
+    plan.title = layout ? LAYOUTS[layout].hint : 'Scatter the same amount everywhere.';
     note.textContent =
-      ids.length === 0 ? 'Pick up to six types or load a starter mix.' : 'Each type grows where it fits. One Undo removes the whole stroke.';
+      ids.length === 0 ? 'Pick up to six types or load a starter mix.' : layout ? LAYOUTS[layout].hint : 'Each type grows where it fits. One Undo removes the whole stroke.';
     b.update();
   }
   function list() {
@@ -284,7 +301,7 @@ export function mixEditor(app: App, first: PropId, close: () => void) {
     h('div', { class: 'mix-choice' }, tray, h('div', { class: 'mix-tally' }, status, clear)),
     h('div', { class: 'mix-filter' }, search, kind, habitat),
     grid,
-    h('div', { class: 'mix-brush' }, h('div', null, h('b', null, 'Density'), brush), h('div', null, h('b', null, 'Width'), size)),
+    h('div', { class: 'mix-brush' }, h('div', null, h('b', null, 'Density'), brush), h('div', null, h('b', null, 'Width'), size), h('div', null, h('b', null, 'Layout'), plan)),
     h('div', { class: 'mix-footer' }, note, btn('Cancel', close), use),
   );
 }

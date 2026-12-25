@@ -262,7 +262,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
         const seed = t * 4 + k;
         found.push({
           def: def.id, x: def.size === 2 ? x + 0.5 : x + 0.25 + 0.5 * (k & 1), y: def.size === 2 ? y + 0.5 : y + 0.25 + 0.5 * (k >> 1),
-          rot: Math.floor(hash2(seed, 1, c.state.seed) * 628) / 100, scale: Math.round(85 + hash2(seed, 2, c.state.seed) * 30) / 100,
+          rot: turned(it.rot) ?? Math.floor(hash2(seed, 1, c.state.seed) * 628) / 100, scale: grown(it.scale) ?? Math.round(85 + hash2(seed, 2, c.state.seed) * 30) / 100,
         });
         cost += shed.take(def.id) ? 0 : def.cost;
       }
@@ -276,6 +276,11 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
     return made.map(p => p.id);
   } };
 }
+/** How the player wants a plant turned and grown, in the same steps as nature's own. Anything that is no number is left to nature.
+ *  The sizes stay inside nature's range, so a branch still holds a bird and a trunk still clears its tile. Price, cover and shade go by the kind of plant alone. */
+const FULL_TURN = Math.PI * 2;
+const turned = (v?: number) => (Number.isFinite(v) ? Math.round((((v! % FULL_TURN) + FULL_TURN) % FULL_TURN) * 100) / 100 : undefined);
+const grown = (v?: number) => (Number.isFinite(v) ? Math.round(clamp(v!, 0.85, 1.15) * 100) / 100 : undefined);
 const cell = (fx: number, fy: number) => (fx >= 0.5 ? 1 : 0) | (fy >= 0.5 ? 2 : 0);
 
 /* ------------------------------------------------------------------ buildings */

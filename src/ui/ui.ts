@@ -8,7 +8,7 @@ import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
-import { Tools, type Arrow } from './tools.ts';
+import { Tools, poseable, type Arrow } from './tools.ts';
 import { Hud } from './hud.ts';
 import { Dock } from './dock.ts';
 import { Lists } from './lists.ts';
@@ -268,7 +268,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
-    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.opts.habitat)) app.tools.rotate(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyR' && (app.tools.tool?.kind === 'building' || app.tools.opts.habitat || poseable(app.tools.tool, app.tools.opts))) app.tools.rotate(e.shiftKey ? -1 : 1);
     else if (e.code === 'KeyF' && app.tools.opts.habitat) app.tools.setOpts({ variation: app.tools.opts.variation + 1 });
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') { game.setSpeed(e.code === 'Digit1' ? 1 : e.code === 'Digit2' ? 3 : 8); refresh(); }
     else if (e.code === 'KeyX' || e.key === 'Delete') app.dock(dock.category() === 'clear' ? null : 'clear');
