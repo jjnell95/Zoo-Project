@@ -98,8 +98,9 @@ function plain(P: Float32Array, forms: number[][], id: Int32Array, cell: number,
       }
     }
     // Otherwise gather corners on a grid. The corner furthest from the middle speaks for its cell, which keeps the outline.
-    const s = Math.max(cell, Math.min(cell * 2.6, long / 3.2)), cells = new Map<number, [number, number]>(), who = (i: number): number => {
-      const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, k = ((Math.round(x / s) + 512) * 1024 + Math.round(y / s) + 512) * 1024 + Math.round(z / s) + 512, d = x * x + y * y + z * z, h = cells.get(k);
+    // A board on a building that is thinner than a cell has a front and a back all the same: gathered into one, it would only be there from one side.
+    const s = Math.max(cell, Math.min(cell * 2.6, long / 3.2)), flat = built && thin < s ? ax[hi[1] - lo[1] < hi[2] - lo[2] ? 1 : 2] : null, cells = new Map<number, [number, number]>(), who = (i: number): number => {
+      const x = P[i * 3] - c.x, y = P[i * 3 + 1] - c.y, z = P[i * 3 + 2] - c.z, k = (((Math.round(x / s) + 512) * 1024 + Math.round(y / s) + 512) * 1024 + Math.round(z / s) + 512) * 2 + (flat && x * flat.x + y * flat.y + z * flat.z > 0 ? 1 : 0), d = x * x + y * y + z * z, h = cells.get(k);
       if (!h) { cells.set(k, [i, d]); return i; } if (d > h[1] + 1e-9) { h[0] = i; h[1] = d; } return h[0];
     };
     for (const t of list) for (let k = 0; k < 3; k++) who(t * 3 + k);

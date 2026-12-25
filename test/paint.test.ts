@@ -92,6 +92,7 @@ test('a sign speaks for the exhibit beside it until the player writes on it', ()
   assert.equal(exhibitBeside(s, sign)?.id, e.id); assert.deepEqual(signFace(s, sign), { text: e.name, exhibit: e.id }); assert.deepEqual(signFace(s, far), { text: 'Test' }); assert.deepEqual(signFace(s, arch), { over: 'Welcome to', text: 'Test' });
   body(s, 'zebra', 12, 16); assert.equal(signFace(s, sign).species, 'zebra'); ok(s, { type: 'rename', ref: { type: 'exhibit', id: e.id }, name: 'Stripes' }); assert.equal(signFace(s, sign).text, 'Stripes');
   ok(s, { type: 'signWords', building: sign.id, words: '<b>Hello</b>' }); assert.equal(signFace(s, sign).text, '<b>Hello</b>', 'words are words and never markup'); assert.equal(signFace(s, sign).species, 'zebra');
+  body(s, 'giraffe', 13, 16); for (const [words, id] of [['Zebra Heights', 'zebra'], ['Home of our giraffes', 'giraffe']] as const) { ok(s, { type: 'signWords', building: sign.id, words }); assert.equal(signFace(s, sign).species, id, 'the picture is of whom the words name'); }
   ok(s, { type: 'signWords', building: arch.id, words: 'Come in!' }); assert.deepEqual(signFace(s, arch), { text: 'Come in!' });
   // Between two exhibits it is the one at its back.
   fence(s, 10, 21, 6, 6); assert.equal(exhibitBeside(s, sign)?.id, e.id); assert.notEqual(exhibitBeside(s, { ...sign, rot: 2 })?.id, e.id);

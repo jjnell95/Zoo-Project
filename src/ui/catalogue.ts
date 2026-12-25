@@ -145,7 +145,8 @@ export const suits = (sim: Sim, it: Item, s: SpeciesDef): boolean => it.tool.kin
 export function favorites(sim: Sim, s: SpeciesDef): Item[] {
   const open = (a: Item, b: Item) => Number(!!lockReason(sim, a)) - Number(!!lockReason(sim, b)), of = (cat: Category) => allItems().filter(i => i.cat === cat && opinionOn(sim, i, [s.id]) > 0);
   const ground = Object.entries(s.terrain).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0)).slice(0, 2).map(([id]) => itemOf('t:' + id)!), only = (i: Item) => i.biomes!.length;
-  return [...ground, ...(s.foliage >= 0.05 ? of('plants').sort((a, b) => open(a, b) || only(a) - only(b)).slice(0, 2) : []), ...(s.rocks > 0 ? of('rocks').sort((a, b) => open(a, b) || Number(b.biomes!.includes(s.biome)) - Number(a.biomes!.includes(s.biome))).slice(0, 1) : []), ...of('shelters').sort(open).slice(0, 1), ...of('toys').sort(open).slice(0, 1)];
+  const post = (i: Item) => Number(isTreetop(s.id) && i.tool.kind === 'building' && isPost(i.tool.id));      // what they cannot do without comes before a ball
+  return [...ground, ...(s.foliage >= 0.05 ? of('plants').sort((a, b) => open(a, b) || only(a) - only(b)).slice(0, 2) : []), ...(s.rocks > 0 ? of('rocks').sort((a, b) => open(a, b) || Number(b.biomes!.includes(s.biome)) - Number(a.biomes!.includes(s.biome))).slice(0, 1) : []), ...of('shelters').sort(open).slice(0, 1), ...of('toys').sort((a, b) => open(a, b) || post(b) - post(a)).slice(0, 1)];
 }
 /** Animals to show beside a thing because they like it, or because the fence holds them. The ones in the zoo come first. */
 export function fans(sim: Sim, it: Item, most = 6): SpeciesId[] {
@@ -156,8 +157,13 @@ export function fans(sim: Sim, it: Item, most = 6): SpeciesId[] {
 /** From meek to mighty, and shown the other way round: one glance at who stays in says how strong a fence is. */
 const FENCE_TESTERS: SpeciesId[] = ['zebra', 'giraffe', 'kangaroo', 'gray_wolf', 'lion', 'gorilla', 'brown_bear', 'elephant', 'tyrannosaurus', 'dolphin', 'reef_shark', 'sea_turtle'];
 export const coverWord = (n: number) => level(n, ['none', 'a little', 'good', 'great']);
+/** What else players call some things that are not said in their names. */
+const ALSO: Record<string, string> = {
+  'u:climbing_pole': 'ropes treetops', 'u:treetop_tower': 'ropes climbing basket', 'u:hot_spring': 'onsen bath', 'u:exhibit_sign': 'signs words', 'u:welcome_arch': 'signs banner words', 'c:paint': 'schemes', 'bc:copy': 'duplicate',
+};
+const also = (it: Item) => ALSO[it.key] ?? (it.tool.kind === 'path' ? 'curves borders edging plazas round' : it.key.startsWith('bp:e') ? 'examples' : '');
 /** Every word asked for has to begin a word of the name: "lab" is a laboratory, and no part of a slab. */
-export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural + ' ' + SPECIES[it.species].latin + ' ' + fossilWords(SPECIES[it.species]) : ''} ${departments(it).join(' ')} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''} ${tabName(it.cat)}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
+export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural + ' ' + SPECIES[it.species].latin + ' ' + fossilWords(SPECIES[it.species]) : ''} ${departments(it).join(' ')} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''} ${tabName(it.cat)} ${also(it)}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
 
 /** Shop departments are computed from the simulation data, including the animals' real habitat requirements. */
 export function departments(i: Item): string[] {

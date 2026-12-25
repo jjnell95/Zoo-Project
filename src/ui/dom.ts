@@ -122,7 +122,7 @@ export function editable(b: Binds, label: string, get: () => string, set: (v: st
     input.hidden = true; show.hidden = false; b.update(); if (refocus) show.focus();
   };
   show.addEventListener('click', () => { open = true; input.value = get(); show.hidden = true; input.hidden = false; input.focus(); input.select(); });
-  input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') done(true, true); else if (e.key === 'Escape') done(false, true); });
+  input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true, true); } else if (e.key === 'Escape') done(false, true); });   // or the same key would press the button that gets the focus back, and open it again
   input.addEventListener('blur', () => done(true, false));
   return box;
 }

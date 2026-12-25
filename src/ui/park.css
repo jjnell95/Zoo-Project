@@ -128,6 +128,7 @@
 .mm .it-label { border-top-color: #88643282; color: #362815; }
 .mm .it-c { font-weight: 650; color: #32623a; }
 .mm .it.dear .it-c { color: var(--bad); }
+.mm .it.dear[aria-selected=true] .it-c { color: #ffb8a8; }
 .mm .det { border-top: 1px solid #bca475; }
 .mm .find .ic { color: var(--ink); }
 .mm .departments select { border-radius: .125rem; }

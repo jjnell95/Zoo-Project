@@ -19,7 +19,7 @@ class Fake {
   append(...l: (Fake | string)[]) { for (const c of l) this.appendChild(typeof c === 'string' ? new Fake('#text', c) : c); }
   replaceChildren(...l: (Fake | string)[]) { this.children = []; this.append(...l); }
   contains(o: Fake | null): boolean { return !!o && (o === this || this.children.some(c => c.contains(o))); }
-  matches() { return false; } querySelectorAll() { return []; } querySelector() { return null; } focus() {} blur() {}
+  matches() { return false; } querySelectorAll() { return []; } querySelector() { return null; } focus() {} blur() {} select() {}
   getBoundingClientRect() { return { left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800 }; }
   addEventListener(k: string, f: (e: unknown) => void) { this.on.set(k, [...this.on.get(k) ?? [], f]); }
   fire(k: string, e: object = {}) { for (const f of this.on.get(k) ?? []) f({ preventDefault() {}, stopPropagation() {}, target: this, ...e }); }

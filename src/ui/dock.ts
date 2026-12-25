@@ -127,7 +127,8 @@ export class Dock {
     if (!cat) app.tools.set(null);
     else if (cat === 'clear') { if (itemKey) app.tools.setOpts({ clear: itemKey.slice(2) as ClearWhat }); this.drawClear(); app.tools.set({ kind: 'clear' }); }
     else {
-      this.last[panel!.id] = cat; if (!same) app.tools.set(null); if (liked) this.likedOnly = !!app.client();
+      this.last[panel!.id] = cat; if (!same) app.tools.set(null); if (this.item?.print && !itemOf(this.item.key)) this.item = null;   // thrown out of the library
+      if (liked) this.likedOnly = !!app.client();
       // Something asked for by name has to be in the list: then the search and a filter that leaves it out give way.
       let group = same ? this.group.value : was?.group ?? ''; if (it) { if (this.q) this.finding(false); if (group && !departments(it).includes(group)) group = ''; } else if (was?.q) { this.q = this.search.value = was.q; this.find.hidden = false; this.title.hidden = true; }
       const before = this.shown; this.title.textContent = panel!.title; this.panel.setAttribute('aria-label', panel!.title); this.drawTabs(); this.drawFilters(group, same ? this.sort.value : was?.sort ?? ''); this.shown = '?'; this.likesKey = '?'; this.fillLikes(); this.fillGrid();
@@ -220,7 +221,7 @@ export class Dock {
   private tap(it: Item, byKey: boolean) { if (this.item?.key === it.key && this.app.tools.tool && !this.app.tools.planning) { this.app.sfx('close'); this.app.tools.set(null); return; } this.pick(it, byKey); }
   private pick(it: Item, byKey = false) {
     const { app } = this, lock = lockReason(app.sim(), it); this.item = it; this.peek = this.kept = null;
-    if (lock) { app.sfx('deny'); app.tools.set(null); this.item = it; this.drawDet(); this.refresh(); return; }
+    if (lock) { app.sfx('deny'); app.tools.set(null); if (it.tool.kind === 'stamp') app.tools.see(it.tool.id); this.item = it; this.drawDet(); this.refresh(); return; }
     app.sfx(it.species ? 'animal' : 'click', it.species ? { species: it.species } : undefined); app.tools.set(it.tool); this.drawDet(); this.cards.get(it.key)?.el.scrollIntoView?.({ block: 'nearest' }); if (isPhone()) { app.root.classList.add('fold'); this.drawCard(); }
     const at = document.activeElement; if (at instanceof HTMLElement && at.matches('.it')) at.blur(); if (byKey) app.tools.step(null);   // the arrows are for the ground now
   }
@@ -240,7 +241,7 @@ export class Dock {
     const garden = it === this.item && it.tool.kind === 'prop' ? app.tools.opts.garden : undefined;
     const landscape = it === this.item && it.tool.kind === 'terrain' ? app.tools.opts.landscape : undefined;
     const plantCount = garden ? garden.ids.length + (garden.ids.length === 1 ? ' type' : ' types') + ' · ' + garden.density : '';
-    const opts = !lock && this.item?.key === it.key ? this.options(it.tool, b) : [];
+    const opts = (!lock || it.print) && this.item?.key === it.key ? this.options(it.tool, b) : [];
     fill(this.det, h('div', { class: `det-pic bg-${it.cat}` }, landscape ? h('div', { class: 'land-mosaic' }, [...landscape.banks, landscape.pond].map(id => app.portrait('terrain',id))) : showOf(app, it, it.print ? 'huge' : '')), h('div', { class: 'det-t' }, h('h3', null, landscape?.name ?? garden?.name ?? it.name), sp && h('i', { class: 'det-latin' }, sp.latin), h('p', { class: 'det-c' }, h('b', null, landscape ? 'Landscape brush' : plantCount || it.cost), sp && h('span', null, BIOME[sp.biome])), h('p', { class: 'det-b' }, landscape ? landscape.hint : garden ? 'Drag to plant. The price follows the brush.' : it === this.item && app.tools.planning ? 'Mix terrain types, then apply the plan. Leaving the tool discards it.' : it === this.item && app.tools.opts.target ? 'Point where you want this ground. The brush replaces surplus tiles only.' : designing ? 'Build on open ground, then adopt the animals. You can edit every part.' : sp ? it.facts[0] : `${it.blurb} ${it.facts[0] ?? ''}`)),
       lock ? h('div', { class: 'det-lock' }, icon('lock'), h('span', null, lock), it.research && !sim.unlocked({ research: it.research }) ? btn('Research', () => app.book('research', it.research, true), { icon: 'flask' }) : sp?.group === 'prehistoric' ? btn('Fossils', () => app.book('research', 'digs:' + sp.id, true), { icon: 'bone' }) : null) : null,
       pics.length && !designing && !garden && !landscape ? h('div', { class: 'det-likes' }, h('b', null, sp ? 'Likes' : it.cat === 'barriers' ? 'Holds' : 'For'), h('div', { class: 'chips' }, pics)) : null,

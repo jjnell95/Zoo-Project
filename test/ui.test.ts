@@ -80,6 +80,9 @@ test('locks name the research that opens them, and search finds habitats', () =>
   const sim = createSim({ scenario: BARE, zooName: 'T' }), get = (k: string) => itemOf(k)!;
   assert.equal(lockReason(sim, get('b:split_rail')), ''); assert.match(lockReason(sim, get('b:moat')), /^Research .+ first\.$/); assert.notEqual(lockReason(sim, get('a:gorilla')), ''); assert.equal(lockReason(sim, get('a:zebra')), '');
   assert.ok(matches(get('a:zebra'), 'SAVANNA zeb')); assert.ok(!matches(get('a:zebra'), 'penguin')); assert.ok(matches(get('u:research_lab'), 'Lab') && !matches(get('r:sandstone_slab'), 'lab'));
+  // What a player types who has only heard of it.
+  for (const [q, k] of [['rope', 'u:climbing_pole'], ['ropes', 'u:treetop_tower'], ['signs', 'u:welcome_arch'], ['curve', 'p:brick'], ['border', 'p:gravel'], ['round plaza', 'p:brick'], ['scheme', 'c:paint']]) assert.ok(matches(get(k), q), q);
+  for (const id of ['siamang', 'two_toed_sloth'] as const) assert.ok(favorites(sim, SPECIES[id]).some(i => i.key === 'u:climbing_pole'), id);
 });
 test('the faces in the catalog say what the animals like, and the pictures beside a thing agree with them', () => {
   const sim = createSim({ scenario: BARE, zooName: 'T', allResearch: true }), on = (k: string, ...who: (keyof typeof SPECIES)[]) => opinionOn(sim, itemOf(k)!, who);

@@ -7,6 +7,7 @@ import { isCoat, isPaint } from '../content/paints.ts';
 import { edgeCount, edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
 import { signWords } from './paint.ts';
 import { isSign } from './signs.ts';
+import { SCULPT, corners, tilesAt } from './world.ts';
 
 /* ------------------------------------------------------------------ turning */
 const FULL = Math.PI * 2;
@@ -145,9 +146,16 @@ export function coverOf(p: Blueprint): Uint8Array {
   for (const b of p.stands) if (!BUILDINGS[b.def].onPath) for (const i of standTiles(p, b)) c[i] = 3;
   return c;
 }
+/** What its hills cost on level ground: every corner that is not as high as its outline is raised or lowered, a level at a time, as `rises` in stamp.ts has it. */
+function hillCost(p: Blueprint): number {
+  const { rise } = p; if (!rise) return 0;
+  const cover = coverOf(p), all = new Set<number>(); cover.forEach((v, t) => { if (v) for (const c of corners(p, t)) all.add(c); });
+  const edge = [...all].filter(v => { const around = tilesAt(p, v); return around.length < 4 || around.some(t => !cover[t]); }).map(v => rise[v]).sort((a, b) => b - a), level = edge[edge.length >> 1] ?? 0;
+  let steps = 0; for (const v of all) steps += Math.abs(rise[v] - level); return steps * SCULPT;
+}
 /** What all of it costs on bare, level ground that is nothing like it. */
 export function printCost(p: Blueprint): number {
-  let n = 0; for (const t of p.soil) if (t) n += TERRAIN[t].cost; for (const t of p.path) if (t) n += PATHS[t].cost; for (const t of p.edging ?? []) if (t) n += EDGINGS[t].cost; for (const [, id] of p.fence) n += BARRIERS[id].cost;
+  let n = hillCost(p); for (const t of p.soil) if (t) n += TERRAIN[t].cost; for (const t of p.path) if (t) n += PATHS[t].cost; for (const t of p.edging ?? []) if (t) n += EDGINGS[t].cost; for (const [, id] of p.fence) n += BARRIERS[id].cost;
   for (const q of p.plants) n += PROPS[q.def].cost; for (const b of p.stands) n += BUILDINGS[b.def].cost; return n;
 }
 export const printUpkeep = (p: Blueprint): number => p.stands.reduce((n, b) => n + BUILDINGS[b.def].upkeep, 0);
