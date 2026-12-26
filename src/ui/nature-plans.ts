@@ -1,0 +1,93 @@
+// Inspect a live copy of a designer recipe. The player's draft stays
+// untouched until they choose to edit a plan.
+import type { Rot, SpeciesId } from '../core/types.ts';
+import { SPECIES } from '../content/index.ts';
+import { REGIONS, REGION_IDS, featuredRegion, type NatureSpecies, type RegionId } from '../content/regions.ts';
+import { naturePlan } from '../sim/nature-plans.ts';
+import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
+import { turnPrint } from '../sim/blueprint.ts';
+import { plannedNumber } from '../sim/adoption.ts';
+import type { App } from './app.ts';
+import { btn, iconBtn } from './parts.ts';
+import { h, fill } from './dom.ts';
+import { modelTable } from './model-table.ts';
+
+const hints:Record<NatureSpecies,string>={
+  moose:'Keep a bank open beside the bogbean. Test the habitat to watch the moose reach for pond leaves.',
+  sable:'Give the sable cover between the den and the trees. Leave a clear view of the ledge.',
+  canada_lynx:'Frame the sunlit cave roof with firs. The lynx can leap onto it to rest.',
+  great_grey_owl:'Give the owls room to fly between trees. Try a tall fir at each end.',
+  binturong:'Keep a clear route from the tower to nearby branches. The binturongs can cross on ropes.',
+  bairds_tapir:'Plant low ferns along the bank. Test the pool with the calf and its parents.',
+  brush_tailed_porcupine:'Leave a patch of bare earth for digging between the ferns and the water.',
+  scottish_wildcat:'Keep a gap in the trees above the cave. Look for the kitten playing with its mother.',
+  european_badger:'Group the trees along one edge. Leave soft open ground in front of the sett for digging.',
+  fallow_deer:'Keep a clearing for the herd to graze. Add low flowers along the woodland edge.',
+  crested_porcupine:'Set rocks behind a sandy clearing. Leave room to see the adults raise their quills.',
+  cape_porcupine:'Try quiver trees against the rocks and low dune grass near the viewing path.',
+  addax:'Let the herd graze in the open. Place the tallest planting beyond the dunes.',
+  sand_cat:'Leave a route between the den and the rocks for the kitten to follow its mother.',
+  roadrunner:'Keep a long clearing between the clumps of desert grass for running.',
+};
+
+export function browseNature(app:App, current:SpeciesId, done:(plan?:Enclosure, turn?:Rot)=>void){
+  const sim=app.sim();
+  let region=featuredRegion(current)??sim.state.design?.region??'taiga';
+  let subject=REGIONS[region].animals.find(id=>id===current)??first(region);
+  let choice:Enclosure, spin:Rot=0, layout:ReturnType<typeof habitatPrint>;
+  const art=h('img',{draggable:'false',alt:'Nature plan model'});
+  const title=h('h3'), animals=h('div',{class:'hp-wild-list',role:'group','aria-label':'Habitat plans'});
+  const info=h('div',{class:'pz-hint',role:'status'}), summary=h('div');
+  const accept=btn('Edit this plan',()=>done(choice,spin),{icon:'check',kind:'main'});
+  const exit=btn('Back to draft',()=>done());
+  function first(id:RegionId){
+    const choices=REGIONS[id].animals;
+    return choices.find(s=>sim.canBuy(s).ok)??choices[0];
+  }
+  function rotate(step:number){spin=((spin+step+4)%4) as Rot;table.draw();}
+  const table=modelTable(art,h('div',{class:'kit-turn'},
+    iconBtn('turnLeft','Rotate plan left',()=>rotate(-1)),
+    iconBtn('turnRight','Rotate plan right',()=>rotate(1))),
+    (light,large)=>layout?app.game.view.design(turnPrint(layout.print,spin,false),large?960:620,undefined,true,light):'');
+  const tabs=REGION_IDS.map(id=>h('button',{'data-region':id,onclick:()=>{
+    if(region===id)return;
+    region=id;subject=first(id);showList();
+  }},app.portrait('prop',REGIONS[id].canopy[1]),h('span',null,REGIONS[id].label)));
+  function showPlan(){
+    spin=0;
+    choice=naturePlan(sim,subject);
+    layout=habitatPrint(sim,choice);
+    const available=sim.canBuy(subject);
+    for(const b of animals.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.animal===subject));
+    const blocked=!available.ok||!layout;
+    title.textContent=choice.name;
+    info.classList.toggle('warn',blocked);
+    info.textContent=!available.ok?available.reason??'This species is locked.':!layout?'Research a suitable barrier for this species.':hints[subject];
+    accept.disabled=blocked;
+    const group=plannedNumber(subject,choice.groups);
+    fill(summary,h('b',null,SPECIES[subject].name),
+      h('span',null,choice.width+' × '+choice.depth+' enclosure · '+group+(group===1?' animal':' animals')));
+    table.clear();
+    if(layout)table.draw();
+  }
+  function showList(){
+    tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(REGION_IDS[i]===region)));
+    fill(animals,REGIONS[region].animals.map(id=>{
+      const p=naturePlan(sim,id), locked=!sim.canBuy(id).ok;
+      return h('button',{'data-animal':id,'aria-label':SPECIES[id].name,onclick:()=>{
+        if(subject!==id){subject=id;showPlan();}
+      }},app.portrait('species',id),
+      h('span',null,h('b',null,SPECIES[id].name),h('small',null,p.name)),
+      h('small',null,locked?'Locked':p.width+' × '+p.depth));
+    }));
+    showPlan();
+  }
+  showList();
+  return h('div',{class:'hp-wild'},
+    h('div',{class:'pz-body'},
+      h('div',{class:'pz-view'},title,table.el,info),
+      h('div',{class:'pz-right'},h('h3',null,'Nature plans'),
+        h('div',{class:'hp-wild-tabs',role:'group','aria-label':'Habitat biomes'},tabs),animals,
+        h('small',null,'Edit the family, terrain and planting before you build. Your current draft will be kept.'))),
+    h('div',{class:'pz-footer'},summary,exit,accept));
+}

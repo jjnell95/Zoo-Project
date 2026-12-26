@@ -33,6 +33,11 @@ test('each face carries one material and the wood grain follows upright posts an
   assert.ok(house.has(SURFACES.roof_slates_03[0]));
   assert.ok(house.has(SURFACES.stacked_stone_wall[0]));
   assert.ok(shed.glow && shed.glow.getAttribute('aGlow').array.every((n) => n === 1));
+  const bluff = paintCodes(barrierShape('rock_bluff',false).body);
+  assert.ok(bluff.has(SURFACES.rock_boulder_cracked[0]) && bluff.has(SURFACES.leafy_grass[0]));
+  const mud = paintCodes(buildingShape('mud_wallow').body);
+  for (const surface of ['brown_mud', 'leafy_grass', 'rock_boulder_cracked'] as const)
+    assert.ok(mud.has(SURFACES[surface][0]), surface);
   const den = paintCodes(buildingShape('rock_den').body);
   assert.ok(den.has(SURFACES.rock_boulder_cracked[0]) && den.has(SURFACES.leafy_grass[0]));
 });

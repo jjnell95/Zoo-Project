@@ -89,7 +89,7 @@ function seat(s: Sim, a: Animal, p: Aloft, k: Knack, at: Stop, to: Stop | undefi
     const len = far(to.x - at.x, to.y - at.y), u = p.d / len, free = freeAt(p.d, len, rs, seatAt(to.rim, k)), deck = p.d < len / 2 ? at.deck : to.deck;
     a.x = at.x + (to.x - at.x) * u; a.y = at.y + (to.y - at.y) * u;
     const rope = ropeAt({ x0: at.x, y0: at.y, h0: at.tie, x1: to.x, y1: to.y, h1: to.tie }, u, sagOf(len));
-    // Those who run along the top step up from the deck, and leap the last of the way.
+    // A crossing starts and ends at deck height, even for an animal that walks on top.
     a.z = Math.max(0.02, deck + (rope - k.hang * size - deck) * free - ground()); facing = Math.atan2(to.y - at.y, to.x - at.x);
   }
   a.heading = angDiff(0, a.heading + clamp(angDiff(a.heading, facing), -0.4, 0.4));
@@ -154,7 +154,9 @@ export function treetop(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: reado
     if (a.act === 'swing') {
       let ahead = Infinity;
       for (const b of on) { const q = b.aloft!; if (q.way === 'rope' && q.at === p.at && q.to === p.to && q.d > p.d) ahead = Math.min(ahead, q.d - p.d); }
-      const quick = k.style === 'run' && end - p.d < 0.7 ? 1.5 : 1;      // the leap at the end
+      // Macaques leap onto the destination deck. A binturong takes its time on both transfers.
+      const quick = k.style === 'balance' ? .56 + .44 * freeAt(p.d, len, seatAt(at.rim, k), len - end)
+        : k.style === 'run' && end - p.d < 0.7 ? 1.5 : 1;
       p.d += k.pace * pace * quick * clamp((ahead - GAP * 0.6) / (GAP * 0.4), 0, 1);
       if (p.halt && p.d >= p.halt && !on.some(b => b.aloft!.way === 'rope' && ropeOf(net, b.aloft!.at, b.aloft!.to) === ropeOf(net, p.at, p.to))) { p.d = p.halt; p.halt = p.goal = 0; dangle(s, a, k); }
       if (p.d >= end) { arrive(s, a, sp, k, r, net, to, at, on); return; }

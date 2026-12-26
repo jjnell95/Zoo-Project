@@ -4,7 +4,6 @@ import { growsOn } from '../core/roots.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { terrainIndex, tilesAt } from './world.ts';
 import { forecast, groupForecast, FELT } from './suitability.ts';
-import { plannedNumber } from './adoption.ts';
 
 export interface Change {
   species:SpeciesId;
@@ -19,10 +18,7 @@ export interface CarePreview {
 }
 
 export function assess(s:Sim,e:Exhibit,who=new Set(s.d.animalsIn(e.id).map(a=>a.species))) {
-  if(!who.size){
-    const intended=e.community??(e.intended?[e.intended]:[]);
-    return groupForecast(s,e,new Map(intended.map(id=>[id,plannedNumber(id,e.groups)])));
-  }
+  if(!who.size)return groupForecast(s,e);
   return new Map([...who].map(id=>[id,forecast(s,e.id,id,0)]));
 }
 
@@ -133,7 +129,7 @@ export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
     const ex=s.d.byId.exhibit(id);
     if(!ex)continue;
     const who=new Set(s.d.animalsIn(id).map(a=>a.species));
-    if(!who.size&&!ex.intended&&!ex.community)continue;
+    if(!who.size&&!ex.intended&&!ex.community&&!ex.groups)continue;
     const before=assess(s,ex,who),after=assess(preview,ex,who);
     const rows=[...before].map(([species,old])=>{
       const next=after.get(species)!;

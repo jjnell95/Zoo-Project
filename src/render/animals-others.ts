@@ -1,7 +1,8 @@
 // The odd ones out: anteater, capybara, kangaroo, and the reptiles. Drawn in metres.
 import type { SpeciesId } from '../core/types.ts';
 import type { RigSpec } from './animals-motion.ts';
-import { bands, shade, stripe, type Paint, type RigBuilder, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { bands, blot, shade, stripe, type Paint, type RigBuilder, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { pelt } from './animals-pelt.ts';
 import { pawLeg } from './animals-limbs.ts';
 
 const INK = '#262125';
@@ -29,20 +30,73 @@ const giant_anteater: RigSpec = {
   },
 };
 
-/* ---- capybara: a barrel with the end of a barrel for a face ---- */
-const HAZEL = '#A5744A', HAZEL_D = '#7D5535', HAZEL_L = '#BC8D5E';
+/* ---- capybara ---- */
+const HAZEL = '#96673E', HAZEL_D = '#704931', HAZEL_L = '#B28151';
 const capybara: RigSpec = {
   size: 0.3, len: 1.2, young: 0.32,
   plan: { run: 'gallop', sleep: ['sternal'], sit: 'dog', headDown: -0.35, walkNeck: 0, runNeck: 0, neckMax: 1.2, tail: 'still', heave: 0.03, shy: 0.6, waterline: 0.88, swimPitch: 0.06, look: 0.8 },
   build(b) {
-    b.part('torso', null, [-0.05, 0.36, 0], s => s.hull([[-0.55, 0.36, 0.25, 0.05], [-0.51, 0.46, 0.19, 0.13], [-0.41, 0.54, 0.145, 0.185], [-0.2, 0.585, 0.12, 0.215], [0.02, 0.575, 0.12, 0.21], [0.2, 0.545, 0.15, 0.175], [0.32, 0.49, 0.21, 0.11]], (a, i) => (a > 112 ? HAZEL_D : a < 38 ? (i < 2 ? HAZEL : HAZEL_L) : i < 2 ? '#946640' : HAZEL), { seg: 10 }));
-    b.part('neck', 'torso', [0.24, 0.42, 0], s => s.limb([[0.13, 0.39, 0.165, 0.15], [0.27, 0.455, 0.15, 0.135], [0.37, 0.495, 0.13, 0.115]], shade(HAZEL_L, HAZEL, HAZEL_D, 40, 130), { seg: 8, caps: 'none' }));
-    b.part('head', 'neck', [0.36, 0.5, 0], s => {
-      // Eyes, ears and nostrils along the top, and a muzzle as deep as it is blunt.
-      s.hull([[0.26, 0.585, 0.41, 0.08], [0.33, 0.645, 0.37, 0.108], [0.43, 0.65, 0.35, 0.112], [0.54, 0.628, 0.34, 0.1], [0.635, 0.605, 0.342, 0.096], [0.685, 0.58, 0.365, 0.08], [0.7, 0.54, 0.41, 0.05]], (a, i) => (i > 3 ? '#6B4730' : a < 40 ? HAZEL_L : a > 120 ? HAZEL_D : i > 2 ? '#946640' : HAZEL), { seg: 10 });
-      for (const z of [1, -1]) s.box(0.022, 0.016, 0.022, INK, [0.685, 0.572, 0.03 * z]); s.stamp(stripe([[0.6, 0.425], [0.71, 0.418]], [0.006, 0.01]), INK).gaze(0.47, 0.607, 0.016);
+    const pup=b.v.young;
+    b.part('torso',null,[-.05,.36,0],s=>{
+      s.hull([[-.55,.362,.247,.051],[-.512,.466,.19,.13],[-.412,.546,.144,.189],
+        [-.236,.591,.124,.215],[-.028,.58,.131,.212],[.128,.56,.14,.197],
+        [.218,.537,.158,.174],[.32,.501,.24,.119]],
+        (a,i)=>a>132?'#B7875C':a>112?HAZEL_D:a<42?(i<2?HAZEL:HAZEL_L):i<2?'#855633':HAZEL,
+        {seg:12,soft:21});
+      // Short, coarse guard hairs sweep back along the spine and down
+      // over the flanks. The skin between them shows through when wet.
+      pelt(s,{n:88,close:390,long:(_x,y)=>y>.43?.052:.041,wide:.014,both:true,
+        keep:(_x,y)=>y>.18,flow:(x,y)=>[-.87,x<-.26?-.66:-.43,(.54-y)*.82],
+        lift:.052,hang:.028,tint:.12,seed:47});
     });
-    b.pair('ear', 'head', [0.31, 0.63, 0.07], s => s.leaf([0.315, 0.625, 0.07], [0.3, 0.682, 0.095], 0.056, [0.7, 0, 0.6], HAZEL_D, '#5C3D2A', { broad: 0.6, foot: 0.9 }), { chiral: true });
+    b.part('neck','torso',[.24,.42,0],s=>{
+      s.limb([[.128,.363,.168,.159],[.234,.413,.147,.155],[.306,.464,.148,.128],[.38,.486,.125,.105]],
+        shade(HAZEL_L,HAZEL,'#B0845D',39,139),{seg:10,soft:21,caps:'none'});
+      pelt(s,{n:14,close:60,long:.033,wide:.014,both:true,flow:()=>[-1,-.27,.15],tint:.2,lift:.075});
+    });
+    b.part('head','neck',[.36,.5,0],s=>{
+      // Eyes, ears and nostrils sit above the water. The blunt muzzle
+      // broadens at the whisker pads, then tapers under the jaw.
+      const snout='#68462F', cheek='#A57650', lip='#40291F';
+      s.hull([[.24,.571,.428,.068],[.31,.634,.37,.107],[.393,.65,.357,.122],
+        [.454,.651,.35,.119],[.51,.629,.344,.108],[.576,.602,.351,.105],
+        [.639,.597,.354,.103],[.68,.58,.372,.094],[.698,.543,.405,.075],[.704,.51,.437,.043]],
+        (a,i)=>i>=7?(a>129?lip:'#5B3D2B'):i>4?(a<41?'#815636':a>124?'#87593A':snout):
+          a<31?HAZEL_L:a>120?'#BA9165':a>76?cheek:HAZEL,
+        {seg:12,soft:17,square:.85,maxBends:2});
+      pelt(s,{n:28,close:100,long:.025,wide:.011,both:true,flow:()=>[-1,-.32,.09],
+        keep:(x,y)=>x<.527&&(x<.401||y<.556),tint:.25,lift:.09,seed:16});
+      if(s.fine){
+        s.stamp(blot(.452,.595,.026,10,.048,1.32,.88),'#7A5132');
+        s.stamp(stripe([[.399,.614],[.432,.628],[.471,.631],[.505,.616]],[.001,.005,.004,.001]),'#BA8A58');
+        // The dark oval on the bridge is the adult male's scent gland.
+        if(b.v.male&&!pup)s.stamp(blot(.569,0,.029,10,.044,1.06,.94),'#624631',{from:'top'});
+      }
+      s.gaze(.452,.601,pup?.0175:.014,INK,{iris:'#532E17',lid:'#37251B',fold:'#805634',tilt:.05});
+      for(const z of [-1,1]){
+        const nostril=blot(z*.041,.555,.012,9,.073,1.11,.71);
+        s.stamp(nostril,'#201715',{from:'front',eps:.0013});
+        if(!s.fine)continue;
+        s.stamp(stripe([[z*.026,.557],[z*.038,.566],[z*.052,.564],[z*.058,.556]],[.001,.003,.003,.001]),'#94745B',{from:'front'});
+        for(let i=0;i<6;i++){
+          const x=.653-.026*(i%3), y=.476+.024*Math.sin(i*4.21);
+          const a:V3=[x,y,.091*z], b:V3=[x+.033,y+.012-i*.003,.133*z];
+          const c:V3=[x+.056-i*.014,y+.048-i*.016,(.195+.023*Math.cos(i*4))*z];
+          s.sheet([[a,[a[0],a[1]+.0026,a[2]],[b[0],b[1]+.0015,b[2]],b],
+            [b,[b[0],b[1]+.0015,b[2]],c]],i%3?'#E4CEAA':'#543D2A');
+        }
+      }
+      s.stamp(stripe([[.59,.422],[.62,.411],[.66,.409],[.707,.425]],[.001,.005,.005,.003]),'#321F1A');
+      s.stamp(stripe([[-.076,.412],[0,.426],[.076,.412]],[.001,.005,.001]),'#321F1A',{from:'front'});
+    },{tag:pup?'pup':b.v.male?'scent gland':'adult'});
+    b.pair('ear','head',[.309,.618,.072],s=>{
+      // A cupped, rounded ear with a narrow rim.
+      const edge:V2[]=[[-.018,-.036],[.014,-.034],[.031,-.009],[.029,.018],
+        [.017,.033],[-.004,.037],[-.026,.026],[-.032,.003]];
+      const U:V3=[.55,.1,-.76], V:V3=[-.17,.862,.257];
+      s.plate(edge,[.316,.642,.084],U,V,'#765137',{back:'#553624',bow:.012,thick:.007,round:true});
+      if(s.fine)s.plate(edge.map(([x,y])=>[x*.76,y*.76]),[.323,.643,.089],U,V,'#442C24',{bow:.007,round:true});
+    },{chiral:true});
     pawLeg(b, 'front', { x: 0.17, y: 0.32, k: 0.17, z: 0.115, top: 0.11, wide: 0.07, arm: 0.05, bone: 0.033, paw: 0.036, toe: 1.7, toes: '#5C3D2A', up: HAZEL, low: bands(HAZEL_D, HAZEL_D, '#5C3D2A') });
     pawLeg(b, 'hind', { x: -0.3, y: 0.33, k: 0.17, z: 0.125, top: 0.16, wide: 0.085, arm: 0.056, bone: 0.036, paw: 0.037, toe: 2, flat: true, back: -0.05, toes: '#5C3D2A', up: HAZEL, low: bands(HAZEL_D, HAZEL_D, '#5C3D2A') });
     b.muzzle = [0.69, 0.35];

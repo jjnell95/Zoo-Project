@@ -182,14 +182,14 @@ async function tour() {
 test('Adoption, the flight directory and saved names point to the right birds during a crossing', async () => {
   const s = await tour();
   const adoption = allItems().filter((i) => i.species && matches(i, 'flying birds'));
-  assert.equal(adoption.length, 13);
+  assert.equal(adoption.length, 14);
   assert.deepEqual(new Set(adoption.map((i) => i.species)), CANOPY_BIRDS);
   const airborne = s.state.animals.filter((a) => a.act === 'fly');
   assert.deepEqual(new Set(airborne.map((a) => a.species)), CANOPY_BIRDS);
   const book = directory(s),
     birds = searchStops(book, 'Flight', '');
-  assert.equal(birds.length, 29);
-  assert.deepEqual(new Set(birds.slice(0, 13).map((p) => p.camera)), new Set(airborne.map((a) => a.id)));
+  assert.equal(birds.length, 31);
+  assert.deepEqual(new Set(birds.slice(0, 14).map((p) => p.camera)), new Set(airborne.map((a) => a.id)));
   const chosen = airborne.find((a) => a.species === 'hyacinth')!;
   for (let n = 0; n < 4; n++) s.step();
   const ref = { type: 'animal' as const, id: chosen.id };
@@ -209,7 +209,7 @@ test('Adoption, the flight directory and saved names point to the right birds du
       if (b.act === 'perch') arrivals.add(b.id);
     }
   }
-  assert.equal(arrivals.size, 13);
+  assert.equal(arrivals.size, 14);
   const perched = searchStops(directory(copy), 'Flight', 'Indigo')[0];
   assert.equal(perched.camera, chosen.id);
   assert.match(perched.sub, /Perched/);

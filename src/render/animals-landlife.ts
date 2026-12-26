@@ -5,10 +5,11 @@ import { bands, blot, DOE, shade, stripe, type Paint, type Ring, type Shape, typ
 import { hoofLeg, pawLeg } from './animals-limbs.ts';
 import { CAT } from './animals-hunters.ts';
 import { pelt } from './animals-pelt.ts';
+import { crested_porcupine } from './animals-porcupines.ts';
 import { hand } from './animals-primate.ts';
 
-const INK = '#241E20', MILK = '#F7F0E2', TAU = Math.PI * 2;
-const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v), smooth = (t: number) => t * t * (3 - 2 * t);
+const INK = '#241E20', MILK = '#F7F0E2';
+const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Even noise for scattering hair, the same on every machine. */
 const jit = (i: number, k: number) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
 /** A color part of the way from one to another, for hair that has to melt into the coat under it. */
@@ -92,12 +93,23 @@ const pallas_cat: RigSpec = {
   build(b) {
     const kid = b.v.young, tag = kid ? 'kitten' : '', A = kid ? '#B9A68A' : FROST, D = kid ? '#8D7A62' : FROST_D, fur = shade(D, A, OCHRE, 38, 122);
     b.part('torso', null, [-0.01, 0.17, 0], s => {
-      s.hull([[-0.262, 0.21, 0.115, 0.05], [-0.235, 0.26, 0.078, 0.1], [-0.14, 0.297, 0.056, 0.131], [-0.01, 0.292, 0.052, 0.137], [0.1, 0.284, 0.054, 0.126], [0.18, 0.272, 0.076, 0.1], [0.22, 0.235, 0.115, 0.05]], fur, { seg: 9, soft: 18 });
-      // Winter fur hangs in a ragged skirt that half hides the legs, so the cat seems to roll along.
-      s.thin = true;
-      for (let i = 0; i < 20; i++) { const x = 0.175 - (i / 19) * 0.4 + 0.016 * jit(i, 1), w = 0.114 - 0.75 * (x + 0.02) ** 2 + 0.008 * jit(i, 5), c = tone(A, OCHRE, 0.05 + 0.25 * jit(i, 6)); both(z => s.lock([x, 0.1 + 0.026 * jit(i, 2), w * z], [x - 0.012 - 0.034 * jit(i, 3), 0.058 - 0.034 * jit(i, 4), (w - 0.012) * z], 0.034 + 0.012 * jit(i, 7), [0, -0.25, z], c, tone(c, FROST_L, 0.5))); }
-      s.thin = false;
-      pelt(s, { n: 56, close: 300, far: 10, both: true, long: s.detail > 1 ? 0.05 : 0.044, wide: s.detail > 1 ? 0.0125 : 0.022, lift: 0.15, tint: 0.4, color: A, keep: (x, y) => y > 0.12 && x < 0.19, flow: (x, y) => [-0.8, y > 0.25 ? -0.25 : -1, 0] });
+      // Round the undercoat into the haunches. Shoulder and hip hair
+      // stops above the ankles so the paws show through on a step.
+      s.hull([[-.262,.21,.12,.05],[-.235,.26,.091,.1],[-.14,.304,.069,.136],
+        [-.01,.299,.052,.137],[.1,.284,.064,.126],[.18,.272,.083,.1],[.22,.235,.115,.05]],
+        fur,{seg:9,soft:18});
+      const near=s.detail>1;
+      pelt(s,{n:48,close:236,far:8,both:true,
+        long:(x,y)=>y>.256?.028:y<.163?.049:.041,wide:near?.014:.021,
+        lift:.105,tint:.3,color:A,keep:(x,y)=>y>.132&&x<.19,
+        flow:(x,y)=>[-.72,y>.25?-.25:-1,0]});
+      // The long belly fur flows back and in under the body, following
+      // the flank instead of hanging from a single row of straight roots.
+      pelt(s,{n:42,close:102,far:4,both:true,
+        long:(x,y)=>(.045+.19*(y-.093))*(1-.395*Math.min(1,Math.abs(x+.01)*6.7)),
+        wide:near?.015:.022,hang:.23,lift:.083,tint:.16,color:A,
+        keep:(x,y,z)=>y>.086&&y<.161&&z>.06,
+        flow:(x,y)=>[-.32+.17*Math.sin(x*26),-1,-.29]});
       if (!kid) for (const [x, l] of [[-0.08, 0.104], [-0.13, 0.116], [-0.18, 0.108]]) { const pts: V2[] = []; for (let k = -3; k <= 3; k++) pts.push([x - 0.02 * Math.abs(k / 3), k / 3 * 0.105]); s.stamp(stripe(pts, [0.001, 0.007, 0.009, 0.0095, 0.009, 0.007, 0.001]), '#675B50', { from: 'top', min: 0.35, eps: 0.0025 }); s.stamp(stripe([[x - 0.012, 0.262], [x - 0.024, 0.262 - l * 0.45], [x - 0.036, 0.262 - l]], [0.0085, 0.009, 0.001]), '#675B50', { eps: 0.0025, min: 0.62 }); }
     }, { tag });
     b.part('neck', 'torso', [0.13, 0.195, 0], s => {
@@ -134,7 +146,12 @@ const pallas_cat: RigSpec = {
       });
       // Cheek fur stands straight out to the side and makes the face as wide as the shoulders.
       s.thin = true;
-      for (let i = 0; i < 15; i++) { const t = i / 14, x = 0.27 - 0.045 * (i % 2) - 0.012 * jit(i, 2), y = 0.258 - 0.092 * t, w = 0.1 - 0.036 * t * t, c = i % 2 ? tone(A, FROST_L, 0.5) : FROST_L; both(z => s.lock([x, y, w * z], [x - 0.034 - 0.012 * jit(i, 3), y - 0.012 - 0.028 * t, (w + 0.026 - 0.012 * t + 0.008 * jit(i, 9)) * z], 0.0165, [0.75, 0, 0.6 * z], c, tone(c, '#FFFDF6', 0.4))); }
+      for (let i=0;i<15;i++) {
+        const t=(i+.42*jit(i,13))/15, x=.265-.04*(i%2)-.012*jit(i,2), y=.258-.092*t;
+        const w=.1-.036*t*t, c=tone(A,FROST_L,.48+.44*jit(i,11));
+        both(z=>s.lock([x,y,w*z],[x-.036-.012*jit(i,3),y-.017-.028*t,
+          (w+.022-.011*t+.006*jit(i,9+z))*z],.021,[.75,0,.6*z],c,tone(c,'#FFFDF6',.32)));
+      }
       s.thin = false; pelt(s, { n: 0, close: 80, both: true, long: 0.022, wide: 0.013, lift: 0.2, tint: 0.3, color: A, keep: (x, y, z) => x < 0.235 && z > 0.02, flow: (x, y, z) => [-1, (y - 0.24) * 3, z * 4] });
     }, { tag });
     b.part('lids', 'head', [0.225, 0.2635, 0], s => lids(s, { face: CAT_FACE, z: 0.0425, y: 0.2635, high: 0.0345, wide: 0.024, bulge: 0.0085, color: tone(A, FROST_L, 0.45), lash: SOOT }), { tag });
@@ -157,84 +174,6 @@ function creep(j: Joints, c: Cue): void {
   // Down behind the stone, then up for a long look: first one side, then the other.
   const u = (c.t * 0.13 + c.seed) % 1, up = u < 0.12 ? smooth(u / 0.12) : u < 0.7 ? 1 : u < 0.8 ? 1 - smooth((u - 0.7) / 0.1) : 0, side = Math.sin(c.t * 0.55 + c.seed * 9);
   j.rz[n] += (0.55 * up - 0.12) * c.peek; j.rz[h] -= (0.5 * up - 0.1) * c.peek; j.rx[h] += 0.24 * side * up * c.peek; j.ry[h] += 0.3 * side * up * c.peek;
-}
-
-/* ---- crested porcupine: a brush of black and white that opens like an umbrella ---- */
-const BARK = '#3A2C27', BARK_D = '#231B1A', BONE = '#F3EAD6', JET = '#241C1C';
-/** One quill, banded all the way along. Three-sided and hollow, for there are a great many of them. */
-function quill(s: Shape, p: V3, d: V3, long: number, r: number, cuts: number[], ink: string[]): void {
-  const l = Math.hypot(...d) || 1, D: V3 = [d[0] / l, d[1] / l, d[2] / l], u0: V3 = Math.abs(D[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-  const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V3): V3 => { const m = Math.hypot(...a) || 1; return [a[0] / m, a[1] / m, a[2] / m]; };
-  const U = unit(cross(D, u0)), V = cross(D, U), sag = long * 0.09, n = s.fine ? 3 : 2;
-  const at = (t: number, k: number): V3 => { const w = r * (t < 0.55 ? 1 : 1 - ((t - 0.55) / 0.45) ** 1.5), a = (k / n) * TAU + 0.5, c = Math.cos(a) * w, q = Math.sin(a) * w; return [p[0] + D[0] * long * t + U[0] * c + V[0] * q, p[1] + D[1] * long * t + U[1] * c + V[1] * q - sag * t * t, p[2] + D[2] * long * t + U[2] * c + V[2] * q]; };
-  for (let i = 0; i < ink.length; i++) {
-    const a = cuts[i], b = cuts[i + 1], f: V3[][] = [];
-    for (let k = 0; k < n; k++) f.push(b > 0.999 ? [at(a, k), at(a, k + 1), at(1, 0)] : [at(a, k), at(a, k + 1), at(b, k + 1), at(b, k)]);
-    s.face(f, ink[i]);
-  }
-}
-/** A tuft of quills on the back between two stations, rooted in the skin and lying back over the rump. */
-function brush(s: Shape, o: { x0: number; x1: number; y0: number; y1: number; w: number; n: number; long: number; r: number; lift: number; seed: number; dark?: number }): void {
-  const n = s.fine ? o.n : Math.round(o.n * 0.42);
-  for (let i = 0; i < n; i++) {
-    const u = jit(i, o.seed), a = ((i + 0.5) / n) * 2 - 1, side = a * 1.62, x = o.x0 + (o.x1 - o.x0) * u, y = o.y0 + (o.y1 - o.y0) * u;
-    const root: V3 = [x, y - o.w * (1 - Math.cos(side)) * 0.95, Math.sin(side) * o.w * 0.8], long = o.long * (0.72 + 0.36 * jit(i, o.seed + 1)) * (1 - 0.2 * Math.abs(a) ** 3);
-    const lift = o.lift * (0.75 + 0.5 * jit(i, o.seed + 2)) * (1 - 0.55 * Math.abs(a)), dir: V3 = [-1, lift, Math.sin(side) * (0.34 + 0.2 * jit(i, o.seed + 3))];
-    const k = jit(i, o.seed + 4) * 0.08;
-    // Shoulder quills are mostly dark with a pale tip, the great ones of the rump are banded from root to point.
-    if (o.dark && jit(i, o.seed + 5) < o.dark) quill(s, root, dir, long, o.r * (s.fine ? 0.8 : 2.4), [0, 0.7 + k, 1], [JET, BONE]);
-    else quill(s, root, dir, long, o.r * (s.fine ? 1 : 2.8), s.fine ? [0, 0.34 + k, 0.55 + k, 0.8 + k * 0.6, 1] : [0, 0.42 + k, 0.78, 1], s.fine ? [JET, BONE, JET, BONE] : [BONE, JET, BONE]);
-  }
-}
-const crested_porcupine: RigSpec = {
-  size: 0.19, len: 0.8, young: 0.4, female: 0.98,
-  plan: { walk: 'lateral', run: 'trot', eat: 'gnaw', sleep: ['sternal'], sit: 'sternal', headDown: -0.5, walkNeck: -0.12, runNeck: -0.05, neckMax: 1.1, tail: 'still', tailRun: 0, tailUp: 0, heave: 0.075, stride: 1.25, shy: 0.25, look: 0.9, voice: 'stamp', chin: 0.9, pose: bristle },
-  build(b) {
-    const kid = b.v.young, k = kid ? 0.52 : 1, tag = kid ? 'pup' : '';
-    b.part('torso', null, [-0.02, 0.19, 0], s => {
-      s.hull([[-0.27, 0.215, 0.13, 0.04], [-0.23, 0.262, 0.09, 0.095], [-0.12, 0.295, 0.066, 0.125], [0.02, 0.285, 0.062, 0.12], [0.14, 0.25, 0.074, 0.1], [0.21, 0.215, 0.1, 0.05]], shade(BARK_D, BARK, BARK_D, 40, 120), { seg: 9 });
-      // Coarse, flat bristles on the shoulders and along the sides.
-      s.thin = true; for (let i = 0; i < 14; i++) { const row = i % 3, x = 0.185 - (i / 14) * 0.36 + 0.02 * jit(i, 1), y = 0.215 - row * 0.043 + 0.012 * jit(i, 2), w = 0.098 + 0.022 * Math.cos((x + 0.05) * 7) - (row === 2 ? 0.012 : 0); both(z => s.lock([x, y, w * z], [x - 0.07 - 0.015 * jit(i, 3), y - 0.036, (w + 0.008) * z], 0.026, [0, 0.12, z], i % 4 ? BARK : '#4C3B33', i % 5 === 0 ? '#7A6353' : BARK_D)); }
-    }, { tag });
-    b.part('neck', 'torso', [0.15, 0.185, 0], s => {
-      s.limb([[0.12, 0.18, 0.092, 0.09], [0.2, 0.19, 0.082, 0.078], [0.275, 0.187, 0.066, 0.062]], shade(BARK_D, BARK, BARK_D, 40, 130), { seg: 8 });
-      // The white half collar under the throat.
-      s.stamp(stripe([[0.235, 0.2], [0.226, 0.165], [0.236, 0.128], [0.252, 0.106]], [0.002, 0.015, 0.021, 0.016]), BONE, { eps: 0.004, min: 0.02 });
-      s.thin = true; for (let i = 0; i < 8; i++) both(z => s.lock([0.238 - 0.002 * i, 0.197 - 0.0105 * i, (0.066 - 0.004 * Math.max(0, i - 4)) * z], [0.198 - 0.002 * i, 0.176 - 0.011 * i, (0.073 - 0.005 * Math.max(0, i - 4)) * z], 0.011, [0.1, -0.2, z], BONE, '#DCCFB6'));
-    }, { tag });
-    b.part('head', 'neck', [0.265, 0.19, 0], s => {
-      s.grain = 1e-6;
-      const short = (n: number, close: number, keep: (x: number, y: number) => boolean) => pelt(s, { n, close, both: true, long: 0.028, wide: 0.012, lift: 0.18, tint: 0.7, color: BARK, last: true, keep, flow: () => [-1, -0.35, 0] });
-      // Blunt and deep-nosed, like a big guinea pig.
-      s.hull([[0.215, 0.228, 0.135, 0.045], [0.258, 0.248, 0.117, 0.067], [0.308, 0.246, 0.106, 0.064], [0.352, 0.227, 0.1, 0.053], [0.386, 0.208, 0.099, 0.046], [0.409, 0.194, 0.104, 0.0375], [0.422, 0.178, 0.116, 0.022]], (a, i) => (i > 3 ? '#574439' : i > 2 ? '#47362F' : a < 40 ? BARK_D : a > 130 ? '#4F3D35' : BARK), { seg: 8 }); short(0, 110, (x, y) => x < 0.345 && Math.hypot(x - 0.326, y - 0.205) > 0.018);
-      s.gaze(0.326, 0.205, 0.0088, '#120D0D', { iris: '#3A241A', lid: '#1C1412', fold: '#5B463C' });
-      both(z => {
-        s.leaf([0.262, 0.212, 0.058 * z], [0.24, 0.239, 0.074 * z], 0.034, [0.5, 0.1, z], '#4A3830', '#7D6355', { broad: 0.6, foot: 0.9 });       // small round ears, half lost in the bristles
-        s.stamp(blot(0.0135 * z, 0.172, 0.0062, 9, 0.05, 1.15, 0.9), '#140E0E', { from: 'front', eps: 0.0022 });
-        if (s.fine) for (let i = 0; i < 6; i++) { const p: V3 = [0.392 - 0.006 * (i % 3), 0.15 - 0.007 * (i >> 1), 0.0425 * z], t: V3 = [0.365 - 0.03 * i, 0.155 - 0.03 * (i % 3), (0.132 - 0.01 * (i >> 1)) * z]; s.sheet([[p, [p[0] - 0.002, p[1] + 0.0014, p[2]], t]], '#171111'); }
-      });
-      s.limb([[0.338, 0.112, 0.018, 0.037], [0.382, 0.107, 0.013, 0.029], [0.4, 0.106, 0.007, 0.016]], '#574439', { seg: 7 });
-      s.stamp(stripe([[0, 0.166], [0, 0.152], [0, 0.124]], [0.001, 0.0034, 0.001]), '#1B1212', { from: 'front', eps: 0.002, min: 0.02 });
-      s.box(0.006, 0.013, 0.011, '#E9B45C', [0.4085, 0.1155, 0]);        // orange gnawing teeth
-    }, { tag });
-    // The crest runs from the brow to the shoulders: long, thin and pale, and it stands up first.
-    b.part('crest', 'neck', [0.235, 0.215, 0], s => { const n = s.fine ? (kid ? 24 : 54) : 16; for (let i = 0; i < n; i++) { const u = (i + jit(i, 21)) / n, z = (jit(i, 22) - 0.5) * 2, x = 0.315 - 0.2 * u, y = 0.235 + 0.014 * Math.sin(u * 3); quill(s, [x, y - 0.03 * z * z, z * 0.04], [-1, 0.78 + 0.34 * jit(i, 23) - 0.3 * Math.abs(z), z * 0.5], (0.12 + 0.13 * Math.sin(0.35 + u * 2.4) * (0.7 + 0.5 * jit(i, 24))) * k, s.fine ? 0.0022 : 0.007, [0, 0.45, 1], i % 5 === 0 ? [JET, '#8D7867'] : ['#7A6554', BONE]); } }, { tag });
-    b.part('quillA', 'torso', [0.045, 0.25, 0], s => brush(s, { x0: 0.13, x1: -0.03, y0: 0.262, y1: 0.292, w: 0.122, n: kid ? 24 : 36, long: 0.2 * k, r: 0.0036, lift: 0.5, seed: 31, dark: 0.3 }), { tag });
-    b.part('quillB', 'torso', [-0.09, 0.262, 0], s => brush(s, { x0: -0.02, x1: -0.16, y0: 0.29, y1: 0.28, w: 0.13, n: kid ? 24 : 41, long: 0.29 * k, r: 0.0045, lift: 0.46, seed: 41, dark: 0.08 }), { tag });
-    b.part('quillC', 'torso', [-0.2, 0.225, 0], s => brush(s, { x0: -0.15, x1: -0.25, y0: 0.268, y1: 0.215, w: 0.108, n: kid ? 18 : 32, long: 0.26 * k, r: 0.0046, lift: 0.24, seed: 51 }), { tag });
-    // A short tail with a bunch of hollow, open-ended quills: the rattle.
-    b.part('tail', 'torso', [-0.25, 0.165, 0], s => { s.limb([[-0.24, 0.17, 0.03], [-0.3, 0.158, 0.018]], BARK_D, { seg: 6 }); for (let i = 0; i < (s.fine ? 9 : 6); i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 9); quill(s, [-0.285, 0.16, 0], [-1, 0.42 * q * Math.sin(a) - 0.05, 0.42 * q * Math.cos(a)], 0.085 * k, s.fine ? 0.0042 : 0.009, [0, 0.35, 0.98], ['#C9B79C', BONE]); } }, { tag });
-    pawLeg(b, 'front', { x: 0.14, y: 0.15, k: 0.085, z: 0.066, top: 0.058, wide: 0.04, arm: 0.032, bone: 0.023, paw: 0.025, toe: 1.5, up: BARK, low: bands(BARK_D, BARK_D, '#2A2020'), toes: '#3B2C28', claw: '#8E7A66' });
-    pawLeg(b, 'hind', { x: -0.15, y: 0.16, k: 0.09, z: 0.074, top: 0.082, wide: 0.05, arm: 0.042, bone: 0.027, paw: 0.027, toe: 1.9, flat: true, back: -0.02, foot: -0.02, up: BARK, low: bands(BARK_D, BARK_D, '#2A2020'), toes: '#3B2C28', claw: '#8E7A66' });
-    b.muzzle = [0.42, 0.11];
-  },
-};
-/** Fright, a warning or a chase brings the quills up. In a warning they shake, and the tail buzzes. */
-function bristle(j: Joints, c: Cue): void {
-  const p = c.p, warn = c.act === 'roar' ? 1 : 0, up = clamp(Math.max(p.ears * 1.15, warn * 0.75 + 0.25 * p.stamp, p.fan), 0, 1), lazy = 0.05 * Math.sin(c.t * 1.3 + c.seed * 9) * (1 - p.still) + 0.05 * c.mv * Math.sin(c.phase * TAU * 2), buzz = warn * up * Math.sin(c.t * 46);
-  const set = (n: string, a: number, wide: number, shake: number) => { const i = j.at(n); if (i < 0) return; j.rz[i] -= a * up + lazy * 0.6 + 0.03 * shake * buzz; j.sz[i] = 1 + wide * up; j.ry[i] += 0.035 * shake * buzz; };
-  set('crest', 0.62, 0.55, 0.6); set('quillA', 0.72, 0.42, 0.8); set('quillB', 0.8, 0.4, 1); set('quillC', 0.62, 0.55, 1.2);
-  const t = j.rig.tail[0]; j.rz[t] += -0.35 * up + 0.1 * buzz; j.ry[t] += 0.16 * buzz;
 }
 
 /* ---- Japanese macaque: a red face in a grey fur hood ---- */
@@ -280,7 +219,15 @@ pelt(s, { n: 20, far: 6, both: true, long: 0.066, wide: 0.032, lift: 0.14, hang:
       // Hair stands round the face like a hood, longest on the cheeks, and lies back over the crown.
       pelt(s, { n: 34, far: 10, both: true, long: (x, y) => (y > 0.56 ? 0.034 : y < 0.48 ? 0.062 : 0.048), hang: 0.1, wide: 0.022, lift: 0.16, tint: 0.3, color: A, keep: (x, y, z) => x < 0.3 && !(z > 0.094 && y > 0.515 && y < 0.56 && x > 0.235 && x < 0.275), flow: (x, y, z) => (y > 0.58 ? [-1, 0, z * 3] : [-0.7, -0.75, z]) });
       const m = s.detail > 1 ? 17 : s.fine ? 11 : 6; s.thin = !(s.detail > 1);
-      for (let i = 0; i < m; i++) { const t = i / (m - 1), a = 0.08 + t * 2.66, out = Math.sin(a) ** 2; both(z => { const long = (0.024 + 0.03 * out) * (0.85 + 0.35 * jit(i, 31)), y = 0.511 + Math.cos(a) * 0.082, w = Math.sin(a) * 0.081, c = tone(L, A, 0.25 + 0.4 * jit(i, 32)); s.lock([0.31, y, w * z], [0.29 - 0.012 * jit(i, 33), y + (Math.cos(a) * 0.7 - 0.55 * t) * long, (w + (0.25 + 0.75 * Math.sin(a)) * long) * z], 0.19 / m + 0.004, [1, Math.cos(a) * 0.4, Math.sin(a) * 0.4 * z], c, tone(c, '#EFE6D2', 0.5)); }); }
+      for (let i=0;i<m;i++) {
+        const t=(i+.42*jit(i,17))/m, a=.063+t*2.8, side=Math.sin(a), up=Math.cos(a);
+        both(z=>{
+          const long=(.018+.024*side*side)*(.81+.35*jit(i,31+z)), y=.511+up*.082, w=side*.081;
+          const c=tone(L,A,.29+.34*jit(i,32));
+          s.lock([.319,y,w*z],[.279-.015*jit(i,33),y+(up*.58-.99*t)*long,
+            (w+(.19+.74*side)*long)*z],.247/m+.006,[1,up*.4,side*.4*z],c,tone(c,'#EFE6D2',.34));
+        });
+      }
       for (let i = 0; i < 5; i++) s.lock([0.335 - 0.004 * Math.abs(i - 2), 0.434, 0.0095 * (i - 2)], [0.314, 0.405 + 0.003 * Math.abs(i - 2), 0.016 * (i - 2)], 0.017, [0.8, -0.4, (i - 2) * 0.2], L);
       s.thin = false;
     }, { tag });

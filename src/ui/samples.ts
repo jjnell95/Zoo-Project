@@ -2,7 +2,7 @@ import { h, type Child } from './dom.ts';
 import { btn, iconBtn } from './parts.ts';
 import { icon } from './icons.ts';
 import { SPECIES } from '../content/index.ts';
-import { animalGroups, endangered, isNewArrival } from '../core/wildlife.ts';
+import { animalGroups, endangered, isNewArrival, wildlifeSearch } from '../core/wildlife.ts';
 import { BIOME, STATUS } from './text.ts';
 import type { SpeciesId } from '../core/types.ts';
 import type { App } from './app.ts';
@@ -20,7 +20,7 @@ export const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f'â€
 
 export function animalTerms(id:SpeciesId){
   const s=SPECIES[id],fresh=isNewArrival(id);
-  return {group:s.group,fresh,terms:normalize([s.name,s.plural,s.latin,BIOME[s.biome],s.range,...animalGroups(s),STATUS[s.status],endangered(s)?'endangered':''].join(' '))};
+  return {group:s.group,fresh,terms:normalize([s.name,s.plural,s.latin,BIOME[s.biome],s.range,wildlifeSearch(s),...animalGroups(s),STATUS[s.status],endangered(s)?'endangered':''].join(' '))};
 }
 
 /** The native menu is the source of truth, including any species or materials

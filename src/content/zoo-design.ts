@@ -3,6 +3,7 @@
 import type { GameState, Goal, LinePlan, PathId, EdgingId, SchemeId, SpeciesId, World } from '../core/types.ts';
 import { cleanText } from '../core/text.ts';
 import { MAX_LINES, MAX_STOPS, planError, planOfLine } from '../core/transport.ts';
+import { isRegion, type RegionId } from './regions.ts';
 import { PATH_IDS } from './ids.ts';
 import { SPECIES } from './species.ts';
 import { EDGINGS } from './edgings.ts';
@@ -44,6 +45,11 @@ export interface ZooDesign {
   version:1;
   name:string; seed:string; size:number; climate:GameState['climate']; month:number;
   terrain:Landscape; hills:number; water:number; trees:number; clearing:number;
+  /** Painted districts override the default biome without replacing
+   * topography, water, paths or hand-painted clearings. */
+  region?:RegionId; patches?:Record<number,RegionId>;
+  /** Leave out to preserve the landscape and planting on earlier maps. */
+  banks?:'low'|'wooded';
   path:PathId; border:EdgingId|null; gate:string; colors:SchemeId|null;
   budget:number; research:boolean; admission:number;
   tasks:Task[]; months:number; brief?:string; staged?:boolean;
@@ -124,6 +130,7 @@ export function readDesign(input:unknown):ZooDesign | undefined {
      typeof d.admission!=='number' || !(d.admission>=0 && d.admission<=20 && Math.round(d.admission*100)/100===d.admission) || !whole(d.months,0,240) ||
      !Array.isArray(d.tasks) || d.tasks.length>MAX_TASKS || !d.marks || typeof d.marks!=='object' || Array.isArray(d.marks))return;
   if(d.staged!==undefined && typeof d.staged!=='boolean')return;
+  if(d.banks!==undefined && d.banks!=='low' && d.banks!=='wooded')return;
   const wish=d.wishlist;
   if(wish!==undefined && (!Array.isArray(wish) || wish.length>Object.keys(SPECIES).length ||
     new Set(wish).size!==wish.length || !Array.from(wish).every(id=>member(SPECIES,id))))return;
@@ -149,6 +156,16 @@ export function readDesign(input:unknown):ZooDesign | undefined {
     if(!whole(t,0,d.size*d.size-1) || String(t)!==key || !validGround(d.size,t) || !member(MARKS,v))return;
     marks[t]=v;
   }
+  if(d.region!==undefined&&!isRegion(d.region))return;
+  const patches:Record<number,RegionId>={};
+  if(d.patches!==undefined){
+    if(!d.patches||typeof d.patches!=='object'||Array.isArray(d.patches))return;
+    for(const [key,v] of Object.entries(d.patches)){
+      const t=Number(key);
+      if(!whole(t,0,d.size*d.size-1)||String(t)!==key||!validGround(d.size,t)||isGate(d.size,t)||!isRegion(v))return;
+      patches[t]=v;
+    }
+  }
   if(d.manualPaths!==undefined && typeof d.manualPaths!=='boolean')return;
   if(d.extraLines!==undefined && (!Array.isArray(d.extraLines)||d.extraLines.length>=MAX_LINES||!d.service))return;
   const stops=new Set<number>();
@@ -165,6 +182,8 @@ export function readDesign(input:unknown):ZooDesign | undefined {
     ...(d.brief?{brief:d.brief}:{}),...(d.staged&&tasks.length?{staged:true}:{}),
     version:1,name:d.name,seed:d.seed,size:d.size,climate:d.climate,month:d.month,
     terrain:d.terrain,hills:d.hills,water:d.water,trees:d.trees,clearing:d.clearing,
+    ...(d.banks?{banks:d.banks}:{}),
+    ...(d.region?{region:d.region}:{}),...(Object.keys(patches).length?{patches}:{}),
     path:d.path,border:d.border,gate:d.gate,colors:d.colors,
     budget:d.budget,research:d.research,admission:d.admission,tasks,months:d.months,marks,
     service:d.service?planOfLine(d.service):null,

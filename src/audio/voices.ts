@@ -5,6 +5,11 @@ import { curve, dice, level, lift, Peak } from './dsp.ts';
 export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl' | 'siamang' | 'bleat' | 'bugle' | 'mew' | 'gobble' | 'crane' | 'bugleSwan' | 'yip' | 'wheeze' | 'wolf';
 /** Which call, how high (1 as made) and how loud. */
 export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
+  scottish_wildcat:['growl',1.65,.68],sand_cat:['rasp',1.66,.69],canada_lynx:['rasp',.92,.75],
+  brush_tailed_porcupine:['rattle',1.26,.66],cape_porcupine:['rattle',.59,.92],
+  great_grey_owl:['owl',.68,.82],roadrunner:['hoot',1.4,.68],binturong:['wheeze',1.53,.64],
+  fallow_deer:['grunt',.85,.77],addax:['snort',.82,.77],bairds_tapir:['whistle',.93,.63],
+  sable:['squeak',1.6,.52],european_badger:['growl',1.14,.59],
   gaur:['grunt',.62,.87],nilgai:['snort',1.16,.69],chital:['mew',.99,.74],blackbuck:['bleat',1.48,.62],
   sloth_bear:['growl',.93,.79],fishing_cat:['rasp',1.27,.68],painted_stork:['cluck',.74,.64],lion_tailed_macaque:['hoot',1.63,.73],
   bighorn:['bleat',1,.68],elk:['bugle',1,.81],whitetail:['snort',1.43,.68],coyote:['yip',1,.81],
@@ -399,6 +404,11 @@ export type VoiceStage='adult'|'female'|'young';
 const FEMALE:Partial<typeof VOICE>={gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
   lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
 const YOUNG:Partial<typeof VOICE>={
+  scottish_wildcat:['mew',1.89,.55],sand_cat:['mew',1.93,.5],canada_lynx:['mew',1.36,.68],
+  brush_tailed_porcupine:['squeak',1.39,.54],cape_porcupine:['squeak',1.11,.54],crested_porcupine:['squeak',1.16,.54],
+  great_grey_owl:['peep',.84,.56],roadrunner:['peep',1.27,.5],binturong:['mew',1.38,.51],
+  fallow_deer:['bleat',1.71,.5],addax:['bleat',1.25,.61],bairds_tapir:['whistle',1.34,.59],
+  sable:['squeak',1.88,.51],european_badger:['squeak',1.28,.58],
   gaur:['mew',.79,.63],nilgai:['mew',1.11,.64],chital:['mew',1.59,.61],blackbuck:['bleat',1.82,.58],
   sloth_bear:['grunt',1.39,.64],fishing_cat:['mew',1.5,.64],painted_stork:['peep',.86,.57],lion_tailed_macaque:['hoot',2.17,.58],
   elk:['mew',1.7,.62],moose:['mew',1.24,.6],bighorn:['bleat',1.58,.55],whitetail:['mew',1.55,.6],

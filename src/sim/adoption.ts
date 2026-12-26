@@ -1,4 +1,4 @@
-import type { Animal, AnimalGroup, GroupPlans, SpeciesDef, SpeciesId } from '../core/types.ts';
+import type { Animal, AnimalGroup, Exhibit, GroupPlans, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { youngWord } from './animal-names.ts';
 
@@ -29,6 +29,30 @@ export function arrivalSex(k:number,n:number,sex:'m'|'f',family:boolean){
   if(n===1||family&&k===n-1)return sex;
   if(family&&k<2)return k?'m':'f';
   return k%3===0?'m':'f';
+}
+
+type Plan=Pick<Exhibit,'intended'|'community'|'family'|'groups'>;
+
+/** Some earlier saves lost the primary species when a companion arrived first.
+ * A different explicit choice still lets the player try a new single species. */
+export function plannedSpecies(e:Plan,intended=e.intended):SpeciesId[]{
+  if(e.community?.length&&(!intended||e.community.includes(intended)))return [...e.community];
+  if(intended)return Object.hasOwn(SPECIES,intended)?[intended]:[];
+  return Object.keys(e.groups??{}) as SpeciesId[];
+}
+
+/** Live care follows the residents. Until the first arrival, consider the entire drawing. */
+export function exhibitSpecies(e:Plan,herd:readonly Animal[],intended=e.intended){
+  return herd.length?[...new Set(herd.map(a=>a.species))]:plannedSpecies(e,intended);
+}
+
+/** Changing the plan is independent of undoing building work. Keep its
+ * four fields together so an old community cannot return on the next edit. */
+export function setPlan(e:Exhibit,plan:Plan){
+  if(plan.intended)e.intended=plan.intended;else delete e.intended;
+  if(plan.community)e.community=plan.community;else delete e.community;
+  if(plan.groups)e.groups=plan.groups;else delete e.groups;
+  if(plan.family)e.family=true;else delete e.family;
 }
 
 export const starterGroup=(sp:SpeciesDef)=>Math.min(sp.groupMax,Math.max(2,sp.groupMin));

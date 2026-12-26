@@ -2,11 +2,11 @@
 import { CAVE_TOP } from '../core/ledge.ts';
 import { Kit } from './kit.ts';
 import { lathe, orb, pipe, rod, bow, hoop, disc, many, upper, decal, facet, needle, rect, circle, seeded, TAU, type Tones, type V2, type V3 } from './models-util.ts';
-import { type Build, C, PLANK, WALNUT, THATCH, SHINGLE, FOLIAGE, wedges, paste, log, corners, planks, cabin, fieldstone, roof, egg, pick, whole } from './models-parts.ts';
+import { type Build, C, PLANK, WALNUT, THATCH, SHINGLE, ROCK, MOSS, SILT, wedges, paste, log, corners, planks, cabin, fieldstone, roof, egg, pick, whole } from './models-parts.ts';
 import { fern } from './models-houses.ts';
 import { hotSpring } from './models-springs.ts';
 
-const ROCK: Tones[] = [['#C9BFAE', '#A99D8B', '#7F7466'], ['#BDB2A0', '#9C907E', '#736958'], ['#D5CCBB', '#B4A896', '#877B6A']], CAVE = '#1C130D', ROPE = '#DCBF86', BED = '#C7A469';
+const CAVE = '#1C130D', ROPE = '#DCBF86', BED = '#C7A469';
 /** What the keepers hand out has been left in the sun and rolled in the dust: paint gone chalky on timber, plastic faded, rope gone grey. Still plainly a toy, and no louder than the animal beside it. */
 const W = { red: '#B5523F', redDark: '#8A3D30', redLight: '#C46A55', yellow: '#D6B157', blue: '#4E81A3', blueDark: '#3B6380', green: '#62905A', cream: '#E9E2D0', orange: '#CC8744', lime: '#96B056', hemp: '#BFA675' } as const;
 const stone = (seed: number, seg = 9, wob = 0.13) => lathe([[0.84, 0], [1, 0.3], [0.84, 0.68], [0.5, 0.92], [0, 1]], seg, { wob, seed, stagger: true });
@@ -45,6 +45,38 @@ function trailingIvy(k: Kit, x:number, length:number, seed:number) {
   k.tube(stem,stem.map((_,i)=>.0065-.0035*i/n),'#4C5E26',{seg:4});
 }
 
+/** A small fern beside the animal's head in the wildlife camera. Pairs of
+ * leaflets get shorter towards the tip of each arched stem. */
+function ledgeFern(b:Kit,x:number,y:number,z:number,len:number,seed:number){
+  const r=seeded(seed);
+  const leaves:V3[][][]=[[],[],[]], stems:V3[][]=[];
+  for(let i=0;i<6;i++){
+    const a=TAU*i/6+.29*r()+seed, dx=Math.cos(a),dz=Math.sin(a);
+    const reach=len*(.79+.33*r()),lift=len*(.48+.34*r()), arc=.68+.36*r();
+    const point=(t:number,side=0,h=0):V3=>{
+      const dist=reach*(t*.64+.34*t*t), curl=reach*.097*Math.sin(4*t)*t;
+      return [x+dx*dist-dz*(curl+side),y+lift*t*(1.61-arc*t)+h,z+dz*dist+dx*(curl+side)];
+    };
+    for(let j=0;j<7;j++){
+      const t=j/7, u=(j+1)/7,w=.0024-.0013*t;
+      stems.push([point(t,-w),point(t,w),point(u,w*.89),point(u,-w*.89)]);
+      if(j===0)continue;
+      for(const side of [-1,1]){
+        const mid=t+.026*side;
+        const length=side*reach*(.125+.124*Math.sin(mid*3.41))*(.85+r()*.24);
+        const width=.056-.022*t;
+        const root=point(mid),tip=point(mid+.112,length,-.009*t+.006*r());
+        leaves[Math.floor(r()*1.51+t)].push([
+          root,point(mid+.04-width,length*.37,.003),tip,point(mid+.076+width,length*.46,.006),
+        ]);
+      }
+    }
+    leaves[2].push([point(.9),point(.98,.013,.002),point(1.118),point(.99,-.011,.003)]);
+  }
+  b.sheet(stems,'#78884A');
+  leaves.forEach((quads,i)=>b.sheet(quads,['#38532A','#5E8039','#88A447'][i]));
+}
+
 const rockCave: Build = ({ b }) => {
   // Big boulders leaning on one another round a dark hole.
   const set: [number, number, number, number, number, number][] = [[-0.74, 0.18, 0.3, 0.82, 0.42, 1], [0.74, 0.16, 0.31, 0.88, 0.44, 2], [-0.62, -0.46, 0.4, 1.02, 0.46, 3], [0.6, -0.48, 0.42, 1.08, 0.44, 4], [0, -0.62, 0.5, 1.12, 0.38, 5], [0.88, 0.62, 0.14, 0.32, 0.17, 6], [-0.86, 0.66, 0.16, 0.28, 0.15, 7], [-0.66, 0.86, 0.09, 0.14, 0.08, 8]];
@@ -53,9 +85,9 @@ const rockCave: Build = ({ b }) => {
   // seams soften the edge, leaving the middle clear for a resting cat.
   facet(b,lathe([[.83,0],[1,.37],[.94,.68],[.971,.83],[.813,1],[0,1]],14,
     {wob:.084,seed:9}),ROCK[1],{p:[0,.804,.014],s:[.953,.258,.712]},.16,.43,0);
-  facet(b,lathe([[.785,.927],[.959,1.013],[1,1.128],[.934,1.162],[.946,1.185],
-    [.868,CAVE_TOP],[0,CAVE_TOP]],15,{wob:.061,seed:31,flat:true}),ROCK[2],
-    {p:[0,0,-.038],s:[.979,1,.738]},.112,.51,0);
+  facet(b,lathe([[.777,.927],[.949,1.013],[1,1.091],[.975,1.134],[.923,1.18],
+    [.852,1.21],[.762,CAVE_TOP],[0,CAVE_TOP]],19,{wob:.052,seed:31,flat:true}),ROCK[2],
+    {p:[0,0,-.038],s:[.979,1,.738]},.077,.48,-.19);
   // A rough broken rim of scree at the back.
   for(const [x,z,q,h,n] of [[-.504,-.65,.313,.308,12],[.09,-.69,.454,.275,15],[.51,-.601,.46,.283,7]]){
     facet(b,stone(n,10,.105),ROCK[n%3],{p:[x,.947,z],s:[q,h,q*.642],r:[0,.026,0]},.176,.5,0);
@@ -87,10 +119,15 @@ const rockCave: Build = ({ b }) => {
   trailingIvy(b,.48,.238,17); trailingIvy(b,.102,.153,41);
   // Moss collects in pockets beyond the warm, bare slab.
   for(const [x,y,z,s] of [[-.432,1.219,-.518,.239],[.452,1.182,-.546,.25],[-.731,.798,.12,.165],[.711,.862,.14,.155]]){
-    facet(b,lathe([[1,0],[.8,.076],[0,.14]],11,{flat:true,wob:.14,seed:s*100}),FOLIAGE,
-      {p:[x,y,z],s:[s,.363,s*.74]},.21);
+    // Several thin overlapping cushions break the outline of the patch.
+    for (let j=0;j<4;j++) {
+      const a = j*2.4, r = s*(.72-.086*j);
+      facet(b,lathe([[1,0],[.72,.061],[0,.1]],9,{flat:true,wob:.23,seed:100*s+j}),MOSS,
+        {p:[x+j*s*.234*Math.cos(a),y-.004*j,z+j*s*.187*Math.sin(a)],s:[r,.22,r*.67]},.17,.96,.32);
+    }
   }
-  fern(b,-.459,1.229,-.524,.209,7,2);fern(b,.612,1.17,-.504,.206,6,4);
+  ledgeFern(b,-.459,1.222,-.524,.175,2);
+  ledgeFern(b,.612,1.165,-.504,.189,4);
   fern(b,.921,0,.36,.241,7,6);fern(b,-.952,0,.34,.222,7,8);
 };
 const heatedHouse: Build = ({ b, g }) => {
@@ -194,9 +231,56 @@ const heatLamp: Build = ({ b, g }) => {
   facet(b, stone(21, 12, 0.08), ['#F0B77E', '#D9935A', '#A86A3C'], { p: [0.04, 0, 0.05], s: [0.43, 0.2, 0.38] }, 0.1); for (const [x, z, s, q] of [[-0.36, -0.22, 0.12, 22], [0.4, -0.22, 0.09, 23], [-0.38, 0.28, 0.08, 24]]) facet(b, stone(q, 8, 0.1), ROCK[q % 3], { p: [x, 0, z], s: [s, s * 1.1, s] }, 0.12);
   b.add(pipe([[-0.34, 0.05, -0.26], [-0.36, 0.62, -0.26], [-0.3, 0.86, -0.22], [-0.14, 0.95, -0.1], [0.02, 0.9, 0.03]], [0.026, 0.024, 0.022, 0.02, 0.018], 7), C.steelDark); b.add(lathe([[0.17, -0.12], [0.1, 0.0], [0.045, 0.05], [0, 0.06]], 16), W.red, { p: [0.04, 0.88, 0.05], r: [0.12, 0, 0.12] }); b.add(lathe([[0, -0.04], [0.16, -0.118]], 16), '#FFE9B0', { p: [0.04, 0.88, 0.05], r: [0.12, 0, 0.12] }); g.add(orb(0.062, 10, 6), '#FF9E3D', { p: [0.035, 0.71, 0.045] });
 };
+/** Soft churned edge and a shallow dip between two ridges. The gaps
+ * on the long sides keep the approach open for animals to walk in. */
 const mudBath: Build = ({ b }) => {
-  b.add(lathe([[1, 0], [0.94, 0.08], [0.83, 0.066], [0.78, 0.028]], 26, { flat: true, wob: 0.06, seed: 6 }), '#9A7248', { s: [0.97, 1, 0.92] }); b.add(lathe([[0.86, 0.036], [0, 0.038]], 24, { wob: 0.02, seed: 7 }), '#6B4728', { s: [0.97, 1, 0.92] }); for (const [x, z, s, q] of [[-0.28, -0.2, 0.36, 1], [0.32, 0.16, 0.29, 2], [-0.1, 0.44, 0.2, 3], [0.36, -0.42, 0.18, 4]]) { b.add(lathe([[1, 0], [0, 0.001]], 16, { flat: true, wob: 0.14, seed: q }), '#8A5F38', { p: [x, 0.044, z], s: [s, 0.02, s * 0.62] }); b.add(lathe([[1, 0], [0, 0.001]], 12, { flat: true, wob: 0.14, seed: q + 9 }), '#B08A60', { p: [x - s * 0.25, 0.046, z - s * 0.15], s: [s * 0.4, 0.02, s * 0.16] }); }
-  const r = seeded(3); for (let i = 0; i < 11; i++) { const a = r() * TAU, d = 0.25 + r() * 0.45; b.add(lathe([[0.055, 0], [0.034, 0.022], [0, 0.026]], 9), i % 2 ? '#7F5632' : '#553619', { p: [Math.cos(a) * d, 0.034, Math.sin(a) * d * 0.92] }); } many(b, Array.from({ length: 24 }, (_, i) => { const a = [0.7, 2.7, 4.4][i % 3] + (r() - 0.5) * 0.35, R = 0.9 + r() * 0.06; return needle([Math.cos(a) * R, 0.04, Math.sin(a) * R * 0.92], [Math.cos(a) * R + (r() - 0.5) * 0.1, 0.12, Math.sin(a) * R * 0.92 + (r() - 0.5) * 0.1], 0.016); }), '#6FB044');
+  const r = seeded(241), steps = 43;
+  const lip = (a:number) => .91 + .069*Math.sin(3*a+.3) + .06*Math.cos(5*a-.2) + .045*Math.sin(8*a+.4);
+  const at = (a:number, radius:number, y:number): V3 => [Math.cos(a)*radius, y, Math.sin(a)*radius*.925];
+  const rings = Array.from({length:steps}, (_,i) => {
+    const a = i*TAU/steps, rim = lip(a) + .065*(r()-.5);
+    const rise = .04 + .055*Math.pow(Math.cos(a-.45),2) + .024*r();
+    return [
+      at(a,.51+.08*r(),.024+.006*r()),
+      at(a,rim*.77+.052*r(),.031+.012*r()),
+      at(a,rim*.88+.056*r(),rise),
+      at(a,rim,.65*rise),
+      at(a,rim+.036+.057*r(),-.019),
+    ];
+  });
+  const bands: V3[][][] = [[],[],[]];
+  for (const [i, here] of rings.entries()) {
+    const next = rings[(i+1)%steps];
+    bands[2].push([[.06,.026,-.12],next[0],here[0]]);
+    for (let j = 0; j < 4; j++) {
+      const shade = j===0 ? 2 : j===1 ? 1 : r()<.62 ? 0 : 1;
+      bands[shade].push([here[j],next[j],next[j+1],here[j+1]]);
+    }
+  }
+  bands.forEach((q,i) => upper(b,q,SILT[i]));
+  // Small piles of pebbles, partly embedded in the silt.
+  for (const a of [.55,2.97,3.88,5.56]) {
+    for (let i = 0; i < 5; i++) {
+      const t = a + .44*(r()-.5), radius = lip(t) + (r()-.54)*.21;
+      const size = i ? .027 + .035*r() : .085 + r()*.045;
+      facet(b,stone(i+17,6,.22),ROCK[i%3],{
+        p:at(t,radius,.018),s:[size*1.15,size*.86,size*.88],r:[0,r()*TAU,0],
+      },.06);
+    }
+  }
+  for (const a of [.34,2.64,3.57,4.13,5.66]) {
+    const [x,,z] = at(a,lip(a)+.026,0);
+    for (let j = 0; j < 13; j++) {
+      const t = 2.4*j + r()*.42, dx = Math.cos(t), dz = Math.sin(t);
+      const h = .088+.088*r(), reach = h*(.3+.49*r());
+      const stalk: V3 = [x+dx*.043,.023,z+dz*.043];
+      b.sheet([[
+        [stalk[0]-dz*.013,stalk[1],stalk[2]+dx*.013],
+        [stalk[0]+dx*reach,h,stalk[2]+dz*reach],
+        [stalk[0]+dz*.013,stalk[1],stalk[2]-dx*.013],
+      ]],MOSS[j%3]);
+    }
+  }
 };
 const climbingBars: Build = ({ b }) => {
   // Four painted towers of pipe, joined overhead, with decks, a net and a rope to swing on.

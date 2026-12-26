@@ -9,7 +9,7 @@ import { inline, spoken, withA } from './animal-names.ts';
 import { calmAdvice } from './exposure.ts';
 import { hasFilter } from './exhibits.ts';
 import { helpFor, helpSays, type Need } from './staff-jobs.ts';
-import { forecast, gains, suitability } from './suitability.ts';
+import { forecast, gains, groupForecast, plannedCounts, suitability } from './suitability.ts';
 
 /** `key` says what it is about, for a picture or a button beside the words: a part of the suitability, or one of the daily needs.
  *  `cure` is set when the answer is to hire somebody with the job in `role`, to assign one of those there are to this exhibit, to build a water filter, or to open a building that is closed. 'view' is about where guests stand. `fits` are the species an empty exhibit would suit, best first. */
@@ -78,8 +78,20 @@ function about(s: Sim, ex: Exhibit, species: SpeciesId, herd: Animal[], alone: b
   if (sp.water === 'aquatic' && !ex.tank) out.push({ key: 'water', gain: 90, text: `${who} ${are} out of the water! Get ${are === 'are' ? 'them' : 'it'} into a tank today.` });
   return out;
 }
-/** Nobody lives here yet. Say who would feel at home. */
+/** Only recommend alternative animals when nobody has been chosen yet. */
 function empty(s: Sim, ex: Exhibit): Tip[] {
+  const counts=plannedCounts(ex);
+  if(counts.size){
+    const tips:Tip[]=[];
+    for(const [species,fit] of groupForecast(s,ex,counts,!!ex.family,FINE)){
+      const held=holds(s,ex.id,species),up=gains(fit);
+      if(!held.ok)tips.push({key:'fence',species,gain:25,text:`Watch out! ${upper(held.reason)}`});
+      fit.parts.forEach((p,i)=>{
+        if(p.advice)tips.push({key:p.key,text:p.advice,species,gain:up[i]});
+      });
+    }
+    return tips.sort((a,b)=>b.gain-a.gain).filter((t,i,l)=>l.findIndex(q=>q.text===t.text)===i).slice(0,MOST);
+  }
   const fits = SPECIES_IDS.filter(id => s.canBuy(id).ok && (SPECIES[id].water === 'aquatic') === ex.tank).map(id => ({ id, fit: forecast(s, ex.id, id) })).filter(x => x.fit.parts.every(p => (p.key !== 'terrain' || p.score >= 60) && (p.key !== 'space' || p.score >= 70)));
   // Only those the fence would keep in. A good home that the animal walks out of is no home.
   const safe = fits.sort((p, q) => q.fit.score - p.fit.score).filter(x => holds(s, ex.id, x.id).ok).slice(0, 3).map(x => x.id), best = safe.map(id => spoken(id)[1]), out: Tip[] = [{ key: 'empty', gain: 2, text: `This ${ex.tank ? 'tank' : 'exhibit'} is empty. Adopt an animal and put it in here.` }];

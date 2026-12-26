@@ -46,9 +46,19 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   moraine: t('moraine', 'Glacial moraine', 5, '#A6ABA8', '#4B5663', ['alpine', 'polar']),
   meltwater: t('meltwater', 'Glacial lake', 11, '#8FE8DE', '#318FAD', ['alpine', 'polar', 'boreal'], 'fresh'),
   pack_ice: t('pack_ice', 'Broken pack ice', 15, '#609CCC', '#193E69', ['polar'], 'salt'),
+  feather_moss: t('feather_moss','Taiga feather moss',4,'#94A657','#465D40',['boreal','alpine']),
+  bilberry_heath: t('bilberry_heath','Bilberry heath',4,'#908758','#504C37',['boreal','temperate']),
+  rain_litter: t('rain_litter','Rainforest leaf litter',4,'#8D7A40','#3E4A29',['rainforest','mesozoic']),
+  laterite: t('laterite','Red laterite',4,'#C1784D','#783C2A',['rainforest']),
+  oak_litter: t('oak_litter','Fallen oak leaves',3,'#C69453','#754529',['temperate']),
+  bluebell_wood: t('bluebell_wood','Bluebell glade',5,'#85A356','#485F44',['temperate','garden']),
+  wind_sand: t('wind_sand','Wind-rippled sand',3,'#F4C879','#D29246',['desert']),
+  desert_pavement: t('desert_pavement','Desert pavement',4,'#C4946D','#805642',['desert']),
 };
 /** A species can enjoy several shades and textures of the same ground. */
 const variants: Partial<Record<TerrainId, TerrainId>> = {
+  feather_moss:'taiga',bilberry_heath:'taiga',rain_litter:'jungle',laterite:'jungle',
+  oak_litter:'woodland',bluebell_wood:'woodland',wind_sand:'sand',desert_pavement:'redearth',
   meadow: 'lawn', moss: 'jungle', clay: 'redearth', dunes: 'sand',
   shale: 'scree', glacier: 'snow', peat: 'mud', lagoon: 'reef',
   straw: 'savanna', fescue: 'prairie', leaves: 'woodland', needlebed: 'taiga', bamboo_mat: 'jungle', saltpan: 'sand', black_sand: 'sand', limestone: 'scree', silt: 'mud', shell_bed: 'reef',

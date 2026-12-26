@@ -316,7 +316,7 @@ function palms(s:Shape) {
   for(const side of [1,-1]){
     const p=(x:number,y:number,z:number):V3=>[x,y,z*side];
     s.tube([p(.99,1.94,.06),p(1,2.015,.162),p(1.02,2.032,.27),p(1.01,2.02,.383)],
-      [.049,.055,.045,.063],base,6);
+      [.049,.055,.045,.063],base,6,3);
     s.foil([
       [p(1.066,2.03,.31),p(.957,2.05,.31),.04],
       [p(1.115,2.022,.43),p(.883,2.071,.419),.042],
@@ -328,16 +328,16 @@ function palms(s:Shape) {
     ],[0,1,-.67*side],[beam,'#B68B5D','#BE9566',bone,bone,bone],[beam,'#B68B5D','#B78F64','#BC9366',bone,bone]);
     // The palms are never a row of equal teeth. Two brow points, a long
     // outside curve and shorter points towards the back of the crown.
-    s.tube([p(1.049,2.02,.338),p(1.153,2,.417),p(1.258,2.013,.438),p(1.397,2.091,.445)],[.049,.048,.034,.003],bone,5);
-    s.tube([p(1.162,2.004,.41),p(1.236,1.972,.355),p(1.34,2.015,.312)],[.032,.023,.002],tip,4);
-    const tine=(a:V3,b:V3,c:V3,r:number)=>r<.037&&s.detail===1?s.tube([a,c],[r,.003],tip,4):s.tube([a,b,c],[r,r*.57,.003],tip,4);
+    s.tube([p(1.049,2.02,.338),p(1.153,2,.417),p(1.258,2.013,.438),p(1.397,2.091,.445)],[.049,.048,.034,.003],bone,5,2);
+    s.tube([p(1.162,2.004,.41),p(1.236,1.972,.355),p(1.34,2.015,.312)],[.032,.023,.002],tip,4,2);
+    const tine=(a:V3,b:V3,c:V3,r:number)=>r<.037&&s.detail===1?s.tube([a,c],[r,.003],tip,4):s.tube([a,b,c],[r,r*.57,.003],tip,4,2);
     tine(p(1.087,2.051,.526),p(1.226,2.09,.588),p(1.32,2.192,.61),.037);
     tine(p(1.032,2.112,.628),p(1.14,2.20,.703),p(1.208,2.343,.739),.034);
     tine(p(.924,2.164,.691),p(.98,2.279,.797),p(.998,2.415,.83),.036);
     tine(p(.787,2.206,.73),p(.79,2.326,.864),p(.792,2.475,.884),.039);
     tine(p(.642,2.241,.707),p(.594,2.356,.809),p(.568,2.48,.837),.033);
     tine(p(.551,2.226,.66),p(.427,2.343,.764),p(.422,2.414,.788),.036);
-    if(s.fine)tine(p(.651,2.177,.6),p(.493,2.224,.592),p(.354,2.31,.611),.024);
+    if(s.detail>1)tine(p(.651,2.177,.6),p(.493,2.224,.592),p(.354,2.31,.611),.024);
   }
 }
 const PEAT = '#50392F', GAITER = '#B6A48E';
@@ -349,14 +349,20 @@ const moose: RigSpec = {
       wool=calf?'#BC7542':'#624636',leggings=calf?'#D19964':GAITER,tag=calf?'calf':'';
     b.part('torso', null, [-0.05, 1.42, 0], s => {
       s.hull([[-1.12,1.56,1.34,.06],[-1,1.73,1.14,.25],[-.6,1.78,1.02,.34],[-.1,1.84,.95,.37],
-        [.32,2.04,.92,.34,.45],[.62,1.98,.98,.27],[.88,1.62,1.14,.12]],shade(crest,brown,dark));
-      if(s.fine)for(let i=0;i<11;i++){
-        const f=i/10,x=.56-.62*f,y=2.04-.127*f*f-.045*Math.max(0,.45-f)*2;
-        s.lock([x+.025,y-.05,0],[x-.085,y+.03+.014*Math.sin(i*2),0],.104,[0,.4,1],crest,dark);
-      }
+        [.127,1.971,.92,.367,.45],[.368,2.078,.913,.334,.413],
+        [.589,2.021,.967,.293,.427],[.779,1.837,1.056,.201,.45],[.884,1.592,1.154,.103]],
+        shade(crest,brown,dark));
+      pelt(s,{both:true,n:0,close:433,seed:29,long:(_,y)=>y>1.8?.115:.076,wide:.058,
+        hang:.163,lift:.135,tint:.228,color:brown,flow:(x,y,z)=>[x<-.62?-.48:-1,y>1.85?-.25:-.83,z*.17]});
+      // The withers lead into a low, unbroken ridge of coarse guard
+      // hair. Let the short hairs follow the curve of the back.
+      pelt(s,{both:true,n:0,close:116,seed:113,long:.125,wide:.029,hang:.16,
+        keep:(_,y,z)=>y>1.79&&z<.114,lift:.39,tint:.42,color:wool,flow:()=>[-1,-.147,.039]});
     },{tag});
     b.part('neck','torso',[.62,1.6,0],s=>{
       s.limb([[.5,1.52,.29,.21],[.752,1.621,.247,.202],[1.046,1.76,.19,.146]],shade(crest,brown,dark),{seg:8});
+      pelt(s,{both:true,n:0,close:177,seed:9,long:.108,wide:.065,hang:.21,lift:.13,tint:.267,color:brown,
+        flow:(_,y)=>[y<1.61?-.25:-1,y<1.61?-1:.52,0]});
       if(!calf)fringe(s,[[.69,1.466,.136,.08,.235],[.786,1.502,.134,.067,.202],[.86,1.538,.118,.064,.201]],.119,[dark,brown],dark);
     },{tag});
     b.part('head','neck',[1,1.8,0],s=>{
@@ -364,25 +370,44 @@ const moose: RigSpec = {
       // nostril on each side of the muzzle. Keep the eye on the skull.
       const nose=calf?'#734437':'#735344',lip=calf?'#846054':'#907665';
       s.limb([[.892,1.871,.105,.088],[1.031,1.823,.177,.141],[1.154,1.754,.164,.14,.178],
-        [1.311,1.637,.141,.099,.101],[1.454,1.543,.149,.113,.086],[1.559,1.452,.148,.134,.091],
-        [1.625,1.362,.1,.115,.081],[1.621,1.293,.048,.081]],
+        [1.311,1.637,.141,.099,.101],[1.454,1.543,.146,.121,.089],[1.562,1.449,.157,.146,.104],
+        [1.617,1.363,.109,.125,.083],[1.59,1.294,.044,.091]],
         (a,i)=>i>=5?lip:i>2?nose:a<44?crest:a>140?dark:brown,{seg:8});
       s.limb([[1.186,1.683,.074,.083],[1.326,1.562,.079,.088],[1.469,1.382,.068,.096],
         [1.525,1.31,.037,.071]],shade('#432C28',nose,lip),{seg:6});
       s.stamp(stripe([[1.381,1.483],[1.466,1.411],[1.53,1.334],[1.583,1.298]],[.001,.009,.011,.002]),'#33211F');
-      s.stamp(blot(1.577,1.431,.051,9,.077,1.2,.78),lip);
-      s.stamp(stripe([[1.53,1.427],[1.567,1.451],[1.607,1.442],[1.646,1.409]],[.001,.024,.028,.007]),'#291A19',{eps:.006});
+      // The nostrils are set far out on the fleshy sides of the nose.
+      // A turned-down rim keeps them readable from in front as well.
+      for(const z of [-1,1]){
+        const p=(x:number,y:number,d:number):V3=>[x,y,z*d];
+        const rim=[p(1.535,1.443,.14),p(1.571,1.46,.145),p(1.611,1.444,.14),p(1.652,1.409,.119),p(1.666,1.389,.097)];
+        s.tube(rim,[.004,.02,.026,.017,.002],'#2F201D',s.detail>1?7:4,2);
+        if(s.detail>1){
+          s.tube([p(1.515,1.445,.133),p(1.563,1.482,.135),p(1.62,1.472,.13),p(1.669,1.421,.106),p(1.667,1.39,.104)],
+            [.004,.013,.016,.011,.002],calf?lip:'#956F57',5,2);
+          for(let i=0;i<12;i++){
+            const a=i*2.4,x=1.576+.051*Math.sin(a),y=1.366+.03*Math.cos(a);
+            s.jointed([p(x,y,.109),p(x-.033,y-.014,.144),p(x-.115,y-.033-.034*Math.sin(i*4),.16+.026*Math.cos(a))],
+              [.0018,.001,.0004],'#4A352E',3);
+          }
+        }
+      }
+      pelt(s,{both:true,n:0,close:150,seed:5,long:.047,wide:.028,hang:.09,lift:.102,color:brown,
+        keep:(x,y)=>x<1.34&&Math.hypot(x-1.156,y-1.836)>.06,flow:(_,y)=>[-1,y>1.8?.48:-.37,0]});
       s.gaze(1.156,1.836,.032,undefined,{...DOE,tilt:-.33,fold:crest});
       if(!calf){
         // Bell below the throat, longer and shaggier on the bull.
         s.limb([[1.088,1.681,.078,.049],[1.128,1.553,.065,.033],[1.111,bull?1.379:1.489,.051,.031],
           [1.064,bull?1.282:1.422,.013,.016]],dark,{seg:5,caps:'none'});
+        pelt(s,{both:true,n:0,close:90,last:true,seed:45,long:bull?.14:.07,wide:.042,
+          lift:.32,hang:.33,tint:.44,color:brown,flow:()=>[-.4,-1,0]});
         if(bull)fringe(s,[[1.13,1.492,.033,.096,.212],[1.117,1.447,.029,.051,.201]],.073,[dark],brown);
       }
       if(bull)palms(s);
     },{tag:bull?'antlers':tag});
     b.pair('ear','head',[.93,1.94,.08],s=>{
-      s.leaf([.932,1.932,.075],[.686,2.107,.212],.14,[.52,.31,.89],brown,calf?'#D68F6A':'#B39981');
+      s.leaf([.932,1.932,.075],[.647,2.091,.303],.178,[.79,.53,.5],brown,calf?'#D68F6A':'#B39981',
+        {cup:.046,broad:.53,foot:.39});
     },{chiral:true,tag});
     b.part('tail','torso',[-1.1,1.52,0],s=>s.limb([[-1.06,1.58,.05],[-1.17,1.42,.02]],brown,{seg:5}),{tag});
     const leg=bands(brown,brown,calf?'#A9613D':'#756052'),sock=bands(leggings,leggings,calf?'#A97953':'#917E6E','#302525');

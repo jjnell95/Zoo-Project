@@ -9,6 +9,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
  * Ground height lives on vertices, integer levels 0..8, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
 export const LEVEL_H = 0.5;
+export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
 export const TICKS_PER_SEC = 10;      // at 1x speed
 export const TICKS_PER_DAY = 20;      // 2 s per day at 1x
 export const DAYS_PER_MONTH = 30;     // every month has 30 days. A year at 1x is 12 minutes
@@ -410,6 +411,7 @@ export type Command =
   | { type: 'moveStaff'; id: number; x: number; y: number }
   | { type: 'moveGuest'; id: number; x: number; y: number }   // picked up and put down, anywhere. Yes, there too
   | { type: 'rename'; ref: Ref | 'zoo'; name: string }
+  | { type: 'planGroup'; exhibit: number; species: SpeciesId; composition: AnimalGroup }
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type: 'setAdmission'; price: number }
@@ -539,7 +541,7 @@ export interface View {
   /** Where the pictures of animals on signs come from, for whoever has them ready made. null: draw one live. */
   heads?(from: (species: SpeciesId) => Promise<CanvasImageSource | null>): void;
   /** The same of a whole blueprint, as a little model of it. */
-  study(model:AnimalStudy,turn:number,px?:number,light?:ModelLight):string;
+  study(model:AnimalStudy,turn:number,px?:number,light?:ModelLight,redraw?:()=>void):string;
   design(print: Blueprint, px?: number, station?: number, residents?: boolean | ModelResident[], light?: ModelLight, map?:(project:ModelProjection)=>void): string;
   workshop(b: { def: BuildingId; facade?: Facade; paint?: Coat }, turn: number, px?: number, light?: ModelLight): string;
   stationPoint?(id:number,index:number):{x:number;y:number}|undefined;

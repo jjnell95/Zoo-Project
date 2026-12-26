@@ -1,7 +1,7 @@
 // Assign grain to the same paints the builders use for the geometry.
 // Nothing in this file changes the models, collision or barrier condition.
 import * as THREE from 'three';
-import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
+import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, ROCK, MOSS, SILT, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
 import { SURFACES } from './surface-data.ts';
 import { SIGN, WINDOW, setLamp, setSurface, surfaceOf } from './surface-tag.ts';
 
@@ -49,13 +49,14 @@ paint(
   '#E6C68E',
   '#F5DEB3',
 );
-paint('leafy_grass', ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
+paint('brown_mud', ...SILT);
+paint('leafy_grass', ...MOSS, ...FOLIAGE, '#6DB648', '#4F9A3D', ...LOOKOUT_LEAVES);
 paint('rock_boulder_cracked',
   '#FFE7D0', '#F1B69B', '#D98D74', // Mineral block
   // Colour courses of the moat. Its running bond is already in the mesh.
   '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
-  '#C9BFAE', '#A99D8B', '#7F7466', '#BDB2A0', '#9C907E', '#736958', '#D5CCBB', '#B4A896', '#877B6A');
+  ...ROCK.flat());
 
 // Panes light up in the evening. They have no grain. Most are of one blue, the rest are the dark glass of the great barn and the yellow glass of a few houses.
 const [shine, ...glass] = [C.shine, C.window, '#4F8FA8', '#F7C66A', '#FFD98A'].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
@@ -92,10 +93,17 @@ if (madeOf > 0 && uNatural > .5) {
   float near = 1. - smoothstep(.019,.069,max(length(dp),length(dq)));
   if (near > .001) {
     vec3 n = abs(normalize(cross(dp,dq)));
+    // Keep the same mineral grain across ledges, cliff sections and the den.
+    // Blend the projections on diagonal faces instead of stretching each
+    // triangle. At park scale the coarser mip is enough on its own.
+    bool stone = layer == ${SURFACES.rock_boulder_cracked[0]};
     vec3 place = vBuild;
     // Masonry is laid continuously along a run of fence. Offset the
     // timbers of adjoining sections without rotating their grain.
-    if (floor(vInst.a) < 19.5) {
+    if (stone) {
+      place = vWorld;
+      n = abs(normalize(cross(dFdx(vWorld),dFdy(vWorld))));
+    } else if (floor(vInst.a) < 19.5) {
       if (layer == ${SURFACES.stacked_stone_wall[0]} || layer == ${SURFACES.white_plaster_02[0]}) {
         place = vWorld;
         n = abs(normalize(cross(dFdx(vWorld),dFdy(vWorld))));
@@ -120,6 +128,9 @@ if (madeOf > 0 && uNatural > .5) {
       uv = layer == ${SURFACES.reed_roof_03[0]} ? slope * 1.18 :
         layer == ${SURFACES.clay_roof_tiles_02[0]} ? slope.yx * .85 : slope * .56;
       strength = .23;
+    } else if (layer == ${SURFACES.brown_mud[0]}) {
+      uv = vWorld.xz * .82;
+      strength = .23;
     } else if (layer == ${SURFACES.leafy_grass[0]}) {
       uv = st * 2.4;
       strength = .32;
@@ -140,13 +151,37 @@ if (madeOf > 0 && uNatural > .5) {
       uv = st * .96;
       strength = .22;
     } else {
-      uv = st * (layer == ${SURFACES.rock_boulder_cracked[0]} ? 1. : .65);
+      uv = st * (stone ? .84 : .65);
       strength = layer == ${SURFACES.white_plaster_02[0]} ? .105 : .215;
     }
-    vec3 sampleRGB = texture(uSurface,vec3(uv,float(layer))).rgb;
-    float grainTone = reliefOf(sampleRGB,layer);
+    float grainTone;
+    if (stone && max(length(dp),length(dq)) < .026) {
+      vec3 at = place * vec3(.84,1.03,.84);
+      vec3 weights = n*n;
+      weights = weights*weights;
+      weights /= max(1.e-5,dot(weights,vec3(1.)));
+      vec3 rock = weights.x * texture(uSurface,vec3(at.zy,float(layer))).rgb
+                + weights.y * texture(uSurface,vec3(at.xz,float(layer))).rgb
+                + weights.z * texture(uSurface,vec3(at.xy,float(layer))).rgb;
+      // Rain stains collect in recesses and flecks of lichen grow on ledges.
+      const int lichen = ${SURFACES.lichen_rock[0]};
+      vec3 stain = texture(uSurface,vec3((place.xz+place.y*vec2(.43,.71))*.37,float(lichen))).rgb;
+      float fleck = reliefOf(stain,lichen);
+      float moss = smoothstep(.65,1.85,fleck)*(.16+.28*n.y);
+      diffuseColor.rgb *= mix(vec3(1.),vec3(.64,.79,.42),moss);
+      grainTone = reliefOf(rock,layer)*.86 + fleck*.32;
+    } else {
+      grainTone = reliefOf(texture(uSurface,vec3(uv,float(layer))).rgb,layer);
+    }
     float splash = (1. - smoothstep(.0,.19,vBuild.y)) * (.135-.04*grainTone);
     diffuseColor.rgb *= 1. + near*(strength*grainTone - splash);
+    if (layer == ${SURFACES.brown_mud[0]}) {
+      // Sky light breaks up over the hollows between hummocks of mud.
+      float pool = reliefOf(texture(uSurface,vec3(uv*.37,float(layer))).rgb,layer);
+      float wet = (1. - smoothstep(.034,.069,vBuild.y)) *
+         (1. - smoothstep(-.82,.25,pool+.34*grainTone));
+      diffuseColor.rgb += near*wet*vec3(.074,.079,.073);
+    }
   }
 }
 `;

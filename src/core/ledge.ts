@@ -6,6 +6,7 @@ export const CAVE_TOP=1.225;
 export const LEAPERS=new Set<SpeciesId>([
   'lion','tiger','amur_tiger','jaguar','black_panther','leopard','snow_leopard',
   'cheetah','cougar','lynx','clouded_leopard','ocelot','caracal','serval','fishing_cat',
+  'scottish_wildcat','canada_lynx','sand_cat','sable',
   'smilodon','pallas_cat','mountain_goat','ibex','bighorn','markhor'
 ]);
 

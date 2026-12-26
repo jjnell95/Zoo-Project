@@ -1,6 +1,7 @@
 // The blueprints that come with the game, drawn with the pens of starter-kit.ts. `node tools/starters.mjs` writes them down as codes in
 // src/content/starters.ts. How they are composed: the camera looks in from the south-west, so tall trees stand along the north and east, low flowers
 // where people walk and look, one thing in the middle that the eye goes to, and two or three kinds of plants that come back.
+import { DISTRICTS } from './district-prints.ts';
 import type { Blueprint } from '../src/core/blueprint.ts';
 import { Board, all, any, band, disc, loose, not, rect } from './starter-kit.ts';
 
@@ -95,6 +96,7 @@ function blossomGarden(): Blueprint {
   return b.finish();
 }
 export const STARTERS: readonly { id: string; print: () => Blueprint; blurb: string }[] = [
+  ...DISTRICTS,
   { id: 'plaza', print: welcomePlaza, blurb: 'A round plaza for the front gate, with food, flags and a lion in the middle.' },
   { id: 'picnic', print: foodCourt, blurb: 'Bright food stands around a lawn with picnic tables.' },
   { id: 'blossom', print: blossomGarden, blurb: 'A stone-edged path around a pond, under cherry trees.' },

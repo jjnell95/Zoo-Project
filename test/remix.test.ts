@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { freeMap, FREE_MAPS } from '../src/content/scenarios.ts';
 import { newDesign } from '../src/content/zoo-design.ts';
 import { createSim,saveSim,loadSim } from '../src/sim/sim.ts';
+import { colorIndex } from '../src/core/animal-colors.ts';
+import { spawnAnimal } from '../src/sim/animals.ts';
+import { courseFor } from '../src/sim/lure-lane.ts';
 import { makePlan } from '../src/sim/remix.ts';
 import { customGame } from '../src/sim/designer.ts';
 import { playOpening,editOpening,setOpeningRules } from '../src/sim/opening.ts';
@@ -79,4 +82,42 @@ test('capturing a running custom zoo snapshots current construction, never an ol
   assert.equal(branch.state.buildings.length,first.state.buildings.length+1);
   assert.equal(editOpening(playOpening(branch)).state.buildings.length,branch.state.buildings.length);
   assert.throws(()=>makePlan(branch,{name:'again',staff:true,animals:true}));
+});
+
+test('a scenario keeps chosen tiger coats, partners, paused breeding and the hand-set chase course together',()=>{
+  const live=field({freeBuild:true});
+  yard(live,10,10,14,11,'rampart','savanna');
+  const reel=build(live,'lure_reel',19,14);
+  ok(live,{type:'lureCourse',building:reel.id,course:[-8,0]});
+  const [mum,dad,other]=(['f','m','f'] as const).map((sex,i)=>
+    spawnAnimal(live,'tiger',sex,12.5+i,13.5,{ageYears:6,color:1}));
+  ok(live,{type:'breeding',id:mum.id,partner:dad.id});
+  ok(live,{type:'breeding',id:other.id,partner:'pause'});
+  ok(live,{type:'rename',ref:{type:'animal',id:other.id},name:'Pearl'});
+  mum.pregnant=20;mum.sireOfYoung=dad.id;mum.mateColors=[1,1];
+  other.act='sleep';other.actUntil=600;
+  const original=saveSim(live);
+  const plan=makePlan(live,{name:'Stripes',animals:true,staff:false});
+  for(const sim of [loadSim(original),plan,loadSim(saveSim(plan)),playOpening(plan)]){
+    for(const a of [mum,dad,other]){
+      const copy=sim.d.byId.animal(a.id)!;
+      assert.equal(copy.name,a.name);
+      assert.equal(colorIndex(copy),1);
+      assert.deepEqual(copy.colors,a.colors);
+      assert.notEqual(copy.colors,a.colors);
+      assert.equal(copy.breedWith,a.breedWith);
+    }
+    const copy=sim.d.byId.building(reel.id)!;
+    assert.deepEqual(copy.course,[-8,0]);
+    assert.notEqual(copy.course,reel.course);
+    assert.deepEqual(courseFor(sim,copy),copy.course);
+  }
+  const fresh=plan.d.byId.animal(mum.id)!;
+  assert.equal(fresh.pregnant,0);assert.equal(fresh.sireOfYoung,0);
+  assert.equal(fresh.mateColors,undefined);
+  assert.equal(plan.d.byId.animal(other.id)!.act,'idle');
+  const bare=makePlan(live,{name:'Empty',animals:false,staff:false});
+  assert.equal(bare.state.animals.length,0);
+  assert.deepEqual(bare.d.byId.building(reel.id)!.course,[-8,0]);
+  assert.equal(saveSim(live),original);
 });

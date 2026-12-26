@@ -35,7 +35,7 @@ vec3 bank(int id, float wet, float value) {
   return mix(dry,mud,smoothstep(.29,.51,wet+.21*(value-.5)))*(.37+1.23*value);
 }
 
-vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s) {
+vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, float footprint) {
   float patchiness = mid.y*.49+lo.x*.34+s.g*.17;
   if (id == ${TERRAIN_IDS.indexOf('hummocks')} || id == ${TERRAIN_IDS.indexOf('marsh')}) {
     float bog = smoothstep(.54,.64,patchiness+.12*(s.r-.5));
@@ -81,6 +81,57 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s) {
   } else if (id == ${TERRAIN_IDS.indexOf('moraine')}) {
     float powder = smoothstep(.56,.69,.46*mid.w+.34*lo.y+.2*s.g);
     g = mix(g,vec3(.76,.89,.94)*(.66+.57*s.r),powder);
+  } else if (id == ${TERRAIN_IDS.indexOf('feather_moss')} || id == ${TERRAIN_IDS.indexOf('bilberry_heath')}) {
+    // Moss forms cushions in the shade. Bilberry spreads over the dry
+    // ridges and turns claret as the days shorten.
+    float cushion = smoothstep(.32,.67,.36*lo.r+.42*mid.b+.22*s.a);
+    float light = .43+.82*s.r+.24*s.b;
+    vec3 mat = mix(vec3(.071,.132,.061),vec3(.301,.405,.083),cushion)*light;
+    if (id == ${TERRAIN_IDS.indexOf('feather_moss')}) {
+      g = mix(g,mat,.62);
+      g = mix(g,vec3(.255,.176,.065)*light,.41*smoothstep(.55,.75,patchiness));
+    } else {
+      vec3 shrub = mix(vec3(.089,.211,.06),vec3(.418,.061,.037),season.w);
+      g = mix(g,shrub*light,.67*smoothstep(.21,.67,.48*cushion+.52*mid.g));
+      g = mix(g,vec3(.281,.158,.182)*light,.42*smoothstep(.55,.71,.73*mid.a+.27*s.r));
+    }
+  } else if (id == ${TERRAIN_IDS.indexOf('rain_litter')}) {
+    float wet = smoothstep(.29,.66,.68*patchiness+.32*mid.z);
+    vec3 humus = mix(vec3(.213,.117,.037),vec3(.051,.076,.031),wet);
+    g = mix(g,humus*(.4+1.12*s.r),.64);
+    g = mix(g,vec3(.176,.273,.048)*(.46+s.r),smoothstep(.52,.78,.73*lo.w+.27*s.b)*.61);
+    g += vec3(.22,.093,.012)*s.a*.44;
+  } else if (id == ${TERRAIN_IDS.indexOf('laterite')}) {
+    // Old rain channels wash the fine red dust out of the deeper cuts.
+    float runnel = nz(vec2(p.x*3.6+.82*mid.x,p.y*.84)).r;
+    float cut = smoothstep(.53,.74,.67*runnel+.33*patchiness);
+    g = mix(g,vec3(.174,.057,.024)*(.45+s.r),.72*cut);
+    g *= .88+.28*smoothstep(.33,.68,lo.w);
+  } else if (id == ${TERRAIN_IDS.indexOf('oak_litter')}) {
+    vec3 leaf = mix(vec3(.229,.093,.022),vec3(.59,.279,.059),s.a);
+    g = mix(g,leaf*(.54+s.r),.42+.12*season.w);
+    g *= .72+.34*smoothstep(.3,.67,.46*mid.y+.54*lo.b);
+    g = mix(g,vec3(.147,.189,.063)*(.54+s.r),smoothstep(.59,.75,.4*s.g+.6*mid.r)*.8);
+  } else if (id == ${TERRAIN_IDS.indexOf('bluebell_wood')}) {
+    float spread = smoothstep(.43,.64,.38*mid.r+.32*lo.g+.3*s.r);
+    vec3 blue = mix(vec3(.112,.109,.387),vec3(.293,.264,.575),s.b);
+    g = mix(g,blue*(.55+s.r),.48*spread*(season.y+.24*season.z));
+  } else if (id == ${TERRAIN_IDS.indexOf('wind_sand')}) {
+    // Continuous wind ripples with a short slip face. Fade their
+    // harmonics before the ridges become smaller than a screen pixel.
+    vec2 wind = mat2(.898,.44,-.44,.898)*p;
+    float phase = wind.y*43. + 3.6*mid.y + 9.3*lo.b + .9*sin(wind.x*3.5+mid.r*3.);
+    float ridge = .076*sin(phase) - .031*sin(phase*2.+.9)*(1.-smoothstep(.01,.033,footprint));
+    float lee = smoothstep(.26,.69,.67*lo.g+.33*mid.w);
+    g *= mix(vec3(.89,.718,.665),vec3(1.08,1.104,1.06),lee)
+      * (1.+ridge*(1.-smoothstep(.018,.061,footprint)));
+  } else if (id == ${TERRAIN_IDS.indexOf('desert_pavement')}) {
+    // Alluvial fans of tiny stones, with a warmer apricot sand in the gaps.
+    vec3 stone = plates(p*vec2(8.73,10.5)+mid.ba*1.1);
+    float rock = (1.-smoothstep(.02,.188,stone.y))*.38+smoothstep(.56,.734,stone.x)*.6;
+    float fan = smoothstep(.276,.57,patchiness);
+    vec3 patina = mix(vec3(.101,.069,.061),vec3(.41,.268,.159),stone.z);
+    g = mix(g,patina*(.43+s.r),(.7-.53*rock)*fan*(1.-smoothstep(.024,.08,footprint)));
   }
   return g;
 }
@@ -101,9 +152,26 @@ if(swamp+reeds>.001) {
   vec4 stain = nz0(p*1.9+lean*.18);
   float leaves = nz0(p*38.+lean).y;
   float raft = smoothstep(.55,.72,stain.w*.49+nz0(p*.48).z*.41+.1*leaves);
-  vec3 green = mix(vec3(.052,.137,.008),vec3(.46,.59,.09),smoothstep(.42,.71,leaves));
+  vec3 green = mix(vec3(.045,.109,.024),vec3(.22,.34,.055),smoothstep(.42,.71,leaves));
   float mat = raft*mix(.55,smoothstep(.31,.51,leaves),macro);
-  mat *= mix(1.,.17,channel);
+  // At wildlife distance resolve the raft into tiny pairs of leaves.
+  // Crossfade to a single wash of colour before the leaves become subpixel.
+  float detail=1.-smoothstep(.0041,.015,fw);
+  if(detail>.001 && raft>.001){
+    vec2 place=p*58.+.14*lean+stain.xy*.68;
+    vec2 cell=floor(place);
+    float seed=hash1(cell);
+    vec2 centre=fract(place)-.5+(vec2(seed,hash1(cell+5.12))-.5)*.29;
+    vec2 dir=normalize(vec2(hash1(cell+7.3)-.5,seed-.5)+1.e-5);
+    vec2 at=vec2(dot(centre,dir),dot(centre,vec2(-dir.y,dir.x)));
+    float d=min(length((at+vec2(.105,0.))*vec2(.77,1.)),length(at-vec2(.164,.05))*1.25);
+    float width=clamp(fw*26.,.026,.212);
+    float leaf=1.-smoothstep(.177-width,.211+width,d-.054*seed);
+    vec3 pad=mix(vec3(.058,.133,.029),vec3(.263,.378,.064),.69*seed+.31*stain.y);
+    green=mix(green,pad*(1.04-.52*at.y),detail);
+    mat=mix(mat,raft*leaf,detail);
+  }
+  mat *= mix(1.,.17,channel)*(1.-cleared);
   vec3 tea = mix(base,deep,.29+.54*depth+.15*stain.y) * (1.+.24*(swell-.5));
   col = mix(mix(col,tea,.77*still),green,mat*still);
   col += vec3(.22,.23,.26)*spark*near;

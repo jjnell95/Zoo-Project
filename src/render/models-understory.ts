@@ -128,16 +128,36 @@ function shrub(id: Bush): Grow {
     if (s === 'winter' && !berry && !sagebrush && id!=='hibiscus') return;
     crown(k,tones,clusters,718+v,4,{leaf:sagebrush?'silver':rose||berry?'small':'broad',size:berry?.092:.121,dense:.69,flat:berry?.66:.92});
     if (sagebrush || s === 'winter' && id!=='hibiscus') return;
+    if (pom) {
+      // Loose domes of florets. A sunward cap above a deeper skirt keeps the
+      // heads round when viewed level with the foliage or from a path.
+      const hue = rgb(['#9A8DCE','#739BD5','#D67F9B'][v]);
+      const early = s==='spring', late = s==='autumn';
+      for (let i = 0; i < 12; i++) {
+        const a = 2.4*i+v+.42*r(), d = Math.sqrt((i+.1)/13);
+        const t = (early?.65:.91)*(.057+.037*r()), n = radial(a,.31+d,.86);
+        const p = radial(a,d*.28,height*(1.24-.49*d*d)+.035*(r()-.37));
+        const c = late ? blend(rgb('#A19664'),rgb('#CB8A79'),r()) :
+          blend(hue,rgb(early?'#D9E7B1':'#E6E2D3'),(early?.42:.03)+r()*.37);
+        k.bunch('bloom',p,t,shade(c,.84),n,i%8,.9,a);
+        for (let j=0; j<4; j++) {
+          const q = a+j*1.57;
+          k.bunch('bloom',radial(q,t*.56,t*(.12+r()*.29),p),t*(.41+r()*.21),
+            shade(c,.8+r()*.38),radial(q,.85,.47),j,.93,q);
+        }
+        k.bunch('umbels',radial(a,t*.1,t*.56,p),t*.62,blend(c,rgb('#FFF9E4'),.26),n,i%4,.69);
+      }
+      return;
+    }
     for (let i = 0; i < (berry?17:14); i++) {
       const a = 2.4*i, t = Math.sqrt((i+.2)/(berry?18:15)), p = radial(a,t*.289,height*(1.24-.49*t*t));
       const n = radial(a,.78,1);
       if (berry && s!=='spring' || rose && s==='autumn') {
         k.bunch('umbels',p,cloud?.041:.032,rgb(cloud?'#F79415':'#C61F28'),n,i%4,.92);
       } else {
-        const petal = pom ? ['#AA94EC','#6E9EFF','#EF98B7'][v] :
-          berry ? '#FFF7EC' : rose ? ['#D93676','#F67497','#F7B3CB'][v] : ['#FE5032','#FF9055','#D71B35'][v];
-        k.bunch(pom?'bloom':'petal',p,berry?.039:pom?.098:.071,shade(rgb(petal),.91+r()*.31),n,i%4);
-        if (!pom && !berry) {
+        const petal = berry ? '#FFF7EC' : rose ? ['#D93676','#F67497','#F7B3CB'][v] : ['#FE5032','#FF9055','#D71B35'][v];
+        k.bunch('petal',p,berry?.039:.071,shade(rgb(petal),.91+r()*.31),n,i%4);
+        if (!berry) {
           k.add(orb(.013,5,2),'#FFD246',{p});
           if (!rose) k.add(rod(p,radial(a,.031,.036,p),.005,4,.007),'#FFCB32');
         }

@@ -1,4 +1,5 @@
-import { GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
+import { LANDSCAPE_ANIMALS, GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
+import { featuredRegion } from '../content/regions.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
 import type { SpeciesDef } from './types.ts';
 
@@ -29,6 +30,7 @@ export const LAND_REPTILES = new Set<SpeciesId>([
   'marine_iguana',
 ]);
 export const LAND_BIRDS = new Set<SpeciesId>([
+  'roadrunner','great_grey_owl',
   'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
   'guineafowl',
   ...CANOPY_BIRDS,
@@ -79,10 +81,22 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS]);
+const RECENT = new Set<SpeciesId>([...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
+
+/** Common ways people look for an animal in the plan, exhibit picker
+ * and adoption catalogue. Keep these apart from named display groups. */
+export function wildlifeSearch({id,biome}:SpeciesDef) {
+  const local=featuredRegion(id);
+  const names=id==='scottish_wildcat'?'Scottish wild cat highland tiger':
+    id==='crested_porcupine'?'African porcupine North African crested porcupine':
+    id==='cape_porcupine'?'South African porcupine':'';
+  const habitat=biome==='boreal'?'taiga tagia boreal':
+    biome==='temperate'?'temperate deciduous woodland':biome==='rainforest'?'rain forest tropical':'';
+  return [local??'',habitat,names].join(' ');
+}
 
 /** The groups apply within the two living collections. A penguin is in Land
  * even though it swims, and the prehistoric collection has its own filters. */

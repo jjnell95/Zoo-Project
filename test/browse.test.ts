@@ -70,7 +70,7 @@ test('a giraffe eats where the acacia is, and moves when the acacia does', () =>
 });
 
 test('the drawn mouth comes to the leaves the sim says', () => {
-  for (const [id, tree] of [['giraffe', 'acacia'], ['elephant', 'acacia'], ['elephant', 'berry_bush'], ['okapi', 'olive'], ['markhor', 'berry_bush'], ['kudu', 'wattle'], ['brachiosaurus', 'redwood'], ['megatherium', 'maple']] as [SpeciesId, PropId][]) {
+  for (const [id, tree] of [['moose','buckbean'],['moose','balsam_fir'],['bairds_tapir','birds_nest_fern'],['giraffe', 'acacia'], ['elephant', 'acacia'], ['elephant', 'berry_bush'], ['okapi', 'olive'], ['markhor', 'berry_bush'], ['kudu', 'wattle'], ['brachiosaurus', 'redwood'], ['megatherium', 'maple']] as [SpeciesId, PropId][]) {
     const r = rigOf(id, true, false), k = drawnSize(SPECIES[id].size) / r.spec.len, z = biteAt(id, 1, crownOf(PROPS[tree])!, 1); assert.ok(z > 0, `${id} ${tree}`); let near = 9;
     for (let t = 0; t < 20; t += 0.5) {
       const c = { act: 'eat', t, dt: 1e6, seed: 0.3, style: 0.3, phase: 0, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, over: 0, leaps: 0, spin: 0, look: 0, grown: 1, male: true, slope: 0, bank: 0, droop: 0, bite: z / k, p: newPose() } as Cue; settle(r, c); const J = animate(r, c), trunk = r.trunk.length > 0, i = trunk ? r.trunk[r.trunk.length - 1] : r.head, at = r.parts[i].at, box = r.geo[i].boundingBox!;

@@ -7,7 +7,7 @@ import { hash2 } from '../core/rng.ts';
 import { PROPS } from '../content/index.ts';
 import { drawnGround } from './view-blueprint.ts';
 import type { Flow } from './view-flow.ts';
-import { fringes, MODE, nearWater, Tris, WATER_DROP, waterness, type Relief } from './view-relief.ts';
+import { fringes, MODE, nearWater, RUSH_SEED, Tris, WATER_DROP, waterness, type Relief } from './view-relief.ts';
 
 type RGB=[number,number,number];
 const sand=[.36,.273,.153], green=[.153,.265,.037], rock=[.46,.357,.264];
@@ -30,7 +30,7 @@ export function modelGround(p:Blueprint,sim:Sim,flow:Flow|null,pos:number[],col:
   };
   for(const q of p.plants){
     const plant=PROPS[q.def];
-    penumbra(q.x,q.y,plant.kind==='tree'?1.18:plant.size*.31+.36,.5);
+    penumbra(q.x,q.y,(plant.kind==='tree'?1.54:plant.size*.31+.36)*q.scale,.47);
   }
   field.built.forEach((id,i)=>{if(id&&!p.path[i])penumbra(i%p.w+.5,Math.floor(i/p.w)+.5,.98,.61);});
   function top(i:number,ink:RGB){
@@ -39,7 +39,8 @@ export function modelGround(p:Blueprint,sim:Sim,flow:Flow|null,pos:number[],col:
     for(let b=0;b<=2;b++)for(let a=0;a<=2;a++){
       const v=drawnGround(p,i,a,b,.62*hash2(2*x+a,2*z+b,5),ink);
       const shadow=shade[(2*z+b)*width+2*x+a];
-      swatch.push([v[0]*shadow,v[1]*shadow,v[2]*shadow]);
+      const grove=(1-shadow)*(meadow.has(p.soil[i]??'')?.53:0);
+      swatch.push([v[0]*shadow*(1-grove),v[1]*shadow*(1-.54*grove),v[2]*shadow]);
     }
     for(let j=0;j<=n;j++)for(let k=0;k<=n;k++){
       const u=k/n,v=j/n,px=x+u,pz=z+v;
@@ -61,7 +62,7 @@ export function modelGround(p:Blueprint,sim:Sim,flow:Flow|null,pos:number[],col:
       emit(start);emit(start+n+2);emit(start+1);
     }
     if(field.built[i]||p.path[i]||!p.soil[i])return;
-    if(bank)fringes(field,flow,x,z,grass);
+    if(bank)fringes(field,flow,x,z,grass,false);
     const gold=dry.has(p.soil[i]!);
     if(!gold&&!meadow.has(p.soil[i]!))return;
     for(let k=0;k<3;k++){
@@ -83,32 +84,42 @@ export function modelGround(p:Blueprint,sim:Sim,flow:Flow|null,pos:number[],col:
   function finish(){
     for(let i=0;i<grass.n;i++){
       const q=i*4,posIndex=i*3;
-      const color=grass.mat[q]===MODE.chip?rock:green;
+      const color=grass.mat[q]===MODE.chip?rock:grass.mat[q+3]>=RUSH_SEED?sand:green;
       const light=grass.mat[q+2]/106;
       pos.push(grass.pos[posIndex],grass.pos[posIndex+1],grass.pos[posIndex+2]);
       col.push(color[0]*light,color[1]*light,color[2]*light);
       moisture.push(-1);
     }
   }
-  return {top,finish};
+  return {top,finish,field};
 }
 
 export const TABLE_SOIL=/* glsl */`
   if(vBank>=0.) {
     vec2 g=warp(vPoint);
     float grain=nz(g*17.6).r*.52 + nz(g*6.7).b*.32 + nz(g*2.3).g*.16 - .5;
-    diffuseColor.rgb*=1.+grain*.58;
+    diffuseColor.rgb*=1.+grain*.48;
+    // Negative road values below -1 carry the terrain layer. The
+    // miniature shares the park's texture array and physical scale.
+    if (uNatural>.5 && vRoad< -1.5 && vBank<.5) {
+      vec4 mat=MAT[int(-vRoad-1.5)];
+      vec3 ink=texture(uSurface,vec3(g/mat.y,mat.x)).rgb;
+      float relief=reliefOf(ink,int(mat.x));
+      diffuseColor.rgb*=max(.32,1.+relief*mat.z*.71);
+    }
     float wet=vBank+(nzs(vPoint*7.7).b-.5)*.06;
     if(wet>.14) {
       float rim=smoothstep(.13,.36,wet)*(1.-smoothstep(.41,.49,wet));
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.368,.256,.113)*(1.+grain*.61),rim*.78);
-      float depth=smoothstep(.43,.91,wet);
-      vec3 pool=mix(vec3(.293,.702,.551),vec3(.035,.334,.379),depth);
-      float sheen=nzs(g*vec2(6.,14.)).x;
-      float ripple=sin(42.*wet + 3.7*nzs(g*5.).y);
-      pool+=vec3(.082,.078,.059)*(2.*sheen-1.);
-      pool+=vec3(.15,.19,.19)*smoothstep(.72,.92,ripple)*smoothstep(.34,.67,sheen);
-      diffuseColor.rgb=mix(diffuseColor.rgb,pool,smoothstep(.421,.48,wet));
+      vec3 bank=mix(vec3(.327,.245,.146),vec3(.141,.105,.068),smoothstep(.25,.46,wet));
+      diffuseColor.rgb=mix(diffuseColor.rgb,bank*(1.+grain*.81),rim*.72);
+      float depth=smoothstep(.45,.98,wet);
+      vec3 pool=mix(vec3(.188,.239,.149),vec3(.051,.221,.187),smoothstep(.43,.7,wet));
+      pool=mix(pool,vec3(.026,.146,.17),depth);
+      float sheen=nzs(g*vec2(3.,16.)).x;
+      float ripple=sin(38.*wet+3.7*nzs(g*4.).y);
+      pool+=vec3(.038,.051,.057)*(2.*sheen-1.);
+      pool+=vec3(.081,.101,.097)*smoothstep(.73,.94,ripple)*smoothstep(.48,.77,sheen);
+      diffuseColor.rgb=mix(diffuseColor.rgb,pool,smoothstep(.395,.54,wet));
     }
   }
 `;

@@ -1,5 +1,6 @@
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
+import { pondBase } from '../core/roots.ts';
 import {isLedgeStone} from '../core/ledge.ts';
 import { workshopModel } from './models-workshop.ts';
 import { facadeKey } from '../content/architecture.ts';
@@ -18,11 +19,12 @@ import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
 import { trays } from '../sim/meals.ts';
+import { traySurface } from './animals-meal.ts';
 import { Shade, patch, monthFloat, plantSeason, packState, GLSL_SWAY, GLSL_SWAY_PARS, type Season } from './view-shade.ts';
 import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
 import type { Blobs } from './view-blobs.ts';
-import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_DROP, WATER_ID } from './view-relief.ts';
+import { ditches, moatSides, nearWater, outerY, reliefY, PATH_RISE, WATER_ID } from './view-relief.ts';
 import { clearOf, flowOn } from './view-flow.ts';
 import { edgingModel, GROWS } from './models-edging.ts';
 import { ORDER } from './view-water.ts';
@@ -31,7 +33,7 @@ import { GLSL_LEAF, GLSL_LEAF_FRAG_PARS, GLSL_LEAF_PARS, sampled } from './model
 import { GLSL_SURFACE, details } from './view-surface.ts';
 import { MASONRY_PARS, MASONRY, markMaterials, markSigns } from './view-masonry.ts';
 import { GLSL_LAMPLIT } from './view-mood.ts';
-import { leafBoard } from './view-texture.ts';
+import { leafBoard, LEAF_GRID } from './view-texture.ts';
 import { isSign } from '../sim/signs.ts';
 import { coatOf, stainable } from '../content/paints.ts';
 import { GLSL_TAG, GLSL_UNTAG } from './surface-tag.ts';
@@ -122,14 +124,22 @@ if (isLeaf) {
   // Translucent tips catch the sun. Inside the crown the colour is
   // cooler and deeper, particularly around the foot of each spray.
   float light = smoothstep(-0.28, 0.93, normalize(vUp).y);
-  float speck = nz(vLocal.xz*14.0 + vLocal.y*6.2).x;
+  // A spray may be a single point in the model. Read the leaf atlas
+  // within it as well, to keep the dapple from stopping at its edges.
+  vec2 sprig = fract(vLeaf * ${LEAF_GRID}.0) - .5;
+  vec2 leafNoise = nz(vLocal.xz*8.7 + vLocal.y*4.2 + sprig*2.35).xy;
+  float speck = leafNoise.x;
+  float edge = smoothstep(.046,.246,dot(sprig,sprig));
   float jade = smoothstep(0.0, 0.08, diffuseColor.g - diffuseColor.r * 0.67);
   // Bring out the folds of each blade while preserving colour on dark leaves.
   float glint = smoothstep(.96, 1.36, sampleLeaf.g);
   vec3 col = diffuseColor.rgb * (.83 + .41 * glint);
   col += .012 * glint * light;
   col = mix(col, vec3(dot(col,vec3(.28,.58,.14))), .135);
-  diffuseColor.rgb = mix(diffuseColor.rgb, col * mix(vec3(.43,.53,.6), vec3(.9,.82,.71),light) * (.68+speck*.65), jade);
+  vec3 through = mix(vec3(.58,.7,.88),vec3(.88,.84,.77),light);
+  col *= through*(.68+speck*.53+.105*leafNoise.y);
+  col += vec3(.035,.048,.012)*edge*(.32+.68*light)*(.47+.76*glint);
+  diffuseColor.rgb = mix(diffuseColor.rgb, col, jade);
 } else if (vGlow >= 1. && vGlow <= 5.) {
   // Follow the surface around the sides of the colony. Use three
   // continuous coordinates so the ridges meet across every triangle.
@@ -175,15 +185,19 @@ if (isLeaf) {
   // Blend projections along the three axes. Rounded limbs and stones
   // have no UV seams or stretching across the tops of boulders.
   int layer = int(vGlow + .5);
+  // On fallen logs the trunk lies along local X. Rotate the projection
+  // and normal together so the grain runs from one broken end to the other.
+  bool fallen = layer == 16;
+  if (fallen) layer = 12;
   bool bark = layer == 12 || layer == 15;
-  vec3 at = vLocal * (bark ? vec3(2.75,1.05,2.75) : vec3(1.2)) + vInst.rgb * 2.6;
-  vec3 n = abs(vFace);
+  vec3 at = (fallen ? vLocal.yxz : vLocal) * (bark ? vec3(2.75,1.05,2.75) : vec3(1.2)) + vInst.rgb * 2.6;
+  vec3 n = abs(fallen ? vFace.yxz : vFace);
   n *= n; n *= n; n /= max(dot(n,vec3(1.)), 1e-5);
-  vec3 grain = n.x * texture(uSurface,vec3(at.zy,vGlow)).rgb
-             + n.y * texture(uSurface,vec3(at.xz,vGlow)).rgb
-             + n.z * texture(uSurface,vec3(at.xy,vGlow)).rgb;
+  vec3 grain = n.x * texture(uSurface,vec3(at.zy,float(layer))).rgb
+             + n.y * texture(uSurface,vec3(at.xz,float(layer))).rgb
+             + n.z * texture(uSurface,vec3(at.xy,float(layer))).rgb;
   float d = reliefOf(grain,layer);
-  float foot = smoothstep(0.,bark ? .26 : .11,vLocal.y);
+  float foot = smoothstep(0.,bark && !fallen ? .26 : .11,vLocal.y);
   diffuseColor.rgb *= mix(.53,1.,foot) * clamp(1. + d * (bark ? .5 : .46), .17, 1.95);
   diffuseColor.rgb *= mix(vec3(1.),clamp(grain / max(.08,dot(grain,vec3(.25,.6,.15))),.5,1.7),.59);
 }
@@ -191,7 +205,7 @@ if (isLeaf) {
 if (uSnow > 0.03 && vInst.a >= 1.0 && (vGlow < .5 || vGlow > 11.5)) { bool flat2 = dot(vLeaf, vLeaf) > 0.0; ${FACE_UP} float up = flat2 ? normalize(vUp).y : abs(fn.y), lie = smoothstep(flat2 ? 0.45 : 0.62, flat2 ? 0.8 : 0.72, up) * smoothstep(-0.06, 0.06, uSnow * 1.15 - 0.12 - nz(vWorld.xz * 2.1 + vWorld.y).x * 0.7 - nz(vWorld.xz * 0.6).y * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.94, 0.98), lie * (flat2 ? 0.62 : 1.0)); }`;
 const PLANT_LIGHT = /* glsl */`
 // Sun comes through leaves: the side away from it is never as dark as a wall would be.
-if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.105, 0.12, 0.05);`;
+if (dot(vLeaf, vLeaf) > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.142, 0.159, 0.094);`;
 
 export class Stuff {
   readonly perch = new THREE.Vector4(0,0,0,0);
@@ -240,10 +254,10 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   // The unused light channel on plant meshes selects the material.
   const ice = ['ice_slab', 'iceberg', 'ice_arch', 'serac'].includes(id);
   const rock = d.kind === 'rock' && !ice && !['amethyst', 'obsidian', 'geode'].includes(id);
-  const trunk = d.kind === 'tree' || id === 'hollow_log';
+  const trunk = d.kind === 'tree';
   const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
     d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
-  const layer = ice ? 6 : trunk ? (/pine|spruce|redwood|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
+  const layer = ice ? 6 : id==='hollow_log' ? 16 : trunk ? (/pine|spruce|redwood|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
   scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));
@@ -353,11 +367,8 @@ export interface Sightline { x: number; y: number; z: number }
 export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: number, scale = 1) {
   const w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(z))), t = ty*w.w + tx;
   if (WATER_ID[w.terrain[t]] && !r.tank[t]) {
-    const p = PROPS[def];
-    if (p.needs === 'water') return groundY(w, x, z) - WATER_DROP + .004;
-    // Holdfasts and shells sit just below the waterline in a tide pool.
-    if (p.needs === 'tidal' || def === 'cattail' || def === 'soft_rush' || def === 'sea_stars' || def === 'urchin_pool' || def === 'mussel_bed')
-      return groundY(w, x, z) - WATER_DROP - p.height * .23;
+    const offset = pondBase(PROPS[def], scale);
+    if (offset !== undefined) return groundY(w, x, z) + offset;
   }
   // The ledge is level. Its skirt extends into the slope, keeping
   // the centre and height shared with the jump planner.
@@ -445,8 +456,13 @@ export class Plants {
   /** Thin out tall plants that stand between the eye and something the player is looking at. */
   clear(targets: Sightline[], eye: THREE.Vector3, dt: number, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
-    if (sight?.inTree) this.stuff.perch.set(sight.x,sight.base,sight.z,Math.max(sight.height*1.08,sight.halfWidth*1.2));
-    else this.stuff.perch.w = 0;
+    // Treetop ropes can pass directly behind a crown, even when the animal
+    // itself is on a man-made platform. Cut back leaves, keep its support.
+    if (sight?.inTree || sight?.posts.length) this.stuff.perch.set(sight.x,sight.base,sight.z,Math.max(sight.height*1.08,sight.halfWidth*1.2));
+    else if(sight?.brow?.w) {
+      const {x,y,z,w}=sight.brow;
+      this.stuff.perch.set(x,y-.4*w,z,w);
+    } else this.stuff.perch.w = 0;
     const full = !!sight || this.photographing;
     this.photographing = !!sight;
     for (const s of full ? this.list : this.tall) {
@@ -558,7 +574,8 @@ export class Houses {
   restyled = 0;
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
-  private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number }>(); private clock = 1;
+  private readonly tiltTray = new THREE.Quaternion();
+  private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number; sx:number; sz:number }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
     this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth, stationary: true });
@@ -673,14 +690,16 @@ export class Houses {
         if(last&&!herd.some(a=>a.plan==='feed'&&a.act==='eat'&&Math.hypot(a.tx-x,a.ty-y)<.05))continue;
         const id=e.id+':'+what,had=this.piles.get(id);
         live.add(id);
-        const z=groundY(w,x,y);
-        if(had&&had.x===x&&had.y===y&&had.z===z&&had.scale===scale)continue;
-        mA.compose(v1.set(x,z,y),q.setFromAxisAngle(Y,e.id),v2.setScalar(scale));
+        const {z,sx,sz}=traySurface(w,{x,y,scale});
+        if(had&&had.x===x&&had.y===y&&had.z===z&&had.scale===scale&&had.sx===sx&&had.sz===sz)continue;
+        this.tiltTray.setFromUnitVectors(Y,v1.set(-sx,1,-sz).normalize());
+        q.setFromAxisAngle(Y,e.id).premultiply(this.tiltTray);
+        mA.compose(v1.set(x,z,y),q,v2.setScalar(scale));
         const key='food:'+what;
         const i=had?had.i:this.solid.add(this.solid.shape(key,()=>solidShape(key,()=>itemModel(what))!),mA);
         if(had)this.solid.move(i,mA);
         else this.solid.look(i,1,1,1,20+packState(100,1));
-        this.piles.set(id,{i,x,y,z,scale});
+        this.piles.set(id,{i,x,y,z,scale,sx,sz});
       }
     }
     for (const [id, p] of this.piles) if (!live.has(id)) { this.solid.remove(p.i); this.piles.delete(id); }

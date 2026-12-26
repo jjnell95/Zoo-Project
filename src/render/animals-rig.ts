@@ -3,6 +3,7 @@
 // in the same absolute coordinates, so a rig reads like a dimensioned side elevation.
 import * as THREE from 'three';
 import { Kit, soften } from './kit.ts';
+import { TUFT_FACES } from './animals-locks.ts';
 
 export type V2 = [number, number];
 export type V3 = [number, number, number];
@@ -222,11 +223,11 @@ export class Shape {
     return this;
   }
   /** Free tube through points in space, for horns, antlers and anything that leaves the side plane. */
-  tube(pts: V3[], radii: number[], color: Paint, seg = 5): this {
+  tube(pts: V3[], radii: number[], color: Paint, seg = 5, closeSteps = 5): this {
     // One tint per station gives a smooth gradient along a curved horn.
     if (!this.fine) { this.kit.tube(pts, radii, typeof color==='string'?color:color(0,Math.floor(pts.length/2)), { seg }); return this; }
     const n = pts.length, s = [0], m = Math.round((seg < 5 ? 6 : seg * 1.5) * (this.detail > 1 ? 1.35 : 1)), q = new THREE.Vector3(), line: THREE.Vector3[] = [], fat: number[] = []; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.max(1e-6, Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])));
-    const [X, Y, Z] = [0, 1, 2].map(k => track(s, pts.map(p => p[k]), true)), R = track(s, radii), sub = n > 2 ? (this.detail > 1 ? 5 : 3) : 1; for (let i = 0; i + 1 < n; i++) for (let k = i ? 1 : 0; k <= sub; k++) { line.push(new THREE.Vector3(X(i, k / sub), Y(i, k / sub), Z(i, k / sub))); fat.push(R(i, k / sub)); }
+    const [X, Y, Z] = [0, 1, 2].map(k => track(s, pts.map(p => p[k]), true)), R = track(s, radii), sub = n > 2 ? (this.detail > 1 ? closeSteps : 3) : 1; for (let i = 0; i + 1 < n; i++) for (let k = i ? 1 : 0; k <= sub; k++) { line.push(new THREE.Vector3(X(i, k / sub), Y(i, k / sub), Z(i, k / sub))); fat.push(R(i, k / sub)); }
     const u = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3(), rings = line.map((c, i): V3[] => {
       d.subVectors(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]).normalize(); if (!i) u.set(0, 1, 0).addScaledVector(d, -d.y).lengthSq() < 0.05 ? u.set(1, 0, 0).addScaledVector(d, -d.x) : 0; u.addScaledVector(d, -u.dot(d)).normalize(); v.crossVectors(d, u);
       return Array.from({ length: m }, (_, k): V3 => { const t = (k / m) * Math.PI * 2; q.copy(c).addScaledVector(u, Math.cos(t) * fat[i]).addScaledVector(v, Math.sin(t) * fat[i]); return [q.x, q.y, q.z]; });
@@ -320,18 +321,39 @@ export class Shape {
     for (const g of [gap, gap * 0.6, 0]) for (const i of order) { if (out.length >= n) return out; if (!used[i] && clear(all[i], g)) { used[i] = 1; out.push(all[i]); } }
     return out;
   }
-  /** A lock up close: the hair parts toward its end into three uneven strands, darker at the root where the next lock lies over it. */
+  /** A lock follows the skin at the root and bends away as it narrows.
+   * The last three corners share one curved end. Keep the same seven
+   * triangles (six at middle distance) even for a thick winter coat. */
   private tuft(root: V3, d: V3, l: number, S: V3, N: V3, wide: number, color: RGB, tip: RGB): this {
     const odd = (k: number) => { const v = Math.sin(root[0] * 57.3 + root[1] * 91.7 + root[2] * 33.1 + k * 12.9) * 43758.5; return v - Math.floor(v); };
-    // How far along, how far across, how high it stands off the body, and how much of the color of the tip it has.
-    const at: [number, number, number, number][] = [[0, this.detail > 1 ? -0.55 : 0, 0, -0.16], [0, 0.55, 0, -0.16], [0.4, -0.94, 0.05, 0], [0.4, 0.94, 0.05, 0], [0.6 + 0.08 * odd(1), -0.3, 0.13, 0.35], [0.62 + 0.08 * odd(2), 0.36, 0.13, 0.35], [0.76 + 0.14 * odd(3), -0.86, 0.02, 1], [1, 0.3 * odd(4) - 0.1, 0, 1], [0.74 + 0.16 * odd(5), 0.88, 0.02, 1]];
-    const P: number[] = [], C: number[] = [], K: number[] = [], Q: number[] = [], D: number[] = [], pts = at.map(([t, s, h]) => [0, 1, 2].map(k => root[k] + d[k] * t + S[k] * s * wide * 0.5 + N[k] * h * wide));
-    const hue = at.map(([, , , w]) => color.map((v, k) => (w < 0 ? v * (1 + w) : v + (tip[k] - v) * w))), way = at.map(([, s]) => { const f = [0, 1, 2].map(k => N[k] + S[k] * s * 0.42 + (d[k] / l) * 0.18), g = Math.hypot(...f); return f.map(v => v / g); });
-    for (const t of [...(this.detail > 1 ? [[0, 3, 1]] : []), [0, 2, 3], [2, 5, 3], [2, 4, 5], [2, 6, 4], [4, 7, 5], [5, 8, 3]]) {
-      for (const i of [t[0], t[2], t[1]]) { P.push(...pts[i]); C.push(...hue[i]); K.push(...way[i]); }
-      for (const i of t) { Q.push(...pts[i]); D.push(...hue[i]); }
+    const bend = (odd(1)-.5)*.88, slant = (odd(2)-.5)*.108, width = .28+.2*odd(3);
+    // Along the lock, across it, height above the skin, blend toward the tip.
+    const at = [
+      [0,this.detail>1?-.74:0,0,-.07],[0,.74,0,-.07],
+      [.32,-1.04,.058,.09],[.32,1.04,.058,.09],
+      [.67,-.82,.077,.37],[.66,.82,.077,.37],
+      [.92+slant,-width,.028,.74],[.92-slant,width,.028,.74],[1,0,0,.83],
+    ];
+    const pts:number[][]=[], hues:number[][]=[], normals:number[][]=[];
+    for (const [t,side,lift,w] of at) {
+      const offset = (side + bend*t*t)*wide*.5;
+      pts.push(root.map((p,k) => p+d[k]*t+S[k]*offset+N[k]*lift*wide));
+      hues.push(color.map((v,k) => w<0 ? v*(1+w) : v+(tip[k]-v)*w));
+      const f = N.map((v,k) => v+S[k]*(side*.24-bend*t*.16)+d[k]/l*(.06+.14*t));
+      const m = Math.hypot(...f) || 1;
+      normals.push(f.map(v => v/m));
     }
-    const first = this.pos.n; this.lay(P, C, K, false); if (!this.thin) this.lay(Q, D, null, false); this.loose.push([first, this.pos.n]); return this;
+    const P: number[] = [], C: number[] = [], K: number[] = [], Q: number[] = [], D: number[] = [];
+    for (const face of TUFT_FACES) {
+      if (face[1]===1 && this.detail<=1) continue;
+      for (const i of face) { P.push(...pts[i]); C.push(...hues[i]); K.push(...normals[i]); }
+      if (!this.thin) for (let j=2;j>=0;j--) { const i=face[j]; Q.push(...pts[i]); D.push(...hues[i]); }
+    }
+    const first = this.pos.n;
+    this.lay(P,C,K,false);
+    if (!this.thin) this.lay(Q,D,null,false);
+    this.loose.push([first, this.pos.n]);
+    return this;
   }
   box(w: number, h: number, d: number, color: string, p: V3, r?: V3): this { if (this.fine) return this.borrow(k => k.box(w, h, d, color, { p, r })); this.kit.box(w, h, d, color, { p, r }); return this; }
   /** A cupped leaf from base to tip, `inner` colour on the side it faces: ears. `face` need not be exact, it is squared to the leaf. */
@@ -632,6 +654,7 @@ export function partGeometry(p: Part, fine = true, detail = 1): THREE.BufferGeom
 }
 /** Reflect left to right and turn the faces the right way out again. */
 function mirror(g: THREE.BufferGeometry): void {
+  g.userData.mirrored = true;
   const p = g.attributes.position as THREE.BufferAttribute, c = g.attributes.color as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) p.setZ(i, -p.getZ(i));
   const n = g.attributes.normal as THREE.BufferAttribute; for (let i = 0; i < n.count; i++) n.setZ(i, -n.getZ(i));

@@ -27,7 +27,7 @@ export const LANDLIFE: Record<LandlifeId, SpeciesDef> = {
     prey: ['prairie_dog', 'lorikeet', 'kingfisher', 'leopard_gecko'], mixes: [], foodCost: 11, speed: 0.36,
   },
   crested_porcupine: {
-    id: 'crested_porcupine', name: 'Crested porcupine', plural: 'Crested porcupines', latin: 'Hystrix cristata', group: 'land',
+    id: 'crested_porcupine', name: 'African crested porcupine', plural: 'African crested porcupines', latin: 'Hystrix cristata', group: 'land',
     biome: 'savanna', range: 'Italy, North Africa and savannas south to Tanzania', status: 'LC', diet: 'omnivore',
     fact: 'A porcupine cannot shoot its quills. It raises them, shakes the hollow ones on its tail until they rattle, and runs backward.',
     designNote: 'Give the family a cave to share and earth to dig in. Keep the path a little way back.',

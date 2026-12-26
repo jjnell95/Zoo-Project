@@ -27,7 +27,7 @@ export function animalTable(app:App,look:AnimalStudy,center:HTMLElement=h('span'
   const table=modelTable(board,h('div',{class:'kit-turn'},
     iconBtn('turnLeft','Turn animal left',()=>turn(-Math.PI/5)),
     center,iconBtn('turnRight','Turn animal right',()=>turn(Math.PI/5))),
-    (light,large)=>app.game.view.study(look,angle,large?960:600,light));
+    (light,large)=>app.game.view.study(look,angle,large?960:600,light,()=>table.draw()));
   board.onpointerdown=e=>{board.setPointerCapture(e.pointerId);start=e.clientX;};
   board.onpointermove=e=>{
     if(board.hasPointerCapture(e.pointerId)&&Math.abs(e.clientX-start)>4){

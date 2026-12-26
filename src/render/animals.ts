@@ -20,13 +20,14 @@
 //   8. Tank animals set plan.swimmer, which waves the segments named tail, tail2, tail3, pitches and banks the body and brings breathers to
 //      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
+import { combLocks } from './animals-locks.ts';
 import { art } from './asset-registry.ts';
 import { ArtSkin, stillPaint } from './art-skin.ts';
 import { ledgeAt } from '../core/ledge.ts';
 import { colorIndex, pigmentIndex } from '../core/animal-colors.ts';
 import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
-import { mealAt, Mouthfuls } from './animals-meal.ts';
+import { biteHeight, mealAt, Mouthfuls } from './animals-meal.ts';
 import { dish } from '../sim/meals.ts';
 import { bathAt, isElephant } from '../core/elephants.ts';
 import { BEARS, SCENT_TICKS, DUET_TICKS } from '../core/wildlife.ts';
@@ -37,7 +38,7 @@ import { strokePower } from '../core/strokes.ts';
 import { traceSpine } from './animals-snakes.ts';
 import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
 import { activeToy, foraging } from '../core/enrichment.ts';
-import { drawnSize } from '../core/bodies.ts';
+import { drawnSize, STANCE_SAMPLE } from '../core/bodies.ts';
 import { angDiff, clamp, DIRS, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { BUILDINGS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
@@ -55,6 +56,7 @@ import { newGrip, type Grip } from './animals-climbing.ts';
 import { highAct, onRopes } from './animals-ropes.ts';
 import { treetops, type Net } from '../sim/treetops.ts';
 import { isTreetop, KNACKS, type TreetopId } from '../core/treetops.ts';
+import type { PondWakes } from './view-wakes.ts';
 import { Splashes } from './animals-splash.ts';
 import { diveAt, penguin, SPLASH, TAKE_OFF } from '../core/dive.ts';
 import { chaseAt } from '../core/lure.ts';
@@ -194,6 +196,7 @@ interface Actor {
   damp: number;            // 0..1 how wet the fur is
   hue?: [number, number, number];    // what a seadragon has made of its colours to match the weed beside it
   spine?: Float32Array;
+  brow?: THREE.Vector4;
   x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
   size: number; tone: [number, number, number]; apart: number;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
 }
@@ -341,7 +344,7 @@ export class AnimalRenderer {
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
       if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.skin?.dispose(); k.skin=undefined; k.away = true; continue; }
       k.away = false;
-      const c=k.cue,L=k.rig.plan,half=k.rig.spec.len*k.scale*.36;
+      const c=k.cue,L=k.rig.plan,half=k.rig.spec.len*k.scale*STANCE_SAMPLE;
       // As a bear rises, balance over its back feet instead of leaning
       // with the whole hillside. Keep the same pivot through the turn.
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
@@ -365,6 +368,18 @@ export class AnimalRenderer {
         const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
       }
       setRoot(k.x, k.floor, k.z, k.heading, slope * (a.aloft ? 1 : tilt), bank * tilt, k.scale);
+      c.meal=undefined;
+      if(c.act==='eat'&&a.plan==='feed'&&!a.aloft&&!star&&!L.swimmer&&!L.serpentine){
+        const t=sim.d.byId.exhibit(a.exhibit)?.foodAt;
+        if(t!==undefined&&t>=0){
+          // An animal already eating keeps the old spot until it swallows,
+          // even if a new feeding invitation has moved the other dishes.
+          const food=dish(sim,a,t);
+          food.x=a.tx;food.y=a.ty;
+          c.meal=mealAt(a.actUntil-(st.tick-1+alpha),biteHeight(w,food,root,k.scale),
+            angDiff(k.heading,Math.atan2(a.ty-k.z,a.tx-k.x)));
+        }
+      }
       if (k.rig.legs.length && !c.bath && !c.ledge && !a.aloft && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, y);
@@ -441,6 +456,16 @@ export class AnimalRenderer {
       }
       if (k.wake > 0 && !held) this.wake(k,w,star);
       if (!held && !star && c.act === 'drink' && a.plan === 'drink' && dots > 32) this.sip(k,w,J);
+      if(c.bite&&dots>46&&k.rig.head>=0){
+        // Follow the actual head joint as the neck bends. Keep the leaves
+        // at the muzzle and part only the ones in front of the face.
+        const r=k.rig, at=r.parts[r.head].at;
+        writeMatrix(this.sole.elements,0,J,r.head);
+        const dx=r.muzzle[0]-at[0],dy=r.muzzle[1]-at[1];
+        const point=this.catchAt.set(dx*.33,dy*.33,0).applyMatrix4(this.sole);
+        (k.brow??=new THREE.Vector4()).set(point.x,point.y,point.z,
+          clamp(Math.hypot(dx,dy)*k.scale*.69,.11,.46));
+      }else if(k.brow)k.brow.w=0;
       if(c.meal&&c.meal.grip>0&&c.meal.swallow<1&&dots>46&&k.rig.head>=0){
         const {rig:r}=k,hand=r.plan.eat==='hold'&&!!r.plan.hand;
         const trunk=r.plan.eat==='trunk'&&r.trunk.length;
@@ -684,15 +709,6 @@ export class AnimalRenderer {
     k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
-    c.meal=undefined;
-    if(act==='eat'&&a.plan==='feed'&&!a.aloft&&!star&&!r.plan.swimmer&&!r.plan.serpentine){
-      const t=sim.d.byId.exhibit(a.exhibit)?.foodAt;
-      if(t!==undefined&&t>=0){
-        const food=dish(sim,a,t),rise=groundY(w,a.tx,a.ty)-groundY(w,x,z);
-        c.meal=mealAt(a.actUntil-(sim.state.tick-1+alpha),(.107*food.scale+rise)/k.scale,
-          angDiff(k.heading,Math.atan2(a.ty-z,a.tx-x)));
-      }
-    }
     c.scent=act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species)?
       Math.max(0,(sim.state.tick-1+alpha+SCENT_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
     c.howl=act==='roar'&&a.plan==='chorus'?Math.max(0,(sim.state.tick-1+alpha+HOWL_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
@@ -874,7 +890,12 @@ export class AnimalRenderer {
     // eased waterline as the model. A stadium sightline already uses floor.
     const sink = actor && !this.cast.has(a.id) ? actor.sink : 0;
     // A sloth sits up against the post with its whole length.
-    const hugs = a.aloft?.way === 'deck' && isTreetop(a.species) && KNACKS[a.species].style === 'crawl', hung = hugs ? r.spec.len * s * .92 : a.aloft?.way === 'rope' && isTreetop(a.species) ? KNACKS[a.species].hang * s * r.spec.len / drawnLength(a.species) : 0;
+    const hugs = a.aloft?.way === 'deck' && isTreetop(a.species) && KNACKS[a.species].style === 'crawl';
+    // Choose the angle while still on the deck using the height the
+    // crossing will need, including the animal's outstretched arms.
+    const reach = a.aloft && (a.aloft.way==='rope' || a.act==='swing') && isTreetop(a.species)
+      ? KNACKS[a.species].hang * s * r.spec.len / drawnLength(a.species) : 0;
+    const hung = hugs ? r.spec.len * s * .92 : a.aloft?.way==='rope' ? reach : 0;
     const pedestal=sniff&&actor?actor.floor-groundY(sim.state.world,actor.x,actor.z):0;
     const rise = hung ? Math.max(hung, high*s*.6) * .5 : (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : sniff?.479:.51)) - sink + pedestal;
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
@@ -891,8 +912,29 @@ export class AnimalRenderer {
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
     return { wingspan, seated, sniff, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
-      length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, (high-b.min.y)*s) };
+      length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, reach, (high-b.min.y)*s) };
   }
+  /** The tracked animal has priority. Include nearby swimmers in the
+   * same exhibit without scanning the rest of the zoo on every frame. */
+  bowWaves(w:World,focus:Animal,group:readonly Animal[],pond:PondWakes) {
+    const lead=this.actors.get(focus.id);
+    if(!lead||lead.away||lead.rig.plan.swimmer)return;
+    const add=(k:Actor)=>{
+      const c=k.cue;
+      if(c.act!=='swim'||k.away||k.rig.plan.swimmer||!waterAt(w,k.x,k.z))return;
+      const phase=(this.lastTick+this.lastAlpha)/TICKS_PER_SEC+c.seed*2.53;
+      pond.add(w,k.x,k.z,k.heading,k.rig.spec.len*k.scale,phase,c.mv,c.dive??0);
+    };
+    add(lead);
+    for(const a of group){
+      if(pond.full)return;
+      if(a.id===focus.id||Math.abs(a.x-lead.x)>3||Math.abs(a.y-lead.z)>3)continue;
+      const k=this.actors.get(a.id);
+      if(k)add(k);
+    }
+  }
+
+  brow(id:number){ return this.actors.get(id)?.brow; }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null;
     if (k.skin) return { x:k.x, y:k.skin.bounds.max.y, z:k.z };
     if (k.spine) {
@@ -978,7 +1020,9 @@ export class AnimalRenderer {
         skin.dispose();
       } else {
         rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
-          part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
+          const uv = projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array);
+          if (!q.userData.pattern && q.userData.loose?.length) combLocks(uv,q.userData.loose,q.userData.mirrored);
+          part.setAttribute('aPattern', new THREE.BufferAttribute(uv, 2, true));
           // A statue, a toy or a hedge is cut from the drawing as it stands, so the buildings keep the shapes and the counts they had.
           if (rig.bindings && (authored || !rig.supple || rig.plan.softTrunk&&rig.trunk.includes(i))) bendPortrait(part,J,rig.bindings[i]);
           parts.push(part.applyMatrix4(m)); } });

@@ -20,9 +20,10 @@ export function canMakePlan(s:GameState) {
 }
 
 function facility(b:Building):Building {
-  const {id,def,x,y,rot,price,open,paint,words,facade,feeding}=b;
+  const {id,def,x,y,rot,price,open,paint,words,facade,feeding,course}=b;
   return {id,def,x,y,rot,price,open,condition:100,queue:0,used:0,income:0,incomeLast:0,litterLoad:0,
     ...(paint?{paint:[...paint]}:{}),...(words?{words}:{}),...(facade?{facade:{...facade}}:{}),
+    ...(course?{course:[...course]}:{}),
     ...(feeding?{feeding:{days:feeding.days,next:LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
 }
 function home(e:Exhibit,intended=e.intended):Exhibit {
@@ -33,11 +34,13 @@ function home(e:Exhibit,intended=e.intended):Exhibit {
 }
 
 function resident(a:Animal,tick:number,tank:boolean):Animal {
-  // Keep family links and ages. Clear temporary states such as being in a
-  // performance, flying between perches or waiting to be moved.
+  // Keep inherited traits and breeding instructions, including pause (0).
+  // loadSim pauses a pair if its other member could not move in. A current
+  // pregnancy, activity or invitation belongs to the old simulation.
   const {id,species,name,sex,sire,dam,inbreeding,bold,habit,exhibit,x,y,heading}=a;
   const z=tank?.8:0;
   return {id,species,name,sex,...(a.named?{named:true}:{}),...(a.adoptedYoung?{adoptedYoung:true}:{}),born:a.born-tick,sire,dam,inbreeding,bold,habit,
+    ...(a.colors?{colors:[...a.colors]}:{}),...(a.breedWith!==undefined?{breedWith:a.breedWith}:{}),
     exhibit,x,y,z,px:x,py:y,pz:z,tx:x,ty:y,tz:z,heading,act:'idle',actUntil:1+id%31,
     hunger:90,energy:90,composure:80,social:60,stimulation:66,health:100*(1-inbreeding),
     happiness:65,suitability:50,exposure:0,sick:null,pregnant:0,sireOfYoung:0,

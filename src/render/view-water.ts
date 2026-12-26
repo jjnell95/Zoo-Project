@@ -3,13 +3,15 @@
 import * as THREE from 'three';
 import { TERRAIN_IDS } from '../content/ids.ts';
 import type { Sim } from '../core/types.ts';
-import { TANK_DEPTH } from '../core/types.ts';
+import { MAX_LEVEL } from '../sim/world.ts';
+import { LEVEL_H, TANK_DEPTH } from '../core/types.ts';
 import { groundY } from '../core/grid.ts';
 import type { PortraitSight } from './view-camera.ts';
 import { Plankton } from './view-plankton.ts';
 import { Shade, patch, GLSL_NOISE } from './view-shade.ts';
 import { GLSL_WILDS, GLSL_SHALLOWS } from './view-landscapes.ts';
 import { GLSL_TILES, type Ground } from './view-ground.ts';
+import { GLSL_BOW_PARS, GLSL_BOW, PondWakes } from './view-wakes.ts';
 import { Reflections } from './view-reflections.ts';
 import { nearWater, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { GLSL_MOOD_PARS, GLSL_POND_MOOD, GLSL_TANK_MOOD } from './view-mood.ts';
@@ -20,12 +22,14 @@ const GLASSY = /* glsl */`
 // The same swells that catch the sun split its reflected image. Wind
 // stretches the fragments sideways, with a stronger wobble in depth.
 if (uGlide.z > 0. && diffuseColor.a > .05) {
-  vec2 place = (uThrough * vec4(vWorld,1.)).xy * .5 + .5;
+  int level = clamp(int(floor((vWorld.y + ${WATER_DROP}) / ${LEVEL_H} + .5)),0,${MAX_LEVEL});
+  vec4 bounds = uPonds[level];
+  vec2 place = (uThrough * vec4(vWorld,1.)).xy * bounds.xy + bounds.zw;
   vec2 chop = nzs(r3*1.74+vec2(uTime*.43, -uTime*.62)).rg - .5;
   vec2 tilt = vec2(lean.x*.065,lean.y*.123) + (w3-.5)*vec2(.026,.073)
     + chop*vec2(.022,.047) + drops.xy;
-  vec2 uv = place + uGlide.xy * tilt;
-  vec4 bank = texture2D(uLake, uv);
+  vec2 uv = place + bounds.xy * tilt;
+  vec4 bank = texture2D(uLake, uCorners[level]+clamp(uv,.004,.996)*uGlide.xy);
   float edge = min(min(uv.x,uv.y), min(1.-uv.x,1.-uv.y));
   float grazing = 1. - abs(viewMatrix[1][2]);
   float strength = (.53 + .39*grazing) * (1.-.24*depth) * (1.-.63*spark)
@@ -68,16 +72,22 @@ vec3 deep = uTerB[c.soils.x]*c.pools.x + uTerB[c.soils.y]*c.pools.y +
 float depth = clamp((D - 0.38 + (swell - 0.5) * 0.48) / 2.55, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
 if (fresh>.001) {
-  // A green reflection in the shallows gives way to the colder deep pool.
-  float gap = smoothstep(.28,1.75,D + (w2-.5)*.54);
-  vec3 lake = mix(vec3(.105,.326,.25),col*vec3(.56,.83,.76),gap);
-  col = mix(col,mix(lake,vec3(.018,.208,.262),depth*.5),fresh);
+  // Fine silt warms the shallows while open water reflects cool sky.
+  // A spring-fed pool has one gradient, without a bright aqua band
+  // where the shallows used to mix into the ocean palette.
+  vec2 wash = nzs(p*.39+3.6).xy;
+  float shoal = smoothstep(.34,1.64,D+(wash.x-.5)*.5+(w2-.5)*.16);
+  vec3 nearBank = mix(vec3(.147,.224,.119),vec3(.25,.337,.237),wash.y);
+  vec3 middle = mix(vec3(.042,.225,.182),vec3(.095,.311,.266),wash.x);
+  vec3 lake = mix(mix(nearBank,middle,shoal),vec3(.022,.132,.169),depth*.9);
+  lake *= mix(vec3(1.), vec3(.55,.74,.69),c.woods*(1.-.63*depth));
+  col = mix(col,lake,fresh);
 }
-col *= 1.0 + (swell - 0.5) * 0.42; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
+col *= 1.0 + (swell - 0.5) * (.42-.23*fresh); col += vec3(0.10, 0.17, 0.20) * (1.-.57*fresh) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
 // Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
-float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
+float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.-.72*fresh) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
 float reach = c.wet - 0.56 - (swell - 0.5) * 0.16, foam = (1.0 - smoothstep(0.0, 0.09 + wf, reach)) * (0.55 + 0.45 * smoothstep(0.4, 0.6, w3)), lap = (1.0 - smoothstep(0.0, 0.02 + wf, abs(reach - 0.14 - 0.03 * sin(uTime * 0.8 + p.x)))) * 0.5 * smoothstep(0.45, 0.6, w2);
-col = mix(col, vec3(0.97, 1.0, 1.0), max(foam*.18, lap*.37*(1.0 - smoothstep(1.3, 1.6, D))));
+col = mix(col, vec3(0.97, 1.0, 1.0), (1.-.64*fresh)*max(foam*.18, lap*.37*(1.0 - smoothstep(1.3, 1.6, D))));
 // The sun on the water: short soft dashes, a few together where a swell leans to the light.
 float spark = smoothstep(0.71, 0.89, w3 * 0.62 + w2 * 0.38) * smoothstep(0.02, 0.10, dot(lean, vec2(-0.8, 0.6))); // Resolve the waves that catch the light in close-ups. Scale out
 // each frequency before it can shimmer across a distant pond.
@@ -92,23 +102,27 @@ if (macro > .001) {
   float c2 = sin(dot(wave,vec2(11.,105.))+uTime*3.11+7.3*w3);
   float ripples = .49*a+.31*b+.2*c2;
   vec3 reflection = mix(vec3(.048,.186,.247),vec3(.53,.79,.88),smoothstep(-1.1,1.6,ripples+lean.y));
-  vec3 water = mix(col,reflection,.1+.036*ripples);
-  water *= mix(vec3(1.),vec3(.89,1.09,.83),fresh);
+  vec3 water = mix(col,reflection,.1+.036*ripples+.03*fresh);
+  water *= mix(vec3(1.),vec3(.91,1.02,.979),fresh);
   float rim = abs(ripples-.07+lean.x*.63), crest = 1.-smoothstep(0.,.18,rim);
   float glint = crest*smoothstep(.39,.68,w3*drift.y);
   water += vec3(.22,.28,.33)*glint + .006*crest;
   col = mix(col,water,macro);
   spark *= mix(1.,smoothstep(.57,.96,ripples),macro);
 }
-col = mix(col,vec3(1.,.99,.95),spark * (.6-.17*macro) * near);
+col = mix(col,vec3(1.,.99,.95),spark * (.6-.17*macro) * near * (1.-.38*fresh));
 float opacity = mix(0.58, 0.91, smoothstep(0.0, 0.8, depth));
 float shallow = 1.-smoothstep(.57,.93,c.wet);
-col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2);
+col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2)*(1.-.7*fresh);
+${GLSL_BOW}
 ${GLSL_SHALLOWS}
 diffuseColor.rgb = col;
 ${GLSL_POND_MOOD}
 // The water has an edge: it comes on within a hand's breadth of the bank, and closer still when seen from close by.
-diffuseColor.a = smoothstep(.495-wf,mix(.61,.555,1.-smoothstep(.004,.012,fw))+wf,c.wet+(w2-.5)*.04)*opacity;
+// Thin fingers of shallower water leave the wet, pebbled bed visible.
+float wash = c.wet + (w2-.5)*.053 + (w3-.5)*.039;
+float lip = smoothstep(.458-wf,.652+wf,wash);
+diffuseColor.a = mix(smoothstep(.495-wf,.61+wf,wash),lip,macro)*opacity;
 if (uOverOn > 0.0) { float l = dot(col, vec3(0.3, 0.6, 0.1)); diffuseColor.rgb = mix(col, vec3(l * 0.8 + 0.14), 0.5 * uOverOn); vec4 o = texture2D(uOver, vWorld.xz / uSize); diffuseColor.rgb = mix(diffuseColor.rgb, o.rgb, o.a * uOverOn); }
 if (diffuseColor.a < 0.01) discard;
 `;
@@ -210,6 +224,7 @@ export interface Tank { key: string; id: number; level: number; tiles: Set<numbe
 
 export class Water {
   readonly reflections = new Reflections();
+  readonly wakes = new PondWakes();
   readonly tanks: Tank[] = []; private readonly shelf: Coat[] = []; private wet: Uint8Array | null = null;
   private plankton?: Plankton;
   private readonly focus = new THREE.Vector4(0,0,0,0);
@@ -217,8 +232,8 @@ export class Water {
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: { ...ground.u, ...this.reflections.u }, finish: GLASSY,
-      fragmentPars: `uniform sampler2D uLake; uniform mat4 uThrough; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
+      key: 'pond', uniforms: { ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
+      fragmentPars: `${GLSL_BOW_PARS}uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */

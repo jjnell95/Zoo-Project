@@ -31,6 +31,11 @@ export const PATTERNS = {
   hyena:           [-.606,0,.77,1.238],
   lion:            [-.897,0,1.08,1.396],
   black_panther:   [-.67,0,.86,.99],
+  scottish_wildcat:[-.332,0,.385,.463],
+  sand_cat:        [-.29,0,.335,.356],
+  fallow_deer:     [-.796,0,1.045,1.32],
 } as const satisfies Partial<Record<SpeciesId, [number, number, number, number]>>;
-export const PATTERN_SIDE = 640;
+// Both sheets use identical normalized coordinates and cell order.
+export const PATTERN_SIDE = 512;
+export const PATTERN_SMALL = 256;
 export const PATTERN_COLS = 5;

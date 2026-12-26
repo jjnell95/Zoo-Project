@@ -205,6 +205,24 @@ export const PROPS: Record<PropId, PropDef> = {
   ice_arch: p('ice_arch', 'Blue ice arch', 'rock', 81, ['polar', 'alpine'], 2, 0.51, 0.27, 0.97, 9, { needs: 'any' }),
   iceberg: p('iceberg', 'Floating iceberg', 'rock', 49, ['polar', 'alpine', 'coast'], 2, 0.56, 0.23, 0.74, 7, { needs: 'water' }),
 
+  // From the canopy to the smallest flowering plants on the ground.
+  balsam_fir: p('balsam_fir','Balsam fir','tree',54,['boreal','alpine'],2,.39,.73,2.16,5),
+  bilberry: p('bilberry','Bilberry','shrub',14,['boreal','temperate','alpine'],1,.33,.17,.31,3),
+  twinflower: p('twinflower','Twinflower','grass',12,['boreal','alpine'],1,.18,.05,.17,4),
+  buckbean: p('buckbean','Bogbean','aquatic',16,['boreal','temperate','wetland'],1,.24,.12,.25,4,{needs:'water'}),
+  strangler_fig: p('strangler_fig','Strangler fig','tree',103,['rainforest'],2,.6,1,2.47,7),
+  birds_nest_fern: p('birds_nest_fern','Bird’s nest fern','shrub',21,['rainforest'],1,.39,.24,.49,4),
+  red_ginger: p('red_ginger','Red ginger','shrub',24,['rainforest','garden'],1,.36,.21,.71,6),
+  jewel_orchid: p('jewel_orchid','Jewel orchid','grass',18,['rainforest','garden'],1,.19,.06,.26,5),
+  hornbeam: p('hornbeam','European hornbeam','tree',59,['temperate','garden'],2,.48,.89,1.83,5),
+  hazel: p('hazel','Common hazel','shrub',27,['temperate','boreal'],1,.45,.43,.86,4),
+  foxglove: p('foxglove','Common foxglove','grass',18,['temperate','garden'],1,.28,.11,.56,5),
+  bluebell: p('bluebell','English bluebell','grass',13,['temperate','garden'],1,.23,.07,.239,5),
+  camel_thorn: p('camel_thorn','Camel thorn','tree',59,['desert','savanna'],2,.32,.69,1.47,5),
+  welwitschia: p('welwitschia','Welwitschia','shrub',33,['desert'],1,.34,.14,.32,5),
+  desert_rose: p('desert_rose','Desert rose','shrub',27,['desert','savanna'],1,.25,.17,.58,6),
+  dune_grass: p('dune_grass','Namib dune grass','grass',11,['desert'],1,.24,.1,.39,2),
+
   // Relics: what a place came with. Solid ones are down as rock, because an animal walks round them and can lie up behind them.
   // Low ones do nothing at all to an exhibit. The rest hide, shade and please by the numbers here like any other plant. Some ids are older than what they stand for.
   hay_bale: relic('hay_bale', 'Animal crates', 'garden', ['garden'], 1, 0.3, 0.1, 0.46, 1),

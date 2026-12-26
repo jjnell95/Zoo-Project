@@ -13,6 +13,7 @@ export interface HoofLeg {
   back?: number; foot?: number;               // offsets of the middle joint (backward) and of the hoof (forward), from the hip
   bend?: 1 | -1;
   nails?: string;                             // broad keratin nails on a padded foot
+  nailCount?: 3 | 4;                         // a tapir has three toes behind and four in front
   cloven?: boolean;                           // two toes with a cleft between and dewclaws behind, the default for a slender leg. A horse says false
   plain?: boolean;                            // the same outline from as few rings as a leg had before, for a drawing already near its budget
   up: Paint; low: Paint;                      // colours. low: spans knee, cannon, pastern, hoof
@@ -33,7 +34,7 @@ export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): voi
     lower: s => {
       if (pillar) {
         s.limb([[kx, o.k + B * 0.3, B * 1.45, B * 1.2], [at(o.k * 0.74), o.k * 0.74, B, B * 0.9], [at(h * 1.5), h * 1.5, B * 0.98, B * 0.9], [sx + H * 0.12, h * 0.8, H * 0.82, H * 0.72], [sx + H * 0.25, 0, H, H * 0.82]], o.low, { z, seg, caps: 'end', sole: true });
-        if (s.fine && o.nails) for (const a of [-.86,-.29,.29,.86]) {
+        if (s.fine && o.nails) for (const a of o.nailCount===3 ? [-.71,0,.71] : [-.86,-.29,.29,.86]) {
           const c = Math.cos(a), v = Math.sin(a), r = H;
           s.stud([sx+r*(.21+.86*c),h*.43,z+r*.75*v],[c,.15,v],Math.min(h*.39,r*.19),r*.075,o.nails,{sides:9,long:1.24});
         }

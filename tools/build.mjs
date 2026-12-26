@@ -43,4 +43,4 @@ ${js}
 writeFileSync(out + '/index.html', page('<link rel="stylesheet" href="game.css">', '<script src="game.js"></script>'));
 { const html = page(`<style>${get('.css').replace(/<\/style/gi, '')}</style>`, '%%JS%%'); writeFileSync(`${out}/${FILE}.html`, html.split('%%JS%%').join('<script>' + get('.js').replace(/<\/script/gi, '<\\/script') + '</script>')); }
 rmSync(out + '/modern-menagerie.html', { force: true });   // what the one-file game used to be called
-for (const f of ['index.html', 'game.js', 'game.css', `${FILE}.html`]) try { console.log(f, (statSync(out + '/' + f).size / 1024).toFixed(0) + ' KB'); } catch { console.log(f, 'missing'); }
+for (const f of ['index.html', 'game.js', 'game.css', `${FILE}.html`]) try { console.log(f, (statSync(out + '/' + f).size / 1024).toFixed(0) + ' KiB'); } catch { console.log(f, 'missing'); }

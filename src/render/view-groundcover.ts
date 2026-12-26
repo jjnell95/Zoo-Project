@@ -35,6 +35,10 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   tundra: [0.87, 0.066, 0.0052, 0.23],
   lichen_rock: [0.22, 0.039, 0.0037, 0.013],
   moraine: [0.04, 0.053, 0.0041],
+  feather_moss:[.83,.043,.0061], bilberry_heath:[.76,.078,.008,.039],
+  rain_litter:[.59,.113,.012],laterite:[.15,.073,.0057],
+  oak_litter:[.26,.068,.0069],bluebell_wood:[.81,.099,.007,.346],
+  wind_sand:[.04,.079,.0038],desert_pavement:[.12,.068,.004],
 };
 const settings = TERRAIN_IDS.map((t) => stands[t]);
 const TAU = Math.PI * 2;
@@ -107,6 +111,24 @@ function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number
   const r = Math.max(0.012, h * 0.185),
     dx = r * 0.44,
     top = y + h;
+  if(id===bluebells){
+    // A nodding raceme with flowers on one side of the stem. The same
+    // geometry turns into seed capsules after the spring flush.
+    const tx=Math.cos(turn),tz=Math.sin(turn);
+    out.tri(x-.003,y,z,x+.003,y,z+.003,x+tx*r,top,z+tz*r,MODE.blade,id,63,78,127,GREEN,GREEN,GREEN+2);
+    for(let i=0;i<4;i++){
+      const q=1-i*.099,px=x+q*r*tx,pz=z+q*r*tz,py=y+q*h,
+        width=r*(.34+.07*i),to=turn+(i%2?1:-1)*.56,
+        bx=px+Math.cos(to)*r*.71,bz=pz+Math.sin(to)*r*.71;
+      for(let j=0;j<3;j++){
+        const a=turn+j*TAU/3,b=a+TAU/3;
+        out.tri(px,py,pz,bx+width*Math.cos(a),py-r,bz+width*Math.sin(a),
+          bx+width*Math.cos(b),py-r,bz+width*Math.sin(b),MODE.blade,id,
+          77,157,126,MAUVE+2);
+      }
+    }
+    return;
+  }
   // Petal and stem tips use the same wind weight.
   out.tri(x - 0.003, y, z, x + 0.003, y, z + 0.002, x + dx, top, z, MODE.blade, id, 46, 46, 128, GREEN, GREEN, GREEN + 2);
   out.tri(x, y, z - 0.003, x, y, z + 0.003, x + dx, top, z, MODE.blade, id, 46, 46, 128, GREEN, GREEN, GREEN + 2);
@@ -207,8 +229,8 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
   const [frequency, height, width, flowers] = stand;
   const d = ditches(r, x, z),
     wet = nearWater(r, x, z);
-  const dry = id === savanna || id === straw || id === earth;
-  const woods = id === woodland || id === jungle || id === moss;
+  const dry = id===savanna || id===straw || id===earth || id===sand || id===gravel;
+  const woods = id===woodland || id===jungle || id===moss || id===leaf || id===oak || id===bluebells || id===feather || id===heath;
   const count = id === meadow ? 8 : 7, flow = r.flow;
   for (let i = 0; i < count * count; i++) {
     const u = x * count + (i % count),
@@ -247,8 +269,9 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
       bloom(out, id, px, py, pz, height * (0.79 + 0.74 * hash2(u, v, 141)), a, hash2(u >> 1, v >> 1, 142));
   }
 }
-const [savanna, straw, earth, woodland, jungle, moss, meadow] = (
-  ['savanna', 'straw', 'redearth', 'woodland', 'jungle', 'moss', 'meadow'] as const
+const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, sand, gravel, leaf, oak, feather, heath] = (
+  ['savanna','straw','redearth','woodland','jungle','moss','meadow','bluebell_wood',
+    'wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath'] as const
 ).map((id) => TERRAIN_IDS.indexOf(id));
 
 /** One draw call only when close enough to see a blade. The geometry
@@ -349,6 +372,7 @@ export const COVER_VERTEX = /* glsl */ `
     vec3 tint = materialId == ${WHITE} ? vec3(.96,.88,.63) :
       materialId == ${YELLOW} ? vec3(1.,.54,.026) :
       materialId == ${MAUVE} ? vec3(.51,.20,.79) : vec3(.97,.05,.016);
+    if(KIND.y == ${bluebells}) tint=mix(vec3(.22,.257,.057),vec3(.18,.131,.8),uMonthMix.y+.28*uMonthMix.z);
     c = tint * TONE;
   } else {
     c *= mix(vec3(.76,.88,.63),vec3(1.11,1.,.74),t);

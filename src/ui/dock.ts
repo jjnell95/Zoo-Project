@@ -199,7 +199,7 @@ export class Dock {
   /** Which face an item wears for the animals the player is working for. Asked again only once something has been built or somebody has moved in. */
   private opinion(it: Item): -1 | 0 | 1 {
     const sim = this.app.sim(), c = this.app.client(); if (!c) return 0;
-    const v = sim.d.versions, now = [c.exhibit, c.species.join(), c.exhibit ? sim.d.animalsIn(c.exhibit).length : 0, v.terrain, v.props, v.buildings, v.barriers, v.exhibits].join('|'); if (now !== this.feltFor) { this.feltFor = now; this.felt.clear(); }
+    const v = sim.d.versions, now = [sim.edits, c.exhibit, c.species.join(), c.exhibit ? sim.d.animalsIn(c.exhibit).length : 0, v.terrain, v.props, v.buildings, v.barriers, v.exhibits].join('|'); if (now !== this.feltFor) { this.feltFor = now; this.felt.clear(); }
     let o = this.felt.get(it.key); if (o == null) this.felt.set(it.key, o = opinionOn(sim, it, c.species, c.exhibit)); return o;
   }
   private drawFilters(group: string, sort: string) {

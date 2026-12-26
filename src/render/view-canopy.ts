@@ -16,6 +16,32 @@ const MARGIN=4;
 const PALMS=new Set(['date_palm','royal_palm','coconut','traveller_palm','fan_palm','banana','tree_fern']);
 const NARROW=new Set(['spruce','larch','fir','cypress','bamboo','saguaro','euphorbia']);
 
+/** Coverage of the forest floor, independent of the direction of the sun.
+ * A high canopy can shade a group of neighboring tiles. A thicket can
+ * close the gaps between trees. Pack four densities into the two spare
+ * bits in the terrain texture and interpolate them with the soil. */
+export function woodland(w:World,plants:readonly Prop[]){
+  const cover=new Uint8Array(w.w*w.h);
+  for(const p of plants){
+    const d=PROPS[p.def];
+    const tree=d.kind==='tree';
+    if ((!tree && d.kind !== 'shrub') || d.height < .37 || d.needs === 'tank') continue;
+    const radius=Math.min(2.65,(tree?1.13+Math.min(d.height,3)*.29:.95)*(p.scale||1));
+    const inv=1/(radius*radius),weight=tree?3.25:1.26;
+    const left=Math.max(0,Math.ceil(p.x-radius-.5)),right=Math.min(w.w-1,p.x+radius-.5);
+    for(let z=Math.max(0,Math.ceil(p.y-radius-.5));z<=Math.min(w.h-1,p.y+radius-.5);z++){
+      const dz=z+.5-p.y;
+      for(let x=left;x<=right;x++){
+        const i=z*w.w+x,dx=x+.5-p.x;
+        if(cover[i]===3)continue;
+        const add=Math.round(weight*(1-(dx*dx+dz*dz)*inv));
+        if(add>0)cover[i]=Math.min(3,cover[i]+add);
+      }
+    }
+  }
+  return cover;
+}
+
 export class Canopy {
   readonly texture:THREE.DataTexture;
   readonly uv=new THREE.Vector4();

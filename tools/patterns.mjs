@@ -5,15 +5,22 @@ import { writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const meta = await build({entryPoints: ['src/render/patterns.ts'], bundle: true, format: 'esm', write: false});
-const { PATTERNS, PATTERN_SIDE, PATTERN_COLS } = await import('data:text/javascript;base64,' + Buffer.from(meta.outputFiles[0].text).toString('base64'));
+const { PATTERNS, PATTERN_SIDE, PATTERN_SMALL, PATTERN_COLS } = await import('data:text/javascript;base64,' + Buffer.from(meta.outputFiles[0].text).toString('base64'));
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
 try {
   const page = await browser.newPage();
-  const bytes = await page.evaluate(draw, {frames: PATTERNS, size: PATTERN_SIDE, cols: PATTERN_COLS});
-  writeFileSync('src/render/patterns.webp', Buffer.from(bytes.split(',')[1], 'base64'));
+  // Keep the original supersampled painting and random sequence. The two
+  // resolutions must agree down to the placement of each spot and hair.
+  const files = await page.evaluate(draw, {frames: PATTERNS, size: 640, cols: PATTERN_COLS,
+    profiles:[['patterns',PATTERN_SIDE,.87,31],['patterns-small',PATTERN_SMALL,.84,15]]});
+  for(const [name,bytes] of files){
+    const data=Buffer.from(bytes.split(',')[1],'base64');
+    writeFileSync('src/render/'+name+'.webp',data);
+    console.log(name,data.length);
+  }
 } finally { await browser.close(); }
 
-function draw({frames, size, cols}) {
+function draw({frames, size, cols, profiles}) {
   const sheet = document.createElement('canvas'), c = sheet.getContext('2d');
   sheet.width = size * cols; sheet.height = size * Math.ceil(Object.keys(frames).length / cols);
   let seed = 46604;
@@ -617,6 +624,75 @@ function draw({frames, size, cols}) {
       ellipse(x,y,l,.00077+rand()*.00145,a,['#21191649','#3527183F','#7D532842','#FFD89648','#E9C89142'][i%5]);
     }
   }
+  // Broad, unbroken stripes on the sides with a dark spinal line.
+  // The tail has its own articulated rings so the line stops at the root.
+  function wildcat(){
+    base('#DAC6A3','#9F9078','#766950',.142,.395);
+    wash(-.12,.184,.226,.049,'#F8E6CA');
+    wash(.18,.306,.107,.146,'#C79E65A8');
+    wash(-.219,.262,.172,.135,'#CAB5936A');
+    const band=(points,tone='#312A25D9')=>{
+      stroke(points.map(([x,y,w])=>[x+.001,y,w*1.62]),'#70533555',.0018);
+      stroke(points,tone,.0013);
+    };
+    // Back and shoulders. The height includes the distance over the top
+    // of the spine in the coat projection, above the side elevation.
+    band([[-.265,.358,.011],[-.206,.396,.026],[-.14,.404,.035],[.014,.392,.037],
+      [.13,.397,.038],[.208,.409,.023],[.243,.411,.005]],'#2C2925');
+    for(let i=0;i<9;i++){
+      const x=-.213+i*.05+near(.012),q=Math.sin(i*.54),sway=x<-.105?.026:x<.071?-.013:-.042;
+      const y=.202+.029*q+near(.036);
+      band([[x,.395,.011],[x+sway*.41,.348+near(.016),.021],
+        [x+sway-.01*q,.292,.017],[x+sway+.009,.258,.009],[x+1.29*sway,y,0]],i%4?'#3B332ED6':'#3A322EAE');
+    }
+    for(let i=0;i<3;i++){
+      const y=.297+.024*i;
+      band([[.149,y-.084,.002],[.178,y-.064,.012],[.261,y-.016,.013],[.345,y+.003,0]]);
+    }
+    for(const [x,a] of [[-.174,-1],[.177,1]]){
+      for(let i=0;i<4;i++){
+        const y=.093+i*.031,d=a*(i-1)*.009;
+        band([[x-.1,y+.031,.001],[x-.038+d,y+.003,.009+i*.002],
+          [x+.014+d,y-.003,.011+i*.002],[x+.077,y+.014,.002]],i?'#3B3228E6':'#534131AA');
+      }
+    }
+    catHair(.331,false,true);
+  }
+  function sandCat(){
+    base('#F8E8C8','#E3B574','#CE9956',.088,.313);
+    wash(-.016,.111,.163,.039,'#FFFAE2');
+    for(let i=0;i<6;i++){
+      const x=-.161+i*.058;
+      stroke([[x,.322,.007],[x-.023,.21,.016],[x-.017,.123,0]],'#82532E52',.0014);
+    }
+    // Sandy flanks, conspicuous black bracelets above the forefeet.
+    for(const side of [-1,1])for(let i=0;i<3;i++){
+      const x=side*.152,y=.075+i*.035+(side<0?.022:0);
+      stroke([[x-.076,y+.011,.007],[x-.015,y,.014],[x+.022,y-.003,.019],[x+.061,y+.008,.012]],
+        side===1&&i<2?'#35241E':'#73493084',.0011);
+    }
+    catHair(.257);
+  }
+  function fallow(){
+    // Pale lateral line, a dark ridge above it and staggered rows of
+    // creamy spots. The underlying fawn or adult fur shows through.
+    wash(-.16,.71,.71,.38,'#CC71375E');
+    stroke([[-.548,.672,.003],[-.331,.639,.027],[-.107,.597,.03],[.225,.589,.03],[.484,.64,0]],'#FFF5D7D9');
+    stroke([[-.526,.701,.004],[-.284,.662,.016],[.012,.632,.028],[.428,.655,.007]],'#69392589');
+    stroke([[-.611,1.073,.023],[-.402,1.16,.068],[.04,1.092,.06],[.449,1.138,.022]],'#46291FBD');
+    for(let j=0;j<6;j++)for(let i=0;i<16;i++){
+      const x=-.594+i*.074+(j%2)*.034+near(.027),y=.708+.081*j+.035*Math.sin(6*x+.43*j)+near(.03);
+      if(x>.462-(j>2?(j-2)*.04:0)||rand()<.139)continue;
+      const w=.014+.014*rand(),h=.011+.012*rand();
+      ellipse(x,y,w*1.36,h*1.1,0,'#ECCE9B59');
+      ellipse(x,y,w,h,near(.7),'#FFF8D9DF');
+    }
+    for(let j=0;j<12;j++){
+      const x=-.562+.127*rand();
+      ellipse(x,.522+.176*rand(),.017,.022,near(.394),'#FEF1CBD8');
+    }
+    catHair(.937);
+  }
   function okapi() {
     base('#e5d8bf','#58332a','#382625',.41,1.23);
     wash(.49,1.46,.68,.88,'#462924'); wash(-.45,.92,.27,.34,'#271d1c');
@@ -641,6 +717,9 @@ function draw({frames, size, cols}) {
     else if(name==='hyena')hyena();
     else if(name==='lion')lion();
     else if(name.endsWith('_bear'))bear(name);
+    else if(name==='scottish_wildcat')wildcat();
+    else if(name==='sand_cat')sandCat();
+    else if(name==='fallow_deer')fallow();
     else if(name==='fishing_cat')fishingCat();
     else if (name==='tiger') tiger();
     else if (name==='giraffe') giraffe();
@@ -649,12 +728,24 @@ function draw({frames, size, cols}) {
     else if(name==='white_rhino'||name==='hippo'||name==='elephant')hide(name);
     else rosettes(name);
     // Taper into the existing foot colour below each ankle.
-    const ankle=(name==='serval'||name==='ocelot')?.057:name==='giraffe'?.66:(name==='zebra'||name==='grevy')?.135:name==='okapi'?.46:.09;
+    const ankle=(name==='scottish_wildcat'||name==='sand_cat')?.031:(name==='serval'||name==='ocelot')?.057:name==='giraffe'?.66:(name==='zebra'||name==='grevy')?.135:name==='okapi'?.46:.09;
     const fade=c.createLinearGradient(0,ankle*.7,0,ankle*1.42);
     fade.addColorStop(0,'#000'); fade.addColorStop(1,'#0000');
     c.globalCompositeOperation='destination-out'; c.fillStyle=fade;
     c.fillRect(-2,-2,5,7);
     c.restore();
   }
-  return sheet.toDataURL('image/webp',.95);
+  return profiles.map(([name,side,quality,levels])=>{
+    const target=document.createElement('canvas');
+    target.width=cols*side;target.height=sheet.height*side/size;
+    const ctx=target.getContext('2d',{willReadFrequently:true});
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(sheet,0,0,target.width,target.height);
+    // WebP stores alpha losslessly. Discard only low-opacity precision,
+    // preserving opaque and transparent areas exactly.
+    const image=ctx.getImageData(0,0,target.width,target.height);
+    for(let i=3;i<image.data.length;i+=4)image.data[i]=Math.round(image.data[i]*levels/255)*255/levels;
+    ctx.putImageData(image,0,0);
+    return [name,target.toDataURL('image/webp',quality)];
+  });
 }

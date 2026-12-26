@@ -6,14 +6,15 @@ import { adjoining } from '../core/transport.ts';
 import { hash2 } from '../core/rng.ts';
 import { tx,ty } from '../core/grid.ts';
 import type { World } from '../core/types.ts';
-import { TERRAIN_IDS, PATH_IDS } from '../content/ids.ts';
+import { PATH_IDS } from '../content/ids.ts';
 import { EDGING_IDS } from '../content/edgings.ts';
-import { TERRAIN } from '../content/terrain.ts';
+import { mapColors } from './map-colors.ts';
 import { PATHS } from '../content/paths.ts';
 import { PAINTS } from '../content/paints.ts';
 import type { ZooDesign } from '../content/zoo-design.ts';
 import { seedFrom, starterLines } from '../content/zoo-design.ts';
-import { BASE_LEVEL, corners, waterAt, type FreshLand } from '../sim/world.ts';
+import { PROPS } from '../content/props.ts';
+import { BASE_LEVEL, corners, plantSite, waterAt, type FreshLand } from '../sim/world.ts';
 
 export const PAPER=1024;
 type Pen=CanvasRenderingContext2D;
@@ -49,8 +50,6 @@ function distances(w:World) {
   for(let i=n*n-1;i>=0;i--)if(out[i])out[i]=Math.min(out[i],(i%n===n-1?12:out[i+1])+1,(i>=n*(n-1)?12:out[i+n])+1);
   return out;
 }
-const hex=(s:string)=>[parseInt(s.slice(1,3),16),parseInt(s.slice(3,5),16),parseInt(s.slice(5),16)];
-const tones=TERRAIN_IDS.map(id=>[hex(TERRAIN[id].color),hex(TERRAIN[id].colorB)]);
 
 function ground(g:Pen,w:World,seed:number) {
   const n=w.w, water=distances(w);
@@ -65,7 +64,7 @@ function ground(g:Pen,w:World,seed:number) {
     mean[i]=(a+b+c+d)/4;
     const tilt=(a-c)*.105+(b-d)*.026;
     const shine=water[i]?0:(mean[i]-BASE_LEVEL)*.03-tilt;
-    const [sun,shadow]=tones[w.terrain[i]];
+    const [sun,shadow]=mapColors[w.terrain[i]];
     if(w.owned[i]&&!water[i]&&!w.path[i])dry++;
     for(let dy=0;dy<3;dy++) for(let dx=0;dx<3;dx++){
       const u=3*x+dx,v=3*y+dy;
@@ -111,14 +110,23 @@ function trees(g:Pen,land:Pick<FreshLand,'world'|'plants'>,seed:number) {
   const n=land.world.w;
   for(const p of land.plants){
     const a=hash2(p.tile,1,seed),b=hash2(p.tile,9,seed);
-    const x=p.tile%n+.33+.34*a,y=Math.floor(p.tile/n)+.32+.36*b;
+    const {x,y}=plantSite(p,n), def=PROPS[p.def];
+    if(def.kind!=='tree'&&(def.size===1 || def.height<.89&&def.kind!=='rock')){
+      const r=def.size===1?.174:.31;
+      const color=def.kind==='rock'?['#706556','#d9cba7']:def.kind==='aquatic'?['#2f6a42','#a6ce7a']:['#386633','#9dac42'];
+      ellipse(g,x+.046,y+.02,r*1.16,r*.86,'#2536206e');
+      ellipse(g,x,y-.048,r,r*.82,color[0]);
+      ellipse(g,x-.02,y-.116,r*.71,r*.57,color[1]);
+      if(def.appeal>=4&&def.kind!=='rock')ellipse(g,x-.046,y-.15,.06,.047,'#ffe4c5');
+      continue;
+    }
     const r=.33+b*.135;
     ellipse(g,x+r*.42,y+.11,r*1.01,r*.62,'#223f26a0');
     if(p.def==='boulder'){
       ellipse(g,x,y,r,.26,'#766f5f');ellipse(g,x-.061,y-.08,r*.78,.216,'#ded2ba');continue;
     }
     g.fillStyle='#563c23';g.fillRect(x-.055,y-.41,.11,.57);
-    if(p.def==='spruce'||p.def==='larch') {
+    if(p.def==='spruce'||p.def==='larch'||p.def==='balsam_fir') {
       for(let i=0;i<3;i++) {
         const top=y-.18-i*.278, width=r*(1-i*.16);
         g.beginPath();g.moveTo(x-width,top+.17);g.lineTo(x,top-.49);g.lineTo(x+width,top+.17);

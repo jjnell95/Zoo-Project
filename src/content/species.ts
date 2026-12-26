@@ -1,4 +1,5 @@
 import { FOSSIL_COAST } from './species-coast.ts';
+import { LANDSCAPE_LIFE } from './species-habitats.ts';
 import { SOUTH_ASIA } from './species-asia.ts';
 import { NORTH_AMERICA } from './species-north.ts';
 import { GRASSLAND_LIFE } from './species-grasslands.ts';
@@ -1792,10 +1793,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...GRASSLAND_LIFE,
   ...NORTH_AMERICA,
   ...SOUTH_ASIA,
+  ...LANDSCAPE_LIFE,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

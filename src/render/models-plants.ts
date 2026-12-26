@@ -105,7 +105,34 @@ const spinifex: Grow = (k, v, s, r) => {
 };
 
 const reeds: Grow = (k, v, s, r) => {
-  const T = by<Tones>(s, ['#C9E56C', '#86B548', '#457C38'], ['#A9D45A', '#649C3F', '#33692F'], ['#EFCF6C', '#C49F48', '#80692F'], ['#F0D79C', '#CBAA68', '#8C7345']); tuft(k, 'grass', [9, 8, 10][v], 0.18, 0.62, 0.15, T, r, { lean: 0.2 });
-  for (let i = 0; i < [8, 7, 9][v]; i++) { const a = i * 2.4 + v, R = 0.03 + 0.17 * Math.sqrt(i / 9), x = Math.cos(a) * R, z = Math.sin(a) * R, h = 0.5 + r() * 0.17; k.dress(pipe([[x, 0, z], [x + 0.02, h, z]], [0.01, 0.006], 3), (_x, y) => ramp(T, 0.3 + y * 0.6)); k.dress(lathe([[0, 0], [0.022, 0.012], [0.023, 0.09], [0.008, 0.115], [0.004, 0.15], [0, 0.16]], 6), (_x, y) => (y > h + 0.1 ? rgb('#D9C084') : rgb('#7A4A2C')), { p: [x + 0.02, h - 0.02, z] }); }
+  const colors=by<Tones>(s,['#B9D36A','#779D48','#385C34'],['#B6C763','#6E9443','#365935'],
+    ['#D9BC6F','#AB8F45','#725D31'],['#E7D495','#B49D62','#806543']);
+  tuft(k,'grass',8,.213,.55,.135,colors,r,{lean:.43});
+  // Phragmites carries a loose, nodding panicle. Leave the solid brown
+  // spikes to the cattails. The tall stems bow with a common breeze.
+  const count=7+v;
+  for(let i=0;i<count;i++){
+    const a=i*2.4+v, R=.035+.17*Math.sqrt(i/count);
+    const x=Math.cos(a)*R, z=Math.sin(a)*R, h=.465+r()*.21;
+    const dx=x*.39+.041,dz=z*.43+.028;
+    const stem=(t:number):V3=>[x+dx*t*t,t*h,z+dz*t*t];
+    const p=stem(1),q=stem(.56);
+    k.dress(pipe([stem(0),q,p],[.0075,.005,.0035],3),(_x,y)=>ramp(colors,.19+y*.72));
+    for(let j=0;j<4;j++){
+      const from=stem(.37+j*.133), angle=a+j*3.09;
+      const c=Math.cos(angle),d=Math.sin(angle),reach=.133+r()*.12;
+      k.frond('ribbon',[from,[from[0]+c*reach*.41,from[1]+.09,from[2]+d*reach*.41],
+        [from[0]+c*reach,from[1]+.023+.077*r(),from[2]+d*reach]],[.014,.023,.003],
+        ramp(colors,.28+j*.09),{tip:ramp(colors,.72+r()*.25),n:[c*.4,.89,d*.4]});
+    }
+    if(i%4===3)continue;
+    const bract=rgb(by(s,'#90704F','#855454','#AA7850','#B8956B'));
+    const tip=rgb(by(s,'#E6D4A0','#D7B597','#E5C58B','#F1DFBF'));
+    for(let j=0;j<6;j++){
+      const c=Math.cos(a+j*2.4),d=Math.sin(a+j*2.4),l=.086+j*.014;
+      k.frond('puff',[p,[p[0]+.025+c*.036,p[1]+l*.68,p[2]+d*.042],
+        [p[0]+.061+c*.052,p[1]+l,p[2]+d*.047]],[.014,.036,.013],bract,{tip,n:[c*.31,1,d*.31]});
+    }
+  }
 };
 export const PLANTS = { elephant_grass: elephantGrass, thorn_scrub: thornScrub, philodendron, bluestem, berry_bush: berryBush, juniper, cushion_plant: cushionPlant, dwarf_willow: dwarfWillow, agave, spinifex, reeds } satisfies Record<string, Grow>;

@@ -244,11 +244,11 @@ async function checkBirds(page, click) {
   await page.waitForSelector('.bar');
   await click('Adopt');
   const filter = page.getByLabel('Filter catalog');
-  await filter.selectOption({ label: 'Flying birds (13)' });
+  await filter.selectOption({ label: 'Flying birds (14)' });
   await page.locator('[data-coach="item-a:barn_owl"]').waitFor();
   await page.keyboard.press('Escape');
   await page.keyboard.press('j');
-  await filter.selectOption({ label: 'Perches (18)' });
+  await filter.selectOption({ label: 'Perches (22)' });
   await page.locator('[data-coach="item-r:driftwood"]').waitFor();
   await page.locator('[data-coach="item-r:banyan"]').waitFor();
   await page.keyboard.press('Escape');
@@ -261,7 +261,7 @@ async function checkBirds(page, click) {
   assert.ok(before?.flight && before.z > 0);
   await page.keyboard.press('Shift+m');
   await flightTab.click();
-  assert.equal(await page.locator('.guide-row').count(), 29);
+  assert.equal(await page.locator('.guide-row').count(), 31);
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await flightTab.getAttribute('aria-pressed'), 'true');
   const target = page.locator('.guide-row').filter({ hasText: 'Hyacinth macaw' }).filter({ hasText: 'Flying' });
@@ -302,7 +302,7 @@ async function checkBirds(page, click) {
   assert.equal(await page.locator('.wild-label b').textContent(), 'Indigo');
   await restart();
   await click('Zoo tours');
-  assert.equal(await page.locator('.tour-choice').count(), 6);
+  assert.equal(await page.locator('.tour-choice').count(), 7);
   await click('Canopy Bird Park');
   await page.waitForSelector('.bar');
   assert.equal(await page.evaluate(() => window.menagerie.sim.state.zooName), 'Canopy Bird Park');
@@ -318,7 +318,7 @@ async function checkShores(page, click) {
   await page.setViewportSize({ width: 390, height: 844 });
   await click('Zoo tours');
   const tours = page.locator('.tour-choices');
-  assert.equal(await tours.locator('img').count(), 6);
+  assert.equal(await tours.locator('img').count(), 7);
   await tours.locator('img').evaluateAll((list) => Promise.all(list.map((img) => img.decode())));
   assert.ok(await tours.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.setViewportSize({ width: 1366, height: 768 });
@@ -338,8 +338,8 @@ async function checkShores(page, click) {
     await filter.selectOption({ label });
     await page.locator('[data-coach="item-a:' + species + '"]').waitFor();
   };
-  await verify('Mammals (102)', 'red_river_hog');
-  await verify('Reptiles (18)', 'radiated_tortoise');
+  await verify('Mammals (120)', 'red_river_hog');
+  await verify('Reptiles (19)', 'radiated_tortoise');
   await verify('Snakes (4)', 'king_cobra');
   await verify('Wild Shores (24)', 'panther_chameleon');
   await page.keyboard.press('Escape');
@@ -442,8 +442,9 @@ async function checkCoast(page, click) {
   await page.locator('.guide-camera').first().click();
   const route = page.getByLabel('Camera route');
   await route.selectOption({ label: 'Dinosaurs' });
-  const label = page.locator('.wild-label span');
-  assert.match(await label.innerText(), /Yutyrannus/);
+  // The camera displays the animal's name, species and current action separately.
+  const label = page.locator('.wild-label small');
+  assert.equal(await label.innerText(), 'Yutyrannus');
   await route.selectOption({ label: 'Ancient seas' });
   const first = await label.innerText();
   await page.keyboard.press('ArrowRight');

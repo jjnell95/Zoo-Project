@@ -36,3 +36,40 @@ test('no drawing of reflections is needed while all the lakes are out of view', 
   assert.equal(lakes.u.uGlide.value.z, 0);
   lakes.dispose();
 });
+
+test('a lower lake cannot lower the clip plane of a raised pond in the same view',()=>{
+  const rig=new Rig(80,80,1);
+  rig.resize(900,600);rig.place(40,40,16);
+  const low=new THREE.Vector3(41.5,.9,40), high=new THREE.Vector3(38.5,1.9,40);
+  const water=new Reflections();
+  const scene=new THREE.Scene(), marker=new THREE.Mesh();
+  scene.add(marker);
+  const passes:{z:number;visible:boolean;area:number}[]=[];
+  let target:THREE.WebGLRenderTarget|null=null;
+  const gl={
+    shadowMap:{autoUpdate:true,needsUpdate:true},getRenderTarget:()=>target,
+    getClearColor:()=>{},getClearAlpha:()=>1,setClearColor:()=>{},
+    setRenderTarget:(t:typeof target)=>{target=t;},
+    render:(_s:THREE.Scene,c:THREE.OrthographicCamera)=>{
+      const point=high.clone();point.y=1.64;
+      passes.push({z:point.project(c).z,visible:marker.visible,area:target!.viewport.z*target!.viewport.w});
+    },
+  } as unknown as THREE.WebGLRenderer;
+  water.tiles.push(high,low,high.clone().setX(39.5),{x:70,z:70,y:2.4});
+  water.draw(gl,scene,rig,0,true);
+  assert.equal(passes.length,2,'one view per visible level, even with multiple pools');
+  assert.ok(passes[0].z>-1&&passes[1].z<-1,'only the lower plane admits the marker');
+  assert.ok(passes.every(p=>!p.visible));
+  assert.equal(passes.reduce((n,p)=>n+p.area,0),512*384);
+  assert.equal(target,null);
+  assert.ok(gl.shadowMap.autoUpdate&&gl.shadowMap.needsUpdate&&marker.visible);
+  assert.notDeepEqual(water.u.uCorners.value[2],water.u.uCorners.value[4]);
+  assert.equal(water.u.uPonds.value[5].x,0);
+  water.clearTiles();
+  water.tiles.push(high);
+  water.draw(gl,scene,rig,0,true);
+  assert.equal(passes.length,3);
+  assert.ok(passes[2].z<-1);
+  assert.equal(passes[2].area,512*384);
+  water.dispose();
+});

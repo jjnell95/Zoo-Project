@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { waterness } from '../src/render/view-relief.ts';
+import { drawnLength } from '../src/render/animals.ts';
 import { DIVE_TICKS, SPLASH, diveAt } from '../src/core/dive.ts';
 import { field, yard } from './fixture-people.ts';
 import { box, ok } from './core-util.ts';
@@ -23,10 +25,21 @@ test('a penguin has room to porpoise in each pool position and comes up for air'
         const {sim:s}=trial,a=s.state.animals[0];
         const before=saveSim(park);
         assert.equal(trial.perform(a.id,'dive'),'');
-        let high=0,under=0,crossed=false;
+        let high=0,under=0,crossed=false,shore=false;
         for(let i=0;i<440&&(a.plan==='launch'||a.plan==='dive');i++){
           const d=diveAt(a,s.state.tick);
           if(d){
+            if(!shore){
+              shore=true;
+              // Check against the actual curved shore. A wet tile alone
+              // doesn't guarantee water under a bill aimed at a corner.
+              const world=s.state.world;
+              const relief={world,exhibitAt:s.d.exhibitAt,built:s.d.buildingAt,tank:new Uint8Array(world.w*world.h)};
+              const dx=a.tx-a.x,dy=a.ty-a.y,k=.86*drawnLength(species)/Math.hypot(dx,dy);
+              const x=a.tx+dx*k,y=a.ty+dy*k;
+              assert.ok(wetAt(s,tileAt(s,x,y)));
+              assert.ok(waterness(relief,x,y)>.5,species+' '+pool+' '+variation);
+            }
             assert.ok(wetAt(s,tileAt(s,a.x,a.y)));
             high=Math.max(high,d.air);
             under+=Number(d.under>.85);
@@ -35,6 +48,7 @@ test('a penguin has room to porpoise in each pool position and comes up for air'
           trial.step();
         }
         const why=species+' '+pool+' '+variation;
+        assert.ok(shore,why);
         assert.equal(high,1,why);
         assert.ok(under>=6,why);
         assert.ok(crossed,why);

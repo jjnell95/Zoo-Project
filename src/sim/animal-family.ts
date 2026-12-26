@@ -12,6 +12,8 @@ import { bodyFor, HIDE_BELOW, HUNGRY, setOut } from './animal-mind.ts';
  * third measure is the extra reach at half height, where a lowering neck
  * can reach further forward than it can at either end of the arc. */
 const distances:Partial<Record<SpeciesId,[number,number,number?]>>={
+  scottish_wildcat:[.74,1.07,.034],sand_cat:[.72,1.07,.034],canada_lynx:[.68,.99,.03],
+  fallow_deer:[.65,1,.04],addax:[.67,1,.04],bairds_tapir:[.71,1.14,.02],
   giraffe:[1.015,.96],zebra:[.93,1.12],grevy:[.93,1.12],wild_ass:[.93,1.12],
   eland:[.74,.96],gazelle:[.97,1.23],waterbuck:[.80,1.06],wildebeest:[.80,1.07],
   elephant:[.72,.98],asian_elephant:[.74,1],lion:[.69,.979,.042],tiger:[.66,.971,.038],

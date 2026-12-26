@@ -1,6 +1,8 @@
 // Eating leaves. An animal that browses picks a plant with leaves at the height of its mouth and a place beside it: clear ground, room for its body, nose to the trunk
 // and nobody there already. Nothing is kept about it but the usual plan and target. While it eats, tx and ty are the foot of the plant, and the rest is worked out from that.
 import type { Animal, Prop, PropId, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
+import { drawnSize, STANCE_SAMPLE } from '../core/bodies.ts';
+import { pondBase } from '../core/roots.ts';
 import { aheadAt, biteAt, easyAt, cowOf, crownOf, eatsLeaves, spreadAt, topOf, upright } from '../core/browse.ts';
 import { PROPS, PROP_IDS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, groundY } from '../core/grid.ts';
@@ -17,7 +19,19 @@ export const shareOf = (s: Sim, a: Animal) => growth(s, a) * (a.sex === 'f' ? co
 interface Meal { z: number; away: number }
 function mealOf(s: Sim, id: SpeciesId, g: number, p: Prop, x: number, y: number): Meal | null {
   const c = crownOf(PROPS[p.def]); if (!c || !eatsLeaves(id)) return null;
-  const w = s.state.world, rise = groundY(w, p.x, p.y) - groundY(w, x, y), k = p.scale || 1, z = biteAt(id, g, c, k, rise);
+  const w = s.state.world, k = p.scale || 1;
+  const base = pondBase(PROPS[p.def], k);
+  const bank = base !== undefined && wetAt(s, tileAt(s, p.x, p.y)) ? base : 0;
+  let floor = groundY(w, x, y);
+  if (bank && id === 'moose' && (x !== p.x || y !== p.y)) {
+    // Looking down into the water, its muzzle is between its forefeet.
+    // Sample the same end of the tilted body as the renderer. An animal
+    // can stop a little short of its planned spot on a sloping bank.
+    const distance = Math.hypot(p.x - x, p.y - y);
+    const f = Math.min(1, STANCE_SAMPLE * drawnSize(SPECIES[id].size) * g / distance);
+    floor = groundY(w, x + (p.x - x) * f, y + (p.y - y) * f);
+  }
+  const rise = groundY(w, p.x, p.y) + bank - floor, z = biteAt(id, g, c, k, rise);
   if (z) return { z, away: spreadAt(c, z - rise, k) * 0.65 + aheadAt(id, z, g) };
   return SPECIES[id].climbs && PROPS[p.def].kind === 'tree' ? { z: 0, away: TRUNK[p.def] + aheadAt(id, 0, g) + 0.05 } : null;
 }
@@ -56,23 +70,26 @@ const tall = (b: Body): Body => ({ fore: b.fore * 0.3, aft: b.aft * 0.7, half: b
 export function stance(s: Sim, a: Animal): Body { const b = bodyFor(s, a); if (a.species !== 'gerenuk' || a.act !== 'eat' || a.plan !== 'browse') return b; const m = leavesFor(s, a); return m && upright(a.species, m.z, shareOf(s, a)) ? tall(b) : b; }
 /** Every place round this plant where the animal could stand and eat, nearest to it first. */
 function* stands(s: Sim, a: Animal, sp: SpeciesDef, p: Prop, others: { x: number; y: number; h: number; b: Body }[]): Generator<{ x: number; y: number }> {
-  const w = s.state.world, whole = bodyFor(s, a), g = shareOf(s, a), mask = maskFor(sp, false), from = Math.atan2(a.y - p.y, a.x - p.x), about = mealOf(s, sp.id, g, p, p.x, p.y), food = s.d.byId.exhibit(a.exhibit)?.foodAt ?? -9; if (!about) return;
+  const w = s.state.world, whole = bodyFor(s, a), g = shareOf(s, a), mask = maskFor(sp, false), from = Math.atan2(a.y - p.y, a.x - p.x), about = mealOf(s, sp.id, g, p, p.x, p.y), home = s.d.byId.exhibit(a.exhibit); if (!about) return;
   for (let i = 0; i < ANGLES; i++) {
     const t = from + (i % 2 ? 1 : -1) * Math.ceil(i / 2) / ANGLES * Math.PI * 2, c = Math.cos(t), n = Math.sin(t); let x = p.x + c * about.away, y = p.y + n * about.away;
     if (x < 0 || y < 0 || x >= w.w || y >= w.h) continue;
     const m = mealOf(s, sp.id, g, p, x, y); if (!m) continue;      // on a slope the leaves are higher from one side than from the other
     const body = upright(sp.id, m.z, g) ? tall(whole) : whole; x = p.x + c * m.away; y = p.y + n * m.away; if (x < 0 || y < 0 || x >= w.w || y >= w.h) continue;
     const at = tileAt(s, x, y), h = t + Math.PI, ahead = Math.max(body.fore, m.away - TRUNK[p.def] - 0.1);
-    if (Math.hypot(food % w.w + 0.5 - x, Math.floor(food / w.w) + 0.5 - y) < body.fore + 0.6) continue;      // not in the way of everybody's dinner
+    if (home && home.food > 0 && Math.hypot(home.foodAt % w.w + 0.5 - x, Math.floor(home.foodAt / w.w) + 0.5 - y) < body.fore + 0.6) continue;      // not in the way of everybody's dinner
     if (s.d.exhibitAt[at] !== a.exhibit || !standable(s, at, mask) || wetAt(s, at) || !fits(s, x, y, h, { ...body, fore: ahead }) || stemmed(s, x, y, h, body) || others.some(q => touching(x, y, h, body, ahead, q))) continue;
     yield { x, y };
   }
 }
 const SAMPLE = 36, TRIES = 24, WAYS = 4;   // plants weighed up in a jungle, those walked round before it gives up, and routes tried, which are what takes time
 /** Off to the leaves it likes best. `worth` says how good a part of the exhibit is, `go` sets out and is false when there is no way. False when there is nothing it can get at. */
-export function browse(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], worth: (x: number, y: number) => number, go: (x: number, y: number) => boolean): boolean {
-  const g = shareOf(s, a), list = larder(s, r, sp.id, g); if (!list.length) return false;
-  const luck = rand(s.state) * 1e6, easy = easyAt(sp.id), like = topOf(sp.id) * g * easy, fond = easy > 0.9 ? 3 : 0.8, others: { x: number; y: number; h: number; b: Body }[] = [];
+export function browse(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], worth: (x: number, y: number) => number, go: (x: number, y: number) => boolean, request?:'browse'|'pondLeaves'): boolean {
+  const g=shareOf(s,a),food=larder(s,r,sp.id,g);
+  const list=request?food.filter(p=>wetAt(s,tileAt(s,p.x,p.y))===(request==='pondLeaves')):food;
+  if (!list.length) return false;
+  // Previewing an invitation must never draw from the simulation RNG.
+  const luck = (request?hash2(s.state.tick,a.id,s.state.seed):rand(s.state)) * 1e6, easy = easyAt(sp.id), like = topOf(sp.id) * g * easy, fond = easy > 0.9 ? 3 : 0.8, others: { x: number; y: number; h: number; b: Body }[] = [];
   for (const b of peers) {
     if (b === a) continue; const o = bodyFor(s, b);
     if (!MOVING.has(b.act)) others.push({ x: b.x, y: b.y, h: b.heading, b: o });

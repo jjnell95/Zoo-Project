@@ -6,7 +6,7 @@ import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_CAUSTIC, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
-import { Canopy } from './view-canopy.ts';
+import { Canopy, woodland } from './view-canopy.ts';
 import { GLSL_DEW } from './view-mood.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
@@ -14,9 +14,10 @@ import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { flowPaths, lay } from './view-flow.ts';
 import { PAVING, PATH_MATH } from './view-paving.ts';
-import { GLSL_SURFACE, SURFACE_SIDE, details } from './view-surface.ts';
+import { SURFACES } from './surface-data.ts';
+import { GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -29,7 +30,7 @@ vec4 ripples(vec2 p){
 export const GLSL_TILES = /* glsl */`
 uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad;                // uPad: tiles of outside land stored round the map
 bool isWater(int id) { return ${WATER_ID.flatMap((wet, i) => wet ? ['id == ' + i] : []).join(' || ')}; }
-struct Cell { int a; int b; float m; float wet; float shore; float mown; ivec4 soils; vec4 pools; };
+struct Cell { int a; int b; float m; float wet; float shore; float mown; float woods; ivec4 soils; vec4 pools; };
 float waterMix(Cell c, int id){ return dot(c.pools,vec4(equal(c.soils,ivec4(id)))); }
 Cell cellAt(vec2 p, bool tankFloor) {
   vec2 q = p - 0.5 + uPad, i = floor(q), f = q - i, hi = uSize + uPad * 2.0 - 1.0;
@@ -53,6 +54,7 @@ Cell cellAt(vec2 p, bool tankFloor) {
   c.b = c.a; float next = 0.0;
   if (id.x != c.a && s.x > next) { next = s.x; c.b = id.x; } if (id.y != c.a && s.y > next) { next = s.y; c.b = id.y; }
   if (id.z != c.a && s.z > next) { next = s.z; c.b = id.z; } if (id.w != c.a && s.w > next) { next = s.w; c.b = id.w; }
+  c.woods = dot(w, vec4(fl >> 6)) / 3.0;
   c.mown = dot(w, vec4((fl >> 3) & 7)) / 7.0; c.m = best - next; c.wet = dot(w, pond); c.shore = dot(w, vec4(t0.b, t1.b, t2.b, t3.b)) * 7.96875;
   // Keep the four water fractions for the pond pass. Selecting just
   // the dominant tile can split a reflection across a hard diagonal.
@@ -108,34 +110,19 @@ const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> =
   moraine: ['rock', 1.08, 0.68, 0.56],
   meltwater: ['rock', 0, 0, 0],
   pack_ice: ['snow', 0, 0, 0],
+  feather_moss:['needles',.73,.68,.83], bilberry_heath:['turf',1.08,.86,.93],
+  rain_litter:['litter',1.16,.69,.8], laterite:['mud',.86,.64,.8],
+  oak_litter:['fall',1.11,.93,.77], bluebell_wood:['litter',.74,.83,1.057],
+  wind_sand:['sand',.65,.57,.96], desert_pavement:['shingle',1.07,.73,.924],
 };
-// Layer in SURFACES.md, physical span in tiles, contrast and how much of
-// the painted material to retain. Match the paints by name across saves.
-const natural: Record<TerrainId, [number, number, number, number]> = {
-  lawn: [0, 2.9, .31, .19], savanna: [1, 1.92, .32, .13], prairie: [0, 2.2, .36, .2],
-  jungle: [3, 2.65, .39, .14], woodland: [4, 2.35, .41, .15], taiga: [5, 2.6, .39, .28],
-  sand: [6, 2.75, .23, .42], redearth: [7, 2.7, .38, .14], scree: [8, 3.2, .52, .12],
-  snow: [9, 5.4, .17, .22], mud: [10, 2.2, .46, .22], reef: [11, 1.8, .34, .39],
-  fresh: [6, 2.5, .18, .52], salt: [11, 2.7, .2, .43], meadow: [2, 2.1, .43, .21],
-  moss: [0, 1.9, .37, .16], clay: [7, 2.25, .28, .33], dunes: [6, 2.2, .24, .37],
-  shale: [13, 2.8, .44, .28], glacier: [9, 3.4, .19, .38], peat: [5, 2.1, .38, .3],
-  lagoon: [11, 1.85, .34, .42], straw: [1, 3.5, .46, .47], fescue: [2, 3.1, .43, .24],
-  leaves: [4, 3.14, .46, .26], needlebed: [5, 3.4, .38, .4], bamboo_mat: [1, 2, .4, .45],
-  saltpan: [13, 4.3, .19, .38], black_sand: [6, 1.6, .42, .43], limestone: [8, 2.7, .32, .37],
-  silt: [10, 1.9, .39, .26], shell_bed: [11, 2.4, .41, .36],
-  swamp: [10, 2.25, 0.42, 0.3], hummocks: [5, 2.3, 0.46, 0.35], marsh: [2, 1.65, 0.38, 0.38],
-  reed_channel: [10, 2, 0.35, 0.3], tundra: [2, 2.12, 0.42, 0.3], lichen_rock: [8, 2.35, 0.54, 0.19],
-  tide_pool: [11, 1.5, 0.38, 0.3], tidal_rock: [13, 2.6, 0.58, 0.22], blue_ice: [9, 3.7, 0.23, 0.42],
-  moraine: [8, 3.15, 0.6, 0.16], meltwater: [8, 2.2, 0.23, 0.27], pack_ice: [9, 2.7, 0.32, 0.34],
-};
-const materials = TERRAIN_IDS.map(id => 'vec4(' + natural[id].map(n => n.toFixed(3)).join(',') + ')').join(',');
 const skins = TERRAIN_IDS.map(id => {
   const [texture, strength, drift, scale] = surfaces[id];
   return 'vec4(' + [SOIL[texture], strength, drift, scale].map(x => x.toFixed(3)).join(',') + ')';
 }).join(',');
 
 // How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
-const LUSH: Partial<Record<TerrainId, number>> = { lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3 };
+const LUSH: Partial<Record<TerrainId, number>> = { lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3,
+  feather_moss:.7, bilberry_heath:.8, rain_litter:.56, laterite:.06, oak_litter:.4, bluebell_wood:.91 };
 const lush = TERRAIN_IDS.map(id => (LUSH[id] ?? 0).toFixed(1)).join(',');
 
 const PARS = /* glsl */`
@@ -149,14 +136,14 @@ vec4 nzm(vec2 p){ vec2 i = floor(p), f = p - i; return textureGrad(uNoise, (i + 
 uniform highp sampler2DArray uSoil;
 uniform float uGroundPixels;
 ${GLSL_SURFACE}
-const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});
+${GLSL_TERRAIN}
 // How each ground is painted: which picture of the stack, how strong its light and shade, how far its two colors drift apart over the land, and how fine it is.
 const vec4 SKIN[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${skins});
 const float LUSH[${TERRAIN_IDS.length}] = float[${TERRAIN_IDS.length}](${lush});
 /** One look at the stack, and in patches another one, turned and larger, so that no picture is seen to repeat. */
 vec4 soilAt(float layer, vec2 q, float other){ vec4 s = texture(uSoil, vec3(q, layer)); return other < 0.01 ? s : mix(s, texture(uSoil, vec3(mat2(0.8, 0.6, -0.6, 0.8) * q * 0.77 + 7.3, layer)), other); }
 /* lo: broad noise, mid: at arm's length. high: how far it stands up, for the edge where it meets another. */
-vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
+vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high, float fw){
   if (isWater(id)) { high = 0.0; vec4 s = soilAt(4.0, p / 2.5, 0.0); vec3 bed = mix(bank(id,.49,.5), uTerB[id] * 0.75 + vec3(0.02, 0.05, 0.04), smoothstep(0.4, 1.9, c.shore)); return bed * (0.55 + 0.9 * s.r); }
   vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.); float lift = -1.;
   if (uNatural > 0.) {
@@ -218,6 +205,13 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     vec3 nature = g * tint;
     float lum = dot(nature,vec3(0.23,0.68,0.09));
     vec3 surface = mix(nature, vec3(lum), 0.11);
+    if (id == 0 || id == ${TERRAIN_IDS.indexOf('meadow')} || id == ${TERRAIN_IDS.indexOf('marsh')}) {
+      // Sunny tips dry in broad swathes and the hollows stay a deeper
+      // blue-green. Retain the fine texture and the seasonal base colors.
+      float dry = smoothstep(.29,.74,lo.g*.58+mid.r*.23+s.b*.19);
+      surface *= mix(vec3(.54,.69,.95),vec3(.98,.91,.76),dry);
+      surface = mix(surface, lum*vec3(.48,.79,.34),.13);
+    }
     if (id == 1 || id == 2 || id == 23) {
       float tuft = smoothstep(0.32,0.78,mid.g * 0.64 + lo.y * 0.36);
       surface *= mix(vec3(.68, .71, .48), vec3(.96, .87, .82), tuft);
@@ -226,6 +220,13 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     if (id == 3 || id == 4 || id == 5) {
       surface *= vec3(.76,.72,.66);
       surface = mix(surface, lum * vec3(.43,.66,.2), smoothstep(.32,.72,mid.z*.52+lo.x*.48)*.85);
+      // Green hummocks and fallen leaves alternate in open woods. Keep
+      // more of the litter where roots are actually shading the ground.
+      if (id==4 || id==5) {
+        float green = smoothstep(.19,.72,lo.a*.53+mid.y*.27+s.b*.2);
+        vec3 moss = mix(vec3(.37,.62,.24),vec3(.68,.89,.34),lo.r);
+        surface = mix(surface, lum*moss, green*(.89-.41*c.woods));
+      }
     }
     // On exposed ground the low-frequency colour and a finer grain should
     // survive the same mip transitions. Reuse the two existing noise samples.
@@ -242,7 +243,7 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high){
     }
     g = surface;
   }
-  if (id >= ${TERRAIN_IDS.indexOf('swamp')}) g = wildSoil(g,id,p,lo,mid,s);
+  if (id >= ${TERRAIN_IDS.indexOf('swamp')}) g = wildSoil(g,id,p,lo,mid,s,uMonthMix,fw);
   return g;
 }
 /** A bank too steep for grass: beds of stone, the color of whatever lies on top. */
@@ -254,6 +255,34 @@ vec3 crag(int id, vec3 w, vec3 n, vec4 lo){
     vec3 cliff = mix(vec3(.047,.24,.43),vec3(.44,.83,.94),smoothstep(.25,.63,s.r*.58+lo.w*.42));
     return cliff * (.72+.26*bed+.23*s.g);
   }
+  if (uNatural>.5) {
+    // Read the same fractured rock as the dens and exposed boulders.
+    // Project along all three axes so the grain never stretches on a
+    // steep cut. The longer bands tilt into the face of the hill.
+    const int layer=${SURFACES.rock_boulder_cracked[0]};
+    const int stain=${SURFACES.lichen_rock[0]};
+    vec3 at=w*vec3(.82,1.04,.82);
+    at.y+=.17*lo.y+.044*w.x-.037*w.z;
+    vec3 weights=n*n;
+    weights*=weights;
+    weights/=dot(weights,vec3(1.));
+    vec3 stone=texture(uSurface,vec3(at.zy,float(layer))).rgb*weights.x
+              +texture(uSurface,vec3(at.xz,float(layer))).rgb*weights.y
+              +texture(uSurface,vec3(at.xy,float(layer))).rgb*weights.z;
+    vec3 stainMap=texture(uSurface,vec3((w.xz+w.y*vec2(.43,.71))*.37,float(stain))).rgb;
+    float grain=reliefOf(stone,layer), mottled=reliefOf(stainMap,stain);
+    float dip=at.y*10.2+lo.r*4.5+.52*mottled;
+    float seam=smoothstep(.67,1.,sin(dip+.64*sin(1.61*dip)+.78*s.r));
+    bool dry=id==6||id==7||id==11||id==17||id==16||id==1;
+    bool cool=id==8||id==9||id==5||id==18||id==19;
+    vec3 base=dry?vec3(.44,.248,.126):cool?vec3(.236,.236,.24):vec3(.284,.228,.169);
+    if(id==${TERRAIN_IDS.indexOf('tidal_rock')} || id==${TERRAIN_IDS.indexOf('moraine')} ||
+       id==${TERRAIN_IDS.indexOf('lichen_rock')})base=mix(base,uTerB[id],.51);
+    float moss=smoothstep(.31,1.52,mottled+lo.x-.48)*(.18+.78*LUSH[id]*n.y);
+    base*=mix(vec3(1.),vec3(.46,.79,.33),moss);
+    float grainShade=clamp(1.+.29*grain+.12*mottled+.35*(s.r-.5),.24,1.94);
+    return base*grainShade*(.94+.13*bed-.24*seam);
+  }
   if (id == ${TERRAIN_IDS.indexOf('tidal_rock')} || id == ${TERRAIN_IDS.indexOf('moraine')} || id == ${TERRAIN_IDS.indexOf('lichen_rock')}) return uTerB[id]*(.47+1.47*s.r)*(.77+.48*bed);
   vec3 c = id == 8 || id == 9 || id == 5 ? vec3(0.44, 0.44, 0.44) : id == 6 || id == 7 || id == 11 ? vec3(0.66, 0.36, 0.17) : vec3(0.42, 0.29, 0.17); return c * (0.45 + 1.1 * s.r) * (0.86 + 0.24 * bed);
 }
@@ -264,6 +293,8 @@ vec4 flecks(vec2 p, int id, float fw){
   vec2 g = p / 0.17, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.055 + green * uMonthMix.z * 0.02 + wood * uMonthMix.w * 0.24;
   if (id == 14) chance = 0.32;
+  if (id == ${TERRAIN_IDS.indexOf('bluebell_wood')}) chance = .6*uMonthMix.y + .19*uMonthMix.z;
+  if (id == ${TERRAIN_IDS.indexOf('oak_litter')}) chance = .1+.21*uMonthMix.w;
   if (id == ${TERRAIN_IDS.indexOf('tundra')}) chance = .21;
   if (id == ${TERRAIN_IDS.indexOf('marsh')}) chance = .064;
   // At camera range, the curved stems and petals replace the ground paint.
@@ -273,6 +304,8 @@ vec4 flecks(vec2 p, int id, float fw){
   float r = 0.019 + 0.012 * k, t = atan(d.y, d.x) + k * 6.0, edge = leafy ? length(d * vec2(1.0, 1.0 + k)) : length(d) * (1.0 + 0.16 * cos(t * 5.0)), a = 1.0 - smoothstep(r - fw * 0.7, r + fw * 0.7, edge);
   vec3 leaf = k < 0.35 ? vec3(0.72, 0.18, 0.04) : k < 0.7 ? vec3(0.90, 0.42, 0.05) : vec3(0.86, 0.62, 0.08);
   vec3 bloom = k < 0.55 ? vec3(1.0, 1.0, 0.96) : k < 0.8 ? vec3(1.0, 0.75, 0.05) : vec3(0.92, 0.35, 0.55); if (!leafy && k < 0.55) bloom = mix(vec3(0.95, 0.65, 0.05), bloom, smoothstep(r * 0.3, r * 0.42, length(d)));
+  if(id==${TERRAIN_IDS.indexOf('bluebell_wood')}) bloom=mix(vec3(.104,.109,.593),vec3(.493,.369,.944),k);
+  if(id==${TERRAIN_IDS.indexOf('oak_litter')}) leafy=true;
   return vec4(leafy ? leaf : bloom, a * (leafy ? .76 : flatFlowers*.86));
 }
 ${PAVING}
@@ -289,12 +322,12 @@ if (vKind.x == 0) {
   vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); int id = c.a, id2 = c.b;
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
-  g = soil(id, gp, n1, n2, c, h1); h2 = h1;
+  g = soil(id, gp, n1, n2, c, h1, fw); h2 = h1;
   // The lines of a border and of a bank are bent by the same three readings of eased noise: long bends, short ones, and nibbles the size of a stone or a tuft.
   bool shore = !tankFloor && c.wet > .02 && c.wet < .82; vec4 bend = vec4(.5), fine = vec4(.5), nib = vec4(.5);
   if (shore || (id != id2 && !tankFloor)) { bend = nzm(gp*.92+11.); fine = nzm(gp*3.3+7.); nib = nzm(gp*9.7+3.); }
   if (id != id2) {
-    vec3 other = soil(id2, gp, n1, n2, c, h2);
+    vec3 other = soil(id2, gp, n1, n2, c, h2, fw);
     if (tankFloor) {
       float bank = c.m + (h1-h2)*.2 + (n2.w-.5)*(id < id2 ? .52 : -.52);
       g = mix(other, g, smoothstep(-.44,.44,bank));
@@ -309,9 +342,27 @@ if (vKind.x == 0) {
       float rough = (bend.w-.5)*.36 + (n1.w-.5)*.2 + (fine.x-.5)*.22 + (nib.x-.5)*.1;
       float creep = (LUSH[id]-LUSH[id2])*(.06 + .16*smoothstep(.3,.75,fine.z*.6+bend.y*.4));
       float cut = c.m + clamp((h1-h2)*.16,-.06,.06) + (id < id2 ? rough : -rough) + creep;
-      float blend = mix(smoothstep(-.6,.6,cut), smoothstep(-.1,.1,cut),.74-.4*both);
+      // Newly planted beds and windblown sand interleave over more
+      // ground. The full strength of each soil still shows at its centre.
+      bool bed = max(id,id2) >= ${TERRAIN_IDS.indexOf('feather_moss')};
+      float blend = bed
+        ? mix(smoothstep(-.88,.88,cut),smoothstep(-.16,.16,cut),.24-.16*both)
+        : mix(smoothstep(-.62,.62,cut),smoothstep(-.1,.1,cut),.74-.55*both);
       g = mix(other,g,blend) * (1. - .2*blend*(1.-blend));
     }
+  }
+  // Leaf litter and moss advance under the actual canopy. Painting it
+  // into the cached soil keeps it off the paths and out of the draw loop.
+  float grove=c.woods*LUSH[id]*(1.-c.wet);
+  if(uNatural>.5 && !tankFloor && grove>.01){
+    const int layer=${SURFACES.forest_leaves_03[0]};
+    vec3 fallen=texture(uSurface,vec3(gp*.49+(n2.xy-.5)*.048,float(layer))).rgb;
+    float d=reliefOf(fallen,layer);
+    float deep=smoothstep(.16,.9,grove+.55*(n2.w-.5)+.23*(n1.x-.5)+.045*d);
+    float moss=smoothstep(.31,.69,n1.x*.38+n2.z*.42+fallen.g*.2+.07);
+    vec3 floorColor=mix(vec3(.161,.082,.033),vec3(.061,.124,.036),moss);
+    floorColor*=clamp(1.+d*.38,.3,2.);
+    g=mix(g*mix(vec3(1.),vec3(.53,.7,.87),grove),floorColor,.66*deep);
   }
   // A bank is not a ring. Here the land's own cover runs down to a dark wet lip, there a bar of silt lies open, and how wide
   // either is wanders along the shore. Next to the water the silt is soaked, in a line that follows the water's edge.
@@ -331,7 +382,29 @@ if (vKind.x == 0) {
     // Silt is ground from what lies round the pool: greyer on scree, redder on red earth. Under turf it stays the colour of sand.
     if (!icy && !isWater(land)) { vec3 kin = uTerB[land]; silt = mix(silt,kin*(dot(silt,vec3(.3,.6,.1))/max(dot(kin,vec3(.3,.6,.1)),.06)),.38*(1.-LUSH[land])); }
     if (!icy) silt = mix(silt,vec3(.74,.82,.89)*(.62+.5*grit.r),max(uSnow*.62,cold)*(1.-.55*soaked));
-    g = mix(g*mix(vec3(1.),vec3(.64,.69,.63),damp),silt,beach*(1.-smoothstep(.55,.82,c.wet)));
+    // Carry grains of sand and washed gravel across the water line.
+    // Bake this only in the bank strip, using the existing surface sheet.
+    if (uNatural>.5 && !icy) {
+      const int gravel = ${SURFACES.coral_gravel[0]}, sand = ${SURFACES.sand_02[0]};
+      float specks = reliefOf(texture(uSurface,vec3(gp*.89,float(gravel))).rgb,gravel);
+      float grains = reliefOf(texture(uSurface,vec3(gp*2.06,float(sand))).rgb,sand);
+      float shingle=smoothstep(.32,.68,along.x*.54+fine.w*.46);
+      silt *= 1. + clamp(mix(.118*grains,.209*specks,shingle),-.48,.47);
+      // Waterlogged soil darkens at freshwater margins. Damp moss
+      // follows pockets of turf, fading out on ice, sand and open mud.
+      if (pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
+        float turf = isWater(land) ? 0. : LUSH[land];
+        float coverNoise = .51*along.y+.23*bend.z+.13*nib.z+.13*n1.x+.054*specks;
+        float live = turf*smoothstep(.35,.64,coverNoise+.13*c.woods)*(1.-smoothstep(.26,.58,c.wet));
+        vec3 moss = vec3(.104,.148,.042)*(.63+.51*grit.r+.11*grains);
+        silt *= mix(vec3(1.),vec3(.58,.66,.68),clamp(.24+soaked*.55+.42*c.woods,0.,1.)*(1.-cold));
+        silt = mix(silt,moss,live*.85*(1.-uSnow));
+      }
+      float tide=c.wet+.032*(fine.x-.5)+.015*(nib.y-.5)+.01*specks;
+      float lip=smoothstep(.403,.49,tide)*(1.-smoothstep(.49,.55,tide));
+      silt *= mix(vec3(1.),vec3(.68,.74,.77),lip);
+    }
+    g = mix(g*mix(vec3(1.),vec3(.64,.69,.63),damp),silt,beach*(1.-smoothstep(.58,.82,c.wet)));
   }
   // Where the slope is too much for the cover, the rock shows. The slope is known corner by corner of the fans, so its edge is broken up by the
   // lie of the cover itself before it is drawn: a hem cut straight from the slope follows the triangles as a row of teeth.
@@ -387,7 +460,7 @@ void main(){ vLie = normal; vKind = KIND; vTone = TONE; vAux = aMat.w / 255.0; v
 const sprayCell = (id: 'plume' | 'grass') => 'vec3(' + leafCell(id).join(',') + ')';
 const VERT_PARS = /* glsl */`
 ${GLSL_SWAY_PARS.replace('attribute float aSway;', '')}${KIND}
-uniform vec3 uCover;
+uniform vec3 uCover; uniform vec4 uMonthMix;
 uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform float uSnow; uniform vec3 uField; uniform sampler2D uOver; uniform float uOverOn; varying vec4 vOwn; varying vec2 vSpray;
 `;
 const VERT = /* glsl */`
@@ -408,7 +481,7 @@ if (KIND.x == 1 || KIND.x == 4) {
     } else if (tag >= ${BED_SHADE}) {
       vSpray = vec2(-3.,float(tag & 7)*.5);
     } else if (tag >= ${RUSH}) {
-      float t = float(tag & 7) * .5;
+      float t = float(tag & 3) * .5;
       float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
       transformed.xz += vec2(.024,.013)*sway;
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
@@ -417,6 +490,9 @@ if (KIND.x == 1 || KIND.x == 4) {
         transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
         vSpray = vec2(-2.,t);
       } else {
+        float meadow = .5+.5*sin(dot(p,vec2(.93,1.73))+sin(p.x*3.7));
+        c *= mix(vec3(.68,.91,1.36),vec3(1.16,1.09,.97),meadow);
+        if (tag >= ${RUSH_SEED}) c = vec3(.53,.335,.124)*TONE;
         c = mix(c,vec3(.81,.84,.85),uSnow*.57);
         vSpray = vec2(-1.,t);
       }
@@ -427,6 +503,7 @@ if (KIND.x == 1 || KIND.x == 4) {
     // Pebbles share the hue of the soil, with a pale edge on ice and
     // muted warm and cool greys on sand and tidal stone.
     c = mix(c, vec3(dot(c,vec3(.28,.61,.11))),.43);
+    vSpray=vec2(0.,-1.);
     if (KIND.y == 11 || KIND.y == 31) c = mix(c,vec3(.51,.55,.44)*TONE,.44);
   }
   bool mine = (int(texelFetch(uTiles, ivec2(clamp(floor(p + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0; if (!mine) c = mix(c, mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), uField, 0.25), 0.2);
@@ -446,7 +523,12 @@ ${GLSL_CAUSTIC}
 `;
 const LIT = /* glsl */`
 vec4 paint = vOwn.a > 0.5 ? vec4(vOwn.rgb, 0.0) : sheetAt();
-if (vSpray.x > 0.) {
+if (vSpray.y < -.5 && vSpray.x==0.) {
+  // Fine speckling on the pebbles, anchored to the stone.
+  vec2 at=vWorld.xz+vWorld.y*vec2(.8,.36);
+  float mineral=nz(at*9.).x*.31+nz(at*58.).y*.39;
+  paint.rgb*=.65+mineral;
+} else if (vSpray.x > 0.) {
   vec4 tuft = texture2D(uSprays,vSpray);
   if (tuft.a < .45) discard;
   float height = fract(vSpray.y * ${LEAF_GRID}.0);
@@ -501,6 +583,8 @@ export class Ground {
   private readonly chunks: (THREE.Mesh | null)[] = [];
   private readonly dirty = new Set<number>();
   private readonly tiles: Uint8Array; private readonly before: Uint8Array;
+  private canopyVersion=-1;
+  private woods?:Uint8Array;
   private readonly tris = new Tris();
   private readonly cw: number; private readonly ch: number;
   private rim: THREE.Mesh | null = null; private rimDirty = true;
@@ -554,32 +638,63 @@ export class Ground {
     const d = ditches(r, i, j);
     return Math.max(reliefY(r, u, v, d, nearWater(r, i, j)) + level - groundY(w, u, v), d.length ? -9 : level - WATER_DROP - 0.17);
   }
+  /** A planting stroke changes the forest floor, even on level land.
+   * Keep shore distances, mowing and the land outside the park intact. */
+  updateWoodland(sim: Sim) {
+    if (sim.d.versions.props === this.canopyVersion) return;
+    const w = sim.state.world, a = this.apron, row = w.w + a * 2;
+    const woods = woodland(w, sim.state.props);
+    this.canopyVersion = sim.d.versions.props;
+    const changed = new Set<number>();
+    for (let i = 0; i < woods.length; i++) {
+      if (woods[i] === this.woods?.[i]) continue;
+      const x = i % w.w, y = i / w.w | 0, k = ((y + a) * row + x + a) * 4 + 1;
+      this.tiles[k] = this.before[k] = (this.tiles[k] & 63) | (woods[i] << 6);
+      changed.add((y >> 3) * 4096 + (x >> 3));
+    }
+    this.woods = woods;
+    if (changed.size) {
+      this.touchBlocks(w, changed);
+      this.u.uTiles.value!.needsUpdate = true;
+    }
+  }
+
   /** Copy everything the shader needs to know about each tile. Small enough to do whole. */
   readTiles(sim: Sim): void {
     const w = sim.state.world, n = w.w * w.h, r = this.relief, t = this.tiles, dirt = new Map<number, number>(), tanks = new Set<number>();
     r.world = w; r.exhibitAt = sim.d.exhibitAt; r.built = sim.d.buildingAt; r.tank.fill(0);
     for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = e.salinity === 'salt' ? SALT_TANK : FRESH_TANK; } }
+    if(!this.woods||this.canopyVersion!==sim.d.versions.props){
+      this.woods=woodland(w,sim.state.props);
+      this.canopyVersion=sim.d.versions.props;
+    }
     const shore = shoreDistance(r), kept = this.kept(w, r.built, r.exhibitAt);
     const A = this.apron, row = w.w + A * 2; if (A) { const id = outerTerrain(w); this.sea = false; for (let y = -A; y < w.h + A; y++) for (let x = -A; x < w.w + A; x++) if (x < 0 || y < 0 || x >= w.w || y >= w.h) { const k = ((y + A) * row + x + A) * 4; t[k] = id(x, y); t[k + 1] = y >= w.h ? 5 << 3 : 0; t[k + 2] = WATER_ID[t[k]] ? 255 : 0; t[k + 3] = 0; if (WATER_ID[t[k]]) this.sea = true; } }
     for (let i = 0; i < n; i++) {
-      const ex = r.exhibitAt[i], k = (((i / w.w | 0) + A) * row + (i % w.w) + A) * 4; t[k] = w.terrain[i]; t[k + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0) | (kept[i] << 3);
+      const ex = r.exhibitAt[i], k = (((i / w.w | 0) + A) * row + (i % w.w) + A) * 4; t[k] = w.terrain[i]; t[k + 1] = (w.owned[i] ? 1 : 0) | (r.tank[i] ? 2 : 0) | (ex ? 4 : 0) | (kept[i] << 3) | (this.woods[i] << 6);
       t[k + 2] = shore[i]; t[k + 3] = ex && !r.tank[i] ? Math.round(Math.min(100, dirt.get(ex) ?? 0) * DIRT_STEPS / 100) * (255 / DIRT_STEPS) : 0;
     }
     const rim = new Int32Array(TERRAIN_IDS.length); for (let i = 0; i < n; i++) { const x = i % w.w, y = (i / w.w) | 0; if (!x || !y || x === w.w - 1 || y === w.h - 1) rim[w.terrain[i]]++; } this.edge = rim.indexOf(Math.max(...rim));
     if (tanks.size) this.know('TANKS'); if (this.sea) this.know('SEA');
-    // Dirt creeps up in every exhibit day by day. That alone is no reason to paint the whole park again: the sheet is told which blocks of land it lies on.
+    // A change of dirt or tree cover can be painted locally. Include
+    // the neighboring texels sampled on either side of a block edge.
     const b = this.before, soiled = new Set<number>(); let dirtier = false, other = !this.read; this.read = true;
     for (let k = 0; k < t.length && !other; k += 4) {
-      if (t[k] !== b[k] || t[k + 1] !== b[k + 1] || t[k + 2] !== b[k + 2]) other = true;
-      else if (t[k + 3] !== b[k + 3]) { const i = k >> 2, x = i % row - A, y = (i / row | 0) - A; dirtier = true; soiled.add((y >> 3) * 4096 + (x >> 3)); }
+      if (t[k] !== b[k] || ((t[k + 1] ^ b[k + 1]) & 63) || t[k + 2] !== b[k + 2]) other = true;
+      else if (t[k + 1] !== b[k + 1] || t[k + 3] !== b[k + 3]) { const i = k >> 2, x = i % row - A, y = (i / row | 0) - A; dirtier = true; soiled.add((y >> 3) * 4096 + (x >> 3)); }
     }
     if (other) this.turns++;
-    else for (const k of soiled) {
-      const x0 = (k % 4096) * 8, y0 = (k / 4096 | 0) * 8, x1 = Math.min(w.w, x0 + 8), y1 = Math.min(w.h, y0 + 8); let lo = 99, hi = 0;
+    else this.touchBlocks(w, soiled);
+    if (other || dirtier) { b.set(t); this.u.uTiles.value!.needsUpdate = true; }
+  }
+
+  private touchBlocks(w: Sim['state']['world'], blocks: Set<number>) {
+    for (const k of blocks) {
+      const x = (k % 4096) * 8, y = (k / 4096 | 0) * 8;
+      const x0=Math.max(0,x-1), y0=Math.max(0,y-1), x1=Math.min(w.w,x+9), y1=Math.min(w.h,y+9); let lo = 99, hi = 0;
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const h = w.heights[y * (w.w + 1) + x]; if (h < lo) lo = h; if (h > hi) hi = h; }
       this.sheet.touch(x0, levelY(lo) - 1, y0, x1, levelY(hi) + 0.2, y1);
     }
-    if (other || dirtier) { b.set(t); this.u.uTiles.value!.needsUpdate = true; }
   }
   /** 0..7 how well the grass is kept: short and even for a few tiles round paths and buildings, let go beyond, and never cut inside an exhibit. */
   private kept(w: Sim['state']['world'], built: Int32Array, yard: Int32Array): Uint8Array {
@@ -637,7 +752,7 @@ export class Ground {
   }
   /** The commonest ground along the rim of the map, `sea` whether open water lies beyond it. */
   private edge = 0; private sea = false; private read = false;
-  /** Goes up when the tiles change in anything but dirt, and everything painted has to be gone over. */
+  /** Rises for edits that affect the whole cached picture. */
   private turns = 0;
   private level = 0; private readonly ranges: [number, number, number][] = [];
   /** Draw as much of the ground as the distance deserves. */

@@ -23,6 +23,7 @@ import { lift } from './models-guideway.ts';
 import type { ModelLight } from '../core/types.ts';
 import { LOOKS } from './view-mood.ts';
 import { Kit } from './kit.ts';
+import { GLSL_SURFACE, GLSL_TERRAIN, details } from './view-surface.ts';
 import { TABLE_SOIL } from './view-exhibit-ground.ts';
 import { PAVING, PATH_MATH } from './view-paving.ts';
 import type { TransportKind, PaintId, StationRoof } from '../core/types.ts';
@@ -56,9 +57,10 @@ export class Studio {
     this.sun.position.set(-6, 8.5, 4.4); this.sun.shadow.camera.near = 0.5; this.sun.shadow.camera.far = 24;
     this.soil.onBeforeCompile=shader=>{
       shader.uniforms.uNoise=this.shade.u.uNoise;
+      Object.assign(shader.uniforms, details);
       shader.vertexShader='attribute float aRoad; attribute float aBank; varying float vBank; varying vec2 vPoint; flat varying float vRoad;\n'+
         shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPoint=position.xz; vRoad=aRoad; vBank=aBank;');
-      shader.fragmentShader='#define IN_MODEL\nvarying float vBank; varying vec2 vPoint; flat varying float vRoad;\n'+GLSL_NOISE+PATH_MATH+PAVING+
+      shader.fragmentShader='#define IN_MODEL\nvarying float vBank; varying vec2 vPoint; flat varying float vRoad;\n'+GLSL_NOISE+GLSL_SURFACE+GLSL_TERRAIN+PATH_MATH+PAVING+
         shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
           float pixel=max(length(fwidth(vPoint))*.6,1e-4);
           if(vRoad>=0.) diffuseColor.rgb=paving(int(vRoad),vPoint,0.,pixel,diffuseColor.rgb);
@@ -211,7 +213,7 @@ export class Studio {
     const n = kind === 'terrain' ? 2 : 3; let b = this.blocks.get(n);
     if (!b) {
       const world: World = { w: n, h: n, heights: new Uint8Array((n + 1) ** 2).fill(2), terrain: new Uint8Array(n * n), path: new Uint8Array(n * n), barrier: new Uint8Array(edgeCount(n, n)), barrierCond: new Uint8Array(edgeCount(n, n)).fill(100), litter: new Uint8Array(n * n), owned: new Uint8Array(n * n).fill(1) };
-      const sim = { state: { world, exhibits: [], climate: 'temperate' }, d: { exhibitAt: new Int32Array(n * n), buildingAt: new Int32Array(n * n) } } as unknown as Sim, root = new THREE.Group(), ground = new Ground(root, this.shade, sim, true); this.blocks.set(n, b = { sim, root, ground, water: new Water(root, this.shade, ground) });
+      const sim = { state: { world, exhibits: [], props: [], climate: 'temperate' }, d: { versions: { props: 0 }, exhibitAt: new Int32Array(n * n), buildingAt: new Int32Array(n * n) } } as unknown as Sim, root = new THREE.Group(), ground = new Ground(root, this.shade, sim, true); this.blocks.set(n, b = { sim, root, ground, water: new Water(root, this.shade, ground) });
     }
     const w = b.sim.state.world, rooms = b.sim.d.exhibitAt; w.terrain.fill(0); w.path.fill(0); w.barrier.fill(0); rooms.fill(0);
     if (kind === 'terrain') {

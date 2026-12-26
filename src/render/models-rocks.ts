@@ -24,10 +24,49 @@ export const mineral = (s: Stone, seed: number, top: number) => (x: number, y: n
   const n = lumpy(x * 7, y * 7, z * 7, seed), f = lumpy(x * 23, y * 23, z * 23, seed + 3), k = 0.42 + up * 0.42 + n * 0.16 + f * 0.07; let c = k < 0.5 ? blend(rgb(s.lo), rgb(s.mid), Math.max(0, k * 2)) : blend(rgb(s.mid), rgb(s.hi), Math.min(1, k * 2 - 1));
   if (s.bands) { const b = Math.sin(y * 46 + n * 1.6); if (b > 0.45 && up < 0.6) c = blend(c, rgb(s.bands), 0.55); } if (s.moss && up > 0.25 && lumpy(x * 5 + 3, y * 5, z * 5, seed + 9) > 0.34) c = blend(c, rgb(s.moss), 0.5); return shade(c, 0.66 + 0.34 * Math.min(1, y / (top * 0.35) + 0.15));
 };
-const boulder: Grow = (k, v) => {
-  k.crease = 34; const set = [[[0, 0, 0.27, 0.27, 0.24, 2], [0.2, 0.15, 0.12, 0.13, 0.11, 1], [-0.19, 0.16, 0.08, 0.08, 0.08, 1]], [[-0.07, 0, 0.21, 0.29, 0.22, 2], [0.15, -0.03, 0.17, 0.2, 0.18, 2]], [[0, 0.02, 0.29, 0.25, 0.23, 2], [-0.19, 0.15, 0.11, 0.1, 0.1, 1], [0.2, -0.13, 0.1, 0.1, 0.09, 1]]][v];
-  set.forEach(([x, z, rx, h, rz, d], i) => k.dress(rough(v * 7 + i + 2, d, { flat: i ? 0 : 0.78 }), mineral(FIELD_ROCK, v * 5 + i, 0.5), { p: [x, h * 0.8, z], s: [rx * 1.06, h, rz * 1.06], r: [0, i * 2 + v, i ? 0.2 : 0.05] }));
+// Keep a shallow foot in the ground even when the cut planes leave one
+// face much flatter than the others. All dimensions are local to a plant.
+function outcrop(k:Plant, stone:Stone, seed:number, cut:number, top:number, tilt:number,
+  x:number,z:number,rx:number,ry:number,rz:number,turn:number) {
+  const g=rough(seed,cut,{cuts:14,flat:top,wob:.122});
+  g.scale(rx,ry,rz);
+  g.rotateZ(tilt);
+  g.rotateY(turn);
+  g.computeBoundingBox();
+  g.translate(x,-g.boundingBox!.min.y-.13*ry,z);
+  k.dress(g,mineral(stone,seed,ry*1.58));
+}
+
+const boulder: Grow = (k,v,_s,r) => {
+  k.crease=31;
+  const granite:Stone={hi:'#BDB6A6',mid:'#92887B',lo:'#544E45',moss:'#7E8A49',bands:'#887765'};
+  const turn=.38+v*.41;
+  outcrop(k,granite,v*5+3,3,[.48,.67,.38][v],[-.23,.07,.18][v],
+    -.055,.015,.299,.31,.26,turn);
+  // An inclined shoulder breaking away along the grain, a few small
+  // chips at the foot. Vary the aspect, rather than scaling a sphere.
+  outcrop(k,granite,29+v,1,.53,-.23,.165,-.064,.143,.16+r()*.078,.185,turn-.22);
+  for(let i=0;i<3;i++){
+    const a=turn+i*2.14, scale=.062+.056*r();
+    outcrop(k,granite,i+74,1,.63,-.26,.252*Math.cos(a),.24*Math.sin(a),scale,scale*.67,scale*.81,-a);
+  }
 };
+
+const erratic:Grow=(k,v,_s,r)=>{
+  k.crease=27;
+  const gneiss:Stone={hi:'#B6BAB5',mid:'#777F83',lo:'#414451',bands:'#939182',moss:'#879657'};
+  const a=[-.26,.29,.13][v];
+  // A broad scoured top and slanting fracture planes. Small angular
+  // fragments carry the cooler mineral color down into the moraine.
+  outcrop(k,gneiss,80+v,3,[.46,.59,.69][v],a,-.073,-.046,.493,.498,.446,v*.72);
+  outcrop(k,gneiss,33+v,2,.47,a+.093,.232,.185,.271,.342,.266,v*.72+.24);
+  for(let i=0;i<5;i++){
+    const angle=(i+.33*r())*TAU/5+v, size=(i===v?.196:.072)+r()*.058;
+    outcrop(k,gneiss,136+i+v,i%2, .56,a-.17,.45*Math.cos(angle),.408*Math.sin(angle),
+      size,size*.83,size*.64,-angle);
+  }
+};
+
 /** Flared sandstone beds with the last course planed level.
  * The long axis of all three perches is local +X. The same height
  * appears in the catalogue and in the animals' jumping arcs. */
@@ -151,17 +190,64 @@ const iceSlab: Grow = (k, v) => {
     paint,{s:[.607,1,.437]});
 };
 
-const hollowLog: Grow = (k, v, s) => {
-  const L = 0.6, R = 0.165, r = R * 0.72, on = (g: ReturnType<typeof lathe>) => { g.rotateZ(Math.PI / 2); g.translate(0, R * 0.97, 0); return g; };
-  const bark = ['#8B6B4F', '#7C6654', '#93754F'][v], ph = 0.3;
-  k.add(on(lathe([[R * 1.06, -L / 2], [R, -L * 0.1], [R * 0.95, L * 0.2], [R, L / 2]], 9, { wob: 0.05, seed: v + 1, phase: ph })), bark, { top: by(s, '#7E9A52', '#6F9150', '#9A8A55', '#A79A86') });
-  const lip = (x: number, R1: number): V3[][] => Array.from({ length: 9 }, (_, i) => { const p = (t: number, q: number): V3 => [x, R * 0.97 + Math.cos((t / 9) * TAU + ph) * q, Math.sin((t / 9) * TAU + ph) * q]; return [p(i, R1), p(i + 1, R1), p(i + 1, r), p(i, r)]; });
-  k.sheet([...lip(-L / 2, R * 1.03), ...lip(L / 2, R * 0.98)], '#D9B98C');
-  const inner = lathe([[r, -L / 2], [r * 0.95, 0], [r, L / 2]], 9, { phase: ph }).attributes.position.array, dark: V3[][] = [];
-  for (let i = 0; i < inner.length; i += 9) dark.push([0, 3, 6].map((o): V3 => [-inner[i + o + 1], inner[i + o] + R * 0.97, inner[i + o + 2]]));
-  k.sheet(dark, '#3B2A25');
-  k.add(pipe([[0.08, R * 1.7, 0.03], [0.13, R * 2.05, 0.09]], [0.045, 0.03], 5), bark); k.add(lathe([[0.03, 0], [0, 0.004]], 5), '#D9B98C', { p: [0.13, R * 2.05, 0.09], r: [0.6, 0, -0.5] });
-  if (v !== 2) for (const [x, y, z, q] of [[-0.12, 0.22, 0.15, 0.045], [-0.05, 0.17, 0.165, 0.036], [-0.17, 0.15, 0.16, 0.03]]) k.add(lathe([[q, 0], [q * 0.7, 0.014], [0, 0.018]], 6), '#E9A15A', { p: [x, y, z] });
+// Model the outer bark, the broken sapwood and the hollow from a single
+// set of points. The jagged rim then remains closed from either end.
+const hollowLog: Grow = (k,v,s,r) => {
+  const n=18, rings=5, phase=.53*v;
+  const shell:V3[][]=[], hollow:V3[][]=[];
+  const grain=Array.from({length:n},(_,i)=>({
+    t:TAU*(i+r()*.22)/n+phase,
+    ridge:.94+r()*.119,
+    start:-.293+(r()-.53)*.066+(i===v?.073:0),
+    end:.289+(r()-.5)*.081-(i===v+2?.067:0),
+  }));
+  for(let j=0;j<rings;j++){
+    const t=j/(rings-1);
+    shell[j]=[];hollow[j]=[];
+    for(const g of grain){
+      const a=g.t+.15*t+.035*Math.sin(t*4+phase);
+      const x=g.start*(1-t)+g.end*t;
+      const radius=(.177-.041*t)*g.ridge*(.95+.084*r());
+      const y=.133+.008*Math.cos(t*7+phase),z=.021*Math.sin(t*4+phase);
+      const edge=(d:number):V3=>[x,y+Math.cos(a)*d*.951,z+Math.sin(a)*d];
+      shell[j].push(edge(radius));
+      hollow[j].push(edge(radius*(.65+r()*.14)));
+    }
+  }
+  const surface=(strips:V3[][],paint:ReturnType<typeof mineral>)=>{
+    const vertices:number[]=[];
+    for(let j=0;j<strips.length-1;j++)for(let i=0;i<n;i++){
+      const h=(i+1)%n, a=strips[j], b=strips[j+1];
+      vertices.push(...a[i],...a[h],...b[h],...a[i],...b[h],...b[i]);
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    k.dress(g,paint);
+  };
+  const bark=rgb(['#88694B','#725C47','#856D56'][v]);
+  const moss=rgb(by(s,'#719348','#668445','#918348','#9D9675'));
+  const growth=(x:number,y:number,z:number)=>lumpy(x*6,y*6,z*7,v+4);
+  surface(shell,(x,y,z,up)=>{
+    const h=growth(x,y,z), patch=Math.min(1,Math.max(0,up*.83+h*1.7+.17));
+    return shade(blend(bark,moss,patch),.74+.32*h+.28*Math.max(0,up));
+  });
+  surface(hollow.slice().reverse(),(x,y,z)=>shade(rgb('#574535'),.21+Math.abs(x)*2.27+.12*growth(x,y,z)));
+  const weathered=(x:number,y:number,z:number)=>blend(rgb('#8C6D50'),rgb('#DFB47F'),.5+.44*growth(x,y,z));
+  surface([hollow[0],shell[0]],weathered);
+  surface([shell[rings-1],hollow[rings-1]],weathered);
+  // Broken side branches with a thin exposed cut and small turkey-tail
+  // fungi growing out in shelves on the damper side of the log.
+  const x=.066-.081*v;
+  k.add(pipe([[x,.197,.042],[x+.022,.281,.073],[x+.086,.336,.097]],
+    [.062,.044,.029],8),'#694E37');
+  k.add(lathe([[.031,0],[.022,.007],[0,.004]],8,{wob:.17,seed:v+31}),'#B68C60',
+    {p:[x+.086,.336,.097],r:[.21,0,-.8]});
+  if(v!==2)for(let i=0;i<4;i++){
+    const q=.032+r()*.024;
+    k.add(lathe([[0,0],[q,.009],[q*.84,.013],[q*.43,.018],[0,.021]],9,
+      {seed:5+i,wob:.129}),'#C0A275',{top:'#896342',
+        p:[-.193+i*.048,.175+.025*Math.sin(i*2.4),.158],s:[1,.85,.78],r:[-.14,i*.22,0]});
+  }
 };
 
 const termiteMound: Grow = (k, v) => {
@@ -169,4 +255,4 @@ const termiteMound: Grow = (k, v) => {
   spires.forEach(([x, z, R, h, seed]) => k.dress(lathe([[1.3, -0.01], [1.02, 0.1], [0.86, 0.3], [0.7, 0.55], [0.48, 0.8], [0.2, 0.95], [0, 1]], 9, { wob: 0.1, seed, stagger: true }), (a, y, b, up) => shade(blend(lo, hi, 0.42 + 0.35 * up + 0.3 * lumpy(a * 12, y * 6, b * 12, seed)), 0.72 + 0.4 * Math.min(1, y * 3)), { p: [x, 0, z], s: [R, h, R] }));
 };
 
-export const ROCKS = { boulder, sun_ledge:sunLedge, sandstone_slab: sandstoneSlab, basalt_columns: basaltColumns, ice_slab: iceSlab, hollow_log: hollowLog, termite_mound: termiteMound } satisfies Record<string, Grow>;
+export const ROCKS = { boulder, erratic, sun_ledge:sunLedge, sandstone_slab: sandstoneSlab, basalt_columns: basaltColumns, ice_slab: iceSlab, hollow_log: hollowLog, termite_mound: termiteMound } satisfies Record<string, Grow>;

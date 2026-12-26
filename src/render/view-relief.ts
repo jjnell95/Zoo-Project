@@ -1,7 +1,7 @@
 // The shape of the ground, without three.js: where water sinks it, where a moat cuts it, how a path slab is
 // outlined, and the triangles of one chunk. Pure functions, so they can be tested in node.
 import type { World } from '../core/types.ts';
-import { LEVEL_H } from '../core/types.ts';
+import { LEVEL_H, WATER_DROP } from '../core/types.ts';
 import { TERRAIN_IDS, BARRIER_IDS, PATH_IDS } from '../content/ids.ts';
 import { soilType, TERRAIN } from '../content/terrain.ts';
 import { hash2 } from '../core/rng.ts';
@@ -10,7 +10,7 @@ import { noiseAt, warp, fray } from './view-shade.ts';
 import { flowPaths, type Flow } from './view-flow.ts';
 
 export const CHUNK = 16;
-export const WATER_DROP = 0.1;      // pond surface below the bank
+export { WATER_DROP };
 export const WATER_BED = 0.44;      // pond floor below the bank
 export const MOAT_DEPTH = 0.72;
 export const PATH_RISE = 0.05;
@@ -168,6 +168,10 @@ export class Tris {
 
 // Sparse detail by terrain: [per tile, density, height, spread]. chips = stones, cones, shells.
 const TUFT: Partial<Record<string, [number, number, number, number]>> = {
+  feather_moss:[.8,4,.081,.068],bilberry_heath:[1.49,5,.137,.109],
+  rain_litter:[1.3,4,.158,.117],laterite:[.14,3,.116,.083],
+  oak_litter:[.46,3,.099,.077],bluebell_wood:[1.31,5,.122,.088],
+  wind_sand:[.061,3,.089,.062],desert_pavement:[.148,4,.136,.087],
   marsh: [2.34, 7, .34, .135], hummocks: [1.24, 5, .215, .114], tundra: [1.1, 5, .11, .106],
   lichen_rock: [.34, 4, .085, .058], moraine: [.11, 3, .084, .057],
   straw: [1.45, 6, 0.26, 0.12], fescue: [1.62, 7, 0.28, 0.12], bamboo_mat: [0.36, 4, 0.12, 0.08],
@@ -175,6 +179,8 @@ const TUFT: Partial<Record<string, [number, number, number, number]>> = {
   lawn: [0.22, 3, 0.085, 0.05], savanna: [2.12, 5, 0.264, 0.19], prairie: [1.52, 5, 0.223, 0.14], jungle: [2.03, 4, 0.231, 0.206], woodland: [.86, 4, .163, .131], taiga: [0.4, 3, 0.09, 0.05], sand: [0.08, 4, 0.13, 0.07], redearth: [0.49, 5, 0.158, 0.114], mud: [0.45, 4, 0.22, 0.05],
 };
 const CHIPS: Partial<Record<string, [number, number]>> = {
+  feather_moss:[.24,.038],bilberry_heath:[.21,.04],rain_litter:[.13,.048],
+  laterite:[.63,.061],oak_litter:[.29,.04],wind_sand:[.085,.038],desert_pavement:[2.17,.064],
   moraine: [1.75,.115], tidal_rock: [1.35,.074], blue_ice: [.46,.105],
   tundra: [.46,.061], lichen_rock: [1.19,.074],
   limestone: [0.91, 0.068], needlebed: [0.4, 0.04], shell_bed: [0.9, 0.045], black_sand: [0.3, 0.058], shale: [0.68, 0.056], woodland: [0.2, 0.04], taiga: [0.3, 0.035], sand: [0.2, 0.04], redearth: [0.45, 0.06], scree: [1.1, 0.075], snow: [0.12, 0.08], mud: [0.15, 0.05], reef: [0.9, 0.07], savanna: [0.1, 0.05] };
@@ -201,7 +207,7 @@ function chipStone(out: Tris, id: number, px: number, py: number, pz: number, a:
 
 // Stands of rushes on open freshwater banks. Use a dedicated range of the
 // blade tags so these stay rooted when the travelling fine-grass patch moves.
-export const RUSH = 104;
+export const RUSH = 104, RUSH_SEED = 108;
 export const EELGRASS = 112, ALGAE = 120, BED_SHADE = 128;
 /** A small contact shadow ties each clump to the bottom. The shader
  * samples the actual painted substrate beneath it. */
@@ -216,9 +222,9 @@ export function holdfast(out: Tris, id: number, x: number, y: number, z: number,
 }
 
 
-function sedge(out: Tris, reed: number, px: number, py: number, pz: number, u: number, v: number, angle: number, scale: number, tall: number, tag: number) {
-  for (let i=0;i<(tag === RUSH ? 10 : 8);i++) {
-    const a=angle+2.4*i, dx=Math.cos(a), dz=Math.sin(a), width=(tag === RUSH ? .012 : .016+.012*hash2(u,v+i,162))*scale;
+function sedge(out: Tris, reed: number, px: number, py: number, pz: number, u: number, v: number, angle: number, scale: number, tall: number, tag: number, blades = tag === RUSH ? 10 : 8) {
+  for (let i=0; i<blades; i++) {
+    const a=angle+2.4*i, dx=Math.cos(a), dz=Math.sin(a), width=(tag === RUSH ? .011+.007*hash2(v,u+i,163) : .016+.012*hash2(u,v+i,162))*scale;
     const h=tall*(.36+.67*hash2(u+i,v,303)), run=tall*(.1+.49*hash2(u,v+i,304));
     const foot = tag === RUSH ? .019 : .009;
     const sx=px+dx*foot, sz=pz+dz*foot, mx=sx+dx*run*.28, mz=sz+dz*run*.28;
@@ -228,6 +234,33 @@ function sedge(out: Tris, reed: number, px: number, py: number, pz: number, u: n
     out.tri(sx-fx,base,sz-fz, sx+fx,base,sz+fz, mx-wx,mid,mz-wz, MODE.blade,reed,33,33,c,tag,tag,tag+1);
     out.tri(sx+fx,base,sz+fz, mx+wx,mid,mz+wz, mx-wx,mid,mz-wz, MODE.blade,reed,33,c,c,tag,tag+1,tag+1);
     out.tri(mx-wx,mid,mz-wz, mx+wx,mid,mz+wz, sx+dx*run,tip,sz+dz*run, MODE.blade,reed,c,c,c+44,tag+1,tag+1,tag+2);
+  }
+}
+
+/** A fan of fine leaves between the larger individual blades.
+ * Grass and reeds use the same atlas for these thin silhouettes. */
+function spray(out:Tris, id:number, x:number, y:number, z:number, angle:number, span:number, h:number, tone:number, cell:number) {
+  const dx = Math.cos(angle)*span, dz = Math.sin(angle)*span;
+  const left = x-dx, right = x+dx, z0 = z-dz, z1 = z+dz, root = y-.012, tip = y+h;
+  const low = Math.floor(tone*.32), high = Math.min(255,tone+18);
+  out.tri(left,root,z0, right,root,z1, right,tip,z1, MODE.blade,id, low,low,high,cell,cell+1,cell+3);
+  out.tri(left,root,z0, right,tip,z1, left,tip,z0, MODE.blade,id, low,high,high,cell,cell+3,cell+2);
+}
+
+/** A pair of tapered seed spikes on wiry stems. The tip and head share
+ * the same wind weight so the spike stays attached as the bank bends. */
+function seedHeads(out:Tris, id:number, x:number, y:number, z:number, angle:number, h:number) {
+  for (const side of [-1,1]) {
+    const a = angle + side*.97, dx = Math.cos(a), dz = Math.sin(a);
+    const top = h*(side > 0 ? 1.18 : .98);
+    const footX = x - .017*dz, footZ = z + .017*dx;
+    const sx = footX + .16*top*dx, sz = footZ + .16*top*dz;
+    const sy = y + top*.78, w = .023*top, wx = dz*w, wz = -dx*w;
+    const r = RUSH, seed = RUSH_SEED + 2;
+    out.tri(footX-wx,y-.026,footZ-wz, footX+wx,y-.026,footZ+wz, sx,sy+.018,sz, MODE.blade,id,61,61,173,r,r,r+2);
+    const tx = sx + .059*top*dx, tz = sz + .059*top*dz;
+    out.tri(sx,sy,sz, sx-wx*1.8,sy+top*.077,sz-wz*1.8, sx+wx*1.8,sy+top*.077,sz+wz*1.8, MODE.blade,id,70,107,160,seed,seed,seed);
+    out.tri(sx-wx*1.8,sy+top*.077,sz-wz*1.8, sx+wx*1.8,sy+top*.077,sz+wz*1.8, tx,y+top,tz, MODE.blade,id,107,160,217,seed,seed,seed);
   }
 }
 
@@ -249,7 +282,7 @@ function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
     sedge(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag);
   }
 }
-export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out: Tris) {
+export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out: Tris, textured = true) {
   const w = r.world;
   let green = false, bank = false;
   for (let j=-1; j<=1; j++) for (let i=-1; i<=1; i++) {
@@ -275,12 +308,40 @@ export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out:
     if (hash2(u,v,310) < .19 + field*.18) {
       // Low stones of varying sizes, with the base tucked into the slope.
       const size = scale*(.047+.105*hash2(u,v,309)), tone = 69+Math.floor(hash2(u,v,301)*56);
-      chipStone(out,stone,px,py-size*.12,pz,angle,size,size*.68,tone);
+      chipStone(out,stone,px,py-size*.225,pz,angle,size,size*.69,tone);
+      // Small companions keep the isolated large stones from looking
+      // like identical dots. Set every base on the actual sloping bed.
+      if(size>.108){
+        const qx=px+Math.cos(angle)*size*1.12,qz=pz+Math.sin(angle)*size*1.12;
+        if(waterness(r,qx,qz)<.61&&!flow?.covers(qx,qz,.04))
+          chipStone(out,stone,qx,soilY(w,qx,qz,r)-size*.09,qz,angle+.54,size*.46,size*.32,tone+19);
+      }
       continue;
     }
-    if (!green || hash2(u,v,321) > 1.12 - field*1.32) continue;
-    const tall = .14+.23*scale;
+    if (!green) continue;
+    // Drifts form in sheltered patches. Leave open stretches as well
+    // as channels between plants, and never cross a tile into a path.
+    const patch = .66*field + .34*noiseAt(px*.44+13,pz*.44+17,2);
+    if (hash2(u,v,321) > 1.34 - patch*1.55) continue;
+    const tall = (.174+.283*scale)*(1.53-.84*patch);
     sedge(out, reed, px, py, pz, u, v, angle, scale, tall, RUSH);
+    if (hash2(u,v,311)<.48) seedHeads(out,reed,px,py,pz,angle,tall);
+    if (patch>.57) continue;
+    const tone = 121+Math.floor(hash2(u,v,320)*50);
+    if (textured) {
+      spray(out,reed,px,py,pz,angle,tall*.48,tall*.82,tone,0);
+      spray(out,reed,px,py,pz,angle+1.62,tall*.56,tall*.93,tone-21,4);
+    }
+    for(let j=0; j<3; j++){
+      const a = angle + 2.4*j, gap = .09+.12*hash2(u+j,v,326);
+      const qx = px+Math.cos(a)*gap, qz = pz+Math.sin(a)*gap;
+      if (qx<x || qx>=x+1 || qz<y || qz>=y+1 || flow?.covers(qx,qz,.06)) continue;
+      const edge = waterness(r,qx,qz);
+      if (edge<.225 || edge>.56) continue;
+      const qy = soilY(w,qx,qz,r), relative = .42+.44*hash2(u+j,v,323);
+      if (qy<groundY(w,qx,qz)-.15) continue;
+      sedge(out,reed,qx,qy,qz,u+j+57,v,a,scale*.87,tall*relative,RUSH,6);
+    }
   }
 }
 
@@ -375,13 +436,9 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
       const [px,py,pz] = p;
       for (let b=0; b<kinds; b++) {
         const a = angle + b*1.54, span = tuft[3]*size*(.87 + .35*hash2(y,b+x,41+k));
-        const dx = Math.cos(a)*span, dz = Math.sin(a)*span;
-        const tip = py + tuft[2]*size*(.64 + hash2(y,x+b,45+k)*.48);
-        const left = px - dx, right = px + dx, z0 = pz - dz, z1 = pz + dz, root = py-.012;
-        const low = Math.floor(tone * .32), high = Math.min(255,tone+18);
+        const height = tuft[2]*size*(.64 + hash2(y,x+b,45+k)*.48);
         const cell = hash2(x, y+b, 77+k) < .17 && tuft[1] >= 5 ? 4 : 0;
-        out.tri(left,root,z0, right,root,z1, right,tip,z1, MODE.blade,id, low,low,high,cell,cell+1,cell+3);
-        out.tri(left,root,z0, right,tip,z1, left,tip,z0, MODE.blade,id, low,high,high,cell,cell+3,cell+2);
+        spray(out,id,px,py,pz,a,span,height,tone,cell);
       }
     }
     if (chip) for (let k = 0, c = Math.floor(chip[0] + hash2(x, y, 21)); k < c; k++) {

@@ -52,7 +52,7 @@ import { Title } from './title.ts';
 import { Coach } from './coach.ts';
 import { blueprintSheet } from './blueprint-sheet.ts';
 import { printKey } from './print-items.ts';
-import { centreOf, iconBtn, planOf, refPoint } from './parts.ts';
+import { catalogClient, centreOf, iconBtn, refPoint } from './parts.ts';
 import { pending } from './offers.ts';
 import { boxOf, fitInto, takes, type Box } from './boxes.ts';
 import { BUILDINGS } from '../content/index.ts';
@@ -171,7 +171,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
   };
   /** Whose tastes the catalog shows: the exhibit the pointer was last in, unless something has been selected since. With nobody in it yet, those it is being made ready for. */
   function client(): Client | null {
-    const sim = app.sim(), of = (id: number): Client | null => { const l = [...new Set(sim.d.animalsIn(id).map(a => a.species))], plan = planOf(sim, id); return l.length ? { species: l, exhibit: id } : plan ? { species: [plan], exhibit: id } : null; }, r = inspect.current();
+    const sim = app.sim(), of = (id: number) => catalogClient(sim, id), r = inspect.current();
     if (r?.type === 'animal') { const a = sim.d.byId.animal(r.id); if (a) return (a.exhibit && of(a.exhibit)) || { species: [a.species], exhibit: 0 }; } if (r?.type === 'exhibit') { const c = of(r.id); if (c) return c; }
     return app.tools.over ? of(app.tools.over) : null;
   }

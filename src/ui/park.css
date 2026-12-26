@@ -764,7 +764,7 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
     grid-template-columns: minmax(0, 1fr) clamp(8rem, 100% - 17.8rem, 11rem);
   }
   .playing .departments select { padding-inline: .18rem; }
-  .playing .departments select + select { flex: 1.32; }
+  .playing .departments select + select { flex: 1.23; }
 }
 @container mm (max-width: 44.99rem) {
   .playing .big { border-width: 1px; background: var(--key); box-shadow: var(--raised); }
@@ -1040,7 +1040,12 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wild-activities { width:100%; }
 }
 @container mm (orientation: portrait) and (max-width:34rem) {
-  .wild-bottom:has(.activity-request) { width:min(96%,24rem); }
+  .wild-bottom:has(.activity-request) { width:min(96%,26rem); }
+  .wildlife .wild-controls .btn { padding:.08rem; gap:.2rem; }
+}
+/* Only collapse the camera keys onto one line when all nine still fit at 40px. */
+@container mm (orientation: portrait) and (min-width:26.25rem) and (max-width:34rem) {
+  .wild-bottom { width:min(96%,26rem); }
   .wild-controls { grid-template-columns:repeat(9,minmax(0,1fr)); gap:.14rem; }
   .wildlife .wild-controls .btn { grid-column:auto; padding:.08rem; }
   .wild-controls .btn span { display:none; }

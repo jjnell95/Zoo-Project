@@ -139,14 +139,24 @@ export interface Coat { leaf?: LeafId; size?: number; dense?: number; flat?: num
 /** Leaf masses given as [x, y, z, radius, height]: a dark heart in each that stops you seeing through, and bunches of leaves all over them, lighter toward the top. */
 export function crown(k: Kit, tones: Tones, lumps: number[][], seed: number, seg = 6, o: Coat = {}): void {
   const r = seeded(seed * 31 + 7), n = lumps.length, cx = lumps.reduce((a, l) => a + l[0], 0) / n, cz = lumps.reduce((a, l) => a + l[2], 0) / n, lo = Math.min(...lumps.map(l => l[1] - (l[4] ?? l[3] * 0.8) * 0.6)), hi = Math.max(...lumps.map(l => l[1] + (l[4] ?? l[3] * 0.8))), cy = lo + (hi - lo) * 0.38, dark = shade(rgb(tones[2]), 0.62), P = k instanceof Plant ? k : null, id = o.leaf ?? 'broad', flat = o.flat ?? 1;
+  const woody = !!P && hi > 1.06 && n >= 3;
   lumps.forEach(([x, y, z, R, h0], i) => {
     const h = h0 ?? R * 0.8, g = P ? heart(seed * 31 + i) : lump(seed * 31 + i, seg), place: Place = { p: [x, y - h * 0.04, z], s: [R * 0.8, h * 0.84, R * 0.8], r: [0, i * 1.7, 0] };
-    if (P) P.mark('hearts', () => P.dress(g, (_x, py) => blend(shade(dark, 0.8), shade(rgb(tones[1]), 0.72), (py - lo) / (hi - lo)), place)); else k.add(g, tones[2], place);
+    // Open spaces between the sprays at a branch tip. Keep the solid
+    // core around the wood, with a little bounced light on its underside.
+    if (woody) place.s = [R*.70,h*.73,R*.70];
+    if (P) P.mark('hearts', () => P.dress(g, (_x, py) => blend(shade(dark, woody ? 1.1 : 0.8), shade(rgb(tones[1]), 0.72), (py - lo) / (hi - lo)), place)); else k.add(g, tones[2], place);
     if (!P) return; const q = o.size ?? Math.min(0.26, Math.max(0.09, R * 0.6)), m = Math.max(5, Math.round((o.dense ?? 1) * 6.2 * (R * R + h * h) / 2 / (q * q * 0.5 * flat))), under = o.under ?? -0.42;
+    const drift = woody ? Math.sin(i*29.3 + seed*6.73) : 0;
     for (let j = 0; j < m; j++) {
-      const dy = 1 - (j + 0.5) / m * (1 - under), a = j * 2.39996 + i * 1.3, s = Math.sqrt(1 - dy * dy) * (0.915 + r() * 0.33 + 0.123 * Math.cos(5 * a + i)), dx = Math.cos(a) * s, dz = Math.sin(a) * s, px = x + dx * R * 0.84, py = y + dy * h * (.69 + r() * .31), pz = z + dz * R * 0.84;
+      const a = j * 2.39996 + i * 1.3 + drift*.59;
+      const bough = woody ? Math.cos(3*a + drift*2.1) : 0;
+      const dy = 1 - (j + 0.5) / m * (1 - under);
+      const s = Math.sqrt(1 - dy * dy) * (0.915 + r()*.33 + .123*Math.cos(5*a+i) + .118*bough);
+      const dx = Math.cos(a)*s, dz = Math.sin(a)*s;
+      const px = x + dx*R*.84, py = y + h*(dy*(.69+r()*.31) + bough*.121), pz = z + dz*R*.84;
       if (lumps.some((l, w) => w !== i && ((px - l[0]) / l[3]) ** 2 + ((py - l[1]) / (l[4] ?? l[3] * 0.8)) ** 2 + ((pz - l[2]) / l[3]) ** 2 < 0.5)) continue;
-      const u = (py - lo) / (hi - lo), c = ramp(tones, .035 + u * .67 + dy * .16 + (r() - .5) * .48), v = .74 + r() * .45;
+      const u = (py - lo) / (hi - lo), c = ramp(tones, .035 + u * .67 + dy * .16 + (r() - .5) * .48 + (woody ? .06 + drift*.066 + bough*.04 : 0)), v = .74 + r() * .45;
       P.bunch(id, [px, py, pz], q * (0.71 + r() * 0.55), shade(c, v), [(px - cx) * 1.6 + dx * 0.35, (py - cy) * 1.5 + dy * 0.4 + 0.22, (pz - cz) * 1.6 + dz * 0.35], Math.floor(r() * 8), flat, flat < 1 ? (r() - 0.5) * 0.35 : r() * 1.57);
     }
   });

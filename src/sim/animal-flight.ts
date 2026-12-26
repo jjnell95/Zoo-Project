@@ -53,13 +53,15 @@ function launch(s: Sim, a: Animal, x: number, y: number, z: number, tree: number
   return true;
 }
 
-export function takeWing(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body) {
+// An invitation checks the same clearances in preview and at takeoff.
+// Pass a starting branch for that check to leave the simulation RNG alone.
+export function takeWing(s: Sim, a: Animal, r: Region, peers: readonly Animal[], body: Body, first?: number) {
   // Upright on a branch, a bird has its tail hanging down, with a
   // smaller footprint than the same bird striding across the ground.
   const folded = { fore: body.fore * 0.75, aft: body.aft * 0.34, half: body.half };
   const n = r.boughs.length;
   if (!n) return false;
-  const start = randInt(s.state, 0, n - 1);
+  const start = first ?? randInt(s.state, 0, n - 1);
   for (let i = 0; i < Math.min(n, 22); i++) {
     const p = r.boughs[(start + i) % n];
     if (

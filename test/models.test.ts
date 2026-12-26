@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import type * as THREE from 'three';
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import { propModel, buildingModel, barrierModel, itemModel } from '../src/render/models.ts';
 import { barrierHeight } from '../src/render/models-barriers.ts'; import { SEATS } from '../src/render/models-seats.ts'; import { joints } from '../src/render/models-rocks.ts';
 import { RATIONS, type Ration } from '../src/content/rations.ts';
@@ -24,6 +24,27 @@ test('variants differ, and any variant number is accepted', () => {
   for (const id of PROP_IDS) assert.equal(new Set([0, 1, 2].map(v => sum(propModel(id, v, 'summer')))).size, 3, id);
   assert.equal(sum(propModel('oak', 4, 'summer')), sum(propModel('oak', 1, 'summer'))); assert.equal(sum(propModel('oak', -1, 'summer')), sum(propModel('oak', 2, 'summer')));
 });
+test('a fallen log has two open ends, an inner wall and a separate layer of bark', () => {
+  const ray = new THREE.Raycaster();
+  for (const v of [0, 1, 2]) {
+    const log = new THREE.Mesh(propModel('hollow_log', v, 'summer'), new THREE.MeshBasicMaterial());
+    const centre = new THREE.Vector3(0, PROPS.hollow_log.height * .38, 0);
+    for (const side of [-1, 1]) {
+      ray.set(centre, new THREE.Vector3(side, 0, 0));
+      assert.equal(ray.intersectObject(log).length, 0, 'the passage is clear');
+      // The visible surface must face the eye from either side of the wall.
+      ray.set(centre, new THREE.Vector3(0, 0, side));
+      const inside = ray.intersectObject(log)[0];
+      ray.set(centre.clone().setZ(side), new THREE.Vector3(0, 0, -side));
+      const outside = ray.intersectObject(log)[0];
+      assert.ok(inside && outside, 'both sides accept light');
+      assert.ok(inside.distance > .05 && 1 - outside.distance > inside.distance + .01);
+    }
+    log.geometry.dispose();
+    log.material.dispose();
+  }
+});
+
 test('deciduous trees turn four times a year, rocks never do', () => {
   for (const id of ['oak', 'maple', 'birch', 'willow', 'larch', 'ginkgo', 'berry_bush', 'bald_cypress', 'azalea'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 0, s)))).size, 4, id);
   for (const id of ['boulder', 'sandstone_slab', 'basalt_columns', 'ice_slab', 'termite_mound', 'spire', 'erratic', 'geode', 'ammonite'] as const) assert.equal(new Set(SEASONS.map(s => sum(propModel(id, 1, s)))).size, 1, id);

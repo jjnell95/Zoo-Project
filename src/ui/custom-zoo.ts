@@ -12,8 +12,9 @@ import { PAINTS, SCHEME_IDS, SCHEMES } from '../content/paints.ts';
 import { EDGING_IDS, EDGINGS } from '../content/edgings.ts';
 import { PATH_IDS } from '../content/ids.ts';
 import { PATHS } from '../content/paths.ts';
+import { REGIONS, REGION_IDS, isRegion, type RegionId } from '../content/regions.ts';
 import { STYLES } from '../content/architecture.ts';
-import { customGame, customLand, resizeDrawing } from '../sim/designer.ts';
+import { customGame, customLand, mixBiomes, resizeDrawing } from '../sim/designer.ts';
 import { brushArt, edgeArt } from './builder-art.ts';
 import { animalPlan } from './animal-plan.ts';
 import { menuEmblem } from './menu-art.ts';
@@ -59,7 +60,7 @@ const dial=(label:string,value:number,min:number,max:number,update:(v:number)=>v
 };
 
 export class CustomZoo {
-  private d=newDesign();
+  private d:ZooDesign={...newDesign(),banks:'wooded'};
   private past:ZooDesign[]=[];
   private future:ZooDesign[]=[];
   private tab:Tab='land';
@@ -192,7 +193,7 @@ export class CustomZoo {
     this.animals.hidden=t!=='land';
     if(t==='land'){
       const list=this.d.wishlist??[];
-      fill(this.animals,this.app.portrait('species',list[0]??'giraffe'),
+      fill(this.animals,this.app.portrait('species',list[0]??(this.d.region?REGIONS[this.d.region].animals[0]:'giraffe')),
         h('b',null,list.length?'Animal plan · '+list.length:'Choose animals'),icon('right'));
     }
     if(!this.tabs.childElementCount){
@@ -201,7 +202,9 @@ export class CustomZoo {
     }
     for(const b of this.tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tab===t));
     const paint=t==='draw'?this.tool:t==='transit'?'station':'pan';
-    const hint=t==='draw'?(paint==='pan'?'Drag to pan. Use + to zoom.':paint==='erase'?'Paint to restore the generated landscape.':'Drag to paint. Zoom in for fine detail.'):
+    const hint=t==='draw'?(paint==='pan'?'Drag to pan. Use + to zoom.':paint==='erase'?'Restore the land under a drawing. Biomes stay put.':
+      paint==='eraseRegion'?'Brush over a district to use the map biome again.':isRegion(paint)?
+      'Paint '+REGIONS[paint].label.toLowerCase()+' soil and plants. Paths, hills and ponds stay put.':'Drag to paint. Zoom in for fine detail.'):
       t==='transit'?this.stationEdit?this.stationHint():'Tap to add a stop. Drag a stop to move it, or drag the map to pan.':
       'Build first lets you set up the zoo in 3D before opening.';
     if(t==='animals'){
@@ -220,6 +223,38 @@ export class CustomZoo {
     void loadTrees().then(()=>drawModel(c,d,customLand(d),0,true));
     this.surveys.set(kind,c);return c;
   }
+  private shorePlanting():Child {
+    const choices = [
+      ['off','Off','Keep the original terrain and tree cover'],
+      ['low','Low plants','Low planting and open views along fresh and salt water'],
+      ['wooded','Wooded','Add groves and shaded banks as well as low planting'],
+    ] as const;
+    return field('Shore planting',h('div',{class:'zd-brushes',role:'group','aria-label':'Shore planting'},
+      choices.map(([value,label,title])=>h('button',{title,'aria-pressed':String((this.d.banks??'off')===value),
+        onclick:()=>this.edit(()=>{if(value==='off')delete this.d.banks;else this.d.banks=value;})},label))));
+  }
+  private biomes(draw=false){
+    const selected=draw?this.tool:this.d.region;
+    const select=(id?:RegionId)=>{
+      if(draw){this.tool=id??'eraseRegion';this.refresh();return;}
+      this.edit(()=>{if(id)this.d.region=id;else delete this.d.region;});
+    };
+    const label=draw?'Paint biome':'Map biome';
+    const mixed=!!Object.keys(this.d.patches??{}).length;
+    const mix=()=>this.edit(()=>{if(mixed)delete this.d.patches;else mixBiomes(this.d);});
+    return h('div',{class:'zd-biomes',role:'group','aria-label':label},
+      h('div',null,h('b',null,label),!draw&&h('button',{
+        title:mixed?'Remove the local biomes and keep your terrain and paths':'Add four editable biomes to this landscape. Fine-tune them in Draw.',
+        onclick:mix},mixed?'Clear patches':'Mix all four'),h('button',{
+        title:draw?'Restore the map biome here, keeping your other brush marks':'Use the climate’s usual soil and trees',
+        'aria-pressed':String(selected===(draw?'eraseRegion':undefined)),onclick:()=>select()},
+        draw?'Restore biome':'Use climate')),
+      h('div',{class:'zd-brushes'},REGION_IDS.map(id=>{
+        const {label,canopy,landscape}=REGIONS[id];
+        return h('button',{'data-region':id,'aria-pressed':String(selected===id),title:landscape.hint,
+          onclick:()=>select(id)},this.app.portrait('prop',canopy[1]),h('span',null,label));
+      })));
+  }
   private land():Child {
     const d=this.d;
     const seed=h('input',{type:'text',value:d.seed,maxlength:24,autocomplete:'off',spellcheck:'false','aria-label':'Map code',
@@ -230,6 +265,7 @@ export class CustomZoo {
     })},this.sample(k),h('span',null,LANDSCAPES[k])));
     const reset=btn('Blank plot',()=>this.edit(()=>{
       Object.assign(d,{hills:0,trees:0,water:0,terrain:'plain',marks:{}});
+      delete d.banks;delete d.region;delete d.patches;
       setStarterLines(d,[]);delete d.manualPaths;this.route=0;
       this.map.fit();
     }),{icon:'flat',title:'Clear all terrain and drawings. You can undo this.'});
@@ -239,9 +275,9 @@ export class CustomZoo {
     const slide=(key:'hills'|'water'|'trees'|'clearing',label:string,low=0,high=100)=>
       dial(label,d[key],low,high,v=>{d[key]=v;this.map.request();},()=>this.remember(),key==='clearing'?n=>n+' tiles':undefined);
     return [sub('Shape the land',reset),h('div',{class:'zd-forms'},landscape),
-      row(field('Map size',n),field('Climate',climate)),
+      this.biomes(),row(field('Map size',n),field('Climate',climate)),
       h('div',{class:'zd-dials'},slide('water','Water'),slide('hills','Hills'),slide('trees','Tree cover'),slide('clearing','Clear at gate',4,24)),
-      field('Map code',row(seed,random)),help('A word or number sets the landscape. Your own brush marks stay put when you shuffle.')];
+      this.shorePlanting(),field('Map code',row(seed,random)),help('The biome sets soil and plants. Climate controls weather. Open Draw to paint different biomes on one map. Shuffle keeps your brush marks.')];
   }
   private finish() {
     const d=this.d;
@@ -277,10 +313,13 @@ export class CustomZoo {
     const tools=TOOLS.map(([key,label])=>h('button',{'aria-pressed':String(this.tool===key),
       onclick:()=>{this.tool=key;this.refresh();}},brushArt(key),label));
     const sizes=[1,3,5,9].map(n=>h('button',{'aria-pressed':String(this.brush===n),onclick:()=>{this.brush=n;this.refresh();}},n+' × '+n));
-    const clear=btn('Clear drawing',()=>this.edit(()=>this.d.marks={}),{icon:'undo'});
-    return [sub('Paint the map',clear),h('div',{class:'zd-tools'},tools),
+    const clear=btn('Clear drawing',()=>this.edit(()=>{this.d.marks={};delete this.d.patches;}),{icon:'undo',title:'Remove all drawn terrain, paths and biome patches'});
+    return [sub('Paint the map',clear),h('div',{class:'zd-tools'},tools),this.biomes(true),
       !['path','pan'].includes(this.tool)&&field('Brush size',h('div',{class:'zd-brushes'},sizes)),
-      this.finish(),help('Paths cross water on a boardwalk. Restore removes your brush marks. Stations are edited in Transport.')];
+      (this.tool==='fresh'||this.tool==='salt')&&this.shorePlanting(),
+      this.finish(),help(this.tool==='fresh'||this.tool==='salt'?
+        'Shore planting follows water across the map. Paint Clear land or Beach to keep a section open.':
+        'Woods adds trees from the local biome. Restore removes terrain and paths. Restore biome removes only your local biome.')];
   }
   private stationHint(){
     const edit=this.stationEdit!;

@@ -5,6 +5,7 @@ import {bodyFor,setOut,settle} from './animal-mind.ts';
 import {maskFor,standable,tileAt,type Region} from './animal-nav.ts';
 
 const weight:Partial<Record<SpeciesId,number>>={
+  european_badger:4.2,crested_porcupine:2.4,cape_porcupine:2.5,brush_tailed_porcupine:1.85,sand_cat:1.4,
   sloth_bear:2.66,american_badger:4.4,honey_badger:2.6,aardvark:2.8,armadillo:2,prairie_dog:2.6,
   meerkat:1.9,wombat:1.8,fennec:1.2,pangolin:1.35,
 };

@@ -1,5 +1,6 @@
 import type { AnimalStudy, SpeciesId } from '../core/types.ts';
 import { SPECIES, SPECIES_IDS } from '../content/index.ts';
+import { regionalAnimals } from '../content/regions.ts';
 import type { ZooDesign } from '../content/zoo-design.ts';
 import { starterArea, starterGroup } from '../sim/community.ts';
 import type { App } from './app.ts';
@@ -20,6 +21,7 @@ export function animalPlan(app:App,design:()=>ZooDesign,set:(ids:SpeciesId[])=>v
   const rest=SPECIES_IDS.filter(id=>!first.includes(id)).sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name));
   const index=[...first,...rest].map(id=>({id,...animalTerms(id)}));
   const wanted=()=>design().wishlist??[];
+  let suggested:SpeciesId[]=[];
   let group:typeof groups[number]='All',page=0;
   const look:AnimalStudy={species:wanted()[0]??first[0],sex:'f',stage:'family',color:0};
   const boardTitle=h('b'),facts=h('span'),note=h('p');
@@ -68,12 +70,17 @@ export function animalPlan(app:App,design:()=>ZooDesign,set:(ids:SpeciesId[])=>v
     toggle.setAttribute('aria-pressed',String(i>=0));
     lead.hidden=i<=0;
     note.textContent=list.length?'Build first opens the habitat designer for '+SPECIES[list[0]].name+'. You choose where to build and when to adopt.':
+      suggested.length?'Animals from your map’s biomes come first in All. Choose one to start a habitat.':
       'Choose animals to design habitats for. You can change the list before you build.';
   }
   function render(){
     const list=wanted(),words=normalize(query.value).split(' ');
     const hits=(group==='Planned'?list.map(id=>({id,...animalTerms(id)})):index)
       .filter(k=>(group==='All'||group==='Planned'||(group==='New'?k.fresh:k.group===group.toLowerCase()))&&words.every(w=>k.terms.includes(w)));
+    if(suggested.length&&group==='All'){
+      const rank=new Map(suggested.map((id,i)=>[id,i]));
+      hits.sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+    }
     page=Math.max(0,Math.min(page,Math.ceil(hits.length/sizes)-1));
     const start=page*sizes,end=Math.min(start+sizes,hits.length);
     prev.disabled=!start;next.disabled=end===hits.length;
@@ -99,5 +106,14 @@ export function animalPlan(app:App,design:()=>ZooDesign,set:(ids:SpeciesId[])=>v
       'Use Add to plan to put your animals here.':'No matches. Try another name or group.'));
   }
   query.oninput=()=>{page=0;render();};
-  return {preview,controls,refresh(){show();render();table.draw();}};
+  return {preview,controls,refresh(){
+    const local=regionalAnimals(design());
+    if(local.join()!==suggested.join()){
+      suggested=local;
+      if(!query.value&&group==='All'){
+        look.species=wanted()[0]??local[0]??first[0];page=0;
+      }
+    }
+    show();render();table.draw();
+  }};
 }

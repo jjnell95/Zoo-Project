@@ -3,7 +3,7 @@ import type { Blueprint } from '../core/blueprint.ts';
 import { PRINT_TOOLS, libraryItems, printItemOf, printLock, starterItems } from './print-items.ts';
 import { landscapeGroups } from '../content/wilds.ts';
 import { fossilGroups, fossilWords } from '../core/prehistory.ts';
-import { animalGroups } from '../core/wildlife.ts';
+import { animalGroups, wildlifeSearch } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { isPost, isTreetop } from '../core/treetops.ts';
 import type { Biome, BuildingDef, Sim, SpeciesDef, SpeciesId, StaffRole, Unlockable } from '../core/types.ts';
@@ -32,7 +32,7 @@ export const PANELS: { id: PanelId; name: string; title: string; tabs: Tab[] }[]
     { id: 'paths', name: 'Paths', hint: 'Guests walk on paths. Draw a line or a curve, paint freely or fill a plaza, and lay one next to every exhibit.' },
     { id: 'plants', name: 'Foliage', hint: 'Animals like the trees and plants they know from home.' },
     { id: 'rocks', name: 'Rocks', hint: 'Many animals like a rock or two to climb on or hide behind.' },
-    { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Pick any terrain, then Mix landscape paints a whole savanna, woodland, rainforest, desert, swamp, tundra and more.' },
+    { id: 'ground', name: 'Terrain', hint: 'Use a brush from 1 to 5 tiles wide, drag a box, or fill a whole exhibit with one click. Plan first shows the full cost before you pay. Pick any terrain, then Mix landscape paints a whole savanna, deciduous woodland, rainforest, desert, taiga, swamp, tundra and more.' },
     { id: 'height', name: 'Height', hint: 'Make hills and valleys. Some animals love a good lookout. Paths can follow gentle slopes, but buildings need flat ground.' }] },
   { id: 'adopt', name: 'Adopt', title: 'Adopt animals', tabs: [
     { id: 'animals', name: 'Land', hint: 'Pick a species to adopt it or build a habitat for it.' },
@@ -161,9 +161,16 @@ export const coverWord = (n: number) => level(n, ['none', 'a little', 'good', 'g
 const ALSO: Record<string, string> = {
   'u:termite_feeder': 'termite mound ants insect enrichment', 'u:browse_rack': 'branches leaves giraffe enrichment', 'u:scent_log': 'cat smell enrichment', 'u:lure_reel': 'chase run sprint cheetah exercise enrichment', 'u:climbing_pole': 'ropes treetops', 'u:treetop_tower': 'ropes climbing basket', 'u:hot_spring': 'onsen bath', 'u:exhibit_sign': 'signs words', 'u:welcome_arch': 'signs banner words', 'c:paint': 'schemes', 'bc:copy': 'duplicate',
 };
-const also = (it: Item) => ALSO[it.key] ?? (it.tool.kind === 'path' ? 'curves borders edging plazas round' : it.key.startsWith('bp:e') ? 'examples' : '');
+function also(it: Item) {
+  if (it.print) {
+    const animals = it.print.rooms.flatMap(r => r.community ?? (r.species ? [r.species] : []));
+    return [it.key.startsWith('bp:e') ? 'examples' : '', it.key.startsWith('bp:edistrict') ? 'districts' : '',
+      ...animals.map(id => SPECIES[id].name + ' ' + SPECIES[id].plural)].join(' ');
+  }
+  return ALSO[it.key] ?? (it.tool.kind === 'path' ? 'curves borders edging plazas round' : '');
+}
 /** Every word asked for has to begin a word of the name: "lab" is a laboratory, and no part of a slab. */
-export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural + ' ' + SPECIES[it.species].latin + ' ' + fossilWords(SPECIES[it.species]) : ''} ${departments(it).join(' ')} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''} ${tabName(it.cat)} ${also(it)}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
+export const matches = (it: Item, q: string) => { const words = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`, t = words(`${it.name} ${it.species ? SPECIES[it.species].plural + ' ' + SPECIES[it.species].latin + ' ' + wildlifeSearch(SPECIES[it.species]) + ' ' + fossilWords(SPECIES[it.species]) : ''} ${departments(it).join(' ')} ${it.biomes?.map(b => BIOME[b]).join(' ') ?? ''} ${tabName(it.cat)} ${also(it)}`); return words(q).trim().split(' ').every(w => t.includes(` ${w}`)); };
 
 /** Shop departments are computed from the simulation data, including the animals' real habitat requirements. */
 export function departments(i: Item): string[] {

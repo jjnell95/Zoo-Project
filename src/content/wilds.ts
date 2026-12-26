@@ -1,5 +1,7 @@
 import type { PropId, TerrainId } from '../core/types.ts';
 
+import { REGIONS, REGION_IDS } from './regions.ts';
+
 export type Layout = 'open' | 'grove' | 'layered' | 'margin';
 /** A landscape keeps the land brush, the matching planting mix and the
  * shop filters together. Related items can also be used individually. */
@@ -131,6 +133,7 @@ export const LANDSCAPES: Landscape[] = [
     density: 'light',
     layout: 'open',
   },
+  ...REGION_IDS.map(id=>REGIONS[id].landscape),
 ];
 
 export const landscapeGroups = (id: PropId | TerrainId) =>

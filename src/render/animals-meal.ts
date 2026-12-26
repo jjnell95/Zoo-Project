@@ -2,8 +2,29 @@ import * as THREE from 'three';
 import { modelMaterial } from './kit.ts';
 import { morsel } from './models-rations.ts';
 import { rationFor, type Ration } from '../content/rations.ts';
-import type { SpeciesId } from '../core/types.ts';
+import { LEVEL_H, type SpeciesId, type World } from '../core/types.ts';
+import type { Tray } from '../sim/meals.ts';
 import { clamp } from '../core/grid.ts';
+
+/** The dish fits in one tile. Match the tangent of its bilinear surface.
+ * On a saddle, lift the base just enough for the high corners of the rim.
+ * Food and feeding poses use this same surface, including on painted hills. */
+export function traySurface(w:World,{x,y,scale}: Pick<Tray,'x'|'y'|'scale'>){
+  const col=Math.floor(x),row=Math.floor(y),r=w.w+1,i=row*r+col,h=w.heights;
+  const u=x-col,v=y-row, dx=h[i+1]-h[i],dy=h[i+r]-h[i],bend=h[i+r+1]-h[i+r]-dx;
+  const sx=(dx+bend*v)*LEVEL_H, sz=(dy+bend*u)*LEVEL_H;
+  const lift=Math.abs(bend)*LEVEL_H*.5*(.282*scale)**2;
+  return {sx,sz,z:(h[i]+u*dx+v*dy+u*v*bend)*LEVEL_H+lift};
+}
+
+/** Project the food into the tilted frame of the animal. A root which
+ * already leans downhill must not lower the nose by the same amount again. */
+export function biteHeight(w:World,tray:Tray,root:Float32Array,scale:number){
+  const {sx,sz,z}=traySurface(w,tray);
+  const bite=.107*tray.scale/Math.sqrt(1+sx*sx+sz*sz);
+  return ((tray.x-bite*sx-root[3])*root[1]+(z+bite-root[7])*root[5]+
+    (tray.y-bite*sz-root[11])*root[9])/(scale*scale);
+}
 
 function ease(v:number){
   const t=clamp(v,0,1);

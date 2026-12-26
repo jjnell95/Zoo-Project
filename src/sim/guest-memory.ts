@@ -48,7 +48,7 @@ declare module '../core/types.ts' {
 
 const PERIOD = 100, PERIODS = TICKS_PER_MONTH / PERIOD + 1;
 const QUIET = 45;                // ticks between two remarks from the same party
-const MAX_TOLD = 48;
+export const MAX_TOLD = 500; // shared with the save reader
 
 /** Ticks people set aside for a day out, the walk back to the gate included, by how many exhibits there are to see. */
 export const outing = (exhibits: number) =>
@@ -92,8 +92,10 @@ function remember(subject: { comments?: GuestComment[] } | undefined, line: Gues
 /** A party notices something. The report counts it once per party. It is said aloud when they have been quiet for a while, or `aloud` insists. */
 export function remark(s: Sim, g: GuestGroup, v: Visit, cause: Cause, about: About = {}, weight = 0, aloud = false): void {
   const key = subject(cause, about), known = v.told.includes(key), tone = toneOf(cause);
-  if (!known) {
-    if (v.told.length < MAX_TOLD) v.told.push(key);
+  // A report entry needs a receipt for this party. At the save limit
+  // guests can still speak, but cannot add an untrackable vote.
+  if (!known && v.told.length < MAX_TOLD) {
+    v.told.push(key);
     count(s, key, summary(s, cause, about), tone, v.parties);
   }
   const gripe = weight > 0 ? gripeOf(s, cause, about) : null;

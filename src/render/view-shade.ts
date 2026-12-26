@@ -109,6 +109,10 @@ const TURN: Partial<Record<string, Turn>> = {
   hummocks: { spring: ['#8BBD51', .47], autumn: ['#955626', .52], winter: ['#A08954', .49] },
   marsh: { spring: ['#95BE56', .5], autumn: ['#D88E37', .53], winter: ['#C27749', .45] },
   reed_channel: { autumn: ['#B28C52', .3], winter: ['#8AA8B9', .4] },
+  feather_moss:{spring:['#8DA55C',.52],autumn:['#99874F',.3],winter:['#8F9980',.43]},
+  bilberry_heath:{spring:['#93A64B',.46],autumn:['#A75136',.5],winter:['#ADA087',.47]},
+  oak_litter:{spring:['#909452',.46],autumn:['#B26024',.43],winter:['#887364',.42]},
+  bluebell_wood:{spring:['#73A258',.3],autumn:['#CA8C40',.59],winter:['#958560',.58]},
   tundra: { spring: ['#83B262', .58], autumn: ['#BB402A', .61], winter: ['#CEBDAB', .48] },
 };
 /** The haze that the land fades into, far beyond the fence. */

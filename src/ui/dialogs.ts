@@ -6,7 +6,8 @@ import { nameSheet } from './naming.ts';
 import { postcard } from './postcard.ts';
 import { downloadText } from './design-file.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
-import { parks } from './parks.ts';
+import { parkLandscape, parks, type Park } from './parks.ts';
+import type { ZooDesign } from '../content/zoo-design.ts';
 import { icon } from './icons.ts';
 import { api } from './simapi.ts';
 import { btn, iconBtn } from './parts.ts';
@@ -128,30 +129,49 @@ export class Dialogs {
       h('div', { class: 'btns end' }, btn(fresh && !app.sim().state.planning ? 'Open the zoo' : 'Back to the zoo', close, { kind: 'main', cls: 'go' }))], { cls: 'brief' });
   }
 
-  /** Open a working park from the front page with the clock running. */
-  tours(loaded: () => void) {
+  /** Every tour is a fresh copy. When a park carries its original
+   * drawing, the same card also opens the landscape or the full plan. */
+  tours(loaded: () => void, design:(d:ZooDesign)=>void) {
     const { app } = this, game = app.game;
     this.show('Zoo tours', close => {
       const note = h('p', { class: 'form-note', role: 'status' }, 'Each visit starts a fresh copy with unlimited funds. Save it to keep your changes.');
-      const options = parks.map(p => h('button', { class: 'tour-choice', onclick: async () => {
-        options.forEach(o => o.disabled = true);
-        note.textContent = `Opening ${p.name}.`;
+      const grid = h('div',{class:'tour-choices'});
+      const busy=(value:boolean)=>grid.querySelectorAll('button').forEach(b=>b.disabled=value);
+      const open=async(p:Park,mode:'visit'|'edit'|'land')=>{
+        busy(true);
+        note.textContent = 'Opening '+p.name+'…';
         app.sfx('open');
-        const r = await game.importCode(p.code);
-        if (r.ok) {
+        try {
+          if(mode==='land'){
+            const map=await parkLandscape(p);
+            if(grid.isConnected){close();design(map);}
+            return;
+          }
+          const r=await game.importCode(p.code,mode==='edit'?'edit':undefined);
+          if(!r.ok)throw Error(r.reason??'That zoo could not be opened.');
           close();
-          game.setSpeed(1);
+          if(mode==='visit')game.setSpeed(1);
           loaded();
-          const [x, y, span] = p.start;
-          game.view.focus(x, y, span * Math.min(1, Math.max(.66, app.root.clientWidth / 900)));
-        } else {
-          options.forEach(o => o.disabled = false);
-          note.textContent = r.reason ?? 'That zoo could not be opened.';
+          const [x,y,span]=p.start;
+          game.view.focus(x,y,span*Math.min(1,Math.max(.66,app.root.clientWidth/900)));
+        }catch(e){
+          busy(false);
+          note.textContent=e instanceof Error?e.message:'That zoo could not be opened.';
         }
-      } }, h('img', { class: 'tour-picture', alt: '', src: p.photo }),
-      h('b', null, p.name), h('strong', null, `${p.animals} animals · ${p.species} species`), h('span', null, p.description),
-      h('span', { class: 'tour-go' }, icon('play'), 'Visit zoo')));
-      return [h('div', { class: 'tour-choices' }, ...options), note];
+      };
+      for(const p of parks){
+        const visit=h('button',{class:'tour-choice',onclick:()=>open(p,'visit')},
+          h('img',{class:'tour-picture',alt:'',src:p.photo}),
+          h('b',null,p.name),h('strong',null,p.animals+' animals · '+p.species+' species'),
+          h('span',null,p.description),h('span',{class:'tour-go'},icon('play'),'Visit zoo'));
+        grid.append(p.design?h('div',{class:'tour-feature'},visit,
+          h('div',{class:'tour-build'},
+            btn('Build on this map',()=>open(p,'land'),{icon:'brush',kind:'main'}),
+            h('small',null,'Edit the landscape and paths. Choose your own animals.'),
+            btn('Edit this zoo',()=>open(p,'edit'),{icon:'house'}),
+            h('small',null,'Keep the exhibits and animals. Build with the clock stopped.'))):visit);
+      }
+      return [grid,note];
     }, { cls: 'tours' });
   }
 

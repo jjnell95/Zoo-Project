@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box, hash, land, ok } from './core-util.ts';
 import { audit } from './robust-util.ts';
-import { desk, withPage } from './fixture-dom.ts';
+import { desk, withPage, type Fake } from './fixture-dom.ts';
 import { STARTERS as CODES } from '../src/content/starters.ts';
 import { RESEARCH, SPECIES, TERRAIN, TERRAIN_IDS } from '../src/content/index.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
@@ -15,11 +15,16 @@ import type { Rot } from '../src/core/types.ts';
 import { rereadShelf, savedPrints, starters } from '../src/ui/blueprints.ts';
 import { everyItem, itemOf, lockReason, matches } from '../src/ui/catalogue.ts';
 import { STARTERS } from '../tools/starter-prints.ts';
+import { tryExhibit } from '../src/sim/exhibit-trial.ts';
+import { readiness } from '../src/sim/readiness.ts';
+import { plannedCare } from '../src/sim/planned-care.ts';
+import { Binds } from '../src/ui/dom.ts';
+import { printOptions, shelfOf } from '../src/ui/print-options.ts';
 
 const drawer = () => { const kept = new Map<string, string>(); (globalThis as Record<string, unknown>).localStorage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } }; rereadShelf(); };
 
 test('they are the drawings in tools/starter-prints.ts, written down as codes', () => {
-  assert.deepEqual(CODES.map(s => s.id), STARTERS.map(s => s.id)); assert.ok(CODES.length >= 6 && CODES.length <= 8); assert.equal(starters().length, CODES.length); assert.equal(new Set(starters().map(s => s.print.name)).size, CODES.length);
+  assert.deepEqual(CODES.map(s => s.id), STARTERS.map(s => s.id)); assert.equal(CODES.filter(s=>s.id.startsWith('district')).length,3); assert.equal(CODES.filter(s=>!s.id.startsWith('district')).length,8); assert.equal(starters().length, CODES.length); assert.equal(new Set(starters().map(s => s.print.name)).size, CODES.length);
   for (const [i, s] of STARTERS.entries()) assert.equal(CODES[i].code, printCode(s.print()), `${s.id}: run node tools/starters.mjs`);
   for (const { blurb, code } of CODES) { assert.match(blurb, /^[A-Z][^!\u2013\u2014]+\.$/); assert.ok(blurb.length < 90 && code.length < 5000); }
 });
@@ -53,4 +58,57 @@ test('in the library they come after the player\'s own, say what they still need
   assert.ok(items.some(i => matches(i, 'flamingo'))); assert.equal(lockReason(poor, itemOf('bp:eplaza')!), ''); assert.match(lockReason(poor, itemOf('bp:etreetop')!), /^Research Toys first\./); assert.equal(savedPrints().length, 0);
   const d = desk(s), { tools } = d; tools.set({ kind: 'stamp', id: 'eplaza' }); assert.equal(tools.hand!.print.name, 'Welcome plaza'); d.point(30.5, 30.5); assert.equal(d.ghost()?.kind, 'stamp'); assert.match(tools.readout.note, /^Welcome plaza/); tools.set({ kind: 'stamp', id: 'enone' }); assert.equal(tools.tool, null);
   assert.equal(typeof readPrintCode(CODES[0].code), 'object');
+}));
+
+test('the districts share a path profile and each family can try the drawing every way round', () => {
+  const s=land({size:[64,64]});
+  const districts=starters().filter(e=>shelfOf('bp:e'+e.id)===2);
+  assert.deepEqual(districts.map(d=>d.print.name),['Tiger Hollow','Iris Bend','Sunbird Square']);
+  for(const [{print},number] of districts.map((d,i)=>[d,[2,6,8][i]] as const)){
+    const {w,h,path}=print;
+    assert.deepEqual([w,h],[24,20]);
+    for(const y of [14,15]) for(const x of [0,1,w-2,w-1]) assert.ok(path[y*w+x]);
+    const plan=plannedCare(s,print);
+    for(const flip of [true,false])for(const rot of [0,1,2,3] as const){
+      const trial=tryExhibit(s,turnPrint(print,rot,flip));
+      assert.ok(typeof trial!=='string',print.name+' '+trial);
+      assert.equal(trial.sim.state.animals.length,number);
+      const check=readiness(trial.sim,trial.sim.state.exhibits[0].id)!;
+      assert.deepEqual(check.rows.filter(row=>!row.done&&row.key!=='carer'&&row.key!=='viewing'),[]);
+      for(const animal of trial.sim.state.animals){
+        assert.ok(animal.suitability>90,print.name);
+        assert.ok(Math.abs(animal.suitability-plan.get(animal.species)!.score)<.001);
+      }
+      assert.equal(trial.feed(),'');
+      assert.equal(trial.mealSite().reason,undefined);
+    }
+  }
+  const classic=itemOf('bp:edistrictclassic')!;
+  for(const q of ['districts','giraffe','zebra'])assert.ok(matches(classic,q));
+});
+
+test('try a turned district from the library and pin food on a copy without altering the example or park',()=>withPage(()=>{
+  drawer();
+  const s=land({size:[64,64]}),{app,tools}=desk(s),before=hash(s);
+  tools.set({kind:'stamp',id:'edistrictclassic'});
+  tools.rotate(1);
+  tools.flip();
+  const original=tools.hand!.print,turned=turnPrint(original,tools.opts.rot,tools.opts.flip);
+  let spot:number|undefined;
+  app.testExhibit=(trial,_light,pin)=>{
+    assert.equal(trial.sim.state.animals.length,8);
+    assert.equal(trial.feed(),'');
+    spot=trial.mealSite().tile;
+    assert.ok(spot!==undefined);
+    pin(spot);
+  };
+  const buttons=printOptions(app,tools.tool!,new Binds(()=>true)) as unknown as Fake[];
+  buttons.find(b=>b.textContent==='Test habitat')!.fire('click');
+  assert.ok(spot!==undefined);
+  assert.deepEqual(tools.hand!.print,{...turned,rooms:[{...turned.rooms[0],feedingSpot:spot}]});
+  assert.equal(tools.opts.rot,0);
+  assert.equal(tools.opts.flip,false);
+  assert.equal(original.rooms[0].feedingSpot,undefined);
+  assert.equal(savedPrints().length,0);
+  assert.equal(hash(s),before);
 }));

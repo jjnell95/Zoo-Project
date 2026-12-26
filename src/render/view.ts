@@ -6,6 +6,7 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { clamp, edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
+import { fullPatternSize, patterned, patternTexture } from './view-pattern.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
 import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
@@ -22,7 +23,7 @@ import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from '.
 import { ledgeAt } from '../core/ledge.ts';
 import { Marks } from './view-marks.ts';
 import { Signs, type HeadShot } from './view-signs.ts';
-import { Ropes, hidden } from './view-ropes.ts';
+import { Ropes, perchView, swingView } from './view-ropes.ts';
 import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
 import { Effects } from './view-effects.ts';
@@ -125,6 +126,7 @@ export class Stage {
     if (this.rooms) this.rezone();
     const land = this.landTiles;
     if (land || this.rooms) this.ground.readTiles(sim);
+    else this.ground.updateWoodland(sim);
     // A path bends with whatever comes to lie, or stand, beside it.
     const bent = land || this.fences || this.turf.size ? this.ground.reline() : [];
     if (land) { const list = land === 'all' ? null : [...land]; this.ground.touch(list); this.water.buildPonds(list); }
@@ -168,9 +170,6 @@ export class Stage {
         const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
         if (frame !== this.framed) {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
-          const side = rig.yaw - f.heading; if (!this.framed && watched.aloft) for (const turn of [side, -side, side * 1.5, side * -1.5, side * 2.2, side * -2.2]) {      // never from behind a pole
-            rig.yaw = f.heading + turn; rig.portrait(spot,f.length,f.height,undefined,0,f.wingspan); if (!hidden(treetops(sim), spot, rig.toEye)) break;
-          }
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         let length=f.length,height=f.height;
@@ -188,6 +187,17 @@ export class Stage {
           length=Math.hypot(dx,dy)+.61*(g.length+f.length);
           spot.x=(other.x+at.x)*.5;spot.y=(other.z+at.z)*.5;spot.up=base+height*.51;
           rig.activity('pair'+partner.id,Math.atan2(dy,dx),1.407,length,height);
+        }else if(watched.act==='swing'&&watched.aloft?.to){
+          const {at:from,to}=watched.aloft;
+          rig.activity('swing'+from+'/'+to,()=>swingView(treetops(sim),from,to,rig.yaw,Math.asin(rig.toEye.y),f.height),0,length,height);
+        }else if(watched.aloft?.way==='deck'){
+          rig.activity('deck'+watched.aloft.at,()=>perchView(treetops(sim),spot,rig.yaw,watched.heading),0,0,0);
+        }else if(meal){
+          // A walk can turn into browsing after the camera has opened.
+          // Look past the shoulder so the feeding tree stays in the shot.
+          const dx=meal.x-at.x,dy=meal.y-at.z;
+          spot.x+=dx*.13;spot.y+=dy*.13;
+          rig.activity('browse'+watched.exhibit,Math.atan2(dy,dx),1.78,length,height);
         }else if(watched.ledge?.start&&watched.plan==='perch'){
           const l=watched.ledge,m=ledgeAt(l,sim.state.tick-1+alpha);
           const run=Math.hypot(l.x-l.fromX,l.y-l.fromY),heading=Math.atan2(l.fromY-l.y,l.fromX-l.x);
@@ -255,12 +265,20 @@ export class Stage {
     this.water.reflections.u.uRain.value = this.sky.rain;
     this.water.tint(sim, sight && watched ? watched.exhibit : 0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
-    this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
-    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull); this.ropes.commit(this.cull, rig.width * this.dense / rig.span); this.outskirts.frame(dt, running, rig.still, this.cull);
+    this.water.wakes.clear();
+    if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
+    if(sight?.meal&&watched)sight.brow=this.animals.brow(watched.id);
+    this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
+    this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull);
+    this.ropes.commit(this.cull, rig.width * this.dense / rig.span,
+      sight && watched && watched.aloft && (watched.aloft.way==='rope'||watched.act==='swing') ? {
+        from:watched.aloft.at, to:watched.aloft.to, eye:rig.toEye, height:sight.height, herd:sim.d.animalsIn(watched.exhibit),
+      } : undefined);
+    this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
     const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle, this.houses.restyled); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
@@ -272,7 +290,7 @@ export class Stage {
 }
 
 /** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
-export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
+export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; herdDetail(): ReturnType<Herd['detail']> | undefined; hold(step: number): Step }
 export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer): View & Bench {
   let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
@@ -284,6 +302,19 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   let stage: Stage | null = null, studio: Studio | null = null, quality: 'auto' | 'high' | 'low' = 'auto', pace = new Pace(1, !software), overlay: OverlayId = 'none', mood: LightId = 'day', grid = false, ghost: Ghost | null = null, chase: Ref | null = null, last = 1, width = 1, height = 1, came = NaN, spent = 0, held = false, probe: WebGLSync | null = null, glance = 0;
   const v = new THREE.Vector3(), ray = new THREE.Ray();
   const demand = new FrameDemand();
+  // Automatic starts with the park sheet. Upgrade once for a wildlife
+  // close-up, keep it across pans, and let a new park start small again.
+  const coats = (close: boolean, redraw?: () => void) => {
+    const full = quality === 'high' || (quality === 'auto' && close);
+    const before = patternTexture.uniforms.uPlate.value;
+    void patternTexture.select(full && gl.capabilities.maxTextureSize >= fullPatternSize).then(() => {
+      if (before === patternTexture.uniforms.uPlate.value) return;
+      demand.wake();
+      if (patternTexture.detailed) redraw?.();
+    });
+  };
+  const closePattern = () => stage?.rig.close && chase?.type === 'animal' &&
+    patterned(stage.sim.d.byId.animal(chase.id)?.species);
   let firstFrame = false;
   const resize = () => {
     demand.wake();
@@ -358,6 +389,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   const NONE: Pick = { tile: null, fx: 0, fy: 0, edge: -1, ref: null };
   const view: View = {
     setSim(sim, opening) {
+      if (!shared) coats(false);
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
@@ -425,6 +457,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       if (!stage) return;
       const before = stage.rig.close;
       stage.closeUp(!!ref && closeUp);
+      if (quality === 'auto' && closePattern()) coats(true);
       if (before !== stage.rig.close) resize();
       if (!ref) stage.rig.follow(null);
     },
@@ -440,7 +473,10 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     heads(from) { ready = from; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
-    study(model,turn,px=600,light){ return (studio ??= new Studio(gl)).study(model,turn,px,light); },
+    study(model,turn,px=600,light,redraw){
+      if (quality === 'auto' && px > 600 && !patternTexture.detailed && patterned(model.species)) coats(true,redraw);
+      return (studio ??= new Studio(gl)).study(model,turn,px,light);
+    },
     workshop(b, turn, px = 512, light) { return (studio ??= new Studio(gl)).workshop(b, turn, px, stage?.sim.state.zooName ?? 'Zoo', stage?.sim.state.colors, light); },
     design(print, px, station, residents, light, map) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors, station === undefined ? undefined : stage?.transit.model(station), residents, light, map); },
     stationPoint(id,index){
@@ -482,7 +518,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
         uniforms.forEach((v, i) => { v.value = values[i]; });
       }
     },
-    quality(q) { if (quality !== q) { quality = q; fresh(); } },
+    quality(q) { if (quality !== q) { quality = q; coats(!!closePattern()); fresh(); } },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
   const lost=(e:Event)=>e.preventDefault();
@@ -508,6 +544,6 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       gl.renderLists.dispose();
       if(!shared)gl.dispose();
     },
-    gl, scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+    gl, scene: () => stage?.scene ?? null, herdDetail:()=>stage?.herd.detail(), hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
   return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
 }

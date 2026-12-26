@@ -5,7 +5,7 @@ import { clamp } from '../core/grid.ts';
 import { growsOn, tankPlant } from '../core/roots.ts';
 import { buildStamp, grown, perSim } from './animal-memory.ts';
 import { season } from './economy.ts';
-import { canAdoptFamily, dependents } from './adoption.ts';
+import { canAdoptFamily, dependents, plannedNumber, plannedSpecies } from './adoption.ts';
 import { spoken, withA } from './animal-names.ts';
 import { FILTER_REACH, hasFilter } from './exhibits.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
@@ -87,6 +87,9 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  scottish_wildcat:'pair',sand_cat:'pair',canada_lynx:'pair',great_grey_owl:'pair',roadrunner:'family',
+  brush_tailed_porcupine:'family',cape_porcupine:'family',sable:'pair',european_badger:'family',
+  binturong:'family',fallow_deer:'herd',addax:'herd',bairds_tapir:'family',
   gaur:'herd',nilgai:'herd',chital:'herd',blackbuck:'herd',sloth_bear:'family',fishing_cat:'family',painted_stork:'flock',lion_tailed_macaque:'troop',
   bighorn:'herd',elk:'herd',whitetail:'herd',coyote:'pack',sandhill_crane:'flock',wild_turkey:'flock',american_badger:'family',trumpeter_swan:'flock',
   eland:'herd',waterbuck:'herd',wild_ass:'herd',guineafowl:'flock',honey_badger:'pair',sulcata:'group',aardwolf:'pair',amur_tiger:'pair',
@@ -190,6 +193,23 @@ function company(s: Sim, ex: Exhibit): Map<SpeciesId, Company> {
   }
   return by;
 }
+export function plannedCounts(ex:Exhibit,ids=plannedSpecies(ex)){
+  return new Map(ids.map(id=>[id,plannedNumber(id,ex.groups)]));
+}
+
+/** Fill only missing groups. Existing animals use their actual ages, even
+ * while the player edits a different group's arrival in the same dialog. */
+function completePlan(by:Map<SpeciesId,Company>,ex:Exhibit,counts=plannedCounts(ex),
+  family=!!ex.family){
+  for(const [species,count] of counts){
+    if(by.has(species))continue;
+    const choice=ex.groups?.[species];
+    const young=choice?dependents(choice):Number(family&&count>1&&canAdoptFamily(species));
+    by.set(species,{species,adults:count-young,young});
+  }
+  return by;
+}
+
 const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.max(0, c.adults + c.young * 0.5 - 1);
 /** "The lions", or "The lion" when it is on its own. */
 const They = (c: Case) => { const [one, many] = spoken(c.sp.id); return `The ${c.own.adults + c.own.young > 1 ? many : one}`; };
@@ -466,25 +486,28 @@ export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
   const by = company(s, ex);
   return judge(caseFor(s, ex, a.species, by, by.get(a.species) ?? { species: a.species, adults: 1, young: 0 }), fine);
 }
-/** What a species would score here with `count` more of them (its smallest natural group if not given). */
-export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false): Suitability {
+/** Explicit additions are relative to live residents. Without a number,
+ * use the full plan in an empty exhibit, or the smallest natural group.
+ * At the adoption cursor, reserve the other groups still due to arrive. */
+export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false, context:'live'|'arrivals'='live'): Suitability {
   const ex = s.d.byId.exhibit(exhibit), sp = SPECIES[species];
   if (!ex || !sp) return NOTHING;
-  const by = company(s, ex), own = by.get(species), add = count ?? Math.max(1, sp.groupMin - (own ? own.adults + own.young : 0));
+  const by = company(s, ex);
+  if(count===undefined&&!by.size&&plannedSpecies(ex).includes(species)){
+    const planned=completePlan(by,ex).get(species);
+    if(planned)return judge(caseFor(s,ex,species,by,planned));
+  }
+  const own = by.get(species), add = count ?? Math.max(1, sp.groupMin - (own ? own.adults + own.young : 0));
+  if(context==='arrivals'&&add>0&&ex.community?.includes(species))completePlan(by,ex);
   const young=typeof family==='number'?Math.min(add,family):Number(family&&add>1&&canAdoptFamily(species));
   return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add-young, young: (own?.young ?? 0)+young }));
 }
 /** All the proposed groups are present at once. No animals have to be
  * spawned, and a second group contributes its full social and space needs. */
-export function groupForecast(s:Sim,ex:Exhibit,groups:Map<SpeciesId,number>,family=!!ex.family){
-  const by=new Map<SpeciesId,Company>();
-  for(const [species,count] of groups){
-    const choice=ex.groups?.[species];
-    const young=choice?dependents(choice):Number(family&&count>1&&canAdoptFamily(species));
-    by.set(species,{species,adults:count-young,young});
-  }
+export function groupForecast(s:Sim,ex:Exhibit,groups=plannedCounts(ex),family=!!ex.family,fine=FINE){
+  const by=completePlan(company(s,ex),ex,groups,family);
   const results=new Map<SpeciesId,Suitability>();
-  for(const [id,own] of by)results.set(id,judge(caseFor(s,ex,id,by,own)));
+  for(const [id,own] of by)results.set(id,judge(caseFor(s,ex,id,by,own),fine));
   return results;
 }
 
@@ -504,7 +527,9 @@ export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number
   const sp = SPECIES[species], ex = exhibit ? s.d.byId.exhibit(exhibit) : undefined;
   if (!sp || 'barrier' in what) return 0;
   if (ex) {
-    const by = company(s, ex), own = by.get(species) ?? { species, adults: Math.max(1, sp.groupMin), young: 0 }, was = facts(s, ex);
+    const by = company(s, ex);
+    if(!by.size&&plannedSpecies(ex).includes(species))completePlan(by,ex);
+    const own = by.get(species) ?? { species, adults: Math.max(1, sp.groupMin), young: 0 }, was = facts(s, ex);
     const d = judge(caseFor(s, ex, species, by, own, withOne(was, sp, what))).score - judge(caseFor(s, ex, species, by, own, was)).score;
     return d > FELT ? 1 : d < -FELT ? -1 : 0;
   }

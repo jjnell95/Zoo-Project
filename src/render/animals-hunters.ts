@@ -16,6 +16,8 @@ export interface Cat {
   neck: V2; nr: number;                          // head joint, half depth of the neck
   S: number; nose?: number;                      // head length, muzzle length factor
   leg: number; paw: number;                      // half thickness of the forearm, half width of the paw
+  ear?: (s: Shape, x: number, y: number, S: number) => void;
+  eyes?: (s: Shape, x: number, y: number, S: number) => void;
   tail: Ringy; ears?: number; tufts?: boolean; pawColor?: string;
   coat: Paint; main: string; pale: string; dark: string; inner: string;
   body?: (s: Shape) => void; face?: (s: Shape, x: number, y: number, S: number) => void; arm?: (s: Shape) => void; thigh?: (s: Shape) => void; nape?: (s: Shape) => void;
@@ -48,10 +50,11 @@ export function cat(b: RigBuilder, o: Cat): void {
     // Dark lids, iris and pupil. The upper lid follows the brow.
     s.stamp(stripe([[hx+.033*S,hy+.164*S],[hx+.155*S,hy+.159*S],[hx+.226*S,hy+.126*S],[hx+.269*S,hy+.064*S]],
       [.006*S,.045*S,.039*S,.004*S]),'#39251C',{eps:.006*S});
-    s.gaze(hx+.177*S,hy+.113*S,.058*S,'#251915')
+    if (!o.eyes) s.gaze(hx+.177*S,hy+.113*S,.058*S,'#251915')
      .gaze(hx+.184*S,hy+.11*S,.041*S,o.iris ?? '#C88C3D')
      .gaze(hx+.19*S,hy+.112*S,.026*S);
     o.face?.(s, hx, hy, S);
+    o.eyes?.(s, hx, hy, S);
     if (s.fine) for (const z of [-1,1]) {
       // Whisker pads flank the nose, on either side of the philtrum.
       s.limb([[nx-.256*S,hy-.127*S,.078*S,.064*S],[nx-.122*S,hy-.114*S,.108*S,.099*S],
@@ -73,6 +76,7 @@ export function cat(b: RigBuilder, o: Cat): void {
   }, { tag: o.tag });
   const m0 = o.nose ?? 1; b.part('jaw', 'head', [hx + 0.02 * S, hy - 0.16 * S, 0], s => s.limb([[hx - 0.02 * S, hy - 0.215 * S, 0.075 * S, 0.17 * S], [hx + (0.18 + 0.08 * m0) * S, hy - 0.245 * S, 0.062 * S, 0.135 * S], [hx + (0.25 + 0.19 * m0) * S, hy - 0.245 * S, 0.04 * S, 0.085 * S]], a => (a < 38 ? '#A2504E' : o.pale), { seg: 7 }));
   b.pair('ear', 'head', [hx - 0.16 * S, hy + 0.32 * S, 0.2 * S], s => {
+    if (o.ear) { o.ear(s, hx, hy, S); return; }
     s.leaf([hx - 0.15 * S, hy + 0.244 * S, 0.203 * S], [hx - 0.215 * S, hy + (0.255 + 0.217 * (o.ears ?? 1)) * S, 0.306 * S], (o.ears && o.ears > 1.9 ? .416 : .242) * S, [0.86, 0.28, 0.47], o.dark, o.inner, { broad: o.tufts ? 0.25 : 0.62, foot: 0.9 });
     if (o.tufts) s.tube([[hx - 0.196 * S, hy + 0.54 * S, 0.28 * S], [hx - 0.21 * S, hy + 0.67 * S, 0.31 * S], [hx - 0.27 * S, hy + 0.92 * S, 0.36 * S]], [0.048 * S, 0.039 * S, 0.001 * S], INK, 5);
   }, { chiral: true });
@@ -83,8 +87,8 @@ export function cat(b: RigBuilder, o: Cat): void {
     const dye = i < mid ? o.tailPaint : o.tail2Paint;
     return typeof dye === 'string' ? dye : dye(a, i < mid ? i : i - mid);
   };
-  b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail, tailBands, { span: [0, mid], seg: 5, bends: 2, caps: 'none' }));
-  b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail, tailBands, { span: [mid, o.tail.length - 1], seg: 5, bends: 2, caps: 'end' }));
+  b.part('tail', 'torso', [o.tail[0][0] + 0.03 * L, o.tail[0][1], 0], s => s.limb(o.tail, tailBands, { span: [0, mid], seg: 5, bends: 2, caps: 'none' }), {tag:o.tag});
+  b.part('tail2', 'tail', [o.tail[mid][0], o.tail[mid][1], 0], s => s.limb(o.tail, tailBands, { span: [mid, o.tail.length - 1], seg: 5, bends: 2, caps: 'end' }), {tag:o.tag});
   pawLeg(b, 'front', { x: e - 0.17 * L, y: H * 0.72, k: H * 0.47, z: W * 0.66, top: D * 0.36, wide: W * 0.44, arm: o.leg * 1.2, bone: o.leg, paw: o.paw, up: o.main, low: o.pawColor ?? o.main, mark: o.arm, toes: o.pawColor ?? o.main, toe: 1.37, tag:o.tag });
   pawLeg(b, 'hind', { x: a + 0.2 * L, y: hr * 0.72, k: H * 0.27, z: W * 0.66, top: D * 0.44, wide: W * 0.46, arm: o.leg * 1.2, bone: o.leg * 0.84, paw: o.paw * 0.95, up: o.main, low: o.pawColor ?? o.main, mark: o.thigh, toes: o.pawColor ?? o.main, toe: 1.37, tag:o.tag });
   b.muzzle = [hx + (0.28 + 0.22 * (o.nose ?? 1)) * S, hy - 0.24 * S];

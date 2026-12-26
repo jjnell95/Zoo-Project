@@ -6,7 +6,12 @@ import type { Net } from '../sim/treetops.ts';
 import type { Hold, Grip } from './animals-climbing.ts';
 
 /** The ordinary act that comes nearest to one on the ropes, for the parts of the pose that are the same on the ground. */
-export const highAct = (a: Animal): Animal['act'] => a.act !== 'swing' && a.act !== 'climb' ? a.act : a.aloft!.way !== 'rope' ? 'walk' : isTreetop(a.species) && KNACKS[a.species].style === 'run' ? 'run' : 'swing';
+export function highAct(a: Animal): Animal['act'] {
+  if (a.act !== 'swing' && a.act !== 'climb') return a.act;
+  if (a.aloft?.way !== 'rope') return 'walk';
+  const style = isTreetop(a.species) && KNACKS[a.species].style;
+  return style === 'run' ? 'run' : style === 'balance' ? 'walk' : 'swing';
+}
 /** Where a drawing stands: its place, the height of its feet, the way it faces and the tiles to a metre of it. */
 export interface Stand { x: number; floor: number; z: number; heading: number; scale: number }
 export interface Footing { hold?: Hold; beam: boolean; slope: number; lift: number }
@@ -26,5 +31,6 @@ export function onRopes(sim: Sim, net: Net, a: Animal, k: Stand, grip: Grip): Fo
   const len = Math.hypot(to.x - at.x, to.y - at.y), ux = (to.x - at.x) / len, uz = (to.y - at.y) / len, d = Math.min(len, Math.max(0, dx * ux + dz * uz)), sag = sagOf(len);
   const rope = { x0: at.x, y0: at.y, h0: at.tie, x1: to.x, y1: to.y, h1: to.tie }, free = freeAt(d, len, seatAt(at.rim, knack), seatAt(to.rim, knack)), moving = a.act === 'swing';
   if (knack.style === 'run' && free >= 0.999) { const e = 0.08 / len, u = d / len; return { beam: true, slope: Math.atan2(ropeAt(rope, Math.min(1, u + e), sag) - ropeAt(rope, Math.max(0, u - e), sag), 0.16), lift: 0.019 }; }
-  return { ...NONE, hold: { ...base, deck: d < len / 2 ? at.deck : to.deck, mode: knack.style, rope, len, sag, d, free, moving, skin: 0, edge: 0 } };
+  return { ...NONE, hold: { ...base, deck: d < len / 2 ? at.deck : to.deck, mode: knack.style, rope, len, sag, d, free, moving, skin: 0,
+    edge: d < len / 2 ? at.rim - d : len - to.rim - d } };
 }

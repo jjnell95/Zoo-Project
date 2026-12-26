@@ -20,7 +20,7 @@ import { breedingPlan } from './breeding.ts';
 import { colorsFor } from '../core/animal-colors.ts';
 import { spoken } from './animal-names.ts';
 import { program } from './feedings.ts';
-import { canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, validGroup } from './adoption.ts';
+import { canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, plannedSpecies, setPlan, validGroup } from './adoption.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
@@ -41,7 +41,7 @@ import { clearFallen } from './ruins.ts';
 import { begin, commit, putBuilding, putProps, setByte, settle, takeBuildings, takeProps } from './sim-edit.ts';
 import { cents, cleanName, type Edit, type SimCore } from './sim-core.ts';
 import { putDown } from './trespass.ts';
-import { growsOn } from '../core/roots.ts';
+import { growsOn, plantingError } from '../core/roots.ts';
 import { corners, moveEarth, terrainIndex, tilesAt, waterAt, MAX_LEVEL, MAX_STEP, SCULPT } from './world.ts';
 
 const REFUND = 0.5;
@@ -353,15 +353,11 @@ function drowners(c: SimCore, edges: number[], code: number): { ex: Exhibit; a: 
 
 /* ------------------------------------------------------------------ plants and rocks */
 function rooted(c: SimCore, def: typeof PROPS[keyof typeof PROPS], t: number): string | null {
-  const w = c.state.world, b = wallsOn(c, t), e = exhibitOn(c, t), kind = def.needs ?? 'land';
+  const w = c.state.world, b = wallsOn(c, t), e = exhibitOn(c, t);
   if (!mine(c, t)) return OUTSIDE;
   if (b) return `${The(b)} is in the way.`;
   if (w.path[t]) return 'Nothing grows on a path.';
-  if (growsOn(def, e?.tank ? e.salinity : waterAt(w, t), !!e?.tank)) return null;
-  if (kind === 'tank') return `${def.name} only lives in a tank.`;
-  if (kind === 'tidal') return `${def.name} needs a saltwater pond or tank.`;
-  if (kind === 'water') return `${def.name} needs a pond.`;
-  return `${def.name} needs dry land.`;
+  return plantingError(def, e?.tank ? e.salinity : waterAt(w, t), !!e?.tank) || null;
 }
 function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
   const w = c.state.world, plots = new Map<number, number>(), bad = new Set<number>(), found: Omit<Prop, 'id'>[] = [], shed = new Shed(c);
@@ -864,12 +860,19 @@ function planOffice(c: SimCore, cmd: Command): Plan {
     }
     // Where people stand to watch, and what that does to the animals, is worked out ahead and kept until something is built. A lookout that shuts is as good as gone.
     case 'setOpen': { const b = c.d.byId.building(cmd.building); return b ? act(() => { b.open = !!cmd.open; if (BUILDINGS[b.def].role === 'view') c.d.versions.buildings++; }) : no('That building is already gone.'); }
+    case 'planGroup': {
+      const e=c.d.byId.exhibit(cmd.exhibit), {species,composition}=cmd;
+      if(!e || !plannedSpecies(e).includes(species))return no('Choose a species in this plan.');
+      if(c.d.animalsIn(e.id).some(a=>a.species===species))return no('This group already lives here.');
+      if(!validGroup(species,composition))return no('Choose a valid group.');
+      return { ...act(()=>{e.groups={...e.groups,[species]:{...composition}};}), quiet:true };
+    }
     case 'planFor': {
       const e = c.d.byId.exhibit(cmd.exhibit), { species } = cmd;
       if (!e) return no('That exhibit is not there any more.');
       if (species !== null && !entry(SPECIES, species)) return no('Nobody has heard of that animal.');
       if (species !== null && c.d.animalsIn(e.id).length) return no(`Animals live in ${e.name} already.`);
-      return { ...act(() => { if (species) e.intended = species; else delete e.intended; }), quiet: true };
+      return { ...act(() => { if (!species || species !== e.intended) setPlan(e, { intended: species ?? undefined }); }), quiet: true };
     }
     case 'setSalinity': {
       const e = c.d.byId.exhibit(cmd.exhibit);

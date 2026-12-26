@@ -1,5 +1,6 @@
 import type { Building, Sim, SpeciesId } from '../core/types.ts';
 import { edgeBetween, idx } from '../core/grid.ts';
+import { exhibitSpecies } from './adoption.ts';
 import { springSides } from '../core/springs.ts';
 import { SPECIES } from '../content/index.ts';
 import { groundOf, maskFor, ROCK, WATER } from './animal-nav.ts';
@@ -63,8 +64,8 @@ export function springWarning(s: Sim, b: Site): string {
   if (!yard || yard.tank) return 'Put the hot spring inside a land exhibit for macaques or capybaras.';
   const access = springAccess(s, b);
   if (access === 'swim') {
-    const herd = s.d.animalsIn(yard.id);
-    if (herd.length ? herd.every(a => a.species !== 'japanese_macaque') : yard.intended && yard.intended !== 'japanese_macaque') return '';
+    const ids = exhibitSpecies(yard, s.d.animalsIn(yard.id));
+    if (ids.length && !ids.includes('japanese_macaque')) return '';
   }
   return springAdvice(access);
 }

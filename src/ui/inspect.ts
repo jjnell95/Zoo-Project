@@ -11,6 +11,7 @@ import { BARRIERS, BUILDINGS, PROPS, SPECIES, TERRAIN, BARRIER_IDS } from '../co
 import { outline } from './geom.ts';
 import { meanOf } from './hud.ts';
 import { RATIONS, rationFor } from '../content/rations.ts';
+import { plannedNumber } from '../sim/adoption.ts';
 import { habitWord } from '../sim/animal-habits.ts';
 import { ROLE, dayDate, doing, cap, cash, groupState, guestCount, inline, join, lower, money, num, plural, price, roleWord, skillWord, taskWord } from './text.ts';
 import { familyPanel } from './animal-family.ts';
@@ -134,7 +135,7 @@ export class Inspector {
     };
     const now = (bb: Binds) => [bb.show(h('div', { class: 'star-line' }, stars(bb, () => E().stars ?? 0), bb.text(h('span'), () => starWord(E().stars ?? 0))), () => E().stars != null && living().length > 0),
       h('div',{class:'ex-management'},
-        bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups)),
+        bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
         bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'})),
@@ -183,9 +184,22 @@ export class Inspector {
           l.filter(a => !a.fits).map(a => this.tip(a, staff)), rows];
       }
       if (!r.planned && r.ready) return [h('h3', null, 'Ready for animals'), h('p', { class: 'allgood' }, face(1), h('span', null, `Everything ${many} need is here.`))];
-      const sp = r.species[0], change = r.planned ? btn('Change', () => { app.sfx('click'); if (app.tools.tool?.kind === 'animal') app.tools.set(null); planFor(sim, id, null); b.update(); }, { kind: 'quiet', title: 'Plan for another animal' }) : null;
-      const adopt = r.planned ? h('div', { class: 'btns', style: 'margin-top:.5rem' }, btn(`Adopt ${many}`, () => { app.sfx('open'); app.dock(catOf(SPECIES[sp]), 'a:' + sp); }, { kind: r.ready ? 'main' : 'plain', icon: 'paw' }), change) : null;
-      return [h('h3', null, r.planned ? `Ready for ${many}?` : 'Ready for animals?'), h('p', { class: 'note', style: 'margin-bottom:.375rem' }, r.ready ? 'Yes! Everything on the list is done.' : r.left === 1 ? 'Nearly. One thing is still to do.' : `Not yet. ${cap(count(r.left))} things are still to do.`), rows, adopt];
+      const sp = r.species[0], ex = sim.d.byId.exhibit(id)!, detailed = ex.community || ex.groups || ex.family;
+      const planned = r.planned && detailed ? join(r.species.map(id => {
+        const n = plannedNumber(id, ex.groups);
+        return n + ' ' + spoken(id)[n === 1 ? 0 : 1];
+      })) : many;
+      const change = r.planned ? btn('Change', async () => {
+        if (detailed && !await app.ask({ title: 'Replace this group plan?', body: `This clears the plan for ${planned}. The enclosure and furnishings stay in place.`, yes: 'Clear plan', no: 'Keep plan' })) return;
+        app.sfx('click');
+        if (app.tools.tool?.kind === 'animal') app.tools.set(null);
+        planFor(sim, id, null); b.update();
+      }, { kind: 'quiet', title: 'Plan for another animal' }) : null;
+      const adopt = r.planned ? h('div', { class: 'btns', style: 'margin-top:.5rem' }, btn(detailed ? 'Group plan' : `Adopt ${many}`, () => {
+        app.sfx('open');
+        if (detailed) app.arrivals(id); else app.dock(catOf(SPECIES[sp]), 'a:' + sp);
+      }, { kind: r.ready ? 'main' : 'plain', icon: 'paw' }), change) : null;
+      return [h('h3', null, r.planned ? `Ready for ${planned}?` : 'Ready for animals?'), h('p', { class: 'note', style: 'margin-bottom:.375rem' }, r.ready ? 'Yes! Everything on the list is done.' : r.left === 1 ? 'Nearly. One thing is still to do.' : `Not yet. ${cap(count(r.left))} things are still to do.`), rows, adopt];
     });
   }
   /** One row of that list: a box that is checked or not, what it is about, and the button that cures it when it is not done. */

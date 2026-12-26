@@ -12,7 +12,8 @@ import { doing } from '../src/ui/text.ts';
 import { field } from './fixture-people.ts';
 import { rigOf, drawnLength } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue } from '../src/render/animals-motion.ts';
-import { mealAt, Mouthfuls } from '../src/render/animals-meal.ts';
+import { biteHeight, mealAt, Mouthfuls, traySurface } from '../src/render/animals-meal.ts';
+import { groundY } from '../src/core/grid.ts';
 
 test('the menu accounts for all residents and fits on one tile, independent of adoption order',()=>{
   const animals=SPECIES_IDS.filter(s=>SPECIES[s].water!=='aquatic').map(species=>({species}));
@@ -100,4 +101,28 @@ test('food in the mouth batches by kind, goes away after swallowing and releases
   assert.deepEqual(scene.children.map(m=>(m as THREE.InstancedMesh).count),[2,1,1]);
   frame(1);assert.ok(scene.children.every(m=>!m.visible));
   bites.dispose();assert.equal(scene.children.length,0);
+});
+
+test('the dish follows a hill and a cat leaning with it counts the incline only once',()=>{
+  const w=field().state.world,r=w.w+1,i=8*r+7;
+  const tray=trays([{species:'pallas_cat'}],w.w,8*w.w+7)[0];
+  for(const [a,b,c,d] of [[2,2,2,2],[2,3,2,3],[3,2,3,2],[2,2,3,3],[2,3,3,2]]){
+    w.heights[i]=a;w.heights[i+1]=b;w.heights[i+r]=c;w.heights[i+r+1]=d;
+    const {sx,sz,z}=traySurface(w,tray), {x,y}=tray;
+    const n=new THREE.Vector3(-sx,1,-sz).normalize();
+    const tip=new THREE.Vector3(x,z,y);
+    for(let j=0;j<48;j++){
+      const angle=j*Math.PI/24;
+      const p=new THREE.Vector3(.28*tray.scale*Math.cos(angle),0,.28*tray.scale*Math.sin(angle));
+      p.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),n)).add(tip);
+      assert.ok(p.y>=groundY(w,p.x,p.z)-1e-6,'even the uphill edge is above the soil');
+    }
+    if(a+d!==b+c)continue;
+    for(const off of [-.32,.32])for(const scale of [.34,.75]){
+      const root=new Float32Array(12);
+      root[1]=scale*n.x;root[5]=scale*n.y;root[9]=scale*n.z;
+      root[3]=x+off;root[7]=groundY(w,x+off,y-off);root[11]=y-off;
+      assert.ok(Math.abs(biteHeight(w,tray,root,scale)*scale-.107*tray.scale)<1e-5);
+    }
+  }
 });

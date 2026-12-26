@@ -36,17 +36,21 @@ import { COAST_WHALES } from './animals-coast-whales.ts';
 import { COAST_FISH } from './animals-coast-fish.ts';
 import { COAST_INVERTEBRATES } from './animals-coast-invertebrates.ts';
 import { ICE_AGE } from './animals-iceage.ts';
+import * as understory from './animals-understory.ts';
+import * as glades from './animals-glades.ts';
+import * as wildcats from './animals-wildcats.ts';
 import * as southForest from './animals-asia-forest.ts';
 import * as southHerds from './animals-asia-herds.ts';
 import * as northBirds from './animals-north-birds.ts';
 import * as prairie from './animals-north-prairie.ts';
 import * as northernUngulates from './animals-north-hooves.ts';
 import * as grasslands from './animals-grasslands.ts';
+import { cape_porcupine, brush_tailed_porcupine } from './animals-porcupines.ts';
 import { LANDLIFE_RIGS } from './animals-landlife.ts';
 import { WATERLIFE } from './animals-waterlife.ts';
 import { TREETOP_RIGS } from './animals-treetop.ts';
 
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...LANDLIFE_RIGS, ...WATERLIFE, ...TREETOP_RIGS, ...grasslands, ...northernUngulates, ...prairie, ...northBirds, ...southHerds, ...southForest };
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...LANDLIFE_RIGS, ...WATERLIFE, ...TREETOP_RIGS, ...grasslands, ...northernUngulates, ...prairie, ...northBirds, ...southHerds, ...southForest, ...wildcats, ...glades, ...understory, cape_porcupine, brush_tailed_porcupine };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

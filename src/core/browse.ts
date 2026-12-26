@@ -15,10 +15,12 @@ const CROWNS: Partial<Record<PropId, Row>> = {
   elm: [0.95, 1.98, 0.34, 0.34], rowan: [0.52, 1.32, 0.33, 0.25], magnolia: [0.55, 1.51, 0.47, 0.34], dogwood: [0.58, 1.07, 0.34, 0.25], olive: [0.46, 1.12, 0.34, 0.26], cacao: [0.71, 1.3, 0.34, 0.26],
   mango: [0.77, 1.69, 0.46, 0.33], coral_tree: [0.81, 1.48, 0.43, 0.32], sausage_tree: [0.93, 1.65, 0.45, 0.36], palo_verde: [0.47, 1.15, 0.32, 0.26], joshua_tree: [0.46, 1.24, 0.35, 0.33], traveller_palm: [0.45, 1.55, 0.5, 0.27],
   royal_palm: [1.24, 2.13, 0.42, 0.21], douglas_fir: [0.11, 2.43, 0.36, 0.13], blue_spruce: [0.15, 1.86, 0.26, 0.1], bristlecone: [0.37, 1.21, 0.32, 0.3], cedar: [0.89, 2.36, 0.43, 0.24], dawn_redwood: [0.53, 2.52, 0.37, 0.14],
+  balsam_fir:[.277,2.055,.4,.21], strangler_fig:[1.099,2.341,.54,.38],
+  hornbeam:[.772,1.724,.456,.338], camel_thorn:[1.043,1.369,.523,.341],
   lycopod: [1.96, 2.48, 0.41, 0.39], water_tupelo: [0.81, 1.79, 0.43, 0.36], mountain_hemlock: [0.3, 1.75, 0.4, 0.14], orchard_tree: [0.73, 1.24, 0.49, 0.29], street_tree: [1.23, 2.01, 0.47, 0.28],
 };
 /** All spines, or it smells of old meat. */
-const NASTY = new Set<PropId>(['agave', 'barrel_cactus', 'rafflesia']);
+const NASTY = new Set<PropId>(['agave', 'barrel_cactus', 'rafflesia', 'foxglove', 'desert_rose']);
 const crowns = new Map<PropId, Crown | null>();
 /** The leaves of a plant, or null when there is nothing on it to eat: rocks, garden ornaments, fossils, dead trees, what grows under the sea. Bushes and tufts are leaves nearly all the way down. */
 export function crownOf(d: PropDef): Crown | null {
@@ -31,6 +33,7 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
+  bairds_tapir:[.5,.69,.76,.824,.788],
   nilgai:[.916,.819,.866,.796,.604],
   whitetail: [.731, .663, .703, .648, .533],
   gerenuk: [1.26, 0.65, 0.73, 0.55, 0.22],
@@ -50,6 +53,8 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
 };
 /** Adult female size relative to the male, used when reaching for food. */
 const COWS: Partial<Record<SpeciesId, number>> = {
+  scottish_wildcat:.895,sand_cat:.922,canada_lynx:.91,
+  fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
@@ -60,6 +65,11 @@ export const eatsLeaves = (id: SpeciesId): boolean => !!MOUTHS[id];
 export const topOf = (id: SpeciesId): number => MOUTHS[id]?.[0] ?? 0;
 /** How far ahead of its middle the mouth is with the leaves at height y, for an animal of the share g of a full-grown bull. */
 export function aheadAt(id: SpeciesId, y: number, g: number): number {
+  // When the shoulders sink between the forelegs the muzzle comes
+  // closer to the chest than the first, standing sample.
+  if (id === 'moose' && y < .25 * g) {
+    return y < .2 * g ? .438 * g + .425 * y : .523 * g + 2 * (y - .2 * g);
+  }
   const m = MOUTHS[id]!, q = Math.min(4, Math.max(1, y / (m[0] * g) * 4)), i = Math.min(3, Math.floor(q)); return g * (m[i] + (m[i + 1] - m[i]) * (q - i));
 }
 // Nearly as high as it could: nobody eats at full stretch all day. The tall ones do not stoop for a bush either. The lowest sprays hang a little under the rest.
@@ -68,6 +78,6 @@ const COMFORT = 0.96, TALL = 1.3, SPRAY = 0.06;
 export const easyAt = (id: SpeciesId): number => (id === 'gerenuk' ? 0.93 : 0.82);
 /** The height at which this animal eats from a plant whose foot is `rise` above the ground it stands on, or 0 when the leaves are out of its reach. */
 export function biteAt(id: SpeciesId, g: number, c: Crown, scale: number, rise = 0): number {
-  const m = topOf(id), top = m * g * COMFORT, least = m * g * (m > TALL ? 0.35 : 0.2), in0 = (c.high - c.low) * scale * 0.15, lo = Math.max(least, c.low * scale + in0 + rise), hi = Math.min(top, c.high * scale - in0 + rise);
+  const m = topOf(id), top = m * g * COMFORT, least = m * g * (id==='moose' ? .075 : m > TALL ? 0.35 : 0.2), in0 = (c.high - c.low) * scale * 0.15, lo = Math.max(least, c.low * scale + in0 + rise), hi = Math.min(top, c.high * scale - in0 + rise);
   return lo <= hi ? Math.min(hi, Math.max(lo, m * g * easyAt(id))) : hi >= least && hi === top && hi > c.low * scale + rise - SPRAY ? hi : 0;
 }

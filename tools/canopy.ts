@@ -25,9 +25,10 @@ const park = blankPlot(SANDBOX);
 const plots: [SpeciesId, number, number, Rot][] = [
   // Owl Ridge, along the back of the park
   ['barn_owl', 5, 5, 0],
-  ['snowy_owl', 20, 5, 0],
-  ['eagle_owl', 35, 5, 0],
-  ['peregrine', 49, 5, 0],
+  ['snowy_owl', 17, 5, 0],
+  ['great_grey_owl', 28, 5, 0],
+  ['eagle_owl', 39, 5, 0],
+  ['peregrine', 50, 5, 0],
   // Lookouts across the lagoon
   ['toucan', 5, 15, 2],
   ['hornbill', 7, 28, 0],
@@ -70,7 +71,8 @@ function build(z: SetupKit) {
   z.path(4, 36, 60, 36, 'terracotta', 2);
   z.path(4, 46, 60, 46, 'endgrain', 2);
   z.path(10, 57, 54, 57, 'brick', 2);
-  for (const x of [4, 18, 46, 60]) z.path(x, 4, x, 25, 'gravel');
+  for (const x of [4, 15, 27, 38, 49, 60]) z.path(x, 4, x, 13, 'gravel');
+  for (const x of [4, 18, 46, 60]) z.path(x, 13, x, 25, 'gravel');
   z.path(4, 4, 60, 4, 'gravel');
   for (const x of [4, 18, 45, 60]) z.path(x, 25, x, 36, 'boardwalk');
   for (const x of [4, 18, 47, 60]) z.path(x, 37, x, 46, 'endgrain');

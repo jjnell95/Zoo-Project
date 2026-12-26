@@ -550,6 +550,16 @@ function takeBite(g:Pose,r:Rig,c:Cue,meal:Meal){
 /** At the leaves of a tree or a bush: mouth where they are, a tug now and then, and the head working along the branch. A trunk goes out for them and back to the mouth. */
 function nibble(g: Pose, r: Rig, c: Cue, y: number, sway: number): void {
   const a = r.aim(y), t = c.t, tug = pulse(t, 2.3, 0.6, c.seed);
+  // A moose lowers its shoulders and spreads its front hooves to nip
+  // shoots close to the surface. A neck bend alone leaves an air gap.
+  if(r.plan.wade&&r.plan.drink==='splay'&&a.y-y>.005*r.spec.len){
+    const at=r.plate(y);
+    bend(g,r,at.neck+.018*sway);
+    g.head=at.head+.032*Math.sin(t*5)-.06*tug;
+    g.df=at.df;g.dh=r.plan.stoop[1];g.splay=.29;g.nyaw=.08*sway;
+    g.jaw=.14+.09*Math.sin(t*5);
+    return;
+  }
   if (r.trunk.length && r.plan.eat === 'trunk') { const q = Math.sin(t * 1.1 + c.seed * 9), out = smooth(clamp(0.5 + 1.1 * q, 0, 1)); g.trunk = mix(0.1, a.neck, out); g.curl = mix(-1.9 * (1 - out), TRUNK_CURL, out); return; }
   bend(g, r, a.neck + 0.03 * sway - 0.05 * tug); g.head = a.head + 0.05 * Math.sin(t * 5) - 0.1 * tug; g.rear = a.rear; if (a.rear) { g.dh = 0.1; g.reach = 0.55 + 0.45 * tug; if (!r.plan.hand) { g.df = g.dh = -TIPTOE; g.paw = Math.min(1, a.rear * 1.3); } }      // hooves bent in front of the chest, one of them on the branch
   g.jaw = 0.1 + 0.08 * Math.sin(t * 5); g.nyaw = 0.12 * sway;

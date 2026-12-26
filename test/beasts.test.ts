@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { SCENARIOS, SPECIES, SPECIES_IDS } from '../src/content/index.ts';
+import { LANDSCAPE_ANIMALS, SCENARIOS, SPECIES, SPECIES_IDS } from '../src/content/index.ts';
 import type { AnimalAct, SpeciesId } from '../src/core/types.ts';
 import { rigOf } from '../src/render/animals.ts';
 import { animate, newPose, settle, type Cue, type Rig } from '../src/render/animals-motion.ts';
@@ -16,8 +16,8 @@ const cue = (act: AnimalAct, o: Partial<Cue> = {}): Cue => ({ act, t: 5, dt: 1e6
 /** Where a joint of a posed animal is. */
 const joint = (r: Rig, name: string, x = 0, y = 0, z = 0): THREE.Vector3 => { const m = r.joints.m, o = r.byName.get(name)! * 12; return new THREE.Vector3(m[o] * x + m[o + 1] * y + m[o + 2] * z + m[o + 3], m[o + 4] * x + m[o + 5] * y + m[o + 6] * z + m[o + 7], m[o + 8] * x + m[o + 9] * y + m[o + 10] * z + m[o + 11]); };
 
-test('the twelve newest animals keep to the budget at every distance, males, females and young', () => {
-  for (const id of TWELVE) for (const [male, young] of [[true, false], [false, false], [true, true]] as const) {
+test('the treetop and landscape animals keep to the budget at every distance, males, females and young', () => {
+  for (const id of [...TWELVE, ...LANDSCAPE_ANIMALS, 'moose'] as const) for (const [male, young] of [[true, false], [false, false], [true, true]] as const) {
     const r = rigOf(id, male, young), day = r.geo.reduce((n, g) => n + count(g), 0), far = r.geo.reduce((n, g) => n + count(g.userData.rough()), 0), near = r.geo.reduce((n, g) => n + count(g.userData.close(Infinity)), 0);
     assert.ok(r.parts.length <= 16 && day <= 6200 && far <= 2300 && near >= day && near < 19500, `${id}: ${r.parts.length} parts, ${far}, ${day} and ${near}`);
   }
@@ -61,8 +61,11 @@ test('the throat of a siamang hangs small and slack, and fills until it is as la
 test('every cat counts in Big Cat Country, and nothing but cats', () => {
   const cats = SPECIES_IDS.filter(id => SPECIES[id].cat), sc = SCENARIOS.find(s => s.id === 'big_cats')!; assert.ok(cats.length >= 15 && cats.includes('pallas_cat') && cats.includes('smilodon') && !cats.includes('hyena'));
   assert.deepEqual([...sc.only!].sort(), [...cats].sort()); assert.match(sc.goals[0].label, /7 kinds of cats/);
-  const GENERA = /^(Panthera|Puma|Lynx|Acinonyx|Neofelis|Caracal|Leptailurus|Leopardus|Otocolobus|Smilodon) /; for (const id of SPECIES_IDS) assert.equal(GENERA.test(SPECIES[id].latin), !!SPECIES[id].cat, id);
-  const s = createSim({ scenario: sc, zooName: 'T' }), at = (id: SpeciesId) => s.preview({ type: 'buyAnimal', species: id, sex: 'm', x: 1.5, y: 1.5 } as never).reason ?? ''; assert.doesNotMatch(at('pallas_cat'), /in this scenario/); assert.match(at('zebra'), /in this scenario/);
+  const GENERA = /^(Panthera|Puma|Lynx|Felis|Acinonyx|Neofelis|Caracal|Leptailurus|Leopardus|Otocolobus|Smilodon) /; for (const id of SPECIES_IDS) assert.equal(GENERA.test(SPECIES[id].latin), !!SPECIES[id].cat, id);
+  const s = createSim({ scenario: sc, zooName: 'T' }), at = (id: SpeciesId) => s.preview({ type: 'buyAnimal', species: id, sex: 'm', x: 1.5, y: 1.5 } as never).reason ?? ''; for (const id of ['pallas_cat','scottish_wildcat','sand_cat','canada_lynx'] as const) {
+    assert.doesNotMatch(at(id), /in this scenario/);
+  }
+  assert.match(at('zebra'), /in this scenario/);
 });
 
 test('siamangs sing by turns for as long as they sing, everybody else calls once, and a seadragon not at all', () => {

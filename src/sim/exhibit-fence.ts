@@ -3,6 +3,7 @@ import type { Blueprint } from '../core/blueprint.ts';
 import { BARRIERS, BARRIER_IDS, SPECIES } from '../content/index.ts';
 import { edgeInfo, edgeTiles, hEdge, vEdge } from '../core/grid.ts';
 import { rimEdges } from './exhibits.ts';
+import { plannedSpecies } from './adoption.ts';
 import { sharedFences } from './habitats.ts';
 import { exhibitScene } from './blueprint.ts';
 
@@ -20,8 +21,7 @@ export interface Section {
  * A common wall must work for the animals living on both sides. */
 export function fenceChoices(s:Sim,e:Exhibit){
   const ids=new Set<SpeciesId>(s.d.animalsIn(e.id).map(a=>a.species));
-  for(const id of e.community??[])ids.add(id);
-  if(!ids.size&&e.intended)ids.add(e.intended);
+  if(!ids.size||e.community)for(const id of plannedSpecies(e))ids.add(id);
   const [first,...others]=[...ids].map(id=>SPECIES[id]);
   if(!first)return BARRIER_IDS.filter(id=>{
     const b=BARRIERS[id];

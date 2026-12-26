@@ -355,3 +355,24 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
 }
 @keyframes herd-blink { 0%,72%,75%,100% { transform:scaleY(1); } 73.5% { transform:scaleY(.07); } }
 @keyframes herd-look { 0%,40%,100% { transform:rotate(2deg); } 55%,76% { transform:rotate(-8deg); } }
+
+/* A tour with an editable design offers its empty landscape and its
+   staffed opening plan side by side with the ordinary visit. */
+.tour-feature { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,2.1fr) minmax(15rem,1fr); gap:.64rem; }
+.tour-build { display:grid; align-content:center; gap:.38rem; padding:.62rem .84rem; border:1px solid #9e824b; background:#f6eac8; border-radius:.4rem; }
+.tour-build small { line-height:1.19; font-size:.94rem; }
+.tour-build .btn + small + .btn { margin-top:.28rem; }
+.tour-feature .tour-choice { display:grid; grid-template-columns:49% auto; align-items:center; grid-template-rows:auto auto 1fr auto; column-gap:.64rem; }
+.tour-feature .tour-picture { grid-row:1/-1; height:100%; min-height:0; }
+.tour-feature .tour-go { margin:0; }
+@media(max-width:800px){
+  .tour-feature { grid-template-columns:1fr; }
+  .tour-build { display:grid; grid-template-columns:1fr 1fr; column-gap:.7rem; }
+  .tour-build .btn + small + .btn { margin-top:0; grid-area:1/2; }
+  .tour-build .btn { white-space:normal; }
+}
+@media(max-width:580px) {
+  .tour-feature .tour-choice { display:flex; align-items:stretch; }
+  .tour-feature .tour-picture { height:auto; }
+  .tour-build { padding:.32rem; }
+}

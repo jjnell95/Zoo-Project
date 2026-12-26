@@ -1,10 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SPECIES, TERRAIN } from '../src/content/index.ts';
+import { tryExhibit } from '../src/sim/exhibit-trial.ts';
+import { tileOf } from '../src/sim/derive.ts';
+import { waterAt } from '../src/sim/world.ts';
+import { growsOn } from '../src/core/roots.ts';
+import { SPECIES, PROPS, TERRAIN } from '../src/content/index.ts';
 import { arrange, movable, footprint, type ArrangeTool } from '../src/sim/arrange-exhibit.ts';
 import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
 import { plantMenu } from '../src/sim/exhibit-plants.ts';
-import { roomTiles, soundPrint, turnPrint } from '../src/sim/blueprint.ts';
+import { plannedCare } from '../src/sim/planned-care.ts';
+import { printCost, roomTiles, soundPrint, turnPrint } from '../src/sim/blueprint.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
 import { saveSim,loadSim } from '../src/sim/sim.ts';
 import { field } from './fixture-people.ts';
@@ -76,4 +81,119 @@ test('the interior tools refuse dry-land items in water, on paths and on other s
   assert.match(String(arrange(sim,p,layout,{plant:null},print.path.findIndex(Boolean))),/fence/);
   assert.match(String(arrange(sim,p,layout,{move:buildings[1]},buildings[0].at)),/structure/);
   assert.deepEqual(base,p);
+});
+
+test('reeds and water lilies keep their chosen pond tiles through the habitat test, blueprint and construction',()=>{
+  const sim=field({freeBuild:true}),p=newEnclosure(sim,'capybara');
+  p.foliage=0;p.rocks=0;
+  const start=habitatPrint(sim,p)!,{print}=start;
+  const [reed,lily]=roomTiles(print,print.rooms[0]).filter(t=>TERRAIN[print.soil[t]!].water==='fresh');
+  assert.ok(lily!==undefined);
+  assert.equal(footprint(start,{plant:'reeds'},reed).reason,'');
+  const first=arrange(sim,p,start,{plant:'reeds',rot:1},reed);
+  assert.ok(typeof first!=='string',String(first));
+  p.arrangement=first.arrangement;
+  const second=arrange(sim,p,first.layout,{plant:'water_lily'},lily);
+  assert.ok(typeof second!=='string',String(second));
+  p.arrangement=second.arrangement;
+  const built=habitatPrint(sim,p)!;
+  const at=(t:number)=>built.print.plants.find(q=>tileOf(built.print,q)===t);
+  assert.equal(at(reed)?.def,'reeds');assert.equal(at(reed)?.rot,1);
+  assert.equal(at(lily)?.def,'water_lily');
+  const remove=arrange(sim,p,built,{plant:null},reed);
+  assert.ok(typeof remove!=='string');
+  assert.ok(!remove.layout.print.plants.some(q=>tileOf(print,q)===reed));
+  assert.equal(habitatPrint(sim,{...p,arrangement:remove.arrangement})!.print.plants.length,1);
+  p.walk='ring';p.wide=true;
+  const copy=readPrintCode(printCode(turnPrint(habitatPrint(sim,p)!.print,1,true)));
+  assert.ok(typeof copy!=='string'&&soundPrint(copy));
+  const trial=tryExhibit(sim,copy);
+  assert.ok(typeof trial!=='string',String(trial));
+  const cmd={type:'stamp',print:copy,x:8,y:9,rot:0} as const;
+  assert.ok(sim.preview(cmd).ok);
+  ok(sim,cmd);
+  for(const zoo of [trial.sim,sim,loadSim(saveSim(sim))]){
+    const w=zoo.state.world;
+    for(const def of ['reeds','water_lily'] as const){
+      const placed=zoo.state.props.find(q=>q.def===def)!;
+      assert.equal(waterAt(w,tileOf(w,placed)),'fresh');
+      if(zoo!==trial.sim){
+        const mark:{x:number;y:number}=copy.plants.find(q=>q.def===def)!;
+        assert.deepEqual([placed.x,placed.y],[8+mark.x,9+mark.y]);
+      }
+    }
+  }
+  const clear=remove.layout.print;
+  const ordinary=field({freeBuild:true});
+  ok(ordinary,{...cmd,print:clear});
+  const plant={def:'reeds',x:8+at(reed)!.x,y:9+at(reed)!.y} as const;
+  ok(ordinary,{type:'prop',items:[plant]});
+  assert.ok(ordinary.state.props.some(q=>q.def==='reeds'&&q.x===plant.x&&q.y===plant.y));
+});
+
+test('a reed group turns as one, contributes three plants to care and cost and survives a mirrored stamp',()=>{
+  const sim=field({freeBuild:true}),p=newEnclosure(sim,'capybara');
+  p.foliage=0;p.rocks=0;
+  const start=habitatPrint(sim,p)!,{print}=start;
+  const tile=roomTiles(print,print.rooms[0]).find(t=>TERRAIN[print.soil[t]!].water==='fresh')!;
+  const place=(rot:number,clump=true)=>{
+    const result=arrange(sim,p,start,{plant:'reeds',scale:1.15,rot,clump},tile);
+    assert.ok(typeof result!=='string',String(result));
+    p.arrangement=result.arrangement;
+    return result.layout.print;
+  };
+  const single=place(0,false),group=place(0);
+  assert.equal(printCost(group)-printCost(single),2*PROPS.reeds.cost);
+  const fit=(b:typeof print)=>plannedCare(sim,b).get('capybara')!.parts.find(q=>q.key==='foliage')!;
+  assert.ok(fit(group).score>fit(single).score);
+  const rotations=new Set<string>();
+  for(let q=0;q<4;q++){
+    const b=place(q*Math.PI/2);
+    assert.equal(p.arrangement!.plants.length,1);
+    assert.deepEqual(b.plants.map(x=>x.scale),[1.15,1.08,1.01]);
+    assert.ok(b.plants.every(o=>tileOf(b,o)===tile));
+    rotations.add(b.plants.map(({x,y})=>[x,y].join(',')).sort().join(' '));
+  }
+  assert.equal(rotations.size,4);
+  const copy=readPrintCode(printCode(turnPrint(habitatPrint(sim,p)!.print,3,true)));
+  assert.ok(typeof copy!=='string'&&soundPrint(copy));
+  const trial=tryExhibit(sim,copy);
+  assert.ok(typeof trial!=='string');
+  ok(sim,{type:'stamp',print:copy,x:10,y:10,rot:0});
+  for(const zoo of [trial.sim,sim,loadSim(saveSim(sim))]){
+    const stems=zoo.state.props.filter(o=>o.def==='reeds');
+    assert.deepEqual(stems.map(o=>o.scale).sort(),[1.01,1.08,1.15]);
+    assert.equal(new Set(stems.map(o=>tileOf(zoo.state.world,o))).size,1);
+  }
+});
+
+test('manual plant shelves and placement previews respect pond salinity, tank water and dry land',()=>{
+  const sim=field({freeBuild:true});
+  for(const id of ['capybara','penguin','dolphin'] as const){
+    const p=newEnclosure(sim,id),layout=habitatPrint(sim,p)!,{print}=layout;
+    const room=print.rooms[0],tiles=roomTiles(print,room);
+    const menu=plantMenu(sim,[SPECIES[id]],print.soil);
+    const choices=Object.values(menu).flat();
+    if(id==='capybara'){
+      assert.ok(choices.includes('water_lily')&&choices.includes('reeds'));
+      assert.ok(!plantMenu(sim,[SPECIES[id]],['lawn']).undergrowth.includes('water_lily'));
+    }
+    assert.equal(choices.includes('sea_palm'),id!=='capybara');
+    assert.equal(choices.includes('kelp'),id==='dolphin');
+    const wet=tiles.find(t=>!!TERRAIN[print.soil[t]!].water);
+    if(wet!==undefined){
+      assert.match(footprint(layout,{move:movable(layout)[0]},wet).reason,/dry ground|fence/);
+      assert.match(footprint(layout,{plant:'kelp'},wet).reason,/tank/);
+      if(id==='capybara')assert.match(footprint(layout,{plant:'sea_palm'},wet).reason,/saltwater/);
+      else assert.ok(typeof arrange(sim,p,layout,{plant:'sea_palm'},wet)!=='string');
+    }
+    const spots=tiles.filter(t=>!footprint(layout,{plant:null},t).reason);
+    for(const plant of choices){
+      assert.ok(spots.some(t=>!footprint(layout,{plant},t).reason),id+' '+plant);
+      for(const t of spots){
+        const water=room.salinity??TERRAIN[print.soil[t]!].water??null;
+        assert.equal(!footprint(layout,{plant},t).reason,growsOn(PROPS[plant],water,!!room.salinity),id+' '+plant);
+      }
+    }
+  }
 });

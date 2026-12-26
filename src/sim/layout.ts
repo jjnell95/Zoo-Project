@@ -5,6 +5,7 @@ import type { Building, Exhibit, Sim, SpeciesId } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { edgeTiles, tileEdges } from '../core/grid.ts';
+import { exhibitSpecies } from './adoption.ts';
 import { buildStamp, perSim } from './animal-memory.ts';
 import { fitsIn, REFUGE, SETTLED_AT } from './animal-mind.ts';
 import { spoken } from './animal-names.ts';
@@ -30,10 +31,10 @@ const NAMES: [number, string][] = [[WATER, 'water'], [ROCK, 'big rocks'], [~(WAT
 const named = (solid: Uint8Array, tiles: readonly number[], least = 0) => NAMES.map(([f, name]) => ({ name, n: tiles.filter(t => solid[t] & f).length })).filter(x => x.n > least).sort((a, b) => b.n - a.n).map(x => x.name);
 
 const cache = perSim(() => new Map<number, { key: string; found: Finding[] }>());
-/** What is worth knowing about the layout for those who live here, or else for the one planned. With nobody named it says only what is true for any animal. */
+/** What is worth knowing about the layout for those who live here, or else for all those planned. With nobody named it says only what is true for any animal. */
 export function layout(s: Sim, exhibit: number): Finding[] {
   const e = s.d.byId.exhibit(exhibit); if (!e || e.tank) return [];             // swimmers in a tank pass over everything
-  const lived = [...new Set(s.d.animalsIn(exhibit).map(a => a.species))], ids = lived.length ? lived : e.intended ? [e.intended] : [];
+  const ids = exhibitSpecies(e, s.d.animalsIn(exhibit));
   const all = cache(s), key = `${buildStamp(s)} ${s.d.versions.paths} ${ids.join()}`, was = all.get(exhibit); if (was?.key === key) return was.found;
   const land = ids.filter(id => SPECIES[id].water !== 'aquatic'), found = ids.length && !land.length ? [] : [...doors(s, e, land), ...cut(s, e, land), ...crowded(s, e, land), ...quiet(s, e, land), ...ropes(s, e, land)];
   if (all.size > s.state.exhibits.length + 8) all.clear();

@@ -66,7 +66,7 @@ const SOUND: Record<Tool['kind'], Sfx> = { barrier: 'fence', terrain: 'path', sc
 const single = (t: Tool) => t.kind === 'stamp' || t.kind === 'building' || t.kind === 'place' || t.kind === 'animal' || t.kind === 'moveAnimal' || t.kind === 'staff' || t.kind === 'moveStaff' || t.kind === 'moveGuest' || t.kind === 'gate';
 /** One plant or rock is turned an eighth at a time. A hedge is a square block that has to meet its neighbors, so it is neither turned nor sized. */
 const EIGHTH = Math.PI / 4;
-export const PLANT_SIZES = { small: 0.85, medium: 1, large: 1.15 } as const;
+export { PLANT_SIZES } from '../core/roots.ts';
 export const poseable = (t: Tool | null, o: ToolOpts): t is Extract<Tool, { kind: 'prop' }> => t?.kind === 'prop' && !o.scatter && t.id !== 'clipped_hedge';
 /** Put away after one use. What comes out of the catalog stays in hand until the player puts it away. */
 const once = (t: Tool) => t.kind === 'moveAnimal' || t.kind === 'moveStaff' || t.kind === 'moveGuest' || t.kind === 'gate' || ((t.kind === 'building' || t.kind === 'stamp') && !!t.move);
@@ -580,8 +580,8 @@ export class Tools {
   }
   private forecastFor(ex: number, species: SpeciesId, add: number, family:boolean|number=false): Forecast | null {
     const sim = this.app.sim(), e = sim.d.byId.exhibit(ex), sp = SPECIES[species]; if (!e || !sp) return null;
-    const count = sim.d.animalsIn(ex).filter(a => a.species === species).length + add, v = sim.d.versions, key = [ex, species, count, add, family, v.terrain, v.props, v.buildings, v.exhibits, v.barriers].join();
-    if (key !== this.keyFore) { this.keyFore = key; const f = api.forecast(sim, ex, species, add, family), c = topComplaint(f); this.fore = { exhibit: e.name, species, score: Math.round(f.score), first: c, risk: api.holds(sim, ex, species).reason, total: count, tank: e.tank }; }
+    const count = sim.d.animalsIn(ex).filter(a => a.species === species).length + add, v = sim.d.versions, key = [sim.edits, ex, species, count, add, family, v.terrain, v.props, v.buildings, v.exhibits, v.barriers].join();
+    if (key !== this.keyFore) { this.keyFore = key; const f = api.forecast(sim, ex, species, add, family, 'arrivals'), c = topComplaint(f); this.fore = { exhibit: e.name, species, score: Math.round(f.score), first: c, risk: api.holds(sim, ex, species).reason, total: count, tank: e.tank }; }
     return this.fore;
   }
 

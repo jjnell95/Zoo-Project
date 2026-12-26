@@ -5,8 +5,15 @@ import type { SpeciesId } from '../content/ids.ts';
 /** Body length in tiles as drawn, for a species of the given true size. Animals are drawn larger than life, small ones most of all, and the order of size is kept. */
 export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
 
+/** Fraction of body length ahead and behind the centre used to follow a slope. */
+export const STANCE_SAMPLE = .36;
+
 /** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
 const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  scottish_wildcat:[.63,.81,.15],sand_cat:[.66,.85,.15],canada_lynx:[.58,.47,.14],
+  sable:[.61,.88,.14],european_badger:[.62,.57,.18],binturong:[.59,1.15,.17],bairds_tapir:[.62,.42,.18],
+  brush_tailed_porcupine:[.53,.85,.16],cape_porcupine:[.54,.52,.16],
+  fallow_deer:[.59,.44,.13],addax:[.6,.45,.14],great_grey_owl:[.35,.6,.17],roadrunner:[.44,.53,.1],
   gaur:[.59,.46,.15],nilgai:[.64,.50,.15],chital:[.59,.43,.13],blackbuck:[.6,.44,.13],
   sloth_bear:[.62,.4,.16],fishing_cat:[.63,.67,.13],painted_stork:[.59,.45,.13],lion_tailed_macaque:[.42,.68,.12],
   bighorn:[.58,.45,.15],elk:[.62,.42,.13],whitetail:[.62,.45,.13],coyote:[.69,.72,.12],
