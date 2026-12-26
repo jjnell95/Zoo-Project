@@ -51,7 +51,8 @@ import { WATERLIFE } from './animals-waterlife.ts';
 import { TREETOP_RIGS } from './animals-treetop.ts';
 
 import { AQUARIA_RIGS } from './animals-aquaria.ts';
-export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...AQUARIA_RIGS, ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...LANDLIFE_RIGS, ...WATERLIFE, ...TREETOP_RIGS, ...grasslands, ...northernUngulates, ...prairie, ...northBirds, ...southHerds, ...southForest, ...wildcats, ...glades, ...understory, cape_porcupine, brush_tailed_porcupine };
+import { UNDERSTORY_RIGS } from './animals-trail-mammals.ts';
+export const RIGS: Partial<Record<SpeciesId, RigSpec>> = { ...UNDERSTORY_RIGS, ...AQUARIA_RIGS, ...HOOFED, ...ANTELOPES, ...HUNTERS, ...APES, ...BIRDS, ...OTHERS, ...MARINE, ...DINOS, ...PLAINS, ...RIVER, ...AVIARY, ...WATERS, ...SNAKE_RIGS, ...LIZARDS, ...TURTLES, ...SHORE_HOOFSTOCK, ...SHORE_CARNIVORES, ...ARMORED_MAMMALS, ...HARES, ...PELAGIC, ...REEF, ...COILS, ...SHORE_INVERTEBRATES, ...COAST_HUNTERS, ...COAST_RUNNERS, ...COAST_GIANTS, ...COAST_HERBIVORES, ...COAST_REPTILES, ...COAST_WHALES, ...COAST_FISH, ...COAST_INVERTEBRATES, ...ICE_AGE, ...WILDLIFE, ...OCEANS, ...FOSSILS, ...LANDLIFE_RIGS, ...WATERLIFE, ...TREETOP_RIGS, ...grasslands, ...northernUngulates, ...prairie, ...northBirds, ...southHerds, ...southForest, ...wildcats, ...glades, ...understory, cape_porcupine, brush_tailed_porcupine };
 
 /** Stand-ins for a species nobody has drawn: a plain card maquette, one with legs and one that swims. */
 export const PLAIN: RigSpec = {

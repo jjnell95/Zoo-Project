@@ -155,14 +155,14 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 
 // What the later arrivals play with, kept by toy so that the long lists above stay as they are.
 const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
-  scent_log: ['scottish_wildcat','canada_lynx','sand_cat','european_badger','sable'],
-  lure_reel: ['scottish_wildcat','canada_lynx','sand_cat','roadrunner'],
-  termite_feeder:['european_badger','roadrunner'],
-  browse_rack:['bairds_tapir','fallow_deer'],
-  toy_ball: ['scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
-  mud_wallow:['gaur','elk','bairds_tapir'],float_toy:['bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
+  scent_log: ['amur_leopard','raccoon','crab_raccoon','crested_porcupine','scottish_wildcat','canada_lynx','sand_cat','european_badger','sable'],
+  lure_reel: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','roadrunner'],
+  termite_feeder:['echidna','ground_pangolin','european_badger','roadrunner'],
+  browse_rack:['javan_rhino','sumatran_rhino','bairds_tapir','fallow_deer'],
+  toy_ball: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['amur_leopard','scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['mole_rat','ground_pangolin','echidna','crab_raccoon','american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
+  mud_wallow:['javan_rhino','sumatran_rhino','gaur','elk','bairds_tapir'],float_toy:['bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
   ice_block:['walrus','sea_lion','sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata'],
-  puzzle_feeder: ['sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['japanese_macaque'],
+  puzzle_feeder: ['ground_pangolin','echidna','mole_rat','crab_raccoon','sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['crab_raccoon','japanese_macaque'],
 };
 for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }
 for (const [toy, who] of Object.entries(TREETOP_TOYS)) (BUILDINGS[toy as BuildingId].likes as SpeciesId[]).push(...who);

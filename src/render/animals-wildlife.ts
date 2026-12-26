@@ -1,3 +1,4 @@
+import { pelt } from './animals-pelt.ts';
 // The little carnivores, forest browsers and highland birds. All coordinates are in
 // the standing animal's space. Dark stockings and a mask are painted onto the skin.
 import type { RigSpec } from './animals-motion.ts';
@@ -119,27 +120,61 @@ const painted_dog: RigSpec = {
   },
 };
 
-const silver = '#ADABA5', smoke = '#6B6870';
-const raccoon: RigSpec = {
-  size: 0.23, len: 1.29, young: 0.35,
-  plan: { run: 'bound', eat: 'hold', sleep: ['curl'], sit: 'haunch', tail: 'sway', tailUp: 0.67, tailRun: 0.37, look: 1.24, waterline: 0.71, sentry: 0.3 },
-  build(b) {
-    b.part('torso', null, [0, 0.364, 0], s => s.hull([[-0.42, 0.489, 0.29, 0.1], [-0.29, 0.639, 0.149, 0.211], [-0.075, 0.66, 0.121, 0.237], [0.141, 0.565, 0.14, 0.202], [0.31, 0.49, 0.207, 0.135], [0.38, 0.413, 0.273, 0.09]], shade(smoke, silver, '#C4BBA9', 58, 126)));
-    b.part('neck', 'torso', [0.238, 0.404, 0], s => s.limb([[0.19, 0.362, 0.166], [0.336, 0.427, 0.174], [0.433, 0.484, 0.139]], shade(smoke, silver, cream)));
-    b.part('head', 'neck', [0.398, 0.485, 0], s => {
-      s.hull([[0.29, 0.545, 0.392, 0.134], [0.416, 0.663, 0.307, 0.203], [0.51, 0.65, 0.305, 0.194], [0.606, 0.565, 0.337, 0.119], [0.718, 0.452, 0.37, 0.067]], shade(smoke, cream, cream, 56, 127));
-      s.stamp([[0.325, 0.513], [0.465, 0.544], [0.56, 0.532], [0.634, 0.482], [0.657, 0.429], [0.549, 0.429], [0.442, 0.402]], black);
-      s.orb(0.572, 0.492, 0.13, 0.026, [0.55, 0.12, 0.82], '#7A4E2C', black, 0.62);
-      nose(s, 0.713, 0.436, 0.044);
-    });
-    b.pair('ear', 'head', [0.395, 0.6, 0.105], s => s.leaf([0.39, 0.578, 0.114], [0.339, 0.736, 0.153], 0.157, [0.83, 0, 0.52], cream, black, { broad: 0.56, cup: .043 }), { chiral: true });
-    b.part('tail', 'torso', [-0.364, 0.407, 0], s => s.limb([[-0.344, 0.424, 0.076], [-0.461, 0.325, 0.091], [-0.54, 0.242, 0.1], [-0.61, 0.196, 0.1], [-0.7, 0.161, 0.1]], bands(black, silver, black, silver), { caps: 'none', seg: 7 }));
-    b.part('tail2', 'tail', [-0.7, 0.161, 0], s => s.limb([[-0.693, 0.162, 0.101], [-0.79, 0.145, 0.105], [-0.88, 0.15, 0.096], [-0.972, 0.181, 0.069], [-1.03, 0.224, 0.018]], bands(black, silver, black, black), { seg: 7 }));
-    pawLeg(b, 'front', { x: 0.227, y: 0.35, k: 0.199, z: 0.117, top: 0.104, arm: 0.054, bone: 0.032, paw: 0.041, up: bands(smoke, silver, black), low: black, toes: black });
-    pawLeg(b, 'hind', { x: -0.236, y: 0.361, k: 0.138, z: 0.125, top: 0.14, arm: 0.07, bone: 0.04, paw: 0.041, flat: true, up: bands(smoke, silver, smoke, black), low: black, toes: black });
-    b.muzzle = [0.72, 0.398];
-  },
-};
+function masked(crab:boolean):RigSpec{
+  const silver=crab?'#998474':'#ABA59C',smoke=crab?'#6E5244':'#625D5A';
+  const dark=crab?'#392829':'#302B29',pale=crab?'#D9C3A7':'#E6DDC9';
+  return {
+    size:crab?.243:.23,len:1.29,young:.35,
+    plan:{run:'bound',eat:'hold',sleep:['curl'],sit:'haunch',tail:'sway',tailUp:.67,tailRun:.37,look:1.24,waterline:.71,sentry:.3},
+    build(b){
+      const w=crab?.874:1,low=crab?.194:.122;
+      b.part('torso',null,[0,.364,0],s=>{
+        s.hull([[-.42,.489,.29,.1],[-.337,.593,low+.055,.176*w],[-.238,.654,low,.224*w],
+          [-.075,.65,low,.238*w],[.121,.588,low+.02,.213*w],[.245,.541,low+.058,.177*w],
+          [.319,.486,.207,.135*w],[.38,.413,.273,.09]],shade(smoke,silver,crab?'#BDA18C':'#C4BBA9',58,126));
+        pelt(s,{n:crab?27:49,close:crab?79:184,far:9,seed:84,both:true,color:silver,tint:.21,
+          long:crab?.051:.089,wide:.062,flow:()=>[-1,-.594,.153],lift:.298,hang:.204});
+      });
+      b.part('neck','torso',[.238,.404,0],s=>s.limb([[.19,.362,.166*w],[.336,.427,.174*w],[.433,.484,.139*w]],shade(smoke,silver,pale)));
+      b.part('head','neck',[.398,.485,0],s=>{
+        s.hull([[.29,.545,.392,.134],[.394,.65,.328,.187],[.47,.668,.303,.201],[.536,.626,.316,.176],
+          [.591,.569,.342,.131],[.642,.503,.341,.091],[.694,.47,.36,.076],[.723,.445,.39,.055]],
+          shade(smoke,pale,cream,53,118),{seg:9,maxBends:1});
+        // Brows taper to a white notch above a dark stripe down the nose.
+        s.stamp([[.326,.493],[.389,.498],[.482,.543],[.565,.547],[.611,.511],[.633,.455],[.573,.434],[.47,.404],[.386,.414]],dark);
+        s.stamp(stripe([[.368,.524],[.461,.571],[.531,.566],[.59,.534],[.641,.49]],[.004,.046,.041,.026,.003]),cream);
+        s.stamp(stripe([[.459,0],[.549,0],[.613,0],[.719,0]],[.053,.05,.066,.02]),smoke,{from:'top'});
+        s.stamp(stripe([[.591,.398],[.625,.381],[.667,.39],[.703,.396]],[.003,.011,.01,.002]),dark);
+        s.gaze(.571,.493,b.v.young?.031:.026,black,{iris:'#8C5C35',lid:'#39231F'});
+        nose(s,.714,.436,.043);
+        pelt(s,{n:24,close:68,far:6,color:pale,seed:55,both:true,long:crab?.056:.083,wide:.055,
+          keep:(x,y,z)=>x<.542&&y<.466&&z>.08,flow:()=>[-1,-.542,.56],lift:.301});
+        if(s.detail>1)for(const z of [-1,1])for(let j=0;j<5;j++){
+          const y=.407+.009*j;
+          s.jointed([[.663,y,z*.073],[.655,y+.025,z*.132],[.607+.014*j,y+.021-.005*j,z*(.211-.009*j)]],
+            [.0026,.0017,.0003],cream,3);
+        }
+      },{tag:b.v.young?'kit':''});
+      b.pair('ear','head',[.395,.6,.105],s=>s.leaf([.39,.578,.114],[.339,crab?.772:.738,.153],
+        crab?.128:.147,[.83,0,.52],pale,dark,{broad:.56,cup:.042}),{chiral:true});
+      const w0=crab?.734:1;
+      const tail=[[-.344,.424,.076*w0],[-.461,.325,.091*w0],[-.54,.242,.1*w0],[-.61,.196,.101*w0],
+        [-.7,.161,.103*w0],[-.79,.145,.104*w0],[-.88,.15,.096*w0],[-.972,.181,.069*w0],[-1.03,.224,.021*w0]] as [number,number,number][];
+      for(const end of [false,true])b.part(end?'tail2':'tail',end?'tail':'torso',end?[-.7,.161,0]:[-.364,.407,0],s=>{
+        s.limb(tail,bands(dark,silver,dark,pale,dark,silver,dark,dark),{span:end?[4,8]:[0,4],caps:end?'end':'none',seg:7,bends:2});
+        pelt(s,{n:17,close:73,far:3,seed:end?266:265,both:true,color:smoke,long:.057,wide:.042,
+          flow:(x,y)=>[-1,x<-.86?.396:-.424,.104],lift:.258});
+      });
+      pawLeg(b,'front',{x:.227,y:.35,k:.199,z:.117,top:.104,arm:.054,bone:.032,paw:.041,
+        up:bands(smoke,crab?dark:silver,dark),low:dark,toes:dark,toe:crab?2.26:1.98,five:true,claw:'#BEA987'});
+      pawLeg(b,'hind',{x:-.236,y:.361,k:.138,z:.125,top:.14,arm:.07,bone:.04,paw:.041,flat:true,
+        up:bands(smoke,silver,smoke,dark),low:dark,toes:dark,five:true});
+      b.muzzle=[.72,.398];
+    }
+  };
+}
+const raccoon=masked(false);
+export const crabRaccoon=masked(true);
 
 const tapir: RigSpec = {
   size: 0.66, len: 2.32, young: 0.34, female: 1.04,

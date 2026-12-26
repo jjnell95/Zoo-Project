@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 303);
+  assert.equal(all.length, 310);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 302, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 303);
+  assert.equal(new Set(all.map(s => s.latin)).size, 309, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 310);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -44,8 +44,13 @@ test('research gates follow the table in DESIGN.md', () => {
   table['saltwater'].push('axolotl');
   table['open_ocean'].push('anglerfish');
   table['reef_craft'].push('frogfish');
+  table['giants'].push('javan_rhino','sumatran_rhino');
+  table['big_cats'].push('amur_leopard');
+  table['forest_floor'].push('crab_raccoon');
+  table['grasslands'].push('ground_pangolin');
+  table[''].push('echidna','mole_rat');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 303);
+  assert.equal(Object.values(table).flat().length, 310);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {
@@ -134,7 +139,7 @@ test('text is present, short and in the house style', () => {
     assert.ok(!/[\u2013\u2014!]|\p{Extended_Pictographic}/u.test(t), `${s.id}.${k} punctuation`); assert.ok(!/\s{2}|^\s|\s$/.test(t), `${s.id}.${k} spacing`);
     if (k === 'fact' || k === 'designNote') assert.ok(/\.$/.test(t), `${s.id}.${k} should end with a full stop`);
   }
-  for (const s of all) { assert.equal(s.group === 'prehistoric', s.status === 'EX', s.id); if(s.id==='amur_tiger')assert.equal(s.latin,'Panthera tigris altaica');else assert.match(s.latin, /^[A-Z][a-z]+ [a-z]+$/, s.id); }
+  for (const s of all) { assert.equal(s.group === 'prehistoric', s.status === 'EX', s.id); if(s.id==='amur_leopard')assert.equal(s.latin,'Panthera pardus orientalis');else if(s.id==='amur_tiger')assert.equal(s.latin,'Panthera tigris altaica');else assert.match(s.latin, /^[A-Z][a-z]+ [a-z]+$/, s.id); }
   const FARM = /\b(yards?|paddocks?|visitors?|the public|composure|menagerie|posting|acreage|barns?|hay|19\d\d)\b/i; for (const s of all) for (const k of ['fact', 'designNote'] as const) assert.doesNotMatch(s[k], FARM, `${s.id}.${k}`);
   for (const s of all) assert.ok(s.designNote.length <= 130, `${s.id}.designNote is ${s.designNote.length} characters`);
   for (const s of all) assert.equal((s.fact.replace(/\b[A-Z]\./g, '').match(/[.?](\s|$)/g) ?? []).length <= 2, true, `${s.id}.fact rambles`);

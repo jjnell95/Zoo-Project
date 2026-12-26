@@ -20,7 +20,7 @@ export function atToy(toy: BuildingId | undefined, animal: SpeciesId) {
     case 'termite_feeder':
       if (animal === 'guineafowl'||animal === 'wild_turkey') return 'Pecking at termites';
       if (animal === 'chimpanzee') return 'Fishing for termites';
-      if (animal === 'aardwolf' || animal === 'giant_anteater' || animal === 'pangolin' || animal === 'aardvark') return 'Licking up termites';
+      if (animal === 'aardwolf' || animal === 'giant_anteater' || animal === 'pangolin' || animal==='ground_pangolin'|| animal==='echidna' || animal === 'aardvark') return 'Licking up termites';
       return 'Digging for insects';
     case 'browse_rack':
       return animal === 'elephant' || animal === 'asian_elephant' ? 'Pulling down branches' : 'Stripping leaves from the rack';

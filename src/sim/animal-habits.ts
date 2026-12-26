@@ -70,11 +70,19 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(!hunt)return 'Heading to the shallows';
     if(hunt.t>93)return 'Swallowing a fish';
     if(hunt.held>.12)return 'Caught a fish';
+    if(hunt.reach>.1&&(a.species==='raccoon'||a.species==='crab_raccoon'))return 'Feeling for food in the shallows';
     if(hunt.reach>.1)return 'Scooping with a paw';
     if(a.species==='painted_stork'&&hunt.down>.63)return 'Sweeping the shallows';
     return 'Watching for fish';
   }
-  if(a.plan==='dig')return a.act==='enrich'?'Digging in the soil':'Looking for soft soil';
+  if(a.plan==='dig'){
+    if(a.act!=='enrich')return 'Looking for soft soil';
+    if(a.species==='mole_rat')return 'Digging for tubers';
+    if(a.species==='echidna'||a.species==='ground_pangolin'||a.species==='pangolin')return 'Digging for ants';
+    return 'Digging in the soil';
+  }
+  if(a.act==='roar'&&(a.species==='crested_porcupine'||a.species==='cape_porcupine'))return 'Rattling quills';
+  if(a.act==='roar'&&a.species==='brush_tailed_porcupine')return 'Rattling the tail';
   if(a.act==='court'&&a.sex==='m'&&(a.species==='wild_turkey'||a.species==='peafowl'))return 'Fanning his tail';
   if(a.act==='roar'&&a.species==='elk')return a.sex==='m'?'Bugling':'Calling to the herd';
   if(a.act==='roar'&&a.species==='wild_turkey')return a.sex==='m'?'Gobbling':'Clucking';

@@ -14,7 +14,7 @@ const both = (f: (z: 1 | -1) => void): void => { f(1); f(-1); };
 /* ---- crested porcupine: a brush of black and white that opens like an umbrella ---- */
 const BARK = '#3A2C27', BARK_D = '#231B1A', BONE = '#F3EAD6', JET = '#241C1C';
 /** One quill, banded all the way along. Three-sided and hollow, for there are a great many of them. */
-function quill(s: Shape, p: V3, d: V3, long: number, r: number, cuts: number[], ink: string[]): void {
+export function quill(s: Shape, p: V3, d: V3, long: number, r: number, cuts: number[], ink: string[]): void {
   const l = Math.hypot(...d) || 1, D: V3 = [d[0] / l, d[1] / l, d[2] / l], u0: V3 = Math.abs(D[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V3): V3 => { const m = Math.hypot(...a) || 1; return [a[0] / m, a[1] / m, a[2] / m]; };
   const U = unit(cross(D, u0)), V = cross(D, U), sag = long * 0.09, n = s.fine ? 3 : 2;
@@ -29,8 +29,8 @@ function quill(s: Shape, p: V3, d: V3, long: number, r: number, cuts: number[], 
 function brush(s: Shape, o: { x0: number; x1: number; y0: number; y1: number; w: number; n: number; long: number; r: number; lift: number; seed: number; dark?: number }): void {
   const n = s.detail>1 ? Math.round(o.n * 1.62) : Math.round(o.n * (s.fine ? .796 : .42));
   for (let i = 0; i < n; i++) {
-    const u = jit(i, o.seed), a = ((i + 0.5) / n) * 2 - 1, side = a * 1.62, x = o.x0 + (o.x1 - o.x0) * u, y = o.y0 + (o.y1 - o.y0) * u;
-    const root: V3 = [x, y - o.w * (1 - Math.cos(side)) * 0.95, Math.sin(side) * o.w * 0.8], long = o.long * (0.72 + 0.36 * jit(i, o.seed + 1)) * (1 - 0.2 * Math.abs(a) ** 3);
+    const u = jit(i, o.seed), a = ((i + .19+.62*jit(i,o.seed+9)) / n) * 2 - 1, side = a * 1.62, x = o.x0 + (o.x1 - o.x0) * u, y = o.y0 + (o.y1 - o.y0) * u;
+    const root: V3 = [x, y - o.w * (1 - Math.cos(side)) * 0.95, Math.sin(side) * o.w * 0.8], long = o.long * (0.657 + 0.428 * jit(i, o.seed + 1)) * (1 - 0.2 * Math.abs(a) ** 3);
     const lift = o.lift * (0.75 + 0.5 * jit(i, o.seed + 2)) * (1 - 0.55 * Math.abs(a)), dir: V3 = [-1, lift, Math.sin(side) * (0.34 + 0.2 * jit(i, o.seed + 3))];
     const k = jit(i, o.seed + 4) * 0.08, r = o.r*(s.detail>1?.73:1);
     // Shoulder quills are mostly dark with a pale tip, the great ones of the rump are banded from root to point.
@@ -112,8 +112,20 @@ export const cape_porcupine=hystrix(true);
 /** Fright, a warning or a chase brings the quills up. In a warning they shake, and the tail buzzes. */
 function bristle(j: Joints, c: Cue): void {
   const p = c.p, warn = c.act === 'roar' ? 1 : 0, up = clamp(Math.max(p.ears * 1.15, warn * 0.75 + 0.25 * p.stamp, p.fan), 0, 1), lazy = 0.05 * Math.sin(c.t * 1.3 + c.seed * 9) * (1 - p.still) + 0.05 * c.mv * Math.sin(c.phase * TAU * 2), buzz = warn * up * Math.sin(c.t * 46);
-  const set = (n: string, a: number, wide: number, shake: number) => { const i = j.at(n); if (i < 0) return; j.rz[i] -= a * up + lazy * 0.6 + 0.03 * shake * buzz; j.sz[i] = 1 + wide * up; j.ry[i] += 0.035 * shake * buzz; };
-  set('crest', 0.62, 0.55, 0.6); set('quillA', 0.72, 0.42, 0.8); set('quillB', 0.8, 0.4, 1); set('quillC', 0.62, 0.55, 1.2);
+  const set = (n: string, a: number, wide: number, shake: number, phase:number) => {
+    const i = j.at(n);
+    if (i < 0) return;
+    j.rz[i] -= a * up + lazy * .6 + .03 * shake * buzz;
+    j.rz[i] += .032*Math.sin(c.t*3.5-phase*.84+c.seed*11)*(1-p.still)+.06*warn*Math.sin(c.t*10.4-phase*.86);
+    j.sz[i] = 1 + wide * up;
+    j.ry[i] += .035 * shake * buzz;
+  };
+  // The head bristles in the first breath. Flexion travels back along
+  // the coat before the hollow tail quills shake in warning.
+  set('crest', .62, .55, .6, 0);
+  set('quillA', .72, .42, .8, 1);
+  set('quillB', .8, .4, 1, 2);
+  set('quillC', .62, .55, 1.2, 3);
   const t=j.rig.tail[0];
   j.rz[t]+=-.35*up+.1*buzz;
   j.ry[t]+=.16*buzz;

@@ -26,6 +26,7 @@ import {browse,larder,shareOf} from './animal-browse.ts';
 import {dig,diggingWeight} from './digging.ts';
 
 const voices:Partial<Record<SpeciesId,string>>={
+  javan_rhino:'Snort',sumatran_rhino:'Snort',amur_leopard:'Growl',crab_raccoon:'Chirp',raccoon:'Chirp',mole_rat:'Squeak',
   moose:'Bellow',scottish_wildcat:'Growl',canada_lynx:'Yowl',sand_cat:'Yowl',great_grey_owl:'Hoot',
   roadrunner:'Coo',binturong:'Huff',fallow_deer:'Groan',addax:'Snort',bairds_tapir:'Whistle',
   sable:'Squeak',european_badger:'Growl',
@@ -70,7 +71,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(adult&&a.sex==='m'&&fanTail(id))list.push({key:'fan',label:'Tail display'});
   if(canScaleCave(s,a)&&hasRoof(r))list.push({key:'cave',label:'Leap onto cave'});
   if(LEAPERS.has(id)&&hasSlab(s,r))list.push({key:'slab',label:'Bask on rock'});
-  if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:'Go fishing'});
+  if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
   if(diggingWeight(id))list.push({key:'dig',label:'Dig for food'});
   if(adult&&penguin(id)&&r.wet.length>=3)list.push({key:'dive',label:'Dive and leap'});

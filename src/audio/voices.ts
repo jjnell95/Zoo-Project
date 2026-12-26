@@ -70,6 +70,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   sand_tiger: ['bubble', .71],
   wobbegong: ['bubble', .64],
   axolotl:['bubble',1.7,0.4], anglerfish:['bubble',0.82,0.4], frogfish:['bubble',1.23,0.5],
+  javan_rhino:['snort',0.92], sumatran_rhino:['snort',1.12], amur_leopard:['growl',1.02], crab_raccoon:['squeak',1.17], ground_pangolin:['snort',1.98,0.6], echidna:['snort',2.2,0.57], mole_rat:['squeak',2.03,0.64],
   moray: ['bubble', 1.09],
   seahorse: ['bubble', 2.13, .6],
   cuttlefish: ['bubble', 1.3],

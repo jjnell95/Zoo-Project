@@ -1,3 +1,4 @@
+import { pelt } from './animals-pelt.ts';
 // Large grazers and browsers. Ridges in the hide follow the underlying
 // muscles. The toes fan out as the lower limb broadens into the foot.
 import type { RigSpec } from './animals-motion.ts';
@@ -50,7 +51,7 @@ function stockyLeg(b:RigBuilder,which:'front'|'hind',c:Colors,form:Measures,kind
 
 /** The single-horned rhino has an armoured saddle and a collar just
  * behind the head. African rhinos show long folds rather than plates. */
-function flank(s:Shape,indian:boolean,black:boolean,c:Colors,calf:boolean){
+function flank(s:Shape,indian:boolean,black:boolean,c:Colors,calf:boolean,javan=false){
   const hump=black?1.73:indian?1.83:1.86;
   const peak=calf?hump-.07:hump;
   const body:Slice[]=[
@@ -61,7 +62,12 @@ function flank(s:Shape,indian:boolean,black:boolean,c:Colors,calf:boolean){
     [.69,peak,.478,.554,.412],[.86,peak-.02,.522,.496,.46],
     [1.062,peak-.188,.627,.373],[1.193,1.334,.782,.238]
   ];
-  if(indian){
+  if(javan){
+    // A high collar at the withers, but much less of an armoured
+    // saddle than in the greater one-horned rhino.
+    body.splice(5,1,[-.711,1.575,.551,.55],[-.597,1.633,.482,.591]);
+    body.splice(9,1,[.332,peak-.146,.512,.536],[.436,peak-.034,.461,.606]);
+  }else if(indian){
     body.splice(5,1,[-.736,1.583,.595,.553],[-.678,1.677,.526,.632],[-.545,1.704,.47,.668]);
     body[8]=[-.18,1.685,.412,.665,.49];
     body.splice(9,2,[.133,1.705,.415,.653,.47],[.332,1.737,.496,.622,.42],
@@ -77,7 +83,7 @@ function flank(s:Shape,indian:boolean,black:boolean,c:Colors,calf:boolean){
     [.001,.011,.012,.019,.003]);
   if(indian){
     // The small bosses are scattered over rump and shoulder, never in rows.
-    const bumps=s.roots(s.detail>1?125:27,802,({at:[x,y],out:n})=>Math.abs(n[2])>.59&&
+    const bumps=s.roots(javan?(s.detail>1?66:11):s.detail>1?125:27,802,({at:[x,y],out:n})=>Math.abs(n[2])>.59&&
       (x<-.818||x>.52)&&y>.78&&y<1.5);
     for(const {at,out,odd} of bumps){
       s.stud(at,out,.013+odd*.024,.008+odd*.009,odd>.48?c.back:'#8A796C',{sides:6,long:1.13});
@@ -111,15 +117,18 @@ function rhinoHorn(s:Shape,x:number,y:number,r:number,h:number,lean:number,india
     {seg:7,caps:'none',maxBends:1});
 }
 
-export function rhinoceros(species:'indian'|'black'|'white'):RigSpec{
-  const indian=species==='indian',black=species==='black';
-  const c:Colors=indian?
+export function rhinoceros(species:'indian'|'black'|'white'|'javan'|'sumatran'):RigSpec{
+  const javan=species==='javan',wool=species==='sumatran';
+  const indian=species==='indian'||javan,black=species==='black'||wool;
+  const c:Colors=javan?
+    {back:'#908983',hide:'#766F69',shade:'#5B5553',fold:'#433D3A',sole:'#3D3836',toes:'#84776B'}:wool?
+    {back:'#946147',hide:'#764B3B',shade:'#503831',fold:'#462D25',sole:'#4B3D39',toes:'#826F60'}:indian?
     {back:'#9E8B77',hide:'#81746A',shade:'#635958',fold:'#483F3B',sole:'#534947',toes:'#958576'}:black?
     {back:'#938474',hide:'#796D62',shade:'#5C524C',fold:'#493F39',sole:'#473C39',toes:'#82746B'}:
     {back:'#B2A597',hide:'#968F84',shade:'#796F67',fold:'#6A5B52',sole:'#60534C',toes:'#9F9385'};
   return {
-    size:indian?1.03:black?1.04:.95,len:3.75,young:.48,female:indian?.87:.917,
-    plan:{skin:'hide',sleep:['sternal','side'],walkNeck:black?.157:-.05,eat:black?'browse':'graze',runNeck:.12,
+    size:javan?.961:wool?.799:indian?1.03:black?1.04:.95,len:3.75,young:.48,female:indian?.87:.917,
+    plan:{skin:'hide',sleep:['sternal','side'],walkNeck:wool?.112:javan?.062:black?.157:-.05,eat:black||javan?'browse':'graze',runNeck:.12,
       headDown:-.05,stride:1.2,shy:.15,run:'gallop',tail:'still',tailRun:1.2},
     sitter(cue){
       cue.mv=.21;
@@ -132,19 +141,26 @@ export function rhinoceros(species:'indian'|'black'|'white'):RigSpec{
     build(b){
       const calf=b.v.young,tag=calf?'calf':'';
       const brow=black?1.15:1.102;
-      b.part('torso',null,[-.15,1.1,0],s=>flank(s,indian,black,c,calf),{tag});
+      b.part('torso',null,[-.15,1.1,0],s=>{
+        flank(s,indian,black,c,calf,javan);
+        if(wool)pelt(s,{n:calf?77:58,close:calf?202:153,far:23,seed:74,both:true,
+          long:(u,v)=>v>1.485?.118:calf?.166:.125,wide:.095,color:'#985536',own:true,tint:.187,
+          flow:(u,v,z)=>[v>1.33?-.972:-.458,v>1.443?.177:-1,z*.18],hang:.186,lift:calf?.456:.327});
+      },{tag});
       b.part('neck','torso',[.86,1.176,0],s=>{
         s.hull([[.704,1.527,.75,.398],[.93,black?1.6:1.732,.664,.436],
           [1.134,1.593,.703,.348],[1.305,1.555,.781,.292],[1.471,1.352,.918,.193]],
           shade(c.back,c.hide,c.shade,38,116),{seg:8});
         if(s.detail>1||s.fine&&!indian)s.stamp(stripe([[1.026,1.543],[.954,1.34],[.983,1.085],[1.173,.827]],[.002,.024,.037,.002]),c.fold);
+        if(wool)pelt(s,{n:16,close:47,far:6,seed:98,both:true,long:.097,wide:.052,color:'#AD603A',
+          flow:(x,y)=>[-.83,y>1.45?.256:-.75,.116],lift:.38,hang:.132});
         if(indian)for(const z of [-1,1]){
           s.jointed([[.975,1.668,0],[1.056,1.493,.274*z],[1.048,1.163,.386*z],[1.074,.894,.347*z],[1.133,.719,.18*z]],
             [.016,.057,.046,.039,.009],c.back,6);
         }
       });
       b.part('head','neck',[1.32,1.221,0],s=>{
-        const short=black?.051:0;
+        const short=wool?.086:javan?.024:black?.051:0;
         const snout=2.22-short;
         const skull:Slice[]=[
           [1.12,1.457,1.14,.183],[1.274,1.577,.941,.272],[1.417,1.5,.784,.312,.487],
@@ -175,18 +191,27 @@ export function rhinoceros(species:'indian'|'black'|'white'):RigSpec{
           s.stamp(stripe([[nose-.052,.751],[nose-.021,.77],[nose+.023,.757],[nose+.05,.717]],[.002,.018,.014,.001]),c.back);
         }
         const factor=calf?.19:b.v.male?1:.968;
-        rhinoHorn(s,2.037-short,.856,calf?.088:.157,(indian?.369:black?.648:.687)*factor,calf?.049:indian?.116:.196,indian);
-        if(!indian)rhinoHorn(s,1.808,1.063,calf?.066:.116,(black?.445:.303)*factor,calf?.027:.106,false);
+        if(javan&&(!b.v.male||calf)){
+          s.limb([[1.921,.911,.071,.073],[2.006,.936,.076,.09],[2.076,.876,.048,.068]],c.back,{seg:7});
+        }else{
+          const tall=wool?.302:javan?.269:indian?.369:black?.648:.687;
+          rhinoHorn(s,2.037-short,.856,calf?.088:wool||javan?.127:.157,tall*factor,calf?.049:indian||wool?.116:.196,indian);
+        }
+        if(!indian)rhinoHorn(s,wool?1.736:1.808,wool?1.145:1.063,calf?.066:wool?.09:.116,(wool?.127:black?.445:.303)*factor,calf||wool?.027:.106,false);
+        if(wool&&s.fine){
+          pelt(s,{n:8,close:29,seed:97,both:true,long:.089,wide:.05,color:'#A45434',own:true,
+            keep:(x,y)=>x<1.59&&y<1.19,flow:()=>[-.44,-1,.126],lift:.183});
+        }
         s.gaze(1.642,brow,calf?.043:.033,'#1C1816',{iris:'#5B3D28',lid:'#413730',fold:c.shade,tilt:-.13});
       },{tag:calf?'calf':b.v.male?'bull':''});
       b.pair('ear','head',[1.304,1.486,.171],s=>{
-        const high=black||calf?1.872:1.812;
+        const high=wool?1.894:javan?1.77:black||calf?1.872:1.812;
         s.limb([[1.277,1.402,.068,.066],[1.275,1.576,.045,.049],[1.258,1.62,.041,.042]],c.hide,{seg:6,z:[.168,.194,.215]});
         s.leaf([1.273,1.53,.17],[1.155,high,.31],.207,[.91,.092,.68],
           c.hide,calf?'#83665C':c.fold,{cup:.073,broad:.57,foot:.48});
-        if(s.fine)for(let i=0;i<6;i++){
-          const x=1.139+.012*i;
-          s.lock([x,high-.062,.287-i*.009],[x-.018,high+.006-Math.abs(i-2)*.012,.31-i*.009],.013,[.68,.15,.8],'#493E37');
+        if(s.fine)for(let i=0;i<(wool?7:6);i++){
+          const x=1.139+(wool?.007:.012)*i;
+          s.lock([x,high-.062,.287-i*.009],[x-.018,high+(wool?.042:.006)-Math.abs(i-2)*.012,.31-i*.009],.013,[.68,.15,.8],'#493E37');
         }
       },{chiral:true,tag});
       b.part('tail','torso',[-1.456,1.327,0],s=>{
@@ -195,7 +220,7 @@ export function rhinoceros(species:'indian'|'black'|'white'):RigSpec{
       });
       stockyLeg(b,'front',c,[.741,1.03,.306,.706,.471,.755,.181],'rhino');
       stockyLeg(b,'hind',c,[-.991,1.08,.302,-1.17,.52,-1.07,.178],'rhino');
-      b.muzzle=[black?2.26:indian?2.32:2.26,.431];
+      b.muzzle=[wool?2.236:javan?2.293:black?2.26:indian?2.32:2.26,.431];
     }
   };
 }

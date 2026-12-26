@@ -1,7 +1,7 @@
 import type { Animal } from '../core/types.ts';
 import { colorIndex, colorsFor, coatOfAnimal, offspringColors } from '../core/animal-colors.ts';
 import { SPECIES } from '../content/index.ts';
-import { waitingFor, raisingYoung } from '../sim/breeding.ts';
+import { waitingFor, raisingYoung, queen } from '../sim/breeding.ts';
 import { api } from './simapi.ts';
 import type { App } from './app.ts';
 import { Binds, h, type Child } from './dom.ts';
@@ -86,6 +86,10 @@ function breeding(app:App,b:Binds,get:()=>Animal){
     const pause=btn(p?'Pause both':'Pause breeding',()=>set('pause'));
     const more=btn(expanded?'Cancel':'Choose partner',()=>{expanded=!expanded;},{kind:expanded?undefined:'main'});
     const details:Child[]=[status,p&&relative(app,p,'Partner'),inner.text(h('p',{class:'kin-health'}),condition)];
+    if(q.species==='mole_rat')details.push(inner.text(h('small'),()=>{
+      const lead=queen(sim,q.exhibit);
+      return (lead?'Colony queen · '+lead.name+'. ':'')+'Only one female breeds. Select an exclusive pair to choose the queen.';
+    }));
     if(paused)return [...details,resume];
     if(p)return [...details,offspring(app,q,p),h('div',{class:'kin-actions'},resume,pause),h('small',null,'Unpair returns both animals to automatic breeding.')];
     if(expanded) {

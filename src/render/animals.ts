@@ -118,7 +118,7 @@ function coatOf(s: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
   if (BONY_FISH.has(s)) return s === 'moray' || s === 'seahorse' || s === 'leafy_seadragon' ? 84 : 64;
   if (SHARKS_RAYS.has(s)) return 94;
   if (s === 'spider_crab') return 146;
-  if (s === 'armadillo' || s === 'pangolin') return 127;
+  if (s === 'armadillo' || s === 'pangolin' || s === 'ground_pangolin') return 127;
   if (s === 'marine_iguana' || LAND_REPTILES.has(s) && !SNAKES.has(s)) return 111;
   if (s === 'pallas_cat' || s === 'japanese_macaque' || s === 'mountain_goat' || s === 'musk_ox' || s === 'yak' || s === 'mammoth') return 235;
   if (s === 'hippo' || s === 'pygmy_hippo') return 154;

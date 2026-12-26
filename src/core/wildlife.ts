@@ -1,4 +1,5 @@
 import { AQUARIA_ANIMALS } from '../content/ids.ts';
+import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
 import { LANDSCAPE_ANIMALS, GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
 import { featuredRegion } from '../content/regions.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
@@ -82,7 +83,7 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -91,7 +92,12 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='axolotl'?'salamander amphibian freshwater Mexican walking fish':
+  const names=id==='mole_rat'?'mole rat naked molerat burrow':
+    id==='echidna'?'enchinda echinda spiny anteater short beaked':
+    id==='crab_raccoon'?'raccoon racoon racoons crab eating':
+    id==='amur_leopard'?'amur lepoard far eastern leopard':
+    id==='ground_pangolin'?'Temmincks African ground pangolin':
+    id==='axolotl'?'salamander amphibian freshwater Mexican walking fish':
     id==='anglerfish'?'angler fish black seadevil deep sea lantern lure':
     id==='frogfish'?'angler fish painted frog fish coral camouflage':
     id==='raccoon'?'racoon racoons raccoons':id==='scottish_wildcat'?'Scottish wild cat highland tiger':

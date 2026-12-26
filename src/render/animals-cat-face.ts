@@ -1,7 +1,7 @@
 import { bands, blot, stripe, type RigBuilder, type Shape, type V2 } from './animals-rig.ts';
 import { pelt } from './animals-pelt.ts';
 
-export type BigCat='lion'|'cheetah'|'tiger'|'amur_tiger'|'leopard'|'black_panther'|'snow_leopard'|'jaguar';
+export type BigCat='lion'|'cheetah'|'tiger'|'amur_tiger'|'leopard'|'amur_leopard'|'black_panther'|'snow_leopard'|'jaguar';
 export interface CatHead {
   id:BigCat; tag:string;
   x:number; y:number; size:number;
@@ -115,9 +115,9 @@ export function catFace(b:RigBuilder,o:CatHead){
     const iris=cub?(spotted?'#776447':'#888D76'):o.iris;
     s.orb(X(.217),Y(.114),.171*k*w,(cub?.069:.058)*k,[.911,.082,.454],iris,black,cub?.678:.579,.461);
     if(king)lionMane(s,x,y,k);
-    else pelt(s,{n:id==='amur_tiger'?77:bars||snow?54:32,far:7,close:snow||bars?187:98,color:chin,seed:16,both:true,
+    else pelt(s,{n:id==='amur_tiger'?77:bars||snow||id==='amur_leopard'?54:32,far:7,close:snow||bars?187:98,color:chin,seed:16,both:true,
       keep:(u,v,z,n)=>u<X(.087)&&v<Y(.038)&&z>.114*k&&n[2]>.12,
-      long:k*(id==='amur_tiger'?.383:bars?.29:snow?.257:spotted?.116:.181),wide:.104*k,flow:()=>[-1,-.696,.297],
+      long:k*(id==='amur_tiger'?.383:id==='amur_leopard'?.248:bars?.29:snow?.257:spotted?.116:.181),wide:.104*k,flow:()=>[-1,-.696,.297],
       lift:id==='amur_tiger'?.546:snow||bars?.417:.322,hang:.169,tint:.17});
     // Paired whisker pads and the dark line at the corners of the mouth.
     for(const z of [1,-1]){

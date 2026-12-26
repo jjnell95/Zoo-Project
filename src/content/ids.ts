@@ -63,6 +63,8 @@ export type LandscapeAnimalId = typeof LANDSCAPE_ANIMALS[number];
 
 export const AQUARIA_ANIMALS = ['axolotl','anglerfish','frogfish'] as const;
 
+export const UNDERSTORY_ANIMALS = ['javan_rhino','sumatran_rhino','amur_leopard','crab_raccoon','ground_pangolin','echidna','mole_rat'] as const;
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -106,6 +108,7 @@ export const SPECIES_IDS = [
   ...SOUTH_ASIA_IDS,
   ...LANDSCAPE_ANIMALS,
   ...AQUARIA_ANIMALS,
+  ...UNDERSTORY_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

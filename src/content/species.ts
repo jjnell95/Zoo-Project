@@ -1,4 +1,5 @@
 import { AQUARIA_LIFE } from './species-aquaria.ts';
+import { UNDERSTORY_LIFE } from './species-understory.ts';
 import { FOSSIL_COAST } from './species-coast.ts';
 import { LANDSCAPE_LIFE } from './species-habitats.ts';
 import { SOUTH_ASIA } from './species-asia.ts';
@@ -1795,6 +1796,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...NORTH_AMERICA,
   ...SOUTH_ASIA,
   ...LANDSCAPE_LIFE,
+  ...UNDERSTORY_LIFE,
   ...AQUARIA_LIFE,
 };
 

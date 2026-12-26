@@ -4,7 +4,7 @@ import { pawLeg } from './animals-limbs.ts';
 
 /** Shingle rows on the face, back and tail of the Sunda pangolin. Each
  * scale is a shallow pointed dome, its free edge over the preceding row. */
-function scales(s: Shape, x: number, y: number, deep: number, wide: number, len: number, odd: boolean, top = false) {
+function scales(s: Shape, x: number, y: number, deep: number, wide: number, len: number, odd: boolean, top = false, ground=false) {
   const count = top ? 3 : s.fine ? 9 : 5;
   for (let k = 0; k < count; k++) {
     const a = (k - (count - 1) * 0.5 + (odd ? 0.21 : -0.21)) * (top ? 0.58 : 3.29 / count),
@@ -24,9 +24,18 @@ function scales(s: Shape, x: number, y: number, deep: number, wide: number, len:
       point(-0.15, -0.86, 0.026),
       point(0.28, -1, -0.04),
     ];
-    const tip = point(-0.11, 0, 0.175);
-    for (let i = 0; i < 6; i++)
-      s.sheet([[rim[i], rim[(i + 1) % 6], tip]], i === 3 ? '#D09557' : i === 2 ? '#B17B43' : (k + Number(odd)) % 3 ? '#8F6138' : '#785036');
+    const tip = point(-0.16, 0, 0.126);
+    const shift=(k+Number(odd))%3;
+    const scale=ground?['#846248','#9D7D56','#897054']:['#84583D','#906242','#775338'];
+    const edge=ground?'#BA9971':'#AB7E58';
+    // A beveled, thinner edge catches light at wildlife distance.
+    if(s.detail>1){
+      const crest=point(.185,0,.056);
+      for(const j of [0,5])s.sheet([[rim[j],rim[(j+1)%6],crest]],scale[shift]);
+      s.sheet([[rim[1],tip,crest],[crest,tip,rim[5]]],scale[shift]);
+    }
+    for (let i = 0; i < 6; i++)if(s.detail<2||i>0&&i<5)
+      s.sheet([[rim[i], rim[(i + 1) % 6], tip]], i===3?edge:i===2?scale[(shift+1)%3]:scale[shift]);
   }
 }
 function plates(s: Shape) {
@@ -53,14 +62,14 @@ function plates(s: Shape) {
     }
   }
 }
-function armor(pangolin: boolean): RigSpec {
-  const base = pangolin ? '#563926' : '#514440',
-    leg = pangolin ? '#6D4A30' : '#8D6353',
+function armor(pangolin: boolean,ground=false): RigSpec {
+  const base = ground?'#514235':pangolin ? '#563926' : '#514440',
+    leg = ground?'#58483F':pangolin ? '#6D4A30' : '#8D6353',
     face = pangolin ? '#996437' : '#9D725E',
     pale = pangolin ? '#EAC290' : '#E3BB9D';
   return {
-    size: pangolin ? 0.278 : 0.195,
-    len: pangolin ? 1.944 : 1.684,
+    size: ground?.316:pangolin ? 0.278 : 0.195,
+    len: ground?1.77:pangolin ? 1.944 : 1.684,
     young: 0.41,
     female: 0.958,
     plan: {
@@ -73,7 +82,7 @@ function armor(pangolin: boolean): RigSpec {
       tailRun: 0.12,
       headDown: -0.45,
       stoop: [0.24, 0.02],
-      walkNeck: -0.08,
+      walkNeck: ground?.25:-0.08,
       look: 0.56,
       skin: 'hide',
       pose(j, c) {
@@ -102,7 +111,7 @@ function armor(pangolin: boolean): RigSpec {
           for (let i = 0; i < 8; i++) {
             const x = -0.369 + i * 0.101,
               t = 1 - 1.59 * x * x;
-            scales(s, x, 0.274, 0.199 * t, 0.173 * t, 0.146, i % 2 > 0);
+            scales(s, x, 0.274, 0.199 * t, (ground?.19:.173)*t,ground?.162:.146,i%2>0,false,ground);
           }
         else plates(s);
       });
@@ -163,9 +172,9 @@ function armor(pangolin: boolean): RigSpec {
         );
       }
       for (let i = 0; i < 3; i++) {
-        const at = (u: number) => -0.356 - (pangolin ? 0.901 : 0.653) * u,
-          height = (u: number) => 0.042 + 0.229 * (1 - u) ** 1.55;
-        const rad = (u: number) => 0.014 + (pangolin ? 0.11 : 0.057) * (1 - u) ** 0.88;
+        const at = (u: number) => -0.356 - (ground?.732:pangolin ? 0.901 : 0.653) * u,
+          height = (u: number) => ground?.074+.21*(1-u)**1.24:0.042 + 0.229 * (1 - u) ** 1.55;
+        const rad = (u: number) => 0.014 + (ground?.135:pangolin ? 0.11 : 0.057) * (1 - u) ** (ground?.62:.88);
         b.part('tail' + i, i ? 'tail' + (i - 1) : 'torso', [at(i / 3), height(i / 3), 0], (s) => {
           const start = i / 3;
           const pos = (k: number): [number, number, number, number] => {
@@ -176,7 +185,7 @@ function armor(pangolin: boolean): RigSpec {
           if (pangolin)
             for (let k = 1; k <= 3; k++) {
               const [x, y, h, w] = pos(k);
-              scales(s, x, y, h * 0.972, w * 0.993, 0.131 - 0.024 * i, k % 2 > 0, i > 0);
+              scales(s, x, y, h * 0.972, w * 0.993, 0.131 - 0.024 * i, k%2>0,i>0,ground);
             }
         });
       }
@@ -190,7 +199,7 @@ function armor(pangolin: boolean): RigSpec {
         arm: 0.043,
         bone: 0.031,
         paw: 0.039,
-        toe: 2.32,
+        toe: 2.32, claw:pangolin?'#DCC099':undefined, five:pangolin,
         up: p,
         low: leg,
         toes: pale,
@@ -213,4 +222,5 @@ function armor(pangolin: boolean): RigSpec {
     },
   };
 }
+export const groundPangolin=armor(true,true);
 export const ARMORED_MAMMALS = { armadillo: armor(false), pangolin: armor(true) };

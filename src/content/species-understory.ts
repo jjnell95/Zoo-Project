@@ -1,0 +1,77 @@
+import type { SpeciesDef } from '../core/types.ts';
+import type { UNDERSTORY_ANIMALS } from './ids.ts';
+
+// In-game adoption of the Javan rhino represents an imagined reserve.
+// The Amur leopard is a subspecies, so the binomial alone is ambiguous.
+export const UNDERSTORY_LIFE:Record<typeof UNDERSTORY_ANIMALS[number],SpeciesDef>={
+  javan_rhino:{
+    id:'javan_rhino',name:'Javan rhinoceros',plural:'Javan rhinoceroses',latin:'Rhinoceros sondaicus',group:'land',
+    biome:'rainforest',status:'CR',range:'Lowland rainforest in Ujung Kulon on the island of Java',diet:'browser',
+    fact:'All remaining Javan rhinos live in one national park. The male has a single horn and most females have only a small bump.',
+    designNote:'Imagine a forest reserve with a shallow pool, a mud wallow and dense cover around a leafy clearing.',
+    cost:6850,release:149,popularity:95,babyAppeal:2.22,lifespan:36,maturity:4.8,gestation:8,litter:[1,1],breed:.048,research:'giants',
+    size:.961,space:56,spaceEach:22,groupMin:1,groupMax:2,terrain:{jungle:.52,mud:.22,fresh:.16,woodland:.1},
+    foliage:.34,rocks:.3,relief:1,shelter:['great','heated'],coldHardy:false,heatHardy:true,water:'swim',flight:5,force:69,jump:0,
+    climbs:false,danger:3,prey:[],mixes:[],foodCost:95,speed:.51,
+  },
+  sumatran_rhino:{
+    id:'sumatran_rhino',name:'Sumatran rhinoceros',plural:'Sumatran rhinoceroses',latin:'Dicerorhinus sumatrensis',group:'land',
+    biome:'rainforest',status:'CR',range:'Rainforests of Sumatra and Borneo',diet:'browser',
+    fact:'The smallest living rhino has a covering of reddish hair, especially thick in calves. Adults can whistle and squeak.',
+    designNote:'Shape a rolling forest floor around a cool wallow and put low branches within reach of the upper lip.',
+    cost:6580,release:146,popularity:94,babyAppeal:2.32,lifespan:33,maturity:4.6,gestation:8,litter:[1,1],breed:.052,research:'giants',
+    size:.799,space:48,spaceEach:18,groupMin:1,groupMax:2,terrain:{jungle:.49,mud:.24,woodland:.2,fresh:.07},
+    foliage:.38,rocks:.36,relief:2,shelter:['great','heated'],coldHardy:false,heatHardy:true,water:'drink',flight:5.3,force:60,jump:0,
+    climbs:false,danger:2,prey:[],mixes:[],foodCost:79,speed:.54,
+  },
+  amur_leopard:{
+    id:'amur_leopard',name:'Amur leopard',plural:'Amur leopards',latin:'Panthera pardus orientalis',group:'land',cat:true,
+    biome:'boreal',status:'CR',range:'Mixed mountain forests of the Russian Far East and northeastern China',diet:'carnivore',
+    fact:'Broad paws and long legs help this leopard cross deep snow. Its pale winter coat bears large rosettes with thick, broken rings.',
+    designNote:'Break up a snowy hillside with birches, boulders and a sheltered den. Leave a long lane for a chase lure.',
+    cost:3970,release:136,popularity:96,babyAppeal:2.43,lifespan:17,maturity:2.6,gestation:3,litter:[1,3],breed:.079,research:'big_cats',
+    size:.418,space:35,spaceEach:15,groupMin:1,groupMax:2,terrain:{taiga:.37,woodland:.24,snow:.2,scree:.13,fresh:.06},
+    foliage:.31,rocks:1.22,relief:3,shelter:['den','heated'],coldHardy:true,heatHardy:false,water:'drink',flight:5.7,force:43,jump:3.6,
+    climbs:true,danger:2,prey:['red_deer','snowshoe_hare','sable','raccoon','japanese_macaque'],mixes:[],foodCost:42,speed:.64,
+  },
+  crab_raccoon:{
+    id:'crab_raccoon',name:'Crab-eating raccoon',plural:'Crab-eating raccoons',latin:'Procyon cancrivorus',group:'land',
+    biome:'wetland',status:'LC',range:'Rivers and coastal marshes from Costa Rica to northern Argentina',diet:'omnivore',
+    fact:'Long toes feel for crabs and other small animals in shallow water. Its short coat makes its dark legs look unusually long.',
+    designNote:'Give it a winding freshwater bank with muddy shallows, overhanging leaves and a dry den.',
+    cost:635,release:19,popularity:73,babyAppeal:2.23,lifespan:14,maturity:1.5,gestation:2,litter:[2,4],breed:.15,research:'forest_floor',
+    size:.243,space:18,spaceEach:6,groupMin:1,groupMax:5,terrain:{fresh:.24,mud:.27,woodland:.25,jungle:.24},
+    foliage:.3,rocks:.64,relief:1,shelter:['den','nest','heated'],coldHardy:false,heatHardy:true,water:'swim',flight:3.3,force:12,jump:1.3,
+    climbs:true,danger:1,prey:[],mixes:[],foodCost:12,speed:.44,
+  },
+  ground_pangolin:{
+    id:'ground_pangolin',name:'Temminck’s ground pangolin',plural:'Temminck’s ground pangolins',latin:'Smutsia temminckii',group:'land',
+    biome:'savanna',status:'VU',range:'Open woodland and grassland in eastern and southern Africa',diet:'insectivore',
+    fact:'On a walk this pangolin can balance on its hind legs, with the heavy tail out behind and its long front claws curled in.',
+    designNote:'Provide a den and soil for digging under thorn trees. Set a termite mound along the edge of the grass.',
+    cost:2280,release:76,popularity:81,babyAppeal:2.25,lifespan:20,maturity:2,gestation:5,litter:[1,1],breed:.074,research:'grasslands',
+    size:.316,space:21,spaceEach:7,groupMin:1,groupMax:3,terrain:{savanna:.39,redearth:.38,sand:.23},
+    foliage:.15,rocks:.48,relief:1,shelter:['den','heated'],coldHardy:false,heatHardy:true,water:'none',flight:3.5,force:12,jump:0,
+    climbs:false,danger:0,prey:[],mixes:[],foodCost:16,speed:.31,
+  },
+  echidna:{
+    id:'echidna',name:'Short-beaked echidna',plural:'Short-beaked echidnas',latin:'Tachyglossus aculeatus',group:'land',
+    biome:'temperate',status:'LC',range:'Woodlands, grasslands and scrub across Australia and southern New Guinea',diet:'insectivore',
+    fact:'An echidna lays an egg and carries it in a temporary pouch. The baby, called a puggle, grows its spines there.',
+    designNote:'Scatter low shrubs and logs on loose earth. Keep a termite mound close to a shaded burrow.',
+    cost:495,release:21,popularity:73,babyAppeal:2.17,lifespan:37,maturity:4.5,gestation:1,litter:[1,1],breed:.084,
+    size:.212,space:14,spaceEach:5,groupMin:1,groupMax:4,terrain:{woodland:.42,redearth:.3,prairie:.18,sand:.1},
+    foliage:.23,rocks:.68,relief:1,shelter:['den','open'],coldHardy:true,heatHardy:true,water:'none',flight:3.4,force:9,jump:0,
+    climbs:false,danger:0,prey:[],mixes:[],foodCost:8,speed:.29,
+  },
+  mole_rat:{
+    id:'mole_rat',name:'Naked mole-rat',plural:'Naked mole-rats',latin:'Heterocephalus glaber',group:'land',
+    biome:'desert',status:'LC',range:'Underground colonies in dry country in Kenya, Ethiopia and Somalia',diet:'browser',
+    fact:'A mole-rat closes its lips behind its front teeth to dig without swallowing soil. Only one female in the colony normally breeds.',
+    designNote:'Build together on soft, dry earth with several burrows and quiet spots to dig. Keep the colony warm.',
+    cost:148,release:8,popularity:58,babyAppeal:1.77,lifespan:29,maturity:1,gestation:2.3,litter:[2,6],breed:.17,
+    size:.15,space:12,spaceEach:2,groupMin:5,groupMax:22,terrain:{sand:.52,redearth:.36,savanna:.12},
+    foliage:.08,rocks:.26,relief:0,shelter:['den','open','heated'],coldHardy:false,heatHardy:true,water:'none',flight:1.35,force:3,jump:0,
+    climbs:false,danger:0,prey:[],mixes:[],foodCost:4,speed:.32,
+  },
+};

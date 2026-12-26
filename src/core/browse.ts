@@ -42,6 +42,7 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   brachiosaurus: [2.74, 2.32, 2.32, 2.02, 0.89], megatherium: [1.14, 0.97, 0.98, 0.88, 0.67], tapir: [0.48, 0.68, 0.74, 0.8, 0.77], styracosaurus: [0.43, 0.87, 0.95, 0.98, 0.98], pachycephalosaurus: [0.88, 0.67, 0.79, 0.77, 0.58],
   kentrosaurus: [0.41, 0.7, 0.74, 0.75, 0.73], amargasaurus: [1.1, 1.21, 1.24, 1.18, 1.03], asian_elephant: [1.22, 1.24, 1.4, 1.38, 1.09], red_deer: [0.83, 0.72, 0.78, 0.74, 0.61], kudu: [0.88, 0.76, 0.83, 0.78, 0.65],
   bongo: [0.85, 0.73, 0.8, 0.75, 0.63], koala: [0.36, 0.37, 0.4, 0.38, 0.34], iguanodon: [0.82, 1.16, 1.2, 1.18, 1.1], protoceratops: [0.25, 0.51, 0.56, 0.58, 0.58], therizinosaurus: [1.79, 1.23, 1.43, 1.39, 0.89],
+  javan_rhino:[.43,.992,1.046,1.098,1.077],sumatran_rhino:[.37,.872,.909,.971,.957],mole_rat:[.087,.308,.315,.31,.314],
   black_rhino: [0.46, 1.05, 1.12, 1.16, 1.13], caribou: [0.87, 0.72, 0.78, 0.73, 0.59], markhor: [0.72, 0.6, 0.65, 0.61, 0.49], pygmy_hippo: [0.44, 0.63, 0.68, 0.69, 0.67], macaw: [0.31, 0.24, 0.28, 0.23, 0.27],
   corythosaurus: [0.77, 1.04, 1.08, 1.05, 0.98], edmontonia: [0.41, 0.81, 0.87, 0.89, 0.88], centrosaurus: [0.45, 0.92, 1, 1.04, 1.04], plateosaurus: [1.12, 1.03, 1.1, 1.04, 0.8], argentinosaurus: [1.49, 1.71, 1.75, 1.64, 1.41],
   hyacinth: [0.31, 0.24, 0.28, 0.27, 0.28], cockatoo: [0.36, 0.26, 0.3, 0.3, 0.28], lorikeet: [0.29, 0.18, 0.23, 0.23, 0.2], dromedary: [1.22, 1.12, 1.15, 1.03, 0.73], mountain_goat: [0.78, 0.57, 0.65, 0.62, 0.48],
@@ -57,6 +58,7 @@ const COWS: Partial<Record<SpeciesId, number>> = {
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
+  javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
 /** Does an animal of the share g of a full-grown bull have to stand up on its hind legs for leaves at height y? The sloths and dinosaurs that rear lean on their tails and keep their length. A gerenuk stands straight up and takes a third of the room. */
 export const upright = (id: SpeciesId, y: number, g: number): boolean => id === 'gerenuk' && y > 0.94 * g;
