@@ -1,6 +1,7 @@
 // A blueprint in hand, as it would stand: the ground it brings, its paths, and every fence, plant and building in it. Each kind of thing is one
 // instanced draw, whatever the size of the blueprint, and nothing is worked out again until the pointer reaches another tile.
 import * as THREE from 'three';
+import { facadeKey } from '../content/architecture.ts';
 import type { BarrierId, BuildingId, EdgingId, Ghost, PaintId, PropId, Sim, World } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import { BARRIER_IDS, BUILDINGS, PATH_IDS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
@@ -12,7 +13,7 @@ import { printRopes } from '../sim/print-zoo.ts';
 import { noise } from '../sim/world.ts';
 import { GROWS } from './models-edging.ts';
 import { paintedColors } from './models-paint.ts';
-import { lay, type Flow } from './view-flow.ts';
+import { flowOn, lay, type Flow } from './view-flow.ts';
 import { fenceStains, pave, printBorders, printFlow } from './view-print-paths.ts';
 import { ropeShape } from './view-ropes.ts';
 import { ORDER } from './view-water.ts';
@@ -69,6 +70,7 @@ class Slab {
     this.mesh.visible = tiles > 0; if (!tiles) return;
     if (tiles > this.n) { this.n = Math.ceil(tiles * 1.3); this.pos = new Float32Array(this.n * STRIDE * 3); this.col = new Float32Array(this.n * STRIDE * 4); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 4)); this.mesh.geometry.dispose(); this.mesh.geometry = g; }
     for (let k = 0; k < tiles; k++) { const { x, y, up, inset, c, ground, i = 0, a } = put(k), ink: RGB = [0, 0, 0]; patch(this.pos, k * STRIDE * 3, w, x, y, up, inset); for (let v = k * STRIDE; v < (k + 1) * STRIDE; v++) { const px = this.pos[v * 3], pz = this.pos[v * 3 + 2], k3 = ground ? drawnGround(ground, i, Math.round((px - x) * 2), Math.round((pz - y) * 2), mottle(px, pz), c, ink) : c; for (let q = 0; q < 3; q++) this.col[v * 4 + q] = k3[q]; this.col[v * 4 + 3] = a; } }
+    flowOn(w)?.fences?.fit(w, this.pos, tiles * STRIDE);
     const g = this.mesh.geometry; g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true; g.setDrawRange(0, tiles * STRIDE);
   }
   dispose(): void { this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.removeFromParent(); }
@@ -125,7 +127,7 @@ export class PrintGhost {
   private furnish(sim: Sim, p: Blueprint, season: Season): void {
     this.clear();
     for (const [def, list] of gather(p.plants, g => g.def)) this.row(propShape(def as PropId, 0, season), true, list.length, (m, i, at) => { const g = list[i], [x, y] = besidePath(at.sim, def, at.x + g.x, at.y + g.y); if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
-    for (const list of gather(p.stands, b => `${b.def}/${coatOf(sim.state, b)}`).values()) { const { def } = list[0], coat = coatOf(sim.state, list[0]), s = buildingShape(def as BuildingId); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.turn), one); return true; }, 0.02, g === s.body || g === s.spin ? coat : undefined); }
+    for (const list of gather(p.stands, b => `${b.def}/${facadeKey(b.facade)}/${coatOf(sim.state, b)}`).values()) { const { def } = list[0], coat = coatOf(sim.state, list[0]), s = buildingShape(def as BuildingId, list[0].facade); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.turn), one); return true; }, 0.02, g === s.body || g === s.spin ? coat : undefined); }
     const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
     for (const [k, list] of gather(p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}`)) {
       const [id, gate, stain] = k.split('/') as [BarrierId, string, PaintId | ''], s = barrierShape(id, gate === 'true');

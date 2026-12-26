@@ -142,6 +142,59 @@ function draw({frames, size, cols}) {
     seed = 2386882194;
   }
 
+  // The pale flanks, deep white bib and widely separated, forked bars
+  // of a northern tiger. The stripes curl under the elbows and hips.
+  function amur() {
+    const dark='#30221d';
+    base('#fff4de','#f3a951','#ad5b26',.53,1.33);
+    wash(.06,.615,.6,.192,'#fffbee');
+    wash(.724,.626,.22,.316,'#fffcf5');
+    wash(.88,.938,.18,.43,'#fff3df');
+    wash(.48,.386,.135,.47,'#ee8f3b');
+    wash(-.56,.342,.19,.5,'#d48438');
+    for(const [i,x] of [-.796,-.704,-.563,-.425,-.326,-.15,-.01,.126,.302,.39,.536,.71,.868,.968].entries()){
+      const y=1.12+near(.03)+Math.max(0,x-.5)*.53,dir=i<8?1:-1;
+      const w=.04+near(.019),end=y-(i<3?.232:i>9?.29:.396)+near(.144);
+      const u=(d)=>x+d*dir;
+      stroke([[u(-.061),y+.157,.038],[x,y,w],[u(.049),y-.118,w*.87],[u(.038),mix(y-.118,end,.45),w*.64],[u(.088),end,.003]],dark,.006);
+      if(i%2)stroke([[u(.049),y-.083,w*.63],[u(.092),y-.149,w*.58],[u(.097),y-.209,0]],dark,.006);
+      if(i>3&&i<10&&i%3)stroke([[u(-.031),end+.156,0],[u(-.024),end+.033,.022],[u(.002),end-.075,0]],dark,.005);
+    }
+    for(let j=0;j<5;j++){
+      const y=.861-j*.097;
+      stroke([[-.869,y+.045,0],[-.693,y,.039],[-.558,y-.077,.06-j*.004],[-.46,y-.084,.034],[-.346,y-.04,0]],dark,.008);
+    }
+    for(let j=0;j<4;j++){
+      const y=.76-j*.096;
+      stroke([[.366,y+.04,0],[.461,y,.039],[.59,y-.04,.044],[.721,y-.027,0]],dark,.005);
+    }
+    for(const x of [-.6,.49])for(let j=0;j<3;j++){
+      const y=.367-.065*j;
+      stroke([[x-.12,y,0],[x-.047,y-.024,.026],[x+.033,y-.041,.024],[x+.106,y-.02,0]],dark,.006);
+    }
+  }
+
+  function aardwolf(){
+    base('#332d2c','#e1b477','#a76b3e',.146,.67);
+    wash(.3,.416,.18,.14,'#f9e5b9');
+    wash(.053,.29,.23,.086,'#f9e6b9');
+    for(const [x,drift] of [[-.355,.12],[-.24,.11],[-.118,.056],[.01,.008],[.118,-.055],[.259,-.113],[.381,-.093]]){
+      const y=.546+x*.22;
+      stroke([[x-.063,y+.18,.026],[x,y,.041],[x+drift*.54,y-.091,.046],[x+drift,y-.217,.018],[x+drift*1.4,y-.262,.001]],'#322729',.006);
+    }
+    for(const x of [-.246,.246])for(let j=0;j<3;j++){
+      const y=.326-j*.05;
+      stroke([[x-.111,y+.027,0],[x-.052,y-.003,.022],[x+.024,y-.014,.026],[x+.116,y,0]],'#332c2a',.004);
+    }
+  }
+
+  function speckles(){
+    base('#282530','#504d51','#242331',.09,.5);
+    for(let j=0;j<17;j++)for(let i=0;i<26;i++){
+      const x=-.341+i*.026+(j%2)*.011,y=.133+j*.022+Math.sin(i*.31+j*.11)*.006;
+      ellipse(x,y,.0045+rand()*.003,.005,0,'#fff7dd');
+    }
+  }
   function tiger() {
     const k = '#281c18';
     base('#fce6c4','#dd8132','#9f4821',.43,1.16);
@@ -254,11 +307,15 @@ function draw({frames, size, cols}) {
   function rosettes(name) {
     const snow = name==='snow_leopard', cheetah=name==='cheetah', jag=name==='jaguar', cloud=name==='clouded_leopard';
     const h=snow?.64:cheetah?.82:jag?.75:cloud?.465:.7;
-    const dark=snow?'#48413d':'#261d19';
+    const black=name==='black_panther';
+    const dark=black?'#161218':snow?'#48413d':'#261d19';
     const d=(cheetah?.057:cloud?.125:jag?.106:snow?.115:.096)*h/.75;
     const col=snow?'#d6d2c7':cheetah?'#dcab56':cloud?'#aa895d':jag?'#dd9539':'#d79c46';
-    base('#fff8ea',col,snow?'#918e88':cloud?'#735139':'#ad6628',h*.41,h*1.14);
-    for (let s of [-1,1]) wash(s*h*.56,h*.39,h*.25,h*.43,col);
+    if(black)base('#54464A','#352F33','#30292A',h*.41,h*1.14);
+    else{
+      base('#fff8ea',col,snow?'#918e88':cloud?'#735139':'#ad6628',h*.41,h*1.14);
+      for (let s of [-1,1]) wash(s*h*.56,h*.39,h*.25,h*.43,col);
+    }
     for(let j=0; j<1.55*h/d+.5; j++) for(let i=0; i<1.96*h/d; i++) {
       const x=-h*.87+(i+(j%2)*.46)*d+near(.31*d);
       const y=(j+.5)*d+near(.34*d), axis=rand()*Math.PI;
@@ -269,7 +326,7 @@ function draw({frames, size, cols}) {
         if(rand()>.6) ellipse(x+.41*r,y+.42*r,r*.77,r*.47,axis,dark);
       } else {
         c.save(); c.translate(x,y); c.rotate(axis); c.scale(1,.7+rand()*.34);
-        ellipse(0,0,r,r,0,snow?'#afa99c':cloud?'#674426':jag?'#c67424':'#b5742a');
+        ellipse(0,0,r,r,0,black?'#2E282E':snow?'#afa99c':cloud?'#674426':jag?'#c67424':'#b5742a');
         const n=cloud?13:7+Math.floor(rand()*4);
         for(let k=0;k<n;k++) {
           if(!cloud && rand()<.18) continue;
@@ -279,6 +336,285 @@ function draw({frames, size, cols}) {
         if(jag || rand()<.22) ellipse(near(r*.65),near(r*.65),.23*r,.19*r,axis,dark);
         c.restore();
       }
+    }
+    if(cloud)return;
+    const next=seed;
+    catHair(h,black,snow);
+    seed=next;
+  }
+  // A hint of the direction of the coat. The back of the upper leg
+  // has short fur running toward the inside of the hock.
+  function catHair(h,black=false,snow=false){
+    for(let i=0;i<19981;i++){
+      const x=(rand()*2.274-1.043)*h,y=(.092+rand()*1.411)*h;
+      const low=y<h*.45,flank=(x/h<.242&&x/h>-.44)&&!low;
+      const a=near(.453)+(flank?-2.848+.317*Math.cos(9*x/h):x<0||low?-1.64:-2.172);
+      const l=h*(.002+rand()*(low?.009:snow?.047:.023));
+      const col=black||snow?['#F0D5BA24','#EDEAE020','#26201D2F','#1713182A']:
+        ['#FFF1D625','#FEDEB444','#522C2136','#30242330'];
+      ellipse(x,y,l,h*(.00051+rand()*.00127),a,col[i%4]);
+    }
+  }
+  function lion(){
+    wash(-.259,.56,.592,.249,'#FFE4BE68');
+    wash(-.35,.891,.412,.198,'#F7BE6B43');
+    wash(-.034,1.055,.47,.212,'#73361638');
+    wash(.114,.579,.341,.147,'#FFF3C895');
+    wash(.41,.532,.153,.612,'#A665293D');
+    wash(.428,.337,.175,.377,'#E4B46F64');
+    stroke([[.162,.538,.004],[.221,.724,.061],[.31,.936,.018],[.433,1.105,0]],'#70361545',.008);
+    stroke([[-.174,.714,.006],[-.232,.87,.035],[-.309,.988,.012],[-.411,1.112,0]],'#77361C49',.012);
+    stroke([[-.409,.59,.017],[-.335,.442,.036],[-.518,.253,.056],[-.468,.07,.012]],'#E7C27C83',.006);
+    for(let i=0;i<96;i++){
+      const x=near(.935),y=.472+rand()*.471;
+      ellipse(x,y,.019*rand(),.013*rand(),near(3),'#81442C36');
+    }
+    catHair(1.096);
+  }
+  // The surface of a thick hide is made of uneven islands, each with a
+  // darker seam and a thin lit lip. A translucent plate leaves the actual
+  // skin colour, including juvenile and regional differences, underneath.
+  function hide(name){
+    const [x0,y0,x1,y1]=frames[name],elephant=name==='elephant',hippo=name==='hippo';
+    const side=document.createElement('canvas');
+    side.width=side.height=size;
+    const ctx=side.getContext('2d'),pixels=ctx.createImageData(size,size);
+    const cells=elephant?57:hippo?104:68;
+    const h=cells*(y1-y0)/(x1-x0);
+    const grid=Array.from({length:cells+10},(_,i)=>Array.from({length:Math.ceil(h)+10},(_,j)=>
+      [i-5+.5+near(.94),j-5+.5+near(.94),rand()]));
+    for(let y=0,k=0;y<size;y++)for(let x=0;x<size;x++,k+=4){
+      const s=x/size,t=y/size;
+      const u=s*cells+Math.sin(19*t+s*6)*.88+Math.cos(t*48+s*43)*.21;
+      const v=t*h+.71*Math.cos(28*s+t*6)+.32*Math.sin(t*34+19*s);
+      let a=100,b=100,m=0;
+      for(let i=Math.floor(u)+4;i<=Math.floor(u)+6;i++)for(let j=Math.floor(v)+4;j<=Math.floor(v)+6;j++){
+        const q=grid[i][j],dist=(u-q[0])**2+(v-q[1])**2;
+        if(dist<a){b=a;a=dist;m=q[2];}
+        else if(dist<b)b=dist;
+      }
+      const d=Math.sqrt(b)-Math.sqrt(a);
+      const f=.24*Math.sin(31*s+4*Math.cos(25*t))+.11*Math.sin(97*t+16*s)+m*.68+rand()*.31;
+      const seam=d<.075,light=!seam&&d<.166;
+      const ash=seam?38:light?184:Math.round(90+62*f);
+      pixels.data[k]=ash+(hippo?34:12);pixels.data[k+1]=ash-(hippo?11:2);pixels.data[k+2]=ash-(hippo?8:9);
+      pixels.data[k+3]=elephant?67:hippo?16:48;
+    }
+    ctx.putImageData(pixels,0,0);
+    c.drawImage(side,x0,y0,x1-x0,y1-y0);
+    function folds(points,n,dx,dy,color,shine){
+      for(let i=0;i<n;i++){
+        const curve=points.map(([x,y,w])=>[x+i*dx+near(.016),y+i*dy+near(.017),w*(1.18-.73*i/n)]);
+        stroke(curve,color,elephant?.006:.0028);
+        const lip=curve.map(([x,y,w])=>[x+(dx?Math.sign(dx)*w*.7:0),y+(dy?Math.sign(dy)*w*.68:0),w*.53]);
+        stroke(lip,shine,.003);
+      }
+    }
+    if(elephant){
+      // Shallow transverse grooves get closer together toward the tip.
+      for(let i=0;i<40;i++){
+        const y=.54+2.003*(i/40)**1.133,x=2.38-.037*y-.026*y*y*y;
+        const w=.102+y*.097,d=.007+y*.0032;
+        const q=near(.021);
+        stroke([[x-w,y+.059,d*.3],[x-.033,y+.01,d],[x+.049,y-.006,d],[x+w,y+q,.002]],'#3C3330a1',.002);
+        stroke([[x-w,y+.073,.001],[x+.015,y+.016,d*.88],[x+w,y+q+.021,.002]],'#D8C4AF50',.001);
+      }
+      wash(-.93,1.41,.69,.78,'#55463a59');wash(.61,1.7,.86,.91,'#4d393257');
+      wash(-1.25,2.77,.79,.76,'#cda27637');
+      for(let i=0;i<24;i++){
+        const x=-1.78+i*.132+near(.088),y=2.16+near(.74),r=.29+rand()*.62,d=near(.21);
+        folds([[x,y-r,0],[x-d+.055,y-.37*r,.018],[x+.087,y+.28*r,.011],[x-d,y+.59*r,0]],3,.038,0,'#453e374f','#e1c69f38');
+      }
+      folds([[-1.17,2.69,0],[-.95,2.42,.028],[-.74,2.05,.046],[-.69,1.69,.036],[-.85,1.19,0]],5,-.052,0,'#40383267','#ead9c749');
+      folds([[.73,2.7,0],[.42,2.28,.028],[.35,1.84,.046],[.415,1.53,.032],[.68,1.011,0]],4,.066,0,'#40373364','#d9bfa554');
+      folds([[.922,1.51,0],[.215,1.316,.017],[-.18,1.29,.026],[-.65,1.39,0]],5,0,-.064,'#44362b87','#eedfce47');
+      for(const x of [-1.13,.91]){
+        folds([[x-.29,.764,0],[x-.141,.677,.024],[x+.137,.73,.018],[x+.277,.698,0]],8,0,.043,'#473d388f','#e7d1bf3a');
+        folds([[x-.243,.148,0],[x-.029,.202,.025],[x+.109,.216,.019],[x+.235,.191,0]],5,0,.046,'#4c3e3586','#e9d6c044');
+      }
+    }else if(hippo){
+      wash(-.93,.72,.66,.47,'#aa635753');wash(.608,.682,.51,.34,'#bd77665c');
+      wash(-.228,1.34,1.061,.777,'#71555c43');
+      folds([[.838,1.387,0],[.896,1.14,.037],[.815,.87,.033],[.967,.658,0]],4,.047,0,'#482e3492','#ddb4a13f');
+      folds([[-.93,1.055,0],[-.668,.741,.016],[-.642,.485,.029],[-.557,.361,0]],3,-.04,0,'#582b368b','#e2bcb143');
+      for(let i=0;i<1310;i++){
+        const x=x0+rand()*(x1-x0),y=rand()*1.5,r=.0016+rand()*.0081;
+        ellipse(x,y,r*1.2,r,near(2),y<.9?'#d8937852':'#3f293133');
+      }
+    }else{
+      wash(-.922,.824,.57,.52,'#724a3753');wash(.56,.39,.68,.83,'#5c42342e');
+      wash(-.22,1.37,1.031,.56,'#ddbf9133');
+      folds([[-.86,1.538,0],[-.71,1.26,.018],[-.764,.95,.023],[-.734,.726,.014],[-.569,.53,0]],
+        4,-.041,0,'#3f352da4','#d7bea04f');
+      folds([[.722,1.55,0],[.446,1.31,.022],[.39,1.093,.031],[.462,.806,.024],[.581,.671,0]],
+        4,-.043,0,'#473c35a6','#dbc3a94f');
+      folds([[1.16,1.512,0],[1.134,1.298,.018],[1.172,1.05,.04],[1.232,.9,.033],[1.463,.803,0]],
+        5,-.045,0,'#3f352d98','#dccbb534');
+      for(const x of [-1.116,.737]){
+        folds([[x-.214,.34,0],[x-.106,.337,.016],[x+.068,.327,.013],[x+.172,.382,0]],4,0,.037,'#55423886','#d2c7b642');
+        folds([[x-.158,.131,0],[x-.022,.153,.014],[x+.143,.136,0]],3,0,.029,'#4a3e3287','#dcc3a54f');
+      }
+    }
+    // A lighter coat of dried mud just above the feet.
+    for(let i=0;i<1850;i++){
+      const x=x0+rand()*((elephant?1.6:x1)-x0),y=rand()**2*(elephant?1.23:.74),r=(.002+rand()*.012)*(elephant?1.39:1);
+      ellipse(x,y,r,r*(.55+rand()),near(2),hippo?'#bc745d64':i%3?'#84573566':'#d5b68b70');
+    }
+  }
+  function chital(){
+    // Rows of ivory dots run along the spine, breaking into loose
+    // rosettes across the shoulder. Keep the winter coat underneath.
+    wash(-.07,.821,.612,.354,'#CB662961');
+    stroke([[-.622,.683,.015],[-.371,.641,.023],[.068,.593,.026],[.325,.617,.013],[.442,.687,0]],'#FFF3C4AE');
+    for(let row=0;row<6;row++){
+      const fine=row===5,step=fine?.057:.086;
+      for(let i=0;i<23;i++){
+        const x=-.596+step*i+near(.027)+(row%2)*step*.421;
+        const y=.674+.077*row+.037*Math.sin(x*7+row*.14)+near(.039);
+        if(x>.483-.122*row/6||(x<-.51&&y>.94)||(!fine&&rand()<.14))continue;
+        const w=(fine?.013:.019)+rand()*.009;
+        ellipse(x,y,w*1.162,w,near(.78),'#66331763');
+        ellipse(x-.003,y+.004,w*1.074,w*.853,near(.68),rand()<.35?'#FFF3D6E8':'#FFFCED');
+      }
+    }
+    for(let i=0;i<51;i++){
+      const x=-.577+rand()*.991,y=.414+rand()*.234;
+      if(Math.abs(x)<.214||y<.461&&x<0)continue;
+      ellipse(x,y,.01+rand()*.014,.011+rand()*.01,near(.69),'#FFF8E7E0');
+    }
+    for(let i=0;i<7;i++)ellipse(.38+.033*i,.92+.044*i,.019,.012,.69,'#FFF4D1');
+  }
+  function fishingCat(){
+    // Long streaks at the nape, short lined spots on the flanks
+    // and broken rings down the forelegs.
+    const brown='#342924',ink='#211F1D';
+    base('#F4E9CF','#AC966B','#766D59',.119,.464);
+    wash(.43,.196,.22,.235,'#FFF5D9');
+    wash(-.184,.287,.355,.18,'#BA9F6FCC');
+    for(let row=0;row<6;row++){
+      const y=.218+row*.05;
+      for(let i=0;i<11;i++){
+        const x=-.446+i*.075+near(.017)+row%2*.025;
+        if(x>.261&&y>.336)continue;
+        const p=y+.026*Math.sin(x*7+row*.48)+near(.012);
+        const w=.013+rand()*.016,h=.007+.005*rand();
+        ellipse(x,p,w*1.22,h*1.23,.05,'#3F2D2092');
+        ellipse(x,p,w,h,near(.65)+.19,brown);
+      }
+    }
+    for(let j=0;j<3;j++)stroke([[.127+j*.023,.49-j*.042,0],[.306,.456-j*.043,.011],
+      [.38,.462-j*.032,.009],[.463,.487-j*.038,.008],[.524,.495-j*.041,0]],ink,.001);
+    for(const side of [-1,1])for(let row=0;row<5;row++){
+      const x=side*(row<3?.296:.32),y=.087+.039*row;
+      stroke([[x-.071,y+.004,.001],[x-.016,y-.003,.008],[x+.033,y+.007,.009],[x+.077,y+.017,0]],brown,.001);
+      ellipse(x-.069,y-.012,.013,.008,.12,ink);
+    }
+  }
+  // A timber wolf's guard hairs break up a pepper-gray saddle, running
+  // back over the spine, down off the shoulder and through the brush.
+  function wolf(){
+    wash(-.1,.824,.68,.26,'#322f36d3');
+    wash(.289,.768,.271,.239,'#373943a0');
+    wash(.23,.589,.213,.188,'#C8AE87bc');
+    wash(.488,.793,.205,.232,'#DED1B9c1');
+    wash(.426,.614,.125,.231,'#F3E6CEE8');
+    wash(.246,.374,.122,.174,'#F2DCB997');
+    wash(-.416,.537,.274,.245,'#BA9876c8');
+    wash(.31,.38,.111,.316,'#E3CCA1b4');
+    stroke([[-.39,.735,.028],[-.214,.709,.044],[-.038,.748,.053],[.171,.752,.029],[.36,.849,.046],[.518,.99,.009]],'#47423F83',.025);
+    stroke([[.39,.804,.004],[.313,.751,.019],[.202,.648,.023],[.168,.536,.009]],'#312E3283',.014);
+    stroke([[.594,.881,.012],[.497,.796,.037],[.453,.724,.105],[.451,.597,.078],[.38,.502,.015]],'#FDF1D398',.02);
+    const palette=['#EEEEDE','#F8E6C8','#BBAC95','#E0D7C8','#836957','#443737','#322E34','#514F50'];
+    for(let i=0;i<17827;i++){
+      const x=rand()*1.421-.739,y=rand()*1.034+.085;
+      const brush=x<-.46,guard=y>.674+.063*Math.sin(16*x)+(x>.38?.73*(x-.38):0);
+      const leg=y<.389&&!brush;
+      const dir=(brush?-1.923:leg?-1.473:x>.363?-2.436:-2.864)+near(.66)+.148*Math.sin(y*14+x*6.3);
+      const l=(.012+rand()*.075)*(leg?.51:1);
+      const r=.0005+rand()*.0034;
+      const dr=rand();
+      const dark=dr<(guard?.56:leg?.13:.26);
+      const index=(dark?4:0)+Math.floor(4*rand());
+      const alpha=leg?'35':x>.48?'37':dark?'61':'5C';
+      c.beginPath();c.moveTo(x,y);
+      c.lineTo(x-Math.sin(dir)*r,y+Math.cos(dir)*r);
+      c.quadraticCurveTo(x+l*.42*Math.cos(dir+.131),y+l*.407*Math.sin(dir+.131),x+l*Math.cos(dir),y+l*Math.sin(dir));
+      c.fillStyle=palette[index]+alpha;c.fill();
+    }
+  }
+  // Guard hairs fall in little waves on the rump, lie flat on the
+  // foreleg and fan out from the high point of each shoulder. Pale
+  // tips give the brown bear its grizzled collar even in deep shadow.
+  function bear(name){
+    const snow=name==='polar_bear',grizzly=name==='brown_bear';
+    c.save();
+    c.scale(snow?1.203:grizzly?1:.817,snow?1.081:grizzly?1:.834);
+    const dark=snow?'#987B5D':grizzly?'#2E1D1C':'#161625';
+    const light=snow?'#FFFFF4':grizzly?'#EFCCA1':'#827462';
+    wash(-.41,.574,.391,.526,dark+(snow?'48':'7B'));
+    wash(-.468,.879,.277,.131,light+(snow?'9F':grizzly?'55':'32'));
+    wash(.317,.684,.231,.443,dark+(snow?'23':'67'));
+    wash(.366,.937,.31,.229,light+(snow?'AB':grizzly?'A3':'31'));
+    wash(.55,.53,.309,.413,dark+(snow?'4A':'71'));
+    wash(.433,.306,.285,.412,dark+(snow?'52':'A6'));
+    wash(-.301,.288,.345,.274,dark+(snow?'51':'7D'));
+    stroke([[-.563,.923,.016],[-.315,.809,.04],[-.211,.611,.041],[-.211,.517,.007]],dark+'46',.023);
+    stroke([[.309,1.066,.009],[.139,.88,.045],[.157,.698,.066],[.273,.51,.009]],dark+'38',.017);
+    const palette=snow?['#FFFDF4','#F9FCF4','#FFF4C4','#E8D4A2','#BCA17B','#EEE0C5','#BEA883','#8F7759']:
+      grizzly?['#F9DAB4','#E0AA6D','#B2885A','#E9D1A4','#8E4B2B','#553C2C','#402614','#2A1F22']:
+      ['#80675C','#654943','#786D66','#98795E','#332629','#221F1F','#191925','#181617'];
+    for(let i=0;i<18908;i++){
+      const x=rand()*1.94-.834,y=rand()*1.35+.02,leg=y<.442;
+      const shoulder=Math.hypot((x-.31)*1.45,y-.924);
+      const streak=.196*Math.sin(14*y+3*x)+.103*Math.sin(x*27-y*8.2);
+      const dir=near(.25)+(leg?-1.663:x<-.4?-1.978:x>.258?-2.115:y>.835?-2.966:-2.466)+streak;
+      const long=(.017+rand()*.085)*(leg?.67:1),w=.0012+rand()*.0047;
+      const ink=palette[(rand()>(leg?.243:shoulder<.261?.571:y>.715?.422:.322)?4:0)+Math.floor(rand()*4)];
+      c.fillStyle=ink+(snow?'2F':grizzly?'2C':'2F');
+      const shade=rand();
+      for(let j=0;j<2;j++){
+        const a=dir+j*.062,q=long*(j?.72+.51*shade:1);
+        c.beginPath();
+        c.moveTo(x,y);
+        c.lineTo(x-Math.sin(a)*w,y+Math.cos(a)*w);
+        c.quadraticCurveTo(x+q*.39*Math.cos(a+.2),y+q*.39*Math.sin(a+.2),x+q*Math.cos(a),y+q*Math.sin(a));
+        c.fill();
+      }
+    }
+    c.restore();
+  }
+  // Leave the ground color visible. On a young hyena the first spots
+  // are very hard to see through its chocolate coat.
+  function hyena(){
+    wash(-.026,.594,.533,.371,'#D6A05628');
+    wash(.436,.724,.217,.271,'#D3B3792B');
+    wash(-.303,.257,.179,.196,'#49302387');
+    wash(.312,.267,.16,.213,'#51312586');
+    // Uneven charcoal spots, concentrated on the shoulders and rump.
+    const spots=[];
+    for(let i=0;i<1300;i++){
+      const x=-.526+rand()*1.14,y=.304+rand()*.769;
+      if(x>.435&&y>.879||y>.98&&x<.19)continue;
+      const h=.938+.255*(x-.154);
+      const edge=y>h-.064 || y<.445 || x>.394;
+      const r=(.011+rand()*.022)*(edge?.708:1.068);
+      if(spots.some(([u,v,p])=>(x-u)**2+(y-v)**2<(p+r+(edge?.031:.036))**2))continue;
+      spots.push([x,y,r]);
+      const a=near(2.7),w=r*(.918+rand()*.43),t=r*(.737+rand()*.293);
+      ellipse(x,y,w*1.16,t*1.17,a,'#51321D8C');
+      ellipse(x,y,w,t,a,rand()<.36?'#402D22C9':'#241D19E4');
+      for(let j=0;j<24;j++){
+        const u=near(2)*w,v=near(2)*t;
+        if(u*u/w/w+v*v/t/t>1.21)continue;
+        ellipse(x+u*Math.cos(a)-v*Math.sin(a),y+v*Math.cos(a)+u*Math.sin(a),r*.151,r*.052,.499+near(.72),'#291E18DC');
+      }
+    }
+    stroke([[-.345,.736,.012],[-.006,.863,.036],[.245,.92,.067],[.389,1.018,.08],[.595,1.099,.056]],'#4A352665',.012);
+    for(let i=0;i<13871;i++){
+      const x=-.553+rand()*1.241,y=.105+rand()*1.06,low=y<.378;
+      const a=(low?-1.47:x>.325?-2.277:-2.752)+near(.601);
+      const l=.003+rand()*(low?.011:.032);
+      ellipse(x,y,l,.00077+rand()*.00145,a,['#21191649','#3527183F','#7D532842','#FFD89648','#E9C89142'][i%5]);
     }
   }
   function okapi() {
@@ -297,10 +633,20 @@ function draw({frames, size, cols}) {
     c.scale(size/(x1-x0),size/(y1-y0)); c.translate(-x0,-y0);
     if (name==='zebra') zebra();
     else if(name==='grevy') grevy();
+    else if(name==='amur_tiger')amur();
+    else if(name==='guineafowl')speckles();
+    else if(name==='aardwolf')aardwolf();
+    else if(name==='chital')chital();
+    else if(name==='gray_wolf')wolf();
+    else if(name==='hyena')hyena();
+    else if(name==='lion')lion();
+    else if(name.endsWith('_bear'))bear(name);
+    else if(name==='fishing_cat')fishingCat();
     else if (name==='tiger') tiger();
     else if (name==='giraffe') giraffe();
     else if (name==='okapi') okapi();
     else if(name==='serval'||name==='ocelot') smallCat(name==='serval');
+    else if(name==='white_rhino'||name==='hippo'||name==='elephant')hide(name);
     else rosettes(name);
     // Taper into the existing foot colour below each ankle.
     const ankle=(name==='serval'||name==='ocelot')?.057:name==='giraffe'?.66:(name==='zebra'||name==='grevy')?.135:name==='okapi'?.46:.09;

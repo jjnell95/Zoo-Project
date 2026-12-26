@@ -147,7 +147,7 @@ export class Shade {
     const t = new THREE.DataTexture(noiseBytes(), N, N, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
     this.u.uNoise.value = t;
     const y = this.u.uSky.value = new THREE.DataTexture(this.sky, SKY, SKY, THREE.RedFormat); y.magFilter = y.minFilter = THREE.LinearFilter; y.needsUpdate = true;
-    const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F', concrete: '#B8B1A3', cobblestone: '#857C6E', flagstones: '#57545B', terracotta: '#AD5937', seaglass: '#205F74', endgrain: '#6A4A2D', fossil_walk: '#A17243' };
+    const edge: Record<string, string> = { gravel: '#B79A74', asphalt: '#D3CFC6', brick: '#9C5640', terrazzo: '#C9A24A', boardwalk: '#86603F', concrete: '#B8B1A3', cobblestone: '#857C6E', flagstones: '#57545B', terracotta: '#AD5937', seaglass: '#205F74', endgrain: '#6A4A2D', fossil_walk: '#A17243', paw_stones: '#A3633D', sunburst: '#186564' };
     PATH_IDS.forEach((p, i) => { this.u.uPathC.value[i].copy(lin(PATHS[p].color)); this.u.uPathE.value[i].copy(lin(edge[p])); });
   }
 
@@ -232,10 +232,13 @@ export interface PatchOpts {
   vertexNormal?: string;                              // runs on objectNormal before transformation to view space
   normal?: string;                                    // may replace `normal`
   key: string;
+  byWater?: boolean;                                // geometry worth reflecting in open water
+  finish?: string;                                  // additions already in scene light, before display mapping
   indoors?: boolean;                                  // no drifting cloud shade: for blocks shown in the interface
 }
 /** Extend a Lambert material with the shared pieces. `vWorld` is the world position in both stages. */
 export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOpts): M {
+  if (o.byWater) mat.userData.byWater = true;
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shade.u, o.uniforms ?? {});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${o.vertexPars ?? ''}`)
@@ -245,7 +248,7 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.indoors ? '' : 'reflectedLight.directDiffuse *= texture2D(uSky, vWorld.xz * uSkyAt.xy + uSkyAt.zw).r;'}\n${GLSL_MOOD_KEEP}\n${o.light ?? ''}\n${GLSL_MOOD}`)
-      .replace('#include <shadowmap_pars_fragment>', SOFT).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLSL_HAZE}${GLSL_AIR}`);
+      .replace('#include <shadowmap_pars_fragment>', SOFT).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLSL_HAZE}${GLSL_AIR}\n${o.finish ?? ''}`);
   };
   mat.customProgramCacheKey = () => 'mm-' + o.key;
   return mat;

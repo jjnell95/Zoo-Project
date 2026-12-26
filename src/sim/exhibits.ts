@@ -4,6 +4,7 @@ import { TICKS_PER_DAY, DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { edgeMid, edgeTiles, footprint, idx, tx, ty } from '../core/grid.ts';
 import { chance } from '../core/rng.ts';
+import { feedingSite } from './feeding-spot.ts';
 import { centre, tileOf } from './derive.ts';
 import { dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
 import { maskFor, standable, walkTo } from './animal-nav.ts';
@@ -110,9 +111,9 @@ export function starsOf(c: SimCore, e: Exhibit, herd: Animal[]): number {
 /* ------------------------------------------------------------------ gates */
 const CARRY = 4, QUIET = 6;            // tiles from the gate a keeper will carry a bucket, and from a walk past which distance stops mattering
 const SHUT = 9999;
-const solid = (c: SimCore, tile: number) => { const b = c.d.buildingAt[tile], own = b ? c.d.byId.building(b) : undefined; return !!own && !BUILDINGS[own.def].onPath; };
+const solid = (c: Sim, tile: number) => { const b = c.d.buildingAt[tile], own = b ? c.d.byId.building(b) : undefined; return !!own && !BUILDINGS[own.def].onPath; };
 /** Nowhere to put a meal down: a building or a rock that fills the tile. */
-const taken = (c: SimCore, tile: number) => solid(c, tile) || !!c.d.propsAt.get(tile)?.some(p => PROPS[p.def].kind === 'rock' && PROPS[p.def].size === 2);
+const taken = (c: Sim, tile: number) => solid(c, tile) || !!c.d.propsAt.get(tile)?.some(p => PROPS[p.def].kind === 'rock' && PROPS[p.def].size === 2);
 
 /** Steps over open ground from every tile to the nearest path that leads to the front gate. */
 function access(c: SimCore): Int32Array {
@@ -149,8 +150,14 @@ const middleOf = (w: World, e: Exhibit) => { let x = 0, y = 0; for (const t of e
 /** Where keepers leave food: on dry clear ground within a few steps of the gate, as far from the public walks as that allows, so that
  *  nobody has to face the crowd for a meal. */
 export function placeFood(c: SimCore, e: Exhibit): void {
+  if(e.feedingSpot!==undefined&&!feedingSite(c,e,e.feedingSpot).reason){
+    e.foodAt=e.feedingSpot;return;
+  }
+  e.foodAt=automaticFood(c,e);
+}
+export function automaticFood(c:Sim,e:Exhibit){
   const w = c.state.world;
-  if (e.gate < 0) { e.foodAt = e.tiles[0] ?? 0; return; }
+  if (e.gate < 0) return e.tiles[0] ?? 0;
   const m = edgeMid(w, e.gate), inner = sides(w, e, e.gate, c.d.exhibitAt).inner, walks: { x: number; y: number }[] = [];
   const x0 = Math.floor(m.x), y0 = Math.floor(m.y), near = CARRY + QUIET;
   if (!e.tank) for (let y = Math.max(0, y0 - near); y <= Math.min(w.h - 1, y0 + near); y++) for (let x = Math.max(0, x0 - near); x <= Math.min(w.w - 1, x0 + near); x++) if (w.path[idx(w, x, y)]) walks.push({ x: x + 0.5, y: y + 0.5 });
@@ -163,7 +170,7 @@ export function placeFood(c: SimCore, e: Exhibit): void {
     const s = 0.3 * Math.abs(d - 1.5) - quiet + (taken(c, t) ? 50 : 0) + (!e.tank && waterAt(w, t) ? 30 : 0);
     if (s < score - 1e-9) { score = s; best = t; }
   }
-  e.foodAt = best;
+  return best;
 }
 /** A rock on the usual place, or a shed across the way to it. The food goes where the residents can get at it, as near the gate as may be. */
 function setTable(c: SimCore, e: Exhibit): void {
@@ -257,6 +264,10 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
     if (old?.intended) fresh.intended = old.intended;
+    if (old?.community) fresh.community=[...old.community];
+    if (old?.groups) fresh.groups=structuredClone(old.groups);
+    if (old?.family) fresh.family=true;
+    if (old?.feedingSpot!==undefined&&region.tiles.includes(old.feedingSpot))fresh.feedingSpot=old.feedingSpot;
     const stain = old?.stain ?? from?.stain; if (stain) fresh.stain = stain;
     if (old && current) for (const k of ['donations', 'donationsLast', 'viewers', 'viewersLast', 'spent', 'spentLast'] as const) fresh[k] = old[k] ?? 0;
     if (from && kept.has(from)) from.food -= fresh.food;

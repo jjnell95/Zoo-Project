@@ -1,5 +1,9 @@
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
+import { designScenario } from './designer.ts';
+import { SPECIES_IDS } from '../content/ids.ts';
+import { readDesign } from '../content/zoo-design.ts';
+import { mendLines } from '../core/transport.ts';
 import type { Exhibit, GameState, Goal, Letter, ScenarioDef, World } from '../core/types.ts';
 import { BARRIER_IDS, BUILDINGS, DIGS, EDGING_IDS, FORMER, PATH_IDS, PROPS, RESEARCH, SCENARIOS, SANDBOX, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { NAME } from '../core/brand.ts';
@@ -95,6 +99,9 @@ const LAYERS = ['heights', 'terrain', 'path', 'barrier', 'barrierCond', 'litter'
 /* ------------------------------------------------------------------ out */
 export function writeState(s: GameState): string {
   const rest: Record<string, unknown> = { ...s };
+  // Losing and immediately restoring the last route must not change the
+  // byte order relative to optional fields added while it was running.
+  if (s.transport) { delete rest.transport; rest.transport=s.transport; }
   delete rest.world;
   for (const k of LISTS) delete rest[k];
   const world: Record<string, unknown> = { w: s.world.w, h: s.world.h };
@@ -170,7 +177,9 @@ export function readState(text: string): Loaded {
   for (let i = 0; i < e; i++) world.barrierCond[i] = world.barrier[i] ? Math.min(100, world.barrierCond[i]) : 0;
   for (let i = 0; i < world.heights.length; i++) if (world.heights[i] > MAX_LEVEL) throw new Error('This save is damaged: the ground does not hold together.');
 
-  const current = [...SCENARIOS, SANDBOX].find(x => x.id === r.scenario), before = current && (num(r.startYear, 1) > 1900 || (r.terms as Terms | undefined)?.old === true) && own(FORMER, current.id) ? FORMER[current.id] : undefined;
+  const design=r.scenario==='custom'?readDesign(r.design):undefined;
+  if(design && design.size===w && w===h) r.design=design;else delete r.design;
+  const current = r.design?designScenario(r.design):[...SCENARIOS, SANDBOX].find(x => x.id === r.scenario), before = current && (num(r.startYear, 1) > 1900 || (r.terms as Terms | undefined)?.old === true) && own(FORMER, current.id) ? FORMER[current.id] : undefined;
   const known = current && before ? { ...current, goals: before.goals, deadlineMonths: before.months } : current;
   const placed = <T extends { x: number; y: number }>(l: T[]) => l.filter(o => Number.isFinite(o.x) && Number.isFinite(o.y) && o.x >= 0 && o.y >= 0 && o.x < w && o.y < h);
   const byId = <T extends { id: number }>(l: T[]) => { const seen = new Set<number>(); return l.filter(o => Number.isInteger(o.id) && !seen.has(o.id) && !!seen.add(o.id)).sort((a, b) => a.id - b.id); };
@@ -181,7 +190,7 @@ export function readState(text: string): Loaded {
   for (const [k, ok] of Object.entries(EXTRAS)) if (k in r && !ok((r as Record<string, unknown>)[k])) delete (r as Record<string, unknown>)[k];
   if (known && !r.terms && !r.letters && own(FIRST_EDITION, known.id)) r.terms = FIRST_EDITION[known.id];
   if (before) r.terms = { ...(r.terms ?? { months: before.months, targets: before.goals.map(g => g.target) }), old: true };
-  const scenario = known ? asAgreed(known, r.terms) : SANDBOX;
+  const scenario = known ? (r.design?known:asAgreed(known, r.terms)) : SANDBOX;
   if (r.ruins) r.ruins = r.ruins.map(q => ({ ...q, exhibit: { ...q.exhibit, name: modernName(cleanName(q.exhibit.name)) || 'Exhibit 1', tiles: unspan(q.exhibit.tiles, n) } })).filter(q => q.exhibit.tiles.length > 0);
   // Fallen sections are kept by number as well, so they go through the names they were saved with.
   const fences = strings(ids.barrier), today = (n: number) => (fences.length ? BARRIER_IDS.indexOf(fences[n - 1] as typeof BARRIER_IDS[number]) + 1 : n);
@@ -209,8 +218,29 @@ export function readState(text: string): Loaded {
     goalsDone: scenario.goals.map((_, i) => !!r.goalsDone?.[i]), outcome: r.outcome && ['playing', 'won', 'lost', 'continued'].includes(r.outcome) ? r.outcome : 'playing',
     sandbox: known ? !!r.sandbox : true, freeBuild: !!r.freeBuild, books: ledgers(r.books), letters: mail(r.letters), awards: prizes(r.awards),
   };
+  if(state.planning===true && state.design && !state.tick) {
+    state.freeBuild=true;
+    delete state.openingPlan;
+  } else delete state.planning;
+  // The enclosed start is parsed by loadSim only when the player chooses
+  // to edit it. A plan cannot itself have another copy inside it.
+  if(!state.design || typeof state.openingPlan!=='string')delete state.openingPlan;
+  const camera=state.openingView;
+  if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
   for (const g of state.guests) mendDay(g.visit);
-  mendLooks(state.buildings);
-  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
+  mendLooks(state.buildings); mendLines(state);
+  const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
+  if(whole(1,1e12)(rides)) state.counters.rides=rides;
+  if(state.design && r.counters?.birthsBySpecies){
+    let left=state.counters.births;
+    for(const id of SPECIES_IDS){
+      const n=r.counters.birthsBySpecies[id];
+      if(n!==undefined&&whole(1,left)(n)){
+        (state.counters.birthsBySpecies??={})[id]=n;
+        left-=n;
+      }
+    }
+  }
+  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   return { state, scenario, dated: num(r.startYear, 1) > 1900 };
 }

@@ -1,16 +1,28 @@
 // What the animal modules remember beyond the core contract, and the per-game caches they share.
-// The three saved fields are plain data and optional: a save that drops them still plays, it only forgets
+// The saved fields are plain data and optional: a save that drops them still plays, it only forgets
 // who was told what, what an animal was on its way to do, and grandparents that have left the zoo.
 import type { Sim, Animal } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'graze' | 'browse' | 'feed' | 'drink' | 'dip' | 'rest' | 'shelter' | 'toy' | 'herd' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'peer' | 'fish' | 'catch' | 'dry' | 'climb' | 'down';
+export type Plan = 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'peer' | 'fish' | 'catch' | 'dry' | 'climb' | 'down';
 
 declare module '../core/types.ts' {
   interface Animal {
     plan?: Plan | null;
+    /** A specific enrichment item to approach, even when there is another right beside it. */
+    invitedTo?: number;
+    /** A chase lure reserves the reel for one animal, from approach to catch. */
+    lure?: import('../core/lure.ts').Pursuit;
+    ledge?: import('../core/ledge.ts').Ledge;
+    /** Id of a mother or offspring during a greeting, and last contact tick. */
+    familyWith?: number;
+    greetedAt?: number;
+    /** When the last chorus began. Keeps the pack from triggering another on its last note. */
+    howledAt?: number;
+    /** Both birds track each other for the walk in and the display. */
+    displayWith?: number;
     /** Tick of the last message per topic, so nobody hears about the same animal twice in a season. */
     said?: Record<string, number>;
   }

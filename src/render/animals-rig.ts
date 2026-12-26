@@ -25,6 +25,7 @@ export interface LoftOpts {
   caps?: 'both' | 'start' | 'end' | 'none';
   sole?: boolean;               // the last ring lies level, for anything that stands on the ground
   soft?: number;                // degrees either side of a change of colour round the form over which one runs into the other, default 9. Small for feathers and masks
+  maxBends?: number;            // in the ordinary model only, for closely spaced cross sections
   bends?: number;               // stations drawn to each span up close, at least. A neck the skin bends wants two or three, or it folds like card between its rings
 }
 
@@ -130,7 +131,7 @@ export class Shape {
     const span: [number, number] | undefined = o.span && [0, 0];
     for (let i = 0; i + 1 < n; i++) {
       if (o.span && span && o.span[0] === i) span[0] = Math.max(0, rings.length-1);
-      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = this.detail > 1 ? Math.max(o.bends ?? 1, Math.min(7, Math.ceil(busy[i] * this.detail))) : Math.max(o.bends ?? 1, Math.min(4, Math.ceil(busy[i])));
+      const a = meet(i) ? step(i, i) : 0, b = meet(i + 1) ? 1 - step(i + 1, i) : 1, m = this.detail > 1 ? Math.max(o.bends ?? 1, Math.min(7, Math.ceil(busy[i] * this.detail))) : Math.max(o.bends ?? 1, Math.min(o.maxBends ?? 4, Math.ceil(busy[i])));
       if (!i || a) add(i, a, i); for (let k = 1; k < m; k++) { const u = k / m; if (u > a + 0.08 && u < b - 0.08) add(i, u, i); } add(i, b, i);
       if (o.span && span && o.span[1] === i + 1) span[1] = rings.length - 1;
     }
@@ -221,14 +222,20 @@ export class Shape {
     return this;
   }
   /** Free tube through points in space, for horns, antlers and anything that leaves the side plane. */
-  tube(pts: V3[], radii: number[], color: string, seg = 5): this {
-    if (!this.fine) { this.kit.tube(pts, radii, color, { seg }); return this; }
+  tube(pts: V3[], radii: number[], color: Paint, seg = 5): this {
+    // One tint per station gives a smooth gradient along a curved horn.
+    if (!this.fine) { this.kit.tube(pts, radii, typeof color==='string'?color:color(0,Math.floor(pts.length/2)), { seg }); return this; }
     const n = pts.length, s = [0], m = Math.round((seg < 5 ? 6 : seg * 1.5) * (this.detail > 1 ? 1.35 : 1)), q = new THREE.Vector3(), line: THREE.Vector3[] = [], fat: number[] = []; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.max(1e-6, Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])));
     const [X, Y, Z] = [0, 1, 2].map(k => track(s, pts.map(p => p[k]), true)), R = track(s, radii), sub = n > 2 ? (this.detail > 1 ? 5 : 3) : 1; for (let i = 0; i + 1 < n; i++) for (let k = i ? 1 : 0; k <= sub; k++) { line.push(new THREE.Vector3(X(i, k / sub), Y(i, k / sub), Z(i, k / sub))); fat.push(R(i, k / sub)); }
     const u = new THREE.Vector3(), v = new THREE.Vector3(), d = new THREE.Vector3(), rings = line.map((c, i): V3[] => {
       d.subVectors(line[Math.min(i + 1, line.length - 1)], line[Math.max(i - 1, 0)]).normalize(); if (!i) u.set(0, 1, 0).addScaledVector(d, -d.y).lengthSq() < 0.05 ? u.set(1, 0, 0).addScaledVector(d, -d.x) : 0; u.addScaledVector(d, -u.dot(d)).normalize(); v.crossVectors(d, u);
       return Array.from({ length: m }, (_, k): V3 => { const t = (k / m) * Math.PI * 2; q.copy(c).addScaledVector(u, Math.cos(t) * fat[i]).addScaledVector(v, Math.sin(t) * fat[i]); return [q.x, q.y, q.z]; });
-    }); const h = dye(color); return this.net(rings, rings.map(r => r.map(() => h)), [0, 0.3 * radii[n - 1]]);
+    });
+    const tones=rings.map((r,i)=>{
+      const h=dye(typeof color==='string'?color:color(0,Math.round(i/sub)));
+      return r.map(()=>h);
+    });
+    return this.net(rings, tones, [0, 0.3 * radii[n - 1]]);
   }
   /** Flat polygons seen from one side only (counter-clockwise): details lying on something solid. */
   face(polys: V3[][], color: string): this { const p: number[] = []; for (const q of polys) for (let i = 1; i + 1 < q.length; i++) p.push(...q[0], ...q[i], ...q[i + 1]); this.put(new Map([[color, p]]), false); return this; }
@@ -548,11 +555,13 @@ export const bands = (...c: string[]): Paint => (_, i) => c[Math.min(i, c.length
 export interface Variant { male: boolean; young: boolean }
 export type Draw = (s: Shape) => void;
 export interface PartOpts {
+  preserveProfile?: boolean;    // leave open cuts on a single continuous form as drawn
   tag?: string;                 // names a variant of the shape: 'mane', 'antlers'. Same name and tag = same mesh for everyone
   same?: string;                // this part is the very same piece as the one named here, about its own joint: the arms of an octopus
 }
-export interface Part { name: string; tag: string; same?: string; parent: number; at: V3; draw: Draw; side: number }
+export interface Part extends PartOpts { name: string; tag: string; parent: number; at: V3; draw: Draw; side: number }
 export interface Leg {
+  pad?:number; // wrist height when the toes share a mesh with the forearm
   front: boolean; side: 1 | -1; upper: number; lower: number; foot: number;    // part indices, foot -1 when it is one piece with the lower leg
   hip: V3; knee: V3; ankle: V3; sole: V3;                                      // rest positions
   bend: 1 | -1;                                                               // which way the middle joint points: 1 backward (elbow, hock), -1 forward (carpus, knee)
@@ -562,6 +571,7 @@ export interface Leg {
   upLen: number; lowLen: number; upAng: number; lowAng: number; out: number;   // lengths and rest angles of the two segments and the sideways set of the foot, worked out by the rig
 }
 export interface LegOpts {
+  pad?:number;
   hip: V3; knee: V3; sole: V3; ankle?: V3; bend: 1 | -1;
   upper: Draw; lower: Draw; foot?: Draw;
   sprawl?: boolean;            // reptile leg: thigh held out sideways, swings about the vertical
@@ -577,18 +587,18 @@ export class RigBuilder {
   part(name: string, parent: string | null, at: V3, draw: Draw, o: PartOpts = {}, side = 0): number {
     const p = parent === null ? -1 : this.parts.findIndex(q => q.name === parent);
     if (parent !== null && p < 0) throw new Error(`rig: part ${name} hangs on ${parent}, which has not been added yet`);
-    this.parts.push({ name, tag: o.tag ?? '', same: o.same, parent: p, at, draw, side }); return this.parts.length - 1;
+    this.parts.push({ name, tag: o.tag ?? '', same: o.same, preserveProfile: o.preserveProfile, parent: p, at, draw, side }); return this.parts.length - 1;
   }
   /** Right and left copies, hung on one part or each on its own half of another pair. Not chiral = the shape is symmetrical about its own joint and one mesh serves both. */
   pair(name: string, parent: string, at: V3, draw: Draw, o: PartOpts & { chiral?: boolean } = {}): [number, number] {
     const own = this.parts.some(q => q.name === parent), on = (s: string) => (own ? parent : parent + s);
-    return [this.part(name + 'R', on('R'), at, draw, { tag: (o.tag ?? '') }, 1), this.part(name + 'L', on('L'), [at[0], at[1], -at[2]], draw, { tag: (o.tag ?? '') + (o.chiral ? '~' : '=') }, -1)];
+    return [this.part(name + 'R', on('R'), at, draw, { tag: (o.tag ?? ''), preserveProfile: o.preserveProfile }, 1), this.part(name + 'L', on('L'), [at[0], at[1], -at[2]], draw, { tag: (o.tag ?? '') + (o.chiral ? '~' : '='), preserveProfile: o.preserveProfile }, -1)];
   }
   leg(which: 'front' | 'hind', o: LegOpts, parent = 'torso'): void {
     const k = { tag: o.tag, chiral: o.chiral }, u = this.pair(which + 'Upper', parent, o.hip, o.upper, { tag: o.tag, chiral: o.chiral || o.inset });
     const l = [1, -1].map((_, i) => this.pairOne(which + 'Lower', u[i], o.knee, o.lower, k, i)), f = o.foot && o.ankle ? [0, 1].map(i => this.pairOne(which + 'Foot', l[i], o.ankle!, o.foot!, k, i)) : [-1, -1];
     const m = (p: V3, s: number): V3 => [p[0], p[1], p[2] * s], ankle = o.ankle ?? o.sole;
-    for (const i of [0, 1]) { const s = i ? -1 : 1; this.legs.push({ front: which === 'front', side: s, upper: u[i], lower: l[i], foot: f[i], hip: m(o.hip, s), knee: m(o.knee, s), ankle: m(ankle, s), sole: m(o.sole, s), bend: o.bend, sprawl: !!o.sprawl, thick: 0, end: 0, toe: 0, heel: 0, upLen: 0, lowLen: 0, upAng: 0, lowAng: 0, out: 0 }); }
+    for (const i of [0, 1]) { const s = i ? -1 : 1; this.legs.push({ pad:o.pad, front: which === 'front', side: s, upper: u[i], lower: l[i], foot: f[i], hip: m(o.hip, s), knee: m(o.knee, s), ankle: m(ankle, s), sole: m(o.sole, s), bend: o.bend, sprawl: !!o.sprawl, thick: 0, end: 0, toe: 0, heel: 0, upLen: 0, lowLen: 0, upAng: 0, lowAng: 0, out: 0 }); }
   }
   private pairOne(name: string, parent: number, at: V3, draw: Draw, o: PartOpts & { chiral?: boolean }, i: number): number {
     const s = i ? -1 : 1; this.parts.push({ name: name + (i ? 'L' : 'R'), tag: (o.tag ?? '') + (i ? (o.chiral ? '~' : '=') : ''), parent, at: [at[0], at[1], at[2] * s], draw, side: s }); return this.parts.length - 1;

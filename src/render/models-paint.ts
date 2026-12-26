@@ -3,6 +3,7 @@
 // What `whole` keeps (the hot dog on the roof, ZOO over the gate) is never touched, nor are walls, stone and timber.
 import * as THREE from 'three';
 import { C, PLANK, SHINGLE, WALNUT, LOGS, deeper } from './models-parts.ts';
+import { TILES, TRIM } from './models-workshop.ts';
 import { ENAMEL, FRAME, RIM } from './models-signs.ts';
 import { PAINTS, PAINT_IDS, stainable, type Painted, type Stained } from '../content/paints.ts';
 import type { BarrierId, BuildingId, PaintId } from '../core/types.ts';
@@ -74,6 +75,7 @@ export const AREAS: Record<Painted, Areas> = {
 const WOOD = [...LOGS, C.log, ...PLANK, ...WALNUT];
 /** What a fence is painted on, from post to post. The gate keeps its own timber so that the way in still stands out. */
 const STAINS: Record<Stained, readonly Family[]> = {
+  reinforced_glass: [['#294A43','#416358']],
   chain_link: [C.greenDark], split_rail: [[LOGS[0], LOGS[1], C.logEnd]], stockade: [[...PLANK], [...WALNUT, C.logLight]], steel_mesh: [['#2F2E33', '#4A494F']], electric: ['#F1EFE8'],
   concrete_wall: [['#8CC653', '#5FA63F', '#3E8A35']], heavy_timber: [WOOD], glass_wall: [[C.logLight, C.log]], tank_glass: [[C.blue, C.blueDark], ['#235369', '#163C4C'], ['#4A8992', '#6899A0', '#729599']], rampart: [['#6D7A82', '#59656D', C.steelDark, '#8A959C']],
 };
@@ -103,6 +105,8 @@ function marks(g: THREE.BufferGeometry, by: Map<number, number>, spared: (i: num
   }
   return any ? out : null;
 }
+const workshopPaint = table({ main: [TILES], accent: [TRIM] });
+export const workshopMarks = (g: THREE.BufferGeometry) => marks(g, workshopPaint, () => false);
 export function buildingMarks(id: BuildingId, g: THREE.BufferGeometry): Uint16Array | null {
   const a = (AREAS as Partial<Record<BuildingId, Areas>>)[id]; if (!a) return null; const keep = (g.userData.marks ?? []) as [number, number][];
   return marks(g, table(a), (i, x, y, z, role) => keep.some(([from, n]) => i >= from && i < from + n) || !!a.not?.(x, y, z, role), a.trim);

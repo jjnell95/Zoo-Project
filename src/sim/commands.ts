@@ -1,20 +1,35 @@
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
+import { MAX_LINES, lineCost, planError, planOfLine, platformAt, sameRoute } from '../core/transport.ts';
+import { recall } from './transport.ts';
+import type { Sim, LinePlan, TransitLine } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, DIGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PLACES, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, ty, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
+import { arrivalHeading, arrivalSpots } from './arrival.ts';
+import { newStructure } from './preview-care.ts';
+import { perimeterChoices, type FenceOrder } from './exhibit-fence.ts';
+import { feedingSite } from './feeding-spot.ts';
+import { planActivity } from './animal-activities.ts';
+import { invitation } from './enrichment.ts';
+import { breedingPlan } from './breeding.ts';
+import { colorsFor } from '../core/animal-colors.ts';
 import { spoken } from './animal-names.ts';
 import { program } from './feedings.ts';
+import { canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, validGroup } from './adoption.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
-import { finish, planLook } from './paint.ts';
+import { canDesign, isFacade } from '../content/architecture.ts';
+import { liveLanes, courseProblem } from './lure-lane.ts';
+import { dress, same, finish, planLook } from './paint.ts';
 import { buildingTiles, centre, propTile, tileOf } from './derive.ts';
 import { strungSays } from './treetops.ts';
+import { springWarning } from './spring-access.ts';
 import { isPost } from '../core/treetops.ts';
 import { answer, noteYoung } from './letters.ts';
 import { easeEarth } from './smooth.ts';
@@ -131,7 +146,7 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
     const { want, rough } = easeEarth(w, s.good.flatMap(t => corners(w, t)), v => holder(v) !== null), job = moveEarth(w, want, v => holder(v) !== null);
     if ('stuck' in job) return no(`Too steep beside ${holder(job.stuck) ?? 'the next slope'}.`, s.good);
     if (!job.steps) return no(`That is as smooth as it gets.${rough.length ? ` ${cap(holder(rough[0])!)} holds the rest in place.` : ''}`, s.bad);
-    return { ok: true, cost: job.steps * SCULPT, ...s.rest, build: ed => layEarth(c, ed, job.moves) };
+    return { ok: true, cost: job.steps * SCULPT, ...s.rest, earth:[...job.moves], build: ed => layEarth(c, ed, job.moves) };
   }
   const first = levels(c, s.good[0]), target = clamp(Math.round(cmd.level !== undefined && Number.isFinite(cmd.level) ? cmd.level : (first[0] + first[1] + first[2] + first[3]) / 4), 0, MAX_LEVEL);
   const want = new Map<number, number>();
@@ -139,7 +154,7 @@ function planSculpt(c: SimCore, cmd: Extract<Command, { type: 'sculpt' }>): Plan
   const job = moveEarth(w, want, v => holder(v) !== null);
   if ('stuck' in job) return no(`Too steep beside ${heldBy(c, job.stuck) ?? 'the next slope'}.`, s.good);
   if (!job.steps) return no(cmd.op === 'level' ? 'That ground is flat already.' : cmd.op === 'raise' ? 'That is as high as it goes.' : 'That is as deep as it goes.', s.bad);
-  return { ok: true, cost: job.steps * SCULPT, ...s.rest, build: ed => layEarth(c, ed, job.moves) };
+  return { ok: true, cost: job.steps * SCULPT, ...s.rest, earth:[...job.moves], build: ed => layEarth(c, ed, job.moves) };
 }
 
 /* ------------------------------------------------------------------ paths */
@@ -148,11 +163,24 @@ const worth = (list: { cost: number }[]) => list.reduce((n, d) => n + d.cost, 0)
 
 function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
   const w = c.state.world;
+  if (cmd.borderOnly && (cmd.path === null || cmd.edging === undefined)) return no('Choose a border for existing paths.');
   if (cmd.path === null) return planBulldoze(c, { type: 'bulldoze', tiles: cmd.tiles, what: 'paths' });
   const def = entry(PATHS, cmd.path), code = PATH_IDS.indexOf(cmd.path) + 1;
   if (!def) return no('There is no such path.');
   const trim = cmd.edging ? entry(EDGINGS, cmd.edging) : null, edge = trim ? EDGING_IDS.indexOf(trim.id) + 1 : 0, had = (t: number) => w.edging?.[t] ?? 0, trims = (t: number) => cmd.edging !== undefined && had(t) !== edge;
   if (trim === undefined) return no('There is no such border.');
+  if (cmd.borderOnly) {
+    // A single stroke may cross unpaved land or paths of several kinds, including bridges.
+    const s = new Sieve(cmd.tiles, t => {
+      if (!mine(c, t)) return OUTSIDE;
+      return w.path[t] && trims(t) ? null : undefined;
+    });
+    if (!s.good.length) return no(s.why || 'Draw across existing paths to change their borders.', s.bad);
+    return { ok: true, cost: s.good.length * (trim?.cost ?? 0), ...s.rest, build: ed => {
+      w.edging ??= new Uint8Array(w.path.length);
+      for (const t of s.good) { setByte(ed, w.edging, t, edge); ed.touched.paths.add(t); }
+    } };
+  }
   if (!c.unlocked(def)) return no(needs(c, def.research!));
   const s = new Sieve(cmd.tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
@@ -172,6 +200,62 @@ function planPath(c: SimCore, cmd: Extract<Command, { type: 'path' }>): Plan {
   } };
 }
 const needs = (c: SimCore, node: string) => `Research "${c.nodes.get(node)?.name ?? node}" first.`;
+
+/** One order for a whole line, including the paving beneath new stops.
+ * Paint and roofs leave the track and the current timetable alone. */
+function planTransport(c:SimCore,cmd:Extract<Command,{type:'transport'|'removeLine'}>,partial=false):Plan {
+  const state=c.state, w=state.world, lines=state.transport??[], old=lines.find(l=>l.id===cmd.id);
+  if ((cmd.id!==undefined || cmd.type==='removeLine') && !old) return no('That line has already gone.');
+  if (!old && lines.length>=MAX_LINES) return no('The park already has '+MAX_LINES+' lines.');
+  const plan=cmd.type==='transport'?cmd.plan:undefined;
+  if(cmd.type==='transport'){
+    const why=planError(w,cmd.plan,partial); if(why) return no(why);
+  }
+  const pave:number[]=[];
+  if(plan) for(const {tile:t} of plan.stops) {
+    if(!mine(c,t)) return no(OUTSIDE,[t]);
+    if(t===gateTile(c)) return no('Leave the entrance clear. Try the next path tile.',[t]);
+    const other=platformAt(state,t), b=buildingOn(c,t);
+    if(other && other!==old) return no('Another station is here. Put the stops side by side.',[t]);
+    if(b) return no(The(b)+' is in the way.',[t]);
+    if(!w.path[t]) {
+      if(c.d.propsAt.get(t)?.length) return no('Choose a clear spot or lay a path first.',[t]);
+      if(waterAt(w,t)) return no('Lay a boardwalk first or put the stop on land.',[t]);
+      pave.push(t);
+    }
+  }
+  const pavement=pave.length ? planPath(c,{type:'path',path:'concrete',tiles:pave}) : undefined;
+  if(pavement && (!pavement.ok || pavement.bad?.length)) return no(pavement.reason||'Choose a clear place for each stop.',pavement.bad);
+  if(!partial && plan && old && JSON.stringify(planOfLine(old))===JSON.stringify(planOfLine(plan))) return no('The line already runs this way.');
+  const difference=(plan?lineCost(w,plan):0)-(old?lineCost(w,old):0);
+  const cost=(difference<0?Math.ceil(difference*.5):difference)+(pavement?.cost??0);
+  const at=centre(w,(plan??old!).stops[0].tile);
+  return {ok:true,cost,at,build:ed=>{
+    const before=state.transport;
+    pavement?.build?.(ed);
+    const replace:TransitLine|undefined=plan?{...planOfLine(plan),id:old?.id??c.id(),
+      started:old&&sameRoute(old,plan)?old.started:state.tick,riders:old?.riders??0}:undefined;
+    const next=lines.filter(l=>l!==old);
+    if(replace) next.splice(old?lines.indexOf(old):next.length,0,replace);
+    const restart=!old || !replace || !replace.open || !sameRoute(old,replace);
+    const restore=restart && old ? recall(c,old.id) : undefined;
+    if(next.length) state.transport=next; else delete state.transport;
+    ed.log.push(()=>{
+      if(restart && replace) recall(c,replace.id);
+      if(old && replace) old.riders=replace.riders;
+      if(before) state.transport=before; else delete state.transport;
+      restore?.();
+    });
+    return replace&&!old?[replace.id]:undefined;
+  }};
+}
+
+/** During placement, even the first platform must be buildable. Money and
+ * the two-stop minimum are checked when ordering the whole line. */
+export function checkStop(s: Sim, plan:LinePlan, id?:number) {
+  if(!plan.stops.length) return 'Select a stop.';
+  return planTransport(s as SimCore,{type:'transport',plan,id},true).reason;
+}
 
 /** Plants and sections of fence that are paid for already. A plan counts on them, and only building it takes them out. */
 class Shed {
@@ -224,6 +308,37 @@ function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Pl
       setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, def ? 100 : 0);
     }
   } };
+}
+
+/** Replace whole panels in one edit, without opening a gap, changing
+ * which tiles belong to an exhibit or leaving half an order applied. */
+function planExhibitFence(c:SimCore,cmd:FenceOrder):Plan{
+  const ex=c.d.byId.exhibit(cmd.exhibit),w=c.state.world;
+  if(!ex)return no('Choose an enclosed exhibit first.');
+  const {edges,materials}=cmd;
+  if(!Array.isArray(edges)||!Array.isArray(materials)||edges.length!==materials.length||!edges.length||
+    edges.length>ex.tiles.length*4||new Set(edges).size!==edges.length)return no('Choose the sections to change.');
+  const sections=new Map(perimeterChoices(c,ex).sections.map(q=>[q.edge,q]));
+  const shed=new Shed(c);
+  let cost=0;
+  for(let i=0;i<edges.length;i++){
+    const edge=edges[i],section=sections.get(edge),material=materials[i];
+    if(!section||!w.barrier[edge])return no('The outline has changed. Choose this exhibit again.');
+    if(!section.allowed.includes(material))return no(section.shared?
+      'Use a fence that is safe for both exhibits.':'Choose an available fence suitable for all the animals.');
+    const [a,b]=edgeTiles(w,edge);
+    if(a<0||b<0||!(mine(c,a)||mine(c,b)))return no(OUTSIDE);
+    if(material===barrierAt(w,edge)?.id)return no('That section already has this fence.');
+    if(!shed.take(material))cost+=BARRIERS[material].cost;
+  }
+  return {ok:true,cost:cents(cost),at:edgeMid(w,edges[0]),build:ed=>{
+    shed.clear(ed);
+    edges.forEach((edge,i)=>{
+      setByte(ed,w.barrier,edge,BARRIER_IDS.indexOf(materials[i])+1);
+      setByte(ed,w.barrierCond,edge,100);
+      ed.touched.edges.add(edge);
+    });
+  }};
 }
 
 /** Somebody who lives on land in a yard that these sections would turn into a tank, if there is anybody. */
@@ -301,12 +416,13 @@ const cell = (fx: number, fy: number) => (fx >= 0.5 ? 1 : 0) | (fy >= 0.5 ? 2 : 
 
 /* ------------------------------------------------------------------ buildings */
 function freshBuilding(c: SimCore, { def, x, y, rot }: Pick<Building, 'def' | 'x' | 'y' | 'rot'>): Building {
-  return { id: c.id(), def, x, y, rot, price: BUILDINGS[def].price ?? 0, open: true, condition: 100, queue: 0, used: 0, income: 0, incomeLast: 0, litterLoad: 0 };
+  return newStructure(c.id(),{def,x,y,rot});
 }
 function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): Plan {
   const def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
   if (!def || ![0, 1, 2, 3].includes(rot)) return no('There is no such building.');
   if (def.role === 'entrance') return no('One front gate is enough.');
+  if (cmd.facade !== undefined && !(canDesign(cmd.def) && isFacade(cmd.facade))) return no('Check the building design.');
   if (!c.unlocked(def)) return no(needs(c, def.research!));
   if (!Number.isInteger(x) || !Number.isInteger(y)) return no(OUTSIDE);
   const [fw, fd] = footprint(def, rot);
@@ -315,6 +431,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
   const s = new Sieve(tiles, t => {
     if (!mine(c, t)) return OUTSIDE;
     const b = buildingOn(c, t), ex = exhibitOn(c, t);
+    if (def.onPath && platformAt(c.state,t)) return 'Keep the station platform clear.';
     if (def.onPath) return !w.path[t] ? 'That goes on a path. Build one first.' : b ? `${The(b)} is there already.` : t === gateTile(c) ? 'Keep the way in clear.' : null;
     if (b) return `${The(b)} is in the way.`;
     if (w.path[t]) return 'There is a path in the way.';
@@ -344,7 +461,9 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
     }
   }
   const front = frontTile(def, x, y, rot), open = !def.needsPath || (inside(w, front.x, front.y) && w.path[idx(w, front.x, front.y)] !== 0);
-  return { ok: true, cost: def.cost + steps * SCULPT, at, ...(!open ? { reason: 'Its front door needs a path before anyone can use it.' } : isPost(def.id) ? { reason: strungSays(c, def.id, x, y, rot) } : {}), build: ed => {
+  const reason = !open ? 'Its front door needs a path before anyone can use it.'
+    : isPost(def.id) ? strungSays(c, def.id, x, y, rot) : def.id === 'hot_spring' ? springWarning(c, cmd) : undefined;
+  return { ok: true, cost: def.cost + steps * SCULPT, at, reason, earth:moves.size?[...moves]:undefined, build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
     const b = finish(freshBuilding(c, cmd), cmd);
@@ -370,6 +489,7 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
     if (b && what !== 'props' && (what !== 'paths' || BUILDINGS[b.def].onPath)) { buildings.add(b); hit = true; }
     if ((what === 'all' || what === 'paths') && w.path[t]) {
       if (t === gateTile(c)) return hit ? null : 'Guests need somewhere to step in from the gate.';
+      if (platformAt(c.state,t)) return 'Move the stop in Transport before clearing its path.';
       paths.push(t); hit = true;
     }
     return hit ? null : undefined;
@@ -382,6 +502,37 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
     takeProps(c, ed, props); takeBuildings(c, ed, buildings);
   } };
 }
+function planCourse(c:SimCore,cmd:Extract<Command,{type:'lureCourse'}>):Plan{
+  const b=c.d.byId.building(cmd.building);
+  if(!b||b.def!=='lure_reel')return no('Choose a chase lure.');
+  if(same(b.course,cmd.course))return no('That course is already set.');
+  if(cmd.course!==null&&!liveLanes(c,b).valid(cmd.course))return no(courseProblem(cmd.course));
+  if(c.state.animals.some(a=>a.lure&&a.invitedTo===b.id))return no('Wait for the current run to finish.');
+  const plan=dress(()=>c.d.byId.building(cmd.building),'course',cmd.course?[...cmd.course]:undefined);
+  return {...plan,at:{x:b.x+.5,y:b.y+.5}};
+}
+
+function planFeedingSpot(c:SimCore,cmd:Extract<Command,{type:'feedingSpot'}>):Plan{
+  const e=c.d.byId.exhibit(cmd.exhibit),tile=cmd.tile;
+  if(!e)return no('This exhibit no longer exists.');
+  if(tile!==null){
+    const {reason}=feedingSite(c,e,tile);
+    if(reason)return no(reason);
+  }
+  if((e.feedingSpot??null)===tile&&(e.feedingSpot===undefined||e.feedingSpot===e.foodAt))return no('This feeding spot is already selected.');
+  return {ok:true,cost:0,build:ed=>{
+    const old=e.feedingSpot,at=e.foodAt;
+    ed.log.push(()=>{
+      const home=c.d.byId.exhibit(e.id);
+      if(!home||!home.tiles.includes(at))return;
+      if(old===undefined)delete home.feedingSpot;else home.feedingSpot=old;
+      home.foodAt=at;
+    });
+    if(tile===null)delete e.feedingSpot;else e.feedingSpot=tile;
+    placeFood(c,e);ed.touched.gates.add(e.id);
+  }};
+}
+
 function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan {
   const e = c.d.byId.exhibit(cmd.exhibit);
   if (!e) return no('That exhibit is not there any more.');
@@ -488,7 +639,7 @@ function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
   // Foundations and ponds are leveled. Paths and beds follow the ground, which must not rise more than a building would stand.
   const steep = 'The ground is too steep here. Level it or try another spot.', high = (t: number) => corners(w, t).map(v => w.heights[v]), all = ids.flatMap(high).sort((a, b) => a - b), middle = all[all.length >> 1];
   if (all.at(-1)! - all[0] > 2) return no(steep, ids.filter(t => high(t).some(l => l !== middle)));
-  const stands = plan.stands.filter(b => { const t = idx(w, b.x, b.y); return !BUILDINGS[b.def].onPath || !(buildingOn(c, t) || t === gateTile(c)); });
+  const stands = plan.stands.filter(b => { const t = idx(w, b.x, b.y); return !BUILDINGS[b.def].onPath || !(buildingOn(c, t) || t === gateTile(c) || platformAt(c.state,t)); });
   const paths = ids.filter(t => own.get(t)!.path && !w.path[t]), soils = ids.flatMap(t => { const { soil } = own.get(t)!; return soil && !w.path[t] && !waterAt(w, t) && w.terrain[t] !== terrainIndex(soil) ? [{ t, soil }] : []; });
   const flat = [...new Set([...ids.filter(t => own.get(t)!.built), ...soils.filter(q => TERRAIN[q.soil].water).map(q => q.t)].flatMap(t => corners(w, t)))], floor = flat.map(v => w.heights[v]).sort((a, b) => a - b)[flat.length >> 1];
   const pinned = (v: number) => heldBy(c, v) !== null || tilesAt(w, v).some(t => c.d.exhibitAt[t]), held = flat.filter(v => w.heights[v] !== floor && pinned(v));
@@ -549,10 +700,18 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
   const def = SPECIES[cmd.species], may = c.canBuy(cmd.species);
   if (!may.ok) return no(may.reason!);
   if (cmd.sex !== 'm' && cmd.sex !== 'f') return no('Choose a male or a female.');
-  const n = cmd.group ? starterGroup(def) : 1, cost = def.cost * n, h = home(c, def, cmd.x, cmd.y);
+  if (cmd.color!==undefined && (!Number.isInteger(cmd.color) || !colorsFor(cmd.species)[cmd.color]))
+    return no('Choose a color available for this species.');
+  if (cmd.family!==undefined && (typeof cmd.family!=='boolean'||cmd.family&&(!cmd.group||!canAdoptFamily(cmd.species))))
+    return no('Choose an eligible family group.');
+  const g=cmd.composition;
+  if(g!==undefined&&(cmd.group||cmd.family||!validGroup(def.id,g)))
+    return no('Choose a valid group for this species.');
+  const n=g?groupSize(g):cmd.group?starterGroup(def):1;
+  const cost=def.cost*n,h=home(c,def,cmd.x,cmd.y);
   if (typeof h === 'string') return no(h, [], cost);
   const at = { x: h.x, y: h.y }, spots = [at];
-  if (n > 1) {
+  if (n > 1 || g) {
     // Reserve every landing before charging. Leave space between animals and avoid toys,
     // rocks, water and existing residents. The preview uses these exact same positions.
     const residents = c.d.animalsIn(h.ex.id), mask = maskFor(def, h.ex.tank), w = c.state.world;
@@ -560,23 +719,45 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
       return no(`This group would exceed ${def.groupMax} ${spoken(def.id)[1]}. Adopt one at a time instead.`, [], cost);
     const occupied = new Set(residents.map(a => tileOf(w, a)));
     const tiles = h.ex.tiles.filter(t => !occupied.has(t) && !wallsOn(c, t) && standable(c, t, mask));
-    const near = tiles.map(t => centre(w, t)).sort((a, b) => Math.hypot(a.x - h.x, a.y - h.y) - Math.hypot(b.x - h.x, b.y - h.y));
-    if (near.length < n) return no(`The group needs ${n} open spaces in this exhibit.`, [], cost);
-    spots.length = 0;
-    for (const gap of [Math.max(1.2, def.size * 1.1), 1]) {
-      for (const p of near) {
-        if (spots.length === n) break;
-        if (spots.every(q => Math.hypot(p.x - q.x, p.y - q.y) >= gap)) spots.push(p);
+    if (tiles.length < n) return no(`The group needs ${n} open spaces in this exhibit.`, [], cost);
+    spots.length=0;
+    spots.push(...arrivalSpots(c,h.ex,def,at,tiles,n,residents));
+    if(g&&dependents(g)){
+      const open=[...spots],mothers:number[]=[];
+      for(const part of familyOrder(g)){
+        let next=0;
+        if(part.young){
+          const mother=spots[mothers[part.dam]];
+          const distance=(k:number)=>Math.hypot(mother.x-open[k].x,mother.y-open[k].y);
+          for(let j=1;j<open.length;j++)if(distance(j)<distance(next))next=j;
+        }else if(!part.male)mothers.push(part.index);
+        spots[part.index]=open.splice(next,1)[0];
       }
+    }else if(cmd.family&&n>2){
+      const distance=(k:number)=>Math.hypot(spots[0].x-spots[k].x,spots[0].y-spots[k].y);
+      let near=1;
+      for(let i=2;i<n;i++)if(distance(i)<distance(near))near=i;
+      [spots[near],spots[n-1]]=[spots[n-1],spots[near]];
     }
   }
   return { ok: true, cost, key: 'animals', reason: caution(c, def, h.ex), at, spots: n > 1 ? spots : undefined,
-    act: () => spots.map((p, k) => {
-      const sex = n === 1 ? cmd.sex : k % 3 === 0 ? 'm' : 'f';
-      const a = spawnAnimal(c, cmd.species, sex, p.x, p.y);
-      moveIn(c, a, def, h.ex);
-      return a.id;
-    }),
+    act: () => {
+      const sires:number[]=[],dams:number[]=[],age=def.maturity*.18;
+      return spots.map((p,k)=>{
+        const part=g?member(g,k):undefined;
+        const young=part?part.young:cmd.family&&k===n-1;
+        const sex=part?(part.male?'m':'f'):arrivalSex(k,n,cmd.sex,!!cmd.family);
+        const parent=g?dependents(g)>0:cmd.family&&k<2;
+        const a=spawnAnimal(c,cmd.species,sex,p.x,p.y,young?
+          {sire:sires[part?.sire??0]??0,dam:dams[part?.dam??0],ageYears:age}:
+          {color:cmd.color,parentOfAge:parent?age:undefined});
+        if(young)a.adoptedYoung=true;
+        else (sex==='f'?dams:sires).push(a.id);
+        if (!h.ex.tank) a.heading = arrivalHeading(c,a);
+        moveIn(c, a, def, h.ex);
+        return a.id;
+      });
+    },
   };
 }
 function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Plan {
@@ -589,8 +770,10 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
     if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
-    delete a.flight; delete a.aloft;
-    a.act = 'idle'; a.actUntil = c.state.tick;
+    delete a.flight; delete a.aloft; delete a.invitedTo; delete a.lure; delete a.ledge; delete a.familyWith; delete a.displayWith; a.plan=null;
+    if (!h.ex.tank) a.z=a.pz=a.tz=0;
+    a.act = !h.ex.tank && def.water==='swim' && waterAt(c.state.world,tileOf(c.state.world,a)) ? 'swim' : 'idle';
+    a.actUntil = c.state.tick;
     if (far) a.composure = Math.max(0, a.composure - 15);       // nobody enjoys a crate
     moveIn(c, a, def, h.ex);
   } };
@@ -752,21 +935,33 @@ function plan(c: SimCore, cmd: Command): Plan {
 }
 function draft(c: SimCore, cmd: Command): Plan {
   switch (cmd.type) {
+    case 'transport': case 'removeLine': return planTransport(c, cmd);
     case 'habitat': return planHabitat(c, cmd);
     case 'place': return planPlace(c, cmd);
     case 'stamp': case 'shift': return planStamp(c, cmd);
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
+    case 'exhibitFence': return planExhibitFence(c,cmd);
     case 'barrier': return planBarrier(c, cmd);
     case 'prop': return planProps(c, cmd);
     case 'building': return planBuilding(c, cmd);
     case 'bulldoze': return planBulldoze(c, cmd);
     case 'removeBuilding': return planRemoveBuilding(c, cmd.id);
+    case 'feedingSpot': return planFeedingSpot(c,cmd);
+    case 'lureCourse': return planCourse(c,cmd);
     case 'moveGate': return planGate(c, cmd);
-    case 'paint': case 'zooColors': case 'stain': case 'signWords': return planLook(c, cmd);
+    case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
     case 'moveAnimal': return planMove(c, cmd);
+    case 'breeding': {
+      const result=breedingPlan(c,cmd);
+      return typeof result==='string'?no(result):{ok:true,cost:0,act:result};
+    }
+    case 'animalActivity': case 'invite': {
+      const result=cmd.type==='animalActivity'?planActivity(c,cmd.id,cmd.key):invitation(c,cmd.id,cmd.building);
+      return typeof result==='string' ? no(result) : {ok:true,cost:0,act:result};
+    }
     case 'transferAnimal': return planTransfer(c, cmd.id);
     case 'expedition': return planExpedition(c, cmd.site);
     case 'answerLetter': { const deal = answer(c, cmd.id, cmd.accept === true); return typeof deal === 'string' ? no(deal) : { ok: true, ...deal }; }
@@ -793,14 +988,15 @@ function affected(c: SimCore, cmd: Command): Set<number> {
     case 'prop': return sites(c, cmd.items.map(p => (real(p.x, p.y) ? tileOf(w, p) : -1)));
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
-    case 'barrier': return sites(c, [], cmd.edges);
+    case 'exhibitFence': case 'barrier': return sites(c, [], cmd.edges);
     case 'stamp': case 'shift': return sites(c, stampSites(c, cmd));
     default: return new Set();
   }
 }
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
 /** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
-const kept = (cmd: Command): Command => Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
+const kept = (cmd: Command): Command => cmd.type==='transport' ? {...cmd,plan:planOfLine(cmd.plan)} :
+  (cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);

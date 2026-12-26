@@ -60,7 +60,7 @@ export class PeopleRenderer {
     this.sight = sight;
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
     this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
-    for (const g of sim.state.guests) this.party(sim, g, alpha, time, dt);
+    for (const g of sim.state.guests) if (!g.journey || g.journey.car < 0) this.party(sim, g, alpha, time, dt);
     for (const s of sim.state.staff) this.worker(sim, s, alpha, time, dt);
     for (const [id, p] of this.parties) if (p.stamp !== this.stamp) { this.leave(p); this.parties.delete(id); }
     for (const [id, c] of this.crew) if (c.stamp !== this.stamp) this.crew.delete(id);
@@ -259,7 +259,10 @@ export class PeopleRenderer {
     const weather = weatherAt(sim, sim.state.tick); let c = this.crew.get(s.id);
     if (!c) this.crew.set(s.id, c = { stamp: 0, weather, body: this.newBody(s.id * 8 + 7, staffOutfit(s.role, s.id, weather)) });
     if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
-    c.stamp = this.stamp; const b = c.body, x = s.px + (s.x - s.px) * alpha, z = s.py + (s.y - s.py) * alpha, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
+    c.stamp = this.stamp;
+    const u = s.px + (s.x - s.px) * alpha, f = s.py + (s.y - s.py) * alpha;
+    const [x, z] = flowOn(sim.state.world)?.fences?.at(u, f) ?? [u, f];
+    const b = c.body, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
     b.y = b.fresh ? y : b.y + (y - b.y) * near(16, dt); if (b.fresh) b.heading = s.heading; b.x = x; b.z = z; b.fresh = false; b.heading += angDiff(b.heading, s.heading) * near(9, dt);
     this.stride(b, v, dt); if (this.cull && !this.cull.sees(b.x, b.y, b.z, this.cull.figureMargin)) { b.fresh = true; return; }
     if (this.blocksPhoto(b,b.y)) return;

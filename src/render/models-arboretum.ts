@@ -185,16 +185,15 @@ const palms = (fan: boolean): Grow => (k,v,_s,r) => {
   }
   k.dress(pipe(stone,radii,8),(_x,y) => y > h*.81 ? neck :
     shade(color,.58+Math.abs(Math.cos(y*n/h*Math.PI*.5))*.66));
-  // Distant palms keep roughly every fourth frond. With this spiral
-  // those survivors are still spread by the golden angle.
+  // Stagger the arching outer leaves and the upright new growth.
   const branches = fan ? 13 : 19;
   for (let j = 0; j < branches; j++) {
-    const u = j / (branches-1), a = j * (fan ? 2.4 : 2.17) + v*.63, ring = Math.floor(u*3);
+    const u = j / (branches-1), a = j*2.4 + v*.63, ring = Math.floor(u*3);
     const axis = (u-.5)*2.82, length = fan ? .65+.24*Math.cos(axis) : .48+.13*r()+.052*ring;
     const pos = (t: number): V3 => fan ?
       [lean+length*Math.sin(axis)*t, h+length*(Math.cos(axis)*t-.24*t*t*Math.abs(axis)),
         Math.sin(a)*(.028+.057*t)+t*t*.04*(j%2 ? 1 : -1)] :
-      radial(a, length*t*(.64+u*.54),h + length * ((.82-u*1.13)*t-.72*t*t),lean);
+      radial(a, length*t*(.63+u*.46),h + length * ((1.15-u*.95)*t-.88*t*t),lean);
     const start = fan ? .4+.08*r() : .14;
     if (fan) k.add(rod([top[0],h-.084,0],pos(start),.017,4,.011),'#7F983D');
     const col = ramp(green,.22+r()*.26), bright = ramp(moss,.81-u*.25);
@@ -202,7 +201,23 @@ const palms = (fan: boolean): Grow => (k,v,_s,r) => {
       const p = pos(start+(1-start)*t), w = .086*x;
       return [p[0]+w*Math.cos(axis),p[1]-w*Math.sin(axis),p[2]+w*(.31*x+.14*Math.cos(a))];
     },col,bright);
-    else k.frond('palm',[pos(start),pos(.55),pos(.79),pos(1)],.126,col,{tip:bright});
+    else {
+      const fresh = ramp(['#a2d548','#25834c','#073831'],.12+.42*(1-u)+r()*.24);
+      const light = ramp(['#abd756','#43a048','#116c42'],.39+.36*(1-u));
+      if(j%2){
+        // A real central fold breaks up the silhouette of a crown even
+        // at a low camera angle. Each blade tapers past its widest point.
+        k.bladeSurface('palm',4,2,(x,t)=>{
+          const p=pos(t),width=x*(.074+.101*Math.sin(Math.PI*t));
+          return [p[0]-Math.sin(a)*width,p[1]-.056*Math.abs(x)*Math.sin(Math.PI*t),p[2]+Math.cos(a)*width];
+        },fresh,light);
+        k.add(rod(top,pos(.48),.012,4,.006),'#bac74e');
+      }else k.frond('palm',[top,pos(.36),pos(.73),pos(1)],[.079,.16,.149,.083],fresh,{tip:light,n:radial(a,.52,1)});
+    }
+  }
+  if (!fan) for(let j=0;j<8;j++){
+    const a=j*2.4;
+    k.add(rod([lean,h-.13,0],radial(a,.14,h-.15-.046*(j%3),lean),.042,4,.014),j%2?'#ae7334':'#8e5728');
   }
   if (!fan) for (let i = 0; i < 5; i++) {
     k.bunch('umbels', radial(i*2.4,.091,h-.087,lean),.053,rgb('#EB9225'),radial(i*2.4,1,.31),v);

@@ -1,6 +1,6 @@
 // How an exhibit is laid out, as its animals find it when they walk about: what lies across their way, which doors are blocked, how much of the ground is
 // left to walk on, and whether a shy one has a corner to itself. It reads the ground the animals themselves go by (animal-nav.ts) and changes nothing.
-// None of it is part of any score. An animal is never truly stuck, because it climbs or wades where there is no other way, so the words say that and no more.
+// Layout adds no penalty. Animals climb or wade between patches of ground. Springs need an open side for a soak.
 import type { Building, Exhibit, Sim, SpeciesId } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
@@ -15,9 +15,10 @@ import { connected, viewSpotInfo } from './paths.ts';
 import { count } from './suitability.ts';
 import { groves, snag, treetops } from './treetops.ts';
 import { isTreetop, REACH } from '../core/treetops.ts';
+import { springWarning } from './spring-access.ts';
 
 /** `tiles` is the ground it is about, `text` what happens there and then the cure. */
-export interface Finding { key: 'door' | 'cut' | 'crowded' | 'quiet' | 'ropes'; tiles: number[]; text: string }
+export interface Finding { key: 'door' | 'spring' | 'cut' | 'crowded' | 'quiet' | 'ropes'; tiles: number[]; text: string }
 
 const NOOK = 4;                         // fewer tiles than this behind a rock, or than one in 25, and nobody misses them
 const CORNER = 0.25;                    // a piece this small is a corner and not half of it
@@ -49,11 +50,17 @@ function ropes(s: Sim, e: Exhibit, ids: readonly SpeciesId[]): Finding[] {
 /** What stops these animals. Water counts as soon as one of them cannot swim. */
 const flagsFor = (ids: readonly SpeciesId[]) => ids.reduce((m, id) => m | maskFor(SPECIES[id], false), maskFor(SPECIES.penguin, false));
 
-/** A shelter whose front opens on a fence, a rock or a pond: they squeeze in somewhere else. Or no way in at all, because another shelter shuts it in. */
+/** Shelters with no usable front door and springs with no way in over the rim. */
 function doors(s: Sim, e: Exhibit, ids: readonly SpeciesId[]): Finding[] {
   const w = s.state.world, { solid, walled } = groundOf(s), out: Finding[] = [], here = new Set(e.tiles.map(t => s.d.buildingAt[t]).filter(Boolean));
   for (const id of here) {
-    const b = s.d.byId.building(id); if (!b || !BUILDINGS[b.def].shelter) continue;
+    const b = s.d.byId.building(id); if (!b) continue;
+    if (b.def === 'hot_spring') {
+      const text = springWarning(s, b);
+      if (text) out.push({ key: 'spring', tiles: buildingTiles(w, b), text });
+      continue;
+    }
+    if (!BUILDINGS[b.def].shelter) continue;
     const users = ids.filter(k => fitsIn(b, SPECIES[k])); if (ids.length && !users.length) continue;
     const mask = flagsFor(users), stop = mask & (HARD | ROCK | WATER), { front } = wallsOf(w, b), tiles = buildingTiles(w, b), outside = (k: number) => edgeTiles(w, k).find(t => !tiles.includes(t)) ?? -1;
     const open = front.some(k => { const t = outside(k); return t >= 0 && !w.barrier[k] && !walled[k] && !(solid[t] & stop); });

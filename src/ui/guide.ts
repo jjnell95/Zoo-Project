@@ -8,16 +8,19 @@ import { BUILDINGS, SPECIES } from '../content/index.ts';
 import { nearestExhibit } from '../sim/feedings.ts';
 import { stageFor } from '../sim/shows.ts';
 import type { App } from './app.ts';
-import { drawPlan } from './minimap.ts';
+import { drawGuidePlan } from './minimap.ts';
+import { PAINTS } from '../content/paints.ts';
+import { TRANSIT } from '../core/transport.ts';
+import { connected } from '../sim/paths.ts';
 import { fill, h } from './dom.ts';
 import { icon } from './icons.ts';
 import { centreOf, iconBtn, refPoint } from './parts.ts';
 import { habitWord } from '../sim/animal-habits.ts';
 import { dayDate, doing, plural } from './text.ts';
 
-type Group = 'Animals' | 'Named' | 'Attractions' | 'Services';
+type Group = 'Animals' | 'Named' | 'Attractions' | 'Services' | 'Transport';
 export interface Stop {
-  ref: Ref;
+  ref: Ref | {type:'station';id:number;index:number};
   title: string;
   sub: string;
   x: number;
@@ -106,10 +109,21 @@ export function directory(s: Sim) {
       ref,
       group: ride ? 'Attractions' : 'Services',
       building: b.def,
-      title: def.name,
-      sub: b.open ? detail : 'Closed',
+      title: b.facade?.sign || def.name,
+      sub: (b.facade?.sign ? def.name+' · ' : '') + (b.open ? detail : 'Closed'),
       score: !b.open ? 0 : role === 'entrance' ? 160 : feature ? 145 : ride ? 68 : 0,
     });
+  }
+  for(const line of st.transport??[]) {
+    for(const [index,{name,tile}] of line.stops.entries()) {
+      const status=!line.open?'Closed':!connected(s,tile)?'Needs path':TRANSIT[line.kind].name;
+      places.push({
+        ref:{type:'station',id:line.id,index},group:'Transport',
+        x:tile%st.world.w+.5,y:Math.floor(tile/st.world.w)+.5,
+        title:name,sub:line.name+' · '+status,score:line.open?80:0,
+        keywords:['transport','station',TRANSIT[line.kind].name,PAINTS[line.color].name].join(' '),
+      });
+    }
   }
   // Spread the highlights across the plan, giving shows, talks and each
   // branch of the collection a chance before filling from popular stops.
@@ -151,6 +165,8 @@ export function searchStops(book: ReturnType<typeof directory>, tab: Tab, text: 
   if (!q) {
     if (tab === 'Highlights') return book.highlights;
     if (tab === 'Flight') return book.individuals.filter((a) => a.flight).sort((a, b) => b.flight! - a.flight! || order(a, b));
+    if (tab === 'Transport') return book.places.filter(p=>p.group===tab).sort((a,b)=>
+      a.ref.id-b.ref.id || (a.ref.type==='station' && b.ref.type==='station'?a.ref.index-b.ref.index:0));
     if (tab === 'Named') return book.individuals.filter((a) => a.named);
     return book.places.filter((p) => p.group === tab);
   }
@@ -212,7 +228,7 @@ export function parkGuide(app: App, close: () => void) {
     'data-first': !app.touch() && innerWidth > 690,
   });
   const plan = h('canvas', { 'aria-label': 'North-up map of the zoo' });
-  drawPlan(s, plan);
+  drawGuidePlan(s, plan);
   const pins = h('div', { class: 'guide-pins' });
   const chart = h('div', { class: 'guide-chart' }, plan, pins);
   chart.style.aspectRatio = w.w + ' / ' + w.h;
@@ -227,6 +243,7 @@ export function parkGuide(app: App, close: () => void) {
   const directoryList = h('div', { class: 'guide-list', role: 'list' });
   const status = h('small', { role: 'status' });
   const tabs: Tab[] = ['Highlights', 'Animals', 'Named', 'Attractions', 'Services'];
+  if (s.state.transport?.length) tabs.push('Transport');
   if (book.individuals.some((a) => a.flight)) tabs.splice(2, 0, 'Flight');
   const buttons = tabs.map((t) =>
     h(
@@ -263,9 +280,14 @@ export function parkGuide(app: App, close: () => void) {
     const e = p.ref.type === 'exhibit' && s.d.byId.exhibit(p.ref.id);
     const span = e ? Math.min(30, Math.max(13, Math.sqrt(e.tiles.length) * 2.15)) : p.ref.type === 'animal' ? 9 : 14;
     leave();
-    app.show(p.ref, span);
+    if(p.ref.type==='station'){
+      app.select(null);app.game.view.focus(p.x,p.y,11);
+    }else app.show(p.ref, span);
   };
+  const tip=h('div',{class:'guide-tip'});
   function update() {
+    fill(tip,icon('map'),'Choose a pin or a place to go there.',
+      tab==='Transport'?icon('train'):icon('camera'),tab==='Transport'?'Manage a line.':'Open a close-up.');
     const results = searchStops(book, tab, query.value);
     const numbered = results.length <= 18;
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(!query.value.trim() && tab === tabs[i])));
@@ -276,14 +298,16 @@ export function parkGuide(app: App, close: () => void) {
     const rows = results.map((p, i) => {
       const n = String(i + 1);
       const jumpTo = () => jump(p);
-      const photo = p.species ? app.portrait('species', p.species) : p.building ? app.portrait('building', p.building) : icon('paw');
+      const line=p.ref.type==='station'?s.state.transport?.find(l=>l.id===p.ref.id):undefined;
+      const photo = line ? h('img',{alt:'',src:app.game.view.vehicle(line.kind,line.color)}) : p.species ? app.portrait('species', p.species) : p.building ? app.portrait('building', p.building) : icon('paw');
       const main = h(
         'button',
         { class: 'guide-go', onclick: jumpTo, title: p.title + ' · ' + p.sub },
         photo,
         h('span', null, h('b', null, p.title), h('small', null, p.sub)),
       );
-      const camera =
+      const camera = line ?
+        iconBtn('train','Manage '+line.name+' at '+p.title,()=>{leave();app.transport(line.id);},'guide-camera') :
         !!p.camera &&
         iconBtn(
           'camera',
@@ -317,6 +341,7 @@ export function parkGuide(app: App, close: () => void) {
       marks.push(pin);
       const row = h('div', { class: 'guide-row', role: 'listitem' }, numbered && h('span', { class: 'guide-number' }, n), main, camera);
       pin.dataset.group = row.dataset.group = p.group;
+      if(line) for(const el of [row,pin]) el.style.setProperty('--route',PAINTS[line.color].hex);
       const active = (on: boolean) => {
         row.classList.toggle('highlight', on);
         pin.classList.toggle('highlight', on);
@@ -362,6 +387,6 @@ export function parkGuide(app: App, close: () => void) {
     h('div', { class: 'guide-search' }, icon('search'), query, status),
     h('div', { class: 'guide-tabs', role: 'group', 'aria-label': 'Show on the map' }, ...buttons),
     h('div', { class: 'guide-body' }, h('div', { class: 'guide-frame' }, chart), directoryList),
-    h('div', { class: 'guide-tip' }, icon('map'), 'Choose a pin or a place to go there.', icon('camera'), 'Open a close-up.'),
+    tip,
   ];
 }

@@ -146,12 +146,13 @@ function surveyGuests(s: Sim): void {
 }
 
 /* ------------------------------------------------------------------ bills */
+import { lineUpkeep } from '../core/transport.ts';
 export interface Bills { wages: number; upkeep: number; feed: number; research: number; marketing: number; interest: number; total: number }
 /** What a month costs at the present size. */
 export function monthlyBills(s: Sim): Bills {
   const st = s.state, sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
   const b = {
-    wages: sum(st.staff.map(p => p.wage)), upkeep: sum(st.buildings.map(x => BUILDINGS[x.def].upkeep)), feed: sum(st.animals.map(a => SPECIES[a.species]?.foodCost ?? 0)),
+    wages: sum(st.staff.map(p => p.wage)), upkeep: sum(st.buildings.map(x => BUILDINGS[x.def].upkeep)) + sum((st.transport??[]).map(l=>lineUpkeep(st.world,l))), feed: sum(st.animals.map(a => SPECIES[a.species]?.foodCost ?? 0)),
     research: st.research.active ? RESEARCH_COST[st.research.budget] : 0, marketing: MARKETING_COST[st.marketing], interest: st.loan * INTEREST,
   };
   return { ...b, total: sum(Object.values(b)) };
@@ -254,7 +255,11 @@ function summary(s: Sim, m: MonthStat, last: MonthStat | undefined, pull: Demand
   const dh = m.animalHappiness - last.animalHappiness;
   if (Math.abs(dh) >= 2 && last.animalHappiness > 0 && s.state.animals.length) {
     const homes = s.state.exhibits.map(e => { const l = s.d.animalsIn(e.id); return { e, v: l.length ? l.reduce((a, b) => a + b.happiness, 0) / l.length : -1 }; }).filter(y => y.v >= 0).sort((a, b) => (dh > 0 ? b.v - a.v : a.v - b.v));
-    news.push({ size: Math.abs(dh) / 14, tone: dh > 0 ? 'good' : 'bad', text: `Animal happiness went ${dh > 0 ? 'up' : 'down'} to ${Math.round(m.animalHappiness)}.${homes.length > 1 ? ` ${homes[0].e.name} is doing ${dh > 0 ? 'best' : 'worst'}.` : homes.length ? '' : ' None of them has an exhibit to live in.'}` });
+    // Changes in an average are less representative when most of the
+    // population has changed. Allow attendance and other news to lead.
+    const now=m.population??s.state.animals.length, then=last.population??now;
+    const comparable=Math.min(now,then)/Math.max(1,now,then);
+    news.push({ size: comparable * Math.abs(dh) / 14, tone: dh > 0 ? 'good' : 'bad', text: `Animal happiness went ${dh > 0 ? 'up' : 'down'} to ${Math.round(m.animalHappiness)}.${homes.length > 1 ? ` ${homes[0].e.name} is doing ${dh > 0 ? 'best' : 'worst'}.` : homes.length ? '' : ' None of them has an exhibit to live in.'}` });
   }
   if (running < 0) {
     const bill = (Object.entries(m.ledger) as [LedgerKey, number][]).filter(([key, v]) => v < 0 && !['loan', 'construction', 'animals', 'land'].includes(key)).sort((a, b) => a[1] - b[1])[0];
@@ -285,7 +290,7 @@ function closeMonth(s: Sim): void {
   const values = Object.entries(st.ledger).filter(([key]) => key !== 'loan').map(([, v]) => v), mean = (f: (a: GameState['animals'][number]) => number) => (st.animals.length ? st.animals.reduce((n, a) => n + f(a), 0) / st.animals.length : 0);
   const month = st.tick / TICKS_PER_MONTH - 1, last = st.history[st.history.length - 1];
   const stat: MonthStat = {
-    month, explorerBadges: st.counters.explorerBadges ?? 0, money: st.money, guests: st.counters.guestsThisMonth, rating: st.rating, animalHappiness: mean(a => a.happiness), composure: mean(a => a.composure),
+    month, population: st.animals.length, explorerBadges: st.counters.explorerBadges ?? 0, money: st.money, guests: st.counters.guestsThisMonth, rating: st.rating, animalHappiness: mean(a => a.happiness), composure: mean(a => a.composure),
     guestHappiness: k.moodDays ? k.moodSum / k.moodDays : k.mood, income: cents(values.reduce((a, v) => a + Math.max(0, v), 0)), expense: cents(values.reduce((a, v) => a + Math.max(0, -v), 0)),
     ledger: { ...st.ledger }, births: st.counters.births - k.births, deaths: st.counters.deaths - k.deaths,
   };

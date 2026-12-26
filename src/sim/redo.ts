@@ -15,7 +15,8 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
   const s = c.state, props = s.props.slice(), buildings = s.buildings.slice(), messages = s.messages.slice(), { ruins, fallen, money, nextId } = s, { escapes } = s.counters, { rev } = c;
   const exhibits = s.exhibits.map(e => [e, { ...e }] as const), animals = s.animals.map(a => [a, { ...a }] as const), staff = s.staff.map(p => [p, p.assigned] as const), ledger = { ...s.ledger }, shed = s.post && { ...s.post.shed };
   // Paint and words change on a building that stays where it is.
-  const { colors } = s, looks = s.buildings.map(b => [b, b.paint, b.words] as const);
+  const seats=ed.cmd?.type==='transport' || ed.cmd?.type==='removeLine' ? s.guests.map(g=>[g,{x:g.x,y:g.y,px:g.px,py:g.py},g.journey] as const) : [];
+  const { colors, transport } = s, looks = s.buildings.map(b => [b, b.paint, b.words, b.facade, b.course] as const);
   return () => {
     const was = new Map(s.exhibits.map(e => [e.id, { ...e }])), t = ed.touched, known = new Set<number>(), fill = <T>(list: T[], to: T[]) => { list.length = 0; for (const v of to) list.push(v); };
     for (const b of ed.bytes) { const now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; }
@@ -30,7 +31,11 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     if (known.size) { c.d.exhibitAt.fill(0); for (const e of s.exhibits) for (const i of e.tiles) c.d.exhibitAt[i] = e.id; }
     for (const [a, copy] of animals) restore(a, copy);
     for (const [p, list] of staff) p.assigned = list;
-    for (const [b, paint, words] of looks) { if (paint) b.paint = paint; else delete b.paint; if (words) b.words = words; else delete b.words; }
+    for (const [b, paint, words, facade, course] of looks) {
+      if (course) b.course=course; else delete b.course;
+      if (facade) b.facade = facade; else delete b.facade; if (paint) b.paint = paint; else delete b.paint; if (words) b.words = words; else delete b.words; }
+    if (transport) s.transport=transport; else delete s.transport;
+    for(const [g,coords,j] of seats) { Object.assign(g,coords); if(j) g.journey=j; else delete g.journey; }
     if (colors) s.colors = colors; else delete s.colors;
     if (ruins) s.ruins = ruins; else delete s.ruins;
     if (fallen) s.fallen = fallen; else delete s.fallen;
@@ -42,15 +47,20 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
 
 /** Where the building or exhibit stands that an order names by its number, if it names one. */
 export function spotOf(c: SimCore, cmd: Command): number | undefined {
-  if (cmd.type === 'removeBuilding' || cmd.type === 'paint' || cmd.type === 'signWords') { const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building); return b && b.y * c.state.world.w + b.x; }
-  return c.d.byId.exhibit(cmd.type === 'stain' || cmd.type === 'moveGate' ? cmd.exhibit : cmd.type === 'shift' ? cmd.from.exhibit ?? 0 : 0)?.tiles[0];
+  if (cmd.type==='removeLine' || (cmd.type==='transport' && cmd.id!==undefined)) return c.state.transport?.find(l=>l.id===cmd.id)?.stops[0].tile;
+  if (cmd.type === 'removeBuilding' || cmd.type === 'lureCourse' || cmd.type === 'paint' || cmd.type === 'signWords' || cmd.type === 'renovate') { const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building); return b && b.y * c.state.world.w + b.x; }
+  return c.d.byId.exhibit(cmd.type === 'stain' || cmd.type === 'moveGate' || cmd.type==='exhibitFence' ? cmd.exhibit : cmd.type === 'shift' ? cmd.from.exhibit ?? 0 : 0)?.tiles[0];
 }
 /** The same order for whatever stands there now. What was undone and built again has a new number, and its old one may be somebody else's. */
 function readdress(c: SimCore, { cmd, spot }: Edit): Command {
   const o = cmd!; if (spot === undefined) return o; const building = c.d.buildingAt[spot], exhibit = c.d.exhibitAt[spot];
+  if(o.type==='removeLine' || (o.type==='transport' && o.id!==undefined)) {
+    const line=c.state.transport?.find(l=>l.stops[0].tile===spot);
+    return line?{...o,id:line.id}:o;
+  }
   if (o.type === 'removeBuilding') return { ...o, id: building };
-  if (o.type === 'paint' || o.type === 'signWords') return { ...o, building };
-  if (o.type === 'stain' || o.type === 'moveGate') return { ...o, exhibit };
+  if (o.type === 'lureCourse' || o.type === 'paint' || o.type === 'signWords' || o.type === 'renovate') return { ...o, building };
+  if (o.type === 'stain' || o.type === 'moveGate' || o.type==='exhibitFence') return { ...o, exhibit };
   return o.type === 'shift' ? { ...o, from: { ...o.from, exhibit } } : o;
 }
 

@@ -3,6 +3,7 @@
 // What the steps ask for goes by the animals the player really adopted, so somebody who picks kangaroos is sent for red earth and not for savanna grass.
 import type { Animal, Exhibit, Ref, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { BUILDINGS, PROPS, SPECIES, TERRAIN_IDS } from '../content/index.ts';
+import { bornHere } from '../sim/adoption.ts';
 import { spoken, withA } from '../sim/animal-names.ts';
 import { api } from './simapi.ts';
 import { h, fill, isPhone } from './dom.ts';
@@ -74,7 +75,7 @@ const COMFORT = new Set(['rest', 'bin', 'food', 'drink', 'restroom']);
 /** The sorts of comfort the player has added for guests. */
 export const comforts = (sim: Sim) => new Set(sim.state.buildings.filter(b => b.id >= first(sim) && COMFORT.has(BUILDINGS[b.def].role)).map(b => BUILDINGS[b.def].role));
 /** Brought in by the player. A cub born to the lions was not. */
-const adopted = (sim: Sim) => sim.state.animals.filter(a => a.id >= first(sim) && !a.dam);
+const adopted = (sim: Sim) => sim.state.animals.filter(a => a.id >= first(sim) && !bornHere(a));
 const kinds = (sim: Sim) => new Set(adopted(sim).filter(a => a.exhibit > 0).map(a => a.species)).size;
 const viewers = (e: Exhibit | undefined) => e ? e.viewers + e.viewersLast : 0, given = (e: Exhibit | undefined) => e ? e.donations + e.donationsLast : 0;
 const seen = (sim: Sim, e: Exhibit) => api.viewSpots(sim, e.id).some(t => api.connected(sim, t));

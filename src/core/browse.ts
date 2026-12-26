@@ -31,6 +31,8 @@ export const spreadAt = (c: Crown, y: number, scale: number) => scale * (c.wide 
 
 /** Leaf eaters, grown: the highest the mouth or the tip of the trunk gets, and how far ahead of the animal's middle it is at a quarter, half, three quarters and all of that height. */
 const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number, number, number]]>> = {
+  nilgai:[.916,.819,.866,.796,.604],
+  whitetail: [.731, .663, .703, .648, .533],
   gerenuk: [1.26, 0.65, 0.73, 0.55, 0.22],
   giraffe: [2, 1.27, 1.4, 1.26, 0.6], elephant: [1.18, 1.19, 1.35, 1.32, 1.05], okapi: [1.03, 0.85, 0.91, 0.82, 0.6], camel: [1.01, 1.03, 1.07, 1, 0.81], moose: [0.79, 0.58, 0.74, 0.79, 0.79], pronghorn: [0.7, 0.63, 0.67, 0.61, 0.46],
   triceratops: [0.53, 1.07, 1.17, 1.21, 1.21], stegosaurus: [0.5, 0.85, 0.9, 0.91, 0.89], diplodocus: [1, 1.44, 1.49, 1.49, 1.41], ankylosaurus: [0.42, 0.83, 0.88, 0.9, 0.89], parasaurolophus: [0.82, 1.11, 1.16, 1.13, 1.05],
@@ -46,8 +48,11 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   two_toed_sloth: [0.23, 0.36, 0.38, 0.37, 0.36],
   gorilla: [0.9, 0.35, 0.35, 0.35, 0.35], red_panda: [0.46, 0.25, 0.25, 0.25, 0.25], giant_panda: [0.8, 0.45, 0.45, 0.45, 0.45], beaver: [0.65, 0.33, 0.33, 0.33, 0.33],
 };
-/** How large a cow is against a bull, where one can tell. */
-const COWS: Partial<Record<SpeciesId, number>> = { gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
+/** Adult female size relative to the male, used when reaching for food. */
+const COWS: Partial<Record<SpeciesId, number>> = {
+  giant_panda:.91,red_panda:.955,
+  lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
+  nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
 /** Does an animal of the share g of a full-grown bull have to stand up on its hind legs for leaves at height y? The sloths and dinosaurs that rear lean on their tails and keep their length. A gerenuk stands straight up and takes a third of the room. */
 export const upright = (id: SpeciesId, y: number, g: number): boolean => id === 'gerenuk' && y > 0.94 * g;
 export const cowOf = (id: SpeciesId): number => COWS[id] ?? 1;

@@ -10,6 +10,7 @@ const PLANE = 4;
 interface Link {
   index: number;
   undo: boolean;
+  pad?:boolean;
 }
 export interface Binding {
   rest: Float32Array;
@@ -86,6 +87,22 @@ export function bindSkin(r: Rig, flexible: boolean, supple = false, limbs = fals
       link(child, child, true, null, x, y, radius);
     }
   }
+  if(r.plan.softTrunk){
+    // Both cuts use the same pivot and blend. The root gives below the
+    // brow, without pulling the ears, tusks or head along with the trunk.
+    r.trunk.forEach((child,i)=>{
+      const b=r.parts[child].at;
+      if(!i){
+        link(child,child,true,null,.31,-1,.23,.35);
+        return;
+      }
+      const parent=r.parts[child].parent,a=r.parts[parent].at;
+      const dx=b[0]-a[0],dy=b[1]-a[1];
+      const x=i===1?.182:.062,radius=i===1?.276:.293;
+      link(parent,child,false,[dx,dy,0],x,-1,radius);
+      link(child,child,true,null,x,-1,radius);
+    });
+  }
   if (limbs) for (const leg of r.legs) {
     const shin = leg.foot >= 0 ? leg.ankle : leg.sole;
     // Where the thigh comes clear of the body. Above that it moves with
@@ -100,7 +117,16 @@ export function bindSkin(r: Rig, flexible: boolean, supple = false, limbs = fals
     const kx = dx / long + ex / low, ky = dy / long + ey / low;
     link(leg.upper, leg.lower, false, [dx, dy, leg.knee[2] - leg.hip[2]], kx, ky, knee);
     link(leg.lower, leg.lower, true, null, kx, ky, knee);
-    if (leg.foot < 0) continue;
+    if (leg.foot < 0){
+      // A short wrist shares the shin's mesh. Use the spare blend
+      // plane above the toes to flatten the pad as the elbow folds.
+      if(leg.pad&&r.plan.levelPaws){
+        const h=leg.pad;
+        link(leg.lower,leg.lower,false,[ex,ey+.865*h,0],0,-1,.53*h,-.59);
+        bindings[leg.lower].links.at(-1)!.pad=true;
+      }
+      continue;
+    }
     const gx = leg.sole[0] - leg.ankle[0], gy = leg.sole[1] - leg.ankle[1], foot = Math.hypot(gx, gy); if (foot < 0.0001) continue;
     const ax = ex / low + gx / foot, ay = ey / low + gy / foot, heel = Math.min(0.28 * low, 0.34 * foot);
     link(leg.lower, leg.foot, false, [ex, ey, leg.ankle[2] - leg.knee[2]], ax, ay, heel);
@@ -123,16 +149,20 @@ export function writeSkin(out: Float32Array, slot: number, j: Joints, binding: B
   const offset = slot * BEND_FLOATS;
   out.set(binding.rest, offset);
   for (let i = 0; i < binding.links.length; i++) {
-    const { index: n, undo } = binding.links[i];
-    if (n === 0) {
+    const { index: n, undo, pad } = binding.links[i];
+    if(pad){
+      if(j.pads<=.001){out[offset+7+i*12]=0;continue;}
+      const angle=Math.atan2(j.m[12*n+4],j.m[12*n]);
+      rotation.setFromEuler(angles.set(0,0,-j.pads*angle));
+    } else if (n === 0) {
       // An ordinary stride keeps this torso rigid. Unset the pivot so
       // the lit and shadow shaders skip the quaternion and plane reads.
-      if (j.spine === 0) { out[offset + 7] = 0; continue; }
-      rotation.setFromEuler(angles.set(0, j.spine, 0));
+      if (j.spine === 0 && j.arch === 0) { out[offset + 7] = 0; continue; }
+      rotation.setFromEuler(angles.set(0, j.spine, j.arch));
     } else {
       // The shoulder turn already belongs to the torso, not the neck.
-      const part = j.rig.parts[n], parentYaw = j.spine && !part.parent && part.at[0] > j.rig.parts[0].at[0] ? j.spine : 0;
-      rotation.setFromEuler(angles.set(j.rx[n], j.ry[n] - parentYaw, j.rz[n]));
+      const part = j.rig.parts[n], front = part.parent === 0 && part.at[0] > j.rig.parts[0].at[0];
+      rotation.setFromEuler(angles.set(j.rx[n],j.ry[n]-(front?j.spine:0),j.rz[n]-(front?j.arch:0)));
     }
     // Take the shorter way round when interpolating from the identity.
     const sign = (rotation.w < 0 ? -1 : 1) * (undo ? -1 : 1),

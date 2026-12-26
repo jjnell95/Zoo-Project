@@ -97,7 +97,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   paleo_lab: b('paleo_lab', 'Dinosaur lab', 'paleo', 5200, 220, 3, 2, 2.35, 4, 'Bones come in, and baby dinosaurs hatch out.', { research: 'fieldwork' }),
   // shelters
   lean_to: b('lean_to', 'Wooden shelter', 'shelter', 140, 4, 2, 1, 1.25, 0, 'A roof to stand under when it rains.', inside({ shelter: 'open', capacity: 6, cover: 0.6 })),
-  rock_den: b('rock_den', 'Rock cave', 'shelter', 360, 5, 2, 2, 1.4, 2, 'A dark, dry cave. Big cats and bears love to sleep in it.', inside({ shelter: 'den', capacity: 6, cover: 0.95 })),
+  rock_den: b('rock_den', 'Rock cave', 'shelter', 360, 5, 2, 2, 1.325, 2, 'Big cats and bears shelter in the cool chamber. Leave a clear landing so cats can leap onto the sunlit rock above.', inside({ shelter: 'den', capacity: 6, cover: 0.95 })),
   nest_platform: b('nest_platform', 'Tree platform', 'shelter', 240, 4, 1, 1, 1.75, 1, 'A cozy nest high up, for animals that like to climb.', inside({ shelter: 'nest', capacity: 4, cover: 0.8, research: 'shelter_design' })),
   heated_house: b('heated_house', 'Heated house', 'shelter', 760, 24, 2, 2, 1.7, 1, 'Toasty warm inside. Keeps animals from hot places happy all winter.', inside({ shelter: 'heated', capacity: 10, cover: 0.95 })),
   great_barn: b('great_barn', 'Elephant house', 'shelter', 2100, 60, 4, 3, 2.9, 3, 'A huge heated house for the biggest animals. Even a giraffe fits through the door.', inside({ shelter: 'great', capacity: 24, cover: 0.95, research: 'shelter_design' })),
@@ -114,7 +114,20 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   mud_wallow: b('mud_wallow', 'Mud bath', 'enrich', 160, 4, 2, 2, 0.12, 0, 'Cool, squishy mud to roll around in.', inside({ enrich: 1, likes: ['deinocheirus', 'apatosaurus', 'borealopelta', 'pachyrhinosaurus', 'red_river_hog', 'armadillo', 'anaconda', 'snapping_turtle', 'black_rhino', 'pygmy_hippo', 'alligator', 'baryonyx', 'edmontonia', 'centrosaurus', 'asian_elephant', 'indian_rhino', 'buffalo', 'dimetrodon', 'elephant', 'white_rhino', 'hippo', 'warthog', 'bison', 'mammoth', 'triceratops', 'ankylosaurus', 'capybara', 'crocodile', 'stegosaurus', 'wildebeest', 'woolly_rhino', 'spinosaurus', 'tapir', 'cassowary', 'aardvark', 'styracosaurus', 'kentrosaurus', 'amargasaurus'], research: 'enrichment_2' })),
   climbing_frame: b('climbing_frame', 'Climbing bars', 'enrich', 280, 6, 2, 2, 1.75, 3, 'Bars, ropes and platforms to climb all over.', inside({ enrich: 1, likes: ['mountain_goat', 'coati', 'wolverine', 'pangolin', 'king_cobra', 'reticulated_python', 'green_iguana', 'frilled_lizard', 'panther_chameleon', 'caracal', 'ocelot', 'spectacled_bear', 'red_ruffed', 'patas', 'macaw', 'cockatoo', 'hyacinth', 'toucan', 'hornbill', 'clouded_leopard', 'sun_bear', 'koala', 'gorilla', 'orangutan', 'lemur', 'red_panda', 'snow_leopard', 'jaguar', 'giant_panda', 'brown_bear', 'chimpanzee', 'mandrill', 'ibex', 'leopard', 'black_panther', 'black_bear', 'raccoon'], cover: 0.3, research: 'enrichment_2' })),
   current_jet: b('current_jet', 'Water jet', 'enrich', 260, 14, 1, 1, 0.56, 0, 'Makes a stream of bubbles to race through.', { place: 'tank', enrich: 1, likes: ['archelon', 'plesiosaurus', 'tylosaurus', 'shonisaurus', 'basilosaurus', 'livyatan', 'helicoprion', 'xiphactinus', 'leedsichthys', 'asteroceras', 'anomalocaris', 'eurypterus', 'blue_whale', 'commerson', 'sand_tiger', 'wobbegong', 'moray', 'seahorse', 'leafy_seadragon', 'cuttlefish', 'spider_crab', 'mahi', 'wrasse', 'moorish_idol', 'triggerfish', 'dugong', 'leopard_seal', 'vaquita', 'sperm_whale', 'thresher', 'lemon_shark', 'giant_squid', 'lionfish', 'moon_jelly', 'nautilus', 'clownfish', 'blue_tang', 'liopleurodon', 'dunkleosteus', 'tiger_shark', 'zebra_shark', 'pacific_dolphin', 'leatherback', 'bluefin', 'harbor_seal', 'bluespot', 'ichthyosaurus', 'dolphin', 'beluga', 'sea_lion', 'sea_otter', 'sea_turtle', 'reef_shark', 'hammerhead', 'manta_ray', 'sunfish', 'elasmosaurus', 'octopus', 'walrus', 'orca', 'great_white', 'whale_shark', 'narwhal', 'sawfish', 'marlin', 'eagle_ray', 'humpback', 'ribbon_seal', 'mosasaurus', 'megalodon'], research: 'kelp_forest' }),
-  hot_spring: b('hot_spring', 'Hot spring', 'enrich', 340, 8, 2, 2, 0.5, 3, 'A steaming pool in a ring of stones. Japanese macaques love to soak in it on a cold day.', inside({ enrich: 1, likes: ['japanese_macaque', 'capybara'], research: 'cold_country' })),
+  hot_spring: b('hot_spring', 'Hot spring', 'enrich', 340, 8, 2, 2, 0.5, 3, 'Capybaras can swim in for a warm soak. Leave one dry tile beside the pool for Japanese macaques.', inside({ enrich: 1, likes: ['japanese_macaque', 'capybara'], research: 'cold_country' })),
+  termite_feeder: b('termite_feeder', 'Termite feeder', 'enrich', 135, 5, 1, 1, 0.77, 2,
+    'A clay tower with insects hidden in tunnels and loose earth at the base. Watch long tongues and digging claws at work.',
+    inside({enrich:1,likes:['sloth_bear','wild_turkey','aardwolf','aardvark','honey_badger','giant_anteater','pangolin','meerkat','bat_eared_fox','armadillo','guineafowl','chimpanzee','coati'] })),
+  browse_rack: b('browse_rack', 'Browse rack', 'enrich', 175, 7, 1, 1, 1.56, 2,
+    'Fresh leafy boughs hung at several heights. Tall browsers stretch their necks and elephants reach with their trunks.',
+    inside({enrich:1,likes:['gaur','nilgai','chital','elk','whitetail','giraffe','gerenuk','okapi','eland','kudu','bongo','moose','elephant','asian_elephant','camel','dromedary','red_deer'] })),
+  scent_log: b('scent_log', 'Scent log', 'enrich', 105, 4, 1, 1, 0.48, 1,
+    'New scents tucked into a hollow log. Big cats sniff along the bark and rub their cheeks against the wood.',
+    inside({enrich:1,likes:['fishing_cat','coyote','american_badger','amur_tiger','tiger','lion','leopard','clouded_leopard','snow_leopard','black_panther','jaguar','cheetah','cougar','serval','ocelot','pallas_cat'] })),
+  lure_reel: b('lure_reel', 'Chase lure', 'enrich', 165, 7, 1, 1, .62, 2,
+    'A soft tassel on a retracting line. Leave at least four dry tiles clear for a sprint. Select the reel to set the start.',
+    inside({enrich:1,likes:['cheetah','lion','tiger','amur_tiger','leopard','black_panther','jaguar','snow_leopard','cougar',
+      'serval','caracal','ocelot','gray_wolf','painted_dog','dhole','coyote','hyena']})),
   // signs
   exhibit_sign: b('exhibit_sign', 'Exhibit sign', 'decor', 45, 1, 1, 1, 1.09, 4, 'Shows the name of the exhibit beside it and who lives there. Or write your own words.', { onPath: true }),
   welcome_arch: b('welcome_arch', 'Welcome arch', 'decor', 260, 4, 1, 1, 2.32, 8, 'A big painted banner over the path. It says welcome, or anything you like.', { onPath: true }),
@@ -125,8 +138,10 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 
 // What the later arrivals play with, kept by toy so that the long lists above stay as they are.
 const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
-  toy_ball: ['pallas_cat', 'japanese_macaque'], salt_lick: ['gerenuk', 'crested_porcupine'], scent_post: ['gerenuk', 'pallas_cat'], hide_box: ['pallas_cat', 'crested_porcupine'],
-  puzzle_feeder: ['gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['japanese_macaque'],
+  toy_ball: ['sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
+  mud_wallow:['gaur','elk'],float_toy:['fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
+  ice_block:['amur_tiger'], basking_lamp:['sulcata'],
+  puzzle_feeder: ['sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['japanese_macaque'],
 };
 for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }
 for (const [toy, who] of Object.entries(TREETOP_TOYS)) (BUILDINGS[toy as BuildingId].likes as SpeciesId[]).push(...who);

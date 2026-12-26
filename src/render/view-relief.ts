@@ -21,6 +21,7 @@ export const APRON = 10, FAR = 74;
 /** What lies along the south, measured from the map: the sidewalk, the road from `near` to `far`, a green verge, and the parking lot from `lot` to `end`, two rows of bays with a lane between them. */
 export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, end: 9.3, bay: 0.92, half: 11 } as const;
 
+export const TANK_FLOOR = 128; // high bit of the terrain id in the soil mesh
 export const FRESH_TANK = 1, SALT_TANK = 2;
 export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
 
@@ -248,7 +249,7 @@ function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
     sedge(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag);
   }
 }
-function fringes(r: Relief, flow: Flow, x: number, y: number, out: Tris) {
+export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out: Tris) {
   const w = r.world;
   let green = false, bank = false;
   for (let j=-1; j<=1; j++) for (let i=-1; i<=1; i++) {
@@ -267,7 +268,7 @@ function fringes(r: Relief, flow: Flow, x: number, y: number, out: Tris) {
     const u = x*4 + k%4, v = y*3 + Math.floor(k/4);
     const px = (u+.12+hash2(u,v,317)*.76)/4, pz = (v+.12+hash2(u,v,319)*.76)/3;
     const wet = waterness(r,px,pz);
-    if (wet < .24 || wet > .59 || flow.covers(px,pz,.06)) continue;
+    if (wet < .24 || wet > .59 || flow?.covers(px,pz,.06)) continue;
     const py = soilY(w,px,pz,r);
     if (py < groundY(w,px,pz)-.17) continue;
     const angle = hash2(u,v,308)*6.283, scale = .48+.78*hash2(u,v,307);
@@ -291,7 +292,9 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   const look = (x: number, y: number) => { const k = y * w.w + x; let v = info.get(k); if (!v) { const d = ditches(r, x, y), wet = nearWater(r, x, y); info.set(k, v = { d, wet, fine: wet || d.length > 0 }); } return v; };
   const h: number[] = new Array(25), dug: number[] = new Array(49).fill(0), lie = (x: number, y: number) => outerY(w, x, y);
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
-    const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile];
+    // The floor ends at the glass. Carry tank membership on its triangles because
+    // sampling the original tile at a moved corner would cast a square shadow.
+    const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile] | (r.tank[tile] ? TANK_FLOOR : 0);
     if (me.fine) {
       // How far the bank or ditch is dug below the land, a quarter tile out on every side as well, for the light.
       for (let j = -1; j < 6; j++) for (let i = -1; i < 6; i++) {
@@ -335,6 +338,7 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
     wall(x + 1, y, x + 1, y + 1, x + 1, y); wall(x, y + 1, x, y + 1, x + 1, y + 1);
   }
   out.soil = out.n; const flow = r.flow ?? flowPaths(r);
+  flow.fences?.fit(w, out.pos, out.soil);
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) if (w.path[y * w.w + x]) slab(r, flow, x, y, out);
   out.hard = out.n;
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {

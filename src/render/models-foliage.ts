@@ -52,7 +52,10 @@ export class Plant extends Kit {
     const [u0, v0, s] = leafCell(id), n = pts.length - 1, w = (i: number) => (typeof wide === 'number' ? wide : wide[Math.min(i, wide.length - 1)]), from = o.from ?? 0, to = o.to ?? 1, L = [0]; for (let i = 0; i < n; i++) L.push(L[i] + Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1], pts[i + 1][2] - pts[i][2]));
     const run = (i: number): V3 => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)]; return unit(b[0] - a[0], b[1] - a[1], b[2] - a[2]); };
     const at = (i: number, side: number) => { const t = L[i] / L[n], p = pts[i], q = run(i), N: V3 = o.n ? unit(...o.n) : unit(p[0] * 0.8 + q[0] * 0.2, 0.75, p[2] * 0.8 + q[2] * 0.2); this.corner(p, N, o.tip ? blend(color, o.tip, t) : color, u0 + (side + 1) / 2 * s, v0 + (from + (to - from) * t) * s, -side * w(i), 1e-6, q); };
-    for (let i = 0; i < n; i++) { at(i, -1); at(i, 1); at(i + 1, 1); at(i, -1); at(i + 1, 1); at(i + 1, -1); } this.runs.push(n); this.blooms.push(false); return this;
+    for (let i = 0; i < n; i++) { at(i, -1); at(i, 1); at(i + 1, 1); at(i, -1); at(i + 1, 1); at(i + 1, -1); } this.runs.push(n);
+    // A palm has no solid crown under its fronds. Retain as many as
+    // flowers in distant views and keep the width near the real width.
+    this.blooms.push(id==='palm'); return this;
   }
   /** A two-sided, veined blade. Keep a real ridge and curved silhouette
    * for broad leaves that can be seen edge-on. s runs across (-1..1),

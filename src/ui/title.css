@@ -9,44 +9,129 @@
 .front .title-page { position: absolute; inset: 0; }
 .mm:not(.playing) > .corner { display: none !important; }
 
-/* ------------------------------------------------------------------ the sign and the planks under it */
-.title-sign { width: min(94vw, 78vh, 40rem); aspect-ratio: 800 / 372; margin: 0 auto; pointer-events: none; }
-.title-sign .logo { display: block; width: 100%; height: auto; filter: drop-shadow(0 .5rem .75rem rgba(20, 12, 4, .35)); }
-.front .home { display: flex; flex-direction: column; align-items: center; padding: max(1.2vh, env(safe-area-inset-top)) 0 0; }
-.front .home > nav { pointer-events: auto; }
-.planks { display: grid; gap: min(1.15vh, .625rem); width: min(19.5rem, 82vw); margin-top: 1.6vh; }
-.again:empty { display: none; }
-.again { display: grid; }
-/* Entrance lettering on the same brass-trimmed enamel as the park. */
+/* The illustrated park sign and the menu below it. */
+.title-sign { flex:none; width:min(88vw,67vh,39rem); aspect-ratio:800/372; margin:0 auto; pointer-events:none; }
+.title-sign .logo { display:block; width:100%; height:auto; filter:drop-shadow(0 .45rem .55rem #25180570); }
+.front .home {
+  display:flex; flex-direction:column; align-items:center; justify-content:safe center; gap:1.8vh;
+  padding:max(1.4vh,env(safe-area-inset-top)) 0 max(5vh,env(safe-area-inset-bottom)); overflow:auto;
+}
+.home.has-save .title-sign { width:min(86vw,58vh,36rem); }
+.planks {
+  flex:none; display:grid; width:min(26.5rem,91vw); grid-template-columns:repeat(2,minmax(0,1fr));
+  border:2px solid #3d2d1f; border-radius:1.25rem; background:linear-gradient(115deg,#225946,#07362e 80%);
+  padding:.68rem; gap:.49rem; pointer-events:auto;
+  box-shadow:inset 0 0 0 2px #ffdda0,inset 0 0 0 4px #946036,inset 0 0 0 5px #1a3629,0 3px #44301f,0 .65rem 1.1rem #13170566;
+}
+.again:empty { display:none; }
+.again { display:grid; min-width:0; }
+.again,.plank.creative { grid-column:1/-1; }
 .plank {
-  position: relative; display: flex; align-items: center; text-align: left; gap: .85rem;
-  min-height: 2.5rem; padding: .25rem 1.32rem .41rem 1.1rem;
-  border: 2px solid var(--iron); border-radius: .5rem;
-  color: #fff6cf; background: linear-gradient(171deg,#3c7863,#174f40 44%,#113b32 85%);
-  box-shadow: var(--cast), 0 .21rem #0b211e;
-  transition: transform .12s, filter .12s;
+  display:flex; align-items:center; text-align:left; gap:.55rem; min-width:0; padding:.33rem .62rem .39rem;
+  min-height:clamp(43px,6.7vh,3.7rem); position:relative; color:#fffbe8;
+  border:1px solid #051f1c; border-radius:.67rem; background:linear-gradient(168deg,#38765f,#1b5245 70%,#18493e);
+  box-shadow:inset 0 1px #acc89d94,inset 0 -2px #0a352fba,0 .13rem .18rem #0215135e;
+  transition:transform .14s,filter .14s;
 }
-.plank::before,.plank::after {
-  content: ''; position: absolute; top: calc(50% - .23rem);
-  width: .46rem; height: .46rem; border-radius: 50%;
-  background: var(--bolt); box-shadow: 0 1px 2px #190d04;
+.plank .menu-word { display:block; position:relative; flex:1; min-width:0; }
+.plank b { display:block; font:750 clamp(1rem,2.2vh,1.24rem)/1.16 var(--plate-font); text-shadow:0 .1em #071f1c; }
+.plank small { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:.87rem; font-weight:545; margin-top:.12rem; line-height:1.14; color:#fff0bd; }
+.plank .menu-emblem { width:2.12rem; flex:none; display:grid; filter:drop-shadow(0 2px 1px #1a210b60); }
+.menu-emblem svg { display:block; width:100%; }
+.plank > .ic,.plank:not(.creative):not(.main) small { display:none; }
+.plank.creative {
+  isolation:isolate; overflow:hidden; padding-left:1.07rem; min-height:clamp(60px,10.4vh,5.8rem);
+  border-color:#694716; color:#133e30;
+  background:linear-gradient(170deg,#fff8ce,#ffdc79 58%,#ecad45);
+  box-shadow:0 2px #583914, inset 0 2px #fff8de,inset 0 -3px #e49d32;
 }
-.plank::before { left: .52rem; }
-.plank::after { right: .52rem; }
-.plank b { display: block; font: 730 clamp(1.05rem, 2.6vh, 1.35rem)/1.16 var(--plate-font); letter-spacing: .008em; text-shadow: 0 .09em #031911; }
-.plank small { display: block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: .21rem; font-size: .92rem; line-height: 1.1; font-weight: 580; color: #fff6d9; }
-.plank > .ic { color: #ffda7d; width: 1.4rem; height: 1.4rem; margin-left: .54rem; filter: drop-shadow(0 2px #0d261a); }
-.plank > span { min-width: 0; }
-.plank:hover,.plank:focus-visible { filter: brightness(1.16); transform: translateY(-2px); }
-.plank:active { transform: translateY(2px); }
-.plank.main {
-  color: #153f30; background: linear-gradient(174deg,#fffbdb,#ffe1a0 59%,#e0ad53);
-  box-shadow: inset 0 0 0 1px #fff1a7, inset 0 0 0 3px #956223, inset 0 5px 1px #fff7d5, 0 .22rem #503319, 0 4px 12px #11160883;
+.plank.creative b { font-size:clamp(1.36rem,3.3vh,1.88rem); text-shadow:0 1px #fffccc; }
+.plank.creative small { font-size:.96rem; font-weight:600; color:#523214; margin-top:.29rem; }
+.plank.creative .menu-emblem { display:none; }
+.plank.creative::after { content:""; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 2px #fff6bc9e,inset 0 -4px 5px #64300426; }
+.plank .menu-land {
+  position:absolute; inset:0 0 0 auto; z-index:-1; width:57%; pointer-events:none;
+  mask-image:linear-gradient(to right,transparent,#000 37%);
 }
-.plank.main b { text-shadow: 0 1px #fffad2; }
-.plank.main small { color: #59411c; }
-.plank.main > .ic { color: #226345; filter: drop-shadow(0 1px #fffde4); }
-.plank.main:hover { filter: brightness(1.06); }
+.menu-land svg { display:block; width:100%; height:100%; }
+.again .plank { background:linear-gradient(170deg,#e2f599,#9ed671); color:#19412d; }
+.again .plank b { text-shadow:none; }
+.again .plank small { color:#2f4120; }
+.again .plank::after { content:""; border:solid #28582e; border-width:0 3px 3px 0; transform:rotate(-45deg); width:.6rem; height:.6rem; margin-right:.65rem; }
+.plank:is(:hover,:focus-visible) { filter:brightness(1.13); transform:translateY(-2px); }
+.plank:active { transform:translateY(1px); }
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.mm-still) .menu-near { animation:menu-sway 6s ease-in-out infinite alternate; }
+  html:not(.mm-still) .menu-far { animation:menu-sway 5s -.75s ease-in-out infinite alternate-reverse; }
+  @keyframes menu-sway { from { transform:rotate(-4deg); } to { transform:rotate(5deg); } }
+}
+@media (max-width:720px), (max-height:670px) {
+  .planks { gap:.375rem; padding:.56rem; }
+  .plank { padding:.21rem .38rem .34rem; gap:.37rem; min-height:clamp(41px,6.2vh,3rem); }
+  .plank .menu-emblem { width:min(7.8vw,1.85rem); }
+  .plank b { font-size:clamp(.88rem,4vw,1.06rem); }
+  .plank.creative small { font-size:min(3.75vw,.88rem); }
+  .plank.creative { padding-left:.81rem; min-height:clamp(55px,9.6vh,4.3rem); }
+  .plank.creative b { font-size:1.32rem; }
+  .plank .menu-land { width:52%; }
+  .home .title-sign { width:min(87vw,56vh,30rem); }
+  .home.has-save .title-sign { width:min(84vw,48vh,28rem); }
+}
+@media (max-width:650px) and (min-height:720px) {
+  .front:not(.live) .home { padding-bottom:max(9vh,env(safe-area-inset-bottom)); }
+}
+@media (max-width:380px) {
+  .planks { width:95vw; }
+  .plank b { font-size:4.23vw; }
+  .plank.creative b { font-size:1.19rem; }
+  .plank .menu-emblem { width:7vw; }
+}
+@media (max-height:580px) and (min-width:550px) {
+  .front:not(.live) .home { flex-direction:row; gap:2vw; padding:1vh 0; }
+  .home .title-sign,.home.has-save .title-sign { width:min(40vw,81vh); margin:0; }
+  .planks { width:min(54vw,24rem); gap:.3rem; padding:.5rem; }
+  .plank b { font-size:clamp(14px,2.33vw,1rem); }
+  .plank .menu-emblem { width:min(4.1vw,1.8rem); }
+  .home .visit-stage { right:auto; left:.7rem; bottom:.45rem; }
+  .plank.creative small { font-size:clamp(11px,1.88vw,.85rem); }
+}
+@media (max-height:540px) {
+  .plank { min-height:clamp(36px,11.9vh,44px); padding-block:.12rem .19rem; }
+  .plank.creative { min-height:clamp(48px,15vh,60px); }
+  .plank.creative b { font-size:1.19rem; }
+  .plank.creative small { margin-top:.12rem; }
+  .again .plank small { margin-top:0; font-size:.72rem; }
+}
+@media (max-height:540px) and (max-width:549px) {
+  .home .title-sign,.home.has-save .title-sign { width:min(65vw,43vh); }
+  .front .home { gap:1vh; padding:.3rem 0; }
+  .home .visit-stage { position:static; transform:none; }
+}
+/* The live stage keeps the central part of the painting free for touching animals. */
+@media (aspect-ratio < 1/1) {
+  .front.live .home { justify-content:space-between; padding:.5rem 0; gap:.44rem; }
+  .front.live .planks { margin-top:auto; width:min(93vw,26rem); gap:.28rem; }
+  .front.live .plank { min-height:clamp(36px,5.6vh,52px); }
+  .front.live .visit-stage { position:static; transform:none; }
+  .front.live .home .title-sign { width:min(80vw,40vh,30rem); }
+}
+@media (max-height:650px) and (aspect-ratio < 1/1), (max-height:480px) {
+  .front.live .planks { gap:.25rem; }
+  .front.live .plank { justify-content:center; text-align:center; min-height:clamp(32px,6vh,40px); padding:.21rem; }
+  .front.live .plank small,.front.live .menu-emblem,.front.live .menu-land,.front.live .again .plank::after { display:none; }
+  .front.live .plank b { font-size:clamp(.86rem,3.89vw,1rem); }
+  .front.live .again,.front.live .creative { grid-column:auto; }
+  .front.live .home:not(.has-save) .creative { grid-column:1/-1; }
+}
+@media (min-aspect-ratio: 1/1) and (max-height:480px) {
+  .front.live .home { padding:.25rem 0 .25rem min(4vw,2.5rem); gap:.1rem; }
+  .front.live .planks { width:min(56vw,clamp(14rem,32vw,17.5rem)); }
+  .front.live .title-sign { width:min(34vw,44vh); }
+  .front.live .plank { min-height:clamp(34px,11vh,42px); }
+  .front.live .plank b { font-size:clamp(14px,2.09vw,1rem); }
+  .front.live .visit-stage { position:absolute; left:auto; right:.48rem; bottom:.48rem; transform:none; }
+}
+
 
 /* ------------------------------------------------------------------ the loading screen: the same picture and the same sign in the same place */
 #wait { position: fixed; z-index: 20; display: flex; flex-direction: column; align-items: center; padding-top: max(1.2vh, env(safe-area-inset-top)); transition: opacity .35s, visibility .35s; }
@@ -107,10 +192,6 @@
 @media (max-width: 999px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .chooser { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); } }
 /* One thing at a time on a phone held upright. */
 @media (max-width: 719px) {
-  .title-sign { width: min(100vw, 26rem); }
-  .front .home { padding-top: max(.75rem, env(safe-area-inset-top)); }
-  .planks { margin-top: auto; margin-bottom: max(1.125rem, env(safe-area-inset-bottom)); width: min(19rem, 80vw); gap: .4375rem; }
-  .plank { min-height: clamp(2.75rem, 5.7vh, 3.25rem); } .plank b { font-size: 1.375rem; }
   .front .inner { padding: 0; place-items: stretch; } .title-board { height: 100%; border-radius: 0; border-width: 0; padding-top: max(.5rem, env(safe-area-inset-top)); }
   .chooser { display: block; } .cards { height: 100%; border: 0; gap: .625rem; padding: .625rem; } .pick-detail { display: none; height: 100%; }
   .picked .cards { display: none; } .picked .pick-detail { display: flex; }
@@ -119,9 +200,6 @@
 }
 /* A phone on its side: sign at the left, planks two by two at the right. */
 @media (max-height: 480px) and (min-width: 560px) {
-  .front .home { flex-direction: row; justify-content: center; align-items: center; gap: 1rem; padding: .5rem 1rem; }
-  .title-sign { width: min(44vw, 90vh); margin: 0; } .planks { margin: 0; width: min(23rem, 46vw); grid-template-columns: 1fr 1fr; gap: .5rem; } .again { grid-column: 1 / -1; }
-  .plank { min-height: 2.875rem; padding: .1875rem .75rem .3125rem; gap: .5rem; } .plank b { font-size: 1.1875rem; } .plank > .ic { width: 1.25rem; height: 1.25rem; margin-left: .25rem; }
   #wait { flex-direction: row; justify-content: center; gap: 1rem; } .wait-box { margin: 0; }
   .front .inner { padding: .25rem; } .title-board { height: 100%; } .title-board > .head > .sign { font-size: 1.25rem; } .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .5rem; gap: .5rem; } .pick-scroll { padding: .5rem .75rem; } .big-shot .shot { aspect-ratio: 16 / 7; }
   .pick-go { padding: .375rem .75rem; } .pick-go .go { min-height: 2.5rem; font-size: 1.125rem; }
@@ -220,12 +298,6 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
 @container mm (max-height: 29.99rem) and (min-width: 45rem) { .coach, .has-inspect .coach, .has-inspect:not(.dock-open):not(.list-open) .coach { top: .375rem; left: auto; right: .375rem; transform: none; width: 19rem; max-width: 40%; padding: .25rem .5rem .375rem; font-size: .8125rem; } .has-inspect .coach, .has-inspect:not(.dock-open):not(.list-open) .coach { right: auto; left: 5.25rem; max-width: calc(100% - 23.5rem); } .coach-who { display: none; } .coach-in { display: block; } .coach h2 { font-size: 1.125rem; } }
 
 /* The artwork frames the main menu. Only the living stage needs canvas input behind it. */
-.front .home { justify-content: center; gap: 0; padding-block: max(1vh, env(safe-area-inset-top)) max(4vh, env(safe-area-inset-bottom)); overflow: auto; }
-.title-sign { width: min(51vw, 70vh, 40rem); flex: none; }
-.home.has-save .title-sign { width: min(51vw, 62vh, 38rem); }
-.planks { width: min(20.5rem, 82vw); margin-top: 1.5vh; }
-.plank { min-height: clamp(2.5rem, 6.6vh, 3.75rem); }
-.plank.creative { min-height: clamp(3.75rem, 8.5vh, 4.75rem); }
 .visit-stage { position: absolute; bottom: max(.875rem, env(safe-area-inset-bottom)); right: max(1rem, env(safe-area-inset-right)); pointer-events: auto;
   display: flex; align-items: center; gap: .5rem; font: 700 .9rem/1 var(--text); padding: .6rem .9rem; color: #fffae6;
   background: #123d30f5; border: 2px solid #fae093; border-radius: .48rem; box-shadow: 0 .2rem .5rem #1c110a80; }
@@ -236,13 +308,6 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
 }
 @media (max-aspect-ratio: 1/1) {
   .front .scene, #wait { background-size: 100% 100%; }
-  .title-sign, .home.has-save .title-sign { width: min(83vw, 39vh, 30rem); }
-  .front .home { padding-block: 0; }
-  .planks { width: min(72vw, 19rem); margin: .75vh auto 0; gap: clamp(.375rem, .86vh, .65rem); }
-  .plank { min-height: clamp(2.6rem, 5.45vh, 3.5rem); gap: .5rem; }
-  .plank.creative { min-height: 3.65rem; }
-  .plank b { font-size: clamp(1.1rem, 2.3vh, 1.26rem); }
-  .plank small { font-size: .8rem; }
   .visit-stage { right: 50%; transform: translateX(50%); white-space: nowrap; }
 }
 /* On tablets the portrait is taller than the window. Keep the animals at both ends
@@ -255,78 +320,7 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
 }
 
 @media (max-height: 660px) {
-  .plank small { display: none; }
-  .plank.creative { min-height: 2.6rem; }
-  .planks { gap: .44rem; }
-  .home.has-save .title-sign { width: min(55vw, 53vh); }
   .visit-stage { font-size: .8125rem; padding: .45rem .65rem; bottom: .5rem; }
-}
-@media (max-height: 480px) and (min-width: 560px) {
-  .front .home { gap: 1rem; padding: .25rem 1rem 2.5rem; }
-  .title-sign, .home.has-save .title-sign { width: min(44vw, 90vh); }
-  .planks { margin: 0; width: min(23rem, 48vw); }
-  .plank, .plank.creative { min-height: 2.625rem; padding: .1875rem .75rem .3125rem; gap: .25rem; }
-  .plank b { font-size: min(1.18rem, 2.6vw); }
-}
-@media (max-height: 525px) and (max-width: 559px) {
-  .front .home { justify-content: start; padding-top: .5rem; }
-  .planks { width: 94vw; grid-template-columns: 1fr 1fr; }
-  .again { grid-column: 1 / -1; }
-  .plank { gap: .3rem; padding-inline: 1rem; }
-  .plank b { font-size: 1.06rem; }
-  .plank > .ic { display: none; }
-  .visit-stage { position: static; margin: 1rem auto; transform: none; }
-}
-
-@media (max-aspect-ratio: 1/1) and (min-height: 526px) {
-  .planks { width: min(78vw, 20rem); grid-template-columns: 1fr 1fr; }
-  .planks > :nth-last-child(n+3) { grid-column: 1 / -1; }
-  .planks > :nth-last-child(-n+2) { padding-inline: .875rem; justify-content: center; gap: .25rem; }
-  .planks > :nth-last-child(-n+2) b { font-size: min(4.6vw, 1.25rem); }
-  .planks > :nth-last-child(-n+2) .ic { display: none; }
-}
-@media (min-height: 526px) and (max-height: 745px) and (max-aspect-ratio: 1/1) {
-  .planks > :nth-last-child(-n+4) { grid-column: auto; padding-inline: .75rem; justify-content: center; gap: .25rem; }
-  .planks > :nth-last-child(-n+4) b { font-size: min(4.6vw, 1.25rem); }
-  .planks > :nth-last-child(-n+4) .ic, .planks > :nth-last-child(-n+4) small { display: none; }
-  .front .home { padding-bottom: 7vh; }
-}
-
-/* In the live portrait the animals are in the centre, directly behind the
-   painted cover's menu. Put the sign above them and the choices below.
-   On short landscape screens the animals flank the centre column. */
-@media (aspect-ratio < 1/1), (max-height: 480px) {
-  .front.live .home {
-    flex-direction: column; justify-content: start; gap: 0;
-    padding: max(.5rem, env(safe-area-inset-top)) 0 max(.6rem, env(safe-area-inset-bottom));
-  }
-  .front.live .title-sign { margin: 0; width: min(84vw, 46vh, 30rem); }
-  .front.live .planks {
-    flex: none; width: min(93vw, 26rem); grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(.375rem, .95vh, .7rem); margin: auto 0 0;
-  }
-  .front.live .planks > * { grid-column: auto; }
-  .front.live .home:not(.has-save) .creative { grid-column: 1 / -1; }
-  .front.live .plank {
-    justify-content: center; min-height: clamp(2.5rem, 6vh, 3.5rem);
-    padding: .25rem .95rem .34rem; gap: .4rem;
-  }
-  .front.live .plank b { font-size: min(4.65vw, 1.13rem); }
-  .front.live .plank small, .front.live .plank > .ic { display: none; }
-  .front.live .plank.main > .ic { display: block; margin: 0; width: 1.1rem; height: 1.1rem; }
-  .front.live .visit-stage { flex: none; position: static; margin: .75rem 0 0; transform: none; }
-}
-/* Keep the lion and zebra to the left of the choices. On small phones
-   reserve the rivets for the primary action so Creative zoo fits too. */
-@media (min-aspect-ratio: 1/1) and (max-height: 480px) {
-  .front.live .home { justify-content: safe center; padding-block: .25rem; padding-inline-start: min(4vw, 2.5rem); }
-  .front.live .title-sign { width: min(36vw, 48vh, calc(100vh - 11rem)); }
-  .front.live .planks { width: min(58vw, clamp(14rem, 32vw, 17.5rem)); margin-top: .5rem; }
-  .front.live .plank { min-height: clamp(40px, 12vh, 2.5rem); padding-inline: .34rem; text-align: center; }
-  .front.live .plank:not(.main)::before, .front.live .plank:not(.main)::after { display: none; }
-  .front.live .plank b { font-size: clamp(.875rem, 2.17vw, 1rem); }
-  .front.live .home.has-save .plank.main > .ic { display: none; }
-  .front.live .visit-stage { margin-top: .55rem; }
 }
 
 /* Tours are kept apart from the player's saves. */
@@ -353,9 +347,11 @@ header:has(.coach-yay) .coach-dots { animation: dots 2.6s ease-out; }
   .tour-choice b { font-size: 1.32rem; }
   .tour-picture { max-height: 7.5rem; }
 }
-@media(min-aspect-ratio: 1/1) and (min-height: 481px) {
-  .planks { gap: min(1vh,.58rem); }
-  .plank { min-height: clamp(2.38rem,6.3vh,3.75rem); }
-  .title-sign { width: min(51vw,65vh,40rem); }
-  .home.has-save .title-sign { width: min(51vw,55vh,36rem); }
+
+@media (prefers-reduced-motion:no-preference) {
+  html:not(.mm-still) .title-eye { transform-box:fill-box; transform-origin:center; animation:herd-blink 6.4s linear infinite; }
+  html:not(.mm-still) .title-giraffe { animation:herd-look 6.4s ease-in-out infinite; }
+  html:not(.mm-still) .title-calf :is(.title-giraffe,.title-eye) { animation-delay:-3.1s; }
 }
+@keyframes herd-blink { 0%,72%,75%,100% { transform:scaleY(1); } 73.5% { transform:scaleY(.07); } }
+@keyframes herd-look { 0%,40%,100% { transform:rotate(2deg); } 55%,76% { transform:rotate(-8deg); } }

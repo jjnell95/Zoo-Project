@@ -1,4 +1,7 @@
 import { FOSSIL_COAST } from './species-coast.ts';
+import { SOUTH_ASIA } from './species-asia.ts';
+import { NORTH_AMERICA } from './species-north.ts';
+import { GRASSLAND_LIFE } from './species-grasslands.ts';
 import { LANDLIFE } from './species-landlife.ts';
 import { SHORES } from './species-shores.ts';
 import { WATERLIFE } from './species-waterlife.ts';
@@ -15,6 +18,9 @@ import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 'armadillo', 'panther_chameleon', 'green_iguana', 'leopard_gecko', 'blue_tongue', 'frilled_lizard', ...FOREST_BIRD_IDS, 'wallaby', 'wombat', 'beaver', 'platypus', 'red_ruffed', 'puffin', 'scarlet_ibis', 'macaw', 'marine_iguana', 'koala', 'prairie_dog', 'tasmanian_devil', 'fennec', 'raccoon', 'crowned_crane', 'lemur', 'red_panda', 'capybara', 'flamingo', 'peafowl', 'penguin', 'emperor_penguin', 'meerkat', 'dodo', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'];
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
+SMALL.push('lion_tailed_macaque'); MEDIUM.push('painted_stork','blackbuck','chital','fishing_cat'); LARGE.push('nilgai');
+SMALL.push('wild_turkey'); MEDIUM.push('american_badger','sandhill_crane','trumpeter_swan','coyote','whitetail'); LARGE.push('bighorn','elk');
+SMALL.push('guineafowl','aardwolf'); MEDIUM.push('honey_badger'); LARGE.push('wild_ass','eland','waterbuck');
 SMALL.push('spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'); MEDIUM.push('siamang');
 
 export const SPECIES: Record<SpeciesId, SpeciesDef> = {
@@ -1783,4 +1789,13 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...LANDLIFE,
   ...WATERLIFE,
   ...TREETOP_LIFE,
+  ...GRASSLAND_LIFE,
+  ...NORTH_AMERICA,
+  ...SOUTH_ASIA,
 };
+
+// New compatible pairings are declared with each new arrival. Keep the
+// established species' lists reciprocal without moving their older entries.
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA)]){
+  for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
+}

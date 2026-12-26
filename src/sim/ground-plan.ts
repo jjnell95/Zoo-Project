@@ -8,7 +8,9 @@ export interface PaintTarget { exhibit: number; species: SpeciesId }
 /** Whole tile targets, including unwanted soils. Largest remainders share out the
  * last tiles so the quantities always add up to the actual size of the exhibit. */
 export function groundGoals(w: World, e: Exhibit, species: SpeciesId, residents: readonly SpeciesId[] = []): GroundGoal[] {
-  const ideal = SPECIES[species].terrain;
+  return mixGoals(w,e,SPECIES[species].terrain,[species,...residents]);
+}
+export function mixGoals(w:World,e:Exhibit,ideal:Partial<Record<TerrainId,number>>,residents:readonly SpeciesId[]):GroundGoal[] {
   const rows = new Map<TerrainId, GroundGoal>();
   let remaining = e.tiles.length;
   for (const [id, share] of Object.entries(ideal) as [TerrainId, number][]) {
@@ -20,7 +22,7 @@ export function groundGoals(w: World, e: Exhibit, species: SpeciesId, residents:
   for (const r of order) if (remaining > 0) { r.want++; remaining--; }
   // A dry-land animal's personal mix must leave other residents their drinking
   // and swimming water. Borrow whole tiles from its largest land patches.
-  if (!e.tank) for (const id of new Set([species, ...residents])) {
+  if (!e.tank) for (const id of new Set(residents)) {
     const sp = SPECIES[id];
     if (sp.water !== 'drink' && sp.water !== 'swim') continue;
     const water = sp.water === 'drink' ? 'fresh' : sp.salinity ?? 'fresh';

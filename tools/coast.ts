@@ -11,6 +11,7 @@ import { openStore } from '../src/saves.ts';
 import { inRange } from '../src/sim/exhibits.ts';
 import { LEAD, nearestExhibit, program, stations } from '../src/sim/feedings.ts';
 import { dimensions, starterGroup } from '../src/sim/habitats.ts';
+import { layout } from '../src/sim/layout.ts';
 import { connected, viewSpots } from '../src/sim/paths.ts';
 import { setupIssues } from '../src/sim/setup.ts';
 import { inBusiness, stadiums } from '../src/sim/shows.ts';
@@ -396,6 +397,7 @@ world.path.forEach((p, t) => {
 });
 for (const b of buildings) assert.ok(frontOpen(restored, b), b.def);
 for (const e of exhibits) {
+  assert.deepEqual(layout(restored, e.id).filter((f) => f.key === 'door'), [], e.name);
   assert.ok(viewSpots(restored, e.id).length >= 3, e.name);
   if (e.tank)
     assert.ok(

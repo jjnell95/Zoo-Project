@@ -2,7 +2,9 @@
 // once (view-mood.ts). Two hundred lamps cost what one does. Where the light sits on a building comes from its own model: lit globes,
 // panes of glass, and the edge of its awning. So a building added later is lit without a word here, and `EXTRA` holds only what no model shows.
 import * as THREE from 'three';
-import type { BuildingId, BuildingRole, Sim } from '../core/types.ts';
+import type { TransitView } from './view-transit.ts';
+import { housePlan } from './models-workshop.ts';
+import type { BuildingId, BuildingRole, Sim, Facade } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { groundY } from '../core/grid.ts';
 import { hub, WHEEL } from './models-midway.ts';
@@ -51,7 +53,15 @@ function lumps(g: THREE.BufferGeometry, gap: number, want: (i: number) => boolea
 }
 const known = new Map<BuildingId, Light[]>();
 /** Where a building shines, worked out from its model once. */
-export function lightsOf(id: BuildingId): Light[] {
+export function lightsOf(id: BuildingId, f?: Facade): Light[] {
+  if (f) {
+    const { eave, front, wide, gate, kiosk } = housePlan(id);
+    const y = eave - (gate?.391:kiosk?.217:.272) - (f.shade === 'bare' ? .023 : .127) - .065;
+    const z = front + (f.shade === 'bare' ? .128 : .304);
+    const lights: Light[] = [{ x:0, y, z, reach: 1.5 + wide*.41, power:f.lights?.71:.32, size:0, color:WARM }];
+    if (f.lights) for (const s of [-1,1]) lights.push(bulb(s * (wide*.5-.026), y, z, 1.45));
+    return lights;
+  }
   const have = known.get(id); if (have) return have; const out: Light[] = [], D = BUILDINGS[id], { body, glow } = buildingShape(id); known.set(id, out); if (!D) return out; out.push(...EXTRA[id] ?? []);
   const warm = D.role === 'enrich' || D.role === 'shelter';
   if (glow) for (const k of lumps(glow, 0.3, () => true)) { const lamp = D.role === 'light', small = k.r < 0.12 && !lamp; out.push({ x: k.x, y: k.y, z: k.z, reach: lamp ? 3 : small ? 1.5 : 2.1, power: lamp ? 0.98 : small ? 0.3 : 0.7, size: lamp ? 2.5 : small ? 0.55 : 1.1, color: warm ? EMBER : WARM }); }
@@ -102,17 +112,18 @@ export class Lamps {
   readonly halos: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>; private wheels: { id: number; at: number; x: number; y: number; z: number; c: number; s: number }[] = [];
   /** How often the map has been drawn afresh, for tuning. */
   stamped = 0;
-  constructor(private scene: THREE.Object3D, private sim: Sim, private u: MoodUniforms, time: THREE.IUniform, private street: readonly { x: number; y: number; z: number }[]) {
+  constructor(private scene: THREE.Object3D, private sim: Sim, private u: MoodUniforms, time: THREE.IUniform, private street: readonly { x: number; y: number; z: number }[],
+    private lanterns: readonly {x:number; y:number; z:number}[], private transit:TransitView) {
     const w = sim.state.world, A = APRON + 2, wide = w.w + A * 2, high = w.h + A * 2, dots = Math.min(4, 512 / Math.max(wide, high)); this.plot = { x: -A, z: -A, w: Math.ceil(wide * dots), h: Math.ceil(high * dots), dots };
     this.map = new Uint8Array(this.plot.w * this.plot.h * 4); const t = this.tex = new THREE.DataTexture(this.map as Uint8Array<ArrayBuffer>, this.plot.w, this.plot.h, THREE.RGBAFormat); t.magFilter = t.minFilter = THREE.LinearFilter;
     this.halos = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ uniforms: { uLamps: u.uLamps, uTime: time, uPixels: { value: 1 }, uStir: { value: 1 } }, vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }));
     this.halos.name = 'Lamp light'; this.halos.frustumCulled = false; this.halos.renderOrder = 8; this.halos.visible = false; scene.add(this.halos);
   }
   /** `turn` is how far round a ride is just now. */
-  frame(on: boolean, pixels: number, dt: number, still: boolean, turn: (id: number) => number): void {
+  frame(on: boolean, pixels: number, dt: number, still: boolean, turn: (id: number) => number, restyled = 0): void {
     this.halos.visible = on && this.u.uLamps.value > 0.02; if (!on) return;
     let shut = 0; for (const b of this.sim.state.buildings) if (!b.open) shut = (Math.imul(shut, 31) + b.id) | 0;                 // opening and closing is told to nobody else
-    const v = this.sim.d.versions, key = `${v.buildings}.${v.terrain}.${v.exhibits}.${shut}`; this.wait -= dt;
+    const v = this.sim.d.versions, key = `${v.buildings}.${v.terrain}.${v.exhibits}.${shut}.${restyled}.${v.paths}.${this.transit.lightVersion}`; this.wait -= dt;
     // While land is being shaped under the hand, a few times a second will do.
     if (key !== this.seen && (this.wait <= 0 || !this.stamped)) { this.seen = key; this.wait = 0.2; this.draw(); }
     if (!this.halos.visible) return; const m = this.halos.material.uniforms; m.uPixels.value = pixels; m.uStir.value = still ? 0 : 1;
@@ -126,10 +137,23 @@ export class Lamps {
     const bulbs = (x: number, y: number, z: number, c: RGB, size: number) => { pos.push(x, y, z); bulb.push(...c, size); };
     for (const b of sim.state.buildings) {
       if (!b.open || !BUILDINGS[b.def]) continue; const s = buildingSpot(sim, b.def, b.x, b.y, b.rot), a = facing(b.rot), c = Math.cos(a), n = Math.sin(a);
-      for (const l of lightsOf(b.def)) { const x = s.x + l.x * c + l.z * n, z = s.z - l.x * n + l.z * c; if (l.reach) (l.cool ? glass : warm).push({ x, z, reach: l.reach, power: l.power }); if (l.size) bulbs(x, s.y + l.y, z, l.color, l.size); }
+      for (const l of lightsOf(b.def, b.facade)) { const x = s.x + l.x * c + l.z * n, z = s.z - l.x * n + l.z * c; if (l.reach) (l.cool ? glass : warm).push({ x, z, reach: l.reach, power: l.power }); if (l.size) bulbs(x, s.y + l.y, z, l.color, l.size); }
       if (b.def === 'ferris_wheel') { this.wheels.push({ id: b.id, at: pos.length / 3, x: s.x, y: s.y, z: s.z, c, s: n }); for (let i = 0; i < SPOKES; i++) bulbs(s.x, s.y, s.z, PARTY[i % PARTY.length], 0.3); }
     }
     for (const l of this.street) { warm.push({ x: l.x, z: l.z, reach: 3, power: 0.95 }); bulbs(l.x, l.y + 1.01, l.z, WARM, 2.3); }
+    for (const p of this.lanterns) {
+      warm.push({x:p.x,z:p.z,reach:1.1,power:.47});
+      bulbs(p.x,p.y,p.z,WARM,.78);
+    }
+    for (const p of this.transit.litStations()) {
+      // Four globe lamps along the platform and a downlight underneath,
+      // transformed by the same station angle as the 3D model.
+      warm.push({x:p.x,z:p.z,reach:2.47,power:.88});
+      const cos=Math.cos(p.angle),sin=Math.sin(p.angle);
+      bulbs(p.x,p.up-.35,p.z,WARM,1.05);
+      for(const a of [-.624,.624]) for(const b of [-.822,.822])
+        bulbs(p.x+cos*a-sin*b,p.up+p.height-.183,p.z+sin*a+cos*b,WARM,1.04);
+    }
     stamp(map, plot, 0, warm);
     for (const e of sim.state.exhibits) if (e.tank) for (const i of e.tiles) glass.push({ x: i % w.w + 0.5, z: ((i / w.w) | 0) + 0.5, reach: 1.7, power: 0.36 }); stamp(map, plot, 1, glass);
     const wet: Pool[] = [], room = sim.d.exhibitAt; for (let i = 0; i < w.terrain.length; i++) if (WATER_ID[w.terrain[i]] && !(room[i] && sim.d.byId.exhibit(room[i])?.tank)) wet.push({ x: i % w.w + 0.5, z: ((i / w.w) | 0) + 0.5, reach: 2.1, power: 0.3 }); stamp(map, plot, 2, wet);
@@ -138,5 +162,11 @@ export class Lamps {
     const k = plot.dots; this.u.uGlowAt.value.set(k / plot.w, k / plot.h, -plot.x * k / plot.w, -plot.z * k / plot.h);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aBulb', new THREE.Float32BufferAttribute(bulb, 4)); this.halos.geometry.dispose(); this.halos.geometry = g;
   }
-  dispose(): void { this.scene.remove(this.halos); this.halos.geometry.dispose(); this.halos.material.dispose(); this.tex.dispose(); }
+  dispose(): void {
+    this.scene.remove(this.halos); this.halos.geometry.dispose(); this.halos.material.dispose();
+    // In daylight the fallback sampler is still bound. A short visit can
+    // end without ever switching on the lamps and replacing that texture.
+    if(this.u.uGlow.value!==this.tex)this.u.uGlow.value.dispose();
+    this.tex.dispose();
+  }
 }

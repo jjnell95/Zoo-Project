@@ -87,3 +87,15 @@ test('the light is kept in this browser, and a setting that makes no sense is da
   finally { Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: had }); }
   assert.deepEqual(LIGHT_IDS, Object.keys(LOOKS)); assert.ok(!isLight('constructor')); for (const l of Object.values(LIGHTS)) for (const t of [l.name, l.blurb]) assert.ok(!/[\u2013\u2014]/.test(t) && /^[A-Z][^A-Z]*$/.test(t), t);
 });
+
+test('leaving a daylight exhibit releases the placeholder lamp texture exactly once',()=>{
+  for(const dusk of [false,true]){
+    const stage=new Stage(zoo(),true);
+    let count=0;
+    stage.shade.mood.uGlow.value.addEventListener('dispose',()=>count++);
+    if(dusk)stage.mood.set('evening',true);
+    stage.frame(.05,1,null,null);
+    stage.dispose();
+    assert.equal(count,1);
+  }
+});

@@ -17,17 +17,17 @@ type Corner = readonly [x: number, y: number, z: number];
 const tint = (hex: string, k = 1): RGB => { const c = new THREE.Color(hex); return [c.r * k, c.g * k, c.b * k]; };
 const TOP = PATH_IDS.map(p => [tint(PATHS[p].color), tint(PATHS[p].color, 0.93)]), KERB = tint('#A89F92'), FOOT = tint('#857C70');
 /** One tile of paving: its top, its kerb and the outer face of that. `ink` recolors all of it. */
-export function pave(w: World, flow: Flow, t: number, lift: number, put: (a: Corner, b: Corner, c: Corner, ink: RGB) => void, ink?: RGB): void {
+export function pave(w: World, flow: Flow, t: number, lift: number, put: (a: Corner, b: Corner, c: Corner, ink: RGB, road?: number) => void, ink?: RGB): void {
   const x = t % w.w, y = Math.floor(t / w.w), rim = flow.shape(x, y), n = rim.length, top = ink ?? TOP[Math.max(0, w.path[t] - 1)][(x + y) % 2], up = PATH_RISE + lift, at = (px: number, py: number, e: number): Corner => [x + px, groundY(w, x + px, y + py) + e, y + py];
   let mx = 0, my = 0; for (const q of rim) { mx += q.ix / n; my += q.iy / n; } const mid = at(mx, my, up);
   for (let k = 0; k < n; k++) {
-    const a = rim[k], b = rim[(k + 1) % n]; put(mid, at(a.ix, a.iy, up), at(b.ix, b.iy, up), top); if (!a.open) continue;
+    const a = rim[k], b = rim[(k + 1) % n]; put(mid, at(a.ix, a.iy, up), at(b.ix, b.iy, up), top, w.path[t]-1); if (!a.open) continue;
     const A = at(a.ox, a.oy, up + 0.016), B = at(b.ox, b.oy, up + 0.016), C = at(b.ix, b.iy, up + 0.016), D = at(a.ix, a.iy, up + 0.016), low = at(a.ox, a.oy, lift - 0.03), next = at(b.ox, b.oy, lift - 0.03); put(D, A, B, ink ?? KERB); put(D, B, C, ink ?? KERB); put(A, low, next, ink ?? FOOT); put(A, next, B, ink ?? FOOT);
   }
 }
 /** Where the paths of a drawing will run once it lies at x, y, among those that are there. `next` is the land with the drawing on it. */
 export function printFlow(relief: Relief, next: World, p: Blueprint, x: number, y: number, stands: number[]): Flow | null {
-  if (!p.path.some(Boolean)) return null; const built = relief.built.slice(); for (const t of stands) built[t] = 1; return flowNear({ ...relief, world: next, built }, x, y, x + p.w - 1, y + p.h - 1);
+  if (!p.fence.length && !p.path.some(Boolean)) return null; const built = relief.built.slice(); for (const t of stands) built[t] = 1; return flowNear({ ...relief, world: next, built }, x, y, x + p.w - 1, y + p.h - 1);
 }
 /** The pieces of its borders, by kind. */
 export function printBorders(w: World, flow: Flow, tiles: readonly { t: number; id: EdgingId }[]): Map<string, { id: EdgingId; kind: number; at: THREE.Matrix4[] }> {

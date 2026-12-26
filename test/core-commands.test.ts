@@ -29,7 +29,7 @@ test('a purchase past the till says how short it is', () => {
 });
 test('research gates name the research', () => {
   const s = land({ allResearch: false });
-  assert.equal(s.apply({ type: 'barrier', edges: rect(s, 10, 10, 4, 4), barrier: 'moat' }).reason, 'Research "Moats and bamboo fences" first.');
+  assert.equal(s.apply({ type: 'barrier', edges: rect(s, 10, 10, 4, 4), barrier: 'moat' }).reason, 'Research "Natural barriers" first.');
   assert.equal(s.apply({ type: 'building', def: 'gift_shop', x: 20, y: 20, rot: 0 }).reason, 'Research "Souvenirs" first.');
   assert.equal(s.apply({ type: 'path', tiles: [at(s, 20, 20)], path: 'brick' }).reason, 'Research "Nicer paths" first.');
   assert.equal(s.canBuy('zebra').ok, true); assert.match(s.canBuy('tyrannosaurus').reason!, /^Research "/);

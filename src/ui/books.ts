@@ -24,7 +24,7 @@ const PARTS: { key: 'welfare' | 'variety' | 'guests' | 'grounds' | 'mission'; na
   { key: 'welfare', name: 'Happy animals', how: 'Give every animal a good exhibit.' }, { key: 'guests', name: 'Happy guests', how: 'Food, drinks, restrooms and benches help.' }, { key: 'variety', name: 'Animal variety', how: 'Adopt more kinds, popular ones most of all.' },
   { key: 'grounds', name: 'Pretty and clean', how: 'Plant flowers and trees. Sweep up trash.' }, { key: 'mission', name: 'Learning', how: 'Hire tour guides. Raise babies for other zoos.' }];
 type Graph = { id: string; name: string; of: (m: MonthStat) => number; fmt: (n: number) => string };
-const GRAPHS: Graph[] = [{ id: 'money', name: 'Money', of: m => m.money, fmt: money }, { id: 'guests', name: 'Guests', of: m => m.guests, fmt: num }, { id: 'animals', name: 'Animal happiness', of: m => m.animalHappiness, fmt: num }, { id: 'mood', name: 'Guest happiness', of: m => m.guestHappiness, fmt: num }, { id: 'rating', name: 'Zoo rating', of: m => m.rating, fmt: num }];
+const GRAPHS: Graph[] = [{ id: 'money', name: 'Money', of: m => m.money, fmt: money }, { id: 'guests', name: 'Guests', of: m => m.guests, fmt: num }, { id: 'population', name: 'Animal count', of: m => m.population!, fmt: num }, { id: 'births', name: 'Births', of: m => m.births, fmt: num }, { id: 'animals', name: 'Animal happiness', of: m => m.animalHappiness, fmt: num }, { id: 'mood', name: 'Guest happiness', of: m => m.guestHappiness, fmt: num }, { id: 'rating', name: 'Zoo rating', of: m => m.rating, fmt: num }];
 
 /** What a research project opens up, as things with pictures. */
 export function unlocks(id: string): { kind: 'species' | 'barrier' | 'building' | 'prop' | 'path'; id: string; name: string }[] {
@@ -81,7 +81,9 @@ export class Books {
       keys.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'ledger' }, h('thead', null, h('tr', null, h('th', null, ''), cols.map(c => h('th', { scope: 'col' }, monthName(s.startMonth + c.month).slice(0, 3))), h('th', { scope: 'col', class: 'now' }, 'Now'))), h('tbody', null, sum('Income', inc), sum('Expenses', out)), h('tfoot', null, h('tr', null, h('th', { scope: 'row' }, 'Total'), cols.map(c => cell(total(c.ledger))), b.text(b.attr(h('td'), 'class', () => `now ${total(s.ledger) < 0 ? 'neg' : 'pos'}`), () => money(total(s.ledger))))))) : h('p', { class: 'empty' }, 'You have not earned or spent anything yet.')];
   }
   private graphs() {
-    const s = this.app.sim().state, g = GRAPHS.find(x => x.id === this.graph)!, hist = s.history.slice(-36);
+    const s = this.app.sim().state, g = GRAPHS.find(x => x.id === this.graph)!;
+    // Older saves start counting residents at their next month end.
+    const hist = s.history.slice(-36).filter(m=>g.id!=='population'||Number.isSafeInteger(m.population));
     return [segmented(this.b, 'Graph', GRAPHS.map(x => ({ v: x.id, text: x.name })), () => this.graph, v => { this.graph = v; this.draw(); }, 'seg-wrap'), lineChart({ title: g.name, values: hist.map(g.of), labels: hist.map(m => monthShort(s.startMonth, s.startYear, m.month)), fmt: g.fmt, wide: this.wide() })];
   }
   private awards() {

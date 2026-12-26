@@ -1,4 +1,6 @@
 // The giant food on the roofs. You should know what a stand sells from the other end of the zoo.
+import { serve } from './models-rations.ts';
+import type { Ration } from '../content/rations.ts';
 import { Kit, type Place } from './kit.ts';
 import { lathe, orb, pill, pipe, rod, facet, many, blade, disc, TAU, type V2, type V3 } from './models-util.ts';
 import { C, wedges, egg, pick, stamp } from './models-parts.ts';
@@ -55,8 +57,8 @@ export function bananas(k: Kit, n = 6) {
 }
 /** Carrot, point down, one unit long with its leaves. */
 export function carrot(k: Kit) { facet(k, lathe([[0.012, 0], [0.09, 0.28], [0.135, 0.62], [0.12, 0.72], [0, 0.74]], 10), ['#FF9A3D', '#F28326', '#C9631A'], {}, 0.05); k.sheet([0, 1, 2, 3, 4].flatMap(i => blade([0, 0.72, 0], i * 1.26, 0.3, 0.12, 1.15, 0.5, 3)), '#5DAE3C'); }
-export type Dinner = 'greens' | 'meat' | 'fish';
-/** What the zookeeper puts down for the animals, on a round wooden tray. Never a heap of hay: this is a zoo. */
+export type Dinner = Ration;
+/** One tray per diet at the feeding spot. */
 export function dinner(k: Kit, what: Dinner) {
   k.add(lathe([[0.24, 0], [0.275, 0.05], [0.245, 0.052], [0.225, 0.028], [0, 0.028]], 14), '#9A6B41'); k.add(lathe([[0.226, 0.029], [0, 0.03]], 14), '#C28E57');
   if (what === 'meat') {
@@ -70,7 +72,8 @@ export function dinner(k: Kit, what: Dinner) {
       const f = lathe([[0, -0.12], [0.026, -0.085], [0.04, -0.02], [0.036, 0.04], [0.014, 0.095], [0, 0.1]], 8); facet(k, f, i % 2 ? ['#E4F1F6', '#8FB7CB', '#5D87A3'] : ['#EEF5F2', '#9FC0C6', '#5F8C96'], { p: [x, y, z], r: [Math.PI / 2, 0, -a], s: [1, 1, 0.85] }, 0.05);
       const c = Math.cos(a), n = Math.sin(a), at = (u: number, v: number, h: number): V3 => [x + n * u + c * v, y + h, z + c * u - n * v]; k.sheet([[at(0.085, 0, 0), at(0.15, 0.045, 0.012), at(0.13, 0, 0.004)], [at(0.085, 0, 0), at(0.13, 0, 0.004), at(0.15, -0.045, 0.012)]], '#6E9AB0');
     });
-  } else {
+  } else if(what!=='greens')serve(k,what);
+  else {
     const r = (i: number) => pick(i, 7, 3); for (let i = 0; i < 9; i++) { const a = i * 2.4, q = 0.05 + (i % 3) * 0.05; k.sheet([0, 1, 2, 3].flatMap(j => blade([Math.cos(a) * q, 0.03, Math.sin(a) * q], a + j * 1.5 + r(i), 0.13, 0.06, 0.9, 0.9, 3)), ['#6DBB45', '#4F9E3A', '#8CCB55'][i % 3]); }
     for (const [x, y, z, R, c] of [[0.09, 0.075, 0.08, 0.036, '#E23B34'], [0.14, 0.06, 0.02, 0.034, '#F0533F'], [-0.13, 0.065, 0.07, 0.036, '#E23B34'], [-0.02, 0.1, -0.06, 0.034, '#F6B72C']] as const) { k.add(orb(R, 9, 6), c, { p: [x, y - R, z] }); k.add(rod([x, y + R * 0.8, z], [x + 0.01, y + R * 1.5, z], 0.004, 4), '#6B4A2A'); }
     // A slice of melon, some carrots and a bunch of bananas.

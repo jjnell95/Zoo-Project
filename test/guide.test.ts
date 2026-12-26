@@ -67,3 +67,21 @@ test('numbered pins for a herd at the edge stay on the map and individually targ
     }
   }
 });
+
+test('transport names, line colors, and custom shop signs are searchable on the park plan',async()=>{
+  const {field,build}=await import('./fixture-people.ts');
+  const {STYLES}=await import('../src/content/architecture.ts');
+  const s=field();
+  const shop=build(s,'gift_shop',22,32);
+  shop.facade={...STYLES[0].facade,sign:'Stripe Corner'};
+  const tile=s.state.world.w*19+25;
+  assert.ok(s.apply({type:'transport',plan:{kind:'gondola',color:'grape',name:'Treetops',open:true,
+    stops:[{name:'Heron Bay',tile},{name:'Upper Hill',tile:tile+12}]}}).ok);
+  const book=directory(s);
+  assert.equal(searchStops(book,'Transport','').length,2);
+  assert.equal(searchStops(book,'Highlights','Grape gondola').length,2);
+  const p=searchStops(book,'Named','treetops heron')[0];
+  assert.equal(p.x,25.5);assert.equal(p.y,19.5);
+  assert.equal(p.ref.type,'station');
+  assert.equal(searchStops(book,'Highlights','stripe corner')[0].ref.id,shop.id);
+});

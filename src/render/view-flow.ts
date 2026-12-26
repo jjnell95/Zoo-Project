@@ -1,8 +1,9 @@
 // Lines that flow. The zoo is laid out in square tiles, and a path that runs at a slant steps from one to the next like a stair.
 // This works out the line a landscape architect would have drawn through those steps, without three.js. Runs of single steps
 // become one clean slant or curve, bends in a path are rounded inside and out, and right-angled plazas, straight paths and
-// everything that meets a fence or a wall stay exactly where the tiles put them. Only the picture changes: which tiles are path,
+// walls stay put. Beside a fence, the paving follows its posts. Only the picture changes: which tiles are path,
 // and so where guests may walk, is still up to the zoo.
+import { FenceLines } from './view-fences.ts';
 import type { PathId, World } from '../core/types.ts';
 import { PATH_IDS } from '../content/ids.ts';
 import { tileEdges } from '../core/grid.ts';
@@ -40,14 +41,24 @@ export class Flow {
   private readonly is: Uint8Array;
   private readonly w: number;
   private readonly h: number;
-  constructor(private readonly from: Drawn) {
+  constructor(private readonly from: Drawn, readonly fences?: FenceLines) {
     const { w, h } = from.plan, is = this.is = new Uint8Array(w * h), list: number[] = []; this.w = w; this.h = h; this.near = new Uint8Array(w * h);
     for (let t = 0; t < is.length; t++) if ((is[t] = from.is(t % w, (t / w) | 0))) list.push(t);
     const seen = new Uint8Array(w * h * 4);
     for (const t of list) for (let side = 0; side < 4; side++) if (!seen[t * 4 + side] && this.open(t % w, (t / w) | 0, side)) this.trace(t * 4 + side, seen);
     for (const t of list) for (let side = 0; side < 4; side++) if (!seen[t * 4 + side] && this.seam(t % w, (t / w) | 0, side)) this.join(t * 4 + side, seen);
     for (const t of list) {
-      const x = t % w, y = (t / w) | 0, rim = this.outline(x, y); if (!rim) continue; this.rims.set(t, rim);
+      const x = t % w, y = (t / w) | 0;
+      let rim = this.outline(x, y);
+      if (fences?.near[t]) {
+        // The side along a fence has no edging. Fit its kerb and the seams to the same posts.
+        rim = (rim ?? this.square(x, y)).map(p => {
+          const [ix, iy] = fences.at(x + p.ix, y + p.iy), [ox, oy] = fences.at(x + p.ox, y + p.oy);
+          return { ix: ix - x, iy: iy - y, ox: ox - x, oy: oy - y, open: p.open };
+        });
+      }
+      if (!rim) continue;
+      this.rims.set(t, rim);
       let sum = 7; for (const r of rim) sum = (Math.imul(sum, 31) + Math.round(r.ix * 4096) * 5 + Math.round(r.iy * 4096)) | 0; this.sums.set(t, sum);
       for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) this.near[j * w + i] = 1;
     }
@@ -149,7 +160,7 @@ export class Flow {
   }
   /** The tiles that are drawn another way than before. */
   since(was: Flow): number[] {
-    const out: number[] = []; for (const [t, sum] of this.sums) if (was.sums.get(t) !== sum) out.push(t); for (const t of was.sums.keys()) if (!this.sums.has(t)) out.push(t); return out;
+    const out = this.fences && was.fences ? this.fences.since(was.fences) : []; for (const [t, sum] of this.sums) if (was.sums.get(t) !== sum) out.push(t); for (const t of was.sums.keys()) if (!this.sums.has(t)) out.push(t); return out;
   }
   /** Which way the path runs at a tile, as an angle from 0 to pi, where it is not the way of the tiles: along a slant or a curve, and halfway round the bend of a narrow path. */
   way(x: number, y: number): number | null {
@@ -200,11 +211,13 @@ export class Flow {
     return same ? null : out;
   }
 
+  /** Apply the same change of coordinates as the paving to the lines laid on it. */
+  private along(x: number, y: number): [number, number] { return this.fences ? this.fences.at(x, y) : [x, y]; }
   /** The outer side of the kerb along an open side of a tile, with the way in at every point. Nothing along another path, a fence or a wall. */
   kerb(x: number, y: number, side: number): [x: number, y: number, inX: number, inY: number][] {
     const t = y * this.w + x; if (!this.at(x, y) || !this.open(x, y, side) || this.from.held?.(t, side)) return [];
     const next = (side + 1) & 3, [dx, dy] = STEP[side], [ox, oy] = BEYOND[side], on = this.open(x, y, next) ? t * 4 + next : this.open(x + dx, y + dy, side) ? (t + dy * this.w + dx) * 4 + side : (t + (dy + oy) * this.w + dx + ox) * 4 + ((side + 3) & 3);
-    return [...this.marks.get(t * 4 + side)!, this.marks.get(on)![0]].map((p) => [...place(p, INSET), p.nx, p.ny]);
+    return [...this.marks.get(t * 4 + side)!, this.marks.get(on)![0]].map((p) => [...this.along(...place(p, INSET)), p.nx, p.ny]);
   }
   /** The side that comes before an open one on the way round, as tile * 4 + side. */
   before(x: number, y: number, side: number): number {
@@ -215,7 +228,7 @@ export class Flow {
   band(x: number, y: number, side: number, wide: number): [x: number, y: number, inX: number, inY: number][] {
     const a = this.at(x, y), b = this.at(x + BEYOND[side][0], y + BEYOND[side][1]); if (!b || a === b) return [];
     const list = this.marks.get((y * this.w + x) * 4 + side)!, end = (k: number, p: Mark): Mark => { const [fx, fy] = FROM[k & 3], c = this.corners.get((y + fy) * (this.w + 1) + x + fx); return c ? { ...p, x: c[0], y: c[1] } : p; };
-    return [end(side, list[0]), ...list.slice(1), end(side + 1, list[list.length - 1])].map((p) => [p.x, p.y, p.x + p.nx * wide, p.y + p.ny * wide]);
+    return [end(side, list[0]), ...list.slice(1), end(side + 1, list[list.length - 1])].map((p) => [...this.along(p.x, p.y), ...this.along(p.x + p.nx * wide, p.y + p.ny * wide)]);
   }
 
   /** How far inside the paving a point lies, measured from the outer side of its kerb and negative outside, and which way is in. Only near a line that flows. */
@@ -296,12 +309,12 @@ function between(line: Mark[], lo: number, at: number, n: number): Mark {
 }
 
 /** The paths of a zoo. A fence, a wall or the end of the map beside a path holds it to its tiles. */
-export function flowPaths(r: Relief): Flow {
+export function flowPaths(r: Relief, fences = new FenceLines(r.world, r.built)): Flow {
   const w = r.world;
   return new Flow({ plan: w, is: (x, y) => w.path[y * w.w + x], held: (t, side) => {
     const x = t % w.w, y = (t / w.w) | 0, i = x + BEYOND[side][0], j = y + BEYOND[side][1];
     return i < 0 || j < 0 || i >= w.w || j >= w.h || r.built[j * w.w + i] > 0 || w.barrier[tileEdges(w, x, y)[SIDE[side]]] > 0;
-  } });
+  } }, fences);
 }
 /** Tiles round a drawing that are looked at with it. No line reaches further. */
 const ROOM = 14;
@@ -318,7 +331,7 @@ export function sketchFlow(r: Relief, tiles: ReadonlySet<number>, kind: PathId |
   let x0 = w.w, y0 = w.h, x1 = 0, y1 = 0; for (const t of tiles) { const x = t % w.w, y = (t / w.w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const path = around(w, x0, y0, x1, y1), id = PATH_IDS.indexOf(kind) + 1;
   for (const t of tiles) if (!refused.has(t) || !path[t]) path[t] = id;
-  return flowPaths({ ...r, world: { ...w, path } });
+  return flowPaths({ ...r, world: { ...w, path } }, r.flow?.fences);
 }
 const laid = new WeakMap<World, Flow>();
 /** Keep the lines now drawn for a zoo where whoever stands on its paths can find them. */

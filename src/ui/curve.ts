@@ -1,12 +1,12 @@
-// Turning a drag into the line it was meant to be: one smooth bend from end to end, or a wandering stroke with the shake
-// taken out of it, and then into tiles that guests can walk from side to side. Pure geometry, no DOM and no state.
-import { inside } from '../core/grid.ts';
+// Turn a drag into a smooth bend or a steady stroke, then trace it in connected path tiles or fence panels.
+// Pure geometry, no DOM and no state.
+import { clamp, hEdge, inside, vEdge } from '../core/grid.ts';
 import { crossedTiles, rectOf, type Dim, type Pt } from './geom.ts';
 
 /** How a curve bends: the way it was drawn, or a set bow to one side or the other, or one of each. */
 export type Bend = 'free' | 'left' | 'right' | 'ess';
 export const BENDS: readonly { v: Bend; name: string; title: string }[] = [
-  { v: 'free', name: 'My drag', title: 'The path bends the way you drag it' },
+  { v: 'free', name: 'My drag', title: 'Follow the bend you draw' },
   { v: 'left', name: 'Left', title: 'One even bend to the left' },
   { v: 'right', name: 'Right', title: 'One even bend to the right' },
   { v: 'ess', name: 'S', title: 'An S, left and then right' },
@@ -40,6 +40,33 @@ export function bow(a: Pt, b: Pt, bend: Bend, trail: readonly Pt[]): Pt[] {
   const [p, q] = pulls(a, b, bend, trail), n = Math.max(1, Math.ceil((far(a, p) + far(p, q) + far(q, b)) * 5)), out: Pt[] = [];
   for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t, c = (k: 'x' | 'y') => u ** 3 * a[k] + 3 * u * u * t * p[k] + 3 * u * t * t * q[k] + t ** 3 * b[k]; out.push({ x: c('x'), y: c('y') }); }
   return out;
+}
+
+/** Fences join posts at tile corners. Trace the bow in order, clipping each post to the map
+ * and walking back to a repeated post so a tight turn never leaves a loop or a spur. */
+export function curveEdges(d: Dim, a: Pt, b: Pt, bend: Bend, trail: readonly Pt[]): number[] {
+  const snap = (p: Pt) => ({ x: clamp(Math.round(p.x), 0, d.w), y: clamp(Math.round(p.y), 0, d.h) });
+  const start = snap(a), end = snap(b);
+  if (start.x === end.x && start.y === end.y) return [];
+  // Round halfway points and break diagonal ties the same way when retracing a fence backwards.
+  if (start.x > end.x || (start.x === end.x && start.y > end.y)) {
+    const reversed = bend === 'left' ? 'right' : bend === 'right' ? 'left' : bend;
+    return curveEdges(d, end, start, reversed, [...trail].reverse()).reverse();
+  }
+  const posts = [start], key = (p: Pt) => p.y * (d.w + 1) + p.x, seen = new Map([[key(start), 0]]);
+  for (const p of bow(start, end, bend, trail)) {
+    const last = posts.at(-1)!, next = snap(p);
+    if (last.x === next.x && last.y === next.y) continue;
+    for (const q of crossedTiles(last, next).slice(1)) {
+      const before = seen.get(key(q));
+      if (before === undefined) { seen.set(key(q), posts.length); posts.push(q); }
+      else while (posts.length > before + 1) seen.delete(key(posts.pop()!));
+    }
+  }
+  return posts.slice(1).map((q, i) => {
+    const p = posts[i];
+    return p.y === q.y ? hEdge(d, Math.min(p.x, q.x), p.y) : vEdge(d, p.x, Math.min(p.y, q.y));
+  });
 }
 
 /** A stroke without the shake of the hand: what strays less than `slack` from a straight line is straight, what runs almost along the tiles runs along them, and turns are rounded. */

@@ -238,3 +238,40 @@ test('a zebra bends its neck, the root of its tail and its legs, and nothing els
   }
   assert.ok(still > 100 && turned > 20, `${still} ${turned}`);
 });
+
+test('elephant trunk joints remain closed as a calf or adult scoops and sprays water',()=>{
+  const a=new THREE.Vector3(),b=new THREE.Vector3();
+  for(const id of ['elephant','asian_elephant'] as const)for(const young of [false,true]){
+    const r=rigOf(id,true,young);
+    assert.equal(r.trunk.length,3);
+    const edges=r.trunk.map(part=>{
+      const out=new Map<string,number>(),p=r.geo[part].attributes.position;
+      const base=new THREE.Vector3(...r.parts[part].at);
+      for(let i=0;i<p.count;i++){
+        const k=a.fromBufferAttribute(p,i).add(base).toArray().map(v=>Math.round(v*1e5)).join(',');
+        out.set(k,i);
+      }
+      return out;
+    });
+    const shared=edges.slice(1).map((edge,k)=>
+      [...edge].flatMap(([p,i])=>edges[k].has(p)?[[edges[k].get(p)!,i]]:[]));
+    for(const ring of shared)assert.equal(ring.length,14,id+' has a full ring of shared vertices');
+    for(let k=0;k<=12;k++){
+      const lift=k/12;
+      const cue:Cue={t:17+lift,dt:Infinity,seed:.28,style:.1,phase:.32,speed:0,mv:0,run:0,
+        reach:1,turn:0,climb:0,air:0,dry:1,over:0,leaps:0,spin:0,look:0,grown:young?.12:1,
+        male:true,slope:0,bank:0,droop:0,p:newPose(),power:1,act:'drink',shower:{lift,spray:lift}};
+      settle(r,cue);
+      animate(r,cue);
+      const parts=r.trunk.map(i=>posed(r,i));
+      shared.forEach((ring,i)=>{
+        for(const [p,q] of ring)for(const key of ['position','normal']){
+          a.fromBufferAttribute(parts[i].attributes[key],p);
+          b.fromBufferAttribute(parts[i+1].attributes[key],q);
+          assert.ok(a.distanceTo(b)<.00003,id+' joint '+i+' at '+lift+' '+key+' '+a.distanceTo(b));
+        }
+      });
+      parts.forEach(g=>g.dispose());
+    }
+  }
+});

@@ -1,8 +1,10 @@
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
 import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
+import { canMakePlan } from '../sim/remix.ts';
 import { mixEditor } from './mix-editor.ts';
 import { nameSheet } from './naming.ts';
 import { postcard } from './postcard.ts';
+import { downloadText } from './design-file.ts';
 import { readZooFile, zooFilename } from '../saves.ts';
 import { parks } from './parks.ts';
 import { icon } from './icons.ts';
@@ -18,7 +20,7 @@ import { nextUp } from './order.ts';
 import { ago, monthYear, months, num, money, plural } from './text.ts';
 
 const SLOTS = 6, slotId = (i: number) => `slot-${i + 1}`;
-const scenarioName = (id: string) => SCENARIOS.find(s => s.id === id)?.name ?? 'Freeform';
+const scenarioName = (id: string) => id==='custom'?'Custom zoo':SCENARIOS.find(s => s.id === id)?.name ?? 'Freeform';
 
 export class Dialogs {
   private stack: { el: HTMLElement; back: HTMLElement | null; close: () => void; locked: boolean }[] = []; private held: Speed | null = null;
@@ -56,10 +58,64 @@ export class Dialogs {
   ask(q: Question): Promise<boolean> {
     return new Promise(res => { let said = false; const close = this.show(q.title, () => [h('p', null, q.body), h('div', { class: 'btns end' }, btn(q.no ?? 'Cancel', () => close(), { kind: 'plain' }), btn(q.yes, () => { said = true; close(); }, { kind: q.danger ? 'warn' : 'main' }))], { cls: 'small', onClose: () => res(said) }); });
   }
-  menu(toTitle: () => void) {
+  menu(toTitle: (next?: ScenarioDef) => void) {
     const { app } = this, item = (ic: Parameters<typeof icon>[0], name: string, f: () => void) => h('button', { class: 'menu-i', onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, name));
-    const close = this.show('Options', () => h('div', { class: 'menu-l' }, item('play', 'Back to the zoo', () => close()), item('save', 'Save', () => this.saves('save')), item('into', 'Load', () => this.saves('load')), item('camera', 'Make a postcard', () => this.postcard()), item('sliders', 'Settings', () => this.settings()), item('ask', 'How to play', () => this.help()), app.sim().scenario.goals.length ? item('flag', 'About this scenario', () => this.brief()) : null,
+    const close = this.show('Options', () => h('div', { class: 'menu-l' }, item('play', 'Back to the zoo', () => close()), item('save', 'Save', () => this.saves('save')), item('into', 'Load', () => this.saves('load')), item('camera', 'Make a postcard', () => this.postcard()), item('sliders', 'Settings', () => this.settings()), item('ask', 'How to play', () => this.help()), app.sim().scenario.goals.length || app.sim().scenario.design?.brief ? item('flag', 'About this scenario', () => this.brief()) : null,
+      canMakePlan(app.sim().state) && item('house','Make a scenario',()=>this.scenarioCopy()),
+      app.sim().state.planning && item('play','Opening rules',()=>{close();app.opening();}),
+      app.sim().state.openingPlan && item('brush','Edit opening park',async()=>{
+        if(await this.ask({title:'Return to your opening park?',body:'Build another version with the original animals, buildings and transport. Your current game keeps its own autosave.',yes:'Edit park',no:'Stay'}))
+          this.replay();
+      }),
+      app.sim().scenario.design && !app.sim().state.openingPlan && !app.sim().state.planning && item('brush','Edit starting design',async()=>{
+        if(await this.ask({title:'Edit the starting design?',body:'Return to the original map and goals. Starting it again creates a separate zoo. Save this game first if you want to keep your progress.',yes:'Open designer',no:'Stay'})){
+          this.closeAll();toTitle(app.sim().scenario);
+        }
+      }),
       item('out', 'Main menu', async () => { if (await this.ask({ title: 'Go to the main menu?', body: 'Your zoo is saved. Press Continue on the main menu to come back to it.', yes: 'Main menu', no: 'Stay' })) { this.closeAll(); toTitle(); } })), { cls: 'small menu' });
+  }
+  private scenarioCopy(){
+    const app=this.app,s=app.sim().state;
+    this.show('Make a scenario',close=>{
+      const name=h('input',{type:'text',value:s.zooName.slice(0,32),maxlength:32,autocomplete:'off','aria-label':'Scenario name'});
+      const animals=h('input',{type:'checkbox'}), staff=h('input',{type:'checkbox'});
+      const residents=s.animals.filter(a=>a.exhibit&&!a.escaped).length;
+      animals.checked=!!residents;animals.disabled=!residents;
+      staff.checked=!!s.staff.length;staff.disabled=!s.staff.length;
+      const panel=h('div',{class:'od-copy'});
+      const note=h('small',{role:'status'});
+      const save=btn('Save scenario',async()=>{
+        save.disabled=true;note.textContent='Saving a new building plan…';
+        const {slot,reason}=await app.game.saveScenario({name:name.value,animals:animals.checked,staff:staff.checked});
+        if(!slot){note.textContent=reason??'Check the name and try again.';save.disabled=false;app.sfx('deny');return;}
+        if(!panel.isConnected)return;
+        app.sfx('good');
+        const edit=btn('Edit copy',async()=>{
+          edit.disabled=true;
+          const result=await app.game.load(slot,'edit');
+          if(!result.ok){note.textContent=result.reason??'Check your saves.';edit.disabled=false;return;}
+          this.release();this.closeAll();app.sfx('open');
+          app.toast('Edit the park, then choose Open zoo to set its goals.');
+        },{kind:'main',icon:'brush'});
+        note.textContent=reason??'Find it in Custom zoo → My designs or Load game.';
+        fill(panel,h('b',null,reason?'Your plan is ready':'Saved in My designs'),note,
+          h('p',null,'Edit the copy to build for free and change the rules. Your current zoo keeps its own save.'),
+          h('div',{class:'btns end'},btn('Keep playing',()=>this.closeAll()),edit));
+      },{kind:'main',icon:'save'});
+      fill(panel,h('p',null,'Save a separate copy of the park as a starting layout. Keep the land, buildings, paths and routes.'),
+        h('label',{class:'od-newname'},'Scenario name',name),
+        h('label',null,animals,'Keep housed animals ('+residents+')'),
+        h('label',null,staff,'Keep staff ('+s.staff.length+')'),
+        h('p',null,'The copy starts on day one with clean habitats and fresh accounts. Choose its goals and budget before opening.'),
+        note,h('div',{class:'btns end'},btn('Cancel',close),save));
+      return panel;
+    },{cls:'small'});
+  }
+  private replay(){
+    this.release();this.closeAll();
+    const reason=this.app.game.playPlan(true);
+    if(reason)this.app.toast(reason,'bad');
+    else this.app.toast('Your opening park is ready to edit.','good');
   }
   postcard(animal?: number) {
     this.app.sfx('click');
@@ -67,9 +123,9 @@ export class Dialogs {
   }
   brief() {
     const { app } = this, s = app.sim().scenario, fresh = !app.sim().state.tick, pic = shotFor(s), done = app.sim().state.goalsDone;
-    this.show(s.name, close => [pic && h('figure', { class: 'big-shot' }, pic), s.goals.length ? h('p', { class: 'pick-line' }, paws(s.difficulty), h('b', null, DIFFICULTY[s.difficulty]), h('span', null, s.place)) : null, h('p', { class: 'lead' }, s.brief),
-      s.goals.length ? [h('h3', null, 'Goals'), h('ul', { class: 'brief-goals' }, s.goals.map((g, i) => h('li', { class: done[i] ? 'met' : '' }, icon(done[i] ? 'check' : 'flag'), h('span', null, g.label)))), h('div', { class: 'pick-facts' }, fact('coin', 'You start with', money(s.money)), s.loan ? fact('ticket', 'You owe', money(s.loan)) : null, fact('calendar', 'Time', s.deadlineMonths ? months(s.deadlineMonths) : 'No limit'))] : null,
-      h('div', { class: 'btns end' }, btn(fresh ? 'Open the zoo' : 'Back to the zoo', close, { kind: 'main', cls: 'go' }))], { cls: 'brief' });
+    this.show(s.name, close => [pic && h('figure', { class: 'big-shot' }, pic), s.design ? h('p',{class:'pick-line'},icon('brush'),h('b',null,'Custom zoo'),h('span',null,s.size.join(' × ')+' tiles')) : s.goals.length ? h('p', { class: 'pick-line' }, paws(s.difficulty), h('b', null, DIFFICULTY[s.difficulty]), h('span', null, s.place)) : null, h('p', { class: 'lead' }, s.brief),
+      s.goals.length ? [h('h3', null, s.design?.staged?'Finish the stages in order':'Goals'), h('ul', { class: 'brief-goals' }, s.goals.map((g, i) => h('li', { class: done[i] ? 'met' : '' }, icon(done[i] ? 'check' : 'flag'), h('span', null, g.label)))), h('div', { class: 'pick-facts' }, fact('coin', 'You start with', app.sim().state.freeBuild?'Unlimited funds':money(s.money)), s.loan ? fact('ticket', 'You owe', money(s.loan)) : null, fact('calendar', 'Time', s.deadlineMonths ? months(s.deadlineMonths) : 'No limit'))] : null,
+      h('div', { class: 'btns end' }, btn(fresh && !app.sim().state.planning ? 'Open the zoo' : 'Back to the zoo', close, { kind: 'main', cls: 'go' }))], { cls: 'brief' });
   }
 
   /** Open a working park from the front page with the clock running. */
@@ -139,13 +195,7 @@ export class Dialogs {
         try {
           const code = await game.exportCode();
           if (!code || !download.isConnected) throw new Error();
-          if (game.download) {
-            if (!await game.download(name, code)) throw new Error();
-          } else {
-            const url = URL.createObjectURL(new Blob([code], { type: 'text/plain' }));
-            h('a', { download: name, href: url }).click();
-            setTimeout(() => URL.revokeObjectURL(url), 30000);
-          }
+          await downloadText(game,name,code);
           note.textContent = 'Check your downloads for ' + name + '.';
         } catch { note.textContent = 'The file could not be saved here. Try Export as a code.'; }
         finally { download.disabled = false; }
@@ -155,6 +205,16 @@ export class Dialogs {
       const exporter = async () => { fill(codeBox, h('p', null, 'Packing your zoo.')); let code = ''; try { code = await game.exportCode(); } catch { /* reported below */ } if (!code) { fill(codeBox, h('p', null, 'This zoo could not be packed.')); return; } const out = h('textarea', { rows: 4, readonly: true, 'aria-label': 'Zoo code', spellcheck: 'false', onfocus: () => out.select() }); out.value = code;
         fill(codeBox, h('p', null, 'Copy all of this and keep it somewhere safe. It opens in any browser.'), out, h('div', { class: 'btns' }, btn('Copy', async () => { out.focus(); out.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* refused: ask the clipboard itself */ } if (!ok) try { await navigator.clipboard.writeText(code); ok = true; } catch { /* the text stays selected */ } note.textContent = ok ? 'Copied.' : 'Selected. Copy it with your keyboard.'; }, { kind: 'main' }))); codeBox.scrollIntoView({ block: 'nearest' }); };
       void draw();
+      const keep=mode==='save' && app.sim().state.planning && btn('Save to My designs',async event=>{
+        const control=event.currentTarget as HTMLButtonElement;
+        control.disabled=true;note.textContent='Saving a new building plan…';
+        try{
+          const result=await game.save('plan-'+Date.now().toString(36));
+          note.textContent=result.ok?'Saved a copy in Custom zoo → My designs.':result.reason??'Try Download zoo.';
+          app.sfx(result.ok?'good':'deny');
+          control.disabled=result.ok;
+        }catch{control.disabled=false;note.textContent='This plan could not be saved. Try Download zoo.';}
+      },{icon:'book',kind:'main'});
       const buttons = mode === 'save'
         ? [download, btn('Export as a code', () => void exporter(), { icon: 'out' })]
         : [picker, btn('Open zoo file', () => picker.click(), { icon: 'into' }), btn('Open a zoo code', importer, { icon: 'ticket' })];
@@ -163,7 +223,7 @@ export class Dialogs {
       }, h('span', { class: 'sample-pic' }, p.highlights.map(id => app.portrait('species', id))),
       h('span', null, h('b', null, p.name), h('small', null, `Bonus park · ${p.animals} animals · ${p.species} species`),
         h('small', null, `${p.size} × ${p.size} tiles. ${p.size > 96 ? 'Best on a fast device.' : 'A compact park with flying birds.'}`)), icon('play')));
-      return [list, samples, note, h('div', { class: 'btns' }, buttons), codeBox];
+      return [keep, list, samples, note, h('div', { class: 'btns' }, buttons), codeBox];
     }, { cls: 'wide' }); void close;
   }
 
@@ -184,12 +244,18 @@ export class Dialogs {
     const { app } = this, k = (keys: string, what: string) => h('div', { class: 'key' }, h('span', null, keys.split(' ').map(x => h('kbd', null, x))), h('span', null, what));
     const step = (kind: Parameters<App['portrait']>[0], id: string, name: string, text: string) => h('div', { class: 'how' }, h('span', { class: 'how-p' }, app.portrait(kind, id)), h('div', null, h('b', null, name), h('p', null, text)));
     this.show('How to play', () => [h('div', { class: 'hows' },
+      step('building', 'entrance', 'Start your own zoo', 'Choose Custom zoo at the title. Draw your landscape and routes. Choose Build first for free construction with time stopped. Open zoo lets you set goals, save the plan and open the gates.'),
       step('barrier', 'chain_link', 'Build an exhibit', 'Press Build and drag a fence from corner to corner. When it goes all the way around, you have an exhibit.'),
-      step('species', 'zebra', 'Design a habitat', 'Pick a species in Adopt. Choose Build habitat, turn it or shuffle it, then place it on open ground. You can change every part.'),
+      step('species', 'zebra', 'Design a habitat', 'Choose Habitats and use Draw shape for a custom outline. Pick the fences, plant the exhibit and add a viewing path. Preview the group, place the habitat and click inside to adopt.'),
       step('species', 'giraffe', 'Adopt animals', 'Choose a male, a female or a group and place them inside the exhibit. A green face means they like it.'),
       step('species', 'macaw', 'Name an animal', 'Select an animal and choose Name animal. Find it again under Named in the park guide. The camera opens a close-up.'),
       step('prop', 'acacia', 'Make it feel like home', 'Paint terrain and add rocks, shelter and toys. Under Trees, pick a plant and choose Custom to save a mix of up to six types.'),
-      step('path', 'concrete', 'Bring the guests', 'Build a path next to the fence so guests can see in. They get hungry, thirsty and tired too.'),
+      step('path', 'sunburst', 'Connect a path', 'Under Paths, pick a surface and choose Connect. Tap a shop, exhibit or station for a route to the gate, or drag between two places. Use Boardwalk to cross water.'),
+      step('building', 'fountain', 'Build a plaza', 'Use Workshop to style a shop or the entrance. Choose Plazas to lay out paths, gardens, seats and shops together. Save the design as a blueprint.'),
+      step('path', 'boardwalk', 'Run transport', 'Choose Transport, pick a monorail or gondola and place at least two stations. Connect one to the gate. For a transfer, place a stop of another line beside it. Select a line to ride it or build a station plaza.'),
+      step('path', 'paw_stones', 'Check the journey', 'In Transport, press M or use Network map to draw from above. Choose Plan trip on a line and tap a destination to see walks, transfers and rides. Select a step to inspect it.'),
+      step('species', 'lemur', 'Build by a station', 'Use the paw beside a stop to design a habitat. Give it a viewing path. Choose Find sites to compare walks and prices, then build and adopt the animals.'),
+      step('building', 'gift_shop', 'Save a starting park', 'In Custom and Freeform games, Options → Make a scenario copies your current layout, with your choice of animals and staff. Find the new plan under Custom zoo → My designs.'),
       step('staff', 'keeper', 'Hire staff', 'Zookeepers feed the animals. Maintenance workers clean up and fix fences.'),
       step('species', 'dolphin', 'Build a tank', 'Use aquarium glass all the way around. Put a water filter beside it and hire a marine specialist.'),
       step('building', 'gazebo', 'Use blueprints', 'Press Copy and drag a box around any part of your zoo to build it again. Under Blueprints there are examples to start from.'),
@@ -198,23 +264,24 @@ export class Dialogs {
       step('building', 'photo_booth', 'Make a postcard', 'Frame your favorite view and choose Make a postcard in Options or in a guest’s passport. You can save the picture on your device.')),
       app.touch() || matchMedia('(pointer: coarse)').matches ? h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around, or draw with the tool in hand'), k('Two\u00a0fingers', 'Move and zoom, any time'), k('Tap', 'Look at something')) :
       h('div', { class: 'keys' }, h('h3', null, 'Handy controls'), k('Drag', 'Move around'), k('Wheel', 'Zoom in and out'), k('Q E', 'Turn the view'), k('Space', 'Pause'), k('1 2 3', 'Speed'), k('Right-click', 'Put the tool away'), k('Double-click', 'Pick up an animal or a person'), k('Space Drag', 'Move around with a tool in hand'), k('Arrows Enter', 'Move the tool, and use it'), k('R', 'Turn what is in hand, or bend a curved path'), k('F', 'Flip a blueprint, or shuffle a habitat'), k('Alt Click', 'Pick up another like it, or its paint'),
-        k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('/', 'Search all catalogs'), k('X', 'Clear things away'), k('C', 'Copy part of the zoo'), k('Ctrl X', 'Move part of the zoo'), k('Ctrl V', 'Take up the last copy'), k('Shift C', 'Colors and paint'), k('Ctrl Z', 'Undo'), k('Ctrl Y', 'Redo'),
+        k('Shift L', 'Habitat designer'), k('Shift H', 'Building workshop'), k('Shift J', 'Plazas'), k('Shift T', 'Transport'),
+        k('B Y T J', 'Fences, paths, terrain, foliage'), k('L U I', 'Land, ocean, dinosaurs'), k('H N', 'Buildings, staff'), k('/', 'Search all catalogs'), k('X', 'Clear things away'), k('C', 'Copy part of the zoo'), k('Ctrl X', 'Move part of the zoo'), k('Ctrl V', 'Take up the last copy'), k('Shift C', 'Colors and paint'), k('Shift H', 'Building workshop'), k('Shift J', 'Plaza designer'), k('Shift T', 'Transport'), k('Ctrl Z', 'Undo'), k('Ctrl Y', 'Redo'),
         k('K', 'Change the light'), k('G V', 'Grid, cutaway view'), k('M O', 'Map, colored views'), k('Shift A E', 'Animals, exhibits'), k('Shift G S', 'Guests, staff'), k('Shift Z M', 'Zoo status, park guide'), k('P', 'Make a postcard'), k('Ctrl S', 'Save game'), k('Esc', 'Close or cancel'))], { cls: 'wide helped' });
   }
 
   /* ---- the end of a scenario ---- */
   outcome(won: boolean, toTitle: (next?: ScenarioDef) => void) {
-    const app = this.app, sim = app.sim(), s = sim.state, c = sim.scenario, took = api.calendar(sim).monthsElapsed, next = won ? nextUp(app.game.medals(), c.id) : undefined, late = !won && c.deadlineMonths != null && took >= c.deadlineMonths, met = s.goalsDone.filter(Boolean).length;
+    const app = this.app, sim = app.sim(), s = sim.state, c = sim.scenario, took = api.calendar(sim).monthsElapsed, next = won && !c.design ? nextUp(app.game.medals(), c.id) : undefined, late = !won && c.deadlineMonths != null && took >= c.deadlineMonths, met = s.goalsDone.filter(Boolean).length;
     const photo = won ? app.game.view.snapshot() : '', line = (n: string, w: string) => h('div', { class: 'big-n' }, h('strong', null, n), h('span', null, w));
     const leave = (to?: ScenarioDef) => { close(); toTitle(to); }, on = () => { app.run({ type: 'continue' }, 'open'); close(); };
     const cheer = () => [h('div', { class: 'party', 'aria-hidden': 'true' }, Array.from({ length: 26 }, () => h('i'))), photo && h('figure', { class: 'photo' }, h('img', { src: photo, alt: '' }), h('figcaption', null, `${s.zooName}, ${monthYear(s.startMonth, s.startYear, took)}`), h('span', { class: 'rosette' }, icon('star'))),
-      h('p', { class: 'lead cheer' }, `You finished ${c.name} in ${months(Math.max(1, took))}. ${next ? 'Your guests are cheering!' : 'That was the last one. You are a true zoo director!'}`)];
+      h('p', { class: 'lead cheer' }, `You finished ${c.name} in ${months(Math.max(1, took))}. ${c.design?'You reached every goal in your custom zoo.':next ? 'Your guests are cheering!' : 'That was the last one. You are a true zoo director!'}`)];
     const pity = () => [h('figure', { class: 'big-shot gray' }, shotFor(c)), h('p', { class: 'lead' }, late ? `Time is up, and ${met ? `${plural(c.goals.length - met, 'goal')} ${c.goals.length - met === 1 ? 'is' : 'are'} still not done` : 'the goals are not done yet'}. It was a good try!` : 'The zoo has run out of money, and the bank will not lend any more.'),
       h('ul', { class: 'brief-goals' }, c.goals.map((g, i) => h('li', { class: s.goalsDone[i] ? 'met' : '' }, icon(s.goalsDone[i] ? 'check' : 'flag'), h('span', null, g.label))))];
     const close = this.show(won ? 'You did it!' : late ? 'Out of time' : 'Out of money', () => [won ? cheer() : pity(),
-      h('div', { class: 'bigs-n' }, line(num(s.counters.guestsTotal), 'guests'), line(num(s.rating), 'zoo rating'), line(num(s.animals.length), 'animals'), line(money(s.money), 'cash')),
+      h('div', { class: 'bigs-n' }, line(num(s.counters.guestsTotal), 'guests'), line(num(s.rating), 'zoo rating'), line(num(s.animals.length), 'animals'), line(s.freeBuild?'Unlimited':money(s.money), 'cash')),
       next ? h('button', { class: 'next-up', onclick: () => leave(next) }, shotOf(next.id), h('span', null, h('small', null, 'Next scenario'), h('b', null, next.name), paws(next.difficulty)), icon('play')) : null,
       won ? null : h('p', { class: 'dim' }, 'You can keep playing this zoo, but the scenario will not count.'),
-      h('div', { class: 'btns end' }, btn('Main menu', () => leave()), btn('Keep playing', on, { kind: won && !next ? 'main' : 'plain' }), !won && btn('Try again', () => leave(SCENARIOS.find(x => x.id === c.id)), { kind: 'main' }))], { cls: `outcome ${won ? 'won' : 'lost'}`, locked: true });
+      h('div', { class: 'btns end' }, btn('Main menu', () => leave()), btn('Keep playing', on, { kind: won && !next ? 'main' : 'plain' }), c.design ? btn('Edit and replay',()=>s.openingPlan?this.replay():leave(c),{kind:won?'plain':'main',icon:'brush'}) : !won && btn('Try again', () => leave(SCENARIOS.find(x => x.id === c.id)), { kind: 'main' }))], { cls: `outcome ${won ? 'won' : 'lost'}`, locked: true });
   }
 }

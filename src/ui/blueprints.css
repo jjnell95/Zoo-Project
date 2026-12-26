@@ -51,7 +51,8 @@
 .grid > .it + .shelf-name { margin-top: .4rem; }
 .det.det-blueprints { align-content: start; }
 /* Two short choices of a curved path stand side by side. */
-.det-paths .det-opts .seg button { padding-inline: .36rem; }
+.det-paths .det-opts .seg button { padding-inline: .26rem; }
+.det-paths .det-opts .path-edge button { padding-inline:.05rem; }
 /* On a small phone held sideways the tabs move up beside the search key, so that the list keeps a row of its own. */
 @container mm (max-width: 44.99rem) and (max-height: 29.99rem) {
   .mm:not(.fold, .more-open) .panel:not(.list, [hidden]):has(> .tabs:not([hidden])) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto; }

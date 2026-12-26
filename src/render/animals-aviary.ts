@@ -29,6 +29,7 @@ function wader(kind:'shoebill'|'scarlet_ibis'|'secretary_bird'):RigSpec {
   return {
     size:secretary?.4:ibis?.2:.36,len:secretary?1.692:ibis?1.214:1.293,young:.378,female:.935,
     plan:{...BIRD,neckW:[.58,.42],neckMax:3.09,bob:secretary?.222:.079,headDown:secretary?-1.36:-1.29,
+      peck:secretary?[-.28,.6,1.96,-1.28]:ibis?[-.71,.348,1.207,-.89]:[-.84,.42,.42,-.856],
       eat:'peck',sleep:['stork'],oneLeg:secretary?.08:.42,shy:ibis?.47:.61,wade:!secretary,stride:secretary?1.197:.928},
     build(b) {
       const chick=b.v.young,tag=chick?'chick':'adult';
@@ -102,7 +103,7 @@ function puffin():RigSpec {
   const y=.361,x=.119,w=.094;
   return {
     size:.17,len:.51,young:.396,female:.968,
-    plan:{...BIRD,headDown:-.91,oneLeg:0,bob:.266,walkNeck:0,neckMax:2.42,waterline:.594,
+    plan:{...BIRD,peck:[-.66,.12,2.02,-.856],headDown:-.91,oneLeg:0,bob:.266,walkNeck:0,neckMax:2.42,waterline:.594,
       swimPitch:-.19,shy:.377,look:1.34,stride:.73},
     build(b) {
       const young=b.v.young,tag=young?'fledgling':'';

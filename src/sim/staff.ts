@@ -157,6 +157,10 @@ function advance(s: Sim, p: Staff): 'going' | 'there' | 'cut' {
 function walk(s: Sim, p: Staff): void {
   const now = s.state.tick, d = dutyOf(p), t = p.task;
   if (t.type === 'capture' && !d.carry && chase(s, p)) return;
+  if(t.type==='feed'&&s.d.exhibitAt[t.tile]===t.id){
+    const home=s.d.byId.exhibit(t.id);
+    if(home&&!home.tank&&home.foodAt!==t.tile&&setOut(s,p,{...t,tile:home.foodAt}))return;
+  }
   if (t.type === 'patrol' && (now + p.id) % LOOK_ROUND === 0 && findWork(s, p)) return;
   if (siteOf(s, t.type, t.id) === undefined && (t.type === 'feed' || t.type === 'clean' || t.type === 'filter' || t.type === 'heal')) { drop(s, p); return; }
   const r = advance(s, p);

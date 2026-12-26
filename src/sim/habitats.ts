@@ -1,31 +1,39 @@
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
-import type { BarrierId, BuildingId, HabitatCommand, HabitatStyle, Prop, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
+import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
+import { clearLane, lanes, type Course } from '../core/lure.ts';
+import { foraging } from '../core/enrichment.ts';
+import { starterGroup, plannedNumber } from './adoption.ts';
+import { exhibitSoils } from './community.ts';
+import { LEAPERS } from '../core/ledge.ts';
 import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
-import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROP_IDS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
+import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { inRange } from './exhibits.ts';
-import { growsOn, tankPlant } from '../core/roots.ts';
+import { chosenPlant, groves, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
+import { hillLimits,fitHills } from './hill-shape.ts';
+import type { Drawing } from './footprint.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
 import { hash2 } from '../core/rng.ts';
 import { idealLeaf, leafOf, likedToys, shelterUnits, suits } from './suitability.ts';
 import { isPost, isTreetop, NEAR, REACH } from '../core/treetops.ts';
+import { springSides } from '../core/springs.ts';
 
 interface Spot { x: number; y: number }
 type Filter = Spot & { def: 'filtration_plant'; rot: Rot };
 export interface Habitat {
+  ceiling?:Drawing;
   width: number; depth: number; fence?: BarrierId;
   ground: (Spot & { soil: TerrainId })[];
   hill: (Spot & { level: number })[];
   filter?: Filter | 'shared' | 'blocked';
-  structures: (Spot & { def: BuildingId; rot: Rot })[];
+  structures: (Spot & { def: BuildingId; rot: Rot; course?:Course })[];
   plants: Omit<Prop, 'id'>[];
 }
 
-/** A breeding pair, or the smallest social group the species needs. */
-export const starterGroup = (sp: SpeciesDef) => Math.min(sp.groupMax, Math.max(2, sp.groupMin));
+export { starterGroup };
 
 /** A box saves money on fencing. Natural and reserve layouts round off the corners
  * and leave the family space for babies. Reserve adds space for a second species. */
@@ -68,31 +76,85 @@ function flightLane(spots: Cell[], cells: Cell[], width: number, depth: number) 
 }
 
 const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && soilType(k) === id)]));
-export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
-  const sp = SPECIES[cmd.species], { width, depth, cut } = dimensions(sp, cmd.style, cmd.boxWidth);
+/** Additional controls for designing a portable layout on flat ground.
+ * In-world construction continues to use the actual site's heights. */
+/** Fractions of the inside width and depth, independent of the path band.
+ * A second shelter of the same kind gets its own ordinal. A bare spot
+ * suppresses automatic planting even if the surrounding grove is shuffled. */
+export interface Arrangement {
+  furnishings:(Spot&{id:BuildingId;index:number})[];
+  plants:(Spot&{id:PropId|null;rot?:number})[];
+}
+export interface Furnishings extends PlantChoice {
+  groups?:GroupPlans;
+  arrangement?:Arrangement;
+  /** Undefined uses the species recommendation. Null shelter and no toys leave space to build by hand. */
+  shelter?: BuildingId | null;
+  toys?: BuildingId[];
+  course?:Course;
+  water?: number;
+}
+export function furnishings(s:Sim,residents:readonly SpeciesDef[]) {
+  const tank=residents[0].water==='aquatic';
+  const shelters=BUILDING_IDS.filter(id=>{
+    const b=BUILDINGS[id],kind=b.shelter;
+    return kind&&b.capacity&&s.unlocked(b)&&residents.some(q=>q.shelter.includes(kind));
+  });
+  const toys=[...new Set(residents.flatMap(q=>likedToys(q.id)))].filter(id=>
+    !isPost(id)&&s.unlocked(BUILDINGS[id])&&(tank||BUILDINGS[id].place!=='tank'));
+  toys.sort((a,b)=>Number(foraging(b))-Number(foraging(a)));
+  return {shelters,toys};
+}
+
+export interface HabitatDrawing extends Furnishings {
+  width:number;depth:number;include:(x:number,y:number)=>boolean;
+  foliage:number;rocks:number;hills:boolean;pool:'left'|'right'|'center';
+  neighbors?:SpeciesDef[];
+  paint?:Uint8Array;
+  elevations?:Drawing;
+}
+export function suitableFences(s:Sim,sp:SpeciesDef) {
+  const tank=sp.water==='aquatic';
+  return BARRIER_IDS.map(id => BARRIERS[id]).filter(b => !!b.tank === tank && b.strength * 0.95 >= sp.force && b.height >= sp.jump &&
+    !(sp.climbs && b.climbable && b.height < 4) && s.unlocked(b) && !s.scenario.noBarriers?.includes(b.id));
+}
+
+export function sharedFences(s:Sim,sp:SpeciesDef,neighbors:readonly SpeciesDef[]=[]){
+  const options=suitableFences(s,sp);
+  if(!neighbors.length)return options;
+  const extra=neighbors.map(q=>suitableFences(s,q));
+  return options.filter(b=>extra.every(list=>list.includes(b)));
+}
+
+export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing): Habitat {
+  const sp = SPECIES[cmd.species], defaults=dimensions(sp, cmd.style, cmd.boxWidth);
+  const {width,depth}=drawing??defaults;
   const seed = SPECIES_IDS.indexOf(sp.id) * 1193 + cmd.variation, tank = sp.water === 'aquatic', box = cmd.style === 'box';
   const rnd = (n: number) => hash2(n, seed, 73), x0 = cmd.x - (width >> 1), y0 = cmd.y - (depth >> 1);
   // Ordinary wear starts on the first day. Leave time for the maintenance crew
   // to reach the fence before an adult can push through.
-  const safe = BARRIER_IDS.map(id => BARRIERS[id]).filter(b => !!b.tank === tank && b.strength * 0.95 >= sp.force && b.height >= sp.jump &&
-    !(sp.climbs && b.climbable && b.height < 4) && s.unlocked(b) && !s.scenario.noBarriers?.includes(b.id));
-  const value = (b: typeof safe[number]) => b.cost * (box ? 1 : 0.45) + (1 - b.view) * 46 + (b.strength * 0.86 < sp.force ? 21 : 0) + (sp.flight > 4 ? b.expose * 24 : 0);
+  const residents=[sp,...drawing?.neighbors??[]],shared=residents.length>1;
+  const mean=(value:(q:SpeciesDef)=>number)=>residents.reduce((n,q)=>n+value(q),0)/residents.length;
+  const safe = sharedFences(s,sp,drawing?.neighbors);
+  const value = (b: typeof safe[number]) => b.cost * (box ? 1 : 0.45) + (1 - b.view) * 46 + (b.strength * 0.86 < sp.force ? 21 : 0) + (sp.flight > 4 ? b.expose * 24 : 0)
+    + (drawing&&b.id==='moat'?43:0);
   safe.sort((a, b) => value(a) - value(b));
   const fence = safe[0]?.id;
   const cells: Cell[] = [];
   for (let j = 0; j < depth; j++) for (let i = 0; i < width; i++) {
-    if (Math.min(i, width - 1 - i) + Math.min(j, depth - 1 - j) < cut) continue;
+    if (drawing ? !drawing.include(i,j) : Math.min(i, width - 1 - i) + Math.min(j, depth - 1 - j) < defaults.cut) continue;
     cells.push({ x: i + x0, y: j + y0, i, j, key: j * width + i, soil: 'lawn' });
   }
 
   // Fill from different centres, stopping each soil at its share of the exhibit.
   // Put water down first to get a continuous pool with a gently irregular shore.
-  const mix = (Object.entries(sp.terrain) as [TerrainId, number][]).sort(([a, p], [b, q]) => Number(!!TERRAIN[b].water) - Number(!!TERRAIN[a].water) || p - q);
+  const mix = (Object.entries(exhibitSoils(residents,cells.length,drawing?.water)) as [TerrainId, number][]).sort(([a, p], [b, q]) => Number(!!TERRAIN[b].water) - Number(!!TERRAIN[a].water) || p - q);
   let remaining = cells.slice(), share = 0, pool: Spot | undefined;
   for (const [n, [soil, fraction]] of mix.entries()) {
     const wet = TERRAIN[soil].water, colors = tones.get(soil)!.filter(k => TERRAIN[k].biomes.includes(sp.biome));
     const alt = colors.length ? colors[Math.floor(rnd(38 + n) * colors.length)] : undefined;
-    const cx = (wet ? 0.65 + rnd(1) * 0.23 : rnd(n + 3)) * width, cy = (wet ? 0.28 + rnd(2) * 0.45 : rnd(n + 12)) * depth;
+    const east=0.65+rnd(1)*0.23;
+    const cx = (wet ? drawing?.pool==='left'?1-east:drawing?.pool==='center' ? .5 : east : rnd(n + 3)) * width, cy = (wet ? 0.28 + rnd(2) * 0.45 : rnd(n + 12)) * depth;
     if (wet) pool ??= { x: cx / width, y: cy / depth };
     const distance = (t: typeof cells[number]) => (t.i - cx) ** 2 + (t.j - cy) ** 2 * 0.84 + rnd(50 + t.key) * 2.2;
     remaining.sort((a, b) => distance(a) - distance(b));
@@ -102,10 +164,42 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     for (const [i, t] of patch.entries()) t.soil = !box && alt && i < Math.floor(patch.length * 0.33) ? alt : soil;
   }
 
+  // Lay down the hand-painted patches before foundations and tree roots.
+  // Paths, fences and the outline are unaffected by changing a tile.
+  if(drawing?.paint){
+    const paint=drawing.paint;
+    for(const c of cells){
+      const id=TERRAIN_IDS[paint[c.key]-1];
+      if(id&&(!tank||!TERRAIN[id].water))c.soil=id;
+    }
+    if(sp.id==='platypus'){
+      const wet=cells.filter(c=>TERRAIN[c.soil].water);
+      pool=wet.length?{
+        x:wet.reduce((n,c)=>n+c.i+.5,0)/wet.length/width,
+        y:wet.reduce((n,c)=>n+c.j+.5,0)/wet.length/depth
+      }:undefined;
+    }
+  }
+
   const structures: Habitat['structures'] = [], plants: Habitat['plants'] = [];
   const free = new Set(cells.filter(t => !TERRAIN[t.soil].water).map(t => t.key));
-  // Buildings and big rocks must leave the ground in front of every shelter open, and may not wall off part of the exhibit.
-  const dry = new Set(free), clear = new Set(sp.water === 'swim' ? cells.map(t => t.key) : dry), fronts: number[][] = [];
+  // A clear stretch of bank for drinking. Prefer shoreline with a dry
+  // approach behind it. A keeper's explicit tile choice still wins.
+  const bank=new Set<number>();
+  if(drawing&&!tank&&free.size<cells.length&&!CANOPY_BIRDS.has(sp.id)){
+    const water=new Set(cells.filter(c=>TERRAIN[c.soil].water==='fresh').map(c=>c.key));
+    const possible=cells.filter(c=>free.has(c.key)).map(c=>{
+      const edges=[width,-width,...c.i>0?[-1]:[],...c.i<width-1?[1]:[]];
+      if(!edges.some(d=>water.has(c.key+d)))return;
+      const open=edges.filter(d=>free.has(c.key+d)).length;
+      const center=Math.hypot(c.i+.5-width/2,c.j+.5-depth/2);
+      return {key:c.key,score:open-.1*center};
+    }).filter(c=>c!==undefined).sort((a,b)=>b.score-a.score);
+    const count=Math.min(Math.max(2,...residents.map(q=>q.groupMin)),5,Math.floor(free.size/6));
+    for(const t of possible.slice(0,count))bank.add(t.key);
+  }
+  // Buildings and big rocks must leave a way into each shelter and spring, and may not wall off part of the exhibit.
+  const dry = new Set(free), clear = new Set(residents.every(q=>q.water==='swim') ? cells.map(t => t.key) : dry), fronts: number[][] = [];
   /** The parts such ground falls into, less the nooks nobody misses. */
   const parts = (on: Set<number>, least = Math.max(4, cells.length / 25)) => {
     const seen = new Set<number>(), out: Set<number>[] = [];
@@ -126,24 +220,37 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   const nooks = (keys: number[]) => !tank && !CANOPY_BIRDS.has(sp.id) && parts(new Set([...clear].filter(k => !keys.includes(k))), 1).length > parts(clear, 1).length;
   /** `neat` asks for a place that leaves no nook behind it. Without it such places come first, and the others will do. */
   const place = (id: BuildingId, a: number, b: number, only?: number, neat?: boolean): boolean => {
+    if(neat===undefined&&only===undefined&&drawing?.arrangement){
+      const index=structures.filter(b=>b.def===id).length;
+      const point=drawing.arrangement.furnishings.find(m=>m.id===id&&m.index===index);
+      if(point){
+        const bld=BUILDINGS[id];
+        const u=Math.round(point.x*width-bld.w/2),v=Math.round(point.y*depth-bld.d/2);
+        if(u>=0&&v>=0&&u+bld.w<=width&&v+bld.d<=depth&&place(id,a,b,v*width+u))return true;
+        // A change of water or footprint can make a marked tile unusable.
+        a=point.x;b=point.y;
+      }
+    }
     if (neat === undefined) return place(id, a, b, only, true) || place(id, a, b, only, false);
     const d = BUILDINGS[id], dist = (t: typeof cells[number]) => (t.i - a * (width - d.w)) ** 2 + (t.j - b * (depth - d.d)) ** 2;
     for (const t of cells.slice().sort((p, q) => dist(p) - dist(q))) {
       if (t.i + d.w > width || t.j + d.d > depth || (only !== undefined && t.key !== only)) continue;
       const keys = Array.from({ length: d.w * d.d }, (_, k) => t.key + (k % d.w) + Math.floor(k / d.w) * width);
-      if (keys.some(k => !free.has(k))) continue;
-      const front = d.shelter && t.j + d.d < depth ? Array.from({ length: d.w }, (_, k) => t.key + k + d.d * width) : [], flat = id === 'mud_wallow';
-      if (!flat && (spoils(keys, d.shelter ? front : undefined) || (neat && nooks(keys)))) continue;
+      if (keys.some(k => !free.has(k)||(neat&&only===undefined&&bank.has(k)))) continue;
+      const front = id === 'hot_spring' ? springSides({ w: width, h: depth }, t.i, t.j).map(([, k]) => k)
+        : d.shelter ? (t.j + d.d < depth ? Array.from({ length: d.w }, (_, k) => t.key + k + d.d * width) : []) : undefined;
+      const flat = id === 'mud_wallow';
+      if (!flat && (spoils(keys, front) || (neat && nooks(keys)))) continue;
       for (const k of keys) { free.delete(k); if (!flat) clear.delete(k); }
-      if (d.shelter) fronts.push(front);
+      if (front) fronts.push(front);
       structures.push({ x: t.x, y: t.y, rot: 0, def: id });
       return true;
     }
     return false;
   };
   /** Posts round the middle of the habitat, a comfortable rope apart. Returns the tiles that lie under the ropes, where nothing tall may stand. */
-  function ring(): Set<number> {
-    const family = cmd.style === 'reserve' ? 6 : box ? 3 : 4, want = sp.id === 'two_toed_sloth' ? family - 1 : family, tower = !box && s.unlocked(BUILDINGS.treetop_tower);
+  function ring(climber:SpeciesDef): Set<number> {
+    const family = cmd.style === 'reserve' ? 6 : box ? 3 : 4, want = climber.id === 'two_toed_sloth' ? family - 1 : family, tower = !box && s.unlocked(BUILDINGS.treetop_tower);
     const set: Spot[] = [], under = new Set<number>(), solid = new Set(structures.flatMap(b => { const d = BUILDINGS[b.def]; return Array.from({ length: d.w * d.d }, (_, k) => (b.y - y0 + Math.floor(k / d.w)) * width + b.x - x0 + (k % d.w)); }));
     const below = (p: Spot, q: Spot) => { const len = Math.hypot(p.x - q.x, p.y - q.y), out = new Set<number>(); for (let u = 0; u <= 1; u += 0.1 / len) for (const side of [-0.42, 0, 0.42]) out.add(Math.floor(p.y + (q.y - p.y) * u + (q.x - p.x) / len * side) * width + Math.floor(p.x + (q.x - p.x) * u - (q.y - p.y) / len * side)); return out; };
     const tied = (p: Spot) => set.filter(q => { const g = Math.hypot(p.x - q.x, p.y - q.y); return g <= REACH - 0.2 && ![...below(p, q)].some(k => solid.has(k)); });
@@ -158,21 +265,99 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     }
     return under;
   }
+  const preferred=drawing?.shelter;
+  if(preferred!==null){
+  if(shared){
+    // Use common shelters where possible. Subtract capacity already installed
+    // and count every group that would be comfortable in those same shelters.
+    for(const animal of residents){
+      if(!animal.shelter.length)continue;
+      const needs= residents.filter(q=>q.shelter.some(k=>animal.shelter.includes(k)));
+      const demand=needs.reduce((n,q)=>n+plannedNumber(q.id,drawing?.groups)*shelterUnits(q),0);
+      const accepts=(id:BuildingId)=>{const kind=BUILDINGS[id].shelter;return kind&&animal.shelter.includes(kind);};
+      const places=structures.reduce((n,b)=>n+(accepts(b.def)?BUILDINGS[b.def].capacity??0:0),0);
+      const options=BUILDING_IDS.filter(id=>accepts(id)&&BUILDINGS[id].capacity&&s.unlocked(BUILDINGS[id]));
+      const rank=(id:BuildingId)=>{
+        const roof=BUILDINGS[id];
+        const accepted=needs.filter(q=>q.shelter.includes(roof.shelter!)).length;
+        const warm=roof.shelter==='heated'&&s.state.climate!=='tropical'&&needs.some(q=>!q.coldHardy);
+        if(id===preferred)return 1000;
+        return accepted*100+(warm?20:0)-roof.cost/1000;
+      };
+      const best=options.sort((a,b)=>rank(b)-rank(a))[0];
+      if(!best)continue;
+      for(let n=places;n<demand;n+=BUILDINGS[best].capacity!){
+        if(!place(best,.1+.22*(structures.length%4),.1))break;
+      }
+    }
+  }else{
   const roofs = BUILDING_IDS.map(id => BUILDINGS[id]).filter(b => b.shelter && sp.shelter.includes(b.shelter) && s.unlocked(b));
   const winter = !box && !sp.coldHardy && s.state.climate !== 'tropical';
-  const rank = (b: typeof roofs[number]) => winter && b.shelter === 'heated' ? -1 : b.cost;
+  const rank = (b: typeof roofs[number]) => b.id===preferred?-2:winter && b.shelter === 'heated' ? -1 : b.cost;
   const roof = roofs.sort((a, b) => rank(a) - rank(b))[0];
   if (roof && roof.capacity) {
-    const demand = shelterUnits(sp) * starterGroup(sp);
+    const demand = shelterUnits(sp) * plannedNumber(sp.id,drawing?.groups);
     // A platypus digs in at the water's edge. The first dry ground beside the pool will do.
     const bank = sp.id === 'platypus' ? pool : undefined;
     for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, bank ? bank.x : 0.1 + 0.25 * rnd(n + 25), bank ? bank.y : 0.1)) break;
   }
+  }
+  }
   // Treetop animals get their ropes before anything else: posts in a wide ring, each within reach of the next.
-  const roped = isTreetop(sp.id) ? ring() : new Set<number>(), later = [...roped].filter(k => free.delete(k));
+  const climber = residents.find(q=>isTreetop(q.id));
+  const roped = climber ? ring(climber) : new Set<number>(), later = [...roped].filter(k => free.delete(k));
   const toys = likedToys(sp.id).filter(k => !isPost(k) && s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));
-  const toyRank = (k: BuildingId) => k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
-  toys.sort((a, b) => toyRank(a) - toyRank(b)).slice(0, box ? 1 : 2).forEach((k, i) => k === 'hot_spring' ? place(k, 0.5, 0.45) : place(k, i ? 0.72 : 0.33, i ? 0.25 : 0.73));      // a spring goes where everybody can see it
+  const toyRank = (k: BuildingId) => k==='lure_reel'?(drawing&&sp.id==='cheetah'?-3:1e6):drawing&&foraging(k) ? -2 : k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
+  const selected=toys.sort((a, b) => toyRank(a) - toyRank(b)).slice(0, box ? 1 : 2);
+  if(shared){
+    const lists=residents.map(q=>likedToys(q.id).filter(k=>!isPost(k)&&s.unlocked(BUILDINGS[k])&&(tank||BUILDINGS[k].place!=='tank')));
+    const choices=[...new Set(lists.flat())];
+    // First give each group something to do. Then seek a second
+    // activity for each one, preferring items they can share.
+    const benefit=(id:BuildingId)=>lists.reduce((sum,list)=>{
+      if(!list.includes(id))return sum;
+      const have=selected.filter(k=>list.includes(k)).length;
+      return sum+(have===0?4:have===1?1:0);
+    },0);
+    selected.length=0;
+    while(choices.length&&selected.length<4){
+      choices.sort((a,b)=>benefit(b)-benefit(a)||toyRank(a)-toyRank(b));
+      if(!benefit(choices[0]))break;
+      selected.push(choices.shift()!);
+    }
+  }
+  if(drawing?.toys){
+    const available=furnishings(s,residents).toys;
+    selected.length=0;
+    selected.push(...[...new Set(drawing.toys)].filter(k=>available.includes(k)));
+  }
+  selected.forEach((k, i) => {
+    if(k==='lure_reel')return;
+    if(k==='hot_spring')place(k,.5,.45);
+    else place(k,i===2?.81:i===3?.14:i?.72:.33,i===2?.78:i===3?.48:i?.25:.73);
+  });
+
+  // Try sites by length of the clear run. A marked reel keeps its
+  // position, even when the player later plants a tree in its lane.
+  const courseTiles=new Set<number>();
+  if(selected.includes('lure_reel')){
+    const stop=new Set((drawing?.arrangement?.plants??[]).filter(q=>q.id)
+      .map(q=>Math.floor(q.y*depth)*width+Math.floor(q.x*width)));
+    const local={w:width,h:depth,wall:()=>false,dry:(k:number)=>free.has(k)&&!stop.has(k)};
+    const pinned=drawing?.arrangement?.furnishings.some(q=>q.id==='lure_reel');
+    const site=()=>cells.filter(t=>local.dry(t.key)).map(t=>{
+      const d=lanes(local,{x:t.i,y:t.j}).automatic();
+      return {t,len:d?Math.hypot(...d):0};
+    }).filter(p=>p.len>0).sort((a,b)=>b.len-a.len||b.t.j-a.t.j)
+      .some(({t})=>place('lure_reel',.5,.75,t.key));
+    if(pinned||!site())place('lure_reel',.5,.75);
+    const reel=structures.find(b=>b.def==='lure_reel');
+    if(reel){
+      const at={x:reel.x-x0,y:reel.y-y0},d=drawing?.course??lanes(local,at).automatic();
+      if(drawing?.course)reel.course=[...drawing.course];
+      if(d&&!clearLane(local,at,d,courseTiles))courseTiles.clear();
+    }
+  }
   for (const k of later) free.add(k);
 
   // Leave sightlines open in the middle and plant groups along the outside.
@@ -181,18 +366,52 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
   let spots = cells.filter(t => free.has(t.key)).sort((a, b) => priority(a) - priority(b));
   const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
   if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
-  const local = PROP_IDS.map(id => PROPS[id]).filter(p => s.unlocked(p) && p.kind !== 'garden' && suits(p, sp) &&
-    (tank ? tankPlant(p,sp.salinity ?? 'salt') : growsOn(p,null)));
+  const choices=plantingOptions(s,residents);
+  const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>LEAPERS.has(q.id))&&
+    !structures.some(b=>b.def==='rock_den');
+  const local = choices.filter(p=>chosenPlant(p,drawing)&&
+    (p.id!=='sun_ledge'||drawing?.stone===p.id||wantsLedge));
+  let handLeaf=0,handRock=0;
+  if(drawing?.arrangement?.plants.length){
+    const fixed=new Set<number>();
+    // Keep a clear takeoff lane and leave pole ropes undisturbed.
+    for(const point of drawing.arrangement.plants){
+      const k=Math.floor(point.x*width)+Math.floor(point.y*depth)*width;
+      if(fixed.has(k)||roped.has(k)||!spots.some(t=>t.key===k))continue;
+      if(point.id===null){fixed.add(k);continue;}
+      const p=choices.find(c=>c.id===point.id);
+      if(!p)continue;
+      if(p.kind==='rock'&&p.size===2){if(spoils([k]))continue;clear.delete(k);}
+      const x=x0+k%width,y=y0+Math.floor(k/width);
+      const side=p.size===2?.5:.25;
+      plants.push({def:p.id,x:x+side,y:y+side,rot:point.rot??rnd(1700+k)*6.28,scale:1});
+      fixed.add(k);
+      if(p.kind==='rock')handRock+=p.size;
+      else handLeaf+=leafOf(p);
+    }
+    spots=spots.filter(t=>!fixed.has(t.key));
+  }
+  if(courseTiles.size)spots=spots.filter(t=>!courseTiles.has(t.key));
+  if(bank.size)spots=spots.filter(t=>!bank.has(t.key));
+  const groups=drawing&&!tank&&!lane&&!roped.size?groves(cells,spots,width,depth,residents,rnd,drawing):undefined;
+  if(groups)spots=groups.spots;
   function plant(rocks: boolean, goal: number) {
-    const options = local.filter(p => rocks ? p.kind === 'rock' : !!leafOf(p));
+    const available = local.filter(p => rocks ? p.kind === 'rock' : !!leafOf(p));
+    const options = shared ? sharedPlants(available,residents,drawing) : available;
+    if(rocks&&groups){
+      const edge=(t:Cell)=>(groups.bank(t)?-2.05:0)+Math.abs(border(t)-1)*.67+rnd(3170+t.key)*1.6;
+      spots.sort((a,b)=>edge(a)-edge(b));
+    }
     const amount = (p: typeof options[number]) => rocks ? p.size : leafOf(p);
     if (!options.length) return;
-    const worth = (p: typeof options[number]) => amount(p) / (box ? p.cost : Math.sqrt(p.cost));
+    const worth = (p: typeof options[number]) => amount(p) * (shared?residents.filter(q=>suits(p,q)).length**2:1) / (box ? p.cost : Math.sqrt(p.cost));
     options.sort((a, b) => worth(b) - worth(a));
     const perches = !rocks && CANOPY_BIRDS.has(sp.id) ? options.filter(p=>BOUGHS[p.id]) : [];
     // Where the local biome supports them, reserve the first suitable
     // rock for basking and the first flexible stem for a seahorse.
-    const feature = rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
+    const feature = rocks && wantsLedge && !handRock && goal>=1 ?
+      options.find(p=>p.id==='sandstone_slab')??options.find(p=>p.id==='sun_ledge') :
+      rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
       !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) :
       !rocks && sp.id === 'leafy_seadragon' ? options.find(p => p.id === 'kelp') ?? options.find(p => p.flexible) : null;
     let n = 0;
@@ -203,27 +422,36 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
       const pool = (within.length ? within : options).filter(p => !roped.has(t.key) || (p.kind !== 'tree' && p.height < (p.kind === 'rock' ? 0.5 : 0.85)));
       if (!pool.length) continue;
       // Put the first perches on the perimeter, reaching into open air.
-      const perch = perches.length && n < Math.max(2,starterGroup(sp)) ? perches[n % perches.length] : null;
-      const p = perch ?? (n === 0 ? feature : null) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      const perch = perches.length && n < Math.max(2,plannedNumber(sp.id,drawing?.groups)) ? perches[n % perches.length] : null;
+      const p = perch ?? (n === 0 ? feature : null) ?? groups?.choose(t,pool,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
       if (p.kind === 'rock' && p.size === 2) { if (spoils([t.key])) continue; clear.delete(t.key); }
       const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
         Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);
       const offset = (k: number) => p.size === 2 ? 0.5 : rnd(k) < 0.5 ? 0.25 : 0.75;
-      plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot, scale: 0.85 + rnd(980 + t.key) * 0.3 });
+      // atan2 may point a perch clockwise. Save the same bearing in
+      // the non-negative range used by portable blueprints and rotations.
+      plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot:rot<0?rot+2*Math.PI:rot, scale: groups&&p.kind==='tree'?.98+rnd(980+t.key)*.17:0.85+rnd(980+t.key)*.3 });
       goal -= amount(p); n++;
     }
   }
-  plant(false, idealLeaf(sp) * cells.length);
-  plant(true, sp.rocks * cells.length / 10);
+  plant(false, mean(idealLeaf) * cells.length * (drawing?.foliage??1)-handLeaf);
+  plant(true, mean(q=>q.rocks) * cells.length / 10 * (drawing?.rocks??1)-handRock);
   // A knoll for climbing on flat sites. Every corner it lifts is surrounded by four
   // free, dry tiles. The rim, waterline and foundations keep their original heights.
   const hill: Habitat['hill'] = [], world = s.state.world, stride = world.w + 1;
-  const level = world.heights[cells[0].y * stride + cells[0].x], rise = Math.min(sp.relief, MAX_LEVEL - level);
-  if (!box && !tank && rise > 0 && x0 >= 0 && y0 >= 0 && x0 + width <= world.w && y0 + depth <= world.h &&
+  const level = drawing?0:world.heights[cells[0].y * stride + cells[0].x], rise = Math.min(Math.max(...residents.map(q=>q.relief)), MAX_LEVEL - level);
+  const ceiling=drawing&&!tank?hillLimits(width,depth,k=>free.has(k)&&!roped.has(k)&&!courseTiles.has(k)):undefined;
+  if(ceiling&&drawing?.elevations&&drawing.hills){
+    const d=fitHills(drawing.elevations,ceiling);
+    d.tiles.forEach((lift,k)=>{
+      if(lift)hill.push({x:x0+k%d.w,y:y0+Math.floor(k/d.w),level:level+lift});
+    });
+  }else if (!box && !tank && rise > 0 && (drawing?drawing.hills:
+    x0 >= 0 && y0 >= 0 && x0 + width <= world.w && y0 + depth <= world.h &&
     cells.every(t => {
       const v = t.y * stride + t.x;
       return [v, v + 1, v + stride, v + stride + 1].every(k => world.heights[k] === level);
-    })) {
+    }))) {
     const dry = new Set<number>();
     for (const { i, j, key } of cells) if (i && j && [key, key - 1, key - width, key - width - 1].every(k => free.has(k) && !roped.has(k))) dry.add(key);
     const room = (k: number) => [-1, 1, -width, width].filter(d => dry.has(k + d)).length;
@@ -253,7 +481,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand): Habitat {
     for (const p of plants) { turn(p, 0, 0); p.rot = (p.rot + (4 - rot) * Math.PI / 2) % (2 * Math.PI); }
   }
   const filter = tank && cmd.filter ? filterSite(s, cmd, w, h, ground) : undefined;
-  return { width: w, depth: h, fence, ground, hill, structures, plants, filter };
+  return { width: w, depth: h, fence, ground, hill, structures, plants, filter, ...(ceiling?{ceiling}:{}) };
 }
 
 /** Use an existing filter before buying another. Try the back first, leaving a tile

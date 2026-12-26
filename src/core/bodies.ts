@@ -7,11 +7,17 @@ export const drawnSize = (size: number): number => 1.68 * size ** 0.548;
 
 /** Reach of the drawn body in shares of that length: ahead of its middle, behind it, and half its width, ears and antlers aside. Measured from the drawings (`npm test -- bodies` says so when one has changed). */
 const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number]>> = {
+  gaur:[.59,.46,.15],nilgai:[.64,.50,.15],chital:[.59,.43,.13],blackbuck:[.6,.44,.13],
+  sloth_bear:[.62,.4,.16],fishing_cat:[.63,.67,.13],painted_stork:[.59,.45,.13],lion_tailed_macaque:[.42,.68,.12],
+  bighorn:[.58,.45,.15],elk:[.62,.42,.13],whitetail:[.62,.45,.13],coyote:[.69,.72,.12],
+  sandhill_crane:[.57,.48,.15],wild_turkey:[.38,.63,.19],american_badger:[.61,.67,.22],trumpeter_swan:[.51,.45,.16],
+  eland:[.59,.44,.17],waterbuck:[.61,.45,.14],wild_ass:[.57,.39,.14],guineafowl:[.45,.49,.22],
+  honey_badger:[.61,.67,.15],sulcata:[.57,.43,.29],aardwolf:[.7,.76,.13],amur_tiger:[.58,.63,.13],
   gerenuk: [0.53, 0.35, 0.09], pallas_cat: [0.58, 0.83, 0.2], crested_porcupine: [0.55, 0.62, 0.17], japanese_macaque: [0.62, 0.42, 0.22],
-  zebra: [0.57, 0.39, 0.14], giraffe: [0.55, 0.3, 0.1], lion: [0.56, 0.58, 0.12], elephant: [0.49, 0.35, 0.17], white_rhino: [0.61, 0.44, 0.16],
-  hippo: [0.62, 0.45, 0.2], cheetah: [0.51, 0.71, 0.09], ostrich: [0.45, 0.47, 0.18], warthog: [0.65, 0.46, 0.13], gorilla: [0.45, 0.37, 0.25],
-  lemur: [0.32, 0.39, 0.08], okapi: [0.61, 0.4, 0.13], orangutan: [0.41, 0.35, 0.22], tiger: [0.55, 0.6, 0.11], red_panda: [0.38, 0.62, 0.1],
-  giant_panda: [0.56, 0.39, 0.18], snow_leopard: [0.55, 0.88, 0.12], camel: [0.64, 0.36, 0.12], gray_wolf: [0.68, 0.47, 0.11], brown_bear: [0.56, 0.39, 0.15],
+  zebra: [0.57, 0.39, 0.14], giraffe: [0.55, 0.3, 0.1], lion: [0.56, 0.58, 0.12], elephant: [0.49, 0.35, 0.17], white_rhino: [0.61, 0.44, 0.17],
+  hippo: [0.63, 0.44, 0.2], cheetah: [0.51, 0.71, 0.09], ostrich: [0.45, 0.47, 0.18], warthog: [0.65, 0.46, 0.13], gorilla: [0.45, 0.37, 0.25],
+  lemur: [0.32, 0.39, 0.08], okapi: [0.61, 0.4, 0.13], orangutan: [0.41, 0.35, 0.22], tiger: [0.55, 0.6, 0.11], red_panda: [0.384, 0.639, 0.113],
+  giant_panda: [0.573, 0.414, 0.221], snow_leopard: [0.55, 0.88, 0.12], camel: [0.64, 0.36, 0.12], gray_wolf: [0.7, 0.535, 0.13], brown_bear: [0.56, 0.39, 0.15],
   bison: [0.56, 0.48, 0.16], moose: [0.59, 0.41, 0.12], pronghorn: [0.59, 0.38, 0.13], jaguar: [0.56, 0.6, 0.12], giant_anteater: [0.52, 0.66, 0.09],
   capybara: [0.6, 0.47, 0.18], flamingo: [0.48, 0.38, 0.11], kangaroo: [0.32, 0.82, 0.14], crocodile: [0.45, 0.55, 0.16], komodo_dragon: [0.48, 0.66, 0.18],
   giant_tortoise: [0.64, 0.45, 0.34], polar_bear: [0.61, 0.4, 0.14], penguin: [0.24, 0.2, 0.21], peafowl: [0.29, 1.46, 0.1], gazelle: [0.63, 0.42, 0.14],
@@ -38,7 +44,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   harbor_seal: [0.49, 0.54, 0.13], bluespot: [0.28, 0.73, 0.14], allosaurus: [0.42, 0.58, 0.07], iguanodon: [0.45, 0.56, 0.09],
   protoceratops: [0.48, 0.52, 0.15], dimetrodon: [0.39, 0.62, 0.11], therizinosaurus: [0.42, 0.55, 0.12], ichthyosaurus: [0.51, 0.49, 0.08],
   // Lakeside animals
-  black_rhino: [0.63, 0.44, 0.17], grevy: [0.57, 0.39, 0.14], wild_horse: [0.57, 0.44, 0.14], caribou: [0.57, 0.42, 0.16],
+  black_rhino: [0.62, 0.44, 0.17], grevy: [0.57, 0.39, 0.14], wild_horse: [0.57, 0.44, 0.14], caribou: [0.57, 0.42, 0.16],
   musk_ox: [0.58, 0.46, 0.2], yak: [0.58, 0.54, 0.2], markhor: [0.57, 0.42, 0.14], impala: [0.57, 0.43, 0.12],
   saiga: [0.63, 0.42, 0.13], pygmy_hippo: [0.58, 0.44, 0.16], caracal: [0.65, 0.54, 0.1], serval: [0.6, 0.55, 0.08],
   ocelot: [0.61, 0.81, 0.1], arctic_fox: [0.48, 0.71, 0.12], maned_wolf: [0.6, 0.48, 0.1], spectacled_bear: [0.6, 0.47, 0.17],

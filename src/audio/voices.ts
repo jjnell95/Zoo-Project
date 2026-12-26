@@ -2,9 +2,15 @@
 import type { SpeciesId } from '../core/types.ts';
 import { curve, dice, level, lift, Peak } from './dsp.ts';
 
-export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl' | 'siamang';
+export type Voice = 'roar' | 'growl' | 'trumpet' | 'snort' | 'hum' | 'grunt' | 'hoot' | 'giggle' | 'howl' | 'rattle' | 'bray' | 'seal' | 'honk' | 'squawk' | 'cluck' | 'whistle' | 'song' | 'bubble' | 'hiss' | 'squeak' | 'rex' | 'horn' | 'screech' | 'toco' | 'hornbill' | 'laugh' | 'peep' | 'falcon' | 'rasp' | 'owl' | 'siamang' | 'bleat' | 'bugle' | 'mew' | 'gobble' | 'crane' | 'bugleSwan' | 'yip' | 'wheeze' | 'wolf';
 /** Which call, how high (1 as made) and how loud. */
 export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
+  gaur:['grunt',.62,.87],nilgai:['snort',1.16,.69],chital:['mew',.99,.74],blackbuck:['bleat',1.48,.62],
+  sloth_bear:['growl',.93,.79],fishing_cat:['rasp',1.27,.68],painted_stork:['cluck',.74,.64],lion_tailed_macaque:['hoot',1.63,.73],
+  bighorn:['bleat',1,.68],elk:['bugle',1,.81],whitetail:['snort',1.43,.68],coyote:['yip',1,.81],
+  sandhill_crane:['crane',1,.67],wild_turkey:['gobble',1,.82],american_badger:['growl',1.34,.66],trumpeter_swan:['bugleSwan',1,.77],
+  eland:['grunt',.71,.8],waterbuck:['snort',.98,.69],wild_ass:['bray',1.1,.86],guineafowl:['cluck',1.54,.88],
+  honey_badger:['growl',1.55,.71],sulcata:['hiss',1.36,.52],aardwolf:['growl',1.78,.57],amur_tiger:['roar',.83,.95],
   gerenuk: ['snort', 1.58, .62], pallas_cat: ['growl', 1.86, .72], crested_porcupine: ['rattle', .74, .9], japanese_macaque: ['hoot', 1.62, .8],
   ceratosaurus: ['rex', 1.22, .92],
   acrocanthosaurus: ['rex', .87],
@@ -166,7 +172,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   raccoon: ['squeak', 1.12],
   tapir: ['whistle', 0.75],
   alpaca: ['hum', 1.8],
-  crowned_crane: ['honk', 1.6],
+  crowned_crane: ['crane',1.28,.67],
   cassowary: ['horn', 0.64],
   fennec: ['squeak', 1.37],
   aardvark: ['snort', 1.23],
@@ -187,9 +193,9 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   mosasaurus: ['rex', 0.72],
   megalodon: ['bubble', 0.44],
   siamang: ['siamang'], spider_monkey: ['bray', 1.75, .8], golden_lion_tamarin: ['peep', 1.42, .8], two_toed_sloth: ['rasp', .62, .6],
-  zebra: ['bray', 1.1], giraffe: ['hum', 0.8], lion: ['roar'], elephant: ['trumpet'], white_rhino: ['snort', 0.75], hippo: ['grunt', 0.6], cheetah: ['squeak', 0.62], ostrich: ['horn', 1.05, 0.7], warthog: ['snort', 1.25],
+  zebra: ['bray', 1.1], giraffe: ['hum', 0.8], lion: ['roar'], elephant: ['trumpet'], white_rhino: ['snort', 0.75], hippo: ['wheeze'], cheetah: ['squeak', 0.62], ostrich: ['horn', 1.05, 0.7], warthog: ['snort', 1.25],
   gorilla: ['grunt'], lemur: ['giggle', 0.9], okapi: ['hum', 1.2], orangutan: ['hoot', 0.62], tiger: ['roar', 1.12], red_panda: ['squeak', 0.9], giant_panda: ['hum', 1.7], snow_leopard: ['growl', 1.25], camel: ['hum', 1],
-  gray_wolf: ['howl'], brown_bear: ['growl', 0.82], bison: ['snort', 0.68], moose: ['horn', 1.25, 0.8], pronghorn: ['snort', 1.5], jaguar: ['growl', 1.05], giant_anteater: ['snort', 1.35, 0.8], capybara: ['squeak', 0.72], flamingo: ['honk', 1.25],
+  gray_wolf: ['wolf'], brown_bear: ['growl', 0.82], bison: ['snort', 0.68], moose: ['horn', 1.25, 0.8], pronghorn: ['snort', 1.5], jaguar: ['growl', 1.05], giant_anteater: ['snort', 1.35, 0.8], capybara: ['squeak', 0.72], flamingo: ['honk', 1.25],
   kangaroo: ['grunt', 1.5, 0.8], crocodile: ['hiss', 0.7], komodo_dragon: ['hiss', 0.85], giant_tortoise: ['hiss', 1.1, 0.7], polar_bear: ['growl', 0.76], penguin: ['honk'], peafowl: ['squawk'],
   gazelle: ['snort', 1.7, 0.8], wildebeest: ['grunt', 0.85], gemsbok: ['snort', 1.05], hyena: ['giggle'], meerkat: ['squeak', 1.2], black_bear: ['growl', 0.98], mandrill: ['grunt', 1.35], chimpanzee: ['hoot'], leopard: ['growl', 1.12], black_panther: ['growl', 1.1], ibex: ['snort', 1.4], emperor_penguin: ['honk', 0.78],
   dolphin: ['whistle'], beluga: ['whistle', 0.8], sea_lion: ['seal'], sea_otter: ['squeak', 1.1], sea_turtle: ['bubble', 0.8], reef_shark: ['bubble', 0.7], hammerhead: ['bubble', 0.62], manta_ray: ['bubble', 0.75], octopus: ['bubble', 1.15], sunfish: ['bubble', 0.9], walrus: ['seal', 0.6], orca: ['song'], great_white: ['bubble', 0.55],
@@ -223,6 +229,101 @@ function sweep(sr: number, long: number, f: readonly (readonly [number, number])
 const PUFF = [[0, 0], [0.12, 1], [0.5, 0.7], [1, 0]] as const;
 
 const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
+  // Hippos start with a long breathy note followed by a descending
+  // series of clipped, very low, resonant honks across the pool.
+  wheeze:(sr,k)=>{
+    const breath=call(sr,.974,k,{f:[[0,92],[.17,157],[.38,169],[.56,158],[.78,127],[1,65]],
+      on:[[0,0],[.13,.55],[.33,1],[.63,.83],[.84,.59],[1,0]],
+      mouth:[[[0,441],[.48,553],[.87,425],[1,328]],[[0,968],[.45,1107],[1,497]]],
+      q:3.87,air:.52,rough:.61,rasp:39,sharp:.24},1534);
+    const honk=(f:number,d:number,s:number)=>call(sr,d,k,{f:[[0,f*.74],[.16,f*1.22],[.39,f],[.78,f*.72],[1,f*.59]],
+      on:[[0,0],[.16,1],[.43,.73],[.78,.56],[1,0]],
+      mouth:[[[0,302],[.23,409],[1,241]],[[0,592],[.31,761],[1,524]]],q:4.5,rough:.73,rasp:31,air:.22,sharp:.14},s);
+    return row(sr,[[0,breath,.83],[.86,honk(103,.367,1552)],[1.227,honk(98,.336,1553),.92],
+      [1.583,honk(97,.29,1554),.86],[1.938,honk(89,.227,1555),.61]]);
+  },
+  // Two sources sound together in an elk bugle. A low rough bellow
+  // carries on under a rising, almost pure whistle, followed by grunts.
+  bugle:(sr,k)=>{
+    const base=call(sr,1.89,k,{f:[[0,118],[.22,161],[.69,147],[.83,124],[1,74]],
+      on:[[0,0],[.08,.84],[.2,1],[.49,.59],[.73,.67],[.84,.92],[1,0]],
+      mouth:[[[0,422],[.26,581],[.64,763],[1,327]],[[0,861],[.5,1150],[1,740]]],
+      q:4.3,air:.21,rough:.65,rasp:29,sharp:.2},1011);
+    const pipe=sweep(sr,1.63,[[0,487*k],[.14,782*k],[.35,1330*k],[.48,1587*k],[.57,1641*k],
+      [.66,1619*k],[.75,1591*k],[.83,1424*k],[.91,840*k],[1,464*k]],
+      [[0,0],[.14,.46],[.33,.82],[.56,1],[.76,.81],[.91,.47],[1,0]],[.23,.05],.009);
+    const chuck=(s:number)=>call(sr,.162,k,{f:[[0,163],[.26,196],[1,112]],on:PUFF,
+      mouth:[[[0,584],[1,339]],[[0,1410],[1,840]]],rough:.68,air:.34,rasp:37},s);
+    return row(sr,[[0,base],[.126,pipe,.47],[1.92,chuck(1013),.56],[2.15,chuck(1017),.39]]);
+  },
+  // Soft rising mew, used by cows to keep contact with the herd.
+  mew:(sr,k)=>call(sr,.814,k,{f:[[0,274],[.15,339],[.47,508],[.7,534],[.89,432],[1,301]],
+    on:[[0,0],[.16,.53],[.4,.92],[.63,1],[.84,.65],[1,0]],
+    mouth:[[[0,660],[.47,991],[1,679]],[[0,1505],[1,1800]]],rough:.21,air:.064,sharp:.39,rasp:9},1103),
+  // A wolf slides up into a sustained note, tightening its mouth
+  // into a small O and letting the note fall away as the air runs out.
+  // A pup wavers and cracks on the way up. Use one phase throughout.
+  wolf:(sr,k)=>{
+    const pup=k>1.5;
+    const pitch=curve(pup?[[0,216],[.1,360],[.2,318],[.26,404],[.41,429],[.57,397],[.63,425],[.81,393],[.89,318],[1,261]]:
+      [[0,197],[.047,253],[.093,337],[.14,379],[.23,409],[.32,414],[.48,399],[.61,418],[.7,413],[.8,386],[.91,363],[.97,326],[1,219]]);
+    const envelope=curve(pup?[[0,0],[.09,.57],[.185,.13],[.25,.85],[.54,1],[.86,.42],[1,0]]:
+      [[0,0],[.042,.33],[.11,.72],[.19,.86],[.37,1],[.59,.89],[.66,.92],[.82,.71],[.942,.37],[1,0]]);
+    const out=new Float32Array(Math.round(sr*(pup?1.77:k>1?2.24:2.495)));
+    const rand=dice(pup?79:24);
+    let breath=0,wander=0,phase=0;
+    for(let i=0;i<out.length;i++){
+      const u=i/out.length,t=i/sr;
+      if(i%125===0)wander+=.29*((rand()-.5)-wander);
+      const quaver=(pup?.022:.005)*Math.sin(TAU*4.36*t+Math.sin(t*6.2));
+      const f=pitch(u)*k*(1+quaver+.008*Math.sin(t*17.1)+wander*(pup?.089:.042));
+      const air=1-Math.sin(u*Math.PI)**.31;
+      phase+=TAU*f/sr;
+      breath=.72*breath+.28*(rand()*2-1);
+      const rough=.022+air*.56+(pup?.041:.018);
+      const voice=Math.sin(phase)+(.43-.21*Math.sin(Math.PI*u))*Math.sin(2*phase-.4)+
+        (.096+.14*air)*Math.sin(3*phase+.91)+.037*Math.sin(4*phase+1.5)+.015*Math.sin(5*phase);
+      out[i]=envelope(u)*(voice*(1+rough*.58*Math.sin(37*t))+breath*rough);
+    }
+    return out;
+  },
+  // Coyotes break a rising howl into high yips. No two notes have the
+  // same spacing or length, and a second voice overlaps the first.
+  yip:(sr,k)=>{
+    const yelp=(f:number,d:number,s:number)=>call(sr,d,k,{f:[[0,f*.68],[.34,f*1.19],[.58,f],[1,f*.47]],
+      on:[[0,0],[.12,.85],[.29,1],[.63,.76],[1,0]],mouth:[[[0,820],[.52,1220],[1,706]],
+      [[0,1655],[1,2254]]],air:.11,rough:.27,sharp:.3,rasp:32},s);
+    const howl=sweep(sr,1.286,[[0,438*k],[.17,629*k],[.43,833*k],[.56,769*k],[.76,842*k],[1,602*k]],
+      [[0,0],[.24,.7],[.48,1],[.75,.82],[.9,.54],[1,0]],[.22,.094,.056],.019);
+    return row(sr,[[0,yelp(782,.129,151)],[.167,yelp(924,.17,172),.81],[.315,howl,.48],
+      [1.04,yelp(1072,.137,190),.34],[1.31,yelp(798,.18,192),.45],[1.67,yelp(892,.194,199),.91]]);
+  },
+  // A rolling string of gobbles. Start fast and bright, then let both
+  // pitch and spacing fall away toward the end of the breath.
+  gobble:(sr,k)=>row(sr,[434,569,531,477,512,443,476,421,403,374,349,316].map((f,i)=>{
+    const d=.067+i*.0038;
+    return [.063*i+.0019*i*i,call(sr,d,k,{f:[[0,f*.75],[.26,f*1.11],[.6,f],[1,f*.41]],
+      on:[[0,0],[.19,1],[.47,.88],[.79,.51],[1,0]],mouth:[[[0,744],[.36,957],[1,588]],
+      [[0,1420],[1,1024]],[[0,2160],[1,1841]]],q:3.8,sharp:.18,air:.2,rough:.46,rasp:46},1535+i),
+      i===0?.62:1-.48*(i/11)**2] as const;
+  })),
+  crane:(sr,k)=>{
+    const rattle=(f:number,d:number,s:number)=>call(sr,d,k,{f:[[0,f*.68],[.17,f],[.54,f*.934],[.85,f*1.04],[1,f*.82]],
+      on:[[0,0],[.08,.79],[.29,1],[.81,.76],[1,0]],mouth:[[[0,743],[.5,940],[1,715]],
+      [[0,1190],[1,1315]],[[0,2444],[1,1875]]],q:5,rough:.84,sharp:.14,rasp:21,air:.2},s);
+    return row(sr,[[0,rattle(401,.615,1885)],[.747,rattle(486,.217,1889),.86],[1.08,rattle(463,.31,1892),.86]]);
+  },
+  // Brass tone of the swan, with a darker, shorter reply.
+  bugleSwan:(sr,k)=>{
+    const note=(f:number,d:number,s:number)=>call(sr,d,k,{f:[[0,.73*f],[.12,.94*f],[.27,f],[.65,.984*f],[1,.83*f]],
+      on:[[0,0],[.11,.72],[.28,1],[.76,.87],[.89,.59],[1,0]],mouth:[[[0,512],[.22,623],[1,536]],
+      [[0,957],[1,899]],[[0,1690],[1,1392]]],rough:.14,sharp:.134,rasp:12,air:.084},s);
+    return row(sr,[[0,note(274,.512,1921)],[.681,note(242,.315,1927),.76]]);
+  },
+  bleat:(sr,k)=>call(sr,.91,k,{f:[[0,204],[.16,317],[.26,304],[.34,321],[.45,286],
+    [.54,295],[.63,266],[.78,288],[.86,218],[1,187]],
+    on:[[0,0],[.13,1],[.75,.78],[1,0]],mouth:[[[0,580],[.16,817],[1,642]],
+    [[0,1180],[.64,1480],[1,1109]]],rough:.64,rasp:12,sharp:.26,air:.096},1479),
   // The throat sac booms on a closed mouth, and between two booms the mouth opens for a bark that jumps up at the end.
   siamang: (sr,k) => {
     const boom = (f:number,t:number) => sweep(sr,t,[[0,.86*f*k],[.3,f*k],[1,.93*f*k]],[[0,0],[.16,1],[.7,.86],[1,0]],[.34,.09,.03],.004);
@@ -293,6 +394,25 @@ const MAKE: Record<Voice, (sr: number, k: number) => Float32Array> = {
   horn: (sr, k) => call(sr, 1.6, k, { f: [[0, 118], [0.2, 164], [0.55, 172], [0.75, 150], [1, 104]], on: [[0, 0], [0.12, 0.8], [0.5, 1], [0.8, 0.6], [1, 0]], mouth: [[[0, 330], [0.4, 520], [1, 320]], [[0, 760], [0.4, 1050], [1, 720]]], rough: 0.14, rasp: 30, air: 0.05, q: 3 }, 60),
   screech: (sr, k) => { const h = (s: number, l: number, f: number) => call(sr, l, k, { f: [[0, f], [0.25, f * 1.35], [1, f * 0.7]], on: PUFF, mouth: [[[0, 1300], [1, 1000]], [[0, 2700], [1, 2100]]], rough: 0.5, rasp: 58, air: 0.18, q: 3.4 }, s); return row(sr, [[0, h(61, 0.14, 560), 0.7], [0.18, h(62, 0.14, 600), 0.8], [0.38, h(63, 0.48, 760)]]); },
 };
-const DEEP: ReadonlySet<Voice> = new Set(['roar', 'growl', 'rex', 'hum', 'grunt', 'horn', 'snort']);
+const DEEP: ReadonlySet<Voice> = new Set(['roar', 'growl', 'rex', 'hum', 'grunt', 'horn', 'snort','wheeze']);
+export type VoiceStage='adult'|'female'|'young';
+const FEMALE:Partial<typeof VOICE>={gray_wolf:['wolf',1.175,.96],coyote:['yip',1.11,.8],elk:['mew',1,.7],wild_turkey:['cluck',.96,.77],
+  lion:['roar',1.15,.89],moose:['mew',.64,.74],bighorn:['bleat',1.17,.68]};
+const YOUNG:Partial<typeof VOICE>={
+  gaur:['mew',.79,.63],nilgai:['mew',1.11,.64],chital:['mew',1.59,.61],blackbuck:['bleat',1.82,.58],
+  sloth_bear:['grunt',1.39,.64],fishing_cat:['mew',1.5,.64],painted_stork:['peep',.86,.57],lion_tailed_macaque:['hoot',2.17,.58],
+  elk:['mew',1.7,.62],moose:['mew',1.24,.6],bighorn:['bleat',1.58,.55],whitetail:['mew',1.55,.6],
+  sandhill_crane:['peep',.86,.64],crowned_crane:['peep',.94,.64],trumpeter_swan:['peep',.74,.6],
+  wild_turkey:['peep',1.19,.64],guineafowl:['peep',1.14,.67],peafowl:['peep',1.05,.64],
+  coyote:['yip',1.26,.64],gray_wolf:['wolf',1.87,.56],bison:['mew',.91,.59],
+  lion:['mew',.82,.62],tiger:['mew',.94,.59],amur_tiger:['mew',.91,.59],cheetah:['mew',1.47,.59],
+  hippo:['grunt',1.16,.63],elephant:['trumpet',1.82,.55],asian_elephant:['trumpet',1.93,.55]
+};
+/** Use the shared adult buffer where age and sex do not change the call. */
+export function voiceStage(id:SpeciesId,sex?:'m'|'f',young=false):VoiceStage {
+  return young&&YOUNG[id]?'young':sex==='f'&&FEMALE[id]?'female':'adult';
+}
 /** The call of a species, ready to play. Whistles and squeaks sit where the ear is keenest, so they are held back. */
-export function voiceOf(s: SpeciesId, sr: number): Float32Array { const [v, k = 1, loud = 1] = VOICE[s], hold = v === 'peep' || v === 'rasp' || v === 'falcon' || v === 'whistle' || v === 'squeak' || v === 'squawk' || v === 'giggle' || v === 'screech' ? 0.55 : v === 'howl' || v === 'song' || v === 'trumpet' ? 0.72 : 1; const d = MAKE[v](sr, k); if (DEEP.has(v)) lift(d, Math.min(0.85, 0.62 / k ** 0.5), sr); return level(d, 0.17 * loud * hold, 0.8); }
+export function voiceOf(s:SpeciesId,sr:number,kind:VoiceStage='adult'):Float32Array {
+  const [v,k=1,loud=1]=(kind==='young'?YOUNG[s]:kind==='female'?FEMALE[s]:undefined)??VOICE[s];
+  const hold = v==='bugle'||v==='yip'?.64:v === 'peep' || v === 'rasp' || v === 'falcon' || v === 'whistle' || v === 'squeak' || v === 'squawk' || v === 'giggle' || v === 'screech' ? 0.55 : v === 'wolf' || v === 'howl' || v === 'song' || v === 'trumpet' ? 0.72 : 1; const d = MAKE[v](sr, k); if (DEEP.has(v)) lift(d, Math.min(0.85, 0.62 / k ** 0.5), sr); return level(d, 0.17 * loud * hold, 0.8); }

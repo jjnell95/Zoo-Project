@@ -4,6 +4,7 @@ import type { Cue } from './animals-motion.ts';
 import { patch, type Shade } from './view-shade.ts';
 import { coatMap, COAT_COLOR, COAT_LIGHT, COAT_NORMAL, COAT_PARS } from './view-coat.ts';
 import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from './patterns.ts';
+import { PIGMENT } from './view-pigment.ts';
 import { INDIVIDUAL, PRINT_PARS, plates } from './view-pattern.ts';
 
 /** One painting for both distances. An authored animal with UVs and no
@@ -24,13 +25,13 @@ const plateUniforms = (plate: NonNullable<AnimalModel['plate']>) => ({ ...plates
   uPlateCell:{value:new THREE.Vector2(plate.cell % PATTERN_COLS, Math.floor(plate.cell / PATTERN_COLS))} });
 /** The unlit studio version, for portraits and the placement preview. The
  * herd's portraits also show the painting without an individual's shift. */
-export function stillPaint(material: THREE.MeshLambertMaterial, plate: NonNullable<AnimalModel['plate']>) {
+export function stillPaint(material: THREE.MeshLambertMaterial, plate: NonNullable<AnimalModel['plate']>,pigment=0) {
   material.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms,plateUniforms(plate));
+    Object.assign(sh.uniforms,plateUniforms(plate),{uPigment:{value:pigment}});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PLATE_VERTEX)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvPattern = uv.x < 0. ? vec2(0.) : ${cellOf('uv')};`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + PLATE_PARS)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + PLATE_COLOR);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPigment;\n' + PLATE_PARS + PIGMENT)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + PLATE_COLOR + 'diffuseColor.rgb=colorway(diffuseColor.rgb,uPigment);');
   };
   material.customProgramCacheKey = () => 'art-still';
   return material;
@@ -49,7 +50,7 @@ export class ArtSkin {
   readonly bounds = new THREE.Box3();
   readonly parts: THREE.Box3[];
 
-  constructor(private readonly template: AnimalModel, shade?: Shade, seed=0) {
+  constructor(private readonly template: AnimalModel, shade?: Shade, seed=0, pigment=0) {
     const bones = template.bones.map(b => { const bone = new THREE.Bone(); bone.name=b.name; return bone; });
     const skeleton = new THREE.Skeleton(bones,template.bones.map(b => b.inverse));
     const mesh = this.mesh = new THREE.SkinnedMesh(template.geometry, template.material.clone());
@@ -59,17 +60,17 @@ export class ArtSkin {
       const plate = template.plate;
       patch(mesh.material, shade, {
         key:plate ? 'art-skin-plate' : 'art-skin',
-        uniforms:{uCoats:coatMap, uCoatSeed:{value:seed}, ...plate && plateUniforms(plate)},
+        uniforms:{uCoats:coatMap, uCoatSeed:{value:seed}, uPigment:{value:pigment}, ...plate && plateUniforms(plate)},
         vertexPars:'varying vec3 vHair, vCoatNormal; varying float vCoatSeed, vSurface; uniform float uCoatSeed;' +
           (plate ? PLATE_VERTEX + INDIVIDUAL : ''),
         // The same resident keeps the same shifted markings at any distance.
         vertexBegin:'vHair = position; vCoatNormal = normal; vCoatSeed = uCoatSeed; vSurface = 0.;' +
           (plate ? `vPattern = uv.x < 0. ? vec2(0.) : individual(${cellOf('uv')}, uCoatSeed);` : ''),
-        fragmentPars:COAT_PARS + (plate ? PLATE_PARS : ''),
-        color:(plate ? PLATE_COLOR : '') + 'float coat = 1.;' + COAT_COLOR,
+        fragmentPars:COAT_PARS + (plate ? PLATE_PARS : '') + 'uniform float uPigment;' + PIGMENT,
+        color:(plate ? PLATE_COLOR : '') + 'diffuseColor.rgb=colorway(diffuseColor.rgb,uPigment); float coat = 1.;' + COAT_COLOR,
         normal:COAT_NORMAL, light:COAT_LIGHT,
       });
-    } else if (template.plate) stillPaint(mesh.material,template.plate);
+    } else if (template.plate) stillPaint(mesh.material,template.plate,pigment);
     mesh.name = 'Portrait skin';
     mesh.bind(skeleton,new THREE.Matrix4());
     // The herd's broad check includes animals just outside the view, since

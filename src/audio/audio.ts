@@ -1,10 +1,12 @@
 // All sound is made here, in the browser, from numbers: a small sunny band (band.ts, tunes.ts), the calls of the animals (voices.ts), and the clicks, thuds and jingles below.
-import type { AudioApi, Sfx } from '../core/game.ts';
+import type { AudioApi, Sfx, SoundOptions } from '../core/game.ts';
+import { HOWL_TICKS } from '../core/chorus.ts';
+import { grown } from '../sim/animal-memory.ts';
 import type { Sim, SpeciesId } from '../core/types.ts';
 import { Band } from './band.ts';
 import { dice, drum, level, note, Peak, RATE, type Drum, type Tone } from './dsp.ts';
 import type { Mood } from './tunes.ts';
-import { MUTE, VOICE, verse, voiceOf } from './voices.ts';
+import { MUTE, VOICE, verse, voiceOf, voiceStage, type VoiceStage } from './voices.ts';
 
 /** Scenarios with music of their own. Everything else goes by its climate, and most of the world gets the zoo band. */
 const SCENE: Record<string, Mood> = { low_tide: 'ocean', shark_cove: 'ocean', long_winter: 'snow', tar_and_ice: 'dino', deep_time: 'dino', rainforest: 'jungle', no_fences: 'savanna', the_pit: 'zoo' };
@@ -57,13 +59,14 @@ export class Effects {
       for (let b = 0; b < 14; b++) { this.hit('shaker', t + b * q, b % 2 ? 0.35 : 0.6); if (b % 3 === 0) this.hit('tumba', t + b * q, 0.35); if (b > 10) this.hit('conga', t + b * q, 0.5 + 0.1 * (b - 10)); } this.hit('tom', t + 14 * q, 0.5); [91, 96, 100, 103, 108].forEach((m, i) => this.play('bell', m, t + 14.6 * q + i * 0.07, 0.15, 0.8)); },
     lose: t => { this.hush(t, 2.8); [[0, 67], [0.3, 64], [0.6, 62], [0.95, 60]].forEach(([d, m]) => { this.play('marimba', m, t + d, 0.65); this.play('flute', m + 12, t + d, 0.24, 0.5); }); [48, 55, 57, 60].forEach((m, i) => this.play('guitar', m, t + 1.35 + i * 0.03, 0.55)); },
   };
-  play1(s: Sfx, o: { species?: string; pan?: number; far?: boolean } = {}): void {
+  play1(s: Sfx, o:SoundOptions={}): void {
     const t = this.c.currentTime + 0.005, key = s === 'animal' ? s + o.species : s, gap = s === 'happy' || s === 'sad' ? 0.17 : s === 'fence' || s === 'path' || s === 'plant' ? 0.07 : s === 'animal' ? 0.3 : s === 'cash' ? 0.5 : 0.03; if (t - (this.last[key] ?? -9) < gap) return; this.last[key] = t;
     if (s !== 'animal') { this.fx[s](t); return; } const id = o.species as SpeciesId | undefined; if (!id || !VOICE[id]) return;
-    this.call(id, t, o.far ? 0.34 : 0.8, o.pan ?? 0, !!o.far);
+    this.call(id, t, o.far ? 0.34 : 0.8, o.pan ?? 0, !!o.far,voiceStage(id,o.sex,o.young));
   }
   /** From afar a call loses its edge and gains the air between. No two are quite the same. */
-  call(id: SpeciesId, t: number, vol: number, pan: number, far: boolean): void { this.sound(this.keep('voice-' + id, sr => voiceOf(id, sr), 22050), t, vol, { pan, wet: far ? 0.9 : 0.25, rate: 0.95 + this.r() * 0.1, cut: far ? 1900 : 0 }); }
+  call(id: SpeciesId, t: number, vol: number, pan: number, far:boolean,stage:VoiceStage):void {
+    this.sound(this.keep('voice-'+id+'-'+stage,sr=>voiceOf(id,sr,stage),22050), t, vol, { pan, wet: far ? 0.9 : 0.25, rate: 0.95 + this.r() * 0.1, cut: far ? 1900 : 0 }); }
   /** A small bird somewhere in the trees. */
   bird(t: number): void { const f = 2100 + this.r() * 1500, n = 2 + Math.floor(this.r() * 4), v = 0.012 + this.r() * 0.012, up = 1 + (this.r() - 0.35) * 0.5; for (let i = 0; i < n; i++) this.slide(f * (1 + 0.05 * i), f * up, 0.06 + this.r() * 0.05, t + i * 0.13, v); }
   /** The sea or the wind, under everything. */
@@ -75,7 +78,7 @@ export class Effects {
 }
 
 export function createAudio(): AudioApi {
-  let ctx: AudioContext | null = null, d: Desk | null = null, band: Band | null = null, fx: Effects | null = null, musicVol = 0.5, fxVol = 0.7, birdIn = 4, callIn = 6, scan = 0; const heard = new Map<number, number>(); let lastCall = 0;
+  let ctx: AudioContext | null = null, d: Desk | null = null, band: Band | null = null, fx: Effects | null = null, musicVol = 0.5, fxVol = 0.7, birdIn = 4, callIn = 6, scan = 0; const heard = new Map<number, number>(); let lastCall = -9, lastPack = -9, park:Sim|null = null;
   const R = Math.random;                                     // cosmetic only: sound never feeds back into the sim
   /** Faders as people hear them: halfway sounds about half as loud. */
   const fader = (v: number) => v ** 1.6 * 1.5, set = (g: GainNode | undefined, v: number) => { if (ctx && g) g.gain.setTargetAtTime(fader(v), ctx.currentTime, 0.08); };
@@ -92,10 +95,38 @@ export function createAudio(): AudioApi {
     update(sim: Sim | null, focus, dt) {
       if (!awake()) return; const now = ctx!.currentTime, mood = sim ? moodOf(sim.state) : 'zoo'; band!.play(mood); if (musicVol > 0.001) band!.fill(now + 0.3);
       if (fxVol <= 0) return; fx!.bed(sim ? mood : 'zoo'); if ((birdIn -= dt) <= 0) { birdIn = mood === 'snow' ? 14 + R() * 20 : 5 + R() * 11; fx!.bird(now + 0.02); }
-      if (!sim) return; const dist = (a: { x: number; y: number }) => Math.hypot(a.x - focus.x, a.y - focus.y), side = (a: { x: number; y: number }) => Math.max(-0.8, Math.min(0.8, (a.x - focus.x + a.y - focus.y) / focus.zoom)), size = (a: { x: number; y: number }) => (0.42 / (1 + dist(a) / 9)) * Math.min(1, 26 / focus.zoom);
+      if (!sim) { park=null; return; } const dist = (a: { x: number; y: number }) => Math.hypot(a.x - focus.x, a.y - focus.y), side = (a: { x: number; y: number }) => Math.max(-0.8, Math.min(0.8, (a.x - focus.x + a.y - focus.y) / focus.zoom)), size = (a: { x: number; y: number }) => (0.42 / (1 + dist(a) / 9)) * Math.min(1, 26 / focus.zoom);
       // Whoever is seen to roar is heard to roar. The others call now and then.
-      if ((scan += dt) > 0.25) { scan = 0; for (const a of sim.state.animals) { if (a.act !== 'roar' || MUTE.has(a.species) || dist(a) > focus.zoom * 0.62) continue; const part = verse(a, now); if (heard.get(a.id) === part) continue; heard.set(a.id, part); if (now - lastCall < (a.species === 'siamang' ? 0.9 : 2.2)) continue; lastCall = now; callIn = Math.max(callIn, 5); fx!.call(a.species, now + 0.02, size(a) * 1.5, side(a), focus.zoom > 20); break; } if (heard.size > 400) heard.clear(); }
-      if ((callIn -= dt) <= 0) { callIn = 9 + R() * 14; const near = sim.state.animals.filter(a => dist(a) < focus.zoom * 0.8 && a.act !== 'sleep' && !MUTE.has(a.species)); if (near.length) { const a = near[Math.floor(R() * near.length)]; lastCall = now; fx!.call(a.species, now + 0.02, size(a) * 0.8, side(a), true); } }
+      // A test may have the same ids and clock as the last one.
+      if(park!==sim){heard.clear();lastCall=lastPack=-9;park=sim;}
+      if ((scan += dt) > 0.12) {
+        scan=0;
+        for(const a of sim.state.animals){
+          if(a.act!=='roar'||MUTE.has(a.species))continue;
+          const pack=a.plan==='chorus';
+          if(dist(a)>(pack?Math.max(8,focus.zoom*.62):focus.zoom*.62))continue;
+          const part=verse(a,now);
+          if(heard.get(a.id)===part)continue;
+          if(pack){
+            // Let it take a breath. A second voice can overlap the first,
+            // with the pack kept below the level of a single close call.
+            const t=sim.state.tick+HOWL_TICKS-a.actUntil;
+            if(t<6)continue;
+            if(t>17){heard.set(a.id,part);continue;}
+            if(now-lastPack<.29)continue;
+            lastPack=now;
+          }else if(now-lastCall<(a.species==='siamang'?.9:2.2)){
+            heard.set(a.id,part);continue;
+          }
+          heard.set(a.id,part);
+          lastCall=now;
+          callIn=Math.max(callIn,5);
+          fx!.call(a.species,now+.02,size(a)*(pack?1.08:1.5),side(a),focus.zoom>20,voiceStage(a.species,a.sex,!grown(sim,a)));
+          break;
+        }
+        if(heard.size>400)heard.clear();
+      }
+      if ((callIn -= dt) <= 0) { callIn = 9 + R() * 14; const near = sim.state.animals.filter(a => dist(a) < focus.zoom * 0.8 && a.act !== 'sleep' && !MUTE.has(a.species)); if (near.length) { const a = near[Math.floor(R() * near.length)]; lastCall = now; fx!.call(a.species, now + 0.02, size(a) * 0.8, side(a), true,voiceStage(a.species,a.sex,!grown(sim,a))); } }
     },
   };
 }

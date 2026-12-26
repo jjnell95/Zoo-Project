@@ -1,6 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import type * as THREE from 'three';
 import { propModel, buildingModel, barrierModel, itemModel } from '../src/render/models.ts';
 import { barrierHeight } from '../src/render/models-barriers.ts'; import { SEATS } from '../src/render/models-seats.ts'; import { joints } from '../src/render/models-rocks.ts';
+import { RATIONS, type Ration } from '../src/content/rations.ts';
 import { PROP_IDS, BUILDING_IDS, BARRIER_IDS } from '../src/content/ids.ts';
 import { PROPS } from '../src/content/props.ts'; import { BUILDINGS } from '../src/content/buildings.ts';
 const SEASONS = ['winter', 'spring', 'summer', 'autumn'] as const;
@@ -77,4 +78,4 @@ test('what the animals play with is weathered: no paint on it is louder than a c
     assert.ok(loud < 0.56, `${id} has a paint of chroma ${loud.toFixed(2)}`); if (id !== 'tire_swing') assert.ok(loud > 0.3, `${id} has lost its colour altogether`);
   }
 });
-test('items are small and whole', () => { for (const id of ['greens', 'meat', 'fish', 'crate', 'balloon'] as const) { const g = itemModel(id); sound(g, id); assert.ok(g.boundingBox!.max.y < 0.45 && g.boundingBox!.min.y > -0.02, id); } });
+test('items are small and whole', () => { for (const id of [...(Object.keys(RATIONS) as Ration[]), 'crate', 'balloon'] as const) { const g = itemModel(id); sound(g, id); assert.ok(g.boundingBox!.max.y < 0.45 && g.boundingBox!.min.y > -0.02, id); } });

@@ -2,22 +2,33 @@
 import type { SpeciesId } from '../core/types.ts';
 import type { RigSpec } from './animals-motion.ts';
 import { bands, blot, DOE, fringe, shade, stripe, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
+import { pelt } from './animals-pelt.ts';
 import { hoofLeg } from './animals-limbs.ts';
+import { hippo, rhinoceros } from './animals-heavy.ts';
+import { elephantRig } from './animals-elephants.ts';
 
 /* ---- Equids share a gait and skeleton. ---- */
 const K = '#2B2428';
-function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
-  const horse = species === 'horse', grevy = species === 'grevy';
-  const W = horse ? '#BE8751' : '#F4F0E6';
+function equid(species: 'plains' | 'grevy' | 'horse' | 'ass'): RigSpec {
+  const ass=species==='ass',horse = species === 'horse'||ass, grevy = species === 'grevy';
+  const W = ass?'#ADA393':horse ? '#BE8751' : '#F4F0E6';
+  // The Somali wild ass has pale legs broken by narrow irregular bars down to the fetlock.
+  const socks=(base:number,first:number,step:number)=>(s:Shape)=>{
+    const n=s.detail>1?5:3;
+    for(let i=0;i<n;i++){
+      const y=first+i*step*(n===5?1:1.8),w=.015+.004*Math.sin(i*2);
+      s.stamp(stripe([[base-.14,y-.011],[base-.02,y+.008],[base+.05,y],[base+.15,y-.025]],[w*.55,w,w*.76,.003]),'#393031');
+    }
+  };
   return {
-    size: horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, bite: horse ? .3 : .244 },
+    size: ass?.49:horse ? .61 : grevy ? .69 : .6, len: 2.4, young: 0.5, plan: { sleep: ['stand', 'sternal'], chin: 0.35, headDown: -0.35, walkNeck: -0.12, shy: 0.25, bite: horse ? .3 : .244 },
     build(b) {
       b.part('torso', null, [-0.05, 1.0, 0], s => {
-        s.hull([[-0.78, 1.14, 0.98, 0.06], [-0.7, 1.29, 0.84, 0.2], [-0.45, 1.36, 0.73, 0.285], [-0.1, 1.29, 0.65, 0.325], [0.25, 1.29, 0.65, 0.3], [0.46, 1.37, 0.7, 0.23], [0.66, 1.17, 0.78, 0.13], [0.72, 1.06, 0.88, 0.07]], horse ? shade('#885234',W,'#EBD2A1',40,116) : W);
+        s.hull([[-0.78, 1.14, 0.98, 0.06], [-0.7, 1.29, 0.84, 0.2], [-0.45, 1.36, 0.73, 0.285], [-0.1, 1.29, 0.65, 0.325], [0.25, 1.29, 0.65, 0.3], [0.46, 1.37, 0.7, 0.23], [0.66, 1.17, 0.78, 0.13], [0.72, 1.06, 0.88, 0.07]], ass?shade('#8A8074',W,'#F3EFDE',37,113):horse ? shade('#885234',W,'#EBD2A1',40,116) : W);
         if (horse) s.stamp(stripe([[-.82,0],[-.32,0],[.4,0],[.67,0]],[.028,.044,.04,.021]),'#583423',{from:'top'});
       });
       b.part('neck', 'torso', [0.42, 1.08, 0], s => {
-        s.limb([[0.36, 1.04, horse ? .267 : .24, horse ? .19 : .16], [0.62, 1.36, 0.2, 0.12], [0.88, 1.68, 0.135, 0.085]], horse ? shade('#75422B',W,'#E9C08A') : W, { seg: 8, caps: 'none', bends: 3 });
+        s.limb([[0.36, 1.04, horse ? .267 : .24, horse ? .19 : .16], [0.62, 1.36, 0.2, 0.12], [0.88, 1.68, 0.135, 0.085]], ass?shade('#8B7E71',W,'#D9D2C0'):horse ? shade('#75422B',W,'#E9C08A') : W, { seg: 8, caps: 'none', bends: 3 });
         // A stiff mane with body to it: a blade standing on the crest from the withers to between the ears, and a brush of hair along
         // its top. On a zebra the stripes of the neck run on through it, which the painted plate does for every part of the neck.
         const crest = (f: number): V2 => [.3+.535*f, 1.325+.505*f], tall = (f: number) => (grevy ? .155 : .13)*Math.min(1, .3+f*3.6, .6+(1-f)*1.6), hair = horse ? '#3B2A24' : K;
@@ -29,7 +40,7 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
       });
       // The head is drawn along the line from the poll to the lips: a deep round jowl, a straight nose and a muzzle
       // that widens again at the nostrils. From the corner of the mouth forward the lower jaw is a part of its own.
-      const muzzle = horse ? '#4A3830' : '#393338', lip = horse ? '#F6DFBA' : muzzle, mouth = '#4A2E31';
+      const muzzle = horse ? '#4A3830' : '#393338', lip = ass?'#F5F0DE':horse ? '#F6DFBA' : muzzle, mouth = '#4A2E31';
       // Follow each cheek stripe from the poll, around the eye and down
       // onto the lower jaw. Paint both parts from the same curves.
       const jowl = (s: Shape) => {
@@ -52,7 +63,7 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
             [1.215,1.366,.094,.077,.032],[1.272,1.309,.103,.094,.033],[1.322,1.259,.085,.091,.038],
             [1.345,1.237,.049,.068,.029],[1.351,1.231,.018,.045,.016]];
         s.limb(skull, (a,i) => {
-          if (horse) return i > 3 && a > 162 ? mouth : i > 4 ? (a < 112 ? muzzle : lip) : i > 3 ? lip : a > 127 ? '#E0B175' : W;
+          if (horse) return i > 3 && a > 162 ? mouth : i > 4 ? (a < 112 ? muzzle : lip) : i > 3 ? lip : a > 127 ? ass?'#F3ECD9':'#E0B175' : W;
           if (i > 5) return a > 154 ? '#261E22' : a > 111 ? '#574950' : i > 7 ? '#30292D' : muzzle;
           if (i === 5) return grevy ? '#FFF9EB' : '#A09184';
           return grevy || a < 110 ? W : '#E2D7C7';
@@ -68,13 +79,14 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
             grevy ? [.001,.028,.032,.019,0] : [.001,.049,.05,.038,0]), K);
           jowl(s);
         } else {
-          s.stamp(stripe([[.94,1.775],[1.085,1.6],[1.186,1.466]],[.014,.035,.01]),'#96532E');
-          s.stamp(stripe([[1.07,1.368],[1.214,1.342],[1.26,1.319]],[.006,.062,.027]),'#EAC99A');
+          s.stamp(stripe([[.94,1.775],[1.085,1.6],[1.186,1.466]],[.014,.035,.01]),ass?'#817365':'#96532E');
+          s.stamp(stripe([[1.07,1.368],[1.214,1.342],[1.26,1.319]],[.006,.062,.027]),ass?'#EFEADB':'#EAC99A');
         }
         // The nostril sits inside a rounded fold above the mobile lip.
         if (horse) {
           s.stamp(stripe([[1.283,1.322],[1.312,1.312],[1.338,1.284]],[.004,.03,.012]),'#0F0B0C');
           s.stamp(stripe([[1.27,1.335],[1.305,1.334],[1.34,1.303]],[.003,.012,.003]),'#8A6F5C',{lift:1.6});
+          if(ass)s.stamp(blot(1.011,1.643,.054,8,.09,1.35,1),'#F3EFDF');
           s.gaze(1.011,1.645,.029,'#120D0D',{...DOE,fold:'#9A6A42',tilt:-.62});
         } else {
           s.stamp(stripe([[1.279,1.336],[1.309,1.35],[1.337,1.329],[1.349,1.29],[1.325,1.264]], [0,.016,.021,.015,0]),'#72605C');
@@ -94,7 +106,7 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
       b.part('jaw', 'head', [.955,1.532,0], s => {
         s.limb([[.93,1.52,.05,.07,.064],[1.091,1.403,.05,.072,.058],[1.194,1.318,.04,.068,.036],
           [1.253,1.265,.03,horse ? .058 : .071,.028],horse ? [1.287,1.239,.012,.036,.016] : [1.302,1.225,.024,.052,.018]],
-          (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#574950' : muzzle) : horse ? '#E0B175' : W, { seg: 7 });
+          (a,i) => a < 26 ? mouth : i > 1 ? (horse ? lip : a > 119 ? '#574950' : muzzle) : ass?'#F7EBD7':horse ? '#E0B175' : W, { seg: 7 });
         jowl(s);
         if (horse || !s.fine) return;
         // A soft cheek bridges the hinge. Only the lips part when braying.
@@ -102,6 +114,12 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           [1.211,1.346,.015,.038],[1.249,1.313,.013,.033],[1.264,1.295,.006,.017]], (a,i) => i < 2 ? '#41242A' : a < 64 ? '#8D4B50' : '#673C40', {seg:6});
       });
       b.pair('ear', 'head', [.866,1.77,.066], s => {
+        if(ass){
+          s.leaf([.866,1.767,.066],[.85,2.145,.235],.169,[.95,.07,.38],W,'#69534B',{broad:.62,cup:.051});
+          s.lock([.855,1.837,.117],[.85,2.097,.213],.1,[.95,.04,.38],'#E9E0CD','#B1A28E');
+          s.lock([.841,2.037,.198],[.85,2.151,.238],.091,[.95,.06,.38],K);
+          return;
+        }
         if (grevy) {
           s.leaf([.866,1.767,.066],[.792,2.064,.223],.208,[.86,.15,.49],K,'#C3A994',{broad:.68,cup:.063});
           s.lock([.832,1.856,.113],[.799,2.021,.21],.121,[.95,.03,.39],W,'#BBB09D');
@@ -112,8 +130,8 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
       }, { chiral: true });
       b.part('tail', 'torso', [-0.75, 1.18, 0], s => {
         // The dock, and the hair that hangs from it: a full skirt on a horse, a tuft from halfway down on a zebra.
-        s.limb(horse ? [[-0.72, 1.21, 0.04], [-0.84, 0.96, 0.03], [-0.88, 0.72, 0.05], [-0.88, 0.44, 0.015]] : [[-0.72, 1.21, 0.04], [-0.79, 1.07, 0.034], [-0.845, 0.91, 0.027], [-0.872, 0.76, 0.034], [-0.88, 0.58, 0.046], [-0.874, 0.42, 0.012]], horse ? bands(W, W, K) : bands(W, K, W, K, K), { seg: 5 });
-        if (horse) for (let j=0;j<11;j++) {
+        s.limb(horse&&!ass ? [[-0.72, 1.21, 0.04], [-0.84, 0.96, 0.03], [-0.88, 0.72, 0.05], [-0.88, 0.44, 0.015]] : [[-0.72, 1.21, 0.04], [-0.79, 1.07, 0.034], [-0.845, 0.91, 0.027], [-0.872, 0.76, 0.034], [-0.88, 0.58, 0.046], [-0.874, 0.42, 0.012]], ass?bands(W,W,W,K,K):horse ? bands(W, W, K) : bands(W, K, W, K, K), { seg: 5 });
+        if (horse&&!ass) for (let j=0;j<11;j++) {
           const z=.048*Math.sin(j*7.2);
           s.lock([-.811,.985,z*.56],[-.96+.092*Math.cos(j*4.3),.26+.112*Math.sin(j*5),z],.096,[.2,.05,1],j%4?'#432F25':'#63432F',K);
         }
@@ -122,9 +140,9 @@ function equid(species: 'plains' | 'grevy' | 'horse'): RigSpec {
           s.lock([-.862+x*.4,.8-.012*j,z*.5],[-.878+x*1.4,.4+.07*Math.sin(j*5)-.004*j,z*1.5],.062,j%2 ? [.25,.05,1] : [1,.05,.25],K,'#3D3336');
         }
       });
-      const stocking = horse ? bands('#936343','#64412D','#442E27','#211B1D') : bands(K, W, K, K);
-      hoofLeg(b, 'front', { x: 0.42, y: 0.94, k: 0.45, z: 0.15, top: 0.17, wide: 0.09, arm: 0.085, bone: 0.042, hoof: 0.06, cloven: false, up: W, low: stocking });
-      hoofLeg(b, 'hind', { x: -0.44, y: 1.04, k: 0.52, z: 0.16, top: 0.25, wide: 0.125, arm: 0.1, bone: 0.045, hoof: 0.06, back: 0.17, foot: -0.12, cloven: false, up: W, low: stocking });
+      const stocking = ass?bands('#F6F1E1','#F7F0DC','#D9CCB6','#322925'):horse ? bands('#936343','#64412D','#442E27','#211B1D') : bands(K, W, K, K);
+      hoofLeg(b, 'front', { x: 0.42, y: 0.94, k: 0.45, z: 0.15, top: 0.17, wide: 0.09, arm: 0.085, bone: 0.042, hoof: 0.06, cloven: false, up: ass?bands(W,W,'#F8F5E6'):W, low: stocking, ...(ass?{mark:socks(.42,.455,.052),shin:socks(.42,.132,.064)}:{}) });
+      hoofLeg(b, 'hind', { x: -0.44, y: 1.04, k: 0.52, z: 0.16, top: 0.25, wide: 0.125, arm: 0.1, bone: 0.045, hoof: 0.06, back: 0.17, foot: -0.12, cloven: false, up: ass?bands(W,W,'#D9D2C0','#F8F5E6'):W, low: stocking,...(ass?{mark:socks(-.565,.53,.049),shin:socks(-.58,.141,.077)}:{}) });
       b.muzzle = [1.35, 1.2];
     },
   };
@@ -242,7 +260,14 @@ const bison: RigSpec = {
     const calf = b.v.young, H = calf ? '#BC7A45' : HIDE, C = calf ? '#B26F3D' : CAPE, W = calf ? '#955A33' : WOOL, tag = calf ? 'calf' : '';
     b.part('torso', null, [-0.1, 1.1, 0], s => {
       s.hull([[-1.32, 1.12, 0.92, 0.06], [-1.2, 1.36, 0.76, 0.25], [-0.8, 1.46, 0.66, 0.34], [-0.25, 1.52, 0.6, 0.4], [0.15, 1.7, 0.58, 0.42]], shade(H, H, calf ? '#A5683A' : '#6E4C35'));
-      s.hull([[-0.12, 1.58, 0.66, 0.36], [0.1, 1.74, 0.5, 0.46, 0.42], [0.52, 1.92, 0.42, 0.48, 0.4], [0.86, 1.76, 0.46, 0.4, 0.42], [1.12, 1.4, 0.66, 0.2, 0.5]], shade(calf ? '#C08250' : '#654733', C, W));
+      s.hull([[-.12,1.58,.66,.36],[.1,1.74,calf?.59:.5,.46,.42],[.52,calf?1.785:1.92,calf?.564:.42,.48,.4],
+        [.86,calf?1.675:1.76,calf?.575:.46,.4,.42],[1.12,1.4,.66,.2,.5]],shade(calf?'#C08250':'#654733',C,W));
+      pelt(s,calf?
+        {n:60,close:160,long:.1,wide:.081,flow:()=>[-1,-.4,0],lift:.2,tint:.19,seed:39}:
+        {n:104,close:420,far:14,both:true,last:true,color:C,seed:17,
+         keep:(x,y,z)=>x>-.02&&y>.54&&(x<.97||z>.27),
+         long:(x,y)=>y>1.48?.132:y<.88?.257:.226,wide:.176,tint:.36,
+         flow:(x,y,z)=>[y>1.58?-1:-.48,-1,.13*Math.sign(z)],hang:.127,lift:.237});
       // The cape ends in a ragged edge and hangs in tatters from the shoulder.
       if (!calf) {
         const edge = Array.from({ length: 9 }, (_, i): [number, number, number, number, number] => { const y = 1.58 - i * 0.1; return [0.02 + 0.05 * (i % 2), y, 0.46 * Math.sqrt(Math.max(0.12, 1 - ((y - 1.12) / 0.56) ** 2)) - 0.02, 0.24, 0.1]; }); fringe(s, edge, 0.17, [CAPE, '#54392B'], CAPE);
@@ -251,45 +276,119 @@ const bison: RigSpec = {
     }, { tag });
     b.part('neck', 'torso', [0.9, 1.2, 0], s => s.limb([[0.78, 1.26, 0.36, 0.32], [1.18, 1.18, 0.33, 0.27]], C, { seg: 7 }), { tag });
     b.part('head', 'neck', [1.12, 1.24, 0], s => {
-      s.limb([[1.03, 1.48, 0.17, 0.2], [1.2, 1.3, 0.27, 0.24], [1.42, 1.02, 0.18, 0.16], [1.56, 0.82, 0.12, 0.115], [1.61, 0.75, 0.075, 0.08]], (a, i) => (i > 2 ? (calf ? '#4A3026' : '#241A19') : i < 1 ? (calf ? '#A5683A' : '#5A3E2E') : a < 60 ? C : W), { seg: 8 });
-      s.limb([[1.26, 1.0, 0.16, 0.12], [1.2, 0.72, 0.09, 0.07], [1.17, calf ? 0.66 : 0.5, 0.01, 0.01]], W, { seg: 5, caps: 'none' });     // beard
-      if (!calf) for (const z of [0.05, -0.05, 0.11, -0.11]) s.lock([1.3, 0.92, z], [1.2, 0.46 + Math.abs(z), z * 1.1], 0.17, [0.3, 0, z * 14], WOOL);
-      s.limb([[1.06, 1.56, 0.15, 0.17], [1.24, 1.56, 0.12, 0.13], [1.36, 1.42, 0.04, 0.05]], W, { seg: 6 });               // topknot
-      const k = b.v.young ? 0.3 : b.v.male ? 1 : 0.8;
-      for (const z of [1, -1]) s.tube([[1.1, 1.46, 0.17 * z], [1.1, 1.46 + 0.02 * k, (0.2 + 0.15 * k) * z], [1.12, 1.46 + 0.14 * k, (0.2 + 0.2 * k) * z], [1.15, 1.46 + 0.28 * k, (0.2 + 0.15 * k) * z]], [0.055, 0.048, 0.034, 0.006], '#1F1A1B', 5);
-      s.gaze(1.33, 1.2, 0.03, undefined, { ...DOE, tilt: -0.5 });
+      const face=calf?'#B7713F':'#563829',nose=calf?'#4C332D':'#241B1F';
+      s.limb([[1.03,1.48,.18,.21],[1.202,1.31,.27,.266],[1.4,1.049,.21,.2,.204],
+        [1.547,.863,.151,.159,.128],[1.592,.783,.118,.137],[1.598,.733,.065,.103]],
+        (a,i)=>i>2?nose:i===0?face:a<60?C:W,{seg:8});
+      if(!calf)pelt(s,{n:32,close:108,seed:6,both:true,long:.172,wide:.116,flow:()=>[-.29,-1,.07],
+        keep:(x,y,z)=>x<1.303&&z>.13&&y<1.42,hang:.25,tint:.45,lift:.27});
+      s.stamp(stripe([[1.46,.96],[1.513,.902],[1.621,.85],[1.72,.833]],[.006,.018,.016,.009]),calf?'#D08A56':'#5E463B');
+      s.stamp(stripe([[1.564,.789],[1.602,.833],[1.641,.834],[1.685,.81]],[.001,.018,.026,.006]),'#160F11');
+      s.stamp(stripe([[1.416,.817],[1.498,.749],[1.58,.714],[1.651,.713]],[.002,.012,.008,.004]),'#160F11');
+      s.gaze(1.361,1.198,.038,undefined,{...DOE,iris:'#704023',fold:face,tilt:-.42});
+      if(!calf){
+        s.limb([[1.26,1,.168,.14],[1.2,.72,.103,.073],[1.168,.479,.016,.012]],W,{seg:5,caps:'none'});
+        for(const z of [.05,-.05,.11,-.11])s.lock([1.313,.928,z],[1.171,.39+Math.abs(z),z*1.09],.16,[.3,0,z*14],WOOL,face);
+      }
+      s.limb([[1.02,1.52,.146,.174],[1.21,1.521,calf?.095:.148,calf?.159:.222],
+        [1.35,1.437,calf?.073:.119,calf?.138:.197],[1.401,1.326,.047,.108]],calf?C:W,{seg:6});
+      pelt(s,{n:calf?20:42,close:calf?42:164,both:true,last:true,seed:16,long:calf?.07:.137,wide:calf?.056:.113,
+        keep:(x,y)=>x>1.051&&y>1.342,flow:(x,y,z)=>[.66,-.46,z*.72],tint:.53,lift:.359,hang:.18});
+      if(!calf)for(const z of [1,-1]){
+        const k=b.v.male?1:.798;
+        s.tube([[1.104,1.468,.146*z],[1.104,1.461,(.226+.093*k)*z],[1.107,1.46+.069*k,(.213+.217*k)*z],
+          [1.145,1.46+.195*k,(.21+.246*k)*z],[1.196,1.46+.303*k,(.19+.193*k)*z]],
+          [.062,.061,.046,.027,.003],'#302728',5);
+      }
     }, { tag: b.v.young ? 'calf' : b.v.male ? 'bull' : '' });
-    b.pair('ear', 'head', [1.07, 1.36, 0.2], s => s.leaf([1.07, 1.36, 0.2], [0.98, 1.32, 0.36], 0.1, [0.6, 0, 0.6], C, W), { chiral: true, tag });
-    b.part('tail', 'torso', [-1.28, 1.26, 0], s => s.limb([[-1.25, 1.28, 0.035], [-1.37, 0.98, 0.022], [-1.39, 0.76, 0.04], [-1.39, 0.56, 0.01]], bands(H, H, W), { seg: 5 }), { tag });
-    hoofLeg(b, 'front', { x: 0.62, y: 0.92, k: 0.42, z: 0.2, top: 0.24, wide: 0.16, arm: 0.17, bone: 0.062, hoof: 0.09, up: calf ? bands(C, H, H) : bands(CAPE, WOOL, WOOL), low: calf ? bands('#B0723F', '#B0723F', '#7A4B2C', '#2E2322') : bands('#5A3E2E', '#5A3E2E', '#3B2A24', '#1F1A1B'), tag });
+    b.pair('ear','head',[1.07,1.36,.2],s=>s.leaf([1.07,1.36,.2],[.964,1.312,.431],.131,[.67,.05,.54],C,calf?'#DCA575':'#936C55',{broad:.6}),{chiral:true,tag});
+    b.part('tail', 'torso', [-1.28, 1.26, 0], s => s.limb([[-1.25,1.28,.041],[-1.37,.98,.023],[-1.398,.815,.038],[-1.396,.685,.057],[-1.37,.5,.008]],bands(H,H,W,W),{seg:5}), { tag });
+    hoofLeg(b, 'front', { x: 0.62, y: 0.92, k: 0.42, z: 0.2, top: 0.24, wide: 0.16, arm: 0.17, bone: 0.062, hoof: .108, mark: calf?undefined:s=>pelt(s,{n:15,long:.157,wide:.111,color:C,flow:()=>[-.22,-1,.04],hang:.27,lift:.26,keep:(x,y)=>y>.465&&y<.74}), up: calf ? bands(C, H, H) : bands(CAPE, WOOL, WOOL), low: calf ? bands('#B0723F', '#B0723F', '#7A4B2C', '#2E2322') : bands('#5A3E2E', '#5A3E2E', '#3B2A24', '#1F1A1B'), tag });
     hoofLeg(b, 'hind', { x: -0.82, y: 1.04, k: 0.5, z: 0.2, top: 0.33, wide: 0.17, arm: 0.125, bone: 0.058, hoof: 0.085, back: 0.17, foot: -0.08, up: H, low: calf ? bands('#B0723F', '#B0723F', '#7A4B2C', '#2E2322') : bands('#6E4C35', '#5A3E2E', '#3B2A24', '#1F1A1B'), tag });
     b.muzzle = [1.64, 0.7];
   },
 };
 
-/* ---- moose ---- */
-const PEAT = '#4D372B', GAITER = '#B3A28E';
+/* ---- Moose. A narrow beam forks into the brow points and a cupped palm.
+   The rear of the palm sweeps higher than the leading edge. ---- */
+function palms(s:Shape) {
+  const base='#855B3B',beam='#A6784D',bone='#C79F6C',tip='#D9B989';
+  for(const side of [1,-1]){
+    const p=(x:number,y:number,z:number):V3=>[x,y,z*side];
+    s.tube([p(.99,1.94,.06),p(1,2.015,.162),p(1.02,2.032,.27),p(1.01,2.02,.383)],
+      [.049,.055,.045,.063],base,6);
+    s.foil([
+      [p(1.066,2.03,.31),p(.957,2.05,.31),.04],
+      [p(1.115,2.022,.43),p(.883,2.071,.419),.042],
+      [p(1.164,2.058,.536),p(.705,2.13,.531),.036],
+      [p(1.107,2.105,.628),p(.528,2.222,.631),.032],
+      [p(1.026,2.147,.688),p(.491,2.274,.701),.026],
+      [p(.88,2.222,.744),p(.598,2.282,.767),.019],
+      [p(.77,2.262,.764),p(.694,2.274,.781),.013],
+    ],[0,1,-.67*side],[beam,'#B68B5D','#BE9566',bone,bone,bone],[beam,'#B68B5D','#B78F64','#BC9366',bone,bone]);
+    // The palms are never a row of equal teeth. Two brow points, a long
+    // outside curve and shorter points towards the back of the crown.
+    s.tube([p(1.049,2.02,.338),p(1.153,2,.417),p(1.258,2.013,.438),p(1.397,2.091,.445)],[.049,.048,.034,.003],bone,5);
+    s.tube([p(1.162,2.004,.41),p(1.236,1.972,.355),p(1.34,2.015,.312)],[.032,.023,.002],tip,4);
+    const tine=(a:V3,b:V3,c:V3,r:number)=>r<.037&&s.detail===1?s.tube([a,c],[r,.003],tip,4):s.tube([a,b,c],[r,r*.57,.003],tip,4);
+    tine(p(1.087,2.051,.526),p(1.226,2.09,.588),p(1.32,2.192,.61),.037);
+    tine(p(1.032,2.112,.628),p(1.14,2.20,.703),p(1.208,2.343,.739),.034);
+    tine(p(.924,2.164,.691),p(.98,2.279,.797),p(.998,2.415,.83),.036);
+    tine(p(.787,2.206,.73),p(.79,2.326,.864),p(.792,2.475,.884),.039);
+    tine(p(.642,2.241,.707),p(.594,2.356,.809),p(.568,2.48,.837),.033);
+    tine(p(.551,2.226,.66),p(.427,2.343,.764),p(.422,2.414,.788),.036);
+    if(s.fine)tine(p(.651,2.177,.6),p(.493,2.224,.592),p(.354,2.31,.611),.024);
+  }
+}
+const PEAT = '#50392F', GAITER = '#B6A48E';
 const moose: RigSpec = {
   size: 0.72, len: 2.9, female: 0.9, plan: { eat: 'browse', browse: 0.12, sleep: ['sternal'], walkNeck: -0.03, runNeck: 0.08, run: 'trot', headDown: -0.6, neckMax: 1.5, drink: 'splay', shy: 0.2, wade: true },
   build(b) {
-    const bull = b.v.male && !b.v.young;
-    b.part('torso', null, [-0.05, 1.42, 0], s => s.hull([[-1.12, 1.56, 1.34, 0.06], [-1.0, 1.73, 1.14, 0.25], [-0.6, 1.78, 1.02, 0.34], [-0.1, 1.84, 0.95, 0.37], [0.32, 2.04, 0.92, 0.34, 0.45], [0.62, 1.98, 0.98, 0.27], [0.88, 1.62, 1.14, 0.12]], shade('#6A4C39', PEAT, '#3C2B23')));
-    b.part('neck', 'torso', [0.62, 1.6, 0], s => s.limb([[0.5, 1.52, 0.29, 0.19], [1.05, 1.76, 0.21, 0.14]], PEAT, { seg: 7 }));
-    b.part('head', 'neck', [1.0, 1.8, 0], s => {
-      s.limb([[0.9, 1.88, 0.1, 0.1], [1.05, 1.83, 0.165, 0.125], [1.27, 1.68, 0.13, 0.09], [1.43, 1.55, 0.155, 0.1, 0.13], [1.57, 1.41, 0.15, 0.105, 0.11], [1.63, 1.31, 0.07, 0.075]], (_, i) => (i > 2 ? '#7A6050' : PEAT), { seg: 8 });
-      s.sheet([[[1.06, 1.7, 0.03], [1.08, 1.32, 0], [1.2, 1.58, 0.02]], [[1.06, 1.7, -0.03], [1.08, 1.32, 0], [1.2, 1.58, -0.02]]], '#3C2B23');  // bell
-      if (bull) for (const z of [1, -1]) {
-        s.tube([[1.0, 1.95, 0.09 * z], [1.0, 2.0, 0.34 * z]], [0.045, 0.04], '#C7AC82', 5);
-        // The palm lies back and out like an open hand: u runs outward and up, v forward to back.
-        s.plate([[0, 0.12], [0.16, 0.42], [0.18, 0.14], [0.38, 0.4], [0.36, 0.1], [0.62, 0.3], [0.54, 0.02], [0.8, 0.08], [0.6, -0.14], [0.78, -0.3], [0.46, -0.34], [0.2, -0.3], [0, -0.1]], [1.0, 1.99, 0.32 * z], [-0.15, 0.5, 0.85 * z], [0.81, -0.42, 0.39 * z], '#D8C096', { back: '#C2A578', thick: 0.055 });
+    const calf=b.v.young,bull=b.v.male&&!calf;
+    const brown=calf?'#AC6339':PEAT,crest=calf?'#97492B':'#694936',dark=calf?'#81402B':'#35231F',
+      wool=calf?'#BC7542':'#624636',leggings=calf?'#D19964':GAITER,tag=calf?'calf':'';
+    b.part('torso', null, [-0.05, 1.42, 0], s => {
+      s.hull([[-1.12,1.56,1.34,.06],[-1,1.73,1.14,.25],[-.6,1.78,1.02,.34],[-.1,1.84,.95,.37],
+        [.32,2.04,.92,.34,.45],[.62,1.98,.98,.27],[.88,1.62,1.14,.12]],shade(crest,brown,dark));
+      if(s.fine)for(let i=0;i<11;i++){
+        const f=i/10,x=.56-.62*f,y=2.04-.127*f*f-.045*Math.max(0,.45-f)*2;
+        s.lock([x+.025,y-.05,0],[x-.085,y+.03+.014*Math.sin(i*2),0],.104,[0,.4,1],crest,dark);
       }
-      s.gaze(1.14, 1.86, 0.026, undefined, { ...DOE, tilt: -0.4 });
-    }, { tag: bull ? 'antlers' : '' });
-    b.pair('ear', 'head', [0.93, 1.94, 0.08], s => s.leaf([0.93, 1.93, 0.08], [0.78, 2.08, 0.2], 0.13, [0.6, -0.2, 0.8], PEAT, '#8A7460'), { chiral: true });
-    b.part('tail', 'torso', [-1.1, 1.52, 0], s => s.limb([[-1.06, 1.58, 0.05], [-1.17, 1.42, 0.02]], PEAT, { seg: 5 }));
-    hoofLeg(b, 'front', { x: 0.5, y: 1.35, k: 0.78, z: 0.17, top: 0.22, wide: 0.12, arm: 0.105, bone: 0.052, hoof: 0.085, up: bands(PEAT, PEAT, PEAT), low: bands(GAITER, GAITER, GAITER, '#2E2522') });
-    hoofLeg(b, 'hind', { x: -0.68, y: 1.45, k: 0.8, z: 0.18, top: 0.32, wide: 0.17, arm: 0.13, bone: 0.054, hoof: 0.085, back: 0.2, foot: -0.1, up: bands(PEAT, PEAT, PEAT), low: bands(GAITER, GAITER, GAITER, '#2E2522') });
-    b.muzzle = [1.62, 1.25];
+    },{tag});
+    b.part('neck','torso',[.62,1.6,0],s=>{
+      s.limb([[.5,1.52,.29,.21],[.752,1.621,.247,.202],[1.046,1.76,.19,.146]],shade(crest,brown,dark),{seg:8});
+      if(!calf)fringe(s,[[.69,1.466,.136,.08,.235],[.786,1.502,.134,.067,.202],[.86,1.538,.118,.064,.201]],.119,[dark,brown],dark);
+    },{tag});
+    b.part('head','neck',[1,1.8,0],s=>{
+      // Long, convex nose with a hanging upper lip, a narrow jaw and a
+      // nostril on each side of the muzzle. Keep the eye on the skull.
+      const nose=calf?'#734437':'#735344',lip=calf?'#846054':'#907665';
+      s.limb([[.892,1.871,.105,.088],[1.031,1.823,.177,.141],[1.154,1.754,.164,.14,.178],
+        [1.311,1.637,.141,.099,.101],[1.454,1.543,.149,.113,.086],[1.559,1.452,.148,.134,.091],
+        [1.625,1.362,.1,.115,.081],[1.621,1.293,.048,.081]],
+        (a,i)=>i>=5?lip:i>2?nose:a<44?crest:a>140?dark:brown,{seg:8});
+      s.limb([[1.186,1.683,.074,.083],[1.326,1.562,.079,.088],[1.469,1.382,.068,.096],
+        [1.525,1.31,.037,.071]],shade('#432C28',nose,lip),{seg:6});
+      s.stamp(stripe([[1.381,1.483],[1.466,1.411],[1.53,1.334],[1.583,1.298]],[.001,.009,.011,.002]),'#33211F');
+      s.stamp(blot(1.577,1.431,.051,9,.077,1.2,.78),lip);
+      s.stamp(stripe([[1.53,1.427],[1.567,1.451],[1.607,1.442],[1.646,1.409]],[.001,.024,.028,.007]),'#291A19',{eps:.006});
+      s.gaze(1.156,1.836,.032,undefined,{...DOE,tilt:-.33,fold:crest});
+      if(!calf){
+        // Bell below the throat, longer and shaggier on the bull.
+        s.limb([[1.088,1.681,.078,.049],[1.128,1.553,.065,.033],[1.111,bull?1.379:1.489,.051,.031],
+          [1.064,bull?1.282:1.422,.013,.016]],dark,{seg:5,caps:'none'});
+        if(bull)fringe(s,[[1.13,1.492,.033,.096,.212],[1.117,1.447,.029,.051,.201]],.073,[dark],brown);
+      }
+      if(bull)palms(s);
+    },{tag:bull?'antlers':tag});
+    b.pair('ear','head',[.93,1.94,.08],s=>{
+      s.leaf([.932,1.932,.075],[.686,2.107,.212],.14,[.52,.31,.89],brown,calf?'#D68F6A':'#B39981');
+    },{chiral:true,tag});
+    b.part('tail','torso',[-1.1,1.52,0],s=>s.limb([[-1.06,1.58,.05],[-1.17,1.42,.02]],brown,{seg:5}),{tag});
+    const leg=bands(brown,brown,calf?'#A9613D':'#756052'),sock=bands(leggings,leggings,calf?'#A97953':'#917E6E','#302525');
+    hoofLeg(b,'front',{x:.5,y:1.35,k:.78,z:.17,top:.22,wide:.12,arm:.105,bone:.052,hoof:.085,up:leg,low:sock,tag});
+    hoofLeg(b,'hind',{x:-.68,y:1.45,k:.8,z:.18,top:.32,wide:.17,arm:.13,bone:.054,hoof:.085,back:.2,foot:-.1,up:leg,low:sock,tag});
+    b.muzzle=[1.62,1.25];
   },
 };
 
@@ -346,151 +445,6 @@ const warthog: RigSpec = {
   },
 };
 
-/* ---- white rhinoceros ---- */
-function rhinoceros(species: 'indian' | 'black' | 'white'): RigSpec {
-  const indian = species === 'indian', black = species === 'black';
-  const [SLATE, SLATE_D, SLATE_L] = indian ? ['#847573', '#564F51', '#A49187'] : black ? ['#756B64','#493F3C','#96867A'] : ['#96908A', '#7B7570', '#A9A39B'];
-  return {
-    size: indian ? 1.03 : black ? 1.04 : 0.95, len: 3.75, plan: { skin: 'hide', sleep: ['sternal', 'side'], walkNeck: black ? .17 : -0.05, eat: black ? 'browse' : 'graze', runNeck: 0.12, headDown: -0.05, stride: 1.2, shy: 0.15, run: 'gallop', tail: 'still', tailRun: 1.2 },
-    build(b) {
-      b.part('torso', null, [-0.15, 1.1, 0], s => {
-        s.hull([[-1.55, 1.2, 0.92, 0.12], [-1.42, 1.52, 0.7, 0.38], [-1.0, 1.7, 0.54, 0.54], [-0.4, 1.6, 0.45, 0.62], [0.2, 1.62, 0.44, 0.6], [0.62, black ? 1.716 : 1.8, 0.48, 0.52], [0.98, black ? 1.59 : 1.7, 0.58, 0.4], [1.2, 1.38, 0.76, 0.2]], shade(SLATE_L, SLATE, SLATE_D, 40, 115));
-        if (indian) {
-          // Armoured folds around the shoulder and hip and the tall saddle.
-          s.hull([[-0.798, 1.61, 0.749, 0.567], [-0.607, 1.68, 0.561, 0.65], [0.035, 1.699, 0.469, 0.645], [0.342, 1.728, 0.559, 0.615], [0.436, 1.765, 0.683, 0.573]], shade(SLATE_L, SLATE, SLATE_D));
-          for (const z of [-1, 1]) {
-            s.tube([[0.529, 1.78, 0.045 * z], [0.438, 1.579, 0.44 * z], [0.37, 1.19, 0.59 * z], [0.41, 0.867, 0.559 * z], [0.68, 0.57, 0.389 * z]], [0.047, 0.061, 0.052, 0.054, 0.024], SLATE_L, 6);
-            s.tube([[-0.649, 1.672, 0.01 * z], [-0.724, 1.45, 0.444 * z], [-0.734, 1.14, 0.584 * z], [-0.651, 0.737, 0.505 * z]], [0.043, 0.044, 0.041, 0.034], SLATE_D, 6);
-          }
-          for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) s.stamp(blot(-1.31 + 0.103 * i, 1.335 - 0.176 * j + 0.052 * Math.cos(i), 0.035, 5, 0.12), SLATE_L);
-        }
-        if (indian) return;  // Already has raised shoulder and hip ridges.
-        // Creases flatten out over the hip and curl as they meet the shoulder.
-        for (let j=0; j<3; j++) {
-          const d=j*.048, crease = j===0 ? (black ? '#605552' : '#7E7470') : SLATE;
-          s.stamp(stripe([[-.788-d,1.377],[-.681-d,1.157],[-.752-d,.859],[-.686-d,.571]],[.001,.014,.026,.001]), crease);
-          s.stamp(stripe([[.571+d,1.466],[.396+d,1.219],[.341+d,.955],[.412+d,.73],[.685+d,.475]],[.001,.012,.022,.019,.001]),crease);
-          s.stamp(stripe([[.575+d,1.443],[.414+d,1.194],[.372+d,.95],[.435+d,.736]],[0,.012,.02,.001]), SLATE_L);
-        }
-      });
-      b.part('neck', 'torso', [0.86, 1.18, 0], s => s.limb([[0.82, 1.2, 0.4, 0.36], [1.16, 1.28, 0.42, 0.3], [1.42, 1.18, 0.32, 0.24]], shade(SLATE_L, SLATE, SLATE_D), { seg: 7 }));
-      b.part('head', 'neck', [1.32, 1.22, 0], s => {
-        s.limb([[1.2, 1.36, 0.2, 0.19], [1.44, 1.18, 0.322, 0.244], [1.69, .969, .273,.196], [1.823, 0.88, 0.228, 0.18], [2.05, 0.68, 0.18, 0.17], [2.19, 0.55, black ? .126 : .15, black ? .11 : .17]], (a, i) => (i > 3 ? SLATE_D : a < 40 ? SLATE_L : SLATE), { seg: 10 });
-        const k = (b.v.young ? 0.18 : b.v.male ? 1 : 0.92) * (indian ? 0.557 : 1);
-        if (black) {
-          // Pointed upper lip and elongated ears of a browsing rhino.
-          s.limb([[2.081,.71,.085,.13],[2.23,.627,.077,.08],[2.294,.621,.042,.046],[2.332,.665,.019,.023]],SLATE_L,{seg:7});
-          s.stamp(stripe([[1.887,.703],[2.042,.551],[2.194,.568]],[.004,.021,.013]),'#3C3130');
-        }
-        if (indian) s.limb([[2.131, 0.701, 0.085, 0.15], [2.294, 0.602, 0.084, 0.075], [2.334, 0.622, 0.022, 0.03]], SLATE_D, { seg: 6 });
-        s.limb([[2.04, 0.8, 0.13, 0.1], [2.13 + 0.05 * k, 0.8 + 0.24 * k, 0.075, 0.06], [2.17 + 0.05 * k, 0.8 + 0.45 * k, 0.042, 0.036], [2.13 + 0.05 * k, 0.8 + (black ? .776 : .68) * k, 0.004, 0.004]], bands('#69594A','#846B4E','#534639'), { seg: 9, caps: 'none' });
-        if (!indian) s.limb([[1.76, 1.02, 0.1, 0.08], [1.84, 1.02 + 0.2 * k, 0.045, 0.038], [1.86, 1.02 + (black ? .431 : .32) * k, 0.004, 0.004]], '#574F46', { seg: 8, caps: 'none' });
-        s.stamp(blot(2.138,.679,.038,9,.02,1.16,.57),'#2E2523');
-        s.stamp(stripe([[1.55,1.11],[1.672,1.076],[1.802,1.012]],[.003,.034,.004]),SLATE_D);
-        for (let j=0; j<(indian ? 1 : 3); j++) {
-          const x=1.31+.076*j;
-          s.stamp(stripe([[x,1.32],[x-.032,1.227],[x+.012,1.043]],[.003,.013,.003]),SLATE_D);
-        }
-        s.gaze(1.705, 1.028, 0.034);
-      }, { tag: b.v.young ? 'calf' : b.v.male ? 'bull' : '' });
-      b.pair('ear', 'head', [1.26, 1.52, 0.13], s => s.leaf([1.26, 1.5, 0.13], [1.18, black ? 1.859 : 1.77, black ? .253 : .19], black ? .193 : .15, [0.8, 0, 0.5], SLATE, SLATE_D, { broad: 0.55, foot: 0.7 }), { chiral: true });
-      b.part('tail', 'torso', [-1.5, 1.3, 0], s => s.limb([[-1.47, 1.34, 0.045], [-1.6, 1.0, 0.03], [-1.62, 0.8, 0.04], [-1.62, 0.66, 0.01]], bands(SLATE, SLATE, '#3F3A39'), { seg: 5 }));
-      hoofLeg(b, 'front', { x: 0.7, y: 0.98, k: 0.46, z: 0.27, top: 0.32, wide: 0.2, arm: 0.2, bone: 0.125, hoof: 0.175, up: SLATE, low: bands(SLATE, SLATE_D, SLATE_D, '#5C5450'), nails: '#97887C', seg: 7 });
-      hoofLeg(b, 'hind', { x: -0.98, y: 1.1, k: 0.52, z: 0.28, top: 0.44, wide: 0.27, arm: 0.21, bone: 0.125, hoof: 0.17, back: 0.14, foot: -0.05, up: SLATE, low: bands(SLATE, SLATE_D, SLATE_D, '#5C5450'), nails: '#97887C', seg: 7 });
-      b.muzzle = [indian || black ? 2.32 : 2.2, 0.42];
-    },
-  };
-}
-
-/* ---- hippopotamus: a barrel that ends in a bigger barrel ---- */
-const PLUMY = '#83696C', BLUSH = '#C49488';
-const hippo: RigSpec = {
-  size: 0.9, len: 3.55, plan: { skin: 'hide', gape: 0.95, sleep: ['sternal', 'side'], walkNeck: 0, runNeck: 0.05, headDown: -0.25, stride: 1.35, run: 'trot', waterline: 0.84, swimPitch: 0.03, shy: 0.3, tail: 'still' },
-  build(b) {
-    b.part('torso', null, [-0.15, 0.88, 0], s => {
-      s.hull([[-1.46, 1.06, 0.78, 0.1], [-1.39, 1.24, 0.6, 0.32], [-1.2, 1.38, 0.45, 0.5], [-0.8, 1.46, 0.32, 0.63], [-0.2, 1.44, 0.26, 0.7], [0.4, 1.42, 0.28, 0.65], [0.78, 1.4, 0.38, 0.52], [1.02, 1.2, 0.56, 0.3]], shade('#75595E', PLUMY, BLUSH, 40, 120), { seg: 10 });
-      s.stamp([[-1.5, 0.98], [-1.24, 0.92], [-1.06, 0.6], [-1.2, 0.4], [-1.5, 0.5]], '#9C7274', { min: 0.02 });        // bare pink where the hams meet
-    });
-    b.part('neck', 'torso', [0.7, 0.92, 0], s => s.limb([[0.62, 0.92, 0.38, 0.42], [1.18, 1.0, 0.36, 0.33]], shade('#75595E', PLUMY, BLUSH, 40, 120), { seg: 7 }));
-    b.part('head', 'neck', [1.08, 1.04, 0], s => {
-      // Skull slim behind the eyes, muzzle as wide as the chest.
-      s.limb([[0.98, 1.16, 0.2, 0.26], [1.24, 1.13, 0.22, 0.27], [1.55, 1.02, 0.17, 0.19], [1.84, 0.94, 0.21, 0.3, 0.14], [2.06, 0.86, 0.19, 0.31, 0.12], [2.16, 0.82, 0.1, 0.22, 0.08]], (a, i) => (a > 110 ? BLUSH : i > 3 && a > 60 ? '#A98079' : PLUMY), { seg: 8 });
-      for (const z of [1, -1]) { s.limb([[1.33, 1.3, 0.07, 0.05], [1.36, 1.4, 0.04, 0.03]], BLUSH, { seg: 5, z: 0.165 * z }); s.limb([[1.98, 1.04, 0.06, 0.05], [2.0, 1.11, 0.035, 0.03]], '#6A5155', { seg: 5, z: 0.15 * z }); }
-      s.gaze(1.39, 1.35, 0.025);
-    });
-    b.part('jaw', 'head', [1.3, 0.9, 0], s => {
-      s.limb([[1.2, 0.88, 0.1, 0.22, 0.14], [1.55, 0.8, 0.08, 0.17, 0.12], [1.86, 0.74, 0.08, 0.27, 0.12], [2.08, 0.7, 0.07, 0.26, 0.09]], (a, i) => (a > 60 ? BLUSH : i > 0 ? '#D98F8A' : PLUMY), { seg: 7 });
-      for (const z of [1, -1]) s.limb([[2.0, 0.74, 0.035], [2.03, 0.88, 0.012]], '#F1E7D2', { seg: 4, z: 0.19 * z });
-    });
-    b.pair('ear', 'head', [1.06, 1.36, 0.17], s => s.leaf([1.06, 1.34, 0.17], [1.02, 1.48, 0.24], 0.1, [0.7, 0, 0.6], PLUMY, BLUSH, { broad: 0.6 }), { chiral: true });
-    b.part('tail', 'torso', [-1.36, 1.1, 0], s => s.limb([[-1.38, 1.2, 0.075, 0.09], [-1.52, 1.02, 0.06, 0.08], [-1.56, 0.82, 0.03, 0.07]], '#5E484C', { seg: 5 }));
-    hoofLeg(b, 'front', { x: 0.6, y: 0.68, k: 0.32, z: 0.33, top: 0.26, wide: 0.19, arm: 0.17, bone: 0.12, hoof: 0.17, up: PLUMY, low: bands(PLUMY, PLUMY, BLUSH, '#5E484C'), seg: 7 });
-    hoofLeg(b, 'hind', { x: -0.9, y: 0.8, k: 0.35, z: 0.38, top: 0.42, wide: 0.29, arm: 0.21, bone: 0.12, hoof: 0.165, back: 0.1, foot: -0.03, up: PLUMY, low: bands(PLUMY, PLUMY, BLUSH, '#5E484C'), seg: 7 });
-    b.muzzle = [2.12, 0.6];
-  },
-};
-
-/* ---- African savanna elephant ---- */
-const EAR: V2[] = [[0.02, 0.42], [-0.4, 0.62], [-0.92, 0.5], [-1.26, 0.06], [-1.2, -0.52], [-0.86, -1.02], [-0.5, -1.28], [-0.24, -0.86], [0, -0.42]];
-function elephantRig(asian: boolean): RigSpec {
-  const [DUST, DUST_D, DUST_L] = asian ? ['#807877', '#675F60', '#938A82'] : ['#9B948D', '#7F7872', '#AFA89F'];
-  const ear: V2[] = asian ? [[0.04, 0.266], [-0.252, 0.403], [-0.583, 0.33], [-0.795, 0.132], [-0.751, -0.384], [-0.437, -0.683], [-0.21, -0.642], [-0.064, -0.441]] : EAR;
-  return {
-    size: asian ? 1.38 : 1.45, len: asian ? 5.43 : 5.8, young: 0.34, female: 0.84,
-    plan: { skin: 'hide', run: 'amble', eat: 'trunk', drink: 'trunk', sleep: ['stand'], sit: 'sternal', walkNeck: 0, runNeck: 0, look: 0.45, tail: 'swish', shy: 0.1, heave: 0.035, stride: 0.95, lift: 0.8,
-      pose: (j, c) => { j.grow[j.rig.trunk[0]] = 0.68 + 0.32 * c.grown; for (const e of j.rig.ears) { const s = j.rig.parts[e].side, f = 0.5 + 0.5 * Math.sin(c.t * 1.5 + c.seed * 9); j.rz[e] = 0; j.rx[e] = 0; j.ry[e] = s * ((0.14 + 0.34 * f * (1 - c.p.still)) + (c.act === 'run' || c.act === 'court' || c.act === 'roar' ? 0.6 : 0)) * (1 - 0.8 * c.p.ears); } } },
-    build(b) {
-      const calf = b.v.young, tusk = calf ? 0 : asian ? (b.v.male ? 0.78 : 0) : b.v.male ? 1 : 0.62;
-      b.part('torso', null, [-0.1, 2.1, 0], s => s.hull([[-1.85, 2.3, 1.75, 0.16], [-1.68, 2.74, 1.42, 0.62], [-1.15, 3.0, 1.18, 0.88], [-0.4, asian ? 3.246 : 2.92, 1.06, 1.0], [0.35, asian ? 3.282 : 2.98, 1.08, 0.96], [0.9, 3.22, 1.2, 0.8], [1.3, 3.1, 1.45, 0.55], [1.5, 2.9, 1.7, 0.36]], shade(DUST_L, DUST, DUST_D, 40, 115), { square: 0.92 }));
-      b.part('head', 'torso', [1.15, 2.7, 0], s => {
-        s.hull([[0.95, 3.05, 2.0, 0.42], [1.25, 3.36, 1.86, 0.56], [1.66, 3.38, 1.72, 0.54], [1.98, 3.06, 1.62, 0.42], [2.14, 2.66, 1.72, 0.31]], shade(DUST_L, DUST, DUST_D, 40, 130));
-        if (asian) {
-          for (const z of [1, -1]) s.limb([[1.12, 3.051, 0.134, 0.123], [1.401, 3.23, 0.319, 0.276], [1.663, 3.27, 0.315, 0.231], [1.94, 3.038, 0.183, 0.149]], DUST_L, { seg: 7, z: z * 0.249 });
-          for (let i = 0; i < 13; i++) s.stamp(blot(1.73 + 0.309 * Math.sin(i * 7), 2.323 + 0.137 * Math.cos(i * 2), 0.046, 5, 0.25), '#CC9587');
-        }
-        s.limb([[1.5, 1.86, 0.26, 0.2], [1.86, 1.72, 0.14, 0.11], [2.02, 1.64, 0.06, 0.06]], DUST_D, { seg: 5 });    // lower lip
-        if (tusk) for (const z of [1, -1]) s.tube([[1.86, 2.0, 0.24 * z], [2.05 + 0.15 * tusk, 1.95 - 0.28 * tusk, 0.3 * z], [2.12 + 0.42 * tusk, 1.95 - 0.36 * tusk, 0.3 * z], [2.14 + 0.72 * tusk, 1.95 - 0.2 * tusk, 0.22 * z]], [0.085, 0.075, 0.055, 0.008], '#F3EAD6', 6);
-        // Creases around the orbit and the fleshy sheath of each tusk.
-        if (s.fine) {
-          s.stamp(stripe([[1.599,2.65],[1.757,2.774],[1.879,2.766],[1.977,2.667]], [.002,.051,.043,.006]),DUST_L);
-          s.stamp(stripe([[1.66,2.609],[1.817,2.677],[1.909,2.668],[1.967,2.622]], [.002,.027,.019,.002]),'#615852');
-          s.stamp(stripe([[1.718,2.598],[1.821,2.531],[1.965,2.514]], [.003,.016,.003]),DUST_D);
-          for(let i=0;i<4;i++) {
-            const y=2.857+i*.082, x=2.103-.06*i;
-            s.stamp(stripe([[x-.216,y+.05],[x-.12,y],[x+.02,y-.034]], [.002,.014,.008]),DUST_D);
-          }
-          if(tusk) for (const side of [-1,1]) s.limb([[1.64,2.163,.202,.127],[1.883,2.037,.178,.145],[2.07,1.875,.126,.113]],
-            shade(DUST_L,DUST,DUST_D,35,108),{seg:6,z:[.241*side,.29*side,.32*side]});
-        }
-        s.gaze(1.853,2.616,.051,'#443123').gaze(1.863,2.618,.033);
-      }, { tag: calf ? 'calf' : b.v.male ? 'bull' : 'cow' });
-      b.pair('ear', 'head', [1.3, 2.72, 0.5], s => {
-        s.plate(ear, [1.3,2.72,.54], [.77,0,-.64], [0,1,.05], asian ? '#AD827A' : '#938782', { back: '#827A73', bow:.16, thick:.03, round:true });
-        if(!s.fine) return;
-        const m = Math.max(...ear.map(p => Math.hypot(...p)));
-        // A rolled top edge and folds spreading from the root of the ear.
-        const tip = (u: number,v: number,h: number): V3 => {
-          const t = .16*(u*u+v*v)/m+h;
-          return [1.3+.77*u+.64*t,2.72+v-.0385*t,.54-.64*u+.05*v+.77*t];
-        };
-        for (let i=1;i<ear.length-1;i++) {
-          const [u,v] = ear[i];
-          const point = (x:number,w:number) => tip(u*x+v*w,v*x-u*w,.029);
-          s.sheet([[point(.11,0),point(.62,.009),point(.945,0),point(.58,-.007)]],asian?'#926B65':'#796E6A');
-        }
-        s.tube(ear.slice(0,4).map(([u,v])=>tip(u,v,.011)),[.022,.061,.047,.005],DUST_L,4);
-      }, { chiral: true });
-      b.part('trunk', 'head', [2.0, 2.3, 0], s => s.limb([[1.9, 2.55, 0.34, 0.28], [2.12, 2.1, 0.27, 0.23], [2.24, 1.66, 0.2, 0.17]], asian ? bands(DUST, '#B4887B') : DUST, { seg: 7 }));
-      b.part('trunk2', 'trunk', [2.23, 1.7, 0], s => s.limb([[2.22, 1.76, 0.2, 0.17], [2.3, 1.36, 0.16, 0.14], [2.32, 1.02, 0.13, 0.115]], bands(DUST, DUST_D), { seg: 7 }));
-      b.part('trunk3', 'trunk2', [2.32, 1.05, 0], s => s.limb([[2.32, 1.1, 0.13, 0.115], [2.35, 0.74, 0.1, 0.09], [2.48, 0.46, 0.09, 0.075], [2.573,.406,.084,.074],[2.624,.435,.064,.068]], bands(DUST, DUST_D, DUST, '#665A56'), { seg: 7 }));
-      b.part('tail', 'torso', [-1.78, 2.42, 0], s => s.limb([[-1.74, 2.48, 0.07], [-1.94, 1.9, 0.04], [-1.98, 1.5, 0.05], [-1.98, 1.2, 0.01]], bands(DUST, DUST_D, '#3D3737'), { seg: 5 }));
-      hoofLeg(b, 'front', { x: 0.88, y: 1.85, k: 0.92, z: 0.45, top: 0.44, wide: 0.3, arm: 0.29, bone: 0.2, hoof: 0.27, foot: 0, up: DUST, low: bands(DUST, DUST_D, DUST_D, DUST_D), nails:'#B9A996', seg: 7 });
-      hoofLeg(b, 'hind', { x: -1.15, y: 1.9, k: 0.86, z: 0.46, top: 0.52, wide: 0.32, arm: 0.32, bone: 0.2, hoof: 0.27, back: -0.06, foot: -0.1, bend: -1, up: DUST, low: bands(DUST, DUST_D, DUST_D, DUST_D), nails:'#B9A996', seg: 7 });
-      b.muzzle = [2.05, 1.5];
-    },
-  };
-}
-
 const buffalo: RigSpec = {
   size: 0.78, len: 2.853, young: 0.38, female: 0.88,
   plan: { sleep: ['sternal', 'side'], walkNeck: -0.115, runNeck: 0.06, headDown: -0.05, stride: 1.04, tail: 'swish', shy: 0.22 },
@@ -518,5 +472,5 @@ const buffalo: RigSpec = {
   },
 };
 
-export const HOOFED: Partial<Record<SpeciesId, RigSpec>> = { zebra: equid('plains'), grevy: equid('grevy'), wild_horse: equid('horse'), giraffe, okapi, camel, bison, moose, pronghorn, warthog, hippo, buffalo,
+export const HOOFED: Partial<Record<SpeciesId, RigSpec>> = { zebra: equid('plains'), grevy: equid('grevy'), wild_horse: equid('horse'), wild_ass: equid('ass'), giraffe, okapi, camel, bison, moose, pronghorn, warthog, hippo, buffalo,
   white_rhino: rhinoceros('white'), black_rhino: rhinoceros('black'), indian_rhino: rhinoceros('indian'), elephant: elephantRig(false), asian_elephant: elephantRig(true) };

@@ -8,6 +8,7 @@ import { BEND_FLOATS, SKIN_VERTEX } from './animals-skin.ts';
 import { soften } from './kit.ts';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
+import { PIGMENT } from './view-pigment.ts';
 import { INDIVIDUAL, PRINT_COLOR, PRINT_PARS, PRINT_VERTEX, plates, projectPattern } from './view-pattern.ts';
 import { COAT_PARS, COAT_COLOR, COAT_NORMAL, COAT_LIGHT, coatMap } from './view-coat.ts';
 import { shadowOnly } from './view-light.ts';
@@ -70,7 +71,7 @@ export class Herd {
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
   constructor(private scene: THREE.Scene, shade: Shade) {
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, {
-      key: 'herd', uniforms: { uParts: this.parts, uBends: this.bends, uCoats: coatMap, ...plates }, vertexPars: PARS + SKIN_VERTEX + PRINT_VERTEX + INDIVIDUAL,
+      key: 'herd', byWater: true, uniforms: { uParts: this.parts, uBends: this.bends, uCoats: coatMap, ...plates }, vertexPars: PARS + SKIN_VERTEX + PRINT_VERTEX + INDIVIDUAL + 'varying float vPigment;',
       // The normal and the position must turn with the very same joint.
       // The columns are orthogonal but a stretched joint can have unequal axes.
       vertexNormal: `
@@ -97,9 +98,14 @@ export class Herd {
           vTint *= 1. - .992*shut;
         }
         transformed = (pm * vec4(pose, 1.0)).xyz;
+        // The integer part is the coat color, the fraction the stable
+        // pattern seed. One draw still carries the whole herd.
+        vPigment = floor(vCoatSeed);
+        vCoatSeed = fract(vCoatSeed);
         vPattern = individual(aPattern, vCoatSeed);`,
-      fragmentPars: 'varying vec3 vTint;' + COAT_PARS + PRINT_PARS,
-      color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb * vTint, 1.0); vec3 printTint = vTint;' + PRINT_COLOR + COAT_COLOR,
+      fragmentPars: 'varying vec3 vTint; varying float vPigment;' + COAT_PARS + PRINT_PARS + PIGMENT,
+      color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb, 1.0); vec3 printTint = vec3(1.);' +
+        PRINT_COLOR + 'diffuseColor.rgb = colorway(diffuseColor.rgb,vPigment) * vTint;' + COAT_COLOR,
       normal: COAT_NORMAL, light: COAT_LIGHT,
     });
     // Deform the low-detail silhouette at the same joints as the lit surface.

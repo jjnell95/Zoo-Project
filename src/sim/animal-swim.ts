@@ -260,6 +260,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     else if (a.energy < 40) settle(s, a, 'sleep', 250, 420);
     else settle(s, a, cover > 0.3 ? 'sit' : 'idle', 80, 220);
   };
+  if (going && a.plan==='feed' && tileAt(s,a.tx,a.ty)!==ex.foodAt)a.actUntil=tick;
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
     const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id === 'eurypterus'
       ? chance(g, scared ? .76 : .36)

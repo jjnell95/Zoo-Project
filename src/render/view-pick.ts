@@ -1,4 +1,5 @@
 // Finding what is under the cursor. Plain arithmetic, no three.js, so it can be tested in node.
+import type { FenceLines } from './view-fences.ts';
 import type { World } from '../core/types.ts';
 import { groundY, hEdge, vEdge, inside } from '../core/grid.ts';
 
@@ -27,8 +28,8 @@ export function hitBox(b: Beam, x0: number, y0: number, z0: number, x1: number, 
   return hi >= lo && hi >= 0 ? Math.max(0, lo) : -1;
 }
 /** First tile of a tank the beam passes through between two distances, walking in small steps. */
-export function enterTank(b: Beam, w: { w: number; h: number }, tiles: { has(i: number): boolean }, from: number, to: number): { tile: number; x: number; y: number; t: number } | null {
-  for (let t = from; t <= to; t += 0.05) { const x = b.ox + b.dx * t, y = b.oz + b.dz * t, tx = Math.floor(x), ty = Math.floor(y); if (inside(w, tx, ty) && tiles.has(ty * w.w + tx)) return { tile: ty * w.w + tx, x, y, t }; }
+export function enterTank(b: Beam, w: { w: number; h: number }, tiles: { has(i: number): boolean }, from: number, to: number, lines?: FenceLines): { tile: number; x: number; y: number; t: number } | null {
+  for (let t = from; t <= to; t += 0.05) { const x = b.ox + b.dx * t, y = b.oz + b.dz * t, [u, v] = lines?.moved.length ? lines.grid(x, y) : [x, y], tx = Math.floor(u), ty = Math.floor(v); if (inside(w, tx, ty) && tiles.has(ty * w.w + tx)) return { tile: ty * w.w + tx, x, y, t }; }
   return null;
 }
 /** Edge closest to a point, clamped to the map. */

@@ -1,8 +1,8 @@
 # Zoo Director
 
-Build and run an isometric zoo in your browser. Lay out a savanna, bring a dinosaur back from a fossil dig or give a pod of dolphins an audience. You can take over a busy park or start with an empty stretch of grass.
+Design an isometric zoo in your browser. Choose your animals, draw enclosures and bring in family groups. Watch a cub follow its mother or a tiger leap onto a cave. Test an exhibit before you build it, then open the gates with your own budget and goals.
 
-![Suncrest Zoo with a savanna, flamingo pool, dinosaurs and ocean tank](docs/suncrest.jpg)
+![Giraffes, eland and zebras share the waterhole at Acacia Plains](docs/acacia-plains.jpg)
 
 ## Play
 
@@ -15,20 +15,61 @@ npm run build
 
 | Start here | What you get |
 |---|---|
+| **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
 | **Zoo tours → Willow Bend Zoo** | Cross the lake on a boardwalk, then follow four waterfalls up the hill. Meet 130 animals in 19 exhibits, with siamangs on ropes, macaques in a hot spring, giant otters, pelicans and leafy seadragons. Stop at one of seven feeding talks. |
 | **Zoo tours → Fossil Coast** | Follow 68 animals through 29 habitats from the glacier to the tide pools. Catch a beluga show or one of six guided feedings. |
 | **Zoo tours → Wild Shores** | Follow 79 animals through 36 habitats, from mountain goats and wolverines to giant cuttlefish and blue whales. Catch a dolphin show or stop at one of six guided feedings. |
 | **Zoo tours → Canopy Bird Park** | Follow 29 birds in 13 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
 | **Zoo tours → Lakeside Wildlife Park** | Walk the Treetop Walk under swinging siamangs, explore Kingfisher Island, watch 142 animals in 57 exhibits, catch a harbor seal show or follow one of four feeding talks. |
-| **Zoo tours → Atlas Gardens** | Visit 321 animals across 128 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
+| **Zoo tours → Atlas Gardens** | Visit 383 animals across 152 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The six tours cover all 263 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The six tours cover all 287 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+
+## Try Wildlife Gardens
+
+Download [Wildlife Gardens](docs/Wildlife-Gardens.zoo.txt) and choose **Load game → Open zoo file**. Start at the waterhole in Acacia Plains. The park has 35 animals in eight exhibits and ten staff. Press **Space** to run the simulation.
+
+To rebuild the park, choose **Custom zoo → My designs → Import design** and select the same file. This restores the opening plan for editing.
+
+## Build your own scenario
+
+1. Choose **Custom zoo → Blank plot** for a flat site. For a different landscape, choose a climate, map size from 40 × 40 to 128 × 128, and a seed. In **Draw**, paint woods, water, hills, beaches, paths and boardwalks. You can undo changes before starting.
+2. Select **Choose animals** or open the **Animals** tab. Inspect adults and young, listen to calls and add your favorites to the plan. Put the animal you want to house first at the top. **Build first** opens its habitat designer with construction free and the clock stopped.
+3. In **Habitats**, use **My plan** to work through the list. Rotate or mirror any layout and save a blueprint to reuse it. Connect the viewing paths to the gate. Add a shop, plaza or transport line where it helps guests get around.
+4. In **Open zoo**, write a brief and set the opening month, admission, research and cash. Choose up to six goals and an optional deadline. Try breeding a chosen species, keeping animals happy or building mixed exhibits.
+5. **Keep building** to revise the layout, **Save plan** for later or **Open gates** to play. The opening budget starts when the gates open. Leave goals empty for free play.
+
+### Fund each expansion
+
+In **Goals**, enter an optional **Grant ($)** on any objective. Its first completion pays that amount once. With **Play in stages** on, move goals into order using the arrows. The game checks one stage each day, credits progress you have already made and keeps earlier stages complete. For example, award a grant for connecting two stations, then ask the player to spend it on a new exhibit. With stages off, reach all the goals together to win.
+
+### Keep a copy
+
+- **Save design** keeps the map, starting lines and rules on this device. **My designs → Export design** downloads the same information as a `.zoodesign.json` file.
+- After **Build first**, choose **Open zoo → Save plan → Save to My designs** to keep a copy outside the six regular save slots. **Download zoo** saves a `.zoo.txt` file with the constructed park. **Custom zoo → My designs → Import design** accepts both file types. Use **Load game** to resume an in-progress save.
+- In **My designs**, search by zoo name or expand **Recent autosaves**. Select **Edit** to change an opening park, **Download** for the opening layout as a file or **Play** to start on day one. In a running custom game, **Options → Edit opening park** returns to the original layout when you used Build first.
+- To use the changes you made during play, choose **Options → Make a scenario** in a running Custom or Freeform zoo. Keep animals and staff independently. The copy starts with fresh accounts, ready for new rules. The original continues separately.
 
 ## Build your first habitat
+
+For full control, open **Habitats** with **Shift + L**. Choose a species, shape and dimensions. **Draw shape** lets you paint and erase tiles to fit a particular site. Keep the tiles connected along edges and use **Fill gaps** for any enclosed holes. Check the 3D preview, then choose **Use shape**. **Fit group** suggests a size. Pick a viewing fence, tune the landscape, preview the animals and add a walk with signs and lights. Give the exhibit a name. Choose **Place habitat**, build on clear land and click inside to adopt the group.
+
+### Try an exhibit before you build
+
+- **Animals** lets you combine up to three compatible species. Select **Edit group** to choose how many adult males, adult females and young to bring in. Review the suitability forecast for every species.
+- **Enclosure → Fence sections** lets you paint individual stretches. Try a rock bluff at the back and reinforced glass along the viewing path.
+- **Terrain → Paint terrain** sets the shoreline and ground cover. In **Shape hills**, drag to raise a ridge. The preview shows the peak and the animals’ preferred height. Water, foundations and fence edges stay level.
+- **Arrange in 3D** lets you move a shelter, place individual plants and turn a rock by tapping it again. Leave a dry landing by a basking rock or a rock cave.
+- **Enrichment** lets you choose toys and a feeding spot. Add a chase lure and set its course across clear land.
+- **Test habitat** runs a separate simulation. Pick an animal, feed the group or invite the animal to an available activity. An animal can decline if hungry, tired or busy. Choose **Back to design** to make changes. The test leaves your park clock, funds and animals alone.
+
+![A tiger stretches out on its rock cave during a habitat test](docs/rock-cave.jpg)
+
+### Build a suggested habitat
 
 1. Open **Adopt** and choose **Land**, **Ocean** or **Dinosaurs**. Filter by habitat or search for a name.
 2. Pick a species and press **Build habitat**. **Box** saves on fencing, **Natural** leaves room for young animals, and **Reserve** gives you extra space. Turn the plan with **R** or try a new layout with **F**.
@@ -46,7 +87,35 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 146 land animals, 53 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 14 barriers and 12 path surfaces. The 197 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 20 rocks and eight garden decorations.
+Choose from 170 land animals, 53 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 16 barriers and 14 path surfaces. The 198 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 21 rocks and eight garden decorations.
+
+## Run a transport network
+
+![A hand-built park with a gondola plaza, a monorail and a giraffe habitat](docs/build-park.jpg)
+
+![Evening lights at a custom gondola stop with mosaic paths and shops](docs/transport.jpg)
+
+1. Open **Transport** with **Shift + T**, or use the button under Paths or Buildings. Choose **Monorail** for a 16-seat train or **Gondola** for an eight-seat cabin. Pick a color, name the line and choose a roof and service frequency.
+2. Click or tap two to ten stops at least four tiles apart along the route. A shuttle runs both ways. Add a third stop to enable **Loop route**. On a monorail, use the arrow between each pair of stops to bend the track left or right. The cost and timetable update with the length of the curve. Choose **Build line**. You can move, insert, rename and remove stops in **Edit line**.
+3. Provide a path from the entrance to a stop. In map design, **Automatic paths** links the first stop of each line. In the park, **Connect station** suggests paving for a disconnected line. Put stations on neighboring tiles with a clear step between them for a transfer. Use **Change to** beside the stop to inspect the connecting line.
+4. Open **Exhibits near stops** to find viewing paths. Try a **Test ride** in the plan, then **Ride along** when the zoo opens. Guests choose routes to their destinations, wait for space and ride the vehicles. The line shows how many are waiting, aboard and carried so far.
+5. Build up to 12 lines. The cost of riding is included in admission. Allow for monthly service costs when choosing how often to run each line.
+
+### Draw from above
+
+While using Transport, press **M** or choose **Network map** for a north-up plan of your zoo. Zoom with the wheel, pinch or use **+** and **-**. Drag to pan. Place or move stations here, then choose **3D** to inspect the same draft at ground level. **Show entire zoo** fits the whole park on the map. **R** fits the selected route. Joined markers show transfers between open lines. After opening, watch the trains and cabins move on the map. Select a moving vehicle to check its line.
+
+### Check a guest journey
+
+Choose **Plan trip** on a line. Select the start and destination or tap a path, station, guest facility or exhibit in the park. The planner uses the guest routes, with dotted walks and colored rides. It includes typical waits at normal speed. Crowding can make a journey take longer.
+
+Select any step to see it up close. Try **Reverse** for the return journey, or **Show trip** for the whole route. The network map opens for trips too large for the 3D view. A long walk or missing connection can help you decide where to add a path, station or transfer.
+
+### Plan a stop around an animal
+
+Open a line and choose the **paw** beside a station. Pick the species and sketch an enclosure, then give it a viewing path. Choose **Find sites** to see it in the park. Use the arrows to compare the actual walks from the station to a viewing spot. The search protects paths, water and existing buildings. **Allow clearing plants and rocks** adds sites in wooded areas and shows what each one clears.
+
+Choose **Build habitat** and click inside to adopt the group. To build elsewhere, choose **Place by hand** and join the walk using **Paths → Connect**. Use the **grid** beside a station to design its plaza.
 
 ## Add a ready-made place
 
@@ -54,7 +123,19 @@ Choose from 146 land animals, 53 marine species and 64 prehistoric or recently e
 
 Open **Buildings** and choose **Places** for five small corners that are ready for guests: a Savanna viewing bay, a Woodland picnic nook, a Wetland overlook, a Rainforest cafe courtyard and a Planted entrance garden. The preview shows every part and an arrow where a path should come in. It turns itself to meet your path, and a viewing place turns its open side to an exhibit. If a path is in the way, or there is no exhibit in view, it says so. Turn it with **R** or **Shift + R**, then click to build. One undo takes the whole place back. Afterwards it is ordinary path, plants and furniture, so change anything you like. Tired guests sit down on benches beside an exhibit before they go home, and some of those watching go over to a feeding talk next to it.
 
+## Curve a fence around a pond
+
+Open **Build → Fences** and pick a material. Choose **Curve** and drag from post to post. **My drag** follows your hand. Press **R** or tap **Left**, **Right** or **S** to try a different bend before you let go. Use **Round** to enclose a circle or an oval in one drag. The preview shows the price, and one **Undo** takes back the whole stroke.
+
+Try it with aquarium glass or a moat. In old parks, stepped runs smooth out automatically. Straight fences, square enclosures, junctions and posts against buildings keep their shape. You can still replace one panel or move a gate.
+
+![Curved aquarium glass around the kelp at Willow Bend Zoo](docs/willow-bend-glass.jpg)
+
 ## Draw paths that flow
+
+Select a surface under **Paths**, then choose **Connect**. Tap a shop, exhibit, station or bare tile for a route to the entrance network. Drag between two places to connect just those points. Existing paving and trees stay in place. Choose **Boardwalk** for a crossing over water.
+
+Try **Paw print walk** beside habitats or **Sunburst mosaic** in a plaza. Choose **Borders only** to add lanterns or flags across several surfaces without replacing the paths.
 
 Drag with **Curve** for a smooth bend or an S, or with **Round** for a circle or an oval. **Brush** evens out a shaky hand. Slanted and bending paths are drawn with clean, flowing edges, and guests keep to them. Press **R** to change the bend. Give a path a border of stone, timber, flowers, hedge or rope, and draw over it to change your mind. Ground, water, height and planting brushes can be **Square**, **Round** or **Natural**. Drag a Natural box of fresh water for a pond with an uneven shore.
 
@@ -80,13 +161,17 @@ Put up two **Climbing poles** inside an exhibit and a rope ties itself between t
 
 ![Spider monkeys on ropes on a misty morning](docs/treetops.webp)
 
-Try a **Hot spring** for Japanese macaques: when it gets cold, the troop climbs in to soak while steam rises over the snowy stones. A gerenuk stands on its hind legs to eat leaves other antelopes cannot reach, and a crested porcupine turns its back and rattles its quills when anyone comes too close. Dig a long pool and watch pelicans or a giant otter family fish in a line. Look closely among the kelp for a leafy seadragon.
+Try a **Hot spring** for Japanese macaques. Leave at least one dry tile clear along a side so the troop can climb in when it gets cold. Capybaras can also swim in from shore. If animals stop visiting, select the spring or open **Advice → Layout → Show me** to find the obstruction.
+
+A gerenuk stands on its hind legs to eat leaves other antelopes cannot reach, and a crested porcupine turns its back and rattles its quills when anyone comes too close. Dig a long pool and watch pelicans or a giant otter family fish in a line. Look closely among the kelp for a leafy seadragon.
 
 ![Japanese macaques in a steaming hot spring in the evening](docs/hot-spring.webp)
 
 ![New animals: siamang, golden lion tamarin, Pallas's cat, Japanese macaque, giant otter and leafy seadragon](docs/new-animals.webp)
 
 ## Look after an exhibit
+
+Select an animal to see family links and choose a breeding partner. Some species have inherited coat variations. These use a simplified game model of inheritance. The wildlife camera and the animal status panel offer activities based on the animal’s age, needs and surroundings.
 
 Select an exhibit and open **Advice**. The list at the top checks the fence, ground, water, shelter and room, whether the animals get along and have the company they need, who feeds them and where guests can stand. An empty exhibit remembers which animal you are planning for, even after you save and load.
 
@@ -156,9 +241,13 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | Right drag or Space and drag | Move with a tool selected |
 | Wheel or pinch | Zoom |
 | Q / E | Turn the view |
-| R / Shift + R | Rotate a building, place, habitat, blueprint or single plant, or bend a curved path |
+| R / Shift + R | Rotate a building, place, habitat, blueprint or single plant, or change the bend of a path or fence |
 | F | Shuffle a habitat plan or flip a blueprint |
 | C / Ctrl + X / Ctrl + V | Copy part of the zoo, move it, take up the last copy again |
+| Shift + L | Habitat designer |
+| Shift + H | Building Workshop |
+| Shift + J | Plaza designer |
+| Shift + T | Transport |
 | Shift + C | Colors and paint |
 | K / Shift + K | Change the light |
 | Space, 1, 2, 3 | Pause or choose a speed |
@@ -194,6 +283,7 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `node tools/field-guide.mjs` | Generate the printable field guide in `dist/` using Playwright and Chromium. |
 | `node tools/benchmark.mjs` | Measure both starter and large park rendering in software WebGL. Check the same frame with and without scenery reuse. |
 | `BENCH_ROUTE=1 BENCH_JSON=route-live1.json node tools/benchmark.mjs` | Run the fixed camera route in Suncrest and Atlas Gardens. Add `BENCH_GPU=1` to require a hardware renderer at high quality. |
+| `node tools/builder-check.mjs` | Design, build, export and replay a zoo. Test a transfer, the trip planner, staged grants, the gallery, a station plaza, a hand-drawn giraffe exhibit and site selection for lemurs. |
 | `node tools/playtest.mjs` | Test group adoption, offline saves, phone controls, Fossil Coast camera routes, landscape brushes, Wild Shores filters, renaming a whale, naming in flight, saved landings, plant mixes and WebGL rain and snow in the standalone game after a build. |
 | `node tools/catalogue.mjs` | Refresh the model portraits with Playwright and Chromium. Set `CATALOGUE_DIR` to preview in another directory. |
 | `node tools/pictures.mjs` | Rebuild scenario and map art. Set `PICTURES_DIR` to preview in another directory. |

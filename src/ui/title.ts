@@ -3,6 +3,7 @@ import { h, Binds, segmented, fill, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn, iconBtn } from './parts.ts';
 import { logo } from './logo.ts';
+import { familyArt, menuEmblem } from './menu-art.ts';
 import { fact, paws, shotOf } from './shots.ts';
 import type { App } from './app.ts';
 import type { Dialogs } from './dialogs.ts';
@@ -14,11 +15,12 @@ import { creativeZoo, blankPlot } from '../content/creative.ts';
 import { MAX_SIDE } from '../sim/world.ts';
 import { money, months } from './text.ts';
 import { nextUp } from './order.ts';
+import { CustomZoo } from './custom-zoo.ts';
 
 /** "Maple Park" becomes "Maple Park Zoo", and so does "Maple Park, Wisconsin". */
 export const defaultName = (place: string) => { const p = place.split(',')[0].trim(); return /\bzoo\b/i.test(p) ? p : `${p} Zoo`; };
-/** Any text makes a seed. Numbers are used as they are. */
-export function seedFrom(text: string): number { const t = text.trim(); if (/^\d{1,9}$/.test(t)) return Number(t); let x = 2166136261; for (const c of t) x = Math.imul(x ^ c.codePointAt(0)!, 16777619); return (x >>> 0) % 1_000_000_000; }
+import { seedFrom } from '../content/zoo-design.ts';
+export { seedFrom };
 /** What a freeform zoo may start with, as the sim counts it. 0 is no limit. */
 export const PURSES = [5000, 10000, 25000, 50000, 0] as const;
 const SIZES = [{ v: 0, text: 'As shown' }, { v: 40, text: 'Small' }, { v: 56, text: 'Medium' }, { v: 72, text: 'Large' }, { v: 96, text: 'Huge' }, { v: MAX_SIDE, text: 'Vast' }];
@@ -26,9 +28,10 @@ const CLIME = { temperate: 'Warm summers, cool winters', continental: 'Cold, sno
 interface Form { map: FreeMap; name: string; money: number; all: boolean; start: 'bare' | 'plaza' | 'herd'; size: number; seed: string }
 
 export class Title {
+  private custom?:CustomZoo;
   private live = false;
   private sceneButton?: HTMLButtonElement;
-  el: HTMLElement; private page: HTMLElement; private form: Form = { map: FREE_MAPS[0], name: '', money: 0, all: true, start: 'herd', size: 0, seed: '' };
+  el: HTMLElement; private page: HTMLElement; private form: Form = { map: FREE_MAPS[0], name: '', money: 0, all: true, start: 'bare', size: 0, seed: '' };
   constructor(private app: App, private dialogs: Dialogs, private begin: (n: NewGame, read?: boolean) => void, private onLoad: () => void) {
     this.page = h('main', { class: 'title-page' }); this.el = h('div', { class: 'front' }, h('div', { class: 'scene', 'aria-hidden': 'true' }), this.page);
     const front = () => (this.el.classList.contains('live') ? app.game.front : undefined);
@@ -37,7 +40,7 @@ export class Title {
     this.el.addEventListener('pointerdown', e => { if (e.target !== this.page && e.target !== this.el) return; const s = front()?.poke(e.clientX, e.clientY); if (s) app.sfx('animal', { species: s }); });
   }
   /** The front page, or straight to one scenario. */
-  show(pick?: ScenarioDef) { this.el.hidden = false; this.app.game.front?.show(true); this.home(); if (pick) this.scenarios(pick); }
+  show(pick?: ScenarioDef) { this.el.hidden = false; this.app.game.front?.show(true); this.home(); if(pick?.design){this.design();this.custom!.load(pick.design);}else if (pick) this.scenarios(pick); }
   hide() { this.el.hidden = true; this.app.game.front?.show(false); fill(this.page); }
   /** Keep the cover still until someone chooses the interactive animal stage. */
   frame(_dt: number) {
@@ -50,23 +53,44 @@ export class Title {
 
   private home() {
     const { app } = this, medals = app.game.medals(), done = SCENARIOS.filter(s => medals[s.id]).length;
-    const plank = (ic: IconId, name: string, f: () => void, cls = '', sub = '') => h('button', { class: `plank ${cls}`, onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, h('b', null, name), sub && h('small', null, sub)));
+    const plank = (ic: IconId, name: string, f: () => void, cls = '', sub = '') => h('button', { class: `plank ${cls}`, onclick: () => { app.sfx('click'); f(); } }, icon(ic), menuEmblem(ic), h('span', {class:'menu-word'}, h('b', null, name), sub && h('small', null, sub)));
     const again = h('div', { class: 'again' }), sign = h('div', { class: 'title-sign' }); sign.innerHTML = logo(NAME, TAGLINE); sign.setAttribute('aria-hidden', 'true');
-    const open = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, 'main creative', `${SPECIES_IDS.length} species · Unlimited funds`);
+    const open = plank('brush', 'Custom zoo', () => this.design(), 'main creative', 'Animals, exhibits and goals');
+    open.append(familyArt());
+    const designs = plank('book','My designs',()=>this.design(true),'saved-designs');
+    const creative = plank('play', 'Creative zoo', () => { app.sfx('open'); this.begin(creativeZoo()); }, '', SPECIES_IDS.length+' species at Suncrest');
     const label = () => this.live ? 'Show cover art' : 'Meet the animals';
     const caption = h('span', null, label());
     this.sceneButton = h('button', { class: 'visit-stage', onclick: () => {
       this.live = !this.live; app.game.front?.animate(this.live); caption.textContent = label(); app.sfx('click');
     } }, icon('paw'), caption);
     this.page.className = 'title-page home';
-    fill(this.page, h('h1', { class: 'sr' }, NAME), sign, h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open, plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad)), plank('leaf', 'Freeform', () => this.freeform()), plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''), plank('ask', 'Tutorial', () => this.tutorial()), plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
+    fill(this.page, h('h1', { class: 'sr' }, NAME), sign,
+      h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open,
+        designs, plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)),
+        plank('leaf', 'Freeform', () => this.freeform()), creative,
+        plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad)),
+        plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''),
+        plank('ask', 'Tutorial', () => this.tutorial()), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
     void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (!m || !again.isConnected) return; open.classList.remove('main'); fill(again, plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`)); this.page.classList.add('has-save'); }, () => { /* no storage: nothing to go back to */ });
   }
   private tutorial() { const { app } = this, s = SCENARIOS[0]; app.prefs.coachDone = false; app.prefsChanged(); this.begin({ scenario: s, zooName: defaultName(s.place) }); }
   private async resume(m: SaveMeta) { this.dialogs.release(); const r = await this.app.game.load(m.slot); if (r.ok) this.onLoad(); else this.app.toast(r.reason ?? 'That zoo could not be opened.', 'bad'); }
+  private design(library=false){
+    this.custom??=new CustomZoo(this.app,n=>this.begin(n),play=>{
+      this.dialogs.release();
+      if(play)this.app.game.setSpeed(1);
+      this.onLoad();
+      if(play && (this.app.sim().scenario.goals.length || this.app.sim().state.design?.brief))this.dialogs.brief();
+    });
+    this.board('Custom zoo',this.custom.el);
+    this.page.classList.add('custom');
+    this.custom.attached(library);
+  }
   /** A wooden board with a page on it. */
   private board(name: string, ...kids: Child[]) {
-    this.page.className = 'title-page inner'; fill(this.page, h('div', { class: 'title-board wood' }, h('header', { class: 'head' }, iconBtn('left', 'Back to the main menu', () => { this.app.sfx('close'); this.home(); }, 'head-b'), h('h2', { class: 'sign' }, name)), h('div', { class: 'board-body paper' }, ...kids)));
+    this.page.className = 'title-page inner'; fill(this.page, h('div', { class: 'title-board wood' }, h('header', { class: 'head' }, iconBtn('left', 'Back to the main menu', () => { this.app.sfx('close'); this.home(); }, 'head-b'), h('h2', { class: 'sign' }, name),
+      name!=='Custom zoo' && btn('Custom zoo',()=>this.design(),{icon:'brush',cls:'try-custom'})), h('div', { class: 'board-body paper' }, ...kids)));
   }
   private nameField(value: string, go: () => void, note: (v: string) => void = () => {}) { const x = h('input', { type: 'text', maxlength: 32, value, autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Zoo name', oninput: () => note(x.value) }); x.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); return x; }
 

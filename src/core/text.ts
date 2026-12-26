@@ -1,0 +1,2 @@
+/** Text on one line. Characters that cannot be seen, or that turn the line round, are not part of anybody's name or letter, and nor is the half of a picture that no longer fits. */
+export const cleanText = (v: unknown, max: number): string => String(v ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[\ud800-\udbff]$/, '').trim();

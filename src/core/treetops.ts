@@ -61,6 +61,7 @@ declare module './types.ts' { interface Animal { aloft?: Aloft } }
 /** How a species gets about up there. `hang` is how far its feet are below the rope, grown up, `seat` how much of a deck it takes, and `hold` how far its middle is from a post it climbs, all in tiles. */
 export interface Knack { style: 'swing' | 'run' | 'crawl'; pace: number; climb: number; hang: number; seat: number; hold: number; dangle: number }
 export const KNACKS: Record<TreetopId, Knack> = {
+  lion_tailed_macaque: { style: 'run', pace: .085, climb: .068, hang: 0, seat: .135, hold: .122, dangle: .2 },
   siamang: { style: 'swing', pace: 0.086, climb: 0.055, hang: 1.13, seat: 0.18, hold: 0.13, dangle: 1.6 },
   spider_monkey: { style: 'swing', pace: 0.078, climb: 0.06, hang: 0.92, seat: 0.16, hold: 0.13, dangle: 2.4 },
   golden_lion_tamarin: { style: 'run', pace: 0.11, climb: 0.085, hang: 0, seat: 0.095, hold: 0.09, dangle: 0.7 },

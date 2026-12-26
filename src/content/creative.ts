@@ -89,7 +89,9 @@ function suncrest(z: SetupKit): void {
     ['splash_pad', 70, 67, 2], ['reef_tunnel', 75, 67, 2], ['bench', 74, 66, 2], ['bin', 78, 66],
     ['ferris_wheel', 48, 66], ['pizza_stand', 53, 67], ['lemonade', 54, 67], ['photo_booth', 56, 67],
     ['fossil_arch', 59, 67], ['ice_cream_cart', 62, 67], ['restroom', 63, 67],
-    ['carousel', 44, 70, 1], ['face_paint', 46, 74, 3], ['balloon_cart', 46, 75, 3], ['picnic_table', 44, 75, 1],
+    ['carousel', 44, 70, 1], ['picnic_table', 44, 75, 1],
+    // Set the two children's stalls on the court where families start their visit.
+    ['face_paint', 45, 83], ['balloon_cart', 53, 90, 2],
     ['rainforest_cafe', 44, 79], ['butterfly_dome', 39, 83, 2], ['touch_pool', 55, 83, 2],
     ['education_pavilion', 58, 83, 2], ['gift_shop', 54, 87, 1], ['family_room', 41, 87, 3],
     ['info_booth', 50, 90, 1], ['pretzel_cart', 46, 90, 3], ['coffee', 46, 91, 3],
