@@ -31,7 +31,7 @@ export function growsOn(plant: PropDef, water: Water, tank = false): boolean {
     case 'tidal':
       return water === 'salt';
     case 'tank':
-      return tank;
+      return tank && (plant.salinity??'salt')===water;
     case 'water':
       return !!water && !tank;
     default:
@@ -42,7 +42,8 @@ export function growsOn(plant: PropDef, water: Water, tank = false): boolean {
 /** Explain the same substrate check in the brush, the arrangement preview and a stamp. */
 export function plantingError(plant: PropDef, water: Water, tank = false, dry = 'dry land'): string {
   if (growsOn(plant, water, tank)) return '';
-  const need = plant.needs === 'tank' ? 'only lives in a tank' :
+  const need = plant.needs === 'tank' && tank ? (plant.salinity==='fresh'?'needs a freshwater tank':'needs a saltwater tank') :
+    plant.needs === 'tank' ? 'only lives in a tank' :
     plant.needs === 'tidal' ? 'needs a saltwater pond or tank' :
     plant.needs === 'water' ? 'needs a pond' : 'needs ' + dry;
   return plant.name + ' ' + need + '.';

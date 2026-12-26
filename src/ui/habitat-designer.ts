@@ -239,7 +239,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     range.oninput=()=>{value.textContent=range.value+'%';p.water=+range.value/100;reset.disabled=false;update();};
     return h('div',{class:'hp-water'},field([p.paint?'Automatic pool':'Pool size',value],range),reset);
   }
-  const arrangeButton=()=>btn('Arrange in 3D',arrange,{icon:'move',cls:'ha-open'});
+  const arrangeButton=()=>btn('Arrange in 3D',()=>arrange(),{icon:'move',cls:'ha-open'});
   function render() {
     pages.forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i]===(tab==='Planting'?'Terrain':tab))));
     const [sp,...others]=designSpecies(p),tank=sp.water==='aquatic';
@@ -359,6 +359,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       !tank&&choose('Pool position',['left','center','right'] as const,p.pool,k=>k==='left'?'Left':k==='right'?'Right':'Center',k=>p.pool=k),
       h('div',{class:'pz-furniture'},!tank&&[btn('Shape hills',sculpt,{icon:'smooth'}),
         (p.elevations||[p.species,...p.neighbors??[]].some(id=>SPECIES[id].relief))&&check('Hills','hills')],
+        tank&&btn(sp.salinity==='fresh'?'Plant tank':'Build reef',()=>arrange(true),{icon:'wave',kind:'main'}),
         tank&&sim.unlocked(BUILDINGS.filtration_plant)&&check('Water filter','filter')),
       h('div',{class:'hp-sizes hp-plant-top'},arrangeButton(),btn('Shuffle landscape',()=>{p.variation++;update();})));
     else if(tab==='Paths')fill(controls,choose('Viewing path',keys(WALKS),p.walk,k=>WALKS[k],k=>{p.walk=k;render();}),
@@ -448,7 +449,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     }));
     if(panel)panel.scrollTop=0;
   }
-  function arrange(){
+  function arrange(reef=false){
     const panel=sheet.closest('.modal-body'),scroll=panel?.scrollTop;
     fill(sheet,arrangeExhibit(app,p,turn,flip,adopt.checked,arrangement=>{
       if(arrangement){
@@ -457,7 +458,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       }
       fill(sheet,main,foot);render();
       if(panel)panel.scrollTop=scroll??0;
-    }));
+    },reef));
     if(panel)panel.scrollTop=0;
   }
   function sculpt(){

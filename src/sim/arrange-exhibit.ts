@@ -1,3 +1,4 @@
+import { plantReef, reefSites, type Seascape, type ReefPatch } from './reef.ts';
 import { canClump, plantingError } from '../core/roots.ts';
 import { BUILDINGS, PROPS, TERRAIN } from '../content/index.ts';
 import type { BuildingId, PropId, Sim } from '../core/types.ts';
@@ -9,7 +10,7 @@ import type { Arrangement, Planting } from './habitats.ts';
 
 export type Layout=NonNullable<ReturnType<typeof habitatPrint>>;
 export type Fixture={id:BuildingId;index:number;at:number;tiles:number[]};
-export type ArrangeTool={move:Fixture}|(Planting&{plant:PropId|null});
+export type ArrangeTool={move:Fixture}|(Planting&{plant:PropId|null;reef?:ReefPatch});
 
 export function movable(layout:Layout){
   const {print:p}=layout;
@@ -27,6 +28,10 @@ export function movable(layout:Layout){
  * the first of its two middle squares when a dimension is even. */
 export function footprint(layout:Layout,tool:ArrangeTool,tile:number){
   const {print:p}=layout;
+  if('reef' in tool&&tool.reef){
+    const tiles=reefSites(layout,tool.reef,tile);
+    return {tiles,reason:tiles.length?'':'Choose open ground in the tank.',x:tx(p,tile),y:ty(p,tile),w:1,d:1};
+  }
   const {w,d}='move' in tool?BUILDINGS[tool.move.id]:{w:1,d:1};
   const x=tx(p,tile)-Math.floor((w-1)/2),y=ty(p,tile)-Math.floor((d-1)/2);
   const tiles:number[]=[];
@@ -41,11 +46,21 @@ export function footprint(layout:Layout,tool:ArrangeTool,tile:number){
   return {tiles,reason,x,y,w,d};
 }
 
+export function arrangeReef(s:Sim,p:Enclosure,layout:Layout,order:Seascape|{patch:ReefPatch;at:number}){
+  const tiles=typeof order==='string'?reefSites(layout):reefSites(layout,order.patch,order.at);
+  const arrangement=plantReef(s,p,layout,tiles,order);
+  if(typeof arrangement==='string')return arrangement;
+  const next=habitatPrint(s,{...p,arrangement});
+  if(!next||!soundPrint(next.print))return 'Try a smaller patch in open water.';
+  return {arrangement,layout:next};
+}
+
 /** Forward the requested placement through the regular layout rules.
  * Do not accept an automatic fallback when a player asked for an exact tile. */
 export function arrange(s:Sim,p:Enclosure,layout:Layout,tool:ArrangeTool,tile:number):string|{arrangement:Arrangement;layout:Layout}{
   const dest=footprint(layout,tool,tile);
   if(dest.reason)return dest.reason;
+  if('reef' in tool&&tool.reef)return arrangeReef(s,p,layout,{patch:tool.reef,at:tile});
   const {frame}=layout,{print}=layout;
   const point={x:(dest.x-frame.x+dest.w/2)/frame.w,y:(dest.y-frame.y+dest.d/2)/frame.h};
   const arrangement=structuredClone(p.arrangement??{furnishings:[],plants:[]});

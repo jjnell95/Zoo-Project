@@ -150,6 +150,12 @@ export const REGION_PLANTS = [
   'camel_thorn','welwitschia','desert_rose','dune_grass',
 ] as const;
 export type RegionPlant = typeof REGION_PLANTS[number];
+export const AQUASCAPE_IDS = [
+  'elkhorn_coral','pillar_coral','lettuce_coral','sea_plume',
+  'button_polyps','rose_anemone','blue_sponge','feather_star',
+  'turtle_grass','coral_knoll','coral_bridge','sea_lace',
+  'vallisneria','waterweed','hornwort','willow_moss',
+] as const;
 export const PROP_IDS = [
   // savanna / dry
   'acacia','baobab','euphorbia','elephant_grass','thorn_scrub',
@@ -199,6 +205,7 @@ export const PROP_IDS = [
   ...WILDS_PROPS,
   'sun_ledge',
   ...REGION_PLANTS,
+  ...AQUASCAPE_IDS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

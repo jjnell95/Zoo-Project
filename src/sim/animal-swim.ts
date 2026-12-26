@@ -108,7 +108,7 @@ export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath
 function floorAt(s: Sim, x: number, y: number): number {
   const t = tileAt(s, x, y);
   let h = 0;
-  for (const p of s.d.propsAt.get(t) ?? []) if (!PROPS[p.def].flexible) h = Math.max(h, PROPS[p.def].height);
+  for (const p of s.d.propsAt.get(t) ?? []) if (!PROPS[p.def].flexible) h = Math.max(h, PROPS[p.def].height * p.scale);
   const b = s.d.buildingAt[t] ? s.d.byId.building(s.d.buildingAt[t]) : undefined;
   if (b && b.def !== 'float_toy') h = Math.max(h, BUILDINGS[b.def].height);
   return Math.min(h, TANK_DEPTH * 0.6);
@@ -125,7 +125,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
   if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
   // Seahorses hang onto stems, seadragons hover beside them, carpet sharks lie in ambush, eels wait at crevices.
-  if (a.act === 'sit' && (sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray')) {
+  if (a.act === 'sit' && (sp.id === 'clownfish' || sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray')) {
     a.px = a.x; a.py = a.y;
     rise(s, a, sp, st, size, 0);
     return;
@@ -203,6 +203,18 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   }
   const kin = peers.filter(b => b !== a && b.species === a.species), dam = grown(s, a) ? undefined : peers.find(b => b.id === a.dam);
   const lively = Math.max(!grown(s, a) ? 0.25 : 0, GAMES[sp.id]?.[0] ?? 0);
+  // Anemonefish duck back into the same host colony between short
+  // foraging trips. Recompute the host after any aquascaping edits.
+  if (sp.id === 'clownfish' && a.act !== 'sit' && chance(g,.67)) {
+    const hosts = r.cover.flatMap(t=>s.d.propsAt.get(t)??[]).filter(p=>p.def==='rose_anemone'||p.def==='anemone');
+    if (hosts.length) {
+      const home=hosts[Math.floor(hash2(a.id,a.exhibit,37)*hosts.length)];
+      const height=PROPS[home.def].height*home.scale+.078;
+      if (Math.hypot(home.x-a.x,home.y-a.y)<.55) to('sit',a.x,a.y,height,57+Math.round(rand(g)*105));
+      else to('swim',home.x,home.y,height,205);
+      return;
+    }
+  }
   if ((sp.id === 'seahorse' || sp.id === 'leafy_seadragon') && chance(g, .74)) {
     const seahorse = sp.id === 'seahorse', hold = seahorse ? .48 : .86;      // a seadragon hangs halfway up the kelp, and stays there longer
     const plants = s.d.propsAt.get(tileAt(s, a.x, a.y)) ?? [];
