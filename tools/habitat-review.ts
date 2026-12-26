@@ -56,7 +56,7 @@ export function open({species,action,start,close,light,orbit=[0,0,1],width,heigh
   const {x,y,side}=trial.center;
   view.setSim(trial.sim,{x,y,span:side*.96});
   view.light(light,true);
-  if(close)view.follow({type:'animal',id:a.id},true);
+  if(close)view.follow(action==='diver'?{type:'staff',id:trial.sim.state.staff[0].id}:{type:'animal',id:a.id},true);
   // Let the renderer finish the close mesh and settle the lens on the animal.
   for(let i=0;i<11;i++){
     if(i===3&&close){

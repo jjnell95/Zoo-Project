@@ -862,7 +862,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   humpback: {
     id: 'humpback', name: 'Humpback whale', plural: 'Humpback whales', latin: 'Megaptera novaeangliae', group: 'marine', biome: 'coast', range: 'Oceans worldwide, from polar feeding grounds to warm breeding grounds', status: 'LC', diet: 'filter',
     fact: 'Some humpback whales make a ring of bubbles to gather fish into a tight ball before they feed.',
-    designNote: 'Build your largest ocean habitat with clear water, a filter and a marine specialist nearby.',
+    designNote: 'Build your largest ocean habitat with clear water, a filter and a marine biologist nearby.',
     cost: 8800, release: 85, popularity: 99, babyAppeal: 1.9, lifespan: 40, maturity: 4, gestation: 7, litter: [1, 1], breed: 0.05, research: 'open_ocean',
     size: 3.35, space: 90, spaceEach: 39, groupMin: 1, groupMax: 5, terrain: { sand: 0.76, reef: 0.24 }, foliage: 0.09, rocks: 0.3, relief: 0,
     shelter: [], coldHardy: true, heatHardy: true, water: 'aquatic', salinity: 'salt', flight: 4.5, force: 78, jump: 0, climbs: false, danger: 0,

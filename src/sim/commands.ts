@@ -1,3 +1,4 @@
+import { diveRequest } from './diving.ts';
 import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
 // apply can never disagree. Applying a plan then runs it.
@@ -797,6 +798,16 @@ function planTransfer(c: SimCore, id: number): Plan {
 function planOffice(c: SimCore, cmd: Command): Plan {
   const s = c.state, act = (f: () => number[] | void, reason?: string): Plan => ({ ok: true, cost: 0, reason, act: f });
   switch (cmd.type) {
+    case 'dive': {
+      const e=c.d.byId.exhibit(cmd.exhibit);
+      if(!e)return no('Choose a tank.');
+      const who=diveRequest(c,e);
+      if(typeof who==='string')return no(who);
+      return act(()=>{
+        who.diveFor=e.id;
+        if(who.state==='idle')who.until=s.tick;
+      },who.name+' will dive in '+e.name+'.');
+    }
     case 'hire': {
       const t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;
       if (!entry(WAGES, cmd.role)) return no('Nobody does that job here.');
@@ -812,15 +823,15 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if (!p) return no('They have already left.');
       const all = [...new Set(cmd.exhibits)].map(id => c.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e);
       const fit = all.filter(e => (p.role === 'keeper' ? !e.tank : p.role === 'aquarist' ? e.tank : true)).map(e => e.id);
-      if (all.length && !fit.length) return no(p.role === 'keeper' ? 'Tanks need a marine specialist.' : 'Marine specialists only work in tanks.');
-      return act(() => { p.assigned = fit; }, fit.length < all.length ? (p.role === 'keeper' ? 'The tanks were left out. They need a marine specialist.' : 'Only the tanks were assigned.') : undefined);
+      if (all.length && !fit.length) return no(p.role === 'keeper' ? 'Tanks need a marine biologist.' : 'Marine biologists only work in tanks.');
+      return act(() => { p.assigned = fit;if(p.diveFor&&fit.length&&!fit.includes(p.diveFor))delete p.diveFor; }, fit.length < all.length ? (p.role === 'keeper' ? 'The tanks were left out. They need a marine biologist.' : 'Only the tanks were assigned.') : undefined);
     }
     case 'moveStaff': {
       const p = c.d.byId.staff(cmd.id), t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;
       if (!p) return no('They have already left.');
       if (t < 0 || !mine(c, t)) return no(OUTSIDE);
       if (wallsOn(c, t)) return no(`${The(wallsOn(c, t)!)} is in the way.`);
-      return act(() => { p.x = p.px = cmd.x; p.y = p.py = cmd.y; p.path = []; p.state = 'idle'; p.until = s.tick; p.task = { type: 'none', id: 0, tile: -1 }; });
+      return act(() => { delete p.dive;delete p.diveFor;p.x = p.px = cmd.x; p.y = p.py = cmd.y; p.path = []; p.state = 'idle'; p.until = s.tick; p.task = { type: 'none', id: 0, tile: -1 }; });
     }
     case 'moveGuest': {
       const g = c.d.byId.group(cmd.id), t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;

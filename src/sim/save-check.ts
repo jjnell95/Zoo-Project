@@ -70,8 +70,9 @@ export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'gue
   staff: {
     most: 2000, need: {
       ...moving, role: of('keeper', 'aquarist', 'vet', 'groundskeeper', 'educator'), name: text(2000), wage: num(0, 1e5), hired: TICK, skill: num(0, 1), assigned: list(REF, 5000),
-      task: shape({ type: of('none', 'feed', 'clean', 'heal', 'repair', 'sweep', 'empty', 'talk', 'capture', 'filter', 'patrol'), id: REF, tile: TILE }), state: of('idle', 'walk', 'work'), until: TICK, path: list(whole(0, 1e6), 70000), done: num(0),
-    }, spare: { duty: shape({ carry: REF, tries: num(), sx: COORD, sy: COORD, last: REF, skip: list(text(60), 1000), skipTo: TICK, ladder: maybe(flag) }) },
+      task: shape({ type: of('none', 'feed', 'clean', 'heal', 'repair', 'sweep', 'empty', 'talk', 'capture', 'filter', 'dive', 'patrol'), id: REF, tile: TILE }), state: of('idle', 'walk', 'work'), until: TICK, path: list(whole(0, 1e6), 70000), done: num(0),
+    }, spare: { diveFor: ID, dive: shape({ since:TICK,outside:whole(0,1e6),tiles:list(whole(0,1e6),12),level:list(num(0,3),12),hold:whole(0,200),served:maybe(flag) }),
+      duty: shape({ carry: REF, tries: num(), sx: COORD, sy: COORD, last: REF, skip: list(text(60), 1000), skipTo: TICK, ladder: maybe(flag) }) },
   },
   messages: { most: 2000, need: { id: ID, tick: TICK, tone: of('good', 'bad', 'info'), text: text(4000) }, spare: { need: guestNeed, at: shape({ x: COORD, y: COORD }), ref: shape({ type: of('animal', 'exhibit', 'building', 'guest', 'staff'), id: REF }) } },
 };

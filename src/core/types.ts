@@ -306,7 +306,7 @@ export interface Staff {
   id: number; role: StaffRole; name: string; wage: number; hired: number; skill: number;   // skill 0..1
   x: number; y: number; px: number; py: number; heading: number;
   assigned: number[];                              // exhibit ids, empty = roams where needed
-  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'patrol'; id: number; tile: number };
+  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'dive' | 'patrol'; id: number; tile: number };
   state: 'idle' | 'walk' | 'work'; until: number; path: number[];
   done: number;                                    // tasks completed this month
 }
@@ -406,6 +406,7 @@ export type Command =
   | { type: 'animalActivity'; id: number; key: string }
   | { type: 'invite'; id: number; building: number }
   | { type: 'transferAnimal'; id: number }           // send to a partner programme: earns conservation points and a fee
+  | { type: 'dive'; exhibit: number }
   | { type: 'hire'; role: StaffRole; x: number; y: number }
   | { type: 'fire'; id: number }
   | { type: 'assign'; staff: number; exhibits: number[] }

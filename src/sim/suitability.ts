@@ -340,7 +340,7 @@ function water(c: Case): Judged {
     // Say what is missing, not everything a tank could ever want: a filter first, and then whoever looks after the water.
     return { score, advice: () => {
       const staff = helpFor(c.s, 'filter', ex.id), cloudy = 'The water is getting cloudy.';
-      if (!hasFilter(c.s, ex)) return `${cloudy} Build a water filter within ${FILTER_REACH} tiles${staff.state === 'none' ? ' and hire a marine specialist' : ''}.`;
+      if (!hasFilter(c.s, ex)) return `${cloudy} Build a water filter within ${FILTER_REACH} tiles${staff.state === 'none' ? ' and hire a marine biologist' : ''}.`;
       const say = helpSays(c.s, 'filter', ex.id, 'them', staff);
       return say ? `${cloudy} ${say}` : '';
     } };

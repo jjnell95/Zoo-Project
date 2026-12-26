@@ -1,3 +1,4 @@
+import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './diving.ts';
 // The people who do the work. Each one picks the most pressing job nobody else has, walks there, does it, and gets a little better at it.
 import type { Animal, Exhibit, Sim, Staff, StaffRole } from '../core/types.ts';
 import { TANK_DEPTH, TICKS_PER_MONTH } from '../core/types.ts';
@@ -40,7 +41,7 @@ declare module '../core/types.ts' {
 const STRIDE = 0.22;                                // tiles per tick on level ground
 const DART = 3.4, ARM = 0.9;                        // tiles: range of the dart pistol, and of two hands
 const LOOK_ROUND = 12;                              // ticks between looks at the work list
-const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, empty: 10, sweep: 12, repair: 34, heal: 44, talk: 72, capture: 16 };
+const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, empty: 10, sweep: 12, repair: 34, heal: 44, talk: 72, capture: 16 };
 const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
 const NOTHING: Staff['task'] = { type: 'none', id: 0, tile: -1 };
 
@@ -70,13 +71,14 @@ export function hireStaff(s: Sim, role: StaffRole, x: number, y: number): Staff 
 /* ------------------------------------------------------------------ choosing work */
 function drop(s: Sim, p: Staff, rest = 4): void {
   const d = dutyOf(p);
+  delete p.dive;
   d.carry = 0; d.tries = 0; d.sx = d.sy = -1; delete d.ladder;
   p.task = { ...NOTHING }; p.state = 'idle'; p.path = []; p.until = s.state.tick + rest;
 }
 const animalOf = (s: Sim, p: Staff) => s.d.byId.animal(p.task.id);
 /** Exhibit a job belongs to, for the jobs that can be done over the fence. */
 function siteOf(s: Sim, type: Task, id: number): Exhibit | undefined {
-  if (type === 'feed' || type === 'clean' || type === 'filter') return s.d.byId.exhibit(id);
+  if (type === 'feed' || type === 'clean' || type === 'filter'|| type==='dive') return s.d.byId.exhibit(id);
   if (type === 'heal') { const a = s.d.byId.animal(id); return a && s.d.byId.exhibit(a.exhibit); }
   return undefined;
 }
@@ -104,6 +106,12 @@ function setOut(s: Sim, p: Staff, job: Pick<Job, 'type' | 'id' | 'tile'>): boole
 function findWork(s: Sim, p: Staff): boolean {
   const d = dutyOf(p), now = s.state.tick;
   if (d.skip.length && now >= d.skipTo) d.skip = [];
+  if(p.role==='aquarist'&&p.diveFor){
+    const e=s.d.byId.exhibit(p.diveFor);
+    delete p.diveFor;
+    if(e&&(!p.assigned.length||p.assigned.includes(e.id))&&!diveIssue(s,e)&&
+       setOut(s,p,{type:'dive',id:e.id,tile:gateTiles(s,e).out}))return true;
+  }
   let routes = 0;
   for (const j of jobsFor(s, p)) {
     const key = `${j.type}:${j.id}`;
@@ -162,7 +170,7 @@ function walk(s: Sim, p: Staff): void {
     if(home&&!home.tank&&home.foodAt!==t.tile&&setOut(s,p,{...t,tile:home.foodAt}))return;
   }
   if (t.type === 'patrol' && (now + p.id) % LOOK_ROUND === 0 && findWork(s, p)) return;
-  if (siteOf(s, t.type, t.id) === undefined && (t.type === 'feed' || t.type === 'clean' || t.type === 'filter' || t.type === 'heal')) { drop(s, p); return; }
+  if (siteOf(s, t.type, t.id) === undefined && (t.type === 'feed' || t.type === 'clean' || t.type === 'filter' || t.type==='dive' || t.type === 'heal')) { drop(s, p); return; }
   const r = advance(s, p);
   if (d.carry && !haul(s, p)) return;
   if (r === 'going') return;
@@ -193,22 +201,57 @@ function startWork(s: Sim, p: Staff): void {
   if (t.type === 'heal') { const a = animalOf(s, p)!; if (!s.d.byId.exhibit(a.exhibit)?.tank) a.sedated = Math.max(a.sedated, p.until + 8); face(p, a.x, a.y, 1); }
   if (t.type === 'repair') { const m = edgeMid(s.state.world, t.id); face(p, m.x, m.y, 1); }
   if (t.type === 'talk') dutyOf(p).last = t.id;
+  if(p.role==='aquarist'&&(t.type==='feed'||t.type==='clean'||t.type==='dive')){
+    const e=s.d.byId.exhibit(t.id);
+    if(e&&(t.type==='dive'||e.waterQuality>=60)&&t.tile===gateTiles(s,e).out&&!diveIssue(s,e)&&
+       !s.state.staff.some(q=>q!==p&&q.dive&&q.task.id===t.id)){
+      const trip=diveRoute(s,e,p.until-now,t.type==='feed');
+      if(trip){
+        p.dive=trip;p.until=now+diveTime(trip);
+        if(p.diveFor===e.id)delete p.diveFor;
+      }
+    }
+    if(!p.dive&&t.type==='dive')drop(s,p);
+  }
 }
 function work(s: Sim, p: Staff): void {
   const st = s.state, t = p.task;
+  if(p.dive){
+    const d=p.dive;
+    if(!diveIntact(s,p,d)){
+      // The player might edit or drain a tank in the middle of a dive.
+      if(d.outside>=0&&d.outside<st.world.w*st.world.h){
+        const exit=mid(s,d.outside);p.x=p.px=exit.x;p.y=p.py=exit.y;
+      }
+      drop(s,p);return;
+    }
+    const here=divePose(st.world,d,st.tick);
+    p.x=here.x;p.y=here.y;
+    const next=divePose(st.world,d,st.tick+3);
+    if(Math.hypot(next.x-p.x,next.y-p.y)>.001)face(p,next.x,next.y,.42);
+    else if(here.still)face(p,mid(s,d.tiles[d.tiles.length-2]??d.outside).x,mid(s,d.tiles[d.tiles.length-2]??d.outside).y,.083);
+    if(!d.served&&st.tick>=workAt(d)){
+      complete(s,p);d.served=true;
+    }
+    if(st.tick>=p.until)drop(s,p);
+    return;
+  }
   if (t.type === 'talk') talk(s, p);
   if (st.tick < p.until) return;
   if (t.type === 'capture') { load(s, p); return; }
+  complete(s,p);drop(s,p);
+}
+function complete(s:Sim,p:Staff){
+  const st=s.state;
   if (finish(s, p)) {
     p.done++;
     // Each job teaches a little less than the one before.
     p.skill = Math.min(1, p.skill + (1 - p.skill) * 0.011 * (st.research.done.includes('keeper_training') ? 2 : 1));
   }
-  drop(s, p);
 }
 /** Apply the result. False when the job had vanished by the time it was done. */
 function finish(s: Sim, p: Staff): boolean {
-  const st = s.state, w = st.world, { type, id } = p.task, e = type === 'feed' || type === 'clean' || type === 'filter' ? s.d.byId.exhibit(id) : undefined;
+  const st = s.state, w = st.world, { type, id } = p.task, e = type === 'feed' || type === 'clean' || type === 'filter'|| type==='dive' ? s.d.byId.exhibit(id) : undefined;
   switch (type) {
     case 'feed': {
       const n = e && rounds(s).herd.get(e.id)?.n;
@@ -222,6 +265,11 @@ function finish(s: Sim, p: Staff): boolean {
       return true;
     }
     case 'clean': if (!e) return false; compost(s, e, p); e.dirt = Math.max(0, e.dirt - 70 - 30 * p.skill); return true;
+    case 'dive':
+      if(!e?.tank||!p.dive)return false;
+      e.waterQuality=Math.min(100,e.waterQuality+10+10*p.skill);
+      e.dirt=Math.max(0,e.dirt-16-12*p.skill);
+      return true;
     case 'filter': if (!e) return false; e.waterQuality = Math.min(100, e.waterQuality + 20 + 25 * p.skill); return true;
     case 'heal': {
       const a = animalOf(s, p);

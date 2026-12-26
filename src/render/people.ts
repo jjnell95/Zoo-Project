@@ -1,3 +1,5 @@
+import { Divers } from './people-diver.ts';
+import { divePose } from '../sim/diving.ts';
 // Guests and staff. One mesh per body part for the whole crowd, posed by hand each frame: a walk that keeps pace with the ground,
 // something to do with the hands, and a seat for anyone who has earned one. From further off, and for shadows, everybody is a
 // single small figure instead (people-figure.ts).
@@ -42,6 +44,7 @@ function weatherAt(sim: Sim, tick: number): Weather {
 
 /** Guests and staff, instanced. */
 export class PeopleRenderer {
+  private divers?:Divers;
   private sight?: PortraitSight;
   private crowd: Crowd | null = null; private figures: Figures | null = null; private cull: Culler | null = null; private far = false;
   private readonly parties = new Map<number, Party>(); private readonly crew = new Map<number, { stamp: number; weather: Weather; body: Body }>();
@@ -61,6 +64,7 @@ export class PeopleRenderer {
     const crowd = this.crowd ??= new Crowd(this.scene, this.shade), figures = this.figures ??= new Figures(this.scene, this.shade);
     this.cull = cull; this.far = !!cull && cull.far; figures.level = this.far ? Math.max(1, cull!.level) : 0; figures.count = 0; crowd.begin();
     for (const g of sim.state.guests) if (!g.journey || g.journey.car < 0) this.party(sim, g, alpha, time, dt);
+    this.divers?.begin();
     for (const s of sim.state.staff) this.worker(sim, s, alpha, time, dt);
     for (const [id, p] of this.parties) if (p.stamp !== this.stamp) { this.leave(p); this.parties.delete(id); }
     for (const [id, c] of this.crew) if (c.stamp !== this.stamp) this.crew.delete(id);
@@ -260,6 +264,16 @@ export class PeopleRenderer {
     if (!c) this.crew.set(s.id, c = { stamp: 0, weather, body: this.newBody(s.id * 8 + 7, staffOutfit(s.role, s.id, weather)) });
     if (c.weather !== weather) { c.weather = weather; c.body.outfit = staffOutfit(s.role, s.id, weather); c.body.cut = tailor(c.body.outfit); }
     c.stamp = this.stamp;
+    if(s.dive&&s.dive.tiles.length){
+      const b=c.body,d=divePose(sim.state.world,s.dive,sim.state.tick-1+alpha);
+      b.heading=b.fresh?s.heading:b.heading+angDiff(b.heading,s.heading)*near(11,dt);
+      b.x=d.x;b.z=d.y;b.y=groundY(sim.state.world,b.x,b.z)+d.depth-.23;b.fresh=false;
+      if(this.cull&&!this.cull.sees(b.x,b.y,b.z,1))return;
+      if(this.blocksPhoto(b,b.y))return;
+      (this.divers??=new Divers(this.scene)).show(sim,s,b.heading,alpha);
+      this.mark(b.x,b.y,b.z,.5,-s.id);
+      return;
+    }
     const u = s.px + (s.x - s.px) * alpha, f = s.py + (s.y - s.py) * alpha;
     const [x, z] = flowOn(sim.state.world)?.fences?.at(u, f) ?? [u, f];
     const b = c.body, y = this.footing ? this.footing(x, z) : this.level(sim, x, z), v = dt > 0 && !b.fresh ? Math.min(24, Math.hypot(x - b.x, z - b.z) / dt) : 0;
@@ -333,5 +347,5 @@ export class PeopleRenderer {
     const mesh = new THREE.Mesh(g, this.paper ??= modelMaterial()), group = new THREE.Group(); mesh.castShadow = true; group.add(mesh); return group;
   }
   private paper: THREE.Material | null = null;
-  dispose(): void { this.crowd?.dispose(); this.crowd = null; this.figures?.dispose(); this.figures = null; this.paper?.dispose(); this.paper = null; this.parties.clear(); this.crew.clear(); this.taken.clear(); this.drawn = 0; }
+  dispose(): void { this.divers?.dispose();this.divers=undefined;this.crowd?.dispose(); this.crowd = null; this.figures?.dispose(); this.figures = null; this.paper?.dispose(); this.paper = null; this.parties.clear(); this.crew.clear(); this.taken.clear(); this.drawn = 0; }
 }

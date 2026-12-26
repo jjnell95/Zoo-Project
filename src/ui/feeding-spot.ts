@@ -23,7 +23,7 @@ export function feedingSpot(app:App,id:number,close:()=>void){
     'aria-description':'Choose a clear tile. Use arrow keys to move, then Enter to select.'});
   const gate=gateTiles(sim,e).in,open=base.map((v,i)=>v&&openForMeals(sim,e,at(i))?1:0);
   const sheltered=species.filter(isShy);
-  const keeper=e.tank?'marine specialist':'zookeeper';
+  const keeper=e.tank?'marine biologist':'zookeeper';
   const who=sim.state.staff.find(p=>p.task.type==='feed'&&p.task.id===id);
   let chosen=e.feedingSpot??null,tip=-1;
   const task=():Command=>({type:'feedingSpot',exhibit:id,tile:chosen});
@@ -59,7 +59,7 @@ export function feedingSpot(app:App,id:number,close:()=>void){
     hint.textContent=covered&&current?'Staff are using another spot.':!current&&!covered?'No charge':'';
     reason.textContent=covered?site.reason:auto?(e!.tank?'Staff choose a spot near the rim.':'Staff look for quiet ground near the gate.'):
       short?SPECIES[sheltered[0]].plural+' are shy. Try a quieter spot away from guests.':
-      e!.tank?'The marine specialist feeds the animals from the rim.':
+      e!.tank?'The marine biologist dives to deliver food when there is a safe route, or feeds from the rim.':
       steps>9?'This is a long walk from the gate. A closer spot shortens feeding rounds.':
       'The green line shows the zookeeper’s route from the gate.';
     reason.classList.toggle('warn',covered||!!short&&!auto);

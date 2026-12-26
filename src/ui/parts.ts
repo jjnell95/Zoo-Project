@@ -131,7 +131,7 @@ export function headcount(animals: readonly Animal[]): { species: SpeciesId; ani
   const m = new Map<SpeciesId, Animal[]>(); for (const a of animals) { const l = m.get(a.species); if (l) l.push(a); else m.set(a.species, [a]); }
   return [...m].map(([species, list]) => ({ species, animals: list }));
 }
-/** Who feeds and cleans here: zookeepers, or marine specialists for a tank, assigned by name or roaming. `hired` counts everybody with that job, wherever they work. */
+/** Who feeds and cleans here: zookeepers, or marine biologists for a tank, assigned by name or roaming. `hired` counts everybody with that job, wherever they work. */
 export function carers(sim: Sim, ex: Exhibit): { named: Staff[]; roaming: Staff[]; hired: number } {
   const c = carersOf(sim, ex.id);
   return { named: c.named, roaming: c.mine.filter(s => !s.assigned.length), hired: c.hired };

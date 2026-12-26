@@ -194,7 +194,7 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
 
   if (a.health <= 0) { lose(s, a, sp, stranded); return; }
   if (stranded) sayAbout(s, a, 'stranded', 'bad', `${label(a)} is out of the water! Get ${a.sex === 'm' ? 'him' : 'her'} into a tank right away.`);
-  else if (a.hunger < 14 && ex && ex.food > 1) { const h = helpFor(s, 'feed', ex.id); sayOnce(s, a, peers, 'hunger', `${label(a)} went too long without a meal. There is food in ${ex.name} now. ${h.state === 'none' || h.state === 'unassigned' ? helpSays(s, 'feed', ex.id, a.sex === 'm' ? 'him' : 'her', h) : `Hire another ${ex.tank ? 'marine specialist' : 'zookeeper'} so it does not happen again.`}`); }
+  else if (a.hunger < 14 && ex && ex.food > 1) { const h = helpFor(s, 'feed', ex.id); sayOnce(s, a, peers, 'hunger', `${label(a)} went too long without a meal. There is food in ${ex.name} now. ${h.state === 'none' || h.state === 'unassigned' ? helpSays(s, 'feed', ex.id, a.sex === 'm' ? 'him' : 'her', h) : `Hire another ${ex.tank ? 'marine biologist' : 'zookeeper'} so it does not happen again.`}`); }
   else if (a.hunger < 14 && !ex) sayOnce(s, a, peers, 'hunger', `${label(a)} is loose and getting hungry. ${a.sex === 'm' ? 'He' : 'She'} needs an exhibit to go to.`);
   else if (a.hunger < 14) sayOnce(s, a, peers, 'hunger', `${label(a)} is very hungry! ${helpSays(s, 'feed', ex!.id, a.sex === 'm' ? 'him' : 'her')}`);
   else if (a.happiness < 32 && ex) {
@@ -227,7 +227,7 @@ function sickness(s: Sim, a: Animal, sp: SpeciesDef, dirt: number): void {
 }
 function lose(s: Sim, a: Animal, sp: SpeciesDef, stranded: boolean): void {
   if (stranded) die(s, a, 'stranded', 'bad', `${label(a)} could not live out of the water and has died.`);
-  else if (a.hunger < 10) die(s, a, 'hunger', 'bad', `${label(a)} has died because nobody fed ${a.sex === 'm' ? 'him' : 'her'}. ${a.exhibit ? `Make sure a ${s.d.byId.exhibit(a.exhibit)?.tank ? 'marine specialist looks after every tank' : 'zookeeper looks after every exhibit'}.` : `${he(a)} never made it back to an exhibit.`}`);
+  else if (a.hunger < 10) die(s, a, 'hunger', 'bad', `${label(a)} has died because nobody fed ${a.sex === 'm' ? 'him' : 'her'}. ${a.exhibit ? `Make sure a ${s.d.byId.exhibit(a.exhibit)?.tank ? 'marine biologist looks after every tank' : 'zookeeper looks after every exhibit'}.` : `${he(a)} never made it back to an exhibit.`}`);
   else if (a.sick) { const h = helpFor(s, 'heal', a.id).state; die(s, a, a.sick, 'bad', `${label(a)} has died of ${a.sick}. ${h === 'none' ? 'A veterinarian could have helped.' : h === 'unassigned' ? `No veterinarian looked after ${s.d.byId.exhibit(a.exhibit)?.name ?? 'the exhibit'}.` : 'The veterinarian did not get there in time.'}`); }
   else die(s, a, 'poor health', 'bad', `${label(a)} has died. ${he(a)} had been unhappy for a long time, and unhappy ${spoken(sp.id)[1]} get weak.`);
 }

@@ -84,12 +84,12 @@ test('a tank wants the right water', () => {
 test('water advice names only what is missing, and a clean pool is not called dirty', () => {
   const { b, ex, a } = ideal('dolphin'), say = (fine = 88) => suitability(b, a, fine).parts.find(p => p.key === 'water')!.advice, staff = (role: StaffRole, assigned: number[] = []) => { const p = hireStaff(b, role, 3, 3); p.assigned = assigned; return p; };
   // Nothing there: both. Then one at a time, and never the one that is already in place.
-  ex.waterQuality = 82; assert.equal(say(), 'The water is getting cloudy. Build a water filter within 12 tiles and hire a marine specialist.');
+  ex.waterQuality = 82; assert.equal(say(), 'The water is getting cloudy. Build a water filter within 12 tiles and hire a marine biologist.');
   const m = staff('aquarist'); assert.equal(say(), 'The water is getting cloudy. Build a water filter within 12 tiles.');
   b.building('filtration_plant', 3, 12); b.rebuild(); assert.equal(say(), '', 'a filter and a specialist, and water too clear for the specialist to bother with');
   ex.waterQuality = 60; assert.equal(say(), `The water is getting cloudy. ${m.name} will clear the water soon.`);
-  m.assigned = [9999]; assert.equal(say(), `The water is getting cloudy. No marine specialist looks after ${ex.name}. Assign one to it.`);
-  b.state.staff.length = 0; staff('keeper'); assert.equal(say(), 'The water is getting cloudy. Hire a marine specialist.'); assert.equal(say(50), '');
+  m.assigned = [9999]; assert.equal(say(), `The water is getting cloudy. No marine biologist looks after ${ex.name}. Assign one to it.`);
+  b.state.staff.length = 0; staff('keeper'); assert.equal(say(), 'The water is getting cloudy. Hire a marine biologist.'); assert.equal(say(50), '');
   // A hippo with two thirds of the pool it wants, in a spotless exhibit: it wants more water. The dirt is blamed when the dirt costs more.
   const h = ideal('hippo'), pool = () => suitability(h.b, h.a, 88).parts.find(p => p.key === 'water')!, wet = h.ex.tiles.filter(t => h.b.state.world.terrain[t] === TERRAIN_IDS.indexOf('fresh'));
   assert.equal(pool().score, 100); h.b.paint(wet.slice(0, Math.ceil(wet.length / 3)), 'savanna'); h.b.rebuild();

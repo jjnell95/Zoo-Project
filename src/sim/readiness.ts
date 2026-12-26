@@ -30,7 +30,7 @@ const list = (l: string[]) => l.length > 1 ? `${l.slice(0, -1).join(', ')} and $
 export const VIEW_SAYS = { none: 'Guests have nowhere to stand. Build a path right next to the fence.', cut: 'The path next to this exhibit does not reach the front gate. Join it to the main path.', ok: 'Guests can walk up and look in.', shut: 'The lookout here is closed, and it has the only view. Open it so guests can see in.',
   plants: 'Guests can walk up, but plants block the view. Clear some of them.', building: 'Guests can walk up, but a building blocks the view. Move it, or build a path on another side.', fence: 'Guests can walk up, but the fence blocks the view. Use one they can see through.' } as const;
 
-/** Who feeds and cleans here: zookeepers, or marine specialists for a tank. `mine` are those who come to this exhibit, `named` those of them it was given to, `hired` everybody with the job wherever they work. */
+/** Who feeds and cleans here: zookeepers, or marine biologists for a tank. `mine` are those who come to this exhibit, `named` those of them it was given to, `hired` everybody with the job wherever they work. */
 export function carersOf(s: Sim, exhibit: number): { role: StaffRole; hired: number; mine: Sim['state']['staff']; named: Sim['state']['staff'] } {
   const e = s.d.byId.exhibit(exhibit), role: StaffRole = e?.tank ? 'aquarist' : 'keeper', all = s.state.staff.filter(p => p.role === role), mine = all.filter(p => serves(p, exhibit));
   return { role, hired: all.length, mine, named: mine.filter(p => p.assigned.length > 0) };
