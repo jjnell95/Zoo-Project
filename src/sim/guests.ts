@@ -1,3 +1,4 @@
+import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
 import { springUnder } from './animal-habits.ts';
 import type { Animal, Exhibit, GuestGroup, GuestKind, GuestMember, LedgerKey, Sim, SpeciesId } from '../core/types.ts';
@@ -729,6 +730,10 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
       if (view) stamp(s, g, v, 'discovery', view.def);
     }
     g.learning = Math.min(100, g.learning + (first ? 2.5 + 2.5 * clarity : 0.5) * helped);
+    if(first&&def.group==='prehistoric'){
+      const exhibit=s.d.byId.exhibit(a.exhibit);
+      if(exhibit?.fieldNote?.species===a.species&&published(s,exhibit))g.learning=Math.min(100,g.learning+8);
+    }
     if (a.act === 'pace') { feel(g, -5); remark(s, g, v, 'pacing', about, 8); continue; }
     if (a.sick) { feel(g, -3); remark(s, g, v, 'sick', about, 7); continue; }
     if (calm(a.species) < UNEASY) { feel(g, -3); remark(s, g, v, 'uneasy', about, 6); continue; }

@@ -47,7 +47,7 @@ const STRIDE = 12;
 /** All copies of one part: whose it is, which joint it hangs on, three dyes. */
 class Bin {
   count = 0; private data = new Float32Array(STRIDE * 48); private buf!: THREE.InstancedInterleavedBuffer; private readonly cuts: (THREE.InstancedBufferGeometry | null)[] = [null, null]; private readonly mesh: THREE.Mesh;
-  constructor(private scene: THREE.Scene, private base: THREE.BufferGeometry, mat: THREE.Material) { this.mesh = new THREE.Mesh(this.bind(), mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false; scene.add(this.mesh); }
+  constructor(private scene: THREE.Scene, private base: THREE.BufferGeometry, mat: THREE.Material) { this.mesh = new THREE.Mesh(this.bind(), mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false; }
   private bind(): THREE.BufferGeometry { for (const g of this.cuts) g?.dispose(); this.buf = new THREE.InstancedInterleavedBuffer(this.data, STRIDE); this.buf.setUsage(THREE.DynamicDrawUsage); this.cuts[1] = null; return (this.cuts[0] = this.clad(this.base)); }
   private clad(cut: THREE.BufferGeometry): THREE.InstancedBufferGeometry {
     const w = wrap(cut), g = new THREE.InstancedBufferGeometry(); for (const k of Object.keys(w.attributes)) g.setAttribute(k, w.attributes[k]);
@@ -60,6 +60,8 @@ class Bin {
   /** `close` draws every button; otherwise a plainer cut does. */
   flush(close: boolean, fresh: boolean): void {
     const m = this.mesh, n = this.count; m.visible = n > 0; if (!n) return;
+    // Keep unused tools and outfits out of the scene until the first wearer.
+    if (!m.parent) this.scene.add(m);
     if (!close && !this.cuts[1]) { const p = plainer(this.base, 0.022); if (p) this.cuts[1] = this.clad(p); } const g = (!close && this.cuts[1]) || this.cuts[0]!; m.geometry = g; g.instanceCount = n;
     if (fresh) { this.buf.clearUpdateRanges(); this.buf.addUpdateRange(0, n * STRIDE); this.buf.needsUpdate = true; }
   }

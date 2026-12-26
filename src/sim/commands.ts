@@ -1,3 +1,4 @@
+import { prehistoricSite } from './paleontology.ts';
 import { diveRequest } from './diving.ts';
 import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
@@ -822,9 +823,10 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const p = c.d.byId.staff(cmd.staff);
       if (!p) return no('They have already left.');
       const all = [...new Set(cmd.exhibits)].map(id => c.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e);
-      const fit = all.filter(e => (p.role === 'keeper' ? !e.tank : p.role === 'aquarist' ? e.tank : true)).map(e => e.id);
+      const fit = all.filter(e => (p.role === 'keeper' ? !e.tank : p.role === 'aquarist' ? e.tank : p.role === 'paleontologist' ? prehistoricSite(c,e) : true)).map(e => e.id);
+      if (all.length && !fit.length && p.role==='paleontologist') return no('Choose a prehistoric exhibit for fieldwork.');
       if (all.length && !fit.length) return no(p.role === 'keeper' ? 'Tanks need a marine biologist.' : 'Marine biologists only work in tanks.');
-      return act(() => { p.assigned = fit;if(p.diveFor&&fit.length&&!fit.includes(p.diveFor))delete p.diveFor; }, fit.length < all.length ? (p.role === 'keeper' ? 'The tanks were left out. They need a marine biologist.' : 'Only the tanks were assigned.') : undefined);
+      return act(() => { p.assigned = fit;if(p.diveFor&&fit.length&&!fit.includes(p.diveFor))delete p.diveFor; }, fit.length < all.length ? (p.role === 'keeper' ? 'The tanks were left out. They need a marine biologist.' : p.role==='paleontologist' ? 'Only prehistoric exhibits were assigned.' : 'Only the tanks were assigned.') : undefined);
     }
     case 'moveStaff': {
       const p = c.d.byId.staff(cmd.id), t = real(cmd.x, cmd.y) ? tileOf(s.world, cmd) : -1;

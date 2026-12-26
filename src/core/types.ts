@@ -218,6 +218,7 @@ export interface AnimalGroup {females:number;males:number;youngFemales:number;yo
 export type GroupPlans=Partial<Record<SpeciesId,AnimalGroup>>;
 
 export interface Exhibit {
+  fieldNote?: { tick:number; author:string; animal:number; species:SpeciesId; name:string; act:AnimalAct };
   comments?: GuestComment[];
   id: number; name: string; tiles: number[];       // tile indices
   gate: number;                                    // edge id of the service gate, -1 if none
@@ -301,12 +302,12 @@ export interface GuestGroup {
   arrived: number;
 }
 
-export type StaffRole = 'keeper' | 'aquarist' | 'vet' | 'groundskeeper' | 'educator';
+export type StaffRole = 'keeper' | 'aquarist' | 'paleontologist' | 'vet' | 'groundskeeper' | 'educator';
 export interface Staff {
   id: number; role: StaffRole; name: string; wage: number; hired: number; skill: number;   // skill 0..1
   x: number; y: number; px: number; py: number; heading: number;
   assigned: number[];                              // exhibit ids, empty = roams where needed
-  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'dive' | 'patrol'; id: number; tile: number };
+  task: { type: 'none' | 'feed' | 'clean' | 'heal' | 'repair' | 'sweep' | 'empty' | 'talk' | 'capture' | 'filter' | 'dive' | 'prepare' | 'observe' | 'patrol'; id: number; tile: number };
   state: 'idle' | 'walk' | 'work'; until: number; path: number[];
   done: number;                                    // tasks completed this month
 }
@@ -329,7 +330,7 @@ export interface Letter {
   at?: { x: number; y: number }; ref?: Ref; data?: Record<string, number | string>;
 }
 
-export interface Expedition { id: number; site: string; endsAt: number }
+export interface Expedition { id: number; site: string; endsAt: number; preparedBy?: string }
 
 export interface OpeningView { x:number; y:number; span:number; rot:number }
 export interface GameState {

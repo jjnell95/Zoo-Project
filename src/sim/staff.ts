@@ -1,3 +1,4 @@
+import { fieldSubject, study } from './paleontology.ts';
 import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './diving.ts';
 // The people who do the work. Each one picks the most pressing job nobody else has, walks there, does it, and gets a little better at it.
 import type { Animal, Exhibit, Sim, Staff, StaffRole } from '../core/types.ts';
@@ -16,7 +17,7 @@ import { settle } from './sim-edit.ts';
 import { homeFor, type Job, jobsFor, larder, MEND_BELOW, mendBelow, mendCost, rounds, served, type Task, workTile } from './staff-jobs.ts';
 import { footing, gateTiles, groundRoute, overTheFence, standable, stepClear } from './staff-nav.ts';
 
-export const WAGES: Record<StaffRole, number> = { keeper: 140, aquarist: 160, vet: 220, groundskeeper: 110, educator: 130 };
+export const WAGES: Record<StaffRole, number> = { keeper: 140, aquarist: 160, paleontologist: 200, vet: 220, groundskeeper: 110, educator: 130 };
 
 /** Working memory beyond the core contract. Saved with the rest. */
 export interface Duty {
@@ -41,7 +42,7 @@ declare module '../core/types.ts' {
 const STRIDE = 0.22;                                // tiles per tick on level ground
 const DART = 3.4, ARM = 0.9;                        // tiles: range of the dart pistol, and of two hands
 const LOOK_ROUND = 12;                              // ticks between looks at the work list
-const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, empty: 10, sweep: 12, repair: 34, heal: 44, talk: 72, capture: 16 };
+const EFFORT: Record<Exclude<Task, 'none' | 'patrol'>, number> = { feed: 26, clean: 36, filter: 32, dive: 56, prepare: 88, observe: 54, empty: 10, sweep: 12, repair: 34, heal: 44, talk: 72, capture: 16 };
 const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
 const NOTHING: Staff['task'] = { type: 'none', id: 0, tile: -1 };
 
@@ -236,6 +237,10 @@ function work(s: Sim, p: Staff): void {
     if(st.tick>=p.until)drop(s,p);
     return;
   }
+  if (t.type === 'observe') {
+    const e=s.d.byId.exhibit(t.id),a=e&&fieldSubject(s,e,t.tile);
+    if(a)face(p,a.x,a.y,.22);
+  }
   if (t.type === 'talk') talk(s, p);
   if (st.tick < p.until) return;
   if (t.type === 'capture') { load(s, p); return; }
@@ -253,6 +258,7 @@ function complete(s:Sim,p:Staff){
 function finish(s: Sim, p: Staff): boolean {
   const st = s.state, w = st.world, { type, id } = p.task, e = type === 'feed' || type === 'clean' || type === 'filter'|| type==='dive' ? s.d.byId.exhibit(id) : undefined;
   switch (type) {
+    case 'prepare': case 'observe': return study(s,p);
     case 'feed': {
       const n = e && rounds(s).herd.get(e.id)?.n;
       if (!e || !n) return false;

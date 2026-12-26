@@ -288,6 +288,16 @@ export class PeopleRenderer {
   private labour(s: Staff, time: number): Piece {
     const job = s.state === 'work' ? s.task.type : 'none', beat = Math.sin(time * 5 + s.id), stoopDown = (w: number) => { P.drop = 0.08 * w; P.legL = P.legR = 1.1 * w; P.kneeL = P.kneeR = 1.9 * w; P.legR -= 0.5 * w; P.lean = 0.42 * w; P.skirt = 0.35 * w; };
     const sweep = () => { P.lean = 0.2; P.twist = beat * 0.18; reach(P.R, 1, 0.35, 0, 0.35, true); reach(P.L, 1, 0.75, 0, -0.75, true); P.tipR = 0.5 + beat * 0.16; P.itemSpin = beat * 0.3; return TOOL.broom; };
+    if(s.role==='paleontologist'){
+      if(job==='prepare'||job==='observe'){
+        const write=job==='prepare'||Math.sin(time*1.7+s.id)>.09;
+        P.lean=write?.22:.035;P.look=write?.05:.21*Math.sin(time*1.9+s.id);
+        reach(P.R,1,.89,0,.04,true);
+        if(write)reach(P.L,1,.96+.09*beat,0,-.69+beat*.12,true);
+        P.tipR=.14;
+      }else reach(P.R,1,.52,0,.16,true);
+      return TOOL.notes;
+    }
     if (job === 'sweep' || job === 'clean') return sweep();
     let tool = s.role === 'groundskeeper' ? TOOL.broom : s.role === 'vet' ? TOOL.case : s.role === 'educator' ? TOOL.flag : s.role === 'aquarist' ? TOOL.pail : TOOL.bucket;
     if (job === 'feed') { P.lean = 0.24; reach(P.R, 1, 1.15 + beat * 0.12, 0, 0.1, false); reach(P.L, 1, 0.9, 0, -0.4, true); P.tipR = -0.95 + beat * 0.2; }
@@ -328,7 +338,7 @@ export class PeopleRenderer {
   }
   /** One person standing on y=0 facing roughly +x, tools in hand, as a plain mesh with its colours baked in. */
   portraitModel(role: StaffRole | 'guest', who: GuestMember = { kind: 'adult', look: 41 }, party = 3): THREE.Object3D {
-    const guest = role === 'guest', o = guest ? guestOutfit(who, party, 'warm') : staffOutfit(role, { keeper: 3, aquarist: 8, vet: 21, groundskeeper: 14, educator: 5 }[role], 'warm');
+    const guest = role === 'guest', o = guest ? guestOutfit(who, party, 'warm') : staffOutfit(role, { keeper: 3, aquarist: 8, paleontologist: 17, vet: 21, groundskeeper: 14, educator: 5 }[role], 'warm');
     rest(); P.look = 0.12; P.legL = 0.08; P.legR = -0.06; let tool: Piece | null = null;
     if (guest) reach(P.R, 1, 0.5, 0.1, 0, false);
     else tool = this.labour({ role, id: 1, state: 'idle', task: { type: 'none', id: 0, tile: -1 } } as unknown as Staff, 0);

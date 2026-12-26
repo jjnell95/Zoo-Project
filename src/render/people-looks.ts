@@ -66,6 +66,14 @@ export function staffOutfit(role: StaffRole, seed: number, weather: Weather): Ou
   if (role === 'keeper') { const khaki = '#C9A765', dark = '#9C7A42'; if (cold) trousers(p, khaki, '#6B4226'); else shorts(p, khaki, skin, '#8A9A5A', '#6B4226'); p.push(piece('torso', 'torso', khaki, '#3E8E45', dark), piece('head', 'head', skin), piece(style, 'hair', hair, '#3E8E45'), piece('brim', 'head', '#B8924F', '#5A4022')); arms(p, khaki, cold ? khaki : skin, skin); }
   else if (role === 'groundskeeper') { const blue = '#2F6CC0', shirt = '#FFD23B'; trousers(p, blue, '#5A3E28'); p.push(piece('torso', 'torso', shirt, shirt, blue), piece('bib', 'torso', blue, '#F2D27A'), piece('head', 'head', skin), piece(style, 'hair', hair, blue), piece('cap', 'head', blue, '#1F4F96')); arms(p, shirt, cold ? shirt : skin, skin); }
   else if (role === 'aquarist') { const suit = '#1D2C4A', trim = '#1FB5E0'; for (const s of SIDES) p.push(piece('thigh', `thigh${s}`, suit), piece('shin', `shin${s}`, suit, trim, suit)); p.push(piece('stripes', 'torso', suit, trim, suit), piece('head', 'head', skin), piece('hairShort', 'hair', hair), piece('shades', 'head', '#7FE0F4', '#1FB5E0')); arms(p, trim, suit, skin); }
+  else if (role === 'paleontologist') {
+    const clay='#A45131', cream='#F6E3B3', ochre='#D9963F', boot='#70432B';
+    trousers(p,'#655342',boot);
+    p.push(piece('torso','torso',cream,clay,boot),piece('bib','torso',clay,ochre),
+      piece('head','head',skin),piece(style,'hair',hair,cream),piece('brim','head',cream,clay),
+      piece('backpack','back',ochre,boot));
+    arms(p,cream,cold?cream:skin,skin);
+  }
   else if (role === 'vet') { trousers(p, '#5FB3A8', '#FFFFFF'); p.push(piece('torso', 'torso', '#FFFFFF', '#5FB3A8', '#FFFFFF'), piece('coat', 'torso', '#FFFFFF', '#D8372F'), piece('head', 'head', skin), piece(style, 'hair', hair, '#FFFFFF')); arms(p, '#FFFFFF', '#FFFFFF', skin); }
   else { const red = '#E0362E'; if (cold) trousers(p, '#F1E6CC', '#FFFFFF'); else shorts(p, '#F1E6CC', skin, '#FFFFFF', '#FFFFFF'); p.push(piece('torso', 'torso', red, '#FFFFFF', '#F1E6CC'), piece('head', 'head', skin), piece(style, 'hair', hair, red), piece('cap', 'head', red, '#FFFFFF')); arms(p, red, cold ? red : skin, skin); }
   return { pieces: p, size: ADULT * 1.02 * (0.98 + h(44) * 0.05), head: 1.14, girth: she ? 0.95 : 1.03, stoop: 0, ...wears(p), camera: false, bag: false };
@@ -82,7 +90,8 @@ export const handbagFor = (look: number) => { const c = pickOf(['#C22F55', '#6B4
 /** A stroller, with who sits in it: skin and shirt are the child's own. */
 export const strollerFor = (o: Outfit, look: number) => { const s = pickOf(['#E8403A', '#2F7FD6', '#3FAE4F', '#F0862B', '#8E4FC0'], look, 67), hex = (d: Float32Array, i: number) => '#' + col.setRGB(d[i], d[i + 1], d[i + 2]).getHexString(); return piece('stroller', 'ground', s, hex(o.pieces.find(e => e.part === 'head')!.dye, 0), hex((o.pieces.find(e => e.part === 'torso' || e.part === 'stripes') ?? o.pieces[0]).dye, 0)); };
 export const CAMERA = piece('camera', 'handR', '#3A2F40');
-export const TOOL: Record<'bucket' | 'pail' | 'broom' | 'case' | 'flag', Piece> = {
+export const TOOL: Record<'bucket' | 'pail' | 'broom' | 'case' | 'flag' | 'notes', Piece> = {
+  notes:piece('notebook','handR','#873D20','#FFFADE','#4B3124'),
   bucket: piece('bucket', 'handR', '#B9C3C8', '#6DB648', '#7C868C'), pail: piece('bucket', 'handR', '#FFC62B', '#9FC2D6', '#FFFFFF'), broom: piece('broom', 'handR', '#C08A4E', '#E9BE4C', '#8A5A34'),
   case: piece('bag', 'handR', '#FFFFFF', '#D8372F', '#D8372F'), flag: piece('flag', 'handR', '#FF8A1F', '#FFF3CF'),
 };

@@ -1,3 +1,4 @@
+import { fieldSpot, labBench, prehistoricSite } from './paleontology.ts';
 import { beachAccess, beachIssue, pinniped } from './coastal.ts';
 // The work list: what needs doing, how badly, and who may do it.
 import type { Animal, Building, Exhibit, GuestGroup, Sim, Staff, StaffRole } from '../core/types.ts';
@@ -123,6 +124,20 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
       add('repair', e, a >= 0 && !ea ? a : b >= 0 && !eb ? b : Math.max(a, b), Math.max((100 - w.barrierCond[e]) * 0.8 + (r.herd.has(ea) || r.herd.has(eb) ? 14 : 0), !gives ? 0 : w.barrierCond[e] <= gives + 1 ? 120 : w.barrierCond[e] < gives + MARGIN ? 70 : 0), m);
     }
   }
+  if (p.role === 'paleontologist') {
+    const inUse = new Set(st.staff.filter(q => q !== p && q.task.type === 'prepare').map(q => q.task.tile));
+    for (const dig of st.expeditions) if (!dig.preparedBy) {
+      for (const lab of st.buildings) {
+        const t = labBench(s,lab);
+        if (t >= 0 && !inUse.has(t)) add('prepare',dig.id,t,155,mid(s,t),60);
+      }
+    }
+    for (const e of st.exhibits) {
+      if (!mine(e.id) || !r.herd.has(e.id) || taken.observe?.has(e.id) || !prehistoricSite(s,e)) continue;
+      const v = fieldSpot(s,e);
+      if (v) add('observe',e.id,v.tile,e.fieldNote ? 28 : 43,v,24);
+    }
+  }
   if (p.role === 'educator') {
     for (const b of stations(s)) {
       const f = b.feeding;
@@ -224,7 +239,7 @@ export function helpFor(s: Sim, need: Need, id: number): Help {
   return idle ? { state: 'soon', role, who: idle } : { state: 'busy', role, who: free[0] };
 }
 /** Each job in plain words, for a sentence. */
-export const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine biologist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };
+export const JOB: Record<StaffRole, string> = { keeper: 'zookeeper', aquarist: 'marine biologist', paleontologist: 'paleontologist', vet: 'veterinarian', groundskeeper: 'maintenance worker', educator: 'tour guide' };
 /** The same in words, to follow the sentence that names the trouble: who is seeing to it, or what the player has to do. '' when there is nothing to add.
  *  `them` stands for whoever is hungry when the need is an exhibit's. `brief` leaves out what a button beside the words already says: hire, assign. */
 export function helpSays(s: Sim, need: Need, id: number, them = 'them', h: Help = helpFor(s, need, id), brief = false): string {

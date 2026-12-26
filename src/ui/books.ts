@@ -118,10 +118,10 @@ export class Books {
     b.attr(el, 'class', () => `node n-${st()} ${this.node === n.id ? 'n-hit' : ''}`); return el;
   }
   private digs(b: Binds) {
-    const { app } = this, sim = app.sim(), S = () => sim.state, lab = () => S().buildings.some(x => x.def === 'paleo_lab');
+    const { app } = this, sim = app.sim(), S = () => sim.state, lab = () => S().buildings.some(x => x.def === 'paleo_lab' && x.open);
     const asked = new Set(sim.scenario.goals.flatMap(g => g.species ?? []));
     const wanted = (d: (typeof DIGS)[number]) => Number([...asked].some(id => d.yields[id]));
-    const labStatus = b.swap(h('div'), () => `${lab()}${sim.unlocked({ research: 'fieldwork' })}`, () => lab() ? null : h('div', { class: 'callout' }, icon('bone'), h('p', null, sim.unlocked({ research: 'fieldwork' }) ? `Build a ${inline(BUILDINGS.paleo_lab.name)} first. That is where the fossils go.` : `Research ${researchName('fieldwork')} first, then you can send people to dig for fossils.`), sim.unlocked({ research: 'fieldwork' }) ? btn('Build it', () => { this.open(null); app.dock('buildings', 'u:paleo_lab'); }, { kind: 'main' }) : btn('Research it', () => this.open('research', 'fieldwork'), { kind: 'main' })));
+    const labStatus = b.swap(h('div'), () => `${lab()}${sim.unlocked({ research: 'fieldwork' })}`, () => lab() ? null : h('div', { class: 'callout' }, icon('bone'), h('p', null, sim.unlocked({ research: 'fieldwork' }) ? `Build and open a ${inline(BUILDINGS.paleo_lab.name)} first. That is where the fossils go.` : `Research ${researchName('fieldwork')} first, then you can send people to dig for fossils.`), sim.unlocked({ research: 'fieldwork' }) ? btn('Build it', () => { this.open(null); app.dock('buildings', 'u:paleo_lab'); }, { kind: 'main' }) : btn('Research it', () => this.open('research', 'fieldwork'), { kind: 'main' })));
     const search = h('input', { type: 'search', value: this.fossilQuery, 'aria-label': 'Search fossils', placeholder: 'Find a species, site or period' });
     const count = h('span', { role: 'status' });
     const clear = btn('Clear', () => { search.value = ''; update(); search.focus(); });
@@ -138,7 +138,7 @@ export class Books {
       const chips = (Object.entries(d.yields) as [SpeciesId, number][]).map(([id, n]) =>
         h('button', { class: 'chip', title: `${speciesName(id)}, about ${n}% each time`, 'aria-label': `${speciesName(id)}, about ${n}%`,
           onclick: () => this.open('species', id) }, app.portrait('species', id), h('em', null, `${n}%`)));
-      const actions = b.swap(h('div', { class: 'dig-f' }), () => `${!!out()}|${open()}|${lab()}|${afford(sim, d.cost)}|${sim.preview({ type: 'expedition', site: d.id }).ok}`, bb => { if (out()) return [bb.text(h('b'), () => { const x = out(); return x ? `Back in ${plural(Math.max(1, Math.ceil((x.endsAt - S().tick) / TICKS_PER_DAY)), 'day')}` : 'Back'; })]; const p = sim.preview({ type: 'expedition', site: d.id }), go = btn('Send a team', () => { app.run({ type: 'expedition', site: d.id }, 'good'); b.update(); }, { kind: 'main' }); if (!p.ok) go.setAttribute('aria-disabled', 'true'); const cost = h('b', null, `${money(d.cost)}, ${months(d.months)}`); return !open() ? [cost, btn('Research', () => this.open('research', d.research)), h('small', null, `First: ${researchName(d.research!)}`)] : [cost, go, h('small', null, p.ok ? '' : p.reason ?? '')]; });
+      const actions = b.swap(h('div', { class: 'dig-f' }), () => `${!!out()}|${open()}|${lab()}|${afford(sim, d.cost)}|${sim.preview({ type: 'expedition', site: d.id }).ok}`, bb => { if (out()) return [bb.text(h('b'), () => { const x = out(); return x ? `Back in ${plural(Math.max(1, Math.ceil((x.endsAt - S().tick) / TICKS_PER_DAY)), 'day')}${x.preparedBy?' · +25% from '+x.preparedBy:''}` : 'Back'; })]; const p = sim.preview({ type: 'expedition', site: d.id }), go = btn('Send a team', () => { app.run({ type: 'expedition', site: d.id }, 'good'); b.update(); }, { kind: 'main' }); if (!p.ok) go.setAttribute('aria-disabled', 'true'); const cost = h('b', null, `${money(d.cost)}, ${months(d.months)}`); return !open() ? [cost, btn('Research', () => this.open('research', d.research)), h('small', null, `First: ${researchName(d.research!)}`)] : [cost, go, h('small', null, p.ok ? '' : p.reason ?? '')]; });
       const el = h('article', { class: 'dig' },
         h('div', null, h('h3', null, d.name), h('p', { class: 'dim' }, `${d.place}. ${d.age}.`),
           h('p', { class: 'dig-note' }, d.note), h('div', { class: 'chips' }, chips)), actions);
@@ -157,7 +157,9 @@ export class Books {
     }
     search.addEventListener('input', update);
     update();
-    return [labStatus, h('div', { class: 'dig-search' }, search, clear, count), found, where];
+    const fieldwork=b.show(h('div',{class:'callout'},icon('bone'),h('p',null,'A paleontologist can prepare samples at the lab to recover 25% more fossil material per dig.'),
+      btn('Hire scientist',()=>{this.open(null);app.dock('staff','h:paleontologist');})),()=>lab()&&!S().staff.some(p=>p.role==='paleontologist'));
+    return [labStatus, fieldwork, h('div', { class: 'dig-search' }, search, clear, count), found, where];
   }
 
   /* ---------------------------------------------------------------- animal facts */

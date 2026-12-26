@@ -63,6 +63,7 @@ export const TRACK: Record<Track, string> = { husbandry: 'Animals', design: 'Exh
 export const NEED_FILTER = { hunger: 'hungry', thirst: 'thirsty', energy: 'tired', bladder: 'restroom' } as const;
 export const ROLE: Record<StaffRole, { name: string; blurb: string; does: string }> = {
   keeper: { name: 'Zookeeper', blurb: 'Feeds the animals and cleans their exhibits. Every zoo needs one.', does: 'Feeds animals, cleans exhibits' },
+  paleontologist: { name: 'Paleontologist', blurb: 'Prepares samples at the dinosaur lab for 25% more fossil material per dig. Between digs, watches prehistoric animals from the paths and writes field notes for guests.', does: 'Studies prehistoric animals and prepares fossils' },
   aquarist: { name: 'Marine biologist', blurb: 'Feeds aquarium animals and dives to clean tanks. Choose Send diver at a tank for an underwater inspection.', does: 'Dives, feeds and maintains aquariums' },
   vet: { name: 'Veterinarian', blurb: 'Heals sick animals, and catches the ones that get out.', does: 'Heals sick animals, catches escapes' },
   groundskeeper: { name: 'Maintenance worker', blurb: 'Sweeps up trash, empties the cans and fixes fences.', does: 'Sweeps, empties trash, fixes fences' },
@@ -155,7 +156,7 @@ export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'si
   if (up.way === 'rope' && a.act !== 'swing') return a.act === 'eat' ? 'Eating in midair' : a.act === 'sleep' ? 'Asleep upside down' : a.act === 'groom' || a.act === 'roar' ? actWord(a.act, a.species) : a.species === 'golden_lion_tamarin' ? 'Sitting on a rope' : 'Hanging around';
   return a.act === 'idle' ? 'Looking around' : a.act === 'sit' ? 'Resting up high' : actWord(a.act, a.species);
 }
-const TASK: Record<Staff['task']['type'], string> = { dive:'Inspecting the tank', none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
+const TASK: Record<Staff['task']['type'], string> = { dive:'Inspecting the tank', prepare:'Preparing fossils at the lab', observe:'Taking field notes', none: 'Looking for something to do', feed: 'Bringing food', clean: 'Cleaning an exhibit', heal: 'Healing an animal', repair: 'Fixing a fence', sweep: 'Sweeping up trash', empty: 'Emptying a trash can', talk: 'Giving a talk', capture: 'Catching a loose animal', filter: 'Cleaning the water', patrol: 'Making the rounds' };
 export const taskWord = (t: Staff['task']['type']) => TASK[t];
 export const groupState: Record<GuestGroup['state'], string> = { arrive: 'Just arrived', walk: 'Walking', view: 'Watching the animals', use: 'Being served', rest: 'Sitting down', wander: 'Looking around', flee: 'Running away', leave: 'Going home' };
 export const guestCount = (n: number) => n === 1 ? 'One guest' : `Group of ${['two', 'three', 'four', 'five'][n - 2] ?? n}`;
