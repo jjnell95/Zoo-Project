@@ -2,8 +2,10 @@
 import type { LedgerKey, Sim } from './core/types.ts';
 import { TICKS_PER_MONTH } from './core/types.ts';
 import { frameTicks } from './core/game.ts';
-import type { Game, NewGame, SaveMeta, Speed, Ui } from './core/game.ts';
+import type { Game, NewGame, PlanAction, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
+import { makePlan } from './sim/remix.ts';
+import { editOpening, playOpening } from './sim/opening.ts';
 import { calendar } from './sim/economy.ts';
 import { materials } from './render/load-surfaces.ts';
 import { createView } from './render/view.ts';
@@ -43,8 +45,8 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
     if (sim) void autosave();
     sim = next; game.sim = next; acc = 0; initialEdits = next.edits; fresh = false; autoSlot = slot; kept = stored = stamp(next); due = performance.now() + FIRST_SAVE;
     const { x, y } = next.state.entrance;
-    view.setSim(next, opening ?? { x: x + 0.5, y: y - 7, span: 30 });
-    next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won') { const m = calendar(next).monthsElapsed, id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
+    view.setSim(next, next.state.openingView ?? opening ?? { x: x + 0.5, y: y - 7, span: 30 });
+    next.on('outcome', ({ outcome }) => { audio.play(outcome === 'won' ? 'win' : 'lose'); if (outcome === 'won' && !next.state.design) { const m = calendar(next).monthsElapsed, id = next.state.scenario; if (!medals[id] || m < medals[id]) { medals[id] = m; store.setMedals(medals); } } });
     next.on('birth', () => audio.play('birth')); next.on('escape', () => audio.play('alarm')); next.on('unlock', () => audio.play('unlock')); next.on('goal', () => audio.play('good'));
     next.on('money', e => { if (Math.abs(e.delta) >= (TILL[e.key] ?? Infinity)) audio.play('cash'); }); next.on('award', () => audio.play('award')); next.on('reaction', e => { if (e.tone) audio.play(e.tone > 0 ? 'happy' : 'sad'); });
     ui?.simChanged(); changed();
@@ -52,7 +54,21 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   /** A small picture of the zoo as it is on the screen, for the list of saves. Taken at once, before the title page takes the canvas over. */
   const photo = (): Promise<string> => { const url = titled ? '' : view.snapshot(); if (!url) return Promise.resolve(''); const i = new Image(); i.src = url; return i.decode().then(() => { const c = document.createElement('canvas'), k = Math.max(240 / i.width, 150 / i.height); c.width = 240; c.height = 150; c.getContext('2d')?.drawImage(i, (240 - i.width * k) / 2, (150 - i.height * k) / 2, i.width * k, i.height * k); return c.toDataURL('image/jpeg', 0.8); }).catch(() => ''); };
   let shot: Promise<string> | null = null;
-  const meta = (slot: string, auto: boolean): SaveMeta => { const s = sim!.state, c = calendar(sim!); return { slot, auto, zooName: s.zooName, scenario: s.scenario, label: `${MONTHS[c.month]}, Year ${c.year}`, when: Date.now(), where: 'browser' }; };
+  const meta = (slot: string, auto: boolean): SaveMeta => {
+    const s=sim!.state,c=calendar(sim!),d=s.design;
+    const plan=d && (s.planning||s.openingPlan)?{name:s.planning?s.zooName:d.name,goals:d.tasks.length,brief:d.brief,playing:!s.planning,
+      ...(s.planning?{lines:s.transport?.length??0,exhibits:s.exhibits.length}:{})}:undefined;
+    return {slot,auto,zooName:s.zooName,scenario:s.scenario,...(plan?{plan}:{}),
+      label:s.planning?'Building plan':`${MONTHS[c.month]}, Year ${c.year}`,when:Date.now(),where:'browser'};
+  };
+  // Starting a saved design always creates a separate park. Never replace
+  // its original slot, even if that was an automatic save.
+  const readPark=(text:string,action?:PlanAction)=>{
+    const park=loadSim(text);
+    if(!action)return park;
+    const plan=park.state.planning?park:editOpening(park);
+    return action==='play'?playOpening(plan):plan;
+  };
   async function autosave(leave = false) {
     if (!sim) return; const now = stamp(sim); due = performance.now() + AUTOSAVE; if ((now === kept && !leave) || untouched(sim)) return; kept = now;
     const slot = autoSlot, m = meta(slot, true), text = saveSim(sim); let r = await store.put(m, text); if (leave && r.ok && shot) { const thumb = await shot; if (thumb) r = await store.put({ ...m, thumb }, text); }
@@ -79,17 +95,71 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   /** Read again now and then: the options can be changed on the title page. */
   let prefs = loadPrefs(), read = 0; const loadedPrefs = () => { if (performance.now() - read > 500) { read = performance.now(); prefs = loadPrefs(); } return prefs; };
 
+  let visiting:{frame(dt:number,gap:number):void;close():void}|null=null;
   const game: Game = {
     sim: null, view, audio, front, speed: () => speed,
-    setSpeed(s) { if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
+    visit(model,focus,advance) {
+      visiting?.close();
+      const guest=view.borrow();
+      const close=()=>{
+        if(visiting?.close!==close)return;
+        visiting=null;
+        guest.release();
+        view.resize();
+      };
+      visiting={close,frame(dt,gap){
+        const {alpha,paused}=advance(gap);
+        guest.frame(dt,alpha,paused);
+        audio.update(model,guest.center(),dt);
+      }};
+      try {guest.setSim(model,focus);}
+      catch(e){close();throw e;}
+      return {view:guest,close};
+    },
+    setSpeed(s) { if(sim?.state.planning) s=0; if (s) resume = s; speed = s; changed(); }, togglePause() { game.setSpeed(speed ? 0 : resume); },
     start(n: NewGame) { const s = createSim(n); adopt(s, undefined, survey(s)); fresh = true; game.setSpeed(1); }, quitToTitle() { shot = photo(); void autosave(true); game.setSpeed(0); },
+    async saveScenario(options) {
+      if(!sim)return {reason:'Open a zoo first.'};
+      try {
+        const plan=makePlan(sim,options),d=plan.state.design!,when=Date.now(),slot='plan-'+when.toString(36);
+        const m:SaveMeta={slot,auto:false,zooName:d.name,scenario:'custom',label:'Building plan',
+          plan:{name:d.name,goals:d.tasks.length,brief:d.brief,playing:false,lines:plan.state.transport?.length??0,exhibits:plan.state.exhibits.length},when,where:'browser',thumb:await photo()};
+        const result=await store.put(m,saveSim(plan));
+        return {slot,reason:result.ok?undefined:result.reason};
+      }catch(e){return {reason:e instanceof Error?e.message:'The plan could not be saved.'};}
+    },
+    playPlan(edit) {
+      if(!sim)return 'Open a zoo first.';
+      try {
+        const next=edit?editOpening(sim):playOpening(sim);
+        const {x,y,zoom}=view.center();
+        adopt(next,undefined,{x,y,span:zoom});
+        kept=stored='';
+        game.setSpeed(edit?0:1);
+      } catch(e) {return e instanceof Error?e.message:'That plan could not be opened.';}
+    },
     // Zoos from the first edition were labelled with a real year.
     saves: async () => (await store.list()).map(m => ({ ...m, label: m.label.replace(/ (19\d\d)$/, (_, y) => `, Year ${Math.max(1, Number(y) - 1961)}`) })),
     async save(slot = autoSlot) { if (!sim) return { ok: false, reason: 'There is no zoo to save.' }; const m = meta(slot, slot === autoSlot), text = saveSim(sim), thumb = await photo(); return store.put({ ...m, thumb }, text); },
-    load: slot => attempt(async () => { const text = await store.get(slot); if (!text) throw new Error('That save is gone.'); return loadSim(text); }, slot.startsWith('auto') ? slot : undefined),
+    async load(slot,action) {
+      const r=await attempt(async()=>{
+        const text=await store.get(slot);
+        if(!text) throw Error('That save is gone.');
+        return readPark(text,action);
+      }, !action && slot.startsWith('auto')?slot:undefined);
+      if(r.ok && action)kept=stored='';
+      return r;
+    },
     erase: slot => store.remove(slot),
-    async exportCode() { return sim ? store.pack(saveSim(sim)) : ''; }, 
-    async importCode(code) { const r = await attempt(async () => loadSim(await store.unpack(code))); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
+    // Even if the gallery entry is a played save, export its original
+    // opening park. Inspecting a file must not change the active zoo.
+    async exportPlan(slot) {
+      const text=await store.get(slot);
+      if(!text)throw Error('That save is gone.');
+      return store.pack(saveSim(readPark(text,'edit')));
+    },
+    async exportCode() { return sim ? store.pack(saveSim(sim)) : ''; },
+    async importCode(code,action) { const r = await attempt(async () => readPark(await store.unpack(code),action)); if (r.ok) kept = stored = ''; return r; },     // nothing in this browser holds it yet
     medals: () => ({ ...medals }), onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
   };
   ui = createUi(root, game);
@@ -98,13 +168,14 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
   function frame(now: number) {
     requestAnimationFrame(frame);                            // first, so one bad frame is not the last
     const gap = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gap); last = now;
+    if (visiting) { visiting.frame(dt,gap); return; }
     if (sim && speed) {
       acc += frameTicks(gap, speed); const budget = performance.now() + 22; // never let a slow machine spiral
       while (acc >= 1) { sim.step(); acc -= 1; if (performance.now() > budget) { acc = Math.min(acc, 1); break; } }
     }
     if (sim && now > due) void autosave();
     if (titled) { titleFrame(dt, gap); audio.update(null, { x: 0, y: 0, zoom: 30 }, dt); }
-    else if (sim) { view.frame(dt, speed ? Math.min(1, acc) : 1, !speed); audio.update(sim, view.center(), dt); } else audio.update(null, { x: 0, y: 0, zoom: 30 }, dt);
+    else if (sim) { view.frame(dt, speed ? Math.min(1, acc) : 1, !speed, ui!.coversPark); audio.update(sim, view.center(), dt); } else audio.update(null, { x: 0, y: 0, zoom: 30 }, dt);
     ui!.frame(dt);
   }
   requestAnimationFrame(t => { last = t; frame(t); });

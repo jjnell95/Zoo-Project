@@ -39,6 +39,10 @@ export function habitatChart(app: App, b: Binds, animal: () => Animal) {
     return [
       h('p', { class: 'species-line' }, sp.name, ' · ', plural(e.tiles.length, 'tile')),
       h('p', { class: 'faint' }, sp.designNote),
+      h('div',{class:'ex-management'},
+        btn('Edit terrain',()=>app.editTerrain(e.id),{icon:'brush',kind:'main'}),
+        !e.tank&&btn('Edit fence',()=>app.editFence(e.id),{icon:'wall'}),
+        btn('Feeding spot',()=>app.feedingSpot(e.id),{icon:'food'})),
       species.length > 1 && !e.tank && h('small', null, 'Targets reserve water for all residents.'),
       section(title, h('div', { class: 'soil-chart' }, goals.map(g => {
         const ground = TERRAIN[g.id], n = g.want - g.have;

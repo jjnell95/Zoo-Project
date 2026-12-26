@@ -11,6 +11,8 @@ const G = {
   snow: { p: 'M12 1v22M2 6l20 12M2 18L22 6M9 3l3 3 3-3M9 21l3-3 3 3M2 10l4-1-1-4M19 19l-1-4 4-1M2 14l4 1-1 4M19 5l-1 4 4 1' },
   hot: { f: disc(8, 10, 4.5) + disc(17, 18, 2), p: 'M8 2v1M1 5l1 1M1 14l1-1M8 17v1M15 14V5a2 2 0 0 1 4 0v9a4.5 4.5 0 1 1-4 0M17 18v-7' },
   cutaway: { p: 'M3 9l9-5 9 5-9 5zM3 13l9 5 9-5M3 17l9 5 9-5' },
+  train: { p:'M5 15V6q0-3 4-3h6q4 0 4 3v9q0 3-4 3H9q-4 0-4-3zm0-4h14M12 4v7M8 18l-3 4M16 18l3 4M7 21h10',f:disc(8.5,14.5,1.3)+disc(15.5,14.5,1.3) },
+  cable: { p:'M2 6l20-4M12 4v5m-7 5q0-5 4-5h6q4 0 4 5v4q0 3-4 3H9q-4 0-4-3zm0 2h14M12 9v7' },
   // build categories
   wall: { p: 'M2 9h20M2 15h20', f: 'M4 5l2-2 2 2v16H4zM16 5l2-2 2 2v16h-4z' },
   ground: { p: 'M2 19h20', f: 'M4 17l6-10 4 6 2-3 4 7z' },
@@ -85,6 +87,9 @@ const G = {
   info: { p: disc(12, 12, 9), f: 'M11 10.500h2V17h-2zM11 7h2v2h-2z' },
   ask: { p: `${disc(12, 12, 9)}M9 9.500a3 3 0 1 1 3 3.500v1.5`, f: 'M11 16h2v2h-2z' },
   close: { p: 'M5 5l14 14M19 5L5 19' },
+  signpost: { p: 'M12 3v2m0 5v3m0 5v3M4 5h13l3 2.5-3 2.5H4ZM20 13H7l-3 2.5L7 18h13Z' },
+  expand: { p: 'M4 10V4h6M14 4h6v6M20 14v6h-6m-4 0H4v-6' },
+  shrink: { p: 'M3 9h6V3m6 0v6h6m0 6h-6v6m-6 0v-6H3' },
   search: { p: `${disc(10, 10, 6.5)}M15 15l6 6` },
   right: { p: 'M9 4l8 8-8 8' },
   left: { p: 'M15 4l-8 8 8 8' },

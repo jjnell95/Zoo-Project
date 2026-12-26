@@ -1,10 +1,15 @@
 // Drawn on top of the model: selection rings, outlines, flight distance, ghosts of what is about to be built, and the heat overlays.
 import { ropeShape } from './view-ropes.ts';
+import { arrivalSex, member } from '../sim/adoption.ts';
 import * as THREE from 'three';
-import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, SpeciesId, StaffRole } from '../core/types.ts';
+import { facadeKey } from '../content/architecture.ts';
+import type { Sim, Ghost, OverlayId, Ref, World, BuildingId, PropId, StaffRole } from '../core/types.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { edgeInfo, edgeTiles, footprint, groundY, lerp } from '../core/grid.ts';
+import { buildingTiles } from '../sim/derive.ts';
+import { rimEdges } from '../sim/exhibits.ts';
+import { FenceLines } from './view-fences.ts';
 import { coverOf } from '../sim/blueprint.ts';
 import { exposureOn, exposureField } from '../sim/exposure.ts';
 import { bestView, viewField } from '../sim/views.ts';
@@ -100,16 +105,24 @@ export class Marks {
       if (o.fill) for (let k = 0; k < Math.ceil(r); k++) { const q0 = (k / Math.ceil(r)) * (r - width / 2), q1 = ((k + 1) / Math.ceil(r)) * (r - width / 2), f = (q: number) => o.fill! * (0.35 + 0.65 * (q / r)); this.ink.quad([at(t0, q0), at(t0, q1), at(t1, q1), at(t1, q0)], c, f(q0), f(q1)); }
     }
   }
-  private patch(w: World, x: number, y: number, c: RGB, a: number, inset = 0): void {
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const q = (v: number, o: number) => Math.min(o + 1 - inset, Math.max(o + inset, v)), x0 = q(x + i / 2, x), x1 = q(x + (i + 1) / 2, x), y0 = q(y + j / 2, y), y1 = q(y + (j + 1) / 2, y); this.ink.quad([[x0, this.y(w, x0, y0), y0], [x0, this.y(w, x0, y1), y1], [x1, this.y(w, x1, y1), y1], [x1, this.y(w, x1, y0), y0]], c, a); }
+  private patch(w: World, x: number, y: number, c: RGB, a: number, inset = 0, lines?: FenceLines): void {
+    const point = (u: number, v: number) => {
+      if (lines) [u, v] = lines.at(u, v);
+      return [u, this.y(w, u, v), v];
+    };
+    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) { const q = (v: number, o: number) => Math.min(o + 1 - inset, Math.max(o + inset, v)), x0 = q(x + i / 2, x), x1 = q(x + (i + 1) / 2, x), y0 = q(y + j / 2, y), y1 = q(y + (j + 1) / 2, y); this.ink.quad([point(x0, y0), point(x0, y1), point(x1, y1), point(x1, y0)], c, a); }
   }
   /** The border of a set of tiles, drawn just inside it. */
-  private outline(w: World, has: (x: number, y: number) => boolean, tiles: Iterable<number>, width: number, c: RGB, a: number): void {
+  private outline(w: World, has: (x: number, y: number) => boolean, tiles: Iterable<number>, width: number, c: RGB, a: number, lines?: FenceLines): void {
     const o = width / 2;
+    const segment = (x: number, y: number, u: number, v: number) => {
+      if (lines) { [x, y] = lines.at(x, y); [u, v] = lines.at(u, v); }
+      this.strip(w, x, y, u, v, width, c, a);
+    };
     for (const i of tiles) {
       const x = i % w.w, y = (i / w.w) | 0, n = has(x, y - 1), s = has(x, y + 1), e = has(x + 1, y), v = has(x - 1, y);
-      if (!n) this.strip(w, x + (v ? 0 : width), y + o, x + 1, y + o, width, c, a); if (!s) this.strip(w, x, y + 1 - o, x + 1 - (e ? 0 : width), y + 1 - o, width, c, a);
-      if (!v) this.strip(w, x + o, y, x + o, y + 1 - (s ? 0 : width), width, c, a); if (!e) this.strip(w, x + 1 - o, y + (n ? 0 : width), x + 1 - o, y + 1, width, c, a);
+      if (!n) segment(x + (v ? 0 : width), y + o, x + 1, y + o); if (!s) segment(x, y + 1 - o, x + 1 - (e ? 0 : width), y + 1 - o);
+      if (!v) segment(x + o, y, x + o, y + 1 - (s ? 0 : width)); if (!e) segment(x + 1 - o, y + (n ? 0 : width), x + 1 - o, y + 1);
     }
   }
   /** What is about to be laid, with the outline it will have: the tiles as `flow` draws them, and a line along their open sides. */
@@ -136,13 +149,13 @@ export class Marks {
       // Water hides what is in it from the depth test, so marks in a tank lean on the faint see-through pass, turned up.
       const see = up === undefined ? 1 : 3; this.ring(w, x, y, size * beat, line, PICKED, see, { up });
       if (this.overlay === 'exposure') this.flight(sim, r.id, x, y, alpha, line, see);
-    } else if (r.type === 'guest' || r.type === 'staff') { const p = r.type === 'guest' ? sim.d.byId.group(r.id) : sim.d.byId.staff(r.id); if (!p) return; const [x, y] = this.at(p, alpha); this.ring(w, x, y, (r.type === 'guest' ? 0.3 : 0.2) * beat, line, PICKED, 1); }
+    } else if (r.type === 'guest' || r.type === 'staff') { const p = r.type === 'guest' ? sim.d.byId.group(r.id) : sim.d.byId.staff(r.id); if (!p) return; let [x, y] = this.at(p, alpha); if (r.type === 'staff' && this.ground.relief.flow?.fences) [x, y] = this.ground.relief.flow.fences.at(x, y); this.ring(w, x, y, (r.type === 'guest' ? 0.3 : 0.2) * beat, line, PICKED, 1); }
     else if (r.type === 'building') {
       const b = sim.d.byId.building(r.id); if (!b) return; const D = BUILDINGS[b.def];
       if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, PICKED, 1); return; }
       const [fw, fd] = footprint(D, b.rot), list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((b.y + j) * w.w + b.x + i);
       this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, PICKED, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, PICKED, 0.7, { dash: true, fill: 0.08 });
-    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95); if (this.overlay === 'views' && this.overOf === r.id && this.best >= 0) this.ring(w, this.best % w.w + 0.5, ((this.best / w.w) | 0) + 0.5, 0.36 * beat, line * 1.3, PICKED, 1); }
+    } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95, this.ground.relief.flow?.fences); if (this.overlay === 'views' && this.overOf === r.id && this.best >= 0) this.ring(w, this.best % w.w + 0.5, ((this.best / w.w) | 0) + 0.5, 0.36 * beat, line * 1.3, PICKED, 1); }
   }
   /** The heart of the game made visible: how far this animal needs people to stay, and who is not. */
   private flight(sim: Sim, id: number, x: number, y: number, alpha: number, line: number, see: number): void {
@@ -154,6 +167,30 @@ export class Marks {
 
   /* ---- ghosts ---- */
   setGhost(g: Ghost | null): void { this.ghost = g; }
+  private proposed?: FenceLines;
+  private plan: Ghost | null = null;
+  private flow?: Flow;
+  /** Use the completed run, including existing neighbours, for the model and its ground marks.
+   * Gate and removal previews follow the fence already standing. */
+  private planPosts(g: Ghost | null): void {
+    if (!g) { this.plan = null; this.proposed = undefined; return; }
+    const r = this.ground.relief;
+    if (this.plan === g && this.flow === r.flow) return;
+    this.plan = g; this.flow = r.flow; this.ghostNote = '';
+    this.proposed = r.flow?.fences;
+    if (!(g.kind === 'edges' && g.barrier || g.kind === 'habitat' && g.fence)) return;
+    const w = r.world, barrier = w.barrier.slice();
+    if (g.kind === 'edges') {
+      const rejected = new Set(g.bad);
+      for (const e of g.edges) if (!rejected.has(e)) barrier[e] = 1;
+      this.proposed = new FenceLines({ ...w, barrier }, r.built);
+    } else {
+      const built = r.built.slice(), inside = new Set(g.tiles);
+      for (const e of rimEdges(w, g.tiles, t => inside.has(t))) barrier[e] = 1;
+      for (const b of g.structures) for (const t of buildingTiles(w, b)) built[t] = 1;
+      this.proposed = new FenceLines({ ...w, barrier, heights: g.heights ?? w.heights }, built);
+    }
+  }
   private clearGhost(): void { for (const o of [...this.ghostRoot.children]) { this.ghostRoot.remove(o); o.traverse(c => { if (c instanceof THREE.InstancedMesh) c.dispose(); if (c instanceof THREE.Mesh && c.geometry.userData.mine) c.geometry.dispose(); }); } }
   private solidOf(geos: (THREE.BufferGeometry | null | undefined)[], ok: boolean): THREE.Group { const g = new THREE.Group(); for (const x of geos) if (x) { const m = new THREE.Mesh(own(x), ok ? this.good : this.bad); m.renderOrder = ORDER.ghost; g.add(m); } return g; }
   /** Models are rebuilt only when the kind of ghost changes, then moved. */
@@ -174,12 +211,13 @@ export class Marks {
       });
       plants.forEach((p, i) => {
         const obj = root.children[structures.length + i];
-        obj.position.set(p.x, groundY(plot, p.x, p.y), p.y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
+        const [x, y] = this.proposed?.at(p.x, p.y) ?? [p.x, p.y];
+        obj.position.set(x, groundY(plot, x, y), y); obj.rotation.y = p.rot; obj.scale.setScalar(p.scale);
       });
     } else if (g.kind === 'building') {
       const coat = g.ok ? coatOf(sim.state, g) : [null, null] as const, dyed = !!(coat[0] || coat[1]), ropes = g.ropes ?? [];
-      fresh(`b:${g.def}:${g.ok}:${coat}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => {
-        const s = buildingShape(g.def as BuildingId), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
+      fresh(`b:${g.def}:${facadeKey(g.facade)}:${g.ok}:${coat}:${ropes.map(r => [r.x0, r.y0, r.h0, r.x1, r.y1, r.h1].join()).join('/')}`, () => {
+        const s = buildingShape(g.def as BuildingId, g.facade), o = this.solidOf([s.body, s.glow, s.spin, s.glass], g.ok);
         if (dyed) for (const [i, geo] of [s.body, s.glow, s.spin, s.glass].filter(x => !!x).entries()) if (geo === s.body || geo === s.spin) { const m = o.children[i] as THREE.Mesh; m.geometry.setAttribute('color', paintedColors(geo!, coat[0], coat[1])); m.material = this.dyed; }
         if (!g.ok || !ropes.length) return [o];
         const m = new THREE.Mesh(ropeShape(ropes, true), this.good); m.geometry.userData.mine = true; m.renderOrder = ORDER.ghost; return [o, m];
@@ -209,18 +247,25 @@ export class Marks {
     } else if (g.kind === 'edges' && g.barrier) {
       const id = g.barrier, bad = new Set(g.bad ?? []), ok = g.edges.filter(e => !bad.has(e)).slice(0, 600), no = g.edges.filter(e => bad.has(e)).slice(0, 600), key = (n: number) => (n ? 1 << Math.ceil(Math.log2(n)) : 0), note = g.edges.join() + '/' + no.length;
       fresh(`e:${id}:${key(ok.length)}:${key(no.length)}`, () => { const s = barrierShape(id, false), out: THREE.Object3D[] = []; for (const [n, mat] of [[key(ok.length), this.good], [key(no.length), this.bad]] as const) for (const x of [s.body, s.glass]) if (n && x) { const m = new THREE.InstancedMesh(own(x), mat, n); m.renderOrder = ORDER.ghost; m.frustumCulled = false; m.userData.bad = mat === this.bad; out.push(m); } return out; });
-      if (note !== this.ghostNote) { this.ghostNote = note; const mm = new THREE.Matrix4(); for (const c of root.children as THREE.InstancedMesh[]) { const list = c.userData.bad ? no : ok; c.count = list.length; list.forEach((e, i) => c.setMatrixAt(i, barrierMatrix(sim, e, mm, 0, barrierFlip(sim, this.ground, e, id)))); c.instanceMatrix.needsUpdate = true; } }
+      if (note !== this.ghostNote) { this.ghostNote = note; const mm = new THREE.Matrix4(); for (const c of root.children as THREE.InstancedMesh[]) { const list = c.userData.bad ? no : ok; c.count = list.length; list.forEach((e, i) => c.setMatrixAt(i, barrierMatrix(sim, e, mm, 0, barrierFlip(sim, this.ground, e, id), this.proposed))); c.instanceMatrix.needsUpdate = true; } }
     } else if (g.kind === 'animal' || g.kind === 'staff') {
       const ok = g.ok, spots = g.kind === 'animal' && g.spots ? g.spots : [g];
-      const key = g.kind === 'animal' ? `a:${g.species}:${ok}:${spots.length}` : `s:${g.role}:${ok}`;
+      const key = g.kind === 'animal' ? `a:${g.species}:${g.sex}:${g.family}:${JSON.stringify(g.composition)}:${ok}:${spots.length}` : `s:${g.role}:${ok}`;
       fresh(key, () => {
-        const o = g.kind === 'animal' ? this.animals.portraitModel(g.species as SpeciesId) : this.people.portraitModel(g.role as StaffRole);
-        o.traverse(c => { if (c instanceof THREE.Mesh) { c.material = ok ? this.good : this.bad; c.renderOrder = ORDER.ghost; } });
-        return spots.map((_, i) => new THREE.Group().add(i === 0 ? o : o.clone()));
+        return spots.map((_,i)=>{
+          const part=g.kind==='animal'&&g.composition?member(g.composition,i):undefined;
+          const o=g.kind==='animal'?this.animals.portraitModel(g.species,
+            part?(part.male?'m':'f'):arrivalSex(i,spots.length,g.sex??'m',!!g.family),
+            part?part.young:!!g.family&&spots.length>1&&i===spots.length-1)
+            :this.people.portraitModel(g.role as StaffRole);
+          o.traverse(c => { if (c instanceof THREE.Mesh) { c.material = ok ? this.good : this.bad; c.renderOrder = ORDER.ghost; } });
+          return new THREE.Group().add(o);
+        });
       });
       spots.forEach(({ x, y }, i) => {
         const tile = Math.min(w.h - 1, Math.max(0, Math.floor(y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(x)));
-        root.children[i].position.set(x, groundY(w, x, y) + (this.ground.relief.tank[tile] ? 1 : 0), y);
+        const [px, py] = this.ground.relief.flow?.fences?.at(x, y) ?? [x, y];
+        root.children[i].position.set(px, groundY(w, px, py) + (this.ground.relief.tank[tile] ? 1 : 0), py);
       });
     } else { this.ghostKey = ''; this.clearGhost(); }
   }
@@ -231,15 +276,15 @@ export class Marks {
       for (let i = 0; i < cover.length; i++) { const x = g.x + i % p.w, y = g.y + Math.floor(i / p.w); if (has(x, y)) all.push(y * w.w + x); }
       // Around the paths the line runs where their kerb will be, and not up and down the steps of the tiles.
       const { flow, land } = this.drawing, at = land ?? w, ink = g.ok ? CHALK : NO, paved = (t: number) => !!flow && at.path[t] > 0;
-      this.outline(at, has, all.filter(t => !paved(t)), line * 2.3, ink, 1);
+      this.outline(at, has, all.filter(t => !paved(t)), line * 2.3, ink, 1, flow?.fences);
       if (flow) for (const t of all) { if (!paved(t)) continue; const x = t % w.w, y = Math.floor(t / w.w); for (let side = 0; side < 4; side++) { const rim = has(x + [-1, 0, 1, 0][side], y + [0, 1, 0, -1][side]) ? [] : flow.kerb(x, y, side); for (let k = 0; k + 1 < rim.length; k++) this.strip(at, rim[k][0], rim[k][1], rim[k + 1][0], rim[k + 1][1], line * 1.7, ink, 1, 0.075); } }
       if (g.from) { const old = new Set(g.from); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && old.has(y * w.w + x), old, line * 1.6, PICKED, pulse); }
     } else if (g.kind === 'habitat') {
       const all = new Set(g.tiles), has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && all.has(y * w.w + x);
       const plot = g.ok && g.heights ? { ...w, heights: g.heights } : w;
       const bad = new Set(g.bad ?? []);                       // where it is known what is in the way, the rest of the plan stays pale
-      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : bad.has(t) ? 0.8 : bad.size ? 0.22 : 0.48, 0.03));
-      this.outline(w, has, all, line * 2.3, g.ok ? CHALK : NO, 1);
+      g.tiles.forEach((t, i) => this.patch(plot, t % w.w, Math.floor(t / w.w), g.ok ? rgb(g.colors[i]) : NO, g.ok ? 0.77 : bad.has(t) ? 0.8 : bad.size ? 0.22 : 0.48, 0.03, this.proposed));
+      this.outline(plot, has, all, line * 2.3, g.ok ? CHALK : NO, 1, this.proposed);
       // An arrow at each way in: leaf green where the player's path is there to meet it.
       for (const j of g.joins ?? []) {
         const a = facing(j.rot), dx = Math.sin(a), dy = Math.cos(a), mx = j.x + 0.5 + dx * 0.22, my = j.y + 0.5 + dy * 0.22;
@@ -265,8 +310,14 @@ export class Marks {
       if (g.frame) { const f = g.frame, box: number[] = []; for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) if (x === f.x || y === f.y || x === f.x + f.w - 1 || y === f.y + f.h - 1) box.push(y * w.w + x); this.outline(w, (x, y) => x >= f.x && y >= f.y && x < f.x + f.w && y < f.y + f.h, box, line * 2, CHALK, 1); }
     } else if (g.kind === 'edges') {
       const bad = new Set(g.bad ?? []), one = g.edges.length === 1;
-      for (const e of g.edges) { const i = edgeInfo(w, e), x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1, b = bad.has(e) || g.barrier === null; this.strip(w, i.x, i.y, x1, y1, line * 2 + 0.36, BARK, 0.35); this.strip(w, i.x, i.y, x1, y1, line * 0.9 + 0.29, b ? NO : CHALK, one ? pulse : 1, 0.004); for (const [px, py] of [[i.x, i.y], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? NO : YES); }
-      if (g.barrier === 'moat') for (const e of g.edges) { const [a, b] = edgeTiles(w, e); for (const t of [a, b]) if (t >= 0 && this.ground.relief.exhibitAt[t]) this.patch(w, t % w.w, (t / w.w) | 0, YES, 0.16, 0.1); }
+      for (const e of g.edges) {
+        const { x, y, horizontal } = edgeInfo(w, e), ex = x + +horizontal, ey = y + +!horizontal, b = bad.has(e) || g.barrier === null;
+        const [x0, y0] = this.proposed?.at(x, y) ?? [x, y], [x1, y1] = this.proposed?.at(ex, ey) ?? [ex, ey];
+        this.strip(w, x0, y0, x1, y1, line * 2 + 0.36, BARK, 0.35);
+        this.strip(w, x0, y0, x1, y1, line * 0.9 + 0.29, b ? NO : CHALK, one ? pulse : 1, 0.004);
+        for (const [px, py] of [[x0, y0], [x1, y1]]) this.patchDot(w, px, py, line + 0.17, b ? NO : YES);
+      }
+      if (g.barrier === 'moat') for (const e of g.edges) { const [a, b] = edgeTiles(w, e); for (const t of [a, b]) if (t >= 0 && this.ground.relief.exhibitAt[t]) this.patch(w, t % w.w, (t / w.w) | 0, YES, 0.16, 0.1, this.proposed); }
     } else if (g.kind === 'building') {
       const D = BUILDINGS[g.def], [fw, fd] = footprint(D, g.rot), c = g.ok ? YES : NO; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) if (g.x + i < w.w && g.y + j < w.h) this.patch(w, g.x + i, g.y + j, c, 0.4, 0.03);
       const list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((g.y + j) * w.w + g.x + i); this.outline(w, (x, y) => x >= g.x && y >= g.y && x < g.x + fw && y < g.y + fd, list, line, g.ok ? CHALK : NO, 1);
@@ -288,6 +339,7 @@ export class Marks {
   frame(sim: Sim, alpha: number, time: number, dt: number, span: number): void {
     this.heat(sim, dt); this.ink.begin(); this.selection(sim, alpha, time, span);
     if (this.ghost?.kind === 'stamp') this.drawing.show(sim, this.ghost, this.ground.relief, plantSeason(monthFloat(sim.state), sim.state.climate, 0), span); else this.drawing.hide();
+    this.planPosts(this.ghost);
     if (this.ghost) { this.stand(sim, this.ghost); this.sketch(sim, this.ghost, time, span); } else if (this.ghostKey) { this.ghostKey = ''; this.clearGhost(); }
     const on = !this.ink.empty; this.draw.visible = this.through.visible = on; if (on) this.ink.end();
   }

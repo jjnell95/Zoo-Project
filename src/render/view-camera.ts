@@ -29,7 +29,9 @@ export class PortraitSight {
   meal: { x: number; y: number } | null = null;
   /** The posts it climbs between. A slim one never hides much. */
   posts: readonly { x: number; y: number; rim: number }[] = [];
+  ledge?:{x:number;y:number};
   shares(x: number, z: number) {
+    if(this.ledge&&Math.hypot(this.ledge.x-x,this.ledge.y-z)<.21)return true;
     for (const p of this.posts) if (p.x === x && p.y === z && (p.rim < .5 || ((x - this.x) * this.eye.x + (z - this.z) * this.eye.z) / this.cos < .55)) return true;
     return !!this.meal && this.meal.x === x && this.meal.y === z && ((x - this.x) * this.eye.x + (z - this.z) * this.eye.z) / this.cos < .55;
   }
@@ -65,6 +67,18 @@ export class Rig {
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
   private chase: Subject | null = null;
   private bodySpan = 0;
+  /** Fraction of a live portrait taken up by the controls. It can be
+   * nearly a third of the screen on a phone held horizontally. */
+  inset=0;
+  private get framedAspect(){return this.aspect*(1+.91*Math.max(0,this.inset-.165));}
+  private aim(at:Subject){
+    const margin=this.close?Math.max(0,this.inset-.075)*.48:0;
+    // Track a point just below the subject. A normal symmetric frustum
+    // keeps picking, shadows, water reflections and culling in agreement.
+    return this.drop(at.x,at.up-margin*this.span/(this.aspect*this.up.y),at.y);
+  }
+  private sceneKey='';
+  private handTurn=false;
   // Unlike an animated quarter turn, a hand drag applies its angles
   // immediately. Remember the change for the next draw only.
   private orbitPending = false;
@@ -78,7 +92,7 @@ export class Rig {
   get settling() {
     if (this.changingLens || this.glide) return true;
     if (!this.chase) return false;
-    const p = this.drop(this.chase.x,this.chase.up,this.chase.y);
+    const p = this.aim(this.chase);
     return Math.abs(p.x - this.x) > 1e-3 || Math.abs(p.y - this.y) > 1e-3;
   }
   get moving() { return this.settling || !!this.chase; }
@@ -97,7 +111,7 @@ export class Rig {
   drop(x: number, up: number, y: number): { x: number; y: number } { const k = (up - this.datum) * this.up.y / this.toEye.y; return { x: x - this.fx * k, y: y - this.fz * k }; }
 
   private centre(at: Subject) {
-    const p = this.drop(at.x,at.up,at.y);
+    const p = this.aim(at);
     this.x = p.x; this.y = p.y;
   }
 
@@ -106,6 +120,7 @@ export class Rig {
   portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0, wingspan = 0, meal = false) {
     if (!this.close) return;
     if (heading !== undefined) {
+      this.sceneKey='';this.handTurn=false;
       const side = Math.sin(this.yaw - heading) < 0 ? -1 : 1;
       // A curled sleeper has its muzzle tucked against one flank.
       // A lower, more frontal angle separates long necks from the scenery
@@ -114,7 +129,7 @@ export class Rig {
       this.yaw = heading + (tucked ? tucked * 1.57 : side * (meal ? 1.75 : tall ? .79 : Math.PI/3));      // with its head in a tree it is seen from the side, and the tree stands clear of it
       this.pitch = tucked ? .58 : tall ? .334 : PORTRAIT_ELEVATION;
     }
-    this.bodySpan = portraitSpan(length,height,this.aspect,this.pitch) * (height>length*1.24 ? .932 : 1);
+    this.bodySpan = portraitSpan(length,height,this.framedAspect,this.pitch) * (height>length*1.24 ? .932 : 1);
     this.frameWings(wingspan);
     this.span = this.goalSpan;
     this.spin = this.glide = this.anchor = null;
@@ -126,8 +141,28 @@ export class Rig {
    * the original composition on landing unless the player zoomed by hand. */
   frameWings(wingspan: number) {
     if (!this.close || !this.bodySpan) return;
-    this.goalSpan = Math.min(PORTRAIT_MAX, Math.max(this.bodySpan, wingspan * Math.max(1.2, 1.05 * this.aspect)));
+    this.goalSpan = Math.min(PORTRAIT_MAX, Math.max(this.bodySpan, wingspan * Math.max(1.2, 1.05 * this.framedAspect)));
     if (this.still) this.span = this.goalSpan;
+  }
+
+  /** Keep a greeting or display in the same shot. Only turn the first
+   * time the pair settles. Do not chase a turning head or take the lens
+   * away from somebody who is composing the picture by hand. */
+  activity(key:string,heading:number,angle:number,length:number,height:number){
+    if(!this.close||!this.bodySpan)return;
+    if(key&&key!==this.sceneKey&&!this.handTurn){
+      const turn=(a:number)=>Math.atan2(Math.sin(a-this.yaw),Math.cos(a-this.yaw));
+      const l=turn(heading-angle),r=turn(heading+angle),d=Math.abs(l)<Math.abs(r)?l:r;
+      if(Math.abs(d)>.19){
+        this.spin={from:this.yaw,to:this.yaw+d,t:0};
+        if(this.still)this.settle();
+      }
+    }
+    this.sceneKey=key;
+    if(!length)return;
+    const h=height*Math.cos(this.pitch)+length*.32*Math.sin(this.pitch);
+    this.goalSpan=Math.min(PORTRAIT_MAX,Math.max(this.goalSpan,length*1.24,h*this.framedAspect*1.56));
+    if(this.still)this.span=this.goalSpan;
   }
 
   /** Drag the scenery around the animal, with a lower limit so the camera
@@ -136,6 +171,7 @@ export class Rig {
     if (!this.close || !this.chase) return;
     this.spin = null;
     const oldPitch = this.pitch;
+    if(dx||dy)this.handTurn=true;
     this.yaw += dx * Math.PI * 2 / Math.max(600,this.width);
     this.pitch = clamp(this.pitch - dy * 1.4 / Math.max(420,this.height), Math.PI / 14, Math.PI / 3);
     this.orbitPending ||= dx !== 0 || this.pitch !== oldPitch;
@@ -156,6 +192,7 @@ export class Rig {
     if (this.still) this.settle();
   }
   rotate(dir: 1 | -1): void {
+    if(this.close)this.handTurn=true;
     // Quick presses add up, so three of them go three quarters round and not one quarter back.
     const to = (this.spin ? this.spin.to : this.yaw) - dir * Math.PI / 2; this.rot = (this.rot + dir + 4) % 4; this.anchor = null;
     this.spin = { from: this.yaw, to, t: 0 };
@@ -173,7 +210,8 @@ export class Rig {
   }
   /** Put the opening exhibit in the first frame. Skipping the glide here
    * avoids preparing animals and repainting terrain along an unseen route. */
-  openAt(x: number, up: number, y: number, span: number): void {
+  openAt(x: number, up: number, y: number, span: number, rot=this.rot): void {
+    if(rot!==this.rot){this.rot=rot;this.yaw=this.yawOf(rot);this.axes();}
     const p = this.drop(x, up, y);
     this.place(p.x, p.y, span);
   }
@@ -201,7 +239,7 @@ export class Rig {
     if (this.chase) {
       // Reproject after the turn. Keeping the old screen point makes tall
       // animals slip off screen halfway through a rotation.
-      const p = this.drop(this.chase.x, this.chase.up, this.chase.y);
+      const p = this.aim(this.chase);
       const k = this.still || turning ? 1 : 1 - Math.exp(-dt * (this.close ? 19 : 9));
       this.x += (p.x - this.x)*k; this.y += (p.y - this.y)*k;
     }

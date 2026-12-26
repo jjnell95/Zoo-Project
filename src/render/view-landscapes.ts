@@ -89,19 +89,29 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s) {
 // Only the open water sheet animates these details. Keep the grounded
 // stones fixed beneath the moving ripples and drift the ice very slowly.
 export const GLSL_SHALLOWS = /* glsl */ `
-if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_channel')}) {
-  float still = id == ${TERRAIN_IDS.indexOf('swamp')} ? .93 : .57;
+// Shade each water type against the same patch of open water. Distinct
+// features fade into one another without a cut through a swimming animal.
+float swamp=waterMix(c,${TERRAIN_IDS.indexOf('swamp')}), reeds=waterMix(c,${TERRAIN_IDS.indexOf('reed_channel')});
+float tidal=waterMix(c,${TERRAIN_IDS.indexOf('tide_pool')}), melt=waterMix(c,${TERRAIN_IDS.indexOf('meltwater')});
+float iceShare=waterMix(c,${TERRAIN_IDS.indexOf('pack_ice')});
+vec4 openWater=vec4(col,opacity), ponds=openWater;
+if(swamp+reeds>.001) {
+  float channel=reeds/(swamp+reeds);
+  float still=mix(.93,.57,channel);
   vec4 stain = nz0(p*1.9+lean*.18);
   float leaves = nz0(p*38.+lean).y;
   float raft = smoothstep(.55,.72,stain.w*.49+nz0(p*.48).z*.41+.1*leaves);
   vec3 green = mix(vec3(.052,.137,.008),vec3(.46,.59,.09),smoothstep(.42,.71,leaves));
   float mat = raft*mix(.55,smoothstep(.31,.51,leaves),macro);
-  if (id == ${TERRAIN_IDS.indexOf('reed_channel')}) mat *= .17;
+  mat *= mix(1.,.17,channel);
   vec3 tea = mix(base,deep,.29+.54*depth+.15*stain.y) * (1.+.24*(swell-.5));
   col = mix(mix(col,tea,.77*still),green,mat*still);
   col += vec3(.22,.23,.26)*spark*near;
   opacity = max(opacity,.71+.24*mat);
-} else if (id == ${TERRAIN_IDS.indexOf('tide_pool')}) {
+  ponds += (vec4(col,opacity)-openWater)*(swamp+reeds);
+}
+if (tidal>.001) {
+  col=openWater.rgb;opacity=openWater.a;
   vec4 tide = nz0(p*1.28);
   vec4 surge = nz0(p*3.87+lean*.14);
   vec3 stone = plates(p*vec2(3.6,5.1)+tide.xy+lean*.14+.42*nz0(p*8.).xy+.17*nz0(p*22.).zw);
@@ -114,13 +124,19 @@ if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_c
   basalt = mix(basalt,vec3(.18,.27,.046),smoothstep(.59,.75,tide.y)*.83);
   col = mix(mix(col,deep,.79*smoothstep(.52,.81,1.-ledge)),basalt,rim*.94);
   col += vec3(.4,.52,.58)*line*smoothstep(.24,.7,w3)*near;
-  opacity = max(opacity,.71+.22*rim);
-} else if (id == ${TERRAIN_IDS.indexOf('meltwater')}) {
+  opacity = max(opacity,.61+.24*rim);
+  ponds += (vec4(col,opacity)-openWater)*tidal;
+}
+if(melt>.001){
+  col=openWater.rgb;opacity=openWater.a;
   vec2 ribbon = p+vec2(.07,-.03)*uTime;
   float dust = nz0(vec2(ribbon.x*.49,ribbon.y*2.43)+nz0(p*.71).xy*.58).y;
   col = mix(col,vec3(.69,.95,.96),smoothstep(.36,.71,dust)*.29);
-  opacity = max(opacity,.83);
-} else if (id == ${TERRAIN_IDS.indexOf('pack_ice')}) {
+  opacity = max(opacity,.75);
+  ponds += (vec4(col,opacity)-openWater)*melt;
+}
+if(iceShare>.001){
+  col=openWater.rgb;opacity=openWater.a;
   vec2 centre = p + .052*vec2(sin(uTime*.16),cos(uTime*.22));
   vec4 chips = nz0(centre*6.);
   vec4 crack = nz0(centre*16.);
@@ -135,6 +151,9 @@ if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_c
   snow *= .62+.21*chips.y+.15*ice.z+.085*crack.w;
   snow = mix(snow,vec3(.16,.54,.72),.85*(1.-grow));
   col = mix(mix(col,deep,.33),snow,cap);
-  opacity = max(opacity,.78+.22*cap);
+  opacity = max(opacity,.667+.333*cap);
+  ponds += (vec4(col,opacity)-openWater)*iceShare;
 }
+col=ponds.rgb;
+opacity=ponds.a;
 `;

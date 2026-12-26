@@ -5,18 +5,24 @@ import { PRINT_SIDE, type Blueprint, type PrintRoom, type PrintStand } from '../
 import type { BarrierId, Building, BuildingId, Coat, EdgingId, PaintId, PathId, PropId, Rot, SpeciesId, TerrainId } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, EDGINGS, PATHS, PROPS, SPECIES, TERRAIN } from '../content/index.ts';
 import { edgeCount } from '../core/grid.ts';
+import { isFacade, ROOFS, WALLS, SHADES, TOPS, SIGN_LIMIT } from '../content/architecture.ts';
 import { PAINTS } from '../content/paints.ts';
+import { MAX_COURSE, isCourse } from '../core/lure.ts';
 import { finish, signWords } from './paint.ts';
 import { MOST_WORDS } from './signs.ts';
 import { cleanName } from './sim-core.ts';
 import { soundPrint } from './blueprint.ts';
+import { groupKeys } from './adoption.ts';
 
 export const CODE = 'ZB1.';
 /** The most a full drawing can come to, and then some. Longer text is not read at all. */
 export const MAX_CODE = 120_000;
 const FULL = 629;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
-const LOOKS = 1;
+// 2 is reserved. Designs follow the optional appearance fields.
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9;
+// Part order is part of the file format. Append future options to the end.
+const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
 class Out {
   readonly bytes: number[] = [];
@@ -38,7 +44,7 @@ const check = (b: ArrayLike<number>, n: number) => { let h = 0x811c; for (let i 
 export function printCode(p: Blueprint): string {
   const o = new Out(), names = (l: string[]) => { const all = [...new Set(l)]; o.num(all.length); for (const id of all) o.text(id); return new Map(all.map((id, i) => [id, i])); };
   o.text(p.name); o.num(p.w); o.num(p.h);
-  const soil = names(p.soil.filter((t): t is TerrainId => !!t)), path = names(p.path.filter((t): t is PathId => !!t)), fence = names(p.fence.map(f => f[1])), plant = names(p.plants.map(q => q.def)), stand = names(p.stands.map(b => b.def)), species = names(p.rooms.flatMap(r => (r.species ? [r.species] : [])));
+  const soil = names(p.soil.filter((t): t is TerrainId => !!t)), path = names(p.path.filter((t): t is PathId => !!t)), fence = names(p.fence.map(f => f[1])), plant = names(p.plants.map(q => q.def)), stand = names(p.stands.map(b => b.def)), species = names(p.rooms.flatMap(r => r.community ?? (r.species ? [r.species] : [])));
   o.runs(p.soil.map(t => (t ? soil.get(t)! + 1 : 0))); o.runs(p.path.map(t => (t ? path.get(t)! + 1 : 0)));
   const rails = Array<number>(edgeCount(p.w, p.h)).fill(0); for (const [e, id] of p.fence) rails[e] = fence.get(id)! + 1; o.runs(rails);
   o.num(p.rise ? 1 : 0); if (p.rise) o.runs(p.rise);
@@ -48,6 +54,57 @@ export function printCode(p: Blueprint): string {
   o.num(p.stands.length); for (const b of p.stands) { o.num(stand.get(b.def)! * 4 + b.rot); o.num(b.y * p.w + b.x); }
   o.num(p.rooms.length); for (const r of p.rooms) { o.num(r.at); o.num(r.species ? species.get(r.species)! + 1 : 0); o.num(r.salinity === 'salt' ? 2 : r.salinity ? 1 : 0); o.num(r.gate === undefined ? 0 : r.gate + 1); }
   looksOut(o, p, names);
+  const designs = p.stands.flatMap((b, i) => b.facade ? [{ i, f: b.facade }] : []);
+  const titles=p.rooms.flatMap((r,i)=>r.name?[{i,name:r.name}]:[]);
+  const plans=p.rooms.flatMap((r,i)=>r.community?[{i,members:r.community}]:[]);
+  const families=p.rooms.flatMap((r,i)=>r.family?[i]:[]);
+  const meals=p.rooms.flatMap((r,i)=>r.feedingSpot!==undefined?[{i,tile:r.feedingSpot}]:[]);
+  const groups=p.rooms.flatMap((r,i)=>r.groups?[{i,animals:r.groups}]:[]);
+  const courses=p.stands.flatMap((b,i)=>b.course?[{i,from:b.course}]:[]);
+  const living=families.length||meals.length||groups.length||courses.length;
+  if (designs.length || titles.length || plans.length || living) {
+    o.num(DESIGNS); o.num(designs.length);
+    for (const { i, f } of designs) {
+      o.num(i);
+      [f.roof, f.walls, f.shade, f.top].forEach((key, k) => o.num(parts[k].indexOf(key)));
+      o.num(+f.flowers + 2 * +f.lights); o.text(f.sign);
+    }
+  }
+  if(titles.length || plans.length || living) {
+    o.num(TITLES); o.num(titles.length);
+    for(const {i,name} of titles){o.num(i);o.text(name);}
+  }
+  if(plans.length||living) {
+    o.num(GROUPS);o.num(plans.length);
+    for(const {i,members} of plans){
+      o.num(i);o.num(members.length);
+      for(const id of members)o.num(species.get(id)!);
+    }
+  }
+  if(living){
+    o.num(FAMILIES);o.num(families.length);
+    for(const i of families)o.num(i);
+  }
+  if(meals.length||groups.length||courses.length){
+    o.num(MEALS);o.num(meals.length);
+    for(const meal of meals){o.num(meal.i);o.num(meal.tile);}
+  }
+  if(groups.length||courses.length){
+    o.num(COMPOSITIONS);o.num(groups.length);
+    for(const {i,animals} of groups){
+      o.num(i);
+      const ids=Object.keys(animals) as SpeciesId[];
+      o.num(ids.length);
+      for(const id of ids){
+        o.num(species.get(id)!);
+        for(const field of groupKeys)o.num(animals[id]![field]);
+      }
+    }
+  }
+  if(courses.length){
+    o.num(COURSES);o.num(courses.length);
+    for(const {i,from:[u,v]} of courses){o.num(i);o.num(u+MAX_COURSE);o.num(v+MAX_COURSE);}
+  }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
   return CODE + btoa(s).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -56,7 +113,7 @@ export function printCode(p: Blueprint): string {
 /** Paint, words on signs, stained fences and borders of paths. */
 function looksOut(o: Out, p: Blueprint, names: (l: string[]) => Map<string, number>): void {
   const dressed = p.stands.flatMap((b, i) => (b.paint || b.words ? [{ i, coat: b.paint ?? [null, null], words: b.words ?? '' }] : [])), stained = p.rooms.flatMap((r, i) => (r.stain ? [{ i, stain: r.stain }] : []));
-  if (!dressed.length && !stained.length && !p.edging) return; o.num(LOOKS);
+  if (!dressed.length && !stained.length && !p.edging && !p.stands.some(b => b.facade||b.course) && !p.rooms.some(r=>r.name||r.community||r.groups||r.family||r.feedingSpot!==undefined)) return; o.num(LOOKS);
   const paint = names([...dressed.flatMap(d => d.coat.filter((v): v is PaintId | 'own' => !!v)), ...stained.map(r => r.stain)]), can = (v: string | null) => (v ? paint.get(v)! + 1 : 0);
   o.num(dressed.length); for (const d of dressed) { o.num(d.i); o.num(can(d.coat[0])); o.num(can(d.coat[1])); o.text(d.words); }
   o.num(stained.length); for (const r of stained) { o.num(r.i); o.num(can(r.stain)); }
@@ -98,6 +155,71 @@ export function readPrintCode(text: unknown): Blueprint | string {
       for (let k = i.num(rooms.length); k > 0; k--) { const r: PrintRoom = pick(rooms, i.num()), stain = can(); if (stain && stain !== 'own') r.stain = stain; }
       const trim = names<EdgingId>(EDGINGS, 100); if (trim.length) edging = i.runs(w * h, trim.length).map(from(trim));
       if (strange) return 'That blueprint uses something this version of the game does not have.';
+    }
+    if (i.at < n) {
+      if (i.num() !== DESIGNS) return newer;
+      for (let k = i.num(stands.length); k > 0; k--) {
+        const b: PrintStand = pick(stands, i.num());
+        const [roof, walls, shade, top] = parts.map(list => pick(list, i.num())), flags = i.num(3);
+        const f = { roof, walls, shade, top, flowers: !!(flags & 1), lights: !!(flags & 2), sign: i.text(4 * SIGN_LIMIT) };
+        if (b.facade || !isFacade(f)) return damaged;
+        b.facade = f;
+      }
+    }
+    if (i.at<n) {
+      if(i.num()!==TITLES) return newer;
+      for(let k=i.num(rooms.length); k>0; k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.name!==undefined)return damaged;
+        r.name=i.text(4*40);
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==GROUPS)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.community)return damaged;
+        r.community=Array.from({length:i.num(3)},()=>pick(species,i.num()));
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==FAMILIES)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.family)return damaged;
+        r.family=true;
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==MEALS)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.feedingSpot!==undefined)return damaged;
+        r.feedingSpot=i.num();
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==COMPOSITIONS)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.groups)return damaged;
+        r.groups={};
+        for(let l=i.num(3);l>0;l--){
+          const id:SpeciesId=pick(species,i.num());
+          if(r.groups[id])return damaged;
+          r.groups[id]={females:i.num(100),males:i.num(100),youngFemales:i.num(100),youngMales:i.num(100)};
+        }
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==COURSES)return newer;
+      for(let k=i.num(stands.length);k>0;k--){
+        const b:PrintStand=pick(stands,i.num());
+        if(b.course||b.def!=='lure_reel')return damaged;
+        const mark=[i.num(MAX_COURSE*2)-MAX_COURSE,i.num(MAX_COURSE*2)-MAX_COURSE];
+        if(!isCourse(mark))return damaged;
+        b.course=mark;
+      }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };
     if (i.at < n) return newer;       // which may write more behind what there is today

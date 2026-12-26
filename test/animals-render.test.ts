@@ -3,10 +3,12 @@ import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
 import { Rig as CameraRig } from '../src/render/view-camera.ts';
 import { CANOPY_BIRDS } from '../src/core/canopy.ts';
+import { LEAPERS, ledgeAt, onTopAt } from '../src/core/ledge.ts';
 import { SNAKES } from '../src/core/wildlife.ts';
 import { soilY } from '../src/render/view-relief.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
+import { mealAt, Mouthfuls } from '../src/render/animals-meal.ts';
 import { Effects } from '../src/render/view-effects.ts';
 import { bendPortrait } from '../src/render/animals-skin.ts';
 import { Footing } from '../src/render/animals-contact.ts';
@@ -24,8 +26,16 @@ const drawn = (r: AnimalRenderer) => r.scene.children.reduce((n, m) => n + (m as
 const cue = (act: AnimalAct, o: Partial<Cue> = {}): Cue => ({ act, t: 5, dt: 1e6, seed: 0.4, style: 0.2, phase: 0, speed: 0, mv: 0, run: 0, reach: 1, turn: 0, climb: 0, air: 0, dry: 0, over: 0, leaps: 0, spin: 0, look: 0, grown: 1, male: true, slope: 0, bank: 0, droop: 0, p: newPose(), ...o });
 /** Height of the lowest vertex of the parts whose names match. */
 function lowest(r: Rig, names: RegExp): number {
-  let y = Infinity; const m = r.joints.m;
-  r.geo.forEach((g, i) => { if (!names.test(r.parts[i].name)) return; const p = g.attributes.position, o = i * 12; for (let k = 0; k < p.count; k++) y = Math.min(y, m[o + 4] * p.getX(k) + m[o + 5] * p.getY(k) + m[o + 6] * p.getZ(k) + m[o + 7]); });
+  let y=Infinity;
+  const j=r.joints,m=j.m;
+  r.geo.forEach((g,i)=>{
+    if(!names.test(r.parts[i].name))return;
+    // Match writeMatrix, including the local scales that shorten a
+    // folded haunch without scaling the attached leg and paw as well.
+    const p=g.attributes.position,o=i*12;
+    for(let k=0;k<p.count;k++)y=Math.min(y,
+      m[o+4]*j.sx[i]*p.getX(k)+m[o+5]*j.sy[i]*p.getY(k)+m[o+6]*j.sz[i]*p.getZ(k)+m[o+7]);
+  });
   return y;
 }
 
@@ -345,8 +355,9 @@ test('an undrawn or unknown species gets a stand-in instead of a crash', () => {
   for (const s of SPECIES_IDS) assert.ok(new THREE.Box3().setFromObject(r.portraitModel(s)).getSize(new THREE.Vector3()).x > 0.1, s);
 });
 test('long legs wade where others swim', () => {
-  const at = (s: SpeciesId) => { const r = renderer(), sim = zoo([animal(1, s, 12.5, 12.5, { act: 'swim' })]); sim.state.world.terrain.fill(TERRAIN_IDS.indexOf('fresh')); for (let k = 0; k < 90; k++) r.sync(sim, 1, 1 + k / 30, 1 / 30); let top = -9; for (const m of r.scene.children as THREE.InstancedMesh[]) { if (m.count) top = Math.max(top, m.instanceMatrix.array[13]); } return top; };
+  const at = (s: SpeciesId,act:AnimalAct='swim') => { const r = renderer(), sim = zoo([animal(1, s, 12.5, 12.5, { act })]); sim.state.world.terrain.fill(TERRAIN_IDS.indexOf('fresh')); for (let k = 0; k < 90; k++) r.sync(sim, 1, 1 + k / 30, 1 / 30); let top = -9; for (const m of r.scene.children as THREE.InstancedMesh[]) { if (m.count) top = Math.max(top, m.instanceMatrix.array[13]); } return top; };
   assert.ok(at('flamingo') > 0.2, 'a flamingo stands clear of the water'); assert.ok(at('capybara') < 0.15, 'a capybara is in it to the ears');
+  assert.ok(Math.abs(at('amur_tiger','idle')-at('amur_tiger'))<.01, 'a new pool floats the tiger before its next decision');
 });
 test('at the map rim, in water and on a slope', () => {
   const sim = zoo([animal(1, 'hippo', 0.01, 0.01, { act: 'swim' }), animal(2, 'moose', SIZE - 0.01, SIZE - 0.01), animal(3, 'polar_bear', 12, 12, { act: 'swim' }), animal(4, 'giraffe', 20.5, 20.5)]), w = sim.state.world, r = renderer();
@@ -784,4 +795,120 @@ test('park icons clear the wildlife picture immediately and still expire while t
   fx.frame(sim, 1, 0, rig, false);
   assert.equal(visible(), 0);
   fx.dispose();
+});
+
+test('Drinking makes small rings on the water in front of a stationary animal, only until the pool is gone',()=>{
+  for(const species of ['eland','guineafowl','elephant','zebra'] as const){
+    const r=renderer(),a=animal(1,species,9.3,13.5,{act:'drink',plan:'drink',tx:10.5,ty:13.5}),s=zoo([a]);
+    const tile=13*SIZE+10,terrain=s.state.world.terrain;
+    terrain[tile]=TERRAIN_IDS.indexOf('fresh');
+    const step=()=>{ s.state.tick++;r.sync(s,1,s.state.tick*.05,.05,148); };
+    const waves=()=>r.scene.getObjectByName('Surface ripples') as THREE.InstancedMesh|undefined;
+    let visible=0;
+    for(let n=0;n<180;n++){
+      step();
+      const ripples=waves();if(!ripples?.visible)continue;
+      visible++;
+      const m=ripples.instanceMatrix.array;
+      assert.equal(Math.floor(m[12]),10,species);
+      assert.equal(Math.floor(m[14]),13,species);
+    }
+    assert.ok(visible>10,species);
+    terrain[tile]=0;
+    for(let n=0;n<60;n++)step();
+    assert.ok(!waves()?.visible);
+    r.dispose();
+  }
+});
+
+test('a bounding cat flexes its spine through two suspensions and the hind feet pass the forefeet',()=>{
+  const cats=['cheetah','lion','tiger','amur_tiger','jaguar','leopard','black_panther','snow_leopard'] as const;
+  for(const id of cats)for(const male of [true,false]){
+    const r=rigOf(id,male,false),h=r.legH,c=cue('run',{mv:1,run:1,speed:10*h,male});
+    let close=Infinity,rear=0,front=0,low=0,high=0;
+    for(let i=0;i<120;i++){
+      c.phase=i/120;
+      settle(r,c);
+      const j=animate(r,c),feet=r.legs.map(l=>{
+        const n=l.foot<0?l.lower:l.foot,o=r.parts[n].at;
+        const x=l.sole[0]-o[0],y=l.sole[1]-o[1],z=l.sole[2]-o[2];
+        return [0,1,2].map(d=>{
+          const a=n*12+d*4,m=j.m;
+          return (x*m[a]+y*m[a+1]+z*m[a+2]+m[a+3])/h;
+        });
+      });
+      const height=Math.min(...feet.map(p=>p[1]));
+      assert.ok(height>-.03,id+' foot below ground');
+      if(c.phase<.5)front=Math.max(front,height);
+      else rear=Math.max(rear,height);
+      low=Math.min(low,j.arch);high=Math.max(high,j.arch);
+      for(let a=0;a<2;a++)for(let b=2;b<4;b++)
+        close=Math.min(close,Math.hypot(...feet[a].map((v,k)=>v-feet[b][k])));
+    }
+    assert.ok(front>.079&&rear>.079,id+' airborne at full stretch and gathered');
+    assert.ok(low<-.15&&high>.071,id+' arch and extend');
+    assert.ok(close>.156,id+' paws stay apart '+close);
+    const rest=cue('idle',{male});
+    settle(r,rest);
+    assert.equal(animate(r,rest).arch,0);
+  }
+});
+
+test('both panda paws stay wrapped around the bamboo through each chew',()=>{
+  const scene=new THREE.Scene(),food=new Mouthfuls(scene);
+  for(const id of ['giant_panda','red_panda'] as const){
+   const r=rigOf(id,true,false),L=r.spec.len,paw=(id==='giant_panda'?.082:.031);
+   const c=cue('eat',{seed:.22,male:true});
+   for(let t=0;t<60;t++){
+    c.t=t/10;c.meal=mealAt(30-(t%18),.12);settle(r,c);
+    const J=animate(r,c);
+    const point=(i:number,x:number,y:number,z:number)=>{
+      const at=r.parts[i].at,o=i*12,m=J.m;
+      const pos=(d:number)=>(x-at[0])*m[o+d]+(y-at[1])*m[o+d+1]+(z-at[2])*m[o+d+2]+m[o+d+3];
+      return new THREE.Vector3(pos(0),pos(4),pos(8));
+    };
+    const mouth=point(r.head,r.muzzle[0],r.muzzle[1]-.008*L,0);
+    food.begin();food.show(id,c.meal,mouth,0,L,true);
+    const M=new THREE.Matrix4();
+    (scene.children[0] as THREE.InstancedMesh).getMatrixAt(0,M);
+    const shaft=new THREE.Line3(new THREE.Vector3(0,0,-.138).applyMatrix4(M),new THREE.Vector3(0,.006,.124).applyMatrix4(M));
+    for(const l of r.legs)if(l.front){
+      const palm=point(l.lower,l.sole[0]+l.toe*.53,l.sole[1]+.027*L,l.sole[2]);
+      const p=shaft.closestPointToPoint(palm,true,new THREE.Vector3());
+      const dist=palm.distanceTo(p);
+      // The radius of the shaft and each curved pad overlap. Neither
+      // forepaw should pass right through the cane to meet the other.
+      assert.ok(dist>paw*.47&&dist<paw*1.07,id+' '+t+' '+l.side+' '+dist);
+    }
+   }
+
+  }
+  food.dispose();
+});
+
+test('the forepaws of a sunning cat bend flat onto the stone at the wrists',()=>{
+  const ledge={stone:8,cave:true,x:4,y:4,top:1.225,along:0,fromX:6,fromY:4,start:1,down:210};
+  for(const id of LEAPERS)for(const male of [true,false]){
+    const r=rigOf(id,male,false);
+    if(!r.plan.levelPaws)continue;
+    const c=cue('sit',{male,ledge:ledgeAt(ledge,onTopAt(ledge)+16)});
+    settle(r,c);const j=animate(r,c);
+    for(const l of r.legs.filter(q=>q.front)){
+      const g=r.geo[l.lower].clone(),o=l.lower*12;
+      bendPortrait(g,j,r.bindings![l.lower]);
+      const p=g.attributes.position;
+      let pad=Infinity,x=-Infinity,tip=Infinity;
+      for(let i=0;i<p.count;i++){
+        const v=(k:number)=>j.m[o+k]*p.getX(i)+j.m[o+k+1]*p.getY(i)+j.m[o+k+2]*p.getZ(i)+j.m[o+k+3];
+        pad=Math.min(pad,v(4));
+        if(v(0)>x){x=v(0);tip=v(4);}
+      }
+      assert.ok(Math.abs(pad)<r.spec.len*.032,id+' pad '+pad);
+      assert.ok(tip<l.pad!*1.1,id+' toes '+tip);
+      g.dispose();
+    }
+    const launch=cue('sit',{male,ledge:ledgeAt(ledge,ledge.start+19)});
+    settle(r,launch);
+    assert.equal(animate(r,launch).pads,0);
+  }
 });

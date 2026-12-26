@@ -10,10 +10,30 @@ import { Plankton } from './view-plankton.ts';
 import { Shade, patch, GLSL_NOISE } from './view-shade.ts';
 import { GLSL_WILDS, GLSL_SHALLOWS } from './view-landscapes.ts';
 import { GLSL_TILES, type Ground } from './view-ground.ts';
-import { nearWater, WATER_DROP } from './view-relief.ts';
+import { Reflections } from './view-reflections.ts';
+import { nearWater, WATER_DROP, WATER_ID } from './view-relief.ts';
 import { GLSL_MOOD_PARS, GLSL_POND_MOOD, GLSL_TANK_MOOD } from './view-mood.ts';
 
 export const ORDER = { pond: 1, tank: 2, glass: 3, marks: 4, ghost: 5, fx: 6 } as const;
+
+const GLASSY = /* glsl */`
+// The same swells that catch the sun split its reflected image. Wind
+// stretches the fragments sideways, with a stronger wobble in depth.
+if (uGlide.z > 0. && diffuseColor.a > .05) {
+  vec2 place = (uThrough * vec4(vWorld,1.)).xy * .5 + .5;
+  vec2 chop = nzs(r3*1.74+vec2(uTime*.43, -uTime*.62)).rg - .5;
+  vec2 tilt = vec2(lean.x*.065,lean.y*.123) + (w3-.5)*vec2(.026,.073)
+    + chop*vec2(.022,.047) + drops.xy;
+  vec2 uv = place + uGlide.xy * tilt;
+  vec4 bank = texture2D(uLake, uv);
+  float edge = min(min(uv.x,uv.y), min(1.-uv.x,1.-uv.y));
+  float grazing = 1. - abs(viewMatrix[1][2]);
+  float strength = (.53 + .39*grazing) * (1.-.24*depth) * (1.-.63*spark)
+    * smoothstep(.52,.83,c.wet) * smoothstep(.0,.025,edge) * uGlide.z * (1.-uOverOn);
+  gl_FragColor.rgb += (bank.rgb*vec3(.91,.98,1.) - gl_FragColor.rgb*bank.a) * strength;
+}
+gl_FragColor.rgb += drops.z * vec3(.39,.58,.65) * (1. - uDusk);
+`;
 
 const POND = /* glsl */`
 vec2 p = vWorld.xz, q = warp(p); Cell c = cellAt(q, false); c.wet = fray(c.wet, p);
@@ -23,16 +43,35 @@ float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth
 vec2 across = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0]) + vec2(1e-6, 0.0));
 vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = vec2(dot(p, across) * 3.3, dot(p, vec2(-across.y, across.x)) * 8.6) + vec2(-uTime * 0.2, uTime * 0.16);
 float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
-int id = isWater(c.a) ? c.a : isWater(c.b) ? c.b : ${TERRAIN_IDS.indexOf('fresh')};
-float blendBank = (isWater(c.b) ? 0.5 : 0.) * (1.-smoothstep(0.,.49,c.m));
-vec3 base = mix(uTerA[id],uTerA[c.b],blendBank), deep = mix(uTerB[id],uTerB[c.b],blendBank);
+float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')});
+// Raindrops start at different times in a pair of offset lattices. Keep
+// each ring inside its cell and retire it before it is smaller than a pixel.
+vec3 drops = vec3(0.);
+if (uRain > .02 && fw < .042) {
+  for (int k = 0; k < 2; ++k) {
+    vec2 tile = p * (1.46 + .4*float(k)) + float(k)*17.37;
+    float cycle = uTime * 1.38 + hash1(floor(tile));
+    float age = fract(cycle);
+    vec2 seed = floor(tile) + floor(cycle)*31.21;
+    vec2 d = fract(tile) - .5 - (vec2(hash1(seed), hash1(9.3+seed))-.5)*.28;
+    float wave = length(d)-age*.36;
+    float fade = (1.-age) * (1.-smoothstep(.009,.042,fw)) * uRain;
+    float crest = (1.-smoothstep(.001,.018+fw,abs(wave))) * fade;
+    float echo = (1.-smoothstep(.001,.022+fw,abs(wave+.065))) * fade;
+    drops += vec3(d*vec2(.21,.38)*(crest-echo), .32*crest+.13*echo);
+  }
+}
+vec3 base = uTerA[c.soils.x]*c.pools.x + uTerA[c.soils.y]*c.pools.y +
+  uTerA[c.soils.z]*c.pools.z + uTerA[c.soils.w]*c.pools.w;
+vec3 deep = uTerB[c.soils.x]*c.pools.x + uTerB[c.soils.y]*c.pools.y +
+  uTerB[c.soils.z]*c.pools.z + uTerB[c.soils.w]*c.pools.w;
 float depth = clamp((D - 0.38 + (swell - 0.5) * 0.48) / 2.55, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
-if (id == ${TERRAIN_IDS.indexOf('fresh')}) {
+if (fresh>.001) {
   // A green reflection in the shallows gives way to the colder deep pool.
   float gap = smoothstep(.28,1.75,D + (w2-.5)*.54);
-  col = mix(vec3(.105,.326,.25),col*vec3(.56,.83,.76),gap);
-  col = mix(col,vec3(.018,.208,.262),depth*.5);
+  vec3 lake = mix(vec3(.105,.326,.25),col*vec3(.56,.83,.76),gap);
+  col = mix(col,mix(lake,vec3(.018,.208,.262),depth*.5),fresh);
 }
 col *= 1.0 + (swell - 0.5) * 0.42; col += vec3(0.10, 0.17, 0.20) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
 // Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
@@ -54,7 +93,7 @@ if (macro > .001) {
   float ripples = .49*a+.31*b+.2*c2;
   vec3 reflection = mix(vec3(.048,.186,.247),vec3(.53,.79,.88),smoothstep(-1.1,1.6,ripples+lean.y));
   vec3 water = mix(col,reflection,.1+.036*ripples);
-  if (id==${TERRAIN_IDS.indexOf('fresh')}) water *= vec3(.89,1.09,.83);
+  water *= mix(vec3(1.),vec3(.89,1.09,.83),fresh);
   float rim = abs(ripples-.07+lean.x*.63), crest = 1.-smoothstep(0.,.18,rim);
   float glint = crest*smoothstep(.39,.68,w3*drift.y);
   water += vec3(.22,.28,.33)*glint + .006*crest;
@@ -170,6 +209,7 @@ type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
 export interface Tank { key: string; id: number; level: number; tiles: Set<number>; minX: number; minY: number; maxX: number; maxY: number; mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; far: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }
 
 export class Water {
+  readonly reflections = new Reflections();
   readonly tanks: Tank[] = []; private readonly shelf: Coat[] = []; private wet: Uint8Array | null = null;
   private plankton?: Plankton;
   private readonly focus = new THREE.Vector4(0,0,0,0);
@@ -177,17 +217,20 @@ export class Water {
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: ground.u, fragmentPars: `${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
+      key: 'pond', uniforms: { ...ground.u, ...this.reflections.u }, finish: GLASSY,
+      fragmentPars: `uniform sampler2D uLake; uniform mat4 uThrough; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */
   buildPonds(touched: number[] | null = null): void {
     const r = this.ground.relief, w = r.world, pos: number[] = [], was = this.wet;
     if (touched && was && !touched.some(i => was[i] || nearWater(r, i % w.w, (i / w.w) | 0))) return;
+    this.reflections.clearTiles();
     const wet = this.wet = new Uint8Array(w.w * w.h);
     for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w; x++) {
       if (!nearWater(r, x, y)) continue;
       wet[y * w.w + x] = 1; if (r.tank[y * w.w + x]) continue;
+      if (WATER_ID[w.terrain[y * w.w + x]]) this.reflections.tiles.push({ x: x+.5, y: groundY(w, x+.5, y+.5) - WATER_DROP, z: y+.5 });
       for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
         const x0 = x + i / 2, y0 = y + j / 2, x1 = x0 + 0.5, y1 = y0 + 0.5, a = groundY(w, x0, y0) - WATER_DROP, b = groundY(w, x1, y0) - WATER_DROP, c = groundY(w, x0, y1) - WATER_DROP, d = groundY(w, x1, y1) - WATER_DROP;
         pos.push(x0, a, y0, x0, c, y1, x1, d, y1, x0, a, y0, x1, d, y1, x1, b, y0);
@@ -202,22 +245,31 @@ export class Water {
   }
   /** Rebuild tanks whose floor plan or ground has changed. Materials go back on a shelf, not in the bin: a tank's shader is slow to compile. */
   buildTanks(sim: Sim): void {
-    const w = sim.state.world, kept = new Map(this.tanks.map(t => [t.key, t])); this.tanks.length = 0;
+    const w = sim.state.world, lines = this.ground.relief.flow?.fences, kept = new Map(this.tanks.map(t => [t.key, t])); this.tanks.length = 0;
     for (const e of sim.state.exhibits) {
       if (!e.tank || !e.tiles.length) continue;
-      const key = `${e.id}:${e.tiles.map(i => { const v = i + ((i / w.w) | 0); return `${i}.${w.heights[v]}${w.heights[v + 1]}${w.heights[v + w.w + 1]}${w.heights[v + w.w + 2]}`; }).join()}`, same = kept.get(key);
+      // A neighbouring junction can pin a post without changing which tiles hold water.
+      const rim = lines?.moved.length ? e.tiles.filter(i => lines.near[i]).map(i => {
+        const x = i % w.w, y = Math.floor(i / w.w);
+        return [lines.at(x, y), lines.at(x + 1, y), lines.at(x, y + 1), lines.at(x + 1, y + 1)];
+      }).join() : '';
+      const key = `${e.id}:${rim}:${e.tiles.map(i => { const v = i + ((i / w.w) | 0); return `${i}.${w.heights[v]}${w.heights[v + 1]}${w.heights[v + w.w + 1]}${w.heights[v + w.w + 2]}`; }).join()}`, same = kept.get(key);
       if (same) { this.tanks.push(same); kept.delete(key); continue; }
       const tiles = new Set(e.tiles), pos: number[] = [], nor: number[] = [], face: number[] = [];
       let low = Infinity, minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
       for (const i of tiles) { const x = i % w.w, y = (i / w.w) | 0; minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x + 1); maxY = Math.max(maxY, y + 1); for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) low = Math.min(low, groundY(w, x + a, y + b)); }
       const level = low + TANK_DEPTH, cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, has = (x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && tiles.has(y * w.w + x), G = 0.035;
-      const put = (x: number, y: number, z: number, n: number[], f0: number, f1: number) => { pos.push(x - cx, y - level, z - cy); nor.push(...n); face.push(f0, f1); };
+      const put = (x: number, y: number, z: number, n: number[], f0: number, f1: number) => { if (lines) [x, z] = lines.at(x, z); pos.push(x - cx, y - level, z - cy); nor.push(...n); face.push(f0, f1); };
       for (const i of tiles) {
         const x = i % w.w, y = (i / w.w) | 0, W = has(x - 1, y), E = has(x + 1, y), N = has(x, y - 1), S = has(x, y + 1);
         const edge = (px: number, py: number) => { let d = 9; if (!W) d = Math.min(d, px - x); if (!E) d = Math.min(d, x + 1 - px); if (!N) d = Math.min(d, py - y); if (!S) d = Math.min(d, y + 1 - py); return Math.max(0, d - G); };
         const xs = [W ? x : x + G, x + 0.12, x + 0.5, x + 0.88, E ? x + 1 : x + 1 - G], ys = [N ? y : y + G, y + 0.12, y + 0.5, y + 0.88, S ? y + 1 : y + 1 - G];
         for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) { const v = (a: number, b: number) => put(xs[a], level, ys[b], [0, 1, 0], 0, edge(xs[a], ys[b])); v(k, j); v(k, j + 1); v(k + 1, j + 1); v(k, j); v(k + 1, j + 1); v(k + 1, j); }
         const wall = (ax: number, ay: number, bx: number, by: number, nx: number, ny: number) => {
+          if (lines?.near[i]) {
+            const [x0, y0] = lines.at(ax, ay), [x1, y1] = lines.at(bx, by), l = Math.hypot(x1 - x0, y1 - y0);
+            nx = (y0 - y1) / l; ny = (x1 - x0) / l;
+          }
           for (let q = 0; q < 2; q++) {
             const x0 = ax + (bx - ax) * q / 2, y0 = ay + (by - ay) * q / 2, x1 = ax + (bx - ax) * (q + 1) / 2, y1 = ay + (by - ay) * (q + 1) / 2, h0 = groundY(w, x0, y0), h1 = groundY(w, x1, y1), n = [nx, 0, ny], d0 = (level - h0) / TANK_DEPTH, d1 = (level - h1) / TANK_DEPTH;
             put(x0, level, y0, n, 1, 0); put(x0, h0, y0, n, 1, d0); put(x1, h1, y1, n, 1, d1); put(x0, level, y0, n, 1, 0); put(x1, h1, y1, n, 1, d1); put(x1, level, y1, n, 1, 0);
@@ -256,5 +308,5 @@ export class Water {
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }
-  dispose(): void { this.plankton?.dispose(); for (const t of this.tanks) this.drain(t); this.tanks.length = 0; for (const c of this.shelf) for (const m of c) m.dispose(); this.shelf.length = 0; if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); } this.material.dispose(); }
+  dispose(): void { this.reflections.dispose(); this.plankton?.dispose(); for (const t of this.tanks) this.drain(t); this.tanks.length = 0; for (const c of this.shelf) for (const m of c) m.dispose(); this.shelf.length = 0; if (this.pond) { this.scene.remove(this.pond); this.pond.geometry.dispose(); } this.material.dispose(); }
 }

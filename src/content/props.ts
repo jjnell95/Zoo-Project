@@ -44,6 +44,7 @@ export const PROPS: Record<PropId, PropDef> = {
   horsetail: p('horsetail', 'Giant horsetail', 'grass', 16, ['mesozoic', 'wetland'], 1, 0.5, 0.2, 0.9, 2, { needs: 'any', research: 'paleobotany' }),
   ginkgo: p('ginkgo', 'Ginkgo', 'tree', 65, ['mesozoic', 'garden', 'temperate'], 1, 0.4, 0.9, 1.7, 6, { research: 'paleobotany' }),
   boulder: p('boulder', 'Granite boulder', 'rock', 16, ['temperate', 'boreal', 'alpine', 'savanna', 'polar', 'prairie', 'coast'], 1, 0.35, 0.2, 0.5, 1, { needs: 'any' }),
+  sun_ledge: p('sun_ledge', 'Basking rock', 'rock', 46, ['temperate','boreal','alpine','savanna','prairie','coast','rainforest','desert','mesozoic','wetland'], 2, 0.44, 0.24, 0.64, 4),
   sandstone_slab: p('sandstone_slab', 'Sandstone slab', 'rock', 20, ['desert', 'savanna', 'prairie', 'mesozoic'], 2, 0.45, 0.4, 0.55, 2),
   basalt_columns: p('basalt_columns', 'Basalt columns', 'rock', 34, ['alpine', 'coast', 'rainforest', 'mesozoic', 'reef'], 2, 0.6, 0.4, 0.95, 4, { needs: 'any' }),
   ice_slab: p('ice_slab', 'Ice shelf', 'rock', 28, ['polar'], 2, 0.45, 0.2, 0.6, 3, { needs: 'any' }),

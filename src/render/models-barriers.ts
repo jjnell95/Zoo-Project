@@ -1,4 +1,4 @@
-// Fourteen ways to keep an animal in. One unit long on x, guests on the +z side (a moat shows its wall to +z instead).
+// Sixteen ways to keep an animal in. One unit long on x, guests on the +z side (a moat shows its wall to +z instead).
 // Ends carry a post or a rounded cap on the vertex, the near one a hair fatter, so runs and corners close without seams or shimmer.
 import { Kit } from './kit.ts';
 import { TANK_DEPTH } from '../core/types.ts';
@@ -206,6 +206,89 @@ const FENCES: Record<BarrierId, Fence> = {
 
     ends({ k }) { both((x, f) => k.add(lathe([[0.096 * f, 0], [0.096 * f, 0.092], [0, 0.094]], 10), '#D8CFBF', { p: [x, 0, 0], top: '#EFE9DC' })); },
   },
+  rock_bluff: {
+    leaf:'#836047',
+    run({k,h},a,b,r){
+      // Layered artificial sandstone over a solid retaining wall. End
+      // heights agree at every joint, even on either side of the gate.
+      const L=b-a,n=L<.4?2:5;
+      const levels=[0,.16,.38,.56,.79,1];
+      const strata=['#776453','#9c826b','#897665','#a38870','#b79b80'];
+      const rim=['#b99c7c','#d1b38c','#ceb498','#c5a688','#dcc2a1'];
+      const ledges=[.135,.196,.147,.128,.2,.164];
+      const bounds=levels.map((f,j)=>Array.from({length:n+1},(_,i)=>
+        [a+L*(i+(i&&i<n?(r()-.5)*.32:0))/n,
+          j===0?0:h*f+(i&&i<n?(j===5?-.052*r():(r()-.5)*.135):0)] as V2));
+      k.box(L,h-.1,.17,'#776451',{p:[(a+b)/2,(h-.1)*.5,0]});
+      for(const s of [1,-1]){
+        const surface=bounds.map((row,j)=>row.map(([x,y]):V3=>[x,y,s*(ledges[j]+(x===a||x===b?0:.085*r()))]));
+        for(let j=0;j<strata.length;j++){
+          const low=surface[j],high=surface[j+1];
+          const lip=high.map(([x,y,z]):V3=>[x,y-.025-r()*.039,z+s*(.018+r()*.047)]);
+          const foot=low.map(([x,y,z]):V3=>[x,y+(j?.023:0),z-s*(j?.028:.021)]);
+          const dark:V3[][]=[],main:V3[][]=[],light:V3[][]=[];
+          const side=(face:V3[])=>s>0?face:face.reverse();
+          for(let i=0;i<n;i++){
+            if(j)dark.push(side([low[i],low[i+1],foot[i+1],foot[i]]));
+            main.push(side([foot[i],foot[i+1],lip[i+1],lip[i]]));
+            light.push(side([lip[i],lip[i+1],high[i+1],high[i]]));
+            if(j===4){
+              const u=high[i],v=high[i+1];
+              light.push(side([u,v,[v[0],v[1],0],[u[0],u[1],0]]));
+            }
+          }
+          for(const i of [0,n]){
+            const u=foot[i],v=lip[i],ends:V3[]=[u,v,[v[0],v[1],0],[u[0],u[1],0]];
+            dark.push(side(i?ends:ends.reverse()));
+          }
+          upper(k,dark,'#655348');upper(k,main,strata[j]);upper(k,light,rim[j]);
+        }
+        if(n>2){
+          // Moss and a tuft of stiff leaves growing from a sheltered seam.
+          const [x,y,z]=surface[r()<.62?4:2][1+Math.floor(r()*4)],leaves:V3[][]=[];
+          for(let i=-2;i<=2;i++){
+            const v:V3=[x+i*.05,y+.05+.078*r(),z+s*.092];
+            leaves.push([[x-.018,y,z+s*.025],[x+.018,y,z+s*.025],v]);
+          }
+          k.sheet(leaves,'#849437');
+          for(const i of [-1,1]){
+            const q=orb(.048,5,3);q.scale(1.64,.67,1);
+            k.add(q,i<0?'#677939':'#596835',{p:[x+i*.054,y-.013,z+s*.044]});
+          }
+        }
+      }
+    },
+    ends({k,h}){
+      both((x,f)=>k.add(lathe([[.104*f,0],[.127*f,h*.31],[.116*f,h*.7],[.126*f,h-.07],[.081*f,h],[0,h]],6),
+        '#a28872',{p:[x,0,0],top:'#cfb99c'}));
+    },
+  },
+  reinforced_glass: {
+    leaf:'#294A43',bars:true,
+    run({k,t,h},a,b){
+      const L=b-a,x=(a+b)/2;
+      k.box(L,.103,.134,'#9c8870',{p:[x,.052,0],top:'#c8b290'});
+      k.box(L,.039,.158,'#294A43',{p:[x,.117,0],top:'#416358'});
+      k.box(L,.049,.082,'#294A43',{p:[x,h-.026,0],top:'#537669'});
+      k.box(L,.012,.086,'#d49e53',{p:[x,h-.062,0]});
+      t.sheet([[[a,.128,0],[b,.128,0],[b,h-.041,0],[a,h-.041,0]]],'#cceef2');
+      // A pair of short reflected strokes leaves the middle clear.
+      if(L>.5){
+        for(const [u,w,z] of [[.12,.034,.49],[.2,.013,.33]]){
+          const x=a+u,y=h-.14;
+          t.sheet([[[x,y-z,.006],[x+w,y-z,.006],[x+w+.13,y,.006],[x+.13,y,.006]]],'#faffff');
+        }
+      }
+    },
+    ends({k,h}){
+      both((x,f)=>{
+        k.box(.069*f,h,.074*f,'#294A43',{p:[x,h/2,0]});
+        k.box(.15*f,.17,.16*f,'#416358',{p:[x,.085,0]});
+        for(const y of [.19,h-.1])k.box(.1*f,.036,.098*f,'#ddaa5e',{p:[x,y,0]});
+        k.box(.099*f,.036,.101*f,'#416358',{p:[x,h-.009,0],top:'#769384'});
+      });
+    }
+  },
   glass_wall: {
     leaf: C.log,
     run({ k, t, h }, a, b, r) {
@@ -257,7 +340,12 @@ function gate(w: Works, id: BarrierId, f: Fence) {
   if (h > top + 0.06 && id !== 'moat') { // what is left above a tall barrier's door
     if (id === 'tank_glass') { k.box(GAP * 2, h - top - 0.05, 0.05, C.blueDark, { p: [0, (h + top + 0.05) / 2, 0] }); for (const s of [-1, 1]) k.add(rod([s * 0.1, top + 0.36, 0.06], [s * 0.1, h, 0.06], 0.014, 5), C.white); many(k, Array.from({ length: 6 }, (_, i) => rod([-0.1, top + 0.42 + i * 0.16, 0.06], [0.1, top + 0.42 + i * 0.16, 0.06], 0.011, 4)), C.white); }
     else if (id === 'rampart') { many(k, Array.from({ length: 5 }, (_, i) => rod([-GAP, top + 0.1 + i * ((h - top - 0.26) / 4), 0.03], [GAP, top + 0.1 + i * ((h - top - 0.26) / 4), 0.03], 0.021, 6)), '#8A959C'); k.box(GAP * 2, 0.09, 0.12, C.steelDark, { p: [0, h - 0.075, 0] }); }
-    else if (id === 'glass_wall') { k.box(GAP * 2, 0.055, 0.07, C.logLight, { p: [0, h - 0.0275, 0] }); w.t.sheet([[[-GAP, top, 0], [GAP, top, 0], [GAP, h - 0.05, 0], [-GAP, h - 0.05, 0]]], '#CDEEF6'); }
+    else if (id === 'rock_bluff') {
+      k.box(GAP*2,h-top,.19,'#8c735e',{p:[0,(h+top)/2,0]});
+      k.box(GAP*2,.084,.32,'#b3977c',{p:[0,h-.043,0],top:'#dfcbb1'});
+      k.box(GAP*2,.056,.24,'#b09174',{p:[0,top+.107,0]});
+    }
+    else if (id === 'glass_wall'||id==='reinforced_glass') { k.box(GAP * 2, 0.055, 0.07, C.logLight, { p: [0, h - 0.0275, 0] }); w.t.sheet([[[-GAP, top, 0], [GAP, top, 0], [GAP, h - 0.05, 0], [-GAP, h - 0.05, 0]]], '#CDEEF6'); }
     else if (id === 'steel_mesh') { many(k, seg(-GAP, GAP, 5).map(x => rod([x, top, 0], [x, h - 0.075, 0], 0.0125, 5)), '#2F2E33'); many(k, seg(-GAP, GAP, 5).map(x => { const t = lathe([[0.012, 0], [0.024, 0.025], [0, 0.075]], 5); t.translate(x, h - 0.078, 0); return t; }), C.gold); k.box(GAP * 2, 0.028, 0.034, '#2F2E33', { p: [0, h - 0.15, 0] }); }
   }
   if (id === 'moat') { // a plank down into the ditch for the feed barrow
@@ -265,8 +353,8 @@ function gate(w: Works, id: BarrierId, f: Fence) {
   }
 }
 
-export function buildBarrier(id: BarrierId, gated: boolean): { k: Kit; t: Kit } {
-  const w: Works = { k: new Kit(), t: new Kit(), h: barrierHeight(id) }, f = FENCES[id], r = seeded(id.length * 31 + id.charCodeAt(0));
+export function buildBarrier(id: BarrierId, gated: boolean, variant=0): { k: Kit; t: Kit } {
+  const w: Works = { k: new Kit(), t: new Kit(), h: barrierHeight(id) }, f = FENCES[id], r = seeded(id.length * 31 + id.charCodeAt(0)+variant*731);
   if (gated) { f.run(w, -0.5, -GAP, r); f.run(w, GAP, 0.5, r); gate(w, id, f); } else f.run(w, -0.5, 0.5, r);
   f.ends(w); return w;
 }

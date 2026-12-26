@@ -3,7 +3,8 @@ import { turnLight } from './daylight.ts';
 import type { Animal, Ref } from '../core/types.ts';
 import { SPECIES } from '../content/species.ts';
 import { cameraRoutes } from './camera-routes.ts';
-import { h } from './dom.ts';
+import { fill, h } from './dom.ts';
+import { activityPicker, activityVersion } from './activities.ts';
 import { icon } from './icons.ts';
 import { btn, iconBtn, refPoint } from './parts.ts';
 import { habitWord } from '../sim/animal-habits.ts';
@@ -15,7 +16,12 @@ export class Wildlife {
   private readonly route = h('select',{'aria-label':'Camera route',title:'Choose the animals to visit with the arrows'});
   private readonly position = h('span');
   private readonly switcher = h('div',{class:'wild-route'},this.route,this.position);
+  private readonly activities = h('div',{class:'wild-activities'});
+  private readonly hint = h('div',{class:'wild-hint',role:'status',hidden:true});
+  private activityKey = '';
+  private hideHint = 0;
   private readonly line = h('b');
+  private readonly species = h('small');
   private readonly caption = h('span');
   private readonly locality = h('span', { class: 'wild-place' });
   private readonly play = iconBtn('pause','Pause',() => this.toggle());
@@ -38,7 +44,8 @@ export class Wildlife {
       this.done, this.switcher,
       h('div',{class:'wild-bottom'},
         h('div',{class:'wild-label'}, this.prev,
-          h('div',null, this.line,this.caption), this.next),
+          h('div',null, this.line,this.species,this.caption), this.next),
+        this.activities,this.hint,
         h('div',{class:'wild-controls'},
           this.play, iconBtn('turnLeft','Turn left (Q)',() => view.rotate(-1)),
           iconBtn('turnRight','Turn right (E)',() => view.rotate(1)),
@@ -47,10 +54,17 @@ export class Wildlife {
           iconBtn('crosshair','Frame animal (R)',() => this.reframe()),
           iconBtn('light','Change the light (K)',() => turnLight(app)),
           iconBtn('pencil','Name animal',() => this.rename()),
-          btn('Postcard',() => app.postcard(this.id ?? undefined),{kind:'main',icon:'camera',title:'Take a postcard (P)'})
+          btn('Postcard',() => app.postcard(this.id ?? undefined),{icon:'camera',title:'Take a postcard (P)'})
         )
       )
     );
+    const bar=panel.querySelector<HTMLElement>('.wild-bottom')!;
+    const resize=new ResizeObserver(()=>{
+      if(!this.active||!panel.clientHeight)return;
+      const margin=panel.getBoundingClientRect().bottom-bar.getBoundingClientRect().top;
+      view.portraitInset?.(Math.round(100*margin/panel.clientHeight)/100);
+    });
+    resize.observe(panel);resize.observe(bar);
     this.route.addEventListener('change', () => {
       const a = this.id !== null && this.app.sim().d.byId.animal(this.id);
       if (!a) return;
@@ -117,6 +131,7 @@ export class Wildlife {
       app.root.classList.add('shooting'); this.panel.focus({preventScroll:true});
     }
     this.id = id;
+    this.tip(app.sim().state.planning?'Open the zoo to see the animals move.':app.game.speed()?'':'Press play to watch '+a.name+'.');
     app.game.view.follow({type:'animal',id},true);
     this.update();
   }
@@ -138,7 +153,16 @@ export class Wildlife {
     const group = this.nearby(a), i = group.findIndex(k => k.id === this.id);
     this.visit(group[(i+dir+group.length)%group.length].id);
   }
-  private toggle() { this.app.game.togglePause(); this.update(); }
+  private tip(message:string) {
+    window.clearTimeout(this.hideHint);
+    this.hint.hidden=!message;
+    this.hint.textContent=message;
+    if(message)this.hideHint=window.setTimeout(()=>this.hint.hidden=true,4100);
+  }
+  private toggle() {
+    if(this.app.sim().state.planning){this.leave();this.app.opening();return;}
+    this.tip('');this.app.game.togglePause();this.update();
+  }
   private reframe() { if (this.id !== null) this.visit(this.id); }
   private rename() { if (this.id != null) this.app.nameAnimals([this.id]); }
   update() {
@@ -147,7 +171,15 @@ export class Wildlife {
     if (!a) { this.leave(); return; }
     const text = (el: HTMLElement,s: string) => { if (el.textContent !== s) el.textContent = s; };
     text(this.line,a.name); this.line.title = a.name;
-    text(this.caption,SPECIES[a.species].name + ' · ' + (habitWord(sim, a) ?? doing(a)));
+    text(this.species,SPECIES[a.species].name);
+    text(this.caption,habitWord(sim,a)??doing(a));
+    const key=activityVersion(sim,a);
+    if(key!==this.activityKey){
+      this.activityKey=key;
+      const request=activityPicker(this.app,a,message=>this.tip(message));
+      fill(this.activities,request);
+      this.activities.hidden=!request;
+    }
     text(this.locality,sim.d.byId.exhibit(a.exhibit)?.name ?? '');
     const route = this.nearby(a);
     text(this.position, (route.indexOf(a)+1)+' / '+route.length);
@@ -156,7 +188,7 @@ export class Wildlife {
     if (this.paused !== paused) {
       this.paused = paused;
       this.play.replaceChildren(icon(paused ? 'play':'pause'));
-      this.play.title = paused ? 'Play (Space)' : 'Pause (Space)';
+      this.play.title = sim.state.planning ? 'Opening day' : paused ? 'Play (Space)' : 'Pause (Space)';
       this.play.setAttribute('aria-label',this.play.title);
     }
   }
@@ -164,6 +196,7 @@ export class Wildlife {
     if (this.id == null) return;
     const {app} = this, view = app.game.view;
     this.id = null; this.panel.hidden = true;
+    this.activityKey='';this.paused=null;this.tip('');fill(this.activities);
     this.pointers.clear(); app.root.classList.remove('shooting');
     view.follow(null);
     if (reset) return;
@@ -180,7 +213,7 @@ export class Wildlife {
     target?.focus({preventScroll:true});
   }
   key(e: KeyboardEvent) {
-    if (e.target === this.route && e.key !== 'Escape') return;
+    if(e.key!=='Escape'&&e.target instanceof HTMLSelectElement)return;
     if (e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Enter') return;
     const view = this.app.game.view;
     e.preventDefault();

@@ -1,11 +1,17 @@
 // Blueprints: taking one from the ground, turning and mirroring it, keeping only part of it, and what it comes to. All of it is reading and drawing.
 // The command that builds one is in stamp.ts, and the text that carries one from player to player in blueprint-code.ts.
 import type { BarrierDef, Building, Exhibit, Prop, Rot, Sim, SpeciesId, TerrainId, Unlockable } from '../core/types.ts';
+import { isCourse, turnCourse } from '../core/lure.ts';
+import { canAdoptFamily, validGroups } from './adoption.ts';
+import { isCommunity } from './community.ts';
 import { PRINT_SIDE, type Area, type Blueprint, type PrintPart, type PrintRoom, type PrintStand } from '../core/blueprint.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PROPS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
+import { canDesign, isFacade } from '../content/architecture.ts';
 import { isCoat, isPaint } from '../content/paints.ts';
 import { edgeCount, edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
 import { signWords } from './paint.ts';
+import { autoName, PLAIN } from './exhibit-names.ts';
+import { cleanText } from '../core/text.ts';
 import { isSign } from './signs.ts';
 import { SCULPT, corners, tilesAt } from './world.ts';
 
@@ -20,10 +26,14 @@ export function turnPrint(p: Blueprint, rot: Rot, flip = false): Blueprint {
   let known = turns.get(p); if (!known) turns.set(p, known = []);
   return known[rot + (flip ? 4 : 0)] ??= turned(p, rot, flip);
 }
+export function turnPoint(p:Pick<Blueprint,'w'|'h'>,rot:Rot,flip:boolean,x:number,y:number):[number,number]{
+  const a=flip?p.w-x:x;
+  return rot===1?[p.h-y,a]:rot===2?[p.w-a,p.h-y]:rot===3?[y,p.w-a]:[a,y];
+}
 function turned(p: Blueprint, rot: Rot, flip: boolean): Blueprint {
   const w = rot % 2 ? p.h : p.w, h = rot % 2 ? p.w : p.h, size = { w, h };
   /** Where a point goes. Corners, tile middles and plants alike. */
-  const go = (x: number, y: number): [number, number] => { const a = flip ? p.w - x : x; return rot === 1 ? [p.h - y, a] : rot === 2 ? [p.w - a, p.h - y] : rot === 3 ? [y, p.w - a] : [a, y]; };
+  const go = (x: number,y: number)=>turnPoint(p,rot,flip,x,y);
   const tile = (i: number) => { const [x, y] = go((i % p.w) + 0.5, Math.floor(i / p.w) + 0.5); return Math.floor(y) * w + Math.floor(x); };
   const edge = (e: number) => { const i = edgeInfo(p, e), [ax, ay] = go(i.x, i.y), [bx, by] = i.horizontal ? go(i.x + 1, i.y) : go(i.x, i.y + 1); return ay === by ? hEdge(size, Math.min(ax, bx), ay) : vEdge(size, ax, Math.min(ay, by)); };
   const face = (r: Rot) => (((flip ? 4 - r : r) + rot) % 4) as Rot;
@@ -31,8 +41,8 @@ function turned(p: Blueprint, rot: Rot, flip: boolean): Blueprint {
   const out: Blueprint = {
     name: p.name, w, h, soil: spread(p.soil), path: spread(p.path), ...(p.edging ? { edging: spread(p.edging) } : {}), fence: p.fence.map(([e, id]) => [edge(e), id]),
     plants: p.plants.map(q => { const [x, y] = go(q.x, q.y); return { ...q, x, y, rot: angle((flip ? -q.rot : q.rot) + (4 - rot) * Math.PI / 2) }; }),
-    stands: p.stands.map(b => { const [bw, bd] = footprint(BUILDINGS[b.def], b.rot), [x, y] = go(b.x + bw / 2, b.y + bd / 2), [fw, fd] = rot % 2 ? [bd, bw] : [bw, bd]; return { ...b, x: Math.round(x - fw / 2), y: Math.round(y - fd / 2), rot: face(b.rot) }; }),
-    rooms: p.rooms.map(r => ({ ...r, at: tile(r.at), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
+    stands: p.stands.map(b => { const [bw, bd] = footprint(BUILDINGS[b.def], b.rot), [x, y] = go(b.x + bw / 2, b.y + bd / 2), [fw, fd] = rot % 2 ? [bd, bw] : [bw, bd]; return { ...b, x: Math.round(x - fw / 2), y: Math.round(y - fd / 2), rot: face(b.rot), ...(b.course?{course:turnCourse(b.course,rot,flip)}:{}) }; }),
+    rooms: p.rooms.map(r => ({ ...r, at: tile(r.at), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
   };
   if (p.rise) { const rise = out.rise = new Array<number>(p.rise.length); p.rise.forEach((l, v) => { const [x, y] = go(v % (p.w + 1), Math.floor(v / (p.w + 1))); rise[y * (w + 1) + x] = l; }); }
   return out;
@@ -49,9 +59,27 @@ function lodger(s: Sim, e: Exhibit): SpeciesId | undefined {
 }
 /** Read a rectangle of the zoo. Land that is not the player's, the front gate, relics, and whatever is only partly inside are left out. A string says why there is nothing to take. */
 export function takeArea(s: Sim, area: Area, part: PrintPart = 'all'): Taken | string {
+  return readArea(s,area,part,true);
+}
+
+/** Keep paths and ground outside the fence for the in-place editor.
+ * A large exhibit need not fit on a portable blueprint to be editable. */
+export function exhibitScene(s:Sim,e:Exhibit){
+  const world=s.state.world;
+  let x=world.w,y=world.h,x1=0,y1=0;
+  for(const t of e.tiles){
+    const u=t%world.w,v=Math.floor(t/world.w);
+    x=Math.min(x,u-1);y=Math.min(y,v-1);
+    x1=Math.max(x1,u+2);y1=Math.max(y1,v+2);
+  }
+  x=Math.max(0,x);y=Math.max(0,y);
+  return readArea(s,{x,y,w:Math.min(world.w,x1)-x,h:Math.min(world.h,y1)-y,exhibit:e.id},'all',false);
+}
+
+function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
   const w = s.state.world, { x: x0, y: y0, w: pw, h: ph } = area;
   if (![x0, y0, pw, ph].every(Number.isInteger) || pw < 1 || ph < 1 || x0 < 0 || y0 < 0 || x0 + pw > w.w || y0 + ph > w.h) return 'That is outside your land.';
-  if (pw > PRINT_SIDE || ph > PRINT_SIDE) return `A blueprint is ${PRINT_SIDE} by ${PRINT_SIDE} tiles at most.`;
+  if (portable&&(pw > PRINT_SIDE || ph > PRINT_SIDE)) return `A blueprint is ${PRINT_SIDE} by ${PRINT_SIDE} tiles at most.`;
   const size = { w: pw, h: ph }, n = pw * ph, gate = idx(w, s.state.entrance.x, s.state.entrance.y), at = (i: number) => (y0 + Math.floor(i / pw)) * w.w + x0 + (i % pw);
   const print: Blueprint = { name: '', w: pw, h: ph, soil: Array(n).fill(null), path: Array(n).fill(null), fence: [], plants: [], stands: [], rooms: [] };
   const mine = (t: number) => w.owned[t] === 1 && t !== gate, tankAt = (t: number) => { const e = s.d.exhibitAt[t]; return e && s.d.byId.exhibit(e)!.tank ? e : 0; }, stands: Building[] = [], plants: Prop[] = [], rooms: Exhibit[] = [], under = new Uint8Array(n);
@@ -62,7 +90,7 @@ export function takeArea(s: Sim, area: Area, part: PrintPart = 'all'): Taken | s
   for (const b of s.state.buildings) {
     const d = BUILDINGS[b.def], [fw, fd] = footprint(d, b.rot), x = b.x - x0, y = b.y - y0; if (d.role === 'entrance' || x < 0 || y < 0 || x + fw > pw || y + fd > ph) continue;
     let ok = true; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) ok &&= usable(idx(w, b.x + i, b.y + j)); if (!ok) continue;
-    stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot, ...(b.paint ? { paint: [b.paint[0], b.paint[1]] } : {}), ...(b.words ? { words: b.words } : {}) }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;
+    stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot, ...(b.course ? {course:[...b.course]} : {}), ...(b.paint ? { paint: [b.paint[0], b.paint[1]] } : {}), ...(b.words ? { words: b.words } : {}), ...(b.facade ? { facade: { ...b.facade } } : {}) }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;
   }
   for (let i = 0; i < n; i++) {
     const t = at(i); if (!usable(t)) continue; const soil = TERRAIN_IDS[w.terrain[t]], path = w.path[t] ? PATH_IDS[w.path[t] - 1] : null;
@@ -86,7 +114,16 @@ export function takeArea(s: Sim, area: Area, part: PrintPart = 'all'): Taken | s
   }
   for (const e of rooms) {
     const i = edgeInfo(w, e.gate < 0 ? 0 : e.gate), t = e.tiles[0], room: PrintRoom = { at: (Math.floor(t / w.w) - y0) * pw + t % w.w - x0 }, species = lodger(s, e);
-    if (species) room.species = species; if (e.stain) room.stain = e.stain; if (e.tank) room.salinity = e.salinity; if (e.gate >= 0 && e.gateManual) room.gate = i.horizontal ? hEdge(size, i.x - x0, i.y - y0) : vEdge(size, i.x - x0, i.y - y0);
+    if (species) room.species = species;
+    if (e.community) { room.community=[...e.community]; room.species=e.community[0]; }
+    if (e.groups && room.species && validGroups(e.groups,room.community??[room.species])) room.groups=structuredClone(e.groups);
+    if (e.family && room.species && (room.community??[room.species]).some(canAdoptFamily)) room.family=true;
+    if (e.stain) room.stain = e.stain; if (e.tank) room.salinity = e.salinity; if (e.gate >= 0 && e.gateManual) room.gate = i.horizontal ? hEdge(size, i.x - x0, i.y - y0) : vEdge(size, i.x - x0, i.y - y0);
+    if(!PLAIN.test(e.name) && !autoName(e.name) && cleanText(e.name,40)) room.name=cleanText(e.name,40);
+    if(e.feedingSpot!==undefined&&e.foodAt===e.feedingSpot&&e.tiles.includes(e.foodAt)){
+      const spot=(Math.floor(e.foodAt/w.w)-y0)*pw+e.foodAt%w.w-x0;
+      if(clearForFood(print,room,spot))room.feedingSpot=spot;
+    }
     print.rooms.push(room);
   }
   const rise: number[] = []; for (let y = 0; y <= ph; y++) for (let x = 0; x <= pw; x++) rise.push(w.heights[(y0 + y) * (w.w + 1) + x0 + x]); print.rise = rise;
@@ -124,7 +161,7 @@ function choose(t: Taken, part: PrintPart): Taken | string {
   const held = p.fence.filter(([e]) => fence(e) && edgeTiles(p, e).some(on));
   const print: Blueprint = {
     name: p.name, w, h, soil: cut(earth), path: cut(path), ...(p.edging && path.some((id, i) => id && on(i) && p.edging![i]) ? { edging: cut(p.edging) } : {}), fence: held.map(([e, id]) => [edge(e), id]), plants: plants.map(({ q }) => ({ ...q, x: q.x - x0, y: q.y - y0 })), stands: stands.map(({ b }) => ({ ...b, x: b.x - x0, y: b.y - y0 })),
-    rooms: rooms.map(r => ({ ...r, at: tile(r.at), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
+    rooms: rooms.map(r => ({ ...r, at: tile(r.at), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
   };
   if (p.rise && part !== 'built') {
     // Corners that touch nothing of the blueprint say nothing about its hills.
@@ -138,6 +175,12 @@ const commonest = <T>(list: T[]): T | undefined => { const n = new Map<T, number
 /* ------------------------------------------------------------------ reading one */
 export const tileAt = (p: { w: number }, q: { x: number; y: number }) => Math.floor(q.y) * p.w + Math.floor(q.x);
 export const standTiles = (p: { w: number }, b: PrintStand): number[] => { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot), out: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) out.push((b.y + j) * p.w + b.x + i); return out; };
+export function clearForFood(p:Blueprint,r:PrintRoom,t:number){
+  const soil=p.soil[t];
+  return Number.isInteger(t)&&!!soil&&(!!r.salinity||!TERRAIN[soil].water)&&!p.path[t]&&
+    !p.stands.some(b=>standTiles(p,b).includes(t))&&!p.plants.some(a=>tileAt(p,a)===t);
+}
+
 const covers = new WeakMap<Blueprint, Uint8Array>();
 /** The tiles that are part of a blueprint: 1 for ground, 2 for path, 3 under a building. 0 is left as it is. */
 export function coverOf(p: Blueprint): Uint8Array {
@@ -182,6 +225,8 @@ export function soundPrint(p: Blueprint): boolean {
   const full = new Uint8Array(n), walls = new Uint8Array(n);
   for (const b of p.stands) {
     if (!b || !own(BUILDINGS, b.def) || !whole(b.rot, 0, 3)) return false; const d = BUILDINGS[b.def], [fw, fd] = footprint(d, b.rot); if (d.role === 'entrance' || !whole(b.x, 0, p.w - fw) || !whole(b.y, 0, p.h - fd)) return false;
+    if(b.course!==undefined&&(b.def!=='lure_reel'||!isCourse(b.course)))return false;
+    if (b.facade !== undefined && !(canDesign(b.def) && isFacade(b.facade))) return false;
     if ((b.paint !== undefined && !isCoat(b.paint)) || (b.words !== undefined && !(isSign(b.def) && signWords(b.words) === b.words))) return false;
     for (const i of standTiles(p, b)) { if (full[i] || !!p.path[i] !== !!d.onPath) return false; full[i] = 1; if (!d.onPath) walls[i] = 1; }
   }
@@ -193,7 +238,13 @@ export function soundPrint(p: Blueprint): boolean {
   const c = coverOf(p); if (!c.some(Boolean)) return false; const homes = new Set<number>();
   for (const r of p.rooms) {
     if (!r || !whole(r.at, 0, n - 1) || (r.species !== undefined && !own(SPECIES, r.species)) || ![undefined, 'fresh', 'salt'].includes(r.salinity) || (r.stain !== undefined && !isPaint(r.stain)) || (r.gate !== undefined && !edges.has(r.gate))) return false;
-    for (const t of roomTiles(p, r)) { const x = t % p.w, y = Math.floor(t / p.w); if (homes.has(t) || !c[t] || p.path[t]) return false; homes.add(t); if ((!x || !y || x === p.w - 1 || y === p.h - 1) && tileEdges(p, x, y).some((e, d) => !edges.has(e) && edgeTiles(p, e)[d === 0 || d === 3 ? 0 : 1] < 0)) return false; }
+    if(r.community!==undefined&&(!isCommunity(r.community)||r.species!==r.community[0]))return false;
+    if(r.groups!==undefined&&(!r.species||!validGroups(r.groups,r.community??[r.species])))return false;
+    if(r.family!==undefined&&(r.family!==true||!r.species||!(r.community??[r.species]).some(canAdoptFamily)))return false;
+    if(r.name!==undefined && (!r.name || cleanText(r.name,40)!==r.name)) return false;
+    const floor=roomTiles(p,r);
+    if(r.feedingSpot!==undefined&&(!floor.includes(r.feedingSpot)||!clearForFood(p,r,r.feedingSpot)))return false;
+    for (const t of floor) { const x = t % p.w, y = Math.floor(t / p.w); if (homes.has(t) || !c[t] || p.path[t]) return false; homes.add(t); if ((!x || !y || x === p.w - 1 || y === p.h - 1) && tileEdges(p, x, y).some((e, d) => !edges.has(e) && edgeTiles(p, e)[d === 0 || d === 3 ? 0 : 1] < 0)) return false; }
   }
   good.add(p); return true;
 }

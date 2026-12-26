@@ -3,12 +3,16 @@
 import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
+import { carriesEggs, canPair, raisingYoung, waitingFor } from './breeding.ts';
+import { bornHere } from './adoption.ts';
+import { colorsFor, inheritColor, type ColorGenes } from '../core/animal-colors.ts';
 import { clamp } from '../core/grid.ts';
+import { endangered } from '../core/wildlife.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { chance, gauss, pick, rand, randInt } from '../core/rng.ts';
 import { grown, kinship, prunePedigree, recordBirth, sayAbout, TICKS_PER_YEAR, yearsOld } from './animal-memory.ts';
 import { ailment, hatches, nameFor, spoken, withA } from './animal-names.ts';
-import { maskFor, region, standable, tileAt } from './animal-nav.ts';
+import { maskFor, region, standable, tileAt, wetAt } from './animal-nav.ts';
 import { behave, HIDE_BELOW, wander } from './animal-mind.ts';
 import { swim } from './animal-swim.ts';
 import { breach, setLoose, tryFence } from './animal-escape.ts';
@@ -32,17 +36,15 @@ const FRIGHT = 0.175;                   // more off for every point of calm belo
 const studbooks = (s: Sim) => s.state.research.done.includes('studbooks');
 const label = (a: Animal) => `${a.name} the ${spoken(a.species)[0]}`;
 const he = (a: Animal) => (a.sex === 'm' ? 'He' : 'She');
-/** The father carries the eggs. */
-const BROODING_FATHERS = new Set<SpeciesId>(['seahorse', 'leafy_seadragon']);
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 /* ------------------------------------------------------------------ coming and going */
 /** Create and register an animal. No money changes hands here. */
-export function spawnAnimal(s: Sim, species: SpeciesId, sex: 'm' | 'f', x: number, y: number, o: { ageYears?: number; sire?: number; dam?: number } = {}): Animal {
+export function spawnAnimal(s: Sim, species: SpeciesId, sex: 'm' | 'f', x: number, y: number, o: { ageYears?: number; parentOfAge?:number; sire?: number; dam?: number; color?:number; mateColors?:ColorGenes } = {}): Animal {
   const st = s.state, sp = SPECIES[species], w = st.world, sire = o.sire ?? 0, dam = o.dam ?? 0;
   const mum = dam ? s.d.byId.animal(dam) : undefined, dad = sire ? s.d.byId.animal(sire) : undefined;
   const at = landing(s, sp, clamp(x, 0.1, w.w - 0.1), clamp(y, 0.1, w.h - 0.1)), exhibit = s.d.exhibitAt[tileAt(s, at.x, at.y)], tank = !!s.d.byId.exhibit(exhibit)?.tank;
-  const age = o.ageYears ?? sp.maturity + rand(st) * Math.max(0.5, sp.lifespan * 0.2);
+  const age = o.ageYears ?? sp.maturity + (o.parentOfAge===undefined?0:o.parentOfAge+sp.gestation/12) + rand(st) * Math.max(0.5, sp.lifespan * 0.2);
   // Temperament runs in families, but only so far.
   const temper = mum ? 0.65 * ((mum.bold + (dad?.bold ?? mum.bold)) / 2) + 0.35 * 0.5 : 0.5, z = tank ? 0.8 : 0, inbreeding = clamp(kinship(s, sire, dam), 0, 0.5);
   const a: Animal = {
@@ -52,6 +54,11 @@ export function spawnAnimal(s: Sim, species: SpeciesId, sex: 'm' | 'f', x: numbe
     hunger: 80 + rand(st) * 15, energy: 70 + rand(st) * 25, composure: 80, social: 60, stimulation: 55 + rand(st) * 15, health: 100 * (1 - inbreeding), happiness: 65, suitability: 50, exposure: 0,
     sick: null, pregnant: 0, sireOfYoung: 0, escaped: false, sedated: 0, welfareLog: [], plan: null,
   };
+  // In a paused park or a building plan the first frame can last all
+  // afternoon. Start a swimmer at its waterline even before the first tick.
+  if (!tank && sp.water==='swim' && wetAt(s,tileAt(s,a.x,a.y))) a.act='swim';
+  const absent=o.mateColors?{colors:o.mateColors}:undefined;
+  inheritColor(a,st.seed,mum??absent,dad??absent,o.color);
   st.animals.push(a);
   recordBirth(s, a.id, sire, dam);
   const fit = suitability(s, a);
@@ -69,7 +76,10 @@ function landing(s: Sim, sp: SpeciesDef, x: number, y: number): { x: number; y: 
 }
 export function removeAnimal(s: Sim, id: number): void {
   const i = s.state.animals.findIndex(a => a.id === id);
-  if (i >= 0) s.state.animals.splice(i, 1);
+  if (i < 0) return;
+  const [gone]=s.state.animals.splice(i, 1);
+  const mate=gone.breedWith?s.d.byId.animal(gone.breedWith):undefined;
+  if(mate?.breedWith===id)mate.breedWith=0;
 }
 function die(s: Sim, a: Animal, cause: string, tone: 'bad' | 'info', text: string): void {
   const at = { x: a.x, y: a.y };
@@ -94,12 +104,14 @@ export function transferValue(s: Sim, a: Animal): { fee: number; points: number;
   const gift = s.state.letters?.some(l => l.data?.gift && (l.data.animal === a.id || l.data.mate === a.id));   // came by mail for nothing, and nobody pays for it either
   const sp = SPECIES[a.species], sent = sentLately(s, a.species).length, book = (studbooks(s) ? 1.5 : 1) * GLUT ** Math.max(0, sent - RECENT + 1), age = yearsOld(s, a);
   // Nobody sends for a calf that still needs its mother. The full price is for a grown animal.
-  const sound = (0.2 + 0.8 * Math.min(1, age / sp.maturity)) * clamp(a.health / 100, 0, 1) * (a.sick ? 0.5 : 1) * (1 - 2 * Math.min(0.45, a.inbreeding)) * (age > sp.lifespan * 0.8 ? 0.4 : 1), bred = a.sire !== 0 || a.dam !== 0;
+  const sound = (0.2 + 0.8 * Math.min(1, age / sp.maturity)) * clamp(a.health / 100, 0, 1) * (a.sick ? 0.5 : 1) * (1 - 2 * Math.min(0.45, a.inbreeding)) * (age > sp.lifespan * 0.8 ? 0.4 : 1), bred = bornHere(a);
   return { fee: gift ? 0 : Math.round(Math.min(sp.cost * 0.5, (sp.release * 12 + sp.popularity * 1.5) * (bred ? 1 : 0.6)) * sound * book), points: bred ? Math.round(sp.release * sound * book * 10) / 10 : 0, sent };
 }
 
 /* ------------------------------------------------------------------ every tick */
-export function tickAnimals(s: Sim): void {
+/** A habitat trial runs the same navigation and decisions as the park, without
+ * advancing the daily health, breeding or mortality simulation. */
+export function moveAnimals(s: Sim) {
   const st = s.state, tick = st.tick, homes = new Map<number, Animal[]>();
   for (const a of st.animals) {
     whereabouts(s, a);
@@ -119,7 +131,15 @@ export function tickAnimals(s: Sim): void {
     else if (sp.water === 'aquatic') { a.act = 'idle'; a.plan = null; }
     else if (r) { behave(s, a, sp, r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
+    if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
+    if(a.lure&&!a.invitedTo)delete a.lure;
+    if(a.ledge&&(!r||tank||a.plan!=='perch'))delete a.ledge;
   }
+  return homes;
+}
+
+export function tickAnimals(s: Sim): void {
+  const st = s.state, tick = st.tick, homes = moveAnimals(s);
   // The daily round can add and remove animals, so it runs over a copy.
   for (const a of st.animals.filter(b => (tick + b.id * 7) % TICKS_PER_DAY === 0)) if (s.d.byId.animal(a.id) === a) daily(s, a, homes.get(a.exhibit) ?? []);
 }
@@ -133,6 +153,15 @@ function whereabouts(s: Sim, a: Animal): void {
 }
 
 /* ------------------------------------------------------------------ once a day */
+/** Where happiness is heading if present conditions hold. The exhibit
+ * trial can show settled behavior without aging the animals for weeks. */
+export function happinessTarget(a:Animal,dirt:number,stranded:boolean){
+  const want=CARE.home*a.suitability + CARE.body*(a.hunger+a.energy+a.health)/3 +
+    CARE.calm*a.composure + CARE.toys*a.stimulation + CARE.clean*(100-dirt)
+    - (a.sick?18:0) - (stranded?50:0) - FRIGHT*Math.max(0,HIDE_BELOW-a.composure);
+  return clamp(want,0,100);
+}
+
 function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
   const st = s.state, sp = SPECIES[a.species], ex = a.exhibit ? s.d.byId.exhibit(a.exhibit) : undefined, fit = suitability(s, a);
   const part = (k: string) => fit.parts.find(p => p.key === k)?.score ?? 80;
@@ -159,9 +188,8 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
   sickness(s, a, sp, ex?.dirt ?? 40);
 
   // Happiness, every part of which the player can trace.
-  const want = CARE.home * a.suitability + CARE.body * (a.hunger + a.energy + a.health) / 3 + CARE.calm * a.composure + CARE.toys * a.stimulation + CARE.clean * (100 - (ex?.dirt ?? 60)) - (a.sick ? 18 : 0) - (stranded ? 50 : 0)
-    - FRIGHT * Math.max(0, HIDE_BELOW - a.composure);   // an animal that only wants to hide enjoys nothing else either
-  a.happiness = clamp(a.happiness + (clamp(want, 0, 100) - a.happiness) * 0.13, 0, 100);
+  const want=happinessTarget(a,ex?.dirt??60,stranded);
+  a.happiness=clamp(a.happiness+(want-a.happiness)*.13,0,100);
 
   if (a.health <= 0) { lose(s, a, sp, stranded); return; }
   if (stranded) sayAbout(s, a, 'stranded', 'bad', `${label(a)} is out of the water! Get ${a.sex === 'm' ? 'him' : 'her'} into a tank right away.`);
@@ -230,20 +258,19 @@ export function animalMonth(s: Sim): void {
 }
 /** Does this pair start a family this month? */
 function court(s: Sim, f: Animal): void {
-  const st = s.state, sp = SPECIES[f.species], ready = (a: Animal) => grown(s, a) && a.happiness > 65 && !a.sick && a.health > 45 && yearsOld(s, a) < sp.lifespan * 0.85;
-  if (f.pregnant || !f.exhibit || !ready(f)) return;
+  const st = s.state, sp = SPECIES[f.species];
+  if (waitingFor(s,f)) return;
   const here = s.d.animalsIn(f.exhibit).filter(a => a.species === f.species);
-  const pouch = BROODING_FATHERS.has(f.species);
-  const males = here.filter(a => a.sex === 'm' && ready(a) && !a.pregnant);
-  if (!males.length || (pouch && here.some(a => a.damOfYoung === f.id))) return;
-  // She raises one litter at a time.
-  if (here.some(a => a.dam === f.id && yearsOld(s, a) < Math.min(1, sp.maturity * 0.6))) return;
+  const pouch = carriesEggs(f.species);
+  const males = here.filter(a => a.sex === 'm' && canPair(f,a) && !waitingFor(s,a));
+  if (!males.length || raisingYoung(s,f,here)) return;
   const m = pick(st, males), close = kinship(s, f.id, m.id), room = suitability(s, f).parts.find(p => p.key === 'space')?.score ?? 0;
   const crowding = (room < 60 ? 0.3 : room < 85 ? 0.7 : 1) * (here.length >= sp.groupMax * 1.5 ? 0 : here.length > sp.groupMax ? 0.3 : 1);
   if (!chance(st, sp.breed * crowding * (1 - 2 * Math.min(0.5, close)) * (1 - Math.min(0.5, f.inbreeding)) * (studbooks(s) ? 1.3 : 1))) return;
   const carrier = pouch ? m : f;
   carrier.pregnant = st.tick + Math.round(sp.gestation * TICKS_PER_MONTH);
   carrier.sireOfYoung = m.id;
+  if(colorsFor(sp.id).length)carrier.mateColors=[...((pouch?f:m).colors??[0,0])];
   if (pouch) {
     carrier.damOfYoung = f.id;
     sayAbout(s, m, 'expecting', 'info', `${m.name} is carrying eggs from ${f.name} ${f.species === 'seahorse' ? 'in his pouch' : 'under his tail'}. Watch for tiny ${f.species === 'seahorse' ? 'seahorses' : 'seadragons'}!`);
@@ -255,16 +282,22 @@ function deliver(s: Sim, carrier: Animal): void {
   const st = s.state, sp = SPECIES[carrier.species], sire = carrier.sireOfYoung, dam = carrier.damOfYoung ?? carrier.id;
   const close = kinship(s, dam, sire), young: Animal[] = [];
   const parent = carrier.damOfYoung ? 'father' : 'mother';
-  carrier.pregnant = 0; carrier.sireOfYoung = 0; delete carrier.damOfYoung;
+  const mateColors=carrier.mateColors;
+  carrier.pregnant = 0; carrier.sireOfYoung = 0; delete carrier.damOfYoung; delete carrier.mateColors;
   // Nine-banded armadillos usually produce a litter of identical quadruplets.
   const sharedSex = carrier.species === 'armadillo' ? (chance(st, 0.5) ? 'm' : 'f') : undefined;
   const n = Math.max(1, Math.round(randInt(st, sp.litter[0], sp.litter[1]) * (1 - close)));
   for (let i = 0; i < n; i++) {
     const near = (v: number) => Math.floor(v) + clamp(v - Math.floor(v) + (rand(st) - 0.5) * 0.5, 0.15, 0.85);
-    const a = spawnAnimal(s, carrier.species, sharedSex ?? (chance(st, 0.5) ? 'm' : 'f'), near(carrier.x), near(carrier.y), { ageYears: 0, sire, dam });
+    const a = spawnAnimal(s, carrier.species, sharedSex ?? (chance(st, 0.5) ? 'm' : 'f'), near(carrier.x), near(carrier.y), { ageYears: 0, sire, dam, mateColors });
     a.exhibit = carrier.exhibit; a.escaped = carrier.escaped; a.z = a.pz = a.tz = carrier.z; a.composure = carrier.composure; a.happiness = Math.max(60, carrier.happiness);
     st.counters.births++;
-    if (sp.status === 'EN' || sp.status === 'CR' || sp.status === 'EW') st.rareBirths = (st.rareBirths ?? 0) + 1;
+    // A transfer to another zoo must not undo progress on a breeding challenge.
+    if(st.design){
+      const born=st.counters.birthsBySpecies??={};
+      born[sp.id]=(born[sp.id]??0)+1;
+    }
+    if (endangered(sp)) st.rareBirths = (st.rareBirths ?? 0) + 1;
     young.push(a);
     s.emit('birth', { animal: a.id });
   }

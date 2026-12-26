@@ -43,8 +43,8 @@ test('a fence between two poles is said out loud, and the preview promises what 
   }
 });
 
-test('the four are complete: words, looks, a place in the rules and in the catalogue', () => {
-  assert.equal(TREETOP_IDS.length, 4); for (const id of POST_IDS) { assert.ok(BUILDINGS[id]); assert.match(buildingFacts(BUILDINGS[id]).join(' '), /rope/); }
+test('climbing species are complete: words, looks, a place in the rules and in the catalogue', () => {
+  assert.equal(TREETOP_IDS.length, 5); for (const id of POST_IDS) { assert.ok(BUILDINGS[id]); assert.match(buildingFacts(BUILDINGS[id]).join(' '), /rope/); }
   for (const id of TREETOP_IDS) {
     const sp = SPECIES[id]; assert.ok(isTreetop(id) && KNACKS[id]); assert.match(speciesFacts(sp).join(' '), /climbing poles/); assert.ok(allItems().some(i => i.species === id));
     for (const o of sp.mixes) assert.ok(SPECIES[o], `${id} with ${o}`);

@@ -1,5 +1,6 @@
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
-import type { Sim, BarrierDef, Building, Exhibit } from '../core/types.ts';
+import { links, travelField, type Links } from './transport.ts';
+import type { Sim, BarrierDef, Building, Exhibit, TransitLine } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, BARRIER_IDS, SPECIES } from '../content/index.ts';
 import { DIRS, dist, edgeTiles, footprint, frontTile, idx, inside, tileEdges, tx, ty, vertexLevel } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
@@ -28,6 +29,7 @@ interface Cache {
   fields: Map<number, Uint16Array>;          // by target tile, oldest use first
   views: Map<number, View>; stamp: number;   // spots, and a count of everything built when they were last checked
   queue: Int32Array;
+  lines?: TransitLine[]; rides: Links; pending: Uint8Array;
   rev: number;
 }
 interface View { stamp: number; sign: number; spots: ViewSpot[]; all: ViewSpot[] }
@@ -52,7 +54,7 @@ function unbuilt(s: Sim, tile: number): boolean {
 }
 
 /** The tile next door in DIRS[d], or -1 where the map ends, a fence stands or the bank is too steep. Whether there is a path to step on is another question. */
-function nextDoor(s: Sim, x: number, y: number, d: number): number {
+export function nextDoor(s: Sim, x: number, y: number, d: number): number {
   const w = s.state.world, nx = x + DIRS[d][0], ny = y + DIRS[d][1];
   return !inside(w, nx, ny) || w.barrier[tileEdges(w, x, y)[d]] || Math.abs(tileLevel(s, nx, ny) - tileLevel(s, x, y)) > MAX_STEP ? -1 : idx(w, nx, ny);
 }
@@ -76,27 +78,29 @@ function rebuild(s: Sim, open: Uint8Array): void {
 function cache(s: Sim): Cache {
   const v = s.d.versions, w = s.state.world, n = w.path.length;
   let c = caches.get(s);
-  if (c && c.paths === v.paths && c.barriers === v.barriers && c.buildings === v.buildings && c.terrain === v.terrain && c.open.length === n) return c;
+  if (c && c.lines===s.state.transport && c.paths === v.paths && c.barriers === v.barriers && c.buildings === v.buildings && c.terrain === v.terrain && c.open.length === n) return c;
   const fresh = new Uint8Array(n);
   rebuild(s, fresh);
   if (!c || c.open.length !== n) {
     c = {
       terrain: v.terrain, paths: v.paths, barriers: v.barriers, buildings: v.buildings, open: fresh, fields: new Map(), queue: new Int32Array(n), rev: (c?.rev ?? 0) + 1,
-      views: new Map(), stamp: 0,
+      views: new Map(), stamp: 0, lines:s.state.transport, rides:links(s), pending:new Uint8Array(n),
     };
     caches.set(s, c);
     return c;
   }
   c.terrain = v.terrain; c.paths = v.paths; c.barriers = v.barriers; c.buildings = v.buildings;
   // Painting grass or placing a bench bumps a version without changing where anyone can walk. Keep the fields then.
-  let same = true;
+  let same = c.lines===s.state.transport;
   for (let i = 0; i < n; i++) if (fresh[i] !== c.open[i]) { same = false; break; }
-  if (!same) { c.open = fresh; c.fields.clear(); c.rev++; }
+  if (!same) { c.open = fresh; c.lines=s.state.transport; c.rides=links(s); c.fields.clear(); c.rev++; }
   return c;
 }
 
 /** Changes whenever the walkable network does. */
 export const pathRevision = (s: Sim): number => cache(s).rev;
+
+export const transfer=(s:Sim,a:number,b:number)=>cache(s).rides.get(a)?.find(r=>r.tile===b);
 
 /** Can a guest step from a to b? They must be orthogonal neighbours. */
 export function stepOpen(s: Sim, a: number, b: number): boolean {
@@ -117,7 +121,8 @@ export function field(s: Sim, target: number): Uint16Array {
     c.fields.delete(oldest); f = arr;
   } else f = new Uint16Array(open.length);
   f.fill(FAR);
-  if (walkable(s, target)) {
+  if (c.rides.size && walkable(s,target)) travelField(f,target,w,open,c.rides,q,c.pending);
+  else if (walkable(s, target)) {
     let head = 0, tail = 0;
     f[target] = 0; q[tail++] = target;
     while (head < tail) {
@@ -137,7 +142,7 @@ export function route(s: Sim, from: number, to: number): number[] | null {
   if (from < 0 || to < 0) return null;
   const f = field(s, to);
   if (from >= f.length || f[from] === FAR) return null;
-  const out: number[] = [], w = s.state.world.w, open = cache(s).open;
+  const out: number[] = [], w = s.state.world.w, {open,rides} = cache(s);
   const step = [-w, 1, w, -1];
   // Each journey leans to one axis first, so two walkers crossing a plaza do not share one groove.
   const lean = hash2(from, to, 11) < 0.5 ? 0 : 1;
@@ -151,7 +156,12 @@ export function route(s: Sim, from: number, to: number): number[] | null {
       if (d === last) { best = d; break; }
       if (best < 0) best = d;
     }
-    at += step[best]; last = best; out.push(at);
+    if (best===-1) {
+      const ride=rides.get(at)?.find(r=>f[r.tile]+r.cost===f[at]);
+      if(!ride) return null;
+      at=ride.tile;
+    } else at += step[best];
+    last = best; out.push(at);
   }
   return out;
 }
@@ -193,18 +203,22 @@ export function connected(s: Sim, tile: number): boolean {
 
 /** Everywhere guests can walk to from the gate today, for `cutOff`. Kept apart from the cache above: guests notice when that one is
  *  brought up to date, and looking at a plan must not be something they notice. */
-interface Reach { key: string; from: Uint8Array; seen: Uint8Array; queue: Int32Array }
+interface Reach { lines?:TransitLine[]; rides:Links; key: string; from: Uint8Array; seen: Uint8Array; queue: Int32Array }
 const reaches = new WeakMap<Sim, Reach>();
 function reach(s: Sim): Reach {
   const v = s.d.versions, w = s.state.world, n = w.path.length, gate = entranceTile(s), key = [v.terrain, v.paths, v.barriers, v.buildings, gate, n].join();
   const old = reaches.get(s);
-  if (old?.key === key) return old;
-  const from = new Uint8Array(n), queue = new Int32Array(n), r: Reach = { key, from, seen: new Uint8Array(n), queue };
+  if (old?.key === key && old.lines===s.state.transport) return old;
+  const from = new Uint8Array(n), queue = new Int32Array(n), r: Reach = { key, from, lines:s.state.transport, rides:links(s), seen: new Uint8Array(n), queue };
   let tail = 0;
   if (walkable(s, gate)) { from[gate] = 1; queue[tail++] = gate; }
-  for (let head = 0; head < tail; head++) for (let d = 0, i = queue[head]; d < 4; d++) {
-    const j = nextDoor(s, i % w.w, (i / w.w) | 0, d);
-    if (j >= 0 && !from[j] && walkable(s, j)) { from[j] = 1; queue[tail++] = j; }
+  for (let head = 0; head < tail; head++) {
+    const i=queue[head];
+    for (let d=0; d<4; d++) {
+      const j = nextDoor(s, i % w.w, (i / w.w) | 0, d);
+      if (j >= 0 && !from[j] && walkable(s, j)) { from[j] = 1; queue[tail++] = j; }
+    }
+    for(const {tile} of r.rides.get(i)??[]) if(!from[tile]) {from[tile]=1;queue[tail++]=tile;}
   }
   reaches.set(s, r);
   return r;
@@ -212,7 +226,7 @@ function reach(s: Sim): Reach {
 /** Which of these tiles guests could not walk to from the front gate if every one of them were path. Asks the walking rules and changes
  *  nothing. The work is in the size of the stroke and of any lonely paths it joins up, not of the zoo. */
 export function cutOff(s: Sim, tiles: readonly number[]): number[] {
-  const w = s.state.world, { from, seen, queue } = reach(s), gate = entranceTile(s);
+  const w = s.state.world, { from, seen, queue, rides } = reach(s), gate = entranceTile(s);
   // `seen`: 1 for a tile that would be path, 2 once it is reached.
   seen.fill(0);
   for (const t of tiles) if (unbuilt(s, t)) seen[t] = 1;
@@ -223,9 +237,13 @@ export function cutOff(s: Sim, tiles: readonly number[]): number[] {
     for (let d = 0; !ok && d < 4; d++) { const j = nextDoor(s, t % w.w, (t / w.w) | 0, d); ok = j >= 0 && from[j] === 1; }
     if (ok) { seen[t] = 2; queue[tail++] = t; }
   }
-  for (let head = 0; head < tail; head++) for (let d = 0, i = queue[head]; d < 4; d++) {
-    const j = nextDoor(s, i % w.w, (i / w.w) | 0, d);
-    if (j >= 0 && seen[j] !== 2 && !from[j] && (seen[j] === 1 || walkable(s, j))) { seen[j] = 2; queue[tail++] = j; }
+  for (let head = 0; head < tail; head++) {
+    const i=queue[head];
+    for (let d=0; d<4; d++) {
+      const j=nextDoor(s,i%w.w,(i/w.w)|0,d);
+      if (j >= 0 && seen[j] !== 2 && !from[j] && (seen[j] === 1 || walkable(s, j))) { seen[j] = 2; queue[tail++] = j; }
+    }
+    for(const {tile} of rides.get(i)??[]) if(!from[tile] && seen[tile]!==2) {seen[tile]=2;queue[tail++]=tile;}
   }
   return tiles.filter(t => seen[t] !== 2);
 }
@@ -430,4 +448,57 @@ export function perimeter(s: Sim, tiles: number[]): number[] {
     if (!(mine.has(a) && mine.has(b)) && w.barrier[e]) out.push(e);
   }
   return out;
+}
+
+/** Count public path tiles in the connected park, including districts
+ * reached only by transport. A disconnected swatch adds no progress. */
+export function borderedPaths(s:Sim) {
+  const {edging}=s.state.world;
+  if(!edging)return 0;
+  const {from}=reach(s);
+  let count=0;
+  for(let i=0;i<from.length;i++)if(from[i] && edging[i])count++;
+  return count;
+}
+
+/** A short walk from one or more platforms. Following only path edges
+ * prevents a second ride, a wall or the other bank of a river from
+ * making an exhibit count as local. */
+export function walkingRange(s:Sim,platforms:number[],limit:number) {
+  const {open}=cache(s), {w}=s.state.world, offsets=[-w,1,w,-1];
+  const distance=new Uint8Array(open.length).fill(255), queue:number[]=[];
+  for(const i of platforms)if(walkable(s,i) && distance[i]!==0){
+    queue.push(i);distance[i]=0;
+  }
+  for(let head=0;head<queue.length;head++){
+    const at=queue[head],steps=distance[at]+1;
+    if(steps>limit)break;
+    for(let d=0;d<4;d++)if(open[at] & (1<<d)){
+      const next=at+offsets[d];
+      if(distance[next]!==255)continue;
+      distance[next]=steps;queue.push(next);
+    }
+  }
+  return {distance,queue};
+}
+
+/** Select a real viewpoint. The builder also checks this for empty enclosures before adoption. */
+export function walkToView(s:Sim,id:number,distance:Uint8Array) {
+  let steps=255,tile=-1;
+  for(const p of nearbyViews(s,id))if(distance[p.tile]<steps && worth(s,p)>.04){
+    tile=p.tile;steps=distance[tile];
+  }
+  return tile!==-1?{steps,tile}:null;
+}
+
+export function servedExhibits(s:Sim,platforms:number[],limit:number) {
+  if(!platforms.length || !s.state.exhibits.length)return [];
+  const {distance}=walkingRange(s,platforms,limit);
+  const views:{exhibit:Exhibit;steps:number;tile:number}[]=[];
+  for(const exhibit of s.state.exhibits) {
+    if(!s.d.animalsIn(exhibit.id).length)continue;
+    const view=walkToView(s,exhibit.id,distance);
+    if(view)views.push({exhibit,...view});
+  }
+  return views.sort((a,b)=>a.steps-b.steps);
 }

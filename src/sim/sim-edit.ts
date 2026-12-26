@@ -3,7 +3,7 @@ import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
 import { PROPS } from '../content/index.ts';
 import { addPropAt, buildingTiles, dropPropAt, propTile, retile, smoothScenery, tileOf } from './derive.ts';
-import { reconcile, scanRegions, settleGates } from './exhibits.ts';
+import { placeFood, reconcile, scanRegions, settleGates } from './exhibits.ts';
 import { ask, ground, react, sites, spend } from './reactions.ts';
 import { clearFallen } from './ruins.ts';
 import { snapshot } from './redo.ts';
@@ -81,6 +81,15 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   if (t.edges.size) v.barriers++;
   if (t.propsIn.length || t.propsOut.length) v.props++;
   if (built) v.buildings++;
+  // A pond or a rock may have covered a chosen feeding spot, or been
+  // removed again. Routing must read the new terrain/building versions.
+  if(built||t.ground.size||t.edges.size||t.paths.size||t.gates.size||t.propsIn.length||t.propsOut.length){
+    for(const e of state.exhibits)if(e.feedingSpot!==undefined){
+      if(d.exhibitAt[e.feedingSpot]!==e.id)delete e.feedingSpot;
+      const old=e.foodAt;placeFood(c,e);
+      if(old!==e.foodAt)changed.add(e.id);
+    }
+  }
   if (changed.size) v.exhibits++;
   if (t.ground.size || t.paths.size) c.emit('terrain', { tiles: [...new Set([...t.ground, ...t.paths])] });
   if (t.edges.size) c.emit('barriers', { edges: [...t.edges] });

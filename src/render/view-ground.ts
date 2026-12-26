@@ -6,16 +6,17 @@ import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY } from '../core/grid.ts';
 import { Shade, patch, GLSL_CAUSTIC, GLSL_NOISE, GLSL_SWAY_PARS, noiseAt } from './view-shade.ts';
+import { Canopy } from './view-canopy.ts';
 import { GLSL_DEW } from './view-mood.ts';
 import { GLSL_SHEET, Sheet } from './view-sheet.ts';
 import { GLSL_BANK, GLSL_WILDS } from './view-landscapes.ts';
 import { GroundCover, COVER_VERTEX } from './view-groundcover.ts';
 import { shadowOnly } from './view-light.ts';
 import { flowPaths, lay } from './view-flow.ts';
-import { SURFACES } from './surface-data.ts';
+import { PAVING, PATH_MATH } from './view-paving.ts';
 import { GLSL_SURFACE, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -28,7 +29,8 @@ vec4 ripples(vec2 p){
 export const GLSL_TILES = /* glsl */`
 uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad;                // uPad: tiles of outside land stored round the map
 bool isWater(int id) { return ${WATER_ID.flatMap((wet, i) => wet ? ['id == ' + i] : []).join(' || ')}; }
-struct Cell { int a; int b; float m; float wet; float shore; float mown; };
+struct Cell { int a; int b; float m; float wet; float shore; float mown; ivec4 soils; vec4 pools; };
+float waterMix(Cell c, int id){ return dot(c.pools,vec4(equal(c.soils,ivec4(id)))); }
 Cell cellAt(vec2 p, bool tankFloor) {
   vec2 q = p - 0.5 + uPad, i = floor(q), f = q - i, hi = uSize + uPad * 2.0 - 1.0;
   ivec2 c0 = ivec2(clamp(i, vec2(0.0), hi)), c1 = ivec2(clamp(i + 1.0, vec2(0.0), hi));
@@ -52,6 +54,10 @@ Cell cellAt(vec2 p, bool tankFloor) {
   if (id.x != c.a && s.x > next) { next = s.x; c.b = id.x; } if (id.y != c.a && s.y > next) { next = s.y; c.b = id.y; }
   if (id.z != c.a && s.z > next) { next = s.z; c.b = id.z; } if (id.w != c.a && s.w > next) { next = s.w; c.b = id.w; }
   c.mown = dot(w, vec4((fl >> 3) & 7)) / 7.0; c.m = best - next; c.wet = dot(w, pond); c.shore = dot(w, vec4(t0.b, t1.b, t2.b, t3.b)) * 7.96875;
+  // Keep the four water fractions for the pond pass. Selecting just
+  // the dominant tile can split a reflection across a hard diagonal.
+  c.soils=id;
+  c.pools=w*pond/max(.0001,c.wet);
   return c;
 }
 `;
@@ -137,10 +143,9 @@ ${GLSL_TILES}${GLSL_WILDS}${GLSL_BANK}
 uniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform vec3 uPathC[${PATH_IDS.length}]; uniform vec3 uPathE[${PATH_IDS.length}];
 uniform float uSnow; uniform float uPlain; uniform vec4 uMonthMix; uniform vec2 uLamp; uniform float uGrid; uniform vec3 uField;
 varying vec3 vWorld; varying vec3 vLie; flat varying ivec2 vKind; varying float vTone; varying float vAux;
-float cut(float v, float fw){ return smoothstep(-fw, fw, v); }
+${PATH_MATH}
 /** Noise eased between its points, and still blurred with distance: for edges drawn where it crosses a value, which must neither kink nor glitter. */
 vec4 nzm(vec2 p){ vec2 i = floor(p), f = p - i; return textureGrad(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 64.0, dFdx(p) / 64.0, dFdy(p) / 64.0); }
-float ln(float d, float w, float fw){ return (1.0 - smoothstep(w - fw, w + fw, abs(d))) * min(1.0, w / fw + 0.25); }
 uniform highp sampler2DArray uSoil;
 uniform float uGroundPixels;
 ${GLSL_SURFACE}
@@ -270,131 +275,7 @@ vec4 flecks(vec2 p, int id, float fw){
   vec3 bloom = k < 0.55 ? vec3(1.0, 1.0, 0.96) : k < 0.8 ? vec3(1.0, 0.75, 0.05) : vec3(0.92, 0.35, 0.55); if (!leafy && k < 0.55) bloom = mix(vec3(0.95, 0.65, 0.05), bloom, smoothstep(r * 0.3, r * 0.42, length(d)));
   return vec4(leafy ? leaf : bloom, a * (leafy ? .76 : flatFlowers*.86));
 }
-vec3 paving(int id, vec2 p, float turn, float fw, vec3 base){
-  vec2 run = vec2(cos(turn * 3.15396), sin(turn * 3.15396)), b = vec2(dot(p, run), dot(p, vec2(-run.y, run.x)));      // along the way the path goes, and across it
-  float near = 1.0 - smoothstep(0.02, 0.075, fw);
-  if (id == 0) {                                    // dirt: packed earth with a few stones trodden into it
-    vec2 g = p / 0.055; vec2 c = floor(g); float h = hash1(c), r = length(fract(g) - 0.5 - (vec2(h, hash1(c + 3.0)) - 0.5) * 0.4);
-    float s = (1.0 - smoothstep(0.26, 0.42, r)) * near;
-    vec3 col = base * (0.97 + 0.05 * cut(nz(p * 0.7).x - 0.52, fwidth(p.x) * 0.5));
-    return mix(col, base * (h < 0.45 ? 0.82 : h < 0.75 ? 1.12 : 0.95), s * 0.75);
-  }
-  if (id == 1) {                                    // asphalt: patched, with pale expansion joints
-    float t = cut(nz(p * 0.55 + 3.0).y - 0.55, 0.02);
-    vec3 col = base * (0.98 + 0.05 * t); vec2 j = abs(fract(p * 0.5 + 0.5) - 0.5) * 2.0;
-    float h = hash1(floor(p / 0.035));
-    col *= 1.0 + (h - 0.5) * 0.14 * near;
-    return mix(col, vec3(0.62, 0.60, 0.58), max(ln(j.x, 0.02, fw), ln(j.y, 0.02, fw)) * 0.7);
-  }
-  if (id == 2) {                                    // herringbone
-    const float u = 0.125; vec2 c = floor(p / u), f = p / u - c; float k = mod(c.x - c.y, 4.0); vec2 q, o, size;
-    if (k < 1.0) { q = f; o = c; size = vec2(2.0, 1.0); } else if (k < 2.0) { q = f + vec2(1.0, 0.0); o = c - vec2(1.0, 0.0); size = vec2(2.0, 1.0); }
-    else if (k > 2.5) { q = f; o = c; size = vec2(1.0, 2.0); } else { q = f + vec2(0.0, 1.0); o = c - vec2(0.0, 1.0); size = vec2(1.0, 2.0); }
-    // Vary each fired brick while keeping the worn surface continuous
-    // across tile boundaries. Taper the sunlit arris before subpixel zoom.
-    vec2 e = min(q, size - q) * u;
-    float h = hash1(o), d = min(e.x, e.y), detail = 1. - smoothstep(.005, .02, fw);
-    float grain = 0.;
-    if (uNatural > 0.) {
-      const int clay = ${SURFACES.rock_boulder_cracked[0]};
-      grain = reliefOf(texture(uSurface, vec3(p*.72, float(clay))).rgb, clay);
-    }
-    d += .0016*grain*detail;
-    float rim = ln(d - .008, .004, fw)*detail;
-    float shade = e.x < e.y ? step(q.x, size.x*.5) : step(q.y, size.y*.5);
-    float heat = hash1(o + 5.);
-    vec3 brick = base * mix(vec3(.99, 1.22, 1.37), vec3(1.00, .88, .83), heat);
-    brick *= .96 + (.27*(h-.5) + .105*grain)*near + (shade-.55)*.34*rim;
-    // Fine, recessed mortar sits below the rounded edges of the pavers.
-    // The mortar is narrower than one pixel at park zoom. Keep a little
-    // pale lime across the footprint so the pattern still reads as brick.
-    float mortar = 1. - smoothstep(.003, .005 + fw*.78, max(0.,d));
-    vec3 lime = mix(vec3(.57,.395,.276), vec3(.41,.26,.17), detail);
-    return mix(mix(base*.98, brick, near), lime, mortar*(.53 + .27*detail)*near);
-  }
-
-  if (id == 3) {                                    // patterned tile: cream squares, a blue diamond on every corner, a red star in the middle of the tile
-    vec2 g = p * 2.0, c = floor(g), f = fract(g) - 0.5, a = abs(f), q = abs(fract(g + 0.5) - 0.5); float w = fw * 2.0, h = hash1(c), odd = mod(c.x + c.y, 2.0);
-    vec3 col = base * (0.95 + 0.08 * h);
-    col = mix(col, vec3(0.62, 0.17, 0.10), (1.0 - smoothstep(0.17 - w * 0.5, 0.17 + w * 0.5, max(a.x + a.y, max(a.x, a.y) * 1.45))) * odd * 0.85);
-    col = mix(col, vec3(0.86, 0.55, 0.12), (1.0 - smoothstep(0.17 - w * 0.5, 0.17 + w * 0.5, max(a.x + a.y, max(a.x, a.y) * 1.45))) * (1.0 - odd) * 0.85);
-    col = mix(col, vec3(0.07, 0.27, 0.42), (1.0 - smoothstep(0.2 - w * 0.5, 0.2 + w * 0.5, q.x + q.y)) * 0.9);
-    return mix(col, base * 0.55, max(ln(0.5 - a.x, 0.012, w), ln(0.5 - a.y, 0.012, w)) * 0.6 * near);
-  }
-  if (id == 5) {                                    // concrete: big pale slabs with a brushed face and tooled joints
-    vec2 c = floor(p + 0.5), e = 0.5 - abs(fract(p + 0.5) - 0.5); float h = hash1(c + 3.0), brush = nz(vec2(p.x * 2.0, p.y * 22.0) + h * 9.0).y;
-    vec3 col = base * (0.95 + 0.07 * h + (brush - 0.5) * 0.07 * near) * (1.0 + (hash1(floor(p / 0.03)) - 0.5) * 0.05 * near);
-    col = mix(col, base * 1.07, (1.0 - smoothstep(0.035, 0.05 + fw, min(e.x, e.y))) * 0.6);
-    return mix(col, base * 0.6, max(ln(e.x, 0.011, fw), ln(e.y, 0.011, fw)) * 0.8);
-  }
-  if (id == 6) {                                    // cobblestone: rounded setts, no two rows alike
-    const float s = 0.17; vec2 g = p / s; float row = floor(g.y); g.x += hash1(vec2(row, 4.0)) * 0.9 + sin(row * 2.4) * 0.3; vec2 c = floor(g), f = fract(g) - 0.5; float h = hash1(c), k = hash1(c + 23.0);
-    f = abs(f + (vec2(h, k) - 0.5) * 0.08); float r = length(max(f - vec2(0.24 + 0.05 * k, 0.24 + 0.04 * h), 0.0)), w = fw / s, stone = 1.0 - smoothstep(0.16 - w * 0.5, 0.2 + w * 0.5, r);
-    vec3 tone = base * (0.8 + 0.36 * h) * mix(vec3(1.05, 1.0, 0.92), vec3(0.93, 0.98, 1.06), k); tone *= 1.0 + 0.1 * (0.35 - length(f)) * near;
-    return mix(base * 0.92, mix(base * 0.52, tone, stone), near * 0.92);
-  }
-  if (id == 7) {                                    // staggered slabs with fine veins
-    vec2 q = p * vec2(2.0,4.0); q.x += mod(floor(q.y),2.0)*0.5;
-    vec2 seam = 0.5 - abs(fract(q)-0.5);
-    float tint = hash1(floor(q)), veins = sin(p.x*20.0 + p.y*44.0 + 6.0*nz(p*4.0).y);
-    vec3 stone = base * (0.77 + 0.47*tint + 0.13*smoothstep(.8,.99,veins)*near);
-    return mix(stone,base*.46,ln(min(seam.x*.5,seam.y*.25),.009,fw));
-  }
-  if (id == 8) {                                    // fired clay octagons with painted corner insets
-    vec2 q = p*3.0, d = abs(fract(q)-0.5);
-    float cutCorner = d.x + d.y;
-    vec3 paint = mix(base * (.82+.35*hash1(floor(q))), vec3(.08,.21,.24), smoothstep(.72-fw,.72+fw,cutCorner));
-    float seam = min(.5-max(d.x,d.y),abs(cutCorner-.72));
-    return mix(paint,vec3(.9,.76,.51),ln(seam,.025,fw*3.0)*.57*near);
-  }
-  if (id == 9) {                                    // waves of blue and ivory tesserae
-    vec2 q = p * 10.0, t = floor(q);
-    float band = .5+.5*sin(t.y*.72 + sin(t.x*.59)*1.35);
-    vec3 sea = mix(vec3(.035,.21,.31),base*1.4,band);
-    sea = mix(sea,vec3(.9,.86,.66),step(.94,band))*(.82+.34*hash1(t));
-    vec2 seam = .5-abs(fract(q)-.5);
-    return mix(mix(base,sea,.78+.22*near),base*.47,ln(min(seam.x,seam.y),.05,fw*10.0)*near);
-  }
-  if (id == 10) {                                   // cedar rounds and growth rings
-    vec2 q = p*4.0; q.x += .5*mod(floor(q.y),2.0);
-    float h = hash1(floor(q)), r = length(fract(q) - .5);
-    vec3 roundel = base * (.79+h*.43+.13*sin(r*61.0+h*6.0)*near);
-    return mix(roundel,base*.29,smoothstep(.48-fw*4.0,.48+fw*4.0,r)*.9);
-  }
-  if (id == 11) {                                   // alternating three-toed tracks in sandstone
-    vec2 q = b.yx;
-    q.y *= 2.0; float foot = mod(floor(q.y), 2.0)-.5;
-    vec2 k = (fract(q) - vec2(.5+.26*foot,.54)) * vec2(1.0,.5);
-    float print = length(k*vec2(.93,1.12))-.095;
-    for (int i = -1; i <= 1; i++) {
-      vec2 u = vec2(float(i)*.088,-.17+abs(float(i))*.04);
-      float t = clamp(dot(k,u)/dot(u,u),0.0,1.0);
-      print = min(print,length(k-t*u)-.059+.042*t);
-    }
-    return mix(base*(.9+.14*nz(p*6.0).x),base*.43,1.0-smoothstep(-fw,fw,print));
-  }
-                                                    // boardwalk: planks across the way you walk
-  const float w = 1. / 7.;
-  float n = floor(b.x / w), across = fract(b.x / w) - .5;
-  float row = b.y*.5 + .5*mod(n, 2.), along = fract(row);
-  float h = hash1(vec2(n, floor(row)));
-  float e = (.5-abs(across))*w, end = (.5-abs(along-.5))*2.;
-  float grain = nz(vec2(b.x*21., b.y*1.6)).x - .5;
-  if (uNatural > 0.) {
-    const int wood = ${SURFACES.rough_wood[0]};
-    // Sample between the plank edges. An unbroken grain along the board
-    // makes the shaded seams line up with the nail pairs.
-    vec2 uv = b*vec2(1.25, .64) + vec2(.026*grain, 0.);
-    grain += reliefOf(texture(uSurface, vec3(uv, float(wood))).rgb, wood)*.43;
-  }
-  vec3 col = base * (1. + (.30*(h-.5) + .25*grain - .093*abs(across))*near);
-  vec2 nail = vec2((abs(across)-.244)*w, abs(fract(b.y)-.5)-.411);
-  col = mix(col, vec3(.105,.07,.05), (1.-smoothstep(.0045,.0045+fw,length(nail)))*near*.72);
-  float edge = min(e, end);
-  col *= 1. + .14*ln(edge-.011,.004,fw)*step(0.,across)*near;
-  return mix(col, base*.29, ln(edge,.0055,fw)*.93);
-
-}
+${PAVING}
 `;
 
 const PAINT = /* glsl */`
@@ -404,7 +285,7 @@ vec2 gp = vWorld.xz; float fw = max(length(vec2(fwidth(gp.x), fwidth(gp.y))) * 0
 ivec2 gt = ivec2(clamp(floor(gp + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)); vec4 gd = texelFetch(uTiles, gt, 0); int flags = int(gd.g * 255.0 + 0.5);
 float inTank = 0.0; vec3 g;
 if (vKind.x == 0) {
-  bool tankFloor = (flags & 2) != 0; Cell c = cellAt(warp(gp), tankFloor); c.wet = fray(c.wet, gp);
+  bool tankFloor = (vKind.y & ${TANK_FLOOR}) != 0; Cell c = cellAt(warp(gp), tankFloor); c.wet = fray(c.wet, gp);
   vec4 n1 = nz(gp * 0.17), n2 = nz(gp * 0.92 + 11.0); int id = c.a, id2 = c.b;
   // Two grounds meet where the taller stands over the lower: tufts lean out over sand, stones lie half sunk in grass.
   vec3 face = normalize(vLie); float h1, h2, rise = length(face.xz) / max(face.y, 0.05) / ${(ROLL * 2).toFixed(2)}, steep = 1.0 - 1.0 / sqrt(1.0 + rise * rise);
@@ -557,6 +438,7 @@ const LIGHT_PARS = /* glsl */`
 #ifdef SEA
 ${GLSL_RIPPLES}
 #endif
+uniform sampler2D uCanopy; uniform vec4 uCanopyAt; uniform float uPlain;
 ${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
 ${GLSL_CAUSTIC}
@@ -581,6 +463,14 @@ if (vSpray.x > 0.) {
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0, 0.99, 0.95), smoothstep(0.71, 0.89, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.45), near); }
 #endif
+// Light passes through the leaves. Retain the blue of the sky in the
+// shadow. The real shadow map, when present, already handles direct sun.
+vec2 soft = texture2D(uCanopy,vWorld.xz*uCanopyAt.xy+uCanopyAt.zw).rg;
+paint.rgb *= (1.0 - soft.x * vec3(.32,.30,.245));
+if(uPlain>.5){
+  float shadow = soft.y * (1. - .79 * uDusk);
+  paint.rgb *= 1. - shadow * vec3(.62,.54,.385);
+}
 // An overlay moves by the second, so it is laid over the paint and never kept in it. Lines of the grid go on top: the sheet says how dark in its alpha.
 if (uOverOn > 0.0 && vOwn.a < 0.5 && (int(texelFetch(uTiles, ivec2(clamp(floor(vWorld.xz + uPad), vec2(0.0), uSize + uPad * 2.0 - 1.0)), 0).g * 255.0 + 0.5) & 1) != 0) {
   vec4 o = texture2D(uOver, vWorld.xz / uSize); paint.rgb = mix(mix(paint.rgb, vec3(dot(paint.rgb, vec3(0.3, 0.6, 0.1)) * 0.75 + 0.16), 0.6 * uOverOn), o.rgb, o.a * uOverOn);
@@ -598,6 +488,7 @@ export const UNDER = { ground: 1 } as const;
 
 export class Ground {
   readonly cover: GroundCover;
+  readonly canopy: Canopy;
   readonly u = { uCover: { value: new THREE.Vector3() }, uTiles: { value: null as THREE.DataTexture | null }, uSize: { value: new THREE.Vector2(1, 1) }, uPad: { value: 0 }, uOver: { value: null as THREE.DataTexture | null }, uOverOn: { value: 0 }, uGrid: { value: 0 }, uField: { value: new THREE.Color() } };
   /** What is drawn: the sheet under the light. `paint` works out what goes on the sheet. */
   readonly material: THREE.MeshLambertMaterial; private readonly paint: THREE.ShaderMaterial; private readonly depth = shadowOnly('solid'); readonly sheet = new Sheet();
@@ -624,8 +515,9 @@ export class Ground {
     const tex = (d: Uint8Array, f: THREE.MagnificationTextureFilter, pad = 0) => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, w.w + pad * 2, w.h + pad * 2, THREE.RGBAFormat); t.magFilter = f; t.minFilter = f; t.needsUpdate = true; return t; };
     this.u.uTiles.value = tex(this.tiles, THREE.NearestFilter, A); this.u.uPad.value = A; this.u.uOver.value = tex(this.over, THREE.LinearFilter); this.u.uSize.value.set(w.w, w.h);
     this.u.uField.value = shade.field;
+    this.canopy = new Canopy(w,sample);
     this.material = patch(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), shade, {
-      key: 'ground', uniforms: { ...this.u, ...this.sheet.u, uSprays:{ value: leafBoard() } }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
+      key: 'ground', uniforms: { ...this.u, ...this.sheet.u, uCanopy:{value:this.canopy.texture}, uCanopyAt:{value:this.canopy.uv}, uSprays:{ value: leafBoard() } }, vertexPars: VERT_PARS, vertexBegin: VERT, fragmentPars: LIGHT_PARS, color: LIT,
       // Only flip the two-sided sprays. A smoothed ridge can point away
       // from the camera even while its front triangles are visible.
       normal: 'if (vOwn.a > 0.5 && normal.z < 0.) normal = -normal;',
@@ -654,8 +546,13 @@ export class Ground {
   private readonly seen = { grid: 0, plain: 0, soft: -1 };
   /** Where the sole of a boot comes to rest: on the slab, on the soil, at the bottom of a ditch, or wading to the hip. */
   footing(x: number, y: number): number {
-    const r = this.relief, w = r.world, tx = Math.min(w.w - 1, Math.max(0, Math.floor(x))), ty = Math.min(w.h - 1, Math.max(0, Math.floor(y))), t = ty * w.w + tx, level = groundY(w, x, y); if (r.flow?.near[t] ? r.flow.covers(x, y) : w.path[t]) return level + PATH_RISE; if (r.tank[t] || w.path[t]) return level;
-    const d = ditches(r, tx, ty); return Math.max(reliefY(r, x, y, d, nearWater(r, tx, ty)), d.length ? -9 : level - WATER_DROP - 0.17);
+    const r = this.relief, w = r.world, level = groundY(w, x, y);
+    const [u, v] = r.flow?.fences?.grid(x, y) ?? [x, y];
+    const i = Math.min(w.w - 1, Math.max(0, Math.floor(u))), j = Math.min(w.h - 1, Math.max(0, Math.floor(v))), t = j * w.w + i;
+    if (r.flow?.near[t] ? r.flow.covers(x, y) : w.path[t]) return level + PATH_RISE;
+    if (r.tank[t] || w.path[t]) return level;
+    const d = ditches(r, i, j);
+    return Math.max(reliefY(r, u, v, d, nearWater(r, i, j)) + level - groundY(w, u, v), d.length ? -9 : level - WATER_DROP - 0.17);
   }
   /** Copy everything the shader needs to know about each tile. Small enough to do whole. */
   readTiles(sim: Sim): void {
@@ -797,7 +694,7 @@ export class Ground {
   dispose(): void {
     this.scene.remove(this.group);
     for (const m of this.chunks) m?.geometry.dispose();
-    this.cover.dispose(); this.rim?.geometry.dispose();
+    this.canopy.dispose(); this.cover.dispose(); this.rim?.geometry.dispose();
     this.sheet.dispose(); this.material.dispose(); this.paint.dispose(); this.depth.dispose(); this.plain.dispose(); this.u.uTiles.value!.dispose(); this.u.uOver.value!.dispose();
   }
 }

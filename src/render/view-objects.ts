@@ -1,5 +1,9 @@
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
+import {isLedgeStone} from '../core/ledge.ts';
+import { workshopModel } from './models-workshop.ts';
+import { facadeKey } from '../content/architecture.ts';
+import type { Facade } from '../core/types.ts';
 import { hub, WHEEL, gondola, spokes } from './models-midway.ts';
 import type { Sim, Prop, Building, PropId, BarrierId, BuildingId, EdgingId, BuildingRole, Rot, Ghost, PaintId, World } from '../core/types.ts';
 import { PROPS } from '../content/props.ts';
@@ -13,8 +17,7 @@ import { angDiff, edgeInfo, edgeTiles, footprint, groundY, tileEdges, vertexLeve
 import { LEVEL_H } from '../core/types.ts';
 import { Kit } from './kit.ts';
 import { propModel, buildingModel, barrierModel, itemModel } from './models.ts';
-import type { Dinner } from './models-food.ts';
-import { SPECIES } from '../content/species.ts';
+import { trays } from '../sim/meals.ts';
 import { Shade, patch, monthFloat, plantSeason, packState, GLSL_SWAY, GLSL_SWAY_PARS, type Season } from './view-shade.ts';
 import { Batch, Pool, type Culler, type Slot, type PoolOpts } from './view-batch.ts';
 import type { Ground } from './view-ground.ts';
@@ -32,7 +35,7 @@ import { leafBoard } from './view-texture.ts';
 import { isSign } from '../sim/signs.ts';
 import { coatOf, stainable } from '../content/paints.ts';
 import { GLSL_TAG, GLSL_UNTAG } from './surface-tag.ts';
-import { PAINT, PAINT_PARS, buildingMarks, fenceMarks, paintUniforms, tag, wear } from './models-paint.ts';
+import { PAINT, PAINT_PARS, buildingMarks, workshopMarks, fenceMarks, paintUniforms, tag, wear } from './models-paint.ts';
 
 /* ------------------------------------------------------------------ materials */
 const INST_V = /* glsl */`
@@ -200,9 +203,9 @@ export class Stuff {
       const m = new THREE.MeshLambertMaterial({ vertexColors: true });
       return cover && !indoors ? sampled(m) : m;
     };
-    this.plant = patch(base(), shade, { indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uPerch: { value: this.perch }, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
+    this.plant = patch(base(), shade, { indoors, byWater: !indoors, key: indoors ? 'catalog-plant' : 'plant', uniforms: { ...details, uPerch: { value: this.perch }, uLeaf: { value: leafBoard() } }, vertexPars: GLSL_SWAY_PARS + INST_V + GLSL_LEAF_PARS + PLANT_DATA, vertexBegin: GLSL_SWAY + INST_B + GLSL_LEAF + UP, fragmentPars: INST_F + GLSL_LEAF_FRAG_PARS + PLANT_DATA + GLSL_SURFACE, color: PLANT, light: PLANT_LIGHT }); this.plant.defines = { ONE_LOOK: '' };
     this.solid = patch(base(), shade, {
-      indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
+      indoors, byWater: !indoors, key: indoors ? 'catalog-solid' : 'solid', uniforms: { ...details, ...paintUniforms }, vertexPars: INST_V + MASONRY_PARS + PAINT_PARS,
       vertexBegin: INST_B + 'vBuild = position;' + GLSL_UNTAG + PAINT, fragmentPars: INST_F + MASONRY_PARS + GLSL_SURFACE, color: SOLID,
     });
     this.glass = patch(Object.assign(base(false), { transparent: true, depthWrite: false, opacity: 0.13, side: THREE.DoubleSide }), shade, { key: 'glass', vertexPars: INST_V, vertexBegin: INST_B, fragmentPars: INST_F,
@@ -260,18 +263,35 @@ export const solidShape = (key: string, make: () => THREE.BufferGeometry | undef
   if (dyes) tag(s, dyes(s));
   shapes.set(key, s); return s;
 };
-export const barrierShape = (id: BarrierId, gate: boolean) => { const k = `barrier:${id}:${gate}`; let m: ReturnType<typeof barrierModel> | null = null; const get = () => (m ??= barrierModel(id, gate)); return { body: solidShape(k + ':body', () => get().body, 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) }; };
+export const barrierShape = (id: BarrierId, gate: boolean, edge=0) => {
+  const variant=id==='rock_bluff'&&!gate&&edge ? Math.floor(hash2(edge,51)*5) : 0;
+  const k = `barrier:${id}:${gate}:${variant}`;
+  let m: ReturnType<typeof barrierModel> | null = null;
+  const get = () => (m ??= barrierModel(id, gate, variant));
+  return { variant, body: solidShape(k + ':body', () => get().body, 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) };
+};
 const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
 /** Who hangs up bulbs and a lit sign in the evening (view-lamps.ts). */
 export const FESTIVE: ReadonlySet<BuildingRole> = new Set(['entrance', 'food', 'drink', 'shop']);
-export function buildingShape(id: BuildingId) {
+// A workshop can produce thousands of combinations. Cache only recent
+// models. Placed buildings have their own copies in the park's batches.
+const fitted = new Map<string, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: null; spin: null }>();
+export function buildingShape(id: BuildingId, facade?: Facade) {
+  if (facade) {
+    const key = id + '/' + facadeKey(facade), known = fitted.get(key);
+    if (known) return known;
+    const m = workshopModel(id, facade), body = scalar(slim(m.body), 'aGlow', () => 0);
+    markMaterials(body); tag(body, workshopMarks(body));
+    const parts = { body, glow: m.glow ? scalar(slim(m.glow), 'aGlow', () => 1) : null, glass: null, spin: null };
+    if (fitted.size >= 64) fitted.delete(fitted.keys().next().value!);
+    fitted.set(key, parts);
+    return parts;
+  }
   let p = buildingParts.get(id); if (p) return p;
   const m = buildingModel(id); p = { body: solidShape(`b:${id}:body`, () => m.body, 0, g => buildingMarks(id, g))!, glow: solidShape(`b:${id}:glow`, () => m.glow, 1), glass: solidShape(`b:${id}:glass`, () => m.glass), spin: solidShape(`b:${id}:spin`, () => m.spin, 0, g => buildingMarks(id, g)) };
   if (isSign(id) || FESTIVE.has(BUILDINGS[id]?.role)) markSigns(p.body, id === 'exhibit_sign' ? 0.3 : id === 'welcome_arch' ? 1.3 : 0.98);
   buildingParts.set(id, p); return p;
 }
-/** What is on the menu, by who lives there. */
-const dinnerFor = (sim: Sim, exhibit: number): Dinner => { const a = sim.d.animalsIn(exhibit)[0], d = a && SPECIES[a.species].diet; return d === 'carnivore' ? 'meat' : d === 'piscivore' || d === 'filter' || a?.species === 'platypus' ? 'fish' : 'greens'; };
 /** A trestle across the door of anything that is shut. */
 const trestle = () => { const k = new Kit(); for (const x of [-0.17, 0.17]) { k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, 0.045], r: [-0.35, 0, 0] }); k.box(0.025, 0.24, 0.025, '#6E4A33', { p: [x, 0.11, -0.045], r: [0.35, 0, 0] }); } for (let i = 0; i < 6; i++) k.box(0.075, 0.07, 0.03, i % 2 ? '#FFFFFF' : '#F2476A', { p: [-0.1875 + i * 0.075, 0.2, 0] }); return k.build(); };
 const block = () => { const k = new Kit(); k.box(1, 1, 1, '#A9A294', { p: [0, -0.5, 0] }); return k.build(); };
@@ -309,11 +329,13 @@ export function buildingSpot(sim: Sim, def: BuildingId, x: number, y: number, ro
 }
 const inTank = (sim: Sim, b: Building): boolean => { const id = sim.d.exhibitAt[b.y * sim.state.world.w + b.x]; return !!id && !!sim.d.byId.exhibit(id)?.tank; };
 /** One edge of barrier: x runs along the edge and is sheared to the ground at both ends, so posts stay upright. */
-export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0, flip = false): THREE.Matrix4 {
-  const w = sim.state.world, i = edgeInfo(w, e), x0 = i.x, y0 = i.y, x1 = i.horizontal ? i.x + 1 : i.x, y1 = i.horizontal ? i.y : i.y + 1;
-  const a = vertexLevel(w, x0, y0) * LEVEL_H, b = vertexLevel(w, x1, y1) * LEVEL_H, s = flip ? -1 : 1, dx = (x1 - x0) * s, dz = (y1 - y0) * s;
-  // Local z is the edge direction turned a quarter clockwise seen from above: south of an east-running edge.
-  return out.set(dx, -dz * lean, -dz, (x0 + x1) / 2, (b - a) * s, 1 - Math.abs(lean) * 0.5, 0, (a + b) / 2, dz, dx * lean, dx, (y0 + y1) / 2, 0, 0, 0, 1);
+export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0, flip = false, lines = flowOn(sim.state.world)?.fences): THREE.Matrix4 {
+  const w = sim.state.world, { x, y, horizontal } = edgeInfo(w, e), ex = horizontal ? x + 1 : x, ey = horizontal ? y : y + 1;
+  const [x0, y0] = lines ? lines.at(x, y) : [x, y], [x1, y1] = lines ? lines.at(ex, ey) : [ex, ey];
+  const a = groundY(w, x0, y0), b = groundY(w, x1, y1), s = flip ? -1 : 1, dx = (x1 - x0) * s, dz = (y1 - y0) * s;
+  // Only the run changes length. Give the panels their full thickness even on a diagonal.
+  const length = Math.hypot(dx, dz), nx = -dz / length, nz = dx / length;
+  return out.set(dx, nx * lean, nx, (x0 + x1) / 2, (b - a) * s, 1 - Math.abs(lean) * 0.5, 0, (a + b) / 2, dz, nz * lean, nz, (y0 + y1) / 2, 0, 0, 0, 1);
 }
 /** Moats show their wall to the animals. Everything else shows its face to the guests. */
 export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId): boolean {
@@ -337,6 +359,9 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
     if (p.needs === 'tidal' || def === 'cattail' || def === 'soft_rush' || def === 'sea_stars' || def === 'urchin_pool' || def === 'mussel_bed')
       return groundY(w, x, z) - WATER_DROP - p.height * .23;
   }
+  // The ledge is level. Its skirt extends into the slope, keeping
+  // the centre and height shared with the jump planner.
+  if(isLedgeStone(def)&&!r.tank[t])return groundY(w,x,z);
   const center = reliefY(r, x, z, ditches(r, tx, ty), nearWater(r, tx, ty)) - .012;
   // A wide outcrop crosses a hillside. Bury the uphill face so the
   // downhill columns and loose stones keep contact with the surface.
@@ -351,7 +376,12 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
 }
 /** Where a plant is drawn: where it grows, unless a path bends across that spot. */
 export function besidePath(sim: Sim, def: PropId, x: number, y: number): [number, number] {
-  const w = sim.state.world, d = PROPS[def]; return w.path[Math.floor(y) * w.w + Math.floor(x)] ? [x, y] : clearOf(w, x, y, def === 'clipped_hedge' ? 0.26 : d.size === 1 ? d.kind === 'garden' ? 0.2 : 0.13 : d.kind === 'rock' ? 0.42 : 0.2);
+  const w = sim.state.world, d = PROPS[def], flow = flowOn(w);
+  if (!flow || w.path[Math.floor(y) * w.w + Math.floor(x)]) return [x, y];
+  if(isLedgeStone(def))return [x,y];
+  if (flow.fences) [x, y] = flow.fences.at(x, y);
+  const room = def === 'clipped_hedge' ? 0.26 : d.size === 1 ? d.kind === 'garden' ? 0.2 : 0.13 : d.kind === 'rock' ? 0.42 : 0.2;
+  return flow.clear(x, y, -room);
 }
 export function plantMatrix(m: THREE.Matrix4, def: PropId, x: number, y: number, z: number, rot = 0, scale = 1) {
   if (def === 'clipped_hedge') return m.makeRotationY(Math.round(rot / (Math.PI / 2)) * Math.PI / 2).setPosition(x, y, z);
@@ -475,9 +505,9 @@ export class Barriers {
     }
   }
   private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
-    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
+    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate, e), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
     const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, cond, t, stain, body: { pool: null, i: -1 }, glass: null };
-    this.pool(`${id}:${gate}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
+    this.pool(`${id}:${gate}:${shape.variant}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
   }
@@ -505,24 +535,30 @@ export class Barriers {
   }
   /** What is drawn on an edge now, 0 for nothing. */
   type(e: number): number { return this.all.get(e)?.type ?? 0; }
-  /** After the ground moved, or as boards weather. */
-  refit(sim: Sim): void {
-    for (const [e, f] of this.all) { f.cond = sim.state.world.barrierCond[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, f.op); f.y = m.elements[13]; for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
+  /** Re-seat both panels at a joint even when only the adjoining fence changed. */
+  private fit(sim: Sim, e: number, f: Fence): void {
+    f.cond = sim.state.world.barrierCond[e];
+    const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, f.op);
+    f.x = m.elements[12]; f.y = m.elements[13]; f.z = m.elements[14];
+    for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); }
   }
+  refit(sim: Sim): void { for (const [e, f] of this.all) this.fit(sim, e, f); }
   weather(sim: Sim, dt: number): void {
     if ((this.clock += dt) < 0.8) return; this.clock = 0; const c = sim.state.world.barrierCond;
-    for (const [e, f] of this.all) { if (Math.round(c[e] / 10) === Math.round(f.cond / 10)) continue; f.cond = c[e]; const m = barrierMatrix(sim, e, mA, this.lean(e, BARRIER_IDS[f.type - 1], f.cond), f.flip), s = packState(f.cond, f.op); f.y = m.elements[13]; for (const k of [f.body, f.glass]) if (k) { k.pool!.move(k.i, m); k.pool!.state(k.i, s); } }
+    for (const [e, f] of this.all) if (Math.round(c[e] / 10) !== Math.round(f.cond / 10)) this.fit(sim, e, f);
   }
   commit(c: Culler): void { for (const p of this.pools.values()) p.commit(c); }
   dispose(): void { for (const p of this.pools.values()) p.dispose(); this.pools.clear(); this.all.clear(); }
 }
 
 /* ------------------------------------------------------------------ buildings and small furniture */
-interface House { b: Building; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
+interface House { b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
+  private edited = -1;
+  restyled = 0;
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
-  private readonly piles = new Map<number, { i: number; at: number; what: Dinner }>(); private clock = 1;
+  private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
   constructor(private scene: THREE.Object3D, private stuff: Stuff, private ground: Ground) {
     this.solid = new Batch(scene, stuff.solid, { cast: true, depth: stuff.solidDepth, stationary: true });
@@ -532,10 +568,12 @@ export class Houses {
   }
   get(id: number): House | undefined { return this.all.get(id); }
   sync(sim: Sim, force = false): void {
-    if (!force && sim.d.versions.buildings === this.version) return; this.version = sim.d.versions.buildings;
+    if (!force && sim.d.versions.buildings === this.version && this.edited === sim.edits) return;
+    this.version = sim.d.versions.buildings; this.edited = sim.edits;
     const live = new Set<number>();
     for (const b of sim.state.buildings) {
-      live.add(b.id); const h = this.all.get(b.id); if (h && h.b.x === b.x && h.b.y === b.y && h.rot === b.rot) { h.b = b; continue; }
+      live.add(b.id); const h = this.all.get(b.id); if (h && h.b.x === b.x && h.b.y === b.y && h.rot === b.rot && h.style === facadeKey(b.facade)) { h.b = b; continue; }
+      if (h && h.style !== facadeKey(b.facade)) this.restyled++;
       if (h) this.drop(b.id, h); if (BUILDINGS[b.def]) this.put(sim, b);
     }
     for (const [id, h] of this.all) if (!live.has(id)) this.drop(id, h);
@@ -562,8 +600,8 @@ export class Houses {
     } else if (h.base >= 0) { this.solid.remove(h.base); h.base = -1; }
   }
   private put(sim: Sim, b: Building): void {
-    const g = buildingShape(b.def), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${part}`, () => geo), id) : -1;
-    const h: House = { b, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
+    const style = facadeKey(b.facade), g = buildingShape(b.def, b.facade), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${style}:${part}`, () => geo), id) : -1;
+    const h: House = { b, style, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
     if (b.def === 'ferris_wheel') {
       // In the menu the wheel is one mesh. In the park each cabin hangs from its own pivot.
       const part = (name: string, make: () => THREE.BufferGeometry) =>
@@ -623,12 +661,27 @@ export class Houses {
     this.feed(sim); this.sweep(sim);
   }
   private feed(sim: Sim): void {
-    const w = sim.state.world, live = new Set<number>();
+    const w = sim.state.world, live = new Set<string>();
     for (const e of sim.state.exhibits) {
-      if (e.food < 0.5 || e.foodAt < 0 || e.tank) continue; live.add(e.id); const had = this.piles.get(e.id), what = dinnerFor(sim, e.id); if (had && had.at === e.foodAt && had.what === what) continue;
-      const x = (e.foodAt % w.w) + 0.5, y = ((e.foodAt / w.w) | 0) + 0.5; mA.compose(v1.set(x, this.ground.relief.exhibitAt.length ? groundY(w, x, y) : 0, y), q.setFromAxisAngle(Y, e.id), v2.setScalar(1));
-      if (had && had.what === what) { this.solid.move(had.i, mA); had.at = e.foodAt; }
-      else { if (had) this.solid.remove(had.i); const i = this.solid.add(this.solid.shape('food:' + what, () => solidShape('food:' + what, () => itemModel(what))!), mA); this.solid.look(i, 1, 1, 1, 20 + packState(100, 1)); this.piles.set(e.id, { i, at: e.foodAt, what }); }
+      if (e.foodAt < 0 || e.tank) continue;
+      const herd=sim.d.animalsIn(e.id);
+      // Keep the last helping on view while someone is actually taking
+      // bites. Don't move a supper that has already been picked up.
+      const last=e.food<=.05;
+      if(last&&!herd.some(a=>a.plan==='feed'&&a.act==='eat'))continue;
+      for(const {what,x,y,scale} of trays(herd,w.w,e.foodAt)){
+        if(last&&!herd.some(a=>a.plan==='feed'&&a.act==='eat'&&Math.hypot(a.tx-x,a.ty-y)<.05))continue;
+        const id=e.id+':'+what,had=this.piles.get(id);
+        live.add(id);
+        const z=groundY(w,x,y);
+        if(had&&had.x===x&&had.y===y&&had.z===z&&had.scale===scale)continue;
+        mA.compose(v1.set(x,z,y),q.setFromAxisAngle(Y,e.id),v2.setScalar(scale));
+        const key='food:'+what;
+        const i=had?had.i:this.solid.add(this.solid.shape(key,()=>solidShape(key,()=>itemModel(what))!),mA);
+        if(had)this.solid.move(i,mA);
+        else this.solid.look(i,1,1,1,20+packState(100,1));
+        this.piles.set(id,{i,x,y,z,scale});
+      }
     }
     for (const [id, p] of this.piles) if (!live.has(id)) { this.solid.remove(p.i); this.piles.delete(id); }
   }

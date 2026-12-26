@@ -2,7 +2,7 @@
 import { h, Binds, cameFrom, isPhone, reducedMotion, segmented } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { api } from './simapi.ts';
-import { centreOf, gauge, iconBtn, stars } from './parts.ts';
+import { btn, centreOf, gauge, iconBtn, stars } from './parts.ts';
 import { forecast, SKY } from './forecast.ts';
 import { weather } from '../sim/weather.ts';
 import { MiniMap } from './minimap.ts';
@@ -43,7 +43,8 @@ export class Hud {
     rate.append(stars(b, () => S().rating / 20));
     date.prepend(b.swap(h('i', { class: 'cell-i sky' }), () => weather(S()), () => icon(weather(S()), 'sky-' + weather(S()))));
     date.append(b.text(h('small', { class: 'day-name' }), () => SEASON[api.season(app.sim())] + ' · Day ' + (1 + Math.floor(S().tick / TICKS_PER_DAY) % DAYS_PER_MONTH)));
-    this.bar = h('footer', { class: 'bar wood' }, speed, date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Guests in the zoo', () => S().guests.reduce((n, g) => n + g.members.length, 0), () => meanOf(S().guests, g => g.mood)), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
+    const openZoo=btn('Open zoo',()=>app.opening(),{icon:'play',cls:'plan-open',title:'Choose your budget and goals, then open the gates'});
+    this.bar = h('footer', { class: 'bar wood' }, b.show(speed,()=>!S().planning), b.show(openZoo,()=>!!S().planning), date, cash, cell('animals', 'paw', 'Animals', 'Your animals', () => S().animals.length, () => meanOf(S().animals, a => a.happiness)), cell('guests', 'crowd', 'Guests', 'Guests in the zoo', () => S().guests.reduce((n, g) => n + g.members.length, 0), () => meanOf(S().guests, g => g.mood)), cell('exhibits', 'yard', 'Exhibits', 'Your exhibits', () => S().exhibits.length), cell('staff', 'person', 'Staff', 'Your staff', () => S().staff.length), rate);
     /* the corner */
     this.map = new MiniMap(app); const v = app.game.view, eye = iconBtn('eye', 'What the map shows (O)', e => this.popover(e.currentTarget as HTMLElement, 'What the map shows', x => this.overlayCard(x)), 'rd rd-eye'); eye.dataset.coach = 'overlay'; b.attr(eye, 'aria-pressed', () => String(app.overlay() !== 'none'));
     const sun = iconBtn('light', 'Light (K)', e => this.popover(e.currentTarget as HTMLElement, 'Light', x => lightCard(app, x, () => this.closePop())), 'rd rd-sun'); b.attr(sun, 'title', () => `Light: ${LIGHTS[app.prefs.light].name} (K)`); b.attr(sun, 'aria-pressed', () => String(app.prefs.light !== 'day'));
@@ -124,7 +125,7 @@ class Newsline {
 /** Bills that come round by themselves. They are in the accounts, and over the animals they would only be in the way. */
 const ROUTINE = new Set<LedgerKey>(['feed', 'upkeep']);
 const RISE = 34;                                             // pixels a slip climbs in its life
-const PANELS = '.side,.panel,.corner,.bar,.inspect,.news>.line,.legend,.book,.pop,.toolcard,.newex,.coach';
+const PANELS = '.side,.panel,.corner,.bar,.inspect,.news>.line,.legend,.book,.pop,.toolcard,.newex,.coach,.build-shortcuts,.view-actions,.place-name:not([hidden])';
 
 /** What everything that floats keeps off: the animals first, then the panels. */
 class Keepoff {

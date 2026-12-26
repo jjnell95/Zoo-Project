@@ -1,10 +1,10 @@
 // Small settings kept in this browser. Everything works without storage, it just forgets.
 import type { LightId } from '../core/types.ts';
 import { isLight } from './daylight.ts';
-export interface Prefs { music: number; effects: number; quality: 'auto' | 'low' | 'high'; thoughts: boolean; still: boolean; size: 'normal' | 'large'; coachDone: boolean; map: boolean; goals: boolean; handTip: boolean; brush: string; light: LightId }
+export interface Prefs { music: number; effects: number; quality: 'auto' | 'low' | 'high'; thoughts: boolean; still: boolean; size: 'normal' | 'large'; coachDone: boolean; map: boolean; goals: boolean; handTip: boolean; compactBuild?: boolean; placeNames?: 'auto'|'on'|'off'; brush: string; light: LightId }
 const KEY = 'mm-prefs';
 const roomy = () => typeof innerWidth === 'undefined' || (innerWidth >= 720 && innerHeight >= 480);
-const base = (): Prefs => ({ music: 0.5, effects: 0.7, quality: 'auto', thoughts: true, still: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, size: 'normal', coachDone: false, map: roomy(), goals: roomy(), handTip: false, brush: 'square', light: 'day' });
+const base = (): Prefs => ({ music: 0.5, effects: 0.7, quality: 'auto', thoughts: true, still: typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, size: 'normal', coachDone: false, map: roomy(), goals: roomy(), handTip: false, placeNames:'auto', compactBuild: false, brush: 'square', light: 'day' });
 export function loadPrefs(): Prefs {
   const p = base();
   try { const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>; for (const k of Object.keys(p)) if (typeof raw[k] === typeof (p as unknown as Record<string, unknown>)[k]) (p as unknown as Record<string, unknown>)[k] = raw[k]; } catch { /* private window */ }

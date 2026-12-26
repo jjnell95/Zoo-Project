@@ -3,6 +3,7 @@
 // something is built, so a loaded game moves exactly as it would have.
 import type { Sim, Animal, Building, SpeciesDef, World } from '../core/types.ts';
 import { TERRAIN, TERRAIN_IDS, PROPS, BUILDINGS, SPECIES, soilType } from '../content/index.ts';
+import {isLedgeStone} from '../core/ledge.ts';
 import { BOUGHS, GRIP } from '../core/canopy.ts';
 import { bodyOf, type Body } from '../core/bodies.ts';
 import { groundY, angDiff, clamp, edgeBetween, edgeTiles, footprint, hEdge, tileEdges, vEdge } from '../core/grid.ts';
@@ -49,7 +50,12 @@ function land(s: Sim): Land {
   for (const b of s.state.buildings) {
     if (flatOnGround(b)) continue;
     const [fw, fd] = footprint(BUILDINGS[b.def], b.rot);
-    for (let y = b.y; y < b.y + fd; y++) for (let x = b.x; x < b.x + fw; x++) c.solid[y * w.w + x] |= enterable(b) ? DEN : HARD;
+    const flag = enterable(b) ? DEN : HARD;
+    for (let y = b.y; y < b.y + fd; y++) for (let x = b.x; x < b.x + fw; x++) {
+      const t = y * w.w + x;
+      // The pool has its own floor. Painting water underneath must not seal its seats.
+      c.solid[t] = b.def === 'hot_spring' ? DEN : c.solid[t] | flag;
+    }
   }
   for (const b of s.state.buildings) if (BUILDINGS[b.def].shelter) hangDoors(s, c, b);
   for (const e of s.state.exhibits) bridge(s, c, e.tiles);
@@ -121,7 +127,7 @@ export const groundOf = (s: Sim): Pick<Land, 'solid' | 'walled' | 'over'> => lan
 /** Flags that stop this species. Swimmers in a tank pass over everything. */
 export const maskFor = (sp: SpeciesDef, tank: boolean) => (tank ? 0 : HARD | ROCK | DEN | (sp.water === 'swim' || sp.water === 'aquatic' ? 0 : WATER));
 const open = (s: Sim, c: Land, t: number, mask: number, goal: number) => (c.solid[t] & mask) === 0 || c.over[t] === 1 || (goal !== 0 && (c.solid[t] & mask) === DEN && s.d.buildingAt[t] === goal);
-export const wetAt = (s: Sim, t: number) => WET[s.state.world.terrain[t]];
+export const wetAt = (s: Sim, t: number) => !!(land(s).solid[t] & WATER);
 export const tileAt = (s: Sim, x: number, y: number) => {
   const w = s.state.world;
   return clamp(Math.floor(y), 0, w.h - 1) * w.w + clamp(Math.floor(x), 0, w.w - 1);
@@ -136,8 +142,7 @@ export const standable = (s: Sim, t: number, mask: number) => (land(s).solid[t] 
 export interface Fence { tile: number; dx: number; dy: number }  // direction the fence lies in
 /** A flat-topped rock an animal can lie on: its middle, its top, and which way it is longest. */
 export interface Bough { id: number; x: number; y: number; top: number; facing: number }
-export interface Crag { tile: number; x: number; y: number; top: number; along: number }
-const FLAT = new Set<string>(['sandstone_slab', 'ice_slab']);
+export interface Crag { id:number; tile: number; x: number; y: number; top: number; along: number }
 export interface Region {
   id: number; dry: number[]; wet: number[]; grass: number[];
   cover: number[];                      // tiles worth hiding on, best first
@@ -162,7 +167,7 @@ export function region(s: Sim, id: number): Region | null {
       const at = s.d.byId.building(b);
       if (at && BUILDINGS[at.def].shelter) r.dens.push(at); else if (at && BUILDINGS[at.def].enrich) r.toys.push(at);
     }
-    if (c.solid[t] & ROCK) for (const p of s.d.propsAt.get(t) ?? []) if (FLAT.has(p.def)) r.crags.push({ tile: t, x: p.x, y: p.y, top: PROPS[p.def].height * p.scale, along: -p.rot });
+    if (c.solid[t] & ROCK) for (const p of s.d.propsAt.get(t) ?? []) if (isLedgeStone(p.def)) r.crags.push({ id:p.id, tile: t, x: p.x, y: p.y, top: PROPS[p.def].height * p.scale, along: -p.rot });
     if (s.d.cover[t] >= 0.25 && (clear || (c.solid[t] & DEN))) r.cover.push(t);
     tileEdges(w, x, y).forEach((e, i) => { if (w.barrier[e] || x + EDGE[i][0] < 0 || y + EDGE[i][1] < 0 || x + EDGE[i][0] >= w.w || y + EDGE[i][1] >= w.h) r.fence.push({ tile: t, dx: EDGE[i][0], dy: EDGE[i][1] }); });
     if (!clear) continue;
@@ -222,7 +227,7 @@ export function walkTo(s: Sim, from: number, target: number, mask: number): numb
 }
 
 /** Can it go straight from one point to the other? */
-export function straight(s: Sim, x0: number, y0: number, x1: number, y1: number, mask: number, goal: number): boolean {
+export function straight(s: Sim, x0: number, y0: number, x1: number, y1: number, mask: number, goal: number, ontoRoof=false): boolean {
   const c = land(s), w = s.state.world;
   let x = Math.floor(x0), y = Math.floor(y0);
   const ex = Math.floor(x1), ey = Math.floor(y1), dx = x1 - x0, dy = y1 - y0, sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
@@ -232,7 +237,12 @@ export function straight(s: Sim, x0: number, y0: number, x1: number, y1: number,
     let e: number;
     if (y === ey || (x !== ex && nextX < nextY)) { e = vEdge(w, sx > 0 ? x + 1 : x, y); x += sx; nextX += stepX; }
     else { e = hEdge(w, x, sy > 0 ? y + 1 : y); y += sy; nextY += stepY; }
-    if (x < 0 || y < 0 || x >= w.w || y >= w.h || !passable(s, c, e) || !open(s, c, y * w.w + x, mask, goal)) return false;
+    if(x<0||y<0||x>=w.w||y>=w.h)return false;
+    const tile=y*w.w+x;
+    // A jump onto a roof clears the wall of that particular shelter.
+    // Exhibit fences and the walls of any other building still block it.
+    if(!passable(s,c,e)&&!(ontoRoof&&goal&&s.d.buildingAt[tile]===goal&&!w.barrier[e]))return false;
+    if(!open(s,c,tile,mask,goal))return false;
   }
   return true;
 }
@@ -291,6 +301,11 @@ export const RIM = 0.07;                // nothing's middle ever gets closer to 
 // food pile, or one elephant between two trees, would stand there until it starved.
 const YIELD = 0.85, SHOVE = 0.45, EASE = 0.3;
 
+// A greeting deliberately brings two muzzles together. The youngster
+// approaches the mother head-on instead of steering around her.
+const greeting=(a:Animal,b:Animal)=>a.plan==='family'&&b.plan==='family'&&
+  a.familyWith===b.id&&b.familyWith===a.id&&(a.dam===b.id||b.dam===a.id);
+
 /** Move towards (tx,ty) by one tick. `was` is last tick's distance covered. Returns 'there', 'going' or 'lost'. */
 export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was: number, near: readonly Animal[], bodies: (b: Animal) => Body): 'there' | 'going' | 'lost' {
   const left = far2d(tx - a.x, ty - a.y);
@@ -304,6 +319,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   const wide = Math.max(g.body.fore, g.body.aft) + reachIn(near) + 0.5, wide2 = wide * wide; let alone = a.hunger >= 28;
   if (a.hunger >= 28) for (const b of near) {
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a) continue;
+    if(greeting(a,b))continue;
     alone = false;
     const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(a, b, g.body, o)) continue;
     // What matters is the nearest part of the other one, seen from its own nose and shoulders.
@@ -357,7 +373,15 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // Its nose is at the fence, or against a neighbor it cannot get round, and what it came for is within reach of it: that is as close as it gets.
   // Rocks and neighbors never push harder than it walks, or two in a corner would hold each other there until they starved.
   const held = (a.plan === 'leave' ? 0 : keepIn(s, a, g, goal, g.turn, pace * SHOVE * press)) + (alone ? 0 : keepOff(s, a, g, near, bodies, goal, Math.min(0.05, tank(g) ? Math.max(0.03, pace * 0.6) : pace * 0.6) * press)), got = far2d(a.x - x0, a.y - y0);
-  return held > pace * 0.3 && got < pace * 0.45 && left < g.body.fore + 0.75 ? 'there' : 'going';
+  // A display needs a real position. The partner may still be a full
+  // stride away or on the other side of the waterline.
+  if(held<=pace*.3||got>=pace*.45||left>=g.body.fore+.75)return 'going';
+  if(a.familyWith&&left>.088)return 'going';
+  if(a.displayWith){
+    const feet=tileAt(s,a.x,a.y);
+    if(left>.45||feet!==tileAt(s,tx,ty))return 'going';
+  }
+  return 'there';
 }
 
 /* ------------------------------------------------------------------ the whole body */
@@ -369,8 +393,8 @@ const HASTE = 0.085;
 export { bodyOf, type Body };
 /** The point of another animal's back nearest to (x, y): the way from it to (x, y), and how far that is. `c` and `q` are the cosine and sine of its heading. The answer is left in `back`: this runs for every pair of neighbors, every tick. */
 const back = { x: 0, y: 0, d: 0 };
-function nearest(b: Animal, o: Body, c: number, q: number, x: number, y: number): void {
-  const dx = x - b.x, dy = y - b.y, t = clamp(dx * c + dy * q, -o.aft * 0.85, o.fore * 0.9), ex = dx - c * t, ey = dy - q * t; back.x = ex; back.y = ey; back.d = far2d(ex, ey);
+function nearest(b: Animal, o: Body, c: number, q: number, x: number, y: number, nose=.9): void {
+  const dx = x - b.x, dy = y - b.y, t = clamp(dx * c + dy * q, -o.aft * 0.85, o.fore * nose), ex = dx - c * t, ey = dy - q * t; back.x = ex; back.y = ey; back.d = far2d(ex, ey);
 }
 /** The longest reach of anybody in a herd, grown up. Most neighbors are further off than that, and that is all there is to work out about them. */
 type Herd = readonly Animal[] & { reach?: number };          // the list of a tick, with this written on it
@@ -429,17 +453,22 @@ export function keepIn(s: Sim, a: Animal, g: { mask: number; body: Body }, goal 
   return moved;
 }
 /** Settled animals do not get up for one that brushes past. It goes round them. */
-const PLANTED = new Set<Animal['act']>(['sleep', 'sit', 'hide']);
+const PLANTED = new Set<Animal['act']>(['sleep', 'sit', 'hide', 'drink', 'fish']);
 /** Step out of any neighbor. Both give way by half, unless the other lies down. Returns how far it was moved. */
 export function keepOff(s: Sim, a: Animal, g: { mask: number; body: Body }, near: readonly Animal[], bodies: (b: Animal) => Body, goal = 0, limit = 0.06): number {
   const p = g.body, c = Math.cos(a.heading), q = Math.sin(a.heading), longest = Math.max(p.fore * 0.88, p.aft * 0.8); let dx = 0, dy = 0;
   const wide = Math.max(p.fore, p.aft) + reachIn(near) + 0.1, wide2 = wide * wide;
   for (const b of near) {
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a || b.exhibit !== a.exhibit) continue;
+    if(greeting(a,b)&&m2>(p.half+bodies(b).half)**2)continue;
     const o = bodies(b), far = Math.max(p.fore, p.aft) + Math.max(o.fore, o.aft) + 0.1; if (m2 > far * far || apartInDepth(a, b, p, o)) continue;
-    const bc = Math.cos(b.heading), bq = Math.sin(b.heading), touch = p.half * 0.9 + o.half * 0.9 + 0.02; nearest(b, o, bc, bq, a.x, a.y);
+    // Muzzles meet over the tray. Give the neck less width here while
+    // continuing to separate shoulders, hips and tails.
+    const share=a.plan==='feed'&&b.plan==='feed'&&a.act==='eat'&&b.act==='eat';
+    const bc=Math.cos(b.heading),bq=Math.sin(b.heading),touch=(p.half+o.half)*(share?.845:.9)+.02;
+    nearest(b,o,bc,bq,a.x,a.y,share?.7:.9);
     if (back.d - longest >= touch) continue;             // no part of its own back can be that much nearer than its middle
-    let kx = back.x, ky = back.y, kd = back.d; for (let i = 0; i < 4; i++) { const t = i === 0 ? p.fore * 0.45 : i === 1 ? p.fore * 0.88 : i === 2 ? -p.aft * 0.4 : -p.aft * 0.8; nearest(b, o, bc, bq, a.x + c * t, a.y + q * t); if (back.d < kd) { kx = back.x; ky = back.y; kd = back.d; } }
+    let kx = back.x, ky = back.y, kd = back.d; for (let i = 0; i < 4; i++) { const t = i === 0 ? p.fore * 0.45 : i === 1 ? p.fore * (share?.7:.88) : i === 2 ? -p.aft * 0.4 : -p.aft * 0.8; nearest(b, o, bc, bq, a.x + c * t, a.y + q * t,share?.7:.9); if (back.d < kd) { kx = back.x; ky = back.y; kd = back.d; } }
     const deep = touch - kd; if (deep <= 0) continue;
     // Right on top of one another there is no way out to see, so each has one of its own.
     const ux = kd > 0.02 ? kx / kd : Math.cos(a.id * 2.4), uy = kd > 0.02 ? ky / kd : Math.sin(a.id * 2.4), mine = PLANTED.has(b.act) && !PLANTED.has(a.act) ? 1 : PLANTED.has(a.act) && !PLANTED.has(b.act) ? 0.12 : 0.5; dx += ux * deep * mine; dy += uy * deep * mine;

@@ -53,6 +53,7 @@ export class WeatherView {
   private drops?: ReturnType<typeof precipitation>;
   private cloud?: number;
   private intensity = 0;
+  get rain() { return this.drops?.material.uniforms.flake.value === 0 ? Math.min(1, this.intensity / .49) : 0; }
   /** The key light under a clear sky and under a grey one. The mood sets them (view-mood.ts). */
   readonly clear: { warm: THREE.Color; pale: THREE.Color; bright: number; clouds: number };
 

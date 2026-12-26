@@ -37,7 +37,10 @@ test('Coats are attached to the species and stay within their painting in every 
           marked++;
         }
       });
-      assert.ok(marked > 100, id);
+      if(id==='guineafowl'&&young){
+        assert.equal(marked,0,'Striped keets do not wear the adult spots');
+        assert.notDeepEqual(r.geo[0].attributes.color.array,rigOf(id,male,false).geo[0].attributes.color.array);
+      }else assert.ok(marked > 100, id);
     }
   }
   const material = (id: SpeciesId) => rigOf(id,true,false).geo[0].userData.coat;

@@ -17,7 +17,8 @@ import type { Cause } from './guest-thoughts.ts';
 import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
 import { trespass } from './trespass.ts';
-import { entranceTile, FAR, field, lookoutOpen, nearestPath, NOTICE, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
+import { boarding as boardTransit, ride } from './transport.ts';
+import { transfer, entranceTile, FAR, field, lookoutOpen, nearestPath, NOTICE, pathDistance, pathRevision, route, sightThrough, stepOpen, type ViewSpot, viewSpotInfo, walkable, worth } from './paths.ts';
 import { groundRoute } from './staff-nav.ts';
 
 const MAX_GROUPS = 170;
@@ -209,7 +210,7 @@ function lane(s: Sim, g: GuestGroup, v: Visit, tile: number, next: number): [num
   if (Math.abs(dx) + Math.abs(dy) === 1) { ox -= dy * off; oy += dx * off; }
   if (next >= 0) {
     const nx = next % w - x, ny = ((next / w) | 0) - y;
-    if (nx !== dx || ny !== dy) { ox -= ny * off; oy += nx * off; }
+    if (Math.abs(nx)+Math.abs(ny)===1 && (nx !== dx || ny !== dy)) { ox -= ny * off; oy += nx * off; }
   }
   return [x + 0.5 + clamp(ox, -0.36, 0.36), y + 0.5 + clamp(oy, -0.36, 0.36)];
 }
@@ -231,7 +232,12 @@ function advance(s: Sim, g: GuestGroup, v: Visit, speed: number): 'going' | 'the
     let x: number, y: number, tile = -1;
     if (g.path.length) {
       tile = g.path[0];
-      if (!v.off && tile !== v.at && !stepOpen(s, v.at, tile)) return 'cut';
+      if (!v.off && tile !== v.at && !stepOpen(s, v.at, tile)) {
+        const service=transfer(s,v.at,tile);
+        if(!service || g.state==='flee') return 'cut';
+        boardTransit(s,g,v,service);
+        return 'going';
+      }
       const w = s.state.world.w, last = g.path.length === 1 && v.sx >= 0 && Math.floor(v.sx) === tile % w && Math.floor(v.sy) === ((tile / w) | 0);
       if (last) { x = v.sx; y = v.sy; } else [x, y] = lane(s, g, v, tile, g.path.length > 1 ? g.path[1] : -1);
     } else if (v.sx >= 0) { x = v.sx; y = v.sy; } else return 'there';
@@ -1026,6 +1032,15 @@ function drain(g: GuestGroup, d: Day): void {
 }
 function act(s: Sim, g: GuestGroup, v: Visit): void {
   const now = s.state.tick;
+  if (g.journey) {
+    const r=ride(s,g,v,transfer(s,v.at,g.path[0]));
+    if(r==='cut') {
+      if(g.state==='leave') goHome(s,g,v); else decide(s,g,v);
+      return;
+    }
+    if(r!=='there') return;
+    onTile(s,g,v,v.at);
+  }
   if (v.yard) { trespass(s, g, v); return; }
   if (today(s).loose.length && g.state !== 'flee' && g.state !== 'arrive') { const a = threat(s, g, ALARM); if (a) flee(s, g, v, a); }
   switch (g.state) {
@@ -1098,7 +1113,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
 
 /* For trespass.ts: a party that has been picked up and put down somewhere. */
 /** Forget where they were going and what they were in line for. */
-export function aimless(s: Sim, g: GuestGroup, v: Visit): void { aim(s, g, 'none', 0, v.at); g.path = []; v.sx = v.sy = -1; v.via = 0; v.line = 0; v.off = false; v.pause = 0; }
+export function aimless(s: Sim, g: GuestGroup, v: Visit): void { delete g.journey; aim(s, g, 'none', 0, v.at); g.path = []; v.sx = v.sy = -1; v.via = 0; v.line = 0; v.off = false; v.pause = 0; }
 export const leaveCross = (s: Sim, g: GuestGroup, v: Visit): void => crossGrass(s, g, v);
 /** A tick's steps over open ground, at this many times a walk. */
 export function stepAlong(s: Sim, g: GuestGroup, v: Visit, pace: number): 'going' | 'there' | 'cut' { v.off = true; return advance(s, g, v, WALK * pace); }

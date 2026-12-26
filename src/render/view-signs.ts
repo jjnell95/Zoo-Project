@@ -1,12 +1,16 @@
 // The lettering on the signs. Every face is drawn once with the browser's own pen, in the park's type, onto one shared sheet, and all of them go in one call.
 // A sign that says the same as another shares its place on the sheet, and from far off, where nobody could read a word, the boards stay plain.
 import * as THREE from 'three';
-import type { PaintId, Sim, SpeciesId } from '../core/types.ts';
+import { BUILDINGS } from '../content/buildings.ts';
+import { housePlan, TILES } from './models-workshop.ts';
+import type { BuildingId, Facade, PaintId, Sim, SpeciesId } from '../core/types.ts';
 import { PAINTS } from '../content/paints.ts';
 import { isSign, signFace, type SignFace } from '../sim/signs.ts';
 import { ENAMEL, LETTERING, PLAQUE } from './models-signs.ts';
 import { facing, type Houses } from './view-objects.ts';
 import { patch, type Shade } from './view-shade.ts';
+import { STATION_SIGN } from './models-transit.ts';
+import type { TransitView } from './view-transit.ts';
 import type { Culler } from './view-batch.ts';
 
 const PLATE = '700 100px "Roboto Slab", Rockwell, Georgia, serif', SHOW = '400 100px "Lilita One", "Arial Rounded MT Bold", sans-serif';
@@ -25,13 +29,33 @@ export function setType(text: string, w: number, h: number, most: number, wide: 
   }
   return best;
 }
+export const shopTitle = (id: BuildingId, f: Facade, zoo: string) => f.sign || (id === 'entrance' ? zoo : BUILDINGS[id].name);
+
+/** Same sign in the workshop and on the street. Work in the proportions
+ * of the actual board so short and long shop names both stay legible. */
+export function shopSign(g: CanvasRenderingContext2D, text: string, paint: PaintId | null, ratio: number, width: number) {
+  const bg = paint ? PAINTS[paint].hex : TILES[0], ink = bright(bg) > .584 ? INK : IVORY;
+  const w = ratio * HIGH;
+  g.save(); g.scale(width/w, 1); g.fillStyle = bg; g.fillRect(0,0,w,HIGH);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = SHOW;
+  const shape = setType(text,w*.93,HIGH*.81,2,t=>g.measureText(t).width);
+  g.font = SHOW.replace('100px',shape.size+'px');
+  const middle = (shape.lines.length-1)/2;
+  shape.lines.forEach((s,i) => {
+    const y = HIGH*.521 + (i-middle)*shape.size*1.06;
+    g.fillStyle = 'rgba(33,24,13,.27)'; g.fillText(s,w/2,y+5);
+    g.fillStyle = ink; g.fillText(s,w/2,y);
+  });
+  g.restore();
+}
 export type HeadShot = (id: SpeciesId) => Promise<CanvasImageSource | null>;
-interface Placed { key: string; face: SignFace; def: 'exhibit_sign' | 'welcome_arch'; paint: PaintId | null; x: number; y: number; z: number; rot: number }
+interface Placed { key: string; face: SignFace; def: 'exhibit_sign' | 'welcome_arch' | 'shop'; board?: ReturnType<typeof housePlan>['sign']; twoSided?: boolean; paint: PaintId | null; x: number; y: number; z: number; rot: number }
 
 export class Signs {
   private readonly sheet = typeof document === 'undefined' ? null : document.createElement('canvas');
   private map: THREE.CanvasTexture | null = null; private readonly mat: THREE.MeshLambertMaterial; private readonly mesh: THREE.Mesh;
-  private list: Placed[] = []; private stamp = ''; private clock = 9; private edits = -1; private typed = false;
+  private list: Placed[] = []; private stamp = ''; private clock = 9; private edits = -1; private frustum = -1; private typed = false;
+  private platforms=-1;
   private readonly heads = new Map<SpeciesId, CanvasImageSource | null>(); private gone = false;
   /** `picture` gives the portrait of a species. `wake` asks for a frame, for when it has come in and the zoo stands still. */
   constructor(private scene: THREE.Object3D, private shade: Shade, private houses: Houses, private picture: HeadShot, private wake: () => void) {
@@ -41,17 +65,37 @@ export class Signs {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false; scene.add(this.mesh);
   }
   /** Names change as animals move in, so the signs are read over now and then, and at once after an edit. */
-  frame(sim: Sim, dt: number, cull: Culler): void {
+  frame(sim: Sim, dt: number, cull: Culler, transit:TransitView): void {
     if (!this.sheet) return;
-    if ((this.clock += dt) >= 0.6 || sim.edits !== this.edits) { this.clock = 0; this.edits = sim.edits; this.read(sim); }
+    if(this.platforms!==transit.lightVersion){this.platforms=transit.lightVersion;this.clock=1;}
+    if ((this.clock += dt) >= 0.6 || sim.edits !== this.edits || this.frustum !== cull.version) { this.clock = 0; this.edits = sim.edits; this.frustum = cull.version; this.read(sim, cull, transit); }
     this.mesh.visible = this.list.length > 0 && cull.level < 2;
   }
-  private read(sim: Sim): void {
+  private read(sim: Sim, cull: Culler, transit:TransitView): void {
     const out: Placed[] = [];
     for (const b of sim.state.buildings) {
-      if (!isSign(b.def)) continue; const h = this.houses.get(b.id); if (!h || h.op < 0.6) continue;
+      if (!b.facade && !isSign(b.def)) continue;
+      const h = this.houses.get(b.id); if (!h || h.op < 0.6) continue;
+      if (b.facade) {
+        const {x,y,z} = h.spot;
+        if (cull.level === 2 || !cull.shows(x,y,z,2.5)) continue;
+        const text = shopTitle(b.def,b.facade,sim.state.zooName), paint = h.coat[0], {sign,gate} = housePlan(b.def);
+        out.push({ key: JSON.stringify([b.def,text,paint]), face: {text}, def: 'shop', board: sign, twoSided:gate, paint, x, y, z, rot:facing(b.rot) });
+        continue;
+      }
+      if (!isSign(b.def)) continue;
       const face = signFace(sim, b), paint = b.def === 'welcome_arch' ? h.coat[0] : null;
       out.push({ key: [b.def, face.text, face.over ?? '', face.species ?? '', paint ?? ''].join('|'), face, def: b.def, paint, x: h.spot.x, y: h.spot.y, z: h.spot.z, rot: facing(b.rot) });
+    }
+    if(cull.level<2) for(const fleet of transit.fleets.values()){
+      if(!fleet.fixed.visible)continue;
+      const {line,stations}=fleet.layout;
+      for(const [i,p] of stations.entries()){
+        if(!cull.shows(p.x,p.up,p.z,1.7)) continue;
+        const text=line.stops[i].name,paint=line.color;
+        out.push({key:JSON.stringify(['station',text,paint]),face:{text},def:'shop',board:STATION_SIGN,
+          twoSided:true,paint,x:p.x,y:p.up,z:p.z,rot:-p.angle});
+      }
     }
     const stamp = out.map(s => `${s.key}@${s.x},${s.y.toFixed(3)},${s.z},${s.rot}`).join(';');
     if (stamp === this.stamp) return; this.stamp = stamp; this.list = out; this.draw();
@@ -65,11 +109,11 @@ export class Signs {
     const g = this.sheet?.getContext('2d'); if (!g || !this.list.length || this.gone) return;
     if (!this.typed && document.fonts) { this.typed = true; void Promise.all([document.fonts.load(PLATE), document.fonts.load(SHOW)]).then(() => { this.draw(); this.wake(); }, () => {}); }
     const at = new Map<string, { x: number; y: number; w: number }>(), kinds = [...new Map(this.list.map(s => [s.key, s])).values()].sort((a, b) => a.def.length - b.def.length || (a.key < b.key ? -1 : 1)); let x = 0, y = 0;
-    for (const s of kinds) { const w = s.def === 'welcome_arch' ? ROW : ROW / 2; if (x + w > ROW) { x = 0; y += HIGH; } at.set(s.key, { x, y, w }); x += w; }
+    for (const s of kinds) { const w = s.def === 'exhibit_sign' ? ROW / 2 : ROW; if (x + w > ROW) { x = 0; y += HIGH; } at.set(s.key, { x, y, w }); x += w; }
     const rows = y + HIGH, k = [1, 0.5, 0.25].find(q => rows * q <= TALLEST) ?? 0.25, W = ROW * k, H = 2 ** Math.ceil(Math.log2(rows * k));
     const c = this.sheet!, fresh = !this.map || c.width !== W || c.height !== H; if (fresh) { c.width = W; c.height = H; }
     g.setTransform(k, 0, 0, k, 0, 0);
-    for (const s of kinds) { const p = at.get(s.key)!; g.save(); g.beginPath(); g.rect(p.x, p.y, p.w, HIGH); g.clip(); g.translate(p.x, p.y); if (s.def === 'welcome_arch') this.banner(g, s, p.w); else this.plaque(g, s, p.w); g.restore(); }
+    for (const s of kinds) { const p = at.get(s.key)!; g.save(); g.beginPath(); g.rect(p.x, p.y, p.w, HIGH); g.clip(); g.translate(p.x, p.y); if (s.board) shopSign(g, s.face.text, s.paint, s.board.w / s.board.h, p.w); else if (s.def === 'welcome_arch') this.banner(g, s, p.w); else this.plaque(g, s, p.w); g.restore(); }
     if (fresh) { this.map?.dispose(); const m = this.map = new THREE.CanvasTexture(c); m.colorSpace = THREE.SRGBColorSpace; m.anisotropy = 4; const first = !this.mat.map; this.mat.map = m; if (first) this.mat.needsUpdate = true; }
     this.map!.needsUpdate = true; this.hang(at, H / k);
   }
@@ -77,8 +121,8 @@ export class Signs {
   private hang(at: Map<string, { x: number; y: number; w: number }>, high: number): void {
     const n = this.list.length * 12, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), top = new Float32Array(n); let i = 0;
     for (const s of this.list) {
-      const L = LETTERING[s.def], p = at.get(s.key)!;
-      for (const side of [1, -1]) {
+      const L = s.def === 'shop' ? s.board! : LETTERING[s.def], p = at.get(s.key)!;
+      for (const side of s.board && !s.twoSided ? [1] : [1, -1]) {
         const a = s.rot + (side < 0 ? Math.PI : 0), cs = Math.cos(a), sn = Math.sin(a), e = 1.5;      // a hair inside its place, so that no neighbor shows at the edge
         for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) {
           const dx = (u - 0.5) * L.w, dz = L.z;
@@ -87,7 +131,7 @@ export class Signs {
         }
       }
     }
-    const g = this.mesh.geometry; g.dispose(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aHigh', new THREE.BufferAttribute(top, 1));
+    const g = this.mesh.geometry; g.dispose(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aHigh', new THREE.BufferAttribute(top, 1)); g.setDrawRange(0,i);
   }
   private lines(g: CanvasRenderingContext2D, text: string, font: string, x: number, y: number, w: number, h: number, most: number, paint: (line: string, x: number, y: number) => void, top = 1e9): number {
     g.font = font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';

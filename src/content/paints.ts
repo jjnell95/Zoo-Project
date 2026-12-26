@@ -42,7 +42,7 @@ const single = new Set<BuildingId>(['soda_fountain', 'rainforest_cafe', 'restroo
 export const hasAccent = (def: BuildingId) => !single.has(def);
 export const paintable = (def: BuildingId): def is Painted => painted.has(def);
 /** Fences that can be stained or painted, whole exhibits at a time. Stone, hedge, bamboo and moat stay as nature made them. */
-export const STAINED = ['chain_link', 'split_rail', 'stockade', 'steel_mesh', 'electric', 'concrete_wall', 'heavy_timber', 'glass_wall', 'tank_glass', 'rampart'] as const satisfies readonly BarrierId[];
+export const STAINED = ['chain_link', 'split_rail', 'stockade', 'steel_mesh', 'electric', 'concrete_wall', 'heavy_timber', 'glass_wall', 'tank_glass', 'rampart', 'reinforced_glass'] as const satisfies readonly BarrierId[];
 export type Stained = typeof STAINED[number];
 const stained = new Set<string>(STAINED);
 export const stainable = (id: BarrierId): id is Stained => stained.has(id);

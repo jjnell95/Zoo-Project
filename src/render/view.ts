@@ -5,19 +5,21 @@ import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
-import { edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
+import { clamp, edgeTiles, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { AnimalRenderer } from './animals.ts';
 import { PeopleRenderer } from './people.ts';
 import { HOME_SPAN, Rig, PortraitSight } from './view-camera.ts';
 import { Shade, monthFloat } from './view-shade.ts';
 import { setHaze } from './view-haze.ts';
 import { Ground } from './view-ground.ts';
+import { TransitView } from './view-transit.ts';
 import { Water, ORDER } from './view-water.ts';
 import { Backdrop } from './view-backdrop.ts';
 import { Culler } from './view-batch.ts';
 import { Herd } from './view-herd.ts';
 import { Brink } from './view-brink.ts';
 import { Barriers, Houses, Plants, Stuff, buildingSpot, type Sightline } from './view-objects.ts';
+import { ledgeAt } from '../core/ledge.ts';
 import { Marks } from './view-marks.ts';
 import { Signs, type HeadShot } from './view-signs.ts';
 import { Ropes, hidden } from './view-ropes.ts';
@@ -47,6 +49,7 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 /** Everything drawn for one game. Thrown away whole when another is loaded. */
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
+  readonly transit: TransitView;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
@@ -63,6 +66,7 @@ export class Stage {
     const r = this.rig;
     if (on && !this.previous) this.previous = { x:r.x, y:r.y, span:r.span, rot:r.rot };
     r.close = on;
+    if(!on)r.inset=0;
     if (!on && this.previous) {
       const p = this.previous;
       r.place(p.x,p.y,p.span,p.rot);
@@ -78,9 +82,10 @@ export class Stage {
     this.shade.u.uLamp.value.set(KEY.x, KEY.z).normalize(); this.shade.u.uWind.value = still ? 0 : 1; if (still) this.shade.clouds = 0.08; this.shade.under(-APRON - 2, -APRON - 2, w.w + APRON * 2 + 4, w.h + APRON * 2 + 4); this.shade.season(sim.state);
     this.scene.matrixWorldAutoUpdate = true; this.scene.background = this.afar; const lights = fillLights(this.scene); this.sun = new Sun(this.scene);
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
+    this.transit = new TransitView(this.scene, this.shade, sim);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
-    this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
+    this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
     this.offs.push(
       sim.on('terrain', e => this.land(e.tiles)), sim.on('barriers', e => { this.fences = true; for (const x of e.edges) this.cut(x); }), sim.on('exhibits', () => { this.rooms = this.fences = true; }),
       sim.on('buildings', e => { for (const b of e.added.concat(e.removed)) { const [fw, fd] = footprint(BUILDINGS[b.def], b.rot); for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) this.turf.add((b.y + j) * w.w + b.x + i); }
@@ -93,8 +98,14 @@ export class Stage {
   afford(s: Step, map: number): void { this.cull.plain = s.plain; this.shadows = s.shadows; this.sun.set(s.shadows, Math.min(map, s.map ?? map), s.bare, s.stale); this.shade.u.uPlain.value = s.shadows ? 0 : 1; this.mood.plain(!s.shadows); this.stood = ''; }
   /** Static contact shade at the feet of plants, moving patches below the animals. */
   private patches(): void {
-    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world, !bare, this.rig.close); if (bare) this.people.ground(b, 0.42); b.end();
-    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}`; if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); this.houses.shadows(this.standing); this.standing.end();
+    const b = this.underfoot, bare = !this.shadows; b.begin(); this.animals.ground(b, bare ? 0.55 : 0.4, this.sim.state.world, !bare, this.rig.close); if (bare) {
+      this.people.ground(b, 0.42);
+      this.transit.shadows(b,this.shade.mood.uSunward.value);
+    }
+    b.end();
+    const v = this.sim.d.versions, key = `${v.props}.${v.buildings}.${v.terrain}.${v.exhibits}.${v.barriers}`;
+    this.ground.canopy.update(this.sim.state, key + '.' + this.transit.lightVersion, this.shade.mood.uSunward.value, bare, () => this.transit.layouts());
+    if (key === this.stood) return; this.stood = key; this.standing.begin(); this.plants.shadows(this.standing, bare); this.houses.shadows(this.standing); this.standing.end();
   }
   private land(tiles: number[]): void { if (this.landTiles === 'all') return; const s = this.landTiles ?? new Set<number>(); this.landTiles = s; for (const t of tiles) s.add(t); }
   /** A moat edge that comes or goes digs up the soil on both sides. */
@@ -119,9 +130,9 @@ export class Stage {
     if (land) { const list = land === 'all' ? null : [...land]; this.ground.touch(list); this.water.buildPonds(list); }
     // Grass does not grow through floors: a new building only thins the tufts under it.
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
-    if (land || this.rooms) this.water.buildTanks(sim);
+    if (land || this.rooms || bent?.length || this.fences) this.water.buildTanks(sim);
     this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); if (bent?.length) this.plants.reseat(sim, new Set(bent)); this.houses.sync(sim); if (land || bent?.length || this.fences) this.houses.reseat(sim); this.ropes.sync(sim);
-    if (this.fences) this.barriers.sync(sim); if (land) this.barriers.refit(sim);
+    if (this.fences) this.barriers.sync(sim); if (land || bent?.length) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
   }
   private spread(t: Set<number>): Set<number> { const w = this.sim.state.world, o = new Set<number>(); for (const i of t) { const x = i % w.w, y = (i / w.w) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(w, x + a, y + b)) o.add((y + b) * w.w + x + a); } return o; }
@@ -131,12 +142,21 @@ export class Stage {
     if (ref.type === 'exhibit') { const e = b.exhibit(ref.id); if (!e || !e.tiles.length) return null; let x = 0, y = 0; for (const i of e.tiles) { x += i % w.w; y += (i / w.w) | 0; } x = x / e.tiles.length + 0.5; y = y / e.tiles.length + 0.5; return { x, y: groundY(w, x, y), z: y }; }
     if (ref.type === 'building') { const h = b.building(ref.id); if (!h) return null; const s = buildingSpot(sim, h.def, h.x, h.y, h.rot); return { x: s.x, y: s.y, z: s.z }; }
     const p = ref.type === 'animal' ? b.animal(ref.id) : ref.type === 'guest' ? b.group(ref.id) : b.staff(ref.id); if (!p) return null;
+    if ('journey' in p && p.journey && p.journey.car >= 0) {
+      const seat=this.transit.seat(p.journey.line, p.journey.car);
+      if(seat) return seat;
+    }
     const star = 'pz' in p ? this.animals.away(p.id) : null; if (star) return star;
-    const [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)]; return { x, y: groundY(w, x, z) + ('pz' in p ? this.brink.height(p,alpha) : 0), z };
+    let [x, z] = 'pz' in p ? this.brink.at(p, alpha) : [lerp(p.px, p.x, alpha), lerp(p.py, p.y, alpha)];
+    const lines = this.ground.relief.flow?.fences;
+    if (lines && ref.type === 'staff') [x, z] = lines.at(x, z);
+    return { x, y: groundY(w, x, z) + ('pz' in p ? this.brink.height(p,alpha) : 0), z };
   }
   frame(dt: number, alpha: number, ghost: Ghost | null, follow: Ref | null): void {
     const { sim, rig } = this; this.time += rig.still ? dt * 0.35 : dt; this.shade.u.uTime.value = this.time % 6000; this.shade.drift(dt);
     this.idle = sim.state.tick === this.lastTick ? this.idle + dt : 0; this.lastTick = sim.state.tick; const running = this.idle < 0.35;
+    this.refresh();
+    this.transit.frame(alpha, rig.close || (this.cutaway && !this.transit.ride));
     const drawn = this.brink.update(alpha,dt);
     let sight: PortraitSight | undefined;
     const at = follow && this.where(follow, alpha);
@@ -145,7 +165,7 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
-        const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height;
+        const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
         if (frame !== this.framed) {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
           const side = rig.yaw - f.heading; if (!this.framed && watched.aloft) for (const turn of [side, -side, side * 1.5, side * -1.5, side * 2.2, side * -2.2]) {      // never from behind a pole
@@ -153,41 +173,108 @@ export class Stage {
           }
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
+        let length=f.length,height=f.height;
+        const mateId=watched.familyWith||watched.displayWith;
+        const partner=mateId&&sim.d.byId.animal(mateId);
+        const both=partner&&(partner.familyWith===watched.id||partner.displayWith===watched.id)
+          &&partner.act===watched.act&&(watched.act==='court'||watched.act==='social')
+          &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
+        const other=both&&this.where({type:'animal',id:partner.id},alpha);
+        if(both&&other){
+          const g=this.animals.framing(sim,partner),dx=other.x-at.x,dy=other.z-at.z;
+          const leap=watched.act==='court'&&watched.species!=='trumpeter_swan'?.21:0;
+          const base=Math.min(at.y+f.rise-f.height*.5,other.y+g.rise-g.height*.5);
+          height=Math.max(at.y+f.rise+f.height*.5,other.y+g.rise+g.height*.5)-base+leap;
+          length=Math.hypot(dx,dy)+.61*(g.length+f.length);
+          spot.x=(other.x+at.x)*.5;spot.y=(other.z+at.z)*.5;spot.up=base+height*.51;
+          rig.activity('pair'+partner.id,Math.atan2(dy,dx),1.407,length,height);
+        }else if(watched.ledge?.start&&watched.plan==='perch'){
+          const l=watched.ledge,m=ledgeAt(l,sim.state.tick-1+alpha);
+          const run=Math.hypot(l.x-l.fromX,l.y-l.fromY),heading=Math.atan2(l.fromY-l.y,l.fromX-l.x);
+          const rest=m.rest;
+          const w=sim.state.world,foot=groundY(w,l.fromX,l.fromY),top=groundY(w,l.x,l.y)+l.top;
+          const start=(l.cave?.91:.53)+foot+f.height*.51;
+          spot.x=(l.x+l.fromX)*.5+(l.x-l.fromX)*.5*rest;
+          spot.y=(l.y+l.fromY)*.5+(l.y-l.fromY)*.5*rest;
+          spot.up=start+(top+f.height*.298-start)*rest;
+          height=f.height+(l.cave?1.58:.975)*(1-rest);
+          length=f.length+run*(1-rest*.82);
+          rig.activity('ledge'+l.stone,heading,1.427,length,height);
+        }else if(watched.act==='eat'&&watched.plan==='feed'&&!watched.aloft&&!sim.d.byId.exhibit(watched.exhibit)?.tank){
+          const heading=Math.atan2(watched.ty-at.z,watched.tx-at.x);
+          const forward=f.length*(f.seated?.007:.082);
+          spot.x+=Math.cos(heading)*forward;spot.y+=Math.sin(heading)*forward;
+          spot.up+=f.height*(f.seated?.046:-.126);length=f.length*1.14;
+          rig.activity('supper',heading,1.36,length,height);
+        }else if(watched.act==='swim'&&(watched.species==='penguin'||watched.species==='emperor_penguin')){
+          const heading=watched.plan==='dive'?Math.atan2(watched.ty-at.z,watched.tx-at.x):watched.heading;
+          height=f.length*.93;length=f.length*1.51;
+          spot.x+=Math.cos(heading)*f.length*.046;spot.y+=Math.sin(heading)*f.length*.046;
+          rig.activity(watched.plan==='dive'?'plunge':'paddle',heading,1.24,length,height);
+        }else if(watched.lure&&watched.lure.release>=0){
+          const [dx,dy]=watched.lure.course,heading=Math.atan2(-dy,-dx);
+          const p=watched.lure.caught<0?1:clamp(1-(sim.state.tick-watched.lure.caught)/8,0,1);
+          const forward=f.length*(.144+.402*p);
+          spot.x+=Math.cos(heading)*forward;spot.y+=Math.sin(heading)*forward;
+          spot.up-=f.height*.103;
+          length=f.length*(1.28+1.09*p);
+          rig.activity('lure',heading,1.42,length,height);
+        }else if(f.sniff){
+          const heading=watched.heading;
+          spot.x-=Math.cos(heading)*f.length*.192;
+          spot.y-=Math.sin(heading)*f.length*.192;
+          rig.activity('scent',heading,.937,length,height);
+        }else if(watched.plan==='chorus'){
+          rig.activity('howl',watched.heading,1.14,length,height);
+        }else if(watched.act==='fish'&&watched.plan==='bank'){
+          const heading=Math.atan2(watched.ty-at.z,watched.tx-at.x);
+          spot.x+=Math.cos(heading)*f.length*.102;spot.y+=Math.sin(heading)*f.length*.102;
+          spot.up-=f.height*.092;length=f.length*1.13;
+          rig.activity('fishing',heading,1.26,length,height);
+        }else if(watched.act==='enrich'&&watched.plan==='dig'){
+          rig.activity('soil',watched.heading,1.21,0,0);
+        }else if(watched.act==='court'&&(watched.species==='wild_turkey'||watched.species==='peafowl')){
+          rig.activity('fan',watched.heading,.42,f.length*1.29,height);
+        }else rig.activity('',0,0,0,0);
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
-        sight = new PortraitSight(rig.toEye, spot.x, spot.up - f.height * .5, spot.y, Math.max(.25, f.length * .53), f.height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
+        sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
         sight.meal = meal; sight.posts = posts;
+        if(watched.ledge?.start)sight.ledge=watched.ledge;
       }
       rig.follow(spot);
-    } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : null);
+    } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : this.transit.follow());
     rig.update(dt); this.cull.update(rig, rig.width * this.dense / rig.span, this.shadows); this.shade.u.uWind.value = rig.still || this.cull.level > 1 ? 0 : 1;      // nobody sees a leaf stir from far off
     setHaze(this.shade.u, rig, sight && watched ? { x:sight.x, z:sight.z, half:sight.halfWidth, wet:!!sim.d.byId.exhibit(watched.exhibit)?.tank } : null);
     this.mood.frame(rig.still ? 9 : dt); this.mood.view(rig, this.ground.u.uOverOn.value, sight && watched && !sim.d.byId.exhibit(watched.exhibit)?.tank ? sight : null); this.sky.frame(weather(sim.state), rig, dt, this.time, this.dense, running);
     this.shade.season(sim.state); this.mood.horizon(this.shade.field, this.afar, this.shade.u.uSnow.value); const m = monthFloat(sim.state); if (Math.abs(m - this.month) > 0.2) { this.month = m; this.ground.repaint(); }
     if ((this.slow += dt) > 2) { this.slow = 0; this.ground.readTiles(sim); }
-    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.refresh(); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } this.ground.detail(this.cull.level > 1);
+    carve(wanted() ? (rig.moving ? 5 : 10) : rig.moving ? 2 : 4); this.ground.update(); if (this.border !== this.ground.border) { this.border = this.ground.border; this.outskirts.build(); } // Small screens and adaptive render scales can have fewer device
+    // pixels per tile even when a whole reed bed is visible in the park.
+    this.ground.detail(this.cull.level > 1 && rig.width / rig.span < 36);
     this.ground.cover.update(this.ground.relief, sight?.x ?? rig.x, sight?.z ?? rig.y, rig.width*this.dense/rig.span);
+    this.water.reflections.u.uRain.value = this.sky.rain;
     this.water.tint(sim, sight && watched ? watched.exhibit : 0, sight); this.plants.turn(sim); this.barriers.weather(sim, dt);
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     this.plants.clear(looks, rig.toEye, dt, this.cutaway, sight);
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
-    this.signs.frame(sim, dt, this.cull); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
+    this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, sight); this.patches();
     this.plants.commit(this.cull); this.barriers.commit(this.cull); this.edgings.sync(sim); this.edgings.commit(this.cull); this.houses.commit(this.cull); this.ropes.commit(this.cull, rig.width * this.dense / rig.span); this.outskirts.frame(dt, running, rig.still, this.cull);
     this.shade.u.uWear.value += ((this.marks.wantsWear ? 1 : 0) - this.shade.u.uWear.value) * (1 - Math.exp(-dt * 12)); if (this.shade.u.uWear.value < 0.01) this.shade.u.uWear.value = 0;
     this.marks.frame(sim, alpha, this.time, dt, rig.span); this.effects.frame(sim, alpha, dt, rig, running); this.faces.frame(sim, alpha, dt, rig, this.dense, running); this.sun.fit(rig, running, dt);
-    const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
+    const dots = rig.width * this.dense / rig.span; this.lamps.frame(this.mood.lit, dots, dt, rig.still, this.houses.rideAngle, this.houses.restyled); const awake = 1 - Math.min(1, this.shade.u.uSnow.value * 2); this.motes.frame(this.mood.now.flies * awake, this.mood.now.pollen * awake, dots, dt);      // nothing flies over snow
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.transit, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
 /** For tests and tuning: three's own tally of draw calls, triangles and live GPU objects, the scene, and a way to hold the picture at one step however long frames take (-1 lets go). */
-export interface Bench { gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
-export function createView(canvas: HTMLCanvasElement): View & Bench {
-  let gl: THREE.WebGLRenderer; try { gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
+export interface Bench { borrow(): View & Bench; release():void; gl: THREE.WebGLRenderer; info: THREE.WebGLRenderer['info']; scene(): THREE.Scene | null; hold(step: number): Step }
+export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRenderer): View & Bench {
+  let gl: THREE.WebGLRenderer; try { gl = shared ?? new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { throw new Error('The zoo is drawn with WebGL 2, and this browser does not offer it. Turn on hardware acceleration in the browser settings, or try another browser.'); }
   const chip = gl.getContext() as WebGL2RenderingContext, media = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches, coarse = media('(pointer: coarse)'), still = media('(prefers-reduced-motion: reduce)');
   // Software WebGL can spend several seconds compiling and drawing the first
   // shadow maps. Start with the lighter shaders there. Best remains available.
@@ -216,8 +303,8 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     const s = stage!, st = s.sim.state, w = st.world, px = width / s.rig.span; let best: Ref | null = null, near = 1;
     const test = (type: Ref['type'], id: number, x: number, up: number, y: number, body: number) => { v.set(x, up, y).project(s.rig.camera); const reach = Math.max(11, Math.min(26, body * px * 0.5)), k = Math.hypot((v.x - nx) * width, (v.y - ny) * height) / 2 / reach; if (k < near) { near = k; best = { type, id }; } };
     for (const a of st.animals) { const [x, y] = s.brink.at(a, last), z = SPECIES[a.species]?.size ?? 0.6; test('animal', a.id, x, groundY(w, x, y) + s.brink.height(a,last) + z * 0.3, y, z); }
-    for (const g of st.guests) { const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
-    for (const p of st.staff) { const x = lerp(p.px, p.x, last), y = lerp(p.py, p.y, last); test('staff', p.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
+    for (const g of st.guests) { if (g.journey && g.journey.car>=0) continue; const x = lerp(g.px, g.x, last), y = lerp(g.py, g.y, last); test('guest', g.id, x, groundY(w, x, y) + 0.3, y, 0.42); }
+    for (const p of st.staff) { const at = s.where({ type: 'staff', id: p.id }, last)!; test('staff', p.id, at.x, at.y + 0.3, at.z, 0.42); }
     return best;
   };
   /** Nearest building or piece of furniture along the beam, and how far off it is. */
@@ -239,6 +326,12 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     // for a single frame. Keep the normal grid, ghosts and stills exact.
     const movingPaint = (software || pace.now.bare) && dt > 0 && rig.changingLens && !grid && !ghost && overlay === 'none';
     ground.show(gl, rig.camera, w, h, dt, movingPaint);
+    const mirror = s.water.reflections;
+    // The reflection reuses the shadow texture. On the first drawing it
+    // must already have a depth attachment for the shader's shadow sampler.
+    const plate = s.sun.light.shadow.map;
+    if (plate && s.sun.light.shadow.needsUpdate && mirror.tiles.length) gl.initRenderTarget(plate);
+    mirror.draw(gl, scene, rig, dt, !s.shade.u.uPlain.value && !ground.u.uOverOn.value);
     const plain = software && !held && pace.now.bare && !rig.close && s.cull.level === 2 && w * h < 2304000;
     if (!plain || rig.moving || ghost || overlay !== 'none' || s.cutaway || s.marks.selected || !dt || paused) {
       quiet = 0;
@@ -250,7 +343,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       return;
     }
     const v = s.sim.d.versions;
-    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, grid, s.mood.stamp].join('/');
+    const stamp = [s.sim.edits, v.terrain, v.paths, v.props, v.barriers, v.buildings, v.exhibits, s.transit.lightVersion, ground.canopy.texture.version, grid, s.mood.stamp].join('/');
     const saved = s.backdrop ??= new Backdrop(scene, new Set([ground.material, s.stuff.plant, s.stuff.solid]));
     saved.draw(gl, rig.camera, w, h, stamp, dt, s.shade.clouds / 0.16);
   };
@@ -267,7 +360,7 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     setSim(sim, opening) {
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
-      if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span);
+      if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
       else if (old && old.sim.state.world.w === w.w && old.sim.state.world.h === w.h) next.rig.place(old.rig.x, old.rig.y, old.rig.span, old.rig.rot); else next.rig.place(w.w / 2, w.h / 2, HOME_SPAN);
       next.mood.set(mood, true); next.marks.setOverlay(overlay); next.ground.u.uGrid.value = grid ? 1 : 0; stage = next;
       // What the last park cost says little about this one. The picture may be a step dearer from the start: shaders are built here anyway.
@@ -275,10 +368,13 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
     },
-    frame(dt, alpha, paused = false) {
+    frame(dt, alpha, paused = false, covered = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();
       if (!stage) { gl.clear(); return; }
       if (canvas.clientWidth !== width || canvas.clientHeight !== height) resize();
+      // A full-screen plan can stay interactive on a large running zoo.
+      // Keep timing and dimensions current, then draw on the first frame back.
+      if (covered) { spent = 0; demand.wake(); return; }
       if (!demand.take(step, paused, stage.sim.edits, stage.rig.settling || stage.faces.active || stage.mood.turning)) {
         // Simplifying models can outlast the glide to a large park. These
         // copies make future frames cheaper, but the current one is complete.
@@ -295,15 +391,18 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     pick(cx, cy) {
       if (!stage) return NONE;
       const s = stage, { sim } = s, w = sim.state.world, [nx, ny] = local(cx, cy), b = beam(nx, ny), g = hitGround(w, b); if (!g) return NONE;
+      const fences = s.ground.relief.flow?.fences;
       let fx = g.x, fy = g.y, wet = 0, depth = g.t;
-      for (const t of s.water.tanks) { const top = (t.level - b.oy) / b.dy, e = enterTank(b, w, t.tiles, top, g.t); if (e && (!wet || e.t < depth)) { wet = t.id; depth = e.t; fx = e.x; fy = e.y; } }
+      for (const t of s.water.tanks) { const top = (t.level - b.oy) / b.dy, e = enterTank(b, w, t.tiles, top, g.t, fences); if (e && (!wet || e.t < depth)) { wet = t.id; depth = e.t; fx = e.x; fy = e.y; } }
       s.hover = { x: fx, y: g.up, z: fy };
+      if (fences) [fx, fy] = fences.grid(fx, fy);
       const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
       const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + 0.05);
       // Creatures come first, unless a wall stands in front of them or a roof over them.
       if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref; else if (house) ref = { type: 'building', id: house.id }; else ref = nearby(nx, ny);
       if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }
-      return { tile: on ? { x: tx, y: ty } : null, fx, fy, edge: nearestEdge(w, fx, fy), ref };
+      const line=s.transit.hit(b, Math.min(depth,house?.t??Infinity,who?.at??Infinity));
+      return { ...(line ? {line}:{}), tile: on ? { x: tx, y: ty } : null, fx, fy, edge: nearestEdge(w, fx, fy), ref };
     },
     pan(dx, dy) { demand.wake(); chase = null; stage?.rig.pan(dx, dy); },
     zoomBy(f, cx, cy) { demand.wake(); if (!stage) return; if (cx === undefined || cy === undefined) stage.rig.zoomBy(f); else { const [nx, ny] = local(cx, cy); stage.rig.zoomBy(f, nx, ny); } },
@@ -318,6 +417,9 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       if (firstFrame) rig.openAt(x, up, y, zoom ?? rig.span);
       else rig.focus(x, up, y, zoom);
     },
+    portraitInset(fraction) {
+      if(stage?.rig.close){stage.rig.inset=Math.max(0,Math.min(.38,fraction));demand.wake();}
+    },
     follow(ref, closeUp = false) {
       demand.wake(); chase = ref;
       if (!stage) return;
@@ -326,6 +428,10 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
       if (before !== stage.rig.close) resize();
       if (!ref) stage.rig.follow(null);
     },
+    station(kind,color,roof) { return (studio ??= new Studio(gl)).vehicle(kind,color,roof??'classic'); },
+    vehicle(kind,color) { return (studio ??= new Studio(gl)).vehicle(kind,color); },
+    previewLine(plan,id) { demand.wake(); stage?.transit.preview(plan,id); },
+    rideLine(id,car=0,previewTick) { demand.wake(); chase=null; if(stage) stage.transit.ride=id===null ? null : {id,car,previewTick}; },
     setGhost(g) { if (g !== ghost) demand.wake(); ghost = g; stage?.marks.setGhost(g); },
     setOverlay(o) { demand.wake(); overlay = o; stage?.marks.setOverlay(o); },
     select(ref) { demand.wake(); if (stage) stage.marks.selected = ref; },
@@ -334,8 +440,15 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     showGrid(on) { demand.wake(); grid = on; if (stage) stage.ground.u.uGrid.value = on ? 1 : 0; },
     heads(from) { ready = from; },
     portrait(kind, id, px) { return (studio ??= new Studio(gl)).take(kind, id, px); },
-    design(print, px) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors); },
-    project(x, y, up = 0) { return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
+    study(model,turn,px=600,light){ return (studio ??= new Studio(gl)).study(model,turn,px,light); },
+    workshop(b, turn, px = 512, light) { return (studio ??= new Studio(gl)).workshop(b, turn, px, stage?.sim.state.zooName ?? 'Zoo', stage?.sim.state.colors, light); },
+    design(print, px, station, residents, light, map) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors, station === undefined ? undefined : stage?.transit.model(station), residents, light, map); },
+    stationPoint(id,index){
+      const line=stage?.transit.fleets.get(id)?.layout;
+      const p=line?.stations[index];
+      return p?screen(p.x,p.up+(line!.line.kind==='gondola'?1.45:1.13),p.z):undefined;
+    },
+    project(x, y, up = 0) { const lines = stage?.ground.relief.flow?.fences; if (lines) [x, y] = lines.at(x, y); return stage ? screen(x, groundY(stage.sim.state.world, x, y) + up, y) : { x: 0, y: 0 }; },
     animalBounds(id) { return stage?.animals.screenBox(id, screen) ?? null; },
     center() { if (!stage) return { x: 0, y: 0, zoom: 30, rot: 0 }; const r = stage.rig, g = hitGround(stage.sim.state.world, beam(0, 0)); return { x: g ? g.x : r.x, y: g ? g.y : r.y, zoom: r.span, rot: r.rot }; },
     snapshot(fullSize = false, light = mood) {
@@ -372,8 +485,29 @@ export function createView(canvas: HTMLCanvasElement): View & Bench {
     quality(q) { if (quality !== q) { quality = q; fresh(); } },
   };
   // The browser may take the graphics context away and give it back. three.js rebuilds everything it holds; the picture is asked for again at full size.
-  canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { stage?.ground.sheet.drop(); stage?.backdrop?.drop(); suit(); });
+  const lost=(e:Event)=>e.preventDefault();
+  const restored=()=>{stage?.ground.sheet.drop();stage?.water.reflections.dispose();stage?.backdrop?.drop();suit();};
+  canvas.addEventListener('webglcontextlost',lost);
+  canvas.addEventListener('webglcontextrestored',restored);
   fresh();
-  const bench: Omit<Bench, 'info'> = { gl, scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
+  const bench: Omit<Bench, 'info'> = {
+    // Only one view draws at a time. Reuse the context, compiled programs
+    // and headshot library, while each view keeps its own scene and camera.
+    borrow(){
+      const visitor=createView(canvas,gl);
+      visitor.heads?.(ready);
+      visitor.quality(quality);
+      return visitor;
+    },
+    release(){
+      canvas.removeEventListener('webglcontextlost',lost);
+      canvas.removeEventListener('webglcontextrestored',restored);
+      if(probe){chip.deleteSync(probe);probe=null;}
+      stage?.dispose();stage=null;
+      studio?.dispose();studio=null;
+      gl.renderLists.dispose();
+      if(!shared)gl.dispose();
+    },
+    gl, scene: () => stage?.scene ?? null, hold(step) { held = step >= 0; if (held) { pace.at = Math.min(step, pace.steps.length - 1); suit(); } return pace.now; } };
   return Object.defineProperty(Object.assign(view, bench), 'info', { get: () => gl.info }) as View & Bench;
 }

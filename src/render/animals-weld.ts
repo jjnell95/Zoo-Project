@@ -164,7 +164,7 @@ function mirrored(g: BufferGeometry, own: BufferGeometry): BufferGeometry {
  *  in the two lists. With `cut` the drawing gets more corners along the seam as well. `made` holds what has been drawn for this species already: the same part between the same neighbors is made once. */
 export function weld(parts: readonly Part[], geo: BufferGeometry[], keys: string[], made: Map<string, BufferGeometry>, end: (i: number) => readonly number[], cut = false): void {
   const joins: [child: number, parent: number][] = [];
-  parts.forEach((p, i) => { if (p.parent >= 0 && GROWS.test(p.name) && geo[i].userData.solid?.length && geo[p.parent].userData.solid?.length) joins.push([i, p.parent]); });
+  parts.forEach((p, i) => { if (p.parent >= 0 && !p.preserveProfile && GROWS.test(p.name) && geo[i].userData.solid?.length && geo[p.parent].userData.solid?.length) joins.push([i, p.parent]); });
   if (!joins.length) return;
   const forms = new Map<number, Form>(), form = (i: number) => { let f = forms.get(i); if (!f) forms.set(i, f = new Form(geo[i], parts[i].at)); return f; };
   const wide = new Map<number, number>(), width = (i: number) => { let w = wide.get(i); if (w === undefined) wide.set(i, w = 0.62 * form(i).girth(parts[i].at, end(i))); return w; };

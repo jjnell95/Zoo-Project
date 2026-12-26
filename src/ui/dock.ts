@@ -1,5 +1,6 @@
 // The left side: four big picture buttons, the small ones under them, and the catalog panel they open. With a tool in hand and no room
 // for the panel (a phone), or for a tool that came from somewhere else, a card at the foot of the picture says what it does.
+import { canDesign } from '../content/architecture.ts';
 import { h, Binds, isPhone, segmented, fill } from './dom.ts';
 import { face, icon } from './icons.ts';
 import { btn, guestFace, iconBtn, refPoint, speciesName, speciesOf, tabStrip } from './parts.ts';
@@ -16,8 +17,14 @@ import { BUILDINGS, EDGINGS, EDGING_IDS, SPECIES } from '../content/index.ts';
 import type { EdgingId } from '../core/types.ts';
 import { codeCard, printOptions, shelfOf, SHELVES } from './print-options.ts';
 import { BIOME, money } from './text.ts';
+import { canAdoptFamily, familySize, groupSize } from '../sim/adoption.ts';
+import { groupWords } from './group-counts.ts';
 import { dimensions, starterGroup } from '../sim/habitats.ts';
+import { colorsFor } from '../core/animal-colors.ts';
+import { sitter } from './animal-study.ts';
+import { careCard } from './care-preview.ts';
 import { spoken } from '../sim/animal-names.ts';
+import { CatalogPicks } from './picks.ts';
 
 const CLEAR: { v: ClearWhat; name: string; pic: Item['pic']; blurb: string }[] = [
   { v: 'all', name: 'Everything', pic: { icon: 'trash' }, blurb: 'Plants, paths and buildings go. Fences and animals stay.' }, { v: 'props', name: 'Plants and rocks', pic: { kind: 'prop', id: 'acacia' }, blurb: 'Trees, plants and rocks only.' },
@@ -48,6 +55,8 @@ export class Dock {
   side: HTMLElement; panel: HTMLElement; card: HTMLElement; smalls: HTMLElement;
   private b: Binds; private cat: Category | null = null; private last: Partial<Record<PanelId, Category>> = {}; private item: Item | null = null; private peek: Item | null = null; private likedOnly = false; private q = '';
   private mem: Partial<Record<Category, Place>> = {}; private kept: Item | null = null; private at = 0;   // each tab's place, what was in hand when it was left, and how far down its list is now
+  private picks = new CatalogPicks();
+  private findButton = iconBtn('search', 'Find something', () => this.finding(this.find.hidden), 'head-b head-find');
   private shop: PaintShop;   // what the Colors tab holds in place of a list
   private group = h('select', { 'aria-label': 'Filter catalog', onchange: () => {
     this.app.sfx('click');
@@ -63,6 +72,10 @@ export class Dock {
   private sort = h('select', { 'aria-label': 'Sort catalog', onchange: () => this.fillGrid() },
     h('option', { value: '' }, 'Default'), h('option', { value: 'abc' }, 'A to Z'), h('option', { value: 'price' }, 'Price'));
   private again = btn('Reset', () => { this.app.sfx('click'); this.group.value = this.sort.value = ''; this.fillGrid(); }, { cls: 'unfilter', title: 'Show everything in the usual order' });
+  private projects = h('div',{class:'projects',hidden:true},
+    btn('Workshop',()=>this.app.workshop(),{icon:'house',title:'Design a building (Shift + H)',cls:'open-workshop'}),
+    btn('Plazas',()=>this.app.plaza(),{icon:'grid',title:'Design a plaza (Shift + J)',cls:'open-plaza'}),
+    btn('Transport',()=>this.app.transport(),{icon:'train',title:'Build monorails and gondolas (Shift + T)',cls:'open-transport'}));
   private filters = h('div', { class: 'departments', hidden: true }, this.group, this.sort, this.again);
   private found = h('div', { class: 'found', hidden: true }, h('span', null, 'Searching all tabs'), btn('Clear search', () => { this.app.sfx('click'); this.finding(false); }, { cls: 'unfilter' }));
   private title = h('h2', { class: 'sign' }); private strip = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Kind' }); private likes = h('div', { class: 'likes-bar' }); private grid: HTMLElement; private det = h('aside', { class: 'det', 'aria-live': 'polite' }); private search: HTMLInputElement; private find: HTMLElement;
@@ -71,9 +84,9 @@ export class Dock {
   constructor(private app: App, extra: HTMLElement[]) {
     const b = this.b = new Binds(() => !!app.game.sim); this.shop = new PaintShop(app);
     const bigs = PANELS.map(p => {
-      const x = h('button', { class: `big big-${p.id}`, title: BIG[p.id].title + ' (' + HOTKEYS[p.id] + ')', onclick: () => { const open = !!this.cat && panelOf(this.cat)?.id === p.id && !this.panel.hidden && this.panel.offsetHeight > 0; app.sfx(open ? 'close' : 'open'); if (open) app.dock(null); else { app.root.classList.remove('fold'); app.dock(this.last[p.id] ?? p.tabs[0].id); } } },
+      const x = h('button', { class: `big big-${p.id}`, title: BIG[p.id].title + ' (' + HOTKEYS[p.id] + ')', onclick: () => { if (this.trayOpen() && this.cat && panelOf(this.cat)?.id === p.id) { this.finding(false); app.sfx('click'); return; } const open = !!this.cat && panelOf(this.cat)?.id === p.id && !this.panel.hidden && this.panel.offsetHeight > 0; app.sfx(open ? 'close' : 'open'); if (open) app.dock(null); else { app.root.classList.remove('fold'); app.dock(this.last[p.id] ?? p.tabs[0].id); } } },
         h('span', { class: 'big-pic' }, BIG[p.id].pics.map(q => app.portrait(q.kind, q.id))), h('b', null, p.name));
-      b.attr(x, 'aria-pressed', () => String(!!this.cat && panelOf(this.cat)?.id === p.id));
+      b.attr(x, 'aria-pressed', () => String(!!this.cat && !this.trayOpen() && panelOf(this.cat)?.id === p.id));
       b.attr(x, 'data-coach', () => this.cat && panelOf(this.cat)?.id === p.id ? `panel-${p.id}` : p.tabs.map(t => 'cat-' + t.id).join(' ')); return x;
     });
     const undo = iconBtn('undo', 'Undo (Ctrl Z)', () => app.tools.undo(), 'sm'); b.attr(undo, 'aria-disabled', () => String(!app.tools.invoice && !app.sim().canUndo())); b.attr(undo, 'aria-label', () => { const u = app.tools.undoing(); return u ? `Undo ${u} (Ctrl Z)` : 'Undo (Ctrl Z)'; }); undo.removeAttribute('title');
@@ -98,14 +111,18 @@ export class Dock {
     this.smalls.addEventListener('pointerover', e => { if (e.pointerType === 'mouse') say(e); }); this.smalls.addEventListener('pointerleave', hush);
     this.smalls.addEventListener('focusin', e => { if ((e.target as HTMLElement).matches(':focus-visible')) say(e); }); this.smalls.addEventListener('focusout', hush);
 
-    this.search = h('input', { type: 'search', placeholder: 'Search all tabs', 'aria-label': 'Find something', autocomplete: 'off', spellcheck: 'false', oninput: () => { this.q = this.search.value.trim(); this.fillGrid(); } });
+    this.search = h('input', { type: 'search', placeholder: 'Search all tabs', 'aria-label': 'Find something', autocomplete: 'off', spellcheck: 'false', oninput: () => { this.q = this.search.value.trim(); this.fillGrid(); this.b.update(); } });
     this.search.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.finding(false); } });
     this.find = h('label', { class: 'find', hidden: true }, icon('search'), this.search);
+    this.findButton.append(icon('left', 'catalog-back'));
+    b.attr(this.findButton, 'aria-expanded', () => String(!this.find.hidden));
+    const label = () => this.find.hidden ? 'Find something' : 'Back to this tab';
+    b.attr(this.findButton, 'aria-label', label); b.attr(this.findButton, 'title', label);
     this.grid = h('div', { class: 'grid', role: 'listbox', 'aria-label': 'Things to pick', onkeydown: (e: KeyboardEvent) => this.gridKey(e) });
     this.grid.addEventListener('pointerleave', () => { if (this.peek) { this.peek = null; this.drawDet(); } });
     this.grid.addEventListener('scroll', () => { if (this.grid.offsetHeight) this.at = this.grid.scrollTop; }, { passive: true });
-    this.panel = h('section', { class: 'panel wood', hidden: true, role: 'region', 'aria-label': 'Catalog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, this.find, iconBtn('search', 'Find something', () => this.finding(this.find.hidden !== false), 'head-b head-find'), iconBtn('close', 'Close', () => { app.sfx('close'); app.dock(null); }, 'head-b')),
-      this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.filters, this.found, this.likes), this.grid, this.det));
+    this.panel = h('section', { class: 'panel wood', hidden: true, role: 'region', 'aria-label': 'Catalog', tabindex: '-1' }, h('header', { class: 'head' }, this.title, this.find, this.findButton, iconBtn('close', 'Close', () => { app.sfx('close'); app.dock(null); }, 'head-b')),
+      this.strip, h('div', { class: 'paper' }, h('div', { class: 'grid-top' }, this.projects, this.filters, this.found, this.likes), this.grid, this.det));
     this.card = h('div', { class: 'toolcard wood', hidden: true, role: 'toolbar', 'aria-label': 'Tool' });
     app.tools.onChange(() => this.syncTool());
   }
@@ -114,15 +131,36 @@ export class Dock {
     if (!this.cat || this.cat === 'clear') this.app.dock('animals');
     this.finding(true); this.search.select();
   }
-  private finding(on: boolean) { this.find.hidden = !on; this.title.hidden = on; if (on) this.search.focus(); else if (this.q) { this.q = this.search.value = ''; this.fillGrid(); } }
+  private finding(on: boolean) {
+    this.find.hidden = !on; this.title.hidden = on;
+    if (on) this.search.focus(); else this.q = this.search.value = '';
+    this.fillGrid(); this.b.update();
+  }
+  private trayOpen() { return !this.find.hidden && !this.q; }
+  private pin(it: Item, binds: Binds) {
+    const button = iconBtn('star', '', () => {
+      const on = this.picks.toggle(it.key);
+      this.app.sfx(on ? 'open' : 'close');
+      this.app.toast(on ? it.name + ' pinned. Open Find to use it again.' : it.name + ' unpinned.');
+      this.refresh(); this.detB.update(); this.cardB.update();
+      if (this.trayOpen()) { this.shown = '?'; this.fillGrid(); }
+    }, 'catalog-pin');
+    const label = () => (this.picks.has(it.key) ? 'Unpin ' : 'Pin ') + it.name;
+    binds.attr(button, 'aria-label', label);
+    binds.attr(button, 'title', label);
+    binds.attr(button, 'aria-pressed', () => String(this.picks.has(it.key)));
+    return button;
+  }
 
   open(cat: Category | null, itemKey?: string, liked = false) {
     const { app } = this, same = cat === this.cat, panel = cat && panelOf(cat), top = this.grid.offsetHeight ? this.grid.scrollTop : this.at, it = itemKey && cat !== 'clear' ? itemOf(itemKey) : undefined;
     // Every tab keeps its place. A folded sheet has lost its own scrolling, so the last one seen counts.
     if (!same && this.cat && this.cat !== 'clear') this.mem[this.cat] = { q: this.q, group: this.group.value, sort: this.sort.value, scroll: top, item: (this.item ?? this.kept)?.key ?? null, folded: !this.grid.offsetHeight };
     const was = !same && cat ? this.mem[cat] : undefined;
-    if (!same) { this.peek = null; this.item = this.kept = null; this.q = this.search.value = ''; this.finding(false); if (!liked) this.likedOnly = false; }
+    if (!same) { this.peek = null; this.item = this.kept = null; this.q = this.search.value = ''; this.find.hidden = true; this.title.hidden = false; this.panel.classList.remove('tray-open'); if (!liked) this.likedOnly = false; }
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
+    this.projects.hidden = !(cat === 'buildings' || cat === 'food' || cat === 'places' || cat === 'paths');
+    this.projects.querySelector<HTMLElement>('.open-workshop')!.hidden=cat==='paths';
     this.cat = cat; if (!same) this.held = this.tall = this.det.style.minHeight = ''; this.panel.hidden = !cat; app.root.classList.toggle('dock-open', !!cat); app.root.classList.remove('more-open'); this.panel.dataset.cat = cat ?? '';
     if (!cat) app.tools.set(null);
     else if (cat === 'clear') { if (itemKey) app.tools.setOpts({ clear: itemKey.slice(2) as ClearWhat }); this.drawClear(); app.tools.set({ kind: 'clear' }); }
@@ -130,7 +168,7 @@ export class Dock {
       this.last[panel!.id] = cat; if (!same) app.tools.set(null); if (this.item?.print && !itemOf(this.item.key)) this.item = null;   // thrown out of the library
       if (liked) this.likedOnly = !!app.client();
       // Something asked for by name has to be in the list: then the search and a filter that leaves it out give way.
-      let group = same ? this.group.value : was?.group ?? ''; if (it) { if (this.q) this.finding(false); if (group && !departments(it).includes(group)) group = ''; } else if (was?.q) { this.q = this.search.value = was.q; this.find.hidden = false; this.title.hidden = true; }
+      let group = same ? this.group.value : was?.group ?? ''; if (it) { if (!this.find.hidden) this.finding(false); if (group && !departments(it).includes(group)) group = ''; } else if (was?.q) { this.q = this.search.value = was.q; this.find.hidden = false; this.title.hidden = true; }
       const before = this.shown; this.title.textContent = panel!.title; this.panel.setAttribute('aria-label', panel!.title); this.drawTabs(); this.drawFilters(group, same ? this.sort.value : was?.sort ?? ''); this.shown = '?'; this.likesKey = '?'; this.fillLikes(); this.fillGrid();
       // A remembered item shows its details without arming the placement tool.
       // Its plaque takes room from the grid, so lay it out before scrolling.
@@ -180,6 +218,7 @@ export class Dock {
     this.filters.hidden = !!this.q || this.group.options.length < 2;
   }
   private visible(): Item[] {
+    if (this.trayOpen()) return this.traySections().flatMap(s => s.items);
     const sim = this.app.sim(), c = this.likedOnly ? this.app.client() : null, only = sim.scenario.only; let list = everyItem();
     if (this.q) list = list.filter(i => matches(i, this.q)); else { list = list.filter(i => i.cat === this.cat && (!this.group.value || departments(i).includes(this.group.value))); if (c) list = list.filter(i => c.species.every(s => i.tool.kind === 'barrier' ? suits(sim, i, SPECIES[s]) : true) && (i.tool.kind === 'barrier' || this.opinion(i) > 0)); }
     if (only) list = list.filter(i => !i.species || only.includes(i.species));
@@ -189,24 +228,52 @@ export class Dock {
   }
   private cardOf(it: Item) {
     let c = this.cards.get(it.key); if (c && c.print === it.print) return c; const b = new Binds(), app = this.app, big = it.cat === 'staff';
-    const el = h('button', { class: `it it-${it.cat} ${big ? 'it-wide' : ''}`, role: 'option', title: big ? undefined : it.name, 'data-coach': 'item-' + it.key, onclick: (e: MouseEvent) => this.tap(it, !e.detail), onpointerenter: (e: PointerEvent) => { if (e.pointerType === 'mouse' && !this.item) { this.steady(); this.peek = it; this.drawDet(); } }, onfocus: (e: FocusEvent) => { if ((e.target as HTMLElement).matches(':focus-visible')) { this.peek = it; this.drawDet(); } } },
+    const el = h('button', { class: `it it-${it.cat} ${big ? 'it-wide' : ''}`, role: 'option', title: big ? undefined : it.name, 'data-coach': 'item-' + it.key, onclick: (e: MouseEvent) => this.tap(it, !e.detail), onpointerenter: (e: PointerEvent) => { if (e.pointerType === 'mouse' && !this.item && !isPhone()) { this.steady(); this.peek = it; this.drawDet(); } }, onfocus: (e: FocusEvent) => { if ((e.target as HTMLElement).matches(':focus-visible')) { this.peek = it; this.drawDet(); } } },
       h('span', { class: 'it-pic' }, showOf(app, it)), big ? h('span', { class: 'it-t' }, h('b', null, it.name), h('small', null, it.blurb), h('em', null, it.cost)) : [
         h('span', { class: 'it-label' + (it.name.length > 18 || /\S{13}/.test(it.name) ? ' long' : '') }, it.name),
         b.text(h('span', { class: 'it-c' }), () => lockReason(app.sim(), it) ? 'Locked' : it.price ? money(it.price) : it.cost),
       ]);
     b.add((() => { let was: string | null = null; const spot = h('span', { class: 'it-face' }); el.append(spot); return () => { const lock = !!lockReason(app.sim(), it), v = lock ? 0 : this.opinion(it), k = lock ? 'lock' : v ? `${v}` : ''; if (k === was) return; was = k; spot.replaceChildren(...(lock ? [icon('lock')] : v ? [face(v)] : [])); spot.className = `it-face ${lock ? 'is-lock' : ''}`; }; })());
+    b.cls(el, 'pinned', () => this.picks.has(it.key));
     b.cls(el, 'locked', () => !!lockReason(app.sim(), it)); b.cls(el, 'dear', () => it.price > 0 && !app.sim().state.freeBuild && app.sim().state.money < it.price);
-    b.attr(el, 'aria-selected', () => String(this.item?.key === it.key)); b.cls(el, 'kept', () => !this.item && this.kept?.key === it.key); b.attr(el, 'aria-label', () => { const v = this.opinion(it); return `${it.name}, ${it.cost}${lockReason(app.sim(), it) ? ', locked' : ''}${v > 0 ? ', your animals like it' : v < 0 ? ', your animals do not like it' : ''}`; });
+    b.attr(el, 'aria-selected', () => String(this.item?.key === it.key)); b.cls(el, 'kept', () => !this.item && this.kept?.key === it.key); b.attr(el, 'aria-label', () => { const v = this.opinion(it); return `${it.name}, ${it.cost}${this.picks.has(it.key) ? ', pinned' : ''}${lockReason(app.sim(), it) ? ', locked' : ''}${v > 0 ? ', your animals like it' : v < 0 ? ', your animals do not like it' : ''}`; });
     c = { el, b, print: it.print }; this.cards.set(it.key, c); return c;   // a blueprint that has been renamed is another drawing
+  }
+  private traySections() {
+    const only = this.app.sim().scenario.only;
+    return this.picks.sections(everyItem().filter(i => !only || !i.species || only.includes(i.species)));
+  }
+  private fillTray() {
+    const groups = this.traySections(), items = groups.flatMap(s => s.items);
+    this.filters.hidden = this.found.hidden = true;
+    this.grid.setAttribute('role', 'listbox');
+    this.grid.setAttribute('aria-label', 'Pinned and recent items');
+    this.grid.classList.remove('wide');
+    this.grid.classList.toggle('unlimited', !!this.app.sim().state.freeBuild);
+    const key = items.map(i => i.key).join();
+    if (key === this.shown) return;
+    this.shown = key;
+    fill(this.grid, groups.flatMap(s => [
+      h('h3', { class: 'shelf-name picks-heading' }, icon(s.title === 'Pinned' ? 'star' : s.title === 'Recently picked' ? 'undo' : 'brush'), s.title),
+      ...s.items.map(i => this.cardOf(i).el)
+    ]));
+    this.grid.scrollTop = 0; this.refresh();
+    this.peek = null; this.drawDet();
   }
   private fillGrid() {
     if (!this.cat || this.cat === 'clear') return;
+    const tray = this.trayOpen();
+    if (tray !== this.panel.classList.contains('tray-open')) {
+      this.panel.classList.toggle('tray-open', tray);
+      this.shown = '?'; this.detKey = ''; this.held = this.tall = this.det.style.minHeight = '';
+    }
+    if (tray) { this.fillTray(); return; }
     // Paint cans are keys to press and not a list to choose from.
     const listed = this.cat !== 'colors' || !!this.q; this.grid.setAttribute('role', listed ? 'listbox' : 'group'); this.grid.setAttribute('aria-label', listed ? 'Things to pick' : 'Zoo colors');
     if (this.cat === 'colors' && !this.q) { this.filters.hidden = this.found.hidden = true; if (this.shown !== 'colors') { this.shown = 'colors'; this.grid.classList.remove('wide'); fill(this.grid, this.shop.schemes()); this.detKey = ''; } this.drawDet(); return; }
     this.filters.hidden = !!this.q || this.group.options.length < 2; this.found.hidden = !this.q; this.again.hidden = !this.group.value && !this.sort.value;
     this.grid.classList.toggle('unlimited', !!this.app.sim().state.freeBuild);
-    const list = this.visible(), key = list.map(i => i.key).join() || 'empty:' + this.q; if (key === this.shown) return; this.shown = key; this.grid.classList.toggle('wide', this.cat === 'staff');
+    const list = this.visible(), key = list.map(i => i.key).join() || 'empty:' + this.q; if (key === this.shown) return; this.shown = key; this.grid.classList.toggle('wide', this.cat === 'staff' && !this.q);
     const rows = this.q ? [] : list.map((i, k) => (shelfOf(i.key) !== (k ? shelfOf(list[k - 1].key) : 0) ? h('h3', { class: 'shelf-name' }, SHELVES[shelfOf(i.key)]) : null));
     fill(this.grid, list.length ? list.flatMap((i, k) => [rows[k] ?? null, this.cardOf(i).el, !this.q && i.key === 'bc:move' && codeCard(this.app)]) : h('p', { class: 'empty' }, this.q ? `Nothing here is called "${this.q}".` : 'Nothing here is quite right for them. Research may bring something better.')); this.grid.scrollTop = 0; for (const i of list) this.cardOf(i).b.update();
     if (this.peek && !list.includes(this.peek)) this.peek = null; this.drawDet();   // the card below follows the list at once: what is marked comes back with it, and what has left it is not described any longer
@@ -224,6 +291,7 @@ export class Dock {
   private pick(it: Item, byKey = false) {
     const { app } = this, lock = lockReason(app.sim(), it); this.item = it; this.peek = this.kept = null;
     if (lock) { app.sfx('deny'); app.tools.set(null); if (it.tool.kind === 'stamp') app.tools.see(it.tool.id); this.item = it; this.drawDet(); this.refresh(); return; }
+    this.picks.picked(it.key);
     app.sfx(it.species ? 'animal' : 'click', it.species ? { species: it.species } : undefined); app.tools.set(it.tool); this.drawDet(); this.cards.get(it.key)?.el.scrollIntoView?.({ block: 'nearest' }); if (isPhone()) { app.root.classList.add('fold'); this.drawCard(); }
     const at = document.activeElement; if (at instanceof HTMLElement && at.matches('.it')) at.blur(); if (byKey) app.tools.step(null);   // the arrows are for the ground now
   }
@@ -234,9 +302,9 @@ export class Dock {
 
   /* ---- the chosen thing ---- */
   private drawDet() {
-    if (this.cat === 'colors' && !this.q) { if (this.detKey !== 'colors') { this.detKey = 'colors'; this.det.className = 'det det-paint'; fill(this.det, this.shop.tool()); } return; }
-    if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item ?? (this.kept && this.cards.get(this.kept.key)?.el.isConnected ? this.kept : null), lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.style}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.opts.landscape?.name}|${JSON.stringify(app.tools.opts.garden)}|${app.tools.planning}|${!!app.tools.invoice}|${!!app.tools.opts.finish}|${app.tools.tool?.kind === 'stamp' ? app.tools.hand?.part : ''}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds(); this.det.style.minHeight = this.item ? '' : this.tall;
-    if (!it) { const t = TABS.find(x => x.id === this.cat); this.det.className = 'det det-none'; fill(this.det, h('p', null, t?.hint ?? '')); return; }
+    if (this.cat === 'colors' && this.find.hidden) { if (this.detKey !== 'colors') { this.detKey = 'colors'; this.det.className = 'det det-paint'; fill(this.det, this.shop.tool()); } return; }
+    if (this.cat === 'clear') return; const { app } = this, sim = app.sim(), it = this.peek ?? this.item ?? (this.kept && this.cards.get(this.kept.key)?.el.isConnected ? this.kept : null), lock = it ? lockReason(sim, it) : '', key = `${this.cat}|${it?.key ?? ''}|${lock}|${it && this.item?.key === it.key}|${app.tools.opts.habitat}|${app.tools.opts.animalColor}|${JSON.stringify(app.tools.opts.composition)}|${app.tools.opts.style}|${app.tools.opts.turn}|${app.tools.opts.target?.species}|${app.tools.opts.landscape?.name}|${JSON.stringify(app.tools.opts.garden)}|${app.tools.planning}|${!!app.tools.invoice}|${!!app.tools.opts.finish}|${app.tools.tool?.kind === 'stamp' ? app.tools.hand?.part : ''}`; if (key === this.detKey) return; this.detKey = key; const b = this.detB = new Binds(); this.det.style.minHeight = this.item ? '' : this.tall;
+    if (!it) { const t = TABS.find(x => x.id === this.cat); this.det.className = 'det det-none'; fill(this.det, this.trayOpen() ? h('p', { class: 'picks-hint' }, icon('star'), 'Pick an item, then press the star to pin it here. Type to search all tabs.') : h('p', null, t?.hint ?? '')); return; }
     this.det.className = `det det-${it.cat}`;
     const sp = it.species ? speciesOf(it.species) : undefined, pics = sp ? favorites(sim, sp).map(f => chip(app, f.pic, f.name, () => app.dock(f.cat, f.key))) : it.cat === 'scenery' || it.cat === 'height' || it.cat === 'paths' || it.cat === 'staff' || it.cat === 'food' || it.cat === 'buildings' || it.cat === 'blueprints' ? [] : fans(sim, it).map(id => chip(app, { kind: 'species', id }, speciesName(id, 2), () => app.book('species', id, true)));
     const designing = it === this.item && sp && app.tools.opts.habitat;
@@ -244,10 +312,25 @@ export class Dock {
     const landscape = it === this.item && it.tool.kind === 'terrain' ? app.tools.opts.landscape : undefined;
     const plantCount = garden ? garden.ids.length + (garden.ids.length === 1 ? ' type' : ' types') + ' · ' + garden.density : '';
     const opts = (!lock || it.print) && this.item?.key === it.key ? this.options(it.tool, b) : [];
-    fill(this.det, h('div', { class: `det-pic bg-${it.cat}` }, landscape ? h('div', { class: 'land-mosaic' }, [...landscape.banks, landscape.pond].map(id => app.portrait('terrain',id))) : showOf(app, it, it.print ? 'huge' : '')), h('div', { class: 'det-t' }, h('h3', null, landscape?.name ?? garden?.name ?? it.name), sp && h('i', { class: 'det-latin' }, sp.latin), h('p', { class: 'det-c' }, h('b', null, landscape ? 'Landscape brush' : plantCount || it.cost), sp && h('span', null, BIOME[sp.biome])), h('p', { class: 'det-b' }, landscape ? landscape.hint : garden ? 'Drag to plant. The price follows the brush.' : it === this.item && app.tools.planning ? 'Mix terrain types, then apply the plan. Leaving the tool discards it.' : it === this.item && app.tools.opts.target ? 'Point where you want this ground. The brush replaces surplus tiles only.' : designing ? 'Build on open ground, then adopt the animals. You can edit every part.' : sp ? it.facts[0] : `${it.blurb} ${it.facts[0] ?? ''}`)),
+    const adopting=sp && this.item?.key===it.key && !lock && !designing;
+    const current=adopting?app.tools.opts.animalColor:undefined;
+    const g=adopting?app.tools.opts.composition:undefined;
+    const pose=()=>g?(app.tools.opts.family?g.youngFemales:g.females)?'f':'m':app.tools.opts.group?'m':app.tools.opts.sex;
+    const animalButtons=sp?h('div',{class:'adopt-info'},
+      btn('Preview animal',()=>app.study(sp.id,adopting?{
+        color:current,sex:pose(),family:app.tools.opts.family,
+        group:g?groupSize(g):app.tools.opts.group?starterGroup(sp):1,
+        choose:color=>app.tools.setOpts({animalColor:color})
+      }:undefined),{icon:'eye',cls:'preview-animal'}),
+      btn('Animal facts', () => app.book('species', sp.id, true), { kind: 'main', cls: 'det-facts' })):null;
+    const picture=sp && adopting ?
+      [b.swap(h('span',{class:'adopt-portrait'}),()=>app.tools.opts.family?'young':app.tools.opts.group?'m':app.tools.opts.sex,()=>
+        app.portrait('species',sitter(sp.id,pose(),!!app.tools.opts.family,current))),
+        current!==undefined&&h('small',{class:'chosen-color'},colorsFor(sp.id)[current]?.name)] : showOf(app,it,it.print?'huge':'');
+    fill(this.det, h('div', { class: `det-pic bg-${it.cat}` }, landscape ? h('div', { class: 'land-mosaic' }, [...landscape.banks, landscape.pond].map(id => app.portrait('terrain',id))) : picture, (this.item?.key === it.key || this.kept?.key === it.key) && this.pin(it, b)), h('div', { class: 'det-t' }, h('h3', null, landscape?.name ?? garden?.name ?? it.name), sp && h('i', { class: 'det-latin' }, sp.latin), h('p', { class: 'det-c' }, h('b', null, landscape ? 'Landscape brush' : plantCount || it.cost), sp && h('span', null, BIOME[sp.biome])), h('p', { class: 'det-b' }, landscape ? landscape.hint : garden ? 'Drag to plant. The price follows the brush.' : it === this.item && app.tools.planning ? 'Mix terrain types, then apply the plan. Leaving the tool discards it.' : it === this.item && app.tools.opts.target ? 'Point where you want this ground. The brush replaces surplus tiles only.' : designing ? 'Build on open ground, then adopt the animals. You can edit every part.' : sp ? it.facts[0] : `${it.blurb} ${it.facts[0] ?? ''}`)),
       lock ? h('div', { class: 'det-lock' }, icon('lock'), h('span', null, lock), it.research && !sim.unlocked({ research: it.research }) ? btn('Research', () => app.book('research', it.research, true), { icon: 'flask' }) : sp?.group === 'prehistoric' ? btn('Fossils', () => app.book('research', 'digs:' + sp.id, true), { icon: 'bone' }) : null) : null,
       pics.length && !designing && !garden && !landscape ? h('div', { class: 'det-likes' }, h('b', null, sp ? 'Likes' : it.cat === 'barriers' ? 'Holds' : 'For'), h('div', { class: 'chips' }, pics)) : null,
-      opts.length ? h('div', { class: 'det-opts' }, opts) : null, sp ? btn('Animal facts', () => app.book('species', sp.id, true), { kind: 'main', cls: 'det-facts' }) : null);
+      opts.length ? h('div', { class: 'det-opts' }, opts) : null, animalButtons);
   }
   private drawClear() {
     const { app } = this, b = this.detB = new Binds(), o = app.tools.opts; this.title.textContent = 'Clear things away'; this.panel.setAttribute('aria-label', this.title.textContent); this.strip.hidden = true; this.filters.hidden = this.found.hidden = this.likes.hidden = true; this.likesKey = '?'; this.shown = this.detKey = 'clear'; this.finding(false); this.grid.classList.add('wide'); this.det.className = 'det det-none';
@@ -256,10 +339,15 @@ export class Dock {
   }
 
   /* ---- how to use what is in hand ---- */
-  private options(t: Tool, b: Binds): HTMLElement[] {
+  private options(t: Tool, b: Binds, compact=false): HTMLElement[] {
     const T = this.app.tools, o = T.opts, out: HTMLElement[] = [], sizes = <B extends Brush>(v: B[], get: () => B, set: (x: B) => void) => segmented(b, 'Brush size', v.map(x => ({ v: x, text: x === 'yard' ? 'Fill exhibit' : x === 'rect' ? 'Box' : h('i', { class: `dot dot-${x}` }), title: x === 'yard' ? 'One click fills the whole exhibit' : x === 'rect' ? 'Drag a box and fill it' : `${x} by ${x} tiles` })), get, set);
     const shapes = segmented(b, 'Brush shape', BRUSH_SHAPES.map(s => ({ v: s.v, text: s.name, title: s.title })), () => o.shape, v => T.setOpts({ shape: v }));
-    if (t.kind === 'barrier') out.push(segmented(b, 'How to draw', [{ v: 'yard' as const, text: [icon('yard'), 'Box'], title: 'Drag from corner to corner' }, { v: 'run' as const, text: [icon('line'), 'Line'], title: 'Drag along the edges of the tiles' }], () => o.barrier, v => T.setOpts({ barrier: v })));
+    if (t.kind === 'barrier') out.push(segmented<typeof o.barrier>(b, 'How to draw the fence', [
+      { v: 'yard', text: [icon('yard'), 'Box'], title: 'Box · Drag from corner to corner' },
+      { v: 'run', text: [icon('line'), 'Line'], title: 'Line · Drag along the edges of the tiles' },
+      { v: 'round', text: [icon('round'), 'Round'], title: 'Round · Drag from corner to corner for a circle or oval' },
+      { v: 'curve', text: [icon('curve'), 'Curve'], title: 'Curve · Drag a bend between two posts' },
+    ], () => o.barrier, v => T.setOpts({ barrier: v }), 'path-mode'));
     if (t.kind === 'terrain' && o.target) {
       const sp = SPECIES[o.target.species];
       out.push(h('div', { class: 'target-paint' }, icon('crosshair'), h('b', null, 'Match ' + sp.name),
@@ -292,10 +380,35 @@ export class Dock {
       ], () => T.planning ? 'plan' : 'now', v => T.startPaint(v === 'plan')));
     }
     if (t.kind === 'sculpt') out.push(sizes<typeof o.dig>([1, 2, 3, 4, 5, 'rect'], () => o.dig, x => T.setOpts({ dig: x })), shapes);
-    if (t.kind === 'path') out.push(segmented(b, 'How to draw the path', PATH_MODES.map(m => ({ v: m.v, text: [icon(m.ic), m.name], title: m.title })), () => o.pathMode, v => T.setOpts({ pathMode: v }), 'path-mode'));
-    if (t.kind === 'path') out.push(b.show(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), () => o.pathMode !== 'plaza' && o.pathMode !== 'round'));
-    if (t.kind === 'path') out.push(b.show(segmented(b, 'Bend', BENDS.map(v => ({ v: v.v, text: v.name, title: v.title + ' (R)' })), () => o.bend, v => T.setOpts({ bend: v })), () => o.pathMode === 'curve'));
-    if (t.kind === 'path') out.push(segmented<EdgingId | ''>(b, 'Border', [{ v: '', text: 'No border', title: 'Just the plain edge' }, ...EDGING_IDS.map(id => ({ v: id, text: EDGINGS[id].name, title: `${EDGINGS[id].hint}, ${money(EDGINGS[id].cost)} a tile` }))], () => o.edging ?? '', v => T.setOpts({ edging: v || null }), 'path-edge'));
+    if (t.kind === 'path') out.push(segmented<typeof o.pathMode>(b, 'How to draw the path', [
+      ...PATH_MODES.map(m => ({v:m.v,text:[icon(m.ic),m.name],title:m.title})),
+      {v:'link',text:[icon('path'),'Connect'],title:'Tap to join the entrance network or drag between two places. Keeps existing paths and trees.'},
+    ], () => o.pathMode, v => T.setOpts({ pathMode: v }), 'path-mode'));
+    if (t.kind === 'path') out.push(b.show(segmented(b, 'Width', ([1, 2, 3] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} wide` })), () => o.pathWidth, v => T.setOpts({ pathWidth: v })), () => o.pathMode !== 'link' && o.pathMode !== 'plaza' && o.pathMode !== 'round'));
+    if(t.kind==='path')out.push(b.show(h('small',{class:'connect-tip'},'Tap an exhibit, shop or tile to join the gate. Drag between two places.'),()=>o.pathMode==='link'));
+    if (t.kind === 'path' || t.kind === 'barrier') out.push(b.show(segmented(b, 'Bend', BENDS.map(v => ({ v: v.v, text: v.name, title: v.title + ' (R)' })), () => o.bend, v => T.setOpts({ bend: v })), () => T.bends()));
+    if (t.kind==='path') {
+      // Phones and short touch screens share a single border selector.
+      // CSS picks the layout again when text size or orientation changes.
+      const select=h('select',{'aria-label':'Path brush and border',class:'trim-pick'},
+        h('option',{value:'keep'},'Pave · Keep border'),
+        [false,true].map(only=>h('optgroup',{label:only?'Borders only':'Lay paving'},
+          (['',...EDGING_IDS] as const).map(id=>h('option',{value:(only?'trim:':'lay:')+id},
+            (only?'Border · ':'Pave · ')+(id?EDGINGS[id].name:'None'))))));
+      select.onchange=()=>{
+        const [mode,id]=select.value.split(':');
+        T.setOpts({borderOnly:mode==='trim',edging:mode==='keep'?undefined:id as EdgingId||null});
+      };
+      b.add(()=>{ select.value=o.edging===undefined?'keep':(o.borderOnly?'trim:':'lay:')+(o.edging??''); });
+      out.push(select);
+    }
+    if (t.kind === 'path' && !compact) out.push(segmented(b, 'Path brush', [
+      {v:'lay',text:'Pave',title:'Lay paving and an optional border'},
+      {v:'trim',text:'Borders only',title:'Change borders on existing paths without replacing the paving'},
+    ],()=>o.borderOnly?'trim':'lay',v=>T.setOpts({borderOnly:v==='trim',...(v==='trim' && o.edging===undefined?{edging:'lanterns'}:{})}), 'path-brush'));
+    if (t.kind === 'path' && !compact) out.push(segmented<EdgingId | '' | 'keep'>(b, 'Border', [
+      { v: 'keep', text: 'Keep', title: 'Leave existing borders alone when paving' },
+      { v: '', text: 'None', title: 'Use a plain edge or remove an existing border' }, ...EDGING_IDS.map(id => ({ v: id, text: EDGINGS[id].name, title: `${EDGINGS[id].hint}, ${money(EDGINGS[id].cost)} a tile` }))], () => o.edging === undefined?'keep':o.edging ?? '', v => T.setOpts(v==='keep'?{edging:undefined,borderOnly:false}:{edging:v||null}), 'path-edge'));
     if (t.kind === 'prop') {
       const garden = o.garden;
       out.push(segmented(b, 'Planting', [
@@ -316,7 +429,8 @@ export class Dock {
         garden.ids.map(id => this.app.portrait('prop',id)), icon('pencil')));
     }
     if (t.kind === 'paint') out.push(...coatRows(this.app, b, () => o.coat, coat => { this.app.sfx('click'); T.setOpts({ coat }); }));
-    if (t.kind === 'building' && o.finish) out.push(btn('Drop the copied paint', () => T.setOpts({ finish: undefined }), { icon: 'brush', title: 'Build it in the zoo’s colors instead' }));
+    if (t.kind === 'building' && canDesign(t.id) && !t.move) out.push(btn(o.facade ? 'Edit design' : 'Customize',()=>this.app.workshop(t.id),{icon:'house'}));
+    if (t.kind === 'building' && !o.facade && o.finish) out.push(btn('Drop the copied paint', () => T.setOpts({ finish: undefined }), { icon: 'brush', title: 'Build it in the zoo’s colors instead' }));
     if (t.kind === 'copy' || t.kind === 'stamp') out.push(...printOptions(this.app, t, b));
     if (t.kind === 'building' || t.kind === 'place') out.push(btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }));
     if (t.kind === 'animal') {
@@ -325,6 +439,7 @@ export class Dock {
         { v: true, text: [icon('tree'), 'Build habitat'], title: 'Build habitat' },
       ], () => o.habitat, v => T.setOpts({ habitat: v }), 'habitat-mode'));
       if (o.habitat) {
+        out.push(btn('Habitat designer',()=>this.app.habitat(t.id),{icon:'brush',title:'Customize this enclosure (Shift + L)'}));
         const styles = segmented(b, 'Habitat size', (['box', 'natural', 'reserve'] as const).map(v => {
           const { width, depth } = dimensions(SPECIES[t.id], v, o.boxWidth);
           return { v, text: v === 'box' ? 'Box' : v === 'natural' ? 'Natural' : 'Reserve', title: (o.turn % 2 ? depth + ' × ' + width : width + ' × ' + depth) + ' tiles' };
@@ -346,14 +461,26 @@ export class Dock {
             h('span', null, 'Add a water filter if needed')));
         }
       } else {
-        const sp = SPECIES[t.id], n = starterGroup(sp);
-        out.push(segmented<Sex | 'group'>(b, 'Adopt individually or as a group', [
+        const sp = SPECIES[t.id], n = starterGroup(sp), families=canAdoptFamily(t.id);
+        out.push(segmented<Sex | 'group' | 'family' | 'custom'>(b, 'Adopt individually or as a group', [
           { v: 'm', text: [icon('male'), 'Male'] }, { v: 'f', text: [icon('female'), 'Female'] },
           ...(n > 1 ? [{ v: 'group' as const, text: n === 2 ? 'Pair' : `Group of ${n}`, title: `Adopt ${n} together for ${money(n * sp.cost)}` }] : []),
-        ], () => o.group ? 'group' : o.sex, v => T.setOpts(v === 'group' ? { group: true } : { group: false, sex: v, sexSet: true }), 'sexes'));
+          ...(families?[{v:'family' as const,text:'Family',title:familySize(t.id,n)+' · '+money(n*sp.cost)}]:[]),
+        ], () => o.composition?'custom':o.family?'family':o.group?'group':o.sex, v => v==='custom'?null:T.setOpts(v==='group'||v==='family'?
+          {group:true,family:v==='family'}:{group:false,sex:v,sexSet:true}),families?'sexes with-family':'sexes'));
+        const total=b.text(h('small',{class:'adopt-total'}),()=>{
+          const g=o.composition;
+          return (g?groupWords(t.id,g):o.family?familySize(t.id,n):n+' adults')+
+            (this.app.sim().state.freeBuild?'':' · '+money((g?groupSize(g):n)*sp.cost));
+        });
+        b.add(()=>{total.hidden=!o.group;});
+        out.push(total);
         const ask = h('input', { type: 'checkbox', onchange: () => T.setOpts({ nameOnAdoption: ask.checked }) });
         b.add(() => { ask.checked = !!o.nameOnAdoption; });
-        out.push(h('label', { class: 'tick name-adopt' }, ask, h('i', null, icon('check')), h('span', null, 'Name on adoption')));
+        const edit=btn('Edit group',()=>this.app.chooseGroup(t.id),{icon:'paw',cls:'adopt-edit'});
+        b.attr(edit,'aria-pressed',()=>String(!!o.composition));
+        out.push(h('div',{class:'adopt-setup'},n>1&&edit,
+          h('label', { class: 'tick name-adopt' }, ask, h('i', null, icon('check')), h('span', null, 'Name on adoption'))));
       }
     }
     if (t.kind === 'clear') out.push(segmented(b, 'What to clear', CLEAR.map(c => ({ v: c.v, text: c.v === 'props' ? 'Plants' : c.name })), () => o.clear, v => T.setOpts({ clear: v })));
@@ -363,15 +490,18 @@ export class Dock {
     if (t.kind === 'terrain' && this.app.tools.opts.landscape) return this.app.tools.opts.landscape.name;
     if (t.kind === 'prop' && this.app.tools.opts.garden) return this.app.tools.opts.garden.name;
     const d = this.app.sim().d.byId; return t.kind === 'clear' ? `Clear ${CLEAR.find(c => c.v === this.app.tools.opts.clear)!.name.toLowerCase()}` : t.kind === 'gate' ? 'Move the gate' : t.kind === 'moveAnimal' ? d.animal(t.animal)?.name ?? '' : t.kind === 'moveStaff' ? d.staff(t.staff)?.name ?? '' : t.kind === 'moveGuest' ? d.group(t.guest)?.name ?? '' : itemOfTool(t)?.name ?? ''; }
-  private how(t: Tool): string { const tap = this.app.touch() ? 'Tap' : 'Click'; return t.kind === 'paint' ? `${tap} a building or a fence.` : t.kind === 'animal' && this.app.tools.opts.habitat ? `${tap} open ground to build a habitat.` : t.kind === 'gate' ? `${tap} a piece of this exhibit's fence.` : t.kind === 'moveAnimal' ? `${tap} inside an exhibit to put it down.` : t.kind === 'moveStaff' || t.kind === 'moveGuest' ? `${tap} where they should go.` : t.kind === 'copy' ? 'Drag a box, or ' + tap.toLowerCase() + ' an exhibit.' : t.kind === 'stamp' ? `${tap} where it should go.` : t.kind === 'building' || t.kind === 'place' ? `${tap} where it should stand.` : t.kind === 'animal' ? `${tap} inside an exhibit.` : t.kind === 'barrier' ? 'Drag from corner to corner.' : t.kind === 'staff' ? `${tap} where they should start.` : 'Drag to draw.'; }
+  private how(t: Tool): string { const tap = this.app.touch() ? 'Tap' : 'Click'; return t.kind === 'paint' ? `${tap} a building or a fence.` : t.kind === 'animal' && this.app.tools.opts.habitat ? `${tap} open ground to build a habitat.` : t.kind === 'gate' ? `${tap} a piece of this exhibit's fence.` : t.kind === 'moveAnimal' ? `${tap} inside an exhibit to put it down.` : t.kind === 'moveStaff' || t.kind === 'moveGuest' ? `${tap} where they should go.` : t.kind === 'copy' ? 'Drag a box, or ' + tap.toLowerCase() + ' an exhibit.' : t.kind === 'stamp' ? `${tap} where it should go.` : t.kind === 'building' || t.kind === 'place' ? `${tap} where it should stand.` : t.kind === 'animal' ? `${tap} inside an exhibit.` : t.kind === 'barrier' ? this.app.tools.bends() ? 'Drag a bend between two posts.' : 'Drag from corner to corner.' : t.kind === 'staff' ? `${tap} where they should start.` : 'Drag to draw.'; }
   /** The card at the foot of the picture: wanted when the panel is not there to say it, or a finger has to confirm. */
   private drawCard() {
-    const T = this.app.tools, t = T.tool, folded = isPhone() && this.app.root.classList.contains('fold'), from = t && !(t.kind === 'building' && t.move) ? itemOfTool(t) : undefined, want = !!t && (T.waiting() || folded || !(this.cat && (from || t.kind === 'clear'))), key = want ? `${JSON.stringify(t)}|${T.waiting()}|${folded}|${T.opts.clear}|${T.opts.habitat}|${T.opts.style}|${T.opts.turn}|${T.opts.target?.species}|${T.opts.landscape?.name}|${JSON.stringify(T.opts.garden)}|${T.planning}|${!!T.invoice}|${!!T.opts.finish}` : '';
+    const T = this.app.tools, t = T.tool, folded = isPhone() && this.app.root.classList.contains('fold'), from = t && !(t.kind === 'building' && t.move) ? itemOfTool(t) : undefined, want = !!t && (T.waiting() || folded || !(this.cat && (from || t.kind === 'clear'))), key = want ? `${JSON.stringify(t)}|${T.waiting()}|${folded}|${T.opts.clear}|${T.opts.barrier}|${T.opts.habitat}|${T.opts.style}|${T.opts.turn}|${T.opts.target?.species}|${T.opts.landscape?.name}|${JSON.stringify(T.opts.garden)}|${T.planning}|${!!T.invoice}|${!!T.opts.finish}` : '';
     this.card.hidden = !want; this.app.root.classList.toggle('has-card', want); if (key === this.cardKey) { this.cardB.update(); return; } this.cardKey = key; const b = this.cardB = new Binds(); if (!want) { fill(this.card); return; }
     const d = this.app.sim().d.byId, who: Pic | null = t.kind === 'moveAnimal' ? { kind: 'species', id: d.animal(t.animal)?.species ?? '' } : t.kind === 'moveStaff' ? { kind: 'staff', id: d.staff(t.staff)?.role ?? '' } : t.kind === 'moveGuest' ? { kind: 'staff', id: guestFace(d.group(t.guest)) } : null, pic: Item['pic'] = who ?? itemOfTool(t)?.pic ?? { icon: t.kind === 'gate' ? 'gate' : 'trash' }, r = () => T.readout;
     const yes = btn(t.kind === 'animal' ? (T.opts.habitat ? 'Build' : 'Adopt') : t.kind === 'staff' ? 'Hire' : 'Put it here', () => T.commit(), { kind: 'main', cls: 'yes', icon: 'check' }); b.attr(yes, 'aria-disabled', () => String(!r().ready));
-    fill(this.card, h('div', { class: 'tc' }, h('div', { class: `tc-pic bg-${from?.cat ?? 'animals'}` }, from?.print ? this.app.design(from.print) : picOf(this.app, pic)), h('div', { class: 'tc-t' }, h('b', null, this.nameOf(t)), T.waiting() ? b.text(h('span'), () => [r().cost, r().bad || r().warn].filter(Boolean).join('. ') || r().note) : h('span', null, t.kind === 'terrain' && T.opts.landscape ? T.opts.landscape.hint : t.kind === 'prop' && T.opts.garden ? T.opts.garden.ids.length + (T.opts.garden.ids.length === 1 ? ' type' : ' types') + ' · ' + T.opts.garden.density : from && !T.waiting() ? `${from.cost}. ${this.how(t)}` : this.how(t))),
-      T.waiting() ? b.swap(h('div', { class: 'tc-fore' }), () => JSON.stringify(r().bad ? null : r().forecast), () => !r().bad && r().forecast ? foreCard(r().forecast!, !!r().warn) : null) : null, folded ? h('div', { class: 'tc-opts' }, this.options(t, b)) : null,
+    fill(this.card, h('div', { class: 'tc' }, h('div', { class: `tc-pic bg-${from?.cat ?? 'animals'}` }, from?.print ? this.app.design(from.print) : picOf(this.app, pic), from && folded && this.pin(from, b)), h('div', { class: 'tc-t' }, h('b', null, this.nameOf(t)), T.waiting() ? b.text(h('span'), () => [r().cost, r().bad || r().warn].filter(Boolean).join('. ') || r().note) : h('span', null, t.kind === 'terrain' && T.opts.landscape ? T.opts.landscape.hint : t.kind === 'prop' && T.opts.garden ? T.opts.garden.ids.length + (T.opts.garden.ids.length === 1 ? ' type' : ' types') + ' · ' + T.opts.garden.density : from && !T.waiting() ? `${from.cost}. ${this.how(t)}` : this.how(t))),
+      T.waiting() ? b.swap(h('div', { class: 'tc-fore' }), () => JSON.stringify(r().bad ? null : r().forecast??r().care), () => {
+        const {bad,forecast,care,warn}=r();
+        return bad ? null : forecast ? foreCard(forecast,!!warn) : care ? careCard(this.app,care) : null;
+      }) : null, folded ? h('div', { class: 'tc-opts' }, this.options(t, b, true)) : null,
       h('div', { class: 'tc-b' }, T.waiting() && yes, folded && t.kind === 'animal' && iconBtn('info', 'Animal facts', () => this.app.book('species', t.id, true), 'sm'), folded && iconBtn('undo', 'Undo', () => T.undo(), 'sm'), folded && this.cat && btn('More', () => { this.app.sfx('open'); if (!T.planning) T.set(null); this.app.root.classList.remove('fold'); this.grid.scrollTop = this.at; this.drawCard(); }, { icon: 'left', title: 'Back to the list' }), btn(T.invoice ? 'Discard' : 'Done', () => { this.app.sfx('close'); T.set(null); if (folded) this.app.dock(null); }, { title: 'Put it away (Escape)' }))));
   }
   private syncTool() {

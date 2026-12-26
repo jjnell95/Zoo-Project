@@ -1,6 +1,6 @@
 // Ostrich, flamingo, two penguins and peafowl. Drawn in metres. The joint halfway down a bird's leg is its ankle, so it points back.
 import type { SpeciesId } from '../core/types.ts';
-import type { Plan, RigSpec } from './animals-motion.ts';
+import type { Plan, RigSpec, Cue, Joints } from './animals-motion.ts';
 import { bands, blot, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 
 const INK = '#2A2226';
@@ -26,6 +26,31 @@ export function birdLeg(b: RigBuilder, o: BirdLeg): void {
 }
 export const BIRD: Partial<Plan> = { walk: 'biped', run: 'sprint', eat: 'peck', drink: 'peck', sleep: ['tuck'], sit: 'perch', tail: 'still', tailRun: 0.1, bob: 0.22, heave: 0.02, oneLeg: 0.1, headDown: -0.7, neckMax: 2.6, walkNeck: 0, runNeck: -0.12, shy: 0.55, look: 1.3 };
 
+/** One bird follows the other half a beat behind. The inner and outer
+ * feathers open from the shoulders outward on the way up from the bow. */
+export const craneDance:NonNullable<Plan['pose']>=(j,c)=>{
+  const dance=c.p.fan,beat=c.displayTime===undefined?c.t*3.94+c.seed*4:(c.displayTime-(c.male?1.785:2.395))*Math.PI,
+    down=.5-.5*Math.cos(beat),showing=dance*(.407+.56*(1-down))+(1-dance)*.839*c.p.wing;
+  const lift=dance*Math.cos(beat-.355)*.45+(1-dance)*.083*Math.sin(c.t*7);
+  for(const w of j.rig.wings){
+    const side=j.rig.parts[w].side,tip=j.at(side>0?'handR':'handL');
+    j.ry[w]=side*1.147*showing;j.rx[w]=-side*(.408+lift)*showing;
+    j.rz[w]=-.185*showing;
+    if(tip<0)continue;
+    j.ry[tip]=side*.314*showing;j.rz[tip]=-.304*showing;
+    j.rx[tip]=side*(.217-lift*.33)*showing;
+  }
+  if(dance>.001){
+    const bow=dance*down*down;
+    j.rz[j.at('neck')]-=1.23*bow;
+    j.rz[j.at('neck2')]+=.24*bow;
+    j.rz[j.at('head')]+=.232*bow;
+    j.rz[0]+=.081*dance-.194*bow;
+    const jaw=j.at('jaw');
+    if(jaw>=0)j.rz[jaw]-=.112*dance*(1-down);
+  }
+};
+
 /* ---- ostrich ---- */
 const SKIN = '#D9B3A0', DOWN = '#6E625C';
 const ostrich: RigSpec = {
@@ -50,7 +75,7 @@ const ostrich: RigSpec = {
 const CORAL = '#F58E86', CORAL_D = '#EE6A66', SALMON = '#F9AEA2';
 const flamingo: RigSpec = {
   size: 0.3, len: 1.1, young: 0.35, female: 0.92,
-  plan: { ...BIRD, eat: 'filter', bob: 0.1, neckW: [0.9, 0.1], headDown: -2.1, neckMax: 3.2, sleep: ['stork'], oneLeg: 0.5, shy: 0.2, wade: true, heave: 0.015 },
+  plan: { ...BIRD, eat: 'filter', peck:[.04,0,2.483,-1.18], bob: 0.1, neckW: [0.9, 0.1], headDown: -2.1, neckMax: 3.2, sleep: ['stork'], oneLeg: 0.5, shy: 0.2, wade: true, heave: 0.015 },
   build(b) {
     const chick = b.v.young, A = chick ? '#B9B0A6' : CORAL, B = chick ? '#A39A91' : CORAL_D, L = chick ? '#CFC7BC' : SALMON, tag = chick ? 'gray' : '';
     b.part('torso', null, [0, 0.86, 0], s => s.hull([[-0.34, 0.86, 0.81, 0.03], [-0.24, 0.95, 0.77, 0.09], [-0.04, 1.0, 0.72, 0.125], [0.12, 0.98, 0.74, 0.105], [0.22, 0.91, 0.79, 0.05]], shade(L, A, B, 40, 120), { seg: 7 }), { tag });
@@ -77,11 +102,30 @@ function webFoot(s: Shape, x: number, z: number, l: number, color: string, nail:
   s.limb([[x - l * 0.42, l * 0.2, l * 0.2, l * 0.2], [x + l * 0.1, l * 0.15, l * 0.14, l * 0.36], [x + l * 0.62, l * 0.085, l * 0.08, l * 0.56], [x + l * 0.86, l * 0.05, l * 0.045, l * 0.5]], color, { z, seg: 6 });
   if (s.fine) for (const d of [-1, 0, 1]) { const w = d * l * 0.46, e = d ? 0.9 : 1.04; s.tube([[x - l * 0.05, l * 0.3, z + w * 0.15], [x + l * 0.5 * e, l * 0.2, z + w * 0.62], [x + l * e, l * 0.1, z + w]], [l * 0.13, l * 0.1, l * 0.065], color, 4).stud([x + l * e, l * 0.1, z + w], [1, -0.35, d * 0.4], l * 0.06, l * 0.2, nail, { sides: 4 }); }
 }
+/** Slow balancing sweeps on land. Under water each flipper beats from
+ * the shoulder and changes its angle of attack on the return stroke. */
+function flippers(j:Joints,c:Cue){
+  const big=j.rig.spec.len>1,swim=c.act==='swim',d=c.porpoise;
+  const beat=c.t*(big?6.7:8.34)+c.seed*8.52+(d?.t??0)*.14;
+  const glide=d?.glide??0,drive=.34+.49*c.mv+.32*(d?.push??0);
+  const wave=Math.sin(beat);
+  for(const i of j.rig.wings){
+    const side=j.rig.parts[i].side;
+    if(!swim){
+      j.rx[i]=-side*((big?.05:.12)+(big?.18:.3)*c.mv+c.p.wing*.76+.036*Math.sin(c.t*1.3+c.seed*20));
+      continue;
+    }
+    const stroke=drive*(1-glide);
+    j.rx[i]=-side*(.79+.368*c.mv+.264*stroke*wave-.882*glide);
+    j.ry[i]=side*(.486*stroke*Math.cos(beat)+.106*glide);
+    j.rz[i]=.17*stroke*Math.sin(beat+.48)-.07;
+  }
+}
 const penguin: RigSpec = {
   joinedNeck: true,
   size: 0.16, len: 0.64, young: 0.4, female: 0.95,
-  plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, headDown: -0.2, neckMax: 1.4, shy: 0.15, tail: 'still', heave: 0,
-    pose: (j, c) => { for (const w of j.rig.wings) { const s = j.rig.parts[w].side; j.rx[w] = -s * (0.12 + 0.3 * c.mv + (c.act === 'swim' ? 0.5 + 0.55 * Math.sin(c.t * 7 + c.seed * 9) : 0) + c.p.wing * 0.8 + 0.04 * Math.sin(c.t * 1.3 + c.seed * 20)); } } },
+  plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, peck:[-1.13,.19,.98,-1.72], headDown: -0.2, neckMax: 1.4, shy: 0.15, tail: 'still', heave: 0,
+    pose:flippers },
   build(b) {
     const chick = b.v.young, K = chick ? '#7B706B' : TUX, W = chick ? '#B8ACA2' : SHIRT, HORN = chick ? '#4A4446' : '#26232A', tag = chick ? 'down' : '';
     // Draw the body and neck from a single outline before splitting them
@@ -137,8 +181,8 @@ const DUSK = '#4E5966', DUSK_D = '#23242C', GOLD = '#F2B63C', GOLD_L = '#F9E3A0'
 const emperor_penguin: RigSpec = {
   joinedNeck: true,
   size: 0.28, len: 1.14, young: 0.36, female: 0.96,
-  plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, headDown: -0.2, neckMax: 1.6, shy: 0.1, tail: 'still', heave: 0,
-    pose: (j, c) => { for (const w of j.rig.wings) { const s = j.rig.parts[w].side; j.rx[w] = -s * (0.05 + 0.18 * c.mv + (c.act === 'swim' ? 0.5 + 0.55 * Math.sin(c.t * 5 + c.seed * 9) : 0) + c.p.wing * 0.7 + 0.03 * Math.sin(c.t * 1.1 + c.seed * 20)); } } },
+  plan: { ...BIRD, walk: 'waddle', run: 'waddle', bob: 0, sleep: ['stand', 'prone'], sit: 'haunch', oneLeg: 0, swimPitch: -1.45, waterline: 0.62, peck:[-1.24,.19,.98,-1.83], headDown: -0.2, neckMax: 1.6, shy: 0.1, tail: 'still', heave: 0,
+    pose:flippers },
   build(b) {
     const chick = b.v.young, K = chick ? '#A9AEB2' : DUSK, E = chick ? '#989DA2' : DUSK_D, W = chick ? '#C7CACB' : SHIRT, tag = chick ? 'down' : '';
     const form: Ring[] = [[.045,1.085,.05,.054],[.045,1.065,.065,.071],[.045,1.049,.079,.08],

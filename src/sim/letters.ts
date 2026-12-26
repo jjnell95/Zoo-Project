@@ -6,6 +6,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, BUILDING_IDS, PROPS, RESEARCH, SPECIE
 import { LETTERS, LETTER_KINDS, type LetterKind, type Prize } from '../content/letters.ts';
 import { clamp, tx, ty } from '../core/grid.ts';
 import { pick, rand, randInt } from '../core/rng.ts';
+import { bornHere } from './adoption.ts';
 import { holds } from './animal-escape.ts';
 import { grown } from './animal-memory.ts';
 import { spoken as called, withA } from './animal-names.ts';
@@ -239,7 +240,7 @@ const RULES: Record<LetterKind, Rule> = {
     test: (c, l) => clamp(c.state.rating / Math.max(1, n(l, 'target')), 0, 1),
   },
   new_blood: {
-    find: c => { const out: Found[] = [], seen = new Set<SpeciesId>(); for (const y of homes(c)) for (const a of y.herd) { const sp = SPECIES[a.species], kin = y.herd.filter(b => b.species === a.species); if (seen.has(sp.id) || sp.release < 10 || !kin.some(b => b.dam || (b.pregnant && b.pregnant <= c.state.tick + 3 * TICKS_PER_MONTH))) continue; seen.add(sp.id); out.push({ data: { species: sp.id, points: Math.round(sp.release * 0.8), pay: tens(sp.cost * 0.3, 150, 700) } }); } return out; },
+    find: c => { const out: Found[] = [], seen = new Set<SpeciesId>(); for (const y of homes(c)) for (const a of y.herd) { const sp = SPECIES[a.species], kin = y.herd.filter(b => b.species === a.species); if (seen.has(sp.id) || sp.release < 10 || !kin.some(b => bornHere(b) || (b.pregnant && b.pregnant <= c.state.tick + 3 * TICKS_PER_MONTH))) continue; seen.add(sp.id); out.push({ data: { species: sp.id, points: Math.round(sp.release * 0.8), pay: tens(sp.cost * 0.3, 150, 700) } }); } return out; },
     test: (c, l) => (kindOf(l.data?.species) ? Math.min(1, n(l, 'gone')) : null),
   },
   cheap_month: {
@@ -452,5 +453,5 @@ function review(c: SimCore, l: Letter): void {
 }
 /** An animal born here has gone to another zoo. Somebody may have been waiting for it. */
 export function noteYoung(c: SimCore, a: Animal): void {
-  if (a.dam) for (const l of c.state.letters ?? []) if (l.kind === 'new_blood' && l.state === 'taken' && l.data?.species === a.species) l.data = { ...l.data, gone: 1 };
+  if (bornHere(a)) for (const l of c.state.letters ?? []) if (l.kind === 'new_blood' && l.state === 'taken' && l.data?.species === a.species) l.data = { ...l.data, gone: 1 };
 }

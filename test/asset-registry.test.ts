@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { field } from './fixture-people.ts';
-import { groundY } from '../src/core/grid.ts';
+import { build, field, yard } from './fixture-people.ts';
+import { DIRS, groundY } from '../src/core/grid.ts';
+import { hash2 } from '../src/core/rng.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
 import { art, AssetRegistry } from '../src/render/asset-registry.ts';
@@ -107,9 +108,16 @@ test('the near giraffe has a weighted full skeleton and changes detail with hyst
   assert.ok(coated>1500 && coated<uv.count);
 });
 
-test('the same giraffe stays posed, picked, grounded and selectable across detail switches and removal', async () => {
+async function registeredGiraffe() {
+  const existing = art.animal('giraffe', Infinity);
+  if (existing) return existing;
   const entry = await giraffe();
   art.register(entry);
+  return entry;
+}
+
+test('the same giraffe stays posed, picked, grounded and selectable across detail switches and removal', async () => {
+  const entry = await registeredGiraffe();
   const sim = field(), a = spawnAnimal(sim,'giraffe','m',16,16);
   const scene = new THREE.Scene(), view = new AnimalRenderer(scene);
   view.age = () => 9;
@@ -160,6 +168,55 @@ test('the same giraffe stays posed, picked, grounded and selectable across detai
   assert.equal(actors().length,0);
   assert.equal(view.pick(ray),null);
   view.dispose();
+});
+
+test('a giraffe folds its neck below the heated house roof at both detail levels', async () => {
+  await registeredGiraffe();
+  for (const rot of [0, 1, 2, 3] as const) {
+    const sim = field();
+    yard(sim, 10, 10, 12, 12, 'steel_mesh', 'savanna');
+    build(sim, 'heated_house', 15, 15, rot);
+    const a = spawnAnimal(sim, 'giraffe', rot < 2 ? 'm' : 'f', 13, 13, { ageYears: 8 });
+    const [bx, bz] = DIRS[rot], floor = groundY(sim.state.world, 16, 16);
+    // An outside lane, facing the door. Exercise both the standing and
+    // lying naps a giraffe might otherwise choose in the open.
+    a.x = a.px = 16 + bx * .375 - bz * .75;
+    a.y = a.py = 16 + bz * .375 + bx * .75;
+    a.heading = Math.atan2(-bz, -bx);
+    a.act = 'sleep'; a.plan = 'shelter';
+    while (Math.floor(2 * hash2(a.id, a.actUntil, 7)) !== rot % 2) a.actUntil++;
+    const scene = new THREE.Scene(), view = new AnimalRenderer(scene);
+    const step = (dots: number) => {
+      sim.state.tick++;
+      view.sync(sim, 1, sim.state.tick / 10, .1, dots);
+      return view.topOf(a.id)!.y - floor;
+    };
+    for (const dots of [22, 240]) {
+      const high = step(dots);
+      assert.ok(high > .55 && high < .98, `roof at rotation ${rot}, ${dots} px, top ${high}`);
+      assert.ok(view.framing(sim, a).tucked);
+      const skin = scene.children.find(m => m instanceof THREE.SkinnedMesh);
+      assert.equal(!!skin, dots === 240);
+      if (skin) {
+        skin.computeBoundingBox();
+        const box = skin.boundingBox!;
+        assert.ok(box.min.y - floor > -.07 && box.min.y - floor < .05);
+        assert.ok(box.min.x > 15.1 && box.max.x < 16.9 && box.min.z > 15.1 && box.max.z < 16.9);
+        const head = skin.skeleton.bones.find(b => b.name === 'head')!.matrixWorld.elements;
+        const hips = skin.skeleton.bones.find(b => b.name === 'torso')!.matrixWorld.elements;
+        assert.ok((head[12] - hips[12]) * bx + (head[14] - hips[14]) * bz > .2, 'muzzle over the rump');
+      }
+    }
+    for (const act of ['walk', 'sleep', 'walk'] as const) {
+      a.act = act;
+      for (let i = 0; i < 25; i++) assert.ok(step(i % 2 ? 240 : 22) < .98, act);
+    }
+    a.x = a.px = 16 - bx * 3; a.y = a.py = 16 - bz * 3;
+    a.plan = null; a.act = 'idle';
+    for (let i = 0; i < 20; i++) step(220);
+    assert.ok(step(220) > 1.7, 'back to full height outside');
+    view.dispose();
+  }
 });
 
 test('the model workshop writes its anchors without Blender and explains a missing runner', () => {

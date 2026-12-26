@@ -1,14 +1,17 @@
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
-import type { Sim, Animal, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
+import type { Sim, Animal, Building, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
 import { SPECIES, TERRAIN, soilType, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import { growsOn, tankPlant } from '../core/roots.ts';
 import { buildStamp, grown, perSim } from './animal-memory.ts';
 import { season } from './economy.ts';
+import { canAdoptFamily, dependents } from './adoption.ts';
 import { spoken, withA } from './animal-names.ts';
 import { FILTER_REACH, hasFilter } from './exhibits.ts';
 import { helpFor, helpSays } from './staff-jobs.ts';
 import { climbing } from './treetops.ts';
+import { canBathe, springAccess, springAdvice, type SpringAccess } from './spring-access.ts';
+import { courseFor, BLOCKED } from './lure-lane.ts';
 import { isPost, isTreetop } from '../core/treetops.ts';
 
 /* ------------------------------------------------------------------ what is in an exhibit */
@@ -19,6 +22,8 @@ export interface Facts {
   rocks: number; relief: number; shade: number; // shade summed over tiles
   shelters: { id: number; def: BuildingDef }[];
   toys: Set<BuildingId>;
+  springs?: SpringAccess[];
+  reels?: Building[];
   posts?: number;                               // climbing poles the player is only holding
 }
 const factCache = perSim(() => new Map<number, Facts>());
@@ -51,6 +56,8 @@ export function facts(s: Sim, ex: Exhibit): Facts {
     const def = BUILDINGS[b.def];
     if (def.shelter) f.shelters.push({ id, def });
     if (def.enrich) f.toys.add(b.def);
+    if (b.def === 'lure_reel') (f.reels ??= []).push(b);
+    if (b.def === 'hot_spring') (f.springs ??= []).push(springAccess(s, b));
   }
   if (cache.size > s.state.exhibits.length + 8) cache.clear();
   cache.set(ex.id, f);
@@ -80,6 +87,9 @@ export function plants(n: number, id: PropId): string {
   return /[^aeiou]y$/.test(name) ? `${name.slice(0, -1)}ies` : /(s|sh|ch|x)$/.test(name) ? `${name}es` : `${name}s`;
 }
 const HERD: Partial<Record<SpeciesId, string>> = {
+  gaur:'herd',nilgai:'herd',chital:'herd',blackbuck:'herd',sloth_bear:'family',fishing_cat:'family',painted_stork:'flock',lion_tailed_macaque:'troop',
+  bighorn:'herd',elk:'herd',whitetail:'herd',coyote:'pack',sandhill_crane:'flock',wild_turkey:'flock',american_badger:'family',trumpeter_swan:'flock',
+  eland:'herd',waterbuck:'herd',wild_ass:'herd',guineafowl:'flock',honey_badger:'pair',sulcata:'group',aardwolf:'pair',amur_tiger:'pair',
   gerenuk: 'herd', pallas_cat: 'pair', crested_porcupine: 'family', japanese_macaque: 'troop',
   ceratosaurus: 'group', acrocanthosaurus: 'pair', yutyrannus: 'group', gallimimus: 'flock', citipati: 'flock',
   archelon: 'group', plesiosaurus: 'group', tylosaurus: 'pair', shonisaurus: 'group',
@@ -408,8 +418,16 @@ function enrichment(c: Case): Judged {
   if (isTreetop(c.sp.id)) return ropes(c);
   const { s, f, sp } = c, all = likedToys(sp.id), full = Math.min(ENOUGH_TOYS, all.length);
   if (!full) return null;
-  const have = all.filter(id => f.toys.has(id)).length, missing = all.filter(id => !f.toys.has(id)), o = missing.length ? offer(s, missing) : null;
-  return { score: DULL + (100 - DULL) * Math.min(1, have / full), advice: o ? `${They(c)} would like ${have ? 'something else' : 'something'} to play with. Try ${o.what}.${o.after}` : '' };
+  const blocked = f.springs && all.includes('hot_spring') && !f.springs.some(access => canBathe(access, sp.id));
+  // The player can change the starting point without moving the reel.
+  // Check it at scoring time using the same cached path as the runner.
+  const obstructed = f.reels && all.includes('lure_reel') && !f.reels.some(b => courseFor(s,b));
+  const have = all.filter(id => f.toys.has(id) && !(blocked && id === 'hot_spring') && !(obstructed && id === 'lure_reel')).length;
+  const score = DULL + (100 - DULL) * Math.min(1, have / full);
+  if (blocked) return { score, advice: springAdvice(f.springs![0]) };
+  if (obstructed) return {score,advice:'Check the chase lure. '+BLOCKED};
+  const missing = all.filter(id => !f.toys.has(id)), o = missing.length ? offer(s, missing) : null;
+  return { score, advice: o ? `${They(c)} would like ${have ? 'something else' : 'something'} to play with. Try ${o.what}.${o.after}` : '' };
 }
 
 const NOTHING: Suitability = { score: 0, parts: [] };
@@ -449,12 +467,27 @@ export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {
   return judge(caseFor(s, ex, a.species, by, by.get(a.species) ?? { species: a.species, adults: 1, young: 0 }), fine);
 }
 /** What a species would score here with `count` more of them (its smallest natural group if not given). */
-export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number): Suitability {
+export function forecast(s: Sim, exhibit: number, species: SpeciesId, count?: number, family:boolean|number=false): Suitability {
   const ex = s.d.byId.exhibit(exhibit), sp = SPECIES[species];
   if (!ex || !sp) return NOTHING;
   const by = company(s, ex), own = by.get(species), add = count ?? Math.max(1, sp.groupMin - (own ? own.adults + own.young : 0));
-  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add, young: own?.young ?? 0 }));
+  const young=typeof family==='number'?Math.min(add,family):Number(family&&add>1&&canAdoptFamily(species));
+  return judge(caseFor(s, ex, species, by, { species, adults: (own?.adults ?? 0) + add-young, young: (own?.young ?? 0)+young }));
 }
+/** All the proposed groups are present at once. No animals have to be
+ * spawned, and a second group contributes its full social and space needs. */
+export function groupForecast(s:Sim,ex:Exhibit,groups:Map<SpeciesId,number>,family=!!ex.family){
+  const by=new Map<SpeciesId,Company>();
+  for(const [species,count] of groups){
+    const choice=ex.groups?.[species];
+    const young=choice?dependents(choice):Number(family&&count>1&&canAdoptFamily(species));
+    by.set(species,{species,adults:count-young,young});
+  }
+  const results=new Map<SpeciesId,Suitability>();
+  for(const [id,own] of by)results.set(id,judge(caseFor(s,ex,id,by,own)));
+  return results;
+}
+
 /** The score of every species that lives here, for telling afterwards who liked a change and who did not. */
 export function scores(s: Sim, ex: Exhibit): Map<SpeciesId, number> {
   const by = company(s, ex), out = new Map<SpeciesId, number>();
@@ -484,7 +517,7 @@ export function liking(s: Sim, species: SpeciesId, what: Thing, exhibit?: number
 /** The same exhibit with one more thing in it. New ground takes the place of whatever there is too much of. */
 function withOne(f: Facts, sp: SpeciesDef, what: Thing): Facts {
   if ('prop' in what) { const p = PROPS[what.prop]; return { ...f, props: new Map(f.props).set(what.prop, (f.props.get(what.prop) ?? 0) + 1), rocks: f.rocks + (p.kind === 'rock' ? p.size : 0), shade: f.shade + p.shade * (p.size === 2 ? 2 : 0.6) }; }
-  if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, posts: isPost(what.building) ? 1 : 0, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
+  if ('building' in what) { const def = BUILDINGS[what.building]; return { ...f, shelters: def.shelter ? [...f.shelters, { id: 0, def }] : f.shelters, toys: def.enrich ? new Set([...f.toys, what.building]) : f.toys, springs: what.building === 'hot_spring' ? ['dry'] : f.springs, posts: isPost(what.building) ? 1 : 0, shade: f.shade + (def.shelter ? def.w * def.d : 0) }; }
   if (!('terrain' in what)) return f;
   const soil = soilType(what.terrain);
   const over = (Object.entries(f.ground) as [TerrainId, number][]).filter(([id, n]) => n > 0 && id !== soil).sort((a, b) => b[1] - (sp.terrain[b[0]] ?? 0) * f.tiles - a[1] + (sp.terrain[a[0]] ?? 0) * f.tiles)[0];

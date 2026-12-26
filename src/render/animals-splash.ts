@@ -35,9 +35,9 @@ void main() {
   gl_FragColor = vec4(.67,.94,1.,alpha);
   #include <colorspace_fragment>
 }`;
-interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number }
+interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number; tint?:number }
 interface Ring { x: number; y: number; z: number; t: number; life: number; size: number; form: number; heading: number }
-const phase = new THREE.Color();
+const phase = new THREE.Color(),phase2=new THREE.Color('#785134');
 export class Splashes {
   private readonly drops: Drop[] = []; private readonly rings: Ring[] = []; private readonly bead: THREE.InstancedMesh; private readonly foam: THREE.InstancedMesh; private readonly m = new THREE.Matrix4(); private seed = 1;
   constructor(private scene: THREE.Object3D) {
@@ -61,19 +61,58 @@ export class Splashes {
       else this.drops[Math.floor(this.r()*DROPS)] = d;
     }
   }
+  /** Slow spray over the shoulder. Each drop takes a ballistic path from
+   * the moving trunk tip to the back. The fan widens as it falls. */
+  shower(x:number,y:number,z:number,backX:number,backY:number,backZ:number,size:number,count:number,dt:number) {
+    const radius=Math.sqrt(size);
+    for(let j=0;j<Math.min(12,count);j++){
+      const t=.48+.26*this.r(),dx=(this.r()-.5)*size*.48,dz=(this.r()-.5)*size*.48;
+      const floor=backY+size*.06*(this.r()-.5);
+      // Spread emission over this frame. Even when several drops have
+      // to be added at once, the newest one starts at the tip.
+      const age=dt*(1-j/count),vx=(backX+dx-x)/t,vz=(backZ+dz-z)/t,vy=(floor-y)/t+.5*PULL*t;
+      this.bubble({x:x-vx*age,y:y-vy*age,z:z-vz*age,vx,vz,vy:vy+PULL*dt,
+        t:-age,life:t+.08,floor,size:radius*(.004+this.r()*.008)});
+    }
+  }
   private bubble(d: Drop): void { if (this.drops.length < DROPS) this.drops.push(d); }
   /** Two or three bubbles coming up from somebody busy on the bottom. */
   fizz(x: number, y: number, z: number): void {
     for (let i = 0; i < 3; i++) this.bubble({ x: x + (this.r() - .5) * .1, y: y + .004, z: z + (this.r() - .5) * .1, vx: 0, vy: .34 + .2 * this.r(), vz: 0, t: 0, life: .2 + .2 * this.r(), size: .006 + .009 * this.r(), floor: y - .02 });
+  }
+  /** Sand and soil from alternating forepaws. These share the spray
+   * pool, so one busy group cannot spawn an unlimited cloud of dust. */
+  soil(x:number,y:number,z:number,size:number,heading:number,side:number,color:string){
+    if(this.drops.length>DROPS*.55)return;
+    const c=Math.cos(heading),s=Math.sin(heading);
+    for(let j=0;j<6;j++){
+      const spread=side*(.24+.78*this.r()),back=.82+1.33*this.r(),dy=.68+.65*this.r();
+      this.bubble({x:x+(.12*c-side*.097*s)*size,y:y+.024,z:z+(.12*s+side*.097*c)*size,
+        vx:size*(-back*c-spread*s),vz:size*(-back*s+spread*c),vy:dy,
+        floor:y,t:0,life:.64,size:size*(.011+.026*this.r()),
+        tint:phase.set(color).lerp(phase2,.35+.46*this.r()).multiplyScalar(.79+.55*this.r()).getHex()});
+    }
+  }
+  /** A narrow fan on takeoff, then a burst along both sides of the
+   * bill. Keep spray out of the animal's line of travel. */
+  skim(x:number,y:number,z:number,size:number,heading:number,landing:boolean){
+    const c=Math.cos(heading),s=Math.sin(heading);
+    for(let i=0;i<(landing?23:13);i++){
+      const side=i%2?-1:1,back=(-.58+.732*this.r())*size;
+      const out=side*(.154+.643*this.r())*Math.sqrt(size);
+      this.bubble({x:x+side*.06*size*s,y:y+.02,z:z-side*.06*size*c,
+        vx:back*c-out*s,vz:back*s+out*c,vy:(.58+this.r()*.96)*(landing?1:.7),
+        floor:y-.01,t:0,life:.78,size:(.005+.014*this.r())*Math.sqrt(size),tint:i%4?0xf5feff:0xa3d9ed});
+    }
   }
   /** A drop running off a wet coat. */
   drip(x: number, y: number, z: number, along: number, heading: number, floor: number): void {
     const u = (this.r() - .5) * 2 * along; this.bubble({ x: x + Math.cos(heading) * u, y, z: z + Math.sin(heading) * u, vx: 0, vy: 0, vz: 0, t: 0, life: .8, size: .008 + .006 * this.r(), floor });
   }
   /** `size` is about how long the animal is, in tiles. */
-  burst(x: number, y: number, z: number, size: number): void {
+  burst(x: number, y: number, z: number, size: number, foam = 1): void {
     const n = Math.min(26, Math.round(7 + size * 9)), up = 0.9 + Math.min(1.5, size) * 0.9;
-    for (let i = 0; i < n; i++) { const a = this.r() * Math.PI * 2, o = this.r(), d: Drop = { x: x + Math.cos(a) * size * 0.16, y: y + 0.02, z: z + Math.sin(a) * size * 0.16, vx: Math.cos(a) * (0.25 + 0.7 * o) * Math.sqrt(size), vy: up * (0.55 + 0.75 * this.r()), vz: Math.sin(a) * (0.25 + 0.7 * o) * Math.sqrt(size), t: 0, life: 1.4, size: 0.018 + 0.026 * this.r() * Math.min(1.6, size + 0.4), floor: y - 0.04 }; if (this.drops.length < DROPS) this.drops.push(d); else this.drops[(this.r() * DROPS) | 0] = d; }
+    for (let i = 0; i < n; i++) { const a = this.r() * Math.PI * 2, o = this.r(), d: Drop = { x: x + Math.cos(a) * size * 0.16, y: y + 0.02, z: z + Math.sin(a) * size * 0.16, vx: Math.cos(a) * (0.25 + 0.7 * o) * Math.sqrt(size), vy: up * (0.55 + 0.75 * this.r()), vz: Math.sin(a) * (0.25 + 0.7 * o) * Math.sqrt(size), t: 0, life: 1.4, size: foam*(0.018 + 0.026 * this.r() * Math.min(1.6, size + 0.4)), floor: y - 0.04 }; if (this.drops.length < DROPS) this.drops.push(d); else this.drops[(this.r() * DROPS) | 0] = d; }
     if (this.rings.length >= RINGS) this.rings.shift();
     this.rings.push({x,y:y+.027,z,t:0,life:.95,size:.25+size*.5,form:1,heading:0});
   }
@@ -89,7 +128,11 @@ export class Splashes {
     if (!this.bead.parent) this.scene.add(this.bead, this.foam); const e = this.m.elements, put = (o: THREE.InstancedMesh, i: number, x: number, y: number, z: number, s: number) => { this.m.identity(); e[0] = e[5] = e[10] = s; e[12] = x; e[13] = y; e[14] = z; o.setMatrixAt(i, this.m); };
     for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.t += dt; d.vy -= PULL * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.t > d.life || (d.vy < 0 && d.y < d.floor)) this.drops.splice(i, 1); }
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].t += dt) > this.rings[i].life) this.rings.splice(i, 1);
-    this.drops.forEach((d, i) => put(this.bead, i, d.x, d.y, d.z, d.size * (1 - 0.5 * d.t / d.life)));
+    this.drops.forEach((d,i)=>{
+      put(this.bead,i,d.x,d.y,d.z,d.size*(1-.5*d.t/d.life));
+      this.bead.setColorAt(i,phase.setHex(d.tint??0xffffff));
+    });
+    if(this.bead.instanceColor)this.bead.instanceColor.needsUpdate=true;
     this.rings.forEach((r,i) => {
       const u=r.t/r.life, size=r.size*(.16+.84*Math.sqrt(u));
       const a = Math.cos(r.heading)*size, b = Math.sin(r.heading)*size;

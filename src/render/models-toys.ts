@@ -1,4 +1,5 @@
 // What the animals get: somewhere to sleep, something to climb, something to chew. Built to the size the animals are drawn.
+import { CAVE_TOP } from '../core/ledge.ts';
 import { Kit } from './kit.ts';
 import { lathe, orb, pipe, rod, bow, hoop, disc, many, upper, decal, facet, needle, rect, circle, seeded, TAU, type Tones, type V2, type V3 } from './models-util.ts';
 import { type Build, C, PLANK, WALNUT, THATCH, SHINGLE, FOLIAGE, wedges, paste, log, corners, planks, cabin, fieldstone, roof, egg, pick, whole } from './models-parts.ts';
@@ -48,7 +49,17 @@ const rockCave: Build = ({ b }) => {
   // Big boulders leaning on one another round a dark hole.
   const set: [number, number, number, number, number, number][] = [[-0.74, 0.18, 0.3, 0.82, 0.42, 1], [0.74, 0.16, 0.31, 0.88, 0.44, 2], [-0.62, -0.46, 0.4, 1.02, 0.46, 3], [0.6, -0.48, 0.42, 1.08, 0.44, 4], [0, -0.62, 0.5, 1.12, 0.38, 5], [0.88, 0.62, 0.14, 0.32, 0.17, 6], [-0.86, 0.66, 0.16, 0.28, 0.15, 7], [-0.66, 0.86, 0.09, 0.14, 0.08, 8]];
   for (const [x, z, rx, h, rz, s] of set) facet(b, stone(s, 10, 0.12), ROCK[s % 3], { p: [x, 0, z], s: [rx, h, rz], r: [0, s * 1.3, 0] }, 0.16, 0.5, 0.0);
-  facet(b, lathe([[0.86, 0], [1, 0.34], [0.9, 0.78], [0.5, 1.06], [0, 1.1]], 13, { wob: 0.09, seed: 9 }), ROCK[2], { p: [0.02, 0.82, 0.08], s: [0.92, 0.32, 0.6], r: [0.06, 0.12, 0.03] }, 0.14, 0.5, 0.0); facet(b, stone(12, 10, 0.1), ROCK[0], { p: [-0.18, 0.94, -0.3], s: [0.58, 0.38, 0.46] }, 0.16, 0.5, 0.0); facet(b, stone(14, 9, 0.1), ROCK[1], { p: [0.46, 0.92, -0.32], s: [0.36, 0.28, 0.34] }, 0.16, 0.5, 0.0);
+  // A level table of stone above the dark chamber. The projecting
+  // seams soften the edge, leaving the middle clear for a resting cat.
+  facet(b,lathe([[.83,0],[1,.37],[.94,.68],[.971,.83],[.813,1],[0,1]],14,
+    {wob:.084,seed:9}),ROCK[1],{p:[0,.804,.014],s:[.953,.258,.712]},.16,.43,0);
+  facet(b,lathe([[.785,.927],[.959,1.013],[1,1.128],[.934,1.162],[.946,1.185],
+    [.868,CAVE_TOP],[0,CAVE_TOP]],15,{wob:.061,seed:31,flat:true}),ROCK[2],
+    {p:[0,0,-.038],s:[.979,1,.738]},.112,.51,0);
+  // A rough broken rim of scree at the back.
+  for(const [x,z,q,h,n] of [[-.504,-.65,.313,.308,12],[.09,-.69,.454,.275,15],[.51,-.601,.46,.283,7]]){
+    facet(b,stone(n,10,.105),ROCK[n%3],{p:[x,.947,z],s:[q,h,q*.642],r:[0,.026,0]},.176,.5,0);
+  }
   // Recess the bedding under the overhang. Receding rock faces darken
   // into the chamber and the daylight at the mouth picks out the straw.
   b.box(1.04,.88,.43,CAVE, {p:[0,.44,-.347]});
@@ -74,8 +85,13 @@ const rockCave: Build = ({ b }) => {
   }
   trailingIvy(b,-.59,.53,9); trailingIvy(b,-.452,.307,11); trailingIvy(b,.39,.44,13);
   trailingIvy(b,.48,.238,17); trailingIvy(b,.102,.153,41);
-  // Green on top, where the dirt collects.
-  for (const [x, y, z, s] of [[-0.2, 1.27, -0.26, 0.36], [0.42, 1.13, 0.1, 0.26], [-0.72, 0.8, 0.12, 0.16], [0.7, 0.86, 0.14, 0.15]]) facet(b, lathe([[1, 0], [0.8, 0.12], [0, 0.2]], 11, { flat: true, wob: 0.14, seed: s * 100 }), FOLIAGE, { p: [x, y, z], s: [s, 0.36, s * 0.74] }, 0.2); fern(b, -0.42, 1.28, -0.18, 0.24, 7, 2); fern(b, 0.62, 1.1, -0.1, 0.2, 6, 4); fern(b, 0.92, 0, 0.36, 0.24, 7, 6); fern(b, -0.95, 0, 0.34, 0.22, 7, 8);
+  // Moss collects in pockets beyond the warm, bare slab.
+  for(const [x,y,z,s] of [[-.432,1.219,-.518,.239],[.452,1.182,-.546,.25],[-.731,.798,.12,.165],[.711,.862,.14,.155]]){
+    facet(b,lathe([[1,0],[.8,.076],[0,.14]],11,{flat:true,wob:.14,seed:s*100}),FOLIAGE,
+      {p:[x,y,z],s:[s,.363,s*.74]},.21);
+  }
+  fern(b,-.459,1.229,-.524,.209,7,2);fern(b,.612,1.17,-.504,.206,6,4);
+  fern(b,.921,0,.36,.241,7,6);fern(b,-.952,0,.34,.222,7,8);
 };
 const heatedHouse: Build = ({ b, g }) => {
   fieldstone(b, 1.78, 0.2, 1.5, [0, 0, -0.14], { size: 0.1, cap: 0.03 }); cabin(b, 1.6, 0.82, 1.32, [0, 0.18, -0.14], { r: 0.06, over: 0.06 }); for (const s of [-1, 1]) log(b, [s * 0.52, 0.02, 0.58], [s * 0.52, 1.02, 0.58], 0.055);
@@ -194,4 +210,117 @@ const waterJet: Build = ({ b, t }) => {
   b.add(lathe([[0.36, 0], [0.34, 0.08], [0, 0.09]], 18), C.stone); for (let i = 0; i < 6; i++) { const a = i * 1.05; facet(b, stone(i + 2, 7), ROCK[i % 3], { p: [Math.cos(a) * 0.33, 0, Math.sin(a) * 0.33], s: [0.09, 0.1, 0.08] }, 0.1); } b.box(0.14, 0.18, 0.22, W.blueDark, { p: [0, 0.16, -0.02] }); const n = new Kit(); n.add(lathe([[0.18, -0.2], [0.21, -0.14], [0.19, 0.12], [0.225, 0.22], [0.18, 0.23], [0.15, 0.1], [0.15, -0.18]], 20), W.yellow); n.add(lathe([[0.202, -0.06], [0.206, -0.04], [0.202, 0.04]], 20), W.red, { s: 1.03 }); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU, c = Math.cos(a), s = Math.sin(a); n.sheet([[[0, 0.02, 0], [c * 0.145 - s * 0.05, 0.05, s * 0.145 + c * 0.05], [c * 0.145 + s * 0.05, -0.01, s * 0.145 - c * 0.05]]], W.cream); } egg(n, [0, 0.03, 0], 0.042, W.red, [0, 0, 0], 8, 5); paste(b, n, { p: [0, 0.33, 0.03], r: [Math.PI / 2, 0, 0] });
   many(b, Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, q = 0.03 + (i / 9) * 0.1, e = orb(0.018 + (i % 3) * 0.008, 7, 4); e.translate(Math.cos(a) * q * 1.4, 0.32 + Math.sin(a) * q * 1.4, 0.29 + (i % 4) * 0.045); return e; }), '#E4F7FC'); void t;
 };
-export const TOYS = { lean_to: woodenShelter, rock_den: rockCave, heated_house: heatedHouse, nest_platform: treePlatform, great_barn: elephantHouse, toy_ball: bigBall, salt_lick: saltLick, scent_post: scratchingPost, float_toy: floatRing, hide_box: burrow, puzzle_feeder: treatBarrel, tire_swing: tireSwing, ice_block: iceBlock, basking_lamp: heatLamp, mud_wallow: mudBath, climbing_frame: climbingBars, current_jet: waterJet, hot_spring: hotSpring } satisfies Record<string, Build>;
+/** The buttressed clay shell holds the food tubes above the loose foraging
+ * apron. Openings occur at different heights for beaks, snouts and fingers. */
+const termiteMound: Build = ({b}) => {
+  const rand=seeded(359);
+  b.add(lathe([[.458,0],[.41,.038],[.28,.069],[0,.077]],19,{wob:.05,seed:71}), '#B07C48');
+  const clay=['#B65C32','#C66E3A','#C07642','#D88F51','#A65532'];
+  const tower=(x:number,z:number,height:number,r:number,tone:number)=>{
+    const g=lathe([[1.25,0],[1,.18],[.75,.338],[.69,.47],[.51,.61],[.51,.712],[.34,.796],[.28,.954],[.19,.989],[0,1]],
+      10,{stagger:true,wob:.13,seed:Math.floor(200*height)});
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++) {
+      const y=p.getY(i);
+      p.setX(i,p.getX(i)+Math.sin(y*6+x)*.12);
+      p.setZ(i,p.getZ(i)+Math.cos(y*8)*.14);
+    }
+    g.computeVertexNormals();
+    b.add(g,clay[tone],{p:[x,.01,z],s:[r,height,r],top:'#D98B51'});
+  };
+  tower(-.04,-.046,.765,.286,1);
+  tower(.111,.065,.488,.184,2);
+  tower(-.176,.085,.391,.155,4);
+  for(let i=0;i<10;i++){
+    const a=TAU*i/10,dx=Math.cos(a),dz=Math.sin(a),r=.232+rand()*.053,h=.182+rand()*.32;
+    b.add(pipe([[dx*r*1.43,.021,dz*r*1.38],[dx*r,.117,dz*r],[dx*.156,h*.663,dz*.154],[dx*.066,h,dz*.066]],
+      [.054,.079,.064,.031],7),clay[i%5]);
+    if(i%2===0){
+      const p:V3=[dx*(r+.079),.119,dz*(r+.079)];
+      egg(b,p,[.041,.057,.035],'#8A4825',[0,-a,0],8,4);
+      egg(b,[p[0]+dx*.016,.121,p[2]+dz*.016],[.038,.042,.025],CAVE,[0,-a,0],7,4);
+    }
+  }
+  for(let i=0;i<24;i++){
+    const a=i*2.399,r=.347+rand()*.106;
+    b.add(stone(i+2,5,.21),i%3?clay[i%5]:'#8E623B',{p:[r*Math.cos(a),.012,r*Math.sin(a)],s:[.015+rand()*.041,.025+rand()*.069,.032]});
+  }
+  for(const [x,z] of [[.27,-.309],[-.279,.268],[-.39,-.113]])
+    fern(b,x,.012,z,.103,5,Math.floor(x*750),['#BAAE53','#7E8A39']);
+};
+
+/** Crossbars around a single post keep the feeding points accessible on
+ * all four sides, including a shorter ring for calves. */
+const browseRack: Build = ({b}) => {
+  const rand=seeded(702);
+  log(b,[0,.003,0],[0,1.55,0],.077,WALNUT[1],10);
+  for(let i=0;i<4;i++) {
+    const a=i*TAU/4,dx=Math.cos(a),dz=Math.sin(a);
+    log(b,[dx*.185,.008,dz*.185],[dx*.04,.335,dz*.04],.032,WALNUT[2]);
+    for(let j=0;j<2;j++){
+      const h=(j?1.412:.785)-.048*(i%2);
+      const pt=(r:number,y:number,t=0):V3=>[dx*r-dz*t,h+y,dz*r+dx*t];
+      log(b,pt(.04,0),pt(.336,0),.035,C.logLight);
+      log(b,pt(.047,-.189),pt(.206,0),.021,WALNUT[1]);
+      b.add(pipe([pt(.265,.032,-.047),pt(.286,-.165),pt(.265,.032,.047)],[.011,.013,.011],6),ROPE);
+      for(let k=0;k<10;k++){
+        const f=rand()-.5,dy=rand()*.13+.162;
+        const root=pt(.28,-.092),tip=pt(.313+rand()*.079,-dy,f*.27);
+        b.add(needle(root,tip,.008),'#786632');
+        egg(b,tip,[.062,.104,.034],['#53782D','#6C9434','#85A641','#BCD45C'][k%4],[f,-a,-.15+rand()*.77],5,3);
+      }
+      for(let n=0;n<3;n++)b.add(hoop(.071,.071,.009,11,4),'#CCAB72',{p:[0,h-.044-.016*n,0],r:[Math.PI/2,0,0]});
+    }
+  }
+};
+
+const scentLog: Build = ({b}) => {
+  const rand=seeded(217);
+  b.add(lathe([[.384,0],[.359,.025],[0,.029]],14,{wob:.15,seed:33}), '#866342',{s:[1.14,1,.72]});
+  // Hollow bark, broken limb and a deep shaded opening at either end.
+  const wood=lathe([[.144,-.409],[.164,-.336],[.154,-.02],[.159,.327],[.132,.399],
+    [.092,.387],[.095,.254],[.087,-.38],[.144,-.409]],14,{wob:.062,seed:251});
+  b.add(wood,WALNUT[1],{p:[0,.164,0],r:[0,.072,-1.532]});
+  for(const side of [-1,1]){
+    b.add(hoop(.117,.117,.016,14,5),'#CD955A',{p:[side*.399,.164+side*.016,-side*.03],r:[0,1.49,0]});
+    egg(b,[side*.347,.163+side*.016,-side*.026],[.035,.102,.102],CAVE);
+  }
+  for(let i=0;i<9;i++){
+    const a=i*TAU/9,y=.154*Math.cos(a),z=.154*Math.sin(a);
+    b.add(pipe([[-.389,.149+y,z+.029],[-.116,.163+y,z],[.138,.164+y,z-.015],[.371,.177+y,z-.026]],[.008,.016,.018,.005],5),i%2?WALNUT[0]:'#633F29');
+  }
+  log(b,[-.158,.222,.05],[-.227,.418,.147],.061);
+  log(b,[.18,.201,-.04],[.301,.325,-.149],.04);
+  for(let i=0;i<7;i++){
+    const x=rand()*.347-.102;
+    b.add(pipe([[x,.221,.143],[x-.033,.277,.109],[x-.038,.32,.028]],[.002,.007,.002],4),'#D5A364');
+  }
+  for(const [x,z] of [[.24,.233],[-.28,-.236],[.092,-.26]]) fern(b,x,.008,z,.172,6,81,['#749D42','#9BB64B']);
+};
+
+/** A low spool on a steel foot, with a padded bumper, a bright rope
+ * and a small striped pennant visible above the grass. */
+const reel:Build=({b})=>{
+  b.add(lathe([[.334,-.023],[.357,.042],[.321,.079],[.173,.102],[0,.102]],14),C.steelDark);
+  b.add(hoop(.324,.324,.051,16,6),C.rubber,{p:[0,.082,0],r:[Math.PI/2,0,0]});
+  b.add(lathe([[.299,.092],[.306,.141],[.274,.177],[.184,.196],[.184,.329],[.262,.338],
+    [.283,.38],[.242,.414],[.072,.421],[.06,.458],[0,.458]],16),W.red);
+  for(let i=0;i<5;i++)b.add(hoop(.194+.014*Math.sin(i*2),.201,.022,18,5),
+    i%3?C.gold:C.straw,{p:[0,.202+i*.029,0],r:[1.571,.04*Math.sin(i*4),0]});
+  for(let i=0;i<6;i++){
+    const u=Math.cos(i*TAU/6),v=Math.sin(i*TAU/6);
+    b.add(disc(.021,.02,6),C.steel,{p:[.184*u,.417,.184*v]});
+    b.add(rod([.099*u,.429,.099*v],[.166*u,.425,.166*v],.018,5),C.cream);
+  }
+  egg(b,[0,.451,0],[.079,.051,.079],C.rubber);
+  b.add(rod([-.249,0,-.236],[-.249,.636,-.236],.022,7),C.steelDark);
+  egg(b,[-.249,.637,-.236],.033,C.yellow);
+  for(let i=0;i<3;i++){
+    const v=i*.061;
+    b.add(rod([-.248+v,.549+.02*Math.sin(i),-.238],[-.184+v,.564+.021*Math.sin(i+1),-.242+.018*i],
+      .059-i*.014,4,.058-i*.016),i===1?C.cream:C.gold,{s:[1,1,.92]});
+  }
+  for(const u of [-1,1])fern(b,.26*u,.016,.234,.101,6,505+u,['#BBAA4A','#8E8B33']);
+};
+
+export const TOYS = { lure_reel:reel, termite_feeder:termiteMound, browse_rack:browseRack, scent_log:scentLog, lean_to: woodenShelter, rock_den: rockCave, heated_house: heatedHouse, nest_platform: treePlatform, great_barn: elephantHouse, toy_ball: bigBall, salt_lick: saltLick, scent_post: scratchingPost, float_toy: floatRing, hide_box: burrow, puzzle_feeder: treatBarrel, tire_swing: tireSwing, ice_block: iceBlock, basking_lamp: heatLamp, mud_wallow: mudBath, climbing_frame: climbingBars, current_jet: waterJet, hot_spring: hotSpring } satisfies Record<string, Build>;

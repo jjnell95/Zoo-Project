@@ -6,6 +6,8 @@ export const EDGINGS: Record<EdgingId, EdgingDef> = {
   flowers: { id: 'flowers', name: 'Flowers', cost: 3, hint: 'A band of flowers that turns with the seasons' },
   hedge: { id: 'hedge', name: 'Hedge', cost: 3, hint: 'A low clipped hedge' },
   rope: { id: 'rope', name: 'Rope', cost: 2, hint: 'Rope between short wooden posts' },
+  lanterns: { id: 'lanterns', name: 'Lanterns', cost: 5, hint: 'Brass lanterns that light the walk after sunset' },
+  flags: { id: 'flags', name: 'Flags', cost: 3, hint: 'Strings of colourful pennants on gold-tipped posts' },
 };
 /** Saved by name, so new ones may go anywhere. The world keeps an index into this list plus one, and 0 for none. */
 export const EDGING_IDS = Object.keys(EDGINGS) as EdgingId[];

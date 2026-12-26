@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { BUILDINGS, PATH_IDS, SANDBOX } from '../src/content/index.ts';
 import { blankPlot } from '../src/content/creative.ts';
-import { LANDLIFE_IDS, TREETOP_IDS, WATERLIFE_IDS } from '../src/content/ids.ts';
+import { LANDLIFE_IDS, WILLOW_CLIMBERS, WATERLIFE_IDS } from '../src/content/ids.ts';
 import { frontTile } from '../src/core/grid.ts';
 import { hash2 } from '../src/core/rng.ts';
 import { TICKS_PER_MONTH, type BuildingId, type EdgingId, type PathId, type PropId, type Rot, type SetupKit, type TerrainId } from '../src/core/types.ts';
@@ -278,7 +278,7 @@ if (!DRAFT) {
   const back = loadSim(saved), { world, animals, exhibits, buildings, staff } = back.state;
   check(back, 90, 'On the first day');
   assert.equal(exhibits.length, 19);
-  for (const id of [...LANDLIFE_IDS, ...TREETOP_IDS, ...WATERLIFE_IDS]) assert.ok(animals.some(a => a.species === id), id);
+  for (const id of [...LANDLIFE_IDS, ...WILLOW_CLIMBERS, ...WATERLIFE_IDS]) assert.ok(animals.some(a => a.species === id), id);
   world.path.forEach((p, t) => { if (p) assert.ok(connected(back, t), `No way to ${t % world.w},${Math.floor(t / world.w)}`); });
   for (const b of buildings) assert.ok(frontOpen(back, b), `${b.def} at ${b.x},${b.y}`);
   for (const e of exhibits) {
@@ -287,7 +287,7 @@ if (!DRAFT) {
     if (e.tank) assert.ok(buildings.some(b => b.def === 'filtration_plant' && inRange(world, b, e)), e.name);
   }
   assert.equal(new Set(stations(back).map(b => nearestExhibit(back, b))).size, 7);
-  for (const id of TREETOP_IDS) assert.ok(groves(back, animals.find(a => a.species === id)!.exhibit)[0].length >= 4, `${id} has a short way through the trees`);
+  for (const id of WILLOW_CLIMBERS) assert.ok(groves(back, animals.find(a => a.species === id)!.exhibit)[0].length >= 4, `${id} has a short way through the trees`);
   // A whole year on its own: nobody hungry, cold, crowded or out, and no month in which many guests go home with the same complaint.
   if (process.argv.includes('--year')) for (let month = 1; month <= 12; month++) {
     for (let i = 0; i < TICKS_PER_MONTH; i++) back.step();

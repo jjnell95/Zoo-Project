@@ -1,13 +1,19 @@
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
-import { PROPS } from '../content/index.ts';
+import { fishingAt } from '../core/fishing.ts';
+import { BEARS } from '../core/wildlife.ts';
+import { bathAt } from '../core/elephants.ts';
+import { ledgeWord } from '../core/ledge.ts';
+import { diveAt } from '../core/dive.ts';
+import { chaseStage } from '../core/lure.ts';
+import { activeToy, atToy } from '../core/enrichment.ts';
+import { PROPS, BUILDINGS, SPECIES } from '../content/index.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
 import { springSeats } from '../core/springs.ts';
 import { bodyFor, setOut, settle } from './animal-mind.ts';
 import { maskFor, standable, tileAt, type Region } from './animal-nav.ts';
 import { season } from './economy.ts';
-import { likedToys } from './suitability.ts';
 
 type Option = [weight: number, go: () => boolean];
 
@@ -27,7 +33,73 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 }
 
 /** What to call it when an animal is at one of these, or undefined for anything else. */
-export const habitWord = (s: Sim, a: Animal): string | undefined => a.act === 'enrich' && springUnder(s, a) ? 'Soaking in the hot spring' : a.act === 'sit' && a.plan === 'peer' ? 'Keeping watch from behind a rock' : undefined;
+export function habitWord(s: Sim, a: Animal): string | undefined {
+  if(a.ledge&&a.plan==='perch')return ledgeWord(a,s.state.tick);
+  if(a.plan==='launch')return 'Heading to the pool';
+  if(a.plan==='dive'){
+    const d=diveAt(a,s.state.tick);
+    if(d&&d.air>0)return 'Leaping clear of the water';
+    if(d&&d.under>.32)return d.pitch>.08?'Rising to the surface':'Diving underwater';
+    return 'Swimming across the pool';
+  }
+  if(a.lure&&a.plan==='toy'){
+    const stage=chaseStage(a.lure,s.state.tick);
+    if(stage==='walk')return 'Heading to the start';
+    if(stage==='watch')return 'Watching the lure';
+    if(stage==='run')return 'Sprinting after the lure';
+    return s.state.tick-a.lure.caught<13?'Pouncing on the lure':'Playing with the tassel';
+  }
+  if(a.displayWith&&a.plan==='court'){
+    const b=s.d.byId.animal(a.displayWith);
+    if(b?.displayWith===a.id){
+      if(a.act==='idle')return 'Waiting for '+b.name;
+      if(a.act!=='court')return 'Meeting '+b.name;
+      return (a.species==='trumpeter_swan'?'Bowing with ':'Dancing with ')+b.name;
+    }
+  }
+  if(a.act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species))return 'Sniffing the air';
+  if(a.plan==='chorus'){
+    if(a.act==='idle')return 'Listening to the pack';
+    if(a.act==='roar'&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===a.species&&q.plan==='chorus')){
+      return s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===a.species&&q.act==='roar')?'Howling together':'Calling the pack';
+    }
+  }
+  if(a.plan==='bank'){
+    const hunt=fishingAt(a,s.state.tick);
+    if(!hunt)return 'Heading to the shallows';
+    if(hunt.t>93)return 'Swallowing a fish';
+    if(hunt.held>.12)return 'Caught a fish';
+    if(hunt.reach>.1)return 'Scooping with a paw';
+    if(a.species==='painted_stork'&&hunt.down>.63)return 'Sweeping the shallows';
+    return 'Watching for fish';
+  }
+  if(a.plan==='dig')return a.act==='enrich'?'Digging in the soil':'Looking for soft soil';
+  if(a.act==='court'&&a.sex==='m'&&(a.species==='wild_turkey'||a.species==='peafowl'))return 'Fanning his tail';
+  if(a.act==='roar'&&a.species==='elk')return a.sex==='m'?'Bugling':'Calling to the herd';
+  if(a.act==='roar'&&a.species==='wild_turkey')return a.sex==='m'?'Gobbling':'Clucking';
+  if(a.familyWith&&a.plan==='family'){
+    const q=s.d.byId.animal(a.familyWith);
+    if(q?.familyWith===a.id){
+      if(a.act!=='social')return 'Going to '+q.name;
+      if(q.act!=='social')return 'Waiting for '+q.name;
+      if(a.dam===q.id)return 'Nuzzling '+q.name;
+      return (SPECIES[a.species].cat?'Grooming ':'Nuzzling ')+q.name;
+    }
+  }
+  if(a.invitedTo && a.plan==='toy' && (a.act==='walk'||a.act==='swim')){
+    const b=s.d.byId.building(a.invitedTo);
+    if(b)return 'Going to the '+BUILDINGS[b.def].name.toLowerCase();
+  }
+  if(a.plan==='drink'&&a.act!=='drink')return 'Going to the water';
+  if(a.act==='drink'&&bathAt(a,s.state.tick)?.lift)return 'Cooling off with a shower';
+  if(a.act==='drink'&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===a.species&&q.act==='drink'&&Math.hypot(a.x-q.x,a.y-q.y)<5))
+    return 'Drinking together';
+  if (a.act === 'sit' && a.plan === 'peer') return 'Keeping watch from behind a rock';
+  if (a.act === 'enrich') {
+    if (springUnder(s, a)) return 'Soaking in the hot spring';
+    return atToy(activeToy(s,a), a.species);
+  }
+}
 
 /** Jostled on the way in, it slides over to the nearest place along the edge. */
 export function settleIn(a: Animal, b: Building): void {
@@ -38,11 +110,17 @@ export function settleIn(a: Animal, b: Building): void {
 /* ------------------------------------------------------------------ what else it might do now */
 const NONE: Option[] = [];
 /** Added to the choices in decide(). Nothing for most species, and no numbers are drawn for them, so that every other animal goes on as it always did. */
-export function habits(s: Sim, a: Animal, sp: SpeciesDef, r: Region): Option[] {
+export function habits(s: Sim, a: Animal, sp: SpeciesDef, r: Region, toys: Building[]): Option[] {
   if (sp.id === 'pallas_cat') return [[a.sick ? 0 : 3.4, () => peer(s, a, sp, r)]];
-  const spring = r.toys.length && likedToys(sp.id).includes('hot_spring') ? r.toys.find(b => b.def === 'hot_spring') : undefined; if (!spring || a.sick) return NONE;
+  if (a.sick || !toys.some(b => b.def === 'hot_spring')) return NONE;
   const now = season(s), keen = s.state.climate === 'tropical' ? 0.6 : now === 'winter' ? 13 : now === 'summer' ? 0.6 : 2.6;
-  return [[keen, () => { const p = seatIn(s, a, spring); return !!p && setOut(s, a, sp, 'toy', p.x, p.y); }]];
+  return [[keen, () => {
+    for (const spring of toys) if (spring.def === 'hot_spring') {
+      const p = seatIn(s, a, spring);
+      if (p && setOut(s, a, sp, 'toy', p.x, p.y)) return true;
+    }
+    return false;
+  }]];
 }
 
 /** Where people are, or somewhere near, so that there is always something to keep an eye on. */

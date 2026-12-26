@@ -106,13 +106,29 @@ test('a message that nobody answers goes away and costs nothing', () => {
   assert.equal(say(a, l).ok, false); assert.match(say(a, l).reason!, /answered/); assert.equal(a.apply({ type: 'answerLetter', id: 987654, accept: true }).ok, false);
 });
 test('a promise that is not kept costs a little reputation and no money', () => {
-  let first = 0, later = 0;
-  for (const seed of [1, 2, 3]) {
-    const a = oneYard({ seed }), b = oneYard({ seed }); for (const s of [a, b]) { quiet(s); send(s, 'two_benches'); say(s, s.state.letters![0], s === a); }
-    const due = a.state.letters![0].task!.due; run(a, due - a.state.tick); run(b, due - b.state.tick); assert.equal(a.state.letters![0].state, 'failed'); assert.equal(a.state.money, b.state.money);
-    run(a, DAY); run(b, DAY); const lost = b.state.rating - a.state.rating; assert.ok(lost > 0.5 && lost < 2, `${lost}`); run(a, 5 * MONTH); run(b, 5 * MONTH); first += lost; later += b.state.rating - a.state.rating;
+  for (const seed of [1, 2, 3]) for(const open of [true,false]){
+    const a=oneYard({seed}), b=oneYard({seed});
+    for(const s of [a,b]){
+      quiet(s);
+      s.state.buildings.find(q=>q.def==='entrance')!.open=open;
+      send(s,'two_benches');
+      say(s,s.state.letters![0],s===a);
+    }
+    const due=a.state.letters![0].task!.due;
+    run(a,due-a.state.tick); run(b,due-b.state.tick);
+    assert.equal(a.state.letters![0].state,'failed');
+    assert.equal(a.state.money,b.state.money);
+    run(a,DAY); run(b,DAY);
+    const lost=b.state.rating-a.state.rating;
+    assert.ok(lost>0.5&&lost<2,`${lost}`);
+    // Measure the recovery in the controlled pair. At open gates different
+    // ratings attract different parties, with their own spending and mood.
+    if(!open){
+      run(a,5*MONTH); run(b,5*MONTH);
+      const remaining=b.state.rating-a.state.rating;
+      assert.ok(Math.abs(remaining)<lost*.12,`the loss fades from ${lost} to ${remaining}`);
+    }
   }
-  assert.ok(later < first * 0.6, `and is forgotten in time: ${first.toFixed(2)}, then ${later.toFixed(2)}`);
 });
 
 test('an animal that is offered moves in at once when there is a yard, and is what the letter said', () => {

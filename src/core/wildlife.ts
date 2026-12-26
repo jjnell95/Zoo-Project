@@ -1,6 +1,11 @@
-import { SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
+import { GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
 import type { SpeciesDef } from './types.ts';
+
+/** Shared display duration, in simulation ticks. */
+export const DUET_TICKS=102;
+export const SCENT_TICKS=83;
+export const BEARS=new Set<SpeciesId>(['brown_bear','black_bear','polar_bear','sloth_bear','spectacled_bear','sun_bear','giant_panda']);
 
 export const SNAKES = new Set<SpeciesId>(['king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
 /** Small reptiles that can climb onto the flat top of a slab to bask. */
@@ -14,6 +19,7 @@ export const ROCK_BASKERS = new Set<SpeciesId>([
   'blue_tongue',
 ]);
 export const LAND_REPTILES = new Set<SpeciesId>([
+  'sulcata',
   ...SHORES_REPTILES,
   'crocodile',
   'komodo_dragon',
@@ -23,6 +29,8 @@ export const LAND_REPTILES = new Set<SpeciesId>([
   'marine_iguana',
 ]);
 export const LAND_BIRDS = new Set<SpeciesId>([
+  'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
+  'guineafowl',
   ...CANOPY_BIRDS,
   'ostrich',
   'flamingo',
@@ -71,6 +79,10 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
+const RECENT = new Set<SpeciesId>([...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS]);
+/** Species eligible for endangered breeding and habitat goals. */
+export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
+export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
 
 /** The groups apply within the two living collections. A penguin is in Land
  * even though it swims, and the prehistoric collection has its own filters. */
@@ -95,5 +107,6 @@ export function animalGroups({ id, group }: SpeciesDef): string[] {
   if (CANOPY_BIRDS.has(id)) tags.push('Flying birds');
   if (SNAKES.has(id)) tags.push('Snakes');
   if (SHORES.has(id)) tags.push('Wild Shores');
+  if (isNewArrival(id)) tags.push('New arrivals');
   return tags;
 }

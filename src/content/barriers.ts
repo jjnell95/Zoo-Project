@@ -15,5 +15,7 @@ export const BARRIERS: Record<BarrierId, BarrierDef> = {
   moat: b('moat', 'Moat', 26, 4.2, 80, false, 1, 0.55, 0.2, 'A deep dry ditch. Nothing blocks the view, and nothing gets across.', { research: 'natural_barriers', sunken: true }),
   glass_wall: b('glass_wall', 'Glass panel wall', 34, 3.4, 78, false, 0.95, 0.5, 0.5, 'Guests can stand nose to nose with the animals.', { research: 'glasshouse' }),
   tank_glass: b('tank_glass', 'Aquarium glass', 48, 5, 96, false, 0.95, 0.45, 0.3, 'Put it all the way around and it fills with water for ocean animals.', { research: 'saltwater', tank: true }),
+  rock_bluff: b('rock_bluff', 'Rock bluff', 32, 4.6, 89, false, 0, 0.04, 0.22, 'Overhanging ledges hide the back of the habitat from guests. Pair with a viewing window.', { research: 'natural_barriers' }),
+  reinforced_glass: b('reinforced_glass', 'Reinforced glass', 47, 4.5, 90, false, 0.98, 0.4, 0.38, 'Tall, smooth panels for a clear view of big cats and other strong climbers.', { research: 'glasshouse' }),
   rampart: b('rampart', 'Dinosaur fence', 60, 6.5, 100, false, 0.6, 0.5, 0.2, 'Giant steel posts and heavy cable. The only fence that stops a T. rex.', { research: 'mesozoic' }),
 };

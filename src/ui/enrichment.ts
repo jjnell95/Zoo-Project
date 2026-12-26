@@ -1,0 +1,84 @@
+// The same invitation from either end: choose an item in an animal's
+// panel, or choose a resident at the enrichment item itself.
+import type { Animal, Building } from '../core/types.ts';
+import { BUILDINGS, SPECIES } from '../content/index.ts';
+import { activityPicker, activityVersion, toysIn } from './activities.ts';
+import { distanceLabel } from './lure-course.ts';
+import { courseFor } from '../sim/lure-lane.ts';
+import { canInvite, enjoys } from '../sim/enrichment.ts';
+import { likedToys } from '../sim/suitability.ts';
+import { habitWord } from '../sim/animal-habits.ts';
+import type { App } from './app.ts';
+import { Binds, h } from './dom.ts';
+import { sitter } from './animal-study.ts';
+import { api } from './simapi.ts';
+import { colorIndex } from '../core/animal-colors.ts';
+import { btn, section } from './parts.ts';
+import { doing, lower } from './text.ts';
+
+function watch(app: App, a: Animal) {
+  const ref={type:'animal',id:a.id} as const;
+  app.show(ref,Math.min(app.game.view.center().zoom,9.5+SPECIES[a.species].size*2));
+  app.follow(ref);
+}
+
+function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnimal:boolean) {
+  const s=app.sim(), here=()=>animal().plan==='toy' && animal().invitedTo===item().id;
+  const active=()=>here() && (!!animal().lure||['enrich','roll','rear'].includes(animal().act));
+  const status=()=>s.state.planning ? 'Open the zoo to start' : !app.game.speed() ? 'Waiting for play' :
+    active() ? habitWord(s,animal()) ?? doing(animal()) : 'On the way';
+  const photo=fromAnimal ? app.portrait('building',item().def) : app.portrait('species',sitter(animal().species,animal().sex,!api.isAdult(app.sim(),animal()),colorIndex(animal())));
+  const name=()=>fromAnimal ? BUILDINGS[item().def].name : animal().name;
+  const prompt=()=>here() ? 'Watch '+animal().name : 'Invite '+animal().name+' to the '+lower(BUILDINGS[item().def].name);
+  const action=()=>{
+    const a=animal(),toy=item();
+    if(here()){watch(app,a);return;}
+    if(!app.run({type:'invite',id:a.id,building:toy.id},'click').ok)return;
+    watch(app,a);
+    const task=lower(BUILDINGS[toy.def].name);
+    if(s.state.planning)app.toast(`${a.name} will visit the ${task} when you open the zoo.`,'info',()=>app.opening());
+    else if(!app.game.speed())app.toast(`Press play to see ${a.name} visit the ${task}.`,'good',()=>app.game.setSpeed(1));
+    else app.toast(`${a.name} is heading to the ${task}.`,'good');
+  };
+  const button=btn(b.text(h('b'),()=>here()?'Watch':'Invite'),action,{kind:'main'});
+  b.attr(button,'aria-label',prompt);
+  b.attr(button,'title',prompt);
+  const row=h('div',{class:'animal-invite'},photo,
+    h('div',null,b.text(h('b'),name),
+      b.show(b.text(h('small'),()=>here()?status():SPECIES[animal().species].name),()=>!fromAnimal||here())),
+    button);
+  b.cls(row,'invited',here);
+  return row;
+}
+
+export function animalPlay(app:App,b:Binds,A:()=>Animal) {
+  const s=app.sim(),sp=SPECIES[A().species];
+  if(sp.water==='aquatic')return null;
+  return b.swap(h('div',{class:'play-with'}),()=>activityVersion(s,A()),bb=>{
+    const a=A();
+    if(a.escaped || !a.exhibit)return null;
+    const toys=toysIn(s,a),activities=activityPicker(app,a);
+    if(!likedToys(sp.id).some(canInvite)&&!activities)return null;
+    const get=(id:number)=>()=>s.d.byId.building(id)!;
+    const shop=likedToys(sp.id).some(canInvite)?btn(toys.length?'Add more':'Add enrichment',()=>app.dock('toys',undefined,true),{icon:'plus',cls:'play-shop'}):null;
+    if(!toys.length&&!activities)return shop;
+    return h('section',{class:'play-menu'},h('div',{class:'play-header'},h('h3',null,activities?'Activities':'Enrichment'),shop),
+      activities,
+      toys.map(t=>entry(app,bb,A,get(t.id),true)));
+  });
+}
+
+export function itemPlay(app:App,b:Binds,B:()=>Building) {
+  const s=app.sim();
+  if(!canInvite(B().def))return null;
+  const residents=()=>{
+    const id=s.d.exhibitAt[B().y*s.state.world.w+B().x];
+    return id?s.d.animalsIn(id).filter(a=>enjoys(a,B())):[];
+  };
+  const course=B().def==='lure_reel'?h('div',{class:'lc-action'},
+    btn('Set chase course',()=>app.editCourse(B().id),{icon:'ball'}),
+    b.text(h('small'),()=>{const d=courseFor(s,B());return d?distanceLabel(d)+(B().course?'':' · Auto'):'Course blocked';})):null;
+  return section('Invite an animal',course,b.list(h('div',{class:'play-menu'}),residents,a=>a.id,
+    (animal,bb)=>entry(app,bb,animal,B,false),'No animals here use this item.'),
+    b.show(h('p',{class:'note'},'Animals need a clear approach. Let them eat and rest first.'),()=>residents().length>0));
+}

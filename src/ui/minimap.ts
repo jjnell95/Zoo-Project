@@ -1,5 +1,8 @@
 // A small plan of the grounds, drawn in the same projection as the camera so up is always up.
 // The visible area is then a plain rectangle, and turning the camera turns the plan with it.
+import { PAINTS } from '../content/paints.ts';
+import { traceTrack } from '../core/track.ts';
+import { carAt, timetable } from '../core/transport.ts';
 import { h } from './dom.ts';
 import { TERRAIN, TERRAIN_IDS, PATHS, PATH_IDS, BUILDINGS } from '../content/index.ts';
 import { footprint } from '../core/grid.ts';
@@ -26,6 +29,46 @@ export function drawPlan(sim: Sim, c: HTMLCanvasElement) {
   for (const b of sim.state.buildings) { const def = BUILDINGS[b.def]; if (def.onPath) continue; const [fw, fd] = footprint(def, b.rot); g.fillStyle = def.place === 'grounds' ? '#D8432B' : '#94502F'; g.fillRect(b.x * CELL, b.y * CELL, fw * CELL, fd * CELL); }
 }
 
+/** Draw on top of the static site plan so a repaint, closure or moving
+ * car is reflected without recalculating the terrain. */
+function drawLines(sim:Sim,g:CanvasRenderingContext2D,at:(x:number,y:number)=>[number,number],px:number) {
+  const {transport,world:w,tick}=sim.state;
+  if(!transport?.length)return;
+  const point=(t:number)=>at(t%w.w+.5,Math.floor(t/w.w)+.5);
+  g.save();
+  g.lineJoin=g.lineCap='round';
+  for(const line of transport){
+    const color=PAINTS[line.color].hex;
+    g.beginPath();
+    traceTrack(w,line,(x,y)=>g.lineTo(...at(x,y)));
+    if(line.loop)g.closePath();
+    g.setLineDash(line.open?[]:[3*px,3*px]);
+    g.strokeStyle='#312716';g.lineWidth=2.65*px;g.stroke();
+    g.strokeStyle=line.open?color:'#f3d8ac';g.lineWidth=1.44*px;g.stroke();
+    g.setLineDash([]);
+    for(const {tile} of line.stops){
+      g.beginPath();g.arc(...point(tile),2.13*px,0,Math.PI*2);
+      g.fillStyle=line.open?'#fffae6':'#a1977d';g.fill();
+      g.strokeStyle='#312716';g.lineWidth=.79*px;g.stroke();
+    }
+    if(line.open){
+      g.fillStyle='#fffbd4';
+      for(let i=0,n=timetable(w,line).cars;i<n;i++){
+        const car=carAt(w,line,i,tick);
+        if(!car.progress)continue;
+        g.beginPath();g.arc(...at(car.x,car.y),1.33*px,0,Math.PI*2);g.fill();
+        g.strokeStyle='#38250b';g.lineWidth=.52*px;g.stroke();
+      }
+    }
+  }
+  g.restore();
+}
+
+export function drawGuidePlan(sim:Sim,c:HTMLCanvasElement) {
+  drawPlan(sim,c);
+  drawLines(sim,c.getContext('2d')!,(x,y)=>[x*CELL,y*CELL],Math.max(.9,c.width/190));
+}
+
 export class MiniMap {
   el: HTMLCanvasElement; private g: CanvasRenderingContext2D; private plan = document.createElement('canvas'); private key = '';
   private sim: Sim | null = null; private map: { f: Frame; s: number; px: number; py: number } | null = null;
@@ -48,6 +91,7 @@ export class MiniMap {
   }
   draw(sim: Sim) {
     const box = this.el.getBoundingClientRect(); if (!box.width) return;
+    if(this.sim!==sim)this.key='';
     this.sim = sim; const dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
     if (this.el.width !== W || this.el.height !== H) { this.el.width = W; this.el.height = H; }
     const v = sim.d.versions, key = [v.terrain, v.paths, v.barriers, v.props, v.buildings, sim.state.seed].join(); if (key !== this.key) { this.key = key; drawPlan(sim, this.plan); }
@@ -61,6 +105,7 @@ export class MiniMap {
     const at = (x: number, y: number): [number, number] => [px + (x * f.ux + y * f.vx) * s, py + (x * f.uy + y * f.vy) * s], blob = (x: number, y: number, r: number) => { const [a, b] = at(x, y); g.fillRect(a - r, b - r, 2 * r, 2 * r); };
     g.fillStyle = 'rgba(40,24,10,.6)'; for (const p of sim.state.guests) blob(p.x, p.y, 0.8 * dpr);
     for (const a of sim.state.animals) { g.fillStyle = a.escaped || a.sick ? '#E8402A' : '#FFD02E'; blob(a.x, a.y, (a.escaped ? 2.6 : 1.4) * dpr); }
+    drawLines(sim,g,at,dpr);
     const view = document.documentElement, L = px - f.ox * s, T = py - f.oy * s;
     g.strokeStyle = '#FFFFFF'; g.lineWidth = 2 * dpr; g.strokeRect(L, T, view.clientWidth * s, view.clientHeight * s);
     g.strokeStyle = '#3E2611'; g.lineWidth = dpr * 0.75; g.strokeRect(L - 1.4 * dpr, T - 1.4 * dpr, view.clientWidth * s + 2.8 * dpr, view.clientHeight * s + 2.8 * dpr);

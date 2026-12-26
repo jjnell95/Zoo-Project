@@ -9,6 +9,7 @@ import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { setupIssues } from '../src/sim/setup.ts';
 import { suitability } from '../src/sim/suitability.ts';
 import { dimensions, starterGroup } from '../src/sim/habitats.ts';
+import { layout as exhibitLayout } from '../src/sim/layout.ts';
 import { inRange } from '../src/sim/exhibits.ts';
 import { frontOpen } from '../src/ui/parts.ts';
 import { openStore } from '../src/saves.ts';
@@ -17,35 +18,35 @@ import { patch } from '../src/content/grounds-kit.ts';
 // Each loop has a dirt or brick walk on the west and a boardwalk or cobblestones on the east.
 const rows: [north: number, south: number, west: SpeciesId[], east: SpeciesId[]][] = [
   [2, 15,
-    ['diplodocus', 'amargasaurus', 'brachiosaurus', 'parasaurolophus'],
+    ['diplodocus', 'amargasaurus', 'brachiosaurus', 'parasaurolophus', 'gaur', 'nilgai'],
     ['megalodon', 'mosasaurus', 'elasmosaurus', 'tiger_shark', 'great_white']],
   [15, 28,
     ['spinosaurus', 'dilophosaurus', 'velociraptor', 'tyrannosaurus', 'carnotaurus', 'allosaurus'],
     ['humpback', 'orca', 'narwhal', 'beluga', 'ichthyosaurus', 'leatherback']],
   [28, 40,
-    ['pachycephalosaurus', 'kentrosaurus', 'stegosaurus', 'ankylosaurus', 'therizinosaurus'],
+    ['pachycephalosaurus', 'kentrosaurus', 'stegosaurus', 'ankylosaurus', 'therizinosaurus', 'chital', 'blackbuck'],
     ['dolphin', 'sea_otter', 'sea_lion', 'walrus', 'ribbon_seal', 'pacific_dolphin', 'harbor_seal']],
   [40, 51,
-    ['iguanodon', 'styracosaurus', 'triceratops', 'dimetrodon', 'protoceratops'],
+    ['iguanodon', 'styracosaurus', 'triceratops', 'dimetrodon', 'protoceratops', 'fishing_cat', 'painted_stork'],
     ['hammerhead', 'sawfish', 'reef_shark', 'manta_ray', 'eagle_ray', 'zebra_shark', 'bluespot']],
   [51, 62,
-    ['dodo', 'thylacine', 'mammoth', 'woolly_rhino', 'smilodon', 'megatherium'],
+    ['dodo', 'thylacine', 'mammoth', 'woolly_rhino', 'smilodon', 'megatherium', 'bighorn', 'sloth_bear'],
     ['whale_shark', 'sea_turtle', 'octopus', 'sunfish', 'manatee', 'marlin', 'bluefin']],
   [66, 79,
-    ['elephant', 'hippo', 'white_rhino', 'ostrich', 'warthog', 'indian_rhino'],
-    ['polar_bear', 'penguin', 'emperor_penguin', 'snow_leopard', 'ibex', 'alpaca', 'asian_elephant']],
+    ['elephant', 'hippo', 'waterbuck', 'white_rhino', 'eland', 'ostrich', 'warthog', 'indian_rhino'],
+    ['polar_bear', 'penguin', 'emperor_penguin', 'snow_leopard', 'ibex', 'amur_tiger', 'alpaca', 'asian_elephant']],
   [79, 89,
-    ['painted_dog', 'hyena', 'leopard', 'lion', 'cheetah', 'cougar', 'lynx'],
-    ['bison', 'pronghorn', 'moose', 'brown_bear', 'gray_wolf', 'red_deer', 'prairie_dog']],
+    ['painted_dog', 'coyote', 'hyena', 'aardwolf', 'leopard', 'lion', 'cheetah', 'cougar', 'lynx'],
+    ['bison', 'pronghorn', 'elk', 'moose', 'brown_bear', 'gray_wolf', 'red_deer', 'prairie_dog']],
   [89, 99,
-    ['gemsbok', 'camel', 'kangaroo', 'fennec', 'aardvark', 'meerkat', 'scimitar_oryx', 'emu'],
-    ['raccoon', 'black_bear', 'red_fox', 'red_panda', 'giant_panda', 'peafowl', 'clouded_leopard']],
+    ['gemsbok', 'camel', 'kangaroo', 'fennec', 'aardvark', 'meerkat', 'wild_ass', 'scimitar_oryx', 'emu'],
+    ['raccoon', 'american_badger', 'honey_badger', 'black_bear', 'red_fox', 'red_panda', 'giant_panda', 'peafowl', 'clouded_leopard']],
   [99, 109,
-    ['capybara', 'crocodile', 'crowned_crane', 'flamingo', 'giant_anteater', 'kudu', 'bongo'],
-    ['chimpanzee', 'mandrill', 'gorilla', 'orangutan', 'lemur', 'okapi', 'sun_bear']],
+    ['capybara', 'crocodile', 'sandhill_crane', 'crowned_crane', 'flamingo', 'guineafowl', 'giant_anteater', 'kudu', 'bongo'],
+    ['trumpeter_swan', 'wild_turkey', 'chimpanzee', 'mandrill', 'gorilla', 'orangutan', 'lemur', 'okapi', 'sun_bear']],
   [109, 118,
-    ['giant_tortoise', 'komodo_dragon', 'gazelle', 'wildebeest', 'zebra', 'giraffe', 'buffalo'],
-    ['tiger', 'jaguar', 'tapir', 'black_panther', 'cassowary', 'koala', 'tasmanian_devil']],
+    ['giant_tortoise', 'sulcata', 'komodo_dragon', 'gazelle', 'wildebeest', 'zebra', 'giraffe', 'buffalo'],
+    ['whitetail', 'tiger', 'jaguar', 'tapir', 'black_panther', 'cassowary', 'koala', 'tasmanian_devil', 'lion_tailed_macaque']],
 ];
 
 // Keep a crossing between the paths, even when the neighbors are giant dinosaurs.
@@ -382,9 +383,10 @@ const save = saveSim(sim);
 const restored = loadSim(save);
 const { animals, buildings, exhibits } = restored.state;
 const collection = rows.flatMap(([, , west, east]) => [...west, ...east]);
-assert.equal(collection.length, 128);
+assert.equal(collection.length, 152);
 assert.equal(exhibits.length, collection.length);
 assert.deepEqual(new Set(animals.map((a) => a.species)), new Set(collection));
+for (const e of exhibits) assert.deepEqual(exhibitLayout(restored, e.id).filter((f) => f.key === 'door'), [], e.name);
 for (const a of animals) assert.ok(suitability(restored, a).score >= 90, a.species);
 for (const b of buildings) assert.ok(frontOpen(restored, b), b.def);
 const file = process.argv[2] || 'src/content/atlas-gardens.zoo.txt';

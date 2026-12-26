@@ -3,8 +3,12 @@
 import type { GameState, GuestGroup, Sim } from '../core/types.ts';
 import { BARRIER_IDS, SPECIES_IDS } from '../content/index.ts';
 import { freshVisit } from './guest-memory.ts';
+import { isCourse } from '../core/lure.ts';
 import { MAX_TILES } from './exhibits.ts';
+import { isFacade } from '../content/architecture.ts';
 import { isCoat, isColors, isPaint } from '../content/paints.ts';
+import { isCommunity } from './community.ts';
+import { validGroups } from './adoption.ts';
 import { mendAloft } from '../core/treetops.ts';
 
 export type Check = (v: unknown) => boolean;
@@ -13,6 +17,7 @@ const isPlain = (v: unknown): v is Plain => !!v && typeof v === 'object' && !Arr
 
 export const num = (lo = -1e12, hi = 1e12): Check => v => typeof v === 'number' && v >= lo && v <= hi;
 export const whole = (lo = 0, hi = 2e9): Check => v => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi;
+const genes:Check=v=>Array.isArray(v)&&v.length===2&&v.every(whole(0,3));
 const ID = whole(1), REF = whole(0), TICK = num(-1e10, 1e10), SCORE = num(-1e-6, 100 + 1e-6), TILE = whole(-1, 1e6), COORD = num(-1, 1e4);
 const text = (max: number): Check => v => typeof v === 'string' && v.length <= max;
 const flag: Check = v => typeof v === 'boolean';
@@ -41,26 +46,26 @@ const EXHIBIT: Kind = {
   most: 4000, need: {
     id: ID, name: text(2000), tiles: list(whole(0, 1e6), 2 * MAX_TILES), gate: whole(-1, 1e6), gateManual: flag, tank: flag, salinity: of('fresh', 'salt'), waterQuality: SCORE, food: num(0, 1e7), foodAt: whole(0, 1e6), dirt: SCORE,
     donations: num(), donationsLast: num(), viewers: num(), viewersLast: num(), quality: SCORE,
-  }, spare: { comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), stain: isPaint },
+  }, spare: { comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), family:of(true), feedingSpot:whole(0,1e6), stain: isPaint },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
   props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: {} },
-  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, paint: isCoat, words: text(200) } },
+  buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), facade: isFacade } },
   exhibits: EXHIBIT,
   animals: {
     most: 5000, need: {
       ...moving, species: text(60), name: text(2000), sex: of('m', 'f'), born: TICK, sire: REF, dam: REF, inbreeding: num(0, 1), bold: num(0, 1), habit: num(0, 1), exhibit: REF, z: num(-10, 10), pz: num(-10, 10),
-      act: of('fly', 'perch', 'idle', 'walk', 'run', 'eat', 'drink', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear', 'climb', 'swing'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
+      act: of('fly', 'perch', 'idle', 'walk', 'run', 'eat', 'drink', 'fish', 'sleep', 'hide', 'pace', 'swim', 'play', 'social', 'sit', 'enrich', 'court', 'show', 'roar', 'roll', 'groom', 'rear', 'climb', 'swing'), actUntil: TICK, tx: COORD, ty: COORD, tz: num(-10, 10),
       hunger: SCORE, energy: SCORE, composure: SCORE, social: SCORE, stimulation: SCORE, health: SCORE, happiness: SCORE, suitability: SCORE, exposure: SCORE,
       sick: maybe(text(200)), pregnant: TICK, sireOfYoung: REF, escaped: flag, sedated: TICK, welfareLog: list(num(), 24),
-    }, spare: { comments, damOfYoung: ID, flight: shape({x: COORD, y: COORD, z: num(-10, 10), start: TICK, tree: REF}), aloft: mendAloft, named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
+    }, spare: { comments, adoptedYoung:of(true), breedWith: REF, colors: genes, mateColors: genes, damOfYoung: ID, flight: shape({x: COORD, y: COORD, z: num(-10, 10), start: TICK, tree: REF}), aloft: mendAloft, named: flag, offeredUntil: TICK, ateAt: TICK, sleptAt: TICK, plan: maybe(text(20)), familyWith: ID, greetedAt: TICK, howledAt: TICK, displayWith: ID, invitedTo: ID, ledge:shape({stone:ID,cave:flag,x:COORD,y:COORD,top:num(0,3),along:num(-20,20),fromX:COORD,fromY:COORD,start:TICK,down:TICK}), lure:shape({course:isCourse,release:TICK,caught:TICK}), said: table(TICK, 100), home: REF, homeless: TICK, unhoused: TICK, treated: TICK },
   },
   guests: {
     most: 1000, need: {
       ...moving, name: text(2000), members: v => list(shape({ kind: of('adult', 'child', 'senior'), look: num() }), 12)(v) && (v as unknown[]).length > 0, state: of('arrive', 'walk', 'view', 'use', 'rest', 'wander', 'flee', 'leave'), until: TICK,
       goal: shape({ type: of('exhibit', 'building', 'exit', 'none'), id: REF, tile: TILE }), path: list(whole(0, 1e6), 70000), hunger: SCORE, thirst: SCORE, bladder: SCORE, energy: SCORE, mood: SCORE, learning: SCORE, money: num(), spent: num(),
       loves: list(text(60), 20), seen: list(text(60), 200), visited: list(REF, 5000), thought: text(2000), thoughtTone: of(-1, 0, 1), carry: of('none', 'balloon', 'food', 'souvenir'), arrived: TICK,
-    }, spare: { comments, visit: v => alike(VISIT)(v) && shape({ at: TILE, sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
+    }, spare: { comments, journey: shape({line:ID,from:TILE,to:TILE,car:whole(-1,500),since:whole(),arrive:whole()}), visit: v => alike(VISIT)(v) && shape({ at: TILE, sunhat: maybe(flag), umbrella: maybe(flag), feeding: maybe(TICK), meal: maybe(flag), missed: maybe(shape({ need: guestNeed, tick: TICK })), parties: whole(1, 1000), seen: list(text(60), 200), told: list(text(200), 500), shun: list(pair(REF, num()), 5000), yard: maybe(shape({ exhibit: REF, since: TICK, laps: whole(0, 20), who: text(60), chased: flag, hat: flag })) })(v) },
   },
   staff: {
     most: 2000, need: {
@@ -93,10 +98,11 @@ const POST = exactly({
 
 /* ------------------------------------------------------------------ the books */
 export const LEDGER = table(num(), 60);
-export const HISTORY = list(shape({ month: num(), money: num(), guests: num(0), rating: num(), animalHappiness: num(), guestHappiness: num(), composure: num(), income: num(), expense: num(), ledger: LEDGER, births: num(), deaths: num() }), 5000);
+export const HISTORY = list(shape({ month: num(), money: num(), guests: num(0), rating: num(), animalHappiness: num(), guestHappiness: num(), composure: num(), income: num(), expense: num(), ledger: LEDGER, births: num(), deaths: num(), population: maybe(REF) }), 5000);
 export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK });
 /** Things other modules keep on the game itself. All of them can be lost without harm. */
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
+  openingView: shape({x:num(0,128),y:num(0,128),span:num(3.2,70),rot:whole(0,3)}),
   pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),
   shows: whole(0), clean: whole(0, 1e5), rareBirths: whole(0), held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
   terms: shape({ months: v => v === null || whole(1, 1200)(v), targets: list(num(0, 1e9), 50) }),

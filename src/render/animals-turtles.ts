@@ -59,16 +59,72 @@ function ridges(s: Shape) {
     }
   }
 }
-function turtle(snap: boolean): RigSpec {
-  const base = snap ? stone : '#382821',
-    limb = snap ? '#8D8059' : tan,
+/** A high shell built of adjoining scutes. Five vertebrals interlock with
+ * costals on the two flanks. The raised annuli taper down to a dark seam. */
+function sahelShell(s: Shape) {
+  function surface([t, a]: V2, lift = 0): V3 {
+    const r = Math.sqrt(Math.max(0, 1 - t * t));
+    return [t * (0.523 + lift), 0.226 + Math.cos(a) * (0.364 + lift) * r, Math.sin(a) * (0.383 + lift) * r];
+  }
+  function plate(points: V2[], middle: V2, pale: boolean) {
+    let ring = points.map(p => surface(p));
+    const courses: [number, number, string][] = s.fine
+      ? [[0.94, 0.004, '#754425'], [0.84, 0.013, '#AD7141'], [0.71, 0.016, '#DFAE6B'],
+        [0.65, 0.016, '#BD8346'], [0.48, 0.023, '#E8BB78'], [0.42, 0.024, '#BD854B']]
+      : [[0.86, 0.01, '#94603C'], [0.52, 0.021, '#D5A55C']];
+    for (const [k, h, color] of courses) {
+      const inner = points.map(([x, a]) => surface([middle[0] + (x - middle[0]) * k, middle[1] + (a - middle[1]) * k], h));
+      s.sheet(ring.map((p, i) => {
+        const j = (i + 1) % ring.length;
+        return [p, ring[j], inner[j], inner[i]];
+      }), color);
+      ring = inner;
+    }
+    const tip = surface(middle, 0.032);
+    s.sheet(ring.map((p, i) => [p, ring[(i+1) % ring.length], tip]), pale ? '#F2D194' : '#E3B06D');
+  }
+  for (let i = 0; i < 5; i++) {
+    const t = 0.4 * (i - 2);
+    plate([[t - 0.2, -0.435], [t, -0.586], [t + 0.2, -0.435], [t + 0.2, 0.435],
+      [t, 0.586], [t - 0.2, 0.435]], [t, 0], !(i % 2));
+  }
+  for (const side of [-1, 1]) {
+    const upper = 0.586 * side, lower = 1.36 * side;
+    for (let i = 0; i <= 5; i++) {
+      const t = 0.4 * i - 1;
+      const p: V2[] = [[t, side * 0.435]];
+      if (i < 5) p.push([t + 0.2, upper], [t + 0.2, lower]);
+      p.push([t, 1.4 * side]);
+      if (i > 0) p.push([t - 0.2, lower], [t - 0.2, upper]);
+      if(i === 0 || i === 5) {
+        const edge = p.map(v => surface(v));
+        s.sheet([i ? [edge[0],edge[2],edge[3]] : [edge[0],edge[1],edge[2]]], '#C68C4A');
+      } else plate(p, [t, 0.955 * side], !!(i % 2));
+    }
+    for (let i = 0; i < 10; i++) {
+      const t = 0.2 * i - 1;
+      const a = surface([t, i % 2 ? lower : 1.4 * side]),
+        d = surface([t + 0.2, i % 2 ? 1.4 * side : lower]),
+        c = surface([t + 0.2, 1.71 * side], 0.011), b = surface([t, 1.71 * side], 0.011),
+        notch = surface([t + 0.1, 1.64 * side], 0.02);
+      s.sheet([[a, d, notch], [a, notch, b], [d, c, notch]], i % 2 ? '#B67E47' : '#C79254');
+      s.sheet([[b, notch, c]], '#F4D599');
+    }
+  }
+  s.hull([[-0.51, 0.227, 0.181, 0.091], [-0.36, 0.273, 0.115, 0.289],
+    [0, 0.263, 0.103, 0.388], [0.37, 0.254, 0.127, 0.269], [0.51, 0.23, 0.163, 0.098]],
+    shade('#664023', '#BC874E', '#F6CD81', 58), {seg: 10});
+}
+function turtle(snap: boolean, sulcata = false): RigSpec {
+  const base = snap ? stone : sulcata ? '#634125' : '#382821',
+    limb = snap ? '#8D8059' : sulcata ? '#C49459' : tan,
     eye = snap ? '#DFC792' : '#FFE4A1',
-    y = snap ? 0.238 : 0.316;
+    y = snap ? 0.238 : sulcata ? 0.282 : 0.316;
   return {
-    size: snap ? 0.265 : 0.16,
+    size: snap ? 0.265 : sulcata ? 0.22 : 0.16,
     len: snap ? 1.91 : 1.38,
     young: 0.35,
-    female: snap ? 0.74 : 1.06,
+    female: snap ? 0.74 : sulcata ? 0.83 : 1.06,
     plan: {
       skin: 'hide',
       walk: 'sprawl',
@@ -100,10 +156,12 @@ function turtle(snap: boolean): RigSpec {
     },
     sitter(c) {
       c.p.jaw = snap ? 0.75 : 0;
+      if (sulcata) c.p.still = 0;
     },
     build(b) {
       b.part('torso', null, [0, y, 0], (s) => {
-        if (snap) {
+        if (sulcata) sahelShell(s);
+        else if (snap) {
           s.hull(
             [
               [-0.51, 0.239, 0.166, 0.105],
@@ -153,7 +211,7 @@ function turtle(snap: boolean): RigSpec {
           );
         }
       });
-      const hy = snap ? 0.274 : 0.421,
+      const hy = snap ? 0.274 : sulcata ? 0.372 : 0.421,
         x = snap ? 0.582 : 0.601,
         nose = snap ? 0.881 : 0.782;
       b.part('neck', 'torso', [0.317, y - 0.023, 0], (s) =>
@@ -265,6 +323,34 @@ function turtle(snap: boolean): RigSpec {
         );
       for (const f of [true, false]) {
         const sign = f ? 1 : -1;
+        if (sulcata) {
+          // Elephantine feet, overlapping forearm scales, and paired thigh spurs.
+          const hx = sign * 0.29, kx = sign * 0.32, foot = sign * 0.372;
+          b.leg(f ? 'front' : 'hind', {
+            hip: [hx, 0.222, 0.161], knee: [kx, 0.157, 0.282], sole: [foot, 0, 0.286],
+            bend: sign, sprawl: true, chiral: true,
+            upper(s) {
+              s.jointed([[hx, 0.218, 0.099], [hx, 0.195, 0.242], [kx, 0.16, 0.295]],
+                [0.092, 0.104, 0.083], '#A67943', 7);
+              if (!f) for (const z of [0.196, 0.266])
+                s.jointed([[-0.337, 0.182, z], [-0.469, 0.155, z * 1.11]], [0.041, 0.003], '#F1CE87', 6);
+            },
+            lower(s) {
+              s.jointed([[kx, 0.18, 0.285], [foot, 0.105, 0.292], [foot, 0.023, 0.286]],
+                [0.078, 0.092, 0.077], limb, 9);
+              if (f) for (let k = 0; k < (s.fine ? 3 : 2); k++) for (let a = -1; a <= 2; a++) {
+                const cy = 0.083 + k * 0.038, cx = foot - k * 0.016, angle = a * 0.55 + k % 2 * 0.24;
+                s.jointed([[cx + 0.062 * Math.cos(angle), cy, 0.292 + 0.063 * Math.sin(angle)],
+                  [cx + 0.119 * Math.cos(angle), cy + 0.023, 0.292 + 0.109 * Math.sin(angle)]],
+                  [0.039, 0.008], (k + a) % 2 ? '#F2C77D' : '#E2B068', 5);
+              }
+              for (const a of [-0.78, -0.22, 0.34, 0.91])
+                s.jointed([[foot + 0.04 * Math.cos(a), 0.039, 0.286 + 0.05 * Math.sin(a)],
+                  [foot + 0.104 * Math.cos(a), 0.003, 0.286 + 0.1 * Math.sin(a)]], [0.024, 0.005], horn, 5);
+            },
+          });
+          continue;
+        }
         reptileLeg(
           b,
           f,
@@ -282,4 +368,4 @@ function turtle(snap: boolean): RigSpec {
     },
   };
 }
-export const TURTLES = { radiated_tortoise: turtle(false), snapping_turtle: turtle(true) };
+export const TURTLES = { sulcata: turtle(false, true), radiated_tortoise: turtle(false), snapping_turtle: turtle(true) };

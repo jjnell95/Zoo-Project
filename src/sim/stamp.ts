@@ -12,6 +12,7 @@ import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND,
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions } from './exhibits.ts';
 import { program } from './feedings.ts';
+import { platformAt } from '../core/transport.ts';
 import { dress, finish, hasWood, same } from './paint.ts';
 import { cutOff } from './paths.ts';
 import { clearFallen } from './ruins.ts';
@@ -54,6 +55,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return no(OUTSIDE);
   const taken = cmd.type === 'shift' ? takeArea(c, cmd.from, cmd.part) : undefined; if (typeof taken === 'string') return no(taken);
   const p = drawing(cmd, taken), lift = new Lift(c, taken), x0 = cmd.x, y0 = cmd.y, cover = coverOf(p);
+  for(const t of lift.paths) if(platformAt(c.state,t)) return no('Move the stop in Transport before moving its path.',[t]);
   if (cmd.type === 'stamp') {
     const locked = printResearch(p).find(research => !c.unlocked({ research })); if (locked) return no(needs(c, locked));
     const ban = c.free ? undefined : printBan(c, p); if (ban) return no(`You cannot use a ${lower(ban.name)} in this scenario.`);
@@ -102,6 +104,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     if (b && !twin && (!BUILDINGS[b.def].onPath || stand)) return `${The(b)} is in the way.`;
     if (ex && (!standing || kind === 2 || def?.place === 'grounds')) return kind === 2 ? `Guests cannot walk through ${ex.name}. Keep the path outside the fence.` : `That goes outside the fence, not in ${ex.name}.`;
     if (kind !== 2 && path(t)) return 'There is a path in the way.';
+    if (stand && platformAt(c.state,t)) return 'Keep the station platform clear.';
     if (kind === 2 && stand && t === gate) return 'Keep the way in clear.';
     if (kind === 2 && wet(t) && p.path[i] !== 'boardwalk') return 'Only a boardwalk can cross water.';
     if (kind === 1 && t === gate) return 'Guests need somewhere to step in from the gate.';
@@ -156,7 +159,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     return v === now && v === had ? [] : [{ t, v, cost: id && v !== had ? EDGINGS[id].cost : 0 }];
   });
   // The look of what stands there already. Whatever the blueprint names goes on, as free as any coat of paint.
-  const looks = p.stands.flatMap((b, k) => { const was = stays.has(k) ? building(on(b.y * p.w + b.x)) : undefined, next = was && finish({ ...was }, b); return was && next && !(same(next.paint, was.paint) && next.words === was.words) ? [next] : []; });
+  const looks = p.stands.flatMap((b, k) => { const was = stays.has(k) ? building(on(b.y * p.w + b.x)) : undefined, next = was && finish({ ...was }, b); return was && next && !(same(next.paint, was.paint) && same(next.facade, was.facade) && same(next.course,was.course) && next.words === was.words) ? [next] : []; });
   const coats = standing ? p.rooms.flatMap(r => { const e = room(on(r.at)); return e && r.stain && e.stain !== r.stain && hasWood(c, e) ? [{ id: e.id, stain: r.stain }] : []; }) : [];
   const rails = [...fences].filter(([e, v]) => barrier(e) !== v || w.barrierCond[e] < 100), beds = p.plants.filter(q => !keptPlants.has(q)), stands = p.stands.map((b, k) => ({ b, k })).filter(({ k }) => !stays.has(k));
   if (taken) { const plain = around(c, lift, own); if (plain) for (const t of lift.ground) if (!own.has(t) && !have(t, plain) && !building(t) && !plants(t).length) soils.push({ t, soil: plain }); }
@@ -183,7 +186,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     for (const { t, v } of paths) { setByte(ed, w.path, t, v); ed.touched.paths.add(t); }
     if (trims.some(q => q.v)) w.edging ??= new Uint8Array(w.w * w.h);
     for (const { t, v } of trims) { setByte(ed, w.edging!, t, v); ed.touched.paths.add(t); }
-    for (const { id, paint, words } of looks) { const find = () => c.d.byId.building(id); dress(find, 'paint', paint).build!(ed); dress(find, 'words', words).build!(ed); }
+    for (const { id, paint, words, facade, course } of looks) { const find = () => c.d.byId.building(id); dress(find, 'paint', paint).build!(ed); dress(find, 'words', words).build!(ed); dress(find, 'facade', facade).build!(ed); if(course||find()?.course)dress(find,'course',course).build!(ed); }
     for (const { id, stain } of coats) dress(() => c.d.byId.exhibit(id), 'stain', stain).build!(ed);
     for (const [e, v] of rails) bytes(e, v);
     for (const { b, k } of stands) {
@@ -202,7 +205,12 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
         const { name, food, dirt, waterQuality, donations, donationsLast, viewers, viewersLast, built, spent, spentLast } = was; Object.assign(e, { name, food, dirt, waterQuality, donations, donationsLast, viewers, viewersLast, built, spent, spentLast });
         c.state.ruins = c.state.ruins?.filter(q => q.exhibit.id !== was.id);
       }
+      if (!was && r.name) e.name = r.name;
       if (r.stain && hasWood(c, e)) e.stain = r.stain; if (r.salinity) e.salinity = r.salinity; if (r.species) e.intended = r.species;
+      if (r.community) e.community=[...r.community];
+      if (r.groups) e.groups=structuredClone(r.groups);
+      if (r.family) e.family=true;
+      if (r.feedingSpot!==undefined){e.feedingSpot=on(r.feedingSpot);placeFood(c,e);}
       if (r.gate !== undefined) { const to = edgeOn(w, p, r.gate, x0, y0); if (perimeter(c, e).includes(to)) { e.gate = to; e.gateManual = true; placeFood(c, e); } }
     });
     if (taken) {

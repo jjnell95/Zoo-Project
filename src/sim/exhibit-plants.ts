@@ -1,0 +1,115 @@
+import type { Biome, PropDef, PropId, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
+import { PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
+import { growsOn, tankPlant } from '../core/roots.ts';
+import { leafOf, suits } from './suitability.ts';
+import { LEAPERS } from '../core/ledge.ts';
+import { ROCK_BASKERS } from '../core/wildlife.ts';
+import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
+
+export type Layer = 'canopy' | 'undergrowth' | 'stone';
+export type PlantChoice = Partial<Record<Layer,PropId|null>>;
+export const layerOf=(p:PropDef):Layer=>p.kind==='tree'?'canopy':p.kind==='rock'?'stone':'undergrowth';
+
+/** Palettes favor plants found together. The full set that counts for
+ * suitability is still available for hand planting in the designer. */
+const palette: Partial<Record<Biome,PropId[]>> = {
+  savanna:['acacia','baobab','sausage_tree','elephant_grass','thorn_scrub','feather_grass','torch_aloe','euphorbia','sandstone_slab','boulder'],
+  rainforest:['kapok','banyan','tree_fern','banana','bamboo','bromeliad','giant_fern','philodendron','hollow_log','boulder'],
+  temperate:['oak','birch','beech','maple','cinnamon_fern','berry_bush','wild_rose','hollow_log','boulder'],
+  prairie:['cottonwood','oak','bluestem','juniper','coneflower','poppy','feather_grass','sandstone_slab','boulder'],
+  boreal:['spruce','larch','blue_spruce','birch','juniper','lingonberry','berry_bush','heather','dwarf_birch','slate','boulder','hollow_log'],
+  alpine:['mountain_hemlock','larch','spruce','juniper','cushion_plant','glacier_lily','heather','slate','boulder','erratic'],
+  desert:['quiver_tree','date_palm','palo_verde','agave','torch_aloe','yucca','ocotillo','thorn_scrub','sandstone_slab','boulder'],
+  wetland:['bald_cypress','willow','water_tupelo','papyrus','reeds','elephant_grass','cattail','buttonbush','royal_fern','hollow_log'],
+  polar:['dwarf_willow','cottongrass','crowberry','heather','dwarf_birch','reindeer_lichen','sedge','ice_slab','erratic','boulder'],
+  coast:['cypress','fan_palm','sea_oats','pampas','reeds','boulder','slate'],
+  mesozoic:['cycad','monkey_puzzle','ginkgo','seed_fern','horsetail','giant_fern','ammonite','basalt_columns','sandstone_slab'],
+};
+const shore = new Set<PropId>(['sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
+export function plantingOptions(s:Sim,residents:readonly SpeciesDef[]) {
+  const sp=residents[0],tank=sp.water==='aquatic';
+  return PROP_IDS.map(id=>PROPS[id]).filter(p=>s.unlocked(p)&&p.kind!=='garden'&&residents.some(q=>suits(p,q))&&
+    (p.kind==='rock'||leafOf(p)>0)&&(tank?tankPlant(p,sp.salinity??'salt'):growsOn(p,null)));
+}
+export function plantMenu(s:Sim,residents:readonly SpeciesDef[]) {
+  const choices:Record<Layer,PropId[]>={canopy:[],undergrowth:[],stone:[]};
+  for(const p of plantingOptions(s,residents)){
+    if(CANOPY_BIRDS.has(residents[0].id)&&p.kind==='tree'&&!BOUGHS[p.id])continue;
+    choices[layerOf(p)].push(p.id);
+  }
+  for(const ids of Object.values(choices))ids.sort((a,b)=>PROPS[a].name.localeCompare(PROPS[b].name));
+  if(residents.some(q=>LEAPERS.has(q.id)||ROCK_BASKERS.has(q.id))){
+    const i=choices.stone.indexOf('sun_ledge');
+    if(i>0)choices.stone.unshift(choices.stone.splice(i,1)[0]);
+  }
+  return choices;
+}
+export function chosenPlant(p:PropDef,choice?:PlantChoice){
+  const preference=choice?.[layerOf(p)];
+  return preference===undefined||preference===p.id;
+}
+
+/** Pick from plants which suit the most residents, before choosing the
+ * size or style of a grove. A tree chosen by hand still takes priority.
+ * On some sites only grasses can be shared, so keep them as an option
+ * even at a spot that would ordinarily get a tree. */
+export function sharedPlants(available:PropDef[],residents:SpeciesDef[],choice?:PlantChoice){
+  const support=available.map(p=>residents.filter(q=>suits(p,q)).length);
+  const best=Math.max(...support);
+  return available.filter((p,i)=>support[i]===best||p.id===choice?.[layerOf(p)]);
+}
+
+type Tile = {key:number; i:number; j:number; soil:TerrainId};
+const distance=(a:Tile,b:Tile)=>(a.i-b.i)**2+(a.j-b.j)**2;
+
+/** Distribute a limited foliage budget among small groves, leaving clear
+ * sight lines from the paths. One clump follows the pool wherever it moves.
+ * No new occupied tiles are created, every tree is a normal, editable prop. */
+export function groves<T extends Tile>(cells:readonly T[],available:T[],width:number,depth:number,
+  residents:readonly SpeciesDef[],rand:(i:number)=>number,choice:PlantChoice) {
+  const water=new Set(cells.filter(c=>TERRAIN[c.soil].water).map(c=>c.key));
+  const bank=(t:T)=>water.has(t.key-width)||water.has(t.key+width)||
+    (!!t.i&&water.has(t.key-1))||(t.i<width-1&&water.has(t.key+1));
+  const remaining=new Set(available);
+  const anchors=new Set<T>(),spots:T[]=[];
+  const count=Math.min(12,Math.max(3,Math.ceil(cells.length/23)));
+  for(let i=0;i<count&&remaining.size;i++){
+    const u=rand(31057+i),v=rand(31664+i);
+    const x=(i===0?.47+.19*u:i===1?.72:i===2?.14:i===3?.83:.1+.82*u)*width;
+    const y=(i===0?.09+.16*v:i===1?.49:i===2?.35+.2*v:i===3?.74:.09+.69*v)*depth;
+    let best:T|undefined,score=Infinity;
+    for(const t of remaining){
+      let value=(t.i+.5-x)**2+(t.j+.5-y)**2+(i===1&&water.size&&!bank(t)?width*width+depth*depth:0);
+      if(t.i===0||t.j===0||t.i===width-1||t.j===depth-1)value+=1.52;
+      for(const p of anchors)value+=Math.max(0,6-distance(t,p))*2.5;
+      if(value<score){score=value;best=t;}
+    }
+    if(!best)break;
+    const anchor=best;
+    anchors.add(anchor);remaining.delete(anchor);spots.push(anchor);
+    const size=i===1?1:1+Math.floor(2*rand(29023+i));
+    const near=[...remaining].filter(t=>distance(anchor,t)<=3);
+    const weight=(t:T)=>distance(t,anchor)+rand(t.key+32008)-(i===1&&bank(t)?1.7:0);
+    near.sort((a,b)=>weight(a)-weight(b));
+    for(const t of near.slice(0,size)){remaining.delete(t);spots.push(t);}
+  }
+  const primary=residents[0],favorites=new Set(residents.flatMap(q=>palette[q.biome]??[]));
+  function choose(t:T,options:PropDef[],rocks:boolean,index:number) {
+    const tree=anchors.has(t)||(!rocks&&index===0);
+    const layer:Layer=rocks?'stone':tree?'canopy':'undergrowth';
+    let pool=options.filter(p=>layerOf(p)===layer);
+    if(!pool.length)pool=options;
+    if(choice[layer]&&pool.some(p=>p.id===choice[layer]))return PROPS[choice[layer]!];
+    if(index===0&&tree&&!rocks) {
+      const preferred:PropId|undefined=primary.id==='giant_panda'||primary.id==='red_panda'?'bamboo':
+        primary.biome==='savanna'?'acacia':primary.biome==='boreal'?'spruce':undefined;
+      if(preferred&&pool.some(p=>p.id===preferred))return PROPS[preferred];
+    }
+    const waterside=bank(t);
+    const reeds=waterside?pool.filter(p=>shore.has(p.id)):[];
+    const regional=pool.filter(p=>favorites.has(p.id));
+    const suitable=reeds.length?reeds:regional.length?regional:pool;
+    return suitable[Math.floor(rand(37021+t.key)*suitable.length)];
+  }
+  return {spots:[...spots,...remaining],choose,bank};
+}

@@ -3,7 +3,7 @@
 import type { RigSpec } from './animals-motion.ts';
 import { bands, blot, nosePad as nose, shade, stripe, type V3 } from './animals-rig.ts';
 import { hoofLeg, pawLeg } from './animals-limbs.ts';
-import { BIRD, birdLeg } from './animals-birds.ts';
+import { BIRD, birdLeg, craneDance } from './animals-birds.ts';
 
 const black = '#241F26', cream = '#FFF2D8', blush = '#CF8270';
 const nut = '#83422F', rust = '#DA682A';
@@ -215,7 +215,7 @@ const aardvark: RigSpec = {
 
 const slate = '#52576C', wingWhite = '#F6F0DE', red = '#CB2636';
 const crowned_crane: RigSpec = {
-  size: 0.31, len: 1.32, young: 0.28, plan: { ...BIRD, wade: true, neckW: [0.8, 0.2], neckMax: 3.1, sleep: ['stork'], oneLeg: 0.42 },
+  size: 0.31, len: 1.32, young: 0.28, plan: { ...BIRD, display:'dance',pose:craneDance,wade: true, neckW: [0.8, 0.2], neckMax: 3.1, sleep: ['stork'], oneLeg: 0.42 },
   build(b) {
     b.part('torso', null, [0, 0.783, 0], s => s.hull([[-0.437, 0.824, 0.736, 0.05], [-0.236, 0.959, 0.611, 0.153], [0.029, 0.981, 0.593, 0.177], [0.248, 0.948, 0.646, 0.144], [0.32, 0.838, 0.709, 0.063]], shade('#404359', slate, '#9C9FB0')));
     b.pair('wing', 'torso', [0.19, 0.874, 0.117], s => {

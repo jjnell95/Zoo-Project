@@ -15,6 +15,11 @@ interface ShoreLife {
   ashore?: 'catch' | 'dry';             // what it comes out for: to eat what it caught, or to dry its wings
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
+  painted_stork: { swim: 3.72 },
+  fishing_cat: { swim: 2.88 },
+  trumpeter_swan: { swim: 8 },
+  sandhill_crane: { swim: 2.9 },
+  crowned_crane: { swim: 2.3 },
   platypus: { swim: 7, idle: true },
   river_otter: { swim: 2.6, party: { most: 8, often: 4.6, bow: 0.16 }, ashore: 'catch' },
   pelican: { swim: 2, party: { most: 8, often: 4.2, bow: 0.34 }, ashore: 'dry' },

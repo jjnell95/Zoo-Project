@@ -8,13 +8,13 @@ import { Plant, ramp, shade } from './models-foliage.ts';
 import type { Kit } from './kit.ts';
 
 /** Length of a piece, and how far its middle lies outside the kerb. Rope stands on the paving itself. */
-export const PIECE = 0.5, ASIDE: Record<EdgingId, number> = { stone: 0.005, timber: 0.02, flowers: 0.09, hedge: 0.08, rope: -0.04 };
+export const PIECE = 0.5, ASIDE: Record<EdgingId, number> = { stone: 0.005, timber: 0.02, flowers: 0.09, hedge: 0.08, rope: -0.04, flags: -0.032, lanterns: -0.04 };
 /** How much longer than its place a piece is laid. Thick ones would gape on the outside of a bend. */
-export const LAP: Record<EdgingId, number> = { stone: 1.01, timber: 1.01, flowers: 1.05, hedge: 1.09, rope: 1 };
+export const LAP: Record<EdgingId, number> = { stone: 1.01, timber: 1.01, flowers: 1.05, hedge: 1.09, rope: 1, flags: 1, lanterns: 1 };
 /** Pieces that grow are leafy, bend in the wind and turn with the seasons. */
 export const GROWS: ReadonlySet<EdgingId> = new Set(['flowers', 'hedge']);
 /** Kinds of the same thing, so that a long run does not repeat itself. The second kind of rope is the post alone, for where a run begins. */
-export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 2 };
+export const KINDS: Record<EdgingId, number> = { stone: 2, timber: 2, flowers: 3, hedge: 2, rope: 2, flags: 2, lanterns: 2 };
 
 const GREENS: Record<Season, [string, string, string]> = { spring: ['#A5D862', '#6DB445', '#3F8534'], summer: ['#8FCB55', '#5CA43C', '#357A2E'], autumn: ['#A3BF55', '#76963F', '#4E6B2E'], winter: ['#7DA65E', '#527F48', '#34593A'] };
 const FLOWERS: [string, string, string][] = [['#F2433F', '#FFC928', '#FFFFFF'], ['#F78FB6', '#FFFFFF', '#8A4FCB'], ['#FFD43A', '#FF8A3D', '#FFF3C4']];
@@ -37,6 +37,32 @@ export function edgingModel(id: EdgingId, kind: number, season: Season): BufferG
     k.tube([[-PIECE / 2 + 0.006, R * 0.92, 0], [PIECE / 2 - 0.006, R * 0.92, 0]], [R, R * 0.96], bark, { seg: 8 });
     for (const x of [-1, 1]) k.cyl(R * 0.7, R * 0.7, 0.004, cut, { seg: 8, p: [x * (PIECE / 2 - 0.005), R * 0.92, 0], r: [0, 0, -x * Math.PI / 2] });
     k.cyl(0.017, 0.02, 0.115, '#6E4628', { seg: 6, p: [kind ? 0.09 : -0.08, -0.01, -R - 0.006], top: cut });
+  } else if (id === 'lanterns') {
+    // A bronze curb runs between lanterns. Only the first piece of a tile carries one.
+    block(k, 0, PIECE, .047, .075, '#27544F', '#CAA05C');
+    if (kind === 0) {
+      const band = (y:number, r:number, bottom:number, h:number, c:string) =>
+        k.cyl(r, bottom, h, c, { seg:6, p:[0,y,0] });
+      band(0,.042,.058,.136,'#254D49');
+      band(.128,.061,.05,.024,'#DA9C47');
+      band(.152,.056,.05,.094,'#FFDF86');
+      band(.246,.03,.078,.044,'#2A5F58');
+      band(.289,.012,.023,.021,'#F9BD53');
+    }
+  } else if (id === 'flags') {
+    const x=(kind ? 1 : -1)*PIECE/2;
+    k.cyl(.014,.023,.271,'#734A30',{seg:6,p:[x,0,0]});
+    k.cyl(.016,.026,.033,'#FFBF36',{seg:6,p:[x,.27,0]});
+    if (!kind) {
+      const y=(x:number)=>.212+.041*(x/.25)**2;
+      const pts:V3[] = [-.25,-.125,0,.125,.25].map(p=>[p,y(p),0]);
+      k.tube(pts,pts.map(()=>.008),'#734A30',{seg:4});
+      ['#DC4738','#FFC034','#0F9296','#FC713E'].forEach((c,i)=>{
+        const a=(i-1.5)*.111, b=a-.051, d=a+.051;
+        const flag:V3[]=[[b,y(b),0],[a,y(a)-.108,.022],[d,y(d),0]];
+        upper(k, [flag,[...flag].reverse()], c);
+      });
+    }
   } else if (id === 'rope') {
     const x = (kind ? 1 : -1) * PIECE / 2, h = 0.235; k.cyl(0.021, 0.024, h, '#8D5F3A', { seg: 7, p: [x, -0.005, 0] }); k.cyl(0.012, 0.025, 0.018, '#C79762', { seg: 7, p: [x, h - 0.006, 0] });
     const pts: V3[] = [], n = 6; if (!kind) { for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x + t * PIECE, h * 0.8 - 0.075 * 4 * t * (1 - t), 0]); } k.tube(pts, pts.map(() => 0.0105), '#E3CC9A', { seg: 5 }); }

@@ -66,3 +66,22 @@ test('every border has a name, a hint and a light model that fits its place', ()
     assert.ok(tris > 10 && tris < 170, `${id} ${tris}`); assert.ok(b.max.y < 0.32 && b.min.y > -0.05 && b.max.x < 0.36 && b.min.x > -0.36, id); assert.ok(b.max.z < 0.19 && b.min.z > -0.19, id);
   }
 });
+
+test('a border brush can cross mixed paths, bare earth and bridges without repaving',()=>{
+  const s=land(), w=s.state.world, tiles=box(s,12,12,5,1);
+  for(const [i,path] of (['brick','boardwalk','paw_stones','sunburst'] as const).entries())
+    ok(s,{type:'path',tiles:[tiles[i]],path});
+  const before=hash(s), road=w.path.slice();
+  const brush:Command={type:'path',path:'concrete',tiles,borderOnly:true,edging:'lanterns'};
+  assert.equal(spent(s,brush),EDGINGS.lanterns.cost*4);
+  assert.deepEqual(w.path,road);
+  assert.deepEqual(tiles.map(t=>EDGING_IDS[w.edging![t]-1]),['lanterns','lanterns','lanterns','lanterns',undefined]);
+  assert.equal(s.preview(brush).ok,false);
+  assert.ok(s.undo().ok);
+  assert.equal(hash(s),before);
+  assert.ok(s.redo().ok);
+  assert.equal(spent(s,{...brush,edging:null}),0);
+  assert.deepEqual(w.path,road);
+  assert.ok(tiles.every(t=>!w.edging![t]));
+  assert.ok(!s.preview({...brush,path:null}).ok);
+});

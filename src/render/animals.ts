@@ -21,17 +21,24 @@
 //      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
 import { art } from './asset-registry.ts';
-import { ArtSkin } from './art-skin.ts';
+import { ArtSkin, stillPaint } from './art-skin.ts';
+import { ledgeAt } from '../core/ledge.ts';
+import { colorIndex, pigmentIndex } from '../core/animal-colors.ts';
 import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
+import { mealAt, Mouthfuls } from './animals-meal.ts';
+import { dish } from '../sim/meals.ts';
+import { bathAt, isElephant } from '../core/elephants.ts';
+import { BEARS, SCENT_TICKS, DUET_TICKS } from '../core/wildlife.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine } from './animals-snakes.ts';
 import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
+import { activeToy, foraging } from '../core/enrichment.ts';
 import { drawnSize } from '../core/bodies.ts';
-import { angDiff, footprint, groundY, inside, lerp } from '../core/grid.ts';
+import { angDiff, clamp, DIRS, footprint, groundY, inside, lerp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { BUILDINGS, SPECIES, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { ageYears } from '../sim/animals.ts';
@@ -49,6 +56,12 @@ import { highAct, onRopes } from './animals-ropes.ts';
 import { treetops, type Net } from '../sim/treetops.ts';
 import { isTreetop, KNACKS, type TreetopId } from '../core/treetops.ts';
 import { Splashes } from './animals-splash.ts';
+import { diveAt, penguin, SPLASH, TAKE_OFF } from '../core/dive.ts';
+import { chaseAt } from '../core/lure.ts';
+import { Lures } from './animals-lure.ts';
+import { FishingPool } from './animals-fishing.ts';
+import { HOWL_TICKS } from '../core/chorus.ts';
+import { fishingAt } from '../core/fishing.ts';
 import { dipOf, disguise, dives, PLUNGE } from './animals-dips.ts';
 import { Rig, animate, hurry, newPose, settle, strideOf, trick, type Cue, type Joints, type RigSpec } from './animals-motion.ts';
 import { PLAIN, PLAIN_SWIMMER, RIGS } from './animals-species.ts';
@@ -85,7 +98,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
       s === 'leafy_seadragon' && SPRAYS.includes(partName) ? COAT.hide :          // matt like weed, where the body has a gloss
       fossil ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
     const part = rig.parts[i];
-    g.userData.pattern = transferFor(s, part.name, part.at);
+    g.userData.pattern = s==='guineafowl'&&young?undefined:transferFor(s, part.name, part.at);
   });
   return rig;
 }
@@ -168,11 +181,15 @@ class Batch {
 interface Actor {
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
   skin?: ArtSkin;
+  pigment: number;
+  /** Local bounds of the posed occupant, including the turn to lie down. */
+  room?: { id: number; amount: number; ceiling: number; box: THREE.Box3 };
   /** For those who climb: their holds, the pose of the last frame, and the one that is being left behind. */
   high?: { grip: Grip; how: string; last?: Float32Array; from?: Float32Array; fade: number; near: number; tick: number };
   /** Where its body is in the world, for whoever rides on it. */
   seat?: Float32Array;
   feet?: Float32Array;
+  outline?: Float32Array; // centres of the animated chest, neck, head and hips
   wake: number;
   damp: number;            // 0..1 how wet the fur is
   hue?: [number, number, number];    // what a seadragon has made of its colours to match the weed beside it
@@ -184,7 +201,60 @@ interface Actor {
 const LOOK_RANGE = 6;          // tiles. Visitors further off are not worth turning for
 const TOP_CADENCE = 4.2, FAR_REACH = 5;           // strides per second, and how much longer than natural a stride may get. At 8x speed legs would otherwise blur
 const root = new Float32Array(12);
+
+/** A handful of soft, overlapping shapes on the same instanced mesh as
+ * hoof contact. Projecting the pose avoids a whole extra rendering pass. */
+function castAnimal(out:Blobs,w:World,land:Relief|undefined,k:Actor,joints:Float32Array,feet:Float32Array,
+                    long:number,wide:number,wader:boolean,dx:number,dz:number){
+  const floor=k.ground;
+  const x=(i:number)=>joints[i]+dx*Math.max(0,joints[i+1]-floor);
+  const z=(i:number)=>joints[i+2]+dz*Math.max(0,joints[i+1]-floor);
+  const mark=(u:number,v:number,theta:number,r:number,s:number,alpha:number)=>{
+    const y=soilY(w,u,v,land);
+    if(Math.abs(y-floor)>.49)return;
+    const xx=(soilY(w,u+.12,v,land)-soilY(w,u-.12,v,land))/.24;
+    const zz=(soilY(w,u,v+.12,land)-soilY(w,u,v-.12,land))/.24;
+    const a=Math.cos(theta),b=Math.sin(theta);
+    out.add(u,y,v,theta,r,s,alpha+FIRM,xx*a+zz*b,zz*a-xx*b);
+  };
+  const span=(a:number,b:number,u:number,v:number,r:number,alpha:number)=>{
+    const length=Math.hypot(u-a,v-b);
+    if(length>r*.85)mark((a+u)*.5,(b+v)*.5,Math.atan2(v-b,u-a),length*.66+r*.38,r,alpha);
+  };
+  const bodyX=x(0),bodyZ=z(0);
+  mark(bodyX,bodyZ,k.heading,long*.94+.04,wide*1.21+.025,.275);
+  const size=Math.max(.029,wide*(wader?.31:.54));
+  span(x(3),z(3),x(6),z(6),size,.238);
+  mark(x(6),z(6),k.heading,size*1.46,size*1.22,.247);
+  for(let i=0;i<feet.length;i+=3){
+    const h=Math.max(0,feet[i+1]-floor);
+    span(feet[i]+dx*h,feet[i+2]+dz*h,x(i+9),z(i+9),Math.max(.027,wide*(wader?.149:.254)),.189);
+  }
+}
 const PLAIN_HUE = [1, 1, 1] as const;
+
+// A standing box is much too tall for a folded neck, and a resting box
+// misses the arch on the way down. Measure the pose once, before choosing
+// between the painted skin and the instanced drawing. No vertex scans.
+const limb = new THREE.Box3(), joint = new THREE.Matrix4();
+function fitUnderRoof(k: Actor, room: NonNullable<Actor['room']>, j: Joints): void {
+  const { box, ceiling, amount } = room, m = j.m;
+  box.makeEmpty();
+  for (let i = 0; i < k.rig.geo.length; i++) {
+    const b = k.rig.geo[i].boundingBox;
+    if (!b || b.isEmpty()) continue;
+    const o = i * 12, x = j.sx[i], y = j.sy[i], z = j.sz[i];
+    joint.set(m[o]*x, m[o+1]*y, m[o+2]*z, m[o+3],
+      m[o+4]*x, m[o+5]*y, m[o+6]*z, m[o+7],
+      m[o+8]*x, m[o+9]*y, m[o+10]*z, m[o+11], 0, 0, 0, 1);
+    box.union(limb.copy(b).applyMatrix4(joint));
+  }
+  if (box.max.y * k.scale > ceiling) {
+    const fit = lerp(1, ceiling / (box.max.y * k.scale), amount);
+    k.scale *= fit;
+    for (let i = 0; i < 12; i++) if (i % 4 !== 3) root[i] *= fit;
+  }
+}
 
 const groundLight = (w: World, x: number, y: number) => GROUND_LIGHT[w.terrain[Math.min(w.h - 1, Math.max(0, Math.floor(y))) * w.w + Math.min(w.w - 1, Math.max(0, Math.floor(x)))]];
 export { standOut };          // how a coat is told from the ground it stands on lives with the patch below it (view-blobs.ts)
@@ -229,6 +299,7 @@ export class AnimalRenderer {
     vertexColors:true, transparent:true, opacity:.45, depthWrite:false, emissive:0x25314e,
   });
   private readonly portraitMat = portraitPaint(modelMaterial());
+  private readonly pigmented = new Map<string,THREE.MeshLambertMaterial>();
   private batches = new Map<string, Batch>();
   private actors = new Map<number, Actor>(); 
   /** Who is on in the stadium just now. The view keeps it. */
@@ -239,6 +310,10 @@ export class AnimalRenderer {
   private frame = 0; private dots = 100; private lastTick = -1; private lastAlpha = -1;
   private readonly joint = new THREE.Sphere();
   private readonly sole = new THREE.Matrix4();
+  private readonly catchAt = new THREE.Vector3();
+  private minnows?:FishingPool;
+  private lures?:Lures;
+  private bites?:Mouthfuls;
   private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
   /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
   age: (sim: Sim, a: Animal) => number = ageYears;
@@ -249,6 +324,7 @@ export class AnimalRenderer {
     this.dots = dots;
     const st = sim.state, w = st.world, held = st.tick === this.lastTick && alpha === this.lastAlpha;  // paused: hold the stride, keep breathing
     this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
+    this.minnows?.begin();this.lures?.begin();this.bites?.begin();
     let spent = 0; for (const a of st.animals) {
       let k = this.actors.get(a.id);
       // Defer making a new skeleton until the animal approaches the camera.
@@ -265,12 +341,22 @@ export class AnimalRenderer {
       k.a = a; k.seen = this.frame; this.move(k, a, sim, w, alpha, time, dt, held, grown);
       if (cull && !cull.sees(k.x, groundY(w, k.x, k.z), k.z, k.rig.spec.len * k.scale + (k.away ? 0 : 0.65))) { k.cue.footing = undefined; k.skin?.dispose(); k.skin=undefined; k.away = true; continue; }
       k.away = false;
-      const c = k.cue, L = k.rig.plan, tilt = c.act === 'swim' || L.swimmer ? 0 : L.tilt, half = k.rig.spec.len * k.scale * 0.36;
+      const c=k.cue,L=k.rig.plan,half=k.rig.spec.len*k.scale*.36;
+      // As a bear rises, balance over its back feet instead of leaning
+      // with the whole hillside. Keep the same pivot through the turn.
+      const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
+      const tilt=c.act==='swim'||L.swimmer?0:L.tilt*(1-.91*upright);
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!L.serpentine && !L.swimmer && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
+      if (!L.serpentine && !L.swimmer && !c.ledge && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
+      if(upright){
+        const hip=k.rig.hipH[0]*k.scale;
+        const bottom=groundY(w,k.x+Math.cos(k.heading)*hip,k.z+Math.sin(k.heading)*hip);
+        y=lerp(y,bottom-Math.sin(slope*tilt)*hip,upright);
+      }
+      c.incline = slope * tilt;
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
       const high = isTreetop(a.species) ? k.high ??= { grip: newGrip(), how: '', fade: 0, near: 0, tick: 0 } : undefined;
@@ -279,12 +365,13 @@ export class AnimalRenderer {
         const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
       }
       setRoot(k.x, k.floor, k.z, k.heading, slope * (a.aloft ? 1 : tilt), bank * tilt, k.scale);
-      if (k.rig.legs.length && !c.bath && !a.aloft && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
+      if (k.rig.legs.length && !c.bath && !c.ledge && !a.aloft && L.walk !== 'sprawl' && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, y);
       } else c.footing = undefined;
       const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away && Math.abs(a.x - lap.a.x) + Math.abs(a.y - lap.a.y) < 0.3;
       const J = animate(k.rig, c);
+      if (k.room) fitUnderRoof(k, k.room, J);
       if (c.rides) sitOn(lap!, k, a.id); else if (high) {      // from one way of holding on to the next in a quarter of a second, or as long as a sloth takes
         const how = c.hold ? (c.hold.mode === 'rim' ? 'post' : k.rig.tail.length > 3 && !c.hold.moving ? 'tail' : c.hold.mode) : c.beam ? 'beam' : a.aloft ? 'deck' : 'ground';
         if (how !== high.how) { if (high.how && high.last && c.dt < 1 && sim.state.tick - high.tick < 12) { high.from = high.last.slice(); high.fade = 1; } high.how = how; }
@@ -307,7 +394,7 @@ export class AnimalRenderer {
       const drawing = art.animal(a.species,k.rig.box.max.y*k.scale*dots,!!k.skin);
       if (drawing) {
         if (!k.skin) {
-          k.skin = new ArtSkin(drawing.model,this.shade,c.seed);
+          k.skin = new ArtSkin(drawing.model,this.shade,c.seed,k.pigment);
           this.scene.add(k.skin.mesh);
         }
         k.skin.pose(c,eyelids(c,k.rig)/16,(i,m) => writeMatrix(m.elements,0,J,i));
@@ -319,7 +406,7 @@ export class AnimalRenderer {
       if (!drawing) for (let i = 0; i < k.batches.length; i++) {
         const b = k.batches[i], n = b.slot(), t = b.color;
         writeMatrix(b.matrix, n * 16, J, i);
-        b.seeds[n] = c.seed;
+        b.seeds[n] = k.pigment + Math.min(c.seed,.999998);
         if (b.bends && k.rig.bindings) writeSkin(b.bends,n,J,k.rig.bindings[i]);
         if (spine) {
           const p = n * 16 + 12;
@@ -329,7 +416,18 @@ export class AnimalRenderer {
         if (b.lids) b.lids[n] = eyelids(c, k.rig);
         t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
       }
-      if (dots > 55 && k.rig.legs.length) {
+      if (this.shade?.u.uPlain.value && half*dots>6 && !L.swimmer && !L.serpentine && k.rig.legs.length) {
+        // Use the same joint positions as the mesh so even a bending
+        // neck or a bobbing head keeps the right cast on the grass.
+        const joints=k.outline??=new Float32Array(9+3*k.rig.legs.length);
+        const put=(part:number,index:number)=>{
+          const m=this.sole.elements; writeMatrix(m,0,J,part);
+          joints[index]=m[12];joints[index+1]=m[13];joints[index+2]=m[14];
+        };
+        put(0,0);put(k.rig.neck[0]??0,3);put(k.rig.head>=0?k.rig.head:0,6);
+        for(let i=0;i<k.rig.legs.length;i++)put(k.rig.legs[i].upper,9+3*i);
+      }
+      if ((dots > 55 || !!k.outline) && k.rig.legs.length) {
         // Save the sole positions while these joint matrices still belong
         // to this animal. Its neighbour can borrow the rig on the next pass.
         const feet = k.feet ??= new Float32Array(k.rig.legs.length * 3);
@@ -342,17 +440,66 @@ export class AnimalRenderer {
         }
       }
       if (k.wake > 0 && !held) this.wake(k,w,star);
+      if (!held && !star && c.act === 'drink' && a.plan === 'drink' && dots > 32) this.sip(k,w,J);
+      if(c.meal&&c.meal.grip>0&&c.meal.swallow<1&&dots>46&&k.rig.head>=0){
+        const {rig:r}=k,hand=r.plan.eat==='hold'&&!!r.plan.hand;
+        const trunk=r.plan.eat==='trunk'&&r.trunk.length;
+        const i=trunk?r.trunk[r.trunk.length-1]:r.head;
+        const at=r.parts[i].at,box=r.geo[i].boundingBox!;
+        writeMatrix(this.sole.elements,0,J,i);
+        const into=1-.21*c.meal.swallow;
+        const dx=trunk?(box.min.x+box.max.x)*.5:(r.muzzle[0]-at[0])*into;
+        const dy=trunk?box.min.y:(r.muzzle[1]-at[1])*into-(hand?.008:0)*r.spec.len;
+        const tip=this.catchAt.set(dx,dy,0).applyMatrix4(this.sole);
+        (this.bites??=new Mouthfuls(this.scene)).show(a.species,c.meal,tip,k.heading,r.spec.len*k.scale,hand);
+      }
+      if(c.pursuit&&a.lure&&a.invitedTo&&dots>19&&k.rig.head>=0){
+        const b=sim.d.byId.building(a.invitedTo);
+        if(b){
+          const r=k.rig,at=r.parts[r.head].at;
+          writeMatrix(this.sole.elements,0,J,r.head);
+          const tip=this.catchAt.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1],0).applyMatrix4(this.sole);
+          (this.lures??=new Lures(this.scene)).show(w,b,a.lure.course,c.pursuit,k.x,k.z,r.spec.len*k.scale,tip);
+        }
+      }
+      if(c.fishing&&!star&&dots>29&&waterAt(w,a.tx,a.ty)){
+        const {t,bird,held:grasp}=c.fishing,r=k.rig,at=r.parts[r.head].at;
+        const reach=r.muzzle[0]-at[0],depth=r.muzzle[1]-at[1];
+        writeMatrix(this.sole.elements,0,J,r.head);
+        // Close the bill around the fish, then pull it towards the throat.
+        const bite=(bird?.093:.06)+.31*c.fishing.gulp;
+        const tip=this.catchAt.set(reach*(1-bite),depth*(1-bite)-(bird?.003:.012)*r.spec.len,0).applyMatrix4(this.sole);
+        const surface=groundY(w,a.tx,a.ty)-POND_SURFACE,len=r.spec.len*k.scale;
+        (this.minnows??=new FishingPool(this.scene)).show(c.fishing,a.tx,surface,a.ty,k.heading,len,tip);
+        if(!held&&c.dt<1){
+          if(t>29&&grasp<.6)this.sip(k,w,J);
+          if(t>=59&&t-c.dt*TICKS_PER_SEC<59){
+            this.splashes.burst(lerp(tip.x,a.tx,.39),surface,lerp(tip.z,a.ty,.39),len*(bird?.34:.49),.52);
+          }
+        }
+      }
     }
     for (const [id,k] of this.actors) if (k.seen !== this.frame) { k.skin?.dispose(); this.actors.delete(id); }
-    for (const b of this.batches.values()) b.flush(); this.splashes.step(held ? 0 : dt);
+    for (const b of this.batches.values()) b.flush(); this.bites?.flush();this.minnows?.flush();this.lures?.flush(); this.splashes.step(held ? 0 : dt);
   }
 
   /** The dark patch each animal stands on: deeper where its coat is close to the colour of the ground, fainter the higher it floats, and none under one that is afloat in a pond.
    *  `lamp` says the lamp throws shadows of its own. `close` is the wildlife camera, where each foot gets a firm line of shade that shows past the hoof. */
   ground(out: Blobs, dark: number, w: World, lamp = false, close = false): void {
     for (const k of this.actors.values()) {
-      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' || k.a.aloft ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
+      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' || k.a.aloft || k.cue.ledge ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const body = bodyPatch(dark, long, k.rig.light, groundLight(w, k.x, k.z), lamp && !L.swimmer), alike = body.alike;
+      const ledge=k.a.ledge,pose=k.cue.ledge;
+      if(ledge&&pose&&pose.across>.79){
+        // The rock or cave hides the ordinary ground shadow. Give
+        // each animal its own contact patch on the receiving surface.
+        const cover=clamp((pose.across-.79)*5,0,1);
+        const shade=(.37+.22*pose.rest)*cover;
+        const top=groundY(w,ledge.x,ledge.y)+ledge.top;
+        out.add(k.x,top,k.z,k.heading,Math.min(ledge.cave?.789:.526,long*1.25),
+          Math.min(ledge.cave?.55:.322,wide*1.25),shade);
+        if(pose.across===1)continue;
+      }
       if (k.spine && this.dots > 90) {
         // A single oval cuts across a coil and misses most of a moving tail.
         const curve = k.spine, scale = k.scale;
@@ -368,6 +515,10 @@ export class AnimalRenderer {
         continue;
       }
       const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
+      if(!lamp&&this.shade&&k.outline&&k.feet&&long*this.dots>7&&up<.1&&!k.cue.bath){
+        const sun=this.shade.mood.uSunward.value;
+        castAnimal(out,w,this.relief,k,k.outline,k.feet,long,wide,wader,-sun.x/sun.y,-sun.z/sun.y);
+      }
       if (k.feet && this.dots > 55) {
         let next = 0;
         for (const leg of k.rig.legs) {
@@ -387,7 +538,7 @@ export class AnimalRenderer {
   private join(a: Animal, grown: number, young: boolean): Actor {
     const seed = hash2(a.id, 17), rig = rigOf(a.species, a.sex === 'm', young), v = 0.94 + 0.12 * hash2(a.id, 5), warm = 0.02 * (hash2(a.id, 9) - 0.5);
     const cue = newCue(seed, a.sex === 'm'); cue.grown = grown;
-    return { a, rig, wake:0, damp:0, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
+    return { a, rig, pigment:pigmentIndex(a.species,colorIndex(a)), wake:0, damp:0, batches: this.batchesFor(a.species, rig), cue, seen: 0, x: a.x, y: a.z, z: a.y, heading: a.heading, scale: 1, floor: 0, sink: 0, nextLook: 0, ground: 0, slope: 0, bank: 0, away: false, size: 0.96 + 0.08 * hash2(a.id, 3), apart: 1, tone: [v + warm, v, v - warm] };
   }
   private batchesFor(s: SpeciesId, rig: Rig): Batch[] {
     return rig.keys.map((k,i)=>{
@@ -401,12 +552,48 @@ export class AnimalRenderer {
     });
   }
 
-  /** Place, pace and mood for this frame. */
+  /** Follow the moving muzzle (or trunk). On a scalloped shoreline the
+   * animal stands on a legal tile, but the rendered edge may be further in. */
+  private sip(k: Actor, w: World, J: Joints) {
+    const { a, rig:r, cue:c } = k, rate = 1.44;
+    if(c.shower?.spray && c.p.trunk< -2.42 && c.dt<1){
+      const i=r.trunk[r.trunk.length-1], at=r.parts[i].at;
+      const M=this.sole.elements;
+      writeMatrix(M,0,J,i);
+      // The authored last ring of both elephants' trunks, relative to
+      // the final joint. This location follows the head's full rotation.
+      const dx=2.624-at[0],dy=.435-at[1];
+      const density=88*c.shower.spray, amount=Math.floor(c.t*density)-Math.floor((c.t-c.dt)*density);
+      const x=M[0]*dx+M[4]*dy+M[12],y=M[1]*dx+M[5]*dy+M[13],z=M[2]*dx+M[6]*dy+M[14];
+      this.splashes.shower(x,y,z,k.x,k.floor+2.98*k.scale,k.z,r.spec.len*k.scale,amount,c.dt);
+      return;
+    }
+    if (Math.floor(c.t*rate) === Math.floor((c.t-c.dt)*rate) || !waterAt(w,a.tx,a.ty)) return;
+    if (Math.abs(angDiff(k.heading,Math.atan2(a.ty-k.z,a.tx-k.x))) > .45) return;
+    const trunk = r.plan.drink === 'trunk' && r.trunk.length > 0;
+    const i = trunk ? r.trunk[r.trunk.length-1] : r.head;
+    if (i < 0 || (trunk && c.p.curl < -.46)) return;
+    const M = this.sole.elements, at = r.parts[i].at, bounds = r.geo[i].boundingBox!;
+    writeMatrix(M,0,J,i);
+    const dx = trunk ? (bounds.min.x+bounds.max.x)*.5 : r.muzzle[0]-at[0];
+    const dy = trunk ? bounds.min.y : r.muzzle[1]-at[1];
+    const high = M[1]*dx + M[5]*dy + M[13] - groundY(w,a.tx,a.ty);
+    const length = r.spec.len*k.scale;
+    if (high > .075 + length*(trunk ? .19 : .12)) return;   // lifting to swallow
+    const x = M[0]*dx + M[4]*dy + M[12], z = M[2]*dx + M[6]*dy + M[14];
+    for (let n=0; n<=8; n++) {
+      const px=lerp(x,a.tx,n/8), pz=lerp(z,a.ty,n/8);
+      if (!waterAt(w,px,pz) || (this.relief && waterness(this.relief,px,pz)<.61)) continue;
+      this.splashes.trail(px,groundY(w,px,pz)-POND_SURFACE,pz,clamp(length*.19,.13,.29),k.heading,true);
+      break;
+    }
+  }
+
   /** Emit from the surface contact, at intervals of distance travelled.
    * A stationary or submerged animal leaves the last wave to die away. */
   private wake(k: Actor, w: World, star?: Turn) {
     const {cue:c, rig:r, feet} = k, tank = !!r.plan.swimmer;
-    if ((c.dive ?? 0) > .35) { k.wake=0; return; }
+    if ((c.dive ?? 0) > .35 || (c.porpoise?.air??0)>.28) { k.wake=0; return; }
     if (tank ? c.air < .5 || c.over > .02 || c.dry > .05 :
       c.act === 'fly' || c.act === 'perch' || !waterAt(w,k.x,k.z)) {
       k.wake=0;
@@ -441,6 +628,7 @@ export class AnimalRenderer {
     if (span*this.dots>7) this.splashes.trail(x,level,z,span,k.heading,wading);
   }
 
+  /** Place, pace and mood for this frame. */
   private move(k: Actor, a: Animal, sim: Sim, w: World, alpha: number, time: number, dt: number, held: boolean, grown: number): void {
     const c = k.cue, r = k.rig, jump = Math.abs(a.x - a.px) + Math.abs(a.y - a.py) > 2;
     let x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), head = a.heading; const y = jump ? a.z : lerp(a.pz, a.z, alpha), star = this.cast.get(a.id);
@@ -448,21 +636,106 @@ export class AnimalRenderer {
       const t = Math.atan2(z - star.cy, x - star.cx), c0 = Math.cos(star.turn), s0 = Math.sin(star.turn), { ring } = star, lx = ring.x + Math.cos(t) * ring.rx, lz = ring.z + Math.sin(t) * ring.rz, dx = -Math.sin(t) * ring.rx, dz = Math.cos(t) * ring.rz;
       x = star.x + lx * c0 + lz * s0; z = star.z - lx * s0 + lz * c0; head = Math.atan2(-dx * s0 + dz * c0, dx * c0 + dz * s0);
     }
-    let snug = 1; const roof = !star && !r.plan.swimmer && sim.d?.buildingAt ? sim.d.buildingAt[Math.floor(z) * w.w + Math.floor(x)] : 0, home = roof ? sim.d.byId.building(roof) : undefined, H = home && BUILDINGS[home.def], spring = home?.def === 'hot_spring' ? home : undefined;
-    if (home && H && (H.shelter === 'great' || H.shelter === 'heated')) {      // indoors: drawn in to the middle, and no longer than the room, so that no ear comes through a wall. The further in, the more so
-      const [fw, fd] = footprint(H, home.rot), f = Math.min(1, Math.max(0, Math.min(x - home.x, home.x + fw - x, z - home.y, home.y + fd - z) / 0.6)), c1 = Math.abs(Math.cos(a.heading)), s1 = Math.abs(Math.sin(a.heading));
-      x += (home.x + fw / 2 - x) * 0.7 * f; z += (home.y + fd / 2 - z) * 0.7 * f; snug = 1 - f * (1 - Math.min(1, 0.74 * Math.min(fw / Math.max(c1, 1e-3), fd / Math.max(s1, 1e-3)) / drawnLength(a.species)));
-    }
+    const lots = !star && !r.plan.swimmer && sim.d?.buildingAt;
+    const roof = lots && lots[Math.floor(z) * w.w + Math.floor(x)];
+    const home = roof ? sim.d.byId.building(roof) : undefined, spring = home?.def === 'hot_spring' ? home : undefined;
+    // A giraffe's head reaches the door before its feet. Start dipping on
+    // approach and remember that same lintel until the shoulders are out.
+    const giraffe = a.species === 'giraffe';
+    const door = giraffe && !home && lots && (a.act === 'walk' || a.act === 'run') &&
+      (k.room?.id || (a.plan === 'shelter' && lots[Math.floor(a.ty) * w.w + Math.floor(a.tx)]));
+    const house = home ?? (door ? sim.d.byId.building(door) : undefined), H = house && BUILDINGS[house.def];
+    let snug = 1;
+    c.lowRoof = 0;
+    if (house && H && (H.shelter === 'great' || H.shelter === 'heated')) {
+      const [fw, fd] = footprint(H, house.rot), cx = house.x + fw / 2, cz = house.y + fd / 2;
+      const depth = Math.min(x - house.x, house.x + fw - x, z - house.y, house.y + fd - z);
+      const f = clamp(depth / .6, 0, 1);
+      const across = fw / Math.max(Math.abs(Math.cos(head)), .001), along = fd / Math.max(Math.abs(Math.sin(head)), .001);
+      snug = lerp(1, Math.min(1, .74 * Math.min(across, along) / drawnLength(a.species)), f);
+      const [bx, bz] = DIRS[house.rot];  // back wall
+      const atDoor = (cx - x) * bx + (cz - z) * bz >= H.d / 2 && Math.abs((cx - x) * bz - (cz - z) * bx) <= H.w / 2;
+      const amount = giraffe && (home || atDoor) ? clamp((depth + 1) / .7, 0, 1) : 0;
+      // Folded knees extend forwards and the brush of the tail lies flat
+      // behind. Keep the sleeping lanes, centred along the cabin's depth.
+      if (giraffe && home && (a.act === 'sleep' || a.sedated > sim.state.tick)) {
+        x = bx ? cx + bx * .1 : lerp(x, cx, .65);
+        z = bz ? cz + bz * .1 : lerp(z, cz, .65);
+      } else {
+        x += (cx - x) * .7 * f;
+        z += (cz - z) * .7 * f;
+      }
+      if (amount > 0) {
+        const room = k.room ??= { id: 0, amount: 0, ceiling: 0, box: new THREE.Box3() };
+        room.id = house.id; room.amount = c.lowRoof = amount;
+        // Allow for the ears and tail of the authored skin below the
+        // eaves in models-toys.ts. The skylight and domes add no headroom.
+        room.ceiling = H.shelter === 'heated' ? .8 : 1.72;
+      } else k.room = undefined;
+    } else k.room = undefined;
     const top = star ? star.water : groundY(w, x, z) + TANK_DEPTH;
-    const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt), afoot = a.act === 'swim' && r.plan.wade && y < 0.05, act = a.sedated > sim.state.tick ? 'sleep' : afoot ? (c.mv > 0.3 ? 'walk' : 'idle') : a.aloft ? highAct(a) : a.act;
+    // A pool may be painted under a resting animal or come from an
+    // older save with an idle swimmer. Long-legged waders keep walking.
+    const afloat=a.act==='swim'||(a.act==='idle'&&SPECIES[a.species]?.water==='swim'&&!a.aloft&&waterAt(w,x,z));
+    const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt);
+    const act = a.sedated > sim.state.tick ? 'sleep' : afloat && r.plan.wade && y < 0.05 ? (c.mv > 0.3 ? 'walk' : 'idle') : a.aloft ? highAct(a) : afloat ? 'swim' : a.act;
     const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots);
     if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
     k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
     k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
+    c.meal=undefined;
+    if(act==='eat'&&a.plan==='feed'&&!a.aloft&&!star&&!r.plan.swimmer&&!r.plan.serpentine){
+      const t=sim.d.byId.exhibit(a.exhibit)?.foodAt;
+      if(t!==undefined&&t>=0){
+        const food=dish(sim,a,t),rise=groundY(w,a.tx,a.ty)-groundY(w,x,z);
+        c.meal=mealAt(a.actUntil-(sim.state.tick-1+alpha),(.107*food.scale+rise)/k.scale,
+          angDiff(k.heading,Math.atan2(a.ty-z,a.tx-x)));
+      }
+    }
+    c.scent=act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species)?
+      Math.max(0,(sim.state.tick-1+alpha+SCENT_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
+    c.howl=act==='roar'&&a.plan==='chorus'?Math.max(0,(sim.state.tick-1+alpha+HOWL_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
+    c.porpoise=diveAt(a,sim.state.tick-1+alpha);
+    c.ledge=a.ledge?.start&&a.plan==='perch'?ledgeAt(a.ledge,sim.state.tick-1+alpha):undefined;
+    c.pursuit=a.lure&&a.plan==='toy'?chaseAt(a.lure,sim.state.tick-1+alpha):undefined;
+    c.fishing=act==='fish'?fishingAt(a,sim.state.tick-1+alpha):undefined;
+    c.waterDrop=(c.fishing||act==='drink'&&a.plan==='drink')&&waterAt(w,a.tx,a.ty)?
+      Math.min(r.spec.len*.1,POND_SURFACE/k.scale):undefined;
+    c.shower=c.waterDrop===undefined?undefined:bathAt(a,sim.state.tick-1+alpha);
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.brooding = !!a.damOfYoung; c.peek = act === 'sit' && a.plan === 'peer' ? 1 : 0; c.bath = spring && act === 'enrich' ? 1 : 0; c.carry = a.plan === 'catch';
-    c.bite = act === 'eat' && a.plan === 'browse' ? leavesFor(sim, a)?.z || undefined : undefined; if (c.bite) c.bite /= k.scale;
+    c.dig=act==='enrich'&&a.plan==='dig';
+    c.paddling=a.species==='trumpeter_swan'&&waterAt(w,x,z);
+    c.displayTime=act==='court'&&a.displayWith?
+      Math.max(0,(sim.state.tick-1+alpha+DUET_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
+    c.greeting=undefined;c.licking=false;
+    if(act==='social'&&a.familyWith&&a.plan==='family'&&SPECIES[a.species]){
+      const kin=sim.d.byId.animal(a.familyWith);
+      if(kin?.act==='social'&&kin.familyWith===a.id&&kin.species===a.species){
+        const dx=kin.x-a.x,dz=kin.y-a.y,bearing=Math.atan2(dz,dx);
+        if(Math.cos(k.heading-bearing)>.83&&Math.cos(kin.heading-bearing)<-.83){
+          if(a.dam===kin.id)c.greeting=-1;
+          else if(kin.dam===a.id){
+            const age=clamp(this.age(sim,kin)/SPECIES[a.species].maturity,0,1);
+            const cub=rigOf(a.species,kin.sex==='m',age<.6);
+            const scale=full/cub.spec.len*build(cub.spec,age,kin.sex==='m')*(.96+.08*hash2(kin.id,3))*fromAfar(full,this.dots);
+            c.licking=!!SPECIES[a.species].cat;
+            const high=cub.muzzle[1]+cub.spec.len*(c.licking?.08:.047);
+            c.greeting=Math.max(.01,(high*scale+groundY(w,kin.x,kin.y)-groundY(w,x,z))/k.scale);
+          }
+        }
+      }
+    }
+    const toy = act === 'enrich' && !star ? activeToy(sim,a) : undefined;
+    c.forage = foraging(toy) ? toy : undefined;
+    c.bite = act === 'eat' && a.plan === 'browse' ? leavesFor(sim, a)?.z || undefined : undefined;
+    if (c.forage === 'browse_rack') {
+      const upper = a.species === 'gerenuk' || k.scale * r.box.max.y > 1.07;
+      const rise = groundY(w,a.tx,a.ty) - groundY(w,x,z);
+      c.bite = Math.max(.12, (upper ? 1.163 : .552) + rise);
+    }
+    if (c.bite) c.bite /= k.scale;
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
     // A paused flight keeps the exact wing position, including on reload.
     if (a.flight) {
@@ -492,7 +765,7 @@ export class AnimalRenderer {
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(travel / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
-    if (act === 'fly' || act === 'perch') c.mv = c.run = 0;
+    if (act === 'fly' || act === 'perch'||c.ledge) c.mv = c.run = 0;
     k.x = x; k.z = z; k.y = y;
     if (time >= k.nextLook || time < k.nextLook - 2) { // who is worth looking at, a little under twice a second
       k.nextLook = time + 0.5 + 0.2 * c.seed; let best = LOOK_RANGE, look = 0;
@@ -503,9 +776,10 @@ export class AnimalRenderer {
       if (a.species === 'leafy_seadragon' && sim.d) { const to = disguise(sim, a), h = k.hue ??= [...to]; for (let i = 0; i < 3; i++) h[i] += (to[i] - h[i]) * .12; }
     }
     // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
-    const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = act === 'swim' && !r.plan.swimmer;
+    const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = (act === 'swim'||(wet&&a.species==='trumpeter_swan'))&&!r.plan.swimmer;
     const want = swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : spring ? Math.min(springDip(x - spring.x - 1, z - spring.y - 1), Math.max(0, r.box.max.y * k.scale * 0.55 - SPRING.water)) : 0;      // a little one sits where it is shallow
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
+    if(penguin(a.species))c.dive=c.porpoise?.under??0;
     if (dives(a.species)) this.dip(k, a, w, sim.state.tick - 1 + alpha, step, snap, held);
     if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
       const lastAir = c.air, u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
@@ -519,7 +793,29 @@ export class AnimalRenderer {
       if (out > 0.02 && was < 0.02) { c.leaps++; this.splashes.burst(x, top, z, long * 0.55); } else if (out < 0.02 && was > 0.02) this.splashes.burst(x, top, z, long);
       if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
       k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
+    } else if(c.porpoise){
+      const {t,under,air}=c.porpoise,len=r.spec.len*k.scale;
+      const depth=this.water(w,k,len*.436)-POND_SURFACE;
+      const drop=clamp(depth-r.halfW*k.scale*1.08,0,len*.29);
+      k.sink=want+under*drop-air*len*.488;
+      if(wet&&!snap&&!held&&this.dots>29){
+        const was=t-step*TICKS_PER_SEC,py=groundY(w,x,z)-POND_SURFACE;
+        const launch=t>=TAKE_OFF&&was<TAKE_OFF,land=t>=SPLASH&&was<SPLASH;
+        const bow=(launch?-.038:.449)*len;
+        const px=x+Math.cos(k.heading)*bow,pz=z+Math.sin(k.heading)*bow;
+        if(launch||land){
+          this.splashes.trail(px,py,pz,len*.61,k.heading,true);
+          this.splashes.skim(px,py,pz,len,k.heading,land);
+        }else if(under>.47&&Math.floor(t/3)!==Math.floor(was/3)){
+          this.splashes.fizz(px,py,pz);
+        }
+      }
     } else { if (wet && k.sink < 0.02 && !snap && c.speed > 0.2) this.splashes.burst(x, groundY(w, x, z) - POND_SURFACE, z, Math.min(1.2, r.spec.len * k.scale) * (act === 'play' || act === 'run' ? 0.9 : 0.5)); const deep = c.dive ? c.dive * Math.max(0, this.water(w, k, r.spec.len * k.scale * .4) + r.belly * k.scale * .55 - want) : 0; k.sink += (want - k.sink) * ease; k.sink = Math.max(k.sink, want + deep); this.soak(k, wet || swim, held, snap); }
+    if(c.dig&&!wet&&!held&&!snap&&this.dots>48&&Math.floor(c.t*12.6/Math.PI)!==Math.floor((c.t-dt)*12.6/Math.PI)){
+      const soil=TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(x)+Math.floor(z)*w.w]]];
+      if(soil)this.splashes.soil(x,groundY(w,x,z),z,r.spec.len*k.scale,k.heading,
+        Math.cos(c.t*12.6)<0?1:-1,soil.colorB);
+    }
     if (c.bath && !held && this.dots > 80 && k.sink > 0.06 && Math.floor(c.t * 0.5) !== Math.floor((c.t - dt) * 0.5)) { this.splashes.trail(x, y + groundY(w, x, z) + SPRING.water, z, r.spec.len * k.scale * 0.62, k.heading, true); }
     settle(r, c);
   }
@@ -539,9 +835,11 @@ export class AnimalRenderer {
   private water(w: World, k: Actor, reach: number): number {
     let deep = Infinity; for (const f of [-1, 0, 1]) { const x = k.x + Math.cos(k.heading) * reach * f, z = k.z + Math.sin(k.heading) * reach * f; deep = Math.min(deep, groundY(w, x, z) - soilY(w, x, z, this.relief)); } return deep;
   }
-  /** Fur takes up water at once and gives it back slowly. Feathers and bare skin shed it. */
+  /** Fur and elephants' wrinkled hides retain a film of water on the bank. */
   private soak(k: Actor, wet: boolean, held: boolean, snap: boolean): void {
-    if (held || k.rig.plan.skin !== 'hair' || k.rig.wings.length) return; const was = k.damp;
+    if (held || (k.rig.plan.skin !== 'hair'&&!isElephant(k.a.species)) || k.rig.wings.length) return;
+    const was=k.damp;
+    wet ||= (k.cue.shower?.spray??0)>.1;
     k.damp += ((wet ? 1 : 0) - was) * (snap ? (wet ? 1 : 0) : 1 - Math.exp(-k.cue.dt * (wet ? 3 : .14)));
     if (!wet && k.damp > .55 && this.dots > 55 && Math.floor(k.cue.t * 7) !== Math.floor((k.cue.t - k.cue.dt) * 7)) this.splashes.drip(k.x, k.floor + k.rig.belly * k.scale, k.z, k.rig.spec.len * k.scale * .3, k.heading, k.ground);
   }
@@ -560,23 +858,39 @@ export class AnimalRenderer {
     // A sleep can be extended without the sleeper actually changing sides.
     // Use its chosen pose as long as that act is still being drawn.
     const sleeping = a.act === 'sleep' || a.sedated > sim.state.tick;
+    if (sleeping && actor?.cue.lowRoof) {
+      const height = b.max.y * s * .49;
+      return { wingspan: 0, dx: actor.x - a.x, dz: actor.z - a.y, rise: height * .45,
+        heading: a.heading, tucked: hash2(a.id, 17) > .5 ? 1 : -1, length: r.spec.len * s * 1.1, height };
+    }
     const style = sleeping ? (actor?.cue.act === 'sleep' ? actor.cue.style : hash2(a.id, a.actUntil, 7)) : 0;
     const pose = sleeping ? r.plan.sleep[Math.floor(style * r.plan.sleep.length)] : null;
     // The cobra's hood can lift well above the straight, resting spine.
-    const high = r.plan.serpentine && a.species === 'king_cobra' ? r.spec.len * .32 : b.max.y;
+    const seated = !a.aloft&&a.act==='eat'&&a.plan==='feed'&&r.plan.eat==='hold'&&!!r.plan.hand;
+    const sniff=a.act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species);
+    const high = sniff?r.spec.len*1.063:seated||a.plan==='chorus'?Math.max(b.max.y,r.spec.len*.963):
+      r.plan.serpentine && a.species === 'king_cobra' ? r.spec.len * .32 : b.max.y;
     // The shore is higher than the wading animal's feet. Follow the same
     // eased waterline as the model. A stadium sightline already uses floor.
     const sink = actor && !this.cast.has(a.id) ? actor.sink : 0;
     // A sloth sits up against the post with its whole length.
     const hugs = a.aloft?.way === 'deck' && isTreetop(a.species) && KNACKS[a.species].style === 'crawl', hung = hugs ? r.spec.len * s * .92 : a.aloft?.way === 'rope' && isTreetop(a.species) ? KNACKS[a.species].hang * s * r.spec.len / drawnLength(a.species) : 0;
-    const rise = hung ? Math.max(hung, high*s*.6) * .5 : (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : .51)) - sink;
+    const pedestal=sniff&&actor?actor.floor-groundY(sim.state.world,actor.x,actor.z):0;
+    const rise = hung ? Math.max(hung, high*s*.6) * .5 : (r.plan.swimmer ? 0 : high*s*(pose && pose !== 'stand' ? .31 : sniff?.479:.51)) - sink + pedestal;
     const tucked = pose === 'curl' ? (hash2(a.id,17) > .5 ? 1 : -1) : 0;
     // A cat may just have turned to lie down. Aim the first portrait at
     // its resting side, even before the previous frame's turn has eased out.
     const heading = tucked ? a.heading : actor?.heading ?? a.heading;
+    if(penguin(a.species)&&a.act==='swim'){
+      // A swimming penguin lies forward of its hips. Follow the middle
+      // of the bird, and keep the surface in view throughout the leap.
+      const length=r.spec.len*s,forward=.331*length;
+      return {wingspan:0,seated,sniff,heading,tucked,dx:Math.cos(heading)*forward,dz:Math.sin(heading)*forward,
+        rise:-POND_SURFACE+.041*length,length:1.23*length,height:.736*length};
+    }
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
-    return { wingspan, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
+    return { wingspan, seated, sniff, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, (high-b.min.y)*s) };
   }
   topOf(id: number): { x: number; y: number; z: number } | null { const k = this.actors.get(id); if (!k || k.away) return null;
@@ -585,7 +899,7 @@ export class AnimalRenderer {
       const i = k.rig.head * 3;
       return { x: k.spine[i], y: k.spine[i + 1] + k.scale * .45, z: k.spine[i + 2] };
     }
-    const b = k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }
+    const b = k.room?.box ?? k.rig.box, f = b.max.x * k.scale * 0.55; return { x: k.x + Math.cos(k.heading) * f, y: k.floor + b.max.y * k.scale, z: k.z + Math.sin(k.heading) * f }; }
   /** Project the same oriented body used for picking. Only called on selection,
    * so this also works for an animal seen at an angle or swimming underwater. */
   screenBox(id: number, project: (x: number, y: number, z: number) => { x: number; y: number }) {
@@ -606,7 +920,7 @@ export class AnimalRenderer {
     } else if (k.spine) {
       for (let i = 0; i < k.spine.length; i += 3) add(k.spine[i], k.spine[i + 1], k.spine[i + 2]);
     } else {
-      const { min, max } = k.rig.box, s = k.scale, c = Math.cos(k.heading), h = Math.sin(k.heading);
+      const { min, max } = k.room?.box ?? k.rig.box, s = k.scale, c = Math.cos(k.heading), h = Math.sin(k.heading);
       for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) {
         for (const y of [min.y, max.y]) add(k.x + s * (x * c - z * h), k.floor + y * s, k.z + s * (x * h + z * c));
       }
@@ -638,10 +952,10 @@ export class AnimalRenderer {
         }
         continue;
       }
-      const b = k.rig.box, s = k.scale, p = k.cue.p, pad = Math.max(0.03, 0.14 - (b.max.y - b.min.y) * s * 0.2), ch = Math.cos(k.heading), sh = Math.sin(k.heading);
+      const b = k.room?.box ?? k.rig.box, s = k.scale, p = k.cue.p, pad = Math.max(0.03, 0.14 - (b.max.y - b.min.y) * s * 0.2), ch = Math.cos(k.heading), sh = Math.sin(k.heading);
       const o = ray.origin, d = ray.direction, x = o.x - k.x, z = o.z - k.z, y = o.y - k.floor;
       this.ray.origin.set(x * ch + z * sh, y, -x * sh + z * ch); this.ray.direction.set(d.x * ch + d.z * sh, d.y, -d.x * sh + d.z * ch);
-      this.box.min.set(b.min.x * s - pad, b.min.y * s - pad, b.min.z * s - pad); this.box.max.set(b.max.x * s + pad, b.max.y * s * (1 - 0.35 * Math.max(p.df, 0)) + pad, b.max.z * s + pad);
+      this.box.min.set(b.min.x * s - pad, b.min.y * s - pad, b.min.z * s - pad); this.box.max.set(b.max.x * s + pad, b.max.y * s * (k.room ? 1 : 1 - 0.35 * Math.max(p.df, 0)) + pad, b.max.z * s + pad);
       if (!this.ray.intersectBox(this.box, this.hit)) continue;
       const dist = this.hit.distanceTo(this.ray.origin); if (!best || dist < best.distance) best = { id, distance: dist };
     }
@@ -649,7 +963,7 @@ export class AnimalRenderer {
   }
 
   /** A still model: weight on staggered feet, head turned a little to the +z side, where a three-quarter camera stands. */
-  portraitModel(s: SpeciesId, sex: 'm' | 'f' = 'm', young = false, authored = true): THREE.Object3D {
+  portraitModel(s: SpeciesId, sex: 'm' | 'f' = 'm', young = false, authored = true, color=0): THREE.Object3D {
     const drawing = authored ? art.animal(s, Infinity) : null;
     const id = `${s}|${sex}|${young}|${!!drawing}`; let g = this.stills.get(id);
     if (!g) {
@@ -666,18 +980,31 @@ export class AnimalRenderer {
         rig.geo.forEach((q, i) => { if (q.attributes.position) { writeMatrix(m.elements, 0, J, i); const part = q.clone();
           part.setAttribute('aPattern', new THREE.BufferAttribute(projectPattern(q.userData.pattern, q.attributes.position.array as Float32Array, q.attributes.color.array as Float32Array), 2, true));
           // A statue, a toy or a hedge is cut from the drawing as it stands, so the buildings keep the shapes and the counts they had.
-          if (rig.bindings && (authored || !rig.supple)) bendPortrait(part,J,rig.bindings[i]);
+          if (rig.bindings && (authored || !rig.supple || rig.plan.softTrunk&&rig.trunk.includes(i))) bendPortrait(part,J,rig.bindings[i]);
           parts.push(part.applyMatrix4(m)); } });
         this.stills.set(id, g = mergeGeometries(parts)!); parts.forEach(q => q.dispose()); g.computeBoundingBox();
         if (rig.plan.swimmer) g.translate(0, -g.boundingBox!.min.y, 0);     // set down on the floor, as it is when shown at the pointer
         g.computeBoundingBox(); g.computeBoundingSphere();
       }
     }
-    const o = new THREE.Group(), mesh = new THREE.Mesh(g, drawing?.model.material ?? this.portraitMat); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
+    const pigment=pigmentIndex(s,color);
+    let material=drawing?.model.material ?? this.portraitMat;
+    if(pigment){
+      const key=(drawing?s:'rig')+pigment;
+      let painted=this.pigmented.get(key);
+      if(!painted){
+        painted=drawing?.model.plate ? stillPaint(material.clone(),drawing.model.plate,pigment) : portraitPaint(modelMaterial(),pigment);
+        this.pigmented.set(key,painted);
+      }
+      material=painted;
+    }
+    const o = new THREE.Group(), mesh = new THREE.Mesh(g, material); mesh.castShadow = true; o.add(mesh); o.name = s; return o;
   }
   dispose(): void {
     for (const b of this.batches.values()) b.drop(); for (const g of this.stills.values()) g.dispose();
     for (const k of this.actors.values()) k.skin?.dispose();
-    this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
+    for (const m of this.pigmented.values()) m.dispose();
+    this.pigmented.clear();
+    this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

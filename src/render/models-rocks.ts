@@ -28,13 +28,44 @@ const boulder: Grow = (k, v) => {
   k.crease = 34; const set = [[[0, 0, 0.27, 0.27, 0.24, 2], [0.2, 0.15, 0.12, 0.13, 0.11, 1], [-0.19, 0.16, 0.08, 0.08, 0.08, 1]], [[-0.07, 0, 0.21, 0.29, 0.22, 2], [0.15, -0.03, 0.17, 0.2, 0.18, 2]], [[0, 0.02, 0.29, 0.25, 0.23, 2], [-0.19, 0.15, 0.11, 0.1, 0.1, 1], [0.2, -0.13, 0.1, 0.1, 0.09, 1]]][v];
   set.forEach(([x, z, rx, h, rz, d], i) => k.dress(rough(v * 7 + i + 2, d, { flat: i ? 0 : 0.78 }), mineral(FIELD_ROCK, v * 5 + i, 0.5), { p: [x, h * 0.8, z], s: [rx * 1.06, h, rz * 1.06], r: [0, i * 2 + v, i ? 0.2 : 0.05] }));
 };
-/** Broad beds of warm stone, one on another, each with a level top and room on it for a lion. */
-const sandstoneSlab: Grow = (k, v) => {
-  k.crease = 38; const paint = mineral(SANDSTONE, v * 3 + 1, 0.55), slab = (x: number, y: number, z: number, rx: number, h: number, rz: number, seed: number, turn: number, tip = 0) => k.dress(lathe([[0.9, -0.05], [1, 0.16], [0.95, 0.5], [0.99, 0.72], [0.86, 0.97], [0.45, 1.01], [0, 1.02]], 10, { wob: 0.085, seed, stagger: true }), paint, { p: [x, y, z], s: [rx, h, rz], r: [0, turn, tip] });
-  if (v === 0) { slab(0, 0, 0, 0.55, 0.26, 0.43, 3, 0.2); slab(-0.09, 0.25, -0.05, 0.42, 0.2, 0.33, 5, 0.9, 0.03); slab(0.36, 0, 0.3, 0.17, 0.17, 0.15, 6, 1); }
-  else if (v === 1) { slab(0.02, 0, 0.02, 0.56, 0.22, 0.42, 8, 0); slab(0.12, 0.21, -0.06, 0.4, 0.16, 0.31, 9, 0.5, -0.03); slab(0.2, 0.36, -0.1, 0.26, 0.14, 0.21, 17, 1.1); slab(-0.38, 0, 0.27, 0.16, 0.15, 0.14, 10, 2); }
-  else { slab(-0.2, 0, 0, 0.36, 0.34, 0.38, 12, 0.3); slab(0.26, 0, 0.04, 0.31, 0.27, 0.32, 13, 1.2); slab(0, 0.32, -0.02, 0.5, 0.17, 0.33, 14, 0.6, 0.05); }
+/** Flared sandstone beds with the last course planed level.
+ * The long axis of all three perches is local +X. The same height
+ * appears in the catalogue and in the animals' jumping arcs. */
+const sandstoneSlab: Grow = (k,v) => {
+  k.crease=36;
+  const paint=mineral(SANDSTONE,v*3+1,.55),n=11+v;
+  const course=(at:number,h:number,w:number,d:number,seed:number,x:number,z:number,cap=false)=>{
+    const profile:V2[]=cap?[[.86,0],[1,.39],[.96,.78],[.883,1],[0,1]]:
+      [[.94,0],[1,.14],[.931,.54],[.997,.79],[.966,1],[0,1]];
+    k.dress(lathe(profile,n,{wob:.057,seed,flat:cap,stagger:true}),paint,
+      {p:[x,at,z],s:[w,h,d],r:[0,cap?0:(seed%5-2)*.085,0]});
+  };
+  course(-.033,.291,.62,.457,4+v*2,-.023*v,.012);
+  course(.214,.21,.548,.409,13+v*11,.015*v,-.011*v);
+  course(.374,.176,.655,.442,29+v,0,0,true);
+  for(const [i,side] of [-1,1].entries()){
+    const a=side*(1.127+v*.44);
+    k.dress(stone(v*4+i,9),paint,{p:[.473*Math.cos(a),-.019,.4*Math.sin(a)],s:[.189,.184+.037*v,.132]});
+  }
 };
+
+const lichen:Stone={hi:'#DAD2BE',mid:'#90877E',lo:'#605753',moss:'#A5AA6B',bands:'#988671'};
+const sunLedge:Grow=(k,v)=>{
+  k.crease=31;
+  const paint=mineral(lichen,14+v*5,.64),r=seeded(719+v);
+  for(let i=0;i<6;i++){
+    const a=(i+r()*.44)*TAU/6,y=i%3===v?.34:.08+r()*.217;
+    k.dress(rough(18+v*4+i,1,{cuts:10,flat:.71}),paint,
+      {p:[Math.cos(a)*.49,y*.956,Math.sin(a)*.366],s:[.181+r()*.123,y,.179],r:[0,a,.145]});
+  }
+  k.dress(lathe([[.91,-.023],[1,.077],[.97,.25],[.826,.38],[.91,.495],[0,.49]],12,
+    {wob:.1,seed:1+v,stagger:true}),paint,{s:[.64,1,.471]});
+  // A broken seam around the lip catches the side light. Keep the
+  // last ring absolutely horizontal, including the two ends of the slab.
+  k.dress(lathe([[.8,.403],[.97,.465],[1,.532],[.98,.586],[.906,.64],[.611,.64],[0,.64]],
+    15,{wob:.052,seed:v+9,flat:true,stagger:true}),paint,{s:[.72,1,.479]});
+};
+
 /** How a lava bed cracks as it cools: each centre keeps the ground nearer to it than to any other, so the bed is shared out in many-sided cells.
  *  A cell on the edge of the stand is cut off `far` from its own centre. `next` names the cell that has the whole of a side in common, or -1 where the side looks out on open air. */
 export function joints(sites: V2[], far: number): { rim: V2[]; next: number[] }[] {
@@ -111,8 +142,13 @@ const basaltColumns: Grow = (k, v, _s, r) => {
 
 const iceSlab: Grow = (k, v) => {
   k.crease = 32; const hi = rgb('#FFFFFF'), mid = rgb('#CDEBF6'), lo = rgb('#5FB4D6'), paint = (x: number, y: number, z: number, up: number): RGB => { const t = 0.35 + up * 0.5 + 0.18 * lumpy(x * 9, y * 9, z * 9, v) + y * 0.3; return t < 0.5 ? blend(lo, mid, Math.max(0, t * 2)) : blend(mid, hi, Math.min(1, t * 2 - 1)); };
-  const set = [[[0, 0, 0.46, 0.2, 0.4, 0], [0.14, -0.14, 0.26, 0.42, 0.24, -0.1], [-0.28, 0.2, 0.14, 0.16, 0.13, 0.1]], [[0.04, 0.05, 0.47, 0.18, 0.36, 0], [-0.2, -0.1, 0.22, 0.42, 0.24, 0.12], [0.26, -0.14, 0.17, 0.3, 0.17, -0.1]], [[0, 0, 0.48, 0.26, 0.4, 0], [-0.1, -0.08, 0.3, 0.4, 0.28, 0.05]]][v];
-  set.forEach(([x, z, rx, h, rz, tip], i) => k.dress(rough(v * 4 + i + 31, 2 - (i ? 1 : 0), { cuts: 14, flat: 0.68, wob: 0.05 }), paint, { p: [x, h * 0.85, z], s: [rx * 1.1, h, rz * 1.1], r: [0, i * 1.3 + v, tip] }));
+  const chunks=[[-.358,.192,.238,.264],[.294,-.24,.279,.211],[-.44,-.2,.132,.153]];
+  for(const [i,[x,z,rx,h]] of chunks.entries())k.dress(rough(v*4+i+31,1,{cuts:11,flat:.6,wob:.08}),paint,
+    {p:[x,h*.922,z],s:[rx*1.15,h,.215],r:[0,i*1.3+v,.078]});
+  k.dress(lathe([[.81,-.031],[1,.12],[.78,.335],[.87,.407],[.807,.51],[0,.51]],9,
+    {seed:v*4+33,wob:.125,stagger:true}),paint,{s:[.6,1,.453]});
+  k.dress(lathe([[.83,.42],[1,.515],[.925,.6],[0,.6]],10,{seed:v*5+41,wob:.063,flat:true}),
+    paint,{s:[.607,1,.437]});
 };
 
 const hollowLog: Grow = (k, v, s) => {
@@ -133,4 +169,4 @@ const termiteMound: Grow = (k, v) => {
   spires.forEach(([x, z, R, h, seed]) => k.dress(lathe([[1.3, -0.01], [1.02, 0.1], [0.86, 0.3], [0.7, 0.55], [0.48, 0.8], [0.2, 0.95], [0, 1]], 9, { wob: 0.1, seed, stagger: true }), (a, y, b, up) => shade(blend(lo, hi, 0.42 + 0.35 * up + 0.3 * lumpy(a * 12, y * 6, b * 12, seed)), 0.72 + 0.4 * Math.min(1, y * 3)), { p: [x, 0, z], s: [R, h, R] }));
 };
 
-export const ROCKS = { boulder, sandstone_slab: sandstoneSlab, basalt_columns: basaltColumns, ice_slab: iceSlab, hollow_log: hollowLog, termite_mound: termiteMound } satisfies Record<string, Grow>;
+export const ROCKS = { boulder, sun_ledge:sunLedge, sandstone_slab: sandstoneSlab, basalt_columns: basaltColumns, ice_slab: iceSlab, hollow_log: hollowLog, termite_mound: termiteMound } satisfies Record<string, Grow>;

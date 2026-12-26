@@ -16,7 +16,7 @@ export interface HoofLeg {
   cloven?: boolean;                           // two toes with a cleft between and dewclaws behind, the default for a slender leg. A horse says false
   plain?: boolean;                            // the same outline from as few rings as a leg had before, for a drawing already near its budget
   up: Paint; low: Paint;                      // colours. low: spans knee, cannon, pastern, hoof
-  mark?: (s: Shape) => void; seg?: number; tag?: string;
+  mark?: (s: Shape) => void; shin?: (s: Shape) => void; seg?: number; tag?: string;
 }
 export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): void {
   const f = which === 'front', kx = o.x - (o.back ?? (f ? 0 : 0.18)), sx = o.x + (o.foot ?? (f ? 0.02 : -0.1)), d = o.y - o.k, w = o.wide ?? o.top * 0.6, seg = o.seg ?? 6, z = o.z;
@@ -46,6 +46,7 @@ export function hoofLeg(b: RigBuilder, which: 'front' | 'hind', o: HoofLeg): voi
       s.limb([...(full ? [[kx, o.k + B * (f ? 0.6 : 0.9), B * 1.1, B * 1.02, B * (f ? 1.1 : 1.7)], [kx + (f ? B * 0.08 : 0), o.k - B * 0.15, B * 1.44, B * 1.25, B * back]] : [[kx, o.k + B * 0.3, B * 1.45, B * 1.22, B * back]]) as Ring[],
         [xN, yN, B * 1.02, B * 0.84, B * 1.12], ...(full ? [[xF + B * 0.05, yF + B * 1.6, B * 0.98, B * 0.82, B * 1.12] as Ring] : []),
         [xF, yF, B * 1.2, B * 1.14, B * 1.5], ...(full ? [[(xF + xC) / 2 + B * 0.12, (yF + yC) / 2, B * 0.98, B * 0.96, B * 1.02] as Ring] : []), [xC, yC, H * 0.6, H * 0.7, H * 0.62], [sx + H * 0.25, 0, H, H * 0.82]], spans(o.low, full ? [0, 0, 1, 1, 2, 2, 3] : [0, 1, 2, 3]), { z, seg, caps: 'end', sole: true });
+      o.shin?.(s);
       if (s.fine && (o.cloven ?? true)) {
         // Horn a shade darker than the hoof, so the cleft of a pale foot is a line and not a black spike at its toe.
         const horn = typeof o.low === 'string' ? o.low : o.low(0, 3), ink = /^#[0-9a-f]{6}$/i.test(horn) ? '#' + [1, 3, 5].map(i => Math.round(parseInt(horn.slice(i, i + 2), 16) * 0.62).toString(16).padStart(2, '0')).join('') : '#1B1513';
@@ -64,6 +65,7 @@ export interface PawLeg {
   top: number; wide?: number; arm: number;     // half depth and width of shoulder or thigh, half depth above the middle joint
   bone: number; paw: number;                   // half depth of the shin at its thinnest, half width of the paw
   toes?: string;                              // rounded digital pads for cats, dogs and bears
+  five?: boolean;                             // the inner toe also meets the ground on a bear
   claw?: string;                              // blunt claws that always show, on those that cannot draw them in
   hand?: Partial<Hand> & Pick<Hand, 'skin' | 'nail'>;   // fingers and a thumb instead, for an ape or a monkey
   toe?: number;                                // how far the paw reaches forward, default 1.6 paws
@@ -74,8 +76,9 @@ export interface PawLeg {
 }
 export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void {
   const f = which === 'front', kx = o.x - (o.back ?? (f ? 0.06 : o.flat ? -0.05 : 0.2) * o.y), sx = o.x + (o.foot ?? (f ? 0.02 : o.flat ? -0.04 : -0.1) * o.y), d = o.y - o.k, w = o.wide ?? o.top * 0.6, z = o.z, seg = o.seg ?? 6, toe = o.toe ?? 1.6;
+  const h = Math.min(o.paw * 0.95, o.k * 0.4);
   b.leg(which, {
-    hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, chiral: !!o.hand, tag: o.tag,
+    pad:h,hip: [o.x, o.y, z], knee: [kx, o.k, z], sole: [sx, 0, z], bend: f || !o.flat ? 1 : -1, inset: true, chiral: !!o.hand, tag: o.tag,
     upper: s => {
       // A deep fold exposes the back of the hock. Round off the end of
       // the haunch past the pivot so there is no open ring above the paw.
@@ -90,17 +93,19 @@ export function pawLeg(b: RigBuilder, which: 'front' | 'hind', o: PawLeg): void 
       o.mark?.(s);
     },
     lower: s => {
-      const h = Math.min(o.paw * 0.95, o.k * 0.4), thick = f || o.flat ? o.arm : o.bone * 1.2, at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
+      const thick = f || o.flat ? o.arm : o.bone * 1.2, at = (y: number) => kx + (sx - kx) * (1 - y / o.k);
       s.limb([[kx, o.k + thick * 0.2, thick, thick * 0.86], [at(h * 1.9), h * 1.9, o.bone, o.bone * 0.92], [sx + o.paw * 0.3, h, o.paw * 0.95, o.paw * 0.9, o.paw * 0.75], [sx + o.paw * 0.3, 0, o.paw * (s.fine && o.toes ? .66 : s.fine && o.hand ? 0.9 : toe), o.paw * .94, o.paw * .95]], o.low, { z, seg, caps: 'end', sole: true });
       if (o.hand) hand(s, { x: sx + o.paw * 0.3, z, palm: o.paw, reach: o.paw * (toe - 0.1), ...o.hand });
       if (s.fine && o.toes) {
-        // Four distinct toes. The outer toes are set back at the edges of
+        // The outer toes are set back at the edges of
         // the central pad and rest above the sole used for foot planting.
-        for (const a of [-.74, -.255, .255, .74]) {
-          const r = o.paw, t = Math.abs(a), pad = Math.min(.34*h, r*(.338-.057*t));
+        for (const a of o.five?[-.76,-.39,0,.39,.76]:[-.74, -.255, .255, .74]) {
+          const r = o.paw, t = Math.abs(a), pad = Math.min(.34*h, r*((o.five?.309:.338)-.057*t));
           s.tube([[sx+.45*r, .61*h, z+a*r*.88], [sx+(toe+.27-.51*t)*r, pad+.026*h, z+a*r]],
             [Math.min(.48*h,r*(.424-.074*t)),pad],o.toes,6);
-          if (o.claw && s.detail > 1) s.tube([[sx+(toe+.3-.51*t)*r, pad*1.25, z+a*r], [sx+(toe+.55-.5*t)*r, pad*.95, z+a*r*1.03], [sx+(toe+.72-.48*t)*r, pad*.2, z+a*r*1.04]], [r*.085,r*.07,.002], o.claw, 4);
+          // Claws end in a single bend. Five sides here keep the outline
+          // at close range without subdividing each toe into ten rings.
+          if (o.claw && s.detail > 1) s.jointed([[sx+(toe+.3-.51*t)*r, pad*1.25, z+a*r], [sx+(toe+.55-.5*t)*r, pad*.95, z+a*r*1.03], [sx+(toe+(o.five&&f?.933:.72)-.48*t)*r, pad*.2, z+a*r*1.04]], [r*(o.five?.131:.085),r*(o.five?.096:.07),.002], o.claw, 5);
         }
       }
       o.markLow?.(s);

@@ -1,7 +1,7 @@
 // What the parts of the interface know about each other.
-import type { Sim, Ref, Command, Outcome, OverlayId, PropId, SpeciesId, View } from '../core/types.ts';
+import type { Sim, Ref, Command, Outcome, OverlayId, PropId, BuildingId, SpeciesId, View } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import type { Game, Sfx } from '../core/game.ts';
+import type { Game, Sfx, SoundOptions } from '../core/game.ts';
 import type { Prefs } from './prefs.ts';
 import type { Tools } from './tools.ts';
 
@@ -19,17 +19,31 @@ export interface Question { title: string; body: string; yes: string; no?: strin
 /** The animals the player is working for, so that the catalog can say what they like. */
 export interface Client { species: SpeciesId[]; exhibit: number }
 
+export interface HabitatTarget { name:string; preview(print:Blueprint,adopt:boolean):void }
 export interface App {
   game: Game; root: HTMLElement; prefs: Prefs; tools: Tools;
   /** The running zoo. Only in-play panels call this. */
   sim(): Sim;
   playing(): boolean;
-  sfx(s: Sfx, opts?: { species?: string }): void;
+  sfx(s:Sfx,opts?:SoundOptions):void;
   /** One line above the bottom bar. With `go`, clicking it does something. */
   toast(text: string, tone?: Tone, go?: () => void, ms?: number): void;
   ask(q: Question): Promise<boolean>;
   nameAnimals(ids: readonly number[]): void;
+  chooseGroup(species:SpeciesId):void;
+  study(species:SpeciesId,options?:import('./animal-study.ts').StudyOptions):void;
   plantMix(id: PropId): void;
+  transport(id?: number): void;
+  plaza(station?: number): void;
+  habitat(species?:SpeciesId,target?:HabitatTarget):void;
+  arrivals(exhibit:number):void;
+  editTerrain(exhibit:number):void;
+  editFence(exhibit:number):void;
+  editCourse(building:number):void;
+  feedingSpot(exhibit:number):void;
+  testExhibit(trial:import('../sim/exhibit-trial.ts').ExhibitTrial,light:import('../core/types.ts').ModelLight,pin:(tile:number)=>void):void;
+  opening():void;
+  workshop(id?: BuildingId, edit?: number): void;
   /** The sheets of the blueprint library: name and keep one, hand it on, or read one from a code or a file. */
   blueprint(what: 'keep' | 'share' | 'open' | 'drop'): void;
   /** A picture of a whole design. */
@@ -38,7 +52,7 @@ export interface App {
   run(cmd: Command, sfx?: Sfx): Outcome;
   selected(): Ref | null; select(ref: Ref | null, tab?: string): void;
   /** Select and bring into view. */
-  show(ref: Ref, span?: number): void;
+  show(ref: Ref, span?: number, tab?: string): void;
   go(x: number, y: number): void;
   closeUp(id: number): void;
   follow(ref: Ref | null): void; following(): Ref | null;

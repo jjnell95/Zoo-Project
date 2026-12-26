@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FREE_MAPS, freeMap, SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
-import { LANDLIFE_IDS, TREETOP_IDS, WATERLIFE_IDS } from '../src/content/ids.ts';
+import { LANDLIFE_IDS, WILLOW_CLIMBERS, WATERLIFE_IDS } from '../src/content/ids.ts';
 import { blankPlot, creativeZoo } from '../src/content/creative.ts';
 import { TICKS_PER_MONTH } from '../src/core/types.ts';
 import { createSim, saveSim, loadSim } from '../src/sim/sim.ts';
@@ -14,6 +14,7 @@ import { MAX_SIDE } from '../src/sim/world.ts';
 import { suitability } from '../src/sim/suitability.ts';
 import { sheets, columns, side } from '../src/ui/art/index.ts';
 import { KNOWN } from '../src/render/view-portrait.ts';
+import { layout } from '../src/sim/layout.ts';
 import { frontOpen } from '../src/ui/parts.ts';
 import { allItems, departments, matches, itemOf } from '../src/ui/catalogue.ts';
 
@@ -161,7 +162,7 @@ test('All six tours cover the collection with staff, clear doors and shows at al
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits, species = exhibits] of [
-    [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 321, 128], [lakeside, 'Lakeside Wildlife Park', 142, 57],
+    [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 29, 13], [atlas, 'Atlas Gardens', 383, 152], [lakeside, 'Lakeside Wildlife Park', 142, 57],
     [willow, 'Willow Bend Zoo', 130, 19, 24],     // giraffes with gerenuks and ostriches, pelicans with flamingos, and two shared treetops
   ] as [string, string, number, number, number?][]) {
     const park = loadSim(await openStore().unpack(code));
@@ -176,6 +177,8 @@ test('All six tours cover the collection with staff, clear doors and shows at al
     if (code !== canopy && code !== willow) assert.ok(stadiums(park).some(b => inBusiness(park, b)));
     const filters = st.buildings.filter(b => b.def === 'filtration_plant' && b.open);
     for (const e of st.exhibits) {
+      const obstructions = layout(park, e.id).filter(f => f.key === 'door' || f.key === 'spring');
+      assert.deepEqual(obstructions, [], name + ' · ' + e.name);
       const family = park.d.animalsIn(e.id), owner = SPECIES[family[0].species];
       assert.ok(e.tiles.length >= owner.space + (family.length - 1) * owner.spaceEach, owner.name + ' has room for all its adults');
       if (e.tank) assert.ok(filters.some(b => inRange(st.world, b, e)), e.name);
@@ -226,10 +229,10 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   }
   const s = loadSim(await openStore().unpack(parks.find(p => p.name === 'Willow Bend Zoo')!.code)), st = s.state, w = st.world;
   const ready = (when: string) => { for (const e of st.exhibits) assert.deepEqual(readiness(s, e.id)!.rows.filter(r => !r.done).map(r => r.text), [], `${when}: ${e.name}`); };
-  for (const id of [...LANDLIFE_IDS, ...TREETOP_IDS, ...WATERLIFE_IDS]) assert.ok(st.animals.some(a => a.species === id), id);
+  for (const id of [...LANDLIFE_IDS, ...WILLOW_CLIMBERS, ...WATERLIFE_IDS]) assert.ok(st.animals.some(a => a.species === id), id);
   w.path.forEach((p, t) => { if (p) assert.ok(connected(s, t), `${t % w.w},${Math.floor(t / w.w)}`); });
   for (const e of st.exhibits) assert.ok(viewSpots(s, e.id).length >= 8 && bestView(s, e.id)!.q > 0.75, e.name);
-  for (const id of TREETOP_IDS) assert.ok(groves(s, st.animals.find(a => a.species === id)!.exhibit)[0].length >= 4, id);
+  for (const id of WILLOW_CLIMBERS) assert.ok(groves(s, st.animals.find(a => a.species === id)!.exhibit)[0].length >= 4, id);
   assert.equal(new Set(stations(s).map(b => nearestExhibit(s, b))).size, 7);
   assert.equal(new Set(st.buildings.filter(b => b.def === 'exhibit_sign').map(b => exhibitBeside(s, b)?.id)).size, st.exhibits.length);
   ready('Opening');

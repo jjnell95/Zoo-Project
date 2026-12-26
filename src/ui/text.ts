@@ -1,6 +1,7 @@
 // Numbers and codes turned into words. Everything here is pure, so it can be tested without a page.
 import { DAYS_PER_MONTH, TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
+import { RATIONS, rationFor } from '../content/rations.ts';
 import { ROCK_BASKERS, SNAKES } from '../core/wildlife.ts';
 import type { Animal, SpeciesId, AnimalAct, Biome, Diet, GameState, LedgerKey, Staff, StaffRole, Status, OverlayId, Track, BuildingRole, Rot, GuestGroup } from '../core/types.ts';
 import type { Speed } from '../core/game.ts';
@@ -84,7 +85,7 @@ export const OVERLAY: Record<OverlayId, { name: string; blurb: string; ramp?: st
 };
 export const SPEEDS: { v: Speed; name: string }[] = [{ v: 0, name: 'Pause' }, { v: 1, name: 'Normal speed' }, { v: 3, name: 'Fast' }, { v: 8, name: 'Very fast' }];
 
-const ACT: Record<AnimalAct, string> = { fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off', climb: 'Climbing', swing: 'Swinging along the ropes' };
+const ACT: Record<AnimalAct, string> = { fish: 'Fishing at the bank', fly: 'Flying', perch: 'Perched on a branch', idle: 'Standing around', walk: 'Walking', run: 'Running', eat: 'Eating', drink: 'Drinking', sleep: 'Sleeping', hide: 'Hiding', pace: 'Pacing along the fence', swim: 'Swimming', play: 'Playing', social: 'Being with friends', sit: 'Resting', enrich: 'Playing with a toy', roar: 'Making some noise', roll: 'Rolling around', groom: 'Grooming', rear: 'Standing up tall', show: 'Performing', court: 'Showing off', climb: 'Climbing', swing: 'Swinging along the ropes' };
 export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): string {
   if (a === 'idle' && species && SPECIES[species].water === 'aquatic') return 'At rest';
   if (a === 'sit' && onRock && species && ROCK_BASKERS.has(species)) return 'Basking on a rock';
@@ -100,6 +101,8 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'leafy_seadragon') return 'Hiding among the plants';
   }
   if (a === 'swim') {
+    if(species==='painted_stork'||species==='sandhill_crane'||species==='crowned_crane'||species==='flamingo'||species==='shoebill'||species==='scarlet_ibis')return 'Wading';
+    if(species==='trumpeter_swan')return 'Gliding on the water';
     if (species === 'platypus') return 'Searching the bottom for food';
     if (species === 'leafy_seadragon') return 'Drifting like seaweed';
   }
@@ -107,9 +110,21 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
-  if (a === 'swing' && species === 'golden_lion_tamarin') return 'Running along the ropes';
+  if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque')) return 'Running along the ropes';
   if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
+    if(species==='coyote'||species==='gray_wolf')return 'Howling';
+    if(species==='trumpeter_swan'||species==='elephant'||species==='asian_elephant')return 'Trumpeting';
+    if(species==='bighorn'||species==='blackbuck')return 'Bleating';
+    if(species==='gaur')return 'Grunting';
+    if(species==='painted_stork')return 'Clattering its bill';
+    if(species==='lion_tailed_macaque')return 'Hooting';
+    if(species==='sloth_bear')return 'Growling';
+    if(species==='nilgai')return 'Snorting';
+    if(species==='american_badger'||species==='honey_badger')return 'Growling';
+    if(species==='whitetail')return 'Snorting';
+    if(species==='hippo')return 'Wheezing and honking';
+    if(species==='lion'||species==='tiger'||species==='amur_tiger'||species==='jaguar'||species==='leopard')return 'Roaring';
     if (species === 'siamang') return 'Singing';
     if (species === 'frilled_lizard') return 'Flaring its frill';
     if (species === 'green_iguana') return 'Displaying its dewlap';
@@ -122,6 +137,10 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
 }
 /** What an animal is up to, in a few words. */
 export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'sire'>): string {
+  if(!a.aloft&&a.plan==='feed'&&SPECIES[a.species].water!=='aquatic'){
+    if(a.act==='eat')return RATIONS[rationFor(a.species)][1];
+    if(a.act==='walk'||a.act==='run')return 'Heading for food';
+  }
   const up = a.aloft; if (!up) return actWord(a.act, a.species, a.plan === 'perch');
   if (up.way === 'ride') return a.act === 'sleep' ? 'Asleep on a parent' : up.at === a.sire ? 'Riding on its father' : 'Riding on its mother';
   if (up.way === 'rope' && a.act !== 'swing') return a.act === 'eat' ? 'Eating in midair' : a.act === 'sleep' ? 'Asleep upside down' : a.act === 'groom' || a.act === 'roar' ? actWord(a.act, a.species) : a.species === 'golden_lion_tamarin' ? 'Sitting on a rope' : 'Hanging around';

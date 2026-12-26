@@ -5,7 +5,9 @@ import { COAST_IDS, COAST_DINOSAURS, COAST_SEAS, TERRAIN_IDS, WILDS_TERRAIN, WIL
 import { SPECIES, PROPS } from '../src/content/index.ts';
 import { TICKS_PER_MONTH } from '../src/core/types.ts';
 import { openStore } from '../src/saves.ts';
+import { maskFor, region, tileAt, walkTo } from '../src/sim/animal-nav.ts';
 import { stations, nearestExhibit } from '../src/sim/feedings.ts';
+import { layout } from '../src/sim/layout.ts';
 import { loadSim } from '../src/sim/sim.ts';
 import { suitability } from '../src/sim/suitability.ts';
 import { stadiums } from '../src/sim/shows.ts';
@@ -48,6 +50,23 @@ test('Fossil Coast has complete dig records, all five landscapes and camera rout
     assert.equal(stops.length, ids.length);
     assert.deepEqual(new Set(stops.map((a) => a.species)), new Set(ids));
   }
+});
+
+test('Fossil Coast animals can reach every shelter through a clear front door', async () => {
+  const sim = loadSim(await openStore().unpack(coast));
+  let shelters = 0;
+  for (const e of sim.state.exhibits) {
+    assert.deepEqual(layout(sim, e.id).filter((f) => f.key === 'door'), [], e.name);
+    for (const b of region(sim, e.id)!.dens) {
+      shelters++;
+      const target = tileAt(sim, b.x, b.y);
+      for (const a of sim.d.animalsIn(e.id)) {
+        const steps = walkTo(sim, tileAt(sim, a.x, a.y), target, maskFor(SPECIES[a.species], e.tank));
+        assert.ok(Number.isFinite(steps), `${a.species} cannot reach ${b.def} at ${b.x},${b.y}`);
+      }
+    }
+  }
+  assert.equal(shelters, 22);
 });
 
 test('the opening month brings guests to every fossil feeding and the beluga show', async () => {

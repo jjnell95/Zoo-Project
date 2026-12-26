@@ -64,7 +64,7 @@ export class Brink {
     const st = this.real.state,
       r = this.relief(),
       moats = r.world.barrier.includes(MOAT);
-    if (!moats && !st.animals.some((a) => a.act === 'fly' || a.act === 'perch')) {
+    if (!moats && !r.flow?.fences?.moved.length && !st.animals.some((a) => a.act === 'fly' || a.act === 'perch')) {
       this.steps.clear();
       return this.real;
     }
@@ -75,7 +75,13 @@ export class Brink {
     for (const a of st.animals) {
       const flying = a.act === 'fly' || a.act === 'perch';
       const up = flying ? canopyDrop(r, this.real, a, alpha) : 0;
-      const [gx, gy] = !flying && !a.aloft && moats && a.exhibit ? stepBack(r, lerp(a.px, a.x, alpha), lerp(a.py, a.y, alpha)) : [0, 0];
+      const onGround = !flying && !a.aloft && a.exhibit;
+      const x = lerp(a.px, a.x, alpha), y = lerp(a.py, a.y, alpha);
+      const [bx, by] = onGround && moats ? stepBack(r, x, y) : [0, 0];
+      // Carry the landing spot with its bank, keeping swimmers on the wet side of the glass too.
+      const lines = onGround && r.flow?.fences;
+      const [px, py] = lines ? lines.at(x + bx, y + by) : [x + bx, y + by];
+      const gx = px - x, gy = py - y;
       let s = this.steps.get(a.id);
       if (!s && !gx && !gy && !up) {
         this.animals.push(a);
@@ -83,8 +89,9 @@ export class Brink {
       }
       if (!s) this.steps.set(a.id, (s = { a: Object.create(a) as Animal, x: gx, y: gy, up, seen: 0 }));
       else if (Object.getPrototypeOf(s.a) !== a) s.a = Object.create(a) as Animal;
-      s.x += (gx - s.x) * (flying ? 1 : k);
-      s.y += (gy - s.y) * (flying ? 1 : k);
+      const snap = flying || (lines && lines.near[Math.floor(y) * r.world.w + Math.floor(x)]);
+      s.x += (gx - s.x) * (snap ? 1 : k);
+      s.y += (gy - s.y) * (snap ? 1 : k);
       s.seen = this.stamp;
       s.up = up;
       s.a.z = a.z + up;

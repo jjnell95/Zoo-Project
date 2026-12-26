@@ -40,8 +40,18 @@ export const WATERLIFE_IDS = ['platypus', 'pelican', 'leafy_seadragon'] as const
 export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
 /** They live on the ropes between climbing poles (core/treetops.ts). */
-export const TREETOP_IDS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
+export const WILLOW_CLIMBERS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
+export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque'] as const;
 export type TreetopId = typeof TREETOP_IDS[number];
+
+export const GRASSLAND_IDS=['eland','waterbuck','wild_ass','guineafowl','honey_badger','sulcata','aardwolf','amur_tiger'] as const;
+export type GrasslandId=typeof GRASSLAND_IDS[number];
+
+export const NORTHERN_IDS=['bighorn','elk','whitetail','coyote','sandhill_crane','wild_turkey','american_badger','trumpeter_swan'] as const;
+export type NorthernId=typeof NORTHERN_IDS[number];
+
+export const SOUTH_ASIA_IDS=['gaur','nilgai','chital','blackbuck','sloth_bear','fishing_cat','painted_stork','lion_tailed_macaque'] as const;
+export type SouthAsiaId=typeof SOUTH_ASIA_IDS[number];
 
 export const SPECIES_IDS = [
   // land
@@ -80,7 +90,10 @@ export const SPECIES_IDS = [
   ...COAST_IDS,
   ...LANDLIFE_IDS,
   ...WATERLIFE_IDS,
-  ...TREETOP_IDS,
+  ...WILLOW_CLIMBERS,
+  ...GRASSLAND_IDS,
+  ...NORTHERN_IDS,
+  ...SOUTH_ASIA_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -98,13 +111,13 @@ export const TERRAIN_IDS = [
 export type TerrainId = typeof TERRAIN_IDS[number];
 
 /** The ground shader counts on this order (view-ground.ts, `paving`), so add at the end. For a list to choose from, sort by cost. gravel is the dirt path, terrazzo the patterned tile. */
-export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk'] as const;
+export const PATH_IDS = ['gravel','asphalt','brick','terrazzo','boardwalk','concrete','cobblestone','flagstones','terracotta','seaglass','endgrain','fossil_walk','paw_stones','sunburst'] as const;
 export type PathId = typeof PATH_IDS[number];
 
 /** Plainest first, then by price. steel_mesh is the tall iron bars, stockade the wooden slats, split_rail post and rope, heavy_timber logs, rampart the dinosaur fence. */
 export const BARRIER_IDS = [
   'chain_link','split_rail','stockade','hedge','bamboo_screen','steel_mesh','stone_wall','electric','concrete_wall','heavy_timber',
-  'moat','glass_wall','tank_glass','rampart',
+  'moat','glass_wall','tank_glass','rampart','rock_bluff','reinforced_glass',
 ] as const;
 export type BarrierId = typeof BARRIER_IDS[number];
 
@@ -163,6 +176,7 @@ export const PROP_IDS = [
   'mermaid_fan', 'sea_whip', 'table_coral', 'organ_pipe', 'sun_coral', 'barrel_sponge',
   'bubble_coral', 'driftwood',
   ...WILDS_PROPS,
+  'sun_ledge',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:
@@ -206,6 +220,8 @@ export const BUILDING_IDS = [
   'exhibit_sign', 'welcome_arch',
   // inside exhibits: posts with ropes between them
   'climbing_pole', 'treetop_tower',
+  // Foraging, browsing and scent enrichment
+  'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

@@ -1,8 +1,8 @@
 import type { SpeciesDef, SpeciesId, BuildingId } from '../core/types.ts';
-import type { TreetopId } from './ids.ts';
+import type { WILLOW_CLIMBERS } from './ids.ts';
 
 // Animals that live on ropes and boughs. As in the main collection, ages and group sizes use the compressed game calendar.
-export const TREETOP_LIFE: Record<TreetopId, SpeciesDef> = {
+export const TREETOP_LIFE: Record<typeof WILLOW_CLIMBERS[number], SpeciesDef> = {
   siamang: {
     id: 'siamang', name: 'Siamang', plural: 'Siamangs', latin: 'Symphalangus syndactylus', group: 'land',
     biome: 'rainforest', range: 'Rainforests of Sumatra and the Malay Peninsula', status: 'EN', diet: 'omnivore',
@@ -50,7 +50,7 @@ export const TREETOP_LIFE: Record<TreetopId, SpeciesDef> = {
 };
 /** What they like to play with, apart from the climbing poles that are built for them. */
 export const TREETOP_TOYS: Partial<Record<BuildingId, SpeciesId[]>> = {
-  puzzle_feeder: ['siamang', 'spider_monkey', 'golden_lion_tamarin'],
-  tire_swing: ['siamang', 'spider_monkey'],
-  climbing_frame: ['siamang', 'spider_monkey', 'golden_lion_tamarin'],
+  puzzle_feeder: ['lion_tailed_macaque', 'siamang', 'spider_monkey', 'golden_lion_tamarin'],
+  tire_swing: ['lion_tailed_macaque', 'siamang', 'spider_monkey'],
+  climbing_frame: ['lion_tailed_macaque', 'siamang', 'spider_monkey', 'golden_lion_tamarin'],
 };
