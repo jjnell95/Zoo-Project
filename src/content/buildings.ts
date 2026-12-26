@@ -6,6 +6,23 @@ const stall = (capacity: number, serveTicks: number, price: number, margin: numb
 const inside = (x: Partial<BuildingDef>): Partial<BuildingDef> => ({ place: 'exhibit', ...x });
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   entrance: b('entrance', 'Front gate', 'entrance', 0, 0, 3, 1, 2.6, 8, 'Every guest comes in here.'),
+  // A walk through the woods
+  refill_station: b('refill_station', 'Bottle refill station', 'drink', 225, 5, 1, 1, .97, 1,
+    'Two free taps beside the path. Guests refill their bottles and take water along for later.', { onPath:true, capacity:2, serveTicks:11, relief:{ thirst:51, bladder:-5, mood:2 } }),
+  mist_arch: b('mist_arch', 'Cooling mist arch', 'decor', 205, 7, 1, 1, 1.21, 5,
+    'A fine mist comes on during hot spells. Walking through it cools guests down and saves energy.', { onPath:true }),
+  orchard_cart: b('orchard_cart', 'Orchard cart', 'food', 450, 12, 1, 1, 1.38, 4,
+    'Chilled melon, peaches and pears. A light lunch to carry to a picnic table.', stall(3,13,.31,.68,{ hunger:42, thirst:27, mood:6 },{ dining:'takeout' })),
+  forest_table: b('forest_table', 'Cedar picnic shelter', 'rest', 610, 14, 2, 2, 1.56, 9,
+    'Picnic under a cedar roof. A sheltered place to unpack lunch or rest between exhibits.', { dining:'table', needsPath:true, capacity:4, serveTicks:40, relief:{ energy:64, mood:7 } }),
+  quiet_garden: b('quiet_garden', 'Quiet garden', 'rest', 760, 16, 3, 2, 1.31, 13,
+    'Guests recharge beside a lily pool under a flowering arbor. Especially helpful when spirits are low.', { needsPath:true, capacity:3, serveTicks:48, relief:{ energy:73, mood:12 } }),
+  trail_lodge: b('trail_lodge', 'Trail rest stop', 'restroom', 1080, 31, 2, 2, 1.76, 6,
+    'Family washrooms, a changing room and a drinking tap at the trailhead. A good stop before a long walk.', { needsPath:true, capacity:10, serveTicks:20, relief:{ bladder:100, energy:24, thirst:25, mood:4 } }),
+  coral_nursery: b('coral_nursery', 'Coral nursery', 'teach', 1540, 43, 2, 2, 1.52, 9,
+    'See coral fragments grow on racks. Guests learn more when a marine biologist is diving within eight tiles.', stall(8,44,.22,.71,{ learning:16, mood:9 },{ research:'saltwater' })),
+  fossil_gallery: b('fossil_gallery', 'Fossil gallery', 'house', 2250, 57, 3, 2, 1.84, 10,
+    'A mounted skeleton and a window into fossil preparation. Guests learn more with a paleontologist working nearby.', stall(10,52,.35,.8,{ learning:18, mood:10 },{ research:'fieldwork' })),
   // food, drink, comfort
   snack_kiosk: b('snack_kiosk', 'Hot dog stand', 'food', 480, 14, 1, 1, 1.45, 2, 'Hot dogs with mustard. Hungry guests love it, and then they want a drink.', stall(3, 24, 0.35, 0.7, { hunger: 55, thirst: -10, mood: 3 }, { dining: 'takeout' })),
   soda_fountain: b('soda_fountain', 'Drink stand', 'drink', 420, 12, 1, 1, 1.8, 2, 'Ice-cold drinks for thirsty guests.', stall(3, 16, 0.2, 0.8, { thirst: 65, bladder: -14, mood: 3 })),

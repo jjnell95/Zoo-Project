@@ -1,3 +1,4 @@
+import { TRAIL_BUILDINGS } from './models-trails.ts';
 import { AQUASCAPES } from './models-aquascapes.ts';
 import * as THREE from 'three';
 import { art, type BuildingModel } from './asset-registry.ts';
@@ -57,7 +58,7 @@ export function propModel(id: PropId, variant: number, season: Season): THREE.Bu
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
   return k.grown(def.height, reachOf(id), BOUGHS[id]);
 }
-const BUILD: Record<BuildingId, Build> = { ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS, ...SIGNS, ...TREETOPS };
+const BUILD: Record<BuildingId, Build> = { ...TRAIL_BUILDINGS, ...VENUES, ...PROMENADE, ...MIDWAY, ...FAIR, ...PARK, ...WORKS, ...HOUSES, ...TOYS, ...SIGNS, ...TREETOPS };
 const made = (k: Kit) => (k.empty ? undefined : k.build());
 
 /** Footprint centred on x/z at rot 0 (front faces +z), standing on y=0. `glow`: parts that light up (globes, windows). `spin`: a part that turns about its own y axis (carousel). */

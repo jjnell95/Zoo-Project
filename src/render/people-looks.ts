@@ -90,7 +90,8 @@ export const handbagFor = (look: number) => { const c = pickOf(['#C22F55', '#6B4
 /** A stroller, with who sits in it: skin and shirt are the child's own. */
 export const strollerFor = (o: Outfit, look: number) => { const s = pickOf(['#E8403A', '#2F7FD6', '#3FAE4F', '#F0862B', '#8E4FC0'], look, 67), hex = (d: Float32Array, i: number) => '#' + col.setRGB(d[i], d[i + 1], d[i + 2]).getHexString(); return piece('stroller', 'ground', s, hex(o.pieces.find(e => e.part === 'head')!.dye, 0), hex((o.pieces.find(e => e.part === 'torso' || e.part === 'stripes') ?? o.pieces[0]).dye, 0)); };
 export const CAMERA = piece('camera', 'handR', '#3A2F40');
-export const TOOL: Record<'bucket' | 'pail' | 'broom' | 'case' | 'flag' | 'notes', Piece> = {
+export const TOOL: Record<'bucket' | 'pail' | 'broom' | 'case' | 'flag' | 'notes' | 'bottle', Piece> = {
+  bottle:piece('flask','handR','#298A92','#FEB643','#FFF6D2'),
   notes:piece('notebook','handR','#873D20','#FFFADE','#4B3124'),
   bucket: piece('bucket', 'handR', '#B9C3C8', '#6DB648', '#7C868C'), pail: piece('bucket', 'handR', '#FFC62B', '#9FC2D6', '#FFFFFF'), broom: piece('broom', 'handR', '#C08A4E', '#E9BE4C', '#8A5A34'),
   case: piece('bag', 'handR', '#FFFFFF', '#D8372F', '#D8372F'), flag: piece('flag', 'handR', '#FF8A1F', '#FFF3CF'),

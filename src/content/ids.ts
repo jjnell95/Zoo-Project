@@ -224,6 +224,9 @@ export const RELIC_IDS = [
 export type RelicId = typeof RELIC_IDS[number];
 export type PropId = typeof PROP_IDS[number] | RelicId;
 
+export const TRAIL_AMENITIES = [
+  'refill_station', 'mist_arch', 'orchard_cart', 'forest_table', 'quiet_garden', 'trail_lodge', 'coral_nursery', 'fossil_gallery',
+] as const;
 export const BUILDING_IDS = [
   'entrance',
   // food, drink, comfort
@@ -254,6 +257,7 @@ export const BUILDING_IDS = [
   'climbing_pole', 'treetop_tower',
   // Foraging, browsing and scent enrichment
   'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
+  ...TRAIL_AMENITIES,
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

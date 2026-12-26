@@ -255,6 +255,16 @@ function advance(s: Sim, g: GuestGroup, v: Visit, speed: number): 'going' | 'the
 function onTile(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
   const w = s.state.world;
   if (w.path[tile]) v.at = tile;
+  if(s.d.buildingAt[tile]&&(v.cooledUntil??0)<=s.state.tick&&today(s).weather==='hot'){
+    const arch=s.d.byId.building(s.d.buildingAt[tile]);
+    if(arch?.def==='mist_arch'&&arch.open){
+      // No queue or ticket. Repeated trips under the same arch cannot
+      // compound the benefit while the group is still cool.
+      v.cooledUntil=s.state.tick+105;
+      feel(g,3);arch.used+=g.members.length*v.parties;
+      note(s,g,v,'visit',arch.id,arch.def);
+    }
+  }
   const pretty = s.d.scenery[tile], mess = w.litter[tile];
   if (pretty > 3) {
     feel(g, Math.min(0.3, pretty * 0.02)); v.plain = 0;
@@ -433,7 +443,7 @@ function tableForLunch(s: Sim, g: GuestGroup, v: Visit): boolean {
   let best: Service | undefined, distance = limit;
   for (const c of services(s).list) {
     if (c.def.dining !== 'table' || c.door < 0 || !c.b.open || shuns(s, v, c.b.id)) continue;
-    const shade = c.b.def === 'picnic_pavilion' && (d.weather === 'rain' || d.weather === 'hot' || d.weather === 'snow');
+    const shade = (c.b.def === 'picnic_pavilion' || c.b.def==='forest_table') && (d.weather === 'rain' || d.weather === 'hot' || d.weather === 'snow');
     const effort = steps[c.door] - (shade ? 4 : 0);
     if (steps[c.door] >= limit || effort >= distance || c.serving.length + (d.bound.get(c.b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
     distance = effort;
@@ -466,14 +476,17 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
     if (price > 0 && price > g.money) continue;
     let score = Math.min(gives, 100 - g[need]) * (0.6 + urgency) + 45 - far * 1.5 - Math.max(0, ahead - cap + 1) * 7 - (base > 0 ? Math.max(0, price / base - 1) * 24 : 0);
     if (d.weather === 'rain' || d.weather === 'snow') {
-      if (c.def.dining === 'restaurant' || c.b.def === 'picnic_pavilion') score += 14;
+      if (c.def.dining === 'restaurant' || (c.b.def === 'picnic_pavilion' || c.b.def==='forest_table')) score += 14;
     }
     if (d.weather === 'hot' && (c.b.def === 'smoothie' || c.b.def === 'lemonade')) score += 9;
     if (c.b.def === 'fish_chips' && g.seen.some(id => SPECIES[id].group === 'marine')) score += 15;
     if (c.b.def === 'ice_cream_cart') score += d.summer ? 18 : d.winter ? -40 : 0;
     if (c.b.def === 'coffee') score += d.winter ? 22 : d.summer ? -10 : 4;
     if (c.b.def === 'lemonade') score += d.summer ? 18 : d.winter ? -14 : 0;
-    if (c.b.def === 'family_room' && kids(g)) score += 14;
+    if ((c.b.def === 'family_room' || c.b.def==='trail_lodge') && kids(g)) score += 14;
+    if (c.b.def==='refill_station' && !v.bottle) score+=d.weather==='hot'?20:9;
+    if (c.b.def==='quiet_garden' && g.mood<60) score+=20;
+    if (c.b.def==='orchard_cart' && d.weather==='hot') score+=11;
     score += rand(s.state) * 8;
     if (score > top) { top = score; best = c; }
   }
@@ -493,6 +506,8 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     if (b.def === 'swan_lake') want = d.winter ? 12 : (g.members.length === 2 ? 81 : 48);
     else if (b.def === 'bee_flight') want = n ? 76 : 23;
     else if (b.def === 'nursery') want = s.state.animals.some(a => a.born >= 0 && !isAdult(s, a)) ? 75 : n ? 47 : 31;
+    else if (b.def==='coral_nursery') want=g.seen.some(id=>SPECIES[id].group==='marine')?74:34;
+    else if (b.def==='fossil_gallery') want=g.seen.some(id=>SPECIES[id].group==='prehistoric')?79:38;
     else if (b.def === 'pan_mine') want = n ? 59 : 22;
     else if (b.def === 'touch_pool') want = (n ? 57 : 38) + (g.seen.some(id => SPECIES[id].group === 'marine') ? 19 : 0);
     else if (b.def === 'sponsor') want = beneficiary(s, g) ? g.mood * 0.75 : 0;
@@ -920,6 +935,12 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     const strength = b.def === 'amphitheater' && !st.staff.some(p => p.role === 'educator') ? 0.35 : 1;
     for (const n of ['hunger', 'thirst', 'bladder', 'energy', 'learning'] as const) g[n] = clamp(g[n] + (r[n] ?? 0) * strength, 0, 100);
     feel(g, (r.mood ?? 0) * strength);
+    if(b.def==='coral_nursery'||b.def==='fossil_gallery'){
+      const centerX=b.x+(b.rot%2?def.d:def.w)/2,centerY=b.y+(b.rot%2?def.w:def.d)/2;
+      const expert=st.staff.find(p=>p.state==='work'&&dist(p.x,p.y,centerX,centerY)<=8&&
+        (b.def==='coral_nursery'?p.role==='aquarist'&&!!p.dive:p.role==='paleontologist'));
+      if(expert){g.learning=Math.min(100,g.learning+10);feel(g,4);}
+    }
     const mark = attractionStamp(def);
     if (mark) stamp(s, g, v, mark, b.def);
     if (def.role === 'food' || def.role === 'drink' && !def.onPath) {
@@ -929,11 +950,14 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
         if (g.carry === 'none') g.carry = 'food';
       }
       if (!v.meal && chance(st, 0.35)) remark(s, g, v, def.role === 'food' ? 'meal' : 'drink', about);
+    } else if (b.def==='refill_station'){
+      v.bottle=32;
+      if(chance(st,.4))remark(s,g,v,'drink',about);
     } else if (def.role === 'drink') { if (chance(st, 0.12)) remark(s, g, v, 'water'); }
     else if (def.role === 'restroom') { if (chance(st, 0.2)) remark(s, g, v, 'relief', about); }
     else if (def.role === 'rest') {
       if (def.dining === 'table' && v.snack && st.tick >= v.snack) tidy(s, g, v, v.at);
-      if (b.def === 'bench' && chance(st, 0.25)) remark(s, g, v, 'bench', about);
+      if ((b.def === 'bench'||b.def==='quiet_garden'||b.def==='forest_table') && chance(st, 0.25)) remark(s, g, v, 'bench', about);
     }
     else if (def.role === 'firstaid') { if (chance(st, 0.5)) remark(s, g, v, 'aid'); }
     else {
@@ -1025,9 +1049,16 @@ function drain(g: GuestGroup, d: Day): void {
   for (const m of g.members) if (m.kind === 'senior') load = 1.25; else if (m.kind === 'child') load = Math.max(load, 1.12);
   g.hunger = Math.max(0, g.hunger - 0.06);
   const outside = walking || g.state === 'view';
-  const heat = d.weather === 'hot' && outside ? g.visit?.sunhat ? 0.92 : 1.14 : 1;
+  const cooled=d.weather==='hot'&&outside&&(g.visit?.cooledUntil??0)>d.tick;
+  const heat = cooled?.67:d.weather === 'hot' && outside ? g.visit?.sunhat ? 0.92 : 1.14 : 1;
+  if(cooled)load*=.65;
   if (outside && d.weather === 'rain' && !g.visit?.umbrella) load *= 1.12;
   g.thirst = Math.max(0, g.thirst - 0.073 * hot * heat);
+  if(g.visit?.bottle&&g.thirst<62){
+    const sip=Math.min(g.visit.bottle,8);
+    g.visit.bottle-=sip;g.thirst+=sip;
+    if(!g.visit.bottle)delete g.visit.bottle;
+  }
   g.bladder = Math.max(0, g.bladder - 0.05);
   g.energy = Math.max(0, g.energy - (walking ? 0.105 : g.state === 'rest' ? 0 : 0.05) * load);
   if (g.hunger < 14) feel(g, -0.05);

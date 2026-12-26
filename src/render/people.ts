@@ -233,6 +233,11 @@ export class PeopleRenderer {
     P.look = Math.sin(time * 0.5 + b.phase * 3 + k) * 0.32 * calm; P.lean += Math.sin(time * 0.8 + k) * 0.015 * calm;
     if (i === p.mount) { if (p.pram) { reach(P.L, 1, 0.42, -0.04, 0, true); reach(P.R, 1, 0.42, -0.04, 0, true); P.lean += 0.05; } else { reach(P.L, 1, 0.95, -0.05, 0.25, true); reach(P.R, 1, 0.95, -0.05, -0.25, true); } return null; }
     const free = !b.extra.some(e => e.joint === JOINT.handR);
+    if(free&&i===0&&g.visit?.bottle&&g.state!=='view'){
+      const sip=calm*Math.max(0,Math.sin(time*1.6+b.key));
+      reach(P.R,1,.42+1.25*sip,0,.08+.38*sip,true);P.tipR=-1.28*sip;P.nod=-.16*sip;
+      return TOOL.bottle;
+    }
     if (calm < 0.5) { if (child && g.thoughtTone > 0 && hash2(k, Math.floor(time / 2), 35) < 0.3) { P.drop -= Math.abs(Math.sin(time * 9)) * 0.03; if (free) reach(P.R, 1, 2.3, 0.4, 0, false); } return null; }      // a skip and a hop on a good day
     // Turns of four and a half seconds, eased in and out: point it out, take the picture, wave, cheer, jump up and down.
     const t = time / 4.5 + hash2(k, 29), turn = Math.floor(t), f = t - turn, w = smooth(clamp(Math.min(f, 1 - f) * 7, 0, 1)) * calm, roll = hash2(k, turn, 30), glad = g.thoughtTone > 0;
