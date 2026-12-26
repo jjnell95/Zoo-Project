@@ -2,7 +2,7 @@ import type { Animal, Command, Sim, SpeciesId } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 import { grown, yearsOld } from './animal-memory.ts';
 
-export const carriesEggs=(id:SpeciesId)=>id==='seahorse'||id==='leafy_seadragon';
+export const fatherBroods=(id:SpeciesId)=>id==='kiwi'||id==='seahorse'||id==='leafy_seadragon';
 
 /** A plan can be made ahead of time. The animals still need to be
  * healthy and settled together when the next month starts. */
@@ -65,6 +65,6 @@ export function canPair(a:Animal,b:Animal){
 
 export function raisingYoung(s:Sim,f:Animal,group:readonly Animal[]){
   const sp=SPECIES[f.species];
-  if(carriesEggs(f.species)&&group.some(a=>a.damOfYoung===f.id))return true;
+  if(fatherBroods(f.species)&&group.some(a=>a.damOfYoung===f.id))return true;
   return group.some(a=>a.dam===f.id&&yearsOld(s,a)<Math.min(1,sp.maturity*.6));
 }

@@ -5,7 +5,7 @@ import type { LandscapeAnimalId } from './ids.ts';
 import type { Landscape } from './wilds.ts';
 
 export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra'] as const;
-export type NatureSpecies=LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar';
+export type NatureSpecies=LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
 export type RegionId=typeof REGION_IDS[number];
 export const isRegion=(id:unknown):id is RegionId=>REGION_IDS.includes(id as RegionId);
 
@@ -36,7 +36,7 @@ export const REGIONS:Record<RegionId,Region>={
   },
   sierra:{
     label:'Sierra',climate:'continental',biome:'alpine',
-    animals:['bighorn','cougar'],
+    animals:['bighorn','cougar','california_condor'],
     landscape:{
       name:'High Sierra',group:'Sierra',
       hint:'Break up pale granite with flower meadows, pine groves and cold pools. Plant giant sequoias in sheltered valleys.',

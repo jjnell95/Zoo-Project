@@ -167,6 +167,8 @@ export interface Cue {
   shower?: {lift:number;spray:number};       // final scoop of a drink
   brooding?: boolean;                         // a male seahorse carrying developing young
   flightTime?: number;                           // simulated seconds since takeoff
+  hover?:boolean;
+  circle?:number;                                 // signed radius of a condor's turn
   crossing?: number;                              // fraction of the current flight
   turn: number; climb: number;                           // turning rate and vertical travel angle
   power?: number;                                       // effort left on a glide

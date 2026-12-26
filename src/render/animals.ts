@@ -763,6 +763,8 @@ export class AnimalRenderer {
     if (c.bite) c.bite /= k.scale;
     c.t = time + c.seed * 100; c.grown = grown; c.droop = a.sick ? 1 : 0;
     // A paused flight keeps the exact wing position, including on reload.
+    c.hover=a.flight?.hover;
+    c.circle=a.flight?.circle;
     if (a.flight) {
       const elapsed = Math.max(0, sim.state.tick - a.flight.start - 1 + alpha);
       c.crossing = Math.min(1, elapsed / Math.max(1, a.actUntil - a.flight.start));
@@ -930,6 +932,13 @@ export class AnimalRenderer {
       const length=r.spec.len*s,forward=.331*length;
       return {wingspan:0,seated,sniff,heading,tucked,dx:Math.cos(heading)*forward,dz:Math.sin(heading)*forward,
         rise:-POND_SURFACE+.041*length,length:1.23*length,height:.736*length};
+    }
+    if(a.species==='brown_pelican'&&a.act==='swim'&&a.plan==='fish'){
+      // Keep the landing splash and the top of the rising wings in view.
+      const length=r.spec.len*s;
+      return {wingspan:(r.spec.wingspan??0)*s,seated,sniff,heading,tucked,
+        dx:Math.cos(heading)*half,dz:Math.sin(heading)*half,
+        rise:-POND_SURFACE+.56*length,length:1.4*length,height:1.54*length};
     }
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;

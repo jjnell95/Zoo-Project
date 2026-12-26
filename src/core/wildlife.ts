@@ -1,5 +1,6 @@
 import { AQUARIA_ANIMALS } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
+import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { LANDSCAPE_ANIMALS, GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
 import { featuredRegion } from '../content/regions.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
@@ -32,7 +33,7 @@ export const LAND_REPTILES = new Set<SpeciesId>([
   'marine_iguana',
 ]);
 export const LAND_BIRDS = new Set<SpeciesId>([
-  'roadrunner','great_grey_owl',
+  'roadrunner','great_grey_owl','kiwi','australian_pelican','brown_pelican',
   'painted_stork','wild_turkey','trumpeter_swan','sandhill_crane',
   'guineafowl',
   ...CANOPY_BIRDS,
@@ -83,7 +84,7 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);

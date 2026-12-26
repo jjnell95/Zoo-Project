@@ -65,6 +65,8 @@ export const AQUARIA_ANIMALS = ['axolotl','anglerfish','frogfish'] as const;
 
 export const UNDERSTORY_ANIMALS = ['javan_rhino','sumatran_rhino','amur_leopard','crab_raccoon','ground_pangolin','echidna','mole_rat'] as const;
 
+export const SKY_BIRDS_ANIMALS = ['american_kestrel','kestrel','california_condor','andean_condor','brown_pelican','australian_pelican','kiwi'] as const;
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -109,6 +111,7 @@ export const SPECIES_IDS = [
   ...LANDSCAPE_ANIMALS,
   ...AQUARIA_ANIMALS,
   ...UNDERSTORY_ANIMALS,
+  ...SKY_BIRDS_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

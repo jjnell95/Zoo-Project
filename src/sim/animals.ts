@@ -4,7 +4,7 @@ import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
 import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
-import { carriesEggs, canPair, raisingYoung, waitingFor } from './breeding.ts';
+import { fatherBroods, canPair, raisingYoung, waitingFor } from './breeding.ts';
 import { bornHere } from './adoption.ts';
 import { colorsFor, inheritColor, type ColorGenes } from '../core/animal-colors.ts';
 import { clamp } from '../core/grid.ts';
@@ -262,18 +262,22 @@ function court(s: Sim, f: Animal): void {
   const st = s.state, sp = SPECIES[f.species];
   if (waitingFor(s,f)) return;
   const here = s.d.animalsIn(f.exhibit).filter(a => a.species === f.species);
-  const pouch = carriesEggs(f.species);
+  const father = fatherBroods(f.species);
   const males = here.filter(a => a.sex === 'm' && canPair(f,a) && !waitingFor(s,a));
   if (!males.length || raisingYoung(s,f,here)) return;
   const m = pick(st, males), close = kinship(s, f.id, m.id), room = suitability(s, f).parts.find(p => p.key === 'space')?.score ?? 0;
   const crowding = (room < 60 ? 0.3 : room < 85 ? 0.7 : 1) * (here.length >= sp.groupMax * 1.5 ? 0 : here.length > sp.groupMax ? 0.3 : 1);
   if (!chance(st, sp.breed * crowding * (1 - 2 * Math.min(0.5, close)) * (1 - Math.min(0.5, f.inbreeding)) * (studbooks(s) ? 1.3 : 1))) return;
-  const carrier = pouch ? m : f;
+  const carrier = father ? m : f;
   carrier.pregnant = st.tick + Math.round(sp.gestation * TICKS_PER_MONTH);
   carrier.sireOfYoung = m.id;
-  if(colorsFor(sp.id).length)carrier.mateColors=[...((pouch?f:m).colors??[0,0])];
-  if (pouch) {
+  if(colorsFor(sp.id).length)carrier.mateColors=[...((father?f:m).colors??[0,0])];
+  if (father) {
     carrier.damOfYoung = f.id;
+    if(f.species==='kiwi'){
+      sayAbout(s,m,'expecting','info',`${m.name} is incubating ${f.name}’s clutch in a burrow. Watch for a downy kiwi chick!`);
+      return;
+    }
     sayAbout(s, m, 'expecting', 'info', `${m.name} is carrying eggs from ${f.name} ${f.species === 'seahorse' ? 'in his pouch' : 'under his tail'}. Watch for tiny ${f.species === 'seahorse' ? 'seahorses' : 'seadragons'}!`);
     return;
   }

@@ -84,6 +84,8 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   axolotl:[.32,.68,.15], anglerfish:[.47,.55,.21], frogfish:[0.51,0.55,0.22],
   javan_rhino:[.622,.438,.169], sumatran_rhino:[.606,.438,.169], amur_leopard:[.636,.865,.115],
   crab_raccoon:[.582,.832,.157], ground_pangolin:[.474,.617,.118], echidna:[.621,.498,.231], mole_rat:[.56,.721,.118],
+  american_kestrel:[.35,.67,.175], kestrel:[.35,.67,.175], california_condor:[.475,.57,.18], andean_condor:[.475,.57,.18],
+  brown_pelican:[.56,.46,.15], australian_pelican:[.56,.46,.15], kiwi:[.63,.35,.21],
   wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1], leafy_seadragon: [0.47, 0.56, 0.06],
   cuttlefish: [0.52, 0.54, 0.23], spider_crab: [0.53, 0.49, 0.46], mahi: [0.49, 0.51, 0.09],
   wrasse: [0.49, 0.52, 0.15], moorish_idol: [0.46, 0.54, 0.12], triggerfish: [0.51, 0.5, 0.14],

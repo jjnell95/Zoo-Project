@@ -16,6 +16,7 @@ const plans:Record<NatureSpecies,Plan>={
   raccoon:['Fern Creek',10,8,5,group(1,1,1)],
   black_bear:['Salmonberry Hollow',12,9,7,group(1,0,1,1)],
   elk:['Redwood Clearing',15,11,4,group(3,1,1)],
+  california_condor:['Condor Rim',14,10,5,group(1,1)],
   bighorn:['Granite Pass',13,10,7,group(3,1,0,1)],
   cougar:['Sequoia Bluff',11,9,3,group(1,0,1)],
   moose:['Mosswater Pool',15,10,6,group(1,1,1)],

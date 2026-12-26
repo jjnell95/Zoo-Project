@@ -166,9 +166,11 @@ function openWing(j: Joints, k: number, droop: number, beat = 0): void {
     j.rz[h] = 1.2 * k; j.rx[h] = q * (.26 * k + beat * .5); j.sy[h] = mix(.42, 1, k); j.sz[h] = 1;
   }
 }
-const pelican: RigSpec = {
+export function pelicanRig(kind:'white'|'brown'|'australian'):RigSpec {
+  const brown=kind==='brown',aus=kind==='australian';
+  return {
   joinedNeck: true,
-  size: .4, len: 1.5, young: .33, female: .86, wingspan: 2.5,
+  size:brown?.337:aus?.419:.4, len: 1.5, young: .33, female: .86, wingspan: 2.5,
   plan: { ...BIRD, walk: 'waddle', run: 'waddle', stride: 1.15, bob: 0, neckW: [.42, .58], neckMax: 2.7, headDown: -.75, eat: 'peck', drink: 'peck', sleep: ['tuck'], sit: 'perch', oneLeg: .05, shy: .4, look: 1.1, waterline: .43, swimPitch: .06, airing: true, runNeck: -.05,
     pose: (j, c) => {
       const [n1, n2, head, jaw, pouch] = [j.rig.neck[0], j.rig.neck[1], j.rig.head, j.rig.jaw, j.at('pouch')], p = c.p, t = c.t, s = c.seed * 9, wet = p.limp * (c.act === 'swim' ? 1 : 0);
@@ -178,6 +180,19 @@ const pelican: RigSpec = {
       if (c.act === 'sleep') { j.rz[head] = -1.3; j.ry[head] = 0; j.ry[n1] = j.ry[n2] = 0; j.rz[n1] = .95; j.rz[n2] = -.5; j.rx[head] = 0; }        // the bill laid down on the breast
       let hang = 1, wide = 1, open = 0;
       if (wet > .01) {
+        if(brown){
+          const lift=(c.peer??0)*wet, tilt=(c.plunge??0)*wet;
+          const beat=c.beat??-1, dive=beat<0?0:beat>.8?clamp((beat-.96)*8,0,1):clamp(.9-Math.abs(beat-.065)*8,0,1);
+          j.oy[0]+=lift*1.26;
+          j.rz[0]+=.094*lift-.32*tilt-.49*dive;
+          j.rz[n1]-=.62*lift+.23*dive;
+          j.rz[head]+=.51*lift-.19*dive;
+          for(const l of j.rig.legs){
+            j.rz[l.upper]=mix(j.rz[l.upper],-1.08,lift);
+            j.rz[l.lower]=mix(j.rz[l.lower],-.94,lift);
+          }
+          if(lift>.01)openWing(j,Math.min(1,lift*1.46)*(1-.54*dive),.07,lift*.54*Math.sin(t*14.2+s));
+        }
         const d = scoop(c.beat ?? -1), paddle = Math.sin(t * 4.6 + s) * c.mv;
         // Down together: the neck throws the bill in as far as the eyes, the pouch balloons, and up it comes to drain on the breast before the toss.
         j.rz[n1] += (-1.02 * d.down + .1 * d.full * (1 - d.down)) * wet; j.rz[n2] += (-.9 * d.down + .16 * d.toss) * wet; j.rz[head] += (.86 * d.down - .34 * d.full * (1 - d.down) * (1 - d.toss) + 1.1 * d.toss) * wet;
@@ -190,54 +205,62 @@ const pelican: RigSpec = {
     } },
   sitter: c => { c.p.nyaw = .1; c.p.hyaw = .12; },
   build(b) {
-    const chick = b.v.young, cock = b.v.male && !chick, tag = chick ? 'chick' : '', W = chick ? '#8E7763' : SNOW, S = chick ? '#7A6452' : '#F1E9E1', R = chick ? '#A8937E' : ROSE, F = chick ? '#55463F' : JET;
-    const face = chick ? '#8C7F79' : cock ? '#F0B79A' : '#F08B42', leg = chick ? '#7C6C62' : '#F0A06A';
+    const chick = b.v.young, cock = b.v.male && !chick, tag = chick ? 'chick' : '', W=chick?'#8E7763':brown?'#766B65':SNOW,
+      S=chick?'#7A6452':brown?'#A59D91':'#F1E9E1', R=chick?'#A8937E':brown?'#4F403D':ROSE,
+      F=chick?'#55463F':brown?'#393033':JET, crown=brown&&!chick?'#FBE19A':W,
+      dark=aus&&!chick?JET:W, wing=aus&&!chick?'#34333B':brown&&!chick?'#56535B':S;
+    const face = chick ? '#8C7F79' : brown?'#67493E':aus?'#F3CF5A':cock?'#F0B79A':'#F08B42',
+      leg=chick?'#7C6C62':brown?'#594D4B':aus?'#8B7975':'#F0A06A';
     b.part('torso', null, [-.05, .45, 0], s => {
       s.hull([[-.5, .5, .42, .05], [-.42, .565, .345, .128], [-.24, .645, .262, .198], [-.02, .676, .24, .222], [.16, .662, .272, .19], [.27, .6, .335, .128], [.32, .53, .4, .06]], shade(W, W, R, 50, 128), { seg: 11 });
-      if (!chick) s.stamp(blot(0, .455, .075, 12, .12, .9, 1.1), '#F4DFA6', { from: 'front', eps: .003 });
+      if (!chick&&!aus&&!brown) s.stamp(blot(0, .455, .075, 12, .12, .9, 1.1), '#F4DFA6', { from: 'front', eps: .003 });
     }, { tag });
-    b.part('tail', 'torso', [-.44, .49, 0], s => { for (let i = -3; i <= 3; i++) s.lock([-.42, .515 - .004 * i * i, .024 * i], [-.625 + .012 * i * i, .44, .05 * i], .07, [.1, 1, .06 * i], W, S, true); }, { tag });
+    b.part('tail', 'torso', [-.44, .49, 0], s => { for (let i = -3; i <= 3; i++) s.lock([-.42, .515 - .004 * i * i, .024 * i], [-.625 + .012 * i * i, .44, .05 * i], .07, [.1, 1, .06 * i], dark, aus?F:S, true); }, { tag });
     // The arm, with the long white feathers that lie over everything else when it is shut, and the dark row that only shows along its edge.
     b.pair('wing', 'torso', [.15, .605, .16], s => {
       s.limb([[-.36, .5, .035, .012], [-.2, .53, .08, .03], [0, .55, .105, .044], [.13, .55, .085, .04], [.2, .54, .04, .02]], shade(W, W, S, 40, 140), { seg: 8, z: [.15, .185, .205, .195, .165] });
       const n = s.fine ? 7 : 5;
       for (let i = 0; i < n; i++) { const u = i / (n - 1); s.lock([-.02 - .16 * u, .4 + .17 * u, .2 - .004 * u], [-.47 - .05 * Math.sin(u * 3), .33 + .18 * u, .168], .075, [-.1, -.05, 1], F, F, true); }
-      for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) { const u = i / (n - 1), x = .13 - .13 * r; s.lock([x - .02 * u, .43 + .185 * u, .222 - .02 * u], [x - .24 - .045 * r, .365 + .19 * u, .205 - .012 * r - .02 * u], .08, [-.12, -.05 + .3 * u, 1], r ? W : S, W, true); }
+      for (let r = 0; r < 3; r++) for (let i = 0; i < n; i++) { const u = i / (n - 1), x = .13 - .13 * r; s.lock([x - .02 * u, .43 + .185 * u, .222 - .02 * u], [x - .24 - .045 * r, .365 + .19 * u, .205 - .012 * r - .02 * u], .08, [-.12, -.05 + .3 * u, 1], r ? dark : S, r===1&&brown?S:wing, true); }
     }, { chiral: true, tag });
     // The hand folds back along the flank under them. Drawn open, black to the wrist.
     b.pair('hand', 'wing', [.13, .415, .212], s => {
       const n = s.fine ? 11 : 6;
       for (let i = 0; i < n; i++) { const u = i / (n - 1), l = .78 - .34 * u ** 1.5; s.lock([.1 - .1 * u, .425 - .01 * u, .208 - .003 * i], [.1 - .1 * u - l * Math.cos(.62 * u), .425 - l * Math.sin(.62 * u) * .92, .196 - .003 * i], .085, [0, -.06, 1], F, F, true); }
-      for (let i = 0; i < 6; i++) { const u = i / 5; s.lock([.135 - .09 * u, .43, .218], [-.16 + .03 * u, .425 - .2 * u, .21], .075, [0, 0, 1], W, W, true); }
-      s.limb([[.15, .42, .022, .012], [0, .43, .02, .012], [-.16, .428, .008, .005]], W, { z: .214, seg: 6 });
+      for (let i = 0; i < 6; i++) { const u = i / 5; s.lock([.135 - .09 * u, .43, .218], [-.16 + .03 * u, .425 - .2 * u, .21], .075, [0, 0, 1], dark, wing, true); }
+      s.limb([[.15, .42, .022, .012], [0, .43, .02, .012], [-.16, .428, .008, .005]], dark, { z: .214, seg: 6 });
     }, { chiral: true, tag });
-    b.part('neck', 'torso', [.215, .52, 0], s => s.limb([[.12, .49, .15, .15], [.235, .565, .108, .1], [.315, .66, .072, .066], [.342, .76, .057, .053], [.325, .835, .0525, .0485]], shade(W, W, R, 40, 135), { seg: 10, bends: 3, caps: 'start' }), { tag });
+    b.part('neck', 'torso', [.215, .52, 0], s => s.limb([[.12, .49, .15, .15], [.235, .565, .108, .1], [.315, .66, .072, .066], [.342, .76, .057, .053], [.325, .835, .0525, .0485]], brown&&!chick?shade('#733930','#E4D4B7',SNOW,79,125):shade(W, W, R, 40, 135), { seg: 10, bends: 3, caps: 'start' }), { tag });
     b.part('neck2', 'neck', [.33, .815, 0], s => {
-      s.limb([[.337, .775, .046, .042], [.327, .826, .0533, .0493], [.3, .885, .05, .046], [.263, .97, .047, .043], [.255, 1.045, .05, .046], [.285, 1.105, .056, .052]], shade(W, W, R, 40, 135), { seg: 9, bends: 2 });
+      s.limb([[.337, .775, .046, .042], [.327, .826, .0533, .0493], [.3, .885, .05, .046], [.263, .97, .047, .043], [.255, 1.045, .05, .046], [.285, 1.105, .056, .052]], brown&&!chick?shade('#733930','#E4D4B7',SNOW,79,125):shade(W, W, R, 40, 135), { seg: 9, bends: 2 });
     }, { tag });
     b.part('head', 'neck2', [.275, 1.09, 0], s => {
-      s.limb([[.225, 1.11, .044, .044], [.27, 1.136, .062, .056], [.322, 1.136, .058, .052], [.368, 1.12, .042, .038], [.4, 1.106, .024, .03]], W, { seg: 10 });
+      s.limb([[.225, 1.11, .044, .044], [.27, 1.136, .062, .056], [.322, 1.136, .058, .052], [.368, 1.12, .042, .038], [.4, 1.106, .024, .03]], shade(crown,crown,brown&&!chick?SNOW:W,60,101), { seg: 10 });
       // Bare skin round the eye runs into the bill, and the feathers come down between in a point.
       s.stamp([[.285, 1.134], [.31, 1.164], [.352, 1.156], [.405, 1.125], [.41, 1.094], [.35, 1.093], [.305, 1.108]], face, { eps: .003 });
-      if (!chick) for (let i = 0; i < (cock ? 5 : 8); i++) s.lock([.236 - .004 * i, 1.158 - .012 * i, .01 * Math.sin(i * 3)], [(cock ? .17 : .135) + .008 * i, 1.135 - .03 * i, .026 * Math.sin(i * 5)], .02, [-.4, .8, .2], W, '#F2E2BF');
-      if (cock) s.limb([[.345, 1.15, .012, .018], [.378, 1.142, .018, .022], [.41, 1.118, .008, .016]], '#F5B25A', { seg: 8 });
-      s.hull([[.372, 1.118, 1.086, .032], [.46, 1.094, 1.068, .026], [.62, 1.052, 1.034, .027], [.745, 1.018, 1.0, .032], [.8, 1.0, .984, .026], [.816, .99, .978, .014]], (a, i) => (chick ? '#77706E' : a > 62 || i > 3 ? '#E9A98A' : '#9FB0BE'), { seg: 9, soft: 14 });
+      if (!chick) for (let i = 0; i < (cock ? 5 : 8); i++) s.lock([.236 - .004 * i, 1.158 - .012 * i, .01 * Math.sin(i * 3)], [(cock ? .17 : .135) + .008 * i, 1.135 - .03 * i, .026 * Math.sin(i * 5)], .02, [-.4, .8, .2], crown, '#F2E2BF');
+      if (cock&&!aus&&!brown) s.limb([[.345, 1.15, .012, .018], [.378, 1.142, .018, .022], [.41, 1.118, .008, .016]], '#F5B25A', { seg: 8 });
+      s.hull([[.372, 1.118, 1.086, .032], [.46, 1.094, 1.068, .026], [.62, 1.052, 1.034, .027], [.745, 1.018, 1.0, .032], [.8, 1.0, .984, .026], [.816, .99, .978, .014]], (a, i) => (chick ? '#77706E' : aus?(a>62?'#DF7A77':'#FFBBB2'):brown?(a>66?'#9F8771':'#BAB1A4'):a > 62 || i > 3 ? '#E9A98A' : '#9FB0BE'), { seg: 9, soft: 14 });
       s.limb([[.79, .996, .011, .015], [.822, .985, .012, .013], [.834, .962, .004, .004]], chick ? '#5B5250' : '#DB4B32', { seg: 6 });
-      s.gaze(.334, 1.133, .0155, '#170D0D', { iris: chick ? '#5B473D' : '#7E2A1E', lid: chick ? '#6E615B' : '#D9785A' });
+      if(aus&&!chick)s.stamp(blot(.334,1.133,.025,14,.006,1.12,1),'#FFDD26',{eps:.004});
+      s.gaze(.334, 1.133, .0155, '#170D0D', { iris: chick ? '#5B473D' :aus?'#ECE0C8':brown?'#ACA9A5':'#7E2A1E', lid: chick ? '#6E615B' : aus?'#312826':brown?'#392B28':'#D9785A' });
     }, { tag: chick ? 'chick' : cock ? 'cock' : 'hen' });
-    b.part('jaw', 'head', [.365, 1.083, 0], s => { for (const z of [1, -1]) s.jointed([[.35, 1.085, .034 * z], [.5, 1.054, .03 * z], [.66, 1.019, .029 * z], [.785, .983, .012 * z]], [.011, .009, .0075, .005], chick ? '#77706E' : '#E2A07E', 6); }, { tag });
-    b.part('pouch', 'jaw', [.42, 1.06, 0], s => s.hull([[.285, 1.09, 1.045, .02], [.33, 1.092, 1.008, .034], [.42, 1.074, .992, .036], [.56, 1.044, .998, .031], [.69, 1.014, .991, .027], [.785, .986, .98, .01]], (a, i) => (chick ? '#8D817B' : a > 128 ? '#F2A640' : i < 1 ? '#F6C98A' : '#F8C255'), { seg: 10 }), { tag });
+    b.part('jaw', 'head', [.365, 1.083, 0], s => { for (const z of [1, -1]) s.jointed([[.35, 1.085, .034 * z], [.5, 1.054, .03 * z], [.66, 1.019, .029 * z], [.785, .983, .012 * z]], [.011, .009, .0075, .005], chick ? '#77706E' :aus?'#CA6068':brown?'#A45244':'#E2A07E', 6); }, { tag });
+    b.part('pouch', 'jaw', [.42, 1.06, 0], s => s.hull([[.285, 1.09, 1.045, .02], [.33, 1.092, 1.008, .034], [.42, 1.074, .992, .036], [.56, 1.044, .998, .031], [.69, 1.014, .991, .027], [.785, .986, .98, .01]], (a, i) => (chick ? '#8D817B' : aus?(a>115?'#D6848A':'#FAC2BC'):brown?(a>120?'#523434':'#7C5350'):a > 128 ? '#F2A640' : i < 1 ? '#F6C98A' : '#F8C255'), { seg: 10 }), { tag });
     b.leg('hind', { hip: [-.03, .34, .1], knee: [-.085, .165, .1], sole: [.015, 0, .1], bend: 1, tag,
       upper: s => s.limb([[-.02, .4, .095, .075], [-.035, .3, .085, .066], [-.068, .215, .045, .038], [-.086, .16, .023, .021]], (_, i) => (i < 2 ? W : leg), { z: .1, seg: 8, caps: 'none' }),
       lower: s => {
         s.limb([[-.087, .18, .024, .022], [-.07, .12, .018, .017], [-.02, .035, .018, .017], [.0, .016, .016, .018]], leg, { z: .1, seg: 6 });
         // All four toes are joined by web, even the one that points in and back.
-        s.foil([[[.17, .006, .01], [-.03, .014, .085], .004], [[.205, .006, .075], [-.035, .02, .095], .007], [[.195, .006, .13], [-.035, .02, .105], .007], [[.13, .006, .185], [-.03, .014, .115], .004]], [0, 1, 0], leg, '#D98452');
+        s.foil([[[.17, .006, .01], [-.03, .014, .085], .004], [[.205, .006, .075], [-.035, .02, .095], .007], [[.195, .006, .13], [-.035, .02, .105], .007], [[.13, .006, .185], [-.03, .014, .115], .004]], [0, 1, 0], leg, brown||aus?leg:'#D98452');
         for (const [x, z] of [[.17, .012], [.208, .076], [.196, .13], [.13, .184]]) { s.jointed([[-.02, .022, .1], [x * .55, .016, mix(.1, z, .6)], [x, .008, z]], [.012, .0095, .005], leg, 5); if (s.fine) s.stud([x, .008, z], [1, -.2, (z - .1) * 5], .005, .02, '#5B463D', { sides: 4 }); }
       } });
     b.muzzle = [.825, .965];
   },
 };
+
+}
+const pelican=pelicanRig('white');
 
 /* ------------------------------------------------------------------ leafy seadragon, drawn at three times life */
 const WEED = '#A9A43A', HONEY = '#D9A73C', STRAW = '#F1DE8E', PLUM = '#7A3B3F';

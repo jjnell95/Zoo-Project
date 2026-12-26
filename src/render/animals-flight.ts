@@ -28,6 +28,8 @@ export interface Plumage {
   spots?: string;
   streaks?: string;
   broad?: boolean;
+  underwing?:string;
+  fingers?:boolean;
 }
 
 export function flightPose(j: Joints, c: Cue, frequency: number, glide = 0) {
@@ -36,9 +38,10 @@ export function flightPose(j: Joints, c: Cue, frequency: number, glide = 0) {
     phase = (c.flightTime ?? c.t) * frequency * 2 * Math.PI;
   // Broad wings hold a short glide in the middle of a long flight.
   // The primaries continue to flex during the transition into the flare.
-  const coast = c.flightTime && c.crossing ? glide * Math.min(1, c.flightTime / c.crossing / 2) * Math.sin(Math.PI * c.crossing) ** 6 : 0;
+  const coast = c.circle&&c.crossing?Math.min(1,Math.sin(c.crossing*Math.PI)*2.1)**2:
+    c.hover?0:c.flightTime && c.crossing ? glide * Math.min(1, c.flightTime / c.crossing / 2) * Math.sin(Math.PI * c.crossing) ** 6 : 0;
   const cruise = Math.sin(Math.PI * (c.crossing ?? 0.5)),
-    beat = Math.sin(phase) * (1 - coast) + 0.18 * coast;
+    beat = Math.sin(phase) * (1 - coast) + (c.circle?.04+.052*Math.sin(c.t*2):.18) * coast;
   const flex = Math.cos(phase) * (1 - coast);
   const spread = w + (1 - w) * c.p.wing * 0.61;
   for (const n of j.rig.wings) {
@@ -158,7 +161,7 @@ function shoulderFan(s: Shape, p: Plumage) {
       s.fine ? 0.051 : 0.073,
       [0, 0.06, 1],
       p.shoulder,
-      j % 2 ? p.coverts : p.secondaries,
+      p.underwing&&t>.28?p.underwing:j % 2 ? p.coverts : p.secondaries,
     );
   }
 }
@@ -170,7 +173,7 @@ function pinions(s: Shape, p: Plumage) {
   for (let j = 0; j < n; j++) {
     const t = j / (n - 1),
       q = Math.sin(Math.PI * t);
-    const tip: V3 = [-0.367 + 0.178 * t * t - (p.broad ? 0.048 * q : 0), 0.069 + 0.075 * t + 0.058 * t * t, 0.061 + 0.031 * t];
+    const tip: V3 = [-0.367 + 0.178 * t * t - (p.broad ? 0.048 * q : 0), 0.069 + 0.075 * t + 0.058 * t * t+(p.fingers?.124*(t-.49):0), 0.061 + 0.031 * t];
     const base: V3 = [0.049, 0.207 + 0.045 * t, 0.091 + 0.01 * q];
     s.lock(
       base,
@@ -188,7 +191,7 @@ function pinions(s: Shape, p: Plumage) {
       s.fine ? 0.045 : 0.068,
       [-0.17, 0, 1],
       p.primaryEdge,
-      p.secondaries,
+      p.underwing??p.secondaries,
       true,
     );
     s.lock(

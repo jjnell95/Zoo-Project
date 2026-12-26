@@ -3,7 +3,11 @@
 import { FOREST_BIRD_IDS } from '../content/ids.ts';
 import type { PropId, SpeciesId } from './types.ts';
 
-export const CANOPY_BIRDS = new Set<SpeciesId>(['macaw', ...FOREST_BIRD_IDS, 'great_grey_owl']);
+export const FOREST_FLYERS = new Set<SpeciesId>(['macaw', ...FOREST_BIRD_IDS, 'great_grey_owl']);
+export const hovers=(id:SpeciesId)=>id==='american_kestrel'||id==='kestrel';
+export const soars=(id:SpeciesId)=>id==='california_condor'||id==='andean_condor';
+export const CANOPY_BIRDS = new Set<SpeciesId>([...FOREST_FLYERS,
+  'kestrel','american_kestrel','california_condor','andean_condor']);
 export const GRIP = 0.368;
 export const BARK_RADIUS = 0.021;
 

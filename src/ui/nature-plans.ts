@@ -16,6 +16,7 @@ const hints:Record<NatureSpecies,string>={
   raccoon:'Leave a dry bank beside the creek. Invite a raccoon to feel for a catch with its front paws.',
   black_bear:'Keep the fishing bank open. Give the cubs room to play in the shade of the redwoods.',
   elk:'Frame the grazing meadow with tall trunks. Try a low bed of sorrel along the viewing path.',
+  california_condor:'Leave a wide clearing over the scree. Try a flight to find where the birds bank into the rising air.',
   bighorn:'Build granite outcrops behind the ridge. Leave a level shelf for the sheep to sun themselves.',
   cougar:'Plant the largest sequoia behind the cave to keep the ledge in view.',
   moose:'Keep a bank open beside the bogbean. Test the habitat to watch the moose reach for pond leaves.',

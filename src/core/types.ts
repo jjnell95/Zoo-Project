@@ -258,7 +258,7 @@ export interface Animal {
   x: number; y: number; z: number;                 // z = height above ground (swimming depth offset in tanks: 0 floor .. TANK_DEPTH surface)
   px: number; py: number; pz: number;              // last tick, for interpolation
   heading: number;
-  flight?: { x: number; y: number; z: number; start: number; tree: number }; // takeoff, tick and destination tree (zero for ground)
+  flight?: { x: number; y: number; z: number; start: number; tree: number; circle?:number; hover?:true }; // takeoff, tick and destination tree (zero for ground)
   act: AnimalAct; actUntil: number;                // tick
   tx: number; ty: number; tz: number;              // current movement target
   hunger: number; energy: number; composure: number; social: number; stimulation: number; health: number; // 0..100, 100 is good
@@ -268,7 +268,7 @@ export interface Animal {
   sick: string | null; pregnant: number;           // tick due, 0 = not
   sireOfYoung: number;
   mateColors?: import('./animal-colors.ts').ColorGenes; // inherited even if the mate leaves before delivery
-  damOfYoung?: number;                            // the female when a seahorse carries eggs in his pouch
+  damOfYoung?: number;                            // the mother when the father broods the eggs
   escaped: boolean; sedated: number;               // tick until
   welfareLog: number[];                            // last 24 monthly happiness averages
 }

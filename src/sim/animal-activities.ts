@@ -1,5 +1,5 @@
 import { homeSpecies, pinniped } from './coastal.ts';
-import { haulOut } from './animal-shore.ts';
+import { fishTogether, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
 import {SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
@@ -9,7 +9,7 @@ import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
 import {BEARS,SCENT_TICKS} from '../core/wildlife.ts';
 import {bankHunter} from '../core/fishing.ts';
-import {CANOPY_BIRDS} from '../core/canopy.ts';
+import {CANOPY_BIRDS,hovers,soars} from '../core/canopy.ts';
 import {isTreetop} from '../core/treetops.ts';
 import {treetops} from './treetops.ts';
 import {takeWing} from './animal-flight.ts';
@@ -73,11 +73,13 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(LEAPERS.has(id)&&hasSlab(s,r))list.push({key:'slab',label:'Bask on rock'});
   if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
-  if(diggingWeight(id))list.push({key:'dig',label:'Dig for food'});
+  if(diggingWeight(id))list.push({key:'dig',label:id==='kiwi'?'Probe for worms':'Dig for food'});
   if(adult&&penguin(id)&&r.wet.length>=3)list.push({key:'dive',label:'Dive and leap'});
   if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:wade.has(id)?'Wade':'Go swimming'});
+  if(shoreLife(id)?.party&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))
+    list.push({key:'drive',label:id==='brown_pelican'?'Plunge for fish':'Fish together'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
-    list.push({key:'flight',label:'Fly to a branch'});
+    list.push({key:'flight',label:hovers(id)?'Hover and perch':soars(id)?'Soar to a branch':'Fly to a branch'});
   if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))
     list.push({key:'climb',label:'Climb into the canopy'});
   if(SPECIES[id].diet==='grazer'&&r.grass.length)list.push({key:'graze',label:'Graze'});
@@ -96,7 +98,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
 /** The preview zoo can restart a short performance. In an open zoo
  * the whole group retains the right to finish its current activity. */
 export function tryActivity(s:Sim,a:Animal,key:string){
-  if(a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
+  if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
   if(a.familyWith&&key==='family')return '';
   if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='dip'&&key==='dip')return '';
@@ -152,7 +154,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
   if(!subject)return 'Choose an animal in this exhibit.';
   const reason=route(s,subject,key,peers);
   if(reason)return reason;
-  const changed=peers.filter(b=>b===subject||b.id===subject.familyWith||b.id===subject.displayWith);
+  const changed=peers.filter((b,i)=>b===subject||(key==='drive'&&b.plan==='fish'&&(residents[i].plan!=='fish'||residents[i].tx!==b.tx||residents[i].ty!==b.ty))||b.id===subject.familyWith||b.id===subject.displayWith);
   if(!trial)for(const q of changed){
     const reason=leaveAlone(s,s.d.byId.animal(q.id)!,true);
     if(reason)return reason;
@@ -196,6 +198,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[]){
       if(mates.every(b=>waitingFor(s,b)))return mates[0].name+' · '+waitingFor(s,mates[0]);
       return dance(s,a,peers)?'':'Give the pair time to settle and leave open space to meet.';
     }
+    case 'drive':return fishTogether(s,a,sp,r,peers,true)?'':'Leave a clear stretch of water and wait for a second swimmer.';
     case 'flight':
       if(a.energy<=32)return 'Let '+a.name+' rest before flying.';
       return takeWing(s,a,r,peers,bodyFor(s,a),(a.id+s.state.tick)%r.boughs.length)?'':
