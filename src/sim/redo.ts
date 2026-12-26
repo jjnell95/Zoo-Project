@@ -4,6 +4,7 @@
 import type { Building, Command, Outcome, Prop } from '../core/types.ts';
 import { apply } from './commands.ts';
 import { ask, ground, react, sites } from './reactions.ts';
+import { setPlan } from './adoption.ts';
 import { settle } from './sim-edit.ts';
 import type { Edit, SimCore, Touched } from './sim-core.ts';
 
@@ -22,8 +23,8 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     for (const b of ed.bytes) { const now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; }
     fill<Prop>(s.props, props); fill<Building>(s.buildings, buildings); fill(s.messages, messages);
     for (const [e, copy] of exhibits) {
-      const now = was.get(e.id), { intended } = now ?? copy;      // whom it is for is the player's to say at any time, and no part of the building work
-      restore(e, copy); if (intended) e.intended = intended; else delete e.intended;
+      const now = was.get(e.id);
+      restore(e, copy); if (now) setPlan(e, now);
       if (!now || now.tiles !== e.tiles || now.gate !== e.gate || now.tank !== e.tank) known.add(e.id);
     }
     const here = new Set(exhibits.map(([e]) => e.id)); for (const id of was.keys()) if (!here.has(id)) known.add(id);

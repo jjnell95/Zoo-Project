@@ -27,6 +27,7 @@ export class PortraitSight {
   }
   /** Foot of the tree or bush it is eating from. That one belongs in the picture, unless it stands in front of the animal. */
   meal: { x: number; y: number } | null = null;
+  brow?: THREE.Vector4;
   /** The posts it climbs between. A slim one never hides much. */
   posts: readonly { x: number; y: number; rim: number }[] = [];
   ledge?:{x:number;y:number};
@@ -148,11 +149,12 @@ export class Rig {
   /** Keep a greeting or display in the same shot. Only turn the first
    * time the pair settles. Do not chase a turning head or take the lens
    * away from somebody who is composing the picture by hand. */
-  activity(key:string,heading:number,angle:number,length:number,height:number){
+  activity(key:string,heading:number|(()=>number),angle:number,length:number,height:number){
     if(!this.close||!this.bodySpan)return;
     if(key&&key!==this.sceneKey&&!this.handTurn){
       const turn=(a:number)=>Math.atan2(Math.sin(a-this.yaw),Math.cos(a-this.yaw));
-      const l=turn(heading-angle),r=turn(heading+angle),d=Math.abs(l)<Math.abs(r)?l:r;
+      const aim=typeof heading==='number'?heading:heading();
+      const l=turn(aim-angle),r=turn(aim+angle),d=Math.abs(l)<Math.abs(r)?l:r;
       if(Math.abs(d)>.19){
         this.spin={from:this.yaw,to:this.yaw+d,t:0};
         if(this.still)this.settle();

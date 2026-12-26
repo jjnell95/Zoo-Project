@@ -9,6 +9,7 @@ import { soften } from './kit.ts';
 import { Shade, patch } from './view-shade.ts';
 import { plainer } from './view-lite.ts';
 import { PIGMENT } from './view-pigment.ts';
+import { combLocks } from './animals-locks.ts';
 import { INDIVIDUAL, PRINT_COLOR, PRINT_PARS, PRINT_VERTEX, plates, projectPattern } from './view-pattern.ts';
 import { COAT_PARS, COAT_COLOR, COAT_NORMAL, COAT_LIGHT, coatMap } from './view-coat.ts';
 import { shadowOnly } from './view-light.ts';
@@ -46,6 +47,8 @@ function mouldOf(g: THREE.BufferGeometry, level: number): Mould | null {
     const mould = cast(geo);
     mould.coat = g.userData.coat ?? 255;
     if (level !== DARK && g.userData.pattern) mould.pattern = projectPattern(g.userData.pattern, mould.pos, mould.col);
+    if ((!level || level === CLOSE) && !g.userData.pattern && geo.userData.loose?.length)
+      combLocks(mould.pattern = new Uint16Array(mould.n*2),geo.userData.loose,geo.userData.mirrored,mould.idx);
     if ((!level || level === CLOSE) && geo.userData.eyelids) {
       // On the head, unused UVs carry the signed distance to the closed
       // lid. Look up the welded vertex after the eye discs are indexed.
@@ -69,6 +72,8 @@ export class Herd {
   private readonly bends = { value: null as THREE.DataTexture | null };
   private readonly parts = { value: null as THREE.DataTexture | null }; private readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>; private readonly depth: THREE.MeshDepthMaterial;
   private sign: number[] = []; private readonly list: THREE.InstancedMesh[] = []; private level = 0; private main = 0; private cast = 0; private dark = false; private shadows = true; private waiting = false;
+  /** A capture should show the requested mesh after deferred work. */
+  detail(){return this.waiting?'pending':this.level===CLOSE?'close':this.level?'distant':'normal';}
   constructor(private scene: THREE.Scene, shade: Shade) {
     const m = patch(new THREE.MeshLambertMaterial({ vertexColors: true }), shade, {
       key: 'herd', byWater: true, uniforms: { uParts: this.parts, uBends: this.bends, uCoats: coatMap, ...plates }, vertexPars: PARS + SKIN_VERTEX + PRINT_VERTEX + INDIVIDUAL + 'varying float vPigment;',
@@ -102,7 +107,7 @@ export class Herd {
         // pattern seed. One draw still carries the whole herd.
         vPigment = floor(vCoatSeed);
         vCoatSeed = fract(vCoatSeed);
-        vPattern = individual(aPattern, vCoatSeed);`,
+        vPattern = aPattern.x == 1. ? strandUV(aPattern.y) : individual(aPattern, vCoatSeed);`,
       fragmentPars: 'varying vec3 vTint; varying float vPigment;' + COAT_PARS + PRINT_PARS + PIGMENT,
       color: 'float coat = vColor.a; diffuseColor = vec4(vColor.rgb * vColor.rgb, 1.0); vec3 printTint = vec3(1.);' +
         PRINT_COLOR + 'diffuseColor.rgb = colorway(diffuseColor.rgb,vPigment) * vTint;' + COAT_COLOR,

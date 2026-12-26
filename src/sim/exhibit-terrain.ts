@@ -6,6 +6,7 @@ import { growsOn } from '../core/roots.ts';
 import { PROPS, SPECIES, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { hash2 } from '../core/rng.ts';
 import { standable, HARD, ROCK, DEN } from './animal-nav.ts';
+import { exhibitSpecies } from './adoption.ts';
 import { sharedTerrain } from './community.ts';
 import { tileOf } from './derive.ts';
 import { mixGoals } from './ground-plan.ts';
@@ -32,8 +33,7 @@ export function exhibitGround(s:Sim,e:Exhibit){
     for(const a of list)occupied.add(tileOf(world,a));
   const gates=new Set(e.gate<0?[]:edgeTiles(world,e.gate));
   const anchors:number[]=[];
-  const herd=s.d.animalsIn(e.id),present=[...new Set(herd.map(a=>a.species))];
-  const species=present.length?present:e.community??(e.intended?[e.intended]:[]);
+  const herd=s.d.animalsIn(e.id),species=exhibitSpecies(e,herd);
   const needsLand=!e.tank&&(!species.length||species.some(id=>SPECIES[id].water!=='swim'));
   for(const t of e.tiles){
     const i=index(t),old=world.terrain[t],type=flag[old];

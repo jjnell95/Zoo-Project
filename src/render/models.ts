@@ -8,6 +8,10 @@ import { Kit, PAL } from './kit.ts';
 import { seeded, pipe, type Season } from './models-util.ts';
 import { UNDERSTORY } from './models-understory.ts';
 import { TIDE } from './models-tide.ts';
+import { RAINFOREST_PLANTS } from './models-rainforest.ts';
+import { DECIDUOUS_PLANTS } from './models-deciduous.ts';
+import { DESERT_PLANTS } from './models-desert.ts';
+import { TAIGA_PLANTS } from './models-taiga.ts';
 import { ALPINE } from './models-alpine.ts';
 import { MARSH } from './models-marsh.ts';
 import { ARBORETUM } from './models-arboretum.ts';
@@ -35,15 +39,20 @@ import { SIGNS } from './models-signs.ts';
 import { TREETOPS } from './models-treetop.ts';
 import { buildBarrier } from './models-barriers.ts';
 
-const ALL: readonly PropId[] = [...PROP_IDS, ...RELIC_IDS];
-const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...REEF, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY, ...MARSH, ...ALPINE, ...TIDE };
+// Preserve the random shapes of scenery in old parks. The legacy
+// structures already had seeds after sun_ledge before the biome plants.
+const afterLedge = PROP_IDS.indexOf('sun_ledge') + 1;
+const seeds = new Map<PropId, number>();
+PROP_IDS.forEach((id, i) => seeds.set(id, i));
+RELIC_IDS.forEach((id, i) => seeds.set(id, afterLedge + i));
+const GROW: Record<PropId, Grow> = { ...TREES, ...PLANTS, ...WATER, ...REEF, ...ROCKS, ...RELICS, ...GARDEN, ...GARDENS, ...RESERVE, ...ARBORETUM, ...UNDERSTORY, ...MARSH, ...ALPINE, ...TIDE, ...TAIGA_PLANTS, ...RAINFOREST_PLANTS, ...DECIDUOUS_PLANTS, ...DESERT_PLANTS };
 /** Widest a crown may spread from the trunk: a little past its plot, so groves knit together. */
 const reachOf = (id: PropId) => { const d = PROPS[id]; return d.kind === 'tree' ? (d.size === 2 ? 0.68 : id === 'date_palm' ? 0.66 : 0.52) : d.size === 2 ? 0.6 : 0.35; };
 
 /** Standing on y=0, centred on x/z, true size in world units (1 = one tile). `season` lets trees turn. Cached by caller. */
 export function propModel(id: PropId, variant: number, season: Season): THREE.BufferGeometry {
   const v = ((variant % 3) + 3) % 3, k = new Plant(), def = PROPS[id];
-  GROW[id](k, v, season, seeded(ALL.indexOf(id) * 17 + v * 101 + 5));
+  GROW[id](k, v, season, seeded(seeds.get(id)! * 17 + v * 101 + 5));
   // Builders aim for the right size; this makes it exact, so sightlines and pictures agree with the numbers.
   return k.grown(def.height, reachOf(id), BOUGHS[id]);
 }

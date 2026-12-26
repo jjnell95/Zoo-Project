@@ -10,16 +10,15 @@ import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { STYLES } from '../content/architecture.ts';
 import { PAINTS } from '../content/paints.ts';
 import { PATHS } from '../content/paths.ts';
-import { TERRAIN } from '../content/terrain.ts';
+import { mapColors } from './map-colors.ts';
 import { seedFrom, starterLines, type ZooDesign } from '../content/zoo-design.ts';
-import { BASE_LEVEL, waterAt, type FreshLand } from '../sim/world.ts';
+import { PROPS } from '../content/props.ts';
+import { BASE_LEVEL, plantSite, waterAt, type FreshLand } from '../sim/world.ts';
 import { columns, sheets, side } from './art/index.ts';
 import { printed } from './printed.ts';
 
 type Pen=CanvasRenderingContext2D;
 type Point=[number,number];
-const rgb=(s:string)=>[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));
-const hues=TERRAIN_IDS.map(id=>[rgb(TERRAIN[id].color),rgb(TERRAIN[id].colorB)]);
 const props=new Map(sheets.prop.ids.map((id,i)=>[id,i]));
 let trees:HTMLImageElement|undefined;
 export async function loadTrees(){
@@ -41,16 +40,16 @@ function surface(w:World,seed:number,cos:number,sin:number) {
   for(let y=0;y<m;y++)for(let x=0;x<m;x++){
     const i=y*m+x;
     const dx=h[x<n?i+1:i]-h[x?i-1:i],dy=h[y<n?i+m:i]-h[y?i-m:i];
-    const light=1+.17*((cos+sin*.42)*dx+(cos*.42-sin)*dy)+.024*h[i];
+    const light=clamp(1+.156*((cos+sin*.42)*dx+(cos*.42-sin)*dy)+.012*h[i],.49,1.27);
     let sum=0;
     // Average across the surrounding ground, keeping the bank separate
     // from the water so a one-tile creek still has distinct edges.
     for(let v=Math.max(y-1,0);v<=Math.min(y,n-1);v++)for(let u=Math.max(x-1,0);u<=Math.min(x,n-1);u++){
       const t=v*n+u;
       if(waterAt(w,t)){wet[i]++;continue;}
-      const [sun,shadow]=hues[w.terrain[t]],tone=.12+.32*hash2(u,v,seed);
-      r[i]+=lerp(sun[0],shadow[0],tone)+10;
-      g[i]+=lerp(sun[1],shadow[1],tone)+7;
+      const [sun,shadow]=mapColors[w.terrain[t]],tone=.2+.36*hash2(u,v,seed);
+      r[i]+=lerp(sun[0],shadow[0],tone)+4;
+      g[i]+=lerp(sun[1],shadow[1],tone)+3;
       b[i]+=lerp(sun[2],shadow[2],tone);
       sum++;
     }
@@ -99,12 +98,12 @@ function relief(g:Pen,w:World,seed:number,m:Model) {
       water=shore>.475;
       let r:number,green:number,b:number;
       if(water){
-        const sea=TERRAIN_IDS[w.terrain[sq]]==='salt',ripple=hash2(u/7,v,seed)*.9+grain*.1;
+        const [shallow,dark]=mapColors[w.terrain[sq]],ripple=hash2(u/7,v,seed)*.9+grain*.1;
         const deep=clamp((shore-.48)*1.53+.18*ripple,0,1);
-        r=lerp(115,sea?18:24,deep);
-        green=lerp(227,sea?123:155,deep);
-        b=lerp(209,sea?179:185,deep);
-        if(ripple>.86||shore<.54){r+=78;green+=38;b+=31;}
+        r=lerp(shallow[0],dark[0],deep);
+        green=lerp(shallow[1],dark[1],deep);
+        b=lerp(shallow[2],dark[2],deep);
+        if(ripple>.9||shore<.54){r+=61;green+=32;b+=28;}
       }else{
         r=sample(t.r,stride,x,y);
         green=sample(t.g,stride,x,y);
@@ -180,11 +179,11 @@ function garden(g:Pen,m:Model,land:FreshLand,h:Float32Array,seed:number){
     }
   }
   ink(g,tussocks,'#42702e59',s*.105);ink(g,glints,'#eafff6ac',s*.111);
-  const cover=land.plants.map(({def,tile})=>{
-    const k=hash2(tile,1,seed),l=hash2(7,tile,seed);
-    const u=tile%n+.26+.48*k,v=(tile/n|0)+.26+.48*l;
+  const cover=land.plants.map(p=>{
+    const {def,tile}=p,k=hash2(tile,1,seed);
+    const {x:u,y:v}=plantSite(p,n);
     const [x,y]=at(u,v,sample(h,n+1,u,v));
-    const size=['boulder','juniper','agave','philodendron','berry_bush'].includes(def)?1.31:3.28;
+    const size=PROPS[def].height>1?3.28:PROPS[def].size===2?1.52:1.04;
     const w=s*size*(.72+.46*k);
     const i=props.get(def);
     dot(g,x+.18*w,y+.01*w,w*.44,w*.16,'#14351b36');

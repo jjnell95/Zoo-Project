@@ -116,6 +116,29 @@
   .zd-footer { gap:.52rem; padding:.46rem; }
   .zd-actions { gap:.24rem; }
 }
+/* Leave the map seed and shore planting visible with the landscape
+   controls at desktop heights. Keep the canvas and range inputs large. */
+@container mm (min-width: 901px) {
+  .mm .custom .title-board { height:min(51.5rem,100%); }
+  .zd-content:has(> .zd-forms,> .zd-tools) { padding-block:.64rem; }
+  .zd-content:has(> .zd-forms,> .zd-tools) > .zd-field {
+    grid-template-columns:7.4rem minmax(0,1fr); align-items:center; margin-top:.57rem;
+  }
+  .zd-content:has(> .zd-forms) :is(.zd-dials,.zd-forms),.zd-content:has(> .zd-forms) > .zd-row { margin-top:.56rem; }
+  .zd-forms button { grid-template-rows:3.29rem auto; }
+  .zd-dial { min-height:2.02rem; }
+  .zd-help { margin-top:.47rem; }
+}
+@container mm (min-width: 901px) and (max-height: 830px) {
+  .zd-tabs { padding-top:.34rem; }
+  .zd-tabs button { padding-block:.25rem; }
+  .zd-forms button { grid-template-rows:2.54rem auto; }
+  .zd-forms span { padding:.18rem; }
+  .zd-dial { min-height:1.83rem; }
+  .zd-dials { padding-block:.1rem; }
+  .zd-content:has(> .zd-forms) { padding-block:.38rem; }
+  .zd-content:has(> .zd-forms) .zd-help { font-size:.86rem; }
+}
 @container mm (max-width: 900px) {
   .zd-main { grid-template-columns:minmax(0,1fr) minmax(22.2rem,1fr); }
   .zd-tabs { padding:.32rem .28rem 0; }
@@ -512,3 +535,26 @@
 .zd-suggest small {color:#445733; line-height:1.36;}
 .zd-examples .ic { flex:none; color:#556939; }
 .zd-task .zd-row > select,.zd-task > select {min-width:0; max-width:100%;}
+
+/* The landscape underneath a drawing and the district brushes use the
+   same nursery portraits. Climate and weather remain independent. */
+.zd-biomes { margin-top:.61rem; }
+.zd-biomes > div:first-child { display:flex; align-items:center; justify-content:space-between; gap:.4rem; }
+.zd-biomes > div:first-child b { margin-right:auto; }
+.zd-biomes > div:first-child button { background:none; border:1px solid transparent; font:700 .9rem var(--text); color:#23573d; padding:.12rem .44rem; text-decoration:underline; text-underline-offset:.14em; border-radius:.26rem; }
+.zd-biomes > div:first-child button[aria-pressed=true] { color:#fffbe5; background:#235b46; text-decoration:none; }
+.zd-biomes > div:first-child button:hover { border-color:#235b46; }
+.zd-biomes .zd-brushes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.31rem; margin-top:.24rem; }
+.zd-biomes .zd-brushes button { display:flex; flex-direction:column; gap:.05rem; padding:.14rem 0 .25rem; font-size:clamp(.78rem,1.32vw,.95rem); line-height:1.12; min-width:0; }
+.zd-biomes .zd-brushes button[aria-pressed=true] { background:linear-gradient(#b5d8d2,#f4f3dc 61%,#29644d 62%,#154632); }
+.zd-biomes .portrait { height:2.32rem; width:2.9rem; filter:drop-shadow(0 1px 1px #5f421938); }
+.zd-biomes button[data-region=taiga] { background:linear-gradient(#c9e1dd,#f1f5dc); }
+.zd-biomes button[data-region=rainforest] { background:linear-gradient(#aaceb8,#eef1c7); }
+.zd-biomes button[data-region=deciduous] { background:linear-gradient(#cfdb9a,#fbf5ce); }
+.zd-biomes button[data-region=desert] { background:linear-gradient(#f7cb8d,#fbefc8); }
+@container mm (max-width:45rem) {
+  .zd-biomes .zd-brushes { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .zd-biomes .zd-brushes button { flex-direction:row; padding:0 .15rem; }
+  .zd-biomes .zd-brushes button[aria-pressed=true] { background:#235b46; }
+  .zd-biomes [aria-pressed=true] .portrait { background:#eceacc; border-radius:.35rem; }
+}

@@ -4,6 +4,7 @@ import type { Sim, BarrierDef, Building, Exhibit, TransitLine } from '../core/ty
 import { BARRIERS, BUILDINGS, BARRIER_IDS, SPECIES } from '../content/index.ts';
 import { DIRS, dist, edgeTiles, footprint, frontTile, idx, inside, tileEdges, tx, ty, vertexLevel } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
+import { plannedSpecies } from './adoption.ts';
 import { carries, cast, line, SIGHT } from './exposure.ts';
 
 /** Distance in a field to somewhere there is no way to. */
@@ -415,7 +416,7 @@ const SHOWN = 1 / 6, PLENTY = 10;
 /** Whether somebody at this point gets to see the residents. A place can be fair by `judge` and still show nothing: through a stockade no animal is ever clear enough to count.
  *  It goes by the line and the fading of sightings(), for the largest animal, which shows from farthest. */
 export function makesOut(s: Sim, x: number, y: number, e: Exhibit, deck: boolean): boolean {
-  const w = s.state.world, herd = s.d.animalsIn(e.id), ids = herd.length ? herd.map(a => a.species) : e.intended ? [e.intended] : [], size = Math.max(0, ...ids.map(id => SPECIES[id].size));
+  const w = s.state.world, herd = s.d.animalsIn(e.id), ids = herd.length ? herd.map(a => a.species) : plannedSpecies(e), size = Math.max(0, ...ids.map(id => SPECIES[id].size));
   const reach = SIGHT + (deck ? 3 : 0) + carries(size), dims = 0.75 - 0.4 * Math.min(1, size / 1.2), enough = Math.min(PLENTY, e.tiles.length * SHOWN);
   let n = 0;
   for (const t of e.tiles) {

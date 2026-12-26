@@ -810,4 +810,61 @@ export const FOREST_BIRDS = {
   barn_owl: owl('barn_owl'),
   snowy_owl: owl('snowy_owl'),
   eagle_owl: owl('eagle_owl'),
-} satisfies Record<(typeof FOREST_BIRD_IDS)[number], RigSpec>;
+  great_grey_owl: greatGreyOwl(),
+} satisfies Record<(typeof FOREST_BIRD_IDS)[number] | 'great_grey_owl', RigSpec>;
+
+// Strix nebulosa. There are no ear tufts. The small yellow eyes sit
+// inside concentric rings on a very large, flat facial disc.
+function greatGreyOwl():RigSpec{
+  return flightBird({
+    size:.235,length:.702,tail:.419,beat:2.473,wing:1.25,glide:.886,female:1.14,toes:true,
+    sitter(c){ c.t=(Math.PI-c.seed)/.69;c.p.hyaw=.41; },
+    markings:()=>({broad:true,bars:'#3F3936',streaks:'#6D665D'}),
+    colors:b=>b.v.young
+      ?coat('#93867C','#D5C8AF','#D6C8B4','#9B907D','#BCAF9F','#867566','#554D43','#D8CEB6','#897E6F','#DCD2BB')
+      :coat('#67605D','#B1ABA1','#B8AC98','#7B7670','#C4BCAC','#696562','#373430','#B7B3A8','#817B73','#C7BBA9'),
+    face(b,p,tag){
+      const chick=b.v.young,cap=chick?'#9D9082':'#68635E',pale=chick?'#E9D9BC':'#DAD6CB';
+      b.part('head','neck',[.048,.375,0],s=>{
+        s.grain=.000003;
+        // A single broad oval keeps the two discs continuous across
+        // the bridge of the beak, even when seen edge on.
+        s.hull([[-.091,.433,.301,.062],[-.049,.49,.244,.12],[.044,.512,.225,.148],
+          [.14,.506,.23,.152],[.178,.493,.25,.138],[.193,.466,.279,.118],
+          [.202,.443,.307,.092],[.205,.417,.337,.062]],
+          bands(cap,cap,cap,'#726E68','#AAA69E','#918D87','#77736C'),{seg:10});
+        for(const side of [-1,1]){
+          const d=side*.056;
+          // Feathers catch the light along broken arcs on the disc.
+          const rows=s.detail>1?6:2;
+          for(let j=0;j<rows;j++){
+            const t=j/(rows-1),segments=s.detail>1?24:9;
+            for(let i=0;i<segments;i++){
+              const a=(i/segments-.5)*4.29,h=.003*Math.sin(i*4.73+j);
+              const at=(w:number,r:number):[number,number]=>[
+                d+side*(.04+.042*t+r+h)*Math.cos(a+w),.378+(.043+.069*t+r+h)*Math.sin(a+w)];
+              const q=4.29/segments;
+              s.stamp([at(0,0),at(q,0),at(q*.62,.006),at(.1*q,.005)],j%2?'#645F57':pale,
+                {from:'front',last:true,eps:.0015,crumb:3e-7});
+            }
+          }
+          s.stamp(blot(d,.378,.032,9,.05,1.12,1.07),ink,{from:'front',last:true,eps:.002});
+          s.frontEye(d,.378,.019,gold,.011);
+          s.lock([.21,.396,.012*side],[.193,.433,.11*side],.022,[1,.37,.17*side],pale,cap,true);
+          s.lock([.194,.377,.013*side],[.21,.317,.066*side],.028,[1,.08,.22*side],snow,pale,true);
+        }
+        s.limb([[.171,.353,.037,.024],[.213,.345,.023,.019],
+          [.236,.317,.012,.014],[.227,.296,.002,.002]],bands('#C99941','#EABE57','#F6DA7D'),{seg:6});
+      },{tag});
+      b.muzzle=[.228,.304];
+    },
+    pose(j,c){
+      if(c.act!=='perch'&&c.act!=='idle')return;
+      const lift=.243*(1-c.p.flight),look=c.t*.69+c.seed;
+      j.rz[0]+=lift;
+      j.rz[j.rig.head]-=lift;
+      j.ry[j.rig.head]+=.698*Math.tanh(Math.cos(look)*3.8);
+      j.rx[j.rig.head]+=.12*Math.sin(look*2.1);
+    }
+  });
+}

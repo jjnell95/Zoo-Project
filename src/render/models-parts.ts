@@ -78,6 +78,14 @@ export function cabin(k: Kit, w: number, h: number, d: number, p: V3, o: { r?: n
 }
 
 /* ------------------------------------------------------------------ stone */
+// Shared weathered outcrop colours, from a sunlit shelf down into a crevice.
+export const ROCK: Tones[] = [
+  ['#ADA48F', '#998C77', '#746A5D'],
+  ['#A39785', '#8C8171', '#665D52'],
+  ['#B6AA95', '#A0937D', '#796D5F'],
+];
+export const SILT: Tones = ['#977C58', '#826344', '#684C37'];
+export const MOSS: Tones = ['#849446', '#65793D', '#46532D'];
 export const STONES = ['#C2B7A4', '#A99E8C', '#D1C7B5', '#948A7A', '#B8A98F'];
 /** A block faced with fieldstone: every stone its own shape and shade. */
 export function fieldstone(k: Kit, w: number, h: number, d: number, p: V3, o: { size?: number; cap?: number; tones?: readonly string[]; sides?: number[]; mortar?: string } = {}) {

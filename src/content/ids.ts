@@ -41,7 +41,7 @@ export type WaterlifeId = typeof WATERLIFE_IDS[number];
 
 /** They live on the ropes between climbing poles (core/treetops.ts). */
 export const WILLOW_CLIMBERS = ['siamang', 'spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'] as const;
-export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque'] as const;
+export const TREETOP_IDS = [...WILLOW_CLIMBERS,'lion_tailed_macaque','binturong'] as const;
 export type TreetopId = typeof TREETOP_IDS[number];
 
 export const GRASSLAND_IDS=['eland','waterbuck','wild_ass','guineafowl','honey_badger','sulcata','aardwolf','amur_tiger'] as const;
@@ -52,6 +52,14 @@ export type NorthernId=typeof NORTHERN_IDS[number];
 
 export const SOUTH_ASIA_IDS=['gaur','nilgai','chital','blackbuck','sloth_bear','fishing_cat','painted_stork','lion_tailed_macaque'] as const;
 export type SouthAsiaId=typeof SOUTH_ASIA_IDS[number];
+
+export const LANDSCAPE_ANIMALS = [
+  'sable','great_grey_owl','canada_lynx',
+  'brush_tailed_porcupine','binturong','bairds_tapir',
+  'scottish_wildcat','fallow_deer','european_badger',
+  'addax','sand_cat','roadrunner','cape_porcupine',
+] as const;
+export type LandscapeAnimalId = typeof LANDSCAPE_ANIMALS[number];
 
 export const SPECIES_IDS = [
   // land
@@ -94,6 +102,7 @@ export const SPECIES_IDS = [
   ...GRASSLAND_IDS,
   ...NORTHERN_IDS,
   ...SOUTH_ASIA_IDS,
+  ...LANDSCAPE_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 
@@ -101,12 +110,17 @@ export const WILDS_TERRAIN = [
   'swamp', 'hummocks', 'marsh', 'reed_channel', 'tundra', 'lichen_rock',
   'tide_pool', 'tidal_rock', 'blue_ice', 'moraine', 'meltwater', 'pack_ice',
 ] as const;
+export const REGION_TERRAIN = [
+  'feather_moss','bilberry_heath','rain_litter','laterite',
+  'oak_litter','bluebell_wood','wind_sand','desert_pavement',
+] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
   'meadow','moss','clay','dunes','shale','glacier','peat','lagoon',
   'straw', 'fescue', 'leaves', 'needlebed', 'bamboo_mat', 'saltpan', 'black_sand', 'limestone', 'silt', 'shell_bed',
   ...WILDS_TERRAIN,
+  ...REGION_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
@@ -129,6 +143,13 @@ export const WILDS_PROPS = [
   'mountain_hemlock', 'glacier_lily', 'moss_campion', 'snow_buttercup', 'fireweed', 'serac', 'ice_arch', 'iceberg',
 ] as const;
 export type WildProp = typeof WILDS_PROPS[number];
+export const REGION_PLANTS = [
+  'balsam_fir','bilberry','twinflower','buckbean',
+  'strangler_fig','birds_nest_fern','red_ginger','jewel_orchid',
+  'hornbeam','hazel','foxglove','bluebell',
+  'camel_thorn','welwitschia','desert_rose','dune_grass',
+] as const;
+export type RegionPlant = typeof REGION_PLANTS[number];
 export const PROP_IDS = [
   // savanna / dry
   'acacia','baobab','euphorbia','elephant_grass','thorn_scrub',
@@ -177,6 +198,7 @@ export const PROP_IDS = [
   'bubble_coral', 'driftwood',
   ...WILDS_PROPS,
   'sun_ledge',
+  ...REGION_PLANTS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

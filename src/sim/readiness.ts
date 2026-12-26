@@ -7,7 +7,8 @@ import { spoken } from './animal-names.ts';
 import { FINE, type Tip } from './advice.ts';
 import { FILTER_REACH, hasFilter } from './exhibits.ts';
 import { JOB, serves } from './staff-jobs.ts';
-import { couple, forecast, suitability } from './suitability.ts';
+import { exhibitSpecies, plannedNumber } from './adoption.ts';
+import { couple, groupForecast, plannedCounts } from './suitability.ts';
 import { shutLookout } from './paths.ts';
 import { bestView, lookIn } from './views.ts';
 import { isTreetop } from '../core/treetops.ts';
@@ -15,7 +16,7 @@ import { isTreetop } from '../core/treetops.ts';
 export type ReadyKey = 'fence' | 'ground' | 'water' | 'shelter' | 'room' | 'neighbors' | 'group' | 'carer' | 'viewing' | 'climbing';
 /** One row. `text` is a whole sentence either way. A row that is not done carries `tip`, the same kind of advice the zookeeper gives, which says what cures it, and `ask`, the cure in a few words for a line that lists several. */
 export interface ReadyRow { key: ReadyKey; label: string; done: boolean; text: string; tip?: Tip; ask?: string }
-/** `species` are those who live here, or else the one the player plans for. `ready` is true when somebody is named and every row is done. */
+/** `species` are those who live here, or all the species the player plans for. `ready` is true when somebody is named and every row is done. */
 export interface Readiness { species: SpeciesId[]; planned: boolean; tank: boolean; rows: ReadyRow[]; left: number; ready: boolean }
 
 /** A part of the suitability this good is done: the mark below which an animal is short of something. From here up to FINE, where the zookeeper stops bringing it up, a row is done and says no more than 'good enough'. */
@@ -36,11 +37,14 @@ export function carersOf(s: Sim, exhibit: number): { role: StaffRole; hired: num
 
 /** The list for one exhibit, in the order a builder would go through it. `intended` is the species the player plans to keep, and only counts while nobody lives there.
  *  Rows that depend on who lives there are left out until somebody is named, and so are water and shelter for animals that want neither.
- *  Company is a matter for those who have moved in: an empty exhibit is not short of friends, so a plan gets no such rows. */
+ *  An explicit group plan can also be checked for company before adoption. */
 export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readiness | null {
   const e = s.d.byId.exhibit(exhibit); if (!e) return null;
-  const herd = s.d.animalsIn(exhibit), lived = [...new Set(herd.map(a => a.species))], planned = !lived.length && !!intended && !!SPECIES[intended], species = lived.length ? lived : planned ? [intended!] : [];
-  const fits = species.map(id => ({ id, fit: lived.length ? suitability(s, herd.find(a => a.species === id)!, FINE) : forecast(s, exhibit, id) })), rows: ReadyRow[] = [], who = species.length > 1 ? 'them' : spoken(species[0] ?? 'lion')[1], They = species.length > 1 ? 'They' : upper(who);
+  const herd = s.d.animalsIn(exhibit), species = exhibitSpecies(e, herd, intended);
+  const planned = !herd.length && species.length > 0, lived = herd.length ? species : [];
+  const counts = plannedCounts(e, planned ? species : []);
+  const fits = [...groupForecast(s, e, counts, !!e.family, FINE)].map(([id, fit]) => ({ id, fit }));
+  const rows: ReadyRow[] = [], who = species.length > 1 ? 'them' : spoken(species[0] ?? 'lion')[1], They = species.length > 1 ? 'They' : upper(who);
   /** The worst of some parts over everybody, by the points it costs. Null when all of them are good, undefined when none applies. */
   const worst = (...keys: SuitabilityPart['key'][]) => {
     let best: { p: SuitabilityPart; id: SpeciesId } | null | undefined, lost = 0; fair = false;
@@ -70,9 +74,10 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
   if (species.some(isTreetop)) part('climbing', 'Climbing', 'They can travel along the ropes.', () => 'put up climbing poles', 'enrichment');
   part('shelter', 'Shelter', 'There is a place to sleep.', () => 'add a shelter', 'shelter');
   part('room', 'Room', 'There is room for all of them.', () => 'make it bigger', 'space');
-  if (lived.length) {
+  if (lived.length || planned && (e.groups || e.community)) {
     part('neighbors', 'Neighbors', 'They all get along.', () => 'separate the animals', 'company');
-    part('group', 'Group', lived.every(id => SPECIES[id].groupMax === 1) ? `${They} like to live alone.` : 'Nobody is lonely.', (_, id) => herd.filter(a => a.species === id).length < SPECIES[id].groupMin ? 'adopt some company' : 'move some out', 'social');
+    const size = (id: SpeciesId) => planned ? plannedNumber(id, e.groups) : herd.filter(a => a.species === id).length;
+    part('group', 'Group', species.every(id => SPECIES[id].groupMax === 1) ? `${They} like to live alone.` : 'Nobody is lonely.', (_, id) => size(id) < SPECIES[id].groupMin ? 'adopt some company' : 'move some out', 'social');
   }
 
   const c = carersOf(s, exhibit), job = JOB[c.role], jobs = `${job}s`;

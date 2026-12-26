@@ -69,7 +69,7 @@ export class Title {
       h('nav', { class: 'planks', 'aria-label': 'Main menu' }, again, open,
         designs, plank('into', 'Load game', () => this.dialogs.saves('load', this.onLoad)),
         plank('leaf', 'Freeform', () => this.freeform()), creative,
-        plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad)),
+        plank('map', 'Zoo tours', () => this.dialogs.tours(this.onLoad,d=>{this.design();this.custom!.load(d);})),
         plank('flag', 'Scenarios', () => this.scenarios(), '', done ? `${done} of ${SCENARIOS.length} won` : ''),
         plank('ask', 'Tutorial', () => this.tutorial()), plank('sliders', 'Options', () => app.settings())), this.sceneButton);
     void app.game.saves().then(all => { const m = [...all].sort((a, b) => b.when - a.when)[0]; if (!m || !again.isConnected) return; open.classList.remove('main'); fill(again, plank('play', 'Continue', () => void this.resume(m), 'main', `${m.zooName}, ${m.label}`)); this.page.classList.add('has-save'); }, () => { /* no storage: nothing to go back to */ });

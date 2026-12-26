@@ -1,5 +1,9 @@
 // The tours open fresh copies of portable saves generated with the
-// regular habitat builders in tools/willow.ts, coast.ts, shores.ts, canopy.ts, lakeside.ts and atlas.ts.
+// regular habitat builders in tools/ including wildwood.ts and willow.ts.
+import { openStore } from '../saves.ts';
+import { readState } from '../sim/save.ts';
+import wildwood from '../content/wildwood.zoo.txt';
+import wildwoodPhoto from './art/wildwood.webp';
 import willow from '../content/willow.zoo.txt';
 import willowPhoto from './art/willow.webp';
 import coast from '../content/coast.zoo.txt';
@@ -24,9 +28,30 @@ export interface Park {
   highlights: [SpeciesId, SpeciesId];
   description: string;
   start: [number, number, number];
+  design?: boolean;
+}
+
+/** Read the actual brush drawing from a new copy. No running park or
+ * saved design is replaced when opening the landscape in Custom zoo. */
+export async function parkLandscape(park:Park) {
+  const {state}=readState(await openStore().unpack(park.code));
+  if(!state.design)throw Error('This park has no editable landscape.');
+  return state.design;
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Wildwood Reserve',
+    code: wildwood,
+    photo: wildwoodPhoto,
+    animals: 49,
+    species: 15,
+    size: 72,
+    highlights: ['moose', 'scottish_wildcat'],
+    description: 'Follow the river from the moose pond to Scottish wildcats and African crested porcupines. Four biomes share the same valley.',
+    start: [44.5, 55, 20],
+    design: true,
+  },
   {
     name: 'Willow Bend Zoo',
     code: willow,
@@ -64,10 +89,10 @@ export const parks: Park[] = [
     name: 'Canopy Bird Park',
     code: canopy,
     photo: canopyPhoto,
-    animals: 29,
-    species: 13,
+    animals: 31,
+    species: 14,
     size: 64,
-    highlights: ['hyacinth', 'snowy_owl'],
+    highlights: ['hyacinth', 'great_grey_owl'],
     description: 'Cross the lagoon and visit Owl Ridge. Open Flight in the Park guide to follow a bird from branch to branch.',
     start: [32, 50, 19],
   },

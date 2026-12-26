@@ -4,7 +4,7 @@ import type { Plan, RigSpec, Cue, Joints } from './animals-motion.ts';
 import { bands, blot, shade, stripe, type Paint, type RigBuilder, type Ring, type Shape, type V2, type V3 } from './animals-rig.ts';
 
 const INK = '#2A2226';
-export interface BirdLeg { hip: V3; ankle: V2; sole: V2; thigh: number; shin: number; bone: number; toe: number; claws?: boolean; up: Paint; low: string; feather?: number; tag?: string }
+export interface BirdLeg { hip: V3; ankle: V2; sole: V2; thigh: number; shin: number; bone: number; toe: number; claws?: boolean; pairedToes?: boolean; up: Paint; low: string; feather?: number; tag?: string }
 /** Thigh hidden in plumage, bare shin, ankle, long foot bone and splayed toes. */
 export function birdLeg(b: RigBuilder, o: BirdLeg): void {
   const [hx, hy, z] = o.hip, [ax, ay] = o.ankle, [sx] = o.sole, f = o.feather ?? 0.5, t = o.toe, r = o.bone;
@@ -12,6 +12,16 @@ export function birdLeg(b: RigBuilder, o: BirdLeg): void {
     hip: o.hip, knee: [ax, ay, z], sole: [sx, 0, z], bend: 1, tag: o.tag,
     upper: s => s.limb([[hx, hy, o.thigh, o.thigh * 0.7], [hx + (ax - hx) * f, hy + (ay - hy) * f, o.shin, o.shin * 0.85], [ax, ay, r * 1.5, r * 1.4]], o.up, { z, seg: 5, caps: 'none' }),
     lower: s => { s.limb([[ax, ay + r, r * 1.5, r * 1.4], [ax + (sx - ax) * 0.25, ay * 0.75, r, r * 0.9], [sx, t * 0.12, r * 1.1, r]], o.low, { z, seg: 4 });
+      if(o.pairedToes){
+        // A zygodactyl foot. The outer and inner toes point back, leaving
+        // an X-shaped track with two long toes ahead of the ankle.
+        for(const x of [-.72,.88])for(const side of [-1,1]){
+          const w=side*.53,tip:V3=[sx+t*x,.035*t,z+t*w];
+          s.jointed([[sx,.136*t,z],[sx+x*t*.54,.067*t,z+.536*t*w],tip],[t*.081,t*.051,t*.031],o.low,5);
+          if(s.fine)s.stud(tip,[x,-.202,w],t*.031,t*.096,INK,{sides:4});
+        }
+        return;
+      }
       if (s.fine && o.claws) {
         for (const dir of [-1,0,1,2]) {
           const x=dir===2?-.43:dir===0?.96:.78, w=dir===2?0:dir*.48;

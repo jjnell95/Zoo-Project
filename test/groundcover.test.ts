@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { field, yard } from './fixture-people.ts';
-import { TERRAIN_IDS } from '../src/content/ids.ts';
+import { TERRAIN_IDS, REGION_TERRAIN } from '../src/content/ids.ts';
 import { plantHeight } from '../src/render/view-objects.ts';
 import { groundCoverTile, GroundCover } from '../src/render/view-groundcover.ts';
 import { buildChunk, ditches, ditchDepth, MODE, RUSH, EELGRASS, ALGAE, SALT_TANK, FRESH_TANK, type Relief, Tris, waterness } from '../src/render/view-relief.ts';
@@ -53,7 +53,8 @@ test('Close grass stops at paths, buildings, tanks, exposed rock and water', () 
     r.world.terrain[i] = id;
     return tile(r).n > 0;
   });
-  assert.equal(growing.length, 22);
+  assert.equal(growing.length, 30);
+  for (const id of REGION_TERRAIN) assert.ok(growing.includes(id), id);
   for (const id of ['marsh', 'hummocks', 'tundra', 'lichen_rock', 'moraine'] as const) assert.ok(growing.includes(id));
   assert.ok(growing.includes('savanna') && growing.includes('woodland'));
   for (const bare of ['salt', 'fresh', 'lagoon', 'reef', 'scree', 'snow', 'pack_ice', 'swamp', 'reed_channel', 'tide_pool', 'meltwater', 'blue_ice'] as const) assert.ok(!growing.includes(bare));

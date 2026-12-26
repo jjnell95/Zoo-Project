@@ -3,11 +3,12 @@ import { h, Binds, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { mark, num, plural, money } from './text.ts';
 import { api, type Tip } from './simapi.ts';
-import type { App, Category } from './app.ts';
+import type { App, Category, Client } from './app.ts';
 import { allItems } from './catalogue.ts';
 import type { Animal, Building, Exhibit, GuestGroup, Ref, Sim, SpeciesDef, SpeciesId, Staff, Suitability } from '../core/types.ts';
 import { SPECIES, BUILDINGS } from '../content/index.ts';
 import { frontTile, idx, inside } from '../core/grid.ts';
+import { exhibitSpecies, plannedSpecies } from '../sim/adoption.ts';
 import { carersOf, type Readiness } from '../sim/readiness.ts';
 
 export interface BtnOpts { icon?: IconId; kind?: 'main' | 'plain' | 'quiet' | 'warn'; title?: string; cls?: string }
@@ -93,7 +94,16 @@ export const adviceOf = (t: Tip, tank: boolean): Advice => plain(t, tank);
 
 /* ---- is this exhibit ready for animals? ---- */
 /** Which animal the player means to keep in an exhibit nobody lives in yet. The exhibit remembers it, in a save as well. */
-export const planOf = (sim: Sim, exhibit: number): SpeciesId | undefined => sim.d.byId.exhibit(exhibit)?.intended;
+export function planOf(sim: Sim, exhibit: number): SpeciesId | undefined {
+  const e = sim.d.byId.exhibit(exhibit);
+  return e && (e.intended ?? plannedSpecies(e)[0]);
+}
+export function catalogClient(sim: Sim, exhibit: number): Client | null {
+  const e = sim.d.byId.exhibit(exhibit);
+  if (!e) return null;
+  const species = exhibitSpecies(e, sim.d.animalsIn(exhibit));
+  return species.length ? { species, exhibit } : null;
+}
 export const planFor = (sim: Sim, exhibit: number, species: SpeciesId | null): void => { sim.apply({ type: 'planFor', exhibit, species }); };
 const READY_EVERY = 12;                 // ticks a reading stays good while nothing is built, hired or adopted
 const readings = new WeakMap<Sim, Map<number, { key: string; r: Readiness | null }>>();

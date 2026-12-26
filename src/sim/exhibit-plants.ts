@@ -1,3 +1,4 @@
+import { REGIONS, featuredRegion } from '../content/regions.ts';
 import type { Biome, PropDef, PropId, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
 import { PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
 import { growsOn, tankPlant } from '../core/roots.ts';
@@ -26,14 +27,27 @@ const palette: Partial<Record<Biome,PropId[]>> = {
   mesozoic:['cycad','monkey_puzzle','ginkgo','seed_fern','horsetail','giant_fern','ammonite','basalt_columns','sandstone_slab'],
 };
 const shore = new Set<PropId>(['sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
-export function plantingOptions(s:Sim,residents:readonly SpeciesDef[]) {
-  const sp=residents[0],tank=sp.water==='aquatic';
-  return PROP_IDS.map(id=>PROPS[id]).filter(p=>s.unlocked(p)&&p.kind!=='garden'&&residents.some(q=>suits(p,q))&&
-    (p.kind==='rock'||leafOf(p)>0)&&(tank?tankPlant(p,sp.salinity??'salt'):growsOn(p,null)));
+function suited(s:Sim,p:PropDef,residents:readonly SpeciesDef[]){
+  return s.unlocked(p)&&p.kind!=='garden'&&(p.kind==='rock'||leafOf(p)>0)&&residents.some(q=>suits(p,q));
 }
-export function plantMenu(s:Sim,residents:readonly SpeciesDef[]) {
+
+/** Automatic groves grow on land, and tanks get submerged plants.
+ * For hand planting offer the substrates actually present in the drawing. */
+export function plantingOptions(s:Sim,residents:readonly SpeciesDef[],soil?:readonly (TerrainId|null)[]) {
+  const sp=residents[0],tank=sp.water==='aquatic',salinity=sp.salinity??'salt';
+  const surfaces=soil&&(tank?[salinity]:[...new Set(soil.filter(t=>t!==null).map(t=>TERRAIN[t].water??null))]);
+  return PROP_IDS.map(id=>PROPS[id]).filter(p=>suited(s,p,residents)&&
+    (surfaces?surfaces.some(w=>growsOn(p,w,tank)):tank?tankPlant(p,salinity):growsOn(p,null)));
+}
+
+export function manualPlant(s:Sim,residents:readonly SpeciesDef[],p:PropDef,soil:TerrainId){
+  const sp=residents[0],tank=sp.water==='aquatic';
+  return suited(s,p,residents)&&growsOn(p,tank?sp.salinity??'salt':TERRAIN[soil].water??null,tank);
+}
+
+export function plantMenu(s:Sim,residents:readonly SpeciesDef[],soil?:readonly (TerrainId|null)[]) {
   const choices:Record<Layer,PropId[]>={canopy:[],undergrowth:[],stone:[]};
-  for(const p of plantingOptions(s,residents)){
+  for(const p of plantingOptions(s,residents,soil)){
     if(CANOPY_BIRDS.has(residents[0].id)&&p.kind==='tree'&&!BOUGHS[p.id])continue;
     choices[layerOf(p)].push(p.id);
   }
@@ -93,7 +107,14 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
     near.sort((a,b)=>weight(a)-weight(b));
     for(const t of near.slice(0,size)){remaining.delete(t);spots.push(t);}
   }
-  const primary=residents[0],favorites=new Set(residents.flatMap(q=>palette[q.biome]??[]));
+  const primary=residents[0],home=featuredRegion(primary.id);
+  const favorites=new Set(residents.flatMap(q=>{
+    const region=featuredRegion(q.id);
+    // The American roadrunner lives among cacti, across the ocean
+    // from the African thorns and aloes of the dune brush.
+    if(q.id==='roadrunner')return ['palo_verde','saguaro','ocotillo','yucca','opuntia','sandstone_slab'] as PropId[];
+    return region?REGIONS[region].landscape.mix:palette[q.biome]??[];
+  }));
   function choose(t:T,options:PropDef[],rocks:boolean,index:number) {
     const tree=anchors.has(t)||(!rocks&&index===0);
     const layer:Layer=rocks?'stone':tree?'canopy':'undergrowth';
@@ -102,7 +123,8 @@ export function groves<T extends Tile>(cells:readonly T[],available:T[],width:nu
     if(choice[layer]&&pool.some(p=>p.id===choice[layer]))return PROPS[choice[layer]!];
     if(index===0&&tree&&!rocks) {
       const preferred:PropId|undefined=primary.id==='giant_panda'||primary.id==='red_panda'?'bamboo':
-        primary.biome==='savanna'?'acacia':primary.biome==='boreal'?'spruce':undefined;
+        primary.id==='roadrunner'?'palo_verde':primary.id==='scottish_wildcat'?'birch':
+        home?REGIONS[home].canopy[1]:primary.biome==='savanna'?'acacia':primary.biome==='boreal'?'spruce':undefined;
       if(preferred&&pool.some(p=>p.id===preferred))return PROPS[preferred];
     }
     const waterside=bank(t);

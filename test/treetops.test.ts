@@ -12,7 +12,8 @@ import { spawnAnimal } from '../src/sim/animals.ts';
 import { forecast } from '../src/sim/suitability.ts';
 import { readiness } from '../src/sim/readiness.ts';
 import { AnimalRenderer, rigOf } from '../src/render/animals.ts';
-import { Ropes, ropeShape } from '../src/render/view-ropes.ts';
+import { Ropes, perchView, ropeShape, swingView } from '../src/render/view-ropes.ts';
+import { Culler } from '../src/render/view-batch.ts';
 import { Stuff } from '../src/render/view-objects.ts';
 import { Shade } from '../src/render/view-shade.ts';
 import { allItems, buildingFacts, speciesFacts } from '../src/ui/catalogue.ts';
@@ -44,7 +45,7 @@ test('a fence between two poles is said out loud, and the preview promises what 
 });
 
 test('climbing species are complete: words, looks, a place in the rules and in the catalogue', () => {
-  assert.equal(TREETOP_IDS.length, 5); for (const id of POST_IDS) { assert.ok(BUILDINGS[id]); assert.match(buildingFacts(BUILDINGS[id]).join(' '), /rope/); }
+  assert.equal(TREETOP_IDS.length, 6); for (const id of POST_IDS) { assert.ok(BUILDINGS[id]); assert.match(buildingFacts(BUILDINGS[id]).join(' '), /rope/); }
   for (const id of TREETOP_IDS) {
     const sp = SPECIES[id]; assert.ok(isTreetop(id) && KNACKS[id]); assert.match(speciesFacts(sp).join(' '), /climbing poles/); assert.ok(allItems().some(i => i.species === id));
     for (const o of sp.mixes) assert.ok(SPECIES[o], `${id} with ${o}`);
@@ -187,4 +188,66 @@ test('an edit somewhere else leaves the drawn ropes alone, and one that moves a 
   let gone = 0; for (const m of first) (m as THREE.Mesh).geometry.addEventListener('dispose', () => gone++);
   pole(s, 30, 17); r.sync(s); const next = meshes(); assert.equal(next.length, 2); assert.equal(next.filter(m => first.includes(m)).length, 1); assert.equal(gone, 1);
   s.undo(); r.sync(s); assert.equal(meshes().length, 2); r.dispose(); assert.equal(scene.children.length, 0);
+});
+
+test('the wildlife camera sees a crossing from the side without a second rope at eye level',()=>{
+  const s=pen();
+  pole(s,12,13);pole(s,16,13);pole(s,12,14);pole(s,16,14);
+  const net=treetops(s);
+  const main=net.ropes.find(r=>r.y0===13.5&&r.y1===13.5)!;
+  assert.ok(main&&net.ropes.some(r=>r.y0===14.5&&r.y1===14.5));
+  for(const a of [main.a,main.b]){
+    const b=a===main.a?main.b:main.a;
+    const yaw=swingView(net,a.id,b.id,Math.PI/2,.36,1.08);
+    assert.ok(Math.sin(yaw)<-.75,'look from the clear side');
+    assert.equal(swingView(net,a.id,-1,yaw,.36,1.08),yaw,'a removed anchor does not turn the view');
+  }
+});
+
+test('a landing does not leave the wildlife camera on the far side of the platform pole',()=>{
+  const s=pen();
+  pole(s,12,13);
+  const net=treetops(s),front={x:12.32,y:13.5};
+  assert.equal(perchView(net,front,Math.PI,Math.PI),Math.PI,'keep a clear line of sight');
+  const moved=perchView(net,front,0,Math.PI);
+  assert.ok(Math.cos(moved)<0,'see the near side of the mast');
+  assert.equal(perchView(net,front,moved,Math.PI),moved,'the new position is stable');
+});
+
+test('a close swing cuts only empty foreground spans and restores the whole mesh on return',()=>{
+  const s=pen(), scene=new THREE.Scene(), ropes=new Ropes(scene,new Stuff(new Shade()));
+  for(const x of [12,16])for(const y of [13,14])pole(s,x,y);
+  ropes.sync(s);
+  const net=treetops(s),r=net.ropes.find(q=>q.y0===13.5&&q.y1===13.5)!;
+  const front=net.ropes.find(q=>q.y0===14.5&&q.y1===14.5)!;
+  const mesh=scene.children[0] as THREE.Mesh, c=new Culler();
+  const a=spawnAnimal(s,'siamang','m',13,14);
+  const eye=new THREE.Vector3(0,.4,1).normalize();
+  const watch={from:r.b.id,to:r.a.id,eye,height:1.09,herd:[a]};
+  for (const dots of [180,80]){
+    ropes.commit(c,dots);
+    const g=mesh.geometry,base=mesh.material;
+    const shown=(line:typeof r)=>{
+      if(!Array.isArray(mesh.material))return true;
+      const before=ropeShape(net.ropes.slice(0,net.ropes.indexOf(line)),dots>95);
+      const offset=before.attributes.position.count;
+      before.dispose();
+      return g.groups.some(({start,count})=>start<=offset&&offset<start+count);
+    };
+    delete a.aloft;
+    ropes.commit(c,dots,watch);
+    assert.ok(shown(r));
+    assert.ok(!shown(front));
+    a.aloft={way:'rope',at:front.a.id,to:front.b.id,d:1.12,turn:0,goal:0,halt:0};
+    ropes.commit(c,dots,watch);
+    assert.ok(shown(r)&&shown(front),'both animals must keep their handholds');
+    delete a.aloft;
+    ropes.commit(c,dots,watch);
+    assert.ok(!shown(front));
+    ropes.commit(c,dots);
+    assert.equal(mesh.geometry,g);
+    assert.equal(mesh.material,base);
+    assert.equal(g.groups.length,0);
+  }
+  ropes.dispose();
 });

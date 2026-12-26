@@ -24,7 +24,7 @@ const RED: [string[], string[], string[]] = [['#E0282F', '#FF5A52', '#FFFFFF'], 
 
 /** Any animal, clipped out of a hedge: leaves all over the shape of the real one. */
 const clipped = (id: SpeciesId, len: number, plain: number, leaf: number, count: number, tub: number): Grow => (k, v, s, r) => {
-  const T = SHRUB(s), g = beast(id, plain), P = g.attributes.position.array as Float32Array, turn = [0, 0.5, -0.5][v], c = Math.cos(turn), n = Math.sin(turn), y0 = tub ? 0.13 : 0.03, at = (x: number, y: number, z: number): V3 => [(x * c + z * n) * len, y0 + y * len, (-x * n + z * c) * len];
+  const T = SHRUB(s), g = beast(id, plain, 'm', true), P = g.attributes.position.array as Float32Array, turn = [0, 0.5, -0.5][v], c = Math.cos(turn), n = Math.sin(turn), y0 = tub ? 0.13 : 0.03, at = (x: number, y: number, z: number): V3 => [(x * c + z * n) * len, y0 + y * len, (-x * n + z * c) * len];
   if (tub) { k.add(lathe([[tub * 0.8, 0], [tub, 0.13], [tub * 1.08, 0.135], [tub * 1.08, 0.165], [tub * 0.94, 0.165], [0, 0.15]], 14), '#C9704A'); k.add(lathe([[tub * 0.86 + 0.004, 0.045], [tub * 0.92 + 0.004, 0.085]], 14), [C.yellow, C.white, C.sky][v]); }
   else { const oval = (q: number): V2[] => Array.from({ length: 20 }, (_, i): V2 => { const a = (i / 20) * TAU; return [Math.cos(a) * len * 0.6 * q, Math.sin(a) * len * 0.36 * q]; }); k.slab(oval(1), 0.05, C.stoneLight, { r: [-Math.PI / 2, 0, turn], p: [0, 0.025, 0] }); k.slab(oval(0.9), 0.02, '#5E3F27', { r: [-Math.PI / 2, 0, turn], p: [0, 0.046, 0] }); }
   // The shape itself, dark inside, with leaves scattered evenly over its skin.

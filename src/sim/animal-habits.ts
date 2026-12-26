@@ -149,7 +149,7 @@ const SPELL = 260, TOO_CLOSE = 1.7;           // ticks between two warnings, and
 const BUSY = new Set<Animal['act']>(['roar', 'sleep', 'hide', 'run', 'pace']);
 /** Somebody is too close for a porcupine: guests pressing up, or a neighbor of another kind. It stops, turns its back and rattles. True when it does. */
 export function warned(s: Sim, a: Animal, id: SpeciesId, peers: readonly Animal[]): boolean {
-  if (id !== 'crested_porcupine' || (s.state.tick + a.id * 37) % SPELL >= 48 || (s.state.tick + a.id) % 8 !== 2 || BUSY.has(a.act) || a.plan === 'feed' || a.plan === 'leave' || a.sick) return false;
+  if ((id !== 'crested_porcupine' && id !== 'brush_tailed_porcupine' && id !== 'cape_porcupine') || (s.state.tick + a.id * 37) % SPELL >= 48 || (s.state.tick + a.id) % 8 !== 2 || BUSY.has(a.act) || a.plan === 'feed' || a.plan === 'leave' || a.sick) return false;
   let from: { x: number; y: number } | undefined, d = TOO_CLOSE;
   for (const b of peers) if (b.species !== id) { const e = Math.hypot(b.x - a.x, b.y - a.y); if (e < d) { d = e; from = b; } }
   if (!from && a.exposure > 12 && chance(s.state, 0.4 + a.exposure / 100)) { let near = Infinity; for (const g of s.state.guests) { const e = Math.hypot(g.x - a.x, g.y - a.y); if (e < near && e < 6) { near = e; from = g; } } }

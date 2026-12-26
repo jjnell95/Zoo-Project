@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, field, herd, pave, yard } from './fixture-people.ts';
 import { decide, spawnGroup, warnOfShortage } from '../src/sim/guests.ts';
-import { remark } from '../src/sim/guest-memory.ts';
+import { SPECIES_IDS } from '../src/content/index.ts';
+import { MAX_TOLD, remark } from '../src/sim/guest-memory.ts';
 import { live } from '../src/sim/animal-mind.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../src/core/types.ts';
@@ -102,4 +103,25 @@ test('only a sustained group shortage appears in the news and its guest filter s
   st.tick = TICKS_PER_MONTH + TICKS_PER_DAY;
   warnOfShortage(sim);
   assert.equal(st.messages.filter(m => m.need).length, 1);
+});
+
+test('a long visit counts the 49th subject once, including after a save and at the memory limit',()=>{
+  const {sim}=street(),g=spawnGroup(sim)!,v=g.visit!;
+  v.parties=3;
+  for(const species of SPECIES_IDS.slice(0,49))remark(sim,g,v,'saw',{species});
+  const species=SPECIES_IDS[48],key='saw:'+species;
+  assert.ok(v.told.includes(key));
+  const next=loadSim(saveSim(sim)),party=next.state.guests.find(p=>p.id===g.id)!;
+  for(let i=0;i<3;i++)remark(next,party,party.visit!,'saw',{species},0,true);
+  assert.equal(next.state.opinions![key].n[0][1],3);
+  assert.ok(party.thought);
+  const other=spawnGroup(next)!;
+  remark(next,other,other.visit!,'saw',{species});
+  assert.equal(next.state.opinions![key].n[0][1],3+other.visit!.parties);
+  const full=party.visit!;
+  while(full.told.length<MAX_TOLD)full.told.push('extra'+full.told.length);
+  const before=structuredClone(next.state.opinions);
+  for(let i=0;i<3;i++)remark(next,party,full,'saw',{species:SPECIES_IDS[49]},0,true);
+  assert.deepEqual(next.state.opinions,before);
+  assert.equal(loadSim(saveSim(next)).state.guests.find(p=>p.id===g.id)!.visit!.told.length,MAX_TOLD);
 });

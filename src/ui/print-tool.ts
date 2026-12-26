@@ -52,6 +52,6 @@ export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean
 }
 /** Take a box of the ground in hand. Asked again for another choice, or because the zoo has changed. A string says why it cannot be done. */
 export function takeHand(sim: Sim, id: string, box: Area, part: PrintPart): Hand | string { const t = takeArea(sim, box, part); return typeof t === 'string' ? t : { id, print: t.print, box, part, lies: t.area, edits: sim.edits, ...(t.rooms.length === 1 && part === 'exhibit' ? { called: t.rooms[0].name } : {}) }; }
-export const savedHand = (id: string): Hand | null => { const e = id[0] === 'e' ? starters().find(s => `e${s.id}` === id) : savedPrints().find(s => `s${s.id}` === id); return e ? { id, print: e.print, edits: 0 } : null; };
+export const savedHand = (id: string): Hand | null => { const e = id[0] === 'e' ? starters().find(s => `e${s.id}` === id) : savedPrints().find(s => `s${s.id}` === id); return e ? { id, print: e.print, edits: 0, ...(e.print.rooms.length === 1 && e.print.rooms[0].groups ? { adopt: true } : {}) } : null; };
 /** The lowest point of a design on the screen, for the tag that goes with it. */
 export function below(app: App, g: Extract<Ghost, { kind: 'stamp' }>): Pt { const v = app.game.view, all = [[0, 0], [g.print.w, 0], [0, g.print.h], [g.print.w, g.print.h]].map(([x, y]) => v.project(g.x + x, g.y + y)); return { x: all.reduce((n, q) => n + q.x, 0) / 4, y: Math.max(...all.map(q => q.y)) }; }

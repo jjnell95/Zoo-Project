@@ -1,4 +1,5 @@
 import type { BuildingId, PropId, Rot } from '../core/types.ts';
+import { canClump, growsOn, PLANT_SIZES } from '../core/roots.ts';
 import { isLedgeStone, LEAPERS } from '../core/ledge.ts';
 import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
@@ -22,16 +23,39 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   const start=habitatPrint(sim,p);
   if(!start)return h('div',null,'Choose an enclosure shape first.',btn('Back',()=>done()));
   let layout:Layout=start;
-  const leaves=plantMenu(sim,[p.species,...p.neighbors??[]].map(id=>SPECIES[id]));
+  const leaves=plantMenu(sim,[p.species,...p.neighbors??[]].map(id=>SPECIES[id]),start.print.soil);
   const groups=['Move','Plants','Rocks','Clear'] as const;
   type Mode=typeof groups[number];
   const greens=[...leaves.canopy,...leaves.undergrowth];
+  const tank=!!start.print.rooms[0].salinity;
+  // Put pond specialists within reach, without duplicating plants that
+  // suit either surface. A dry habitat or a tank needs no extra headings.
+  const ponds=tank?[]:greens.filter(id=>!growsOn(PROPS[id],null));
+  const sections=ponds.length?[
+    {name:'Pond plants',mark:'wave',ids:ponds},
+    {name:'Land or pond',mark:'leaf',ids:greens.filter(id=>PROPS[id].needs==='any')},
+    {name:'Dry ground',mark:'tree',ids:greens.filter(id=>PROPS[id].needs!=='any'&&growsOn(PROPS[id],null))},
+  ] as const:[];
   let fixtures=movable(layout),selected=fixtures[0];
   let mode:Mode=fixtures.length?'Move':greens.length?'Plants':leaves.stone.length?'Rocks':'Clear';
   const past:Arrangement[]=[],future:Arrangement[]=[];
   const positions=():Arrangement=>p.arrangement??{furnishings:[],plants:[]};
-  const plant:Record<string,PropId>={Plants:greens[0],Rocks:leaves.stone[0]};
-  const tool=():ArrangeTool=>mode==='Move'&&selected?{move:selected}:{plant:mode==='Clear'?null:plant[mode]??null};
+  const plant:Record<string,PropId>={Plants:ponds[0]??greens[0],Rocks:leaves.stone[0]};
+  let scale:number=PLANT_SIZES.medium,clump=false;
+  const grouping=()=>mode==='Plants'&&canClump(PROPS[plant.Plants]);
+  const tool=():ArrangeTool=>mode==='Move'&&selected?{move:selected}:{
+    plant:mode==='Clear'?null:plant[mode]??null,scale,clump:clump&&grouping(),
+  };
+  const verb=app.touch()?'Tap':'Click';
+  const sizes=Object.entries(PLANT_SIZES).map(([key,value])=>{
+    const label=key[0].toUpperCase()+key.slice(1);
+    return {value,button:btn(label,()=>{scale=value;showTools();},{title:label+' · '+Math.round(value*100)+'%'})};
+  });
+  const bunch=btn('Group of 3',()=>{clump=!clump;showTools();},{
+    title:'Fill three corners of a tile. Turn the group to leave a gap on the other side.',
+  });
+  const options=h('div',{class:'ha-size pz-tabs',role:'group','aria-label':'Size and grouping'},
+    h('span',null,'Size'),sizes.map(s=>s.button),bunch);
   const note=h('div',{class:'pz-hint',role:'status'});
   const shelf=h('div',{class:'ha-shelf'}),description=h('p');
   const animalInfo=h('div',{class:'hp-brush-ratings'});
@@ -45,7 +69,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   });
   toggle.setAttribute('aria-pressed','true');
   const table=modelTable(image,h('div',{class:'kit-turn'},
-    iconBtn('turnLeft','Turn exhibit left',()=>rotate(-1)),toggle,h('span',null,'Tap a tile'),
+    iconBtn('turnLeft','Turn exhibit left',()=>rotate(-1)),toggle,h('span',null,verb+' a tile'),
     iconBtn('turnRight','Turn exhibit right',()=>rotate(1))),
     (light,large)=>app.game.view.design(turnPrint(layout.print,turn,flip),large?960:800,undefined,showAnimals,light,
       projection=>map.set({layout,projection,turn,flip})));
@@ -64,9 +88,9 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   }
   function apply(tile:number){
     const action=tool();
-    // Tapping a placed rock again turns just this one, even after
+    // Selecting the same spot turns just this item, even after
     // resuming the editor or viewing a mirror image of the enclosure.
-    let turning=false;
+    let turning=false,changing=false;
     if('plant' in action&&action.plant){
       const {x,y,w,h}=layout.frame,width=layout.print.w;
       const at=positions().plants.find(spot=>spot.id===action.plant&&
@@ -74,7 +98,13 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
       const live=at&&layout.print.plants.find(q=>q.def===action.plant&&
         Math.floor(q.y)*width+Math.floor(q.x)===tile);
       if(live){
-        action.rot=(live.rot+Math.PI*(flip?.25:1.75))%(Math.PI*2);turning=true;
+        changing=action.scale!==live.scale||!!at.clump!==!!action.clump;
+        if(changing)action.rot=live.rot;
+        else{
+          const step=action.clump?Math.PI/2:Math.PI/4;
+          action.rot=(live.rot+(flip?step:2*Math.PI-step))%(Math.PI*2);
+          turning=true;
+        }
       }else if(isLedgeStone(action.plant))action.rot=0;
     }
     const result=arrange(sim,p,layout,action,tile);
@@ -86,7 +116,8 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     p.arrangement=result.arrangement;layout=result.layout;
     app.sfx('click');refresh();
     note.textContent='move' in action?BUILDINGS[action.move.id].name+' moved.':
-      action.plant?PROPS[action.plant].name+(turning?' turned.':' placed.')+' Tap the same tile to turn it again.':'Tile cleared of plants and rocks.';
+      action.plant?PROPS[action.plant].name+(action.clump?' × 3':'')+(turning?' turned.':changing?' updated.':' placed.')+
+        ' '+verb+' the same tile to turn it.':'Tile cleared of plants and rocks.';
   }
   const cell=(id:BuildingId|PropId,title:string,selected:boolean,pick:()=>void)=>
     h('button',{class:'sample-tile',title,'aria-label':title,'aria-pressed':String(selected),onclick:pick},
@@ -99,8 +130,12 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     });
     note.classList.remove('warn');
     const y=shelf.scrollTop;
+    options.hidden=mode!=='Plants'&&mode!=='Rocks';
+    bunch.hidden=!grouping();
+    bunch.setAttribute('aria-pressed',String(clump&&grouping()));
+    for(const {value,button} of sizes)button.setAttribute('aria-pressed',String(value===scale));
     if(mode==='Move'){
-      description.textContent='Choose a shelter or enrichment item, then tap a new location. Its current spot is outlined in gold.';
+      description.textContent='Choose a shelter or toy, then select a new spot. Gold marks its current location.';
       fill(shelf,fixtures.map(f=>{
         const many=fixtures.some(b=>b!==f&&b.id===f.id);
         const label=BUILDINGS[f.id].name+(many?' '+(f.index+1):'');
@@ -108,17 +143,24 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
       }));
       note.textContent=selected?BUILDINGS[selected.id].blurb:'Add a shelter or toys under Enrichment first.';
     }else if(mode==='Clear'){
-      description.textContent='Tap a tile to remove its plants or rocks. The tile stays clear when you shuffle the rest of the landscape.';
+      description.textContent=verb+' a tile to remove its plants or rocks. It stays clear when you shuffle the landscape.';
       fill(shelf);
       note.textContent='To remove a shelter or toy, return to Enrichment.';
     }else{
       const choices=mode==='Plants'?greens:leaves.stone;
-      description.textContent='Choose a '+(mode==='Plants'?'plant':'rock')+' and tap inside the fence. This replaces any planting on that tile.';
-      fill(shelf,choices.map(id=>cell(id,PROPS[id].name,plant[mode]===id,()=>{plant[mode]=id;showTools();})));
+      description.textContent=clump&&grouping()?'Replace a tile with three plants. Turn the group to move the gap.':
+        'Choose a '+(mode==='Plants'?'plant':'rock')+', then a tile to replace its planting.';
+      const card=(id:PropId)=>cell(id,PROPS[id].name,plant[mode]===id,()=>{plant[mode]=id;showTools();});
+      if(mode==='Plants'&&sections.length){
+        fill(shelf,sections.flatMap(({name,mark,ids})=>ids.length?[
+          h('h4',{class:'ha-section'},icon(mark),name),...ids.map(card),
+        ]:[]));
+      }else fill(shelf,choices.map(card));
       const id=plant[mode];
-      note.textContent=isLedgeStone(id)&&LEAPERS.has(p.species)?'Leave dry ground beside it to leap from. Tap again to turn it.':
-        isLedgeStone(id)&&ROCK_BASKERS.has(p.species)?'A warm perch for basking. Tap the same tile to turn it.':
-        PROPS[id].name+' selected. Tap the same tile to turn it.';
+      note.textContent=isLedgeStone(id)&&LEAPERS.has(p.species)?'Leave dry ground beside it to leap from. '+verb+' again to turn it.':
+        isLedgeStone(id)&&ROCK_BASKERS.has(p.species)?'A warm perch for basking. '+verb+' again to turn it.':
+        PROPS[id].name+' · '+(tank?'Tank':PROPS[id].needs==='any'?'Land or pond':
+          PROPS[id].needs==='tidal'?'Saltwater pond':PROPS[id].needs==='water'?'Pond':'Dry ground')+'. '+verb+' again to turn.';
     }
     shelf.scrollTop=y;map.draw();
   }
@@ -138,9 +180,21 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     h('div',{class:'ha-history'},undo,redo,reset));
   const side=h('div',{class:'pz-right'},h('h3',null,icon('move'),'Arrange exhibit'),
     h('div',{class:'pz-tabs',role:'group','aria-label':'Arrangement tools'},modes),
-    description,shelf,note,animalInfo);
+    description,options,shelf,note,animalInfo);
   const footer=h('div',{class:'pz-footer'},h('div',null,count,summary),
     btn('Cancel',()=>done()),btn('Use layout',()=>done(positions()),{kind:'main',icon:'check'}));
   refresh();
-  return [h('div',{class:'pz-body ha-body'},view,side),footer];
+  const body=h('div',{class:'pz-body ha-body'},view,side);
+  body.onkeydown=e=>{
+    if(e.altKey||e.defaultPrevented)return;
+    if(e.ctrlKey||e.metaKey){
+      if(e.code==='KeyZ'&&!e.shiftKey)undo.click();
+      else if(e.code==='KeyY'||e.code==='KeyZ'&&e.shiftKey)redo.click();
+      else return;
+    }else if(e.code==='KeyQ'||e.code==='KeyE')rotate(e.code==='KeyQ'?-1:1);
+    else if(e.code==='KeyG')toggle.click();
+    else return;
+    e.preventDefault();e.stopPropagation();
+  };
+  return [body,footer];
 }

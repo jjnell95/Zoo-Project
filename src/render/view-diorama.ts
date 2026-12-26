@@ -5,6 +5,7 @@ import { LEVEL_H, type ModelResident, type BarrierId, type BuildingId, type Pain
 import type { Blueprint } from '../core/blueprint.ts';
 import { BUILDINGS, PROPS, TERRAIN } from '../content/index.ts';
 import { coatOf } from '../content/paints.ts';
+import { pondBase } from '../core/roots.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { previewResidents } from './view-residents.ts';
@@ -16,7 +17,7 @@ import { paintedColors } from './models-paint.ts';
 import { wrap } from './view-batch.ts';
 import { drawnGround, fenceFlip, tanked } from './view-blueprint.ts';
 import { lay } from './view-flow.ts';
-import { barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantMatrix, propShape } from './view-objects.ts';
+import { barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantHeight, plantMatrix, propShape, variantOf } from './view-objects.ts';
 import { fenceStains, pave, printBorders, printFlow } from './view-print-paths.ts';
 import { modelGround } from './view-exhibit-ground.ts';
 import { WATER_DROP } from './view-relief.ts';
@@ -37,7 +38,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   // A rounded fence can also pass over the adjacent half tile. Let the
   // model rest on a grassy base without filling those tiles in the print.
   const plinth=p.rooms.length===1&&!!p.rooms[0].species;
-  const moisture:number[]=[];
+  const moisture:number[]=[], roads:number[]=[];
   const terrain=plinth&&!p.rooms[0].salinity&&n<=1250?modelGround(p,sim,flow,pos,col,moisture):null;
   const wet = (i: number) => !p.path[i] && !!p.soil[i] && !!TERRAIN[p.soil[i]!].water, there = (x: number, y: number) => x >= 0 && y >= 0 && x < p.w && y < p.h && (plinth||cover[y * p.w + x] > 0), tops = new Map<string, [[number, number, number], [number, number, number]]>();
   const tone = (id: keyof typeof TERRAIN) => { let t = tops.get(id); if (!t) tops.set(id, t = [rgb(TERRAIN[id].color), rgb(TERRAIN[id].colorB)]); return t; };
@@ -45,7 +46,13 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
     if (!cover[i]&&!plinth) continue; const x = i % p.w, y = Math.floor(i / p.w), up = !terrain&&wet(i) ? -WATER_DROP : 0, at = (a: number, b: number, d = up) => [a, world.heights[b * W + a] * LEVEL_H + d, b];
     // Under a path lies the ground beside it.
     const lawn = p.soil[i] && !p.path[i] ? null : rgb('#8FA06A'), [a, b] = lawn ? [lawn, lawn] : tone(p.soil[i]!), mix = hash2(x, y, 5) * 0.55, c = a.map((v, q) => v + (b[q] - v) * mix) as [number, number, number];
-    if(terrain)terrain.top(i,c);
+    if(terrain){
+      while(roads.length<pos.length/3)roads.push(-1);
+      terrain.top(i,c);
+      // Share one flat attribute for paths and soil. Reserve -1 for cut
+      // faces and the tiny hand-built clumps in front of the waterline.
+      while(roads.length<pos.length/3)roads.push(-2-world.terrain[i]);
+    }
     else for (let q = 0; q < 2; q++) for (let r = 0; r < 2; r++) {
       const v = (a1: number, b1: number) => [x + a1 / 2, groundY(world, x + a1 / 2, y + b1 / 2) + up, y + b1 / 2]; for (const [a1, b1] of [[q, r], [q, r + 1], [q + 1, r + 1], [q, r], [q + 1, r + 1], [q + 1, r]]) { pos.push(...v(a1, b1)); col.push(...drawnGround(p, i, a1, b1, 0.6 * hash2(2 * x + a1, 2 * y + b1, 5), c)); }
     }
@@ -62,7 +69,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
     const top: number[] = []; full.forEach((v, i) => { if (!v) return; const x = i % p.w, y = Math.floor(i / p.w), h = groundY(world, x + 0.5, y + 0.5) + 1; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const [px, py] = flow?.fences?.at(x + a, y + b) ?? [x + a, y + b]; top.push(px, h, py); } });
     const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#3FA9C2', transparent: true, opacity: 0.32, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
   }
-  const roads:number[]=Array(pos.length/3).fill(-1);
+  while(roads.length<pos.length/3)roads.push(-1);
   if (flow) for (let i = 0; i < n; i++) if (p.path[i]) pave(world, flow, i, 0, (a, b, c, ink, road=-1) => {
     pos.push(...a, ...b, ...c);
     for (let q = 0; q < 3; q++) {col.push(...ink);roads.push(road);}
@@ -82,7 +89,16 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
   for (const [e, id] of p.fence) { const s = barrierShape(id as BarrierId, gates.has(e),e), at = barrierMatrix(sim, e, mm, 0, fenceFlip(p, e, id)); put(s.body, inks.solid, at, [stains.get(e) ?? null, null]); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(at.elements[12], at.elements[13] + 0.9, at.elements[14])); }
   const big = (q: Omit<Prop, 'id'>) => PROPS[q.def].height * q.scale, plants = p.plants.length > MOST ? [...p.plants].sort((a, b) => big(b) - big(a)).slice(0, MOST) : p.plants;
-  for (const q of plants) { const i = Math.floor(q.y) * p.w + Math.floor(q.x), [x, z] = besidePath(sim, q.def, q.x, q.y), y = groundY(world, x, z) - (wet(i) ? PROPS[q.def].needs === 'water' ? WATER_DROP - 0.004 : WATER_DROP : 0.012); put(propShape(q.def, 0, 'summer'), inks.leaf, plantMatrix(mm, q.def, x, y, z, q.rot, q.scale)); points.push(new THREE.Vector3(x, y + big(q), z)); }
+  for (const [index,q] of plants.entries()) {
+    const i = Math.floor(q.y)*p.w + Math.floor(q.x), [x,z] = besidePath(sim,q.def,q.x,q.y);
+    const y = terrain ? plantHeight(terrain.field,q.def,x,z,q.scale)
+      : groundY(world,x,z) + (wet(i) ? pondBase(PROPS[q.def],q.scale) ?? -WATER_DROP : -.012);
+    // A turn mirrors coordinates but preserves order. Keep the same
+    // form of the tree when the player turns the model to inspect it.
+    const variant = variantOf({id:index+1,def:q.def});
+    put(propShape(q.def,variant,'summer'),inks.leaf,plantMatrix(mm,q.def,x,y,z,q.rot,q.scale));
+    points.push(new THREE.Vector3(x,y+big(q),z));
+  }
   if (flow && p.edging) for (const { id, kind, at } of printBorders(world, flow, p.edging.flatMap((id, t) => (id ? [{ t, id }] : []))).values()) for (const m of at) put(edgingShape(id, kind, 'summer'), GROWS.has(id) ? inks.leaf : inks.solid, m);
   const net = printRopes(p); if (net?.ropes.length) { const g = ropeShape(net.ropes, false); clear.push(() => g.dispose()); root.add(new THREE.Mesh(g, inks.solid)); }
   if (animals) for(const room of p.rooms){

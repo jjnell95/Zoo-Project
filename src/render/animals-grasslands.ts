@@ -326,3 +326,82 @@ export const honey_badger:RigSpec={
     pawLeg(b,'hind',{x:-.247,y:.257,z:.08,k:.111,top:.104,wide:.069,arm:.071,bone:.036,paw:.043,toes:coat,claw:'#917F70',up:coat,low:paws});
   }
 };
+
+// Greater roadrunner. The long graduated tail levels with the back at
+// speed. At rest the bird raises both tail and ragged crown to look about.
+export const roadrunner:RigSpec={
+  size:.186,len:.635,young:.438,female:.969,
+  plan:{...BIRD,headDown:-.87,runNeck:-.69,walkNeck:-.26,stride:1.138,bob:.18,oneLeg:0,tailRun:0,
+    pose(j,c){
+      const alert=1-c.mv,beat=Math.sin(c.t*4.1+c.seed);
+      j.rz[j.rig.tail[0]]-=.47*alert+.054*alert*beat;
+      j.rz[j.at('crest')]-=.361*alert+.06*beat;
+      j.rz[j.rig.head]+=.328*c.run;
+    }},
+  build(b){
+    const chick=b.v.young,tag=chick?'chick':'adult',coal=chick?'#7A5337':'#423530',
+      mantle=chick?'#B9874F':'#6A5441',buff=chick?'#F9D59A':'#E5BE83',bill=chick?'#9C734E':'#554130';
+    b.part('torso',null,[-.015,.177,0],s=>{
+      s.hull([[-.134,.185,.142,.021],[-.094,.207,.113,.047],[-.03,.233,.096,.062],
+        [.038,.241,.108,.062],[.088,.224,.126,.042],[.117,.206,.155,.022]],
+        shade(mantle,buff,ivory,72,112),{seg:9});
+      if(chick)pelt(s,{n:48,close:210,long:.019,wide:.012,lift:.28,tint:.4,flow:()=>[-1,-.61,0]});
+    },{tag});
+    b.part('tail','torso',[-.106,.168,0],s=>{
+      for(let i=-4;i<=4;i++){
+        const t=i/4,d=Math.abs(t),z=.013*t,len=(.25-.079*d*d)*(chick?.53:1);
+        const at=(u:number,v:number):V3=>[-.086-len*u,.174-.018*u-.011*d+.004*Math.sin(u*3),
+          z+u*.021*t+v*.009];
+        const blade=(a:number,c:number,from:number,to:number,color:string)=>{
+          s.sheet([[at(a,-from),at(c,-to),at(c,to),at(a,from)]],color);
+        };
+        blade(0,.39,.75,1.08,mantle);
+        blade(.39,.83,1.08,.89,i%2?'#4D574E':coal);
+        blade(.83,.968,.89,.69,d>.36?ivory:coal);
+        blade(.968,1,.69,.06,d>.36?ivory:coal);
+      }
+    },{tag});
+    b.pair('wing','torso',[.054,.2,.043],s=>{
+      s.limb([[-.147,.157,.005,.004],[-.077,.168,.033,.011],[-.016,.181,.043,.019],
+        [.036,.187,.036,.012],[.076,.189,.018,.008]],shade(mantle,coal,dark),{seg:7,z:[.027,.045,.058,.053,.04]});
+      for(let i=0;i<5;i++){
+        const x=-.122+i*.011,y=.148+i*.014;
+        s.stamp(stripe([[x,y],[x+.061,y+.013],[x+.106,y+.014]],[.001,.004,.001]),i%2?buff:ivory,{eps:.001});
+      }
+      s.stamp(blot(.025,.184,.019,7,.057,1.38,.82),ivory,{eps:.0017});
+    },{tag,chiral:true});
+    b.part('neck','torso',[.066,.187,0],s=>{
+      s.limb([[.039,.182,.063,.055],[.087,.208,.056,.044],[.12,.263,.038,.033],[.145,.316,.031,.029]],
+        shade(mantle,buff,ivory,52,112),{seg:8});
+      for(let i=0;i<4;i++){
+        const q=.018*i;
+        s.stamp(stripe([[.097+q,.291],[.072+q,.245],[.035+q,.202]],[.003,.009,.002]),coal,{eps:.0015});
+      }
+    },{tag});
+    b.part('head','neck',[.14,.31,0],s=>{
+      s.grain=.0000006;
+      s.hull([[.102,.338,.304,.02],[.132,.361,.285,.036],[.163,.357,.282,.041],
+        [.187,.339,.291,.029],[.2,.323,.302,.018]],shade(coal,mantle,ivory,53,118),{seg:9});
+      s.stamp(stripe([[.111,.314],[.142,.319],[.163,.317],[.193,.321]],[.005,.021,.016,.007]),dark,{eps:.0011});
+      s.stamp(stripe([[.115,.316],[.134,.319],[.149,.318]],[.002,.01,.009]),chick?buff:'#DF612F',{eps:.0015});
+      s.stamp(stripe([[.135,.316],[.147,.318],[.159,.321]],[.008,.012,.006]),chick?ivory:'#67BECB',{eps:.0018});
+      s.stamp(stripe([[.11,.337],[.151,.339],[.185,.327]],[.001,.007,.001]),ivory,{eps:.0018});
+      s.gaze(.166,.321,.0085,undefined,{iris:'#D8B34B',lid:dark,fold:coal});
+      s.limb([[.182,.319,.013,.02],[.212,.32,.012,.013],[.26,.314,.006,.006],
+        [.282,.305,.001,.001]],shade(bill,coal,dark),{seg:6});
+    },{tag});
+    b.part('crest','head',[.149,.347,0],s=>{
+      for(let i=-5;i<=5;i++){
+        const q=i/5,z=q*.024,h=.01*Math.cos(i*3.6);
+        s.lock([.158,.347,z],[.064+h+.029*q*q,.365+h*.768,z*1.19],.021,
+          [.2,1,.14],i%2?coal:mantle,i%3?coal:buff,true);
+      }
+    },{tag});
+    b.part('jaw','head',[.184,.311,0],s=>{
+      s.limb([[.177,.307,.01,.016],[.216,.303,.007,.011],[.268,.304,.002,.003]],bill,{seg:5});
+    },{tag});
+    birdLeg(b,{hip:[.013,.152,.036],ankle:[-.036,.076],sole:[.009,0],thigh:.022,shin:.012,bone:.0053,
+      toe:.047,pairedToes:true,up:bands(buff,'#938064'),low:'#71644F',tag});
+    b.muzzle=[.277,.302];
+  }
+};

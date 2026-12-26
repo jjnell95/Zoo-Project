@@ -3,6 +3,7 @@
 import { bark, by, crown, twigs, type Grow } from './models-trees.ts';
 import { ramp, rgb } from './models-foliage.ts';
 import { TAU, facet, lathe, pipe, rod, type Tones, type V3 } from './models-util.ts';
+import { giantLily } from './models-pond.ts';
 import { egg } from './models-parts.ts';
 
 const green: Tones = ['#BBD74A', '#59A02B', '#315F2E'];
@@ -75,17 +76,40 @@ const coconut: Grow = (k, v, _s, r) => {
 };
 
 const cypress: Grow = (k, v, s, r) => {
-  k.dress(lathe([[0.28, 0], [0.16, 0.19], [0.085, 0.44], [0.065, 1.46], [0.009, 2.16]], 12, { rib: 0.25 }), bark('#724637', 2.1));
-  const tops: number[][] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = i * 2.4, d = 0.44 - 0.037 * i, y = 0.92 + i * 0.15;
-    const p = at(a, d, y);
-    k.add(rod([0, y - 0.19, 0], p, 0.042, 4, 0.011), '#7C5335');
-    k.add(lathe([[0.066, 0], [0.04, 0.12 + r() * 0.14], [0, 0.27]], 5), '#846445', { p: at(a, 0.26 + r() * 0.25, 0) });
-    tops.push([...p, 0.39 - i * 0.023, 0.25]);
+  // Fluting continues from the buttress into the bole. The knees
+  // emerge singly and in pairs on the far side of the roots.
+  const trunk = bark(['#87624C','#785547','#755540'][v],2.16,.18);
+  k.round(53,() => k.dress(lathe([[.299,-.016],[.203,.164],[.109,.41],[.073,.82],[.055,1.63],[.009,2.16]],12,
+    {rib:.19,seed:405+v,wob:.07}),trunk));
+  for (let i=0; i<5; i++) {
+    const a = 1.26*i + v*.87 + .3*r(), d = .32+.13*r(), h = .092+.144*r();
+    k.dress(pipe([at(a,.09,.34),at(a+.04,.22,.096),at(a-.134,d,.005)],
+      [.022,.067,.024],4),trunk);
+    const p = at(a-.134,d,0);
+    k.dress(lathe([[.052,0],[.037,h*.61],[.019,h],[0,h+.008]],5,{wob:.137,seed:i+v}),trunk,{p});
   }
-  if (s === 'winter') twigs(k, '#7C5335', tops, r, 7);
-  else crown(k, by(s, green, teal, copper, frosted), tops, v + 546, 4, { leaf: 'cedar', dense: 0.58 });
+  const tops: number[][] = [];
+  for (let i=0; i<9; i++) {
+    const a = v*1.87 + i*2.4 + r()*.41, d = (.479-.039*i)*(.85+r()*.26);
+    const y = .82 + i*.153 + r()*.094, p = at(a,d,y);
+    k.add(rod([0,y-.17,0],p,.036,4,.012), '#77563E');
+    tops.push([...p,(.359-i*.017)*(.92+r()*.17),.178+r()*.104]);
+  }
+  if (s === 'winter') twigs(k, '#765742', tops, r, 7);
+  else {
+    const palette = by<Tones>(s,['#BBD76A','#6AA157','#426942'],['#91B976','#467F54','#315D48'],copper,frosted);
+    crown(k,palette,tops,v+546,4,{leaf:'cedar',size:.222,dense:.47,flat:.94,under:-.51});
+    // Short, feathery sprays droop between the spreading lower boughs.
+    for (const [x,y,z,d] of tops.slice(0,7)) {
+      const a = Math.atan2(z,x);
+      for (let j=-1; j<=1; j++) {
+        const c = Math.cos(a+j*.79)*d, q = Math.sin(a+j*.79)*d;
+        const fall = .095+r()*.186;
+        k.frond('cedar',[[x+c*.41,y+.062,z+q*.41],[x+c*.85,y-.045,z+q*.85],[x+c*.92,y-fall,z+q*.92]],
+          [.059,.104,.06],ramp(palette,.19),{tip:ramp(palette,.44),n:[c,.16,q]});
+      }
+    }
+  }
 };
 
 const wollemi: Grow = (k, v, _s, r) => {
@@ -98,23 +122,33 @@ const wollemi: Grow = (k, v, _s, r) => {
   }
 };
 
+const autumnAzalea:Tones = ['#D49C47','#905129','#472E22'];
+const azaleaFlowers:Tones[] = [
+  ['#FFE1C7','#EE7A72','#B03150'], ['#FFF9EC','#FFDFC9','#ED9891'], ['#F9CDDD','#CB6189','#842054'],
+];
+
 function flowering(heather: boolean): Grow {
   return (k, v, s, r) => {
     const bed: number[][] = [];
-    const leaf = s === 'winter' ? frosted : heather ? teal : dark;
-    const shade = by<Tones>(s, ['#FFF8F3', '#FF99BD', '#B72776'], ['#FD7688', '#E72761', '#A4184D'], ['#FFBF62', '#F75323', '#B4201B'], frosted);
+    const leaf = s === 'winter' ? frosted : heather ? teal : s==='autumn'?autumnAzalea:dark;
+    const tint = azaleaFlowers[v];
     for (let i = 0; i < 6; i++) {
       const p = at(2.4 * i, i * 0.04, 0.105 + 0.028 * (5 - i) + 0.039 * r());
       k.add(rod([0, 0, 0], p, 0.026, 3, 0.018), '#5D5237');
       bed.push([...p, 0.179, 0.16]);
       if (s === 'winter') continue;
-      for (let j = 0; j < (heather ? 6 : 12); j++) {
+      const clusters = heather ? 6 : s==='spring'?12:s==='summer'?8:0;
+      for (let j = 0; j < clusters; j++) {
         const b = 2.4 * j, q = plus(p, at(b, r() * 0.145, 0.073 + 0.066 * r()));
         if (heather) {
           const end = plus(q, [0, 0.1 * r(), 0]);
           k.add(rod(p, end, 0.0045, 3), '#785945');
           k.bunch('bloom', end, 0.067, rgb((j + v) % 2 ? '#CF7CF6' : '#A553CA'), [0, 1, 0], j % 8, 1.28);
-        } else k.bunch('bloom', q, 0.106, ramp(shade, r()), at(b, 0.85, 0.48), j % 8);
+        } else {
+          const n = at(b,.85,.48), size = .052+.049*r(), vivid = .13+r()*.69;
+          k.bunch('bloom',q,size,ramp(tint,vivid),n,j%8,.93,b);
+          k.bunch('petal',plus(q,at(b,size*.54,.022)),size*.54,ramp(tint,vivid+.14),n,j%4);
+        }
       }
     }
     crown(k, leaf, bed, 677 + v, 4, { leaf: heather ? 'spray' : 'small', dense: 0.64 });
@@ -182,19 +216,6 @@ const rafflesia: Grow = (k, v, _s, r) => {
   k.add(lathe([[0.16, 0.06], [0.16, 0.12], [0.115, 0.18], [0.064, 0.163], [0.07, 0.095], [0, 0.075]], 14, { wob: 0.06, seed: v }), '#922414', { top: '#F89331' });
 };
 
-const lily: Grow = (k, v, _s, r) => {
-  for (let i = 0; i < 3; i++) {
-    const a = i * TAU / 3 + r() * 0.41, radius = i ? 0.136 : 0.22;
-    const p = at(a, i ? 0.232 : 0.115, 0.012 + i * 0.023);
-    k.add(lathe([[radius, -0.014], [radius, 0.039], [radius * 0.94, 0.04], [radius * 0.94, 0], [0, 0]], 18, { wob: 0.05, seed: 9 + v }), '#418B36', { p, top: '#97CA4D' });
-    for (let j = 0; j < 9; j++) k.add(rod(p, plus(p, at(j * TAU / 9, radius * 0.94, 0.001)), 0.004, 3), '#A4C542');
-  }
-  for (let j = 0; j < 18; j++) {
-    const a = 2.399 * j, t = j / 18;
-    k.frond('banana', [[0, 0.08, 0], at(a, 0.058, 0.13), at(a, 0.112 - 0.064 * t, 0.13 + 0.066 * t)], [0.04, 0.067, 0.009], rgb('#FFCC5A'), { tip: rgb(v === 1 ? '#FFBCC8' : '#FFFFEB') });
-  }
-};
-
 const coral: Grow = (k, v, _s, r) => {
   const root: V3 = [0, 0, 0];
   k.add(lathe([[0.19, 0], [0.108, 0.075], [0, 0.105]], 8, { wob: 0.25, seed: v }), '#503343');
@@ -250,16 +271,6 @@ const geode: Grow = (k, v, _s, r) => {
   }
 };
 
-const erratic: Grow = (k, v, _s, r) => {
-  const ice: Tones = ['#EEF9FF', '#95ACBF', '#4F6172'];
-  for (let i = 0; i < 6; i++) {
-    const scale = i ? 0.12 + 0.37 * r() : 1;
-    const p = at(2.4 * i, i ? 0.47 : 0, 0);
-    const rock = lathe([[0.34, 0], [0.46, 0.16], [0.405, 0.49], [0.32, 0.59], [0, 0.66]], 7, { seed: v * 39 + i, wob: 0.27, stagger: true });
-    facet(k, rock, ice, { p, s: [scale, scale, scale * 0.82] }, 0.14, 0.55);
-  }
-};
-
 const ammonite: Grow = (k, v, _s, r) => {
   const chalk: Tones = ['#F2CB92', '#AE845B', '#635043'];
   const slab = lathe([[0.286, 0], [0.342, 0.07], [0.326, 0.34], [0.242, 0.38], [0, 0.38]], 10, { seed: v, wob: 0.16 });
@@ -275,6 +286,6 @@ export const RESERVE = {
   bald_cypress: cypress, coconut, snow_gum: shadeTree('gum'), wollemi,
   torch_aloe: aloe, azalea: flowering(false), opuntia: pear, heather: flowering(true),
   cottongrass: reed('cotton'), pampas: reed('pampas'), iris: reed('iris'), rafflesia,
-  victoria_lily: lily, black_coral: coral, giant_clam: clam, dulse,
-  spire, geode, erratic, ammonite,
+  victoria_lily: giantLily, black_coral: coral, giant_clam: clam, dulse,
+  spire, geode, ammonite,
 } satisfies Record<string, Grow>;

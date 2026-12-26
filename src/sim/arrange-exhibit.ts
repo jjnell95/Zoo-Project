@@ -1,14 +1,15 @@
-import { BUILDINGS, TERRAIN } from '../content/index.ts';
+import { canClump, plantingError } from '../core/roots.ts';
+import { BUILDINGS, PROPS, TERRAIN } from '../content/index.ts';
 import type { BuildingId, PropId, Sim } from '../core/types.ts';
 import { inside, idx, tx, ty } from '../core/grid.ts';
 import { isPost } from '../core/treetops.ts';
 import { soundPrint, standTiles } from './blueprint.ts';
 import { habitatPrint, type Enclosure } from './habitat-print.ts';
-import type { Arrangement } from './habitats.ts';
+import type { Arrangement, Planting } from './habitats.ts';
 
 export type Layout=NonNullable<ReturnType<typeof habitatPrint>>;
 export type Fixture={id:BuildingId;index:number;at:number;tiles:number[]};
-export type ArrangeTool={move:Fixture}|{plant:PropId|null;rot?:number};
+export type ArrangeTool={move:Fixture}|(Planting&{plant:PropId|null});
 
 export function movable(layout:Layout){
   const {print:p}=layout;
@@ -32,9 +33,11 @@ export function footprint(layout:Layout,tool:ArrangeTool,tile:number){
   for(let i=0;i<w;i++)for(let j=0;j<d;j++)if(inside(p,x+i,y+j))tiles.push(idx(p,x+i,y+j));
   const others=new Set(p.stands.flatMap(b=>standTiles(p,b)));
   if('move' in tool)for(const k of tool.move.tiles)others.delete(k);
+  const tank=p.rooms[0]?.salinity;
   const reason=tiles.length<w*d||tiles.some(t=>!p.soil[t])?'Choose a spot inside the fence.':
-    tiles.some(t=>TERRAIN[p.soil[t]!].water)?'Choose dry ground away from the pond.':
-    tiles.some(t=>others.has(t))?'There is already a structure here.':'';
+    'move' in tool&&tiles.some(t=>TERRAIN[p.soil[t]!].water)?'Choose dry ground away from the pond.':
+    tiles.some(t=>others.has(t))?'There is already a structure here.':
+    'plant' in tool&&tool.plant?plantingError(PROPS[tool.plant],tank??TERRAIN[p.soil[tile]!].water??null,!!tank,'dry ground'):'';
   return {tiles,reason,x,y,w,d};
 }
 
@@ -52,7 +55,16 @@ export function arrange(s:Sim,p:Enclosure,layout:Layout,tool:ArrangeTool,tile:nu
     const {id,index}=tool.move;
     arrangement.furnishings=arrangement.furnishings.filter(m=>m.id!==id||m.index!==index);
     arrangement.furnishings.push({...point,id,index});
-  }else arrangement.plants.push({...point,id:tool.plant,...(tool.plant&&tool.rot!==undefined?{rot:tool.rot}:{})});
+  }else{
+    const {plant,rot,scale,clump}=tool;
+    const pose:Planting={};
+    if(plant){
+      if(rot!==undefined)pose.rot=rot;
+      if(scale!==undefined)pose.scale=scale;
+      if(clump&&canClump(PROPS[plant]))pose.clump=true;
+    }
+    arrangement.plants.push({...point,id:plant,...pose});
+  }
   const next=habitatPrint(s,{...p,arrangement});
   if(!next||!soundPrint(next.print))return 'Try another spot with more room.';
   const wanted=idx(print,dest.x,dest.y);

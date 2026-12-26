@@ -3,6 +3,7 @@ import type { Animal, BarrierDef, Exhibit, Sim, Staff, World } from '../core/typ
 import { TICKS_PER_DAY, DAYS_PER_MONTH, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
 import { edgeMid, edgeTiles, footprint, idx, tx, ty } from '../core/grid.ts';
+import { setPlan } from './adoption.ts';
 import { chance } from '../core/rng.ts';
 import { feedingSite } from './feeding-spot.ts';
 import { centre, tileOf } from './derive.ts';
@@ -91,7 +92,9 @@ export function judge(c: SimCore, e: Exhibit): void {
   e.stars = starsOf(c, e, l); keepPlan(e, l);
 }
 /** A plan that has come true stays, so a habitat whose zebras have all gone is still one for zebras. Once only others live here it is out of date. */
-function keepPlan(e: Exhibit, herd: readonly Animal[]): void { if (e.intended && herd.length && !herd.some(a => a.species === e.intended)) delete e.intended; }
+function keepPlan(e: Exhibit, herd: readonly Animal[]): void {
+  if (herd.length && e.intended && !herd.some(a => a.species === e.intended || e.community?.includes(a.species))) setPlan(e, {});
+}
 const STAR_ANIMAL = 125;                  // popularity that earns all five by itself. Nobody has it without young ones about, or good company
 /** How popular an exhibit is with guests, 0 to 5 in halves: who lives there, young ones above all, whether they look happy, how well they can be seen, and whether it is clean. */
 export function starsOf(c: SimCore, e: Exhibit, herd: Animal[]): number {

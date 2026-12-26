@@ -41,6 +41,9 @@ export const HIDE_BELOW = 55, PACE_BELOW = 35, SETTLED_AT = 68, REFUGE = 0.4;
 /** What a species is known for, and how often it feels like it against the other things it could do. Everybody does everything now and then. */
 type Fondness = Partial<Record<SpeciesId, number>>;
 const VOICES: Fondness = {
+  cape_porcupine:.19,brush_tailed_porcupine:.17,scottish_wildcat:.22,sand_cat:.16,canada_lynx:.24,
+  great_grey_owl:.63,roadrunner:.37,binturong:.31,fallow_deer:.28,addax:.21,
+  bairds_tapir:.38,sable:.21,european_badger:.26,
   gaur:.52,nilgai:.29,chital:.34,blackbuck:.28,sloth_bear:.37,fishing_cat:.23,painted_stork:.34,lion_tailed_macaque:.83,
   bighorn:.31,elk:.67,whitetail:.22,coyote:.87,sandhill_crane:.69,wild_turkey:.62,american_badger:.28,trumpeter_swan:.53,
   eland:.22,waterbuck:.18,wild_ass:.56,guineafowl:.72,honey_badger:.35,amur_tiger:.42,aardwolf:.34,

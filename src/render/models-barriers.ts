@@ -5,7 +5,7 @@ import { TANK_DEPTH } from '../core/types.ts';
 import { BARRIERS } from '../content/barriers.ts';
 import type { BarrierId } from '../core/types.ts';
 import { lathe, orb, pipe, rod, many, upper, decal, facet, circle, rect, seeded, type Tones, type V2, type V3 } from './models-util.ts';
-import { C, PLANK, WALNUT, LOGS, STONES, PAW, paste, egg, fan, pick } from './models-parts.ts';
+import { C, PLANK, WALNUT, LOGS, STONES, ROCK, MOSS, PAW, paste, egg, fan, pick } from './models-parts.ts';
 
 /** Metres to tiles, drawn tall enough to look as if they would hold what is behind them. */
 export const barrierHeight = (id: BarrierId) => (id === 'tank_glass' ? TANK_DEPTH + 0.13 : BARRIERS[id].height * 0.3);
@@ -209,58 +209,65 @@ const FENCES: Record<BarrierId, Fence> = {
   rock_bluff: {
     leaf:'#836047',
     run({k,h},a,b,r){
-      // Layered artificial sandstone over a solid retaining wall. End
-      // heights agree at every joint, even on either side of the gate.
-      const L=b-a,n=L<.4?2:5;
-      const levels=[0,.16,.38,.56,.79,1];
-      const strata=['#776453','#9c826b','#897665','#a38870','#b79b80'];
-      const rim=['#b99c7c','#d1b38c','#ceb498','#c5a688','#dcc2a1'];
-      const ledges=[.135,.196,.147,.128,.2,.164];
-      const bounds=levels.map((f,j)=>Array.from({length:n+1},(_,i)=>
-        [a+L*(i+(i&&i<n?(r()-.5)*.32:0))/n,
-          j===0?0:h*f+(i&&i<n?(j===5?-.052*r():(r()-.5)*.135):0)] as V2));
-      k.box(L,h-.1,.17,'#776451',{p:[(a+b)/2,(h-.1)*.5,0]});
+      // A handful of broad faults travel through all the beds in a section.
+      // Match profiles across posts and gates, including the recessed seams.
+      const L=b-a, n=L<.4?2:7;
+      const levels=[0,.214,.525,.684,1], ledges=[.216,.184,.207,.152,.171];
+      const fault=r()*6, curl=r()*6;
+      const cuts=Array.from({length:n+1},(_,i)=>{
+        const t=i/n, middle=i&&i<n?Math.sin(t*Math.PI):0;
+        return {x:a+L*t, middle, dip:middle*(.046*Math.sin(5*t+fault)+.024*Math.sin(9*t+curl)),
+          ridge:middle*(.044+.041*Math.cos(7*t+curl)+.025*r())};
+      });
+      const beds=levels.map((level,j)=>cuts.map(({x,middle,dip},i):V2=>[
+        x+middle*(r()-.5)*.34*L/n, j===0?0:j===4?h-middle*(.008+.05*r()):
+          h*level+dip+middle*(.022*Math.sin(i*.86+j*2.4)+.023*(r()-.5))]));
+      k.box(L,h-.1,.17,ROCK[1][2],{p:[(a+b)/2,(h-.1)*.5,0]});
       for(const s of [1,-1]){
-        const surface=bounds.map((row,j)=>row.map(([x,y]):V3=>[x,y,s*(ledges[j]+(x===a||x===b?0:.085*r()))]));
-        for(let j=0;j<strata.length;j++){
+        const side=(face:V3[])=>s>0?face:face.reverse();
+        const surface=beds.map((row,j)=>row.map(([x,y],i):V3=>
+          [x,y,s*(ledges[j]+cuts[i].ridge+cuts[i].middle*.028*r())]));
+        for(let j=0;j<levels.length-1;j++){
           const low=surface[j],high=surface[j+1];
-          const lip=high.map(([x,y,z]):V3=>[x,y-.025-r()*.039,z+s*(.018+r()*.047)]);
-          const foot=low.map(([x,y,z]):V3=>[x,y+(j?.023:0),z-s*(j?.028:.021)]);
-          const dark:V3[][]=[],main:V3[][]=[],light:V3[][]=[];
-          const side=(face:V3[])=>s>0?face:face.reverse();
-          for(let i=0;i<n;i++){
-            if(j)dark.push(side([low[i],low[i+1],foot[i+1],foot[i]]));
-            main.push(side([foot[i],foot[i+1],lip[i+1],lip[i]]));
-            light.push(side([lip[i],lip[i+1],high[i+1],high[i]]));
-            if(j===4){
-              const u=high[i],v=high[i+1];
-              light.push(side([u,v,[v[0],v[1],0],[u[0],u[1],0]]));
-            }
-          }
+          const foot=low.map(([x,y,z],i):V3=>[x,y+(j?.028+cuts[i].middle*.021*r():0),z+s*.031]);
+          const lip=high.map(([x,y,z],i):V3=>[x,y-.033-cuts[i].middle*r()*.052,z+s*(.021+cuts[i].middle*.036*r())]);
+          const shoulder=foot.map(([x,y,z],i):V3=>{
+            const u=lip[i], t=.36+cuts[i].middle*.28*r();
+            return [x+(u[0]-x)*t,y+(u[1]-y)*t,z+(u[2]-z)*t+s*cuts[i].middle*(.031*r()-.008)];
+          });
+          const band=(lo:V3[],hi:V3[],colour:string)=>upper(k,lo.slice(1).map((v,i)=>
+            side([lo[i],v,hi[i+1],hi[i]])),colour);
+          const tones=ROCK[[1,0,1,2][j]];
+          if(j)band(low,foot,tones[2]);
+          band(foot,shoulder,tones[1]);
+          band(shoulder,lip,tones[1]);
+          band(lip,high,tones[0]);
+          if(j===3)band(high,high.map(([x,y]):V3=>[x,y,0]),tones[0]);
           for(const i of [0,n]){
-            const u=foot[i],v=lip[i],ends:V3[]=[u,v,[v[0],v[1],0],[u[0],u[1],0]];
-            dark.push(side(i?ends:ends.reverse()));
+            const u=low[i],v=high[i],edge:V3[]=[u,foot[i],lip[i],v,[v[0],v[1],0],[u[0],u[1],0]];
+            upper(k,[side(i?edge:edge.reverse())],tones[1]);
           }
-          upper(k,dark,'#655348');upper(k,main,strata[j]);upper(k,light,rim[j]);
         }
         if(n>2){
-          // Moss and a tuft of stiff leaves growing from a sheltered seam.
-          const [x,y,z]=surface[r()<.62?4:2][1+Math.floor(r()*4)],leaves:V3[][]=[];
-          for(let i=-2;i<=2;i++){
-            const v:V3=[x+i*.05,y+.05+.078*r(),z+s*.092];
-            leaves.push([[x-.018,y,z+s*.025],[x+.018,y,z+s*.025],v]);
+          // A few arching, folded leaves spill out of a damp crevice.
+          const [x,y,z]=surface[r()<.56?3:1][1+Math.floor(r()*(n-1))];
+          const top:V3[][]=[],under:V3[][]=[];
+          for(let i=-3;i<=3;i++){
+            const dx=i*.039, w=.011+.01*r(), h=.051+r()*.066;
+            const root:V3=[x+dx*.24,y-.012,z+s*.018];
+            const mid:V3=[x+dx*.57,y+h*.64,z+s*.09];
+            const tip:V3=[x+dx,y+h*(.92-.23*Math.abs(i)),z+s*(.123+.044*r())];
+            const wing=(d:number):V3=>[mid[0]+w*d,mid[1]-.013,mid[2]+s*.008];
+            top.push([root,wing(-1),mid],[mid,wing(-1),tip]);
+            under.push([root,mid,wing(1)],[mid,tip,wing(1)]);
           }
-          k.sheet(leaves,'#849437');
-          for(const i of [-1,1]){
-            const q=orb(.048,5,3);q.scale(1.64,.67,1);
-            k.add(q,i<0?'#677939':'#596835',{p:[x+i*.054,y-.013,z+s*.044]});
-          }
+          k.sheet(top,MOSS[0]); k.sheet(under,MOSS[1]);
         }
       }
     },
     ends({k,h}){
       both((x,f)=>k.add(lathe([[.104*f,0],[.127*f,h*.31],[.116*f,h*.7],[.126*f,h-.07],[.081*f,h],[0,h]],6),
-        '#a28872',{p:[x,0,0],top:'#cfb99c'}));
+        ROCK[0][1],{p:[x,0,0],top:ROCK[2][0]}));
     },
   },
   reinforced_glass: {

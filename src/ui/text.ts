@@ -110,6 +110,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';
   if (species === 'snowshoe_hare' && (a === 'walk' || a === 'run')) return 'Hopping';
+  if (a === 'swing' && species === 'binturong') return 'Balancing on the rope';
   if (a === 'swing' && (species === 'golden_lion_tamarin'||species==='lion_tailed_macaque')) return 'Running along the ropes';
   if (a === 'swing' && species === 'two_toed_sloth') return 'Going somewhere, slowly';
   if (a === 'roar') {
@@ -131,7 +132,8 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'blue_tongue') return 'Flashing its tongue';
     if (species === 'skunk') return 'Stamping its front feet';
     if (species === 'dhole') return 'Whistling';
-    if (species === 'crested_porcupine') return 'Rattling its quills';
+    if (species === 'brush_tailed_porcupine') return 'Rattling its tail';
+    if (species === 'crested_porcupine'||species==='cape_porcupine') return 'Rattling its quills';
   }
   return ACT[a];
 }

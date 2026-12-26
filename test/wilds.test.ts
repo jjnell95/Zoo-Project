@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { box, field, must, yard } from './fixture-people.ts';
 import { PROP_IDS, PROPS, TERRAIN, TERRAIN_IDS, soilType } from '../src/content/index.ts';
-import { WILDS_TERRAIN, WILDS_PROPS } from '../src/content/ids.ts';
+import { WILDS_TERRAIN, WILDS_PROPS, REGION_TERRAIN, REGION_PLANTS } from '../src/content/ids.ts';
 import { LANDSCAPES } from '../src/content/wilds.ts';
 import { saveSim, loadSim } from '../src/sim/sim.ts';
 import { terrainIndex, waterAt } from '../src/sim/world.ts';
@@ -17,7 +17,7 @@ test('Ground keeps the original save codes and all new water is shared between n
   assert.equal(terrainIndex('fresh'), 12);
   assert.equal(terrainIndex('salt'), 13);
   assert.equal(terrainIndex('shell_bed'), 31);
-  assert.deepEqual(TERRAIN_IDS.slice(32), WILDS_TERRAIN);
+  assert.deepEqual(TERRAIN_IDS.slice(32), [...WILDS_TERRAIN,...REGION_TERRAIN]);
   const s = field(),
     e = yard(s, 10, 10, 6, 6);
   const tiles = e.tiles.slice(0, WILDS_TERRAIN.length);
@@ -36,7 +36,7 @@ test('Ground keeps the original save codes and all new water is shared between n
   assert.deepEqual([ground.fresh, ground.salt, ground.snow, ground.mud, ground.scree, ground.reef], [3, 2, 2, 2, 2, 1]);
 });
 
-test('All nine landscape brushes are continuous, preview each soil, charge once per tile and undo in one step', () => {
+test('All landscape brushes are continuous, preview each soil, charge once per tile and undo in one step', () => {
   for (const land of LANDSCAPES) {
     const s = field({ seed: 608 }),
       w = s.state.world,
@@ -125,7 +125,7 @@ test('Tidal plants root in salt ponds and marine tanks, with the same limits for
 });
 
 test('All additions appear in the landscape filters and shop search', () => {
-  for (const id of WILDS_PROPS) {
+  for (const id of [...WILDS_PROPS,...REGION_PLANTS]) {
     assert.ok(PROP_IDS.includes(id));
     const it = itemOf('r:' + id)!;
     assert.ok(
@@ -133,7 +133,7 @@ test('All additions appear in the landscape filters and shop search', () => {
       id,
     );
   }
-  for (const id of WILDS_TERRAIN)
+  for (const id of [...WILDS_TERRAIN,...REGION_TERRAIN])
     assert.ok(
       LANDSCAPES.some((l) => matches(itemOf('t:' + id)!, l.group)),
       id,

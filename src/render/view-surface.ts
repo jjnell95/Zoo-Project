@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TERRAIN_IDS, type TerrainId } from '../content/ids.ts';
 import { SURFACES } from './surface-data.ts';
 
 // Keep a single array for the whole game. Each layer has separate mipmaps,
@@ -53,3 +54,29 @@ float reliefOf(vec3 ink, int layer) {
   return clamp((dot(ink, vec3(0.25,0.60,0.15))-z.x)/z.y, -2.65, 2.65);
 }
 `;
+
+// Layer in SURFACES.md, physical span in tiles, contrast and how much of
+// the painted material to retain. Match the paints by name across saves.
+const natural: Record<TerrainId, [number, number, number, number]> = {
+  lawn: [0, 2.9, .31, .19], savanna: [1, 1.92, .32, .13], prairie: [0, 2.2, .36, .2],
+  jungle: [3, 2.65, .39, .14], woodland: [4, 2.35, .41, .15], taiga: [5, 2.6, .39, .28],
+  sand: [6, 2.75, .23, .42], redearth: [7, 2.7, .38, .14], scree: [8, 3.2, .52, .12],
+  snow: [9, 5.4, .17, .22], mud: [10, 2.2, .46, .22], reef: [11, 1.8, .34, .39],
+  fresh: [6, 2.5, .18, .52], salt: [11, 2.7, .2, .43], meadow: [2, 2.1, .43, .21],
+  moss: [0, 1.9, .37, .16], clay: [7, 2.25, .28, .33], dunes: [6, 2.2, .24, .37],
+  shale: [13, 2.8, .44, .28], glacier: [9, 3.4, .19, .38], peat: [5, 2.1, .38, .3],
+  lagoon: [11, 1.85, .34, .42], straw: [1, 3.5, .46, .47], fescue: [2, 3.1, .43, .24],
+  leaves: [4, 3.14, .46, .26], needlebed: [5, 3.4, .38, .4], bamboo_mat: [1, 2, .4, .45],
+  saltpan: [13, 4.3, .19, .38], black_sand: [6, 1.6, .42, .43], limestone: [8, 2.7, .32, .37],
+  silt: [10, 1.9, .39, .26], shell_bed: [11, 2.4, .41, .36],
+  swamp: [10, 2.25, 0.42, 0.3], hummocks: [5, 2.3, 0.46, 0.35], marsh: [2, 1.65, 0.38, 0.38],
+  reed_channel: [10, 2, 0.35, 0.3], tundra: [2, 2.12, 0.42, 0.3], lichen_rock: [8, 2.35, 0.54, 0.19],
+  tide_pool: [11, 1.5, 0.38, 0.3], tidal_rock: [13, 2.6, 0.58, 0.22], blue_ice: [9, 3.7, 0.23, 0.42],
+  moraine: [8, 3.15, 0.6, 0.16], meltwater: [8, 2.2, 0.23, 0.27], pack_ice: [9, 2.7, 0.32, 0.34],
+  feather_moss:[5,2.97,.32,.28], bilberry_heath:[2,2.65,.42,.32],
+  rain_litter:[4,2.29,.54,.33], laterite:[10,3.2,.34,.27],
+  oak_litter:[4,2.57,.56,.37], bluebell_wood:[2,2.73,.36,.24],
+  wind_sand:[6,2.33,.21,.28], desert_pavement:[11,3.87,.55,.36],
+};
+const materials = TERRAIN_IDS.map(id => 'vec4(' + natural[id].map(n => n.toFixed(3)).join(',') + ')').join(',');
+export const GLSL_TERRAIN = /* glsl */ `const vec4 MAT[${TERRAIN_IDS.length}] = vec4[${TERRAIN_IDS.length}](${materials});`;

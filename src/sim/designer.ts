@@ -11,6 +11,9 @@ import { STYLES } from '../content/architecture.ts';
 import { PATH_IDS } from '../content/ids.ts';
 import { EDGING_IDS } from '../content/edgings.ts';
 import { SANDBOX } from '../content/scenarios.ts';
+import { PROPS } from '../content/props.ts';
+import { REGIONS, regionAt, type RegionId } from '../content/regions.ts';
+import { plantBanks } from './shoreline.ts';
 
 const trees:Record<ZooDesign['climate'],PropId[]>={
   temperate:['oak','maple','birch','berry_bush'],
@@ -117,6 +120,58 @@ function stationPaths(d:ZooDesign){
   return paths;
 }
 
+/** Shade and exposure vary over several tiles. The ground keeps its
+ * character when a player clears the trees or redraws the local paths. */
+function forestFloor(id:RegionId,shade:number,patch:number,height:number,shore:number):TerrainId {
+  const [base,second,third]=REGIONS[id].landscape.banks;
+  const exposed=patch+.04*height;
+  switch(id){
+    case 'taiga':
+      return height>4.25?'moraine':shade>.65?third:exposed>.58?second:base;
+    case 'rainforest':
+      return shore<.018||exposed>.71?third:shade>.51?base:second;
+    case 'deciduous':
+      return shade>.55?second:patch>.56?third:base;
+    case 'desert':
+      return exposed>.64?second:shade<.37?third:base;
+  }
+}
+
+// At the edge of a dry district, grasses and stony fans give way to
+// loose sand. Keep single-tile brush strokes visibly desert as well.
+function desertEdge(d:ZooDesign,tile:number,patch:number){
+  if(!d.patches)return false;
+  const n=d.size,reach=patch>.61?2:1;
+  for(let distance=1;distance<=reach;distance++){
+    for(const step of [-n,n,-1,1]){
+      const t=tile+distance*step;
+      if(Math.abs(t%n-tile%n)>reach||!validGround(n,t))continue;
+      const other=regionAt(d,t);
+      if(other&&other!=='desert')return true;
+    }
+  }
+  return false;
+}
+
+/** Seeded groves with a lower layer extending past the tree line.
+ * A dry landscape has fewer tall trees, even on a wooded map. */
+function plantDistrict(land:FreshLand,id:RegionId,x:number,y:number,seed:number,shade:number,woods:boolean){
+  const {canopy,ground}=REGIONS[id], tile=y*land.world.w+x;
+  const roll=(k:number)=>hash2(x,y,seed+k);
+  const trees=woods||roll(911)<(id==='desert'?.18:.53)+(shade-.5)*.72;
+  const cohort=(bed:PropId[],k:number)=>{
+    const variety=noise(x/3.8,y/3.8,seed+k);
+    return bed[Math.floor(clamp(.5+1.31*(variety-.5)+.48*(roll(k+1)-.5),0,.999)*bed.length)];
+  };
+  const def=trees?cohort(canopy,912):cohort(ground,916);
+  if(PROPS[def].size===2){land.plants.push({def,tile});return;}
+  const quarter=Math.floor(roll(920)*4);
+  land.plants.push({def,tile,quarter});
+  if(PROPS[def].kind==='rock'||roll(921)>(trees?.33:.59))return;
+  const understory=trees?cohort(ground,916):def;
+  if(PROPS[understory].size===1)land.plants.push({def:understory,tile,quarter:3-quarter});
+}
+
 export function customLand(d:ZooDesign):FreshLand {
   const n=d.size,seed=seedFrom(d.seed),fresh=makeLand(n,n,seed,d.climate);
   const w=fresh.world, cx=Math.floor(n/2), street=n-3, at=(x:number,y:number)=>idx(w,x,y);
@@ -138,7 +193,8 @@ export function customLand(d:ZooDesign):FreshLand {
     if(x===n||y===n) continue;
     const i=at(x,y), gate=isGate(n,i), mark=gate?'path':d.marks[i];
     const build=validGround(n,i);
-    const patch=noise(x/6,y/6,seed+11);
+    const patch=noise(x/6,y/6,seed+11),group=noise(x/8,y/8,seed+83);
+    const region=regionAt(d,i);
     let t:TerrainId=home?plain[0]:patch>.7?plain[1]:plain[0];
     if(bare) t='lawn';
     else if(!home) {
@@ -148,6 +204,11 @@ export function customLand(d:ZooDesign):FreshLand {
       else if(broad>.71 && patch>.29) t=plain[2];
     }
     if(mark==='forest'||mark==='land'||mark==='rise') t=plain[0];
+    if(region&&t!=='salt'&&t!=='fresh'&&t!=='meltwater'&&mark!=='land'){
+      t=region==='desert'&&desertEdge(d,i,patch)
+        ?patch+group>.98?'desert_pavement':'straw'
+        :forestFloor(region,group,patch,height,shore);
+    }
     if(mark==='sand'||mark==='salt'||mark==='fresh')t=mark;
     if(mark==='bridge')t=coast?'salt':lake;
     w.terrain[i]=terrainIndex(t);
@@ -159,10 +220,11 @@ export function customLand(d:ZooDesign):FreshLand {
         w.edging[i]=EDGING_IDS.indexOf(d.border)+1;
       }
     }
-    const group=noise(x/8,y/8,seed+83);
     const chance=build?(d.trees/100)*(.022+.34*smooth((group-.312)*2.8))*away:.21+d.trees*.002;
-    const foliage=mark==='forest'?(.52+rough*.28):mark?0:chance;
+    const abundance=region==='rainforest'?1.7:region==='desert'?.76:region?1.38:1;
+    const foliage=mark==='forest'?(.52+rough*.28):mark?0:chance*abundance;
     if(!w.path[i] && !water && y<n-2 && hash2(x,y,seed+923)<foliage){
+      if(region){plantDistrict(fresh,region,x,y,seed,group,mark==='forest');continue;}
       const tree=plants[Math.floor(hash2(x,y,seed+911)*plants.length)];
       fresh.plants.push({def:tree,tile:i});
     }
@@ -186,6 +248,7 @@ export function customLand(d:ZooDesign):FreshLand {
     }
   }
   relax(w);
+  if(d.banks)plantBanks(fresh,d,seed);
   return fresh;
 }
 
@@ -222,6 +285,25 @@ export function customGame(d:ZooDesign,planning=false):NewGame {
     allResearch:planning||copy.research,...(planning?{planning:true}:{})};
 }
 
+/** Sketch four continuous districts over the current landform. The
+ * result uses the same brush marks as Draw, so it stays editable and
+ * the user can replace the base biome without disturbing the other three. */
+export function mixBiomes(d:ZooDesign) {
+  const n=d.size,seed=seedFrom(d.seed);
+  const patches:Record<number,RegionId>={};
+  d.region??='taiga';
+  for(let y=2;y<n-1;y++)for(let x=2;x<n-2;x++){
+    const tile=y*n+x;
+    if(!validGround(n,tile)||isGate(n,tile))continue;
+    const u=(x+.5)/n,v=(y+.5)/n;
+    const west=u<.5+.032*wave(1.47*v)+.11*(noise(9*u,6*v,seed+301)-.5);
+    const north=v<(west?.436:.54)+.039*wave(1.92*u)+.095*(noise(6*u,8*v,seed+302)-.5);
+    const id=west?(north?'rainforest':'deciduous'):(north?'desert':'taiga');
+    if(id!==d.region)patches[tile]=id;
+  }
+  d.patches=patches;
+}
+
 /** Keep the player's drawing in the same part of the map on a resize.
  * Supersample every covered tile on enlargement to keep paths unbroken. */
 export function resizeDrawing(d:ZooDesign,n:number) {
@@ -232,16 +314,23 @@ export function resizeDrawing(d:ZooDesign,n:number) {
     const y=clamp(Math.floor((Math.floor(t/old)+.5)*n/old),2,n-3);
     return y*n+x;
   };
-  const marks:ZooDesign['marks']={};
+  const marks:ZooDesign['marks']={}, patches:Record<number,RegionId>={};
   if(n<old){
     for(const [k,v] of Object.entries(d.marks))marks[remap(+k)]=v;
+    for(const [k,v] of Object.entries(d.patches??{})){
+      const i=remap(+k);
+      if(!isGate(n,i))patches[i]=v;
+    }
   }else{
     for(let i=0;i<n*n;i++){
       const a=Math.floor((i%n+.5)*old/n), b=Math.floor((Math.floor(i/n)+.5)*old/n);
       const mark=d.marks[b*old+a];
       if(mark && validGround(n,i))marks[i]=mark;
+      const region=d.patches?.[b*old+a];
+      if(region&&validGround(n,i)&&!isGate(n,i))patches[i]=region;
     }
   }
   for(const line of starterLines(d))for(const stop of line.stops) stop.tile=remap(stop.tile);
+  if(Object.keys(patches).length)d.patches=patches;else delete d.patches;
   d.marks=marks;d.size=n;
 }

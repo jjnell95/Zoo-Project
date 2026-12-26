@@ -1,45 +1,43 @@
 // Wetland builders. The tall bank plants root on the bottom. Lily pads
 // and smaller floating plants take the surface of the pond as their base.
-import { by, type Grow } from './models-trees.ts';
+import { bark as barkColor, by, type Grow } from './models-trees.ts';
 import { crown, ramp, rgb } from './models-foliage.ts';
 import { blade, lathe, orb, pipe, rod, TAU, type V3 } from './models-util.ts';
 import { bloom, fall, foliage, frost, jade, lime, ray, root, rosette, sage, spires, straw } from './models-wild.ts';
 
 const tupelo: Grow = (k, v, s, r) => {
-  const bark = ['#6B5343', '#69513C', '#584939'][v];
-  k.add(
+  const bark = ['#785F4C', '#695747', '#5F5044'][v], paint = barkColor(bark,1.82,.17);
+  k.round(62, () => k.dress(
     pipe(
       [root, [0.029, 0.21, 0], [0, 0.48, 0.015], [-0.04, 0.84, 0], [0.01, 1.24, 0.035], [0, 1.69, 0]],
-      [0.214, 0.182, 0.095, 0.076, 0.058, 0.02],
-      8,
-      0.18,
+      [.26,.179,.101,.076,.058,.02],
+      10,
+      .127,
     ),
-    bark,
-  );
-  for (let i = 0; i < 7; i++) {
-    const a = (i * TAU) / 7 + v;
-    k.add(
-      pipe(
-        [ray(a, 0.074, 0.5), ray(a, 0.16, 0.21), ray(a, 0.31, 0.065), ray(a, 0.395 + r() * 0.07, 0.005)],
-        [0.019, 0.067, 0.052, 0.003],
-        4,
-      ),
-      i % 2 ? bark : '#806347',
-    );
+    paint,
+  ));
+  for (let i=0; i<6; i++) {
+    const a = i*TAU/6 + v + .39*r(), turn = .37*(r()-.5), length = .34+r()*.16;
+    // Shallow, wandering buttresses. Bury the tip in the soil.
+    k.round(73, () => k.dress(
+      pipe([ray(a,.07,.3+r()*.21),ray(a-turn,.155,.184),ray(a,.259,.063),ray(a+turn,length,-.014)],
+        [.029,.078,.055,.021],4),
+      paint,
+    ));
   }
-  const heads = [[0, 1.71, 0, 0.348, 0.331]];
+  const heads = [[0,1.73,.03,.326,.331]];
   for (let i = 0; i < 7; i++) {
-    const a = 2.4 * i + v,
-      y = 0.81 + 0.087 * i,
-      end = ray(a, 0.394 - 0.022 * i, y + 0.384 + r() * 0.13);
+    const a = 2.4*i + v + .34*r(),
+      y = .714 + .099*i,
+      end = ray(a,(.41-.022*i)*(.86+.34*r()), y+.32+r()*.20);
     k.add(pipe([[0, y, 0], ray(a, 0.2, y + 0.105), end], [0.045, 0.031, 0.006], 4), bark);
     k.add(rod(ray(a, 0.21, y + 0.14), ray(a - 0.43, 0.36, end[1] - 0.07), 0.021, 4, 0.004), bark);
-    heads.push([...end, 0.289 - i * 0.007, 0.26]);
+    heads.push([...end,(.297-i*.007)*(.88+.21*r()),.188+r()*.11]);
     // Loose strands of epiphytes hang below the foliage.
     for (let j = 0; j < 3; j++) {
-      const p = ray(j * 2.09, 0.106, -0.09, end),
-        l = 0.14 + r() * 0.24;
-      k.frond('strand', [p, ray(a, 0.037, -l * 0.49, p), ray(a, 0.068, -l, p)], 0.056, rgb('#4B5940'), { tip: rgb('#B2B384') });
+      const p = ray(j*2.09 + v*.74,.087+r()*.082,-.067,end), l = .093+r()*.31;
+      k.frond('strand',[p,ray(a,.027,-l*.54,p),ray(a+.4,.054,-l,p)],
+        [.034,.057,.027],rgb('#49624D'),{tip:rgb('#A6B591')});
     }
   }
   if (s === 'winter') {

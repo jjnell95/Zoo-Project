@@ -1,4 +1,18 @@
-import type { PropDef } from './types.ts';
+import { WATER_DROP, type PropDef } from './types.ts';
+
+/** Vertical offset from the bank for plants and shells supported by water.
+ * Both a browsing animal and the model need the same base for the leaves.
+ * A tree rooted in the soil uses the local relief instead. */
+export function pondBase(p: PropDef, scale: number): number | undefined {
+  if (p.needs === 'water') return -WATER_DROP + .004;
+  if (p.needs === 'tidal' || p.id === 'reeds' || p.id === 'papyrus' || p.id === 'cattail' ||
+      p.id === 'soft_rush' || p.id === 'sea_stars' || p.id === 'urchin_pool' || p.id === 'mussel_bed')
+    return -WATER_DROP - p.height * scale * .23;
+  return undefined;
+}
+
+export const PLANT_SIZES = { small: 0.85, medium: 1, large: 1.15 } as const;
+export const canClump = (p: PropDef) => p.size === 1 && p.kind !== 'rock';
 
 export type Water = 'fresh' | 'salt' | null;
 
@@ -23,4 +37,13 @@ export function growsOn(plant: PropDef, water: Water, tank = false): boolean {
     default:
       return !tank && !water;
   }
+}
+
+/** Explain the same substrate check in the brush, the arrangement preview and a stamp. */
+export function plantingError(plant: PropDef, water: Water, tank = false, dry = 'dry land'): string {
+  if (growsOn(plant, water, tank)) return '';
+  const need = plant.needs === 'tank' ? 'only lives in a tank' :
+    plant.needs === 'tidal' ? 'needs a saltwater pond or tank' :
+    plant.needs === 'water' ? 'needs a pond' : 'needs ' + dry;
+  return plant.name + ' ' + need + '.';
 }

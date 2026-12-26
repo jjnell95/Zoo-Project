@@ -3,13 +3,17 @@
 import { FOREST_BIRD_IDS } from '../content/ids.ts';
 import type { PropId, SpeciesId } from './types.ts';
 
-export const CANOPY_BIRDS = new Set<SpeciesId>(['macaw', ...FOREST_BIRD_IDS]);
+export const CANOPY_BIRDS = new Set<SpeciesId>(['macaw', ...FOREST_BIRD_IDS, 'great_grey_owl']);
 export const GRIP = 0.368;
 export const BARK_RADIUS = 0.021;
 
 // Height of the *top* of the exposed lower bough. It must clear both
 // the tree's buttresses and its crown when the bird sits on it.
 export const BOUGHS: Partial<Record<PropId, number>> = {
+  balsam_fir: .417,
+  strangler_fig: .69,
+  hornbeam: .47,
+  camel_thorn: .427,
   driftwood: 0.396,
   water_tupelo: .667,
   kapok: 0.88,

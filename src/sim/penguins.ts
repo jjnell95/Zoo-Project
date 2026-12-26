@@ -43,6 +43,13 @@ function fartherBank(s:Sim,a:Animal,x:number,y:number){
       if(score>high){high=score;aim={x:u,y:v};}
     }
   }
+  // The route is measured from the hips. Finish short of the far
+  // tile centre so the outstretched bill also lands in open water.
+  if(aim){
+    const dx=aim.x-x,dy=aim.y-y;
+    const inset=(a.species==='emperor_penguin'?.56:.44)/Math.hypot(dx,dy);
+    aim.x-=dx*inset;aim.y-=dy*inset;
+  }
   return aim;
 }
 /** Lead a bird to the water on foot. It finds its own heading after the

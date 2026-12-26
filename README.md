@@ -2,7 +2,7 @@
 
 Design an isometric zoo in your browser. Choose your animals, draw enclosures and bring in family groups. Watch a cub follow its mother or a tiger leap onto a cave. Test an exhibit before you build it, then open the gates with your own budget and goals.
 
-![Giraffes, eland and zebras share the waterhole at Acacia Plains](docs/acacia-plains.jpg)
+![Capybaras swim past the lilies and wooded banks of Iris Bend](docs/iris-bend.webp)
 
 ## Play
 
@@ -17,23 +17,63 @@ npm run build
 |---|---|
 | **Custom zoo** | Start on a blank plot or shape a landscape. Plan your collection, design habitats in 3D, then add paths, shops and transport. **My designs** holds maps and opening parks. |
 | **Creative zoo** | Suncrest Zoo, a 96 × 96 tropical park with 39 animals, six habitats, a working dolphin show, staff and guests. All species are unlocked and spending is unlimited. |
+| **Zoo tours → Wildwood Reserve** | Shape a blank landscape along the river, edit a staffed park before opening, or visit 49 animals in 15 exhibits. |
 | **Zoo tours → Willow Bend Zoo** | Cross the lake on a boardwalk, then follow four waterfalls up the hill. Meet 130 animals in 19 exhibits, with siamangs on ropes, macaques in a hot spring, giant otters, pelicans and leafy seadragons. Stop at one of seven feeding talks. |
 | **Zoo tours → Fossil Coast** | Follow 68 animals through 29 habitats from the glacier to the tide pools. Catch a beluga show or one of six guided feedings. |
 | **Zoo tours → Wild Shores** | Follow 79 animals through 36 habitats, from mountain goats and wolverines to giant cuttlefish and blue whales. Catch a dolphin show or stop at one of six guided feedings. |
-| **Zoo tours → Canopy Bird Park** | Follow 29 birds in 13 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
+| **Zoo tours → Canopy Bird Park** | Follow 31 birds in 14 habitats, cross the lagoon or catch a feeding talk at Owl Ridge. |
 | **Zoo tours → Lakeside Wildlife Park** | Walk the Treetop Walk under swinging siamangs, explore Kingfisher Island, watch 142 animals in 57 exhibits, catch a harbor seal show or follow one of four feeding talks. |
 | **Zoo tours → Atlas Gardens** | Visit 383 animals across 152 species, ride the railway and walk the fossil trail. A faster device helps with this park. |
 | **Freeform** | Eight maps and a choice of **Empty plot**, **Plaza** or **Animals**. Set the size, budget, research and map seed. Choose **More options → Vast** for a 128 × 128 map. |
 | **Tutorial** | A guided first exhibit, from drawing the fence to hiring a zookeeper. |
 | **Scenarios** | Thirteen parks with goals, including rescue, conservation, marine and prehistoric challenges. |
 
-The six tours cover all 287 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+The seven tours cover all 300 species. Each one opens a fresh, playable copy with unlimited funds. Use **Load game** to start any tour paused. Press **Space** to play. In the illustrated field guide, select an animal on any tour map to jump to its habitat plan and care notes.
+
+## Build across four biomes
+
+In **Custom zoo → Landscape**, choose **Taiga**, **Rainforest**, **Deciduous** or **Desert** to set the soil and planting. **Climate** controls the weather. Choose **Mix all four** to give each biome a stretch of land. Under **Draw**, use **Paint biome** to shape each district. **Restore biome** removes the local setting without erasing a pond, hill or path.
+
+Select **Build first → Habitats → Nature plans** to compare 15 editable starting points. Pick a biome and animal, turn the 3D model and compare daylight with evening. **Back to draft** leaves your work untouched. **Edit this plan** opens the family, footprint, fence sections, terrain, furnishings and paths for editing. The undo arrow beside the name restores the previous draft.
+
+| Try this | What to watch in **Test habitat** |
+|---|---|
+| **Taiga → Moose** | Leave one shore of Mosswater Pool clear. Invite a moose to browse the bogbean growing on the water. |
+| **Rainforest → Binturong** | Keep a diagonal open between the tower and a tree. Watch the animal pull itself onto the rope and balance with its tail. |
+| **Deciduous → Scottish wildcat** | Frame the cave at Bluebell Brae with low ground cover. Watch the mother and kitten or invite the adult onto the roof. |
+| **Desert → African crested porcupine** | Leave room for a sandy clearing at Acacia Kopje. Watch the adults dig, then compare their quills with the Cape and African brush-tailed porcupines. |
+
+![A Scottish wildcat watches from the roof of its stone den](docs/bluebell-brae.webp)
+
+Start with the [editable landscape](docs/Wildwood-Reserve.zoodesign.json) through **Custom zoo → My designs → Import design** or the [staffed park](docs/Wildwood-Reserve.zoo.txt) through **Load game → Open zoo file**. The [individual blueprints](docs/wildwood) work through **C → Open a code → Choose a file**. For a fully editable version, open the same plan inside **Habitats**.
+
+## Draw a river and shape the banks
+
+Choose **Custom zoo → Landscape** and try **Highlands**. Move **Water** and **Hills** until you like the valley. Under **Shore planting**, use **Low plants** for open views across a pond, **Wooded** for groves and ground cover, or **Off** for the original ground and tree cover. The setting applies to the whole map.
+
+In **Draw**, trace an inlet with **Pond** or add a saltwater cove with **Sea**. Reeds, lilies, tidal plants and rocks follow the waterline. Open a gap for a viewing area with **Clear land** or **Beach**. The undo and redo arrows work on the drawing and the planting choice.
+
+![Wooded banks along the curved creek in Alder Bend](docs/alder-bend.jpg)
+
+To build at the bend in the picture, choose **Load game → Open zoo file** and open the [Alder Bend building plan](docs/Alder-Bend.zoo.txt). The camera starts at the water with the clock stopped and no exhibits or animals.
+
+To shape the valley first, open the [Alder Bend map](docs/Alder-Bend.zoodesign.json) in **Custom zoo → My designs → Import design**. Change the climate, draw on the map or select **Build first** to begin at the entrance.
+
+## Try Three Gardens
+
+Download [Three Gardens](docs/Three-Gardens.zoo.txt) and select **Custom zoo → My designs → Import design**. The park opens for editing. To play, use **Load game → Open zoo file** and press **Space**. The camera starts at **Iris Bend**, home to six capybaras. Follow the path to the left for the tiger and cub at **Tiger Hollow** or to the right for the zebra and giraffe families at **Sunbird Square**. Follow the stream behind the exhibits to find wooded ridges and shallow pools. You can change the hills, transplant trees or draw a fourth district on the far bank.
+
+![Three Gardens at golden hour, from the quiet forest path to the mosaic plaza](docs/three-gardens.jpg)
+
+To build your own arrangement, start with **Custom zoo → Blank plot → Build first**. Press **C** or open **Buildings → Blueprints**. Find **Districts with matching paths** and pick a design. **Turn** or **Flip** it, then try **Test habitat → Feed group**. **Use this spot** pins the feeding place on your copy. Save it under a new name or build beside another district. The path ends line up when you place the designs side by side.
 
 ## Try Wildlife Gardens
 
 Download [Wildlife Gardens](docs/Wildlife-Gardens.zoo.txt) and choose **Load game → Open zoo file**. Start at the waterhole in Acacia Plains. The park has 35 animals in eight exhibits and ten staff. Press **Space** to run the simulation.
 
 To rebuild the park, choose **Custom zoo → My designs → Import design** and select the same file. This restores the opening plan for editing.
+
+![Giraffes, eland and zebras share the waterhole at Acacia Plains](docs/acacia-plains.jpg)
 
 ## Build your own scenario
 
@@ -52,7 +92,7 @@ In **Goals**, enter an optional **Grant ($)** on any objective. Its first comple
 - **Save design** keeps the map, starting lines and rules on this device. **My designs → Export design** downloads the same information as a `.zoodesign.json` file.
 - After **Build first**, choose **Open zoo → Save plan → Save to My designs** to keep a copy outside the six regular save slots. **Download zoo** saves a `.zoo.txt` file with the constructed park. **Custom zoo → My designs → Import design** accepts both file types. Use **Load game** to resume an in-progress save.
 - In **My designs**, search by zoo name or expand **Recent autosaves**. Select **Edit** to change an opening park, **Download** for the opening layout as a file or **Play** to start on day one. In a running custom game, **Options → Edit opening park** returns to the original layout when you used Build first.
-- To use the changes you made during play, choose **Options → Make a scenario** in a running Custom or Freeform zoo. Keep animals and staff independently. The copy starts with fresh accounts, ready for new rules. The original continues separately.
+- To use the changes you made during play, choose **Options → Make a scenario** in a running Custom or Freeform zoo. Keep animals and staff independently. The animals you keep bring their names, coats and breeding choices, including exclusive pairs. A chase lure keeps the course you drew. The copy starts with fresh accounts and a new guest history. The original continues separately.
 
 ## Build your first habitat
 
@@ -60,10 +100,10 @@ For full control, open **Habitats** with **Shift + L**. Choose a species, shape 
 
 ### Try an exhibit before you build
 
-- **Animals** lets you combine up to three compatible species. Select **Edit group** to choose how many adult males, adult females and young to bring in. Review the suitability forecast for every species.
+- **Animals** lets you combine up to three compatible species. Select **Edit group** to choose how many adult males, adult females and young to bring in. Review the suitability forecast for every species. If you shrink the fence after choosing the group, check **Room** before you adopt. The empty exhibit remembers the whole group, including young animals and companions.
 - **Enclosure → Fence sections** lets you paint individual stretches. Try a rock bluff at the back and reinforced glass along the viewing path.
 - **Terrain → Paint terrain** sets the shoreline and ground cover. In **Shape hills**, drag to raise a ridge. The preview shows the peak and the animals’ preferred height. Water, foundations and fence edges stay level.
-- **Arrange in 3D** lets you move a shelter, place individual plants and turn a rock by tapping it again. Leave a dry landing by a basking rock or a rock cave.
+- In **Arrange in 3D**, move a shelter or click a rock again to turn it. Try **Plants → Common reed → Group of 3** in a capybara pond. Alternate large clumps with small ones and leave a dry landing. **Q** and **E** turn the view, **G** toggles the grid, and **Ctrl + Z** and **Ctrl + Y** undo and redo placements.
 - **Enrichment** lets you choose toys and a feeding spot. Add a chase lure and set its course across clear land.
 - **Test habitat** runs a separate simulation. Pick an animal, feed the group or invite the animal to an available activity. An animal can decline if hungry, tired or busy. Choose **Back to design** to make changes. The test leaves your park clock, funds and animals alone.
 
@@ -87,7 +127,7 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
-Choose from 170 land animals, 53 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 44 ground materials, 16 barriers and 14 path surfaces. The 198 scenery pieces include 60 trees and perches, 39 shrubs, 33 grasses and flowering plants, 37 aquatic pieces, 21 rocks and eight garden decorations.
+Choose from 183 land animals, 53 marine species and 64 prehistoric or recently extinct animals. The landscaping tools offer 52 ground materials, 16 barriers and 14 path surfaces. The 214 scenery pieces include 64 trees and perches, 45 shrubs, 38 grasses and flowering plants, 38 aquatic pieces, 21 rocks and eight garden decorations.
 
 ## Run a transport network
 
@@ -145,7 +185,7 @@ Press **C** and drag a box around any part of your zoo, or click an exhibit. It 
 
 ![A blossom garden blueprint in hand beside the library](docs/blueprints.webp)
 
-Save your best designs under **Buildings → Blueprints** and share them as a short code or a file. Eight examples are ready to build: a welcome plaza, a picnic court, a blossom garden, a lantern garden, a flamingo lagoon, a savanna lookout, a treetop walk and a snowy hot spring. Changed your mind twice? **Ctrl + Y** puts back what you undid.
+Save your best designs under **Buildings → Blueprints** and share them as a short code or a file. Eleven examples are ready to build. Alongside the three districts, try a welcome plaza, a picnic court, a blossom garden, a lantern garden, a flamingo lagoon, a savanna lookout, a treetop walk or a snowy hot spring. Changed your mind twice? **Ctrl + Y** puts back what you undid.
 
 ## Make it yours
 
@@ -185,7 +225,7 @@ Leaf eaters go to the plants you give them. A giraffe eats from treetops, a goat
 
 Choose **Zoo tours → Fossil Coast** to see all 12 new dinosaurs and 12 prehistoric sea creatures. Follow the west bank for the dinosaurs or cross the river for the ocean tanks. Press **Shift + M**, search for **feathered tyrannosaur** and select the camera to follow Yutyrannus. Choose **Dinosaurs**, **Ancient seas** or **Fossil Coast** in the camera and use the arrows to visit one animal of each species on the route.
 
-To create your own landscape, press **T**, select a ground material and open **Mix landscape…**. Choose **Cypress swamp**, **Freshwater marsh**, **Arctic tundra**, **Tide pools**, **Glacier margin**, **Savanna**, **Woodland glade**, **Rainforest floor** or **Desert wash**. Drag across flat ground to paint the banks and water together. **Plant mix** loads a matching set of six plants and scenery pieces. Try extending a marsh in two strokes and watch the channels join up. Desert wash paints dry sand channels, so it works on slopes too.
+To create your own landscape, press **T**, select a ground material and open **Mix landscape…**. Choose **Cypress swamp**, **Freshwater marsh**, **Arctic tundra**, **Tide pools**, **Glacier margin**, **Savanna**, **Woodland glade**, **Rainforest floor**, **Desert wash**, **Taiga lakeshore**, **Rainforest ravine**, **Deciduous woodland** or **Desert dunes**. Drag across flat ground to paint the banks and water together. **Plant mix** loads a matching set of six plants and scenery pieces. Try extending a marsh in two strokes and watch the channels join up. Desert wash paints dry sand channels, so it works on slopes too.
 
 ## Explore Wild Shores
 
@@ -274,9 +314,19 @@ Use two fingers to move around when building on a touch screen. Saves live in yo
 | `HERDS=1 npm test -- robust-animals` | Test three crowded layouts per terrestrial species |
 | `BALANCE=1 CURVES=1 npm test` | Include the longer scenario and economic simulations |
 | `node tools/run.mjs tools/willow.ts` | Rebuild Willow Bend Zoo and check every home. Add `--year` to let the park run for twelve months. Run `npm run build` after updating a park. |
-| `node tools/starters.mjs` | Rebuild the example blueprints after a change to `tools/starter-prints.ts`. |
+| `node tools/starters.mjs` | Rebuild the example blueprints after changing `tools/starter-prints.ts` or `tools/district-prints.ts`. |
+| `node tools/run.mjs tools/alder-bend.ts` | Export the customizable map and the empty riverbank building plan. |
+| `node tools/run.mjs tools/district-walk.ts` | Rebuild Three Gardens and check the animals, paths and opening rules. |
+| `node tools/run.mjs tools/landscape-prints.ts` | Export twelve portable blueprints to `dist/nature-prints` and test them in all eight orientations. |
+| `WIDTH=1088 SEQUENCE=4 node tools/habitat-review.mjs` | Render six species at play and wildlife distances in daylight and golden hour. Run `node tools/habitat-gallery.mjs` to view the 240 frames offline. |
+| `node tools/reflection-check.mjs` | Check for reflections below the surface of a raised pond with and without a lower pool. |
+| `node tools/device-check.mjs` | Build a separate, offline [field test](docs/HABITAT-REVIEW.md) for a desktop browser. |
+| `CHECK_JSON=cold.json node tools/launch-check.mjs` | Measure five fresh launches of the built game. Set `CHECK_COATS=1` to inspect texture changes instead. |
 | `node tools/run.mjs tools/coast.ts` | Rebuild Fossil Coast and check the 29 habitats, river landscaping, feeding talks and beluga show. |
 | `node tools/run.mjs tools/shores.ts` | Rebuild Wild Shores and check all 36 habitats, staff assignments, paths, feeding talks and the dolphin stadium. |
+| `node tools/run.mjs tools/wildwood.ts` | Rebuild Wildwood Reserve, its landscape and the 15 portable blueprints from the designer settings. |
+| `node tools/region-check.mjs dist/zoo-director.html` | Exercise the four biomes, design files, habitat drafts and all three Wildwood starting points in desktop Chromium. |
+| `WILDWOOD=1 WIDTH=1176 node tools/habitat-review.mjs` | Render each of the 15 habitats at both camera distances in daylight and golden hour. |
 | `node tools/run.mjs tools/canopy.ts` | Rebuild Canopy Bird Park and verify its trails, talks, perches and departures. |
 | `node tools/run.mjs tools/lakeside.ts` | Rebuild the portable Lakeside Wildlife Park save. Then run `node tools/run.mjs tools/treetop-walk.ts` to add the four homes on ropes, and `npm run build`. |
 | `node tools/run.mjs tools/atlas.ts` | Rebuild the portable Atlas Gardens save before building the game. |

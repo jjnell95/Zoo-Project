@@ -330,11 +330,38 @@ const eucalyptus: Grow = (k, v, s, r) => {
 };
 
 const willow: Grow = (k, v, s, r) => {
-  const cx = [0.03, -0.04, 0][v], n = [8, 7, 8][v], bare = s === 'winter', boughs: number[][] = [], tones = by<Tones>(s, ['#E6F27A', '#B7D852', '#76A43C'], ['#C6E365', '#8DBE48', '#4D8636'], ['#FBE062', '#DDBB3E', '#A08430'], ['#E3C26C', '#CDA957', '#A8863F']);
-  for (let i = 0; i < n; i++) { const inner = i === n - 1, a = (i / (n - 1)) * TAU + v * 0.8 + r() * 0.3, R = inner ? 0.04 : 0.28 + r() * 0.07, y = inner ? 1.43 : 1.13 + ((i * 3) % 4) * 0.06, size = inner ? 0.28 : 0.22; boughs.push([cx + Math.cos(a) * R, y, Math.sin(a) * R, size, size * 0.72]); }
-  wood(k, '#80694F', [[0, 0, 0], [0.01, 0.1, 0], [cx, 0.56, 0]], [0.13, 0.095, 0.078], [cx, 0.5, 0], boughs.map(([x, y, z]) => [x, y + 0.03, z]), 0.05, { roots: 5, seed: v, sag: -0.1, top: 1.1 });
-  if (!bare) crown(k, tones, boughs, v + 61, 6, { leaf: 'silver', size: 0.16 }); else twigs(k, tones[1], boughs, r, 7, 0.009);
-  boughs.forEach(([x, y, z, size], i) => { const inner = i === n - 1, a = Math.atan2(z, x - cx), m = inner ? 8 : 6; for (let j = 0; j < m; j++) { const t = a + (inner ? (j / m) * TAU : (j - (m - 1) / 2) * 0.45), c = Math.cos(t), q = Math.sin(t), end = inner ? 0.62 + r() * 0.24 : 0.12 + r() * 0.4, d = size * (1.0 + r() * 0.15), u = 0.3 + r() * 0.45; k.frond('willow', [[x + c * d * 1.08, end, z + q * d * 1.08], [x + c * d, y - (y - end) * 0.45, z + q * d], [x + c * size * 0.72, y + 0.05, z + q * size * 0.72]], bare ? 0.05 : 0.1, ramp(tones, u - 0.15), { tip: ramp(tones, u + 0.2), n: [c, 0.6, q] }); } });
+  const cx = [.065,-.068,.036][v], n = [8,7,8][v], bare = s==='winter';
+  const boughs: number[][] = [], tones = by<Tones>(s,
+    ['#D7E98B','#ACC862','#6B9845'], ['#B2CD71','#7EAD52','#447D46'],
+    ['#EDD67A','#CBAC4B','#947936'], ['#D8B777','#B49461','#826B45']);
+  // The low limbs trail over the water in separate curtains. Let light
+  // in under the short ones and leave a gap between the two long ones.
+  for (let i=0; i<n; i++) {
+    const inner = i===n-1, a = i/(n-1)*TAU + v*.8 + r()*.45;
+    const reach = inner ? .045 : .26 + r()*.118;
+    const y = inner ? 1.43 : 1.04 + ((i*3)%4)*.078 + r()*.067;
+    const size = inner ? .28 : .185+r()*.065;
+    boughs.push([cx+Math.cos(a)*reach,y,Math.sin(a)*reach,size,size*.81]);
+  }
+  wood(k,'#74624C',[[0,0,0],[-.023,.15,0],[cx,.56,.013]],[.13,.095,.078],[cx,.5,0],
+    boughs.map(([x,y,z]) => [x,y+.03,z]),.05,{roots:5,seed:v,sag:-.1,top:1.1});
+  if (!bare) crown(k,tones,boughs,v+61,6,{leaf:'silver',size:.172});
+  else twigs(k,tones[1],boughs,r,7,.009);
+  boughs.forEach(([x,y,z,size],i) => {
+    const inner = i===n-1, a = Math.atan2(z,x-cx), m = inner ? 8 : 6;
+    const base = inner ? .63 : .072+.46*r();
+    for(let j=0; j<m; j++) {
+      const t = a + (inner ? j/m*TAU : (j-(m-1)/2)*.45) + .18*r();
+      const c = Math.cos(t), q = Math.sin(t), end = base+.24*r();
+      const d = size*(.95+r()*.32), u = .36+r()*.36;
+      const sweep = (r()-.5)*.085, width = bare ? .042 : .073+r()*.063;
+      k.frond('willow',[
+        [x+c*d*1.13-sweep*q,end,z+q*d*1.13+sweep*c],
+        [x+c*d*1.06,y-(y-end)*.46,z+q*d*1.06],
+        [x+c*size*.59,y+.032,z+q*size*.59],
+      ],[width*.41,width,width*.85],ramp(tones,u-.17),{tip:ramp(tones,u+.17),n:[c,.51,q]});
+    }
+  });
 };
 
 const monkeyPuzzle: Grow = (k, v, s, r) => {

@@ -5,6 +5,7 @@ import { PROPS } from '../content/index.ts';
 import { addPropAt, buildingTiles, dropPropAt, propTile, retile, smoothScenery, tileOf } from './derive.ts';
 import { placeFood, reconcile, scanRegions, settleGates } from './exhibits.ts';
 import { ask, ground, react, sites, spend } from './reactions.ts';
+import { setPlan } from './adoption.ts';
 import { clearFallen } from './ruins.ts';
 import { snapshot } from './redo.ts';
 import { UNDO_CAP, cents, dollars, nothingTouched, type Edit, type SimCore, type Touched } from './sim-core.ts';
@@ -129,7 +130,8 @@ export function undo(c: SimCore): Outcome {
       if (!now || now.tiles !== was.tiles || now.gate !== was.gate || now.tank !== was.tank) known!.add(was.id);
       if (!now) return was;
       // Whom it is for was never part of the building work, so it stays as the player last said.
-      const { intended } = now; Object.assign(now, was); if (intended) now.intended = intended; else delete now.intended;
+      const { intended, community, groups, family } = now;
+      Object.assign(now, was); setPlan(now, { intended, community, groups, family });
       return now;
     });
     state.exhibits.splice(0, state.exhibits.length, ...next);
@@ -150,7 +152,7 @@ export function undo(c: SimCore): Outcome {
   // Company of another kind moved in when the fence came down, and the plan for whoever was to live here went with it (keepPlan). It comes back with the empty exhibit.
   const lost = clean ? [] : ed.exhibits.filter(was => { const e = d.byId.exhibit(was.id); return was.intended && e && !e.intended && d.animalsIn(e.id).length > 0; });
   settle(c, back, null, known);
-  for (const was of lost) { const e = d.byId.exhibit(was.id); if (e && !d.animalsIn(e.id).length) e.intended = was.intended; }
+  for (const was of lost) { const e = d.byId.exhibit(was.id); if (e && !d.animalsIn(e.id).length) setPlan(e, was); }
   if (!clean) for (const [id, n] of ed.charged) spend(c, id, -n);
   if (!clean) for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = [...new Set([...s.assigned, ...was.filter(e => d.byId.exhibit(e))])]; }
   // Reverse the entry rather than book a new one, so the ledger reads as if it never happened.

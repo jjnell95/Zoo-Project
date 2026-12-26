@@ -207,14 +207,15 @@ try {
       return card.top >= grid.top - 1 && card.bottom <= grid.bottom + 1 && el.contains(hit);
     }), label + ' remembered item is outside the grid after reading its facts');
     // Native select arrows take up space even though scrollWidth on a
-    // select reports the full control. Include an allowance for the arrow.
+    // select reports the full control. A custom arrow already sits in the right padding.
     for (const select of [filter, sort]) {
       const lost = await select.evaluate(el => {
         const style = getComputedStyle(el), ctx = document.createElement('canvas').getContext('2d');
         ctx.font = [style.fontWeight, style.fontSize, style.fontFamily].join(' ');
         const text = el.selectedOptions[0].text;
         const padded = ctx.measureText(text).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-        return padded + 17 > el.clientWidth ? text : '';
+        const arrow = style.appearance === 'none' ? 0 : 17;
+        return Math.ceil(padded) + arrow > el.clientWidth ? text : '';
       });
       check(!lost, label + ' clipped selection ' + lost);
     }

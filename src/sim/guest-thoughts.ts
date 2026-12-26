@@ -107,6 +107,19 @@ export const CAUSES = {
 } as const satisfies Record<string, CauseDef>;
 /** What people say about one kind of animal and no other, now and then in place of the lines above. */
 const ABOUT: Partial<Record<SpeciesId, string[]>> = {
+  scottish_wildcat:['Look at that thick tail. I can count the rings.', 'Those ears are following every sound.'],
+  sand_cat:['Those ears stick out sideways!', 'Its paws must get so hot in the sand.'],
+  canada_lynx:['Look at those enormous paws!', 'I can see the black tips on its ears.'],
+  great_grey_owl:['The eyes look tiny in that big round face.'],
+  roadrunner:['That tail goes up like a flag.', 'I wonder how fast it can run.'],
+  binturong:['Look how the end of its tail curls.', 'I can see white whiskers.'],
+  bairds_tapir:['Its nose bends like a little trunk.'],
+  fallow_deer:['Spots all along its back!', 'Is there another one behind the trees?'],
+  addax:['Both of them have spiral horns!', 'Look at the brown cap on its head.'],
+  european_badger:['That stripe runs right over its eye.'],
+  sable:['It could slip under a log so easily.'],
+  brush_tailed_porcupine:['I can see the little brush on its tail.'],
+  cape_porcupine:['See the white patch at the back?'],
   gaur:['The white legs look like socks.', 'Imagine standing next to that bull.'],
   nilgai:['That blue color looks almost silver.', 'Just a little beard under the neck.'],
   chital:['All those spots look like sunlight.', 'I can count three tips on that antler.'],

@@ -1,15 +1,15 @@
-import type { GroupPlans, SpeciesId, Suitability } from '../core/types.ts';
+import type { AnimalGroup, SpeciesId, Suitability } from '../core/types.ts';
 import { colorsFor, colorIndex } from '../core/animal-colors.ts';
 import { sitter } from './animal-study.ts';
 import { api } from './simapi.ts';
 import { SPECIES, TERRAIN } from '../content/index.ts';
 import type { Enclosure } from '../sim/habitat-print.ts';
-import { canAdoptFamily, dependents, familySize, plannedNumber, suggestedGroup } from '../sim/adoption.ts';
+import { canAdoptFamily, dependents, familySize, groupKeys, plannedNumber, plannedSpecies, suggestedGroup } from '../sim/adoption.ts';
 import { groupCounts, groupWords } from './group-counts.ts';
 import { youngWord } from '../sim/animal-names.ts';
 import { MAX_GROUPS, compatible, plannedArrival, starterArea, starterGroup } from '../sim/community.ts';
 import { sharedFences } from '../sim/habitats.ts';
-import { forecast } from '../sim/suitability.ts';
+import { groupForecast } from '../sim/suitability.ts';
 import type { App } from './app.ts';
 import { h,fill } from './dom.ts';
 import { btn,iconBtn,speciesName } from './parts.ts';
@@ -109,21 +109,29 @@ export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>){
 export function arrivals(app:App,id:number,close:()=>void){
   const s=app.sim(),sheet=h('div',{class:'arrivals'});
   const ex=s.d.byId.exhibit(id);
-  const planned=ex?.community??(ex?.groups?Object.keys(ex.groups) as SpeciesId[]:[]);
+  const planned=ex?plannedSpecies(ex):[];
   if(!ex||!planned.length)return h('p',null,'This exhibit has no group plan.');
-  const groups:GroupPlans={...ex.groups},colors=new Map<SpeciesId,number>();
-  const families=new Set(ex.family?planned.filter(canAdoptFamily):[]);
+  const colors=new Map<SpeciesId,number>();
+  function remember(species:SpeciesId,composition:AnimalGroup){
+    const r=s.apply({type:'planGroup',exhibit:id,species,composition});
+    if(!r.ok)app.toast(r.reason??'Check this group.','bad');
+    show();
+  }
   let latest:number[]=[];
   const done=btn('View exhibit',()=>{close();app.show({type:'exhibit',id});},{kind:'main',icon:'check'});
   const name=btn('Name arrivals',()=>{app.nameAnimals(latest);},{icon:'pencil'});
   function show(){
     const e=s.d.byId.exhibit(id)!;
+    const fits=groupForecast(s,e);
     const rows=planned.map(species=>{
-      const g=groups[species],family=g?dependents(g)>0:families.has(species);
+      const g=e.groups?.[species],family=g?dependents(g)>0:!!e.family&&canAdoptFamily(species);
+      const starter=suggestedGroup(species,family);
+      const simple=!g||groupKeys.every(k=>g[k]===starter[k]);
       const sp=SPECIES[species],{cmd,number,cost,count,reason}=plannedArrival(s,e,species,family,g);
-      const fit=forecast(s,id,species,count?0:number,g?dependents(g):family);
+      const fit=fits.get(species)!;
+      const space=fit.parts.find(p=>p.key==='space')?.advice;
       const include=h('input',{type:'checkbox','aria-label':'Include young for '+sp.name,checked:family,
-        onchange:()=>{if(include.checked)families.add(species);else families.delete(species);show();}});
+        onchange:()=>remember(species,suggestedGroup(species,include.checked))});
       const adopt=btn('Adopt '+number,()=>{
         if(!cmd)return;
         const result=app.run(cmd.type==='buyAnimal'?{...cmd,color:colors.get(species)}:cmd);
@@ -140,9 +148,10 @@ export function arrivals(app:App,id:number,close:()=>void){
       const sex=g?(family?g.youngFemales:g.females)?'f':'m':family?'f':'m';
       const sample=resident?sitter(species,resident.sex,!api.isAdult(s,resident),color):sitter(species,sex,family,color);
       const edit=h('button',{class:'arr-color','aria-label':'Edit group for '+sp.name,onclick:()=>{
-        fill(sheet,groupCounts(app,species,{initial:g??suggestedGroup(species,family),color,
-          suitability:v=>forecast(s,id,species,v.males+v.females+dependents(v),dependents(v)).score,
-          change:v=>{groups[species]=v;},done:show}));
+        let choice=g??starter;
+        fill(sheet,groupCounts(app,species,{initial:choice,color,
+          suitability:v=>groupForecast(s,{...e,groups:{...e.groups,[species]:v}}).get(species)!.score,
+          change:v=>{choice=v;},done:()=>remember(species,choice)}));
       }},'Edit group',icon('right'));
       const preview=h('button',{class:'arr-picture','aria-label':'Preview '+sp.name,
         title:palette.length&&!count?'Choose a color':'Preview '+sp.name,onclick:()=>app.study(species,{
@@ -153,14 +162,14 @@ export function arrivals(app:App,id:number,close:()=>void){
         h('div',{class:'arr-detail'},h('b',null,sp.name),
           count?h('span',null,icon('check'),count+' living here'):
             h('span',null,g?groupWords(species,g):family?familySize(species,number):names(species),s.state.freeBuild?'':' · '+money(cost??sp.cost*number)),
-          !count&&!g&&canAdoptFamily(species)&&h('label',{class:'tick arr-young'},include,h('i',null,icon('check')),h('span',null,'Include young')),
+          !count&&simple&&canAdoptFamily(species)&&h('label',{class:'tick arr-young'},include,h('i',null,icon('check')),h('span',null,'Include young')),
           !count&&h('div',{class:'arr-options'},edit,palette.length>0&&h('button',{class:'arr-color',onclick:()=>preview.click()},
             color===undefined?'Choose color':palette[color]?.name,icon('right'))),
-          !count&&reason&&h('small',null,reason)),markOf(fit.score),!count&&adopt);
+          !count&&reason&&h('small',null,reason),space&&h('small',{class:'warn'},space)),markOf(fit.score),!count&&adopt);
     });
     const pay=s.state.freeBuild?'Unlimited funds':money(s.state.money)+' available';
     fill(sheet,h('div',{class:'arr-title'},h('b',null,e.name),pay),rows,
-      h('p',null,'Each rating includes current residents. Choose a group now or return through the exhibit’s Group plan.'),
+      h('p',null,'Ratings include current residents and all groups still to arrive. Group sizes are saved with the exhibit.'),
       h('div',{class:'arr-footer'},latest.length>0&&name,done));
   }
   show();return sheet;

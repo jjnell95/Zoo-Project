@@ -7,7 +7,12 @@ import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
 import {BEARS,SCENT_TICKS} from '../core/wildlife.ts';
 import {bankHunter} from '../core/fishing.ts';
-import {bodyFor,call,calls,goFishing,hungry,setOut,settle} from './animal-mind.ts';
+import {CANOPY_BIRDS} from '../core/canopy.ts';
+import {isTreetop} from '../core/treetops.ts';
+import {treetops} from './treetops.ts';
+import {takeWing} from './animal-flight.ts';
+import {toTreetops} from './animal-treetop.ts';
+import {bodyFor,call,calls,goFishing,growth,hungry,setOut,settle} from './animal-mind.ts';
 import {leaveAlone} from './enrichment.ts';
 import {drinkingEdge,drinkingPlaces,drinks} from './waterhole.ts';
 import {maskFor,region,standable,tileAt,wetAt} from './animal-nav.ts';
@@ -15,14 +20,19 @@ import {grown,kinship} from './animal-memory.ts';
 import {canPair,waitingFor} from './breeding.ts';
 import {familyMeeting,greets} from './animal-family.ts';
 import {dance,dancers,fanTail} from './animal-display.ts';
+import {browse,larder,shareOf} from './animal-browse.ts';
 import {dig,diggingWeight} from './digging.ts';
 
 const voices:Partial<Record<SpeciesId,string>>={
+  moose:'Bellow',scottish_wildcat:'Growl',canada_lynx:'Yowl',sand_cat:'Yowl',great_grey_owl:'Hoot',
+  roadrunner:'Coo',binturong:'Huff',fallow_deer:'Groan',addax:'Snort',bairds_tapir:'Whistle',
+  sable:'Squeak',european_badger:'Growl',
   gaur:'Grunt',nilgai:'Snort',sloth_bear:'Growl',blackbuck:'Bleat',painted_stork:'Clatter bill',lion_tailed_macaque:'Hoot',
   hippo:'Wheeze-honk',elk:'Bugle',wild_turkey:'Gobble',bighorn:'Bleat',coyote:'Howl',gray_wolf:'Howl',elephant:'Trumpet',
   mammoth:'Trumpet',trumpeter_swan:'Trumpet',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
-  siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills'
+  siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
+  cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
 };
 const wade=new Set<SpeciesId>(['painted_stork','sandhill_crane','crowned_crane','flamingo','scarlet_ibis','shoebill']);
 
@@ -50,8 +60,18 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(diggingWeight(id))list.push({key:'dig',label:'Dig for food'});
   if(adult&&penguin(id)&&r.wet.length>=3)list.push({key:'dive',label:'Dive and leap'});
   if(SPECIES[id].water==='swim'&&r.wet.length)list.push({key:'dip',label:wade.has(id)?'Wade':'Go swimming'});
+  if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
+    list.push({key:'flight',label:'Fly to a branch'});
+  if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))
+    list.push({key:'climb',label:'Climb into the canopy'});
+  if(SPECIES[id].diet==='grazer'&&r.grass.length)list.push({key:'graze',label:'Graze'});
   if(adult&&calls(id))
     list.push({key:'call',label:packCall(id)&&s.d.animalsIn(a.exhibit).some(q=>q!==a&&q.species===id)?'Pack howl':(id==='elk'||id==='wild_turkey')&&a.sex==='f'?'Call':voices[id]??'Call'});
+  if(SPECIES[id].diet==='browser'){
+    const food=larder(s,r,id,shareOf(s,a));
+    if(food.some(p=>!wetAt(s,tileAt(s,p.x,p.y))))list.push({key:'browse',label:'Browse leaves'});
+    if(food.some(p=>wetAt(s,tileAt(s,p.x,p.y))))list.push({key:'pondLeaves',label:'Nibble pond plants'});
+  }
   if(withWater&&drinks(SPECIES[id])&&r.shore.some(t=>drinkingEdge(s,t,a.exhibit)))
     list.push({key:'drink',label:'Waterhole'});
   return list;
@@ -110,6 +130,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
     for(const q of changed){
       const b=s.d.byId.animal(q.id)!;
       b.plan=q.plan;b.act=q.act;b.actUntil=q.actUntil;b.tx=q.tx;b.ty=q.ty;
+      if(q.flight){b.flight=q.flight;b.tz=q.tz;b.heading=q.heading;}
       if(q.ledge)b.ledge=q.ledge;
       if(q.familyWith)b.familyWith=q.familyWith;
       if(q.displayWith)b.displayWith=q.displayWith;
@@ -143,19 +164,33 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[]){
       if(mates.every(b=>waitingFor(s,b)))return mates[0].name+' · '+waitingFor(s,mates[0]);
       return dance(s,a,peers)?'':'Give the pair time to settle and leave open space to meet.';
     }
+    case 'flight':
+      if(a.energy<=32)return 'Let '+a.name+' rest before flying.';
+      return takeWing(s,a,r,peers,bodyFor(s,a),(a.id+s.state.tick)%r.boughs.length)?'':
+        'Leave a clear flight path to a tree with an open branch.';
+    case 'climb':
+      return toTreetops(s,a,sp,r,peers)?'':'Leave a clear approach to the climbing poles and a free place up top.';
     case 'fish':return goFishing(s,a,r,peers)?'':'Clear some dry ground beside fresh water.';
+    case 'browse':case 'pondLeaves': {
+      const reached=browse(s,a,sp,r,peers,(x,y)=>-.21*Math.hypot(a.x-x,a.y-y),
+        (x,y)=>setOut(s,a,sp,'browse',x,y),key);
+      return reached?'':key==='pondLeaves'?'Plant near the edge of the pond and leave room on the bank.':
+        'Leave some clear ground beside a tree or shrub with leaves in reach.';
+    }
     case 'dig':
       return dig(s,a,r,peers)?'':'Leave some grass or sand clear of trees and rocks.';
     case 'dive':return findPool(s,a,r)?'':'Leave a stretch of open water at least four tiles long.';
-    case 'dip': {
+    case 'graze':case 'dip': {
       const w=s.state.world.w,mask=maskFor(sp,false),here=tileAt(s,a.x,a.y);
       const rank=(t:number)=>{
         const x=t%w+.5,y=Math.floor(t/w)+.5;
         const near=peers.some(q=>q!==a&&Math.hypot(q.x-x,q.y-y)<1);
         return (near?4:0)+Math.abs(Math.hypot(x-a.x,y-a.y)-(wetAt(s,here)?3:1.8));
       };
-      const sites=r.wet.filter(t=>standable(s,t,mask)&&!s.d.buildingAt[t]).map(t=>({t,score:rank(t)}));
-      if(sites.sort((p,q)=>p.score-q.score).some(({t})=>setOut(s,a,sp,'dip',t%w+.5,Math.floor(t/w)+.5)))return '';
+      const ground=key==='graze'?r.grass:r.wet;
+      const sites=ground.filter(t=>standable(s,t,mask)&&!s.d.buildingAt[t]).map(t=>({t,score:rank(t)}));
+      if(sites.sort((p,q)=>p.score-q.score).some(({t})=>setOut(s,a,sp,key,t%w+.5,Math.floor(t/w)+.5)))return '';
+      if(key==='graze')return 'Leave some grass or forest floor clear for grazing.';
       return 'Clear a path from the bank into the pool.';
     }
     default: return 'Choose an activity.';

@@ -1,24 +1,25 @@
 // Marsh plants, eelgrass and the plants that were here before flowers.
-import { lathe, pipe, orb, TAU, type Tones, type V3 } from './models-util.ts';
+import { lathe, pipe, TAU, type Tones, type V3 } from './models-util.ts';
+import { waterLily } from './models-pond.ts';
 import { by, type Grow } from './models-trees.ts';
 import { ramp, rgb } from './models-foliage.ts';
 
 const papyrus: Grow = (k, v, s, r) => {
-  const n = [9, 8, 10][v], T = by<Tones>(s, ['#D6F07C', '#93C653', '#4F8C3C'], ['#C2E66A', '#7DB546', '#417C36'], ['#E8D870', '#B9A94E', '#77762F'], ['#EADBA0', '#BFAA6C', '#857344']);
-  for (let i = 0; i < n; i++) { const a = i * 2.4 + v, R = 0.02 + 0.14 * Math.sqrt(i / n), h = 0.48 + r() * 0.2, lean = 0.4 + r() * 0.5, x = Math.cos(a) * R, z = Math.sin(a) * R, t: V3 = [x * (1 + lean), h, z * (1 + lean)]; k.dress(pipe([[x, 0, z], t], [0.017, 0.01], 4), (_x, y) => ramp(T, 0.35 + y * 0.7)); for (let j = 0; j < 3; j++) k.bunch('puff', [t[0] + Math.cos(j * 2.1) * 0.03, h + 0.03 + j * 0.012, t[2] + Math.sin(j * 2.1) * 0.03], 0.115, ramp(T, 0.35 + j * 0.2 + r() * 0.2), [x, 1.2, z], j, 0.8); }
-};
-
-const waterLily: Grow = (k, v, s, r) => {
-  const n = by(s, 5, 7, 6, 3), pads: V3[][][] = [[], [], []], at = Array.from({ length: n }, (_, i) => { const a = i * 2.4 + v * 1.3, R = 0.2 * Math.sqrt((i + 0.35) / n); return [Math.cos(a) * R, Math.sin(a) * R, 0.068 + r() * 0.035]; });
-  at.forEach(([x, z, q], i) => { const a0 = r() * TAU, y = 0.012 + (i % 3) * 0.004; for (let j = 0; j < 8; j++) { const t0 = a0 + 0.3 + (j / 8) * 5.7, t1 = a0 + 0.3 + ((j + 1) / 8) * 5.7; pads[i % 3].push([[x, y, z], [x + Math.cos(t0) * q, y + 0.003, z + Math.sin(t0) * q], [x + Math.cos(t1) * q, y + 0.003, z + Math.sin(t1) * q]]); } });
-  by<[string, string, string]>(s, ['#8DBB57', '#74A64E', '#A9B45A'], ['#6FA650', '#57914A', '#84AF55'], ['#A8A04E', '#C08B49', '#7F9048'], ['#9A8B55', '#86784D', '#9A8B55']).forEach((c, i) => k.sheet(pads[i], c));
-  if (s === 'winter') return;
-  at.filter((_, i) => i % 3 === 0).slice(0, s === 'autumn' ? 1 : 3).forEach(([x, z], i) => {
-    const petals = (m: number, l: number, lift: number, w: number) => Array.from({ length: m }, (_, j): V3[] => { const a = (j / m) * TAU + lift, c = Math.cos(a), q = Math.sin(a); return [[x, 0.018, z], [x + c * l * 0.6 - q * w, 0.02 + lift * l * 0.5, z + q * l * 0.6 + c * w], [x + c * l, 0.02 + lift * l, z + q * l], [x + c * l * 0.6 + q * w, 0.02 + lift * l * 0.5, z + q * l * 0.6 - c * w]]; });
-    const pink = (i + v) % 2 === 0;
-    k.sheet(petals(8, 0.062, 0.3, 0.017), pink ? '#F58BAA' : '#FFFFFF'); k.sheet(petals(6, 0.042, 0.95, 0.013), pink ? '#FBC3D2' : '#FBF3E4');
-    k.add(orb(0.012, 5, 2), '#E9D43A', { p: [x, 0.024, z] });
-  });
+  const n=[8,7,9][v], T=by<Tones>(s,['#CCD974','#84A149','#476B33'],['#BBCA62','#679449','#345E30'],
+    ['#DAC16D','#A08B47','#69592C'],['#DFCC96','#B19761','#715A34']);
+  for(let i=0;i<n;i++){
+    const a=i*2.4+v, d=.034+.152*Math.sqrt(i/n), h=.395+r()*.285;
+    const x=Math.cos(a)*d,z=Math.sin(a)*d;
+    const top:V3=[x*1.52+.025,h,z*1.58];
+    k.dress(pipe([[x,0,z],[x*1.21,h*.7,z*1.23],top],[.015,.009,.007],3),(_x,y)=>ramp(T,.16+y*.84));
+    const radius=.123+r()*.057;
+    for(let j=0;j<12;j++){
+      const u=a+j*2.399, c=Math.cos(u), q=Math.sin(u), reach=radius*(.54+.53*r()), lift=.056+r()*.061;
+      k.frond('tuft',[top,[top[0]+reach*.48*c,h+lift,top[2]+reach*.48*q],
+        [top[0]+reach*c,h+lift*.47-.066*r(),top[2]+reach*q]],[.004,.032,.017],ramp(T,.39+.28*r()),
+        {tip:ramp(T,.62+.36*r()),n:[c*.41,1,q*.41]});
+    }
+  }
 };
 
 const seagrass: Grow = (k, v, _s, r) => {

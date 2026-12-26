@@ -26,6 +26,7 @@ export interface Plumage {
   collar?: string;
   bars?: string;
   spots?: string;
+  streaks?: string;
   broad?: boolean;
 }
 
@@ -244,6 +245,14 @@ export function branchBird(b: RigBuilder, p: Plumage, tag: string, zygodactyl = 
         shade(p.mantle, p.breast, p.belly, 61, 128),
         { seg: 9 },
       );
+      if(p.streaks&&s.fine){
+        s.thin=true;
+        for(const r of s.roots(s.detail>1?110:26,72,r=>r.at[0]>.071&&r.at[1]<.272&&r.at[1]>.164)){
+          const [x,y,z]=r.at;
+          s.lock([x,y,z],[x-.01,y-.027-.009*r.odd,z*.926],.009,r.out,p.streaks,p.belly);
+        }
+        s.thin=false;
+      }
       if (s.fine)
         for (const side of [-1, 1])
           for (let i = 0; i < 7; i++) {

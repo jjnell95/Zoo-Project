@@ -191,8 +191,9 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
 }
 export { SCENARIOS };
 /** The loading screen has to be on the screen before the work starts that it is there for. */
+const startupMaterials = typeof document === 'undefined' ? undefined : materials(loadPrefs().quality === 'high');
 async function open(c: HTMLCanvasElement, u: HTMLElement) {
-  await materials;
+  await startupMaterials;
   try { (window as unknown as { menagerie: Game }).menagerie = boot(c, u); document.documentElement.dataset.ready = '1'; }
   catch (e) { const w = document.querySelector('#wait p'), why = e instanceof Error ? e.message : ''; if (w) w.textContent = /WebGL/.test(why) ? why : 'The zoo could not be opened in this browser. Reload the page to try again.'; document.documentElement.dataset.failed = '1'; console.error(e); }
 }

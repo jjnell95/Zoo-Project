@@ -39,6 +39,9 @@ const download=async name=>{
 };
 try{
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('console',msg=>{
+    if(/Shader Error|no valid shader|program not valid/i.test(msg.text()))errors.push(msg.text().slice(0,500));
+  });
   await page.route('**/*',r=>r.request().url()===url?r.fulfill({body,contentType:'text/html'}):(errors.push('Network request'),r.abort()));
   await page.addInitScript(()=>localStorage.setItem('mm-prefs',JSON.stringify({quality:'low',music:0,effects:0,handTip:true})));
   await page.goto(url);await page.waitForSelector('html[data-ready]');
@@ -58,6 +61,11 @@ try{
   await button('Undo design edit').click();
   await button('Add to plan').waitFor();
   await tab('draw');await button('Pond').click();await plot(27,42);
+  const bankMode=()=>page.locator('[aria-label="Shore planting"] button[aria-pressed=true]').innerText();
+  assert.equal(await bankMode(),'Off');
+  await button('Low plants').click();await button('Wooded').click();
+  await button('Undo design edit').click();assert.equal(await bankMode(),'Low plants');
+  await button('Redo design edit').click();assert.equal(await bankMode(),'Wooded');
   await tab('transit');await button('Gondola').click();await button('Poppy red').click();
   await label('Station roof').selectOption('pavilion');await label('Service').selectOption('quiet');
   await plot(36,57);await plot(16,36);await plot(43,17);
@@ -84,19 +92,52 @@ try{
   await button('Save design').click();
   const file=await download('Export design');
   const design=JSON.parse(file.buffer.toString()).design;
-  assert.ok(design.staged);assert.equal(design.tasks[0].grant,1250);
+  assert.equal(design.banks,'wooded');assert.ok(design.staged);assert.equal(design.tasks[0].grant,1250);
   assert.equal(design.brief,story);assert.equal(design.extraLines[0].name,'North train');
   assert.equal(design.extraLines[0].stops[0].bend,-3);
   assert.equal(design.service.roof,'pavilion');assert.equal(design.service.frequency,'quiet');
   assert.equal(design.service.stops[1].name,'West Pier');assert.ok(design.service.loop);
   await tab('land');await button('Blank plot').click();await button('My designs').click();
   await page.locator('.zoo-design input[type=file]').setInputFiles({...file,mimeType:'application/json'});
-  await page.waitForSelector('.zd-forms');await button('Build first').click();
+  await page.waitForSelector('.zd-forms');assert.equal(await bankMode(),'Wooded');await button('Build first').click();
   await page.waitForSelector('.bar');await shot('building');
   const initial=await state();
   assert.ok(initial.planning);assert.equal(initial.clock,0);assert.equal(initial.name,'Heron Lake');
   assert.deepEqual(initial.lines,[['gondola','Sky loop',true,3,0],['monorail','North train',false,2,0]]);
   console.log('Designed, exported and imported a map, goal, loop and transfer.');
+  // An example is a real editable print. Pin a meal on a turned copy,
+  // retest it in landscape and leave without stamping the blueprint.
+  await key('c');
+  await page.getByRole('option',{name:/^Sunbird Square/}).click();
+  await button('Turn').click();await button('Flip').click();
+  await page.setViewportSize(phone);
+  await button('Test habitat').tap();
+  const group=label('Choose animal').locator('option');
+  const names=await group.allTextContents();
+  assert.equal(names.length,8);
+  assert.equal(names.filter(n=>/zebra/i.test(n)).length,5);
+  assert.equal(names.filter(n=>/giraffe/i.test(n)).length,3);
+  await button('Feed group').tap();
+  await button('Use this spot').waitFor();
+  const conflict=await page.evaluate(()=>{
+    const meal=document.querySelector('.et-tip').getBoundingClientRect();
+    const keys=document.querySelector('.et-camera').getBoundingClientRect();
+    return meal.right>keys.left&&meal.bottom>keys.top&&meal.top<keys.bottom;
+  });
+  assert.equal(conflict,false);
+  await shot('meal-phone');
+  await button('Use this spot').tap();
+  await page.setViewportSize({width:844,height:390});
+  await shot('held-district');
+  await button('Test habitat').tap();
+  await group.first().waitFor({state:'attached'});
+  assert.deepEqual(await group.allTextContents(),names);
+  await button('Back to design').tap();
+  await page.setViewportSize(desktop);
+  await key('Escape');
+  if(await page.locator('.panel:not(.list)').isVisible())await key('Escape');
+  assert.deepEqual(await state(),initial);
+  console.log('Turned, mirrored and fed a test group on a phone layout without changing the park.');
   await button('Minimize build tools').click();await button('Build tools').click();
   await button('Workshop').click();await label('Facility').selectOption('entrance');
   await text('Old town').click();await fill('Sign lettering','Heron Lake Park');
@@ -194,6 +235,50 @@ try{
   await button('Back to design').tap();await page.setViewportSize(desktop);
   await page.waitForFunction(()=>document.querySelector('#c').clientWidth===innerWidth);
   assert.deepEqual(await state(),beforeTrial);assert.deepEqual(await camera(),centre);
+  // Use the actual projection, including letterboxing in the model
+  // frame, to plant on a pond tile rather than a fixed screen pixel.
+  await label('Habitat species').selectOption('capybara');
+  await page.evaluate(()=>{
+    const v=window.menagerie.view, original=v.design;
+    v.design=function(p,w,e,a,l,callback,...tail){
+      return original.call(v,p,w,e,a,l,callback?proj=>{
+        window.pondModel={p,proj,original};
+        callback(proj);
+      }:callback,...tail);
+    };
+  });
+  await button('Enrichment').click();await button('Arrange in 3D').click();
+  await page.waitForFunction(()=>window.pondModel&&document.querySelector('.ha-body .kit-board img')?.naturalWidth>300);
+  await button('Plants').click();
+  const palette=page.locator('.ha-shelf');
+  assert.ok(await palette.locator('.sample-tile').evaluateAll(cells=>cells.length>3&&
+    cells.every(c=>c.clientHeight>=45&&c.scrollHeight<=c.clientHeight+1)));
+  await palette.getByRole('button',{name:'Common reed',exact:true}).click();
+  await button('Group of 3').click();
+  await page.locator('.ha-size').getByRole('button',{name:'Large',exact:true}).click();
+  const water=await page.evaluate(()=>{
+    const {p,proj}=window.pondModel,c=document.querySelector('.ha-grid'),r=c.getBoundingClientRect();
+    const scale=Math.min(r.width/c.width,r.height/c.height);
+    const tiles=p.soil.flatMap((s,t)=>s==='fresh'?[t]:[]);
+    const t=tiles[Math.floor(tiles.length/2)];
+    const [u,v]=proj.point(t%p.w+.5,Math.floor(t/p.w)+.5,0);
+    return {x:r.left+r.width/2+(u-c.width/2)*scale,y:r.top+r.height/2+(v-c.height/2)*scale,t};
+  });
+  await page.mouse.click(water.x,water.y);
+  assert.match(await page.locator('.ha-body .pz-hint').innerText(),/Common reed × 3 placed/);
+  const checkReeds=()=>page.waitForFunction(t=>{
+    const {p}=window.pondModel;
+    return p.plants.filter(o=>o.def==='reeds'&&Math.floor(o.y)*p.w+Math.floor(o.x)===t).length===3;
+  },water.t);
+  await checkReeds();
+  await shot('pond-planting');
+  await page.locator('.ha-grid').focus();await key('Control+z');
+  assert.ok(await button('Undo placement').isDisabled());
+  await key('Control+y');await checkReeds();
+  await button('Cancel').click();
+  await page.evaluate(()=>{window.menagerie.view.design=window.pondModel.original;delete window.pondModel;});
+  assert.deepEqual(await state(),beforeTrial);
+  console.log('Planted a reed group at the waterline, undid it, redid it and returned to the original design.');
   await label('Habitat species').selectOption('amur_tiger');
   await button('Enrichment').click();await button('Arrange in 3D').click();
   await page.waitForFunction(()=>document.querySelector('.ha-body .kit-board img')?.naturalWidth>300);

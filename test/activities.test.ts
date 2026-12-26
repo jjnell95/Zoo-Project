@@ -28,7 +28,9 @@ test('a live invitation respects the animal, the pool and the clock',()=>{
   for(const [id,key,act] of [
     ['fishing_cat','fish','fish'],['elephant','drink','drink'],['brown_bear','scent','rear'],
     ['wild_turkey','fan','court'],['wombat','dig','enrich'],['amur_tiger','call','roar'],
-    ['penguin','dive','swim'],['hippo','dip','swim']
+    ['penguin','dive','swim'],['hippo','dip','swim'],
+    ['crested_porcupine','call','roar'],['cape_porcupine','call','roar'],['brush_tailed_porcupine','call','roar'],
+    ['crested_porcupine','dig','enrich'],['scottish_wildcat','call','roar']
   ] as const){
     const {s,a}=home(id);
     request(s,a,key);

@@ -5,7 +5,7 @@ import type { Building, Exhibit, Prop, ShiftCommand, StampCommand, TerrainId, Wo
 import type { Blueprint, PrintStand } from '../core/blueprint.ts';
 import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS, PROPS, TERRAIN, TERRAIN_IDS } from '../content/index.ts';
 import { edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
-import { growsOn } from '../core/roots.ts';
+import { plantingError } from '../core/roots.ts';
 import { spoken } from './animal-names.ts';
 import { coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
 import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
@@ -118,7 +118,10 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (def.role !== 'enrich' && (wet(t) || tank)) return 'That needs dry land.';
     }
     if (p.soil[i] && TERRAIN[p.soil[i]!].water && ex?.tank) return 'That tank is already full of water.';
-    for (const q of growing.get(t) ?? []) if (!growsOn(PROPS[q.def], tank ?? wet(t), !!tank)) { const n = PROPS[q.def].needs; return `${PROPS[q.def].name} ${n === 'tank' ? 'only lives in a tank' : n === 'tidal' ? 'needs a saltwater pond or tank' : n === 'water' ? 'needs a pond' : 'needs dry land'}.`; }
+    for (const q of growing.get(t) ?? []) {
+      const issue = plantingError(PROPS[q.def], tank ?? wet(t), !!tank);
+      if (issue) return issue;
+    }
     for (const q of plants(t)) {
       const same = growing.get(t)?.find(g => g.def === q.def && near(g.x + x0, q.x) && near(g.y + y0, q.y) && near(g.rot, q.rot) && near(g.scale, q.scale));
       if (same) keptPlants.add(same); else if (PROPS[q.def].relic) return LANDMARK; else old.push(q);

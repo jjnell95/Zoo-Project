@@ -1,39 +1,86 @@
 import * as THREE from 'three';
 import { PIGMENT } from './view-pigment.ts';
 import type { SpeciesId } from '../core/types.ts';
-import { PATTERNS, PATTERN_COLS, PATTERN_SIDE } from './patterns.ts';
+import { PATTERNS, PATTERN_COLS, PATTERN_SIDE, PATTERN_SMALL } from './patterns.ts';
 
 const ids = Object.keys(PATTERNS), rows = Math.ceil(ids.length / PATTERN_COLS);
-export const plates = {
-  uPlate: { value: new THREE.Texture() },
-  uPrinted: { value: 0 },
-};
-export async function readPatterns(url: string) {
-  if (plates.uPrinted.value) return;
+export const fullPatternSize = Math.max(PATTERN_COLS, rows) * PATTERN_SIDE;
+type Sheet = 'small' | 'full';
+
+async function decode(url: string) {
   const image = new Image();
   image.src = url;
   await image.decode();
-  if (image.width !== PATTERN_COLS * PATTERN_SIDE || image.height !== rows * PATTERN_SIDE) throw new Error('Incorrect pattern sheet size');
-  const texture = plates.uPlate.value;
-  texture.image = image;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.flipY = false;
-  texture.needsUpdate = true;
-  plates.uPrinted.value = 1;
+  return image;
 }
 
+/** Both the studio and the park use the same uniforms. Replace the texture
+ * on a size change (WebGL storage is immutable) and release the old one.
+ * A request for Low while the large sheet decodes must win that race. */
+export class PatternTexture {
+  readonly uniforms = { uPlate: { value: new THREE.Texture() }, uPrinted: { value: 0 } };
+  private current?: Sheet;
+  private wanted?: Sheet;
+  private pending = new Map<Sheet, Promise<void>>();
+  private urls?: Record<Sheet, string>;
+
+  constructor(private read = decode) {}
+  get detailed() { return this.current === 'full'; }
+
+  async start(small: string, full: string, detailed: boolean) {
+    this.urls = { small, full };
+    await this.select(detailed);
+    if (!this.current) await this.select(!detailed);
+  }
+
+  select(detailed: boolean): Promise<void> {
+    const size = detailed ? 'full' : 'small';
+    this.wanted = size;
+    if (!this.urls || size === this.current) return Promise.resolve();
+    const loading = this.pending.get(size);
+    if (loading) return loading;
+    const side = detailed ? PATTERN_SIDE : PATTERN_SMALL;
+    const task = this.read(this.urls[size]).then(image => {
+      if (image.width !== PATTERN_COLS * side || image.height !== rows * side) throw Error('Incorrect pattern sheet size');
+      if (this.wanted !== size) return;
+      const texture = new THREE.Texture(image);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.flipY = false;
+      texture.needsUpdate = true;
+      const { uPlate, uPrinted } = this.uniforms;
+      const old = uPlate.value;
+      uPlate.value = texture;
+      uPrinted.value = 1;
+      this.current = size;
+      old.dispose();
+    }).catch(e => console.warn('Could not load the ' + size + ' coat sheet.', e))
+      .finally(() => this.pending.delete(size));
+    this.pending.set(size, task);
+    return task;
+  }
+}
+
+export const patternTexture = new PatternTexture();
+export const plates = patternTexture.uniforms;
+
 export type Transfer = [x: number, y: number, dx: number, dy: number, depth: number, mane: boolean, plate: number];
+// Translucent creases let each species' own skin tone show through.
+function sheetFor(id: SpeciesId) {
+  if (id === 'black_rhino' || id === 'indian_rhino') return 'white_rhino';
+  if (id === 'asian_elephant') return 'elephant';
+  return id;
+}
+export const patterned = (id?: SpeciesId) => !!id && Object.hasOwn(PATTERNS, sheetFor(id));
+
 export function transferFor(id: SpeciesId, name: string, at: number[]): Transfer | undefined {
-  // Translucent creases let each species' own skin tone show through.
-  if(id==='black_rhino'||id==='indian_rhino')id='white_rhino';
-  if(id==='asian_elephant')id='elephant';
+  id = sheetFor(id);
   if (!(id in PATTERNS) || (id === 'giraffe' && name.includes('Lower'))) return;
   if(id==='lion'&&name==='neck')return;
   if(id==='elephant'&&name.startsWith('trunk'))return project(id,at,false,0);
   if(id==='gray_wolf'&&name.startsWith('tail'))return project(id,at,false,0);
   const parts = id === 'guineafowl' ? /^(torso|wing)/ : /^(torso|neck|frontUpper|hindUpper|frontLower|hindLower)/;
   if (!parts.test(name)) return;
-  const depth = name === 'torso' ? ({black_panther:.155,hyena:.126,brown_bear:.154,black_bear:.118,polar_bear:.162,gray_wolf:.096,chital:.187, fishing_cat:.086, giraffe:.34, jaguar:.16, leopard:.155, snow_leopard:.147, clouded_leopard:.095, cheetah:.104, ocelot:.11, serval:.08} as Partial<Record<SpeciesId, number>>)[id] ?? 0 : 0;
+  const depth = name === 'torso' ? ({black_panther:.155,hyena:.126,brown_bear:.154,black_bear:.118,polar_bear:.162,gray_wolf:.096,chital:.187,fallow_deer:.162,scottish_wildcat:.061,sand_cat:.049, fishing_cat:.086, giraffe:.34, jaguar:.16, leopard:.155, snow_leopard:.147, clouded_leopard:.095, cheetah:.104, ocelot:.11, serval:.08} as Partial<Record<SpeciesId, number>>)[id] ?? 0 : 0;
   return project(id,at,id==='giraffe'&&name.startsWith('neck'),depth);
 }
 function project(id:SpeciesId,at:number[],mane:boolean,depth:number):Transfer {
@@ -67,7 +114,13 @@ export function projectPattern(transfer: Transfer | undefined, points: Float32Ar
   return uv;
 }
 
-export const PRINT_VERTEX = 'attribute vec2 aPattern; varying vec2 vPattern;';
+export const PRINT_VERTEX = /* glsl */`
+attribute vec2 aPattern;
+varying vec2 vPattern;
+vec2 strandUV(float encoded) {
+  int code = int(encoded*65535.+.5);
+  return vec2(-1.-float(code>>11)/31.,float(code&255)/255.+float((code>>8)&7)*2.);
+}`;
 /** Vary the stripe and rosette layout per resident. Work in the resting
  * pose and use the same smooth field for every joint. No movement, batch
  * index, name or camera angle enters the calculation. */
@@ -89,7 +142,20 @@ vec2 individual(vec2 uv, float seed) {
 
 export const PRINT_PARS = 'uniform sampler2D uPlate; uniform float uPrinted; varying vec2 vPattern;';
 export const PRINT_COLOR = /* glsl */`
-if (uPrinted > .5 && vPattern.x > .0001) {
+if (vPattern.x < -.5) {
+  // Vary the length and sheen of strands across the lock. Fade this
+  // detail before individual hairs become smaller than a pixel.
+  float t = -1.-vPattern.x, s = vPattern.y;
+  float pixel = fwidth(s), fine = 1.-smoothstep(.023,.105,pixel);
+  if (fine > .001) {
+    float x = s+.031*sin(t*4.6+s*2.);
+    float edge = abs(fract(s*.5)*4.-1.);
+    float lock = .5 + .32*sin(24.3*x) + .18*sin(41.8*x+.81);
+    float fibre = sin(94.6*x+lock*4.7) * (1.-smoothstep(.015,.045,pixel));
+    if (t > 1. - fine*(.24*lock + .07*fibre + .16*edge*edge)) discard;
+    diffuseColor.rgb *= 1. + fine * (.16*(lock-.5)+.058*fibre-.048*edge);
+  }
+} else if (uPrinted > .5 && vPattern.x > .0001) {
   vec4 marks = texture2D(uPlate,vPattern);
   diffuseColor.rgb = mix(diffuseColor.rgb,marks.rgb * printTint,marks.a);
 }`;
@@ -97,7 +163,7 @@ export function portraitPaint(m: THREE.MeshLambertMaterial,pigment=0): THREE.Mes
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms,plates,{uPigment:{value:pigment}});
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PRINT_VERTEX)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPattern = aPattern;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPattern = aPattern.x == 1. ? strandUV(aPattern.y) : aPattern;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPigment;\n' + PRINT_PARS + PIGMENT)
       .replace('#include <color_fragment>', '#include <color_fragment>\nvec3 printTint = vec3(1.);\n'+ PRINT_COLOR + 'diffuseColor.rgb=colorway(diffuseColor.rgb,uPigment);');
   };

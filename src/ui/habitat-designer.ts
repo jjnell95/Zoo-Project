@@ -29,11 +29,13 @@ import { newEnclosure, habitatSize, habitatPrint, pinInSketch, gridFor, spaceFor
 import { printCost, turnPrint, soundPrint } from '../sim/blueprint.ts';
 import type { App, HabitatTarget } from './app.ts';
 import { btn, iconBtn, speciesName } from './parts.ts';
+import { browseNature } from './nature-plans.ts';
 import { keepPrint } from './blueprints.ts';
 import { h, fill, type Child } from './dom.ts';
 import { BIOME, money, plural } from './text.ts';
 
 const drafts=new WeakMap<Sim,Enclosure>();
+const replaced=new WeakMap<Sim,{plan:Enclosure;turn:Rot;flip:boolean}>();
 const names=[...SPECIES_IDS].sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name));
 let serial=0;
 const keys=<T extends object>(obj:T)=>Object.keys(obj) as (keyof T)[];
@@ -360,7 +362,36 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     iconBtn('turnLeft','Rotate habitat left',()=>rotate(-1)),watch,mirror,iconBtn('turnRight','Rotate habitat right',()=>rotate(1))),
     (light,large)=>draft&&dim.textContent?
       app.game.view.design(draft,large?960:620,undefined,adopt.checked,light):'');
-  const view=h('div',{class:'pz-view'},name,table.el,h('div',{class:'hp-preview-line'},h('label',{class:'hp-adopt'},adopt,'Preview animals and select group after building'),rating));
+  const restore=iconBtn('undo','Restore previous habitat draft',()=>{
+    const before=replaced.get(sim);if(!before)return;
+    replaced.delete(sim);
+    applyDraft(before.plan,before.turn,before.flip);
+  });
+  restore.hidden=!replaced.has(sim);
+  const plans=btn('Nature plans',()=>{
+    const panel=sheet.closest('.modal-body'),scroll=panel?.scrollTop;
+    fill(sheet,browseNature(app,p.species,(next,rotation=0)=>{
+      fill(sheet,main,foot);
+      if(next){
+        replaced.set(sim,{plan:p,turn,flip});
+        applyDraft(next,rotation,false);
+      }else plans.focus({preventScroll:true});
+      if(panel)panel.scrollTop=next?0:scroll??0;
+    }));
+    if(panel)panel.scrollTop=0;
+    sheet.querySelector<HTMLButtonElement>('.hp-wild-tabs [aria-pressed=true]')?.focus({preventScroll:true});
+  },{icon:'tree',title:'Explore editable habitats from four biomes'});
+  function applyDraft(plan:Enclosure,rotation:Rot,mirror:boolean){
+    p=plan;turn=rotation;flip=mirror;tab='Animals';activeGroup=undefined;
+    drafts.set(sim,p);
+    name.value=p.name;
+    species.value=p.species;
+    species.dispatchEvent(new Event('change'));
+    restore.hidden=!replaced.has(sim);
+    showAnimal();render();
+    plans.focus({preventScroll:true});
+  }
+  const view=h('div',{class:'pz-view'},h('div',{class:'hp-title'},name,restore,plans),table.el,h('div',{class:'hp-preview-line'},h('label',{class:'hp-adopt'},adopt,'Preview animals and select group after building'),rating));
   const sidebar=h('div',{class:'pz-right'},animal,h('div',{class:'pz-tabs',role:'group','aria-label':'Habitat options'},pages),controls,hint);
   adopt.onchange=()=>update();
   const main=h('div',{class:'pz-body'},view,sidebar);

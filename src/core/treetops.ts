@@ -15,7 +15,7 @@ export const REACH = 5.25;
 /** Posts closer than this need no rope between them. */
 export const NEAR = 1.3;
 /** Height of the ropes at a post, and how far below them its deck lies. */
-export const TIE = 1.7, DROP = 0.66;
+export const TIE = 1.7, DROP = 0.66, ROPE_R = 0.019;
 /** Lower than this a rope would drag the feet of whoever swings on it. */
 export const LEAST_TIE = 1.32;
 /** What the player builds to climb on: how far the deck reaches from the middle of the post, how thick the post is, and how far out they climb up to it. Knotted ropes hang from the deck of a pole on four sides, and nets from that of a tower. A tower has a basket too, which the zookeepers pull up with a share of the food. */
@@ -59,8 +59,9 @@ export interface Aloft {
 declare module './types.ts' { interface Animal { aloft?: Aloft } }
 
 /** How a species gets about up there. `hang` is how far its feet are below the rope, grown up, `seat` how much of a deck it takes, and `hold` how far its middle is from a post it climbs, all in tiles. */
-export interface Knack { style: 'swing' | 'run' | 'crawl'; pace: number; climb: number; hang: number; seat: number; hold: number; dangle: number }
+export interface Knack { style: 'swing' | 'run' | 'crawl' | 'balance'; pace: number; climb: number; hang: number; seat: number; hold: number; dangle: number }
 export const KNACKS: Record<TreetopId, Knack> = {
+  binturong: { style: 'balance', pace: .039, climb: .043, hang: 0, seat: .145, hold: .135, dangle: .95 },
   lion_tailed_macaque: { style: 'run', pace: .085, climb: .068, hang: 0, seat: .135, hold: .122, dangle: .2 },
   siamang: { style: 'swing', pace: 0.086, climb: 0.055, hang: 1.13, seat: 0.18, hold: 0.13, dangle: 1.6 },
   spider_monkey: { style: 'swing', pace: 0.078, climb: 0.06, hang: 0.92, seat: 0.16, hold: 0.13, dangle: 2.4 },
@@ -68,7 +69,7 @@ export const KNACKS: Record<TreetopId, Knack> = {
   two_toed_sloth: { style: 'crawl', pace: 0.0145, climb: 0.018, hang: 0.5, seat: 0.16, hold: 0.17, dangle: 5 },
 };
 /** How far from the post an animal sits on a deck. A sloth stays near enough to put its arms round it. */
-export const seatAt = (rim: number, k: Knack): number => k.style === 'crawl' ? Math.min(0.25, rim - k.seat * 0.62) : Math.max(rim * 0.45, rim - k.seat * 0.62 - (k.style === 'run' ? 0.06 : 0.02));
+export const seatAt = (rim: number, k: Knack): number => k.style === 'crawl' ? Math.min(0.25, rim - k.seat * 0.62) : Math.max(rim * 0.45, rim - k.seat * 0.62 - (k.style === 'swing' ? 0.02 : 0.06));
 const ease = (t: number) => { const u = t < 0 ? 0 : t > 1 ? 1 : t; return u * u * (3 - 2 * u); };
 /** How far out on a rope it is: 0 with its feet still on a deck, 1 hanging free. `d` is tiles from one post, `len` the whole rope, `ra` and `rb` where the decks at either end are sat on. */
 export const freeAt = (d: number, len: number, ra: number, rb: number): number => Math.min(ease((d - ra) / 0.5), ease((len - rb - d) / 0.5));

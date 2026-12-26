@@ -1,6 +1,8 @@
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
+import { featuredRegion, REGIONS } from '../content/regions.ts';
+import { REGION_TERRAIN } from '../content/ids.ts';
 import { clearLane, lanes, type Course } from '../core/lure.ts';
 import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
@@ -8,11 +10,12 @@ import { exhibitSoils } from './community.ts';
 import { LEAPERS } from '../core/ledge.ts';
 import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
-import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
+import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
+import { canClump } from '../core/roots.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { inRange } from './exhibits.ts';
-import { chosenPlant, groves, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
+import { chosenPlant, groves, manualPlant, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
 import { hillLimits,fitHills } from './hill-shape.ts';
 import type { Drawing } from './footprint.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
@@ -75,16 +78,21 @@ function flightLane(spots: Cell[], cells: Cell[], width: number, depth: number) 
   return lane;
 }
 
-const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && soilType(k) === id)]));
-/** Additional controls for designing a portable layout on flat ground.
- * In-world construction continues to use the actual site's heights. */
+// Keep the familiar variations for existing habitats. These extra
+// surfaces decorate a share of the same soil without changing care.
+const regionalSoils=new Set<TerrainId>(REGION_TERRAIN);
+const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && !regionalSoils.has(k) && soilType(k) === id)]));
+/** A group fills three of the four small planting spots. Its open
+ * corner follows the angle, so it can be aimed at a path or a pond. */
+export interface Planting { rot?:number; scale?:number; clump?:boolean }
 /** Fractions of the inside width and depth, independent of the path band.
  * A second shelter of the same kind gets its own ordinal. A bare spot
  * suppresses automatic planting even if the surrounding grove is shuffled. */
 export interface Arrangement {
   furnishings:(Spot&{id:BuildingId;index:number})[];
-  plants:(Spot&{id:PropId|null;rot?:number})[];
+  plants:(Spot&Planting&{id:PropId|null})[];
 }
+/** Controls for designing a portable layout, independent of site elevations. */
 export interface Furnishings extends PlantChoice {
   groups?:GroupPlans;
   arrangement?:Arrangement;
@@ -149,6 +157,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   // Fill from different centres, stopping each soil at its share of the exhibit.
   // Put water down first to get a continuous pool with a gently irregular shore.
   const mix = (Object.entries(exhibitSoils(residents,cells.length,drawing?.water)) as [TerrainId, number][]).sort(([a, p], [b, q]) => Number(!!TERRAIN[b].water) - Number(!!TERRAIN[a].water) || p - q);
+  const region=featuredRegion(sp.id);
   let remaining = cells.slice(), share = 0, pool: Spot | undefined;
   for (const [n, [soil, fraction]] of mix.entries()) {
     const wet = TERRAIN[soil].water, colors = tones.get(soil)!.filter(k => TERRAIN[k].biomes.includes(sp.biome));
@@ -161,7 +170,11 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     share += fraction;
     const count = Math.max(wet ? 1 : 0, Math.round(cells.length * share) - (cells.length - remaining.length));
     const patch = remaining.splice(0, n === mix.length - 1 ? remaining.length : count);
-    for (const [i, t] of patch.entries()) t.soil = !box && alt && i < Math.floor(patch.length * 0.33) ? alt : soil;
+    const native=region&&!box?REGIONS[region].landscape.banks.filter(id=>regionalSoils.has(id)&&soilType(id)===soil):[];
+    for (const [i, t] of patch.entries()) {
+      if(native.length&&i<patch.length*.79)t.soil=native.length>1&&i>patch.length*.42?native[1]:native[0];
+      else t.soil = !box && alt && i < Math.floor(patch.length * 0.33) ? alt : soil;
+    }
   }
 
   // Lay down the hand-painted patches before foundations and tree roots.
@@ -196,7 +209,18 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       return {key:c.key,score:open-.1*center};
     }).filter(c=>c!==undefined).sort((a,b)=>b.score-a.score);
     const count=Math.min(Math.max(2,...residents.map(q=>q.groupMin)),5,Math.floor(free.size/6));
-    for(const t of possible.slice(0,count))bank.add(t.key);
+    // Spread feeding moose along the shore so their heads and antlers
+    // do not converge on one spot, even with a food tray by the pond.
+    if(sp.id==='moose'&&possible.length){
+      const limit=Math.min(possible.length,Math.max(count,3));
+      while(bank.size<limit){
+        const spacing=(k:number)=>Math.min(3,...[...bank].map(b=>
+          Math.hypot(k%width-b%width,Math.floor(k/width)-Math.floor(b/width))));
+        const best=possible.filter(t=>!bank.has(t.key)).sort((a,b)=>
+          b.score-a.score+1.24*(spacing(b.key)-spacing(a.key)))[0];
+        bank.add(best.key);
+      }
+    }else for(const t of possible.slice(0,count))bank.add(t.key);
   }
   // Buildings and big rocks must leave a way into each shelter and spring, and may not wall off part of the exhibit.
   const dry = new Set(free), clear = new Set(residents.every(q=>q.water==='swim') ? cells.map(t => t.key) : dry), fronts: number[][] = [];
@@ -371,30 +395,69 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     !structures.some(b=>b.def==='rock_den');
   const local = choices.filter(p=>chosenPlant(p,drawing)&&
     (p.id!=='sun_ledge'||drawing?.stone===p.id||wantsLedge));
+  const fixed=new Set<number>();
   let handLeaf=0,handRock=0;
   if(drawing?.arrangement?.plants.length){
-    const fixed=new Set<number>();
+    // Include pond cells for hand planting only. Buildings still need a
+    // free foundation and automatic groves keep their dry planting sites.
+    const sites=new Map(cells.map(t=>[t.key,t]));
     // Keep a clear takeoff lane and leave pole ropes undisturbed.
     for(const point of drawing.arrangement.plants){
       const k=Math.floor(point.x*width)+Math.floor(point.y*depth)*width;
-      if(fixed.has(k)||roped.has(k)||!spots.some(t=>t.key===k))continue;
+      const site=sites.get(k);
+      if(!site||fixed.has(k)||roped.has(k)||lane?.middle.has(k))continue;
+      if(!free.has(k)&&!TERRAIN[site.soil].water)continue;
       if(point.id===null){fixed.add(k);continue;}
-      const p=choices.find(c=>c.id===point.id);
-      if(!p)continue;
+      const p=PROPS[point.id];
+      if(!p||!manualPlant(s,residents,p,site.soil))continue;
       if(p.kind==='rock'&&p.size===2){if(spoils([k]))continue;clear.delete(k);}
       const x=x0+k%width,y=y0+Math.floor(k/width);
+      const angle=point.rot??rnd(1700+k)*6.28;
+      const count=point.clump&&canClump(p)?3:1;
+      const corner=(4-Math.floor(angle*2/Math.PI))%4;
       const side=p.size===2?.5:.25;
-      plants.push({def:p.id,x:x+side,y:y+side,rot:point.rot??rnd(1700+k)*6.28,scale:1});
+      for(let i=0;i<count;i++){
+        const j=(corner+i)%4;
+        const dx=count>1&&(j===1||j===2) ? .75 : side;
+        const dy=count>1&&j>=2 ? .75 : side;
+        const scale=point.scale??1;
+        plants.push({def:p.id,x:x+dx,y:y+dy,
+          rot:i?(angle+i*2.4)%(Math.PI*2):angle,
+          scale:i?Math.max(.85,Math.round((scale-i*.07)*100)/100):scale});
+        if(p.kind==='rock')handRock+=p.size;
+        else handLeaf+=leafOf(p);
+      }
       fixed.add(k);
-      if(p.kind==='rock')handRock+=p.size;
-      else handLeaf+=leafOf(p);
     }
     spots=spots.filter(t=>!fixed.has(t.key));
+  }
+  // Moose browse fresh shoots at the water's edge. Put one bogbean
+  // within reach of each clear bank, counting it against the foliage
+  // budget. Hand planting and explicit clear tiles take precedence.
+  if(drawing&&sp.id==='moose'&&drawing.undergrowth===undefined&&bank.size&&
+    (drawing.foliage??1)>0&&s.unlocked(PROPS.buckbean)){
+    const wet=new Set(cells.filter(t=>TERRAIN[t.soil].water==='fresh').map(t=>t.key));
+    for(const t of bank){
+      const x=t%width,y=Math.floor(t/width);
+      for(const [dx,dy] of [[0,1],[0,-1],[1,0],[-1,0]]){
+        const k=t+dx+width*dy;
+        if(x+dx<0||x+dx>=width||!wet.has(k)||fixed.has(k))continue;
+        const px=dx>0?.25:dx<0?.75:rnd(k)<.5?.25:.75;
+        const py=dy>0?.25:dy<0?.75:rnd(k)<.5?.25:.75;
+        plants.push({def:'buckbean',x:x0+x+dx+px,y:y0+y+dy+py,rot:rnd(3900+k)*6.28,scale:1.12});
+        handLeaf+=leafOf(PROPS.buckbean);fixed.add(k);break;
+      }
+    }
   }
   if(courseTiles.size)spots=spots.filter(t=>!courseTiles.has(t.key));
   if(bank.size)spots=spots.filter(t=>!bank.has(t.key));
   const groups=drawing&&!tank&&!lane&&!roped.size?groves(cells,spots,width,depth,residents,rnd,drawing):undefined;
   if(groups)spots=groups.spots;
+  const rockGoal=mean(q=>q.rocks)*cells.length/10*(drawing?.rocks??1)-handRock;
+  // Reserve some sites for stone before spending the foliage allowance.
+  // Hand planting, the chosen layers and the optional rock slider still win.
+  const reserve=groups&&rockGoal>0&&local.some(p=>p.kind==='rock')
+    ? Math.min(Math.ceil(rockGoal),Math.floor(spots.length/3)) : 0;
   function plant(rocks: boolean, goal: number) {
     const available = local.filter(p => rocks ? p.kind === 'rock' : !!leafOf(p));
     const options = shared ? sharedPlants(available,residents,drawing) : available;
@@ -415,7 +478,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) :
       !rocks && sp.id === 'leafy_seadragon' ? options.find(p => p.id === 'kelp') ?? options.find(p => p.flexible) : null;
     let n = 0;
-    while (goal > 0.001 && spots.length > 1) {
+    const keep=rocks?1:1+reserve;
+    while (goal > 0.001 && spots.length > keep) {
       const t = spots.shift()!;
       // Vary the canopy and undergrowth. Avoid a whole tree for a tiny last gap.
       const within = options.filter(p => amount(p) <= goal + (rocks ? 1 : 0.35));
@@ -431,11 +495,26 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       // atan2 may point a perch clockwise. Save the same bearing in
       // the non-negative range used by portable blueprints and rotations.
       plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot:rot<0?rot+2*Math.PI:rot, scale: groups&&p.kind==='tree'?.98+rnd(980+t.key)*.17:0.85+rnd(980+t.key)*.3 });
-      goal -= amount(p); n++;
+      const leaf=amount(p);
+      goal-=leaf;
+      // Tiny plants spread in pairs and drifts. Concentrate them when
+      // single stems would exhaust the remaining ground, so a small
+      // enclosure can still fit boulders and keep its clearings open.
+      if(!rocks&&groups&&leaf<=.34&&canClump(p)&&p.kind!=='tree'&&goal>=leaf){
+        const tight=goal>Math.max(0,spots.length-keep)*.27;
+        const extra=tight?2:region&&rnd(4109+t.key)<.35?1:0;
+        const root=plants.at(-1)!;
+        for(let k=1;k<=extra&&goal>=leaf;k++){
+          plants.push({def:p.id,x:k===1?2*t.x+1-root.x:root.x,y:k===2?2*t.y+1-root.y:root.y,
+            rot:(root.rot+k*2.4)%(Math.PI*2),scale:Math.max(.85,root.scale-k*.05)});
+          goal-=leaf;
+        }
+      }
+      n++;
     }
   }
   plant(false, mean(idealLeaf) * cells.length * (drawing?.foliage??1)-handLeaf);
-  plant(true, mean(q=>q.rocks) * cells.length / 10 * (drawing?.rocks??1)-handRock);
+  plant(true,rockGoal);
   // A knoll for climbing on flat sites. Every corner it lifts is surrounded by four
   // free, dry tiles. The rim, waterline and foundations keep their original heights.
   const hill: Habitat['hill'] = [], world = s.state.world, stride = world.w + 1;

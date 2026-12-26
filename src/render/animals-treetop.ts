@@ -1,5 +1,6 @@
 // Animals of the treetops, drawn in metres: the siamang, the spider monkey, the golden lion tamarin and the two-toed sloth.
 // Arms are drawn hanging and hands half closed, with the place where a rope goes through them at `grip` below the wrist.
+import { hash2 } from '../core/rng.ts';
 import type { SpeciesId } from '../core/types.ts';
 import type { Cue, Joints, RigSpec } from './animals-motion.ts';
 import { limbsOf, reach } from './animals-climbing.ts';
@@ -16,7 +17,7 @@ function hook(s: Shape, x: number, y: number, z: number, g: number, r: number, s
 }
 
 /* ---- siamang: the largest gibbon, all arms, with a balloon under its chin ---- */
-const JET = '#262428', JET_D = '#1C1B1F', JET_L = '#35323A', SKIN = '#453A37', SKIN_D = '#2C2524', SKIN_L = '#62544E', SAC = '#7F6A65', SAC_L = '#AB918A';
+const JET = '#302E31', JET_D = '#222126', JET_L = '#444047', SKIN = '#564744', SKIN_D = '#372E2D', SKIN_L = '#74625A', SAC = '#7F6A65', SAC_L = '#AB918A';
 /** How far through a phrase of its song it is: 0 quiet, 1 with the throat full. The same clock as the sound of any other call. */
 const song = (c: Cue) => { const u = (c.t * 0.42 + c.seed) % 1; return c.act !== 'roar' ? 0 : u < 0.3 ? smooth(u / 0.3) : u < 0.74 ? 1 : 1 - smooth((u - 0.74) / 0.26); };
 /** The throat fills and empties, and the mouth opens for the bark between two booms. */
@@ -55,13 +56,13 @@ const siamang: RigSpec = {
     headDown: -0.1, neckMax: 0.4, tilt: 0, waterline: 0.8, grip: [0.062, 0.05], carry: { at: [0.115, 0.7, 0], how: 'chest', mine: [0.09, 0.66, 0] }, dress: sing, pose: siamangArms,
   },
   build(b: RigBuilder) {
-    const kid = b.v.young, coat = shade(JET_L, JET, JET_D, 44, 128), limb = (s: Shape): Paint => (s.detail > 1 ? coat : JET), F = kid ? '#66544F' : SKIN, FD = kid ? '#453734' : SKIN_D, FL = kid ? '#8C736A' : SKIN_L, palm = kid ? '#5D4E4C' : '#40383A', tag = kid ? 'kid' : '';
+    const kid = b.v.young, coat = shade(JET_L, JET, JET_D, 44, 128), limb = (s: Shape): Paint => (s.detail > 1 ? coat : JET), F = kid ? '#66544F' : SKIN, FD = kid ? '#453734' : SKIN_D, FL = kid ? '#8C736A' : SKIN_L, palm = kid ? '#6E5E57' : '#544948', tag = kid ? 'kid' : '';
     // How long the coat is, and which way it runs: down and back over the body, out and down on the arms.
-    const k = kid ? 0.72 : 1, hair = (n: number, long: number, o: Partial<Pelt> = {}): Pelt => ({ n, long: long * k, wide: 0.034, flow: () => [-0.35, -1, 0], lift: 0.12, tint: 0.34, hang: 0.16, color: JET, ...o });
+    const k = kid ? 0.72 : 1, hair = (n: number, long: number, o: Partial<Pelt> = {}): Pelt => ({ n, long: long * k, wide: 0.034, flow: () => [-0.35, -1, 0], lift: 0.086, tint: 0.32, hang: 0.11, color: JET, ...o });
     // A deep barrel of a chest on a narrow waist, stooped at the shoulders, under a long loose coat.
     b.part('torso', null, [-0.02, 0.6, 0], s => {
       s.limb([[-0.082, 0.362, 0.045, 0.06], [-0.072, 0.42, 0.108, 0.122], [-0.04, 0.53, 0.118, 0.13], [-0.008, 0.67, 0.142, 0.158], [0.01, 0.79, 0.142, 0.174], [0.024, 0.87, 0.112, 0.146], [0.036, 0.935, 0.084, 0.098], [0.04, 0.972, 0.06, 0.068]], coat, { seg: s.detail > 1 ? 9 : 7 });
-      pelt(s, hair(70, 0.125, { far: 26, both: true, keep: (x, y, z, n) => n[1] < 0.5 && !(x > 0.04 && y > 0.74 && z < 0.1), flow: (x, y) => [x < 0 ? -0.22 : 0.12, -1, 0], long: (x, y) => (y > 0.85 ? 0.055 : x < 0 ? 0.14 : 0.1) * k, wide: 0.042 }));
+      pelt(s, hair(70, 0.125, { far: 26, both: true, keep: (x, y, z, n) => n[1] < 0.5 && !(x > 0.04 && y > 0.74 && z < 0.1), flow: (x, y) => [x < 0 ? -0.22 : 0.12, -1, 0], long: (x, y) => (y > .85 ? .047 : x < 0 ? .079 : .072) * k, wide: .036 }));
     }, { tag });
     b.part('head', 'torso', [0.035, 0.945, 0], s => {
       // The skull is broad and low, and fur makes it broader still: it stands out behind the cheeks and runs into the shoulders without a neck.
@@ -75,11 +76,22 @@ const siamang: RigSpec = {
       s.hull([[0.112, 1.03, 1.0, 0.009], [0.13, 1.012, 0.975, 0.024], [0.147, 0.994, 0.9655, 0.0325], [0.155, 0.985, 0.968, 0.026]], shade(F, FD, FD, 46, 120), { seg: 7 });
       for (const w of [1, -1]) s.stamp(blot(w * 0.0185, 0.98, 0.0072, 9, 0.05, 1.2, 0.8), '#120D0D', { from: 'front', last: true, eps: 0.0014, min: 0.02 });
       for (const w of [1, -1]) s.limb([[-0.004, 1.02, 0.014, 0.005], [0.006, 1.003, 0.018, 0.007], [0.012, 0.985, 0.011, 0.004]], FD, { seg: 6, z: 0.115 * w });
-      // Hair parts at the brow and goes back over the crown. On the cheeks it stands straight out, and frames the face.
+      // Hair parts at the brow and goes back over the crown. The cheek hair sweeps out and down.
       const rim = (x: number, y: number) => x > 0.048 && Math.hypot(y - 0.985, 0) < 0.09;
-      pelt(s, hair(40, 0.07, { far: 12, both: true, wide: 0.027, keep: (x, y, z, n) => x < 0.09 && n[0] < 0.75 && !(x > 0.03 && y > 1 && z > 0.1 && y < 1.03 && x < 0.05), flow: (x, y, z) => (y > 1.05 ? [-1, 0.1, z * 5] : [-0.75, -0.75, z * 4]), long: (x, y) => (rim(x, y) ? 0.062 : y > 1.05 ? 0.055 : 0.085) * k, lift: 0.16 }));
-      s.thin = true; const m = s.fine ? 9 : 5; for (const w of [1, -1]) for (let i = 0; i < m; i++) { const t = i / (m - 1), y = 1.052 - 0.142 * t, z = 0.079 + 0.012 * Math.sin(t * 3) - 0.018 * t * t, u = 0.05 + 0.02 * t; s.lock([0.074, y, z * w], [0.052, y - 0.008 - 0.045 * t, (z + u * k * (1 - 0.35 * t)) * w], 0.17 / m + 0.007, [1, 0.1, 0.5 * w], JET, JET_L); }
-      for (let i = 0; i < m; i++) { const z = (i / (m - 1) - 0.5) * 0.14, q = 0.006 * (i % 2); s.lock([0.095 - Math.abs(z) * 0.2, 1.054, z], [0.036 - q, 1.104 + q * 0.6 - Math.abs(z) * 0.35, z * 1.3], 0.15 / m + 0.007, [0.5, 1, z * 4], JET, JET_L); }
+      pelt(s, hair(40, 0.07, { far: 12, both: true, wide: 0.027, keep: (x, y, z, n) => x < 0.09 && n[0] < 0.75 && !(x > 0.03 && y > 1 && z > 0.1 && y < 1.03 && x < 0.05), flow: (x, y, z) => (y > 1.05 ? [-1, 0.1, z * 5] : [-0.75, -0.75, z * 4]), long: (x, y) => (rim(x,y) ? .039 : y > 1.05 ? .028 : .05) * k, lift: .081 }));
+      s.thin = true;
+      const m = s.fine ? 9 : 5;
+      for (const w of [1,-1]) for (let i=0;i<m;i++) {
+        const t = (i+.32*hash2(i,12+w))/m, y = 1.051-.148*t, z=.078+.013*Math.sin(t*3)-.019*t*t;
+        const reach = k*(.032+.009*hash2(i,29+w)+.015*Math.sin(t*3));
+        s.lock([.074,y,z*w],[.036,y-.024-.042*t,(z+reach*(1-.38*t))*w],
+          .219/m+.007,[1,.1,.5*w],JET,JET_L);
+      }
+      for (let i=0;i<m;i++) {
+        const z = ((i+.36*hash2(i,37))/m-.48)*.154, q=.008*hash2(i,91);
+        s.lock([.095-Math.abs(z)*.2,1.054,z],[.026-q,1.095+q-Math.abs(z)*.32,z*1.32-.007],
+          .20/m+.005,[.5,1,z*4],JET,JET_L);
+      }
       s.thin = false;
     }, { tag });
     b.part('jaw', 'head', [0.062, 0.928, 0], s => {
@@ -95,18 +107,22 @@ const siamang: RigSpec = {
     const arm = { chiral: true, tag };
     b.pair('arm', 'torso', [0.012, 0.86, 0.13], s => {
       s.limb([[0.012, 0.935, 0.034, 0.03], [0.01, 0.9, 0.068, 0.06], [0.01, 0.85, 0.077, 0.068], [0.004, 0.76, 0.061, 0.057], [0.0, 0.66, 0.05, 0.047], [0, 0.565, 0.045, 0.041], [0.001, 0.522, 0.026, 0.024]], limb(s), { seg: s.detail > 1 ? 7 : 6, z: [0.09, 0.105, 0.124, 0.138, 0.138, 0.138, 0.138] });
-      pelt(s, hair(19, 0.115, { far: 5, keep: (x, y, z, n) => n[2] > -0.35 && n[1] < 0.5 && y > 0.61, flow: (x, y) => [-0.4, -1, y > 0.85 ? 0.12 : 0], wide: 0.04 }));
+      pelt(s, hair(19, 0.061, { far: 5, keep: (x, y, z, n) => n[2] > -0.35 && n[1] < 0.5 && y > 0.61, flow: (x, y) => [-.19, -1, y > .85 ? .09 : 0], wide: .033 }));
     }, arm);
     // The hair of the forearm is longest, and hangs from it like a sleeve.
     b.pair('fore', 'arm', [0, 0.565, 0.138], s => {
       s.limb([[-0.002, 0.606, 0.026, 0.024], [0, 0.566, 0.045, 0.041], [0.002, 0.49, 0.049, 0.046], [0.002, 0.38, 0.04, 0.038], [0, 0.285, 0.029, 0.029], [0, 0.238, 0.0225, 0.025]], limb(s), { seg: s.detail > 1 ? 7 : 6, z: 0.138 });
-      pelt(s, hair(20, 0.105, { far: 5, keep: (x, y) => y > 0.27 && y < 0.555, flow: () => [-0.75, -1, 0.1], long: (x, y) => (y < 0.36 ? 0.07 : 0.112) * k, lift: 0.2, loose: s.detail > 1, wide: 0.034 }));
+      // Fur on the forearm grows back towards the elbow. Carry short
+      // wisps along the wrist so the fingers read against the rope.
+      pelt(s, hair(20, .058, { far: 5, keep: (_,y) => y>.266&&y<.536,
+        flow: () => [-.1,1,.05], long: (_,y) => (y<.334?.034:y>.486?.039:.067)*k,
+        lift: .105, hang: .04, loose: s.detail>1, wide: .03 }));
     }, arm);
     b.pair('hand', 'fore', [0, 0.238, 0.138], s => hook(s, 0, 0.238, 0.138, 0.062, 0.0235, palm, JET_D, 0.03), arm);
     b.leg('hind', {
       hip: [-0.06, 0.46, 0.074], knee: [0.018, 0.255, 0.092], ankle: [-0.035, 0.05, 0.092], sole: [-0.01, 0, 0.092], bend: -1, chiral: true, tag,
-      upper: s => { s.limb([[-0.07, 0.52, 0.054, 0.048], [-0.06, 0.455, 0.09, 0.073], [-0.02, 0.36, 0.075, 0.066], [0.014, 0.265, 0.051, 0.048], [0.022, 0.218, 0.028, 0.027]], limb(s), { seg: s.detail > 1 ? 7 : 6, z: [0.045, 0.066, 0.086, 0.092, 0.092] }); pelt(s, hair(13, 0.1, { far: 3, keep: (x, y, z, n) => n[2] > -0.3 && y < 0.49, wide: 0.04 })); },
-      lower: s => { s.limb([[0.02, 0.296, 0.026, 0.026], [0.018, 0.254, 0.05, 0.047], [0.0, 0.18, 0.046, 0.044], [-0.024, 0.1, 0.033, 0.033], [-0.035, 0.045, 0.024, 0.026]], limb(s), { seg: s.detail > 1 ? 7 : 6, z: 0.092 }); pelt(s, hair(12, 0.08, { far: 3, keep: (x, y) => y > 0.09, flow: () => [-0.6, -1, 0], wide: 0.034 })); },
+      upper: s => { s.limb([[-0.07, 0.52, 0.054, 0.048], [-0.06, 0.455, 0.09, 0.073], [-0.02, 0.36, 0.075, 0.066], [0.014, 0.265, 0.051, 0.048], [0.022, 0.218, 0.028, 0.027]], limb(s), { seg: s.detail > 1 ? 7 : 6, z: [0.045, 0.066, 0.086, 0.092, 0.092] }); pelt(s, hair(13, 0.058, { far: 3, keep: (x, y, z, n) => n[2] > -0.3 && y < 0.49, wide: 0.04 })); },
+      lower: s => { s.limb([[0.02, 0.296, 0.026, 0.026], [0.018, 0.254, 0.05, 0.047], [0.0, 0.18, 0.046, 0.044], [-0.024, 0.1, 0.033, 0.033], [-0.035, 0.045, 0.024, 0.026]], limb(s), { seg: s.detail > 1 ? 7 : 6, z: 0.092 }); pelt(s, hair(12, 0.047, { far: 3, keep: (x, y) => y > 0.09, flow: () => [-0.6, -1, 0], wide: 0.034 })); },
       foot: s => {
         const u = s.detail > 1 ? 6 : 4; s.limb([[-0.066, 0.03, 0.02, 0.021], [-0.032, 0.034, 0.034, 0.027], [0.03, 0.023, 0.022, 0.03], [0.075, 0.015, 0.0145, 0.03]], (a, i) => (i < 1 ? JET_D : palm), { seg: s.detail > 1 ? 7 : 5, z: 0.092 });
         for (let q = 0; q < 4; q++) { const z = 0.069 + q * 0.0158; s.jointed([[0.06, 0.018, z], [0.1, 0.02, z + 0.001], [0.13 - 0.006 * Math.abs(q - 1), 0.0085, z + 0.002]], [0.0108, 0.0108, 0.0068], palm, u); }
@@ -201,7 +217,7 @@ const tamarin: RigSpec = {
       // The mane is a hood of fur with long silk laid over it: from the brow and the cheeks it sweeps back and falls over the shoulders.
       const m = kid ? 0.86 : 1, hood = [[0.1465, 0.2068, 0.1545, 0.0262], [0.139, 0.2115, 0.1515, 0.0305], [0.124, 0.2235, 0.141, 0.039], [0.1, 0.2235, 0.127, 0.0435], [0.074, 0.207, 0.117, 0.0395], [0.052, 0.182, 0.121, 0.026]].reverse().map(([x, u, d, z]) => [x, 0.182 + (u - 0.182) * m, 0.182 + (d - 0.182) * m, z * m] as [number, number, number, number]);
       s.hull(hood, s.fine ? shade(GOLD_D, GOLD, GOLD, 50, 140) : MANE, { seg: 9, caps: 'start' });
-      pelt(s, silk(104, 0.05, { close: 330, far: 22, last: true, both: true, tip: MANE_L, color: MANE, own: true, wide: 0.0092, hang: 0.3, lift: 0.17, long: (x, y) => (y > 0.21 ? 0.044 : 0.05) * m, flow: (x, y, z) => [-1, y > 0.205 ? 0.25 : -0.55, z * 6] }));
+      pelt(s, silk(104, 0.05, { close: 330, far: 22, last: true, both: true, tip: MANE_L, color: GOLD, own: true, wide: 0.011, hang: 0.275, lift: 0.104, long: (x, y) => (y > 0.21 ? 0.035 : 0.047) * m, flow: (x, y, z) => [-1, y > 0.205 ? 0.07 : -0.73, z * 4] }));
       // A small, flat, naked face the color of slate, with the hair coming down to a peak between the eyes.
       s.hull([[0.128, 0.2085, 0.157, 0.0275], [0.143, 0.206, 0.155, 0.0262], [0.153, 0.194, 0.1545, 0.0205], [0.161, 0.184, 0.156, 0.0145], [0.167, 0.177, 0.1595, 0.0085]], (a, i) => (a < 46 ? ASH : i > 1 ? ASH_L : '#66535A'), { seg: 9, soft: 16 });
       s.stamp([[-0.013, 0.2095], [0.013, 0.2095], [0.0035, 0.199], [0, 0.1935], [-0.0035, 0.199]], GOLD, { from: 'front', last: true, eps: 0.0012, crumb: 2e-7 });
@@ -209,7 +225,14 @@ const tamarin: RigSpec = {
       for (const w of [1, -1]) s.stud([0.1655, 0.1725, 0.0046 * w], [1, 0, 1.1 * w], 0.0025, 0.0007, '#1D1416', { sides: 6 });
       s.hull([[0.136, 0.1615, 0.1475, 0.0175], [0.154, 0.1595, 0.1475, 0.013], [0.1625, 0.1585, 0.1505, 0.007]], '#5E4B52', { seg: 7 });
       // Shorter hair stands round the face.
-      s.thin = true; const q = s.detail > 1 ? 15 : 8; if (s.fine) for (const w of [1, -1]) for (let i = 0; i < q; i++) { const a = 0.12 + (i / (q - 1)) * 2.7, y = 0.1815 + Math.cos(a) * 0.0275, z = Math.sin(a) * 0.0275; s.lock([0.1455, y, z * w], [0.13 - 0.005 * (i % 2), y + Math.cos(a) * 0.017 - 0.006, (z + Math.sin(a) * 0.019) * w], 0.05 / q + 0.004, [1, Math.cos(a) * 0.7, Math.sin(a) * 0.7 * w], GOLD, MANE_L); }
+      s.thin = true;
+      const q = s.detail>1?15:8;
+      if (s.fine) for (const w of [1,-1]) for (let i=0;i<q;i++) {
+        const a = .055+(i+.4*hash2(i,w+2))/q*2.85, up=Math.cos(a), side=Math.sin(a);
+        const y=.1815+up*.0275, z=side*.0275, sweep=.012+.004*hash2(i,w+5);
+        s.lock([.1455,y,z*w],[.123-.005*hash2(i,w+9),y+up*sweep-.009,(z+side*sweep)*w],
+          .085/q+.004,[1,up*.7,side*.7*w],GOLD,GOLD_L);
+      }
       s.thin = false;
     }, { tag });
     const T: [number, number, number][] = [[-0.098, 0.138, 0.0125], [-0.162, 0.098, 0.0125], [-0.23, 0.062, 0.0135], [-0.312, 0.05, 0.0075]];

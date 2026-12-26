@@ -31,6 +31,8 @@ const special: Partial<Record<SpeciesId, Ration>> = {
   spider_monkey:'fruit', golden_lion_tamarin:'fruit', lion_tailed_macaque:'fruit',
   red_ruffed:'fruit', orangutan:'fruit', siamang:'fruit', lemur:'fruit', mandrill:'fruit',
   cassowary:'fruit', toucan:'fruit', hornbill:'fruit', lorikeet:'nectar',
+  brush_tailed_porcupine:'roots', cape_porcupine:'roots', european_badger:'mixed',
+  sable:'mixed', roadrunner:'insects', binturong:'fruit',
   warthog:'roots', red_river_hog:'roots', crested_porcupine:'roots', wombat:'roots',
   japanese_macaque:'roots', coati:'roots', prairie_dog:'roots',
   gorilla:'greens', chimpanzee:'greens', green_iguana:'greens', giant_tortoise:'greens',

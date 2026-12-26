@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 287);
+  assert.equal(all.length, 300);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 286, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 287);
+  assert.equal(new Set(all.map(s => s.latin)).size, 299, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 300);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -36,9 +36,13 @@ test('research gates follow the table in DESIGN.md', () => {
   table[''].push('guineafowl','eland','waterbuck');
   table.grasslands.push('wild_ass','aardwolf','honey_badger');
   table.big_cats.push('amur_tiger');table.reptile_house.push('sulcata');
+  table[''].push('scottish_wildcat','fallow_deer','european_badger','roadrunner','cape_porcupine');
+  table.forest_floor.push('brush_tailed_porcupine','binturong','bairds_tapir');
+  table.cold_country.push('sable','great_grey_owl','canada_lynx');
+  table.grasslands.push('addax','sand_cat');
   table.grasslands.push('gerenuk', 'crested_porcupine'); table.cold_country.push('pallas_cat', 'japanese_macaque');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 287);
+  assert.equal(Object.values(table).flat().length, 300);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {

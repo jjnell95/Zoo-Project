@@ -15,7 +15,7 @@ const bundle = await build({
     const studio = new Studio(gl);
     window.kinds = KNOWN;
     window.draw = async (kind, ids, n, px) => {
-      await materials;
+      await materials();
       const atlas = document.createElement('canvas');
       atlas.width = n * px;
       atlas.height = Math.ceil(ids.length / n) * px;

@@ -3,6 +3,7 @@
 import { type Grow, by, crown, twigs, bark } from './models-trees.ts';
 import { type Tones, type V3, TAU, lathe, pipe, rod, facet } from './models-util.ts';
 import { ramp, rgb } from './models-foliage.ts';
+import { lotus } from './models-pond.ts';
 import { egg } from './models-parts.ts';
 
 const lime: Tones = ['#BAD74D', '#6CAB34', '#39702D'];
@@ -180,16 +181,6 @@ const cactus: Grow = (k, v, _s, r) => {
   }
 };
 
-const lotus: Grow = (k, _v, _s, r) => {
-  for (let i = 0; i < 7; i++) {
-    const a = i * 2.4;
-    k.add(lathe([[0, 0.012], [0.12, 0.02], [0.12, 0.024], [0, 0.018]], 10), i % 2 ? '#7BBE41' : '#4D9A4F', { p: point(a, 0.15 * r() + 0.064, r() * 0.019) });
-    const p = point(a, 0.062, 0.15);
-    egg(k, p, [0.041, 0.072, 0.038], i % 2 ? '#FF6397' : '#FFA1BD', [0.5 * Math.sin(a), 0, -0.5 * Math.cos(a)], 6, 4);
-  }
-  k.add(rod([0, 0, 0], [0, 0.16, 0], 0.017), '#32783D');
-  egg(k, [0, 0.17, 0], 0.046, '#FFCC23');
-};
 const sponge: Grow = (k, _v, _s, r) => {
   for (let i = 0; i < 8; i++) {
     const h = 0.22 + r() * 0.34, a = i * 2.4;

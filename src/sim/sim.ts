@@ -22,7 +22,7 @@ import { tickShows } from './shows.ts';
 import { tickStaff } from './staff.ts';
 import { liking } from './suitability.ts';
 import { customLand } from './designer.ts';
-import { MAX_SIDE, MIN_SIDE, makeLand } from './world.ts';
+import { MAX_SIDE, MIN_SIDE, makeLand, plantSite } from './world.ts';
 
 export interface SimOptions { planning?: boolean; scenario: ScenarioDef; zooName: string; money?: number; size?: [number, number]; seed?: number; climate?: GameState['climate']; freeBuild?: boolean; allResearch?: boolean }
 
@@ -73,7 +73,8 @@ export function createSim(o: SimOptions): Sim {
   state.buildings.push(gate);
   state.world.path[idx(state.world, state.entrance.x, state.entrance.y)] ||= 2;      // asphalt
   for (const p of land.plants) {
-    const x = (p.tile % w) + 0.5, y = Math.floor(p.tile / w) + 0.5, prop: Prop = { id: state.nextId++, def: p.def, x, y, rot: Math.floor(hash2(p.tile, 1, seed) * 628) / 100, scale: Math.round(85 + hash2(p.tile, 2, seed) * 30) / 100 };
+    const {x,y}=plantSite(p,w), salt=seed+(p.quarter??0)*59;
+    const prop: Prop = { id: state.nextId++, def: p.def, x, y, rot: Math.floor(hash2(p.tile, 1, salt) * 628) / 100, scale: Math.round(85 + hash2(p.tile, 2, salt) * 30) / 100 };
     state.props.push(prop);
   }
   const c = new SimCore(state, sc, engine);

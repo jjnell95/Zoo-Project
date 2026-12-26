@@ -32,7 +32,16 @@ const LOOKS: Record<GameState['climate'], Look> = {
   coastal: { main: 'lawn', patch: 'sand', edge: 'sand', trees: ['date_palm', 'boulder', 'juniper'] },
 };
 
-export interface FreshLand { world: World; gate: { x: number; y: number }; entrance: { x: number; y: number }; plants: { def: PropId; tile: number }[] }
+export interface FreshPlant { def: PropId; tile: number; quarter?:number }
+export interface FreshLand { world: World; gate: { x: number; y: number }; entrance: { x: number; y: number }; plants: FreshPlant[] }
+
+/** The small plants in a bank can share a tile. Keep older map codes
+ * centred and give each plant the same position on both maps and in play. */
+export function plantSite({tile,quarter}:FreshPlant, width:number) {
+  const x=tile%width, y=Math.floor(tile/width);
+  if(quarter===undefined)return {x:x+.5,y:y+.5};
+  return {x:x+(quarter%2?.75:.25),y:y+(quarter<2?.25:.75)};
+}
 
 /** Level buildable land with some relief and old growth round the edge, open to the street in the south. */
 export function makeLand(w: number, h: number, seed: number, climate: GameState['climate']): FreshLand {

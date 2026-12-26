@@ -2,10 +2,13 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import * 
 import { SPECIES, SPECIES_IDS, TERRAIN_IDS } from '../src/content/index.ts';
 import { TANK_DEPTH, type Animal, type AnimalAct, type Sim, type SpeciesId } from '../src/core/types.ts';
 import { Rig as CameraRig } from '../src/render/view-camera.ts';
+import { KNACKS, ROPE_R, freeAt, ropeAt, sagOf, seatAt, DROP } from '../src/core/treetops.ts';
+import { newGrip } from '../src/render/animals-climbing.ts';
 import { CANOPY_BIRDS } from '../src/core/canopy.ts';
 import { LEAPERS, ledgeAt, onTopAt } from '../src/core/ledge.ts';
 import { SNAKES } from '../src/core/wildlife.ts';
-import { soilY } from '../src/render/view-relief.ts';
+import { soilY, WATER_DROP } from '../src/render/view-relief.ts';
+import { PondWakes } from '../src/render/view-wakes.ts';
 import { drawnSize } from '../src/core/bodies.ts';
 import { AnimalRenderer, drawnLength, eyelids, rigOf } from '../src/render/animals.ts';
 import { mealAt, Mouthfuls } from '../src/render/animals-meal.ts';
@@ -547,6 +550,39 @@ test('The chest continues the same breath on the transition to sleep', () => {
   assert.ok(Math.abs(animate(r,c).sy[0]-a)<.00001);
 });
 
+test('close bow waves follow the watched swimmer, skip dry land and stop on a dive',()=>{
+  const r=renderer(),wakes=new PondWakes();
+  const group=Array.from({length:6},(_,i)=>animal(i+1,'capybara',9+i*.38,12.5,{act:'swim'}));
+  const s=zoo(group),w=s.state.world,focus=group[4];
+  w.terrain.fill(TERRAIN_IDS.indexOf('fresh'));w.heights.fill(4);
+  r.sync(s,1,.1,.1,620);
+  r.bowWaves(w,focus,group,wakes);
+  const u=wakes.u;
+  assert.equal(u.uSwimmers.value,4);
+  assert.equal(u.uBody.value[0].x,focus.x);
+  assert.equal(u.uStroke.value[0].y,2-WATER_DROP);
+  const phase=u.uStroke.value[0].z;
+  wakes.clear();r.sync(s,1,.4,.3,620);
+  r.bowWaves(w,focus,group,wakes);
+  assert.equal(u.uStroke.value[0].z,phase,'held frame');
+  w.terrain.fill(TERRAIN_IDS.indexOf('meadow'));
+  wakes.clear();r.bowWaves(w,focus,group,wakes);
+  assert.equal(u.uSwimmers.value,0);
+  wakes.add(w,focus.x,focus.y,0,1,1,1,.8);
+  assert.equal(u.uSwimmers.value,0,'no bow wave below the surface');
+  r.dispose();
+});
+
+test('capybara pups share a face while the scent gland belongs only to adult males',()=>{
+  const head=(male:boolean,pup:boolean)=>{
+    const rig=rigOf('capybara',male,pup);
+    return rig.geo[rig.head];
+  };
+  assert.equal(head(true,true),head(false,true));
+  assert.notEqual(head(true,false),head(false,false));
+  assert.notEqual(head(true,true),head(true,false));
+});
+
 test('Steps disturb the shallows and only surface swimmers leave a wake', () => {
   for (const [species,z,visible] of [
     ['flamingo',0,true],['dolphin',TANK_DEPTH-.075,true],['dolphin',.56,false],['reef_shark',TANK_DEPTH-.075,false],
@@ -910,5 +946,45 @@ test('the forepaws of a sunning cat bend flat onto the stone at the wrists',()=>
     const launch=cue('sit',{male,ledge:ledgeAt(ledge,ledge.start+19)});
     settle(r,launch);
     assert.equal(animate(r,launch).pads,0);
+  }
+});
+
+test('a binturong braces on the boards before walking the rope one paw at a time', () => {
+  // A tower and a smaller post at different elevations. Measure the paws
+  // after the joint solve, including the steps up from and down to the deck.
+  const len = 3.536, a = .72, b = .31, sag = sagOf(len);
+  const ra = seatAt(a, KNACKS.binturong), rb = seatAt(b, KNACKS.binturong);
+  for (const scale of [.75, .99, 1.12]) for (const h1 of [1.5, 1.7, 2]) {
+    const r = rigOf('binturong', true, scale < .8), c = cue('walk'), grip = newGrip();
+    const rope = { x0: 0, y0: 0, h0: 1.7, x1: len, y1: 0, h1 };
+    let transfer = false;
+    const raised = new Set<number>();
+    for (let d = ra; d <= len - rb; d += .0125) {
+      const deck = (d < len / 2 ? rope.h0 : h1) - DROP, edge = (d < len / 2 ? a : len - b) - d;
+      const free = freeAt(d, len, ra, rb), y = deck + (ropeAt(rope, d / len) - deck) * free;
+      c.hold = { mode: 'balance', x: d, y, z: 0, c: 1, s: 0, scale, rope, len, sag, d, free,
+        moving: true, deck, edge, skin: 0, grip };
+      const { m } = animate(r, c);
+      assert.ok(m.every(Number.isFinite));
+      let held = 0, fore = 0, push = false;
+      for (const l of r.legs) {
+        const at = (k: number) => {
+          const i = l.lower * 12 + k;
+          return scale * (m[i + 3] + m[i] * (l.sole[0] - l.knee[0]) +
+            m[i + 1] * (l.sole[1] - l.knee[1]) + m[i + 2] * (l.sole[2] - l.knee[2]));
+        };
+        const x = d + at(0), h = y + at(4);
+        const line = Math.hypot(h - ropeAt(rope, x / len), at(8)) <= ROPE_R + .015;
+        const board = (x < a + .025 || x > len - b - .025) && Math.abs(h - deck) < .025;
+        if (line || board) held++;
+        else if (free === 1) raised.add(l.lower);
+        if (line && l.front) fore++;
+        if (board && !l.front) push = true;
+      }
+      assert.ok(held >= (free === 1 ? 3 : 1), `only ${held} paws at ${d}, size ${scale}, end ${h1}`);
+      if (d < len / 2 && fore === 2 && push) transfer = true;
+    }
+    assert.ok(transfer, 'front paws grip before the final push off');
+    assert.equal(raised.size, 4);
   }
 });

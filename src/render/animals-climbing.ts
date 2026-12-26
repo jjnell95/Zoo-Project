@@ -4,16 +4,16 @@
 import type { Joints, Rig, Cue } from './animals-motion.ts';
 import { compose } from './animals-motion.ts';
 import type { V3 } from './animals-rig.ts';
-import { ropeAt, type Span } from '../core/treetops.ts';
+import { ROPE_R, ropeAt, type Knack, type Span } from '../core/treetops.ts';
 
 /** What one animal holds on to in this frame. Places are in the world, in tiles: x east, y up, z south. */
 export interface Hold {
-  mode: 'swing' | 'run' | 'crawl' | 'post' | 'rim';
+  mode: Knack['style'] | 'post' | 'rim';
   x: number; y: number; z: number; c: number; s: number; scale: number;      // where its drawing stands, which way it faces, and how many tiles a metre of it is
   rope: Span; len: number; sag: number; d: number;                           // the rope it is on, and how far along it
   free: number; moving: boolean;                                             // 0 with its feet on a deck, 1 hanging free
   deck: number;                                                              // height of the deck below it
-  skin: number; edge: number;                                                // on a post: tiles ahead to the bark, and to the edge of the deck above
+  skin: number; edge: number;                                                // tiles ahead to the bark, and to the nearest deck edge
   grip: Grip;
 }
 /** Remembered from frame to frame: where its holds lie along the rope, and how far its body has drifted from the middle of them. */
@@ -228,6 +228,51 @@ function leaping(r: Rig, c: Cue, h: Hold, steep: number): Joints {
   return J;
 }
 const ORDER = [0, 0.5, 0.75, 0.25];     // when each limb of a sloth moves on: one at a time, and three always hold
+/** Walk on top. The four paw beats are measured along the rope so a planted paw
+ *  stays at the same knot as the body moves. At a deck, pull up from one side
+ *  of the line. The back feet push off only after both forepaws take hold. */
+function balancing(r: Rig, c: Cue, h: Hold): Joints {
+  const J = r.joints, at = r.parts[0].at, step = .248 * h.scale, q = h.d / step;
+  const mid = along(h, h.d), deck = (h.deck - h.y) / h.scale, edge = h.d + h.edge;
+  const dir = unit(sub(along(h, h.d + .1), along(h, h.d - .1)));
+  const uphill = h.d < h.len / 2, across = uphill ? 1 : -1, f = h.free, on = smooth((f - .57) / .43);
+  const brace = smooth(f / .35) * (1 - smooth((f - .39) / .59));
+  const lift = ROPE_R / h.scale, beat = Math.sin(2 * Math.PI * q) * (1 - h.grip.rest);
+  const side = c.seed < .5 ? -1 : 1, angle = Math.atan2(dir[2], dir[0]);
+  const small = clamp((1 - h.scale) / .35, 0, 1);
+  const slope = Math.asin(clamp(dir[1], -1, 1)), pitch = slope * f + across * (.93 + .22 * small) * brace;
+  const weight = side * (.181 - small * .04) * smooth(f / .23) * (1 - smooth((f - .59) / .39)) + .012 * beat;
+  // Crouch before pushing up, or sink onto the forepaws when stepping down.
+  const crouch = smooth(f / .18) * (1 - smooth((f - .32) / .31));
+  const rise = mix(deck, mid[1] + lift, f) + .238 + .009 * beat * beat - (uphill ? .024 : .053) * crouch;
+  pin(J, .065 * beat - .14 * brace * side, -angle, pitch, at,
+    [mid[0] - weight * Math.sin(angle), rise, mid[2] + weight * Math.cos(angle)]);
+  limbsOf(r).forEach((l, i) => {
+    const u = q + ORDER[i], t = u - Math.floor(u), swing = clamp((t - .75) * 4, 0, 1);
+    const lead = l.front === uphill, wait = l.side === side ? 0 : .065;
+    const take = smooth((f - wait - (lead ? .036 : .428)) / (lead ? .218 : .432));
+    const stride = (.375 - t + smooth(swing)) * step;
+    const far = h.d + (l.front ? .216 : -.236) * h.scale + stride;
+    const fixed = edge + across * ((lead ? .203 : .10) + l.side * .038) * h.scale;
+    const rope = along(h, mix(fixed, far, lead ? smooth((f - .44) / .55) : on));
+    const free = Math.sin(swing * Math.PI) * on * (1 - h.grip.rest);
+    rope[1] += .8 * lift + .056 * free;
+    rope[2] += l.side * (.012 + .034 * free);
+    const foot = along(h, edge - across * (lead ? .055 : .36 * (1 - smooth(f / (.49 - .17 * small))) + .057) * h.scale);
+    foot[1] = deck;
+    foot[2] += l.side * .082 + .053 * side * brace;
+    const p = mixed(foot, rope, take);
+    p[2] += .083 * Math.sin(Math.PI * take) * side;
+    hold(J, l, p, [l.front ? -.88 : .92, -.19, .56 * l.side]);
+  });
+  head(r, J, c, .105 * wave(c.t * .56, c.seed) - .2 * weight, -.08 - .73 * pitch);
+  // The heavy prehensile tail hangs below the rope, its curled tip countering the roll of the hips.
+  r.tail.forEach((n, i) => {
+    J.ry[n] = i === 0 ? side * .26 - .16 * beat : .103 * Math.sin(q * 2 * Math.PI - i);
+    J.rz[n] = i === 0 ? .27 * f - pitch : i === 1 ? -.035 : -.198 - .045 * wave(c.t + i, c.seed);
+  });
+  return J;
+}
 /** Belly to the sky, hooked on by all four feet. One hook at a time lets go and feels its way forward. */
 function crawling(r: Rig, c: Cue, h: Hold): Joints {
   const J = r.joints, L = limbsOf(r), arm = L[0], leg = L[2], A = arm.a + arm.b + arm.tip, B = leg.a + leg.b + leg.tip, S = 0.5 * A * h.scale, t = c.t, s = c.seed, at = r.parts[0].at, shoulder = r.parts[arm.upper].at, hip = r.parts[leg.upper].at;
@@ -264,6 +309,6 @@ export function aloft(r: Rig, c: Cue): Joints {
   const h = c.hold!, J = r.joints, live = 1 + 0.012 * Math.sin(c.t * 2.2 + c.seed * 9); J.reset();
   const g = h.grip, still = h.moving ? 0 : 1; g.rest += (still - g.rest) * (1 - Math.exp(-Math.min(1, c.dt) * (h.mode === 'crawl' ? 1.6 : 4.2))); if (c.dt > 1) g.rest = still;
   J.sx[0] = J.sz[0] = live;
-  if (h.mode === 'swing') (r.tail.length > 3 && !h.moving && h.free > 0.6 ? dangling : swinging)(r, c, h); else if (h.mode === 'crawl') crawling(r, c, h); else if (h.mode === 'run') leaping(r, c, h, c.climb); else climbing(r, c, h);
+  if (h.mode === 'swing') (r.tail.length > 3 && !h.moving && h.free > 0.6 ? dangling : swinging)(r, c, h); else if (h.mode === 'crawl') crawling(r, c, h); else if (h.mode === 'balance') balancing(r, c, h); else if (h.mode === 'run') leaping(r, c, h, c.climb); else climbing(r, c, h);
   r.plan.dress?.(J, c); compose(J, 1); return J;
 }

@@ -1,3 +1,4 @@
+import { isRegion, type RegionId } from '../content/regions.ts';
 import type { Mark, ZooDesign } from '../content/zoo-design.ts';
 import { isGate, starterLines, validGround } from '../content/zoo-design.ts';
 import { TICKS_PER_SEC } from '../core/types.ts';
@@ -9,7 +10,7 @@ import { btn, iconBtn } from './parts.ts';
 import { drawModel, loadTrees, modelTraffic } from './relief-map.ts';
 import { drawSurvey, PAPER } from './survey.ts';
 
-export type DrawMode=Mark|'erase'|'station'|'pan';
+export type DrawMode=Mark|RegionId|'eraseRegion'|'erase'|'station'|'pan';
 interface Actions {
   design():ZooDesign;
   activeLine():number;
@@ -282,10 +283,17 @@ export class SurveyMap {
       if(!validGround(n,i)||isGate(n,i))return;
       const water=this.base && waterAt(this.base.world,i);
       const next=mark==='path'&&water?'bridge':mark;
-      if(d.marks[i]===next || (next==='erase'&&!d.marks[i]))return;
+      if(isRegion(next)){
+        if(d.patches?.[i]===next)return;
+      }else if(next==='eraseRegion'){
+        if(!d.patches?.[i])return;
+      }else if(d.marks[i]===next || (next==='erase'&&!d.marks[i]))return;
       if(!drawn) {this.actions.start();drawn=true;}
       if(this.moving)this.moving.drawn=true;
-      if(next==='erase')delete d.marks[i];else d.marks[i]=next;
+      if(isRegion(next))(d.patches??={})[i]=next;
+      else if(next==='eraseRegion')delete d.patches![i];
+      else if(next==='erase')delete d.marks[i];
+      else d.marks[i]=next;
     };
     const dab=(x:number,y:number)=>{
       for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++)if(Math.hypot(u,v)<=r+.36)put(x+u,y+v);

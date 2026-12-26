@@ -9,6 +9,7 @@ import { Shade } from '../src/render/view-shade.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { field } from './fixture-people.ts';
 import { bendPortrait } from '../src/render/animals-skin.ts';
+import { combLocks } from '../src/render/animals-locks.ts';
 import { Shape } from '../src/render/animals-rig.ts';
 import { hand } from '../src/render/animals-primate.ts';
 import type { Rig } from '../src/render/animals-motion.ts';
@@ -114,4 +115,32 @@ test('the herd takes up the close drawing for a few animals near the lens, and n
   for (let i = 0; i < 20; i++) spawnAnimal(sim, 'brown_bear', 'm', 8 + i, 9);
   actors.sync(sim, 1, 1.1, 0.016); assert.equal(drawn(9), day * 21);
   actors.dispose(); herd.dispose(); shade.dispose();
+});
+
+test('a lock tapers to a single rounded end with matching strands on each side and each mirror',()=>{
+  for(const detail of [1,1.7])for(const thin of [true,false]){
+    const s=new Shape(true,detail);
+    s.thin=thin;
+    s.lock([0,0,0],[0,1,0],.5,[0,0,1],'#654731','#bd9563');
+    const geo=s.build(),p=geo.attributes.position, n=p.count;
+    assert.equal(n,(detail>1?7:6)*3*(thin?1:2));
+    const uv=new Uint16Array(n*2);
+    combLocks(uv,geo.userData.loose);
+    const mirror=new Uint16Array(n*2);
+    const idx=Uint32Array.from({length:n},(_,i)=>n-1-i);
+    combLocks(mirror,geo.userData.loose,true,idx);
+    const seen=new Map<number,number>();
+    for(let i=0;i<n;i++){
+      assert.equal(uv[i*2],65535);
+      const code=uv[i*2+1];
+      const other=i%3===2?i:i+(i%3?-1:1);
+      assert.equal(mirror[idx[other]*2+1],code);
+      assert.ok(Math.abs((code>>11)/31-p.getY(i))<.08);
+      if(seen.has(code))assert.equal(seen.get(code),p.getX(i));
+      seen.set(code,p.getX(i));
+    }
+    assert.equal(seen.size,detail>1?9:8);
+    assert.equal([...seen.keys()].filter(u=>u>>11===31).length,1);
+    assert.equal([...seen.keys()].filter(u=>u>>11>=28).length,3);
+  }
 });
