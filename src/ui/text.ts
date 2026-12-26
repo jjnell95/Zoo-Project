@@ -95,6 +95,10 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (a === 'roar') return species === 'rattlesnake' ? 'Rattling' : species === 'king_cobra' ? 'Spreading its hood' : 'Hissing';
   }
   if (a === 'sit') {
+    if(species==='clownfish')return 'Sheltering by an anemone';
+    if(species==='anglerfish')return 'Fishing with a glowing lure';
+    if(species==='frogfish')return 'Wiggling a lure';
+    if(species==='axolotl')return 'Resting among the plants';
     if (species === 'seahorse') return 'Holding on to a plant';
     if (species === 'wobbegong') return 'Lying in ambush';
     if (species === 'moray') return 'Waiting on the reef';
@@ -106,6 +110,8 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
     if (species === 'platypus') return 'Searching the bottom for food';
     if (species === 'leafy_seadragon') return 'Drifting like seaweed';
   }
+  if(species==='axolotl'&&a==='walk')return 'Walking along the bottom';
+  if(species==='frogfish'&&a==='walk')return 'Walking on fins';
   if (species === 'pelican' && a === 'rear') return 'Drying its wings';
   if (species === 'eurypterus' && a === 'swim') return 'Paddling off the bottom';
   if ((species === 'spider_crab' || species === 'eurypterus') && a === 'walk') return 'Walking on the seabed';

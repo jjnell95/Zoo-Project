@@ -1,3 +1,4 @@
+import { SEADEVIL_MALE } from '../core/bodies.ts';
 import { pinniped } from './coastal.ts';
 // What a land animal decides to do, and how it goes about it. Movement itself is in animal-nav.ts, swimmers are in animal-swim.ts.
 //
@@ -68,8 +69,9 @@ export const growth = (s: Sim, a: Animal) => clamp(0.45 + 0.55 * yearsOld(s, a) 
 /** The ground an animal covers as it is drawn, for its age. */
 export const bodyFor = (s: Sim, a: Animal): Body => {
   let k = KINDS.get(a.species); if (!k) { const sp = SPECIES[a.species]; KINDS.set(a.species, k = { body: bodyOf(a.species, sp.size), ripe: sp.maturity }); }
-  const b = k.body, age = (s.state.tick - a.born) / TICKS_PER_YEAR; if (age >= k.ripe) return b;
-  const g = growth(s, a); return { fore: b.fore * g, aft: b.aft * g, half: b.half * g };
+  const b = k.body, age = (s.state.tick - a.born) / TICKS_PER_YEAR; const dwarf=a.species==='anglerfish'&&a.sex==='m';
+  if (age >= k.ripe&&!dwarf) return b;
+  const g = growth(s, a)*(dwarf?SEADEVIL_MALE:1); return { fore: b.fore * g, aft: b.aft * g, half: b.half * g };
 };
 const KINDS = new Map<SpeciesId, { body: Body; ripe: number }>();   // asked for every pair of neighbors, every tick
 const lengthOf = (b: Body) => b.fore + b.aft;

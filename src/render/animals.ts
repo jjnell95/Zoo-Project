@@ -1,3 +1,4 @@
+import { Lanterns } from './animals-lantern.ts';
 import { pinniped } from '../sim/coastal.ts';
 // All animals, instanced per part and animated procedurally.
 //
@@ -96,6 +97,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
     g.userData.swimmer = !!rig.plan.swimmer;
     const partName = rig.parts[i].name;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
+      s === 'anglerfish' && partName === 'beacon' ? 12 :
       s === 'cuttlefish' && partName === 'torso' ? 76 :
       s === 'japanese_macaque' && (partName === 'head' || partName === 'lids') ? 154 :
       s === 'leafy_seadragon' && SPRAYS.includes(partName) ? COAT.hide :          // matt like weed, where the body has a gloss
@@ -130,7 +132,7 @@ export function drawnLength(s: SpeciesId): number {
 /** How much larger an animal is drawn when a tile is only `dots` pixels wide on the page: they are the stars, and small ones would be lost from further off. Order of size is kept, and close to nothing changes. */
 export const fromAfar = (length: number, dots: number): number => { const want = Math.min(1.7, 88 / dots - 0.1); return length >= want ? 1 : Math.min(1.7, (want / length) ** 0.5); };
 /** Size against a grown male. */
-const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.young ?? 0.45; return (b + (1 - b) * grown) * (male ? 1 : 1 + ((spec.female ?? 1) - 1) * grown); };
+const build = (spec: RigSpec, grown: number, male: boolean) => { const b = spec.young ?? 0.45; return (b + (1 - b) * grown) * (male ? spec.male??1 : 1 + ((spec.female ?? 1) - 1) * grown); };
 
 /** Frame of a short blink (0 to 16). Snakes and gill breathers lack movable
  * eyelids. Each animal has its own cadence and the pose consumes no RNG. */
@@ -318,6 +320,7 @@ export class AnimalRenderer {
   private readonly catchAt = new THREE.Vector3();
   private minnows?:FishingPool;
   private lures?:Lures;
+  private lanterns?:Lanterns;
   private bites?:Mouthfuls;
   private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
   /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
@@ -329,7 +332,7 @@ export class AnimalRenderer {
     this.dots = dots;
     const st = sim.state, w = st.world, held = st.tick === this.lastTick && alpha === this.lastAlpha;  // paused: hold the stride, keep breathing
     this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
-    this.minnows?.begin();this.lures?.begin();this.bites?.begin();
+    this.lanterns?.begin();this.minnows?.begin();this.lures?.begin();this.bites?.begin();
     let spent = 0; for (const a of st.animals) {
       let k = this.actors.get(a.id);
       // Defer making a new skeleton until the animal approaches the camera.
@@ -455,6 +458,10 @@ export class AnimalRenderer {
           const base = k.rig.parts[i].at, x = leg.sole[0] - base[0], y = leg.sole[1] - base[1], z = leg.sole[2] - base[2];
           for (let j = 0; j < 3; j++) feet[next++] = M[j]*x + M[j+4]*y + M[j+8]*z + M[j+12];
         }
+      }
+      if(a.species==='anglerfish'&&a.sex==='f'&&dots>22){
+        writeMatrix(this.sole.elements,0,J,k.rig.byName.get('beacon')!);
+        (this.lanterns??=new Lanterns(this.scene)).show(this.sole,k.scale*(.876+.063*Math.sin(c.t*3.1)));
       }
       if (k.wake > 0 && !held) this.wake(k,w,star);
       if (!held && !star && c.act === 'drink' && a.plan === 'drink' && dots > 32) this.sip(k,w,J);
@@ -1064,6 +1071,6 @@ export class AnimalRenderer {
     for (const k of this.actors.values()) k.skin?.dispose();
     for (const m of this.pigmented.values()) m.dispose();
     this.pigmented.clear();
-    this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
+    this.lanterns?.dispose();this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

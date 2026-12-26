@@ -106,6 +106,7 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   gila_monster: 'group', frilled_lizard: 'group', panther_chameleon: 'group', green_iguana: 'group',
   leopard_gecko: 'group', blue_tongue: 'group', radiated_tortoise: 'group', snapping_turtle: 'group',
   blue_whale: 'pod', commerson: 'pod', sand_tiger: 'group', wobbegong: 'group',
+  axolotl:'group', anglerfish:'pair', frogfish:'pair',
   moray: 'group', seahorse: 'group', cuttlefish: 'group', spider_crab: 'group',
   mahi: 'school', wrasse: 'group', moorish_idol: 'school', triggerfish: 'pair',
   prairie_dog: 'colony', emu: 'flock', pacific_dolphin: 'pod', harbor_seal: 'colony', bluefin: 'school', bluespot: 'school', ichthyosaurus: 'pod',
@@ -133,7 +134,8 @@ export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
 
 /* ------------------------------------------------------------------ choosing what to recommend */
 /** Arctic swimmers also take the plants of the cold coast. */
-export const suits = (def: PropDef, sp: SpeciesDef) => def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
+const abyssal=new Set<PropId>(['black_coral','blue_sponge','sponge','feather_star','sea_lace','boulder','basalt_columns','obsidian','slate']);
+export const suits = (def: PropDef, sp: SpeciesDef) => sp.id==='anglerfish'?abyssal.has(def.id):def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
 /** Can this prop stand in the exhibit at all? */
 const fits = (p: PropDef, tank: boolean, sp: SpeciesDef) => {
   if (tank) return tankPlant(p,sp.salinity ?? 'salt');

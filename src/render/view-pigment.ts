@@ -13,6 +13,12 @@ vec3 colorway(vec3 rgb, float choice){
   float mid=smoothstep(.015,.07,y)*(1.-smoothstep(.54,.86,y));
   float warm=smoothstep(.018,.13,rgb.r-rgb.b);
   float dye=warm*mid;
+  ${when('lacustrine')} {
+    float skin=smoothstep(.046,.21,y)*(1.-smoothstep(.74,.97,y));
+    return mix(rgb,vec3(.33,.269,.206)*(.32+y),skin);
+  }
+  ${when('goldenGill')} return mix(rgb,rgb*vec3(1.08,.75,.23),smoothstep(.094,.38,y));
+  ${when('redSponge')} return mix(rgb,rgb*vec3(.86,.22,.58),dye);
   ${when('ivory')} {
     // Light hair, darker ears and mane, original dark stripes.
     return mix(rgb,vec3(1.,.935,.805)*min(1.,.28+1.46*y),

@@ -46,12 +46,22 @@ function dependent(s:Sim,a:Animal){
   if(dam?.exhibit===a.exhibit&&dam.species===a.species)return child;
 }
 
+function hosts(s:Sim,a:Animal){
+  return (s.d.byId.exhibit(a.exhibit)?.tiles??[]).flatMap(t=>s.d.propsAt.get(t)??[])
+    .filter(p=>p.def==='rose_anemone'||p.def==='anemone');
+}
+
 export function activitiesFor(s:Sim,a:Animal,withWater=false){
   const id=a.species,adult=grown(s,a),r=region(s,a.exhibit);
   const list:{key:string;label:string}[]=[];
   if(!r||a.escaped)return list;
   const sp=homeSpecies(id,!!s.d.byId.exhibit(a.exhibit)?.tank);
-  if(sp.water==='aquatic')return list;
+  if(sp.water==='aquatic'){
+    if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
+    if(id==='axolotl'||id==='frogfish')list.push({key:'fins',label:id==='axolotl'?'Swim up':'Swim off the reef'});
+    if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
+    return list;
+  }
   if(pinniped(id)&&r.shore.length)list.push({key:'haul',label:'Haul out'});
   const child=dependent(s,a);
   if(child)list.push({key:'family',label:child===a?'Greet mother':'Greet young'});
@@ -98,13 +108,28 @@ export function tryActivity(s:Sim,a:Animal,key:string){
 export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=>void){
   const a=s.d.byId.animal(id);
   if(!a||!a.exhibit||a.escaped||!activitiesFor(s,a,true).some(q=>q.key===key))return 'Choose an activity for this animal.';
+  const aquarium=!!s.d.byId.exhibit(a.exhibit)?.tank;
   if(!trial){
     const reason=leaveAlone(s,a,true);
     if(reason)return reason;
-  }else if(a.aloft||a.flight||a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.invitedTo||
+  }else if(a.aloft||a.flight||!aquarium&&a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.invitedTo||
     hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','drink','bank'].includes(a.plan??''))
     return 'Let '+a.name+' finish first.';
 
+  if(aquarium){
+    const e=s.d.byId.exhibit(a.exhibit)!;
+    if(key==='lure')return ()=>{
+      a.tx=a.x;a.ty=a.y;a.tz=a.species==='anglerfish'?.9:a.z;
+      a.plan=a.species==='anglerfish'?'swim':null;a.act='sit';a.actUntil=s.state.tick+146;
+    };
+    const w=s.state.world.w;
+    const choices=key==='host'?hosts(s,a):e.tiles.map(t=>({x:t%w+.5,y:Math.floor(t/w)+.5}));
+    const far=choices.reduce((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)<Math.hypot(q.x-a.x,q.y-a.y)?q:p);
+    return ()=>{
+      a.tx=far.x;a.ty=far.y;a.tz=.64;
+      a.plan='roam';a.act='swim';a.actUntil=s.state.tick+218;
+    };
+  }
   const residents=s.d.animalsIn(a.exhibit);
   // These three use the simulation RNG. Never roll durations or
   // responses to a call while quoting a command.

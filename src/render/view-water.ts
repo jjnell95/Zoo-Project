@@ -217,6 +217,7 @@ precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace;
 ${IN_FRONT}
 void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
+const TWILIGHT=raw(.295,.493,.694);
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
 
 type Coat = [front: THREE.ShaderMaterial, back: THREE.ShaderMaterial];
@@ -310,7 +311,9 @@ export class Water {
       if (!e) continue;
       const u = t.mesh.material.uniforms, q = 1 - e.waterQuality/100;
       u.uDirt.value = Math.min(1,Math.max(0,q*1.15-.08));
-      u.uClear.value = CLEAR[e.salinity];
+      const residents=sim.d.animalsIn(e.id);
+      const deep=residents.length?residents.some(a=>a.species==='anglerfish'):e.intended==='anglerfish';
+      u.uClear.value = deep?TWILIGHT:CLEAR[e.salinity];
       u.uPortrait.value = t.id === portraitTank;
       u.uLevel.value = t.level;
       if(t.id === portraitTank) featured = t;

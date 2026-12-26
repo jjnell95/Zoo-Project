@@ -170,6 +170,8 @@ export const COAT_LIGHT = /* glsl */`
   glint += vec3(.051,.044,.031) * pow(angle,12.) * (leather*.34 + scale*.74 + fur*.44);
   glint += vec3(.41,.63,.66)*fleckLight*(.21+.79*pow(angle,6.));
   reflectedLight.directDiffuse += glint;
+  // The anglerfish's esca is itself a tiny light source.
+  if (coat < .06) reflectedLight.indirectDiffuse += vec3(.27,1.38,1.51);
   if (vSurface > .01) {
     // Surface ripples concentrate sunlight on backs and fins. A breaching
     // animal passes through the pattern as it leaves the water.

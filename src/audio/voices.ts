@@ -69,6 +69,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   commerson: ['whistle', 1.1],
   sand_tiger: ['bubble', .71],
   wobbegong: ['bubble', .64],
+  axolotl:['bubble',1.7,0.4], anglerfish:['bubble',0.82,0.4], frogfish:['bubble',1.23,0.5],
   moray: ['bubble', 1.09],
   seahorse: ['bubble', 2.13, .6],
   cuttlefish: ['bubble', 1.3],
@@ -209,7 +210,7 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
 };
 
 /** Those that never make a sound of their own. Touched, one only stirs the water, and from afar nobody hears it. */
-export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['leafy_seadragon']);
+export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['leafy_seadragon','axolotl','anglerfish','frogfish']);
 /** Which call of a long song this is. Other animals call once each time they open their mouths. A pair of siamangs goes on, by turns, for as long as they sing. */
 export const verse = (a: { id: number; species: SpeciesId; actUntil: number }, now: number): number => a.species === 'siamang' ? a.actUntil + Math.floor((now + (a.id % 2) * 1.35) / 2.7) / 1e7 : a.actUntil;
 

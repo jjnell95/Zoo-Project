@@ -25,8 +25,9 @@ export const familySize=(id:SpeciesId,n:number)=>
  * Those relationships alone cannot award a birth or conservation credit. */
 export const bornHere=(a:Animal)=>!a.adoptedYoung && !!(a.sire||a.dam);
 
-export function arrivalSex(k:number,n:number,sex:'m'|'f',family:boolean){
+export function arrivalSex(k:number,n:number,sex:'m'|'f',family:boolean,id?:SpeciesId){
   if(n===1||family&&k===n-1)return sex;
+  if(id==='anglerfish')return k===0?'f':'m';
   if(family&&k<2)return k?'m':'f';
   return k%3===0?'m':'f';
 }
@@ -67,7 +68,7 @@ export function suggestedGroup(id:SpeciesId,family=false):AnimalGroup {
   const n=starterGroup(SPECIES[id]),include=family&&canAdoptFamily(id);
   const g:AnimalGroup={females:0,males:0,youngFemales:+include,youngMales:0};
   for(let k=0;k<n-Number(include);k++){
-    if(arrivalSex(k,n,'f',include)==='m')g.males++;else g.females++;
+    if(arrivalSex(k,n,'f',include,id)==='m')g.males++;else g.females++;
   }
   return g;
 }

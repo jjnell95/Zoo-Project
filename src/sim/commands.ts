@@ -747,7 +747,7 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
       return spots.map((p,k)=>{
         const part=g?member(g,k):undefined;
         const young=part?part.young:cmd.family&&k===n-1;
-        const sex=part?(part.male?'m':'f'):arrivalSex(k,n,cmd.sex,!!cmd.family);
+        const sex=part?(part.male?'m':'f'):arrivalSex(k,n,cmd.sex,!!cmd.family,cmd.species);
         const parent=g?dependents(g)>0:cmd.family&&k<2;
         const a=spawnAnimal(c,cmd.species,sex,p.x,p.y,young?
           {sire:sires[part?.sire??0]??0,dam:dams[part?.dam??0],ageYears:age}:

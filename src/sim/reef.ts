@@ -20,6 +20,7 @@ const beds = {
   shelf: {name:'Table reef',crown:['coral_bridge','table_coral','plate_coral'],edge:['giant_clam','staghorn_coral','organ_pipe']},
   meadow: {name:'Sea meadow',crown:['seagrass','turtle_grass'],edge:['turtle_grass','mermaid_fan','sea_lettuce']},
   kelp: {name:'Kelp forest',crown:['kelp','ribbon_kelp'],edge:['dulse','bladderwrack','feather_boa_kelp']},
+  sponge: {name:'Sponge bed',crown:['blue_sponge','sponge'],edge:['feather_star','sea_lace']},
   river: {name:'Ribbon grass',crown:['vallisneria'],edge:['willow_moss','hornwort']},
   lake: {name:'Lake garden',crown:['waterweed','hornwort'],edge:['waterweed','willow_moss']},
 } satisfies Record<string,{name:string;crown:PropId[];edge:PropId[]}>;
@@ -86,7 +87,7 @@ export function plantReef(s:Sim,p:Enclosure,layout:Layout,tiles:number[],order:S
   let leaf=mean(idealLeaf)*p.foliage*layout.area*(thicket?2.15:1.18);
   let rock=mean(sp=>sp.rocks)*p.rocks*layout.area/10;
   const stone=plantMenu(s,residents,q.soil).stone;
-  const rocks=(['sea_stars','urchin_pool','mussel_bed','boulder','slate'] as PropId[]).filter(id=>stone.includes(id));
+  const rocks=(['sea_stars','urchin_pool','mussel_bed','boulder','slate','basalt_columns'] as PropId[]).filter(id=>stone.includes(id));
   const candidates=tiles.map(t=>{
     const x=tx(q,t)-f.x,y=ty(q,t)-f.y,u=(x+.5)/f.w,v=(y+.5)/f.h;
     const [a,b]=f.w>=f.h?[u,v]:[v,u];

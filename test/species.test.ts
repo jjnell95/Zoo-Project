@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 300);
+  assert.equal(all.length, 303);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 299, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 300);
+  assert.equal(new Set(all.map(s => s.latin)).size, 302, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 303);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -41,8 +41,11 @@ test('research gates follow the table in DESIGN.md', () => {
   table.cold_country.push('sable','great_grey_owl','canada_lynx');
   table.grasslands.push('addax','sand_cat');
   table.grasslands.push('gerenuk', 'crested_porcupine'); table.cold_country.push('pallas_cat', 'japanese_macaque');
+  table['saltwater'].push('axolotl');
+  table['open_ocean'].push('anglerfish');
+  table['reef_craft'].push('frogfish');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 300);
+  assert.equal(Object.values(table).flat().length, 303);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {
@@ -50,7 +53,7 @@ test('terrain mixes sum to one and use the right ground', () => {
     const mix = Object.entries(s.terrain); assert.ok(mix.every(([t, v]) => t in TERRAIN && v > 0), s.id);
     assert.ok(Math.abs(mix.reduce((a, [, v]) => a + v, 0) - 1) < 1e-9, `${s.id} terrain sums to ${mix.reduce((a, [, v]) => a + v, 0)}`);
     const pool = (s.terrain.fresh ?? 0) + (s.terrain.salt ?? 0);
-    if (s.water === 'aquatic') { assert.ok(mix.every(([t]) => t === 'sand' || t === 'reef'), s.id); assert.ok(s.salinity, s.id); assert.deepEqual(s.shelter, [], s.id); }
+    if (s.water === 'aquatic') { assert.ok(mix.every(([t]) => t === 'sand' || (s.salinity==='fresh' ? t==='mud' : t === 'reef')), s.id); assert.ok(s.salinity, s.id); assert.deepEqual(s.shelter, [], s.id); }
     else { assert.ok(!s.terrain.reef, s.id); assert.equal(s.salinity, s.terrain.salt ? 'salt' : undefined, `${s.id} salinity`); assert.ok(s.water === 'swim' ? pool >= 0.1 : s.water === 'drink' ? pool > 0 && pool < 0.1 : pool === 0, `${s.id}: ${s.water} with ${pool} water`); }
   }
   for (const s of all) if (s.group === 'marine') assert.equal(s.water, 'aquatic', s.id);

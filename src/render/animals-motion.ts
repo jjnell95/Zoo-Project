@@ -228,6 +228,7 @@ export interface RigSpec {
   len: number;                               // metres in this drawing that SPECIES.size measures
   wingspan?: number;                         // tip to tip, in the same units as len
   young?: number;                            // newborn size against adult, default 0.45
+  male?: number;                             // smaller male in a strongly dimorphic species
   female?: number;                           // size of a grown female against a male, default 1. Draw one body and let this scale it
   plan?: Partial<Plan>;
   sitter?: (c: Cue) => void;                 // how it holds itself to have its portrait taken, when standing still is not its best side

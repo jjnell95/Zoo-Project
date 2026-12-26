@@ -204,7 +204,7 @@ export class Studio {
     else if (kind === 'barrier' && id !== 'moat') { for (const x of [-0.5, 0.5]) { const s = barrierShape(id as BarrierId, false,x>0?2:0); this.put(s.body, this.mat, clear, x); this.put(s.glass, this.pane, clear, x); } }
     else if (kind === 'species' || kind === 'staff') {
       const [who,sex,young,color]=id.split(':');
-      const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(who as SpeciesId,sex==='f'?'f':'m',young==='young',true,Number(color)||0) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));
+      const o = kind === 'species' ? (this.animals ??= new AnimalRenderer(new THREE.Scene())).portraitModel(who as SpeciesId,sex==='f'||(!sex&&who==='anglerfish')?'f':'m',young==='young',true,Number(color)||0) : (this.people ??= new PeopleRenderer(new THREE.Scene())).portraitModel(...sitter(id));
       o.traverse(c => { if (c instanceof THREE.Mesh) { c.receiveShadow = c.castShadow = true; const g = c.geometry as THREE.BufferGeometry; clear.push(() => g.dispose()); } }); this.holder.add(o);
     } else this.swatch(kind, id, clear);
   }
