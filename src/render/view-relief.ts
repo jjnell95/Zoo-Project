@@ -171,6 +171,7 @@ const TUFT: Partial<Record<string, [number, number, number, number]>> = {
   feather_moss:[.8,4,.081,.068],bilberry_heath:[1.49,5,.137,.109],
   rain_litter:[1.3,4,.158,.117],laterite:[.14,3,.116,.083],
   oak_litter:[.46,3,.099,.077],bluebell_wood:[1.31,5,.122,.088],
+  redwood_duff:[.493,3,.089,.059],sorrel_bed:[1.4,5,.084,.068],alpine_meadow:[1.33,6,.138,.116],
   wind_sand:[.061,3,.089,.062],desert_pavement:[.148,4,.136,.087],
   marsh: [2.34, 7, .34, .135], hummocks: [1.24, 5, .215, .114], tundra: [1.1, 5, .11, .106],
   lichen_rock: [.34, 4, .085, .058], moraine: [.11, 3, .084, .057],
@@ -180,6 +181,7 @@ const TUFT: Partial<Record<string, [number, number, number, number]>> = {
 };
 const CHIPS: Partial<Record<string, [number, number]>> = {
   feather_moss:[.24,.038],bilberry_heath:[.21,.04],rain_litter:[.13,.048],
+  redwood_duff:[.31,.046],granite:[2.327,.107],alpine_meadow:[.356,.051],
   laterite:[.63,.061],oak_litter:[.29,.04],wind_sand:[.085,.038],desert_pavement:[2.17,.064],
   moraine: [1.75,.115], tidal_rock: [1.35,.074], blue_ice: [.46,.105],
   tundra: [.46,.061], lichen_rock: [1.19,.074],

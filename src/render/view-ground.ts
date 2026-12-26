@@ -113,6 +113,8 @@ const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> =
   feather_moss:['needles',.73,.68,.83], bilberry_heath:['turf',1.08,.86,.93],
   rain_litter:['litter',1.16,.69,.8], laterite:['mud',.86,.64,.8],
   oak_litter:['fall',1.11,.93,.77], bluebell_wood:['litter',.74,.83,1.057],
+  redwood_duff:['needles',1.18,.91,.78], sorrel_bed:['litter',.66,.76,.995],
+  granite:['rock',1.18,.7,.781], alpine_meadow:['meadow',.914,.853,.907],
   wind_sand:['sand',.65,.57,.96], desert_pavement:['shingle',1.07,.73,.924],
 };
 const skins = TERRAIN_IDS.map(id => {
@@ -122,6 +124,7 @@ const skins = TERRAIN_IDS.map(id => {
 
 // How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
 const LUSH: Partial<Record<TerrainId, number>> = { lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3,
+  redwood_duff:.43,sorrel_bed:1.19,granite:.054,alpine_meadow:.95,
   feather_moss:.7, bilberry_heath:.8, rain_litter:.56, laterite:.06, oak_litter:.4, bluebell_wood:.91 };
 const lush = TERRAIN_IDS.map(id => (LUSH[id] ?? 0).toFixed(1)).join(',');
 
@@ -293,6 +296,8 @@ vec4 flecks(vec2 p, int id, float fw){
   vec2 g = p / 0.17, c = floor(g); float h = hash1(c), k = hash1(c + 41.0);
   float chance = green * uMonthMix.y * 0.055 + green * uMonthMix.z * 0.02 + wood * uMonthMix.w * 0.24;
   if (id == 14) chance = 0.32;
+  if (id == ${TERRAIN_IDS.indexOf('alpine_meadow')}) chance = .41*uMonthMix.y + .56*uMonthMix.z;
+  if (id == ${TERRAIN_IDS.indexOf('sorrel_bed')}) chance = .26*uMonthMix.y;
   if (id == ${TERRAIN_IDS.indexOf('bluebell_wood')}) chance = .6*uMonthMix.y + .19*uMonthMix.z;
   if (id == ${TERRAIN_IDS.indexOf('oak_litter')}) chance = .1+.21*uMonthMix.w;
   if (id == ${TERRAIN_IDS.indexOf('tundra')}) chance = .21;
@@ -305,6 +310,8 @@ vec4 flecks(vec2 p, int id, float fw){
   vec3 leaf = k < 0.35 ? vec3(0.72, 0.18, 0.04) : k < 0.7 ? vec3(0.90, 0.42, 0.05) : vec3(0.86, 0.62, 0.08);
   vec3 bloom = k < 0.55 ? vec3(1.0, 1.0, 0.96) : k < 0.8 ? vec3(1.0, 0.75, 0.05) : vec3(0.92, 0.35, 0.55); if (!leafy && k < 0.55) bloom = mix(vec3(0.95, 0.65, 0.05), bloom, smoothstep(r * 0.3, r * 0.42, length(d)));
   if(id==${TERRAIN_IDS.indexOf('bluebell_wood')}) bloom=mix(vec3(.104,.109,.593),vec3(.493,.369,.944),k);
+  if(id==${TERRAIN_IDS.indexOf('sorrel_bed')}) bloom=mix(vec3(.76,.46,.66),vec3(.95,.97,.83),k);
+  if(id==${TERRAIN_IDS.indexOf('alpine_meadow')}) bloom=k<.389?vec3(.264,.23,.874):k<.78?vec3(.95,.95,.83):vec3(.88,.317,.045);
   if(id==${TERRAIN_IDS.indexOf('oak_litter')}) leafy=true;
   return vec4(leafy ? leaf : bloom, a * (leafy ? .76 : flatFlowers*.86));
 }

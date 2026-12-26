@@ -53,7 +53,7 @@ test('Close grass stops at paths, buildings, tanks, exposed rock and water', () 
     r.world.terrain[i] = id;
     return tile(r).n > 0;
   });
-  assert.equal(growing.length, 30);
+  assert.equal(growing.length, 34);
   for (const id of REGION_TERRAIN) assert.ok(growing.includes(id), id);
   for (const id of ['marsh', 'hummocks', 'tundra', 'lichen_rock', 'moraine'] as const) assert.ok(growing.includes(id));
   assert.ok(growing.includes('savanna') && growing.includes('woodland'));

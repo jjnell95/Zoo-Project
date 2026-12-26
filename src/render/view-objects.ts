@@ -257,7 +257,7 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const trunk = d.kind === 'tree';
   const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
     d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
-  const layer = ice ? 6 : id==='hollow_log' ? 16 : trunk ? (/pine|spruce|redwood|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
+  const layer = ice ? 6 : id==='hollow_log'||id==='nurse_log' ? 16 : trunk ? (/pine|spruce|redwood|sequoia|cedar|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
   scalar(g, 'aGlow', () => layer);
   scalar(g, 'aSway', (_x, y) => k * Math.max(0, y / top) ** 1.6 * Math.min(1.2, 0.35 + top * 0.5));

@@ -10,6 +10,7 @@ export const BARK_RADIUS = 0.021;
 // Height of the *top* of the exposed lower bough. It must clear both
 // the tree's buttresses and its crown when the bird sits on it.
 export const BOUGHS: Partial<Record<PropId, number>> = {
+  coast_redwood:1.68,sequoia:1.43,redwood_snag:1.42,whitebark_pine:.585,incense_cedar:.66,
   balsam_fir: .417,
   strangler_fig: .69,
   hornbeam: .47,

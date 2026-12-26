@@ -126,6 +126,10 @@ function forestFloor(id:RegionId,shade:number,patch:number,height:number,shore:n
   const [base,second,third]=REGIONS[id].landscape.banks;
   const exposed=patch+.04*height;
   switch(id){
+    case 'redwoods':
+      return shore<.036||patch>.619?second:shade<.422?third:base;
+    case 'sierra':
+      return exposed>.673?second:shade>.557?third:base;
     case 'taiga':
       return height>4.25?'moraine':shade>.65?third:exposed>.58?second:base;
     case 'rainforest':
@@ -158,7 +162,7 @@ function desertEdge(d:ZooDesign,tile:number,patch:number){
 function plantDistrict(land:FreshLand,id:RegionId,x:number,y:number,seed:number,shade:number,woods:boolean){
   const {canopy,ground}=REGIONS[id], tile=y*land.world.w+x;
   const roll=(k:number)=>hash2(x,y,seed+k);
-  const trees=woods||roll(911)<(id==='desert'?.18:.53)+(shade-.5)*.72;
+  const trees=woods||roll(911)<(id==='desert'?.18:id==='redwoods'?.62:id==='sierra'?.43:.53)+(shade-.5)*.72;
   const cohort=(bed:PropId[],k:number)=>{
     const variety=noise(x/3.8,y/3.8,seed+k);
     return bed[Math.floor(clamp(.5+1.31*(variety-.5)+.48*(roll(k+1)-.5),0,.999)*bed.length)];
@@ -221,7 +225,7 @@ export function customLand(d:ZooDesign):FreshLand {
       }
     }
     const chance=build?(d.trees/100)*(.022+.34*smooth((group-.312)*2.8))*away:.21+d.trees*.002;
-    const abundance=region==='rainforest'?1.7:region==='desert'?.76:region?1.38:1;
+    const abundance=region==='rainforest'||region==='redwoods'?1.7:region==='desert'?.76:region?1.38:1;
     const foliage=mark==='forest'?(.52+rough*.28):mark?0:chance*abundance;
     if(!w.path[i] && !water && y<n-2 && hash2(x,y,seed+923)<foliage){
       if(region){plantDistrict(fresh,region,x,y,seed,group,mark==='forest');continue;}
@@ -285,9 +289,9 @@ export function customGame(d:ZooDesign,planning=false):NewGame {
     allResearch:planning||copy.research,...(planning?{planning:true}:{})};
 }
 
-/** Sketch four continuous districts over the current landform. The
+/** Sketch six continuous districts over the current landform. The
  * result uses the same brush marks as Draw, so it stays editable and
- * the user can replace the base biome without disturbing the other three. */
+ * the user can replace the base biome without disturbing the other five. */
 export function mixBiomes(d:ZooDesign) {
   const n=d.size,seed=seedFrom(d.seed);
   const patches:Record<number,RegionId>={};
@@ -296,9 +300,9 @@ export function mixBiomes(d:ZooDesign) {
     const tile=y*n+x;
     if(!validGround(n,tile)||isGate(n,tile))continue;
     const u=(x+.5)/n,v=(y+.5)/n;
-    const west=u<.5+.032*wave(1.47*v)+.11*(noise(9*u,6*v,seed+301)-.5);
-    const north=v<(west?.436:.54)+.039*wave(1.92*u)+.095*(noise(6*u,8*v,seed+302)-.5);
-    const id=west?(north?'rainforest':'deciduous'):(north?'desert':'taiga');
+    const across=(u-2/n)/(1-4/n)+.022*wave(1.47*v)+.075*(noise(9*u,6*v,seed+301)-.5);
+    const north=v<.5+.031*wave(1.92*u)+.08*(noise(6*u,8*v,seed+302)-.5);
+    const id=across<1/3?(north?'rainforest':'deciduous'):across<2/3?(north?'sierra':'redwoods'):(north?'desert':'taiga');
     if(id!==d.region)patches[tile]=id;
   }
   d.patches=patches;

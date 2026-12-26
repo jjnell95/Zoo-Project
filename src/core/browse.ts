@@ -6,6 +6,8 @@ export interface Crown { low: number; high: number; wide: number; top: number }
 type Row = [low: number, high: number, wide: number, top: number];
 /** Trees: from where to where the leaves go on one of ordinary size, and how far out from the trunk they stand low down and high up. A tree that is not here has none worth eating. */
 const CROWNS: Partial<Record<PropId, Row>> = {
+  coast_redwood:[2.03,5.46,.448,.23],sequoia:[2.21,4.33,.47,.38],vine_maple:[.53,1.21,.38,.288],
+  whitebark_pine:[.676,1.56,.409,.268],incense_cedar:[.389,2.31,.32,.24],
   acacia: [1, 1.38, 0.44, 0.41], baobab: [1.27, 1.82, 0.47, 0.42], kapok: [1.63, 2.49, 0.44, 0.38], banana: [0.4, 0.96, 0.33, 0.25], tree_fern: [0.42, 0.92, 0.37, 0.24], bamboo: [0.25, 1.38, 0.26, 0.31],
   oak: [0.87, 1.82, 0.49, 0.31], maple: [0.64, 1.56, 0.44, 0.26], birch: [0.53, 1.53, 0.28, 0.2], spruce: [0.12, 1.63, 0.24, 0.09], larch: [0.28, 1.7, 0.25, 0.08], date_palm: [1.35, 1.9, 0.47, 0.29],
   eucalyptus: [1, 1.92, 0.48, 0.34], willow: [0.3, 1.47, 0.53, 0.35], monkey_puzzle: [0.5, 2.4, 0.48, 0.22], ginkgo: [0.57, 1.63, 0.32, 0.14], cherry: [0.76, 1.39, 0.5, 0.32], jacaranda: [1, 1.76, 0.49, 0.3],

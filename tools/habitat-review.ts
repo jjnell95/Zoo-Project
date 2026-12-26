@@ -5,6 +5,8 @@ import { SANDBOX } from '../src/content/index.ts';
 import { createSim } from '../src/sim/sim.ts';
 import { arrangeReef } from '../src/sim/arrange-exhibit.ts';
 import type { Seascape } from '../src/sim/reef.ts';
+import { naturePlan } from '../src/sim/nature-plans.ts';
+import { featuredRegion, type NatureSpecies } from '../src/content/regions.ts';
 import { newEnclosure, habitatPrint } from '../src/sim/habitat-print.ts';
 import { readPrintCode } from '../src/sim/blueprint-code.ts';
 import { tryExhibit, type ExhibitTrial } from '../src/sim/exhibit-trial.ts';
@@ -31,10 +33,10 @@ function to(tick:number) {
   if(tick<clock)throw Error('Reopen the habitat to rewind.');
   while(clock<tick){trial.step();clock++;}
 }
-export function open({species,action,start,close,light,orbit=[0,0,1],width,height,code,scape,animal=0}:{
-  species:SpeciesId;action:string;start:number;close:boolean;light:LightId;orbit:number[];width:number;height:number;code?:string;scape?:Seascape;animal?:number;
+export function open({species,action,start,close,light,orbit=[0,0,1],width,height,code,scape,animal=0,nature=false}:{
+  species:SpeciesId;action:string;start:number;close:boolean;light:LightId;orbit:number[];width:number;height:number;code?:string;scape?:Seascape;animal?:number;nature?:boolean;
 }){
-  const p=newEnclosure(park,species);
+  const p=nature&&featuredRegion(species)?naturePlan(park,species as NatureSpecies):newEnclosure(park,species);
   let print=code?readPrintCode(code):habitatPrint(park,p)!.print;
   if(scape&&!code){
     const result=arrangeReef(park,p,habitatPrint(park,p)!,scape);

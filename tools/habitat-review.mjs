@@ -71,7 +71,7 @@ try{
       if(!ticks.every(t=>Number.isInteger(t)&&t>=0&&t<=100000))throw Error('Check the requested ticks.');
       for(const camera of cameras){
         const close=camera==='close';
-        await page.evaluate(opts=>shots.open(opts),{species,action,start:ticks[0],close,orbit:process.env.ORBIT?orbit:angle??orbit,width,height,light:lights[0],code:blueprint,scape:process.env.SCAPE,animal});
+        await page.evaluate(opts=>shots.open(opts),{species,action,start:ticks[0],close,orbit:process.env.ORBIT?orbit:angle??orbit,width,height,light:lights[0],code:blueprint,scape:process.env.SCAPE,nature:process.env.NATURE==='1',animal:process.env.RESIDENT===undefined?animal:Number(process.env.RESIDENT)});
         for(const tick of ticks)for(const light of lights){
           const {image,...meta}=await page.evaluate(([t,l])=>shots.frame(t,l),[tick,light]);
           if(failures.length)throw Error(failures.join('\n'));

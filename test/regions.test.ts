@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { field } from './fixture-people.ts';
 import { REGION_IDS, REGIONS, regionalAnimals, regionAt } from '../src/content/regions.ts';
 import { isGate, newDesign, readDesign, validGround, type ZooDesign } from '../src/content/zoo-design.ts';
-import { PROPS, REGION_PLANTS, REGION_TERRAIN, LANDSCAPE_ANIMALS, TERRAIN_IDS, SPECIES_IDS, SPECIES } from '../src/content/index.ts';
+import { PROPS, SIERRA_PLANTS, REGION_PLANTS, REGION_TERRAIN, LANDSCAPE_ANIMALS, TERRAIN_IDS, SPECIES_IDS, SPECIES } from '../src/content/index.ts';
 import { customGame, customLand, mixBiomes, resizeDrawing } from '../src/sim/designer.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
 import { plantSite, waterAt } from '../src/sim/world.ts';
@@ -46,10 +46,10 @@ test('Each biome has distinct groves and soil, and works with ordinary landforms
     assert.ok(clear.plants.every(p=>!validGround(d.size,p.tile)),'the zero cover setting keeps buildable land clear');
   }
   assert.ok(REGION_TERRAIN.every(k=>soils.has(k)));
-  for(const k of REGION_PLANTS)assert.ok(plants.has(k),k);
+  for(const k of [...REGION_PLANTS,...SIERRA_PLANTS])assert.ok(plants.has(k),k);
 });
 
-test('Mix all four creates editable districts at any map size without moving water, hills, paths or the gate',()=>{
+test('Mix all six creates editable districts at any map size without moving water, hills, paths or the gate',()=>{
   for(const size of [40,72,128])for(const region of REGION_IDS){
     const design:ZooDesign={...newDesign(),size,region,seed:'Evening rain',marks:{[size*9+7]:'rise',[size*9+14]:'path'}};
     const original=customLand(design);
@@ -135,7 +135,7 @@ test('Common animal names and habitat words lead to the same species in the wish
 
 test('Regional habitat soil, editable plants and groups carry through a portable blueprint and a live trial',()=>{
   const s=field({seed:34}), before=saveSim(s);
-  for(const id of [...LANDSCAPE_ANIMALS,'moose','crested_porcupine'] as const){
+  for(const id of REGION_IDS.flatMap(k=>REGIONS[k].animals)){
     const p=newEnclosure(s,id), plan=habitatPrint(s,p)!;
     const print=readPrintCode(printCode(plan.print));
     if(typeof print==='string')assert.fail(print);
@@ -143,7 +143,7 @@ test('Regional habitat soil, editable plants and groups carry through a portable
     const at=(q:typeof print.plants[number])=>q.def+' '+q.x+'/'+q.y;
     assert.deepEqual(print.plants.map(at).sort(),plan.print.plants.map(at).sort(),id);
     assert.ok(REGION_TERRAIN.some(t=>print.soil.includes(t)),id);
-    if(id!=='roadrunner')assert.ok(print.plants.some(p=>REGION_PLANTS.some(id=>id===p.def)),id);
+    if(id!=='roadrunner')assert.ok(print.plants.some(p=>[...REGION_PLANTS,...SIERRA_PLANTS].some(id=>id===p.def)),id);
     const care=plannedCare(s,print).get(id)!,trial=tryExhibit(s,print);
     if(typeof trial==='string')assert.fail(SPECIES[id].name+' '+trial);
     assert.ok(care.score>=90,id);

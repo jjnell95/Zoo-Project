@@ -42,6 +42,14 @@ const rivers:Record<ZooDesign['climate'],Flora>={
   },
 };
 const districts:Record<RegionId,Flora>={
+  redwoods:{
+    ...rivers.temperate,trees:['vine_maple','coast_redwood','redwood'],
+    meadow:['salmonberry','sword_fern','wood_sorrel','trillium','monkeyflower'],
+  },
+  sierra:{
+    ...rivers.continental,trees:['whitebark_pine','incense_cedar','sequoia'],
+    meadow:['monkeyflower','granite_boulder','lupine','penstemon','bear_grass'],
+  },
   taiga:{
     ...rivers.continental,shallows:['sedge','buckbean','soft_rush','buckbean'],
     trees:['larch','balsam_fir','birch'],meadow:['cottongrass','bilberry','dwarf_willow','twinflower','sedge'],

@@ -119,6 +119,7 @@ export const WILDS_TERRAIN = [
 export const REGION_TERRAIN = [
   'feather_moss','bilberry_heath','rain_litter','laterite',
   'oak_litter','bluebell_wood','wind_sand','desert_pavement',
+  'redwood_duff','sorrel_bed','granite','alpine_meadow',
 ] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
@@ -156,6 +157,12 @@ export const REGION_PLANTS = [
   'camel_thorn','welwitschia','desert_rose','dune_grass',
 ] as const;
 export type RegionPlant = typeof REGION_PLANTS[number];
+export const SIERRA_PLANTS = [
+  'coast_redwood','sequoia','redwood_snag','vine_maple',
+  'salmonberry','sword_fern','wood_sorrel','trillium','nurse_log',
+  'whitebark_pine','incense_cedar','manzanita','penstemon',
+  'bear_grass','monkeyflower','granite_stack','granite_boulder',
+] as const;
 export const AQUASCAPE_IDS = [
   'elkhorn_coral','pillar_coral','lettuce_coral','sea_plume',
   'button_polyps','rose_anemone','blue_sponge','feather_star',
@@ -212,6 +219,7 @@ export const PROP_IDS = [
   'sun_ledge',
   ...REGION_PLANTS,
   ...AQUASCAPE_IDS,
+  ...SIERRA_PLANTS,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

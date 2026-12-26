@@ -54,9 +54,14 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   bluebell_wood: t('bluebell_wood','Bluebell glade',5,'#85A356','#485F44',['temperate','garden']),
   wind_sand: t('wind_sand','Wind-rippled sand',3,'#F4C879','#D29246',['desert']),
   desert_pavement: t('desert_pavement','Desert pavement',4,'#C4946D','#805642',['desert']),
+  redwood_duff: t('redwood_duff','Redwood forest floor',4,'#AB784B','#563B2E',['temperate','boreal']),
+  sorrel_bed: t('sorrel_bed','Sorrel carpet',5,'#7DA04C','#2F5434',['temperate','garden']),
+  granite: t('granite','Sierra granite',5,'#C9BEB0','#81776C',['alpine','boreal','temperate']),
+  alpine_meadow: t('alpine_meadow','Alpine meadow',5,'#ABBA6A','#59623B',['alpine','prairie','boreal']),
 };
 /** A species can enjoy several shades and textures of the same ground. */
 const variants: Partial<Record<TerrainId, TerrainId>> = {
+  redwood_duff:'woodland',sorrel_bed:'woodland',granite:'scree',alpine_meadow:'prairie',
   feather_moss:'taiga',bilberry_heath:'taiga',rain_litter:'jungle',laterite:'jungle',
   oak_litter:'woodland',bluebell_wood:'woodland',wind_sand:'sand',desert_pavement:'redearth',
   meadow: 'lawn', moss: 'jungle', clay: 'redearth', dunes: 'sand',
