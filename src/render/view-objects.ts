@@ -377,10 +377,10 @@ export function plantHeight(r: Ground['relief'], def: PropId, x: number, z: numb
   // A wide outcrop crosses a hillside. Bury the uphill face so the
   // downhill columns and loose stones keep contact with the surface.
   const rock = PROPS[def];
-  if (rock.kind !== 'rock' || rock.size !== 2 || r.tank[t]) return center;
+  if (rock.kind !== 'rock' || rock.size !== 2 && def!=='granite_boulder' || r.tank[t]) return center;
   let low = center;
   for (let i=0; i<8; i++) {
-    const a = i*Math.PI/4, radius = .52*scale;
+    const a = i*Math.PI/4, radius = (rock.size===2?.52:.248)*scale;
     low = Math.min(low,groundY(w,x+radius*Math.cos(a),z+radius*Math.sin(a))-.012);
   }
   return Math.max(center-rock.height*scale*.38,low);

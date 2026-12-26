@@ -276,11 +276,31 @@ vec3 crag(int id, vec3 w, vec3 n, vec4 lo){
     float grain=reliefOf(stone,layer), mottled=reliefOf(stainMap,stain);
     float dip=at.y*10.2+lo.r*4.5+.52*mottled;
     float seam=smoothstep(.67,1.,sin(dip+.64*sin(1.61*dip)+.78*s.r));
-    bool dry=id==6||id==7||id==11||id==17||id==16||id==1;
-    bool cool=id==8||id==9||id==5||id==18||id==19;
+    bool desert=id==${TERRAIN_IDS.indexOf('desert_pavement')}||id==${TERRAIN_IDS.indexOf('wind_sand')};
+    bool dry=desert||id==6||id==7||id==11||id==17||id==16||id==1;
+    bool batholith=id==${TERRAIN_IDS.indexOf('granite')};
+    bool cool=batholith||id==8||id==9||id==5||id==18||id==19;
     vec3 base=dry?vec3(.44,.248,.126):cool?vec3(.236,.236,.24):vec3(.284,.228,.169);
     if(id==${TERRAIN_IDS.indexOf('tidal_rock')} || id==${TERRAIN_IDS.indexOf('moraine')} ||
        id==${TERRAIN_IDS.indexOf('lichen_rock')})base=mix(base,uTerB[id],.51);
+    if(batholith||w.y>3.6){
+      // Linked fractures continue across tile boundaries and turn
+      // down the flanks. On mesas, sediment beds replace the granite.
+      if(dry){
+        float layerLine=w.y*5.42+lo.y*.947+.35*sin(w.x*1.59+w.z*.792);
+        float iron=.63+.37*smoothstep(-.934,.569,sin(layerLine)+.39*sin(layerLine*1.823));
+        base=mix(vec3(.31,.125,.061),vec3(.632,.374,.175),lo.r)*iron;
+        base+=vec3(.152,.117,.079)*smoothstep(.872,1.,sin(layerLine*2.72));
+      }else{
+        vec2 slope=w.xz*.531+w.y*vec2(-.27,.468)+.069*mottled;
+        vec3 joint=plates(slope+.126*lo.gb);
+        float faceLight=(joint.z-.47)*.45;
+        float crack=1.-smoothstep(.008,.071,joint.y);
+        float lip=(1.-smoothstep(.018,.086,abs(joint.y-.085)))*smoothstep(.32,.751,lo.r);
+        base=mix(base,vec3(.31,.299,.292),batholith?.71:.29);
+        base*=1.+faceLight-.341*crack+.142*lip;
+      }
+    }
     float moss=smoothstep(.31,1.52,mottled+lo.x-.48)*(.18+.78*LUSH[id]*n.y);
     base*=mix(vec3(1.),vec3(.46,.79,.33),moss);
     float grainShade=clamp(1.+.29*grain+.12*mottled+.35*(s.r-.5),.24,1.94);
@@ -419,6 +439,7 @@ if (vKind.x == 0) {
     vec3 rock = crag(id, vWorld, face, n1); float chip = nz(gp * 2.6).y, rag = n2.z * 0.5 + n1.w * 0.28 + chip * 0.22;
     float hold = steep + (n1.z - 0.5) * 0.09 + (n2.y - 0.5) * 0.1 + (chip - 0.5) * 0.07 + (0.5 - h1) * 0.06;
     float bare = max(smoothstep(0.1, 0.2, hold), smoothstep(0.0, 0.05, rag - 0.74 + steep * 2.3) * smoothstep(0.045, 0.08, steep)) * (1. - smoothstep(.12, .24, c.wet));
+    if(id==${TERRAIN_IDS.indexOf('snow')})bare*=smoothstep(.118,.341,hold+.138*(n2.y-.5));
     g = mix(g * (1.0 - 1.1 * min(steep, 0.2)), rock, bare);
   }
   vec4 fl = flecks(gp, id, fw); if (c.wet < 0.2 && steep < 0.2) g = mix(g, fl.rgb, fl.a);

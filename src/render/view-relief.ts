@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from '../sim/world.ts';
 // The shape of the ground, without three.js: where water sinks it, where a moat cuts it, how a path slab is
 // outlined, and the triangles of one chunk. Pure functions, so they can be tested in node.
 import type { World } from '../core/types.ts';
@@ -499,8 +500,8 @@ export function shoreDistance(r: Relief): Uint8Array {
 
 /** Level most of the land lies at, the middle value of all vertices. */
 export function commonLevel(w: World): number {
-  const c = new Int32Array(9); for (const v of w.heights) c[Math.min(8, v)]++;
-  let run = 0; for (let i = 0; i < 9; i++) { run += c[i]; if (run * 2 >= w.heights.length) return i; }
+  const c = new Int32Array(MAX_LEVEL+1); for (const v of w.heights) c[v]++;
+  let run = 0; for (let i = 0; i < c.length; i++) { run += c[i]; if (run * 2 >= w.heights.length) return i; }
   return 0;
 }
 export const levelY = (l: number) => l * LEVEL_H;

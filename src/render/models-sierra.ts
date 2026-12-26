@@ -287,13 +287,13 @@ function trumpets(scarlet:boolean):Grow{
 
 function granite(stack:boolean):Grow {
   return (k,v,_s,r)=>{
-    const T:Tones=['#E8E0CF','#B8AE9D','#736961'];
+    const T:Tones=['#D1D2D4','#9A9396','#58535B'];
     for(let j=0;j<(stack?5:3);j++){
-      const a=j*2.4+v,h=(j?(.186+.566*r()):1)*(stack?1.63:.583);
+      const a=j*2.4+v,h=(j?(.323+.475*r()):1)*(stack?1.63:.583);
       const w=j===0?stack?.436:.366:.163+r()*.103;
       const p=ray(a,j?(stack?.389:.281):0,.004);
-      const tilt=.132*(r()-.5);
-      const g=lathe([[0,0],[w,0],[w*1.07,h*.19],[w*.876,h*.79],[w*.659,h*.964],[0,h]],
+      const tilt=(stack?.297:.176)*(r()-.5);
+      const g=lathe([[0,0],[w,0],[w*1.07,h*.19],[w*.92,h*(.68+.163*r())],[w*(.44+.31*r()),h*.943],[0,h]],
         j===0?10:7,{wob:stack?.219:.134,seed:v+21*j,phase:a});
       facet(k,g,T,{p,s:[1,1,.881],r:[0,a,tilt]},.079,h*.94,-.1);
     }

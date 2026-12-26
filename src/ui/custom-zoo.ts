@@ -35,6 +35,7 @@ type Tab=keyof typeof TABS|'library';
 const ICONS:Record<keyof typeof TABS,IconId>={land:'ground',animals:'paw',draw:'brush',transit:'train',zoo:'gate',goals:'flag'};
 const TOOLS:[DrawMode,string][]=[
   ['land','Clear land'],['forest','Woods'],['rise','Hill'],
+  ['summit','Mountain'],['foothills','Foothills'],['mesa','Mesa'],
   ['fresh','Pond'],['salt','Sea'],['sand','Beach'],
   ['path','Path'],['erase','Restore'],['pan','Pan map'],
 ];
@@ -203,6 +204,7 @@ export class CustomZoo {
     for(const b of this.tabs.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.tab===t));
     const paint=t==='draw'?this.tool:t==='transit'?'station':'pan';
     const hint=t==='draw'?(paint==='pan'?'Drag to pan. Use + to zoom.':paint==='erase'?'Restore the land under a drawing. Biomes stay put.':
+      paint==='summit'||paint==='mesa'||paint==='foothills'?'Click to raise a peak. Drag along the crest to join a range.':
       paint==='eraseRegion'?'Brush over a district to use the map biome again.':isRegion(paint)?
       'Paint '+REGIONS[paint].label.toLowerCase()+' soil and plants. Paths, hills and ponds stay put.':'Drag to paint. Zoom in for fine detail.'):
       t==='transit'?this.stationEdit?this.stationHint():'Tap to add a stop. Drag a stop to move it, or drag the map to pan.':

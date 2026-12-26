@@ -14,7 +14,7 @@ import { PAINTS } from '../content/paints.ts';
 import type { ZooDesign } from '../content/zoo-design.ts';
 import { seedFrom, starterLines } from '../content/zoo-design.ts';
 import { PROPS } from '../content/props.ts';
-import { BASE_LEVEL, corners, plantSite, waterAt, type FreshLand } from '../sim/world.ts';
+import { MAX_LEVEL, BASE_LEVEL, corners, plantSite, waterAt, type FreshLand } from '../sim/world.ts';
 
 export const PAPER=1024;
 type Pen=CanvasRenderingContext2D;
@@ -84,7 +84,7 @@ function ground(g:Pen,w:World,seed:number) {
   const shore=contours(n,i=>water[i]!==0);
   stroke(g,shore,'#fdeab244',.92);
   stroke(g,shore,'#50613e47',.56);stroke(g,shore,'#fbdf9d',.28);stroke(g,shore,'#fffae1',.112);
-  for(let r=BASE_LEVEL+.5;r<=8;r++){
+  for(let r=BASE_LEVEL+.5;r<=MAX_LEVEL;r++){
     const contour=contours(n,i=>mean[i]>=r);
     stroke(g,contour,'#28512b48',.103);
     g.save();g.translate(-.044,-.097);stroke(g,contour,'#ffffcf52',.069);g.restore();

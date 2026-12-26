@@ -6,7 +6,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
 /* ------------------------------------------------------------------ time and space
  * Tile (x,y): integers, x east 0..w-1, y south 0..h-1. Tile centre is (x+.5, y+.5). One tile is about 4 m.
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
- * Ground height lives on vertices, integer levels 0..8, LEVEL_H world units each.
+ * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
@@ -377,12 +377,19 @@ export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: num
 export interface StampCommand { type: 'stamp'; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
 /** Pick up a part of the zoo and set it down elsewhere, in one go. */
 export interface ShiftCommand { type: 'shift'; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
+export interface MountainSpec {
+  rise: number; // peak above the normal starting level
+  profile: 'ridge' | 'rolling' | 'mesa';
+  finish: 'alpine' | 'granite' | 'canyon' | 'keep';
+}
+
 export type Command =
   | HabitatCommand
   | PlaceCommand
   | StampCommand
   | ShiftCommand
   | { type: 'terrain'; tiles: number[]; terrain: TerrainId; soils?: TerrainId[] }
+  | { type: 'sculpt'; tiles: number[]; op: 'mountain'; shape: MountainSpec }
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null; borderOnly?: boolean }   // without edging, what runs along a path already stays
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
@@ -429,7 +436,7 @@ export type Command =
   | { type: 'loan'; amount: number }                 // positive borrows, negative repays
   | { type: 'continue' };                            // play on after winning or losing
 
-export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
+export interface Outcome { ok: boolean; cost: number; reason?: string; created?: number[]; bad?: number[]; planting?: Omit<Prop, 'id'>[]; spots?: { x: number; y: number }[]; earth?: [number, number][]; soils?: [number,TerrainId][] } // cost > 0 is spending. earth: corners of the ground that move, and to what level. reason: why not, or when ok a caution, or what will happen. bad: tiles or edges that failed validation
 
 export interface SimEvents {
   terrain: { tiles: number[] };                    // terrain type, height, path or ownership changed

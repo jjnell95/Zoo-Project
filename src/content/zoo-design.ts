@@ -13,7 +13,7 @@ import { SCHEMES } from './paints.ts';
 export const CLIMATES={temperate:'Temperate',continental:'Continental',tropical:'Tropical',arid:'Arid',coastal:'Coastal'};
 export const LANDSCAPES={plain:'Meadow',river:'River',lakes:'Lakes',islands:'Islands',bay:'Bay',ridge:'Highlands'};
 export const MAP_SIZES=[40,56,60,64,72,96,128];
-export const MARKS={land:'Clear land',forest:'Woods',fresh:'Pond',salt:'Sea',rise:'Hill',sand:'Beach',path:'Path',bridge:'Boardwalk'};
+export const MARKS={land:'Clear land',forest:'Woods',fresh:'Pond',salt:'Sea',rise:'Hill',summit:'Mountain',mesa:'Mesa',foothills:'Foothills',sand:'Beach',path:'Path',bridge:'Boardwalk'};
 export type Mark=keyof typeof MARKS;
 export type Landscape=keyof typeof LANDSCAPES;
 export const MAX_BRIEF=280, WALK_TO_STOP=8;

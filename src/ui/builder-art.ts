@@ -30,6 +30,14 @@ const drawings:Partial<Record<DrawMode,string>>={
     <path d="M25 6v11m-5-6h10M52 3l-1 14m-6-6 13-2" stroke="#ffb80b" stroke-width="3"/>
     <path d="m9 27 31 14 11-5" stroke="#e0fa79" stroke-width="2"/>`,
   forest:tile()+pine(28,2,.87)+pine(54,1,.91)+pine(41,8,.99),
+  summit:tile()+`<path fill="#728298" d="M8 29l17-19 7 8 10-16 25 25-28 12z"/>
+    <path fill="#bdcdd2" stroke="none" d="M42 3L31 23l-17 7 25 8 2-13 7 3z"/>
+    <path fill="#fffafa" d="M34 15l8-13 14 15-9-4-4 5-4-6z"/>`+pine(18,16,.49),
+  foothills:tile()+`<path d="M9 27q19-32 35-8 11-16 23 8L39 40z" fill="#4c8e63"/>
+    <path d="M19 31q20-23 36 1L38 39z" fill="#a7c253"/>`+pine(44,11,.62),
+  mesa:tile()+`<path fill="#bf5732" d="M13 28l12-18 24-3 14 21-23 11z"/>
+    <path fill="#ec9751" d="M26 11l9 7-2 11-14 1-4-4z"/>
+    <path fill="#ffd57d" d="M25 10l19-5 11 6-20 7Z"/>`,
   rise:tile()+`<path d="M13 28C26 27 25 10 40 6c15 7 15 14 26 21L39 39Z" fill="#92ba39"/>
     <path d="M39 8c15 6 14 16 24 19L40 37l8-9-12-7Z" fill="#467f36" stroke="none"/>
     <path d="M25 21Q40 2 43 9l8 8-9-2-5 4-2-4Z" stroke="none" fill="#fff7dc"/>`+tuft,

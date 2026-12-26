@@ -26,7 +26,7 @@ test('a hill stroke supports its peak, merges repeated touches, and respects a n
   d=sculptHills(d,limit,'raise',[...points,...points]);
   assert.equal(Math.max(...d.tiles),1);
   for(let i=0;i<8;i++){d=sculptHills(d,limit,'raise',points);check(d,limit);}
-  assert.equal(Math.max(...d.tiles),6);
+  assert.equal(Math.max(...d.tiles),9);
   const smaller=hillLimits(12,10,k=>k%12<7);
   const changed=fitHills(d,smaller);check(changed,smaller);
   assert.ok(Math.max(...changed.tiles)>0);

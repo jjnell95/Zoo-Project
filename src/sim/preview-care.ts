@@ -78,6 +78,10 @@ export function previewCare(s:Sim,cmd:Command,quote:Outcome):CarePreview[] {
     world.heights=w.heights.slice();
     for(const [v,height] of quote.earth)world.heights[v]=height;
   }
+  if(quote.soils?.length){
+    world.terrain=w.terrain.slice();
+    for(const [t,id] of quote.soils)world.terrain[t]=terrainIndex(id);
+  }
   let incoming:Building|undefined;
   if(cmd.type==='terrain'){
     world.terrain=w.terrain.slice();

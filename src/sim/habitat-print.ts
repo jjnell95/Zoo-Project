@@ -1,3 +1,4 @@
+import { MAX_LEVEL } from './world.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 // The habitat designer creates ordinary, portable blueprints. It draws an
 // empty enclosure. Animals are adopted into that enclosure after placement.
@@ -111,7 +112,7 @@ export function habitatPrint(s:Sim,p:Enclosure) {
       ...(p.family&&(community??[species]).some(canAdoptFamily)?{family:true}:{}),...(tank?{salinity:sp.salinity??'salt'}:{})}]};
   if(plan.hill.length){
     const rise=print.rise=Array((w+1)*(h+1)).fill(0);
-    for(const t of plan.hill)rise[t.y*(w+1)+t.x]=Math.min(8,t.level);
+    for(const t of plan.hill)rise[t.y*(w+1)+t.x]=Math.min(MAX_LEVEL,t.level);
   }
   if(filter) {
     const mid=left+Math.floor(width/2)-1;

@@ -13,7 +13,7 @@ import { signWords } from './paint.ts';
 import { autoName, PLAIN } from './exhibit-names.ts';
 import { cleanText } from '../core/text.ts';
 import { isSign } from './signs.ts';
-import { SCULPT, corners, tilesAt } from './world.ts';
+import { MAX_LEVEL, SCULPT, corners, tilesAt } from './world.ts';
 
 /* ------------------------------------------------------------------ turning */
 const FULL = Math.PI * 2;
@@ -220,7 +220,7 @@ export function soundPrint(p: Blueprint): boolean {
   if (![p.soil, p.path, p.fence, p.plants, p.stands, p.rooms].every(Array.isArray) || p.soil.length !== n || p.path.length !== n) return false;
   for (let i = 0; i < n; i++) if ((p.soil[i] !== null && !own(TERRAIN, p.soil[i])) || (p.path[i] !== null && !own(PATHS, p.path[i]))) return false;
   if (p.edging !== undefined && (!Array.isArray(p.edging) || p.edging.length !== n || !p.edging.every((t, i) => t === null || (own(EDGINGS, t) && p.path[i])))) return false;
-  if (p.rise !== undefined && (!Array.isArray(p.rise) || p.rise.length !== corners || !p.rise.every(l => whole(l, 0, 8)))) return false;
+  if (p.rise !== undefined && (!Array.isArray(p.rise) || p.rise.length !== corners || !p.rise.every(l => whole(l, 0, MAX_LEVEL)))) return false;
   const edges = new Set<number>(); for (const f of p.fence) { if (!Array.isArray(f) || !whole(f[0], 0, edgeCount(p.w, p.h) - 1) || !own(BARRIERS, f[1]) || edges.has(f[0])) return false; edges.add(f[0]); }
   const full = new Uint8Array(n), walls = new Uint8Array(n);
   for (const b of p.stands) {

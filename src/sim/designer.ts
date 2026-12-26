@@ -1,10 +1,11 @@
+import { mountainField, SUMMIT } from './mountains.ts';
 // Custom maps use a single generator in the survey map, new game and
 // replay. Painting woods, soil or a path overrides only those tiles.
 import type { NewGame } from '../core/game.ts';
 import type { PropId, ScenarioDef, TerrainId } from '../core/types.ts';
 import { idx, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
-import { BASE_LEVEL, makeLand, noise, corners, relax, terrainIndex, waterAt, type FreshLand } from './world.ts';
+import { BASE_LEVEL, tilesAt, makeLand, noise, corners, relax, terrainIndex, waterAt, type FreshLand } from './world.ts';
 import { money } from '../core/money.ts';
 import { customGoal, starterLines, seedFrom, isGate, validGround, readDesign, type ZooDesign } from '../content/zoo-design.ts';
 import { STYLES } from '../content/architecture.ts';
@@ -207,7 +208,7 @@ export function customLand(d:ZooDesign):FreshLand {
       else if(height>4.24) t=d.climate==='continental'?'snow':'scree';
       else if(broad>.71 && patch>.29) t=plain[2];
     }
-    if(mark==='forest'||mark==='land'||mark==='rise') t=plain[0];
+    if(mark==='forest'||mark==='land'||mark==='rise'||mark==='summit'||mark==='mesa'||mark==='foothills') t=plain[0];
     if(region&&t!=='salt'&&t!=='fresh'&&t!=='meltwater'&&mark!=='land'){
       t=region==='desert'&&desertEdge(d,i,patch)
         ?patch+group>.98?'desert_pavement':'straw'
@@ -252,6 +253,41 @@ export function customLand(d:ZooDesign):FreshLand {
     }
   }
   relax(w);
+  // Contour a complete stroke at once. Keep the player's clearings,
+  // shorelines and surveyed paths intact even at a mountain's foot.
+  const marks=Object.keys(d.marks).map(Number);
+  for(const style of ['foothills','mesa','summit'] as const){
+    const stroke=marks.filter(t=>d.marks[t]===style);
+    if(!stroke.length)continue;
+    const spec={...SUMMIT};
+    if(style==='foothills'){spec.profile='rolling';spec.rise=5;spec.finish='granite';}
+    if(style==='mesa'){spec.profile='mesa';spec.rise=9;spec.finish='canyon';}
+    if(style==='summit')spec.rise=14;
+    const mountain=mountainField(w,stroke,spec,seed,v=>tilesAt(w,v).some(t=>
+      !validGround(n,t)||!!w.path[t]||!!waterAt(w,t)||d.marks[t]==='land'||d.marks[t]==='sand'));
+    w.heights.set(mountain.heights);
+    const exposed=new Set<number>();
+    for(const [t,id] of mountain.soils){
+      w.terrain[t]=terrainIndex(id);
+      if(id!=='needlebed'&&id!=='alpine_meadow'&&id!=='lichen_rock'&&d.marks[t]!=='forest')exposed.add(t);
+    }
+    // Above the tree line: scattered granite outcrops and cushions
+    // anchored between the stones. Deliberately painted woods stay.
+    fresh.plants=fresh.plants.filter(p=>!exposed.has(p.tile));
+    if(d.trees>0&&style!=='mesa')for(const [tile,id] of mountain.soils){
+      if(!exposed.has(tile)||id==='snow'||id==='glacier')continue;
+      const x=tile%n,y=(tile/n)|0;
+      // Rockfalls lie in small fans below a cliff. The flowers sit
+      // only on gentler ledges, always below the permanent snow.
+      const fan=noise(x/3.2,y/3.2,seed+955);
+      if(fan<.442||hash2(x,y,seed+936)>.0041*d.trees*(fan-.297))continue;
+      const z=corners(w,tile).map(v=>w.heights[v]);
+      const shelf=Math.max(...z)-Math.min(...z)<2;
+      if(fan>.65&&!shelf&&hash2(x,y,seed+937)<.524)fresh.plants.push({def:'granite_stack',tile});
+      else fresh.plants.push({def:shelf&&hash2(x,y,seed+938)<.67?'moss_campion':'granite_boulder',
+        tile,quarter:Math.floor(hash2(x,y,seed+939)*4)});
+    }
+  }
   if(d.banks)plantBanks(fresh,d,seed);
   return fresh;
 }
