@@ -1,3 +1,4 @@
+import { designSpecies } from '../sim/coastal.ts';
 import type { BuildingId, PropId, Rot } from '../core/types.ts';
 import { canClump, growsOn, PLANT_SIZES } from '../core/roots.ts';
 import { isLedgeStone, LEAPERS } from '../core/ledge.ts';
@@ -23,7 +24,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   const start=habitatPrint(sim,p);
   if(!start)return h('div',null,'Choose an enclosure shape first.',btn('Back',()=>done()));
   let layout:Layout=start;
-  const leaves=plantMenu(sim,[p.species,...p.neighbors??[]].map(id=>SPECIES[id]),start.print.soil);
+  const leaves=plantMenu(sim,designSpecies(p),start.print.soil);
   const groups=['Move','Plants','Rocks','Clear'] as const;
   type Mode=typeof groups[number];
   const greens=[...leaves.canopy,...leaves.undergrowth];

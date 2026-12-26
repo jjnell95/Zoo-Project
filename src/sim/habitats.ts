@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped } from './coastal.ts';
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
@@ -94,6 +95,7 @@ export interface Arrangement {
 }
 /** Controls for designing a portable layout, independent of site elevations. */
 export interface Furnishings extends PlantChoice {
+  shore?:boolean; // a pinniped beach, with a saltwater pool inside a land fence
   groups?:GroupPlans;
   arrangement?:Arrangement;
   /** Undefined uses the species recommendation. Null shelter and no toys leave space to build by hand. */
@@ -135,7 +137,7 @@ export function sharedFences(s:Sim,sp:SpeciesDef,neighbors:readonly SpeciesDef[]
 }
 
 export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing): Habitat {
-  const sp = SPECIES[cmd.species], defaults=dimensions(sp, cmd.style, cmd.boxWidth);
+  const sp = homeSpecies(cmd.species,!drawing?.shore), defaults=dimensions(sp, cmd.style, cmd.boxWidth);
   const {width,depth}=drawing??defaults;
   const seed = SPECIES_IDS.indexOf(sp.id) * 1193 + cmd.variation, tank = sp.water === 'aquatic', box = cmd.style === 'box';
   const rnd = (n: number) => hash2(n, seed, 73), x0 = cmd.x - (width >> 1), y0 = cmd.y - (depth >> 1);
@@ -200,7 +202,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   // approach behind it. A keeper's explicit tile choice still wins.
   const bank=new Set<number>();
   if(drawing&&!tank&&free.size<cells.length&&!CANOPY_BIRDS.has(sp.id)){
-    const water=new Set(cells.filter(c=>TERRAIN[c.soil].water==='fresh').map(c=>c.key));
+    const beach=pinniped(sp.id);
+    const water=new Set(cells.filter(c=>TERRAIN[c.soil].water===(beach?'salt':'fresh')).map(c=>c.key));
     const possible=cells.filter(c=>free.has(c.key)).map(c=>{
       const edges=[width,-width,...c.i>0?[-1]:[],...c.i<width-1?[1]:[]];
       if(!edges.some(d=>water.has(c.key+d)))return;
@@ -211,7 +214,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const count=Math.min(Math.max(2,...residents.map(q=>q.groupMin)),5,Math.floor(free.size/6));
     // Spread feeding moose along the shore so their heads and antlers
     // do not converge on one spot, even with a food tray by the pond.
-    if(sp.id==='moose'&&possible.length){
+    if(beach){
+      // Reserve the most open banks for the group to rest together.
+      for(const t of possible.slice(0,Math.max(count,Math.ceil(possible.length*.7))))bank.add(t.key);
+    }else if(sp.id==='moose'&&possible.length){
       const limit=Math.min(possible.length,Math.max(count,3));
       while(bank.size<limit){
         const spacing=(k:number)=>Math.min(3,...[...bank].map(b=>

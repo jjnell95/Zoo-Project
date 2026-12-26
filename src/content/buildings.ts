@@ -144,7 +144,7 @@ const ALSO: Partial<Record<BuildingId, SpeciesId[]>> = {
   browse_rack:['bairds_tapir','fallow_deer'],
   toy_ball: ['scottish_wildcat','canada_lynx','sand_cat','sable','sloth_bear','blackbuck','coyote','amur_tiger','honey_badger','wild_ass','pallas_cat', 'japanese_macaque'], salt_lick: ['addax','fallow_deer','bairds_tapir','cape_porcupine','gaur','nilgai','chital','blackbuck','bighorn','elk','whitetail','eland','waterbuck','wild_ass','sulcata','gerenuk', 'crested_porcupine'], scent_post: ['scottish_wildcat','canada_lynx','sand_cat','sable','binturong','coyote','american_badger','amur_tiger','honey_badger','aardwolf','waterbuck','eland','gerenuk', 'pallas_cat'], hide_box: ['american_badger','honey_badger','aardwolf','guineafowl','sulcata','pallas_cat', 'crested_porcupine'],
   mud_wallow:['gaur','elk','bairds_tapir'],float_toy:['bairds_tapir','fishing_cat','painted_stork','trumpeter_swan','sandhill_crane'],
-  ice_block:['sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata'],
+  ice_block:['walrus','sea_lion','sable','great_grey_owl','canada_lynx','amur_tiger'], basking_lamp:['sulcata'],
   puzzle_feeder: ['sable','european_badger','binturong','sand_cat','roadrunner','great_grey_owl','brush_tailed_porcupine','cape_porcupine','sloth_bear','painted_stork','wild_turkey','sandhill_crane','american_badger','coyote','guineafowl','honey_badger','aardwolf','gerenuk', 'pallas_cat', 'crested_porcupine', 'japanese_macaque'], tire_swing: ['japanese_macaque'], climbing_frame: ['japanese_macaque'],
 };
 for (const [id, more] of Object.entries(ALSO) as [BuildingId, SpeciesId[]][]) { const d = BUILDINGS[id]; if (Array.isArray(d.likes)) d.likes = [...d.likes, ...more]; }

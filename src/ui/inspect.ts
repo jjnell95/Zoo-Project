@@ -1,3 +1,4 @@
+import { homeSpecies } from '../sim/coastal.ts';
 // The panel on the right: whatever the player last clicked, in tabs.
 import { canDesign } from '../content/architecture.ts';
 import { h, Binds, editable, segmented, type Child } from './dom.ts';
@@ -105,7 +106,7 @@ export class Inspector {
       h('div', { class: 'facts2' }, row(bb, 'Age', () => `${age()}${api.isAdult(sim, A()) ? '' : `, a ${youngWord(a.species)}`}`), row(bb, 'Right now', () => habitWord(sim, A()) ?? doing(A())), h('div', { class: 'kv' }, h('span', null, 'Lives in'), bb.swap(h('b'), () => home()?.name ?? '', () => home() ? refLink(app, () => ({ type: 'exhibit', id: A().exhibit }), home()!.name) : 'No exhibit')),
         coatOfAnimal(a) ? row(bb, a.species==='peafowl'?'Plumage':'Coat',()=>coatOfAnimal(A())?.name??'') : null,
         row(bb, 'Last meal', () => A().act === 'eat' ? 'Eating now' : since(sim.state.tick, A().ateAt)),
-        SPECIES[a.species].water!=='aquatic'?row(bb,'At feeding time',()=>RATIONS[rationFor(a.species)][0]):null,
+        homeSpecies(a.species,!!home()?.tank).water!=='aquatic'?row(bb,'At feeding time',()=>RATIONS[rationFor(a.species)][0]):null,
         row(bb, 'Last sleep', () => A().act === 'sleep' ? 'Asleep' : since(sim.state.tick, A().sleptAt)),
         bb.show(row(bb, 'Expecting', () => { if (A().damOfYoung) return a.species === 'seahorse' ? 'Carrying eggs in his pouch' : 'Carrying eggs under his tail'; const m = Math.ceil((A().pregnant - sim.state.tick) / TICKS_PER_MONTH); return m <= 1 ? 'A baby any day now!' : `A baby in ${plural(m, 'month')}`; }), () => A().pregnant > 0))];
     const needs = (bb: Binds) => [this.advice(bb, tips, `${A().name} has everything a ${spoken(a.species)[0]} could want.`, toStaff), section('How they feel', h('div', { class: 'meters' }, meter(bb, 'Rested', () => A().energy), meter(bb, 'Company', () => A().social), meter(bb, 'Fun', () => A().stimulation))), section('How the exhibit fits', bb.list(h('div', { class: 'meters' }), () => api.suitability(sim, A()).parts, p => p.key, (g, b2) => meter(b2, g().label, () => g().score)))];
@@ -171,7 +172,7 @@ export class Inspector {
     const suits = () => { const d = sim.d.versions, k = [d.terrain, d.props, d.barriers, d.buildings, d.exhibits, sim.state.research.done.length].join(); if (k !== fitsAt) { fitsAt = k; fits = adviceIn(sim, id).filter(a => a.key !== 'empty'); } return fits; };
     const key = () => {
       const t = app.tools.tool, empty = !sim.d.animalsIn(id).length;
-      if (empty && !planOf(sim, id) && t?.kind === 'animal' && (SPECIES[t.id].water === 'aquatic') === tank) planFor(sim, id, t.id);
+      if (empty && !planOf(sim, id) && t?.kind === 'animal' && (homeSpecies(t.id,tank).water === 'aquatic') === tank) planFor(sim, id, t.id);
       const r = readyFor(sim, id); return r ? `${r.species.join()} ${r.planned} ${r.rows.map(x => x.text).join('|')} ${r.species.length ? '' : suits().map(a => a.text).join('|')}` : '';
     };
     return b.swap(h('section', { class: 'sec ready' }), key, () => {

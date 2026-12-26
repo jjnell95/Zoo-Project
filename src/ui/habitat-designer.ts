@@ -1,3 +1,4 @@
+import { designSpecies, homeSpecies, pinniped } from '../sim/coastal.ts';
 import type { Rot, Sim, SpeciesId, TerrainId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import { cleanText } from '../core/text.ts';
@@ -136,7 +137,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       draft?.rooms[0].feedingSpot!==undefined?'Feeding spot saved.':'The feeding spot is blocked. Staff will choose another spot.';
     resetMeal.hidden=!p.feedingSpot;
     const shortage=layout?layout.need-layout.area:0;
-    const sp=SPECIES[p.species],reason=sim.canBuy(p.species).reason;
+    const sp=homeSpecies(p.species,!p.shore),reason=sim.canBuy(p.species).reason;
     rating.disabled=!valid;
     if(!draft || !layout || !valid) {
       results.clear();fill(rating,'No rating');
@@ -163,14 +164,17 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     const stands=draft.stands;
     const wet=draft.soil.filter(t=>t&&TERRAIN[t].water).length;
     const full=sp.water!=='aquatic'&&wet>=layout.area;
+    const noSalt=p.shore&&!draft.soil.some(t=>t&&TERRAIN[t].water==='salt');
     if(full)place.disabled=save.disabled=watch.disabled=true;
+    if(noSalt)watch.disabled=true;
     const low=[...results].sort((a,b)=>a[1].score-b[1].score)[0];
     const advice=low&&low[1].score<85?[...low[1].parts].sort((a,b)=>a.score-b.score).find(t=>t.advice)?.advice:undefined;
-    if(p.paint&&sp.water!=='aquatic')area.textContent+=' · '+Math.round(wet/layout.area*100)+'% water';
+    if(p.shore)area.textContent=plural(layout.area-wet,'land tile')+' · '+plural(wet,'water tile');
+    else if(p.paint&&sp.water!=='aquatic')area.textContent+=' · '+Math.round(wet/layout.area*100)+'% water';
     const missed=[...p.shelter?[p.shelter]:[],...p.toys??[]].find(id=>!stands.some(b=>b.def===id));
     const reel=draft.stands.find(q=>q.def==='lure_reel'),paths=reel&&sketchLanes(draft,reel);
     const blocked=paths&&!(reel?.course?paths.valid(reel.course):paths.automatic());
-    const warning=full?'Leave some dry ground. Use Paint terrain to change the shoreline.':missed?'No room for '+BUILDINGS[missed].name+'. Increase the enclosure size or change the layout.':target && p.walk==='none'?'Add a viewing path under Paths to link the habitat to '+target.name+'.':
+    const warning=noSalt?'Paint some salt water under Terrain before inviting animals.':full?'Leave some dry ground. Use Paint terrain to change the shoreline.':missed?'No room for '+BUILDINGS[missed].name+'. Increase the enclosure size or change the layout.':target && p.walk==='none'?'Add a viewing path under Paths to link the habitat to '+target.name+'.':
       blocked?'Chase course blocked. Choose a start under Enrichment or move the reel.':
       reason || (shortage>0?'Add '+plural(shortage,'tile')+' for this group, or choose Fit group.':
       sp.water==='aquatic' && !p.filter?'Build near a water filter or add one under Terrain.':
@@ -206,8 +210,25 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     return field([label,amount],el);
   };
   const pages=tabs.map(word=>btn(word,()=>{activeGroup=undefined;tab=word;render();app.sfx('click');}));
+  // A shoreline and a deep tank need different plants, fences and
+  // equipment. Keep both designs when comparing them in the same draft.
+  const waterDrafts=new WeakMap<Enclosure,Partial<Enclosure>>();
+  function changeWater(shore:boolean){
+    if(!!p.shore===shore)return;
+    const saved=waterDrafts.get(p),keep:Partial<Enclosure>={};
+    for(const k of ['arrangement','paint','elevations','shelter','toys','course','filter','sections','water','feedingSpot',
+      'fence','window','canopy','undergrowth','stone'] as const){
+      if(k in p)Object.assign(keep,{[k]:p[k]});
+      delete p[k];
+    }
+    waterDrafts.set(p,keep);
+    p.shore=shore;
+    p.filter=!shore;
+    if(saved)Object.assign(p,saved);
+    else if(shore)p.window=sharedFences(sim,homeSpecies(p.species,false),designSpecies(p).slice(1)).find(b=>b.id==='glass_wall')?.id;
+  }
   function waterLevel() {
-    const residents=[p.species,...p.neighbors??[]].map(id=>SPECIES[id]);
+    const residents=designSpecies(p);
     const natural=Object.entries(sharedTerrain(residents,Math.max(1,p.width*p.depth))).reduce((sum,[k,n])=>
       sum+(TERRAIN[k as TerrainId].water?n:0),0);
     const initial=Math.round((p.water??natural)*100);
@@ -221,9 +242,17 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   const arrangeButton=()=>btn('Arrange in 3D',arrange,{icon:'move',cls:'ha-open'});
   function render() {
     pages.forEach((b,i)=>b.setAttribute('aria-pressed',String(tabs[i]===(tab==='Planting'?'Terrain':tab))));
-    const sp=SPECIES[p.species], tank=sp.water==='aquatic';
-    const fences=sharedFences(sim,sp,p.neighbors?.map(id=>SPECIES[id])).map(b=>b.id);
-    const layersAvailable=plantMenu(sim,[sp,...(p.neighbors??[]).map(id=>SPECIES[id])]);
+    const [sp,...others]=designSpecies(p),tank=sp.water==='aquatic';
+    const coast=()=>{
+      if(!pinniped(p.species))return null;
+      if(others.some(q=>!pinniped(q.id)))return h('small',null,'Your companions need a tank. Remove them to design a shore.');
+      return choose('Water habitat',['shore','tank'] as const,p.shore?'shore':'tank',
+        k=>k==='shore'?'Beach and saltwater pool':'Deep aquarium tank',k=>{
+          changeWater(k==='shore');render();
+        });
+    };
+    const fences=sharedFences(sim,sp,others).map(b=>b.id);
+    const layersAvailable=plantMenu(sim,[sp,...others]);
     const planting=(label:string,key:Layer)=>{
       const list=layersAvailable[key];
       if(!list.length)return null;
@@ -276,19 +305,19 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       });
       fill(controls,members.length>1&&h('div',{class:'hp-care-tabs gc-switches'},switches.map(t=>t.b)),editor);
     }else if(tab==='Animals'){
-      fill(controls,wantedAnimals(),groupPlan(app,p,next=>{
+      fill(controls,wantedAnimals(),coast(),groupPlan(app,p,next=>{
         const adding=next.length>(p.neighbors?.length??0);
         if(p.groups){
           for(const id of p.neighbors??[])if(!next.includes(id))delete p.groups[id];
           if(!Object.keys(p.groups).length)delete p.groups;
         }
         p.neighbors=next;
-        const items=furnishings(sim,[sp,...next.map(id=>SPECIES[id])]);
-        const beds=plantMenu(sim,[sp,...next.map(id=>SPECIES[id])]);
+        const items=furnishings(sim,[sp,...next.map(id=>homeSpecies(id,tank))]);
+        const beds=plantMenu(sim,[sp,...next.map(id=>homeSpecies(id,tank))]);
         for(const key of layers)if(p[key]&&!beds[key].includes(p[key]!))delete p[key];
         if(p.toys)p.toys=p.toys.filter(id=>items.toys.includes(id));
         if(p.shelter&&!items.shelters.includes(p.shelter))delete p.shelter;
-        const safe=sharedFences(sim,sp,next.map(id=>SPECIES[id]));
+        const safe=sharedFences(sim,sp,next.map(id=>homeSpecies(id,tank)));
         if(!safe.some(b=>b.id===p.fence))delete p.fence;
         if(!safe.some(b=>b.id===p.window))delete p.window;
         if(adding){
@@ -320,7 +349,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       arrangeButton(),planting('Trees','canopy'),planting(tank?'Aquatic plants':'Ground plants','undergrowth'),planting('Rock type','stone'),
       h('small',null,'Pick a favorite for each layer. Choose None to leave room for plants you add later.'),
       btn('Shuffle landscape',()=>{p.variation++;update();},{icon:'tree'}));
-    else if(tab==='Terrain')fill(controls,
+    else if(tab==='Terrain')fill(controls,coast(),
       h('div',{class:'hp-sizes hp-plant-top'},
         btn('Paint terrain',paint,{icon:'brush',kind:'main'}),
         btn('Plants and rocks',()=>{tab='Planting';render();},{icon:'tree'})),
@@ -340,7 +369,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         h('small',null,'Connect this walk to the entrance path. The name above the model appears on the exhibit sign.'),
       ]);
     update();
-    if(tab==='Suitability')fill(controls,careBreakdown(app,results));
+    if(tab==='Suitability')fill(controls,careBreakdown(app,results,tank));
   }
   const feeding=h('small');
   const resetMeal=btn('Reset spot',()=>{delete p.feedingSpot;update();});

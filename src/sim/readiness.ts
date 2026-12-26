@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // Is this exhibit ready for animals? A short list anybody can read: the fence, the ground and plants, water, shelter, room, how those who live there get along, somebody to feed them, and a path for guests.
 // Nothing new is measured here. Every row asks the same question the advice, the alarms and the staff ask, so that the list and the sentences under it never disagree.
 import type { Sim, SpeciesId, StaffRole, SuitabilityPart } from '../core/types.ts';
@@ -59,7 +60,7 @@ export function readiness(s: Sim, exhibit: number, intended?: SpeciesId): Readin
 
   if (species.length) {
     // The wrong kind of home comes before any fence: water animals in a tank, the others on land.
-    const wet = species.find(id => SPECIES[id].water === 'aquatic' && !e.tank), dry = species.find(id => SPECIES[id].water !== 'aquatic' && e.tank), out = e.tank ? undefined : species.map(id => holds(s, exhibit, id)).find(h => !h.ok);
+    const wet = species.find(id => homeSpecies(id,e.tank).water === 'aquatic' && !e.tank), dry = species.find(id => SPECIES[id].water !== 'aquatic' && e.tank), out = e.tank ? undefined : species.map(id => holds(s, exhibit, id)).find(h => !h.ok);
     const text = wet ? `${upper(spoken(wet)[1])} live in water. Make a tank with aquarium glass all the way around.` : dry ? `This is a tank. ${upper(spoken(dry)[1])} need dry land.` : out ? upper(out.reason) : '';
     rows.push(text ? { key: 'fence', label: e.tank ? 'Glass' : 'Fence', done: false, text, ask: wet ? 'make a tank' : dry ? 'build a fence on land' : 'build a stronger fence', tip: { key: 'fence', text, gain: 1 } }
       : { key: 'fence', label: e.tank ? 'Glass' : 'Fence', done: true, text: e.tank ? 'There is glass all the way around.' : `It holds ${who}.` });

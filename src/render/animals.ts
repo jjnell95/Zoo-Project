@@ -1,3 +1,4 @@
+import { pinniped } from '../sim/coastal.ts';
 // All animals, instanced per part and animated procedurally.
 //
 // How to add a species
@@ -181,6 +182,7 @@ class Batch {
 
 /** Everything remembered about one animal between frames. */
 interface Actor {
+  beach?:boolean;
   a: Animal; rig: Rig; batches: Batch[]; cue: Cue; seen: number;
   skin?: ArtSkin;
   pigment: number;
@@ -397,14 +399,14 @@ export class AnimalRenderer {
       if (L.serpentine) traceSpine(J, w, root, k.floor - k.y, this.relief);
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
       // Warm colours vanish first with depth. Keep the markings clear at eye level.
-      const lit = L.swimmer ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
+      const lit = L.swimmer && !k.beach ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
       // A soaked coat is darker, and stays so for a while on the bank.
       const soaked = 1 - .21*k.damp, hue = k.hue ?? PLAIN_HUE;
       const tr = hue[0] * k.tone[0] * (1 + (.98 - .67*depth) * lit) * k.apart * soaked;
       const tg = hue[1] * k.tone[1] * (1 + (.42 - .21*depth) * lit) * k.apart * soaked;
       const tb = hue[2] * k.tone[2] * (1 + .23 * lit) * k.apart * (soaked + .05*k.damp);
       // Heights 0..6.2 fit a byte in units of 1/40 tile. Zero means dry.
-      const surface = L.swimmer && c.dry < .5 ? Math.round(40 * (star ? star.water : y + TANK_DEPTH)) : 0;
+      const surface = L.swimmer && c.dry < .5 ? Math.round(40 * (star ? star.water : y + (k.beach?-POND_SURFACE:TANK_DEPTH))) : 0;
       const spine = L.serpentine && (k.spine ??= new Float32Array(3 * k.batches.length));
       const drawing = art.animal(a.species,k.rig.box.max.y*k.scale*dots,!!k.skin);
       if (drawing) {
@@ -617,7 +619,7 @@ export class AnimalRenderer {
   /** Emit from the surface contact, at intervals of distance travelled.
    * A stationary or submerged animal leaves the last wave to die away. */
   private wake(k: Actor, w: World, star?: Turn) {
-    const {cue:c, rig:r, feet} = k, tank = !!r.plan.swimmer;
+    const {cue:c, rig:r, feet} = k, tank = !!r.plan.swimmer && !k.beach;
     if ((c.dive ?? 0) > .35 || (c.porpoise?.air??0)>.28) { k.wake=0; return; }
     if (tank ? c.air < .5 || c.over > .02 || c.dry > .05 :
       c.act === 'fly' || c.act === 'perch' || !waterAt(w,k.x,k.z)) {
@@ -797,7 +799,20 @@ export class AnimalRenderer {
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
     if(penguin(a.species))c.dive=c.porpoise?.under??0;
     if (dives(a.species)) this.dip(k, a, w, sim.state.tick - 1 + alpha, step, snap, held);
-    if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
+    k.beach=!!(S&&!star&&pinniped(a.species)&&sim.d?.byId.exhibit(a.exhibit)?.tank===false);
+    if (S&&k.beach) {
+      // Keep the belly on the sloping bank until the water takes its
+      // weight. Sample beyond the hips too so flippers leave the ground
+      // gradually as the animal moves through the shallows.
+      const reach=.24*r.spec.len*k.scale, dx=reach*Math.cos(k.heading), dz=reach*Math.sin(k.heading);
+      const water=(x:number,z:number)=>this.relief?waterness(this.relief,x,z):+!!waterAt(w,x,z);
+      const depth=.5*water(x,z)+.25*(water(x+dx,z+dz)+water(x-dx,z-dz));
+      const mix=clamp((depth-.23)/.61,0,1),float=mix*mix*(3-2*mix);
+      c.dry=1-float;c.air=float;c.over=0;c.spin=0;
+      const ground=Math.min(0,r.belly)*k.scale;
+      k.sink=lerp(ground,POND_SURFACE-(S.ride??0)*k.scale,float);
+      this.soak(k,float>.55,held,snap);
+    } else if (S) {   // breathers ride up until the back shows. Anything that has lost its tank lies on its belly
       const lastAir = c.air, u = S.ride === null ? 0 : Math.min(1, Math.max(0, (y - TANK_DEPTH + 0.27) / 0.16)); c.air = u * u * (3 - 2 * u);
       c.dry += ((sim.d && !sim.d.byId.exhibit(a.exhibit)?.tank ? 1 : 0) - c.dry) * ease;
       const long = r.spec.len * k.scale, high = Math.max(0, (y - TANK_DEPTH) / (0.22 * long)), out = Math.min(1, high), was = c.over; c.over = out * out * (3 - 2 * out);

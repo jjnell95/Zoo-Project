@@ -139,6 +139,7 @@ export function actWord(a: AnimalAct, species?: SpeciesId, onRock = false): stri
 }
 /** What an animal is up to, in a few words. */
 export function doing(a: Pick<Animal, 'act' | 'species' | 'plan' | 'aloft' | 'sire'>): string {
+  if(a.plan==='haul')return a.act==='sleep'?'Asleep on shore':a.act==='sit'?'Resting on shore':'Hauling out';
   if(!a.aloft&&a.plan==='feed'&&SPECIES[a.species].water!=='aquatic'){
     if(a.act==='eat')return RATIONS[rationFor(a.species)][1];
     if(a.act==='walk'||a.act==='run')return 'Heading for food';

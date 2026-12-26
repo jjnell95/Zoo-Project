@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
 import type { Sim, Animal, Building, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
 import { SPECIES, TERRAIN, soilType, TERRAIN_IDS, PROPS, PROP_IDS, BUILDINGS, BUILDING_IDS, RESEARCH } from '../content/index.ts';
@@ -342,6 +343,17 @@ function water(c: Case): Judged {
       return say ? `${cloudy} ${say}` : '';
     } };
   }
+  if (!ex.tank && pinniped(sp.id)) {
+    const access=beachAccess(c.s,ex),problem=beachIssue(access);
+    if(problem)return {score:0,advice:problem};
+    const group=[c.own,...c.others.filter(o=>pinniped(o.species))].reduce((n,q)=>n+q.adults+q.young,0);
+    const beach=Math.max(2,group*2),pool=Math.max(3,Math.round((sp.terrain.salt??.58)*f.tiles));
+    const room=access.dry/beach,water=access.salt/(pool*NEARLY);
+    const score=100*Math.min(room,water,1)*(.5+ex.waterQuality/200);
+    const advice=room<Math.min(1,water)?'Widen the dry beach so everyone can rest together. Leave '+beach+' clear tiles beside the pool.':
+      water<1?'Enlarge the saltwater pool to about '+pool+' tiles. Keep a dry bank for resting.':'Keep the pool clean and the beach open.';
+    return {score,advice};
+  }
   if (sp.water === 'drink') {
     if (fresh > 0 || ex.tank) return { score: 100, advice: '' };
     return { score: salt ? 30 : 35, advice: `${They(c)} need${s} a tile or two of fresh water to drink.${salt ? ' Salt water will not do.' : ''}` };
@@ -436,7 +448,7 @@ function ropes(c: Case): Judged {
 }
 function enrichment(c: Case): Judged {
   if (isTreetop(c.sp.id)) return ropes(c);
-  const { s, f, sp } = c, all = likedToys(sp.id), full = Math.min(ENOUGH_TOYS, all.length);
+  const { s, f, sp } = c, all = likedToys(sp.id).filter(id=>c.ex.tank||BUILDINGS[id].place!=='tank'), full = Math.min(ENOUGH_TOYS, all.length);
   if (!full) return null;
   const blocked = f.springs && all.includes('hot_spring') && !f.springs.some(access => canBathe(access, sp.id));
   // The player can change the starting point without moving the reel.
@@ -477,7 +489,7 @@ export function gains(fit: Suitability): number[] {
   }, now = score(-1);
   return fit.parts.map((_, i) => score(i) - now);
 }
-const caseFor = (s: Sim, ex: Exhibit, id: SpeciesId, by: Map<SpeciesId, Company>, own: Company, f = facts(s, ex)): Case => ({ s, ex, f, sp: SPECIES[id], own, others: [...by.values()].filter(c => c.species !== id) });
+const caseFor = (s: Sim, ex: Exhibit, id: SpeciesId, by: Map<SpeciesId, Company>, own: Company, f = facts(s, ex)): Case => ({ s, ex, f, sp: homeSpecies(id,ex.tank), own, others: [...by.values()].filter(c => c.species !== id) });
 
 /** How well its exhibit suits this animal. An animal on the loose has no exhibit and scores 0. `fine` is the score at which a part has nothing more to say. */
 export function suitability(s: Sim, a: Animal, fine = FINE): Suitability {

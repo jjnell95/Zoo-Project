@@ -35,6 +35,7 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.ledge&&a.plan==='perch')return ledgeWord(a,s.state.tick);
+  if(a.plan==='haul')return a.act==='sit'?'Resting on shore':a.act==='sleep'?'Asleep on shore':'Hauling out onto the beach';
   if(a.plan==='launch')return 'Heading to the pool';
   if(a.plan==='dive'){
     const d=diveAt(a,s.state.tick);

@@ -1,3 +1,4 @@
+import { homeSpecies } from '../sim/coastal.ts';
 import type { BarrierId, ModelResident, Rot } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import { colorIndex } from '../core/animal-colors.ts';
@@ -29,7 +30,7 @@ const percent=(n:number)=>Math.round(n*100)+'%';
 export function sketchFence(app:App,source:Enclosure,turn:Rot,flip:boolean,animals:boolean,done:(pattern?:SectionPattern)=>void){
   const s=app.sim(),auto=habitatPrint(s,{...source,sections:undefined}),plan=habitatPrint(s,source);
   if(!auto||!plan)return h('div',null,'Choose an enclosure first.',btn('Back',()=>done()));
-  const options=sharedFences(s,SPECIES[source.species],source.neighbors?.map(id=>SPECIES[id])).map(b=>b.id);
+  const options=sharedFences(s,homeSpecies(source.species,!source.shore),source.neighbors?.map(id=>homeSpecies(id,!source.shore))).map(b=>b.id);
   const base=auto.print;
   return editor(app,{base,sections:draftSections(base,options),options,start:new Map(plan.print.fence),
     residents:()=>animals},turn,flip,materials=>done(materials?sectionPattern(base,auto.frame,materials):undefined));

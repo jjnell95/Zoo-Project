@@ -1,3 +1,4 @@
+import { pinniped } from '../sim/coastal.ts';
 // What the four big buttons offer: one flat list of things to build and adopt, sorted into tabs, with prices, plain words and reasons for locks.
 import type { Blueprint } from '../core/blueprint.ts';
 import { PRINT_TOOLS, libraryItems, printItemOf, printLock, starterItems } from './print-items.ts';
@@ -74,7 +75,7 @@ export function buildingFacts(d: BuildingDef): string[] {
 export const groupWords = (s: SpeciesDef) => s.groupMax <= 1 ? 'Lives alone' : s.groupMin <= 1 ? `Alone or up to ${s.groupMax}` : `Groups of ${s.groupMin} to ${s.groupMax}`;
 export function speciesFacts(s: SpeciesDef): string[] {
   const f = [`${groupWords(s)}. Needs ${plural(s.space, 'tile')}${s.spaceEach ? `, and ${s.spaceEach} more for each friend` : ''}.`, `Food costs ${money(s.foodCost)} a month.`];
-  if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
+  if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if(pinniped(s.id))f.push('Choose a beach with a saltwater pool or a deep tank in Habitats.'); else if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
   if (CANOPY_BIRDS.has(s.id)) f.push('Choose Perches under Foliage. Leave a clear route between two branches.');
   if (isTreetop(s.id)) f.push('Lives on ropes. Put up two or more climbing poles, under Toys.');
   if (s.danger >= 2) f.push('Dangerous if it gets out.'); return f;
@@ -137,7 +138,7 @@ function neighborly(id: SpeciesId, who: readonly SpeciesId[]): -1 | 0 | 1 {
   return best;
 }
 /** Will this fence hold the animal? */
-export const fenceHolds = (id: keyof typeof BARRIERS, s: SpeciesDef) => { const d = BARRIERS[id]; return d.height >= s.jump && d.strength >= s.force && !(s.climbs && d.climbable && d.height < 4) && !!d.tank === (s.water === 'aquatic'); };
+export const fenceHolds = (id: keyof typeof BARRIERS, s: SpeciesDef) => { const d = BARRIERS[id]; return d.height >= s.jump && d.strength >= s.force && !(s.climbs && d.climbable && d.height < 4) && (pinniped(s.id)||!!d.tank === (s.water === 'aquatic')); };
 /** Does this ground, plant or building suit the species? Fences suit when they hold it. */
 export const suits = (sim: Sim, it: Item, s: SpeciesDef): boolean => it.tool.kind === 'barrier' ? fenceHolds(it.tool.id, s) : opinionOn(sim, it, [s.id]) > 0;
 

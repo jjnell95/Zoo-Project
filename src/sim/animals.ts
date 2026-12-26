@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
 // The life of every animal: arriving, needs, health, breeding, age, and the daily round. What it does from moment to moment
 // is in animal-mind.ts and animal-swim.ts, how it moves in animal-nav.ts, getting out in animal-escape.ts.
 import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -128,8 +129,8 @@ export function moveAnimals(s: Sim) {
     if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.tz = 0; }      // a climb has no end of its own, and it would stand there for a year
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
     else if (tank) swim(s, a, sp, r, peers, was);
-    else if (sp.water === 'aquatic') { a.act = 'idle'; a.plan = null; }
-    else if (r) { behave(s, a, sp, r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
+    else if (sp.water === 'aquatic' && !(r&&pinniped(a.species))) { a.act = 'idle'; a.plan = null; }
+    else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
     if(a.lure&&!a.invitedTo)delete a.lure;
@@ -178,7 +179,7 @@ function daily(s: Sim, a: Animal, peers: readonly Animal[]): void {
   a.stimulation = clamp(a.stimulation + (15 + 0.3 * part('space') + 0.2 * part('social') - a.stimulation) * 0.05, 0, 100);
 
   // Health.
-  const stranded = sp.water === 'aquatic' && !ex?.tank, foul = !!ex?.tank && ex.waterQuality < 40, old = yearsOld(s, a) / sp.lifespan;
+  const stranded = sp.water === 'aquatic' && !ex?.tank && !(ex&&pinniped(sp.id)&&beachAccess(s,ex).salt), foul = !!ex?.tank && ex.waterQuality < 40, old = yearsOld(s, a) / sp.lifespan;
   const cap = 100 * (1 - a.inbreeding) - (old > 0.8 ? (old - 0.8) * 120 : 0);
   a.health += a.hunger < 10 ? -3.5 : a.sick ? -1.1 : a.health < cap ? 0.7 : 0;
   if (stranded) a.health -= 9;
@@ -226,7 +227,7 @@ function sickness(s: Sim, a: Animal, sp: SpeciesDef, dirt: number): void {
 }
 function lose(s: Sim, a: Animal, sp: SpeciesDef, stranded: boolean): void {
   if (stranded) die(s, a, 'stranded', 'bad', `${label(a)} could not live out of the water and has died.`);
-  else if (a.hunger < 10) die(s, a, 'hunger', 'bad', `${label(a)} has died because nobody fed ${a.sex === 'm' ? 'him' : 'her'}. ${a.exhibit ? `Make sure a ${sp.water === 'aquatic' ? 'marine specialist looks after every tank' : 'zookeeper looks after every exhibit'}.` : `${he(a)} never made it back to an exhibit.`}`);
+  else if (a.hunger < 10) die(s, a, 'hunger', 'bad', `${label(a)} has died because nobody fed ${a.sex === 'm' ? 'him' : 'her'}. ${a.exhibit ? `Make sure a ${s.d.byId.exhibit(a.exhibit)?.tank ? 'marine specialist looks after every tank' : 'zookeeper looks after every exhibit'}.` : `${he(a)} never made it back to an exhibit.`}`);
   else if (a.sick) { const h = helpFor(s, 'heal', a.id).state; die(s, a, a.sick, 'bad', `${label(a)} has died of ${a.sick}. ${h === 'none' ? 'A veterinarian could have helped.' : h === 'unassigned' ? `No veterinarian looked after ${s.d.byId.exhibit(a.exhibit)?.name ?? 'the exhibit'}.` : 'The veterinarian did not get there in time.'}`); }
   else die(s, a, 'poor health', 'bad', `${label(a)} has died. ${he(a)} had been unhappy for a long time, and unhappy ${spoken(sp.id)[1]} get weak.`);
 }

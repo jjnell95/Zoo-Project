@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // Every Command: what it would do, what it costs, and why not. A plan is worked out without touching anything, so preview and
 // apply can never disagree. Applying a plan then runs it.
 import type { Animal, Building, Command, Exhibit, LedgerKey, Outcome, Prop, SpeciesDef } from '../core/types.ts';
@@ -346,7 +347,7 @@ function drowners(c: SimCore, edges: number[], code: number): { ex: Exhibit; a: 
   const w = c.state.world, { label, regions } = scanRegions({ ...w, barrier: w.barrier.map((v, e) => (v || !edges.includes(e) ? v : code)) }), closing = new Set(edges);
   for (const a of c.state.animals) {
     const t = tileOf(w, a), r = t < 0 ? undefined : regions[label[t]], ex = c.d.byId.exhibit(a.exhibit);
-    if (r && ex && !ex.tank && SPECIES[a.species].water !== 'aquatic' && rimEdges(w, r.tiles, i => label[i] === label[t]).every(e => closing.has(e) || barrierAt(w, e)?.tank)) return { ex, a };
+    if (r && ex && !ex.tank && homeSpecies(a.species,false).water !== 'aquatic' && rimEdges(w, r.tiles, i => label[i] === label[t]).every(e => closing.has(e) || barrierAt(w, e)?.tank)) return { ex, a };
   }
   return null;
 }
@@ -664,7 +665,11 @@ function planPlace(c: SimCore, cmd: Extract<Command, { type: 'place' }>): Plan {
 function home(c: SimCore, def: SpeciesDef, x: number, y: number): { ex: Exhibit; x: number; y: number } | string {
   const w = c.state.world, t = real(x, y) ? tileOf(w, { x, y }) : -1, ex = t < 0 ? undefined : exhibitOn(c, t);
   if (!ex) return 'Put the animal inside an exhibit. A fence all the way around makes one.';
-  if (def.water === 'aquatic' && !ex.tank) return `${cap(spoken(def.id)[1])} live in water. Make a tank with aquarium glass all the way around.`;
+  if (!ex.tank && pinniped(def.id)) {
+    const issue=beachIssue(beachAccess(c,ex));
+    if(issue)return issue;
+  }
+  if (homeSpecies(def.id,ex.tank).water === 'aquatic' && !ex.tank) return `${cap(spoken(def.id)[1])} live in water. Make a tank with aquarium glass all the way around.`;
   if (def.water !== 'aquatic' && ex.tank) return `That is a tank. ${cap(spoken(def.id)[1])} need dry land.`;
   const fits = (i: number) => !wallsOn(c, i) && standable(c, i, maskFor(def, ex.tank));
   if (fits(t)) return { ex, x, y };
@@ -681,7 +686,7 @@ function caution(c: SimCore, def: SpeciesDef, ex: Exhibit, self = 0): string | u
     if (def.prey.includes(a.species)) return `Careful! ${cap(spoken(def.id)[1])} hunt ${spoken(other.id)[1]}.`;
     if (other.prey.includes(def.id)) return `Careful! ${cap(spoken(other.id)[1])} hunt ${spoken(def.id)[1]}.`;
   }
-  if (def.water === 'aquatic' && !c.state.buildings.some(b => b.open && BUILDINGS[b.def].role === 'filter' && inRange(c.state.world, b, ex))) return 'This tank has no water filter yet.';
+  if (ex.tank && def.water === 'aquatic' && !c.state.buildings.some(b => b.open && BUILDINGS[b.def].role === 'filter' && inRange(c.state.world, b, ex))) return 'This tank has no water filter yet.';
   return undefined;
 }
 /** Settle an animal into its exhibit, whatever the sibling module made of the position. */

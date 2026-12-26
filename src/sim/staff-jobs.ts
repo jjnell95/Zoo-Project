@@ -1,3 +1,4 @@
+import { beachAccess, beachIssue, pinniped } from './coastal.ts';
 // The work list: what needs doing, how badly, and who may do it.
 import type { Animal, Building, Exhibit, GuestGroup, Sim, Staff, StaffRole } from '../core/types.ts';
 import { BUILDINGS, SPECIES } from '../content/index.ts';
@@ -153,7 +154,8 @@ const tileUnder = (s: Sim, a: Animal) => { const w = s.state.world; return Math.
 
 /** The exhibit an animal belongs in: the one it came from, else one that holds its kind, else the best one that is empty or has company it likes. */
 export function homeFor(s: Sim, a: Animal, note = true): Exhibit | null {
-  const def = SPECIES[a.species], fits = (e: Exhibit) => e.tank === (def.water === 'aquatic');
+  const def = SPECIES[a.species], fits = (e: Exhibit) => e.tank === (def.water === 'aquatic') ||
+    !e.tank&&pinniped(a.species)&&!beachIssue(beachAccess(s,e));
   const safe = (e: Exhibit) => s.state.animals.every(o => o.exhibit !== e.id || o.species === a.species || !(def.prey.includes(o.species) || SPECIES[o.species].prey.includes(a.species)));
   const old = a.home ? s.d.byId.exhibit(a.home) : undefined;
   if (old && fits(old) && safe(old)) return old;

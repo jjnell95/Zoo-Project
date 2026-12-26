@@ -1,3 +1,4 @@
+import { pinniped } from './coastal.ts';
 // What a land animal decides to do, and how it goes about it. Movement itself is in animal-nav.ts, swimmers are in animal-swim.ts.
 //
 // An animal is either going somewhere (a plan plus a moving act) or busy where it stands (any other act, until actUntil).
@@ -24,7 +25,7 @@ import { advance, bodyOf, face, fits, keepIn, keepOff, nudge, maskFor, region, r
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { browse, larder, mealAt, scraps, shareOf, shuffle, stance } from './animal-browse.ts';
 import { fly, takeWing } from './animal-flight.ts';
-import { fishTogether, goAshore, landed, shoreLife } from './animal-shore.ts';
+import { haulOut, fishTogether, goAshore, landed, shoreLife } from './animal-shore.ts';
 import { mount, ride, toTreetops, treetop } from './animal-treetop.ts';
 import { isTreetop } from '../core/treetops.ts';
 import { flightOf, pressureAt } from './exposure.ts';
@@ -354,6 +355,10 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (a.composure < HIDE_BELOW || (a.plan === 'hide' && a.composure < SETTLED_AT)) { seekCalm(s, a, sp, r, peers); return; }
   a.plan = null;
   if (hungry(s, a) && toTable(s, a, sp)) return;
+  if(pinniped(sp.id)&&r.shore.length){
+    const wet=wetAt(s,tileAt(s,a.x,a.y));
+    if((a.energy<36||wet&&chance(st,.52))&&haulOut(s,a,sp,peers))return;
+  }
   // A tired animal takes the first quiet opportunity for a proper nap.
   // With visitors nearby, a long walk to a den can be interrupted over
   // and over. If there is cover here already, settle in place.
@@ -554,6 +559,12 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       settle(s,a,wetAt(s,t)?'swim':'idle',60,200);break;
     case 'dive': settle(s,a,wetAt(s,t)?'swim':'idle',37,92);break;
     case 'fish': if (landed(a, peers) && chance(st, 0.7) && fishTogether(s, a, sp, r, peers)) return; if (chance(st, 0.28) && goAshore(s, a, sp, r, peers, shoreLife(sp.id)?.ashore ?? 'dry')) return; a.plan = null; settle(s, a, wetAt(s, t) ? 'swim' : 'idle', 25, 60); break;
+    case 'haul': {
+      if(wetAt(s,t)){settle(s,a,'swim',12,32);break;}
+      const edge=nextToWater(s,t);
+      settle(s,a,a.energy<39?'sleep':'sit',120,265,edge?.x,edge?.y);
+      break;
+    }
     case 'catch': case 'dry': { if (wetAt(s, t)) { settle(s, a, 'swim', 15, 40); break; } const f = nextToWater(s, t); settle(s, a, a.plan === 'dry' ? 'rear' : 'eat', 90, 180, f?.x, f?.y); break; }
     case 'rest': settle(s, a, dozesStanding(sp) ? 'idle' : 'sit', Math.round(110 * slow), Math.round(260 * slow)); break;
     case 'shelter': settle(s, a, 'sleep', 180, 380); break;
@@ -610,7 +621,7 @@ export function live(s: Sim, a: Animal, sheltered: boolean): void {
 }
 export function gaitFor(s: Sim, a: Animal, sp: SpeciesDef, mask: number): Gait {
   const body = bodyFor(s, a), tired = (a.sick ? 0.7 : 1) * (0.92 + 0.16 * hash2(a.id, 9)) * (yearsOld(s, a) > sp.lifespan * 0.85 ? 0.75 : 1);
-  const wet = mask !== 0 && wetAt(s, tileAt(s, a.x, a.y)), quick = a.act === 'run' ? 3 : a.act === 'play' ? 2.1 : a.plan === 'pace' ? 1.3 : wet && penguin(sp.id) ? 2.4 : 1;
+  const wet = mask !== 0 && wetAt(s, tileAt(s, a.x, a.y)), quick = pinniped(sp.id) ? wet ? 1.5 : sp.id==='sea_lion'?.77:.57 : a.act === 'run' ? 3 : a.act === 'play' ? 2.1 : a.plan === 'pace' ? 1.3 : wet && penguin(sp.id) ? 2.4 : 1;
   return { mask, speed: STRIDE * sp.speed / 10 * quick * tired, stop: a.displayWith?.162:atBank(a)?.09:a.plan==='family'?.046:a.plan==='feed'&&longBody(body)?.128:0.1 + sp.size * 0.08, turn: (0.15 / (0.35 + sp.size * 0.6)) * (quick > 1.5 ? 1.4 : 1), glide: (a.plan==='family'||a.displayWith)?.06:.3, direct: !!a.displayWith||a.plan==='family' || atBank(a) || a.act === 'run' || a.plan === 'pace' || a.plan === 'hide' || a.plan === 'fish', clear: Math.max(0.16, Math.min(1.6, body.fore * 0.95)), girth: Math.min(0.32, body.half * 0.9), body };
 }
 /** One tick of a land animal in its exhibit. */

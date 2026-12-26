@@ -1,3 +1,4 @@
+import { homeSpecies, pinniped } from './coastal.ts';
 // The habitat designer creates ordinary, portable blueprints. It draws an
 // empty enclosure. Animals are adopted into that enclosure after placement.
 import type { BarrierId, EdgingId, GroupPlans, PathId, Sim, SpeciesId } from '../core/types.ts';
@@ -71,13 +72,13 @@ function habitatName(name:string,suffix:string){
 }
 
 export function newEnclosure(s:Sim,species:SpeciesId):Enclosure {
-  const sp=SPECIES[species],safe=suitableFences(s,sp);
+  const shore=species==='walrus',sp=homeSpecies(species,!shore),safe=suitableFences(s,sp);
   const window=safe.find(b=>b.id==='glass_wall')?.id??safe.find(b=>b.id==='reinforced_glass')?.id;
   const fence=s.state.freeBuild&&sp.cat&&sp.relief?safe.find(b=>b.id==='rock_bluff')?.id:undefined;
-  return {species,shape:'soft',...habitatSize(species,'soft'),variation:0,
+  return {species,...(shore?{shore}:{}),shape:'soft',...habitatSize(species,'soft'),variation:0,
     foliage:1,rocks:1,hills:true,pool:'right',filter:sp.water==='aquatic',window,fence,
     walk:'corner',surface:'paw_stones',edging:'stone',wide:false,
-    name:habitatName(sp.name,sp.water==='aquatic'?' Lagoon':' Gardens'),
+    name:habitatName(sp.name,shore?' Cove':sp.water==='aquatic'?' Lagoon':' Gardens'),
     sign:true,benches:true,lamps:false};
 }
 
@@ -85,17 +86,18 @@ export function habitatPrint(s:Sim,p:Enclosure) {
   const drawing=p.drawing?trimDrawing(gridFor(p)):undefined;
   if(drawing===null)return null;
   const width=drawing?.w??p.width, depth=drawing?.h??p.depth, {species}=p;
-  const sp=SPECIES[species], tank=sp.water==='aquatic';
+  const sp=homeSpecies(species,!p.shore), tank=sp.water==='aquatic';
+  if(p.shore&&![species,...p.neighbors??[]].every(pinniped))return null;
   const community=p.neighbors?.length?[species,...p.neighbors]:undefined;
   if(community&&(!isCommunity(community)||community.some(id=>!s.canBuy(id).ok)))return null;
   if(p.groups!==undefined&&!validGroups(p.groups,community??[species]))return null;
-  const neighbors=p.neighbors?.map(id=>SPECIES[id]);
+  const neighbors=p.neighbors?.map(id=>homeSpecies(id,tank));
   const walk=p.walk!=='none', band=p.wide?2:1, loop=p.walk==='ring', filter=tank && p.filter;
   const right=loop||p.walk==='corner';
   const left=loop?band:0,top=(loop?band:0)+(filter?1:0);
   const w=left+width+(right?band:0),h=top+depth+(walk?band:0);
   const plan=habitatFor(s,{type:'habitat',species,x:left+(width>>1),y:top+(depth>>1),style:'natural',variation:p.variation},
-    {width,depth,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
+    {width,depth,shore:p.shore,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
       groups:p.groups,course:p.course,water:p.water,shelter:p.shelter,toys:p.toys,canopy:p.canopy,undergrowth:p.undergrowth,stone:p.stone});
   const safe=sharedFences(s,sp,neighbors), allowed=(id?:BarrierId)=>safe.find(b=>b.id===id)?.id;
   const fence=allowed(p.fence)??plan.fence,window=allowed(p.window)??fence;

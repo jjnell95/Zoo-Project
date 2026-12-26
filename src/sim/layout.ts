@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // How an exhibit is laid out, as its animals find it when they walk about: what lies across their way, which doors are blocked, how much of the ground is
 // left to walk on, and whether a shy one has a corner to itself. It reads the ground the animals themselves go by (animal-nav.ts) and changes nothing.
 // Layout adds no penalty. Animals climb or wade between patches of ground. Springs need an open side for a soak.
@@ -36,7 +37,7 @@ export function layout(s: Sim, exhibit: number): Finding[] {
   const e = s.d.byId.exhibit(exhibit); if (!e || e.tank) return [];             // swimmers in a tank pass over everything
   const ids = exhibitSpecies(e, s.d.animalsIn(exhibit));
   const all = cache(s), key = `${buildStamp(s)} ${s.d.versions.paths} ${ids.join()}`, was = all.get(exhibit); if (was?.key === key) return was.found;
-  const land = ids.filter(id => SPECIES[id].water !== 'aquatic'), found = ids.length && !land.length ? [] : [...doors(s, e, land), ...cut(s, e, land), ...crowded(s, e, land), ...quiet(s, e, land), ...ropes(s, e, land)];
+  const land = ids.filter(id => homeSpecies(id,e.tank).water !== 'aquatic'), found = ids.length && !land.length ? [] : [...doors(s, e, land), ...cut(s, e, land), ...crowded(s, e, land), ...quiet(s, e, land), ...ropes(s, e, land)];
   if (all.size > s.state.exhibits.length + 8) all.clear();
   all.set(exhibit, { key, found }); return found;
 }

@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 // Rework one existing enclosure in a temporary drawing. It uses ordinary
 // terrain commands, so applying many strokes costs and undoes as one edit.
 import type { Command, Exhibit, Sim, SpeciesId, TerrainId, World } from '../core/types.ts';
@@ -57,7 +58,7 @@ export function exhibitGround(s:Sim,e:Exhibit){
     permitted[i]=allowed;
   }
   const allow=(i:number,value:number)=>!!base[i]&&(!value||value===base[i]||!!(permitted[i]&flag[value-1]));
-  const ideal=species.length?sharedTerrain(species.map(id=>SPECIES[id]),e.tiles.length):{};
+  const ideal=species.length?sharedTerrain(species.map(id=>homeSpecies(id,e.tank)),e.tiles.length):{};
   const goals=(w:World)=>species.length?mixGoals(w,e,ideal,species):[];
   function worldFor(tiles:Uint8Array){
     const terrain=world.terrain.slice();

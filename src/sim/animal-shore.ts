@@ -1,3 +1,4 @@
+import { beachAccess } from './coastal.ts';
 // Where the land meets the water: who fishes together, and what comes ashore afterwards. A long reach of open water makes room for a long line,
 // and an open bank brings the catch and the wet wings to where guests can see them.
 import type { Sim, Animal, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -15,6 +16,8 @@ interface ShoreLife {
   ashore?: 'catch' | 'dry';             // what it comes out for: to eat what it caught, or to dry its wings
 }
 const SHORE_LIFE: Partial<Record<SpeciesId, ShoreLife>> = {
+  walrus:{swim:7,idle:true}, harbor_seal:{swim:9,idle:true}, ribbon_seal:{swim:8,idle:true},
+  leopard_seal:{swim:8,idle:true}, sea_lion:{swim:9,idle:true},
   painted_stork: { swim: 3.72 },
   fishing_cat: { swim: 2.88 },
   trumpeter_swan: { swim: 8 },
@@ -76,4 +79,26 @@ export function goAshore(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: re
     if (v > top) { top = v; best = t; }
   }
   const c = centre(s, best); return setOut(s, a, sp, plan, c.x, c.y);
+}
+
+/** A seal can come to rest beside a neighbor. Reserve bank space as soon
+ * as it starts the approach. Never treat two outcrops separated by glass
+ * as a single beach. Previewing an invitation must not consume random rolls. */
+export function haulOut(s:Sim,a:Animal,sp:SpeciesDef,peers:readonly Animal[]){
+  const ex=s.d.byId.exhibit(a.exhibit);
+  if(!ex||ex.tank)return false;
+  const at=tileAt(s,a.x,a.y),long=bodyFor(s,a).fore*2;
+  const sites=beachAccess(s,ex).banks.map(t=>{
+    const c=centre(s,t);
+    let cost=Math.hypot(c.x-a.x,c.y-a.y)*.45+(t===at?0:.15)+s.d.cover[t]*.6;
+    for(const b of peers)if(b!==a){
+      const coming=b.plan==='haul'&&(b.act==='walk'||b.act==='swim');
+      const d=Math.hypot((coming?b.tx:b.x)-c.x,(coming?b.ty:b.y)-c.y);
+      if(d<Math.max(.66,.48*long+bodyFor(s,b).fore))cost+=8;
+      else if(b.plan==='haul'&&b.species===a.species)cost-=Math.max(0,3-d)*.42;
+    }
+    return {...c,cost};
+  });
+  sites.sort((p,q)=>p.cost-q.cost);
+  return sites.some(({x,y})=>setOut(s,a,sp,'haul',x,y));
 }

@@ -1,3 +1,4 @@
+import { homeSpecies } from './coastal.ts';
 import type { Animal, Building, BuildingId, Sim } from '../core/types.ts';
 import { footprint } from '../core/grid.ts';
 import { isPost } from '../core/treetops.ts';
@@ -13,7 +14,7 @@ export const canInvite = (id: BuildingId) => !!BUILDINGS[id].enrich && !isPost(i
   && id!=='current_jet' && id!=='hot_spring';
 
 export function enjoys(a: Animal, b: Building) {
-  return canInvite(b.def) && SPECIES[a.species].water!=='aquatic' && likedToys(a.species).includes(b.def);
+  return canInvite(b.def) && homeSpecies(a.species,false).water!=='aquatic' && likedToys(a.species).includes(b.def);
 }
 
 /** Leave animals free to finish important activities. This is an offer,
@@ -55,7 +56,7 @@ export function invitation(s: Sim, id: number, building: number) {
 
   // Walk up to a clear side. Compare actual route lengths so a feeder
   // behind a rail can be reached from the other side, never through it.
-  const sp=SPECIES[a.species],body=bodyFor(s,a),mask=maskFor(sp,false);
+  const sp=homeSpecies(a.species,false),body=bodyFor(s,a),mask=maskFor(sp,false);
   const from=tileAt(s,a.x,a.y),[width,depth]=footprint(BUILDINGS[b.def],b.rot);
   const x=b.x+width/2,y=b.y+depth/2;
   const enter=b.def==='hide_box'||b.def==='mud_wallow'||b.def==='climbing_frame';

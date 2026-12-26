@@ -1,3 +1,5 @@
+import { homeSpecies, pinniped } from './coastal.ts';
+import { haulOut } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
 import {SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
@@ -47,7 +49,10 @@ function dependent(s:Sim,a:Animal){
 export function activitiesFor(s:Sim,a:Animal,withWater=false){
   const id=a.species,adult=grown(s,a),r=region(s,a.exhibit);
   const list:{key:string;label:string}[]=[];
-  if(!r||a.escaped||SPECIES[id].water==='aquatic')return list;
+  if(!r||a.escaped)return list;
+  const sp=homeSpecies(id,!!s.d.byId.exhibit(a.exhibit)?.tank);
+  if(sp.water==='aquatic')return list;
+  if(pinniped(id)&&r.shore.length)list.push({key:'haul',label:'Haul out'});
   const child=dependent(s,a);
   if(child)list.push({key:'family',label:child===a?'Greet mother':'Greet young'});
   if(adult&&dancers(id)&&s.d.animalsIn(a.exhibit).some(b=>b.species===id&&b.sex!==a.sex&&grown(s,b)))
@@ -59,7 +64,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
   if(diggingWeight(id))list.push({key:'dig',label:'Dig for food'});
   if(adult&&penguin(id)&&r.wet.length>=3)list.push({key:'dive',label:'Dive and leap'});
-  if(SPECIES[id].water==='swim'&&r.wet.length)list.push({key:'dip',label:wade.has(id)?'Wade':'Go swimming'});
+  if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:wade.has(id)?'Wade':'Go swimming'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
     list.push({key:'flight',label:'Fly to a branch'});
   if(isTreetop(id)&&[...treetops(s).stops.values()].some(p=>p.exhibit===a.exhibit&&(!p.tree||p.to.length)))
@@ -139,8 +144,9 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 }
 
 function route(s:Sim,a:Animal,key:string,peers:Animal[]){
-  const r=region(s,a.exhibit)!,sp=SPECIES[a.species];
+  const r=region(s,a.exhibit)!,sp=homeSpecies(a.species,false);
   switch(key){
+    case 'haul':return haulOut(s,a,sp,peers)?'':'Clear a dry, open edge beside the saltwater pool.';
     case 'slab':case 'cave':
       return seekLedge(s,a,r,peers,key)?'':'Leave space to land and wait for a free ledge.';
     case 'drink': {

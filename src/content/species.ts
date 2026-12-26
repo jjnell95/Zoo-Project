@@ -495,7 +495,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   walrus: {
     id: 'walrus', name: 'Walrus', plural: 'Walruses', latin: 'Odobenus rosmarus', group: 'marine', biome: 'polar', range: 'Arctic coasts', status: 'VU', diet: 'carnivore',
     fact: 'A walrus uses its tusks like ice picks to pull itself out of the water.',
-    designNote: 'Likes a big, cold saltwater tank with a sandy floor to dig through. Keep three or more together.',
+    designNote: 'Choose a saltwater beach with open resting space, or a large cold tank with a sandy bottom. Keep at least three together.',
     cost: 1900, release: 38, popularity: 85, babyAppeal: 2.2, lifespan: 28, maturity: 4, gestation: 5, litter: [1, 1], breed: 0.06, research: 'kelp_forest',
     size: 0.8, space: 38, spaceEach: 12, groupMin: 3, groupMax: 10, terrain: { sand: 0.85, reef: 0.15 }, foliage: 0.05, rocks: 0.8, relief: 1,
     shelter: [], coldHardy: true, heatHardy: false, water: 'aquatic', salinity: 'salt', flight: 3, force: 58, jump: 1, climbs: false, danger: 1,
