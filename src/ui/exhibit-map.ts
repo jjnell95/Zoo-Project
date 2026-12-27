@@ -13,6 +13,7 @@ interface Frame {
  * heights on each tile so that choosing a sloped bank stays accurate. */
 type Editor={
   place:(tile:number)=>void;
+  tint?:(tile:number)=>string;
   hover:(tile:number)=>{tiles:number[];reason?:string};
   selected:()=>number[];
   invalid?:()=>boolean;
@@ -73,7 +74,7 @@ export function exhibitMap(editor:Editor){
     if(grid){
       g.strokeStyle='#fffbda60';g.lineWidth=1.19;
       for(const [tile,outline] of spaces){
-        if('tint' in editor){g.fillStyle=editor.tint(tile);g.fill(outline);}
+        if(editor.tint){g.fillStyle=editor.tint(tile);g.fill(outline);}
         g.stroke(outline);
       }
     }

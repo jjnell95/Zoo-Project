@@ -102,6 +102,11 @@ export function paintHabitat(app:App,p:Enclosure,animals:boolean,done:(painting?
       message.classList.add('warn');model.removeAttribute('src');badges.replaceChildren();return;
     }
     draft=plan.print;
+    if(design.poolPlan){
+      // Water can move round a fresh stroke. Reflect the actual new
+      // bank and plant positions on the painting grid too.
+      underlay(plan.print);measure();
+    }
     draw();
     const care=plannedCare(sim,draft);
     fill(badges,[...care].map(([id,fit])=>h('span',{title:SPECIES[id].name+' suitability'},

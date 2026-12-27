@@ -1,3 +1,5 @@
+import { habitatPool } from './shore-editor.ts';
+import { WATER_SHAPES } from '../sim/pools.ts';
 import { exhibitRow, type RowEdit } from './exhibit-row.ts';
 import { forageMenus } from '../core/foraging.ts';
 import { fitGap } from './fit-gap.ts';
@@ -234,7 +236,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   function changeWater(shore:boolean){
     if(!!p.shore===shore)return;
     const saved=waterDrafts.get(p),keep:Partial<Enclosure>={};
-    for(const k of ['arrangement','paint','elevations','shelter','toys','course','filter','sections','water','feedingSpot',
+    for(const k of ['arrangement','paint','elevations','shelter','toys','course','filter','sections','water','poolPlan','feedingSpot',
       'fence','window','canopy','undergrowth','stone'] as const){
       if(k in p)Object.assign(keep,{[k]:p[k]});
       delete p[k];
@@ -385,7 +387,11 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       h('small',null,p.paint?'Painted tiles stay put when you adjust the automatic landscape.':sp.designNote),
       grid(slider('Foliage','foliage'),slider('Rocks','rocks')),
       !tank&&waterLevel(),
-      !tank&&choose('Pool position',['left','center','right'] as const,p.pool,k=>k==='left'?'Left':k==='right'?'Right':'Center',k=>p.pool=k),
+      !tank&&h('div',{class:'hp-sizes hp-plant-top'},
+        btn('Shape water',water,{icon:'wave',kind:'main'}),
+        p.poolPlan&&btn('Automatic pool',()=>{delete p.poolPlan;delete p.water;render();})),
+      !tank&&p.poolPlan&&h('small',null,WATER_SHAPES[p.poolPlan.shape]+' · '+(p.poolPlan.water==='salt'?'Salt water':'Fresh water')),
+      !tank&&!p.poolPlan&&choose('Pool position',['left','center','right'] as const,p.pool,k=>k==='left'?'Left':k==='right'?'Right':'Center',k=>p.pool=k),
       h('div',{class:'pz-furniture'},!tank&&[btn('Shape hills',sculpt,{icon:'smooth'}),
         (p.elevations||[p.species,...p.neighbors??[]].some(id=>SPECIES[id].relief))&&check('Hills','hills')],
         tank&&btn(sp.salinity==='fresh'?'Plant tank':'Build reef',()=>arrange(true),{icon:'wave',kind:'main'}),
@@ -502,6 +508,14 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       fill(sheet,main,foot);render();
       if(panel)panel.scrollTop=scroll??0;
     },reef));
+    if(panel)panel.scrollTop=0;
+  }
+  function water(){
+    const panel=sheet.closest('.modal-body'),scroll=panel?.scrollTop;
+    fill(sheet,habitatPool(app,p,turn,flip,adopt.checked,()=>{
+      fill(sheet,main,foot);render();
+      if(panel)panel.scrollTop=scroll??0;
+    }));
     if(panel)panel.scrollTop=0;
   }
   function sculpt(){

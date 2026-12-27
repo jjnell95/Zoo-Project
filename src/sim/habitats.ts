@@ -1,3 +1,5 @@
+import { clamCorners, shapePool, recommendedPool, type Pool } from './pools.ts';
+import { growsOn } from '../core/roots.ts';
 import { naturalCurrent } from '../core/currents.ts';
 import { shellfish } from '../core/otter.ts';
 import { twigTrees } from '../core/lodge.ts';
@@ -113,6 +115,7 @@ export interface Furnishings extends PlantChoice, BedStyle {
   toys?: BuildingId[];
   course?:Course;
   water?: number;
+  poolPlan?:Pool;
 }
 export function furnishings(s:Sim,residents:readonly SpeciesDef[]) {
   const tank=residents[0].water==='aquatic';
@@ -131,6 +134,7 @@ export interface HabitatDrawing extends Furnishings {
   foliage:number;rocks:number;hills:boolean;pool:'left'|'right'|'center';
   neighbors?:SpeciesDef[];
   paint?:Uint8Array;
+  feedingSpot?:Spot;
   elevations?:Drawing;
 }
 export function suitableFences(s:Sim,sp:SpeciesDef) {
@@ -206,6 +210,47 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
         y:wet.reduce((n,c)=>n+c.j+.5,0)/wet.length/depth
       }:undefined;
     }
+  }
+
+  if(!tank&&drawing?.poolPlan){
+    const profile=drawing.poolPlan;
+    const {dry,share}=recommendedPool(exhibitSoils(residents,cells.length,drawing.water));
+    const tiles=new Uint8Array(width*depth);
+    for(const c of cells)tiles[c.key]=TERRAIN_IDS.indexOf(c.soil)+1;
+    const locked=new Uint8Array(tiles.length);
+    for(let i=0;i<tiles.length;i++)if(drawing.paint?.[i])locked[i]=1;
+    // Keep foundations, hand-set roots and the feeding spot in the
+    // player's chosen place even if the water moves across them.
+    const pin=(i:number,j:number,wet:Pool['water']|null=null)=>{
+      const k=j*width+i;
+      if(i<0||i>=width||!tiles[k]||locked[k])return;
+      if((TERRAIN[TERRAIN_IDS[tiles[k]-1]].water??null)!==wet)
+        tiles[k]=TERRAIN_IDS.indexOf(wet??dry)+1;
+      locked[k]=1;
+    };
+    const feed=drawing.feedingSpot;
+    if(feed)pin(feed.x,feed.y);
+    for(const point of drawing.arrangement?.furnishings??[]){
+      const b=BUILDINGS[point.id];
+      const i=Math.round(point.x*width-b.w/2),j=Math.round(point.y*depth-b.d/2);
+      for(let y=0;y<b.d;y++)for(let x=0;x<b.w;x++)pin(i+x,j+y);
+    }
+    for(const point of drawing.arrangement?.plants??[]){
+      if(!point.id)continue;
+      const p=PROPS[point.id];
+      const land=growsOn(p,null);
+      if(!land||!growsOn(p,profile.water)){
+        const pond=growsOn(p,profile.water)?profile.water:growsOn(p,'salt')?'salt':'fresh';
+        pin(Math.floor(point.x*width),Math.floor(point.y*depth),land?null:pond);
+      }
+    }
+    const shore=shapePool({tiles,w:width,h:depth},profile,share,{locked,dry});
+    let x=0,y=0,n=0;
+    for(const c of cells){
+      c.soil=TERRAIN_IDS[shore.tiles[c.key]-1];
+      if(TERRAIN[c.soil].water){x+=c.i+.5;y+=c.j+.5;n++;}
+    }
+    pool=n?{x:x/n/width,y:y/n/depth}:undefined;
   }
 
   const structures: Habitat['structures'] = [], plants: Habitat['plants'] = [];
@@ -515,6 +560,29 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       fixed.add(t.key);handLeaf+=cost;
       if(first)break;
       first=t;
+    }
+    // A narrow island channel or wading shelf may have no deep cross.
+    // Keep the water outline. Gently dip just enough of the unpainted
+    // shelf for a diagonal dive and retain all hand-painted shallows.
+    if(!first&&!tank&&drawing?.poolPlan&&leafGoal-handLeaf>=cost*.75){
+      const salt=new Map(cells.filter(q=>TERRAIN[q.soil].water==='salt'&&!roped.has(q.key)&&
+        !fixed.has(q.key)&&!drawing.paint?.[q.key]).map(q=>[q.key,q]));
+      const room=(k:number)=>salt.has(k)||free.has(k);
+      let best=Infinity,patch:number[]|undefined;
+      for(const t of salt.values())for(const square of clamCorners(t.key,width)){
+        if(!square.every(i=>salt.has(i)))continue;
+        // Leave a clear tile beyond the tusks on both axes.
+        const [k,u,v]=square;
+        const clear=t.i>0&&t.i<width-1&&room(2*k-u)&&room(2*k-v)&&room(3*k-u-v);
+        const rank=(clear?0:6)+square.filter(i=>!wet.has(i)).length+rnd(3381+t.key)*.4-.1*Math.min(4,border(t));
+        if(rank<best){best=rank;patch=square;}
+      }
+      if(patch){
+        for(const i of patch)if(!wet.has(i))salt.get(i)!.soil='salt';
+        const [k,u,v]=patch,t=salt.get(k)!;
+        plants.push({def:'clam_bed',x:t.x+(u>k?.25:.75),y:t.y+(v>k?.25:.75),rot:rnd(4772+k)*6.28,scale:1});
+        fixed.add(k);handLeaf+=cost;first=t;
+      }
     }
     if(first)spots=spots.filter(t=>!fixed.has(t.key));
   }

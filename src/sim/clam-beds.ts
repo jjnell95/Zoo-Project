@@ -61,7 +61,9 @@ export function seekClams(s:Sim,a:Animal,peers:readonly Animal[],garden:readonly
   return ()=>{
     a.tx=p.x;a.ty=p.y;a.tz=0;a.biteHeading=heading;
     a.plan='forage';a.act=tank||wetAt(s,tileAt(s,a.x,a.y))?'swim':'walk';
-    a.actUntil=s.state.tick+120+Math.ceil(Math.hypot(a.x-p.x,a.y-p.y)*35);
+    // A walrus may have to shuffle past a whole resting group on
+    // land before it can swim, especially on a thin island shore.
+    a.actUntil=s.state.tick+(tank?120:223)+Math.ceil(Math.hypot(a.x-p.x,a.y-p.y)*(tank?35:49));
   };
 }
 

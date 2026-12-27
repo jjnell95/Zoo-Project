@@ -903,3 +903,46 @@
 .ef-pair .sample-sketch {height:clamp(2.3rem,6.7dvh,3.76rem);}
 .ef-pair .sample-name {font-size:clamp(.81rem,1.09vw,.99rem);}
 .ef-presets .btn[aria-pressed=true] {background:var(--enamel);color:#fff6d2;}
+
+/* Shoreline plans use the same model and camera as the hill tool. */
+.pool-editor .pz-right { gap:.61rem; }
+.pool-shapes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.36rem;}
+.pool-shapes button {
+  display:flex;flex-direction:column;align-items:center;gap:.24rem;min-width:0;
+  border:1px solid #aa8c53;border-radius:.48rem;padding:.28rem .28rem .36rem;cursor:pointer;
+  background:linear-gradient(#fff4cd,#ebcb88);color:#39321b;box-shadow:var(--raised);
+  font:700 .9rem/1.07 var(--text);
+}
+.pool-shapes button:hover {filter:brightness(1.06);}
+.pool-shapes canvas {display:block;width:100%;height:3rem;border-radius:.27rem;}
+.pool-shapes button[aria-pressed=true] {color:#fff6ca;background:var(--enamel);box-shadow:inset 0 0 0 2px #ffca63;}
+.pool-editor label {display:flex;flex-direction:column;gap:.19rem;min-width:0;}
+.pool-editor label>span {display:flex;align-items:center;justify-content:space-between;font-size:.91rem;font-weight:700;color:#305235;}
+.pool-range span b {padding:.02rem .43rem;background:#ffecb1;border-radius:.8rem;font-variant-numeric:tabular-nums;}
+.pool-range input {min-width:0;margin:.17rem 0;accent-color:#115c59;}
+.pool-push,.pool-surface {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.46rem;align-items:end;}
+.pool-push {grid-template-columns:auto auto minmax(0,1fr);}
+.pool-push .btn {padding-inline:.53rem;min-height:2.14rem;font-size:.94rem;}
+.pool-editor .pz-hint {margin-top:.04rem;line-height:1.25;font-size:.92rem;min-height:2.4em;}
+.pool-editor .pz-hint.warn {color:#8b2713;}
+.pool-editor .hp-brush-ratings:empty {display:none;}
+.pool-layers {display:flex;align-items:center;justify-content:space-evenly;flex-wrap:wrap;gap:.32rem;padding:.46rem .28rem;
+  background:#fff5d1aa;border:1px solid #b49455;border-radius:.56rem;box-shadow:var(--sunk);}
+.pool-layers span {display:flex;align-items:center;gap:.31rem;font-size:.89rem;}
+.pool-layers i {width:.77em;height:.77em;border-radius:50%;background:#99ad51;border:1px solid #6a632999;}
+.pool-layers span:nth-child(2) i {background:#8cdcc9;}
+.pool-layers span:nth-child(3) i {background:#32a1b8;}
+.pool-layers span:last-child i {background:#1e5d8b;}
+.pool-layers b {font-size:1rem;color:#144537;font-variant-numeric:tabular-nums;}
+.pool-editor .pz-view {min-height:0;}
+.pool-editor .ha-history {flex-wrap:wrap;}
+@media(max-width:50rem),(max-height:46rem) {
+  .pool-editor .pz-right {gap:.38rem;}
+  .pool-shapes button {font-size:.82rem;}
+  .pool-shapes canvas {height:2.24rem;}
+  .pool-push .btn {padding-inline:.36rem;font-size:.88rem;}
+}
+@media(max-width:41rem) {
+  .pool-push {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .pool-push label {grid-column:1/-1;}
+}

@@ -99,7 +99,7 @@ export function habitatPrint(s:Sim,p:Enclosure) {
   const w=left+width+(right?band:0),h=top+depth+(walk?band:0);
   const plan=habitatFor(s,{type:'habitat',species,x:left+(width>>1),y:top+(depth>>1),style:'natural',variation:p.variation},
     {width,depth,garden:p.garden,clearing:p.clearing,margins:p.margins,shore:p.shore,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
-      groups:p.groups,course:p.course,water:p.water,shelter:p.shelter,toys:p.toys,canopy:p.canopy,undergrowth:p.undergrowth,stone:p.stone});
+      groups:p.groups,course:p.course,water:p.water,poolPlan:p.poolPlan,feedingSpot:p.feedingSpot,shelter:p.shelter,toys:p.toys,canopy:p.canopy,undergrowth:p.undergrowth,stone:p.stone});
   const safe=sharedFences(s,sp,neighbors), allowed=(id?:BarrierId)=>safe.find(b=>b.id===id)?.id;
   const fence=allowed(p.fence)??plan.fence,window=allowed(p.window)??fence;
   if(!fence||!window) return null;
