@@ -3,7 +3,7 @@
 // other marine plants. Shells, encrusted stone and corallines stay rigid.
 import type { Grow } from './models-trees.ts';
 import { blend, ramp, rgb, shade, type Plant } from './models-foliage.ts';
-import { lathe, orb, pipe, rod, TAU, type Tones } from './models-util.ts';
+import { lathe, orb, pipe, rod, TAU, type Tones, type V3 } from './models-util.ts';
 import { jade, ray, rosette } from './models-wild.ts';
 
 const olive: Tones = ['#DAA836', '#938427', '#473117'];
@@ -168,23 +168,25 @@ const shells: Grow = (k, v, _s, r) => {
 /** Bivalves in low mounds of sand. A pair of short siphons shows
  * where the live shell is buried. The centre is left for the visitor. */
 const clamBed:Grow=(k,v,_s,r)=>{
-  const sand=['#998074','#D0B88D','#B8A385','#DAC9A6'],ivory='#EEE3C8';
-  for(let j=0;j<6;j++){
+  const sand=['#998074','#D0B88D','#B8A385','#DAC9A6'];
+  // Open bottoms sit below the sand. Keep the pale lip on each valve,
+  // spending the finer radial ribs on the shell the animal uncovers.
+  for(let j=0;j<5;j++){
     const a=j*2.399+v*.95,x=Math.cos(a),z=Math.sin(a);
     const d=.147+.053*r(),w=.096+.021*r(),h=.021+r()*.014;
     const p=ray(a,d,h);
-    k.add(orb(w,9,4),sand[j%4],{p:ray(a,d,-.013),s:[1.26,.186,.871],r:[0,a,0]});
-    k.add(orb(.047,9,3),'#7B5234',{p:ray(a,d,h-.015),s:[1.19,.367,.832],r:[.1,a,.06]});
+    k.add(lathe([[w,-.011],[w*.62,.019],[0,.025]],6),sand[j%4],
+      {p:ray(a,d,0),s:[1.26,1,.871],r:[0,a,0]});
+    k.add(orb(.047,6,2),'#7B5234',{p:ray(a,d,h-.015),s:[1.19,.367,.832],r:[.1,a,.06]});
     for(const side of [-1,1]){
-      k.add(lathe([[.053,.001],[.047,.012],[.034,.022],[.022,.027],[.007,.031]],20,{rib:.121}),
-        side>0?ivory:'#C2844C',{p,s:[1.19,1,.871],r:[side*.534,a,-.157]});
-      k.add(lathe([[.054,.001],[.049,.011]],20,{rib:.121}),
-        side>0?'#D6B67E':'#F9D688',{p,s:[1.19,1,.871],r:[side*.534,a,-.157]});
-      k.add(lathe([[.013,.012],[.009,.036],[.011,.048],[.006,.048]],7),'#BA7951',
+      const q={p,s:[1.19,1,.871] as V3,r:[side*.534,a,-.157] as V3};
+      k.add(lathe([[.054,.001],[.047,.012]],8,{rib:.082}),side>0?'#D6B67E':'#F9D688',q);
+      k.add(lathe([[.047,.012],[.028,.026],[0,.032]],8,{rib:.082}),side>0?'#EEE3C8':'#C2844C',q);
+      k.add(lathe([[.013,.016],[.009,.039],[.012,.048]],5),'#BA7951',
         {p:[p[0]+side*.011*x,h,p[2]+side*.011*z]});
     }
   }
-  for(let i=0;i<29;i++){
+  for(let i=0;i<13;i++){
     const p=ray(i*2.4+v,.244*r()+.063,.004);
     k.add(orb(.013+r()*.017,5,2),sand[i%4],{p,s:[1.19,.472,1.28]});
   }
