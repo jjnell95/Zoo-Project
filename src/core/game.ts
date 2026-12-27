@@ -36,6 +36,8 @@ export interface Game {
   visit(sim:Sim,focus:{x:number;y:number;span:number},advance:(seconds:number)=>{alpha:number;paused:boolean}):{view:View;close():void};
   /** Open a copy of a finished plan or return to that plan for another run. */
   playPlan(edit:boolean): string | undefined;
+  /** Create a larger park with its own autosave and keep the clock stopped. */
+  expand(size:number, region?:import('../content/regions.ts').RegionId): string | undefined;
   saveScenario(options:CopyOptions):Promise<{slot?:string; reason?:string}>;
   saves(): Promise<SaveMeta[]>; save(slot?: string): Promise<{ ok: boolean; reason?: string }>; load(slot: string, plan?:PlanAction): Promise<{ ok: boolean; reason?: string }>; erase(slot: string): Promise<void>;
   exportPlan(slot:string): Promise<string>;

@@ -13,9 +13,9 @@ export async function downloadText(game:Pick<Game,'download'>,name:string,data:s
   link.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 const KEY='mm-zoo-designs';
-// A 128 × 128 drawing can contain both a land mark and a biome
+// A 256 × 256 drawing can contain both a land mark and a biome
 // per tile, plus linked routes, the animal wishlist and scenario goals.
-const MAX_SIZE=640000;
+const MAX_SIZE=3_000_000;
 export function designs():ZooDesign[] {
   try {
     const opened=JSON.parse(localStorage.getItem(KEY)??'[]');

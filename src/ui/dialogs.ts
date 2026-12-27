@@ -1,3 +1,5 @@
+import { expansionSizes } from '../sim/expand.ts';
+import { expansionPanel } from './expand.ts';
 // Everything that stops the zoo while it is open: options, saves, settings, help, questions, and the last page of a scenario.
 import { h, Binds, cameFrom, segmented, fill, type Child } from './dom.ts';
 import { canMakePlan } from '../sim/remix.ts';
@@ -62,6 +64,9 @@ export class Dialogs {
   menu(toTitle: (next?: ScenarioDef) => void) {
     const { app } = this, item = (ic: Parameters<typeof icon>[0], name: string, f: () => void) => h('button', { class: 'menu-i', onclick: () => { app.sfx('click'); f(); } }, icon(ic), h('span', null, name));
     const close = this.show('Options', () => h('div', { class: 'menu-l' }, item('play', 'Back to the zoo', () => close()), item('save', 'Save', () => this.saves('save')), item('into', 'Load', () => this.saves('load')), item('camera', 'Make a postcard', () => this.postcard()), item('sliders', 'Settings', () => this.settings()), item('ask', 'How to play', () => this.help()), app.sim().scenario.goals.length || app.sim().scenario.design?.brief ? item('flag', 'About this scenario', () => this.brief()) : null,
+      !!expansionSizes(app.sim().state).length && item('map','Expand zoo',()=>{
+        this.show('Expand zoo',close=>expansionPanel(app,close,()=>{this.release();this.closeAll();}),{cls:'small'});
+      }),
       canMakePlan(app.sim().state) && item('house','Make a scenario',()=>this.scenarioCopy()),
       app.sim().state.planning && item('play','Opening rules',()=>{close();app.opening();}),
       app.sim().state.openingPlan && item('brush','Edit opening park',async()=>{

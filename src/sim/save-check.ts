@@ -1,3 +1,4 @@
+import { MAX_SIDE } from '../core/types.ts';
 // What a sound save looks like, field by field. A save may come from a stranger, so nothing in it is taken on trust: a value of the
 // wrong kind in something the game cannot do without is an error, and in something it can do without it is left out.
 import type { GameState, GuestGroup, Sim } from '../core/types.ts';
@@ -50,7 +51,7 @@ const EXHIBIT: Kind = {
   }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), family:of(true), feedingSpot:whole(0,1e6), stain: isPaint },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
-  props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: {} },
+  props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: { wild: of(true) } },
   buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), facade: isFacade } },
   exhibits: EXHIBIT,
   animals: {
@@ -104,7 +105,7 @@ export const HISTORY = list(shape({ month: num(), money: num(), guests: num(0), 
 export const EXPEDITION = shape({ id: ID, site: text(60), endsAt: TICK, preparedBy: maybe(text(2000)) });
 /** Things other modules keep on the game itself. All of them can be lost without harm. */
 export const EXTRAS: Partial<Record<keyof GameState, Check>> = {
-  openingView: shape({x:num(0,128),y:num(0,128),span:num(3.2,70),rot:whole(0,3)}),
+  openingView: shape({x:num(0,MAX_SIDE),y:num(0,MAX_SIDE),span:num(3.2,70),rot:whole(0,3)}),
   pedigree: table(pair(REF, REF), 50000), arrivals: num(-1e4, 1e4), opinions: table(shape({ text: text(2000), tone: of(-1, 0, 1), n: list(pair(num(), num()), 5000) }), 20000),
   shows: whole(0), clean: whole(0, 1e5), rareBirths: whole(0), held: list(num(), 100), sent: table(list(TICK, 20000), 200), wild: whole(0), post: POST,
   terms: shape({ months: v => v === null || whole(1, 1200)(v), targets: list(num(0, 1e9), 50) }),

@@ -8,6 +8,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
  * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
+export const MAX_SIDE = 256;         // up to 65,536 tile addresses
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
 export const TICKS_PER_SEC = 10;      // at 1x speed
@@ -175,7 +176,7 @@ export interface SetupKit {
 }
 
 /* ------------------------------------------------------------------ live state (plain data, saved) */
-export interface Prop { id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
+export interface Prop { wild?: true; id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
 /** A fitted exterior from the building workshop. Purely visual. A blank
  * sign uses the facility's own name, or the zoo name on the front gate. */
 export interface Facade {

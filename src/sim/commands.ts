@@ -515,7 +515,7 @@ function planBulldoze(c: SimCore, cmd: Extract<Command, { type: 'bulldoze' }>): 
   });
   if (!props.size && !buildings.size && !paths.length) return no(s.why || (what === 'paths' ? 'No path there.' : 'Nothing to clear there.'), s.bad);
   // Whatever stood here before the zoo did was never paid for.
-  const refund = worth([...props].filter(p => p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]])) + worth(paths.filter(t => w.edging?.[t]).map(t => EDGINGS[EDGING_IDS[w.edging![t] - 1]]));
+  const refund = worth([...props].filter(p => !p.wild && p.id >= (c.state.wild ?? 0)).map(p => PROPS[p.def])) + worth([...buildings].map(b => BUILDINGS[b.def])) + worth(paths.map(t => PATHS[PATH_IDS[w.path[t] - 1]])) + worth(paths.filter(t => w.edging?.[t]).map(t => EDGINGS[EDGING_IDS[w.edging![t] - 1]]));
   return { ok: true, cost: -cents(refund) || 0, key: 'refunds', at: centre(w, s.good[0] ?? cmd.tiles[0]), ...s.rest, build: ed => {
     for (const t of paths) { setByte(ed, w.path, t, 0); if (w.edging) setByte(ed, w.edging, t, 0); setByte(ed, w.litter, t, 0); ed.touched.paths.add(t); }
     takeProps(c, ed, props); takeBuildings(c, ed, buildings);

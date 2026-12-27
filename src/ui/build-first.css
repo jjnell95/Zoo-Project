@@ -127,3 +127,11 @@
 .od-copy input[type=text] { font-weight:650; width:100%; min-width:0; height:2.3rem; }
 .od-copy small { color:#70492a; font-weight:600; }
 .od-copy small:empty { display:none; }
+
+.od-land { display:grid; grid-template-columns: 1.12fr 1fr; align-items:center; gap:.9rem; }
+.od-land canvas { width:100%; background:#b5cb8e; border:.16rem solid #654728; border-radius:.45rem; }
+.od-land > div { display:grid; min-width:0; line-height:1.15; color:#2f503b; }
+.od-land > div > b { font-size:1.19rem; }
+.od-land > div > span { font-size:.86rem; color:#5c5d39; }
+.od-land label { margin-top:.62rem; font-size:.9rem; }
+.od-land select { width:100%; min-height:2rem; }

@@ -1,3 +1,4 @@
+import { MAX_SIDE } from '../core/types.ts';
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
 import { designScenario } from './designer.ts';
@@ -166,7 +167,7 @@ export function readState(text: string): Loaded {
   const rw = raw.world as Record<string, unknown> | undefined, lists = raw.lists as Record<string, unknown> | undefined, r = unpickle(raw.rest) as Partial<GameState> | undefined;
   if (!rw || !lists || !r || typeof r !== 'object') throw new Error('This save is damaged: part of it is missing.');
   const w = num(rw.w, 0), h = num(rw.h, 0);
-  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 8 || h < 8 || w > 256 || h > 256) throw new Error('This save is damaged: the map has no sensible size.');
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 8 || h < 8 || w > MAX_SIDE || h > MAX_SIDE) throw new Error('This save is damaged: the map has no sensible size.');
   const n = w * h, e = edgeCount(w, h), size = { heights: (w + 1) * (h + 1), terrain: n, path: n, barrier: e, barrierCond: e, litter: n, owned: n };
   const world = { w, h } as World;
   for (const k of LAYERS) world[k] = unpack(rw[k], size[k], k);

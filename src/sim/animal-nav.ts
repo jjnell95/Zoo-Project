@@ -201,8 +201,16 @@ const passable = (s: Sim, c: Land, e: number) => !s.state.world.barrier[e] && !c
 function field(s: Sim, target: number, mask: number): Uint16Array {
   const c = land(s), key = target * 16 + mask, known = c.fields.get(key);
   if (known) return known;
-  if (c.fields.size >= MAX_FIELDS) c.fields.clear();
-  const w = s.state.world, n = w.w * w.h, f = new Uint16Array(n).fill(FAR), goal = c.solid[target] & DEN ? s.d.buildingAt[target] : 0;
+  const w = s.state.world, n = w.w * w.h, goal = c.solid[target] & DEN ? s.d.buildingAt[target] : 0;
+  // One 256 × 256 field is 128 KiB. Recycle the oldest buffer without
+  // invalidating all the other routes when the 8 MiB budget is full.
+  let f: Uint16Array;
+  if (c.fields.size >= Math.min(MAX_FIELDS, Math.floor(4 * 1024 * 1024 / n))) {
+    const [old, buffer] = c.fields.entries().next().value!;
+    c.fields.delete(old);
+    f = buffer;
+  } else f = new Uint16Array(n);
+  f.fill(FAR);
   let head = 0, tail = 0;
   f[target] = 0; queue[tail++] = target;
   const spread = (t: number, q: number, e: number, blocked: boolean) => {

@@ -35,7 +35,11 @@ export function setupKit(c: SimCore): SetupKit {
   const lay = (tiles: number[], t: TerrainId, what: string) => {
     if (!tiles.length) return;
     // Water lies level. Dig a pond into rolling ground rather than leave dry patches in it.
-    if (TERRAIN[t].water) c.apply({ type: 'sculpt', tiles, op: 'level', level: Math.min(...tiles.flatMap(i => corners(w, i)).map(v => w.heights[v])) });
+    if (TERRAIN[t].water) {
+      let level = Infinity;
+      for (const i of tiles) for (const v of corners(w, i)) level = Math.min(level, w.heights[v]);
+      c.apply({ type: 'sculpt', tiles, op: 'level', level });
+    }
     run({ type: 'terrain', tiles, terrain: t }, what);
   };
 

@@ -4,6 +4,7 @@ import { TICKS_PER_MONTH } from './core/types.ts';
 import { frameTicks } from './core/game.ts';
 import type { Game, NewGame, PlanAction, SaveMeta, Speed, Ui } from './core/game.ts';
 import { createSim, loadSim, saveSim } from './sim/sim.ts';
+import { expandZoo, expansionOffset } from './sim/expand.ts';
 import { makePlan } from './sim/remix.ts';
 import { editOpening, playOpening } from './sim/opening.ts';
 import { calendar } from './sim/economy.ts';
@@ -127,6 +128,18 @@ export function boot(canvas: HTMLCanvasElement, root: HTMLElement): Game {
         const result=await store.put(m,saveSim(plan));
         return {slot,reason:result.ok?undefined:result.reason};
       }catch(e){return {reason:e instanceof Error?e.message:'The plan could not be saved.'};}
+    },
+    expand(size, region) {
+      if (!sim) return 'Open a zoo first.';
+      try {
+        const next = expandZoo(sim, size, region);
+        const { dx, dy } = expansionOffset(sim.state.world.w, size);
+        const { x, y, zoom } = view.center();
+        adopt(next);
+        view.focus(x + dx, y + dy, zoom);
+        kept = stored = '';
+        game.setSpeed(0);
+      } catch (e) { return e instanceof Error ? e.message : 'The park could not be expanded.'; }
     },
     playPlan(edit) {
       if(!sim)return 'Open a zoo first.';

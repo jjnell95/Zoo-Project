@@ -9,8 +9,8 @@ import { carries, cast, line, SIGHT } from './exposure.ts';
 
 /** Distance in a field to somewhere there is no way to. */
 export const FAR = 0xffff;
-/** 384 fields on a 96 by 96 map is about 7 MB. */
-const MAX_FIELDS = 384;
+// Keep the old capacity through 128 × 128 and cap larger maps at 16 MiB.
+const MAX_FIELDS = 384, FIELD_WORDS = 8 * 1024 * 1024;
 const MAX_STEP = 2;            // levels between neighbouring tile centres
 const VIEW_RANGE = 3;          // tiles between a visitor and the nearest exhibit tile
 const MAX_SPOTS = 28;
@@ -117,7 +117,7 @@ export function field(s: Sim, target: number): Uint16Array {
   if (hit) { c.fields.delete(target); c.fields.set(target, hit); return hit; }
   const w = s.state.world.w, open = c.open, q = c.queue;
   let f: Uint16Array;
-  if (c.fields.size >= MAX_FIELDS) {
+  if (c.fields.size >= Math.min(MAX_FIELDS, Math.floor(FIELD_WORDS / open.length))) {
     const [oldest, arr] = c.fields.entries().next().value!;
     c.fields.delete(oldest); f = arr;
   } else f = new Uint16Array(open.length);
