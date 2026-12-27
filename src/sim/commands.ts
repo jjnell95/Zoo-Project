@@ -1,3 +1,4 @@
+import { isViewPlan } from '../core/visiting.ts';
 import { boundaries, joinLabel } from './shared-fence.ts';
 import { MAX_GUEST_LIMIT } from '../core/types.ts';
 import { isProgram } from '../core/marine.ts';
@@ -896,6 +897,16 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         it.name = name;
         if (type === 'animal') (it as Animal).named = true;
       }) : no('They are not here any more.');
+    }
+    case 'viewPlan': {
+      const e=c.d.byId.exhibit(cmd.exhibit);
+      if(!e)return no('Choose an exhibit in this zoo.');
+      if(!isViewPlan(cmd.plan))return no('Choose how guests visit this exhibit.');
+      const plan={...cmd.plan};
+      return act(()=>{
+        if(plan.pace==='regular'&&plan.side===undefined)delete e.viewPlan;
+        else e.viewPlan=plan;
+      });
     }
     case 'guestLimit': {
       const n=cmd.limit;

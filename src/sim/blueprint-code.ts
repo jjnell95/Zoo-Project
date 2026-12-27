@@ -1,3 +1,4 @@
+import { VISITING } from '../core/visiting.ts';
 import { ACT_IDS, MAX_ACTS, isProgram } from '../core/marine.ts';
 // A blueprint as a short line of text, to keep in the browser, paste to a friend or carry in a file. ZB1. and then bytes: the size, the names of what is
 // in it, the ground and paths in runs, and a few bytes for each fence, plant and building. Parts go by name, so a code outlives any change to the
@@ -22,7 +23,7 @@ export const MAX_CODE = 120_000;
 const FULL = 629;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
-const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10;
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11;
 // Part order is part of the file format. Append future options to the end.
 const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
@@ -55,7 +56,6 @@ export function printCode(p: Blueprint): string {
   o.num(plants.length); for (const q of plants) { const s = spot(q); o.num(s - last); last = s; o.num(plant.get(q.def)!); o.num(Math.round((q.scale - 0.85) * 100) * FULL + Math.round(q.rot * 100)); }
   o.num(p.stands.length); for (const b of p.stands) { o.num(stand.get(b.def)! * 4 + b.rot); o.num(b.y * p.w + b.x); }
   o.num(p.rooms.length); for (const r of p.rooms) { o.num(r.at); o.num(r.species ? species.get(r.species)! + 1 : 0); o.num(r.salinity === 'salt' ? 2 : r.salinity ? 1 : 0); o.num(r.gate === undefined ? 0 : r.gate + 1); }
-  looksOut(o, p, names);
   const designs = p.stands.flatMap((b, i) => b.facade ? [{ i, f: b.facade }] : []);
   const titles=p.rooms.flatMap((r,i)=>r.name?[{i,name:r.name}]:[]);
   const plans=p.rooms.flatMap((r,i)=>r.community?[{i,members:r.community}]:[]);
@@ -64,9 +64,14 @@ export function printCode(p: Blueprint): string {
   const groups=p.rooms.flatMap((r,i)=>r.groups?[{i,animals:r.groups}]:[]);
   const courses=p.stands.flatMap((b,i)=>b.course?[{i,from:b.course}]:[]);
   const programs=p.stands.flatMap((b,i)=>b.program?[{i,show:b.program}]:[]);
-  const further=courses.length||programs.length;
+  const visits=p.rooms.flatMap((r,i)=>r.viewPlan?[{i,plan:r.viewPlan}]:[]);
+  const further=courses.length||programs.length||visits.length;
   const living=families.length||meals.length||groups.length||further;
-  if (designs.length || titles.length || plans.length || living) {
+  // Every optional section requires its predecessors, including an
+  // empty paint section when a plain room only carries visit settings.
+  const more=!!(designs.length || titles.length || plans.length || living);
+  looksOut(o,p,names,more);
+  if (more) {
     o.num(DESIGNS); o.num(designs.length);
     for (const { i, f } of designs) {
       o.num(i);
@@ -109,12 +114,18 @@ export function printCode(p: Blueprint): string {
     o.num(COURSES);o.num(courses.length);
     for(const {i,from:[u,v]} of courses){o.num(i);o.num(u+MAX_COURSE);o.num(v+MAX_COURSE);}
   }
-  if(programs.length){
+  if(programs.length||visits.length){
     o.num(PROGRAMS);o.num(programs.length);
     for(const {i,show} of programs){
       o.num(i); o.text(show.title); o.num(show.days); o.num(+(show.stage==='tank'));
       o.num(show.acts.length);
       for(const a of show.acts)o.num(ACT_IDS.indexOf(a));
+    }
+  }
+  if(visits.length){
+    o.num(VISITS);o.num(visits.length);
+    for(const {i,plan} of visits){
+      o.num(i);o.num(VISITING.indexOf(plan.pace));o.num(plan.side===undefined?0:plan.side+1);
     }
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
@@ -123,9 +134,10 @@ export function printCode(p: Blueprint): string {
 }
 
 /** Paint, words on signs, stained fences and borders of paths. */
-function looksOut(o: Out, p: Blueprint, names: (l: string[]) => Map<string, number>): void {
+function looksOut(o: Out, p: Blueprint, names: (l: string[]) => Map<string, number>, more:boolean): void {
   const dressed = p.stands.flatMap((b, i) => (b.paint || b.words ? [{ i, coat: b.paint ?? [null, null], words: b.words ?? '' }] : [])), stained = p.rooms.flatMap((r, i) => (r.stain ? [{ i, stain: r.stain }] : []));
-  if (!dressed.length && !stained.length && !p.edging && !p.stands.some(b => b.facade||b.course||b.program) && !p.rooms.some(r=>r.name||r.community||r.groups||r.family||r.feedingSpot!==undefined)) return; o.num(LOOKS);
+  if (!more && !dressed.length && !stained.length && !p.edging) return;
+  o.num(LOOKS);
   const paint = names([...dressed.flatMap(d => d.coat.filter((v): v is PaintId | 'own' => !!v)), ...stained.map(r => r.stain)]), can = (v: string | null) => (v ? paint.get(v)! + 1 : 0);
   o.num(dressed.length); for (const d of dressed) { o.num(d.i); o.num(can(d.coat[0])); o.num(can(d.coat[1])); o.text(d.words); }
   o.num(stained.length); for (const r of stained) { o.num(r.i); o.num(can(r.stain)); }
@@ -152,7 +164,7 @@ export function readPrintCode(text: unknown): Blueprint | string {
     if (strange) return 'That blueprint uses something this version of the game does not have.';
     const from = <T>(l: T[]) => (v: number): T | null => (v ? l[v - 1] : null), tiles = i.runs(w * h, soil.length).map(from(soil)), paths = i.runs(w * h, path.length).map(from(path));
     const rails = i.runs(edgeCount(w, h), fence.length).flatMap((v, e): [number, BarrierId][] => (v ? [[e, fence[v - 1]]] : [])), rise = i.num(1) ? i.runs((w + 1) * (h + 1), MAX_LEVEL) : undefined; let at = 0;
-    const pick = <T>(l: T[], k: number) => { if (k >= l.length) throw 0; return l[k]; };
+    const pick = <T>(l: readonly T[], k: number) => { if (k >= l.length) throw 0; return l[k]; };
     const plants = Array.from({ length: i.num(4 * w * h) }, () => {
       at += i.num(4 * w * h); const def = pick(plant, i.num()), pose = i.num(), x = (at % (2 * w)) / 2, y = Math.floor(at / (2 * w)) / 2, whole = PROPS[def].size === 2;
       return { def, x: whole ? Math.floor(x) + 0.5 : x + 0.25, y: whole ? Math.floor(y) + 0.5 : y + 0.25, rot: (pose % FULL) / 100, scale: Math.round(85 + Math.floor(pose / FULL)) / 100 };
@@ -242,6 +254,15 @@ export function readPrintCode(text: unknown): Blueprint | string {
           acts:Array.from({length:i.num(MAX_ACTS)},()=>pick(ACT_IDS,i.num())),tank:0,cast:[]};
         if(!isProgram(program))return damaged;
         b.program=program;
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==VISITS)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.viewPlan)return damaged;
+        const pace=pick(VISITING,i.num()),side=i.num(4);
+        r.viewPlan={pace,...(side?{side:(side-1) as 0|1|2|3}:{})};
       }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };

@@ -43,7 +43,7 @@ export interface App {
   editFence(exhibit:number):void;
   editCourse(building:number):void;
   editShow(building:number):void;
-  manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed):void;
+  manageGuests(page?:import('./guest-manager.ts').GuestPage,need?:import('../core/types.ts').GuestNeed,exhibit?:number):void;
   rehearse(model:import('../sim/rehearsal.ts').Rehearsal):void;
   feedingSpot(exhibit:number):void;
   testExhibit(trial:import('../sim/exhibit-trial.ts').ExhibitTrial,light:import('../core/types.ts').ModelLight,pin:(tile:number)=>void):void;

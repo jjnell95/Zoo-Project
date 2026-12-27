@@ -1,3 +1,4 @@
+import { isViewPlan } from '../core/visiting.ts';
 import { isProgram, tourProgram } from '../core/marine.ts';
 // Blueprints: taking one from the ground, turning and mirroring it, keeping only part of it, and what it comes to. All of it is reading and drawing.
 // The command that builds one is in stamp.ts, and the text that carries one from player to player in blueprint-code.ts.
@@ -43,7 +44,7 @@ function turned(p: Blueprint, rot: Rot, flip: boolean): Blueprint {
     name: p.name, w, h, soil: spread(p.soil), path: spread(p.path), ...(p.edging ? { edging: spread(p.edging) } : {}), fence: p.fence.map(([e, id]) => [edge(e), id]),
     plants: p.plants.map(q => { const [x, y] = go(q.x, q.y); return { ...q, x, y, rot: angle((flip ? -q.rot : q.rot) + (4 - rot) * Math.PI / 2) }; }),
     stands: p.stands.map(b => { const [bw, bd] = footprint(BUILDINGS[b.def], b.rot), [x, y] = go(b.x + bw / 2, b.y + bd / 2), [fw, fd] = rot % 2 ? [bd, bw] : [bw, bd]; return { ...b, x: Math.round(x - fw / 2), y: Math.round(y - fd / 2), rot: face(b.rot), ...(b.course?{course:turnCourse(b.course,rot,flip)}:{}) }; }),
-    rooms: p.rooms.map(r => ({ ...r, at: tile(r.at), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
+    rooms: p.rooms.map(r => ({ ...r, ...(r.viewPlan?.side!==undefined?{viewPlan:{...r.viewPlan,side:face(r.viewPlan.side)}}:{}), at: tile(r.at), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
   };
   if (p.rise) { const rise = out.rise = new Array<number>(p.rise.length); p.rise.forEach((l, v) => { const [x, y] = go(v % (p.w + 1), Math.floor(v / (p.w + 1))); rise[y * (w + 1) + x] = l; }); }
   return out;
@@ -116,6 +117,7 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
   for (const e of rooms) {
     const i = edgeInfo(w, e.gate < 0 ? 0 : e.gate), t = e.tiles[0], room: PrintRoom = { at: (Math.floor(t / w.w) - y0) * pw + t % w.w - x0 }, species = lodger(s, e);
     if (species) room.species = species;
+    if (e.viewPlan) room.viewPlan={...e.viewPlan};
     if (e.community) { room.community=[...e.community]; room.species=e.community[0]; }
     if (e.groups && room.species && validGroups(e.groups,room.community??[room.species])) room.groups=structuredClone(e.groups);
     if (e.family && room.species && (room.community??[room.species]).some(canAdoptFamily)) room.family=true;
@@ -245,6 +247,7 @@ export function soundPrint(p: Blueprint): boolean {
     if(r.family!==undefined&&(r.family!==true||!r.species||!(r.community??[r.species]).some(canAdoptFamily)))return false;
     if(r.name!==undefined && (!r.name || cleanText(r.name,40)!==r.name)) return false;
     const floor=roomTiles(p,r);
+    if(r.viewPlan!==undefined&&!isViewPlan(r.viewPlan))return false;
     if(r.feedingSpot!==undefined&&(!floor.includes(r.feedingSpot)||!clearForFood(p,r,r.feedingSpot)))return false;
     for (const t of floor) { const x = t % p.w, y = Math.floor(t / p.w); if (homes.has(t) || !c[t] || p.path[t]) return false; homes.add(t); if ((!x || !y || x === p.w - 1 || y === p.h - 1) && tileEdges(p, x, y).some((e, d) => !edges.has(e) && edgeTiles(p, e)[d === 0 || d === 3 ? 0 : 1] < 0)) return false; }
   }

@@ -5,7 +5,8 @@ import { clamp } from '../core/grid.ts';
 import type { GuestNeed, Sim } from '../core/types.ts';
 import { NEARBY, type VisitorReport } from '../sim/guest-report.ts';
 import { entranceTile, FAR, nearestPath } from '../sim/paths.ts';
-import { drawLines, drawPlan } from './minimap.ts';
+import { drawLines } from './minimap.ts';
+import { districtMap } from './district-map.ts';
 import { h } from './dom.ts';
 import { iconBtn } from './parts.ts';
 
@@ -15,8 +16,7 @@ export const TINT={short:'#72f2ce',far:'#ffbf65',none:'#ff7664',proposal:'#edf79
 /** The focus starts on the developed part of the park. Plan and route
  * layers have one transform, including on the largest square maps. */
 export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
-  const paper=h('canvas');
-  drawPlan(s,paper);
+  const paper=districtMap(s);
   const w=s.state.world,col=(i:number)=>i%w.w+.5,row=(i:number)=>Math.floor(i/w.w)+.5;
   const canvas=h('canvas',{width:W,height:H,tabindex:0,role:'application',
     'aria-label':'Guest service map. Choose a path, drag to pan or use the arrow keys. Use plus or minus to zoom.'});
@@ -30,7 +30,6 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     const g=ctx;
     const px=(i:number)=>left()+col(i)*k,py=(i:number)=>top()+row(i)*k;
     g.fillStyle='#173c37';g.fillRect(0,0,W,H);
-    g.imageSmoothingEnabled=false;
     g.drawImage(paper,left(),top(),k*w.w,k*w.h);
     g.fillStyle='rgba(4,32,30,.59)';g.fillRect(left(),top(),k*w.w,k*w.h);
     // Paint exhibit names only when the occupied tiles have room for

@@ -49,6 +49,23 @@ try {
   await dialog.locator('.gm-layers button').nth(2).click();
   await button('Find a gap').click();
   await shot('compare');
+  await dialog.getByRole('button',{name:'Exhibits',exact:true}).click();
+  await page.getByLabel('Sort exhibits').selectOption('busy');
+  const room=dialog.locator('.gx-card');
+  await room.locator('canvas').waitFor();
+  const chosen=await room.locator('.gm-at b').innerText();
+  await shot('stops');
+  await button('Quiet').click();
+  const choice=room.getByRole('group',{name:'Preferred viewing side'}).locator('button:enabled').nth(1);
+  const side=['North','East','South','West'].indexOf(await choice.innerText());
+  await choice.click();
+  const plan=()=>page.evaluate(name=>window.menagerie.sim.state.exhibits.find(e=>e.name===name)?.viewPlan,chosen);
+  assert.deepEqual(await plan(),{pace:'quiet',side});
+  await room.locator('summary').click();await shot('quiet');
+  await button('Featured').click();
+  assert.deepEqual(await plan(),{pace:'featured',side});
+  await button('Any side').click();await button('Regular').click();
+  assert.equal(await plan(),undefined);
   await button('Facilities').click();
   await page.getByLabel('Find a facility').fill('Lemonade');
   await shot('counter');
@@ -89,7 +106,7 @@ try {
   assert.equal(await dialog.count(),0);
   await shot('place');
   assert.deepEqual(errors,[]);
-  console.log('Compared sites, placed a fountain, updated the lemonade stand and changed the visitor limit through the desktop controls.');
+  console.log('Compared sites, changed viewing preferences, placed a fountain, updated the lemonade stand and changed the visitor limit through the desktop controls.');
 } catch (e) {
   console.error(errors);
   await shot('problem').catch(() => {});

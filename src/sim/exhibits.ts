@@ -241,6 +241,12 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
     const heir = pairs.find(p => p.ex === ex && holder[p.r]), into = heir && holder[heir.r];
     if (!into) continue;
     Object.assign(ruins[i].exhibit, { food: 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, spent: 0, spentLast: 0 });
+    if(ex.watching){
+      const combined={...ex.watching};
+      if(into.watching)for(const key of Object.keys(combined) as (keyof typeof combined)[])combined[key]+=into.watching[key];
+      into.watching=combined;
+      delete ruins[i].exhibit.watching;
+    }
     heirs.set(ex.id, into.id);
     const a = size.get(into.id)!, b = size.get(ex.id)!;
     into.dirt = (into.dirt * a + ex.dirt * b) / (a + b);
@@ -268,6 +274,8 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
       waterQuality: from && from.tank === region.tank ? from.waterQuality : 100, food: from && kept.has(from) ? from.food * share : old?.food ?? 0, foodAt: old && region.tiles.includes(old.foodAt) ? old.foodAt : region.tiles[0],
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
+    if (old?.viewPlan) fresh.viewPlan={...old.viewPlan};
+    if (current&&old?.watching) fresh.watching={...old.watching};
     if (old?.intended) fresh.intended = old.intended;
     if (old?.community) fresh.community=[...old.community];
     if (old?.groups) fresh.groups=structuredClone(old.groups);

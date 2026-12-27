@@ -96,3 +96,37 @@
 .gm-fit .btn {min-height:1.86rem}
 .gm-offer small.gm-trees {font-weight:700;color:#973d0f}
 .gm-offer .gm-acts {margin-bottom:0}
+
+.gm-facilities.gx-room {grid-template-columns:minmax(20rem,1fr) minmax(24rem,1.17fr)}
+.gx-room .gm-list {height:min(30rem,58vh)}
+.gx-room .gm-list .portrait {flex:0 0 3.4rem;width:3.4rem;height:2.75rem;display:block}
+.gx-room .gm-list strong {font-size:.86rem}
+.gx-room .gm-toolbar>:first-child {flex:1.12}
+.gx-room .gm-toolbar>:last-child {flex:.74}
+.gx-card {display:flex;flex-direction:column;gap:.34rem}
+.gx-card .gm-at {margin:0}
+.gx-card .gm-at .btn {white-space:nowrap}
+.gx-card canvas {width:100%;display:block;border-radius:.43rem;box-shadow:var(--sunk)}
+.gx-choice {display:flex;align-items:stretch;gap:.21rem}
+.gx-choice button,.gx-card summary {font-size:.916rem;font-weight:700;color:var(--pine);cursor:pointer;line-height:1.17}
+.gx-card summary {color:#624321;padding:.28rem 0}
+.gx-choice button {padding:.32rem .14rem;border-radius:.32rem;flex:1;background:#f8e7c7;border:1px solid #c9aa72}
+.gx-choice button:hover:not(:disabled) {background:#ffdfa4}
+.gx-choice button[aria-pressed=true] {background:var(--pine);color:#fff4c9;border-color:var(--pine)}
+.gx-choice button:disabled {opacity:.57;cursor:auto}
+.gx-stats,.gx-reasons {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.23rem}
+.gx-stats>div,.gx-reasons>div {display:grid;gap:.09rem;text-align:center;border-radius:.25rem;font-size:.84rem;padding:.32rem .08rem;background:#e5ecd4;color:#345341}
+.gx-stats b {font:700 1.15rem var(--plate-font);color:var(--pine)}
+.gx-reasons>div {background:#f8ebd0;color:#633e22}
+.gx-key,.gx-key span {display:flex;align-items:center;justify-content:center;gap:.71rem}
+.gx-key span {font-weight:700;gap:.22rem}
+.gx-key span::before {content:'';display:block;width:.75rem;height:.75rem;border-radius:50%;background:#65ebce;border:1px solid #2e503e}
+.gx-key span:nth-child(2)::before {background:#ffcd57}
+.gx-key span:nth-child(3)::before {background:#ff906a}
+.gx-key span:nth-child(4)::before {background:#fff8d6;border:2px solid #162c26}
+.gx-card .gm-acts {margin:.05rem 0 0;gap:.23rem}
+@container mm (max-width:46rem) {
+  .gm-facilities.gx-room {grid-template-columns:1fr}
+  .gx-room .gm-list {height:12rem}
+  .gm-tabs {flex-wrap:wrap}
+}

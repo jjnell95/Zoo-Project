@@ -1,3 +1,5 @@
+import { viewOutcome, viewingSide } from './visiting.ts';
+import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome } from './admissions.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
@@ -621,6 +623,8 @@ function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
   const open: { e: Exhibit; tile: number; far: number; fresh: boolean; roomy: boolean }[] = [];
   let best = -1, top = 7, unreachable: Exhibit | null = null;
   for (const e of s.state.exhibits) {
+    const pace=e.viewPlan?.pace;
+    if(pace==='pause'||pace==='quiet'&&d.bound.get(e.id))continue;
     const r = have.get(e.id), seen = g.visited.includes(e.id), list = spots(s, e.id);
     let tile = -1, far = FAR;
     for (const p of list) if (steps[p.tile] < far) { far = steps[p.tile]; tile = p.tile; }
@@ -647,6 +651,9 @@ function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
     }
     if (seen) u *= g.visited[g.visited.length - 1] === e.id ? 0 : 0.14;
     const room = list.length * 2, over = Math.max(0, (d.bound.get(e.id) ?? 0) - room * 0.4) / Math.max(2, room * 0.4);
+    // A featured stop appeals to new parties. As the rail fills the
+    // map recommendation fades, so it cannot bypass crowd pressure.
+    if(pace==='featured'&&r&&!seen)u+=(37+.31*r.appeal)*Math.max(0,1-over);
     u /= 1 + over;
     open.push({ e, tile, far, fresh: !!r && !seen && u > 18, roomy: over < 1 });
     u += rand(s.state) * blur - far * 0.8;
@@ -671,12 +678,14 @@ function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
 function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit): boolean {
   const d = today(s), steps = field(s, v.at), herd = s.d.animalsIn(e.id);
   let best: ViewSpot | null = null, top = -Infinity;
+  const side=e.viewPlan?.side,where=side===undefined?undefined:viewingSide(s.state.world,e);
   for (const p of spots(s, e.id)) {
     const q = worth(s, p), n = d.spot.get(p.tile) ?? 0, far = steps[p.tile];
     if (q <= 0.03 || far === FAR || n >= PER_SPOT + 2) continue;
     let gap = herd.length ? Infinity : 0;
     for (const a of herd) gap = Math.min(gap, dist(a.x, a.y, p.x, p.y));
-    const u = q * 46 - n * 11 - far * 0.8 - Math.min(40, Math.max(0, gap - 4) * 8) + rand(s.state) * 9;
+    const invite=where&&where(p.tile)===side?Math.min(43,q*105)*Math.max(0,1-n*.25):0;
+    const u = invite + q * 46 - n * 11 - far * 0.8 - Math.min(40, Math.max(0, gap - 4) * 8) + rand(s.state) * 9;
     if (u > top) { top = u; best = p; }
   }
   if (!best || !walkTo(s, g, v, best.tile, 'walk')) return false;
@@ -728,7 +737,7 @@ function beginView(s: Sim, g: GuestGroup, v: Visit): void {
   const love = r?.species.some(x => g.loves.includes(x)) ? 18 : 0;
   g.until = s.state.tick + (r ? 24 + Math.round(Math.min(26, r.appeal * 0.24)) + love + randInt(s.state, 0, 12) : 16);
   e.viewers += g.members.length * v.parties;
-  if ((d.spot.get(g.goal.tile) ?? 0) > 4) { feel(g, -2); remark(s, g, v, 'packed', { exhibit: e.id }, 4); }
+  if ((d.spot.get(g.goal.tile) ?? 0) > 4) { viewOutcome(e,g,'packed'); feel(g, -2); remark(s, g, v, 'packed', { exhibit: e.id }, 4); }
   const p = spots(s, e.id).find(q => q.tile === g.goal.tile);
   if (p) face(g, p.lookX, p.lookY, 0.8);
 }
@@ -793,13 +802,15 @@ function lookedAt(s: Sim, g: GuestGroup, v: Visit): void {
     const about = { exhibit: e.id, species: r?.species[0] };
     if (!g.visited.includes(e.id)) g.visited.push(e.id); else g.visited.push(...g.visited.splice(g.visited.indexOf(e.id), 1));
     if (r) e.look = lookOf(e) + (100 * v.shown - lookOf(e)) * Math.min(0.25, 0.06 * v.parties);
-    if (!r) { feel(g, -3); remark(s, g, v, 'empty', about, 5); note(s, g, v, 'nosee', e.id, '', 'empty'); }
+    if (!r) { viewOutcome(e,g,'empty'); feel(g, -3); remark(s, g, v, 'empty', about, 5); note(s, g, v, 'nosee', e.id, '', 'empty'); }
     else if (v.best < NOTICE) {
       feel(g, -2 - 3 * Math.min(1, r.appeal / 70));
       const [cause, why] = whyUnseen(s, g, e);
+      viewOutcome(e,g,why);
       remark(s, g, v, cause, about, 7);
       note(s, g, v, 'nosee', e.id, about.species, why);
     } else {
+      viewOutcome(e,g,'saw');
       feel(g, clamp(26 * (v.shown - FAIR_LOOK), -7, 5) * (0.5 + Math.min(1, r.appeal / 100)));
       if (e.quality > 0 && e.quality < 42) { feel(g, -2.5); if (chance(st, 0.45)) remark(s, g, v, 'cramped', about, 5); }
       else if (e.quality > 78) { feel(g, 1.5); if (chance(st, 0.2)) remark(s, g, v, 'home', about); }
@@ -809,7 +820,7 @@ function lookedAt(s: Sim, g: GuestGroup, v: Visit): void {
   }
 }
 /** Nobody saw anything. Was it cover, the fence, or plain distance? Each has a different cure. The second word is for their day so far, which tells planting from the fence. */
-function whyUnseen(s: Sim, g: GuestGroup, e: Exhibit): [Cause, string] {
+function whyUnseen(s: Sim, g: GuestGroup, e: Exhibit): [Cause, Missed] {
   const w = s.state.world;
   let near: Animal | null = null, bd = Infinity;
   for (const a of s.state.animals) if (a.exhibit === e.id) {

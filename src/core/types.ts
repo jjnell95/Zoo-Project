@@ -234,6 +234,8 @@ export interface Exhibit {
   foodAt: number;                                  // tile index where keepers leave food
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
+  viewPlan?:import('./visiting.ts').ViewPlan;
+  watching?:import('./visiting.ts').ViewingRecord; // completed visits and crowding this month
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
   stars?: number;                                  // 0..5 in halves: how popular it is with guests
   built?: number; spent?: number; spentLast?: number;   // tick it was closed. What it cost this month and last (feed, plants, repairs, toys)
@@ -433,6 +435,7 @@ export type Command =
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'guestLimit'; limit:number }
+  | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
