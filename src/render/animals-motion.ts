@@ -1262,7 +1262,7 @@ function swimmer(r: Rig, c: Cue, J: Joints): void {
   const amp = w.amp * (c.power ?? 1) * (0.3 + 0.7 * c.mv + 0.3 * c.run) * (1 - 0.5 * p.still) * (1 - 0.75 * c.dry), turn = clamp(c.turn * 0.6, -1, 1) * wet, surf = c.air * c.mv * w.leap * wet, q = c.t * 2.9 + c.seed * 9;
   J.ox[0] = J.oz[0] = 0; J.oy[0] = (0.012 * Math.sin(c.t * 0.9 + c.seed * 9) * (0.4 + 0.6 * c.air) + surf * Math.sin(q)) * len * wet;
   // A performer follows its leap through, nose first both ways. Every so often it spins as it goes, or stands up out of the water and walks on its tail.
-  const steep = 0.8 + 0.5 * c.over, walk = c.display ? 0 : c.over * (trick(c) === 2 ? 1 : 0);
+  const steep = 0.8 + 0.5 * c.over, walk = c.display || c.spin ? 0 : c.over * (trick(c) === 2 ? 1 : 0);
   J.rz[0] = (mix(clamp(c.climb, -steep, steep), 1.25 + 0.06 * Math.sin(c.t * 9), walk) * (0.25 + 0.75 * c.mv) * Math.cos(p.roll) + surf * 5 * Math.cos(q) * Math.cos(p.roll)) * wet + p.rear;
   if (c.display?.pitch!==undefined) J.rz[0]=c.display.pitch*wet;
   J.rx[0] = (p.roll + turn * (c.display ? .22 : .75) * (1 - Math.min(1, Math.abs(p.roll) / 2))) * wet + c.spin + (c.display?.roll??0);

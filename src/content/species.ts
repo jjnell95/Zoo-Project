@@ -1,3 +1,4 @@
+import { LAGOON_LIFE } from './species-lagoons.ts';
 import { AQUARIA_LIFE } from './species-aquaria.ts';
 import { UNDERSTORY_LIFE } from './species-understory.ts';
 import { SKY_BIRDS_LIFE } from './species-sky-birds.ts';
@@ -1804,10 +1805,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...SKY_BIRDS_LIFE,
   ...UNDERSTORY_LIFE,
   ...AQUARIA_LIFE,
+  ...LAGOON_LIFE,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

@@ -122,3 +122,26 @@ test('the hauled-out walrus rests its weight on its flippers, with its tusks abo
     assert.ok(lowest('head')>-.01);
   }
 });
+
+test('a fur seal alternates the supporting foreflipper on sand with both hind flippers facing forward',()=>{
+  const r=rigOf('fur_seal',true,false);
+  let right=0,left=0;
+  for(let k=0;k<16;k++){
+    const cue:Cue={act:'walk',t:5,dt:1e6,seed:.4,style:.2,phase:k/16,speed:1,mv:1,run:0,reach:1,turn:0,climb:0,
+      air:0,dry:1,over:0,leaps:0,spin:0,look:0,grown:1,male:true,slope:0,bank:0,droop:0,p:newPose()};
+    settle(r,cue);animate(r,cue);
+    const lowest=(part:string)=>{
+      const i=r.byName.get(part)!,m=r.joints.m,o=i*12,v=r.geo[i].userData.close(Infinity).attributes.position;
+      let lo=Infinity;
+      for(let j=0;j<v.count;j++)lo=Math.min(lo,m[o+4]*v.getX(j)+m[o+5]*v.getY(j)+m[o+6]*v.getZ(j)+m[o+7]-r.belly);
+      return lo;
+    };
+    const a=lowest('finR'),b=lowest('finL');
+    assert.ok(Math.abs(Math.min(a,b))<.039,k+' '+a+' '+b);
+    for(const part of ['footR','footL'])assert.ok(Math.abs(lowest(part))<.039,part);
+    if(a>b+.066)right++;
+    if(b>a+.066)left++;
+  }
+  assert.equal(right,left);
+  assert.ok(right>1);
+});

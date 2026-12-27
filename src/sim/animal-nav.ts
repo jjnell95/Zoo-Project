@@ -302,6 +302,7 @@ export function showWaypoint(s: Sim, a: Animal, x: number, y: number) {
 
 /* ------------------------------------------------------------------ one tick of movement */
 export interface Gait {
+  bend?:number;                         // lateral correction around a coral head
   mask: number; speed: number;          // tiles per tick
   stop: number;                         // close enough
   turn: number;                         // radians per tick
@@ -351,7 +352,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   const amble = left > 1 && !g.direct ? 0.42 * Math.min(1, left - 1) * Math.sin(s.state.tick * 0.043 + a.id * 1.7) : 0;
   const corner = (way.bendX || way.bendY) && len < g.body.fore + 0.45;
   const lead = corner ? Math.min(2.2, g.body.fore / len) : 0;
-  const off = angDiff(a.heading, Math.atan2(dy + way.bendY * lead, dx + way.bendX * lead) + (corner ? 0 : amble));
+  const off = angDiff(a.heading, Math.atan2(dy + way.bendY * lead, dx + way.bendX * lead) + (corner ? 0 : amble) + (g.bend??0));
   a.heading += clamp(off, -g.turn, g.turn);
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
   // Do not stretch a timed dive or lure course, or slow aquarium swimmers.

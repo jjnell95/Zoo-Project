@@ -2,6 +2,8 @@
 // regular habitat builders in tools/ including wildwood.ts and willow.ts.
 import { openStore } from '../saves.ts';
 import { readState } from '../sim/save.ts';
+import tide from '../content/tidewater.zoo.txt';
+import tidePhoto from './art/tidewater.webp';
 import bay from '../content/redwood-bay.zoo.txt';
 import bayPhoto from './art/redwood-bay.webp';
 import glen from '../content/glen.zoo.txt';
@@ -44,6 +46,18 @@ export async function parkLandscape(park:Park) {
 }
 
 export const parks: Park[] = [
+  {
+    name: 'Tidewater Gardens',
+    code: tide,
+    photo: tidePhoto,
+    animals: 80,
+    species: 27,
+    size: 96,
+    highlights: ['spinner_dolphin','hawksbill'],
+    description: 'Rehearse a dolphin show on the boardwalk. Explore planted reefs, a fur seal beach and a flooded forest, then make a copy of a favourite habitat.',
+    start: [48, 65, 22],
+    design: true,
+  },
   {
     name: 'Wildwood Reserve',
     code: wildwood,

@@ -16,7 +16,7 @@ export interface DisplayPose {
 }
 export function displayPose(p: MarineProgram, id: SpeciesId, time:number, i:number, n:number): DisplayPose {
   const cue=segment(p,time), u=cue.progress, h=Math.sin(Math.PI*u)**2;
-  const seal=id==='sea_lion'||id==='harbor_seal'||String(id)==='fur_seal';
+  const seal=id==='sea_lion'||id==='harbor_seal'||id==='fur_seal';
   const leap=seal?.72:id==='beluga'?.91:id==='orca'?1.53:1.21;
   const base=TANK_DEPTH-.105;
   let z=base, travel=time, roll=0, rise=0, pitch:number|undefined;
@@ -59,7 +59,7 @@ export function displayPose(p: MarineProgram, id: SpeciesId, time:number, i:numb
       break;
     case 'twist':
       breach(u,leap,cue.ticks);
-      roll=spins.has(id)?TAU*ease(clamp((u-.24)/.52,0,1))*(String(id)==='spinner_dolphin'?2:1):1.36*h;
+      roll=spins.has(id)?TAU*ease(clamp((u-.24)/.52,0,1))*(id==='spinner_dolphin'?2:1):1.36*h;
       break;
     case 'bow':
       breach(u,leap*1.16,cue.ticks);

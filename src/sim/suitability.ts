@@ -1,3 +1,4 @@
+import { LAGOON_FISH } from '../content/ids.ts';
 import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
 // How well an exhibit suits a species, in parts a player can act on. Each part scores 0..100 and says, in a zookeeper's words, what would help.
 import type { Sim, Animal, Building, SpeciesId, SpeciesDef, Suitability, SuitabilityPart, Exhibit, TerrainId, PropId, PropDef, BuildingId, BuildingDef, BarrierId } from '../core/types.ts';
@@ -106,6 +107,9 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   gila_monster: 'group', frilled_lizard: 'group', panther_chameleon: 'group', green_iguana: 'group',
   leopard_gecko: 'group', blue_tongue: 'group', radiated_tortoise: 'group', snapping_turtle: 'group',
   blue_whale: 'pod', commerson: 'pod', sand_tiger: 'group', wobbegong: 'group',
+  ...Object.fromEntries(LAGOON_FISH.map(id=>[id,'school'])),
+  spinner_dolphin:'pod',risso:'pod',fur_seal:'colony',hawksbill:'group',blue_ring:'group',sea_nettle:'bloom',
+  motoro:'group',epaulette:'group', arapaima:'group',arowana:'group',ribbon_eel:'group',blue_ram:'pair',mandarinfish:'pair',
   axolotl:'group', anglerfish:'pair', frogfish:'pair',
   javan_rhino:'crash', sumatran_rhino:'crash', amur_leopard:'pair', crab_raccoon:'family', ground_pangolin:'pair', echidna:'group', mole_rat:'colony',
   american_kestrel:'pair', kestrel:'pair', california_condor:'flock', andean_condor:'flock', brown_pelican:'squadron', australian_pelican:'squadron', kiwi:'pair',

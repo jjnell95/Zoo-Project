@@ -5,7 +5,7 @@ import { youngWord } from './animal-names.ts';
 // Only offer a mother and dependent young where that is a natural group.
 // Several fish also have "pups" and "calves" in the field guide.
 const otherFamilies = new Set<SpeciesId>([
-  'crocodile','alligator','gharial','sea_lion','sea_otter','ribbon_seal',
+  'crocodile','alligator','gharial','sea_lion','fur_seal','sea_otter','ribbon_seal',
   'harbor_seal','leopard_seal','mammoth','woolly_rhino','megatherium',
   'smilodon','thylacine','basilosaurus','livyatan',
 ]);

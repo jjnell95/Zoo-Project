@@ -61,6 +61,16 @@ export const LANDSCAPE_ANIMALS = [
 ] as const;
 export type LandscapeAnimalId = typeof LANDSCAPE_ANIMALS[number];
 
+export const LAGOON_FISH = [
+  'ribbon_eel','yellow_tang','regal_angelfish','copperband','royal_gramma','mandarinfish','parrotfish',
+  'bannerfish','pajama_cardinal','garibaldi','cleaner_wrasse','barracuda','discus',
+  'cardinal_tetra','arapaima','piranha','arowana','archerfish','blue_ram',
+] as const;
+export const LAGOON_ANIMALS = [
+  'spinner_dolphin','risso','fur_seal','hawksbill','epaulette','blue_ring',
+  'sea_nettle','motoro', ...LAGOON_FISH,
+] as const;
+
 export const AQUARIA_ANIMALS = ['axolotl','anglerfish','frogfish'] as const;
 
 export const UNDERSTORY_ANIMALS = ['javan_rhino','sumatran_rhino','amur_leopard','crab_raccoon','ground_pangolin','echidna','mole_rat'] as const;
@@ -118,6 +128,7 @@ export const SPECIES_IDS = [
   ...SKY_BIRDS_ANIMALS,
   ...HERPS_ANIMALS,
   ...LEGENDS_ANIMALS,
+  ...LAGOON_ANIMALS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

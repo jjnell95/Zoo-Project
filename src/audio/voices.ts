@@ -69,6 +69,15 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
   commerson: ['whistle', 1.1],
   sand_tiger: ['bubble', .71],
   wobbegong: ['bubble', .64],
+  spinner_dolphin:['whistle',1.3],risso:['whistle',.774],fur_seal:['seal',1.21],
+  hawksbill:['bubble',1.50,.38], epaulette:['bubble',1.47,.38], blue_ring:['bubble',1.69,.38],
+  ribbon_eel:['bubble',1.45,.38], sea_nettle:['bubble',1.45,.38], motoro:['bubble',1.32,.38],
+  yellow_tang:['bubble',1.67,.38], regal_angelfish:['bubble',1.62,.38], copperband:['bubble',1.66,.38],
+  royal_gramma:['bubble',1.71,.38], mandarinfish:['bubble',1.71,.38], parrotfish:['bubble',1.57,.38],
+  bannerfish:['bubble',1.66,.38], pajama_cardinal:['bubble',1.71,.38], garibaldi:['bubble',1.64,.38],
+  cleaner_wrasse:['bubble',1.71,.38], barracuda:['bubble',1.39,.38], discus:['bubble',1.67,.38],
+  cardinal_tetra:['bubble',1.71,.38], arapaima:['bubble',0.80,.38], piranha:['bubble',1.63,.38],
+  arowana:['bubble',1.39,.38], archerfish:['bubble',1.66,.38], blue_ram:['bubble',1.71,.38],
   axolotl:['bubble',1.7,0.4], anglerfish:['bubble',0.82,0.4], frogfish:['bubble',1.23,0.5],
   javan_rhino:['snort',0.92], sumatran_rhino:['snort',1.12], amur_leopard:['growl',1.02], crab_raccoon:['squeak',1.17], ground_pangolin:['snort',1.98,0.6], echidna:['snort',2.2,0.57], mole_rat:['squeak',2.03,0.64],
   american_kestrel:['falcon',1.74,0.77], kestrel:['falcon',1.51,0.74], california_condor:['wheeze',0.85,0.78], andean_condor:['wheeze',0.74,0.87], brown_pelican:['grunt',1.14,0.61], australian_pelican:['grunt',0.72,0.68], kiwi:['whistle',1.18,0.7],
@@ -214,7 +223,11 @@ export const VOICE: Record<SpeciesId, readonly [Voice, number?, number?]> = {
 };
 
 /** Those that never make a sound of their own. Touched, one only stirs the water, and from afar nobody hears it. */
-export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>(['leafy_seadragon','axolotl','anglerfish','frogfish']);
+export const MUTE: ReadonlySet<SpeciesId> = new Set<SpeciesId>([
+  'hawksbill','epaulette','blue_ring','ribbon_eel','sea_nettle','motoro','yellow_tang','regal_angelfish',
+  'copperband','royal_gramma','mandarinfish','parrotfish','bannerfish','pajama_cardinal','garibaldi','cleaner_wrasse',
+  'barracuda','discus','cardinal_tetra','arapaima','piranha','arowana','archerfish','blue_ram',
+  'leafy_seadragon','axolotl','anglerfish','frogfish']);
 /** Which call of a long song this is. Other animals call once each time they open their mouths. A pair of siamangs goes on, by turns, for as long as they sing. */
 export const verse = (a: { id: number; species: SpeciesId; actUntil: number }, now: number): number => a.species === 'siamang' ? a.actUntil + Math.floor((now + (a.id % 2) * 1.35) / 2.7) / 1e7 : a.actUntil;
 
