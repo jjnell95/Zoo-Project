@@ -130,3 +130,63 @@
   .gx-room .gm-list {height:12rem}
   .gm-tabs {flex-wrap:wrap}
 }
+
+/* A month of shows and feeding talks. The dates and venue names stay in
+   separate columns so that a long title never changes the time scale. */
+.ge-wrap {display:grid;grid-template-columns:minmax(0,1.58fr) minmax(22rem,1fr);gap:.86rem;align-items:start}
+.ge-left,.ge-detail {display:grid;gap:.53rem;min-width:0}
+.ge-top,.ge-footer,.ge-total,.ge-key,.ge-key span,.ge-title,.ge-option,.ge-guide>div {display:flex;align-items:center;gap:.46rem}
+.ge-top,.ge-footer,.ge-total,.ge-option {justify-content:space-between}
+.ge-top>select {width:auto;flex:1}
+.ge-total {font-size:.97rem;color:var(--pine);white-space:nowrap;flex-shrink:0}
+.ge-total span {padding:.26rem .5rem;border-radius:.36rem;background:#fae4ae;color:#6a461f}
+.ge-table {border:1px solid #926a39;border-radius:.5rem;overflow:hidden;background:#eaddb4}
+.ge-row {display:grid;grid-template-columns:minmax(9.45rem,37%) minmax(0,1fr);width:100%;padding:0 .46rem;align-items:stretch;text-align:left}
+.ge-heading {background:#215341;color:white;font-size:.88rem;padding-block:.37rem}
+.ge-heading>div {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));font-size:.8rem;border-left:1px solid #ffffff66}
+.ge-heading span {padding-left:.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ge-rows {max-height:clamp(12rem,35vh,26rem);overflow-y:auto;min-height:10rem}
+.ge-event {background:#fffaeb;border:0;box-shadow:inset 0 -1px #876c3e4f;color:#3d3320;cursor:pointer;min-height:3.75rem}
+.ge-event:nth-child(even) {background:#faf1d8}
+.ge-event[aria-pressed=true] {background:#d6e8cc;box-shadow:inset 4px 0 var(--pine),inset 0 -1px #688d69;color:#143d30}
+.ge-event:hover {background:#f7e7ab}
+.ge-event:focus-visible {outline-offset:-3px;outline:3px solid var(--pine)}
+.ge-event.ge-move {background:#ffedb7;box-shadow:inset 4px 0 #b76603,inset 0 -1px #b38346}
+.ge-event.ge-move[aria-pressed=true] {box-shadow:inset 5px 0 var(--pine),inset 0 0 0 2px #ad782e}
+.ge-name {display:grid;align-items:center;grid-template-columns:2.7rem minmax(0,1fr);gap:.28rem;padding:.36rem .28rem .36rem 0}
+.ge-name b,.ge-name small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ge-name b {font-size:.99rem}
+.ge-name small {color:#715133;font-size:.83rem}
+.ge-name>:first-child {width:100%;height:2.46rem}
+.ge-track {position:relative;border-right:1px solid #573f231f;
+  background:repeating-linear-gradient(90deg,#573f232b 0 1px,transparent 1px 20%),repeating-linear-gradient(90deg,#573f230d 0 1px,transparent 1px calc(100% / 30))}
+.ge-slot {position:absolute;inset-block:26%;display:grid;place-items:center;background:#397954;color:white;font-weight:800;
+  border-radius:.23rem;box-shadow:inset 0 0 0 1px #082b3280,inset 0 .18rem #ffffff35,0 1px 1px #593c1f4d;font-size:.86rem}
+.ge-sea .ge-slot,.ge-key span:nth-child(2)::before {background-color:#117894}
+.ge-key {justify-content:center;gap:1rem;font-size:.87rem}
+.ge-key span::before {content:"";height:.72rem;width:.89rem;border-radius:.22rem;background:#397954}
+.ge-row .ge-slot.ge-busy,.ge-key span:nth-child(3)::before {background:repeating-linear-gradient(125deg,#a3441f 0 4px,#bf5629 4px 8px)}
+.ge-footer {background:#f7edce;padding:.35rem .48rem;border-radius:.4rem}
+.ge-footer .gm-acts {margin:0}
+.ge-detail {padding:.72rem;background:var(--gum);border:1px solid var(--edge);border-radius:.52rem;color:#3d351d}
+.ge-title {align-items:center}
+.ge-title h3 {font-size:1.17rem;line-height:1.15;margin:.14rem 0}
+.ge-title strong {color:var(--pine)}
+.ge-title>:first-child {width:4.6rem;height:3.8rem;flex-shrink:0}
+.ge-wrap .gm-acts {flex-wrap:wrap;gap:.35rem}
+.ge-detail small {font-size:.92rem;color:#634d2c}
+.ge-option {font-weight:bold;white-space:nowrap}
+.ge-option>select {width:72%}
+.ge-wrap select {padding-inline:.39rem 1.4rem;min-width:0}
+.ge-guide>div select {flex:1}
+.ge-guide {display:grid;gap:.36rem;border-top:1px solid #bfaa7e;padding-top:.62rem;font-size:.94rem}
+.ge-guide strong {color:var(--pine)}
+.ge-wrap .ge-warning {font-weight:bold;font-size:.95rem;color:#913d13}
+.ge-empty {display:grid;justify-items:center;text-align:center;gap:.45rem;padding:1rem .56rem;color:#563c1a}
+.ge-empty .ic {width:2rem;height:2rem}
+.ge-empty :is(canvas,img,span[style]) {width:5rem;height:4.1rem}
+@container mm (max-width: 53rem) {
+  .ge-wrap {grid-template-columns:minmax(0,1fr)}
+  .ge-rows {max-height:14rem}
+  .ge-top,.ge-total,.gm-tabs {flex-wrap:wrap}
+}

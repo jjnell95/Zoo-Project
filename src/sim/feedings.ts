@@ -1,3 +1,4 @@
+import { EVENT_LEAD } from '../core/events.ts';
 // Public feeding talks. A guide must walk to the station. The animals eat
 // only from their own food pile, using their normal navigation and appetite.
 import type { Animal, Building, Sim, Staff } from '../core/types.ts';
@@ -6,12 +7,12 @@ import { BUILDINGS } from '../content/index.ts';
 import { tx, ty } from '../core/grid.ts';
 import { doorTile, entranceTile, field, pathDistance, viewSpotInfo } from './paths.ts';
 
-export const LEAD = 110;
-const LATE = 9;
+export const LEAD = EVENT_LEAD;
+const LATE = 23; // hear more than two thirds of a talk, even from a nearby bench
 export const FEEDING_LENGTH = 70;
 type Schedule = NonNullable<Building['feeding']>;
 export function program(s: Sim, b: Building): Schedule {
-  return b.feeding ??= { days: 14, next: s.state.tick + LEAD, until: 0, exhibit: 0, tile: -1,
+  return b.feeding ??= { days: 14, next: s.state.tick + (b.eventDelay??LEAD), until: 0, exhibit: 0, tile: -1,
     animal: 0, guide: 0, sessions: 0, last: 0, watched: 0 };
 }
 
@@ -43,9 +44,9 @@ export function nearestExhibit(s: Sim, b: Pick<Building, 'x' | 'y' | 'rot' | 'de
   return best;
 }
 export const due = (s: Sim, f: Schedule) => s.state.tick >= f.next - LEAD && s.state.tick < (f.until || f.next);
-export const inviting = (s: Sim, b: Building, arrival: number) => {
+export const inviting = (s: Sim, b: Building, arrival: number, atDoor=false) => {
   const f = b.feeding;
-  return !!(b.open && f?.guide && f.exhibit && arrival >= f.next - 74 && arrival <= f.next + LATE && s.d.byId.staff(f.guide));
+  return !!(b.open && f?.guide && f.exhibit && arrival >= f.next - (atDoor?LEAD:80) && arrival <= f.next + LATE && s.d.byId.staff(f.guide));
 };
 export const hosting = (s: Sim, p: Staff) => stations(s).find(b => b.open && b.feeding?.exhibit === p.task.id &&
   b.feeding.tile === p.task.tile && due(s, b.feeding));
@@ -73,7 +74,7 @@ export function tickFeedings(s: Sim) {
     const f = program(s, b);
     if (!b.open) { if (f.until || f.guide) release(s, f, false); continue; }
     if (!f.until && now > f.next) f.next = now + LEAD;
-    if (!f.until && (f.next - now === LEAD || (now % 17 === 0 && f.next - now < LEAD) || now === f.next)) {
+    if (!f.until && (f.next - now === LEAD || (f.tile < 0 && f.next - now === LEAD - 1) || (now % 17 === 0 && f.next - now < LEAD) || now === f.next)) {
       f.tile = doorTile(s, b);
       f.exhibit = nearestExhibit(s, b, f.tile);
     }

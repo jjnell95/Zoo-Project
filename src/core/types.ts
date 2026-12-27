@@ -192,6 +192,7 @@ export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
+  eventDelay?:number; // chosen delay after opening or building a copy
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
     animal: number; guide: number; sessions: number; last: number; watched: number;
@@ -438,6 +439,8 @@ export type Command =
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
+  | { type:'eventDates'; dates:import('./events.ts').Booking[] }
+  | { type:'staffTalk'; building:number; staff:number } // zero hires a guide at this station
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }
   | { type: 'setOpen'; building: number; open: boolean }
   | { type: 'setSalinity'; exhibit: number; salinity: 'fresh' | 'salt' }

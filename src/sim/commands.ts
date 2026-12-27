@@ -1,3 +1,4 @@
+import { bookEvents, staffTalk } from './visitor-events.ts';
 import { isViewPlan } from '../core/visiting.ts';
 import { boundaries, joinLabel } from './shared-fence.ts';
 import { MAX_GUEST_LIMIT } from '../core/types.ts';
@@ -922,6 +923,14 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       if (!b || b.def!=='show_stadium') return no('Select a show stadium.');
       const why=showProblem(c,b,b.program,true);
       return why ? no(why) : act(()=>callShow(c,b));
+    }
+    case 'eventDates': {
+      const book=bookEvents(c,cmd.dates);
+      return typeof book==='string'?no(book):act(book);
+    }
+    case 'staffTalk': {
+      const assign=staffTalk(c,cmd.building,cmd.staff);
+      return typeof assign==='string'?no(assign):act(assign);
     }
     case 'talkInterval': {
       const b = c.d.byId.building(cmd.building);

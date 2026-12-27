@@ -24,8 +24,11 @@ function facility(b:Building):Building {
   return {id,def,x,y,rot,price,open,condition:100,queue:0,used:0,income:0,incomeLast:0,litterLoad:0,
     ...(paint?{paint:[...paint]}:{}),...(words?{words}:{}),...(facade?{facade:{...facade}}:{}),
     ...(b.program?{program:structuredClone(b.program)}:{}),
+    ...(b.eventDelay?{eventDelay:b.eventDelay}:{}),
+    ...(b.eventDelay&&def==='show_stadium'?{show:{next:b.eventDelay,tank:0,until:0,performers:[],
+      ...(b.program?{gap:b.program.days}:{})}}:{}),
     ...(course?{course:[...course]}:{}),
-    ...(feeding?{feeding:{days:feeding.days,next:LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
+    ...(feeding?{feeding:{days:feeding.days,next:b.eventDelay??LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
 }
 function home(e:Exhibit,intended=e.intended):Exhibit {
   const {id,name,tiles,gate,gateManual,tank,salinity,foodAt,stain}=e;

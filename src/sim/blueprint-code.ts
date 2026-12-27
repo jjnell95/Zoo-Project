@@ -1,3 +1,4 @@
+import { isSchedule, MAX_DELAY } from '../core/events.ts';
 import { VISITING } from '../core/visiting.ts';
 import { ACT_IDS, MAX_ACTS, isProgram } from '../core/marine.ts';
 // A blueprint as a short line of text, to keep in the browser, paste to a friend or carry in a file. ZB1. and then bytes: the size, the names of what is
@@ -23,7 +24,7 @@ export const MAX_CODE = 120_000;
 const FULL = 629;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
-const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11;
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12;
 // Part order is part of the file format. Append future options to the end.
 const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
@@ -65,7 +66,8 @@ export function printCode(p: Blueprint): string {
   const courses=p.stands.flatMap((b,i)=>b.course?[{i,from:b.course}]:[]);
   const programs=p.stands.flatMap((b,i)=>b.program?[{i,show:b.program}]:[]);
   const visits=p.rooms.flatMap((r,i)=>r.viewPlan?[{i,plan:r.viewPlan}]:[]);
-  const further=courses.length||programs.length||visits.length;
+  const dates=p.stands.flatMap((b,i)=>b.schedule?[{i,plan:b.schedule}]:[]);
+  const further=courses.length||programs.length||visits.length||dates.length;
   const living=families.length||meals.length||groups.length||further;
   // Every optional section requires its predecessors, including an
   // empty paint section when a plain room only carries visit settings.
@@ -114,7 +116,7 @@ export function printCode(p: Blueprint): string {
     o.num(COURSES);o.num(courses.length);
     for(const {i,from:[u,v]} of courses){o.num(i);o.num(u+MAX_COURSE);o.num(v+MAX_COURSE);}
   }
-  if(programs.length||visits.length){
+  if(programs.length||visits.length||dates.length){
     o.num(PROGRAMS);o.num(programs.length);
     for(const {i,show} of programs){
       o.num(i); o.text(show.title); o.num(show.days); o.num(+(show.stage==='tank'));
@@ -122,11 +124,15 @@ export function printCode(p: Blueprint): string {
       for(const a of show.acts)o.num(ACT_IDS.indexOf(a));
     }
   }
-  if(visits.length){
+  if(visits.length||dates.length){
     o.num(VISITS);o.num(visits.length);
     for(const {i,plan} of visits){
       o.num(i);o.num(VISITING.indexOf(plan.pace));o.num(plan.side===undefined?0:plan.side+1);
     }
+  }
+  if(dates.length){
+    o.num(SCHEDULES);o.num(dates.length);
+    for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num(plan.days??0);}
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
@@ -263,6 +269,16 @@ export function readPrintCode(text: unknown): Blueprint | string {
         if(r.viewPlan)return damaged;
         const pace=pick(VISITING,i.num()),side=i.num(4);
         r.viewPlan={pace,...(side?{side:(side-1) as 0|1|2|3}:{})};
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==SCHEDULES)return newer;
+      for(let k=i.num(stands.length);k>0;k--){
+        const b:PrintStand=pick(stands,i.num());
+        const delay=i.num(MAX_DELAY),days=i.num(30);
+        const plan={...(delay?{delay}:{}),...(days?{days}:{})};
+        if(b.schedule||!isSchedule(b.def,plan))return damaged;
+        b.schedule=plan;
       }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };

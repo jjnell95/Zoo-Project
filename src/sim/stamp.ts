@@ -1,3 +1,4 @@
+import { moveShow } from './shows.ts';
 import { boundaries, printFloors, joinLabel, type Boundary } from './shared-fence.ts';
 // Building a blueprint, and moving a part of the zoo. Both are one plan: what is to be picked up, if anything, is thought away first, and then every part
 // is set down by the rule it follows on its own. The whole of it is one edit with one price and one undo. A part that lies there already is kept and
@@ -209,6 +210,11 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       const was = taken?.stands[k], next = finish(freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y }), b);
       // A building that only changes its place keeps its till, its price and its wear.
       if(was?.program)next.program=structuredClone(was.program);
+      if(b.schedule?.delay){
+        next.eventDelay=b.schedule.delay;
+        if(b.def==='show_stadium')moveShow(next,c.state.tick+b.schedule.delay);
+      }
+      if(b.def==='encounter'&&b.schedule)program(c,next).days=b.schedule.days??14;
       if (was) { const { price, open, condition, income, incomeLast, used, litterLoad } = was; Object.assign(next, { price, open, condition, income, incomeLast, used, litterLoad }); }
       putBuilding(c, ed, next); made.set(k, next);
     }

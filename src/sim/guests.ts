@@ -567,6 +567,13 @@ function talkFor(s: Sim, g: GuestGroup, v: Visit, passing: boolean): Service | u
   for (const b of stations(s)) {
     if (!b.feeding?.guide || shuns(s, v, b.id)) continue;
     if (passing && Math.abs(g.x - b.x) + Math.abs(g.y - b.y) > 13) continue;
+    if (passing) {
+      // A guide calling across the fence is easiest to hear when the
+      // guest is already watching that particular group of animals.
+      const here=g.goal.type==='exhibit'&&g.goal.id===b.feeding.exhibit;
+      const keen=here&&g.state==='view'?.89:here?.64:.42;
+      if(hash2(g.id,b.id,71)>=keen)continue;
+    }
     const c = services(s).byId.get(b.id);
     if (!c || c.door < 0 || c.serving.length + (today(s).bound.get(b.id) ?? 0) >= (c.def.capacity ?? 1)) continue;
     const steps = pathDistance(s, v.at, c.door);
@@ -577,7 +584,7 @@ function talkFor(s: Sim, g: GuestGroup, v: Visit, passing: boolean): Service | u
   return nearest;
 }
 /** Some families in reach of a guide like a live talk, whether they pass by or are at the fence already. They look round for one now and then. */
-const listens = (s: Sim, g: GuestGroup) => (s.state.tick + g.id) % 16 === 0 && hash2(g.id, 71) < 0.42;
+const listens = (s: Sim, g: GuestGroup) => (s.state.tick + g.id) % (g.state==='view'?8:12) === 0;
 
 /** Support a favorite they met, or the last animal they visited. */
 function beneficiary(s: Sim, g: GuestGroup) {
@@ -887,7 +894,7 @@ function buyers(s: Sim, g: GuestGroup, c: Service): number {
 function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id);
   tally(today(s), g, -1);                                  // here now, so no longer on the way
-  if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick) || c.serving.length >= (c.def.capacity ?? 1))) {
+  if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick, true) || c.serving.length >= (c.def.capacity ?? 1))) {
     shun(s, v, c.b.id, 90); decide(s, g, v); return;
   }
   if (!c || !c.b.open || (c.def.role === 'show' && !boarding(s, c.b))) { decide(s, g, v); return; }

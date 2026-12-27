@@ -1,3 +1,4 @@
+import { EVENT_LEAD } from '../core/events.ts';
 import { maxCast, runTime, type MarineProgram, type ShowRun } from '../core/marine.ts';
 import { displayPose } from './acts.ts';
 // The show stadium. Every few days the dolphins, orcas, sea lions or belugas of a tank nearby put on a show: the doors open, guests buy a ticket and
@@ -21,7 +22,8 @@ declare module '../core/types.ts' {
 const STARS = new Set<string>(['spinner_dolphin', 'risso', 'fur_seal', 'commerson', 'pacific_dolphin', 'harbor_seal', 'dolphin', 'orca', 'sea_lion', 'beluga']);
 export const REACH = 8;                             // tiles from the stadium to the nearest water of its tank
 export const LENGTH = 90;                           // ticks a show runs
-const EVERY = 10 * TICKS_PER_DAY, GATHER = 110, LATE = 30, AGAIN = 2 * TICKS_PER_DAY;   // from the start of one to the next, doors open before it, latecomers let in, and before trying again
+export const EVERY = 10 * TICKS_PER_DAY;
+const GATHER = EVENT_LEAD, LATE = 30, AGAIN = 2 * TICKS_PER_DAY;   // from the start of one to the next, doors open before it, latecomers let in, and before trying again
 const CAST = 6;
 
 const isStadium = (b: Building) => BUILDINGS[b.def].role === 'show';
@@ -101,9 +103,14 @@ export function nextShow(s:Sim,b:Building): number {
   if (w?.tank || w?.called) return w.next;
   const gap=b.program?.days;
   if (gap===0) return 0;
+  if (!w&&b.eventDelay)return s.state.tick+b.eventDelay;
   if (w && w.gap===gap) return w.next;
   const now=s.state.tick;
   return w?.ended && gap ? Math.max(now+GATHER,w.ended+gap*TICKS_PER_DAY) : now+GATHER+AGAIN;
+}
+export function moveShow(b:Building,next:number) {
+  const w=b.show??=emptyShow(next);
+  w.next=next;pace(b,w);
 }
 function emptyShow(next:number): ShowRun { return {next,until:0,tank:0,performers:[]}; }
 export function callShow(s:Sim,b:Building):void {
@@ -128,6 +135,9 @@ export const inBusiness = (s: Sim, b: Building): boolean => b.open && (b.program
 export function tickShows(s: Sim): void {
   const now=s.state.tick;
   for (const b of stadiums(s)) {
+    if(!b.show&&b.eventDelay){
+      b.show=emptyShow(now+b.eventDelay);pace(b,b.show);
+    }
     const w=b.show??=emptyShow(now+GATHER+AGAIN);
     if (w.until) {
       if (now>=w.until || !b.open) { finish(s,b,now>=w.until); continue; }

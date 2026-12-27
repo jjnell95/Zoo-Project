@@ -1,3 +1,4 @@
+import { validDelay } from '../core/events.ts';
 import { isProgram } from '../core/marine.ts';
 import { MAX_SIDE } from '../core/types.ts';
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
@@ -231,6 +232,7 @@ export function readState(text: string): Loaded {
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
   for (const g of state.guests) mendDay(g.visit);
   for(const b of state.buildings) {
+    if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');
     if(b.program!==undefined)must(b.def==='show_stadium'&&isProgram(b.program),'invalid marine show');
     if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
   }

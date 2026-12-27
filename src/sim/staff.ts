@@ -7,7 +7,7 @@ import { PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, dist, edgeInfo, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
-import { hosting } from './feedings.ts';
+import { hosting, stations, LEAD } from './feedings.ts';
 import { hearTalk } from './guests.ts';
 import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
 import { spend } from './reactions.ts';
@@ -442,9 +442,58 @@ function settleIn(s: Sim, p: Staff, a: Animal, e: Exhibit, tile: number): void {
   drop(s, p, 10);
 }
 
+/** Pick a guide for an advertised talk before dispatching casual talks
+ * at a viewing rail. An assigned guide can leave a patrol, take an open
+ * path and set up in time. A live audience never loses its guide. */
+function dispatchGuides(s:Sim){
+  const now=s.state.tick;
+  const due=stations(s).flatMap(b=>{
+    const f=b.feeding;
+    if(!b.open||!f?.exhibit||f.tile<0||f.guide||f.until)return [];
+    const left=f.next-now;
+    return left>0&&left<=LEAD&&(left%10===0||left===LEAD-1)?[f]:[];
+  });
+  if(!due.length)return;
+  const guides=s.state.staff.filter(p=>p.role==='educator');
+  const free=guides.filter(p=>p.task.type!=='talk'||!hosting(s,p));
+  const pending=due.map(f=>({
+    f,team:free.filter(p=>!p.assigned.length||p.assigned.includes(f.exhibit)),
+  })).sort((a,b)=>a.f.next-b.f.next||a.team.length-b.team.length);
+  const sent=new Set<Staff>();
+  for(const {f,team} of pending){
+    if(guides.some(p=>p.task.type==='talk'&&p.task.id===f.exhibit&&p.task.tile===f.tile))continue;
+    const target=mid(s,f.tile);
+    const distance=(p:Staff)=>dist(p.x,p.y,target.x,target.y);
+    let best:Staff|undefined,score=Infinity;
+    // Check routes for the nearest candidates. A fence or lake can turn
+    // the shortest straight line into a long walk round the exhibit.
+    const options=team.filter(p=>!sent.has(p)).sort((a,b)=>distance(a)-distance(b));
+    for(const p of options.slice(0,6)){
+      const from=under(s,p.x,p.y);
+      const route=groundRoute(s,from,f.tile,true);
+      if(!route)continue;
+      let time=0,last:{x:number;y:number}=p;
+      for(const t of route){
+        const to=mid(s,t),ground=footing(s,t);
+        const speed=ground<=10?PATH_SPEED[s.state.world.path[t]]:ground<50?.85:.5;
+        time+=dist(last.x,last.y,to.x,to.y)/(STRIDE*speed);
+        last=to;
+      }
+      // Keep local staff close to home when two guides can be there
+      // in good time. Do not send a distant guide past someone free.
+      const cost=time+(p.assigned.length?0:12)+(p.task.type==='talk'&&p.state==='work'?8:0);
+      if(cost<score){score=cost;best=p;}
+    }
+    if(best&&setOut(s,best,{type:'talk',id:f.exhibit,tile:f.tile})){
+      dutyOf(best).tries=0;sent.add(best);
+    }
+  }
+}
+
 /* ------------------------------------------------------------------ every tick */
 export function tickStaff(s: Sim): void {
   const st = s.state, now = st.tick;
+  dispatchGuides(s);
   // Remember where everybody lives, for the day somebody is found outside.
   if (now % 20 === 3) for (const a of st.animals) if (a.exhibit) a.home = a.exhibit;
   for (const p of st.staff) {

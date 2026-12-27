@@ -105,7 +105,7 @@ for(const [x,y] of [[6,12],[49,12],[25,34],[30,34]]){
   assert.ok(id);
   site.hire('educator',site.outside(b.def,b.x,b.y,b.rot),[id]);
   // Stagger four talks across a fortnight, with a guide for each site.
-  program(sim,b).next+=(stations(sim).length-1)*70;
+  run({type:'eventDates',dates:[{building:b.id,next:program(sim,b).next+(stations(sim).length-1)*70}]});
   console.log('Talk',sim.d.byId.exhibit(id)!.name);
 }
 assert.equal(new Set(stations(sim).map(b=>nearestExhibit(sim,b))).size,4);

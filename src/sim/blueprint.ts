@@ -1,3 +1,4 @@
+import { isSchedule, type Schedule } from '../core/events.ts';
 import { isViewPlan } from '../core/visiting.ts';
 import { isProgram, tourProgram } from '../core/marine.ts';
 // Blueprints: taking one from the ground, turning and mirroring it, keeping only part of it, and what it comes to. All of it is reading and drawing.
@@ -92,7 +93,10 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
   for (const b of s.state.buildings) {
     const d = BUILDINGS[b.def], [fw, fd] = footprint(d, b.rot), x = b.x - x0, y = b.y - y0; if (d.role === 'entrance' || x < 0 || y < 0 || x + fw > pw || y + fd > ph) continue;
     let ok = true; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) ok &&= usable(idx(w, b.x + i, b.y + j)); if (!ok) continue;
-    stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot, ...(b.program?{program:tourProgram(b.program)}:{}), ...(b.course ? {course:[...b.course]} : {}), ...(b.paint ? { paint: [b.paint[0], b.paint[1]] } : {}), ...(b.words ? { words: b.words } : {}), ...(b.facade ? { facade: { ...b.facade } } : {}) }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;
+    const schedule:Schedule={};
+    if(b.def==='encounter'&&b.feeding?.days)schedule.days=b.feeding.days;
+    if(b.eventDelay)schedule.delay=b.eventDelay;
+    stands.push(b); print.stands.push({ def: b.def, x, y, rot: b.rot, ...(schedule.days||schedule.delay?{schedule}:{}), ...(b.program?{program:tourProgram(b.program)}:{}), ...(b.course ? {course:[...b.course]} : {}), ...(b.paint ? { paint: [b.paint[0], b.paint[1]] } : {}), ...(b.words ? { words: b.words } : {}), ...(b.facade ? { facade: { ...b.facade } } : {}) }); if (!d.onPath) for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) under[(y + j) * pw + x + i] = 1;
   }
   for (let i = 0; i < n; i++) {
     const t = at(i); if (!usable(t)) continue; const soil = TERRAIN_IDS[w.terrain[t]], path = w.path[t] ? PATH_IDS[w.path[t] - 1] : null;
@@ -228,6 +232,7 @@ export function soundPrint(p: Blueprint): boolean {
   const full = new Uint8Array(n), walls = new Uint8Array(n);
   for (const b of p.stands) {
     if (!b || !own(BUILDINGS, b.def) || !whole(b.rot, 0, 3)) return false; const d = BUILDINGS[b.def], [fw, fd] = footprint(d, b.rot); if (d.role === 'entrance' || !whole(b.x, 0, p.w - fw) || !whole(b.y, 0, p.h - fd)) return false;
+    if(b.schedule!==undefined&&!isSchedule(b.def,b.schedule))return false;
     if(b.program!==undefined&&(b.def!=='show_stadium'||!isProgram(b.program)||b.program.tank!==0))return false;
     if(b.course!==undefined&&(b.def!=='lure_reel'||!isCourse(b.course)))return false;
     if (b.facade !== undefined && !(canDesign(b.def) && isFacade(b.facade))) return false;

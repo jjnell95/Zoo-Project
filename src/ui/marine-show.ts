@@ -54,7 +54,7 @@ export function showPanel(app:App,bind:Binds,get:()=>Building) {
   const progress=bind.show(h('progress'),()=>!!get().show?.until);
   bind.attr(progress,'aria-label',()=>'Show progress');
   bind.attr(progress,'value',()=>{const w=get().show;return String(w?.until?(sim.state.tick-w.next)/duration(w):0);});
-  return h('div',{class:'ms-inspect'},status,line,progress,h('div',{class:'btns'},edit,follow,call));
+  return h('div',{class:'ms-inspect'},status,line,progress,h('div',{class:'btns'},edit,follow,call,btn('Events calendar',()=>app.manageGuests('events',undefined,id),{icon:'calendar'})));
 }
 
 // Little line drawings of the trajectories, also used on the running order.
