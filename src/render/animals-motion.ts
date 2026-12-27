@@ -86,6 +86,7 @@ export interface Plan {
   tilt: number;                              // 0 stays upright on a slope, 1 follows it
   waterline: number;                         // height of the surface on the floating body, 0 belly .. 1 back
   swimPitch: number;
+  bottomWalker?: V3;                         // nostrils of a hippo, in standing coordinates
   wade: boolean;                             // long legs: walks through ponds instead of swimming them
   rear: number;                              // body angle when sitting or feeding upright
   upright: number;                           // body angle when a four-footed walker runs on its hind legs, 0 = it never does
@@ -171,6 +172,7 @@ export interface Cue {
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
+  river?:import('../core/hippos.ts').Crossing;
   shore?: Bank;                             // contact and buoyancy along a natural bank
   pondMeal?:PondPose;
   paddle?:boolean;
@@ -993,6 +995,19 @@ function posture(r: Rig, c: Cue): Pose {
       }
     }
   }
+  if(c.river){
+    const m=c.river;
+    // The muzzle leads the way down. Ears fold, then flick water
+    // clear as the nostrils break the surface on the upward push.
+    const up=1-m.under;
+    g.rear=m.tilt+.023*up;
+    g.n0=.084*up-.065*m.under+.05*m.push;
+    g.head=.107*up+.071*m.push-.052*m.under;
+    g.ears=.17+.68*m.under+.53*m.inhale*Math.sin(m.t*1.94);
+    g.nyaw=.037*Math.sin(m.t*.089);
+    g.jaw=.042*m.inhale;g.tail=.14+.33*m.push;
+    g.df=.071*m.settle;g.dh=.09*m.settle;
+  }
   if(c.twig){
     const {cut,bite,push,grip}=c.twig;
     const afloat=c.shore?.stroke??(c.act==='swim'?1:0);
@@ -1160,7 +1175,7 @@ export function animate(r: Rig, c: Cue): Joints {
       if (r.jaw >= 0) J.sx[r.jaw] = 1 - .16 * g;
     }
   }
-  if (r.jaw >= 0) { const open = Math.min(L.bite ?? 9, p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0)); J.rz[r.jaw] = -open; if(r.head>=0)J.rz[r.head] += open * 0.75; }     // big jaws open upward
+  if (r.jaw >= 0) { const open = Math.min(L.bite ?? 9, p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (!c.river && (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim')) ? 1 : 0)); J.rz[r.jaw] = -open; if(r.head>=0)J.rz[r.head] += open * 0.75; }     // big jaws open upward
   for (const e of r.ears) {
     const sd = r.parts[e].side, f = pulse(t, 3.4, 0.22, s + sd * 0.31) * (1 - 0.7 * p.still);
     J.rz[e] = p.ears * 1.05 + f * 0.35; J.ry[e] = sd * (f * 0.5 - 0.12 * small * wave(t * 0.6, s + sd)); J.rx[e] = -sd * p.ears * 0.25;
@@ -1528,7 +1543,16 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   /* into the body's frame, where hip and rest angles are known */
   const qx = x - m[3], qy = y - m[7], qz = z - m[11];
   let dx = m[0] * qx + m[4] * qy + m[8] * qz + at0[0] - hx, dy = m[1] * qx + m[5] * qy + m[9] * qz + at0[1] - hy, dz = m[2] * qx + m[6] * qy + m[10] * qz - l.hip[2];
-  if (limbFloat > 0) {
+  if(limbFloat>0&&L.bottomWalker&&c.shore){
+    // A short, folded recovery between ground contacts. Hind feet
+    // trail during the impulse, forefeet reach for the next landing.
+    const d=c.river,push=d?.push??0,recover=d?.bound??0,reach=d?.settle??0;
+    const tuck=.19+.13*recover+(front?.075:-.17)*push;
+    const carry=front?.12+.24*reach-.08*push:-.21-.28*push+.22*recover;
+    dx=mix(dx,l.ankle[0]-l.hip[0]+carry*h,limbFloat);
+    dy=mix(dy,(l.ankle[1]-l.hip[1])*(1-tuck),limbFloat);
+    dz=mix(dz,l.ankle[2]-l.hip[2],limbFloat);
+  }else if (limbFloat > 0) {
     const swim = c.paddling?.6:c.act === 'swim' || c.shore && (c.act==='walk'||c.act==='idle') ? 1 : c.act === 'roll' ? 0.55 : 0;
     const w = c.t*4.2 + (l.side > 0 ? 0 : Math.PI) + (front ? 0 : 1.6) + c.seed * 9, k = limbFloat;
     dx = mix(dx, (l.ankle[0] - l.hip[0]) + (swim * 0.34 * Math.cos(w) + (1 - swim) * (front ? 0.3 : -0.12)) * h, k); dy = mix(dy, (l.ankle[1] - l.hip[1]) * (swim ? 0.84 : 0.93) + swim * 0.12 * Math.sin(w) * h, k); dz = mix(dz, l.ankle[2] - l.hip[2] - (1 - swim) * l.side * l.hip[2] * l.side * 0.5, k);

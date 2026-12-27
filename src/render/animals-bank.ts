@@ -1,3 +1,4 @@
+import type { Crossing } from '../core/hippos.ts';
 // Support under a walking or floating body. Sample the actual bank
 // triangles, so wet paws, a dry rump and a floating chest can coexist.
 import { clamp, groundY, inside } from '../core/grid.ts';
@@ -31,7 +32,7 @@ export class Bank {
   stroke = 0;
   inWater = false;
   sample(w: World, relief: Relief | undefined, x: number, z: number, heading: number,
-         rig: Rig, scale: number, beach: boolean) {
+         rig: Rig, scale: number, beach: boolean, river?:Crossing) {
     this.inWater = false;
     this.sink = this.pitch = this.roll = this.wet = this.fore = this.hind = this.stroke = 0;
     const ix=Math.floor(x), iz=Math.floor(z);
@@ -51,7 +52,10 @@ export class Bank {
     // weight to its chest as the water reaches the body waterline.
     const belly = beach ? Math.min(0,rig.belly)*scale : 0;
     const draft = Math.max(.024, beach ? -(rig.plan.swimmer?.ride??0)*scale-belly : rig.float*scale);
-    const cap = WATER_DROP+draft;
+    // A hippo can sink all the way to the floor. Keep the front and
+    // rear contacts independent on an incline, including as it rises.
+    const travel=river?.bed??0;
+    const cap=WATER_DROP+draft+travel*Math.max(0,Math.max(mid,front,back)-WATER_DROP-draft);
     const fore = Math.min(front,cap), hind = Math.min(back,cap);
     const mean = .5*Math.min(mid,cap)+.25*(fore+hind);
     const breadth = (Math.min(left,cap)+Math.min(right,cap))*.5;
@@ -61,7 +65,8 @@ export class Bank {
     this.roll = clamp(Math.atan2(Math.min(left,cap)-Math.min(right,cap),2*wide),-.268,.268);
     this.wet = clamp((mean-WATER_DROP)/draft,0,1);
     const start = beach ? .18 : rig.plan.wade ? .88 : .60;
-    const stroke = (v:number)=>smooth(((v-WATER_DROP)/draft-start)/(1-start));
+    const stroke = (v:number)=>smooth(((v-WATER_DROP)/draft-start)/(1-start))*(1-travel);
+    if(river)this.sink-=long*(.026*river.inhale+.009*river.push)*this.wet;
     this.fore=stroke(.67*front+.33*mid);
     this.hind=stroke(.67*back+.33*mid);
     this.stroke=.48*stroke(mid)+.26*(this.fore+this.hind);

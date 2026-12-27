@@ -101,7 +101,16 @@ export class Splashes {
     const out=.042+.092*this.r(),vx=out*Math.cos(heading),vz=out*Math.sin(heading);
     this.bubble({x,y,z,vx,vz,vy:.074,t:0,life:.57,floor,size:(.005+.007*this.r())*Math.sqrt(scale)});
   }
-  /** Two or three bubbles coming up from somebody busy on the bottom. */
+  /** A hippo blows out through its raised nostrils. Spray fans
+   * away from the snout and falls back to the surface below. */
+  snort(x:number,y:number,z:number,floor:number,heading:number,size:number,side:number) {
+    for(let i=0;i<11;i++){
+      const a=heading+side*(1.84*this.r()-.81);
+      const speed=(.064+.226*this.r())*size;
+      this.bubble({x,y,z,vx:Math.cos(a)*speed,vz:Math.sin(a)*speed,vy:.363+.364*this.r()*size,
+        floor,t:0,life:.86,size:.003+.0045*size*this.r(),spray:true,tint:0xe1f7f9});
+    }
+  }
   /** Air escaping from a submerged coat rises past the swimmer.
    * Reuse the existing drop pool and pop at the local waterline. */
   air(x:number,y:number,z:number,surface:number,size:number) {

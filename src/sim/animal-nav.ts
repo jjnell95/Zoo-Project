@@ -360,7 +360,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   a.heading += clamp(off, -g.turn, g.turn);
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
   // Do not stretch a timed dive or lure course, or slow aquarium swimmers.
-  const stride = !g.mask || a.lure || a.plan==='dive' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
+  const stride = !g.mask || a.lure || a.plan==='dive' || a.plan==='riverbed' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
   const facing = Math.cos(off), want = Math.min(g.speed * stride * Math.max(g.glide, facing), 0.35 * left + 0.01);
   // Last tick's displacement also contains any shove from a neighbour
   // and clearance from rocks. A gallop can't carry those impulses forward
@@ -406,7 +406,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // shouldered by a swimming neighbour does not count as hauling out.
   if(a.plan==='haul'&&(left>.42||wetAt(s,tileAt(s,a.x,a.y))))return 'going';
   if(a.plan==='dip'&&!wetAt(s,tileAt(s,a.x,a.y)))return 'going';
-  if((a.plan==='fruit'||a.plan==='sticks'||a.plan==='dabble')&&left>.28)return 'going';
+  if((a.plan==='fruit'||a.plan==='sticks'||a.plan==='dabble'||a.plan==='submerge')&&left>.28)return 'going';
   if(a.plan==='branch'&&left>.45)return 'going';
   if(a.familyWith&&left>.088)return 'going';
   if(a.displayWith){

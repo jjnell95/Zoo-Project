@@ -1,3 +1,4 @@
+import { riverAt } from '../core/hippos.ts';
 import { clamAt } from '../core/clams.ts';
 import { beachStride } from './animals-pinnipeds.ts';
 import { ambushAt } from '../core/bottom-hunt.ts';
@@ -622,6 +623,25 @@ export class AnimalRenderer {
         const home=a.gather.stage==='weave'?sim.d.byId.building(a.gather.lodge):undefined;
         (this.bites??=new Mouthfuls(this.scene)).sticks(tip,k.heading,r.spec.len*k.scale,sim.state.tick-1+alpha,c.twig,home,w);
       }
+      if(c.river&&k.rig.plan.bottomWalker&&dots>38&&!held&&c.dt<1&&k.rig.head>=0){
+        const r=k.rig,head=r.parts[r.head].at,[x,y,z]=k.rig.plan.bottomWalker;
+        const {t}=c.river,was=t-c.dt*TICKS_PER_SEC,len=r.spec.len*k.scale;
+        // Follow the raised nostrils on either side of the muzzle.
+        // Bubbles originate below water and spray can only rise above it.
+        writeMatrix(this.sole.elements,0,J,r.head);
+        for(const side of [-1,1]){
+          const nose=this.catchAt.set(x-head[0],y-head[1],side*z).applyMatrix4(this.sole);
+          if(!waterAt(w,nose.x,nose.z))continue;
+          const top=groundY(w,nose.x,nose.z)-POND_SURFACE;
+          if(t>78&&t<95&&Math.floor(t/3)!==Math.floor(was/3)){
+            this.splashes.air(nose.x,nose.y,nose.z,top,len);
+          }
+          if(t>=97&&was<97&&nose.y>top-.012){
+            this.splashes.snort(nose.x,nose.y,nose.z,top,k.heading,len,side);
+            this.splashes.trail(nose.x,top,nose.z,.273*len,k.heading,true);
+          }
+        }
+      }
       if(c.shell&&dots>38&&!held&&c.dt<1){
         const {t}=c.shell,was=t-c.dt*TICKS_PER_SEC;
         if(t>30&&t<71&&Math.floor(t/4)!==Math.floor(was/4)){
@@ -870,6 +890,7 @@ export class AnimalRenderer {
     const {cue:c,feet,rig:r}=k;
     if(c.shore && c.shore.wet>.05) k.wetFeet=1;
     else if(k.wetFeet)k.wetFeet=Math.max(0,k.wetFeet-c.dt*.282);
+    if((c.river?.under??0)>.15)return;
     if(!c.footing || c.mv<.18 || c.p.limp>.86 || c.rides || k.y>.025 || k.room)return;
     if(k.beach){
       this.flipperPrints(k,w,c.footing);
@@ -931,7 +952,7 @@ export class AnimalRenderer {
    * A stationary or submerged animal leaves the last wave to die away. */
   private wake(k: Actor, w: World, star?: Turn) {
     const {cue:c, rig:r, feet} = k, tank = !!r.plan.swimmer && !k.beach;
-    if ((c.dive ?? 0) > .35 || (c.porpoise?.air??0)>.28) { k.wake=0; return; }
+    if ((c.river?.under??0)>.19 || (c.dive ?? 0) > .35 || (c.porpoise?.air??0)>.28) { k.wake=0; return; }
     if (tank ? c.air < .5 || c.over > .02 || c.dry > .05 :
       c.act === 'fly' || c.act === 'perch' || !waterAt(w,k.x,k.z)) {
       k.wake=0;
@@ -1040,10 +1061,11 @@ export class AnimalRenderer {
     k.beach=!!(S&&!star&&pinniped(a.species)&&sim.d?.byId.exhibit(a.exhibit)?.tank===false);
     c.porpoise=diveAt(a,sim.state.tick-1+alpha);
     c.shore=undefined;
+    c.river=r.plan.bottomWalker?riverAt(a,sim.state.tick-1+alpha):undefined;
     if (k.beach || (!S && !star && !r.plan.serpentine && !spring && !a.aloft &&
         !a.ledge && y < .05 && act!=='fly' && act!=='perch' && !c.porpoise)) {
       const support=k.support;
-      support.sample(w,this.relief,x,z,k.heading,r,k.scale,k.beach);
+      support.sample(w,this.relief,x,z,k.heading,r,k.scale,k.beach,c.river);
       if (support.inWater) c.shore=support;
       // An animal can straddle the painted boundary. It starts walking
       // when it finds purchase, even before it reaches the first dry tile.
@@ -1360,7 +1382,7 @@ export class AnimalRenderer {
     }
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
-    return { wingspan, seated, sniff, dive:actor?.cue.dive??0, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
+    return { wingspan, seated, sniff, dive:actor?.cue.river?.reveal??actor?.cue.dive??0, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, reach, (high-b.min.y)*s) };
   }
   /** Part tall grass and soft fronds with the actual feet, head and
@@ -1420,7 +1442,7 @@ export class AnimalRenderer {
       const c=k.cue;
       if(c.act!=='swim'||k.away||k.rig.plan.swimmer||!waterAt(w,k.x,k.z))return;
       const phase=(this.lastTick+this.lastAlpha)/TICKS_PER_SEC+c.seed*2.53;
-      pond.add(w,k.x,k.z,k.heading,k.rig.spec.len*k.scale,phase,c.mv,c.dive??0);
+      pond.add(w,k.x,k.z,k.heading,k.rig.spec.len*k.scale,phase,c.mv,c.river?.under??c.dive??0);
     };
     add(lead);
     for(const a of group){

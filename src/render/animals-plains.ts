@@ -2,13 +2,14 @@
 // with individual face profiles, pelage and horn growth.
 import type { RigSpec } from './animals-motion.ts';
 import { bands, blot, DOE, stripe, shade, type Shape, type V3 } from './animals-rig.ts';
+import { stockyLeg } from './animals-heavy.ts';
 import { hoofLeg } from './animals-limbs.ts';
 
 const dark='#2B2223', milk='#FAEDDA';
 
 const pygmy_hippo: RigSpec = {
   size: .54, len: 1.86, young:.38, female:.93,
-  plan: { skin:'hide', gape:.78, run:'trot', sleep:['sternal','side'], waterline:.89, swimPitch:.04,
+  plan: { bottomWalker:[1.003,.618,.074], skin:'hide', gape:.78, run:'trot', sleep:['sternal','side'], waterline:.724, swimPitch:.04,
     walkNeck:.02, headDown:-.2, tail:'still', shy:.6 },
   build(b) {
     const skin = shade('#453C41','#624D4E','#C48976',41,129), lips='#945F56';
@@ -32,7 +33,15 @@ const pygmy_hippo: RigSpec = {
       s.stamp(blot(.723,.681,.045,10,.05,1.23,.87),'#362B2B');
       s.stamp(stripe([[.632,.694],[.714,.732],[.769,.715]],[.001,.013,.002]),'#917071');
       s.stamp(stripe([[.802,.476],[.948,.459],[1.061,.449]],[.001,.016,.009]),'#34242B');
-      for(let i=0;i<16;i++) s.stamp(blot(.916+.028*(i%4),.493+.011*Math.floor(i/4)+.006*Math.sin(i*5),.003,5,.12),'#B68E76');
+      if(s.fine){
+        const whiskers=s.roots(s.detail>1?47:18,29,({at:[x,y]})=>x>.895&&y>.474&&y<.536);
+        for(const {at,out,odd} of whiskers){
+          const [x,y,z]=at;
+          s.stud(at,out,.0023+.0021*odd,.0019,odd>.38?'#9D7562':'#422A30',{sides:5});
+          if(s.detail>1&&odd>.44)s.jointed([at,[x+out[0]*.016+.009,y-.013,z+.011*out[2]],
+            [x+out[0]*.025+.013,y-.019-.008*odd,z+.019*out[2]]],[.0014,.0008,.00029],'#BA9A88',3);
+        }
+      }
       s.gaze(.726,.68,.025,undefined,DOE);
     });
     b.part('jaw','head',[.683,.531,0],s => {
@@ -41,9 +50,9 @@ const pygmy_hippo: RigSpec = {
     });
     b.pair('ear','head',[.6,.737,.087],s => s.leaf([.611,.735,.084],[.58,.818,.16],.079,[.8,.18,.26],'#473740',lips,{cup:.019,broad:.65}),{chiral:true});
     b.part('tail','torso',[-.713,.63,0],s => s.limb([[-.68,.656,.037,.036],[-.788,.519,.024,.028],[-.803,.368,.014,.037]],'#4A3436'));
-    const low=bands('#644E4F','#574346','#50383D','#342B32');
-    hoofLeg(b,'front',{x:.383,y:.416,k:.206,z:.161,top:.132,arm:.081,bone:.058,hoof:.086,up:skin,low,nails:'#93776B'});
-    hoofLeg(b,'hind',{x:-.469,y:.49,k:.236,z:.165,top:.209,arm:.108,bone:.065,hoof:.088,back:.087,foot:-.031,up:skin,low,nails:'#93776B'});
+    const legs={back:'#483C43',hide:'#5B4648',shade:'#6A4E4E',fold:'#554046',sole:'#392F34',toes:'#94756B'};
+    stockyLeg(b,'front',legs,[.383,.422,.16,.354,.212,.402,.087],'hippo');
+    stockyLeg(b,'hind',legs,[-.462,.468,.165,-.536,.238,-.483,.091],'hippo');
     b.muzzle=[1.052,.433];
   },
 };

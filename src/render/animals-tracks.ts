@@ -9,7 +9,7 @@ import { soilY, type Relief } from './view-relief.ts';
 import type { Rig } from './animals-motion.ts';
 
 const MAX = 168;
-const enum Mark { Pad, Bear, Split, Hoof, Column, Bird, Three, Flipper, Belly }
+const enum Mark { Pad, Bear, Split, Hoof, Column, Bird, Three, Flipper, Belly, Four }
 const split = new Set<SpeciesId>([
   'giraffe','moose','caribou','red_deer','whitetail','elk','fallow_deer','chital','bighorn','mountain_goat',
   'eland','waterbuck','okapi','kudu','bongo','buffalo','musk_ox','blackbuck','addax','nilgai','gaur',
@@ -19,7 +19,8 @@ function shape(id: SpeciesId, r: Rig) {
   if (r.plan.swimmer?.haul) return Mark.Flipper;
   if (r.wings.length || r.plan.walk==='biped') return Mark.Bird;
   if (id==='elephant'||id==='asian_elephant'||id==='mammoth') return Mark.Column;
-  if (id.endsWith('_rhino') || id==='hippo'||id==='pygmy_hippo'||id.endsWith('tapir')) return Mark.Three;
+  if (r.plan.bottomWalker) return Mark.Four;
+  if (id.endsWith('_rhino') || id.endsWith('tapir')) return Mark.Three;
   if (id==='zebra'||id==='grevy'||id==='wild_horse'||id==='wild_ass') return Mark.Hoof;
   if (BEARS.has(id)) return Mark.Bear;
   if (split.has(id)) return Mark.Split;
@@ -70,6 +71,12 @@ float printAt(vec2 p, int kind) {
     return max(foot,-spot(p+vec2(.65,0.),vec2(.49,.24)));
   }
   if(kind==${Mark.Column})return spot(p,vec2(.827,.769));
+  if(kind==${Mark.Four}){
+    float pad=spot(p+vec2(.214,0.),vec2(.559,.545));
+    float inner=spot(q-vec2(.452,.202),vec2(.381,.188));
+    float outer=spot(q-vec2(.206,.569),vec2(.283,.162));
+    return min(pad,min(inner,outer));
+  }
   if(kind==${Mark.Three}){
     float pad=spot(p+vec2(.153,0.),vec2(.612,.638));
     return min(pad,min(length(q-vec2(.394,.475))-.237,length(p-vec2(.594,0.))-.258));

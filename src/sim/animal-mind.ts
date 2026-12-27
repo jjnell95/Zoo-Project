@@ -1,3 +1,5 @@
+import { hippoKind } from '../core/hippos.ts';
+import { riverGait, riverHere, seekRiver, startCrossing, stillUnder } from './hippos.ts';
 import { clamFood } from '../core/clams.ts';
 import { reefMenu, reefVisit, visitPlant } from './reef-life.ts';
 import { arriveWithSticks, gather, hasBranches, tendLodge } from './lodge.ts';
@@ -526,6 +528,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       const sites=drinkingPlaces(s,a,sp,r,peers,bodyFor(s,a),taste(s,a,sp,r,peers,{kin:1.32}));
       return sites.some(q=>setOut(s,a,sp,'drink',q.x,q.y));
     }],
+    [hippoKind(sp.id)&&!young&&!sick&&a.energy>26&&riverHere(s,r)?(hot?9:6)*cheer:0,()=>seekRiver(s,a,r)],
     [swims ? (life?.swim ?? (penguin(sp.id) || sp.id === 'hippo' || sp.id === 'crocodile' ? 5 : 1.4)) * (hot ? 1.6 : 1) : 0, () => go('dip', { list: swimmingPlaces(r,sp.id), middle:r.sites.deep.length>0, near: 2.5 })],
     [swims && life?.party && !sick ? life.party.often * (wetAt(s, tileAt(s, a.x, a.y)) ? 1.7 : 1) : 0, () => fishTogether(s, a, sp, r, peers)],
     [life?.ashore && wetAt(s, tileAt(s, a.x, a.y)) ? 3.4 : 0, () => goAshore(s, a, sp, r, peers, life!.ashore!)],
@@ -553,7 +556,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     // Don't pull a herd mate away mid-drink (or on the way to the bank).
     const friend = chance(st, 0.75) ? peers.filter(b =>
       b !== a && b.species === a.species && b.act !== 'sleep' && !b.familyWith && !b.displayWith && !b.invitedTo &&
-      b.plan!=='brood' && b.plan!=='sticks' && b.plan!=='dabble' && b.plan!=='fruit' && b.plan!=='trail' && b.plan!=='dust' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' &&
+      b.plan!=='brood' && b.plan!=='sticks' && b.plan!=='dabble' && b.plan!=='fruit' && b.plan!=='trail' && b.plan!=='dust' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' && b.plan!=='riverbed' && b.plan!=='submerge' &&
       b.plan !== 'feed' && b.plan !== 'leave' && b.plan!=='chorus' && b.act!=='rear' && !atBank(b) && b.composure > HIDE_BELOW &&
       Math.hypot(b.x - a.x, b.y - a.y) < 7 && (PLAYFUL.has(sp.id) || !grown(s, b))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] : undefined;
     if (!friend || !go('play', { list: r.dry, near: 3.5, kin: 0.3 }, 'play')) return go('play', { list: r.dry, near: 2.5, kin: 0.4 }, 'play');
@@ -684,6 +687,12 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       else settle(s,a,'drink',herd?51:28,herd?88:55,f.x,f.y);
       break;
     }
+    case 'submerge':
+      if(!a.sick&&wetAt(s,t)&&startCrossing(s,a))break;
+      a.plan=null;settle(s,a,wetAt(s,t)?'swim':'idle',14,28);break;
+    case 'riverbed':
+      a.stimulation=clamp(a.stimulation+5,0,100);
+      a.plan=null;settle(s,a,wetAt(s,t)?'swim':'idle',30,61);break;
     case 'dip': case 'launch':
       if(penguin(sp.id)&&grown(s,a)&&!a.sick&&a.energy>27&&wetAt(s,t)
         &&(a.plan==='launch'||hash2(a.id,st.tick,15)<.47)&&launch(s,a))break;
@@ -788,6 +797,10 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   if(a.ledge?.start){keepLedge(s,a,r,peers);return;}
   if(a.familyWith||a.plan==='family')keepGreeting(s,a);
   if(a.displayWith)checkDisplay(s,a);
+  if(a.plan==='riverbed'&&!stillUnder(s,a)){
+    a.plan=null;
+    settle(s,a,wetAt(s,here)?'swim':'idle',8,17);
+  }
   if(a.plan==='dive'&&(!penguin(a.species)||a.sick||!poolReach(s,a,a.x,a.y,a.tx,a.ty,.068))){
     a.plan=null;
     settle(s,a,wetAt(s,here)?'swim':'idle',10,24);
@@ -862,8 +875,21 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     }
     if(a.lure)runGait(a,g);
     if(a.plan==='dive')diveGait(s,a,g);
+    if(a.plan==='riverbed')riverGait(s,a,g);
+    if(a.plan==='submerge')g.stop=.083;
     const x=a.x,y=a.y;
     let got=advance(s,a,a.tx,a.ty,g,was,peers,bodies);
+    if(a.plan==='riverbed'&&got!=='lost'){
+      // Avoid a shove out of a narrow deep channel. The lane from
+      // the previous position is still clear unless the pond was edited.
+      if(!stillUnder(s,a)){
+        const n=Math.hypot(a.tx-x,a.ty-y);
+        const f=Math.min(g.speed,n)/Math.max(n,.001);
+        a.x=x+(a.tx-x)*f;a.y=y+(a.ty-y)*f;
+        if(!stillUnder(s,a)){a.x=x;a.y=y;}
+      }
+      if(a.actUntil>tick)got='going';
+    }
     if(a.plan==='dive'&&got!=='lost'&&!poolReach(s,a,a.x,a.y,a.tx,a.ty,.217)){
       // A neighbour can steer a swimmer into the bank mid-leap. It
       // tucks in along the already checked line to splashdown instead.

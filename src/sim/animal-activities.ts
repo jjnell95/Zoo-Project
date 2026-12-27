@@ -1,3 +1,5 @@
+import { hippoKind } from '../core/hippos.ts';
+import { seekRiver } from './hippos.ts';
 import { current, swimName } from '../core/currents.ts';
 import { inviteCurrent, ridesCurrent } from './currents.ts';
 import { raft, raftOffer } from './otter-raft.ts';
@@ -121,6 +123,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(r.sites.bath.length&&BATHERS.has(id))list.push({key:'wallow',label:'Take a mud bath'});
   if(sp.water==='swim'&&r.sites.shallow.length&&r.sites.open.length&&!WADERS.has(id))
     list.push({key:'ford',label:pinniped(id)?'Cross the tidal shelf':'Wade in shallows'});
+  if(adult&&hippoKind(id))list.push({key:'riverbed',label:'Walk on the riverbed'});
   if(adult&&penguin(id)&&r.sites.open.length>=3)list.push({key:'dive',label:'Dive and leap'});
   if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
     id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':WADERS.has(id)?'Wade':r.sites.deep.length?'Visit deep pool':
@@ -150,6 +153,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.plan==='raft')return key==='raft'?'':'Let the otters finish floating together.';
   if(a.station&&a.plan==='clean'&&key==='clean')return '';
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
+  if(a.plan==='riverbed'||a.plan==='submerge')return key==='riverbed'?'':'Let '+a.name+' come up for air first.';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
   if(a.plan==='brood')return key==='brood'?'':'Let the family finish swimming first.';
   if(a.plan==='sticks')return key==='sticks'?'':'Wait until the branch is down.';
@@ -309,6 +313,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
     }
     case 'dig':
       return dig(s,a,r,peers)?'':'Leave some grass or sand clear of trees and rocks.';
+    case 'riverbed':return seekRiver(s,a,r)?'':'Paint a clear stretch of Deep freshwater at least three tiles long.';
     case 'dive':return findPool(s,a,r)?'':'Leave a stretch of open water at least four tiles long.';
     case 'dabble':return seekBed(s,a,r,peers,site)?'':'Leave open water beside a pond plant for the bird to feed.';
     case 'sticks':return gather(s,a,r,peers,site)?'':'Leave room by a free tree and a clear approach to the lodge.';

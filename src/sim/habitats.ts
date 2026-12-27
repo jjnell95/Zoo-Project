@@ -1,3 +1,4 @@
+import { hippoKind } from '../core/hippos.ts';
 import { clamCorners, shapePool, recommendedPool, type Pool } from './pools.ts';
 import { growsOn } from '../core/roots.ts';
 import { naturalCurrent } from '../core/currents.ts';
@@ -189,8 +190,13 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const native=region&&!box?REGIONS[region].landscape.banks.filter(id=>regionalSoils.has(id)&&soilType(id)===soil):[];
     const pond=region&&REGIONS[region].landscape.pond;
     if(pond&&wet&&!box&&regionalSoils.has(pond)&&soilType(pond)===soil)native.push(pond);
+    const deepPool=wet==='fresh'&&!drawing?.poolPlan&&residents.some(q=>hippoKind(q.id));
     for (const [i, t] of patch.entries()) {
-      if(native.length&&i<patch.length*.79)t.soil=native.length>1&&i>patch.length*.42?native[1]:native[0];
+      // The first part of a wet patch is nearest its center. Give a
+      // hippo room below the surface, keeping the old wading margin.
+      // Painted tiles and shaped ponds take precedence below.
+      if(deepPool&&i<patch.length*.7)t.soil='fresh_pool';
+      else if(native.length&&i<patch.length*.79)t.soil=native.length>1&&i>patch.length*.42?native[1]:native[0];
       else t.soil = !box && alt && i < Math.floor(patch.length * 0.33) ? alt : soil;
     }
   }

@@ -1,3 +1,4 @@
+import { riverText } from '../core/hippos.ts';
 import { clamAction, clamFood } from '../core/clams.ts';
 import { huntingText, preyFor } from '../core/bottom-hunt.ts';
 import { swimCaption } from '../core/currents.ts';
@@ -73,6 +74,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.plan==='trail')return 'Following the animal trail';
   if(a.plan==='brood')return familyCaption(s,a);
   if(a.plan==='sticks')return workingOnLodge(s,a);
+  if(a.plan==='riverbed'||a.plan==='submerge')return riverText(a,s.state.tick);
   if(a.plan==='dabble')return dabbling(s,a);
   if(a.plan==='fruit')return picking(s,a);
   if(a.plan==='dust')return a.act==='roll'?'Taking a dust bath':'Heading to a dust bath';

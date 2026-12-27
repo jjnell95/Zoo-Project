@@ -6,6 +6,7 @@ import { TERRAIN_IDS, waterDepth } from '../src/content/index.ts';
 import { WATER_DROP, type Relief } from '../src/render/view-relief.ts';
 import { AnimalRenderer, drawnLength, rigOf } from '../src/render/animals.ts';
 import { BENDS, PlantMotion } from '../src/render/view-plant-motion.ts';
+import { crossing, CROSSING_TICKS } from '../src/core/hippos.ts';
 import { Bank } from '../src/render/animals-bank.ts';
 
 function land(id:TerrainId): Relief {
@@ -72,7 +73,7 @@ function walking(species:SpeciesId,id:TerrainId) {
 }
 test('tracks distinguish paws, hooves and toes, pause with the clock and lift when the ground changes',()=>{
   const shapes=new Set<number>();
-  for(const [species,id] of [['tiger','sand'],['moose','game_trail'],['zebra','wallow'],['polar_bear','snow'],['flamingo','mud']] as const){
+  for(const [species,id] of [['tiger','sand'],['moose','game_trail'],['zebra','wallow'],['polar_bear','snow'],['flamingo','mud'],['hippo','game_trail'],['black_rhino','sand']] as const){
     const {step,get,r,s,render}=walking(species,id);
     step(72);
     const marks=get();
@@ -86,7 +87,7 @@ test('tracks distinguish paws, hooves and toes, pause with the clock and lift wh
     assert.equal(get(),undefined);
     render.dispose();
   }
-  assert.equal(shapes.size,5);
+  assert.equal(shapes.size,7);
 });
 test('a wet paw leaves ripples in the ford, a temporary print on dry turf and no lasting simulation edits',()=>{
   const {step,get,r,s,render}=walking('tiger','pasture');
@@ -133,4 +134,44 @@ test('grass bends at planted feet, rises after a pause in travel and leaves dist
   for(let i=0;i<64;i++)motion.push(7,1,7,.5,.5,.5,.5,1);
   assert.equal(u.uTouchCount.value,BENDS);
   render.dispose();
+});
+
+test('hippos plant on the bottom, tuck on the bound and blow spray at the surface only once',()=>{
+  for(const species of ['hippo','pygmy_hippo'] as const){
+    const {r,a,s,step,get,render}=walking(species,'fresh_pool');
+    const rig=rigOf(species,true,false),k=drawnLength(species)/rig.spec.len;
+    const b=new Bank();
+    const support=(t:number)=>{
+      b.sample(r.world,r,10,9,0,rig,k,false,crossing(t));
+      return b.sink;
+    };
+    const air=support(0),bottom=support(32);
+    assert.equal(b.fore,0);
+    assert.equal(b.hind,0);
+    assert.ok(Math.abs(bottom-WATER_DROP-waterDepth('fresh_pool'))<1e-6);
+    assert.ok(bottom>air+.1&&support(52)<bottom-.05&&support(52)>air);
+    assert.ok(support(100)<air);
+    a.act='swim';a.plan='riverbed';a.actUntil=CROSSING_TICKS;
+    step(39,.031);
+    assert.equal(render.framing(s,a).dive,1);
+    assert.equal(get(),undefined);
+    assert.equal(get('Surface ripples')?.count??0,0);
+    step(58,.031);
+    const rings=get('Surface ripples');
+    assert.ok(rings&&rings.count>=2,species);
+    const mat=new THREE.Matrix4();
+    const origins=[];
+    for(let i=rings.count-2;i<rings.count;i++){
+      rings.getMatrixAt(i,mat);
+      const p=new THREE.Vector3().setFromMatrixPosition(mat);
+      assert.ok(p.x>a.x+.32&&p.x<a.x+1);
+      assert.ok(Math.abs(p.y+WATER_DROP)<.026);
+      origins.push(p.z);
+    }
+    assert.ok(origins[0]<a.y&&origins[1]>a.y);
+    const before=rings.instanceMatrix.array.slice();
+    render.sync(s,1,10,.15,280);
+    assert.deepEqual(rings.instanceMatrix.array,before);
+    render.dispose();
+  }
 });
