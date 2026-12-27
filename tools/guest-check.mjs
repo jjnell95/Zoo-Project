@@ -85,6 +85,7 @@ try {
     await dialog.getByLabel('Trail name').fill('From kelp to coral');
     await mode('lagoon trail color').click();
     await select('Offer at entrance','featured');
+    await select('Path markers','fin');
     await dialog.locator('.gt-needs button').nth(2).click();
     await shot('restrooms');
     const routeBefore=await stops();
@@ -118,6 +119,7 @@ try {
     await mode('Save trail').click();
     const current=await read();
     assert.equal(current.name,'From kelp to coral');
+    assert.equal(current.markers,'fin');
     assert.equal(current.offer,'featured');
     assert.deepEqual(current.stops,published);
     await mode('Pause').click();
@@ -140,6 +142,7 @@ try {
     await mode('Last month').click();await mode('This month').click();
     await mode('Follow').click();
     await page.locator('.gt-punch button').first().waitFor();
+    await page.waitForFunction(()=>!!window.menagerie.view.scene().getObjectByName('Trail inlays'));
     await shot('card');
     assert.equal(await page.locator('.gt-punch button').count(),4);
     await page.locator('.gt-card .btn').click();
@@ -147,6 +150,8 @@ try {
     await mode('Retire trail').click();
     await mode('Retire').click();
     assert.equal(await read(),undefined);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(()=>!window.menagerie.view.scene().getObjectByName('Trail inlays'));
     assert.deepEqual(errors,[]);
     console.log('Prepared an aquarium walk, changed its order, checked restrooms, saved, paused and followed a family through to the passport.');
   }else if(clean){
