@@ -193,6 +193,7 @@ export interface Building {
   lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
   sticks?:number; // branches woven into a lodge by its residents
+  inGuide?:true; // publish the schedule so parties can plan a longer walk
   eventDelay?:number; // chosen delay after opening or building a copy
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
@@ -445,6 +446,7 @@ export type Command =
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
+  | { type:'featureEvent'; building:number; on:boolean }
   | { type:'eventDates'; dates:import('./events.ts').Booking[] }
   | { type:'staffTalk'; building:number; staff:number } // zero hires a guide at this station
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }

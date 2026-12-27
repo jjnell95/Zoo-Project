@@ -18,6 +18,7 @@ export interface Visit {
   sunhat?: boolean;             // purchased for the outing
   umbrella?: boolean;
   ticket?: { start:number; count:number; price:number }; // show reservation, payable after the last act
+  appointment?: number;         // published event start during a walk to the venue
   feeding?: number;             // scheduled start of the talk being attended
   stamps?: { mark: Stamp; source: SpeciesId | BuildingId }[];  // first encounter of each kind, in order
   at: number;                    // path tile they are on, or last were

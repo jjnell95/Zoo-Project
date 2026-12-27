@@ -7,7 +7,7 @@ import { PATH_IDS, PATHS, SPECIES } from '../content/index.ts';
 import { angDiff, clamp, dist, edgeInfo, edgeMid, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
-import { hosting, stations, LEAD } from './feedings.ts';
+import { hosting, stations, LEAD, setupLead } from './feedings.ts';
 import { hearTalk } from './guests.ts';
 import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
 import { spend } from './reactions.ts';
@@ -128,7 +128,11 @@ function findWork(s: Sim, p: Staff): boolean {
 /** Nothing to do: a turn along the walks, near the exhibits they look after. */
 function patrol(s: Sim, p: Staff): void {
   const st = s.state, w = st.world, own = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e);
-  const from = own.length ? mid(s, own[randInt(st, 0, own.length - 1)].tiles[0]) : p;
+  const exhibit=own.length?own[randInt(st,0,own.length-1)]:undefined;
+  // A guide assigned to a large aquarium should patrol the public side
+  // of the glass. The first enclosure tile may be a long way around.
+  const stage=exhibit&&p.role==='educator'?stations(s).find(b=>b.inGuide&&b.open&&b.feeding?.exhibit===exhibit.id&&b.feeding.tile>=0):undefined;
+  const from=stage?.feeding?mid(s,stage.feeding.tile):exhibit?mid(s,exhibit.tiles[0]):p;
   for (let k = 0; k < 8; k++) {
     const x = Math.floor(from.x) + randInt(st, -8, 8), y = Math.floor(from.y) + randInt(st, -8, 8);
     if (!inside(w, x, y) || !walkable(s, y * w.w + x)) continue;
@@ -451,7 +455,8 @@ function dispatchGuides(s:Sim){
     const f=b.feeding;
     if(!b.open||!f?.exhibit||f.tile<0||f.guide||f.until)return [];
     const left=f.next-now;
-    return left>0&&left<=LEAD&&(left%10===0||left===LEAD-1)?[f]:[];
+    if(left>LEAD)return left<=setupLead(b)&&(left-LEAD)%20===0?[f]:[];
+    return left>0&&(left%10===0||left===LEAD-1)?[f]:[];
   });
   if(!due.length)return;
   const guides=s.state.staff.filter(p=>p.role==='educator');
@@ -464,7 +469,7 @@ function dispatchGuides(s:Sim){
     if(guides.some(p=>p.task.type==='talk'&&p.task.id===f.exhibit&&p.task.tile===f.tile))continue;
     const target=mid(s,f.tile);
     const distance=(p:Staff)=>dist(p.x,p.y,target.x,target.y);
-    let best:Staff|undefined,score=Infinity;
+    let best:Staff|undefined,score=Infinity,travel=0;
     // Check routes for the nearest candidates. A fence or lake can turn
     // the shortest straight line into a long walk round the exhibit.
     const options=team.filter(p=>!sent.has(p)).sort((a,b)=>distance(a)-distance(b));
@@ -482,8 +487,10 @@ function dispatchGuides(s:Sim){
       // Keep local staff close to home when two guides can be there
       // in good time. Do not send a distant guide past someone free.
       const cost=time+(p.assigned.length?0:12)+(p.task.type==='talk'&&p.state==='work'?8:0);
-      if(cost<score){score=cost;best=p;}
+      if(cost<score){score=cost;best=p;travel=time;}
     }
+    // Leave a nearby guide at the rail until setup is actually due.
+    if(f.next-now>LEAD && travel+46<f.next-now)continue;
     if(best&&setOut(s,best,{type:'talk',id:f.exhibit,tile:f.tile})){
       dutyOf(best).tries=0;sent.add(best);
     }

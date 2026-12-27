@@ -210,6 +210,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       const was = taken?.stands[k], next = finish(freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y }), b);
       // A building that only changes its place keeps its till, its price and its wear.
       if(was?.program)next.program=structuredClone(was.program);
+      if(b.schedule?.inGuide)next.inGuide=true;
       if(b.schedule?.delay){
         next.eventDelay=b.schedule.delay;
         if(b.def==='show_stadium')moveShow(next,c.state.tick+b.schedule.delay);

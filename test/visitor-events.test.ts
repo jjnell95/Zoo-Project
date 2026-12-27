@@ -105,6 +105,7 @@ test('portable drawings retain the chosen start and talk interval but leave sess
   for(const [sim,venue] of [[zoo,stations(zoo)[0]],[s,b]] as const){
     if(venue===b)must(s,{type:'marineProgram',building:b.id,program:{...debut(),days:'monthly'}});
     must(sim,dates(venue.id,181));
+    must(sim,{type:'featureEvent',building:venue.id,on:true});
     if(venue.def==='encounter')must(sim,{type:'talkInterval',building:venue.id,days:30});
     const area=takeArea(sim,{x:venue.x,y:venue.y,w:venue===b?5:2,h:venue===b?3:2});
     if(typeof area==='string')throw Error(area);
@@ -115,6 +116,7 @@ test('portable drawings retain the chosen start and talk interval but leave sess
     must(target,{type:'stamp',x:10,y:10,rot:2,print});
     const fresh=target.state.buildings.find(q=>q.def===venue.def)!;
     assert.equal(fresh.eventDelay,181);
+    assert.equal(fresh.inGuide,true);
     if(venue.def==='encounter')assert.deepEqual([fresh.feeding!.next,fresh.feeding!.days],[206,30]);
     else {
       assert.equal(nextShow(target,fresh),206);

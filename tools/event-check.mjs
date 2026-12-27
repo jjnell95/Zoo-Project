@@ -67,6 +67,28 @@ try {
   await shot('guides');
   await page.reload();await page.waitForSelector('html[data-ready]');
   await fromTour('Tidewater Gardens');
+  await label('Events to show').selectOption('featured');
+  assert.equal(await calendar.locator('.ge-event').count(),4);
+  await label('Events to show').selectOption('show');
+  const guide=page.getByRole('checkbox',{name:/Feature in park guide/});
+  assert.equal(await guide.isChecked(),true);
+  await guide.uncheck();
+  assert.equal(await guide.isChecked(),false);
+  await guide.check();
+  assert.equal(await guide.isChecked(),true);
+  const checkListing=async()=>{
+    const size=await guide.evaluate(box=>{
+      const label=box.parentElement,panel=label.closest('.ge-detail');
+      return {width:box.getBoundingClientRect().width,over:Math.max(panel.scrollWidth-panel.clientWidth,label.scrollWidth-label.clientWidth)};
+    });
+    assert.ok(size.width<32&&size.width>10,JSON.stringify(size));
+    assert.ok(size.over<=1,JSON.stringify(size));
+  };
+  await checkListing();
+  await shot('listing');
+  await label('Events to show').selectOption('talk');
+  await checkListing();
+  await shot('talk');
   await label('Events to show').selectOption('show');
   await label('Next event date').selectOption('280');
   await control('Apply dates').click();

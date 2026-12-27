@@ -132,7 +132,7 @@ export function printCode(p: Blueprint): string {
   }
   if(dates.length){
     o.num(SCHEDULES);o.num(dates.length);
-    for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num(plan.days??0);}
+    for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num((plan.days??0)+(plan.inGuide?32:0));}
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
@@ -277,8 +277,8 @@ export function readPrintCode(text: unknown): Blueprint | string {
       if(i.num()!==SCHEDULES)return newer;
       for(let k=i.num(stands.length);k>0;k--){
         const b:PrintStand=pick(stands,i.num());
-        const delay=i.num(MAX_DELAY),days=i.num(30);
-        const plan={...(delay?{delay}:{}),...(days?{days}:{})};
+        const delay=i.num(MAX_DELAY),flags=i.num(62),days=flags&31;
+        const plan={...(delay?{delay}:{}),...(days?{days}:{}),...(flags&32?{inGuide:true}:{})};
         if(b.schedule||!isSchedule(b.def,plan))return damaged;
         b.schedule=plan;
       }

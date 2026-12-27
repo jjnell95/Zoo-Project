@@ -25,6 +25,7 @@ function facility(b:Building):Building {
     ...(paint?{paint:[...paint]}:{}),...(words?{words}:{}),...(facade?{facade:{...facade}}:{}),
     ...(b.program?{program:structuredClone(b.program)}:{}),
     ...(b.eventDelay?{eventDelay:b.eventDelay}:{}),
+    ...(b.inGuide?{inGuide:true}:{}),
     ...(b.eventDelay&&def==='show_stadium'?{show:{next:b.eventDelay,tank:0,until:0,performers:[],
       ...(b.program?{gap:b.program.days}:{})}}:{}),
     ...(course?{course:[...course]}:{}),

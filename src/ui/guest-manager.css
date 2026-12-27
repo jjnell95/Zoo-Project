@@ -178,6 +178,11 @@
 .ge-option {font-weight:bold;white-space:nowrap}
 .ge-option>select {width:72%}
 .ge-wrap select {padding-inline:.39rem 1.4rem;min-width:0}
+.ge-feature {display:flex;align-items:center;gap:.6rem;padding:.42rem .56rem;border-radius:.48rem;background:#f3e5c9;cursor:pointer}
+.ge-feature:has(:checked) {background:#dbe8d4;color:var(--pine)}
+.mm .gm-sheet .ge-feature input {appearance:auto;width:1.13rem;height:1.13rem;min-height:0;flex:none;accent-color:var(--pine)}
+.ge-feature span {min-width:0}
+.ge-feature small {display:block;font-size:.85rem}
 .ge-guide>div select {flex:1}
 .ge-guide {display:grid;gap:.36rem;border-top:1px solid #bfaa7e;padding-top:.62rem;font-size:.94rem}
 .ge-guide strong {color:var(--pine)}

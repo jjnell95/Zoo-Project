@@ -1,3 +1,4 @@
+import { guidePick, listings, stillGoing } from './park-guide.ts';
 import { viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome } from './admissions.ts';
@@ -58,13 +59,14 @@ interface Day {
   tick: number; draws: Map<number, Draw> | null; bound: Map<number, number>; inbound: Set<GuestGroup>; spot: Map<number, number>; loose: Animal[];
   summer: boolean; winter: boolean; weather: Weather; detours: number; out: Set<GuestGroup>;
   rev: number; walks: number[];
+  guide?:ReturnType<typeof listings>;
 }
 const days = new WeakMap<Sim, Day>();
 function today(s: Sim): Day {
   let d = days.get(s);
   if (!d) days.set(s, d = { tick: -1, draws: null, bound: new Map(), inbound: new Set(), spot: new Map(), loose: [], summer: false, winter: false, weather: 'clear', detours: 0, out: new Set(), rev: -1, walks: [] });
   if (d.tick === s.state.tick) return d;
-  d.tick = s.state.tick; d.draws = null; d.detours = 0; d.out.clear();
+  d.tick = s.state.tick; d.guide=undefined; d.draws = null; d.detours = 0; d.out.clear();
   d.bound.clear(); d.inbound.clear(); d.spot.clear(); d.loose.length = 0;
   for (const a of s.state.animals) if (!a.exhibit && a.escaped && a.sedated <= d.tick && SPECIES[a.species].danger >= 1) d.loose.push(a);
   for (const g of s.state.guests) tally(d, g, 1);
@@ -85,6 +87,7 @@ function tally(d: Day, g: GuestGroup, by: 1 | -1): void {
 function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number, tile: number): void {
   const d = today(s);
   tally(d, g, -1);
+  if(g.visit?.appointment)delete g.visit.appointment;
   g.goal = { type, id, tile };
   tally(d, g, 1);
 }
@@ -381,6 +384,15 @@ export function decide(s: Sim, g: GuestGroup, v: Visit): void {
   const seat = over && g.energy < SIT && !packed(s) ? seatBeside(s, v) : undefined;
   if (seat && visitService(s, g, v, seat)) return;
   if (over) { if (!lastBite(s, g, v)) farewell(s, g, v, g.mood > 60 ? 'bye_good' : g.mood < 34 ? 'bye_bad' : 'bye_done'); return; }
+  const d=today(s),guide=d.guide??=listings(s);
+  if(guide.length){
+    const event=guidePick(s,g,v,guide,d.bound,WALK*pace(g),LAST_CALL);
+    if(event&&visitService(s,g,v,event.c)){
+      v.appointment=event.next;
+      v.plan=event.plan;
+      return;
+    }
+  }
   if (attendTalk(s, g, v) || seeSights(s, g, v) || pickExhibit(s, g, v)) return;
 
   // Nothing new left to see.
@@ -893,6 +905,16 @@ function buyers(s: Sim, g: GuestGroup, c: Service): number {
 }
 function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id);
+  if(v.appointment){
+    const now=s.state.tick;
+    // Early arrivals can wait by the stand for a guide, or outside the
+    // stadium if they have caught a faster connection than expected.
+    if(c&&now<v.appointment&&(c.b.def==='encounter'?!c.b.feeding?.guide:!boarding(s,c.b))){
+      v.pause=Math.min(v.appointment,now+5);
+      return;
+    }
+    delete v.appointment;
+  }
   tally(today(s), g, -1);                                  // here now, so no longer on the way
   if (c?.b.def === 'encounter' && (!inviting(s, c.b, s.state.tick, true) || c.serving.length >= (c.def.capacity ?? 1))) {
     shun(s, v, c.b.id, 90); decide(s, g, v); return;
@@ -1190,6 +1212,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       return;
     }
     default: {                                               // 'walk' and 'wander'
+      if (v.appointment&&!stillGoing(s,g,v.appointment)) { v.pause=0; decide(s,g,v); return; }
       if (v.pause > now) return;
       if (shutOut(s, v)) { decide(s, g, v); return; }
       // Some families passing a guide on their way to an exhibit stop

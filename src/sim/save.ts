@@ -232,6 +232,7 @@ export function readState(text: string): Loaded {
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
   for (const g of state.guests) mendDay(g.visit);
   for(const b of state.buildings) {
+    if(b.inGuide!==undefined)must(b.inGuide===true&&(b.def==='encounter'||b.def==='show_stadium'),'invalid park guide listing');
     if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');
     if(b.sticks!==undefined)must(b.def==='beaver_lodge'&&Number.isSafeInteger(b.sticks)&&b.sticks>=0,'invalid branch count');
     if(b.program!==undefined)must(b.def==='show_stadium'&&isProgram(b.program),'invalid marine show');

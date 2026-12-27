@@ -126,8 +126,8 @@ run({type:'marineProgram',building:stadium.id,program:{...debut(),title:'Spirals
   acts:['parade','look','wave','twist','bow']}});
 assert.ok(inBusiness(sim,stadium));
 run({type:'guestLimit',limit:800});
-const dates=[{building:stadium.id,next:120}];
-for(const [x,y,next] of [[14,26,350],[46,22,430],[73,61,510]]){
+const dates=[{building:stadium.id,next:200}];
+for(const [x,y,next] of [[14,26,430],[46,22,510],[73,61,590]]){
   const stage=near('encounter',x,y,9);
   const exhibit=nearestExhibit(sim,stage);
   assert.ok(exhibit);
@@ -137,6 +137,7 @@ for(const [x,y,next] of [[14,26,350],[46,22,430],[73,61,510]]){
   console.log('Talk',sim.d.byId.exhibit(exhibit)!.name);
 }
 run({type:'eventDates',dates});
+for(const {building} of dates)run({type:'featureEvent',building,on:true});
 for(const [x,y] of [[37,25],[58,26],[37,63],[58,65],[48,88]] as const){
   const stalls:BuildingId[]=['refill_station','bin','lamp','forest_table',x<48?'snack_kiosk':'lemonade'];
   for(const id of stalls)near(id,x,y);

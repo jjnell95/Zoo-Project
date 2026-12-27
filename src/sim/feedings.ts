@@ -8,6 +8,9 @@ import { tx, ty } from '../core/grid.ts';
 import { doorTile, entranceTile, field, pathDistance, viewSpotInfo } from './paths.ts';
 
 export const LEAD = EVENT_LEAD;
+// A listed talk may bring visitors from the other side of the zoo.
+// Check staff travel before the regular audience invitation opens.
+export const setupLead = (b:Building)=>b.inGuide && (b.feeding?.days??14)>=14 ? LEAD+100 : LEAD;
 const LATE = 23; // hear more than two thirds of a talk, even from a nearby bench
 export const FEEDING_LENGTH = 70;
 type Schedule = NonNullable<Building['feeding']>;
@@ -49,7 +52,7 @@ export const inviting = (s: Sim, b: Building, arrival: number, atDoor=false) => 
   return !!(b.open && f?.guide && f.exhibit && arrival >= f.next - (atDoor?LEAD:80) && arrival <= f.next + LATE && s.d.byId.staff(f.guide));
 };
 export const hosting = (s: Sim, p: Staff) => stations(s).find(b => b.open && b.feeding?.exhibit === p.task.id &&
-  b.feeding.tile === p.task.tile && due(s, b.feeding));
+  b.feeding.tile === p.task.tile && s.state.tick>=b.feeding.next-setupLead(b) && s.state.tick<(b.feeding.until||b.feeding.next));
 
 function inPlace(p: Staff, f: Schedule) {
   return p.role === 'educator' && p.state === 'work' && p.task.type === 'talk' && p.task.id === f.exhibit && p.task.tile === f.tile;
@@ -74,7 +77,8 @@ export function tickFeedings(s: Sim) {
     const f = program(s, b);
     if (!b.open) { if (f.until || f.guide) release(s, f, false); continue; }
     if (!f.until && now > f.next) f.next = now + LEAD;
-    if (!f.until && (f.next - now === LEAD || (f.tile < 0 && f.next - now === LEAD - 1) || (now % 17 === 0 && f.next - now < LEAD) || now === f.next)) {
+    const advance=setupLead(b);
+    if (!f.until && (f.next - now === advance || (f.tile<0&&f.next-now===advance-1) || f.next - now === LEAD || (now % 17 === 0 && f.next - now < LEAD) || now === f.next)) {
       f.tile = doorTile(s, b);
       f.exhibit = nearestExhibit(s, b, f.tile);
     }

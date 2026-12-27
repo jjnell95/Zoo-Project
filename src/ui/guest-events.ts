@@ -28,7 +28,7 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
   const actions=h('div',{class:'gm-acts ge-actions'});
   const filter=h('select',{'aria-label':'Events to show',onchange:()=>{
     show=filter.value;paint();
-  }},[['all','All events'],['talk','Feeding talks'],['show','Marine shows'],['issues','Needs attention']].map(
+  }},[['all','All events'],['talk','Feeding talks'],['show','Marine shows'],['featured','In park guide'],['issues','Needs attention']].map(
     ([value,label])=>h('option',{value},label)));
   const heading=h('div',{class:'ge-row ge-heading'},h('b',null,'Next 30 days'),h('div',null,
     Array.from({length:5},(_,i)=>h('span',null,date(now+6*i*TICKS_PER_DAY)))));
@@ -130,6 +130,12 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
         meter((desk?.coming??0)+(desk?.waiting??0),'Due'),meter(desk?.using??0,'Seated')),
       clash&&h('div',{class:'ge-warning'},'Overlaps with '+title(clash)+'.'),
       booking(q),period,
+      h('label',{class:'ge-feature'},h('input',{type:'checkbox',checked:!!b.inGuide,disabled:!!dates.length,
+        onchange:(e:Event)=>{
+          const on=(e.target as HTMLInputElement).checked;
+          if(app.run({type:'featureEvent',building:id,on},'click').ok)refresh(on?'Added to the park guide. Families can plan a longer walk.':'Guests nearby can still join.');
+        }}),h('span',null,h('b',null,'Feature in park guide'),
+          h('small',null,'Let families plan ahead from across the zoo.'))),
       q.talk?staffing(q):why&&!q.announced&&!st.planning?h('small',{class:'ge-warning'},why):null,
       h('div',{class:'gm-acts'},btn('Go there',go,{icon:'crosshair'}),
         q.talk?null:btn(b.program?'Edit show':'Create show',()=>{depart();app.editShow(id);},{icon:'pencil'}),
@@ -147,7 +153,7 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
       const first=agenda.get(q)?.find(a=>overlaps.has(a));
       return first&&overlaps.get(first);
     };
-    const visible=list.filter(q=>show==='all'||(show==='issues'?q.issue||clash(q):show===(q.talk?'talk':'show')));
+    const visible=list.filter(q=>show==='all'||(show==='featured'?q.b.inGuide:show==='issues'?q.issue||clash(q):show===(q.talk?'talk':'show')));
     const chosen=visible.find(q=>q.b.id===selected)??visible[0];
     if(chosen)selected=chosen.b.id;
     const scroll=bars.scrollTop;
@@ -156,7 +162,7 @@ export function guestEvents(app:App,depart:()=>void,status:HTMLElement,report:Vi
       const row=h('button',{class:'ge-row ge-event'+(q.talk?'':' ge-sea')+(changed?' ge-move':''),
         'aria-pressed':String(chosen===q),'aria-label':name,onclick:()=>{selected=q.b.id;paint();}},
         h('span',{class:'ge-name'},portrait(q),h('span',null,h('b',null,name),h('small',null,
-          changed?date(q.next)+' → ':q.talk?'Talk · ':'Show · ',label(q)))),
+          changed?date(q.next)+' → ':q.b.inGuide?'Featured · ':q.talk?'Talk · ':'Show · ',label(q)))),
         h('span',{class:'ge-track'},(agenda.get(q)??[]).map(slot=>{
           const other=overlaps.get(slot),t=slot.start-now;
           return h('span',{class:'ge-slot'+(other?' ge-busy':''),title:name+' · '+date(slot.start)+(other?' · Overlaps '+title(other):''),

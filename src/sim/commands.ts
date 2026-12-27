@@ -1026,6 +1026,12 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       const why=showProblem(c,b,b.program,true);
       return why ? no(why) : act(()=>callShow(c,b));
     }
+    case 'featureEvent': {
+      const b=c.d.byId.building(cmd.building);
+      if (!b || (b.def!=='encounter'&&b.def!=='show_stadium') || typeof cmd.on!=='boolean') return no('Choose a feeding talk or a show stadium.');
+      if (cmd.on===!!b.inGuide) return no('The guide already has this setting.');
+      return dress(()=>c.d.byId.building(cmd.building),'inGuide',cmd.on?true:undefined);
+    }
     case 'eventDates': {
       const book=bookEvents(c,cmd.dates);
       return typeof book==='string'?no(book):act(book);
