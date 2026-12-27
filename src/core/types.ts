@@ -408,6 +408,7 @@ export type Command =
   | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
   | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
+  | { type:'guestFacilities'; def:BuildingId; need:GuestNeed; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
   | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade }
   | { type: 'transport'; plan: LinePlan; id?: number }  // create, extend or change an existing line
   | { type: 'removeLine'; id: number }

@@ -1,3 +1,4 @@
+import { planServices } from './service-plan.ts';
 import { guestEvents } from './guest-events.ts';
 import { guestExhibits } from './guest-exhibits.ts';
 import { guestSites, type GuestSite } from '../sim/guest-sites.ts';
@@ -81,6 +82,10 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
     const note=h('small',{role:'status',class:'gm-hint'});
     let tool:BuildingId|undefined,index=0;
     let sites:GuestSite[]=[];
+    let many=false;
+    const side=h('div',{class:'gm-side'},options,data,what);
+    const several=btn('Plan several',()=>{many=true;update();},{icon:'plus',
+      title:'Cover long walks with a group of facilities'});
     function choose(origin:number){
       if(origin>=0&&(!r.paths.includes(origin))) {note.textContent='Choose a path connected to the gate.';return;}
       pick=origin;index=0;
@@ -158,17 +163,32 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
         return h('button',{onclick:()=>{need=key;tool=undefined;status.textContent='';update();},'aria-pressed':String(key===need)},
           icon(k.icon),h('b',null,k.label),h('span',null,num(n),' unmet'));
       }));
+      const ids=layers[need].choices.filter(id=>{
+        const tool=itemOf('u:'+id);
+        return tool&&!lockReason(s,tool);
+      });
+      if(many&&ids.length){
+        note.textContent='Click numbered sites to include or leave them out. Use the targets to inspect each location.';
+        const panel=planServices(app,r,need,ids,map,()=>{many=false;update();},text=>{
+          r=visitorReport(s);pick=-1;status.textContent=text;render();
+        });
+        fill(side,options,panel);
+        return;
+      }
+      many=false;
+      several.disabled=!ids.length||!r.paths.length;
+      fill(side,options,data,what);
       const fraction=r.paths.length?Math.round(100*d.covered/r.paths.length):0;
       fill(data,h('div',{class:'gm-score'},h('strong',null,r.paths.length?fraction+'%':'—'),
         h('span',null,'of paths within '+NEARBY+' steps of an open service'),h('progress',{value:fraction,max:100})),
         line('Guests with this need',num(d.needing)),line('Heading there, in line or served',num(d.seeking)),
         line('Couldn’t find service recently',num(d.missed)),
-        h('button',{class:'gm-list-link',onclick:()=>{filter=need;query='';page='facilities';selected=0;render();}},
-          num(d.accessible.length),' open and reachable',icon('right')));
+        h('div',{class:'gp-entry'},h('button',{class:'gm-list-link',onclick:()=>{filter=need;query='';page='facilities';selected=0;render();}},
+          num(d.accessible.length),' open and reachable',icon('right')),several));
       choose(pick>=0?pick:suggest(s,r,need));
     }
     update();
-    return h('div',{class:'gm-plan'},h('div',{class:'gm-figure'},map.el,legend,note),h('div',{class:'gm-side'},options,data,what));
+    return h('div',{class:'gm-plan'},h('div',{class:'gm-figure'},map.el,legend,note),side);
   }
   function facilities(){
     const list=h('div',{class:'gm-list'}),card=h('div',{class:'gm-facility'});

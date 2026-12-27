@@ -1,3 +1,6 @@
+import { doorTile, connected } from './paths.ts';
+import { serves } from './guest-services.ts';
+import { MAX_FACILITIES } from './guest-sites.ts';
 import { redraw, type ResizeOrder } from './resize-exhibit.ts';
 import { releaseRaft } from './otter-raft.ts';
 import { releaseBrood } from './brood.ts';
@@ -525,6 +528,37 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
     return [b.id];
   } };
 }
+/** One purchase, one undo. Each facility must still face a reachable
+ * path, without overlapping another order or needing to change levels.
+ * That lets us validate every part before the first building goes up. */
+function planFacilities(c:SimCore,cmd:Extract<Command,{type:'guestFacilities'}>):Plan{
+  const def=entry(BUILDINGS,cmd.def),w=c.state.world;
+  if(!def||!def.serveTicks||!serves(def,cmd.need)||def.place!=='grounds'||
+    !Array.isArray(cmd.spots)||!cmd.spots.length||cmd.spots.length>MAX_FACILITIES)
+    return no('Choose one or more guest facilities.');
+  const covered=new Set<number>(),doors=new Set<number>(),parts:Plan[]=[];
+  for(const pos of cmd.spots){
+    if(!pos)return no('Select a site first.');
+    const shop={type:'building' as const,def:cmd.def,x:pos.x,y:pos.y,rot:pos.rot};
+    const part=planBuilding(c,shop);
+    if(!part.ok)return part;
+    if(part.earth?.length)return no('Choose level sites. The service plan keeps the ground as it is.');
+    const door=doorTile(c,shop);
+    if(door<0||!connected(c,door)||part.reason)return no('Every door needs a path to the entrance.');
+    if(doors.has(door))return no('Give each service its own doorway.');
+    doors.add(door);
+    for(const t of buildingTiles(w,shop)){
+      if(covered.has(t))return no('Move the overlapping facilities apart.');
+      covered.add(t);
+      if(!def.onPath&&cmd.clear!==true&&c.d.propsAt.get(t)?.length)
+        return no('Move the service to keep the existing planting.');
+    }
+    parts.push(part);
+  }
+  return {ok:true,cost:cents(parts.reduce((a,p)=>a+p.cost,0)),at:parts[0].at,
+    build:ed=>parts.flatMap(part=>part.build!(ed)??[])};
+}
+
 function planRemoveBuilding(c: SimCore, id: number): Plan {
   const b = c.d.byId.building(id);
   if (!b) return no('That building is already gone.');
@@ -1107,6 +1141,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'exhibitFence': return planExhibitFence(c,cmd);
     case 'barrier': return planBarrier(c, cmd);
     case 'prop': return planProps(c, cmd);
+    case 'guestFacilities': return planFacilities(c,cmd);
     case 'building': return planBuilding(c, cmd);
     case 'bulldoze': return planBulldoze(c, cmd);
     case 'removeBuilding': return planRemoveBuilding(c, cmd.id);
@@ -1168,6 +1203,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
     // Moving a corner moves the ground of the tiles next door as well.
     case 'sculpt': return sites(c,p.earth?.flatMap(([v])=>tilesAt(w,v))??cmd.tiles);
     case 'prop': return sites(c, cmd.items.map(p => (real(p.x, p.y) ? tileOf(w, p) : -1)));
+    case 'guestFacilities': return sites(c,cmd.spots.flatMap(p=>buildingTiles(w,{...p,def:cmd.def})));
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
     case 'resizeExhibit':{

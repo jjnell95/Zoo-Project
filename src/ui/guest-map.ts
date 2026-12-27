@@ -24,6 +24,7 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
   let x=w.w/2,y=w.h/2,k=1;
   const fit=Math.min(W/w.w,H/w.h);
   let site:GuestSite|undefined;
+  let group:{sites:GuestSite[];skip:Set<number>;toggle:(i:number)=>void}|undefined;
   let need:GuestNeed='hunger',target=-1,walk:Uint16Array|undefined;
   const left=()=>W/2-x*k,top=()=>H/2-y*k;
   function draw(){
@@ -114,6 +115,23 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
       g.fillStyle='#17322f';g.beginPath();g.arc(a,b,7,0,2*Math.PI);g.fill();
       g.fillStyle='#fff5a1';g.beginPath();g.arc(a,b,4,0,2*Math.PI);g.fill();
     }
+    if(group)for(const [i,{door,cmd:b}] of group.sites.entries()){
+      const omit=group.skip.has(i),d=BUILDINGS[b.def],[u,v]=footprint(d,b.rot);
+      const a=px(door),c=py(door),r=19;
+      if(!omit){
+        const x=left()+b.x*k,y=top()+b.y*k;
+        g.fillStyle='#fbe683';g.fillRect(x,y,u*k,v*k);
+        g.fillStyle='#ae5820';g.fillRect(x+2,y+2,Math.max(1,u*k-4),Math.max(1,v*k-4));
+        g.strokeStyle='#fbe683';g.lineWidth=4;
+        g.beginPath();g.moveTo(x+u*k/2,y+v*k/2);g.lineTo(a,c);g.stroke();
+      }
+      g.beginPath();g.arc(a,c,r,0,Math.PI*2);
+      g.fillStyle=omit?'#456060':'#fff1bd';g.fill();g.lineWidth=4;
+      g.strokeStyle=omit?'#d7dec3':'#623e14';g.stroke();
+      g.fillStyle=omit?'#d7dec3':'#472f0e';
+      g.font='800 23px Signika,sans-serif';
+      g.fillText(String(i+1),a,c+.4);
+    }
     label('N ↑',W-46,36);
   }
 
@@ -162,7 +180,14 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     if(moved)return;
     const b=canvas.getBoundingClientRect();
     const u=((e.clientX-b.left)*W/b.width-left())/k,v=((e.clientY-b.top)*H/b.height-top())/k;
-    choose(nearestPath(s,u,v,Math.max(2,31/k)));
+    if(group){
+      let which=-1,d=27;
+      for(const [j,{door}] of group.sites.entries()){
+        const delta=Math.hypot(col(door)-u,row(door)-v)*k;
+        if(delta<d){which=j;d=delta;}
+      }
+      if(which>=0)group.toggle(which);
+    }else choose(nearestPath(s,u,v,Math.max(2,31/k)));
   };
   canvas.onkeydown=e=>{
     const steps:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -170,7 +195,8 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     if(d){
       const i=target>=0?target:entranceTile(s);
       const next=nearestPath(s,col(i)+d[0],row(i)+d[1],.6);
-      if(next>=0)choose(next);
+      if(group)center(x+4*d[0],y+4*d[1]);
+      else if(next>=0)choose(next);
     }else if(e.key==='='||e.key==='+')zoom(1.45);
     else if(e.key==='-')zoom(1/1.45);
     else return;
@@ -181,7 +207,14 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     iconBtn('expand','Fit the paths',reset));
   return {
     el:h('div',{class:'gm-map'},canvas,controls),
+    batch(n:GuestNeed,sites:GuestSite[],skip:Set<number>,reach:Uint16Array,toggle:(i:number)=>void){
+      const first=!group;
+      site=undefined;target=-1;need=n;walk=reach;group={sites,skip,toggle};
+      if(first)reset();else draw();
+    },
+    focus(door:number){center(col(door),row(door),Math.max(42,k));},
     show(n:GuestNeed,i:number,reach?:Uint16Array,next?:GuestSite){
+      group=undefined;
       const entering=!!next&&!site;
       site=next;need=n;target=i;walk=reach;
       if(entering)return center(col(i),row(i),Math.max(44,k));

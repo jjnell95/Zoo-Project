@@ -138,6 +138,19 @@ export function field(s: Sim, target: number): Uint16Array {
   return f;
 }
 
+/** Search many short walks in the same park without building and
+ * clearing a full distance map for every possible service counter.
+ * The returned array is reused and lasts only until the next search. */
+export function serviceRange(s:Sim,limit:number){
+  const c=cache(s),f=new Uint16Array(c.open.length).fill(FAR),tiles:number[]=[];
+  return (door:number)=>{
+    for(const t of tiles)f[t]=FAR;
+    tiles.length=0;
+    if(walkable(s,door))travelField(f,door,s.state.world.w,c.open,c.rides,c.queue,c.pending,limit,tiles);
+    return tiles;
+  };
+}
+
 /** Distances to the closest of several doors on the guest network.
  * A manager can compare whole-park coverage before and after a change
  * without evicting animal or visitor routes from the simulation. */
