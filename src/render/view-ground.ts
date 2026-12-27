@@ -530,6 +530,7 @@ if (KIND.x == 1 || KIND.x == 4) {
       c *= mix(vec3(.6,.74,.38),vec3(.91,1.,.72),corner.y);
       if (KIND.y==3 || KIND.y==4) c = mix(c,vec3(.081,.203,.042)*TONE,.77);
       if (KIND.y==1 || KIND.y==7) c = mix(c,vec3(.53,.374,.123)*TONE,.46);
+      if(corner.y>0. && uTouchCount>0)transformed+=vec3(.115,.088,.115)*brushPast(position);
       if (tag >= 4) c *= mix(vec3(1.), vec3(1.36,1.25,1.01), corner.y);
       float ph = p.x * 1.7 + p.y * 2.3, bend = corner.y * uWind; transformed.x += bend * sin(uTime * 1.7 + ph) * 0.02; transformed.z += bend * cos(uTime * 1.3 + ph) * 0.013; c = mix(c, vec3(0.86, 0.9, 0.93), uSnow * 0.45);
     } else if (tag >= ${BED_SHADE}) {
@@ -538,6 +539,7 @@ if (KIND.x == 1 || KIND.x == 4) {
       float t = float(tag & 3) * .5;
       float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
       transformed.xz += vec2(.024,.013)*sway;
+      if(t>0. && uTouchCount>0)transformed+=t*vec3(.147,.098,.147)*brushPast(position);
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
       if (tag >= ${EELGRASS}) {
         c = (tag >= ${ALGAE} ? vec3(.414,.057,.107) : tag >= ${RIVER_GRASS} ? vec3(.167,.345,.057) : vec3(.086,.333,.137))*TONE*(.74+.45*t);

@@ -1,6 +1,7 @@
 // Shared look of the world view: the season palette, one small noise texture, and the shader pieces every
 // surface has in common (cloud shadow, wind, wear, screen-door fading).
 import * as THREE from 'three';
+import { CONTACT_PARS, PlantMotion } from './view-plant-motion.ts';
 import type { GameState } from '../core/types.ts';
 import { TERRAIN_IDS, PATH_IDS } from '../content/ids.ts';
 import { TERRAIN } from '../content/terrain.ts';
@@ -132,7 +133,9 @@ const lin = (h: string) => new THREE.Color(h);
 export class Shade {
   /** The part of `u` that the light of the zoo sets (view-mood.ts). */
   readonly mood = moodUniforms();
+  readonly brush = new PlantMotion();
   readonly u = {
+    ...this.brush.u,
     uTime: { value: 0 }, uWind: { value: 1 }, uNoise: { value: null as THREE.Texture | null },
     uSky: { value: null as THREE.DataTexture | null }, uSkyAt: { value: new THREE.Vector4(0, 0, 0.5, 0.5) }, uMonthMix: { value: new THREE.Vector4() },        // winter spring summer autumn
     uLamp: { value: new THREE.Vector2(-1, 0) },                                // horizontal direction toward the key light
@@ -266,9 +269,10 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
  *  another, and tremble while it lasts. Plants stand turned every way, so the lean is worked out in the world and brought back into the plant's own space. */
 export const GLSL_SWAY_PARS = /* glsl */`
 uniform float uTime; uniform float uWind; attribute float aSway;
+${CONTACT_PARS}
 `;
 export const GLSL_SWAY = /* glsl */`
-if (uWind > 0.0) {
+if (aSway > 0. && (uWind > 0.0 || uTouchCount > 0)) {
   #ifdef USE_INSTANCING
     mat3 sm = mat3(instanceMatrix); vec3 sp = instanceMatrix[3].xyz;
   #else
@@ -276,7 +280,12 @@ if (uWind > 0.0) {
   #endif
   float ph = sp.x * 1.7 + sp.z * 2.3, gust = smoothstep(0.05, 0.85, sin(uTime * 0.8 - sp.x * 0.34 - sp.z * 0.13) * 0.6 + sin(uTime * 0.31 - sp.x * 0.11 + 1.3) * 0.4);
   vec3 lean = vec3(gust * 0.062 + sin(uTime * 1.35 + ph) * (0.018 + 0.022 * gust) + sin(uTime * 5.3 + ph * 1.9 + transformed.y * 5.0) * 0.012 * gust, 0.0, gust * 0.022 + cos(uTime * 1.07 + ph) * (0.014 + 0.016 * gust));
-  transformed += aSway * uWind * vec3(dot(sm[0], lean), 0.0, dot(sm[2], lean)) / dot(sm[0], sm[0]);
+  float scale2=max(.001,dot(sm[0],sm[0]));
+  transformed += aSway * uWind * vec3(dot(sm[0], lean), 0.0, dot(sm[2], lean)) / scale2;
+  if(uTouchCount>0){
+    vec3 part=brushPast(sp+sm*position);
+    transformed+=min(aSway,1.4)*vec3(dot(sm[0],part)*.24,dot(sm[1],part)*.113,dot(sm[2],part)*.24)/scale2;
+  }
 }
 `;
 /** Per-instance tint (rgb) and state: integer part = condition 0..10, fraction = opacity 0..0.99. */

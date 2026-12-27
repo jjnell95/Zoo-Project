@@ -361,6 +361,7 @@ export class Stage {
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
+    this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();
     if(sight&&watched)this.animals.bowWaves(sim.state.world,watched,sim.d.animalsIn(watched.exhibit),this.water.wakes);
     if(sight?.meal&&watched)sight.brow=this.animals.brow(watched.id);

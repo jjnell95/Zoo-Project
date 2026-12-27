@@ -5,6 +5,7 @@ import type { Animal, Sim, SpeciesId, TerrainId, World } from '../src/core/types
 import { TERRAIN_IDS, waterDepth } from '../src/content/index.ts';
 import { WATER_DROP, type Relief } from '../src/render/view-relief.ts';
 import { AnimalRenderer, drawnLength, rigOf } from '../src/render/animals.ts';
+import { BENDS, PlantMotion } from '../src/render/view-plant-motion.ts';
 import { Bank } from '../src/render/animals-bank.ts';
 
 function land(id:TerrainId): Relief {
@@ -102,5 +103,34 @@ test('a wet paw leaves ripples in the ford, a temporary print on dry turf and no
   assert.equal(get(),undefined);
   assert.equal(get('Surface ripples'),undefined);
   assert.deepEqual(s.state.world.terrain,tiles);
+  render.dispose();
+});
+
+test('grass bends at planted feet, rises after a pause in travel and leaves distant parks alone',()=>{
+  const {render,step,a}=walking('tiger','tall_grass');
+  const motion=new PlantMotion(),u=motion.u;
+  for(let i=0;i<22;i++){
+    step(1);
+    render.brushPlants(motion,a.x,a.y,.05,a.id);
+    assert.ok(u.uTouchCount.value>=5&&u.uTouchCount.value<=BENDS);
+    const b=u.uTouchArea.value;
+    assert.ok(b.x<a.x&&b.z>a.x&&b.y<a.y&&b.w>a.y);
+    for(const group of [u.uTouch,u.uPress])
+      for(const p of group.value)assert.ok(p.toArray().every(Number.isFinite));
+  }
+  assert.ok(u.uTouch.value[1].x<u.uTouch.value[0].x);
+  const n=u.uTouchCount.value;
+  render.brushPlants(motion,a.x,a.y,0,a.id);
+  assert.equal(u.uTouchCount.value,n);
+  render.brushPlants(motion,a.x,a.y,.72,a.id);
+  assert.equal(u.uTouchCount.value,n-1);
+  render.brushPlants(motion,a.x+8,a.y,0);
+  assert.equal(u.uTouchCount.value,0);
+  assert.equal(motion.begin(35),false);
+  for(let i=0;i<64;i++)motion.push(7,1,7,.5,.5,.5,.5,1);
+  assert.equal(u.uTouchCount.value,0);
+  assert.ok(motion.begin(110));
+  for(let i=0;i<64;i++)motion.push(7,1,7,.5,.5,.5,.5,1);
+  assert.equal(u.uTouchCount.value,BENDS);
   render.dispose();
 });

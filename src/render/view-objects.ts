@@ -256,7 +256,7 @@ export class Stuff {
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.95, 0.94), 0.45); { float st = abs(fract((vWorld.x + vWorld.z) * 0.5 + vWorld.y * 0.55 + (vWorld.x - vWorld.z) * 0.5) - 0.5); diffuseColor.a += 0.13 * (1.0 - smoothstep(0.045, 0.055, st)); } }` });
     // Wind also moves the shadow.
     this.plantDepth = shadowOnly('sway', v => v.replace('#include <common>', `#include <common>\n${GLSL_SWAY_PARS}${GLSL_LEAF_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${GLSL_SWAY}${GLSL_LEAF}`).replace('#include <project_vertex>', '#include <project_vertex>\nif (aLeaf.z != 0.0) gl_Position.z += 0.16 * abs(projectionMatrix[2][2]);'),
-      { uTime: shade.u.uTime, uWind: shade.u.uWind, uLeaf: { value: leafBoard() } }, 'uniform sampler2D uLeaf; varying vec2 vLeaf; void main(){ if (texture2D(uLeaf, vLeaf).a < 0.4) discard; gl_FragColor = vec4(1.0); }');
+      { ...shade.brush.u, uTime: shade.u.uTime, uWind: shade.u.uWind, uLeaf: { value: leafBoard() } }, 'uniform sampler2D uLeaf; varying vec2 vLeaf; void main(){ if (texture2D(uLeaf, vLeaf).a < 0.4) discard; gl_FragColor = vec4(1.0); }');
   }
   dispose(): void { for (const m of [this.plant, this.solid, this.glass, this.plantDepth, this.solidDepth]) m.dispose(); }
 }

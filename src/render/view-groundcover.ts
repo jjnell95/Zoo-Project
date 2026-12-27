@@ -39,7 +39,7 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   rain_litter:[.59,.113,.012],laterite:[.15,.073,.0057],
   oak_litter:[.26,.068,.0069],bluebell_wood:[.81,.099,.007,.346],
   redwood_duff:[.216,.052,.0056],sorrel_bed:[.914,.064,.0076,.107],
-  pasture:[.58,.055,.0065,.041], tall_grass:[.89,.268,.0102,.28],
+  pasture:[.58,.055,.0065,.041], tall_grass:[.89,.242,.0088,.143],
   granite:[.045,.081,.006],alpine_meadow:[.844,.125,.0076,.294],
   wind_sand:[.04,.079,.0038],desert_pavement:[.12,.068,.004],
 };
@@ -107,6 +107,24 @@ function litter(out: Tris, id: number, x: number, y: number, z: number, a: numbe
   out.tri(x - dx * l, low, z - dz * l, x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone, tone, tone + 22, tag);
   out.tri(x - dz * w, kind === 2 ? up : low, z + dx * w, x + dx * l, low, z + dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, MODE.blade, id, tone - 12, tone, tone + 10, tag);
   out.tri(x - dx * l, low, z - dz * l, x + dx * l * 0.2, up, z + dz * l * 0.2, x + dz * w, low, z - dx * w, MODE.blade, id, tone - 20, tone + 8, tone - 20, tag);
+}
+
+/** Drooping oat grains hang from separate branches. Keep each stem
+ * rooted and use the same flex for the awns as the top of the stalk. */
+function seedHead(out:Tris,id:number,x:number,y:number,z:number,h:number,a:number){
+  const dx=Math.cos(a),dz=Math.sin(a),r=h*.011;
+  const u=x+h*.18*dx,v=z+h*.18*dz;
+  out.tri(x-r,y,z,x+r,y,z,u,y+h,v,MODE.blade,id,66,68,129,STRAW,STRAW,STRAW+2);
+  out.tri(x,y,z-r,x,y,z+r,u,y+h,v,MODE.blade,id,65,76,148,STRAW,STRAW,STRAW+2);
+  for(let i=0;i<4;i++){
+    const angle=a+2.39*i,ca=Math.cos(angle),sa=Math.sin(angle),t=1-i*.061;
+    const bx=x+(u-x)*t,bz=z+(v-z)*t,by=y+t*h;
+    const reach=h*(.037+i*.026),tipX=bx+ca*reach,tipZ=bz+sa*reach,tipY=by+h*(.042+i*.008);
+    out.tri(bx-r*.48,by,bz,bx+r*.48,by,bz,tipX,tipY,tipZ,MODE.blade,id,113,123,154,STRAW+2);
+    const w=h*.014,q=tipX+h*.042*ca,s=tipZ+h*.042*sa,m=tipY-h*.038;
+    out.tri(tipX,tipY,tipZ,q+sa*w,m,s-ca*w,q-sa*w,m,s+ca*w,MODE.blade,id,172,126,168,STRAW+2);
+    out.tri(q+sa*w,m,s-ca*w,q+ca*w,m-h*.069,s+sa*w,q-sa*w,m,s+ca*w,MODE.blade,id,156,114,138,STRAW+2);
+  }
 }
 
 function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number, turn: number, color: number) {
@@ -272,13 +290,16 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
       if (k < blades) blade(out, id, bx, py, bz, long, w, spread, lean, t, c);
       else wisp(out, id, bx + Math.cos(spread) * 0.013, py, bz + Math.sin(spread) * 0.013, long * 0.72, w * 0.92, spread, lean, t, c);
     }
-    if (flowers && hash2(u, v, 140) < flowers)
-      bloom(out, id, px, py, pz, height * (0.79 + 0.74 * hash2(u, v, 141)), a, hash2(u >> 1, v >> 1, 142));
+    if (flowers && hash2(u, v, 140) < flowers){
+      const stem=height*(.79+.74*hash2(u,v,141));
+      if(id===oats&&hash2(u>>1,v>>1,139)<.935)seedHead(out,id,px,py,pz,stem,a);
+      else bloom(out,id,px,py,pz,id===oats?stem*.42:stem,a,hash2(u>>1,v>>1,142));
+    }
   }
 }
-const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath] = (
+const [savanna, straw, earth, woodland, jungle, moss, meadow, bluebells, duff, sorrel, alpine, sand, gravel, leaf, oak, feather, heath, oats] = (
   ['savanna','straw','redearth','woodland','jungle','moss','meadow','bluebell_wood',
-    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath'] as const
+    'redwood_duff','sorrel_bed','alpine_meadow','wind_sand','desert_pavement','rain_litter','oak_litter','feather_moss','bilberry_heath','tall_grass'] as const
 ).map((id) => TERRAIN_IDS.indexOf(id));
 
 /** One draw call only when close enough to see a blade. The geometry
@@ -356,6 +377,8 @@ export const COVER_VERTEX = /* glsl */ `
   // Green shoots keep something of the ground they stand in, or they look planted on a dry plain.
   if (materialId == ${GREEN}) c = mix(c, vec3(.101,.205,.044)*TONE, .74);
   if (materialId == ${STRAW}) c = mix(c,vec3(.58,.411,.135)*TONE,.65);
+  if(KIND.y==${oats} && materialId<=${STRAW})
+    c=mix(c, mix(vec3(.28,.29,.056),vec3(.6,.404,.124),.3+.36*uMonthMix.z+.30*uMonthMix.w)*TONE,.4);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
   if ((tag & 252) == ${LITTER}) {
     t = float(tag & 3) * .5;
@@ -386,5 +409,7 @@ export const COVER_VERTEX = /* glsl */ `
     c *= mix(vec3(.76,.88,.63),vec3(1.11,1.,.74),t);
     vSpray = vec2(-1.,t);
   }
+  if(uTouchCount>0 && t>0. && materialId<${ROOT_SHADE})
+    transformed+=min(1.,t)*vec3(.093,.073,.093)*brushPast(position)*show;
   if (materialId < ${EEL}) c = mix(c,vec3(.8,.86,.92),uSnow*.63);
 `;

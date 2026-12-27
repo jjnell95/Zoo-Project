@@ -64,6 +64,7 @@ import { newGrip, type Grip } from './animals-climbing.ts';
 import { highAct, onRopes } from './animals-ropes.ts';
 import { treetops, type Net } from '../sim/treetops.ts';
 import { isTreetop, KNACKS, type TreetopId } from '../core/treetops.ts';
+import type { PlantMotion } from './view-plant-motion.ts';
 import type { PondWakes } from './view-wakes.ts';
 import { Splashes } from './animals-splash.ts';
 import { diveAt, penguin, SPLASH, TAKE_OFF } from '../core/dive.ts';
@@ -1038,6 +1039,43 @@ export class AnimalRenderer {
     return { wingspan, seated, sniff, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, reach, (high-b.min.y)*s) };
   }
+  /** Part tall grass and soft fronds with the actual feet, head and
+   * body. Limit contact samples to the closest residents in the shot. */
+  brushPlants(motion:PlantMotion,x:number,z:number,dt:number,follow?:number){
+    if(!motion.begin(this.dots))return;
+    let first:Actor|undefined,next:Actor|undefined,d1=16,d2=16;
+    for(const k of this.actors.values()){
+      if(k.away||k.a.aloft||this.cast.has(k.a.id)||k.cue.act==='fly')continue;
+      const d=k.a.id===follow?-1:(x-k.x)**2+(z-k.z)**2;
+      if(d<d1){next=first;d2=d1;first=k;d1=d;}
+      else if(d<d2){next=k;d2=d;}
+    }
+    if(!first)return;
+    const sample=(k:Actor,lead:boolean)=>{
+      const r=k.rig,long=r.spec.len*k.scale,wet=r.plan.swimmer||k.cue.act==='swim';
+      const radius=clamp((Math.max(r.halfW*1.38,r.spec.len*.172)*k.scale)+.102,.15,.77);
+      const h=clamp(wet?radius*1.04:r.back*k.scale*.74,.165,1.18);
+      const ax=Math.cos(k.heading),az=Math.sin(k.heading),speed=clamp(k.cue.mv,0,1);
+      const y=k.floor+(r.plan.swimmer?0:h*.49),dx=ax*speed,dz=az*speed;
+      const strength=clamp(long*1.3,.48,1);
+      motion.push(k.x,y,k.z,radius,h,dx,dz,strength);
+      if(lead)motion.trail(k.a.id,dt);
+      const q=k.brow;
+      if(q&&q.w>0)motion.push(q.x,q.y,q.z,q.w+.106,q.w+.15,ax,az,.92);
+      else if(speed>.02)motion.push(k.x+ax*long*.241,y,k.z+az*long*.241,radius*.86,h,dx,dz,strength*.8);
+      if(lead&&!wet&&k.feet){
+        for(let i=0;i<k.feet.length&&!motion.full&&i<12;i+=3){
+          const a=k.feet[i+1];
+          if(a>k.floor+.25)continue;
+          const foot=clamp(radius*.44,.079,.245);
+          motion.push(k.feet[i],a+.056,k.feet[i+2],foot,.25,dx,dz,.96);
+        }
+      }
+    };
+    sample(first,true);
+    if(next&&!motion.full)sample(next,false);
+  }
+
   /** The tracked animal has priority. Include nearby swimmers in the
    * same exhibit without scanning the rest of the zoo on every frame. */
   bowWaves(w:World,focus:Animal,group:readonly Animal[],pond:PondWakes) {
