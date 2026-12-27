@@ -2,6 +2,7 @@
 // Nothing in this file changes the models, collision or barrier condition.
 import * as THREE from 'three';
 import { C, LOGS, PLANK, WALNUT, SHINGLE, THATCH, STONES, ROCK, MOSS, SILT, FOLIAGE, LOOKOUT_LEAVES } from './models-parts.ts';
+import { WALL_TONES } from './models-reef-walls.ts';
 import { SURFACES } from './surface-data.ts';
 import { SIGN, WINDOW, setLamp, setSurface, surfaceOf } from './surface-tag.ts';
 
@@ -69,6 +70,14 @@ paint('rock_boulder_cracked',
   '#807361','#6B6754','#716450','#A89A83','#897B6B','#8D8968',
   '#B7A889','#A99880','#AD9E86','#D4C5A7','#C2B599','#C4AD90',
   ...ROCK.flat());
+
+// Underwater walls touch the same rocks, gravel, roots and foliage.
+paint('rock_boulder_cracked', ...WALL_TONES.coral, ...WALL_TONES.basalt);
+paint('forest_ground_04',...WALL_TONES.bank);
+paint('snow_field_aerial',...WALL_TONES.ice);
+paint('rough_wood','#83583b','#66462f','#997046');
+paint('coral_gravel','#f2ca87','#c79054','#895c49','#e59d76','#c9664f','#864b46','#ffce84','#cb6244','#722b31');
+paint('leafy_grass','#404c2a','#707d31','#97a652','#434b22','#697526','#988835');
 
 // Panes light up in the evening. They have no grain. Most are of one blue, the rest are the dark glass of the great barn and the yellow glass of a few houses.
 const [shine, ...glass] = [C.shine, C.window, '#4F8FA8', '#F7C66A', '#FFD98A'].map(c => { const { r, g, b } = new THREE.Color(c); return key(r, g, b); });
@@ -143,6 +152,21 @@ if (madeOf > 0 && uNatural > .5) {
     } else if (layer == ${SURFACES.brown_mud[0]}) {
       uv = vWorld.xz * .82;
       strength = .23;
+    } else if (layer == ${SURFACES.snow_field_aerial[0]}) {
+      // Bands of trapped air trail through the split ice. Project in
+      // world space so a line can continue around a corner.
+      vec2 q = vec2(vWorld.x + vWorld.z*.58, vWorld.y - vWorld.x*.20 + vWorld.z*.13);
+      vec4 cloud = nz(q * 4.7);
+      vec4 fine = nz(q * vec2(21.,69.) + cloud.xy * 1.9);
+      float layerLine = sin(143.*q.y + cloud.x*6. + 1.5*fine.z);
+      float band = smoothstep(.64,.925,layerLine)*smoothstep(.27,.8,cloud.y);
+      float frost = smoothstep(.34,.76,n.y*.75+fine.x*.36);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86,.96,1.), near * min(1.,.76*frost+.21*band));
+      uv = q * .62;
+      strength = .135;
+    } else if (layer == ${SURFACES.forest_ground_04[0]} || layer == ${SURFACES.coral_gravel[0]}) {
+      uv = st * .85;
+      strength = .30;
     } else if (layer == ${SURFACES.leafy_grass[0]}) {
       uv = st * 2.4;
       strength = .32;

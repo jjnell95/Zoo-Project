@@ -39,7 +39,7 @@ export function plantExhibit(app:App,id:number,close:()=>void){
     const preview=turnPrint({...print,plants},turn);
     const poses:ModelResident[]=herd.map(a=>{
       const [u,v]=turnPoint(print,turn,false,a.x-x,a.y-y);
-      return {x:u,z:v,id:a.species,male:a.sex==='m',young:!api.isAdult(s,a),color:colorIndex(a),
+      return {x:u,z:v,id:a.species,swimHeight:a.z,male:a.sex==='m',young:!api.isAdult(s,a),color:colorIndex(a),
         angle:-a.heading-turn*Math.PI/2};
     });
     return app.game.view.design(preview,large?960:640,undefined,poses,light);

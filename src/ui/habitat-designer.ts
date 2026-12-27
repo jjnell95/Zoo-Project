@@ -198,7 +198,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       sp.water==='aquatic' && !p.filter?'Build near a water filter or add one under Terrain.':
       advice?SPECIES[low[0]].name+' · '+advice:
       p.walk!=='none'&&!fenceStats(draftSections(layout.print,[]),new Map(layout.print.fence)).open?
-        'No clear viewing panels by a path. Choose Fence sections to add one.':
+        'No clear viewing panels by a path. Choose '+(sp.water==='aquatic'?'Tank walls':'Fence sections')+' to add one.':
       !p.foliage && sp.water!=='aquatic'?'You can plant the enclosure by hand after building.':'');
     hint.textContent=warning||(target?.nextTo?'Compare shared fences and viewing paths beside '+target.name+'.':target?'Preview sites a short walk from '+target.name+'. You can compare them before building.':
       p.neighbors?.length?'This layout fits the selected groups. You can adopt them separately after building.':
@@ -351,10 +351,11 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         btn(p.drawing?'Edit shape':'Draw shape',sketch,{icon:'brush'})),
       grid(slider('Width','width'),slider('Depth','depth')),
       h('div',{class:'hp-sizes'},btn('Fit group',()=>size(false)),btn('Reserve size',()=>size(true))),
-      choose('Back fence',[undefined,...fences],p.fence,id=>id?BARRIERS[id].name:'Automatic',id=>p.fence=id,id=>id?app.portrait('barrier',id):icon('brush')),
-      choose('Viewing fence',[undefined,...fences],p.window,id=>id?BARRIERS[id].name:'Match back fence',id=>p.window=id,id=>id?app.portrait('barrier',id):p.fence?app.portrait('barrier',p.fence):icon('wall')),
-      fences.length>1&&btn('Fence sections',panels,{icon:'wall',kind:'main',title:'Add viewing windows or screen individual parts of the fence'}),
+      choose(tank?'Back wall':'Back fence',[undefined,...fences],p.fence,id=>id?BARRIERS[id].name:'Automatic',id=>p.fence=id,id=>id?app.portrait('barrier',id):icon('brush')),
+      choose(tank?'Viewing wall':'Viewing fence',[undefined,...fences],p.window,id=>id?BARRIERS[id].name:tank?'Match back wall':'Match back fence',id=>p.window=id,id=>id?app.portrait('barrier',id):p.fence?app.portrait('barrier',p.fence):icon('wall')),
+      fences.length>1&&btn(tank?'Tank walls':'Fence sections',panels,{icon:'wall',kind:'main',title:'Add viewing windows or screen individual parts of the fence'}),
       h('small',null,p.sections?'Custom panels override these settings. Restore panels to use the defaults.':
+        tank&&fences.length>1?'Choose Tank walls to frame a reef, kelp forest, river or glacier with clear windows along the path.':
         fences.length>1?'The viewing fence runs along the front and right. Paint sections for a different layout.':
         'All sides use the same suitable barrier.'));
     else if(tab==='Enrichment'){

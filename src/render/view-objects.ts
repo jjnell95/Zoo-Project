@@ -12,6 +12,7 @@ import { BUILDINGS } from '../content/buildings.ts';
 import { barrierHeight } from './models-barriers.ts';
 import { BOUGHS } from '../core/canopy.ts';
 import type { PortraitSight } from './view-camera.ts';
+import { BARRIERS } from '../content/barriers.ts';
 import { BARRIER_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
 import { angDiff, edgeInfo, edgeTiles, footprint, groundY, tileEdges, vertexLevel } from '../core/grid.ts';
@@ -318,11 +319,19 @@ export const solidShape = (key: string, make: () => THREE.BufferGeometry | undef
   if (dyes) tag(s, dyes(s));
   shapes.set(key, s); return s;
 };
-export const barrierShape = (id: BarrierId, gate: boolean, edge=0) => {
-  const variant=id==='rock_bluff'&&!gate&&edge ? Math.floor(hash2(edge,51)*5) : 0;
-  const k = `barrier:${id}:${gate}:${variant}`;
+/** The dry side of the retaining wall has different growth. Recompute
+ * this when a tank is filled, joined or removed across an existing edge. */
+export function wetFaces(w:Pick<World,'w'|'h'>,e:number,id:BarrierId,water:Uint8Array){
+  if(!BARRIERS[id].tank||BARRIERS[id].view)return 0;
+  const [a,b]=edgeTiles(w,e);
+  return Number(!!water[a])+Number(!!water[b]);
+}
+export const barrierShape = (id: BarrierId, gate: boolean, edge=0, wet=2) => {
+  const variant=id==='rock_bluff'&&!gate&&edge ? Math.floor(hash2(edge,51)*5) :
+    BARRIERS[id].tank&&!BARRIERS[id].view&&edge?Math.floor(hash2(edge,79)*8):0;
+  const k = `barrier:${id}:${gate}:${variant}:${wet}`;
   let m: ReturnType<typeof barrierModel> | null = null;
-  const get = () => (m ??= barrierModel(id, gate, variant));
+  const get = () => (m ??= barrierModel(id, gate, variant, wet));
   return { variant, body: solidShape(k + ':body', () => get().body, 0, g => fenceMarks(id, gate, g))!, glass: solidShape(k + ':glass', () => get().glass) };
 };
 const buildingParts = new Map<BuildingId, { body: THREE.BufferGeometry; glow: THREE.BufferGeometry | null; glass: THREE.BufferGeometry | null; spin: THREE.BufferGeometry | null }>();
@@ -396,7 +405,8 @@ export function barrierMatrix(sim: Sim, e: number, out: THREE.Matrix4, lean = 0,
 export function barrierFlip(sim: Sim, ground: Ground, e: number, id: BarrierId): boolean {
   const [a, b] = edgeTiles(sim.state.world, e), ex = ground.relief.exhibitAt, horizontal = edgeInfo(sim.state.world, e).horizontal;
   if (id === 'moat') { const [n, s] = moatSides(ground.relief, e); return horizontal ? n && !s : s && !n; }
-  const ea = a < 0 ? 0 : ex[a], eb = b < 0 ? 0 : ex[b]; if (!ea === !eb) return false;
+  const side=BARRIERS[id].tank?ground.relief.tank:ex;
+  const ea = a < 0 ? 0 : side[a], eb = b < 0 ? 0 : side[b]; if (!ea === !eb) return false;
   return horizontal ? !ea : !eb;
 }
 
@@ -538,7 +548,7 @@ export class Plants {
 /* ------------------------------------------------------------------ barriers */
 export type PaintGhost = Extract<Ghost, { kind: 'paint' }>;
 const SAGS = new Set<BarrierId>(['split_rail', 'chain_link', 'stockade', 'bamboo_screen', 'electric', 'steel_mesh']);
-interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; cond: number; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
+interface Fence { x: number; y: number; z: number; op: number; type: number; gate: boolean; flip: boolean; wet:number; cond: number; t: number; stain: PaintId | null; body: Slot; glass: Slot | null }
 /** The paint on a length of fence: that of the exhibit it is round. Between two painted ones the older has its way. */
 function stainOf(sim: Sim, e: number, id: BarrierId, trial: PaintGhost | null): PaintId | null {
   if (!stainable(id)) return null; let out: PaintId | null = null, by = Infinity;
@@ -556,15 +566,16 @@ export class Barriers {
     for (let e = 0; e < n; e++) {
       const type = w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
       const id = BARRIER_IDS[type - 1], gate = gates.has(e), flip = type ? barrierFlip(sim, this.ground, e, id) : false;
-      if (had && had.type === type && had.gate === gate && had.flip === flip) continue;
+      const wet=type?wetFaces(w,e,id,this.ground.relief.tank):0;
+      if (had && had.type === type && had.gate === gate && had.flip === flip && had.wet===wet) continue;
       if (had) this.drop(e, had);
-      if (type) this.put(sim, e, type, gate, flip);
+      if (type) this.put(sim, e, type, gate, flip, wet);
     }
   }
-  private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean): void {
-    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate, e), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
-    const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, cond, t, stain, body: { pool: null, i: -1 }, glass: null };
-    this.pool(`${id}:${gate}:${shape.variant}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
+  private put(sim: Sim, e: number, type: number, gate: boolean, flip: boolean, wet:number): void {
+    const id = BARRIER_IDS[type - 1], cond = sim.state.world.barrierCond[e], shape = barrierShape(id, gate, e, wet), m = barrierMatrix(sim, e, mA, this.lean(e, id, cond), flip), t = 0.96 + hash2(e, 8) * 0.08, st = packState(cond, 1);
+    const stain = stainOf(sim, e, id, this.trial), f: Fence = { x: m.elements[12], y: m.elements[13], z: m.elements[14], op: 1, type, gate, flip, wet, cond, t, stain, body: { pool: null, i: -1 }, glass: null };
+    this.pool(`${id}:${gate}:${shape.variant}:${wet}`, shape.body, { material: this.stuff.solid, depth: this.stuff.solidDepth }).add(f.body, m, ...wear(t, stain), st);
     if (shape.glass) { f.glass = { pool: null, i: -1 }; this.pool(`${id}:${gate}:glass`, shape.glass, { material: this.stuff.glass, cast: false, receive: false, order: ORDER.glass }).add(f.glass, m, 1, 1, 1, st); }
     this.all.set(e, f);
   }

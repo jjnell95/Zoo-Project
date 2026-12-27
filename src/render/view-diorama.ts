@@ -1,8 +1,9 @@
 // A blueprint as a model on a table: the design built from the real parts, on a block cut out of its own ground. Only for pictures, so every thing in
 // it is one plain mesh for one single frame.
 import * as THREE from 'three';
-import { LEVEL_H, type ModelResident, type BarrierId, type BuildingId, type PaintId, type Prop, type ZooColors } from '../core/types.ts';
+import { LEVEL_H, TANK_DEPTH, type ModelResident, type BarrierId, type BuildingId, type PaintId, type Prop, type ZooColors } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
+import { barrierHeight } from '../content/barriers.ts';
 import { BUILDINGS, PROPS, TERRAIN } from '../content/index.ts';
 import { coatOf } from '../content/paints.ts';
 import { pondBase } from '../core/roots.ts';
@@ -17,7 +18,7 @@ import { paintedColors } from './models-paint.ts';
 import { wrap } from './view-batch.ts';
 import { drawnGround, fenceFlip, tanked } from './view-blueprint.ts';
 import { lay } from './view-flow.ts';
-import { barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantHeight, plantMatrix, propShape, variantOf } from './view-objects.ts';
+import { wetFaces, barrierMatrix, barrierShape, besidePath, buildingShape, buildingSpot, edgingShape, plantHeight, plantMatrix, propShape, variantOf } from './view-objects.ts';
 import { fenceStains, pave, printBorders, printFlow } from './view-print-paths.ts';
 import { modelGround } from './view-exhibit-ground.ts';
 import { WATER_DROP } from './view-relief.ts';
@@ -64,9 +65,9 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
     for (const [a1, b1] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]]) { const v = at(a1, b1, 0); points.push(new THREE.Vector3(v[0], v[1], v[2]), new THREE.Vector3(v[0], -DEEP, v[2])); }
   }
   terrain?.finish();
-  // A tank is full to a tile's height.
+  // Use the same water line as the built aquarium and placement ghost.
   const full = tanked(p); if (full.some(Boolean)) {
-    const top: number[] = []; full.forEach((v, i) => { if (!v) return; const x = i % p.w, y = Math.floor(i / p.w), h = groundY(world, x + 0.5, y + 0.5) + 1; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const [px, py] = flow?.fences?.at(x + a, y + b) ?? [x + a, y + b]; top.push(px, h, py); } });
+    const top: number[] = []; full.forEach((v, i) => { if (!v) return; const x = i % p.w, y = Math.floor(i / p.w), h = groundY(world, x + 0.5, y + 0.5) + TANK_DEPTH; for (const [a, b] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]) { const [px, py] = flow?.fences?.at(x + a, y + b) ?? [x + a, y + b]; top.push(px, h, py); } });
     const g = new THREE.BufferGeometry(), sea = new THREE.MeshBasicMaterial({ color: '#3FA9C2', transparent: true, opacity: 0.32, depthWrite: false }); g.setAttribute('position', new THREE.Float32BufferAttribute(top, 3)); const o = new THREE.Mesh(g, sea); o.renderOrder = 2; root.add(o); clear.push(() => { g.dispose(); sea.dispose(); });
   }
   while(roads.length<pos.length/3)roads.push(-1);
@@ -87,7 +88,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   const put = (s: THREE.BufferGeometry | null | undefined, m: THREE.Material, at: THREE.Matrix4, coat: Coat = [null, null]) => { if (!s) return; const o = new THREE.Mesh(own(s, coat), m); o.matrixAutoUpdate = false; o.matrix.copy(at); if (m === inks.leaf) o.customDepthMaterial = inks.depth; o.castShadow = m === inks.solid || m === inks.leaf; o.receiveShadow = o.castShadow; root.add(o); }, mm = new THREE.Matrix4();
   for (const b of p.stands) { const s = buildingShape(b.def as BuildingId, b.facade), o = buildingSpot(sim, b.def, b.x, b.y, b.rot), coat = coatOf({ colors }, b), at = mm.makeRotationY(o.turn).setPosition(o.x, o.y, o.z); put(s.body, inks.solid, at, coat); put(s.spin, inks.solid, at, coat); put(s.glow, inks.lit, at); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(o.x, o.y + BUILDINGS[b.def].height * 1.05, o.z)); }
   const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
-  for (const [e, id] of p.fence) { const s = barrierShape(id as BarrierId, gates.has(e),e), at = barrierMatrix(sim, e, mm, 0, fenceFlip(p, e, id)); put(s.body, inks.solid, at, [stains.get(e) ?? null, null]); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(at.elements[12], at.elements[13] + 0.9, at.elements[14])); }
+  for (const [e, id] of p.fence) { const s = barrierShape(id as BarrierId, gates.has(e),e,wetFaces(p,e,id,full)), at = barrierMatrix(sim, e, mm, 0, fenceFlip(p, e, id)); put(s.body, inks.solid, at, [stains.get(e) ?? null, null]); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(at.elements[12], at.elements[13] + barrierHeight(id), at.elements[14])); }
   const big = (q: Omit<Prop, 'id'>) => PROPS[q.def].height * q.scale, plants = p.plants.length > MOST ? [...p.plants].sort((a, b) => big(b) - big(a)).slice(0, MOST) : p.plants;
   for (const [index,q] of plants.entries()) {
     const i = Math.floor(q.y)*p.w + Math.floor(q.x), [x,z] = besidePath(sim,q.def,q.x,q.y);
@@ -108,7 +109,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
       model.scale.setScalar(q.scale);
       const box=new THREE.Box3().setFromObject(model), height=box.max.y-box.min.y;
       const surface=groundY(world,q.x,q.z)-(q.wet?WATER_DROP:0);
-      const y=surface+(room.salinity?Math.max(0,.56-height/2):q.wet?-height*.51:0);
+      const y=surface+(room.salinity?Math.max(0,Math.min(TANK_DEPTH-height,(q.swimHeight??TANK_DEPTH*.54)-height/2)):q.wet?-height*.51:0);
       model.position.set(q.x,y-box.min.y,q.z);
       root.add(model);
       points.push(new THREE.Vector3(q.x,y+height,q.z));

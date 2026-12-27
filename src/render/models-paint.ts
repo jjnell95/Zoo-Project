@@ -82,6 +82,7 @@ export const AREAS: Record<Painted, Areas> = {
 const WOOD = [...LOGS, C.log, ...PLANK, ...WALNUT];
 /** What a fence is painted on, from post to post. The gate keeps its own timber so that the way in still stands out. */
 const STAINS: Record<Stained, readonly Family[]> = {
+  panorama: [['#1B4851','#32636A']], porthole: [['#163844','#1E4F57','#2C676A']],
   reinforced_glass: [['#294A43','#416358']],
   chain_link: [C.greenDark], split_rail: [[LOGS[0], LOGS[1], C.logEnd]], stockade: [[...PLANK], [...WALNUT, C.logLight]], steel_mesh: [['#2F2E33', '#4A494F']], electric: ['#F1EFE8'],
   concrete_wall: [['#8CC653', '#5FA63F', '#3E8A35']], heavy_timber: [WOOD], glass_wall: [[C.logLight, C.log]], tank_glass: [[C.blue, C.blueDark], ['#235369', '#163C4C'], ['#4A8992', '#6899A0', '#729599']], rampart: [['#6D7A82', '#59656D', C.steelDark, '#8A959C']],

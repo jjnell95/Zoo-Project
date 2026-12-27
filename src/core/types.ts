@@ -532,7 +532,7 @@ export type LightId = 'day' | 'golden' | 'evening' | 'misty';
 /** A live subject placed on a read-only terrain preview. Coordinates
  * are relative to the turned enclosure, never included in a blueprint. */
 export interface ModelResident {
-  id:SpeciesId; x:number; z:number; male:boolean; young:boolean; angle:number; color:number;
+  id:SpeciesId; x:number; z:number; male:boolean; young:boolean; angle:number; color:number; swimHeight?:number;
 }
 export type ModelLight = Exclude<LightId,'misty'>;
 /** Pixel coordinates in the actual cropped, orthographic design image. */

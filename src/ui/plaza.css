@@ -886,3 +886,20 @@
  .mm .rf-body .rf-shelf .sample-sketch {height:2.37rem;}
  .mm .rf-body .eg-changes {max-height:3.1rem;}
 }
+
+.ef-presets {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.36rem;color:#285151;}
+.ef-presets b {font-size:.93rem;margin-right:.28rem;}
+.ef-presets .btn {padding:.38rem .57rem;font-size:.95rem;}
+.ef-tank .ef-key {column-gap:.72rem;}
+@media (max-height:770px) {
+  .ef-tank .ef-presets,.ef-tank .ef-key {gap:.25rem;}
+  .ef-tank .ef-presets b,.ef-presets .btn {font-size:.81rem;}
+  .ef-tank .ef-presets .btn {padding:.24rem .45rem;}
+}
+/* Three windows over four natural backdrops, kept in catalog order. */
+.ef-tank .ef-pair {height:auto;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:1fr;scrollbar-gutter:auto;}
+.ef-pair .sample-tile {grid-column:span 3;padding-inline:.12rem;line-height:1.04;}
+.ef-pair .sample-tile:nth-child(-n+3) {grid-column:span 4;}
+.ef-pair .sample-sketch {height:clamp(2.3rem,6.7dvh,3.76rem);}
+.ef-pair .sample-name {font-size:clamp(.81rem,1.09vw,.99rem);}
+.ef-presets .btn[aria-pressed=true] {background:var(--enamel);color:#fff6d2;}

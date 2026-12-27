@@ -148,7 +148,7 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       nearby(s,paper,row,preference),h('small',{class:'gx-key'},h('span',null,'Free'),h('span',null,'In use'),h('span',null,'Busy'),h('span',null,'Animal'),
         plural(seats.length,'reachable spot')),sides,h('small',null,advice(s,row)),
       h('div',{class:'gm-acts'},btn('Go to exhibit',visit,{icon:'crosshair'}),btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
-        !e.tank&&btn('Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),
+        btn(e.tank?'Tank walls':'Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),
         !!herd.length&&btn('Feeding spot',()=>{visit();app.feedingSpot(e.id);},{icon:'food'})));
   }
   function render(){

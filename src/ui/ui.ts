@@ -162,7 +162,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     },
     feedingSpot(id){app.sfx('open');dialogs.show('Feeding spot',close=>feedingSpot(app,id,close),{cls:'plaza habitat-designer meal-place'});},
     editCourse(id){app.sfx('open');dialogs.show('Set chase course',close=>editCourse(app,id,close),{cls:'plaza habitat-designer edit-course'});},
-    editFence(id){app.sfx('open');dialogs.show('Edit exhibit fence',close=>editFence(app,id,close),{cls:'plaza habitat-designer edit-fence'});},
+    editFence(id){app.sfx('open');dialogs.show(app.sim().d.byId.exhibit(id)?.tank?'Tank walls':'Edit exhibit fence',close=>editFence(app,id,close),{cls:'plaza habitat-designer edit-fence'});},
     furnish(id,building){app.sfx('open');dialogs.show('Furnish exhibit',close=>furnishingEditor(app,id,close,building),{cls:'plaza habitat-designer edit-terrain'});},
     plantExhibit(id){app.sfx('open');dialogs.show('Plant exhibit',close=>plantExhibit(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
     resizeExhibit(id){app.sfx('open');dialogs.show('Resize exhibit',close=>resizeExhibit(app,id,close),{cls:'plaza habitat-designer edit-size'});},

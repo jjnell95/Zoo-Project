@@ -176,6 +176,7 @@ export type PathId = typeof PATH_IDS[number];
 export const BARRIER_IDS = [
   'chain_link','split_rail','stockade','hedge','bamboo_screen','steel_mesh','stone_wall','electric','concrete_wall','heavy_timber',
   'moat','glass_wall','tank_glass','rampart','rock_bluff','reinforced_glass',
+  'panorama','porthole','reef_wall','basalt_wall','root_wall','glacier_wall',
 ] as const;
 export type BarrierId = typeof BARRIER_IDS[number];
 

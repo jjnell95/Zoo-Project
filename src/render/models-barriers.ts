@@ -1,17 +1,16 @@
-// Sixteen ways to keep an animal in. One unit long on x, guests on the +z side (a moat shows its wall to +z instead).
+// Several ways to keep an animal in. One unit long on x, guests on the +z side (a moat shows its wall to +z instead).
 // Ends carry a post or a rounded cap on the vertex, the near one a hair fatter, so runs and corners close without seams or shimmer.
+import { AQUARIUM_WALLS, accessLadder } from './models-reef-walls.ts';
 import { Kit } from './kit.ts';
-import { TANK_DEPTH } from '../core/types.ts';
-import { BARRIERS } from '../content/barriers.ts';
+import { barrierHeight, BARRIERS } from '../content/barriers.ts';
 import type { BarrierId } from '../core/types.ts';
 import { lathe, orb, pipe, rod, many, upper, decal, facet, circle, rect, seeded, type Tones, type V2, type V3 } from './models-util.ts';
 import { C, PLANK, WALNUT, LOGS, STONES, ROCK, MOSS, PAW, paste, egg, fan, pick } from './models-parts.ts';
 
-/** Metres to tiles, drawn tall enough to look as if they would hold what is behind them. */
-export const barrierHeight = (id: BarrierId) => (id === 'tank_glass' ? TANK_DEPTH + 0.13 : BARRIERS[id].height * 0.3);
+export { barrierHeight };
 
-interface Works { k: Kit; t: Kit; h: number }
-interface Fence {
+export interface Works { k: Kit; t: Kit; h: number; wet:number }
+export interface Fence {
   /** Fill between two x positions. */
   run(w: Works, a: number, b: number, r: () => number): void;
   /** Posts or caps on the two vertices. */
@@ -31,6 +30,7 @@ function stones(k: Kit, a: number, b: number, y0: number, top: number, half: num
 }
 
 const FENCES: Record<BarrierId, Fence> = {
+  ...AQUARIUM_WALLS,
   chain_link: {
     leaf: C.greenDark, bars: true,
     run({ k, h }, a, b) {
@@ -333,7 +333,7 @@ const FENCES: Record<BarrierId, Fence> = {
 const pickOf = (n: number) => { let i = 0; return () => pick(i++, n); };
 
 const GAP = 0.27;
-/** Every barrier wears the same gate, so the zookeepers' way in can be spotted from the air: log frame, plank or barred door, and a green sign with a paw on it. */
+/** Land enclosures share the same gate, so the zookeepers' way in can be spotted from the air: log frame, plank or barred door, and a green sign with a paw on it. */
 function gate(w: Works, id: BarrierId, f: Fence) {
   const { k, h } = w, H = id === 'moat' ? 0.62 : 0.74, top = H + 0.07;
   for (const s of [-1, 1]) { k.add(lathe([[0.056, 0], [0.052, top + 0.05], [0.04, top + 0.07], [0, top + 0.072]], 9, { phase: s }), C.log, { p: [s * GAP, 0, 0], top: C.logEnd }); }
@@ -342,11 +342,10 @@ function gate(w: Works, id: BarrierId, f: Fence) {
   else { for (let i = 0; i < 4; i++) k.box(W / 4 - 0.006, H - 0.05, 0.034, i % 2 ? PLANK[1] : PLANK[0], { p: [-W / 2 + (i + 0.5) * W / 4, H / 2 + 0.01, 0] }); for (const s of [1, -1]) for (const y of [0.17, H - 0.14]) k.box(W - 0.03, 0.045, 0.01, WALNUT[1], { p: [0, y, s * 0.02] }); }
   for (const s of [1, -1]) { k.box(0.07, 0.075, 0.02, C.gold, { p: [W / 2 - 0.06, H * 0.52, s * 0.026] }); }
   // The sign, both ways round, on a stalk so it clears a hedge.
-  const y = Math.max(top + 0.18, id === 'moat' || h < top + 0.1 ? 0 : id === 'tank_glass' || id === 'rampart' ? 0 : h + 0.13), S = 0.135; k.box(0.05, y - top, 0.03, C.log, { p: [0, (top + y) / 2, 0] }); const at: V3 = [0, y, id === 'tank_glass' || id === 'rampart' ? 0.13 : 0]; k.add(lathe([[0, -0.018], [S, -0.018], [S, 0.018], [0, 0.018]], 18), C.yellow, { p: at, r: [Math.PI / 2, 0, 0] });
+  const y = Math.max(top + 0.18, id === 'moat' || h < top + 0.1 ? 0 : id === 'rampart' ? 0 : h + 0.13), S = 0.135; k.box(0.05, y - top, 0.03, C.log, { p: [0, (top + y) / 2, 0] }); const at: V3 = [0, y, id === 'rampart' ? 0.13 : 0]; k.add(lathe([[0, -0.018], [S, -0.018], [S, 0.018], [0, 0.018]], 18), C.yellow, { p: at, r: [Math.PI / 2, 0, 0] });
   for (const s of [1, -1]) { const g = new Kit(); decal(g, circle(S * 0.84, 0, 0, 18), C.green); for (const q of PAW(C.white)) decal(g, q.pts.map(([x, v]): V2 => [x * 0.22, v * 0.22]), q.color, { p: [0, 0, 0.002] }); paste(k, g, { p: [at[0], at[1], at[2] + s * 0.021], r: [0, s > 0 ? 0 : Math.PI, 0] }); }
   if (h > top + 0.06 && id !== 'moat') { // what is left above a tall barrier's door
-    if (id === 'tank_glass') { k.box(GAP * 2, h - top - 0.05, 0.05, C.blueDark, { p: [0, (h + top + 0.05) / 2, 0] }); for (const s of [-1, 1]) k.add(rod([s * 0.1, top + 0.36, 0.06], [s * 0.1, h, 0.06], 0.014, 5), C.white); many(k, Array.from({ length: 6 }, (_, i) => rod([-0.1, top + 0.42 + i * 0.16, 0.06], [0.1, top + 0.42 + i * 0.16, 0.06], 0.011, 4)), C.white); }
-    else if (id === 'rampart') { many(k, Array.from({ length: 5 }, (_, i) => rod([-GAP, top + 0.1 + i * ((h - top - 0.26) / 4), 0.03], [GAP, top + 0.1 + i * ((h - top - 0.26) / 4), 0.03], 0.021, 6)), '#8A959C'); k.box(GAP * 2, 0.09, 0.12, C.steelDark, { p: [0, h - 0.075, 0] }); }
+    if (id === 'rampart') { many(k, Array.from({ length: 5 }, (_, i) => rod([-GAP, top + 0.1 + i * ((h - top - 0.26) / 4), 0.03], [GAP, top + 0.1 + i * ((h - top - 0.26) / 4), 0.03], 0.021, 6)), '#8A959C'); k.box(GAP * 2, 0.09, 0.12, C.steelDark, { p: [0, h - 0.075, 0] }); }
     else if (id === 'rock_bluff') {
       k.box(GAP*2,h-top,.19,'#8c735e',{p:[0,(h+top)/2,0]});
       k.box(GAP*2,.084,.32,'#b3977c',{p:[0,h-.043,0],top:'#dfcbb1'});
@@ -360,8 +359,9 @@ function gate(w: Works, id: BarrierId, f: Fence) {
   }
 }
 
-export function buildBarrier(id: BarrierId, gated: boolean, variant=0): { k: Kit; t: Kit } {
-  const w: Works = { k: new Kit(), t: new Kit(), h: barrierHeight(id) }, f = FENCES[id], r = seeded(id.length * 31 + id.charCodeAt(0)+variant*731);
-  if (gated) { f.run(w, -0.5, -GAP, r); f.run(w, GAP, 0.5, r); gate(w, id, f); } else f.run(w, -0.5, 0.5, r);
+export function buildBarrier(id: BarrierId, gated: boolean, variant=0, wet=2): { k: Kit; t: Kit } {
+  const w: Works = { k: new Kit(), t: new Kit(), h: barrierHeight(id), wet }, f = FENCES[id], r = seeded(id.length * 31 + id.charCodeAt(0)+variant*731);
+  if (gated && !BARRIERS[id].tank) { f.run(w, -0.5, -GAP, r); f.run(w, GAP, 0.5, r); gate(w, id, f); } else f.run(w, -0.5, 0.5, r);
+  if (gated && BARRIERS[id].tank) accessLadder(w);
   f.ends(w); return w;
 }

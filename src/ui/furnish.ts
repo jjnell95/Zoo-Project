@@ -90,7 +90,7 @@ export function furnishingEditor(app:App,id:number,close:()=>void,pick?:number){
       const {print,area}=scene;
       const poses:ModelResident[]=herd.map(a=>{
         const [x,z]=turnPoint(print,orbit,false,a.x-area.x,a.y-area.y);
-        return {x,z,id:a.species,male:a.sex==='m',young:!api.isAdult(s,a),
+        return {x,z,id:a.species,swimHeight:a.z,male:a.sex==='m',young:!api.isAdult(s,a),
           color:colorIndex(a),angle:-a.heading-orbit*Math.PI/2};
       });
       return app.game.view.design(turnPrint(print,orbit),large?1040:740,undefined,poses,light,

@@ -77,8 +77,8 @@ function proceduralBuilding(id: BuildingId): BuildingModel {
   return { body, glow: made(q.g), glass: made(q.t), spin: made(q.s) };
 }
 /** One edge long: runs along x from -.5 to .5 at z=0, standing on y=0. `gate` is the version with a service gate. `glass` is drawn transparent. */
-export function barrierModel(id: BarrierId, gate: boolean, variant=0): { body: THREE.BufferGeometry; glass?: THREE.BufferGeometry } {
-  const w = buildBarrier(id, gate, variant); return { body: w.k.build(), glass: made(w.t) };
+export function barrierModel(id: BarrierId, gate: boolean, variant=0, wet=2): { body: THREE.BufferGeometry; glass?: THREE.BufferGeometry } {
+  const w = buildBarrier(id, gate, variant, wet); return { body: w.k.build(), glass: made(w.t) };
 }
 /** Small geometry items lying about. The balloon is white, so a tint colours it. */
 export function itemModel(id: 'crate' | 'balloon' | Dinner): THREE.BufferGeometry {

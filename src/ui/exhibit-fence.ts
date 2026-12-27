@@ -4,7 +4,7 @@ import type { Blueprint } from '../core/blueprint.ts';
 import { colorIndex } from '../core/animal-colors.ts';
 import { BARRIERS, SPECIES } from '../content/index.ts';
 import { turnPoint, turnPrint, printCost } from '../sim/blueprint.ts';
-import { draftSections, liveFence, paintedFence, fenceStats, type FenceOrder, type Materials, type Section } from '../sim/exhibit-fence.ts';
+import { draftSections, liveFence, paintedFence, fenceStats, tankBackdrop, type FenceOrder, type Materials, type Section } from '../sim/exhibit-fence.ts';
 import { sectionPattern, type SectionPattern } from '../sim/fence-sections.ts';
 import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
 import { sharedFences } from '../sim/habitats.ts';
@@ -44,7 +44,7 @@ export function editFence(app:App,id:number,close:()=>void){
   const {print,area,sections,options,order}=scene,herd=s.d.animalsIn(e.id);
   const residents=(turn:Rot):ModelResident[]=>herd.map(a=>{
     const [x,z]=turnPoint(print,turn,false,a.x-area.x,a.y-area.y);
-    return {id:a.species,x,z,male:a.sex==='m',young:!api.isAdult(s,a),color:colorIndex(a),angle:-a.heading-turn*Math.PI/2};
+    return {id:a.species,x,z,swimHeight:a.z,male:a.sex==='m',young:!api.isAdult(s,a),color:colorIndex(a),angle:-a.heading-turn*Math.PI/2};
   });
   return editor(app,{base:print,start:new Map(print.fence),sections,options,residents,order},0,false,close);
 }
@@ -55,7 +55,7 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
     h('p',null,'No new fence is available for all of these animals.'),btn('Back',()=>done()));
   if(options.length===1&&sections.every(q=>t.start.get(q.edge)===options[0]))return h('div',null,
     h('p',null,BARRIERS[options[0]].name+' is the only suitable fence available. This exhibit already uses it.'),btn('Back',()=>done()));
-  const initial=new Map(base.fence);
+  const tank=!!BARRIERS[options[0]].tank,initial=new Map(base.fence);
   let current=new Map(t.start),preview=paintedFence(base,current),warning='';
   let selected:Section|undefined;
   const history:Materials[]=[],ahead:Materials[]=[];
@@ -99,7 +99,7 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
   }
   const undo=iconBtn('undo','Undo fence stroke',()=>step(history,ahead));
   const redo=iconBtn('redo','Redo fence stroke',()=>step(ahead,history));
-  const restore=btn(order?'Reset fence':'Automatic fence',()=>commit(new Map(initial)));
+  const restore=btn(tank?(order?'Reset walls':'Automatic walls'):order?'Reset fence':'Automatic fence',()=>commit(new Map(initial)));
   function step(from:Materials[],to:Materials[]){
     if(!from.length)return;
     to.push(current);current=from.pop()!;refresh();
@@ -128,7 +128,7 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
     b.disabled=!group.length;
     return b;
   });
-  const colors=[...palette];
+  const colors=tank?[...options]:[...palette];
   const cards=colors.map(id=>{
     const b=BARRIERS[id],label=b.name;
     return h('button',{class:'sample-tile','aria-label':label,
@@ -137,13 +137,13 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
       }},h('span',{class:'sample-sketch'},app.portrait('barrier',id)),h('span',{class:'sample-name'},label));
   });
   const tools=modes.map(v=>btn(v,()=>{mode=v;updateTools();}));
-  const shelf=h('div',{class:'ha-shelf ef-shelf'},cards);
-  const applyButton=btn(order?'Apply fence':'Use fence',()=>{
+  const shelf=h('div',{class:'ha-shelf ef-shelf'+(tank&&colors.length===7?' ef-pair':'')},cards);
+  const applyButton=btn(tank?(order?'Apply walls':'Use walls'):order?'Apply fence':'Use fence',()=>{
     if(order){
       const cmd=order(current);
       const result=app.run(cmd,'fence');
       if(!result.ok){tip(result.reason??'Check this fence.',true);return;}
-      app.toast('Updated '+plural(cmd.edges.length,'fence panel')+'.','good');
+      app.toast('Updated '+plural(cmd.edges.length,tank?'wall panel':'fence panel')+'.','good');
     }
     done(current);
   },{kind:'main',icon:'check'});
@@ -161,7 +161,7 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
     undo.disabled=!history.length;redo.disabled=!ahead.length;
     const saved=sections.filter(q=>current.get(q.edge)!==initial.get(q.edge)).length;
     restore.disabled=!saved;
-    total.textContent=saved?(order?plural(saved,'panel')+' changed':plural(saved,'custom panel')):order?'No changes':'Automatic fence';
+    total.textContent=saved?(order?plural(saved,'panel')+' changed':plural(saved,'custom panel')):order?'No changes':tank?'Automatic walls':'Automatic fence';
     warning='';
     preview=paintedFence(base,current);
     if(order){
@@ -175,19 +175,34 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
     fill(metrics,stat('Path view',stats.paths?stats.view+'%':'—','Average visibility through panels beside paths'),
       stat('Viewing panels',stats.paths?stats.open+' / '+stats.paths:'No path','Panels beside paths with at least 55% visibility'),
       stat('Privacy',stats.privacy+'%','Average screening from crowds across the whole fence'));
+    if(tank&&!warning&&stats.paths&&!stats.open)warning='All path windows are blocked. Choose glass and By paths to open the view.';
     metrics.classList.toggle('ef-blocked',!!stats.paths&&!stats.open);
+    for(const {button,pattern} of presets){
+      button.setAttribute('aria-pressed',String(sections.every(q=>q.shared||pattern.get(q.edge)===current.get(q.edge))));
+    }
     inspect(selected);updateTools();table.draw();
   }
   const key=(name:string,color:string)=>h('span',null,h('i',{style:'background:'+color}),name);
+  const styles=[['reef_wall','Reef'],['basalt_wall','Kelp'],['root_wall','Mangroves'],['glacier_wall','Ice']] as const;
+  const presets=styles.filter(([id])=>tank&&options.includes(id)).flatMap(([id,name])=>{
+    const pattern=tankBackdrop(base,sections,initial,id);
+    if(!sections.some(q=>!q.shared&&pattern.get(q.edge)===id))return [];
+    const windows=sides[0].length?'along the paths':'on the available front or side walls';
+    const button=btn(name,()=>commit(tankBackdrop(base,sections,current,id)),
+      {title:'Use '+BARRIERS[id].name+' with clear windows '+windows+'. Keep shared walls.'});
+    return [{pattern,button}];
+  });
+  const backdrop=presets.length>0&&h('div',{class:'ef-presets',role:'group','aria-label':'Window and backdrop presets'},
+    h('b',null,sides[0].length?'Path windows':'Front windows'),presets.map(q=>q.button));
   const view=h('div',{class:'pz-view'},table.el,
-    h('div',{class:'ef-key'},key('Path side','#65e9f5'),key('Other','#fff9d9'),
+    h('div',{class:'ef-key'},key(tank?'Window':'Path side','#65e9f5'),tank&&key('Blocked path view','#ff8158'),key('Other','#fff9d9'),
       sections.some(q=>q.gate)&&key('Gate','#ffbf39'),sections.some(q=>q.shared)&&key('Shared','#e2c5f1')),
-    h('div',{class:'ha-history'},undo,redo,restore));
-  const side=h('div',{class:'pz-right'},h('h3',null,icon('wall'),'Fence sections'),
+    backdrop,h('div',{class:'ha-history'},undo,redo,restore));
+  const side=h('div',{class:'pz-right'},h('h3',null,icon('wall'),tank?'Aquarium panels':'Fence sections'),
     h('div',{class:'pz-tabs',role:'group','aria-label':'Fence brushes'},tools),
     shelf,note,h('div',{class:'ef-fill',role:'group','aria-label':'Paint a group of panels'},fills),
     metrics);
   const footer=h('div',{class:'pz-footer'},h('div',null,total,cost),btn('Cancel',()=>done()),applyButton);
   refresh();
-  return [h('div',{class:'pz-body ha-body ef-body'},view,side),footer];
+  return [h('div',{class:'pz-body ha-body ef-body'+(tank?' ef-tank':'')},view,side),footer];
 }

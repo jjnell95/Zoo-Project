@@ -7,7 +7,7 @@ import { drawnLength, fromAfar } from './animals.ts';
 
 interface Place {x:number;z:number;wet:boolean;cost:number}
 interface Resident extends Place {
-  reach:number; angle:number; id:NonNullable<PrintRoom['species']>; male:boolean; young:boolean; scale:number; color?:number;
+  reach:number; angle:number; id:NonNullable<PrintRoom['species']>; male:boolean; young:boolean; scale:number; color?:number; swimHeight?:number;
 }
 
 /** Site the preview animals for the isometric eye at (-.7,.72,.7).

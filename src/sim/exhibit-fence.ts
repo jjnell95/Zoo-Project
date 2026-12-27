@@ -1,11 +1,12 @@
+import { homeSpecies } from './coastal.ts';
 import type { BarrierId, Command, Exhibit, Sim, SpeciesId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import { BARRIERS, BARRIER_IDS, SPECIES } from '../content/index.ts';
+import { BARRIERS, BARRIER_IDS } from '../content/index.ts';
 import { edgeInfo, edgeTiles, hEdge, vEdge } from '../core/grid.ts';
 import { rimEdges } from './exhibits.ts';
 import { plannedSpecies } from './adoption.ts';
 import { sharedFences } from './habitats.ts';
-import { exhibitScene } from './blueprint.ts';
+import { exhibitScene, roomTiles } from './blueprint.ts';
 
 export type FenceOrder=Extract<Command,{type:'exhibitFence'}>;
 export type Materials=Map<number,BarrierId>;
@@ -22,7 +23,7 @@ export interface Section {
 export function fenceChoices(s:Sim,e:Exhibit){
   const ids=new Set<SpeciesId>(s.d.animalsIn(e.id).map(a=>a.species));
   if(!ids.size||e.community)for(const id of plannedSpecies(e))ids.add(id);
-  const [first,...others]=[...ids].map(id=>SPECIES[id]);
+  const [first,...others]=[...ids].map(id=>homeSpecies(id,e.tank));
   if(!first)return BARRIER_IDS.filter(id=>{
     const b=BARRIERS[id];
     return !!b.tank===e.tank&&s.unlocked(b)&&!s.scenario.noBarriers?.includes(id);
@@ -78,6 +79,26 @@ export function draftSections(p:Blueprint,allowed:readonly BarrierId[]):Section[
 
 export function paintedFence(print:Blueprint,current:Materials):Blueprint{
   return {...print,fence:print.fence.map(([edge,id])=>[edge,current.get(edge)??id])};
+}
+
+/** The preset turns the side of a tank facing a path into a continuous
+ * window. With no walk yet, leave the south and east open for future
+ * visitors. Never restyle a neighbour's wall on the strength of a preset. */
+export function tankBackdrop(print:Blueprint,sections:readonly Section[],current:Materials,back:BarrierId){
+  const next=new Map(current);
+  if(!BARRIERS[back].tank||BARRIERS[back].view||!print.rooms.length)return next;
+  const paths=sections.some(q=>q.path);
+  const inside=paths?null:new Set(roomTiles(print,print.rooms[0]));
+  const exposed=sections.filter(q=>!q.shared);
+  const front=exposed.filter(q=>paths?q.path:inside!.has(edgeTiles(print,q.edge)[0]));
+  // In a tight corner both default sides can belong to another tank.
+  // Keep at least one continuous window on an available side.
+  const viewing=new Set(front.length?front:exposed.length?straightRun(print,exposed,exposed[0]):[]);
+  for(const q of exposed){
+    const id=viewing.has(q)?q.allowed.find(b=>b==='panorama')??q.allowed.find(b=>BARRIERS[b].view>=.55):back;
+    if(id&&q.allowed.includes(id))next.set(q.edge,id);
+  }
+  return next;
 }
 
 /** Follow an unbroken straight run, stopping even at a one-tile gap. */
