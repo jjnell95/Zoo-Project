@@ -7,6 +7,8 @@ import { lineLimit, SERVICE_REACH, serves, services, type Service } from './gues
 import { FAR, entranceTile, nearestPath, serviceField, walkable } from './paths.ts';
 
 export const needs=['hunger','thirst','bladder','energy'] as const;
+// A remaining gap must never be advertised as complete coverage.
+export const coveragePercent=(covered:number,total:number)=>total?Math.floor(100*covered/total):0;
 export const NEARBY=16; // short walk on the guest network
 export interface Desk {
   service:Service;
@@ -69,11 +71,7 @@ function desks(s:Sim,gate:Uint16Array){
 function provision(s:Sim,doors:Desk[],paths:number[],need:GuestNeed):Provision{
   const accessible=doors.filter(d=>d.service.b.open&&!d.isolated&&serves(d.service.def,need));
   const distance=serviceField(s,accessible.map(d=>d.service.door));
-  const result:Provision={need,accessible,distance,guests:[],needing:0,seeking:0,missed:0,longWalk:0,covered:0,farthest:-1};
-  for(const tile of paths){
-    if(distance[tile]<=NEARBY)result.covered++;
-    else if(result.farthest<0||distance[tile]>distance[result.farthest])result.farthest=tile;
-  }
+  const guests:Issue[]=[];
   for(const g of s.state.guests){
     if(!watching(g)||g[need]>=ACT_ON[need])continue;
     const at=position(s,g),size=people(g),m=g.visit?.missed;
@@ -81,14 +79,25 @@ function provision(s:Sim,doors:Desk[],paths:number[],need:GuestNeed):Provision{
     const seeking=!!to&&to.open&&serves(BUILDINGS[to.def],need);
     const missed=!seeking&&m?.need===need&&s.state.tick-m.tick<=7*TICKS_PER_DAY;
     const steps=distance[at]??FAR;
-    result.guests.push({group:g,at,size,missed,seeking,distance:steps});
-    result.needing+=size;
-    if(seeking)result.seeking+=size;
-    if(missed)result.missed+=size;
-    if(steps>NEARBY)result.longWalk+=size;
+    guests.push({group:g,at,size,missed,seeking,distance:steps});
   }
-  result.guests.sort((a,b)=>Number(b.missed)-Number(a.missed)||Number(a.seeking)-Number(b.seeking)||
+  guests.sort((a,b)=>Number(b.missed)-Number(a.missed)||Number(a.seeking)-Number(b.seeking)||
     b.distance-a.distance||a.group[need]-b.group[need]);
+  return summarize(paths,need,accessible,distance,guests);
+}
+
+function summarize(paths:number[],need:GuestNeed,accessible:Desk[],distance:Uint16Array,guests:Issue[]):Provision{
+  const result:Provision={need,accessible,distance,guests,needing:0,seeking:0,missed:0,longWalk:0,covered:0,farthest:-1};
+  for(const tile of paths){
+    if(distance[tile]<=NEARBY)result.covered++;
+    else if(result.farthest<0||distance[tile]>distance[result.farthest])result.farthest=tile;
+  }
+  for(const q of guests){
+    result.needing+=q.size;
+    if(q.seeking)result.seeking+=q.size;
+    if(q.missed)result.missed+=q.size;
+    if(q.distance>NEARBY)result.longWalk+=q.size;
+  }
   return result;
 }
 
@@ -108,7 +117,21 @@ export function visitorReport(s:Sim){
   }
   return {service,gate,paths,doors,byId,groups,visiting,leaving,arriving,mood,waiting,load};
 }
-export type VisitorReport=ReturnType<typeof visitorReport>;
+export type VisitorReport=ReturnType<typeof visitorReport>&{
+  corridor?:{network:number[];tiles:ReadonlySet<number>};
+};
+
+/** Assess a trail on its own path tiles. Retain the rest of the
+ * network for walking to a facility on a neighbouring path. */
+export function alongTrail(r:VisitorReport,points:readonly number[]):VisitorReport{
+  const tiles=new Set(points.filter(t=>r.gate[t]<FAR)),paths=[...tiles];
+  const service={...r.service};
+  for(const need of needs){
+    const before=service[need],guests=before.guests.filter(g=>tiles.has(g.at));
+    service[need]=summarize(paths,need,before.accessible,before.distance,guests);
+  }
+  return {...r,paths,service,corridor:{network:r.paths,tiles}};
+}
 
 /** Preview a counter with its entrance on this path tile. A thirty-tile
  * detour round an exhibit still counts even when the two paths look close. */

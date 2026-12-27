@@ -318,6 +318,10 @@ function closeMonth(s: Sim): void {
     if(e.watching)e.watchingLast=e.watching;else delete e.watchingLast;
     delete e.watching;
   }
+  for(const t of st.trails??[]){
+    if(t.current)t.previous=t.current;else delete t.previous;
+    delete t.current;
+  }
   for (const p of st.staff) p.done = 0;
   k.moodSum = 0; k.moodDays = 0; k.births = st.counters.births; k.deaths = st.counters.deaths;
   k.demand = pull; k.pull = freshPull(); k.parts = { ...st.ratingParts };

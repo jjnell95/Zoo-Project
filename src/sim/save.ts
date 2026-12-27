@@ -266,6 +266,6 @@ export function readState(text: string): Loaded {
       }
     }
   }
-  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
+  for (const l of [state.props, state.buildings, state.exhibits, state.animals, state.guests, state.staff, state.messages, state.expeditions, state.letters!, state.transport??[], state.trails??[]]) for (const o of l) if (o.id >= state.nextId) state.nextId = o.id + 1;
   return { state, scenario, dated: num(r.startYear, 1) > 1900 };
 }

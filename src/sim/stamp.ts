@@ -1,3 +1,4 @@
+import { moveStops } from './trail-edit.ts';
 import { copyVisits } from '../core/visiting.ts';
 import { moveShow } from './shows.ts';
 import { boundaries, retaining, printFloors, joinLabel, type Boundary } from './shared-fence.ts';
@@ -53,7 +54,7 @@ export function stampSites(c: SimCore, cmd: Order): number[] {
 }
 
 export function planStamp(c: SimCore, cmd: Order): Plan {
-  const w = c.state.world;
+  const w = c.state.world, back=new Map<number,number>();
   if (![0, 1, 2, 3].includes(cmd.rot) || (cmd.type === 'stamp' && !soundPrint(cmd.print))) return no('That blueprint cannot be read.');
   if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return no(OUTSIDE);
   const taken = cmd.type === 'shift' ? takeArea(c, cmd.from, cmd.part) : undefined; if (typeof taken === 'string') return no(taken);
@@ -201,6 +202,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const reason=[shared&&joinLabel(shared),message].filter(Boolean).join(' · ')||undefined;
   const made = new Map<number, Building>(); let crew: Map<number, number[]> | undefined; const before = new Set(c.state.exhibits.map(e => e.id));
   return { ok: true, cost: cents(cost) || 0, at: { x: x0 + p.w / 2, y: y0 + p.h / 2 }, reason, earth: job.moves.size ? [...job.moves] : undefined, build: ed => {
+    if(taken)ed.log.push(()=>moveStops(c.state,back));
     const bytes = (e: number, v: number) => { setByte(ed, w.barrier, e, v); setByte(ed, w.barrierCond, e, v ? 100 : 0); ed.touched.edges.add(e); };
     crew = ed.assigned; shed.clear(ed); if (rails.length || lift.edges.size) clearFallen(c, [...fences.keys(), ...lift.edges]);
     if (taken) {
@@ -252,6 +254,8 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     });
     if (taken) {
       const moved = new Map(p.rooms.map((r, k) => [taken.rooms[k].id, c.d.exhibitAt[on(r.at)]]));
+      for(const [a,b] of moved)if(b)back.set(b,a);
+      moveStops(c.state,moved);
       for (const q of c.state.staff) { const was = crew?.get(q.id); if (was?.some(id => moved.get(id))) q.assigned = [...new Set([...q.assigned, ...was.map(id => moved.get(id) ?? 0).filter(Boolean)])]; }
       for (const [k, b] of made) { const f = taken.stands[k].feeding; if (f) program(c, b).days = f.days; }
     }

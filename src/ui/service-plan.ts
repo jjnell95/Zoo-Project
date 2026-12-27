@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../content/index.ts';
 import { fromDollars } from '../core/money.ts';
 import type { BuildingId, GuestNeed } from '../core/types.ts';
-import type { VisitorReport } from '../sim/guest-report.ts';
+import { coveragePercent, type VisitorReport } from '../sim/guest-report.ts';
 import { MAX_FACILITIES } from '../sim/guest-sites.ts';
 import { servicePlan, reviewServices, type ServiceChoice } from '../sim/service-plan.ts';
 import type { App } from './app.ts';
@@ -16,7 +16,7 @@ export function planServices(app:App,r:VisitorReport,need:GuestNeed,ids:Building
   back:()=>void,built:(text:string)=>void){
   const s=app.sim(),w=s.state.world;
   const original=r.service[need].covered;
-  const percent=(n:number)=>Math.round(n*100/Math.max(1,r.paths.length))+'%';
+  const percent=(n:number)=>coveragePercent(n,r.paths.length)+'%';
   const skip=new Set<number>(),omit=new Set<number>();
   let sites:ServiceChoice[]=[];
   let id=ids[0];
@@ -46,7 +46,7 @@ export function planServices(app:App,r:VisitorReport,need:GuestNeed,ids:Building
       ' more path tiles have a short walk. Undo in the park removes the whole order.');
   },{icon:'check',kind:'main'});
   const panel=h('div',{class:'gm-preview gp-panel'},
-    h('div',{class:'gm-at'},h('b',null,'Plan several sites'),btn('One site',back,{kind:'quiet'})),
+    h('div',{class:'gm-at'},h('b',null,r.corridor?'Trail facilities':'Plan several sites'),btn(r.corridor?'Back to trail':'One site',back,{kind:'quiet'})),
     h('div',{class:'gp-kind'},artwork,type),
     h('div',{class:'gp-options'},h('label',null,'Up to',count),h('label',null,'Budget ($)',budget),h('label',null,'Priority',priority)),
     h('label',{class:'gp-clear'},clear,'Allow clearing plants and rocks'),
@@ -90,7 +90,7 @@ export function planServices(app:App,r:VisitorReport,need:GuestNeed,ids:Building
       h('div',{class:'gm-line'},'Guests with a shorter walk',h('strong',null,num(order.closer))),
       h('div',{class:'gm-line'},'Monthly upkeep',h('strong',null,money(n*BUILDINGS[id].upkeep))));
     if(!sites.length){
-      error.textContent=original===r.paths.length?'All connected paths have a short walk.':
+      error.textContent=original===r.paths.length?(r.corridor?'The entire trail has a short walk.':'All connected paths have a short walk.'):
         'No suitable new sites. Check the budget, open space or facility size.';
     }else if(q&&!q.ok)error.textContent=q.reason??'Check these sites.';
     else if(order.props)error.textContent='Clears '+plural(order.props,'plant or rock','plants or rocks')+

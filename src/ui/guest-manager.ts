@@ -1,3 +1,4 @@
+import { guestTrails } from './guest-trails.ts';
 import { guestCleaning } from './guest-cleaning.ts';
 import { planServices } from './service-plan.ts';
 import { guestEvents } from './guest-events.ts';
@@ -9,7 +10,7 @@ import { BUILDINGS } from '../content/index.ts';
 import { available, inGrounds } from '../sim/admissions.ts';
 import { SERVICE_REACH, serves } from '../sim/guest-services.ts';
 import { fairPrice } from '../sim/economy.ts';
-import { impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
+import { coveragePercent, impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
 import { FAR } from '../sim/paths.ts';
 import type { App } from './app.ts';
 import { itemOf, lockReason } from './catalogue.ts';
@@ -19,14 +20,14 @@ import { btn } from './parts.ts';
 import { cash, money, num, price } from './text.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
-export type GuestPage='clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
+export type GuestPage='trails'|'clean'|'map'|'facilities'|'gate'|'exhibits'|'events';
 const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
   hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','pizza_stand']},
   thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
   bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
   energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}
 };
-const pages:Record<GuestPage,[string,IconId]>={map:['Service map','map'],exhibits:['Exhibits','paw'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
+const pages:Record<GuestPage,[string,IconId]>={map:['Service map','map'],exhibits:['Exhibits','paw'],trails:['Trails','signpost'],facilities:['Facilities','house'],events:['Events','calendar'],clean:['Cleanliness','trash'],gate:['Gate & tickets','ticket']};
 const line=(name:string,value:Child)=>h('div',{class:'gm-line'},h('span',null,name),h('strong',null,value));
 const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
 const problems=(d:Desk)=>d.service.b.lines;
@@ -179,7 +180,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
       many=false;
       several.disabled=!ids.length||!r.paths.length;
       fill(side,options,data,what);
-      const fraction=r.paths.length?Math.round(100*d.covered/r.paths.length):0;
+      const fraction=coveragePercent(d.covered,r.paths.length);
       fill(data,h('div',{class:'gm-score'},h('strong',null,r.paths.length?fraction+'%':'—'),
         h('span',null,'of paths within '+NEARBY+' steps of an open service'),h('progress',{value:fraction,max:100})),
         line('Guests with this need',num(d.needing)),line('Heading there, in line or served',num(d.seeking)),
@@ -293,7 +294,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
   }
   function render(){
     header();
-    fill(sheet,page==='clean'?guestCleaning(app,depart,status,r,exhibit):page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
+    fill(sheet,page==='trails'?guestTrails(app,depart,status,r,exhibit,need=>layers[need].choices,()=>{r=visitorReport(s);header();return r;}):page==='clean'?guestCleaning(app,depart,status,r,exhibit):page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
   }
   render();
   return h('div',{class:'gm-sheet'},info,tabs,sheet,status);

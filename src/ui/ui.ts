@@ -1,6 +1,7 @@
 import { furnishingEditor } from './furnish.ts';
 import { plantExhibit } from './exhibit-garden.ts';
 import './guest-manager.css';
+import './guest-trails.css';
 import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';

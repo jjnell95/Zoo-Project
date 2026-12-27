@@ -16,6 +16,7 @@ export interface GuestLayer {
   label:string;
   color(tile:number):string;
   markers?:readonly number[];
+  plot?:{pick:(tile:number)=>void;title:(tile:number)=>string;hide:Set<number>};
   draw(g:CanvasRenderingContext2D,px:(tile:number)=>number,py:(tile:number)=>number,k:number):void;
 }
 export const TINT={short:'#72f2ce',far:'#ffbf65',none:'#ff7664',proposal:'#edf795'};
@@ -44,7 +45,7 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     // the lettering. This makes a small map readable in a large zoo.
     g.textBaseline='middle';g.textAlign='center';
     for(const e of s.state.exhibits){
-      if(e.tiles.length*k*k<6900)continue;
+      if(e.tiles.length*k*k<6900||layer?.plot?.hide.has(e.id))continue;
       let a=0,b=0;
       for(const i of e.tiles){a+=px(i);b+=py(i);}
       a/=e.tiles.length;b/=e.tiles.length;
@@ -177,7 +178,16 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     canvas.setPointerCapture(e.pointerId);
     drag={a:e.clientX,b:e.clientY,x,y,id:e.pointerId,moved:false};
   };
+  function mapPoint(e:PointerEvent){
+    const b=canvas.getBoundingClientRect();
+    return {u:((e.clientX-b.left)*W/b.width-left())/k,v:((e.clientY-b.top)*H/b.height-top())/k};
+  }
+  const at=(u:number,v:number)=>u>=0&&u<w.w&&v>=0&&v<w.h?Math.floor(u)+Math.floor(v)*w.w:-1;
   canvas.onpointermove=e=>{
+    if(!drag&&layer?.plot){
+      const {u,v}=mapPoint(e);
+      canvas.title=layer.plot.title(at(u,v));
+    }
     if(!drag||drag.id!==e.pointerId)return;
     const b=canvas.getBoundingClientRect();
     const dx=e.clientX-drag.a,dy=e.clientY-drag.b;
@@ -190,8 +200,7 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     const moved=drag.moved;
     drag=null;
     if(moved)return;
-    const b=canvas.getBoundingClientRect();
-    const u=((e.clientX-b.left)*W/b.width-left())/k,v=((e.clientY-b.top)*H/b.height-top())/k;
+    const {u,v}=mapPoint(e);
     if(group){
       let which=-1,d=27;
       for(const [j,{door}] of group.sites.entries()){
@@ -205,7 +214,8 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
         const delta=Math.hypot(col(t)-u,row(t)-v)*k;
         if(delta<d){marker=t;d=delta;}
       }
-      choose(marker<0?nearestPath(s,u,v,Math.max(2,31/k)):marker);
+      if(layer?.plot)layer.plot.pick(marker<0?at(u,v):marker);
+      else choose(marker<0?nearestPath(s,u,v,Math.max(2,31/k)):marker);
     }
   };
   canvas.onkeydown=e=>{
@@ -214,7 +224,7 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     if(d){
       const i=target>=0?target:entranceTile(s);
       const next=nearestPath(s,col(i)+d[0],row(i)+d[1],.6);
-      if(group)center(x+4*d[0],y+4*d[1]);
+      if(group||layer?.plot)center(x+4*d[0],y+4*d[1]);
       else if(next>=0)choose(next);
     }else if(e.key==='='||e.key==='+')zoom(1.45);
     else if(e.key==='-')zoom(1/1.45);

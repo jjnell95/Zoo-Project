@@ -297,6 +297,7 @@ export interface LinePlan { kind: TransportKind; name: string; color: PaintId; s
 export interface TransitLine extends LinePlan { id: number; started: number; riders: number }
 export interface Journey { line: number; from: number; to: number; car: number; since: number; arrive: number }
 export interface GuestGroup {
+  trail?:import('./trails.ts').TrailCard;
   journey?: Journey;                                  // car -1 while waiting on the platform
   comments?: GuestComment[];
   id: number; name: string; members: GuestMember[];
@@ -359,6 +360,7 @@ export interface GameState {
   props: Prop[]; buildings: Building[]; exhibits: Exhibit[]; animals: Animal[]; guests: GuestGroup[]; staff: Staff[];
   entrance: { x: number; y: number };              // path tile just inside the gate
   money: number; loan: number; loanLimit: number;
+  trails?:import('./trails.ts').Trail[];
   guestLimit?:number;            // people on site including parties on the way to the gate
   admission: number; marketing: 0 | 1 | 2 | 3;
   ledger: Ledger; history: MonthStat[];
@@ -449,6 +451,7 @@ export type Command =
   | { type: 'planGroup'; exhibit: number; species: SpeciesId; composition: AnimalGroup }
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
+  | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
   | { type:'guestLimit'; limit:number }
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }

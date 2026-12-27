@@ -6,7 +6,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , html = 'dist/zoo-director.html', out] = process.argv;
-const batch=process.argv.includes('--batch'),clean=process.argv.includes('--clean');
+const batch=process.argv.includes('--batch'),clean=process.argv.includes('--clean'),trails=process.argv.includes('--trails');
 if (out) mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
@@ -32,10 +32,10 @@ try {
       import { readFileSync } from 'node:fs';
       import { BUILDINGS } from './src/content/index.ts';
       import { createSim,saveSim,loadSim } from './src/sim/sim.ts';
-      const s=${batch}?loadSim(await openStore().unpack(readFileSync('src/content/tidewater.zoo.txt','utf8'))):createSim(creativeZoo());
+      const s=${batch||trails}?loadSim(await openStore().unpack(readFileSync('src/content/tidewater.zoo.txt','utf8'))):createSim(creativeZoo());
       if(${batch}){
         for(const b of [...s.state.buildings])if(BUILDINGS[b.def].role==='restroom')s.apply({type:'removeBuilding',id:b.id});
-      }else for(let i=0;i<980;i++)s.step();
+      }else if(!${trails})for(let i=0;i<980;i++)s.step();
       if(${clean}){
         for(const p of [...s.state.staff])if(p.role==='groundskeeper')s.apply({type:'fire',id:p.id});
         s.apply({type:'hire',role:'groundskeeper',...s.state.entrance});
@@ -62,7 +62,94 @@ try {
   assert.ok((await dialog.locator('.gm-top').innerText()).includes(total.toLocaleString('en-US')));
   await shot('coverage');
   await dialog.locator('.gm-layers button').nth(2).click();
-  if(clean){
+  if(trails){
+    const read=()=>page.evaluate(()=>window.menagerie.sim.state.trails?.[0]);
+    const mode=name=>dialog.getByRole('button',{name,exact:true});
+    const select=(label,value)=>dialog.getByLabel(label,{exact:true}).selectOption(value);
+    const stops=()=>dialog.locator('.gt-stop').evaluateAll(es=>es.map(e=>Number(e.dataset.stop)));
+    await mode('Trails').click();
+    await shot('welcome');
+    await select('Trail theme','water');
+    await select('Suggested stop count','4');
+    await mode('Suggest').click();
+    const first=await stops();
+    assert.equal(first.length,4);
+    await mode('Reverse').click();
+    assert.deepEqual(await stops(),[...first].reverse());
+    await mode('Move stop 4 earlier').click();
+    assert.equal((await stops())[2],first[0]);
+    await mode('Remove stop 1').click();
+    await select('Add exhibit',String(first[3]));
+    assert.equal((await stops())[3],first[3]);
+    if(await mode('Shorten route').count()===0)await dialog.locator('.gt-edit-actions .btn').first().click();
+    await dialog.getByLabel('Trail name').fill('From kelp to coral');
+    await mode('lagoon trail color').click();
+    await select('Offer at entrance','featured');
+    await dialog.locator('.gt-needs button').nth(2).click();
+    await shot('restrooms');
+    const routeBefore=await stops();
+    await mode('Plan facilities').click();
+    await shot('sites');
+    await dialog.locator('.gp-panel .btn-main').click();
+    assert.ok((await dialog.locator('.gt-needs button').nth(2).innerText()).includes('All'));
+    assert.deepEqual(await stops(),routeBefore);
+    await dialog.locator('.gt-needs button').nth(2).click();
+    const order=await stops();
+    await shot('edit');
+    // Click a numbered dot, then the same enclosure after the dot is gone.
+    const canvas=dialog.locator('.gt-plan canvas');
+    const point=await canvas.evaluate(c=>{
+      const w=c.width,h=c.height,data=c.getContext('2d').getImageData(0,0,w,h).data;
+      for(let j=0;j<h-33;j++)for(let i=0;i<w-32;i++){
+        const lagoon=(x,y)=>{
+          const a=4*(x+w*y);
+          return data[a]===20&&data[a+1]===123&&data[a+2]===147;
+        };
+        if(!lagoon(i,j+10)||!lagoon(i+19,j+10)||!lagoon(i+10,j)||!lagoon(i+10,j+19))continue;
+        const b=c.getBoundingClientRect();
+        return {x:(i+10)*b.width/w,y:(j+10)*b.height/h};
+      }
+    });
+    assert.ok(point);
+    await canvas.click({position:point});assert.equal((await stops()).length,3);
+    await canvas.click({position:point});assert.equal((await stops()).length,4);
+    const published=await stops();
+    assert.deepEqual([...published].sort(),[...order].sort());
+    await mode('Save trail').click();
+    const current=await read();
+    assert.equal(current.name,'From kelp to coral');
+    assert.equal(current.offer,'featured');
+    assert.deepEqual(current.stops,published);
+    await mode('Pause').click();
+    assert.equal((await read()).offer,'pause');
+    await shot('pause');
+    await mode('Resume').click();
+    assert.equal((await read()).offer,'featured');
+    await page.keyboard.press('Escape');
+    const tally=await page.evaluate(()=>{
+      const s=window.menagerie.sim;
+      for(let i=0;i<560;i++)s.step();
+      return s.state.trails[0].current;
+    });
+    console.log('Trail guests',tally);
+    assert.ok(tally?.joined>0);
+    if(!await button('Manage guests').first().isVisible())await page.keyboard.press('Shift+g');
+    await button('Manage guests').first().click();
+    await mode('Trails').click();
+    await shot('report');
+    await mode('Last month').click();await mode('This month').click();
+    await mode('Follow').click();
+    await page.locator('.gt-punch button').first().waitFor();
+    await shot('card');
+    assert.equal(await page.locator('.gt-punch button').count(),4);
+    await page.locator('.gt-card .btn').click();
+    await mode('Edit trail').click();
+    await mode('Retire trail').click();
+    await mode('Retire').click();
+    assert.equal(await read(),undefined);
+    assert.deepEqual(errors,[]);
+    console.log('Prepared an aquarium walk, changed its order, checked restrooms, saved, paused and followed a family through to the passport.');
+  }else if(clean){
     const count=()=>page.evaluate(()=>window.menagerie.sim.state.buildings.filter(b=>b.def==='bin').length);
     const staff=()=>page.evaluate(()=>window.menagerie.sim.state.staff.filter(p=>p.role==='groundskeeper'));
     const before=await count();

@@ -29,7 +29,8 @@ export function servicePlan(s:Sim,r:VisitorReport,need:GuestNeed,id:BuildingId,o
   const demand=new Uint32Array(r.gate.length);
   for(const q of before.guests)if(q.at>=0)demand[q.at]+=q.size;
   const seen=new Set<number>(),occupied=new Set<number>(),choices:ServiceChoice[]=[];
-  const paths=r.paths,range=serviceRange(s,NEARBY);
+  const paths=r.corridor?.network??r.paths,range=serviceRange(s,NEARBY);
+  const trail=r.corridor?.tiles;
   const sites:Candidate[]=[];
   // Ordinary parks get every possible doorway. Bound the search on
   // unusually large plazas while retaining far-away and busy stretches.
@@ -38,8 +39,8 @@ export function servicePlan(s:Sim,r:VisitorReport,need:GuestNeed,id:BuildingId,o
   for(let i=0;i<paths.length;i++){
     const t=paths[i];
     if(o.omit?.has(t)||avoid.has(t)||d.onPath&&s.d.buildingAt[t])continue;
-    if(i%stride&&!demand[t]&&t!==before.farthest)continue;
-    const nearby=range(t).filter(t=>before.distance[t]>NEARBY);
+    if(i%stride&&!demand[t]&&t!==before.farthest&&!trail?.has(t))continue;
+    const nearby=range(t).filter(t=>before.distance[t]>NEARBY&&(!trail||trail.has(t)));
     if(!nearby.length)continue;
     const options=byDoor(s,id,t).filter(q=>!q.grading&&(o.clear||!q.props))
       .sort((a,b)=>a.trees-b.trees||a.props-b.props)

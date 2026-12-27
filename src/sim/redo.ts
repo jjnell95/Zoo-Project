@@ -15,6 +15,9 @@ function restore<T extends object>(now: T, was: T): T { for (const k of Object.k
 export function snapshot(c: SimCore, ed: Edit): () => void {
   const s = c.state, props = s.props.slice(), buildings = s.buildings.slice(), messages = s.messages.slice(), { ruins, fallen, money, nextId } = s, { escapes } = s.counters, { rev } = c;
   const exhibits = s.exhibits.map(e => [e, { ...e }] as const), animals = s.animals.map(a => [a, { ...a }] as const), staff = s.staff.map(p => [p, p.assigned] as const), ledger = { ...s.ledger }, shed = s.post && { ...s.post.shed };
+  const trails=s.trails;
+  const marks=ed.cmd?.type==='shift'?
+    [...trails??[],...s.guests.flatMap(g=>g.trail?[g.trail]:[])].map(t=>[t,t.stops] as const):[];
   // Paint and words change on a building that stays where it is.
   const seats=ed.cmd?.type==='transport' || ed.cmd?.type==='removeLine' ? s.guests.map(g=>[g,{x:g.x,y:g.y,px:g.px,py:g.py},g.journey] as const) : [];
   const { colors, transport } = s, looks = s.buildings.map(b => [b, b.paint, b.words, b.facade, b.course, b.program, b.inGuide, b.rot] as const);
@@ -38,6 +41,8 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
       if (program) b.program=program; else delete b.program;
       if (course) b.course=course; else delete b.course;
       if (facade) b.facade = facade; else delete b.facade; if (paint) b.paint = paint; else delete b.paint; if (words) b.words = words; else delete b.words; }
+    if(ed.cmd?.type==='trail'){if(trails)s.trails=trails;else delete s.trails;}
+    for(const [t,stops] of marks)t.stops=stops;
     if (transport) s.transport=transport; else delete s.transport;
     for(const [g,coords,j] of seats) { Object.assign(g,coords); if(j) g.journey=j; else delete g.journey; }
     if (colors) s.colors = colors; else delete s.colors;

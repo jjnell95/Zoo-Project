@@ -1,3 +1,4 @@
+import { editTrail } from './trail-edit.ts';
 import { busy, fixture, floorLocks, preservesAccess, type Furnish } from './furnish.ts';
 import { patrolLayout } from './path-patrol.ts';
 import { validateDivision, type DivideOrder } from './division.ts';
@@ -1076,6 +1077,7 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         if (type === 'animal') (it as Animal).named = true;
       }) : no('They are not here any more.');
     }
+    case 'trail': return editTrail(c,cmd);
     case 'viewPlan': {
       const e=c.d.byId.exhibit(cmd.exhibit);
       if(!e)return no('Choose an exhibit in this zoo.');
@@ -1315,7 +1317,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
 /** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
 const kept = (cmd: Command): Command => cmd.type==='transport' ? {...cmd,plan:planOfLine(cmd.plan)} :
-  (cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
+  cmd.type==='trail'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);
