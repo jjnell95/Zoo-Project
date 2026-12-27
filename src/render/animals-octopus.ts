@@ -73,16 +73,19 @@ export function octopusPose(j:Joints,c:Cue){
 // Project the chromatophore border, blue annulus and dark centre onto
 // the same triangles, including the curves across the top of each arm.
 function ring(s:Shape,x:number,y:number,r:number,top=false){
-  const from=top?'top':'side',n=s.detail>1?10:6;
+  // The two extra bands are narrower than a pixel on the smallest
+  // arm markings. Keep their outline clear at wildlife distance.
+  const detail=s.detail>1&&r>.034;
+  const from=top?'top':'side',n=detail?10:s.detail>1?7:6;
   const sy=.92+.12*Math.sin(x*32);
   const spot=(size:number,paint:string,rise:number)=>{
     s.stamp(blot(x,y,r*size,n,.085,1,sy),paint,{from,eps:rise*r,min:.128,crumb:2e-7,last:true});
   };
   spot(1,'#21172D',.019);
-  if(s.detail>1)spot(.843,'#164BB6',.032);
+  if(detail)spot(.843,'#164BB6',.032);
   spot(.747,'#48C9FF',.049);
   spot(.428,'#161538',.074);
-  if(s.detail>1)spot(.278,'#825238',.089);
+  if(detail)spot(.278,'#825238',.089);
 }
 
 function head(s:Shape,blue:boolean){
