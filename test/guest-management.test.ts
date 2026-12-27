@@ -5,6 +5,7 @@ import {available, inGrounds, lineOutcome, people} from '../src/sim/admissions.t
 import {spawnGroup} from '../src/sim/guests.ts';
 import {makePlan} from '../src/sim/remix.ts';
 import {loadSim, saveSim} from '../src/sim/sim.ts';
+import {guestSites} from '../src/sim/guest-sites.ts';
 import {impact,needs,suggest,visitorReport} from '../src/sim/guest-report.ts';
 import {FAR,entranceTile,pathDistance,serviceField} from '../src/sim/paths.ts';
 import {build,field,pave,must,smallZoo} from './fixture-people.ts';
@@ -120,4 +121,35 @@ test('reports keep live queues, people walking to a stand and visitors still loo
     assert.deepEqual([d.using,d.waiting,d.coming,d.wait],[...groups.slice(0,3),45]);
     for(const need of needs)assert.ok(r.service[need].accessible.length);
   }
+});
+
+test('service sites use their real front doors, price and coverage, with a preference for leaving trees alone',()=>{
+  const s=field(),st=s.state,{x,y}=st.entrance,w=st.world.w;
+  pave(s,x,y-33,1,34);
+  pave(s,x+5,y-27,1,12);
+  const target=x+w*(y-21),near=x+5+w*(y-21);
+  must(s,{type:'prop',items:[{def:'oak',x:x+1.5,y:y-20.5},{def:'oak',x:x-.5,y:y-20.5}]});
+  const r=visitorReport(s),before=saveSim(s);
+  for(const [need,id] of [['hunger','snack_kiosk'],['thirst','drinking_fountain'],['energy','bench'],['bladder','family_room']] as const){
+    assert.deepEqual(guestSites(s,r,need,id,near),[]);
+    const sites=guestSites(s,r,need,id,target);
+    assert.ok(sites.length>1);
+    assert.ok(sites.every(q=>q.steps<=5&&r.gate[q.door]!==FAR));
+    const best=sites[0];
+    assert.equal(best.trees,0);
+    if(id==='snack_kiosk'){
+      assert.ok(sites.some(q=>q.steps===0&&q.trees===1));
+      assert.equal(best.steps,1);
+    }
+    const gain=impact(s,r,need,best.door)!;
+    assert.equal(saveSim(s),before);
+    const o=must(s,best.cmd);
+    assert.equal(o.cost,best.cost);
+    const now=visitorReport(s);
+    assert.equal(now.byId.get(o.created![0])!.service.door,best.door);
+    assert.equal(now.service[need].covered-r.service[need].covered,gain.newPath);
+    assert.ok(s.undo().ok);
+    assert.equal(saveSim(s),before);
+  }
+  assert.deepEqual(guestSites(s,r,'thirst','bench',target),[]);
 });

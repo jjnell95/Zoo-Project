@@ -560,7 +560,7 @@ function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan
   const e = c.d.byId.exhibit(cmd.exhibit);
   if (!e) return no('That exhibit is not there any more.');
   if (!perimeter(c, e).includes(cmd.edge)) return no(`A gate has to be in the fence around ${e.name}.`);
-  if (edgeTiles(c.state.world,cmd.edge).every(t=>t>=0&&c.d.exhibitAt[t]))return no('Place the keeper gate on an outside wall.');
+  if (edgeTiles(c.state.world,cmd.edge).every(t=>t>=0&&c.d.exhibitAt[t]))return no('Place the exhibit gate on an outside wall.');
   if (cmd.edge === e.gate && e.gateManual) return no('The gate is there already.');
   return { ok: true, cost: 0, at: edgeMid(c.state.world, cmd.edge), build: ed => {
     const { gate, gateManual, foodAt } = e;

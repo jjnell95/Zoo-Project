@@ -1,3 +1,4 @@
+import { guestSites, type GuestSite } from '../sim/guest-sites.ts';
 import { fromDollars } from '../core/money.ts';
 import { DOLLARS, MAX_GUEST_LIMIT, TICKS_PER_SEC, type BuildingId, type GuestNeed } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
@@ -11,7 +12,7 @@ import { itemOf, lockReason } from './catalogue.ts';
 import { h, fill, type Child } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 import { btn } from './parts.ts';
-import { cash, num, price } from './text.ts';
+import { cash, money, num, price } from './text.ts';
 import { guestMap, TINT } from './guest-map.ts';
 
 export type GuestPage='map'|'facilities'|'gate';
@@ -76,12 +77,51 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
       key(TINT.short,'Short walk'),key(TINT.far,'Long walk'),key(TINT.none,'No service'),
       key(TINT.proposal,'New coverage'),key('#fe9c5c','Needs help','circle'),key('#145546','Open door','square'));
     const note=h('small',{role:'status',class:'gm-hint'});
-    function choose(i:number){
+    let tool:BuildingId|undefined,index=0;
+    let sites:GuestSite[]=[];
+    function choose(origin:number){
+      if(origin>=0&&(!r.paths.includes(origin))) {note.textContent='Choose a path connected to the gate.';return;}
+      pick=origin;index=0;
+      sites=tool?guestSites(s,r,need,tool,origin):[];
+      compare();
+    }
+    function compare(){
+      const site=sites[index],i=site?.door??pick;
       const p=impact(s,r,need,i);
       if(i>=0&&!p){note.textContent='Choose a path connected to the gate.';return;}
       note.textContent='Click any connected path to compare a new doorway. Drag to pan.';
-      pick=i;
-      map.show(need,i,p?.walk);
+      map.show(need,i,p?.walk,site);
+      const manual=(id:BuildingId)=>{
+        const item=itemOf('u:'+id);
+        if(!item)return;
+        depart();app.dock(item.cat,item.key);
+        if(site)app.tools.setOpts({rot:site.cmd.rot,rotSet:true});
+        moveTo(i);
+      };
+      const build=()=>{
+        if(!site)return;
+        const name=BUILDINGS[site.cmd.def].name,was=r.service[need].covered;
+        const outcome=app.run(site.cmd,'place');
+        if(!outcome.ok){status.textContent=outcome.reason??'Choose a new location.';return;}
+        r=visitorReport(s);
+        const gain=r.service[need].covered-was;
+        status.textContent=name+' built at '+i%w.w+', '+Math.floor(i/w.w)+'. '+
+          (gain>0?num(gain)+' more path tiles within '+NEARBY+' steps.':'')+' You can undo this in the park.';
+        pick=i;render();
+      };
+      const actions=tool?h('div',{class:'gm-offer'},
+        site?h('div',{class:'gm-fit'},
+          h('span',null,h('b',null,site.steps?site.steps+' step'+(site.steps>1?'s':'')+' away':'At your marker'),
+            ' · '+(index+1)+' of '+sites.length),
+          sites.length>1?btn('Next site',()=>{index=(index+1)%sites.length;compare();},{icon:'right'}):null):
+          h('p',{class:'gm-alert'},'No site within five steps. Pick another path or place it by hand.'),
+        site?h('small',{class:site.trees?'gm-trees':''},
+          !site.props&&!site.grading?'Keeps plants and terrain intact.':
+          [site.props?'Clears '+num(site.props)+' scenery item'+(site.props===1?'':'s')+(site.trees?' including '+num(site.trees)+' tree'+(site.trees>1?'s':''):'')+'.':'',
+           site.grading?'Levels ground.':''].filter(Boolean).join(' ')):null,
+        h('div',{class:'gm-acts'},site?btn(st.freeBuild?'Build here':'Build · '+money(site.cost),build,
+          {icon:'check',kind:'main',title:'Build '+BUILDINGS[tool].name+' at the highlighted site'}):null,
+          btn('Place by hand',()=>manual(tool!),{icon:'crosshair'}))):null;
       const current=r.service[need].distance[i];
       const distance=current===FAR?'No route':current>SERVICE_REACH?'Out of reach':current+' steps';
       const go=btn('Go here',()=>{depart();moveTo(pick);},{icon:'crosshair'});
@@ -99,16 +139,21 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
           line('Guests with a shorter walk',num(p.closer)),
           p.missed>0?line('Recently missed out nearby',num(p.missed)):null]
           :h('p',null,r.paths.length?'Every connected path has a short walk. Choose another point to compare.':'Connect a guest path to the entrance to get started.'),
-        p&&h('div',{class:'gm-tools'},tools.map(tool=>h('button',{title:'Build '+tool.name,
-          onclick:()=>{depart();app.dock(tool.cat,tool.key);moveTo(pick);}},app.portrait('building',tool.key.slice(2)),h('span',null,tool.name)))),
-        p&&h('div',{class:'gm-acts'},go,btn('See guests',()=>{close();app.book(null);app.list('guests',it.filter);},{icon:'crowd'})),
-        p&&h('small',null,'Estimates assume an open entrance on the marked path. Check the building fits beside it.'));
+        p&&h('div',{class:'gm-tools'},tools.map(item=>{
+          const id=item.key.slice(2) as BuildingId;
+          return h('button',{title:'Preview '+item.name,'aria-pressed':String(tool===id),
+            onclick:()=>{tool=tool===id?undefined:id;status.textContent='';choose(pick);}},
+            app.portrait('building',id),h('span',null,item.name));
+        })),
+        p&&actions,
+        p&&!tool&&h('div',{class:'gm-acts'},go,btn('See guests',()=>{close();app.book(null);app.list('guests',it.filter);},{icon:'crowd'})),
+        p&&!tool&&h('small',null,'Select a facility above to preview a site, check the cost and build.'));
     }
     function update(){
       const d=r.service[need];
       fill(options,needs.map(key=>{
         const v=r.service[key],k=layers[key],n=v.needing-v.seeking;
-        return h('button',{onclick:()=>{need=key;update();},'aria-pressed':String(key===need)},
+        return h('button',{onclick:()=>{need=key;tool=undefined;status.textContent='';update();},'aria-pressed':String(key===need)},
           icon(k.icon),h('b',null,k.label),h('span',null,num(n),' unmet'));
       }));
       const fraction=r.paths.length?Math.round(100*d.covered/r.paths.length):0;
@@ -204,7 +249,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
     };
     const here=inGrounds(st);
     return h('div',{class:'gm-admit'},
-      h('section',null,h('h3',null,icon('gate'),'Visitor capacity'),
+      h('section',null,h('h3',null,icon('gate'),'Guest capacity'),
         line('Approaching the gate',r.arriving),line('Visiting',r.visiting),line('Leaving',r.leaving),
         line('Spaces remaining',st.guestLimit?num(available(st)):'Unlimited'),
         h('div',{class:'gm-prices'},h('label',null,'Guest limit',n),btn('Apply limit',()=>set(n.value===''?0:n.valueAsNumber),{kind:'main'})),

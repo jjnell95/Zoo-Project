@@ -73,11 +73,23 @@ try {
   await button('Service map').click();
   await dialog.locator('.gm-layers button').nth(1).click();
   await button('Find a gap').click();
+  const count=()=>page.evaluate(()=>window.menagerie.sim.state.buildings.filter(q=>q.def==='drinking_fountain').length);
+  const before=await count();
   await dialog.locator('.gm-tools button').first().click();
+  await dialog.locator('.gm-fit').waitFor();
+  await shot('site');
+  assert.equal(await count(),before);
+  if(await button('Next site').count())await button('Next site').click();
+  await dialog.locator('.gm-offer .btn[title^="Build "]').click();
+  assert.equal(await count(),before+1);
+  assert.match(await dialog.locator('.gm-notice').innerText(),/built/);
+  await shot('built');
+  await dialog.locator('.gm-tools button').nth(1).click();
+  await button('Place by hand').click();
   assert.equal(await dialog.count(),0);
   await shot('place');
   assert.deepEqual(errors,[]);
-  console.log('Planned a service, updated the lemonade stand and changed the visitor limit through the desktop controls.');
+  console.log('Compared sites, placed a fountain, updated the lemonade stand and changed the visitor limit through the desktop controls.');
 } catch (e) {
   console.error(errors);
   await shot('problem').catch(() => {});

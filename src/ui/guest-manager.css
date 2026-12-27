@@ -90,3 +90,9 @@
   .gm-map canvas {max-height:55vh}
 }
 .guest-count .gm-size {display:block;margin-top:.28rem;font-weight:500}
+.gm-tools button[aria-pressed=true] {background:#d5eaca;border-color:#276b48;box-shadow:inset 0 0 0 1px #276b48;color:#184935}
+.gm-fit {display:flex;align-items:center;justify-content:space-between;gap:.3rem;min-height:2rem;margin:.26rem 0 .08rem}
+.gm-fit>span {font-size:.92rem}
+.gm-fit .btn {min-height:1.86rem}
+.gm-offer small.gm-trees {font-weight:700;color:#973d0f}
+.gm-offer .gm-acts {margin-bottom:0}

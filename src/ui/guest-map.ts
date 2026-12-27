@@ -1,3 +1,6 @@
+import type { GuestSite } from '../sim/guest-sites.ts';
+import { footprint } from '../core/grid.ts';
+import { BUILDINGS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import type { GuestNeed, Sim } from '../core/types.ts';
 import { NEARBY, type VisitorReport } from '../sim/guest-report.ts';
@@ -20,6 +23,7 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
   const ctx=canvas.getContext('2d')!;
   let x=w.w/2,y=w.h/2,k=1;
   const fit=Math.min(W/w.w,H/w.h);
+  let site:GuestSite|undefined;
   let need:GuestNeed='hunger',target=-1,walk:Uint16Array|undefined;
   const left=()=>W/2-x*k,top=()=>H/2-y*k;
   function draw(){
@@ -89,6 +93,20 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
       g.fillStyle='#fff4cc';g.fillText(txt,x,y+1);
     };
     if(px(gate)>0&&px(gate)<W&&py(gate)>0&&py(gate)<H)label('Gate',px(gate),clamp(py(gate)+24,21,H-21));
+    if(site){
+      const b=site.cmd,d=BUILDINGS[b.def],[u,v]=footprint(d,b.rot);
+      const x=left()+b.x*k,y=top()+b.y*k;
+      g.fillStyle='#ffec84';g.fillRect(x,y,u*k,v*k);
+      g.lineWidth=8;g.strokeStyle='#18372d';g.strokeRect(x,y,u*k,v*k);
+      g.lineWidth=3;g.strokeStyle='#fff6ac';g.strokeRect(x,y,u*k,v*k);
+      g.fillStyle='#ae5820';g.fillRect(x+4,y+4,u*k-8,v*k-8);
+      if(!d.onPath){
+        g.strokeStyle='#fff9b3';g.lineWidth=5;
+        g.beginPath();g.moveTo(x+u*k/2,y+v*k/2);g.lineTo(px(target),py(target));g.stroke();
+      }
+      const below=py(target)>H*.49;
+      label(d.name,x+u*k/2,clamp(below?Math.min(y,py(target))-41:Math.max(y+v*k,py(target))+41,23,H-23));
+    }
     if(target>=0){
       const a=px(target),b=py(target);
       g.beginPath();g.arc(a,b,22,0,Math.PI*2);
@@ -164,8 +182,10 @@ export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
     iconBtn('expand','Fit the paths',reset));
   return {
     el:h('div',{class:'gm-map'},canvas,controls),
-    show(n:GuestNeed,i:number,reach?:Uint16Array){
-      need=n;target=i;walk=reach;
+    show(n:GuestNeed,i:number,reach?:Uint16Array,next?:GuestSite){
+      const entering=!!next&&!site;
+      site=next;need=n;target=i;walk=reach;
+      if(entering)return center(col(i),row(i),Math.max(44,k));
       if(i>=0&&(Math.abs(col(i)-x)*k>W*.45||Math.abs(row(i)-y)*k>H*.45))center(col(i),row(i));
       else draw();
     }

@@ -11,7 +11,7 @@ export interface Boundary {
   problem?:string;
   bad?:number[];
 }
-const blocked='Keep an outside edge open for a keeper gate.';
+const blocked='Keep an outside edge open for an exhibit gate.';
 
 /** A shared panel must still be safe when the other exhibit moves away.
  * Keep suitable panels as found, including their paint and condition.
@@ -35,7 +35,7 @@ export function boundaries(s:Sim,panels:Map<number,BarrierId>,inside:ReadonlySet
     const e=s.d.byId.exhibit(id);
     if(!e||!w.barrier[edge])return stop('Repair the fence next door before joining these exhibits.');
     if(e.tank!==!!BARRIERS[want].tank)return stop('Leave a path between a tank and a land exhibit.');
-    if(e.gate===edge&&e.gateManual)return stop('Move the keeper gate on '+e.name+' to an outside wall first.');
+    if(e.gate===edge&&e.gateManual)return stop('Move the gate on '+e.name+' to an outside wall first.');
     neighbours.set(id,e);
     let allowed=choices.get(id);
     if(!allowed){
