@@ -314,6 +314,7 @@ export interface GuestGroup {
 
 export type StaffRole = 'keeper' | 'aquarist' | 'paleontologist' | 'vet' | 'groundskeeper' | 'educator';
 export interface Staff {
+  patrol?: {stops:number[];reach:number;next:number};
   id: number; role: StaffRole; name: string; wage: number; hired: number; skill: number;   // skill 0..1
   x: number; y: number; px: number; py: number; heading: number;
   assigned: number[];                              // exhibit ids, empty = roams where needed
@@ -437,6 +438,7 @@ export type Command =
   | { type: 'dive'; exhibit: number }
   | { type: 'hire'; role: StaffRole; x: number; y: number }
   | { type: 'fire'; id: number }
+  | { type:'pathPatrol'; staff:number; stops:number[]; reach:number }
   | { type:'cleanPath'; tile:number; job:'empty'|'sweep' }
   | { type: 'assign'; staff: number; exhibits: number[] }
   | { type: 'moveStaff'; id: number; x: number; y: number }

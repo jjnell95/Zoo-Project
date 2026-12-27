@@ -1,3 +1,4 @@
+import { patrolLayout } from './path-patrol.ts';
 import { validateDivision, type DivideOrder } from './division.ts';
 import { current } from '../core/currents.ts';
 import { doorTile, connected } from './paths.ts';
@@ -969,6 +970,22 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         who.diveFor=e.id;
         if(who.state==='idle')who.until=s.tick;
       },who.name+' will dive in '+e.name+'.');
+    }
+    case 'pathPatrol': {
+      const worker=c.d.byId.staff(cmd.staff);
+      if(worker?.role!=='groundskeeper')return no('Choose a maintenance worker.');
+      if(!Array.isArray(cmd.stops)||cmd.stops.length){
+        const plan=patrolLayout(c,cmd.stops,cmd.reach);
+        if(typeof plan==='string')return no(plan);
+      }
+      return act(()=>{
+        if(cmd.stops.length)worker.patrol={stops:cmd.stops.slice(),reach:cmd.reach,next:0};
+        else delete worker.patrol;
+        if(worker.task.type==='patrol'){
+          worker.path=[];worker.task={type:'none',id:0,tile:-1};worker.state='idle';
+        }
+        if(worker.state==='idle')worker.until=s.tick;
+      });
     }
     case 'cleanPath': {
       const run=cleanupRun(c,cmd.tile,cmd.job);

@@ -1,3 +1,4 @@
+import { patrolFor, pathWalk } from './path-patrol.ts';
 import { fieldSubject, study } from './paleontology.ts';
 import { diveIntact, diveIssue, diveRoute, divePose, diveTime, workAt } from './diving.ts';
 // The people who do the work. Each one picks the most pressing job nobody else has, walks there, does it, and gets a little better at it.
@@ -9,7 +10,7 @@ import { hash2, rand, randInt } from '../core/rng.ts';
 import { fullName } from './guest-names.ts';
 import { hosting, stations, LEAD, setupLead } from './feedings.ts';
 import { hearTalk } from './guests.ts';
-import { barrierDef, viewSpotInfo, walkable } from './paths.ts';
+import { barrierDef, stepOpen, viewSpotInfo, walkable } from './paths.ts';
 import { spend } from './reactions.ts';
 import { clearFallen, gaps, onTheMend, priceOf } from './ruins.ts';
 import { nothingTouched, type SimCore } from './sim-core.ts';
@@ -161,6 +162,20 @@ function findWork(s: Sim, p: Staff): boolean {
 /** Nothing to do: a turn along the walks, near the exhibits they look after. */
 function patrol(s: Sim, p: Staff): void {
   const st = s.state, w = st.world, own = p.assigned.map(id => s.d.byId.exhibit(id)).filter((e): e is Exhibit => !!e);
+  const round=p.patrol,layout=patrolFor(s,p);
+  if(round&&layout){
+    const n=round.stops.length,next=round.next%n,tile=round.stops[next];
+    const from=under(s,p.x,p.y),before=round.stops[(next+n-1)%n];
+    const route=before===from?layout.legs[next].slice():pathWalk(s,from,tile);
+    if(route){
+      const d=dutyOf(p);
+      delete d.ladder;d.tries=0;d.sx=d.sy=-1;
+      p.task={type:'patrol',id:0,tile};p.path=route;p.state='walk';p.until=0;
+      return;
+    }
+    // A new hire may start off the public network.
+    if(setOut(s,p,{type:'patrol',id:0,tile}))return;
+  }
   const exhibit=own.length?own[randInt(st,0,own.length-1)]:undefined;
   // A guide assigned to a large aquarium should patrol the public side
   // of the glass. The first enclosure tile may be a long way around.
@@ -207,6 +222,13 @@ function walk(s: Sim, p: Staff): void {
     const home=s.d.byId.exhibit(t.id);
     if(home&&!home.tank&&home.foodAt!==t.tile&&setOut(s,p,{...t,tile:home.foodAt}))return;
   }
+  if(t.type==='patrol'&&p.patrol&&p.path.length&&d.sx<0){
+    const here=under(s,p.x,p.y);
+    if(t.tile===p.patrol.stops[p.patrol.next%p.patrol.stops.length]&&
+      (!patrolFor(s,p)||here!==p.path[0]&&!stepOpen(s,here,p.path[0]))){
+      drop(s,p);return;
+    }
+  }
   if (t.type === 'patrol' && (now + p.id) % LOOK_ROUND === 0 && findWork(s, p)) return;
   if (siteOf(s, t.type, t.id) === undefined && (t.type === 'feed' || t.type === 'clean' || t.type === 'filter' || t.type==='dive' || t.type === 'heal')) { drop(s, p); return; }
   const r = advance(s, p);
@@ -217,6 +239,11 @@ function walk(s: Sim, p: Staff): void {
 }
 function arrive(s: Sim, p: Staff): void {
   const d = dutyOf(p), t = p.task;
+  if(t.type==='patrol'&&p.patrol&&p.patrol.stops.length&&t.tile===p.patrol.stops[p.patrol.next%p.patrol.stops.length]){
+    p.patrol.next=(p.patrol.next+1)%p.patrol.stops.length;
+    drop(s,p,p.patrol.stops.length===1?14:5);
+    return;
+  }
   if (t.type === 'patrol' || t.type === 'none') { drop(s, p, randInt(s.state, 25, 70)); return; }
   if (t.type === 'capture') { if (d.carry) deliver(s, p); return; }
   if (t.type === 'heal') {

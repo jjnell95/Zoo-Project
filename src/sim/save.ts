@@ -1,3 +1,4 @@
+import { PATROL_REACH } from './path-patrol.ts';
 import { SHOW_SEATS } from '../core/stands.ts';
 import { validDelay } from '../core/events.ts';
 import { isProgram } from '../core/marine.ts';
@@ -238,6 +239,11 @@ export function readState(text: string): Loaded {
        !Array.isArray(a.seats)||a.seats.length!==g.members.length||
        new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))delete v!.aisle;
     mendDay(v);
+  }
+  for(const p of state.staff)if(p.patrol){
+    const {stops,reach,next}=p.patrol;
+    must(p.role==='groundskeeper'&&next<stops.length&&PATROL_REACH.includes(reach)&&
+      new Set(stops).size===stops.length&&stops.every(whole(0,n-1)),'invalid maintenance patrol');
   }
   for(const b of state.buildings) {
     if(b.inGuide!==undefined)must(b.inGuide===true&&(b.def==='encounter'||b.def==='show_stadium'),'invalid park guide listing');

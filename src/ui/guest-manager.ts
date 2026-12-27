@@ -293,7 +293,7 @@ export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:
   }
   function render(){
     header();
-    fill(sheet,page==='clean'?guestCleaning(app,depart,status,r):page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
+    fill(sheet,page==='clean'?guestCleaning(app,depart,status,r,exhibit):page==='events'?guestEvents(app,depart,status,r,exhibit):page==='map'?plan():page==='exhibits'?guestExhibits(app,depart,status,exhibit):page==='gate'?entrance():facilities());
   }
   render();
   return h('div',{class:'gm-sheet'},info,tabs,sheet,status);

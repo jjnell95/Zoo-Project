@@ -85,11 +85,25 @@ try {
     assert.equal(await count(),before+6);
     assert.match(await dialog.locator('.gm-notice').innerText(),/Built 6/);
     await shot('built');
+    await button('Patrols').click();
+    await button('Suggest loop').click();
+    await dialog.getByLabel('Patrol reach').selectOption('3');
+    await shot('route');
+    const who=Number(await dialog.getByLabel('Maintenance worker').inputValue());
+    assert.ok(await dialog.locator('.cl-stops button').count()>1);
+    await button('Remove last stop').click();
+    await button('Save patrol').click();
+    assert.ok((await staff()).find(p=>p.id===who).patrol.stops.length);
+    await button('Back to cleanup').click();
+    await button('Patrols').click();
+    await dialog.getByLabel('Maintenance worker').selectOption(String(who));
+    await button('End patrol').click();
+    assert.equal((await staff()).find(p=>p.id===who).patrol,undefined);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+z');
     assert.equal(await count(),before);
     assert.deepEqual(errors,[]);
-    console.log('Sent a worker, hired another, compared and edited six trash can sites, built and undid the order.');
+    console.log('Sent and hired workers, edited six trash can sites, saved and ended a patrol and undid the order.');
   }else if(batch){
     const count=()=>page.evaluate(()=>window.menagerie.sim.state.buildings.filter(b=>b.def==='restroom').length);
     const before=await count();

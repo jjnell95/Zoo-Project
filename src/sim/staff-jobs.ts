@@ -1,3 +1,4 @@
+import { patrolFor } from './path-patrol.ts';
 import { fieldSpot, labBench, prehistoricSite } from './paleontology.ts';
 import { beachAccess, beachIssue, pinniped } from './coastal.ts';
 // The work list: what needs doing, how badly, and who may do it.
@@ -98,13 +99,14 @@ export function jobsFor(s: Sim, p: Staff): Job[] {
   }
   if (p.role === 'vet') for (const a of r.ill) if (mine(a.exhibit) && (a.sick || a.treated !== st.tick)) add('heal', a.id, tileUnder(s, a), 70 + (100 - a.health) * 0.4 + (a.sick ? 10 : 0), a);
   if (p.role === 'groundskeeper') {
+    const area=patrolFor(s,p)?.zone;
     r.bins ??= st.buildings.filter(b => BUILDINGS[b.def].role === 'bin');
-    for (const b of r.bins) if (b.litterLoad > EMPTY_ABOVE && near(b.x, b.y)) add('empty', b.id, b.y * w.w + b.x, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
+    for (const b of r.bins) if (b.litterLoad > EMPTY_ABOVE && (area?area.has(b.y*w.w+b.x):near(b.x,b.y))) add('empty', b.id, b.y * w.w + b.x, b.litterLoad * 0.75, { x: b.x + 0.5, y: b.y + 0.5 });
     if (!r.litter) { r.litter = []; for (let i = 0; i < w.litter.length; i++) if (w.litter[i] > SWEEP_ABOVE) r.litter.push(i); }
     for (const i of r.litter) {
       if (w.litter[i] <= SWEEP_ABOVE) continue;                // swept since the list was made
       const at = mid(s, i);
-      if (sweeping.some(o => Math.abs(tx(w, o) - tx(w, i)) + Math.abs(ty(w, o) - ty(w, i)) < 3) || !near(at.x, at.y)) continue;
+      if (sweeping.some(o => Math.abs(tx(w, o) - tx(w, i)) + Math.abs(ty(w, o) - ty(w, i)) < 3) || !(area?area.has(i):near(at.x,at.y))) continue;
       add('sweep', i, i, 26 + w.litter[i] * 0.22, at);
     }
     // A gap in the line comes before everything. Whoever is nearest goes, whatever they are assigned to.

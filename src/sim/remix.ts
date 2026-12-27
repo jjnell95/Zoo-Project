@@ -56,6 +56,7 @@ function resident(a:Animal,tick:number,tank:boolean):Animal {
 function employee(p:Staff):Staff {
   const {id,role,name,wage,skill,x,y,heading,assigned}=p;
   return {id,role,name,wage,skill,x,y,heading,assigned:assigned.slice(),px:x,py:y,hired:0,
+    ...(p.patrol?{patrol:{stops:p.patrol.stops.slice(),reach:p.patrol.reach,next:0}}:{}),
     task:{type:'none',id:0,tile:-1},state:'idle',until:0,path:[],done:0};
 }
 

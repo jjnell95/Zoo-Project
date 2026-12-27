@@ -13,3 +13,10 @@
   .gm-tabs {flex-wrap:wrap}
   .gm-tabs>button {padding:.44rem .57rem}
 }
+.cl-route>select {width:100%;min-width:0}
+.cl-route .cl-jump>select {width:7.4rem}
+.cl-board .cl-route .ib {flex-shrink:0}
+.cl-stops {display:flex;justify-content:center;gap:.25rem}
+.mm .cl-stops .btn {min-width:2rem;flex:1;padding:.14rem .28rem}
+.mm .cl-route+.gm-preview .gm-line {font-size:.95rem}
+.mm .cl-route+.gm-preview p {margin:.1rem 0}

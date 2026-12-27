@@ -1,3 +1,4 @@
+import { editPatrol } from './patrol.ts';
 import { clamp, tx, ty } from '../core/grid.ts';
 import type { Sim } from '../core/types.ts';
 import { BIN_REACH, binRange } from '../sim/bin-reach.ts';
@@ -62,7 +63,7 @@ function layer(s:Sim,c:Cleanup,spots:number[],extra:Set<number>,walk:number[],ne
   };
 }
 
-export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:VisitorReport){
+export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:VisitorReport,worker?:number){
   const s=app.sim(),w=s.state.world;
   let c=cleanPaths(s,r),spots:number[]=[];
   let tile=c.trouble[0]??c.suggest(1)[0]??r.paths[0]??-1;
@@ -109,7 +110,8 @@ export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:Visit
         h('span',null,'within '+BIN_REACH+' steps of an open can'),h('progress',{value:fraction,max:100})),
       h('div',{class:'cl-jump'},prev,h('span',null,
         c.trouble.length?(where>=0?(where+1)+' of '+c.trouble.length+' · ':'')+c.dirty.length+' littered · '+c.full.length+' full':'All paths clear'),next),
-      line('Maintenance available',c.open.length+' of '+c.team.length));
+      h('div',{class:'cl-jump'},h('span',null,'Maintenance · '+c.open.length+' of '+c.team.length+' free'),
+        c.team.length>0&&btn('Patrols',()=>patrol(),{icon:'map'})));
     const job=bin?.litterLoad&&(!trash||bin.litterLoad>=100)?'empty':trash?'sweep':undefined;
     const run=job?cleanupRun(s,tile,job):undefined;
     const onDuty=typeof run==='object'?run:undefined;
@@ -165,8 +167,17 @@ export function guestCleaning(app:App,depart:()=>void,status:HTMLElement,r:Visit
       h('div',{class:'cl-jump'},clear,quote&&h('strong',null,s.state.freeBuild?'Free build':money(quote.cost)),build));
     map.overlay(layer(s,c,spots,gained.extra,walk,has?binRange(s,tile):new Map()),tile);
   }
-  update();
-  return h('div',{class:'gm-plan cl-board'},
+  const holder=h('div');
+  const cleaning=h('div',{class:'gm-plan cl-board'},
     h('div',{class:'gm-figure'},map.el,legend,h('small',null,'Select a path to inspect it. The highlighted area shows the walking range of a trash can.')),
     h('div',{class:'gm-side'},meter,action,planner));
+  function patrol(id?:number){
+    message('');
+    fill(holder,editPatrol(app,c,r,tile,id,status,()=>{
+      fill(holder,cleaning);refresh('');
+    }));
+  }
+  if(worker&&c.team.some(p=>p.id===worker))patrol(worker);
+  else{fill(holder,cleaning);update();}
+  return holder;
 }

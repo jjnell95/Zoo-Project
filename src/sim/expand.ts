@@ -132,6 +132,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
   }
   for (const p of s.staff) {
     p.path = p.path.map(tile);
+    if(p.patrol)p.patrol.stops=p.patrol.stops.map(tile);
     p.task.tile = tile(p.task.tile);
     if (p.task.type === 'repair') p.task.id = edge(p.task.id);
     if (p.task.type === 'sweep') p.task.id = tile(p.task.id);
