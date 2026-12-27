@@ -15,9 +15,10 @@ export function octopusPose(j:Joints,c:Cue){
   const pump=.5+.5*Math.sin(beat+.87),moving=c.mv*bed,awake=(1-p.limp*.76)*bed;
   const breath=Math.sin(2.7*t)*.039;
   j.rz[0]=(-2.067-.089*pump+clamp(c.climb,-.53,.59))*fly;
-  j.ry[0]=-p.hyaw*.24*bed;
+  const meal=c.ambush;
+  j.ry[0]=meal?-.063*meal.sideways:-p.hyaw*.24*bed;
   j.rx[0]=clamp(c.turn*.23,-.34,.34)*fly;
-  j.oy[0]=.17*fly;
+  j.oy[0]=.17*fly+(meal?.spread??0)*.028;
   j.sx[0]=j.sz[0]=1+breath-.137*pump*fly;
   j.sy[0]=1+.144*pump*fly-.134*p.limp-.263*p.hx-.054*p.curl*p.jaw;
   for(let i=0;i<8;i++){
@@ -28,16 +29,20 @@ export function octopusPose(j:Joints,c:Cue){
     const hold=.5-Math.min(1,u/span)+reach*reach*(3-2*reach);
     const motion=hold*span*j.rig.spec.len*j.rig.plan.swimmer!.stride*moving;
     const drift=Math.sin(t*(.77+.09*(i%3))+i*1.97);
-    const handle=p.curl*(i===0||i===7?1:.05)*(.5+.5*Math.sin(2.7*t+i));
+    const handle=meal?0:p.curl*(i===0||i===7?1:.05)*(.5+.5*Math.sin(2.7*t+i));
     const x=.617*front+motion,z=.617*side;
     // Shortening brings the attached tip along. Under jet propulsion
     // all eight axes turn down and back in the wake of the mantle.
-    const stretch=1+bed*(Math.hypot(x,z)/.617-1-.132*p.hx-.075*p.limp-.165*handle);
+    let stretch=1+bed*(Math.hypot(x,z)/.617-1-.132*p.hx-.075*p.limp-.165*handle);
+    const grip=meal&&(i===0||i===7)?meal:undefined;
+    if(grip)stretch*=1+.079*grip.spread-.317*grip.close*grip.take;
     j.sx[id]=stretch;
     j.ry[id]=-az+Math.atan2(side*motion,.617+front*motion)+
       drift*.133*awake*(1-c.mv*.88)+.087*Math.sin(beat-.47+i)*fly;
+    if(grip)j.ry[id]=-Math.sign(side)*(.392+.388*grip.spread-.148*grip.close)+.156*grip.sideways;
     const raised=.242*lift+.573*handle*bed;
     j.rz[id]=raised-fly*(1.199+.153*pump+.051*front+.077*Math.cos(beat+.64*i));
+    if(grip)j.rz[id]+=.186*grip.spread+.062*grip.take*grip.close;
     // A wrist rests on the first shelf. Let the tip follow the next
     // shelf or hang down over an edge, keeping the other arms planted.
     let follow=0;
@@ -47,9 +52,12 @@ export function octopusPose(j:Joints,c:Cue){
       const r=hinge*stretch,reach=.649*stretch;
       const wrist=c.reef.height(f*r-d*lateral,d*r+f*lateral);
       const end=c.reef.height(f*reach-d*lateral,d*reach+f*lateral);
-      const rise=clamp(Math.atan2(wrist,r),-.637,.917);
+      const rise=clamp(Math.atan2(wrist,r),-.637,.744);
       j.rz[id]+=rise*bed;
-      follow=bed*clamp(Math.atan2(end-r*Math.sin(rise),reach-r)-rise,-1.13,.993);
+      // Set an absolute limit on the last joint. A tip meeting
+      // a high vertical face curls back along it.
+      const slope=clamp(Math.atan2(end-r*Math.sin(rise),reach-r),-.973,.769);
+      follow=bed*clamp(slope-rise,-1.13,.873);
     }
     if(tip===undefined)continue;
     j.ox[tip]=hinge*(stretch-1);
@@ -57,6 +65,7 @@ export function octopusPose(j:Joints,c:Cue){
     const lag=Math.sin(t*1.91+i*1.431);
     const curl=(i%2?1:-1)*(.14+.45*p.hx+.31*p.limp);
     j.ry[tip]=bed*(curl+.316*drift+.204*lag*awake+.52*lift*side)+.158*fly*Math.sin(beat-1.04+i);
+    if(grip)j.ry[tip]=Math.sign(side)*(.347+.218*grip.spread+(.21+1.643*grip.take)*grip.close);
     j.rz[tip]=follow-.57*raised+.22*handle*bed+awake*(.041+.041*lag)+fly*(.254*Math.cos(beat-1.42+front)-.174);
   }
 }

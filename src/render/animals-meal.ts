@@ -1,3 +1,6 @@
+import { smallPrey } from './animals-prey.ts';
+import { hidingEdge } from '../sim/bottom-hunt.ts';
+import type { Ambush } from '../core/bottom-hunt.ts';
 import { reefLip } from '../sim/reef-life.ts';
 import { reefGreens, type ReefMotion } from '../core/reef-life.ts';
 import type { V3 } from './models-util.ts';
@@ -140,6 +143,22 @@ export class Mouthfuls{
     p.position.copy(tip);
     p.rotation.set(.29*Math.sin(c.cycle*3.6),-angle+.169*Math.sin(c.cycle*4.8),-.216+.356*q,'YXZ');
     p.scale.setScalar(clamp(length*.638,.183,1.08)*take);
+    p.updateMatrix();m.setMatrixAt(m.count++,p.matrix);
+  }
+  prey(mouth:THREE.Vector3,floor:number,heading:number,length:number,a:Ambush,food:Prop){
+    const m=this.batch(a.kind,()=>smallPrey(a.kind));
+    if(m.count>=m.instanceMatrix.count)return;
+    const crab=a.kind==='crab',t=a.t,c=Math.cos(heading),s=Math.sin(heading);
+    const size=clamp(length*(crab?1.35:1.62),.54,1.34);
+    const out=hidingEdge(food)-.059*(1-a.approach);
+    const side=.079*a.sideways*size;
+    const rise=crab?.009+.003*(1-a.close)*Math.sin(2.7*t):.058+.015*Math.sin(.64*t);
+    const x=food.x-out*c-side*s,z=food.y-out*s+side*c;
+    const p=this.pose;
+    p.position.set(x,floor+rise,z).lerp(mouth,a.take);
+    p.rotation.set(.08*Math.sin(2.4*t),Math.PI-heading+.46*a.sideways,
+      crab?.23*a.take:.27*Math.sin(t*1.35)*(1-a.take)-.09*a.take,'YXZ');
+    p.scale.setScalar(size*a.visible);
     p.updateMatrix();m.setMatrixAt(m.count++,p.matrix);
   }
   reeds(tip:THREE.Vector3,angle:number,length:number,t:number,grip:number){

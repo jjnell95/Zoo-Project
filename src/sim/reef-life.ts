@@ -1,3 +1,5 @@
+import { preyFor } from '../core/bottom-hunt.ts';
+import { followPrey, huntOnBed } from './bottom-hunt.ts';
 import { shellAt, shellfish } from '../core/otter.ts';
 import { PROPS, SPECIES } from '../content/index.ts';
 import { TANK_DEPTH, type Animal, type Prop, type Sim } from '../core/types.ts';
@@ -18,7 +20,7 @@ function garden(s:Sim,exhibit:number){
     plants=[];
     for(const tile of s.d.byId.exhibit(exhibit)?.tiles??[]){
       for(const p of s.d.propsAt.get(tile)??[]){
-        if(PROPS[p.def].kind==='aquatic'||shellfish(p.def))plants.push(p);
+        if(PROPS[p.def].kind==='aquatic'||shellfish(p.def)||p.def==='sea_stars')plants.push(p);
       }
     }
     cache.plants.set(exhibit,plants);
@@ -51,6 +53,7 @@ const clearance=(body:Body,p:Prop,angle:number)=>high(p)+body.fore*(shellfish(p.
 export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
   const v=dietFor(a);
   if(!v)return;
+  if(preyFor(a.species))return huntOnBed(s,a,peers,garden(s,a.exhibit));
   const body=bodyFor(s,a),huntFlying=a.species==='archerfish';
   let goal:Prop|undefined,best=-Infinity,heading=0;
   for(const p of garden(s,a.exhibit)){
@@ -94,6 +97,7 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
 
 export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   const p=reefFood(s,a),v=dietFor(a);
+  if(p&&preyFor(a.species))return followPrey(s,a,peers,was,p);
   if(!p||!v||(a.act!=='swim'&&a.act!=='enrich')||!straight(s,a.x,a.y,p.x,p.y,0,0))return false;
   const jump=hunt(a,s.state.tick),insect=a.species==='archerfish';
   const body=bodyFor(s,a),range=insect?sightLine-(jump?.lunge??0)*(sightLine-body.fore):reach(body,p,v.angle,v.forward);

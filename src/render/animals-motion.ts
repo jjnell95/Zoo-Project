@@ -1,3 +1,4 @@
+import type { Ambush } from '../core/bottom-hunt.ts';
 import type { ReefContact } from '../sim/reef-contact.ts';
 import type { CurrentPose } from '../core/currents.ts';
 import type { ShellMotion, RaftMotion } from '../core/otter.ts';
@@ -181,6 +182,7 @@ export interface Cue {
   reefBite?:ReefMotion;
   reef?:ReefContact;
   jet?:number;
+  ambush?:Ambush;
   current?:CurrentPose;
   shell?:ShellMotion;
   raft?:RaftMotion;

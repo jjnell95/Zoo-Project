@@ -1,3 +1,4 @@
+import { preyFor } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase, jetPower } from '../core/octopus.ts';
 import { reefLevel } from './reef-contact.ts';
 import { current } from '../core/currents.ts';
@@ -372,6 +373,15 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   const g = s.state, tick = g.tick, ex = s.d.byId.exhibit(a.exhibit)!, famished = starved(s, a) && served(s, a), scared = !famished && a.composure < HIDE_BELOW;
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && a.plan !== 'feed') a.actUntil = tick;
   live(s, a, a.act === 'sleep' && s.d.cover[tileAt(s, a.x, a.y)] > 0.3);
+  if(a.plan==='forage'){
+    if(tick<a.actUntil&&!scared&&!a.sick&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&
+      visitPlant(s,a,peers,was))return;
+    a.plan=null;a.actUntil=tick;
+  }else if(a.actUntil<=tick&&preyFor(a.species)&&!scared&&!a.sick&&a.energy>=44&&
+    !hungry(s,a)&&reefMenu(s,a)&&chance(g,.32)){
+    const visit=reefVisit(s,a,peers);
+    if(visit){visit();a.pz=a.z;return;}
+  }
   const going = a.plan !== null && a.plan !== undefined && (a.act === 'walk' || a.act === 'swim' || a.act === 'pace');
   const arrive = () => {
     const cover = s.d.cover[tileAt(s, a.x, a.y)], plan = a.plan;

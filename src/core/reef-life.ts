@@ -1,3 +1,4 @@
+import { CRAB_TICKS, SHRIMP_TICKS, preyFor } from './bottom-hunt.ts';
 import { SHELL_TICKS } from './otter.ts';
 import type { Animal, PropId, SpeciesId } from './types.ts';
 import { clamp } from './grid.ts';
@@ -11,6 +12,8 @@ const foods={
   algae:['gracilaria','sea_lettuce','sea_grapes','feather_caulerpa','dulse','sea_palm','bladderwrack'],
   sponge:['sponge','blue_sponge','barrel_sponge','glass_sponge','vase_sponge'],
   rubble:['coral_knoll','table_coral','plate_coral','scroll_coral','pillar_coral','brain_coral','coral_bridge','staghorn_coral'],
+  crab:['button_polyps','star_polyps','sea_stars','tree_worms','tube_worms','organ_pipe','shoal_grass','turtle_grass','sea_lettuce','mussel_bed','urchin_pool'],
+  shrimp:['hairgrass','willow_moss','java_fern','vallisneria','amazon_sword','fanwort','hornwort','red_rotala'],
   cracks:['tree_worms','tube_worms','staghorn_coral','star_polyps','button_polyps','organ_pipe','elkhorn_coral'],
 } satisfies Record<string,PropId[]>;
 type Food=keyof typeof foods;
@@ -39,7 +42,14 @@ export const foragers:Partial<Record<SpeciesId,Visit>>={
 };
 const insects:Visit={action:'Shoot a water jet',activity:'Hunting insects above the water',foods:['insects'],angle:.589,ticks:62,bites:1};
 const shells:Visit={action:'Crack shellfish',activity:'Cracking a shell on a stone',foods:['shellfish'],angle:.704,ticks:SHELL_TICKS,bites:4};
-export const dietFor=(a:Pick<Animal,'species'>)=>a.species==='archerfish'?insects:a.species==='sea_otter'?shells:foragers[a.species];
+const bottom:Record<'shrimp'|'crab',Visit>={
+  shrimp:{action:'Catch a shrimp',activity:'Stalking a shrimp',foods:['shrimp'],angle:0,ticks:SHRIMP_TICKS,bites:1},
+  crab:{action:'Hunt a crab',activity:'Trapping a crab',foods:['crab'],angle:0,ticks:CRAB_TICKS,bites:1},
+};
+export function dietFor(a:Pick<Animal,'species'>){
+  const prey=preyFor(a.species);
+  return prey?bottom[prey]:a.species==='archerfish'?insects:a.species==='sea_otter'?shells:foragers[a.species];
+}
 export function foragesOn(visit:Visit,id:PropId){
   return visit.foods.some(k=>(foods[k] as readonly PropId[]).includes(id));
 }

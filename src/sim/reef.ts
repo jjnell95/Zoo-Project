@@ -1,3 +1,4 @@
+import { forageMenus } from '../core/foraging.ts';
 // A reef is a set of ordinary, editable planting decisions. Even the bare
 // sand is deliberate. The automatic garden must not grow into a swim lane.
 import { PROPS } from '../content/index.ts';
@@ -103,7 +104,7 @@ export function plantReef(s:Sim,p:Enclosure,layout:Layout,tiles:number[],order:S
   const host=residents.some(r=>r.id==='clownfish')?find('rose'):undefined;
   let hosted=false;
   let rock=mean(sp=>sp.rocks)*p.rocks*layout.area/10;
-  const stone=plantMenu(s,residents,q.soil).stone;
+  const {stone,undergrowth}=plantMenu(s,residents,q.soil);
   const rocks=(['sea_stars','urchin_pool','mussel_bed','boulder','slate','basalt_columns'] as PropId[]).filter(id=>stone.includes(id));
   const candidates=tiles.map(t=>{
     const x=tx(q,t)-f.x,y=ty(q,t)-f.y,u=(x+.5)/f.w,v=(y+.5)/f.h;
@@ -161,6 +162,30 @@ export function plantReef(s:Sim,p:Enclosure,layout:Layout,tiles:number[],order:S
     if(leaf<=0)break;
     const cost=leafOf(PROPS[m.id!])*2;
     if(leaf>=cost*.65){m.clump=true;leaf-=cost;}
+  }
+  // Retain the shape of this garden and every clear lane. If a menu
+  // is missing, swap a duplicate for a similar plant on an existing
+  // site. Never trade away a different resident's last food source.
+  const menus=forageMenus(residents.map(sp=>sp.id));
+  const choices=plants.slice(spots.length).filter(m=>m.id);
+  const food=[...undergrowth,...stone].filter(k=>PROPS[k].size===1);
+  for(const eats of menus){
+    if(choices.some(m=>eats(m.id!,true)))continue;
+    const sources=food.filter(id=>eats(id,true));
+    let replace:typeof choices[number]|undefined,swap:PropId|undefined,best=Infinity;
+    for(const m of choices){
+      const id=m.id!,old=PROPS[id];
+      if(host&&host.crown.some(k=>k===id))continue;
+      if(menus.some(other=>other(id,true)&&!choices.some(p=>p!==m&&other(p.id!,true))))continue;
+      for(const k of sources){
+        const fresh=PROPS[k];
+        if((old.kind==='rock')!==(fresh.kind==='rock')||m.clump&&!canClump(fresh))continue;
+        const diff=Math.abs(leafOf(fresh)-leafOf(old))*(m.clump?3:1)+.2*Math.abs(fresh.height-old.height);
+        const score=diff+.127*fresh.height+.063*hash2(Math.floor(m.x*f.w),Math.floor(m.y*f.h),p.variation+314);
+        if(score<best){best=score;swap=k;replace=m;}
+      }
+    }
+    if(replace&&swap)replace.id=swap;
   }
   return result;
 }

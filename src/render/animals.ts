@@ -1,3 +1,4 @@
+import { ambushAt } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase } from '../core/octopus.ts';
 import { ReefContact } from '../sim/reef-contact.ts';
 import { Currents } from './view-currents.ts';
@@ -475,6 +476,17 @@ export class AnimalRenderer {
           const tip=J.at('tip'+(i<2?i:i+4));
           writeMatrix(this.sole.elements,0,J,tip);
           this.catchAt.set(.208,-.022,0).applyMatrix4(this.sole).toArray(arms,i*3);
+        }
+      }
+      if(c.ambush&&c.ambush.visible>0&&dots>68){
+        const food=reefFood(sim,a);
+        if(food){
+          const r=k.rig,at=r.parts[0].at;
+          writeMatrix(this.sole.elements,0,J,0);
+          const gape=c.ambush.kind==='shrimp'?c.ambush.close:0;
+          const point=this.catchAt.set(r.muzzle[0]-at[0]-.034*gape,r.muzzle[1]-at[1]-.061*gape,0).applyMatrix4(this.sole);
+          (this.bites??=new Mouthfuls(this.scene)).prey(point,groundY(w,food.x,food.y),
+            a.biteHeading??k.heading,r.spec.len*k.scale,c.ambush,food);
         }
       }
       if(c.reefBite&&dots>46&&c.reefBite.engage>0){
@@ -964,6 +976,7 @@ export class AnimalRenderer {
     c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
+    c.ambush=ambushAt(a,sim.state.tick-1+alpha);
     if(octopod(a.species))c.jet=jetPhase(a,sim.state.tick-1+alpha);
     if(c.jet!==undefined&&sim.d?.propsAt&&this.dots>54){
       (c.reef??=new ReefContact()).at(sim,a.exhibit,x,z,y,k.heading,k.scale);
