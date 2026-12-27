@@ -32,7 +32,7 @@ export const foragers:Partial<Record<SpeciesId,Visit>>={
   mandarinfish:probe,copperband:probe,wrasse:probe,
 };
 const insects:Visit={action:'Shoot a water jet',activity:'Hunting insects above the water',foods:['insects'],angle:.589,ticks:62,bites:1};
-export const dietFor=(a:Animal)=>a.species==='archerfish'?insects:foragers[a.species];
+export const dietFor=(a:Pick<Animal,'species'>)=>a.species==='archerfish'?insects:foragers[a.species];
 export function foragesOn(visit:Visit,id:PropId){
   return visit.foods.some(k=>(foods[k] as readonly PropId[]).includes(id));
 }

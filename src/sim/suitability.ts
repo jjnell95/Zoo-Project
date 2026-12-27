@@ -269,7 +269,7 @@ function ground(c: Case): Judged {
 }
 
 /** Greenery per tile, and how much of it is from the wrong part of the world. */
-function greenery(f: Facts, sp: SpeciesDef): { right: number; wrong: number; strangers: PropId[]; most: PropId | null } {
+export function greenery(f: Facts, sp: SpeciesDef): { right: number; wrong: number; strangers: PropId[]; most: PropId | null } {
   let right = 0, wrong = 0, most: PropId | null = null, top = 0;
   const strangers: { id: PropId; c: number }[] = [];
   for (const [id, n] of f.props) {

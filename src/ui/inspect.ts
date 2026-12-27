@@ -141,6 +141,7 @@ export class Inspector {
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
+        btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
         bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
         btn('Build next door',()=>app.neighbor(id),{icon:'plus',title:'Compare sites along this fence or across a viewing path'}),

@@ -41,6 +41,7 @@ export function habitatChart(app: App, b: Binds, animal: () => Animal) {
       h('p', { class: 'faint' }, sp.designNote),
       h('div',{class:'ex-management'},
         btn('Edit terrain',()=>app.editTerrain(e.id),{icon:'brush',kind:'main'}),
+        btn('Plant exhibit',()=>app.plantExhibit(e.id),{icon:'tree'}),
         !e.tank&&btn('Edit fence',()=>app.editFence(e.id),{icon:'wall'}),
         btn('Feeding spot',()=>app.feedingSpot(e.id),{icon:'food'})),
       species.length > 1 && !e.tank && h('small', null, 'Targets reserve water for all residents.'),

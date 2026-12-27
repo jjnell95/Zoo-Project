@@ -17,7 +17,7 @@ import { terrainIndex, waterAt } from './world.ts';
 const DRY=1,FRESH=2,SALT=4;
 const flag=TERRAIN_IDS.map(id=>TERRAIN[id].water==='salt'?SALT:TERRAIN[id].water?FRESH:DRY);
 
-export function exhibitGround(s:Sim,e:Exhibit){
+export function exhibitDrawing(s:Sim,e:Exhibit){
   const world=s.state.world;
   let x=world.w,y=world.h,right=0,bottom=0;
   for(const t of e.tiles){
@@ -27,7 +27,15 @@ export function exhibitGround(s:Sim,e:Exhibit){
   const w=right-x+1,h=bottom-y+1;
   const index=(t:number)=>t%world.w-x+(Math.floor(t/world.w)-y)*w;
   const at=(i:number)=>x+i%w+(y+Math.floor(i/w))*world.w;
-  const base=new Uint8Array(w*h),permitted=new Uint8Array(w*h),walkable=new Uint8Array(w*h);
+  const base=new Uint8Array(w*h);
+  for(const t of e.tiles)base[index(t)]=world.terrain[t]+1;
+  return {x,y,w,h,index,at,base};
+}
+
+export function exhibitGround(s:Sim,e:Exhibit){
+  const world=s.state.world;
+  const {x,y,w,h,index,at,base}=exhibitDrawing(s,e);
+  const permitted=new Uint8Array(w*h),walkable=new Uint8Array(w*h);
   const d={w,h,tiles:new Uint8Array(w*h)};
   const occupied=new Set<number>();
   for(const list of [s.state.staff,s.state.guests,s.state.animals])
@@ -38,7 +46,6 @@ export function exhibitGround(s:Sim,e:Exhibit){
   const needsLand=!e.tank&&(!species.length||species.some(id=>SPECIES[id].water!=='swim'));
   for(const t of e.tiles){
     const i=index(t),old=world.terrain[t],type=flag[old];
-    base[i]=old+1;
     walkable[i]=+standable(s,t,HARD|ROCK|DEN);
     if((gates.has(t)||e.foodAt===t||occupied.has(t))&&type===DRY&&walkable[i])anchors.push(i);
     if(!world.owned[t]||world.path[t])continue;
