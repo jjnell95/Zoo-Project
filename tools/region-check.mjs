@@ -36,7 +36,7 @@ try {
   const tours=async()=>{
     await page.getByText('Zoo tours',{exact:true}).filter({visible:true}).first().click();
     await page.locator('.tour-feature .tour-picture').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await page.locator('.tour-choice').count(),10);
+    assert.equal(await page.locator('.tour-choice').count(),11);
   };
   const reload=async()=>{await page.reload();await page.waitForSelector('html[data-ready]');};
   await tours();await shot('tours');
@@ -103,7 +103,7 @@ try {
     else assert.equal(detail[4],1);
     await shot(edit?'wildwood-edit':'wildwood-visit');
   }
-  for(const [park,count,homes] of [['Redwood Bay',68,30],['The Hidden Glen',8,4]]){
+  for(const [park,count,homes] of [['Redwood Bay',68,30],['The Hidden Glen',8,4],['Millpond Gardens',70,16]]){
     await reload();await tours();
     await card(park).getByText('Edit this zoo').click();
     await page.waitForSelector('.bar',{timeout:90000});

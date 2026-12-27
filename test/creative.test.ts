@@ -151,7 +151,7 @@ test('Opening the wrong file, an oversized save or a broken code gives a readabl
   await assert.rejects(store.unpack(packed), /too large/);
 });
 
-test('All ten tours cover the collection with staff, clear doors and working marine shows', async () => {
+test('All eleven tours cover the collection with staff, clear doors and working marine shows', async () => {
   const { default: coast } = await import('../src/content/coast.zoo.txt');
   const { default: shores } = await import('../src/content/shores.zoo.txt');
   const { default: canopy } = await import('../src/content/canopy.zoo.txt');
@@ -160,13 +160,14 @@ test('All ten tours cover the collection with staff, clear doors and working mar
   const { default: willow } = await import('../src/content/willow.zoo.txt');
   const { default: bay } = await import('../src/content/redwood-bay.zoo.txt');
   const { default: tide } = await import('../src/content/tidewater.zoo.txt');
+  const { default: pond } = await import('../src/content/millpond.zoo.txt');
   const { default: glen } = await import('../src/content/glen.zoo.txt');
   const { default: wildwood } = await import('../src/content/wildwood.zoo.txt');
   const { inRange } = await import('../src/sim/exhibits.ts');
   const { stadiums, inBusiness } = await import('../src/sim/shows.ts');
   const collection = new Set<string>();
   for (const [code, name, animals, exhibits, species = exhibits] of [
-    [tide, 'Tidewater Gardens', 80, 20, 27],
+    [tide, 'Tidewater Gardens', 80, 20, 27], [pond, 'Millpond Gardens', 70, 16],
     [bay, 'Redwood Bay', 68, 30], [glen, 'The Hidden Glen', 8, 4],
     [wildwood, 'Wildwood Reserve', 49, 15],
     [coast, 'Fossil Coast', 68, 29], [shores, 'Wild Shores', 79, 36], [canopy, 'Canopy Bird Park', 31, 14], [atlas, 'Atlas Gardens', 383, 152], [lakeside, 'Lakeside Wildlife Park', 142, 57],
@@ -194,6 +195,31 @@ test('All ten tours cover the collection with staff, clear doors and working mar
     for (const a of st.animals) assert.ok(suitability(park, a).score >= 90, a.species);
   }
   assert.deepEqual(collection, new Set(SPECIES_IDS));
+});
+
+test('Millpond pairs planted boardwalks with local guides at four different ponds',async()=>{
+  const {default:pond}=await import('../src/content/millpond.zoo.txt');
+  const {stations,nearestExhibit}=await import('../src/sim/feedings.ts');
+  const {connected,viewSpots}=await import('../src/sim/paths.ts');
+  const {edgeTiles}=await import('../src/core/grid.ts');
+  const park=loadSim(await openStore().unpack(pond)),s=park.state;
+  const dates=new Set<number>(),ponds=new Set<number>();
+  for(const b of stations(park)){
+    const place=nearestExhibit(park,b);
+    assert.ok(place&&b.feeding);
+    ponds.add(place);dates.add(b.feeding.next);
+    assert.ok(s.staff.some(q=>q.role==='educator'&&q.assigned.includes(place)));
+  }
+  assert.equal(dates.size,4);assert.equal(ponds.size,4);
+  for(const e of s.exhibits){
+    assert.ok(viewSpots(park,e.id).some(t=>connected(park,t)),e.name);
+    assert.ok(edgeTiles(s.world,e.gate).some(t=>!park.d.exhibitAt[t]),e.name);
+    assert.ok(park.d.animalsIn(e.id).some(q=>q.dam),e.name);
+  }
+  assert.ok(s.guestLimit&&s.guestLimit>0);
+  for(let i=0;i<600;i++)park.step();
+  for(const b of stations(park))assert.ok(b.feeding?.sessions,b.id+' held a talk');
+  assert.equal(s.counters.deaths+s.counters.escapes,0);
 });
 
 test('Lakeside has connected viewing walks, guided feedings and shows inside the rounded seal tank', async () => {
@@ -227,7 +253,7 @@ test('Willow Bend is ready for its guests, keeps itself for a month, and the tou
   const { readiness } = await import('../src/sim/readiness.ts');
   const { exhibitBeside } = await import('../src/sim/signs.ts');
   const { groves } = await import('../src/sim/treetops.ts');
-  assert.equal(parks.length, 10);
+  assert.equal(parks.length, 11);
   for (const p of parks) {
     const { state: st } = loadSim(await openStore().unpack(p.code));
     assert.deepEqual([p.name, p.animals, p.species, p.size], [st.zooName, st.animals.length, new Set(st.animals.map(a => a.species)).size, st.world.w]);
