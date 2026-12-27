@@ -51,7 +51,7 @@ import { bathAt, isElephant } from '../core/elephants.ts';
 import { BRANCH_TICKS, BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
-import { fossilCoat, SURFACE } from './animals-surfaces.ts';
+import { fossilCoat, reefSurface, SURFACE } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine, drape } from './animals-snakes.ts';
 import { dustAt, wallowAt } from '../core/wallow.ts';
@@ -116,13 +116,14 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
     g.userData.scale = scale;
     g.userData.swimmer = !!rig.plan.swimmer;
     const partName = rig.parts[i].name;
+    const flank=partName==='torso'||partName==='tail'?reefSurface(s):undefined;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
       s === 'sea_otter' && /^(torso|neck|tail|head|jaw|arm|wrist)/.test(partName) ? SURFACE.wetFur :
       s === 'anglerfish' && partName === 'beacon' ? 12 :
       s === 'cuttlefish' && partName === 'torso' ? 76 :
       s === 'japanese_macaque' && (partName === 'head' || partName === 'lids') ? 154 :
       s === 'leafy_seadragon' && SPRAYS.includes(partName) ? COAT.hide :          // matt like weed, where the body has a gloss
-      fossil ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin);
+      flank??(fossil ? fossilCoat(s, rig.plan.skin) : coatOf(s, rig.plan.skin));
     const part = rig.parts[i];
     g.userData.pattern = s==='guineafowl'&&young?undefined:transferFor(s, part.name, part.at);
   });

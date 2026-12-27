@@ -1,3 +1,4 @@
+import { finMembrane } from './animals-fins.ts';
 // Rig toolkit: how an animal is drawn and jointed. No three.js scene code here and nothing that moves.
 // A species is drawn in metres, side on, facing +x with its feet on y=0, exactly as it stands. Joints are given
 // in the same absolute coordinates, so a rig reads like a dimensioned side elevation.
@@ -255,6 +256,13 @@ export class Shape {
     } else for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(pts, [])) { f.push(...at(pts[a], h), ...at(pts[b], h), ...at(pts[c], h)); k.push(...at(pts[a], -h), ...at(pts[c], -h), ...at(pts[b], -h)); }
     if (p.thick) pts.forEach((q, i) => { const n = pts[(i + 1) % pts.length], a = at(q, h), b = at(n, h), c = at(q, -h), d = at(n, -h); f.push(...a, ...c, ...b, ...b, ...c, ...d); });
     this.put(new Map([[color, f]]), false); this.put(new Map([[p.back ?? color, k]]), false); return this;
+  }
+  /** All stations share one axis. A negative count denotes a tail fin. */
+  fin(st:Blade[],axis:V3,colours:string[],rays:number):this {
+    if(!this.fine)return this.foil(st,axis,colours);
+    const panel=finMembrane(st,axis,colours.map(dye),this.detail>1,rays,track);
+    this.lay(panel.positions,panel.colours,null,true);
+    return this;
   }
   /** A blade with body to it: flippers, flukes, fins. Stations run from root to tip, each a leading edge, a trailing edge and a half thickness.
    *  `up` is roughly the direction the top faces; for an upright fin that is sideways. One colour may be given per span. Markings can be stamped on it. */

@@ -3,7 +3,7 @@
 // and trailing edges so the outline reads even when the fish turns away.
 import type { LAGOON_FISH } from '../content/ids.ts';
 import { clamp } from '../core/grid.ts';
-import { afloat, level, wing } from './animals-marine.ts';
+import { afloat, wing } from './animals-marine.ts';
 import { profile } from './animals-paleo.ts';
 import { blot, shade, stripe, type V2, type V3, type Shape, type Slice, type Blade } from './animals-rig.ts';
 import type { RigSpec } from './animals-motion.ts';
@@ -65,8 +65,8 @@ function sections(p:Form):Slice[]{
     at(.58,flat?.73:disc?.82:.89,blunt?-.86:-.759,.94),
     at(.727,bent?.945:flat?.665:blunt?.707:disc?.49:.649,blunt?-.669:-.544,.772),
     at(.841,bent?.785:flat?.569:blunt?.539:disc?.19:.365,blunt?-.471:-.362,.61),
-    [.936,j+.093*h+(bent?.096:blunt?.041:.009),j-.205*h,w*(bent?.47:.381)],
-    [1.016,j+(bent?.223:.069)*h,j-.127*h,w*(blunt||bent?.263:.185)],
+    [.936,j+.093*h+(bent?.096:blunt?.041:.009),j-.075*h,w*(bent?.47:.381)],
+    [1.016,j+(bent?.223:.069)*h,j-.009,w*(blunt||bent?.263:.185)],
   ];
 }
 
@@ -76,19 +76,17 @@ function dorsal(s:Shape,p:Form,fin:string,edge:string){
   // below the surface of the skin, so they stay attached on a turn.
   function cloth(st:[number,number,number,number,number][],colours:string[],flip=1){
     const blades:Blade[]=st.map(([a,b,c,d,t])=>[[a,b*flip,0],[c,d*flip,0],t]);
-    s.foil(blades,side,colours);
-    if(!s.fine||p.body==='darter')return;
-    const [a,b]=blades[0], [c,d]=blades[blades.length-1];
-    for(let i=1;i<6;i++){
-      const u=i/6;
-      const tip:V3=[c[0]+(d[0]-c[0])*u,c[1]+(d[1]-c[1])*u,0];
-      for(const dir of [1,-1])s.tube([
-        [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,.017*dir],
-        [tip[0],tip[1],.004*dir],
-      ],[.0035,.0009],i%2?fin:edge,3);
-    }
+    s.fin(blades,side,colours,st.length>4?13:7);
   }
-  if(sail==='short'||sail==='split'||sail==='ribbon'){
+  if(p.id==='parrotfish'){
+    // One long, low dorsal joins a short rounded lobe at the back.
+    // The matching anal fin begins well behind the paired fins.
+    cloth([[.523,.226,-.597,.054,.018],[.451,.319,-.66,.102,.014],
+      [.334,.374,-.675,.214,.013],[.194,.394,-.632,.265,.009],
+      [.033,.38,-.541,.298,.003]],[fin,fin,fin,edge]);
+    cloth([[.045,.236,-.597,.052,.017],[-.061,.287,-.622,.111,.012],
+      [-.213,.303,-.661,.164,.009],[-.334,.279,-.587,.211,.004]],[fin,fin,edge],-1);
+  }else if(sail==='short'||sail==='split'||sail==='ribbon'){
     const tall=sail==='ribbon'?.26:sail==='split'?.193:.135;
     cloth([[.058,h*.81,-.464,h*.39,.018],[-.064,h+tall*.81,-.531,h*.43,.013],[-.13,h+tall,-.428,h*.69,.004]],[fin,edge]);
     if(sail==='split'){
@@ -96,24 +94,24 @@ function dorsal(s:Shape,p:Form,fin:string,edge:string){
     }
     cloth([[.038,h*.74,-.615,h*.22,.016],[-.159,h*.962,-.636,h*.31,.01],[-.447,h*.823,-.59,h*.627,.004]],[fin,edge],-1);
   }else{
-    const peak=h+(sail==='sail'?.245:sail==='flag'?.196:.156);
+    const peak=h+(sail==='sail'?.219:sail==='flag'?.182:sail==='comb'?.111:sail==='trailing'?.137:.153);
     const back=sail==='trailing'?-.892:sail==='veil'?-.728:-.61;
     const forward=sail==='flag'?.271:sail==='kite'?.063:.35;
     for(const sign of [1,-1]){
       const top=sign===1,high=top?peak:peak-(sail==='veil'?.018:.077);
       const start=top?.576:sail==='veil'?.314:.112;
-      const tip=top?forward:forward-.378;
+      const tip=top?forward:forward-(sail==='veil'?.244:.378);
       const notch=sail==='kite'?.094:sail==='flag'?.132:0;
       const main=top?fin:sail==='flag'?ink:fin;
       cloth([
         [start,h*(top?.68:.83),-.56,h*.239,.025],
         [start-.045,h*.877,back+.17,h*.486,.022],
         [start-.116,h*1.017,back+.041,h*.69,.017],
-        [tip+.04,high-.062,back,h*.835,.012],
-        [tip,high-.028,back+.016,high-.115-notch,.009],
-        [tip-.076,high-.006,back+.07,high-.081-notch,.006],
-        [tip*.79+back*.21,high,back*.8+tip*.2,high-.037-notch*.56,.003],
-        [tip*.641+back*.359,high-.005,back*.639+tip*.361,high-.018-notch*.35,.0015],
+        [tip+.036,high-.076,back,h*.876,.012],
+        [tip,high-.042,back+.016,high-.12-notch,.009],
+        [tip-.091,high-.019,back+.107,high-.096-notch,.006],
+        [tip*.71+back*.29,high,back*.695+tip*.305,high-.039-notch*.56,.003],
+        [tip*.554+back*.446,high-.004,back*.557+tip*.443,high-.014-notch*.35,.0015],
       ],[main,main,main,main,main,edge,top&&sail==='flag'?white:edge],sign);
     }
     if(sail==='comb')for(let i=0;i<7;i++){
@@ -141,12 +139,7 @@ function fanTail(s:Shape,p:Form,c:string,rim:string){
       [[-.847,sign*h*.637,0],[-1.147+(tail==='round'?.113:0),sign*h*.961,0],.008],
       [[-.695-tip,sign*h*.862,0],[-1.126+(tail==='round'?.088:0),sign*h,0],.002],
     ];
-    s.foil(blade,side,[c,c,c,rim]);
-    if(s.fine)for(let i=1;i<6;i++){
-      const u=i/6,r=.91*Math.sin(u*1.53);
-      const x=-1.158+fork*(1-r)+(tail==='round'?.118*r*r:0);
-      for(const d of [-1,1])s.tube([[-.772,sign*h*u*.2,.016*d],[x,sign*h*r,.01*d]],[.004,.0016],i===6?rim:c,3);
-    }
+    s.fin(blade,side,[c,c,c,rim],-8);
   }
 }
 
@@ -166,6 +159,20 @@ function fish(p:Form):RigSpec {
         const a=Math.cos(t),b=Math.cos(t+.39);
         wing(j,'fin',-.12+k*.46*a-bank,-.724+k*.48*Math.sin(t),trim-.307+.29*a,
           -.12+k*.46*b+bank,-.724+k*.48*Math.sin(t+.39));
+        // Buccal pumping opens the mouth first. A moment later the
+        // opercula open as the mouth closes, moving water out behind
+        // the head. Individuals at rest retain their own rhythm.
+        const cycle=c.t*(6.52+1.36*c.seed)+c.seed*7.4;
+        const rest=c.act==='sleep'?.49:1;
+        const intake=(.5+.5*Math.sin(cycle))**2;
+        const outflow=(.5+.5*Math.sin(cycle-2.27))**2;
+        const clean=c.station?.working?c.station.offer*c.station.stroke:0;
+        const feed=c.hunt?.catching??0;
+        j.rz[j.rig.jaw]=-Math.max(c.p.jaw,.049*intake*rest,.312*feed,.194*clean);
+        const flare=rest*(.017+.103*outflow)+.053*c.mv;
+        wing(j,'cover',0,flare,0);
+        const spread=.096+.158*(1-c.mv)+.063*Math.sin(t-1);
+        wing(j,'pelvic',-spread+bank*.6,-.163+.1*b,-.115,-spread-bank*.6,-.163+.1*a);
         if(flutter)j.rx[0]+=.062*Math.sin(c.t*2.8+c.seed*TAU);
       }
     }),
@@ -173,6 +180,7 @@ function fish(p:Form):RigSpec {
       const young=b.v.young,male=b.v.male;
       const tag=p.variant==='sex'?young||!male?'juvenile':'terminal':p.variant==='age'&&young?'young':'';
       const [back,flank,belly,fin,edge,tail]=(tag==='juvenile'||tag==='young')&&p.youngColour?p.youngColour:p.colour;
+      const h=p.h,w=p.w,lip=p.jaw,hinge=lip*.61-.149*h;
       const slices=sections(p),body=profile(slices,shade(back,flank,belly,39,123),{seg:11,soft:12});
       b.part('torso',null,[0,0,0],s=>{
         body(s,3,slices.length-1);
@@ -184,15 +192,39 @@ function fish(p:Form):RigSpec {
           spot(s,Math.min(x+.144,.87),p.jaw+.062,.0106,back,1.3,.9,1.9);
           spot(s,x-.08,y-.089,.009,white,1.6,.47,2.2);
         }
-        line(s,[[p.body==='flat'?.781:.856,p.jaw-.041],[.937,p.jaw-.032],[1.025,p.jaw-.012]],[.004,.021,.011],ink,1.8);
+        line(s,[[.829,hinge],[.932,lip-.067*h],[1.019,lip-.008]],[.003,.015,.009],ink,1.8);
         s.gaze(x,y,r,ink,{iris,lid:back,tilt:.054});
+        if(p.id==='parrotfish'){
+          // Two fused dental plates scrape against the reef.
+          s.hull([[.914,.013,-.061,.062],[.962,.004,-.051,.069],[1.006,-.011,-.043,.061],
+            [1.026,-.026,-.04,.032]],shade('#D4C088','#FFEFBD','#827453'),{seg:6,maxBends:2});
+        }
         dorsal(s,p,fin,edge);
-        const y0=-p.h*.76;
-        level(s,[[[.276,y0,.055],[.14,y0,.05],.014],[[.126,y0-.147,.13],[-.077,y0-.164,.119],.012],
-          [[-.011,y0-.19,.146],[-.082,y0-.177,.133],.003]],fin,edge);
-        if(p.filament)for(const d of [1,-1])s.tube([[.162,y0-.047,.09*d],[.031,y0-.17,.13*d],[-.293,y0-.26,.168*d],
-          [-.469,y0-p.filament,.135*d]],[.014,.01,.007,.002],edge,4);
       },{tag});
+      b.part('jaw','torso',[.825,hinge,0],s=>{
+        const beak=p.id==='parrotfish',tip=p.id==='piranha'?1.045:p.id==='archerfish'?1.026:1.008;
+        s.hull([[.784,hinge-.028*h,Math.min(hinge-.089*h,-.382*h),.437*w],
+          [.864,hinge,Math.min(hinge-.109*h,-.328*h),.493*w],
+          [.936,lip-.062*h,lip-.221*h,.371*w],
+          [tip-.024,lip-.034*h,lip-.156*h,.269*w],[tip,lip-.011,lip-.087*h,.183*w]],
+          shade('#342434',beak?'#D4CE9B':flank,beak?'#FFEFBD':belly,62,117),{seg:6,maxBends:2});
+      },{tag});
+      const y0=-p.h*.76;
+      b.pair('pelvic','torso',[.19,y0,.06],s=>{
+        s.fin([[[.276,y0,.055],[.14,y0,.05],.014],[[.126,y0-.147,.13],[-.077,y0-.164,.119],.012],
+          [[-.011,y0-.19,.146],[-.082,y0-.177,.133],.003]],[0,1,0],[fin,edge],5);
+        if(p.filament)s.tube([[.162,y0-.047,.09],[.031,y0-.17,.13],[-.293,y0-.26,.168],
+          [-.469,y0-p.filament,.135]],[.014,.01,.007,.002],edge,4);
+      },{tag,chiral:true});
+      // The trailing edge of the cover lifts at the root of the fin.
+      const cheek=p.eye[0]-.304;
+      b.pair('cover','torso',[cheek+.173,.017,w*.936],s=>{
+        s.foil([[[cheek+.169,.27*h,w*.86],[cheek+.133,-.48*h,w*.804],.009],
+          [[cheek+.053,.341*h,w*.932],[cheek+.018,-.518*h,w*.852],.013],
+          [[cheek-.019,.147*h,w],[cheek+.034,-.468*h,w*.901],.009],
+          [[cheek-.037,-.016*h,w*1.018],[cheek-.026,-.336*h,w*.966],.003]],side,
+          p.id==='regal_angelfish'?[flank,'#AAEAF4','#132941']:[flank,flank,back],[flank,back,ink]);
+      },{tag,chiral:true});
       b.part('tail','torso',[-.5,0,0],s=>{
         if(p.id==='royal_gramma')profile(slices,shade('#F3921A','#FEAC13','#FECE24'),{seg:11})(s,0,3);
         else body(s,0,3);
@@ -208,11 +240,7 @@ function fish(p:Form):RigSpec {
           [[x+.021,.063,z+span*.51],[x-.17,-.104,z+span*.61],.019],
           [[x-.034,.047,z+span*.932],[x-.257,-.076,z+span*.88],.011],
           [[x-.128,.018,z+span],[x-.182,-.038,z+span*1.03],.003]];
-        s.foil(st,[0,1,0],[fin,fin,edge]);
-        if(s.fine)for(let i=0;i<3;i++){
-          const t=i/3;
-          s.tube([[x-.04*t,-.06*t,z],[x-.079-.14*t,.04-.091*t,z+span*.93]],[.005,.001],i===0?edge:fin,3);
-        }
+        s.fin(st,[0,1,0],[fin,fin,edge],9);
       },{chiral:true,tag});
       b.muzzle=[1.016,p.jaw];
     }
@@ -299,14 +327,10 @@ const parrotfish=fish({id:'parrotfish',size:.238,body:'bass',tail:'crescent',sai
       for(const x of [-.364,-.107,.154,.39,.606])bar(s,x,.036,.294,.051,'#F4E6C8');
       spot(s,.163,-.223,.068,'#FC7964',2.3,.61);
     }else{
-      for(const [x,y] of [[-.314,.027],[-.127,.133],[-.10,-.082],[.103,.054],[.159,-.114],[.317,.122]]){
-        line(s,[[x-.04,y+.043],[x+.029,y],[x-.017,y-.056]],[.004,.022,.009],'#57D8BF');
-      }
       spot(s,.437,.144,.061,'#FFE05D',.79,1.03);
       line(s,[[.562,.224],[.65,.159],[.761,.175],[.814,.12]],[.024,.047,.057,.017],'#E87072');
       line(s,[[.595,.029],[.806,-.049],[.964,-.039]],[.012,.034,.025],'#FE7063');
     }
-    spot(s,.974,-.058,.062,white,1,.617,2);
   }
 });
 const bannerfish=fish({id:'bannerfish',size:.18,body:'spade',tail:'notch',sail:'flag',

@@ -1156,7 +1156,7 @@ export function animate(r: Rig, c: Cue): Joints {
       if (r.jaw >= 0) J.sx[r.jaw] = 1 - .16 * g;
     }
   }
-  if (r.jaw >= 0) { const open = Math.min(L.bite ?? 9, p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0)); J.rz[r.jaw] = -open; J.rz[r.head] += open * 0.75; }     // big jaws open upward
+  if (r.jaw >= 0) { const open = Math.min(L.bite ?? 9, p.jaw + (L.gape ?? 0.55) * pulse(t, L.gape ? 9 : 16, 1.9, s) * live * (c.act === 'idle' || c.act === 'sit' || (L.gape && c.act === 'swim') ? 1 : 0)); J.rz[r.jaw] = -open; if(r.head>=0)J.rz[r.head] += open * 0.75; }     // big jaws open upward
   for (const e of r.ears) {
     const sd = r.parts[e].side, f = pulse(t, 3.4, 0.22, s + sd * 0.31) * (1 - 0.7 * p.still);
     J.rz[e] = p.ears * 1.05 + f * 0.35; J.ry[e] = sd * (f * 0.5 - 0.12 * small * wave(t * 0.6, s + sd)); J.rx[e] = -sd * p.ears * 0.25;

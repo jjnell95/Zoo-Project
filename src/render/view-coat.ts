@@ -85,6 +85,30 @@ bool ancientSea = finish == ${SURFACE.silver} || finish == ${SURFACE.shell} || f
   finish == ${SURFACE.reptile} || finish == ${SURFACE.shark};
 bool plated = finish == ${SURFACE.armor} || finish == ${SURFACE.pebble};
 float fleckLight = 0.;
+// Overlapping arcs are anchored to the straight spine, including
+// across the moving tail joint. Let each row slim down at the wrist.
+// Fade the relief before a scale becomes smaller than a few pixels.
+float silvering = 0.;
+if (finish == ${SURFACE.broadScales} || finish == ${SURFACE.fineScales}) {
+  vec3 q = vHair;
+  float width = smoothstep(.078,.292,abs(q.z));
+  float trunk = width*smoothstep(-2.22,-1.43,q.x)*(1.-smoothstep(.771,1.14,q.x+.146*q.y));
+  float size = finish == ${SURFACE.broadScales} ? 6.06 : 9.78;
+  vec2 uv = vec2(q.x-.072*q.y*q.y, (q.y-.089*q.x+.016*q.x*q.x)*(1.047+.12*q.x*q.x));
+  uv = uv*size + vec2(.741,.133)*vCoatSeed;
+  vec2 footprint = fwidth(uv);
+  float grainSize = max(footprint.x,footprint.y);
+  float mask = trunk*(1.-smoothstep(.117,.338,grainSize));
+  float row = floor(uv.y+.5);
+  float h = uv.y-row;
+  float edge = fract(uv.x+row*.5-1.93*h*h+.5)-.5;
+  float groove = 1.-smoothstep(.021,.123+grainSize*.46,abs(edge));
+  float ridge = 1.-smoothstep(.028,.146+grainSize*.46,abs(edge-.178));
+  float flash = .5+.5*sin(1.946*row+floor(uv.x+row*.5-1.93*h*h+.5)*.922+q.y*.67);
+  coatHeight += mask*(.085*ridge-.212*groove+.076*(flash-.5));
+  silvering = mask*ridge*(.063+.424*flash);
+  diffuseColor.rgb += silvering*vec3(.017,.037,.046);
+}
 if (ancientSea || plated || finish == ${SURFACE.plume}) {
   vec3 p = vHair + vCoatSeed*vec3(17.,8.,4.);
   vec2 flank = vec2(p.x+.29*p.y, p.y+.4*p.z);
@@ -156,7 +180,7 @@ diffuseColor.rgb *= mix(vec3(.67,.61,.55),vec3(1.),smoothstep(-1.,.22,up.y));
 // A faint relief over the actual geometry. Derivatives fade to zero with
 // distance as the renderer selects smaller versions of the same texture.
 export const COAT_NORMAL = /* glsl */`
-normal = normalize(normal + vec3(-dFdx(coatHeight), -dFdy(coatHeight), 0.) * (.18 * fur + .45 * leather + .52 * scale + (ancientSea ? .58 : 0.)));
+normal = normalize(normal + vec3(-dFdx(coatHeight), -dFdy(coatHeight), 0.) * (.18 * fur + .45 * leather + .52 * scale + .4*silvering + (ancientSea ? .58 : 0.)));
 `;
 export const COAT_LIGHT = /* glsl */`
 {
@@ -167,6 +191,7 @@ export const COAT_LIGHT = /* glsl */`
   float angle = max(0.,dot(normal,normalize(vec3(-.42,.72,.55))));
   vec3 glint = vec3(.30,.36,.42) * pow(angle,32.) * wet * (1.-.52*shark + wetFur*clamp(grain.x*3.,-.63,.41));
   float sheen = fish * (.36+.64*ring) * max(0.,.45+.53*normal.y);
+  glint += silvering * vec3(.153,.231,.216)*(.19+1.31*pow(angle,5.)+.42*ring);
   glint += sheen * (vec3(.047,.136,.122) + vec3(.09,.11,.15) * clamp(coatHeight*3.,0.,1.));
   glint += vec3(.085,.138,.168) * ring * wet * smoothstep(-.5,.35, normal.y);
   glint += vec3(.051,.044,.031) * pow(angle,12.) * (leather*.34 + scale*.74 + fur*.44);

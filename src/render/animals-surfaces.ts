@@ -3,6 +3,8 @@ import type { SpeciesId } from '../content/ids.ts';
 // Codes travel in the alpha byte of each vertex. Keep each inside the
 // corresponding material band in view-coat (fish, smooth, shark, scale, fur).
 export const SURFACE = {
+  broadScales:59,
+  fineScales:61,
   silver: 65,
   shell: 78,
   whale: 81,
@@ -13,6 +15,18 @@ export const SURFACE = {
   plume: 236,
   wetFur: 249,
 } as const;
+
+// Side scales on the moving body only. Mandarinfish have a mucus
+// coat, and the large river fish already have modelled bony plates.
+export function reefSurface(id:SpeciesId){
+  switch(id){
+    case 'parrotfish':case 'garibaldi':case 'archerfish':case 'piranha':case 'blue_ram':
+      return SURFACE.broadScales;
+    case 'pajama_cardinal':case 'cardinal_tetra':case 'regal_angelfish':case 'copperband':case 'bannerfish':
+    case 'royal_gramma':case 'cleaner_wrasse':case 'yellow_tang':case 'discus':
+      return SURFACE.fineScales;
+  }
+}
 
 export function fossilCoat(id: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {
   switch (id) {
