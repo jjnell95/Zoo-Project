@@ -17,6 +17,9 @@ interface Options{
   cell?:boolean;
   survey?:number; // start from the whole zoo and cap the longest side of a new drawing
   hover?(p:Point):void;
+  /** An editor can temporarily claim a tile while keeping the same plot. */
+  pick?(p:Point):boolean;
+  pickKey?(e:KeyboardEvent):boolean;
 }
 
 export function areaMap(s:Sim,start:Area,options:Options){
@@ -80,6 +83,7 @@ export function areaMap(s:Sim,start:Area,options:Options){
   canvas.onpointerdown=e=>{
     if(!e.isPrimary||drag)return;
     const mouse=point(e);
+    if(!pan&&!e.shiftKey&&e.button===0&&options.pick?.(tile(mouse))){e.preventDefault();return;}
     drag={origin:tile(mouse),mouse,pan:pan||e.button!==0||e.shiftKey,from:{x,y},id:e.pointerId};
     canvas.setPointerCapture(e.pointerId);
   };
@@ -107,6 +111,7 @@ export function areaMap(s:Sim,start:Area,options:Options){
   };
   canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId){drag=undefined;box=initial;draw();}};
   canvas.onkeydown=e=>{
+    if(options.pickKey?.(e)){e.preventDefault();e.stopPropagation();return;}
     const d=({ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]} as Record<string,number[]>)[e.key];
     if(d){
       e.preventDefault();

@@ -50,7 +50,7 @@ const names=[...SPECIES_IDS].sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b
 let serial=0;
 const keys=<T extends object>(obj:T)=>Object.keys(obj) as (keyof T)[];
 
-export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget,editing?:RowEdit,findSpace=false):HTMLElement {
+export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget,editing?:RowEdit,findSpace:boolean|'walk'=false):HTMLElement {
   const sim=app.sim(), available=names.filter(id=>sim.canBuy(id).ok);
   const key=editing??(target?.nextTo?target:sim);
   const previous=editing?.draft??drafts.get(key),comparison=target&&comparing.get(target);
@@ -465,7 +465,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   const gap=btn('Fit a gap',()=>fitOnMap(),{icon:'map',title:'Fit an enclosure between the existing fences and paths'});
   const foot=h('div',{class:'pz-footer'},h('div',null,status,h('div',{class:'hp-dimensions'},dim,area)),notice,
     editing?btn('Back to walk',()=>editing.finish(),{icon:'left'}):
-      [!target&&btn('Exhibit walk',walk,{icon:'path',title:'Plan several habitats along a single path'}),
+      [!target&&btn('Exhibit walk',walk,{icon:'path',title:'Plan several habitats along a new or existing path (Shift + Y)'}),
         (!target||target.nextTo)&&gap],save,place);
   const sheet=h('div',{class:'hp-sheet'},main,foot);
   function walk(){
@@ -570,6 +570,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     if(panel)panel.scrollTop=0;
   }
   showAnimal();render();
-  if(findSpace)fitOnMap(true);
+  if(findSpace==='walk')walk();
+  else if(findSpace)fitOnMap(true);
   return sheet;
 }

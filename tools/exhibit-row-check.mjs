@@ -6,6 +6,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , html = 'dist/zoo-director.html', out] = process.argv;
+const follow = process.argv.includes('--follow');
 const mapCheck = process.argv.includes('--map');
 const arrivals = process.argv.includes('--arrivals');
 if (out) mkdirSync(out, { recursive: true });
@@ -34,7 +35,12 @@ try {
       import {newRow,rowHabitat,balanceRow,layoutRow} from './src/sim/exhibit-row.ts';
       import {walkSites} from './src/sim/walk-sites.ts';
       const s=field({freeBuild:true});
-      if(${arrivals}){
+      if(${follow}){
+        pave(s,28,5,1,s.state.entrance.y-4);
+        pave(s,12,18,16,1);
+        pave(s,36,11,1,8);
+        pave(s,28,19,9,1);
+      }else if(${arrivals}){
         const cat=rowHabitat(s,'tiger');
         cat.name='Fern Hollow';
         const row=newRow(cat);
@@ -95,14 +101,78 @@ try {
   await label('Habitat species').selectOption('zebra');
   await label('Habitat name').fill('Long Grass');
   await frames();await shot('designer');
-  await button('Exhibit walk').click();
+  if(follow){
+    await page.keyboard.press('Escape');await frames();
+    await page.keyboard.press('y');await frames();
+    await button('Exhibit walk').waitFor();await shot('paths');
+    await page.keyboard.press('y');await frames();
+    await page.keyboard.press('Shift+y');
+  }else await button('Exhibit walk').click();
   await label('Walk name').fill('The Water Gardens');
   const row=open.locator('.rw-sheet');
   for(const id of ['lion','archerfish','clownfish']){
     await label('Species to add').selectOption(id);
     await button('Add exhibit').click();
   }
-  if(!mapCheck){
+  if(follow){
+    for(const id of ['mallard','penguin','walrus']){
+      await label('Species to add').selectOption(id);
+      await button('Add exhibit').click();
+    }
+    await label('Land and water').selectOption('root_wall');
+    await frames();await shot('row');
+    await button('Follow paths').click();await frames();
+    const sheet=row.locator('.pd-sheet'),map=sheet.getByRole('application');
+    await shot('compact');
+    await button('Whole zoo').click();await frames();
+    const rect=await map.boundingBox(),k=rect.height/56;
+    const aim=(x,y)=>page.mouse.move(rect.x+rect.width/2+(x+.5-28)*k,rect.y+(y+.5)*k,{steps:4});
+    const box=async(x,y,w,h)=>{
+      await aim(x,y);await page.mouse.down();await aim(x+w-1,y+h-1);await page.mouse.up();await frames();
+    };
+    await box(21,11,7,6);
+    assert.ok(await button('Build here').isDisabled());
+    await shot('small');
+    await button('Find space').click();
+    await page.waitForFunction(()=>!document.querySelector('.pd-sheet .pz-footer .btn-main').disabled);
+    await button('Whole zoo').click();await frames();
+    await box(17,10,24,18);
+    await button('Fill area').click();
+    await button('Pin Walrus').click();await frames();
+    await aim(27,14);await page.mouse.down();await page.mouse.up();await frames();
+    await button('Unpin Walrus').waitFor();
+    await button('Center on area').click();await frames();await shot('pin');
+    await button('Clear pins').click();await frames();
+    await button('Center on area').click();await frames();
+    assert.ok(await button('Build here').isEnabled());
+    console.log(await sheet.innerText());
+    await shot('area');
+    await button('Next layout').click();await frames();
+    await button('Previous layout').click();
+    await button('3D preview').click();await frames();await shot('model');
+    await button('Golden hour preview').click();await frames();await shot('light');
+    await button('Zoo map').click();
+    await button('Save blueprint').click();
+    assert.match(await sheet.innerText(),/Saved in Blueprints/);
+    const paths=()=>page.evaluate(()=>[...window.menagerie.sim.state.world.path]);
+    const original=await paths();
+    await button('Build here').click();
+    const chooser=page.getByLabel('Choose exhibit to populate');
+    await chooser.waitFor();
+    assert.equal(await chooser.locator('option').count(),7);
+    assert.deepEqual(await paths(),original);
+    assert.equal(await page.evaluate(()=>window.menagerie.sim.state.exhibits.length),7);
+    await shot('built');
+    for(let k=0;k<7;k++){
+      await page.locator('.arrivals').getByRole('button',{name:/^Adopt [0-9]/}).click();
+      await button('Next exhibit').click();
+    }
+    assert.match(await page.locator('.rw-arrivals').innerText(),/All groups have arrived/);
+    await button('View exhibit').click();await page.keyboard.press('Escape');
+    await page.evaluate(()=>window.menagerie.view.focus(29,19,43));await frames();await shot('district');
+    assert.deepEqual(errors,[]);
+    console.log('Built seven exhibits on existing paths. All groups arrived and all paving stayed intact.');
+  }else if(!mapCheck){
     await button('One side').click();await frames();
     const width=async()=>Number((await row.locator('.pz-footer').innerText()).match(/(\d+) × \d+ tiles/)?.[1]);
     const full=await width();
@@ -115,6 +185,7 @@ try {
     await button('Undo walk edit').click();await frames();
     assert.equal(await width(),full);
   }
+  if(!follow){
   await button('Balance sides').click();
   if(mapCheck){
     await button('Fit to space').click();await button('Choose site').click();await frames();
@@ -270,6 +341,7 @@ try {
     await shot('walk');
     assert.deepEqual(errors,[]);
     console.log('Edited and placed four exhibits with one path, then adopted each group.');
+  }
   }
   }
 } catch (e) {

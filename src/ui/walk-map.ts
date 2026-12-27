@@ -1,19 +1,41 @@
 import type { Area } from '../core/blueprint.ts';
 import { areaMap } from './area-map.ts';
-import { clamp, edgeInfo, tx, ty } from '../core/grid.ts';
+import { clamp, edgeInfo, idx, tx, ty } from '../core/grid.ts';
 import type { Sim } from '../core/types.ts';
 import { coverOf, roomTiles } from '../sim/blueprint.ts';
 import { entranceTile } from '../sim/paths.ts';
 import { printZoo } from '../sim/print-zoo.ts';
-import type { WalkSite } from '../sim/walk-sites.ts';
+import type { Neighbor } from '../sim/neighbor-sites.ts';
 import { districtMap } from './district-map.ts';
 type Point={x:number;y:number};
-export function walkMap(s:Sim,start:Area,choose:(a:Area)=>void){
+interface Pins {
+  locations:Map<number,number>;
+  select:(t?:number)=>void;
+}
+export function walkMap(s:Sim,start:Area,choose:(a:Area)=>void,pins?:Pins){
   const w=s.state.world,gate=entranceTile(s);
-  let site:WalkSite|undefined,model:HTMLCanvasElement|undefined,approach:number[]=[];
+  let site:Neighbor|undefined,model:HTMLCanvasElement|undefined,approach:number[]=[];
   let labels:Point[]=[];
+  let center=start,target=-1,cursor:Point|undefined;
   let clip:Path2D|undefined,rim:Path2D|undefined;
-  const {canvas,buttons,draw}=areaMap(s,start,{choose,paint,
+  const {canvas,buttons,draw,refocus}=areaMap(s,start,{choose:q=>{center=q;choose(q);},paint,
+    pick(t){
+      if(!pins||target<0)return false;
+      pins.select(idx(w,t.x,t.y));
+      return true;
+    },
+    pickKey(e){
+      if(!pins||!cursor)return false;
+      if(e.key==='Escape')pins.select();
+      else if(e.key==='Enter'||e.key===' ')pins.select(idx(w,cursor.x,cursor.y));
+      else{
+        const d=({ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]} as Record<string,number[]>)[e.key];
+        if(!d)return false;
+        cursor={x:clamp(cursor.x+d[0],0,w.w-1),y:clamp(cursor.y+d[1],0,w.h-1)};
+        draw();
+      }
+      return true;
+    },
     label:'Walk site map. Drag to mark land. Arrow keys move the area. Shift and arrows resize. Use plus and minus to zoom.'});
   function paint(g:CanvasRenderingContext2D,box:Area,k:number,dragging:boolean){
     const edge=new Path2D();edge.rect(box.x,box.y,box.w,box.h);
@@ -55,6 +77,22 @@ export function walkMap(s:Sim,start:Area,choose:(a:Area)=>void){
       g.lineWidth=9/k;g.strokeStyle='#124444';g.stroke();
       g.lineWidth=4/k;g.strokeStyle='#6ef5e6';g.stroke();
     }
+    if(pins&&!dragging){
+      for(const [i,t] of pins.locations){
+        const x=tx(w,t)+.5,y=ty(w,t)+.5;
+        const r=clamp(k*.61,13,19)/k;
+        g.beginPath();g.moveTo(x,y);
+        g.bezierCurveTo(x-2.35*r,y-3.38*r,x+2.35*r,y-3.38*r,x,y);
+        g.fillStyle='#ffd256';g.fill();g.strokeStyle='#56340c';g.lineWidth=2/k;g.stroke();
+        g.fillStyle='#44280c';g.textAlign='center';g.textBaseline='middle';
+        g.font='bold '+r*1.17+'px sans-serif';g.fillText(String(i+1),x,y-1.59*r);
+      }
+      if(cursor){
+        g.fillStyle='#ffe99396';g.fillRect(cursor.x,cursor.y,1,1);
+        g.strokeStyle='#193020';g.lineWidth=7/k;g.strokeRect(cursor.x,cursor.y,1,1);
+        g.strokeStyle='#ffd644';g.lineWidth=3/k;g.strokeRect(cursor.x,cursor.y,1,1);
+      }
+    }
     const dot=(a:number,b:number,r:number,c:string)=>{
       g.beginPath();g.arc(a,b,r/k,0,Math.PI*2);g.fillStyle=c;g.fill();
       g.strokeStyle='#173e32';g.lineWidth=3/k;g.stroke();
@@ -62,7 +100,7 @@ export function walkMap(s:Sim,start:Area,choose:(a:Area)=>void){
     dot(tx(w,gate)+.5,ty(w,gate)+.5,12,'#fff2a8');
     for(const a of [box.x,box.x+box.w])for(const b of [box.y,box.y+box.h])dot(a,b,7,'#ffdc81');
   }
-  function show(q?:WalkSite){
+  function show(q?:Neighbor){
     site=q;
     if(q){
       approach=q.approach;
@@ -89,5 +127,13 @@ export function walkMap(s:Sim,start:Area,choose:(a:Area)=>void){
     }
     draw();
   }
-  return {canvas,buttons,show};
+  function aim(i:number){
+    target=i;
+    const t=pins?.locations.get(i);
+    const at=labels[i]??{x:center.x+center.w/2,y:center.y+center.h/2};
+    cursor=i<0?undefined:t!==undefined?{x:tx(w,t),y:ty(w,t)}:{x:Math.floor(at.x),y:Math.floor(at.y)};
+    if(cursor)canvas.focus({preventScroll:true});
+    draw();
+  }
+  return {canvas,buttons,show,aim,refocus:(q:Area)=>{center=q;refocus(q);}};
 }

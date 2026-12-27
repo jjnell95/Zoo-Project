@@ -1,6 +1,6 @@
 .projects .open-plaza { flex:.75; }
-.projects:has(.open-workshop:not([hidden])) .btn { padding-inline:.26rem; font-size:.9rem; }
-.projects:has(.open-workshop:not([hidden])) .ic { display:none; }
+.projects:has(:is(.open-workshop,.open-walk):not([hidden])) .btn { padding-inline:.26rem; font-size:.9rem; }
+.projects:has(:is(.open-workshop,.open-walk):not([hidden])) .ic { display:none; }
 .tr-stop-site { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:.24rem; align-items:center; }
 .tr-stop-site .ib { width:2rem; height:2rem; }
 .modal.plaza {width:min(62rem,calc(100vw - 1rem));}

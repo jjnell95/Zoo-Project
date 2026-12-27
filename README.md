@@ -114,6 +114,7 @@ For full control, open **Habitats** with **Shift + L**. Choose a species, shape 
 
 - **Animals** lets you combine up to three compatible species. Select **Edit group** to choose how many adult males, adult females and young to bring in. Review the suitability forecast for every species. If you shrink the fence after choosing the group, check **Room** before you adopt. The empty exhibit remembers the whole group, including young animals and companions.
 - **Enclosure → Fence sections** lets you paint individual stretches. Try a rock bluff at the back and reinforced glass along the viewing path.
+- **Terrain → Shape water** grows a lagoon, cove, winding river, oxbow, island or twin pools inside the enclosure. Click the model to position the water. Set the coverage, bank material and depth profile. Turn on the grid to see the shallows, swimming lanes and deep water. In a built habitat, choose **Edit terrain → Shape water → Use shoreline**. You can keep painting before you choose **Apply terrain**.
 - **Terrain → Paint terrain** sets the shoreline and ground cover. In **Shape hills**, drag to raise a ridge. The preview shows the peak and the animals’ preferred height. Water, foundations and fence edges stay level.
 - In **Arrange in 3D**, move a shelter or click a rock again to turn it. Try **Plants → Common reed → Group of 3** in a capybara pond. Alternate large clumps with small ones and leave a dry landing. **Q** and **E** turn the view, **G** toggles the grid, and **Ctrl + Z** and **Ctrl + Y** undo and redo placements.
 - **Enrichment** lets you choose toys and a feeding spot. Add a chase lure and set its course across clear land.
@@ -140,6 +141,18 @@ To design a planting brush, choose **Trees → any plant → Custom**. Pick up t
 Enter a name and choose **Save** to keep up to sixteen mixes in this browser. A saved zoo includes everything you planted. The brush library stays on this device. In scenarios the editor filters out types that still need research.
 
 Choose from 206 land animals, 56 aquatic animals, 64 prehistoric or recently extinct animals and four cryptids. The landscaping tools offer 56 ground materials, 16 barriers and 14 path surfaces. The 257 scenery pieces include 72 trees and perches, 51 shrubs, 45 grasses and flowering plants, 56 aquatic pieces, 25 rocks and eight garden decorations.
+
+## Fit more exhibits along a path
+
+Open **Paths → Exhibit walk** or press **Shift + Y**. Add up to ten exhibits. Each can have its own species, family, plants, pool and furnishings. Use the pencil on a card to open its full habitat designer. A line of habitats can share a wall, even when the animals need different fences.
+
+- **New path** — choose **Balance sides** to place habitats along both edges of one walk. Drag a numbered exhibit onto another in **Plan view** to swap them. Choose **Fit to space** to set a footprint, extra room and fixed sizes. **Choose site** checks the layout against the park.
+- **Existing paths** — choose **Follow paths**. Mark the area, including any bends or junctions, or use **Next path**. **Compact** saves land for later and **Fill area** grows exhibits into nearby corners. **Keep shapes** keeps all outlines intact. Hand-drawn details and arrangements keep their original shapes in every mode.
+- **Choose a view** — select a group in the list, then click land along the path to pin the exhibit to that tile. Select the group again to unpin it. A pin sets a location. The enclosure can still grow around it.
+- **Compare costs** — review the available and required tiles beside each group, predicted care and the price for the whole site. A solid planted retaining wall lets a tank and a land exhibit share an edge. **Share water filters** checks for running filters close enough to serve the new tanks. Clearing plants and rocks is optional.
+- **Build here** leaves the existing paths and furniture in place. Review and adopt the groups together or leave the enclosures empty for now. **Save blueprint** includes the nearby paving shown in the model.
+
+For one enclosure, press **Shift + B** to **Fill a gap**. Use **Zoo map** to find a site or draw a box over spare ground. **What fits?** compares animal groups for that outline. You can also select an existing exhibit and choose **Build next door**, **Resize exhibit** or **Resize exhibit → Divide**. Check both sides of a moved boundary before keeping the changes.
 
 ## Run a transport network
 
@@ -299,6 +312,8 @@ To take a picture, frame the view and press **P** or choose **Make a postcard** 
 | F | Shuffle a habitat plan or flip a blueprint |
 | C / Ctrl + X / Ctrl + V | Copy part of the zoo, move it, take up the last copy again |
 | Shift + L | Habitat designer |
+| Shift + B | Fill a gap between exhibits |
+| Shift + Y | Exhibit walk for new or existing paths |
 | Shift + H | Building Workshop |
 | Shift + J | Plaza designer |
 | Shift + T | Transport |

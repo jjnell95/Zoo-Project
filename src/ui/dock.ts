@@ -75,6 +75,7 @@ export class Dock {
   private again = btn('Reset', () => { this.app.sfx('click'); this.group.value = this.sort.value = ''; this.fillGrid(); }, { cls: 'unfilter', title: 'Show everything in the usual order' });
   private projects = h('div',{class:'projects',hidden:true},
     btn('Workshop',()=>this.app.workshop(),{icon:'house',title:'Design a building (Shift + H)',cls:'open-workshop'}),
+    btn('Exhibit walk',()=>this.app.habitat(undefined,undefined,'walk'),{icon:'paw',title:'Fit habitats beside new or existing paths (Shift + Y)',cls:'open-walk'}),
     btn('Plazas',()=>this.app.plaza(),{icon:'grid',title:'Design a plaza (Shift + J)',cls:'open-plaza'}),
     btn('Transport',()=>this.app.transport(),{icon:'train',title:'Build monorails and gondolas (Shift + T)',cls:'open-transport'}));
   private filters = h('div', { class: 'departments', hidden: true }, this.group, this.sort, this.again);
@@ -162,6 +163,7 @@ export class Dock {
     if (cat && panel && this.cat && panelOf(this.cat)?.id !== panel.id) this.likedOnly = liked;
     this.projects.hidden = !(cat === 'buildings' || cat === 'food' || cat === 'places' || cat === 'paths');
     this.projects.querySelector<HTMLElement>('.open-workshop')!.hidden=cat==='paths';
+    this.projects.querySelector<HTMLElement>('.open-walk')!.hidden=cat!=='paths';
     this.cat = cat; if (!same) this.held = this.tall = this.det.style.minHeight = ''; this.panel.hidden = !cat; app.root.classList.toggle('dock-open', !!cat); app.root.classList.remove('more-open'); this.panel.dataset.cat = cat ?? '';
     if (!cat) app.tools.set(null);
     else if (cat === 'clear') { if (itemKey) app.tools.setOpts({ clear: itemKey.slice(2) as ClearWhat }); this.drawClear(); app.tools.set({ kind: 'clear' }); }

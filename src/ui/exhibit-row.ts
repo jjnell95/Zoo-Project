@@ -1,3 +1,4 @@
+import { followPaths } from './path-district.ts';
 import { wallMenu } from './bank-wall.ts';
 import { compactWalk } from './compact-walk.ts';
 import { CORNERS, type Corner } from '../sim/walk-corners.ts';
@@ -148,7 +149,10 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   const right=h('div',{class:'pz-right'},h('div',{class:'rw-add'},browse,selector,add),
     h('div',{class:'rw-balance'},balance,line,use),list,note);
   const main=h('div',{class:'pz-body rw-main'},left,right);
-  const foot=h('div',{class:'pz-footer'},h('div',null,size,price),receipt,btn('Back to habitat',back,{icon:'left'}),fit,save,place);
+  const follow=btn('Follow paths',()=>{
+    fill(shell,followPaths(app,row,adopt.checked,()=>{fill(shell,main,foot);render();scroll();},close));scroll();
+  },{icon:'map',title:'Fit the exhibits beside paths you have already built.'});
+  const foot=h('div',{class:'pz-footer'},h('div',null,size,price),receipt,btn('Back to habitat',back,{icon:'left'}),fit,follow,save,place);
   const shell=h('div',{class:'rw-sheet'},main,foot);
   function open(i:number){
     const q=row.plots[i],draft=structuredClone(facing(row,q.design));

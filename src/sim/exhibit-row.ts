@@ -113,13 +113,10 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
   const a=sideSize(sizes,side,0,row.bank),b=sideSize(sizes,side,1,row.bank);
   const w=Math.max(a.width,b.width),h=a.depth+b.depth+1+Number(row.wide);
   if(w>PRINT_SIDE||h>PRINT_SIDE)return 'This walk is '+w+' × '+h+'. Fit within '+PRINT_SIDE+' × '+PRINT_SIDE+' by changing sides or reducing an exhibit.';
-  const surfaces=Array(w*h).fill(null),path=Array(w*h).fill(null);
-  const edging=Array(w*h).fill(null);
-  const print:Blueprint={name:cleanText(row.name,MOST_WORDS)||'Exhibit walk',w,h,soil:surfaces,path,edging,
-    rooms:[],fence:[],stands:[],plants:[]};
-  const pave=(x:number,y:number)=>{path[x+w*y]=row.surface;edging[x+w*y]=row.edging;};
+  const print=blankDistrict(row.name,w,h);
+  const pave=(x:number,y:number)=>{print.path[x+w*y]=row.surface;print.edging![x+w*y]=row.edging;};
   for(let x=0;x<w;x++)for(let y=a.depth;y<h-b.depth;y++)pave(x,y);
-  let joins=0,retaining=0;
+  let joins=0;
   for(const [d,line] of [a,b].entries()){
     let x=Math.floor((w-line.width)*row.align*.5),last:Size|undefined;
     const y=d?h-b.depth-1:a.depth;
@@ -135,9 +132,22 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
     }
   }
 
+  return combineHomes(s,row,print,homes,joins);
+}
+
+export function blankDistrict(name:string,w:number,h:number):Blueprint{
+  return {name:cleanText(name,MOST_WORDS)||'Exhibit walk',w,h,soil:Array(w*h).fill(null),path:Array(w*h).fill(null),
+    edging:Array(w*h).fill(null),rooms:[],fence:[],stands:[],plants:[]};
+}
+
+/** Combine individual designs at their final positions. A neighbour
+ * can border several groups. Check each pair of residents separately. */
+export function combineHomes(s:Sim,row:Pick<ExhibitRow,'bank'|'corners'>,print:Blueprint,
+  homes:RowLayout['homes'],joins=0):RowLayout|string{
+  const {w,h,path,soil:surfaces}=print,sizes=homes.map(q=>size(q.print));
   const walls=new Map<number,{from:number;id:BarrierId}>(),panels:number[]=[];
   const seats:{stand:PrintStand;start:number;end:number}[]=[];
-  let sharedWalk=0;
+  let sharedWalk=0,retaining=0;
   const walked=new Set<number>();
   const materials=new Map<number,BarrierId[]>();
   for(const [index,{x,y,print:p}] of homes.entries()){
@@ -156,7 +166,8 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
       // The panel has two residents. Keep an authored material when
       // either side already supplies one strong enough for both groups.
       const wetBank=sizes[other.from].tank!==sizes[index].tank;
-      let safe=materials.get(other.from);
+      const pair=other.from*homes.length+index;
+      let safe=materials.get(pair);
       if(!safe){
         const occupants=[p,homes[other.from].print].flatMap(room=>{
           const r=room.rooms[0];
@@ -168,7 +179,7 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
           safe=[row.bank];
         }else safe=sharedFences(s,occupants[0],occupants.slice(1))
           .sort((l,r)=>l.cost-r.cost).map(q=>q.id);
-        materials.set(other.from,safe);
+        materials.set(pair,safe);
       }
       const best=[other.id,id].filter(q=>safe.includes(q)).sort((l,r)=>BARRIERS[l].cost-BARRIERS[r].cost)[0]??safe[0];
       if(!best)return 'These residents need different walls. Move one group across the walk.';
