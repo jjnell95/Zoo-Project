@@ -266,6 +266,8 @@ export class Stage {
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
         sight.meal = meal; sight.posts = posts;
         if(watched.ledge?.start)sight.ledge=watched.ledge;
+        else if(watched.act==='sit'&&(watched.plan==='branch'||watched.plan==='perch'))
+          sight.ledge={x:watched.tx,y:watched.ty};
       }
       rig.follow(spot);
     } else rig.follow(at ? { x:at.x, up:at.y+.2, y:at.z } : this.transit.follow());

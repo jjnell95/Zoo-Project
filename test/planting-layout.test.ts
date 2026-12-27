@@ -53,7 +53,7 @@ test('animals like a laid-out mix of their own habitat as much as an even one, a
     'Tide pools': ['coast', 'tidal_rock'], 'Glacier margin': ['alpine', 'moraine'], Savanna: ['savanna', 'savanna'], 'Woodland glade': ['temperate', 'woodland'], 'Rainforest floor': ['rainforest', 'jungle'], 'Desert wash': ['desert', 'sand'],
     'Taiga lakeshore':['boreal','feather_moss'],'Rainforest ravine':['rainforest','rain_litter'],
     'Deciduous woodland':['temperate','bluebell_wood'],'Desert dunes':['desert','wind_sand'],
-    'Coast redwood forest':['temperate','sorrel_bed'],'High Sierra':['alpine','alpine_meadow'],
+    'Coast redwood forest':['temperate','sorrel_bed'],'High Sierra':['alpine','alpine_meadow'],'Orchid backwater':['rainforest','jungle'],
   };
   for (const mix of GARDENS.filter(g => g.layout)) {
     const [biome, soil] = home[mix.name], land = LANDSCAPES.find(l => l.name === mix.name);
@@ -150,7 +150,7 @@ test('mixes without a layout, or with one nobody knows, plant evenly as before',
 
 test('the four new landscapes keep small pools, a dry wash, matching plants and names of their own', () => {
   const [savanna, glade, rain, wash] = ['Savanna', 'Woodland glade', 'Rainforest floor', 'Desert wash'].map(n => LANDSCAPES.find(l => l.name === n)!);
-  assert.equal(new Set(GARDENS.map(g => g.name.toLowerCase())).size, GARDENS.length); assert.equal(LANDSCAPES.length, 15);
+  assert.equal(new Set(GARDENS.map(g => g.name.toLowerCase())).size, GARDENS.length); assert.equal(LANDSCAPES.length, 16);
   for (const land of LANDSCAPES) { const mix = landscapeMix(land); assert.ok(mix.ids.length <= 6 && new Set(mix.ids).size === mix.ids.length); assert.ok(mix.layout! in LAYOUTS); }
   for (const seed of seeds) {
     const s = field({ seed }), tiles = box(s, 8, 8, 30, 24), wet = (l: typeof savanna) => landscapeStroke(s, l, tiles).soils!.filter(id => TERRAIN[id].water).length / tiles.length;

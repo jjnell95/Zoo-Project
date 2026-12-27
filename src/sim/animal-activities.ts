@@ -7,7 +7,7 @@ import {LEAPERS} from '../core/ledge.ts';
 import {canScaleCave,hasRoof,hasSlab,seekLedge} from './ledges.ts';
 import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
-import {BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
+import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
 import {bankHunter} from '../core/fishing.ts';
 import {CANOPY_BIRDS,hovers,soars} from '../core/canopy.ts';
 import {isTreetop} from '../core/treetops.ts';
@@ -71,6 +71,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(adult&&a.sex==='m'&&fanTail(id))list.push({key:'fan',label:'Tail display'});
   if(canScaleCave(s,a)&&hasRoof(r))list.push({key:'cave',label:'Leap onto cave'});
   if(FIELD_ACTIONS[id])list.push({key:'observe',label:FIELD_ACTIONS[id]![0]});
+  if(BRANCH_CLIMBERS.has(id)&&r.limbs.length)list.push({key:'branch',label:id==='emerald_boa'?'Coil on branch':'Climb onto branch'});
   if((LEAPERS.has(id)||ROCK_BASKERS.has(id))&&hasSlab(s,r))list.push({key:'slab',label:'Bask on rock'});
   if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
@@ -118,7 +119,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
     const reason=leaveAlone(s,a,true);
     if(reason)return reason;
   }else if(a.aloft||a.flight||!aquarium&&a.z>.1||a.energy<22||a.sick||a.displayWith||a.familyWith||a.invitedTo||
-    hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','drink','bank'].includes(a.plan??''))
+    hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','branch','drink','bank'].includes(a.plan??''))
     return 'Let '+a.name+' finish first.';
 
   if(aquarium){
@@ -181,6 +182,9 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[]){
   const r=region(s,a.exhibit)!,sp=homeSpecies(a.species,false);
   switch(key){
     case 'haul':return haulOut(s,a,sp,peers)?'':'Clear a dry, open edge beside the saltwater pool.';
+    case 'branch':
+      return r.limbs.some(c=>!wetAt(s,c.tile)&&!peers.some(b=>b!==a&&b.plan==='branch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)
+        &&baskOn(s,a,sp,c,'branch'))?'':'Leave a clear approach to a free climbing branch.';
     case 'slab':case 'cave':
       if(key==='slab'&&ROCK_BASKERS.has(sp.id))
         return r.crags.some(c=>!wetAt(s,c.tile)&&!peers.some(b=>b!==a&&b.plan==='perch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)

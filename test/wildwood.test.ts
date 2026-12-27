@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { field } from './fixture-people.ts';
 import { TICKS_PER_MONTH, type SpeciesId } from '../src/core/types.ts';
-import { REGIONS } from '../src/content/regions.ts';
+import { regionalAnimals } from '../src/content/regions.ts';
 import { openStore } from '../src/saves.ts';
 import { loadSim, saveSim, createSim } from '../src/sim/sim.ts';
 import { customGame } from '../src/sim/designer.ts';
@@ -36,7 +36,8 @@ test('The blank landscape, separate exhibits, staffed building plan and live Wil
   assert.deepEqual(st.design,d);
   assert.ok(st.planning&&st.staff.length&&!st.tick);
   st.world.path.forEach((p,t)=>{if(p)assert.ok(connected(plan,t));});
-  const ids=Object.values(REGIONS).flatMap(r=>r.animals);
+  const ids=regionalAnimals(d);
+  assert.equal(ids.length,15);
   assert.deepEqual(new Set(st.animals.map(a=>a.species)),new Set(ids));
   for(const id of ids){
     const e=st.exhibits.find(e=>e.intended===id)!;

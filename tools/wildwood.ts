@@ -8,10 +8,10 @@ import { hash2 } from '../src/core/rng.ts';
 import { PROPS } from '../src/content/index.ts';
 import { noise, waterAt } from '../src/sim/world.ts';
 import { REGIONS, regionAt, type NatureSpecies, type RegionId } from '../src/content/regions.ts';
-import { newDesign, validGround, isGate, type ZooDesign } from '../src/content/zoo-design.ts';
+import { newDesign, validGround, isGate, seedFrom, type ZooDesign } from '../src/content/zoo-design.ts';
 import { openStore } from '../src/saves.ts';
 import { createSim, loadSim, saveSim } from '../src/sim/sim.ts';
-import { customGame, mixBiomes } from '../src/sim/designer.ts';
+import { customGame } from '../src/sim/designer.ts';
 import { naturePlan } from '../src/sim/nature-plans.ts';
 import { habitatPrint } from '../src/sim/habitat-print.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
@@ -35,7 +35,18 @@ const design:ZooDesign={
   wishlist:['moose','crested_porcupine','scottish_wildcat','bairds_tapir'],
   brief:'Follow the river through four landscapes. Plant shady glades for wildcats, shape a pond for moose or build a rocky den for porcupines. Set your own opening goals.',
 };
-mixBiomes(design);
+// This original four-district route predates the six-biome map brush.
+const wave=(f:number)=>Math.sin(2*Math.PI*f),seed=seedFrom(design.seed);
+design.region='taiga';
+design.patches={};
+for(let y=2;y<n-1;y++)for(let x=2;x<n-2;x++){
+  const tile=y*n+x;
+  if(!validGround(n,tile)||isGate(n,tile))continue;
+  const u=(x+.5)/n,v=(y+.5)/n;
+  const west=u<.5+.032*wave(1.47*v)+.11*(noise(9*u,6*v,seed+301)-.5);
+  const north=v<(west?.436:.54)+.039*wave(1.92*u)+.095*(noise(6*u,8*v,seed+302)-.5);
+  if(west||north)design.patches[tile]=west?(north?'rainforest':'deciduous'):'desert';
+}
 const sites:[NatureSpecies,number,number,Rot][]=[
   ['moose',38,49,0],
   ['sable',56,58,1],
@@ -148,7 +159,7 @@ for(const [x,y] of [[35,60],[24,36],[57,28],[43,16]]){
 }
 // Drifts of the same species run along the walks. Leave a low shoulder
 // beside the boardwalks and a gap in front of the animal windows.
-const flowers:Record<RegionId,PropId[]>={
+const flowers:Partial<Record<RegionId,PropId[]>>={
   taiga:['bilberry','twinflower','reindeer_lichen','heather','fireweed','dwarf_willow'],
   rainforest:['birds_nest_fern','bromeliad','red_ginger','jewel_orchid','philodendron'],
   deciduous:['bluebell','maidenhair','foxglove','hazel','snowdrop','wild_rose'],
@@ -165,7 +176,7 @@ for(let y=3;y<n-3;y++)for(let x=3;x<n-3;x++){
   const scatter=(edge||fence?.26:.025)+(lush-.35)*.75;
   if(r(9)>scatter*(dry?.61:1.18))continue;
   const tree=!edge&&r(11)<(dry?.12:.31)+(fence?.12:0);
-  const set=tree?REGIONS[id].canopy:flowers[id];
+  const set=tree?REGIONS[id].canopy:flowers[id]!;
   const pick=Math.min(.999,.78*noise(x/3,y/3,83)+.22*r(1));
   const def=set[Math.floor(pick*set.length)],big=PROPS[def].size===2;
   const count=big||PROPS[def].kind==='rock'?1:1+Math.floor(r(14)*2.5);

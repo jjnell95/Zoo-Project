@@ -156,6 +156,8 @@ export interface Cue {
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
   paddling?:boolean;                        // surface swimmer displaying or preening
+  branch?:number;                         // blend onto a crossbar
+  branchRadius?:number;                   // in the animal's own drawing units
   observing?:number;                       // progress through a short species display
   dig?:boolean;                              // digging in the soil
   displayTime?:number;                       // seconds since both birds arrived

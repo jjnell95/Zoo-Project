@@ -43,6 +43,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.flight.circle&&t>.21&&t<.79)return 'Soaring in a thermal';
   }
   if(a.plan==='fish'&&a.act==='swim')return a.species==='brown_pelican'?'Plunge fishing':'Fishing together';
+  if(a.plan==='branch')return a.act!=='sit'?'Approaching a branch':a.species==='emerald_boa'?'Coiled on a branch':'Basking on a branch';
   if(a.ledge&&a.plan==='perch')return ledgeWord(a,s.state.tick);
   if(a.plan==='haul')return a.act==='sit'?'Resting on shore':a.act==='sleep'?'Asleep on shore':'Hauling out onto the beach';
   if(a.plan==='launch')return 'Heading to the pool';

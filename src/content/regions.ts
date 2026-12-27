@@ -113,7 +113,7 @@ export const regionAt=(d:{region?:RegionId;patches?:Record<number,RegionId>},til
 export const featuredRegion=(id:SpeciesId)=>REGION_IDS.find(k=>REGIONS[k].animals.some(a=>a===id));
 
 /** Lead with one species per painted biome, then the rest of each group. */
-export function regionalAnimals(d:{region?:RegionId;patches?:Record<number,RegionId>}):SpeciesId[]{
+export function regionalAnimals(d:{region?:RegionId;patches?:Record<number,RegionId>}):NatureSpecies[]{
   const ids=new Set<RegionId>(d.region?[d.region]:[]);
   for(const id of Object.values(d.patches??{}))ids.add(id);
   const groups=[...ids].map(id=>REGIONS[id].animals);

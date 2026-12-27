@@ -73,6 +73,18 @@ function hold(J: Joints, l: Limb, p: V3, pole: V3, along: V3 | null = null, most
   const m = J.m, at = J.rig.parts[0].at, q: V3 = [p[0] - m[3], p[1] - m[7], p[2] - m[11]], into = (v: V3): V3 => [m[0] * v[0] + m[4] * v[1] + m[8] * v[2], m[1] * v[0] + m[5] * v[1] + m[9] * v[2], m[2] * v[0] + m[6] * v[1] + m[10] * v[2]], r = into(q);
   reach(J, l, r[0] + at[0], r[1] + at[1], r[2] + at[2], into(pole), along && into(along), most);
 }
+/** Bring the toes to opposite faces of a round branch, letting a
+ * small climber on a thick log stand nearer the crown of the bark. */
+export function gripBranch(j:Joints,c:Cue){
+  const r=c.branchRadius!,u=c.branch!;
+  for(const l of limbsOf(j.rig)){
+    const sole=j.rig.legs.find(q=>q.upper===l.upper)!.sole;
+    const a=Math.min(.923,.86*Math.abs(sole[2])/r);
+    const p:V3=[sole[0],u*(r*(Math.cos(a)-1)-.006),mix(sole[2],l.side*r*Math.sin(a),u)];
+    hold(j,l,p,[l.front?-.79:.79,.13,l.side*.91]);
+  }
+}
+
 /** Where a point of the body is now, given where it was drawn. */
 function whereIs(J: Joints, p: V3): V3 { const m = J.m, at = J.rig.parts[0].at, x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2]; return [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]]; }
 /** Turn the body and move it so that a point of it, given where it was drawn, comes to rest at another. */

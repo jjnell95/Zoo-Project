@@ -1,3 +1,4 @@
+import { gripBranch } from './animals-climbing.ts';
 // Squamates. Coordinates are measured from the middle of
 // the trunk. The tail accounts for more than half the length on an iguana.
 import { bands, blot, shade, stripe, type RigBuilder, type Shape, type Slice, type V3 } from './animals-rig.ts';
@@ -260,6 +261,7 @@ function lizard(kind: Kind, size: number, tail: number, y: number, h: number, w:
       swimPitch: 0.095,
       stride: ch ? 0.77 : 1.23,
       pose: (j, c) => display(j, c, kind),
+      stroke(j,c){if(c.branch)gripBranch(j,c);},
     },
     sitter(c) {
       c.p.fan = frilled || skink || iguana ? 1 : 0;

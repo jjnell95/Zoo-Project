@@ -12,7 +12,7 @@ import { checkRun, lineUp, prepareRun, reserveReel, runGait } from './lure-run.t
 import { dish, seatDistance } from './meals.ts';
 import { LEAPERS } from '../core/ledge.ts';
 import { hasRoof, keepLedge, startLeap, seekLedge } from './ledges.ts';
-import { BEARS, FIELD_ACTIONS, WATCH_TICKS, SCENT_TICKS, ROCK_BASKERS } from '../core/wildlife.ts';
+import { BRANCH_CLIMBERS, BRANCH_TICKS, BEARS, FIELD_ACTIONS, WATCH_TICKS, SCENT_TICKS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { SHORES_REPTILES,HERPS_ANIMALS } from '../content/ids.ts';
 import { BUILDINGS, PROPS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import { angDiff, clamp, footprint } from '../core/grid.ts';
@@ -350,13 +350,13 @@ const toysFor = (s: Sim, sp: SpeciesDef, r: Region) => r.toys.filter(b =>
   likedToys(sp.id).includes(b.def) && (b.def !== 'hot_spring' || canBathe(springAccess(s, b), sp.id)));
 
 /** Off to the foot of a flat rock. arrive() does the last step up. */
-export function baskOn(s:Sim,a:Animal,sp:SpeciesDef,c: Crag): boolean {
+export function baskOn(s:Sim,a:Animal,sp:SpeciesDef,c:Crag,plan:'perch'|'branch'='perch'): boolean {
   const w=s.state.world.w,mask=maskFor(sp,false);
   const foot=[c.tile-w,c.tile+1,c.tile+w,c.tile-1]
     .filter(t=>s.d.exhibitAt[t]===a.exhibit&&standable(s,t,mask)&&Math.abs(t%w-c.tile%w)<=1)
     .map(t=>centre(s,t))
     .sort((p,q)=>Math.hypot(p.x-a.x,p.y-a.y)-Math.hypot(q.x-a.x,q.y-a.y));
-  return foot.some(p=>setOut(s,a,sp,'perch',p.x,p.y));
+  return foot.some(p=>setOut(s,a,sp,plan,p.x,p.y));
 }
 
 function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
@@ -394,6 +394,8 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   const dens = r.dens.filter(b => fitsIn(b, sp)), toys = toysFor(s, sp, r);
   const mate = !young && a.happiness > 65 ? peers.find(b => b.species === a.species && b.sex !== a.sex && canPair(a,b) && colonyPair(s,a,b) && b.happiness > 65 && !b.pregnant && !a.pregnant && grown(s, b)) : undefined;
   const lively = (young ? 3.6 : a.happiness > 55 ? (PLAYFUL.has(sp.id) ? 1.3 : 0.45) : 0.05) * (sick || old || (slow && sp.id !== 'giant_panda') ? 0.2 : 1), cheer = (sick ? 0.2 : 1) * (a.happiness > 45 ? 1 : 0.5);
+  const limbs=BRANCH_CLIMBERS.has(sp.id)&&!sick?r.limbs.filter(c=>!wetAt(s,c.tile)&&
+    !peers.some(b=>b!==a&&b.plan==='branch'&&Math.hypot(b.tx-c.x,b.ty-c.y)<1.1)):[];
   const dam = young ? peers.find(b => b.id === a.dam) : undefined, behind = dam ? Math.hypot(dam.x - a.x, dam.y - a.y) - bodyFor(s, dam).fore - 0.4 : 0, crags = ROCK_BASKERS.has(sp.id) && !sick ? r.crags.filter(c => !peers.some(b => b !== a && b.plan === 'perch' && Math.hypot(b.tx - c.x, b.ty - c.y) < 1.1)) : [];
   const swims = sp.water === 'swim' && r.wet.length > 0, leaves = sp.diet === 'browser' && larder(s, r, sp.id, shareOf(s, a)).length > 0;
   const options: [number, () => boolean][] = [
@@ -429,6 +431,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     }],
     [r.boughs.length && CANOPY_BIRDS.has(sp.id) && !sick && a.energy > 32 && (!young || growth(s,a)>.58) ? 14 : 0, () => takeWing(s,a,r,peers,bodyFor(s,a))],
     [isTreetop(sp.id) && !sick ? (cold && dens.length ? 3 : 110) : 0, () => toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit))],
+    [limbs.length?7:0,()=>baskOn(s,a,sp,pick(st,limbs),'branch')],
     [LEAPERS.has(sp.id) ?
       !sick&&(r.crags.length||!young&&hasRoof(r))?2.6:0 : crags.length?2.6:0,
       () => LEAPERS.has(sp.id)?seekLedge(s,a,r,peers):baskOn(s,a,sp,pick(st,crags))],
@@ -517,7 +520,7 @@ function follow(s: Sim, a: Animal, sp: SpeciesDef, dam: Animal): boolean {
   const fair = s.d.exhibitAt[tileAt(s, x, y)] === a.exhibit && standable(s, tileAt(s, x, y), maskFor(sp, false)); return setOut(s, a, sp, 'herd', fair ? x : x0, fair ? y : y0, Math.hypot(x0 - a.x, y0 - a.y) > 3 ? 'play' : 'walk');
 }
 /** The flat rock it is lying on or climbing, if any. */
-const cragOf = (r: Region, a: Animal): Crag | undefined => r.crags.find(c => Math.hypot(c.x - a.tx, c.y - a.ty) < 0.05);
+const cragOf = (r: Region, a: Animal): Crag | undefined => (a.plan==='branch'?r.limbs:r.crags).find(c => Math.hypot(c.x - a.tx, c.y - a.ty) < 0.05);
 
 /** It got where it was going. Get on with it. */
 function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
@@ -598,6 +601,15 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       const b = peers.filter(q => q !== a && q.species === a.species &&
         (a.plan!=='court'||(a.sex!==q.sex&&canPair(a,q)&&colonyPair(s,a,q)&&grown(s,q)))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
       settle(s, a, b && Math.hypot(b.x - a.x, b.y - a.y) < 0.9 + lengthOf(bodyFor(s, a)) ? a.plan : 'idle', 45, 95, b?.x, b?.y); break;
+    }
+    case 'branch': {
+      const d=(c:Crag)=>Math.hypot(c.x-a.x,c.y-a.y);
+      const limb=r.limbs.filter(c=>d(c)<1.7&&!wetAt(s,c.tile)&&
+        !peers.some(b=>b!==a&&b.plan==='branch'&&b.act==='sit'&&Math.hypot(b.tx-c.x,b.ty-c.y)<.05))
+        .sort((p,q)=>d(p)-d(q))[0];
+      if(limb)settle(s,a,'sit',BRANCH_TICKS,BRANCH_TICKS,limb.x,limb.y);
+      else{a.plan=null;settle(s,a,'idle',15,40);}
+      break;
     }
     case 'perch': { if(a.ledge){startLeap(s,a,r,peers);break;} const c = r.crags.filter(q => Math.hypot(q.x - a.x, q.y - a.y) < 1.7).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0]; if (!c) { a.plan = null; settle(s, a, 'idle', 15, 40); break; } settle(s, a, 'sit', 220, 480, c.x, c.y); break; }
     case 'play': {
@@ -682,7 +694,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
   else if (warned(s, a, sp.id, peers)) { /* back turned, quills up */ }
   // The young drop what they are doing when mother moves on.
   else if ((tick + a.id) % 10 === 5 && !grown(s, a) && a.dam && a.plan!=='chorus' && (a.act === 'idle' || a.act === 'sit' || a.act === 'groom' || (a.act === 'eat' && a.plan !== 'feed'))) { const dam = peers.find(b => b.id === a.dam); if (dam && dam.plan && MOVING.has(dam.act) && dam.plan !== 'play' && Math.hypot(dam.x - a.x, dam.y - a.y) > bodyFor(s, dam).fore + 0.8) follow(s, a, sp, dam); }
-  if (a.plan === 'perch' && a.act === 'sit') {
+  if ((a.plan === 'perch'||a.plan==='branch') && a.act === 'sit') {
     if(a.ledge){keepLedge(s,a,r,peers);return;}
     const c = cragOf(r, a); if (!c) { a.plan = null; settle(s, a, 'idle', 5, 20); return; }
     const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy), step = Math.min(d, 0.075); if (d > 1e-3) { a.x += dx / d * step; a.y += dy / d * step; }

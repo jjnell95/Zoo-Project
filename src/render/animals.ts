@@ -32,12 +32,12 @@ import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
 import { biteHeight, mealAt, Mouthfuls } from './animals-meal.ts';
 import { dish } from '../sim/meals.ts';
 import { bathAt, isElephant } from '../core/elephants.ts';
-import { BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
+import { BRANCH_TICKS, BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
-import { traceSpine } from './animals-snakes.ts';
+import { traceSpine, drape } from './animals-snakes.ts';
 import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
 import { activeToy, foraging } from '../core/enrichment.ts';
 import { drawnSize, STANCE_SAMPLE } from '../core/bodies.ts';
@@ -355,7 +355,7 @@ export class AnimalRenderer {
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
       const tilt=c.act==='swim'||L.swimmer?0:L.tilt*(1-.91*upright);
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!L.serpentine && !L.swimmer && !c.ledge && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
+      if (!L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
@@ -399,7 +399,10 @@ export class AnimalRenderer {
         high.last = J.copy(high.last); high.tick = sim.state.tick;
       }
       if (high) { k.seat ??= new Float32Array(16); writeMatrix(k.seat, 0, J, 0); }
-      if (L.serpentine) traceSpine(J, w, root, k.floor - k.y, this.relief);
+      if (L.serpentine) {
+        if(c.branch!==1)traceSpine(J,w,root,k.floor-k.y,this.relief);
+        if(c.branch)drape(J,c);
+      }
       if (!L.swimmer) k.apart += ((c.act === 'swim' ? 1 : standOut(k.rig.light, groundLight(w, k.x, k.z))) - k.apart) * (1 - Math.exp(-c.dt * 2));
       // Warm colours vanish first with depth. Keep the markings clear at eye level.
       const lit = L.swimmer && !k.beach ? (1 - c.dry) * (1 - c.over) : 0, depth = Math.max(0,1-k.y / TANK_DEPTH);
@@ -521,7 +524,7 @@ export class AnimalRenderer {
    *  `lamp` says the lamp throws shadows of its own. `close` is the wildlife camera, where each foot gets a firm line of shade that shows past the hoof. */
   ground(out: Blobs, dark: number, w: World, lamp = false, close = false): void {
     for (const k of this.actors.values()) {
-      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' || k.a.aloft || k.cue.ledge ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
+      const L = k.rig.plan; if (k.away) continue; if (k.cue.act === 'swim' && !L.swimmer) continue; const up = L.swimmer || k.cue.act === 'fly' || k.cue.act === 'perch' || k.a.aloft || k.cue.ledge || k.cue.branch ? Math.max(0, k.floor - k.ground) : 0, long = k.rig.spec.len * k.scale * 0.42, wide = Math.max(k.rig.halfW * 1.5, k.rig.spec.len * 0.13) * k.scale;
       if (k.sink > 0.05) continue; const body = bodyPatch(dark, long, k.rig.light, groundLight(w, k.x, k.z), lamp && !L.swimmer), alike = body.alike;
       const ledge=k.a.ledge,pose=k.cue.ledge;
       if(ledge&&pose&&pose.across>.79){
@@ -730,6 +733,12 @@ export class AnimalRenderer {
     c.shower=c.waterDrop===undefined?undefined:bathAt(a,sim.state.tick-1+alpha);
     if (act !== c.act) { c.act = act; c.style = hash2(a.id, a.actUntil, 7); }
     c.brooding = !!a.damOfYoung; c.peek = act === 'sit' && a.plan === 'peer' ? 1 : 0; c.bath = spring && act === 'enrich' ? 1 : 0; c.carry = a.plan === 'catch';
+    if(a.plan==='branch'&&act==='sit'&&a.z>0){
+      const left=a.actUntil-sim.state.tick+1-alpha;
+      const u=clamp(Math.min((BRANCH_TICKS-left-12)/19,left/13),0,1);
+      c.branch=u*u*(3-2*u);
+      c.branchRadius=.065/.44*a.z/k.scale;
+    }else c.branch=c.branchRadius=undefined;
     c.observing=act==='enrich'&&a.plan==='observe'?Math.max(0,Math.min(1,1+(sim.state.tick-1+alpha-a.actUntil)/WATCH_TICKS)):undefined;
     c.dig=act==='enrich'&&a.plan==='dig';
     c.paddling=a.species==='trumpeter_swan'&&waterAt(w,x,z);

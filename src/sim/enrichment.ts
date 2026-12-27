@@ -28,7 +28,7 @@ export function leaveAlone(s:Sim,a:Animal,swim=false) {
   if(a.plan==='toy'||a.invitedTo)return `${a.name} already has an activity.`;
   if(a.aloft || a.flight || (a.z>.1&&!(swim&&s.d.byId.exhibit(a.exhibit)?.tank)) || !(swim&&a.act==='swim')&&!['idle','walk','groom','play','sit','run'].includes(a.act) ||
     a.familyWith||a.displayWith||a.plan==='chorus'||a.plan==='dig'||a.plan==='launch'||a.plan==='dive'||
-    a.plan==='drink' || a.plan==='bank' || a.plan==='chase' || a.plan==='court' || a.plan==='bolt' || a.plan==='perch')
+    a.plan==='drink' || a.plan==='bank' || a.plan==='chase' || a.plan==='court' || a.plan==='bolt' || a.plan==='perch' || a.plan==='branch')
     return `${a.name} is busy. Try again in a moment.`;
 }
 

@@ -16,6 +16,34 @@ const HIDE: Record<Kind, Skin> = {
   rattlesnake: ['#C09063', '#D6AD79', '#EBD09E', '#5D3B29', '#FFF0C1'],
 };
 
+/** Follow the cylinder of the branch. One link of the spine is one
+ * unit long. Match the chord of each turn to that length so the
+ * overlapping sections stay together across different branch sizes. */
+export function drape(j:Joints,c:Cue){
+  const u=c.branch!,b=c.branchRadius!,m=j.m;
+  const radius=b+.481;
+  const pitch=.339,across=Math.sqrt(1-pitch*pitch),step=2*Math.asin(across/(2*radius));
+  const head=j.rig.head;
+  for(let i=0;i<j.rig.parts.length;i++){
+    const [s,h]=j.rig.parts[i].at,o=i*12;
+    const mix=(k:number,v:number)=>{m[o+k]+=u*(v-m[o+k]);};
+    if(i===head||s>6.5){
+      // Rest the chin flat on the upper side of the branch.
+      mix(0,1);mix(1,0);mix(2,0);mix(3,6.5*pitch+s-6.5);
+      mix(4,0);mix(5,1);mix(6,0);mix(7,h+.016);
+      mix(8,0);mix(9,0);mix(10,1);mix(11,0);
+      continue;
+    }
+    const angle=step*(s-6.5),mid=angle+.5*Math.sign(s)*step;
+    const sin=Math.sin(mid),cos=Math.cos(mid);
+    // X follows the spine, Y points away from the bark.
+    const centre=s===0?Math.cos(step*.5):1;
+    mix(0,pitch);mix(1,0);mix(2,-across);mix(3,s*pitch);
+    mix(4,-across*sin);mix(5,cos);mix(6,-pitch*sin);mix(7,radius*Math.cos(angle)*centre-b);
+    mix(8,across*cos);mix(9,sin);mix(10,pitch*cos);mix(11,radius*Math.sin(angle)*centre);
+  }
+}
+
 /** A snake spans several terrain triangles, sometimes with only its tail
  * still in the water. Sample the posed spine in world space. Adjacent
  * sections share a height at the pivot. A raised hood carries its own

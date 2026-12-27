@@ -66,7 +66,7 @@ export interface PropDef extends Unlockable {
   appeal: number;        // guest scenery value
   flexible?: boolean;    // marine plants that bend around swimmers
   salinity?: 'fresh' | 'salt'; // submerged aquarium plants default to marine water
-  needs?: 'land' | 'water' | 'tank' | 'any' | 'tidal'; // default land. Tidal plants grow in salt ponds and marine tanks.
+  needs?: 'land' | 'bank' | 'water' | 'tank' | 'any' | 'tidal'; // default land. Tidal plants grow in salt ponds and marine tanks.
   relic?: boolean;       // here before the zoo was: never for sale, free to clear, may stay as scenery. Listed in RELIC_IDS, not PROP_IDS
 }
 

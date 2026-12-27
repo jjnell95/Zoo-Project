@@ -181,7 +181,15 @@ class Page {
     const pool = this.pool(t), x = t % w.w, y = Math.floor(t / w.w), here = d.propsAt.get(t) ?? [], p = this.p;
     // Low plants fill the corners in one order and a slim tree or a stone takes the last, so a fuller planting adds to a lighter one and moves nothing.
     const out: Laid[] = [], used = new Set(here.map(q => (q.x - x >= 0.5 ? 1 : 0) | (q.y - y >= 0.5 ? 2 : 0))), turn = Math.floor(hash2(y, x, this.seed + 7) * 4), corners = [0, 3, 1, 2].map(k => k ^ turn).filter(k => !used.has(k));
-    const put = (def: PropDef, last = false) => { const q = def.size === 2 ? -1 : (last ? corners.pop() : corners.shift()) ?? -2; if (q > -2) out.push({ def: def.id, x: x + (q < 0 ? 0.5 : 0.25 + (q & 1) * 0.5), y: y + (q < 0 ? 0.5 : 0.25 + (q >> 1) * 0.5) }); };
+    const put = (def: PropDef, last = false) => {
+      // Some bushes (e.g. jade vine) fill all four corners too.
+      if(def.size===2){
+        if(!out.length&&!here.length)out.push({def:def.id,x:x+.5,y:y+.5});
+        return;
+      }
+      const q=last?corners.pop():corners.shift();
+      if(q!==undefined)out.push({def:def.id,x:x+.25+(q&1)*.5,y:y+.25+(q>>1)*.5});
+    };
     const trunk = this.tree(t);
     if (trunk) {
       const taken = trunk.from < wooded(full) && !this.crowded(x, y), whole = trunk.def.size === 2;
@@ -200,7 +208,11 @@ class Page {
     // Beds spread first. Only then do they grow thicker.
     let n = Math.max(h < 0.03 * full ? 1 : 0, planted ? Math.min(4, Math.floor(want * (1 + 0.1 * pass) + h * 1.7 - 0.4)) : 0);
     if (trunk || out.length) n = Math.min(3, n);
-    for (let i = here.filter(q => !/tree|rock/.test(PROPS[q.def].kind)).length; i < n && from.length; i++) { const def = this.bedding(from, share, x, y, i); if (def) put(def); }
+    for (let i = here.filter(q => !/tree|rock/.test(PROPS[q.def].kind)).length; i < n && from.length; i++) {
+      const def = this.bedding(from, share, x, y, i);
+      if(def)put(def);
+      if(def?.size===2)break;
+    }
     return out;
   }
   /** Low beside a path and a little higher behind it, so a planted walk opens like a stage. */
@@ -228,7 +240,14 @@ class Page {
       out.rank = bed - 1 + cover; out.want = p.thick * (0.55 + 0.6 * clamp(out.rank / 0.25, 0, 1));
     }
     const n = Math.min(4, Math.floor(out.want + hash2(x, y, this.seed + 541) * 1.7 - 0.4));
-    for (let i = 0; i < n; i++) { const def = this.bedding(out.from, out.share, x, y, i); if (def) out.leaf += leafOf(def); }
+    for (let i = 0; i < n; i++) {
+      const def=this.bedding(out.from,out.share,x,y,i);
+      if(def?.size===2){
+        if(i===0&&!trunk)out.leaf+=leafOf(def);
+        break;
+      }
+      if(def)out.leaf+=leafOf(def);
+    }
     return out;
   }
   /** How full a planting has to be before the bed on this tile is planted: when all the trees round about, and every bed that comes before it, still leave some of the

@@ -4,7 +4,7 @@ import { PROP_IDS, PROPS, TERRAIN } from '../content/index.ts';
 import { growsOn, tankPlant } from '../core/roots.ts';
 import { leafOf, suits } from './suitability.ts';
 import { LEAPERS } from '../core/ledge.ts';
-import { ROCK_BASKERS } from '../core/wildlife.ts';
+import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 
 export type Layer = 'canopy' | 'undergrowth' | 'stone';
@@ -26,7 +26,7 @@ const palette: Partial<Record<Biome,PropId[]>> = {
   coast:['cypress','fan_palm','sea_oats','pampas','reeds','boulder','slate'],
   mesozoic:['cycad','monkey_puzzle','ginkgo','seed_fern','horsetail','giant_fern','ammonite','basalt_columns','sandstone_slab'],
 };
-const shore = new Set<PropId>(['sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
+const shore = new Set<PropId>(['umbrella_palm','screw_pine','sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
 function suited(s:Sim,p:PropDef,residents:readonly SpeciesDef[]){
   return s.unlocked(p)&&p.kind!=='garden'&&(p.kind==='rock'||leafOf(p)>0)&&residents.some(q=>suits(p,q));
 }
@@ -54,6 +54,10 @@ export function plantMenu(s:Sim,residents:readonly SpeciesDef[],soil?:readonly (
   for(const ids of Object.values(choices))ids.sort((a,b)=>PROPS[a].name.localeCompare(PROPS[b].name));
   if(residents.some(q=>LEAPERS.has(q.id)||ROCK_BASKERS.has(q.id))){
     const i=choices.stone.indexOf('sun_ledge');
+    if(i>0)choices.stone.unshift(choices.stone.splice(i,1)[0]);
+  }
+  if(residents.some(q=>BRANCH_CLIMBERS.has(q.id))){
+    const i=choices.stone.indexOf('basking_branch');
     if(i>0)choices.stone.unshift(choices.stone.splice(i,1)[0]);
   }
   return choices;

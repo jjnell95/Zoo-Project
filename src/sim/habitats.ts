@@ -9,7 +9,7 @@ import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
 import { exhibitSoils } from './community.ts';
 import { LEAPERS } from '../core/ledge.ts';
-import { ROCK_BASKERS } from '../core/wildlife.ts';
+import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
 import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
 import { canClump } from '../core/roots.ts';
@@ -397,9 +397,11 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
   if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
   const choices=plantingOptions(s,residents);
+  const wantsBranch=drawing&&drawing.stone===undefined&&residents.some(q=>BRANCH_CLIMBERS.has(q.id));
   const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>
     ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!structures.some(b=>b.def==='rock_den'));
   const local = choices.filter(p=>chosenPlant(p,drawing)&&
+    (p.id!=='basking_branch'||drawing?.stone===p.id||wantsBranch)&&
     (p.id!=='sun_ledge'||drawing?.stone===p.id||wantsLedge));
   const fixed=new Set<number>();
   let handLeaf=0,handRock=0;
@@ -482,7 +484,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   if(bank.size)spots=spots.filter(t=>!bank.has(t.key));
   const groups=drawing&&!tank&&!lane&&!roped.size?groves(cells,spots,width,depth,residents,rnd,drawing):undefined;
   if(groups)spots=groups.spots;
-  const rockGoal=mean(q=>q.rocks)*cells.length/10*(drawing?.rocks??1)-handRock;
+  const rockGoal=Math.max(wantsBranch&&(drawing.rocks??1)>=1?1:0,mean(q=>q.rocks)*cells.length/10*(drawing?.rocks??1))-handRock;
   // Reserve some sites for stone before spending the foliage allowance.
   // Hand planting, the chosen layers and the optional rock slider still win.
   const reserve=!tank&&rockGoal>0&&local.some(p=>p.kind==='rock')
@@ -501,7 +503,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const perches = !rocks && CANOPY_BIRDS.has(sp.id) ? options.filter(p=>BOUGHS[p.id]) : [];
     // Where the local biome supports them, reserve the first suitable
     // rock for basking and the first flexible stem for a seahorse.
-    const feature = rocks && wantsLedge && !handRock && goal>=1 ?
+    const feature = rocks && wantsBranch && !handRock && goal>=1 ? options.find(p=>p.id==='basking_branch') :
+      rocks && wantsLedge && !handRock && goal>=1 ?
       options.find(p=>p.id==='sandstone_slab')??options.find(p=>p.id==='sun_ledge') :
       rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
       !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) :

@@ -23,6 +23,9 @@ export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
 export const BEARS=new Set<SpeciesId>(['brown_bear','black_bear','polar_bear','sloth_bear','spectacled_bear','sun_bear','giant_panda']);
 
 export const SNAKES = new Set<SpeciesId>(['emerald_boa','gaboon_viper','king_cobra', 'anaconda', 'reticulated_python', 'rattlesnake']);
+/** A fork-supported crossbar has room for one small climber. */
+export const BRANCH_CLIMBERS = new Set<SpeciesId>(['emerald_boa','jacksons_chameleon','panther_chameleon','green_iguana']);
+export const BRANCH_TICKS = 214;
 /** Small reptiles that can climb onto the flat top of a slab to bask. */
 export const ROCK_BASKERS = new Set<SpeciesId>([
   'gaboon_viper','tuatara','thorny_devil','jacksons_chameleon','box_turtle',

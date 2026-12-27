@@ -35,10 +35,11 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   // Put pond specialists within reach, without duplicating plants that
   // suit either surface. A dry habitat or a tank needs no extra headings.
   const ponds=tank?[]:greens.filter(id=>!growsOn(PROPS[id],null));
+  const shore=(id:PropId)=>PROPS[id].needs==='any'||PROPS[id].needs==='bank';
   const sections=ponds.length?[
     {name:'Pond plants',mark:'wave',ids:ponds},
-    {name:'Land or pond',mark:'leaf',ids:greens.filter(id=>PROPS[id].needs==='any')},
-    {name:'Dry ground',mark:'tree',ids:greens.filter(id=>PROPS[id].needs!=='any'&&growsOn(PROPS[id],null))},
+    {name:'Land or pond',mark:'leaf',ids:greens.filter(shore)},
+    {name:'Dry ground',mark:'tree',ids:greens.filter(id=>!shore(id)&&growsOn(PROPS[id],null))},
   ] as const:[];
   let fixtures=movable(layout),selected=fixtures[0];
   let mode:Mode=openReef&&beds.length?'Reef':fixtures.length?'Move':greens.length?'Plants':leaves.stone.length?'Rocks':'Clear';
@@ -118,7 +119,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
           action.rot=(live.rot+(flip?step:2*Math.PI-step))%(Math.PI*2);
           turning=true;
         }
-      }else if(isLedgeStone(action.plant))action.rot=0;
+      }else if(isLedgeStone(action.plant)||action.plant==='basking_branch')action.rot=0;
     }
     commit(arrange(sim,p,layout,action,tile),'move' in action?BUILDINGS[action.move.id].name+' moved.':
       action.reef?action.reef.kind==='clear'?'Channel cleared.':beds.find(b=>b.key===patch.kind)?.name+' planted. Use Plants to edit each tile.':
@@ -185,10 +186,11 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
         ]:[]));
       }else fill(shelf,choices.map(card));
       const id=plant[mode];
-      note.textContent=isLedgeStone(id)&&LEAPERS.has(p.species)?'Leave dry ground beside it to leap from. '+verb+' again to turn it.':
+      note.textContent=id==='basking_branch'?'Leave a clear approach for a tree boa, iguana or chameleon. '+verb+' again to turn it.':
+        isLedgeStone(id)&&LEAPERS.has(p.species)?'Leave dry ground beside it to leap from. '+verb+' again to turn it.':
         isLedgeStone(id)&&ROCK_BASKERS.has(p.species)?'A warm perch for basking. '+verb+' again to turn it.':
-        PROPS[id].name+' · '+(tank?'Tank':PROPS[id].needs==='any'?'Land or pond':
-          PROPS[id].needs==='tidal'?'Saltwater pond':PROPS[id].needs==='water'?'Pond':'Dry ground')+'. '+verb+' again to turn.';
+        PROPS[id].name+' · '+(tank?'Tank':shore(id)?(PROPS[id].salinity==='fresh'?'Land or freshwater pond':'Land or pond'):
+          PROPS[id].needs==='tidal'?'Saltwater pond':PROPS[id].needs==='water'?(PROPS[id].salinity==='fresh'?'Freshwater pond':'Pond'):'Dry ground')+'. '+verb+' again to turn.';
     }
     shelf.scrollTop=y;map.draw();
   }
