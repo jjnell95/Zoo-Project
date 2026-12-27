@@ -6,8 +6,8 @@ import type { Blueprint } from '../core/blueprint.ts';
 import { DIRS, edgeTiles, idx, inside, tileEdges, tx, ty } from '../core/grid.ts';
 import type { Sim, StampCommand } from '../core/types.ts';
 import { coverOf, roomTiles, turnPrint } from './blueprint.ts';
-import { connected, cutOff } from './paths.ts';
-import { boundaries } from './shared-fence.ts';
+import { connected, entranceTile, pathDistance, route } from './paths.ts';
+import { boundaries, printFloors } from './shared-fence.ts';
 import { edgeOn } from './stamp.ts';
 import { waterAt } from './world.ts';
 
@@ -23,6 +23,8 @@ export interface Neighbor {
   direction:number;
   linked:boolean;
   windows:number;
+  approach:number[];
+  frontage:number[];
   moved:number;
   reused:number;
   earth?:[number,number][];
@@ -45,35 +47,53 @@ export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
   info:Pick<Neighbor,'walls'|'facing'|'direction'|'clearing'|'paths'>):Neighbor|string {
   const w=s.state.world,{walls,facing,direction,clearing,paths}=info;
   if(x<0||y<0||x+draft.w>w.w||y+draft.h>w.h)return 'Keep the entire habitat inside the park.';
-  const {print,moved,reused,blocked}=shareWalk(s,draft,x,y),r=print.rooms[0];
+  const {print,moved,reused,blocked}=shareWalk(s,draft,x,y);
   if(blocked)return 'No free spot on this path. Move the furniture or change the design under Paths.';
-  const home=new Set(roomTiles(print,r).map(i=>idx(w,x+tx(print,i),y+ty(print,i))));
+  const floors=printFloors(print);
+  const population=floors.at(i=>idx(w,x+tx(print,i),y+ty(print,i)),e=>edgeOn(w,print,e,x,y));
+  const home=new Set(population.keys());
   const panels=new Map(print.fence.map(([ed,key])=>[edgeOn(w,print,ed,x,y),key]));
-  const shared=boundaries(s,panels,home,r.community??(r.species?[r.species]:[]),true);
+  const shared=boundaries(s,panels,home,population,true);
   if(shared.problem)return shared.problem;
   const cmd:StampCommand={type:'stamp',print,x,y,rot:0,join:true};
   const quote=s.preview(cmd);
   if(!quote.ok)return quote.reason??'There is no room to build here.';
   const {reuse,change,material}=shared;
   const fence:Blueprint['fence']=print.fence.map(([ed,key])=>[ed,material.get(edgeOn(w,print,ed,x,y))??key]);
-  // Check the walk as a whole against real paths, steps and rides. A
-  // room without a walk can face an already connected path as well.
-  const path:number[]=[];
-  print.path.forEach((p,i)=>{if(p)path.push(idx(w,x+tx(print,i),y+ty(print,i)));});
-  const onNetwork=new Set(path.filter(t=>w.path[t]&&connected(s,t)));
-  if(path.length){
-    const missing=new Set(cutOff(s,path));
-    for(const t of path)if(!missing.has(t))onNetwork.add(t);
-  }
-  let windows=0;
+  // Project the final grades and paths. A connected path outside a
+  // habitat can reach its viewing windows without being joined to the
+  // proposed avenue. Only count it as the approach for a pathless plan.
+  const path:number[]=[],paving=w.path.slice();
+  print.path.forEach((p,i)=>{
+    if(!p)return;
+    const t=idx(w,x+tx(print,i),y+ty(print,i));
+    path.push(t);paving[t]=1;
+  });
+  const heights=quote.earth?w.heights.slice():w.heights;
+  for(const [v,h] of quote.earth??[])heights[v]=h;
+  const projected:Sim={...s,state:{...s.state,world:{...w,path:paving,heights}}};
+  const gate=entranceTile(s);
+  let at=-1,distance=Infinity,windows=0;
+  const check=(t:number)=>{
+    const d=pathDistance(projected,t,gate);
+    if(d<distance){distance=d;at=t;}
+  };
+  path.forEach(check);
+  const frontage=print.rooms.map(()=>0);
+  const owners=print.rooms.map(r=>population.get(idx(w,x+tx(print,r.at),y+ty(print,r.at))));
   for(const [edge,key] of panels){
     const [a,b]=edgeTiles(w,edge),out=home.has(a)?b:a;
-    if(out<0)continue;
-    if(w.path[out]&&connected(s,out))onNetwork.add(out);
-    if(onNetwork.has(out)&&BARRIERS[shared.material.get(edge)??key].view>=.55)windows++;
+    if(out<0||home.has(out)||!paving[out]||!connected(projected,out))continue;
+    if(!path.length)check(out);
+    if(BARRIERS[shared.material.get(edge)??key].view>=.55){
+      windows++;
+      const room=owners.indexOf(population.get(out===a?b:a));
+      if(room>=0)frontage[room]++;
+    }
   }
-  const linked=onNetwork.size>0;
-  return {cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,moved,reused,
+  const linked=at>=0;
+  const approach=linked?[at,...route(projected,at,gate)??[]]:[];
+  return {cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,approach,frontage,moved,reused,
     walls,facing,reuse,change,earth:quote.earth};
 }
 

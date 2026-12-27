@@ -1,3 +1,4 @@
+import { chooseWalkSite } from './walk-sites.ts';
 import { SPECIES } from '../content/index.ts';
 import { PRINT_SIDE, type Blueprint } from '../core/blueprint.ts';
 import type { Rot } from '../core/types.ts';
@@ -14,8 +15,8 @@ const dimensions=(w:number,h:number)=>w+' × '+h;
 
 /** A proposal stays separate from the editable walk, including the
  * selection and rotation. Applying it makes one undoable edit. */
-export function compactWalk(app:App,row:ExhibitRow,original:Blueprint|undefined,turn:Rot,index:number,
-  finish:(row?:ExhibitRow,index?:number)=>void){
+export function compactWalk(app:App,row:ExhibitRow,original:Blueprint|undefined,turn:Rot,index:number,adopt:boolean,close:()=>void,
+  finish:(row?:ExhibitRow,index?:number,turn?:Rot)=>void){
   const s=app.sim(),wishes=walkWishes(s,row);
   const sizes=(w:number,h:number)=>turn%2?dimensions(h,w):dimensions(w,h);
   const fixed=new Set<number>();
@@ -54,8 +55,19 @@ export function compactWalk(app:App,row:ExhibitRow,original:Blueprint|undefined,
     h('div',{class:'pz-right'},
       h('div',{class:'cw-heading'},h('b',null,'Fit to space'),h('b',null,'Keep size')),
       list,note));
+  const map=btn('Choose site',()=>{
+    if(!proposal)return;
+    const fresh={...row,wide:wide.checked,plots:row.plots.concat(proposal.row.plots.slice(row.plots.length))};
+    const options={width:+width.value,depth:+depth.value,extra:+extra.value,fixed:[...fixed],keepSides:sides.checked};
+    const page=chooseWalkSite(app,fresh,proposal,options,turn,adopt,q=>{
+      if(q)finish(q.fit.row,index,q.turn);
+      else {fill(root,panel,foot);show();}
+    },close);
+    fill(root,page);
+  },{icon:'map',title:'Draw an area in the zoo and compare locations before building'});
   const foot=h('div',{class:'pz-footer'},h('div',{role:'status'},summary,cost),enlarge,
-    btn('Cancel',()=>finish(),{icon:'left'}),apply);
+    btn('Cancel',()=>finish(),{icon:'left'}),map,apply);
+  const root=h('div',{class:'cw-sheet'},panel,foot);
 
   function show(){
     const plan=before?original:print;
@@ -104,7 +116,7 @@ export function compactWalk(app:App,row:ExhibitRow,original:Blueprint|undefined,
     list.scrollTop=scroll;
     select(index);
     note.classList.toggle('warn',!proposal?.fits);
-    apply.disabled=!proposal?.fits;
+    apply.disabled=!proposal?.fits;map.disabled=!proposal;
     enlarge.hidden=!proposal||proposal.fits;
     if(!print||!proposal){
       note.textContent=String(q);summary.textContent='Check the available space';cost.textContent='';fill(stats);return;
@@ -131,5 +143,5 @@ export function compactWalk(app:App,row:ExhibitRow,original:Blueprint|undefined,
     cost.textContent=s.state.freeBuild?'Unlimited funds':'Estimated cost '+money(printCost(print));
   }
   solve();
-  return h('div',{class:'cw-sheet'},panel,foot);
+  return root;
 }

@@ -13,14 +13,15 @@ export function buildSite(app:App,site:Neighbor,adopt:boolean,leave:()=>void,bes
   const sim=app.sim(),w=sim.state.world;
   if(!app.run(site.cmd,'place').ok)return;
   const {x,y,print}=site.cmd,room=print.rooms[0];
-  const exhibit=sim.d.exhibitAt[(y+Math.floor(room.at/print.w))*w.w+x+room.at%print.w];
+  const ids=print.rooms.map(r=>sim.d.exhibitAt[(y+Math.floor(r.at/print.w))*w.w+x+r.at%print.w]).filter(Boolean);
+  const exhibit=ids[0];
   leave();
-  if(adopt&&(room.community||room.groups)&&exhibit)app.arrivals(exhibit);
+  if(adopt&&(ids.length>1||room.community||room.groups)&&exhibit)app.arrivals(exhibit,ids.length>1?ids:undefined);
   else if(adopt&&room.species)app.tools.adoptGroup(room.species,room.family);
   else if(exhibit)app.select({type:'exhibit',id:exhibit});
   app.fit({x,y,w:print.w,h:print.h},adopt);
-  app.toast(site.linked?(beside?'Habitat built beside '+beside+'.':'Habitat built.'):
-    'Habitat built. Connect a viewing path to the entrance.','good');
+  const label=ids.length>1?plural(ids.length,'exhibit')+' built':beside?'Habitat built beside '+beside:'Habitat built';
+  app.toast(label+(site.linked?'.':'. Connect a viewing path to the entrance.'),'good');
 }
 
 /** Keep the draft in the designer while comparing actual, priced sites

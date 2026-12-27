@@ -31,7 +31,7 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   const s=app.sim(),prior=drafts.get(s);
   let row=prior??newRow(first);
   drafts.set(s,row);
-  const history:{row:ExhibitRow;index:number}[]=[];
+  const history:{row:ExhibitRow;index:number;turn:Rot}[]=[];
   const goals=s.state.design?.wishlist??[];
   const available=SPECIES_IDS.filter(id=>s.canBuy(id).ok).sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name));
   const next=goals.find(id=>available.includes(id)&&!row.plots.some(q=>q.design.species===id))??
@@ -77,7 +77,7 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
     }
   };
   function change(move:()=>void){
-    history.push({row:structuredClone(row),index});
+    history.push({row:structuredClone(row),index,turn});
     if(history.length>16)history.shift();
     move();
     drafts.set(s,row);render();
@@ -85,7 +85,7 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   const undo=iconBtn('undo','Undo walk edit',()=>{
     const before=history.pop();
     if(!before)return;
-    row=before.row;index=before.index;drafts.set(s,row);render();
+    row=before.row;index=before.index;turn=before.turn;drafts.set(s,row);render();
   });
   function append(design:Enclosure){
     if(row.plots.length>=ROW_LIMIT)return;
@@ -104,9 +104,9 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   const use=btn('Add my design',()=>change(()=>append(structuredClone(first))),
     {title:'Add the current habitat from the designer to this walk.'});
   const fit=btn('Fit to space',()=>{
-    const editor=compactWalk(app,row,draft,turn,index,(proposal,selected)=>{
+    const editor=compactWalk(app,row,draft,turn,index,adopt.checked,close,(proposal,selected,direction)=>{
       fill(shell,main,foot);
-      if(proposal)change(()=>{row=proposal;index=selected??index;});
+      if(proposal)change(()=>{row=proposal;index=selected??index;turn=direction??turn;});
       else render();
       scroll();
     });
