@@ -1,3 +1,4 @@
+import { twigTrees } from '../core/lodge.ts';
 import { pondMenu } from '../core/waterfowl.ts';
 import { crane, displayGround } from '../core/display-ground.ts';
 import { shelterFor } from '../core/shelter.ts';
@@ -283,7 +284,18 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       }
     }
     if (neat === undefined) return place(id, a, b, only, true) || place(id, a, b, only, false);
-    const d = BUILDINGS[id], dist = (t: typeof cells[number]) => (t.i - a * (width - d.w)) ** 2 + (t.j - b * (depth - d.d)) ** 2;
+    const d = BUILDINGS[id], riverside=id==='beaver_lodge'||id==='otter_holt';
+    // Aim the door at the closest landing. A patch of dry ground
+    // remains at the mouth for resting beside the water.
+    const pond=riverside&&only===undefined?new Set(cells.filter(q=>TERRAIN[q.soil].water).map(q=>q.key)):null;
+    const dist = (t: Cell) => {
+      const sq=(t.i - a * (width - d.w)) ** 2 + (t.j - b * (depth - d.d)) ** 2;
+      if(!pond?.size)return sq;
+      const k=t.key+d.d*width;
+      if(pond.has(k)||pond.has(k+1))return sq-2*width*depth;
+      const near=pond.has(k+width)||pond.has(k+width+1)||t.i>0&&pond.has(k-1)||t.i+2<width&&pond.has(k+2);
+      return near?sq-width*depth:sq;
+    };
     for (const t of cells.slice().sort((p, q) => dist(p) - dist(q))) {
       if (t.i + d.w > width || t.j + d.d > depth || (only !== undefined && t.key !== only)) continue;
       const keys = Array.from({ length: d.w * d.d }, (_, k) => t.key + (k % d.w) + Math.floor(k / d.w) * width);
@@ -324,7 +336,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     }
     return under;
   }
-  const preferred=drawing?.shelter;
+  const recommended=sp.id==='beaver'?'beaver_lodge':sp.id==='river_otter'?'otter_holt':undefined;
+  const preferred=drawing?.shelter===undefined&&!box?recommended:drawing?.shelter;
   if(preferred!==null){
   // Optional cover is chosen explicitly. Aquariums and seal beaches
   // still work with open water and an unobstructed stretch of sand.
@@ -362,7 +375,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   if (roof && roof.capacity) {
     const demand = shelterUnits(sp) * plannedNumber(sp.id,drawing?.groups);
     // A platypus digs in at the water's edge. The first dry ground beside the pool will do.
-    const bank = sp.id === 'platypus' ? pool : undefined;
+    const bank = sp.id === 'platypus'||recommended&&roof.id===recommended ? pool : undefined;
     for (let n = 0; n < Math.ceil(demand / roof.capacity); n++) if (!place(roof.id, bank ? bank.x : 0.1 + 0.25 * rnd(n + 25), bank ? bank.y : 0.1)) break;
   }
   }
@@ -577,6 +590,27 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       rocks && ROCK_BASKERS.has(sp.id) && goal >= 1 ? options.find(p => p.id === 'sandstone_slab') :
       !rocks && sp.id === 'seahorse' ? options.find(p => p.id === 'seagrass') ?? options.find(p => p.flexible) :
       !rocks && sp.id === 'leafy_seadragon' ? options.find(p => p.id === 'kelp') ?? options.find(p => p.flexible) : null;
+    const wood=!rocks&&sp.id==='beaver'&&!plants.some(q=>twigTrees.has(q.def))?
+      options.find(q=>q.id==='willow')??options.find(q=>twigTrees.has(q.id)):undefined;
+    const lodge=wood&&structures.find(b=>b.def==='beaver_lodge');
+    if(lodge&&goal>0){
+      // A tree across the water makes a good supply of branches. Sort
+      // just the first planting site and keep the rest of the drifts.
+      const x=lodge.x-x0+1,y=lodge.y-y0+2;
+      const rank=(t:Cell)=>{
+        const dx=t.i+.5-x,dy=t.j+.5-y;
+        const distance=Math.hypot(dx,dy);
+        let across=0;
+        for(let i=1;i<9;i++){
+          const k=Math.floor(y+dy*i/9)*width+Math.floor(x+dx*i/9);
+          if(!dry.has(k)&&clear.has(k))across++;
+        }
+        return Math.min(6,distance)+across*.85+(groups?.bank(t)?1.1:0)+rnd(t.key+14632);
+      };
+      let best=-Infinity,where=0;
+      spots.forEach((t,i)=>{const value=rank(t);if(value>best){best=value;where=i;}});
+      if(where)spots.unshift(...spots.splice(where,1));
+    }
     let n = 0;
     const keep=rocks?1:1+reserve;
     while (goal > 0.001 && spots.length > keep) {
@@ -589,7 +623,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       const perch = perches.length && n < Math.max(2,plannedNumber(sp.id,drawing?.groups)) ? perches[n % perches.length] : null;
       const selection=beds&&!rocks&&!drawing?.canopy ? beds.low(pool) : pool;
       const aquatic=beds&&tank&&!rocks?beds.aquatic(t,selection,n,goal):undefined;
-      const p = perch ?? (n === 0 ? feature : null) ?? aquatic ?? groups?.choose(t,selection,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      const p = perch ?? (n === 0 ? wood??feature : null) ?? aquatic ?? groups?.choose(t,selection,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
       if (p.kind === 'rock' && p.size === 2) { if (spoils([t.key])) continue; clear.delete(t.key); }
       const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
         Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);

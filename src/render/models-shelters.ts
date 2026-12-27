@@ -1,6 +1,6 @@
 // Beds and shelter openings face the positive Z edge. The undercuts
 // are hollow all the way to the bedding, including the aquarium arches.
-import type { LAND_HIDEAWAYS, WATER_HIDEAWAYS } from '../content/ids.ts';
+import type { LAND_HIDEAWAYS, WATER_HIDEAWAYS, BANK_DENS } from '../content/ids.ts';
 import type { Kit } from './kit.ts';
 import { log, type Build } from './models-parts.ts';
 import { fern } from './models-houses.ts';
@@ -385,6 +385,103 @@ const bamboo:Build=({b})=>{
   for(let i=0;i<7;i++)log(b,[-.833,i*.129+.071,-.823],[.833,i*.129+.071,-.82],.063,'#818B47');
   bed(b,.671,.68);
 };
+/** Layers of mud over a dry chamber, tapering to a small front door.
+ * Sticks follow the slope of the shell. Leave the upper lip clear for
+ * the fresh branches brought in by the family. */
+const lodge:Build=({b})=>{
+  const r=seeded(3097);
+  const shell=(a:number,z:number,out=0,inner=false):V3=>{
+    const y=Math.max(0,Math.sin(a)),x=Math.cos(a),d=z*z;
+    const ripple=.018*Math.sin(9*a+8*z)+.014*Math.sin(14*z-4*a);
+    const w=inner?.527-.076*d:.945-.35*d+ripple+out;
+    const h=inner?.53-.07*d:.926-.343*d+ripple+out;
+    return [w*Math.sign(x)*Math.abs(x)**.86,h*y**.83,z*.858];
+  };
+  const mud=['#493624','#62452D','#755033','#8D6843'],clay:V3[][][]=mud.map(()=>[]);
+  for(let i=0;i<19;i++){
+    const a=i*Math.PI/19,c=(i+1)*Math.PI/19;
+    for(let j=-6;j<6;j++){
+      const z=j/6,q=(j+1)/6;
+      const tone=Math.sin(a)*.96+r()*.23;
+      clay[tone<.46?1:tone<.97?2:3].push([shell(a,z),shell(c,z),shell(c,q),shell(a,q)]);
+      clay[0].push([shell(a,z,0,true),shell(a,q,0,true),shell(c,q,0,true),shell(c,z,0,true)]);
+    }
+    for(const z of SIDES)clay[1].push([shell(a,z),shell(a,z,0,true),shell(c,z,0,true),shell(c,z)]);
+  }
+  clay.forEach((q,i)=>b.sheet(q,mud[i]));
+  rock(b,0,0,-.816,.666,.597,.179,'#503725',27);
+  bed(b,.55,.716,.031,'#976843');
+  const wood=['#8F5E3A','#795031','#926841','#633C2A','#725038','#9B7850','#A77845'];
+  // Criss-crossing poles, thin shoots and snapped-off ends.
+  for(let i=0;i<91;i++){
+    const z=r()*1.97-.985;
+    const a=i%2?r()*1.21:Math.PI-r()*1.21;
+    const da=(.41+.53*r())*(a>Math.PI/2?-1:1);
+    const dz=(z>0?-1:1)*(.36+.69*r());
+    const p:V3[]=[];
+    const off=.025+r()*.037;
+    for(const t of [0,.33,.66,1]){
+      const h=a+da*(i%4?t:t*.22);
+      p.push(shell(h,z+dz*t,off+.013*r()));
+    }
+    const size=.014+r()*.029;
+    b.tube(p,[size,size*.91,size*.84,size*.77],wood[i%7],{seg:5});
+    if(i%3===0){
+      const q=shell(a+da*.42,z+dz*.89,off+.048);
+      b.add(rod(p[2],q,size*.58,4,size*.37),wood[(i+2)%7]);
+    }
+    if(i%5===0) b.add(orb(size*.87,5,2),'#D5AC73',{p:p[0]});
+  }
+  // The two crossing poles immediately above the entry catch loose
+  // branches before they slide all the way back into the pond.
+  for(const s of SIDES){
+    b.tube([[s*.675,.018,.819],[s*.508,.43,.856],[s*.244,.529,.899],[-s*.463,.58,.806]],
+      [.049,.043,.041,.026],s>0?'#6B452A':'#84552D',{seg:7});
+    for(let i=0;i<10;i++){
+      const a=(i/9)*1.56;
+      const x=s*(.631+.27*Math.sin(a*2)),z=.891-a;
+      rock(b,x,.003,z,.083+.068*r(),.078+.11*r(),.146,FOREST[i%3],49+i);
+      if(i%3!==1)fan(b,[x,.02,z],.211+.293*r(),.16,8,FOREST,87+i,.024);
+    }
+  }
+};
+
+/** A riverbank undercut, with a fan of exposed roots arching over
+ * the entrance. A sand sill runs out between the two clumps of ferns. */
+const holt:Build=({b})=>{
+  const r=seeded(6734);
+  tunnel(b,.915,.742,.87,.564,.584,['#715038','#926D47','#537336'],'#4C3523',461,.71,.053);
+  rock(b,0,.001,-.687,.881,.851,.249,'#62452F',351);
+  bed(b,.649,.887,.022,'#C8A26E');
+  for(let i=0;i<36;i++){
+    const a=r()*TAU,k=Math.sqrt(r());
+    const x=.797*k*Math.cos(a),z=.729*k*Math.sin(a);
+    const y=.845-.423*x*x;
+    rock(b,x,y-.061,z,.149+r()*.088,.115+.101*r(),.186,FOREST[i%3],i+228);
+    if(i%3===0)fan(b,[x,y+.031,z],.235+r()*.133,.153,8,FOREST,i+851,.021);
+  }
+  for(const s of SIDES){
+    const x=s*.428,y=.875,z=.321*s;
+    const a:V3=[x,y,z];
+    b.tube([a,[x+s*.058,1.047,z+.061],[x+s*.132,1.228,z+.026]],
+      [.234,.149,.106],BARK,{seg:9});
+    for(let i=0;i<8;i++){
+      const w=i%4===0?-1:1;
+      const f=.868-i*.121+z*.165;
+      const p:V3=[s*(.65+r()*.151),.016,w*f];
+      const m:V3=[s*(.688+.176*r()),.437,p[2]*.96];
+      const t:V3=[s*(.41+.218*r()),.836,p[2]*.874+z*.17];
+      b.tube([[x,1.082,z+.045],t,m,p],[.083,.067,.048,.018],i%2?'#845237':'#68412E',{seg:6});
+      b.tube([m,[s*.845,.214,p[2]+.116],[s*.941,.002,p[2]+.176]],
+        [.029,.018,.012],BARK,{seg:5});
+    }
+    for(let i=0;i<6;i++)rock(b,s*(.59+r()*.323),.002,.775+r()*.163,.107,.09,.117,'#9D8564',i+191);
+    fern(b,s*.789,.008,.684,.381,7,s+248);
+    fern(b,s*.58,.898,.342*s-.027,.285,7,s+631);
+    fan(b,[s*.741,.01,-.607],.547,.231,10,FOREST,s+811);
+  }
+};
+
 const rookery:Build=({b})=>{
   const r=seeded(22);
   for(let i=0;i<22;i++){
@@ -545,7 +642,8 @@ const dunes:Build=({b,g})=>{
   b.box(3.958,2.014,.109,'#8E5E44',{p:[0,1.007,-1.248]});
   bed(b,1.922,1.272,.041,'#D2AD74');
 };
-export const LAND_SHELTERS:Record<typeof LAND_HIDEAWAYS[number],Build>={
+export const LAND_SHELTERS:Record<typeof LAND_HIDEAWAYS[number]|typeof BANK_DENS[number],Build>={
+  beaver_lodge:lodge,otter_holt:holt,
   savanna_thatch:acacia,cedar_break:cedar,strand_shelter:strand,bamboo_bower:bamboo,
   hollow_cedar:hollow,root_den:den,basalt_cave:headland,mesa_overhang:mesa,reed_rookery:rookery,
   canopy_nest:deck,winter_garden:garden,earth_lodge:earth,forest_hall:longhouse,dune_hall:dunes,

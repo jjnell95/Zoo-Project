@@ -1,3 +1,4 @@
+import type { TwigPose } from './animals-lodge.ts';
 import { pondPose, type PondPose } from './animals-dabble.ts';
 import { groundRoll, restOnSlope } from './animals-roll.ts';
 import type { Hunt, ReefMotion, StationMotion } from '../core/reef-life.ts';
@@ -165,6 +166,8 @@ export interface Cue {
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
   shore?: Bank;                             // contact and buoyancy along a natural bank
   pondMeal?:PondPose;
+  paddle?:boolean;
+  twig?:TwigPose;
   carriedBySwan?:number;
   paddling?:boolean;                        // surface swimmer displaying or preening
   branch?:number;                         // blend onto a crossbar
@@ -795,7 +798,7 @@ function posture(r: Rig, c: Cue): Pose {
       break;
     }
     case 'enrich': {
-      if(c.pondMeal)break;
+      if(c.pondMeal||c.twig)break;
       if (c.bath) { soak(g, r, c); break; }
       if(c.pursuit){
         const {t,age,ready,grab,paw,finish}=c.pursuit;
@@ -975,6 +978,17 @@ function posture(r: Rig, c: Cue): Pose {
       }
     }
   }
+  if(c.twig){
+    const {cut,bite,push,grip}=c.twig;
+    const afloat=c.shore?.stroke??(c.act==='swim'?1:0);
+    g.nyaw=g.hyaw=0;
+    bend(g,r,-.355*cut+.064*bite+.153*grip+.433*push+afloat*.092);
+    g.head=-.092*cut-.097*bite-.031*grip+.126*push;
+    g.df+=.115*cut;g.fx+=.094*cut+.124*push;
+    g.rear+=.337*push;g.dh+=.052*push;g.reach+=.179*push;
+    g.ears=.27*cut;
+    g.limp=Math.max(g.limp,afloat);
+  }
   if(c.paddling){g.limp=1;g.rear=L.swimPitch;g.df=g.dh=g.foldF=g.foldH=0;}
   if(L.display==='fan'&&c.male)g.fan=c.act==='idle'?.1+.84*pulse(t,10.4,4.5,s):c.act==='roar'?1:g.fan;
   if(L.display==='dance'||L.display==='bow')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
@@ -1149,6 +1163,12 @@ export function animate(r: Rig, c: Cue): Joints {
     else if (L.tail === 'counter') { sw = live * 0.03 * Math.sin(t * 0.8 + s * 20 - lag); if (hopping) up += (0.12 + air * 0.35) * hopping / T; else sw -= c.mv * 0.06 * Math.sin(H); }
     J.rz[n] = -up - (i === 0 ? 0 : 0.03 * small * wave(t, s + i)); J.rx[n] = sw; J.ry[n] = sw + p.coil / T * 1.6;
     if (i === 0) J.rz[n] -= pitch * (L.tail === 'counter' ? 1 : 0.7);      // the tail keeps its own angle to the ground
+  }
+  if (T&&c.paddle){
+    const stroke=c.shore?.stroke??p.limp;
+    // The paddle steers underwater. On land it slides behind the hips.
+    J.ry[r.tail[0]]+=c.mv*(.057+.202*stroke)*Math.sin(H*.5-.84);
+    J.rz[r.tail[0]]-=stroke*(.226+.047*Math.cos(H));
   }
   if (T && c.beam) J.rz[r.tail[0]] += 0.35 * c.beam;      // on a rope there is nothing under a tail to lie on
   else if (T && !L.swimmer && p.limp < 0.5 && over < 0.25) {

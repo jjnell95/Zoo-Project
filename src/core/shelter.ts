@@ -23,6 +23,8 @@ const ROOKERY = new Set<SpeciesId>([...WATERFOWL_IDS,'flamingo','pelican','brown
  * heat, and its low walls do not suit tree-nesting animals. */
 export function creditsShelter(sp:SpeciesDef,b:BuildingDef,kinds:readonly string[]){
   if(!b.shelter||!fitsOpening(sp,b))return false;
+  if(b.id==='beaver_lodge')return sp.id==='beaver'&&kinds.includes('den');
+  if(b.id==='otter_holt')return sp.id==='river_otter'&&kinds.includes('heated');
   if(b.id==='reed_rookery')return ROOKERY.has(sp.id)&&(kinds.includes('open')||kinds.includes('nest'));
   return kinds.includes(b.shelter);
 }

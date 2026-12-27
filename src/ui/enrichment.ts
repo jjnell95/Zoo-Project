@@ -28,32 +28,40 @@ function watch(app: App, a: Animal) {
 function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnimal:boolean) {
   const s=app.sim(), here=()=>{
     const a=animal();
+    if(a.plan==='sticks')return a.gather?.lodge===item().id;
     if(a.plan==='shelter')return (a.haven?.site??s.d.buildingAt[tileAt(s,a.tx,a.ty)])===item().id;
     return a.plan==='toy'&&a.invitedTo===item().id;
   };
-  const active=()=>here() && (!!animal().lure||['enrich','roll','rear','sleep'].includes(animal().act));
+  const active=()=>here() && (!!animal().gather||!!animal().lure||['enrich','roll','rear','sleep'].includes(animal().act));
   const status=()=>s.state.planning ? 'Open the zoo to start' : !app.game.speed() ? 'Waiting for play' :
     active() ? habitWord(s,animal()) ?? doing(animal()) : 'On the way';
   const photo=fromAnimal ? app.portrait('building',item().def) : app.portrait('species',sitter(animal().species,animal().sex,!api.isAdult(app.sim(),animal()),colorIndex(animal())));
   const name=()=>fromAnimal ? BUILDINGS[item().def].name : animal().name;
   const prompt=()=>here() ? 'Watch '+animal().name : 'Invite '+animal().name+' to the '+lower(BUILDINGS[item().def].name);
-  const action=()=>{
+  const lodge=item().def==='beaver_lodge';
+  const action=(repair=false)=>{
     const a=animal(),toy=item();
     if(here()){watch(app,a);return;}
-    if(!app.run({type:'invite',id:a.id,building:toy.id},'click').ok)return;
+    if(!app.run({type:'invite',id:a.id,building:toy.id,...(repair?{activity:'sticks' as const}:{})},'click').ok)return;
     watch(app,a);
     const task=lower(BUILDINGS[toy.def].name);
+    if(repair){
+      const msg=s.state.planning?'Open the zoo':!app.game.speed()?'Press play':'Follow '+a.name;
+      app.toast(msg+' to watch the lodge repairs.','good',()=>s.state.planning?app.opening():app.game.setSpeed(1));
+      return;
+    }
     if(s.state.planning)app.toast(`${a.name} will visit the ${task} when you open the zoo.`,'info',()=>app.opening());
     else if(!app.game.speed())app.toast(`Press play to see ${a.name} visit the ${task}.`,'good',()=>app.game.setSpeed(1));
     else app.toast(`${a.name} is heading to the ${task}.`,'good');
   };
-  const button=btn(b.text(h('b'),()=>here()?'Watch':'Invite'),action,{kind:'main'});
+  const button=btn(b.text(h('b'),()=>here()?'Watch':lodge?'Rest':'Invite'),()=>action(),{kind:'main'});
+  const fetch=lodge?b.show(btn('Gather',()=>action(true),{title:'Gather a branch for this lodge'}),()=>!here()):null;
   b.attr(button,'aria-label',prompt);
   b.attr(button,'title',prompt);
   const row=h('div',{class:'animal-invite'},photo,
     h('div',null,b.text(h('b'),name),
       b.show(b.text(h('small'),()=>here()?status():SPECIES[animal().species].name),()=>!fromAnimal||here())),
-    button);
+    lodge?h('div',{class:'lodge-actions'},fetch,button):button);
   b.cls(row,'invited',here);
   return row;
 }
@@ -91,6 +99,10 @@ export function itemPlay(app:App,b:Binds,B:()=>Building) {
   const occupancy=def.shelter?b.text(h('p',{class:'note'}),()=>{
     const group=residents(),asleep=group.filter(a=>a.act==='sleep'&&a.plan==='shelter'&&
       s.d.buildingAt[tileAt(s,a.x,a.y)]===B().id).length;
+    if(def.id==='beaver_lodge'){
+      const n=B().sticks??0;
+      return n+' '+(n===1?'branch':'branches')+' woven into the roof · '+asleep+' resting here';
+    }
     return asleep+' resting here · '+group.length+' can use this shelter';
   }):null;
   return section('Invite an animal',occupancy,course,b.list(h('div',{class:'play-menu'}),residents,a=>a.id,

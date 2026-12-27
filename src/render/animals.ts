@@ -1,3 +1,4 @@
+import { lodgeMotion } from './animals-lodge.ts';
 import { pondDrop } from './animals-dabble.ts';
 import { dabbleAt, onBack, waterfowl } from '../core/waterfowl.ts';
 import { biteRadius } from './animals-fruit.ts';
@@ -339,6 +340,8 @@ export class AnimalRenderer {
   private lures?:Lures;
   private lanterns?:Lanterns;
   private bites?:Mouthfuls;
+  roofSeen?:(id:number)=>boolean;
+  private lodges?:{sim:Sim;version:number;sites:Sim['state']['buildings']};
   private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
   /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
   age: (sim: Sim, a: Animal) => number = ageYears;
@@ -350,6 +353,13 @@ export class AnimalRenderer {
     const st = sim.state, w = st.world, held = st.tick === this.lastTick && alpha === this.lastAlpha;  // paused: hold the stride, keep breathing
     this.lastTick = st.tick; this.lastAlpha = alpha; this.frame++;
     this.lanterns?.begin();this.minnows?.begin();this.lures?.begin();this.bites?.begin();
+    if(dots>17&&st.buildings&&sim.d?.versions){
+      const version=sim.d.versions.buildings;
+      if(this.lodges?.sim!==sim||this.lodges.version!==version)
+        this.lodges={sim,version,sites:st.buildings.filter(b=>b.def==='beaver_lodge')};
+      for(const b of this.lodges.sites)if(b.sticks&&(!this.roofSeen||this.roofSeen(b.id))&&(!cull||cull.sees(b.x+1,groundY(w,b.x+1,b.y+1)+.75,b.y+1,1.65)))
+        (this.bites??=new Mouthfuls(this.scene)).lodge(b,w);
+    }
     let spent = 0; for (const a of st.animals) {
       let k = this.actors.get(a.id);
       // Defer making a new skeleton until the animal approaches the camera.
@@ -510,6 +520,13 @@ export class AnimalRenderer {
       }
       if (k.wake > 0 && !held) this.wake(k,w,star);
       if (!held && !star && c.act === 'drink' && a.plan === 'drink' && dots > 32) this.sip(k,w,J);
+      if(c.twig&&a.gather&&dots>17&&k.rig.head>=0){
+        const r=k.rig,h=r.head,at=r.parts[h].at;
+        writeMatrix(this.sole.elements,0,J,h);
+        const tip=this.catchAt.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1]-.019,0).applyMatrix4(this.sole);
+        const home=a.gather.stage==='weave'?sim.d.byId.building(a.gather.lodge):undefined;
+        (this.bites??=new Mouthfuls(this.scene)).sticks(tip,k.heading,r.spec.len*k.scale,sim.state.tick-1+alpha,c.twig,home,w);
+      }
       if(c.pondMeal&&dots>29&&k.rig.head>=0){
         const {t,grip,throat,swallow}=c.pondMeal;
         const r=k.rig,h=r.head,at=r.parts[h].at,len=r.spec.len*k.scale;
@@ -885,6 +902,8 @@ export class AnimalRenderer {
     const lastDust=c.dust?.puff;
     c.dust=act==='roll'&&!c.wallow?dustAt(a.actUntil-(sim.state.tick-1+alpha),a.species,a.plan==='dust'):undefined;
     c.dig=act==='enrich'&&a.plan==='dig';
+    c.paddle=a.species==='beaver';
+    c.twig=a.gather?lodgeMotion(a,a.actUntil-sim.state.tick+1-alpha):undefined;
     c.pondMeal=act==='enrich'&&a.plan==='dabble'&&a.pond&&waterfowl(a.species)?
       {...dabbleAt(a.pond.meal,a.actUntil-sim.state.tick+1-alpha),line:r.float,depth:0}:undefined;
     c.carriedBySwan=a.brood?.rider&&a.plan==='brood'?onBack(a.brood,sim.state.tick-1+alpha):0;
@@ -1307,6 +1326,7 @@ export class AnimalRenderer {
     for (const k of this.actors.values()) k.skin?.dispose();
     for (const m of this.pigmented.values()) m.dispose();
     this.pigmented.clear();
+    this.lodges=undefined;
     this.lanterns?.dispose();this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.tracks?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

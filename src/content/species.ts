@@ -1378,7 +1378,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   beaver: {
     id: 'beaver', name: 'North American beaver', plural: 'North American beavers', latin: 'Castor canadensis', group: 'land', biome: 'wetland', range: 'Streams and ponds across North America', status: 'LC', diet: 'browser',
     fact: 'A beaver can close its lips behind its orange front teeth. That lets it carry a branch underwater without swallowing water.',
-    designNote: 'Build a broad pond, leave muddy banks and grow trees for cover. A quiet den suits a family.',
+    designNote: 'Put a lodge on a muddy bank and plant willows on the far bank. Watch for branches being ferried home to patch the lodge.',
     cost: 560, release: 14, popularity: 65, babyAppeal: 2.09, lifespan: 16, maturity: 2, gestation: 3, litter: [1, 4], breed: 0.136,
     size: 0.3, space: 21, spaceEach: 5, groupMin: 2, groupMax: 9, terrain: { fresh: 0.38, woodland: 0.32, mud: 0.22, lawn: 0.08 }, foliage: 0.24, rocks: 0.31, relief: 0,
     shelter: ['den', 'open'], coldHardy: true, heatHardy: true, water: 'swim', flight: 3, force: 13, jump: 0.2, climbs: false, danger: 0,
@@ -1387,7 +1387,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   river_otter: {
     id: 'river_otter', name: 'Giant otter', plural: 'Giant otters', latin: 'Pteronura brasiliensis', group: 'land', biome: 'wetland', range: 'Rivers and lakes in tropical South America', status: 'EN', diet: 'piscivore',
     fact: 'Each giant otter has its own pale throat pattern. Family members lift their chins out of the water to recognize one another.',
-    designNote: 'Give a family a long pool and an open bank where they can eat their fish. Add shade, a warm den and a float ring.',
+    designNote: 'Give a family a long pool and an open bank where they can eat their fish. Add shade, a riverside holt and a float ring.',
     cost: 2210, release: 84, popularity: 88, babyAppeal: 2.37, lifespan: 14, maturity: 2, gestation: 3, litter: [1, 3], breed: 0.135, research: 'forest_floor',
     size: 0.43, space: 34, spaceEach: 7, groupMin: 3, groupMax: 10, terrain: { fresh: 0.44, jungle: 0.26, mud: 0.17, lawn: 0.13 }, foliage: 0.25, rocks: 0.39, relief: 0,
     shelter: ['den', 'heated'], coldHardy: false, heatHardy: true, water: 'swim', flight: 4, force: 25, jump: 1.3, climbs: true, danger: 1,

@@ -1,3 +1,4 @@
+import { branchTree } from '../sim/lodge.ts';
 import { isSwan } from '../core/waterfowl.ts';
 import { PROPS } from '../content/props.ts';
 import { fruitSource } from '../sim/orchard.ts';
@@ -206,7 +207,11 @@ export class Stage {
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
         const orchard=watched.plan==='fruit'&&watched.act==='eat'?fruitSource(sim,watched):undefined;
-        const meal = orchard??leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
+        const sticks=watched.plan==='sticks'?watched.gather:undefined;
+        const cutting=sticks?.stage==='gnaw'?branchTree(sim,watched):undefined;
+        const lodge=sticks?.lodge?sim.d.byId.building(sticks.lodge):undefined;
+        const bringing=lodge&&(sticks?.stage==='carry'||sticks?.stage==='weave');
+        const meal = cutting??orchard??leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
         if (frame !== this.framed) {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
           this.framed = frame;
@@ -226,6 +231,12 @@ export class Stage {
           const d=BUILDINGS[den.def],width=clamp(d.w*.831,length*1.104,Math.max(1.53,length*1.67));
           spot.up+=Math.min(.271,d.height*.123);
           rig.activity('den-'+den.id,(den.rot+1)*Math.PI*.5,.382,width,Math.max(height,d.height*.381));
+        }else if(bringing&&lodge&&rig.automaticFrame){
+          const dx=lodge.x+1-at.x,dy=lodge.y+1-at.z,dist=Math.hypot(dx,dy);
+          const reveal=clamp((3.22-dist)*.591,0,1);
+          spot.x+=dx*.264*reveal;spot.y+=dy*.264*reveal;
+          spot.up+=.342*reveal;
+          rig.activity('lodge'+lodge.id,(lodge.rot+1)*Math.PI*.5,1.054,Math.max(length*1.36,2.37*reveal),height+.51*reveal);
         }else if(watched.brood?.start&&rig.automaticFrame){
           const line=watched.brood;
           let left=at.x,right=left,near=at.z,far=near;
@@ -372,6 +383,14 @@ export class Stage {
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         if(den)sight.den=den.id;
+        if(bringing&&lodge){
+          // Only cut a window if a manual orbit puts the den between
+          // the subject and the viewer. Keep a clear view of the roof.
+          const facing=(lodge.rot+1)*Math.PI*.5;
+          if(Math.cos(rig.yaw-facing)<-.08)sight.den=lodge.id;
+          else sight.venue=lodge.id;
+        }
+        if(cutting)sight.ledge=cutting;
         sight.meal = meal; sight.posts = posts;
         if(watched.ledge?.start)sight.ledge=watched.ledge;
         else if(watched.act==='sit'&&(watched.plan==='branch'||watched.plan==='perch'))
@@ -394,6 +413,7 @@ export class Stage {
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
+    this.animals.roofSeen=this.houses.roofSeen;
     billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
     this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();

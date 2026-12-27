@@ -602,6 +602,7 @@ interface House { den?:boolean; b: Building; style: string; cabins?: number[]; p
 export class Houses {
   private edited = -1;
   restyled = 0;
+  roofSeen = (id:number)=>(this.all.get(id)?.op??0)>.64;
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
   private readonly tiltTray = new THREE.Quaternion();

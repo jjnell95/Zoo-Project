@@ -1,3 +1,4 @@
+import { hasBranches, hasLodge, gather } from './lodge.ts';
 import { broodMother, broodName, familySwim } from './brood.ts';
 import { pondFood, seekBed } from './dabbling.ts';
 import { divingDuck } from '../core/waterfowl.ts';
@@ -100,6 +101,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
   if(diggingWeight(id))list.push({key:'dig',label:id==='kiwi'?'Probe for worms':'Dig for food'});
+  if(id==='beaver'&&hasBranches(s,r))list.push({key:'sticks',label:hasLodge(r)?'Gather a branch':'Gnaw a branch'});
   if(pondFood(s,r,id))list.push({key:'dabble',label:divingDuck(id)?'Dive for food':id==='shoveler'?'Sift the water':'Dabble by the plants'});
   if(fruitHere(s,r,id))list.push({key:'fruit',label:'Forage for fruit'});
   if(r.sites.trails.length>=2&&!shoreLife(id)?.idle)list.push({key:'trail',label:'Follow animal trail'});
@@ -137,6 +139,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
   if(a.plan==='brood')return key==='brood'?'':'Let the family finish swimming first.';
+  if(a.plan==='sticks')return key==='sticks'?'':'Wait until the branch is down.';
   if(a.plan==='dabble'&&key==='dabble')return '';
   if(a.plan==='fruit'&&key==='fruit')return '';
   if(a.familyWith&&key==='family')return '';
@@ -149,6 +152,13 @@ export function tryActivity(s:Sim,a:Animal,key:string){
 
 export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number):string|(()=>void){
   const a=s.d.byId.animal(id);
+  if(key==='sticks'&&a?.species==='beaver'&&a.exhibit&&!a.escaped){
+    const r=region(s,a.exhibit);
+    if(!r||!hasBranches(s,r))return 'Plant a willow on dry ground inside this exhibit first.';
+    if(site!==undefined&&!r.dens.some(q=>q.id===site&&q.def==='beaver_lodge'))return 'Choose a lodge in this exhibit.';
+    if(site!==undefined&&s.d.animalsIn(a.exhibit).some(q=>q.gather?.lodge===site))
+      return 'A branch is already on the way to this lodge.';
+  }
   if(!a||!a.exhibit||a.escaped||!activitiesFor(s,a,true).some(q=>q.key===key))return 'Choose an activity for this animal.';
   const aquarium=!!s.d.byId.exhibit(a.exhibit)?.tank;
   if(!trial){
@@ -218,6 +228,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   return ()=>{
     for(const q of changed){
       const b=s.d.byId.animal(q.id)!;
+      if(q.gather&&q.plan==='sticks')b.gather=q.gather;else if(b.gather)delete b.gather;
       if(q.pond&&q.plan==='dabble')b.pond=q.pond;else if(b.pond)delete b.pond;
       if(q.fruit&&q.plan==='fruit')b.fruit=q.fruit;else if(b.fruit)delete b.fruit;
       if(q.trail)b.trail=q.trail;else if(b.trail)delete b.trail;
@@ -282,6 +293,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
       return dig(s,a,r,peers)?'':'Leave some grass or sand clear of trees and rocks.';
     case 'dive':return findPool(s,a,r)?'':'Leave a stretch of open water at least four tiles long.';
     case 'dabble':return seekBed(s,a,r,peers,site)?'':'Leave open water beside a pond plant for the bird to feed.';
+    case 'sticks':return gather(s,a,r,peers,site)?'':'Leave room by a free tree and a clear approach to the lodge.';
     case 'fruit':return pickFruit(s,a,r,peers,site)?'':'Leave an open approach to a fruiting plant on dry ground.';
     case 'trail':return followTrail(s,a,sp,r,true)?'':'Join at least two clear animal trail tiles.';
     case 'dust':case 'wallow':case 'graze':case 'dip':case 'ford': {

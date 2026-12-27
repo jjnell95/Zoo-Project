@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILDINGS, SPECIES } from '../src/content/index.ts';
-import { LAND_HIDEAWAYS, WATER_HIDEAWAYS } from '../src/content/ids.ts';
+import { LAND_HIDEAWAYS, WATER_HIDEAWAYS, BANK_DENS } from '../src/content/ids.ts';
 import { shelterFor } from '../src/core/shelter.ts';
 import type { BuildingId, SpeciesId } from '../src/core/types.ts';
 import { newEnclosure, habitatPrint, fitFurnishings } from '../src/sim/habitat-print.ts';
@@ -19,10 +19,10 @@ const park=field({freeBuild:true});
 const make=(id:SpeciesId,shelter:BuildingId,variation=0)=>({...newEnclosure(park,id),shelter,
   width:id==='walrus'?16:14,depth:12,variation});
 const examples:SpeciesId[]=['zebra','zebra','walrus','capybara','meerkat','red_panda','polar_bear','tiger',
-  'flamingo','red_panda','giraffe','tiger','elephant','elephant','blue_ring','axolotl','clownfish','zebra_shark','wobbegong'];
+  'flamingo','red_panda','giraffe','tiger','elephant','elephant','blue_ring','axolotl','clownfish','zebra_shark','wobbegong','beaver','river_otter'];
 
-test('all 19 hideaways survive the blueprint shelf and house their intended animal in a habitat test',()=>{
-  const ids=[...LAND_HIDEAWAYS,...WATER_HIDEAWAYS];
+test('all 21 hideaways survive the blueprint shelf and house their intended animal in a habitat test',()=>{
+  const ids=[...LAND_HIDEAWAYS,...WATER_HIDEAWAYS,...BANK_DENS];
   assert.equal(ids.length,examples.length);
   for(const [i,shelter] of ids.entries()){
     const id=examples[i],p=make(id,shelter),label=id+' '+shelter;

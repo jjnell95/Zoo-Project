@@ -24,7 +24,7 @@ export function naturalEnrichment(sp:SpeciesDef,features:Features,tank:boolean){
     for(const p of plants)if((!example||p<example)&&menu(p,wet))example=p;
     if(example){
       const name=PROPS[example].name.toLowerCase();
-      out.push((sp.id==='archerfish'?'Hunt by ':pond?'Feed by ':'Forage at ')+name);
+      out.push((sp.id==='beaver'?'Gnaw branches at ':sp.id==='archerfish'?'Hunt by ':pond?'Feed by ':'Forage at ')+name);
     }
   }
   if(tank)return out;

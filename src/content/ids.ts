@@ -297,6 +297,7 @@ export const TRAIL_AMENITIES = [
   'refill_station', 'mist_arch', 'orchard_cart', 'forest_table', 'quiet_garden', 'trail_lodge', 'coral_nursery', 'fossil_gallery',
 ] as const;
 export const LAND_HIDEAWAYS = ['savanna_thatch','cedar_break','strand_shelter','bamboo_bower','hollow_cedar','root_den','basalt_cave','mesa_overhang','reed_rookery','canopy_nest','winter_garden','earth_lodge','forest_hall','dune_hall'] as const;
+export const BANK_DENS = ['beaver_lodge','otter_holt'] as const;
 export const WATER_HIDEAWAYS = ['amphora','root_arch','reef_shelf','kelp_tunnel','lava_tube'] as const;
 export const BUILDING_IDS = [
   'entrance',
@@ -328,7 +329,7 @@ export const BUILDING_IDS = [
   'climbing_pole', 'treetop_tower',
   // Foraging, browsing and scent enrichment
   'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
-  ...TRAIL_AMENITIES, ...LAND_HIDEAWAYS, ...WATER_HIDEAWAYS,
+  ...TRAIL_AMENITIES, ...LAND_HIDEAWAYS, ...WATER_HIDEAWAYS, ...BANK_DENS,
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

@@ -405,7 +405,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // shouldered by a swimming neighbour does not count as hauling out.
   if(a.plan==='haul'&&(left>.42||wetAt(s,tileAt(s,a.x,a.y))))return 'going';
   if(a.plan==='dip'&&!wetAt(s,tileAt(s,a.x,a.y)))return 'going';
-  if((a.plan==='fruit'||a.plan==='dabble')&&left>.28)return 'going';
+  if((a.plan==='fruit'||a.plan==='sticks'||a.plan==='dabble')&&left>.28)return 'going';
   if(a.plan==='branch'&&left>.45)return 'going';
   if(a.familyWith&&left>.088)return 'going';
   if(a.displayWith){

@@ -192,6 +192,7 @@ export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
   lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
+  sticks?:number; // branches woven into a lodge by its residents
   eventDelay?:number; // chosen delay after opening or building a copy
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
@@ -423,7 +424,7 @@ export type Command =
   | { type: 'moveAnimal'; id: number; x: number; y: number }
   | { type: 'breeding'; id: number; partner: number | 'pause' | 'auto' }
   | { type: 'animalActivity'; id: number; key: string }
-  | { type: 'invite'; id: number; building: number }
+  | { type: 'invite'; id: number; building: number; activity?:'sticks' }
   | { type: 'transferAnimal'; id: number }           // send to a partner programme: earns conservation points and a fee
   | { type: 'dive'; exhibit: number }
   | { type: 'hire'; role: StaffRole; x: number; y: number }

@@ -977,6 +977,7 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   display:grid; grid-template-columns:2.48rem minmax(0,1fr) auto; align-items:center; gap:.32rem;
   background:#fffcf1; border:1px solid var(--tan); border-radius:.44rem; padding:.16rem .24rem .16rem .13rem;
 }
+.lodge-actions { display:grid; gap:.15rem; }
 .animal-invite.invited { background:#f0f8dc; border-color:#87a875; }
 .animal-invite .portrait { width:2.48rem; height:2.42rem; }
 .animal-invite>div { line-height:1.12; overflow-wrap:anywhere; font-size:.94rem; }

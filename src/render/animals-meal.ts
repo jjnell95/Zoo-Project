@@ -1,9 +1,11 @@
+import { onRoof, plinth, twig, twigAt, type TwigPose } from './animals-lodge.ts';
+import { ROOF_STICKS } from '../core/lodge.ts';
 import { fruitShape, windfall } from './animals-fruit.ts';
 import * as THREE from 'three';
 import { modelMaterial } from './kit.ts';
 import { morsel } from './models-rations.ts';
 import { rationFor } from '../content/rations.ts';
-import { LEVEL_H, type Prop, type SpeciesId, type World } from '../core/types.ts';
+import { LEVEL_H, type Building, type Prop, type SpeciesId, type World } from '../core/types.ts';
 import type { Tray } from '../sim/meals.ts';
 import { clamp } from '../core/grid.ts';
 
@@ -65,6 +67,27 @@ export class Mouthfuls{
       this.batches.set(key,m);
     }
     return m;
+  }
+  private branch(){
+    const m=this.batch('branch',twig);
+    if(m.count>=m.instanceMatrix.count)return;
+    this.pose.updateMatrix();
+    m.setMatrixAt(m.count++,this.pose.matrix);
+  }
+  lodge(b:Building,w:World){
+    const sticks=b.sticks??0,high=plinth(w,b),p=this.pose;
+    for(let i=Math.min(sticks,ROOF_STICKS);i>0;i--){
+      const q=onRoof(b,high,sticks-i);
+      p.position.set(q.x,q.y,q.z);
+      p.scale.setScalar(q.scale);
+      p.rotation.set(q.tilt,q.yaw,0,'YXZ');
+      this.branch();
+    }
+  }
+  sticks(tip:THREE.Vector3,heading:number,length:number,t:number,c:TwigPose,b:Building|undefined,w:World){
+    if(c.grip<.01)return;
+    twigAt(this.pose,tip,heading,length,t,c,b,w);
+    this.branch();
   }
   reeds(tip:THREE.Vector3,angle:number,length:number,t:number,grip:number){
     const m=this.batch('greens',()=>morsel('greens'));
