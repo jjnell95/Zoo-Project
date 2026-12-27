@@ -1,3 +1,4 @@
+import { inUse } from './garden-style.ts';
 import { vacateGlass } from './gallery-safety.ts';
 import { busy } from './furnish.ts';
 import { animalTiles } from './resize-exhibit.ts';
@@ -120,6 +121,12 @@ export function undo(c: SimCore): Outcome {
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  if(!clean&&ed.cmd?.type==='stylePlants'){
+    for(const p of ed.touched.propsIn){
+      const issue=inUse(c.d.animalsIn(d.exhibitAt[tileOf(state.world,p)]),p);
+      if(issue)return no(issue);
+    }
+  }
   if(!clean&&ed.cmd?.type==='furnish'){
     const occupied=animalTiles(c);
     for(const b of ed.touched.buildingsIn){

@@ -31,8 +31,11 @@ const MOST = 700, DEEP = 0.55;                               // things shown at 
 const rgb = (hex: string) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b] as [number, number, number]; };
 const EARTH = rgb('#7A5638'), CLAY = rgb('#5B3E28');
 
+/** Optional local study in the full scene. Carry the exact planted
+ * position back to the camera after seating the roots on the model. */
+export type PlantDetail={index:number;close:boolean;center:THREE.Vector3;half:number};
 /** Fill `root` and say which points have to be in the picture. `colors` are those of the zoo, for the buildings that have no paint of their own. */
-export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, clear: (() => void)[], colors?: ZooColors, animals?: AnimalRenderer, live?: ModelResident[]): THREE.Vector3[] {
+export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, clear: (() => void)[], colors?: ZooColors, animals?: AnimalRenderer, live?: ModelResident[], detail?:PlantDetail): THREE.Vector3[] {
   const n = p.w * p.h, W = p.w + 1, cover = coverOf(p), points: THREE.Vector3[] = [], sim = printZoo(p), { world } = sim.state;
   const flow = printFlow({ world, exhibitAt: sim.d.exhibitAt, tank: new Uint8Array(n), built: new Int32Array(n) }, world, p, 0, 0, p.stands.flatMap(b => (BUILDINGS[b.def].onPath ? [] : standTiles(p, b)))); if (flow) lay(world, flow);
 
@@ -92,7 +95,13 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
   const ports=passageModel(sim,(shape,poses)=>{for(const at of poses)put(shape,inks.solid,at);});
   for (const [e, id] of p.fence) { if(ports?.has(e))continue; const s = barrierShape(id as BarrierId, gates.has(e),e,wetFaces(p,e,id,full)), at = barrierMatrix(sim, e, mm, 0, fenceFlip(p, e, id)); put(s.body, inks.solid, at, [stains.get(e) ?? null, null]); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(at.elements[12], at.elements[13] + barrierHeight(id), at.elements[14])); }
-  const big = (q: Omit<Prop, 'id'>) => PROPS[q.def].height * q.scale, plants = p.plants.length > MOST ? [...p.plants].sort((a, b) => big(b) - big(a)).slice(0, MOST) : p.plants;
+  const big = (q: Omit<Prop, 'id'>) => PROPS[q.def].height * q.scale;
+  const look=detail&&p.plants[detail.index];
+  // Dense plantings normally keep the tallest silhouettes. In a close
+  // view, keep the subject and its actual neighbours, including groundcover.
+  const rank=(q:Omit<Prop,'id'>)=>q===look?Infinity:look&&detail?.close?
+    -((q.x-look.x)**2+(q.y-look.y)**2):big(q);
+  const plants=p.plants.length>MOST?[...p.plants].sort((a,b)=>rank(b)-rank(a)).slice(0,MOST):p.plants;
   for (const [index,q] of plants.entries()) {
     const i = Math.floor(q.y)*p.w + Math.floor(q.x), [x,z] = besidePath(sim,q.def,q.x,q.y);
     const y = terrain ? plantHeight(terrain.field,q.def,x,z,q.scale)
@@ -101,6 +110,10 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
     // form of the tree when the player turns the model to inspect it.
     const variant = variantOf({id:index+1,def:q.def,form:q.form});
     put(propShape(q.def,variant,'summer'),inks.leaf,plantMatrix(mm,q.def,x,y,z,q.rot,q.scale));
+    if(detail&&q===look){
+      detail.center.set(x,y+big(q)*.5,z);
+      detail.half=Math.max(1.78,big(q)*.69);
+    }
     points.push(new THREE.Vector3(x,y+big(q),z));
   }
   if (flow && p.edging) for (const { id, kind, at } of printBorders(world, flow, p.edging.flatMap((id, t) => (id ? [{ t, id }] : []))).values()) for (const m of at) put(edgingShape(id, kind, 'summer'), GROWS.has(id) ? inks.leaf : inks.solid, m);

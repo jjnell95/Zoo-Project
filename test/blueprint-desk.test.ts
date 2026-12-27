@@ -112,3 +112,22 @@ test('Enter puts a name in, once', () => withPage(() => {
   let name = 'Old', stopped = 0; const box = editable(new Binds(() => true), 'Name', () => name, v => { name = v; }) as unknown as Fake, [show, input] = box.children, key = (k: string) => input.fire('keydown', { key: k, preventDefault: () => { stopped++; } });
   show.fire('click'); assert.equal(input.hidden, false); input.value = 'New'; key('Enter'); assert.equal(name, 'New'); assert.equal(input.hidden, true); assert.equal(stopped, 1, 'or the browser presses the button that has the focus again');
 }));
+
+test('a close-up in a dense forest keeps a selected ground plant and follows it around a turn',()=>{
+  const w=29,h=25,n=w*h;
+  const p:Blueprint={name:'Woodland',w,h,soil:Array(n).fill('woodland'),path:Array(n).fill(null),
+    plants:Array.from({length:n},(_,i)=>({def:i===n-1?'royal_fern':'oak',x:i%w+.5,y:Math.floor(i/w)+.5,
+      form:0,rot:0,scale:1})),stands:[],rooms:[],fence:[]};
+  const ink=new THREE.MeshLambertMaterial(),inks={solid:ink,leaf:ink,lit:ink,pane:ink,depth:ink};
+  for(const turn of [0,1,2,3] as const){
+    const root=new THREE.Group(),clear:(()=>void)[]=[],plan=turnPrint(p,turn);
+    const spot=plan.plants[n-1];
+    assert.equal(spot.def,'royal_fern');
+    const study={index:n-1,center:new THREE.Vector3(),half:0,close:turn%2===0};
+    diorama(root,plan,inks,clear,undefined,undefined,undefined,study);
+    assert.ok(study.half>1&&study.center.y>0);
+    assert.equal(study.center.x,spot.x);assert.equal(study.center.z,spot.y);
+    clear.forEach(f=>f());
+  }
+  ink.dispose();
+});

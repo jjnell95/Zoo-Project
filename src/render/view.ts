@@ -741,7 +741,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       return (studio ??= new Studio(gl)).study(model,turn,px,light);
     },
     workshop(b, turn, px = 512, light) { return (studio ??= new Studio(gl)).workshop(b, turn, px, stage?.sim.state.zooName ?? 'Zoo', stage?.sim.state.colors, light); },
-    design(print, px, station, residents, light, map) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors, station === undefined ? undefined : stage?.transit.model(station), residents, light, map); },
+    design(print, px, station, residents, light, map, plant) { return (studio ??= new Studio(gl)).design(print, px, stage?.sim.state.colors, station === undefined ? undefined : stage?.transit.model(station), residents, light, map, plant); },
     stationPoint(id,index){
       const line=stage?.transit.fleets.get(id)?.layout;
       const p=line?.stations[index];

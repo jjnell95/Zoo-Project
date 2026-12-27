@@ -1,3 +1,4 @@
+import { gardenEditor } from './garden-style.ts';
 import { walkPassage } from './passage-tour.ts';
 import './passage.css';
 import { passageEditor } from './passage.ts';
@@ -178,6 +179,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     },
     passage(id,align){app.sfx('open');dialogs.show('Aquarium passage',close=>passageEditor(app,id,close,align),{cls:'plaza habitat-designer glass-editor'});},
     furnish(id,building){app.sfx('open');dialogs.show('Furnish exhibit',close=>furnishingEditor(app,id,close,building),{cls:'plaza habitat-designer edit-terrain'});},
+    editPlants(id,kind,saved){app.sfx('open');dialogs.show('Edit plants',close=>gardenEditor(app,id,close,kind,saved),{cls:'plaza habitat-designer edit-terrain'});},
     plantExhibit(id){app.sfx('open');dialogs.show('Plant exhibit',close=>plantExhibit(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
     resizeExhibit(id){app.sfx('open');dialogs.show('Resize exhibit',close=>resizeExhibit(app,id,close),{cls:'plaza habitat-designer edit-size'});},
     editTerrain(id){app.sfx('open');dialogs.show('Edit exhibit terrain',close=>editTerrain(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},

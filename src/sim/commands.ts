@@ -1,3 +1,4 @@
+import { stylePlants } from './garden-style.ts';
 import { plantForm, mixedForm } from '../core/plant-forms.ts';
 import { planGallery } from './gallery.ts';
 import { atPortal, galleryAt } from '../core/gallery.ts';
@@ -1239,6 +1240,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'exhibitFence': return planExhibitFence(c,cmd);
     case 'barrier': return planBarrier(c, cmd);
     case 'prop': return planProps(c, cmd);
+    case 'stylePlants':return stylePlants(c,cmd);
     case 'furnish': return planFurnish(c,cmd);
     case 'gallery': return planGallery(c,cmd);
     case 'guestFacilities': return planFacilities(c,cmd);
@@ -1332,7 +1334,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
 export const preview = (c: SimCore, cmd: Command): Outcome => report(plan(c, cmd));
 /** An order as it was given. The lists in it may belong to the caller, who goes on using them. */
 const kept = (cmd: Command): Command => cmd.type==='transport' ? {...cmd,plan:planOfLine(cmd.plan)} :
-  cmd.type==='trail'||cmd.type==='gallery'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
+  cmd.type==='stylePlants'||cmd.type==='trail'||cmd.type==='gallery'||(cmd.type==='building' || cmd.type==='renovate') && cmd.facade ? structuredClone(cmd) : Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, Array.isArray(v) ? v.slice() : v])) as unknown as Command;
 
 export function apply(c: SimCore, cmd: Command): Outcome {
   const p = plan(c, cmd);

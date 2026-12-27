@@ -10,7 +10,7 @@ import { face, faceFor, icon } from './icons.ts';
 import { api } from './simapi.ts';
 import { adviceFor, adviceIn, adviceOf, btn, carers, catOf, planFor, planOf, readyFor, exhibitSize, frontOpen, gauge, guestFace, headcount, iconBtn, meter, refLink, row, section, speciesName, stars, stepper, tabs, type Advice } from './parts.ts';
 import type { App, Category } from './app.ts';
-import type { Animal, Exhibit, GuestGroup, Ref } from '../core/types.ts';
+import type { Animal, Exhibit, GuestGroup, PropId, Ref } from '../core/types.ts';
 import { TICKS_PER_DAY, TICKS_PER_MONTH } from '../core/types.ts';
 import { BARRIERS, BUILDINGS, PROPS, SPECIES, TERRAIN, BARRIER_IDS } from '../content/index.ts';
 import { outline } from './geom.ts';
@@ -271,7 +271,12 @@ export class Inspector {
       for (const e of outline(w, E().tiles)) if (w.barrier[e]) { const id = BARRIER_IDS[w.barrier[e] - 1]; add('barrier', id, BARRIERS[id].name); }
       for (const t of E().tiles) { ground.set(w.terrain[t], (ground.get(w.terrain[t]) ?? 0) + 1); for (const p of sim.d.propsAt.get(t) ?? []) add('prop', p.def, PROPS[p.def].name); }
       for (const x of sim.state.buildings) if (sim.d.exhibitAt[x.y * w.w + x.x] === E().id) add('building', x.def, BUILDINGS[x.def].name);
-      const T = Object.values(TERRAIN), n = E().tiles.length || 1; return [h('div', { class: 'mix' }, [...ground].sort((a, c) => c[1] - a[1]).map(([k, c]) => h('i', { style: `width:${(c / n) * 100}%;background:${T[k].color}`, title: `${T[k].name}, ${Math.round((c / n) * 100)}%` }))), h('div', { class: 'chips' }, [...things.values()].slice(0, 24).map(x => h('span', { class: 'chip', title: `${x.name}, ${x.n}` }, app.portrait(x.kind, x.id), x.n > 1 && h('em', null, num(x.n)))))];
+      const T = Object.values(TERRAIN), n = E().tiles.length || 1; return [h('div', { class: 'mix' }, [...ground].sort((a, c) => c[1] - a[1]).map(([k, c]) => h('i', { style: `width:${(c / n) * 100}%;background:${T[k].color}`, title: `${T[k].name}, ${Math.round((c / n) * 100)}%` }))), h('div', { class: 'chips' }, [...things.values()].slice(0, 24).map(x => {
+        const label=x.name+', '+x.n,face=app.portrait(x.kind,x.id),count=x.n>1&&h('em',null,num(x.n));
+        if(x.kind==='prop'&&!PROPS[x.id as PropId].relic)return h('button',{class:'chip',title:'Edit '+label,
+          'aria-label':'Edit '+label,onclick:()=>app.editPlants(E().id,x.id as PropId)},face,count);
+        return h('span',{class:'chip',title:label},face,count);
+      }))];
     });
   }
 

@@ -174,7 +174,10 @@ export function plantExhibit(app:App,id:number,close:()=>void){
     h('div',{class:'garden-amount'},value,amount,auto),note,
     plan.changes.length>0&&h('div',{class:'eg-sub'},h('b',null,herd.length?'Resident suitability':'Planned suitability'),'Now → After'),
     changes,mix);
-  const footer=h('div',{class:'pz-footer sk-footer'},h('div',null,count,charge),afford,btn('Cancel',close),use);
+  const footer=h('div',{class:'pz-footer sk-footer'},h('div',null,count,charge),
+    original.plants.some(p=>!PROPS[p.def].relic)&&btn('Edit existing',()=>app.editPlants(id,undefined,close),
+      {title:'Change the form, size and angle of planted scenery',icon:'tree'}),
+    afford,btn('Cancel',close),use);
   toggle(model);refresh();
   return [h('div',{class:'pz-body sk-body hp-brush eg-body garden-body'},stage,side),footer];
 }

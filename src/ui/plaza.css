@@ -946,3 +946,35 @@
   .pool-push {grid-template-columns:repeat(2,minmax(0,1fr));}
   .pool-push label {grid-column:1/-1;}
 }
+
+/* Tune a planted group on the same turntable used by the habitat editor. */
+.gs-body .gs-right select {width:100%;min-width:0;flex:none}
+.gs-step,.gs-reach,.gs-actions {display:flex;align-items:center;gap:.3rem;flex:none}
+.gs-step .btn,.gs-actions .btn {flex:1}
+.gs-step b {min-width:6rem;text-align:center;font-variant-numeric:tabular-nums}
+.gs-reach .btn {flex:1 1 0;padding-inline:.12rem;font-size:.93rem}
+.gs-reach .btn[aria-pressed=true] {background:#1e563c;color:#fff8cc;border-color:#123524;box-shadow:inset 0 .12rem .28rem #0d311d80}
+.gs-summary {display:grid;gap:.2rem;line-height:1.23;padding:.6rem .7rem;background:#edeecb;
+  border:1px solid #b4b379;box-shadow:inset 0 .06rem .14rem #68502c33;border-radius:.52rem;color:#19402f}
+.gs-summary small {min-height:2.55em;font-size:.91rem;font-weight:540}
+.gs-summary small.warn {color:#893112}
+.gs-options {display:grid;gap:.64rem;min-width:0;margin:0;padding:0;border:none;flex:none}
+.gs-options:disabled {opacity:.58}
+.mm .gs-body .plant-forms button {height:3.86rem}
+.mm .gs-body .plant-forms .portrait {width:3.66rem;height:3.66rem}
+.gs-pose {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.42rem .62rem}
+.gs-pose[hidden] {display:none}
+.gs-pose label {display:grid;grid-template-columns:3rem minmax(2.3rem,1fr) 3.55rem;gap:.3rem;
+  align-items:center;font-size:.93rem;font-weight:640}
+.gs-pose label b {text-align:right;font-variant-numeric:tabular-nums}
+.gs-pose input[type=range] {width:100%;min-width:0;padding:0;margin:0;accent-color:#165c40}
+.gs-pose>button.btn {font-size:.9rem;padding-inline:.38rem}
+.gs-pose .gs-actions {grid-column:1/-1}
+@media (min-width:57rem) and (max-height:48rem) {
+  .ha-body.gs-body .gs-right {gap:.36rem}
+  .mm .gs-body .gs-options {gap:.39rem}
+  .mm .gs-body .plant-forms button {height:3.1rem}
+  .mm .gs-body .plant-forms .portrait {height:2.96rem;width:2.96rem}
+  .gs-summary {padding:.36rem .53rem}
+  .gs-pose {gap:.31rem .55rem}
+}

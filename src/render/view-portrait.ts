@@ -13,7 +13,7 @@ import { Shade, GLSL_NOISE } from './view-shade.ts';
 import { Ground } from './view-ground.ts';
 import { Water } from './view-water.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import { diorama } from './view-diorama.ts';
+import { diorama, type PlantDetail } from './view-diorama.ts';
 import { snap } from './view-sheet.ts';
 import { wrap } from './view-batch.ts';
 import { barrierShape, buildingShape, propShape, Stuff } from './view-objects.ts';
@@ -103,10 +103,10 @@ export class Studio {
     u.uExtra.value.set(...l.extra);u.uAqua.value.set(...l.aqua);
     u.uMood.value=id==='day'?0:1;
   }
-  private preview(kind:Kind,px:number,points:THREE.Vector3[]|undefined,id:ModelLight='day',map?:(project:ModelProjection)=>void){
-    if(id==='day')return this.shoot(kind,px,points,id,map);
+  private preview(kind:Kind,px:number,points:THREE.Vector3[]|undefined,id:ModelLight='day',map?:(project:ModelProjection)=>void,detail?:PlantDetail){
+    if(id==='day')return this.shoot(kind,px,points,id,map,detail);
     this.lighting(id);
-    try{return this.shoot(kind,px,points,id,map);}
+    try{return this.shoot(kind,px,points,id,map,detail);}
     finally{this.lighting('day');}
   }
   private lastStudy?:{key:string;model:ReturnType<typeof studyModel>};
@@ -170,11 +170,12 @@ export class Studio {
   }
   /** A whole blueprint, standing on a cut piece of its own ground. */
   design(print: Blueprint, px = 192, colors?: ZooColors,
-    stop?:{kind:TransportKind; color:PaintId; angle:number; height:number; open:boolean; roof?:StationRoof}, residents:boolean|ModelResident[]=false, light?:ModelLight, map?:(project:ModelProjection)=>void): string {
+    stop?:{kind:TransportKind; color:PaintId; angle:number; height:number; open:boolean; roof?:StationRoof}, residents:boolean|ModelResident[]=false, light?:ModelLight, map?:(project:ModelProjection)=>void, plant?:{index:number;close:boolean}): string {
     if (this.gl.getContext().isContextLost()) return '';
     const clear: (() => void)[] = [], size = Math.max(16, Math.min(light?960:640, Math.round(px)));
+    const detail=plant&&print.plants[plant.index]?{...plant,center:new THREE.Vector3(),half:2}:undefined;
     const points = diorama(this.holder, print, { soil:this.soil, solid: this.mat, leaf: this.leaf, lit: this.lit, pane: this.pane, depth: this.stuff.plantDepth }, clear, colors,
-      residents ? (this.animals ??= new AnimalRenderer(new THREE.Scene())) : undefined,Array.isArray(residents)?residents:undefined);
+      residents ? (this.animals ??= new AnimalRenderer(new THREE.Scene())) : undefined,Array.isArray(residents)?residents:undefined,detail);
     if(stop){
       const color=PAINTS[stop.color].hex, mat=new THREE.MeshLambertMaterial({vertexColors:true});
       for(const g of [station(stop.kind,color,stop.open,stop.roof),lift(stop.height,color)]) {
@@ -188,7 +189,7 @@ export class Studio {
       points.push(new THREE.Vector3(print.w/2,stop.height+1.2,print.h/2));
       clear.push(()=>mat.dispose());
     }
-    try { return this.preview('terrain', size, points,light,map); } finally { this.holder.clear(); for (const c of clear) c(); }
+    try { return this.preview('terrain', size, points,light,map,detail); } finally { this.holder.clear(); for (const c of clear) c(); }
   }
   private put(g: THREE.BufferGeometry | null, m: THREE.Material, clear: (() => void)[], x = 0): THREE.Mesh | null {
     if (!g) return null; const o = wrap(g), k = new THREE.Mesh(o, m); k.position.x = x;
@@ -232,7 +233,7 @@ export class Studio {
     else { w.terrain.fill(1, 0, 6); rooms.fill(1, 0, 6); for (let x = 0; x < 3; x++) w.barrier[hEdge(w, x, 2)] = BARRIER_IDS.indexOf('moat') + 1; const s = barrierShape('moat', false); for (let x = 0; x < 3; x++) { const m = this.put(s.body, this.mat, clear, x + 0.5)!; m.position.y = 1; m.position.z = 2; m.rotation.y = Math.PI; } }
     b.ground.readTiles(b.sim); b.ground.touch(null); b.ground.update(); b.water.buildPonds(); this.holder.add(b.root);
   }
-  private shoot(kind: Kind, size: number, points?: THREE.Vector3[], light:ModelLight='day',map?:(project:ModelProjection)=>void): string {
+  private shoot(kind: Kind, size: number, points?: THREE.Vector3[], light:ModelLight='day',map?:(project:ModelProjection)=>void,detail?:PlantDetail): string {
     // Frame by the points themselves: a box round a thin diagonal thing leaves it tiny.
     const eye = new THREE.Vector3(...EYE[kind]).normalize(), right = new THREE.Vector3(eye.z, 0, -eye.x).normalize(), up = new THREE.Vector3().crossVectors(eye, right), p = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
     this.holder.updateMatrixWorld(true);
@@ -241,6 +242,12 @@ export class Studio {
     if (!points) this.holder.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const a = o.geometry.attributes.position as THREE.BufferAttribute | undefined; if (!a) return; const leaf = o.geometry.attributes.aLeaf as THREE.BufferAttribute | undefined, spine = o.geometry.attributes.aSpine as THREE.BufferAttribute | undefined;
       for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld); const flat = leaf && !(spine!.getX(i) || spine!.getY(i) || spine!.getZ(i)), r = leaf ? Math.hypot(leaf.getZ(i), leaf.getW(i)) * (flat ? 0.68 : 0.8) : 0, u = p.dot(right), v = p.dot(up), d = p.dot(eye); if (u - r < x0) x0 = u - r; if (u + r > x1) x1 = u + r; if (v - r * 0.6 < y0) y0 = v - r * 0.6; if (v + r > y1) y1 = v + r; if (d - r < z0) z0 = d - r; if (d + r > z1) z1 = d + r; } });
     if (x1 < x0) return '';
+    if(detail?.close){
+      // Crop only the image plane. Keep full depth for the rest of the
+      // habitat and use the new framing for pointer projection as well.
+      const u=detail.center.dot(right),v=detail.center.dot(up),r=detail.half;
+      x0=u-r;x1=u+r;y0=v-.82*r;y1=v+.82*r;
+    }
     const half = Math.max(x1 - x0, y1 - y0, 0.02) / 2 * 1.06, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, mid = (z0 + z1) / 2, depth = (z1 - z0) / 2, at = new THREE.Vector3().addScaledVector(right, cx).addScaledVector(up, cy).addScaledVector(eye, mid), c = this.cam;
     c.left = c.bottom = -half; c.right = c.top = half; c.near = 0.1; c.far = depth * 2 + 4; c.position.copy(at).addScaledVector(eye, depth + 2); c.up.set(0, 1, 0); c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld();
     const reach = Math.hypot(half * 1.42, depth), s = this.sun.shadow.camera, dir = light==='day'?p.set(-0.62, 0.86, 0.4).normalize():p.set(...LOOKS[light].dir); s.left = s.bottom = -reach; s.right = s.top = reach; s.near = 0.1; s.far = reach * 2 + 1; s.updateProjectionMatrix(); this.sun.target.position.copy(at); this.sun.position.copy(at).addScaledVector(dir, reach + 0.5); this.sun.shadow.normalBias = reach * 0.012; this.sun.target.updateMatrixWorld();

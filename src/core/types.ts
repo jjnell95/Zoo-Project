@@ -415,6 +415,7 @@ export type Command =
    * identifies the other side even if redo has assigned a new ID. */
   | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
+  | { type:'stylePlants'; exhibit:number; items:{def:PropId;x:number;y:number;form?:PlantForm;rot?:number;scale?:number}[] }
   | { type: 'prop'; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type:'furnish'; exhibit:number; from?:number; def:BuildingId; x:number; y:number; rot:Rot; clear?:boolean }
   | { type:'guestFacilities'; def:BuildingId; need:GuestNeed|'litter'; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
@@ -594,7 +595,7 @@ export interface View {
   heads?(from: (species: SpeciesId) => Promise<CanvasImageSource | null>): void;
   /** The same of a whole blueprint, as a little model of it. */
   study(model:AnimalStudy,turn:number,px?:number,light?:ModelLight,redraw?:()=>void):string;
-  design(print: Blueprint, px?: number, station?: number, residents?: boolean | ModelResident[], light?: ModelLight, map?:(project:ModelProjection)=>void): string;
+  design(print: Blueprint, px?: number, station?: number, residents?: boolean | ModelResident[], light?: ModelLight, map?:(project:ModelProjection)=>void, plant?:{index:number;close:boolean}): string;
   workshop(b: { def: BuildingId; facade?: Facade; paint?: Coat }, turn: number, px?: number, light?: ModelLight): string;
   stationPoint?(id:number,index:number):{x:number;y:number}|undefined;
   project(x: number, y: number, up?: number): { x: number; y: number };  // world tile coords to client px

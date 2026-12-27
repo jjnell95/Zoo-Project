@@ -41,6 +41,7 @@ export interface App {
   editTerrain(exhibit:number):void;
   resizeExhibit(exhibit:number):void;
   plantExhibit(exhibit:number):void;
+  editPlants(exhibit:number,kind?:PropId,saved?:()=>void):void;
   passage(exhibit:number,align?:number):void;
   tourPassage(model:import('../sim/gallery-tour.ts').PassageTour):void;
   furnish(exhibit:number,building?:number):void;
