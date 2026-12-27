@@ -169,6 +169,7 @@ varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; u
 ${GLSL_MOOD_PARS}
 ${IN_FRONT}
 uniform vec4 uRaft;
+uniform float uSpread;
 uniform float uSurface;
 // When the animal breaks the surface, show a fine moving edge of water
 // and ripples travelling away from the length of its back. The depth
@@ -182,7 +183,7 @@ void skim(inout float white, inout vec3 through, inout float glow) {
   vec2 n = nzs(p*2.57 + vec2(.093,-.074)*uTime).xy;
   vec2 j = nzs(p*7.7 - vec2(.118,.051)*uTime).zy;
   float bend = dot(n-.5,vec2(.103,.055)) + .022*(j.x-.5);
-  float dist = length(vec2(max(0.,abs(f.x)-.225),f.y)) + bend;
+  float dist = length(vec2(max(0.,abs(f.x)-.225),abs(f.y)-uSpread/size)) + bend;
   float near = 1.-smoothstep(.19,.94,dist);
   float edge = 1.-smoothstep(.012,.061,abs(dist-.134));
   float v = dist*43. - 3.35*uTime + bend*13. + j.x*.73;
@@ -371,6 +372,7 @@ export class Water {
       if(t.id === portraitTank) {
         featured = t;
         const a=sight?.swimmer;
+        u.uSpread.value=a?.spread??0;
         u.uSurface.value=a ? 1-THREE.MathUtils.smoothstep(Math.abs(t.level-a.up)/a.length,.08,.34) : 0;
         if(a) u.uRaft.value.set(a.x,a.z,a.length*Math.cos(a.heading),a.length*Math.sin(a.heading));
       }
@@ -379,7 +381,7 @@ export class Water {
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

@@ -1,4 +1,4 @@
-import type { ShellMotion } from '../core/otter.ts';
+import type { ShellMotion, RaftMotion } from '../core/otter.ts';
 import type { TwigPose } from './animals-lodge.ts';
 import { pondPose, type PondPose } from './animals-dabble.ts';
 import { groundRoll, restOnSlope } from './animals-roll.ts';
@@ -178,6 +178,7 @@ export interface Cue {
   dust?:Dust;
   reefBite?:ReefMotion;
   shell?:ShellMotion;
+  raft?:RaftMotion;
   urchin?:boolean;
   hunt?:Hunt;
   station?:StationMotion;

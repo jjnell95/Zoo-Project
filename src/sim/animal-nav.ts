@@ -339,6 +339,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
     alone = false;
     // A displaying pair has coordinated targets. They still keep
     // physical separation below, but needn't yield the whole route.
+    if(a.raft?.peer===b.id&&b.raft?.peer===a.id)continue;
     if(a.displayWith===b.id&&b.displayWith===a.id||a.brood&&a.brood.mother===b.brood?.mother)continue;
     const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(s, a, b, g.body, o)) continue;
     // What matters is the nearest part of the other one, seen from its own nose and shoulders.

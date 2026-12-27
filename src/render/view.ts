@@ -218,13 +218,14 @@ export class Stage {
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         let length=f.length,height=f.height;
-        const mateId=watched.familyWith||watched.displayWith||watched.station?.peer;
+        const mateId=watched.familyWith||watched.displayWith||watched.station?.peer||watched.raft?.peer;
         const partner=mateId&&sim.d.byId.animal(mateId);
         const both=partner&&(partner.familyWith===watched.id||partner.displayWith===watched.id)
           &&partner.act===watched.act&&(watched.act==='court'||watched.act==='social')
           &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
         const served=partner&&partner.station?.peer===watched.id&&partner.act==='groom'&&watched.act==='groom'&&partner.exhibit===watched.exhibit;
-        const other=partner&&(both||served)&&this.where({type:'animal',id:partner.id},alpha);
+        const rafting=partner&&partner.raft?.peer===watched.id&&watched.raft&&partner.act==='social'&&watched.act==='social';
+        const other=partner&&(both||served||rafting)&&this.where({type:'animal',id:partner.id},alpha);
         const shelterId=watched.haven?.site??sim.d.buildingAt[Math.floor(watched.y)*sim.state.world.w+Math.floor(watched.x)];
         const place=shelterId?sim.d.byId.building(shelterId):undefined;
         const den=place&&BUILDINGS[place.def].shelter?place:undefined;
@@ -302,6 +303,14 @@ export class Stage {
           length=f.length*1.36;
           height=Math.max(1.156,f.length*1.04);
           rig.activity('breach',Math.atan2(watched.ty-at.z,watched.tx-at.x),1.31,length,height);
+        }else if(rafting&&other&&rig.automaticFrame){
+          const group=watched.raft!;
+          spot.x=(at.x+other.x)*.5;spot.y=(at.z+other.z)*.5;
+          spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.052;
+          length=Math.max(f.length,this.animals.framing(sim,partner).length)*1.15;
+          height=length*.54;
+          rig.activity('otter-'+Math.min(watched.id,partner.id),group.heading+(group.role==='companion'?0:1.24),
+            group.role==='companion'?.88:0,length,height);
         }else if(served&&other&&rig.automaticFrame){
           const dx=other.x-at.x,dy=other.z-at.z;
           const g=this.animals.framing(sim,partner);
@@ -390,7 +399,12 @@ export class Stage {
         }else rig.activity('',0,0,0,0);
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
-        if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
+        if(rafting&&other){
+          sight.swimmer={x:(at.x+other.x)*.5,z:(at.z+other.z)*.5,
+            up:groundY(sim.state.world,at.x,at.z)+TANK_DEPTH,heading:watched.raft!.heading,
+            length:Math.max(f.length,this.animals.framing(sim,partner).length),
+            spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
+        }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
           sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         if(den)sight.den=den.id;

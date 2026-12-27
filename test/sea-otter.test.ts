@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shellAt, shellActivity, shellfish, SHELL_TICKS } from '../src/core/otter.ts';
+import { suggestedGroup } from '../src/sim/adoption.ts';
+import { raftOffer } from '../src/sim/otter-raft.ts';
+import { RAFT_TICKS, raftAt, PAW_REACH, shellAt, shellActivity, shellfish, SHELL_TICKS } from '../src/core/otter.ts';
 import { TANK_DEPTH, type PropId } from '../src/core/types.ts';
 import { habitatPrint, newEnclosure } from '../src/sim/habitat-print.ts';
 import { plannedCare } from '../src/sim/planned-care.ts';
@@ -112,5 +114,86 @@ test('the forepaws close around the catch and bring it down to the same stone on
       }
     }
     assert.deepEqual([raised,contact],[4,4]);
+  }
+});
+
+function raftTrial(family:boolean,variation=13){
+  const s=field({freeBuild:true});
+  const enc={...newEnclosure(s,'sea_otter'),shape:'bend' as const,width:12,depth:10,variation,
+    groups:{sea_otter:suggestedGroup('sea_otter',family)}};
+  const t=tryExhibit(s,habitatPrint(s,enc)!.print);
+  assert.ok(typeof t!=='string',String(t));
+  return t;
+}
+
+test('otters turn before meeting nose to nose and stay together through a save',()=>{
+  for(const family of [true,false])for(const initiate of [0,1]){
+    const trial=raftTrial(family),s=trial.sim,[a,b]=s.state.animals;
+    assert.equal(raftOffer(s,a),family?'Carry pup':'Hold paws');
+    assert.equal(raftOffer(s,b),family?'Float on mother':'Hold paws');
+    assert.equal(trial.perform(initiate?b.id:a.id,'raft'),'');
+    assert.equal(a.raft?.peer,b.id);
+    assert.equal(b.raft?.peer,a.id);
+    for(let t=0;t<200&&!raftAt(a,s.state.tick);t++)trial.step();
+    assert.equal(a.act,'social');
+    assert.equal(b.actUntil,a.actUntil);
+    const copy=loadSim(saveSim(s));
+    const [one,two]=copy.state.animals;
+    for(let i=0;i<RAFT_TICKS;i++){
+      const q=raftAt(a,s.state.tick)!;
+      assert.equal(q.t,i);
+      assert.deepEqual(raftAt(one,copy.state.tick),q);
+      assert.deepEqual(raftAt(two,copy.state.tick),raftAt(b,s.state.tick));
+      assert.ok(Math.hypot(a.x-one.x,a.y-one.y,b.x-two.x,b.y-two.y)<1e-5);
+      if(q.close===1){
+        const gap=Math.hypot(a.x-b.x,a.y-b.y);
+        assert.ok(family?gap<.079:gap>.33&&gap<.404);
+        assert.ok(a.z>TANK_DEPTH-.114&&b.z>TANK_DEPTH-.114);
+      }
+      trial.step();copy.state.tick++;moveAnimals(copy);
+    }
+    for(const animal of [one,two,a,b]){
+      assert.equal(animal.raft,undefined);
+      assert.notEqual(animal.plan,'raft');
+    }
+  }
+});
+
+test('a pup only rides its mother and a departing animal leaves its partner free',()=>{
+  const t=raftTrial(true),s=t.sim,[a,b]=s.state.animals;
+  assert.equal(b.dam,a.id);
+  b.dam=0;
+  assert.equal(raftOffer(s,b),undefined);
+  assert.ok(t.perform(b.id,'raft'));
+  b.dam=a.id;
+  a.energy=15;
+  assert.ok(t.perform(b.id,'raft'));
+  a.energy=90;
+  ok(s,{type:'animalActivity',id:b.id,key:'raft'});
+  assert.equal(a.raft?.peer,b.id);
+  ok(s,{type:'transferAnimal',id:a.id});
+  assert.equal(b.raft,undefined);
+  assert.notEqual(b.plan,'raft');
+  assert.equal(raftOffer(s,b),undefined);
+});
+
+test('the two inside paws meet on the line between the swimmers throughout the clasp',()=>{
+  const t=raftTrial(false),s=t.sim,[a,b]=s.state.animals;
+  assert.equal(t.perform(a.id,'raft'),'');
+  for(let i=0;i<310&&a.plan==='raft';i++){
+    for(const o of [a,b]){
+      const raft=raftAt(o,s.state.tick);
+      if(raft?.close!==1)continue;
+      const r=rigOf('sea_otter',o.sex==='m',false);
+      const c:Cue={act:'social',t:i/10,dt:1e6,seed:.41,style:.2,phase:0,speed:0,mv:0,run:0,
+        reach:1,turn:0,climb:0,air:1,dry:0,over:0,leaps:0,spin:0,look:0,grown:1,male:o.sex==='m',
+        slope:0,bank:0,droop:0,p:newPose(),raft};
+      settle(r,c);
+      const j=animate(r,c),k=12*j.at(raft.side===1?'pawR':'pawL');
+      assert.ok(Math.abs(j.m[k+11]*raft.side+PAW_REACH)<.031);
+      assert.ok(Math.abs(j.m[k+3]-.192)<.014);
+      assert.ok(j.m[k+7]>.131);
+    }
+    t.step();
   }
 });

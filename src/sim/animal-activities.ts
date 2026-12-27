@@ -1,3 +1,4 @@
+import { raft, raftOffer } from './otter-raft.ts';
 import { hasBranches, hasLodge, gather } from './lodge.ts';
 import { broodMother, broodName, familySwim } from './brood.ts';
 import { pondFood, seekBed } from './dabbling.ts';
@@ -79,6 +80,8 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
     if(schools.has(id)&&s.d.animalsIn(a.exhibit).filter(b=>b.species===id).length>=3)list.push({key:'shoal',label:'Swim in a school'});
+    const group=raftOffer(s,a);
+    if(group)list.push({key:'raft',label:group});
     const client=stationOffer(s,a);
     if(client)list.push({key:'clean',label:client});
     const food=reefMenu(s,a);
@@ -135,6 +138,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
 /** The preview zoo can restart a short performance. In an open zoo
  * the whole group retains the right to finish its current activity. */
 export function tryActivity(s:Sim,a:Animal,key:string){
+  if(a.plan==='raft')return key==='raft'?'':'Let the otters finish floating together.';
   if(a.station&&a.plan==='clean'&&key==='clean')return '';
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
@@ -171,6 +175,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
     if(key==='shelter')return refuge(s,a,region(s,a.exhibit)!,site)??'Choose a shelter with space inside and open water at the entrance.';
+    if(key==='raft')return raft(s,a,true)??'Wait for a rested partner and open water near the surface.';
     if(key==='clean')return cleaning(s,a)??'Wait for a compatible reef fish with open water beside it.';
     if(key==='forage'||key==='spit')return reefVisit(s,a,s.d.animalsIn(e.id))??'Leave room for another animal to approach the plants.';
     if(key==='shoal')return inviteSchool(s,a);

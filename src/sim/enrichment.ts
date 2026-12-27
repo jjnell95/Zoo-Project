@@ -25,7 +25,7 @@ export function leaveAlone(s:Sim,a:Animal,swim=false) {
   if(a.act==='eat' || a.plan==='feed' || hungry(s,a))return `Let ${a.name} eat first.`;
   if(a.composure<HIDE_BELOW || a.act==='hide' || a.plan==='leave' || a.plan==='retreat')
     return `Give ${a.name} time to settle.`;
-  if(a.plan==='toy'||a.invitedTo||a.gather||a.brood||a.station)return `${a.name} already has an activity.`;
+  if(a.plan==='toy'||a.invitedTo||a.gather||a.brood||a.raft||a.station)return `${a.name} already has an activity.`;
   if(a.aloft || a.flight || (a.z>.1&&!(swim&&s.d.byId.exhibit(a.exhibit)?.tank)) || !(swim&&a.act==='swim')&&!['idle','walk','groom','play','sit','run'].includes(a.act) ||
     a.familyWith||a.displayWith||a.plan==='chorus'||a.plan==='dig'||a.plan==='launch'||a.plan==='dive'||
     a.plan==='drink' || a.plan==='bank' || a.plan==='chase' || a.plan==='court' || a.plan==='bolt' || a.plan==='perch' || a.plan==='branch')

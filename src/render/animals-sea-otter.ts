@@ -1,3 +1,4 @@
+import { OTTER_SIZE, PAW_REACH } from '../core/otter.ts';
 import { pelt } from './animals-pelt.ts';
 import { clamp } from '../core/grid.ts';
 import type { Joints, RigSpec } from './animals-motion.ts';
@@ -132,13 +133,30 @@ function hold(j:Joints,x:number,y:number,pitch:number,open:number){
   }
 }
 
+/** Reach out across the water. Lay the forearm in a plane through the
+ * two shoulder sockets, keeping both bones at their rest lengths. */
+function clasp(j:Joints,side:number,u:number){
+  const tag=side>0?'R':'L';
+  const arm=j.at('arm'+tag),elbow=j.at('wrist'+tag),paw=j.at('paw'+tag);
+  const up=.163+Y,out=PAW_REACH-.019-.094;
+  const a=Math.hypot(A,.019),b=Math.hypot(B,.048);
+  const r=Math.hypot(up,out),bearing=Math.atan2(out,up);
+  const upper=side*(Math.atan2(.019,A)-bearing-Math.acos((r*r+a*a-b*b)/(2*r*a)));
+  const lower=side*(Math.atan2(-.048,B)-bearing+Math.acos((r*r+b*b-a*a)/(2*r*b)));
+  j.rx[arm]=u*upper;
+  j.rx[elbow]=u*(lower-upper);
+  j.rx[paw]=u*(-side*1.94-lower);
+  j.oz[paw]*=1-u;
+  for(const i of [arm,elbow,paw])j.rz[i]*=1-u;
+}
+
 export const seaOtter:RigSpec={
-  joinedNeck:true,size:.32,len:1.25,young:.49,female:.89,
+  joinedNeck:true,size:.32,...OTTER_SIZE,
   plan:{skin:'wet',tail:'still',heave:0,tilt:0,look:1.04,
     swimmer:{axis:'up',amp:.325,stride:.85,idle:.32,limber:1.12,ride:-.033,leap:.043,back:true},
     pose(j,c){
-      const q=c.shell,phase=TAU*c.phase,beat=c.t*1.7+c.seed*11;
-      const back=q?.turn??ease(c.p.roll/Math.PI);
+      const q=c.shell,pair=c.raft,phase=TAU*c.phase,beat=c.t*1.7+c.seed*11;
+      const back=pair?.roll??q?.turn??ease(c.p.roll/Math.PI);
       const dig=q?.dig??0,carry=q?.shell??0,taste=q?.taste??0,tap=q?.tap??0,hit=q?.impact??0;
       const stroke=(.24+.76*c.mv)*(1-back)*(1-.82*dig);
       if(q){
@@ -146,17 +164,42 @@ export const seaOtter:RigSpec={
         j.rz[0]=-.245*dig+.84*q.lift-.088*back;
         j.oy[0]=.015*Math.sin(beat)*back-.008*hit;
       }
+      if(pair){
+        j.rx[0]=Math.PI*back;
+        j.rz[0]=(.031+.02*Math.sin(beat*.724))*back;
+        j.oy[0]=pair.bob;
+      }
       const head=j.at('head'),neck=j.at('neck'),jaw=j.at('jaw');
       j.ry[head]*=1-.84*Math.max(carry,dig);j.ry[neck]*=1-.89*Math.max(carry,dig);
       j.rz[neck]=-.33*back-.159*dig-.136*taste+.036*Math.sin(beat);
       j.rz[head]=-.395*back-.113*dig-.17*taste+.048*Math.sin(beat+.95)+.06*tap-.045*hit;
       j.rz[jaw]=-(q?.chew??c.p.jaw)*.33;
+      if(pair){
+        const {role,side,tend,close}=pair;
+        j.ry[head]=side*(role==='companion'?-.254:role==='pup'?.317:-.169)*(close+.24*tend);
+        j.ry[neck]=j.ry[head]*.36;
+        if(role==='mother'){
+          j.rz[head]-=.33*tend+.271*close;
+          j.rz[neck]-=.24*tend+.128*close;
+        }
+        if(role==='companion'){
+          j.rz[neck]-=.163*close+.093*tend;
+          j.rz[head]-=.217*close+.084*tend;
+        }
+        if(role==='pup'){
+          j.rz[head]-=.11*close+.12*Math.sin(beat)*tend;
+          j.rz[jaw]=-.061*tend;
+        }
+      }
       const toe=(s:number)=>.038*Math.sin(beat+.85*s)+.53*Math.sin(phase-1.32+.46*s)*stroke;
       for(const suffix of ['L','R']){
         const n=j.at('foot'+suffix),sign=suffix==='L'?-1:1;
-        j.rz[n]=toe(sign)+.51*back;
-        j.rx[n]=sign*(.19+.21*back-.16*Math.cos(phase-.63*sign)*stroke);
-        j.ry[n]=sign*(.13+.07*back+.135*Math.cos(phase)*stroke);
+        // Webbed hind feet make independent balancing strokes while the
+        // forepaws are occupied. Let one fan turn under the surface.
+        const paddle=beat*.84+1.26*sign;
+        j.rz[n]=toe(sign)+(.116+.287*Math.sin(paddle))*back;
+        j.rx[n]=sign*(.19+(.198+.232*Math.sin(paddle+.917))*back-.16*Math.cos(phase-.63*sign)*stroke);
+        j.ry[n]=sign*(.13+(-.04+.096*Math.cos(paddle))*back+.135*Math.cos(phase)*stroke);
       }
       j.rz[j.at('tail')]*=1-.71*back;
       const stone=j.at('stone');
@@ -176,6 +219,19 @@ export const seaOtter:RigSpec={
       const tucked=-.121-.063*back-.015*Math.cos(phase)*stroke;
       hold(j,belly+holdShell*(x-belly),tucked+holdShell*(y-tucked+.007),
         .024+.16*taste-.18*tap,(1-holdShell)*(.018-.012*back));
+      if(pair?.role==='mother'){
+        const u=pair.close;
+        hold(j,belly-(.158+.025*pair.tend)*u,tucked-.093*u,.024+.21*u,.006+.015*u);
+        // Curl over the little one's side. The closest paw rides over
+        // the pup as it comes aboard and opens first on release.
+        for(const sign of [-1,1]){
+          const tag=sign<0?'L':'R';
+          const palm=j.at('paw'+tag), wrist=j.at('wrist'+tag);
+          j.rx[palm]=sign*u*(.61+.36*pair.tend);
+          j.rx[wrist]=sign*u*(.086+.12*pair.tend);
+          j.oy[palm]-=.037*Math.sin(Math.PI*u);
+        }
+      }else if(pair?.role==='companion')clasp(j,pair.side,pair.close);
     }},
   sitter:c=>{c.p.roll=Math.PI;c.p.still=.2;c.p.hyaw=-.32;c.air=1;c.act='sit';c.t=1.2;},
 
@@ -189,7 +245,7 @@ export const seaOtter:RigSpec={
     const skin=(a:number,i:number)=>i<9?coat(a):a>123?sand:a>62?brown:bark;
     b.part('torso',null,[0,0,0],s=>{
       s.hull(spine,skin,{span:[0,8],caps:'start',seg:10,soft:35,maxBends:1});
-      pelt(s,{n:0,close:141,long:.032,wide:.021,flow:()=>[-1,-.19,.05],lift:.07,tint:.19});
+      pelt(s,{n:0,close:b.v.young?226:141,long:b.v.young?.058:.032,wide:b.v.young?.034:.021,flow:()=>[-1,-.19,.05],lift:.07,tint:.19});
     });
     b.part('neck','torso',[.21,.009,0],s=>s.hull(spine,skin,{span:[8,12],caps:'end',seg:10,soft:35,maxBends:1,bends:3}));
     b.part('head','neck',[.327,.012,0],face);

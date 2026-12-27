@@ -1,3 +1,4 @@
+import { releaseRaft } from './otter-raft.ts';
 import { releaseBrood } from './brood.ts';
 import { sleepFloor } from './animal-mind.ts';
 import { formSchools } from './school.ts';
@@ -82,6 +83,7 @@ export function removeAnimal(s: Sim, id: number): void {
   const i = s.state.animals.findIndex(a => a.id === id);
   if (i < 0) return;
   releaseBrood(s,s.state.animals[i]);
+  releaseRaft(s,s.state.animals[i]);
   const [gone]=s.state.animals.splice(i, 1);
   const mate=gone.breedWith?s.d.byId.animal(gone.breedWith):undefined;
   if(mate?.breedWith===id)mate.breedWith=0;
@@ -138,6 +140,7 @@ export function moveAnimals(s: Sim) {
     else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (r.dens.length) sleepFloor(s,a); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
+    if(a.raft&&(!tank||a.plan!=='raft'))releaseRaft(s,a);
     if(a.station&&a.plan!=='clean')delete a.station;
     if(a.haven&&(!tank||a.plan!=='shelter'))delete a.haven;
     if(a.brood&&(!r||tank||a.plan!=='brood'))delete a.brood;

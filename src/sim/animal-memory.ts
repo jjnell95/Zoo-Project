@@ -6,7 +6,7 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
+export type Plan = 'raft' | 'sticks' | 'brood' | 'dabble' | 'fruit' | 'clean' | 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'dust' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
 
 declare module '../core/types.ts' {
   interface Animal {
@@ -15,6 +15,8 @@ declare module '../core/types.ts' {
     biteHeading?:number;
     pond?:{plant:number;meal:import('../core/waterfowl.ts').PondMeal;retry:boolean};
     dabbledAt?:number;
+    raft?:import('../core/otter.ts').Raft;
+    raftedAt?:number;
     brood?:import('../core/waterfowl.ts').Brood;
     paddledAt?:number;
     fruit?:{plant:number;angle:number;retry:boolean};

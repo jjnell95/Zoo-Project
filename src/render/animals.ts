@@ -1,4 +1,4 @@
-import { shellAt } from '../core/otter.ts';
+import { shellAt, raftAt } from '../core/otter.ts';
 import { lodgeMotion } from './animals-lodge.ts';
 import { pondDrop } from './animals-dabble.ts';
 import { dabbleAt, onBack, waterfowl } from '../core/waterfowl.ts';
@@ -399,6 +399,14 @@ export class AnimalRenderer {
       c.incline = pitch;
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
+      if(c.raft?.role==='pup'&&a.raft){
+        const mother=this.actors.get(a.raft.peer);
+        const scale=mother?.scale??drawnLength(a.species)/k.rig.spec.len;
+        const u=c.raft.close;
+        // Rise across the near flank and settle into the mother's arms.
+        k.floor+=(.122*scale+.176*k.scale)*u+.076*Math.sin(Math.PI*u);
+        if(u>.23)k.wake=0;
+      }
       if(c.carriedBySwan&&a.brood){
         // The folded belly rides on the parent's actual plume height.
         // Move up the sloping tail first, then settle between the wings.
@@ -869,6 +877,12 @@ export class AnimalRenderer {
     const gone = Math.sqrt((x - k.x) ** 2 + (z - k.z) ** 2), carried = gone > 1.5, step = Math.max(1e-4, dt);
     let act: Cue['act'] = a.sedated > sim.state.tick ? 'sleep' : a.aloft ? highAct(a) : afloat ? 'swim' : a.act;
     const full = drawnLength(a.species); k.scale = (full / r.spec.len) * build(r.spec, grown, c.male) * k.size * fromAfar(full, this.dots);
+    if(a.raft){
+      // As the pair come into reach use their true sizes even from
+      // above the park. The clasp depends on both shoulder positions.
+      const close=a.act==='social'?1:clamp(1-Math.hypot(a.x-a.tx,a.y-a.ty)/.76,0,1);
+      k.scale/=1+close*(fromAfar(full,this.dots)-1);
+    }
     if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
     k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
@@ -907,6 +921,7 @@ export class AnimalRenderer {
     c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
+    c.raft=raftAt(a,sim.state.tick-1+alpha);
     c.shell=shellAt(a,sim.state.tick-1+alpha);
     c.urchin=!!c.shell&&sim.d.propsAt.get(Math.floor(a.ty)*w.w+Math.floor(a.tx))?.some(
       p=>p.x===a.tx&&p.y===a.ty&&p.def==='urchin_pool');

@@ -1,3 +1,4 @@
+import { releaseRaft } from './otter-raft.ts';
 import { releaseBrood } from './brood.ts';
 import { bookEvents, staffTalk } from './visitor-events.ts';
 import { isViewPlan } from '../core/visiting.ts';
@@ -849,7 +850,7 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
   const h = home(c, def, cmd.x, cmd.y);
   if (typeof h === 'string') return no(h);
   return { ok: true, cost: 0, reason: caution(c, def, h.ex, a.id), act: () => {
-    releaseBrood(c,a);
+    releaseBrood(c,a);releaseRaft(c,a);
     const far = a.exhibit !== h.ex.id;
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
     if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;

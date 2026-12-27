@@ -32,7 +32,7 @@ export class PortraitSight {
   posts: readonly { x: number; y: number; rim: number }[] = [];
   ledge?:{x:number;y:number};
   /** The body and its tangent, independent of where a close shot is aimed. */
-  swimmer?: { x: number; z: number; up: number; length: number; heading: number };
+  swimmer?: { spread?: number; x: number; z: number; up: number; length: number; heading: number };
   den?:number; // look into this shelter, keeping the bed and far wall
   venue?:number; // the live stage is part of the subject
   shares(x: number, z: number) {
@@ -253,7 +253,7 @@ export class Rig {
     const turning = !!this.spin;
     if(this.close&&this.bodySpan&&!this.handTurn){
       // An animal at the door reads most clearly from just above its eyes.
-      const target=this.sceneKey.startsWith('den-')?.246:this.sceneKey==='shellfish'?.524:this.normalPitch;
+      const target=this.sceneKey.startsWith('den-')?.246:this.sceneKey.startsWith('otter-')?.994:this.sceneKey==='shellfish'?.524:this.normalPitch;
       if(Math.abs(target-this.pitch)>.0001){
         this.pitch+=(target-this.pitch)*(this.still?1:1-Math.exp(-dt*8));
         this.axes();

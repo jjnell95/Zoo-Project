@@ -40,3 +40,29 @@ export function shellActivity(a:Animal,tick:number){
   if(q.t<167)return 'Eating the shellfish';
   return 'Floating on its back';
 }
+
+export type RaftRole='companion'|'mother'|'pup';
+export interface Raft{
+  peer:number;
+  role:RaftRole;
+  /** Which bank of the formation this swimmer approaches from. */
+  side:-1|1;
+  heading:number;
+}
+export const RAFT_TICKS=168;
+export const OTTER_SIZE={len:1.25,young:.49,female:.89};
+export const PAW_REACH=.268;
+
+/** Both members of the raft use the same clock. The pup boards from
+ * the side after its mother rolls over, then slides back into the water
+ * before either animal can set off on another swim. */
+export function raftAt(a:Animal,tick:number){
+  if(a.plan!=='raft'||!a.raft||a.act!=='social')return;
+  const t=clamp(RAFT_TICKS+tick-a.actUntil,0,RAFT_TICKS);
+  const roll=ease(t/22);
+  const close=ease((t-21)/23)-ease((t-132)/23);
+  const tend=close*(.5-.5*Math.cos((t-47)*.158));
+  const bob=Math.sin(t*.136)*.009*roll;
+  return {t,roll,close,tend,bob,role:a.raft.role,side:a.raft.side};
+}
+export type RaftMotion=NonNullable<ReturnType<typeof raftAt>>;

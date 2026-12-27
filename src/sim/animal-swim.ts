@@ -1,3 +1,4 @@
+import { floatTogether, raft, releaseRaft } from './otter-raft.ts';
 import { refuge, shelterSwim } from './refuges.ts';
 import { attend, cleaning } from './cleaning-station.ts';
 import { reefMenu, reefVisit, visitPlant } from './reef-life.ts';
@@ -155,6 +156,10 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  if(a.plan==='raft'){
+    if(floatTogether(s,a,peers,was))return;
+    releaseRaft(s,a);a.actUntil=tick;
+  }
   if(a.plan==='clean'){
     if(attend(s,a,peers,was))return;
     a.actUntil=tick;
@@ -261,6 +266,10 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     const b = pick(g, toys);
     to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
     return;
+  }
+  if(sp.id==='sea_otter'&&!a.sick&&a.health>=45&&g.tick-(a.raftedAt??-1000)>590&&chance(g,.39)){
+    const trip=raft(s,a);
+    if(trip){trip();return;}
   }
   if(sp.id==='cleaner_wrasse'&&a.plan!=='clean'&&!a.sick&&a.health>=45&&chance(g,.48)){
     const trip=cleaning(s,a);
