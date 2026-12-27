@@ -1,3 +1,4 @@
+import { fruitHere, pickFruit } from './orchard.ts';
 import { refuge } from './refuges.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { cleaning, stationOffer } from './cleaning-station.ts';
@@ -93,6 +94,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
   if(diggingWeight(id))list.push({key:'dig',label:id==='kiwi'?'Probe for worms':'Dig for food'});
+  if(fruitHere(s,r,id))list.push({key:'fruit',label:'Forage for fruit'});
   if(r.sites.trails.length>=2&&!shoreLife(id)?.idle)list.push({key:'trail',label:'Follow animal trail'});
   if(r.sites.dust.length&&ROLLERS[id])list.push({key:'dust',label:'Take a dust bath'});
   if(r.sites.bath.length&&BATHERS.has(id))list.push({key:'wallow',label:'Take a mud bath'});
@@ -127,6 +129,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.station&&a.plan==='clean'&&key==='clean')return '';
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
+  if(a.plan==='fruit'&&key==='fruit')return '';
   if(a.familyWith&&key==='family')return '';
   if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='trail'&&key==='trail'||a.plan==='wallow'&&key==='wallow'||a.plan==='dust'&&key==='dust')return '';
   const start=planActivity(s,a.id,key,true);
@@ -202,6 +205,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   return ()=>{
     for(const q of changed){
       const b=s.d.byId.animal(q.id)!;
+      if(q.fruit&&q.plan==='fruit')b.fruit=q.fruit;else if(b.fruit)delete b.fruit;
       if(q.trail)b.trail=q.trail;else if(b.trail)delete b.trail;
       b.plan=q.plan;b.act=q.act;b.actUntil=q.actUntil;b.tx=q.tx;b.ty=q.ty;
       if(q.flight){b.flight=q.flight;b.tz=q.tz;b.heading=q.heading;}
@@ -263,6 +267,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
     case 'dig':
       return dig(s,a,r,peers)?'':'Leave some grass or sand clear of trees and rocks.';
     case 'dive':return findPool(s,a,r)?'':'Leave a stretch of open water at least four tiles long.';
+    case 'fruit':return pickFruit(s,a,r,peers,site)?'':'Leave an open approach to a fruiting plant on dry ground.';
     case 'trail':return followTrail(s,a,sp,r,true)?'':'Join at least two clear animal trail tiles.';
     case 'dust':case 'wallow':case 'graze':case 'dip':case 'ford': {
       const w=s.state.world.w,mask=maskFor(sp,false),here=tileAt(s,a.x,a.y);

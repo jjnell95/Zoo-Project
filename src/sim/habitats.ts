@@ -1,3 +1,4 @@
+import { crane, displayGround } from '../core/display-ground.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
@@ -240,6 +241,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
         bank.add(best.key);
       }
     }else for(const t of possible.slice(0,count))bank.add(t.key);
+  }
+  if(drawing&&residents.some(q=>crane(q.id))){
+    const floor=displayGround(width,new Set(cells.map(t=>t.key)),free,bank);
+    for(const t of floor)bank.add(t);
   }
   // Buildings and big rocks must leave a way into each shelter and spring, and may not wall off part of the exhibit.
   const dry = new Set(free), clear = new Set(residents.every(q=>q.water==='swim') ? cells.map(t => t.key) : dry), fronts: number[][] = [];

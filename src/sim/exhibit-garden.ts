@@ -1,3 +1,5 @@
+import { crane, displayGround } from '../core/display-ground.ts';
+import { forageMenus } from '../core/foraging.ts';
 // Grow into the gaps in an existing enclosure. Work in a local drawing
 // but quote and build ordinary world-space props in a single edit.
 import { BUILDINGS, PROP_IDS, PROPS, TERRAIN_IDS } from '../content/index.ts';
@@ -5,7 +7,6 @@ import type { Command, Exhibit, PropDef, PropId, Sim } from '../core/types.ts';
 import { DIRS, edgeTiles, inside, tx, ty } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { growsOn, tankPlant, type Water } from '../core/roots.ts';
-import { dietFor, foragesOn } from '../core/reef-life.ts';
 import { exhibitSpecies } from './adoption.ts';
 import { wallsOf } from './animal-nav.ts';
 import { homeSpecies } from './coastal.ts';
@@ -57,14 +58,19 @@ export function exhibitGarden(s:Sim,e:Exhibit){
   const world=s.state.world,{x,y,w,h,index,base}=exhibitDrawing(s,e);
   const herd=s.d.animalsIn(e.id),residents=exhibitSpecies(e,herd).map(id=>homeSpecies(id,e.tank));
   const f=facts(s,e),old=assess(s,e);
-  const diets=residents.flatMap(sp=>dietFor({species:sp.id})??[]);
-  const menu=(p:PropDef)=>diets.some(d=>foragesOn(d,p.id));
+  const diets=forageMenus(residents.map(sp=>sp.id));
+  const menu=(p:PropDef)=>diets.some(d=>d(p.id));
   const safeCover=residents.reduce((cap,sp)=>{
     const g=greenery(f,sp);
     return Math.min(cap,(plenty(sp)-g.right-g.wrong)*f.tiles);
   },Infinity);
   const drawing={w,h,tiles:new Uint8Array(w*h)},free=new Uint8Array(w*h);
   const skip=reserved(s,e),sites:Site[]=[],paths=[0,0,0,0],surfaces=new Set<Water>();
+  if(residents.some(q=>crane(q.id))){
+    const dry=new Set(e.tiles.filter(t=>!waterAt(world,t)&&!s.d.buildingAt[t]&&
+      !s.d.propsAt.get(t)?.some(p=>PROPS[p.def].kind==='rock'||PROPS[p.def].height*p.scale>.32)));
+    for(const t of displayGround(world.w,new Set(e.tiles),dry))skip.add(t);
+  }
   for(const key of e.tiles){
     const i=tx(world,key)-x,j=ty(world,key)-y,at=index(key);
     const water=e.tank?e.salinity:waterAt(world,key);
@@ -112,9 +118,9 @@ export function exhibitGarden(s:Sim,e:Exhibit){
     const cmd:Order={type:'prop',items:[]};
     let cover=0;
     const added=new Map<PropId,number>();
-    // Prefer a plant each reef forager can use, then repeat a few
+    // Prefer a plant each forager can use, then repeat a few
     // species in loose masses, with short companions beneath them.
-    const waiting=diets.filter(d=>style==='forage'||![...f.props.keys()].some(id=>foragesOn(d,id)));
+    const waiting=diets.filter(d=>style==='forage'||![...f.props.keys()].some(d));
     const max=count??Math.max(1,Math.round(sites.length*(e.tank?.76:.43)));
     const budget=()=>count===undefined?safeCover-cover:Infinity;
     const add=(p:PropDef,t:Site,second=false)=>{
@@ -123,7 +129,7 @@ export function exhibitGarden(s:Sim,e:Exhibit){
         scale:Math.round(85+30*rnd(15007+k+(second?543:0)))/100});
       added.set(p.id,1+(added.get(p.id)??0));
       cover+=leafOf(p);
-      for(let i=waiting.length-1;i>=0;i--)if(foragesOn(waiting[i],p.id))waiting.splice(i,1);
+      for(let i=waiting.length-1;i>=0;i--)if(waiting[i](p.id))waiting.splice(i,1);
     };
     for(const t of ordered){
       if(cmd.items.length>=max||budget()<=0)break;
@@ -135,8 +141,8 @@ export function exhibitGarden(s:Sim,e:Exhibit){
       }
       if(!pool.length)continue;
       const n=cmd.items.length;
-      const diet=waiting.find(d=>pool.some(p=>foragesOn(d,p.id)));
-      const offered=diet?pool.filter(p=>foragesOn(diet,p.id)):undefined;
+      const diet=waiting.find(d=>pool.some(p=>d(p.id)));
+      const offered=diet?pool.filter(p=>diet(p.id)):undefined;
       const pick=(list:PropDef[])=>list[Math.floor(rnd(t.key+7824)*list.length)];
       const near=t.bank?pool.filter(p=>fringe.has(p.id)):[];
       const trees=pool.filter(p=>p.kind==='tree'),low=pool.filter(p=>p.kind!=='tree');

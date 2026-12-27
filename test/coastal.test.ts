@@ -145,3 +145,24 @@ test('a fur seal alternates the supporting foreflipper on sand with both hind fl
   assert.equal(right,left);
   assert.ok(right>1);
 });
+
+test('a turn or a passing swimmer cannot end the crossing on the wrong side of the beach',()=>{
+  const s=field({freeBuild:true});
+  for(const [species,shape,variation] of [
+    ['walrus','bend',27],['sea_lion','soft',8],['fur_seal','oval',14]
+  ] as const){
+    const p={...newEnclosure(s,species),shore:true,shape,variation};
+    const trial=tryExhibit(s,turnPrint(habitatPrint(s,p)!.print,1,true));
+    if(typeof trial==='string')assert.fail(trial);
+    const {sim}=trial,a=sim.state.animals[0];
+    const wet=()=>waterAt(sim.state.world,tileAt(sim,a.x,a.y));
+    assert.equal(trial.perform(a.id,'dip'),'');
+    for(let t=0;t<195&&a.plan==='dip';t++)trial.step();
+    assert.equal(wet(),'salt',species);
+    assert.equal(trial.perform(a.id,'haul'),'');
+    for(let t=0;t<230&&a.act!=='sit';t++)trial.step();
+    assert.equal(a.plan,'haul');
+    assert.equal(a.act,'sit');
+    assert.equal(wet(),null,species);
+  }
+});

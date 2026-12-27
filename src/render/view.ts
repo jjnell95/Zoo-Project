@@ -1,3 +1,5 @@
+import { PROPS } from '../content/props.ts';
+import { fruitSource } from '../sim/orchard.ts';
 import { divePose } from '../sim/diving.ts';
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
 import * as THREE from 'three';
@@ -202,7 +204,8 @@ export class Stage {
       const f = this.animals.framing(sim,watched);
       const spot = { x:at.x+f.dx, up:at.y+f.rise, y:at.z+f.dz };
       if (rig.close) {
-        const meal = leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
+        const orchard=watched.plan==='fruit'&&watched.act==='eat'?fruitSource(sim,watched):undefined;
+        const meal = orchard??leavesFor(sim, watched), frame = watched.id + '/' + rig.width + '/' + rig.height + '/' + rig.inset;
         if (frame !== this.framed) {
           rig.portrait(spot,f.length,f.height,this.framed ? undefined : f.heading,f.tucked,f.wingspan,!!meal);
           this.framed = frame;
@@ -280,6 +283,17 @@ export class Stage {
           rig.activity('swing'+from+'/'+to,()=>swingView(treetops(sim),from,to,rig.yaw,Math.asin(rig.toEye.y),f.height),0,length,height);
         }else if(watched.aloft?.way==='deck'){
           rig.activity('deck'+watched.aloft.at,()=>perchView(treetops(sim),spot,rig.yaw,watched.heading),0,0,0);
+        }else if(orchard&&rig.automaticFrame){
+          // Keep the trunk and the fall in the shot. The tree can still
+          // fade if a manual orbit puts it between the animal and eye.
+          const dx=orchard.x-at.x,dy=orchard.y-at.z;
+          spot.x+=dx*.233;spot.y+=dy*.233;
+          const crown=PROPS[orchard.def].height*orchard.scale;
+          const lift=clamp(crown*.35-height*.326,-height*.112,height*.256);
+          spot.up+=lift;
+          length=Math.max(length*1.103,length*.653+Math.hypot(dx,dy));
+          height+=Math.max(lift*1.73,0);
+          rig.activity('orchard'+orchard.id,Math.atan2(dy,dx),1.855,length,height);
         }else if(meal){
           // A walk can turn into browsing after the camera has opened.
           // Look past the shoulder so the feeding tree stays in the shot.

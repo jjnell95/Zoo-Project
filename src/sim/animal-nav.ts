@@ -337,6 +337,9 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a) continue;
     if(greeting(a,b))continue;
     alone = false;
+    // A displaying pair has coordinated targets. They still keep
+    // physical separation below, but needn't yield the whole route.
+    if(a.displayWith===b.id&&b.displayWith===a.id)continue;
     const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(s, a, b, g.body, o)) continue;
     // What matters is the nearest part of the other one, seen from its own nose and shoulders.
     const c = Math.cos(b.heading), q = Math.sin(b.heading), reach = g.body.half + o.half + 0.3 + g.body.fore * 0.25;
@@ -398,6 +401,11 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   // A display needs a real position. The partner may still be a full
   // stride away or on the other side of the waterline.
   if(held<=pace*.3||got>=pace*.45||left>=g.body.fore+.75)return 'going';
+  // The beach is the destination. Turning at the waterline or being
+  // shouldered by a swimming neighbour does not count as hauling out.
+  if(a.plan==='haul'&&(left>.42||wetAt(s,tileAt(s,a.x,a.y))))return 'going';
+  if(a.plan==='dip'&&!wetAt(s,tileAt(s,a.x,a.y)))return 'going';
+  if(a.plan==='fruit'&&left>.28)return 'going';
   if(a.plan==='branch'&&left>.45)return 'going';
   if(a.familyWith&&left>.088)return 'going';
   if(a.displayWith){

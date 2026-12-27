@@ -1,8 +1,9 @@
+import { fruitShape, windfall } from './animals-fruit.ts';
 import * as THREE from 'three';
 import { modelMaterial } from './kit.ts';
 import { morsel } from './models-rations.ts';
-import { rationFor, type Ration } from '../content/rations.ts';
-import { LEVEL_H, type SpeciesId, type World } from '../core/types.ts';
+import { rationFor } from '../content/rations.ts';
+import { LEVEL_H, type Prop, type SpeciesId, type World } from '../core/types.ts';
 import type { Tray } from '../sim/meals.ts';
 import { clamp } from '../core/grid.ts';
 
@@ -19,7 +20,7 @@ export function traySurface(w:World,{x,y,scale}: Pick<Tray,'x'|'y'|'scale'>){
 
 /** Project the food into the tilted frame of the animal. A root which
  * already leans downhill must not lower the nose by the same amount again. */
-export function biteHeight(w:World,tray:Tray,root:Float32Array,scale:number){
+export function biteHeight(w:World,tray:Pick<Tray,'x'|'y'|'scale'>,root:Float32Array,scale:number){
   const {sx,sz,z}=traySurface(w,tray);
   const bite=.107*tray.scale/Math.sqrt(1+sx*sx+sz*sz);
   return ((tray.x-bite*sx-root[3])*root[1]+(z+bite-root[7])*root[5]+
@@ -40,12 +41,12 @@ export function mealAt(left:number,height:number,aim=0){
   const ready=ease((1.03-Math.abs(aim))/.86);
   return {left,height,grip:grip*ready,lift,ready,swallow};
 }
-export type Meal = ReturnType<typeof mealAt>;
+export type Meal = ReturnType<typeof mealAt>&{pickup?:number};
 
 /** Small food props follow the actual jaws, hand or trunk joint.
  * At most one draw call per food, even with a whole herd chewing. */
 export class Mouthfuls{
-  private batches=new Map<Ration,THREE.InstancedMesh>();
+  private batches=new Map<string,THREE.InstancedMesh>();
   private mat=modelMaterial();
   private pose=new THREE.Object3D();
   private cane=new THREE.Vector3();
@@ -53,19 +54,38 @@ export class Mouthfuls{
   begin(){
     for(const m of this.batches.values())m.count=0;
   }
-  show(id:SpeciesId,meal:Meal,where:THREE.Vector3,heading:number,size:number,hand:boolean){
-    const what=rationFor(id);
-    const amount=meal.grip*(1-meal.swallow);
-    if(amount<.025||what==='nectar')return;
-    let m=this.batches.get(what);
+  private batch(key:string,produce:()=>THREE.BufferGeometry){
+    let m=this.batches.get(key);
     if(!m){
-      m=new THREE.InstancedMesh(morsel(what),this.mat,192);
+      m=new THREE.InstancedMesh(produce(),this.mat,192);
       m.frustumCulled=false;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.count=0;
       this.scene.add(m);
-      this.batches.set(what,m);
+      this.batches.set(key,m);
     }
+    return m;
+  }
+  fruit(w:World,plant:Prop,x:number,z:number,meal:Meal,where:THREE.Vector3,heading:number,size:number,hand:boolean){
+    const f=windfall(w,plant,x,z,meal.left,size);
+    const radius=f.radius*f.amount*(1-meal.swallow);
+    if(radius<.002)return;
+    const m=this.batch('fruit:'+plant.def,()=>fruitShape(plant.def));
+    if(m.count>=m.instanceMatrix.count)return;
+    // Take hold after the fall. From here the meal follows a joint.
+    const reach=meal.grip;
+    const pose=this.pose;
+    pose.scale.setScalar(radius);
+    pose.rotation.set(hand?.694*reach:0,-heading+.16,f.turn*(1-reach)-.193*reach,'YXZ');
+    pose.position.set(f.x,f.y,f.z).lerp(where,reach);
+    pose.updateMatrix();
+    m.setMatrixAt(m.count++,pose.matrix);
+  }
+  show(id:SpeciesId,meal:Meal,where:THREE.Vector3,heading:number,size:number,hand:boolean){
+    const what=rationFor(id);
+    const amount=meal.grip*(1-meal.swallow);
+    if(amount<.025||what==='nectar')return;
+    const m=this.batch(what,()=>morsel(what));
     if(m.count>=m.instanceMatrix.count)return;
     // Scale for a muzzle. Two paws can hold a much longer bamboo cane.
     const scale=clamp(size*.79,.24,1.57)*amount;

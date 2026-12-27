@@ -1,3 +1,4 @@
+import { forageMenus } from '../core/foraging.ts';
 import { fitGap } from './fit-gap.ts';
 import type { SiteMark } from '../sim/park-footprint.ts';
 import { OPENINGS, PATTERNS } from '../sim/plant-beds.ts';
@@ -267,12 +268,13 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     };
     const fences=sharedFences(sim,sp,others).map(b=>b.id);
     const layersAvailable=plantMenu(sim,[sp,...others]);
+    const menus=forageMenus([sp,...others].map(q=>q.id));
     const planting=(label:string,key:Layer)=>{
       const list=layersAvailable[key];
       if(!list.length)return null;
       const selection=p[key]===null?'none':p[key]??'auto';
       return choose(label,['auto' as const,...list,'none' as const],selection,
-        k=>k==='auto'?'Automatic':k==='none'?'None':PROPS[k].name,
+        k=>k==='auto'?'Automatic':k==='none'?'None':PROPS[k].name+(menus.some(food=>food(k))?' · Foraging':''),
         k=>p[key]=k==='auto'?undefined:k==='none'?null:k,
         k=>k==='auto'?icon('brush'):k==='none'?icon('minus'):app.portrait('prop',k));
     };
@@ -369,7 +371,8 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       !tank&&p.garden!=='classic'&&choose('Pond margins',['auto','all','bare'] as const,p.margins??'auto',k=>
         ({auto:'Keep painted water open',all:'Plant all suitable edges',bare:'Leave water open'})[k],k=>{p.margins=k;}),
       planting('Trees','canopy'),planting(tank?'Aquatic plants':'Ground plants','undergrowth'),planting('Rock type','stone'),
-      h('small',null,'Pick a favorite for each layer. Choose None to leave room for plants you add later.'),
+      h('small',null,menus.length?'Residents can visit plants marked Foraging. Try an invitation in Test habitat.':
+        'Pick a favorite for each layer. Choose None to leave room for plants you add later.'),
       btn('Shuffle landscape',()=>{p.variation++;update();},{icon:'tree'}));
     else if(tab==='Terrain')fill(controls,coast(),
       h('div',{class:'hp-sizes hp-plant-top'},

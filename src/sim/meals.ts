@@ -49,6 +49,7 @@ const REACH:Partial<Record<SpeciesId,number>>={
   cheetah:.966,black_panther:.926,leopard:.926,jaguar:.927,snow_leopard:.909,
   penguin:2.42,emperor_penguin:2.84,pelican:1.35,brown_pelican:1.35,australian_pelican:1.35,trumpeter_swan:1.51,
   sandhill_crane:1.4,crowned_crane:1.33,painted_stork:1.17,flamingo:1.1,
+  red_panda:.916,red_ruffed:.986,mandrill:1.014,japanese_macaque:.997,
   hornbill:.67,toucan:.69,kingfisher:.71,hyacinth:.65,macaw:.74,bald_eagle:.8,
   mammoth:.69,brachiosaurus:1.47,styracosaurus:.84,triceratops:.85,centrosaurus:.85,
   smilodon:.79,tyrannosaurus:.84,woolly_rhino:.88,ceratosaurus:.88,

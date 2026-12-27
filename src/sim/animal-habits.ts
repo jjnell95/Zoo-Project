@@ -1,3 +1,4 @@
+import { picking } from './orchard.ts';
 import { dietFor } from '../core/reef-life.ts';
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
@@ -51,6 +52,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.act==='swim')return 'Jetting through the water';
   }
   if(a.plan==='trail')return 'Following the animal trail';
+  if(a.plan==='fruit')return picking(s,a);
   if(a.plan==='dust')return a.act==='roll'?'Taking a dust bath':'Heading to a dust bath';
   if(a.plan==='wallow')return a.act==='roll'?'Cooling off in the mud':'Heading to the wallow';
   if(a.plan==='graze'&&a.act==='eat'){

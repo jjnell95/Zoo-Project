@@ -17,7 +17,7 @@ import { balance, quadruped } from './animals-balance.ts';
 import { weld } from './animals-weld.ts';
 import type { Binding } from './animals-skin.ts';
 import type { Footing } from './animals-contact.ts';
-import { aloft, clinging, type Hold } from './animals-climbing.ts';
+import { aloft, clinging, cupHand, limbsOf, reach, type Hold } from './animals-climbing.ts';
 import type { AnimalAct } from '../core/types.ts';
 import { hash2 } from '../core/rng.ts';
 import { RigBuilder, meshKey, partGeometry, type Leg, type Part, type V2, type V3, type Variant } from './animals-rig.ts';
@@ -98,6 +98,7 @@ export interface Plan {
   display?: 'fan'|'dance'|'bow';                  // courtship uses the same easing as the rest of the pose
   airing: boolean;                           // birds: spreads its wings and holds them out to dry
   shutEyed: boolean;                         // dives with its eyes closed
+  palm?: V3;                                // from a separate right wrist to the centre of its grip
   grip?: [hand: number, foot: number];       // for those who live on ropes: how far past the last joint a hand and a foot close on what they hold
   erect?: number;                            // how far a four-footed climber stands up against a post, radians
   slung?: number;                            // and when it swings by its hands
@@ -535,7 +536,20 @@ function takeBite(g:Pose,r:Rig,c:Cue,meal:Meal){
   const peck=L.eat==='peck';
   if(hand){
     sit(g,r,c);
-    g.reach=L.cane?.58+.395*grip+.021*jaw:.47+.36*grip+.041*jaw;
+    if(meal.pickup!==undefined){
+      // Bend down on all fours and cup the fruit before rocking back on
+      // the haunches. Keep the wrists free until the fruit is secure.
+      const sitting=smooth(clamp((31-left)/14,0,1));
+      g.rear*=sitting;g.hx*=sitting;g.foldH*=sitting;g.lap=0;
+      if(L.walk==='biped'){
+        g.rear=-.277*(1-sitting);
+        g.dh=g.df=g.foldH=1;
+      }else{
+        g.dh=mix(.273,g.dh,sitting);g.df=.491*(1-sitting);
+      }
+      g.n0*=sitting;g.n1*=sitting;g.n2*=sitting;
+      g.reach=smooth(clamp((52-left)/14,0,1))*meal.ready;
+    }else g.reach=L.cane?.58+.395*grip+.021*jaw:.47+.36*grip+.041*jaw;
     g.head=(r.neck.length||L.sit!=='squat'?-.22:-.22-.5*L.rear)-.098*grip+.037*jaw;
   }else if(r.trunk.length&&L.eat==='trunk'){
     g.head=mix(-.048,.06,lift);
@@ -599,7 +613,7 @@ function posture(r: Rig, c: Cue): Pose {
     return g;
   }
   const L = r.plan, t = c.t, s = c.seed, sway = wave(t * 0.5, s), look = clamp(c.look, -L.look, L.look);
-  if (L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
+  if (c.meal?.pickup===undefined&&L.squat?.includes(c.act)) { sit(g, r, c); g.nyaw += look * 0.5 + 0.2 * wave(t * 0.4, s); return g; }
   switch (c.act) {
     case 'walk': bend(g, r, L.walkNeck); g.head = -L.walkNeck * 0.6; g.tail = L.tailRest * 0.5; break;
     case 'run':
@@ -1295,6 +1309,7 @@ export function animate(r: Rig, c: Cue): Joints {
   }
   compose(J, 1);
   if (c.footing) levelFeet(J, c.footing);
+  if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
   // However the numbers fall, nobody pushes a nose through the floor.
   if (r.head >= 0 && p.limp < 0.5 && !L.swimmer) {
     const m = J.m, o = r.head * 12, at = r.parts[r.head].at, ux = r.muzzle[0] - at[0], uy = r.muzzle[1] - at[1], dx = m[o] * ux + m[o + 1] * uy, deep = -(m[o + 4] * ux + m[o + 5] * uy + m[o + 7] + c.slope * (dx + m[o + 3]));
@@ -1312,6 +1327,42 @@ export function animate(r: Rig, c: Cue): Joints {
 /** What this leap is: 0 a plain one, 1 with a spin, 2 on its tail. */
 export const trick = (c: Cue): 0 | 1 | 2 => { const q = hash2(c.leaps, (c.seed * 997) | 0, 11); return q < 0.4 ? 0 : q < 0.75 ? 1 : 2; };
 /** Tank animals: a travelling wave down the body, nose up to climb and down to dive, and a lean into every turn. */
+/** Resolve both palms against the live mouth and the actual picking spot.
+ * The body rocks back as the fruit comes up, so neither mark is fixed in
+ * the frame of the chest. This also handles the siamang's separate arms. */
+function cupFruit(J:Joints,meal:Meal,spot:number,ready:number){
+  const r=J.rig,P=r.parts,m=J.m,o=r.head*12,at=P[r.head].at,root=P[0].at,len=r.spec.len;
+  const u=r.muzzle[0]-at[0],v=r.muzzle[1]-at[1];
+  const lift=smooth(clamp((32-meal.left)/15,0,1)),curve=Math.sin(lift*Math.PI);
+  const x=mix(spot,m[o+3]+m[o]*u+m[o+1]*v+.018*len,lift)+.046*curve*len-m[3];
+  const y=mix(meal.height,m[o+7]+m[o+4]*u+m[o+5]*v-.022*len,lift)-m[7];
+  for(const l of limbsOf(r)){
+    if(!l.front)continue;
+    const z=lift*(m[o+11]+m[o+8]*u+m[o+9]*v)+l.side*len*.052-m[11];
+    const arm=l.upper,fore=l.lower;
+    const ax=J.rx[arm],ay=J.ry[arm],az=J.rz[arm],fx=J.rx[fore],fy=J.ry[fore],fz=J.rz[fore];
+    const palm=r.plan.palm,a=P[arm].at;
+    const tx=m[0]*x+m[4]*y+m[8]*z+root[0],ty=m[1]*x+m[5]*y+m[9]*z+root[1],tz=m[2]*x+m[6]*y+m[10]*z+root[2];
+    const frame=reach(J,palm?{...l,tip:Math.hypot(...palm)}:l,tx,ty,tz,[-.72,-.85,l.side*.63]);
+    J.rx[arm]=ax+wrap(J.rx[arm]-ax)*ready;
+    J.ry[arm]=ay+wrap(J.ry[arm]-ay)*ready;
+    J.rz[arm]=az+wrap(J.rz[arm]-az)*ready;
+    J.rx[fore]=fx+wrap(J.rx[fore]-fx)*ready;
+    J.ry[fore]=fy+wrap(J.ry[fore]-fy)*ready;
+    J.rz[fore]=fz+wrap(J.rz[fore]-fz)*ready;
+    if(l.foot>=0){
+      const f=l.foot,hx=J.rx[f],hy=J.ry[f],hz=J.rz[f];
+      if(palm)cupHand(J,l,frame,[palm[0],palm[1],palm[2]*l.side],[tx-a[0],ty-a[1],tz-a[2]],[.82,.59,0]);
+      else J.rx[f]=J.ry[f]=J.rz[f]=0;
+      J.rx[f]=hx+wrap(J.rx[f]-hx)*ready;
+      J.ry[f]=hy+wrap(J.ry[f]-hy)*ready;
+      J.rz[f]=hz+wrap(J.rz[f]-hz)*ready;
+    }
+    compose(J,arm,arm+1);compose(J,fore,fore+1);
+    if(l.foot>=0)compose(J,l.foot,l.foot+1);
+  }
+}
+
 function swimmer(r: Rig, c: Cue, J: Joints): void {
   const w = r.plan.swimmer!, p = c.p, len = r.spec.len, wet = 1 - c.dry, B = c.phase * TAU, T = r.tail.length, N = r.neck.length;
   const amp = w.amp * (c.power ?? 1) * (0.3 + 0.7 * c.mv + 0.3 * c.run) * (1 - 0.5 * p.still) * (1 - 0.75 * c.dry), turn = clamp(c.turn * 0.6, -1, 1) * wet, surf = c.air * c.mv * w.leap * wet, q = c.t * 2.9 + c.seed * 9;

@@ -1,3 +1,5 @@
+import { biteRadius } from './animals-fruit.ts';
+import { fruitSource } from '../sim/orchard.ts';
 import { hunt, reefMotion, stationMotion } from '../core/reef-life.ts';
 import { spinnerRoll } from '../core/breach.ts';
 import { Lanterns } from './animals-lantern.ts';
@@ -60,7 +62,7 @@ import { FIRM, GROUND_LIGHT, bodyPatch, standOut, type Blobs } from './view-blob
 import type { Culler } from './view-batch.ts';
 import { BEND_FLOATS, bendPortrait, bindSkin, writeSkin } from './animals-skin.ts';
 import { Footing } from './animals-contact.ts';
-import { newGrip, type Grip } from './animals-climbing.ts';
+import { limbsOf, newGrip, type Grip } from './animals-climbing.ts';
 import { highAct, onRopes } from './animals-ropes.ts';
 import { treetops, type Net } from '../sim/treetops.ts';
 import { isTreetop, KNACKS, type TreetopId } from '../core/treetops.ts';
@@ -328,6 +330,8 @@ export class AnimalRenderer {
   private readonly joint = new THREE.Sphere();
   private readonly sole = new THREE.Matrix4();
   private readonly catchAt = new THREE.Vector3();
+  private readonly handful = new THREE.Vector3();
+  private readonly wrist = new THREE.Vector3();
   private tracks?: Tracks;
   private minnows?:FishingPool;
   private lures?:Lures;
@@ -388,6 +392,14 @@ export class AnimalRenderer {
       }
       setRoot(k.x, k.floor, k.z, k.heading, a.aloft ? slope : pitch, roll, k.scale);
       c.meal=undefined;
+      const plant=c.act==='eat'&&a.plan==='fruit'&&!a.aloft?fruitSource(sim,a):undefined;
+      if(plant){
+        const radius=biteRadius(plant,k.rig.spec.len*k.scale);
+        const food={x:a.tx,y:a.ty,scale:radius/.107};
+        c.meal=mealAt(a.actUntil-(st.tick-1+alpha),biteHeight(w,food,root,k.scale),
+          angDiff(k.heading,Math.atan2(a.ty-k.z,a.tx-k.x)));
+        if(L.eat==='hold'&&L.hand)c.meal.pickup=Math.hypot(a.tx-k.x,a.ty-k.z)/k.scale;
+      }
       if(c.act==='eat'&&a.plan==='feed'&&!a.aloft&&!star&&!L.swimmer&&!L.serpentine){
         const t=sim.d.byId.exhibit(a.exhibit)?.foodAt;
         if(t!==undefined&&t>=0){
@@ -502,7 +514,7 @@ export class AnimalRenderer {
         (k.brow??=new THREE.Vector4()).set(point.x,point.y,point.z,
           clamp(Math.hypot(dx,dy)*k.scale*.69,.11,.46));
       }else if(k.brow)k.brow.w=0;
-      if(c.meal&&c.meal.grip>0&&c.meal.swallow<1&&dots>46&&k.rig.head>=0){
+      if(c.meal&&(plant?c.meal.left<53:c.meal.grip>0)&&c.meal.swallow<1&&dots>46&&k.rig.head>=0){
         const {rig:r}=k,hand=r.plan.eat==='hold'&&!!r.plan.hand;
         const trunk=r.plan.eat==='trunk'&&r.trunk.length;
         const i=trunk?r.trunk[r.trunk.length-1]:r.head;
@@ -512,7 +524,29 @@ export class AnimalRenderer {
         const dx=trunk?(box.min.x+box.max.x)*.5:(r.muzzle[0]-at[0])*into;
         const dy=trunk?box.min.y:(r.muzzle[1]-at[1])*into-(hand?.008:0)*r.spec.len;
         const tip=this.catchAt.set(dx,dy,0).applyMatrix4(this.sole);
-        (this.bites??=new Mouthfuls(this.scene)).show(a.species,c.meal,tip,k.heading,r.spec.len*k.scale,hand);
+        const bites=this.bites??=new Mouthfuls(this.scene);
+        if(plant&&hand){
+          // Some species have separate wrist joints. Others have the
+          // palm built into the forearm. Follow both hands either way.
+          this.handful.set(0,0,0);
+          let count=0;
+          for(const l of r.legs)if(l.front){
+            const i=l.foot<0?l.lower:l.foot,o=r.parts[i].at;
+            writeMatrix(this.sole.elements,0,J,i);
+            this.wrist.set(l.ankle[0]-o[0]+.43*l.toe,l.ankle[1]-o[1],l.ankle[2]-o[2]);
+            this.handful.add(this.wrist.applyMatrix4(this.sole));
+            count++;
+          }
+          if(!count)for(const l of limbsOf(r))if(l.front&&l.foot>=0){
+            writeMatrix(this.sole.elements,0,J,l.foot);
+            const p=r.plan.palm;
+            this.handful.add(this.wrist.set(p?.[0]??0,p?.[1]??-l.tip,(p?.[2]??0)*l.side).applyMatrix4(this.sole));
+            count++;
+          }
+          if(count)tip.lerp(this.handful.multiplyScalar(1/count),clamp((c.meal.left-12)/9,0,1));
+        }
+        if(plant)bites.fruit(w,plant,a.tx,a.ty,c.meal,tip,k.heading,r.spec.len*k.scale,hand);
+        else bites.show(a.species,c.meal,tip,k.heading,r.spec.len*k.scale,hand);
       }
       if(c.pursuit&&a.lure&&a.invitedTo&&dots>19&&k.rig.head>=0){
         const b=sim.d.byId.building(a.invitedTo);
