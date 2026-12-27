@@ -771,3 +771,34 @@
   .garden-body .sk-buttons {flex-wrap:wrap;}
   .mm .garden-body .sk-buttons .btn {font-size:.83rem;padding:.26rem;}
 }
+
+/* Measure and sketch a site in park coordinates. */
+.mm .fg-body .pz-view,.mm .fg-body .pz-right {gap:.46rem;}
+.mm .fg-body .sk-board {padding:.34rem;}
+.mm .fg-body .sk-board canvas {max-height:min(50vh,28.25rem);border-radius:.25rem;}
+.mm .fg-body .sk-buttons .btn {padding:.2rem .36rem;min-height:2.1rem;font-size:.92rem;}
+.mm .fg-body .fg-nav {gap:.24rem;}
+.mm .fg-body .fg-nav .ib {width:1.83rem;height:1.83rem;}
+.fg-body .sk-model {min-height:12.5rem;background:radial-gradient(circle at 58% 30%,#ffe3a573,transparent 66%),linear-gradient(#84c4cf,#c5e3d1 62%,#95be7c);}
+.fg-options,.fg-checks,.fg-options label,.fg-checks label,.fg-key,.fg-key span,.fg-details>div {display:flex;align-items:center;gap:.44rem;min-width:0;}
+.fg-options label,.fg-options select {flex:1;}
+.fg-options label {font-weight:700;color:#305035;}
+.fg-options input {width:100%;min-width:3.8rem;}
+.fg-checks,.fg-key {gap:.8rem;justify-content:center;flex-wrap:wrap;}
+.fg-checks {font-size:.94rem;}
+.fg-checks label {gap:.12rem;}
+.fg-key {font-weight:700;font-size:.86rem;color:#624426;}
+.fg-key span {gap:.25rem;}
+.fg-key span::before {content:'';background:#acea78;width:.84rem;height:.84rem;border-radius:2px;border:1px solid #305235;}
+.fg-key span:nth-child(2)::before {background:#3df1c4;}
+.fg-key span:nth-child(3)::before {background:#ffb442;}
+.fg-key span:nth-child(4)::before {background:#f5d69a;}
+.fg-details>div {justify-content:space-between;padding:.28rem .5rem;background:#fdf1cf;border-top:1px solid #d4b778;color:#234c39;}
+.fg-details .fg-alert {color:#8e3919;}
+.fg-body .pz-hint {font-size:.94rem;}
+@container mm (max-width:52rem) {
+  .mm .fg-body .fg-nav {flex-wrap:wrap;}
+  .fg-options,.fg-checks,.fg-key {flex-wrap:wrap;gap:.3rem;}
+  .fg-options label {flex:0 1 7.7rem;}
+  .fg-body .sk-model {min-height:9rem;}
+}

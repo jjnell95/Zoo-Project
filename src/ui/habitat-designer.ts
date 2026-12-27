@@ -1,3 +1,5 @@
+import { fitGap } from './fit-gap.ts';
+import type { SiteMark } from '../sim/park-footprint.ts';
 import { OPENINGS, PATTERNS } from '../sim/plant-beds.ts';
 import { designSpecies, homeSpecies, pinniped } from '../sim/coastal.ts';
 import type { Rot, Sim, SpeciesId, TerrainId } from '../core/types.ts';
@@ -37,6 +39,7 @@ import { h, fill, type Child } from './dom.ts';
 import { BIOME, money, plural } from './text.ts';
 
 const drafts=new WeakMap<Sim|HabitatTarget,Enclosure>();
+const sites=new WeakMap<Enclosure,SiteMark>();
 const comparing=new WeakMap<HabitatTarget,{turn:Rot;flip:boolean;adopt:boolean}>();
 const replaced=new WeakMap<Sim|HabitatTarget,{plan:Enclosure;turn:Rot;flip:boolean}>();
 const names=[...SPECIES_IDS].sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name));
@@ -103,6 +106,8 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     if(before.drawing) Object.assign(p,{drawing:before.drawing,width:before.width,depth:before.depth});
     else Object.assign(p,habitatSize(id,p.shape));
     drafts.set(key,p);
+    const site=sites.get(before);
+    if(site)sites.set(p,site);
     name.value=p.name;
     showAnimal();render();app.sfx('animal',{species:id});
   }
@@ -136,6 +141,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   }
   function update(redraw=true) {
     notice.textContent='';
+    gap.querySelector('span')!.textContent=sites.has(p)?'Review site':'Fit a gap';
     const layout=habitatPrint(sim,p);
     draft=layout?turnPrint(layout.print,turn,flip):undefined;
     const valid=draft && soundPrint(draft);
@@ -213,7 +219,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     const size=k==='width'||k==='depth',factor=size?1:100;
     const value=()=>String(Math.round(p[k]*factor))+(size?'':'%');
     const amount=h('b',null,value());
-    const el=h('input',{type:'range','aria-label':label,min:size?6:0,max:size?28:160,step:size?1:10,value:Math.round(p[k]*factor)});
+    const el=h('input',{type:'range','aria-label':label,min:size?p.drawing?4:6:0,max:size?28:160,step:size?1:10,value:Math.round(p[k]*factor)});
     el.oninput=()=>{p[k]=Number(el.value)/factor;amount.textContent=value();update();};
     return field([label,amount],el);
   };
@@ -443,7 +449,9 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   const sidebar=h('div',{class:'pz-right'},animal,h('div',{class:'pz-tabs',role:'group','aria-label':'Habitat options'},pages),controls,hint);
   adopt.onchange=()=>update();
   const main=h('div',{class:'pz-body'},view,sidebar);
-  const foot=h('div',{class:'pz-footer'},h('div',null,status,h('div',{class:'hp-dimensions'},dim,area)),notice,save,place);
+  const gap=btn('Fit a gap',fitOnMap,{icon:'map',title:'Fit an enclosure between the existing fences and paths'});
+  const foot=h('div',{class:'pz-footer'},h('div',null,status,h('div',{class:'hp-dimensions'},dim,area)),notice,
+    (!target||target.nextTo)&&gap,save,place);
   const sheet=h('div',{class:'hp-sheet'},main,foot);
   function course(){
     const panel=sheet.closest('.modal-body'),scroll=panel?.scrollTop;
@@ -502,6 +510,20 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       fill(sheet,main,foot);render();
       if(panel)panel.scrollTop=scroll??0;
     }));
+    if(panel)panel.scrollTop=0;
+  }
+  function fitOnMap(){
+    const panel=sheet.closest('.modal-body');
+    fill(sheet,fitGap(app,p,adopt.checked,target?.nextTo,sites.get(p),turn,flip,selection=>{
+      fill(sheet,main,foot);
+      if(selection){
+        replaced.set(key,{plan:p,turn,flip});
+        sites.set(selection.plan,selection.mark);
+        applyDraft(selection.plan,selection.mark.turn,!!selection.mark.flip);
+        gap.focus({preventScroll:true});
+      }else{render();gap.focus({preventScroll:true});}
+      if(panel)panel.scrollTop=0;
+    },close));
     if(panel)panel.scrollTop=0;
   }
   function sketch(){

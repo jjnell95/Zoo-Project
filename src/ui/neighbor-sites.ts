@@ -9,6 +9,20 @@ let serial=0;
 const sides=['North','East','South','West'];
 const filters=['All sites','Shared wall','Facing path'] as const;
 
+export function buildSite(app:App,site:Neighbor,adopt:boolean,leave:()=>void,beside?:string){
+  const sim=app.sim(),w=sim.state.world;
+  if(!app.run(site.cmd,'place').ok)return;
+  const {x,y,print}=site.cmd,room=print.rooms[0];
+  const exhibit=sim.d.exhibitAt[(y+Math.floor(room.at/print.w))*w.w+x+room.at%print.w];
+  leave();
+  if(adopt&&(room.community||room.groups)&&exhibit)app.arrivals(exhibit);
+  else if(adopt&&room.species)app.tools.adoptGroup(room.species,room.family);
+  else if(exhibit)app.select({type:'exhibit',id:exhibit});
+  app.fit({x,y,w:print.w,h:print.h},adopt);
+  app.toast(site.linked?(beside?'Habitat built beside '+beside+'.':'Habitat built.'):
+    'Habitat built. Connect a viewing path to the entrance.','good');
+}
+
 /** Keep the draft in the designer while comparing actual, priced sites
  * against the original exhibit. Building is one ordinary, undoable stamp. */
 export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
@@ -24,15 +38,7 @@ export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
   const cost=h('b');
   const build=btn('Build habitat',()=>{
     const site=sites[index];
-    if(!site||!app.run(site.cmd,'place').ok)return;
-    const {x,y,print}=site.cmd,room=print.rooms[0];
-    const exhibit=sim.d.exhibitAt[(y+Math.floor(room.at/print.w))*w.w+x+room.at%print.w];
-    leave();
-    if(adopt&&(room.community||room.groups)&&exhibit)app.arrivals(exhibit);
-    else if(adopt&&room.species)app.tools.adoptGroup(room.species,room.family);
-    else if(exhibit)app.select({type:'exhibit',id:exhibit});
-    app.fit({x,y,w:print.w,h:print.h},adopt);
-    app.toast(site.linked?'Habitat built beside '+home.name+'.':'Habitat built. Connect a viewing path to the entrance.','good');
+    if(site)buildSite(app,site,adopt,leave,home.name);
   },{kind:'main',icon:'check'});
   const hand=btn('Place by hand',()=>{
     leave();app.dock('blueprints');

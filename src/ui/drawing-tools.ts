@@ -72,6 +72,7 @@ export function drawingTools(canvas:HTMLCanvasElement,d:Drawing,
     }else return;
     e.stopPropagation();e.preventDefault();draw();
   };
-  return {commit,undo:()=>history(undo,redo),redo:()=>history(redo,undo),
+  function clearHistory(){undo.length=redo.length=0;tip=-1;}
+  return {commit,clearHistory,undo:()=>history(undo,redo),redo:()=>history(redo,undo),
     get canUndo(){return !!undo.length;},get canRedo(){return !!redo.length;},get tip(){return tip;}};
 }

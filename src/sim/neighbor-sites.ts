@@ -51,6 +51,43 @@ function keepWalk(s:Sim,p:Blueprint,x:number,y:number){
   return copy??p;
 }
 
+/** Check the final shared panels, paving, guest paths and quote exactly
+ * once, whether the position was suggested or drawn by hand. */
+export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
+  info:Pick<Neighbor,'walls'|'facing'|'direction'|'clearing'|'paths'>):Neighbor|string {
+  const w=s.state.world,{walls,facing,direction,clearing,paths}=info;
+  if(x<0||y<0||x+draft.w>w.w||y+draft.h>w.h)return 'Keep the entire habitat inside the park.';
+  const print=keepWalk(s,draft,x,y),r=print.rooms[0];
+  const home=new Set(roomTiles(print,r).map(i=>idx(w,x+tx(print,i),y+ty(print,i))));
+  const panels=new Map(print.fence.map(([ed,key])=>[edgeOn(w,print,ed,x,y),key]));
+  const shared=boundaries(s,panels,home,r.community??(r.species?[r.species]:[]),true);
+  if(shared.problem)return shared.problem;
+  const cmd:StampCommand={type:'stamp',print,x,y,rot:0,join:true};
+  const quote=s.preview(cmd);
+  if(!quote.ok)return quote.reason??'There is no room to build here.';
+  const {reuse,change,material}=shared;
+  const fence:Blueprint['fence']=print.fence.map(([ed,key])=>[ed,material.get(edgeOn(w,print,ed,x,y))??key]);
+  // Check the walk as a whole against real paths, steps and rides. A
+  // room without a walk can face an already connected path as well.
+  const path:number[]=[];
+  print.path.forEach((p,i)=>{if(p)path.push(idx(w,x+tx(print,i),y+ty(print,i)));});
+  const onNetwork=new Set(path.filter(t=>w.path[t]&&connected(s,t)));
+  if(path.length){
+    const missing=new Set(cutOff(s,path));
+    for(const t of path)if(!missing.has(t))onNetwork.add(t);
+  }
+  let windows=0;
+  for(const [edge,key] of panels){
+    const [a,b]=edgeTiles(w,edge),out=home.has(a)?b:a;
+    if(out<0)continue;
+    if(w.path[out]&&connected(s,out))onNetwork.add(out);
+    if(onNetwork.has(out)&&BARRIERS[shared.material.get(edge)??key].view>=.55)windows++;
+  }
+  const linked=onNetwork.size>0;
+  return {cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,
+    walls,facing,reuse,change,earth:quote.earth};
+}
+
 export function neighborSites(s:Sim,id:number,draft:Blueprint,clear=false){
   const w=s.state.world,e=s.d.byId.exhibit(id);
   const choices:Neighbor[]=[];
@@ -130,36 +167,9 @@ export function neighborSites(s:Sim,id:number,draft:Blueprint,clear=false){
     // Keep the best at each end and leave room to try the other sides.
     const peers=choices.filter(v=>v.direction===direction&&!!walls===!!v.walls);
     if(peers.length>=2||peers.some(v=>Math.hypot(x-v.cmd.x,y-v.cmd.y)<Math.min(spot.print.w,spot.print.h)*.61))continue;
-    const print=keepWalk(s,spot.print,x,y),r=print.rooms[0];
-    const home=new Set(roomTiles(print,r).map(i=>idx(w,x+tx(print,i),y+ty(print,i))));
-    const panels=new Map(print.fence.map(([ed,key])=>[edgeOn(w,print,ed,x,y),key]));
-    const shared=boundaries(s,panels,home,r.community??(r.species?[r.species]:[]),true);
-    if(shared.problem)continue;
-    const cmd:StampCommand={type:'stamp',print,x,y,rot:0,join:true};
     checked++;
-    const quote=s.preview(cmd);
-    if(!quote.ok)continue;
-    const {reuse,change,material}=shared;
-    const fence:Blueprint['fence']=print.fence.map(([ed,key])=>[ed,material.get(edgeOn(w,print,ed,x,y))??key]);
-    // Check the walk as a whole against real paths, steps and rides. A
-    // room without a walk can face an already connected path as well.
-    const path:number[]=[];
-    print.path.forEach((p,i)=>{if(p)path.push(idx(w,x+tx(print,i),y+ty(print,i)));});
-    const onNetwork=new Set(path.filter(t=>w.path[t]&&connected(s,t)));
-    if(path.length){
-      const missing=new Set(cutOff(s,path));
-      for(const t of path)if(!missing.has(t))onNetwork.add(t);
-    }
-    let windows=0;
-    for(const [edge,key] of panels){
-      const [a,b]=edgeTiles(w,edge),out=home.has(a)?b:a;
-      if(out<0)continue;
-      if(w.path[out]&&connected(s,out))onNetwork.add(out);
-      if(onNetwork.has(out)&&BARRIERS[shared.material.get(edge)??key].view>=.55)windows++;
-    }
-    const linked=onNetwork.size>0;
-    choices.push({cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,
-      walls,facing,reuse,change,earth:quote.earth});
+    const site=siteAt(s,spot.print,x,y,{walls,facing,direction,clearing,paths});
+    if(typeof site!=='string')choices.push(site);
   }
   return choices.sort((a,b)=>Number(b.windows>0)-Number(a.windows>0)||Number(b.linked)-Number(a.linked));
 }
