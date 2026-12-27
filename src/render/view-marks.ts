@@ -333,6 +333,17 @@ export class Marks {
       else if (e) { const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, c, pulse); }
     } else if (g.kind === 'prop') { if (g.items.length <= 60) for (const p of g.items) this.ring(w, p.x, p.y, 0.24, line * 0.8, g.ok ? CHALK : NO, 0.9); }
     else this.ring(w, g.x, g.y, g.kind === 'animal' ? Math.max(0.28, (SPECIES[g.species]?.size ?? 0.6) * 0.55) : 0.22, line, g.ok ? CHALK : NO, 1, { fill: 0.25 });
+    if((g.kind==='stamp'||g.kind==='habitat')&&g.ok){
+      for(const [edges,tone] of [[g.reuse,'#46ffbc'],[g.change,'#ffc333']] as const){
+        if(!edges?.length)continue;
+        const tint=rgb(tone);
+        for(const e of edges){
+          const {x,y,horizontal}=edgeInfo(w,e),u=x+Number(horizontal),v=y+Number(!horizontal);
+          this.strip(w,x,y,u,v,line+.46,BARK,.89,.009);
+          this.strip(w,x,y,u,v,line+.29,tint,pulse,.018);
+        }
+      }
+    }
   }
   private patchDot(w: World, x: number, y: number, r: number, c: RGB): void { const u = this.y(w, x, y) + 0.008; this.ink.quad([[x, u, y - r], [x - r, u, y], [x, u, y + r], [x + r, u, y]], c, 1); }
 

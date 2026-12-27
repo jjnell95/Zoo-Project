@@ -1,3 +1,4 @@
+import { fitPrint } from '../sim/close-fit.ts';
 // Copying and stamping with the pointer: what a box on the ground would take, and how what is in hand would lie. Shared by the copy tool and the move tool.
 import type { Command, Ghost, Pick, Rot, Sim } from '../core/types.ts';
 import { PRINT_SIDE, type Area, type Blueprint, type PrintPart } from '../core/blueprint.ts';
@@ -46,9 +47,13 @@ function source(w: number, hand: Hand): number[] {
   coverOf(print).forEach((v, i) => { if (v) s.push((lies!.y + Math.floor(i / print.w)) * w + lies!.x + i % print.w); }); return s;
 }
 /** What letting go would do. `move` picks the source up as well. */
-export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean): Proposal {
-  const { print, x, y } = layHand(hand, p, rot, flip), cmd: Command = move && hand.box ? { type: 'shift', from: hand.box, part: hand.part!, x, y, rot, flip } : { type: 'stamp', print: hand.print, x, y, rot, flip };
-  return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}` };
+export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean, join=false): Proposal {
+  const raw=layHand(hand,p,rot,flip);
+  const base={x:raw.x,y:raw.y,rot,flip,...(join&&raw.print.rooms.length===1?{join:true}:{})};
+  const initial:Command=move&&hand.box?{type:'shift',from:hand.box,part:hand.part!,...base}:{type:'stamp',print:hand.print,...base};
+  const fit=fitPrint(sim,initial,raw.print),cmd=fit?.cmd??initial;
+  const {x,y}=cmd,print=fit?.print??raw.print;
+  return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true,reuse:fit?.reuse,change:fit?.change, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}` };
 }
 /** Take a box of the ground in hand. Asked again for another choice, or because the zoo has changed. A string says why it cannot be done. */
 export function takeHand(sim: Sim, id: string, box: Area, part: PrintPart): Hand | string { const t = takeArea(sim, box, part); return typeof t === 'string' ? t : { id, print: t.print, box, part, lies: t.area, edits: sim.edits, ...(t.rooms.length === 1 && part === 'exhibit' ? { called: t.rooms[0].name } : {}) }; }

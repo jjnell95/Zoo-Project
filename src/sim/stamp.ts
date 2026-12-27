@@ -1,3 +1,4 @@
+import { boundaries, joinLabel, type Boundary } from './shared-fence.ts';
 // Building a blueprint, and moving a part of the zoo. Both are one plan: what is to be picked up, if anything, is thought away first, and then every part
 // is set down by the rule it follows on its own. The whole of it is one edit with one price and one undo. A part that lies there already is kept and
 // costs nothing, so an exhibit can share a fence with its neighbor and a design can be laid over itself.
@@ -7,7 +8,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS,
 import { edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
 import { plantingError } from '../core/roots.ts';
 import { spoken } from './animal-names.ts';
-import { coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
+import { coverOf, printBan, printResearch, soundPrint, roomTiles, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
 import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions } from './exhibits.ts';
@@ -78,6 +79,17 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const soilAt = (t: number) => { const i = own.get(t); return (i !== undefined && p.soil[i]) || TERRAIN_IDS[w.terrain[t]]; }, wet = (t: number) => TERRAIN[soilAt(t)].water ?? null;
 
   const fences = new Map<number, number>(); for (const [e, id] of p.fence) fences.set(edgeOn(w, p, e, x0, y0), BARRIER_IDS.indexOf(id) + 1);
+  let shared:Boundary|undefined;
+  const kept=new Set<number>(),upgraded=new Set<number>();
+  if(p.rooms.length===1&&p.fence.length&&!room(on(p.rooms[0].at))&&[...fences.keys()].some(e=>barrier(e)&&edgeTiles(w,e).some(t=>t>=0&&room(t)))){
+    const r=p.rooms[0],home=new Set(roomTiles(p,r).map(on));
+    const panels=new Map([...fences].map(([e,id])=>[e,BARRIER_IDS[id-1]] as const));
+    shared=boundaries(c,panels,home,r.community??(r.species?[r.species]:[]),!!cmd.join,lift.rooms);
+    if(shared.problem)return no(shared.problem,shared.bad);
+    for(const [edge,id] of shared.material)fences.set(edge,BARRIER_IDS.indexOf(id)+1);
+    for(const edge of shared.reuse)kept.add(edge);
+    for(const edge of shared.change)upgraded.add(edge);
+  }
   const standOn = new Map<number, number>(); p.stands.forEach((b, k) => { for (const i of standTiles(p, b)) standOn.set(on(i), k); });
   const growing = new Map<number, Blueprint['plants']>(); for (const q of p.plants) { const t = on(tileAt(p, q)), l = growing.get(t); if (l) l.push(q); else growing.set(t, [q]); }
 
@@ -110,7 +122,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     if (kind === 1 && t === gate) return 'Guests need somewhere to step in from the gate.';
     // Two tiles of one path, one building or one exhibit, with somebody else's fence between them.
     const around = tileEdges(w, x, y); for (let d = 0; d < 4; d++) {
-      const e = around[d], v = barrier(e), want = fences.get(e); if (want !== undefined ? !v || v === want : !v && !broken.has(e)) continue;
+      const e = around[d], v = barrier(e), want = fences.get(e); if (want !== undefined ? !v || v === want || upgraded.has(e) : !v && !broken.has(e)) continue;
       const q = own.get([t - w.w, t + 1, t + w.w, t - 1][d]); if (want !== undefined || (q !== undefined && (p.fence.length || (kind === 2 && cover[q] === 2) || (kind === 3 && standOn.get(on(q)) === k)))) return want === undefined ? WALL : 'Another kind of fence stands there.';
     }
     if (def && !def.onPath) {
@@ -164,7 +176,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   // The look of what stands there already. Whatever the blueprint names goes on, as free as any coat of paint.
   const looks = p.stands.flatMap((b, k) => { const was = stays.has(k) ? building(on(b.y * p.w + b.x)) : undefined, next = was && finish({ ...was }, b); return was && next && !(same(next.paint, was.paint) && same(next.facade, was.facade) && same(next.course,was.course) && same(next.program,was.program) && next.words === was.words) ? [next] : []; });
   const coats = standing ? p.rooms.flatMap(r => { const e = room(on(r.at)); return e && r.stain && e.stain !== r.stain && hasWood(c, e) ? [{ id: e.id, stain: r.stain }] : []; }) : [];
-  const rails = [...fences].filter(([e, v]) => barrier(e) !== v || w.barrierCond[e] < 100), beds = p.plants.filter(q => !keptPlants.has(q)), stands = p.stands.map((b, k) => ({ b, k })).filter(({ k }) => !stays.has(k));
+  const rails = [...fences].filter(([e, v]) => !kept.has(e)&&(barrier(e) !== v || w.barrierCond[e] < 100)), beds = p.plants.filter(q => !keptPlants.has(q)), stands = p.stands.map((b, k) => ({ b, k })).filter(({ k }) => !stays.has(k));
   if (taken) { const plain = around(c, lift, own); if (plain) for (const t of lift.ground) if (!own.has(t) && !have(t, plain) && !building(t) && !plants(t).length) soils.push({ t, soil: plain }); }
   let cost = job.steps * SCULPT; for (const { soil } of soils) cost += TERRAIN[soil].cost; for (const { id } of paths) cost += PATHS[id].cost; for (const q of trims) cost += q.cost;
   for (const [e, v] of rails) { const def = BARRIERS[BARRIER_IDS[v - 1]]; cost += barrier(e) === v ? def.cost * (1 - w.barrierCond[e] / 100) : !taken && shed.take(def.id) ? 0 : def.cost; }
@@ -174,7 +186,8 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   if (taken) { let back = 0; for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
 
   const walk = [...own].filter(([, i]) => cover[i] === 2).map(([t]) => t), shut = p.stands.find(b => BUILDINGS[b.def].needsPath && !front(b).some(([x, y]) => { const i = x0 + x, j = y0 + y, t = inside(w, i, j) ? idx(w, i, j) : -1, k = own.get(t); return t >= 0 && (k === undefined ? path(t) > 0 : cover[k] === 2); }));
-  const reason = paths.length && cutOff(c, walk).length === walk.length ? 'Guests cannot get in yet. Join its path to one of yours.' : shut ? `The front of the ${lower(BUILDINGS[shut.def].name)} does not touch a path yet.` : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
+  const message = paths.length && cutOff(c, walk).length === walk.length ? 'Guests cannot get in yet. Join its path to one of yours.' : shut ? `The front of the ${lower(BUILDINGS[shut.def].name)} does not touch a path yet.` : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
+  const reason=[shared&&joinLabel(shared),message].filter(Boolean).join(' · ')||undefined;
   const made = new Map<number, Building>(); let crew: Map<number, number[]> | undefined; const before = new Set(c.state.exhibits.map(e => e.id));
   return { ok: true, cost: cents(cost) || 0, at: { x: x0 + p.w / 2, y: y0 + p.h / 2 }, reason, earth: job.moves.size ? [...job.moves] : undefined, build: ed => {
     const bytes = (e: number, v: number) => { setByte(ed, w.barrier, e, v); setByte(ed, w.barrierCond, e, v ? 100 : 0); ed.touched.edges.add(e); };
@@ -215,7 +228,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (r.groups) e.groups=structuredClone(r.groups);
       if (r.family) e.family=true;
       if (r.feedingSpot!==undefined){e.feedingSpot=on(r.feedingSpot);placeFood(c,e);}
-      if (r.gate !== undefined) { const to = edgeOn(w, p, r.gate, x0, y0); if (perimeter(c, e).includes(to)) { e.gate = to; e.gateManual = true; placeFood(c, e); } }
+      if (r.gate !== undefined) { const to = edgeOn(w, p, r.gate, x0, y0); if (perimeter(c, e).includes(to)&&edgeTiles(w,to).some(t=>t>=0&&!c.d.exhibitAt[t])) { e.gate = to; e.gateManual = true; placeFood(c, e); } }
     });
     if (taken) {
       const moved = new Map(p.rooms.map((r, k) => [taken.rooms[k].id, c.d.exhibitAt[on(r.at)]]));

@@ -374,14 +374,14 @@ export interface GameState {
 /* ------------------------------------------------------------------ commands */
 export type HabitatStyle = 'box' | 'natural' | 'reserve';
 export interface HabitatCommand {
-  type: 'habitat'; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
+  type: 'habitat'; join?:boolean; species: SpeciesId; x: number; y: number; style: HabitatStyle; variation: number; rot?: Rot; filter?: boolean; boxWidth?: number;
 }
 /** A ready-made corner for guests, built in one go. x,y is the north-west tile of what it covers once turned. */
 export interface PlaceCommand { type: 'place'; place: PlaceId; x: number; y: number; rot: Rot }
 /** Set a blueprint down with its north-west corner at x, y, once mirrored and turned. */
-export interface StampCommand { type: 'stamp'; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
+export interface StampCommand { type: 'stamp'; join?:boolean; print: Blueprint; x: number; y: number; rot: Rot; flip?: boolean }
 /** Pick up a part of the zoo and set it down elsewhere, in one go. */
-export interface ShiftCommand { type: 'shift'; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
+export interface ShiftCommand { type: 'shift'; join?:boolean; from: Area; part: PrintPart; x: number; y: number; rot: Rot; flip?: boolean }
 export interface MountainSpec {
   rise: number; // peak above the normal starting level
   profile: 'ridge' | 'rolling' | 'mesa';
@@ -524,7 +524,7 @@ export interface AnimalStudy {
 export type OverlayId = 'none' | 'exposure' | 'cover' | 'quality' | 'views' | 'litter' | 'scenery' | 'barriers';
 export type Pick = { line?: number; tile: { x: number; y: number } | null; fx: number; fy: number; edge: number; ref: Ref | null }; // fx,fy float tile coords. edge = nearest edge id
 export type Ghost =
-  | { kind: 'habitat'; fence?: BarrierId; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
+  | { kind: 'habitat'; reuse?:number[]; change?:number[]; fence?: BarrierId; ok: boolean; tiles: number[]; colors: string[]; heights?: Uint8Array; plants: Omit<Prop, 'id'>[];
       structures: { def: BuildingId; x: number; y: number; rot: Rot }[]; bad?: number[];
       joins?: { x: number; y: number; rot: Rot; open: boolean }[] }   // where a path should come in: the tile outside, and the way out to it
   | { kind: 'tiles'; tiles: number[]; bad?: number[]; cut?: number[]; color?: string; colors?: string[]; flow?: PathId | 'patch'; frame?: Area }   // flow: draw the outline a path or a rounded patch will have. cut: path guests could not reach. frame: the box being drawn
@@ -535,7 +535,7 @@ export type Ghost =
   | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; sex?: 'm'|'f'; family?: boolean; composition?:AnimalGroup; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
-  | { kind: 'stamp'; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
+  | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
 export interface View {
   setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }): void;
   frame(dt: number, alpha: number, paused?: boolean, covered?: boolean): void; // dt real seconds, alpha 0..1 between last two ticks

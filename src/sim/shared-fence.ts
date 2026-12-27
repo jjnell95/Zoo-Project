@@ -1,0 +1,82 @@
+import { BARRIERS, BARRIER_IDS } from '../content/index.ts';
+import { edgeTiles, tileEdges } from '../core/grid.ts';
+import type { BarrierId, Exhibit, Sim, SpeciesId } from '../core/types.ts';
+import { plannedSpecies } from './adoption.ts';
+import { homeSpecies } from './coastal.ts';
+
+export interface Boundary {
+  reuse:number[];
+  change:number[];
+  material:Map<number,BarrierId>;
+  problem?:string;
+  bad?:number[];
+}
+const blocked='Keep an outside edge open for a keeper gate.';
+
+/** A shared panel must still be safe when the other exhibit moves away.
+ * Keep suitable panels as found, including their paint and condition.
+ * Only the explicit join tool may change a neighbour's fence. */
+export function boundaries(s:Sim,panels:Map<number,BarrierId>,inside:ReadonlySet<number>,
+  species:readonly SpeciesId[],upgrade:boolean,moving?:ReadonlySet<number>):Boundary{
+  const w=s.state.world,neighbours=new Map<number,Exhibit>();
+  const result:Boundary={reuse:[],change:[],material:new Map()};
+  let exposed=false;
+  let at=-1;
+  const stop=(problem:string)=>({...result,problem,bad:at<0?[...inside]:edgeTiles(w,at).filter(t=>inside.has(t))});
+  const other=(tile:number)=>tile<0||moving?.has(s.d.exhibitAt[tile])?0:s.d.exhibitAt[tile];
+  const choices=new Map<number,BarrierId[]>();
+  for(const [edge,want] of panels){
+    at=edge;
+    const [a,b]=edgeTiles(w,edge);
+    if(inside.has(a)===inside.has(b))continue;
+    const out=inside.has(a)?b:a;
+    const id=other(out);
+    if(!id){if(out>=0)exposed=true;continue;}
+    const e=s.d.byId.exhibit(id);
+    if(!e||!w.barrier[edge])return stop('Repair the fence next door before joining these exhibits.');
+    if(e.tank!==!!BARRIERS[want].tank)return stop('Leave a path between a tank and a land exhibit.');
+    if(e.gate===edge&&e.gateManual)return stop('Move the keeper gate on '+e.name+' to an outside wall first.');
+    neighbours.set(id,e);
+    let allowed=choices.get(id);
+    if(!allowed){
+      const ids=new Set([...species,...plannedSpecies(e),...s.d.animalsIn(id).map(a=>a.species)]);
+      const residents=[...ids].map(q=>homeSpecies(q,e.tank));
+      const safe=BARRIER_IDS.filter(key=>{
+        const f=BARRIERS[key];
+        return e.tank===!!f.tank&&residents.every(q=>q.force<=f.strength*.95&&q.jump<=f.height&&!(q.climbs&&f.climbable&&f.height<4));
+      });
+      allowed=safe.sort((a,b)=>BARRIERS[a].cost-BARRIERS[b].cost);
+      choices.set(id,allowed);
+    }
+    const old=BARRIER_IDS[w.barrier[edge]-1];
+    if(!upgrade&&old!==want)return stop('Another kind of fence stands there. Turn on Join fences to fit the panels together.');
+    const condition=w.barrierCond[edge];
+    // Reuse worn panels if they would still hold the animals today.
+    const holds=(q:SpeciesId)=>homeSpecies(q,e.tank).force<=BARRIERS[old].strength*condition/100;
+    if(allowed.includes(old)&&(condition>=95||
+        species.every(holds)&&plannedSpecies(e).every(holds)&&s.d.animalsIn(id).every(a=>holds(a.species)))){
+      result.material.set(edge,old);result.reuse.push(edge);continue;
+    }
+    const can=(key:BarrierId)=>s.unlocked(BARRIERS[key])&&!s.scenario.noBarriers?.includes(key);
+    const panel=allowed.includes(want)&&can(want)?want:allowed.find(can);
+    if(!panel)return stop('There is no safe shared fence available for both groups.');
+    if(!upgrade)return stop('Use Join fences or put up '+BARRIERS[panel].name.toLowerCase()+' along '+e.name+'.');
+    result.change.push(edge);result.material.set(edge,panel);
+  }
+  if(!neighbours.size)return result;
+  at=-1;
+  if(!exposed)return stop(blocked);
+  for(const e of neighbours.values()){
+    if(!e.tiles.some(t=>tileEdges(w,t%w.w,Math.floor(t/w.w)).some(edge=>{
+      const [a,b]=edgeTiles(w,edge),out=a===t?b:a;
+      return out>=0&&!other(out)&&!inside.has(out);
+    })))return stop('Keep an outside edge open for the gate on '+e.name+'.');
+  }
+  return result;
+}
+
+/** Shared is a placement detail. A saved blueprint keeps its own
+ * materials and will be fitted afresh in the next location. */
+export function joinLabel(m:Boundary){
+  return [m.reuse.length?'Keep '+m.reuse.length+' panels':'',m.change.length?'Upgrade '+m.change.length+' panels':''].filter(Boolean).join(' · ');
+}

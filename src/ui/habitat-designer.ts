@@ -371,7 +371,9 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         tank&&btn(sp.salinity==='fresh'?'Plant tank':'Build reef',()=>arrange(true),{icon:'wave',kind:'main'}),
         tank&&sim.unlocked(BUILDINGS.filtration_plant)&&check('Water filter','filter')),
       h('div',{class:'hp-sizes hp-plant-top'},arrangeButton(),btn('Shuffle landscape',()=>{p.variation++;update();})));
-    else if(tab==='Paths')fill(controls,choose('Viewing path',keys(WALKS),p.walk,k=>WALKS[k],k=>{p.walk=k;render();}),
+    else if(tab==='Paths')fill(controls,
+      btn('Compact layout',()=>{p.walk='front';p.wide=false;render();},{icon:'wall',title:'One path across the front. Keep both sides free to meet another exhibit.'}),
+      choose('Viewing path',keys(WALKS),p.walk,k=>WALKS[k],k=>{p.walk=k;render();}),
       p.walk!=='none'&&[
         choose('Paving',PATH_IDS.filter(k=>sim.unlocked(PATHS[k])),p.surface,id=>PATHS[id].name,id=>p.surface=id,id=>app.portrait('path',id)),
         choose('Path border',[null,...EDGING_IDS],p.edging,id=>id?EDGINGS[id].name:'None',id=>p.edging=id,id=>edgeArt(id??'none')),

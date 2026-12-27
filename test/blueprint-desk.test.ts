@@ -70,7 +70,7 @@ test('another tool taken up halfway through a drag puts nothing down when the bu
 
 test('a blueprint that is still locked here can be kept, shared and thrown away, and a locked copy can be taken another way', () => withPage(() => {
   drawer(); const s = zoo(), { x, y } = s.at, d = desk(s), { tools } = d, b = new Binds(() => true), words = (t: Tool) => printOptions(d.app, t, b).map(e => e.textContent).join(' '), e = keepPrint(sample(s), 'Stripes'); assert.ok(typeof e !== 'string');
-  tools.see(`s${e.id}`); assert.equal(tools.tool, null); assert.equal(tools.hand!.print, e.print); assert.equal(words({ kind: 'stamp', id: `s${e.id}` }), 'RenameShare'); tools.set({ kind: 'stamp', id: `s${e.id}` }); assert.equal(words(tools.tool!), 'TurnFlip Test habitat RenameShare');
+  tools.see(`s${e.id}`); assert.equal(tools.tool, null); assert.equal(tools.hand!.print, e.print); assert.equal(words({ kind: 'stamp', id: `s${e.id}` }), 'RenameShare'); tools.set({ kind: 'stamp', id: `s${e.id}` }); assert.equal(words(tools.tool!), 'TurnFlip Join fences Test habitat RenameShare');
   tools.set({ kind: 'copy' }); click(d, x + 5.5, y - 25.5); assert.match(words(tools.tool!), /Garden.*Turn.*Save/); drawer();
 }));
 

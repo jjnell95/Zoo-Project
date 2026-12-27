@@ -1,3 +1,4 @@
+import { boundaries, joinLabel } from './shared-fence.ts';
 import { MAX_GUEST_LIMIT } from '../core/types.ts';
 import { isProgram } from '../core/marine.ts';
 import { callShow, canStar, chooseStage, showProblem } from './shows.ts';
@@ -559,6 +560,7 @@ function planGate(c: SimCore, cmd: Extract<Command, { type: 'moveGate' }>): Plan
   const e = c.d.byId.exhibit(cmd.exhibit);
   if (!e) return no('That exhibit is not there any more.');
   if (!perimeter(c, e).includes(cmd.edge)) return no(`A gate has to be in the fence around ${e.name}.`);
+  if (edgeTiles(c.state.world,cmd.edge).every(t=>t>=0&&c.d.exhibitAt[t]))return no('Place the keeper gate on an outside wall.');
   if (cmd.edge === e.gate && e.gateManual) return no('The gate is there already.');
   return { ok: true, cost: 0, at: edgeMid(c.state.world, cmd.edge), build: ed => {
     const { gate, gateManual, foodAt } = e;
@@ -586,7 +588,7 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
     const t = idx(w, x, y);
     if (x <= 0 || y <= 0 || x >= w.w - 1 || y >= w.h - 1 || !mine(c, t)) return no(OUTSIDE);
     if (c.d.buildingAt[t] || w.path[t] || t === gateTile(c)) return no('Find a spot clear of buildings and paths.');
-    if (c.d.exhibitAt[t] || tileEdges(w, x, y).some(e => w.barrier[e] || broken.has(e))) return no('Leave a gap between this habitat and existing fences.');
+    if (c.d.exhibitAt[t])return no('Line up the fences without overlapping the existing exhibit.');
     if (w.terrain[t] !== terrainIndex(soil)) cost += TERRAIN[soil].cost;
     for (const v of corners(w, t)) { vertices.add(v); if (tank || TERRAIN[soil].water) flat.add(v); }
     tiles.push(t);
@@ -598,6 +600,14 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
   if (filter === 'blocked') return no('A filter needs level ground beside the tank. Try another spot or uncheck the water filter.');
   if (typeof filter === 'object') cost += BUILDINGS[filter.def].cost;
   const within = new Set(tiles), edges = rimEdges(w, tiles, t => within.has(t));
+  const panels=new Map(edges.map(e=>[e,fence] as const));
+  for(const t of tiles)for(const e of tileEdges(w,t%w.w,Math.floor(t/w.w))){
+    if(broken.has(e))return no('Repair the broken fence before building here.');
+    if(w.barrier[e]&&(!panels.has(e)||!edgeTiles(w,e).some(i=>i>=0&&c.d.exhibitAt[i])))return no('There is a fence in the way.');
+  }
+  const shared=boundaries(c,panels,within,[cmd.species],!!cmd.join);
+  if(shared.problem)return no(shared.problem,shared.bad);
+  const keep=new Set(shared.reuse);
   if (c.state.animals.some(a => within.has(tileOf(w, a)))) return no('There is an animal in the way.');
   for (const b of structures) {
     cost += BUILDINGS[b.def].cost;
@@ -615,15 +625,20 @@ function planHabitat(c: SimCore, cmd: Extract<Command, { type: 'habitat' }>): Pl
   if ('stuck' in job) return no(steep);
   cost += job.steps * SCULPT;
   for (const p of plants) if (!shed.take(p.def)) cost += PROPS[p.def].cost;
-  for (const _ of edges) if (!shed.take(fence)) cost += BARRIERS[fence].cost;
-  const at = { x: cmd.x + 0.5, y: cmd.y + 0.5 }, reason = old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
+  for (const edge of edges)if(!keep.has(edge)){
+    const key=shared.material.get(edge)??fence;
+    if(!shed.take(key))cost+=BARRIERS[key].cost;
+  }
+  const at = { x: cmd.x + 0.5, y: cmd.y + 0.5 }, reason = [joinLabel(shared),old.length ? 'Replaces plants and rocks inside the outline.' : ''].filter(Boolean).join(' · ')||undefined;
   return { ok: true, cost, at, reason, build: ed => {
     shed.clear(ed);
     layEarth(c, ed, job.moves);
     takeProps(c, ed, old);
     tiles.forEach((t, i) => { setByte(ed, w.terrain, t, terrainIndex(ground[i].soil)); ed.touched.ground.add(t); });
-    const code = BARRIER_IDS.indexOf(fence) + 1;
-    for (const e of edges) { setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, 100); ed.touched.edges.add(e); }
+    for (const e of edges) {
+      if(keep.has(e))continue;
+      const code=BARRIER_IDS.indexOf(shared.material.get(e)??fence)+1;
+      setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, 100); ed.touched.edges.add(e); }
     for (const b of structures) putBuilding(c, ed, freshBuilding(c, b));
     if (typeof filter === 'object') putBuilding(c, ed, freshBuilding(c, filter));
     putProps(c, ed, plants.map(p => ({ ...p, id: c.id() })));

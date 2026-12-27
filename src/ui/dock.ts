@@ -16,7 +16,7 @@ import { LANDSCAPES } from '../content/wilds.ts';
 import { landscapeMix } from './planting.ts';
 import { BUILDINGS, EDGINGS, EDGING_IDS, SPECIES } from '../content/index.ts';
 import type { EdgingId } from '../core/types.ts';
-import { codeCard, printOptions, shelfOf, SHELVES } from './print-options.ts';
+import { codeCard, joinFences, printOptions, shelfOf, SHELVES } from './print-options.ts';
 import { BIOME, money } from './text.ts';
 import { canAdoptFamily, familySize, groupSize } from '../sim/adoption.ts';
 import { groupWords } from './group-counts.ts';
@@ -456,6 +456,7 @@ export class Dock {
           return { v, text: v === 'box' ? 'Box' : v === 'natural' ? 'Natural' : 'Reserve', title: (o.turn % 2 ? depth + ' × ' + width : width + ' × ' + depth) + ' tiles' };
         }), () => o.style, style => T.setOpts({ style }));
         out.push(h('div', { class: 'habitat-style' }, styles, iconBtn('turnRight', 'Turn habitat (R)', () => T.rotate(), 'sm'), btn('Shuffle', () => T.setOpts({ variation: o.variation + 1 }), { title: 'Try a different layout (F)' })));
+        out.push(joinFences(this.app,b));
         if (o.style === 'box') {
           const dims = () => dimensions(SPECIES[t.id], 'box', o.boxWidth);
           const slider = h('input', { type: 'range', min: 5, max: 24, step: 1, value: dims().width, 'aria-label': 'Box width',

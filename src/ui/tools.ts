@@ -1,3 +1,4 @@
+import { fitHabitat } from '../sim/close-fit.ts';
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
 import { SUMMIT, RIDGES } from '../sim/mountains.ts';
 import { BASE_LEVEL, tilesAt } from '../sim/world.ts';
@@ -53,7 +54,7 @@ export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
 /** `coat` is on the paint brush. `finish` is the paint copied with a building, for the next ones like it. */
-export interface ToolOpts { mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
+export interface ToolOpts { join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean; word?: string } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -82,7 +83,7 @@ const NOTHING: Readout = { cost: '', note: '', bad: '', warn: '', forecast: null
 
 export class Tools {
   tool: Tool | null = null;
-  opts: ToolOpts = { mountain:{...SUMMIT}, coat: [null, null], group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, pathMode: 'line', bend: 'free', shape: 'square', scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all', part: 'all', flip: false };
+  opts: ToolOpts = { join:true, mountain:{...SUMMIT}, coat: [null, null], group: false, habitat: false, filter: true, style: 'natural', turn: 0, variation: 0, mix: false, barrier: 'yard', brush: 'yard', brushSet: false, dig: 2, pathWidth: 1, pathMode: 'line', bend: 'free', shape: 'square', scatter: false, scatterBrush: 3, rot: 0, rotSet: false, sex: 'm', sexSet: false, clear: 'all', part: 'all', flip: false };
   /** The blueprint in hand: a fresh copy, or one from the library. */
   hand: Hand | null = null; private copies = 0; private looked: { hand: Hand | null; key: string; out: Outcome } | null = null; private last: Hand | null = null;
   readout: Readout = NOTHING;
@@ -498,18 +499,24 @@ export class Tools {
       case 'stamp': {
         // What is to be moved may have changed since it was picked up.
         if (t.move && this.hand && this.hand.edits !== sim.edits) { const now = takeHand(sim, this.hand.id, this.hand.box!, this.hand.part!); if (typeof now !== 'string') this.hand = now; }
-        return this.hand && showStamp(sim, this.hand, p, o.rot, o.flip, !!t.move);
+        return this.hand && showStamp(sim, this.hand, p, o.rot, o.flip, !!t.move, o.join);
       }
       case 'animal': case 'moveAnimal': {
         const a = t.kind === 'moveAnimal' ? sim.d.byId.animal(t.animal) : null, species = t.kind === 'animal' ? t.id : a?.species; if (!species) return null;
         if (t.kind === 'animal' && o.habitat) {
-          const cmd: HabitatCommand = { type: 'habitat', x: tile!.x, y: tile!.y, species, style: o.style, variation: o.variation, rot: o.turn, filter: o.filter, boxWidth: o.style === 'box' ? o.boxWidth : undefined };
-          const { width, depth, ground, hill, plants, structures, fence, filter } = habitatFor(sim, cmd);
+          let cmd: HabitatCommand = { type: 'habitat', join:o.join, x: tile!.x, y: tile!.y, species, style: o.style, variation: o.variation, rot: o.turn, filter: o.filter, boxWidth: o.style === 'box' ? o.boxWidth : undefined };
+          let draft=habitatFor(sim,cmd);
+          const join=draft.fence&&fitHabitat(sim,cmd,draft.ground,draft.fence);
+          if(join&&(cmd.x!==join.cmd.x||cmd.y!==join.cmd.y)){
+            cmd=join.cmd;
+            draft=habitatFor(sim,cmd);
+          }
+          const {width,depth,ground,hill,plants,structures,fence,filter}=draft;
           if (typeof filter === 'object') structures.push(filter);
           const heights = hill.length ? w.heights.slice() : undefined;
           if (heights) for (const v of hill) heights[v.y * (w.w + 1) + v.x] = v.level;
           const shown = ground.filter(t => inside(w, t.x, t.y));
-          const ghost: Ghost = { kind: 'habitat', ok: true, tiles: shown.map(t => idx(w, t.x, t.y)), colors: shown.map(t => TERRAIN[t.soil].color), fence, heights, plants, structures };
+          const ghost: Ghost = { kind: 'habitat', ok: true, tiles: shown.map(t => idx(w, t.x, t.y)), colors: shown.map(t => TERRAIN[t.soil].color), fence, heights, plants, structures, reuse:join?.reuse,change:join?.change };
           const note = width + ' × ' + depth + (fence ? ' · ' + BARRIERS[fence].name : '') +
             (filter === 'shared' ? ' · Filter nearby' : typeof filter === 'object' ? ' + water filter' : '');
           return { cmds: [cmd], ghost, note };
@@ -595,7 +602,7 @@ export class Tools {
     if (plan.cmds.length === 1 && ['buyAnimal','prop','building','terrain','sculpt','bulldoze','removeBuilding'].includes(plan.cmds[0].type))
       return sim.preview(plan.cmds[0]);
     // A design of hundreds of parts is looked over once for every tile it is held over, not once for every wiggle of the mouse.
-    if (plan.cmds[0]?.type === 'stamp' || plan.cmds[0]?.type === 'shift') { const { x, y, rot, flip } = plan.cmds[0], s = sim.state, key = [x, y, rot, flip, sim.edits, s.money, s.research.done.length].join(); if (this.looked?.hand !== this.hand || this.looked?.key !== key) this.looked = { hand: this.hand, key, out: sim.preview(plan.cmds[0]) }; return this.looked!.out; }
+    if (plan.cmds[0]?.type === 'stamp' || plan.cmds[0]?.type === 'shift') { const { x, y, rot, flip } = plan.cmds[0], s = sim.state, key = [x, y, rot, flip, plan.cmds[0].join, sim.edits, s.money, s.research.done.length].join(); if (this.looked?.hand !== this.hand || this.looked?.key !== key) this.looked = { hand: this.hand, key, out: sim.preview(plan.cmds[0]) }; return this.looked!.out; }
     const moving = plan.cmds.length === 2 && plan.cmds[0].type === 'removeBuilding';
     for (const c of plan.cmds) { const r = sim.preview(c); cost += r.cost; if (!r.ok && !(moving && c.type === 'building' && this.overOld(plan))) { ok = false; reason ??= r.reason; } if (r.bad) bad = bad.concat(r.bad); if (r.ok) caution ??= r.reason; }
     // A round exhibit needs a complete rim. Reusing an existing panel is fine.

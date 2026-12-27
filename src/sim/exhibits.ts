@@ -147,6 +147,7 @@ const sides = (w: World, e: Exhibit, edge: number, at: Int32Array): { inner: num
 /** Lower is better: close to a path, dry and clear inside, near the middle of a side. */
 function gateScore(c: SimCore, e: Exhibit, edge: number, reach: Int32Array, mid: { x: number; y: number }): number {
   const w = c.state.world, { inner, outer } = sides(w, e, edge, c.d.exhibitAt), m = edgeMid(w, edge);
+  if(outer>=0&&c.d.exhibitAt[outer])return SHUT*100;
   return (outer < 0 ? SHUT : reach[outer]) * 10 + (solid(c, inner) ? 400 : 0) + (!e.tank && waterAt(w, inner) ? 200 : 0) + 0.5 * Math.hypot(m.x - mid.x, m.y - mid.y);
 }
 const middleOf = (w: World, e: Exhibit) => { let x = 0, y = 0; for (const t of e.tiles) { x += tx(w, t); y += ty(w, t); } return { x: x / e.tiles.length + 0.5, y: y / e.tiles.length + 0.5 }; };
@@ -192,7 +193,7 @@ function setTable(c: SimCore, e: Exhibit): void {
 const goodGate = (c: SimCore, e: Exhibit) => {
   if (e.gate < 0 || !c.state.world.barrier[e.gate]) return false;
   const [a, b] = edgeTiles(c.state.world, e.gate), ina = a >= 0 && c.d.exhibitAt[a] === e.id, inb = b >= 0 && c.d.exhibitAt[b] === e.id;
-  return ina !== inb;
+  return ina !== inb && !(a>=0&&b>=0&&c.d.exhibitAt[a]&&c.d.exhibitAt[b]);
 };
 /** Give every exhibit a working gate. Automatic gates move when a clearly better place turns up, manual ones only when their fence is gone. */
 export function settleGates(c: SimCore, improve = true): number[] {
