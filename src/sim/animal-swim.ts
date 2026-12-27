@@ -283,7 +283,9 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   };
   if (going && a.plan==='feed' && tileAt(s,a.tx,a.ty)!==ex.foodAt)a.actUntil=tick;
   if (a.actUntil <= tick || (scared && going === false && a.act !== 'hide' && (tick + a.id) % 8 === 0) || s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) {
-    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id==='axolotl'?chance(g,scared?.81:.34):sp.id==='frogfish'?chance(g,scared?.52:.08):sp.id === 'eurypterus'
+    // A frogfish ambushes from a standstill, then uses its gill jet
+    // to dart back to cover after a meal. It walks on its fins to hunt.
+    const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id==='axolotl'?chance(g,scared?.81:.34):sp.id==='frogfish'?(a.act==='eat'||chance(g,scared?.52:.08)):sp.id === 'eurypterus'
       ? chance(g, scared ? .76 : .36)
       : sp.id === 'octopus' && chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;

@@ -25,15 +25,25 @@ export function meet(s:Sim,a:Animal,b:Animal,others:readonly Animal[],distance:n
     return edge(-r,0)&&edge(r,0)&&edge(0,-r)&&edge(0,r);
   }
   function enoughSpace(x:number,y:number,h:number,o:Body){
-    const reach=family?Math.max(.48,o.fore+.193,o.aft+.193):.72;
+    const reach=family?Math.max(.48,o.fore+.193,o.aft+.193):Math.max(.72,o.fore+.162,o.aft+.162);
     if(family&&!clearBank(x,y,Math.max(.33,o.fore*.48)))return false;
     const turn={fore:reach,aft:reach,half:reach*.86};
     return fits(s,x,y,h,turn)&&fits(s,x,y,h+Math.PI*.5,turn);
   }
+  function facesFence(x:number,y:number,o:Body){
+    // While turning towards its mate the bird sweeps a full circle.
+    // Even the fallback standing place must clear a cut corner.
+    const r=Math.max(o.fore,o.aft)+.19;
+    for(let i=0;i<8;i++){
+      const h=i*Math.PI/4;
+      if(s.d.exhibitAt[tileAt(s,x+Math.cos(h)*r,y+Math.sin(h)*r)]!==a.exhibit)return true;
+    }
+    return false;
+  }
   const clear=(x:number,y:number,h:number,t:number,o:Body)=>s.d.exhibitAt[t]===a.exhibit&&
-    !s.d.buildingAt[t]&&!s.d.propsAt.get(t)?.some(p=>!family||PROPS[p.def].height>.32)&&standable(s,t,mask)&&(swan||!wetAt(s,t))&&
+    !s.d.buildingAt[t]&&!s.d.propsAt.get(t)?.some(p=>PROPS[p.def].kind==='rock'||PROPS[p.def].height*p.scale>.32)&&standable(s,t,mask)&&(swan||!wetAt(s,t))&&
     Math.abs(x%1-.5)<margin&&Math.abs(y%1-.5)<margin&&fits(s,x,y,h,o)&&
-    (!fullTurn||enoughSpace(x,y,h,o))&&
+    (family||swan||!facesFence(x,y,o))&&(!fullTurn||enoughSpace(x,y,h,o))&&
     !others.some(q=>q!==a&&q!==b&&Math.hypot(q.x-x,q.y-y)<Math.max(.44,family?o.fore+.27:0)+bodyFor(s,q).half);
   const test=(cx:number,cy:number,h:number)=>{
       const u=m*Math.cos(h),v=m*Math.sin(h);
@@ -68,7 +78,7 @@ export function meet(s:Sim,a:Animal,b:Animal,others:readonly Animal[],distance:n
       for(const turn of directions){
         const h=angle+turn;
         if(test(x,y,h))return true;
-        if(family&&roomy&&test(x-m*.84*Math.cos(h),y-m*.84*Math.sin(h),h))return true;
+        if((family&&roomy||!family&&!swan)&&test(x-m*.84*Math.cos(h),y-m*.84*Math.sin(h),h))return true;
       }
     }
   }

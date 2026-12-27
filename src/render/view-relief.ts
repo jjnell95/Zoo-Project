@@ -25,7 +25,7 @@ export const STREET = { walk: 0.2, near: 1.25, far: 3.55, lot: 4.35, row: 1.75, 
 
 export const TANK_FLOOR = 128; // high bit of the terrain id in the soil mesh
 export const FRESH_TANK = 1, SALT_TANK = 2;
-export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
+export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array; built: Int32Array; beds?: Uint8Array; flow?: Flow }  // flow: how the paths are drawn (view-flow.ts). tank: 0 on open ground, otherwise FRESH_TANK or SALT_TANK
 
 const pond = (r: Relief, x: number, y: number): number => {
   const w = r.world, cx = x < 0 ? 0 : x >= w.w ? w.w - 1 : x, cy = y < 0 ? 0 : y >= w.h ? w.h - 1 : y, i = cy * w.w + cx;
@@ -243,7 +243,7 @@ function chipStone(out: Tris, id: number, px: number, py: number, pz: number, a:
 // Stands of rushes on open freshwater banks. Use a dedicated range of the
 // blade tags so these stay rooted when the travelling fine-grass patch moves.
 export const RUSH = 104, RUSH_SEED = 108;
-export const EELGRASS = 112, ALGAE = 120, BED_SHADE = 128;
+export const EELGRASS = 112, RIVER_GRASS = 116, ALGAE = 120, BED_SHADE = 128;
 /** A small contact shadow ties each clump to the bottom. The shader
  * samples the actual painted substrate beneath it. */
 export function holdfast(out: Tris, id: number, x: number, y: number, z: number, radius: number, tag: number) {
@@ -301,6 +301,28 @@ function seedHeads(out:Tris, id:number, x:number, y:number, z:number, angle:numb
 
 // Larger sea grasses bridge the scale between a reef tank seen from the
 // paths and the individual strands that resolve in the wildlife camera.
+// Grow an apron of smaller leaves at the planted quarter-tile. Neither
+// a cleared lane nor a neighbouring tank inherits these colonies. Keeping
+// one mask per tile also caps the cost of the densest hand-built gardens.
+function understory(r:Relief,x:number,z:number,id:number,mask:number,salt:boolean,out:Tris){
+  for(let q=0;q<4;q++){
+    if(!(mask&(1<<q)))continue;
+    const ox=x+(q&1)*.5,oz=z+(q>>1)*.5;
+    const u=x*2+(q&1), v=z*2+(q>>1);
+    const red=salt && (mask&16) && hash2(u,v,212)>.41;
+    const count=mask&32?5:3;
+    for(let j=0;j<count;j++){
+      const angle=j*2.4+hash2(u,v,815)*6.283;
+      const radius=.085+.155*hash2(u+j,v,217);
+      const px=ox+.25+Math.cos(angle)*radius, pz=oz+.25+Math.sin(angle)*radius;
+      const scale=.71+.54*hash2(u+j,v,325),y=groundY(r.world,px,pz);
+      const h=scale*(mask&32?.256:.172)*(red?.863:1);
+      const tag=red?ALGAE:salt?EELGRASS:RIVER_GRASS;
+      holdfast(out,id,px,y,pz,.113*scale,BED_SHADE);
+      sedge(out,id,px,y,pz,u+j,v,angle,scale*.73,h,tag,red?7:5);
+    }
+  }
+}
 function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
   const habitat = soilType(TERRAIN_IDS[id]);
   const rock = habitat === 'reef';
@@ -439,6 +461,8 @@ export function buildChunk(r: Relief, cx: number, cy: number, out = new Tris()):
   out.hard = out.n;
   for (let y = cy * CHUNK; y < y1; y++) for (let x = cx * CHUNK; x < x1; x++) {
     const me = look(x, y), tile = y * w.w + x, id = w.terrain[tile]; if (w.path[tile] || r.built[tile]) continue;
+    const bed=r.beds?.[tile];
+    if(bed&&r.tank[tile])understory(r,x,y,id,bed,r.tank[tile]===SALT_TANK,out);
     if (r.tank[tile] === SALT_TANK) rockPool(r,x,y,id,out);
     if (me.wet && !me.d.length && !r.tank[tile]) fringes(r,flow,x,y,out);
     // Tufts and stones, scattered by hash so they never move between rebuilds.

@@ -1,3 +1,4 @@
+import { PROPS } from '../content/props.ts';
 // The land: chunked soil and paths, and the cut sides of the little blocks shown in the interface. What the ground looks like is worked
 // out by one long shader, `PAINT`, which runs only when a square of view-sheet.ts is painted. What is drawn every frame is that paint under the light.
 import * as THREE from 'three';
@@ -18,7 +19,7 @@ import { PAVING, PATH_MATH } from './view-paving.ts';
 import { SURFACES } from './surface-data.ts';
 import { GLSL_SURFACE, GLSL_TERRAIN, SURFACE_SIDE, details } from './view-surface.ts';
 import { SOIL, SOIL_SPAN, soilStack, leafBoard, leafCell, LEAF_GRID } from './view-texture.ts';
-import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
+import { TANK_FLOOR, FRESH_TANK, SALT_TANK, APRON, CHUNK, PATH_RISE, RUSH, RUSH_SEED, EELGRASS, RIVER_GRASS, ALGAE, BED_SHADE, ROLL, outerTerrain, outerY, Tris, buildChunk, shoreDistance, commonLevel, levelY, reliefY, ditches, nearWater, waterness, WATER_DROP, WATER_ID, type Relief } from './view-relief.ts';
 
 /** Two sheets of ripples sliding over one another. x: how high the water stands, yz: how it leans, which is what catches the sun, w: fine chop for the sparkle on it. */
 export const GLSL_RIPPLES = /* glsl */`
@@ -539,7 +540,7 @@ if (KIND.x == 1 || KIND.x == 4) {
       transformed.xz += vec2(.024,.013)*sway;
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
       if (tag >= ${EELGRASS}) {
-        c = (tag >= ${ALGAE} ? vec3(.411,.071,.089) : vec3(.048,.247,.102))*TONE*(.74+.45*t);
+        c = (tag >= ${ALGAE} ? vec3(.414,.057,.107) : tag >= ${RIVER_GRASS} ? vec3(.167,.345,.057) : vec3(.086,.333,.137))*TONE*(.74+.45*t);
         transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
         vSpray = vec2(-2.,t);
       } else {
@@ -694,10 +695,37 @@ export class Ground {
     const d = ditches(r, i, j);
     return Math.max(reliefY(r, u, v, d, nearWater(r, i, j)) + level - groundY(w, u, v), d.length ? -9 : level - WATER_DROP - 0.17);
   }
+  /** One bit per planted quarter, plus two describing its silhouette.
+   * No save data, deferred jobs or meshes for individual blades. */
+  private planting(sim:Sim){
+    const {props,exhibits}=sim.d.versions;
+    if(this.bedVersion===props && this.tankVersion===exhibits)return;
+    this.bedVersion=props;
+    this.tankVersion=exhibits;
+    const r=this.relief,w=r.world,beds=new Uint8Array(w.w*w.h);
+    for(const p of sim.state.props){
+      const x=Math.floor(p.x),y=Math.floor(p.y),tile=y*w.w+x;
+      const def=PROPS[p.def];
+      if(!r.tank[tile] || (def.kind!=='aquatic'&&def.kind!=='rock'))continue;
+      if(def.size===2)beds[tile]|=15;
+      else beds[tile]|=1<<((p.x-x>=.5?1:0)+(p.y-y>=.5?2:0));
+      if(def.height>=.62)beds[tile]|=32;
+      if(def.biomes.includes('reef')||p.def==='gracilaria')beds[tile]|=16;
+    }
+    if(r.beds){
+      const changes:number[]=[];
+      for(let i=0;i<beds.length;i++)if(r.beds[i]!==beds[i])changes.push(i);
+      if(changes.length)this.touch(changes,0);
+    }
+    r.beds=beds;
+  }
+  private bedVersion=-1;
+  private tankVersion=-1;
   /** A planting stroke changes the forest floor, even on level land.
    * Keep shore distances, mowing and the land outside the park intact. */
   updateWoodland(sim: Sim) {
     if (sim.d.versions.props === this.canopyVersion) return;
+    this.planting(sim);
     const w = sim.state.world, a = this.apron, row = w.w + a * 2;
     const woods = woodland(w, sim.state.props);
     this.canopyVersion = sim.d.versions.props;
@@ -720,6 +748,7 @@ export class Ground {
     const w = sim.state.world, n = w.w * w.h, r = this.relief, t = this.tiles, dirt = new Map<number, number>(), tanks = new Set<number>();
     r.world = w; r.exhibitAt = sim.d.exhibitAt; r.built = sim.d.buildingAt; r.tank.fill(0);
     for (const e of sim.state.exhibits) { dirt.set(e.id, e.dirt); if (e.tank) { tanks.add(e.id); for (const i of e.tiles) r.tank[i] = e.salinity === 'salt' ? SALT_TANK : FRESH_TANK; } }
+    this.planting(sim);
     if(!this.woods||this.canopyVersion!==sim.d.versions.props){
       this.woods=woodland(w,sim.state.props);
       this.canopyVersion=sim.d.versions.props;

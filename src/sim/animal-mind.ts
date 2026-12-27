@@ -733,7 +733,16 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     }
     if(a.lure)runGait(a,g);
     if(a.plan==='dive')diveGait(s,a,g);
-    const got=advance(s,a,a.tx,a.ty,g,was,peers,bodies);
+    const x=a.x,y=a.y;
+    let got=advance(s,a,a.tx,a.ty,g,was,peers,bodies);
+    if(a.plan==='dive'&&got!=='lost'&&!poolReach(s,a,a.x,a.y,a.tx,a.ty,.217)){
+      // A neighbour can steer a swimmer into the bank mid-leap. It
+      // tucks in along the already checked line to splashdown instead.
+      const distance=Math.hypot(a.tx-x,a.ty-y);
+      const step=Math.min(g.speed,distance)/Math.max(distance,.001);
+      a.x=x+(a.tx-x)*step;a.y=y+(a.ty-y)*step;
+      got=distance<=g.stop?'there':'going';
+    }
     if (got === 'there') arrive(s, a, sp, r, peers);
     else if (got === 'lost') { a.plan = null; settle(s, a, 'idle', 10, 25); }
     else if (wetAt(s, tileAt(s, a.x, a.y))) a.act = 'swim';
@@ -759,8 +768,12 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
       // While the head is down, brace at the water's edge. The walker
       // shoulders most of the detour and the drinker makes smaller steps.
       const bank=a.act==='drink'||a.act==='fish',x=a.x,y=a.y;
-      keepOff(s, a, g, peers, bodies, 0,dining?Math.min(.016,.11*g.body.half+.002):bank?.009:undefined);
-      keepIn(s, a, g, 0, 0,dining?.014:undefined);
+      // Hold the spot during a duet or nuzzle, including the first
+      // arrival while a calf is still on its way.
+      // Let walkers yield and still respect a new wall across the stage.
+      const displaying=a.act==='social'&&a.familyWith||a.act==='court'&&a.displayWith;
+      if(!displaying)keepOff(s, a, g, peers, bodies, 0,dining?Math.min(.016,.11*g.body.half+.002):bank?.009:undefined);
+      keepIn(s, a, g, 0, 0,displaying?0:dining?.014:undefined);
       // Small shoves can add up to a step off the bank during a long
       // drink or fishing attempt. Keep the feet planted on this tile.
       if(bank){

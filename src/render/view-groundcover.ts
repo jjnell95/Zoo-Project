@@ -193,19 +193,23 @@ function ribbon(out: Tris, id: number, x:number,y:number,z:number,h:number,w:num
 // Leave broad glades of sand between patches, including in big tanks.
 const bottom = TERRAIN_IDS.map(t=>soilType(t)==='reef'?2:soilType(t)==='sand'?1:0);
 function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
-  const rich = bottom[id]===2;
-  if (!bottom[id]) return;
+  const tile=z*r.world.w+x, bed=r.beds?.[tile], salt=r.tank[tile]===SALT_TANK;
+  const rich = salt&&bottom[id]===2;
+  if (!bed&&(!salt||!bottom[id])) return;
   const cells = rich ? 6 : 5;
   for(let i=0; i<cells*cells; i++){
     const u=x*cells+i%cells, v=z*cells+Math.floor(i/cells);
     const patch=hash2(u>>1,v>>1,1214);
-    if(hash2(u,v,1235) > (rich ? .53 : .29)*(.032+patch*patch*1.68)) continue;
+    const q=((i%cells)*2>=cells?1:0)+(Math.floor(i/cells)*2>=cells?2:0);
+    const live=!!bed&&!!(bed&(1<<q));
+    if(!live && !salt)continue;
+    if(hash2(u,v,1235) > (live?.83:rich?.53:.29)*(.032+patch*patch*1.68)) continue;
     const px = (u+.14+hash2(u,v,1201)*.72)/cells, pz=(v+.14+hash2(u,v,1202)*.72)/cells;
     const a=hash2(u,v,1210)*TAU;
     const kind = hash2(u>>1,v>>1,1232);
     const tag = rich && kind<.35 ? (kind<.24?DULSE:AMBER) : (kind>.67?KELP:EEL);
     const red=tag===AMBER||tag===DULSE;
-    const length = (rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
+    const length = (live?.215:rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
     const wide = red?.0078:tag===EEL?.0032:.005;
     const floor=groundY(r.world,px,pz);
     holdfast(out,id,px,floor,pz,Math.min(.083,.016+.58*length),ROOT_SHADE);
@@ -227,8 +231,8 @@ export function groundCoverTile(r: Relief, x: number, z: number, out: Tris) {
     id = w.terrain[tile],
     stand = settings[id];
   if (r.built[tile] || w.path[tile]) return;
-  if (r.tank[tile]===SALT_TANK) return seaBed(r,x,z,id,out);
-  if (!stand || r.tank[tile]) return;
+  if (r.tank[tile]) return seaBed(r,x,z,id,out);
+  if (!stand) return;
   const [frequency, height, width, flowers] = stand;
   const d = ditches(r, x, z),
     wet = nearWater(r, x, z);

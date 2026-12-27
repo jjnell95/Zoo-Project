@@ -109,7 +109,7 @@ export function showEditor(app:App,id:number,close:()=>void){
     const result=app.run({type:'marineProgram',building:id,program},'click');
     if(!result.ok){note.textContent=result.reason??'Check your show.';return;}
     close();
-    app.toast(program?program.title+' saved. '+(b.show?.tank?'Your changes start with the next show.':program.days?'Keepers will open the doors automatically.':'Choose Call audience to start.'):'The original stadium show is back.','good');
+    app.toast(program?program.title+' saved. '+(b.show?.tank?'Your changes start with the next show.':program.days?'The doors open automatically.':'Choose Call audience to start.'):'The original stadium show is back.','good');
   }
   const saveButton=btn('Save show',()=>save(p),{icon:'check',kind:'main'});
   function status(){
@@ -204,7 +204,7 @@ export function showEditor(app:App,id:number,close:()=>void){
       h('label',null,'Show name',title),h('label',null,'Schedule',gap),stamp),
     h('div',{class:'ms-columns'},
       h('div',{class:'ms-performers'},h('h3',null,'Stage & performers'),stage,stageHint,tank,castMode,roster,
-        h('p',{class:'ms-help'},'Pick animals in order of appearance or let the keepers rotate. Animals who need rest sit out.')),
+        h('p',{class:'ms-help'},'Pick animals in order of appearance or rotate the cast automatically. Animals who need rest sit out.')),
       h('div',{class:'ms-order'},h('h3',null,'Running order',h('small',null,'Start time at normal speed')),acts,
         h('h3',null,'Add an act'),menu,hint)),
     h('div',{class:'ms-bottom'},

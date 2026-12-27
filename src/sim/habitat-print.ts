@@ -77,7 +77,7 @@ export function newEnclosure(s:Sim,species:SpeciesId):Enclosure {
   const window=safe.find(b=>b.id==='glass_wall')?.id??safe.find(b=>b.id==='reinforced_glass')?.id;
   const fence=s.state.freeBuild&&sp.cat&&sp.relief?safe.find(b=>b.id==='rock_bluff')?.id:undefined;
   return {species,...(shore?{shore}:{}),shape:'soft',...habitatSize(species,'soft'),variation:0,
-    foliage:1,rocks:1,hills:true,pool:'right',filter:sp.water==='aquatic',window,fence,
+    garden:'drifts',clearing:.26,foliage:1,rocks:1,hills:true,pool:'right',filter:sp.water==='aquatic',window,fence,
     walk:'corner',surface:'paw_stones',edging:'stone',wide:false,
     name:habitatName(sp.name,shore?' Cove':sp.water==='aquatic'?' Lagoon':' Gardens'),
     sign:true,benches:true,lamps:false};
@@ -98,7 +98,7 @@ export function habitatPrint(s:Sim,p:Enclosure) {
   const left=loop?band:0,top=(loop?band:0)+(filter?1:0);
   const w=left+width+(right?band:0),h=top+depth+(walk?band:0);
   const plan=habitatFor(s,{type:'habitat',species,x:left+(width>>1),y:top+(depth>>1),style:'natural',variation:p.variation},
-    {width,depth,shore:p.shore,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
+    {width,depth,garden:p.garden,clearing:p.clearing,margins:p.margins,shore:p.shore,elevations:p.elevations,arrangement:p.arrangement,paint:p.paint?resizeDrawing(p.paint,width,depth).tiles:undefined,include:drawing?(x,y)=>!!drawing.tiles[y*width+x]:outline(p),foliage:p.foliage,rocks:p.rocks,hills:p.hills,pool:p.pool,neighbors,
       groups:p.groups,course:p.course,water:p.water,shelter:p.shelter,toys:p.toys,canopy:p.canopy,undergrowth:p.undergrowth,stone:p.stone});
   const safe=sharedFences(s,sp,neighbors), allowed=(id?:BarrierId)=>safe.find(b=>b.id===id)?.id;
   const fence=allowed(p.fence)??plan.fence,window=allowed(p.window)??fence;

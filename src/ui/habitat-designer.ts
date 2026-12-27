@@ -1,3 +1,4 @@
+import { OPENINGS, PATTERNS } from '../sim/plant-beds.ts';
 import { designSpecies, homeSpecies, pinniped } from '../sim/coastal.ts';
 import type { Rot, Sim, SpeciesId, TerrainId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
@@ -345,8 +346,16 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     }
     else if(tab==='Planting')fill(controls,
       h('div',{class:'hp-plant-top'},btn('Terrain',()=>{tab='Terrain';render();},{icon:'left'}),
-        btn('Reset planting',()=>{for(const key of layers)delete p[key];render();})),
-      arrangeButton(),planting('Trees','canopy'),planting(tank?'Aquatic plants':'Ground plants','undergrowth'),planting('Rock type','stone'),
+        btn('Reset planting',()=>{for(const key of layers)delete p[key];p.garden='drifts';p.clearing=.26;delete p.margins;p.foliage=1;p.rocks=1;render();})),
+      arrangeButton(),
+      grid(choose('Planting pattern',PATTERNS,p.garden??'classic',
+        k=>({drifts:'Natural drifts',backdrop:'Deep backdrop',islands:'Planted islands',low:tank?'Sea meadow':'Low meadow',classic:'Original'})[k],k=>{p.garden=k;render();}),
+        p.garden!=='classic'&&choose(tank?'Swim lane':'Clearing',OPENINGS,p.clearing??.26,
+          k=>k===.14?'Narrow':k===.26?'Balanced':'Wide',k=>{p.clearing=k;})),
+      grid(slider('Foliage','foliage'),slider('Rocks','rocks')),
+      !tank&&p.garden!=='classic'&&choose('Pond margins',['auto','all','bare'] as const,p.margins??'auto',k=>
+        ({auto:'Keep painted water open',all:'Plant all suitable edges',bare:'Leave water open'})[k],k=>{p.margins=k;}),
+      planting('Trees','canopy'),planting(tank?'Aquatic plants':'Ground plants','undergrowth'),planting('Rock type','stone'),
       h('small',null,'Pick a favorite for each layer. Choose None to leave room for plants you add later.'),
       btn('Shuffle landscape',()=>{p.variation++;update();},{icon:'tree'}));
     else if(tab==='Terrain')fill(controls,coast(),

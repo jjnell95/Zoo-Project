@@ -1,3 +1,4 @@
+import { diveAt } from '../core/dive.ts';
 // How animals get about: which tiles they may use, where things are in their exhibit, and one tick of walking or swimming.
 // Nothing here remembers individual animals. Routes are distance fields towards a target tile, shared and recomputed when
 // something is built, so a loaded game moves exactly as it would have.
@@ -335,7 +336,7 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a) continue;
     if(greeting(a,b))continue;
     alone = false;
-    const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(a, b, g.body, o)) continue;
+    const o = bodies(b), far = g.body.fore + Math.max(o.fore, o.aft) + 0.5; if (m2 > far * far || apartInDepth(s, a, b, g.body, o)) continue;
     // What matters is the nearest part of the other one, seen from its own nose and shoulders.
     const c = Math.cos(b.heading), q = Math.sin(b.heading), reach = g.body.half + o.half + 0.3 + g.body.fore * 0.25;
     nearest(b, o, c, q, noseX, noseY); const nx = back.x, ny = back.y, nd = back.d; nearest(b, o, c, q, a.x, a.y);
@@ -420,7 +421,19 @@ function reachIn(near: Herd): number {
   return near.reach;
 }
 /** One swims well above the other. */
-const apartInDepth = (a: Animal, b: Animal, p: Body, q: Body) => Math.abs(a.z - b.z) > Math.max(0.35, (p.half + q.half) * 1.1);
+function swimHeight(s:Sim,a:Animal,o:Body){
+  if(a.plan!=='dive')return a.z;
+  // Use the same phase as the rendered porpoising arc. A surface
+  // swimmer should not shove a bird underneath it back onto the bank.
+  const phase=diveAt(a,s.state.tick);
+  return phase?(phase.air*.488-phase.under*.29)*(o.fore+o.aft):a.z;
+}
+function apartInDepth(s:Sim,a:Animal,b:Animal,p:Body,q:Body){
+  if(a.plan==='dive'||b.plan==='dive'){
+    return Math.abs(swimHeight(s,a,p)-swimHeight(s,b,q))>Math.max(.174,(p.half+q.half)*.87);
+  }
+  return Math.abs(a.z-b.z)>Math.max(.35,(p.half+q.half)*1.1);
+}
 /** Slide the animal by (dx, dy) without crossing anything. */
 export function nudge(s: Sim, a: Animal, dx: number, dy: number, g: { mask: number }, goal: number): void { if (dx || dy) shift(s, a, a.x + dx, a.y + dy, g, 0, goal, 0); }
 /** Nothing at all on the tiles a body lies over, so there is nothing to look at more closely. True most of the time. */
@@ -478,7 +491,7 @@ export function keepOff(s: Sim, a: Animal, g: { mask: number; body: Body }, near
   for (const b of near) {
     const mx = a.x - b.x, my = a.y - b.y, m2 = mx * mx + my * my; if (m2 > wide2 || b === a || b.exhibit !== a.exhibit) continue;
     if(greeting(a,b)&&m2>(p.half+bodies(b).half)**2)continue;
-    const o = bodies(b), far = Math.max(p.fore, p.aft) + Math.max(o.fore, o.aft) + 0.1; if (m2 > far * far || apartInDepth(a, b, p, o)) continue;
+    const o = bodies(b), far = Math.max(p.fore, p.aft) + Math.max(o.fore, o.aft) + 0.1; if (m2 > far * far || apartInDepth(s, a, b, p, o)) continue;
     // Muzzles meet over the tray. Give the neck less width here while
     // continuing to separate shoulders, hips and tails.
     const share=a.plan==='feed'&&b.plan==='feed'&&a.act==='eat'&&b.act==='eat';

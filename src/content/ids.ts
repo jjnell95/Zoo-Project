@@ -187,6 +187,13 @@ export const AQUASCAPE_IDS = [
   'turtle_grass','coral_knoll','coral_bridge','sea_lace',
   'vallisneria','waterweed','hornwort','willow_moss',
 ] as const;
+export const WATER_GARDEN = [
+  'bull_kelp','sugar_kelp','sea_grapes','feather_caulerpa','gracilaria',
+  'manatee_grass','shoal_grass','oarweed','carnation_coral','scroll_coral',
+  'star_polyps','wire_coral','vase_sponge','glass_sponge','sea_pen',
+  'tree_worms','tube_worms','mangrove_root','amazon_sword','tiger_lotus',
+  'fanwort','red_rotala','java_fern','hairgrass','sunken_root',
+] as const;
 export const PROP_IDS = [
   // savanna / dry
   'acacia','baobab','euphorbia','elephant_grass','thorn_scrub',
@@ -239,6 +246,7 @@ export const PROP_IDS = [
   ...AQUASCAPE_IDS,
   ...SIERRA_PLANTS,
   ...TROPIC_PLANTS,
+  ...WATER_GARDEN,
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

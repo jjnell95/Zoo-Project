@@ -40,7 +40,7 @@ export function naturePlan(sim:Sim,species:NatureSpecies):Enclosure {
   const [name,width,depth,variation,residents]=plans[species];
   const [surface,edging]=paving[featuredRegion(species)!];
   const p:Enclosure={
-    ...newEnclosure(sim,species),name,width,depth,variation,groups:{[species]:{...residents}},
+    ...newEnclosure(sim,species),garden:'classic',name,width,depth,variation,groups:{[species]:{...residents}},
     walk:'front',surface,edging,wide:true,lamps:true,
     pool:variation%2?'left':'right',shape:variation%3||species==='moose'?'oval':'soft',
   };

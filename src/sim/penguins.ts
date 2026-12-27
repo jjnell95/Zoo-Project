@@ -1,3 +1,4 @@
+import { drawnSize } from '../core/bodies.ts';
 import type { Animal, Sim } from '../core/types.ts';
 import { ford } from './animal-ground.ts';
 import { SPECIES, TERRAIN_IDS } from '../content/index.ts';
@@ -48,7 +49,7 @@ function fartherBank(s:Sim,a:Animal,x:number,y:number){
   // tile centre so the outstretched bill also lands in open water.
   if(aim){
     const dx=aim.x-x,dy=aim.y-y;
-    const inset=(a.species==='emperor_penguin'?.56:.44)/Math.hypot(dx,dy);
+    const inset=.86*drawnSize(SPECIES[a.species].size)/Math.hypot(dx,dy);
     aim.x-=dx*inset;aim.y-=dy*inset;
   }
   return aim;

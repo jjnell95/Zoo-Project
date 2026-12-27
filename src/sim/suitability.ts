@@ -138,7 +138,7 @@ export const herdWord = (id: SpeciesId) => HERD[id] ?? 'herd';
 
 /* ------------------------------------------------------------------ choosing what to recommend */
 /** Arctic swimmers also take the plants of the cold coast. */
-const abyssal=new Set<PropId>(['black_coral','blue_sponge','sponge','feather_star','sea_lace','boulder','basalt_columns','obsidian','slate']);
+const abyssal=new Set<PropId>(['tube_worms','glass_sponge','sea_pen','wire_coral','black_coral','blue_sponge','sponge','feather_star','sea_lace','boulder','basalt_columns','obsidian','slate']);
 export const suits = (def: PropDef, sp: SpeciesDef) => sp.id==='anglerfish'?abyssal.has(def.id):def.biomes.includes(sp.biome) || (sp.water === 'aquatic' && sp.biome === 'polar' && def.biomes.includes('coast'));
 /** Can this prop stand in the exhibit at all? */
 const fits = (p: PropDef, tank: boolean, sp: SpeciesDef) => {
@@ -151,7 +151,7 @@ export const leafOf = (def: PropDef) => (def.kind === 'rock' || (def.relic && !d
 const LUSH = 0.5;
 export const idealLeaf = (sp: SpeciesDef) => sp.foliage * LUSH;
 /** Greenery up to this much per tile is fine. Past it a species that likes open ground minds. The ones from the jungle hardly know what too much is. */
-const plenty = (sp: SpeciesDef) => idealLeaf(sp) * 1.5 + 0.03 + 2.5 * Math.max(0, sp.foliage - 0.2);
+export const plenty = (sp: SpeciesDef) => idealLeaf(sp) * 1.5 + 0.03 + 2.5 * Math.max(0, sp.foliage - 0.2);
 /** Props of the right biome the player can place today, the ones that do most for their price first. Falls back to locked ones, so advice never runs dry. */
 const wantCache = perSim(() => ({ done: -1, lists: new Map<string, PropDef[]>() }));
 function wanted(s: Sim, sp: SpeciesDef, tank: boolean, rock: boolean): PropDef[] {
@@ -270,11 +270,14 @@ function greenery(f: Facts, sp: SpeciesDef): { right: number; wrong: number; str
   for (const [id, n] of f.props) {
     const p = PROPS[id], leaf = leafOf(p) * n;
     if (!leaf) continue;
-    if (leaf > top) { top = leaf; most = id; }
+    if (leaf>top || leaf===top&&most!==null&&id<most) { top = leaf; most = id; }
     if (suits(p, sp)) right += leaf; else { const c = Math.max(leaf, 0.25 * n); wrong += c; strangers.push({ id, c }); }
   }
-  strangers.sort((a, b) => b.c - a.c);
-  return { right: f.tiles ? right / f.tiles : 0, wrong: f.tiles ? wrong / f.tiles : 0, strangers: strangers.map(x => x.id), most };
+  // Blueprints count by placement order and the park counts by tile.
+  // Round off floating-point summation noise before judging crowding.
+  const average=(total:number)=>f.tiles?Math.round(total*1e7)/1e7/f.tiles:0;
+  strangers.sort((a,b)=>b.c-a.c||a.id.localeCompare(b.id));
+  return { right: average(right), wrong: average(wrong), strangers: strangers.map(x => x.id), most };
 }
 const BARE = 0.25;                      // what an exhibit without a leaf in it still gets, so that a wrong plant has something to spoil
 function planting(c: Case): Judged {
