@@ -2,7 +2,7 @@
 // the same wind/season shader as the rest of the park, including the leaves under water.
 import { type Grow, by, crown, twigs, bark } from './models-trees.ts';
 import { type Tones, type V3, TAU, lathe, pipe, rod, facet } from './models-util.ts';
-import { ramp, rgb } from './models-foliage.ts';
+import { blend, ramp, rgb, shade, type RGB } from './models-foliage.ts';
 import { lotus } from './models-pond.ts';
 import { egg } from './models-parts.ts';
 
@@ -187,21 +187,59 @@ const sponge: Grow = (k, _v, _s, r) => {
     k.add(lathe([[0.036, 0], [0.05, h * 0.8], [0.086, h], [0.064, h], [0.029, h * 0.42]], 10, { rib: 0.12 }), ['#FFA324', '#FF7436', '#FCC435'][i % 3], { p: point(a, i / 48, 0), r: [Math.sin(a) * 0.27, 0, -Math.cos(a) * 0.27] });
   }
 };
-const plate: Grow = (k, v, _s, r) => {
-  for (let i = 0; i < 9; i++) {
-    const a = TAU * i / 3.7, h = 0.06 + i * 0.035, R = 0.12 + 0.07 * r(), p = point(a, 0.19 - i * 0.015, h);
-    k.add(rod([0, 0, 0], p, 0.041, 4), '#6F5798');
-    k.add(lathe([[0, 0], [R, 0.035], [R, 0.06], [R * 0.57, 0.04], [0, 0.03]], 9, { seed: i + v, wob: 0.16 }), i % 2 ? '#9F6EC9' : '#E982B1', { p, top: i % 2 ? '#CA9BFF' : '#FCA7CE' });
+const plate:Grow=(k,v,_s,r)=>{
+  // Stacked saucers grow outwards from the same stem. Only the
+  // narrow scalloped edge carries a bright line of new skeleton.
+  const tone:Tones=[
+    ['#FFCBB5','#DA776C','#84415A'],['#FFCCC1','#DE7597','#943567'],['#F8B3DB','#AB6FC2','#664583'],
+  ][v] as Tones;
+  k.crease=82;
+  k.dress(lathe([[.113,0],[.154,.074],[.069,.17],[.046,.27],[0,.29]],8,{wob:.13}),
+    (_x,y)=>ramp(tone,.043+y));
+  for(let i=0;i<6;i++){
+    const a=i*2.4+v,top=i===5,p=point(a,top?.018:.129,.047+i*.049);
+    const R=top?.156:.166+r()*.049;
+    const rows:[V3,RGB][][]=[];
+    for(let j=0;j<=13;j++){
+      const b=a-TAU*j/13,wave=.73*Math.sin(3*b+i)+.32*Math.sin(5*b+a);
+      const width=R*(.984+.133*wave);
+      const lift=.019*Math.cos(b-a)+.022*wave;
+      const at=(u:number,y:number):V3=>[p[0]+width*u*Math.cos(b),p[1]+y+u*u*lift,p[2]+width*u*Math.sin(b)];
+      rows.push([
+        [at(.091,-.029),rgb(tone[2])],[at(.69,.008),ramp(tone,.18)],
+        [at(1,.054),ramp(tone,.82)],[at(.967,.066),rgb(tone[0])],
+        [at(.806,.043),ramp(tone,.49+.103*wave)],[at(.006,.019),ramp(tone,.319)],
+      ]);
+    }
+    k.profiles(rows);
   }
 };
-const anemone: Grow = (k, _v, _s, r) => {
-  k.add(lathe([[0.12, 0], [0.18, 0.1], [0, 0.09]], 16), '#B93763');
-  for (let i = 0; i < 21; i++) {
-    const a = i * 2.4, d = 0.21 * Math.sqrt(i / 21), tip = point(a, d * 1.26, 0.19 + r() * 0.13);
-    k.add(pipe([point(a, d * 0.6, 0.076), point(a + 0.25, d, 0.15), tip], [0.038, 0.028, 0.016], 4), i % 2 ? '#FF7082' : '#D254BA');
-    egg(k, tip, 0.028, '#FFCEC8', [0, 0, 0], 4, 3);
+
+const anemone:Grow=(k,v,_s,r)=>{
+  const tones:Tones=[
+    ['#FFD7A3','#EE7D6F','#8C3756'],['#FFD2BC','#C56893','#85225E'],['#FFE3C8','#D583B2','#913A63'],
+  ][v] as Tones;
+  k.crease=118;
+  k.dress(lathe([[.079,-.006],[.125,.044],[.134,.066],[.091,.092],[0,.09]],10,{wob:.09,seed:v}),
+    (_x,y)=>ramp(tones,y*3.7));
+  for(let i=0;i<18;i++){
+    const a=i*2.4+v,t=Math.sqrt(i/18),d=.159*t,h=.128+.072*r()-.056*t;
+    const w=.724+.32*r(),bend=.024+.033*r(),twist=.55*r()-.23;
+    const at=(u:number):V3=>{
+      const p=point(a+twist*u,d*(.61+.91*u)+.022*Math.sin(7*u+a),.052+u*(h+.034));
+      p[0]+=u*bend;
+      p[2]+=u*.016*Math.cos(u*4+a);
+      return p;
+    };
+    k.dress(pipe([0,.31,.607,.829,.949,1].map(at),[.032*w,.027*w,.018*w,.023*w,.016*w,.001],5),
+      (_x,y,_z,up)=>{
+        const u=(y-.052)/(h+.034);
+        const col=blend(ramp(tones,u*.63),rgb(tones[0]),Math.min(1,Math.max(0,(u-.689)*3.4)));
+        return shade(col,.87+.24*w+.12*up);
+      });
   }
 };
+
 const arch: Grow = (k, v, _s, r) => {
   for (let i = 0; i <= 8; i++) {
     const a = Math.PI * i / 8, height = 0.21 + r() * 0.037;

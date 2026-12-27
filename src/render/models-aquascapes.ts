@@ -74,15 +74,41 @@ const plume = (feather:boolean):Grow => (k,v,_s,r) => {
   }
 };
 
-const polyps:Grow = (k,v,_s,r) => {
-  stone(k,v,.267);
-  for(let i=0;i<13;i++) {
-    const a = i*2.4, d = Math.sqrt(i)*.074, h = .15-d*.236+r()*.03;
-    k.dress(lathe([[.036,0],[.051,h*.78],[.079,h],[.052,h-.017],[0,h-.009]],8,{rib:.14}),
-      (x,y,z)=> y<h*.8?rgb('#59445D'):Math.hypot(x-Math.cos(a)*d,z-Math.sin(a)*d)<.056?rgb('#643568'):rgb(['#EDD950','#EA9652','#95DE83'][v]),
-      {p:radial(a,d,0)});
+const polyps:Grow=(k,v,_s,r)=>{
+  k.crease=82;
+  stone(k,v,.251);
+  const c=rgb(['#EBC379','#FC9961','#98CF77'][v]),throat=rgb(['#735065','#8A3C47','#51605F'][v]);
+  // A fleshy disc with a central mouth and a ring of short tentacles.
+  // Individual cups lean outwards and fold over one another.
+  for(let i=0;i<10;i++){
+    const a=i*2.4+v,d=Math.sqrt(i)*.082,p=radial(a,d,0);
+    const h=.135-d*.238+.023*r(),w=.061+.011*r();
+    const tilt=.019+.19*d;
+    const lip=shade(c,.69+r()*.39);
+    const at=(b:number,f:number,y:number):V3=>{
+      const x=w*f*Math.cos(b),z=w*f*Math.sin(b);
+      return [p[0]+x,h+y-tilt*(x*Math.cos(a)+z*Math.sin(a)),p[2]+z];
+    };
+    const cup=lathe([[.61*w,0],[.69*w,h*.61],[w,h-.012],[.79*w,h],[0,h-.008]],8,{phase:a,wob:.036,seed:i+v});
+    const verts=cup.attributes.position;
+    for(let j=0;j<verts.count;j++){
+      const y=verts.getY(j);
+      if(y>0)verts.setY(j,y-tilt*(verts.getX(j)*Math.cos(a)+verts.getZ(j)*Math.sin(a)));
+    }
+    k.dress(cup,(x,y,z)=>{
+      const q=Math.hypot(x-p[0],z-p[2])/w;
+      return y<.71*h?shade(throat,.47+.26*y/h):blend(throat,lip,Math.min(1,q*.94));
+    },{p});
+    k.bunch('puff',at(a,0,-.003),.015,rgb('#FFD29E'),[0,1,0],i%4,.54);
+    for(let j=0;j<11;j++){
+      const b=a+TAU*j/11;
+      const base=at(b,.73,-.008),tip=at(b+.1,1.08+r()*.157,.012+.021*r());
+      k.frond('solid',[base,tip],[.007,.0029],lip,
+        {tip:blend(lip,rgb('#FFEAB0'),.47),n:[Math.cos(b),.69,Math.sin(b)]});
+    }
   }
 };
+
 const rose:Grow = (k,v,_s,r) => {
   k.add(lathe([[.11,0],[.096,.078],[.2,.115],[0,.126]],10,{wob:.11,seed:v}),'#A24F5D');
   for(let i=0;i<21;i++) {

@@ -153,7 +153,7 @@ if (isLeaf) {
   col *= through*(.68+speck*.53+.105*leafNoise.y);
   col += vec3(.035,.048,.012)*edge*(.32+.68*light)*(.47+.76*glint);
   diffuseColor.rgb = mix(diffuseColor.rgb, col, jade);
-} else if (vGlow >= 1. && vGlow <= 5.) {
+} else if ((vGlow >= 1. && vGlow <= 5.) || vGlow == 7.) {
   // Follow the surface around the sides of the colony. Use three
   // continuous coordinates so the ridges meet across every triangle.
   vec3 p = vLocal * 52.;
@@ -175,6 +175,17 @@ if (isLeaf) {
     tone *= mix(1.,.42 + .79*groove + .66*rim,1.-smoothstep(.18,1.39,scale));
   } else if (vGlow == 3.) {
     tone *= 1.-.72*pores;
+  } else if (vGlow == 7.) {
+    // Giant clam. Fine growth striations in the shell and a dapple of
+    // iridophores in the living mantle, anchored to the folded surface.
+    float lip = smoothstep(.005,.084,diffuseColor.b-diffuseColor.r);
+    float detail = 1.-smoothstep(.11,.68,scale);
+    float growth = sin(14.*p.y - 5.*abs(p.z) + 3.*n.y);
+    vec2 cell = fract(vec2(p.x, abs(p.z)-p.y)*.92 + n.xy*.73) - .5;
+    float flecks = 1. - smoothstep(.063,.197,length(cell));
+    float facing = clamp(abs(dot(normalize(vUp),vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.,1.);
+    diffuseColor.rgb += lip * vec3(.19,.53,.38) * (.28*(1.-facing) + detail*flecks);
+    tone = mix(.79+.34*dapple+detail*.079*growth,.71+.54*fine.y+.18*n.y,lip);
   } else if (vGlow == 4.) {
     float facing = abs(dot(normalize(vUp),vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])));
     diffuseColor.rgb += .2*pow(1.-facing,3.0);
@@ -285,7 +296,7 @@ export function propShape(id: PropId, variant: number, season: Season): THREE.Bu
   const ice = ['ice_slab', 'iceberg', 'ice_arch', 'serac'].includes(id);
   const rock = d.kind === 'rock' && !ice && !['amethyst', 'obsidian', 'geode'].includes(id);
   const trunk = d.kind === 'tree';
-  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : /anemone|bubble_coral|giant_clam/.test(id) ? 4 :
+  const reef = id === 'brain_coral' ? 2 : /sponge/.test(id) ? 3 : id === 'giant_clam' ? 7 : /anemone|bubble_coral/.test(id) ? 4 :
     d.needs === 'tank' || d.needs === 'tidal' ? (d.flexible ? 5 : 1) : 0;
   const layer = ice ? 6 : id==='hollow_log'||id==='nurse_log'||id==='basking_branch' ? 16 : trunk ? (/pine|spruce|redwood|sequoia|cedar|larch|cypress|wollemi|hemlock/.test(id) ? 15 : 12) :
     rock ? (/boulder|erratic|arch_rock/.test(id) ? 14 : 13) : reef;
