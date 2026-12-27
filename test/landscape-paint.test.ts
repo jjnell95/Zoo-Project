@@ -86,3 +86,15 @@ test('in a built exhibit a brush skips protected roots and applies all allowed l
   assert.ok(s.undo().ok);
   assert.equal(saveSim(s),before);
 });
+
+test('the first aquarium brushes match the water while retaining the entire editable palette',()=>{
+  const all=landscapes(true);
+  for(const water of ['fresh','salt'] as const){
+    const ordered=landscapes(true,water);
+    const n=all.filter(b=>b.bed===water).length;
+    assert.ok(n>=4);
+    assert.deepEqual(new Set(ordered),new Set(all));
+    assert.ok(ordered.slice(0,n).every(b=>b.bed===water));
+  }
+  assert.deepEqual(landscapes(true),all);
+});

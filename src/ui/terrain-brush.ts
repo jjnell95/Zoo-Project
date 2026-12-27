@@ -8,22 +8,26 @@ import { drawingTools } from './drawing-tools.ts';
 import { btn, iconBtn } from './parts.ts';
 
 /** One set of controls for painting proposed and occupied enclosures. */
-export function terrainBrush(app:App,d:Drawing,ground:Uint8Array,recommended:SpeciesDef['terrain'],tank:boolean,
+export function terrainBrush(app:App,d:Drawing,ground:Uint8Array,recommended:SpeciesDef['terrain'],water:false|'fresh'|'salt',
   render:(canvas:HTMLCanvasElement,tip:number,radius:number,patch?:Map<number,number>)=>void,
   refresh:(live?:boolean)=>void,measure:()=>void,allow?:(i:number,value:number)=>boolean){
   const {w,h:depth}=d;
   const pixels=Math.min(66,Math.max(1,Math.floor(1800/Math.max(w,depth))));
   const order=Object.keys(recommended) as TerrainId[];
   order.sort((x,y)=>recommended[y]!-recommended[x]!);
+  const tank=!!water;
   const available=TERRAIN_IDS.filter(id=>!tank||!TERRAIN[id].water);
-  const types=[...new Set([...order,...(tank?[]:['fresh' as const]),...available])].filter(id=>available.includes(id));
-  const pick=types.slice(0,Math.min(5,Math.max(3,order.length+1)));
+  const paletteOrder:TerrainId[]=water==='salt'
+    ?['reef','lagoon','shell_bed','oyster_sand','sand','tidal_rock','black_sand','basalt_shore']
+    :water==='fresh'?['sand','silt','shale','limestone','mud','scree','peat','alder_litter']:['fresh'];
+  const types=[...new Set([...order,...paletteOrder,...available])].filter(id=>available.includes(id));
+  const pick=types.slice(0,tank?5:Math.min(5,Math.max(3,order.length+1)));
   if(!tank&&!pick.some(k=>TERRAIN[k].water))pick[pick.length-1]='fresh';
   const canvas=h('canvas',{width:w*pixels,height:depth*pixels,tabindex:0,'aria-label':'Exhibit terrain grid',
     'aria-description':'Drag to paint. With the keyboard, use the arrow keys to move and Space to paint.'});
 
   let radius=0,value=TERRAIN_IDS.indexOf(pick[0])+1;
-  const styles=landscapes(tank);
+  const styles=landscapes(tank,water||undefined);
   let active:Landscape|undefined,was:Uint8Array|undefined,paint:ReturnType<typeof landscapeStroke>|undefined;
   function layered(from:number,to:number,start:Uint8Array){
     if(!active)return;

@@ -60,6 +60,7 @@ const GRASS = 8,
   DULSE = 80,
   AMBER = 88,
   ROOT_SHADE = 96,
+  NACRE = 97, PINK_SHELL = 99, SHINGLE = 103,
   LITTER = ROOT_SHADE + 4;     // crumbs of soil, a dry stem, a fallen leaf, by the last two bits. Its neighbors 104 and up are the rushes of view-relief.ts
 
 /** Fan the blades away from the root. Three triangles put a bend at the
@@ -194,9 +195,58 @@ function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number
 // Short ribbons of eelgrass and tufts of branching red algae. Very fine
 // shoots grow on sand, with thicker and taller colonies on the rocky shelf.
 // Leave broad glades of sand between patches, including in big tanks.
+// Cast shells and water-worn stones sit in the gaps between plants.
+// At this scale they only belong to the sliding wildlife patch. The
+// ribs run out from a common hinge with a little light on the lip.
+function flake(out:Tris,id:number,x:number,y:number,z:number,angle:number,r:number,tag:number,seed:number){
+  const shell=tag!==SHINGLE;
+  const c=Math.cos(angle),s=Math.sin(angle),tall=r*(shell?.368:.461);
+  const count=shell?10:7,hue=92+seed*43;
+  const hx=x-(shell?.51:.13)*r*c,hz=z-(shell?.51:.13)*r*s;
+  let px=0,pz=0;
+  for(let j=0;j<=count;j++){
+    const a=j*TAU/count;
+    const front=Math.cos(a),width=shell?.72+.24*front:.67;
+    const size=r*(1+.084*Math.sin(3*a+seed*7));
+    const u=size*front,v=size*width*Math.sin(a);
+    const q=x+u*c-v*s,b=z+u*s+v*c;
+    if(j){
+      const glint=shell?(j%2?1.17:.816):.67+.33*Math.sin(j);
+      out.tri(hx,y+tall,hz,q,y+.001,b,px,y+.001,pz,MODE.blade,id,hue*1.21,hue*glint,hue*glint,tag);
+    }
+    px=q;pz=b;
+  }
+}
+
+const shells=TERRAIN_IDS.map(t=>t==='shell_bed'||t==='oyster_sand');
+const gravelBank=TERRAIN_IDS.map(t=>soilType(t)==='scree'||t==='tidal_rock'||t==='black_sand');
+function shingle(r:Relief,x:number,z:number,id:number,salt:boolean,out:Tris){
+  const bank=gravelBank[id],bar=shells[id]&&salt;
+  if(!salt&&(!bank||TERRAIN_IDS[id]==='tidal_rock'))return;
+  if(!bank&&!bottom[id])return;
+  const groups=bar?8:bank?5:3;
+  for(let i=0;i<groups;i++){
+    const u=9*x+i,seed=hash2(u,z,6140);
+    if(seed<(bar?.097:bank?.179:.351))continue;
+    const px=x+.078+.844*hash2(u,z,6141),pz=z+.078+.844*hash2(u,z,6142);
+    const size=(bar?.022:bank?.029:.017)*(.57+.72*seed);
+    const y=groundY(r.world,px,pz);
+    const count=1+Math.floor(hash2(u,z,6143)*3.78);
+    for(let k=0;k<count;k++){
+      const angle=k*2.4+seed*7,dist=k===0?0:size*(1.16+.47*k);
+      const dx=px+dist*Math.cos(angle),dz=pz+dist*Math.sin(angle);
+      const tint=hash2(u,z+k,6144),width=size*(k===0?1:.26+.51*tint);
+      const tag=!salt||tint<(bank?.867:.173)?SHINGLE:tint>.739?PINK_SHELL:NACRE;
+      if(k===0)holdfast(out,id,dx,y,dz,width*1.57,ROOT_SHADE);
+      flake(out,id,dx,y,dz,angle+tint*7,width,tag,tint);
+    }
+  }
+}
+
 const bottom = TERRAIN_IDS.map(t=>soilType(t)==='reef'?2:soilType(t)==='sand'?1:0);
 function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
   const tile=z*r.world.w+x, bed=r.beds?.[tile], salt=r.tank[tile]===SALT_TANK;
+  shingle(r,x,z,id,salt,out);
   const rich = salt&&bottom[id]===2;
   if (!bed&&(!salt||!bottom[id])) return;
   const cells = rich ? 6 : 5;
@@ -394,7 +444,13 @@ export const COVER_VERTEX = /* glsl */ `
   if(KIND.y==${oats} && materialId<=${STRAW})
     c=mix(c, mix(vec3(.28,.29,.056),vec3(.6,.404,.124),.3+.36*uMonthMix.z+.30*uMonthMix.w)*TONE,.4);
   if (materialId == ${GRASS}) c *= vec3(.75,.86,.58);
-  if ((tag & 252) == ${LITTER}) {
+  if(tag==${NACRE}||tag==${PINK_SHELL}||tag==${SHINGLE}){
+    transformed.xz=p;
+    vec3 nacre=tag==${PINK_SHELL}?vec3(.67,.34,.247):vec3(.804,.706,.507);
+    vec3 stone=mix(vec3(.094,.088,.091),vec3(.292,.266,.231),.5+.5*sin(p.y*27.+8.*p.x));
+    c=(tag==${SHINGLE}?stone:nacre)*TONE;
+    vSpray=vec2(-2.,1.);
+  } else if ((tag & 252) == ${LITTER}) {
     t = float(tag & 3) * .5;
     // t is the kind here: soil, straw or leaf. None of it bends.
     transformed.xz = p;

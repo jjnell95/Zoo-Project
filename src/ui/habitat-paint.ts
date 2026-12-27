@@ -38,7 +38,7 @@ export function paintHabitat(app:App,p:Enclosure,animals:boolean,done:(painting?
   const message=h('small',{class:'hp-brush-note',role:'status'});
 
   let draft=print,request=0;
-  const brush=terrainBrush(app,d,ground,recommended,tank,(canvas,tip,radius,patch)=>
+  const brush=terrainBrush(app,d,ground,recommended,tank?(residents[0].salinity??'salt'):false,(canvas,tip,radius,patch)=>
     terrainBoard(canvas,d,ground,draft,frame,tip,radius,undefined,patch),refresh,measure);
   const {draw,view,palette,restore}=brush;
   const pool=h('input',{type:'checkbox',checked:design.water!==0});
@@ -84,6 +84,8 @@ export function paintHabitat(app:App,p:Enclosure,animals:boolean,done:(painting?
     const dry=area-(shares.get('fresh')??0)-(shares.get('salt')??0);
     const blocked=!tank&&dry<1;
     message.textContent=blocked?'Leave some dry ground for the animals.':
+      tank?(brush.landscape?'Drag to paint layered terrain across the bed.':
+        'Drag to paint the bed or choose Landscapes for layered strokes.'):
       'Drag to paint. Shelters and trees adjust to the shoreline.';
     message.classList.toggle('warn',blocked);
     return blocked;

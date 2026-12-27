@@ -42,7 +42,7 @@ export function editTerrain(app:App,id:number,close:()=>void){
     return app.game.view.design(preview,large?960:640,undefined,poses,light);
   });
   const markers={animals:herd,food:e.foodAt>=0&&s.d.exhibitAt[e.foodAt]===id?plan.index(e.foodAt):undefined};
-  const brush=terrainBrush(app,d,base,plan.ideal,e.tank,(canvas,tip,radius,patch)=>{
+  const brush=terrainBrush(app,d,base,plan.ideal,e.tank&&e.salinity,(canvas,tip,radius,patch)=>{
     const value=brush.id?TERRAIN_IDS.indexOf(brush.id)+1:0;
     terrainBoard(canvas,d,base,objects,{x,y},tip,radius,{...markers,protected:i=>!allow(i,patch?.get(i)??value)},patch);
   },refresh,measure,allow);

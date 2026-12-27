@@ -490,15 +490,21 @@ else { vec2 b = vec2(gp.x + gp.y, vWorld.y) / vec2(0.32, 0.16); b.x += mod(floor
 bool own = (flags & 1) != 0; if (!own) g = mix(g, mix(vec3(dot(g, vec3(0.3, 0.6, 0.1))), uField, 0.2), 0.12);      // land the zoo does not own is a little faded
 { vec2 off = max(max(-gp, gp - uSize), 0.0); g = mix(g, uField, 0.94 * smoothstep(10.0, 40.0, length(off))); }      // far off, everything goes into the haze
 if (inTank > .5) {
-  // Broad ribbons of pale rippled sand with darker rocky shelves beneath
-  // the moving light. This part is baked once in the terrain sheet.
-  vec3 eddy = nz(gp*.42).rgb;
-  float ripple = sin(31.*gp.x + 15.*gp.y + eddy.x*11. + nz(gp*2.1).g*1.5);
-  float bank = smoothstep(.29,.74,eddy.y*.64 + eddy.z*.36);
-  float lum = dot(g,vec3(.25,.64,.11));
-  vec3 sand = g*vec3(.86,1.,1.)*(1.+.089*ripple);
-  vec3 bed = mix(vec3(.031,.125,.15), vec3(.22,.49,.45),bank);
-  g = mix(sand,bed*(.5+lum),.57) * mix(vec3(.55,.7,.91),vec3(1.17,1.06,.89),bank);
+  // Keep the player's sand, shell and stone hues through the water.
+  // A crest catches the light while its lee is dark. The ripples break
+  // into patches of coralline crust near a rough outcrop.
+  vec3 eddy=nz(gp*.42).rgb, grit=nzm(gp*6.27).rgb;
+  float bank=smoothstep(.24,.72,eddy.y*.57+eddy.z*.29+grit.x*.14);
+  float wave=30.*gp.x+15.*gp.y+eddy.x*12.+nz(gp*2.1).g*1.9;
+  float crest=sin(wave)+.41*sin(wave*2.-.56);
+  float lum=dot(g,vec3(.25,.64,.11));
+  float sand=smoothstep(.10,.53,lum);
+  float ledge=smoothstep(.41,.68,.3*grit.y+.7*eddy.z);
+  vec3 crust=mix(vec3(.105,.168,.098),vec3(.322,.139,.118),grit.z);
+  g=mix(g,crust,.26*ledge*(1.-sand*.71));
+  g*=mix(vec3(.688,.778,.85),vec3(1.163,1.116,1.),bank);
+  g*=1.+.157*crest*sand*(.57+.43*bank)+.185*(grit.z-.5);
+  g=mix(g*vec3(.927,1.,1.),vec3(.084,.243,.237)*(.568+lum),.186);
 }
 float line = 0.0; if (uGrid > 0.0 && own && vKind.x != 5) { vec2 l = abs(fract(gp + 0.5) - 0.5) / max(fwidth(gp), vec2(1e-4)); line = (1.0 - clamp(min(l.x, l.y) - 0.35, 0.0, 1.0)) * 0.34 * uGrid * (1.0 - smoothstep(0.05, 0.2, fw)); }
 if (inTank > 0.5) g = mix(g, vec3(0.024, 0.011, 0.033), line);
@@ -578,6 +584,7 @@ const LIGHT_PARS = /* glsl */`
 ${GLSL_RIPPLES}
 #endif
 uniform sampler2D uCanopy; uniform vec4 uCanopyAt; uniform float uPlain;
+uniform vec3 uCover;
 ${GLSL_SHEET} varying vec2 vSpray; uniform sampler2D uSprays; varying vec4 vOwn; uniform sampler2D uTiles; uniform vec2 uSize; uniform float uPad; uniform sampler2D uOver; uniform float uOverOn;
 #ifdef TANKS
 ${GLSL_CAUSTIC}
@@ -606,6 +613,17 @@ if (vSpray.y < -.5 && vSpray.x==0.) {
 }
 #ifdef SEA
   if (abs(paint.a - 0.5) < 0.02) { vec4 w = ripples(vWorld.xz); float near = 1.0 - smoothstep(8.0, 30.0, length(max(max(-vWorld.xz, vWorld.xz - uSize), 0.0))); vec3 sea = paint.rgb * (1.0 + (w.x - 0.5) * 0.55) + vec3(0.10, 0.17, 0.20) * clamp(dot(w.yz, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0); paint.rgb = mix(paint.rgb, mix(sea, vec3(1.0, 0.99, 0.95), smoothstep(0.71, 0.89, w.w) * smoothstep(0.02, 0.10, dot(w.yz, vec2(-0.8, 0.6))) * 0.45), near); }
+#endif
+#ifdef TANKS
+// Resolve grains smaller than a texel of the cached terrain sheet only
+// in the close camera. Keep the moving light independent of the grains.
+if(paint.a>.86 && vOwn.a<.5 && uCover.z>.01){
+  vec3 fleck=nz(vWorld.xz*39.2).rgb;
+  float salt=smoothstep(.643,.86,fleck.g);
+  float coal=smoothstep(.645,.865,fleck.b);
+  paint.rgb*=1.+uCover.z*(.36*(fleck.r-.5)-coal*.413);
+  paint.rgb+=vec3(.069,.064,.049)*salt*uCover.z;
+}
 #endif
 // Light passes through the leaves. Retain the blue of the sky in the
 // shadow. The real shadow map, when present, already handles direct sun.

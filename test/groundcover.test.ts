@@ -226,3 +226,21 @@ test('a moving groundcover patch has the same triangles as a fresh patch at edge
   }
   cover.dispose();mat.dispose();
 });
+
+test('shell fragments stay on marine beds and river shingle follows the gravel',()=>{
+  const r=meadow();
+  function grains(water:number,terrain:'oyster_sand'|'shale'|'snow'){
+    const t=12*r.world.w+12;
+    r.tank[t]=water;
+    r.world.terrain[t]=TERRAIN_IDS.indexOf(terrain);
+    const g=tile(r),tags=new Set<number>();
+    for(let i=0;i<g.n;i++)tags.add(g.mat[i*4+3]);
+    return tags;
+  }
+  const marine=grains(SALT_TANK,'oyster_sand');
+  const river=grains(FRESH_TANK,'shale');
+  assert.ok(marine.has(97)||marine.has(99));
+  assert.ok(river.has(103)&&!river.has(97)&&!river.has(99));
+  assert.equal(grains(FRESH_TANK,'oyster_sand').size,0);
+  assert.equal(grains(SALT_TANK,'snow').size,0);
+});

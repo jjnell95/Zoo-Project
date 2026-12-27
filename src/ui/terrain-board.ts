@@ -68,6 +68,26 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
     if(!tile(Math.floor(x),Math.floor(y)))continue;
     if(def.kind==='rock'){
       circle(x+.035,y+.049,.176,'#5d493bd9');circle(x,y,.16,'#897a68');circle(x-.06,y-.08,.083,'#cbb9a2');
+    }else if(def.kind==='aquatic'){
+      const r=def.size===2?.237:def.height>.72?.163:.126;
+      circle(x+r*.25,y+r*.24,r*1.13,'#12363448');
+      if(def.flexible||def.salinity==='fresh'){
+        // Three splayed fronds remain readable when a whole bed is
+        // painted together. Keep them distinct from tree crowns.
+        for(const t of [-1,1,0]){
+          const u=x+t*r*.87,v=y-r*(t?.45:1.25);
+          line(x,y+r,u,v,'#0b4944',r*.86);
+          line(x,y+r*.57,u,v,t?'#5bc09d':'#b5ea7f',r*.408);
+        }
+      }else{
+        // A low, lobed orange cluster marks rigid reef colonies.
+        circle(x,y+r*.13,r*1.08,'#68333c');
+        for(const t of [-1,1,0]){
+          const u=x+t*r*.65,v=y+r*(t?.24:-.53);
+          circle(u,v,r*.59,'#e47741');
+          circle(u-r*.107,v-r*.185,r*.33,'#ffd999');
+        }
+      }
     }else{
       const r=def.kind==='tree'?.236:.129;
       circle(x+r*.24,y+r*.33,r*1.04,'#233b1c52');

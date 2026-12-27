@@ -9,7 +9,7 @@ type Layer=TerrainId|readonly TerrainId[];
 export interface Landscape {
   name:string;
   layers:[TerrainId,Layer,Layer];
-  bed?:true;
+  bed?:'fresh'|'salt';
   thin?:true;
 }
 export const LANDSCAPES:Landscape[]=[
@@ -29,16 +29,22 @@ export const LANDSCAPES:Landscape[]=[
   {name:'Oxbow lake',layers:['oxbow','fresh_ford',['peat_bank','flood_meadow','alder_litter']]},
   {name:'Coastal bluff',layers:['basalt_shore',['oyster_sand','basalt_shore'],'coastal_turf']},
   {name:'Sheltered bay',layers:['eelgrass_bay','salt_shelf',['oyster_sand','oyster_sand','basalt_shore']]},
-  {name:'Oyster bed',layers:['shell_bed',['oyster_sand','reef'],'basalt_shore'],bed:true},
-  {name:'Reef channel',layers:['lagoon',['shell_bed','reef'],'tidal_rock'],bed:true},
-  {name:'Shell bar',layers:['shell_bed','reef',['lagoon','reef']],bed:true},
-  {name:'Basalt ridge',layers:['tidal_rock',['black_sand','shale'],['black_sand','sand']],bed:true},
-  {name:'Sandy run',layers:['sand',['silt','sand'],['limestone','shale']],bed:true},
-  {name:'River gravel',layers:['shale',['scree','limestone'],['silt','mud']],bed:true},
+  {name:'Oyster bed',layers:['shell_bed',['oyster_sand','reef'],'basalt_shore'],bed:'salt'},
+  {name:'Reef channel',layers:['lagoon',['shell_bed','reef'],'tidal_rock'],bed:'salt'},
+  {name:'Shell bar',layers:['shell_bed','reef',['lagoon','reef']],bed:'salt'},
+  {name:'Basalt ridge',layers:['tidal_rock',['black_sand','shale'],['black_sand','sand']],bed:'salt'},
+  {name:'Sandy run',layers:['sand',['silt','sand'],['limestone','shale']],bed:'fresh'},
+  {name:'River gravel',layers:['shale',['scree','limestone'],['silt','mud']],bed:'fresh'},
+  {name:'Coral lagoon',layers:['oyster_sand',['lagoon','lagoon','shell_bed'],['reef','reef','shell_bed']],bed:'salt',thin:true},
+  {name:'Lava shelf',layers:['basalt_shore',['black_sand','black_sand','tidal_rock'],['shell_bed','reef']],bed:'salt'},
+  {name:'Silt channel',layers:['silt',['sand','silt'],['shale','scree','silt']],bed:'fresh',thin:true},
+  {name:'Forest pool',layers:['peat',['mud','silt','mud'],['alder_litter','silt']],bed:'fresh'},
 ];
 
-export function landscapes(tank:boolean){
-  return LANDSCAPES.filter(q=>!!q.bed===tank);
+export function landscapes(tank:boolean,water?:'fresh'|'salt'){
+  const choices=LANDSCAPES.filter(q=>!!q.bed===tank);
+  if(tank&&water)choices.sort((a,b)=>Number(b.bed===water)-Number(a.bed===water));
+  return choices;
 }
 
 /**

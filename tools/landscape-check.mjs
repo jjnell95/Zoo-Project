@@ -32,7 +32,11 @@ try {
     const g=await designer.locator('.sk-board canvas').boundingBox();
     await page.mouse.move(g.x+g.width*u,g.y+g.height*v,{steps});
   };
-  for(const [id,brush,tag] of [['capybara','River bend','river'],['clownfish','Reef channel','reef']]){
+  for(const [id,brush,tag] of [
+    ['capybara','River bend','river'],['clownfish','Reef channel','reef'],
+    ['blue_ring','Coral lagoon','lagoon'],['octopus','Lava shelf','lava'],
+    ['axolotl','Silt channel','silt'],['arowana','Forest pool','pool'],
+  ]){
     await label('Habitat species').selectOption(id);
     await button('Enclosure').click();
     await label('Shape').selectOption('box');
@@ -40,7 +44,16 @@ try {
     await designer.locator('.pz-tabs').getByText('Terrain',{ exact:true }).click();
     await button('Paint terrain').click();
     await designer.locator('.sk-model img').waitFor();
+    if(tag!=='river'){
+      const palette=designer.locator('.hp-brush-palette button');
+      assert.equal(await palette.count(),5);
+      assert.equal(await palette.getByText('Lawn',{exact:true}).count(),0);
+    }
     await button('Landscapes').click();
+    if(tag!=='river'){
+      const first=await label('Landscape brush').locator('option').first().innerText();
+      assert.equal(first,tag==='silt'||tag==='pool'?'Sandy run':'Oyster bed');
+    }
     await label('Landscape brush').selectOption({label:brush});
     if(tag==='river'){
       await label('Automatic pool').uncheck();
@@ -77,7 +90,7 @@ try {
     }
   }
   assert.deepEqual(errors,[]);
-  console.log('Hand-painted two layered habitats, undid and reapplied their strokes, then rendered both models.');
+  console.log('Hand-painted six layered habitats, checked the palettes, undid and reapplied each stroke, then rendered all six models.');
 } catch (e) {
   console.error(errors);
   await shot('problem').catch(() => {});
