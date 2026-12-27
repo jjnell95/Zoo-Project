@@ -1,4 +1,5 @@
-import { octopod, ReefContact } from '../sim/reef-contact.ts';
+import { octopod, jetPhase } from '../core/octopus.ts';
+import { ReefContact } from '../sim/reef-contact.ts';
 import { Currents } from './view-currents.ts';
 import { swimAt } from '../core/currents.ts';
 import { reefFood } from '../sim/reef-life.ts';
@@ -963,7 +964,8 @@ export class AnimalRenderer {
     c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
-    if(octopod(a.species)&&sim.d?.propsAt&&this.dots>54){
+    if(octopod(a.species))c.jet=jetPhase(a,sim.state.tick-1+alpha);
+    if(c.jet!==undefined&&sim.d?.propsAt&&this.dots>54){
       (c.reef??=new ReefContact()).at(sim,a.exhibit,x,z,y,k.heading,k.scale);
     }else c.reef=undefined;
     c.current=swimAt(a,sim.state.tick-1+alpha);

@@ -1,10 +1,9 @@
-import type { Animal, Sim, SpeciesId } from '../core/types.ts';
+import type { Animal, Sim } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
 import { bedRadius } from './tank-bed.ts';
-
-export const octopod=(s:SpeciesId)=>s==='blue_ring'||s==='octopus';
+import { octopod } from '../core/octopus.ts';
 
 // A swimmer clears the width of the whole body. A crawler can slip
 // between two rocks while some of its arms remain on the rocks. Use a

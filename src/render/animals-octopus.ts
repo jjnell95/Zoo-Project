@@ -11,9 +11,10 @@ const hinge=.408, span=.62;
 // so the animal can always pull from several directions at once.
 export function octopusPose(j:Joints,c:Cue){
   const p=c.p,fly=p.fan,bed=1-fly,t=c.t+c.seed*7,a=c.phase*TAU;
-  const pump=.5-.5*Math.cos(a*2),moving=c.mv*bed,awake=(1-p.limp*.76)*bed;
+  const beat=c.jet??a;
+  const pump=.5+.5*Math.sin(beat+.87),moving=c.mv*bed,awake=(1-p.limp*.76)*bed;
   const breath=Math.sin(2.7*t)*.039;
-  j.rz[0]=(-1.84+clamp(c.climb,-.56,.56))*fly;
+  j.rz[0]=(-2.067-.089*pump+clamp(c.climb,-.53,.59))*fly;
   j.ry[0]=-p.hyaw*.24*bed;
   j.rx[0]=clamp(c.turn*.23,-.34,.34)*fly;
   j.oy[0]=.17*fly;
@@ -34,9 +35,9 @@ export function octopusPose(j:Joints,c:Cue){
     const stretch=1+bed*(Math.hypot(x,z)/.617-1-.132*p.hx-.075*p.limp-.165*handle);
     j.sx[id]=stretch;
     j.ry[id]=-az+Math.atan2(side*motion,.617+front*motion)+
-      drift*.133*awake*(1-c.mv*.88)+.084*Math.sin(a*2+i)*fly;
+      drift*.133*awake*(1-c.mv*.88)+.087*Math.sin(beat-.47+i)*fly;
     const raised=.242*lift+.573*handle*bed;
-    j.rz[id]=raised-fly*(1.264+.155*pump+.064*front);
+    j.rz[id]=raised-fly*(1.199+.153*pump+.051*front+.077*Math.cos(beat+.64*i));
     // A wrist rests on the first shelf. Let the tip follow the next
     // shelf or hang down over an edge, keeping the other arms planted.
     let follow=0;
@@ -55,8 +56,8 @@ export function octopusPose(j:Joints,c:Cue){
     j.sx[tip]=stretch;
     const lag=Math.sin(t*1.91+i*1.431);
     const curl=(i%2?1:-1)*(.14+.45*p.hx+.31*p.limp);
-    j.ry[tip]=bed*(curl+.316*drift+.204*lag*awake+.52*lift*side)+.081*fly*Math.sin(a+i);
-    j.rz[tip]=follow-.57*raised+.22*handle*bed+awake*(.041+.041*lag)+fly*(.146*Math.cos(a*2-1.2+front)-.148);
+    j.ry[tip]=bed*(curl+.316*drift+.204*lag*awake+.52*lift*side)+.158*fly*Math.sin(beat-1.04+i);
+    j.rz[tip]=follow-.57*raised+.22*handle*bed+awake*(.041+.041*lag)+fly*(.254*Math.cos(beat-1.42+front)-.174);
   }
 }
 

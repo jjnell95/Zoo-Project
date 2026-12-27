@@ -1,4 +1,5 @@
-import { octopod, reefLevel } from './reef-contact.ts';
+import { octopod, jetPhase, jetPower } from '../core/octopus.ts';
+import { reefLevel } from './reef-contact.ts';
 import { current } from '../core/currents.ts';
 import { inviteCurrent, passCurrent, rideCurrent, ridesCurrent } from './currents.ts';
 import { floatTogether, raft, releaseRaft } from './otter-raft.ts';
@@ -154,7 +155,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     const visit=refuge(s,a,r);
     if(visit){visit();if(shelterSwim(s,a,peers,was))return;}
   }
-  if (sp.id==='blue_ring'||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'||sp.id === 'octopus' || sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
+  if (octopod(sp.id)||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'|| sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
@@ -387,7 +388,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     // to dart back to cover after a meal. It walks on its fins to hunt.
     const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def)), jet = sp.id==='epaulette'?chance(g,scared?.78:.26):sp.id==='axolotl'?chance(g,scared?.81:.34):sp.id==='frogfish'?(a.act==='eat'||chance(g,scared?.52:.08)):sp.id === 'eurypterus'
       ? chance(g, scared ? .76 : .36)
-      : (sp.id === 'octopus'||sp.id==='blue_ring') && chance(g, scared ? 0.6 : 0.15);
+      : octopod(sp.id) && chance(g, scared ? 0.6 : 0.15);
     let x: number, y: number;
     if (!scared && hungry(s, a) && served(s, a)) { ({ x, y } = mid(s, ex.foodAt)); a.plan = 'feed'; }
     else if (!scared && toys.length && chance(g, Math.max(0, 85 - a.stimulation) / 150)) { const b = pick(g, toys); x = b.x + 0.5; y = b.y + 0.5; a.plan = 'toy'; }
@@ -402,6 +403,7 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
   } else if (going) {
     const jet = a.act === 'swim';
     const gait: Gait = { mask: 0, speed: sp.speed / 10 * (jet ? 2.4 : famished && a.plan === 'feed' ? 1.2 : 0.6), stop: 0.18, turn: 0.12, glide: 0.2, direct: jet, clear: 0.25, girth: 0.12, body: bodyFor(s, a) };
+    if(jet&&octopod(sp.id))gait.speed*=jetPower(jetPhase(a,tick));
     steerReef(s,a,gait,tankBed(s,a,gait.body,gait.speed));
     if (advance(s, a, a.tx, a.ty, gait, was, peers, b => bodyFor(s, b)) !== 'going') arrive();
   }

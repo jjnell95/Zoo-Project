@@ -180,6 +180,7 @@ export interface Cue {
   dust?:Dust;
   reefBite?:ReefMotion;
   reef?:ReefContact;
+  jet?:number;
   current?:CurrentPose;
   shell?:ShellMotion;
   raft?:RaftMotion;

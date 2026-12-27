@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { jetPhase, jetPower } from '../src/core/octopus.ts';
 import { PROPS } from '../src/content/index.ts';
 import { spawnAnimal } from '../src/sim/animals.ts';
 import { ReefContact, reefLevel } from '../src/sim/reef-contact.ts';
@@ -106,5 +107,26 @@ test('moving arms part plants at their own position, including while sitting sti
     r.brushPlants(motion,a.x,a.y,.1,a.id);
     assert.equal(u.uTouchCount.value,0);
     r.dispose();
+  }
+});
+
+test('a jet pulses with the mantle over an entire turn of the swimming cycle',()=>{
+  for(const species of ['blue_ring','octopus'] as const){
+    const a={species,id:32};
+    const r=rigOf(species,true,false),j=r.joints;
+    const n=species==='octopus'?13:9;
+    const speeds:number[]=[],widths:number[]=[];
+    for(let k=0;k<n;k++){
+      const c=cue('swim',.2);
+      c.jet=jetPhase(a,k);
+      settle(r,c);animate(r,c);
+      speeds.push(jetPower(c.jet));widths.push(j.sz[0]);
+      assert.ok(Array.from({length:8},(_,i)=>j.m[12*j.at('arm'+i)]).every(v=>v<-.42));
+    }
+    assert.ok(Math.abs(speeds.reduce((x,y)=>x+y)-n)<1e-7);
+    const max=Math.max(...speeds),min=Math.min(...speeds);
+    assert.ok(max>min*2);
+    assert.ok(widths[speeds.indexOf(max)]+.051<widths[speeds.indexOf(min)]);
+    assert.equal(jetPhase(a,7.25),jetPhase(a,7.25+n));
   }
 });
