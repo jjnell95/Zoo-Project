@@ -1,3 +1,4 @@
+import { shellActivity } from '../core/otter.ts';
 import { workingOnLodge } from './lodge.ts';
 import { familyCaption } from './brood.ts';
 import { dabbling } from './dabbling.ts';
@@ -47,6 +48,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(other)return a.species==='cleaner_wrasse'?(a.act==='groom'?'Cleaning ':'Approaching ')+other.name:
       (a.act==='groom'?'Being cleaned by ':'Waiting for ')+other.name;
   }
+  if(a.species==='sea_otter'&&a.plan==='forage')return shellActivity(a,s.state.tick);
   if(a.plan==='forage')return a.act==='enrich'?dietFor(a)?.activity:a.species==='archerfish'?'Rising under an insect':'Approaching a feeding patch';
   if(a.plan==='shoal')return 'Swimming in formation';
   if(a.plan==='breach')return a.species==='spinner_dolphin'?'Spinning leap':'Breach at the surface';

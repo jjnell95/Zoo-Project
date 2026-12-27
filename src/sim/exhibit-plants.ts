@@ -26,6 +26,16 @@ const palette: Partial<Record<Biome,PropId[]>> = {
   coast:['cypress','fan_palm','sea_oats','sea_lavender','buckthorn','glasswort','cordgrass','pampas','reeds','boulder','slate'],
   mesozoic:['cycad','monkey_puzzle','ginkgo','seed_fern','horsetail','bracken','resurrection_fern','giant_fern','ammonite','basalt_columns','sandstone_slab'],
 };
+const northPacific=new Set<PropId>([
+  'kelp','bull_kelp','ribbon_kelp','sugar_kelp','feather_boa_kelp','sea_palm',
+  'gracilaria','surfgrass','bladderwrack','oarweed','sea_lettuce','seagrass','sea_pen','dulse','anemone',
+  'basalt_columns','erratic','boulder','mussel_bed','urchin_pool','sea_stars','arch_rock',
+]);
+/** Keep the submerged forest in the otter's own range. Selecting a
+ * particular species of plant or a rock still takes priority. */
+export function kelpCoast(p:PropDef,choice?:PlantChoice){
+  return northPacific.has(p.id)||choice?.[layerOf(p)]===p.id;
+}
 const shore = new Set<PropId>(['arrowhead','golden_club','cordgrass','scouring_rush','sea_lavender','glasswort','umbrella_palm','screw_pine','sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
 function suited(s:Sim,p:PropDef,residents:readonly SpeciesDef[]){
   return s.unlocked(p)&&p.kind!=='garden'&&(p.kind==='rock'||leafOf(p)>0)&&residents.some(q=>suits(p,q));

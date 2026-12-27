@@ -1,3 +1,4 @@
+import { shellAt } from '../core/otter.ts';
 import { lodgeMotion } from './animals-lodge.ts';
 import { pondDrop } from './animals-dabble.ts';
 import { dabbleAt, onBack, waterfowl } from '../core/waterfowl.ts';
@@ -896,6 +897,9 @@ export class AnimalRenderer {
     c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
+    c.shell=shellAt(a,sim.state.tick-1+alpha);
+    c.urchin=!!c.shell&&sim.d.propsAt.get(Math.floor(a.ty)*w.w+Math.floor(a.tx))?.some(
+      p=>p.x===a.tx&&p.y===a.ty&&p.def==='urchin_pool');
     const lastRub=c.wallow?.splash;
     c.wallow=act==='roll' && (a.plan==='wallow'||home?.def==='mud_wallow') ?
       wallowAt(a.actUntil-(sim.state.tick-1+alpha)):undefined;

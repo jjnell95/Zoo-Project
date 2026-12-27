@@ -32,6 +32,7 @@ import { Ropes, perchView, swingView } from './view-ropes.ts';
 import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
 import { arena } from '../sim/shows.ts';
+import { shellAt } from '../core/otter.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
@@ -283,10 +284,18 @@ export class Stage {
           rig.activity('hunt',Math.atan2(dy,dx),1.46,length,height);
         }else if(watched.plan==='forage'&&watched.act==='enrich'&&rig.automaticFrame){
           const dx=watched.tx-at.x,dy=watched.ty-at.z;
+          const catchPose=shellAt(watched,sim.state.tick-1+alpha);
           spot.x+=dx*.194;spot.y+=dy*.194;
-          spot.up-=f.length*.114;
-          length=f.length*1.228;height=Math.max(f.height,f.length*.644);
-          rig.activity('forage',Math.atan2(dy,dx),1.285,length,height);
+          if(catchPose){
+            // Follow the shell from the stony bed to the paws in the air.
+            spot.up+=f.length*(-.099+.174*catchPose.climb);
+            length=f.length*1.09;height=Math.max(f.height,f.length*(.542+.176*catchPose.lift));
+            rig.activity('shellfish',watched.biteHeading??watched.heading,1.07,length,height);
+          }else{
+            spot.up-=f.length*.114;
+            length=f.length*1.228;height=Math.max(f.height,f.length*.644);
+            rig.activity('forage',Math.atan2(dy,dx),1.285,length,height);
+          }
         }else if(watched.plan==='breach'&&rig.automaticFrame){
           const surface=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH;
           spot.up+=(surface-spot.up)*.46;
@@ -381,6 +390,8 @@ export class Stage {
         }else rig.activity('',0,0,0,0);
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
+        if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
+          sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         if(den)sight.den=den.id;
         if(bringing&&lodge){

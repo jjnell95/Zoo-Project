@@ -1,3 +1,4 @@
+import { seaOtter } from './animals-sea-otter.ts';
 // Tank animals, and the elasmosaur that shares their way of life. Drawn stretched out along y=0, nose to +x, in metres.
 // The travelling wave, the pitch and the bank come from the animator. Here each one is given its own stroke.
 import { profile } from './animals-paleo.ts';
@@ -273,36 +274,6 @@ const walrus: RigSpec = {
   },
 };
 
-/* ---- sea otter ---- */
-const PELT = '#5E4032', PELT_D = '#44302A', STRAWY = '#D9C3A0';
-const sea_otter: RigSpec = {
-  size: 0.32, len: 1.25, young: 0.42, female: 0.88,
-  plan: afloat({ axis: 'up', amp: 0.34, stride: 0.75, idle: 0.3, limber: 1.4, ride: 0, leap: 0.06, back: true }, { look: 1.2,
-    pose: (j, c) => {
-      // On its back: paws on the chest, toes in the air. Under way: paws tucked, both feet kicking with the tail.
-      const p = c.p, lie = smooth(p.roll / 2.6), B = c.phase * TAU, kick = Math.sin(B - 1.2) * (1 - lie) * (1 - c.dry), tap = mood(c) * lie, beat = Math.max(0, Math.sin(c.t * 9 + c.seed * 9)) * tap, H = j.at('head'), S = j.at('clam');
-      wing(j, 'paw', 0.25 * lie * (1 - tap) - 0.1 * c.dry, 0.1, 0.55 * (1 - lie) * (1 - c.dry) - 0.35 * beat);
-      wing(j, 'foot', 0.05 + 0.1 * lie, 0.3 * lie * (1 - p.limp) + 0.05 * Math.sin(c.t * 1.3), 0.45 * kick - (0.62 + 0.08 * Math.sin(c.t * 1.1 + c.seed * 9)) * lie);
-      j.rz[H] += -0.62 * lie + 0.32 * c.dry + 0.08 * beat; j.sx[S] = j.sy[S] = j.sz[S] = Math.max(0.001, tap); j.rz[j.at('tail')] *= 1 - 0.7 * lie; } }),
-  sitter: c => { c.p.roll = Math.PI; c.p.still = 0.2; c.p.hyaw = -0.35; c.air = 1; c.act = 'eat'; c.t = 1.35; },
-  build(b) {
-    const fur = shade(PELT, PELT, PELT_D, 40, 130);
-    b.part('torso', null, [0, 0, 0], s => s.hull([[-0.44, 0.07, -0.07, 0.08], [-0.34, 0.115, -0.115, 0.125], [-0.08, 0.135, -0.14, 0.15], [0.18, 0.12, -0.125, 0.135], [0.32, 0.095, -0.095, 0.1]], fur));
-    b.part('head', 'torso', [0.3, 0.005, 0], s => {
-      s.limb([[0.24, 0.0, 0.1, 0.1], [0.35, 0.01, 0.095, 0.1], [0.43, 0.02, 0.1, 0.105], [0.51, 0.01, 0.075, 0.08], [0.56, -0.002, 0.045, 0.05]], (a, i) => (i === 0 && a < 120 ? '#A98A68' : a > 100 && i < 2 ? '#C5AB86' : STRAWY), { seg: 8, caps: 'end' });
-      nosePad(s, 0.556, 0.026, 0.024, 0.8); s.gaze(0.495, 0.045, 0.014);
-      for (const z of [1, -1]) s.limb([[0.545, -0.012, 0.03, 0.026], [0.575, -0.016, 0.012]], '#F1E6D2', { seg: 5, z: 0.03 * z }).limb([[0.4, 0.075, 0.02], [0.385, 0.092, 0.006]], PELT, { seg: 4, z: 0.085 * z });
-    });
-    b.part('tail', 'torso', [-0.4, 0, 0], s => s.limb([[-0.38, 0, 0.058, 0.075], [-0.54, -0.005, 0.034, 0.055], [-0.7, -0.01, 0.01, 0.022]], fur, { seg: 6 }));
-    b.pair('paw', 'torso', [0.2, -0.07, 0.075], s => s.limb([[0.2, -0.05, 0.045], [0.25, -0.135, 0.034], [0.21, -0.185, 0.026], [0.185, -0.2, 0.012]], bands(PELT, PELT_D, INK), { seg: 5, z: [0.085, 0.075, 0.05, 0.045] }), { chiral: true });
-    b.pair('foot', 'torso', [-0.36, -0.03, 0.07], s => s.foil([[[-0.32, -0.02, 0.11], [-0.34, -0.03, 0.035], 0.036], [[-0.48, -0.03, 0.165], [-0.5, -0.03, 0.05], 0.02], [[-0.62, -0.035, 0.225], [-0.65, -0.035, 0.08], 0.006]], UP, [PELT, PELT_D]), { chiral: true });
-    b.part('clam', 'torso', [0.16, -0.165, 0], s => s.limb([[0.12, -0.165, 0.004, 0.004], [0.14, -0.165, 0.026, 0.04], [0.19, -0.165, 0.028, 0.044], [0.215, -0.165, 0.006, 0.01]], a => (a > 90 ? '#F3E9D6' : '#B9A3C2'), { seg: 6 }));
-    b.muzzle = [0.58, -0.02];
-  },
-};
-/** Whether the otter has a shell in hand just now. */
-const mood = (c: Cue) => { const q = c.act === 'eat' ? 1 : c.act === 'sit' || c.act === 'enrich' ? 0.5 + 0.5 * Math.sin(c.t * 0.45 + c.seed * 20) : 0; return smooth((q - 0.45) * 5); };
-
 /* ------------------------------------------------------------------ green turtle */
 const SCUTE = '#6E6A3A', SEAM = '#C2B06B', PLASTRON = '#EBD9A0';
 const sea_turtle: RigSpec = {
@@ -551,6 +522,6 @@ const leatherback: RigSpec = {
   },
 };
 
-export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin: oceanDolphin(false), pacific_dolphin: oceanDolphin(true), tiger_shark, leatherback, orca, beluga, sea_lion, walrus, sea_otter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
+export const MARINE: Partial<Record<SpeciesId, RigSpec>> = { dolphin: oceanDolphin(false), pacific_dolphin: oceanDolphin(true), tiger_shark, leatherback, orca, beluga, sea_lion, walrus, sea_otter:seaOtter, sea_turtle, reef_shark, hammerhead, great_white, manta_ray, octopus, sunfish, elasmosaurus };
 
 export { afloat, glide, wing, shark, level };

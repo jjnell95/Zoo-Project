@@ -168,6 +168,37 @@ ${GLSL_NOISE}
 varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform bool uPortrait; uniform float uLevel;
 ${GLSL_MOOD_PARS}
 ${IN_FRONT}
+uniform vec4 uRaft;
+uniform float uSurface;
+// When the animal breaks the surface, show a fine moving edge of water
+// and ripples travelling away from the length of its back. The depth
+// test keeps paws, noses and fins above water in front of the light.
+void skim(inout float white, inout vec3 through, inout float glow) {
+  vec2 p = vWorld.xz;
+  float size = max(.19,length(uRaft.zw));
+  vec2 along = uRaft.zw/size;
+  vec2 d = (p-uRaft.xy)/size;
+  vec2 f = vec2(dot(d,along),dot(d,vec2(-along.y,along.x)));
+  vec2 n = nzs(p*2.57 + vec2(.093,-.074)*uTime).xy;
+  vec2 j = nzs(p*7.7 - vec2(.118,.051)*uTime).zy;
+  float bend = dot(n-.5,vec2(.103,.055)) + .022*(j.x-.5);
+  float dist = length(vec2(max(0.,abs(f.x)-.225),f.y)) + bend;
+  float near = 1.-smoothstep(.19,.94,dist);
+  float edge = 1.-smoothstep(.012,.061,abs(dist-.134));
+  float v = dist*43. - 3.35*uTime + bend*13. + j.x*.73;
+  float rip = sin(v)+.2*sin(v*1.91+4.*n.y);
+  float shadow = (1.-smoothstep(.0,.24,dist))*.116;
+  float crest = smoothstep(.35,.94,rip)*.214 + smoothstep(.81,1.07,rip)*.294;
+  float gleam = smoothstep(.63,1.23,n.y+j.y);
+  float lace = smoothstep(.7,1.27, j.x + nz0(p*22.+.13*uTime).z);
+  float shine = smoothstep(.64,1.,sin(112.*dist - 4.19*uTime + n.x*4. + j.y*1.7));
+  float sky = .098*smoothstep(.47,.99,n.x+.31*j.y) + .057*gleam;
+  float fade = uSurface*(1.-.68*uDirt);
+  float sparkle = (edge*.44 + crest)*(.26+.48*gleam+.38*lace) + shine*lace*.159;
+  white = min(.83,white + fade*(sky*.89 + near*sparkle));
+  through *= vec3(1.) + fade*(vec3(-.152,-.045,-.026) + near*.094*rip - shadow);
+  glow += fade*.072;
+}
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
   if (!uPortrait && inFront()) discard;
@@ -194,6 +225,7 @@ void main(){
     through *= mix(vec3(1.07,1.04,1.026),vec3(.94,.981,1.034),depth);
     glow += (.077*beam-.028)*min(1.,path)*(1.-uDirt);
     white = .128*beam*min(1.,path)*(1.-uDirt);
+    if (vFace.x < .5 && uSurface > .0) skim(white,through,glow);
   } else if (vFace.x < 0.5) {
     vec2 p = vWorld.xz, r = vec2(p.x * 0.8 + p.y * 0.8, (p.x - p.y) * 2.1);
     float swell = nz0(p * 0.75 + vec2(uTime * 0.11, uTime * 0.07)).x * 0.6 + nz0(p * 1.9 - vec2(uTime * 0.1, 0.0)).y * 0.4 - 0.58, sf = max(fwidth(swell), 0.003);
@@ -336,13 +368,18 @@ export class Water {
       u.uClear.value = deep?TWILIGHT:CLEAR[e.salinity];
       u.uPortrait.value = t.id === portraitTank;
       u.uLevel.value = t.level;
-      if(t.id === portraitTank) featured = t;
+      if(t.id === portraitTank) {
+        featured = t;
+        const a=sight?.swimmer;
+        u.uSurface.value=a ? 1-THREE.MathUtils.smoothstep(Math.abs(t.level-a.up)/a.length,.08,.34) : 0;
+        if(a) u.uRaft.value.set(a.x,a.z,a.length*Math.cos(a.heading),a.length*Math.sin(a.heading));
+      }
     }
     if(featured) this.plankton ??= new Plankton(this.scene, this.shade.u.uTime, ORDER.tank-.25);
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

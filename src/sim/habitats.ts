@@ -1,3 +1,4 @@
+import { shellfish } from '../core/otter.ts';
 import { twigTrees } from '../core/lodge.ts';
 import { pondMenu } from '../core/waterfowl.ts';
 import { crane, displayGround } from '../core/display-ground.ts';
@@ -21,7 +22,7 @@ import { canClump } from '../core/roots.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
 import { inRange } from './exhibits.ts';
-import { chosenPlant, groves, manualPlant, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
+import { chosenPlant, groves, kelpCoast, manualPlant, plantingOptions, sharedPlants, type PlantChoice } from './exhibit-plants.ts';
 import { hillLimits,fitHills } from './hill-shape.ts';
 import type { Drawing } from './footprint.ts';
 import { corners, waterAt, MAX_LEVEL, MAX_STEP } from './world.ts';
@@ -448,7 +449,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   const wantsBranch=drawing&&drawing.stone===undefined&&residents.some(q=>BRANCH_CLIMBERS.has(q.id));
   const wantsLedge=drawing&&drawing.stone===undefined&&residents.some(q=>
     ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!structures.some(b=>b.def==='rock_den'));
-  const local = choices.filter(p=>chosenPlant(p,drawing)&&
+  const otters=tank&&residents.some(q=>q.id==='sea_otter');
+  const local = choices.filter(p=>chosenPlant(p,drawing)&&(!otters||kelpCoast(p,drawing))&&
     (p.id!=='basking_branch'||drawing?.stone===p.id||wantsBranch)&&
     (p.id!=='sun_ledge'||drawing?.stone===p.id||wantsLedge));
   const fixed=new Set<number>();
@@ -611,6 +613,22 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       spots.forEach((t,i)=>{const value=rank(t);if(value>best){best=value;where=i;}});
       if(where)spots.unshift(...spots.splice(where,1));
     }
+    // Keep two distinct feeding grounds away from obstructions. A
+    // second diver can forage while the first is cracking its shell.
+    const tidal=otters&&rocks&&drawing?.stone===undefined?
+      options.filter(q=>shellfish(q.id)&&!plants.some(p=>p.def===q.id)):[];
+    if(tidal.length){
+      const rank=(t:Cell)=>Math.min(t.i,t.j,width-t.i-1,depth-t.j-1,1)*3+rnd(73219+t.key);
+      spots.sort((a,b)=>rank(b)-rank(a));
+      const first=spots[0];
+      if(first&&spots.length>2){
+        const dist=(t:Cell)=>Math.hypot(first.i-t.i,first.j-t.j)+rank(t);
+        const other=spots.slice(1).reduce((a,b)=>dist(a)>dist(b)?a:b);
+        spots.splice(spots.indexOf(other),1);spots.splice(1,0,other);
+      }
+    }
+    const kelp=otters&&!rocks&&garden?.garden!=='low'&&drawing?.undergrowth===undefined?
+      options.filter(p=>p.id==='kelp'||p.id==='bull_kelp'||p.id==='ribbon_kelp'):[];
     let n = 0;
     const keep=rocks?1:1+reserve;
     while (goal > 0.001 && spots.length > keep) {
@@ -623,7 +641,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       const perch = perches.length && n < Math.max(2,plannedNumber(sp.id,drawing?.groups)) ? perches[n % perches.length] : null;
       const selection=beds&&!rocks&&!drawing?.canopy ? beds.low(pool) : pool;
       const aquatic=beds&&tank&&!rocks?beds.aquatic(t,selection,n,goal):undefined;
-      const p = perch ?? (n === 0 ? wood??feature : null) ?? aquatic ?? groups?.choose(t,selection,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      const forest=kelp.length&&n%5===0&&goal>.23?kelp[Math.floor(rnd(5740+t.key)*kelp.length)]:undefined;
+      const p = perch ?? tidal[n] ?? forest ?? (n === 0 ? wood??feature : null) ?? aquatic ?? groups?.choose(t,selection,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
       if (p.kind === 'rock' && p.size === 2) { if (spoils([t.key])) continue; clear.delete(t.key); }
       const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
         Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);
