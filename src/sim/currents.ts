@@ -210,4 +210,3 @@ export function passCurrent(s:Sim,a:Animal,g:Gait,peers:readonly Animal[],surfac
     return {x:px,y:py};
   }
 }
-

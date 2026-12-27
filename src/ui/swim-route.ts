@@ -89,4 +89,3 @@ export function currentPanel(app:App,b:Binds,item:()=>Building,residents:()=>Ani
   });
   return h('div',{class:'swim-preview'},who,caption,map,h('small',null,'Preferred direction'),turn,readout,visit);
 }
-

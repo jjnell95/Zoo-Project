@@ -67,4 +67,3 @@ export function stillGoing(s:Sim,g:GuestGroup,start:number){
   const b=s.d.byId.building(g.goal.id);
   return b?.open&&(b.def==='encounter'?b.feeding?.next===start:nextShow(s,b)===start);
 }
-

@@ -80,4 +80,3 @@ test('adult and juvenile reef browsers close on a real plant at the peak of the 
     assert.ok(Math.hypot(root[3],root[7],root[11])<.18);
   }
 });
-

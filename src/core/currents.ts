@@ -98,4 +98,3 @@ export function swimAt(a:Animal,tick:number){
   return throughCurrent(run,1-(a.actUntil-tick)/run.ticks);
 }
 export type CurrentPose=ReturnType<typeof throughCurrent>;
-

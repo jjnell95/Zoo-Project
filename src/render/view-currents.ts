@@ -97,4 +97,3 @@ export class Currents{
     this.points.material.dispose();
   }
 }
-

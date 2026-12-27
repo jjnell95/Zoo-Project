@@ -284,4 +284,3 @@ export function shapePool(d:Drawing,p:Pool,share:number,{locked,dry='sand',allow
   }
   return {w,h,tiles,fixed,wanted};
 }
-
