@@ -31,8 +31,7 @@
 .gt-colors button {color:#fff;display:grid;place-content:center;width:1.51rem;height:1.51rem;background:var(--ink);border:2px solid #fff6d3;border-radius:100%;cursor:pointer;box-shadow:0 0 0 1px #a58757}
 .gt-colors button .ic {width:1.1rem}
 .gt-colors button:hover,.gt-colors button[aria-pressed=true] {box-shadow:0 0 0 2px #302615}
-.gt-offer {color:var(--pine);font-weight:bold;font-size:.92rem}
-.gt-offer select {flex:1;margin-left:.45rem}
+.gt-options label {flex:1;display:grid;min-width:0;gap:.14rem;color:var(--pine);font-size:.87rem;font-weight:bold}
 .gt-suggest {border-top:1px solid #d8b783;padding-top:.38rem}
 .gt-suggest select:first-child {flex:1}
 .gt-suggest select+select {width:6.4rem}

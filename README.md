@@ -146,10 +146,10 @@ Choose from 206 land animals, 56 aquatic animals, 64 prehistoric or recently ext
 
 Open **Paths → Exhibit walk** or press **Shift + Y**. Add up to ten exhibits. Each can have its own species, family, plants, pool and furnishings. Use the pencil on a card to open its full habitat designer. A line of habitats can share a wall, even when the animals need different fences.
 
-- **New path** — choose **Balance sides** to place habitats along both edges of one walk. Drag a numbered exhibit onto another in **Plan view** to swap them. Choose **Fit to space** to set a footprint, extra room and fixed sizes. **Choose site** checks the layout against the park.
-- **Existing paths** — choose **Follow paths**. Mark the area, including any bends or junctions, or use **Next path**. **Compact** saves land for later and **Fill area** grows exhibits into nearby corners. **Keep shapes** keeps all outlines intact. Hand-drawn details and arrangements keep their original shapes in every mode.
-- **Choose a view** — select a group in the list, then click land along the path to pin the exhibit to that tile. Select the group again to unpin it. A pin sets a location. The enclosure can still grow around it.
-- **Compare costs** — review the available and required tiles beside each group, predicted care and the price for the whole site. A solid planted retaining wall lets a tank and a land exhibit share an edge. **Share water filters** checks for running filters close enough to serve the new tanks. Clearing plants and rocks is optional.
+- For a **new path**, choose **Balance sides** to place habitats along both edges of one walk. Drag a numbered exhibit onto another in **Plan view** to swap them. Choose **Fit to space** to set a footprint, extra room and fixed sizes. **Choose site** checks the layout against the park.
+- To build beside **existing paths**, choose **Follow paths**. Mark the area, including any bends or junctions, or use **Next path**. **Compact** saves land for later and **Fill area** grows exhibits into nearby corners. **Keep shapes** keeps all outlines intact. Hand-drawn details and arrangements keep their original shapes in every mode.
+- To **choose a view**, select a group in the list, then click land along the path to pin the exhibit to that tile. Select the group again to unpin it. A pin sets a location. The enclosure can still grow around it.
+- Before building, **compare costs**. Review the available and required tiles beside each group, predicted care and the price for the whole site. A solid planted retaining wall lets a tank and a land exhibit share an edge. **Share water filters** checks for running filters close enough to serve the new tanks. Clearing plants and rocks is optional.
 - **Build here** leaves the existing paths and furniture in place. Review and adopt the groups together or leave the enclosures empty for now. **Save blueprint** includes the nearby paving shown in the model.
 
 For one enclosure, press **Shift + B** to **Fill a gap**. Use **Zoo map** to find a site or draw a box over spare ground. **What fits?** compares animal groups for that outline. You can also select an existing exhibit and choose **Build next door**, **Resize exhibit** or **Resize exhibit → Divide**. Check both sides of a moved boundary before keeping the changes.
@@ -299,6 +299,19 @@ Press **O** for the **Views** layer, which colors the paths by how well guests c
 A feeding talk needs a tour guide and a spot within five path tiles of a view of the animals. Select the station to schedule talks. Open the calendar for the weather forecast. On rainy days guests buy umbrellas and look for a covered table. During a hot spell they seek drinks and safari hats. A sponsorship booth lets guests donate to the exhibit of an animal they have seen.
 
 To take a picture, frame the view and press **P** or choose **Make a postcard** in Options. Use a guest's passport to include stamps from their visit. Edit the caption or select **Photo only** and save a JPEG on your device.
+
+### Manage guests
+
+Open **Your guests** with **Shift + G**, then choose **Manage guests**. The maps use connected paths, so a restroom across an enclosure can still be a long walk away.
+
+- **Service map** shows gaps in food, drinks, restrooms and places to rest. Choose a path to check a site, or use **Plan several** to set a budget and try a group of facilities. Click a numbered site to leave it out. The coverage preview counts each path tile once. You can undo the whole order.
+- **Exhibits** compares sightings, crowds and the view from each side. Select a quieter approach, highlight a habitat or pause new visits. **Facilities** shows lines, prices and turnaways.
+- **Cleanliness** helps place bins, send a worker to a mess or assign a path patrol. **Events** shows conflicts between feeding talks and marine shows. **Gate & tickets** controls admission and how many guests can enter. Groups stay together.
+- **Trails** lets you create up to twelve named walks. Click two to ten exhibits in order or ask for suggestions. You can also start at a favorite exhibit with **Exhibits → Start trail**. Select **Shorten route** to find a shorter order through the same viewing spots. Estimates include the return to the gate.
+
+Choose an ink color and **Path markers**. Numbered stops can stand alone or go with a line of fish, paw prints or leaves. Select **No markers** for a plain path. Pick a service below the map to check the route. **Plan facilities** targets uncovered stretches and considers doors on nearby side paths too.
+
+After **Save trail**, the gate offers the walk to arriving groups. A party picks at most one card, with time to stop for food, shows and rest. Pause sign-ups to let groups finish. The **Report** counts arrivals, completed stops and actual animal sightings separately. Click a stop to see why parties dropped out or choose **Follow** to watch one family's day and see its stamps. Editing the stops starts a new report. Groups already walking keep their cards.
 
 ## Controls and saves
 

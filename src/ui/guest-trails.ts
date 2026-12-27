@@ -2,7 +2,7 @@ import { itemOf, lockReason } from './catalogue.ts';
 import { planServices } from './service-plan.ts';
 import { isAdult } from '../sim/animals.ts';
 import { SPECIES } from '../content/index.ts';
-import { INKS, MAX_TRAILS, MAX_TRAIL_STOPS, sameOrder, TRAIL_INK, TRAIL_TITLE, type Trail, type TrailPlan } from '../core/trails.ts';
+import { INKS, MAX_TRAILS, MAX_TRAIL_STOPS, sameOrder, TRAIL_INK, TRAIL_TITLE, type Trail, type TrailMarks, type TrailPlan } from '../core/trails.ts';
 import { cleanText } from '../core/text.ts';
 import { TICKS_PER_SEC, type BuildingId, type GuestNeed } from '../core/types.ts';
 import type { Visits } from '../core/visiting.ts';
@@ -19,6 +19,7 @@ import { trailReport } from './trail-report.ts';
 
 const services:Record<GuestNeed,string>={hunger:'Food',thirst:'Drinks',bladder:'Restrooms',energy:'Rest'};
 const offers:Record<Visits,string>={regular:'Regular · 38%',featured:'Featured · 78%',quiet:'Quiet · 12%',pause:'Pause sign-ups'};
+const markers:Record<TrailMarks,string>={stops:'Numbered stops',paw:'Paw prints',leaf:'Leaves',fin:'Reef fish',none:'No markers'};
 const tips='Share of arriving parties who consider this trail. A family picks one walk that fits its day.';
 const names=(q:TrailStop)=>q.e?.name??'Missing exhibit';
 function select<T extends string>(label:string,choices:Record<T,string>,initial:T,change:(value:T)=>void){
@@ -58,7 +59,7 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
   let saved:Trail|undefined,plan:TrailPlan,mode:'report'|'edit'='edit',previous=false,need:GuestNeed|undefined;
   let theme='near',size=4,filter='',confirm=false;
   function open(t?:Trail,anchor?:number){
-    saved=t;plan=t?{name:t.name,offer:t.offer,color:t.color,stops:t.stops.slice()}:newPlan(anchor);
+    saved=t;plan=t?{name:t.name,offer:t.offer,color:t.color,stops:t.stops.slice(),markers:t.markers??'stops'}:newPlan(anchor);
     mode=t?'report':'edit';previous=confirm=false;filter='';
     draw();
   }
@@ -125,7 +126,7 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     const hint=mode==='edit'?'Click exhibits to add or remove stops.':'Choose Edit to change this walk.';
     const issue=n<2?'Choose at least 2 exhibits':rows.some(q=>q.issue)?'Sign-ups on hold · Check marked stops':
       long?'Too long for a visit · Shorten this trail':plan.offer==='pause'?'New sign-ups paused':
-      n>4||trip.ticks>=700?'Long outing · Allow for breaks':'Ready for visitors';
+      n>4||trip.ticks>=700?'Long outing · Allow for breaks':'Ready for guests';
     const time=Math.ceil(trip.ticks/TICKS_PER_SEC);
     fill(line,h('b',{class:n>=2&&!trip.ready?'gt-warn':''},icon(trip.ready?'check':'signpost'),issue),
       steps&&n>0?h('small',{title:'Estimated time at normal speed, including the return to the gate. Guests may take longer to stop for food or a show.'},
@@ -201,7 +202,7 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     count.value=String(size);count.onchange=()=>size=Number(count.value);
     function writable(){
       const name=cleanText(plan.name,TRAIL_TITLE);
-      saveBtn.disabled=!name||rows.length<2||!!saved&&sameOrder(saved.stops,plan.stops)&&saved.name===name&&saved.offer===plan.offer&&saved.color===plan.color;
+      saveBtn.disabled=!name||rows.length<2||!!saved&&sameOrder(saved.stops,plan.stops)&&saved.name===name&&saved.offer===plan.offer&&saved.color===plan.color&&(saved.markers??'stops')===(plan.markers??'stops');
     }
     box.oninput=()=>{plan.name=box.value;writable();};
     writable();
@@ -211,7 +212,10 @@ export function guestTrails(app:App,depart:()=>void,status:HTMLElement,r:Visitor
     const arrangement=saved&&!sameOrder(saved.stops,plan.stops);
     return [
       h('div',{class:'gt-settings'},box,colors),
-      h('label',{class:'gt-row gt-offer',title:tips},icon('ticket'),'Offer at entrance',select('Offer at entrance',offers,plan.offer,n=>{plan.offer=n;draw();})),
+      h('div',{class:'gt-row gt-options'},
+        h('label',{title:tips},'Offer at entrance',select('Offer at entrance',offers,plan.offer,n=>{plan.offer=n;draw();})),
+        h('label',{title:'Optional inlays on existing paths. Choose a motif to mark the way to each numbered stop.'},'Path markers',
+          select('Path markers',markers,plan.markers??'stops',n=>{plan.markers=n;draw();}))),
       h('div',{class:'gt-suggest'},select('Trail theme',{...presets,near:rows.length?'From stop 1':'Near the gate'},theme,n=>theme=n),
         count,btn('Suggest',suggest,{title:'Replace the stops with a short walk. If possible, begin at your first stop.'})),
       rows.length<MAX_TRAIL_STOPS&&chooseStop(),

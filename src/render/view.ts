@@ -1,3 +1,4 @@
+import { Inlays } from './view-trails.ts';
 import { clamAt } from '../core/clams.ts';
 import { pinniped } from '../sim/coastal.ts';
 import { branchTree } from '../sim/lodge.ts';
@@ -61,6 +62,7 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly transit: TransitView;
+  readonly inlays:Inlays;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
   private sky: WeatherView;
@@ -95,6 +97,7 @@ export class Stage {
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
     this.transit = new TransitView(this.scene, this.shade, sim);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
+    this.inlays=new Inlays(this.scene,this.shade,this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
     this.offs.push(
@@ -468,6 +471,7 @@ export class Stage {
     const sel = this.marks.selected, looks: Sightline[] = []; if (ghost && ghost.kind !== 'paint' && this.hover) looks.push(this.hover); if (sel && sel.type !== 'exhibit' && sel.type !== 'building') { const s = this.where(sel, alpha); if (s) looks.push(s); }
     const trial = ghost?.kind === 'paint' ? ghost : null; this.houses.dress(sim, trial); this.barriers.dress(sim, trial);
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
+    this.inlays.sync(sim);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     this.animals.roofSeen=this.houses.roofSeen;
     this.people.onStage??=id=>this.animals.away(id);
@@ -489,7 +493,7 @@ export class Stage {
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.transit, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.transit, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 

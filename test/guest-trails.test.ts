@@ -1,3 +1,4 @@
+import { pathInlays } from '../src/render/view-trails.ts';
 import { alongTrail, coveragePercent, visitorReport } from '../src/sim/guest-report.ts';
 import { reviewServices, servicePlan } from '../src/sim/service-plan.ts';
 import test from 'node:test';
@@ -227,4 +228,22 @@ test('undoing a name change keeps the attendance recorded while the new name was
   assert.equal(s.state.trails![0].name,p.name);
   assert.equal(s.state.trails![0].current!.joined,people(g));
   assert.equal(s.state.trails![0].current!.stops[0].seen,people(g));
+});
+
+test('numbered inlays share rails, respect the chosen print and never cross unpaved ground',()=>{
+  const s=smallZoo(),p={...plan(s,3),markers:'leaf' as const};
+  issue(s,p);
+  const route=issue(s,{...p,name:'Lagoon',markers:'fin',color:'rose',stops:p.stops.slice().reverse()});
+  const before=saveSim(s),map=pathInlays(s);
+  assert.equal(saveSim(s),before);
+  const first=trailStop(s,p.stops[0]);
+  assert.deepEqual(map.get(first.tile)?.map(m=>[m.number,m.color]),[[1,'lagoon'],[3,'rose']]);
+  assert.ok([...map.values()].flat().some(m=>m.style==='fin'));
+  assert.ok([...map.values()].flat().some(m=>m.style==='leaf'));
+  assert.ok([...map.keys()].every(t=>s.state.world.path[t]));
+  assert.deepEqual(pathInlays(loadSim(before)),map);
+  must(s,{type:'trail',id:route.id,plan:{...p,name:'Lagoon',markers:'none'}});
+  assert.ok(![...pathInlays(s).values()].flat().some(m=>m.color==='rose'));
+  assert.ok(s.undo().ok);assert.deepEqual(pathInlays(s),map);
+  assert.ok(!s.apply({type:'trail',plan:{...p,markers:'fake' as 'fin'}}).ok);
 });

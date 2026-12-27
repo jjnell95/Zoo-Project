@@ -15,13 +15,14 @@ export function editTrail(c:SimCore,cmd:Extract<Command,{type:'trail'}>):Plan{
     if(!was)return no('Choose the trail to retire.');
     list.splice(index,1);
   }else{
-    if(!validPlan(plan))return no(`Give your trail a name and choose 2–${MAX_TRAIL_STOPS} different exhibits.`);
+    if(!validPlan(plan))return no(`Give your trail a name and choose 2 to ${MAX_TRAIL_STOPS} different exhibits.`);
     if(!was&&list.length>=MAX_TRAILS)return no(`This zoo has all ${MAX_TRAILS} trails. Edit or retire one first.`);
     if(list.some(t=>t!==was&&t.name.toLowerCase()===plan.name.toLowerCase()))return no('Pick a different name. There is already a trail with this name.');
     if(plan.stops.some(id=>!c.d.byId.exhibit(id)&&!was?.stops.includes(id)))return no('One of these exhibits is missing. Replace it or remove the stop.');
     const same=was&&sameOrder(was.stops,plan.stops);
-    if(same&&was.name===plan.name&&was.offer===plan.offer&&was.color===plan.color)return no('This trail is up to date.');
+    if(same&&was.name===plan.name&&was.offer===plan.offer&&was.color===plan.color&&(was.markers??'stops')===(plan.markers??'stops'))return no('This trail is up to date.');
     next={...(same?was:{id:s.nextId}),...plan,stops:[...plan.stops]};
+    if(plan.markers===undefined)delete next.markers;
     if(next.offer==='pause'&&was){
       const offer=was.offer==='pause'?was.resume:was.offer;
       if(offer)next.resume=offer;
