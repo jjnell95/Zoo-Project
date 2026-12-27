@@ -469,7 +469,7 @@ export class AnimalRenderer {
             angDiff(k.heading,Math.atan2(a.ty-k.z,a.tx-k.x)));
         }
       }
-      if (k.rig.legs.length && !c.bath && !c.ledge && !c.pondMeal && !a.aloft && L.walk !== 'sprawl' && (c.act !== 'swim' || shore && shore.stroke < .96) && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
+      if (k.rig.legs.length && !c.bath && !c.ledge && !c.pondMeal && !a.aloft && (L.walk !== 'sprawl'||L.croc) && (c.act !== 'swim' || shore && shore.stroke < .96) && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, shore ? y-k.sink : y);
       } else if(k.beach && half*dots>7){
@@ -1181,6 +1181,10 @@ export class AnimalRenderer {
         c.phase=(c.phase+Math.min(v*cadence/r.spec.len*(c.power===undefined?1:.58+.42*c.power)+idle,TOP_CADENCE)*dt)%64;
       }
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(travel / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
+      if(r.plan.croc){
+        const cadence=Math.min(1.22,v/(r.spec.len*.57));
+        c.sweep=((c.sweep??c.seed)+dt*(cadence+.137*(1-c.mv)))%64;
+      }
       c.turn += (angDiff(old, k.heading) / step - c.turn) * soft; c.climb += (Math.atan2(y - k.y, Math.max(gone, 0.3 * dt)) - c.climb) * soft;
     }
     if (act === 'fly' || act === 'perch'||c.ledge) c.mv = c.run = 0;
@@ -1382,7 +1386,11 @@ export class AnimalRenderer {
     }
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
-    return { wingspan, seated, sniff, dive:actor?.cue.river?.reveal??actor?.cue.dive??0, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
+    // The roof of a long snout lies just under the surface between the
+    // eyes and nostrils. Ease the near reflection over a floating animal.
+    const dive=actor?.cue.river?.reveal??actor?.cue.dive??0;
+    const reveal=r.plan.croc?Math.max(dive,.51*(actor?.cue.shore?.stroke??0)):dive;
+    return { wingspan, seated, sniff, dive:reveal, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, reach, (high-b.min.y)*s) };
   }
   /** Part tall grass and soft fronds with the actual feet, head and

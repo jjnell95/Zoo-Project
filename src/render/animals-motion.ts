@@ -1,3 +1,4 @@
+import { riverLeg } from './animals-croc-motion.ts';
 import type { ClamMeal } from '../core/clams.ts';
 import { haulPose, onBeach, probeClam, type Hauler } from './animals-pinnipeds.ts';
 import type { Ambush } from '../core/bottom-hunt.ts';
@@ -87,6 +88,7 @@ export interface Plan {
   tilt: number;                              // 0 stays upright on a slope, 1 follows it
   waterline: number;                         // height of the surface on the floating body, 0 belly .. 1 back
   swimPitch: number;
+  croc?:boolean;                            // low axial swimmer, independent fore and hind contacts
   bottomWalker?: V3;                         // nostrils of a hippo, in standing coordinates
   wade: boolean;                             // long legs: walks through ponds instead of swimming them
   rear: number;                              // body angle when sitting or feeding upright
@@ -174,6 +176,7 @@ export interface Cue {
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
   river?:import('../core/hippos.ts').Crossing;
+  sweep?:number;                             // crocodile tail cycle independent of steps
   shore?: Bank;                             // contact and buoyancy along a natural bank
   pondMeal?:PondPose;
   paddle?:boolean;
@@ -1346,7 +1349,11 @@ export function animate(r: Rig, c: Cue): Joints {
       fy+=h*free*((l.front?.232:.092)*gather+.317*extend);
       fx+=h*free*(l.front?1:-1)*(.429*extend-.116*gather);
     }
-    if (l.sprawl) { sprawl(r, l, J, p, fx, fy, t); continue; }
+    if(l.sprawl){
+      if(L.croc)riverLeg(J,c,l,i,ph,duty,fx,fy);
+      else sprawl(r,l,J,p,fx,fy,t);
+      continue;
+    }
     if(jump){fx-=jump*h*(l.side>0?.3:.12);fy+=jump*.27;}
     // A forepaw lifts and reaches ahead, then rakes the ground on the
     // return stroke. Solve the elbow after picking the paw target.

@@ -1139,3 +1139,33 @@ test('sea turtle wrists bend through a full stroke and clear an arched passage o
     assert.ok(maxBend>.05*length&&low<-.24*length&&high>.22*length,species+' lacks a stroke');
   }
 });
+
+test('crocodilians glide with the eyes and nostrils clear, feet trailing and a travelling tail stroke',()=>{
+  for(const id of ['crocodile','alligator','spectacled_caiman','saltwater_crocodile','gharial'] as const){
+    for(const male of [false,true])for(const young of [false,true]){
+      const r=rigOf(id,male,young);
+      let left=0,right=0;
+      for(let step=0;step<48;step++){
+        const sweep=step/48,c=cue('swim',{male,grown:young?.15:1,mv:.94,speed:1,phase:.37,sweep,t:5+sweep});
+        settle(r,c);
+        const j=animate(r,c),m=j.m;
+        function at(i:number,x:number,y:number,z:number,row=1){
+          const o=i*12+row*4,p=r.parts[i].at;
+          return (x-p[0])*m[o]*j.sx[i]+(y-p[1])*m[o+1]*j.sy[i]+(z-p[2])*m[o+2]*j.sz[i]+m[o+3];
+        }
+        const nose=at(r.head,r.muzzle[0]-.047,.401,0)-r.float;
+        assert.ok(nose>.005&&nose<.078,id+' nose at '+nose);
+        assert.ok(at(r.head,1.076,.472,.155)>r.float&&at(r.neck[0],.764,.46,0)>r.float);
+        const tip=at(r.tail.at(-1)!,-2.17,.135,0,2);
+        left=Math.min(left,tip);right=Math.max(right,tip);
+        for(const l of r.legs){
+          const [x,y,z]=l.sole;
+          assert.ok(at(l.lower,x,y,z,0)<l.hip[0]-.23);
+          const toe=at(l.lower,x+.17,.016,z);
+          assert.ok(toe<.245&&toe>0,id+' toe at '+toe);
+        }
+      }
+      assert.ok(left<-.24&&right>.24,id+' tail sweeps both ways');
+    }
+  }
+});
