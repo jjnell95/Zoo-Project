@@ -1,3 +1,4 @@
+import { placeOnReef } from './reef-contact.ts';
 import { releaseRaft } from './otter-raft.ts';
 import { releaseBrood } from './brood.ts';
 import { sleepFloor } from './animal-mind.ts';
@@ -62,6 +63,7 @@ export function spawnAnimal(s: Sim, species: SpeciesId, sex: 'm' | 'f', x: numbe
   // In a paused park or a building plan the first frame can last all
   // afternoon. Start a swimmer at its waterline even before the first tick.
   if (!tank && sp.water==='swim' && wetAt(s,tileAt(s,a.x,a.y))) a.act='swim';
+  if(tank)placeOnReef(s,a);
   const absent=o.mateColors?{colors:o.mateColors}:undefined;
   inheritColor(a,st.seed,mum??absent,dad??absent,o.color);
   st.animals.push(a);

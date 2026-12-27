@@ -1,3 +1,4 @@
+import { octopod, ReefContact } from '../sim/reef-contact.ts';
 import { Currents } from './view-currents.ts';
 import { swimAt } from '../core/currents.ts';
 import { reefFood } from '../sim/reef-life.ts';
@@ -222,6 +223,7 @@ interface Actor {
   hue?: [number, number, number];    // what a seadragon has made of its colours to match the weed beside it
   spine?: Float32Array;
   brow?: THREE.Vector4;
+  arms?: Float32Array;
   x: number; y: number; z: number; heading: number; scale: number; floor: number; sink: number; nextLook: number; ground: number; slope: number; bank: number; away: boolean;
   size: number; tone: [number, number, number]; apart: number;       // apart: how much lighter or darker than life it is drawn, to stand out from the ground
 }
@@ -463,6 +465,16 @@ export class AnimalRenderer {
         writeMatrix(this.sole.elements,0,J,i);
         const point=this.catchAt.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1],0).applyMatrix4(this.sole);
         this.currents.take(a.current.at,point,c.current.feed);
+      }
+      if(c.reef&&dots>68&&c.p.fan<.985){
+        // Keep the flexible plants in contact with the moving arms,
+        // even on a motionless animal. Leave room for a second swimmer.
+        const arms=k.arms??=new Float32Array(12);
+        for(let i=0;i<4;i++){
+          const tip=J.at('tip'+(i<2?i:i+4));
+          writeMatrix(this.sole.elements,0,J,tip);
+          this.catchAt.set(.208,-.022,0).applyMatrix4(this.sole).toArray(arms,i*3);
+        }
       }
       if(c.reefBite&&dots>46&&c.reefBite.engage>0){
         const r=k.rig,i=Math.max(0,r.head),at=r.parts[i].at;
@@ -951,6 +963,9 @@ export class AnimalRenderer {
     c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
+    if(octopod(a.species)&&sim.d?.propsAt&&this.dots>54){
+      (c.reef??=new ReefContact()).at(sim,a.exhibit,x,z,y,k.heading,k.scale);
+    }else c.reef=undefined;
     c.current=swimAt(a,sim.state.tick-1+alpha);
     c.raft=raftAt(a,sim.state.tick-1+alpha);
     c.shell=shellAt(a,sim.state.tick-1+alpha);
@@ -1243,6 +1258,11 @@ export class AnimalRenderer {
       motion.push(k.x,y,k.z,radius,h,dx,dz,strength);
       if(lead)motion.trail(k.a.id,dt);
       const q=k.brow;
+      if(lead&&k.arms&&k.cue.reef&&k.cue.p.fan<.985&&this.dots>68){
+        const r=clamp(.176*long,.088,.196);
+        for(let i=0;i<12;i+=3)motion.push(k.arms[i],k.arms[i+1],k.arms[i+2],r,r+.051,
+          (k.arms[i]-k.x)/long,(k.arms[i+2]-k.z)/long,.83*(1-k.cue.p.fan));
+      }
       if(q&&q.w>0&&k.cue.reefBite){
         const {engage,reach,jaw}=k.cue.reefBite;
         // The snout parts the stems on approach. The remaining blades

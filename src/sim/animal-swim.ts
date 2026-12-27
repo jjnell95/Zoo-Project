@@ -1,3 +1,4 @@
+import { octopod, reefLevel } from './reef-contact.ts';
 import { current } from '../core/currents.ts';
 import { inviteCurrent, passCurrent, rideCurrent, ridesCurrent } from './currents.ts';
 import { floatTogether, raft, releaseRaft } from './otter-raft.ts';
@@ -405,6 +406,15 @@ function crawl(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Ani
     if (advance(s, a, a.tx, a.ty, gait, was, peers, b => bodyFor(s, b)) !== 'going') arrive();
   }
   // It climbs over what is on the floor instead of swimming above it.
+  if(octopod(sp.id)&&a.act!=='swim'){
+    const floor=reefLevel(s,a.exhibit,a.x,a.y);
+    const reach=a.act==='walk'?sp.speed*.112:0;
+    const near=reach?reefLevel(s,a.exhibit,a.x+reach*Math.cos(a.heading),a.y+reach*Math.sin(a.heading)):0;
+    const target=Math.max(floor,near*.64)+.002;
+    a.pz=a.z;
+    a.z+=clamp((target-a.z)*.49,-.071,.092);
+    return;
+  }
   const bed=tankBed(s,a,bodyFor(s,a),going?sp.speed*.087:0);
   const clearance=sp.id==='epaulette'?.074*growth(s,a):sp.id==='frogfish'?.157*growth(s,a):sp.id==='axolotl'?.002:.02;
   const base=Math.min(TANK_DEPTH-.45,bed.ahead);

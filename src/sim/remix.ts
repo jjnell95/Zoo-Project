@@ -1,3 +1,4 @@
+import { placeOnReef } from './reef-contact.ts';
 // Start a separate custom scenario from the layout of a running park.
 // Reuse the ground, construction and selected residents. A new simulation
 // supplies the calendar, accounts, mail, counters, research and goals.
@@ -105,6 +106,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   if(text.length>MAX_SAVE_CHARS) throw Error('This park is too large for a scenario file.');
   const plan=loadSim(text) as SimCore;
   for(const a of plan.state.animals){
+    placeOnReef(plan,a);
     const fit=suitability(plan,a);
     if(fit.parts.length)a.suitability=fit.score;
   }

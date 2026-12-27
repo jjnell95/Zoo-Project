@@ -1,81 +1,15 @@
 import type { RigSpec } from './animals-motion.ts';
 import { afloat } from './animals-marine.ts';
-import { bands, blot, shade, type V3 } from './animals-rig.ts';
-import { clamp } from '../core/grid.ts';
+import { bands, type V3 } from './animals-rig.ts';
+import { octopusBody, octopusPose } from './animals-octopus.ts';
 
 const TAU=2*Math.PI;
 
-// Eight opposing arms pull in sequence. A jet folds the arms back
-// beneath the head, with the mantle leading the whole animal.
 const blue_ring:RigSpec={
   size:.16,len:1.63,young:.31,
   sitter:c=>{c.mv=.23;c.phase=.31;},
-  plan:afloat({axis:'none',amp:0,stride:.616,idle:.256,limber:0},{
-    pose(j,c){
-      const v=c.p.fan,t=c.t+c.seed*6,a=c.phase*TAU;
-      const pulse=.5-.5*Math.cos(a*2);
-      j.rz[0]=v*(-1.77+clamp(c.climb,-.55,.55))+.046*Math.sin(2*t);
-      j.oy[0]+=.161*v;
-      j.rx[0]=clamp(c.turn*.21,-.27,.27)*v;
-      j.sx[0]=j.sz[0]=1+.054*Math.sin(t*2.99)-.127*pulse*v;
-      j.sy[0]=1+.13*pulse*v;
-      for(let i=0;i<8;i++){
-        const azimuth=TAU*(i+.5)/8;
-        const phase=a+i*2.381;
-        const step=c.mv*Math.max(0,Math.sin(phase));
-        const wrist=j.at('arm'+i);
-        j.ry[wrist]=-azimuth+.17*Math.cos(phase)+.093*Math.sin(t*.944+1.73*i);
-        j.rz[wrist]=(1-v)*(.32*step+.061*Math.sin(t+i*.71)+.3*c.p.still)-v*(1.216+.239*pulse+.073*Math.sin(i));
-        if(i%2===0){
-          const tip=j.at('curl'+i);
-          j.ry[tip]=.537*Math.cos(t*1.803+i*.373)*(1-v)+.09*Math.sin(phase);
-          j.rz[tip]=(1-v)*(.213*Math.sin(t*2.26+i)+.18*c.p.curl)-.232*v;
-        }
-      }
-    }
-  }),
-  build(b){
-    const gold='#D99934',fawn='#CE812C',dark='#201633',blue='#28B4FF';
-    b.part('torso',null,[0,0,0],s=>{
-      s.limb([[0,.012,.211],[.031,.098,.224],[.063,.187,.162],[.071,.286,.136],[.016,.317,.106]],
-        shade(fawn,gold,'#F2D07C'),{seg:10});
-      s.limb([[.031,.272,.102],[-.07,.387,.18],[-.242,.442,.204],[-.344,.521,.145],[-.433,.577,.058]],
-        shade('#875123',gold,'#FFBC43'),{seg:9});
-      for(const [x,y,r] of [[-.347,.513,.057],[-.227,.399,.053],[-.165,.547,.064],[-.063,.42,.052],
-        [.009,.158,.046],[.086,.211,.038],[-.114,.283,.035],[.126,.096,.058]]){
-        s.stamp(blot(x,y,r,8,.09),dark,{eps:.004});
-        s.stamp(blot(x,y,r*.78,8,.05),blue,{eps:.008});
-        s.stamp(blot(x,y,r*.44,8,.03),dark,{eps:.012});
-      }
-      for(const d of [-1,1]){
-        s.limb([[.106,.23,.063],[.134,.284,.06],[.118,.339,.036]],'#F6B536',{z:.128*d,seg:7});
-        s.stud([.167,.299,.156*d],[.32,.13,.89*d],.032,.031,dark,{long:1.24});
-        s.stud([.172,.312,.182*d],[.55,.29,d],.008,.005,'#FFF9D5');
-      }
-      s.limb([[.02,.178,.047],[-.067,.14,.035]],'#E0B360',{z:[.099,.176],seg:5});
-    });
-    // Share meshes by alternating the bend of each arm.
-    for(let i=0;i<8;i++){
-      const odd=i%2===1,dir=i%4<2?1:-1;
-      b.part('arm'+i,'torso',[0,.088,0],s=>{
-        const end=odd?.727:.483;
-        s.tube([[.027,.101,0],[.186,.094,.016*dir],[.32,.053,.042*dir],
-          [end,.031,(odd?.176:.092)*dir]],[.09,.078,.056,odd?.008:.039],gold,5);
-        for(let k=0;k<(odd?3:2);k++){
-          const x=.223+k*.122,y=k===0?.167:k===1?.103:.077;
-          const z=dir*(.018+k*.041);
-          s.stud([x,y,z],[0,1,0],.042-k*.006,.012,dark,{sides:7});
-          s.stud([x,y+.008,z],[0,1,0],.032-k*.005,.014,blue,{sides:7});
-          s.stud([x,y+.019,z],[0,1,0],.016-k*.003,.007,dark,{sides:6});
-        }
-      });
-      if(!odd)b.part('curl'+i,'arm'+i,[.454,.031,.082*dir],s=>{
-        s.tube([[.441,.033,.082*dir],[.629,.019,.049*dir],[.753,.022,-.031*dir],
-          [.798,.073,-.086*dir],[.773,.119,-.141*dir]],[.046,.024,.017,.009,.002],fawn,4);
-      });
-    }
-    b.muzzle=[.191,.112];
-  },
+  plan:afloat({axis:'none',amp:0,stride:.369,idle:.153,limber:0},{pose:octopusPose}),
+  build:b=>octopusBody(b,true),
 };
 
 // The contraction of the bell leads the stroke. A second wave passes

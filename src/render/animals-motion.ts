@@ -1,3 +1,4 @@
+import type { ReefContact } from '../sim/reef-contact.ts';
 import type { CurrentPose } from '../core/currents.ts';
 import type { ShellMotion, RaftMotion } from '../core/otter.ts';
 import type { TwigPose } from './animals-lodge.ts';
@@ -178,6 +179,7 @@ export interface Cue {
   wallow?:Wallow;
   dust?:Dust;
   reefBite?:ReefMotion;
+  reef?:ReefContact;
   current?:CurrentPose;
   shell?:ShellMotion;
   raft?:RaftMotion;

@@ -1,3 +1,4 @@
+import { octopusBody, octopusPose } from './animals-octopus.ts';
 import { seaOtter } from './animals-sea-otter.ts';
 // Tank animals, and the elasmosaur that shares their way of life. Drawn stretched out along y=0, nose to +x, in metres.
 // The travelling wave, the pitch and the bank come from the animator. Here each one is given its own stroke.
@@ -450,38 +451,11 @@ const manta_ray: RigSpec = {
 };
 
 /* ------------------------------------------------------------------ giant Pacific octopus */
-const BRICK = '#B4492F', BRICK_D = '#8C3526', PINKISH = '#F0C9B4', ARMS = 8;
-const octopus: RigSpec = {
-  size: 0.45, len: 1.75, young: 0.25,
-  plan: afloat({ axis: 'none', amp: 0, stride: 0.8, idle: 0.3, limber: 0 }, {
-    pose: (j, c) => {
-      // Drawn standing on the floor. On foot the arms take turns to reach and pull. To jet it tips over, trails them all, and goes mantle first.
-      const p = c.p, g = p.fan, hide = p.hx, t = c.t, gait = c.phase * TAU, still = 1 - 0.8 * p.still, pump = g * Math.max(0, Math.sin(gait * 2)), puff = 0.035 * Math.sin(t * 1.6 + c.seed * 9);
-      j.rz[0] = -1.78 * g + (0.1 * Math.sin(t * 0.7 + c.seed * 9) + 0.35 * hide + 0.12 * p.head) * (1 - g) + clamp(c.climb) * g; j.rx[0] = c.turn * 0.4 * g; j.ry[0] = -p.hyaw * 0.5 * (1 - g); j.oy[0] = 0.2 * g - 0.07 * hide - 0.04 * p.limp + 0.02 * Math.sin(gait * 2) * c.mv * (1 - g);
-      j.sy[0] = j.sz[0] = 1 + puff - 0.12 * pump; j.sx[0] = 1 + 0.08 * pump;
-      for (let i = 0; i < ARMS; i++) {
-        const a = 1 + i, q = 9 + i, az = ((i + 0.5) / ARMS) * TAU, f = Math.cos(az), w = gait + i * 2.36, slow = t * (0.7 + 0.13 * (i % 3)) + i * 1.9 + c.seed * 9, step = c.mv * (1 - g), idle = still * (1 - g) * (1 - c.mv * 0.6);
-        const reach = Math.max(0, Math.sin(w)), feel = p.curl * (i === 0 || i === ARMS - 1 ? 1 : 0) * (0.5 + 0.5 * Math.sin(t * 2.2 + i));
-        j.ry[a] = -az * (1 - g) - (az + 0.2 * Math.sin(gait * 2 + i)) * g + step * 0.2 * Math.sin(w) * Math.sin(az) + idle * 0.12 * Math.sin(slow);
-        j.rz[a] = step * 0.38 * reach + feel * 0.7 + hide * 0.25 - g * (1.36 + 0.12 * Math.cos(az)) + g * 0.26 * pump * 1.2;
-        j.ry[q] = (1 - g) * ((i % 2 ? 0.55 : -0.55) * (1 + 0.6 * hide + 0.5 * p.limp) + idle * 0.5 * Math.sin(slow * 1.3) + step * 0.35 * Math.sin(w - 1)) ;
-        j.rz[q] = -j.rz[a] * (1 - g) * 0.85 + (1 - g) * (0.12 * idle * (1 + Math.sin(slow * 1.1 + 1)) + feel * 0.5) + g * (0.12 * Math.sin(gait * 2 - 1.3 + f) - 0.1);
-      } } }),
-  build(b) {
-    b.part('torso', null, [0, 0.16, 0], s => {
-      s.limb([[0.02, 0.045, 0.3, 0.3], [0.01, 0.13, 0.19, 0.2], [-0.01, 0.25, 0.135, 0.15], [-0.06, 0.35, 0.115, 0.115]], (a, i) => (i === 0 ? '#A8432D' : BRICK), { seg: 8, caps: 'none' });              // the web between the arms, and the head
-      s.limb([[-0.03, 0.33, 0.115, 0.12], [-0.13, 0.4, 0.165, 0.175], [-0.29, 0.485, 0.182, 0.19], [-0.44, 0.55, 0.13, 0.14], [-0.53, 0.585, 0.04, 0.045]], shade(BRICK_D, BRICK, '#C76B4B', 60, 130), { seg: 8 });
-      for (const [x, y, r] of [[-0.17, 0.47, 0.03], [-0.31, 0.55, 0.034], [-0.27, 0.42, 0.028], [-0.41, 0.52, 0.026], [-0.02, 0.2, 0.026], [-0.12, 0.35, 0.024]]) s.stamp(blot(x, y, r, 5, 0.2), PINKISH, { min: 0.4 });
-      for (const z of [1, -1]) { s.limb([[0.02, 0.28, 0.05], [0.03, 0.335, 0.045], [0.035, 0.365, 0.02]], BRICK_D, { seg: 6, z: 0.115 * z }); s.box(0.05, 0.02, 0.012, INK, [0.035, 0.325, 0.158 * z]).box(0.066, 0.034, 0.008, '#F1D9A6', [0.035, 0.325, 0.154 * z]); }
-      s.limb([[0.0, 0.2, 0.045], [-0.09, 0.17, 0.032]], PINKISH, { seg: 5, z: [0.1, 0.17] });       // siphon
-    });
-    const under: Paint = a => (a > 100 ? PINKISH : a < 40 ? BRICK_D : BRICK);
-    for (let i = 0; i < ARMS; i++) b.part('arm' + i, 'torso', [0, 0.1, 0], s => { s.limb([[0.08, 0.1, 0.075, 0.085], [0.26, 0.088, 0.066, 0.07], [0.46, 0.052, 0.05, 0.052]], under, { seg: 6, caps: 'none', z: [0, 0.035, 0] }); }, { same: 'arm0' });
-    for (let i = 0; i < ARMS; i++) b.part('tip' + i, 'arm' + i, [0.45, 0.052, 0], s => s.limb([[0.44, 0.053, 0.05, 0.052], [0.59, 0.038, 0.039, 0.04], [0.73, 0.028, 0.028, 0.029], [0.84, 0.035, 0.019, 0.019], [0.89, 0.065, 0.011, 0.011], [0.87, 0.09, 0.003, 0.003]], under, { seg: 5, caps: 'none', z: [0, -0.03, -0.1, -0.2, -0.27, -0.3] }), { same: 'tip0' });
-    b.muzzle = [0.1, 0.3];
-  },
+const octopus:RigSpec={
+  size:.45,len:1.75,young:.25,
+  plan:afloat({axis:'none',amp:0,stride:.357,idle:.13,limber:0},{pose:octopusPose}),
+  build:b=>octopusBody(b,false),
 };
-const clamp = (v: number) => (v < -0.7 ? -0.7 : v > 0.7 ? 0.7 : v);
 
 /* ------------------------------------------------------------------ ocean sunfish */
 const TIN = '#93A3A6', TIN_D = '#5E7077', TIN_L = '#DCDDD3';
