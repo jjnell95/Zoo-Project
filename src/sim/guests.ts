@@ -128,11 +128,14 @@ function party(s: Sim): GuestMember[] {
   return out.map(kind => ({ kind, look: Math.floor(rand(r) * 1e9) }));
 }
 const FIRST = 252;
+// A party can come looking for a legend they know lives here.
+// Don't ask for one at a zoo that hasn't added folklore exhibits.
+const wildlife=SPECIES_IDS.filter(id=>SPECIES[id].group!=='cryptid');
 /** Any species at all, each as likely as the next. Those that joined the game after the first 252 take their share from a sliver of every
  *  draw, so that the same luck still brings the same favorites to a zoo as before they were added. */
 function anySpecies(s: Sim): SpeciesId {
-  const more = SPECIES_IDS.length - FIRST, u = rand(s.state) * FIRST, i = Math.floor(u), share = more / SPECIES_IDS.length, left = u - i - (1 - share);
-  return more > 0 && left >= 0 ? SPECIES_IDS[FIRST + Math.min(more - 1, Math.floor(left / share * more))] : SPECIES_IDS[i];
+  const more = wildlife.length - FIRST, u = rand(s.state) * FIRST, i = Math.floor(u), share = more / wildlife.length, left = u - i - (1 - share);
+  return more > 0 && left >= 0 ? wildlife[FIRST + Math.min(more - 1, Math.floor(left / share * more))] : wildlife[i];
 }
 /** Two favourites. Half the time the zoo's own animals are the reason they came. */
 function favourites(s: Sim): SpeciesId[] {
@@ -737,7 +740,7 @@ function look(s: Sim, g: GuestGroup, v: Visit): void {
     const def = SPECIES[a.species], first = !g.seen.includes(a.species), love = g.loves.includes(a.species), young = !isAdult(s, a), about = { animal: a.id, species: a.species, exhibit: a.exhibit };
     if (first) {
       g.seen.push(a.species);
-      stamp(s, g, v, def.group, a.species);
+      stamp(s, g, v, def.group==='cryptid'?'discovery':def.group, a.species);
     }
     saw(s, g, v, a.exhibit, a.species, first);
     if (v.via) {

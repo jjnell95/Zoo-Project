@@ -123,4 +123,3 @@ export function diveIntact(s:Sim,p:Staff,d:Dive){
     return h>=0&&h<=d.level[i]+.001;
   });
 }
-

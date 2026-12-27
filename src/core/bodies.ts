@@ -89,6 +89,7 @@ const BODIES: Partial<Record<SpeciesId, [fore: number, aft: number, half: number
   tuatara:[.38,.62,.11], thorny_devil:[.44,.60,.12], jacksons_chameleon:[.75,.54,.11],
   emerald_boa:[0.56,0.5,0.18], gaboon_viper:[0.56,0.5,0.18], box_turtle:[.58,.43,.28],
   mata_mata:[.59,.43,.23], spectacled_caiman:[.44,.57,.09], saltwater_crocodile:[.48,.53,.09],
+  jackalope:[.5,.52,.2], sasquatch:[.38,.27,.34], yeti:[.38,.27,.34], nessie:[.52,.5,.12],
   wobbegong: [0.53, 0.49, 0.17], moray: [0.44, 0.62, 0.12], seahorse: [0.33, 0.19, 0.1], leafy_seadragon: [0.47, 0.56, 0.06],
   cuttlefish: [0.52, 0.54, 0.23], spider_crab: [0.53, 0.49, 0.46], mahi: [0.49, 0.51, 0.09],
   wrasse: [0.49, 0.52, 0.15], moorish_idol: [0.46, 0.54, 0.12], triggerfish: [0.51, 0.5, 0.14],

@@ -64,4 +64,3 @@ test('only one queen breeds in a mole-rat colony, including when pairing changes
   for(let i=0;i<60;i++)animalMonth(restored);
   assert.deepEqual(restored.state.animals.filter(q=>q.pregnant).map(q=>q.id),[next.id]);
 });
-

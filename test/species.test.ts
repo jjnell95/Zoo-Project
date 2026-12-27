@@ -13,10 +13,10 @@ const land = all.filter(s => s.water !== 'aquatic'), aquatic = all.filter(s => s
 const range = (s: SpeciesDef, k: keyof SpeciesDef, lo: number, hi: number) => { const v = s[k] as number; assert.ok(Number.isFinite(v) && v >= lo && v <= hi, `${s.id}.${k} = ${v}, wanted ${lo}..${hi}`); };
 
 test('every species is defined once under its own id', () => {
-  assert.equal(all.length, 326);
+  assert.equal(all.length, 330);
   for (const id of SPECIES_IDS) assert.equal(SPECIES[id]?.id, id);
   assert.deepEqual(Object.keys(SPECIES).sort(), [...SPECIES_IDS].sort());
-  assert.equal(new Set(all.map(s => s.latin)).size, 325, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 326);
+  assert.equal(new Set(all.map(s => s.latin)).size, 329, 'only the black panther, which is a leopard, shares a Latin name'); assert.equal(new Set(all.map(s => s.name)).size, 330);
 });
 
 test('research gates follow the table in DESIGN.md', () => {
@@ -55,8 +55,12 @@ test('research gates follow the table in DESIGN.md', () => {
   table['cold_country'].push('andean_condor');
   table['reptile_house'].push('tuatara','thorny_devil','jacksons_chameleon','emerald_boa','gaboon_viper','mata_mata','spectacled_caiman','saltwater_crocodile');
   table[''].push('box_turtle');
+  table[''].push('jackalope');
+  table['forest_floor'].push('sasquatch');
+  table['cold_country'].push('yeti');
+  table['saltwater'].push('nessie');
   for (const [node, ids] of Object.entries(table)) for (const id of ids) assert.equal(SPECIES[id].research ?? '', node, id);
-  assert.equal(Object.values(table).flat().length, 326);
+  assert.equal(Object.values(table).flat().length, 330);
 });
 
 test('terrain mixes sum to one and use the right ground', () => {
@@ -120,7 +124,7 @@ test('plants and rocks from home can be placed by the time a species arrives', (
 
 test('numbers stay in range', () => {
   for (const s of all) {
-    range(s, 'cost', 80, 15000); range(s, 'release', 5, 150); range(s, 'popularity', 0, 100); range(s, 'babyAppeal', 1, 2.5);
+    range(s, 'cost', 80, 15000); if(s.group==='cryptid')assert.equal(s.release,0,s.id);else range(s,'release',5,150); range(s, 'popularity', 0, 100); range(s, 'babyAppeal', 1, 2.5);
     range(s, 'lifespan', 6, 40); range(s, 'maturity', 0.5, 5); range(s, 'gestation', 1, 8); range(s, 'breed', 0.04, 0.3); range(s, 'size', 0.15, 3.5);
     range(s, 'space', 6, 90); range(s, 'spaceEach', 1, 40); range(s, 'foliage', 0.05, 0.45); range(s, 'rocks', 0, 2); range(s, 'relief', 0, 4);
     range(s, 'flight', 0.8, 7); range(s, 'force', 1, 96); range(s, 'jump', 0, 5); range(s, 'danger', 0, 3); range(s, 'foodCost', 4, 220); range(s, 'speed', 0.2, 1.2);
@@ -145,7 +149,7 @@ test('text is present, short and in the house style', () => {
     assert.ok(!/[\u2013\u2014!]|\p{Extended_Pictographic}/u.test(t), `${s.id}.${k} punctuation`); assert.ok(!/\s{2}|^\s|\s$/.test(t), `${s.id}.${k} spacing`);
     if (k === 'fact' || k === 'designNote') assert.ok(/\.$/.test(t), `${s.id}.${k} should end with a full stop`);
   }
-  for (const s of all) { assert.equal(s.group === 'prehistoric', s.status === 'EX', s.id); if(s.id==='amur_leopard')assert.equal(s.latin,'Panthera pardus orientalis');else if(s.id==='amur_tiger')assert.equal(s.latin,'Panthera tigris altaica');else assert.match(s.latin, /^[A-Z][a-z]+ [a-z]+$/, s.id); }
+  for (const s of all) { assert.equal(s.group === 'prehistoric', s.status === 'EX', s.id); if(s.group==='cryptid'){assert.match(s.latin,/^Folklore of /);assert.equal(s.status,'MYTH');}else if(s.id==='amur_leopard')assert.equal(s.latin,'Panthera pardus orientalis');else if(s.id==='amur_tiger')assert.equal(s.latin,'Panthera tigris altaica');else assert.match(s.latin, /^[A-Z][a-z]+ [a-z]+$/, s.id); }
   const FARM = /\b(yards?|paddocks?|visitors?|the public|composure|menagerie|posting|acreage|barns?|hay|19\d\d)\b/i; for (const s of all) for (const k of ['fact', 'designNote'] as const) assert.doesNotMatch(s[k], FARM, `${s.id}.${k}`);
   for (const s of all) assert.ok(s.designNote.length <= 130, `${s.id}.designNote is ${s.designNote.length} characters`);
   for (const s of all) assert.equal((s.fact.replace(/\b[A-Z]\./g, '').match(/[.?](\s|$)/g) ?? []).length <= 2, true, `${s.id}.fact rambles`);

@@ -1,3 +1,4 @@
+import { TANK_DEPTH } from '../core/types.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 import { fishTogether, haulOut, shoreLife } from './animal-shore.ts';
 import type {Animal,Sim,SpeciesId} from '../core/types.ts';
@@ -58,6 +59,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(!r||a.escaped)return list;
   const sp=homeSpecies(id,!!s.d.byId.exhibit(a.exhibit)?.tank);
   if(sp.water==='aquatic'){
+    if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
     if(id==='axolotl'||id==='frogfish')list.push({key:'fins',label:id==='axolotl'?'Swim up':'Swim off the reef'});
     if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
@@ -124,6 +126,10 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
+    if(key==='surface')return ()=>{
+      a.tx=a.x;a.ty=a.y;a.tz=TANK_DEPTH-.1;
+      a.plan='swim';a.act='sit';a.actUntil=s.state.tick+169;
+    };
     if(key==='lure')return ()=>{
       a.tx=a.x;a.ty=a.y;a.tz=a.species==='anglerfish'?.9:a.z;
       a.plan=a.species==='anglerfish'?'swim':null;a.act='sit';a.actUntil=s.state.tick+146;

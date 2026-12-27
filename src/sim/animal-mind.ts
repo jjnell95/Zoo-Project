@@ -731,8 +731,15 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
       const g = { mask: maskFor(sp, false), body: stance(s, a) };
       // While the head is down, brace at the water's edge. The walker
       // shoulders most of the detour and the drinker makes smaller steps.
-      keepOff(s, a, g, peers, bodies, 0,dining?Math.min(.016,.11*g.body.half+.002):a.act==='drink'||a.act==='fish'?.009:undefined);
+      const bank=a.act==='drink'||a.act==='fish',x=a.x,y=a.y;
+      keepOff(s, a, g, peers, bodies, 0,dining?Math.min(.016,.11*g.body.half+.002):bank?.009:undefined);
       keepIn(s, a, g, 0, 0,dining?.014:undefined);
+      // Small shoves can add up to a step off the bank during a long
+      // drink or fishing attempt. Keep the feet planted on this tile.
+      if(bank){
+        if(Math.floor(a.x)!==Math.floor(x))a.x=x;
+        if(Math.floor(a.y)!==Math.floor(y))a.y=y;
+      }
     }
   }
 }

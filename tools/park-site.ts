@@ -5,7 +5,7 @@ import type { BuildingId, Command, Rot, SetupKit, StaffRole } from '../src/core/
 
 type Point = [x: number, y: number];
 
-export function parkSite(z: SetupKit) {
+export function parkSite(z: Pick<SetupKit,'sim'|'staff'>) {
   const s = z.sim,
     st = s.state,
     w = st.world;

@@ -75,6 +75,7 @@ export function buildingFacts(d: BuildingDef): string[] {
 export const groupWords = (s: SpeciesDef) => s.groupMax <= 1 ? 'Lives alone' : s.groupMin <= 1 ? `Alone or up to ${s.groupMax}` : `Groups of ${s.groupMin} to ${s.groupMax}`;
 export function speciesFacts(s: SpeciesDef): string[] {
   const f = [`${groupWords(s)}. Needs ${plural(s.space, 'tile')}${s.spaceEach ? `, and ${s.spaceEach} more for each friend` : ''}.`, `Food costs ${money(s.foodCost)} a month.`];
+  if(s.group==='cryptid')f.unshift('A creature from folklore. Care and breeding are imagined.');
   if(s.water==='aquatic')f.push(s.salinity==='fresh'?'Needs a freshwater tank.':'Needs a saltwater tank.');
   if (s.water === 'swim') f.push(`Loves to swim in ${s.salinity === 'salt' ? 'salt' : 'fresh'} water.`); if(pinniped(s.id))f.push('Choose a beach with a saltwater pool or a deep tank in Habitats.'); else if (s.water === 'aquatic') f.push(`Lives in a ${s.salinity === 'fresh' ? 'freshwater' : 'saltwater'} tank.`);
   if (CANOPY_BIRDS.has(s.id)) f.push('Choose Perches under Foliage. Leave a clear route between two branches.');
@@ -157,7 +158,7 @@ export function favorites(sim: Sim, s: SpeciesDef): Item[] {
 /** Animals to show beside a thing because they like it, or because the fence holds them. The ones in the zoo come first. */
 export function fans(sim: Sim, it: Item, most = 6): SpeciesId[] {
   const here = new Set(sim.state.animals.map(a => a.species));
-  const pool = it.tool.kind === 'barrier' ? FENCE_TESTERS : SPECIES_IDS.filter(id => SPECIES[id]);
+  const pool = it.tool.kind === 'barrier' ? FENCE_TESTERS : SPECIES_IDS.filter(id => SPECIES[id]&&(SPECIES[id].group!=='cryptid'||here.has(id)));
   return [...pool].filter(id => suits(sim, it, SPECIES[id])).map(id => ({ id, n: (here.has(id) ? 1000 : 0) + (it.tool.kind === 'barrier' ? FENCE_TESTERS.indexOf(id) * 20 + (sim.canBuy(id).ok ? 30 : 0) : SPECIES[id].popularity + (sim.canBuy(id).ok ? 200 : 0)) })).sort((a, b) => b.n - a.n).slice(0, most).map(x => x.id);
 }
 /** From meek to mighty, and shown the other way round: one glance at who stays in says how strong a fence is. */

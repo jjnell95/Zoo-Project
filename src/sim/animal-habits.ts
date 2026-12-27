@@ -34,6 +34,7 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
+  if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
   if(a.plan==='observe')return FIELD_ACTIONS[a.species]?.[1];
   if(a.act==='swim'&&a.species==='mata_mata')return 'Hunting below the surface';
   if(a.act==='swim'&&(a.species==='saltwater_crocodile'||a.species==='spectacled_caiman'))return 'Patrolling the shallows';

@@ -308,4 +308,3 @@ export const SIERRA:Record<typeof SIERRA_PLANTS[number],Grow>={
   monkeyflower:trumpets(true),penstemon:trumpets(false),
   granite_stack:granite(true),granite_boulder:granite(false),
 };
-

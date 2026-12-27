@@ -55,7 +55,7 @@ function greenery(ids: readonly PropId[]): number {
   const n = new Map<Biome, number>(); for (const id of ids) for (const b of PROPS[id].biomes) if (b !== 'garden') n.set(b, (n.get(b) ?? 0) + 1);
   const home = [...n].reduce<[Biome, number]>((a, b) => (b[1] > a[1] ? b : a), ['garden', 0])[0]; let v = greens.get(home);
   if (v === undefined) {
-    const all = SPECIES_IDS.map(id => SPECIES[id]).filter(q => q.water !== 'aquatic'), own = all.filter(q => q.biome === home), who = own.length ? own : all;
+    const all = SPECIES_IDS.map(id => SPECIES[id]).filter(q => q.water !== 'aquatic'&&q.group!=='cryptid'), own = all.filter(q => q.biome === home), who = own.length ? own : all;
     greens.set(home, v = 1.4 * who.reduce((a, q) => a + idealLeaf(q), 0) / who.length);
   }
   return v;

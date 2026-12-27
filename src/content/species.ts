@@ -2,6 +2,7 @@ import { AQUARIA_LIFE } from './species-aquaria.ts';
 import { UNDERSTORY_LIFE } from './species-understory.ts';
 import { SKY_BIRDS_LIFE } from './species-sky-birds.ts';
 import { HERPS_LIFE } from './species-herps.ts';
+import { LEGENDS_LIFE } from './species-legends.ts';
 import { FOSSIL_COAST } from './species-coast.ts';
 import { LANDSCAPE_LIFE } from './species-habitats.ts';
 import { SOUTH_ASIA } from './species-asia.ts';
@@ -1798,6 +1799,7 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...NORTH_AMERICA,
   ...SOUTH_ASIA,
   ...LANDSCAPE_LIFE,
+  ...LEGENDS_LIFE,
   ...HERPS_LIFE,
   ...SKY_BIRDS_LIFE,
   ...UNDERSTORY_LIFE,

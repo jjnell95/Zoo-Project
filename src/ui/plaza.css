@@ -213,6 +213,9 @@
 .sample-animals .sample-tile :is(.sample-name,small) {padding-inline:.23rem;}
 .sample-animals .sample-sketch {width:100%;border-bottom:1px solid #a9945c;margin:-.28rem 0 .13rem;background:linear-gradient(#bae4f0,#fff3c0 70%,#c6d28f);}
 .sample-marine .sample-sketch {background:linear-gradient(#c7f8f4,#87cdda 61%,#61a5c1);}
+.sample-cryptid .sample-sketch {background:linear-gradient(#e1d2f1,#b1b7df 57%,#8aa9b2);}
+.sample-cryptid small {color:#55386e;}
+.s-MYTH {background:#e1d4ee;color:#422b56;}
 .sample-prehistoric .sample-sketch {background:linear-gradient(#f2ce97,#fce1af 57%,#a9b783);}
 @media(hover:hover) {
   .hp-browse:hover,.sample-open:hover,.sample-tile:hover {border-color:#235837;background:#fffefb;box-shadow:inset 0 0 0 1px #24573b;}

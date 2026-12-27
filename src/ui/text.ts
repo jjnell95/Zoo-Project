@@ -56,7 +56,7 @@ export const boldWord = (n: number) => n >= 0.75 ? 'Fearless' : n >= 0.55 ? 'Bol
 export const skillWord = (n: number) => n >= 0.85 ? 'Expert' : n >= 0.6 ? 'Experienced' : n >= 0.3 ? 'Good at it' : n >= 0.1 ? 'Learning' : 'Brand new';
 export const inbreedingWord = (f: number) => f <= 0 ? 'The parents are not related' : f < 0.06 ? 'The parents are distant relatives' : f < 0.2 ? 'The parents are close relatives' : 'The parents are brother and sister, or as close as that';
 
-export const STATUS: Record<Status, string> = { LC: 'Doing fine', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct', DD: 'Too little is known', NE: 'Not yet studied' };
+export const STATUS: Record<Status, string> = { LC: 'Doing fine', NT: 'Near threatened', VU: 'Vulnerable', EN: 'Endangered', CR: 'Critically endangered', EW: 'Extinct in the wild', EX: 'Extinct', DD: 'Too little is known', NE: 'Not yet studied', MYTH:'Folklore' };
 export const DIET: Record<Diet, string> = { grazer: 'Grass', browser: 'Leaves', omnivore: 'A bit of everything', carnivore: 'Meat', piscivore: 'Fish', insectivore: 'Insects', filter: 'Tiny shrimp and plankton' };
 export const BIOME: Record<Biome, string> = { savanna: 'Savanna', rainforest: 'Rainforest', temperate: 'Forest', prairie: 'Grassland', boreal: 'Northern forest', alpine: 'Mountains', desert: 'Desert', wetland: 'Wetland', polar: 'Polar', coast: 'Coast', reef: 'Coral reef', mesozoic: 'Prehistoric', garden: 'Garden' };
 export const TRACK: Record<Track, string> = { husbandry: 'Animals', design: 'Exhibits', hospitality: 'Guests', marine: 'Ocean', deeptime: 'Dinosaurs' };

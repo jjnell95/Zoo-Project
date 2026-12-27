@@ -9,6 +9,8 @@ if(out)mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,
   args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const page=await browser.newPage({viewport:{width:1366,height:768},offline:true,reducedMotion:'reduce'});
+// Loading or capturing an entire forest can take longer on software WebGL.
+page.setDefaultTimeout(90000);
 const url='http://127.0.0.1/zoo',body=readFileSync(html),errors=[];
 const button=name=>page.getByRole('button',{name,exact:true});
 const search=page.getByLabel('Find animals',{exact:true});
@@ -29,14 +31,16 @@ try {
   await page.route('**/*',r=>r.request().url()===url?r.fulfill({body,contentType:'text/html'}):(errors.push('Unexpected network request'),r.abort()));
   await page.addInitScript(()=>localStorage.setItem('mm-prefs',JSON.stringify({quality:'high',music:0,effects:0,handTip:true})));
   await page.goto(url);await page.waitForSelector('html[data-ready]');
+  const card=name=>page.locator('.tour-feature').filter({has:page.getByText(name,{exact:true})});
+  const wildwood=card('Wildwood Reserve');
   const tours=async()=>{
     await page.getByText('Zoo tours',{exact:true}).filter({visible:true}).first().click();
-    await page.locator('.tour-feature .tour-picture').evaluate(img=>img.decode());
-    assert.equal(await page.locator('.tour-choice').count(),7);
+    await page.locator('.tour-feature .tour-picture').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+    assert.equal(await page.locator('.tour-choice').count(),9);
   };
   const reload=async()=>{await page.reload();await page.waitForSelector('html[data-ready]');};
   await tours();await shot('tours');
-  await button('Build on this map').click();
+  await wildwood.getByText('Build on this map').click();
   await page.waitForSelector('.zd-biomes');
   assert.equal(await page.getByLabel('Custom zoo name').inputValue(),'Wildwood Reserve');
   await button('Clear patches').waitFor();
@@ -83,8 +87,8 @@ try {
   console.log('Previewed four biomes, edited Bluebell Brae, restored an earlier draft and left the park untouched.');
   for(const edit of [true,false]){
     await reload();await tours();
-    if(edit)await button('Edit this zoo').click();
-    else await page.locator('.tour-feature .tour-choice').click();
+    if(edit)await wildwood.getByText('Edit this zoo').click();
+    else await wildwood.locator('.tour-choice').click();
     await page.waitForSelector('.bar',{timeout:90000});
     const detail=await page.evaluate(()=>{
       const g=window.menagerie,s=g.sim.state;
@@ -95,16 +99,27 @@ try {
     else assert.equal(detail[4],1);
     await shot(edit?'wildwood-edit':'wildwood-visit');
   }
+  for(const [park,count,homes] of [['Redwood Bay',68,30],['The Hidden Glen',8,4]]){
+    await reload();await tours();
+    await card(park).getByText('Edit this zoo').click();
+    await page.waitForSelector('.bar',{timeout:90000});
+    const state=await page.evaluate(()=>{
+      const s=window.menagerie.sim.state;
+      return [s.zooName,s.animals.length,s.exhibits.length,!!s.planning,s.tick];
+    });
+    assert.deepEqual(state,[park,count,homes,true,0]);
+    await shot(park.toLowerCase().replaceAll(' ','-'));
+  }
   await reload();
   console.log('Opened the empty map, the 49-resident building plan and the live tour.');
   await page.getByText('Custom zoo',{exact:true}).filter({visible:true}).first().click();
   await button('Lakes').click();
-  for(const id of ['rainforest','deciduous','desert','taiga']){
+  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','taiga']){
     await biome(id).click();
     assert.equal(await biome(id).getAttribute('aria-pressed'),'true');
   }
   await shot('land');
-  await button('Mix all four').click();
+  await button('Mix all six').click();
   await shot('mixed');
   await button('Clear patches').click();
   await button('Undo design edit').click();
@@ -159,7 +174,9 @@ try {
   });
   assert.deepEqual(back.plan,d);assert.ok(back.planning&&back.props>0&&!back.animals&&!back.clock);
   await shot('building');assert.deepEqual(errors,[]);
-  console.log('Mixed four biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
+  console.log('Mixed six biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
 } catch(e){
-  await shot('problem');console.error(errors);throw e;
+  console.error(errors);
+  await shot('problem').catch(error=>console.error(error.message));
+  throw e;
 } finally{await browser.close();}

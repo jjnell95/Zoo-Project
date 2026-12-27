@@ -93,10 +93,10 @@ export interface BuildingDef extends Unlockable {
 }
 
 export type Diet = 'grazer' | 'browser' | 'omnivore' | 'carnivore' | 'piscivore' | 'insectivore' | 'filter';
-export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE';  // IUCN categories. Fossil taxa are 'EX'
+export type Status = 'LC' | 'NT' | 'VU' | 'EN' | 'CR' | 'EW' | 'EX' | 'DD' | 'NE' | 'MYTH';  // MYTH is reserved for the game's fictional collection.
 export interface SpeciesDef extends Unlockable {
   id: SpeciesId; name: string; plural: string; latin: string;
-  group: 'land' | 'marine' | 'prehistoric';
+  group: 'land' | 'marine' | 'prehistoric' | 'cryptid';
   cat?: true;                           // of the cat family, big or small, living or extinct: what Big Cat Country keeps
   biome: Biome; range: string;          // plain-English native range
   status: Status; diet: Diet;

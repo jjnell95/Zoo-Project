@@ -2,6 +2,7 @@ import { AQUARIA_ANIMALS } from '../content/ids.ts';
 import { UNDERSTORY_ANIMALS } from '../content/ids.ts';
 import { SKY_BIRDS_ANIMALS } from '../content/ids.ts';
 import { HERPS_ANIMALS } from '../content/ids.ts';
+import { LEGENDS_ANIMALS } from '../content/ids.ts';
 import { LANDSCAPE_ANIMALS, GRASSLAND_IDS, NORTHERN_IDS, SOUTH_ASIA_IDS, SHORES_IDS, SHORES_REPTILES, type SpeciesId } from '../content/ids.ts';
 import { featuredRegion } from '../content/regions.ts';
 import { CANOPY_BIRDS } from './canopy.ts';
@@ -12,6 +13,9 @@ export const DUET_TICKS=102;
 export const SCENT_TICKS=83;
 export const WATCH_TICKS=76;
 export const FIELD_ACTIONS:Partial<Record<SpeciesId,[string,string]>>={
+  jackalope:['Sing to the hills','Singing to the hills'],
+  sasquatch:['Drum on chest','Drumming on chest'],
+  yeti:['Call across the pass','Calling across the pass'],
   panther_chameleon:['Catch an insect','Lining up an insect'],
   jacksons_chameleon:['Catch an insect','Lining up an insect'],
   thorny_devil:['Pick up ants','Picking up ants'],
@@ -99,7 +103,7 @@ export const BONY_FISH = new Set<SpeciesId>([
 ]);
 const INVERTEBRATES = new Set<SpeciesId>(['octopus', 'giant_squid', 'moon_jelly', 'nautilus', 'cuttlefish', 'spider_crab']);
 const SHORES = new Set<SpeciesId>(SHORES_IDS);
-const RECENT = new Set<SpeciesId>([...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
+const RECENT = new Set<SpeciesId>([...LEGENDS_ANIMALS,...HERPS_ANIMALS,...SKY_BIRDS_ANIMALS,...UNDERSTORY_ANIMALS,...AQUARIA_ANIMALS,...GRASSLAND_IDS,...NORTHERN_IDS,...SOUTH_ASIA_IDS,...LANDSCAPE_ANIMALS]);
 /** Species eligible for endangered breeding and habitat goals. */
 export const endangered = (s:SpeciesDef) => s.status==='EN'||s.status==='CR'||s.status==='EW';
 export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
@@ -108,7 +112,11 @@ export const isNewArrival = (id: SpeciesId) => RECENT.has(id);
  * and adoption catalogue. Keep these apart from named display groups. */
 export function wildlifeSearch({id,biome}:SpeciesDef) {
   const local=featuredRegion(id);
-  const names=id==='mole_rat'?'mole rat naked molerat burrow':
+  const names=id==='nessie'?'Nessie Loch Ness lake monster sea serpent legend':
+    id==='sasquatch'?'Bigfoot big foot legend':
+    id==='jackalope'?'horned rabbit jackrabbit antlered hare legend':
+    id==='yeti'?'abominable snowman legend':
+    id==='mole_rat'?'mole rat naked molerat burrow':
     id==='echidna'?'enchinda echinda spiny anteater short beaked':
     id==='crab_raccoon'?'raccoon racoon racoons crab eating':
     id==='amur_leopard'?'amur lepoard far eastern leopard':
@@ -128,6 +136,7 @@ export function wildlifeSearch({id,biome}:SpeciesDef) {
  * even though it swims, and the prehistoric collection has its own filters. */
 export function animalGroups({ id, group }: SpeciesDef): string[] {
   if (group === 'prehistoric') return [];
+  if(group==='cryptid')return ['Cryptids','New arrivals'];
   const tags =
     group === 'land'
       ? LAND_BIRDS.has(id)

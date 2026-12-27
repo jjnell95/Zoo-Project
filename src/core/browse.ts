@@ -48,6 +48,7 @@ const MOUTHS: Partial<Record<SpeciesId, [top: number, ...ahead: [number, number,
   black_rhino: [0.46, 1.05, 1.12, 1.16, 1.13], caribou: [0.87, 0.72, 0.78, 0.73, 0.59], markhor: [0.72, 0.6, 0.65, 0.61, 0.49], pygmy_hippo: [0.44, 0.63, 0.68, 0.69, 0.67], macaw: [0.31, 0.24, 0.28, 0.23, 0.27],
   corythosaurus: [0.77, 1.04, 1.08, 1.05, 0.98], edmontonia: [0.41, 0.81, 0.87, 0.89, 0.88], centrosaurus: [0.45, 0.92, 1, 1.04, 1.04], plateosaurus: [1.12, 1.03, 1.1, 1.04, 0.8], argentinosaurus: [1.49, 1.71, 1.75, 1.64, 1.41],
   hyacinth: [0.31, 0.24, 0.28, 0.27, 0.28], cockatoo: [0.36, 0.26, 0.3, 0.3, 0.28], lorikeet: [0.29, 0.18, 0.23, 0.23, 0.2], dromedary: [1.22, 1.12, 1.15, 1.03, 0.73], mountain_goat: [0.78, 0.57, 0.65, 0.62, 0.48],
+  jackalope:[.39,.368,.393,.373,.326],
   snowshoe_hare: [0.32, 0.3, 0.32, 0.31, 0.27], green_iguana: [0.17, 0.3, 0.3, 0.3, 0.28], apatosaurus: [0.99, 1.45, 1.47, 1.44, 1.33], shunosaurus: [0.85, 1.12, 1.16, 1.14, 1.06], lambeosaurus: [0.8, 1.07, 1.11, 1.11, 1.04],
   psittacosaurus: [0.36, 0.45, 0.51, 0.53, 0.52],
   // These sit down to it and pull the leaves to them by hand.
@@ -60,6 +61,7 @@ const COWS: Partial<Record<SpeciesId, number>> = {
   fallow_deer:.845,addax:.923,bairds_tapir:1.025,binturong:1.055,sable:.875,
   giant_panda:.91,red_panda:.955,
   lion:.88,tiger:.9,amur_tiger:.86,hyena:1.06,cheetah:.93,black_panther:.88,leopard:.86,jaguar:.88,snow_leopard:.92,
+  jackalope:1.068,sasquatch:.855,yeti:.855,nessie:1.055,
   javan_rhino:.87,sumatran_rhino:.917,mole_rat:1.014,echidna:.93,amur_leopard:.851,ground_pangolin:.958,
   nilgai:.874,black_rhino:.917,whitetail:.854, gerenuk: 0.93, giraffe: 0.88, elephant: 0.84, asian_elephant: 0.84, gorilla: 0.76, moose: 0.9, red_deer: 0.81, kudu: 0.87, koala: 0.84, caribou: 0.82, markhor: 0.77, pygmy_hippo: 0.93, dromedary: 0.91, mountain_goat: 0.82, green_iguana: 0.82 };
 /** Does an animal of the share g of a full-grown bull have to stand up on its hind legs for leaves at height y? The sloths and dinosaurs that rear lean on their tails and keep their length. A gerenuk stands straight up and takes a third of the room. */

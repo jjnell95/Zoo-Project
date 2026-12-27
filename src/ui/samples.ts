@@ -15,7 +15,7 @@ interface Sample {
   animal?: SpeciesId;
 }
 
-const groups=['All','Land','Marine','Prehistoric','New'] as const;
+const groups=['All','Land','Marine','Prehistoric','Cryptids','New'] as const;
 export const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f'’]/g,'').toLowerCase().replace(/[-_ ]+/g,' ').trim();
 
 export function animalTerms(id:SpeciesId){
@@ -67,7 +67,7 @@ function compare(button:HTMLButtonElement,label:string,menu:HTMLSelectElement,sa
   }
   function render(){
     const words=normalize(query.value).split(' ');
-    const hits=index.filter(k=>(!group||(groups[group]==='New'?k.fresh:groups[group].toLowerCase()===k.group))&&words.every(w=>k.terms.includes(w)));
+    const hits=index.filter(k=>(!group||(groups[group]==='New'?k.fresh:(groups[group]==='Cryptids'?'cryptid':groups[group].toLowerCase())===k.group))&&words.every(w=>k.terms.includes(w)));
     page=Math.max(0,Math.min(page,Math.ceil(hits.length/batch)-1));
     const start=page*batch,end=Math.min(hits.length,start+batch);
     filters.forEach((el,i)=>el.setAttribute('aria-pressed',String(group===i)));
@@ -78,7 +78,7 @@ function compare(button:HTMLButtonElement,label:string,menu:HTMLSelectElement,sa
         'aria-pressed':String(i===selected),onclick:()=>exit(i)},
         h('span',{class:'sample-sketch'},s.picture()),
         h('span',{class:'sample-name'},s.name),
-        s.hint&&h('small',null,s.hint),i===selected&&icon('check','sample-check'));
+        animal&&animal.group==='cryptid'?h('small',null,'Folklore'):s.hint&&h('small',null,s.hint),i===selected&&icon('check','sample-check'));
     }));
     if(!hits.length)list.append(h('p',null,'No matches. Try another name or group.'));
     count.textContent=hits.length>batch?(start+1)+' to '+end+' of '+hits.length:hits.length+(wildlife?' species':' choices');

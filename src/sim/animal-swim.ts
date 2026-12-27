@@ -22,6 +22,7 @@ interface Style {
 }
 const STYLE: Partial<Record<SpeciesId, Style>> = {
   archelon: { low: 0.19, high: 0.73, breath: 636, rest: 'floor', school: 0.11, sway: 0.21 },
+  nessie:{low:.14,high:.67,breath:386,rest:'surface',school:.11,sway:.239},
   plesiosaurus: { low: 0.24, high: 0.77, breath: 472, rest: 'surface', school: 0.26, sway: 0.21 },
   tylosaurus: { low: 0.18, high: 0.65, breath: 505, rest: 'surface', school: 0, sway: 0.31 },
   shonisaurus: { low: 0.28, high: 0.75, breath: 390, rest: 'cruise', school: 0.59, sway: 0.14 },
@@ -128,7 +129,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
   if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
   // Seahorses hang onto stems, seadragons hover beside them, carpet sharks lie in ambush, eels wait at crevices.
-  if (a.act === 'sit' && (sp.id === 'clownfish'||sp.id==='anglerfish' || sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray')) {
+  if (a.act === 'sit' && (sp.id==='nessie'||sp.id === 'clownfish'||sp.id==='anglerfish' || sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray')) {
     a.px = a.x; a.py = a.y;
     rise(s, a, sp, st, size, 0);
     return;
