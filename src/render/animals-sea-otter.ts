@@ -1,6 +1,7 @@
+import { pelt } from './animals-pelt.ts';
 import { clamp } from '../core/grid.ts';
 import type { Joints, RigSpec } from './animals-motion.ts';
-import { bands, nosePad, shade, type Shape, type V3 } from './animals-rig.ts';
+import { bands, nosePad, shade, type Shape, type Slice, type V3 } from './animals-rig.ts';
 
 const dark='#372523',under='#49302b',brown='#624233',bark='#745541',sand='#b89a78';
 const flax='#d6be99',light='#eddbc1',milk='#faefda',pad='#2a2021';
@@ -28,6 +29,7 @@ function face(s:Shape){
     [.402,.143,-.095,.127],[.454,.145,-.091,.131],[.502,.122,-.077,.111],
     [.538,.081,-.066,.079],[.556,.057,-.051,.059],[.562,.036,-.037,.038],
   ],(a,i)=>i<1?(a>113?sand:bark):i<2?(a>112?flax:sand):a>119?light:a>61?sand:flax,{seg:12,soft:29});
+  pelt(s,{n:0,close:153,long:.024,wide:.014,flow:()=>[-1,-.39,.09],keep:x=>x<.497,lift:.14,tint:.32});
   for(const z of [1,-1]){
     // Rounded ear with the small dark interior cupped toward the face.
     s.limb([[.34,.063,.011,.009],[.356,.076,.026,.018],[.376,.079,.029,.018],[.388,.072,.013,.013]],
@@ -131,7 +133,7 @@ function hold(j:Joints,x:number,y:number,pitch:number,open:number){
 }
 
 export const seaOtter:RigSpec={
-  size:.32,len:1.25,young:.49,female:.89,
+  joinedNeck:true,size:.32,len:1.25,young:.49,female:.89,
   plan:{skin:'wet',tail:'still',heave:0,tilt:0,look:1.04,
     swimmer:{axis:'up',amp:.325,stride:.85,idle:.32,limber:1.12,ride:-.033,leap:.043,back:true},
     pose(j,c){
@@ -178,14 +180,18 @@ export const seaOtter:RigSpec={
   sitter:c=>{c.p.roll=Math.PI;c.p.still=.2;c.p.hyaw=-.32;c.air=1;c.act='sit';c.t=1.2;},
 
   build(b){
-    b.part('torso',null,[0,0,0],s=>s.hull([
+    // A single loft gives both halves the same collar and tangent.
+    const spine:Slice[]=[
       [-.447,.047,-.056,.063],[-.398,.104,-.099,.116],[-.325,.14,-.116,.14],
       [-.22,.154,-.119,.143],[-.129,.142,-.131,.146],[-.008,.143,-.147,.159],
-      [.089,.144,-.159,.161],[.167,.151,-.141,.151],[.222,.129,-.126,.132],
-      [.277,.101,-.098,.099],[.298,.073,-.067,.063]],coat,{seg:10,soft:35,maxBends:1}));
-    b.part('neck','torso',[.21,.009,0],s=>s.limb([[.162,.014,.111,.126],[.22,.01,.128,.137],
-      [.258,.006,.117,.121],[.298,.007,.106,.111],[.344,.009,.107,.115],[.378,.014,.09,.098]],
-      (a,i)=>i<2?coat(a):a>123?sand:a>62?brown:bark,{seg:10,soft:25}));
+      [.089,.144,-.159,.161],[.167,.149,-.141,.151],[.21,.14,-.122,.133],
+      [.258,.128,-.114,.121],[.298,.117,-.099,.111],[.344,.115,-.098,.115],[.378,.104,-.081,.098]];
+    const skin=(a:number,i:number)=>i<9?coat(a):a>123?sand:a>62?brown:bark;
+    b.part('torso',null,[0,0,0],s=>{
+      s.hull(spine,skin,{span:[0,8],caps:'start',seg:10,soft:35,maxBends:1});
+      pelt(s,{n:0,close:141,long:.032,wide:.021,flow:()=>[-1,-.19,.05],lift:.07,tint:.19});
+    });
+    b.part('neck','torso',[.21,.009,0],s=>s.hull(spine,skin,{span:[8,12],caps:'end',seg:10,soft:35,maxBends:1,bends:3}));
     b.part('head','neck',[.327,.012,0],face);
     b.part('jaw','head',[.453,-.031,0],s=>s.limb([
       [.44,-.039,.034,.062],[.486,-.052,.035,.069],[.523,-.059,.029,.056],[.551,-.055,.021,.043],

@@ -54,7 +54,9 @@ vec3 fibre(vec3 p, vec3 n) {
 export const COAT_COLOR = /* glsl */`
 float fur = step(.9,coat), leather = step(.58,coat) - fur, scale = step(.41,coat) - leather - fur;
 float smoothHide = leather * (1. - step(.63,coat));
-float wet = 1. - step(.41,coat) + smoothHide * .48;
+// A furred swimmer still catches the light, in broken streaks along the hair.
+float wetFur = 1. - step(.0019,abs(coat-${SURFACE.wetFur}./255.));
+float wet = 1. - step(.41,coat) + smoothHide * .48 + wetFur * .52;
 float fish = 1. - step(.28,coat);
 float shark = step(.35,coat) * (1. - step(.4,coat));
 vec3 at = vHair * (.53 + leather * .29 + fur * .21 + smoothHide * .83 + scale * (.22 + 1.44 * (1. - step(.46,coat))) + fish*1.71);
@@ -66,7 +68,7 @@ float grainScale = abs(coat-${SURFACE.reptile}./255.) < .0019 ? 2.78 :
 vec3 roots = at * grainScale + vCoatSeed * vec3(4.61,7.23,2.03);
 vec3 grain = fibre(mix(roots,roots.yxz*vec3(.47,1.13,1.13),longHair),mix(vCoatNormal,vCoatNormal.yxz,longHair)) - .5;
 vec3 up = normalize(vCoatNormal);
-float coatHeight = dot(grain,vec3(fur * (1.25 + .82 * longHair),leather * (1.24 - .94 * smoothHide),scale * 1.12 + fish * .82));
+float coatHeight = dot(grain,vec3(fur * (1.25 + .82 * longHair + .85 * wetFur),leather * (1.24 - .94 * smoothHide),scale * 1.12 + fish * .82));
 // Shark denticles diffuse the sheen. A dolphin has a smooth, wet surface.
 coatHeight += grain.y * (.083*wet + .23*shark);
 if (coat > .701 && coat < .8) {
@@ -163,7 +165,7 @@ export const COAT_LIGHT = /* glsl */`
   reflectedLight.directDiffuse += edge * (vec3(.105,.10,.09) + diffuseColor.rgb * .32) * (.80 + .42 * fur + coatHeight);
   reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.13,.105,.068) * (1. - .6 * normal.y);
   float angle = max(0.,dot(normal,normalize(vec3(-.42,.72,.55))));
-  vec3 glint = vec3(.30,.36,.42) * pow(angle,32.) * wet * (1.-.52*shark);
+  vec3 glint = vec3(.30,.36,.42) * pow(angle,32.) * wet * (1.-.52*shark + wetFur*clamp(grain.x*3.,-.63,.41));
   float sheen = fish * (.36+.64*ring) * max(0.,.45+.53*normal.y);
   glint += sheen * (vec3(.047,.136,.122) + vec3(.09,.11,.15) * clamp(coatHeight*3.,0.,1.));
   glint += vec3(.085,.138,.168) * ring * wet * smoothstep(-.5,.35, normal.y);

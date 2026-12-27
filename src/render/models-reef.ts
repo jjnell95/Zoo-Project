@@ -13,25 +13,29 @@ const holdfast = (k:Plant, v:number, radius:number, c = '#816448') =>
 // the current. The topmost ones lie along the surface of the water.
 const kelp: Grow = (k,v,_s,r) => {
   holdfast(k,v,.134);
-  const tones: Tones = ['#F1CA48','#9F9028','#50461B'];
-  const n = 3 + v%2, count = n===3 ? 15 : 11;
+  const tones: Tones = ['#d5b842','#947e24','#49421b'];
+  const n = 3;
   for (let i = 0; i<n; i++) {
-    const ang = TAU*i/n+v, phase = r()*TAU, H = 1.66+r()*.164;
+    const ang = TAU*i/n+v, phase = r()*TAU, H = i?1.2+r()*.49:1.77;
     const at = (t:number): V3 => {
       const p = radial(ang,.052+.114*t,t*H);
       return [p[0]+.059*Math.sin(t*7+phase),p[1],p[2]+.054*Math.cos(t*6+phase)];
     };
-    k.add(pipe([0,.2,.4,.6,.8,1].map(at),[.015,.014,.012,.011,.008,.004],4),'#807122');
-    for (let j=0;j<count;j++) {
-      const t = .031+j/(count-1)*.969, p = at(t), a = j*2.4+phase, upper = j>=count-2;
-      const len = .178+r()*.124, height = upper ? .052 : len*.81, twist = r()*1.47-.72;
-      const w = .047+r()*.024;
-      k.bladeSurface('ribbon',3,1,(x,u) => {
-        const q = radial(a,len*(.69*u+.15*u*u),height*(1.39*u-.61*u*u)+.019*Math.sin(u*TAU),p);
-        const roll = twist*(u*3-1)+.6*Math.sin(phase+u*4);
-        return radial(a+1.57,w*x*Math.cos(roll),w*x*Math.sin(roll),q);
-      },ramp(tones,.23+t*.27),ramp(tones,.48+r()*.45));
-      if (j%2===1) k.add(orb(.014,4,2),'#D8AF41',{p:radial(a,.024,.04,p),s:[1,1.53,1]});
+    k.add(pipe([0,1/6,2/6,3/6,4/6,5/6,1].map(at),[.016,.014,.012,.011,.01,.008,.005],4),'#74611c');
+    for (let j=0;j<9;j++) {
+      const t = .04+j*.12, p = at(t), a = j*2.4+phase, upper = j===8;
+      const len = .227+r()*.15, height = upper ? .054 : len*(.64+.39*r()), twist = r()*1.27-.63;
+      const w = .053+r()*.036, arc=upper?1.01:.66;
+      const path=(u:number)=>{
+        const q = radial(a+.38*u,len*(arc*u+.15*u*u),height*(1.73*u-.91*u*u),p);
+        return radial(a+1.57,.043*Math.sin(u*4.8+phase)*u,.035*u*Math.sin(u*6+phase),q);
+      };
+      k.bladeSurface('ribbon',5,1,(x,u) => {
+        const roll = twist*(u*2-1)+.77*Math.sin(phase+u*4);
+        const wide=x*w*(.18+.89*Math.sin(2.72*u));
+        return radial(a+1.57+.38*u,wide*Math.cos(roll),wide*Math.sin(roll),path(u));
+      },ramp(tones,.28+t*.19),ramp(tones,.45+r()*.51));
+      if (j%2===0) k.add(orb(.018,4,2),'#b69733',{p:path(.109),s:[1,1.56,1]});
     }
   }
 };

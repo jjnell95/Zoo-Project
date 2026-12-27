@@ -11,6 +11,7 @@ export const SURFACE = {
   pebble: 125,
   armor: 128,
   plume: 236,
+  wetFur: 249,
 } as const;
 
 export function fossilCoat(id: SpeciesId, skin: 'hair' | 'hide' | 'wet'): number {

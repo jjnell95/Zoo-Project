@@ -79,18 +79,29 @@ const fernweed:Grow=(k,v,_s,r)=>{
     }
   }
 };
+// Gracilaria branches from its own axes. Keep the first couple of forks
+// round even edge-on, and bring the finer branchlets up into the current.
 const redOgo:Grow=(k,v,_s,r)=>{
-  rock(k,v,.12);
-  for(let i=0;i<15;i++){
-    const a=i*2.39+v;
-    const p=polar(a,.056,.012),q=polar(a,.102+r()*.102,.154+.161*r()), c=polar(a+.53,.066,.081,q);
-    k.dress(pipe([p,q,c],[.016,.011,.002],4),(_,y)=>ramp(['#fe9d6a','#be3450','#65244c'],y*2.7));
+  rock(k,v,.098,'#60453b');
+  k.round(133);
+  const dyes:Tones[]=[['#ff9064','#ca4645','#711f47'],['#ee6b67','#aa2749','#491943'],['#e47e63','#b43e47','#611729']];
+  const dye=dyes[v%3];
+  for(let i=0;i<7;i++){
+    const a=i*2.39996+v,phase=r()*TAU,p=polar(a,.045,.022),spread=.068+r()*.13,h=(.238+.15*r())*(1-i*.063);
+    const grow=(t:number)=>{
+      const q=polar(a,spread*t*(1.48-.54*t),t*h,p);
+      return polar(a+1.57,.031*t*Math.sin(t*8+phase),0,q);
+    };
+    const tint=.72+.38*r();
+    const stalk=(pts:V3[],widths:number[])=>k.dress(pipe(pts,widths,3),(_,y)=>shade(ramp(dye,y/h*.78),tint));
+    stalk(along(5,grow),[.013,.011,.009,.007,.005,.001]);
     for(let j=0;j<3;j++){
-      const t=.31+j*.27, b=a+1.78+(j%2)*3;
-      const root=polar(a,Math.hypot(q[0],q[2])*t,q[1]*t,p);
-      const mid=polar(b,.064,.06,root);
-      for(const side of [1,-1]) k.frond('strand',[root,mid,polar(b,.039*side,.078,mid)],
-        [.025,.019,.008],rgb('#a91c48'),{tip:shade(rgb('#fa7645'),.65+.41*r())});
+      const t=.2+j*.2, b=a+(j%2===0?1.13:-1.13)+r()*.83;
+      const q=grow(t),d=.047+r()*.044,up=h*(.36+.19*r());
+      const leaf=(u:number)=>polar(b+.58*u,d*u*(1.61-.76*u),up*u,q);
+      stalk(along(3,leaf),[.008,.0065,.0045,.001]);
+      const fork=leaf(1/3);
+      stalk([fork,polar(b-1.29,.033,.042,fork),polar(b-1.58,.048,.066,fork)],[.005,.004,.001]);
     }
   }
 };
@@ -181,20 +192,27 @@ function vessel(glass:boolean):Grow {
     }
   };
 }
+// Each soft coral has a single fleshy stalk with paired rows of polyps.
 const pen:Grow=(k,v,_s,r)=>{
-  for(let i=0;i<5;i++){
-    const a=i*2.4+v, h=i?.262+.203*r():.546;
-    const at=(t:number)=>polar(a,(i?.14:0)+t*t*.056,h*t);
-    k.dress(pipe(along(3,at),[.023,.016,.012,.004],5),(_,y)=>ramp(['#fff4cb','#f79436','#c24634'],y/h));
-    for(let j=0;j<12;j++){
-      const t=.27+j*.059;
+  k.round(95);
+  for(let i=0;i<4;i++){
+    const a=i*2.4+v, h=i?.28+.189*r():.546;
+    const at=(t:number)=>polar(a,(i?.144:0)+t*t*(.034+.127*i/4),h*t);
+    const root=rgb('#b24224'),tip=rgb('#ffdb94');
+    k.dress(pipe(along(6,at),[.014,.018,.018,.016,.013,.009,.004],5),(_,y)=>ramp(['#ffbf72','#de672d','#bc3624'],y/h));
+    for(let j=0;j<17;j++){
+      const t=.215+j*.0445,spread=Math.sin((t-.162)*3.56)**.61;
+      const w=h*spread*(.148-.029*t+.014*r()),p=at(t);
+      const base=blend(root,tip,t*.62);
       for(const d of [-1,1]){
-        const w=.071*(1-.42*t)*Math.sin((t-.21)*4);
-        k.frond('plume',[at(t),polar(a+1.47,w*d,.067,at(t))],[.023,.015],rgb('#d9533d'),{tip:rgb('#ffdf89')});
+        const b=a+1.57*d+.31*t;
+        k.frond('ribbon',[p,polar(b,w*.48,h*.046,p),polar(b-.24*d,w,h*(.09+.026*r()),p)],
+          [.012,.018,.012],base,{tip:blend(base,tip,.58+.38*r())});
       }
     }
   }
 };
+
 function worms(vent:boolean):Grow {
   return(k,v,_s,r)=>{
     rock(k,v,.248,vent?'#403940':'#987358');

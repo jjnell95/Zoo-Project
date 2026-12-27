@@ -257,6 +257,39 @@ export function holdfast(out: Tris, id: number, x: number, y: number, z: number,
 }
 
 
+/** At tank scale, an eelgrass ribbon curves in the current. Keep its
+ * breadth above the root, only tapering over the final third of the blade. */
+export function waterBlade(out: Tris, id: number, x:number,y:number,z:number,h:number,w:number,a:number,lean:number,tone:number,tag:number) {
+  const dx=Math.cos(a),dz=Math.sin(a);
+  let r=w*.48,lx=x-r*dz,lz=z+r*dx,rx=x+r*dz,rz=z-r*dx,py=y,dye=38;
+  for(let i=1;i<=3;i++) {
+    const t=i/3;
+    r=w*(i===1?.94:i===2?.86:tag===ALGAE?.37:.17);
+    const bend=t*t*h, sweep=bend*(.12+.19*t);
+    const cx=x+dx*lean*bend+sweep,cz=z+dz*lean*bend-sweep*.4,cy=y+h*t*(1-.14*t*lean);
+    const turn=a+(.14+.63*lean)*t*t, wx=Math.sin(turn)*r,wz=Math.cos(turn)*r;
+    const left=cx-wx, back=cz+wz, right=cx+wx, front=cz-wz;
+    const bright=Math.floor(tone*(.36+t*.99));
+    out.tri(lx,py,lz,rx,py,rz,right,cy,front,MODE.blade,id,dye,dye,bright,tag+i-1,tag+i-1,tag+i);
+    out.tri(lx,py,lz,right,cy,front,left,cy,back,MODE.blade,id,dye,bright,bright,tag+i-1,tag+i,tag+i);
+    lx=left;lz=back;rx=right;rz=front;py=cy;dye=bright;
+  }
+}
+
+// Small, permanent groups show where the bed is from a distance. The
+// wildlife camera fills the gaps between them with its finer grass patch.
+function tuft(out:Tris,id:number,x:number,y:number,z:number,u:number,v:number,angle:number,scale:number,h:number,tag:number,count:number){
+  const red=tag===ALGAE;
+  for(let i=0;i<count;i++){
+    const a=angle+i*2.39996;
+    const spread=(.012+.016*hash2(u,v+i,1006))*scale;
+    const lean=(red?.38:.14)+hash2(u+i,v,304)*(red?.69:.64);
+    const l=h*(.34+.78*hash2(u,v+i,303)),w=scale*(.6+.44*hash2(u+i,v,162))*(red?.0185:.0117);
+    const tone=86+Math.floor(57*hash2(u,v+i,317));
+    waterBlade(out,id,x+Math.cos(a)*spread,y-.017,z+Math.sin(a)*spread,l+.017,w,a,lean,tone,tag);
+  }
+}
+
 function sedge(out: Tris, reed: number, px: number, py: number, pz: number, u: number, v: number, angle: number, scale: number, tall: number, tag: number, blades = tag === RUSH ? 10 : 8) {
   for (let i=0; i<blades; i++) {
     const a=angle+2.4*i, dx=Math.cos(a), dz=Math.sin(a), width=(tag === RUSH ? .011+.007*hash2(v,u+i,163) : .016+.012*hash2(u,v+i,162))*scale;
@@ -319,7 +352,7 @@ function understory(r:Relief,x:number,z:number,id:number,mask:number,salt:boolea
       const h=scale*(mask&32?.256:.172)*(red?.863:1);
       const tag=red?ALGAE:salt?EELGRASS:RIVER_GRASS;
       holdfast(out,id,px,y,pz,.113*scale,BED_SHADE);
-      sedge(out,id,px,y,pz,u+j,v,angle,scale*.73,h,tag,red?7:5);
+      tuft(out,id,px,y,pz,u+j,v,angle,scale*.85,h,tag,red?4:3);
     }
   }
 }
@@ -336,7 +369,7 @@ function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
     const tag = rock && noiseAt(px*.97,pz*.97,0) > .5 ? ALGAE : EELGRASS;
     const y = groundY(r.world,px,pz);
     holdfast(out,id,px,y,pz,.129*scale,BED_SHADE);
-    sedge(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag);
+    tuft(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag,5);
   }
 }
 export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out: Tris, textured = true) {

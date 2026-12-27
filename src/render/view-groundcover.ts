@@ -8,7 +8,7 @@ import { soilType } from '../content/terrain.ts';
 import { groundY } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { noiseAt } from './view-shade.ts';
-import { holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
+import { waterBlade, holdfast, ditches, ditchDepth, nearWater, reliefY, waterness, Tris, MODE, SALT_TANK, type Relief } from './view-relief.ts';
 
 // Frequency, maximum blade height in tiles, breadth, and flowers.
 type Grass = [frequency: number, height: number, width: number, flower?: number];
@@ -191,24 +191,6 @@ function bloom(out: Tris, id: number, x: number, y: number, z: number, h: number
   out.tri(x - c, b, z + c, x + c, b, z + c, x, b + c * 0.6, z - c, MODE.blade, id, 138, 133, 167, YELLOW + 2);
 }
 
-/** At tank scale, an eelgrass ribbon curves in the current. Keep its
- * breadth above the root, only tapering over the final third of the blade. */
-function ribbon(out: Tris, id: number, x:number,y:number,z:number,h:number,w:number,a:number,lean:number,tone:number,tag:number) {
-  const dx=Math.cos(a),dz=Math.sin(a);
-  let r=w*.36,lx=x-r*dz,lz=z+r*dx,rx=x+r*dz,rz=z-r*dx,py=y,dye=38;
-  for(let i=1;i<=3;i++) {
-    const t=i/3;
-    r=w*(i===1?.94:i===2?.79:.061);
-    const bend=t*t*h, sweep=bend*(.12+.19*t);
-    const cx=x+dx*lean*bend+sweep,cz=z+dz*lean*bend-sweep*.4,cy=y+h*t*(1-.14*t*lean);
-    const left=cx-r*dz, back=cz+r*dx, right=cx+r*dz, front=cz-r*dx;
-    const bright=Math.floor(tone*(.36+t*.99));
-    out.tri(lx,py,lz,rx,py,rz,right,cy,front,MODE.blade,id,dye,dye,bright,tag+i-1,tag+i-1,tag+i);
-    out.tri(lx,py,lz,right,cy,front,left,cy,back,MODE.blade,id,dye,bright,bright,tag+i-1,tag+i,tag+i);
-    lx=left;lz=back;rx=right;rz=front;py=cy;dye=bright;
-  }
-}
-
 // Short ribbons of eelgrass and tufts of branching red algae. Very fine
 // shoots grow on sand, with thicker and taller colonies on the rocky shelf.
 // Leave broad glades of sand between patches, including in big tanks.
@@ -239,7 +221,7 @@ function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
       const dir=a+k*2.4;
       const len=length*(.61+.5*hash2(u,v,k+1216));
       const lean=(red?.35:.14)+hash2(u,v,1241+k)*(red?.57:.54);
-      ribbon(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag);
+      waterBlade(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag);
     }
   }
 }

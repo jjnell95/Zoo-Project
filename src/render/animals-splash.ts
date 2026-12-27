@@ -36,7 +36,7 @@ void main() {
   gl_FragColor = vec4(.67,.94,1.,alpha);
   #include <colorspace_fragment>
 }`;
-interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number; tint?:number }
+interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number; tint?:number; surface?:number }
 interface Ring { x: number; y: number; z: number; t: number; life: number; size: number; form: number; heading: number }
 const phase = new THREE.Color(),phase2=new THREE.Color('#785134');
 export class Splashes {
@@ -83,6 +83,17 @@ export class Splashes {
     this.bubble({x,y,z,vx,vz,vy:.074,t:0,life:.57,floor,size:(.005+.007*this.r())*Math.sqrt(scale)});
   }
   /** Two or three bubbles coming up from somebody busy on the bottom. */
+  /** Air escaping from a submerged coat rises past the swimmer.
+   * Reuse the existing drop pool and pop at the local waterline. */
+  air(x:number,y:number,z:number,surface:number,size:number) {
+    if(y>=surface-.04)return;
+    for(let i=0;i<3;i++){
+      const a=this.r()*6.283;
+      this.bubble({x,y,z,vx:Math.cos(a)*.047,vy:.185+this.r()*.129,vz:Math.sin(a)*.047,
+        t:0,life:.54+this.r()*.9,size:(.003+.006*this.r())*size,floor:y,surface,
+        tint:i?0xc5e9ed:0x90c1d6});
+    }
+  }
   fizz(x: number, y: number, z: number): void {
     for (let i = 0; i < 3; i++) this.bubble({ x: x + (this.r() - .5) * .1, y: y + .004, z: z + (this.r() - .5) * .1, vx: 0, vy: .34 + .2 * this.r(), vz: 0, t: 0, life: .2 + .2 * this.r(), size: .006 + .009 * this.r(), floor: y - .02 });
   }
@@ -206,7 +217,14 @@ export class Splashes {
   step(dt: number): void {
     if (!this.shots && !this.drops.length && !this.rings.length && !this.surfaceMarks.length) { if (this.bead.parent) { this.scene.remove(this.bead, this.foam); } return; }
     if (!this.bead.parent) this.scene.add(this.bead, this.foam); const e = this.m.elements, put = (o: THREE.InstancedMesh, i: number, x: number, y: number, z: number, s: number) => { this.m.identity(); e[0] = e[5] = e[10] = s; e[12] = x; e[13] = y; e[14] = z; o.setMatrixAt(i, this.m); };
-    for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.t += dt; d.vy -= PULL * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.t > d.life || (d.vy < 0 && d.y < d.floor)) this.drops.splice(i, 1); }
+    for(let i=this.drops.length-1;i>=0;i--){
+      const d=this.drops[i];
+      d.t+=dt;
+      if(d.surface===undefined)d.vy-=PULL*dt;
+      else d.vx+=.285*Math.sin(d.t*14+d.z)*dt;
+      d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
+      if(d.t>d.life||(d.surface!==undefined?d.y>=d.surface:d.vy<0&&d.y<d.floor))this.drops.splice(i,1);
+    }
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].t += dt) > this.rings[i].life) this.rings.splice(i, 1);
     this.drops.forEach((d,i)=>{
       put(this.bead,i,d.x,d.y,d.z,d.size*(1-.5*d.t/d.life));

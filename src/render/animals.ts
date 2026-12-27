@@ -44,7 +44,7 @@ import { bathAt, isElephant } from '../core/elephants.ts';
 import { BRANCH_TICKS, BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
 import { TANK_DEPTH, TICKS_PER_SEC } from '../core/types.ts';
 import { SPRING, springDip } from '../core/springs.ts';
-import { fossilCoat } from './animals-surfaces.ts';
+import { fossilCoat, SURFACE } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine, drape } from './animals-snakes.ts';
 import { dustAt, wallowAt } from '../core/wallow.ts';
@@ -110,6 +110,7 @@ export function rigOf(s: SpeciesId, male: boolean, young: boolean): Rig {
     g.userData.swimmer = !!rig.plan.swimmer;
     const partName = rig.parts[i].name;
     g.userData.coat = rig.plan.skin === 'hide' && partName.startsWith('trunk') ? 188 :
+      s === 'sea_otter' && /^(torso|neck|tail|head|jaw|arm|wrist)/.test(partName) ? SURFACE.wetFur :
       s === 'anglerfish' && partName === 'beacon' ? 12 :
       s === 'cuttlefish' && partName === 'torso' ? 76 :
       s === 'japanese_macaque' && (partName === 'head' || partName === 'lids') ? 154 :
@@ -527,6 +528,15 @@ export class AnimalRenderer {
         const tip=this.catchAt.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1]-.019,0).applyMatrix4(this.sole);
         const home=a.gather.stage==='weave'?sim.d.byId.building(a.gather.lodge):undefined;
         (this.bites??=new Mouthfuls(this.scene)).sticks(tip,k.heading,r.spec.len*k.scale,sim.state.tick-1+alpha,c.twig,home,w);
+      }
+      if(c.shell&&dots>38&&!held&&c.dt<1){
+        const {t}=c.shell,was=t-c.dt*TICKS_PER_SEC;
+        if(t>30&&t<71&&Math.floor(t/4)!==Math.floor(was/4)){
+          writeMatrix(this.sole.elements,0,J,0);
+          const side=Math.sin(Math.floor(t/4)*5.21);
+          const p=this.catchAt.set(.132-.008*(t-30),.123,.105*side).applyMatrix4(this.sole);
+          this.splashes.air(p.x,p.y,p.z,groundY(w,k.x,k.z)+TANK_DEPTH,k.rig.spec.len*k.scale);
+        }
       }
       if(c.pondMeal&&dots>29&&k.rig.head>=0){
         const {t,grip,throat,swallow}=c.pondMeal;

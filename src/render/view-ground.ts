@@ -541,13 +541,14 @@ if (KIND.x == 1 || KIND.x == 4) {
     } else if (tag >= ${BED_SHADE}) {
       vSpray = vec2(-3.,float(tag & 7)*.5);
     } else if (tag >= ${RUSH}) {
-      float t = float(tag & 3) * .5;
+      float t = float(tag & 3) * (tag >= ${EELGRASS} ? .33333 : .5);
       float sway = sin(p.x*2.9+p.y*1.2+uTime*1.82)*t*t*uWind;
       transformed.xz += vec2(.024,.013)*sway;
       if(t>0. && uTouchCount>0)transformed+=t*vec3(.147,.098,.147)*brushPast(position);
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
       if (tag >= ${EELGRASS}) {
-        c = (tag >= ${ALGAE} ? vec3(.414,.057,.107) : tag >= ${RIVER_GRASS} ? vec3(.167,.345,.057) : vec3(.086,.333,.137))*TONE*(.74+.45*t);
+        c = (tag >= ${ALGAE} ? vec3(.347,.051,.099) : tag >= ${RIVER_GRASS} ? vec3(.167,.345,.057) : vec3(.116,.279,.084))*TONE;
+        c *= mix(vec3(.53,.69,.68),vec3(1.33,1.16,.88),t);
         transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
         vSpray = vec2(-2.,t);
       } else {
