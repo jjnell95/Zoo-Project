@@ -35,10 +35,17 @@ test('featured exhibits draw new parties toward the chosen side, quiet visits re
     if(pace==='quiet'){assert.equal(peak,1);assert.ok(e.viewers>0&&e.viewers<normal);}
     if(pace==='pause'){assert.equal(peak,0);assert.equal(e.viewers,0);assert.equal(row.rate,null);}
     else assert.ok(row.stops>0);
-    const total=e.viewers;
+    const total=e.viewers,previous=e.watching;
+    // The ledger turns over before guests move. A visit that ends on
+    // the first tick belongs to the new month, even if it began earlier.
+    const leaving=st.guests.filter(g=>g.state==='view'&&g.goal.type==='exhibit'&&g.goal.id===e.id);
     s.step();
     assert.equal(e.viewersLast,total);
-    assert.equal(e.watching,undefined);
+    if(previous)assert.notEqual(e.watching,previous);
+    const finished=leaving.filter(g=>g.state!=='view'||g.goal.type!=='exhibit'||g.goal.id!==e.id);
+    const next=viewingReport(s).find(r=>r.e===e)!;
+    assert.equal(next.stops,finished.reduce((n,g)=>n+people(g),0));
+    if(!next.stops&&!e.viewers)assert.equal(e.watching,undefined);
   }
 });
 
