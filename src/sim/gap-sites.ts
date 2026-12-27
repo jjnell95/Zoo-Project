@@ -21,7 +21,7 @@ const popcount=(n:number)=>(n&1)+(n>>1&1)+(n>>2&1)+(n>>3&1);
 /** Look inward from straight sections of the public path. The first
  * open row beyond the side fences is left available for another plot.
  * A path, a park edge or a building can also bound either end. */
-export function gapSites(s:Sim,origin:{x:number;y:number},near?:number,clear=false){
+export function gapSites(s:Sim,origin:{x:number;y:number},near?:number,clear=false,banks=false){
   const w=s.state.world;
   const visited=new Uint8Array(w.path.length),cells:(Cell|undefined)[]=[];
   const gaps=new Map<string,Gap>();
@@ -45,7 +45,7 @@ export function gapSites(s:Sim,origin:{x:number;y:number},near?:number,clear=fal
     const x=tx(w,t)-dx,y=ty(w,t)-dy;
     const front=(a:number,b:number)=>{
       const tile=land(a,b);
-      return tile&&tile.home!==3&&(tile.walk&1<<k)?tile:undefined;
+      return tile&&(banks||tile.home!==3)&&(tile.walk&1<<k)?tile:undefined;
     };
     const first=front(x,y);
     if(!first||front(x-u,y-v)&&!w.barrier[first.edges[(side+2)%4]])return;
@@ -65,7 +65,7 @@ export function gapSites(s:Sim,origin:{x:number;y:number},near?:number,clear=fal
         const tile=land(a+u*i,b+v*i);
         if(!tile||i&&w.barrier[tile.edges[(side+2)%4]]||j&&w.barrier[tile.edges[k]])break rows;
         types|=tile.home;
-        if(types===3)break rows;
+        if(types===3&&!banks)break rows;
         const contacts=popcount(tile.walls);
         walls+=contacts;
         if(tile.contact>contacts)adjacent=true;
@@ -81,7 +81,7 @@ export function gapSites(s:Sim,origin:{x:number;y:number},near?:number,clear=fal
     const previous=gaps.get(id),linked=connected(s,t);
     if(previous&&(previous.linked!==linked?previous.linked:previous.frontage>=width))return;
     gaps.set(id,{x:left,y:top,w:cols,h:rows,distance,shared,plants,linked,frontage:width,near:touch,
-      home:home===2?'tank':home===1?'land':'either'});
+      home:banks?'either':home===2?'tank':home===1?'land':'either'});
   }
   for(let t=0;t<w.path.length;t++)if(w.path[t]){
     for(let k=0;k<4;k++)consider(t,k);

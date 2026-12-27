@@ -162,3 +162,7 @@
 .batch-row>.tick>input {z-index:1;margin:0;}
 .batch-row>.tick>i {pointer-events:none;}
 .batch-row>.tick>input:focus-visible+i {outline:2px solid #176852;outline-offset:2px;}
+
+.mm .rw-bank:not([hidden]) {display:flex;gap:.7rem;align-items:center;justify-content:center;color:#244c3a;font-weight:680;font-size:.9rem;}
+.mm .rw-bank select {width:auto;max-width:62%;min-width:0;flex:1;font-size:.91rem;}
+.mm .rw-bank[hidden] {display:none;}

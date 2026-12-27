@@ -1,3 +1,4 @@
+import { wallMenu } from './bank-wall.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import { neighborSites, type Neighbor } from '../sim/neighbor-sites.ts';
 import type { App } from './app.ts';
@@ -30,6 +31,8 @@ export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
   edit:()=>void,leave:()=>void,focus:(x:number,y:number,px:number,py:number,zoom:number)=>void) {
   const sim=app.sim(),w=sim.state.world,view=app.game.view,home=sim.d.byId.exhibit(id)!;
   const species=draft.rooms[0].species;
+  const bank=wallMenu(sim,()=>search());
+  bank.show(!!draft.rooms[0].salinity!==home.tank);
   let all:Neighbor[]=[],sites:Neighbor[]=[],index=0,filter=0;
   const clear=h('input',{type:'checkbox',onchange:()=>search()});
   const status=h('b',{role:'status'}),details=h('div',{class:'nd-stats','aria-live':'polite'});
@@ -51,7 +54,7 @@ export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
     h('div',{class:'nd-tabs',role:'group','aria-label':'Site type'},tabs),
     h('div',{class:'nd-cycle'},prev,status,next),details,
     h('label',null,clear,'Allow clearing plants and rocks'),
-    h('div',{class:'nd-options'},btn('Edit habitat',edit,{icon:'pencil'}),hand),
+    bank.field,h('div',{class:'nd-options'},btn('Edit habitat',edit,{icon:'pencil'}),hand),
     h('div',{class:'nd-price'},cost,build));
 
   function frame(site:Neighbor) {
@@ -92,7 +95,7 @@ export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
     status.textContent='Site '+(index+1)+' of '+sites.length+' · '+sides[direction];
     const row=(label:string,n:number,cls='')=>!!n&&h('div',{class:cls},h('span',null,label),h('b',null,n));
     fill(details,
-      h('b',null,walls?'Shared wall':'Facing path',' · ',preview.w+' × '+preview.h),
+      h('b',null,site.retaining?'Retaining wall':walls?'Shared wall':'Facing path',' · ',preview.w+' × '+preview.h),
       row('Fence panels kept',reuse.length,'nd-keep'),row('Fence panels upgraded',change.length,'nd-change'),
       row('Tiles facing the other exhibit',facing),row('Paved tiles reused',paths),
       row('Shared path furnishings',site.reused),row('New furnishings shifted',site.moved),
@@ -113,7 +116,7 @@ export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
     show(0);
   }
   function search() {
-    all=neighborSites(sim,id,draft,clear.checked);
+    all=neighborSites(sim,id,draft,clear.checked,bank.value());
     choose(all.some(q=>matches(q,filter))?filter:0);
   }
   // The sheet has its real width only once the modal has been mounted.

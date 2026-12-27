@@ -1,3 +1,4 @@
+import { bankWalls } from './shared-fence.ts';
 import { fillCorners, type Corner } from './walk-corners.ts';
 // A walk between two rows of habitats. Assemble the player's single-room
 // drawings as a regular blueprint so copy, rotation, pricing and undo all
@@ -23,6 +24,8 @@ export interface ExhibitRow {
   plots:Plot[];
   name:string;
   wide:boolean;
+  /** A solid planted wall in place of the side walk between wet and dry rooms. */
+  bank?:BarrierId;
   corners?:Corner;
   straight:boolean;
   align:0|1|2;
@@ -51,13 +54,12 @@ export function facing(row:ExhibitRow,p:Enclosure):Enclosure{
 type Size={w:number;h:number;tank:boolean};
 const size=(p:Blueprint):Size=>({w:p.w,h:p.h,tank:!!p.rooms[0].salinity});
 
-function sideSize(plots:Size[],sides:number[],side:number){
+function sideSize(plots:Size[],sides:number[],side:number,bank?:BarrierId){
   let width=0,depth=0,links=0,previous:Size|undefined;
   for(let k=0;k<plots.length;k++)if(sides[k]===side){
     const q=plots[k];
-    // A tank wall cannot double as a land fence. Leave a short
-    // pedestrian link between them, all the way to the back.
-    if(previous&&previous.tank!==q.tank){width++;links+=Math.min(previous.h,q.h)-1;}
+    // Ordinary fences need a connector path between unlike habitats.
+    if(!bank&&previous&&previous.tank!==q.tank){width++;links+=Math.min(previous.h,q.h)-1;}
     width+=q.w;depth=Math.max(depth,q.h-1);previous=q;
   }
   return {width,depth,links};
@@ -74,7 +76,7 @@ export function balanceRow(row:ExhibitRow){
   let best=Infinity;
   for(let i=1;i<2**(plots.length-1);i++){
     const side=plots.map((_,k)=>k&&i&(1<<(k-1))?1:0);
-    const a=sideSize(plots,side,0),b=sideSize(plots,side,1);
+    const a=sideSize(plots,side,0,row.bank),b=sideSize(plots,side,1,row.bank);
     const w=Math.max(a.width,b.width),h=a.depth+b.depth+1+Number(row.wide);
     const extra=Math.max(0,w-PRINT_SIDE)+Math.max(0,h-PRINT_SIDE);
     // A narrow bounding box that spends its room on connector paths
@@ -91,6 +93,7 @@ export interface RowLayout {
   panels:number[];
   sharedWalk:number;
   joins:number;
+  retaining:number;
   omitted:number;
   corners:number;
   homes:{x:number;y:number;area:number;need:number;print:Blueprint}[];
@@ -107,7 +110,7 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
     homes.push({x:0,y:0,area:layout.area,need:layout.need,print});
   }
   const sizes=homes.map(q=>size(q.print)),side=row.plots.map(p=>p.side);
-  const a=sideSize(sizes,side,0),b=sideSize(sizes,side,1);
+  const a=sideSize(sizes,side,0,row.bank),b=sideSize(sizes,side,1,row.bank);
   const w=Math.max(a.width,b.width),h=a.depth+b.depth+1+Number(row.wide);
   if(w>PRINT_SIDE||h>PRINT_SIDE)return 'This walk is '+w+' × '+h+'. Fit within '+PRINT_SIDE+' × '+PRINT_SIDE+' by changing sides or reducing an exhibit.';
   const surfaces=Array(w*h).fill(null),path=Array(w*h).fill(null);
@@ -116,13 +119,13 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
     rooms:[],fence:[],stands:[],plants:[]};
   const pave=(x:number,y:number)=>{path[x+w*y]=row.surface;edging[x+w*y]=row.edging;};
   for(let x=0;x<w;x++)for(let y=a.depth;y<h-b.depth;y++)pave(x,y);
-  let joins=0;
+  let joins=0,retaining=0;
   for(const [d,line] of [a,b].entries()){
     let x=Math.floor((w-line.width)*row.align*.5),last:Size|undefined;
     const y=d?h-b.depth-1:a.depth;
     for(const [i,q] of homes.entries())if(side[i]===d){
       const z=sizes[i];
-      if(last&&last.tank!==z.tank){
+      if(!row.bank&&last&&last.tank!==z.tank){
         const reach=Math.min(last.h,z.h)-1;
         for(let k=1;k<=reach;k++)pave(x,y+(d?k:-k));
         joins++;x++;
@@ -152,18 +155,24 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
       if(!other){walls.set(edge,{from:index,id});continue;}
       // The panel has two residents. Keep an authored material when
       // either side already supplies one strong enough for both groups.
+      const wetBank=sizes[other.from].tank!==sizes[index].tank;
       let safe=materials.get(other.from);
       if(!safe){
         const occupants=[p,homes[other.from].print].flatMap(room=>{
           const r=room.rooms[0];
           return (r.community??[r.species!]).map(q=>homeSpecies(q,!!r.salinity));
         });
-        safe=sharedFences(s,occupants[0],occupants.slice(1))
+        if(wetBank){
+          if(!row.bank||!bankWalls(s,occupants.map(o=>o.id)).includes(row.bank))
+            return 'These residents need a path between them. Choose Separate paths under Land and water.';
+          safe=[row.bank];
+        }else safe=sharedFences(s,occupants[0],occupants.slice(1))
           .sort((l,r)=>l.cost-r.cost).map(q=>q.id);
         materials.set(other.from,safe);
       }
       const best=[other.id,id].filter(q=>safe.includes(q)).sort((l,r)=>BARRIERS[l].cost-BARRIERS[r].cost)[0]??safe[0];
       if(!best)return 'These residents need different walls. Move one group across the walk.';
+      if(wetBank)retaining++;
       other.id=best;panels.push(edge);
     }
     for(const q of p.plants)print.plants.push({...q,x:q.x+x,y:q.y+y});
@@ -207,5 +216,5 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
   }
   const corners=fillCorners(s,print,homes,row.corners);
   if(!soundPrint(print))return 'Check the fence and path furniture against each habitat.';
-  return {print,panels,sharedWalk,joins,omitted,homes,corners};
+  return {print,panels,sharedWalk,joins,retaining,omitted,homes,corners};
 }

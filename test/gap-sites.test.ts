@@ -117,3 +117,36 @@ test('two aquariums can rely on one working filter without giving up extra space
   plant.open=false;
   assert.equal(filtration(s,served.fit.site),'Add a filter nearby');
 });
+
+test('a retaining wall lets a dry exhibit or an aquarium fill the whole gap between two unlike rooms',()=>{
+  const s=field({freeBuild:true}),w=s.state.world,center={x:23.5,y:19};
+  const left=yard(s,10,14,10,10,'steel_mesh'),right=yard(s,27,14,10,10,'tank_glass');
+  pave(s,10,24,27,1);
+  const {x,y}=s.state.entrance;pave(s,x,24,1,y-23);
+  assert.ok(!gapSites(s,center,left.id).some(q=>q.x===20&&q.y===14&&q.w===7&&q.h===10));
+  const [space]=gapSites(s,center,left.id,false,true);
+  assert.deepEqual([space.x,space.y,space.w,space.h,space.home,space.shared],[20,14,7,10,'either',20]);
+  const grid=parkGrid(s,newEnclosure(s,'zebra'),center,left.id,undefined,true,'basalt_wall');
+  grid.d.tiles=grid.box(grid.index(idx(w,20,14)),grid.index(idx(w,26,23)),false);
+  assert.equal(grid.neighbors(),'either');
+  const draft=grid.design({clear:false,filter:false,walk:false});
+  assert.ok(typeof draft!=='string');
+  for(const id of ['zebra','clownfish'] as const){
+    const q=gapChoices(s,70).find(q=>q.id===id)!;
+    const candidate=checkGap(s,draft,q);
+    assert.ok(typeof candidate!=='string',String(candidate));
+    const before=saveSim(s),{fit}=candidate;
+    assert.equal(fit.site.retaining,10);
+    assert.equal(fit.site.reuse.length,10);
+    assert.equal(fit.site.windows,7);
+    must(s,fit.site.cmd);
+    for(const park of [s,loadSim(saveSim(s))]){
+      assert.equal(park.d.byId.exhibit(left.id)!.tank,false);
+      assert.equal(park.d.byId.exhibit(right.id)!.tank,true);
+      const home=park.state.exhibits.find(e=>e.intended===id)!;
+      assert.equal(home.tank,id==='clownfish');
+      assert.equal(home.tiles.length,70);
+    }
+    assert.ok(s.undo().ok);assert.equal(saveSim(s),before);
+  }
+});

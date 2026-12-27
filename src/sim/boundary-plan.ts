@@ -17,12 +17,13 @@ export function adjacentRooms(s:Sim,home:Exhibit){
     if(id)shared.set(id,(shared.get(id)??0)+1);
   }
   return [...shared].map(([id,length])=>({room:s.d.byId.exhibit(id)!,length}))
-    .filter(x=>x.room.tank===home.tank).sort((a,b)=>b.length-a.length||a.room.id-b.room.id);
+    .sort((a,b)=>b.length-a.length||a.room.id-b.room.id);
 }
 
 export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
   const w=s.state.world,at=s.d.exhibitAt,locks=boundaryLocks(s),side=other?.id??0;
-  const level=w.heights[corners(w,home.tiles[0])[0]];
+  const floor=(e?:Exhibit)=>e?.tank?w.heights[corners(w,e.tiles[0])[0]]:undefined;
+  const levels=[floor(home),floor(other)];
   const step=(t:number,i:number)=>{
     const [dx,dy]=DIRS[i],x=tx(w,t)+dx,y=ty(w,t)+dy;
     return inside(w,x,y)?idx(w,x,y):-1;
@@ -33,7 +34,8 @@ export function boundaryPlan(s:Sim,home:Exhibit,other?:Exhibit){
     if(w.path[t])return 'Guest path';
     if(s.d.buildingAt[t])return 'Building or furnishing';
     if(at[t]!==home.id&&at[t]!==side)return at[t]?'Choose this neighbour first.':'Choose open land first.';
-    if(!at[t]&&home.tank&&corners(w,t).some(v=>w.heights[v]!==level))return 'Level this ground to match the tank.';
+    const level=levels[Number(at[t]===home.id)];
+    if(level!==undefined&&corners(w,t).some(v=>w.heights[v]!==level))return 'Level this ground to match the tank.';
     return locks.get(t)??plantingLock(s,t,at[t]===home.id?other:home);
   }
   function paint(plan:Trade,tiles:Iterable<number>,to:number|null){

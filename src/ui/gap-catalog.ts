@@ -56,7 +56,7 @@ export function gapCatalog(app:App,select:(plan:GapSite,q:GapChoice)=>void,back:
     site=message?undefined:value;problem=message;page=0;
     choices=site?gapChoices(s,area,home):[];
     title.textContent='What fits '+plural(area,'tile')+'?';
-    hint.textContent=(home==='tank'?'Shared glass requires a tank. ':home==='land'?'Shared fences need land or shore. ':'')+
+    hint.textContent=(site?.mark.bank?'A solid wall can separate a tank from land. ':home==='tank'?'Shared glass requires a tank. ':home==='land'?'Shared fences need land or shore. ':'')+
       'Preview a group to change its size. Each animal gets room to grow.';
     show();
   }

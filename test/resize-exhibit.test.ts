@@ -198,3 +198,12 @@ test('moving the glass preserves kelp in salt water and never strands it on land
   assert.equal(s.d.exhibitAt[t],a.id);
   assert.equal(s.d.propsAt.get(t)![0].def,'kelp');
 });
+
+test('a redraw must retain part of the original enclosure so it keeps its identity',()=>{
+  const {s,a}=district();
+  a.name='Jasmine';
+  const before=saveSim(s);
+  const order:ResizeOrder={type:'resizeExhibit',exhibit:a.id,give:[...a.tiles],take:box(s,8,4,8,8)};
+  assert.match(s.apply(order).reason!,/Keep part of Jasmine/);
+  assert.equal(saveSim(s),before);
+});

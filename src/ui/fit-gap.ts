@@ -1,3 +1,4 @@
+import { wallMenu } from './bank-wall.ts';
 import { gapMap } from './gap-map.ts';
 import { gapSites } from '../sim/gap-sites.ts';
 import type { Area } from '../core/blueprint.ts';
@@ -31,7 +32,13 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
   const origin=mark&&!startWithList?{x:mark.x+(turn%2?p.depth:p.width)/2,y:mark.y+(turn%2?p.width:p.depth)/2}:home;
   const original=p;let picked:GapChoice|undefined,comparing=startWithList;
   const authored=!!(p.arrangement||p.paint||p.sections||p.elevations||p.feedingSpot||p.course);
-  let grid=parkGrid(s,p,origin,near,undefined,comparing);
+  const bank=wallMenu(s,()=>{
+    grid=parkGrid(s,p,{x:grid.x+d.w/2,y:grid.y+d.h/2},near,d,comparing,bank.value());
+    refresh();
+  });
+  bank.show(s.state.exhibits.length>0);
+  bank.menu.value=mark?.bank??'';
+  let grid=parkGrid(s,p,origin,near,undefined,comparing,bank.value());
   const d=grid.d;
   let seed=grid.start(!!mark?.clear),mode=mark||authored?3:0,radius=0,frame=0;
   let site:Neighbor|undefined,choice:Selected|undefined;
@@ -93,7 +100,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
   const sizes=[1,3,5].map((v,i)=>btn(v+' × '+v,()=>{if(mode!==2)mode=1;radius=i;select();}));
   const empty=btn('Clear outline',()=>{tools.commit(()=>d.tiles.fill(0));});
   const pan=([dx,dy]:readonly number[])=>{
-    const next=parkGrid(s,p,{x:grid.x+d.w/2+dx*8,y:grid.y+d.h/2+dy*8},near,d,comparing);
+    const next=parkGrid(s,p,{x:grid.x+d.w/2+dx*8,y:grid.y+d.h/2+dy*8},near,d,comparing,bank.value());
     if(next.x===grid.x&&next.y===grid.y)return;
     const shift=(i:number)=>{
       const a=grid.x+tx(d,i)-next.x,b=grid.y+ty(d,i)-next.y;
@@ -143,7 +150,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
   const body=h('div',{class:'pz-body sk-body eg-body fg-body'});
   function switchView(show:boolean){
     comparing=show;
-    grid=parkGrid(s,p,{x:grid.x+d.w/2,y:grid.y+d.h/2},near,d,comparing);
+    grid=parkGrid(s,p,{x:grid.x+d.w/2,y:grid.y+d.h/2},near,d,comparing,bank.value());
     fill(body,map,show?catalog.root:side);
     refresh();
     if(show)catalog.focus();else compare.focus({preventScroll:true});
@@ -162,7 +169,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
     if(!picked)return;
     const n=clamp(Math.round(count.valueAsNumber)||picked.min,picked.min,Number(count.max));
     p={...p,groups:adultGroup(p.species,n)};
-    grid=parkGrid(s,p,{x:grid.x+d.w/2,y:grid.y+d.h/2},near,d);
+    grid=parkGrid(s,p,{x:grid.x+d.w/2,y:grid.y+d.h/2},near,d,comparing,bank.value());
     need=spaceForGroup(p.species,[],p.groups);
     count.value=String(n);
     refresh();
@@ -195,7 +202,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
       front:face.value==='auto'?undefined:Number(face.value)});
     if(comparing){
       const neighbors=grid.neighbors();
-      const problem=neighbors==='mixed'?'A tank and a land exhibit cannot share a wall. Leave one side clear.':
+      const problem=neighbors==='mixed'?'Choose a retaining wall under Land and water to use both sides of this gap.':
         typeof next==='string'?next:'';
       catalog.update(typeof next==='string'?undefined:next,shape.area,neighbors==='mixed'?'either':neighbors,problem);
       select();return;
@@ -222,7 +229,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
         cost.textContent=s.state.freeBuild?'Unlimited funds':money(price)+' · '+money(s.state.money)+' available';
         fill(details,h('div',null,h('b',null,results.size===1?'Suitability':'Lowest suitability'),markOf(worst)),
           water&&h('div',{class:water==='Add a filter nearby'?'fg-alert':''},'Water filter',h('b',null,water)),
-          h('div',null,'Fence panels',h('b',null,reuse.length+' kept · '+change.length+' upgraded')),
+          h('div',null,site.retaining?plural(site.retaining,'retaining panel'):'Fence panels',h('b',null,reuse.length+' kept · '+change.length+' upgraded')),
           h('div',null,'Guest view',h('b',{class:windows?'eg-up':'fg-alert'},windows?
             plural(windows,'linked panel'):linked?'Add a window':'Connect a path')),
           clearing>0&&h('div',{class:'fg-alert'},'Clears',h('b',null,plural(clearing,'plant or rock','plants or rocks'))));
@@ -243,7 +250,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
   }
   function moveTo(a:Area,open:boolean){
     clear.checked=open;
-    grid=parkGrid(s,p,{x:a.x+a.w/2,y:a.y+a.h/2},near,d,comparing);
+    grid=parkGrid(s,p,{x:a.x+a.w/2,y:a.y+a.h/2},near,d,comparing,bank.value());
     const from=idx(d,a.x-grid.x,a.y-grid.y);
     if(a.w===1&&a.h===1){
       seed=allowed(from)?from:grid.start(open);d.tiles.fill(0);fit(seed);
@@ -267,12 +274,12 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
       footer.replaceChildren(...buttons);refresh();
       mapButton.focus({preventScroll:true});
     };
-    const next=gapMap(s,near,start,clear.checked,leave,(a,c)=>{moveTo(a,c);leave();});
+    const next=gapMap(s,near,start,clear.checked,leave,(a,c)=>{moveTo(a,c);leave();},!!bank.value());
     body.className='pz-body ws-main';fill(body,next.view,next.side);fill(footer,next.foot);
     next.view.querySelector('canvas')?.focus({preventScroll:true});
   }
   const mapButton=btn('Zoo map',survey,{icon:'map',title:'Find gaps across the whole zoo'});
-  const suggestion=startWithList?gapSites(s,home,near,clear.checked).find(q=>near?q.near:q.distance<=13):undefined;
+  const suggestion=startWithList?gapSites(s,home,near,clear.checked,!!bank.value()).find(q=>near?q.near:q.distance<=13):undefined;
   if(suggestion)moveTo(suggestion,clear.checked);
   else if(mark&&!startWithList){
     onMap(mark.x-grid.x,mark.y-grid.y,turn);
@@ -289,7 +296,7 @@ export function fitGap(app:App,p:Enclosure,adopt:boolean,near:number|undefined,m
     h('div',{class:'sk-buttons fg-mode'},modes,undo,redo),
     h('div',{class:'sk-board'},canvas),
     h('div',{class:'sk-buttons fg-nav'},moves,sizes,empty),
-    h('small',{class:'fg-key'},h('span',null,'New habitat'),h('span',null,'Shared panel'),
+    bank.field,h('small',{class:'fg-key'},h('span',null,'New habitat'),h('span',null,'Shared panel'),
       h('span',null,'Upgrade'),h('span',null,'Path')));
   const side=h('div',{class:'pz-right'},h('div',{class:'gc-heading'},h('div',{class:'eg-sub'},header,source&&'Beside '+source.name),compare),groupSize,
     h('div',{class:'fg-options'},h('label',null,'Target',amount),group,face),

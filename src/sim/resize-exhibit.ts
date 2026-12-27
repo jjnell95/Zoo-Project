@@ -6,7 +6,7 @@ import { plannedSpecies } from './adoption.ts';
 import { bodyFor } from './animal-mind.ts';
 import { tileOf } from './derive.ts';
 import { MAX_TILES, MIN_TILES, rimEdges, scanRegions } from './exhibits.ts';
-import { safePanels } from './shared-fence.ts';
+import { bankWalls, safePanels } from './shared-fence.ts';
 import { corners, waterAt } from './world.ts';
 
 export type ResizeOrder=Extract<Command,{type:'resizeExhibit'}>;
@@ -48,6 +48,7 @@ export function animalTiles(s:Sim,animals:readonly import('../core/types.ts').An
 export function plantingLock(s:Sim,t:number,to?:Exhibit){
   const here=s.d.byId.exhibit(s.d.exhibitAt[t]);
   if(!here?.tank&&!to?.tank)return;
+  if(to?.tank&&waterAt(s.state.world,t))return 'Replace the pond with dry ground before enlarging the tank.';
   const water=to?.tank?to.salinity:waterAt(s.state.world,t);
   const p=s.d.propsAt.get(t)?.find(p=>!growsOn(PROPS[p.def],water,!!to?.tank));
   if(p)return 'Move '+PROPS[p.def].name+' first. It cannot grow on the other side.';
@@ -73,7 +74,6 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
   const at=s.d.exhibitAt;
   const other=next===undefined?undefined:s.d.byId.exhibit(at[next]);
   if(next!==undefined&&(!Number.isInteger(next)||!other||other===ex))return 'Select the neighbouring exhibit again.';
-  if(other&&other.tank!==ex.tank)return 'Keep a path between a tank and a land exhibit.';
   if(!Array.isArray(take)||!Array.isArray(give)||take.length+give.length>MAX_TILES*2)
     return 'Choose the tiles to trade.';
   if(!take.length&&!give.length)return 'Move a fence or paint the tiles to change.';
@@ -82,17 +82,18 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
   if(other&&!perimeters[0].some(edge=>edgeTiles(w,edge).some(t=>at[t]===neighbour)))
     return 'These two exhibits no longer share a wall.';
   const changed=new Map<number,number>(),edges=new Set<number>(),locks=boundaryLocks(s);
-  const level=w.heights[corners(w,ex.tiles[0])[0]];
   for(const list of [take,give]){
     const from=list===take?neighbour:ex.id,to=list===take?ex.id:neighbour;
+    const destination=to===ex.id?ex:other;
+    const level=destination?.tank?w.heights[corners(w,destination.tiles[0])[0]]:undefined;
     for(const t of list){
       if(!Number.isInteger(t)||!w.owned[t])return 'Stay on your zoo land.';
       if(changed.has(t)||at[t]!==from)return 'Keep the change between the two selected sides.';
       if(w.path[t])return 'Leave the guest path outside the fence.';
       if(s.d.buildingAt[t])return 'Move the building or furnishing off this tile first.';
-      const lock=locks.get(t)??plantingLock(s,t,to===ex.id?ex:other);
+      const lock=locks.get(t)??plantingLock(s,t,destination);
       if(lock)return lock;
-      if(ex.tank&&to&&corners(w,t).some(v=>w.heights[v]!==level))
+      if(level!==undefined&&corners(w,t).some(v=>w.heights[v]!==level))
         return 'Level the new tank floor to match the existing one first.';
       changed.set(t,to);
       for(const edge of sides(w,t))edges.add(edge);
@@ -121,10 +122,10 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
     let allowed=choices.get(key);
     if(!allowed){
       const affected=ids.map(id=>s.d.byId.exhibit(id)!);
-      if(affected.some(r=>r.tank!==ex.tank))return 'Keep a path between a tank and a land exhibit.';
+      const mixed=affected.some(r=>r.tank!==affected[0].tank);
       for(const r of affected)nearby.add(r);
       const group=new Set(affected.flatMap(r=>[...plannedSpecies(r),...s.d.animalsIn(r.id).map(a=>a.species)]));
-      allowed=safePanels(group,ex.tank).filter(id=>s.unlocked(BARRIERS[id])&&!s.scenario.noBarriers?.includes(id));
+      allowed=mixed?bankWalls(s,group):safePanels(group,affected[0].tank).filter(id=>s.unlocked(BARRIERS[id])&&!s.scenario.noBarriers?.includes(id));
       if(!allowed.length)return 'There is no available fence safe for these residents.';
       choices.set(key,allowed);
     }
@@ -173,6 +174,10 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
   if(other&&Math.max(give.length,take.length)>=Math.max(ex.tiles.length-give.length,other.tiles.length-take.length))
     return 'Keep a larger part of one original exhibit in place.';
   for(const e of nearby){
+    const retained=e.tiles.find(t=>owner(t)===e.id);
+    if(retained===undefined)return 'Keep part of '+e.name+' in its original place.';
+    if(regions[label[retained]]?.tank!==e.tank)
+      return 'Keep a dry outside fence on land and watertight walls around every tank.';
     const tiles=result.rooms.find(r=>r.id===e.id)?.tiles??e.tiles;
     let outside=false,keeper=false;
     for(const edge of rimEdges(w,tiles,t=>owner(t)===e.id)){

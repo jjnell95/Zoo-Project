@@ -4,10 +4,10 @@ import { shareWalk } from './shared-walk.ts';
 import { BARRIERS } from '../content/index.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import { DIRS, edgeTiles, idx, inside, tileEdges, tx, ty } from '../core/grid.ts';
-import type { Sim, StampCommand } from '../core/types.ts';
+import type { BarrierId, Sim, StampCommand } from '../core/types.ts';
 import { coverOf, roomTiles, turnPrint } from './blueprint.ts';
 import { connected, entranceTile, pathDistance, route } from './paths.ts';
-import { boundaries, printFloors } from './shared-fence.ts';
+import { bankWalls, boundaries, printFloors } from './shared-fence.ts';
 import { edgeOn } from './stamp.ts';
 import { waterAt } from './world.ts';
 
@@ -17,6 +17,7 @@ export interface Neighbor {
   reuse:number[];
   change:number[];
   walls:number;
+  retaining:number;
   facing:number;
   paths:number;
   clearing:number;
@@ -44,7 +45,7 @@ interface Candidate {
 /** Check the final shared panels, paving, guest paths and quote exactly
  * once, whether the position was suggested or drawn by hand. */
 export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
-  info:Pick<Neighbor,'walls'|'facing'|'direction'|'clearing'|'paths'>):Neighbor|string {
+  info:Pick<Neighbor,'walls'|'facing'|'direction'|'clearing'|'paths'>,bank?:BarrierId):Neighbor|string {
   const w=s.state.world,{walls,facing,direction,clearing,paths}=info;
   if(x<0||y<0||x+draft.w>w.w||y+draft.h>w.h)return 'Keep the entire habitat inside the park.';
   const {print,moved,reused,blocked}=shareWalk(s,draft,x,y);
@@ -52,10 +53,26 @@ export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
   const floors=printFloors(print);
   const population=floors.at(i=>idx(w,x+tx(print,i),y+ty(print,i)),e=>edgeOn(w,print,e,x,y));
   const home=new Set(population.keys());
-  const panels=new Map(print.fence.map(([ed,key])=>[edgeOn(w,print,ed,x,y),key]));
+  // Bake the explicit choice into the proposed design only where wet
+  // and dry rooms touch. Pricing, undo and later moves see the same plan.
+  const panels=new Map<number,BarrierId>();
+  let retaining=0;
+  if(bank&&!bankWalls(s).includes(bank))return 'Choose an available retaining wall.';
+  const fitted:Blueprint['fence']=print.fence.map(([ed,key])=>{
+    const edge=edgeOn(w,print,ed,x,y);
+    const [a,b]=edgeTiles(w,edge),[inner,out]=home.has(a)?[a,b]:[b,a];
+    const near=out>=0&&!home.has(out)&&s.d.byId.exhibit(s.d.exhibitAt[out]);
+    const own=population.get(inner);
+    if(own&&near&&near.tank!==own.tank){
+      retaining++;
+      if(bank)key=bank;
+    }
+    panels.set(edge,key);
+    return [ed,key];
+  });
   const shared=boundaries(s,panels,home,population,true);
   if(shared.problem)return shared.problem;
-  const cmd:StampCommand={type:'stamp',print,x,y,rot:0,join:true};
+  const cmd:StampCommand={type:'stamp',print:retaining&&bank?{...print,fence:fitted}:print,x,y,rot:0,join:true};
   const quote=s.preview(cmd);
   if(!quote.ok)return quote.reason??'There is no room to build here.';
   const {reuse,change,material}=shared;
@@ -94,14 +111,14 @@ export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
   const linked=at>=0;
   const approach=linked?[at,...route(projected,at,gate)??[]]:[];
   return {cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,approach,frontage,moved,reused,
-    walls,facing,reuse,change,earth:quote.earth};
+    walls,retaining,facing,reuse,change,earth:quote.earth};
 }
 
-export function neighborSites(s:Sim,id:number,draft:Blueprint,clear=false){
+export function neighborSites(s:Sim,id:number,draft:Blueprint,clear=false,bank?:BarrierId){
   const w=s.state.world,e=s.d.byId.exhibit(id);
   const choices:Neighbor[]=[];
   if(!e||draft.rooms.length!==1||!draft.fence.length)return choices;
-  const alike=e.tank===!!BARRIERS[draft.fence[0][1]].tank;
+  const alike=e.tank===!!draft.rooms[0].salinity;
   const edge=DIRS.map(()=>[] as number[]);
   for(const t of e.tiles){
     const x=tx(w,t),y=ty(w,t);
@@ -127,7 +144,7 @@ export function neighborSites(s:Sim,id:number,draft:Blueprint,clear=false){
           let kept=0;
           while(kept<3&&inside(w,col+dx*(kept+1),row+dy*(kept+1))&&w.path[idx(w,col+dx*(kept+1),row+dy*(kept+1))])kept++;
           const gap=Math.max(kept,walk);
-          if(!gap&&!alike)continue;
+          if(!gap&&!alike&&!bank)continue;
           const x=col+dx*(gap+1)-u,y=row+dy*(gap+1)-v;
           if(x<0||y<0||x+print.w>w.w||y+print.h>w.h)continue;
           const key=idx(w,x,y);
@@ -177,7 +194,7 @@ export function neighborSites(s:Sim,id:number,draft:Blueprint,clear=false){
     const peers=choices.filter(v=>v.direction===direction&&!!walls===!!v.walls);
     if(peers.length>=2||peers.some(v=>Math.hypot(x-v.cmd.x,y-v.cmd.y)<Math.min(spot.print.w,spot.print.h)*.61))continue;
     checked++;
-    const site=siteAt(s,spot.print,x,y,{walls,facing,direction,clearing,paths});
+    const site=siteAt(s,spot.print,x,y,{walls,facing,direction,clearing,paths},bank);
     if(typeof site!=='string')choices.push(site);
   }
   return choices.sort((a,b)=>Number(b.windows>0)-Number(a.windows>0)||Number(b.linked)-Number(a.linked));

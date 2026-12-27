@@ -1,6 +1,6 @@
 import { copyVisits } from '../core/visiting.ts';
 import { moveShow } from './shows.ts';
-import { boundaries, printFloors, joinLabel, type Boundary } from './shared-fence.ts';
+import { boundaries, retaining, printFloors, joinLabel, type Boundary } from './shared-fence.ts';
 // Building a blueprint, and moving a part of the zoo. Both are one plan: what is to be picked up, if anything, is thought away first, and then every part
 // is set down by the rule it follows on its own. The whole of it is one edit with one price and one undo. A part that lies there already is kept and
 // costs nothing, so an exhibit can share a fence with its neighbor and a design can be laid over itself.
@@ -104,6 +104,15 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     const next = { ...w, barrier: w.barrier.slice(), path: w.path.slice() }; for (const e of lift.edges) next.barrier[e] = 0; for (const t of lift.paths) next.path[t] = 0; for (const [e, v] of fences) next.barrier[e] = v;
     for (const [t, i] of own) if (p.path[i]) next.path[t] = PATH_IDS.indexOf(p.path[i]!) + 1;
     const scan = scanRegions(next); label = scan.label; tanks = scan.regions.map(r => r.tank);
+    // Fitting the last shared edge must not turn an unoccupied, planned
+    // land room into a tank. There may not be any animals to warn us yet.
+    if(p.fence.some(([,id])=>retaining(id))||shared?.material.size){
+      for(const r of p.rooms){
+        const room=label[on(r.at)];
+        if(room>=0&&tanks[room]!==!!r.salinity)return no(r.salinity?
+          'Keep a waterproof wall around the tank.':'Keep a dry outside fence on '+r.name+' to prevent flooding.');
+      }
+    }
   }
   const salts = new Map<number, 'fresh' | 'salt'>(); if (label) for (const r of p.rooms) { const l = label[on(r.at)]; if (l >= 0 && r.salinity) salts.set(l, r.salinity); }
   const tankAt = (t: number): 'fresh' | 'salt' | null => { const e = room(t); if (e) return e.tank ? e.salinity : null; const l = label ? label[t] : -1; return l >= 0 && tanks[l] ? salts.get(l) ?? 'salt' : null; };

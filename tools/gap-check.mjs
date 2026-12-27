@@ -24,13 +24,14 @@ try {
   await page.addInitScript(() => localStorage.setItem('mm-prefs', JSON.stringify({ quality: 'high', music: 0, effects: 0, handTip: true })));
   await page.goto(url);
   await page.waitForSelector('html[data-ready]');
+  const mixed=process.argv.includes('--bank');
   const result = await build({bundle:true,platform:'node',format:'esm',write:false,stdin:{
     resolveDir:process.cwd(),loader:'ts',contents:`
       import { field,yard,pave } from './test/fixture-people.ts';
       import { saveSim } from './src/sim/sim.ts';
       const s=field({freeBuild:true});
       yard(s,10,14,10,10,'steel_mesh');
-      yard(s,27,14,10,10,'steel_mesh');
+      yard(s,27,14,10,10,'${mixed?'tank_glass':'steel_mesh'}');
       pave(s,10,24,27,1);
       pave(s,s.state.entrance.x,24,1,s.state.entrance.y-23);
       export const game=saveSim(s);`
@@ -52,8 +53,9 @@ try {
     await button('Fill a gap').click();
     const grid=label('Park footprint');
     await grid.waitFor();await frames();
+    if(mixed)await label('Land and water').selectOption('root_wall');
     await shot('choices');
-    assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles/);
+    if(!mixed)assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles/);
     await button('Zoo map').click();
     await open.locator('.gs-option').first().click();
     await frames();await shot('map');
@@ -75,7 +77,7 @@ try {
     await label('Adults in this habitat').fill('7');
     await label('Adults in this habitat').press('Tab');
     await frames();await shot('seven');
-    assert.match(await open.locator('.fg-details').innerText(),/20 kept/);
+    assert.match(await open.locator('.fg-details').innerText(),mixed?/10 kept · 10 upgraded/:/20 kept/);
     assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles.*66 needed/);
     await button('Customize').click();
     await label('Habitat name').fill('Striped Meadow');
@@ -85,6 +87,7 @@ try {
     await button('Build here').click();await frames();await shot('placed');
     const placed=await page.evaluate(()=>window.menagerie.sim.state.exhibits.find(e=>e.name==='Striped Meadow'));
     assert.equal(placed.tiles.length,70);
+    if(mixed)assert.deepEqual(await page.evaluate(()=>window.menagerie.sim.state.exhibits.map(e=>e.tank)),[false,true,false]);
     const group=placed.groups.zebra;
     assert.equal(group.females+group.males,7);
     await page.keyboard.press('Control+z');await frames();

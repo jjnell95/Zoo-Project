@@ -113,6 +113,7 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
   }
   function apply(list:Section[]){
     const id=material(),blocked=id&&list.find(q=>!q.allowed.includes(id));
+    if(blocked?.bank){tip('Water meets land here. Use a solid retaining wall.',true);return;}
     if(blocked&&blocked.shared){
       tip(blocked.shared+' shares this wall. Choose a fence suitable for both sides.',true);return;
     }
@@ -121,8 +122,19 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
     for(const q of list)next.set(q.edge,id??initial.get(q.edge)!);
     commit(next);
   }
-  const sides=[sections.filter(q=>q.path),sections.filter(q=>!q.path&&!q.shared),sections];
-  const fills=['By paths','Backs','All panels'].map((label,i)=>{
+  const bank=sections.filter(q=>q.bank);
+  const bankMenu=h('select',{'aria-label':'Retaining wall'},
+    h('option',{value:''},'Choose a material'),
+    bank[0]?.allowed.filter(id=>bank.every(q=>q.allowed.includes(id))).map(id=>h('option',{value:id},BARRIERS[id].name)));
+  bankMenu.onchange=()=>{
+    const id=bankMenu.value as BarrierId;
+    if(!id)return;
+    const next=new Map(current);
+    for(const q of bank)next.set(q.edge,id);
+    commit(next);bankMenu.value='';
+  };
+  const sides=[sections.filter(q=>q.path),sections.filter(q=>!q.path&&!q.shared),sections.filter(q=>!q.bank)];
+  const fills=['By paths','Backs',bank.length?'Except banks':'All panels'].map((label,i)=>{
     const group=sides[i],b=btn(label,()=>apply(group),{title:[
       'Apply to every panel beside a path','Apply away from paths, leaving shared walls alone','Apply to the whole perimeter'][i]});
     b.disabled=!group.length;
@@ -197,7 +209,8 @@ function editor(app:App,t:Table,turn:Rot,flip:boolean,done:(current?:Materials)=
   const view=h('div',{class:'pz-view'},table.el,
     h('div',{class:'ef-key'},key(tank?'Window':'Path side','#65e9f5'),tank&&key('Blocked path view','#ff8158'),key('Other','#fff9d9'),
       sections.some(q=>q.gate)&&key('Gate','#ffbf39'),sections.some(q=>q.shared)&&key('Shared','#e2c5f1')),
-    backdrop,h('div',{class:'ha-history'},undo,redo,restore));
+    backdrop,bank.length>0&&h('label',{class:'rw-bank'},plural(bank.length,'retaining panel'),bankMenu),
+    h('div',{class:'ha-history'},undo,redo,restore));
   const side=h('div',{class:'pz-right'},h('h3',null,icon('wall'),tank?'Aquarium panels':'Fence sections'),
     h('div',{class:'pz-tabs',role:'group','aria-label':'Fence brushes'},tools),
     shelf,note,h('div',{class:'ef-fill',role:'group','aria-label':'Paint a group of panels'},fills),

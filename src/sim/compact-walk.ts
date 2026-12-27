@@ -97,7 +97,7 @@ function accepts(s:Sim,p:Enclosure,q:Plot,o:Option){
 }
 
 /** For each depth limit find the narrowest enclosure. The amount of
- * extra path between neighbours depends only on whether they are tanks. */
+ * side path between wet and dry neighbours depends on the selected wall. */
 function choices(q:Plot,shared:boolean){
   const limit=shared&&!q.fixed?2*q.before.stands.filter(b=>BUILDINGS[b.def].onPath).length:0;
   const best:(Option|undefined)[]=Array(PRINT_SIDE);
@@ -114,11 +114,11 @@ function choices(q:Plot,shared:boolean){
 }
 
 interface Band {mask:number;w:number;h:number}
-function outlines(mask:number,plots:Plot[],options:ReturnType<typeof choices>[]){
+function outlines(mask:number,plots:Plot[],options:ReturnType<typeof choices>[],bank?:ExhibitRow['bank']){
   if(!mask)return [{mask,w:0,h:0}];
   const selected=plots.map((_,i)=>i).filter(i=>(mask>>i)&1);
   let links=0;
-  for(let i=1;i<selected.length;i++)if(plots[selected[i-1]].tank!==plots[selected[i]].tank)links++;
+  for(let i=1;i<selected.length;i++)if(!bank&&plots[selected[i-1]].tank!==plots[selected[i]].tank)links++;
   const out:Band[]=[];
   let min=PRINT_SIDE+1;
   for(let h=1;h<PRINT_SIDE;h++){
@@ -137,7 +137,7 @@ function footprint(row:ExhibitRow,plots:Plot[]){
   const bands=[{w:0,h:0,tank:false},{w:0,h:0,tank:false}];
   row.plots.forEach(({side},i)=>{
     const b=bands[side],q=plots[i];
-    if(b.w&&b.tank!==q.tank)b.w++;
+    if(!row.bank&&b.w&&b.tank!==q.tank)b.w++;
     b.w+=q.before.w;b.h=Math.max(b.h,q.before.h-1);b.tank=q.tank;
   });
   return {w:Math.max(bands[0].w,bands[1].w),h:bands[0].h+bands[1].h+1+Number(row.wide)};
@@ -163,7 +163,7 @@ function pick(plots:Plot[],row:ExhibitRow,box:WalkBox){
     for(let k=i^current;k;k&=k-1)moves++;
     const paired=!!i&&i!==full&&!row.wide;
     for(const options of paired?[single,shared]:[single]){
-      const a=outlines(i,plots,options),b=outlines(i^full,plots,options);
+      const a=outlines(i,plots,options,row.bank),b=outlines(i^full,plots,options,row.bank);
       if(!a.length||!b.length)continue;
       for(const north of a)for(const south of b){
         const h=north.h+south.h+path;

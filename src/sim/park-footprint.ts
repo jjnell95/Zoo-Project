@@ -5,7 +5,7 @@ import { availableLand } from './available-land.ts';
 import type { Enclosure } from './habitat-print.ts';
 import { gridFor, habitatPrint, spaceForGroup } from './habitat-print.ts';
 import { clamp, DIRS, idx, inside, tx, ty } from '../core/grid.ts';
-import type { Rot, Sim } from '../core/types.ts';
+import type { BarrierId, Rot, Sim } from '../core/types.ts';
 import { coverOf, roomTiles, soundPrint, turnPrint } from './blueprint.ts';
 import { inspectDrawing, trimDrawing, type Drawing } from './footprint.ts';
 import { homeSpecies } from './coastal.ts';
@@ -13,7 +13,7 @@ import { connected } from './paths.ts';
 import { siteAt } from './neighbor-sites.ts';
 
 export const GRID_SIDE=28;
-export type SiteMark={x:number;y:number;turn:Rot;flip?:boolean;clear:boolean};
+export type SiteMark={x:number;y:number;turn:Rot;flip?:boolean;clear:boolean;bank?:BarrierId};
 export type MapOptions={clear:boolean;filter:boolean;front?:number;flip?:boolean;walk:boolean;retainWalk?:boolean};
 /** A trimmed design in the actual map orientation. The same transform
  * keeps a manually painted or mirrored site when reopening the map. */
@@ -47,7 +47,7 @@ export function siteCenter(s:Sim,near:number|undefined,point:{x:number;y:number}
   return {x:x/e.tiles.length,y:y/e.tiles.length};
 }
 
-export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:number,drawing?:Drawing,anyHome=false){
+export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:number,drawing?:Drawing,anyHome=false,bank?:BarrierId){
   const w=s.state.world,side=Math.min(GRID_SIDE,w.w,w.h);
   const d:Drawing=drawing??{w:side,h:side,tiles:new Uint8Array(side**2)};
   const x=clamp(Math.round(center.x-side/2),0,w.w-side);
@@ -67,7 +67,7 @@ export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:numb
     const {home,walk}=tile;
     homes[i]=home;
     plants[i]=tile.plants;
-    if(home===3||!anyHome&&home&&home!==(tank?2:1))continue;
+    if(!bank&&(home===3||!anyHome&&home&&home!==(tank?2:1)))continue;
     free[i]=1;
     glass[i]=walk;contact[i]=tile.contact;
     for(const [k,[dx,dy]] of DIRS.entries()){
@@ -78,7 +78,7 @@ export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:numb
   }
   function neighbors(){
     const bits=d.tiles.reduce((v,n,i)=>n?v|homes[i]:v,0);
-    return bits===3?'mixed':bits===2?'tank':bits===1?'land':'either';
+    return bank?'either':bits===3?'mixed':bits===2?'tank':bits===1?'land':'either';
   }
   /** Drag in any direction. Existing paths, structures and exhibits
    * cut holes out of the box. Normal drawing checks still apply. */
@@ -216,7 +216,7 @@ export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:numb
       const [u,r]=turn===0?[a,b]:turn===1?[b,width-1-a]:turn===2?[width-1-a,depth-1-b]:[depth-1-b,a];
       drawing.tiles[idx(drawing,options.flip?(turn%2?depth:width)-u-1:u,r)]=1;
     });
-    const mark:SiteMark={x:x+x0,y:y+y0,turn,flip:options.flip,clear:options.clear};
+    const mark:SiteMark={x:x+x0,y:y+y0,turn,flip:options.flip,clear:options.clear,...(bank?{bank}:{})};
     const source=trimDrawing(gridFor(p));
     const same=source&&source.w===drawing.w&&source.h===drawing.h&&source.tiles.every((v,i)=>v===drawing.tiles[i]);
     const plan:Enclosure={...p,drawing,width:drawing.w,depth:drawing.h,filter:tank&&options.filter,
@@ -251,7 +251,7 @@ export function measureSite(s:Sim,p:Enclosure,mark:SiteMark){
     for(const [u,v] of DIRS)if(inside(w,tx(w,t)+u,ty(w,t)+v)&&s.d.exhibitAt[t+u+v*w.w])walls++;
   }
   if(clearing&&!mark.clear)return 'Allow clearing or move the outline away from plants and rocks.';
-  const result=siteAt(s,print,x,y,{direction:(mark.turn+2)%4,paths,clearing,walls,facing:0});
+  const result=siteAt(s,print,x,y,{direction:(mark.turn+2)%4,paths,clearing,walls,facing:0},mark.bank);
   if(typeof result==='string')return result;
   return {site:result,area:layout.area,need:layout.need};
 }

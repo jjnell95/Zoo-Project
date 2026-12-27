@@ -12,7 +12,7 @@ const fits=(q:Area,a:Area)=>a.x>=q.x&&a.y>=q.y&&a.x+a.w<=q.x+q.w&&a.y+a.h<=q.y+q
 const same=(a:Area,b:Area)=>a.x===b.x&&a.y===b.y&&a.w===b.w&&a.h===b.h;
 const pageSize=4;
 export function gapMap(s:Sim,near:number|undefined,start:Area,clearing:boolean,back:()=>void,
-  choose:(area:Area,clear:boolean)=>void){
+  choose:(area:Area,clear:boolean)=>void,banks=false){
   const clear=h('input',{type:'checkbox',checked:clearing}),label=h('b'),cards=h('div',{class:'gs-cards'});
   const summary=h('b'),readout=h('small'),pages=h('small');
   let gaps:Gap[]=[],area=start,page=0;
@@ -74,7 +74,7 @@ export function gapMap(s:Sim,near:number|undefined,start:Area,clearing:boolean,b
   const prev=iconBtn('left','Previous gaps',()=>{page--;show();});
   const next=iconBtn('right','Next gaps',()=>{page++;show();});
   function option(q:Gap){
-    const header=(q.home==='tank'?'Tank':q.home==='land'?'Land or shore':'Open plot')+' · '+q.w+' × '+q.h;
+    const header=(banks?'Land or tank':q.home==='tank'?'Tank':q.home==='land'?'Land or shore':'Open plot')+' · '+q.w+' × '+q.h;
     const link=q.linked?plural(q.frontage,'path tile'):'Path needs a link';
     const note=q.shared?plural(q.shared,'shared panel'):'Between paths';
     const b=h('button',{type:'button',class:'gs-option','aria-pressed':same(q,area)},
@@ -96,8 +96,8 @@ export function gapMap(s:Sim,near:number|undefined,start:Area,clearing:boolean,b
     map.draw();
   }
   function scan(){
-    gaps=gapSites(s,center(start),near,clear.checked);
-    const more=!clear.checked&&!gaps.length?gapSites(s,center(start),near,true).length:0;
+    gaps=gapSites(s,center(start),near,clear.checked,banks);
+    const more=!clear.checked&&!gaps.length?gapSites(s,center(start),near,true,banks).length:0;
     alternate.hidden=!more;
     if(more)alternate.textContent=plural(more,'possible gap')+' if you allow clearing.';
     page=0;show();

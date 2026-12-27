@@ -1,3 +1,4 @@
+import { bankWalls } from './shared-fence.ts';
 import { homeSpecies } from './coastal.ts';
 import type { BarrierId, Command, Exhibit, Sim, SpeciesId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
@@ -15,15 +16,19 @@ export interface Section {
   path:boolean;
   gate:boolean;
   shared?:string;
+  bank?:boolean;
   allowed:readonly BarrierId[];
 }
 
 /** Safety includes species in the group plan that have yet to move in.
  * A common wall must work for the animals living on both sides. */
-export function fenceChoices(s:Sim,e:Exhibit){
+function group(s:Sim,e:Exhibit){
   const ids=new Set<SpeciesId>(s.d.animalsIn(e.id).map(a=>a.species));
   if(!ids.size||e.community)for(const id of plannedSpecies(e))ids.add(id);
-  const [first,...others]=[...ids].map(id=>homeSpecies(id,e.tank));
+  return ids;
+}
+export function fenceChoices(s:Sim,e:Exhibit){
+  const [first,...others]=[...group(s,e)].map(id=>homeSpecies(id,e.tank));
   if(!first)return BARRIER_IDS.filter(id=>{
     const b=BARRIERS[id];
     return !!b.tank===e.tank&&s.unlocked(b)&&!s.scenario.noBarriers?.includes(id);
@@ -38,11 +43,15 @@ export function perimeterChoices(s:Sim,e:Exhibit){
     const other=edgeTiles(w,edge).find(t=>t>=0&&s.d.exhibitAt[t]!==e.id);
     const id=other===undefined?0:s.d.exhibitAt[other];
     const next=id?s.d.byId.exhibit(id):undefined;
+    const bank=next&&next.tank!==e.tank;
     if(!allowed.has(id)){
-      const both=next?fenceChoices(s,next):[];
-      allowed.set(id,options.filter(q=>both.includes(q)));
+      if(bank)allowed.set(id,bankWalls(s,[...group(s,e),...group(s,next)]));
+      else{
+        const both=next?fenceChoices(s,next):[];
+        allowed.set(id,options.filter(q=>both.includes(q)));
+      }
     }
-    sections.push({edge,path:other!==undefined&&!!w.path[other],gate:edge===e.gate,shared:next?.name,allowed:allowed.get(id)!});
+    sections.push({edge,path:other!==undefined&&!!w.path[other],gate:edge===e.gate,shared:next?.name,...(bank?{bank:true}:{}),allowed:allowed.get(id)!});
   }
   return {options,sections};
 }

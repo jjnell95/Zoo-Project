@@ -102,6 +102,19 @@ try {
     await label('Species to add').selectOption(id);
     await button('Add exhibit').click();
   }
+  if(!mapCheck){
+    await button('One side').click();await frames();
+    const width=async()=>Number((await row.locator('.pz-footer').innerText()).match(/(\d+) × \d+ tiles/)?.[1]);
+    const full=await width();
+    await label('Land and water').selectOption('root_wall');await frames();
+    assert.equal(await width(),full-1);
+    assert.match(await row.innerText(),/retaining panels/);
+    await shot('bank');
+    await button('Plan view').click();await frames();await shot('bank-map');
+    await button('3D view').click();
+    await button('Undo walk edit').click();await frames();
+    assert.equal(await width(),full);
+  }
   await button('Balance sides').click();
   if(mapCheck){
     await button('Fit to space').click();await button('Choose site').click();await frames();
