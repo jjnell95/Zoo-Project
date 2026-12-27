@@ -1,7 +1,7 @@
 import type { Exhibit, Sim } from '../core/types.ts';
 import { mapGallery, type Gallery } from '../core/gallery.ts';
 import { tx, ty } from '../core/grid.ts';
-import { tileAt, type Taken } from './blueprint.ts';
+import { tileAt, printPlant, type Taken } from './blueprint.ts';
 import { doorways, makeRoom } from './gallery.ts';
 
 /** Change only the model on the table. Use the same destination and
@@ -20,7 +20,7 @@ export function passageScene(s:Sim,e:Exhibit,original:Taken,g?:Gallery){
   const {span,moved}=makeRoom(s,e,g);
   const lifted=new Set(span.map(local));
   const plants=p.plants.filter(q=>!lifted.has(tileAt(p,q)));
-  for(const {def,x,y,rot,scale} of moved)plants.push({def,x:x-area.x,y:y-area.y,rot,scale});
+  for(const q of moved)plants.push(printPlant(q,area));
   // Beside another tank the single-room model omits the other water.
   // Show the threshold where that room already has an open passage.
   const path=p.path.slice();

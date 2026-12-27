@@ -1,3 +1,5 @@
+import { plantForms } from './plant-forms.ts';
+import type { PlantForm } from '../core/plant-forms.ts';
 import { reefPalette, type ReefPatch, type Seascape } from '../sim/reef.ts';
 import { designSpecies } from '../sim/coastal.ts';
 import type { BuildingId, PropId, Rot } from '../core/types.ts';
@@ -47,9 +49,11 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   const positions=():Arrangement=>p.arrangement??{furnishings:[],plants:[]};
   const plant:Record<string,PropId>={Plants:ponds[0]??greens[0],Rocks:leaves.stone[0]};
   let scale:number=PLANT_SIZES.medium,clump=false;
+  const forms:Partial<Record<PropId,PlantForm>>={};
+  let palette:ReturnType<typeof plantForms>|undefined;
   const grouping=()=>mode==='Plants'&&canClump(PROPS[plant.Plants]);
   const tool=():ArrangeTool=>mode==='Move'&&selected?{move:selected}:mode==='Reef'?{plant:null,reef:patch}:{
-    plant:mode==='Clear'?null:plant[mode]??null,scale,clump:clump&&grouping(),
+    plant:mode==='Clear'?null:plant[mode]??null,form:forms[plant[mode]],scale,clump:clump&&grouping(),
   };
   const verb=app.touch()?'Tap':'Click';
   const sizes=Object.entries(PLANT_SIZES).map(([key,value])=>{
@@ -61,6 +65,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   });
   const options=h('div',{class:'ha-size pz-tabs',role:'group','aria-label':'Size and grouping'},
     h('span',null,'Size'),sizes.map(s=>s.button),bunch);
+  const variants=h('div',{class:'ha-forms'});
   const note=h('div',{class:'pz-hint',role:'status'});
   const shelf=h('div',{class:'ha-shelf'}),description=h('p');
   const animalInfo=h('div',{class:'hp-brush-ratings'});
@@ -113,7 +118,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
       const live=at&&layout.print.plants.find(q=>q.def===action.plant&&
         Math.floor(q.y)*width+Math.floor(q.x)===tile);
       if(live){
-        changing=action.scale!==live.scale||!!at.clump!==!!action.clump;
+        changing=action.scale!==live.scale||!!at.clump!==!!action.clump||at.form!==action.form;
         if(changing)action.rot=live.rot;
         else{
           const step=action.clump?Math.PI/2:Math.PI/4;
@@ -139,6 +144,18 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     note.classList.remove('warn');
     const y=shelf.scrollTop;
     options.hidden=mode!=='Plants'&&mode!=='Rocks';
+    variants.hidden=options.hidden;
+    if(!variants.hidden){
+      const id=plant[mode];
+      if(palette?.id!==id){
+        palette=plantForms(app,id,form=>{
+          forms[id]=form;
+          palette!.select(form);
+        });
+        fill(variants,palette.el);
+      }
+      palette.select(forms[id]);
+    }
     bunch.hidden=!grouping();
     bunch.setAttribute('aria-pressed',String(clump&&grouping()));
     for(const {value,button} of sizes)button.setAttribute('aria-pressed',String(value===scale));
@@ -214,7 +231,7 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
     h('div',{class:'ha-history'},undo,redo,reset));
   const side=h('div',{class:'pz-right'},h('h3',null,icon('move'),'Arrange exhibit'),
     h('div',{class:'pz-tabs',role:'group','aria-label':'Arrangement tools'},modes),
-    description,options,shelf,note,animalInfo);
+    description,options,variants,shelf,note,animalInfo);
   const footer=h('div',{class:'pz-footer'},h('div',null,count,summary),
     btn('Cancel',()=>done()),btn('Use layout',()=>done(positions()),{kind:'main',icon:'check'}));
   refresh();

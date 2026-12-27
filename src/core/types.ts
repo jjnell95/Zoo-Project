@@ -1,3 +1,4 @@
+import type { PlantForm } from './plant-forms.ts';
 // The contract. Every module builds against this file. Change it only by adding.
 import type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, PlaceId } from '../content/ids.ts';
 import type { Area, Blueprint, PrintPart } from './blueprint.ts';
@@ -178,7 +179,7 @@ export interface SetupKit {
 }
 
 /* ------------------------------------------------------------------ live state (plain data, saved) */
-export interface Prop { wild?: true; id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
+export interface Prop { wild?: true; form?:PlantForm; id: number; def: PropId; x: number; y: number; rot: number; scale: number } // x,y floats: centre
 /** A fitted exterior from the building workshop. Purely visual. A blank
  * sign uses the facility's own name, or the zoo name on the front gate. */
 export interface Facade {
@@ -414,7 +415,7 @@ export type Command =
    * identifies the other side even if redo has assigned a new ID. */
   | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }
   | { type: 'exhibitFence'; exhibit:number; edges:number[]; materials:BarrierId[] }
-  | { type: 'prop'; items: { def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
+  | { type: 'prop'; items: { form?:PlantForm; def: PropId; x: number; y: number; rot?: number; scale?: number }[] }   // no rot or scale: nature decides
   | { type:'furnish'; exhibit:number; from?:number; def:BuildingId; x:number; y:number; rot:Rot; clear?:boolean }
   | { type:'guestFacilities'; def:BuildingId; need:GuestNeed|'litter'; spots:{x:number;y:number;rot:Rot}[]; clear?:boolean }
   | { type: 'building'; def: BuildingId; x: number; y: number; rot: Rot; paint?: Coat; words?: string; facade?: Facade }
@@ -559,7 +560,7 @@ export type Ghost =
   | { kind: 'building'; def: BuildingId; x: number; y: number; rot: Rot; ok: boolean; paint?: Coat; facade?: Facade;
       ropes?: { x0: number; y0: number; h0: number; x1: number; y1: number; h1: number }[] }   // where a climbing pole would tie itself to others
   | { kind: 'paint'; building?: number; coat?: Coat; exhibit?: number; stain?: PaintId | null; ok: boolean }   // a coat tried on before it is applied
-  | { kind: 'prop'; def: PropId; items: { x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
+  | { kind: 'prop'; def: PropId; items: { form?:PlantForm; x: number; y: number; def?: PropId; rot?: number; scale?: number }[]; ok: boolean }
   | { kind: 'animal'; species: SpeciesId; sex?: 'm'|'f'; family?: boolean; composition?:AnimalGroup; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
   | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up

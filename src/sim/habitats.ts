@@ -1,3 +1,4 @@
+import { plantForm, mixedForm, type PlantForm } from '../core/plant-forms.ts';
 import { hippoKind } from '../core/hippos.ts';
 import { clamCorners, shapePool, recommendedPool, type Pool } from './pools.ts';
 import { growsOn } from '../core/roots.ts';
@@ -98,7 +99,7 @@ const reservedPaints=new Set<TerrainId>([...regionalSoils,...HABITAT_TERRAIN]);
 const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && !reservedPaints.has(k) && soilType(k) === id)]));
 /** A group fills three of the four small planting spots. Its open
  * corner follows the angle, so it can be aimed at a path or a pond. */
-export interface Planting { rot?:number; scale?:number; clump?:boolean }
+export interface Planting { form?:PlantForm; rot?:number; scale?:number; clump?:boolean }
 /** Fractions of the inside width and depth, independent of the path band.
  * A second shelter of the same kind gets its own ordinal. A bare spot
  * suppresses automatic planting even if the surrounding grove is shuffled. */
@@ -532,7 +533,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
         const dx=count>1&&(j===1||j===2) ? .75 : side;
         const dy=count>1&&j>=2 ? .75 : side;
         const scale=point.scale??1;
-        plants.push({def:p.id,x:x+dx,y:y+dy,
+        plants.push({def:p.id,x:x+dx,y:y+dy,...(plantForm(point.form)?{form:point.form}:{}),
           rot:i?(angle+i*2.4)%(Math.PI*2):angle,
           scale:i?Math.max(.85,Math.round((scale-i*.07)*100)/100):scale});
         if(p.kind==='rock')handRock+=p.size;
@@ -827,6 +828,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     for (const p of plants) { turn(p, 0, 0); p.rot = (p.rot + (4 - rot) * Math.PI / 2) % (2 * Math.PI); }
   }
   const filter = tank && cmd.filter ? filterSite(s, cmd, w, h, ground) : undefined;
+  for(const p of plants)p.form??=mixedForm(Math.round(p.y*2)*w*2+Math.round(p.x*2),seed);
   return { width: w, depth: h, fence, ground, hill, structures, plants, filter, ...(ceiling?{ceiling}:{}) };
 }
 

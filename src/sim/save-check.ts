@@ -55,7 +55,7 @@ const EXHIBIT: Kind = {
   }, spare: { fieldNote:shape({tick:TICK,author:text(2000),animal:ID,species:of(...SPECIES_IDS),name:text(2000),act:ACTIVITY}), comments, fedAt: TICK, look: SCORE, foul: flag, toldLook: TICK, stars: num(0, 5), built: TICK, spent: num(0), spentLast: num(0), intended: of(...SPECIES_IDS), community:isCommunity, groups:(v:unknown)=>validGroups(v), family:of(true), gallery:shape({from:TILE,to:TILE,style:of(...GALLERY_STYLES)}), viewPlan:isViewPlan, watching:isViewingRecord, watchingLast:isViewingRecord, feedingSpot:whole(0,1e6), stain: isPaint },
 };
 export const KINDS: Record<'props' | 'buildings' | 'exhibits' | 'animals' | 'guests' | 'staff' | 'messages', Kind> = {
-  props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: { wild: of(true) } },
+  props: { most: 262144, need: { ...place, def: text(60), rot: num(-1000, 1000), scale: num(0.01, 100) }, spare: { wild: of(true), form: of(0,1,2) } },
   buildings: { most: 65536, need: { ...place, def: text(60), rot: whole(0, 3), price: num(0, 1000), open: flag, condition: SCORE, queue: num(0, 1e6), used: num(0), income: num(), incomeLast: num(), litterLoad: SCORE }, spare: { lines:shape({wait:whole(0,1e12),count:whole(0,1e8),left:whole(0,1e8),full:whole(0,1e8),price:whole(0,1e8)}), feeding: shape({ days: of(7, 14, 30), next: TICK, until: TICK, exhibit: REF, tile: TILE, animal: REF, guide: REF, sessions: whole(), last: TICK, watched: REF }), show: shape({ next: TICK, until: TICK, tank: REF, performers: list(REF, 50) }), toldShow: TICK, course:isCourse, paint: isCoat, words: text(200), facade: isFacade } },
   exhibits: EXHIBIT,
   animals: {

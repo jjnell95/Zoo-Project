@@ -1,3 +1,4 @@
+import { plantedForm } from '../core/plant-forms.ts';
 // Everything that stands on the ground and does not walk: plants, rocks, barriers, buildings, furniture, feed and litter.
 import * as THREE from 'three';
 import { pondBase } from '../core/roots.ts';
@@ -285,8 +286,7 @@ const slim = (g: THREE.BufferGeometry, leaves = false): THREE.BufferGeometry => 
   if (leaves) { for (const [k, n] of [['aLeaf', 4], ['aSpine', 3]] as const) if (!g.attributes[k]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * n), n)); return g; }
   g.computeBoundingBox(); g.computeBoundingSphere(); return g;
 };
-const VARIANTS = { tree: 3, shrub: 2, grass: 2, aquatic: 2, rock: 3, garden: 2 } as const;
-export const variantOf = (p: { id: number; def: PropId }) => Math.floor(hash2(p.id, 3, 11) * VARIANTS[PROPS[p.def].kind]);
+export const variantOf = (p:Pick<Prop,'id'|'def'|'form'>) => plantedForm(p,PROPS[p.def].kind);
 /** A plant for one season. Seasons that look alike share one shape, which keeps draw calls down. */
 export function propShape(id: PropId, variant: number, season: Season): THREE.BufferGeometry {
   const key = `${id}:${variant}:${season}`, have = shapes.get(key); if (have) return have;
@@ -476,7 +476,12 @@ export class Plants {
     this.version = sim.d.versions.props; this.stamp++;
     const m = monthFloat(sim.state);
     for (const p of this.wild.length ? sim.state.props.concat(this.wild) : sim.state.props) {
-      this.marks.set(p.id, this.stamp); if (this.all.has(p.id)) continue;
+      this.marks.set(p.id, this.stamp);
+      // Moving a reef beside a passage keeps its IDs. Replace the old
+      // instances when a plant has a new location or a new pose.
+      const previous=this.all.get(p.id);
+      if(previous?.p===p)continue;
+      if(previous)previous.slot.pool!.remove(previous.slot);
       const d = PROPS[p.def]; if (!d) continue;
       const lag = (hash2(p.id, 7, 3) - 0.5) * 0.9, variant = variantOf(p), season = plantSeason(m, sim.state.climate, lag), at = this.spot(sim, p), s: Planted = { p, slot: { pool: null, i: -1 }, sunk: this.sunk(p), variant, season, lag, x: at[0], y: this.seat(sim, p, at), z: at[1], tall: d.height * (p.scale || 1), reach: d.size === 2 ? 0.62 : 0.42, op: 1 };
       const v = 0.9 + hash2(p.id, 1, 5) * 0.2, warm = (hash2(p.id, 2, 5) - 0.5) * (d.kind === 'tree' || d.kind === 'shrub' ? 0.15 : 0.09);

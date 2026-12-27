@@ -1,3 +1,4 @@
+import { plantForm, mixedForm } from '../core/plant-forms.ts';
 import { planGallery } from './gallery.ts';
 import { atPortal, galleryAt } from '../core/gallery.ts';
 import { editTrail } from './trail-edit.ts';
@@ -461,6 +462,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
   };
   for (const it of cmd.items) {
     const def = entry(PROPS, it.def);
+    if(it.form!==undefined&&!plantForm(it.form))return no('Choose a form from the scenery palette.');
     if (!def) return no('There is no such plant.');
     if (!c.unlocked(def)) return no(needs(c, def.research!));
     if (def.relic && !c.free) return no('Those are not for sale.');
@@ -480,6 +482,7 @@ function planProps(c: SimCore, cmd: Extract<Command, { type: 'prop' }>): Plan {
         const seed = t * 4 + k;
         found.push({
           def: def.id, x: def.size === 2 ? x + 0.5 : x + 0.25 + 0.5 * (k & 1), y: def.size === 2 ? y + 0.5 : y + 0.25 + 0.5 * (k >> 1),
+          form:it.form??mixedForm(seed,c.state.seed),
           rot: turned(it.rot) ?? Math.floor(hash2(seed, 1, c.state.seed) * 628) / 100, scale: grown(it.scale) ?? Math.round(85 + hash2(seed, 2, c.state.seed) * 30) / 100,
         });
         cost += shed.take(def.id) ? 0 : def.cost;

@@ -1,3 +1,4 @@
+import { plantForms } from './plant-forms.ts';
 import { RIDGES, FINISHES } from '../sim/mountains.ts';
 // The left side: four big picture buttons, the small ones under them, and the catalog panel they open. With a tool in hand and no room
 // for the panel (a phone), or for a tool that came from somewhere else, a card at the foot of the picture says what it does.
@@ -432,6 +433,9 @@ export class Dock {
       v => v === 'custom' ? this.app.plantMix(t.id) : T.setOpts({ scatter: v !== 'single', mix: v === 'mix', garden: undefined }), 'plant-mode'));
       out.push(b.show(segmented(b, 'Scatter size', ([3, 5, 7] as const).map(v => ({ v, text: h('i', { class: `dot dot-${v}` }), title: `${v} by ${v} tiles` })), () => o.scatterBrush, v => T.setOpts({ scatterBrush: v })), () => o.scatter), b.show(shapes, () => o.scatter));
       if (t.id !== 'clipped_hedge') {
+        const forms=plantForms(this.app,t.id,plantForm=>T.setOpts({plantForm}));
+        out.push(b.show(forms.el,()=>!o.scatter||!o.mix));
+        b.add(()=>forms.select(o.plantForm));
         out.push(b.show(h('div', { class: 'habitat-style' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }),
           segmented(b, 'Angle', [{ v: true, text: 'Vary angle', title: 'Let each one face its own way' }], () => o.plantRot == null, () => T.setOpts({ plantRot: undefined }))), () => poseable(t, o)));
         out.push(b.show(h('div', { class: 'habitat-style' }, segmented(b, 'Size', [

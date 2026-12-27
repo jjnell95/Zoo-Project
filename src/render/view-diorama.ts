@@ -99,7 +99,7 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
       : groundY(world,x,z) + (wet(i) ? pondBase(PROPS[q.def],q.scale) ?? -WATER_DROP : -.012);
     // A turn mirrors coordinates but preserves order. Keep the same
     // form of the tree when the player turns the model to inspect it.
-    const variant = variantOf({id:index+1,def:q.def});
+    const variant = variantOf({id:index+1,def:q.def,form:q.form});
     put(propShape(q.def,variant,'summer'),inks.leaf,plantMatrix(mm,q.def,x,y,z,q.rot,q.scale));
     points.push(new THREE.Vector3(x,y+big(q),z));
   }

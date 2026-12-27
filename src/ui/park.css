@@ -1070,3 +1070,26 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
 .swim-preview .seg button {flex:1 1 0;min-width:0;padding:.39rem .07rem;font-size:.78rem}
 .swim-preview .note {margin:0}
 .swim-preview select {width:100%;min-width:0;text-overflow:ellipsis}
+
+.mm .plant-forms {
+  flex:1 1 100%; width:100%; min-width:0; display:grid;
+  grid-template-columns:auto minmax(3.25rem,1.28fr) repeat(3,minmax(0,1fr));
+  gap:.27rem; align-items:center;
+}
+.mm .plant-forms[hidden],.mm .ha-forms[hidden]{display:none}
+.mm .plant-forms b {padding-right:.14rem;font-size:.93rem;color:#274c3d}
+.mm .plant-forms button {
+  display:flex;align-items:center;justify-content:center;gap:.15rem;position:relative;
+  background:linear-gradient(#fff9dd,#efdaa5);border:1px solid #ad8847;border-radius:.43rem;
+  height:2.73rem; min-width:0; padding:0 .12rem;color:#254737;font-weight:700;font-size:.87rem;
+}
+.mm .plant-forms .portrait {width:2.58rem;height:2.58rem;flex:none}
+.mm .plant-forms button:hover {border-color:#1c704e;background:#fffde7}
+.mm .plant-forms button[aria-pressed=true] {
+  box-shadow:inset 0 0 0 2px #2b6849;border-color:#195a40;background:#e0edbe;
+}
+.mm .plant-forms button[aria-pressed=true]:first-of-type {background:#235a43;color:#ffface}
+.mm .plant-forms button>.icon {width:.99rem}
+.mm .ha-forms {flex:none}
+.mm .ha-forms .plant-forms button {height:3.06rem}
+.mm .ha-forms .plant-forms .portrait {height:2.91rem;width:2.91rem}

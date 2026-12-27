@@ -1,3 +1,4 @@
+import { plantForm } from '../core/plant-forms.ts';
 import { plantReef, reefSites, type Seascape, type ReefPatch } from './reef.ts';
 import { canClump, plantingError } from '../core/roots.ts';
 import { BUILDINGS, PROPS, TERRAIN } from '../content/index.ts';
@@ -71,11 +72,15 @@ export function arrange(s:Sim,p:Enclosure,layout:Layout,tool:ArrangeTool,tile:nu
     arrangement.furnishings=arrangement.furnishings.filter(m=>m.id!==id||m.index!==index);
     arrangement.furnishings.push({...point,id,index});
   }else{
-    const {plant,rot,scale,clump}=tool;
+    const {plant,rot,scale,clump,form}=tool;
     const pose:Planting={};
     if(plant){
       if(rot!==undefined)pose.rot=rot;
       if(scale!==undefined)pose.scale=scale;
+      if(form!==undefined){
+        if(!plantForm(form))return 'Choose a form from the scenery palette.';
+        pose.form=form;
+      }
       if(clump&&canClump(PROPS[plant]))pose.clump=true;
     }
     arrangement.plants.push({...point,id:plant,...pose});

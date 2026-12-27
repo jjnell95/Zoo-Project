@@ -196,7 +196,10 @@ export class Studio {
     k.castShadow = k.receiveShadow = m === this.mat || m === this.leaf; this.holder.add(k); clear.push(() => o.dispose()); return k;
   }
   private pose(kind: Kind, id: string, clear: (() => void)[]): void {
-    if (kind === 'prop') this.put(propShape(id as PropId, 0, 'summer'), this.leaf, clear);
+    if (kind === 'prop') {
+      const [def,form]=id.split(':');
+      this.put(propShape(def as PropId,form==='2'?2:form==='1'?1:0,'summer'),this.leaf,clear);
+    }
     else if (kind === 'building') {
       // With its paint after its name: gift_shop:teal:cream. A dash is the color it was built in.
       const [def, main, accent] = id.split(':'), s = buildingShape(def as BuildingId), can = (v?: string) => (isPaint(v) ? v : null), dress = (m: THREE.Mesh | null, g: THREE.BufferGeometry | null) => { if (m && g && (can(main) || can(accent))) m.geometry.setAttribute('color', paintedColors(g, can(main), can(accent))); };

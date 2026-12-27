@@ -97,20 +97,33 @@ const brain: Grow = (k,v,_s,r) => {
 };
 
 const seaFan: Grow = (k,v,_s,r) => {
-  const [body,rim] = [['#C0376D','#FF92C8'],['#C16713','#FFD771'],['#7F48BF','#D9A7FE']][v].map(rgb);
-  for (let i=0; i<3; i++) {
-    const a = v*.92+.28+i*1.93, R = i ? .201 : .313, H = i ? .38+r()*.14 : .63;
-    const p = radial(a+.63,i*.058,0);
-    const pos = (s:number,t:number) => {
-      const center = radial(a,s*R*(.19+1.08*Math.sqrt(t)),H*(t*(1-.18*s*s)),p);
-      return radial(a+Math.PI/2,.054*Math.sin(3*s+t*4)*t,0,center);
+  const [root,body,rim]=[
+    ['#843352','#C04461','#FF957E'],['#885126','#D78723','#FFD882'],['#562F75','#8750B4','#F1A5D5']
+  ][v].map(rgb);
+  holdfast(k,v,.074,'#794735');
+  for(let i=0;i<3;i++){
+    const a=v*.92+.28+(i?i===1?1.057:-1.413:0);
+    const R=i?.168+.036*r():[.386,.341,.412][v],H=i?.29+r()*.173:.614;
+    const phase=r()*TAU,lean=(r()-.5)*.287;
+    const p=radial(a-.171,i===1?.089:i===2?-.057:0,.027);
+    const pos=(s:number,t:number)=>{
+      const twist=.214*Math.sin(4*t+phase);
+      const w=R*(1+.143*Math.sin(phase+7*t)+.133*s);
+      const y=H*t*(1+.096*s*Math.cos(phase)+.053*Math.sin(9*s+.54*v)-.043*s*s);
+      const center=radial(a+twist,w*(s+t*lean),y,p);
+      return radial(a+1.57,.041*Math.sin(4*s+4*t+phase)*t,0,center);
     };
-    k.add(rod(p,pos(0,.36),.022,5,.01),'#914456');
-    k.bladeSurface('net',7,7,pos,body,rim);
-    for (let j=0;j<5;j++) {
-      const b = (j-2)*.39;
-      k.dress(pipe([p,pos(b*.42,.35),pos(b*.8,.62),pos(b,.92)],[.016,.009,.006,.001],3),
-        (_x,y) => blend(body,rim,y/H));
+    k.dress(pipe([p,pos(0,.126),pos(.067,.234),pos(.04,.365)],[.023,.015,.008,.003],5),(_x,y)=>blend(root,body,y/H));
+    k.bladeSurface('net',i?5:8,i?6:9,pos,blend(root,body,.487),rim);
+    // The central ribs stand proud of the web and split into its
+    // smaller branches. Shorter side fans open at a different angle.
+    const ribs=i?1:2;
+    for(let j=-ribs;j<=ribs;j++){
+      const d=j*(i?.55:.339)+.08*(r()-.5);
+      const tip=.74+.123*r()-.073*Math.abs(d);
+      const side=[pos(0,.073),pos(d*.36,.283),pos(d*.731,.45),pos(d,.604),pos(d*.927,tip)];
+      k.dress(pipe(side,[.014,.01,.0067,.0043,.0012],3),
+        (_x,y)=>blend(root,body,Math.min(1,y/H*1.716)));
     }
   }
 };

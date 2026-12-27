@@ -1,3 +1,4 @@
+import { plantedForm, type PlantForm } from '../core/plant-forms.ts';
 import { fitHabitat } from '../sim/close-fit.ts';
 // Everything the player does to the ground: pointer handling, tool strokes, ghosts and the running cost beside the cursor.
 import { SUMMIT, RIDGES } from '../sim/mountains.ts';
@@ -54,7 +55,7 @@ export type Sex = 'm' | 'f';
 /** 'yard' covers the whole exhibit under the pointer, and paints like a broad brush outside one. */
 export type Brush = 1 | 2 | 3 | 4 | 5 | 'rect' | 'yard';
 /** `coat` is on the paint brush. `finish` is the paint copied with a building, for the next ones like it. */
-export interface ToolOpts { shareWalk?:boolean; join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
+export interface ToolOpts { shareWalk?:boolean; join?:boolean; mountain:MountainSpec; composition?:AnimalGroup; family?:boolean; animalColor?:number; coat: Coat; finish?: Coat; facade?: Facade; landscape?: Landscape; nameOnAdoption?: boolean; target?: PaintTarget; group: boolean; habitat: boolean; filter: boolean; style: HabitatStyle; boxWidth?: number; turn: Rot; variation: number; mix: boolean; garden?: GardenMix; plantRot?: number; plantScale?: number; plantForm?:PlantForm; barrier: 'run' | 'yard' | 'round' | 'curve'; brush: Brush; brushSet: boolean; dig: Exclude<Brush, 'yard'>; pathWidth: 1 | 2 | 3; pathMode: PathMode|'link'; bend: Bend; edging?: EdgingId | null; borderOnly?: boolean; shape: BrushShape; scatter: boolean; scatterBrush: 3 | 5 | 7; rot: Rot; rotSet: boolean; sex: Sex; sexSet: boolean; clear: ClearWhat; part: PrintPart; flip: boolean }
 
 interface Plan { cmds: Command[]; ghost: Ghost | null; note: string; free?: string; warn?: string; forecast?: Forecast | null; front?: { x: number; y: number; open: boolean; word?: string } }
 /** `risk` is empty when the fence will hold. `first` is what the animal would complain about first. */
@@ -141,7 +142,7 @@ export class Tools {
     if (t?.kind === 'stamp') { if (this.hand?.id !== t.id) { this.hand = savedHand(t.id); this.opts.rot = 0; this.opts.flip = false; } if (!this.hand) t = null; }
     const same = JSON.stringify(t) === JSON.stringify(this.tool);
     if (!same) { this.opts.borderOnly = false; this.opts.animalColor=undefined; this.opts.family=false; this.opts.composition=undefined; }
-    if (!same) { this.opts.plantRot = this.opts.plantScale = undefined; this.shownRot = 0; this.opts.boxWidth = undefined; this.opts.finish = this.opts.facade = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
+    if (!same) { this.opts.plantForm=undefined; this.opts.plantRot = this.opts.plantScale = undefined; this.shownRot = 0; this.opts.boxWidth = undefined; this.opts.finish = this.opts.facade = undefined; this.opts.group = false; this.opts.habitat = false; this.opts.rotSet = false; if (t?.kind === 'building' && t.move) { const b = this.app.sim().d.byId.building(t.move); if (b) { this.opts.rot = b.rot; this.opts.rotSet = true; } } this.unhover(); }
     if (t?.kind === 'terrain' && !this.opts.brushSet) this.opts.brush = TERRAIN[t.id].water ? 2 : 'yard';   // a pond is dug to measure
     if (t && !this.app.prefs.handTip && !single(t)) { this.app.prefs.handTip = true; this.app.prefsChanged(); this.app.toast(this.touch ? 'One finger draws now. Use two fingers to move around.' : 'Dragging draws now. To move around, hold Space or the right button and drag. Right-click when you are done.', 'info', undefined, 12000); }   // said once, ever
     for (const p of this.ptrs.values()) if (p.mode === 'tool') p.mode = 'none';   // letting go of a drag begun with one tool puts nothing down with the next
@@ -267,7 +268,7 @@ export class Tools {
     if (!it || (a && s.scenario.only && !s.scenario.only.includes(a.species))) { this.app.toast('That item is unavailable here.'); return; }
     this.app.dock(it.cat, it.key);
     if (b) this.setOpts({ rot: b.rot, rotSet: true, finish: b.paint && [...b.paint], facade: b.facade && {...b.facade} });
-    if (tool.kind === 'prop') this.setOpts({ scatter: false, mix: false, garden: undefined, plantRot: plant!.rot, plantScale: plant!.scale });   // one plant like that one, whatever was being planted before
+    if (tool.kind === 'prop') this.setOpts({ scatter: false, mix: false, garden: undefined, plantForm:plantedForm(plant!,PROPS[plant!.def].kind), plantRot: plant!.rot, plantScale: plant!.scale });   // one plant like that one, whatever was being planted before
     if (tool.kind === 'path') this.setOpts({ borderOnly:false, edging:EDGING_IDS[(w.edging?.[t] ?? 0)-1] ?? null });
     if (tool.kind === 'terrain') this.setOpts({ brush: 1, brushSet: true });
   }
@@ -489,7 +490,7 @@ export class Tools {
           });
           return { cmds: [{ type: 'prop', items: mix }], ghost: { kind: 'prop', def: t.id, items: mix, ok: true }, note: 'Mixed planting · ' + mix.length };
         }
-        const pose = poseable(t, o) ? { ...(o.plantRot == null ? {} : { rot: o.plantRot }), ...(o.plantScale == null ? {} : { scale: o.plantScale }) } : {}, posed = items.map(i => ({ def: t.id, x: i.x, y: i.y, ...pose }));
+        const pose = poseable(t, o) ? { ...(o.plantRot == null ? {} : { rot: o.plantRot }), ...(o.plantScale == null ? {} : { scale: o.plantScale }) } : {}, posed = items.map(i => ({ def: t.id, x: i.x, y: i.y, ...(o.plantForm===undefined?{}:{form:o.plantForm}), ...pose }));
         return { cmds: [{ type: 'prop', items: posed }], ghost: { kind: 'prop', def: t.id, items: posed, ok: true }, note: items.length > 1 ? `${items.length} of them` : d.name };
       }
       case 'building': return this.planBuilding(t.id, t.move, p);

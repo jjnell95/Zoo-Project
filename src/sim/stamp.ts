@@ -1,3 +1,4 @@
+import { plantedForm } from '../core/plant-forms.ts';
 import { galleryCost, galleryFits, mapGallery, onGallery, sameGallery } from '../core/gallery.ts';
 import { moveStops } from './trail-edit.ts';
 import { copyVisits } from '../core/visiting.ts';
@@ -156,7 +157,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (issue) return issue;
     }
     for (const q of plants(t)) {
-      const same = growing.get(t)?.find(g => g.def === q.def && near(g.x + x0, q.x) && near(g.y + y0, q.y) && near(g.rot, q.rot) && near(g.scale, q.scale));
+      const same = growing.get(t)?.find(g => g.def === q.def && (g.form===undefined||g.form===plantedForm(q,PROPS[q.def].kind)) && near(g.x + x0, q.x) && near(g.y + y0, q.y) && near(g.rot, q.rot) && near(g.scale, q.scale));
       if (same) keptPlants.add(same); else if (PROPS[q.def].relic) return LANDMARK; else old.push(q);
     }
     return null;

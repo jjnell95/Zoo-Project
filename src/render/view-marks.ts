@@ -205,9 +205,9 @@ export class Marks {
       // A furnished preview. Reuse the same meshes when the player moves the plan.
       const { structures, plants } = g;
       const plot = g.heights ? { ...w, heights: g.heights } : w;
-      fresh('h:' + structures.map(b => b.def).join() + '/' + plants.map(p => p.def).join(), () => {
+      fresh('h:' + structures.map(b => b.def).join() + '/' + plants.map(p => p.def+':'+(p.form??0)).join(), () => {
         const objects = structures.map(b => { const s = buildingShape(b.def); return this.solidOf([s.body, s.glow, s.spin, s.glass], true); });
-        for (const p of plants) objects.push(this.solidOf([propShape(p.def, 0, plantSeason(monthFloat(sim.state), sim.state.climate, 0))], true));
+        for (const p of plants) objects.push(this.solidOf([propShape(p.def, p.form??0, plantSeason(monthFloat(sim.state), sim.state.climate, 0))], true));
         return objects;
       });
       structures.forEach((b, i) => {
@@ -229,14 +229,15 @@ export class Marks {
       });
       const s = buildingSpot(sim, g.def, g.x, g.y, g.rot); root.children[0].position.set(s.x, s.y, s.z); root.children[0].rotation.y = s.turn;
     } else if (g.kind === 'prop') {
-      const groups = new Map<PropId, typeof g.items>();
+      const groups = new Map<string,{def:PropId;form:number;items:typeof g.items}>();
       for (const p of g.items.slice(0, 400)) {
-        const def = p.def ?? g.def, group = groups.get(def);
-        if (group) group.push(p); else groups.set(def, [p]);
+        const def=p.def??g.def,form=p.form??0,key=def+':'+form,group=groups.get(key);
+        if(group)group.items.push(p);
+        else groups.set(key,{def,form,items:[p]});
       }
       if (!groups.size) { this.ghostKey = ''; this.clearGhost(); return; }
       const season = plantSeason(monthFloat(sim.state), sim.state.climate, 0), mm = new THREE.Matrix4(), r = this.ground.relief;
-      const batches = [...groups].map(([def, items]) => ({ def, items, shape: propShape(def, 0, season), cap: 1 << Math.ceil(Math.log2(items.length)) }));
+      const batches = [...groups.values()].map(({def,form,items}) => ({ def, items, shape: propShape(def, form, season), cap: 1 << Math.ceil(Math.log2(items.length)) }));
       fresh('p:' + g.ok + ':' + batches.map(b => b.shape.id + '/' + b.cap).join(), () => batches.map(b => {
         const m = new THREE.InstancedMesh(own(b.shape), g.ok ? this.goodPlant : this.badPlant, b.cap);
         m.renderOrder = ORDER.ghost; m.frustumCulled = false; return m;

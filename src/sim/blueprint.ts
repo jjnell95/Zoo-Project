@@ -1,3 +1,4 @@
+import { plantedForm, plantForm } from '../core/plant-forms.ts';
 import { galleryCost, galleryFits, galleryTiles, mapGallery } from '../core/gallery.ts';
 import { isSchedule, type Schedule } from '../core/events.ts';
 import { isViewPlan } from '../core/visiting.ts';
@@ -53,6 +54,15 @@ function turned(p: Blueprint, rot: Rot, flip: boolean): Blueprint {
 }
 
 /* ------------------------------------------------------------------ taking */
+/** Keep plant poses identical in in-place previews, portable copies and new builds. */
+export function printPlant(p:Prop,area:Pick<Area,'x'|'y'>):Omit<Prop,'id'>{
+  const d=PROPS[p.def],x=p.x-area.x,y=p.y-area.y;
+  return {def:p.def,form:plantedForm(p,d.kind),
+    x:d.size===2?Math.floor(x)+.5:Math.floor(x*2)/2+.25,
+    y:d.size===2?Math.floor(y)+.5:Math.floor(y*2)/2+.25,
+    rot:angle(p.rot),scale:Math.round(Math.min(1.15,Math.max(.85,p.scale))*100)/100};
+}
+
 /** A blueprint and what each of its parts was in the zoo, in the same order. */
 export interface Taken { print: Blueprint; area: Area; stands: Building[]; plants: Prop[]; rooms: Exhibit[] }
 const cellOf = (def: Prop['def'], x: number, y: number) => (PROPS[def].size === 2 ? 15 : 1 << ((x - Math.floor(x) >= 0.5 ? 1 : 0) | (y - Math.floor(y) >= 0.5 ? 2 : 0)));
@@ -107,8 +117,8 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
     if (path || under[i]) continue;
     let used = 0;
     for (const p of s.d.propsAt.get(t) ?? []) {
-      const d = PROPS[p.def], cell = cellOf(p.def, p.x, p.y), x = p.x - x0, y = p.y - y0; if (d.relic || used & cell) continue; used |= cell; plants.push(p);
-      print.plants.push({ def: p.def, x: d.size === 2 ? Math.floor(x) + 0.5 : Math.floor(x * 2) / 2 + 0.25, y: d.size === 2 ? Math.floor(y) + 0.5 : Math.floor(y * 2) / 2 + 0.25, rot: angle(p.rot), scale: Math.round(Math.min(1.15, Math.max(0.85, p.scale)) * 100) / 100 });
+      const d = PROPS[p.def], cell = cellOf(p.def, p.x, p.y); if (d.relic || used & cell) continue; used |= cell; plants.push(p);
+      print.plants.push(printPlant(p,area));
     }
   }
   // Furniture stands on a path. A path tile that could not come leaves its bench behind.
@@ -244,7 +254,7 @@ export function soundPrint(p: Blueprint): boolean {
   }
   const cells = new Uint8Array(n);
   for (const q of p.plants) {
-    if (!q || !own(PROPS, q.def) || PROPS[q.def].relic || ![q.x, q.y, q.rot, q.scale].every(Number.isFinite) || q.x < 0 || q.y < 0 || q.x >= p.w || q.y >= p.h || q.scale < 0.85 || q.scale > 1.15 || q.rot < 0 || q.rot > 6.29) return false;
+    if (!q || q.form!==undefined&&!plantForm(q.form) || !own(PROPS, q.def) || PROPS[q.def].relic || ![q.x, q.y, q.rot, q.scale].every(Number.isFinite) || q.x < 0 || q.y < 0 || q.x >= p.w || q.y >= p.h || q.scale < 0.85 || q.scale > 1.15 || q.rot < 0 || q.rot > 6.29) return false;
     const i = tileAt(p, q), c = cellOf(q.def, q.x, q.y), at = PROPS[q.def].size === 2 ? [0.5] : [0.25, 0.75]; if (!at.includes(q.x % 1) || !at.includes(q.y % 1) || cells[i] & c || p.path[i] || walls[i] || !p.soil[i]) return false; cells[i] |= c;
   }
   const c = coverOf(p); if (!c.some(Boolean)) return false; const homes = new Set<number>();

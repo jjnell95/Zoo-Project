@@ -1,3 +1,4 @@
+import { FORMS } from '../core/plant-forms.ts';
 import { GALLERY_STYLES } from '../core/gallery.ts';
 import { isSchedule, MAX_DELAY } from '../core/events.ts';
 import { VISITING } from '../core/visiting.ts';
@@ -22,7 +23,9 @@ import { groupKeys } from './adoption.ts';
 export const CODE = 'ZB1.';
 /** The most a full drawing can come to, and then some. Longer text is not read at all. */
 export const MAX_CODE = 120_000;
-const FULL = 629;
+// Plant poses use 31 size steps of 629 bearings each. The first
+// block remains the original encoding for an unspecified drawing.
+const FULL = 629, POSES = 31 * FULL;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
 const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12, PASSAGES = 13;
@@ -55,7 +58,7 @@ export function printCode(p: Blueprint): string {
   o.num(p.rise ? 1 : 0); if (p.rise) o.runs(p.rise);
   // A plant: how many half tiles on from the last one, what it is, and its turn and size in one number.
   const half = 2 * p.w, spot = (q: { x: number; y: number }) => Math.floor(q.y * 2) * half + Math.floor(q.x * 2), plants = [...p.plants].sort((a, b) => spot(a) - spot(b)); let last = 0;
-  o.num(plants.length); for (const q of plants) { const s = spot(q); o.num(s - last); last = s; o.num(plant.get(q.def)!); o.num(Math.round((q.scale - 0.85) * 100) * FULL + Math.round(q.rot * 100)); }
+  o.num(plants.length); for (const q of plants) { const s = spot(q); o.num(s - last); last = s; o.num(plant.get(q.def)!); o.num((q.form===undefined?0:q.form+1)*POSES+Math.round((q.scale - 0.85) * 100) * FULL + Math.round(q.rot * 100)%FULL); }
   o.num(p.stands.length); for (const b of p.stands) { o.num(stand.get(b.def)! * 4 + b.rot); o.num(b.y * p.w + b.x); }
   o.num(p.rooms.length); for (const r of p.rooms) { o.num(r.at); o.num(r.species ? species.get(r.species)! + 1 : 0); o.num(r.salinity === 'salt' ? 2 : r.salinity ? 1 : 0); o.num(r.gate === undefined ? 0 : r.gate + 1); }
   const designs = p.stands.flatMap((b, i) => b.facade ? [{ i, f: b.facade }] : []);
@@ -180,8 +183,8 @@ export function readPrintCode(text: unknown): Blueprint | string {
     const rails = i.runs(edgeCount(w, h), fence.length).flatMap((v, e): [number, BarrierId][] => (v ? [[e, fence[v - 1]]] : [])), rise = i.num(1) ? i.runs((w + 1) * (h + 1), MAX_LEVEL) : undefined; let at = 0;
     const pick = <T>(l: readonly T[], k: number) => { if (k >= l.length) throw 0; return l[k]; };
     const plants = Array.from({ length: i.num(4 * w * h) }, () => {
-      at += i.num(4 * w * h); const def = pick(plant, i.num()), pose = i.num(), x = (at % (2 * w)) / 2, y = Math.floor(at / (2 * w)) / 2, whole = PROPS[def].size === 2;
-      return { def, x: whole ? Math.floor(x) + 0.5 : x + 0.25, y: whole ? Math.floor(y) + 0.5 : y + 0.25, rot: (pose % FULL) / 100, scale: Math.round(85 + Math.floor(pose / FULL)) / 100 };
+      at += i.num(4 * w * h); const def = pick(plant, i.num()), encoded=i.num((1+FORMS.length)*POSES-1),pose=encoded%POSES, x = (at % (2 * w)) / 2, y = Math.floor(at / (2 * w)) / 2, whole = PROPS[def].size === 2;
+      return { def,...(encoded>=POSES?{form:FORMS[Math.floor(encoded/POSES)-1]}:{}), x: whole ? Math.floor(x) + 0.5 : x + 0.25, y: whole ? Math.floor(y) + 0.5 : y + 0.25, rot: (pose % FULL) / 100, scale: Math.round(85 + Math.floor(pose / FULL)) / 100 };
     });
     const stands = Array.from({ length: i.num(w * h) }, () => { const k = i.num(), t = i.num(w * h - 1); return { def: pick(stand, k >> 2), x: t % w, y: Math.floor(t / w), rot: (k & 3) as Rot }; });
     const rooms = Array.from({ length: i.num(w * h) }, () => { const at = i.num(w * h - 1), s = i.num(species.length), salt = i.num(2), gate = i.num(edgeCount(w, h)); return { at, ...(s ? { species: species[s - 1] } : {}), ...(salt ? { salinity: salt === 2 ? 'salt' as const : 'fresh' as const } : {}), ...(gate ? { gate: gate - 1 } : {}) }; });
