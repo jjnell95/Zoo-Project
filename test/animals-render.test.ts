@@ -18,6 +18,8 @@ import { bendPortrait } from '../src/render/animals-skin.ts';
 import { Footing } from '../src/render/animals-contact.ts';
 import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/render/animals-motion.ts';
 import { DOE, Shape, partGeometry } from '../src/render/animals-rig.ts';
+import { ROLLERS } from '../src/sim/animal-ground.ts';
+import { DUST_TICKS, dustAt } from '../src/core/wallow.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
 const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything with legs or a belly on the ground
@@ -1031,6 +1033,37 @@ test('the climbing branch supports the toes and the loops of a resting tree boa 
         assert.ok(Math.abs(Math.hypot(sole(4)+radius,sole(8))-radius)*unit<.004,id);
         assert.ok(sole(8)*l.side>0,id);
       }
+    }
+  }
+});
+
+test('a dust bath puts the weight on the flank or back without burying the head, antlers or feet',()=>{
+  for(const id of Object.keys(ROLLERS) as SpeciesId[])for(const seed of [.24,.76]){
+    const r=rigOf(id,true,false);
+    for(const tick of [25,30,36,43,51,61]){
+      const dust=dustAt(DUST_TICKS-tick,id),c=cue('roll',{t:tick/10,seed,dust});
+      settle(r,c);animate(r,c);
+      const y=lowest(r,/./)/r.spec.len;
+      assert.ok(y>-.008&&y<.008,id+' at '+tick+' on '+seed+' height '+y);
+      assert.ok(Math.abs(c.p.roll)<(dust.flank?1.11:2.8));
+      if(!dust.flank&&tick===30)assert.ok(Math.abs(c.p.roll)>2.5);
+    }
+  }
+});
+
+test('mane, trunk, neck and antlers move continuously through a full kneel, roll and recovery',()=>{
+  for(const id of ['lion','elephant','elk','zebra','mammoth','giant_panda'] as const){
+    const r=rigOf(id,true,false),c=cue('roll',{dt:1/60,seed:.69});
+    let last:Float32Array|undefined;
+    for(let i=0;i<=DUST_TICKS*6;i++){
+      c.t=i/60;c.dust=dustAt(DUST_TICKS-i/6,id);settle(r,c);animate(r,c);
+      const m=r.joints.m;
+      if(last)for(let a=0;a<m.length;a+=12){
+        const jump=Math.hypot(m[a+3]-last[a+3],m[a+7]-last[a+7],m[a+11]-last[a+11])/r.spec.len;
+        assert.ok(jump<.055,id+' '+r.parts[a/12].name+' frame '+i);
+      }
+      if(!last)last=new Float32Array(m.length);
+      last.set(m);
     }
   }
 });

@@ -51,6 +51,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.act==='swim')return 'Jetting through the water';
   }
   if(a.plan==='trail')return 'Following the animal trail';
+  if(a.plan==='dust')return a.act==='roll'?'Taking a dust bath':'Heading to a dust bath';
   if(a.plan==='wallow')return a.act==='roll'?'Cooling off in the mud':'Heading to the wallow';
   if(a.plan==='graze'&&a.act==='eat'){
     const t=TERRAIN_IDS[s.state.world.terrain[tileAt(s,a.x,a.y)]];

@@ -1,10 +1,11 @@
+import { groundRoll, restOnSlope } from './animals-roll.ts';
 import type { Hunt, ReefMotion, StationMotion } from '../core/reef-life.ts';
 // The animator: turns what an animal is doing into joint angles. Nothing here is keyframed.
 // Two layers. Posture is a handful of numbers (how low, how pitched, where the neck points) that ease from act to act.
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
-import type { Wallow } from '../core/wallow.ts';
+import type { Dust, Wallow } from '../core/wallow.ts';
 import type { Bank } from './animals-bank.ts';
 import type { Meal } from './animals-meal.ts';
 import type { LedgePose } from '../core/ledge.ts';
@@ -116,6 +117,7 @@ const PLAN: Plan = {
 /** Posture. All angles are added to the drawn stance. Written out number by number, because looping over names every frame costs a boxed copy of each. */
 export class Pose {
   df = 0; dh = 0;                            // how far fore and hind quarters are lowered: 0 standing, 1 belly on the ground
+  dust = 0;
   rear = 0; roll = 0;                        // body pitched up about the hips, laid on its side
   foldF = 0; foldH = 0;                      // legs tucked for lying
   limp = 0; reach = 0;                       // legs trailing with the body; hands at the mouth
@@ -131,12 +133,13 @@ export class Pose {
   up = 0;                                    // drawing metres the body is raised so that nothing of it lies in the ground
   still = 0;                                 // damps the small movements of idling
   clear(): this {
-    this.flight = this.perched = this.nest = this.lap = 0;
+    this.dust = this.flight = this.perched = this.nest = this.lap = 0;
     this.df = this.dh = this.rear = this.roll = this.foldF = this.foldH = this.limp = this.reach = this.fx = this.hx = this.splay = this.n0 = this.n1 = this.n2 = this.head = this.tilt = 0;
     this.nyaw = this.hyaw = this.ears = this.jaw = this.tail = this.coil = this.wing = this.fan = this.trunk = this.curl = this.stamp = this.lame = this.still = this.sat = this.up = this.paw = this.lift = 0; return this;
   }
   /** Move a share k of the way to g. Face, hands and trunk are quicker than the body: they go by q. */
   toward(g: Pose, k: number, q: number): void {
+    this.dust += (g.dust-this.dust)*k;
     this.nest += (g.nest - this.nest)*k;
     this.lap += (g.lap - this.lap)*k;
     this.flight += (g.flight - this.flight)*q;
@@ -164,6 +167,7 @@ export interface Cue {
   branchRadius?:number;                   // in the animal's own drawing units
   observing?:number;                       // progress through a short species display
   wallow?:Wallow;
+  dust?:Dust;
   reefBite?:ReefMotion;
   hunt?:Hunt;
   station?:StationMotion;
@@ -886,7 +890,24 @@ function posture(r: Rig, c: Cue): Pose {
       }
       // A dry dust bath, wriggling on the back with legs in the air.
       if (r.legs.length < 4) { sit(g, r, c); g.wing = 0.5 * Math.abs(Math.sin(t * 9)); break; }
-      const q = s > 0.5 ? 1 : -1; g.df = g.dh = 1; g.limp = 1; g.roll = q * (2.05 + 0.75 * Math.sin(t * 2.1 + s * 9)); bend(g, r, -0.12 + 0.18 * Math.sin(t * 2.1)); g.head = 0.15; g.hyaw = 0.35 * Math.sin(t * 1.7); g.tail = 0.3; g.coil = 0.3 * Math.sin(t * 2.6); g.jaw = 0.18; g.ears = 0.4; g.trunk = -0.6; g.curl = 0.8; break;
+      const q=s>.5?1:-1,beat=c.dust?.phase??t*2.35+s*9;
+      const swing=.5-.5*Math.cos(beat);
+      const {front=1,back=1,rock=1,flank=false}=c.dust??{};
+      g.dust=front;g.df=front;g.dh=back;
+      g.foldF=front*(flank?1:1-rock);g.foldH=back*(flank?1:1-rock);
+      if(flank){
+        g.limp=rock;
+        g.roll=q*rock*(.61+.48*swing);
+        bend(g,r,.164*front+.099*rock*Math.sin(beat));
+        g.head=.156*front;g.hyaw=-q*.22*rock;
+      }else{
+        g.limp=rock;g.roll=q*rock*(1.43+1.34*swing);
+        bend(g,r,(-.26-.18*swing)*front);
+        g.head=-.14*rock;g.hyaw=-.17*q*rock;g.nyaw=-.24*q*rock;
+      }
+      g.tail=.23*back;g.coil=.26*Math.sin(beat+.68)*rock;
+      g.jaw=.042*rock;g.ears=.71*rock;g.trunk=-.6*front;g.curl=.8*front;
+      break;
     }
     case 'groom': {
       const q = s > 0.5 ? 1 : -1, lick = Math.sin(t * 5.2);
@@ -1022,7 +1043,7 @@ export function settle(r: Rig, c: Cue): void {
     // cache a transient launch crouch as the usual sitting height.
     if(c.ledge.rest===1)g.up=bed(r,c,g);
   }else if (!r.plan.swimmer && !r.plan.serpentine && (c.act === 'sleep' || c.act === 'sit' || c.act === 'hide' || c.bath || r.plan.squat?.includes(c.act))) g.up = bed(r, c, g);
-  const p = c.p, slow = c.ledge?18:c.porpoise?13:c.pursuit?9.6:c.fishing?10.8:c.meal?5.8:c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
+  const p = c.p, slow = c.dust?7.6:c.ledge?18:c.porpoise?13:c.pursuit?9.6:c.fishing?10.8:c.meal?5.8:c.act === 'sleep' || c.act === 'sit' || g.df > 0.9 || p.df > 0.9 ? 2.2 : c.act === 'eat' || c.act === 'drink' ? 3.2 : 6;
   const k = 1 - Math.exp(-c.dt * slow), q = 1 - Math.exp(-c.dt * Math.max(slow, 7));
   p.toward(g, k, q);
 }
@@ -1282,6 +1303,10 @@ export function animate(r: Rig, c: Cue): Joints {
     const under=deep-(c.waterDrop??0);
     if (under > 0) { J.rz[r.head] += Math.sign(dx) * Math.min(0.7, under / Math.max(Math.abs(dx), 0.3 * Math.sqrt(ux * ux + uy * uy))); compose(J, r.head); }
   }
+  if(p.dust>.01&&!L.swimmer&&r.legs.length>=4){
+    groundRoll(J,smooth(clamp((Math.abs(p.roll)-.51)/.78,0,1)));
+    if(c.footing)restOnSlope(J,c.footing,p.dust);
+  }
   return J;
 }
 /** What this leap is: 0 a plain one, 1 with a spin, 2 on its tail. */
@@ -1381,6 +1406,17 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
     const swim = c.paddling?.6:c.act === 'swim' || c.shore && (c.act==='walk'||c.act==='idle') ? 1 : c.act === 'roll' ? 0.55 : 0;
     const w = c.t*4.2 + (l.side > 0 ? 0 : Math.PI) + (front ? 0 : 1.6) + c.seed * 9, k = limbFloat;
     dx = mix(dx, (l.ankle[0] - l.hip[0]) + (swim * 0.34 * Math.cos(w) + (1 - swim) * (front ? 0.3 : -0.12)) * h, k); dy = mix(dy, (l.ankle[1] - l.hip[1]) * (swim ? 0.84 : 0.93) + swim * 0.12 * Math.sin(w) * h, k); dz = mix(dz, l.ankle[2] - l.hip[2] - (1 - swim) * l.side * l.hip[2] * l.side * 0.5, k);
+  }
+  if(p.dust>.001){
+    // Fold the lower leg; extend the upper one in short alternating
+    // kicks. The hind hocks extend later than the front knees.
+    const cycle=(c.dust?c.dust.phase*2:c.t*4.7)+c.seed*7+(front?0:1.96)+(l.side>0?Math.PI:0);
+    const kick=c.dust?.flank?0:(.5+.5*Math.sin(cycle))**2;
+    const amount=p.dust*p.limp;
+    const swing=c.dust?.flank?.038:.22;
+    dx=mix(dx,((front?.17:-.08)+swing*Math.cos(cycle))*(a+b),amount);
+    dy=mix(dy,-(.46+.35*kick)*(a+b),amount);
+    dz=mix(dz,l.side*.08*(a+b),amount);
   }
   if (p.flight>0) {
     const k=p.flight*p.limp;

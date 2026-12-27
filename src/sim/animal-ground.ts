@@ -2,7 +2,7 @@
 // alongside the existing navigation region and invalidate them together.
 import type { Animal, SpeciesDef, SpeciesId, TerrainId, World } from '../core/types.ts';
 import { TERRAIN_IDS, soilType } from '../content/index.ts';
-import { groundY, clamp } from '../core/grid.ts';
+import { groundY, clamp, flat } from '../core/grid.ts';
 import type { Body } from '../core/bodies.ts';
 import type { Region } from './animal-nav.ts';
 
@@ -13,6 +13,7 @@ export const BATHERS = new Set<SpeciesId>([
 ]);
 export const ford=(id:TerrainId)=>id==='fresh_ford'||id==='salt_shelf';
 export const pool=(id:TerrainId)=>id==='fresh_pool'||id==='salt_pool';
+export const ROLLERS:Partial<Record<SpeciesId,number>>={ javan_rhino:.77,sumatran_rhino:.98, gaur:.49,sloth_bear:.32,elk:.49,coyote:.27,american_badger:.16, red_river_hog: .69, dromedary: .42, dhole: .26, giant_panda: 1.6, elephant: 0.5, zebra: 0.6, white_rhino: 0.5, woolly_rhino: 0.5, warthog: 0.7, bison: 0.5, camel: 0.3, brown_bear: 0.7, black_bear: 0.8, polar_bear: 0.8, red_panda: 0.5, lion: 0.6, tiger: 0.6, leopard: 0.5, black_panther: 0.5, snow_leopard: 0.6, cheetah: 0.5, jaguar: 0.4, smilodon: 0.5, gray_wolf: 0.5, hyena: 0.4, thylacine: 0.3, capybara: 0.3, hippo: 0.25, chimpanzee: 0.4, mammoth: 0.3, wildebeest: 0.25 };
 export class GroundSites {
   shallow:number[]=[];
   open:number[]=[];
@@ -20,6 +21,7 @@ export class GroundSites {
   deep:number[]=[];
   graze:number[]=[];
   bath:number[]=[];
+  dust:number[]=[];
   trails:number[]=[];
   add(t:number,id:TerrainId,wet:boolean) {
     if(wet) {
@@ -30,6 +32,7 @@ export class GroundSites {
       }
     } else if(id==='pasture'||id==='tall_grass')this.graze.push(t);
     else if(id==='wallow')this.bath.push(t);
+    else if(id==='sand'||id==='wind_sand'||id==='dunes'||id==='clay'||id==='redearth')this.dust.push(t);
     else if(id==='game_trail')this.trails.push(t);
   }
 }
@@ -54,6 +57,19 @@ export function footingRoom(w:World,t:number) {
   return room;
 }
 
+/** Leave space for a neighbour to stretch its legs. Count a bath
+ * already claimed by an approaching animal as occupied. */
+export function dustRoom(w:World,t:number,a:Animal,peers:readonly Animal[]){
+  const x=t%w.w,y=Math.floor(t/w.w);
+  let room=footingRoom(w,t);
+  if(!flat(w,x,y))room-=5;
+  for(const other of peers)if(a!==other){
+    let distance=Math.hypot(other.x-x-.5,other.y-y-.5);
+    if(other.plan==='dust')distance=Math.min(distance,Math.hypot(other.tx-x-.5,other.ty-y-.5));
+    room-=Math.max(0,1.75-distance)*6;
+  }
+  return room;
+}
 const surface=TERRAIN_IDS.map(soilType);
 const climbers=new Set<SpeciesId>(['ibex','bighorn','mountain_goat','snow_leopard']);
 /** Look part of a stride ahead. Brake before a downhill ledge and

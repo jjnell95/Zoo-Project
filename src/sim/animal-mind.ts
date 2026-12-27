@@ -1,7 +1,7 @@
 import { fitsOpening, shelterFor } from '../core/shelter.ts';
 import { SEADEVIL_MALE } from '../core/bodies.ts';
-import { WALLOW_TICKS } from '../core/wallow.ts';
-import { grazingPlaces, swimmingPlaces, BATHERS, footingRoom } from './animal-ground.ts';
+import { DUST_TICKS, WALLOW_TICKS } from '../core/wallow.ts';
+import { grazingPlaces, swimmingPlaces, BATHERS, ROLLERS, dustRoom, footingRoom } from './animal-ground.ts';
 import { followTrail, continueTrail } from './animal-trails.ts';
 import { pinniped } from './coastal.ts';
 // What a land animal decides to do, and how it goes about it. Movement itself is in animal-nav.ts, swimmers are in animal-swim.ts.
@@ -61,7 +61,6 @@ const VOICES: Fondness = {
   gaboon_viper:.63,emerald_boa:.4,spectacled_caiman:.59,saltwater_crocodile:.65,
   king_cobra: .85, rattlesnake: .65, frilled_lizard: .83, green_iguana: .34, blue_tongue: .53,
   lion: 0.9, tiger: 0.4, leopard: 0.3, jaguar: 0.35, smilodon: 0.7, elephant: 0.7, mammoth: 0.6, gray_wolf: 0.9, hyena: 0.8, gorilla: 0.6, chimpanzee: 0.9, mandrill: 0.4, tyrannosaurus: 1.1, spinosaurus: 0.9, velociraptor: 0.6, parasaurolophus: 1, triceratops: 0.5, brachiosaurus: 0.6, diplodocus: 0.35, stegosaurus: 0.3, ankylosaurus: 0.3, moose: 0.4, bison: 0.35, hippo: 0.6, peafowl: 0.6, penguin: 0.7, emperor_penguin: 0.7, flamingo: 0.4, brown_bear: 0.35, black_bear: 0.25, polar_bear: 0.25, zebra: 0.35, wildebeest: 0.4, camel: 0.35, white_rhino: 0.2, woolly_rhino: 0.35, megatherium: 0.35, thylacine: 0.4, lemur: 0.4, orangutan: 0.3, ostrich: 0.2 };
-const ROLLERS: Fondness = { javan_rhino:.77,sumatran_rhino:.98, gaur:.49,sloth_bear:.32,elk:.49,coyote:.27,american_badger:.16, red_river_hog: .69, dromedary: .42, dhole: .26, giant_panda: 1.6, elephant: 0.5, zebra: 0.6, white_rhino: 0.5, woolly_rhino: 0.5, warthog: 0.7, bison: 0.5, camel: 0.3, brown_bear: 0.7, black_bear: 0.8, polar_bear: 0.8, red_panda: 0.5, lion: 0.6, tiger: 0.6, leopard: 0.5, black_panther: 0.5, snow_leopard: 0.6, cheetah: 0.5, jaguar: 0.4, smilodon: 0.5, gray_wolf: 0.5, hyena: 0.4, thylacine: 0.3, capybara: 0.3, hippo: 0.25, chimpanzee: 0.4, mammoth: 0.3, wildebeest: 0.25 };
 const TIDY: Fondness = { crab_raccoon:1.14,amur_leopard:1.21,chital:.56,fishing_cat:1.25,painted_stork:1.17,lion_tailed_macaque:1.41,whitetail:.62,coyote:.6,trumpeter_swan:.94,sandhill_crane:.77,wild_turkey:.73, japanese_macaque: 1.3, pallas_cat: .9, gerenuk: .3, pelican: 1.1,brown_pelican:.96,australian_pelican:1.3,kiwi:.57,american_kestrel:1,kestrel:1.05,andean_condor:.91,california_condor:.96, platypus: .5, river_otter: .7, siamang: 1, spider_monkey: .9, golden_lion_tamarin: 1.1, two_toed_sloth: .3, ...Object.fromEntries([...SHORES_REPTILES,...HERPS_ANIMALS].map(id => [id, 0])), coati: .76, bat_eared_fox: .73, skunk: .44,
   lion: 0.8, tiger: 0.8, leopard: 0.9, black_panther: 0.9, jaguar: 0.8, snow_leopard: 0.9, cheetah: 0.8, smilodon: 0.7, meerkat: 0.9, lemur: 1.1, gorilla: 0.9, chimpanzee: 1.2, orangutan: 0.9, mandrill: 1.1, red_panda: 0.9, flamingo: 1.3, penguin: 1.1, emperor_penguin: 1, peafowl: 1, ostrich: 0.7, dodo: 0.9, kangaroo: 0.7, giraffe: 0.3, velociraptor: 0.8, crocodile: 0, komodo_dragon: 0, giant_tortoise: 0 };
 const TALL: Fondness = { sun_bear:.84,spectacled_bear:.8,sloth_bear:1.1,lion_tailed_macaque:.31,bighorn:.6,whitetail:.38, gerenuk: .35, japanese_macaque: .3, pelican: .3,brown_pelican:.37,australian_pelican:.35, mountain_goat: .7, coati: .62, brown_bear: 0.9, black_bear: 1, polar_bear: 0.7, giant_panda: 0.3, ibex: 0.9, zebra: 0.35, gemsbok: 0.35, wildebeest: 0.2, elephant: 0.3, giant_anteater: 0.7, megatherium: 0.8, gorilla: 0.4, chimpanzee: 0.6, orangutan: 0.4, lemur: 0.5, red_panda: 0.9, gazelle: 0.3, parasaurolophus: 0.7, moose: 0.1 };
@@ -129,10 +128,10 @@ function spot(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Anim
   let best = -1, top = -Infinity;
   for (let i = wish.tries ?? 12; i > 0; i--) {
     const t = pick(s.state, wish.list), v = rand(s.state) * 0.6 + worth((t % w) + 0.5, ((t / w) | 0) + 0.5);
-    const score=v+(wish.middle?footingRoom(s.state.world,t)*.63:0);
+    const score=v+(wish.list===r.sites.dust?dustRoom(s.state.world,t,a,peers):wish.middle?footingRoom(s.state.world,t)*.63:0);
     if (score > top) { top = score; best = t; }
   }
-  const c = centre(s, best), wobble = 0.32;
+  const c = centre(s, best), wobble = wish.list===r.sites.dust?.094:.32;
   return { x: c.x + (rand(s.state) - 0.5) * 2 * wobble, y: c.y + (rand(s.state) - 0.5) * 2 * wobble };
 }
 /** What it thinks of a place to go to. */
@@ -470,7 +469,11 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [r.sites.bath.length&&BATHERS.has(sp.id)&&!sick ? (hot?4.6:2.1)*cheer:0,
       () => go('wallow',{list:r.sites.bath,near:3,middle:true})],
     [r.sites.trails.length>1&&!life?.idle&&!sick&&!slow ? .82*h.roam:0,()=>followTrail(s,a,sp,r)],
-    [(ROLLERS[sp.id] ?? 0) * 2.6 * cheer * (hot ? 1.4 : 1), () => { settle(s, a, 'roll', 45, 100); return true; }],
+    [(ROLLERS[sp.id] ?? 0) * 2.6 * cheer * (hot ? 1.4 : 1), () => {
+      if(r.sites.dust.length&&!sick&&go('dust',{list:r.sites.dust,near:3,middle:true}))return true;
+      if(wetAt(s,tileAt(s,a.x,a.y)))return false;
+      settle(s,a,'roll',45,100);return true;
+    }],
     [(TIDY[sp.id] ?? 0.2) * 2.2, () => { settle(s, a, 'groom', 50, 130); return true; }],
     [(TALL[sp.id] ?? 0) * 2.4 * cheer, () => {
       if(BEARS.has(sp.id)){
@@ -521,7 +524,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     // Don't pull a herd mate away mid-drink (or on the way to the bank).
     const friend = chance(st, 0.75) ? peers.filter(b =>
       b !== a && b.species === a.species && b.act !== 'sleep' && !b.familyWith && !b.displayWith && !b.invitedTo &&
-      b.plan!=='trail' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' &&
+      b.plan!=='trail' && b.plan!=='dust' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' &&
       b.plan !== 'feed' && b.plan !== 'leave' && b.plan!=='chorus' && b.act!=='rear' && !atBank(b) && b.composure > HIDE_BELOW &&
       Math.hypot(b.x - a.x, b.y - a.y) < 7 && (PLAYFUL.has(sp.id) || !grown(s, b))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] : undefined;
     if (!friend || !go('play', { list: r.dry, near: 3.5, kin: 0.3 }, 'play')) return go('play', { list: r.dry, near: 2.5, kin: 0.4 }, 'play');
@@ -596,6 +599,9 @@ function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       if(continueTrail(s,a,sp,t))return;
       delete a.trail;
       a.plan=null;settle(s,a,'idle',18,39);break;
+    case 'dust':
+      if(!r.sites.dust.includes(t)){a.plan=null;settle(s,a,'idle',6,13);break;}
+      settle(s,a,'roll',DUST_TICKS,DUST_TICKS);break;
     case 'wallow':
       if(!r.sites.bath.includes(t)){a.plan=null;settle(s,a,'idle',6,13);break;}
       settle(s,a,'roll',WALLOW_TICKS,WALLOW_TICKS);break;
@@ -749,8 +755,8 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
       delete a.lure;delete a.invitedTo; a.plan=null; a.act='idle'; a.actUntil=tick;
     }
   }
-  if (a.plan==='trail' || a.plan==='wallow') {
-    const ground=a.plan==='trail'?r.sites.trails:r.sites.bath;
+  if (a.plan==='trail' || a.plan==='dust' || a.plan==='wallow') {
+    const ground=a.plan==='trail'?r.sites.trails:a.plan==='dust'?r.sites.dust:r.sites.bath;
     const t=a.act==='roll'?here:tileAt(s,a.tx,a.ty);
     if(!ground.includes(t)){
       delete a.trail;a.plan=null;settle(s,a,'idle',4,9);

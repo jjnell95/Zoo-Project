@@ -41,6 +41,13 @@ export class Footing {
     this.det = 1 / (m[0] * m[10] - m[2] * m[8]);
   }
 
+  /** The ground under a shoulder, flank or neck in body coordinates. */
+  under(x:number,z:number) {
+    const m=this.root;
+    const y=soilY(this.world,m[0]*x+m[2]*z+m[3],m[8]*x+m[10]*z+m[11],this.relief);
+    return (y-m[7]-m[4]*x-m[6]*z)/m[5];
+  }
+
   place(i: number, phase: number, duty: number, x: number, z: number, h: number, weight: number): void {
     const m = this.root,
       a = this.marks,

@@ -41,7 +41,7 @@ import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine, drape } from './animals-snakes.ts';
-import { wallowAt } from '../core/wallow.ts';
+import { dustAt, wallowAt } from '../core/wallow.ts';
 import { Tracks } from './animals-tracks.ts';
 import { Bank } from './animals-bank.ts';
 import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
@@ -364,7 +364,7 @@ export class AnimalRenderer {
       // As a bear rises, balance over its back feet instead of leaning
       // with the whole hillside. Keep the same pivot through the turn.
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
-      const tilt=c.act==='swim'||L.swimmer?0:L.tilt*(1-.91*upright);
+      const tilt=c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*upright);
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
       if (!L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
@@ -810,6 +810,8 @@ export class AnimalRenderer {
     const lastRub=c.wallow?.splash;
     c.wallow=act==='roll' && (a.plan==='wallow'||home?.def==='mud_wallow') ?
       wallowAt(a.actUntil-(sim.state.tick-1+alpha)):undefined;
+    const lastDust=c.dust?.puff;
+    c.dust=act==='roll'&&!c.wallow?dustAt(a.actUntil-(sim.state.tick-1+alpha),a.species,a.plan==='dust'):undefined;
     c.dig=act==='enrich'&&a.plan==='dig';
     c.paddling=a.species==='trumpeter_swan'&&(c.shore?.stroke??0)>.36;
     c.displayTime=act==='court'&&a.displayWith?
@@ -944,6 +946,13 @@ export class AnimalRenderer {
     } else if(k.mud && !held) {
       // A swim rinses the flank quickly. Mud dries slowly on land.
       k.mud=Math.max(0,k.mud-dt*(.031+(c.shore?.wet??0)*1.78));
+    }
+    if(c.dust&&a.plan==='dust'&&!held&&!snap&&!wet&&this.dots>48&&c.dust.puff>=0&&lastDust!==c.dust.puff){
+      const soil=TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(x)+Math.floor(z)*w.w]]];
+      const side=c.dust.puff%2?-1:1;
+      const angle=k.heading+side*1.4,width=r.halfW*k.scale;
+      if(soil)this.splashes.soil(x+Math.cos(angle)*width,groundY(w,x,z),z+Math.sin(angle)*width,
+        Math.min(.69,r.spec.len*k.scale*.53),angle+Math.PI,side,soil.color);
     }
     if(c.dig&&!wet&&!held&&!snap&&this.dots>48&&Math.floor(c.t*12.6/Math.PI)!==Math.floor((c.t-dt)*12.6/Math.PI)){
       const soil=TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(x)+Math.floor(z)*w.w]]];

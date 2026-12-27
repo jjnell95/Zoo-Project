@@ -1,3 +1,4 @@
+import type { SpeciesId } from './types.ts';
 import { clamp } from './grid.ts';
 
 export const WALLOW_TICKS=103;
@@ -15,3 +16,19 @@ export function wallowAt(left:number){
     splash:rub>.6?Math.floor((t-20)/10):-1};
 }
 export type Wallow=ReturnType<typeof wallowAt>;
+
+export const DUST_TICKS=88;
+const FLANK=new Set<SpeciesId>(['elephant','asian_elephant','mammoth','hippo','javan_rhino','sumatran_rhino',
+  'white_rhino','woolly_rhino','elk','gaur','bison','camel','dromedary','wildebeest']);
+
+/** An animal with antlers or a broad back rubs one side. Lighter
+ * animals rock through the shoulder and alternate the tucked legs. */
+export function dustAt(left:number,id:SpeciesId,planned=true) {
+  const t=DUST_TICKS-left;
+  const front=(planned?ease(t/13):1)*ease(left/15);
+  const back=(planned?ease((t-5)/12):1)*ease((left-3)/13);
+  const rock=(planned?ease((t-12)/12):1)*ease((left-11)/12);
+  const phase=(t-19)*Math.PI/11;
+  return {front,back,rock,phase,flank:FLANK.has(id),puff:rock>.67?Math.floor((t-18)/11):-1};
+}
+export type Dust=ReturnType<typeof dustAt>;
