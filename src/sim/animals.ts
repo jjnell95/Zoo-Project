@@ -1,3 +1,4 @@
+import { releaseBrood } from './brood.ts';
 import { sleepFloor } from './animal-mind.ts';
 import { formSchools } from './school.ts';
 import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
@@ -80,6 +81,7 @@ function landing(s: Sim, sp: SpeciesDef, x: number, y: number): { x: number; y: 
 export function removeAnimal(s: Sim, id: number): void {
   const i = s.state.animals.findIndex(a => a.id === id);
   if (i < 0) return;
+  releaseBrood(s,s.state.animals[i]);
   const [gone]=s.state.animals.splice(i, 1);
   const mate=gone.breedWith?s.d.byId.animal(gone.breedWith):undefined;
   if(mate?.breedWith===id)mate.breedWith=0;

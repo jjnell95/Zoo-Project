@@ -119,6 +119,13 @@ function release(s:Sim,a:Animal,finished=false){
   }
 }
 
+/** A paused move or transfer must also let the other birds go. */
+export function releaseBrood(s:Sim,a:Animal){
+  const mother=a.brood?.mother;
+  if(!mother)return;
+  for(const q of s.d.animalsIn(a.exhibit))if(q.brood?.mother===mother)release(s,q);
+}
+
 /** Keep departures together. A missing family member, transfer or
  * repainted bank invalidates the outing, even during the approach. */
 export function paddleTogether(s:Sim,a:Animal,peers:readonly Animal[],was:number){

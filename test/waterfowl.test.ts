@@ -154,7 +154,6 @@ test('a swim invited from one duckling takes only its own family, and a transfer
   assert.ok(mother.brood?.start);
   assert.notEqual(z.drink(kids[0].id),'');
   must(park,{type:'transferAnimal',id:mother.id});
-  z.step();
   assert.ok(kids.every(k=>!k.brood&&k.plan!=='brood'&&!k.paddledAt));
 });
 
@@ -173,4 +172,22 @@ test('a young cygnet climbs onto the mother and returns to the water even after 
   }
   assert.ok(q.paddledAt&&q.paddledAt===mother.paddledAt);
   assert.ok(Math.hypot(rider.x-mother.x,rider.y-mother.y)>.54);
+});
+
+test('moving a swimming bird while paused frees the family and the feeding place immediately',()=>{
+  const {z,park,mother,kids}=clutch('wood_duck',4,2);
+  assert.equal(z.perform(mother.id,'brood'),'');
+  const leave={type:'moveAnimal' as const,x:mother.x,y:mother.y,id:kids[0].id};
+  const before=saveSim(park);
+  assert.ok(park.preview(leave).ok);assert.equal(saveSim(park),before);
+  must(park,leave);
+  for(const a of [mother,...kids]){
+    assert.ok(!a.brood&&a.plan!=='brood'&&!a.paddledAt);
+  }
+  const {trial,park:p,a}=lake('mallard',0,1);
+  assert.equal(trial.perform(a.id,'dabble'),'');
+  assert.ok(a.pond);
+  must(p,{type:'moveAnimal',x:a.x,y:a.y,id:a.id});
+  assert.equal(a.pond,undefined);
+  assert.equal(trial.perform(p.state.animals[1].id,'dabble'),'');
 });
