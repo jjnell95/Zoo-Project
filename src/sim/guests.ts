@@ -624,10 +624,19 @@ function pickExhibit(s: Sim, g: GuestGroup, v: Visit): boolean {
         // A family with a full day left will cross a large park to see its favorite.
         const time = v.plan - s.state.tick - STOP;
         const trip = far + pathDistance(s, tile, entranceTile(s));
-        const detour = time * WALK >= trip && !seen ? Math.max(0, far - 40) * 0.65 : 0;
+        const detour = time * WALK >= trip && !seen ? Math.max(0, far - 26) * 0.7 : 0;
         u = u * (childish ? 1.5 : 1.3) + PILGRIM + detour;
       }
       if (r.species.every(x => g.seen.includes(x))) u *= 0.6;
+      else if (!seen && have.size > 4 && g.visited.length) {
+        // Some visitors explore the quiet side of a path after their
+        // first stop. On a long avenue this gives a small exhibit a
+        // chance even when a headliner faces it across the path.
+        const browse = hash2(g.id, 97);
+        const nearby = clamp((22-far)/14,0,1);
+        const quiet = 1/(1+(d.bound.get(e.id)??0)*.46);
+        u += nearby*quiet*browse*Math.max(0,86-r.appeal);
+      }
     }
     if (seen) u *= g.visited[g.visited.length - 1] === e.id ? 0 : 0.14;
     const room = list.length * 2, over = Math.max(0, (d.bound.get(e.id) ?? 0) - room * 0.4) / Math.max(2, room * 0.4);
