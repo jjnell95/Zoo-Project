@@ -180,6 +180,22 @@ test('per-actor skin data stays aligned with the herd on resize, reorder and rem
   shade.dispose();
 });
 
+test('crocodilian skin joins the neck and four tail sections while the jaw and feet move independently', () => {
+  for (const id of ['crocodile', 'alligator', 'spectacled_caiman', 'saltwater_crocodile', 'gharial'] as const) {
+    const r = rigOf(id, true, false);
+    const links = (name: string) => r.bindings![r.byName.get(name)!].links.map(l => (l.undo ? '-' : '+') + r.parts[l.index].name);
+    assert.deepEqual(links('torso').sort(), ['+neck', '+tail'], id);
+    assert.deepEqual(links('neck'), ['-neck', '+head'], id);
+    assert.deepEqual(links('head'), ['-head'], id);
+    assert.deepEqual(links('jaw'), [], id);
+    for (const leg of r.legs) assert.deepEqual(r.bindings![leg.lower].links, [], id);
+    assert.deepEqual(links('tail'), ['-tail', '+tail2'], id);
+    assert.deepEqual(links('tail2'), ['-tail2', '+tail3'], id);
+    assert.deepEqual(links('tail3'), ['-tail3', '+tail4'], id);
+    assert.deepEqual(links('tail4'), ['-tail4'], id);
+  }
+});
+
 test('a zebra bends its neck, the root of its tail and its legs, and nothing else', () => {
   const r = rigOf('zebra', true, false),
     part = (name: string) => r.byName.get(name)!;
@@ -194,7 +210,7 @@ test('a zebra bends its neck, the root of its tail and its legs, and nothing els
   assert.deepEqual(links('tail'), ['-tail']);
   for (const name of ['torso', 'head', 'earR']) assert.ok(!r.geo[part(name)].userData.flexible, name);
   for (const name of ['neck', 'tail', 'frontUpperR', 'hindLowerL']) assert.ok(r.geo[part(name)].userData.flexible, name);
-  assert.ok(!rigOf('flamingo', true, false).bindings && !rigOf('crocodile', true, false).bindings);
+  assert.ok(!rigOf('flamingo', true, false).bindings);
   // No link on a head set straight on the body: tusks and ears ride on it.
   const elephant = rigOf('elephant', true, false);
   assert.deepEqual(elephant.bindings![elephant.head].links, []);
