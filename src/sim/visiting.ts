@@ -27,6 +27,14 @@ export interface Viewing {
   missed:number;main?:Missed;stops:number;rate:number|null;
 }
 
+export function guestViews(s:Sim,e:Exhibit){
+  const side=viewingSide(s.state.world,e);
+  return viewSpotInfo(s,e.id).flatMap(p=>{
+    const quality=worth(s,p);
+    return quality>.03&&connected(s,p.tile)?[{tile:p.tile,side:side(p.tile),quality}]:[];
+  }).sort((a,b)=>b.quality-a.quality);
+}
+
 /** Count a shared path once per exhibit, and count all the guests
  * reserving a tile even if they are looking over the opposite fence. */
 export function viewingReport(s:Sim){
@@ -55,14 +63,10 @@ export function viewingReport(s:Sim){
     places.set(t,here);
   }
   for(const row of rows.values()){
-    const side=viewingSide(s.state.world,row.e);
-    for(const p of viewSpotInfo(s,row.e.id)){
-      const quality=worth(s,p);
-      if(quality<=.03||!connected(s,p.tile))continue;
+    for(const p of guestViews(s,row.e)){
       const at=places.get(p.tile);
-      row.seats.push({tile:p.tile,side:side(p.tile),quality,groups:at?.groups??0,guests:at?.guests??0});
+      row.seats.push({...p,groups:at?.groups??0,guests:at?.guests??0});
     }
-    row.seats.sort((a,b)=>b.quality-a.quality);
   }
   return [...rows.values()];
 }

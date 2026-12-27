@@ -33,6 +33,16 @@ export function printFloors(p:Blueprint){
   };
 }
 
+/** Include planned species when no animals have arrived and species
+ * that can use either a tank or a shore in the appropriate form. */
+export function safePanels(ids:Iterable<SpeciesId>,tank:boolean){
+  const residents=[...ids].map(id=>homeSpecies(id,tank));
+  return BARRIER_IDS.filter(key=>{
+    const f=BARRIERS[key];
+    return tank===!!f.tank&&residents.every(q=>q.force<=f.strength*.95&&q.jump<=f.height&&!(q.climbs&&f.climbable&&f.height<4));
+  }).sort((a,b)=>BARRIERS[a].cost-BARRIERS[b].cost);
+}
+
 /** A shared panel must still be safe when the other exhibit moves away.
  * Keep suitable panels as found, including their paint and condition.
  * Only the explicit join tool may change a neighbour's fence. */
@@ -68,12 +78,7 @@ export function boundaries(s:Sim,panels:Map<number,BarrierId>,inside:ReadonlySet
     let allowed=near.get(id);
     if(!allowed){
       const ids=new Set([...species,...plannedSpecies(e),...s.d.animalsIn(id).map(a=>a.species)]);
-      const residents=[...ids].map(q=>homeSpecies(q,e.tank));
-      const safe=BARRIER_IDS.filter(key=>{
-        const f=BARRIERS[key];
-        return e.tank===!!f.tank&&residents.every(q=>q.force<=f.strength*.95&&q.jump<=f.height&&!(q.climbs&&f.climbable&&f.height<4));
-      });
-      allowed=safe.sort((a,b)=>BARRIERS[a].cost-BARRIERS[b].cost);
+      allowed=safePanels(ids,e.tank);
       near.set(id,allowed);
     }
     const old=BARRIER_IDS[w.barrier[edge]-1];

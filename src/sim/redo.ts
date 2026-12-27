@@ -51,7 +51,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
 export function spotOf(c: SimCore, cmd: Command): number | undefined {
   if (cmd.type==='removeLine' || (cmd.type==='transport' && cmd.id!==undefined)) return c.state.transport?.find(l=>l.id===cmd.id)?.stops[0].tile;
   if (cmd.type === 'removeBuilding' || cmd.type === 'marineProgram' || cmd.type === 'lureCourse' || cmd.type === 'paint' || cmd.type === 'signWords' || cmd.type === 'renovate') { const b = c.d.byId.building(cmd.type === 'removeBuilding' ? cmd.id : cmd.building); return b && b.y * c.state.world.w + b.x; }
-  return c.d.byId.exhibit(cmd.type === 'stain' || cmd.type === 'moveGate' || cmd.type==='exhibitFence' ? cmd.exhibit : cmd.type === 'shift' ? cmd.from.exhibit ?? 0 : 0)?.tiles[0];
+  return c.d.byId.exhibit(cmd.type === 'stain' || cmd.type === 'moveGate' || cmd.type==='exhibitFence' || cmd.type==='resizeExhibit' ? cmd.exhibit : cmd.type === 'shift' ? cmd.from.exhibit ?? 0 : 0)?.tiles[0];
 }
 /** The same order for whatever stands there now. What was undone and built again has a new number, and its old one may be somebody else's. */
 function readdress(c: SimCore, { cmd, spot }: Edit): Command {
@@ -62,7 +62,7 @@ function readdress(c: SimCore, { cmd, spot }: Edit): Command {
   }
   if (o.type === 'removeBuilding') return { ...o, id: building };
   if (o.type === 'marineProgram' || o.type === 'lureCourse' || o.type === 'paint' || o.type === 'signWords' || o.type === 'renovate') return { ...o, building };
-  if (o.type === 'stain' || o.type === 'moveGate' || o.type==='exhibitFence') return { ...o, exhibit };
+  if (o.type === 'stain' || o.type === 'moveGate' || o.type==='exhibitFence' || o.type==='resizeExhibit') return { ...o, exhibit };
   return o.type === 'shift' ? { ...o, from: { ...o.from, exhibit } } : o;
 }
 

@@ -1,3 +1,4 @@
+import { animalTiles } from './resize-exhibit.ts';
 // Changing the built zoo: every construction goes through here, so derived data stays right and undo can take it back exactly.
 import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
 import { TICKS_PER_MONTH } from '../core/types.ts';
@@ -115,6 +116,13 @@ export function undo(c: SimCore): Outcome {
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  if(!clean&&ed.cmd?.type==='resizeExhibit'){
+    // A resident may now occupy the traded strip. Undoing an ordinary
+    // fence would silently hand that animal to the exhibit next door.
+    const used=animalTiles(c);
+    for(const t of [...ed.cmd.take,...ed.cmd.give])
+      if(used.has(t))return no('Let '+used.get(t)+' move away from the boundary before undoing.');
+  }
   const restore = () => { for (let k = ed.bytes.length - 1; k >= 0; k--) { const b = ed.bytes[k], now = b.a[b.i]; b.a[b.i] = b.was; b.was = now; } };
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }

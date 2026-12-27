@@ -39,6 +39,7 @@ export interface App {
   neighbor(exhibit:number):void;
   arrivals(exhibit:number,otherExhibits?:number[],review?:boolean):void;
   editTerrain(exhibit:number):void;
+  resizeExhibit(exhibit:number):void;
   plantExhibit(exhibit:number):void;
   editFence(exhibit:number):void;
   editCourse(building:number):void;

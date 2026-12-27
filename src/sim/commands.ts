@@ -1,3 +1,4 @@
+import { redraw, type ResizeOrder } from './resize-exhibit.ts';
 import { releaseRaft } from './otter-raft.ts';
 import { releaseBrood } from './brood.ts';
 import { bookEvents, staffTalk } from './visitor-events.ts';
@@ -340,6 +341,31 @@ function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Pl
       setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, def ? 100 : 0);
     }
   } };
+}
+
+/** Move both sides at once. Refit worn panels at the normal repair
+ * rate and refund only the ones actually leaving the zoo. */
+function planResize(c:SimCore,cmd:ResizeOrder):Plan{
+  const plan=redraw(c,cmd);
+  if(typeof plan==='string')return no(plan);
+  const w=c.state.world,shed=new Shed(c),used=new Set(plan.moved.values());
+  let cost=0;
+  for(const edge of plan.remove)if(!used.has(edge))cost-=barrierAt(w,edge)!.cost*REFUND;
+  for(const [edge,id] of plan.build){
+    const from=plan.moved.get(edge);
+    if(from!==undefined)cost+=BARRIERS[id].cost*(1-w.barrierCond[from]/100);
+    else if(!shed.take(id))cost+=BARRIERS[id].cost;
+  }
+  const edges=[...plan.remove,...plan.build.keys()];
+  return {ok:true,cost:cents(cost)||0,at:edgeMid(w,edges[0]),build:ed=>{
+    shed.clear(ed);
+    for(const edge of edges){
+      const material=plan.build.get(edge);
+      setByte(ed,w.barrier,edge,material?BARRIER_IDS.indexOf(material)+1:0);
+      setByte(ed,w.barrierCond,edge,material?100:0);
+      ed.touched.edges.add(edge);
+    }
+  }};
 }
 
 /** Replace whole panels in one edit, without opening a gap, changing
@@ -1077,6 +1103,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
+    case 'resizeExhibit': return planResize(c,cmd);
     case 'exhibitFence': return planExhibitFence(c,cmd);
     case 'barrier': return planBarrier(c, cmd);
     case 'prop': return planProps(c, cmd);
@@ -1143,6 +1170,10 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
     case 'prop': return sites(c, cmd.items.map(p => (real(p.x, p.y) ? tileOf(w, p) : -1)));
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
+    case 'resizeExhibit':{
+      const w=c.state.world,tiles=[...cmd.take,...cmd.give];
+      return sites(c,tiles,tiles.flatMap(t=>tileEdges(w,t%w.w,Math.floor(t/w.w))));
+    }
     case 'exhibitFence': case 'barrier': return sites(c, [], cmd.edges);
     case 'stamp': case 'shift': return sites(c, stampSites(c, cmd));
     default: return new Set();

@@ -152,6 +152,7 @@ export class Inspector {
         btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
         bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
+        btn('Resize exhibit',()=>app.resizeExhibit(id),{icon:'expand',title:'Claim unused ground or move a shared wall'}),
         btn('Build next door',()=>app.neighbor(id),{icon:'plus',title:'Compare sites along this fence or across a viewing path'}),
         e.tank&&bb.swap(h('div',{class:'dive-action'}),()=>{
           const diver=sim.state.staff.find(p=>divingAt(p,id));

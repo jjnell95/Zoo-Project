@@ -233,6 +233,21 @@ function completePlan(by:Map<SpeciesId,Company>,ex:Exhibit,counts=plannedCounts(
 }
 
 const roomFor = (sp: SpeciesDef, c: Company) => sp.space + sp.spaceEach * Math.max(0, c.adults + c.young * 0.5 - 1);
+
+/** Satisfy the most space-demanding group in the exhibit. The designer
+ * reserves room for adults. A live assessment uses each animal's age. */
+export function exhibitRoom(s:Sim,ex:Exhibit){
+  const groups=[...completePlan(company(s,ex),ex).values()];
+  function need(grow:boolean){
+    let sum=0,largest=0;
+    for(const c of groups){
+      const n=roomFor(SPECIES[c.species],grow?{...c,adults:c.adults+c.young,young:0}:c);
+      sum+=n;largest=Math.max(largest,n);
+    }
+    return Math.ceil((sum+largest)/2);
+  }
+  return {now:need(false),grown:need(true)};
+}
 /** "The lions", or "The lion" when it is on its own. */
 const They = (c: Case) => { const [one, many] = spoken(c.sp.id); return `The ${c.own.adults + c.own.young > 1 ? many : one}`; };
 const several = (c: Case) => c.own.adults + c.own.young > 1;
