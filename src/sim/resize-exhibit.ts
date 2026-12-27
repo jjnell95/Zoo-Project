@@ -24,9 +24,9 @@ const sides=(w:World,t:number)=>tileEdges(w,t%w.w,Math.floor(t/w.w));
 
 /** The boundary tool never moves residents. Protect shoulders and tails,
  * too. A wall through a swimming animal's nose is still an obstruction. */
-export function animalTiles(s:Sim){
+export function animalTiles(s:Sim,animals:readonly import('../core/types.ts').Animal[]=s.state.animals){
   const w=s.state.world,guard=new Map<number,string>();
-  for(const a of s.state.animals){
+  for(const a of animals){
     const body=bodyFor(s,a),c=Math.cos(a.heading),h=Math.sin(a.heading);
     const mark=(x:number,y:number)=>{
       const t=tileOf(w,{x:a.x+x*c-y*h,y:a.y+x*h+y*c});

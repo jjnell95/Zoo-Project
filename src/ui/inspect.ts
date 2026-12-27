@@ -1,3 +1,4 @@
+import { fixture } from '../sim/furnish.ts';
 import { showPanel } from './marine-show.ts';
 import { prehistoricSite, published } from '../sim/paleontology.ts';
 import { divingAt, diveIssue } from '../sim/diving.ts';
@@ -149,6 +150,7 @@ export class Inspector {
       h('div',{class:'ex-management'},
         bb.show(btn('Group plan',()=>app.arrivals(id),{icon:'paw',kind:'main'}),()=>!!(E().community||E().groups||E().family)),
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
+        btn('Furnish exhibit',()=>app.furnish(id),{icon:'house',title:'Add, move or exchange shelters and enrichment'}),
         btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
         bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
@@ -283,6 +285,10 @@ export class Inspector {
     const body = h('div', { class: 'paper tab-body only' }, h('p', null, d.blurb),
       canDesign(x.def) ? h('div',{class:'edit-shop'},btn('Remodel',()=>app.workshop(x.def,id),{icon:'house',title:'Edit in the building workshop'}),b.text(h('b'),()=>B().facade?.sign||'')) : null,
       d.role==='show'?showPanel(app,b,B):null,
+      inside&&b.swap(h('div',{class:'fit-existing'}),()=>String(sim.d.versions.exhibits),()=>{
+        const e=sim.d.byId.exhibit(sim.d.exhibitAt[B().x+B().y*sim.state.world.w]);
+        return e&&fixture(x.def,e.tank)?btn('Move or replace',()=>app.furnish(e.id,id),{icon:'move'}):null;
+      }),
       itemPlay(app,b,B), signPanel(app, b, B), x.def === 'encounter' ? feedingPanel(app, b, B) : null,
       sells ? section('Price', h('div', { class: 'price-row' }, stepper(b, 'Price', () => price(B().price), () => set(B().price - 0.025), () => set(B().price + 0.025)), b.swap(h('span', { class: 'price-say' }), () => priceWord(B().price / d.price!), () => { const w = priceWord(B().price / d.price!); return [face(w === HIGH ? -1 : w === STEEP ? 0 : 1), h('small', null, w)]; }))) : null,
       h('div', { class: 'facts2' }, sells ? [row(b, 'Earned this month', () => cash(B().income)), row(b, 'Earned last month', () => cash(B().incomeLast))] : null, d.capacity && !inside ? row(b, 'Guests served', () => num(B().used)) : null,  d.serveTicks && !inside ? row(b, 'Waiting in line', () => B().queue ? num(B().queue) : 'Nobody') : null, d.upkeep ? row(b, 'Upkeep', () => `${money(d.upkeep)} a month`) : null),

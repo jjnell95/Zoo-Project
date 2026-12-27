@@ -1,24 +1,31 @@
 import { LEVEL_H, type ModelProjection, type Rot } from '../core/types.ts';
 import { idx, tx, ty, inside } from '../core/grid.ts';
 import { turnPoint } from '../sim/blueprint.ts';
-import { footprint, type ArrangeTool, type Layout } from '../sim/arrange-exhibit.ts';
+import type { Blueprint } from '../core/blueprint.ts';
 import { h } from './dom.ts';
 
 interface Frame {
-  layout:Layout; projection:ModelProjection;
+  layout:{print:Blueprint}; projection:ModelProjection;
   turn:Rot; flip:boolean;
 }
 
 /** Draw over the model at its native pixel size. Project the four real
  * heights on each tile so that choosing a sloped bank stays accurate. */
-type Editor={tool:()=>ArrangeTool;place:(tile:number)=>void}|{
+type Editor={
+  place:(tile:number)=>void;
+  hover:(tile:number)=>{tiles:number[];reason?:string};
+  selected:()=>number[];
+  invalid?:()=>boolean;
+  accepts?:(tile:number)=>boolean;
+  pointer?:()=>{x:number;y:number;height:number}|undefined;
+}|{
   brush:(stroke:readonly number[])=>{tiles:number[];reason?:string};
   grade:(stroke:readonly number[])=>void;
   tint:(tile:number)=>string;
 };
 export function exhibitMap(editor:Editor){
   const canvas=h('canvas',{class:'ha-grid',tabindex:0,role:'application',
-    'aria-label':'tool' in editor?'Arrange exhibit on the model':'Shape hills on the model',
+    'aria-label':'place' in editor?'Arrange exhibit on the model':'Shape hills on the model',
     'aria-description':'Use the arrow keys to aim, then press Space or Enter. You can also click or tap a tile.'});
   const g=canvas.getContext('2d')!;
   const spaces=new Map<number,Path2D>();
@@ -47,7 +54,7 @@ export function exhibitMap(editor:Editor){
       const [a,b]=turnPoint(p,turn,flip,x,y);
       return projection.point(a,b,(p.rise?.[x+y*(p.w+1)]??0)*LEVEL_H);
     }
-    for(let i=0;i<p.soil.length;i++)if(p.soil[i]){
+    for(let i=0;i<p.soil.length;i++)if(p.soil[i]&&(!('accepts' in editor)||!editor.accepts||editor.accepts(i))){
       const x=tx(p,i),y=ty(p,i),line=new Path2D();
       line.moveTo(...corner(x,y));line.lineTo(...corner(x+1,y));
       line.lineTo(...corner(x+1,y+1));line.lineTo(...corner(x,y+1));
@@ -62,7 +69,6 @@ export function exhibitMap(editor:Editor){
   function draw(){
     g.clearRect(0,0,canvas.width,canvas.height);
     if(!frame)return;
-    const item='tool' in editor?editor.tool():null;
     g.lineJoin='round';
     if(grid){
       g.strokeStyle='#fffbda60';g.lineWidth=1.19;
@@ -79,10 +85,32 @@ export function exhibitMap(editor:Editor){
         g.strokeStyle=edge;g.lineWidth=3.1;g.stroke(outline);
       }
     }
-    if(item&&'move' in item)mark(item.move.tiles,'#ffd24c','#ffd70048');
+    if('selected' in editor){
+      const blocked=editor.invalid?.()??false;
+      mark(editor.selected(),blocked?'#ff927c':'#ffd24c',blocked?'#d83a287a':'#ffd70032');
+      const marker=editor.pointer?.();
+      if(marker){
+        const {layout:{print:p},projection,turn,flip}=frame;
+        const [x,y]=projection.point(...turnPoint(p,turn,flip,marker.x,marker.y),marker.height);
+        const size=canvas.width/54;
+        g.save();g.translate(x,y);g.scale(size,size);
+        if(y<2*size){g.rotate(Math.PI);g.translate(0,1);}
+        g.beginPath();g.moveTo(0,0);g.lineTo(-.69,-.991);
+        g.arc(0,-1.332,.77,Math.PI*.85,Math.PI*2.15);g.closePath();
+        g.fillStyle=blocked?'#ab3023':'#ffdc68';g.fill();g.lineWidth=.108;g.strokeStyle=blocked?'#fff4c2':'#104134';g.stroke();
+        g.beginPath();
+        if(blocked){
+          g.moveTo(-.29,-1.62);g.lineTo(.29,-1.04);g.moveTo(.29,-1.62);g.lineTo(-.29,-1.04);
+          g.lineWidth=.19;g.lineCap='round';g.stroke();
+        }else{
+          g.arc(0,-1.33,.31,0,Math.PI*2);g.fillStyle='#125142';g.fill();
+        }
+        g.restore();
+      }
+    }
     if(aim>=0||stroke.size){
       const {tiles,reason}='brush' in editor?editor.brush(stroke.size?[...stroke]:[aim]):
-        footprint(frame.layout,item!,aim);
+        editor.hover(aim);
       mark(tiles,reason?'#ff9a7c':'#cfff9b',reason?'#dd382080':'#4ceb7380');
     }
   }

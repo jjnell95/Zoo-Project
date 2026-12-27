@@ -1,3 +1,4 @@
+import { busy, fixture, floorLocks, preservesAccess, type Furnish } from './furnish.ts';
 import { patrolLayout } from './path-patrol.ts';
 import { validateDivision, type DivideOrder } from './division.ts';
 import { current } from '../core/currents.ts';
@@ -31,7 +32,7 @@ import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from '
 import { maskFor, standable } from './animal-nav.ts';
 import { arrivalHeading, arrivalSpots, type Landing } from './arrival.ts';
 import { arrivalOrder } from './community.ts';
-import { newStructure } from './preview-care.ts';
+import { newStructure, relocated } from './preview-care.ts';
 import { perimeterChoices, type FenceOrder } from './exhibit-fence.ts';
 import { feedingSite } from './feeding-spot.ts';
 import { planActivity } from './animal-activities.ts';
@@ -494,7 +495,7 @@ const cell = (fx: number, fy: number) => (fx >= 0.5 ? 1 : 0) | (fy >= 0.5 ? 2 : 
 function freshBuilding(c: SimCore, { def, x, y, rot }: Pick<Building, 'def' | 'x' | 'y' | 'rot'>): Building {
   return newStructure(c.id(),{def,x,y,rot});
 }
-function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): Plan {
+function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>, old?:Building): Plan {
   const def = entry(BUILDINGS, cmd.def), w = c.state.world, { x, y, rot } = cmd;
   if (!def || ![0, 1, 2, 3].includes(rot)) return no('There is no such building.');
   if (def.role === 'entrance') return no('One front gate is enough.');
@@ -509,7 +510,7 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
     const b = buildingOn(c, t), ex = exhibitOn(c, t);
     if (def.onPath && platformAt(c.state,t)) return 'Keep the station platform clear.';
     if (def.onPath) return !w.path[t] ? 'That goes on a path. Build one first.' : b ? `${The(b)} is there already.` : t === gateTile(c) ? 'Keep the way in clear.' : null;
-    if (b) return `${The(b)} is in the way.`;
+    if (b&&b!==old) return `${The(b)} is in the way.`;
     if (w.path[t]) return 'There is a path in the way.';
     if (def.place === 'tank' && !ex?.tank) return 'That only works inside a tank.';
     if (def.place === 'grounds' && ex) return `That goes outside the fence, not in ${ex.name}.`;
@@ -542,11 +543,44 @@ function planBuilding(c: SimCore, cmd: Extract<Command, { type: 'building' }>): 
   return { ok: true, cost: def.cost + steps * SCULPT, at, reason, earth:moves.size?[...moves]:undefined, build: ed => {
     layEarth(c, ed, moves);
     if (!def.onPath) takeProps(c, ed, tiles.flatMap(t => c.d.propsAt.get(t) ?? []));
-    const b = finish(freshBuilding(c, cmd), cmd);
+    if(old)takeBuildings(c,ed,[old]);
+    const b=old&&old.def===cmd.def?relocated(old,cmd):finish(freshBuilding(c,cmd),cmd);
     putBuilding(c, ed, b);
     return [b.id];
   } };
 }
+/** Turn or move a fixture for the cost of any leveling. On exchange
+ * deduct the usual demolition refund. Keep everything in one edit. */
+function planFurnish(c:SimCore,cmd:Furnish):Plan{
+  const w=c.state.world,e=c.d.byId.exhibit(cmd.exhibit);
+  const old=cmd.from===undefined?undefined:c.d.byId.building(cmd.from);
+  if(!e||!entry(BUILDINGS,cmd.def)||!fixture(cmd.def,e.tank))
+    return no('Choose a shelter or enrichment item for this habitat.');
+  if(cmd.from!==undefined){
+    if(!old||!fixture(old.def,e.tank)||buildingTiles(w,old).some(t=>c.d.exhibitAt[t]!==e.id))
+      return no('Choose an existing item in this exhibit.');
+    if(old.x===cmd.x&&old.y===cmd.y&&old.def===cmd.def&&old.rot===cmd.rot)return no('Already here and facing that way.');
+    const issue=busy(c,old);
+    if(issue)return no(issue);
+  }
+  const {def,x,y,rot}=cmd;
+  const plan=planBuilding(c,{type:'building',def,x,y,rot},old);
+  if(!plan.ok)return plan;
+  const tiles=buildingTiles(w,cmd),locks=floorLocks(c,e,old);
+  for(const t of tiles){
+    if(c.d.exhibitAt[t]!==e.id)return no('Keep the entire footprint inside this exhibit.',[t]);
+    const why=locks.get(t);
+    if(why)return no(why,[t]);
+    if(cmd.clear!==true&&c.d.propsAt.get(t)?.length)return no('Choose an open spot or allow clearing under the footprint.',[t]);
+    if(!e.tank&&def!=='float_toy'&&waterAt(w,t))return no('Choose dry ground for this item.',[t]);
+  }
+  const issue=preservesAccess(c,e,cmd,plan,old);
+  if(issue)return no(issue,tiles);
+  if(old)plan.cost=cents(plan.cost-BUILDINGS[old.def].cost*(old.def===def?1:REFUND));
+  if(def==='hot_spring')plan.reason=undefined;
+  return plan;
+}
+
 /** One purchase, one undo. Each facility must still face a reachable
  * path, without overlapping another order or needing to change levels.
  * That lets us validate every part before the first building goes up. */
@@ -1189,6 +1223,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'exhibitFence': return planExhibitFence(c,cmd);
     case 'barrier': return planBarrier(c, cmd);
     case 'prop': return planProps(c, cmd);
+    case 'furnish': return planFurnish(c,cmd);
     case 'guestFacilities': return planFacilities(c,cmd);
     case 'building': return planBuilding(c, cmd);
     case 'bulldoze': return planBulldoze(c, cmd);
@@ -1261,6 +1296,10 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
     case 'sculpt': return sites(c,p.earth?.flatMap(([v])=>tilesAt(w,v))??cmd.tiles);
     case 'prop': return sites(c, cmd.items.map(p => (real(p.x, p.y) ? tileOf(w, p) : -1)));
     case 'guestFacilities': return sites(c,cmd.spots.flatMap(p=>buildingTiles(w,{...p,def:cmd.def})));
+    case 'furnish': {
+      const old=cmd.from===undefined?undefined:c.d.byId.building(cmd.from);
+      return sites(c,[...buildingTiles(w,cmd),...old?buildingTiles(w,old):[],...p.earth?.flatMap(([v])=>tilesAt(w,v))??[]]);
+    }
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
     case 'divideExhibit':return sites(c,cmd.spare,cmd.spare.flatMap(t=>tileEdges(w,t%w.w,Math.floor(t/w.w))));

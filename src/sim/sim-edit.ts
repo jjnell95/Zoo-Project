@@ -1,3 +1,4 @@
+import { busy } from './furnish.ts';
 import { animalTiles } from './resize-exhibit.ts';
 // Changing the built zoo: every construction goes through here, so derived data stays right and undo can take it back exactly.
 import type { Building, Exhibit, Outcome, Prop } from '../core/types.ts';
@@ -116,6 +117,25 @@ export function undo(c: SimCore): Outcome {
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  if(!clean&&ed.cmd?.type==='furnish'){
+    const occupied=animalTiles(c);
+    for(const b of ed.touched.buildingsIn){
+      const issue=busy(c,b);
+      if(issue)return no(issue);
+    }
+    for(const b of ed.touched.buildingsOut)for(const t of buildingTiles(c.state.world,b)){
+      if(occupied.has(t))return no('Let '+occupied.get(t)+' move away before restoring this item.');
+      if(c.state.staff.some(p=>tileOf(c.state.world,p)===t))return no('Let the staff member move away before restoring this item.');
+    }
+    // Reversing a move shouldn't undo wear, repairs, closing a shelter
+    // or the work a beaver has done since the move.
+    for(const b of ed.touched.buildingsOut){
+      const live=d.byId.building(b.id);
+      if(!live)continue;
+      b.condition=live.condition;b.open=live.open;
+      if(live.sticks!==undefined)b.sticks=live.sticks;
+    }
+  }
   if(!clean&&ed.cmd?.type==='divideExhibit'){
     const extra=d.exhibitAt[ed.cmd.spare[0]];
     if(extra&&extra!==ed.cmd.exhibit&&d.animalsIn(extra).length)

@@ -50,13 +50,18 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
     if(!tile(x,y))continue;
     const [width,depth]=footprint(def,b.rot);
     if(def.shelter){
-      const rw=width-.16,rh=depth-.16,a=x+.08,t=y+.08;
+      const rw=def.w-.16,rh=def.d-.16,a=x+.08,t=y+.08;
+      g.save();
+      g.translate(x+width*.5,y+depth*.5);
+      g.rotate(b.rot*Math.PI/2);
+      g.translate(-x-def.w*.5,-y-def.d*.5);
       g.fillStyle='#52331a70';g.fillRect(a+.07,t+.09,rw,rh);
       g.fillStyle='#e6924e';g.fillRect(a,t,rw,rh);
       g.fillStyle='#af502b';g.fillRect(a,t+rh/2,rw,rh/2);
       g.strokeStyle='#663820';g.lineWidth=.05;g.strokeRect(a,t,rw,rh);
       line(a,t+rh/2,a+rw,t+rh/2,'#ffcb76',.081);
       line(a+rw*.35,t+rh,a+rw*.65,t+rh,'#4a3118',.12);
+      g.restore();
     }else if(def.enrich){
       const a=x+width/2,t=y+depth/2;
       circle(a+.055,t+.085,.294,'#52311d6b');circle(a,t,.29,'#6a401e');

@@ -41,6 +41,7 @@ export function habitatChart(app: App, b: Binds, animal: () => Animal) {
       h('p', { class: 'faint' }, sp.designNote),
       h('div',{class:'ex-management'},
         btn('Edit terrain',()=>app.editTerrain(e.id),{icon:'brush',kind:'main'}),
+        btn('Furnish exhibit',()=>app.furnish(e.id),{icon:'house'}),
         btn('Plant exhibit',()=>app.plantExhibit(e.id),{icon:'tree'}),
         !e.tank&&btn('Edit fence',()=>app.editFence(e.id),{icon:'wall'}),
         btn('Feeding spot',()=>app.feedingSpot(e.id),{icon:'food'})),

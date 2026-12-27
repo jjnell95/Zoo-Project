@@ -41,6 +41,7 @@ export interface App {
   editTerrain(exhibit:number):void;
   resizeExhibit(exhibit:number):void;
   plantExhibit(exhibit:number):void;
+  furnish(exhibit:number,building?:number):void;
   editFence(exhibit:number):void;
   editCourse(building:number):void;
   editShow(building:number):void;

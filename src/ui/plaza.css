@@ -433,7 +433,7 @@
 
 /* Place facilities and planting on the model itself. The transparent
    drawing board uses the same image rectangle in both display sizes. */
-.ha-body .ha-table.kit-board:is([data-light])>:is(img,.ha-grid) {
+:is(.ha-body,.rf-body) .ha-table.kit-board:is([data-light])>:is(img,.ha-grid) {
   position:absolute;inset:2.47rem 0 2.85rem;width:100%;height:calc(100% - 5.32rem);
   margin:0;padding:0;object-fit:contain;cursor:crosshair;touch-action:none;
 }
@@ -492,7 +492,7 @@
   .ha-body .pz-right>h3 {display:none;}
   .ha-body .pz-right>p {font-size:.84rem;}
   .ha-body .pz-right {padding-left:.27rem;}
-  .ha-body .ha-table.kit-board:is([data-light])>:is(img,.ha-grid) {top:1.72rem;bottom:1.97rem;height:calc(100% - 3.69rem);}
+  :is(.ha-body,.rf-body) .ha-table.kit-board:is([data-light])>:is(img,.ha-grid) {top:1.72rem;bottom:1.97rem;height:calc(100% - 3.69rem);}
   .mm .ha-body .ha-table .ib {height:1.55rem;width:1.55rem;}
   .ha-body .ha-table .kit-turn {bottom:.2rem;gap:.17rem;}
   .ha-shelf {max-height:9.6rem;gap:.21rem;}
@@ -853,3 +853,36 @@
 .mm .gs-option small {text-align:left;color:#534932;font-size:.88rem;}
 .mm .gs-option[aria-pressed=true] {background:#e1f2be;box-shadow:inset 0 0 0 2px #226451;border-color:#458248;}
 .mm .gs-option:hover {border-color:#32764f;filter:brightness(1.04);}
+
+/* Move a shelter and its entrance together. Keep the site choices
+   next to the map, even when the preview changes to a turntable. */
+.mm .rf-body .eg-stage {flex:1 1 auto;}
+.rf-view .sk-buttons {display:flex;align-items:center;gap:.33rem;}
+.rf-view .sk-buttons b {min-width:6.65rem;text-align:center;color:#234a35;}
+.rf-view .sk-buttons .btn {margin-left:auto;}
+.mm .rf-body .rf-shelf {grid-template-columns:repeat(3,minmax(0,1fr));max-height:clamp(9rem,28dvh,15.8rem);gap:.34rem;}
+.mm .rf-body .rf-shelf .sample-name {font-size:.84rem;line-height:1.08;}
+.mm .rf-body .rf-shelf .sample-sketch {height:2.95rem;}
+.mm .rf-body .rf-shelf small {font-size:.79rem;font-weight:700;color:#665136;}
+.mm .rf-body .rf-shelf .sample-tile[aria-pressed=true] small {color:#ffe7af;}
+.mm .rf-body .rf-shelf small.warn,.mm .rf-body .warn,.rf-issue {color:#9c411e;}
+.mm .rf-body .rf-places {display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;}
+.mm .rf-places .btn {padding:.14rem .24rem;flex:1;min-height:2rem;}
+.rf-places b {margin-right:.2rem;}
+.rf-legend {font-size:.88rem;color:#624928;text-align:center;}
+.mm .rf-body .rf-detail {font-size:.96rem;color:#22412f;line-height:1.2;border-block:1px solid #d8bb79;padding:.34rem 0;}
+.mm .rf-body .rf-detail small,.mm .rf-body .rf-issue {display:block;font-size:.88rem;margin-top:.16rem;line-height:1.18;}
+.mm .rf-body .eg-changes {max-height:6.2rem;overflow-y:auto;}
+.rf-clear {display:flex;align-items:center;gap:.46rem;font-size:.95rem;color:#4e351c;}
+.rf-clear input {accent-color:#25674a;width:1.06rem;height:1.06rem;}
+.rf-empty {grid-column:1/-1;}
+.mm .rf-body .sk-board canvas {max-height:min(46vh,25rem);cursor:crosshair;}
+.fit-existing:empty {display:none;}
+@media(min-width:1100px) {
+ .mm .rf-body .rf-shelf {grid-template-columns:repeat(4,minmax(0,1fr));}
+}
+@media(max-height:765px) {
+ .mm .rf-body .rf-shelf {max-height:21dvh;}
+ .mm .rf-body .rf-shelf .sample-sketch {height:2.37rem;}
+ .mm .rf-body .eg-changes {max-height:3.1rem;}
+}

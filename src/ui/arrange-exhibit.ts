@@ -5,7 +5,7 @@ import { canClump, growsOn, PLANT_SIZES } from '../core/roots.ts';
 import { isLedgeStone, LEAPERS } from '../core/ledge.ts';
 import { ROCK_BASKERS } from '../core/wildlife.ts';
 import { BUILDINGS, PROPS, SPECIES } from '../content/index.ts';
-import { arrange, arrangeReef, movable, type ArrangeTool, type Layout } from '../sim/arrange-exhibit.ts';
+import { arrange, arrangeReef, footprint, movable, type ArrangeTool, type Layout } from '../sim/arrange-exhibit.ts';
 import type { Arrangement } from '../sim/habitats.ts';
 import { habitatPrint, type Enclosure } from '../sim/habitat-print.ts';
 import { plantMenu } from '../sim/exhibit-plants.ts';
@@ -65,7 +65,8 @@ export function arrangeExhibit(app:App,source:Enclosure,turn:Rot,flip:boolean,sh
   const shelf=h('div',{class:'ha-shelf'}),description=h('p');
   const animalInfo=h('div',{class:'hp-brush-ratings'});
   const count=h('b'),summary=h('span');
-  const map=exhibitMap({tool,place:apply});
+  const map=exhibitMap({place:apply,hover:tile=>footprint(layout,tool(),tile),
+    selected:()=>{const t=tool();return 'move' in t?t.move.tiles:[];}});
   const image=h('img',{alt:'Arrange habitat preview',draggable:false});
   const rotate=(k:number)=>{turn=(4+turn+k)%4 as Rot;table.draw();};
   const toggle=iconBtn('grid','Show placement grid',()=>{
