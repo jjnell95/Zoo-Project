@@ -1,3 +1,5 @@
+import { current } from '../core/currents.ts';
+import { inviteCurrent, passCurrent, rideCurrent, ridesCurrent } from './currents.ts';
 import { floatTogether, raft, releaseRaft } from './otter-raft.ts';
 import { refuge, shelterSwim } from './refuges.ts';
 import { attend, cleaning } from './cleaning-station.ts';
@@ -156,6 +158,11 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  if(a.plan==='current'){
+    if(!scared&&!a.sick&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&rideCurrent(s,a,peers,was))return;
+    delete a.current;
+    a.actUntil=tick;
+  }
   if(a.plan==='raft'){
     if(floatTogether(s,a,peers,was))return;
     releaseRaft(s,a);a.actUntil=tick;
@@ -196,7 +203,8 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     g.stop=.16;
     g.direct=true;
   }
-  const swimTo=inStep(s,a,g,schools?.get(a));
+  const formation=inStep(s,a,g,schools?.get(a));
+  const swimTo=passCurrent(s,a,g,peers,st.breath>0,formation)??formation;
   const bed=tankBed(s,a,body,g.speed);
   steerReef(s,a,g,bed);
   if (advance(s,a,swimTo?.x??a.tx,swimTo?.y??a.ty,g,was,peers,bodies)!=='going'&&!breach){
@@ -262,10 +270,20 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     return;
   }
   const toys = r.toys.filter(b => likedToys(sp.id).includes(b.def));
+  if(a.plan!=='current'&&!a.sick&&a.energy>=38&&toys.some(b=>ridesCurrent(a,b))&&
+     chance(g,.131+Math.max(0,78-a.stimulation)/286)){
+    const b=pick(g,toys.filter(b=>ridesCurrent(a,b)));
+    if(current(b.def)){
+      const trip=inviteCurrent(s,a,r,b.def);
+      if(trip){trip();return;}
+    }
+  }
   if (toys.length && chance(g, Math.max(0, 80 - a.stimulation) / 260)) {
     const b = pick(g, toys);
-    to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
-    return;
+    if(!current(b.def)){
+      to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
+      return;
+    }
   }
   if(sp.id==='sea_otter'&&!a.sick&&a.health>=45&&g.tick-(a.raftedAt??-1000)>590&&chance(g,.39)){
     const trip=raft(s,a);
@@ -283,7 +301,10 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     to('sit',a.x,a.y,band(),94+Math.floor(rand(g)*107));return;
   }
   const kin = peers.filter(b => b !== a && b.species === a.species), dam = grown(s, a) ? undefined : peers.find(b => b.id === a.dam);
-  const lively = Math.max(!grown(s, a) ? 0.25 : 0, GAMES[sp.id]?.[0] ?? 0);
+  // Do not launch a spontaneous breach across a moving feeding line.
+  // Outside the run-up the rest of a large tank stays open for play.
+  const nearRun=peers.some(b=>b.current&&b.plan==='current'&&Math.hypot(b.tx-a.x,b.ty-a.y)<b.current.span+3+sp.size);
+  const lively = nearRun?0:Math.max(!grown(s, a) ? 0.25 : 0, GAMES[sp.id]?.[0] ?? 0);
   // Anemonefish duck back into the same host colony between short
   // foraging trips. Recompute the host after any aquascaping edits.
   if (sp.id === 'clownfish' && a.act !== 'sit' && chance(g,.67)) {
@@ -315,7 +336,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   if (sp.id === 'sea_otter' && chance(g, 0.35)) { to('sit', a.x, a.y, TANK_DEPTH, 60 + Math.round(rand(g) * 120)); return; }
   // Schools follow whoever has been here longest, a little off to one side.
   const lead = dam ?? (kin.length && chance(g, st.school) ? kin.reduce((p, q) => (p.id < q.id ? p : q)) : undefined);
-  if (lead && (dam || lead.id < a.id)) {
+  if (lead && !lead.current && (dam || lead.id < a.id)) {
     const side = (a.id % 2 ? 1 : -1) * (0.5 + 0.35 * (a.id % 3)) * (0.35 + bodyFor(s, a).half * 2.6), tx = lead.tx - Math.sin(lead.heading) * side, ty = lead.ty + Math.cos(lead.heading) * side;
     const fair = s.d.exhibitAt[tileAt(s, tx, ty)] === a.exhibit;
     to(chance(g, lively) ? 'play' : 'swim', fair ? tx : lead.tx, fair ? ty : lead.ty, clamp(lead.tz + (hash2(a.id, 4) - 0.5) * 0.7, 0, TANK_DEPTH), 90);

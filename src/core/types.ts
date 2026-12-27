@@ -423,6 +423,7 @@ export type Command =
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }
   | { type: 'feedingSpot'; exhibit:number; tile:number|null }
+  | { type:'turnCurrent'; building:number; rot:Rot }
   | { type: 'lureCourse'; building:number; course:import('./lure.ts').Course|null }
   | { type: 'moveGate'; exhibit: number; edge: number }
   | { type: 'buyAnimal'; species: SpeciesId; sex: 'm' | 'f'; group?: boolean; family?: boolean; composition?:AnimalGroup; color?: number; x: number; y: number }

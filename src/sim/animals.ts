@@ -130,6 +130,10 @@ export function moveAnimals(s: Sim) {
     const mx = a.x - a.px, my = a.y - a.py, was = mx || my ? Math.min(0.4, Math.sqrt(mx * mx + my * my)) : 0, sp = SPECIES[a.species], peers = homes.get(a.exhibit)!, r = a.exhibit ? region(s, a.exhibit) : null, tank = !!r && s.d.byId.exhibit(a.exhibit)!.tank;
     a.px = a.x; a.py = a.y;
     if (!tank) { a.pz = a.z; a.z = 0; }
+    if(a.plan==='current'&&(!tank||!a.current)){
+      a.act='idle';a.plan=null;a.actUntil=tick;
+      delete a.current;
+    }
     if ((!r || tank || a.sedated > tick) && (a.act === 'fly' || a.act === 'perch')) {
       delete a.flight; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.z = a.pz = a.tz = 0;
     }
@@ -141,6 +145,7 @@ export function moveAnimals(s: Sim) {
     else wander(s, a, sp, peers, was);
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
     if(a.raft&&(!tank||a.plan!=='raft'))releaseRaft(s,a);
+    if(a.current&&(!tank||a.plan!=='current'))delete a.current;
     if(a.station&&a.plan!=='clean')delete a.station;
     if(a.haven&&(!tank||a.plan!=='shelter'))delete a.haven;
     if(a.brood&&(!r||tank||a.plan!=='brood'))delete a.brood;

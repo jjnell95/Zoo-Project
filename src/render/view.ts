@@ -258,6 +258,17 @@ export class Stage {
           length=size*1.22+Math.hypot(right-left,far-near);
           const across=line.heading+(line.length*.5+line.behind)*line.curve*.82;
           rig.activity('brood'+line.mother,across,Math.PI*.5,length,Math.max(.236*length,height));
+        }else if(watched.plan==='current'&&watched.current&&rig.automaticFrame&&watched.act==='enrich'){
+          const run=watched.current,loop=run.method==='loop';
+          // Watch the turning circle side-on. The centre of the loop
+          // stays steady instead of leading the animal into a rise.
+          const pull=loop?.77:run.method==='filter'?.245:.311;
+          spot.x+=(watched.tx-spot.x)*pull;spot.y+=(watched.ty-spot.y)*pull;
+          const mid=groundY(sim.state.world,watched.tx,watched.ty)+watched.tz+(loop?.432:run.method==='rise'?.271:.058);
+          spot.up+=(mid-spot.up)*pull;
+          length=Math.max(f.length*(loop?1.16:1.138),loop?2.18:1.52);
+          height=Math.max(f.height,loop?1.219:Math.min(1.316,length*.5));
+          rig.activity('current'+run.at,run.heading,loop?1.093:1.143,length,height);
         }else if(watched.plan==='shoal'&&rig.automaticFrame){
           // Frame the local shoal, excluding stragglers as they gather.
           // The selected fish keeps some weight when on the outside.
@@ -406,6 +417,7 @@ export class Stage {
             spread:Math.hypot(at.x-other.x,at.z-other.z)*.5};
         }else if(watched.act!=='show'&&watched.z>TANK_DEPTH-.38*f.length-.15)
           sight.swimmer={x:at.x,z:at.z,up:at.y+f.rise,length:f.length,heading:f.heading};
+        if(watched.plan==='current'&&watched.current)sight.venue=watched.current.at;
         if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         if(den)sight.den=den.id;
         if(bringing&&lodge){
@@ -512,9 +524,18 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
     return best;
   };
   /** Nearest building or piece of furniture along the beam, and how far off it is. */
-  const standing = (b: Beam, limit: number): { id: number; t: number; open: boolean } | null => {
-    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = limit;
-    for (const h of sim.state.buildings) { const D = BUILDINGS[h.def]; if (!D) continue; const p = buildingSpot(sim, h.def, h.x, h.y, h.rot), m = D.onPath ? 0.08 : 0.04, t = hitBox(b, p.x - p.w / 2 + m, p.low, p.z - p.d / 2 + m, p.x + p.w / 2 - m, p.y + D.height * 0.92, p.z + p.d / 2 - m); if (t >= 0 && t < near) { near = t; hit = { id: h.id, t, open: D.onPath || OPEN.has(h.def) }; } }
+  const standing = (b: Beam, limit: number, wet: number, floor: number): { id: number; t: number; open: boolean } | null => {
+    const { sim } = stage!; let hit: { id: number; t: number; open: boolean } | null = null, near = floor;
+    for (const h of sim.state.buildings) {
+      const D = BUILDINGS[h.def]; if (!D) continue;
+      const p = buildingSpot(sim,h.def,h.x,h.y,h.rot),m = D.onPath ? .08 : .04;
+      const t=hitBox(b,p.x-p.w/2+m,p.low,p.z-p.d/2+m,p.x+p.w/2-m,p.y+D.height*.92,p.z+p.d/2-m);
+      if(t<0||t>=near)continue;
+      // Aiming through the water can reach furniture on this tank's
+      // floor, without selecting a building behind the opposite pane.
+      if(t>=limit&&(!wet||sim.d.exhibitAt[h.x+h.y*sim.state.world.w]!==wet))continue;
+      near=t;hit={id:h.id,t,open:D.onPath||OPEN.has(h.def)};
+    }
     return hit;
   };
   // Let fades finish before holding the scenery. Full quality, screenshots,
@@ -602,7 +623,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       s.hover = { x: fx, y: g.up, z: fy };
       if (fences) [fx, fy] = fences.grid(fx, fy);
       const tx = Math.floor(fx), ty = Math.floor(fy), on = inside(w, tx, ty); let ref: Ref | null = null;
-      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + 0.05);
+      const an = s.animals.pick(ray), pe = s.people.pick(ray), who = an && (!pe || an.distance <= pe.distance) ? { ref: { type: 'animal', id: an.id } as Ref, at: an.distance } : pe ? { ref: { type: pe.type, id: pe.id } as Ref, at: pe.distance } : null, house = standing(b, depth + .05, wet, g.t + .05);
       // Creatures come first, unless a wall stands in front of them or a roof over them.
       if (who && (!house || who.at < house.t + (house.open ? 0.6 : 0.12))) ref = who.ref; else if (house) ref = { type: 'building', id: house.id }; else ref = nearby(nx, ny);
       if (!ref) { const e = wet || (on ? sim.d.exhibitAt[ty * w.w + tx] : 0); if (e) ref = { type: 'exhibit', id: e }; }

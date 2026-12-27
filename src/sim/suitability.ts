@@ -1,3 +1,4 @@
+import { naturalCurrent } from '../core/currents.ts';
 import { addBed, addSite, beds, naturalEnrichment, type Features } from './natural-enrichment.ts';
 import { pondMenu } from '../core/waterfowl.ts';
 import { WATERFOWL_IDS } from '../content/ids.ts';
@@ -487,7 +488,10 @@ function ropes(c: Case): Judged {
 }
 function enrichment(c: Case): Judged {
   if (isTreetop(c.sp.id)) return ropes(c);
-  const { s, f, sp } = c, all = likedToys(sp.id).filter(id=>c.ex.tank||BUILDINGS[id].place!=='tank'), full = Math.min(ENOUGH_TOYS, all.length);
+  const { s, f, sp } = c, all = likedToys(sp.id).filter(id=>c.ex.tank||BUILDINGS[id].place!=='tank');
+  // New aquarium currents are alternatives. Existing tanks keep the same
+  // variety goal that their owners built for before these were available.
+  const full=Math.min(ENOUGH_TOYS,c.ex.tank?all.filter(id=>!naturalCurrent(id)).length:all.length);
   if (!full) return null;
   const blocked = f.springs && all.includes('hot_spring') && !f.springs.some(access => canBathe(access, sp.id));
   // The player can change the starting point without moving the reel.

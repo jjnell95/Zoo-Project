@@ -153,6 +153,11 @@ export class Marks {
     else if (r.type === 'building') {
       const b = sim.d.byId.building(r.id); if (!b) return; const D = BUILDINGS[b.def];
       if (D.onPath) { const s = buildingSpot(sim, b.def, b.x, b.y, b.rot); this.ring(w, s.x, s.z, 0.27 * beat, line, PICKED, 1); return; }
+      if(D.place==='tank'){
+        const s=buildingSpot(sim,b.def,b.x,b.y,b.rot);
+        this.ring(w,s.x,s.z,Math.max(s.w,s.d)*.48*beat,line*1.25,PICKED,3,{up:s.y+.084});
+        return;
+      }
       const [fw, fd] = footprint(D, b.rot), list: number[] = []; for (let j = 0; j < fd; j++) for (let i = 0; i < fw; i++) list.push((b.y + j) * w.w + b.x + i);
       this.outline(w, (x, y) => x >= b.x && y >= b.y && x < b.x + fw && y < b.y + fd, list, line * 1.3, PICKED, 1); if (D.radius && D.radius < 20) this.ring(w, b.x + fw / 2, b.y + fd / 2, D.radius + Math.max(fw, fd) / 2, line, PICKED, 0.7, { dash: true, fill: 0.08 });
     } else { const e = sim.d.byId.exhibit(r.id); if (!e) return; const t = new Set(e.tiles); this.outline(w, (x, y) => x >= 0 && y >= 0 && x < w.w && y < w.h && t.has(y * w.w + x), t, line * 1.5, PICKED, 0.95, this.ground.relief.flow?.fences); if (this.overlay === 'views' && this.overOf === r.id && this.best >= 0) this.ring(w, this.best % w.w + 0.5, ((this.best / w.w) | 0) + 0.5, 0.36 * beat, line * 1.3, PICKED, 1); }

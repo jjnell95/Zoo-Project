@@ -598,13 +598,14 @@ export class Barriers {
 }
 
 /* ------------------------------------------------------------------ buildings and small furniture */
-interface House { den?:boolean; b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
+interface House { fronds?:Slot; den?:boolean; b: Building; style: string; cabins?: number[]; parts: number[]; glow: number; glass: number; spin: number; sign: number; base: number; open: boolean; cond: number; op: number; turn: number; /** In a tank, where no snow falls. */ sunk: boolean; spot: ReturnType<typeof buildingSpot>; rot: Rot; coat: [PaintId | null, PaintId | null] }
 export class Houses {
   private edited = -1;
   restyled = 0;
   roofSeen = (id:number)=>(this.all.get(id)?.op??0)>.64;
   rideAngle = (id: number) => this.all.get(id)?.turn ?? 0;
   private readonly all = new Map<number, House>(); private readonly solid: Batch; private readonly glass: Batch; private readonly turning: Batch; private version = -1;
+  private thickets?:Pool;
   private readonly tiltTray = new THREE.Quaternion();
   private readonly piles = new Map<string, { i:number; x:number; y:number; z:number; scale:number; sx:number; sz:number }>(); private clock = 1;
   private litter: THREE.InstancedMesh | null = null; private litterSum = -1; private readonly scrap: THREE.BufferGeometry;
@@ -639,6 +640,7 @@ export class Houses {
   }
   private place(h: House): void {
     const s = h.spot; mA.compose(v1.set(s.x, s.y, s.z), q.setFromAxisAngle(Y, s.turn), v2.setScalar(1));
+    if(h.fronds)this.thickets!.move(h.fronds.i,mA);
     for (const i of h.parts) this.solid.move(i, mA); if (h.glow >= 0) this.solid.move(h.glow, mA); if (h.glass >= 0) this.glass.move(h.glass, mA);
     if (h.spin >= 0) this.spin(h);
     if (h.sign >= 0) this.solid.move(h.sign, mB.makeTranslation(0, 0, BUILDINGS[h.b.def].d / 2 + 0.1).premultiply(mA));
@@ -649,7 +651,19 @@ export class Houses {
   }
   private put(sim: Sim, b: Building): void {
     const style = facadeKey(b.facade), g = buildingShape(b.def, b.facade), id = mA.identity(), add = (part: string, geo: THREE.BufferGeometry | null, batch = this.solid) => geo ? batch.add(batch.shape(`${b.def}:${style}:${part}`, () => geo), id) : -1;
-    const h: House = { b, style, parts: [add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
+    const h: House = { b, style, parts: b.def==='kelp_thicket'?[]:[add('body', g.body)], glow: add('glow', g.glow), spin: b.def === 'ferris_wheel' ? -1 : add('spin', g.spin, this.turning), glass: g.glass ? this.glass.add(this.glass.shape(b.def, () => g.glass!), id) : -1, sign: -1, base: -1, open: true, cond: -1, op: 1, turn: 0, sunk: inTank(sim, b), spot: buildingSpot(sim, b.def, b.x, b.y, b.rot), rot: b.rot, coat: coatOf(sim.state, b) };
+    if(b.def==='kelp_thicket'){
+      // Use the plant material in the water, while the ordinary
+      // building shape remains available to the catalogue and ghost.
+      if(!this.thickets){
+        const shape=slim(g.body.clone(),true);
+        scalar(shape,'aGlow',(_x,y)=>y<.124?1:5);
+        scalar(shape,'aSway',(_x,y)=>1.95*Math.max(0,(y-.12)/1.48)**1.45);
+        this.thickets=new Pool(this.scene,shape,{material:this.stuff.plant,depth:this.stuff.plantDepth,cast:true,castTo:2});
+      }
+      h.fronds={i:-1,pool:null};
+      this.thickets.add(h.fronds,id,1,1,1,packState(100,1));
+    }
     if (b.def === 'ferris_wheel') {
       // In the menu the wheel is one mesh. In the park each cabin hangs from its own pivot.
       const part = (name: string, make: () => THREE.BufferGeometry) =>
@@ -663,6 +677,10 @@ export class Houses {
     const shut = !h.b.open, code = (h.den?64:0) + (h.sunk ? 40 : 20) + packState(h.b.condition, h.op), t = shut ? 0.74 : 1, w = wear(t, ...h.coat);
     if (shut && h.sign < 0 && !BUILDINGS[h.b.def].onPath && BUILDINGS[h.b.def].place === 'grounds') { h.sign = this.solid.add(this.solid.shape('trestle', () => solidShape('trestle', trestle)!), mA.identity()); this.place(h); }
     if (!shut && h.sign >= 0) { this.solid.remove(h.sign); h.sign = -1; }
+    if(h.fronds){
+      this.thickets!.state(h.fronds.i,packState(h.b.condition,h.op));
+      this.thickets!.tint(h.fronds.i,w);
+    }
     for (const i of h.parts) this.solid.look(i, ...w, code);
     if (h.cabins) for (const i of h.cabins) this.turning.look(i, ...w, code);
     if (h.spin >= 0) this.turning.look(h.spin, ...w, code); if (h.base >= 0) this.solid.look(h.base, 1, 1, 1, code); if (h.sign >= 0) this.solid.look(h.sign, 1, 1, 1, code);
@@ -676,6 +694,7 @@ export class Houses {
     for (const [id, h] of this.all) { const c = coatOf(sim.state, trial?.building === id ? { def: h.b.def, paint: trial.coat } : h.b); if (c[0] === h.coat[0] && c[1] === h.coat[1]) continue; h.coat = c; this.paint(h); }
   }
   private drop(id: number, h: House): void {
+    if(h.fronds)this.thickets!.remove(h.fronds);
     for (const i of [...h.parts, h.glow, h.sign, h.base]) if (i >= 0) this.solid.remove(i);
     for (const i of [...(h.cabins ?? []), h.spin]) if (i >= 0) this.turning.remove(i);
     if (h.glass >= 0) this.glass.remove(h.glass);
@@ -689,7 +708,7 @@ export class Houses {
       out.add(s.x+.025,s.low+.002,s.z+.016,0,s.w*.5*k+.106,s.d*.5*k+.106,small ? .42 : -.32);
     }
   }
-  commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); }
+  commit(c: Culler): void { this.solid.commit(c); this.turning.commit(c); this.glass.commit(c); this.thickets?.commit(c); }
   /** Turning rides, shutters, feed on the ground and scraps of paper. */
   tick(sim: Sim, dt: number, running: boolean, targets: Sightline[], eye: THREE.Vector3, cutaway = false, sight?: PortraitSight): void {
     const flat = Math.hypot(eye.x, eye.z), ex = eye.x / flat, ez = eye.z / flat, rise = eye.y / flat, k = 1 - Math.exp(-dt * 11);
@@ -759,5 +778,5 @@ export class Houses {
     }
     this.litter.count = j; this.litter.visible = true; this.litter.instanceMatrix.needsUpdate = true; inst.needsUpdate = true;
   }
-  dispose(): void { this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
+  dispose(): void { this.solid.dispose(); this.turning.dispose(); this.glass.dispose(); this.thickets?.dispose(); if (this.litter) { this.scene.remove(this.litter); this.litter.dispose(); } this.scrap.dispose(); this.all.clear(); this.piles.clear(); }
 }

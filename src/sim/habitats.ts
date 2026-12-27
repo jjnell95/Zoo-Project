@@ -1,3 +1,4 @@
+import { naturalCurrent } from '../core/currents.ts';
 import { shellfish } from '../core/otter.ts';
 import { twigTrees } from '../core/lodge.ts';
 import { pondMenu } from '../core/waterfowl.ts';
@@ -121,7 +122,7 @@ export function furnishings(s:Sim,residents:readonly SpeciesDef[]) {
   });
   const toys=[...new Set(residents.flatMap(q=>likedToys(q.id)))].filter(id=>
     !isPost(id)&&s.unlocked(BUILDINGS[id])&&(tank||BUILDINGS[id].place!=='tank'));
-  toys.sort((a,b)=>Number(foraging(b))-Number(foraging(a)));
+  toys.sort((a,b)=>Number(foraging(b)||naturalCurrent(b))-Number(foraging(a)||naturalCurrent(a)));
   return {shelters,toys};
 }
 
@@ -385,7 +386,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   const climber = residents.find(q=>isTreetop(q.id));
   const roped = climber ? ring(climber) : new Set<number>(), later = [...roped].filter(k => free.delete(k));
   const toys = likedToys(sp.id).filter(k => !isPost(k) && s.unlocked(BUILDINGS[k]) && (tank || BUILDINGS[k].place !== 'tank'));
-  const toyRank = (k: BuildingId) => k==='lure_reel'?(drawing&&sp.id==='cheetah'?-3:1e6):drawing&&foraging(k) ? -2 : k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
+  const toyRank = (k: BuildingId) => drawing&&naturalCurrent(k)?(k==='plankton_spring'?-4:k==='kelp_thicket'?-3:-2):k==='lure_reel'?(drawing&&sp.id==='cheetah'?-3:1e6):drawing&&foraging(k) ? -2 : k === 'hot_spring' && sp.coldHardy ? -1 : box ? BUILDINGS[k].cost : rnd(BUILDING_IDS.indexOf(k) + 32);
   const selected=toys.sort((a, b) => toyRank(a) - toyRank(b)).slice(0, box ? 1 : 2);
   if(shared){
     const lists=residents.map(q=>likedToys(q.id).filter(k=>!isPost(k)&&s.unlocked(BUILDINGS[k])&&(tank||BUILDINGS[k].place!=='tank')));

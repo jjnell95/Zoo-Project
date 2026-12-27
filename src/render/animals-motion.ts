@@ -1,3 +1,4 @@
+import type { CurrentPose } from '../core/currents.ts';
 import type { ShellMotion, RaftMotion } from '../core/otter.ts';
 import type { TwigPose } from './animals-lodge.ts';
 import { pondPose, type PondPose } from './animals-dabble.ts';
@@ -177,6 +178,7 @@ export interface Cue {
   wallow?:Wallow;
   dust?:Dust;
   reefBite?:ReefMotion;
+  current?:CurrentPose;
   shell?:ShellMotion;
   raft?:RaftMotion;
   urchin?:boolean;
@@ -1222,6 +1224,21 @@ export function animate(r: Rig, c: Cue): Joints {
     J.rz[0]=c.hunt.angle;
     J.rx[0]*=.06;
     J.oy[0]*=.1;
+  }
+  if(c.current){
+    // A somersault traverses a full two pi. Blend out the free swim,
+    // never the absolute angle, or the animal would rewind on exit.
+    const {pulse,bank,pitch,feed}=c.current;
+    J.rz[0]=J.rz[0]*(1-.96*pulse)+pitch;
+    J.rx[0]=J.rx[0]*(1-.96*pulse)+bank;
+    J.ry[0]*=1-.85*pulse;
+    J.oy[0]*=1-.86*pulse;
+    if(r.jaw>=0&&feed>0){
+      J.rz[r.jaw]=Math.min(J.rz[r.jaw],-.413*feed);
+      J.sy[r.jaw]*=1+.12*feed;
+    }
+    const throat=J.at('throat');
+    if(throat>=0)J.sy[throat]=1+feed*5.53;
   }
   if(c.reefBite){
     const {pitch:angle,engage,reach,jaw}=c.reefBite;

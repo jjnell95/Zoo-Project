@@ -1,3 +1,5 @@
+import { Currents } from './view-currents.ts';
+import { swimAt } from '../core/currents.ts';
 import { reefFood } from '../sim/reef-life.ts';
 import { swimCircuit } from '../sim/acts.ts';
 import { shellAt, raftAt } from '../core/otter.ts';
@@ -345,7 +347,8 @@ export class AnimalRenderer {
   private lanterns?:Lanterns;
   private bites?:Mouthfuls;
   roofSeen?:(id:number)=>boolean;
-  private lodges?:{sim:Sim;version:number;sites:Sim['state']['buildings']};
+  private currents?:Currents;
+  private waterFeatures?:{sim:Sim;version:number;lodges:Sim['state']['buildings'];jets:Sim['state']['buildings']};
   private box = new THREE.Box3(); private ray = new THREE.Ray(); private hit = new THREE.Vector3();
   /** Age in years. A field so that contact sheets and tests can grow animals without a simulation. */
   age: (sim: Sim, a: Animal) => number = ageYears;
@@ -359,9 +362,12 @@ export class AnimalRenderer {
     this.lanterns?.begin();this.minnows?.begin();this.lures?.begin();this.bites?.begin();
     if(dots>17&&st.buildings&&sim.d?.versions){
       const version=sim.d.versions.buildings;
-      if(this.lodges?.sim!==sim||this.lodges.version!==version)
-        this.lodges={sim,version,sites:st.buildings.filter(b=>b.def==='beaver_lodge')};
-      for(const b of this.lodges.sites)if(b.sticks&&(!this.roofSeen||this.roofSeen(b.id))&&(!cull||cull.sees(b.x+1,groundY(w,b.x+1,b.y+1)+.75,b.y+1,1.65)))
+      if(this.waterFeatures?.sim!==sim||this.waterFeatures.version!==version){
+        const jets=st.buildings.filter(b=>b.def==='bubble_rock'||b.def==='plankton_spring'||b.def==='current_jet');
+        this.waterFeatures={sim,version,jets,lodges:st.buildings.filter(b=>b.def==='beaver_lodge')};
+        if(jets.length)this.currents??=new Currents(this.scene);
+      }
+      for(const b of this.waterFeatures.lodges)if(b.sticks&&(!this.roofSeen||this.roofSeen(b.id))&&(!cull||cull.sees(b.x+1,groundY(w,b.x+1,b.y+1)+.75,b.y+1,1.65)))
         (this.bites??=new Mouthfuls(this.scene)).lodge(b,w);
     }
     let spent = 0; for (const a of st.animals) {
@@ -452,6 +458,12 @@ export class AnimalRenderer {
       } else c.footing = undefined;
       const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away && Math.abs(a.x - lap.a.x) + Math.abs(a.y - lap.a.y) < 0.3;
       const J = animate(k.rig, c);
+      if(c.current?.feed&&a.current&&this.currents&&dots>29){
+        const r=k.rig,i=Math.max(0,r.head),at=r.parts[i].at;
+        writeMatrix(this.sole.elements,0,J,i);
+        const point=this.catchAt.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1],0).applyMatrix4(this.sole);
+        this.currents.take(a.current.at,point,c.current.feed);
+      }
       if(c.reefBite&&dots>46&&c.reefBite.engage>0){
         const r=k.rig,i=Math.max(0,r.head),at=r.parts[i].at;
         writeMatrix(this.sole.elements,0,J,i);
@@ -662,6 +674,7 @@ export class AnimalRenderer {
       }
     }
     for (const [id,k] of this.actors) if (k.seen !== this.frame) { k.skin?.dispose(); this.actors.delete(id); }
+    this.currents?.flush(w,this.waterFeatures?.sim===sim?this.waterFeatures.jets:[],st.tick-1+alpha,dots,cull);
     for (const b of this.batches.values()) b.flush(); this.bites?.flush();this.minnows?.flush();this.lures?.flush(); this.splashes.step(held ? 0 : dt);
     this.tracks?.step(w,this.relief,held?0:dt,dots);
   }
@@ -938,6 +951,7 @@ export class AnimalRenderer {
     c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
+    c.current=swimAt(a,sim.state.tick-1+alpha);
     c.raft=raftAt(a,sim.state.tick-1+alpha);
     c.shell=shellAt(a,sim.state.tick-1+alpha);
     c.urchin=!!c.shell&&sim.d.propsAt.get(Math.floor(a.ty)*w.w+Math.floor(a.tx))?.some(
@@ -1007,8 +1021,10 @@ export class AnimalRenderer {
     if (!held && !carried) {
       // A broad animal pivoting about its hips still takes small steps.
       const arc = r.plan.inertia === undefined ? 0 : Math.abs(angDiff(old, k.heading)) * k.scale * .62 * r.legH;
-      const travel = Math.max(arc, gone);
-      const v = travel / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, gone / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
+      // A manta is travelling fastest on some nearly vertical strokes.
+      const stroke=c.current?Math.hypot(gone,y-k.y):gone;
+      const travel = Math.max(arc, stroke);
+      const v = travel / k.scale / step, soft = 1 - Math.exp(-dt * 9), going = S ? Math.min(1, stroke / step / (0.4 * SPECIES[a.species].speed)) : v > 0.06 * r.legH ? 1 : 0;
       c.speed += (v - c.speed) * soft; c.mv += (going - c.mv) * soft; c.run += (Math.max(act === 'run' || (act === 'play' && going) || act === 'show' ? 1 : 0, S || !going ? 0 : hurry(r, c.speed)) - c.run) * (1 - Math.exp(-dt * 5));
       if (S) c.phase = (c.phase + Math.min(v / (S.stride * r.spec.len) * (c.power === undefined ? 1 : .58 + .42*c.power) + S.idle * (1 - c.mv), TOP_CADENCE) * dt) % 64;     // flippers may beat at a half or a quarter of the tail's time
       else { const n = strideOf(r, c.run, c.speed); c.reach += (Math.min(FAR_REACH, Math.max(1, c.speed / (n * TOP_CADENCE * 0.8))) - c.reach) * soft; c.phase = (c.phase + Math.min(travel / k.scale / (n * c.reach), TOP_CADENCE * dt)) % 1; }
@@ -1383,7 +1399,8 @@ export class AnimalRenderer {
     for (const k of this.actors.values()) k.skin?.dispose();
     for (const m of this.pigmented.values()) m.dispose();
     this.pigmented.clear();
-    this.lodges=undefined;
+    this.waterFeatures=undefined;
+    this.currents?.dispose();this.currents=undefined;
     this.lanterns?.dispose();this.bites?.dispose();this.minnows?.dispose();this.lures?.dispose(); this.tracks?.dispose(); this.splashes.dispose(); this.batches.clear(); this.stills.clear(); this.actors.clear(); this.mat.dispose(); this.portraitMat.dispose(); this.bell.dispose();
   }
 }

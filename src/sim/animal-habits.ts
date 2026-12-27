@@ -1,3 +1,4 @@
+import { swimCaption } from '../core/currents.ts';
 import { shellActivity } from '../core/otter.ts';
 import { workingOnLodge } from './lodge.ts';
 import { familyCaption } from './brood.ts';
@@ -57,6 +58,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
   }
   if(a.species==='sea_otter'&&a.plan==='forage')return shellActivity(a,s.state.tick);
   if(a.plan==='forage')return a.act==='enrich'?dietFor(a)?.activity:a.species==='archerfish'?'Rising under an insect':'Approaching a feeding patch';
+  if(a.plan==='current'&&a.current)return a.act==='enrich'?swimCaption[a.current.method]:'Swimming towards the current';
   if(a.plan==='shoal')return 'Swimming in formation';
   if(a.plan==='breach')return a.species==='spinner_dolphin'?'Spinning leap':'Breach at the surface';
   if(a.species==='epaulette'&&a.act==='walk')return 'Walking on paired fins';

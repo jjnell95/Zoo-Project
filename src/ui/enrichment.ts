@@ -1,3 +1,6 @@
+import { current, swimName } from '../core/currents.ts';
+import { ridesCurrent } from '../sim/currents.ts';
+import { currentPanel } from './swim-route.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { tileAt } from '../sim/animal-nav.ts';
 import { homeSpecies } from '../sim/coastal.ts';
@@ -28,6 +31,7 @@ function watch(app: App, a: Animal) {
 function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnimal:boolean) {
   const s=app.sim(), here=()=>{
     const a=animal();
+    if(a.plan==='current')return a.current?.at===item().id;
     if(a.plan==='sticks')return a.gather?.lodge===item().id;
     if(a.plan==='shelter')return (a.haven?.site??s.d.buildingAt[tileAt(s,a.tx,a.ty)])===item().id;
     return a.plan==='toy'&&a.invitedTo===item().id;
@@ -60,7 +64,10 @@ function entry(app:App, b:Binds, animal:()=>Animal, item:()=>Building, fromAnima
   b.attr(button,'title',prompt);
   const row=h('div',{class:'animal-invite'},photo,
     h('div',null,b.text(h('b'),name),
-      b.show(b.text(h('small'),()=>here()?status():SPECIES[animal().species].name),()=>!fromAnimal||here())),
+      b.show(b.text(h('small'),()=>{
+        const d=item().def;
+        return here()?status():current(d)?swimName(d,animal().species):SPECIES[animal().species].name;
+      }),()=>!fromAnimal||here())),
     lodge?h('div',{class:'lodge-actions'},fetch,button):button);
   b.cls(row,'invited',here);
   return row;
@@ -86,12 +93,12 @@ export function animalPlay(app:App,b:Binds,A:()=>Animal) {
 export function itemPlay(app:App,b:Binds,B:()=>Building) {
   const s=app.sim();
   const def=BUILDINGS[B().def];
-  if(!def.shelter&&!canInvite(B().def))return null;
+  if(!def.shelter&&!current(def.id)&&!canInvite(B().def))return null;
   const residents=()=>{
     const id=s.d.exhibitAt[B().y*s.state.world.w+B().x];
     const tank=!!s.d.byId.exhibit(id)?.tank;
     return id?s.d.animalsIn(id).filter(a=>def.shelter?
-      shelterFor(homeSpecies(a.species,tank),def):!tank&&enjoys(a,B())):[];
+      shelterFor(homeSpecies(a.species,tank),def):tank?ridesCurrent(a,B()):enjoys(a,B())):[];
   };
   const course=B().def==='lure_reel'?h('div',{class:'lc-action'},
     btn('Set chase course',()=>app.editCourse(B().id),{icon:'ball'}),
@@ -105,7 +112,9 @@ export function itemPlay(app:App,b:Binds,B:()=>Building) {
     }
     return asleep+' resting here · '+group.length+' can use this shelter';
   }):null;
-  return section('Invite an animal',occupancy,course,b.list(h('div',{class:'play-menu'}),residents,a=>a.id,
-    (animal,bb)=>entry(app,bb,animal,B,false),'No animals here use this item.'),
+  const invite=(animal:()=>Animal,bb:Binds)=>entry(app,bb,animal,B,false);
+  const menu=current(def.id)?currentPanel(app,b,B,residents,invite):b.list(h('div',{class:'play-menu'}),residents,a=>a.id,
+    invite,'No animals here use this item.');
+  return section('Invite an animal',occupancy,course,menu,
     b.show(h('p',{class:'note'},'Animals need a clear approach. Let them eat and rest first.'),()=>residents().length>0));
 }

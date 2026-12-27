@@ -1,3 +1,4 @@
+import { current } from '../core/currents.ts';
 import { doorTile, connected } from './paths.ts';
 import { serves } from './guest-services.ts';
 import { MAX_FACILITIES } from './guest-sites.ts';
@@ -915,7 +916,7 @@ function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Pl
     a.x = a.px = a.tx = h.x; a.y = a.py = a.ty = h.y;
     if (a.act === 'fly' || a.act === 'perch' || a.aloft) a.z = a.pz = a.tz = 0;
     delete a.flight; delete a.aloft; delete a.invitedTo; delete a.lure; delete a.ledge; delete a.familyWith; delete a.displayWith;
-    delete a.gather; delete a.pond; delete a.trail; delete a.fruit; delete a.station; delete a.haven; delete a.biteHeading; a.plan=null;
+    delete a.gather; delete a.pond; delete a.trail; delete a.fruit; delete a.station; delete a.haven; delete a.biteHeading; delete a.current; a.plan=null;
     if (!h.ex.tank) a.z=a.pz=a.tz=0;
     a.act = !h.ex.tank && def.water==='swim' && waterAt(c.state.world,tileOf(c.state.world,a)) ? 'swim' : 'idle';
     a.actUntil = c.state.tick;
@@ -1166,6 +1167,14 @@ function draft(c: SimCore, cmd: Command): Plan {
       if (same(p,b.program)) return no('This show is already on the schedule.');
       return dress(()=>c.d.byId.building(cmd.building),'program',p?structuredClone(p):undefined);
     }
+    case 'turnCurrent': {
+      const b=c.d.byId.building(cmd.building);
+      if(!b||!current(b.def))return no('Choose a current or kelp thicket in a tank.');
+      if(![0,1,2,3].includes(cmd.rot))return no('Choose a direction.');
+      if(cmd.rot===b.rot)return no('Already facing that way.');
+      if(c.state.animals.some(a=>a.plan==='current'&&a.current?.at===b.id))return no('Wait for this swim to finish.');
+      return dress(()=>c.d.byId.building(cmd.building),'rot',cmd.rot);
+    }
     case 'lureCourse': return planCourse(c,cmd);
     case 'moveGate': return planGate(c, cmd);
     case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'renovate': return planLook(c, cmd);
@@ -1180,6 +1189,7 @@ function draft(c: SimCore, cmd: Command): Plan {
       const item=cmd.type==='invite'&&c.d.byId.building(cmd.building);
       const result=cmd.type==='animalActivity'?planActivity(c,cmd.id,cmd.key):
         cmd.activity==='sticks'?item&&item.def==='beaver_lodge'?planActivity(c,cmd.id,'sticks',false,item.id):'Choose a beaver lodge.':
+        item&&current(item.def)?planActivity(c,cmd.id,item.def,false,item.id):
         item&&BUILDINGS[item.def].shelter?planActivity(c,cmd.id,'shelter',false,item.id):
         invitation(c,cmd.id,cmd.building);
       return typeof result==='string' ? no(result) : {ok:true,cost:0,act:result};

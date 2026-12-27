@@ -406,22 +406,45 @@ const manta_ray: RigSpec = {
   size: 0.85, len: 2.1, young: 0.42, female: 1.08,
   plan: afloat({ axis: 'none', amp: 0, stride: 0.95, idle: 0.3, limber: 0.8 }, {
     pose: (j, c) => {
-      const B = c.phase * TAU, k = (0.35 + 0.65 * c.mv) * (1 - 0.35 * c.p.still) * (1 - 0.9 * c.dry), a = 0.46 * Math.sin(B) * k, b = 0.52 * Math.sin(B - 1.05) * k, w = 0.2 * Math.cos(B) * k, t = c.turn * 0.35, e = c.p.curl, R = j.at('tail');
+      const B = c.phase * TAU, k = (0.35 + 0.65 * c.mv) * (1 - 0.35 * c.p.still) * (1 - 0.9 * c.dry), a = 0.46 * Math.sin(B) * k, b = 0.52 * Math.sin(B - 1.05) * k, w = 0.2 * Math.cos(B) * k, t = c.turn * 0.35, e = Math.max(c.p.curl,c.current?.feed??0), R = j.at('tail');
       wing(j, 'fin', a + 0.1 - t, 0, w, a + 0.1 + t); wing(j, 'tip', b + 0.12, 0, 0.16 * Math.cos(B - 1.05) * k); j.oy[0] -= 0.075 * Math.sin(B) * k; j.rz[0] += 0.05 * Math.cos(B) * k; j.rz[R] = -j.rz[0] * 0.6 - 0.05 * Math.sin(B - 1.6); j.ry[R] = c.turn * 0.4;
-      wing(j, 'lobe', 0, 0.3 * e, -0.25 * (1 - e) + 0.35 * e); } }),                  // the lobes either side of the mouth unroll to feed
+      if(c.current){
+        const curl=c.current.feed;
+        j.rz[R]-=.787*curl;
+        j.rz[j.at('tail2')]=-.461*curl+.066*Math.sin(B-1.8);
+      }
+      wing(j, 'lobe', 0, 0.32 * (1-e)-.045*e, -0.32*(1-e)+.17*e); } }),                  // the lobes either side of the mouth unroll to feed
   sitter: c => { c.p.roll = 0.75; c.mv = 1; c.phase = 0.22; },
   build(b) {
     const w = MANTA_WING;
     b.part('torso', null, [0, 0, 0], s => {
       s.hull([[-0.6, 0.03, -0.03, 0.04], [-0.46, 0.075, -0.07, 0.18], [-0.1, 0.13, -0.115, 0.27], [0.24, 0.125, -0.11, 0.28], [0.44, 0.085, -0.075, 0.255], [0.52, 0.045, -0.05, 0.215]], a => (a > 90 ? '#F3EEE4' : a < 40 ? NIGHT_L : NIGHT), { seg: 8 });
       s.stamp([[0.4, 0.09], [0.37, 0.3], [0.2, 0.3], [0.1, 0.07], [0.22, 0.05]], '#E9E3DC', { from: 'top', min: 0.2 }).stamp([[0.4, -0.09], [0.22, -0.05], [0.1, -0.07], [0.2, -0.3], [0.37, -0.3]], '#E9E3DC', { from: 'top', min: 0.2 });     // two pale shoulders, so no two are alike from above
-      s.box(0.02, 0.05, 0.36, INK, [0.515, -0.005, 0]).foil([[[-0.4, 0.08, 0], [-0.55, 0.05, 0], 0.015], [[-0.5, 0.15, 0], [-0.58, 0.13, 0], 0.004]], SIDE, NIGHT_L);
-      s.gaze(0.42, 0.012, 0.022);
+      s.foil([[[-0.4, 0.08, 0], [-0.55, 0.05, 0], 0.015], [[-0.5, 0.15, 0], [-0.58, 0.13, 0], 0.004]], SIDE, NIGHT_L);
+      s.gaze(.426,.012,.024,INK,{iris:'#4D5560',lid:NIGHT});
+      // Five paired gill slits below the white shoulders are visible
+      // as the underside turns into view in the feeding loop.
+      for(const d of [-1,1])for(let i=0;i<5;i++){
+        const x=.27-.063*i,y=-.105-.006*Math.sin(i*.8);
+        s.tube([[x,y,d*.088],[x-.014,y+.009,d*.146],[x-.047,y+.027,d*.201]],
+          [.002,.009,.003],'#3E4851',4);
+      }
+      for(const [x,z,w] of [[-.09,.123,.023],[-.114,.072,.019],[-.073,.037,.012],[-.197,-.04,.028],
+        [-.223,-.08,.012],[-.129,-.121,.016],[-.226,.052,.018]]){
+        s.stud([x,-.114+.026*(z/.176)**2-.032*(x+.09),z],[0,-1,0],w,.006,NIGHT);
+      }
     });
+    b.part('throat','torso',[.517,.014,0],s=>s.hull([
+      [.456,.014,-.004,.146],[.503,.011,-.004,.189],[.528,.009,-.003,.153]
+    ],'#292331',{seg:9}));
+    b.part('jaw','torso',[.29,-.061,0],s=>s.hull([
+      [.254,-.042,-.104,.164],[.385,-.028,-.108,.209],[.49,-.022,-.086,.194],[.537,-.025,-.063,.152]
+    ],shade('#332831','#9F9D99','#EFEFE6'),{seg:9}));
     b.pair('lobe', 'torso', [0.46, 0, 0.21], s => s.foil([[[0.44, 0.035, 0.24], [0.44, -0.05, 0.2], 0.022], [[0.6, 0.02, 0.265], [0.6, -0.06, 0.235], 0.018], [[0.74, -0.005, 0.24], [0.71, -0.06, 0.22], 0.006]], [0, 0.2, 1], NIGHT, NIGHT_L), { chiral: true });
     b.pair('fin', 'torso', [0, 0, 0.24], s => { s.foil(w.slice(0, 3), UP, NIGHT, '#F3EEE4'); s.stamp([[0.42, 0.18], [0.37, 0.3], [0.31, 0.42], [0.14, 0.4], [0.16, 0.18]], '#E9E3DC', { from: 'top', min: 0.2 }); }, { chiral: true });
     b.pair('tip', 'fin', [0, 0, 0.66], s => s.foil([[[0.235, 0, 0.65], [-0.258, 0, 0.64], 0.047], ...w.slice(3)], UP, [NIGHT, NIGHT_L], ['#E4DED6', '#7A7080']), { chiral: true });
-    b.part('tail', 'torso', [-0.56, 0.01, 0], s => s.limb([[-0.54, 0.01, 0.026], [-0.9, 0.0, 0.012], [-1.25, -0.01, 0.004]], NIGHT, { seg: 4 }));
+    b.part('tail','torso',[-.552,.01,0],s=>s.limb([[-.54,.01,.026],[-.773,.001,.016],[-.907,0,.012]],NIGHT,{seg:6}));
+    b.part('tail2','tail',[-.86,0,0],s=>s.limb([[-.847,0,.013],[-1.086,-.007,.008],[-1.25,-.01,.003]],NIGHT,{seg:5}));
     b.muzzle = [0.53, -0.02];
   },
 };

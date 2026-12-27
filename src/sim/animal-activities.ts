@@ -1,3 +1,5 @@
+import { current, swimName } from '../core/currents.ts';
+import { inviteCurrent, ridesCurrent } from './currents.ts';
 import { raft, raftOffer } from './otter-raft.ts';
 import { hasBranches, hasLodge, gather } from './lodge.ts';
 import { broodMother, broodName, familySwim } from './brood.ts';
@@ -86,6 +88,9 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     if(client)list.push({key:'clean',label:client});
     const food=reefMenu(s,a);
     if(food)list.push({key:id==='archerfish'?'spit':'forage',label:food});
+    for(const b of r.toys)if(current(b.def)&&ridesCurrent(a,b)&&!list.some(q=>q.key===b.def)){
+      list.push({key:b.def,label:swimName(b.def,id)});
+    }
     lagoonActions(a,list);
     if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
     return list;
@@ -178,6 +183,8 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
     if(key==='raft')return raft(s,a,true)??'Wait for a rested partner and open water near the surface.';
     if(key==='clean')return cleaning(s,a)??'Wait for a compatible reef fish with open water beside it.';
     if(key==='forage'||key==='spit')return reefVisit(s,a,s.d.animalsIn(e.id))??'Leave room for another animal to approach the plants.';
+    if(current(key))return inviteCurrent(s,a,region(s,a.exhibit)!,key,site)??
+      'Wait for a free turn or leave clear water on both sides of the '+BUILDINGS[key].name.toLowerCase()+'.';
     if(key==='shoal')return inviteSchool(s,a);
     if(key==='walkBed'||key==='fins'||key==='breach')return lagoonRoute(s,e,a,key);
     if(key==='surface')return ()=>{

@@ -330,6 +330,7 @@ export const BUILDING_IDS = [
   // Foraging, browsing and scent enrichment
   'termite_feeder', 'browse_rack', 'scent_log', 'lure_reel',
   ...TRAIL_AMENITIES, ...LAND_HIDEAWAYS, ...WATER_HIDEAWAYS, ...BANK_DENS,
+  'plankton_spring','bubble_rock','kelp_thicket',
 ] as const;
 export type BuildingId = typeof BUILDING_IDS[number];
 /** Ready-made places: see places.ts. */

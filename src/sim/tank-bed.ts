@@ -64,7 +64,7 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
       if(r)sample(p.x-x,p.y-y,r*p.scale,def.height*p.scale);
     }
     const b=d.buildingAt[t]?d.byId.building(d.buildingAt[t]):undefined;
-    if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,BUILDINGS[b.def].height);
+    if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,b.def==='kelp_thicket'?.142:BUILDINGS[b.def].height);
   }
   return {floor,ahead:Math.max(floor,ahead),bend};
 }

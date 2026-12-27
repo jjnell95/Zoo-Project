@@ -1063,3 +1063,10 @@ button.day-go:hover { background: #ffde89; border-color: #906429; }
   .wild-activities .btn { padding:.25rem; }
   .wild-activities .btn .ic { display:none; }
 }
+
+.swim-preview {display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:.34rem;background:#1a694b0d;padding:.47rem;border-radius:.66rem}
+.swim-preview canvas {display:block;width:100%;height:auto;border-radius:.46rem}
+.swim-preview small {font-size:.8rem;font-weight:780;color:#28594c}
+.swim-preview .seg button {flex:1 1 0;min-width:0;padding:.39rem .07rem;font-size:.78rem}
+.swim-preview .note {margin:0}
+.swim-preview select {width:100%;min-width:0;text-overflow:ellipsis}
