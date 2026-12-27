@@ -295,7 +295,9 @@ function rosettes(id:'frogbit'|'water_hawthorn'):Grow{
       for(let j=0;j<7;j++){
         const b=j*2.4+a,q=ray(b,floating?.077:.147,.006+.018*r(),p);
         if(floating){
-          k.add(orb(.054,9,2),j%2?'#82B84B':'#56933B',{p:ray(b,.068,.006,p),s:[1,.15,1]});
+          // Broad outer leaves keep the raft visible at park scale.
+          const size=j%3===1?.071:.049;
+          k.add(orb(size,9,2),j%2?'#82B84B':'#56933B',{p:ray(b,.068,.006,p),s:[1,.15,1]});
         }else k.frond('broad',[p,ray(b,.07,.007,p),q],.052,ramp(tone,.238+r()*.36),{tip:ramp(tone,.77)});
       }
       if(floating&&i%2)continue;
