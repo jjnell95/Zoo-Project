@@ -732,3 +732,16 @@
 .nd-price {padding-top:.6rem;border-top:1px solid #b19155;}
 .nd-price .btn {flex:auto;}
 .nd-price>b {font-size:.9rem;}
+
+/* Terrain layers read from the centre of the stroke to the outer bank. */
+.mm .hp-brush .hp-paints .btn {flex:none;padding-inline:.42rem;}
+.hp-paints select {min-width:0;flex:auto;}
+.hp-bands,.hp-bands span {display:flex;align-items:center;gap:.33rem;}
+.hp-bands {justify-content:space-evenly;line-height:1.14;font-size:.82rem;font-weight:650;min-height:2.15rem;color:#4a3119;background:#fff6dc;border-radius:.38rem;padding:.23rem .34rem;}
+.hp-bands i {width:1.3rem;height:1.3rem;flex:none;box-shadow:inset 0 0 0 1px #44280056;border-radius:50%;}
+.hp-bands b {font-size:1.2rem;color:#946d33;}
+@container mm (max-width:46rem) {
+ .mm .hp-brush .hp-paints .btn .ic,.hp-bands {display:none;}
+}
+.hp-shoreline,.hp-shoreline label {display:flex;align-items:center;gap:.34rem;}
+.hp-shoreline {justify-content:space-around;flex-wrap:wrap;font-size:.9rem;font-weight:650;}

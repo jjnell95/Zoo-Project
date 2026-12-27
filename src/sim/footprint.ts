@@ -64,15 +64,18 @@ export function trimDrawing(d:Drawing):Drawing|null {
 /** Lay a square brush continuously between samples. Take a shared edge
  * at diagonal corners, even with a one-tile pen on a fast drag. */
 export function paintDrawing(d:Drawing,from:number,to:number,radius:number,add:boolean|number,allow?:(i:number,value:number)=>boolean){
-  const x0=tx(d,from),y0=ty(d,from),dx=tx(d,to)-x0,dy=ty(d,to)-y0;
-  const n=Math.max(1,Math.abs(dx),Math.abs(dy));
-  const paint=(u:number,v:number)=>{
+  traceDrawing(d,from,to,(u,v)=>{
     for(let y=v-radius;y<=v+radius;y++)for(let x=u-radius;x<=u+radius;x++)
       if(inside(d,x,y)){
         const i=idx(d,x,y);
         if(!allow||allow(i,+add))d.tiles[i]=+add;
       }
-  };
+  });
+}
+
+export function traceDrawing(d:Drawing,from:number,to:number,paint:(u:number,v:number)=>void) {
+  const x0=tx(d,from),y0=ty(d,from),dx=tx(d,to)-x0,dy=ty(d,to)-y0;
+  const n=Math.max(1,Math.abs(dx),Math.abs(dy));
   let x=x0,y=y0;
   paint(x,y);
   for(let i=1;i<=n;i++) {

@@ -8,7 +8,8 @@ import type { Drawing } from '../sim/footprint.ts';
  * Symbols for the roof, toys, trees and rocks follow the generated layout. */
 export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
   print:Pick<Blueprint,'stands'|'plants'>,offset:{x:number;y:number},tip:number,radius:number,
-  markers?:{animals:{x:number;y:number}[];food?:number;route?:number[];gate?:number;protected?:(i:number)=>boolean}){
+  markers?:{animals:{x:number;y:number}[];food?:number;route?:number[];gate?:number;protected?:(i:number)=>boolean},
+  patch?:Map<number,number>){
   const g=canvas.getContext('2d')!,{w,h}=d,side=canvas.width/w;
   const tile=(x:number,y:number)=>x>=0&&x<w&&y>=0&&y<h?base[x+y*w]:0;
   const line=(x:number,y:number,u:number,v:number,color:string,size:number)=>{
@@ -26,7 +27,7 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
       for(let i=0;i<3;i++)line(x+i/3,y+1,x+1,y+i/3,'#9e824c77',.026);
       continue;
     }
-    const soil=TERRAIN[TERRAIN_IDS[(d.tiles[k]||t)-1]];
+    const soil=TERRAIN[TERRAIN_IDS[(patch?.get(k)||d.tiles[k]||t)-1]];
     const color=g.createLinearGradient(x,y,x+.45,y+1.2);
     color.addColorStop(0,soil.color);color.addColorStop(1,soil.colorB);
     g.fillStyle=color;g.fillRect(x,y,1,1);
@@ -123,7 +124,19 @@ export function terrainBoard(canvas:HTMLCanvasElement,d:Drawing,base:Uint8Array,
     circle(x,y,.46,'#60391c');circle(x,y,.399,'#ffcd54');
     line(x-.19,y,x+.19,y,'#733905',.107);line(x,y-.19,x,y+.19,'#733905',.107);
   }
-  if(tip>=0){
+  if(patch){
+    for(const k of patch.keys()){
+      const x=k%w,y=Math.floor(k/w);
+      const side=(a:number,b:number,c:number,e:number)=>{
+        line(a,b,c,e,'#173d31',.112);
+        line(a,b,c,e,'#fff5ba',.055);
+      };
+      if(!patch.has(k-w))side(x,y,x+1,y);
+      if(x===w-1||!patch.has(k+1))side(x+1,y,x+1,y+1);
+      if(!patch.has(k+w))side(x,y+1,x+1,y+1);
+      if(x===0||!patch.has(k-1))side(x,y,x,y+1);
+    }
+  }else if(tip>=0){
     const x=tip%w-radius,y=Math.floor(tip/w)-radius,n=2*radius+1;
     g.fillStyle='#fff7bd52';g.fillRect(x,y,n,n);
     g.lineWidth=.13;g.strokeStyle='#153927';g.strokeRect(x+.05,y+.05,n-.1,n-.1);
