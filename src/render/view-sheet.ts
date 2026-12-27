@@ -117,6 +117,13 @@ export class Sheet {
     this.scene.add(mesh);
     this.twins.push({ of, mesh });
   }
+  /** Stop mirroring a distant chunk before its geometry is released. */
+  remove(of: THREE.Mesh): void {
+    const i = this.twins.findIndex(t => t.of === of);
+    if (i < 0) return;
+    this.scene.remove(this.twins[i].mesh);
+    this.twins.splice(i, 1);
+  }
   /** The land has a new shape or new markings: nothing that is kept will do. */
   redo(): void {
     this.hard++;

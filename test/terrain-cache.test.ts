@@ -278,3 +278,42 @@ test('only a frame with a real wildlife drag uses the turning preview, even when
   rig.close = false;
   assert.equal(frame(), false, 'the park must not inherit a pending wildlife turn');
 });
+
+test('a large park builds visible ground on demand and refreshes edited land after a long pan', async () => {
+  const { field } = await import('./fixture-people.ts');
+  const { Culler } = await import('../src/render/view-batch.ts');
+  const { TERRAIN_IDS } = await import('../src/content/index.ts');
+  const sim = field({ size: [256, 256] }), w = sim.state.world;
+  const scene = new THREE.Scene(), ground = new Ground(scene, new Shade(), sim);
+  const rig = new Rig(256, 256, 1), cull = new Culler();
+  rig.resize(1400, 850);
+  const meshes = () => {
+    const list: THREE.Mesh[] = [];
+    scene.traverse(m => { if (m instanceof THREE.Mesh && m.material === ground.material && m.geometry.boundingSphere) list.push(m); });
+    return list;
+  };
+  const look = (x: number, y: number) => {
+    rig.place(x, y, 22);
+    cull.update(rig, 64, true);
+    ground.update(cull);
+    const list = meshes();
+    assert.ok(list.length && list.length <= 64);
+    const here = list.find(m => m.geometry.boundingSphere?.center.x === x && m.geometry.boundingSphere?.center.z === y);
+    assert.ok(here, 'the visible chunk is ready in the same frame');
+    return here;
+  };
+  const start = look(24, 24);
+  let disposed = false;
+  start.geometry.addEventListener('dispose', () => { disposed = true; });
+  const n = start.geometry.getAttribute('position').count;
+  assert.equal(ground.update(cull), false);
+  look(232, 232);
+  const pond = 24 + 24 * w.w;
+  w.terrain[pond] = TERRAIN_IDS.indexOf('fresh');
+  ground.readTiles(sim);
+  ground.touch([pond]);
+  for (let y = 232; y > 60; y -= 48) for (let x = 8; x < 256; x += 48) look(x, y);
+  assert.ok(disposed, 'distant buffers retired');
+  assert.ok(look(24, 24).geometry.getAttribute('position').count > n, 'the bank has its fine mesh');
+  ground.dispose();
+});

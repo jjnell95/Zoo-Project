@@ -1,6 +1,7 @@
 // The land: chunked soil and paths, and the cut sides of the little blocks shown in the interface. What the ground looks like is worked
 // out by one long shader, `PAINT`, which runs only when a square of view-sheet.ts is painted. What is drawn every frame is that paint under the light.
 import * as THREE from 'three';
+import type { Culler } from './view-batch.ts';
 import type { Sim, TerrainId } from '../core/types.ts';
 import { PATH_IDS, TERRAIN_IDS } from '../content/ids.ts';
 import { hash2 } from '../core/rng.ts';
@@ -609,6 +610,9 @@ export class Ground {
   border = 0; private readonly apron: number;
   private readonly group = new THREE.Group();
   private readonly chunks: (THREE.Mesh | null)[] = [];
+  private readonly resident = new Set<number>();
+  private readonly nearby = new Set<number>();
+  private lastSight = -1;
   private readonly dirty = new Set<number>();
   private readonly tiles: Uint8Array; private readonly before: Uint8Array;
   private canopyVersion=-1;
@@ -757,14 +761,50 @@ export class Ground {
   }
   /** The turf lip along the cut edge is painted, so it has to follow the season. */
   repaint(): void { this.rimDirty = true; }
+  /** Big parks may have miles of open water. Build the detailed bank
+   * triangles near the camera, keeping enough margin for the next pan,
+   * reflected shore, canopy shadows and a high mountain on the horizon. */
+  private survey(cull: Pick<Culler, 'sees' | 'version'>) {
+    this.nearby.clear();
+    for (let i = 0; i < this.chunks.length; i++) {
+      const x = (i % this.cw + .5) * CHUNK, z = (Math.floor(i / this.cw) + .5) * CHUNK;
+      if (!cull.sees(x, 3, z, CHUNK + 2)) continue;
+      this.nearby.add(i);
+      this.resident.delete(i);
+      this.resident.add(i);
+      if (!this.chunks[i]) this.dirty.add(i);
+    }
+    // Keep a return trip cheap. Only retire chunks outside the current
+    // padded picture, even at maximum zoom-out or on a tall screen.
+    for (const i of this.resident) {
+      if (this.resident.size <= 64 || this.nearby.has(i)) break;
+      this.resident.delete(i);
+      const mesh = this.chunks[i];
+      if (!mesh) continue;
+      this.sheet.remove(mesh);
+      this.group.remove(mesh);
+      mesh.geometry.dispose();
+      this.chunks[i] = null;
+    }
+    this.lastSight = cull.version;
+  }
   /** Rebuild what changed. Returns true when anything did. */
-  update(): boolean {
-    if (!this.dirty.size && !this.rimDirty) return false;
-    if (this.dirty.size) this.sheet.redo();
-    for (const i of this.dirty) this.rebuild(i);
-    this.dirty.clear();
-    if (this.rimDirty) { this.rimDirty = false; if (this.sample) this.buildRim(); }
-    return true;
+  update(cull?: Pick<Culler, 'sees' | 'version'>): boolean {
+    const stream = this.chunks.length > 64 && !this.sample && cull;
+    if (stream && stream.version !== this.lastSight) this.survey(stream);
+    let changed = false;
+    for (const i of stream ? this.nearby : this.dirty) {
+      if (!this.dirty.delete(i)) continue;
+      this.rebuild(i);
+      changed = true;
+    }
+    if (changed) this.sheet.redo();
+    if (this.rimDirty) {
+      this.rimDirty = false;
+      if (this.sample) this.buildRim();
+      changed = true;
+    }
+    return changed;
   }
   private rebuild(i: number): void {
     const t = buildChunk(this.relief, i % this.cw, (i / this.cw) | 0, this.tris), g = new THREE.BufferGeometry();
