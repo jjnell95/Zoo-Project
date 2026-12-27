@@ -22,7 +22,7 @@ import { familyPanel } from './animal-family.ts';
 import { buildingFacts, itemOf, tabName, type Pic } from './catalogue.ts';
 import { feedingPanel } from './talks.ts';
 import { animalPlay, itemPlay } from './enrichment.ts';
-import { sitter } from './animal-study.ts';
+import { residentSitter } from './animal-study.ts';
 import { colorIndex, coatOfAnimal } from '../core/animal-colors.ts';
 import { comments } from './comments.ts';
 import { buildingColors, dressed, fenceColor, signPanel } from './paint-shop.ts';
@@ -95,7 +95,7 @@ export class Inspector {
     const age = () => { const y = api.ageYears(sim, A()); return y < 1 ? `${plural(Math.max(1, Math.round(y * 12)), 'month')} old` : `${plural(Math.floor(y), 'year')} old`; };
     const picture=b.swap(h('button',{class:'resident-preview',title:'Preview animal','aria-label':'Preview animal',
       onclick:()=>app.study(a.species,{color:colorIndex(A()),sex:a.sex,young:!api.isAdult(sim,A())})}),
-      ()=>String(api.isAdult(sim,A())),()=>app.portrait('species',sitter(a.species,a.sex,!api.isAdult(sim,A()),colorIndex(A()))));
+      ()=>residentSitter(sim,A()),()=>app.portrait('species',residentSitter(sim,A())));
     const head = this.head(picture, () => A().name, () => `${sp.name}, ${A().sex === 'm' ? 'male' : 'female'}`, name => app.run({ type: 'rename', ref: me, name }));
     head.querySelector('.in-name')!.append(h('div', { class:'pet-buttons' },
       btn('Name animal', () => app.nameAnimals([id]), { icon:'pencil', cls:'rename-pet' }),
@@ -123,7 +123,14 @@ export class Inspector {
   /* ---------------------------------------------------------------- exhibit */
   private exhibit(id: number): HTMLElement[] | null {
     const { app, b } = this, sim = app.sim(), E = () => sim.d.byId.exhibit(id)!, e = E(); if (!e) return null; const me: Ref = { type: 'exhibit', id }, people = () => headcount(sim.d.animalsIn(id)), living = () => sim.d.animalsIn(id), job = e.tank ? 'aquarist' : 'keeper';
-    const pic = b.swap(h('span', { class: 'row-p' }), () => people()[0]?.species ?? '', () => { const f = people()[0]; return f ? app.portrait('species', f.species) : icon(e.tank ? 'wave' : 'yard', 'pic-ic'); });
+    const subject=()=>people()[0]?.animals[0];
+    const pic=b.swap(h('span',{class:'row-p'}),()=>{
+      const a=subject();
+      return a?residentSitter(sim,a):'';
+    },()=>{
+      const a=subject();
+      return a?app.portrait('species',residentSitter(sim,a)):icon(e.tank?'wave':'yard','pic-ic');
+    });
     const head = this.head(pic, () => E().name, () => `${e.tank ? 'Tank' : 'Exhibit'}, ${exhibitSize(E())}`, name => app.run({ type: 'rename', ref: me, name }));
     const care = () => { const c = carers(sim, E()); return c.named.length ? join(c.named.map(s => s.name)) : c.roaming.length ? `Any ${lower(ROLE[job].name)}` : 'Nobody!'; }, uncared = () => { const c = carers(sim, E()); return !c.named.length && !c.roaming.length; };
     const leak = () => { for (const p of people()) { const r = api.holds(sim, id, p.species); if (!r.ok) return r.reason; } return ''; };

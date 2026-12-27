@@ -21,7 +21,8 @@ import { edgeMid, edgeTiles, tileEdges, footprint, frontTile, idx, inside, tx, t
 import { hash2 } from '../core/rng.ts';
 import { noteTransfer, RECENT, removeAnimal, spawnAnimal, transferValue } from './animals.ts';
 import { maskFor, standable } from './animal-nav.ts';
-import { arrivalHeading, arrivalSpots } from './arrival.ts';
+import { arrivalHeading, arrivalSpots, type Landing } from './arrival.ts';
+import { arrivalOrder } from './community.ts';
 import { newStructure } from './preview-care.ts';
 import { perimeterChoices, type FenceOrder } from './exhibit-fence.ts';
 import { feedingSite } from './feeding-spot.ts';
@@ -740,7 +741,7 @@ function moveIn(c: SimCore, a: Animal, def: SpeciesDef, ex: Exhibit): void {
   judge(c, ex);
   if (nameAfterResidents(c, ex)) c.emit('exhibits', { ids: [ex.id] });
 }
-function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan {
+function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>, incoming?:Landing[]): Plan {
   const def = SPECIES[cmd.species], may = c.canBuy(cmd.species);
   if (!may.ok) return no(may.reason!);
   if (cmd.sex !== 'm' && cmd.sex !== 'f') return no('Choose a male or a female.');
@@ -755,10 +756,11 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
   const cost=def.cost*n,h=home(c,def,cmd.x,cmd.y);
   if (typeof h === 'string') return no(h, [], cost);
   const at = { x: h.x, y: h.y }, spots = [at];
-  if (n > 1 || g) {
+  if (n > 1 || g || incoming) {
     // Reserve every landing before charging. Leave space between animals and avoid toys,
     // rocks, water and existing residents. The preview uses these exact same positions.
-    const residents = c.d.animalsIn(h.ex.id), mask = maskFor(def, h.ex.tank), w = c.state.world;
+    const herd = c.d.animalsIn(h.ex.id), mask = maskFor(def, h.ex.tank), w = c.state.world;
+    const residents = incoming?.length ? [...herd,...incoming] : herd;
     if (residents.filter(a => a.species === def.id).length + n > def.groupMax)
       return no(`This group would exceed ${def.groupMax} ${spoken(def.id)[1]}. Adopt one at a time instead.`, [], cost);
     const occupied = new Set(residents.map(a => tileOf(w, a)));
@@ -784,7 +786,7 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
       [spots[near],spots[n-1]]=[spots[n-1],spots[near]];
     }
   }
-  return { ok: true, cost, key: 'animals', reason: caution(c, def, h.ex), at, spots: n > 1 ? spots : undefined,
+  return { ok: true, cost, key: 'animals', reason: caution(c, def, h.ex), at, spots: n > 1 || incoming ? spots : undefined,
     act: () => {
       const sires:number[]=[],dams:number[]=[],age=def.maturity*.18;
       return spots.map((p,k)=>{
@@ -803,6 +805,42 @@ function planBuy(c: SimCore, cmd: Extract<Command, { type: 'buyAnimal' }>): Plan
       });
     },
   };
+}
+/** Validate every planned group before booking a single animal. Earlier
+ * groups reserve landings in the same enclosure, including lone animals.
+ * Preview leaves the park, the clock and the random sequence untouched. */
+function planArrivals(c:SimCore,cmd:Extract<Command,{type:'adoptPlans'}>):Plan {
+  const {exhibits}=cmd;
+  if(!Array.isArray(exhibits)||!exhibits.length||exhibits.length>c.state.exhibits.length)
+    return no('Choose exhibits with groups still to arrive.');
+  const seen=new Set<number>(),plans:Plan[]=[],spots:Landing[]=[];
+  let cost=0,warning:string|undefined;
+  for(const item of exhibits){
+    const e=item&&c.d.byId.exhibit(item.id);
+    if(!e||seen.has(e.id))return no('Choose each existing exhibit once.');
+    seen.add(e.id);
+    const species=plannedSpecies(e),incoming:Landing[]=[];
+    if(!species.length)return no(e.name+' needs a group plan first.');
+    if(item.colors!==undefined&&(!item.colors||typeof item.colors!=='object'||Array.isArray(item.colors)||
+      Object.keys(item.colors).some(k=>!species.includes(k as SpeciesDef['id']))))
+      return no('Check the coat choices for '+e.name+'.');
+    for(const id of species){
+      const {count,cmd:order,reason}=arrivalOrder(c,e,id,undefined,undefined,incoming);
+      if(count)continue;
+      if(!order)return no(e.name+' · '+reason);
+      const p=planBuy(c,{...order,color:item.colors?.[id]},incoming);
+      if(!p.ok)return no(e.name+' · '+p.reason);
+      if(p.reason)warning??=e.name+' · '+p.reason;
+      plans.push(p);
+      cost+=p.cost;
+      for(const point of p.spots!)incoming.push({...point,species:id});
+    }
+    spots.push(...incoming);
+  }
+  if(!plans.length)return no('All planned groups have arrived.');
+  return {ok:true,cost,key:'animals',at:plans[0].at,reason:warning,
+    spots:spots.map(({x,y})=>({x,y})),
+    act:()=>plans.flatMap(p=>p.act!()??[])};
 }
 function planMove(c: SimCore, cmd: Extract<Command, { type: 'moveAnimal' }>): Plan {
   const a = c.d.byId.animal(cmd.id), def = a && SPECIES[a.species];
@@ -1063,6 +1101,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'moveGate': return planGate(c, cmd);
     case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'renovate': return planLook(c, cmd);
     case 'buyAnimal': return planBuy(c, cmd);
+    case 'adoptPlans': return planArrivals(c,cmd);
     case 'moveAnimal': return planMove(c, cmd);
     case 'breeding': {
       const result=breedingPlan(c,cmd);

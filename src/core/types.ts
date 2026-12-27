@@ -421,6 +421,7 @@ export type Command =
   | { type: 'lureCourse'; building:number; course:import('./lure.ts').Course|null }
   | { type: 'moveGate'; exhibit: number; edge: number }
   | { type: 'buyAnimal'; species: SpeciesId; sex: 'm' | 'f'; group?: boolean; family?: boolean; composition?:AnimalGroup; color?: number; x: number; y: number }
+  | { type: 'adoptPlans'; exhibits: { id:number; colors?:Partial<Record<SpeciesId,number>> }[] }
   | { type: 'moveAnimal'; id: number; x: number; y: number }
   | { type: 'breeding'; id: number; partner: number | 'pause' | 'auto' }
   | { type: 'animalActivity'; id: number; key: string }

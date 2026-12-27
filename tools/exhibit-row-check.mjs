@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [, , html = 'dist/zoo-director.html', out] = process.argv;
 const mapCheck = process.argv.includes('--map');
+const arrivals = process.argv.includes('--arrivals');
 if (out) mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
@@ -30,10 +31,19 @@ try {
       import { field,pave } from './test/fixture-people.ts';
       import { saveSim } from './src/sim/sim.ts';
       import {must} from './test/fixture-people.ts';
-      import {newRow,rowHabitat,balanceRow} from './src/sim/exhibit-row.ts';
+      import {newRow,rowHabitat,balanceRow,layoutRow} from './src/sim/exhibit-row.ts';
       import {walkSites} from './src/sim/walk-sites.ts';
       const s=field({freeBuild:true});
-      if(${mapCheck}){
+      if(${arrivals}){
+        const cat=rowHabitat(s,'tiger');
+        cat.name='Fern Hollow';
+        const row=newRow(cat);
+        for(const id of ['zebra','archerfish','sea_otter'])row.plots.push({design:rowHabitat(s,id),side:0});
+        balanceRow(row);
+        const layout=layoutRow(s,row);
+        if(typeof layout==='string')throw Error(layout);
+        must(s,{type:'stamp',x:7,y:16,print:layout.print,rot:0});
+      }else if(${mapCheck}){
         pave(s,28,12,1,s.state.entrance.y-11);
         const row=newRow(rowHabitat(s,'zebra'));
         for(const id of ['lion','archerfish','clownfish'])row.plots.push({design:rowHabitat(s,id),side:0});
@@ -50,8 +60,37 @@ try {
   await page.getByLabel('Zoo code',{exact:true}).fill(data);
   await button('Open this code').click();
   await page.waitForSelector('.bar');
+  const pictured=async()=>page.waitForFunction(()=>!document.querySelector('.batch-arrivals .portrait .wait'));
   const frames=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const open=page.locator('.habitat-designer'),label=name=>open.getByLabel(name,{exact:true});
+  if(arrivals){
+    await page.locator('.cell-exhibits').click();
+    const roster=page.getByRole('region',{name:'Your exhibits'});
+    const search=roster.getByLabel('Find by name or species');
+    await search.fill('tiger');
+    const review=roster.getByRole('button',{name:/Review arrivals/});
+    await review.waitFor();
+    assert.match(await review.innerText(),/1$/);
+    assert.match(await roster.innerText(),/Fern Hollow/);
+    await shot('search');
+    await search.fill('');
+    await page.getByRole('button',{name:/Review arrivals · 4/}).click();
+    await pictured();await shot('all');
+    await button('Edit Fern Hollow arrivals').click();
+    await button('Choose color').click();
+    await button('White').click();
+    await button('Use color').click();
+    await button('Next exhibit').click();
+    await button('Review arrivals').click();
+    assert.match(await page.locator('.batch-arrivals').innerText(),/White/);
+    await pictured();await shot('coats');
+    await button('Adopt selected').click();
+    const tigers=await page.evaluate(()=>window.menagerie.sim.state.animals.filter(a=>a.species==='tiger').map(a=>a.colors));
+    assert.deepEqual(tigers,[[1,1],[1,1]]);
+    await frames();await shot('adopted');
+    assert.deepEqual(errors,[]);
+    console.log('Found an empty exhibit by its planned species, reviewed the district and kept both white coats.');
+  }else{
   await page.keyboard.press('Shift+l');
   await label('Habitat species').selectOption('zebra');
   await label('Habitat name').fill('Long Grass');
@@ -183,11 +222,33 @@ try {
     const menu=page.getByLabel('Choose exhibit to populate');
     await menu.waitFor();
     assert.equal(await menu.locator('option').count(),4);
-    const next=button('Next exhibit');
-    for(let k=0;k<4;k++){
-      await page.locator('.arrivals').getByRole('button',{name:/^Adopt [0-9]/}).click();
-      await next.click();
-    }
+    await button('Review arrivals').click();
+    const include=page.getByRole('checkbox',{name:'Include Grass and Sky'});
+    const action=button('Adopt selected');
+    const sheet=page.locator('.batch-arrivals');
+    assert.equal(await sheet.getByRole('checkbox').count(),4);
+    assert.match(await sheet.innerText(),/11 animals · 4 exhibits/);
+    await pictured();await shot('arrivals');
+    await button('Clear all').click();
+    assert.equal(await action.isEnabled(),false);
+    await button('Select all').click();
+    await include.uncheck();
+    await button('Edit Grass and Sky arrivals').click();
+    assert.match(await page.locator('.arrivals').innerText(),/Grass and Sky/);
+    await button('Next exhibit').click();
+    await button('Review arrivals').click();
+    assert.equal(await include.isChecked(),false);
+    assert.match(await sheet.innerText(),/8 animals · 3 exhibits/);
+    await shot('later');
+    await action.click();
+    assert.match(await page.locator('.batch-success').innerText(),/8 animals arrived in 3 exhibits/);
+    assert.equal(await page.evaluate(()=>window.menagerie.sim.state.animals.length),8);
+    await shot('combined');
+    await button('Review arrivals').click();
+    assert.equal(await sheet.getByRole('checkbox').count(),1);
+    await include.check();
+    await action.click();
+    assert.equal(await page.evaluate(()=>window.menagerie.sim.state.animals.length),11);
     assert.match(await page.locator('.rw-arrivals').innerText(),/All groups have arrived/);
     await shot('adopted');
     await button('View exhibit').click();
@@ -196,6 +257,7 @@ try {
     await shot('walk');
     assert.deepEqual(errors,[]);
     console.log('Edited and placed four exhibits with one path, then adopted each group.');
+  }
   }
 } catch (e) {
   console.error(errors);

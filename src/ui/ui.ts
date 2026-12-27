@@ -179,7 +179,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }};
       app.habitat(undefined,target);
     },
-    arrivals(id,ids){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close,ids),{cls:'group-plan'});},
+    arrivals(id,ids,review){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close,ids,review),{cls:'group-plan'});},
     habitat(species,target) { app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target),{cls:'plaza habitat-designer'}); },
     chooseGroup(id){
       const T=app.tools;

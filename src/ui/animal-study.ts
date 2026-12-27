@@ -1,6 +1,7 @@
 import { SPECIES } from '../content/index.ts';
-import type { AnimalStudy, SpeciesId } from '../core/types.ts';
-import { colorsFor } from '../core/animal-colors.ts';
+import type { Animal, AnimalStudy, Sim, SpeciesId } from '../core/types.ts';
+import { api } from './simapi.ts';
+import { colorIndex, colorsFor } from '../core/animal-colors.ts';
 import { hatches, youngWord } from '../sim/animal-names.ts';
 import type { App } from './app.ts';
 import { h } from './dom.ts';
@@ -19,6 +20,8 @@ export interface StudyOptions {
 }
 export const sitter=(id:SpeciesId,sex:'m'|'f',young:boolean,color?:number)=>
   !color && sex==='m' && !young && id!=='anglerfish' ? id : [id,sex,young?'young':'adult',color??0].join(':');
+
+export const residentSitter=(s:Sim,a:Animal)=>sitter(a.species,a.sex,!api.isAdult(s,a),colorIndex(a));
 
 export function animalTable(app:App,look:AnimalStudy,center:HTMLElement=h('span',null,'Drag to turn')){
   const board=h('img',{draggable:false});
