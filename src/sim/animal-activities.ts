@@ -6,6 +6,8 @@ import {SPECIES} from '../content/index.ts';
 import {packCall} from '../core/chorus.ts';
 import {LEAPERS} from '../core/ledge.ts';
 import {canScaleCave,hasRoof,hasSlab,seekLedge} from './ledges.ts';
+import {WADERS, BATHERS, grazingPlaces, swimmingPlaces, footingRoom} from './animal-ground.ts';
+import {followTrail} from './animal-trails.ts';
 import {penguin} from '../core/dive.ts';
 import {findPool} from './penguins.ts';
 import {BRANCH_CLIMBERS,BEARS,FIELD_ACTIONS,ROCK_BASKERS,SCENT_TICKS,WATCH_TICKS} from '../core/wildlife.ts';
@@ -38,7 +40,6 @@ const voices:Partial<Record<SpeciesId,string>>={
   siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
   cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
 };
-const wade=new Set<SpeciesId>(['painted_stork','sandhill_crane','crowned_crane','flamingo','scarlet_ibis','shoebill']);
 
 function dependent(s:Sim,a:Animal){
   if(!greets(a.species))return;
@@ -78,9 +79,14 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
   if(diggingWeight(id))list.push({key:'dig',label:id==='kiwi'?'Probe for worms':'Dig for food'});
-  if(adult&&penguin(id)&&r.wet.length>=3)list.push({key:'dive',label:'Dive and leap'});
+  if(r.sites.trails.length>=2&&!shoreLife(id)?.idle)list.push({key:'trail',label:'Follow animal trail'});
+  if(r.sites.bath.length&&BATHERS.has(id))list.push({key:'wallow',label:'Take a mud bath'});
+  if(sp.water==='swim'&&r.sites.shallow.length&&r.sites.open.length&&!WADERS.has(id))
+    list.push({key:'ford',label:pinniped(id)?'Cross the tidal shelf':'Wade in shallows'});
+  if(adult&&penguin(id)&&r.sites.open.length>=3)list.push({key:'dive',label:'Dive and leap'});
   if(sp.water==='swim'&&r.wet.length)list.push({key:'dip',label:id==='mata_mata'?'Hunt underwater':
-    id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':wade.has(id)?'Wade':'Go swimming'});
+    id==='saltwater_crocodile'||id==='spectacled_caiman'?'Submerge and glide':WADERS.has(id)?'Wade':r.sites.deep.length?'Visit deep pool':
+    !r.sites.open.length?'Cross the shallows':'Go swimming'});
   if(shoreLife(id)?.party&&r.wet.length>=6&&s.d.animalsIn(a.exhibit).some(b=>b!==a&&b.species===id))
     list.push({key:'drive',label:id==='brown_pelican'?'Plunge for fish':'Fish together'});
   if(CANOPY_BIRDS.has(id)&&r.boughs.length&&growth(s,a)>.58)
@@ -106,7 +112,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
   if(a.familyWith&&key==='family')return '';
-  if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='dip'&&key==='dip')return '';
+  if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='trail'&&key==='trail'||a.plan==='wallow'&&key==='wallow')return '';
   const start=planActivity(s,a.id,key,true);
   if(typeof start==='string')return start;
   start();
@@ -175,6 +181,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
   return ()=>{
     for(const q of changed){
       const b=s.d.byId.animal(q.id)!;
+      if(q.trail)b.trail=q.trail;else if(b.trail)delete b.trail;
       b.plan=q.plan;b.act=q.act;b.actUntil=q.actUntil;b.tx=q.tx;b.ty=q.ty;
       if(q.flight){b.flight=q.flight;b.tz=q.tz;b.heading=q.heading;}
       if(q.ledge)b.ledge=q.ledge;
@@ -234,16 +241,20 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[]){
     case 'dig':
       return dig(s,a,r,peers)?'':'Leave some grass or sand clear of trees and rocks.';
     case 'dive':return findPool(s,a,r)?'':'Leave a stretch of open water at least four tiles long.';
-    case 'graze':case 'dip': {
+    case 'trail':return followTrail(s,a,sp,r,true)?'':'Join at least two clear animal trail tiles.';
+    case 'wallow':case 'graze':case 'dip':case 'ford': {
       const w=s.state.world.w,mask=maskFor(sp,false),here=tileAt(s,a.x,a.y);
       const rank=(t:number)=>{
         const x=t%w+.5,y=Math.floor(t/w)+.5;
         const near=peers.some(q=>q!==a&&Math.hypot(q.x-x,q.y-y)<1);
-        return (near?4:0)+Math.abs(Math.hypot(x-a.x,y-a.y)-(wetAt(s,here)?3:1.8));
+        const room=key==='wallow'||key==='dip'&&r.sites.deep.length?footingRoom(s.state.world,t):0;
+        return (near?5:0)+Math.abs(Math.hypot(x-a.x,y-a.y)-(wetAt(s,here)?3:1.8))-room*.94;
       };
-      const ground=key==='graze'?r.grass:r.wet;
+      const ground=key==='graze'?grazingPlaces(r,sp):key==='wallow'?r.sites.bath:
+        key==='ford'?r.sites.shallow:swimmingPlaces(r,a.species);
       const sites=ground.filter(t=>standable(s,t,mask)&&!s.d.buildingAt[t]).map(t=>({t,score:rank(t)}));
-      if(sites.sort((p,q)=>p.score-q.score).some(({t})=>setOut(s,a,sp,key,t%w+.5,Math.floor(t/w)+.5)))return '';
+      if(sites.sort((p,q)=>p.score-q.score).some(({t})=>setOut(s,a,sp,key==='ford'?'dip':key,t%w+.5,Math.floor(t/w)+.5)))return '';
+      if(key==='wallow')return 'Leave a clear patch of mud wallow away from buildings.';
       if(key==='graze')return 'Leave some grass or forest floor clear for grazing.';
       return 'Clear a path from the bank into the pool.';
     }

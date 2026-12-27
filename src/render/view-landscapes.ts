@@ -156,11 +156,13 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     g = mix(g,patina*(.43+s.r),(.7-.53*rock)*fan*(1.-smoothstep(.024,.08,footprint)));
   } else if (id == ${TERRAIN_IDS.indexOf('wallow')}) {
     // Bright puddles broken up by little raised islands of drier earth.
-    float basin = .34*mid.y+.44*lo.z+.15*s.x+.07*s.z;
-    float soak = 1.-smoothstep(.31,.59,basin);
+    vec4 puddle=nz(p*2.38+mid.rg*.28);
+    float basin=.41*puddle.r+.31*mid.y+.17*lo.z+.11*s.x;
+    float soak = 1.-smoothstep(.43,.61,basin);
     g *= 1.15-.57*soak;
     vec3 sky = mix(vec3(.15,.086,.044),vec3(.29,.282,.229),mid.x);
-    g = mix(g,sky,.8*(1.-smoothstep(.382,.415,basin)));
+    float rim=1.-smoothstep(.002,.014,abs(basin-.445));
+    g = mix(g,sky,.83*(1.-smoothstep(.414,.444,basin)))*(1.-.46*rim);
   } else if (id == ${TERRAIN_IDS.indexOf('game_trail')}) {
     float ruts = 1.-smoothstep(.015,.063+footprint,abs(s.r-.43));
     g *= .96+.16*mid.x-.19*ruts;

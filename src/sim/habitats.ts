@@ -3,7 +3,7 @@ import { homeSpecies, pinniped } from './coastal.ts';
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
 import type { BarrierId, BuildingId, GroupPlans, HabitatCommand, HabitatStyle, Prop, PropId, Rot, Sim, SpeciesDef, TerrainId } from '../core/types.ts';
 import { featuredRegion, REGIONS } from '../content/regions.ts';
-import { REGION_TERRAIN } from '../content/ids.ts';
+import { HABITAT_TERRAIN, REGION_TERRAIN } from '../content/ids.ts';
 import { clearLane, lanes, type Course } from '../core/lure.ts';
 import { foraging } from '../core/enrichment.ts';
 import { starterGroup, plannedNumber } from './adoption.ts';
@@ -82,7 +82,10 @@ function flightLane(spots: Cell[], cells: Cell[], width: number, depth: number) 
 // Keep the familiar variations for existing habitats. These extra
 // surfaces decorate a share of the same soil without changing care.
 const regionalSoils=new Set<TerrainId>(REGION_TERRAIN);
-const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && !regionalSoils.has(k) && soilType(k) === id)]));
+// Never scatter purposeful features as colour variations. A single
+// shallow square can cut a penguin's dive lane across an ordinary pond.
+const reservedPaints=new Set<TerrainId>([...regionalSoils,...HABITAT_TERRAIN]);
+const tones = new Map(TERRAIN_IDS.map(id => [id, TERRAIN_IDS.filter(k => k !== id && !reservedPaints.has(k) && soilType(k) === id)]));
 /** A group fills three of the four small planting spots. Its open
  * corner follows the angle, so it can be aimed at a path or a pond. */
 export interface Planting { rot?:number; scale?:number; clump?:boolean }
@@ -198,6 +201,14 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
 
   const structures: Habitat['structures'] = [], plants: Habitat['plants'] = [];
   const free = new Set(cells.filter(t => !TERRAIN[t.soil].water).map(t => t.key));
+  // Keep painted walks and mud baths clear for their occupants.
+  // Prefer to leave grazing patches open, too. Hand placed items
+  // still win, and a whole field can still have a shelter.
+  const lanesForAnimals=new Set<number>(),forage=new Set<number>();
+  for(const t of cells){
+    if(t.soil==='wallow'||t.soil==='game_trail')lanesForAnimals.add(t.key);
+    if(t.soil==='pasture'||t.soil==='tall_grass')forage.add(t.key);
+  }
   // A clear stretch of bank for drinking. Prefer shoreline with a dry
   // approach behind it. A keeper's explicit tile choice still wins.
   const bank=new Set<number>();
@@ -266,7 +277,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     for (const t of cells.slice().sort((p, q) => dist(p) - dist(q))) {
       if (t.i + d.w > width || t.j + d.d > depth || (only !== undefined && t.key !== only)) continue;
       const keys = Array.from({ length: d.w * d.d }, (_, k) => t.key + (k % d.w) + Math.floor(k / d.w) * width);
-      if (keys.some(k => !free.has(k)||(neat&&only===undefined&&bank.has(k)))) continue;
+      if (keys.some(k => !free.has(k)||only===undefined&&
+          (lanesForAnimals.has(k)||neat&&(bank.has(k)||forage.has(k))))) continue;
       const front = id === 'hot_spring' ? springSides({ w: width, h: depth }, t.i, t.j).map(([, k]) => k)
         : d.shelter ? (t.j + d.d < depth ? Array.from({ length: d.w }, (_, k) => t.key + k + d.d * width) : []) : undefined;
       const flat = id === 'mud_wallow';
@@ -287,7 +299,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     const rx = Math.min((width - 1) / 2 - 1.1, 2.7 + want * 0.14), ry = Math.min((depth - 1) / 2 - 1.1, 2.3 + want * 0.12), turn = rnd(41) * 0.7 + 0.35;
     for (let n = 0; n < want; n++) {
       const id: BuildingId = !n && tower ? 'treetop_tower' : 'climbing_pole', d = BUILDINGS[id], a = turn + n * Math.PI * 2 / want, gx = (width - d.w) / 2 + Math.cos(a) * rx, gy = (depth - d.d) / 2 + Math.sin(a) * ry, at = (c: Cell): Spot => ({ x: c.i + d.w / 2, y: c.j + d.d / 2 });
-      const near = cells.filter(c => free.has(c.key) && set.every(q => Math.hypot(at(c).x - q.x, at(c).y - q.y) > NEAR + 0.9) && (!set.length || tied(at(c)).length)).sort((p, q) => Math.hypot(p.i - gx, p.j - gy) - Math.hypot(q.i - gx, q.j - gy))
+      const near = cells.filter(c => free.has(c.key) && !lanesForAnimals.has(c.key) && set.every(q => Math.hypot(at(c).x - q.x, at(c).y - q.y) > NEAR + 0.9) && (!set.length || tied(at(c)).length)).sort((p, q) => Math.hypot(p.i - gx, p.j - gy) - Math.hypot(q.i - gx, q.j - gy))
         .slice(0, 8), put = (neat: boolean) => near.find(c => place(id, c.i / Math.max(1, width - d.w), c.j / Math.max(1, depth - d.d), c.key, neat)), spot = put(true) ?? put(false);
       if (!spot) continue;
       for (const q of tied(at(spot))) for (const k of below(at(spot), q)) under.add(k);
@@ -375,7 +387,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       .map(q=>Math.floor(q.y*depth)*width+Math.floor(q.x*width)));
     const local={w:width,h:depth,wall:()=>false,dry:(k:number)=>free.has(k)&&!stop.has(k)};
     const pinned=drawing?.arrangement?.furnishings.some(q=>q.id==='lure_reel');
-    const site=()=>cells.filter(t=>local.dry(t.key)).map(t=>{
+    const site=()=>cells.filter(t=>local.dry(t.key)&&!lanesForAnimals.has(t.key)).map(t=>{
       const d=lanes(local,{x:t.i,y:t.j}).automatic();
       return {t,len:d?Math.hypot(...d):0};
     }).filter(p=>p.len>0).sort((a,b)=>b.len-a.len||b.t.j-a.t.j)
@@ -393,7 +405,8 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   // Leave sightlines open in the middle and plant groups along the outside.
   const border = (t: typeof cells[number]) => Math.min(t.i, t.j, width - t.i - 1, depth - t.j - 1);
   const priority = (t: typeof cells[number]) => rnd(t.key + 650) + 0.43 * border(t) + 0.36 * (t.i / width + t.j / depth);
-  let spots = cells.filter(t => free.has(t.key)).sort((a, b) => priority(a) - priority(b));
+  let spots = cells.filter(t => free.has(t.key) && !lanesForAnimals.has(t.key) &&
+    (!forage.has(t.key)||forage.size*2>free.size)).sort((a, b) => priority(a) - priority(b));
   const lane = CANOPY_BIRDS.has(sp.id) ? flightLane(spots,cells,width,depth) : undefined;
   if (lane) spots = [lane.first, lane.last, ...spots.filter(t => t !== lane.first && t !== lane.last && !lane.middle.has(t.key))];
   const choices=plantingOptions(s,residents);

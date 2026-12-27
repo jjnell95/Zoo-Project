@@ -8,7 +8,8 @@ import { ledgeWord } from '../core/ledge.ts';
 import { diveAt } from '../core/dive.ts';
 import { chaseStage } from '../core/lure.ts';
 import { activeToy, atToy } from '../core/enrichment.ts';
-import { PROPS, BUILDINGS, SPECIES } from '../content/index.ts';
+import { ford, pool, WADERS } from './animal-ground.ts';
+import { PROPS, BUILDINGS, SPECIES, TERRAIN_IDS } from '../content/index.ts';
 import { chance, hash2, pick, rand, randInt } from '../core/rng.ts';
 import { springSeats } from '../core/springs.ts';
 import { bodyFor, setOut, settle } from './animal-mind.ts';
@@ -35,6 +36,18 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
+  if(a.plan==='trail')return 'Following the animal trail';
+  if(a.plan==='wallow')return a.act==='roll'?'Cooling off in the mud':'Heading to the wallow';
+  if(a.plan==='graze'&&a.act==='eat'){
+    const t=TERRAIN_IDS[s.state.world.terrain[tileAt(s,a.x,a.y)]];
+    if(t==='pasture'||t==='tall_grass')return t==='pasture'?'Cropping the grazing lawn':'Grazing in the tall grass';
+  }
+  if((a.act==='swim'&&!a.plan) || a.plan==='dip'){
+    const t=TERRAIN_IDS[s.state.world.terrain[tileAt(s,a.x,a.y)]];
+    if(ford(t))return 'Crossing the shallows';
+    if(pool(t))return 'Swimming in the deep pool';
+    if(a.act==='swim'&&WADERS.has(a.species))return 'Wading';
+  }
   if(a.plan==='observe')return FIELD_ACTIONS[a.species]?.[1];
   if(a.act==='swim'&&a.species==='mata_mata')return 'Hunting below the surface';
   if(a.act==='swim'&&(a.species==='saltwater_crocodile'||a.species==='spectacled_caiman'))return 'Patrolling the shallows';

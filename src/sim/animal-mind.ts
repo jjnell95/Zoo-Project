@@ -1,4 +1,7 @@
 import { SEADEVIL_MALE } from '../core/bodies.ts';
+import { WALLOW_TICKS } from '../core/wallow.ts';
+import { grazingPlaces, swimmingPlaces, BATHERS, footingRoom } from './animal-ground.ts';
+import { followTrail, continueTrail } from './animal-trails.ts';
 import { pinniped } from './coastal.ts';
 // What a land animal decides to do, and how it goes about it. Movement itself is in animal-nav.ts, swimmers are in animal-swim.ts.
 //
@@ -101,6 +104,7 @@ export const STRIDE = 1.35;
 export function setOut(s: Sim, a: Animal, sp: SpeciesDef, plan: Plan, x: number, y: number, act: AnimalAct = 'walk'): boolean {
   const steps = walkTo(s, tileAt(s, a.x, a.y), tileAt(s, x, y), maskFor(sp, false));
   if (steps === Infinity) return false;
+  if(plan!=='trail'&&a.trail)delete a.trail;
   a.plan = plan; a.tx = x; a.ty = y; a.act = act;
   const pace = STRIDE * sp.speed / 10 * (act === 'run' || act === 'play' ? 2.2 : 1);
   a.actUntil = s.state.tick + 40 + Math.ceil((steps + 1) / pace * 1.7);
@@ -116,7 +120,7 @@ function crowd(s: Sim, a: Animal, reach: number): Threat[] {
   return out;
 }
 const WARY = 2.5;                       // how much more a quiet corner is worth than a good one near the rail
-interface Wish { list: readonly number[]; near?: number; kin?: number; shy?: number; tries?: number }
+interface Wish { list: readonly number[]; middle?:boolean; near?: number; kin?: number; shy?: number; tries?: number }
 /** Sample some tiles and take the one that suits best: near enough, with the herd, clear of others, off the rail, away from people. */
 function spot(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], wish: Wish): { x: number; y: number } | null {
   if (!wish.list.length) return null;
@@ -124,7 +128,8 @@ function spot(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Anim
   let best = -1, top = -Infinity;
   for (let i = wish.tries ?? 12; i > 0; i--) {
     const t = pick(s.state, wish.list), v = rand(s.state) * 0.6 + worth((t % w) + 0.5, ((t / w) | 0) + 0.5);
-    if (v > top) { top = v; best = t; }
+    const score=v+(wish.middle?footingRoom(s.state.world,t)*.63:0);
+    if (score > top) { top = score; best = t; }
   }
   const c = centre(s, best), wobble = 0.32;
   return { x: c.x + (rand(s.state) - 0.5) * 2 * wobble, y: c.y + (rand(s.state) - 0.5) * 2 * wobble };
@@ -363,6 +368,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (a.invitedTo) delete a.invitedTo;
   if(a.lure)delete a.lure;
   if(a.ledge)delete a.ledge;
+  if(a.trail)delete a.trail;
   const st = s.state;
   if (starved(s, a) && toTable(s, a, sp)) return;
   if (a.composure < HIDE_BELOW && isTreetop(sp.id) && !a.sick && toTreetops(s, a, sp, r, s.d.animalsIn(a.exhibit), true)) return;
@@ -402,7 +408,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [FIELD_ACTIONS[sp.id]&&!sick&&!wetAt(s,tileAt(s,a.x,a.y))?3.7:0,()=>{
       a.plan='observe';settle(s,a,'enrich',WATCH_TICKS,WATCH_TICKS);return true;
     }],
-    [r.grass.length ? h.graze : 0, () => go('graze', { list: r.grass, near: 0.6 + rand(st) * 3.4 })],
+    [r.grass.length ? h.graze : 0, () => go('graze', { list: grazingPlaces(r,sp), near: 0.6 + rand(st) * 3.4 })],
     [r.plants.length || leaves ? h.browse : 0, () => { const near = 1.5 + rand(st) * 3; return (leaves && browse(s, a, sp, r, peers, taste(s, a, sp, r, peers, { near }), (x, y) => setOut(s, a, sp, 'browse', x, y))) || go('browse', { list: sp.diet === 'browser' ? scraps(s, r) : r.plants, near }); }],
     [h.rest * (hot ? 2 : 1) * (slow ? 2.5 : 1) + (sick ? 6 : 0), () => go('rest', { list: r.shade.length && (hot || chance(st, 0.75)) ? r.shade : r.dry, near: 2, tries: 10 })],
     [Math.max(0, 70 - a.energy) / 11 + (cold && dens.length ? 6 : 0) + (sick ? 2 : 0), () => bed(dens)],
@@ -420,6 +426,9 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     [sp.groupMin > 1 && herd.n ? 0.9 : 0, () => { const b = pick(st, peers.filter(q => q !== a && q.species === a.species)); return !!b && approach(b, 'social'); }],
     [lively, () => romp()],
     [VOICES[sp.id] !== undefined && !young && (!packCall(sp.id)||(!sick&&!peers.some(b=>b.species===sp.id&&(b.plan==='chorus'||st.tick-(b.howledAt??-1000)<245)))) ? 2.4 * VOICES[sp.id]! * cheer : 0, () => { call(s, a, peers); return true; }],
+    [r.sites.bath.length&&BATHERS.has(sp.id)&&!sick ? (hot?4.6:2.1)*cheer:0,
+      () => go('wallow',{list:r.sites.bath,near:3,middle:true})],
+    [r.sites.trails.length>1&&!life?.idle&&!sick&&!slow ? .82*h.roam:0,()=>followTrail(s,a,sp,r)],
     [(ROLLERS[sp.id] ?? 0) * 2.6 * cheer * (hot ? 1.4 : 1), () => { settle(s, a, 'roll', 45, 100); return true; }],
     [(TIDY[sp.id] ?? 0.2) * 2.2, () => { settle(s, a, 'groom', 50, 130); return true; }],
     [(TALL[sp.id] ?? 0) * 2.4 * cheer, () => {
@@ -444,7 +453,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
       const sites=drinkingPlaces(s,a,sp,r,peers,bodyFor(s,a),taste(s,a,sp,r,peers,{kin:1.32}));
       return sites.some(q=>setOut(s,a,sp,'drink',q.x,q.y));
     }],
-    [swims ? (life?.swim ?? (penguin(sp.id) || sp.id === 'hippo' || sp.id === 'crocodile' ? 5 : 1.4)) * (hot ? 1.6 : 1) : 0, () => go('dip', { list: r.wet, near: 2.5 })],
+    [swims ? (life?.swim ?? (penguin(sp.id) || sp.id === 'hippo' || sp.id === 'crocodile' ? 5 : 1.4)) * (hot ? 1.6 : 1) : 0, () => go('dip', { list: swimmingPlaces(r,sp.id), middle:r.sites.deep.length>0, near: 2.5 })],
     [swims && life?.party && !sick ? life.party.often * (wetAt(s, tileAt(s, a.x, a.y)) ? 1.7 : 1) : 0, () => fishTogether(s, a, sp, r, peers)],
     [life?.ashore && wetAt(s, tileAt(s, a.x, a.y)) ? 3.4 : 0, () => goAshore(s, a, sp, r, peers, life!.ashore!)],
     [h.roam * (slow ? 0.4 : 1) * (old ? 0.6 : 1), () => go('roam', { list: r.dry, near: 5, kin: 0.7 }, sp.speed >= 0.55 && !old && chance(st, 0.08) ? 'run' : 'walk')],
@@ -471,6 +480,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     // Don't pull a herd mate away mid-drink (or on the way to the bank).
     const friend = chance(st, 0.75) ? peers.filter(b =>
       b !== a && b.species === a.species && b.act !== 'sleep' && !b.familyWith && !b.displayWith && !b.invitedTo &&
+      b.plan!=='trail' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' &&
       b.plan !== 'feed' && b.plan !== 'leave' && b.plan!=='chorus' && b.act!=='rear' && !atBank(b) && b.composure > HIDE_BELOW &&
       Math.hypot(b.x - a.x, b.y - a.y) < 7 && (PLAYFUL.has(sp.id) || !grown(s, b))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] : undefined;
     if (!friend || !go('play', { list: r.dry, near: 3.5, kin: 0.3 }, 'play')) return go('play', { list: r.dry, near: 2.5, kin: 0.4 }, 'play');
@@ -526,6 +536,13 @@ const cragOf = (r: Region, a: Animal): Crag | undefined => (a.plan==='branch'?r.
 function arrive(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[]): void {
   const st = s.state, t = tileAt(s, a.x, a.y), slow = SLOW.has(sp.id) || sp.diet === 'carnivore' ? 1.8 : 1;
   switch (a.plan) {
+    case 'trail':
+      if(continueTrail(s,a,sp,t))return;
+      delete a.trail;
+      a.plan=null;settle(s,a,'idle',18,39);break;
+    case 'wallow':
+      if(!r.sites.bath.includes(t)){a.plan=null;settle(s,a,'idle',6,13);break;}
+      settle(s,a,'roll',WALLOW_TICKS,WALLOW_TICKS);break;
     case 'graze': settle(s, a, 'eat', 70, 170); break;
     case 'browse': { const p = (sp.diet === 'browser' && mealAt(s, a, r, a.tx, a.ty)) || s.d.propsAt.get(t)?.find(q => PROPS[q.def].kind !== 'rock' && PROPS[q.def].kind !== 'garden'); settle(s, a, 'eat', 80, 170, p?.x, p?.y); break; }
     case 'feed': {
@@ -676,6 +693,13 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
       delete a.lure;delete a.invitedTo; a.plan=null; a.act='idle'; a.actUntil=tick;
     }
   }
+  if (a.plan==='trail' || a.plan==='wallow') {
+    const ground=a.plan==='trail'?r.sites.trails:r.sites.bath;
+    const t=a.act==='roll'?here:tileAt(s,a.tx,a.ty);
+    if(!ground.includes(t)){
+      delete a.trail;a.plan=null;settle(s,a,'idle',4,9);
+    }
+  }
   if(a.act==='drink'||a.act==='fish'){
     const edge=drinkingEdge(s,here,a.exhibit);
     if(!edge||edge.x!==a.tx||edge.y!==a.ty){a.plan=null;a.act='idle';a.actUntil=tick;}
@@ -704,6 +728,9 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     // Somebody rebuilt the yard, or the animal was moved: the old target means nothing now.
     if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) { a.plan = null; settle(s, a, 'idle', 5, 20); return; }
     const intent = a.act, g = gaitFor(s, a, sp, maskFor(sp, false));
+    if(a.plan==='trail') {
+      g.direct=true;g.stop=.266;g.turn=Math.max(.274,g.turn);g.glide=.11;
+    }
     if(a.lure)runGait(a,g);
     if(a.plan==='dive')diveGait(s,a,g);
     const got=advance(s,a,a.tx,a.ty,g,was,peers,bodies);

@@ -3,6 +3,7 @@
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
+import type { Wallow } from '../core/wallow.ts';
 import type { Bank } from './animals-bank.ts';
 import type { Meal } from './animals-meal.ts';
 import type { LedgePose } from '../core/ledge.ts';
@@ -161,6 +162,7 @@ export interface Cue {
   branch?:number;                         // blend onto a crossbar
   branchRadius?:number;                   // in the animal's own drawing units
   observing?:number;                       // progress through a short species display
+  wallow?:Wallow;
   dig?:boolean;                              // digging in the soil
   displayTime?:number;                       // seconds since both birds arrived
   waterDrop?: number;                         // pond surface below the feet
@@ -865,7 +867,19 @@ function posture(r: Rig, c: Cue): Pose {
       else { bend(g, r, mix(-0.1, r.legs.length > 2 ? 0.3 : 0.12, k)); g.head = mix(0, 0.12, k) + shake; g.jaw = 0.95 * k; g.fx = 0.05 * k; g.df = -0.02 * k; g.ears = 0.6 * k; g.tail = 0.25 * k; g.wing = 0.35 * k; }
       break;
     }
-    case 'roll': {      // over on its back, legs in the air, wriggling from side to side
+    case 'roll': {
+      if(c.wallow) {
+        const {front,back,rub,lean,sweep}=c.wallow, side=s>.5?1:-1;
+        // Heavy animals kneel and scrub a flank rather than turning
+        // upside down. The nose and ears stay above the mud.
+        g.df=front;g.dh=back;g.foldF=front;g.foldH=back;
+        g.roll=side*lean*(L.softTrunk?.66:1.17);
+        bend(g,r,.19*front+.12*rub*Math.sin(sweep));
+        g.head=.096*front;g.hyaw=-side*.187*rub;
+        g.ears=.65*rub;g.tail=.37*front;
+        break;
+      }
+      // A dry dust bath, wriggling on the back with legs in the air.
       if (r.legs.length < 4) { sit(g, r, c); g.wing = 0.5 * Math.abs(Math.sin(t * 9)); break; }
       const q = s > 0.5 ? 1 : -1; g.df = g.dh = 1; g.limp = 1; g.roll = q * (2.05 + 0.75 * Math.sin(t * 2.1 + s * 9)); bend(g, r, -0.12 + 0.18 * Math.sin(t * 2.1)); g.head = 0.15; g.hyaw = 0.35 * Math.sin(t * 1.7); g.tail = 0.3; g.coil = 0.3 * Math.sin(t * 2.6); g.jaw = 0.18; g.ears = 0.4; g.trunk = -0.6; g.curl = 0.8; break;
     }
@@ -920,7 +934,11 @@ function posture(r: Rig, c: Cue): Pose {
   if(c.paddling){g.limp=1;g.rear=L.swimPitch;g.df=g.dh=g.foldF=g.foldH=0;}
   if(L.display==='fan'&&c.male)g.fan=c.act==='idle'?.1+.84*pulse(t,10.4,4.5,s):c.act==='roar'?1:g.fan;
   if(L.display==='dance'||L.display==='bow')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
-  if (g.df > 0.5 && r.trunk.length) { g.trunk = -1; g.curl = 0.9; }
+  if (g.df > .5 && r.trunk.length) { g.trunk = -1; g.curl = .9; }
+  if (c.wallow && L.softTrunk) {
+    g.trunk=-1.32*c.wallow.front;
+    g.curl=.44*c.wallow.front+.28*c.wallow.lean;
+  }
   if (L.upright && g.df < 0.5) { g.rear += L.upright * c.run; g.reach = Math.max(g.reach, c.run); g.head -= L.upright * 0.5 * c.run; }
   if (c.act !== 'walk' && c.act !== 'run') g.tail *= L.tailUp;
   if (c.droop > 0 && g.df < 0.9) { g.n0 -= 0.28 * c.droop; g.ears = Math.max(g.ears, 0.5 * c.droop); g.still = Math.max(g.still, 0.5 * c.droop); }

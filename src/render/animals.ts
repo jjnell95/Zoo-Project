@@ -38,6 +38,7 @@ import { SPRING, springDip } from '../core/springs.ts';
 import { fossilCoat } from './animals-surfaces.ts';
 import { strokePower } from '../core/strokes.ts';
 import { traceSpine, drape } from './animals-snakes.ts';
+import { wallowAt } from '../core/wallow.ts';
 import { Tracks } from './animals-tracks.ts';
 import { Bank } from './animals-bank.ts';
 import { soilY, waterness, WATER_DROP as POND_SURFACE, WATER_BED as POND_BED, type Relief } from './view-relief.ts';
@@ -201,6 +202,7 @@ interface Actor {
   outline?: Float32Array; // centres of the animated chest, neck, head and hips
   wake: number;
   wetFeet?: number;
+  mud?: number;
   damp: number;            // 0..1 how wet the fur is
   hue?: [number, number, number];    // what a seadragon has made of its colours to match the weed beside it
   spine?: Float32Array;
@@ -429,7 +431,8 @@ export class AnimalRenderer {
           this.scene.add(k.skin.mesh);
         }
         k.skin.pose(c,eyelids(c,k.rig)/16,(i,m) => writeMatrix(m.elements,0,J,i));
-        k.skin.mesh.material.color.setRGB(tr,tg,tb).multiply(drawing.model.material.color);
+        const mud=k.mud??0;
+        k.skin.mesh.material.color.setRGB(tr*(1-.16*mud),tg*(1-.37*mud),tb*(1-.53*mud)).multiply(drawing.model.material.color);
       } else if (k.skin) {
         k.skin.dispose();
         k.skin = undefined;
@@ -445,7 +448,8 @@ export class AnimalRenderer {
         }
         if (b.surface) b.surface[n] = surface;
         if (b.lids) b.lids[n] = eyelids(c, k.rig);
-        t[n * 3] = tr; t[n * 3 + 1] = tg; t[n * 3 + 2] = tb;
+        const coat=k.mud ? k.mud*clamp(1.26-.96*k.rig.parts[i].at[1]/k.rig.back,.18,1) : 0;
+        t[n * 3]=tr*(1-.179*coat);t[n * 3+1]=tg*(1-.44*coat);t[n * 3+2]=tb*(1-.611*coat);
       }
       if (this.shade?.u.uPlain.value && half*dots>6 && !L.swimmer && !L.serpentine && k.rig.legs.length) {
         // Use the same joint positions as the mesh so even a bending
@@ -788,6 +792,9 @@ export class AnimalRenderer {
       c.branchRadius=.065/.44*a.z/k.scale;
     }else c.branch=c.branchRadius=undefined;
     c.observing=act==='enrich'&&a.plan==='observe'?Math.max(0,Math.min(1,1+(sim.state.tick-1+alpha-a.actUntil)/WATCH_TICKS)):undefined;
+    const lastRub=c.wallow?.splash;
+    c.wallow=act==='roll' && (a.plan==='wallow'||home?.def==='mud_wallow') ?
+      wallowAt(a.actUntil-(sim.state.tick-1+alpha)):undefined;
     c.dig=act==='enrich'&&a.plan==='dig';
     c.paddling=a.species==='trumpeter_swan'&&(c.shore?.stroke??0)>.36;
     c.displayTime=act==='court'&&a.displayWith?
@@ -911,6 +918,15 @@ export class AnimalRenderer {
       if (c.shore) k.sink=want+deep;
       else k.sink=Math.max(lerp(k.sink,want,ease),want+deep);
       this.soak(k,depth,held,snap);
+    }
+    if (c.wallow) {
+      const bath=c.wallow;
+      if (!held) k.mud=Math.max(k.mud??0,Math.min(1,bath.back*.375+bath.rub*.625));
+      if (!snap && !held && bath.splash>=0 && lastRub!==bath.splash && this.dots>48)
+        this.splashes.mud(x,groundY(w,x,z),z,r.halfW*k.scale,k.heading,c.seed>.5?1:-1,bath.splash);
+    } else if(k.mud && !held) {
+      // A swim rinses the flank quickly. Mud dries slowly on land.
+      k.mud=Math.max(0,k.mud-dt*(.031+(c.shore?.wet??0)*1.78));
     }
     if(c.dig&&!wet&&!held&&!snap&&this.dots>48&&Math.floor(c.t*12.6/Math.PI)!==Math.floor((c.t-dt)*12.6/Math.PI)){
       const soil=TERRAIN[TERRAIN_IDS[w.terrain[Math.floor(x)+Math.floor(z)*w.w]]];

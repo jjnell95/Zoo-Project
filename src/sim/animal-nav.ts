@@ -3,6 +3,7 @@
 // something is built, so a loaded game moves exactly as it would have.
 import type { Sim, Animal, Building, SpeciesDef, World } from '../core/types.ts';
 import { TERRAIN, TERRAIN_IDS, PROPS, BUILDINGS, SPECIES, soilType } from '../content/index.ts';
+import { GroundSites, terrainPace } from './animal-ground.ts';
 import {isLedgeStone} from '../core/ledge.ts';
 import { BOUGHS, GRIP } from '../core/canopy.ts';
 import { bodyOf, type Body } from '../core/bodies.ts';
@@ -144,6 +145,7 @@ export interface Fence { tile: number; dx: number; dy: number }  // direction th
 export interface Bough { id: number; x: number; y: number; top: number; facing: number }
 export interface Crag { id:number; tile: number; x: number; y: number; top: number; along: number }
 export interface Region {
+  sites: GroundSites;
   id: number; dry: number[]; wet: number[]; grass: number[];
   cover: number[];                      // tiles worth hiding on, best first
   shade: number[]; plants: number[]; shore: number[]; fence: Fence[];
@@ -156,7 +158,7 @@ export function region(s: Sim, id: number): Region | null {
   if (known) return known;
   const ex = s.d.byId.exhibit(id), w = s.state.world;
   if (!ex) return null;
-  const r: Region = { id, dry: [], wet: [], grass: [], cover: [], shade: [], plants: [], shore: [], fence: [], dens: [], toys: [], crags: [], limbs: [], boughs: [], deepest: 0, roomiest: 0.5 };
+  const r: Region = { id, sites:new GroundSites(), dry: [], wet: [], grass: [], cover: [], shade: [], plants: [], shore: [], fence: [], dens: [], toys: [], crags: [], limbs: [], boughs: [], deepest: 0, roomiest: 0.5 };
   const seen = new Set<number>();
   for (const t of ex.tiles) {
     const x = t % w.w, y = (t / w.w) | 0, wet = (c.solid[t] & WATER) !== 0, clear = (c.solid[t] & (HARD | ROCK | DEN)) === 0;
@@ -174,6 +176,7 @@ export function region(s: Sim, id: number): Region | null {
     if (s.d.cover[t] >= 0.25 && (clear || (c.solid[t] & DEN))) r.cover.push(t);
     tileEdges(w, x, y).forEach((e, i) => { if (w.barrier[e] || x + EDGE[i][0] < 0 || y + EDGE[i][1] < 0 || x + EDGE[i][0] >= w.w || y + EDGE[i][1] >= w.h) r.fence.push({ tile: t, dx: EDGE[i][0], dy: EDGE[i][1] }); });
     if (!clear) continue;
+    if (!b) r.sites.add(t,TERRAIN_IDS[w.terrain[t]],wet);
     if (wet) { r.wet.push(t); continue; }
     r.dry.push(t);
     if (GRASS[w.terrain[t]]) r.grass.push(t);
@@ -350,7 +353,9 @@ export function advance(s: Sim, a: Animal, tx: number, ty: number, g: Gait, was:
   const off = angDiff(a.heading, Math.atan2(dy + way.bendY * lead, dx + way.bendX * lead) + (corner ? 0 : amble));
   a.heading += clamp(off, -g.turn, g.turn);
   if (a.heading > Math.PI) a.heading -= Math.PI * 2; else if (a.heading < -Math.PI) a.heading += Math.PI * 2;
-  const facing = Math.cos(off), want = Math.min(g.speed * Math.max(g.glide, facing), 0.35 * left + 0.01);
+  // Do not stretch a timed dive or lure course, or slow aquarium swimmers.
+  const stride = !g.mask || a.lure || a.plan==='dive' ? 1 : terrainPace(s.state.world,a,g.body,dx,dy);
+  const facing = Math.cos(off), want = Math.min(g.speed * stride * Math.max(g.glide, facing), 0.35 * left + 0.01);
   const pace = clamp(want, was - 0.05, was + Math.max(0.006, g.speed * 0.14));
   // At a bend take short side steps. Pointing straight down the first
   // leg instead would push the nose into a wall and stall at its foot.

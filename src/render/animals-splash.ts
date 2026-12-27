@@ -93,6 +93,19 @@ export class Splashes {
         tint:phase.set(color).lerp(phase2,.35+.46*this.r()).multiplyScalar(.79+.55*this.r()).getHex()});
     }
   }
+  /** Short, heavy clods displaced beside a kneeling flank. */
+  mud(x:number,y:number,z:number,wide:number,heading:number,side:number,beat:number) {
+    const c=Math.cos(heading),s=Math.sin(heading);
+    for(let i=0;i<7&&this.drops.length<DROPS*.51;i++){
+      const d=wide*(.73+.46*this.r())*side;
+      const f=(this.r()-.5+(beat%2?.56:-.41))*wide;
+      const out=(.229+.714*this.r())*side;
+      this.bubble({x:x+c*f-s*d,y:y+.026,z:z+s*f+c*d,
+        vx:c*f-s*out,vy:.43+.582*this.r(),vz:s*f+c*out,
+        floor:y,t:0,life:.46,size:Math.min(.028,wide*.13)*(.49+.7*this.r()),
+        tint:phase.set('#67442B').multiplyScalar(.64+.78*this.r()).getHex()});
+    }
+  }
   /** A narrow fan on takeoff, then a burst along both sides of the
    * bill. Keep spray out of the animal's line of travel. */
   skim(x:number,y:number,z:number,size:number,heading:number,landing:boolean){
