@@ -1,11 +1,11 @@
 // The same plant communities can cover a starting map, a hand-painted
 // district or a small exhibit. Only the landscape brush creates new ponds.
 import type { Biome, GameState, PropId, SpeciesId } from '../core/types.ts';
-import type { LandscapeAnimalId } from './ids.ts';
+import type { WaterfowlId, LandscapeAnimalId } from './ids.ts';
 import type { Landscape } from './wilds.ts';
 
-export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra'] as const;
-export type NatureSpecies=LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
+export const REGION_IDS=['taiga','rainforest','deciduous','desert','redwoods','sierra','floodplain','headland'] as const;
+export type NatureSpecies=WaterfowlId|'trumpeter_swan'|'brown_pelican'|'australian_pelican'|'pelican'|LandscapeAnimalId|'moose'|'crested_porcupine'|'raccoon'|'black_bear'|'elk'|'bighorn'|'cougar'|'california_condor';
 export type RegionId=typeof REGION_IDS[number];
 export const isRegion=(id:unknown):id is RegionId=>REGION_IDS.includes(id as RegionId);
 
@@ -20,6 +20,35 @@ export interface Region {
 }
 
 export const REGIONS:Record<RegionId,Region>={
+  floodplain:{
+    label:'Wetlands',climate:'temperate',biome:'wetland',
+    animals:['mallard','black_necked_swan','hooded_merganser','mandarin_duck','canada_goose',
+      'pintail','shoveler','wood_duck','ruddy_duck','bar_headed_goose','black_swan','trumpeter_swan'],
+    landscape:{
+      name:'Oxbow meadow',group:'Floodplains',
+      hint:'Bend a slow river through wet meadows. Plant low drifts of arrowhead and frogbit between clumps of willow.',
+      banks:['flood_meadow','peat_bank','alder_litter'],pond:'oxbow',waterline:.476,
+      mix:['willow','sedge','arrowhead','iris','frogbit','golden_club'],
+      also:['bald_cypress','water_tupelo','buckbean','soft_rush','water_hawthorn','scouring_rush','cattail','wild_rice'],
+      other:['marsh','hummocks','fresh_ford'],density:'lush',layout:'margin',
+    },
+    canopy:['water_tupelo','willow','bald_cypress','birch'],
+    ground:['marsh_marigold','red_clover','sedge','cardinal_flower','iris','royal_fern'],
+  },
+  headland:{
+    label:'Coast',climate:'coastal',biome:'coast',
+    animals:['brown_pelican','nene','australian_pelican','pelican'],
+    landscape:{
+      name:'Basalt headland',group:'Headlands',
+      hint:'Join black rock ledges to shell beaches with ribbons of short grass. Tuck seagrass into the sheltered water.',
+      banks:['coastal_turf','oyster_sand','basalt_shore'],pond:'eelgrass_bay',waterline:.42,
+      mix:['stone_pine','dune_grass','sea_lavender','cordgrass','sea_oats','seagrass'],
+      also:['glasswort','juniper','surfgrass','sea_palm','mussel_bed','sea_lettuce','bull_kelp','sea_stars'],
+      other:['salt_shelf','tidal_rock','tide_pool'],density:'natural',layout:'margin',
+    },
+    canopy:['juniper','stone_pine','stone_pine','saw_palmetto'],
+    ground:['sea_oats','dune_grass','sea_lavender','pampas','glasswort'],
+  },
   redwoods:{
     label:'Redwoods',climate:'temperate',biome:'temperate',
     animals:['raccoon','black_bear','elk'],

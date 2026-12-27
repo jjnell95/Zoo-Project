@@ -99,7 +99,9 @@ export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>,tank:boole
       const ground=TERRAIN[key as keyof typeof TERRAIN];
       return h('span',null,app.portrait('terrain',key),ground.name+' '+Math.round(qty*100)+'%');
     });
+    const natural=parts.find(v=>v.key==='enrichment')?.activities;
     fill(body,h('div',{class:'hp-score-list'},rows),tip&&h('p',null,tip.advice),
+      natural?.length?h('div',{class:'hp-nature-text'},h('small',null,h('b',null,'Natural enrichment · '),natural.join(' · '))):null,
       h('b',null,'Preferred ground'),h('div',{class:'hp-soil'},soils),
       h('small',null,'Estimated for all planned animals together, with clean water in the current season.'));
   }

@@ -42,6 +42,13 @@ const rivers:Record<ZooDesign['climate'],Flora>={
   },
 };
 const districts:Record<RegionId,Flora>={
+  floodplain:{
+    shallows:['soft_rush','cattail','arrowhead','golden_club'],pool:['frogbit','spatterdock','water_hawthorn'],
+    trees:['willow','water_tupelo','bald_cypress'],meadow:['sedge','iris','marsh_marigold','royal_fern'],
+  },
+  headland:{
+    ...rivers.coastal,trees:['juniper','stone_pine','willow'],meadow:['sedge','dune_grass','sea_oats','sea_lavender'],
+  },
   redwoods:{
     ...rivers.temperate,trees:['vine_maple','coast_redwood','redwood'],
     meadow:['salmonberry','sword_fern','wood_sorrel','trillium','monkeyflower'],
@@ -70,6 +77,10 @@ const districts:Record<RegionId,Flora>={
 const coast:Flora={
   shallows:['mussel_bed','surfgrass','irish_moss'],pool:['surfgrass','sea_palm'],
   meadow:['sea_oats','sea_oats','sedge','pampas'],trees:['stone_pine','juniper'],
+};
+const headland:Flora={
+  shallows:['cordgrass','mussel_bed','irish_moss','surfgrass'],pool:['surfgrass','sea_palm','sea_lettuce'],
+  meadow:['sea_oats','dune_grass','glasswort','sea_lavender','cordgrass'],trees:['stone_pine','juniper'],
 };
 const warmCoast:Flora={...coast,meadow:['sea_oats','saw_palmetto','hibiscus'],trees:['mangrove','coconut','fan_palm']};
 
@@ -116,7 +127,7 @@ export function plantBanks(land:FreshLand,d:ZooDesign,seed:number) {
     }
     if(!distance)continue;
     const district=regionAt(d,i),edge=distance<1.5;
-    const flora=salt?ocean:district?districts[district]:rivers[d.climate];
+    const flora=salt?district==='headland'?headland:ocean:district?districts[district]:rivers[d.climate];
     const random=(k:number)=>hash2(x,y,seed+630+k);
     const patch=noise(x/4.6,y/4.6,seed+817), tuft=noise(x/2.15,y/2.15,seed+851);
     const pocket=.72*patch+.28*tuft;
@@ -133,7 +144,9 @@ export function plantBanks(land:FreshLand,d:ZooDesign,seed:number) {
     replaced[i]=1;
     if(!water){
       const local=district&&REGIONS[district];
-      const soil=local&&!salt&&!edge?local.landscape.banks[color<.5?0:1]:
+      const soil=district==='headland'&&salt?(color<.55?'oyster_sand':edge?'basalt_shore':'coastal_turf'):
+        district==='floodplain'&&!salt?(color<.49||edge?'peat_bank':'flood_meadow'):
+        local&&!salt&&!edge?local.landscape.banks[color<.5?0:1]:
         bankSoil(local?.climate??d.climate,salt,edge,color);
       w.terrain[i]=terrainIndex(soil);
     }

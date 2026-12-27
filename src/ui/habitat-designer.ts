@@ -359,7 +359,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         'All sides use the same suitable barrier.'));
     else if(tab==='Enrichment'){
       update();
-      fill(controls,arrangeButton(),h('div',{class:'hp-plant-top'},feeding,resetMeal),furnishExhibit(app,p,()=>draft,()=>update(),course));
+      fill(controls,arrangeButton(),h('div',{class:'hp-plant-top'},feeding,resetMeal),furnishExhibit(app,p,()=>draft,()=>update(),course,()=>results));
       return;
     }
     else if(tab==='Planting')fill(controls,
@@ -440,7 +440,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     }));
     if(panel)panel.scrollTop=0;
     sheet.querySelector<HTMLButtonElement>('.hp-wild-tabs [aria-pressed=true]')?.focus({preventScroll:true});
-  },{icon:'tree',title:'Explore editable habitats from six biomes'});
+  },{icon:'tree',title:'Explore editable habitats from eight biomes'});
   function applyDraft(plan:Enclosure,rotation:Rot,mirror:boolean){
     p=plan;turn=rotation;flip=mirror;tab='Animals';activeGroup=undefined;
     drafts.set(key,p);

@@ -504,7 +504,7 @@ export interface Sim {
 }
 
 /* ------------------------------------------------------------------ analysis results shown in the UI */
-export interface SuitabilityPart { key: 'terrain' | 'foliage' | 'rocks' | 'relief' | 'space' | 'water' | 'shelter' | 'social' | 'company' | 'climate' | 'enrichment'; label: string; score: number; weight: number; advice: string } // score 0..100. advice: '' when fine
+export interface SuitabilityPart { key: 'terrain' | 'foliage' | 'rocks' | 'relief' | 'space' | 'water' | 'shelter' | 'social' | 'company' | 'climate' | 'enrichment'; activities?:string[]; label: string; score: number; weight: number; advice: string } // score 0..100. advice: '' when fine
 export interface Suitability { score: number; parts: SuitabilityPart[] }
 export interface Sighting { animal: Animal; clarity: number; distance: number }  // clarity 0..1
 

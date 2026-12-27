@@ -116,6 +116,10 @@ const surfaces: Record<TerrainId, [keyof typeof SOIL, number, number, number]> =
   rain_litter:['litter',1.16,.69,.8], laterite:['mud',.86,.64,.8],
   oak_litter:['fall',1.11,.93,.77], bluebell_wood:['litter',.74,.83,1.057],
   redwood_duff:['needles',1.18,.91,.78], sorrel_bed:['litter',.66,.76,.995],
+  flood_meadow:['meadow',1.18,.76,.91],peat_bank:['mud',1.12,.83,.91],
+  alder_litter:['litter',1.21,.82,.86],oxbow:['mud',0,0,0],
+  coastal_turf:['turf',1.32,.78,.957],oyster_sand:['shingle',.93,.49,1.17],
+  basalt_shore:['rock',1.16,.76,.81],eelgrass_bay:['shingle',0,0,0],
   fresh_ford:['shingle',0,0,0], fresh_pool:['mud',0,0,0],
   salt_shelf:['sand',0,0,0], salt_pool:['sand',0,0,0],
   pasture:['turf',1.21,.68,.88], tall_grass:['meadow',1.15,.87,1.04],
@@ -130,6 +134,7 @@ const skins = TERRAIN_IDS.map(id => {
 
 // How much each ground grows over a barer one where they meet: turf and tall grass send tongues out over sand, mud and rock, leaf litter drifts a little, bare ground not at all.
 const LUSH: Partial<Record<TerrainId, number>> = { pasture: .9, tall_grass: 1, lawn: 1, meadow: 1, prairie: 1, savanna: 0.9, fescue: 0.9, marsh: 0.9, jungle: 0.8, moss: 0.8, tundra: 0.7, hummocks: 0.7, straw: 0.6, woodland: 0.5, taiga: 0.5, leaves: 0.4, needlebed: 0.4, bamboo_mat: 0.3,
+  flood_meadow:1.13,peat_bank:.31,alder_litter:.48,coastal_turf:.76,basalt_shore:.067,
   redwood_duff:.43,sorrel_bed:1.19,granite:.054,alpine_meadow:.95,
   feather_moss:.7, bilberry_heath:.8, rain_litter:.56, laterite:.06, oak_litter:.4, bluebell_wood:.91 };
 const lush = TERRAIN_IDS.map(id => (LUSH[id] ?? 0).toFixed(1)).join(',');
@@ -445,7 +450,7 @@ if (vKind.x == 0) {
       // Waterlogged soil darkens at freshwater margins. Damp moss
       // follows pockets of turf, fading out on ice, sand and open mud.
       if (pool==${TERRAIN_IDS.indexOf('fresh_ford')} || pool==${TERRAIN_IDS.indexOf('fresh_pool')} ||
-          pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
+          pool==${TERRAIN_IDS.indexOf('oxbow')} || pool==${TERRAIN_IDS.indexOf('fresh')} || pool==${TERRAIN_IDS.indexOf('reed_channel')} || pool==${TERRAIN_IDS.indexOf('swamp')}) {
         float turf = isWater(land) ? 0. : LUSH[land];
         float coverNoise = .51*along.y+.23*bend.z+.13*nib.z+.13*n1.x+.054*specks;
         float live = turf*smoothstep(.35,.64,coverNoise+.13*c.woods)*(1.-smoothstep(.26,.58,c.wet));

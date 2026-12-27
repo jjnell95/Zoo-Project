@@ -49,7 +49,8 @@ vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) -
 float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
 float ford=waterMix(c,${TERRAIN_IDS.indexOf('fresh_ford')}), shelf=waterMix(c,${TERRAIN_IDS.indexOf('salt_shelf')});
 float hole=waterMix(c,${TERRAIN_IDS.indexOf('fresh_pool')}), sound=waterMix(c,${TERRAIN_IDS.indexOf('salt_pool')});
-float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole;
+float oxbow=waterMix(c,${TERRAIN_IDS.indexOf('oxbow')}), bay=waterMix(c,${TERRAIN_IDS.indexOf('eelgrass_bay')});
+float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole+oxbow;
 // Raindrops start at different times in a pair of offset lattices. Keep
 // each ring inside its cell and retire it before it is smaller than a pixel.
 vec3 drops = vec3(0.);
@@ -88,7 +89,16 @@ if (fresh>.001) {
   vec3 middle = mix(vec3(.042,.225,.182),vec3(.095,.311,.266),wash.x);
   vec3 lake = mix(mix(nearBank,middle,shoal),vec3(.022,.132,.169),depth*.9);
   lake *= mix(vec3(1.), vec3(.55,.74,.69),c.woods*(1.-.63*depth));
+  vec3 backwater=mix(vec3(.18,.245,.106),vec3(.027,.193,.166),.55*shoal+.45*wash.y);
+  backwater=mix(backwater,vec3(.019,.107,.124),depth*.85);
+  lake=mix(lake,backwater,oxbow*.77);
   col = mix(col,lake,fresh);
+}
+if(bay>.001){
+  vec2 drift=nzs(p*vec2(.92,.63)+.27*w2).xz;
+  float meadow=smoothstep(.357,.613,.78*drift.x+.22*drift.y);
+  vec3 shoal=mix(vec3(.194,.51,.447),vec3(.034,.262,.179),meadow);
+  col=mix(col,mix(shoal,vec3(.017,.154,.21),depth*.829),bay*.831);
 }
 col = mix(col, mix(vec3(.077,.254,.174),vec3(.212,.417,.285),w1),ford*.81);
 col = mix(col, mix(vec3(.059,.353,.343),vec3(.193,.624,.521),w2),shelf*.74);

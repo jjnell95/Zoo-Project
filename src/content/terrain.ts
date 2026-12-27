@@ -65,6 +65,14 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   pasture: t('pasture', 'Grazing lawn', 3, '#AACB67', '#669145', ['prairie', 'temperate', 'garden']),
   tall_grass: t('tall_grass', 'Tall oat grass', 4, '#D8BD67', '#817E3D', ['prairie', 'savanna']),
   wallow: t('wallow', 'Mud wallow', 5, '#9E7959', '#51372B', ['wetland', 'savanna']),
+  flood_meadow:t('flood_meadow','Wet meadow',4,'#A9B961','#638248',['wetland','temperate','garden']),
+  peat_bank:t('peat_bank','Peat bank',3,'#877456','#433829',['wetland','boreal']),
+  alder_litter:t('alder_litter','Alder leaf litter',4,'#B2955F','#6A5C3B',['wetland','temperate']),
+  oxbow:t('oxbow','Oxbow lake',9,'#73B3A0','#296663',['wetland','temperate'],'fresh'),
+  coastal_turf:t('coastal_turf','Coastal grass',4,'#BABC79','#697747',['coast','temperate']),
+  oyster_sand:t('oyster_sand','Oyster shell sand',4,'#ECD7AB','#B09974',['coast','reef']),
+  basalt_shore:t('basalt_shore','Basalt shore',5,'#7C8083','#3F4049',['coast','alpine']),
+  eelgrass_bay:t('eelgrass_bay','Eelgrass bay',12,'#74C2AC','#236477',['coast','reef'],'salt'),
   game_trail: t('game_trail', 'Animal trail', 2, '#C8A274', '#8F6B49', ['savanna', 'temperate', 'prairie']),
 };
 /** Water column in tiles below the common water line. Adjacent paints
@@ -78,6 +86,8 @@ export function waterDepth(id: TerrainId): number {
 }
 /** A species can enjoy several shades and textures of the same ground. */
 const variants: Partial<Record<TerrainId, TerrainId>> = {
+  flood_meadow:'lawn',peat_bank:'mud',alder_litter:'woodland',oxbow:'fresh',
+  coastal_turf:'lawn',oyster_sand:'sand',basalt_shore:'scree',eelgrass_bay:'salt',
   fresh_ford: 'fresh', fresh_pool: 'fresh', salt_shelf: 'salt', salt_pool: 'salt',
   pasture: 'lawn', tall_grass: 'savanna', wallow: 'mud', game_trail: 'redearth',
   redwood_duff:'woodland',sorrel_bed:'woodland',granite:'scree',alpine_meadow:'prairie',

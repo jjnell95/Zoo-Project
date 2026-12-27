@@ -152,6 +152,10 @@ export const HABITAT_TERRAIN = [
   'fresh_ford', 'fresh_pool', 'salt_shelf', 'salt_pool',
   'pasture', 'tall_grass', 'wallow', 'game_trail',
 ] as const;
+export const WATERSIDE_TERRAIN=[
+  'flood_meadow','peat_bank','alder_litter','oxbow',
+  'coastal_turf','oyster_sand','basalt_shore','eelgrass_bay',
+] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
@@ -160,6 +164,7 @@ export const TERRAIN_IDS = [
   ...WILDS_TERRAIN,
   ...REGION_TERRAIN,
   ...HABITAT_TERRAIN,
+  ...WATERSIDE_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 

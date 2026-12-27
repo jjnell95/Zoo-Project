@@ -36,7 +36,7 @@ try {
   const tours=async()=>{
     await page.getByText('Zoo tours',{exact:true}).filter({visible:true}).first().click();
     await page.locator('.tour-feature .tour-picture').evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
-    assert.equal(await page.locator('.tour-choice').count(),9);
+    assert.equal(await page.locator('.tour-choice').count(),10);
   };
   const reload=async()=>{await page.reload();await page.waitForSelector('html[data-ready]');};
   await tours();await shot('tours');
@@ -70,6 +70,10 @@ try {
   assert.equal(await species.inputValue(),'moose');
   await compare();await button('Desert').click();await button('African crested porcupine').click();
   await planPic();await shot('dry-plans');
+  await button('Wetlands').click();await button('Black-necked swan').click();
+  await planPic();await shot('wet-plans');
+  await button('Coast').click();await button('Nēnē').click();
+  await planPic();await shot('coast-plans');
   await button('Deciduous').click();await button('Scottish wildcat').click();
   await planPic();await shot('wood-plans');
   await button('Edit this plan').click();
@@ -84,7 +88,7 @@ try {
   assert.equal(await name.inputValue(),'My pond');
   const unchanged=await page.evaluate(()=>{const s=window.menagerie.sim.state;return [s.tick,s.animals.length,s.exhibits.length];});
   assert.deepEqual(unchanged,[0,0,0]);
-  console.log('Previewed four biomes, edited Bluebell Brae, restored an earlier draft and left the park untouched.');
+  console.log('Previewed six biomes, edited Bluebell Brae, restored an earlier draft and left the park untouched.');
   for(const edit of [true,false]){
     await reload();await tours();
     if(edit)await wildwood.getByText('Edit this zoo').click();
@@ -114,12 +118,12 @@ try {
   console.log('Opened the empty map, the 49-resident building plan and the live tour.');
   await page.getByText('Custom zoo',{exact:true}).filter({visible:true}).first().click();
   await button('Lakes').click();
-  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','taiga']){
+  for(const id of ['rainforest','deciduous','desert','redwoods','sierra','floodplain','headland','taiga']){
     await biome(id).click();
     assert.equal(await biome(id).getAttribute('aria-pressed'),'true');
   }
   await shot('land');
-  await button('Mix all six').click();
+  await button('Mix all eight').click();
   await shot('mixed');
   await button('Clear patches').click();
   await button('Undo design edit').click();
@@ -174,7 +178,7 @@ try {
   });
   assert.deepEqual(back.plan,d);assert.ok(back.planning&&back.props>0&&!back.animals&&!back.clock);
   await shot('building');assert.deepEqual(errors,[]);
-  console.log('Mixed six biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
+  console.log('Mixed eight biomes, restored one patch, kept water, hills and the path, and opened the plan in Build first.');
 } catch(e){
   console.error(errors);
   await shot('problem').catch(error=>console.error(error.message));

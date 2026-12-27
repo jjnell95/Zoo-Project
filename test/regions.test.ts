@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { field } from './fixture-people.ts';
+import { WATERSIDE_TERRAIN, WILD_GARDEN } from '../src/content/ids.ts';
 import { REGION_IDS, REGIONS, regionalAnimals, regionAt } from '../src/content/regions.ts';
 import { isGate, newDesign, readDesign, validGround, type ZooDesign } from '../src/content/zoo-design.ts';
 import { PROPS, SIERRA_PLANTS, REGION_PLANTS, REGION_TERRAIN, LANDSCAPE_ANIMALS, TERRAIN_IDS, SPECIES_IDS, SPECIES } from '../src/content/index.ts';
@@ -49,7 +50,7 @@ test('Each biome has distinct groves and soil, and works with ordinary landforms
   for(const k of [...REGION_PLANTS,...SIERRA_PLANTS])assert.ok(plants.has(k),k);
 });
 
-test('Mix all six creates editable districts at any map size without moving water, hills, paths or the gate',()=>{
+test('Mix all eight creates editable districts at any map size without moving water, hills, paths or the gate',()=>{
   for(const size of [40,72,128])for(const region of REGION_IDS){
     const design:ZooDesign={...newDesign(),size,region,seed:'Evening rain',marks:{[size*9+7]:'rise',[size*9+14]:'path'}};
     const original=customLand(design);
@@ -60,7 +61,8 @@ test('Mix all six creates editable districts at any map size without moving wate
     assert.deepEqual(original.world.heights,next.world.heights);
     assert.deepEqual(original.world.path,next.world.path);
     const ids=Array.from(next.world.terrain,(_,i)=>regionAt(design,i));
-    for(const id of REGION_IDS)assert.ok(ids.filter(v=>v===id).length>size*size*.11);
+    const paintable=ids.filter((_,t)=>validGround(size,t)).length;
+    for(const id of REGION_IDS)assert.ok(ids.filter(v=>v===id).length>paintable*.82/REGION_IDS.length,id);
     for(let i=0;i<ids.length;i++)assert.equal(waterAt(original.world,i),waterAt(next.world,i));
     const saved=designFile(design);
     mixBiomes(design);
@@ -142,8 +144,8 @@ test('Regional habitat soil, editable plants and groups carry through a portable
     assert.deepEqual(print.soil,plan.print.soil);
     const at=(q:typeof print.plants[number])=>q.def+' '+q.x+'/'+q.y;
     assert.deepEqual(print.plants.map(at).sort(),plan.print.plants.map(at).sort(),id);
-    assert.ok(REGION_TERRAIN.some(t=>print.soil.includes(t)),id);
-    if(id!=='roadrunner')assert.ok(print.plants.some(p=>[...REGION_PLANTS,...SIERRA_PLANTS].some(id=>id===p.def)),id);
+    assert.ok([...REGION_TERRAIN,...WATERSIDE_TERRAIN].some(t=>print.soil.includes(t)),id);
+    if(id!=='roadrunner')assert.ok(print.plants.some(p=>[...REGION_PLANTS,...SIERRA_PLANTS,...WILD_GARDEN].some(id=>id===p.def)),id);
     const care=plannedCare(s,print).get(id)!,trial=tryExhibit(s,print);
     if(typeof trial==='string')assert.fail(SPECIES[id].name+' '+trial);
     assert.ok(care.score>=90,id);
