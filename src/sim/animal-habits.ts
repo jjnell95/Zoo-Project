@@ -37,6 +37,11 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
+  if(a.plan==='clean'&&a.station){
+    const other=s.d.byId.animal(a.station.peer);
+    if(other)return a.species==='cleaner_wrasse'?(a.act==='groom'?'Cleaning ':'Approaching ')+other.name:
+      (a.act==='groom'?'Being cleaned by ':'Waiting for ')+other.name;
+  }
   if(a.plan==='forage')return a.act==='enrich'?dietFor(a)?.activity:a.species==='archerfish'?'Rising under an insect':'Approaching a feeding patch';
   if(a.plan==='shoal')return 'Swimming in formation';
   if(a.plan==='breach')return a.species==='spinner_dolphin'?'Spinning leap':'Breach at the surface';

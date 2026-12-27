@@ -1,4 +1,4 @@
-import { hunt, reefMotion } from '../core/reef-life.ts';
+import { hunt, reefMotion, stationMotion } from '../core/reef-life.ts';
 import { spinnerRoll } from '../core/breach.ts';
 import { Lanterns } from './animals-lantern.ts';
 import { pinniped } from '../sim/coastal.ts';
@@ -803,6 +803,7 @@ export class AnimalRenderer {
       c.branchRadius=.065/.44*a.z/k.scale;
     }else c.branch=c.branchRadius=undefined;
     c.observing=act==='enrich'&&a.plan==='observe'?Math.max(0,Math.min(1,1+(sim.state.tick-1+alpha-a.actUntil)/WATCH_TICKS)):undefined;
+    c.station=stationMotion(a,sim.state.tick-1+alpha);
     c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
     const lastRub=c.wallow?.splash;

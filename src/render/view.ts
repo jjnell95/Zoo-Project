@@ -208,12 +208,13 @@ export class Stage {
           this.framed = frame;
         } else rig.frameWings(f.wingspan);
         let length=f.length,height=f.height;
-        const mateId=watched.familyWith||watched.displayWith;
+        const mateId=watched.familyWith||watched.displayWith||watched.station?.peer;
         const partner=mateId&&sim.d.byId.animal(mateId);
         const both=partner&&(partner.familyWith===watched.id||partner.displayWith===watched.id)
           &&partner.act===watched.act&&(watched.act==='court'||watched.act==='social')
           &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
-        const other=both&&this.where({type:'animal',id:partner.id},alpha);
+        const served=partner&&partner.station?.peer===watched.id&&partner.act==='groom'&&watched.act==='groom'&&partner.exhibit===watched.exhibit;
+        const other=partner&&(both||served)&&this.where({type:'animal',id:partner.id},alpha);
         if(watched.plan==='shoal'&&rig.automaticFrame){
           // Frame the local shoal, excluding stragglers as they gather.
           // The selected fish keeps some weight when on the outside.
@@ -251,6 +252,14 @@ export class Stage {
           length=f.length*1.36;
           height=Math.max(1.156,f.length*1.04);
           rig.activity('breach',Math.atan2(watched.ty-at.z,watched.tx-at.x),1.31,length,height);
+        }else if(served&&other&&rig.automaticFrame){
+          const dx=other.x-at.x,dy=other.z-at.z;
+          const g=this.animals.framing(sim,partner);
+          length=Math.max(f.length,g.length)*1.28+Math.hypot(dx,dy);
+          height=Math.max(f.height,g.height)+.18;
+          spot.x+=dx*.48;spot.y+=dy*.48;spot.up+=(other.y-at.y)*.48;
+          const client=watched.species==='cleaner_wrasse'?partner:watched;
+          rig.activity('wrasse'+partner.id,client.heading+partner.station!.side*.848,0,length,height);
         }else if(both&&other){
           const g=this.animals.framing(sim,partner),dx=other.x-at.x,dy=other.z-at.z;
           const leap=watched.act==='court'&&watched.species!=='trumpeter_swan'?.21:0;

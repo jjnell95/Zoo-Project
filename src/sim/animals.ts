@@ -135,6 +135,7 @@ export function moveAnimals(s: Sim) {
     else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
+    if(a.station&&a.plan!=='clean')delete a.station;
     if(a.biteHeading!==undefined&&a.plan!=='forage')delete a.biteHeading;
     if(a.lure&&!a.invitedTo)delete a.lure;
     if(a.ledge&&(!r||tank||a.plan!=='perch'))delete a.ledge;

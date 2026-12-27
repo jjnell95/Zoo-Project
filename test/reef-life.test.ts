@@ -111,3 +111,59 @@ test('archerfish rise under a planted margin, aim above the surface, then catch 
     assert.equal(hunt(a,s.state.tick),undefined);
   }
 });
+
+function station(){
+  const s=field({freeBuild:true});
+  const p=newEnclosure(s,'cleaner_wrasse');
+  p.neighbors=['regal_angelfish','blue_tang'];
+  p.width=13;p.depth=9;
+  const trial=tryExhibit(s,habitatPrint(s,p)!.print);
+  assert.ok(typeof trial!=='string',String(trial));
+  return trial;
+}
+
+test('a wrasse tends one fish at a time, swimming along its flank and resuming on load',()=>{
+  const trial=station(),s=trial.sim,a=s.state.animals[0];
+  const before=saveSim(s),cmd={type:'animalActivity' as const,id:a.id,key:'clean'};
+  assert.ok(s.preview(cmd).ok);
+  assert.equal(saveSim(s),before);
+  ok(s,cmd);
+  const b=s.d.byId.animal(a.station!.peer)!;
+  assert.notEqual(b.species,a.species);
+  assert.equal(b.station!.peer,a.id);
+  assert.equal(b.act,'sit');
+  assert.equal(s.preview(cmd).ok,false);
+  for(let i=0;i<300&&a.act!=='groom';i++)trial.step();
+  assert.equal(a.act,'groom');assert.equal(b.act,'groom');
+  const fork=loadSim(saveSim(s)),q=fork.d.byId.animal(a.id)!;
+  let min=Infinity,max=-Infinity;
+  for(let i=0;i<112;i++){
+    assert.equal(a.plan,'clean');
+    const c=Math.cos(b.heading),h=Math.sin(b.heading);
+    const side=((a.y-b.y)*c-(a.x-b.x)*h)*a.station!.side;
+    assert.ok(side>.23&&side<.44);
+    const along=(a.x-b.x)*c+(a.y-b.y)*h;
+    min=Math.min(min,along);max=Math.max(max,along);
+    trial.step();fork.state.tick++;moveAnimals(fork);
+    assert.ok(Math.hypot(a.x-q.x,a.y-q.y,a.z-q.z)<1e-6);
+  }
+  assert.ok(max-min>.21);
+  assert.equal(a.station,undefined);
+  assert.equal(b.station,undefined);
+});
+
+test('clients can initiate cleaning too, and the wrasse never wakes a sleeper or detains a sick fish',()=>{
+  const trial=station(),s=trial.sim,a=s.state.animals[0];
+  for(const b of s.state.animals.slice(1)){b.act='sleep';b.actUntil=s.state.tick+300;}
+  assert.equal(s.preview({type:'animalActivity',id:a.id,key:'clean'}).ok,false);
+  const b=s.state.animals.find(b=>b.species==='blue_tang')!;
+  b.act='swim';
+  ok(s,{type:'animalActivity',id:b.id,key:'clean'});
+  assert.equal(b.station!.peer,a.id);
+  b.sick='Reef illness';
+  trial.step();
+  assert.equal(a.station,undefined);
+  assert.equal(b.station,undefined);
+  const single=garden('cleaner_wrasse').sim;
+  assert.ok(!single.preview({type:'animalActivity',id:single.state.animals[0].id,key:'clean'}).ok);
+});

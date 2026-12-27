@@ -65,3 +65,16 @@ export function hunt(a:Animal,tick:number){
 }
 export type Hunt=NonNullable<ReturnType<typeof hunt>>;
 export type ReefMotion=NonNullable<ReturnType<typeof reefMotion>>;
+
+export const stationTicks=112;
+/** The wrasse works its way from the gills to the base of the tail
+ * and back. A client holds out its fins and tilts a little nose up. */
+export function stationMotion(a:Animal,tick:number){
+  if(!a.station||a.plan!=='clean'||a.act!=='groom')return;
+  const u=clamp(1-(a.actUntil-tick)/stationTicks,0,1);
+  const t=Math.min(1,7*Math.min(u,1-u)),offer=t*t*(3-2*t);
+  const along=.39*Math.cos(u*Math.PI*2);
+  const stroke=Math.sin(u*Math.PI*20);
+  return {offer,along,stroke,working:a.species==='cleaner_wrasse',side:a.station.side};
+}
+export type StationMotion=NonNullable<ReturnType<typeof stationMotion>>;

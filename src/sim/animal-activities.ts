@@ -1,3 +1,4 @@
+import { cleaning, stationOffer } from './cleaning-station.ts';
 import { reefMenu, reefVisit } from './reef-life.ts';
 import { schools, inviteSchool } from './school.ts';
 import { lagoonActions, lagoonRoute } from './lagoon-activities.ts';
@@ -66,6 +67,8 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
     if(schools.has(id)&&s.d.animalsIn(a.exhibit).filter(b=>b.species===id).length>=3)list.push({key:'shoal',label:'Swim in a school'});
+    const client=stationOffer(s,a);
+    if(client)list.push({key:'clean',label:client});
     const food=reefMenu(s,a);
     if(food)list.push({key:id==='archerfish'?'spit':'forage',label:food});
     lagoonActions(a,list);
@@ -115,6 +118,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
 /** The preview zoo can restart a short performance. In an open zoo
  * the whole group retains the right to finish its current activity. */
 export function tryActivity(s:Sim,a:Animal,key:string){
+  if(a.station&&a.plan==='clean'&&key==='clean')return '';
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
   if(a.familyWith&&key==='family')return '';
@@ -138,6 +142,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
+    if(key==='clean')return cleaning(s,a)??'Wait for a compatible reef fish with open water beside it.';
     if(key==='forage'||key==='spit')return reefVisit(s,a,s.d.animalsIn(e.id))??'Leave room for another animal to approach the plants.';
     if(key==='shoal')return inviteSchool(s,a);
     if(key==='walkBed'||key==='fins'||key==='breach')return lagoonRoute(s,e,a,key);
