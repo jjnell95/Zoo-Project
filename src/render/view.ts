@@ -226,6 +226,25 @@ export class Stage {
           const d=BUILDINGS[den.def],width=clamp(d.w*.831,length*1.104,Math.max(1.53,length*1.67));
           spot.up+=Math.min(.271,d.height*.123);
           rig.activity('den-'+den.id,(den.rot+1)*Math.PI*.5,.382,width,Math.max(height,d.height*.381));
+        }else if(watched.brood?.start&&rig.automaticFrame){
+          const line=watched.brood;
+          let left=at.x,right=left,near=at.z,far=near;
+          let size=f.length;
+          for(const q of sim.d.animalsIn(watched.exhibit)){
+            if(q.brood?.mother!==line.mother)continue;
+            const p=this.where({type:'animal',id:q.id},alpha);
+            if(!p)continue;
+            if(q.id===line.mother){
+              const adult=this.animals.framing(sim,q);
+              size=adult.length;height=adult.height;spot.up=p.y+adult.rise;
+            }
+            left=Math.min(left,p.x);right=Math.max(right,p.x);
+            near=Math.min(near,p.z);far=Math.max(far,p.z);
+          }
+          spot.x=(left+right)*.5;spot.y=(near+far)*.5;
+          length=size*1.22+Math.hypot(right-left,far-near);
+          const across=line.heading+(line.length*.5+line.behind)*line.curve*.82;
+          rig.activity('brood'+line.mother,across,Math.PI*.5,length,Math.max(.236*length,height));
         }else if(watched.plan==='shoal'&&rig.automaticFrame){
           // Frame the local shoal, excluding stragglers as they gather.
           // The selected fish keeps some weight when on the outside.

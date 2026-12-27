@@ -54,3 +54,36 @@ export function dabbleAt(meal:PondMeal,left:number){
   return {meal,t,reach,under,tip,scoop,nibble,swallow,grip,throat};
 }
 export type Dabbling=ReturnType<typeof dabbleAt>;
+
+/** Swim a common arc in a line. Each bird saves its own starting point
+ * in tx/ty and the tangent there, so a park expansion can move the pond. */
+export interface Brood {
+  mother:number; size:number;
+  heading:number; curve:number; length:number; behind:number;
+  ready:boolean; start:number; ticks:number; rider:boolean;
+}
+export function onBack(b:Brood,t:number){
+  if(!b.rider||!b.start)return 0;
+  const u=(t-b.start)/b.ticks;
+  return pulse(u,.024,.297,.606,.946);
+}
+
+export function arcPoint(x:number,y:number,angle:number,curve:number,d:number){
+  const head=angle+d*curve;
+  if(Math.abs(curve)<1e-5)return {x:x+d*Math.cos(angle),y:y+d*Math.sin(angle),head};
+  return {x:x+(Math.sin(head)-Math.sin(angle))/curve,y:y+(Math.cos(angle)-Math.cos(head))/curve,head};
+}
+
+export function paddleAt(b:Brood,x:number,y:number,tick:number){
+  const u=Math.max(0,Math.min(1,(tick-b.start)/b.ticks));
+  const seat=onBack(b,tick);
+  // Short acceleration at the ends, with the youngsters fanning out
+  // slightly on each stroke before they fall back into line.
+  const run=u-Math.sin(2*Math.PI*u)*.082;
+  const flutter=b.behind?(1-seat)*Math.sin(Math.PI*u):0;
+  const d=run*b.length+seat*Math.max(0,b.behind-.113)+flutter*.036*Math.sin(u*12+b.behind*27);
+  const p=arcPoint(x,y,b.heading,b.curve,d);
+  const side=flutter*.053*Math.sin(u*8+b.behind*12);
+  p.x-=Math.sin(p.head)*side;p.y+=Math.cos(p.head)*side;
+  return p;
+}

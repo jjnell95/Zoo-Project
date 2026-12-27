@@ -1,3 +1,4 @@
+import { broodMother, broodName, familySwim } from './brood.ts';
 import { pondFood, seekBed } from './dabbling.ts';
 import { divingDuck } from '../core/waterfowl.ts';
 import { isSwan } from '../core/waterfowl.ts';
@@ -86,6 +87,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     return list;
   }
   if(pinniped(id)&&r.shore.length)list.push({key:'haul',label:'Haul out'});
+  if(r.wet.length>=3&&broodMother(s,a))list.push({key:'brood',label:adult?'Lead '+broodName(a):'Swim with mother'});
   const child=dependent(s,a);
   if(child)list.push({key:'family',label:child===a?'Greet mother':'Greet young'});
   if(adult&&dancers(id)&&s.d.animalsIn(a.exhibit).some(b=>b.species===id&&b.sex!==a.sex&&grown(s,b)))
@@ -134,6 +136,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.station&&a.plan==='clean'&&key==='clean')return '';
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
+  if(a.plan==='brood')return key==='brood'?'':'Let the family finish swimming first.';
   if(a.plan==='dabble'&&key==='dabble')return '';
   if(a.plan==='fruit'&&key==='fruit')return '';
   if(a.familyWith&&key==='family')return '';
@@ -179,6 +182,10 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
     };
   }
   const residents=s.d.animalsIn(a.exhibit);
+  if(key==='brood'){
+    const group=trial?residents:residents.filter(b=>!leaveAlone(s,b,true));
+    return familySwim(s,a,region(s,a.exhibit)!,group)??'Wait for the family to be ready together and leave a clear stretch of pond.';
+  }
   // These three use the simulation RNG. Never roll durations or
   // responses to a call while quoting a command.
   if(key==='call'){

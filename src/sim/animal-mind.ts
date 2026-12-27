@@ -1,3 +1,5 @@
+import { waterfowl } from '../core/waterfowl.ts';
+import { familySwim, paddleTogether } from './brood.ts';
 import { atBed, pondFood, seekBed, tendBed } from './dabbling.ts';
 import { WATERFOWL_IDS } from '../content/ids.ts';
 import { fruitHere, fruitSource, pickFruit, reachFruit } from './orchard.ts';
@@ -432,6 +434,10 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     }
     if(bed(r.dens.filter(b=>b.open&&b.condition>0&&fitsIn(b,sp))))return;
   }
+  if(a.sex==='f'&&waterfowl(sp.id)&&st.tick-(a.paddledAt??-1000)>483&&r.wet.length>=3&&hash2(a.id,47,st.tick)<.62){
+    const start=familySwim(s,a,r,peers);
+    if(start){start();return;}
+  }
   if(a.dam){
     if(approachMother(s,a,sp,peers))return;
     if(st.tick-(a.greetedAt??-1000)>520&&!grown(s,a)&&hash2(a.id,23,st.tick)<.42&&familyMeeting(s,a,peers))return;
@@ -536,7 +542,7 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
     // Don't pull a herd mate away mid-drink (or on the way to the bank).
     const friend = chance(st, 0.75) ? peers.filter(b =>
       b !== a && b.species === a.species && b.act !== 'sleep' && !b.familyWith && !b.displayWith && !b.invitedTo &&
-      b.plan!=='dabble' && b.plan!=='fruit' && b.plan!=='trail' && b.plan!=='dust' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' &&
+      b.plan!=='brood' && b.plan!=='dabble' && b.plan!=='fruit' && b.plan!=='trail' && b.plan!=='dust' && b.plan!=='wallow' && b.plan!=='dip' && b.plan!=='launch' && b.plan!=='dive' &&
       b.plan !== 'feed' && b.plan !== 'leave' && b.plan!=='chorus' && b.act!=='rear' && !atBank(b) && b.composure > HIDE_BELOW &&
       Math.hypot(b.x - a.x, b.y - a.y) < 7 && (PLAYFUL.has(sp.id) || !grown(s, b))).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0] : undefined;
     if (!friend || !go('play', { list: r.dry, near: 3.5, kin: 0.3 }, 'play')) return go('play', { list: r.dry, near: 2.5, kin: 0.4 }, 'play');
@@ -760,6 +766,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     if (CANOPY_BIRDS.has(sp.id)) { fly(s,a,r,peers,bodyFor(s,a)); return; }
     delete a.flight; a.z = 0; a.plan = null; settle(s,a,'idle',2,5);
   }
+  if(a.plan==='brood'){paddleTogether(s,a,peers,was);return;}
   if(a.ledge?.start){keepLedge(s,a,r,peers);return;}
   if(a.familyWith||a.plan==='family')keepGreeting(s,a);
   if(a.displayWith)checkDisplay(s,a);
@@ -817,6 +824,7 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
       if(away&&(distance>3.6||a.plan!=='play'&&dam.plan&&MOVING.has(dam.act)&&dam.plan!=='play'))follow(s,a,sp,dam);
     }
   }
+  if(a.brood&&a.brood.mother===a.id)return; // just called the family
   if ((a.plan === 'perch'||a.plan==='branch') && a.act === 'sit') {
     if(a.ledge){keepLedge(s,a,r,peers);return;}
     const c = cragOf(r, a); if (!c) { a.plan = null; settle(s, a, 'idle', 5, 20); return; }

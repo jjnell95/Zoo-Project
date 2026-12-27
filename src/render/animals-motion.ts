@@ -165,6 +165,7 @@ export interface Cue {
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
   shore?: Bank;                             // contact and buoyancy along a natural bank
   pondMeal?:PondPose;
+  carriedBySwan?:number;
   paddling?:boolean;                        // surface swimmer displaying or preening
   branch?:number;                         // blend onto a crossbar
   branchRadius?:number;                   // in the animal's own drawing units
@@ -1174,6 +1175,15 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  if(c.carriedBySwan&&r.neck.length===2&&r.head>=0){
+    const k=c.carriedBySwan,[base,upper]=r.neck;
+    // A tiny passenger settles against the shoulders, the chin tucked
+    // clear of its parent's neck even when the pair turn into a bend.
+    J.rz[base]+=k*.706;
+    J.rz[upper]-=k*1.18;
+    J.rz[r.head]+=k*.334;
+    J.ry[r.head]+=k*.217*Math.sin(c.t*1.54);
+  }
   if(c.pondMeal)pondPose(J,c.pondMeal);
   if(c.station){
     const {working,offer,side,stroke}=c.station;
@@ -1515,6 +1525,14 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   }
   J.rz[l.upper] = wrap(bone[0] - l.upAng); J.rx[l.upper] = -abd;
   J.rz[l.lower] = wrap(bone[1] - l.lowAng - J.rz[l.upper]);
+  if(c.carriedBySwan){
+    // Legs fold along the flanks as the youngster scrambles aboard.
+    const fold=c.carriedBySwan;
+    const upper=-2.67-l.upAng,lower=-.04-l.lowAng-upper;
+    J.rz[l.upper]+=fold*wrap(upper-J.rz[l.upper]);
+    J.rz[l.lower]+=fold*wrap(lower-J.rz[l.lower]);
+    J.rx[l.upper]*=1-fold;
+  }
   if(!front&&l.pad&&J.pads>.001){
     // A lying cat folds the stifle ahead of the hock. Shorten the
     // hip-to-hock span and lay the rear pads beside the belly.

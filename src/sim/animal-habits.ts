@@ -1,3 +1,4 @@
+import { familyCaption } from './brood.ts';
 import { dabbling } from './dabbling.ts';
 import { isSwan } from '../core/waterfowl.ts';
 import { picking } from './orchard.ts';
@@ -54,6 +55,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.act==='swim')return 'Jetting through the water';
   }
   if(a.plan==='trail')return 'Following the animal trail';
+  if(a.plan==='brood')return familyCaption(s,a);
   if(a.plan==='dabble')return dabbling(s,a);
   if(a.plan==='fruit')return picking(s,a);
   if(a.plan==='dust')return a.act==='roll'?'Taking a dust bath':'Heading to a dust bath';

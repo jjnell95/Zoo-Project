@@ -250,7 +250,7 @@ function neck(b:RigBuilder,id:Bird,p:Plumage,tag:string,x:number,y:number){
   const {young,male}=b.v;
   const tall=y-.502,swan=isSwan(id),goose=isGoose(id);
   const reach=(k:number)=>.502+k*tall;
-  const thin=swan?.059:goose?.073:.097;
+  const thin=young&&swan?.091:swan?.059:goose?.073:.097;
   const bend=swan?-.11:goose?-.056:-.035,m=x+bend;
   b.part('neck','torso',[.322,.511,0],s=>{
     const base:Ring[]=[[.29,.456,.129,.134],[.382,reach(.129),.14,.136],
@@ -337,7 +337,8 @@ function draw(id:Bird):RigSpec{
       },{tag});
       b.part('tail','torso',[-.474,.546,0],s=>tail(s,p,id,male&&!young),{tag});
       b.pair('wing','torso',[.224,.585,.13],s=>wing(s,p,id,male&&!young,young),{chiral:true,tag});
-      const x=swan?.465:pin?.541:ruddy?.427:isGoose(id)?.526:.504,y=height[id];
+      const x=swan?.465:pin?.541:ruddy?.427:isGoose(id)?.526:.504;
+      const y=young&&swan?.958:young&&isGoose(id)?.971:height[id];
       neck(b,id,p,tag,x,y);
       head(b,id,p,x,y,tag);
       paddles(b,id,p,tag);

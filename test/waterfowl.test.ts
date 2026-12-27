@@ -102,3 +102,75 @@ test('lake sounds and feeding cues reflect the species, age and sex',()=>{
     const a=dabbleAt(meal,t);assert.equal(a.reach+a.tip+a.under,0);
   }
 });
+
+function clutch(id:SpeciesId,count=3,females=1,variation=0){
+  const groups={[id]:{females,males:1,youngFemales:count,youngMales:0}};
+  const plan={...newEnclosure(s,id),variation,groups,...(count>1?{width:9,depth:8}:{})};
+  const z=tryExhibit(s,habitatPrint(s,plan)!.print);
+  if(typeof z==='string')throw Error(z);
+  const park=z.sim,all=park.state.animals;
+  const mother=all.find(a=>a.sex==='f'&&!a.dam)!;
+  const kids=all.filter(a=>a.dam===mother.id);
+  return {z,park,mother,kids};
+}
+
+test('the whole brood waits for its last duckling and follows a clear arc through water',()=>{
+  for(const id of birds.filter(pondMenu)){
+    const {park,z,mother,kids}=clutch(id,id==='hooded_merganser'?1:3,1,5);
+    assert.ok(z.activities(mother.id).some(v=>v.key==='brood'));
+    assert.equal(z.perform(mother.id,'brood'),'');
+    const members=[mother,...kids];
+    assert.ok(members.every(b=>b.brood?.mother===mother.id));
+    let swim=0;
+    for(let t=0;t<490&&mother.brood;t++){
+      z.step();
+      if(!mother.brood?.start)continue;
+      swim++;
+      for(const b of members){
+        assert.ok(b.brood!.ready);
+        assert.equal(b.brood!.start,mother.brood.start);
+        assert.ok(wetAt(park,tileAt(park,b.x,b.y)),id);
+        assert.ok(Math.hypot(b.x-b.px,b.y-b.py)<.18,id);
+      }
+      if(!isSwan(id)){
+        const tail=kids[kids.length-1];
+        assert.ok(Math.hypot(mother.x-tail.x,mother.y-tail.y)>.48,id);
+      }
+    }
+    assert.ok(swim>50&&members.every(b=>!b.brood&&b.paddledAt===park.state.tick),id);
+  }
+});
+
+test('a swim invited from one duckling takes only its own family, and a transfer releases the others',()=>{
+  const {z,park,mother,kids}=clutch('wood_duck',4,2);
+  assert.equal(kids.length,2);
+  const cmd={type:'animalActivity',id:kids[1].id,key:'brood'} as const;
+  const before=saveSim(park);
+  assert.ok(park.preview(cmd).ok);assert.equal(saveSim(park),before);
+  must(park,cmd);
+  assert.deepEqual(park.state.animals.filter(b=>b.brood).map(b=>b.id),[mother.id,...kids.map(q=>q.id)]);
+  assert.ok(!park.preview({...cmd,key:'dabble',id:mother.id}).ok);
+  for(let i=0;i<330&&!mother.brood?.start;i++)z.step();
+  assert.ok(mother.brood?.start);
+  assert.notEqual(z.drink(kids[0].id),'');
+  must(park,{type:'transferAnimal',id:mother.id});
+  z.step();
+  assert.ok(kids.every(k=>!k.brood&&k.plan!=='brood'&&!k.paddledAt));
+});
+
+test('a young cygnet climbs onto the mother and returns to the water even after a reload',()=>{
+  const {z,park,mother,kids}=clutch('black_necked_swan',2);
+  assert.equal(z.perform(mother.id,'brood'),'');
+  for(let t=0;t<390&&(!mother.brood?.start||park.state.tick<mother.brood.start+mother.brood.ticks*.467);t++)z.step();
+  const rider=kids.find(q=>q.brood?.rider)!;
+  assert.ok(rider&&Math.hypot(rider.x-mother.x,rider.y-mother.y)<.125);
+  assert.match(habitWord(park,rider)??'',/back/);
+  const other=loadSim(saveSim(park)),q=other.d.byId.animal(rider.id)!;
+  assert.deepEqual(q.brood,rider.brood);
+  for(let t=0;t<220&&mother.brood;t++){
+    z.step();other.state.tick++;moveAnimals(other);
+    assert.equal(q.x,rider.x);assert.equal(q.y,rider.y);
+  }
+  assert.ok(q.paddledAt&&q.paddledAt===mother.paddledAt);
+  assert.ok(Math.hypot(rider.x-mother.x,rider.y-mother.y)>.54);
+});

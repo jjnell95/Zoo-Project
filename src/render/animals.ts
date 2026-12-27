@@ -1,5 +1,5 @@
 import { pondDrop } from './animals-dabble.ts';
-import { dabbleAt, waterfowl } from '../core/waterfowl.ts';
+import { dabbleAt, onBack, waterfowl } from '../core/waterfowl.ts';
 import { biteRadius } from './animals-fruit.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { hunt, reefMotion, stationMotion } from '../core/reef-life.ts';
@@ -387,6 +387,17 @@ export class AnimalRenderer {
       c.incline = pitch;
       c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
+      if(c.carriedBySwan&&a.brood){
+        // The folded belly rides on the parent's actual plume height.
+        // Move up the sloping tail first, then settle between the wings.
+        const mother=this.actors.get(a.brood.mother);
+        const scale=mother?.scale??drawnLength(a.species)/k.rig.spec.len;
+        const back=(a.species==='trumpeter_swan'?.257:.271)*scale;
+        const lift=back+(k.rig.float-k.rig.belly-.062)*k.scale;
+        const u=c.carriedBySwan;
+        k.floor+=lift*u*(1+.58*(1-u));
+        if(u>.18)k.wake=0;
+      }
       const high = isTreetop(a.species) ? k.high ??= { grip: newGrip(), how: '', fade: 0, near: 0, tick: 0 } : undefined;
       c.hold = undefined; c.beam = 0;
       if (high && a.aloft) {
@@ -876,6 +887,7 @@ export class AnimalRenderer {
     c.dig=act==='enrich'&&a.plan==='dig';
     c.pondMeal=act==='enrich'&&a.plan==='dabble'&&a.pond&&waterfowl(a.species)?
       {...dabbleAt(a.pond.meal,a.actUntil-sim.state.tick+1-alpha),line:r.float,depth:0}:undefined;
+    c.carriedBySwan=a.brood?.rider&&a.plan==='brood'?onBack(a.brood,sim.state.tick-1+alpha):0;
     c.paddling=waterfowl(a.species)&&((c.shore?.stroke??0)>.36||!!c.pondMeal);
     c.displayTime=act==='court'&&a.displayWith?
       Math.max(0,(sim.state.tick-1+alpha+DUET_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
