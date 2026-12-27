@@ -1,3 +1,4 @@
+import { ACT_IDS, MAX_ACTS, isProgram } from '../core/marine.ts';
 // A blueprint as a short line of text, to keep in the browser, paste to a friend or carry in a file. ZB1. and then bytes: the size, the names of what is
 // in it, the ground and paths in runs, and a few bytes for each fence, plant and building. Parts go by name, so a code outlives any change to the
 // order of the catalog. A code may come from a stranger, so it is read with care and refused in plain words when anything about it is wrong.
@@ -21,7 +22,7 @@ export const MAX_CODE = 120_000;
 const FULL = 629;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
-const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9;
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10;
 // Part order is part of the file format. Append future options to the end.
 const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
@@ -62,7 +63,9 @@ export function printCode(p: Blueprint): string {
   const meals=p.rooms.flatMap((r,i)=>r.feedingSpot!==undefined?[{i,tile:r.feedingSpot}]:[]);
   const groups=p.rooms.flatMap((r,i)=>r.groups?[{i,animals:r.groups}]:[]);
   const courses=p.stands.flatMap((b,i)=>b.course?[{i,from:b.course}]:[]);
-  const living=families.length||meals.length||groups.length||courses.length;
+  const programs=p.stands.flatMap((b,i)=>b.program?[{i,show:b.program}]:[]);
+  const further=courses.length||programs.length;
+  const living=families.length||meals.length||groups.length||further;
   if (designs.length || titles.length || plans.length || living) {
     o.num(DESIGNS); o.num(designs.length);
     for (const { i, f } of designs) {
@@ -86,11 +89,11 @@ export function printCode(p: Blueprint): string {
     o.num(FAMILIES);o.num(families.length);
     for(const i of families)o.num(i);
   }
-  if(meals.length||groups.length||courses.length){
+  if(meals.length||groups.length||further){
     o.num(MEALS);o.num(meals.length);
     for(const meal of meals){o.num(meal.i);o.num(meal.tile);}
   }
-  if(groups.length||courses.length){
+  if(groups.length||further){
     o.num(COMPOSITIONS);o.num(groups.length);
     for(const {i,animals} of groups){
       o.num(i);
@@ -102,9 +105,17 @@ export function printCode(p: Blueprint): string {
       }
     }
   }
-  if(courses.length){
+  if(further){
     o.num(COURSES);o.num(courses.length);
     for(const {i,from:[u,v]} of courses){o.num(i);o.num(u+MAX_COURSE);o.num(v+MAX_COURSE);}
+  }
+  if(programs.length){
+    o.num(PROGRAMS);o.num(programs.length);
+    for(const {i,show} of programs){
+      o.num(i); o.text(show.title); o.num(show.days); o.num(+(show.stage==='tank'));
+      o.num(show.acts.length);
+      for(const a of show.acts)o.num(ACT_IDS.indexOf(a));
+    }
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
@@ -114,7 +125,7 @@ export function printCode(p: Blueprint): string {
 /** Paint, words on signs, stained fences and borders of paths. */
 function looksOut(o: Out, p: Blueprint, names: (l: string[]) => Map<string, number>): void {
   const dressed = p.stands.flatMap((b, i) => (b.paint || b.words ? [{ i, coat: b.paint ?? [null, null], words: b.words ?? '' }] : [])), stained = p.rooms.flatMap((r, i) => (r.stain ? [{ i, stain: r.stain }] : []));
-  if (!dressed.length && !stained.length && !p.edging && !p.stands.some(b => b.facade||b.course) && !p.rooms.some(r=>r.name||r.community||r.groups||r.family||r.feedingSpot!==undefined)) return; o.num(LOOKS);
+  if (!dressed.length && !stained.length && !p.edging && !p.stands.some(b => b.facade||b.course||b.program) && !p.rooms.some(r=>r.name||r.community||r.groups||r.family||r.feedingSpot!==undefined)) return; o.num(LOOKS);
   const paint = names([...dressed.flatMap(d => d.coat.filter((v): v is PaintId | 'own' => !!v)), ...stained.map(r => r.stain)]), can = (v: string | null) => (v ? paint.get(v)! + 1 : 0);
   o.num(dressed.length); for (const d of dressed) { o.num(d.i); o.num(can(d.coat[0])); o.num(can(d.coat[1])); o.text(d.words); }
   o.num(stained.length); for (const r of stained) { o.num(r.i); o.num(can(r.stain)); }
@@ -220,6 +231,17 @@ export function readPrintCode(text: unknown): Blueprint | string {
         const mark=[i.num(MAX_COURSE*2)-MAX_COURSE,i.num(MAX_COURSE*2)-MAX_COURSE];
         if(!isCourse(mark))return damaged;
         b.course=mark;
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==PROGRAMS)return newer;
+      for(let k=i.num(stands.length);k>0;k--){
+        const b:PrintStand=pick(stands,i.num());
+        if(b.program||b.def!=='show_stadium')return damaged;
+        const program={title:i.text(144),days:i.num(30),stage:i.num(1)?'tank':'pool',
+          acts:Array.from({length:i.num(MAX_ACTS)},()=>pick(ACT_IDS,i.num())),tank:0,cast:[]};
+        if(!isProgram(program))return damaged;
+        b.program=program;
       }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };

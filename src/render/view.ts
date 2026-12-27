@@ -27,6 +27,8 @@ import { Signs, type HeadShot } from './view-signs.ts';
 import { Ropes, perchView, swingView } from './view-ropes.ts';
 import { treetops } from '../sim/treetops.ts';
 import { billing } from './view-stars.ts';
+import { arena } from '../sim/shows.ts';
+import { TANK_DEPTH } from '../core/types.ts';
 import { Effects } from './view-effects.ts';
 import { Faces } from './view-faces.ts';
 import { Outskirts, wilds } from './view-outskirts.ts';
@@ -169,7 +171,24 @@ export class Stage {
     const at = follow && this.where(follow, alpha);
     const watched = follow?.type === 'animal' && sim.d.byId.animal(follow.id);
     const worker=follow?.type==='staff'?sim.d.byId.staff(follow.id):undefined;
-    if(at&&worker&&rig.close){
+    const venue=follow?.type==='building'?sim.d.byId.building(follow.id):undefined;
+    if(at&&venue?.def==='show_stadium'&&rig.close){
+      const w=venue.show;
+      const tank=w?.bill?.stage==='tank' && sim.d.byId.exhibit(w.tank);
+      const ring=tank && arena(sim,venue,tank);
+      const turn=venue.rot*Math.PI/2+Math.PI/2;
+      const spot=ring ? {x:ring.x, up:groundY(sim.state.world,ring.x,ring.y)+TANK_DEPTH-.21, y:ring.y} :
+        {x:at.x+.28*Math.cos(turn), up:at.y+.78, y:at.z+.28*Math.sin(turn)};
+      const frame='show/'+venue.id+'/'+(tank?tank.id:0)+'/'+rig.width+'/'+rig.height;
+      if(frame!==this.framed){
+        rig.audience(spot,(ring?Math.atan2(at.z-ring.y,at.x-ring.x):turn)-.32,!!ring);
+        this.framed=frame;
+      }
+      rig.activity('',0,0,0,0);
+      sight=new PortraitSight(rig.toEye,spot.x,spot.up-.7,spot.y,ring?1.85:1.32,1.92,false,this.print);
+      if(!ring)sight.venue=venue.id;
+      rig.follow(spot);
+    }else if(at&&worker&&rig.close){
       const spot={x:at.x,up:at.y+.23,y:at.z};
       const frame='staff/'+worker.id+'/'+rig.width+'/'+rig.height;
       if(frame!==this.framed){
@@ -264,6 +283,7 @@ export class Stage {
         }else rig.activity('',0,0,0,0);
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
+        if(watched.act==='show')sight.venue=sim.state.buildings.find(b=>b.show?.bill?.stage!=='tank' && b.show?.performers.includes(watched.id))?.id;
         sight.meal = meal; sight.posts = posts;
         if(watched.ledge?.start)sight.ledge=watched.ledge;
         else if(watched.act==='sit'&&(watched.plan==='branch'||watched.plan==='perch'))

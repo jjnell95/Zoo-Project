@@ -193,7 +193,8 @@ export interface Building {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
     animal: number; guide: number; sessions: number; last: number; watched: number;
   };
-  show?: { next: number; until: number; tank: number; performers: number[] };   // a show stadium: tick of the next show, end of the one running (0 = none), the tank exhibit it uses and who performs
+  program?: import('./marine.ts').MarineProgram;  // absent = traditional stadium show
+  show?: import('./marine.ts').ShowRun;
   queue: number; used: number; income: number; incomeLast: number; litterLoad: number; // litterLoad: fill of a bin 0..100
   course?: import('./lure.ts').Course;             // offset of the chosen starting tile for a chase lure
   facade?: Facade;                                 // absent = the original model
@@ -403,6 +404,8 @@ export type Command =
   | { type: 'paint'; building: number; coat: Coat | null }           // free, and one step of undo, as are the three below. null: the zoo's colors
   | { type: 'zooColors'; colors: ZooColors | null }                  // null: everything as it was built
   | { type: 'stain'; exhibit: number; stain: PaintId | null }        // the whole fence of an exhibit
+  | { type: 'marineProgram'; building: number; program: import('./marine.ts').MarineProgram | null }
+  | { type: 'callShow'; building: number }
   | { type: 'signWords'; building: number; words: string }           // '' lets the sign find its own words again
   | { type: 'bulldoze'; tiles: number[]; what?: 'all' | 'props' | 'buildings' | 'paths' }  // default all. Never touches animals or barriers
   | { type: 'removeBuilding'; id: number }

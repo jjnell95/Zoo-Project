@@ -1,3 +1,4 @@
+import { isProgram } from '../core/marine.ts';
 import { MAX_SIDE } from '../core/types.ts';
 // Saving and loading. Compact, versioned, checked on the way in. The world is packed bytes, lists of things are rows without
 // repeated keys, and everything else is copied as it stands, so fields other modules keep on their own objects survive too.
@@ -229,6 +230,10 @@ export function readState(text: string): Loaded {
   const camera=state.openingView;
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
   for (const g of state.guests) mendDay(g.visit);
+  for(const b of state.buildings) {
+    if(b.program!==undefined)must(b.def==='show_stadium'&&isProgram(b.program),'invalid marine show');
+    if(b.show?.bill!==undefined)must(b.def==='show_stadium'&&isProgram(b.show.bill),'invalid running order');
+  }
   mendLooks(state.buildings); mendLines(state);
   const rides=r.counters?.rides??(state.transport??[]).reduce((sum,l)=>sum+l.riders,0);
   if(whole(1,1e12)(rides)) state.counters.rides=rides;

@@ -180,6 +180,7 @@ export interface Cue {
   turn: number; climb: number;                           // turning rate and vertical travel angle
   power?: number;                                       // effort left on a glide
   air: number; dry: number;                              // swimmers: 0..1 at the surface, 0..1 out of the water altogether
+  display?: import('../sim/acts.ts').DisplayPose;
   over: number; leaps: number; spin: number;             // performers: 0..1 how far clear of the water, how many leaps so far, and how far turned about its own length
   look: number; grown: number; male: boolean;            // bearing of something interesting, 0 newborn .. 1 adult
   slope: number; bank: number;                           // ground tilt along and across the body that the root has not taken up
@@ -1261,9 +1262,10 @@ function swimmer(r: Rig, c: Cue, J: Joints): void {
   const amp = w.amp * (c.power ?? 1) * (0.3 + 0.7 * c.mv + 0.3 * c.run) * (1 - 0.5 * p.still) * (1 - 0.75 * c.dry), turn = clamp(c.turn * 0.6, -1, 1) * wet, surf = c.air * c.mv * w.leap * wet, q = c.t * 2.9 + c.seed * 9;
   J.ox[0] = J.oz[0] = 0; J.oy[0] = (0.012 * Math.sin(c.t * 0.9 + c.seed * 9) * (0.4 + 0.6 * c.air) + surf * Math.sin(q)) * len * wet;
   // A performer follows its leap through, nose first both ways. Every so often it spins as it goes, or stands up out of the water and walks on its tail.
-  const steep = 0.8 + 0.5 * c.over, walk = c.over * (trick(c) === 2 ? 1 : 0);
+  const steep = 0.8 + 0.5 * c.over, walk = c.display ? 0 : c.over * (trick(c) === 2 ? 1 : 0);
   J.rz[0] = (mix(clamp(c.climb, -steep, steep), 1.25 + 0.06 * Math.sin(c.t * 9), walk) * (0.25 + 0.75 * c.mv) * Math.cos(p.roll) + surf * 5 * Math.cos(q) * Math.cos(p.roll)) * wet + p.rear;
-  J.rx[0] = (p.roll + turn * 0.75 * (1 - Math.min(1, Math.abs(p.roll) / 2))) * wet + c.spin;
+  if (c.display?.pitch!==undefined) J.rz[0]=c.display.pitch*wet;
+  J.rx[0] = (p.roll + turn * (c.display ? .22 : .75) * (1 - Math.min(1, Math.abs(p.roll) / 2))) * wet + c.spin + (c.display?.roll??0);
   const a = w.axis === 'side' ? J.ry : J.rz, live = w.axis === 'none' ? 0 : amp;
   const rebound = .2 * live * Math.sin(B - .25);
   a[0] -= rebound;          // the trunk answers the tail
@@ -1277,7 +1279,7 @@ function swimmer(r: Rig, c: Cue, J: Joints): void {
   }
   for (let i = 0; i < N; i++) { const n = r.neck[i]; J.rz[n] = p.head * 0.4 / N; J.ry[n] = -(turn * w.limber * 0.5 + p.hyaw * 0.5) / N; }
   if (r.head >= 0) { J.ry[r.head] = -(N ? p.hyaw * 0.5 : p.hyaw + turn * w.limber * 0.25); if (w.axis === 'up') J.rz[r.head] += (N ? .5 : 1) * (c.power === undefined ? -a[0] : rebound); }
-  for (const n of r.fins) { const s = r.parts[n].side; J.rx[n] = s * (0.1 * Math.sin(B) * c.mv + 0.35 * c.dry); }
+  for (const n of r.fins) { const s = r.parts[n].side; J.rx[n] = s * (0.1 * Math.sin(B) * c.mv + 0.35 * c.dry + (c.display?.rise??0)*(.49+.19*Math.sin(c.t*7))); }
 }
 
 const step = new Float64Array(3);     // where the foot now being solved is in its stride: forward, up, and how far the body is off the ground

@@ -1,3 +1,5 @@
+import { isProgram } from '../core/marine.ts';
+import { callShow, canStar, chooseStage, showProblem } from './shows.ts';
 import { isMountain, mountainField } from './mountains.ts';
 import { prehistoricSite } from './paleontology.ts';
 import { diveRequest } from './diving.ts';
@@ -880,6 +882,12 @@ function planOffice(c: SimCore, cmd: Command): Plan {
       }) : no('They are not here any more.');
     }
     case 'setAdmission': return Number.isFinite(cmd.price) ? act(() => { s.admission = cents(clamp(cmd.price, 0, 20)); }) : no('That is not a price.');
+    case 'callShow': {
+      const b=c.d.byId.building(cmd.building);
+      if (!b || b.def!=='show_stadium') return no('Select a show stadium.');
+      const why=showProblem(c,b,b.program,true);
+      return why ? no(why) : act(()=>callShow(c,b));
+    }
     case 'talkInterval': {
       const b = c.d.byId.building(cmd.building);
       if (!b || b.def !== 'encounter' || ![7, 14, 30].includes(cmd.days)) return no('Choose a feeding talk and a schedule.');
@@ -990,6 +998,20 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'bulldoze': return planBulldoze(c, cmd);
     case 'removeBuilding': return planRemoveBuilding(c, cmd.id);
     case 'feedingSpot': return planFeedingSpot(c,cmd);
+    case 'marineProgram': {
+      const b=c.d.byId.building(cmd.building), p=cmd.program;
+      if (!b || b.def!=='show_stadium') return no('Select a show stadium.');
+      if (p!==null) {
+        if (!isProgram(p)) return no('Choose a name, a cast and one to six acts.');
+        if (p.tank && !chooseStage(c,b,p)) return no('Select a tank within eight tiles.');
+        if (p.cast.some(id=>{
+          const a=c.d.byId.animal(id);
+          return !a || a.exhibit!==p.tank || !canStar(a);
+        })) return no('Choose performers from the selected tank.');
+      }
+      if (same(p,b.program)) return no('This show is already on the schedule.');
+      return dress(()=>c.d.byId.building(cmd.building),'program',p?structuredClone(p):undefined);
+    }
     case 'lureCourse': return planCourse(c,cmd);
     case 'moveGate': return planGate(c, cmd);
     case 'paint': case 'zooColors': case 'stain': case 'signWords': case 'renovate': return planLook(c, cmd);

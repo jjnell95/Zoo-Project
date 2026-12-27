@@ -22,6 +22,7 @@ import { pinniped } from '../sim/coastal.ts';
 //   8. Tank animals set plan.swimmer, which waves the segments named tail, tail2, tail3, pitches and banks the body and brings breathers to
 //      the surface. Flippers, wings and arms are worked in plan.pose. Draw their fins with Shape.foil.
 import * as THREE from 'three';
+import { performancePose } from '../sim/shows.ts';
 import { combLocks } from './animals-locks.ts';
 import { art } from './asset-registry.ts';
 import { ArtSkin, stillPaint } from './art-skin.ts';
@@ -709,6 +710,7 @@ export class AnimalRenderer {
   private move(k: Actor, a: Animal, sim: Sim, w: World, alpha: number, time: number, dt: number, held: boolean, grown: number): void {
     const c = k.cue, r = k.rig, jump = Math.abs(a.x - a.px) + Math.abs(a.y - a.py) > 2;
     let x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), head = a.heading; const y = jump ? a.z : lerp(a.pz, a.z, alpha), star = this.cast.get(a.id);
+    c.display=a.act==='show' && sim.d ? performancePose(sim,a,alpha) : undefined;
     if (star) {      // the same round, in the pool in front of the seats
       const t = Math.atan2(z - star.cy, x - star.cx), c0 = Math.cos(star.turn), s0 = Math.sin(star.turn), { ring } = star, lx = ring.x + Math.cos(t) * ring.rx, lz = ring.z + Math.sin(t) * ring.rz, dx = -Math.sin(t) * ring.rx, dz = Math.cos(t) * ring.rz;
       x = star.x + lx * c0 + lz * s0; z = star.z - lx * s0 + lz * c0; head = Math.atan2(-dx * s0 + dz * c0, dx * c0 + dz * s0);
@@ -888,7 +890,8 @@ export class AnimalRenderer {
         this.splashes.blow(x + Math.cos(k.heading)*blowhole, top, z + Math.sin(k.heading)*blowhole, long);
       }
       if (out > 0.02 && was < 0.02) { c.leaps++; this.splashes.burst(x, top, z, long * 0.55); } else if (out < 0.02 && was > 0.02) this.splashes.burst(x, top, z, long);
-      if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
+      if (c.display) c.spin=0;
+      else if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }
       k.sink = lerp(-c.air * (1 - c.over) * (TANK_DEPTH + (S.ride ?? 0) * k.scale - y), Math.min(0, r.belly) * k.scale, c.dry);
     } else if(c.porpoise){
       const {t,under,air}=c.porpoise,len=r.spec.len*k.scale;

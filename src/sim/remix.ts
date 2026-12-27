@@ -23,6 +23,7 @@ function facility(b:Building):Building {
   const {id,def,x,y,rot,price,open,paint,words,facade,feeding,course}=b;
   return {id,def,x,y,rot,price,open,condition:100,queue:0,used:0,income:0,incomeLast:0,litterLoad:0,
     ...(paint?{paint:[...paint]}:{}),...(words?{words}:{}),...(facade?{facade:{...facade}}:{}),
+    ...(b.program?{program:structuredClone(b.program)}:{}),
     ...(course?{course:[...course]}:{}),
     ...(feeding?{feeding:{days:feeding.days,next:LEAD,until:0,exhibit:0,tile:-1,animal:0,guide:0,sessions:0,last:0,watched:0}}:{})};
 }
@@ -88,6 +89,8 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
     }
     if(from.pedigree)s.pedigree=structuredClone(from.pedigree);
   }
+  const cast=new Set(s.animals.map(a=>a.id));
+  for(const b of s.buildings)if(b.program)b.program.cast=b.program.cast.filter(id=>cast.has(id));
   if(from.transport?.length)s.transport=structuredClone(from.transport).map(l=>({...l,riders:0,started:0}));
   else delete s.transport;
   // Rebuild the spatial indexes on the copied park before using them.

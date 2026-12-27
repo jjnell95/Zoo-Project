@@ -162,7 +162,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     return v === now && v === had ? [] : [{ t, v, cost: id && v !== had ? EDGINGS[id].cost : 0 }];
   });
   // The look of what stands there already. Whatever the blueprint names goes on, as free as any coat of paint.
-  const looks = p.stands.flatMap((b, k) => { const was = stays.has(k) ? building(on(b.y * p.w + b.x)) : undefined, next = was && finish({ ...was }, b); return was && next && !(same(next.paint, was.paint) && same(next.facade, was.facade) && same(next.course,was.course) && next.words === was.words) ? [next] : []; });
+  const looks = p.stands.flatMap((b, k) => { const was = stays.has(k) ? building(on(b.y * p.w + b.x)) : undefined, next = was && finish({ ...was }, b); return was && next && !(same(next.paint, was.paint) && same(next.facade, was.facade) && same(next.course,was.course) && same(next.program,was.program) && next.words === was.words) ? [next] : []; });
   const coats = standing ? p.rooms.flatMap(r => { const e = room(on(r.at)); return e && r.stain && e.stain !== r.stain && hasWood(c, e) ? [{ id: e.id, stain: r.stain }] : []; }) : [];
   const rails = [...fences].filter(([e, v]) => barrier(e) !== v || w.barrierCond[e] < 100), beds = p.plants.filter(q => !keptPlants.has(q)), stands = p.stands.map((b, k) => ({ b, k })).filter(({ k }) => !stays.has(k));
   if (taken) { const plain = around(c, lift, own); if (plain) for (const t of lift.ground) if (!own.has(t) && !have(t, plain) && !building(t) && !plants(t).length) soils.push({ t, soil: plain }); }
@@ -189,12 +189,13 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     for (const { t, v } of paths) { setByte(ed, w.path, t, v); ed.touched.paths.add(t); }
     if (trims.some(q => q.v)) w.edging ??= new Uint8Array(w.w * w.h);
     for (const { t, v } of trims) { setByte(ed, w.edging!, t, v); ed.touched.paths.add(t); }
-    for (const { id, paint, words, facade, course } of looks) { const find = () => c.d.byId.building(id); dress(find, 'paint', paint).build!(ed); dress(find, 'words', words).build!(ed); dress(find, 'facade', facade).build!(ed); if(course||find()?.course)dress(find,'course',course).build!(ed); }
+    for (const { id, paint, words, facade, course, program } of looks) { const find = () => c.d.byId.building(id); dress(find, 'paint', paint).build!(ed); dress(find, 'words', words).build!(ed); dress(find, 'facade', facade).build!(ed); if(program)dress(find,'program',program).build!(ed); if(course||find()?.course)dress(find,'course',course).build!(ed); }
     for (const { id, stain } of coats) dress(() => c.d.byId.exhibit(id), 'stain', stain).build!(ed);
     for (const [e, v] of rails) bytes(e, v);
     for (const { b, k } of stands) {
       const was = taken?.stands[k], next = finish(freshBuilding(c, { ...b, x: x0 + b.x, y: y0 + b.y }), b);
       // A building that only changes its place keeps its till, its price and its wear.
+      if(was?.program)next.program=structuredClone(was.program);
       if (was) { const { price, open, condition, income, incomeLast, used, litterLoad } = was; Object.assign(next, { price, open, condition, income, incomeLast, used, litterLoad }); }
       putBuilding(c, ed, next); made.set(k, next);
     }

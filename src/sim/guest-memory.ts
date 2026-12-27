@@ -17,6 +17,7 @@ export interface Visit {
   cooledUntil?: number;         // tick the effect of walking through a mister wears off
   sunhat?: boolean;             // purchased for the outing
   umbrella?: boolean;
+  ticket?: { start:number; count:number; price:number }; // show reservation, payable after the last act
   feeding?: number;             // scheduled start of the talk being attended
   stamps?: { mark: Stamp; source: SpeciesId | BuildingId }[];  // first encounter of each kind, in order
   at: number;                    // path tile they are on, or last were

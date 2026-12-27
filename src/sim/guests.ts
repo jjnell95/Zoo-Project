@@ -887,7 +887,10 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     decide(s, g, v);
     return;
   }
-  if (price > 0) {
+  const reserved = def.role==='show' && b.show?.bill;
+  if (reserved) v.ticket={ start:b.show!.next, count:n, price };
+  else delete v.ticket;
+  if (!reserved && price > 0) {
     const bill = cents(price * n), take = cents(bill * (def.margin ?? 1) * v.parties);
     g.money = cents(g.money - bill); g.spent = cents(g.spent + bill);
     b.income = cents(b.income + take);
@@ -901,7 +904,7 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     if (ratio > 1.25) { feel(g, -4 * Math.min(1, ratio - 1)); if (chance(s.state, 0.3)) remark(s, g, v, 'pricey', { building: b.def, price }, 3); }
     else if (ratio < 0.72 && chance(s.state, 0.25)) remark(s, g, v, 'bargain', { building: b.def, price });
   }
-  if (b.def !== 'encounter') b.used += n * v.parties;
+  if (!reserved && b.def !== 'encounter') b.used += n * v.parties;
   v.slot = 0;
   while (c.serving.some(o => o.visit!.slot === v.slot)) v.slot++;
   c.serving.push(g);
@@ -924,6 +927,17 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id), st = s.state;
   if (c) {
     const { b, def } = c, r = def.relief ?? {}, about = { building: b.def };
+    if (def.role==='show' && v.ticket) {
+      const {start,count,price}=v.ticket;
+      delete v.ticket;
+      if (b.show?.last!==start) { shun(s,v,b.id,90); decide(s,g,v); return; }
+      b.used+=count*v.parties;
+      if (price>0) {
+        const bill=cents(price*count), take=cents(bill*(def.margin??1)*v.parties);
+        g.money=cents(g.money-bill); g.spent=cents(g.spent+bill);
+        b.income=cents(b.income+take); s.book('rides',take,g.x,g.y);
+      }
+    }
     if (b.def === 'encounter') {
       const f = b.feeding;
       if (!f || !v.feeding || f.last !== v.feeding) { shun(s, v, b.id, 120); decide(s, g, v); return; }
@@ -1094,6 +1108,10 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
     case 'use': case 'rest': {
       const c = services(s).byId.get(g.goal.id);
       if (!c) { decide(s, g, v); return; }
+      if (c.def.role==='show' && !v.line && v.ticket && c.b.show?.last!==v.ticket.start &&
+          (!c.b.open || !c.b.show?.tank || c.b.show.next!==v.ticket.start)) {
+        delete v.ticket; shun(s,v,c.b.id,90); decide(s,g,v); return;
+      }
       if (c.b.def === 'encounter' && (!c.b.open || !v.feeding || (v.feeding !== c.b.feeding?.next && v.feeding !== c.b.feeding?.last))) {
         shun(s, v, c.b.id, 90); decide(s, g, v); return;
       }

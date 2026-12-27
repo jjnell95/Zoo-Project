@@ -31,6 +31,7 @@ export class PortraitSight {
   /** The posts it climbs between. A slim one never hides much. */
   posts: readonly { x: number; y: number; rim: number }[] = [];
   ledge?:{x:number;y:number};
+  venue?:number; // the live stage is part of the subject
   shares(x: number, z: number) {
     if(this.ledge&&Math.hypot(this.ledge.x-x,this.ledge.y-z)<.21)return true;
     for (const p of this.posts) if (p.x === x && p.y === z && (p.rim < .5 || ((x - this.x) * this.eye.x + (z - this.z) * this.eye.z) / this.cos < .55)) return true;
@@ -118,6 +119,17 @@ export class Rig {
 
   /** Start with a three-quarter view from the nearer side. On resize, fit
    * the animal to the new aspect ratio without undoing a manual turn. */
+  /** Aim from the water side and leave headroom for the highest breach.
+   * Subsequent frames keep the player's own angle and magnification. */
+  audience(at: Subject, yaw:number, tank:boolean) {
+    this.sceneKey=''; this.handTurn=false;
+    this.yaw=yaw; this.pitch=tank?.53:.48;
+    this.bodySpan=Math.max(tank?6.95:5.1,(tank?4.6:3.05)*this.framedAspect);
+    this.span=this.goalSpan=this.bodySpan;
+    this.spin=this.glide=this.anchor=null;
+    this.chase=at;
+    this.axes(); this.centre(at); this.apply();
+  }
   portrait(at: Subject, length: number, height: number, heading?: number, tucked = 0, wingspan = 0, meal = false) {
     if (!this.close) return;
     if (heading !== undefined) {
