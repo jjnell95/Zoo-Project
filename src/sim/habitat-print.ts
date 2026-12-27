@@ -151,7 +151,8 @@ export function habitatPrint(s:Sim,p:Enclosure) {
     const put=(def:'lamp'|'exhibit_sign'|'bench'|'bin',x:number,y:number,rot:0|2=0)=>{
       const free=(x:number,y:number)=>inside(print,x,y) && print.path[at(x,y)] && !print.stands.some(b=>b.x===x && b.y===y);
       if(!free(x,y)) {
-        if(!drawing)return;
+        if(!drawing&&p.walk!=='front')return;
+        // A narrow front walk can put the lamps on the bench and bin.
         // Follow a hand-drawn edge when the middle has a deep notch.
         let best=Infinity,bx=x,by=y;
         for(let j=0;j<h;j++)for(let i=0;i<w;i++){

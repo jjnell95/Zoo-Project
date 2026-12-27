@@ -1,3 +1,4 @@
+import { compactWalk } from './compact-walk.ts';
 import { CORNERS, type Corner } from '../sim/walk-corners.ts';
 import { walkBoard } from './walk-board.ts';
 import { EDGINGS, EDGING_IDS, PATHS, PATH_IDS, SPECIES, SPECIES_IDS } from '../content/index.ts';
@@ -102,6 +103,15 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   }),{icon:'plus',kind:'main'});
   const use=btn('Add my design',()=>change(()=>append(structuredClone(first))),
     {title:'Add the current habitat from the designer to this walk.'});
+  const fit=btn('Fit to space',()=>{
+    const editor=compactWalk(app,row,draft,turn,index,(proposal,selected)=>{
+      fill(shell,main,foot);
+      if(proposal)change(()=>{row=proposal;index=selected??index;});
+      else render();
+      scroll();
+    });
+    fill(shell,editor);scroll();
+  },{icon:'expand',title:'Resize exhibits to save space while keeping the full groups and their furnishings.'});
   const reset=btn('Start over',()=>change(()=>{row=newRow(first);index=0;}),{kind:'quiet',title:'Start a new walk with the current habitat. You can undo this.'});
   const balance=btn('Balance sides',()=>change(()=>balanceRow(row)),{icon:'grid',title:'Find the most compact split between the two sides.'});
   const line=btn('One side',()=>change(()=>{for(const q of row.plots)q.side=0;}),{title:'Move all exhibits to the same side.'});
@@ -136,7 +146,7 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   const right=h('div',{class:'pz-right'},h('div',{class:'rw-add'},browse,selector,add),
     h('div',{class:'rw-balance'},balance,line,use),list,note);
   const main=h('div',{class:'pz-body rw-main'},left,right);
-  const foot=h('div',{class:'pz-footer'},h('div',null,size,price),receipt,btn('Back to habitat',back,{icon:'left'}),save,place);
+  const foot=h('div',{class:'pz-footer'},h('div',null,size,price),receipt,btn('Back to habitat',back,{icon:'left'}),fit,save,place);
   const shell=h('div',{class:'rw-sheet'},main,foot);
   function open(i:number){
     const q=row.plots[i],draft=structuredClone(facing(row,q.design));

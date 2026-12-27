@@ -38,9 +38,13 @@ export function rowHabitat(s:Sim,id:SpeciesId):Enclosure{
   return {...newEnclosure(s,id),...habitatSize(id,'box'),shape:'box',walk:'front',wide:false};
 }
 
+/** These use coordinates or individual fence sections. They stay
+ * exactly as drawn in every automatic arrangement of the walk. */
+export const positioned=(p:Enclosure)=>!!(p.drawing||p.sections||p.paint||p.arrangement||p.elevations||p.feedingSpot||p.course);
+
 /** Never redraw a player's custom outline to gain a shared panel. */
 export function facing(row:ExhibitRow,p:Enclosure):Enclosure{
-  const square=row.straight&&!p.drawing&&!p.sections&&!p.paint&&!p.arrangement&&!p.elevations&&!p.feedingSpot&&!p.course;
+  const square=row.straight&&!positioned(p);
   return {...p,...(square?{shape:'box' as const}:{}),walk:'front',wide:false,surface:row.surface,edging:row.edging};
 }
 
@@ -188,6 +192,12 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
   for(const {stand,start,end} of seats){
     let best=-1,dist=Infinity;
     for(let x=start;x<end;x++){
+      const t=x+w*stand.y,d=Math.abs(stand.x-x);
+      if(path[t]&&!taken.has(t)&&d<dist){best=x;dist=d;}
+    }
+    // A bench or lamp can move to a free bay along the same path.
+    // A sign must stay in front of the habitat it describes.
+    if(best<0&&stand.def!=='exhibit_sign')for(let x=0;x<w;x++){
       const t=x+w*stand.y,d=Math.abs(stand.x-x);
       if(path[t]&&!taken.has(t)&&d<dist){best=x;dist=d;}
     }

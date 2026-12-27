@@ -57,3 +57,33 @@
 .rw-map:active {cursor:grabbing;}
 .rw-item .rw-num {border-radius:50%;min-width:1.46rem;text-align:center;background:#143d35;color:#ffefc6;margin-left:.34rem;line-height:1.46rem;}
 .rw-item[aria-pressed=true] .rw-num {color:#143d35;background:#ffd786;}
+
+/* Fit to space */
+.cw-controls {display:grid;grid-template-columns:minmax(0,.55fr) minmax(0,.55fr) minmax(0,1.2fr);gap:.57rem;align-items:end;}
+.cw-controls label {min-width:0;display:grid;gap:.2rem;color:#254a33;font-weight:700;font-size:.89rem;}
+.cw-controls input,.cw-controls select {min-width:0;width:100%;padding:.4rem .52rem;font-size:1rem;}
+.cw-board {position:relative;background:radial-gradient(#3d7060,#183f36);border-radius:.85rem;
+  box-shadow:inset 0 .18rem .6rem #091e176b;min-height:21rem;flex:1 0 auto;}
+.cw-board .pz-tabs {position:absolute;top:.65rem;left:50%;transform:translateX(-50%);}
+.cw-board .btn {font-size:.92rem;min-height:1.84rem;padding:.23rem .84rem;}
+.cw-board .rw-map {top:3.22rem;height:calc(100% - 5.63rem);cursor:pointer;}
+.cw-board>b {position:absolute;bottom:.56rem;text-align:center;color:#fff4ce;left:0;width:100%;}
+.cw-heading {display:flex;justify-content:space-between;align-items:baseline;color:#195337;padding-right:.23rem;}
+.cw-heading>b:first-child {font-size:1.21rem;}
+.cw-heading>b:last-child {font-size:.89rem;}
+.cw-list {padding-block:.49rem;height:clamp(19rem,42vh,25rem);gap:.38rem;}
+.cw-list .rw-card {grid-template-columns:minmax(0,1fr) 3.46rem;flex-shrink:0;}
+.cw-list .rw-card:has([aria-pressed=true]) {background:#f8ffdf;border-color:#3d7d52;box-shadow:inset 0 0 0 1px #3d7d52;}
+.cw-list input {width:1.1rem;height:1.1rem;accent-color:#146249;justify-self:center;cursor:pointer;}
+.cw-list input:disabled {cursor:default;}
+.cw-list .rw-card>b {text-align:center;font-size:.88rem;color:#245e33;}
+.cw-list .rw-item small {font-variant-numeric:tabular-nums;}
+.cw-sheet .pz-footer .btn[hidden] {display:none;}
+@media(max-height:760px) and (min-width:851px){
+  .cw-board {min-height:17rem;}
+  .cw-list {height:16.2rem;}
+}
+@media(max-width:850px) {
+  .cw-list {height:14.2rem;}
+  .cw-board {min-height:18rem;}
+}

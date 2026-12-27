@@ -223,7 +223,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     const size=k==='width'||k==='depth',factor=size?1:100;
     const value=()=>String(Math.round(p[k]*factor))+(size?'':'%');
     const amount=h('b',null,value());
-    const el=h('input',{type:'range','aria-label':label,min:size?p.drawing?4:6:0,max:size?28:160,step:size?1:10,value:Math.round(p[k]*factor)});
+    const el=h('input',{type:'range','aria-label':label,min:size?p.drawing?4:5:0,max:size?28:160,step:size?1:10,value:Math.round(p[k]*factor)});
     el.oninput=()=>{p[k]=Number(el.value)/factor;amount.textContent=value();update();};
     return field([label,amount],el);
   };

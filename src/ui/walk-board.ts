@@ -7,7 +7,7 @@ import { h } from './dom.ts';
 
 /** Give the second side of a tall tank equal visibility. The drawing
  * and hit test both follow the final rotation, including irregular pens. */
-export function walkBoard(choose:(i:number)=>void,swap:(i:number,j:number)=>void,edit:(i:number)=>void){
+export function walkBoard(choose:(i:number)=>void,swap?:(i:number,j:number)=>void,edit?:(i:number)=>void){
   const canvas=h('canvas',{class:'rw-map','aria-label':'Walk floor plan',hidden:true});
   const ctx=canvas.getContext('2d')!;
   let source:Blueprint|undefined,paper:HTMLCanvasElement,selected=-1,drag=-1,target=-1;
@@ -73,7 +73,8 @@ export function walkBoard(choose:(i:number)=>void,swap:(i:number,j:number)=>void
     if(!e.isPrimary||e.button!==0)return;
     drag=aim(e);
     if(drag<0)return;
-    canvas.setPointerCapture(e.pointerId);choose(drag);
+    if(swap)canvas.setPointerCapture(e.pointerId);
+    choose(drag);
   };
   canvas.onpointermove=e=>{
     if(!canvas.hasPointerCapture(e.pointerId))return;
@@ -83,10 +84,10 @@ export function walkBoard(choose:(i:number)=>void,swap:(i:number,j:number)=>void
   canvas.onpointerup=e=>{
     if(!canvas.hasPointerCapture(e.pointerId))return;
     const i=drag,j=aim(e);target=drag=-1;
-    if(i>=0&&j>=0&&j!==i)swap(i,j);else paint();
+    if(i>=0&&j>=0&&j!==i)swap?.(i,j);else paint();
   };
   canvas.onlostpointercapture=()=>{drag=target=-1;paint();};
-  canvas.ondblclick=e=>{const i=aim(e);if(i>=0)edit(i);};
+  canvas.ondblclick=e=>{const i=aim(e);if(i>=0)edit?.(i);};
   function show(p:Blueprint|undefined,i:number,visible:boolean){
     canvas.hidden=!visible||!p;
     if(canvas.hidden||!p)return;
