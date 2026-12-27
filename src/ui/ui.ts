@@ -17,6 +17,7 @@ import { feedingSpot } from './feeding-spot.ts';
 import { editCourse } from './lure-course.ts';
 import { editFence } from './exhibit-fence.ts';
 import { editTerrain } from './exhibit-terrain.ts';
+import { neighborDialog } from './neighbor-sites.ts';
 import { arrivals } from './exhibit-plan.ts';
 import { habitatDesigner } from './habitat-designer.ts';
 import { ParkView } from './park-view.ts';
@@ -37,7 +38,7 @@ import { grown } from '../sim/animal-memory.ts';
 import type { Game, Ui, NewGame, Sfx } from '../core/game.ts';
 import type { Command, OverlayId, Outcome, Ref, ScenarioDef, Sim, SpeciesId } from '../core/types.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import type { App, Category, Client, ListId, PortraitKind } from './app.ts';
+import type { App, Category, Client, HabitatTarget, ListId, PortraitKind } from './app.ts';
 import { h, isPhone, reducedMotion } from './dom.ts';
 import { icon } from './icons.ts';
 import { loadPrefs, savePrefs } from './prefs.ts';
@@ -159,6 +160,22 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     editCourse(id){app.sfx('open');dialogs.show('Set chase course',close=>editCourse(app,id,close),{cls:'plaza habitat-designer edit-course'});},
     editFence(id){app.sfx('open');dialogs.show('Edit exhibit fence',close=>editFence(app,id,close),{cls:'plaza habitat-designer edit-fence'});},
     editTerrain(id){app.sfx('open');dialogs.show('Edit exhibit terrain',close=>editTerrain(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
+    neighbor(id){
+      const e=app.sim().d.byId.exhibit(id);
+      if(!e)return;
+      const target:HabitatTarget={name:e.name,nextTo:id,preview(draft,adopt){
+        app.tools.set(null);app.follow(null);app.select(null);app.dock(null);
+        const start=game.view.center();
+        let stay=false;
+        dialogs.show('Build next door',close=>neighborDialog(app,id,draft,adopt,()=>{
+          close();app.habitat(undefined,target);
+        },()=>{stay=true;close();},offCentre),{cls:'next-door',onClose:()=>{
+          game.view.setGhost(null);
+          if(!stay&&app.playing())game.view.focus(start.x,start.y,start.zoom);
+        }});
+      }};
+      app.habitat(undefined,target);
+    },
     arrivals(id){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close),{cls:'group-plan'});},
     habitat(species,target) { app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target),{cls:'plaza habitat-designer'}); },
     chooseGroup(id){

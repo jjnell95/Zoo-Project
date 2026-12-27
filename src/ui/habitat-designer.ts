@@ -36,25 +36,29 @@ import { keepPrint } from './blueprints.ts';
 import { h, fill, type Child } from './dom.ts';
 import { BIOME, money, plural } from './text.ts';
 
-const drafts=new WeakMap<Sim,Enclosure>();
-const replaced=new WeakMap<Sim,{plan:Enclosure;turn:Rot;flip:boolean}>();
+const drafts=new WeakMap<Sim|HabitatTarget,Enclosure>();
+const comparing=new WeakMap<HabitatTarget,{turn:Rot;flip:boolean;adopt:boolean}>();
+const replaced=new WeakMap<Sim|HabitatTarget,{plan:Enclosure;turn:Rot;flip:boolean}>();
 const names=[...SPECIES_IDS].sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name));
 let serial=0;
 const keys=<T extends object>(obj:T)=>Object.keys(obj) as (keyof T)[];
 
 export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget) {
   const sim=app.sim(), available=names.filter(id=>sim.canBuy(id).ok);
-  const previous=drafts.get(sim);
+  const key=target?.nextTo?target:sim;
+  const previous=drafts.get(key),comparison=target&&comparing.get(target);
+  const tank=target?.nextTo&&sim.d.byId.exhibit(target.nextTo)?.tank;
   const goals=sim.state.design?.wishlist??[];
   const population=new Map<SpeciesId,number>();
   for(const a of sim.state.animals)population.set(a.species,1+(population.get(a.species)??0));
-  const fallback=goals.find(id=>available.includes(id)&&!population.has(id))??(available.includes('zebra')?'zebra':available[0]);
+  const fallback=tank&&available.includes('clownfish')?'clownfish':goals.find(id=>available.includes(id)&&!population.has(id))??(available.includes('zebra')?'zebra':available[0]);
   if(!fallback)return h('p',null,'No species are available to adopt yet. Check the research page.');
   let p=previous&&(!pick||previous.species===pick)?previous:newEnclosure(sim,pick??fallback);
-  drafts.set(sim,p);
+  if(!previous&&target?.nextTo)Object.assign(p,{shape:'box',walk:'front',wide:false,...habitatSize(p.species,'box')});
+  drafts.set(key,p);
   const layers:Layer[]=['canopy','undergrowth','stone'];
   const tabs=['Animals','Enclosure','Terrain','Enrichment','Paths'] as const;
-  let draft:Blueprint|undefined, tab:typeof tabs[number]|'Suitability'|'Planting'='Animals', turn:Rot=0, flip=false;
+  let draft:Blueprint|undefined, tab:typeof tabs[number]|'Suitability'|'Planting'='Animals', turn:Rot=comparison?.turn??0, flip=comparison?.flip??false;
   const art=h('img',{alt:'Habitat model',draggable:'false'});
   let activeGroup:SpeciesId|undefined;
   const controls=h('div',{class:'pz-controls'});
@@ -64,16 +68,19 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   const notice=h('span',{class:'pz-notice',role:'status'});
   const name=h('input',{type:'text',value:p.name,'aria-label':'Habitat name',maxlength:MOST_WORDS,autocomplete:'off',placeholder:'Habitat name'});
   const animal=h('div',{class:'hp-species'});
-  const adopt=h('input',{type:'checkbox'});adopt.checked=true;
+  const adopt=h('input',{type:'checkbox'});adopt.checked=comparison?.adopt??true;
   const save=btn('Save blueprint',()=>{
     if(!draft)return;
     const r=keepPrint(draft,draft.name);
     if(typeof r==='string'){notice.textContent=r;app.sfx('deny');return;}
     save.disabled=true;notice.textContent='Saved in Blueprints';app.sfx('good');
   },{icon:'save'});
-  const place=btn(target?'Find sites':'Place habitat',()=>{
+  const place=btn(target?.nextTo?'Compare sites':target?'Find sites':'Place habitat',()=>{
     if(!draft)return;
-    if(target){close();target.preview(draft,adopt.checked);return;}
+    if(target){
+      if(target.nextTo)comparing.set(target,{turn,flip,adopt:adopt.checked});
+      close();target.preview(draft,adopt.checked);return;
+    }
     close();app.dock('blueprints');
     app.tools.take({id:'he'+(++serial),print:draft,edits:sim.edits,adopt:adopt.checked});
     app.toast('Choose a site. Rotate with R or mirror with F. Adopt after building.');
@@ -95,7 +102,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     for(const k of ['walk','surface','edging','wide','lamps','sign','benches','shape'] as const) Object.assign(p,{[k]:before[k]});
     if(before.drawing) Object.assign(p,{drawing:before.drawing,width:before.width,depth:before.depth});
     else Object.assign(p,habitatSize(id,p.shape));
-    drafts.set(sim,p);
+    drafts.set(key,p);
     name.value=p.name;
     showAnimal();render();app.sfx('animal',{species:id});
   }
@@ -161,7 +168,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     status.textContent=sim.state.freeBuild?'Unlimited funds':'Up to '+money(cost);
     area.textContent=plural(layout.area,'habitat tile')+' · '+plural(draft.plants.length,'plant');
     dim.textContent=draft.w+' × '+draft.h+' tiles';
-    if(target && p.walk==='none')place.disabled=true;
+    if(target && !target.nextTo && p.walk==='none')place.disabled=true;
     const stands=draft.stands;
     const wet=draft.soil.filter(t=>t&&TERRAIN[t].water).length;
     const full=sp.water!=='aquatic'&&wet>=layout.area;
@@ -175,7 +182,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     const missed=[...p.shelter?[p.shelter]:[],...p.toys??[]].find(id=>!stands.some(b=>b.def===id));
     const reel=draft.stands.find(q=>q.def==='lure_reel'),paths=reel&&sketchLanes(draft,reel);
     const blocked=paths&&!(reel?.course?paths.valid(reel.course):paths.automatic());
-    const warning=noSalt?'Paint some salt water under Terrain before inviting animals.':full?'Leave some dry ground. Use Paint terrain to change the shoreline.':missed?'No room for '+BUILDINGS[missed].name+'. Increase the enclosure size or change the layout.':target && p.walk==='none'?'Add a viewing path under Paths to link the habitat to '+target.name+'.':
+    const warning=noSalt?'Paint some salt water under Terrain before inviting animals.':full?'Leave some dry ground. Use Paint terrain to change the shoreline.':missed?'No room for '+BUILDINGS[missed].name+'. Increase the enclosure size or change the layout.':target && !target.nextTo && p.walk==='none'?'Add a viewing path under Paths to link the habitat to '+target.name+'.':
       blocked?'Chase course blocked. Choose a start under Enrichment or move the reel.':
       reason || (shortage>0?'Add '+plural(shortage,'tile')+' for this group, or choose Fit group.':
       sp.water==='aquatic' && !p.filter?'Build near a water filter or add one under Terrain.':
@@ -183,7 +190,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
       p.walk!=='none'&&!fenceStats(draftSections(layout.print,[]),new Map(layout.print.fence)).open?
         'No clear viewing panels by a path. Choose Fence sections to add one.':
       !p.foliage && sp.water!=='aquatic'?'You can plant the enclosure by hand after building.':'');
-    hint.textContent=warning||(target?'Preview sites a short walk from '+target.name+'. You can compare them before building.':
+    hint.textContent=warning||(target?.nextTo?'Compare shared fences and viewing paths beside '+target.name+'.':target?'Preview sites a short walk from '+target.name+'. You can compare them before building.':
       p.neighbors?.length?'This layout fits the selected groups. You can adopt them separately after building.':
       p.groups?'This layout fits your group. Place the exhibit to adopt the animals.':
       'This layout fits a starter group. Place the enclosure first, then adopt the animals.');
@@ -404,17 +411,17 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     (light,large)=>draft&&dim.textContent?
       app.game.view.design(draft,large?960:620,undefined,adopt.checked,light):'');
   const restore=iconBtn('undo','Restore previous habitat draft',()=>{
-    const before=replaced.get(sim);if(!before)return;
-    replaced.delete(sim);
+    const before=replaced.get(key);if(!before)return;
+    replaced.delete(key);
     applyDraft(before.plan,before.turn,before.flip);
   });
-  restore.hidden=!replaced.has(sim);
+  restore.hidden=!replaced.has(key);
   const plans=btn('Nature plans',()=>{
     const panel=sheet.closest('.modal-body'),scroll=panel?.scrollTop;
     fill(sheet,browseNature(app,p.species,(next,rotation=0)=>{
       fill(sheet,main,foot);
       if(next){
-        replaced.set(sim,{plan:p,turn,flip});
+        replaced.set(key,{plan:p,turn,flip});
         applyDraft(next,rotation,false);
       }else plans.focus({preventScroll:true});
       if(panel)panel.scrollTop=next?0:scroll??0;
@@ -424,11 +431,11 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   },{icon:'tree',title:'Explore editable habitats from six biomes'});
   function applyDraft(plan:Enclosure,rotation:Rot,mirror:boolean){
     p=plan;turn=rotation;flip=mirror;tab='Animals';activeGroup=undefined;
-    drafts.set(sim,p);
+    drafts.set(key,p);
     name.value=p.name;
     species.value=p.species;
     species.dispatchEvent(new Event('change'));
-    restore.hidden=!replaced.has(sim);
+    restore.hidden=!replaced.has(key);
     showAnimal();render();
     plans.focus({preventScroll:true});
   }

@@ -19,7 +19,7 @@ export interface Question { title: string; body: string; yes: string; no?: strin
 /** The animals the player is working for, so that the catalog can say what they like. */
 export interface Client { species: SpeciesId[]; exhibit: number }
 
-export interface HabitatTarget { name:string; preview(print:Blueprint,adopt:boolean):void }
+export interface HabitatTarget { name:string; nextTo?:number; preview(print:Blueprint,adopt:boolean):void }
 export interface App {
   game: Game; root: HTMLElement; prefs: Prefs; tools: Tools;
   /** The running zoo. Only in-play panels call this. */
@@ -36,6 +36,7 @@ export interface App {
   transport(id?: number): void;
   plaza(station?: number): void;
   habitat(species?:SpeciesId,target?:HabitatTarget):void;
+  neighbor(exhibit:number):void;
   arrivals(exhibit:number):void;
   editTerrain(exhibit:number):void;
   editFence(exhibit:number):void;

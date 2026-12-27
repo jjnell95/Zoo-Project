@@ -143,6 +143,7 @@ export class Inspector {
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
         bb.show(btn('Edit fence',()=>app.editFence(id),{icon:'wall'}),()=>!E().tank),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
+        btn('Build next door',()=>app.neighbor(id),{icon:'plus',title:'Compare sites along this fence or across a viewing path'}),
         e.tank&&bb.swap(h('div',{class:'dive-action'}),()=>{
           const diver=sim.state.staff.find(p=>divingAt(p,id));
           return diver?String(diver.id)+Boolean(diver.dive):diveIssue(sim,E())||

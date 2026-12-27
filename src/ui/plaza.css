@@ -709,3 +709,26 @@
 }
 .hp-roof-info {font-size:.82rem;line-height:1.22;color:#594b2e}
 .hp-roof-info b {color:#235338}
+
+/* Compare neighboring plots against the full park. */
+.veil:has(.modal.next-door) {background:none;justify-items:start;padding-left:.6rem;}
+.modal.next-door {width:21rem;}
+.next-door .modal-body {padding:.65rem;}
+.nd-body {display:grid;gap:.65rem;font-size:.92rem;}
+.nd-body small {display:block;font-size:.87rem;}
+.nd-name,.nd-cycle,.nd-price,.nd-body label,.nd-options {display:flex;align-items:center;gap:.45rem;}
+.nd-name {overflow-wrap:anywhere;}
+.nd-name img,.nd-name canvas,.nd-name> :first-child:not(div) {width:3rem;height:3rem;object-fit:contain;}
+.nd-name b {font-size:1.08rem;}
+.nd-tabs {display:flex;gap:.15rem;}
+.nd-tabs .btn,.nd-options .btn {flex:1;padding:.3rem .15rem;font-size:.85rem;}
+.mm .next-door .nd-tabs .btn[aria-pressed=true] {background:#1d513f;color:#fff3cf;border-color:#143c30;text-shadow:0 1px #163527;}
+.nd-cycle,.nd-price,.nd-stats div {display:flex;justify-content:space-between;align-items:center;}
+.nd-cycle .ib {width:2.15rem;height:2rem;}
+.nd-stats {display:grid;gap:.25rem;align-content:start;border:1px solid #b69a66;border-radius:.35rem;padding:.5rem .65rem;background:#fff7e1;min-height:8.5rem;}
+.nd-stats>b {margin-bottom:.18rem;color:#1c503a;}
+.nd-keep {color:#165944;}
+.nd-change {color:#974108;font-weight:bold;}
+.nd-price {padding-top:.6rem;border-top:1px solid #b19155;}
+.nd-price .btn {flex:auto;}
+.nd-price>b {font-size:.9rem;}
