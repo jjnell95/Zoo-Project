@@ -1,3 +1,4 @@
+import { clamAt } from '../core/clams.ts';
 import { pinniped } from '../sim/coastal.ts';
 import { branchTree } from '../sim/lodge.ts';
 import { isSwan } from '../core/waterfowl.ts';
@@ -50,7 +51,7 @@ import { Springs } from './view-springs.ts';
 import { Mood } from './view-mood.ts';
 import { Lamps } from './view-lamps.ts';
 import { Motes } from './view-motes.ts';
-import { APRON, commonLevel, levelY } from './view-relief.ts';
+import { APRON, commonLevel, levelY, soilY } from './view-relief.ts';
 import { Edgings } from './view-edging.ts';
 import { carve, carved, wanted } from './view-lite.ts';
 import { enterTank, hitBox, hitGround, nearestEdge, type Beam } from './view-pick.ts';
@@ -299,7 +300,12 @@ export class Stage {
           const dx=watched.tx-at.x,dy=watched.ty-at.z;
           const catchPose=shellAt(watched,sim.state.tick-1+alpha);
           spot.x+=dx*.194;spot.y+=dy*.194;
-          if(catchPose){
+          const clam=clamAt(watched,sim.state.tick-1+alpha);
+          if(clam){
+            spot.up-=f.length*.066*clam.down;
+            length=f.length*1.02;height=Math.max(f.height,f.length*.509);
+            rig.activity('clams',watched.biteHeading??watched.heading,1.247,length,height);
+          }else if(catchPose){
             // Follow the shell from the stony bed to the paws in the air.
             spot.up+=f.length*(-.099+.174*catchPose.climb);
             length=f.length*1.09;height=Math.max(f.height,f.length*(.542+.176*catchPose.lift));
@@ -416,6 +422,13 @@ export class Stage {
         }else rig.activity('',0,0,0,0);
         const up = watched.aloft, net = up && treetops(sim), posts = net ? [...net.stops.values()].filter(p => p.exhibit === watched.exhibit) : [], post = net && net.stops.get(up.at);
         sight = new PortraitSight(rig.toEye, spot.x, spot.up - height * .5, spot.y, Math.max(.25, length * .53), height, CANOPY_BIRDS.has(watched.species) || !!post && post.tree, this.print);
+        const dip=clamAt(watched,sim.state.tick-1+alpha);
+        const depth=dip?.down??f.dive;
+        if(depth&&!sim.d.byId.exhibit(watched.exhibit)?.tank){
+          const x=dip?watched.tx:at.x,z=dip?watched.ty:at.z;
+          const y=soilY(sim.state.world,x,z,this.ground.relief);
+          sight.dive={x,y,z,span:Math.max(.547,f.length*.881),depth};
+        }
         if(rafting&&other){
           sight.swimmer={x:(at.x+other.x)*.5,z:(at.z+other.z)*.5,
             up:groundY(sim.state.world,at.x,at.z)+TANK_DEPTH,heading:watched.raft!.heading,

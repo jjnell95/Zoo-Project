@@ -1,3 +1,5 @@
+import { clamFood } from '../core/clams.ts';
+import { reefMenu, reefVisit, visitPlant } from './reef-life.ts';
 import { arriveWithSticks, gather, hasBranches, tendLodge } from './lodge.ts';
 import { waterfowl } from '../core/waterfowl.ts';
 import { familySwim, paddleTogether } from './brood.ts';
@@ -424,6 +426,10 @@ function decide(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly An
   if (hungry(s, a) && toTable(s, a, sp)) return;
   if(pinniped(sp.id)&&r.shore.length){
     const wet=wetAt(s,tileAt(s,a.x,a.y));
+    if(sp.id==='walrus'&&!a.sick&&a.energy>=44&&!hungry(s,a)&&reefMenu(s,a)&&chance(st,wet?.51:.28)){
+      const hunt=reefVisit(s,a,peers);
+      if(hunt){hunt();return;}
+    }
     if((a.energy<36||wet&&chance(st,.52))&&haulOut(s,a,sp,peers))return;
   }
   // A tired animal takes the first quiet opportunity for a proper nap.
@@ -773,6 +779,12 @@ export function behave(s: Sim, a: Animal, sp: SpeciesDef, r: Region, all: readon
     delete a.flight; a.z = 0; a.plan = null; settle(s,a,'idle',2,5);
   }
   if(a.plan==='brood'){paddleTogether(s,a,peers,was);return;}
+  if(clamFood(a)){
+    if(a.actUntil>tick&&!a.sick&&a.composure>=HIDE_BELOW&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&
+        visitPlant(s,a,peers,was))return;
+    delete a.biteHeading;
+    a.plan=null;settle(s,a,wetAt(s,here)?'swim':'idle',3,9);return;
+  }
   if(a.ledge?.start){keepLedge(s,a,r,peers);return;}
   if(a.familyWith||a.plan==='family')keepGreeting(s,a);
   if(a.displayWith)checkDisplay(s,a);

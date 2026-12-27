@@ -1,3 +1,4 @@
+import { CLAM_TICKS } from './clams.ts';
 import { CRAB_TICKS, SHRIMP_TICKS, preyFor } from './bottom-hunt.ts';
 import { SHELL_TICKS } from './otter.ts';
 import type { Animal, PropId, SpeciesId } from './types.ts';
@@ -6,6 +7,7 @@ import { clamp } from './grid.ts';
 // These are optional visits to living plants and reef communities.
 // Only the aquarium staff can provide the animals' full daily ration.
 const foods={
+  clams:['clam_bed'],
   shellfish:['mussel_bed','urchin_pool'],
   insects:['tiger_lotus','vallisneria','amazon_sword','java_fern','fanwort','red_rotala','sunken_root','hairgrass'],
   grass:['manatee_grass','seagrass','turtle_grass','shoal_grass','surfgrass'],
@@ -41,6 +43,7 @@ export const foragers:Partial<Record<SpeciesId,Visit>>={
   mandarinfish:probe,copperband:probe,wrasse:{...probe,pitch:.52},
 };
 const insects:Visit={action:'Shoot a water jet',activity:'Hunting insects above the water',foods:['insects'],angle:.589,ticks:62,bites:1};
+const clams:Visit={action:'Dig for clams',activity:'Searching the sand for clams',foods:['clams'],angle:1.34,ticks:CLAM_TICKS,bites:1};
 const shells:Visit={action:'Crack shellfish',activity:'Cracking a shell on a stone',foods:['shellfish'],angle:.704,ticks:SHELL_TICKS,bites:4};
 const bottom:Record<'shrimp'|'crab',Visit>={
   shrimp:{action:'Catch a shrimp',activity:'Stalking a shrimp',foods:['shrimp'],angle:0,ticks:SHRIMP_TICKS,bites:1},
@@ -48,7 +51,7 @@ const bottom:Record<'shrimp'|'crab',Visit>={
 };
 export function dietFor(a:Pick<Animal,'species'>){
   const prey=preyFor(a.species);
-  return prey?bottom[prey]:a.species==='archerfish'?insects:a.species==='sea_otter'?shells:foragers[a.species];
+  return prey?bottom[prey]:a.species==='walrus'?clams:a.species==='archerfish'?insects:a.species==='sea_otter'?shells:foragers[a.species];
 }
 export function foragesOn(visit:Visit,id:PropId){
   return visit.foods.some(k=>(foods[k] as readonly PropId[]).includes(id));

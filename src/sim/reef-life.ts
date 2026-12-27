@@ -1,3 +1,4 @@
+import { followClams, seekClams } from './clam-beds.ts';
 import { preyFor } from '../core/bottom-hunt.ts';
 import { followPrey, huntOnBed } from './bottom-hunt.ts';
 import { shellAt, shellfish } from '../core/otter.ts';
@@ -53,6 +54,7 @@ const clearance=(body:Body,p:Prop,angle:number)=>high(p)+body.fore*(shellfish(p.
 export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
   const v=dietFor(a);
   if(!v)return;
+  if(a.species==='walrus')return seekClams(s,a,peers,garden(s,a.exhibit));
   if(preyFor(a.species))return huntOnBed(s,a,peers,garden(s,a.exhibit));
   const body=bodyFor(s,a),huntFlying=a.species==='archerfish';
   let goal:Prop|undefined,best=-Infinity,heading=0;
@@ -97,6 +99,7 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
 
 export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   const p=reefFood(s,a),v=dietFor(a);
+  if(p&&a.species==='walrus')return followClams(s,a,peers,was,p);
   if(p&&preyFor(a.species))return followPrey(s,a,peers,was,p);
   if(!p||!v||(a.act!=='swim'&&a.act!=='enrich')||!straight(s,a.x,a.y,p.x,p.y,0,0))return false;
   const jump=hunt(a,s.state.tick),insect=a.species==='archerfish';

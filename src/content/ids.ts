@@ -279,6 +279,7 @@ export const PROP_IDS = [
   ...TROPIC_PLANTS,
   ...WATER_GARDEN,
   ...WILD_GARDEN,
+  'clam_bed',
 ] as const;
 /** What a place came with. These stand until somebody clears them, and nobody sells them, so they keep a list of their own:
  *  PROP_IDS is what the catalog offers. Saves hold props by name, so a name stays when the thing it stands for changes:

@@ -176,6 +176,22 @@ vec3 soil(int id, vec2 p, vec4 lo, vec4 mid, Cell c, out float high, float fw){
       return bottom;
     }
     vec3 bed = mix(bank(id,.49,.5), uTerB[id]*.75 + vec3(.02,.05,.04),smoothstep(.4,1.9,c.shore));
+    if(id==${TERRAIN_IDS.indexOf('salt')}||id==${TERRAIN_IDS.indexOf('salt_pool')}||
+        id==${TERRAIN_IDS.indexOf('tide_pool')}||id==${TERRAIN_IDS.indexOf('pack_ice')}){
+      // A streak of shell grit follows each ripple. The hollows keep
+      // the cold water colour when the wildlife camera sees the bottom.
+      float surge=27.*p.x+16.*p.y+13.*lo.x+7.*mid.y+s.z*1.63;
+      float rib=sin(surge)-.47*sin(2.*surge+.74);
+      float drift=smoothstep(.2,.75,.43*mid.z+.29*s.g+.28*lo.y);
+      vec3 sand=mix(vec3(.169,.207,.182),vec3(.457,.397,.297),drift);
+      float grain=s.b-0.5;
+      if(uNatural>.5){
+        const int grit=${SURFACES.coral_gravel[0]};
+        grain=reliefOf(texture(uSurface,vec3(p*.913,float(grit))).rgb,grit);
+      }
+      vec3 floor=mix(bed,sand,.44+.29*drift);
+      return floor*(.784+.439*s.r+.357*grain+.141*rib*(1.-smoothstep(.018,.095,fw)));
+    }
     return bed * (.55 + .9 * s.r);
   }
   vec4 k = SKIN[id]; vec4 s = soilAt(k.x, p / ${SOIL_SPAN.toFixed(1)} * k.w, smoothstep(0.44, 0.56, mid.y * 0.45 + lo.z * 0.55)); vec4 mat = MAT[id]; vec3 tint = vec3(1.); float lift = -1.;

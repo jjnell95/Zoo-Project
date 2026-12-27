@@ -32,6 +32,7 @@ export class PortraitSight {
   posts: readonly { x: number; y: number; rim: number }[] = [];
   ledge?:{x:number;y:number};
   /** The body and its tangent, independent of where a close shot is aimed. */
+  dive?: { x:number;z:number;y:number;span:number;depth:number };
   swimmer?: { spread?: number; x: number; z: number; up: number; length: number; heading: number };
   den?:number; // look into this shelter, keeping the bed and far wall
   audience?:number; // keep ticket holders in a wide stage shot

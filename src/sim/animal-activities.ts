@@ -95,6 +95,10 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
     return list;
   }
+  if(id==='walrus'){
+    const food=reefMenu(s,a);
+    if(food)list.push({key:'forage',label:food});
+  }
   if(pinniped(id)&&r.shore.length)list.push({key:'haul',label:'Haul out'});
   if(r.wet.length>=3&&broodMother(s,a))list.push({key:'brood',label:adult?'Lead '+broodName(a):'Swim with mother'});
   const child=dependent(s,a);
@@ -177,6 +181,8 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
     hungry(s,a)||['eat','sleep','hide','drink'].includes(a.act)||['feed','shelter','perch','branch','drink','bank'].includes(a.plan??''))
     return 'Let '+a.name+' finish first.';
 
+  if(key==='forage'&&a.species==='walrus')
+    return reefVisit(s,a,s.d.animalsIn(a.exhibit))??'Leave open salt water around an unoccupied Arctic clam bed for the dive.';
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
     if(key==='shelter')return refuge(s,a,region(s,a.exhibit)!,site)??'Choose a shelter with space inside and open water at the entrance.';

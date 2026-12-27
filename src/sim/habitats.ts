@@ -18,7 +18,7 @@ import { exhibitSoils } from './community.ts';
 import { LEAPERS } from '../core/ledge.ts';
 import { BRANCH_CLIMBERS, ROCK_BASKERS } from '../core/wildlife.ts';
 import { BOUGHS, CANOPY_BIRDS } from '../core/canopy.ts';
-import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType } from '../content/index.ts';
+import { BARRIER_IDS, BARRIERS, BUILDING_IDS, BUILDINGS, PROPS, SPECIES, SPECIES_IDS, TERRAIN, TERRAIN_IDS, soilType, waterDepth } from '../content/index.ts';
 import { canClump } from '../core/roots.ts';
 import { idx, inside, tileEdges } from '../core/grid.ts';
 import { buildingTiles, tileOf } from './derive.ts';
@@ -452,6 +452,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     ROCK_BASKERS.has(q.id)||LEAPERS.has(q.id)&&!structures.some(b=>b.def==='rock_den'));
   const otters=tank&&residents.some(q=>q.id==='sea_otter');
   const local = choices.filter(p=>chosenPlant(p,drawing)&&(!otters||kelpCoast(p,drawing))&&
+    (p.id!=='clam_bed'||drawing?.undergrowth==='clam_bed')&&
     (p.id!=='basking_branch'||drawing?.stone===p.id||wantsBranch)&&
     (p.id!=='sun_ledge'||drawing?.stone===p.id||wantsLedge));
   const fixed=new Set<number>();
@@ -495,6 +496,28 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   const garden=drawing?.garden && drawing.garden!=='classic' ? drawing : undefined;
   const automatic=plants.length;
   const leafGoal=mean(garden?plantTarget:idealLeaf)*cells.length*(drawing?.foliage??1);
+  // Keep clam beds in the open centre of a pool, with enough space
+  // around them to lower the head. Reserve the second for another diver.
+  if(residents.some(q=>q.id==='walrus')&&drawing?.margins!=='bare'&&
+    (drawing?.undergrowth===undefined||drawing.undergrowth==='clam_bed')&&
+    !plants.some(q=>q.def==='clam_bed')&&s.unlocked(PROPS.clam_bed)){
+    const wet=new Set((tank?spots:cells.filter(t=>TERRAIN[t.soil].water==='salt'&&waterDepth(t.soil)>.26)).map(t=>t.key));
+    const beds=cells.filter(t=>wet.has(t.key)&&!fixed.has(t.key)&&!roped.has(t.key)&&
+      (drawing?.margins==='all'||!drawing?.paint?.[t.key])&&
+      t.i>0&&t.i<width-1&&[1,-1,width,-width].every(d=>wet.has(t.key+d)));
+    beds.sort((a,b)=>rnd(17413+a.key)-rnd(17413+b.key));
+    const cost=leafOf(PROPS.clam_bed);
+    let first:Cell|undefined;
+    for(const t of beds){
+      if(leafGoal-handLeaf<cost*.75)break;
+      if(first&&Math.hypot(first.i-t.i,first.j-t.j)<2.85)continue;
+      plants.push({def:'clam_bed',x:t.x+.25,y:t.y+.25,rot:rnd(4772+t.key)*6.28,scale:1});
+      fixed.add(t.key);handLeaf+=cost;
+      if(first)break;
+      first=t;
+    }
+    if(first)spots=spots.filter(t=>!fixed.has(t.key));
+  }
   if((sp.id==='mata_mata'||sp.id==='spectacled_caiman')&&drawing?.margins!=='bare'&&drawing?.undergrowth===undefined&&leafGoal>handLeaf){
     const dry=new Set(cells.filter(t=>!TERRAIN[t.soil].water).map(t=>t.key));
     const wet=cells.filter(t=>TERRAIN[t.soil].water==='fresh'&&!fixed.has(t.key)&&(drawing?.margins==='all'||!drawing?.paint?.[t.key]));

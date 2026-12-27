@@ -165,7 +165,33 @@ const shells: Grow = (k, v, _s, r) => {
   }
 };
 
+/** Bivalves in low mounds of sand. A pair of short siphons shows
+ * where the live shell is buried. The centre is left for the visitor. */
+const clamBed:Grow=(k,v,_s,r)=>{
+  const sand=['#998074','#D0B88D','#B8A385','#DAC9A6'],ivory='#EEE3C8';
+  for(let j=0;j<6;j++){
+    const a=j*2.399+v*.95,x=Math.cos(a),z=Math.sin(a);
+    const d=.147+.053*r(),w=.096+.021*r(),h=.021+r()*.014;
+    const p=ray(a,d,h);
+    k.add(orb(w,9,4),sand[j%4],{p:ray(a,d,-.013),s:[1.26,.186,.871],r:[0,a,0]});
+    k.add(orb(.047,9,3),'#7B5234',{p:ray(a,d,h-.015),s:[1.19,.367,.832],r:[.1,a,.06]});
+    for(const side of [-1,1]){
+      k.add(lathe([[.053,.001],[.047,.012],[.034,.022],[.022,.027],[.007,.031]],20,{rib:.121}),
+        side>0?ivory:'#C2844C',{p,s:[1.19,1,.871],r:[side*.534,a,-.157]});
+      k.add(lathe([[.054,.001],[.049,.011]],20,{rib:.121}),
+        side>0?'#D6B67E':'#F9D688',{p,s:[1.19,1,.871],r:[side*.534,a,-.157]});
+      k.add(lathe([[.013,.012],[.009,.036],[.011,.048],[.006,.048]],7),'#BA7951',
+        {p:[p[0]+side*.011*x,h,p[2]+side*.011*z]});
+    }
+  }
+  for(let i=0;i<29;i++){
+    const p=ray(i*2.4+v,.244*r()+.063,.004);
+    k.add(orb(.013+r()*.017,5,2),sand[i%4],{p,s:[1.19,.472,1.28]});
+  }
+};
+
 export const TIDE = {
+  clam_bed:clamBed,
   sea_palm: seaPalm,
   surfgrass: grass,
   irish_moss: irish,

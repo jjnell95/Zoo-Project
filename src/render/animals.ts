@@ -1,3 +1,4 @@
+import { clamAt } from '../core/clams.ts';
 import { beachStride } from './animals-pinnipeds.ts';
 import { ambushAt } from '../core/bottom-hunt.ts';
 import { octopod, jetPhase } from '../core/octopus.ts';
@@ -440,6 +441,13 @@ export class AnimalRenderer {
         const on = onRopes(sim, this.net ?? treetops(sim), a, k, high.grip); k.floor += on.lift; slope = on.slope; c.hold = on.hold; c.beam = on.beam ? 1 : 0; if (on.beam) c.run = Math.min(c.run, 0.3); if (c.hold) c.hold.y = k.floor;
       }
       setRoot(k.x, k.floor, k.z, k.heading, a.aloft ? slope : pitch, roll, k.scale);
+      c.clams=undefined;
+      const dive=clamAt(a,st.tick-1+alpha);
+      if(dive){
+        const x=a.tx-root[3],y=soilY(w,a.tx,a.ty,this.relief)-root[7],z=a.ty-root[11];
+        const local=(i:number)=>(x*root[i]+y*root[i+4]+z*root[i+8])/(k.scale*k.scale);
+        c.clams={...dive,forward:local(0),bed:local(1),side:local(2)};
+      }
       c.meal=undefined;
       const plant=c.act==='eat'&&a.plan==='fruit'&&!a.aloft?fruitSource(sim,a):undefined;
       if(plant){
@@ -489,6 +497,20 @@ export class AnimalRenderer {
           const tip=J.at('tip'+(i<2?i:i+4));
           writeMatrix(this.sole.elements,0,J,tip);
           this.catchAt.set(.208,-.022,0).applyMatrix4(this.sole).toArray(arms,i*3);
+        }
+      }
+      if(c.clams&&dots>73){
+        const r=k.rig,at=r.parts[r.head].at;
+        writeMatrix(this.sole.elements,0,J,r.head);
+        const point=this.catchAt.set(.998-at[0],-.042-at[1],0).applyMatrix4(this.sole);
+        (this.bites??=new Mouthfuls(this.scene)).clam(point,a.tx,soilY(w,a.tx,a.ty,this.relief),a.ty,
+          a.biteHeading??k.heading,k.scale,c.clams);
+        if(!held&&c.dt<1){
+          const t=c.clams.t,was=t-c.dt*TICKS_PER_SEC;
+          if(t>=24&&t<=51&&Math.floor((t-24)/11)!==Math.floor((was-24)/11)){
+            const level=groundY(w,a.tx,a.ty)+(k.beach?-POND_SURFACE:TANK_DEPTH);
+            this.splashes.air(point.x,point.y,point.z,level,r.spec.len*k.scale);
+          }
         }
       }
       if(c.ambush&&c.ambush.visible>0&&dots>68){
@@ -1338,7 +1360,7 @@ export class AnimalRenderer {
     }
     const open = a.act === 'fly' || (actor?.cue.p.flight ?? 0) > .28;
     const wingspan = open ? (r.spec.wingspan ?? 0)*s : 0;
-    return { wingspan, seated, sniff, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
+    return { wingspan, seated, sniff, dive:actor?.cue.dive??0, dx: Math.cos(heading)*half*(hugs ? .2 : 1), dz: Math.sin(heading)*half*(hugs ? .2 : 1), rise, heading, tucked,
       length: (b.max.x-b.min.x)*s*(r.plan.serpentine ? .83 : 1), height: Math.max(hung, reach, (high-b.min.y)*s) };
   }
   /** Part tall grass and soft fronds with the actual feet, head and

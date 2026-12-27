@@ -1,4 +1,5 @@
-import { haulPose, onBeach, type Hauler } from './animals-pinnipeds.ts';
+import type { ClamMeal } from '../core/clams.ts';
+import { haulPose, onBeach, probeClam, type Hauler } from './animals-pinnipeds.ts';
 import type { Ambush } from '../core/bottom-hunt.ts';
 import type { ReefContact } from '../sim/reef-contact.ts';
 import type { CurrentPose } from '../core/currents.ts';
@@ -185,6 +186,7 @@ export interface Cue {
   reef?:ReefContact;
   jet?:number;
   ambush?:Ambush;
+  clams?:ClamMeal&{bed:number;forward:number;side:number};
   current?:CurrentPose;
   shell?:ShellMotion;
   raft?:RaftMotion;
@@ -1381,6 +1383,7 @@ export function animate(r: Rig, c: Cue): Joints {
   compose(J, 1);
   if(L.swimmer?.haul && (c.dry>0||c.footing))onBeach(J,c,L.swimmer.haul,compose);
   else if (c.footing) levelFeet(J, c.footing);
+  if(c.clams?.down)probeClam(J,c,c.clams,compose);
   if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
   // However the numbers fall, nobody pushes a nose through the floor.
   if (r.head >= 0 && p.limp < 0.5 && !L.swimmer && !c.pondMeal) {

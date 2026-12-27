@@ -1,3 +1,4 @@
+import { CLAM_TICKS } from '../src/core/clams.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -115,5 +116,51 @@ test('paired flipper marks differ from a sliding belly and fade when the ground 
     step(0);
     assert.equal(tracks(),undefined);
     render.dispose();
+  }
+});
+
+test('walrus tusks clear the lip of a deep pool while the whiskers find a buried clam',()=>{
+  for(const male of [true,false])for(const age of [12,0])for(const id of ['tank','edge','in']){
+    const relief=coast(),world=relief.world,tank=id==='tank';
+    relief.exhibitAt.fill(1);
+    if(tank)relief.tank.fill(2);
+    else for(let i=0;i<world.terrain.length;i++){
+      const x=i%world.w;
+      world.terrain[i]=TERRAIN_IDS.indexOf((id==='edge'?x>12:x<13)?'salt_pool':'salt');
+    }
+    const rig=rigOf('walrus',male,!age),scene=new THREE.Scene(),render=new AnimalRenderer(scene,relief);
+    render.age=()=>age;
+    const scale=drawnLength('walrus')/rig.spec.len*(age?1:.45)*(male?1:.84);
+    const tx=12.75,x=tx-.598*scale,z=tank?.47*scale+.033:0;
+    const a={id:1,x,y:10.25,z,px:x,py:10.25,pz:z,species:'walrus',heading:0,sex:male?'m':'f',sedated:0,
+      plan:'forage',tx,ty:10.25,biteHeading:0,act:'enrich',exhibit:1,actUntil:CLAM_TICKS} as Animal;
+    const s={state:{tick:0,world,animals:[a],guests:[]},d:{byId:{exhibit:()=>({tank})},propsAt:new Map()}} as unknown as Sim;
+    const v=new THREE.Vector3(),m=new THREE.Matrix4();let low=0,hi=0,miss=0;
+    for(let i=0;i<CLAM_TICKS;i+=3){
+      s.state.tick=i;
+      render.sync(s,1,i*.1,.3,307);
+      for(const mesh of scene.children){
+        if(!(mesh instanceof THREE.InstancedMesh)||!mesh.count)continue;
+        const idx=rig.geo.indexOf(mesh.geometry);
+        if(idx<0)continue;
+        const key=rig.parts[idx].name;
+        const points=mesh.geometry.attributes.position;
+        mesh.getMatrixAt(0,m);
+        if(idx===rig.head){
+          const at=rig.parts[idx].at;
+          v.set(.998-at[0],-.042-at[1],0).applyMatrix4(m);
+          if(i>21&&i<65){hi=Math.max(hi,v.y-soilY(world,a.tx,a.ty,relief));miss=Math.max(miss,Math.abs(v.x-a.tx));}
+        }
+        for(let k=0;k<points.count;k+=key==='head'?6:17){
+          v.fromBufferAttribute(points,k).applyMatrix4(m);
+          const floor=soilY(world,v.x,v.z,relief);
+          low=Math.min(low,v.y-floor);
+        }
+      }
+    }
+    render.dispose();
+    assert.ok(low>-.012,id+' dipped '+low);
+    assert.ok(hi>.012&&hi<.092,id+' too far from the bed '+hi);
+    assert.ok(miss<.007,id+' missed by '+miss);
   }
 });

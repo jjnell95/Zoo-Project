@@ -136,6 +136,14 @@ float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2)*(1.-.7*fresh);
 ${GLSL_BOW}
 ${GLSL_SHALLOWS}
+// As the nose goes under, bring out the bottom directly between it
+// and the wildlife camera. The far side and the bank stay reflective.
+if(uDepth>0.) {
+  vec3 ray=(viewMatrix*vec4(vWorld-uDip.xyz,0.)).xyz;
+  float clear=uDepth*smoothstep(-.09,.08,ray.z)*(1.-smoothstep(.25,1.03,length(ray.xy)/uDip.w));
+  opacity=mix(opacity,.231+.069*w1,clear);
+  col=mix(col,vec3(.092,.379,.461)+.12*lean.x,clear*.65);
+}
 diffuseColor.rgb = col;
 ${GLSL_POND_MOOD}
 // The water has an edge: it comes on within a hand's breadth of the bank, and closer still when seen from close by.
@@ -282,12 +290,13 @@ export class Water {
   readonly tanks: Tank[] = []; private readonly shelf: Coat[] = []; private wet: Uint8Array | null = null;
   private plankton?: Plankton;
   private readonly focus = new THREE.Vector4(0,0,0,0);
+  private readonly dive={uDip:{value:new THREE.Vector4(0,0,0,0)},uDepth:{value:0}};
   private pond: THREE.Mesh | null = null;
   private readonly material: THREE.MeshLambertMaterial;
   constructor(private scene: THREE.Object3D, private shade: Shade, private ground: Ground) {
     this.material = patch(new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false }), shade, {
-      key: 'pond', uniforms: { ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
-      fragmentPars: `${GLSL_BOW_PARS}uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
+      key: 'pond', uniforms: { ...this.dive, ...ground.u, ...this.reflections.u, ...this.wakes.u }, finish: GLASSY,
+      fragmentPars: `${GLSL_BOW_PARS}uniform vec4 uDip; uniform float uDepth; uniform sampler2D uLake; uniform mat4 uThrough; uniform vec4 uPonds[${MAX_LEVEL+1}]; uniform vec2 uCorners[${MAX_LEVEL+1}]; uniform vec3 uGlide; uniform float uRain;\n${GLSL_TILES}${GLSL_WILDS}\nuniform vec3 uTerA[${TERRAIN_IDS.length}]; uniform vec3 uTerB[${TERRAIN_IDS.length}]; uniform sampler2D uOver; uniform float uOverOn;`, color: POND, light: 'if (uOverOn > 0.0) asDrawn = 0.6 * uOverOn;',
     });
   }
   /** Lay the pond sheet over every tile that has water in or beside it. */
@@ -358,6 +367,9 @@ export class Water {
   tint(sim: Sim, portraitTank = 0, sight?: PortraitSight): void {
     if (sight) this.focus.set(sight.x, sight.base + .5 * sight.height, sight.z, 1);
     else this.focus.w = 0;
+    const d=sight?.dive;
+    this.dive.uDepth.value=d?.depth??0;
+    if(d)this.dive.uDip.value.set(d.x,d.y,d.z,d.span);
     let featured: Tank | undefined;
     for (const t of this.tanks) {
       const e = sim.d.byId.exhibit(t.id);

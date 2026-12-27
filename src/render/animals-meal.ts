@@ -1,4 +1,5 @@
-import { smallPrey } from './animals-prey.ts';
+import type { ClamMeal } from '../core/clams.ts';
+import { smallPrey, clamValve, siphon, disturbedSand } from './animals-prey.ts';
 import { hidingEdge } from '../sim/bottom-hunt.ts';
 import type { Ambush } from '../core/bottom-hunt.ts';
 import { reefLip } from '../sim/reef-life.ts';
@@ -144,6 +145,47 @@ export class Mouthfuls{
     p.rotation.set(.29*Math.sin(c.cycle*3.6),-angle+.169*Math.sin(c.cycle*4.8),-.216+.356*q,'YXZ');
     p.scale.setScalar(clamp(length*.638,.183,1.08)*take);
     p.updateMatrix();m.setMatrixAt(m.count++,p.matrix);
+  }
+  clam(mouth:THREE.Vector3,x:number,y:number,z:number,angle:number,scale:number,q:ClamMeal){
+    const p=this.pose,c=Math.cos(angle),h=Math.sin(angle);
+    const size=clamp(scale*1.49,.55,1.2);
+    if(q.shell>.005){
+      const k=q.shell*size,open=.58+.87*q.take;
+      const m=this.batch('clam',clamValve);
+      for(const side of [-1,1]){
+        if(m.count>=m.instanceMatrix.count)break;
+        p.position.set(x-.026*c,y+.019*k,z-.026*h);
+        p.rotation.set(side*open,-angle,Math.PI*.49,'YZX');
+        p.scale.setScalar(k);
+        p.updateMatrix();m.setMatrixAt(m.count++,p.matrix);
+      }
+      const flesh=k*(1-q.take);
+      if(flesh>.008){
+        const meat=this.batch('mantle',siphon);
+        if(meat.count<meat.instanceMatrix.count){
+          p.position.set(x,y+.029*k,z).lerp(mouth,q.draw);
+          p.rotation.set(0,-angle,.19,'YXZ');p.scale.set(flesh,flesh*(1+q.draw),flesh);
+          p.updateMatrix();meat.setMatrixAt(meat.count++,p.matrix);
+        }
+      }
+    }
+    // Reconstruct each plume directly from simulation time. Pausing,
+    // scrubbing through a save or moving the camera has no effect on it.
+    if(q.t<24||q.t>64)return;
+    const silt=this.batch('silt',disturbedSand);
+    for(const at of [24,35,46]){
+      for(let i=0;i<10;i++){
+        const t=(q.t-at-(i%4)*.79)/14;
+        if(t<=0||t>=1||silt.count>=silt.instanceMatrix.count)continue;
+        const a=(i%2?-1:1)*(.41+i*.17)+angle+Math.sin(at)*.46;
+        const r=(.083+(.29+.066*Math.cos(9*i))*(2-t)*t)*size;
+        const lift=(.044+.121*Math.sin(Math.PI*t)*(.72-.28*Math.cos(i*1.7)))*size;
+        const k=Math.sin(Math.PI*t)**.55*size;
+        p.position.set(x+r*Math.cos(a),y+lift,z+r*Math.sin(a));
+        p.rotation.set(t*4,a,t*3,'YXZ');p.scale.set(k*1.29,k,k);
+        p.updateMatrix();silt.setMatrixAt(silt.count++,p.matrix);
+      }
+    }
   }
   prey(mouth:THREE.Vector3,floor:number,heading:number,length:number,a:Ambush,food:Prop){
     const m=this.batch(a.kind,()=>smallPrey(a.kind));

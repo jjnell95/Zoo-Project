@@ -106,6 +106,48 @@ export function haulPose(j:Joints,c:Cue,h:Hauler) {
 }
 
 type Update=(j:Joints,from:number,to?:number)=>void;
+
+/** Roll the whisker pads across the sediment. A vertical muzzle
+ * places the tips of the curved tusks behind the mouth. Keep that
+ * mouth over the shell even on the deep side of a sloping inlet. */
+export function probeClam(j:Joints,c:Cue,p:NonNullable<Cue['clams']>,update:Update){
+  const head=j.at('head'),neck=j.at('neck'),tail=j.at('tail'),u=p.down;
+  const scull=Math.sin(.239*p.t);
+  j.rz[0]=mix(j.rz[0],-.148+.029*scull,u);
+  j.ry[0]*=1-u;j.rx[0]*=1-u;
+  j.rz[neck]=mix(j.rz[neck],-.357-.042*p.sift,u);
+  j.ry[neck]=mix(j.ry[neck],p.sweep,u);
+  j.rz[head]=mix(j.rz[head],-1.067+.042*p.sift-.029*scull+.082*p.take,u);
+  j.ry[head]=mix(j.ry[head],p.sweep*.28,u);
+  j.rx[head]=mix(j.rx[head],-.46*p.sweep,u);
+  j.ry[tail]=mix(j.ry[tail],.137*scull,u);
+  j.rz[tail]=mix(j.rz[tail],.078+.043*scull,u);
+  for(const [i,f] of j.rig.duos.get('fin')!.entries()){
+    const side=i?-1:1;
+    j.rx[f]=mix(j.rx[f],side*(.108+.104*scull),u);
+    j.ry[f]=mix(j.ry[f],side*(-.223+.076*scull),u);
+  }
+  update(j,0);update(j,1);
+  const m=j.m,o=head*12,at=j.rig.parts[head].at;
+  const x=(.998-at[0])*j.sx[head],y=(-.042-at[1])*j.sy[head];
+  const lip=(i:number)=>m[i]*x+m[i+1]*y+m[i+3];
+  j.ox[0]+=u*clamp(p.forward-lip(o),-.45,.45);
+  const bristle=j.rig.variant.young?.06:.05;
+  j.oy[0]+=u*clamp(p.bed+Math.max(bristle,p.tip)-lip(o+4),-2.97,1.03);
+  j.oz[0]+=u*clamp(p.side-.474*p.sweep-lip(o+8),-.34,.34);
+  update(j,0);update(j,1);
+  // The arc traced by the tusks is deeper than either endpoint.
+  // Rise over it on the way down and again while lifting the muzzle.
+  let low=gap(j,c,head,p.bed);
+  if(c.footing)low=Math.min(low,gap(j,c,0),gap(j,c,tail));
+  if(low<-.004){
+    j.oy[0]-=low+.004;
+    update(j,0);update(j,1);
+  }
+  if(c.footing&&u<.99){
+    for(const f of j.rig.duos.get('fin')!)if(gap(j,c,f)<.001)aim(j,c,f,update,.007,.44);
+  }
+}
 // Extremes of the base mesh in a fan of downward directions. These are
 // shared by the whole group, including the detailed and distant skins.
 // No close geometry needs constructing when a flipper touches a beach.
@@ -114,7 +156,9 @@ function supports(j:Joints,i:number){
   const g=j.rig.geo[i],stored=contactHull.get(g);
   if(stored)return stored;
   const p=g.attributes.position,hull=new Set<number>();
-  for(const fore of [-2,-1,-.6,-.31,-.12,0,.12,.31,.6,1,2]){
+  const slopes=[-2,-1,-.6,-.31,-.12,0,.12,.31,.6,1,2];
+  if(i===j.rig.head&&j.rig.plan.swimmer?.haul==='walrus')slopes.push(-4,-11,-120);
+  for(const fore of slopes){
     for(const roll of [-2,-.94,-.5,-.16,0,.16,.5,.94,2]){
       let low=Infinity,at=0;
       for(let n=0;n<p.count;n++){
@@ -136,6 +180,18 @@ function supports(j:Joints,i:number){
     if(prev===undefined||p.getY(n)<p.getY(prev))bottom.set(key,n);
   }
   for(const n of bottom.values())hull.add(n);
+  if(i===j.rig.head&&j.rig.plan.swimmer?.haul==='walrus'){
+    // During a dive the front of the pads and the curved tusks
+    // become the underside and can meet different parts of the bed.
+    const dy=11.99/(bounds.max.y-bounds.min.y);
+    bottom.clear();
+    for(let n=0;n<p.count;n++){
+      const key=Math.floor((p.getY(n)-bounds.min.y)*dy)*4+Math.floor((p.getZ(n)-bounds.min.z)*dz);
+      const prev=bottom.get(key);
+      if(prev===undefined||p.getX(n)>p.getX(prev))bottom.set(key,n);
+    }
+    for(const n of bottom.values())hull.add(n);
+  }
   const points=new Float32Array(hull.size*3);
   let q=0;
   for(const n of hull){
@@ -146,16 +202,16 @@ function supports(j:Joints,i:number){
 }
 
 let soleX=0,soleY=0,soleZ=0;
-function gap(j:Joints,c:Cue,i:number) {
+function gap(j:Joints,c:Cue,i:number,floor=j.rig.belly) {
   const p=supports(j,i),m=j.m,o=12*i;
   let low=Infinity;
   for(let q=0;q<p.length;q+=3){
     const a=p[q]*j.sx[i],b=p[q+1]*j.sy[i],d=p[q+2]*j.sz[i];
     const y=a*m[o+4]+b*m[o+5]+d*m[o+6]+m[o+7];
-    if(!c.footing && y-j.rig.belly>=low)continue;
+    if(!c.footing && y-floor>=low)continue;
     const x=a*m[o]+b*m[o+1]+d*m[o+2]+m[o+3];
     const z=a*m[o+8]+b*m[o+9]+d*m[o+10]+m[o+11];
-    const dist=c.footing?c.footing.gap(x,y,z):y-j.rig.belly;
+    const dist=c.footing?c.footing.gap(x,y,z):y-floor;
     if(dist<low){low=dist;soleX=x;soleY=y;soleZ=z;}
   }
   return low;

@@ -321,6 +321,7 @@ export const PROPS: Record<PropId, PropDef> = {
   welwitschia: p('welwitschia','Welwitschia','shrub',33,['desert'],1,.34,.14,.32,5),
   desert_rose: p('desert_rose','Desert rose','shrub',27,['desert','savanna'],1,.25,.17,.58,6),
   dune_grass: p('dune_grass','Namib dune grass','grass',11,['desert'],1,.24,.1,.39,2),
+  clam_bed: p('clam_bed','Arctic clam bed','aquatic',24,['polar','coast'],1,.17,.048,.105,4,{needs:'tidal'}),
 
   // Relics: what a place came with. Solid ones are down as rock, because an animal walks round them and can lie up behind them.
   // Low ones do nothing at all to an exhibit. The rest hide, shade and please by the numbers here like any other plant. Some ids are older than what they stand for.

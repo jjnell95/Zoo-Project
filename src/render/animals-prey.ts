@@ -1,3 +1,4 @@
+import { lathe, orb } from './models-util.ts';
 import { Kit } from './kit.ts';
 import type { Ambush } from '../core/bottom-hunt.ts';
 
@@ -42,4 +43,33 @@ export function smallPrey(kind:Ambush['kind']){
   // are placed at the feet and pulled along the bottom.
   if(kind==='shrimp')shape.translate(0,-.018,0);
   return shape;
+}
+
+/** One ribbed valve. The hinge sits at the origin so the same shell
+ * can rock open in opposite directions around the exposed mantle. */
+export function clamValve(){
+  const k=new Kit();
+  k.add(lathe([[.071,.001],[.067,.013],[.052,.026],[.028,.036],[.008,.041],[0,.042]],30,{rib:.092}),
+    '#B98155',{p:[.022,0,0],s:[.93,.92,1.17]});
+  k.add(lathe([[.070,.002],[.065,.012],[.059,.017]],30,{rib:.08}),'#EAC88C',
+    {p:[.022,.002,0],s:[.94,.97,1.18]});
+  k.add(orb(.07,20,5),'#FFF2D1',{p:[.022,0,0],s:[.935,.139,1.153]});
+  return k.build();
+}
+
+export function siphon(){
+  const k=new Kit();
+  k.add(orb(.041,10,6),'#ECB489',{s:[1.19,1,.873]});
+  k.add(orb(.033,10,5),'#FFE2B3',{p:[.01,.026,.004],s:[.91,1.22,.68]});
+  return k.build();
+}
+
+export function disturbedSand(){
+  const k=new Kit();
+  for(let i=0;i<14;i++){
+    const r=.051*Math.sin(i*2.1),a=i*2.4;
+    k.add(orb(.0035+.0037*(i%3),5,3),['#C2B290','#B18C68','#E1D1AA','#BB9973'][i%4],
+      {p:[Math.cos(a)*r,Math.sin(a*1.2)*.021,Math.sin(a)*r],s:[1.36,.81,1.08]});
+  }
+  return k.build();
 }
