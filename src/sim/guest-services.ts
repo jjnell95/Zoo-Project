@@ -66,6 +66,9 @@ export function linePoint(s: Sim, v: Service, n: number): [number, number] {
 export function servePoint(s: Sim, v: Service, g: GuestGroup, place: number): [number, number] {
   const w = s.state.world, { b, def } = v;
   if (def.onPath) return [b.x + 0.5, b.y + 0.5];
+  // While the party is inside the stadium, the path simulation keeps
+  // its place at the door. The stands give each person a separate route.
+  if(def.role==='show')return [tx(w,v.door)+.5,ty(w,v.door)+.5];
   if (!goInside(def)) {
     const side = [0, -0.3, 0.3][place % 3];
     return [tx(w, v.door) + 0.5 - v.ox * 0.24 + v.oy * side, ty(w, v.door) + 0.5 - v.oy * 0.24 + v.ox * side];

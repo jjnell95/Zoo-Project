@@ -17,6 +17,7 @@ export interface Visit {
   cooledUntil?: number;         // tick the effect of walking through a mister wears off
   sunhat?: boolean;             // purchased for the outing
   umbrella?: boolean;
+  aisle?: { venue:number; entered:number; leaving?:number; seats:number[] }; // staged walk from the doorway
   ticket?: { start:number; count:number; price:number }; // show reservation, payable after the last act
   appointment?: number;         // published event start during a walk to the venue
   feeding?: number;             // scheduled start of the talk being attended

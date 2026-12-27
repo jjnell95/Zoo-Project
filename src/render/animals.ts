@@ -1,3 +1,4 @@
+import { swimCircuit } from '../sim/acts.ts';
 import { shellAt, raftAt } from '../core/otter.ts';
 import { lodgeMotion } from './animals-lodge.ts';
 import { pondDrop } from './animals-dabble.ts';
@@ -397,7 +398,7 @@ export class AnimalRenderer {
       const pitch=slope*tilt+(shore?.pitch??0)*.84;
       const roll=bank*tilt+(shore?.roll??0)*.59;
       c.incline = pitch;
-      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * 0.85 - Math.max(0, k.sink) * 0.5;
+      c.slope = Math.tan(slope) * (1 - tilt); c.bank = Math.tan(bank) * (1 - tilt); k.floor = y + k.y - k.sink; const star = this.cast.get(a.id); if (star) k.floor = star.water + (k.y - TANK_DEPTH) * (c.display&&k.y>TANK_DEPTH ? .66 : .85) - Math.max(0, k.sink) * 0.5;
       k.ground = star ? star.water : L.swimmer ? groundY(w, k.x, k.z) : y; k.slope = Math.tan(slope); k.bank = Math.tan(bank);
       if(c.raft?.role==='pup'&&a.raft){
         const mother=this.actors.get(a.raft.peer);
@@ -830,7 +831,11 @@ export class AnimalRenderer {
     let x = jump ? a.x : lerp(a.px, a.x, alpha), z = jump ? a.y : lerp(a.py, a.y, alpha), head = a.heading; const y = jump ? a.z : lerp(a.pz, a.z, alpha), star = this.cast.get(a.id);
     c.display=a.act==='show' && sim.d ? performancePose(sim,a,alpha) : undefined;
     if (star) {      // the same round, in the pool in front of the seats
-      const t = Math.atan2(z - star.cy, x - star.cx), c0 = Math.cos(star.turn), s0 = Math.sin(star.turn), { ring } = star, lx = ring.x + Math.cos(t) * ring.rx, lz = ring.z + Math.sin(t) * ring.rz, dx = -Math.sin(t) * ring.rx, dz = Math.cos(t) * ring.rz;
+      const c0=Math.cos(star.turn),s0=Math.sin(star.turn),{ring}=star;
+      const rate=.069,angle=c.display?c.display.travel*rate+c.display.place*2*Math.PI:Math.atan2(z-star.cy,x-star.cx);
+      const lap=swimCircuit(angle,rate,c.display?.flight);
+      const lx=ring.x+lap.x*ring.rx,lz=ring.z+lap.z*ring.rz,dx=lap.dx*ring.rx,dz=lap.dz*ring.rz;
+      if(c.display?.flight&&c.display.pitch!==undefined)c.display.pitch=Math.atan(Math.tan(c.display.pitch)*1.52);
       x = star.x + lx * c0 + lz * s0; z = star.z - lx * s0 + lz * c0; head = Math.atan2(-dx * s0 + dz * c0, dx * c0 + dz * s0);
     }
     const lots = !star && !r.plan.swimmer && sim.d?.buildingAt;
@@ -886,7 +891,7 @@ export class AnimalRenderer {
     if (k.high) { k.high.near += ((a.aloft ? 1 : 0) - k.high.near) * (c.dt === Infinity ? 1 : 1 - Math.exp(-dt * 3)); k.scale /= 1 + (Math.max(1, fromAfar(full, this.dots) / 1.08) - 1) * k.high.near; }      // up on a rope there is no room to be drawn any larger
     k.scale *= snug; if (star) k.scale *= Math.min(1, 1 / (full * fromAfar(full, this.dots)));
     const turn = angDiff(k.heading, head), old = k.heading;
-    k.heading += carried || c.dt === Infinity ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
+    k.heading += carried || c.dt === Infinity || star&&c.display ? turn : turn * (1 - Math.exp(-dt * (act === 'pace' || act === 'fly' ? 13 : act === 'run' ? 9 : 6)));
     const S = r.plan.swimmer;
     k.beach=!!(S&&!star&&pinniped(a.species)&&sim.d?.byId.exhibit(a.exhibit)?.tank===false);
     c.porpoise=diveAt(a,sim.state.tick-1+alpha);
@@ -1028,7 +1033,12 @@ export class AnimalRenderer {
         const blowhole = long * (a.species === 'sperm_whale' || a.species === 'livyatan' ? .425 : a.species === 'basilosaurus' ? .405 : .296);
         this.splashes.blow(x + Math.cos(k.heading)*blowhole, top, z + Math.sin(k.heading)*blowhole, long);
       }
-      if (out > 0.02 && was < 0.02) { c.leaps++; this.splashes.burst(x, top, z, long * 0.55); } else if (out < 0.02 && was > 0.02) this.splashes.burst(x, top, z, long);
+      // Entering a close-up is not a fresh impact. Preserve existing
+      // spray at pause, and only launch new water on a real crossing.
+      if (!snap&&!held) {
+        if (out > .02 && was < .02) { c.leaps++; this.splashes.burst(x,top,z,long*.55); }
+        else if (out < .02 && was > .02) this.splashes.burst(x,top,z,long);
+      }
       if (c.display) c.spin=0;
       else if (a.species==='spinner_dolphin') c.spin=act==='play'&&out>0?spinnerRoll(a,sim.state.tick-1+alpha):0;
       else if (!held) { if (c.over > 0.3 && trick(c) === 1) c.spin += dt * 4.6; else { const rest = Math.round(c.spin / (Math.PI * 2)) * Math.PI * 2; c.spin += (rest - c.spin) * (1 - Math.exp(-dt * 7)); if (Math.abs(rest - c.spin) < 0.01) c.spin = 0; } }

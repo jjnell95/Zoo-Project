@@ -1,6 +1,6 @@
 import { EVENT_LEAD } from '../core/events.ts';
 import { maxCast, runTime, type MarineProgram, type ShowRun } from '../core/marine.ts';
-import { displayPose } from './acts.ts';
+import { displayPose, swimCircuit } from './acts.ts';
 // The show stadium. Every few days the dolphins, orcas, sea lions or belugas of a tank nearby put on a show: the doors open, guests buy a ticket and
 // sit down, and the performers leap in time. Tired, hungry, sick or unhappy animals stay out of it, and with none of them fit there is no show.
 import type { Animal, Building, Exhibit, Sim, SpeciesDef } from '../core/types.ts';
@@ -237,13 +237,15 @@ export function perform(s: Sim, a: Animal, sp: SpeciesDef): boolean {
   if (!b || !w || !w.until || !ex?.tank) return false;
   const n = w.performers.length, i = w.performers.indexOf(a.id), t = duration(w) - (w.until - s.state.tick), c = arena(s, b, ex), size = sp.size;
   const pose=w.bill?displayPose(w.bill,a.species,t,i,n):null;
-  const turn = Math.min(0.35, (pose ? .161 : 0.15 + size * 0.04) / c.r), angle = (pose?.travel??t) * turn + i * Math.PI * 2 / n, px = c.x + Math.cos(angle) * c.r, py = c.y + Math.sin(angle) * c.r;
+  const turn = pose ? Math.min(.086,.161/c.r) : Math.min(.35,(.15+size*.04)/c.r);
+  const lap=swimCircuit((pose?.travel??t)*turn + i*2*Math.PI/n,turn,pose?.flight);
+  const px=c.x+lap.x*c.r,py=c.y+lap.z*c.r;
   const target = showWaypoint(s, a, px, py);
   if (!target) return false;
   const dx = target.x - a.x, dy = target.y - a.y, d = Math.hypot(dx, dy), step = Math.min(d, 0.3);
   const placed = d < 0.7 && target.x === px && target.y === py;
   if (d > 1e-4) { a.x += dx / d * step; a.y += dy / d * step; }
-  const along = placed ? angle + Math.PI / 2 : Math.atan2(dy, dx);
+  const along = placed ? Math.atan2(lap.dz,lap.dx) : Math.atan2(dy, dx);
   a.heading += clamp(angDiff(a.heading, along), -0.35, 0.35);
   // Odd and even take turns until the last leap, which is everybody's.
   const last = t >= LENGTH - LEAP, k = t - WARM_UP - (!last && i % 2 ? LEAP / 2 : 0), phase = k < 0 ? 0 : last ? (t - (LENGTH - LEAP)) / LEAP : (k % LEAP) / LEAP, top = TANK_DEPTH * 0.9;

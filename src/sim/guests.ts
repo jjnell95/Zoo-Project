@@ -1,3 +1,5 @@
+import { allocateSeats, roomInStands } from './show-seats.ts';
+import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
 import { viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
@@ -88,6 +90,7 @@ function aim(s: Sim, g: GuestGroup, type: GuestGroup['goal']['type'], id: number
   const d = today(s);
   tally(d, g, -1);
   if(g.visit?.appointment)delete g.visit.appointment;
+  if(g.visit?.aisle)delete g.visit.aisle;
   g.goal = { type, id, tile };
   tally(d, g, 1);
 }
@@ -546,7 +549,7 @@ function treat(s: Sim, g: GuestGroup, v: Visit): boolean {
     else if (b.def === 'photo_booth') want = (g.members.length > 1 ? 45 : 20) * g.mood / 70;
     else if (def.role === 'ride') want = n ? 60 : 24;
     else if (def.role === 'house') want = 50;
-    else if (def.role === 'show') want = inTime(s, c, steps) ? 90 : 0;
+    else if (def.role === 'show') want = inTime(s, c, steps) && roomInStands(s,b.id,g.members.length) ? 90 : 0;
     else if (b.def === 'balloon_cart') want = n && g.carry !== 'balloon' ? 46 : 0;
     else if (def.role === 'shop') want = (g.visited.length > 1 ? 48 : 18) * g.mood / 70;
     else if (b.def === 'info_booth') want = g.visited.length < 3 ? 38 : 8;
@@ -620,7 +623,7 @@ function seeSights(s: Sim, g: GuestGroup, v: Visit): boolean {
   const all = services(s).list.filter(c => (c.def.role === 'show' || c.def.role === 'house') && c.b.open && c.door >= 0 && !shuns(s, v, c.b.id) && c.b.price * g.members.length <= g.money);
   if (!all.length) return false;
   const steps = field(s, v.at), d = today(s), roomy = (c: Service) => c.serving.length + c.waiting.length + (d.bound.get(c.b.id) ?? 0) < (c.def.capacity ?? 1);
-  const show = all.find(c => c.def.role === 'show' && steps[c.door] < FAR_ENOUGH && inTime(s, c, steps) && roomy(c));
+  const show = all.find(c => c.def.role === 'show' && steps[c.door] < FAR_ENOUGH && inTime(s, c, steps) && roomy(c) && roomInStands(s,c.b.id,g.members.length));
   if (show && chance(s.state, 0.75) && visitService(s, g, v, show)) return true;
   const houses = all.filter(c => c.def.role === 'house' && steps[c.door] < FAR_ENOUGH && roomy(c));
   if (!houses.length) return false;
@@ -935,6 +938,11 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
 }
 function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   const { b, def } = c, price = b.price, gift = b.def === 'sponsor' ? beneficiary(s, g) : undefined;
+  const seats=def.role==='show'?allocateSeats(s,b.id,g):undefined;
+  if(seats&&!seats.length){
+    lineOutcome(b,g,s.state.tick,'full');
+    shun(s,v,b.id,90);decide(s,g,v);return;
+  }
   const n = b.def === 'sponsor' && !gift ? 0 : buyers(s, g, c);
   const declined=!n&&price>0&&(b.def!=='sponsor'||gift);
   lineOutcome(b,g,s.state.tick,declined?'price':'served');
@@ -946,6 +954,7 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
     decide(s, g, v);
     return;
   }
+  if(seats)v.aisle={venue:b.id,entered:s.state.tick,seats};
   const reserved = def.role==='show' && b.show?.bill;
   if (reserved) v.ticket={ start:b.show!.next, count:n, price };
   else delete v.ticket;
@@ -982,6 +991,17 @@ function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   }
   [v.sx, v.sy] = servePoint(s, c, g, v.slot);
 }
+/** Walk the aisle in reverse before picking another destination. In a
+ * cancellation turn around wherever the party got to on the stairs. */
+function leaveStadium(s:Sim,g:GuestGroup,v:Visit) {
+  const a=v.aisle;
+  if(!a){decide(s,g,v);return;}
+  const now=s.state.tick;
+  aim(s,g,'none',0,v.at);
+  a.leaving=now; v.aisle=a;
+  g.state='wander';g.path=[];v.sx=v.sy=-1;
+  g.until=now+Math.max(1,Math.min(STAIRS,now-a.entered));
+}
 function finishService(s: Sim, g: GuestGroup, v: Visit): void {
   const c = services(s).byId.get(g.goal.id), st = s.state;
   if (c) {
@@ -989,7 +1009,7 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
     if (def.role==='show' && v.ticket) {
       const {start,count,price}=v.ticket;
       delete v.ticket;
-      if (b.show?.last!==start) { shun(s,v,b.id,90); decide(s,g,v); return; }
+      if (b.show?.last!==start) { shun(s,v,b.id,90); leaveStadium(s,g,v); return; }
       b.used+=count*v.parties;
       if (price>0) {
         const bill=cents(price*count), take=cents(bill*(def.margin??1)*v.parties);
@@ -1049,7 +1069,8 @@ function finishService(s: Sim, g: GuestGroup, v: Visit): void {
       else if (chance(st, 0.5) && strength === 1) remark(s, g, v, b.def === 'info_booth' ? 'directions' : b.def === 'amphitheater' ? 'theater' : 'taught', about);
     }
   }
-  decide(s, g, v);
+  if(c?.def.role==='show')leaveStadium(s,g,v);
+  else decide(s, g, v);
 }
 /** Move lines up and put the head of each into a free place. */
 function moveLines(s: Sim): void {
@@ -1169,7 +1190,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       if (!c) { decide(s, g, v); return; }
       if (c.def.role==='show' && !v.line && v.ticket && c.b.show?.last!==v.ticket.start &&
           (!c.b.open || !c.b.show?.tank || c.b.show.next!==v.ticket.start)) {
-        delete v.ticket; shun(s,v,c.b.id,90); decide(s,g,v); return;
+        delete v.ticket; shun(s,v,c.b.id,90); leaveStadium(s,g,v); return;
       }
       if (c.b.def === 'encounter' && (!c.b.open || !v.feeding || (v.feeding !== c.b.feeding?.next && v.feeding !== c.b.feeding?.last))) {
         shun(s, v, c.b.id, 90); decide(s, g, v); return;

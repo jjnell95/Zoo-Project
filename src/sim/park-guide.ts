@@ -1,3 +1,4 @@
+import { roomInStands } from './show-seats.ts';
 // A program at the entrance gives families time to plan for a distant
 // performance. The invitation is provisional. People still have to get
 // there, find the guide and see the performance before it counts.
@@ -53,6 +54,7 @@ export function guidePick(s:Sim,g:GuestGroup,v:Visit,guide:Listing[],bound:Map<n
        g.bladder<13+.05*time||g.thirst+(v.bottle??0)<14+.075*time)continue;
     const plan=Math.ceil(end+home/speed+65);
     if(plan>Math.min(v.plan+(fan?425:310),g.arrived+lastCall))continue;
+    if(!talk&&!roomInStands(s,b.id,g.members.length))continue;
     const score=(fan?150:0)-early-steps*.3-interest*80;
     if(!pick||score>pick.score)pick={c,next,plan:Math.max(v.plan,plan),score};
   }

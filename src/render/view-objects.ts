@@ -564,7 +564,7 @@ export class Barriers {
     if (!this.photographing && !sight) return;
     this.photographing = !!sight;
     for (const f of this.all.values()) {
-      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])+.15) : 1;
+      const op = sight ? sight.opacity(f.x,f.y,f.z,.52,barrierHeight(BARRIER_IDS[f.type-1])+(sight.audience?1.75:.15)) : 1;
       if (f.op === op) continue;
       f.op = op;
       const state = packState(f.cond,op);

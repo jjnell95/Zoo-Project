@@ -34,6 +34,7 @@ export class PortraitSight {
   /** The body and its tangent, independent of where a close shot is aimed. */
   swimmer?: { spread?: number; x: number; z: number; up: number; length: number; heading: number };
   den?:number; // look into this shelter, keeping the bed and far wall
+  audience?:number; // keep ticket holders in a wide stage shot
   venue?:number; // the live stage is part of the subject
   shares(x: number, z: number) {
     if(this.ledge&&Math.hypot(this.ledge.x-x,this.ledge.y-z)<.21)return true;
@@ -128,8 +129,8 @@ export class Rig {
    * Subsequent frames keep the player's own angle and magnification. */
   audience(at: Subject, yaw:number, tank:boolean) {
     this.sceneKey=''; this.handTurn=false;
-    this.yaw=yaw; this.normalPitch=this.pitch=tank?.53:.48;
-    this.bodySpan=Math.max(tank?6.95:5.1,(tank?4.6:3.05)*this.framedAspect);
+    this.yaw=yaw; this.normalPitch=this.pitch=tank?.53:.69;
+    this.bodySpan=Math.max(tank?6.95:5.1,(tank?4.6:3.31)*this.framedAspect);
     this.span=this.goalSpan=this.bodySpan;
     this.spin=this.glide=this.anchor=null;
     this.chase=at;

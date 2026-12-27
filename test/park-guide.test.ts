@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { debut, runTime } from '../src/core/marine.ts';
+import { STAIRS, debut, runTime } from '../src/core/marine.ts';
 import { EVENT_LEAD } from '../src/core/events.ts';
 import { hash2 } from '../src/core/rng.ts';
 import { decide, spawnGroup } from '../src/sim/guests.ts';
@@ -93,10 +93,25 @@ test('a published show attracts a real walk before doors open and a saved party 
   assert.equal(g.state,'use');
   assert.equal(v.appointment,undefined);
   assert.equal(v.ticket?.start,next);
+  assert.equal(v.aisle?.venue,b.id);
+  const called=loadSim(saveSim(s)),closed=called.d.byId.building(b.id)!;
+  closed.open=false;
+  called.step();
+  const group=called.state.guests.find(q=>q.id===g.id)!;
+  assert.equal(group.visit?.ticket,undefined);
+  assert.ok(group.visit?.aisle?.leaving);
+  assert.equal(closed.used,0);
+  for(let i=0;i<=STAIRS;i++)called.step();
+  assert.equal(group.visit?.aisle,undefined);
   assert.equal(b.used,0);
   while(s.state.tick<next+runTime(program)+6)s.step();
   assert.ok(b.used>0);
   assert.equal(v.ticket,undefined);
+  assert.ok(v.aisle?.leaving);
+  const onSteps=loadSim(saveSim(s)),party=onSteps.state.guests.find(q=>q.id===g.id)!;
+  assert.deepEqual(party.visit!.aisle,v.aisle);
+  for(let i=0;i<=STAIRS;i++)onSteps.step();
+  assert.equal(party.visit!.aisle,undefined);
   assert.ok(next>EVENT_LEAD);
 });
 

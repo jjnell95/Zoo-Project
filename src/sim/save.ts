@@ -1,3 +1,4 @@
+import { SHOW_SEATS } from '../core/stands.ts';
 import { validDelay } from '../core/events.ts';
 import { isProgram } from '../core/marine.ts';
 import { MAX_SIDE } from '../core/types.ts';
@@ -230,7 +231,14 @@ export function readState(text: string): Loaded {
   if(!state.design || typeof state.openingPlan!=='string')delete state.openingPlan;
   const camera=state.openingView;
   if(camera&&(!state.design||camera.x>state.world.w||camera.y>state.world.h))delete state.openingView;
-  for (const g of state.guests) mendDay(g.visit);
+  for (const g of state.guests){
+    const v=g.visit,a=v?.aisle;
+    if(a&&(!whole(1,1e12)(a.venue)||!whole(0,state.tick)(a.entered)||
+       a.leaving!==undefined&&!whole(a.entered,state.tick)(a.leaving)||
+       !Array.isArray(a.seats)||a.seats.length!==g.members.length||
+       new Set(a.seats).size!==a.seats.length||!a.seats.every(whole(0,SHOW_SEATS.length-1))))delete v!.aisle;
+    mendDay(v);
+  }
   for(const b of state.buildings) {
     if(b.inGuide!==undefined)must(b.inGuide===true&&(b.def==='encounter'||b.def==='show_stadium'),'invalid park guide listing');
     if(b.eventDelay!==undefined)must((b.def==='encounter'||b.def==='show_stadium')&&validDelay(b.eventDelay),'invalid calendar date');

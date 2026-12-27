@@ -190,8 +190,8 @@ export class Stage {
         this.framed=frame;
       }
       rig.activity('',0,0,0,0);
-      sight=new PortraitSight(rig.toEye,spot.x,spot.up-.7,spot.y,ring?1.85:1.32,1.92,false,this.print);
-      if(!ring)sight.venue=venue.id;
+      sight=new PortraitSight(rig.toEye,spot.x,spot.up-.7,spot.y,ring?1.85:3.05,1.92,false,this.print);
+      if(!ring)sight.venue=sight.audience=venue.id;
       rig.follow(spot);
     }else if(at&&worker&&rig.close){
       const spot={x:at.x,up:at.y+.23,y:at.z};
@@ -439,6 +439,7 @@ export class Stage {
     this.houses.tick(sim, dt, running, looks, rig.toEye, this.cutaway, sight);
     this.signs.frame(sim, dt, this.cull, this.transit); this.barriers.clear(sight); { const m = this.shade.u.uMonthMix.value; this.springs.frame(sim, m.x, m.z, this.shade.u.uSnow.value, this.cull.level, rig.still); }
     this.animals.roofSeen=this.houses.roofSeen;
+    this.people.onStage??=id=>this.animals.away(id);
     billing(sim, this.animals.cast); this.animals.net = treetops(sim); this.animals.sync(drawn, alpha, this.time, dt, rig.width / rig.span, this.cull); this.herd.gather(this.cull.level, (rig.width * this.dense) / rig.span / this.cull.plain, this.shadows); this.people.sync(sim, alpha, this.time, this.cull, this.houses.rideAngle, worker?undefined:sight); this.patches();
     this.animals.brushPlants(this.shade.brush,sight?.x??rig.x,sight?.z??rig.y,running?dt:0,watched?watched.id:undefined);
     this.water.wakes.clear();

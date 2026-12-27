@@ -12,7 +12,18 @@ varying vec3 vWave;
 void main() {
   vPoint = position.xz;
   vWave = instanceColor; // age, form, phase
-  gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+  vec4 p = instanceMatrix*vec4(position,1.);
+  // A short-lived sheet rises round the impact. Its rim breaks into
+  // fingers, collapses into the pool, and leaves a flat spreading wake.
+  if (vWave.y > .75 && vWave.x < .44) {
+    float age = vWave.x, seed = vWave.z;
+    float a = atan(position.x,position.z);
+    float comb = .52+.26*sin(9.*a+seed)+.22*sin(14.*a-seed);
+    float rim = 1.-smoothstep(.025,.26,abs(length(position.xz)-.76));
+    float lift = smoothstep(0.,.092,age)*(1.-smoothstep(.092,.44,age));
+    p.y += lift*rim*(.19+.55*comb*comb)*length(instanceMatrix[0].xyz);
+  }
+  gl_Position = projectionMatrix*modelViewMatrix*p;
 }`;
 const fragmentShader = /* glsl */`
 varying vec2 vPoint;
@@ -33,10 +44,18 @@ void main() {
   float alpha = (1. - smoothstep(.15,1.,age))*bow*glint;
   alpha *= (wave + .48*second)*min(1.,width*1.3/pixel);
   alpha *= form > .75 ? .82 : form > .25 ? .47 : .42;
-  gl_FragColor = vec4(.67,.94,1.,alpha);
+  vec3 water = vec3(.67,.94,1.);
+  if (form > .75) {
+    float lace = sin(p.x*51.+age*3.)*sin(p.y*49.-phase)+n;
+    float crown = (1.-smoothstep(.10,.46,age))*(1.-smoothstep(.04,.25,abs(r-.755)));
+    float veil = (1.-smoothstep(.27,.79,age))*(1.-smoothstep(.28,.83,r));
+    alpha = max(alpha,(.83*crown+.53*veil)*smoothstep(-1.6,.97,lace));
+    water = mix(vec3(.18,.63,.69),vec3(.94,1.,1.),clamp(.68+.22*lace,0.,1.));
+  }
+  gl_FragColor = vec4(water,alpha);
   #include <colorspace_fragment>
 }`;
-interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number; tint?:number; surface?:number }
+interface Drop { spray?:true; x: number; y: number; z: number; vx: number; vy: number; vz: number; t: number; life: number; size: number; floor: number; tint?:number; surface?:number }
 interface Ring { x: number; y: number; z: number; t: number; life: number; size: number; form: number; heading: number }
 const phase = new THREE.Color(),phase2=new THREE.Color('#785134');
 export class Splashes {
@@ -45,8 +64,8 @@ export class Splashes {
     const make = (g: THREE.BufferGeometry, material: THREE.Material, n: number) => { const o = new THREE.InstancedMesh(g, material, n); o.count = 0; o.visible = false; o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 4; return o; };
     this.bead = make(new THREE.OctahedronGeometry(1, 1),
       new THREE.MeshBasicMaterial({color:'#F2FBFC',transparent:true,opacity:.92,depthWrite:false}), DROPS+SPARKS);
-    this.foam = make(new THREE.RingGeometry(.46,1,32).rotateX(-Math.PI/2),
-      new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,depthWrite:false}), RINGS);
+    this.foam = make(new THREE.RingGeometry(.035,1,36,8).rotateX(-Math.PI/2),
+      new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true}), RINGS);
     this.foam.name = 'Surface ripples';
   }
   private r(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
@@ -141,8 +160,17 @@ export class Splashes {
   }
   /** `size` is about how long the animal is, in tiles. */
   burst(x: number, y: number, z: number, size: number, foam = 1): void {
-    const n = Math.min(26, Math.round(7 + size * 9)), up = 0.9 + Math.min(1.5, size) * 0.9;
-    for (let i = 0; i < n; i++) { const a = this.r() * Math.PI * 2, o = this.r(), d: Drop = { x: x + Math.cos(a) * size * 0.16, y: y + 0.02, z: z + Math.sin(a) * size * 0.16, vx: Math.cos(a) * (0.25 + 0.7 * o) * Math.sqrt(size), vy: up * (0.55 + 0.75 * this.r()), vz: Math.sin(a) * (0.25 + 0.7 * o) * Math.sqrt(size), t: 0, life: 1.4, size: foam*(0.018 + 0.026 * this.r() * Math.min(1.6, size + 0.4)), floor: y - 0.04 }; if (this.drops.length < DROPS) this.drops.push(d); else this.drops[(this.r() * DROPS) | 0] = d; }
+    const n = Math.min(39,Math.round(13+size*19)), up=.71+Math.min(1.5,size)*.92;
+    for(let i=0;i<n;i++){
+      const a=i*2.39996+this.r()*.94,dx=Math.cos(a),dz=Math.sin(a);
+      const spread=this.r(),speed=(.22+.72*spread)*Math.sqrt(size);
+      const r=foam*(.005+.013*this.r()**2*Math.min(1.38,size+.4));
+      const d:Drop={x:x+dx*size*.12,y:y+.015,z:z+dz*size*.12,vx:dx*speed,vz:dz*speed,
+        vy:up*(.43+.8*this.r())*(1-.25*spread), t:0, life:1.25,size:r,floor:y,
+        spray:true,tint:[0xccedf2,0xe2f8ff,0xffffff,0x98d6e1][i%4]};
+      if(this.drops.length<DROPS)this.drops.push(d);
+      else this.drops[(this.r()*DROPS)|0]=d;
+    }
     if (this.rings.length >= RINGS) this.rings.shift();
     this.rings.push({x,y:y+.027,z,t:0,life:.95,size:.25+size*.5,form:1,heading:0});
   }
@@ -220,14 +248,22 @@ export class Splashes {
     for(let i=this.drops.length-1;i>=0;i--){
       const d=this.drops[i];
       d.t+=dt;
-      if(d.surface===undefined)d.vy-=PULL*dt;
+      if(d.surface===undefined){d.y+=PULL*dt*dt*.5;d.vy-=PULL*dt;}
       else d.vx+=.285*Math.sin(d.t*14+d.z)*dt;
       d.x+=d.vx*dt;d.y+=d.vy*dt;d.z+=d.vz*dt;
       if(d.t>d.life||(d.surface!==undefined?d.y>=d.surface:d.vy<0&&d.y<d.floor))this.drops.splice(i,1);
     }
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].t += dt) > this.rings[i].life) this.rings.splice(i, 1);
     this.drops.forEach((d,i)=>{
-      put(this.bead,i,d.x,d.y,d.z,d.size*(1-.5*d.t/d.life));
+      const radius=d.size*(1-.5*d.t/d.life);
+      if(d.spray){
+        // Stretch only along velocity. A drop rounds out near the crest.
+        const {vx,vy,vz}=d,k=.006/Math.max(.01,Math.hypot(vx,vy,vz));
+        this.m.set(radius+k*vx*vx,k*vx*vy,k*vx*vz,d.x,
+          k*vy*vx,radius+k*vy*vy,k*vy*vz,d.y,
+          k*vz*vx,k*vz*vy,radius+k*vz*vz,d.z,0,0,0,1);
+        this.bead.setMatrixAt(i,this.m);
+      }else put(this.bead,i,d.x,d.y,d.z,radius);
       this.bead.setColorAt(i,phase.setHex(d.tint??0xffffff));
     });
     if(this.bead.instanceColor)this.bead.instanceColor.needsUpdate=true;
