@@ -5,7 +5,7 @@ import { LAGOON_ANIMALS } from '../src/content/ids.ts';
 import { PROPS, SPECIES } from '../src/content/index.ts';
 import { animalGroups } from '../src/core/wildlife.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
-import { spawnAnimal } from '../src/sim/animals.ts';
+import { spawnAnimal, moveAnimals } from '../src/sim/animals.ts';
 import { spinnerRoll } from '../src/core/breach.ts';
 import { planActivity } from '../src/sim/animal-activities.ts';
 import { soundPrint } from '../src/sim/blueprint.ts';
@@ -16,7 +16,7 @@ import { plannedCare } from '../src/sim/planned-care.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { bedRadius, tankBed } from '../src/sim/tank-bed.ts';
 import { Bench } from './fixture-animals.ts';
-import { field } from './fixture-people.ts';
+import { field, yard } from './fixture-people.ts';
 import { ok } from './core-util.ts';
 
 test('the new reef and river residents have planted homes, fresh or salt water and the advertised groups',()=>{
@@ -121,5 +121,26 @@ test('invited crawls, jets and breaches use the real tank without moving a sick 
       assert.equal(demo.perform(a.id,'fins'),'');
       assert.equal(a.act,'swim');
     }else assert.ok(high>2.2,id+' '+high);
+  }
+});
+
+test('running out of play time or reaching a swim target in midair cannot cut a leap short',()=>{
+  for(const id of ['spinner_dolphin','manta_ray','ichthyosaurus'] as const){
+    const s=field();
+    yard(s,10,10,15,12,'tank_glass','sand');
+    const a=spawnAnimal(s,id,'f',17,16);
+    // The free-swimming leap is just before the top of its arc.
+    s.state.tick=46*100+36-a.id*17%46;
+    a.act='play';a.plan='swim';a.actUntil=s.state.tick;
+    a.x=a.tx=17;a.y=a.ty=16;a.z=2.69;a.pz=2.57;
+    let landed=false;
+    for(let i=0;i<15;i++){
+      const z=a.z;
+      s.state.tick++;moveAnimals(s);
+      if(z>2.2)assert.equal(a.act,'play',id);
+      if(a.z<2.1)landed=true;
+      assert.ok(Math.abs(a.z-z)<.241,id+' '+i);
+    }
+    assert.ok(landed,id);
   }
 });

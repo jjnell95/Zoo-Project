@@ -146,12 +146,15 @@ export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath
 
 export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number, schools?:Schools): void {
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
+  // A free leap can carry the swimmer past its target or the end of
+  // a play bout. Finish the arc before a new aim or a shelter visit.
+  const airborne=a.act==='play'&&a.z>TANK_DEPTH-.1&&!!GAMES[sp.id]?.[1];
   if(a.haven){
     if(shelterSwim(s,a,peers,was))return;
     delete a.haven;
     if(a.plan==='shelter'){a.plan=null;a.actUntil=s.state.tick;}
   }
-  else if(r.dens.length&&a.actUntil<=s.state.tick&&!a.sick&&!hungry(s,a)&&
+  else if(!airborne&&r.dens.length&&a.actUntil<=s.state.tick&&!a.sick&&!hungry(s,a)&&
       (a.energy<44||a.composure<HIDE_BELOW||chance(s.state,.148))){
     const visit=refuge(s,a,r);
     if(visit){visit();if(shelterSwim(s,a,peers,was))return;}
@@ -183,7 +186,7 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   if(a.plan==='shoal'&&(a.sick||a.energy<30||scared||hungry(s,a)&&served(s,a)))a.actUntil=tick;
   const slow = sp.speed < 0.35, table = famished && slow ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;      // on its way to dinner
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
-  if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) {
+  if (!airborne&&(a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace'))) {
     // Paired swims, currents and feeding have their own steering. A
     // second aim here can overwrite an invitation before either animal moves.
     if(aim(s,a,sp,st,r,peers,scared)){a.pz=a.z;return;}
@@ -210,11 +213,12 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     g.stop=.16;
     g.direct=true;
   }
+  if(airborne)g.turn=Math.min(g.turn,.026);
   const formation=inStep(s,a,g,schools?.get(a));
   const swimTo=passCurrent(s,a,g,peers,st.breath>0,formation)??formation;
   const bed=tankBed(s,a,body,g.speed);
   steerReef(s,a,g,bed);
-  if (advance(s,a,swimTo?.x??a.tx,swimTo?.y??a.ty,g,was,peers,bodies)!=='going'&&!breach){
+  if (advance(s,a,swimTo?.x??a.tx,swimTo?.y??a.ty,g,was,peers,bodies)!=='going'&&!breach&&!airborne){
     if(a.plan==='shoal'){
       if(!turnSchool(s,a))a.actUntil=tick;
     }else if(sp.id==='clownfish'&&a.plan==='roam'&&act==='swim'&&Math.hypot(a.tx-a.x,a.ty-a.y)<.59){
@@ -228,25 +232,37 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
       a.heading += clamp(angDiff(a.heading, spin), -turn * 0.25, turn * 0.25); keepOff(s, a, g, peers, bodies); keepIn(s, a, g, 0, 0);
     }
   }
-  if (act !== 'play' || !leap(s, a, sp, body)) rise(s, a, sp, st, size, speed, bed);
+  if (a.act !== 'play' || !leap(s, a, sp, body)) rise(s, a, sp, st, size, speed, bed);
 }
 /** In play the leapers come right out of the water, where there is room to land again. True while one is on its way up or over. */
 function leap(s: Sim, a: Animal, sp: SpeciesDef, body: Body): boolean {
   const high = GAMES[sp.id]?.[1]; if (!high || a.sick) return false; const k = boundAt(a,s.state.tick), up = 1 - ALOFT; if (k < up - 0.22) return false;
-  const on = body.fore + 1.1, clear = straight(s, a.x, a.y, a.x + Math.cos(a.heading) * on, a.y + Math.sin(a.heading) * on, 0, 0); if (!clear && a.pz < TANK_DEPTH && a.plan!=='breach') return false;
+  const on = body.fore + 1.1, clear = straight(s, a.x, a.y, a.x + Math.cos(a.heading) * on, a.y + Math.sin(a.heading) * on, 0, 0); if (!clear && a.z <= TANK_DEPTH-.1 && a.plan!=='breach') return false;
   const want = k < up ? TANK_DEPTH * 0.72 : TANK_DEPTH * 0.86 + high * (0.6 + 0.4 * growth(s, a)) * Math.sin((Math.PI * (k - up)) / ALOFT); a.pz = a.z; a.z = clamp(a.z + clamp(want - a.z, -0.24, 0.24), 0.05, TANK_DEPTH + 2); return true;
 }
 
 /** Move up or down with the same easing as a turn. */
 function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed: number, bed:BedProfile=tankBed(s,a,bodyFor(s,a),speed)): void {
+  // A show ending, sickness or an interrupted invitation may put a
+  // swimmer above its usual ceiling. Re-enter at a bounded speed.
+  if(a.z>TANK_DEPTH-.1){
+    a.pz=a.z;
+    a.z=Math.max(TANK_DEPTH-.1,a.z-.21);
+    return;
+  }
   const breath = breathing(s, a, st), top = ceiling(sp, st.breath > 0 || st.rest === 'surface');
   const floor=bed.ahead;
   const clearance = sp.id==='motoro'?.067:sp.id==='sea_nettle'?.81:sp.id==='ribbon_eel'?.04:sp.id==='anglerfish'?.31:sp.id === 'seahorse' ? .31 : sp.id === 'leafy_seadragon' ? .3 : sp.id === 'wobbegong' ? .089 : .1 + size * .12;
   const low = Math.min(top, floor + clearance), want = clamp(breath ? top : a.tz, low, top);
   const climbing=clamp((floor+clearance-a.z)*1.8,0,1);
-  const vz = a.z - a.pz, limit = 0.02 + climbing*.049 + Math.min(0.045, speed * 0.45) + (breath ? 0.012 : 0), aimed = clamp((want - a.z) * (0.07+climbing*.139), -limit, limit);
+  // Water absorbs the high vertical speed of a landing much faster
+  // than the ordinary, shallow undulation of a cruising animal.
+  const previous=a.z-a.pz;
+  const vz=previous<-.064?-.064+(previous+.064)*.68:previous;
+  const braking=vz<0&&floor>0&&a.z+vz*5<low?.022:0;
+  const limit = 0.02 + climbing*.049 + Math.min(0.045, speed * 0.45) + (breath ? 0.012 : 0), aimed = clamp((want - a.z) * (0.07+climbing*.139), -limit, limit);
   a.pz = a.z;
-  a.z = clamp(a.z + clamp(aimed, vz - 0.008, vz + 0.008 + .011*climbing), 0.02, TANK_DEPTH - 0.1);
+  a.z = clamp(a.z + clamp(aimed, vz - 0.008, vz + 0.008 + .011*climbing + braking), 0.02, TANK_DEPTH - 0.1);
 }
 
 const mid = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
