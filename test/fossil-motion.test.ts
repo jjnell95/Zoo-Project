@@ -55,10 +55,11 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
   const a = new THREE.Vector3(),
     b = new THREE.Vector3();
   let joins = 0;
-  for (const id of [...COAST_SEAS, 'whale_shark', 'dolphin', 'pacific_dolphin'] as const) {
+  for (const id of [...COAST_SEAS, 'whale_shark', 'manatee', 'dugong', 'dolphin', 'pacific_dolphin'] as const) {
     const continuous = rigOf(id, true, false).spec.continuous;
     const dolphin = id === 'dolphin' || id === 'pacific_dolphin';
-    if (dolphin) assert.ok(continuous, id + ' needs a shared skin');
+    const sirenian = id === 'manatee' || id === 'dugong';
+    if (dolphin || sirenian) assert.ok(continuous, id + ' needs a shared skin');
     if (!continuous) continue;
     for (const young of [true, false]) {
       const r = rigOf(id, true, young);
@@ -74,6 +75,7 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
         return [{ parent, child, index: shared.map((key) => [left.get(key)!, right.get(key)!]) }];
       });
       if (dolphin) assert.equal(seams.length, 4, 'skull, peduncle and flukes must stay connected');
+      if (sirenian) assert.equal(seams.length, 3, id + ' keeps its neck and tail connected');
       joins += seams.length;
       for (let i = 0; i <= 8; i++) {
         const c: Cue = {
@@ -108,7 +110,7 @@ test('shared rings stay watertight on a turning, growing swimmer through an enti
         const sections = r.parts.map((_, n) => posed(r, n));
         for (const { parent, child, index } of seams)
           for (const pair of index)
-            for (const attr of dolphin ? ['position', 'normal', 'color'] : ['position', 'normal']) {
+            for (const attr of dolphin || sirenian ? ['position', 'normal', 'color'] : ['position', 'normal']) {
               a.fromBufferAttribute(sections[parent].attributes[attr], pair[0]);
               b.fromBufferAttribute(sections[child].attributes[attr], pair[1]);
               assert.ok(a.distanceTo(b) < 0.00002, id + ' ' + r.parts[child].name + ' ' + attr + ' ' + a.distanceTo(b));

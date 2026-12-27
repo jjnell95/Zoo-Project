@@ -1,3 +1,4 @@
+import { reefFood } from '../sim/reef-life.ts';
 import { swimCircuit } from '../sim/acts.ts';
 import { shellAt, raftAt } from '../core/otter.ts';
 import { lodgeMotion } from './animals-lodge.ts';
@@ -39,7 +40,7 @@ import { ledgeAt } from '../core/ledge.ts';
 import { colorIndex, pigmentIndex } from '../core/animal-colors.ts';
 import type { Shade } from './view-shade.ts';
 import type { Sim, SpeciesId, Animal, World } from '../core/types.ts';
-import { biteHeight, mealAt, Mouthfuls } from './animals-meal.ts';
+import { biteHeight, mealAt, Mouthfuls, settleBite } from './animals-meal.ts';
 import { dish } from '../sim/meals.ts';
 import { bathAt, isElephant } from '../core/elephants.ts';
 import { BRANCH_TICKS, BEARS, SCENT_TICKS, DUET_TICKS, WATCH_TICKS } from '../core/wildlife.ts';
@@ -451,6 +452,17 @@ export class AnimalRenderer {
       } else c.footing = undefined;
       const lap = high && a.aloft?.way === 'ride' ? this.actors.get(a.aloft.at) : undefined; c.rides = !!lap?.seat && lap.seen === this.frame && !lap.away && Math.abs(a.x - lap.a.x) + Math.abs(a.y - lap.a.y) < 0.3;
       const J = animate(k.rig, c);
+      if(c.reefBite&&dots>46&&c.reefBite.engage>0){
+        const r=k.rig,i=Math.max(0,r.head),at=r.parts[i].at;
+        writeMatrix(this.sole.elements,0,J,i);
+        const point=this.catchAt.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1],0).applyMatrix4(this.sole);
+        const length=r.spec.len*k.scale,food=reefFood(sim,a);
+        if(food){
+          settleBite(root,point,c.reefBite,food,k.heading,groundY(w,a.tx,a.ty)+a.tz);
+          if(dots>85)(this.bites??=new Mouthfuls(this.scene)).graze(point,k.heading,length,c.reefBite,food);
+        }
+        (k.brow??=new THREE.Vector4()).set(point.x,point.y,point.z,clamp(length*.113,.057,.195));
+      }else if(k.brow)k.brow.w=0;
       if (k.room) fitUnderRoof(k, k.room, J);
       if (c.rides) sitOn(lap!, k, a.id); else if (high) {      // from one way of holding on to the next in a quarter of a second, or as long as a sloth takes
         const how = c.hold ? (c.hold.mode === 'rim' ? 'post' : k.rig.tail.length > 3 && !c.hold.moving ? 'tail' : c.hold.mode) : c.beam ? 'beam' : a.aloft ? 'deck' : 'ground';
@@ -588,7 +600,7 @@ export class AnimalRenderer {
         const point=this.catchAt.set(dx*.33,dy*.33,0).applyMatrix4(this.sole);
         (k.brow??=new THREE.Vector4()).set(point.x,point.y,point.z,
           clamp(Math.hypot(dx,dy)*k.scale*.69,.11,.46));
-      }else if(k.brow)k.brow.w=0;
+      }
       if(c.meal&&(plant?c.meal.left<53:c.meal.grip>0)&&c.meal.swallow<1&&dots>46&&k.rig.head>=0){
         const {rig:r}=k,hand=r.plan.eat==='hold'&&!!r.plan.hand;
         const trunk=r.plan.eat==='trunk'&&r.trunk.length;
@@ -1215,7 +1227,13 @@ export class AnimalRenderer {
       motion.push(k.x,y,k.z,radius,h,dx,dz,strength);
       if(lead)motion.trail(k.a.id,dt);
       const q=k.brow;
-      if(q&&q.w>0)motion.push(q.x,q.y,q.z,q.w+.106,q.w+.15,ax,az,.92);
+      if(q&&q.w>0&&k.cue.reefBite){
+        const {engage,reach,jaw}=k.cue.reefBite;
+        // The snout parts the stems on approach. The remaining blades
+        // trail the muzzle briefly as it draws back with a mouthful.
+        const back=2*jaw-1;
+        motion.push(q.x,q.y,q.z,q.w+.124,q.w+.156,ax*back,az*back,engage*(.41+.52*reach));
+      }else if(q&&q.w>0)motion.push(q.x,q.y,q.z,q.w+.106,q.w+.15,ax,az,.92);
       else if(speed>.02)motion.push(k.x+ax*long*.241,y,k.z+az*long*.241,radius*.86,h,dx,dz,strength*.8);
       if(lead&&!wet&&k.feet){
         for(let i=0;i<k.feet.length&&!motion.full&&i<12;i+=3){

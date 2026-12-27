@@ -1,8 +1,11 @@
+import { reefLip } from '../sim/reef-life.ts';
+import { reefGreens, type ReefMotion } from '../core/reef-life.ts';
+import type { V3 } from './models-util.ts';
 import { onRoof, plinth, twig, twigAt, type TwigPose } from './animals-lodge.ts';
 import { ROOF_STICKS } from '../core/lodge.ts';
 import { fruitShape, windfall } from './animals-fruit.ts';
 import * as THREE from 'three';
-import { modelMaterial } from './kit.ts';
+import { Kit, modelMaterial } from './kit.ts';
 import { morsel } from './models-rations.ts';
 import { rationFor } from '../content/rations.ts';
 import { LEVEL_H, type Building, type Prop, type SpeciesId, type World } from '../core/types.ts';
@@ -44,6 +47,40 @@ export function mealAt(left:number,height:number,aim=0){
   return {left,height,grip:grip*ready,lift,ready,swallow};
 }
 export type Meal = ReturnType<typeof mealAt>&{pickup?:number};
+
+/** Let the swimmer coast the last inches into the bite. At this point
+ * the head has already turned, and the snout distance reflects the real
+ * size of this individual. Only a small correction is safe beside rocks.
+ * Move the whole body by the same amount as the measured bite point. */
+export function settleBite(root:Float32Array,point:THREE.Vector3,c:ReefMotion,food:Prop,heading:number,height:number){
+  const edge=reefLip(food);
+  const dx=food.x-Math.cos(heading)*edge-point.x,dy=height-point.y,dz=food.y-Math.sin(heading)*edge-point.z;
+  const dist=Math.hypot(dx,dy,dz);
+  const k=ease(c.reach)*c.engage*(1-ease((dist-.16)/.18));
+  root[3]+=dx*k;root[7]+=dy*k;root[11]+=dz*k;
+  point.x+=dx*k;point.y+=dy*k;point.z+=dz*k;
+}
+
+/** A few short blades anchored between the lips. The split folds into
+ * a U as it would in a current. Kept in one mesh per type of algae. */
+function clipping(kind:NonNullable<ReturnType<typeof reefGreens>>){
+  const k=new Kit(),n=kind==='blade'?6:4;
+  const colors=kind==='red'?['#B4454E','#CF6366','#943348']:kind==='algae'?
+    ['#81B949','#5A9C4A','#A5CE62']:['#91C255','#74AA4B','#B6D86C'];
+  for(let i=0;i<n;i++){
+    const a=i*2.39996,d=.08+.105*Math.sin(a),s=Math.cos(a),h=.122+.054*(i%3);
+    function point(t:number,edge:number):V3{
+      const w=edge*(kind==='blade'?.011:.024)*(.93-.64*t**4);
+      return [t*d+w*s+.058*Math.sin(Math.PI*t),
+        -h*t+.075*t*t+.02*Math.sin(t*5+a)*t,s*(.009+t*.108)-w*Math.sin(a)];
+    }
+    for(let j=0;j<5;j++){
+      const t=j/5,u=(j+1)/5;
+      k.sheet([[point(t,-1),point(u,-1),point(u,1),point(t,1)]],colors[i%3]);
+    }
+  }
+  return k.build();
+}
 
 /** Small food props follow the actual jaws, hand or trunk joint.
  * At most one draw call per food, even with a whole herd chewing. */
@@ -88,6 +125,22 @@ export class Mouthfuls{
     if(c.grip<.01)return;
     twigAt(this.pose,tip,heading,length,t,c,b,w);
     this.branch();
+  }
+  graze(tip:THREE.Vector3,angle:number,length:number,c:ReefMotion,source:Prop){
+    // Close the mouth on the downstroke. Draw the cut ends back in
+    // before the next dip. Do not make an extra bite while swimming off.
+    const q=c.cycle-Math.floor(c.cycle);
+    const take=ease(q/.105)*c.engage*(1-ease((q-.211)/.446));
+    if(c.cycle<1||take<.006)return;
+    const leaf=reefGreens(source.def);
+    if(!leaf)return;
+    const m=this.batch(leaf,()=>clipping(leaf));
+    if(m.count>=m.instanceMatrix.count)return;
+    const p=this.pose;
+    p.position.copy(tip);
+    p.rotation.set(.29*Math.sin(c.cycle*3.6),-angle+.169*Math.sin(c.cycle*4.8),-.216+.356*q,'YXZ');
+    p.scale.setScalar(clamp(length*.638,.183,1.08)*take);
+    p.updateMatrix();m.setMatrixAt(m.count++,p.matrix);
   }
   reeds(tip:THREE.Vector3,angle:number,length:number,t:number,grip:number){
     const m=this.batch('greens',()=>morsel('greens'));

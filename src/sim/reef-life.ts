@@ -33,14 +33,17 @@ export function reefMenu(s:Sim,a:Animal){
 /** The coordinates pick an individual clump, even when several plants
  * share a tile. Removing a plant, building a wall or moving the animal
  * immediately ends a visit. */
-function foodAt(s:Sim,a:Animal){
+export function reefFood(s:Sim,a:Animal){
   const t=tileAt(s,a.tx,a.ty),v=dietFor(a);
   if(!v||s.d.exhibitAt[t]!==a.exhibit)return;
   return s.d.propsAt.get(t)?.find(p=>p.x===a.tx&&p.y===a.ty&&foragesOn(v,p.def));
 }
-const lip=(p:Prop)=>bedRadius(PROPS[p.def])*p.scale*.74;
+export const reefLip=(p:Prop)=>bedRadius(PROPS[p.def])*p.scale*.74;
 const high=(p:Prop)=>Math.max(.084,PROPS[p.def].height*p.scale*(PROPS[p.def].flexible?.61:.84));
-const reach=(body:Body,p:Prop,angle:number)=>shellfish(p.def)?body.fore*.49+lip(p)*.61:Math.cos(angle)*body.fore+lip(p);
+const reach=(body:Body,p:Prop,angle:number,forward?:number)=>shellfish(p.def)?body.fore*.49+reefLip(p)*.61:(forward??Math.cos(angle))*body.fore+reefLip(p);
+// Allow the body to drift back on a chew, checking the same position
+// when planning. Small reef fish stay close to crevices.
+const recoil=(body:Body)=>Math.min(.082,body.fore*.163);
 const clearance=(body:Body,p:Prop,angle:number)=>high(p)+body.fore*(shellfish(p.def)?.48:Math.sin(angle));
 
 /** Never force a visit through a glass corner. Check both the way in
@@ -54,7 +57,7 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
     if(!foragesOn(v,p.def)||!huntFlying&&clearance(body,p,v.angle)>TANK_DEPTH-.234)continue;
     if(peers.some(b=>b!==a&&b.plan==='forage'&&b.tx===p.x&&b.ty===p.y))continue;
     const dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy);
-    const bearing=Math.atan2(dy,dx),r=huntFlying?sightLine:reach(body,p,v.angle);
+    const bearing=Math.atan2(dy,dx),r=huntFlying?sightLine:reach(body,p,v.angle,v.forward);
     const score=1.39*hash2(p.id,a.id,Math.floor(s.state.tick/113))-.184*d-.23*Math.abs(angDiff(a.heading,bearing));
     if(score<best)continue;
     if(!straight(s,a.x,a.y,p.x,p.y,0,0))continue;
@@ -71,6 +74,11 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
       const room=body.half*1.14;
       if(!straight(s,x,y,x-h*room,y+c*room,0,0)||!straight(s,x,y,x+h*room,y-c*room,0,0))continue;
       if(tankBed(s,{x,y,z,exhibit:a.exhibit,id:a.id,heading:angle},body,0,p).floor>z-.115)continue;
+      if(!huntFlying&&!shellfish(p.def)){
+        const back=recoil(body),bx=x-back*c,by=y-back*h;
+        if(!straight(s,x,y,bx-body.aft*c,by-body.aft*h,0,0)||
+          tankBed(s,{x:bx,y:by,z,exhibit:a.exhibit,id:a.id,heading:angle},body,0,p).floor>z-.115)continue;
+      }
       best=rank;goal=p;heading=angle;
       break;
     }
@@ -85,10 +93,10 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
 }
 
 export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
-  const p=foodAt(s,a),v=dietFor(a);
+  const p=reefFood(s,a),v=dietFor(a);
   if(!p||!v||(a.act!=='swim'&&a.act!=='enrich')||!straight(s,a.x,a.y,p.x,p.y,0,0))return false;
   const jump=hunt(a,s.state.tick),insect=a.species==='archerfish';
-  const body=bodyFor(s,a),range=insect?sightLine-(jump?.lunge??0)*(sightLine-body.fore):reach(body,p,v.angle);
+  const body=bodyFor(s,a),range=insect?sightLine-(jump?.lunge??0)*(sightLine-body.fore):reach(body,p,v.angle,v.forward);
   const angle=a.biteHeading??Math.atan2(p.y-a.y,p.x-a.x);
   if(!Number.isFinite(angle))return false;
   const c=Math.cos(angle),h=Math.sin(angle);
@@ -101,7 +109,7 @@ export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   const near=d<.293;
   const bed=tankBed(s,a,body,near?0:speed,p);
   const target=insect?TANK_DEPTH-.181+(jump?.catching??0)*.097:clearance(body,p,v.angle)+.038;
-  const move=pose?(1-pose.reach)*.082*pose.engage:0;
+  const move=pose?(1-pose.reach)*recoil(body)*pose.engage:0;
   const depth=target+move+(TANK_DEPTH-.1-target)*(shell?.climb??0);
   const z=clamp(Math.max(depth,bed.ahead+.116),.062,TANK_DEPTH-(insect?.059:shell?.1:.23));
   a.pz=a.z;

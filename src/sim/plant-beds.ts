@@ -1,3 +1,4 @@
+import { forageMenus } from '../core/foraging.ts';
 // A planting pattern orders *usable* sites. Structures, chase lanes,
 // painted clearings, feeding spots and the hand-planted layer win first.
 import { clamp } from '../core/grid.ts';
@@ -21,6 +22,35 @@ export function plantTarget(sp:SpeciesDef) {
 }
 type Site={key:number;i:number;j:number};
 type Random=(i:number)=>number;
+/** Include food for each reef browser in the first clusters. Prefer
+ * a second feeding place over a second visitor queuing at one plant.
+ * Hand-placed food counts, and only use the player's permitted layers.
+ * Small pods and glass corners are easier to reach around than a reef
+ * structure, which also leaves more of the budget for other residents. */
+export function feedingBeds(residents:readonly SpeciesDef[],planted:readonly Pick<Prop,'def'>[],rnd:Random){
+  const diets=forageMenus(residents.map(sp=>sp.id));
+  const count=diets.map(eats=>planted.filter(p=>eats(p.def,true)).length);
+  const seen=new Set(planted.map(p=>p.def));
+  function pick(t:Site,options:PropDef[],budget:number,n:number){
+    if(!diets.length||count.every(n=>n>=2))return;
+    const ready=options.filter(p=>p.size===1&&p.height<1.12&&leafOf(p)<=budget+.005);
+    if(!ready.length)return;
+    for(let need=0;need<2;need++)for(let i=0;i<diets.length;i++){
+      if(count[i]!==need||need===1&&n%3!==0)continue;
+      const choice=ready.filter(q=>diets[i](q.id,true));
+      if(!choice.length)continue;
+      const mix=choice.filter(q=>!seen.has(q.id));
+      const pool=mix.length?mix:choice;
+      return pool[Math.floor(rnd(t.key+28825)*pool.length)];
+    }
+  }
+  function record(p:PropDef){
+    seen.add(p.id);
+    for(let i=0;i<diets.length;i++)if(diets[i](p.id,true))count[i]++;
+  }
+  return diets.length?{pick,record}:undefined;
+}
+
 export function plantingBeds<T extends Site>(tiles:T[],width:number,depth:number,style:BedStyle,rnd:Random,tank:boolean){
   const gap=clamp(style.clearing??.26,0,.8);
   const off=rnd(53001)*2-1;

@@ -18,7 +18,11 @@ interface Visit {
   action:string;
   activity:string;
   foods:readonly Food[];
+  // The descent to the mouth differs from the body's pitch on animals
+  // with a bent snout. Forward reach is measured in nose-to-centre lengths.
   angle:number;
+  pitch?:number;
+  forward?:number;
   ticks:number;
   bites:number;
 }
@@ -28,16 +32,22 @@ const sponge:Visit={action:'Visit sponges',activity:'Taking small bites of spong
 const probe:Visit={action:'Search the reef',activity:'Picking through coral crevices',foods:['cracks','rubble'],angle:.657,ticks:78,bites:5};
 export const foragers:Partial<Record<SpeciesId,Visit>>={
   hawksbill:sponge,regal_angelfish:sponge,moorish_idol:sponge,
-  manatee:graze,dugong:graze,sea_turtle:{...graze,foods:['grass','algae']},
+  manatee:{...graze,pitch:.15,forward:.843},dugong:{...graze,pitch:.105,forward:.855},sea_turtle:{...graze,foods:['grass','algae']},
   yellow_tang:nip,blue_tang:nip,
   parrotfish:{...nip,action:'Scrape the reef',activity:'Scraping algae off the reef',foods:['rubble'],bites:4},
-  mandarinfish:probe,copperband:probe,wrasse:probe,
+  mandarinfish:probe,copperband:probe,wrasse:{...probe,pitch:.52},
 };
 const insects:Visit={action:'Shoot a water jet',activity:'Hunting insects above the water',foods:['insects'],angle:.589,ticks:62,bites:1};
 const shells:Visit={action:'Crack shellfish',activity:'Cracking a shell on a stone',foods:['shellfish'],angle:.704,ticks:SHELL_TICKS,bites:4};
 export const dietFor=(a:Pick<Animal,'species'>)=>a.species==='archerfish'?insects:a.species==='sea_otter'?shells:foragers[a.species];
 export function foragesOn(visit:Visit,id:PropId){
   return visit.foods.some(k=>(foods[k] as readonly PropId[]).includes(id));
+}
+
+export function reefGreens(id:PropId){
+  const among=(ids:readonly PropId[])=>ids.includes(id);
+  if(among(foods.grass))return 'blade';
+  if(among(foods.algae))return id==='gracilaria'||id==='dulse'?'red':'algae';
 }
 
 export function reefMotion(a:Animal,tick:number){
@@ -48,7 +58,8 @@ export function reefMotion(a:Animal,tick:number){
   const bite=2*Math.PI*v.bites*u;
   const reach=(.5+.5*Math.cos(bite))**2;
   const jaw=engage*(.5+.5*Math.cos(bite+.93));
-  return {engage,reach,jaw,angle:v.angle*(.64+.36*reach)*engage};
+  const dip=(.64+.36*reach)*engage;
+  return {engage,reach,jaw,angle:v.angle*dip,pitch:(v.pitch??v.angle)*dip,cycle:v.bites*u};
 }
 // The fish sights along its upturned mouth, spits from just below
 // the surface and races to the place where the insect will land.

@@ -3,7 +3,7 @@ import { twigTrees } from '../core/lodge.ts';
 import { pondMenu } from '../core/waterfowl.ts';
 import { crane, displayGround } from '../core/display-ground.ts';
 import { shelterFor } from '../core/shelter.ts';
-import { plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
+import { feedingBeds, plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
@@ -631,6 +631,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       options.filter(p=>p.id==='kelp'||p.id==='bull_kelp'||p.id==='ribbon_kelp'):[];
     let n = 0;
     const keep=rocks?1:1+reserve;
+    const feeding=tank&&!rocks&&drawing?feedingBeds(residents,plants,rnd):undefined;
     while (goal > 0.001 && spots.length > keep) {
       const t = spots.shift()!;
       // Vary the canopy and undergrowth. Avoid a whole tree for a tiny last gap.
@@ -642,7 +643,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       const selection=beds&&!rocks&&!drawing?.canopy ? beds.low(pool) : pool;
       const aquatic=beds&&tank&&!rocks?beds.aquatic(t,selection,n,goal):undefined;
       const forest=kelp.length&&n%5===0&&goal>.23?kelp[Math.floor(rnd(5740+t.key)*kelp.length)]:undefined;
-      const p = perch ?? tidal[n] ?? forest ?? (n === 0 ? wood??feature : null) ?? aquatic ?? groups?.choose(t,selection,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
+      const p = perch ?? tidal[n] ?? forest ?? (n === 0 ? wood??feature : null) ?? feeding?.pick(t,selection,goal,n) ?? aquatic ?? groups?.choose(t,selection,rocks,n) ?? pool[Math.floor(rnd(391 + t.key) ** (box || n === 0 ? 4 : 1.35) * pool.length)];
       if (p.kind === 'rock' && p.size === 2) { if (spoils([t.key])) continue; clear.delete(t.key); }
       const rot = !perch ? rnd(740 + t.key) * 6.28 : lane && n < 2 ? lane.angle + Math.PI*n :
         Math.atan2(t.j - (depth-1)/2,(width-1)/2 - t.i);
@@ -650,6 +651,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       // atan2 may point a perch clockwise. Save the same bearing in
       // the non-negative range used by portable blueprints and rotations.
       plants.push({ def: p.id, x: t.x + offset(300 + t.key), y: t.y + offset(570 + t.key), rot:rot<0?rot+2*Math.PI:rot, scale: groups&&p.kind==='tree'?.98+rnd(980+t.key)*.17:0.85+rnd(980+t.key)*.3 });
+      feeding?.record(p);
       const leaf=amount(p);
       goal-=leaf;
       // Tiny plants spread in pairs and drifts. Concentrate them when

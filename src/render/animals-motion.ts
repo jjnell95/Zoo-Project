@@ -1224,7 +1224,7 @@ export function animate(r: Rig, c: Cue): Joints {
     J.oy[0]*=.1;
   }
   if(c.reefBite){
-    const {angle,engage,reach,jaw}=c.reefBite;
+    const {pitch:angle,engage,reach,jaw}=c.reefBite;
     J.rz[0]=mix(J.rz[0],0,engage)-angle;
     J.rx[0]*=1-.8*engage;
     J.oy[0]-=.023*engage*reach*r.spec.len;
@@ -1234,6 +1234,14 @@ export function animate(r: Rig, c: Cue): Joints {
     }
     const mouth=J.at('jaw');
     if(mouth>=0)J.rz[mouth]-=.231*jaw;
+    const lips=r.duos.get('lip');
+    if(lips){
+      const scoop=.123*engage*(1-jaw),spread=.105*jaw;
+      for(let i=0;i<2;i++){
+        J.rz[lips[i]]-=.124*jaw;
+        J.ry[lips[i]]+=(i?-1:1)*(scoop-spread);
+      }
+    }
   }
   // Cranes take turns jumping between bows. Raise the soles with the
   // body along a ballistic arc, then let the knees flex over landing.
