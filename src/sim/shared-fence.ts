@@ -1,3 +1,5 @@
+import { roomTiles } from './blueprint.ts';
+import type { Blueprint } from '../core/blueprint.ts';
 import { BARRIERS, BARRIER_IDS } from '../content/index.ts';
 import { edgeTiles, tileEdges } from '../core/grid.ts';
 import type { BarrierId, Exhibit, Sim, SpeciesId } from '../core/types.ts';
@@ -11,33 +13,59 @@ export interface Boundary {
   problem?:string;
   bad?:number[];
 }
-const blocked='Keep an outside edge open for an exhibit gate.';
+interface Residents { species:readonly SpeciesId[]; gate?:number; name?:string }
+export type Population=readonly SpeciesId[]|Map<number,Residents>;
+
+/** Flood each room once per print. Only its own species should influence
+ * the cost of a panel, even where a long wall meets several new exhibits. */
+export function printFloors(p:Blueprint){
+  const rooms=p.rooms.map(r=>({tiles:roomTiles(p,r),species:r.community??(r.species?[r.species]:[]),gate:r.gate,name:r.name}));
+  return {
+    tiles:rooms.flatMap(r=>r.tiles),
+    at(tile:(t:number)=>number,edge:(e:number)=>number){
+      const residents=new Map<number,Residents>();
+      for(const r of rooms){
+        const home:Residents={species:r.species,name:r.name,gate:r.gate===undefined?undefined:edge(r.gate)};
+        for(const t of r.tiles)residents.set(tile(t),home);
+      }
+      return residents;
+    }
+  };
+}
 
 /** A shared panel must still be safe when the other exhibit moves away.
  * Keep suitable panels as found, including their paint and condition.
  * Only the explicit join tool may change a neighbour's fence. */
 export function boundaries(s:Sim,panels:Map<number,BarrierId>,inside:ReadonlySet<number>,
-  species:readonly SpeciesId[],upgrade:boolean,moving?:ReadonlySet<number>):Boundary{
+  population:Population,upgrade:boolean,moving?:ReadonlySet<number>):Boundary{
   const w=s.state.world,neighbours=new Map<number,Exhibit>();
   const result:Boundary={reuse:[],change:[],material:new Map()};
-  let exposed=false;
+  const single:Residents|undefined=population instanceof Map?undefined:{species:population};
+  const exposed=new Set<Residents>(),joined=new Set<Residents>();
   let at=-1;
   const stop=(problem:string)=>({...result,problem,bad:at<0?[...inside]:edgeTiles(w,at).filter(t=>inside.has(t))});
   const other=(tile:number)=>tile<0||moving?.has(s.d.exhibitAt[tile])?0:s.d.exhibitAt[tile];
-  const choices=new Map<number,BarrierId[]>();
+  const choices=new Map<Residents,Map<number,BarrierId[]>>();
   for(const [edge,want] of panels){
     at=edge;
     const [a,b]=edgeTiles(w,edge);
     if(inside.has(a)===inside.has(b))continue;
-    const out=inside.has(a)?b:a;
+    const [tile,out]=inside.has(a)?[a,b]:[b,a];
+    const home=population instanceof Map?population.get(tile):single;
+    if(!home)continue;
     const id=other(out);
-    if(!id){if(out>=0)exposed=true;continue;}
+    if(!id){if(out>=0)exposed.add(home);continue;}
+    if(home.gate===edge)return stop('Keep the gate on '+(home.name||'the new exhibit')+' on an outside wall.');
+    joined.add(home);
+    const {species}=home;
     const e=s.d.byId.exhibit(id);
     if(!e||!w.barrier[edge])return stop('Repair the fence next door before joining these exhibits.');
     if(e.tank!==!!BARRIERS[want].tank)return stop('Leave a path between a tank and a land exhibit.');
     if(e.gate===edge&&e.gateManual)return stop('Move the gate on '+e.name+' to an outside wall first.');
     neighbours.set(id,e);
-    let allowed=choices.get(id);
+    let near=choices.get(home);
+    if(!near)choices.set(home,near=new Map());
+    let allowed=near.get(id);
     if(!allowed){
       const ids=new Set([...species,...plannedSpecies(e),...s.d.animalsIn(id).map(a=>a.species)]);
       const residents=[...ids].map(q=>homeSpecies(q,e.tank));
@@ -46,7 +74,7 @@ export function boundaries(s:Sim,panels:Map<number,BarrierId>,inside:ReadonlySet
         return e.tank===!!f.tank&&residents.every(q=>q.force<=f.strength*.95&&q.jump<=f.height&&!(q.climbs&&f.climbable&&f.height<4));
       });
       allowed=safe.sort((a,b)=>BARRIERS[a].cost-BARRIERS[b].cost);
-      choices.set(id,allowed);
+      near.set(id,allowed);
     }
     const old=BARRIER_IDS[w.barrier[edge]-1];
     if(!upgrade&&old!==want)return stop('Another kind of fence stands there. Turn on Join fences to fit the panels together.');
@@ -65,7 +93,7 @@ export function boundaries(s:Sim,panels:Map<number,BarrierId>,inside:ReadonlySet
   }
   if(!neighbours.size)return result;
   at=-1;
-  if(!exposed)return stop(blocked);
+  for(const home of joined)if(!exposed.has(home))return stop('Keep an outside edge open for the gate on '+(home.name||'the new exhibit')+'.');
   for(const e of neighbours.values()){
     if(!e.tiles.some(t=>tileEdges(w,t%w.w,Math.floor(t/w.w)).some(edge=>{
       const [a,b]=edgeTiles(w,edge),out=a===t?b:a;

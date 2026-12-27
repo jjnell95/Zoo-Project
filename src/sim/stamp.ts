@@ -1,4 +1,4 @@
-import { boundaries, joinLabel, type Boundary } from './shared-fence.ts';
+import { boundaries, printFloors, joinLabel, type Boundary } from './shared-fence.ts';
 // Building a blueprint, and moving a part of the zoo. Both are one plan: what is to be picked up, if anything, is thought away first, and then every part
 // is set down by the rule it follows on its own. The whole of it is one edit with one price and one undo. A part that lies there already is kept and
 // costs nothing, so an exhibit can share a fence with its neighbor and a design can be laid over itself.
@@ -8,7 +8,7 @@ import { BARRIERS, BARRIER_IDS, BUILDINGS, EDGINGS, EDGING_IDS, PATHS, PATH_IDS,
 import { edgeInfo, edgeTiles, footprint, hEdge, idx, inside, tileEdges, vEdge } from '../core/grid.ts';
 import { plantingError } from '../core/roots.ts';
 import { spoken } from './animal-names.ts';
-import { coverOf, printBan, printResearch, soundPrint, roomTiles, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
+import { coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
 import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
 import { tileOf } from './derive.ts';
 import { perimeter, placeFood, scanRegions } from './exhibits.ts';
@@ -81,10 +81,10 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const fences = new Map<number, number>(); for (const [e, id] of p.fence) fences.set(edgeOn(w, p, e, x0, y0), BARRIER_IDS.indexOf(id) + 1);
   let shared:Boundary|undefined;
   const kept=new Set<number>(),upgraded=new Set<number>();
-  if(p.rooms.length===1&&p.fence.length&&!room(on(p.rooms[0].at))&&[...fences.keys()].some(e=>barrier(e)&&edgeTiles(w,e).some(t=>t>=0&&room(t)))){
-    const r=p.rooms[0],home=new Set(roomTiles(p,r).map(on));
+  if(p.rooms.length&&p.fence.length&&p.rooms.every(r=>!room(on(r.at)))&&[...fences.keys()].some(e=>barrier(e)&&edgeTiles(w,e).some(t=>t>=0&&room(t)))){
+    const residents=printFloors(p).at(on,e=>edgeOn(w,p,e,x0,y0));
     const panels=new Map([...fences].map(([e,id])=>[e,BARRIER_IDS[id-1]] as const));
-    shared=boundaries(c,panels,home,r.community??(r.species?[r.species]:[]),!!cmd.join,lift.rooms);
+    shared=boundaries(c,panels,new Set(residents.keys()),residents,!!cmd.join,lift.rooms);
     if(shared.problem)return no(shared.problem,shared.bad);
     for(const [edge,id] of shared.material)fences.set(edge,BARRIER_IDS.indexOf(id)+1);
     for(const edge of shared.reuse)kept.add(edge);

@@ -1,19 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BARRIERS, SPECIES, TERRAIN } from '../src/content/index.ts';
-import { edgeTiles, idx } from '../src/core/grid.ts';
+import { edgeTiles, hEdge, idx, vEdge } from '../src/core/grid.ts';
 import type { Sim, SpeciesId } from '../src/core/types.ts';
 import { suggestedGroup } from '../src/sim/adoption.ts';
 import { arrange } from '../src/sim/arrange-exhibit.ts';
 import { roomTiles, turnPrint, soundPrint, printCost } from '../src/sim/blueprint.ts';
 import { printCode, readPrintCode } from '../src/sim/blueprint-code.ts';
+import { fitPrint } from '../src/sim/close-fit.ts';
 import { plannedArrival } from '../src/sim/community.ts';
 import { balanceRow, facing, layoutRow, newRow, rowHabitat, type ExhibitRow } from '../src/sim/exhibit-row.ts';
 import { habitatPrint } from '../src/sim/habitat-print.ts';
 import { connected, viewSpots } from '../src/sim/paths.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { groupForecast } from '../src/sim/suitability.ts';
-import { field, must, pave } from './fixture-people.ts';
+import { field, must, pave, yard } from './fixture-people.ts';
 
 function plan(s:Sim,...ids:SpeciesId[]){
   const row=newRow(rowHabitat(s,ids[0]));
@@ -132,4 +133,72 @@ test('a drawn pond, planted reed, feeding spot, and authored family get their ow
     const reed=rotated.plants.find(r=>r.def==='reeds'&&roomTiles(rotated,room).includes(Math.floor(r.x)+Math.floor(r.y)*rotated.w))!;
     assert.ok(built.state.props.some(p=>p.def==='reeds'&&p.x===reed.x+x&&p.y===reed.y+y&&Math.abs(p.rot-reed.rot)<.01));
   }
+});
+
+function squares(s:Sim,...species:SpeciesId[]){
+  const row=plan(s,...species);
+  for(const {design} of row.plots){design.width=8;design.depth=8;design.filter=false;}
+  return row;
+}
+
+test('two walks join end to end, with land and tank panels on either side of a continuous path',()=>{
+  const s=field(),w=s.state.world;
+  const row=squares(s,'zebra','lion','archerfish','clownfish');
+  balanceRow(row);
+  const p=layout(s,row).print;
+  const x=7,y=6,at=x+p.w;
+  must(s,{type:'stamp',print:p,x,y,rot:0});
+  const print=readPrintCode(printCode(p));
+  if(typeof print==='string')throw Error(print);
+  const cmd={type:'stamp',print,x:at+1,y,rot:0,join:true} as const;
+  const before=saveSim(s);
+  assert.equal(fitPrint(s,{...cmd,join:false},print),undefined);
+  assert.equal(fitPrint(s,{...cmd,x:at+2},print),undefined);
+  const match=fitPrint(s,cmd,print)!;
+  assert.equal(match.cmd.x,at);
+  assert.equal(match.cmd.y,y);
+  assert.equal(match.reuse.length,16);
+  assert.equal(match.change.length,0);
+  const apart=s.preview(cmd),quote=s.preview(match.cmd);
+  assert.ok(quote.ok&&apart.ok);
+  const saved=print.fence.filter(([e])=>edgeTiles(print,e)[0]<0&&e>=vEdge(print,0,0))
+    .reduce((sum,[,key])=>sum+BARRIERS[key].cost,0);
+  assert.equal(apart.cost-quote.cost,saved);
+  assert.equal(saveSim(s),before);
+  assert.equal(must(s,match.cmd).cost,quote.cost);
+  for(let i=0;i<2*p.w;i++)assert.ok(w.path[idx(w,x+i,y+8)]);
+  assert.ok(s.undo().ok);
+  assert.equal(saveSim(s),before);
+  assert.ok(s.redo().ok);
+  const copy=loadSim(saveSim(s));
+  assert.equal(copy.state.exhibits.length,8);
+  for(const e of copy.state.exhibits){
+    assert.equal(e.tiles.length,64);
+    assert.ok(e.gate>=0&&edgeTiles(w,e.gate).some(t=>t>=0&&!copy.d.exhibitAt[t]));
+    const plan=plannedArrival(copy,e,e.intended!);
+    assert.ok(plan.cmd,plan.reason);must(copy,plan.cmd);
+    assert.ok(groupForecast(copy,e).get(e.intended!)!.score>=95);
+  }
+});
+
+test('a walk upgrades just the panels a tiger touches and protects manual gates on both sides',()=>{
+  const s=field(),w=s.state.world;
+  const p=layout(s,squares(s,'peafowl','tiger')).print;
+  const x=7,y=12,e=yard(s,x,y-8,p.w,8,'chain_link');
+  const cmd={type:'stamp',print:p,x,y,rot:0,join:true} as const;
+  const authored=structuredClone(p);
+  authored.rooms[0].gate=hEdge(p,3,0);
+  assert.match(s.preview({...cmd,print:authored}).reason!,/gate/);
+  must(s,{type:'moveGate',exhibit:e.id,edge:hEdge(w,x+4,y)});
+  assert.match(s.preview(cmd).reason!,/gate/);
+  must(s,{type:'moveGate',exhibit:e.id,edge:hEdge(w,x+4,y-8)});
+  const match=fitPrint(s,{...cmd,y:y+1},p)!;
+  assert.equal(match.cmd.y,y);
+  assert.deepEqual(new Set(match.reuse),new Set(Array.from({length:8},(_,i)=>hEdge(w,x+i,y))));
+  assert.deepEqual(new Set(match.change),new Set(Array.from({length:8},(_,i)=>hEdge(w,x+i+8,y))));
+  const kept=match.reuse.map(edge=>w.barrier[edge]);
+  must(s,match.cmd);
+  assert.deepEqual(kept,match.reuse.map(edge=>w.barrier[edge]));
+  assert.ok(match.change.every(edge=>w.barrier[edge]!==kept[0]));
+  assert.equal(e.gate,hEdge(w,x+4,y-8));
 });

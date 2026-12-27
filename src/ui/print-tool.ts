@@ -49,7 +49,7 @@ function source(w: number, hand: Hand): number[] {
 /** What letting go would do. `move` picks the source up as well. */
 export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean, join=false): Proposal {
   const raw=layHand(hand,p,rot,flip);
-  const base={x:raw.x,y:raw.y,rot,flip,...(join&&raw.print.rooms.length===1?{join:true}:{})};
+  const base={x:raw.x,y:raw.y,rot,flip,...(join&&raw.print.rooms.length?{join:true}:{})};
   const initial:Command=move&&hand.box?{type:'shift',from:hand.box,part:hand.part!,...base}:{type:'stamp',print:hand.print,...base};
   const fit=fitPrint(sim,initial,raw.print),cmd=fit?.cmd??initial;
   const {x,y}=cmd,print=fit?.print??raw.print;

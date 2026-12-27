@@ -1,13 +1,12 @@
 import { edgeTiles, inside, tileEdges } from '../core/grid.ts';
 import type { Blueprint } from '../core/blueprint.ts';
-import type { BarrierId, HabitatCommand, ShiftCommand, Sim, SpeciesId, StampCommand } from '../core/types.ts';
-import { roomTiles } from './blueprint.ts';
+import type { BarrierId, HabitatCommand, ShiftCommand, Sim, StampCommand } from '../core/types.ts';
 import { edgeOn } from './stamp.ts';
-import { boundaries, type Boundary } from './shared-fence.ts';
+import { boundaries, printFloors, type Boundary, type Population } from './shared-fence.ts';
 
 interface Footprint {
   cells:{x:number;y:number}[];
-  species:SpeciesId[];
+  residents:(dx:number,dy:number)=>Population;
   panels:(dx:number,dy:number,home:Set<number>)=>Map<number,BarrierId>;
 }
 
@@ -31,7 +30,7 @@ function fit(s:Sim,shape:Footprint,valid:(dx:number,dy:number)=>boolean,moving?:
     }
     if(!beside)continue;
     const panels=shape.panels(dx,dy,home);
-    const match=boundaries(s,panels,home,shape.species,true,moving);
+    const match=boundaries(s,panels,home,shape.residents(dx,dy),true,moving);
     if(match.problem||!match.material.size)continue;
     const rank=match.material.size-.23*(Math.abs(dx)+Math.abs(dy))-.019*match.change.length;
     choices.push({dx,dy,rank,match});
@@ -51,7 +50,7 @@ function key(s:Sim,cmd:ShiftCommand|StampCommand|HabitatCommand){
 }
 const fitted=new WeakMap<Sim,{key:string;print:Blueprint;out:ReturnType<typeof matchPrint>}>();
 export function fitPrint(s:Sim,cmd:ShiftCommand|StampCommand,print:Blueprint){
-  if(!cmd.join||print.rooms.length!==1||!s.state.exhibits.length)return;
+  if(!cmd.join||!print.rooms.length||!s.state.exhibits.length)return;
   const code=key(s,cmd)+','+cmd.flip+(cmd.type==='shift'?JSON.stringify([cmd.from,cmd.part]):'');
   const last=fitted.get(s);
   if(last?.key===code&&last.print===print)return last.out;
@@ -61,9 +60,8 @@ export function fitPrint(s:Sim,cmd:ShiftCommand|StampCommand,print:Blueprint){
   return out;
 }
 function matchPrint(s:Sim,cmd:ShiftCommand|StampCommand,print:Blueprint){
-  const w=s.state.world,r=print.rooms[0];
+  const w=s.state.world,plan=printFloors(print);
   const moving=cmd.type==='shift'?new Set<number>():undefined;
-  const tiles=roomTiles(print,r);
   if(cmd.type==='shift'&&moving){
     const {from}=cmd;
     if(from.exhibit)moving.add(from.exhibit);
@@ -73,8 +71,9 @@ function matchPrint(s:Sim,cmd:ShiftCommand|StampCommand,print:Blueprint){
     }))moving.add(e.id);
   }
   const spot=fit(s,{
-    cells:tiles.map(t=>({x:t%print.w+cmd.x,y:Math.floor(t/print.w)+cmd.y})),
-    species:r.community??(r.species?[r.species]:[]),
+    cells:plan.tiles.map(t=>({x:t%print.w+cmd.x,y:Math.floor(t/print.w)+cmd.y})),
+    residents:(dx,dy)=>plan.at(t=>t%print.w+cmd.x+dx+(Math.floor(t/print.w)+cmd.y+dy)*w.w,
+      e=>edgeOn(w,print,e,cmd.x+dx,cmd.y+dy)),
     panels:(dx,dy)=>new Map(print.fence.map(([e,key])=>[edgeOn(w,print,e,cmd.x+dx,cmd.y+dy),key]))
   },(dx,dy)=>s.preview({...cmd,x:cmd.x+dx,y:cmd.y+dy}).ok,moving);
   if(!spot)return;
@@ -97,7 +96,7 @@ export function fitHabitat(s:Sim,cmd:HabitatCommand,cells:{x:number;y:number}[],
 function matchHabitat(s:Sim,cmd:HabitatCommand,cells:{x:number;y:number}[],base:BarrierId){
   const w=s.state.world;
   const spot=fit(s,{
-    cells,species:[cmd.species],
+    cells,residents:()=>[cmd.species],
     panels:(_x,_y,home)=>{
       const out=new Map<number,BarrierId>();
       for(const t of home)for(const edge of tileEdges(w,t%w.w,Math.floor(t/w.w))){

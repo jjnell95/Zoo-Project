@@ -26,7 +26,7 @@ export function printOptions(app: App, t: Tool, b: Binds): HTMLElement[] {
   const saved = t.id[0] === 's', example = t.id[0] === 'e', held = T.tool?.kind === 'stamp' && T.hand?.id === t.id, flip = b.attr(btn('Flip', () => T.flip(), { icon: 'flip', title: 'Mirror it (F)' }), 'aria-pressed', () => String(o.flip)), out: HTMLElement[] = !held ? [] : [h('div', { class: 'print-turn' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }), flip)];   // one that is still locked is only looked at, and can be kept, shared or thrown away all the same
   if (held && T.hand?.box) out.unshift(choice(b, () => T.hand?.part ?? 'all', v => { T.include(v); app.sfx('click'); }));
   const hand = T.hand;
-  if(held&&hand?.print.rooms.length===1)out.push(joinFences(app,b));
+  if(held&&hand?.print.rooms.length)out.push(joinFences(app,b));
   if (held && !t.move && hand?.print.rooms.length === 1 && hand.print.rooms[0].species) {
     out.push(btn('Test habitat', () => {
       const print = turnPrint(hand.print, o.rot, o.flip);
