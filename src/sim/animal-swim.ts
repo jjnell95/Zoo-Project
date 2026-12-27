@@ -1,3 +1,5 @@
+import { reefVisit, visitPlant } from './reef-life.ts';
+import { foragers } from '../core/reef-life.ts';
 import { inStep, turnSchool, type Schools } from './school.ts';
 import { ALOFT, GAMES, boundAt } from '../core/breach.ts';
 // Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
@@ -142,6 +144,11 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  if(a.plan==='forage'){
+    if(a.actUntil>tick&&!scared&&!a.sick&&a.energy>=30&&!(hungry(s,a)&&served(s,a))&&
+      visitPlant(s,a,peers,was))return;
+    a.actUntil=tick;
+  }
   if(a.plan==='shoal'&&(a.sick||a.energy<30||scared||hungry(s,a)&&served(s,a)))a.actUntil=tick;
   const slow = sp.speed < 0.35, table = famished && slow ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;      // on its way to dinner
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
@@ -238,6 +245,10 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     const b = pick(g, toys);
     to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
     return;
+  }
+  if(foragers[sp.id]&&a.plan!=='forage'&&!a.sick&&chance(g,.38)){
+    const trip=reefVisit(s,a,peers);
+    if(trip){trip();return;}
   }
   if(sp.id==='anglerfish'&&a.sex==='f'&&a.act!=='sit'&&chance(g,.58)){
     to('sit',a.x,a.y,band(),94+Math.floor(rand(g)*107));return;

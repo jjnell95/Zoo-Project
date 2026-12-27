@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { foragers, foragesOn, reefMotion } from '../src/core/reef-life.ts';
+import { type SpeciesId } from '../src/core/types.ts';
+import { bodyFor } from '../src/sim/animal-mind.ts';
+import { newEnclosure, habitatPrint } from '../src/sim/habitat-print.ts';
+import { tryExhibit } from '../src/sim/exhibit-trial.ts';
+import { tileAt } from '../src/sim/animal-nav.ts';
+import { loadSim, saveSim } from '../src/sim/sim.ts';
+import { moveAnimals } from '../src/sim/animals.ts';
+import { reefMenu } from '../src/sim/reef-life.ts';
+import { field } from './fixture-people.ts';
+import { ok } from './core-util.ts';
+
+function garden(id:SpeciesId,variation=0,foliage?:number){
+  const s=field({freeBuild:true});
+  const p=newEnclosure(s,id);
+  p.variation=variation;
+  if(foliage!==undefined)p.foliage=foliage;
+  const trial=tryExhibit(s,habitatPrint(s,p)!.print);
+  assert.ok(typeof trial!=='string',String(trial));
+  return trial;
+}
+
+test('reef browsers find a real food source and lean into it with repeated bites',()=>{
+  for(const id of Object.keys(foragers) as SpeciesId[]){
+    const demo=garden(id),s=demo.sim,a=s.state.animals[0],v=foragers[id]!;
+    const before=saveSim(s),cmd={type:'animalActivity' as const,id:a.id,key:'forage'};
+    assert.ok(s.preview(cmd).ok,id);
+    assert.equal(saveSim(s),before);
+    ok(s,cmd);
+    const p=s.d.propsAt.get(tileAt(s,a.tx,a.ty))!.find(b=>b.x===a.tx&&b.y===a.ty)!;
+    assert.ok(foragesOn(v,p.def),id);
+    for(let i=0;i<400&&a.act!=='enrich';i++)demo.step();
+    assert.equal(a.act,'enrich',id);
+    let high=0,bites=0;
+    const body=bodyFor(s,a);
+    for(let i=0;i<v.ticks;i++){
+      const pose=reefMotion(a,s.state.tick)!;
+      assert.ok(pose,id);
+      if(pose.jaw>.75&&high===0){bites++;high=1;}
+      if(pose.jaw<.3)high=0;
+      if(pose.engage>.91&&pose.reach>.82){
+        const reach=body.fore*Math.cos(pose.angle);
+        assert.ok(Math.hypot(a.x+Math.cos(a.heading)*reach-p.x,a.y+Math.sin(a.heading)*reach-p.y)<.5,id);
+        assert.ok(Math.abs(a.z-body.fore*Math.sin(pose.angle)-a.tz)<.19,id);
+      }
+      demo.step();
+    }
+    assert.ok(bites>=v.bites-1,id);
+    assert.notEqual(a.plan,'forage');
+    assert.equal(a.biteHeading,undefined);
+  }
+});
+
+test('a sponge visit resumes from the same direction on load, and ends as soon as the bed is cleared',()=>{
+  const demo=garden('hawksbill',3),s=demo.sim,a=s.state.animals[0];
+  assert.equal(demo.perform(a.id,'forage'),'');
+  for(let i=0;i<16;i++)demo.step();
+  const saved=loadSim(saveSim(s)),b=saved.d.byId.animal(a.id)!;
+  assert.equal(a.biteHeading,b.biteHeading);
+  for(let i=0;i<333;i++){
+    demo.step();saved.state.tick++;moveAnimals(saved);
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)<1e-6);
+    if(b.act==='enrich')break;
+  }
+  assert.equal(b.act,'enrich');
+  ok(saved,{type:'bulldoze',what:'props',tiles:[tileAt(saved,b.tx,b.ty)]});
+  saved.state.tick++;moveAnimals(saved);
+  assert.notEqual(b.plan,'forage');
+  assert.equal(b.biteHeading,undefined);
+  const empty=garden('dugong',0,0).sim;
+  assert.equal(reefMenu(empty,empty.state.animals[0]),null);
+});
+
+test('a keeper feeding takes priority over an underwater foraging visit',()=>{
+  const demo=garden('yellow_tang'),a=demo.sim.state.animals[0];
+  assert.equal(demo.perform(a.id,'forage'),'');
+  demo.step();
+  assert.equal(demo.feed(),'');
+  demo.step();
+  assert.notEqual(a.plan,'forage');
+  for(let i=0;i<430&&a.hunger<68;i++)demo.step();
+  assert.ok(a.hunger>=68);
+});

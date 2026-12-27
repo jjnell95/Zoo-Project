@@ -6,11 +6,13 @@ import { TICKS_PER_MONTH } from '../core/types.ts';
 import { SPECIES } from '../content/index.ts';
 
 /** What an animal is on its way to do. Null when it has nothing in mind. */
-export type Plan = 'shoal' | 'breach' | 'trail' | 'wallow' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
+export type Plan = 'forage' | 'shoal' | 'breach' | 'trail' | 'wallow' | 'observe' | 'graze' | 'browse' | 'feed' | 'drink' | 'bank' | 'chorus' | 'dig' | 'dip' | 'launch' | 'dive' | 'rest' | 'shelter' | 'toy' | 'herd' | 'family' | 'social' | 'play' | 'court' | 'roam' | 'hide' | 'pace' | 'retreat' | 'swim' | 'bolt' | 'leave' | 'chase' | 'show' | 'perch' | 'branch' | 'peer' | 'fish' | 'catch' | 'dry' | 'haul' | 'climb' | 'down';
 
 declare module '../core/types.ts' {
   interface Animal {
     plan?: Plan | null;
+    /** Clear approach to one sponge, tuft of grass or patch of coral. */
+    biteHeading?:number;
     trail?: { left: number; bearing?: number };
     /** A specific enrichment item to approach, even when there is another right beside it. */
     invitedTo?: number;

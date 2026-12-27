@@ -1,7 +1,7 @@
 // Probe the floor along a swimmer's body. Only rigid specimens count.
 // Keep the thin part of a sponge or stem from raising a whole tile.
 // A flexible meadow is swimmable, an overhang has a wider footprint.
-import type { Animal, PropDef, Sim } from '../core/types.ts';
+import type { Animal, Prop, PropDef, Sim } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
 import { clamp } from '../core/grid.ts';
@@ -21,7 +21,7 @@ export interface BedProfile {
   bend:number;        // signed angle away from the nearest obstruction
 }
 
-export function tankBed(s:Sim,a:Animal,body:Body,speed:number):BedProfile{
+export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'>,body:Body,speed:number,food?:Prop):BedProfile{
   const d=s.d,w=s.state.world;
   const x=a.x,y=a.y,c=Math.cos(a.heading),h=Math.sin(a.heading);
   const half=Math.min(.314,body.half);
@@ -59,6 +59,7 @@ export function tankBed(s:Sim,a:Animal,body:Body,speed:number):BedProfile{
     if(d.exhibitAt[t]!==a.exhibit)continue;
     const list=d.propsAt.get(t);
     if(list)for(const p of list){
+      if(p===food)continue;
       const def=PROPS[p.def],r=bedRadius(def);
       if(r)sample(p.x-x,p.y-y,r*p.scale,def.height*p.scale);
     }
