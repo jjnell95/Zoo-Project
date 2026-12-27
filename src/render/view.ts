@@ -1,3 +1,4 @@
+import { isSwan } from '../core/waterfowl.ts';
 import { PROPS } from '../content/props.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { divePose } from '../sim/diving.ts';
@@ -272,7 +273,7 @@ export class Stage {
           rig.activity('wrasse'+partner.id,client.heading+partner.station!.side*.848,0,length,height);
         }else if(both&&other){
           const g=this.animals.framing(sim,partner),dx=other.x-at.x,dy=other.z-at.z;
-          const leap=watched.act==='court'&&watched.species!=='trumpeter_swan'?.21:0;
+          const leap=watched.act==='court'&&!isSwan(watched.species)?.21:0;
           const base=Math.min(at.y+f.rise-f.height*.5,other.y+g.rise-g.height*.5);
           height=Math.max(at.y+f.rise+f.height*.5,other.y+g.rise+g.height*.5)-base+leap;
           length=Math.hypot(dx,dy)+.61*(g.length+f.length);

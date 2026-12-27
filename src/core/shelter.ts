@@ -1,3 +1,4 @@
+import { WATERFOWL_IDS } from '../content/ids.ts';
 import type { BuildingDef, SpeciesDef, SpeciesId } from './types.ts';
 
 // Species that settle on the bottom or take cover in cracks. A passing
@@ -15,7 +16,7 @@ export function fitsOpening(sp:SpeciesDef,b:BuildingDef){
   return b.opening===undefined||sp.size<=b.opening;
 }
 
-const ROOKERY = new Set<SpeciesId>(['flamingo','pelican','brown_pelican','australian_pelican','crowned_crane',
+const ROOKERY = new Set<SpeciesId>([...WATERFOWL_IDS,'flamingo','pelican','brown_pelican','australian_pelican','crowned_crane',
   'shoebill','scarlet_ibis','puffin','sandhill_crane','trumpeter_swan','painted_stork']);
 
 /** A low reed nest is also open cover for waterbirds. It provides no

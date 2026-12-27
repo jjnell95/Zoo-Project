@@ -1,3 +1,4 @@
+import { pondMenu } from '../core/waterfowl.ts';
 import { crane, displayGround } from '../core/display-ground.ts';
 import { shelterFor } from '../core/shelter.ts';
 import { plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
@@ -522,6 +523,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       dry.has(n)&&Math.abs(n%width-t.i)<=1));
     const seeds=plantingOptions(s,residents,water.map(t=>t.soil)).filter(q=>fringe.has(q.id)&&(sp.id!=='moose'||q.id==='buckbean'||garden.undergrowth===q.id)&&chosenPlant(q,garden));
     const candidates=shared?sharedPlants(seeds,residents,garden):seeds;
+    const diets=residents.map(a=>pondMenu(a.id)).filter(d=>!!d);
     const used=new Set<number>();
     let remaining=Math.min(leafGoal-handLeaf,leafGoal*(garden.shore?.485:.245));
     const limit=Math.min(Math.ceil(edges.length*.51),Math.floor(water.length*.38));
@@ -529,7 +531,10 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
       if(remaining<.052 || used.size>=limit || used.has(t.key+1)||used.has(t.key+width))continue;
       const suitable=candidates.filter(q=>manualPlant(s,residents,q,t.soil)&&leafOf(q)<=remaining+.021);
       if(!suitable.length)continue;
-      const q=suitable[Math.floor(rnd(t.key+54567)*suitable.length)];
+      const diet=diets.find(d=>suitable.some(q=>d.has(q.id)));
+      const pool=diet?suitable.filter(q=>diet.has(q.id)):suitable;
+      const q=pool[Math.floor(rnd(t.key+54567)*pool.length)];
+      for(let i=diets.length-1;i>=0;i--)if(diets[i].has(q.id))diets.splice(i,1);
       const dx=dry.has(t.key+1)?.75:.25,dy=dry.has(t.key+width)?.75:.25;
       plants.push({def:q.id,x:t.x+dx,y:t.y+dy,rot:rnd(38947+t.key)*6.28,scale:.92+.204*rnd(t.key+54911)});
       handLeaf+=leafOf(q);remaining-=leafOf(q);fixed.add(t.key);used.add(t.key);

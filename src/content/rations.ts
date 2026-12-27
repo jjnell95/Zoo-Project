@@ -38,6 +38,8 @@ const special: Partial<Record<SpeciesId, Ration>> = {
   gorilla:'greens', chimpanzee:'greens', green_iguana:'greens', giant_tortoise:'greens',
   radiated_tortoise:'greens', two_toed_sloth:'greens', snowshoe_hare:'greens',
   wild_turkey:'seeds', guineafowl:'seeds', ostrich:'seeds', peafowl:'seeds', emu:'seeds',
+  mallard:'seeds',wood_duck:'seeds',mandarin_duck:'seeds',shoveler:'seeds',pintail:'seeds',ruddy_duck:'seeds',
+  nene:'seeds',canada_goose:'seeds',bar_headed_goose:'seeds',black_swan:'seeds',black_necked_swan:'seeds',
   trumpeter_swan:'seeds', macaw:'seeds', hyacinth:'seeds', cockatoo:'seeds', dodo:'seeds',
   brown_bear:'mixed', black_bear:'mixed', raccoon:'mixed', arctic_fox:'mixed', red_fox:'mixed',
   walrus:'shellfish',sea_lion:'fish',harbor_seal:'fish',leopard_seal:'fish',ribbon_seal:'fish',

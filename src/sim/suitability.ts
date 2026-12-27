@@ -1,3 +1,4 @@
+import { WATERFOWL_IDS } from '../content/ids.ts';
 import { creditsShelter, fitsOpening, shelterFor } from '../core/shelter.ts';
 import { LAGOON_FISH } from '../content/ids.ts';
 import { homeSpecies, pinniped, beachAccess, beachIssue } from './coastal.ts';
@@ -95,6 +96,7 @@ const HERD: Partial<Record<SpeciesId, string>> = {
   binturong:'family',fallow_deer:'herd',addax:'herd',bairds_tapir:'family',
   gaur:'herd',nilgai:'herd',chital:'herd',blackbuck:'herd',sloth_bear:'family',fishing_cat:'family',painted_stork:'flock',lion_tailed_macaque:'troop',
   bighorn:'herd',elk:'herd',whitetail:'herd',coyote:'pack',sandhill_crane:'flock',wild_turkey:'flock',american_badger:'family',trumpeter_swan:'flock',
+  ...Object.fromEntries(WATERFOWL_IDS.map(id=>[id,'flock'])),
   eland:'herd',waterbuck:'herd',wild_ass:'herd',guineafowl:'flock',honey_badger:'pair',sulcata:'group',aardwolf:'pair',amur_tiger:'pair',
   gerenuk: 'herd', pallas_cat: 'pair', crested_porcupine: 'family', japanese_macaque: 'troop',
   ceratosaurus: 'group', acrocanthosaurus: 'pair', yutyrannus: 'group', gallimimus: 'flock', citipati: 'flock',

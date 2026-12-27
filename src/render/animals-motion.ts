@@ -1,3 +1,4 @@
+import { pondPose, type PondPose } from './animals-dabble.ts';
 import { groundRoll, restOnSlope } from './animals-roll.ts';
 import type { Hunt, ReefMotion, StationMotion } from '../core/reef-life.ts';
 // The animator: turns what an animal is doing into joint angles. Nothing here is keyframed.
@@ -163,6 +164,7 @@ export interface Cue {
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
   shore?: Bank;                             // contact and buoyancy along a natural bank
+  pondMeal?:PondPose;
   paddling?:boolean;                        // surface swimmer displaying or preening
   branch?:number;                         // blend onto a crossbar
   branchRadius?:number;                   // in the animal's own drawing units
@@ -792,6 +794,7 @@ function posture(r: Rig, c: Cue): Pose {
       break;
     }
     case 'enrich': {
+      if(c.pondMeal)break;
       if (c.bath) { soak(g, r, c); break; }
       if(c.pursuit){
         const {t,age,ready,grab,paw,finish}=c.pursuit;
@@ -1171,6 +1174,7 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  if(c.pondMeal)pondPose(J,c.pondMeal);
   if(c.station){
     const {working,offer,side,stroke}=c.station;
     J.rz[0]=mix(J.rz[0],working?-.15*stroke:.218,offer);
@@ -1311,7 +1315,7 @@ export function animate(r: Rig, c: Cue): Joints {
   if (c.footing) levelFeet(J, c.footing);
   if(c.meal?.pickup!==undefined&&p.reach>0)cupFruit(J,c.meal,c.meal.pickup,p.reach);
   // However the numbers fall, nobody pushes a nose through the floor.
-  if (r.head >= 0 && p.limp < 0.5 && !L.swimmer) {
+  if (r.head >= 0 && p.limp < 0.5 && !L.swimmer && !c.pondMeal) {
     const m = J.m, o = r.head * 12, at = r.parts[r.head].at, ux = r.muzzle[0] - at[0], uy = r.muzzle[1] - at[1], dx = m[o] * ux + m[o + 1] * uy, deep = -(m[o + 4] * ux + m[o + 5] * uy + m[o + 7] + c.slope * (dx + m[o + 3]));
     // The usual limit is the ground below the animal. Allow the muzzle
     // past the sloping lip of a pool, down to the surface of the water.

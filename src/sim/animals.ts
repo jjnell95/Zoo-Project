@@ -138,6 +138,7 @@ export function moveAnimals(s: Sim) {
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
     if(a.station&&a.plan!=='clean')delete a.station;
     if(a.haven&&(!tank||a.plan!=='shelter'))delete a.haven;
+    if(a.pond&&(!r||tank||a.plan!=='dabble'))delete a.pond;
     if(a.fruit&&(!r||tank||a.plan!=='fruit'))delete a.fruit;
     if(a.biteHeading!==undefined&&a.plan!=='forage')delete a.biteHeading;
     if(a.lure&&!a.invitedTo)delete a.lure;

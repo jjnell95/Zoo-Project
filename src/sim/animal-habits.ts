@@ -1,3 +1,5 @@
+import { dabbling } from './dabbling.ts';
+import { isSwan } from '../core/waterfowl.ts';
 import { picking } from './orchard.ts';
 import { dietFor } from '../core/reef-life.ts';
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
@@ -52,6 +54,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(a.act==='swim')return 'Jetting through the water';
   }
   if(a.plan==='trail')return 'Following the animal trail';
+  if(a.plan==='dabble')return dabbling(s,a);
   if(a.plan==='fruit')return picking(s,a);
   if(a.plan==='dust')return a.act==='roll'?'Taking a dust bath':'Heading to a dust bath';
   if(a.plan==='wallow')return a.act==='roll'?'Cooling off in the mud':'Heading to the wallow';
@@ -96,7 +99,7 @@ export function habitWord(s: Sim, a: Animal): string | undefined {
     if(b?.displayWith===a.id){
       if(a.act==='idle')return 'Waiting for '+b.name;
       if(a.act!=='court')return 'Meeting '+b.name;
-      return (a.species==='trumpeter_swan'?'Bowing with ':'Dancing with ')+b.name;
+      return (isSwan(a.species)?'Bowing with ':'Dancing with ')+b.name;
     }
   }
   if(a.act==='rear'&&a.plan!=='toy'&&BEARS.has(a.species))return 'Sniffing the air';

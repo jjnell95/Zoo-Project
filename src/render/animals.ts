@@ -1,3 +1,5 @@
+import { pondDrop } from './animals-dabble.ts';
+import { dabbleAt, waterfowl } from '../core/waterfowl.ts';
 import { biteRadius } from './animals-fruit.ts';
 import { fruitSource } from '../sim/orchard.ts';
 import { hunt, reefMotion, stationMotion } from '../core/reef-life.ts';
@@ -370,7 +372,7 @@ export class AnimalRenderer {
       const upright=c.scent===undefined?0:clamp(c.p.rear*.748,0,1);
       const tilt=c.act==='swim'||L.swimmer?0:lerp(L.tilt,1,c.p.dust)*(1-.91*upright);
       let slope = 0, bank = 0, y = groundY(w, k.x, k.z);
-      if (!L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
+      if (!c.pondMeal && !L.serpentine && !L.swimmer && !c.ledge && !c.branch && c.act !== 'swim' && c.act !== 'fly' && c.act !== 'perch' && !a.aloft) {
         const f = Math.cos(k.heading) * half, g = Math.sin(k.heading) * half, a0 = groundY(w, k.x + f, k.z + g), a1 = groundY(w, k.x - f, k.z - g), b0 = groundY(w, k.x - g, k.z + f), b1 = groundY(w, k.x + g, k.z - f);
         slope = Math.atan2(a0 - a1, 2 * half); bank = Math.atan2(b0 - b1, 2 * half); y = (a0 + a1) / 2;
       }
@@ -411,7 +413,7 @@ export class AnimalRenderer {
             angDiff(k.heading,Math.atan2(a.ty-k.z,a.tx-k.x)));
         }
       }
-      if (k.rig.legs.length && !c.bath && !c.ledge && !a.aloft && L.walk !== 'sprawl' && (c.act !== 'swim' || shore && shore.stroke < .96) && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
+      if (k.rig.legs.length && !c.bath && !c.ledge && !c.pondMeal && !a.aloft && L.walk !== 'sprawl' && (c.act !== 'swim' || shore && shore.stroke < .96) && c.act !== 'fly' && c.act !== 'perch' && half * dots > 11) {
         c.footing ??= new Footing(k.rig.legs.length);
         c.footing.start(w, this.relief, root, k.heading, k.scale, shore ? y-k.sink : y);
       } else c.footing = undefined;
@@ -497,6 +499,31 @@ export class AnimalRenderer {
       }
       if (k.wake > 0 && !held) this.wake(k,w,star);
       if (!held && !star && c.act === 'drink' && a.plan === 'drink' && dots > 32) this.sip(k,w,J);
+      if(c.pondMeal&&dots>29&&k.rig.head>=0){
+        const {t,grip,throat,swallow}=c.pondMeal;
+        const r=k.rig,h=r.head,at=r.parts[h].at,len=r.spec.len*k.scale;
+        writeMatrix(this.sole.elements,0,J,h);
+        const inward=(1-.63*throat)*.93;
+        const bill=this.catchAt.set((r.muzzle[0]-at[0])*inward,(r.muzzle[1]-at[1])*inward-.009,0).applyMatrix4(this.sole);
+        if(grip>.01){
+          if(a.species==='hooded_merganser')
+            (this.minnows??=new FishingPool(this.scene)).carry(bill,k.heading,len,t,grip,throat);
+          else if(a.species!=='ruddy_duck')
+            (this.bites??=new Mouthfuls(this.scene)).reeds(bill,k.heading,len,t,grip);
+        }
+        if(!held&&c.dt<1&&swallow>.235&&Math.floor(t)!==Math.floor(t-c.dt*TICKS_PER_SEC)){
+          const tip=bill.set(r.muzzle[0]-at[0],r.muzzle[1]-at[1]-.028,0).applyMatrix4(this.sole);
+          this.splashes.billDrop(tip.x,tip.y,tip.z,groundY(w,tip.x,tip.z)-POND_SURFACE,k.heading,len);
+        }
+      }
+      if(c.pondMeal&&!held&&dots>23&&c.dt<1){
+        const {reach,under,t}=c.pondMeal,was=t-c.dt*TICKS_PER_SEC;
+        if(reach>.45&&under<.23)this.sip(k,w,J);
+        if(c.pondMeal.meal==='dive'&&under>.38&&Math.floor(t/5)!==Math.floor(was/5))
+          this.splashes.fizz(k.x,groundY(w,k.x,k.z)-POND_SURFACE-.082,k.z);
+        if(c.pondMeal.meal==='dive'&&t>=51&&was<51)
+          this.splashes.burst(k.x,groundY(w,k.x,k.z)-POND_SURFACE,k.z,k.rig.spec.len*k.scale*.41);
+      }
       if(c.hunt&&dots>22){
         const M=this.sole.elements;
         writeMatrix(M,0,J,0);
@@ -847,7 +874,9 @@ export class AnimalRenderer {
     const lastDust=c.dust?.puff;
     c.dust=act==='roll'&&!c.wallow?dustAt(a.actUntil-(sim.state.tick-1+alpha),a.species,a.plan==='dust'):undefined;
     c.dig=act==='enrich'&&a.plan==='dig';
-    c.paddling=a.species==='trumpeter_swan'&&(c.shore?.stroke??0)>.36;
+    c.pondMeal=act==='enrich'&&a.plan==='dabble'&&a.pond&&waterfowl(a.species)?
+      {...dabbleAt(a.pond.meal,a.actUntil-sim.state.tick+1-alpha),line:r.float,depth:0}:undefined;
+    c.paddling=waterfowl(a.species)&&((c.shore?.stroke??0)>.36||!!c.pondMeal);
     c.displayTime=act==='court'&&a.displayWith?
       Math.max(0,(sim.state.tick-1+alpha+DUET_TICKS-a.actUntil)/TICKS_PER_SEC):undefined;
     c.greeting=undefined;c.licking=false;
@@ -919,9 +948,10 @@ export class AnimalRenderer {
       if (a.species === 'leafy_seadragon' && sim.d) { const to = disguise(sim, a), h = k.hue ??= [...to]; for (let i = 0; i < 3; i++) h[i] += (to[i] - h[i]) * .12; }
     }
     // Afloat, the water line sits where the plan says: at the pond's surface, or in a tank at the height the sim gives. In the shallows it stands on the bed if it is tall enough, and otherwise wades to the elbow.
-    const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = (act === 'swim'||(wet&&a.species==='trumpeter_swan'))&&!r.plan.swimmer;
+    const wet = !r.plan.swimmer && act !== 'fly' && act !== 'perch' && waterAt(w, x, z), swim = (act === 'swim'||(wet&&waterfowl(a.species)))&&!r.plan.swimmer;
     const want = c.shore ? c.shore.sink : swim ? (y > 0.05 ? Math.min(y, r.float * k.scale) : r.float * k.scale + POND_SURFACE) : wet ? Math.min(POND_BED, POND_SURFACE + r.legH * 0.4 * k.scale) : spring ? Math.min(springDip(x - spring.x - 1, z - spring.y - 1), Math.max(0, r.box.max.y * k.scale * 0.55 - SPRING.water)) : 0;      // a little one sits where it is shallow
     c.dt = snap ? 1e6 : dt; const ease = 1 - Math.exp(-c.dt * 4);
+    if(waterfowl(a.species))c.dive=c.pondMeal?.under??0;
     if(penguin(a.species))c.dive=c.porpoise?.under??0;
     if (dives(a.species)) this.dip(k, a, w, sim.state.tick - 1 + alpha, step, snap, held);
     if (S&&k.beach) {
@@ -965,7 +995,18 @@ export class AnimalRenderer {
       if (depth>.48 && k.sink<POND_SURFACE+.012 && !snap && !held && c.speed>.2)
         this.splashes.burst(x,groundY(w,x,z)-POND_SURFACE,z,
           Math.min(1.2,r.spec.len*k.scale)*(act==='play'||act==='run'?.9:.5));
-      const deep = c.dive ? c.dive * Math.max(0,this.water(w,k,r.spec.len*k.scale*.4) + r.belly*k.scale*.55 - want):0;
+      let deep=0;
+      if(c.pondMeal){
+        const d=c.pondMeal;
+        const height=(x:number,z:number)=>groundY(w,x,z)-soilY(w,x,z,this.relief);
+        // The bird's chest and bill can be over different bed heights.
+        const fx=x+Math.cos(k.heading)*r.spec.len*k.scale*.48;
+        const fz=z+Math.sin(k.heading)*r.spec.len*k.scale*.48;
+        d.depth=Math.max(.02,(Math.min(height(fx,fz),height(a.tx,a.ty))-POND_SURFACE)/k.scale);
+        const available=Math.min(height(x,z),this.water(w,k,r.spec.len*k.scale*.207));
+        deep=pondDrop(d.under,k.scale,available-POND_SURFACE,want-POND_SURFACE);
+        d.line=(want+deep-POND_SURFACE)/k.scale;
+      }else if(c.dive)deep=c.dive*Math.max(0,this.water(w,k,r.spec.len*k.scale*.4)+r.belly*k.scale*.55-want);
       // The bank already eases over several triangles. A second lag on
       // the way out would pull the feet back through the ground.
       if (c.shore) k.sink=want+deep;

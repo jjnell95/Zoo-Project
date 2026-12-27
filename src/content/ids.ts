@@ -81,6 +81,12 @@ export const HERPS_ANIMALS = ['tuatara','thorny_devil','jacksons_chameleon','eme
 
 export const LEGENDS_ANIMALS = ['jackalope','sasquatch','yeti','nessie'] as const;
 
+export const DUCKS = ['mallard','mandarin_duck','wood_duck','shoveler','pintail','ruddy_duck','hooded_merganser'] as const;
+export const GEESE = ['canada_goose','nene','bar_headed_goose'] as const;
+export const LAKE_SWANS = ['black_swan','black_necked_swan'] as const;
+export const WATERFOWL_IDS = [...DUCKS,...GEESE,...LAKE_SWANS] as const;
+export type WaterfowlId = typeof WATERFOWL_IDS[number];
+
 export const SPECIES_IDS = [
   // land
   'zebra','giraffe','lion','elephant','white_rhino','hippo','cheetah','ostrich','warthog',
@@ -129,6 +135,7 @@ export const SPECIES_IDS = [
   ...HERPS_ANIMALS,
   ...LEGENDS_ANIMALS,
   ...LAGOON_ANIMALS,
+  ...WATERFOWL_IDS,
 ] as const;
 export type SpeciesId = typeof SPECIES_IDS[number];
 

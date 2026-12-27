@@ -66,6 +66,15 @@ export class Mouthfuls{
     }
     return m;
   }
+  reeds(tip:THREE.Vector3,angle:number,length:number,t:number,grip:number){
+    const m=this.batch('greens',()=>morsel('greens'));
+    if(m.count>=m.instanceMatrix.count)return;
+    const p=this.pose;
+    p.position.copy(tip);
+    p.rotation.set(.46+.09*Math.sin(t*.74),-angle+.139,-.513,'YXZ');
+    p.scale.setScalar(clamp(length*.597,.297,.574)*grip);
+    p.updateMatrix();m.setMatrixAt(m.count++,p.matrix);
+  }
   fruit(w:World,plant:Prop,x:number,z:number,meal:Meal,where:THREE.Vector3,heading:number,size:number,hand:boolean){
     const f=windfall(w,plant,x,z,meal.left,size);
     const radius=f.radius*f.amount*(1-meal.swallow);

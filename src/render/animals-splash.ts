@@ -77,6 +77,11 @@ export class Splashes {
     }
   }
   private bubble(d: Drop): void { if (this.drops.length < DROPS) this.drops.push(d); }
+  billDrop(x:number,y:number,z:number,floor:number,heading:number,scale:number){
+    if(y<floor+.006)return;
+    const out=.042+.092*this.r(),vx=out*Math.cos(heading),vz=out*Math.sin(heading);
+    this.bubble({x,y,z,vx,vz,vy:.074,t:0,life:.57,floor,size:(.005+.007*this.r())*Math.sqrt(scale)});
+  }
   /** Two or three bubbles coming up from somebody busy on the bottom. */
   fizz(x: number, y: number, z: number): void {
     for (let i = 0; i < 3; i++) this.bubble({ x: x + (this.r() - .5) * .1, y: y + .004, z: z + (this.r() - .5) * .1, vx: 0, vy: .34 + .2 * this.r(), vz: 0, t: 0, life: .2 + .2 * this.r(), size: .006 + .009 * this.r(), floor: y - .02 });

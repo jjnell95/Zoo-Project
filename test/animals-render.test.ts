@@ -20,6 +20,9 @@ import { animate, newPose, settle, strideOf, type Cue, type Rig } from '../src/r
 import { DOE, Shape, partGeometry } from '../src/render/animals-rig.ts';
 import { ROLLERS } from '../src/sim/animal-ground.ts';
 import { DUST_TICKS, dustAt } from '../src/core/wallow.ts';
+import { DABBLE_TICKS, dabbleAt, pondMenu, pondStyle } from '../src/core/waterfowl.ts';
+import { waterDepth } from '../src/content/terrain.ts';
+import { pondDrop } from '../src/render/animals-dabble.ts';
 import { RIGS } from '../src/render/animals-species.ts';
 
 const ALL = [...SPECIES_IDS], SWIM = ALL.filter(s => SPECIES[s].water === 'aquatic'), LAND = ALL.filter(s => SPECIES[s].water !== 'aquatic');      // LAND: everything with legs or a belly on the ground
@@ -1064,6 +1067,31 @@ test('mane, trunk, neck and antlers move continuously through a full kneel, roll
       }
       if(!last)last=new Float32Array(m.length);
       last.set(m);
+    }
+  }
+});
+
+test('pond feeders put their bills in water and clear the bed through both the dive and the return stroke',()=>{
+  for(const id of ALL.filter(pondMenu)){
+    const r=rigOf(id,true,false),scale=drawnSize(SPECIES[id].size)/r.spec.len;
+    const h=r.head,at=r.parts[h].at,dx=r.muzzle[0]-at[0],dy=r.muzzle[1]-at[1];
+    for(const terrain of ['fresh_ford','fresh','fresh_pool'] as const){
+      const depth=waterDepth(terrain),meal=pondStyle(id,depth),surface=Math.min(depth,r.float*scale);
+      let immersed=0;
+      for(let i=0;i<=DABBLE_TICKS;i+=2){
+        const p=dabbleAt(meal,DABBLE_TICKS-i);
+        const sink=surface+pondDrop(p.under,scale,depth,surface);
+        const c=cue('enrich',{t:i/10,dive:p.under,paddling:true,pondMeal:{...p,line:sink/scale,depth:depth/scale}});
+        settle(r,c);
+        const m=animate(r,c).m,q=h*12;
+        const bill=(m[q+4]*dx+m[q+5]*dy+m[q+7])*scale-sink;
+        const low=lowest(r,/torso|neck|jaw|head|Lower|Upper/)*scale-sink;
+        const msg=id+' '+terrain+' at '+i;
+        assert.ok(Math.min(bill,low)>-depth,msg);
+        if(bill<0&&p.reach>.91)immersed++;
+        if(!i||i===DABBLE_TICKS)assert.ok(bill>0,msg);
+      }
+      assert.ok(immersed>=8,id+' '+terrain+' missed the food');
     }
   }
 });

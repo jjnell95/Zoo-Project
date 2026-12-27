@@ -1,3 +1,4 @@
+import { WATERFOWL } from './species-waterfowl.ts';
 import { LAGOON_LIFE } from './species-lagoons.ts';
 import { AQUARIA_LIFE } from './species-aquaria.ts';
 import { UNDERSTORY_LIFE } from './species-understory.ts';
@@ -13,7 +14,7 @@ import { LANDLIFE } from './species-landlife.ts';
 import { SHORES } from './species-shores.ts';
 import { WATERLIFE } from './species-waterlife.ts';
 import { TREETOP_LIFE } from './species-treetop.ts';
-import { FOREST_BIRD_IDS } from './ids.ts';
+import { FOREST_BIRD_IDS, DUCKS, GEESE, LAKE_SWANS } from './ids.ts';
 import type { SpeciesId, SpeciesDef } from '../core/types.ts';
 // Numbers are compressed but ordered like life: a tortoise outlives an elephant, an okapi startles before a zebra, a zebra before a capybara.
 // One tile is about four meters. Length is true to scale except for the longest dinosaurs, which would not fit through any gate.
@@ -26,6 +27,7 @@ const SMALL: SpeciesId[] = ['snowshoe_hare', 'coati', 'skunk', 'bat_eared_fox', 
 const MEDIUM: SpeciesId[] = ['red_river_hog', 'mountain_goat', 'pangolin', 'saiga', 'impala', 'shoebill', 'pelican', 'patas', 'secretary_bird', 'markhor', 'emu', 'alpaca', 'aardvark', 'cassowary', 'warthog', 'gazelle', 'ostrich', 'kangaroo', 'pronghorn', 'ibex', 'mandrill', 'giant_anteater', 'okapi', 'gerenuk'];
 const LARGE: SpeciesId[] = ['sable_antelope', 'dromedary', 'grevy', 'wild_horse', 'caribou', 'musk_ox', 'yak', 'red_deer', 'kudu', 'scimitar_oryx', 'bongo', 'tapir', 'zebra', 'wildebeest', 'gemsbok', 'camel', 'moose', 'bison', 'giraffe'];
 SMALL.push('lion_tailed_macaque'); MEDIUM.push('painted_stork','blackbuck','chital','fishing_cat'); LARGE.push('nilgai');
+SMALL.push(...DUCKS); MEDIUM.push(...GEESE,...LAKE_SWANS);
 SMALL.push('wild_turkey'); MEDIUM.push('american_badger','sandhill_crane','trumpeter_swan','coyote','whitetail'); LARGE.push('bighorn','elk');
 SMALL.push('guineafowl','aardwolf'); MEDIUM.push('honey_badger'); LARGE.push('wild_ass','eland','waterbuck');
 SMALL.push('spider_monkey', 'golden_lion_tamarin', 'two_toed_sloth'); MEDIUM.push('siamang');
@@ -1806,10 +1808,11 @@ export const SPECIES: Record<SpeciesId, SpeciesDef> = {
   ...UNDERSTORY_LIFE,
   ...AQUARIA_LIFE,
   ...LAGOON_LIFE,
+  ...WATERFOWL,
 };
 
 // New compatible pairings are declared with each new arrival. Keep the
 // established species' lists reciprocal without moving their older entries.
-for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE)]){
+for(const sp of [...Object.values(GRASSLAND_LIFE),...Object.values(NORTH_AMERICA),...Object.values(SOUTH_ASIA),...Object.values(LANDSCAPE_LIFE),...Object.values(LAGOON_LIFE),...Object.values(WATERFOWL)]){
   for(const id of sp.mixes)if(!SPECIES[id].mixes.includes(sp.id))SPECIES[id].mixes.push(sp.id);
 }

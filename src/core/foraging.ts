@@ -1,12 +1,16 @@
+import { pondMenu } from './waterfowl.ts';
 import type { PropId, SpeciesId } from './types.ts';
 import { bearsFruit, fruitMenu } from './orchard.ts';
 import { dietFor, foragesOn } from './reef-life.ts';
 
 /** Match plants against every planned or resident forager in a mixed exhibit. */
-export function forageMenus(ids:readonly SpeciesId[]){
-  return ids.flatMap(species=>{
+type Menu=(plant:PropId,wet?:boolean)=>boolean;
+export function forageMenus(ids:readonly SpeciesId[]):Menu[]{
+  return ids.flatMap<Menu>(species=>{
     const diet=dietFor({species}),fruit=fruitMenu(species);
-    if(diet)return [(p:PropId)=>foragesOn(diet,p)];
-    return fruit?[(p:PropId)=>bearsFruit(fruit,p)]:[];
+    const pond=pondMenu(species);
+    if(pond)return [(p,wet)=>wet!==false&&pond.has(p)];
+    if(diet)return [(p,wet)=>wet!==false&&foragesOn(diet,p)];
+    return fruit?[(p,wet)=>wet!==true&&bearsFruit(fruit,p)]:[];
   });
 }

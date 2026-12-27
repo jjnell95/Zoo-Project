@@ -1,3 +1,6 @@
+import { pondFood, seekBed } from './dabbling.ts';
+import { divingDuck } from '../core/waterfowl.ts';
+import { isSwan } from '../core/waterfowl.ts';
 import { fruitHere, pickFruit } from './orchard.ts';
 import { refuge } from './refuges.ts';
 import { shelterFor } from '../core/shelter.ts';
@@ -42,7 +45,8 @@ const voices:Partial<Record<SpeciesId,string>>={
   sable:'Squeak',european_badger:'Growl',
   gaur:'Grunt',nilgai:'Snort',sloth_bear:'Growl',blackbuck:'Bleat',painted_stork:'Clatter bill',lion_tailed_macaque:'Hoot',
   hippo:'Wheeze-honk',elk:'Bugle',wild_turkey:'Gobble',bighorn:'Bleat',coyote:'Howl',gray_wolf:'Howl',elephant:'Trumpet',
-  mammoth:'Trumpet',trumpeter_swan:'Trumpet',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
+  mammoth:'Trumpet',trumpeter_swan:'Trumpet',black_swan:'Call',black_necked_swan:'Call',canada_goose:'Honk',bar_headed_goose:'Honk',
+  nene:'Call',mallard:'Call',wood_duck:'Whistle',mandarin_duck:'Call',pintail:'Call',lion:'Roar',tiger:'Roar',amur_tiger:'Roar',
   leopard:'Roar',jaguar:'Roar',american_badger:'Growl',whitetail:'Snort',zebra:'Bray',wild_ass:'Bray',
   siamang:'Sing',rattlesnake:'Rattle',king_cobra:'Spread hood',crested_porcupine:'Rattle quills',
   cape_porcupine:'Rattle quills',brush_tailed_porcupine:'Rattle tail'
@@ -85,7 +89,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   const child=dependent(s,a);
   if(child)list.push({key:'family',label:child===a?'Greet mother':'Greet young'});
   if(adult&&dancers(id)&&s.d.animalsIn(a.exhibit).some(b=>b.species===id&&b.sex!==a.sex&&grown(s,b)))
-    list.push({key:'dance',label:id==='trumpeter_swan'?'Paired bows':'Pair dance'});
+    list.push({key:'dance',label:isSwan(id)?'Paired bows':'Pair dance'});
   if(adult&&a.sex==='m'&&fanTail(id))list.push({key:'fan',label:'Tail display'});
   if(canScaleCave(s,a)&&hasRoof(r))list.push({key:'cave',label:'Leap onto cave'});
   if(FIELD_ACTIONS[id])list.push({key:'observe',label:FIELD_ACTIONS[id]![0]});
@@ -94,6 +98,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(adult&&bankHunter(id)&&r.shore.length)list.push({key:'fish',label:id==='raccoon'||id==='crab_raccoon'?'Feel for a catch':'Go fishing'});
   if(BEARS.has(id))list.push({key:'scent',label:'Sniff the air'});
   if(diggingWeight(id))list.push({key:'dig',label:id==='kiwi'?'Probe for worms':'Dig for food'});
+  if(pondFood(s,r,id))list.push({key:'dabble',label:divingDuck(id)?'Dive for food':id==='shoveler'?'Sift the water':'Dabble by the plants'});
   if(fruitHere(s,r,id))list.push({key:'fruit',label:'Forage for fruit'});
   if(r.sites.trails.length>=2&&!shoreLife(id)?.idle)list.push({key:'trail',label:'Follow animal trail'});
   if(r.sites.dust.length&&ROLLERS[id])list.push({key:'dust',label:'Take a dust bath'});
@@ -129,6 +134,7 @@ export function tryActivity(s:Sim,a:Animal,key:string){
   if(a.station&&a.plan==='clean'&&key==='clean')return '';
   if(a.plan==='fish'&&key==='drive'||a.plan==='bank'&&key==='fish'||a.plan==='chorus'&&key==='call')return '';
   if(a.plan==='dive'||a.plan==='launch')return key==='dive'?'':'Let '+a.name+' finish crossing the pool.';
+  if(a.plan==='dabble'&&key==='dabble')return '';
   if(a.plan==='fruit'&&key==='fruit')return '';
   if(a.familyWith&&key==='family')return '';
   if(a.displayWith&&key==='dance'||a.plan==='dig'&&key==='dig'||a.plan==='trail'&&key==='trail'||a.plan==='wallow'&&key==='wallow'||a.plan==='dust'&&key==='dust')return '';
@@ -205,6 +211,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false,site?:number
   return ()=>{
     for(const q of changed){
       const b=s.d.byId.animal(q.id)!;
+      if(q.pond&&q.plan==='dabble')b.pond=q.pond;else if(b.pond)delete b.pond;
       if(q.fruit&&q.plan==='fruit')b.fruit=q.fruit;else if(b.fruit)delete b.fruit;
       if(q.trail)b.trail=q.trail;else if(b.trail)delete b.trail;
       b.plan=q.plan;b.act=q.act;b.actUntil=q.actUntil;b.tx=q.tx;b.ty=q.ty;
@@ -267,6 +274,7 @@ function route(s:Sim,a:Animal,key:string,peers:Animal[],site?:number){
     case 'dig':
       return dig(s,a,r,peers)?'':'Leave some grass or sand clear of trees and rocks.';
     case 'dive':return findPool(s,a,r)?'':'Leave a stretch of open water at least four tiles long.';
+    case 'dabble':return seekBed(s,a,r,peers,site)?'':'Leave open water beside a pond plant for the bird to feed.';
     case 'fruit':return pickFruit(s,a,r,peers,site)?'':'Leave an open approach to a fruiting plant on dry ground.';
     case 'trail':return followTrail(s,a,sp,r,true)?'':'Join at least two clear animal trail tiles.';
     case 'dust':case 'wallow':case 'graze':case 'dip':case 'ford': {

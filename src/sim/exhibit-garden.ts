@@ -59,7 +59,6 @@ export function exhibitGarden(s:Sim,e:Exhibit){
   const herd=s.d.animalsIn(e.id),residents=exhibitSpecies(e,herd).map(id=>homeSpecies(id,e.tank));
   const f=facts(s,e),old=assess(s,e);
   const diets=forageMenus(residents.map(sp=>sp.id));
-  const menu=(p:PropDef)=>diets.some(d=>d(p.id));
   const safeCover=residents.reduce((cap,sp)=>{
     const g=greenery(f,sp);
     return Math.min(cap,(plenty(sp)-g.right-g.wrong)*f.tiles);
@@ -105,7 +104,8 @@ export function exhibitGarden(s:Sim,e:Exhibit){
   const fits=(p:PropDef,water:Water)=>e.tank?tankPlant(p,water):growsOn(p,water);
   const choices=PROP_IDS.map(id=>PROPS[id]).filter(p=>!p.relic&&p.kind!=='garden'&&leafOf(p)>0&&
     s.unlocked(p)&&[...surfaces].some(w=>fits(p,w))&&residents.every(sp=>suits(p,sp)));
-  const food=choices.filter(menu);
+  const food=choices.filter(p=>[...surfaces].some(w=>fits(p,w)&&diets.some(d=>d(p.id,!!w))));
+  const absent=diets.filter(d=>!e.tiles.some(t=>s.d.propsAt.get(t)?.some(p=>d(p.def,e.tank||!!waterAt(world,t)))));
   function design(options:Garden={}){
     const {style='drifts',seed=0,plant,count,clearing}=options;
     const rnd=(k:number)=>hash2(k,seed+e.id,s.state.seed);
@@ -120,7 +120,7 @@ export function exhibitGarden(s:Sim,e:Exhibit){
     const added=new Map<PropId,number>();
     // Prefer a plant each forager can use, then repeat a few
     // species in loose masses, with short companions beneath them.
-    const waiting=diets.filter(d=>style==='forage'||![...f.props.keys()].some(d));
+    const waiting=(style==='forage'?diets:absent).slice();
     const max=count??Math.max(1,Math.round(sites.length*(e.tank?.76:.43)));
     const budget=()=>count===undefined?safeCover-cover:Infinity;
     const add=(p:PropDef,t:Site,second=false)=>{
@@ -129,7 +129,7 @@ export function exhibitGarden(s:Sim,e:Exhibit){
         scale:Math.round(85+30*rnd(15007+k+(second?543:0)))/100});
       added.set(p.id,1+(added.get(p.id)??0));
       cover+=leafOf(p);
-      for(let i=waiting.length-1;i>=0;i--)if(waiting[i](p.id))waiting.splice(i,1);
+      for(let i=waiting.length-1;i>=0;i--)if(waiting[i](p.id,!!t.water))waiting.splice(i,1);
     };
     for(const t of ordered){
       if(cmd.items.length>=max||budget()<=0)break;
@@ -137,12 +137,12 @@ export function exhibitGarden(s:Sim,e:Exhibit){
       if(!plant){
         if(!t.bank&&!t.water)pool=pool.filter(p=>p.needs!=='bank');
         if(t.glass||style==='low')pool=pool.filter(p=>p.height<(t.glass?.51:.73)&&p.kind!=='tree');
-        if(style==='forage')pool=pool.filter(menu);
+        if(style==='forage')pool=pool.filter(p=>diets.some(d=>d(p.id,!!t.water)));
       }
       if(!pool.length)continue;
       const n=cmd.items.length;
-      const diet=waiting.find(d=>pool.some(p=>d(p.id)));
-      const offered=diet?pool.filter(p=>diet(p.id)):undefined;
+      const diet=waiting.find(d=>pool.some(p=>d(p.id,!!t.water)));
+      const offered=diet?pool.filter(p=>diet(p.id,!!t.water)):undefined;
       const pick=(list:PropDef[])=>list[Math.floor(rnd(t.key+7824)*list.length)];
       const near=t.bank?pool.filter(p=>fringe.has(p.id)):[];
       const trees=pool.filter(p=>p.kind==='tree'),low=pool.filter(p=>p.kind!=='tree');

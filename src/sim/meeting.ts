@@ -1,3 +1,4 @@
+import { isSwan } from '../core/waterfowl.ts';
 import type {Animal,Sim} from '../core/types.ts';
 import {groundY} from '../core/grid.ts';
 import {SPECIES,PROPS} from '../content/index.ts';
@@ -15,7 +16,7 @@ export function meet(s:Sim,a:Animal,b:Animal,others:readonly Animal[],distance:n
   const small=bodyFor(s,a),large=bodyFor(s,b);
   const family=plan==='family',m=distance/2,angle=Math.atan2(b.y-a.y,b.x-a.x);
   const ta=tileAt(s,a.x,a.y),tb=tileAt(s,b.x,b.y);
-  const swan=a.species==='trumpeter_swan';
+  const swan=isSwan(a.species);
   let fullTurn=true;
   const margin=family?.43:.331;
   function clearBank(x:number,y:number,r:number){
