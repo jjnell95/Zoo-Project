@@ -180,7 +180,11 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
   if(a.plan==='shoal'&&(a.sick||a.energy<30||scared||hungry(s,a)&&served(s,a)))a.actUntil=tick;
   const slow = sp.speed < 0.35, table = famished && slow ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;      // on its way to dinner
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
-  if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
+  if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) {
+    // Paired swims, currents and feeding have their own steering. A
+    // second aim here can overwrite an invitation before either animal moves.
+    if(aim(s,a,sp,st,r,peers,scared)){a.pz=a.z;return;}
+  }
   // Seahorses hang onto stems, seadragons hover beside them, carpet sharks lie in ambush, eels wait at crevices.
   if (a.act === 'sit' && (sp.id==='nessie'||sp.id === 'clownfish'||sp.id==='anglerfish' || sp.id === 'seahorse' || sp.id === 'leafy_seadragon' || sp.id === 'wobbegong' || sp.id === 'moray' || sp.id==='ribbon_eel' || sp.id==='motoro')) {
     a.px = a.x; a.py = a.y;
@@ -212,7 +216,9 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
       if(!turnSchool(s,a))a.actUntil=tick;
     }else if(sp.id==='clownfish'&&a.plan==='roam'&&act==='swim'&&Math.hypot(a.tx-a.x,a.ty-a.y)<.59){
       a.act='sit';a.tz=.49;a.actUntil=tick+95;a.plan='swim';
-    }else if (act === 'swim' || act === 'play' || act === 'pace') aim(s, a, sp, st, r, peers, scared);
+    }else if (act === 'swim' || act === 'play' || act === 'pace'){
+      if(aim(s,a,sp,st,r,peers,scared)){a.pz=a.z;return;}
+    }
     else {
       // Arrived somewhere it means to stay: circle slowly rather than stand on the spot.
       const spin = a.heading + (a.id % 2 ? 0.9 : -0.9);
@@ -242,7 +248,7 @@ function rise(s: Sim, a: Animal, sp: SpeciesDef, st: Style, size: number, speed:
 
 const mid = (s: Sim, t: number) => { const w = s.state.world.w; return { x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5 }; };
 /** Pick the next point to swim to, and why. */
-function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: readonly Animal[], scared: boolean): void {
+function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: readonly Animal[], scared: boolean): true|undefined {
   const g = s.state, ex = s.d.byId.exhibit(a.exhibit)!, tiles = ex.tiles, tick = g.tick, band = () => TANK_DEPTH * (st.low + rand(g) * (st.high - st.low));
   const to = (act: AnimalAct, x: number, y: number, z: number, ticks: number) => { a.act = act; a.tx = x; a.ty = y; a.tz = z; a.actUntil = tick + ticks; a.plan = 'swim'; };
   if (scared) {
@@ -275,7 +281,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     const b=pick(g,toys.filter(b=>ridesCurrent(a,b)));
     if(current(b.def)){
       const trip=inviteCurrent(s,a,r,b.def);
-      if(trip){trip();return;}
+      if(trip){trip();return true;}
     }
   }
   if (toys.length && chance(g, Math.max(0, 80 - a.stimulation) / 260)) {
@@ -287,15 +293,15 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
   }
   if(sp.id==='sea_otter'&&!a.sick&&a.health>=45&&g.tick-(a.raftedAt??-1000)>590&&chance(g,.39)){
     const trip=raft(s,a);
-    if(trip){trip();return;}
+    if(trip){trip();return true;}
   }
   if(sp.id==='cleaner_wrasse'&&a.plan!=='clean'&&!a.sick&&a.health>=45&&chance(g,.48)){
     const trip=cleaning(s,a);
-    if(trip){trip();return;}
+    if(trip){trip();return true;}
   }
   if(a.plan!=='forage'&&!a.sick&&reefMenu(s,a)&&chance(g,.38)){
     const trip=reefVisit(s,a,peers);
-    if(trip){trip();return;}
+    if(trip){trip();return true;}
   }
   if(sp.id==='anglerfish'&&a.sex==='f'&&a.act!=='sit'&&chance(g,.58)){
     to('sit',a.x,a.y,band(),94+Math.floor(rand(g)*107));return;
