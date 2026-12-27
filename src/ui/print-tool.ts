@@ -1,3 +1,4 @@
+import { shareWalk } from '../sim/shared-walk.ts';
 import { fitPrint } from '../sim/close-fit.ts';
 // Copying and stamping with the pointer: what a box on the ground would take, and how what is in hand would lie. Shared by the copy tool and the move tool.
 import type { Command, Ghost, Pick, Rot, Sim } from '../core/types.ts';
@@ -47,13 +48,17 @@ function source(w: number, hand: Hand): number[] {
   coverOf(print).forEach((v, i) => { if (v) s.push((lies!.y + Math.floor(i / print.w)) * w + lies!.x + i % print.w); }); return s;
 }
 /** What letting go would do. `move` picks the source up as well. */
-export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean, join=false): Proposal {
+export function showStamp(sim: Sim, hand: Hand, p: Pick, rot: Rot, flip: boolean, move: boolean, join=false, share=false): Proposal {
   const raw=layHand(hand,p,rot,flip);
   const base={x:raw.x,y:raw.y,rot,flip,...(join&&raw.print.rooms.length?{join:true}:{})};
   const initial:Command=move&&hand.box?{type:'shift',from:hand.box,part:hand.part!,...base}:{type:'stamp',print:hand.print,...base};
-  const fit=fitPrint(sim,initial,raw.print),cmd=fit?.cmd??initial;
-  const {x,y}=cmd,print=fit?.print??raw.print;
-  return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true,reuse:fit?.reuse,change:fit?.change, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}` };
+  const fit=fitPrint(sim,initial,raw.print,share),cmd=fit?.cmd??initial;
+  const {x,y}=cmd,print=fit?.print??raw.print,walk=fit?.walk;
+  if(!fit&&share&&!move&&print.rooms.length&&shareWalk(sim,print,x,y).blocked)
+    return {cmds:[],ghost:{kind:'stamp',print,x,y,ok:false},note:'No free spot for the new path furniture.'};
+  const shared=walk?.paths?' · Share '+walk.paths+' path '+(walk.paths===1?'tile':'tiles')+
+    (walk.moved?' · Shift '+walk.moved+(walk.moved===1?' new item':' new items'):''):'';
+  return { cmds: [cmd], ghost: { kind: 'stamp', print, x, y, ok: true,reuse:fit?.reuse,change:fit?.change, ...(move && hand.lies ? { from: source(sim.state.world.w, hand) } : {}) }, note: `${move ? 'Move' : hand.print.name || 'Your copy'} · ${print.w}\u00a0×\u00a0${print.h}${shared}` };
 }
 /** Take a box of the ground in hand. Asked again for another choice, or because the zoo has changed. A string says why it cannot be done. */
 export function takeHand(sim: Sim, id: string, box: Area, part: PrintPart): Hand | string { const t = takeArea(sim, box, part); return typeof t === 'string' ? t : { id, print: t.print, box, part, lies: t.area, edits: sim.edits, ...(t.rooms.length === 1 && part === 'exhibit' ? { called: t.rooms[0].name } : {}) }; }

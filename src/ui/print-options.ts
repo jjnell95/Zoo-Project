@@ -26,7 +26,14 @@ export function printOptions(app: App, t: Tool, b: Binds): HTMLElement[] {
   const saved = t.id[0] === 's', example = t.id[0] === 'e', held = T.tool?.kind === 'stamp' && T.hand?.id === t.id, flip = b.attr(btn('Flip', () => T.flip(), { icon: 'flip', title: 'Mirror it (F)' }), 'aria-pressed', () => String(o.flip)), out: HTMLElement[] = !held ? [] : [h('div', { class: 'print-turn' }, btn('Turn', () => T.rotate(1), { icon: 'turnRight', title: 'Turn it (R)' }), flip)];   // one that is still locked is only looked at, and can be kept, shared or thrown away all the same
   if (held && T.hand?.box) out.unshift(choice(b, () => T.hand?.part ?? 'all', v => { T.include(v); app.sfx('click'); }));
   const hand = T.hand;
-  if(held&&hand?.print.rooms.length)out.push(joinFences(app,b));
+  if(held&&hand?.print.rooms.length){
+    const join=joinFences(app,b);
+    if(t.move||!hand.print.path.some(Boolean))out.push(join);
+    else out.push(h('div',{class:'print-turn'},join,b.attr(btn('Share paths',()=>{
+      T.setOpts({shareWalk:!o.shareWalk});app.sfx('click');
+    },{icon:'path',cls:'join-walls',title:'Snap onto existing paths. Keep the paving, share seats and fit new signs nearby.'}),
+      'aria-pressed',()=>String(!!o.shareWalk))));
+  }
   if (held && !t.move && hand?.print.rooms.length === 1 && hand.print.rooms[0].species) {
     out.push(btn('Test habitat', () => {
       const print = turnPrint(hand.print, o.rot, o.flip);

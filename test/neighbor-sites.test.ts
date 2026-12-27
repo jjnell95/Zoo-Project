@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import { edgeTiles, idx, vEdge } from '../src/core/grid.ts';
 import type { Sim, SpeciesId } from '../src/core/types.ts';
 import { newEnclosure, habitatPrint, type Enclosure } from '../src/sim/habitat-print.ts';
+import { turnPrint, soundPrint } from '../src/sim/blueprint.ts';
+import { fitPrint } from '../src/sim/close-fit.ts';
+import { shareWalk } from '../src/sim/shared-walk.ts';
 import { neighborSites } from '../src/sim/neighbor-sites.ts';
 import { connected } from '../src/sim/paths.ts';
 import { saveSim, loadSim } from '../src/sim/sim.ts';
-import { field, must, yard, pave } from './fixture-people.ts';
+import { build, field, must, yard, pave } from './fixture-people.ts';
 
 function draft(s:Sim,species:SpeciesId,extra:Partial<Enclosure>={}){
   return habitatPrint(s,{...newEnclosure(s,species),width:10,depth:10,shape:'box',walk:'front',filter:false,...extra})!.print;
@@ -84,5 +87,48 @@ test('a belt of mature trees can be cleared only by opting in and the cost inclu
   assert.equal(must(s,q.cmd).cost,q.price);
   assert.equal(s.state.props.filter(p=>oaks.has(p.id)).length,40-q.clearing);
   assert.ok(s.undo().ok);
+  assert.equal(saveSim(s),before);
+});
+
+test('snap a mirrored tank onto an existing viewing path without overwriting the first sign or its furniture',()=>{
+  const s=field(),w=s.state.world,x=7,y=10,front=y+10;
+  const first=draft(s,'lion',{name:'Pride Rock',surface:'asphalt',edging:'stone'});
+  const second=draft(s,'clownfish',{name:'Anemone Cove',surface:'boardwalk'});
+  must(s,{type:'stamp',print:first,x,y,rot:0});
+  const prior=structuredClone(s.state.buildings);
+  const tiles=Array.from({length:10},(_,i)=>idx(w,x+i,front));
+  const surfaces=()=>tiles.map(t=>[w.path[t],w.edging?.[t]]);
+  const old=surfaces(),before=saveSim(s),original=structuredClone(second);
+  const facing=turnPrint(second,2,true);
+  const cmd={type:'stamp',print:second,x,y:front+1,rot:2,flip:true,join:false} as const;
+  assert.equal(s.preview({...cmd,y:front}).ok,false);
+  assert.equal(fitPrint(s,cmd,facing),undefined);
+  assert.equal(fitPrint(s,{...cmd,y:front+2},facing,true),undefined);
+  const spot=fitPrint(s,cmd,facing,true)!;
+  assert.ok(soundPrint(spot.print));assert.deepEqual(second,original);
+  assert.equal(spot.cmd.y,front);assert.equal(spot.cmd.x,x);
+  assert.equal(spot.walk!.paths,10);
+  assert.equal(spot.walk!.moved,1);assert.equal(spot.walk!.reused,2);
+  const quote=s.preview(spot.cmd);
+  assert.ok(quote.ok&&quote.cost<s.preview(cmd).cost);
+  assert.equal(saveSim(s),before);
+  assert.equal(must(s,spot.cmd).cost,quote.cost);
+  assert.deepEqual(surfaces(),old);
+  for(const b of prior)assert.deepEqual(s.d.byId.building(b.id),b);
+  const path=s.state.buildings.filter(b=>b.y===front);
+  assert.deepEqual(path.filter(b=>b.def==='exhibit_sign').map(b=>b.words),['Pride Rock','Anemone Cove']);
+  assert.equal(path.length,4);
+  assert.ok(s.undo().ok);assert.equal(saveSim(s),before);
+  assert.ok(s.redo().ok);
+  assert.deepEqual(loadSim(saveSim(s)).state.buildings.filter(b=>b.y===front),path);
+});
+
+test('a full walk never overwrites a sign to fit a second one',()=>{
+  const s=field(),x=5,y=5;
+  pave(s,x,y+10,10,1);
+  for(let i=0;i<10;i++)build(s,'exhibit_sign',x+i,y+10);
+  const p=draft(s,'zebra',{name:'Meadow'}),before=saveSim(s);
+  assert.ok(shareWalk(s,p,x,y).blocked);
+  assert.equal(fitPrint(s,{type:'stamp',print:p,x,y,rot:0,join:true},p,true),undefined);
   assert.equal(saveSim(s),before);
 });

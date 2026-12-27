@@ -94,6 +94,7 @@ export function neighborDialog(app:App,id:number,draft:Blueprint,adopt:boolean,
       h('b',null,walls?'Shared wall':'Facing path',' · ',preview.w+' × '+preview.h),
       row('Fence panels kept',reuse.length,'nd-keep'),row('Fence panels upgraded',change.length,'nd-change'),
       row('Tiles facing the other exhibit',facing),row('Paved tiles reused',paths),
+      row('Shared path furnishings',site.reused),row('New furnishings shifted',site.moved),
       h('small',{class:windows?'nd-keep':'nd-change'},windows?plural(windows,'viewing panel')+' linked to the entrance':
         linked?'Path connected. Add viewing panels.':'Connect a viewing path to the entrance'),
       h('small',{class:clearing?'nd-change':''},clearing?'Clears '+plural(clearing,'plant or rock','plants or rocks'):'Keeps existing plants and rocks'));

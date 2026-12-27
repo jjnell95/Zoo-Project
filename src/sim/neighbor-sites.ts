@@ -1,6 +1,7 @@
 // Compare a shared wall with two enclosures facing the same walk. Match
 // the actual perimeter, including cut corners and hand-drawn recesses.
-import { BARRIERS, PATH_IDS } from '../content/index.ts';
+import { shareWalk } from './shared-walk.ts';
+import { BARRIERS } from '../content/index.ts';
 import type { Blueprint } from '../core/blueprint.ts';
 import { DIRS, edgeTiles, idx, inside, tileEdges, tx, ty } from '../core/grid.ts';
 import type { Sim, StampCommand } from '../core/types.ts';
@@ -22,6 +23,8 @@ export interface Neighbor {
   direction:number;
   linked:boolean;
   windows:number;
+  moved:number;
+  reused:number;
   earth?:[number,number][];
   price:number;
 }
@@ -36,28 +39,14 @@ interface Candidate {
   score:number;
 }
 
-/** The existing walk belongs to the visitor district. Lay an incoming
- * design over it without repainting the paving or its edge. */
-function keepWalk(s:Sim,p:Blueprint,x:number,y:number){
-  const w=s.state.world;
-  let copy:Blueprint|undefined;
-  for(let i=0;i<p.path.length;i++)if(p.path[i]){
-    const t=idx(w,x+i%p.w,y+ty(p,i));
-    if(!w.path[t])continue;
-    if(!copy)copy={...p,path:p.path.slice(),edging:p.edging?.slice()};
-    copy.path[i]=PATH_IDS[w.path[t]-1];
-    if(copy.edging)copy.edging[i]=null;
-  }
-  return copy??p;
-}
-
 /** Check the final shared panels, paving, guest paths and quote exactly
  * once, whether the position was suggested or drawn by hand. */
 export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
   info:Pick<Neighbor,'walls'|'facing'|'direction'|'clearing'|'paths'>):Neighbor|string {
   const w=s.state.world,{walls,facing,direction,clearing,paths}=info;
   if(x<0||y<0||x+draft.w>w.w||y+draft.h>w.h)return 'Keep the entire habitat inside the park.';
-  const print=keepWalk(s,draft,x,y),r=print.rooms[0];
+  const {print,moved,reused,blocked}=shareWalk(s,draft,x,y),r=print.rooms[0];
+  if(blocked)return 'No free spot on this path. Move the furniture or change the design under Paths.';
   const home=new Set(roomTiles(print,r).map(i=>idx(w,x+tx(print,i),y+ty(print,i))));
   const panels=new Map(print.fence.map(([ed,key])=>[edgeOn(w,print,ed,x,y),key]));
   const shared=boundaries(s,panels,home,r.community??(r.species?[r.species]:[]),true);
@@ -84,7 +73,7 @@ export function siteAt(s:Sim,draft:Blueprint,x:number,y:number,
     if(onNetwork.has(out)&&BARRIERS[shared.material.get(edge)??key].view>=.55)windows++;
   }
   const linked=onNetwork.size>0;
-  return {cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,
+  return {cmd,preview:{...print,fence},price:quote.cost,direction,clearing,paths,linked,windows,moved,reused,
     walls,facing,reuse,change,earth:quote.earth};
 }
 

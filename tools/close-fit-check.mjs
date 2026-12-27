@@ -26,10 +26,11 @@ try {
   await page.waitForSelector('html[data-ready]');
   const result = await build({bundle:true,platform:'node',format:'esm',write:false,stdin:{
     resolveDir:process.cwd(),loader:'ts',contents:`
-      import { field,yard } from './test/fixture-people.ts';
+      import { field,yard,pave,build } from './test/fixture-people.ts';
       import { saveSim } from './src/sim/sim.ts';
       const s=field({freeBuild:true});
       yard(s,10,14,10,10,'steel_mesh');
+      pave(s,24,41,12,1);build(s,'bench',28,41);
       export const game=saveSim(s);`
   }});
   const {game}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
@@ -92,7 +93,9 @@ try {
   await page.evaluate(()=>window.menagerie.view.focus(20,19,33));
   await frames();
   const p=await page.evaluate(([x,y])=>window.menagerie.view.project(x,y),[21+w/2,14+(d+1)/2]);
-  const join=page.locator('button.join-walls:visible').first();
+  const join=button('Join fences').filter({visible:true}).first();
+  const walk=button('Share paths').filter({visible:true}).first();
+  assert.equal(await walk.getAttribute('aria-pressed'),'true');
   assert.equal(await join.getAttribute('aria-pressed'),'true');
   await join.click();
   await page.mouse.move(p.x,p.y);await frames();
@@ -107,6 +110,26 @@ try {
   await page.keyboard.press('Escape');await frames();await shot('neighbors');
   await page.keyboard.press('Control+z');await frames();
   assert.deepEqual(await rooms(),[[100,10]]);
+  await page.keyboard.press('Shift+l');
+  await label('Habitat species').selectOption('zebra');
+  await button('Enclosure').click();
+  await label('Shape').selectOption('box');
+  await open.getByText('Paths',{exact:true}).click();
+  await button('Compact layout').click();
+  await button('Place habitat').click();
+  await page.evaluate(()=>window.menagerie.view.focus(29,37,30));
+  await frames();
+  const c=await page.evaluate(([x,y])=>window.menagerie.view.project(x,y),[25+w/2,40-d+(d+1)/2]);
+  await walk.click();
+  await page.mouse.move(c.x,c.y);await frames();await shot('apart');
+  await walk.click();
+  await page.mouse.move(c.x,c.y);await frames();await shot('together');
+  await page.mouse.click(c.x,c.y);await frames();await shot('on-path');
+  assert.equal(await page.evaluate(()=>{const s=window.menagerie.sim.state;
+    const yard=s.exhibits.find(e=>e.intended==='zebra');
+    return yard&&Math.max(...yard.tiles.map(t=>Math.floor(t/s.world.w)));
+  }),40);
+  assert.equal(await page.evaluate(()=>window.menagerie.sim.state.buildings.some(b=>b.x===28&&b.y===41&&b.def==='bench')),true);
   assert.deepEqual(errors,[]);
   console.log('Compared shared walls and paths, placed a neighbor and returned to the designer. Joined the two walls across a one-tile gap, kept two separate exhibits and undid placement.');
 } catch (e) {
