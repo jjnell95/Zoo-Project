@@ -14,19 +14,19 @@ export const layerOf=(p:PropDef):Layer=>p.kind==='tree'?'canopy':p.kind==='rock'
 /** Palettes favor plants found together. The full set that counts for
  * suitability is still available for hand planting in the designer. */
 const palette: Partial<Record<Biome,PropId[]>> = {
-  savanna:['acacia','baobab','sausage_tree','elephant_grass','thorn_scrub','feather_grass','torch_aloe','euphorbia','sandstone_slab','boulder'],
-  rainforest:['kapok','banyan','tree_fern','banana','bamboo','bromeliad','giant_fern','philodendron','hollow_log','boulder'],
-  temperate:['oak','birch','beech','maple','cinnamon_fern','berry_bush','wild_rose','hollow_log','boulder'],
-  prairie:['cottonwood','oak','bluestem','juniper','coneflower','poppy','feather_grass','sandstone_slab','boulder'],
-  boreal:['spruce','larch','blue_spruce','birch','juniper','lingonberry','berry_bush','heather','dwarf_birch','slate','boulder','hollow_log'],
-  alpine:['mountain_hemlock','larch','spruce','juniper','cushion_plant','glacier_lily','heather','slate','boulder','erratic'],
-  desert:['quiver_tree','date_palm','palo_verde','agave','torch_aloe','yucca','ocotillo','thorn_scrub','sandstone_slab','boulder'],
-  wetland:['bald_cypress','willow','water_tupelo','papyrus','reeds','elephant_grass','cattail','buttonbush','royal_fern','hollow_log'],
-  polar:['dwarf_willow','cottongrass','crowberry','heather','dwarf_birch','reindeer_lichen','sedge','ice_slab','erratic','boulder'],
-  coast:['cypress','fan_palm','sea_oats','pampas','reeds','boulder','slate'],
-  mesozoic:['cycad','monkey_puzzle','ginkgo','seed_fern','horsetail','giant_fern','ammonite','basalt_columns','sandstone_slab'],
+  savanna:['acacia','baobab','sausage_tree','marula','red_oat','fountain_grass','elephant_grass','thorn_scrub','feather_grass','torch_aloe','euphorbia','sandstone_slab','boulder'],
+  rainforest:['kapok','banyan','tree_fern','banana','bamboo','guava','resurrection_fern','bromeliad','giant_fern','philodendron','hollow_log','boulder'],
+  temperate:['oak','birch','beech','maple','crabapple','blackberry','wild_strawberry','bracken','cinnamon_fern','berry_bush','wild_rose','hollow_log','boulder'],
+  prairie:['cottonwood','oak','bluestem','juniper','mulberry','blue_grama','buffaloberry','blanket_flower','coneflower','poppy','feather_grass','sandstone_slab','boulder'],
+  boreal:['spruce','larch','blue_spruce','birch','juniper','lingonberry','berry_bush','heather','dwarf_birch','blueberry','bearberry','slate','boulder','hollow_log'],
+  alpine:['mountain_hemlock','larch','spruce','juniper','cushion_plant','glacier_lily','heather','gooseberry','bearberry','slate','boulder','erratic'],
+  desert:['quiver_tree','date_palm','palo_verde','agave','tsamma','blue_grama','torch_aloe','yucca','ocotillo','thorn_scrub','sandstone_slab','boulder'],
+  wetland:['bald_cypress','willow','water_tupelo','persimmon','arrowhead','scouring_rush','papyrus','reeds','elephant_grass','cattail','buttonbush','royal_fern','hollow_log'],
+  polar:['dwarf_willow','cottongrass','crowberry','bearberry','heather','dwarf_birch','reindeer_lichen','sedge','ice_slab','erratic','boulder'],
+  coast:['cypress','fan_palm','sea_oats','sea_lavender','buckthorn','glasswort','cordgrass','pampas','reeds','boulder','slate'],
+  mesozoic:['cycad','monkey_puzzle','ginkgo','seed_fern','horsetail','bracken','resurrection_fern','giant_fern','ammonite','basalt_columns','sandstone_slab'],
 };
-const shore = new Set<PropId>(['umbrella_palm','screw_pine','sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
+const shore = new Set<PropId>(['arrowhead','golden_club','cordgrass','scouring_rush','sea_lavender','glasswort','umbrella_palm','screw_pine','sedge','papyrus','reeds','cattail','elephant_grass','soft_rush','willow','royal_fern']);
 function suited(s:Sim,p:PropDef,residents:readonly SpeciesDef[]){
   return s.unlocked(p)&&p.kind!=='garden'&&(p.kind==='rock'||leafOf(p)>0)&&residents.some(q=>suits(p,q));
 }

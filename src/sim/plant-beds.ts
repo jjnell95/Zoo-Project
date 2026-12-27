@@ -1,8 +1,9 @@
 // A planting pattern orders *usable* sites. Structures, chase lanes,
 // painted clearings, feeding spots and the hand-planted layer win first.
 import { clamp } from '../core/grid.ts';
-import type { PropDef, PropId, SpeciesDef } from '../core/types.ts';
-import { idealLeaf, leafOf, plenty } from './suitability.ts';
+import { PROPS } from '../content/props.ts';
+import type { Prop, PropDef, PropId, SpeciesDef } from '../core/types.ts';
+import { idealLeaf, leafOf, plenty, suits } from './suitability.ts';
 
 export const PATTERNS=['drifts','backdrop','islands','low','classic'] as const;
 export type Pattern=typeof PATTERNS[number];
@@ -89,5 +90,43 @@ export function underplant(p:PropDef,choices:PropDef[],t:number,rnd:Random,budge
   return plants[Math.floor(rnd(59081+t)*plants.length)];
 }
 
-export const fringe = new Set<PropId>(['shoal_grass','oarweed','soft_rush','sedge','cattail','papyrus','water_clover',
+export const fringe = new Set<PropId>(['cordgrass','glasswort','sea_lavender','scouring_rush','arrowhead','frogbit','golden_club','water_hawthorn',
+  'shoal_grass','oarweed','soft_rush','sedge','cattail','papyrus','water_clover',
   'duckweed','buckbean','spatterdock','water_lily','reeds','marsh_marigold','umbrella_palm','water_hyacinth','water_poppy']);
+
+/** Small backdrops and low aquariums sometimes run out of *tiles*
+ * before they have enough foliage. Fill free corners of their existing
+ * beds, one per bed per round. Never narrow a lane or change a player
+ * planting. Each extra stem uses a substrate already supporting it. */
+export function completeBeds(plants:Omit<Prop,'id'>[],start:number,minimum:number,budget:number,
+  residents:readonly SpeciesDef[],rnd:Random){
+  let leaf=0;
+  for(const p of plants)leaf+=leafOf(PROPS[p.def]);
+  if(leaf>=minimum||leaf>=budget)return;
+  const sites=new Map<string,{x:number;y:number;root:typeof plants[number];used:number;value:number}>();
+  for(let i=start;i<plants.length;i++){
+    const p=plants[i],d=PROPS[p.def];
+    if(d.size===2)continue;
+    const x=Math.floor(p.x),y=Math.floor(p.y),id=x+','+y;
+    const site=sites.get(id)??{x,y,root:p,used:0,value:0};
+    const value=leafOf(d);
+    if(value>site.value&&d.kind!=='tree'&&d.height<=.63&&residents.every(q=>suits(d,q))){
+      site.root=p;site.value=value;
+    }
+    site.used|=1<<((p.x-x>.5?1:0)+(p.y-y>.5?2:0));
+    sites.set(id,site);
+  }
+  const roots=[...sites.values()].filter(site=>site.value>0);
+  roots.sort((a,b)=>b.value-a.value);
+  for(let i=0;i<3&&leaf<minimum;i++)for(const site of roots){
+    const {root,used,x,y,value:amount}=site;
+    if(used===15||leaf+amount>budget+1e-8)continue;
+    let j=Math.floor(rnd(59039+plants.length+i)*4);
+    while(site.used&(1<<j))j=(j+1)%4;
+    site.used|=1<<j;
+    plants.push({def:root.def,x:x+(j&1?.75:.25),y:y+(j&2?.75:.25),
+      rot:(root.rot+2.4*(i+1))%(2*Math.PI),scale:.85+.17*rnd(32013+plants.length)});
+    leaf+=amount;
+    if(leaf>=minimum)return;
+  }
+}

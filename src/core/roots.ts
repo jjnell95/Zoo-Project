@@ -5,8 +5,8 @@ import { WATER_DROP, type PropDef } from './types.ts';
  * A tree rooted in the soil uses the local relief instead. */
 export function pondBase(p: PropDef, scale: number): number | undefined {
   if (p.needs === 'water') return -WATER_DROP + .004;
-  if (p.needs === 'tidal' || p.id === 'reeds' || p.id === 'papyrus' || p.id === 'cattail' ||
-      p.id === 'soft_rush' || p.id==='umbrella_palm'||p.id==='screw_pine'||p.id === 'sea_stars' || p.id === 'urchin_pool' || p.id === 'mussel_bed')
+  if (p.needs === 'tidal' || p.needs==='bank' || p.id === 'reeds' || p.id === 'papyrus' || p.id === 'cattail' ||
+      p.id === 'soft_rush' || p.id === 'sea_stars' || p.id === 'urchin_pool' || p.id === 'mussel_bed')
     return -WATER_DROP - p.height * scale * .23;
   return undefined;
 }

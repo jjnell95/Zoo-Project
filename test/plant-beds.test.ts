@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { PROPS, TERRAIN, TERRAIN_IDS } from '../src/content/index.ts';
-import { WATER_GARDEN } from '../src/content/ids.ts';
+import { WATER_GARDEN, WILD_GARDEN } from '../src/content/ids.ts';
 import { growsOn } from '../src/core/roots.ts';
 import { arrange, arrangeReef } from '../src/sim/arrange-exhibit.ts';
 import { reefPalette, reefSites } from '../src/sim/reef.ts';
 import { roomTiles, soundPrint } from '../src/sim/blueprint.ts';
 import { tileOf } from '../src/sim/derive.ts';
 import { newEnclosure, habitatPrint } from '../src/sim/habitat-print.ts';
-import { OPENINGS, PATTERNS, plantingBeds } from '../src/sim/plant-beds.ts';
+import { OPENINGS, PATTERNS, completeBeds, plantingBeds } from '../src/sim/plant-beds.ts';
 import { plannedCare } from '../src/sim/planned-care.ts';
 import { loadSim, saveSim } from '../src/sim/sim.ts';
 import { Ground } from '../src/render/view-ground.ts';
@@ -110,5 +110,38 @@ test('understory follows the actual planted quarters through a save, a clearing 
     ground.readTiles(live);
     assert.equal(mask(),planted);
     ground.dispose();
+  }
+});
+
+test('a small bed fills empty quarters before giving up on cover, keeping authored plants and clear lanes',()=>{
+  const plants=[
+    {def:'seagrass' as const,x:.25,y:.25,rot:0,scale:1.1},
+    {def:'seagrass' as const,x:2.25,y:.75,rot:3,scale:1},
+    {def:'seagrass' as const,x:2.75,y:.25,rot:1,scale:1},
+  ];
+  const originals=structuredClone(plants);
+  completeBeds(plants,1,2,2,[],()=>.3);
+  assert.deepEqual(plants.slice(0,3),originals);
+  assert.deepEqual(plants.slice(3).map(p=>[p.x,p.y]).sort(),[[2.25,.25],[2.75,.75]]);
+  const s=field({freeBuild:true});
+  for(const [id,garden] of [
+    ['platypus','backdrop'],['jaguar','islands'],['snapping_turtle','islands'],['capybara','backdrop'],
+    ['octopus','low'],['axolotl','low'],['blue_ram','low'],
+  ] as const){
+    const q=habitatPrint(s,{...newEnclosure(s,id),garden})!.print;
+    assert.ok(soundPrint(q),id);
+    const care=plannedCare(s,q).get(id)!;
+    assert.ok(care.parts.find(p=>p.key==='foliage')!.score>=95,id);
+  }
+});
+
+test('each new plant in a pond respects salinity and the distinction between a shore and floating leaves',()=>{
+  for(const id of WILD_GARDEN){
+    const p=PROPS[id];
+    assert.equal(growsOn(p,null),p.needs!=='water',id);
+    for(const water of ['fresh','salt'] as const){
+      assert.equal(growsOn(p,water),water===p.salinity,id);
+      assert.equal(growsOn(p,water,true),false,id);
+    }
   }
 });

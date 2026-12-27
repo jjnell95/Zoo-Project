@@ -1,5 +1,5 @@
 import { shelterFor } from '../core/shelter.ts';
-import { plantingBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
+import { plantingBeds, completeBeds, fringe, plantTarget, underplant, type BedStyle } from './plant-beds.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
 // A habitat pattern is drawn in local coordinates. Moving the cursor never rolls a new
 // pond or consumes the zoo's random numbers. The same drawing feeds preview and construction.
@@ -469,6 +469,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
   // Floating rafts shelter ambush swimmers without taking up the bank.
   // Leave a large clear lane between rafts and never replace hand work.
   const garden=drawing?.garden && drawing.garden!=='classic' ? drawing : undefined;
+  const automatic=plants.length;
   const leafGoal=mean(garden?plantTarget:idealLeaf)*cells.length*(drawing?.foliage??1);
   if((sp.id==='mata_mata'||sp.id==='spectacled_caiman')&&drawing?.margins!=='bare'&&drawing?.undergrowth===undefined&&leafGoal>handLeaf){
     const dry=new Set(cells.filter(t=>!TERRAIN[t.soil].water).map(t=>t.key));
@@ -614,6 +615,7 @@ export function habitatFor(s: Sim, cmd: HabitatCommand,drawing?:HabitatDrawing):
     }
   }
   plant(false,leafGoal-handLeaf);
+  if(beds)completeBeds(plants,automatic,mean(idealLeaf)*cells.length*(drawing?.foliage??1),leafGoal,residents,rnd);
   plant(true,rockGoal);
   // A knoll for climbing on flat sites. Every corner it lifts is surrounded by four
   // free, dry tiles. The rim, waterline and foundations keep their original heights.
