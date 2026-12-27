@@ -748,6 +748,25 @@ export class AnimalRenderer {
         }
         continue;
       }
+      const fins=k.cue.footing?.flippers;
+      if(k.beach&&fins&&this.dots>55){
+        // Even when the chest is upright, the wrist and the end of
+        // each webbed flipper press a broad oval into the sand.
+        for(let i=0;i<24;i+=6){
+          if(!Number.isFinite(fins[i]))continue;
+          const dx=fins[i]-fins[i+3],dz=fins[i+2]-fins[i+5];
+          const x=fins[i]-dx*.18,z=fins[i+2]-dz*.18;
+          if(waterAt(w,x,z))continue;
+          const floor=soilY(w,x,z,this.relief);
+          const r=clamp(.647*Math.hypot(dx,dz),.043,.177);
+          const load=clamp(1-(fins[i+1]-floor)/(r*.865),0,1);
+          if(load<.07)continue;
+          const angle=Math.atan2(dz,dx),a=r*Math.cos(angle),b=r*Math.sin(angle);
+          const slope=(soilY(w,x+a,z+b,this.relief)-soilY(w,x-a,z-b,this.relief))/(2*r);
+          const bank=(soilY(w,x-b,z+a,this.relief)-soilY(w,x+b,z-a,this.relief))/(2*r);
+          out.add(x,floor,z,angle,r*1.27,r*.754,body.feet*load*.644+(close?FIRM:0),slope,bank);
+        }
+      }
       const wader = k.rig.wings.length > 0 && k.rig.legs.length === 2;
       if(!lamp&&this.shade&&k.outline&&k.feet&&long*this.dots>7&&up<.1&&!k.cue.bath){
         const sun=this.shade.mood.uSunward.value;
@@ -871,11 +890,8 @@ export class AnimalRenderer {
     if(!p)return;
     for(let i=0;i<4;i++){
       if(!f.landed[i])continue;
-      const o=i*6;
-      const x=root[0]*p[o]+root[1]*p[o+1]+root[2]*p[o+2]+root[3];
-      const z=root[8]*p[o]+root[9]*p[o+1]+root[10]*p[o+2]+root[11];
-      const dx=x-(root[0]*p[o+3]+root[1]*p[o+4]+root[2]*p[o+5]+root[3]);
-      const dz=z-(root[8]*p[o+3]+root[9]*p[o+4]+root[10]*p[o+5]+root[11]);
+      const o=i*6,x=p[o],z=p[o+2],dx=x-p[o+3],dz=z-p[o+5];
+      if(!Number.isFinite(x))continue;
       const span=Math.hypot(dx,dz),angle=Math.atan2(dz,dx);
       if(span*this.dots<4)continue;
       if(waterAt(w,x,z)||this.relief&&waterness(this.relief,x,z)>.55){

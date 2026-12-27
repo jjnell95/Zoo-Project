@@ -43,7 +43,7 @@ export function haulPose(j:Joints,c:Cue,h:Hauler) {
     nod=-.095-.162*sit+.247*nap-.141*rise+.186*haul;
     lift=0;
     j.ox[0]=mix(j.ox[0],-.044*haul+.026*rise,d);
-    j.sx[0]*=1+d*(.033*haul-.014*rise);
+
     j.ry[tail]=mix(j.ry[tail],-.093*haul+.176*nap,d);
   }else if(bull){
     pitch=.201+.062*rise-.061*nap;
@@ -54,22 +54,22 @@ export function haulPose(j:Joints,c:Cue,h:Hauler) {
     j.ox[0]=mix(j.ox[0],-.039*haul,d);
     j.ry[tail]=mix(j.ry[tail],-.072*haul,d);
   }else{
-    pitch=(lion?.344:.216)+.051*stride2+(lion?.117:.061)*sit-(lion?.443:.261)*nap;
+    pitch=(lion?.264:.216)+.051*stride2+(lion?.094:.061)*sit-(lion?.339:.261)*nap;
     hip=(lion?-.117:-.085)-.084*stride2+.199*nap;
-    arch=(lion?.429:.476)+.1*sit-(lion?.846:.971)*nap+.074*haul;
-    nod=(lion?-.61:-.587)-.11*sit+.792*nap+.113*c.p.jaw-.064*haul;
+    arch=(lion?.478:.476)+.1*sit-(lion?.897:.971)*nap+.074*haul;
+    nod=(lion?-.575:-.587)-.11*sit+.792*nap+.113*c.p.jaw-.064*haul;
     lift=(lion?.039:.014)+.026*stride2;
     j.ry[tail]=mix(j.ry[tail],.197*haul+.14*nap,d);
   }
-  j.rz[0]=mix(j.rz[0],pitch,d);
+  // Breathe through the spine. Stretching the torso alone would
+  // open a line of daylight between matching rings on a curved back.
+  j.rz[0]=mix(j.rz[0],pitch+.006*breathe,d);
   j.oy[0]=mix(j.oy[0],lift*(1-nap)+(lion?.104:.021)*Math.sin(pitch)*2,d);
   j.rx[0]=mix(j.rx[0],(seal?.034:bull?.026:.071)*haul+.049*nap,d);
   j.ry[0]*=1-d;
   j.rz[tail]=mix(j.rz[tail],hip,d);
   j.rz[neck]=mix(j.rz[neck],arch+.019*breathe-.34*slope+.069*c.p.head,d);
   j.rz[head]=mix(j.rz[head],nod-.011*breathe-.32*slope,d);
-  j.sy[0]*=1+.012*d*breathe;
-  j.sz[0]*=1+.009*d*breathe;
   for(let i=0;i<4;i++){
     const rear=i>=2,weight=contact(c,rear);
     if(weight<.0001)continue;
@@ -79,9 +79,9 @@ export function haulPose(j:Joints,c:Cue,h:Hauler) {
     const reach=stride*(t<k?1-2*t/k:2*smooth((t-k)/(1-k))-1);
     let roll:number,yaw:number,twist:number;
     if(!rear){
-      roll=seal?.18:bull?.344:lion?.469:.288;
+      roll=seal?.18:bull?.344:lion?.797:.288;
       yaw=(seal?.171:bull?.097:.393)+(seal?.598:bull?.443:.459)*reach-.55*nap;
-      twist=-.061-.14*air+.088*nap;
+      twist=(lion?-.32:-.061)-.14*air+(lion?.321:.088)*nap;
     }else if(seal){
       // Fan the toes in a gentle V behind the tail. They can flex
       // sideways for propulsion but cannot turn under the hips.
@@ -96,6 +96,12 @@ export function haulPose(j:Joints,c:Cue,h:Hauler) {
     j.rx[part]=mix(j.rx[part],side*roll,weight);
     j.ry[part]=mix(j.ry[part],side*yaw,weight);
     j.rz[part]=mix(j.rz[part],twist,weight);
+    if(lion&&!rear){
+      const palm=j.rig.duos.get('palm')![i%2];
+      j.rx[palm]=mix(j.rx[palm],-side*(.918+.136*air-.71*nap),weight);
+      j.ry[palm]=mix(j.ry[palm],side*.087*reach,weight);
+      j.rz[palm]=mix(j.rz[palm],.174-.077*air,weight);
+    }
   }
 }
 
@@ -206,7 +212,7 @@ export function onBeach(j:Joints,c:Cue,h:Hauler,update:Update){
   const stride=c.mv*(1-c.p.still),nap=smooth((c.p.limp-.6)/.4);
   const a=tau*c.phase,heave=seal?0:bull?.023:.031;
   const rise=heave*stride*(1-Math.cos(bull?a:2*a))*.5;
-  const up=rise+(lion?.064:bull?.005:!seal?.012:.001)*(1-nap);
+  const up=rise+(lion?.033:bull?.005:!seal?.012:.001)*(1-nap);
   // Settle the underside, then the pelvis. Blend out before reaching
   // deep water so the ground cannot pull a swimmer to the bottom.
   const under=gap(j,c,0);
@@ -254,9 +260,10 @@ export function onBeach(j:Joints,c:Cue,h:Hauler,update:Update){
   for(let i=0;i<4;i++){
     const rear=i>=2,k=rear?hind:front;
     const part=j.rig.duos.get(rear?'foot':'fin')![i%2],phase=cycle(c.phase,h,i);
+    const tip=h==='lion'&&!rear?j.rig.duos.get('palm')![i%2]:part;
     const landing=stride*k*(rear&&seal?0:1);
     if(c.footing){
-      gap(j,c,part);
+      gap(j,c,tip);
       c.footing.place(i,phase,duty(h),soleX,soleZ,.31,landing);
       const dx=c.footing.x-soleX,dz=c.footing.z-soleZ;
       if(dx||dz){
@@ -266,7 +273,7 @@ export function onBeach(j:Joints,c:Cue,h:Hauler,update:Update){
         update(j,part,part+1);
       }
     }
-    if(k<.005 && (!c.footing||gap(j,c,part)>.001))continue;
+    if(k<.005 && (!c.footing||gap(j,c,part)>.001 && gap(j,c,tip)>.001))continue;
     const air=stride*swing(phase,h);
     const lift=rear&&seal?.007+.049*(1-nap)*(1+stride*Math.sin(a-.3)):
       .003+air*(rear?.028:bull?.076:.104);
@@ -278,12 +285,15 @@ export function onBeach(j:Joints,c:Cue,h:Hauler,update:Update){
     const shift=clamp(want-gap(j,c,part),-.04,.053);
     j.oy[part]+=shift;
     update(j,part,part+1);
-    if(c.footing?.landed[i]){
-      const dist=gap(j,c,part);
-      if(dist>.044||k<.38){c.footing.landed[i]=0;continue;}
-      const marks=c.footing.flippers??=new Float32Array(24),o=part*12;
-      marks[i*6]=soleX;marks[i*6+1]=soleY;marks[i*6+2]=soleZ;
-      marks[i*6+3]=j.m[o+3];marks[i*6+4]=j.m[o+7];marks[i*6+5]=j.m[o+11];
+    if(tip!==part){
+      update(j,tip,tip+1);
+      const target=mix(Math.max(.003,gap(j,c,tip)),lift,k);
+      aim(j,c,tip,update,target,.89);
+    }
+    if(c.footing&&k>.22){
+      const dist=gap(j,c,tip),m=j.m,o=tip*12;
+      if(dist>.044||k<.38)c.footing.landed[i]=0;
+      c.footing.recordFlipper(i,soleX,soleY,soleZ,m[o+3],m[o+7],m[o+11]);
     }
   }
 }

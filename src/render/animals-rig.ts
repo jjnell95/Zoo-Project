@@ -476,11 +476,12 @@ export class Shape {
   }
   /** Cut a flat-colour marking out of paper and lay it on everything drawn so far. The outline is drawn in the side view
    *  (x, y) and lands on both flanks; `from: 'top'` reads it as (x, z) laid on the back, 'front' as (z, y) on the face.
+   *  `exact` leaves shared edges of adjoining patches straight so they tile without a gap.
    *  `lift` stacks one marking on another. `min` skips faces turned further from view than this cosine: a round spot thrown
    *  onto a slanting back would smear, so spots go on flank and back separately. Pieces shift along the view axis only, so they meet without gaps over a ridge. */
-  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean; crumb?: number } = {}): this {
+  stamp(poly: V2[], color: string, o: { from?: 'side' | 'top' | 'front'; lift?: number; side?: 1 | -1; eps?: number; min?: number; last?: boolean; crumb?: number; exact?: boolean } = {}): this {
     const from = o.from ?? 'side', A = from === 'side' ? 0 : from === 'top' ? 0 : 2, B = from === 'top' ? 2 : 1, C = from === 'side' ? 2 : from === 'top' ? 1 : 0;
-    const eps = (o.eps ?? 0.009) * (o.lift ?? 1), out: number[] = [], T: ArrayLike<number> = this.fine ? this.pos.a : this.tris, L = this.nor.a, turn: number[] = []; if (this.fine) poly = eased(poly);
+    const eps = (o.eps ?? 0.009) * (o.lift ?? 1), out: number[] = [], T: ArrayLike<number> = this.fine ? this.pos.a : this.tris, L = this.nor.a, turn: number[] = []; if (this.fine && !o.exact) poly = eased(poly);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [x, y] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     for (const [i0, i1] of this.fine ? (o.last ? this.solid.slice(-1) : this.solid) : [[0, T.length]]) for (let i = i0; i < i1; i += 9) {

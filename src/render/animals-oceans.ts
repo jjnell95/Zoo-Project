@@ -1,8 +1,9 @@
+import { sealBody } from './animals-seals.ts';
 // Ocean additions. The rear body bends in sections so a turn starts behind the
 // gills and reaches the tip of the tail a little later. Mammals beat their flukes
 // vertically, fish sweep their tail sideways, and rays fly with their pectorals.
 import type { RigSpec } from './animals-motion.ts';
-import { bands, blot, shade, stripe, type Blade, type RigBuilder, type Shape, type V3 } from './animals-rig.ts';
+import { blot, shade, stripe, type Blade, type RigBuilder, type Shape, type V3 } from './animals-rig.ts';
 import { profile, orbit } from './animals-paleo.ts';
 import { afloat, glide, wing, shark, level } from './animals-marine.ts';
 
@@ -353,42 +354,19 @@ const manatee: RigSpec = {
   },
 };
 
-function seal(harbor: boolean): RigSpec {
+function seal(harbor:boolean):RigSpec{
   return {
-    size: harbor ? 0.43 : 0.55, len: 2.03, young: harbor ? 0.5 : 0.45,
-    plan: afloat({ haul:'seal', amp: 0.27, idle: 0.33, stride: 0.86, limber: 1.2, ride: -0.036, leap: 0.071 }, {
-      pose: (j, c) => { const u = Math.sin(c.phase * tau); wing(j, 'fin', -0.27 - 0.151 * u, -0.23 + 0.41 * u, 0.23 * u); wing(j, 'foot', 0, 0.18 * Math.sin(c.phase * tau + 1.4), 0.068); },
+    continuous:true,size:harbor?.43:.55,len:2.08,young:harbor?.5:.45,
+    plan:afloat({haul:'seal',amp:.27,idle:.33,stride:.86,limber:1.2,ride:-.036,leap:.071},{
+      pose(j,c){
+        const u=Math.sin(c.phase*tau),stroke=.25+.75*c.mv;
+        wing(j,'fin',-.27-.151*u*stroke,-.23+.41*u*stroke,.23*u*stroke);
+        const push=.18*Math.sin(c.phase*tau+1.4)*stroke;
+        wing(j,'foot',.041*u,.15+push,.068,-.041*u,.15-push);
+      }
     }),
-    sitter: c => { c.mv = 1; c.p.roll = 0.57; c.phase = 0.33; },
-    build(b) {
-      const fur = harbor ? (b.v.young ? '#CFCABE' : '#988D84') : b.v.young ? '#ECE6D6' : b.v.male ? '#232237' : '#745F58', ring = b.v.young ? '#CDC1AF' : white, tag = fur;
-      b.part('torso', null, [0, 0, 0], s => {
-        s.hull([[-0.62, 0.116, -0.092, 0.109], [-0.413, 0.211, -0.192, 0.184], [-0.243, 0.226, -0.22, 0.202], [-0.125, harbor ? 0.276 : 0.229, harbor ? -0.251 : -0.225, harbor ? 0.241 : 0.206], [0.097, 0.232, -0.217, 0.198], [0.332, 0.213, -0.179, 0.178], [0.488, 0.154, -0.148, 0.132]], harbor ? shade('#726D6A', fur, '#DFD7C5', 47, 117) : bands(fur, fur, ring, fur), { seg: 10, soft: 1 });
-        if (harbor) {
-          for (let i = 0; i < 12; i++) {
-            const x = i * 0.079 - 0.485;
-            for (let j = 0; j < 3; j++) s.stamp(blot(x + 0.023 * Math.cos(i + 3 * j), -0.076 + 0.101 * j + 0.023 * Math.sin(i * 4), 0.019 + 0.013 * Math.cos(j + i) ** 2, 5, 0.25), '#4E4C4E');
-            s.stamp(blot(x, Math.sin(i * 4) * 0.065, 0.026, 6, 0.22), '#484646', { from: 'top' });
-          }
-        } else for (let i = 0; i < 10; i++) {
-          const a = i * tau / 10, x = 0.191 + 0.155 * Math.cos(a), y = -0.032 + 0.166 * Math.sin(a);
-          const next = a + tau / 10;
-          s.stamp(stripe([[x, y], [0.191 + 0.155 * Math.cos(next), -0.032 + 0.166 * Math.sin(next)]], [0.062, 0.062]), ring);
-        }
-      }, { tag });
-      b.part('neck', 'torso', [0.441, 0, 0], s => s.limb([[0.371, 0.01, 0.152], [0.519, 0.018, 0.148], [0.644, 0.064, 0.133], [0.713, 0.082, 0.109]], harbor ? shade(fur, fur, ice) : bands(fur, ring, fur), { seg: 8 }), { tag });
-      b.part('head', 'neck', [0.662, 0.069, 0], s => {
-        s.hull([[0.597, 0.139, -0.028, 0.092], [0.742, harbor ? 0.282 : 0.257, -0.061, 0.152], [0.848, harbor ? 0.259 : 0.216, -0.04, 0.134], [0.965, 0.106, -0.014, 0.062]], shade(fur, fur, pewter));
-        s.gaze(0.842, 0.132, 0.04, '#A28265').gaze(0.846, 0.131, 0.03, '#100C14').gaze(0.85, 0.144, 0.008, white);
-        if (harbor) for (const z of [-1, 1]) s.limb([[0.834, 0.061, 0.037], [0.914, 0.041, 0.068], [0.976, 0.041, 0.035]], '#DDCFB6', { z: z * 0.058 });
-        s.stud([0.952, 0.096, 0], [1, 0.46, 0], 0.032, 0.023, ink);
-        for (const z of [-1, 1]) for (let k = 0; k < 4; k++) s.tube([[0.91, 0.053, 0.077 * z], [0.975 - k * 0.022, 0.096 - 0.032 * k, 0.182 * z]], [0.005, 0.001], white, 3);
-      }, { tag });
-      b.pair('fin', 'torso', [0.244, -0.074, 0.163], s => s.foil([[[0.332, -0.057, 0.124], [0.199, -0.091, 0.119], 0.044], [[0.262, -0.149, 0.306], [0.103, -0.124, 0.289], 0.025], [[0.124, -0.192, 0.404], [0.053, -0.179, 0.391], 0.01]], up, fur, pewter), { chiral: true, tag });
-      b.part('tail', 'torso', [-0.552, 0, 0], s => s.limb([[-0.504, 0, 0.117], [-0.605, 0, 0.106], [-0.788, 0.013, 0.061]], fur), { tag });
-      b.pair('foot', 'tail', [-0.75, 0, 0.049], s => s.foil([[[-0.697, 0.04, 0.05], [-0.713, -0.058, 0.049], 0.036], [[-0.94, 0.137, 0.104], [-0.948, -0.101, 0.118], 0.026], [[-1.1, 0.16, 0.149], [-1.05, -0.102, 0.16], 0.007]], side, fur), { chiral: true, tag });
-      b.muzzle = [0.96, 0.006];
-    },
+    sitter:c=>{c.mv=1;c.p.roll=.57;c.phase=.33;},
+    build:b=>sealBody(b,harbor)
   };
 }
 
