@@ -33,7 +33,7 @@ export function links(s:Sim):Links {
 
 /** A small label-correcting queue for the weighted network. A vertex can
  * be in the queue only once. The plain walking field keeps its fast BFS. */
-export function travelField(f:Uint16Array, target:number, width:number, open:Uint8Array, network:Links, q:Int32Array, pending:Uint8Array) {
+export function travelField(f:Uint16Array, target:number|readonly number[], width:number, open:Uint8Array, network:Links, q:Int32Array, pending:Uint8Array) {
   let head=0,tail=0,n=0;
   const reach=(i:number,cost:number)=>{
     if(cost>=f[i]) return;
@@ -42,7 +42,8 @@ export function travelField(f:Uint16Array, target:number, width:number, open:Uin
       pending[i]=1; q[tail]=i; tail=(tail+1)%q.length; n++;
     }
   };
-  reach(target,0);
+  if(typeof target==='number')reach(target,0);
+  else for(const i of target)reach(i,0);
   while(n) {
     const i=q[head]; pending[i]=0; head=(head+1)%q.length; n--;
     const m=open[i], d=f[i]+1;

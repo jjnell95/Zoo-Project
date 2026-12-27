@@ -1,9 +1,16 @@
 // Buildings as visitors see them: where the door is, where the line forms, who is being served.
-import type { Building, BuildingDef, GuestGroup, Sim } from '../core/types.ts';
+import type { Building, BuildingDef, GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { BUILDINGS } from '../content/index.ts';
 import { DIRS, footprint, tx, ty } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { doorTile, pathRevision, stepOpen } from './paths.ts';
+
+export const SERVICE_REACH=80;
+export function serves(d:BuildingDef,need:GuestNeed){
+  // A ride's energy bonus is incidental. Guests don't visit it for a rest.
+  return (d.relief?.[need]??0)>0&&d.role!=='ride'&&d.role!=='house'&&d.role!=='show'&&
+    (d.role!=='teach'||need==='energy');
+}
 
 export interface Service {
   b: Building; def: BuildingDef; door: number;     // door: path tile, -1 when cut off

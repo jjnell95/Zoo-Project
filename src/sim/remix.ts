@@ -75,6 +75,7 @@ export function makePlan(source:Sim,options:CopyOptions):Sim {
   s.world.barrierCond.forEach((_,i,a)=>{if(s.world.barrier[i])a[i]=100;});
   s.entrance={...from.entrance};
   s.seed=from.seed;
+  if(from.guestLimit)s.guestLimit=from.guestLimit;
   s.props=structuredClone(from.props);
   s.wild=from.wild;
   s.nextId=from.nextId;

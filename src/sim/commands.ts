@@ -1,3 +1,4 @@
+import { MAX_GUEST_LIMIT } from '../core/types.ts';
 import { isProgram } from '../core/marine.ts';
 import { callShow, canStar, chooseStage, showProblem } from './shows.ts';
 import { isMountain, mountainField } from './mountains.ts';
@@ -880,6 +881,14 @@ function planOffice(c: SimCore, cmd: Command): Plan {
         it.name = name;
         if (type === 'animal') (it as Animal).named = true;
       }) : no('They are not here any more.');
+    }
+    case 'guestLimit': {
+      const n=cmd.limit;
+      if(!Number.isSafeInteger(n)||n<0||n>MAX_GUEST_LIMIT)return no('Choose a whole number of guests up to 10,000. Use zero to lift the limit.');
+      return act(()=>{
+        if(n)s.guestLimit=n;
+        else delete s.guestLimit;
+      });
     }
     case 'setAdmission': return Number.isFinite(cmd.price) ? act(() => { s.admission = cents(clamp(cmd.price, 0, 20)); }) : no('That is not a price.');
     case 'callShow': {

@@ -1,3 +1,4 @@
+import { available, lineOutcome } from './admissions.ts';
 import { published } from './paleontology.ts';
 // Guests. Each party walks, looks, eats, tires and talks with one mind.
 import { springUnder } from './animal-habits.ts';
@@ -13,7 +14,7 @@ import { cast, line, sightings, worse } from './exposure.ts';
 import { heard, note, saw, used } from './guest-day.ts';
 import { ACT_ON, attractionStamp, stamp, feel, FOR_GOOD, forgetOpinions, freshVisit, outing, remark, shun, shuns, tallied, type Visit } from './guest-memory.ts';
 import { groupName } from './guest-names.ts';
-import { goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
+import { SERVICE_REACH as FAR_ENOUGH, serves, goInside, linePoint, lineLimit, openNeighbour, type Service, servePoint, services } from './guest-services.ts';
 import type { Cause } from './guest-thoughts.ts';
 import { FEEDING_LENGTH, inviting, stations } from './feedings.ts';
 import { boarding, curtain, lastCall } from './shows.ts';
@@ -45,9 +46,7 @@ const NEEDS = ['bladder', 'thirst', 'hunger', 'energy'] as const;
 type Need = typeof NEEDS[number];
 const UNMET: Record<Need, Cause> = { bladder: 'restroom', thirst: 'thirsty', hunger: 'hungry', energy: 'nobench' };
 const PATH_SPEED = [1, ...PATH_IDS.map(p => PATHS[p].speed)];
-const TREATS = new Set(['ride', 'house', 'show']);   // nobody goes there to sit down or for a drink
 const BESIDE = 4, SIT = 70;                    // steps to a bench that are no detour, and energy below which people take one that is right there
-const FAR_ENOUGH = 80;                         // tiles anybody will walk for a sandwich
 const cents = (v: number) => Math.round(v * 100) / 100;
 
 /* ------------------------------------------------------------------ this tick */
@@ -150,10 +149,12 @@ function favourites(s: Sim): SpeciesId[] {
   return out;
 }
 
-export function spawnGroup(s: Sim): GuestGroup | null {
+export function spawnGroup(s: Sim,room=available(s.state)): GuestGroup | null {
   const st = s.state, gate = entranceTile(s);
   if (st.guests.length >= MAX_GROUPS || !walkable(s, gate)) return null;
-  const members = party(s), from = gatePoint(s), x = from.x + (rand(st) - 0.5) * 0.7, y = from.y;
+  const members=party(s);
+  if(members.length>room)return null;
+  const from = gatePoint(s), x = from.x + (rand(st) - 0.5) * 0.7, y = from.y;
   // They have heard roughly what the gate costs, and bring some more to spend.
   let money = members.length * fairPrice(s);
   for (const m of members) money += m.kind === 'child' ? 0.3 + rand(st) * 0.9 : m.kind === 'senior' ? 1.2 + rand(st) * 3 : 1.5 + rand(st) * 4;
@@ -172,13 +173,20 @@ export function spawnGroup(s: Sim): GuestGroup | null {
 function arrivals(s: Sim): void {
   const st = s.state;
   if (st.tick % ARRIVAL_EVERY) return;
-  const rate = arrivalRate(s), each = standsFor(s, rate);
+  const rate = arrivalRate(s);
+  let room=available(st);
+  // Keep the parties already approaching the gate together. A closed
+  // or full gate should not store up unbounded demand for reopening.
+  if(rate<=0||!room){st.arrivals=0;return;}
+  const each = standsFor(s, rate);
   let due = Math.min(40, (st.arrivals ?? 0) + rate * ARRIVAL_EVERY / TICKS_PER_DAY);
   while (due > 0 && chance(st, Math.min(1, due))) {
-    const g = spawnGroup(s);
-    if (!g) break;
-    g.visit!.parties = Math.min(MAX_PARTIES, st.guests.length >= MAX_GROUPS ? Math.max(1, Math.round(due)) : Math.floor(each + rand(st)));
+    const g = spawnGroup(s,room);
+    if(!g){if(st.guestLimit)due=0;break;}
+    g.visit!.parties = Math.min(Math.floor(room/g.members.length),MAX_PARTIES, st.guests.length >= MAX_GROUPS ? Math.max(1, Math.round(due)) : Math.floor(each + rand(st)));
+    room-=g.members.length*g.visit!.parties;
     due -= g.visit!.parties;
+    if(!room){due=0;break;}
   }
   st.arrivals = due;
 }
@@ -406,7 +414,7 @@ function unserved(s: Sim, g: GuestGroup, v: Visit, need: Need): void {
   const steps = field(s, v.at);
   let near: Service | null = null, bd = FAR_ENOUGH;
   for (const c of services(s).list) {
-    if ((c.def.relief?.[need] ?? 0) <= 0 || c.door < 0 || !c.b.open || TREATS.has(c.def.role) || c.def.role === 'teach') continue;
+    if (c.door < 0 || !c.b.open || !serves(c.def,need)) continue;
     const far = steps[c.door];
     if (far < bd) { bd = far; near = c; }
   }
@@ -468,8 +476,7 @@ function findService(s: Sim, g: GuestGroup, v: Visit, need: Need): Service | nul
   let best: Service | null = null, top = 0;
   for (const c of services(s).list) {
     const gives = c.def.relief?.[need] ?? 0;
-    if (gives <= 0 || c.door < 0 || !c.b.open || shuns(s, v, c.b.id)) continue;
-    if (TREATS.has(c.def.role) || c.def.role === 'teach' && need !== 'energy') continue;
+    if (!serves(c.def,need) || c.door < 0 || !c.b.open || shuns(s, v, c.b.id)) continue;
     // Others with the same idea count as if they were already there, apart from those who will be done by then.
     const cap = c.def.capacity ?? 1, ahead = c.serving.length + c.waiting.length + (d.bound.get(c.b.id) ?? 0);
     if (ahead >= cap + lineLimit(c)) continue;
@@ -875,6 +882,7 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
   if (!c || !c.b.open || (c.def.role === 'show' && !boarding(s, c.b))) { decide(s, g, v); return; }
   if (c.serving.length < (c.def.capacity ?? 1) && !c.waiting.length) { serve(s, g, v, c); return; }
   if (c.waiting.length >= lineLimit(c)) {
+    lineOutcome(c.b,g,s.state.tick,'full');
     // Somebody else has the bench: try another. A full line is worth a remark.
     if (c.def.role !== 'rest') { feel(g, -2.5); remark(s, g, v, 'line', { building: c.b.def }, 5); note(s, g, v, 'line', c.b.id, c.b.def); }
     shun(s, v, c.b.id, LINE_REST);
@@ -888,6 +896,8 @@ function reachService(s: Sim, g: GuestGroup, v: Visit): void {
 function serve(s: Sim, g: GuestGroup, v: Visit, c: Service): void {
   const { b, def } = c, price = b.price, gift = b.def === 'sponsor' ? beneficiary(s, g) : undefined;
   const n = b.def === 'sponsor' && !gift ? 0 : buyers(s, g, c);
+  const declined=!n&&price>0&&(b.def!=='sponsor'||gift);
+  lineOutcome(b,g,s.state.tick,declined?'price':'served');
   v.line = 0;
   if (!n) {
     shun(s, v, b.id, FOR_GOOD);
@@ -1127,6 +1137,7 @@ function act(s: Sim, g: GuestGroup, v: Visit): void {
       if (v.line) {
         feel(g, -0.012);
         if (now >= g.until || !c.b.open) {
+          if(c.b.open)lineOutcome(c.b,g,now,'left');
           if (c.b.open) { feel(g, -5); remark(s, g, v, 'line', { building: c.b.def }, 6); note(s, g, v, 'line', c.b.id, c.b.def); }
           c.waiting = c.waiting.filter(o => o !== g); shun(s, v, c.b.id, LINE_REST);
           decide(s, g, v); return;

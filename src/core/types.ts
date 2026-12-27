@@ -8,6 +8,7 @@ export type { SpeciesId, TerrainId, PathId, BarrierId, PropId, BuildingId, Place
  * Agents use float tile coordinates. three.js world space: X = x, Z = y, Y = up.
  * Ground height lives on vertices, integer levels 0..16, LEVEL_H world units each.
  * Heading: radians, 0 = facing +x (east), PI/2 = facing +y (south). */
+export const MAX_GUEST_LIMIT=10000;
 export const MAX_SIDE = 256;         // up to 65,536 tile addresses
 export const LEVEL_H = 0.5;
 export const WATER_DROP = 0.1;       // pond surface below the bank, in tiles
@@ -188,6 +189,7 @@ export interface Facade {
 }
 export interface Building {
   id: number; def: BuildingId; x: number; y: number; rot: Rot;   // x,y = min corner tile of the rotated footprint
+  lines?:{wait:number;count:number;left:number;full:number;price:number};
   price: number; open: boolean; condition: number;               // 0..100
   feeding?: {
     days: 7 | 14 | 30; next: number; until: number; exhibit: number; tile: number;
@@ -349,6 +351,7 @@ export interface GameState {
   props: Prop[]; buildings: Building[]; exhibits: Exhibit[]; animals: Animal[]; guests: GuestGroup[]; staff: Staff[];
   entrance: { x: number; y: number };              // path tile just inside the gate
   money: number; loan: number; loanLimit: number;
+  guestLimit?:number;            // people on site including parties on the way to the gate
   admission: number; marketing: 0 | 1 | 2 | 3;
   ledger: Ledger; history: MonthStat[];
   research: { done: string[]; active: string | null; progress: number; budget: 0 | 1 | 2 | 3; queue: string[] };
@@ -428,6 +431,7 @@ export type Command =
   | { type: 'planGroup'; exhibit: number; species: SpeciesId; composition: AnimalGroup }
   | { type: 'planFor'; exhibit: number; species: SpeciesId | null }   // whom an empty exhibit is for. Nothing is built, and undo passes over it
   | { type: 'answerLetter'; id: number; accept: boolean }
+  | { type:'guestLimit'; limit:number }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
   | { type: 'talkInterval'; building: number; days: 7 | 14 | 30 }

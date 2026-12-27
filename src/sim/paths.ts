@@ -138,6 +138,16 @@ export function field(s: Sim, target: number): Uint16Array {
   return f;
 }
 
+/** Distances to the closest of several doors on the guest network.
+ * A manager can compare whole-park coverage before and after a change
+ * without evicting animal or visitor routes from the simulation. */
+export function serviceField(s:Sim,doors:readonly number[]){
+  const c=cache(s),f=new Uint16Array(c.open.length).fill(FAR);
+  const targets=doors.filter(i=>walkable(s,i));
+  travelField(f,targets,s.state.world.w,c.open,c.rides,c.queue,c.pending);
+  return f;
+}
+
 /** Path-tile route from one path tile to another, excluding the start, or null. Cached distance fields per target. */
 export function route(s: Sim, from: number, to: number): number[] | null {
   if (from < 0 || to < 0) return null;
