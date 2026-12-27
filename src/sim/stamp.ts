@@ -1,3 +1,4 @@
+import { copyVisits } from '../core/visiting.ts';
 import { moveShow } from './shows.ts';
 import { boundaries, printFloors, joinLabel, type Boundary } from './shared-fence.ts';
 // Building a blueprint, and moving a part of the zoo. Both are one plan: what is to be picked up, if anything, is thought away first, and then every part
@@ -235,7 +236,8 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (r.groups) e.groups=structuredClone(r.groups);
       if (r.family) e.family=true;
       if (r.viewPlan)e.viewPlan={...r.viewPlan};
-      if (was?.watching)e.watching={...was.watching};
+      if (was?.watching)e.watching=copyVisits(was.watching,undefined,cmd.rot,cmd.flip);
+      if (was?.watchingLast)e.watchingLast=copyVisits(was.watchingLast,undefined,cmd.rot,cmd.flip);
       if (r.feedingSpot!==undefined){e.feedingSpot=on(r.feedingSpot);placeFood(c,e);}
       if (r.gate !== undefined) { const to = edgeOn(w, p, r.gate, x0, y0); if (perimeter(c, e).includes(to)&&edgeTiles(w,to).some(t=>t>=0&&!c.d.exhibitAt[t])) { e.gate = to; e.gateManual = true; placeFood(c, e); } }
     });

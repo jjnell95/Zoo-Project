@@ -2,7 +2,7 @@ import { canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
-import { viewOutcome, viewingSide } from './visiting.ts';
+import { viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome } from './admissions.ts';
 import { published } from './paleontology.ts';
@@ -756,8 +756,9 @@ function beginView(s: Sim, g: GuestGroup, v: Visit): void {
   g.state = 'view'; v.best = v.shown = v.looks = 0; v.seen = []; v.looked = s.state.tick - LOOK_EVERY + 2;
   const love = r?.species.some(x => g.loves.includes(x)) ? 18 : 0;
   g.until = s.state.tick + (r ? 24 + Math.round(Math.min(26, r.appeal * 0.24)) + love + randInt(s.state, 0, 12) : 16);
-  e.viewers += g.members.length * v.parties;
-  if ((d.spot.get(g.goal.tile) ?? 0) > 4) { viewOutcome(e,g,'packed'); feel(g, -2); remark(s, g, v, 'packed', { exhibit: e.id }, 4); }
+  const packed=(d.spot.get(g.goal.tile)??0)>4;
+  viewArrival(s.state.world,e,g,packed);
+  if (packed) { feel(g, -2); remark(s, g, v, 'packed', { exhibit: e.id }, 4); }
   const p = spots(s, e.id).find(q => q.tile === g.goal.tile);
   if (p) face(g, p.lookX, p.lookY, 0.8);
 }
@@ -822,15 +823,15 @@ function lookedAt(s: Sim, g: GuestGroup, v: Visit): void {
     const about = { exhibit: e.id, species: r?.species[0] };
     if (!g.visited.includes(e.id)) g.visited.push(e.id); else g.visited.push(...g.visited.splice(g.visited.indexOf(e.id), 1));
     if (r) e.look = lookOf(e) + (100 * v.shown - lookOf(e)) * Math.min(0.25, 0.06 * v.parties);
-    if (!r) { viewOutcome(e,g,'empty'); feel(g, -3); remark(s, g, v, 'empty', about, 5); note(s, g, v, 'nosee', e.id, '', 'empty'); }
+    if (!r) { viewOutcome(e,g,'empty',s.state.world); feel(g, -3); remark(s, g, v, 'empty', about, 5); note(s, g, v, 'nosee', e.id, '', 'empty'); }
     else if (v.best < NOTICE) {
       feel(g, -2 - 3 * Math.min(1, r.appeal / 70));
       const [cause, why] = whyUnseen(s, g, e);
-      viewOutcome(e,g,why);
+      viewOutcome(e,g,why,s.state.world);
       remark(s, g, v, cause, about, 7);
       note(s, g, v, 'nosee', e.id, about.species, why);
     } else {
-      viewOutcome(e,g,'saw');
+      viewOutcome(e,g,'saw',s.state.world);
       feel(g, clamp(26 * (v.shown - FAIR_LOOK), -7, 5) * (0.5 + Math.min(1, r.appeal / 100)));
       if (e.quality > 0 && e.quality < 42) { feel(g, -2.5); if (chance(st, 0.45)) remark(s, g, v, 'cramped', about, 5); }
       else if (e.quality > 78) { feel(g, 1.5); if (chance(st, 0.2)) remark(s, g, v, 'home', about); }

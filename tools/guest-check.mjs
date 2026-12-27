@@ -137,6 +137,29 @@ try {
     await room.locator('canvas').waitFor();
     const chosen=await room.locator('.gm-at b').innerText();
     await shot('stops');
+    await button('Compare sides').click();
+    const months=room.locator('.vs-months button'),sides=room.locator('.vs-table tbody tr');
+    assert.equal(await sides.count(),4);
+    const record=last=>page.evaluate(({chosen,last})=>{
+      const e=window.menagerie.sim.state.exhibits.find(q=>q.name===chosen);
+      const data=last?e.watchingLast:e.watching;
+      return {saw:data.saw,arrived:last?e.viewersLast:e.viewers,packed:data.packed,plan:e.viewPlan};
+    },{chosen,last});
+    for(const last of [false,true]){
+      const tab=months.nth(Number(last)),{saw,arrived,packed}=await record(last);
+      await tab.click();
+      assert.equal(await tab.getAttribute('aria-pressed'),'true');
+      const copy=await tab.innerText();
+      const nice=n=>n.toLocaleString('en-US');
+      assert.ok(copy.includes(nice(saw)+' of ')&&copy.includes(nice(packed)+' of '+nice(arrived)));
+      await shot(last?'previous':'sides');
+    }
+    const first=sides.locator('button:enabled').first(),where=await first.innerText();
+    await first.click();
+    assert.equal((await record(true)).plan.side,['North','East','South','West'].indexOf(where));
+    await button('Use any side').click();
+    assert.equal((await record(true)).plan,undefined);
+    await button('Back to map').click();
     await button('Quiet').click();
     const choice=room.getByRole('group',{name:'Preferred viewing side'}).locator('button:enabled').nth(1);
     const side=['North','East','South','West'].indexOf(await choice.innerText());
@@ -148,6 +171,18 @@ try {
     assert.deepEqual(await plan(),{pace:'featured',side});
     await button('Any side').click();await button('Regular').click();
     assert.equal(await plan(),undefined);
+    await page.getByLabel('Sort exhibits').selectOption('last');
+    await sides.first().waitFor();
+    await shot('review');
+    const prefer=room.getByRole('button',{name:/^Prefer (North|East|South|West)$/});
+    assert.equal(await prefer.count(),1);
+    const aim=await prefer.innerText();
+    await prefer.click();
+    const choiceName=aim.replace('Prefer ','Favor ');
+    assert.equal(await button(choiceName).getAttribute('aria-pressed'),'true');
+    await shot('preferred');
+    await page.getByLabel('Sort exhibits').selectOption('packed');
+    assert.equal(await months.first().getAttribute('aria-pressed'),'true');
     await button('Facilities').click();
     await page.getByLabel('Find a facility').fill('Lemonade');
     await shot('counter');

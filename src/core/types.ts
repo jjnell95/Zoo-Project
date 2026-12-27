@@ -238,6 +238,7 @@ export interface Exhibit {
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
   viewPlan?:import('./visiting.ts').ViewPlan;
+  watchingLast?:import('./visiting.ts').ViewingRecord;
   watching?:import('./visiting.ts').ViewingRecord; // completed visits and crowding this month
   quality: number;                                 // 0..100 averaged suitability of residents, or of nothing = 0
   stars?: number;                                  // 0..5 in halves: how popular it is with guests

@@ -227,3 +227,33 @@
 .gp-sites button:hover {filter:brightness(1.1);}
 .gp-panel small {color:#5b4625;margin-bottom:.41rem;}
 @media(max-width:400px){.gp-sites {grid-template-columns:1fr}.gp-options {grid-template-columns:1fr 1fr}.gp-options label:last-child {grid-column:span 2}}
+
+.vs-history {display:grid;gap:.59rem}
+.vs-months {display:grid;grid-template-columns:1fr 1fr;gap:.37rem}
+.vs-months button,.vs-table button {cursor:pointer;border:1px solid var(--edge);background:#f8e7c7;color:var(--pine);border-radius:.41rem;text-align:left;font-weight:bold}
+.vs-months button {display:grid;grid-template-columns:1fr auto;align-items:baseline;padding:.4rem .53rem;gap:.17rem;font-size:1rem}
+.vs-months button b {font:700 1.1rem var(--plate-font)}
+.vs-months small {grid-column:1/-1;font-weight:500}
+.vs-months button[aria-pressed=true],.vs-table button[aria-pressed=true] {background:var(--pine);color:#fff3c7;border-color:#0a3829}
+.vs-months button[aria-pressed=true] small {color:#fff7db}
+.vs-months button:hover,.vs-table button:enabled:hover {box-shadow:inset 0 0 0 2px #ffbe55}
+.vs-table {width:100%;border-spacing:0;text-align:center;font-size:.91rem;font-variant-numeric:tabular-nums}
+.vs-table thead {color:#704925}
+.vs-table th,.vs-table td {border-bottom:1px solid #ddc597;padding:.43rem .18rem}
+.vs-table th:first-child {text-align:left}
+.vs-table button {width:100%;font-size:.93rem;padding:.27rem .32rem}
+.vs-table button:disabled {opacity:.56;cursor:default}
+.vs-rate {color:#6e583b;text-align:left;min-width:6rem}
+.vs-rate>span:first-child {display:flex;justify-content:space-between;gap:.36rem;white-space:nowrap}
+.vs-rate b {color:var(--pine)}
+.vs-track,.vs-track i {display:block;background:#e89f6f;height:.39rem;border-radius:1rem}
+.vs-track i {background:#238165}
+.vs-note {display:grid;gap:.16rem;background:#edeacb;border-radius:.4rem;padding:.43rem .61rem;color:var(--pine)}
+.vs-note b {font-size:.98rem}
+@media (max-width:520px){
+  .vs-table th,.vs-table td {padding:.29rem .12rem;font-size:.8rem}
+  .vs-table button {font-size:.83rem;padding:.26rem .17rem}
+  .vs-months button {grid-template-columns:1fr}
+  .vs-rate>span:first-child {flex-wrap:wrap;gap:.09rem}
+  .vs-rate {min-width:4.4rem}
+}

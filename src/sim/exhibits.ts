@@ -1,3 +1,4 @@
+import { copyVisits } from '../core/visiting.ts';
 import { homeSpecies } from './coastal.ts';
 // Enclosures: finding them, keeping their identity while the player redraws fences, gates, and daily wear.
 import type { Animal, BarrierDef, Exhibit, Sim, Staff, World } from '../core/types.ts';
@@ -247,11 +248,9 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     const heir = pairs.find(p => p.ex === ex && holder[p.r]), into = heir && holder[heir.r];
     if (!into) continue;
     Object.assign(ruins[i].exhibit, { food: 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, spent: 0, spentLast: 0 });
-    if(ex.watching){
-      const combined={...ex.watching};
-      if(into.watching)for(const key of Object.keys(combined) as (keyof typeof combined)[])combined[key]+=into.watching[key];
-      into.watching=combined;
-      delete ruins[i].exhibit.watching;
+    for(const month of ['watching','watchingLast'] as const)if(ex[month]){
+      into[month]=copyVisits(ex[month],into[month]);
+      delete ruins[i].exhibit[month];
     }
     heirs.set(ex.id, into.id);
     const a = size.get(into.id)!, b = size.get(ex.id)!;
@@ -281,7 +280,8 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
     if (old?.viewPlan) fresh.viewPlan={...old.viewPlan};
-    if (current&&old?.watching) fresh.watching={...old.watching};
+    if (current&&old?.watching) fresh.watching=copyVisits(old.watching);
+    if (current&&old?.watchingLast) fresh.watchingLast=copyVisits(old.watchingLast);
     if (old?.intended) fresh.intended = old.intended;
     if (old?.community) fresh.community=[...old.community];
     if (old?.groups) fresh.groups=structuredClone(old.groups);

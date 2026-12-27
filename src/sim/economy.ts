@@ -312,7 +312,12 @@ function closeMonth(s: Sim): void {
   st.counters.guestsLastMonth = st.counters.guestsThisMonth; st.counters.guestsThisMonth = 0; st.refused = 0;
   for (const b of st.buildings) { b.incomeLast = b.income; b.income = 0; delete b.lines; }
   for (const b of st.buildings) if (BUILDINGS[b.def].place !== 'grounds') { const t = b.y * st.world.w + b.x, e = s.d.byId.exhibit(s.d.exhibitAt[t]); if (e) e.spent = cents((e.spent ?? 0) + BUILDINGS[b.def].upkeep); }
-  for (const e of st.exhibits) { e.spentLast = e.spent ?? 0; e.spent = 0; e.donationsLast = e.donations; e.donations = 0; e.viewersLast = e.viewers; e.viewers = 0; delete e.watching; }
+  for (const e of st.exhibits) {
+    e.spentLast = e.spent ?? 0; e.spent = 0; e.donationsLast = e.donations; e.donations = 0;
+    e.viewersLast = e.viewers; e.viewers = 0;
+    if(e.watching)e.watchingLast=e.watching;else delete e.watchingLast;
+    delete e.watching;
+  }
   for (const p of st.staff) p.done = 0;
   k.moodSum = 0; k.moodDays = 0; k.births = st.counters.births; k.deaths = st.counters.deaths;
   k.demand = pull; k.pull = freshPull(); k.parts = { ...st.ratingParts };

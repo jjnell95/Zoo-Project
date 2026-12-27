@@ -1,8 +1,9 @@
+import { directions as names, missing, sideHistory } from './compare-sides.ts';
 import { SPECIES } from '../content/index.ts';
 import { tx, ty } from '../core/grid.ts';
 import type { Rot, Sim } from '../core/types.ts';
-import { VISITING, type Missed, type ViewPlan, type Visits } from '../core/visiting.ts';
-import { viewingReport, type Viewing } from '../sim/visiting.ts';
+import { VISITING, type ViewPlan, type Visits } from '../core/visiting.ts';
+import { sightingStats, viewingReport, type Viewing } from '../sim/visiting.ts';
 import { lookIn } from '../sim/views.ts';
 import type { App } from './app.ts';
 import { h, fill } from './dom.ts';
@@ -18,10 +19,7 @@ const info:Record<Visits,string>={
   quiet:'Offer this stop to one group at a time. Groups on the way count too.',
   pause:'Skip this stop on new routes. Existing visits, talks and paths stay open.'
 };
-const missing:Record<Missed,string>={empty:'No residents',hiding:'Animals hidden',far:'Too far away',
-  plants:'Plants in the way',building:'Building in the way',fence:'Fence in the way'};
-const names=['North','East','South','West'];
-const rate=(v:Viewing)=>v.rate===null?'—':v.rate+'%';
+const rate=(v:Pick<Viewing,'rate'>)=>v.rate===null?'—':v.rate+'%';
 const arrivals=(v:Viewing)=>v.watching+v.onWay;
 const concern=(v:Viewing)=>(v.herd.length&&!v.seats.length?1e6:0)+v.missed*3+(v.e.watching?.packed??0);
 
@@ -99,15 +97,18 @@ function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot)=>voi
 
 export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?:number){
   const s=app.sim(),rows=viewingReport(s),paper=districtMap(s);
+  let compare=false,previous=false;
   const order=h('select',{'aria-label':'Sort exhibits'},
     h('option',{value:'issues'},'Needs attention'),h('option',{value:'busy'},'Busiest now'),
     h('option',{value:'most'},'Most visits'),h('option',{value:'few'},'Fewest visits'),h('option',{value:'missed'},'Missed sightings'),
+    h('option',{value:'last'},'Last month'),h('option',{value:'packed'},'Crowded'),
     h('option',{value:'name'},'Exhibit name'));
   const search=h('input',{'aria-label':'Find an exhibit',type:'search',placeholder:'Exhibit or species'});
   const filter=h('select',{'aria-label':'Viewing policy'},h('option',{value:'all'},'All visits'),
     VISITING.map(v=>h('option',{value:v},pace[v])));
   const list=h('div',{class:'gm-list'}),card=h('div',{class:'gm-facility gx-card'});
   const rank=(r:Viewing)=>order.value==='issues'?concern(r):order.value==='busy'?arrivals(r):
+    order.value==='last'?sightingStats(r.e.watchingLast).missed:order.value==='packed'?r.e.watching?.packed??0:
     order.value==='most'?r.e.viewers:order.value==='few'?-r.e.viewers:order.value==='missed'?r.missed:0;
   function focus(row:Viewing){
     const {e,herd,seats}=row,plan=e.viewPlan??{pace:'regular'};
@@ -130,17 +131,23 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       }));
     const counts=(label:string,value:string|number)=>h('div',null,h('b',null,value),h('span',null,label));
     const visit=()=>{depart();app.show({type:'exhibit',id:e.id},undefined,'guests');};
+    const title=h('div',{class:'gm-at'},h('b',null,e.name),
+      btn(compare?'Back to map':'Compare sides',()=>{compare=!compare;render();},{icon:compare?'map':'chart'}));
+    if(compare){
+      fill(card,title,sideHistory(row,previous,p=>{previous=p;render();},preference));
+      return;
+    }
     const stats=h('div',{class:'gx-stats'},counts('Watching',num(row.watching)),counts('On the way',num(row.onWay)),
       counts('This month',num(e.viewers)),counts('Last month',num(e.viewersLast)));
     const details=h('details',null,h('summary',{title:'Sightings from stops completed this month. Arrival totals count visits as they start.'},
       row.stops?rate(row)+' saw animals at completed stops · '+num(row.missed)+' missed'+(row.main?' · '+missing[row.main]:''):'No visits finished this month'),
-      h('div',{class:'gx-reasons'},Object.entries(missing).map(([key,text])=>counts(text,e.watching?.[key as Missed]??0)),
+      h('div',{class:'gx-reasons'},Object.entries(missing).map(([key,text])=>counts(text,e.watching?.[key as keyof typeof missing]??0)),
         counts('Crowded on arrival',e.watching?.packed??0),counts('Completed stops',row.stops)));
-    fill(card,h('div',{class:'gm-at'},h('b',null,e.name),btn('Go to exhibit',visit,{icon:'crosshair'})),
+    fill(card,title,
       stats,details,paces,h('small',null,info[plan.pace]),
       nearby(s,paper,row,preference),h('small',{class:'gx-key'},h('span',null,'Free'),h('span',null,'In use'),h('span',null,'Busy'),h('span',null,'Animal'),
         plural(seats.length,'reachable spot')),sides,h('small',null,advice(s,row)),
-      h('div',{class:'gm-acts'},btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
+      h('div',{class:'gm-acts'},btn('Go to exhibit',visit,{icon:'crosshair'}),btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
         !e.tank&&btn('Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),
         !!herd.length&&btn('Feeding spot',()=>{visit();app.feedingSpot(e.id);},{icon:'food'})));
   }
@@ -152,13 +159,16 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
     const chosen=match.find(q=>q.e.id===active)??match[0],top=list.scrollTop;
     fill(list,match.map(row=>{
       const {e,herd}=row;
+      const period=compare&&previous?sightingStats(e.watchingLast):row;
       const summary=!herd.length?'Empty':!row.seats.length?'No view':order.value==='busy'?num(arrivals(row))+' now':
+        order.value==='last'?num(sightingStats(e.watchingLast).missed)+' missed last month':
+        order.value==='packed'?num(e.watching?.packed??0)+' crowded':
         order.value==='missed'||order.value==='issues'&&row.missed?num(row.missed)+' missed':num(e.viewers)+' visits';
       const id=herd[0]?.species??e.intended;
       return h('button',{'aria-pressed':String(row===chosen),onclick:()=>{active=e.id;status.textContent='';render();}},
         id?app.portrait('species',id):icon('paw'),
         h('span',null,h('b',null,e.name),h('small',null,pace[e.viewPlan?.pace??'regular'],' · ',
-          row.stops?rate(row)+' saw animals':plural(herd.length,'animal'))),h('strong',null,summary),icon('right'));
+          period.stops?rate(period)+' saw animals'+(period!==row?' last month':''):plural(herd.length,'animal'))),h('strong',null,summary),icon('right'));
     }));
     if(chosen){active=chosen.e.id;focus(chosen);}
     else{fill(card);fill(list,h('p',null,rows.length?'No matching exhibits.':'Build an exhibit to start planning visits.'));}
@@ -171,8 +181,12 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       else if(b.bottom>a.bottom)list.scrollTop+=b.bottom-a.bottom;
     });
   }
-  search.oninput=render;
-  order.onchange=filter.onchange=()=>{active=undefined;list.scrollTop=0;render();};
+  search.oninput=()=>{status.textContent='';render();};
+  order.onchange=filter.onchange=()=>{
+    status.textContent='';
+    if(order.value==='last'||order.value==='packed'){compare=true;previous=order.value==='last';}
+    active=undefined;list.scrollTop=0;render();
+  };
   render();
   return h('div',{class:'gm-facilities gx-room'},h('div',{class:'gm-counters'},
     h('div',{class:'gm-toolbar'},search,order,filter),list),card);
