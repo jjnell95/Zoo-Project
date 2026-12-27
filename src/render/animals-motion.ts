@@ -3,6 +3,7 @@
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
 // them, so a crouch, a slope or a trot needs no poses of its own.
 import * as THREE from 'three';
+import type { Bank } from './animals-bank.ts';
 import type { Meal } from './animals-meal.ts';
 import type { LedgePose } from '../core/ledge.ts';
 import type { Dive } from '../core/dive.ts';
@@ -155,6 +156,7 @@ export interface Cue {
   act: AnimalAct; t: number; dt: number; seed: number;   // seconds, frame time, 0..1 fixed per animal
   style: number;                                         // 0..1, redrawn each time the act changes
   phase: number; speed: number; mv: number; run: number; reach: number;  // reach: how far steps are drawn out beyond their natural length when the clock runs fast. stride position 0..1, metres per second at drawn size, how much it is moving, how much it is running
+  shore?: Bank;                             // contact and buoyancy along a natural bank
   paddling?:boolean;                        // surface swimmer displaying or preening
   branch?:number;                         // blend onto a crossbar
   branchRadius?:number;                   // in the animal's own drawing units
@@ -898,6 +900,23 @@ function posture(r: Rig, c: Cue): Pose {
     }
     case 'court': bend(g, r, 0.22 + 0.06 * Math.sin(t * 2)); g.head = -0.12 + 0.1 * Math.sin(t * 2.2); g.tail = 0.7; g.fan = c.male ? 1 : 0; g.wing = c.male ? 0.75 : 0.15; g.jaw = 0.1; g.nyaw = 0.2 * Math.sin(t * 1.3); g.curl = 1.4; g.trunk = -0.8; break;
   }
+  if (c.shore && (c.act==='walk'||c.act==='idle'||c.act==='swim')) {
+    const {stroke,wet,pitch}=c.shore;
+    g.limp=stroke;
+    // Hold the nose above the water when the forelegs have already
+    // stepped down the bank. A long-legged wader keeps its own neck pose.
+    if (!L.wade && L.swimPitch>-1) {
+      g.head+=Math.max(0,-pitch)*.72+wet*.064;
+      g.rear=L.swimPitch*stroke;
+      if (L.softTrunk) {
+        // Lift the tip first, then arch the whole trunk as a snorkel.
+        const lift=smooth(clamp((wet-.16)/.69,0,1));
+        g.trunk=mix(g.trunk,-2.35+.143*Math.sin(t*1.26+s*6),lift);
+        g.curl=mix(g.curl,.11+.37*(1-lift),Math.min(1,1.9*lift));
+        g.ears+=.52*lift;
+      }
+    }
+  }
   if(c.paddling){g.limp=1;g.rear=L.swimPitch;g.df=g.dh=g.foldF=g.foldH=0;}
   if(L.display==='fan'&&c.male)g.fan=c.act==='idle'?.1+.84*pulse(t,10.4,4.5,s):c.act==='roar'?1:g.fan;
   if(L.display==='dance'||L.display==='bow')g.fan=c.act==='court'?1:L.display==='dance'&&c.act==='play'?.66:0;
@@ -1284,11 +1303,19 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   if (front && p.stamp > 0) { const k = smooth(clamp(Math.sin(c.t * 2.8 + c.seed * 9) * 1.4, 0, 1)) * p.stamp * (l.side > 0 === c.seed > 0.5 ? 1 : 0); x += k * 0.3 * h; y += k * 0.16 * h; }
   if (front && p.stamp < 0) x += -p.stamp * 0.35 * h * (l.side > 0 === mood(c.t, 6, 0.5, c.seed) > 0 ? 1 : -0.6);   // grazers stand with one forefoot advanced
   if (p.lame > 0 && l.side > 0 === c.seed > 0.5 && !front) { y += p.lame * (r.legs.length > 2 ? 0.05 : 0.62) * h; x += p.lame * (r.legs.length > 2 ? 0.08 : 0.05) * h; }
+  // Clear the surface on the recovery stroke, then let each pair of
+  // legs find purchase independently. The forefeet reach out first.
+  let limbFloat = p.limp;
+  if (c.shore && (c.act==='walk'||c.act==='idle'||c.act==='swim')) {
+    const water=c.shore;
+    limbFloat=mix(p.limp,front ? water.fore : water.hind,.77);
+    if (fy>0) y+=Math.min(fy*1.12,h*.132)*(1-limbFloat)*Math.min(1,water.wet*3);
+  }
   if (c.footing) {
-    const lock = c.mv * (1 - p.limp) * (1 - fold) * (1 - p.sat) * (1 - air);
+    const lock = c.mv * (1 - limbFloat) * (1 - fold) * (1 - p.sat) * (1 - air);
     c.footing.place(index, ph, duty, x, z, h, lock);
     x = c.footing.x; z = c.footing.z;
-    y += c.footing.rise * (1 - p.limp) * (1 - fold);
+    y += c.footing.rise * (1 - limbFloat) * (1 - fold);
   } else y += c.slope * x + c.bank * z;
   const soleHeight=y;
   const swing = fy > 0 || air > 0 ? clamp((fy + air * h * 0.3) / (0.3 * h), 0, 1) : 0, loose = (1 - fold) * (1 - p.limp) * (front ? (1 - p.reach) * (1 - p.paw) : 1);
@@ -1300,8 +1327,9 @@ function solve(r: Rig, l: Leg, J: Joints, p: Pose, c: Cue, index: number, ph: nu
   /* into the body's frame, where hip and rest angles are known */
   const qx = x - m[3], qy = y - m[7], qz = z - m[11];
   let dx = m[0] * qx + m[4] * qy + m[8] * qz + at0[0] - hx, dy = m[1] * qx + m[5] * qy + m[9] * qz + at0[1] - hy, dz = m[2] * qx + m[6] * qy + m[10] * qz - l.hip[2];
-  if (p.limp > 0) {
-    const swim = c.paddling?.6:c.act === 'swim' ? 1 : c.act === 'roll' ? 0.55 : 0, w = c.t * 4.2 + (l.side > 0 ? 0 : Math.PI) + (front ? 0 : 1.6) + c.seed * 9, k = p.limp;
+  if (limbFloat > 0) {
+    const swim = c.paddling?.6:c.act === 'swim' || c.shore && (c.act==='walk'||c.act==='idle') ? 1 : c.act === 'roll' ? 0.55 : 0;
+    const w = c.t*4.2 + (l.side > 0 ? 0 : Math.PI) + (front ? 0 : 1.6) + c.seed * 9, k = limbFloat;
     dx = mix(dx, (l.ankle[0] - l.hip[0]) + (swim * 0.34 * Math.cos(w) + (1 - swim) * (front ? 0.3 : -0.12)) * h, k); dy = mix(dy, (l.ankle[1] - l.hip[1]) * (swim ? 0.84 : 0.93) + swim * 0.12 * Math.sin(w) * h, k); dz = mix(dz, l.ankle[2] - l.hip[2] - (1 - swim) * l.side * l.hip[2] * l.side * 0.5, k);
   }
   if (p.flight>0) {

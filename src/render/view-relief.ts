@@ -207,19 +207,36 @@ const tuftOf = TERRAIN_IDS.map(t => TUFT[t]), chipOf = TERRAIN_IDS.map(t => CHIP
 const isPath = (w: World, x: number, y: number) => x >= 0 && y >= 0 && x < w.w && y < w.h && w.path[y * w.w + x] > 0;
 
 function chipStone(out: Tris, id: number, px: number, py: number, pz: number, a: number, s: number, h: number, tone: number) {
-  // A tilted, bevelled rim replaces the pointed pyramid. Darken the
-  // buried edge so the stones sit in the sand even without shadows.
+  // A water-worn crown, with its long axis turned into the current.
+  // Keep the tiny chips at 15 triangles. A few larger river stones get
+  // a rounder outline. The dark contact edge is partly buried.
+  const from = out.n, n = s>.071 ? 8 : 5;
+  const c = Math.cos(a), d = Math.sin(a);
+  const ratio = .58+.37*hash2(px*263,pz*263,178);
   const v: [number,number,number][] = [];
-  for (let q=0;q<5;q++) {
-    const t=a-q*1.256637, f=s*(.78+hash2(px*263+q,pz*263,134)*.54);
-    v.push([Math.cos(t)*f,h*(.61+.27*hash2(px*263+q,pz*263,139)),Math.sin(t)*f*.84]);
+  for (let q=0;q<n;q++) {
+    const t=-q*2*Math.PI/n, f=s*(.87+hash2(px*263+q,pz*263,134)*.28);
+    const x=Math.cos(t)*f, z=Math.sin(t)*f*ratio;
+    v.push([c*x-d*z,h*(.697+.148*hash2(px*263+q,pz*263,139)),d*x+c*z]);
   }
-  const dark=Math.floor(tone*.63);
-  for (let q=0;q<5;q++) {
-    const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%5];
-    out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, px+.65*ax,py+ay,pz+.65*az, MODE.chip,id,dark,dark,tone);
-    out.tri(px+.65*ax,py+ay,pz+.65*az, px+bx,py-.012,pz+bz, px+.65*bx,py+by,pz+.65*bz, MODE.chip,id,tone,dark,tone);
-    out.tri(px+.65*ax,py+ay,pz+.65*az, px+.65*bx,py+by,pz+.65*bz, px,py+h,pz, MODE.chip,id,tone,tone,tone+12);
+  const dark=Math.floor(tone*.54), high=Math.min(tone+21,255);
+  for (let q=0;q<n;q++) {
+    const [ax,ay,az]=v[q], [bx,by,bz]=v[(q+1)%n];
+    const x0=px+.656*ax, z0=pz+.656*az, x1=px+.656*bx, z1=pz+.656*bz;
+    out.tri(px+ax,py-.012,pz+az, px+bx,py-.012,pz+bz, x0,py+ay,z0, MODE.chip,id,dark,dark,tone);
+    out.tri(x0,py+ay,z0, px+bx,py-.012,pz+bz, x1,py+by,z1, MODE.chip,id,tone,dark,tone);
+    out.tri(x0,py+ay,z0, x1,py+by,z1, px,py+h,pz, MODE.chip,id,tone,tone,high);
+  }
+  // Use the normal of the parent ellipsoid, retaining a little of each
+  // facet so that the broken highlights survive in afternoon sunlight.
+  const m=out.nor, p=out.pos;
+  for (let q=from;q<out.n;q++) {
+    const dx=p[3*q]-px, dz=p[3*q+2]-pz;
+    const x=(c*dx+d*dz)/s, z=(c*dz-d*dx)/(ratio*ratio*s);
+    const k=4*q;
+    const nx=c*x-d*z+m[k]*.0012, ny=Math.max(.142,(p[3*q+1]-py)*s/(h*h))+m[k+1]*.0012;
+    const nz=d*x+c*z+m[k+2]*.0012, scale=127/Math.sqrt(nx*nx+ny*ny+nz*nz);
+    m[k]=Math.round(nx*scale); m[k+1]=Math.round(ny*scale); m[k+2]=Math.round(nz*scale);
   }
 }
 

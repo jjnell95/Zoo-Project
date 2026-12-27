@@ -117,6 +117,19 @@ export class Splashes {
     this.rings.push({x,y:y+.027,z,t:0,life:.95,size:.25+size*.5,form:1,heading:0});
   }
 
+  /** A toe entering the shallows flicks a short fan forwards, well
+   * below the spray of a dive. Reserve most of the pool for big splashes. */
+  foot(x:number, y:number, z:number, length:number, angle:number, speed:number) {
+    this.trail(x,y,z,.094+length*1.09,angle,true);
+    const force=Math.min(1,speed*1.24);
+    const n=Math.ceil(force*3);
+    for (let i=0;i<n && this.drops.length<DROPS*.55;i++) {
+      const a=angle+(this.r()-.5)*3.9, v=(.13+.41*this.r())*force;
+      this.bubble({x,y:y+.014,z,vx:v*Math.cos(a),vy:(.38+.54*this.r())*Math.sqrt(force),
+        vz:v*Math.sin(a), t:0,life:.49,size:Math.min(.012,length*.12)*(.54+.52*this.r()),floor:y});
+    }
+  }
+
   /** Less foam around a wading foot than on a dive. Reserve the final
    * slots for performers, even in a crowded flock. */
   trail(x: number, y: number, z: number, size: number, heading: number, wading: boolean) {

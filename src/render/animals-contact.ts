@@ -8,6 +8,7 @@ import { soilY, type Relief } from './view-relief.ts';
 export class Footing {
   readonly yaw: Float32Array;
   readonly planted: Float32Array;
+  readonly landed: Uint8Array;
   private readonly marks: Float64Array;
   private root!: Float32Array;
   private world!: World;
@@ -23,6 +24,7 @@ export class Footing {
   constructor(count: number) {
     this.yaw = new Float32Array(count);
     this.planted = new Float32Array(count);
+    this.landed = new Uint8Array(count);
     this.marks = new Float64Array(count * 4).fill(NaN);
   }
 
@@ -46,6 +48,10 @@ export class Footing {
     const px = m[0] * x + m[2] * z + m[3],
       pz = m[8] * x + m[10] * z + m[11];
     this.yaw[i] = this.planted[i] = 0;
+    // A newly visible leg is already bearing weight. Only emit an
+    // impression on a real return from swing, including a skipped frame.
+    const was=a[o+3];
+    this.landed[i]=+(weight>.12 && phase<duty && (was>=duty || was-phase>.45));
     if (weight <= 0.01) a[o] = NaN;
     else if (phase < duty && (!Number.isFinite(a[o]) || phase < a[o + 3] - 0.5)) {
       a[o] = px;
