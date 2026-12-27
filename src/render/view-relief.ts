@@ -4,7 +4,7 @@ import { MAX_LEVEL } from '../sim/world.ts';
 import type { World } from '../core/types.ts';
 import { LEVEL_H, WATER_DROP } from '../core/types.ts';
 import { TERRAIN_IDS, BARRIER_IDS, PATH_IDS } from '../content/ids.ts';
-import { soilType, TERRAIN } from '../content/terrain.ts';
+import { POND_DEPTH, soilType, TERRAIN, waterDepth } from '../content/terrain.ts';
 import { hash2 } from '../core/rng.ts';
 import { groundY, hEdge, vEdge, edgeTiles, edgeInfo } from '../core/grid.ts';
 import { noiseAt, warp, fray } from './view-shade.ts';
@@ -12,7 +12,8 @@ import { flowPaths, type Flow } from './view-flow.ts';
 
 export const CHUNK = 16;
 export { WATER_DROP };
-export const WATER_BED = 0.44;      // pond floor below the bank
+export const WATER_BED = WATER_DROP + POND_DEPTH; // ordinary lake floor below the bank
+const depths = TERRAIN_IDS.map(waterDepth);
 export const MOAT_DEPTH = 0.72;
 export const PATH_RISE = 0.05;
 const MOAT = BARRIER_IDS.indexOf('moat') + 1;
@@ -28,7 +29,7 @@ export interface Relief { world: World; exhibitAt: Int32Array; tank: Uint8Array;
 
 const pond = (r: Relief, x: number, y: number): number => {
   const w = r.world, cx = x < 0 ? 0 : x >= w.w ? w.w - 1 : x, cy = y < 0 ? 0 : y >= w.h ? w.h - 1 : y, i = cy * w.w + cx;
-  return WATER_ID[w.terrain[i]] && !r.tank[i] ? 1 : 0;
+  return r.tank[i] ? 0 : depths[w.terrain[i]];
 };
 /** Does the tile or one of its eight neighbours hold open water? */
 export function nearWater(r: Relief, x: number, y: number): boolean {
@@ -37,10 +38,24 @@ export function nearWater(r: Relief, x: number, y: number): boolean {
 }
 /** 0 on dry land, 1 in the middle of water, 0.5 exactly on the drawn shoreline. The shader computes the same field. */
 export function waterness(r: Relief, x: number, y: number): number {
-  const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
-  return fray((pond(r, ix, iy) * (1 - u) + pond(r, ix + 1, iy) * u) * (1 - v) + (pond(r, ix, iy + 1) * (1 - u) + pond(r, ix + 1, iy + 1) * u) * v, x, y);
+  return pool(r, x, y, false);
 }
-const sink = (r: Relief, x: number, y: number) => { const t = Math.min(1, Math.max(0, (waterness(r, x, y) - 0.245) / 0.74)); return WATER_BED * t * t * (3 - 2 * t); };
+const sink = (r: Relief, x: number, y: number) => pool(r, x, y, true);
+/** Interpolate the depth of submerged corners only. All paints share
+ * the original bank profile down to the water line, even where a deep
+ * pool meets dry ground or a ford follows a one-tile stream. */
+function pool(r: Relief, x: number, y: number, bed: boolean): number {
+  const [wx, wy] = warp(x, y), qx = wx - 0.5, qy = wy - 0.5, ix = Math.floor(qx), iy = Math.floor(qy), u = qx - ix, v = qy - iy;
+  const a = pond(r, ix, iy), b = pond(r, ix+1, iy), c = pond(r, ix, iy+1), d = pond(r, ix+1, iy+1);
+  const wet = (((a ? 1-u : 0) + (b ? u : 0)) * (1-v) + ((c ? 1-u : 0) + (d ? u : 0)) * v);
+  const w = fray(wet, x, y);
+  if (!bed) return w;
+  const t = Math.min(1, Math.max(0, (w - .245) / .74));
+  const original = WATER_BED * t * t * (3 - 2 * t);
+  if (original <= WATER_DROP || wet < 1e-6) return original;
+  const depth = ((a * (1-u) + b * u) * (1-v) + (c * (1-u) + d * u) * v) / wet;
+  return WATER_DROP + (original - WATER_DROP) * depth / POND_DEPTH;
+}
 
 /** Exact height of the triangle fan used by buildChunk on dry land. A
  * straight line from the centre to an edge never leaves its triangle.
@@ -294,7 +309,7 @@ export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out:
     if (!pond(r,u,v)) bank = true;
     else {
       const t = TERRAIN_IDS[w.terrain[v*w.w+u]];
-      if (t === 'fresh' || t === 'swamp' || t === 'reed_channel') green = true;
+      if (t === 'fresh' || t === 'fresh_ford' || t === 'fresh_pool' || t === 'swamp' || t === 'reed_channel') green = true;
     }
   }
   if (!bank) return;

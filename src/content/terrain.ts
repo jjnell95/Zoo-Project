@@ -58,9 +58,28 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
   sorrel_bed: t('sorrel_bed','Sorrel carpet',5,'#7DA04C','#2F5434',['temperate','garden']),
   granite: t('granite','Sierra granite',5,'#C9BEB0','#81776C',['alpine','boreal','temperate']),
   alpine_meadow: t('alpine_meadow','Alpine meadow',5,'#ABBA6A','#59623B',['alpine','prairie','boreal']),
+  fresh_ford: t('fresh_ford', 'Freshwater shallows', 8, '#92C6A9', '#58A693', ['wetland', 'temperate'], 'fresh'),
+  fresh_pool: t('fresh_pool', 'Deep freshwater', 13, '#438F89', '#14435A', ['wetland', 'rainforest'], 'fresh'),
+  salt_shelf: t('salt_shelf', 'Tidal shallows', 12, '#8ADCCF', '#50B6B0', ['coast', 'reef'], 'salt'),
+  salt_pool: t('salt_pool', 'Deep salt water', 17, '#328CAA', '#11335C', ['coast', 'polar'], 'salt'),
+  pasture: t('pasture', 'Grazing lawn', 3, '#AACB67', '#669145', ['prairie', 'temperate', 'garden']),
+  tall_grass: t('tall_grass', 'Tall oat grass', 4, '#D8BD67', '#817E3D', ['prairie', 'savanna']),
+  wallow: t('wallow', 'Mud wallow', 5, '#9E7959', '#51372B', ['wetland', 'savanna']),
+  game_trail: t('game_trail', 'Animal trail', 2, '#C8A274', '#8F6B49', ['savanna', 'temperate', 'prairie']),
 };
+/** Water column in tiles below the common water line. Adjacent paints
+ * change bed elevation, never the surface or the salinity of a neighbour. */
+export const POND_DEPTH = .34;
+export function waterDepth(id: TerrainId): number {
+  if (id === 'fresh_ford') return .072;
+  if (id === 'salt_shelf') return .09;
+  if (id === 'fresh_pool' || id === 'salt_pool') return .72;
+  return TERRAIN[id].water ? POND_DEPTH : 0;
+}
 /** A species can enjoy several shades and textures of the same ground. */
 const variants: Partial<Record<TerrainId, TerrainId>> = {
+  fresh_ford: 'fresh', fresh_pool: 'fresh', salt_shelf: 'salt', salt_pool: 'salt',
+  pasture: 'lawn', tall_grass: 'savanna', wallow: 'mud', game_trail: 'redearth',
   redwood_duff:'woodland',sorrel_bed:'woodland',granite:'scree',alpine_meadow:'prairie',
   feather_moss:'taiga',bilberry_heath:'taiga',rain_litter:'jungle',laterite:'jungle',
   oak_litter:'woodland',bluebell_wood:'woodland',wind_sand:'sand',desert_pavement:'redearth',

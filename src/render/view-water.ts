@@ -47,7 +47,9 @@ float fw = max(fwidth(vWorld.x) + fwidth(vWorld.z), 1e-4) * 0.6, wf = max(fwidth
 vec2 across = normalize(vec2(viewMatrix[0][0], viewMatrix[2][0]) + vec2(1e-6, 0.0));
 vec2 r1 = p * 1.25 + vec2(uTime * 0.13, uTime * 0.07), r2 = p * vec2(2.3, 1.9) - vec2(uTime * 0.11, -uTime * 0.09), r3 = vec2(dot(p, across) * 3.3, dot(p, vec2(-across.y, across.x)) * 8.6) + vec2(-uTime * 0.2, uTime * 0.16);
 float w1 = nzs(r1).x, w2 = nzs(r2 + 9.0).y, w3 = nzs(r3 + 3.0).z, swell = w1 * 0.5 + w2 * 0.32 + w3 * 0.18; vec2 lean = vec2(nzs(r1 + vec2(0.35, 0.0)).x - w1 + (nzs(r2 + vec2(9.3, 9.0)).y - w2) * 0.8, nzs(r1 + vec2(0.0, 0.35)).x - w1 + (nzs(r2 + vec2(9.0, 9.3)).y - w2) * 0.8);
-float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')});
+float ford=waterMix(c,${TERRAIN_IDS.indexOf('fresh_ford')}), shelf=waterMix(c,${TERRAIN_IDS.indexOf('salt_shelf')});
+float hole=waterMix(c,${TERRAIN_IDS.indexOf('fresh_pool')}), sound=waterMix(c,${TERRAIN_IDS.indexOf('salt_pool')});
+float fresh=waterMix(c,${TERRAIN_IDS.indexOf('fresh')})+ford+hole;
 // Raindrops start at different times in a pair of offset lattices. Keep
 // each ring inside its cell and retire it before it is smaller than a pixel.
 vec3 drops = vec3(0.);
@@ -70,6 +72,11 @@ vec3 base = uTerA[c.soils.x]*c.pools.x + uTerA[c.soils.y]*c.pools.y +
 vec3 deep = uTerB[c.soils.x]*c.pools.x + uTerB[c.soils.y]*c.pools.y +
   uTerB[c.soils.z]*c.pools.z + uTerB[c.soils.w]*c.pools.w;
 float depth = clamp((D - 0.38 + (swell - 0.5) * 0.48) / 2.55, 0.0, 1.0); depth = depth * depth * (3.0 - 2.0 * depth);
+// A shelf in mid-channel stays clear. A deep pocket near the
+// bank darkens below the lip without a hard outline in the reflection.
+float hollow = (hole+sound)*smoothstep(.47,.96,c.wet);
+depth = mix(depth,.025,ford+shelf);
+depth = mix(depth,.98,hollow);
 vec3 col = mix(mix(base, vec3(0.62, 0.93, 0.88), 0.45), base, smoothstep(0.0, 0.35, depth)); col = mix(col, deep, smoothstep(0.2, 1.0, depth));
 if (fresh>.001) {
   // Fine silt warms the shallows while open water reflects cool sky.
@@ -83,6 +90,8 @@ if (fresh>.001) {
   lake *= mix(vec3(1.), vec3(.55,.74,.69),c.woods*(1.-.63*depth));
   col = mix(col,lake,fresh);
 }
+col = mix(col, mix(vec3(.077,.254,.174),vec3(.212,.417,.285),w1),ford*.81);
+col = mix(col, mix(vec3(.059,.353,.343),vec3(.193,.624,.521),w2),shelf*.74);
 col *= 1.0 + (swell - 0.5) * (.42-.23*fresh); col += vec3(0.10, 0.17, 0.20) * (1.-.57*fresh) * clamp(dot(lean, vec2(-0.8, 0.6)) * 2.2, -0.35, 1.0);
 // Light dancing on the bottom where it is shallow, a lace of foam where it laps the sand, and the sun on the crests.
 float net = abs(w1 + w2 - 1.0 + (w3 - 0.5) * 0.3), near = 1.0 - smoothstep(0.05, 0.14, fw); col += vec3(0.10, 0.15, 0.106) * (1.-.72*fresh) * (1.0 - smoothstep(0.0, 0.045 + fw, net)) * (1.0 - smoothstep(0.1, 0.75, depth)) * near;
@@ -112,6 +121,7 @@ if (macro > .001) {
 }
 col = mix(col,vec3(1.,.99,.95),spark * (.6-.17*macro) * near * (1.-.38*fresh));
 float opacity = mix(0.58, 0.91, smoothstep(0.0, 0.8, depth));
+opacity = mix(opacity,.355+.08*w1,ford+shelf);
 float shallow = 1.-smoothstep(.57,.93,c.wet);
 col += vec3(.12,.18,.146)*shallow*smoothstep(.17,.81,w2)*(1.-.7*fresh);
 ${GLSL_BOW}

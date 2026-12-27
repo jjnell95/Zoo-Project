@@ -25,6 +25,9 @@ vec3 bank(int id, float wet, float value) {
   if (id == ${TERRAIN_IDS.indexOf('swamp')} || id == ${TERRAIN_IDS.indexOf('reed_channel')}) {
     dry = id == ${TERRAIN_IDS.indexOf('swamp')} ? vec3(.23,.237,.09) : vec3(.46,.4,.14);
     mud = vec3(.09,.062,.032);
+  } else if (id == ${TERRAIN_IDS.indexOf('salt_shelf')}) {
+    dry = vec3(.728,.582,.364);
+    mud = vec3(.433,.349,.21);
   } else if (id == ${TERRAIN_IDS.indexOf('tide_pool')}) {
     dry = vec3(.26,.235,.19);
     mud = vec3(.052,.071,.077);
@@ -151,6 +154,18 @@ vec3 wildSoil(vec3 g, int id, vec2 p, vec4 lo, vec4 mid, vec4 s, vec4 season, fl
     float fan = smoothstep(.276,.57,patchiness);
     vec3 patina = mix(vec3(.101,.069,.061),vec3(.41,.268,.159),stone.z);
     g = mix(g,patina*(.43+s.r),(.7-.53*rock)*fan*(1.-smoothstep(.024,.08,footprint)));
+  } else if (id == ${TERRAIN_IDS.indexOf('wallow')}) {
+    // Bright puddles broken up by little raised islands of drier earth.
+    float basin = .34*mid.y+.44*lo.z+.15*s.x+.07*s.z;
+    float soak = 1.-smoothstep(.31,.59,basin);
+    g *= 1.15-.57*soak;
+    vec3 sky = mix(vec3(.15,.086,.044),vec3(.29,.282,.229),mid.x);
+    g = mix(g,sky,.8*(1.-smoothstep(.382,.415,basin)));
+  } else if (id == ${TERRAIN_IDS.indexOf('game_trail')}) {
+    float ruts = 1.-smoothstep(.015,.063+footprint,abs(s.r-.43));
+    g *= .96+.16*mid.x-.19*ruts;
+  } else if (id == ${TERRAIN_IDS.indexOf('tall_grass')}) {
+    g *= mix(vec3(.825,.949,.772),vec3(1.28,1.09,.892),smoothstep(.28,.721,patchiness));
   }
   return g;
 }

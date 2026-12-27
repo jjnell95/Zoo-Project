@@ -77,6 +77,10 @@ const natural: Record<TerrainId, [number, number, number, number]> = {
   rain_litter:[4,2.29,.54,.33], laterite:[10,3.2,.34,.27],
   oak_litter:[4,2.57,.56,.37], bluebell_wood:[2,2.73,.36,.24],
   redwood_duff:[5,3.14,.553,.38], sorrel_bed:[2,2.82,.36,.284],
+  fresh_ford:[11,1.64,.46,.43], fresh_pool:[6,2.5,.18,.52],
+  salt_shelf:[6,2.25,.31,.43], salt_pool:[11,2.7,.2,.43],
+  pasture:[0,2.12,.29,.22], tall_grass:[1,2.1,.45,.29],
+  wallow:[10,1.72,.39,.35], game_trail:[7,2.4,.27,.25],
   granite:[11,2.46,.42,.408], alpine_meadow:[2,2.77,.38,.317],
   wind_sand:[6,2.33,.21,.28], desert_pavement:[11,3.87,.55,.36],
 };

@@ -39,6 +39,7 @@ const stands: Partial<Record<TerrainId, Grass>> = {
   rain_litter:[.59,.113,.012],laterite:[.15,.073,.0057],
   oak_litter:[.26,.068,.0069],bluebell_wood:[.81,.099,.007,.346],
   redwood_duff:[.216,.052,.0056],sorrel_bed:[.914,.064,.0076,.107],
+  pasture:[.58,.055,.0065,.041], tall_grass:[.89,.268,.0102,.28],
   granite:[.045,.081,.006],alpine_meadow:[.844,.125,.0076,.294],
   wind_sand:[.04,.079,.0038],desert_pavement:[.12,.068,.004],
 };

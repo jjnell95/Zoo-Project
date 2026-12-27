@@ -1,3 +1,5 @@
+import { waterDepth, soilType } from '../src/content/terrain.ts';
+import { WATER_DROP } from '../src/core/types.ts';
 import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three';
 import type { World, Sim, Animal } from '../src/core/types.ts'; import { edgeCount, groundY, hEdge, vEdge, edgeInfo } from '../src/core/grid.ts'; import { BARRIER_IDS, TERRAIN_IDS } from '../src/content/ids.ts';
 import { buildChunk, ditchDepth, ditches, MOAT_DEPTH, moatSides, reliefY, soilY, shoreDistance, slabOutline, waterness, nearWater, type Relief } from '../src/render/view-relief.ts';
@@ -82,6 +84,34 @@ test('belly contact follows the rendered triangles, from a dry ridge to a pond b
     const x = at(0), z = at(2);
     assert.ok(Math.abs(soilY(w, x, z, r) - at(1)) < 1e-5, `surface at ${x}, ${z}`);
     assert.ok(soilY(w, x, z, r, .12) >= at(1) - 1e-5, 'immersed segments stay above the pond bed');
+  }
+});
+
+test('a ford blends into the deep pool under a common water line, without changing shore or salinity', () => {
+  const w = land(), r = relief(w), z = 7.5;
+  for (const [shelf, pond, deep] of [['fresh_ford','fresh','fresh_pool'],['salt_shelf','salt','salt_pool']] as const) {
+    w.terrain.fill(0);
+    const paints = [shelf, pond, deep];
+    let shore: number[] | undefined;
+    for (const id of paints) {
+      for (let y=0; y<w.h; y++) w.terrain.fill(TERRAIN_IDS.indexOf(id), y*w.w+3, (y+1)*w.w);
+      const line = Array.from({length: 17}, (_, i) => waterness(r, 2+i/8,z));
+      if (shore) assert.deepEqual(line, shore);
+      shore = line;
+      assert.equal(soilType(id), pond);
+      assert.ok(Math.abs(groundY(w,7,z)-WATER_DROP-soilY(w,7,z,r)-waterDepth(id)) < 1e-6, id);
+      assert.equal(soilY(w,1,z,r), groundY(w,1,z));
+    }
+    for (let i=0; i<w.terrain.length; i++) w.terrain[i]=TERRAIN_IDS.indexOf(i%w.w<8 ? shelf : deep);
+    let prev=soilY(w,6,z,r);
+    for (let x=6; x<=10; x+=.01) {
+      const now=soilY(w,x,z,r);
+      assert.ok(Math.abs(now-prev)<.019, 'no step between materials');
+      prev=now;
+    }
+    r.tank.fill(2);
+    assert.equal(soilY(w,8,z,r),groundY(w,8,z), 'aquarium substrate stays flat');
+    r.tank.fill(0);
   }
 });
 

@@ -130,6 +130,10 @@ export const REGION_TERRAIN = [
   'oak_litter','bluebell_wood','wind_sand','desert_pavement',
   'redwood_duff','sorrel_bed','granite','alpine_meadow',
 ] as const;
+export const HABITAT_TERRAIN = [
+  'fresh_ford', 'fresh_pool', 'salt_shelf', 'salt_pool',
+  'pasture', 'tall_grass', 'wallow', 'game_trail',
+] as const;
 export const TERRAIN_IDS = [
   'lawn','savanna','prairie','jungle','woodland','taiga','sand','redearth','scree','snow','mud','reef','fresh','salt',
   // Variants follow the original fourteen. World saves store terrain by index.
@@ -137,6 +141,7 @@ export const TERRAIN_IDS = [
   'straw', 'fescue', 'leaves', 'needlebed', 'bamboo_mat', 'saltpan', 'black_sand', 'limestone', 'silt', 'shell_bed',
   ...WILDS_TERRAIN,
   ...REGION_TERRAIN,
+  ...HABITAT_TERRAIN,
 ] as const;
 export type TerrainId = typeof TERRAIN_IDS[number];
 
