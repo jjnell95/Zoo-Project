@@ -1,3 +1,4 @@
+import { people, watching, inGrounds } from '../sim/admissions.ts';
 // The lists that open beside the buttons: animals, guests, exhibits and staff from the bottom bar, the goals, and the messages.
 import { h, Binds, fill } from './dom.ts';
 import { face, faceFor, icon } from './icons.ts';
@@ -19,7 +20,7 @@ const PAGE = 60;
 const HUNGRY = 35;
 type Filter<T> = { id: string; name: string; on: (x: T) => boolean };
 const ANIMALS: Filter<Animal>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'named', name: 'Named', on: a => !!a.named }, { id: 'unhappy', name: 'Unhappy', on: a => a.happiness < 50 }, { id: 'habitat', name: 'Poor habitat', on: a => a.suitability < 70 }, { id: 'angry', name: 'Angry', on: a => a.happiness < 30 }, { id: 'hungry', name: 'Hungry', on: a => a.hunger < HUNGRY }, { id: 'sick', name: 'Sick', on: a => !!a.sick }, { id: 'loose', name: 'Escaped', on: a => a.escaped }];
-const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => g.hunger < ACT_ON.hunger }, { id: 'thirsty', name: 'Thirsty', on: g => g.thirst < ACT_ON.thirst }, { id: 'restroom', name: 'Restroom', on: g => g.bladder < ACT_ON.bladder }, { id: 'tired', name: 'Tired', on: g => g.energy < ACT_ON.energy }, { id: 'angry', name: 'Angry', on: g => g.mood < 40 }];
+const GUESTS: Filter<GuestGroup>[] = [{ id: 'all', name: 'All', on: () => true }, { id: 'hungry', name: 'Hungry', on: g => watching(g)&&g.hunger < ACT_ON.hunger }, { id: 'thirsty', name: 'Thirsty', on: g => watching(g)&&g.thirst < ACT_ON.thirst }, { id: 'restroom', name: 'Restroom', on: g => watching(g)&&g.bladder < ACT_ON.bladder }, { id: 'tired', name: 'Tired', on: g => watching(g)&&g.energy < ACT_ON.energy }, { id: 'angry', name: 'Angry', on: g => watching(g)&&g.mood < 40 }];
 const EXHIBITS: Filter<Exhibit>[] = [{ id: 'stars', name: 'Stars', on: () => true }, { id: 'money', name: 'Donations', on: () => true }, { id: 'happy', name: 'Happiness', on: () => true }];
 const STAFF: Filter<Staff>[] = [{ id: 'all', name: 'All', on: () => true }, ...(['keeper', 'aquarist', 'paleontologist', 'vet', 'groundskeeper', 'educator'] as const).map(r => ({ id: r, name: ROLE[r].name, on: (p: Staff) => p.role === r })), { id: 'free', name: 'No exhibit yet', on: p => !p.assigned.length && p.role !== 'groundskeeper' }];
 const NAMES: Record<ListId, string> = { goals: 'Goals', messages: 'Messages', animals: 'Your animals', guests: 'Your guests', exhibits: 'Your exhibits', staff: 'Your staff' };
@@ -50,7 +51,7 @@ export class Lists {
     fill(this.body, id === 'goals' ? this.goals(this.b) : id === 'messages' ? this.messages(this.b) : id === 'animals' ? this.animals(this.b) : id === 'guests' ? this.guests(this.b) : id === 'exhibits' ? this.exhibits(this.b) : this.staff(this.b)); this.body.scrollTop = 0;
   }
   update() { if (this.id) this.b.update(); }
-  private count(id: ListId, f: string): number { const s = this.app.sim().state; return id === 'animals' ? s.animals.filter(ANIMALS.find(x => x.id === f)!.on).length : id === 'guests' ? s.guests.filter(GUESTS.find(x => x.id === f)!.on).reduce((n, g) => n + g.members.length, 0) : id === 'staff' ? s.staff.filter(STAFF.find(x => x.id === f)!.on).length : 0; }
+  private count(id: ListId, f: string): number { const s = this.app.sim().state; return id === 'animals' ? s.animals.filter(ANIMALS.find(x => x.id === f)!.on).length : id === 'guests' ? s.guests.filter(GUESTS.find(x => x.id === f)!.on).reduce((n, g) => n + people(g), 0) : id === 'staff' ? s.staff.filter(STAFF.find(x => x.id === f)!.on).length : 0; }
   private row(b: Binds, ref: () => Ref, pic: HTMLElement, name: () => string, note: () => string, ...end: (HTMLElement | null)[]): HTMLElement {
     const x = refLink(this.app, ref, [h('span', { class: 'row-pic' }, pic), h('span', { class: 'row-t' }, b.text(h('b'), name), b.text(h('small'), note)), ...end], 'row'); b.attr(x, 'aria-current', () => { const s = this.app.selected(), r = ref(); return s?.type === r.type && s.id === r.id ? 'true' : null; }); return x;
   }
@@ -91,8 +92,10 @@ export class Lists {
       choices.map(i => h('button', { title: i.name, 'aria-label': 'Build ' + i.name, onclick: () => app.dock(i.cat, i.key) },
         app.portrait('building', i.key.slice(2)), h('span', null, i.name)))) : null;
     const count = b.text(h('small'), () => `${S().guests.filter(g => stampCount(g) >= PASSPORT_REWARD).length} of ${S().guests.length} groups earned an explorer badge`);
-    const explorer = h('div', { class: 'guest-count' }, icon('trophy'), count);
-    return [f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name, () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
+    const explorer = h('div', { class: 'guest-count' }, icon('trophy'), h('div',null,count,b.text(h('small',{class:'gm-size'}),()=>num(inGrounds(S()))+' people on site. On busy days, one group can represent several families.')));
+    const service={hungry:'hunger',thirsty:'thirst',restroom:'bladder',tired:'energy'} as const;
+    const manage=btn('Manage guests',()=>app.manageGuests('map',service[f.id as keyof typeof service]),{icon:'map',kind:'main',cls:'gm-open'});
+    return [manage, f.id === 'all' ? explorer : help, this.browse(b, all, g => g.id, (g, bb) => this.row(bb, () => ({ type: 'guest', id: g().id }), bb.swap(h('span', { class: 'row-p row-f' }), () => String(faceFor(g().mood)), () => face(faceFor(g().mood))), () => g().name+((g().visit?.parties??1)>1?' · '+people(g())+' visitors':''), () => g().thought || 'Enjoying the day', gauge(bb, () => g().mood, 'row-g')), f.id === 'all' ? 'Nobody is here yet. Guests come once there is something to see.' : 'Nobody right now. Good job!')];
   }
   private exhibits(b: Binds) {
     const { app } = this, sim = app.sim(), by = this.by.exhibits, joy = (e: Exhibit) => meanOf(sim.d.animalsIn(e.id), a => a.happiness), got = (e: Exhibit) => e.donations + e.donationsLast, worth = (e: Exhibit) => by === 'money' ? got(e) : by === 'happy' ? (sim.d.animalsIn(e.id).length ? joy(e) : -1) : (e.stars ?? 0) * 1e6 + e.viewers + e.viewersLast;

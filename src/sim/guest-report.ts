@@ -1,7 +1,7 @@
 import { BUILDINGS } from '../content/index.ts';
 import type { GuestGroup, GuestNeed, Sim } from '../core/types.ts';
 import { TICKS_PER_DAY } from '../core/types.ts';
-import { people } from './admissions.ts';
+import { people, visitorMood, watching } from './admissions.ts';
 import { ACT_ON } from './guest-memory.ts';
 import { lineLimit, SERVICE_REACH, serves, services, type Service } from './guest-services.ts';
 import { FAR, entranceTile, nearestPath, serviceField, walkable } from './paths.ts';
@@ -36,9 +36,6 @@ export interface Provision {
   farthest:number;
 }
 const amount=(list:readonly GuestGroup[])=>list.reduce((n,g)=>n+people(g),0);
-export function watching(g:GuestGroup){
-  return g.state!=='leave'&&g.state!=='arrive'&&g.state!=='flee';
-}
 function position(s:Sim,g:GuestGroup){
   const at=g.visit?.at??-1;
   return walkable(s,at)?at:nearestPath(s,g.x,g.y);
@@ -103,7 +100,7 @@ export function visitorReport(s:Sim){
   const groups=s.state.guests.filter(watching),visiting=amount(groups),waiting=doors.reduce((sum,d)=>sum+d.waiting,0);
   const arriving=amount(s.state.guests.filter(g=>g.state==='arrive'));
   const leaving=amount(s.state.guests)-arriving-visiting;
-  const mood=visiting?Math.round(groups.reduce((sum,g)=>sum+people(g)*g.mood,0)/visiting):null;
+  const mood=visitorMood(groups);
   const load=new Uint32Array(gate.length);
   for(const g of groups){
     const at=position(s,g);

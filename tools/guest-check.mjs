@@ -1,0 +1,87 @@
+// Test the guest list, service coverage preview, facilities and admissions in an offline desktop game.
+import { deflateRawSync } from 'node:zlib';
+import { build } from 'esbuild';
+import { createRequire } from 'node:module';
+import { readFileSync, mkdirSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [, , html = 'dist/zoo-director.html', out] = process.argv;
+if (out) mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+});
+const page = await browser.newPage({ viewport: { width: 1366, height: 820 }, offline: true, reducedMotion: 'reduce' });
+page.setDefaultTimeout(35000);
+const button = name => page.getByRole('button', { name, exact: true });
+const url = 'http://127.0.0.1/guests', body = readFileSync(html), errors = [];
+const shot = async name => { if (out) await page.screenshot({ path: out + '/' + name + '.png' }); };
+try {
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (/Shader Error|no valid shader|program not valid/i.test(m.text())) errors.push(m.text().slice(0, 240)); });
+  await page.route('**/*', r => r.request().url() === url ? r.fulfill({ body, contentType: 'text/html' }) :
+    (errors.push('Unexpected network request'), r.abort()));
+  await page.addInitScript(() => localStorage.setItem('mm-prefs', JSON.stringify({ quality: 'high', music: 0, effects: 0, handTip: true })));
+  await page.goto(url);
+  await page.waitForSelector('html[data-ready]');
+  const result = await build({bundle:true,platform:'node',format:'esm',write:false,stdin:{
+    resolveDir:process.cwd(),loader:'ts',contents:`
+      import { creativeZoo } from './src/content/creative.ts';
+      import { createSim,saveSim } from './src/sim/sim.ts';
+      const s=createSim(creativeZoo());
+      for(let i=0;i<980;i++)s.step();
+      export const game=saveSim(s);`
+  }});
+  const {game}=await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'));
+  const data='MM1.'+deflateRawSync(game).toString('base64');
+  await page.getByText('Load game',{exact:true}).filter({visible:true}).first().click();
+  await button('Open a zoo code').click();
+  await page.getByLabel('Zoo code',{exact:true}).fill(data);
+  await button('Open this code').click();
+  await page.waitForSelector('.bar');
+  await page.keyboard.press('Shift+g');
+  await button('Manage guests').first().click();
+  const dialog=page.getByRole('dialog',{name:'Guest management'});
+  await dialog.locator('.gm-map canvas').waitFor();
+  const total=await page.evaluate(()=>window.menagerie.sim.state.guests.reduce((n,g)=>n+g.members.length*(g.visit?.parties??1),0));
+  assert.ok((await dialog.locator('.gm-top').innerText()).includes(total.toLocaleString('en-US')));
+  await shot('coverage');
+  await dialog.locator('.gm-layers button').nth(2).click();
+  await button('Find a gap').click();
+  await shot('compare');
+  await button('Facilities').click();
+  await page.getByLabel('Find a facility').fill('Lemonade');
+  await shot('counter');
+  await button('Close doors').click();
+  assert.equal(await page.evaluate(()=>window.menagerie.sim.state.buildings.find(b=>b.def==='lemonade').open),false);
+  await button('Open doors').click();
+  await page.getByLabel('New price').fill('14.50');
+  await button('Set price').click();
+  assert.equal(await page.evaluate(()=>window.menagerie.sim.state.buildings.find(b=>b.def==='lemonade').price),1.45);
+  await button('Gate & tickets').click();
+  await page.getByLabel('Guest limit').fill('250');
+  await button('Apply limit').click();
+  assert.equal(await page.evaluate(()=>window.menagerie.sim.state.guestLimit),250);
+  await page.getByLabel('Admission price',{exact:true}).fill('18.50');
+  await button('Apply price').click();
+  assert.equal(await page.evaluate(()=>window.menagerie.sim.state.admission),1.85);
+  await shot('limit');
+  await button('Remove limit').click();
+  assert.equal(await page.evaluate(()=>window.menagerie.sim.state.guestLimit),undefined);
+  await button('Close the gate').click();
+  await button('Reopen the gate').click();
+  await button('Service map').click();
+  await dialog.locator('.gm-layers button').nth(1).click();
+  await button('Find a gap').click();
+  await dialog.locator('.gm-tools button').first().click();
+  assert.equal(await dialog.count(),0);
+  await shot('place');
+  assert.deepEqual(errors,[]);
+  console.log('Planned a service, updated the lemonade stand and changed the visitor limit through the desktop controls.');
+} catch (e) {
+  console.error(errors);
+  await shot('problem').catch(() => {});
+  throw e;
+} finally {
+  await browser.close();
+}

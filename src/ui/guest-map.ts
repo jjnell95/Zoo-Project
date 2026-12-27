@@ -1,0 +1,173 @@
+import { clamp } from '../core/grid.ts';
+import type { GuestNeed, Sim } from '../core/types.ts';
+import { NEARBY, type VisitorReport } from '../sim/guest-report.ts';
+import { entranceTile, FAR, nearestPath } from '../sim/paths.ts';
+import { drawLines, drawPlan } from './minimap.ts';
+import { h } from './dom.ts';
+import { iconBtn } from './parts.ts';
+
+const W=1080,H=818;
+export const TINT={short:'#72f2ce',far:'#ffbf65',none:'#ff7664',proposal:'#edf795'};
+
+/** The focus starts on the developed part of the park. Plan and route
+ * layers have one transform, including on the largest square maps. */
+export function guestMap(s:Sim,r:VisitorReport,choose:(tile:number)=>void){
+  const paper=h('canvas');
+  drawPlan(s,paper);
+  const w=s.state.world,col=(i:number)=>i%w.w+.5,row=(i:number)=>Math.floor(i/w.w)+.5;
+  const canvas=h('canvas',{width:W,height:H,tabindex:0,role:'application',
+    'aria-label':'Guest service map. Choose a path, drag to pan or use the arrow keys. Use plus or minus to zoom.'});
+  const ctx=canvas.getContext('2d')!;
+  let x=w.w/2,y=w.h/2,k=1;
+  const fit=Math.min(W/w.w,H/w.h);
+  let need:GuestNeed='hunger',target=-1,walk:Uint16Array|undefined;
+  const left=()=>W/2-x*k,top=()=>H/2-y*k;
+  function draw(){
+    const g=ctx;
+    const px=(i:number)=>left()+col(i)*k,py=(i:number)=>top()+row(i)*k;
+    g.fillStyle='#173c37';g.fillRect(0,0,W,H);
+    g.imageSmoothingEnabled=false;
+    g.drawImage(paper,left(),top(),k*w.w,k*w.h);
+    g.fillStyle='rgba(4,32,30,.59)';g.fillRect(left(),top(),k*w.w,k*w.h);
+    // Paint exhibit names only when the occupied tiles have room for
+    // the lettering. This makes a small map readable in a large zoo.
+    g.textBaseline='middle';g.textAlign='center';
+    for(const e of s.state.exhibits){
+      if(e.tiles.length*k*k<6900)continue;
+      let a=0,b=0;
+      for(const i of e.tiles){a+=px(i);b+=py(i);}
+      a/=e.tiles.length;b/=e.tiles.length;
+      if(a<0||a>W||b<0||b>H)continue;
+      const fs=clamp(k*1.47,17,25),wide=Math.sqrt(e.tiles.length)*k*.89;
+      g.font='700 '+fs+'px Signika, sans-serif';
+      const words=e.name.split(' ');
+      const lines:string[]=[];
+      for(const word of words){
+        const last=lines.length-1;
+        if(last>=0&&g.measureText(lines[last]+' '+word).width<wide)lines[last]+=' '+word;
+        else lines.push(word);
+      }
+      if(b<fs*.62*lines.length||b>H-fs*.62*lines.length)continue;
+      if(lines.length>3||lines.some(l=>g.measureText(l).width>wide))continue;
+      g.fillStyle=e.tank?'#d4f7fb':'#fff3d0';
+      g.strokeStyle='#1d342b';g.lineJoin='round';g.lineWidth=5;
+      lines.forEach((l,j)=>{
+        const y=b+(j+.5-lines.length*.5)*(fs+2);
+        g.strokeText(l,a,y);g.fillText(l,a,y);
+      });
+    }
+    const v=r.service[need];
+    for(const i of r.paths){
+      const now=v.distance[i];
+      const better=walk&&walk[i]<=NEARBY&&now>NEARBY;
+      g.fillStyle=better?TINT.proposal:now<=NEARBY?TINT.short:now===FAR?TINT.none:TINT.far;
+      g.fillRect(Math.floor(px(i)-k/2),Math.floor(py(i)-k/2),Math.ceil(k+.1),Math.ceil(k+.1));
+    }
+    drawLines(s,g,(u,v)=>[left()+u*k,top()+v*k],clamp(k*.326,2.4,6));
+    // Hungry or tired people remain visible even when far from a
+    // doorway. A dark outline keeps the mark legible on pale paths.
+    const people=new Map<number,number>();
+    for(const q of v.guests)if(q.at>=0&&!q.seeking)people.set(q.at,(people.get(q.at)??0)+q.size);
+    for(const [i,n] of people){
+      const radius=clamp(Math.sqrt(n)*1.74+4,6,14);
+      g.beginPath();g.arc(px(i),py(i),radius,0,Math.PI*2);
+      g.fillStyle='#fe9c5c';g.fill();g.lineWidth=3.4;g.strokeStyle='#481f09';g.stroke();
+    }
+    for(const desk of v.accessible){
+      const i=desk.service.door;
+      g.fillStyle=desk.busy?'#982914':'#145546';
+      g.strokeStyle='#fff9d9';g.lineWidth=3.15;
+      g.beginPath();g.roundRect(px(i)-10,py(i)-10,20,20,4);g.fill();g.stroke();
+      g.fillStyle='#fffbca';g.fillRect(px(i)-4,py(i)-4,8,8);
+    }
+    const gate=entranceTile(s);
+    const label=(txt:string,x:number,y:number)=>{
+      g.font='700 22px Signika, sans-serif';g.textAlign='center';g.textBaseline='middle';
+      const width=g.measureText(txt).width+18;
+      x=clamp(x,width/2+2,W-width/2-2);
+      g.fillStyle='#17322f';g.beginPath();g.roundRect(x-width/2,y-18,width,36,9);g.fill();
+      g.fillStyle='#fff4cc';g.fillText(txt,x,y+1);
+    };
+    if(px(gate)>0&&px(gate)<W&&py(gate)>0&&py(gate)<H)label('Gate',px(gate),clamp(py(gate)+24,21,H-21));
+    if(target>=0){
+      const a=px(target),b=py(target);
+      g.beginPath();g.arc(a,b,22,0,Math.PI*2);
+      g.strokeStyle='#16342a';g.lineWidth=11;g.stroke();
+      g.strokeStyle='#ffffad';g.lineWidth=6;g.stroke();
+      g.fillStyle='#17322f';g.beginPath();g.arc(a,b,7,0,2*Math.PI);g.fill();
+      g.fillStyle='#fff5a1';g.beginPath();g.arc(a,b,4,0,2*Math.PI);g.fill();
+    }
+    label('N ↑',W-46,36);
+  }
+
+  function center(nx:number,ny:number,zoom=k){
+    k=clamp(zoom,fit,Math.max(85,fit));
+    x=clamp(nx,Math.min(w.w/2,W*.432/k),Math.max(w.w/2,w.w-W*.432/k));
+    y=clamp(ny,Math.min(w.h/2,H*.432/k),Math.max(w.h/2,w.h-H*.432/k));
+    draw();
+  }
+  function reset(){
+    if(!r.paths.length){center(w.w/2,w.h/2,fit);return;}
+    let l=w.w,t=w.h,b=0,e=0;
+    for(const i of r.paths){
+      l=Math.min(l,col(i));e=Math.max(e,col(i));t=Math.min(t,row(i));b=Math.max(b,row(i));
+    }
+    for(const exhibit of s.state.exhibits)for(const i of exhibit.tiles){
+      l=Math.min(l,col(i));e=Math.max(e,col(i));t=Math.min(t,row(i));b=Math.max(b,row(i));
+    }
+    center((l+e)*.5,(b+t)*.5,Math.min(W/(e-l+11),H/(b-t+11)));
+  }
+  const zoom=(n:number)=>center(x,y,k*n);
+  canvas.onwheel=e=>{
+    e.preventDefault();
+    const b=canvas.getBoundingClientRect(),dx=(e.clientX-b.left)*W/b.width-W/2,dy=(e.clientY-b.top)*H/b.height-H/2;
+    const z=clamp(k*Math.exp(-e.deltaY*.0014),fit,Math.max(85,fit));
+    center(x+dx*(1/k-1/z),y+dy*(1/k-1/z),z);
+  };
+  let drag:{a:number;b:number;x:number;y:number;id:number;moved:boolean}|null=null;
+  canvas.onpointerdown=e=>{
+    if(e.button!==0)return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={a:e.clientX,b:e.clientY,x,y,id:e.pointerId,moved:false};
+  };
+  canvas.onpointermove=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const b=canvas.getBoundingClientRect();
+    const dx=e.clientX-drag.a,dy=e.clientY-drag.b;
+    if(Math.hypot(dx,dy)>4)drag.moved=true;
+    if(drag.moved)center(drag.x-dx*W/(b.width*k),drag.y-dy*H/(b.height*k));
+  };
+  canvas.onpointercancel=()=>drag=null;
+  canvas.onpointerup=e=>{
+    if(!drag||drag.id!==e.pointerId)return;
+    const moved=drag.moved;
+    drag=null;
+    if(moved)return;
+    const b=canvas.getBoundingClientRect();
+    const u=((e.clientX-b.left)*W/b.width-left())/k,v=((e.clientY-b.top)*H/b.height-top())/k;
+    choose(nearestPath(s,u,v,Math.max(2,31/k)));
+  };
+  canvas.onkeydown=e=>{
+    const steps:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const d=steps[e.key];
+    if(d){
+      const i=target>=0?target:entranceTile(s);
+      const next=nearestPath(s,col(i)+d[0],row(i)+d[1],.6);
+      if(next>=0)choose(next);
+    }else if(e.key==='='||e.key==='+')zoom(1.45);
+    else if(e.key==='-')zoom(1/1.45);
+    else return;
+    e.preventDefault();e.stopPropagation();
+  };
+  reset();
+  const controls=h('div',{class:'gm-zoom'},iconBtn('plus','Zoom in',()=>zoom(1.6)),iconBtn('minus','Zoom out',()=>zoom(1/1.6)),
+    iconBtn('expand','Fit the paths',reset));
+  return {
+    el:h('div',{class:'gm-map'},canvas,controls),
+    show(n:GuestNeed,i:number,reach?:Uint16Array){
+      need=n;target=i;walk=reach;
+      if(i>=0&&(Math.abs(col(i)-x)*k>W*.45||Math.abs(row(i)-y)*k>H*.45))center(col(i),row(i));
+      else draw();
+    }
+  };
+}

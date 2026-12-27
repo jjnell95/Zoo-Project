@@ -4,6 +4,15 @@ import { type Building, type GuestGroup, type GameState } from '../core/types.ts
 // Gate limits, reports and payments must all count the same people.
 export const people=(g:GuestGroup)=>g.members.length*(g.visit?.parties??1);
 export const inGrounds=(s:GameState)=>s.guests.reduce((n,g)=>n+people(g),0);
+export const watching=(g:GuestGroup)=>g.state!=='leave'&&g.state!=='arrive'&&g.state!=='flee';
+export function visitorMood(list:readonly GuestGroup[]){
+  let sum=0,count=0;
+  for(const g of list)if(watching(g)){
+    const n=people(g);
+    sum+=n*g.mood;count+=n;
+  }
+  return count?Math.round(sum/count):null;
+}
 export const available=(s:GameState)=>s.guestLimit?Math.max(0,s.guestLimit-inGrounds(s)):Infinity;
 
 /** Track actual queue outcomes this month separately from the number

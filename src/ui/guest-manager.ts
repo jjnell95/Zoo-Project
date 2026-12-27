@@ -1,0 +1,232 @@
+import { fromDollars } from '../core/money.ts';
+import { DOLLARS, MAX_GUEST_LIMIT, TICKS_PER_SEC, type BuildingId, type GuestNeed } from '../core/types.ts';
+import { BUILDINGS } from '../content/index.ts';
+import { available, inGrounds } from '../sim/admissions.ts';
+import { SERVICE_REACH, serves } from '../sim/guest-services.ts';
+import { fairPrice } from '../sim/economy.ts';
+import { impact, NEARBY, needs, suggest, visitorReport, type Desk } from '../sim/guest-report.ts';
+import { FAR } from '../sim/paths.ts';
+import type { App } from './app.ts';
+import { itemOf, lockReason } from './catalogue.ts';
+import { h, fill, type Child } from './dom.ts';
+import { icon, type IconId } from './icons.ts';
+import { btn } from './parts.ts';
+import { cash, num, price } from './text.ts';
+import { guestMap, TINT } from './guest-map.ts';
+
+export type GuestPage='map'|'facilities'|'gate';
+const layers:Record<GuestNeed,{label:string;icon:IconId;filter:string;choices:BuildingId[]}>={
+  hunger:{label:'Food',icon:'food',filter:'hungry',choices:['snack_kiosk','orchard_cart','rainforest_cafe','pizza_stand']},
+  thirst:{label:'Drinks',icon:'drop',filter:'thirsty',choices:['drinking_fountain','refill_station','lemonade','soda_fountain']},
+  bladder:{label:'Restrooms',icon:'house',filter:'restroom',choices:['restroom','family_room','trail_lodge']},
+  energy:{label:'Rest',icon:'moon',filter:'tired',choices:['bench','quiet_garden','forest_table','picnic_table']}
+};
+const pages:Record<GuestPage,[string,IconId]>={map:['Service map','map'],facilities:['Facilities','house'],gate:['Gate & tickets','ticket']};
+const line=(name:string,value:Child)=>h('div',{class:'gm-line'},h('span',null,name),h('strong',null,value));
+const time=(n:number)=>Math.ceil(n/TICKS_PER_SEC)+' s';
+const problems=(d:Desk)=>d.service.b.lines;
+const lost=(d:Desk)=>(problems(d)?.full??0)+(problems(d)?.left??0);
+const priority=(d:Desk)=>(d.isolated?3000:0)+d.waiting*42+lost(d)*3+(d.busy?40:0)+(problems(d)?.price??0);
+const options=(labels:Record<string,string>,selected:string,change:(key:string)=>void,aria:string)=>{
+  const select=h('select',{'aria-label':aria},Object.entries(labels).map(([k,name])=>h('option',{value:k},name)));
+  select.value=selected;
+  select.onchange=()=>change(select.value);
+  return select;
+};
+
+export function guestManager(app:App,close:()=>void,page:GuestPage='map',first?:GuestNeed){
+  const s=app.sim(),st=s.state,w=st.world;
+  let r=visitorReport(s);
+  const initial=needs.slice().sort((a,b)=>{
+    const rank=(key:GuestNeed)=>r.service[key].missed*5+r.service[key].longWalk*2+r.service[key].needing-r.service[key].seeking;
+    return rank(b)-rank(a);
+  });
+  let need=first??initial[0],pick=-1;
+  let filter='all',sort='issue',selected=0,query='';
+  const info=h('div',{class:'gm-top'}),tabs=h('div',{class:'gm-tabs'});
+  const sheet=h('div',{class:'gm-content'}),status=h('small',{role:'status',class:'gm-notice'});
+  const metric=(value:Child,label:string)=>h('div',null,h('strong',null,value),h('span',null,label));
+  const gate=st.buildings.find(b=>b.def==='entrance');
+  function header(){
+    const full=available(st)===0;
+    const active=gate&&!gate.open?'Closed':st.planning?'Planning':full?'Holding arrivals':'Open';
+    fill(info,h('div',{class:'gm-title'},icon('crowd'),h('div',null,h('b',null,st.zooName),
+      h('span',null,active,st.guestLimit?' · Limit '+num(st.guestLimit):''))),
+      metric(num(inGrounds(st)),'On site'),metric(num(r.visiting),'Visiting'),metric(num(r.waiting),'In line'),
+      metric(r.mood===null?'—':r.mood+'%','Happiness'));
+    fill(tabs,(Object.keys(pages) as GuestPage[]).map(key=>{
+      const [label,symbol]=pages[key];
+      return h('button',{'aria-pressed':String(page===key),onclick:()=>{page=key;status.textContent='';render();}},icon(symbol),label);
+    }));
+  }
+  function depart(){
+    close();app.book(null);app.list(null);
+  }
+  const moveTo=(tile:number)=>{
+    const x=tile%w.w,y=Math.floor(tile/w.w);
+    app.go(x+.5,y+.5);
+    app.fit({x:x-3,y:y-3,w:7,h:7},true);
+  };
+  function plan(){
+    const map=guestMap(s,r,choose);
+    const options=h('div',{class:'gm-layers'}),data=h('div',{class:'gm-detail'});
+    const what=h('div',{class:'gm-preview','aria-live':'polite'});
+    const key=(color:string,text:string,cls='')=>h('span',null,h('i',{class:cls,style:'--swatch:'+color}),text);
+    const legend=h('div',{class:'gm-key'},
+      key(TINT.short,'Short walk'),key(TINT.far,'Long walk'),key(TINT.none,'No service'),
+      key(TINT.proposal,'New coverage'),key('#fe9c5c','Needs help','circle'),key('#145546','Open door','square'));
+    const note=h('small',{role:'status',class:'gm-hint'});
+    function choose(i:number){
+      const p=impact(s,r,need,i);
+      if(i>=0&&!p){note.textContent='Choose a path connected to the gate.';return;}
+      note.textContent='Click any connected path to compare a new doorway. Drag to pan.';
+      pick=i;
+      map.show(need,i,p?.walk);
+      const current=r.service[need].distance[i];
+      const distance=current===FAR?'No route':current>SERVICE_REACH?'Out of reach':current+' steps';
+      const go=btn('Go here',()=>{depart();moveTo(pick);},{icon:'crosshair'});
+      const best=btn('Find a gap',()=>{
+        const at=suggest(s,r,need);
+        if(at<0)note.textContent='No gap found within the current path network.';
+        else choose(at);
+      },{icon:'search'});
+      const it=layers[need];
+      const tools=it.choices.map(id=>itemOf('u:'+id)!).filter(d=>d&&!lockReason(s,d)).slice(0,3);
+      fill(what,
+        h('div',{class:'gm-at'},h('b',null,p?'Doorway at '+(i%w.w)+', '+Math.floor(i/w.w):'Check a new location'),best),
+        p?[line('Nearest open service',distance),
+          line('New path tiles within '+NEARBY+' steps','+'+num(p.newPath)),
+          line('Guests with a shorter walk',num(p.closer)),
+          p.missed>0?line('Recently missed out nearby',num(p.missed)):null]
+          :h('p',null,r.paths.length?'Every connected path has a short walk. Choose another point to compare.':'Connect a guest path to the entrance to get started.'),
+        p&&h('div',{class:'gm-tools'},tools.map(tool=>h('button',{title:'Build '+tool.name,
+          onclick:()=>{depart();app.dock(tool.cat,tool.key);moveTo(pick);}},app.portrait('building',tool.key.slice(2)),h('span',null,tool.name)))),
+        p&&h('div',{class:'gm-acts'},go,btn('See guests',()=>{close();app.book(null);app.list('guests',it.filter);},{icon:'crowd'})),
+        p&&h('small',null,'Estimates assume an open entrance on the marked path. Check the building fits beside it.'));
+    }
+    function update(){
+      const d=r.service[need];
+      fill(options,needs.map(key=>{
+        const v=r.service[key],k=layers[key],n=v.needing-v.seeking;
+        return h('button',{onclick:()=>{need=key;update();},'aria-pressed':String(key===need)},
+          icon(k.icon),h('b',null,k.label),h('span',null,num(n),' unmet'));
+      }));
+      const fraction=r.paths.length?Math.round(100*d.covered/r.paths.length):0;
+      fill(data,h('div',{class:'gm-score'},h('strong',null,r.paths.length?fraction+'%':'—'),
+        h('span',null,'of paths within '+NEARBY+' steps of an open service'),h('progress',{value:fraction,max:100})),
+        line('Guests with this need',num(d.needing)),line('Heading there, in line or served',num(d.seeking)),
+        line('Couldn’t find service recently',num(d.missed)),
+        h('button',{class:'gm-list-link',onclick:()=>{filter=need;query='';page='facilities';selected=0;render();}},
+          num(d.accessible.length),' open and reachable',icon('right')));
+      choose(pick>=0?pick:suggest(s,r,need));
+    }
+    update();
+    return h('div',{class:'gm-plan'},h('div',{class:'gm-figure'},map.el,legend,note),h('div',{class:'gm-side'},options,data,what));
+  }
+  function facilities(){
+    const list=h('div',{class:'gm-list'}),card=h('div',{class:'gm-facility'});
+    const search=h('input',{type:'search',placeholder:'Find a facility',value:query,'aria-label':'Find a facility'});
+    search.oninput=()=>{query=search.value;selected=0;refresh();};
+    const focus=(d:Desk)=>{
+      const {b,def}=d.service,hist=b.lines;
+      const edit=h('input',{type:'number',min:0,max:10*DOLLARS,step:.1,value:Math.round(b.price*DOLLARS*100)/100,'aria-label':'New price'});
+      const same=r.doors.filter(o=>o.service.b.def===b.def);
+      const setPrice=(all:boolean)=>{
+        const n=fromDollars(edit.valueAsNumber);
+        if(!(n>=0&&n<=10)){status.textContent='Enter a price from $0 to $100.';edit.focus();return;}
+        for(const v of all?same:[d])app.run({type:'setPrice',building:v.service.b.id,price:n},'click');
+        refresh();
+        status.textContent=(all?same.length+' matching facilities':def.name)+' · '+price(b.price);
+      };
+      fill(card,h('div',{class:'gm-name'},app.portrait('building',b.def),
+        h('div',null,h('h3',null,def.name),h('span',null,location(d)))),
+        h('div',{class:'gm-acts'},btn('Go there',()=>{depart();app.show({type:'building',id:b.id});},{icon:'crosshair'}),
+          btn(b.open?'Close doors':'Open doors',()=>{
+            app.run({type:'setOpen',building:b.id,open:!b.open},'click');
+            r=visitorReport(s);header();refresh();
+            status.textContent=def.name+(b.open?' opened.':' closed.');
+          },{icon:'gate'})),
+        d.isolated?h('p',{class:'gm-alert'},'Connect its entrance to a path from the gate.'):
+          d.busy||d.waiting>0?h('p',{class:'gm-alert'},d.wait?'Longest current wait is '+time(d.wait)+'.':'All places are taken or spoken for.'):null,
+        h('div',{class:'gm-service'},line('Walking here',d.coming),line('Being served',d.using),
+          line('Waiting',d.waiting),line('Groups inside',d.parties+' / '+(def.capacity??1))),
+        h('h4',null,'This month'),line('Turned away when full',hist?.full??0),line('Left the line',hist?.left??0),
+        line('Average time in line',hist?.count?time(hist.wait/hist.count):'—'),
+        def.price!==undefined?[line('Left without buying',hist?.price??0),line('Earnings',cash(b.income)),
+          h('div',{class:'gm-prices'},h('label',null,'Price ($)',edit),btn('Set price',()=>setPrice(false))),
+          same.length>1?btn('Set for all '+same.length+' of this type',()=>setPrice(true),{cls:'gm-wide'}):null]:null);
+    };
+    const location=(d:Desk)=>[d.service.b.x,d.service.b.y].join(', ')+' · '+
+      (!d.service.b.open?'Closed':d.isolated?'No path':d.busy?'Full':d.waiting?time(d.wait)+' waiting':'Open');
+    const filters:Record<string,string>={all:'All facilities',flag:'Full or in line',off:'Closed or cut off',
+      hunger:'Food',thirst:'Drinks',bladder:'Restrooms',energy:'Rest',other:'Shops & attractions'};
+    const sortBy:Record<string,string>={issue:'Needs attention',wait:'Longest wait',out:'Turned away',income:'Earnings',name:'Name'};
+    function refresh(){
+      const rows=r.doors.filter(d=>{
+        const {def,b}=d.service;
+        if(!def.name.toLowerCase().includes(query.trim().toLowerCase()))return false;
+        if(filter==='all')return true;
+        if(filter==='flag')return d.busy||d.waiting>0;
+        if(filter==='off')return d.isolated||!b.open;
+        if(filter==='other')return !needs.some(key=>serves(def,key));
+        return serves(def,filter as GuestNeed);
+      });
+      const value=(d:Desk)=>sort==='issue'?priority(d):sort==='wait'?d.wait:sort==='out'?lost(d):sort==='income'?d.service.b.income:0;
+      rows.sort((a,b)=>value(b)-value(a)||a.service.def.name.localeCompare(b.service.def.name)||a.service.b.id-b.service.b.id);
+      const active=rows.find(d=>d.service.b.id===selected)??rows[0];
+      const y=list.scrollTop;
+      fill(list,rows.map(d=>{
+        const {def,b}=d.service;
+        const label=sort==='income'?cash(b.income):sort==='out'?lost(d)+' lost':d.waiting?d.waiting+' in line':d.using+' inside';
+        return h('button',{'aria-pressed':String(active===d),onclick:()=>{selected=b.id;status.textContent='';refresh();}},
+          h('span',null,h('b',null,def.name),h('small',null,location(d))),h('strong',null,label),icon('right'));
+      }));
+      if(active)focus(active);
+      else{fill(card);fill(list,h('p',null,'No matching facilities.'));}
+      list.scrollTop=y;
+    }
+    refresh();
+    return h('div',{class:'gm-facilities'},
+      h('div',{class:'gm-counters'},h('div',{class:'gm-toolbar'},search,
+        options(filters,filter,x=>{filter=x;selected=0;list.scrollTop=0;refresh();},'Show facilities'),
+        options(sortBy,sort,x=>{sort=x;selected=0;list.scrollTop=0;refresh();},'Order facilities')),list),card);
+  }
+  function entrance(){
+    const n=h('input',{type:'number',value:st.guestLimit??'',placeholder:'No limit',step:1,min:0,max:MAX_GUEST_LIMIT,'aria-label':'Guest limit'});
+    const fee=h('input',{type:'number',value:Math.round(st.admission*DOLLARS*100)/100,step:.1,min:0,max:20*DOLLARS,'aria-label':'Admission price'});
+    const set=(value:number)=>{
+      if(!app.run({type:'guestLimit',limit:value},'click').ok){status.textContent='Use a whole number from 0 to 10,000.';return;}
+      render();status.textContent=value?'Guest limit set to '+num(value)+'.':'Guest limit removed.';
+    };
+    const charge=(value:number)=>{
+      if(!(value>=0&&value<=20)){status.textContent='Choose a price between $0 and $200.';return;}
+      app.run({type:'setAdmission',price:value},'click');render();status.textContent='Admission · '+price(st.admission);
+    };
+    const here=inGrounds(st);
+    return h('div',{class:'gm-admit'},
+      h('section',null,h('h3',null,icon('gate'),'Visitor capacity'),
+        line('Approaching the gate',r.arriving),line('Visiting',r.visiting),line('Leaving',r.leaving),
+        line('Spaces remaining',st.guestLimit?num(available(st)):'Unlimited'),
+        h('div',{class:'gm-prices'},h('label',null,'Guest limit',n),btn('Apply limit',()=>set(n.value===''?0:n.valueAsNumber),{kind:'main'})),
+        h('div',{class:'gm-acts'},here>0&&btn('Cap at '+num(here),()=>set(here)),btn('Remove limit',()=>set(0))),
+        h('p',null,'Count everyone on site, including people approaching the gate. Families enter together. Current guests can finish their day.'),
+        gate&&btn(gate.open?'Close the gate':'Reopen the gate',()=>{
+          app.run({type:'setOpen',building:gate.id,open:!gate.open},'click');render();
+          status.textContent=gate.open?'The gate is open.':'New arrivals are paused.';
+        },{icon:'gate'})),
+      h('section',null,h('h3',null,icon('ticket'),'Admission'),
+        line('Admitted this month',num(st.counters.guestsThisMonth)),
+        line('Admitted last month',num(st.counters.guestsLastMonth)),
+        line('Declined this month’s price',num(st.refused??0)),
+        line('Fair price today',price(fairPrice(s))),
+        h('div',{class:'gm-prices'},h('label',null,'Per person ($)',fee),btn('Apply price',()=>charge(fromDollars(fee.valueAsNumber)),{kind:'main'})),
+        btn('Use '+price(fairPrice(s)),()=>charge(fairPrice(s))),
+        h('p',null,'Guests weigh the ticket against your rating and the animals on show. Lower prices leave more money for food, souvenirs and rides.')));
+  }
+  function render(){
+    header();
+    fill(sheet,page==='map'?plan():page==='gate'?entrance():facilities());
+  }
+  render();
+  return h('div',{class:'gm-sheet'},info,tabs,sheet,status);
+}

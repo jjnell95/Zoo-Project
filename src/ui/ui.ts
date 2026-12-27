@@ -1,3 +1,5 @@
+import './guest-manager.css';
+import { guestManager } from './guest-manager.ts';
 // The interface: builds the frame round the world, routes keys, and refreshes live numbers five times a second.
 import './style.css';
 import './title.css';
@@ -124,6 +126,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     transport(id) { keys.clear(); hud.closePop(); transport.open(id); },
     opening() { if(app.sim().state.planning){app.sfx('open');dialogs.show('Opening day',close=>openingSheet(app,close),{cls:'opening-day'});} },
     plaza(station) { app.sfx('open'); dialogs.show('Plaza designer',close=>plaza(app,close,station),{cls:'plaza'}); },
+    manageGuests(page,need){
+      keys.clear();hud.closePop();app.sfx('open');
+      dialogs.show('Guest management',close=>guestManager(app,close,page,need),{cls:'guest-manager'});
+    },
     editShow(id){
       app.sfx('open');
       dialogs.show('Marine show',close=>showEditor(app,id,close),{cls:'marine-editor'});
