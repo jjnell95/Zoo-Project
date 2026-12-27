@@ -1,3 +1,4 @@
+import { formSchools } from './school.ts';
 import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
 // The life of every animal: arriving, needs, health, breeding, age, and the daily round. What it does from moment to moment
 // is in animal-mind.ts and animal-swim.ts, how it moves in animal-nav.ts, getting out in animal-escape.ts.
@@ -119,6 +120,7 @@ export function moveAnimals(s: Sim) {
     const l = homes.get(a.exhibit);
     if (l) l.push(a); else homes.set(a.exhibit, [a]);
   }
+  const schools=formSchools(s,homes);
   for (const a of st.animals) {
     const mx = a.x - a.px, my = a.y - a.py, was = mx || my ? Math.min(0.4, Math.sqrt(mx * mx + my * my)) : 0, sp = SPECIES[a.species], peers = homes.get(a.exhibit)!, r = a.exhibit ? region(s, a.exhibit) : null, tank = !!r && s.d.byId.exhibit(a.exhibit)!.tank;
     a.px = a.x; a.py = a.y;
@@ -128,7 +130,7 @@ export function moveAnimals(s: Sim) {
     }
     if (a.aloft && (!r || tank || a.sedated > tick)) { delete a.aloft; a.act = 'idle'; a.actUntil = tick; a.plan = null; a.tz = 0; }      // a climb has no end of its own, and it would stand there for a year
     if (a.sedated > tick) { a.act = 'sleep'; a.plan = null; a.actUntil = a.sedated; if (isTreetop(sp.id) && !tank) a.z = Math.max(0, a.pz - 0.09); else a.pz = a.z; }
-    else if (tank) swim(s, a, sp, r, peers, was);
+    else if (tank) swim(s, a, sp, r, peers, was, schools);
     else if (sp.water === 'aquatic' && !(r&&pinniped(a.species))) { a.act = 'idle'; a.plan = null; }
     else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);

@@ -1,3 +1,4 @@
+import { inStep, turnSchool, type Schools } from './school.ts';
 import { ALOFT, GAMES, boundAt } from '../core/breach.ts';
 // Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
 // Swimmers never quite stop. They steer to one point after another and pick the next before reaching the last.
@@ -134,13 +135,14 @@ const SURFACING = 70;                   // ticks set aside for each breath, enou
 export const breathing = (s: Sim, a: Animal, st = styleOf(SPECIES[a.species])) => st.breath > 0 && (s.state.tick + a.id * 97) % st.breath < SURFACING;
 export const ceiling = (sp: SpeciesDef, breath: boolean) => TANK_DEPTH - (breath ? 0.1 : 0.22 + sp.size * 0.08);
 
-export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number): void {
+export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readonly Animal[], was: number, schools?:Schools): void {
   if (a.act === 'show' && a.actUntil > s.state.tick && perform(s, a, sp)) { keepIn(s, a, { mask: 0, body: bodyFor(s, a) }, 0, 0); return; }
   if (sp.id==='blue_ring'||sp.id==='epaulette'||sp.id==='axolotl'||sp.id==='frogfish'||sp.id === 'octopus' || sp.id === 'spider_crab' || sp.id === 'eurypterus') { crawl(s, a, sp, r, peers, was); return; }
   const tick = s.state.tick, st = styleOf(sp), size = sp.size * growth(s, a), body = bodyFor(s, a), bodies = (b: Animal) => bodyFor(s, b);
   live(s, a, a.act === 'sleep');
   if (s.d.exhibitAt[tileAt(s, a.tx, a.ty)] !== a.exhibit) a.actUntil = tick;
   const famished = starved(s, a) && served(s, a), scared = !famished && (a.composure < HIDE_BELOW || (a.act === 'hide' && a.composure < SETTLED_AT));
+  if(a.plan==='shoal'&&(a.sick||a.energy<30||scared||hungry(s,a)&&served(s,a)))a.actUntil=tick;
   const slow = sp.speed < 0.35, table = famished && slow ? mid(s, s.d.byId.exhibit(a.exhibit)!.foodAt) : undefined, bound = !!table && Math.hypot(a.tx - table.x, a.ty - table.y) < 1.1;      // on its way to dinner
   if (famished && (tick + a.id) % 8 === 4 && a.act !== 'eat' && (a.act !== 'swim' || (slow && !bound))) a.actUntil = tick;
   if (a.actUntil <= tick || ((tick + a.id) % 8 === 0 && scared && a.act !== 'hide' && a.act !== 'pace')) aim(s, a, sp, st, r, peers, scared);
@@ -166,10 +168,13 @@ export function swim(s: Sim, a: Animal, sp: SpeciesDef, r: Region, peers: readon
     g.stop=.16;
     g.direct=true;
   }
+  const swimTo=inStep(s,a,g,schools?.get(a));
   const bed=tankBed(s,a,body,g.speed);
   steerReef(s,a,g,bed);
-  if (advance(s, a, a.tx, a.ty, g, was, peers, bodies) !== 'going'&&!breach) {
-    if(sp.id==='clownfish'&&a.plan==='roam'&&act==='swim'&&Math.hypot(a.tx-a.x,a.ty-a.y)<.59){
+  if (advance(s,a,swimTo?.x??a.tx,swimTo?.y??a.ty,g,was,peers,bodies)!=='going'&&!breach){
+    if(a.plan==='shoal'){
+      if(!turnSchool(s,a))a.actUntil=tick;
+    }else if(sp.id==='clownfish'&&a.plan==='roam'&&act==='swim'&&Math.hypot(a.tx-a.x,a.ty-a.y)<.59){
       a.act='sit';a.tz=.49;a.actUntil=tick+95;a.plan='swim';
     }else if (act === 'swim' || act === 'play' || act === 'pace') aim(s, a, sp, st, r, peers, scared);
     else {

@@ -1,3 +1,4 @@
+import { schools, inviteSchool } from './school.ts';
 import { lagoonActions, lagoonRoute } from './lagoon-activities.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { homeSpecies, pinniped } from './coastal.ts';
@@ -63,6 +64,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
   if(sp.water==='aquatic'){
     if(id==='nessie')list.push({key:'surface',label:'Rise above the lake'});
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
+    if(schools.has(id)&&s.d.animalsIn(a.exhibit).filter(b=>b.species===id).length>=3)list.push({key:'shoal',label:'Swim in a school'});
     lagoonActions(a,list);
     if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
     return list;
@@ -133,6 +135,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
+    if(key==='shoal')return inviteSchool(s,a);
     if(key==='walkBed'||key==='fins'||key==='breach')return lagoonRoute(s,e,a,key);
     if(key==='surface')return ()=>{
       a.tx=a.x;a.ty=a.y;a.tz=TANK_DEPTH-.1;

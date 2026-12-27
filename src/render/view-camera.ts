@@ -69,6 +69,7 @@ export class Rig {
   private glide: { x0: number; y0: number; x1: number; y1: number; t: number; len: number } | null = null;
   private chase: Subject | null = null;
   private bodySpan = 0;
+  get automaticFrame(){return this.close&&this.bodySpan>0;}
   /** Fraction of a live portrait taken up by the controls. It can be
    * nearly a third of the screen on a phone held horizontally. */
   inset=0;

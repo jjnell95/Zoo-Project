@@ -214,7 +214,32 @@ export class Stage {
           &&partner.act===watched.act&&(watched.act==='court'||watched.act==='social')
           &&partner.species===watched.species&&partner.exhibit===watched.exhibit;
         const other=both&&this.where({type:'animal',id:partner.id},alpha);
-        if(both&&other){
+        if(watched.plan==='shoal'&&rig.automaticFrame){
+          // Frame the local shoal, excluding stragglers as they gather.
+          // The selected fish keeps some weight when on the outside.
+          const reach=clamp(f.length*4,2.6,5.7);
+          let dx=0,dy=0,dz=0,mass=1.7,spread=0;
+          for(const b of sim.d.animalsIn(watched.exhibit)){
+            if(b===watched||b.species!==watched.species||b.plan!=='shoal')continue;
+            const p=this.where({type:'animal',id:b.id},alpha);
+            if(!p)continue;
+            const u=p.x-at.x,v=p.z-at.z,w=p.y-at.y;
+            const r=Math.hypot(u,v,w);
+            const weight=clamp((reach-r)*2/reach,0,1);
+            mass+=weight;dx+=u*weight;dy+=v*weight;dz+=w*weight;
+            spread+=weight*r*r;
+          }
+          spot.x+=dx/mass;spot.y+=dy/mass;spot.up+=dz/mass;
+          length=f.length+Math.min(reach,Math.max(1.77,2.47*Math.sqrt(spread/mass)));
+          height=Math.max(f.height,.223*length);
+          rig.activity('school',watched.heading,1.338,length,height);
+        }else if(watched.plan==='breach'&&rig.automaticFrame){
+          const surface=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH;
+          spot.up+=(surface-spot.up)*.46;
+          length=f.length*1.36;
+          height=Math.max(1.156,f.length*1.04);
+          rig.activity('breach',Math.atan2(watched.ty-at.z,watched.tx-at.x),1.31,length,height);
+        }else if(both&&other){
           const g=this.animals.framing(sim,partner),dx=other.x-at.x,dy=other.z-at.z;
           const leap=watched.act==='court'&&watched.species!=='trumpeter_swan'?.21:0;
           const base=Math.min(at.y+f.rise-f.height*.5,other.y+g.rise-g.height*.5);
