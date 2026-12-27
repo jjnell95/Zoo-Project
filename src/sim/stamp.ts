@@ -1,3 +1,4 @@
+import { galleryCost, galleryFits, mapGallery, onGallery, sameGallery } from '../core/gallery.ts';
 import { moveStops } from './trail-edit.ts';
 import { copyVisits } from '../core/visiting.ts';
 import { moveShow } from './shows.ts';
@@ -14,7 +15,7 @@ import { spoken } from './animal-names.ts';
 import { coverOf, printBan, printResearch, soundPrint, standTiles, takeArea, tileAt, turnPrint, type Taken } from './blueprint.ts';
 import { Shed, Sieve, freshBuilding, layEarth, mine, needs, no, OUTSIDE, REFUND, SCULPT, The, type Plan } from './commands.ts';
 import { tileOf } from './derive.ts';
-import { perimeter, placeFood, scanRegions } from './exhibits.ts';
+import { perimeter, placeFood, scanRegions, settleGates } from './exhibits.ts';
 import { program } from './feedings.ts';
 import { platformAt } from '../core/transport.ts';
 import { dress, finish, hasWood, same } from './paint.ts';
@@ -105,6 +106,13 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
     const next = { ...w, barrier: w.barrier.slice(), path: w.path.slice() }; for (const e of lift.edges) next.barrier[e] = 0; for (const t of lift.paths) next.path[t] = 0; for (const [e, v] of fences) next.barrier[e] = v;
     for (const [t, i] of own) if (p.path[i]) next.path[t] = PATH_IDS.indexOf(p.path[i]!) + 1;
     const scan = scanRegions(next); label = scan.label; tanks = scan.regions.map(r => r.tank);
+    for(const r of p.rooms)if(r.gallery){
+      const proposed=mapGallery(r.gallery,on);
+      const tank=scan.regions[label[on(r.at)]],old=room(on(r.at));
+      if(!tank?.tank||!galleryFits(w.w,w.h,tank.tiles,proposed))
+        return no('The aquarium passage needs a clear span from wall to wall.');
+      if(old&&!sameGallery(old.gallery,proposed))return no('Change the passage on the existing tank first.');
+    }
     // Fitting the last shared edge must not turn an unoccupied, planned
     // land room into a tank. There may not be any animals to warn us yet.
     if(p.fence.some(([,id])=>retaining(id))||shared?.material.size){
@@ -123,6 +131,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   const s = new Sieve([...own.keys()], t => {
     const i = own.get(t)!, kind = cover[i], b = building(t), ex = room(t), k = standOn.get(t), stand = k === undefined ? undefined : p.stands[k], def = stand && BUILDINGS[stand.def], tank = tankAt(t), x = t % w.w, y = Math.floor(t / w.w);
     if (!mine(c, t)) return OUTSIDE;
+    if(ex?.gallery&&onGallery(w.w,ex.gallery,t)&&(stand||growing.has(t)))return 'Keep the aquarium passage clear.';
     const twin = !!b && !!stand && b.def === stand.def && b.x === x0 + stand.x && b.y === y0 + stand.y && b.rot === stand.rot;
     if (twin) stays.add(k!);
     if (b && !twin && (!BUILDINGS[b.def].onPath || stand)) return `${The(b)} is in the way.`;
@@ -193,9 +202,10 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
   let cost = job.steps * SCULPT; for (const { soil } of soils) cost += TERRAIN[soil].cost; for (const { id } of paths) cost += PATHS[id].cost; for (const q of trims) cost += q.cost;
   for (const [e, v] of rails) { const def = BARRIERS[BARRIER_IDS[v - 1]]; cost += barrier(e) === v ? def.cost * (1 - w.barrierCond[e] / 100) : !taken && shed.take(def.id) ? 0 : def.cost; }
   for (const q of beds) if (taken || !shed.take(q.def)) cost += PROPS[q.def].cost; for (const { b } of stands) cost += BUILDINGS[b.def].cost;
+  for(const r of p.rooms)if(r.gallery&&!room(on(r.at)))cost+=galleryCost(p.w,r.gallery);
   if (!cost && !trims.length && !looks.length && !coats.length && !paths.length && !rails.length && !beds.length && !stands.length && !old.length && !lift.edges.size) return no(ALREADY);
   // What is picked up pays for half of itself, as if it had been cleared away. So a move costs half of what a copy does, like moving one building.
-  if (taken) { let back = 0; for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
+  if (taken) { let back = taken.print.rooms.reduce((sum,r)=>sum+(r.gallery?galleryCost(taken.print.w,r.gallery):0),0); for (const e of lift.edges) back += BARRIERS[BARRIER_IDS[w.barrier[e] - 1]].cost; for (const id of taken.print.path) if (id) back += PATHS[id].cost; for (const id of taken.print.edging ?? []) if (id) back += EDGINGS[id].cost; for (const q of taken.plants) back += PROPS[q.def].cost; for (const b of taken.stands) back += BUILDINGS[b.def].cost; cost -= back * REFUND; }
 
   const walk = [...own].filter(([, i]) => cover[i] === 2).map(([t]) => t), shut = p.stands.find(b => BUILDINGS[b.def].needsPath && !front(b).some(([x, y]) => { const i = x0 + x, j = y0 + y, t = inside(w, i, j) ? idx(w, i, j) : -1, k = own.get(t); return t >= 0 && (k === undefined ? path(t) > 0 : cover[k] === 2); }));
   const message = paths.length && cutOff(c, walk).length === walk.length ? 'Guests cannot get in yet. Join its path to one of yours.' : shut ? `The front of the ${lower(BUILDINGS[shut.def].name)} does not touch a path yet.` : old.length ? 'Replaces plants and rocks inside the outline.' : undefined;
@@ -246,6 +256,10 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       if (r.community) e.community=[...r.community];
       if (r.groups) e.groups=structuredClone(r.groups);
       if (r.family) e.family=true;
+      if(r.gallery){
+        e.gallery=mapGallery(r.gallery,on);
+        c.d.versions.paths++;
+      }
       if (r.viewPlan)e.viewPlan={...r.viewPlan};
       if (was?.watching)e.watching=copyVisits(was.watching,undefined,cmd.rot,cmd.flip);
       if (was?.watchingLast)e.watchingLast=copyVisits(was.watchingLast,undefined,cmd.rot,cmd.flip);
@@ -259,6 +273,7 @@ export function planStamp(c: SimCore, cmd: Order): Plan {
       for (const q of c.state.staff) { const was = crew?.get(q.id); if (was?.some(id => moved.get(id))) q.assigned = [...new Set([...q.assigned, ...was.map(id => moved.get(id) ?? 0).filter(Boolean)])]; }
       for (const [k, b] of made) { const f = taken.stands[k].feeding; if (f) program(c, b).days = f.days; }
     }
+    if(p.rooms.some(r=>r.gallery))ids.push(...settleGates(c,false));
     if (ids.length) { c.d.versions.exhibits++; c.emit('exhibits', { ids }); }
   } };
 }

@@ -15,7 +15,8 @@ import { arrangeReef } from '../src/sim/arrange-exhibit.ts';
 import type { Seascape } from '../src/sim/reef.ts';
 import { plannedArrival, isCommunity } from '../src/sim/community.ts';
 import { turnPrint } from '../src/sim/blueprint.ts';
-import { connected, viewSpots } from '../src/sim/paths.ts';
+import { doorways } from '../src/sim/gallery.ts';
+import { connected, pathDistance, viewSpots } from '../src/sim/paths.ts';
 import { suitability } from '../src/sim/suitability.ts';
 import { editOpening, playOpening, setOpeningRules } from '../src/sim/opening.ts';
 import { inBusiness } from '../src/sim/shows.ts';
@@ -52,7 +53,7 @@ const d:ZooDesign={
   ...newDesign(),name:'Tidewater Gardens',size:n,seed:'Tidal creek',climate:'tropical',
   terrain:'plain',region:'rainforest',patches:{},path:'boardwalk',border:'timber',
   hills:12,water:0,trees:31,clearing:4,wishlist:['spinner_dolphin','hawksbill','fur_seal','epaulette'],
-  brief:'Make the dolphin show your own. Follow the boardwalk to a turtle grotto, the fur seal beach and freshwater forests, or copy a planted reef into your own zoo.',
+  brief:'Walk beneath the turtles and parrotfish on the Reef Trail. Rehearse a dolphin show, explore the fur seal beach or copy a planted reef into your own zoo.',
 };
 const canvas=createSim(customGame(d,true));
 const pier=(x:number,i:number)=>i<2?25+Math.round(2.4*Math.sin(x/12)):64+Math.round(2*Math.cos((x-mid)/9));
@@ -145,6 +146,18 @@ for(const [x,y] of [[37,25],[58,26],[37,63],[58,65],[48,88]] as const){
   for(const role of ['vet','educator','groundskeeper'] as const)site.hire(role,[t%n,Math.floor(t/n)]);
 }
 for(const id of ['coral_nursery','quiet_garden','fish_chips'] as const)near(id,50,83);
+// Lead guests from the stadium through two planted tanks and back to the coastal path.
+const row=69*n,walk:number[]=[];
+for(let x=5;x<=39;x++)if(x>14&&x<22||x>32&&x<39)walk.push(x+row);
+run({type:'path',path:'boardwalk',edging:'timber',tiles:walk});
+const stops:number[]=[];
+for(const [name,a,b,style] of [['Turtle grotto',23,32,'lagoon'],['Parrotfish ledge',6,14,'brass']] as const){
+  const exhibit=s.exhibits.find(e=>e.name===name)!.id;
+  run({type:'gallery',exhibit,gallery:{from:row+a,to:row+b,style}});
+  run({type:'viewPlan',exhibit,plan:{pace:'regular',inside:true}});
+  stops.push(exhibit);
+}
+run({type:'trail',plan:{name:'Reef Trail',color:'lagoon',offer:'featured',stops,markers:'fin'}});
 // Follow the boardwalk with a small understory, then taller groves
 // behind each curve. Leave the beach, stadium doors and paths clear.
 function garden(where:(x:number,y:number)=>boolean, mix:PropId[],margin=false){
@@ -156,6 +169,8 @@ function garden(where:(x:number,y:number)=>boolean, mix:PropId[],margin=false){
     .filter(p=>sim.preview({type:'prop',items:[p]}).ok);
   if(items.length)run({type:'prop',items});
 }
+garden((x,y)=>x>14&&x<39&&y>=67&&y<73,
+  ['royal_palm','banana','monstera','elephant_ear','maidenhair','bromeliad']);
 const grove=loose(48,75,8,1.31,49);
 garden((x,y)=>grove(x,y)||x>=39&&x<=56&&y>=67&&y<71||Math.abs(x-48)<5&&y>75&&y<84,
   ['coconut','royal_palm','banana','monstera','elephant_ear','philodendron','hibiscus','bromeliad','maidenhair']);
@@ -180,6 +195,12 @@ setOpeningRules(sim,{...d,openingView});
 const store=openStore(),code=await store.pack(saveSim(playOpening(sim)));
 const live=loadSim(await store.unpack(code));
 assert.equal(saveSim(editOpening(live)),saveSim(sim));
+assert.equal(pathDistance(live,row+5,row+39),34);
+for(const id of stops){
+  const e=live.d.byId.exhibit(id)!;
+  assert.ok(e.viewPlan?.inside&&e.gallery&&doorways(live,e.gallery).every(q=>q.open&&q.linked));
+}
+assert.deepEqual(live.state.trails?.[0].stops,stops);
 const bill=events(live);
 assert.ok(bill.every(p=>!p.issue));
 assert.equal(new Set(bill.map(q=>q.home?.id)).size,4);

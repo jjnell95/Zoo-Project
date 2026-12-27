@@ -1,3 +1,4 @@
+import { galleryFloor } from './gallery-height.ts';
 // Probe the floor along a swimmer's body. Only rigid specimens count.
 // Keep the thin part of a sponge or stem from raising a whole tile.
 // A flexible meadow is swimmable, an overhang has a wider footprint.
@@ -65,6 +66,11 @@ export function tankBed(s:Sim,a:Pick<Animal,'id'|'x'|'y'|'z'|'heading'|'exhibit'
     }
     const b=d.buildingAt[t]?d.byId.building(d.buildingAt[t]):undefined;
     if(b&&b.id!==opening&&b.def!=='float_toy')sample(i+.5-x,j+.5-y,.423,b.def==='kelp_thicket'?.142:BUILDINGS[b.def].height);
+  }
+  const g=d.byId.exhibit(a.exhibit)?.gallery;
+  if(g){
+    floor=Math.max(floor,galleryFloor(w.w,g,a,body));
+    if(lead)ahead=Math.max(ahead,galleryFloor(w.w,g,a,body,lead));
   }
   return {floor,ahead:Math.max(floor,ahead),bend};
 }

@@ -19,7 +19,7 @@ export function trailStop(s:Sim,id:number):TrailStop{
   const home=field(s,entranceTile(s)),views=guestViews(s,e);
   let tile=-1,best=-Infinity;
   for(const v of views){
-    const score=v.quality+(e.viewPlan?.side===v.side ? .34:0)-Math.min(.135,.004*home[v.tile]);
+    const score=v.quality+((v.inside?e.viewPlan?.inside:e.viewPlan?.side===v.side) ? .34:0)-Math.min(.135,.004*home[v.tile]);
     if(score>best){tile=v.tile;best=score;}
   }
   const issue=tile<0?'No viewing path':e.viewPlan?.pace==='pause'?'Visits paused':!s.d.animalsIn(id).length?'No residents':undefined;

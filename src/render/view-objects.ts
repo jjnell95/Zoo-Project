@@ -561,10 +561,10 @@ export class Barriers {
   private pool(key: string, g: THREE.BufferGeometry, o: PoolOpts): Pool { let p = this.pools.get(key); if (!p) this.pools.set(key, p = new Pool(this.scene, g, o)); return p; }
   /** Only light fences sag. Masonry and glass crack where they stand. */
   private lean(e: number, id: BarrierId, cond: number) { return cond < 40 && SAGS.has(id) ? (hash2(e, 4) - 0.5) * 0.34 * (1 - cond / 50) : 0; }
-  sync(sim: Sim): void {
+  sync(sim: Sim,portals?:ReadonlySet<number>): void {
     const w = sim.state.world, gates = new Set(sim.state.exhibits.map(e => e.gate)), n = w.barrier.length;
     for (let e = 0; e < n; e++) {
-      const type = w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
+      const type = portals?.has(e)?0:w.barrier[e], had = this.all.get(e); if (!type && !had) continue;
       const id = BARRIER_IDS[type - 1], gate = gates.has(e), flip = type ? barrierFlip(sim, this.ground, e, id) : false;
       const wet=type?wetFaces(w,e,id,this.ground.relief.tank):0;
       if (had && had.type === type && had.gate === gate && had.flip === flip && had.wet===wet) continue;

@@ -1,10 +1,11 @@
+import { galleryAt, galleryStride } from '../core/gallery.ts';
 import { atTrailStop, endTrail, followTrail, markTrail, offerTrail } from './guest-trails.ts';
 import { LAST_CALL, STOP, WALK } from './trail-planner.ts';
 import { canFor } from './bin-reach.ts';
 import { allocateSeats, roomInStands } from './show-seats.ts';
 import { STAIRS } from '../core/marine.ts';
 import { guidePick, listings, stillGoing } from './park-guide.ts';
-import { viewArrival, viewOutcome, viewingSide } from './visiting.ts';
+import { throughGlass, viewArrival, viewOutcome, viewingSide } from './visiting.ts';
 import type { Missed } from '../core/visiting.ts';
 import { available, lineOutcome } from './admissions.ts';
 import { published } from './paleontology.ts';
@@ -225,7 +226,7 @@ function atGate(s: Sim, g: GuestGroup, v: Visit): void {
 function lane(s: Sim, g: GuestGroup, v: Visit, tile: number, next: number): [number, number] {
   const w = s.state.world.w, x = tile % w, y = (tile / w) | 0;
   if (v.off) return [x + 0.5, y + 0.5];
-  const off = 0.03 + 0.29 * hash2(g.id, 17);
+  const off = galleryAt(s,tile) ? .056+.06*hash2(g.id,17) : 0.03 + 0.29 * hash2(g.id, 17);
   let ox = 0, oy = 0;
   const dx = x - v.at % w, dy = y - ((v.at / w) | 0);
   if (Math.abs(dx) + Math.abs(dy) === 1) { ox -= dy * off; oy += dx * off; }
@@ -274,7 +275,8 @@ function advance(s: Sim, g: GuestGroup, v: Visit, speed: number): 'going' | 'the
 /** What a new tile brings: scenery, litter, a bin for the wrapper. */
 function onTile(s: Sim, g: GuestGroup, v: Visit, tile: number): void {
   const w = s.state.world;
-  if (w.path[tile]) v.at = tile;
+  if(v.passage||s.d.exhibitAt[tile])throughGlass(s,g,tile);
+  if (w.path[tile]||walkable(s,tile)) v.at = tile;
   if(s.d.buildingAt[tile]&&(v.cooledUntil??0)<=s.state.tick&&today(s).weather==='hot'){
     const arch=s.d.byId.building(s.d.buildingAt[tile]);
     if(arch?.def==='mist_arch'&&arch.open){
@@ -703,10 +705,11 @@ function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number): bo
   const side=e.viewPlan?.side,where=side===undefined?undefined:viewingSide(s.state.world,e);
   for (const p of spots(s, e.id)) {
     const q = worth(s, p), n = d.spot.get(p.tile) ?? 0, far = steps[p.tile];
-    if (q <= 0.03 || far === FAR || n >= PER_SPOT + 2) continue;
+    if (q <= 0.03 || far === FAR || n >= (s.d.exhibitAt[p.tile]===e.id ? 2 : PER_SPOT + 2)) continue;
     let gap = herd.length ? Infinity : 0;
     for (const a of herd) gap = Math.min(gap, dist(a.x, a.y, p.x, p.y));
-    const invite=where&&where(p.tile)===side?Math.min(43,q*105)*Math.max(0,1-n*.25):0;
+    const chosen=s.d.exhibitAt[p.tile]===e.id?e.viewPlan?.inside:where&&where(p.tile)===side;
+    const invite=chosen?Math.min(43,q*105)*Math.max(0,1-n*.25):0;
     const marked=rail===p.tile?Math.max(0,24-n*8):0;
     const u = invite + marked + q * 46 - n * 11 - far * 0.8 - Math.min(40, Math.max(0, gap - 4) * 8) + rand(s.state) * 9;
     if (u > top) { top = u; best = p; }
@@ -724,6 +727,11 @@ function takeSpot(s: Sim, g: GuestGroup, v: Visit, e: Exhibit, rail?:number): bo
 const ROW: [number, number][] = [[0, 0.2], [-0.31, 0.24], [0.31, 0.24], [-0.17, -0.16], [0.18, -0.18], [0.02, -0.34], [-0.36, -0.1]];   // [sideways, forward]
 function standAt(s: Sim, p: ViewSpot, v: Visit): [number, number] {
   const cx = v.via ? p.x : tx(s.state.world, p.tile) + 0.5, cy = v.via ? p.y : ty(s.state.world, p.tile) + 0.5;
+  const tube=galleryAt(s,p.tile);
+  if(tube){
+    const sign=v.slot%2?1:-1;
+    return galleryStride(s.state.world.w,tube)===1?[cx+.12*sign,cy+.229*sign]:[cx+.229*sign,cy+.12*sign];
+  }
   const dx = p.lookX - cx, dy = p.lookY - cy, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, [side, fwd] = ROW[v.slot % ROW.length];
   return [clamp(cx - uy * side + ux * fwd, Math.floor(cx) + 0.1, Math.floor(cx) + 0.9), clamp(cy + ux * side + uy * fwd, Math.floor(cy) + 0.1, Math.floor(cy) + 0.9)];
 }

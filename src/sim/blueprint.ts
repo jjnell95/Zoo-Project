@@ -1,3 +1,4 @@
+import { galleryCost, galleryFits, galleryTiles, mapGallery } from '../core/gallery.ts';
 import { isSchedule, type Schedule } from '../core/events.ts';
 import { isViewPlan } from '../core/visiting.ts';
 import { isProgram, tourProgram } from '../core/marine.ts';
@@ -45,7 +46,7 @@ function turned(p: Blueprint, rot: Rot, flip: boolean): Blueprint {
     name: p.name, w, h, soil: spread(p.soil), path: spread(p.path), ...(p.edging ? { edging: spread(p.edging) } : {}), fence: p.fence.map(([e, id]) => [edge(e), id]),
     plants: p.plants.map(q => { const [x, y] = go(q.x, q.y); return { ...q, x, y, rot: angle((flip ? -q.rot : q.rot) + (4 - rot) * Math.PI / 2) }; }),
     stands: p.stands.map(b => { const [bw, bd] = footprint(BUILDINGS[b.def], b.rot), [x, y] = go(b.x + bw / 2, b.y + bd / 2), [fw, fd] = rot % 2 ? [bd, bw] : [bw, bd]; return { ...b, x: Math.round(x - fw / 2), y: Math.round(y - fd / 2), rot: face(b.rot), ...(b.course?{course:turnCourse(b.course,rot,flip)}:{}) }; }),
-    rooms: p.rooms.map(r => ({ ...r, ...(r.viewPlan?.side!==undefined?{viewPlan:{...r.viewPlan,side:face(r.viewPlan.side)}}:{}), at: tile(r.at), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
+    rooms: p.rooms.map(r => ({ ...r, ...(r.viewPlan?.side!==undefined?{viewPlan:{...r.viewPlan,side:face(r.viewPlan.side)}}:{}), at: tile(r.at), ...(r.gallery?{gallery:mapGallery(r.gallery,tile)}:{}), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
   };
   if (p.rise) { const rise = out.rise = new Array<number>(p.rise.length); p.rise.forEach((l, v) => { const [x, y] = go(v % (p.w + 1), Math.floor(v / (p.w + 1))); rise[y * (w + 1) + x] = l; }); }
   return out;
@@ -123,6 +124,7 @@ function readArea(s:Sim,area:Area,part:PrintPart,portable:boolean):Taken|string{
     const i = edgeInfo(w, e.gate < 0 ? 0 : e.gate), t = e.tiles[0], room: PrintRoom = { at: (Math.floor(t / w.w) - y0) * pw + t % w.w - x0 }, species = lodger(s, e);
     if (species) room.species = species;
     if (e.viewPlan) room.viewPlan={...e.viewPlan};
+    if (e.gallery) room.gallery=mapGallery(e.gallery,t=>(Math.floor(t/w.w)-y0)*pw+t%w.w-x0);
     if (e.community) { room.community=[...e.community]; room.species=e.community[0]; }
     if (e.groups && room.species && validGroups(e.groups,room.community??[room.species])) room.groups=structuredClone(e.groups);
     if (e.family && room.species && (room.community??[room.species]).some(canAdoptFamily)) room.family=true;
@@ -169,7 +171,7 @@ function choose(t: Taken, part: PrintPart): Taken | string {
   const held = p.fence.filter(([e]) => fence(e) && edgeTiles(p, e).some(on));
   const print: Blueprint = {
     name: p.name, w, h, soil: cut(earth), path: cut(path), ...(p.edging && path.some((id, i) => id && on(i) && p.edging![i]) ? { edging: cut(p.edging) } : {}), fence: held.map(([e, id]) => [edge(e), id]), plants: plants.map(({ q }) => ({ ...q, x: q.x - x0, y: q.y - y0 })), stands: stands.map(({ b }) => ({ ...b, x: b.x - x0, y: b.y - y0 })),
-    rooms: rooms.map(r => ({ ...r, at: tile(r.at), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
+    rooms: rooms.map(r => ({ ...r, at: tile(r.at), ...(r.gallery?{gallery:mapGallery(r.gallery,tile)}:{}), ...(r.feedingSpot===undefined?{}:{feedingSpot:tile(r.feedingSpot)}), ...(r.gate === undefined ? {} : { gate: edge(r.gate) }) })),
   };
   if (p.rise && part !== 'built') {
     // Corners that touch nothing of the blueprint say nothing about its hills.
@@ -206,7 +208,7 @@ function hillCost(p: Blueprint): number {
 }
 /** What all of it costs on bare, level ground that is nothing like it. */
 export function printCost(p: Blueprint): number {
-  let n = hillCost(p); for (const t of p.soil) if (t) n += TERRAIN[t].cost; for (const t of p.path) if (t) n += PATHS[t].cost; for (const t of p.edging ?? []) if (t) n += EDGINGS[t].cost; for (const [, id] of p.fence) n += BARRIERS[id].cost;
+  let n = hillCost(p)+p.rooms.reduce((sum,r)=>sum+(r.gallery?galleryCost(p.w,r.gallery):0),0); for (const t of p.soil) if (t) n += TERRAIN[t].cost; for (const t of p.path) if (t) n += PATHS[t].cost; for (const t of p.edging ?? []) if (t) n += EDGINGS[t].cost; for (const [, id] of p.fence) n += BARRIERS[id].cost;
   for (const q of p.plants) n += PROPS[q.def].cost; for (const b of p.stands) n += BUILDINGS[b.def].cost; return n;
 }
 export const printUpkeep = (p: Blueprint): number => p.stands.reduce((n, b) => n + BUILDINGS[b.def].upkeep, 0);
@@ -253,7 +255,9 @@ export function soundPrint(p: Blueprint): boolean {
     if(r.family!==undefined&&(r.family!==true||!r.species||!(r.community??[r.species]).some(canAdoptFamily)))return false;
     if(r.name!==undefined && (!r.name || cleanText(r.name,40)!==r.name)) return false;
     const floor=roomTiles(p,r);
-    if(r.viewPlan!==undefined&&!isViewPlan(r.viewPlan))return false;
+    if(r.viewPlan!==undefined&&(!isViewPlan(r.viewPlan)||r.viewPlan.inside&&!r.gallery))return false;
+    if(r.gallery!==undefined&&(!r.salinity||!galleryFits(p.w,p.h,floor,r.gallery)||
+        !galleryTiles(p.w,r.gallery).every(t=>clearForFood(p,r,t))))return false;
     if(r.feedingSpot!==undefined&&(!floor.includes(r.feedingSpot)||!clearForFood(p,r,r.feedingSpot)))return false;
     for (const t of floor) { const x = t % p.w, y = Math.floor(t / p.w); if (homes.has(t) || !c[t] || p.path[t]) return false; homes.add(t); if ((!x || !y || x === p.w - 1 || y === p.h - 1) && tileEdges(p, x, y).some((e, d) => !edges.has(e) && edgeTiles(p, e)[d === 0 || d === 3 ? 0 : 1] < 0)) return false; }
   }

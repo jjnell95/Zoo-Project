@@ -1,3 +1,4 @@
+import { galleryAt, galleryEnds, galleryStride, galleryTiles } from '../core/gallery.ts';
 // Walking on paths: one breadth-first distance field per destination, kept until the ground under it changes.
 import { links, travelField, type Links } from './transport.ts';
 import type { Sim, BarrierDef, Building, Exhibit, TransitLine } from '../core/types.ts';
@@ -44,7 +45,7 @@ export const tileLevel = (s: Sim, x: number, y: number) => {
 };
 /** A path tile nobody has built on. Benches and other onPath furniture do not count as building on it. */
 export function walkable(s: Sim, tile: number): boolean {
-  return tile >= 0 && !!s.state.world.path[tile] && unbuilt(s, tile);
+  return tile >= 0 && (!!s.state.world.path[tile] || !!galleryAt(s,tile)) && unbuilt(s, tile);
 }
 /** Nothing solid stands there, so a path on it can be walked on. */
 function unbuilt(s: Sim, tile: number): boolean {
@@ -57,7 +58,19 @@ function unbuilt(s: Sim, tile: number): boolean {
 /** The tile next door in DIRS[d], or -1 where the map ends, a fence stands or the bank is too steep. Whether there is a path to step on is another question. */
 export function nextDoor(s: Sim, x: number, y: number, d: number): number {
   const w = s.state.world, nx = x + DIRS[d][0], ny = y + DIRS[d][1];
-  return !inside(w, nx, ny) || w.barrier[tileEdges(w, x, y)[d]] || Math.abs(tileLevel(s, nx, ny) - tileLevel(s, x, y)) > MAX_STEP ? -1 : idx(w, nx, ny);
+  if(!inside(w,nx,ny)||Math.abs(tileLevel(s,nx,ny)-tileLevel(s,x,y))>MAX_STEP)return -1;
+  const a=idx(w,x,y),b=idx(w,nx,ny);
+  // The sheltering glass remains intact for the inhabitants. A person
+  // can pass through a tank wall only along the axis of the tube.
+  const here=galleryAt(s,a),there=galleryAt(s,b);
+  if(here||there){
+    const span=Math.abs(b-a);
+    if(here&&galleryStride(w.w,here)!==span||there&&galleryStride(w.w,there)!==span)return -1;
+    if(!here&&s.d.exhibitAt[a]||!there&&s.d.exhibitAt[b])return -1;
+    if(here&&there&&here!==there&&tileLevel(s,nx,ny)!==tileLevel(s,x,y))return -1;
+    return b;
+  }
+  return w.barrier[tileEdges(w,x,y)[d]]?-1:b;
 }
 
 function rebuild(s: Sim, open: Uint8Array): void {
@@ -350,7 +363,7 @@ function surroundings(s: Sim, c: Cache, exhibit: number): number {
 }
 
 /** Uncached sightlines for a proposed floor and its new walls. */
-export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'>|undefined): Pick<View, 'spots' | 'all'> {
+export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'|'gallery'>|undefined): Pick<View, 'spots' | 'all'> {
   if (!e || !e.tiles.length) return { spots: [], all: [] };
   const w = s.state.world, mine = new Set(e.tiles);
   // A blind or deck lends its position to the path tile at its door, while it is open.
@@ -371,8 +384,15 @@ export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'>|undefined): Pick<View
     for (let oy = -VIEW_RANGE; oy <= VIEW_RANGE; oy++) for (let ox = -VIEW_RANGE; ox <= VIEW_RANGE; ox++) {
       if (ox * ox + oy * oy > VIEW_RANGE * VIEW_RANGE + 1 || !inside(w, x + ox, y + oy)) continue;
       const i = idx(w, x + ox, y + oy);
-      if (!mine.has(i) && walkable(s, i)) cand.add(i);
+      if (!mine.has(i) && w.path[i] && walkable(s, i)) cand.add(i);
     }
+  }
+  if(e.gallery){
+    const line=galleryTiles(w.w,e.gallery);
+    for(const t of galleryEnds(w.w,w.h,e.gallery))cand.delete(t);
+    // Leave the doorways clear where there is room. Interior viewing
+    // spots go through the usual plant, sight, crowd and animal checks.
+    for(const t of line.length>3?line.slice(1,-1):line)if(walkable(s,t))cand.add(t);
   }
   for (const door of lookouts.keys()) if (!mine.has(door)) cand.add(door);
 

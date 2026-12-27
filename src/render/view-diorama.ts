@@ -1,3 +1,5 @@
+import { passageModel } from './view-gallery.ts';
+import { glassRoof } from '../sim/gallery-height.ts';
 // A blueprint as a model on a table: the design built from the real parts, on a block cut out of its own ground. Only for pictures, so every thing in
 // it is one plain mesh for one single frame.
 import * as THREE from 'three';
@@ -88,7 +90,8 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
   const put = (s: THREE.BufferGeometry | null | undefined, m: THREE.Material, at: THREE.Matrix4, coat: Coat = [null, null]) => { if (!s) return; const o = new THREE.Mesh(own(s, coat), m); o.matrixAutoUpdate = false; o.matrix.copy(at); if (m === inks.leaf) o.customDepthMaterial = inks.depth; o.castShadow = m === inks.solid || m === inks.leaf; o.receiveShadow = o.castShadow; root.add(o); }, mm = new THREE.Matrix4();
   for (const b of p.stands) { const s = buildingShape(b.def as BuildingId, b.facade), o = buildingSpot(sim, b.def, b.x, b.y, b.rot), coat = coatOf({ colors }, b), at = mm.makeRotationY(o.turn).setPosition(o.x, o.y, o.z); put(s.body, inks.solid, at, coat); put(s.spin, inks.solid, at, coat); put(s.glow, inks.lit, at); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(o.x, o.y + BUILDINGS[b.def].height * 1.05, o.z)); }
   const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
-  for (const [e, id] of p.fence) { const s = barrierShape(id as BarrierId, gates.has(e),e,wetFaces(p,e,id,full)), at = barrierMatrix(sim, e, mm, 0, fenceFlip(p, e, id)); put(s.body, inks.solid, at, [stains.get(e) ?? null, null]); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(at.elements[12], at.elements[13] + barrierHeight(id), at.elements[14])); }
+  const ports=passageModel(sim,(shape,poses)=>{for(const at of poses)put(shape,inks.solid,at);});
+  for (const [e, id] of p.fence) { if(ports?.has(e))continue; const s = barrierShape(id as BarrierId, gates.has(e),e,wetFaces(p,e,id,full)), at = barrierMatrix(sim, e, mm, 0, fenceFlip(p, e, id)); put(s.body, inks.solid, at, [stains.get(e) ?? null, null]); put(s.glass, inks.pane, at); points.push(new THREE.Vector3(at.elements[12], at.elements[13] + barrierHeight(id), at.elements[14])); }
   const big = (q: Omit<Prop, 'id'>) => PROPS[q.def].height * q.scale, plants = p.plants.length > MOST ? [...p.plants].sort((a, b) => big(b) - big(a)).slice(0, MOST) : p.plants;
   for (const [index,q] of plants.entries()) {
     const i = Math.floor(q.y)*p.w + Math.floor(q.x), [x,z] = besidePath(sim,q.def,q.x,q.y);
@@ -109,7 +112,8 @@ export function diorama(root: THREE.Object3D, p: Blueprint, inks: DioramaInks, c
       model.scale.setScalar(q.scale);
       const box=new THREE.Box3().setFromObject(model), height=box.max.y-box.min.y;
       const surface=groundY(world,q.x,q.z)-(q.wet?WATER_DROP:0);
-      const y=surface+(room.salinity?Math.max(0,Math.min(TANK_DEPTH-height,(q.swimHeight??TANK_DEPTH*.54)-height/2)):q.wet?-height*.51:0);
+      const floor=room.gallery?glassRoof(p.w,room.gallery,q.x,q.z,.24):0;
+      const y=surface+(room.salinity?Math.max(floor,Math.min(TANK_DEPTH-height,(q.swimHeight??TANK_DEPTH*.54)-height/2)):q.wet?-height*.51:0);
       model.position.set(q.x,y-box.min.y,q.z);
       root.add(model);
       points.push(new THREE.Vector3(q.x,y+height,q.z));

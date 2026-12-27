@@ -1,3 +1,4 @@
+import { GALLERY_STYLES } from '../core/gallery.ts';
 import { isSchedule, MAX_DELAY } from '../core/events.ts';
 import { VISITING } from '../core/visiting.ts';
 import { ACT_IDS, MAX_ACTS, isProgram } from '../core/marine.ts';
@@ -24,7 +25,7 @@ export const MAX_CODE = 120_000;
 const FULL = 629;
 /** What follows the rooms, each part behind its own number, and only when there is something to say. A reader that does not know a number says the code is from a newer version. */
 // 2 is reserved. Designs follow the optional appearance fields.
-const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12;
+const LOOKS = 1, DESIGNS = 3, TITLES = 4, GROUPS = 5, FAMILIES = 6, MEALS = 7, COMPOSITIONS = 8, COURSES = 9, PROGRAMS = 10, VISITS = 11, SCHEDULES = 12, PASSAGES = 13;
 // Part order is part of the file format. Append future options to the end.
 const parts = [ROOFS, WALLS, SHADES, TOPS].map(menu => Object.keys(menu));
 
@@ -67,7 +68,8 @@ export function printCode(p: Blueprint): string {
   const programs=p.stands.flatMap((b,i)=>b.program?[{i,show:b.program}]:[]);
   const visits=p.rooms.flatMap((r,i)=>r.viewPlan?[{i,plan:r.viewPlan}]:[]);
   const dates=p.stands.flatMap((b,i)=>b.schedule?[{i,plan:b.schedule}]:[]);
-  const further=courses.length||programs.length||visits.length||dates.length;
+  const galleries=p.rooms.flatMap((r,i)=>r.gallery?[{i,g:r.gallery}]:[]);
+  const further=courses.length||programs.length||visits.length||dates.length||galleries.length;
   const living=families.length||meals.length||groups.length||further;
   // Every optional section requires its predecessors, including an
   // empty paint section when a plain room only carries visit settings.
@@ -116,7 +118,7 @@ export function printCode(p: Blueprint): string {
     o.num(COURSES);o.num(courses.length);
     for(const {i,from:[u,v]} of courses){o.num(i);o.num(u+MAX_COURSE);o.num(v+MAX_COURSE);}
   }
-  if(programs.length||visits.length||dates.length){
+  if(programs.length||visits.length||dates.length||galleries.length){
     o.num(PROGRAMS);o.num(programs.length);
     for(const {i,show} of programs){
       o.num(i); o.text(show.title); o.num(show.days==='monthly'?31:show.days); o.num(+(show.stage==='tank'));
@@ -124,15 +126,21 @@ export function printCode(p: Blueprint): string {
       for(const a of show.acts)o.num(ACT_IDS.indexOf(a));
     }
   }
-  if(visits.length||dates.length){
+  if(visits.length||dates.length||galleries.length){
     o.num(VISITS);o.num(visits.length);
     for(const {i,plan} of visits){
-      o.num(i);o.num(VISITING.indexOf(plan.pace));o.num(plan.side===undefined?0:plan.side+1);
+      o.num(i);o.num(VISITING.indexOf(plan.pace));o.num(plan.inside?5:plan.side===undefined?0:plan.side+1);
     }
   }
-  if(dates.length){
+  if(dates.length||galleries.length){
     o.num(SCHEDULES);o.num(dates.length);
     for(const {i,plan} of dates){o.num(i);o.num(plan.delay??0);o.num((plan.days??0)+(plan.inGuide?32:0));}
+  }
+  if(galleries.length){
+    o.num(PASSAGES);o.num(galleries.length);
+    for(const {i,g} of galleries){
+      o.num(i);o.num(g.from);o.num(g.to);o.num(GALLERY_STYLES.indexOf(g.style));
+    }
   }
   const h = check(o.bytes, o.bytes.length); o.bytes.push(h & 255, h >> 8);
   let s = ''; for (let i = 0; i < o.bytes.length; i += 4096) s += String.fromCharCode(...o.bytes.slice(i, i + 4096));
@@ -269,8 +277,8 @@ export function readPrintCode(text: unknown): Blueprint | string {
       for(let k=i.num(rooms.length);k>0;k--){
         const r:PrintRoom=pick(rooms,i.num());
         if(r.viewPlan)return damaged;
-        const pace=pick(VISITING,i.num()),side=i.num(4);
-        r.viewPlan={pace,...(side?{side:(side-1) as 0|1|2|3}:{})};
+        const pace=pick(VISITING,i.num()),side=i.num(5);
+        r.viewPlan={pace,...(side===5?{inside:true as const}:side?{side:(side-1) as 0|1|2|3}:{})};
       }
     }
     if(i.at<n){
@@ -281,6 +289,14 @@ export function readPrintCode(text: unknown): Blueprint | string {
         const plan={...(delay?{delay}:{}),...(days?{days}:{}),...(flags&32?{inGuide:true}:{})};
         if(b.schedule||!isSchedule(b.def,plan))return damaged;
         b.schedule=plan;
+      }
+    }
+    if(i.at<n){
+      if(i.num()!==PASSAGES)return newer;
+      for(let k=i.num(rooms.length);k>0;k--){
+        const r:PrintRoom=pick(rooms,i.num());
+        if(r.gallery)return damaged;
+        r.gallery={from:i.num(),to:i.num(),style:pick(GALLERY_STYLES,i.num())};
       }
     }
     const p: Blueprint = { name: name || 'Blueprint', w, h, soil: tiles, path: paths, ...(edging ? { edging } : {}), fence: rails, plants, stands, rooms, ...(rise ? { rise } : {}) };

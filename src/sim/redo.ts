@@ -15,6 +15,7 @@ function restore<T extends object>(now: T, was: T): T { for (const k of Object.k
 export function snapshot(c: SimCore, ed: Edit): () => void {
   const s = c.state, props = s.props.slice(), buildings = s.buildings.slice(), messages = s.messages.slice(), { ruins, fallen, money, nextId } = s, { escapes } = s.counters, { rev } = c;
   const exhibits = s.exhibits.map(e => [e, { ...e }] as const), animals = s.animals.map(a => [a, { ...a }] as const), staff = s.staff.map(p => [p, p.assigned] as const), ledger = { ...s.ledger }, shed = s.post && { ...s.post.shed };
+  const displaced=ed.displaced&&[...ed.displaced.keys()].map(g=>[g,{...g}] as const);
   const trails=s.trails;
   const marks=ed.cmd?.type==='shift'?
     [...trails??[],...s.guests.flatMap(g=>g.trail?[g.trail]:[])].map(t=>[t,t.stops] as const):[];
@@ -33,6 +34,7 @@ export function snapshot(c: SimCore, ed: Edit): () => void {
     const here = new Set(exhibits.map(([e]) => e.id)); for (const id of was.keys()) if (!here.has(id)) known.add(id);
     fill(s.exhibits, exhibits.map(([e]) => e));
     if (known.size) { c.d.exhibitAt.fill(0); for (const e of s.exhibits) for (const i of e.tiles) c.d.exhibitAt[i] = e.id; }
+    if(displaced)for(const [g,copy] of displaced)restore(g,copy);
     for (const [a, copy] of animals) restore(a, copy);
     for (const [p, list] of staff) p.assigned = list;
     for (const [b, paint, words, facade, course, program, inGuide, rot] of looks) {

@@ -1,3 +1,4 @@
+import { galleryTiles, galleryFits } from '../core/gallery.ts';
 import { growsOn } from '../core/roots.ts';
 import { BARRIERS, BARRIER_IDS, PROPS } from '../content/index.ts';
 import { edgeTiles, tileEdges } from '../core/grid.ts';
@@ -58,6 +59,7 @@ export function boundaryLocks(s:Sim){
   const locks=new Map<number,string>();
   for(const [t,name] of animalTiles(s))locks.set(t,'Wait for '+name+' to move away from this tile.');
   for(const e of s.state.exhibits){
+    if(e.gallery)for(const t of galleryTiles(s.state.world.w,e.gallery))locks.set(t,'Move the aquarium passage in '+e.name+' first.');
     if(e.feedingSpot!==undefined)locks.set(e.feedingSpot,'Move the feeding spot in '+e.name+' first.');
     if(e.gateManual&&e.gate>=0)for(const t of edgeTiles(s.state.world,e.gate))
       locks.set(t,'Move the service gate on '+e.name+' first.');
@@ -165,6 +167,7 @@ export function redraw(s:Sim,cmd:ResizeOrder):Redraw|string{
     if(!room||room.tiles.length!==tiles.length||tiles.some(t=>label[t]!==k))
       return 'Keep '+e.name+' in one connected piece, closed on every side.';
     if(e.tank!==room.tank)return 'Keep the original kind of enclosure on each side.';
+    if(e.gallery&&!galleryFits(w.w,w.h,room.tiles,e.gallery))return 'Keep both ends of the passage on the outer wall of '+e.name+'.';
     result.rooms.push({...e,tiles:room.tiles});
   }
   if(regions.length!==s.state.exhibits.length||(!other&&give.some(t=>label[t]>=0)))

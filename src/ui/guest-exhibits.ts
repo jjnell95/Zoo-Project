@@ -27,7 +27,8 @@ function advice(s:Sim,row:Viewing){
   if(!row.herd.length)return 'Add residents or pause new stops while this exhibit is empty.';
   if(!row.seats.length)return lookIn(s,row.e.id)==='cut'?'Connect the viewing path to the entrance.':
     'Add a connected path with a clear view of the animals.';
-  if(row.e.viewPlan?.side!==undefined&&!row.seats.some(t=>t.side===row.e.viewPlan!.side))
+  if(row.e.viewPlan?.inside&&!row.seats.some(t=>t.inside))return 'Connect the passage to the entrance to make it a viewing stop.';
+  if(row.e.viewPlan?.side!==undefined&&!row.seats.some(t=>!t.inside&&t.side===row.e.viewPlan!.side))
     return 'This side has no reachable viewing spot. Guests can still use the other sides.';
   if(row.main&&row.rate!==null&&row.rate<90){
     return ({empty:'Some guests arrived before the animals.',hiding:'Leave the animals a retreat. Try quiet visits or a second view.',
@@ -40,7 +41,7 @@ function advice(s:Sim,row:Viewing){
 
 /** The map uses the actual stops a walking guest can pick, with the
  * same compass orientation as the placement map and the Views layer. */
-function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot)=>void){
+function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot|'inside')=>void){
   const w=s.state.world,e=row.e;
   const canvas=h('canvas',{width:848,height:278,role:'img','aria-label':'Viewing spots at '+e.name});
   const g=canvas.getContext('2d')!,W=canvas.width,H=canvas.height;
@@ -60,13 +61,21 @@ function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot)=>voi
   mask.rect(0,0,W,H);
   for(const t of e.tiles)mask.rect(X(tx(w,t)),Y(ty(w,t)),step,step);
   g.fillStyle='#062d2a86';g.fill(mask,'evenodd');
+  if(e.gallery){
+    const {from,to}=e.gallery;
+    g.beginPath();
+    g.moveTo(X(tx(w,from)+.5),Y(ty(w,from)+.5));
+    g.lineTo(X(tx(w,to)+.5),Y(ty(w,to)+.5));
+    g.lineCap='round';g.lineWidth=.8*step;g.strokeStyle='#145565';g.stroke();
+    g.lineWidth=.54*step;g.strokeStyle=e.viewPlan?.inside?'#ffd573':'#a4e8eb';g.stroke();
+  }
   for(const a of row.herd){dot(X(a.x),Y(a.y),'#162c26',r*.864);dot(X(a.x),Y(a.y),'#fff8d6',r*.586);}
   const seats=row.seats.map(seat=>{
     const {tile,groups,side}=seat;
-    const x=X(tx(w,tile)+.5),y=Y(ty(w,tile)+.5),chosen=side===e.viewPlan?.side;
+    const x=X(tx(w,tile)+.5),y=Y(ty(w,tile)+.5),chosen=seat.inside?e.viewPlan?.inside:side===e.viewPlan?.side;
     dot(x,y,'#153e37',r*1.22);
     if(chosen)dot(x,y,'#fff9e0',r*1.05);
-    dot(x,y,groups>=4?'#ff906a':groups?'#ffcd57':'#65ebce',chosen?r*.706:r*.91);
+    dot(x,y,groups>=(seat.inside?2:4)?'#ff906a':groups?'#ffcd57':'#65ebce',chosen?r*.706:r*.91);
     return {x,y,seat};
   });
   function closest(event:MouseEvent){
@@ -82,9 +91,9 @@ function nearby(s:Sim,paper:HTMLCanvasElement,row:Viewing,choose:(side:Rot)=>voi
   canvas.onmousemove=ev=>{
     const p=closest(ev);
     canvas.style.cursor=p?'pointer':'default';
-    canvas.title=p?'Favor '+names[p.side].toLowerCase()+' · '+plural(p.guests,'guest')+' here or on the way':'';
+    canvas.title=p?'Favor '+(p.inside?'passage':names[p.side].toLowerCase())+' · '+plural(p.guests,'guest')+' here or on the way':'';
   };
-  canvas.onclick=ev=>{const spot=closest(ev);if(spot)choose(spot.side);};
+  canvas.onclick=ev=>{const spot=closest(ev);if(spot)choose(spot.inside?'inside':spot.side);};
   g.textAlign='center';g.font='bold 24px Signika,sans-serif';
   g.lineWidth=6;g.lineJoin='round';g.strokeStyle='#12392e';
   for(const [i,[x,y]] of [[62,34],[98,65],[62,98],[26,65]].entries()){
@@ -116,19 +125,20 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       const out=app.run({type:'viewPlan',exhibit:e.id,plan:next},'click');
       if(!out.ok){status.textContent=out.reason??'No changes made.';return;}
       active=e.id;
-      status.textContent=e.name+' · '+pace[next.pace]+' · '+(next.side===undefined?'Any side':names[next.side]+' preferred');
+      status.textContent=e.name+' · '+pace[next.pace]+' · '+(next.inside?'Passage preferred':next.side===undefined?'Any side':names[next.side]+' preferred');
       render();
     }
-    const preference=(side?:Rot)=>set(side===undefined?{pace:plan.pace}:{pace:plan.pace,side});
+    const preference=(side?:Rot|'inside')=>set(side==='inside'?{pace:plan.pace,inside:true}:side===undefined?{pace:plan.pace}:{pace:plan.pace,side});
     const paces=h('div',{class:'gx-choice',role:'group','aria-label':'New stops'},VISITING.map(v=>
       h('button',{'aria-pressed':String(plan.pace===v),title:info[v],onclick:()=>set({...plan,pace:v})},pace[v])));
     const sides=h('div',{class:'gx-choice',role:'group','aria-label':'Preferred viewing side'},
-      h('button',{'aria-pressed':String(plan.side===undefined),onclick:()=>preference()},'Any side'),
+      h('button',{'aria-pressed':String(plan.side===undefined&&!plan.inside),onclick:()=>preference()},'Any side'),
       names.map((name,i)=>{
-        const count=seats.filter(q=>q.side===i).length;
+        const count=seats.filter(q=>!q.inside&&q.side===i).length;
         return h('button',{disabled:!count,title:plural(count,'connected spot'),'aria-pressed':String(plan.side===i),
           onclick:()=>preference(i as Rot)},name);
-      }));
+      }),e.gallery&&h('button',{'aria-pressed':String(!!plan.inside),disabled:!seats.some(q=>q.inside),
+        title:'Favor stops inside the aquarium',onclick:()=>preference('inside')},'Passage'));
     const counts=(label:string,value:string|number)=>h('div',null,h('b',null,value),h('span',null,label));
     const visit=()=>{depart();app.show({type:'exhibit',id:e.id},undefined,'guests');};
     const title=h('div',{class:'gm-at'},h('b',null,e.name),
@@ -148,6 +158,7 @@ export function guestExhibits(app:App,depart:()=>void,status:HTMLElement,active?
       nearby(s,paper,row,preference),h('small',{class:'gx-key'},h('span',null,'Free'),h('span',null,'In use'),h('span',null,'Busy'),h('span',null,'Animal'),
         plural(seats.length,'reachable spot')),sides,h('small',null,advice(s,row)),
       h('div',{class:'gm-acts'},btn('Go to exhibit',visit,{icon:'crosshair'}),btn('Show views',()=>{visit();app.setOverlay('views');},{icon:'eye'}),
+        e.tank&&btn('Aquarium passage',()=>{depart();app.passage(e.id);},{icon:'crowd'}),
         btn('Start trail',()=>{depart();app.manageGuests('trails',undefined,e.id);},{icon:'signpost'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>{depart();app.editFence(e.id);},{icon:'wall'}),
         !!herd.length&&btn('Feeding spot',()=>{visit();app.feedingSpot(e.id);},{icon:'food'})));

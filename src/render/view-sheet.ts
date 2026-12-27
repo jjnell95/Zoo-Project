@@ -172,14 +172,14 @@ export class Sheet {
   }
   /** A single filtered coat for a changing projection, without margins,
    * multisampling or copies. The ring and its invalidations stay intact. */
-  private movingPaint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number) {
-    const scale = Math.min(.5, 960 / Math.max(w, h));
+  private movingPaint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera|THREE.PerspectiveCamera, w: number, h: number) {
+    const scale = c instanceof THREE.PerspectiveCamera?Math.min(.8,1300/Math.max(w,h)):Math.min(.5, 960 / Math.max(w, h));
     const target = this.preview ??= new THREE.WebGLRenderTarget(1, 1, {
       colorSpace: THREE.SRGBColorSpace, generateMipmaps: false,
       minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
     });
     target.setSize(Math.ceil(w * scale), Math.ceil(h * scale));
-    this.pixelsPerTile.value = target.width / (c.right - c.left);
+    this.pixelsPerTile.value = target.width / (c instanceof THREE.PerspectiveCamera?6:c.right - c.left);
     for (const t of this.twins) t.mesh.geometry = t.of.geometry;
     const was = gl.getRenderTarget(), alpha = gl.getClearAlpha();
     gl.getClearColor(this.clear);
@@ -195,10 +195,10 @@ export class Sheet {
     this.u.uSheetSize.value.set(w, h);
   }
   /** Make sure all the ground this camera sees is painted, `w` by `h` device pixels. The camera must have been snapped. */
-  paint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera, w: number, h: number, dt = 1, moving = false): void {
+  paint(gl: THREE.WebGLRenderer, c: THREE.OrthographicCamera|THREE.PerspectiveCamera, w: number, h: number, dt = 1, moving = false): void {
     this.painted = 0;
-    this.u.uSheetMoving.value = moving;
-    if (moving) return this.movingPaint(gl, c, w, h);
+    this.u.uSheetMoving.value = moving||c instanceof THREE.PerspectiveCamera;
+    if (moving||c instanceof THREE.PerspectiveCamera) return this.movingPaint(gl, c, w, h);
     this.fit(gl, w, h);
     this.u.uSheet.value = this.kept!.texture;
     this.u.uSheetSize.value.set(this.cols * this.side, this.rows * this.side);

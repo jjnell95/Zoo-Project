@@ -1,3 +1,4 @@
+import { galleryTiles } from '../core/gallery.ts';
 import { fitsRefuge } from './refuges.ts';
 // Making room inside an existing exhibit. The ordinary building order
 // still prices and levels the site. These checks are specific to a
@@ -61,6 +62,7 @@ export function busy(s:Sim,b:Building){
 
 export function floorLocks(s:Sim,e:Exhibit,old?:Building){
   const w=s.state.world,locks=new Map<number,string>(),lanes=new Set<number>();
+  if(e.gallery)for(const t of galleryTiles(w.w,e.gallery))locks.set(t,'Keep the aquarium passage clear.');
   for(const [t,name] of animalTiles(s,s.d.animalsIn(e.id)))locks.set(t,'Wait for '+name+' to move away.');
   for(const p of s.state.staff)locks.set(tileOf(w,p),'Leave room for the staff member here.');
   if(e.gate>=0)for(const t of edgeTiles(w,e.gate))locks.set(t,'Leave the service gate clear.');

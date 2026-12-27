@@ -16,6 +16,7 @@ const percent=(rate:number|null)=>rate===null?'—':rate+'%';
 export function sideHistory(row:Viewing,last:boolean,period:(last:boolean)=>void,prefer:(side?:Rot)=>void){
   const {e}=row,{total,unassigned,best,views,comparable,quieter}=compareSides(row,last);
   const plan=e.viewPlan?.side;
+  const passage=(last?e.watchingLast:e.watching)?.gallery;
   function month(previous:boolean){
     const counts=sightingStats(previous?e.watchingLast:e.watching);
     const visitors=previous?e.viewersLast:e.viewers;
@@ -54,10 +55,12 @@ export function sideHistory(row:Viewing,last:boolean,period:(last:boolean)=>void
   const explanation=total.main?missing[total.main]+' · '+num((last?e.watchingLast:e.watching)?.[total.main]??0)+' missed.':'';
   return h('div',{class:'vs-history'},periods,compare,
     h('small',null,'Spots now shows how many viewing spots have room, including groups on their way.'),
+    passage&&h('small',null,'Passage · '+num(passage.entered)+' entered, '+num(passage.crossed)+' crossed, '+
+      num(passage.saw)+' saw animals in '+plural(sightingStats(passage).stops,'completed stop')+'.'),
     unassigned>0&&h('small',null,plural(unassigned,'older visit')+' without a recorded side.'),
     h('div',{class:'vs-note'},h('b',null,suggestion),explanation&&h('small',null,explanation),
       e.viewPlan?.pace==='pause'&&h('small',null,'New stops are paused. A preference will take effect when visits resume.')),
     h('div',{class:'gm-acts'},
       best&&plan!==best.side&&btn('Prefer '+directions[best.side],()=>prefer(best.side),{kind:'main',icon:'check'}),
-      plan!==undefined?btn('Use any side',()=>prefer()):!best&&h('small',null,'No side preferred')));
+      plan!==undefined||e.viewPlan?.inside?btn('Use any side',()=>prefer()):!best&&h('small',null,'No side preferred')));
 }

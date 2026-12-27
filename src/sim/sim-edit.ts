@@ -1,3 +1,4 @@
+import { vacateGlass } from './gallery-safety.ts';
 import { busy } from './furnish.ts';
 import { animalTiles } from './resize-exhibit.ts';
 // Changing the built zoo: every construction goes through here, so derived data stays right and undo can take it back exactly.
@@ -94,6 +95,8 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
     }
   }
   if (changed.size) v.exhibits++;
+  if((t.paths.size||t.edges.size||t.ground.size||built)&&state.guests.length&&
+      (state.exhibits.some(e=>e.tank)||state.guests.some(g=>g.visit?.passage)))vacateGlass(c,ed);
   if (t.ground.size || t.paths.size) c.emit('terrain', { tiles: [...new Set([...t.ground, ...t.paths])] });
   if (t.edges.size) c.emit('barriers', { edges: [...t.edges] });
   if (t.propsIn.length || t.propsOut.length) c.emit('props', { added: t.propsIn, removed: t.propsOut });
@@ -169,6 +172,7 @@ export function undo(c: SimCore): Outcome {
     });
     state.exhibits.splice(0, state.exhibits.length, ...next);
     if (known.size) { d.exhibitAt.fill(0); for (const e of next) for (const i of e.tiles) d.exhibitAt[i] = e.id; }
+    if(ed.displaced)for(const [g,was] of ed.displaced)Object.assign(g,was);
     for (const [id, was] of ed.animals) { const a = d.byId.animal(id); if (a) Object.assign(a, was); }
     for (const [id, was] of ed.assigned) { const s = d.byId.staff(id); if (s) s.assigned = was; }
     state.messages.length = ed.messages; state.counters.escapes = ed.escapes; state.nextId = ed.nextId;

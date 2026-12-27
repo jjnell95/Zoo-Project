@@ -13,6 +13,7 @@ export const stampCount = (g: GuestGroup) => g.visit?.stamps?.length ?? 0;
 export const ACT_ON: Record<GuestNeed, number> = { bladder: 38, thirst: 46, hunger: 44, energy: 54 };
 
 export interface Visit {
+  passage?:number;              // tank ID, negative when entering at the far end
   bottle?: number;              // drinking water still in a refillable bottle
   cooledUntil?: number;         // tick the effect of walking through a mister wears off
   sunhat?: boolean;             // purchased for the outing

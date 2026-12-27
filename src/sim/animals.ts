@@ -1,7 +1,9 @@
+import { clearGallery, mantleOver } from './gallery-height.ts';
+import { octopod } from '../core/octopus.ts';
 import { placeOnReef } from './reef-contact.ts';
 import { releaseRaft } from './otter-raft.ts';
 import { releaseBrood } from './brood.ts';
-import { sleepFloor } from './animal-mind.ts';
+import { bodyFor, sleepFloor } from './animal-mind.ts';
 import { formSchools } from './school.ts';
 import { homeSpecies, pinniped, beachAccess } from './coastal.ts';
 // The life of every animal: arriving, needs, health, breeding, age, and the daily round. What it does from moment to moment
@@ -145,6 +147,13 @@ export function moveAnimals(s: Sim) {
     else if (sp.water === 'aquatic' && !(r&&pinniped(a.species))) { a.act = 'idle'; a.plan = null; }
     else if (r) { behave(s, a, homeSpecies(a.species,false), r, peers, was); if (r.dens.length) sleepFloor(s,a); if (a.plan === 'leave' && a.act === 'idle') breach(s, a, sp); }
     else wander(s, a, sp, peers, was);
+    if(tank){
+      const gallery=s.d.byId.exhibit(a.exhibit)?.gallery;
+      if(gallery){
+        if(octopod(a.species))mantleOver(s.state.world.w,gallery,a);
+        else clearGallery(s.state.world.w,gallery,a,bodyFor(s,a));
+      }
+    }
     if (a.invitedTo && (a.plan!=='toy' || !r || tank)) delete a.invitedTo;
     if(a.raft&&(!tank||a.plan!=='raft'))releaseRaft(s,a);
     if(a.current&&(!tank||a.plan!=='current'))delete a.current;

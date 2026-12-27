@@ -1,3 +1,4 @@
+import { UNDER_GLASS } from './view-underwater.ts';
 // Open water and glass tanks. Ponds are one see-through sheet over a sunk bed. A tank is a block of tinted water
 // that writes depth, so whatever stands behind it stays behind and the glass in front still reads.
 import * as THREE from 'three';
@@ -173,6 +174,7 @@ bool inFront() {
 const TANK_F = /* glsl */`
 precision highp float;
 ${GLSL_NOISE}
+uniform vec4 uBelow;
 varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform float uTime; uniform vec2 uLamp; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform bool uPortrait; uniform float uLevel;
 ${GLSL_MOOD_PARS}
 ${IN_FRONT}
@@ -210,7 +212,7 @@ void skim(inout float white, inout vec3 through, inout float glow) {
 }
 // Blended as light through coloured glass: what lies behind is multiplied by "through", and "glow" of the same colour is added.
 void main(){
-  if (!uPortrait && inFront()) discard;
+  if (uBelow.w>=0. || (!uPortrait && inFront())) discard;
   vec3 through = mix(uClear, uMurk, uDirt); float glow = mix(0.065, 0.62, uDirt), white = 0.0;
   // In the wildlife camera, look through the near pane at the subject.
   // Preserve salinity and dirty water, but keep the bright rim and
@@ -276,7 +278,12 @@ const raw = (r: number, g: number, b: number) => new THREE.Vector3(r, g, b);
 const FAR_F = /* glsl */`
 precision highp float; varying vec3 vWorld; varying vec3 vN; varying vec2 vFace; uniform vec3 uClear; uniform vec3 uMurk; uniform float uDirt; uniform vec4 uAir, uAirAt;
 ${IN_FRONT}
-void main(){ if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
+${GLSL_NOISE}
+uniform vec4 uBelow;
+uniform float uDusk,uTime;
+void main(){
+${UNDER_GLASS}
+if (vFace.x < 0.5 || inFront()) discard; vec3 t = mix(uClear, uMurk, uDirt); float y = vFace.y; vec3 c = mix(t * vec3(1.0, 0.98, 0.94), t * t * vec3(0.55, 0.72, 0.78), smoothstep(0.0, 1.0, y)); c = mix(c, vec3(0.80, 0.87, 0.88), uAir.a * 0.6 * clamp(dot(vWorld.xz, uAirAt.xy) - uAirAt.z, 0.0, 1.0)); gl_FragColor = vec4(c, mix(0.58, 0.9, max(y * 0.7, uDirt))); }
 `;
 const TWILIGHT=raw(.295,.493,.694);
 const CLEAR = { salt: raw(0.68, 0.878, 0.959), fresh: raw(0.72, 0.89, 0.866) }, MURK = raw(0.41, 0.44, 0.2);
@@ -393,7 +400,7 @@ export class Water {
     this.plankton?.visit(featured,sim.state.world.w);
   }
   private coat(): Coat {
-    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
+    const front = new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: TANK_F, transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.SrcColorFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { ...this.shade.mood, uBelow:this.shade.u.uBelow, uTime: this.shade.u.uTime, uNoise: this.shade.u.uNoise, uLamp: this.shade.u.uLamp, uClear: { value: CLEAR.salt }, uMurk: { value: MURK }, uDirt: { value: 0 }, uPortrait: { value: false }, uRaft: { value: new THREE.Vector4() }, uSpread: { value: 0 }, uSurface: { value: 0 }, uLevel: { value: 0 }, uFocus: { value: this.focus } } });
     return [front, new THREE.ShaderMaterial({ vertexShader: TANK_V, fragmentShader: FAR_F, transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: front.uniforms })];
   }
   private drain(t: Tank): void { this.scene.remove(t.mesh, t.far); t.mesh.geometry.dispose(); this.shelf.push([t.mesh.material, t.far.material]); }

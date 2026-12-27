@@ -1,3 +1,4 @@
+import { galleryAt } from '../core/gallery.ts';
 // Guests where guests should not be. Pick up a party and put it down anywhere: on a path they shrug and walk on, among the lions they run for the fence.
 // Nobody is ever hurt. A hat may be lost, and the zoo hears about it.
 import type { Animal, Exhibit, GuestGroup, Sim, SpeciesId } from '../core/types.ts';
@@ -29,6 +30,13 @@ export function putDown(s: Sim, g: GuestGroup, x: number, y: number, ex: Exhibit
   const v = visitOf(s, g), now = s.state.tick, going = g.state === 'leave';
   aimless(s, g, v);
   delete v.yard;
+  delete v.passage;
+  const tile=under(s,{x,y});
+  if(ex?.tank&&galleryAt(s,tile)&&pathDistance(s,tile,entranceTile(s))!==Infinity){
+    place(s,g,tx(s.state.world,tile)+.5,ty(s.state.world,tile)+.5);
+    resume(s,g,v,going);
+    return;
+  }
   if (ex?.tank) {
     // Splash, and out again at the nearest edge.
     const out = gateTiles(s, ex).out, to = nearestPath(s, x, y, 12), at = to >= 0 ? to : out >= 0 ? out : entranceTile(s), who = s.d.animalsIn(ex.id)[0]?.species;

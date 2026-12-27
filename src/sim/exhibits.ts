@@ -1,3 +1,4 @@
+import { atPortal, galleryFits, removeGallery } from '../core/gallery.ts';
 import { copyVisits } from '../core/visiting.ts';
 import { homeSpecies } from './coastal.ts';
 // Enclosures: finding them, keeping their identity while the player redraws fences, gates, and daily wear.
@@ -148,7 +149,7 @@ const sides = (w: World, e: Exhibit, edge: number, at: Int32Array): { inner: num
 /** Lower is better: close to a path, dry and clear inside, near the middle of a side. */
 function gateScore(c: SimCore, e: Exhibit, edge: number, reach: Int32Array, mid: { x: number; y: number }): number {
   const w = c.state.world, { inner, outer } = sides(w, e, edge, c.d.exhibitAt), m = edgeMid(w, edge);
-  if(outer>=0&&c.d.exhibitAt[outer])return SHUT*100;
+  if(outer>=0&&c.d.exhibitAt[outer]||atPortal(c,edge,e.gallery))return SHUT*100;
   return (outer < 0 ? SHUT : reach[outer]) * 10 + (solid(c, inner) ? 400 : 0) + (!e.tank && waterAt(w, inner) ? 200 : 0) + 0.5 * Math.hypot(m.x - mid.x, m.y - mid.y);
 }
 const middleOf = (w: World, e: Exhibit) => { let x = 0, y = 0; for (const t of e.tiles) { x += tx(w, t); y += ty(w, t); } return { x: x / e.tiles.length + 0.5, y: y / e.tiles.length + 0.5 }; };
@@ -192,7 +193,7 @@ function setTable(c: SimCore, e: Exhibit): void {
   if (best >= 0) { e.foodAt = best; c.emit('exhibits', { ids: [e.id] }); }
 }
 const goodGate = (c: SimCore, e: Exhibit) => {
-  if (e.gate < 0 || !c.state.world.barrier[e.gate]) return false;
+  if (e.gate < 0 || !c.state.world.barrier[e.gate] || atPortal(c,e.gate,e.gallery)) return false;
   const [a, b] = edgeTiles(c.state.world, e.gate), ina = a >= 0 && c.d.exhibitAt[a] === e.id, inb = b >= 0 && c.d.exhibitAt[b] === e.id;
   return ina !== inb && !(a>=0&&b>=0&&c.d.exhibitAt[a]&&c.d.exhibitAt[b]);
 };
@@ -265,6 +266,10 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
     if (ex) {
       // The second test catches an exhibit that undo has just put back on the books: same ground, but the map does not know it yet.
       if (!same(ex.tiles, region.tiles) || d.exhibitAt[region.tiles[0]] !== ex.id) { ex.tiles = region.tiles; changed.add(ex.id); }
+      if(ex.gallery&&(!region.tank||!galleryFits(state.world.w,state.world.h,region.tiles,ex.gallery))){
+        removeGallery(ex);
+        changed.add(ex.id);
+      }
       if (ex.tank !== region.tank) {
         ex.tank = region.tank; changed.add(ex.id);
         if (ex.tank) ex.waterQuality = 100;
@@ -279,7 +284,9 @@ export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preser
       waterQuality: from && from.tank === region.tank ? from.waterQuality : 100, food: from && kept.has(from) ? from.food * share : old?.food ?? 0, foodAt: old && region.tiles.includes(old.foodAt) ? old.foodAt : region.tiles[0],
       dirt: from?.dirt ?? old?.dirt ?? 0, donations: 0, donationsLast: 0, viewers: 0, viewersLast: 0, quality: 0, stars: 0, built: old?.built ?? state.tick, spent: 0, spentLast: 0,
     };
+    if (old?.gallery&&region.tank&&galleryFits(state.world.w,state.world.h,region.tiles,old.gallery))fresh.gallery={...old.gallery};
     if (old?.viewPlan) fresh.viewPlan={...old.viewPlan};
+    if(!fresh.gallery&&fresh.viewPlan?.inside)removeGallery(fresh);
     if (current&&old?.watching) fresh.watching=copyVisits(old.watching);
     if (current&&old?.watchingLast) fresh.watchingLast=copyVisits(old.watchingLast);
     if (old?.intended) fresh.intended = old.intended;

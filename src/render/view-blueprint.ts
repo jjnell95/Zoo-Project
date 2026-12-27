@@ -1,3 +1,4 @@
+import { passageModel } from './view-gallery.ts';
 // A blueprint in hand, as it would stand: the ground it brings, its paths, and every fence, plant and building in it. Each kind of thing is one
 // instanced draw, whatever the size of the blueprint, and nothing is worked out again until the pointer reaches another tile.
 import * as THREE from 'three';
@@ -10,7 +11,7 @@ import { coatOf } from '../content/paints.ts';
 import { edgeInfo, edgeTiles, groundY, hEdge, inside, vEdge } from '../core/grid.ts';
 import { lengthOf, type Span } from '../core/treetops.ts';
 import { coverOf, roomTiles, standTiles } from '../sim/blueprint.ts';
-import { printRopes } from '../sim/print-zoo.ts';
+import { printRopes, printZoo } from '../sim/print-zoo.ts';
 import { noise } from '../sim/world.ts';
 import { GROWS } from './models-edging.ts';
 import { paintedColors } from './models-paint.ts';
@@ -130,7 +131,15 @@ export class PrintGhost {
     for (const [def, list] of gather(p.plants, g => g.def)) this.row(propShape(def as PropId, 0, season), true, list.length, (m, i, at) => { const g = list[i], [x, y] = besidePath(at.sim, def, at.x + g.x, at.y + g.y); if (!inside(at.sim.state.world, Math.floor(x), Math.floor(y))) return false; plantMatrix(m, def, x, plantHeight(at.relief, def, x, y, g.scale), y, g.rot, g.scale); return true; });
     for (const list of gather(p.stands, b => `${b.def}/${facadeKey(b.facade)}/${coatOf(sim.state, b)}`).values()) { const { def } = list[0], coat = coatOf(sim.state, list[0]), s = buildingShape(def as BuildingId, list[0].facade); for (const g of [s.body, s.glow, s.spin, s.glass]) this.row(g, false, list.length, (m, i, at) => { const b = list[i], o = buildingSpot(at.sim, b.def, at.x + b.x, at.y + b.y, b.rot); m.compose(v.set(o.x, o.y, o.z), q.setFromAxisAngle(UP, o.turn), one); return true; }, 0.02, g === s.body || g === s.spin ? coat : undefined); }
     const gates = new Set(p.rooms.map(r => r.gate)), stains = fenceStains(p);
-    for (const [k, list] of gather(p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}/${wetFaces(p,f[0],f[1],tanked(p))}`)) {
+    const portals=p.rooms.some(r=>r.gallery)?passageModel(printZoo(p),(g,poses)=>{
+      this.row(g,false,poses.length,(m,i,at)=>{
+        const local=poses[i],w=at.sim.state.world,x=at.x+local.elements[12],z=at.y+local.elements[14];
+        if(x<0||z<0||x>w.w||z>w.h)return false;
+        m.copy(local).setPosition(x,groundY(w,x,z),z);
+        return true;
+      });
+    }):undefined;
+    for (const [k, list] of gather(portals?p.fence.filter(f=>!portals.has(f[0])):p.fence, f => `${f[1]}/${gates.has(f[0])}/${stains.get(f[0]) ?? ''}/${wetFaces(p,f[0],f[1],tanked(p))}`)) {
       const [id, gate, stain, wet] = k.split('/') as [BarrierId, string, PaintId | '', string], s = barrierShape(id, gate === 'true',0,+wet);
       for (const g of [s.body, s.glass]) this.row(g, false, list.length, (m, i, at) => { const e = list[i][0], w = at.sim.state.world, o = edgeInfo(p, e), x = at.x + o.x, y = at.y + o.y; if (x < 0 || y < 0 || (o.horizontal ? x >= w.w || y > w.h : x > w.w || y >= w.h)) return false; barrierMatrix(at.sim, o.horizontal ? hEdge(w, x, y) : vEdge(w, x, y), m, 0, fenceFlip(p, e, id)); return true; }, 0.05, stain && g === s.body ? [stain, null] : undefined);
     }

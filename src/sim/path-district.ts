@@ -1,3 +1,4 @@
+import { mapGallery } from '../core/gallery.ts';
 import { pocketPlots } from './path-pockets.ts';
 import { availableLand } from './available-land.ts';
 import { connected } from './paths.ts';
@@ -380,6 +381,7 @@ export function districtPlan(s:Sim,site:PathDistrict):Blueprint{
   draft.stands=p.stands.map(q=>({...q,x:q.x+left,y:q.y+top}));
   draft.fence=p.fence.map(([e,id])=>[edgeOn(draft,p,e,left,top),id]);
   draft.rooms=p.rooms.map(q=>({...q,at:tile(q.at),
+    ...(q.gallery?{gallery:mapGallery(q.gallery,tile)}:{}),
     ...(q.feedingSpot!==undefined?{feedingSpot:tile(q.feedingSpot)}:{}),
     ...(q.gate!==undefined?{gate:edgeOn(draft,p,q.gate,left,top)}:{})}));
   if(p.rise){

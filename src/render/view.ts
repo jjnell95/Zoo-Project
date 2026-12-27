@@ -1,3 +1,4 @@
+import { Galleries } from './view-gallery.ts';
 import { Inlays } from './view-trails.ts';
 import { clamAt } from '../core/clams.ts';
 import { pinniped } from '../sim/coastal.ts';
@@ -8,7 +9,7 @@ import { fruitSource } from '../sim/orchard.ts';
 import { divePose } from '../sim/diving.ts';
 // The world view: owns the renderer, the camera and one World per loaded game. Reads the sim, never writes to it.
 import * as THREE from 'three';
-import type { View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
+import type { PassageEye, View, Sim, Ref, Pick, Ghost, OverlayId, SpeciesId, LightId } from '../core/types.ts';
 import { CANOPY_BIRDS } from '../core/canopy.ts';
 import { BUILDINGS } from '../content/buildings.ts';
 import { SPECIES } from '../content/species.ts';
@@ -62,6 +63,7 @@ const MOAT = BARRIER_IDS.indexOf('moat') + 1, OPEN: ReadonlySet<string> = new Se
 export class Stage {
   readonly scene = new THREE.Scene(); readonly shade = new Shade(); readonly stuff = new Stuff(this.shade); readonly rig: Rig; readonly cull = new Culler();
   readonly transit: TransitView;
+  readonly galleries:Galleries;
   readonly inlays:Inlays;
   readonly ground: Ground; readonly water: Water; readonly plants: Plants; readonly barriers: Barriers; readonly edgings: Edgings; readonly outskirts: Outskirts; readonly houses: Houses; readonly signs: Signs; readonly ropes: Ropes; readonly herd: Herd; readonly brink: Brink; readonly animals: AnimalRenderer; readonly people: PeopleRenderer; readonly marks: Marks; readonly effects: Effects; readonly faces: Faces; readonly sun: Sun; readonly springs: Springs; readonly underfoot: Blobs; readonly standing: Blobs;
   private readonly offs: (() => void)[] = []; private landTiles: Set<number> | 'all' | null = 'all'; private readonly turf = new Set<number>(); private fences = true; private rooms = true; private roomAt: Int32Array; private tankAt: Uint8Array; private seen = { terrain: -1, paths: -1, barriers: -1, exhibits: -1 };
@@ -97,6 +99,7 @@ export class Stage {
     this.sky = new WeatherView(this.scene, this.sun.light, this.shade); this.mood = new Mood(this.shade.mood, { ...lights, clear: this.sky.clear, aim: d => this.sun.aim(d), haze: this.shade.u.uHaze.value });
     this.transit = new TransitView(this.scene, this.shade, sim);
     this.ground = new Ground(this.scene, this.shade, sim); this.water = new Water(this.scene, this.shade, this.ground); this.plants = new Plants(this.scene, this.stuff, this.ground, wilds(sim)); this.outskirts = new Outskirts(this.scene, this.stuff, this.ground, sim); this.springs = new Springs(this.scene, this.shade, ORDER.pond); this.barriers = new Barriers(this.scene, this.stuff, this.ground); this.edgings = new Edgings(this.scene, this.stuff, this.ground); this.houses = new Houses(this.scene, this.stuff, this.ground); this.signs = new Signs(this.scene, this.shade, this.houses, picture, wake); this.ropes = new Ropes(this.scene, this.stuff);
+    this.galleries=new Galleries(this.scene,this.shade);
     this.inlays=new Inlays(this.scene,this.shade,this.ground);
     this.herd = new Herd(this.scene, this.shade); this.brink = new Brink(sim, () => this.ground.relief); this.animals = new AnimalRenderer(this.herd.pen, this.ground.relief, this.shade); this.people = new PeopleRenderer(this.scene, this.shade, (x, y) => this.ground.footing(x, y)); this.underfoot = new Blobs(this.scene, this.shade.u, this.shade.u); this.standing = new Blobs(this.scene, this.shade.u, this.shade.u); this.marks = new Marks(this.scene, this.ground, this.animals, this.people, this.brink); this.effects = new Effects(this.scene); this.effects.calm = still; this.faces = new Faces(this.scene, this.animals); this.faces.still = still;
     this.lamps = new Lamps(this.scene, sim, this.shade.mood, this.shade.u.uTime, this.outskirts.lamps, this.edgings.lights, this.transit); this.motes = new Motes(this.scene, sim, this.shade.u.uTime);
@@ -147,7 +150,9 @@ export class Stage {
     if (this.turf.size) { this.ground.touch([...this.turf], 0); this.turf.clear(); }
     if (land || this.rooms || bent?.length || this.fences) this.water.buildTanks(sim);
     this.plants.sync(sim); if (land) this.plants.reseat(sim, land === 'all' ? null : this.spread(land)); if (bent?.length) this.plants.reseat(sim, new Set(bent)); this.houses.sync(sim); if (land || bent?.length || this.fences) this.houses.reseat(sim); this.ropes.sync(sim);
-    if (this.fences) this.barriers.sync(sim); if (land || bent?.length) this.barriers.refit(sim);
+    const ports=(this.fences||land||this.rooms)&&this.galleries.sync(sim);
+    if(this.fences||ports)this.barriers.sync(sim,this.galleries.ports);
+    if (land || bent?.length) this.barriers.refit(sim);
     this.landTiles = null; this.fences = this.rooms = false;
   }
   private spread(t: Set<number>): Set<number> { const w = this.sim.state.world, o = new Set<number>(); for (const i of t) { const x = i % w.w, y = (i / w.w) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (inside(w, x + a, y + b)) o.add((y + b) * w.w + x + a); } return o; }
@@ -493,7 +498,7 @@ export class Stage {
   }
   dispose(): void {
     this.backdrop?.dispose();
-    for (const f of this.offs) f(); for (const p of [this.transit, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
+    for (const f of this.offs) f(); for (const p of [this.transit, this.galleries, this.inlays, this.springs, this.marks, this.effects, this.faces, this.sky, this.animals, this.herd, this.people, this.signs, this.houses, this.ropes, this.outskirts, this.barriers, this.edgings, this.plants, this.water, this.ground, this.sun, this.underfoot, this.standing, this.lamps, this.motes, this.stuff, this.shade]) p.dispose(); this.scene.clear();
   }
 }
 
@@ -564,11 +569,18 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   // Let fades finish before holding the scenery. Full quality, screenshots,
   // editing and all moving or close cameras always use the normal render.
   let quiet = 0;
+  let glass:THREE.PerspectiveCamera|undefined;
   const draw = (dt: number, paused = false) => {
     const s = stage!, { scene, rig, ground } = s;
     const w = canvas.width, h = canvas.height;
     // three.js sends changed buffers and bones to the chip once for each number in this count, and it gives the lamp's pass the number the next picture begins with. A picture after one that drew the shadow map would be drawn from the buffers of the one before: a frame, or a still that has just put its fades right.
     gl.info.render.frame++;
+    if(glass){
+      glass.aspect=w/h;glass.updateProjectionMatrix();glass.updateMatrixWorld();
+      ground.show(gl,glass,w,h,dt,true);
+      gl.render(scene,glass);
+      return;
+    }
     snap(rig.camera, w, h);
     // During an animated zoom or turn the expensive paint would survive
     // for a single frame. Keep the normal grid, ghosts and stills exact.
@@ -607,6 +619,7 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
   const view: View = {
     setSim(sim, opening) {
       if (!shared) coats(false);
+      glass=undefined;
       const old = stage, w = sim.state.world, next = new Stage(sim, still, head, () => demand.wake()); ghost = null; chase = null;
       next.rig.resize(width, height); firstFrame = true; quiet = 0;
       if (opening) next.rig.openAt(opening.x, groundY(w, opening.x, opening.y), opening.y, opening.span,opening.rot);
@@ -616,6 +629,29 @@ export function createView(canvas: HTMLCanvasElement, shared?: THREE.WebGLRender
       const st = sim.state; if (!held) pace.reopen(st.props.length + st.animals.length * 4 + st.buildings.length * 8 + st.guests.length); suit();
       // Build and compile the new world before letting go of the old one: shaders in use are kept, so changing games does not stall.
       next.frame(0, 1, null, null); gl.compile(next.scene, next.rig.camera); next.ground.sheet.compile(gl, next.rig.camera); old?.dispose(); gl.renderLists.dispose(); resize(); carve(250); pace.pause();
+    },
+    passageAnimal(cx,cy){
+      if(!stage||!glass)return;
+      const r=canvas.getBoundingClientRect();
+      ray.origin.copy(glass.position);
+      ray.direction.set((cx-r.left)*2/r.width-1,1-(cy-r.top)*2/r.height,.5).unproject(glass).sub(ray.origin).normalize();
+      return stage.animals.pick(ray)?.id;
+    },
+    passageEye({x,y,across,height,yaw,pitch,fov}:PassageEye){
+      if(!stage)return;
+      const w=stage.sim.state.world,base=groundY(w,x,y),tank=stage.sim.d.exhibitAt[Math.floor(y)*w.w+Math.floor(x)];
+      const q=stage.sim.d.byId.exhibit(tank);
+      const eye=glass??=new THREE.PerspectiveCamera(71,1,.021,58);
+      // A paused tour still delivers input frames. Let a still view sleep.
+      const target=-Math.PI*.5-yaw;
+      if(Math.abs(x-eye.position.x)+Math.abs(y-eye.position.z)+Math.abs(base+height-eye.position.y)+
+          Math.abs(eye.fov-fov)+Math.abs(eye.rotation.x-pitch)+Math.abs(eye.rotation.y-target)<1e-7)return;
+      eye.position.set(x,base+height,y);
+      eye.fov=fov;
+      eye.rotation.set(pitch,target,0,'YXZ');
+      stage.shade.u.uBelow.value.set(+!across,+across,base,1-(q?.waterQuality??100)/100);
+      if(Math.hypot(stage.rig.x-x,stage.rig.y-y)>.48)stage.rig.place(x,y,20);
+      demand.wake();
     },
     frame(dt, alpha, paused = false, covered = false) {
       const step = Math.min(0.1, Math.max(0, dt)), start = performance.now(), gap = (start - came) / 1000; came = start; last = alpha; gl.info.reset();

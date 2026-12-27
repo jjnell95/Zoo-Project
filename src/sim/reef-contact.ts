@@ -1,3 +1,5 @@
+import { glassRoof, clearGallery } from './gallery-height.ts';
+import { bodyFor } from './animal-mind.ts';
 import type { Animal, Sim } from '../core/types.ts';
 import { TANK_DEPTH } from '../core/types.ts';
 import { BUILDINGS, PROPS } from '../content/index.ts';
@@ -12,7 +14,8 @@ export function reefLevel(s:Sim,exhibit:number,x:number,y:number){
   const {w,h}=s.state.world,d=s.d;
   const x0=Math.max(0,Math.floor(x-.68)),x1=Math.min(w-1,Math.floor(x+.68));
   const y0=Math.max(0,Math.floor(y-.68)),y1=Math.min(h-1,Math.floor(y+.68));
-  let top=0;
+  const gallery=d.byId.exhibit(exhibit)?.gallery;
+  let top=gallery?glassRoof(w,gallery,x,y):0;
   for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){
     const t=j*w+i;
     if(d.exhibitAt[t]!==exhibit)continue;
@@ -40,7 +43,12 @@ export function reefLevel(s:Sim,exhibit:number,x:number,y:number){
 }
 
 export function placeOnReef(s:Sim,a:Animal){
-  if(!octopod(a.species)||!s.d.byId.exhibit(a.exhibit)?.tank)return;
+  const room=s.d.byId.exhibit(a.exhibit);
+  if(!room?.tank)return;
+  if(!octopod(a.species)){
+    if(room.gallery)clearGallery(s.state.world.w,room.gallery,a,bodyFor(s,a),true);
+    return;
+  }
   a.pz=a.tz=a.z=reefLevel(s,a.exhibit,a.x,a.y)+.002;
 }
 

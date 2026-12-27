@@ -1,3 +1,4 @@
+import { mapGallery } from '../core/gallery.ts';
 // Grow a zoo without scaling a single exhibit. The street stays on the
 // south side, so every old position has the same whole-tile translation.
 import type { Exhibit, GameState, LinePlan, Sim, World } from '../core/types.ts';
@@ -50,6 +51,7 @@ function translate(s: GameState, size: number, region?: RegionId) {
     e.tiles = e.tiles.map(tile);
     e.gate = edge(e.gate);
     e.foodAt = tile(e.foodAt);
+    if (e.gallery) e.gallery=mapGallery(e.gallery,tile);
     if (e.feedingSpot !== undefined) e.feedingSpot = tile(e.feedingSpot);
   };
 

@@ -237,6 +237,7 @@ export interface Exhibit {
   foodAt: number;                                  // tile index where keepers leave food
   dirt: number;                                    // 0..100
   donations: number; donationsLast: number; viewers: number; viewersLast: number;
+  gallery?:import('./gallery.ts').Gallery;
   viewPlan?:import('./visiting.ts').ViewPlan;
   watchingLast?:import('./visiting.ts').ViewingRecord;
   watching?:import('./visiting.ts').ViewingRecord; // completed visits and crowding this month
@@ -453,6 +454,7 @@ export type Command =
   | { type: 'answerLetter'; id: number; accept: boolean }
   | { type:'trail'; id?:number; plan:import('./trails.ts').TrailPlan|null }
   | { type:'guestLimit'; limit:number }
+  | { type:'gallery'; exhibit:number; gallery:import('./gallery.ts').Gallery|null; clear?:boolean }
   | { type:'viewPlan'; exhibit:number; plan:import('./visiting.ts').ViewPlan }
   | { type: 'setAdmission'; price: number }
   | { type: 'setPrice'; building: number; price: number }
@@ -561,7 +563,13 @@ export type Ghost =
   | { kind: 'animal'; species: SpeciesId; sex?: 'm'|'f'; family?: boolean; composition?:AnimalGroup; x: number; y: number; ok: boolean; spots?: { x: number; y: number }[] }
   | { kind: 'staff'; role: StaffRole; x: number; y: number; ok: boolean }
   | { kind: 'stamp'; reuse?:number[]; change?:number[]; print: Blueprint; x: number; y: number; ok: boolean; earth?: [number, number][]; bad?: number[]; from?: number[] };   // print: as it will lie. from: the tiles that are being picked up
+/** Guest eye in a sealed tank passage. Angles are in radians. */
+export interface PassageEye {
+  x:number; y:number; across:boolean; height:number; yaw:number; pitch:number; fov:number;
+}
 export interface View {
+  passageEye?(eye:PassageEye):void;
+  passageAnimal?(cx:number,cy:number):number|undefined;
   setSim(sim: Sim, opening?: { x: number; y: number; span: number; rot?: number }): void;
   frame(dt: number, alpha: number, paused?: boolean, covered?: boolean): void; // dt real seconds, alpha 0..1 between last two ticks
   resize(): void;

@@ -152,6 +152,7 @@ export class Inspector {
         btn('Edit terrain',()=>app.editTerrain(id),{icon:'brush'}),
         btn('Furnish exhibit',()=>app.furnish(id),{icon:'house',title:'Add, move or exchange shelters and enrichment'}),
         btn('Plant exhibit',()=>app.plantExhibit(id),{icon:'tree',title:'Add planting around the animals and furnishings'}),
+        e.tank&&btn('Aquarium passage',()=>app.passage(id),{icon:'crowd',title:'Let guests walk under the water and through adjoining tanks'}),
         btn(e.tank?'Tank walls':'Edit fence',()=>app.editFence(id),{icon:'wall'}),
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
         btn('Resize exhibit',()=>app.resizeExhibit(id),{icon:'expand',title:'Claim unused ground or move a shared wall'}),

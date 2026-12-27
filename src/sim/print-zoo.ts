@@ -14,7 +14,8 @@ export function printZoo(p: Blueprint): Sim {
   for (const [e, id] of p.fence) world.barrier[e] = BARRIER_IDS.indexOf(id) + 1; if (p.edging) world.edging = Uint8Array.from(p.edging, t => (t ? EDGING_IDS.indexOf(t) + 1 : 0));
   const buildings = p.stands.map((b, i) => ({ ...b, id: i + 1 }) as Building), props: Prop[] = p.plants.map((q, i) => ({ ...q, id: i + 1 + buildings.length })), exhibitAt = new Int32Array(n), buildingAt = new Int32Array(n), propsAt = new Map<number, Prop[]>();
   p.rooms.forEach((r, i) => { for (const t of roomTiles(p, r)) exhibitAt[t] = i + 1; }); p.stands.forEach((b, i) => { for (const t of standTiles(p, b)) buildingAt[t] = i + 1; }); for (const q of props) { const t = tileAt(p, q), l = propsAt.get(t); if (l) l.push(q); else propsAt.set(t, [q]); }
-  const state = { world, buildings, props, exhibits: [], animals: [] } as unknown as GameState, d = { exhibitAt, buildingAt, propsAt, versions: { terrain: 1, paths: 1, barriers: 1, props: 1, buildings: 1, exhibits: 1 }, byId: { building: (id: number) => buildings[id - 1] } };
+  const exhibits=p.rooms.map((r,i)=>({...r,id:i+1,tank:!!r.salinity,tiles:roomTiles(p,r)}));
+  const state = { world, buildings, props, exhibits, animals: [] } as unknown as GameState, d = { exhibitAt, buildingAt, propsAt, versions: { terrain: 1, paths: 1, barriers: 1, props: 1, buildings: 1, exhibits: 1 }, byId: { exhibit:(id:number)=>exhibits[id-1], building: (id: number) => buildings[id - 1] } };
   made.set(p, s = { state, d } as unknown as Sim); return s;
 }
 /** The ropes its climbing poles will tie, if it has any. */

@@ -1,5 +1,6 @@
+import { galleryAt, onGallery } from '../core/gallery.ts';
 import { type Animal, type Exhibit, type GuestGroup, type Rot, type Sim, type World } from '../core/types.ts';
-import { COMPASS, emptySide, emptyVisits, MISSED, type Missed, type ViewingRecord } from '../core/visiting.ts';
+import { COMPASS, emptyGallery, emptySide, emptyVisits, MISSED, type Missed, type ViewingRecord } from '../core/visiting.ts';
 import { tx, ty } from '../core/grid.ts';
 import { people } from './admissions.ts';
 import { connected, viewSpotInfo, worth } from './paths.ts';
@@ -25,6 +26,7 @@ export function viewingSide(w:World,e:Exhibit){
 }
 
 function atRail(w:World,e:Exhibit,g:GuestGroup,data:ViewingRecord){
+  if(e.gallery&&onGallery(w.w,e.gallery,g.goal.tile))return data.gallery??=emptyGallery();
   const where=viewingSide(w,e)(g.goal.tile);
   return (data.sides??={})[where]??=emptySide();
 }
@@ -49,6 +51,30 @@ export function viewOutcome(e:Exhibit,g:GuestGroup,result:Missed|'saw'|'packed',
   }
 }
 
+/** A crossing needs two different doorways, even if the party
+ * stops inside, turns back, or restarts its walk at the same tile. */
+export function throughGlass(s:Sim,g:GuestGroup,t:number){
+  const v=g.visit;
+  if(!v||v.at===t||v.off)return;
+  const gallery=galleryAt(s,t),prior=v.passage;
+  const to=gallery?s.d.exhibitAt[t]:0;
+  if(prior&&Math.abs(prior)!==to){
+    const old=s.d.byId.exhibit(Math.abs(prior));
+    if(old?.gallery&&v.at===(prior>0?old.gallery.to:old.gallery.from)){
+      const record:ViewingRecord=old.watching??=emptyVisits();
+      (record.gallery??=emptyGallery()).crossed+=people(g);
+    }
+    delete v.passage;
+  }
+  if(gallery&&!v.passage&&(t===gallery.from||t===gallery.to)){
+    const room=s.d.byId.exhibit(to)!;
+    const record:ViewingRecord=room.watching??=emptyVisits();
+    (record.gallery??=emptyGallery()).entered+=people(g);
+    v.passage=t===gallery.from?to:-to;
+    v.plain=0;
+  }
+}
+
 export function sightingStats(record?:ViewingRecord){
   let missed=0,most=0,main:Missed|undefined;
   for(const key of MISSED){
@@ -62,7 +88,7 @@ export function sightingStats(record?:ViewingRecord){
 
 export interface Viewing {
   e:Exhibit; herd:readonly Animal[]; onWay:number; watching:number; groups:number;
-  seats: {tile:number;side:Rot;quality:number;groups:number;guests:number}[];
+  seats: {tile:number;side:Rot;inside?:boolean;quality:number;groups:number;guests:number}[];
   missed:number;main?:Missed;stops:number;rate:number|null;
 }
 
@@ -70,7 +96,7 @@ export function guestViews(s:Sim,e:Exhibit){
   const side=viewingSide(s.state.world,e);
   return viewSpotInfo(s,e.id).flatMap(p=>{
     const quality=worth(s,p);
-    return quality>.03&&connected(s,p.tile)?[{tile:p.tile,side:side(p.tile),quality}]:[];
+    return quality>.03&&connected(s,p.tile)?[{tile:p.tile,side:side(p.tile),quality,...(e.gallery&&onGallery(s.state.world.w,e.gallery,p.tile)?{inside:true}:{})}]:[];
   }).sort((a,b)=>b.quality-a.quality);
 }
 
@@ -111,7 +137,7 @@ export function compareSides(row:Viewing,previous=false){
   const record=previous?row.e.watchingLast:row.e.watching;
   const views=COMPASS.map(side=>{
     const visits=record?.sides?.[side],stats=sightingStats(visits);
-    const spots=row.seats.filter(p=>p.side===side);
+    const spots=row.seats.filter(p=>!p.inside&&p.side===side);
     const reports=visits?.reports??0,arrived=visits?.arrived??0;
     return {side,...stats,arrived,reports,spots:spots.length,
       people:spots.reduce((sum,p)=>sum+p.guests,0),free:spots.filter(p=>p.groups<4).length,
@@ -126,7 +152,7 @@ export function compareSides(row:Viewing,previous=false){
   const clearer=comparable&&best.saw/best.stops-next.saw/next.stops>=.05-1e-9;
   const quieter=comparable&&!clearer&&best.arrived&&next.arrived&&next.crowd-best.crowd>=.1;
   const total=sightingStats(record);
-  const known=views.reduce((sum,p)=>sum+p.stops,0);
+  const known=views.reduce((sum,p)=>sum+p.stops,sightingStats(record?.gallery).stops);
   return {views,total,unassigned:total.stops-known,comparable,quieter,
     best:row.herd.length&&best?.saw&&(clearer||quieter)?best:undefined};
 }

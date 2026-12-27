@@ -1,3 +1,4 @@
+import { ATTENUATION } from './view-underwater.ts';
 // Shared look of the world view: the season palette, one small noise texture, and the shader pieces every
 // surface has in common (cloud shadow, wind, wear, screen-door fading).
 import * as THREE from 'three';
@@ -136,6 +137,7 @@ export class Shade {
   readonly brush = new PlantMotion();
   readonly u = {
     ...this.brush.u,
+    uBelow:{value:new THREE.Vector4(0,0,0,-1)},
     uTime: { value: 0 }, uWind: { value: 1 }, uNoise: { value: null as THREE.Texture | null },
     uSky: { value: null as THREE.DataTexture | null }, uSkyAt: { value: new THREE.Vector4(0, 0, 0.5, 0.5) }, uMonthMix: { value: new THREE.Vector4() },        // winter spring summer autumn
     uLamp: { value: new THREE.Vector2(-1, 0) },                                // horizontal direction toward the key light
@@ -256,11 +258,11 @@ export function patch<M extends THREE.Material>(mat: M, shade: Shade, o: PatchOp
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${o.vertexPars ?? ''}`)
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${o.vertexNormal ?? ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.vertexBegin ?? ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n${WORLD_V}`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${GLSL_HAZE_PARS}${GLSL_MOOD_PARS}${o.fragmentPars ?? ''}`)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;\n${GLSL_NOISE}${GLSL_CLOUD}${GLSL_HAZE_PARS}${GLSL_MOOD_PARS}uniform vec4 uBelow;\n${o.fragmentPars ?? ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${o.color ?? ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.normal ?? ''}`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${o.indoors ? '' : 'reflectedLight.directDiffuse *= texture2D(uSky, vWorld.xz * uSkyAt.xy + uSkyAt.zw).r;'}\n${GLSL_MOOD_KEEP}\n${o.light ?? ''}\n${GLSL_MOOD}`)
-      .replace('#include <shadowmap_pars_fragment>', SOFT).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLSL_HAZE}${GLSL_AIR}\n${o.finish ?? ''}`);
+      .replace('#include <shadowmap_pars_fragment>', SOFT).replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${GLSL_HAZE}${GLSL_AIR}\n${ATTENUATION}\n${o.finish ?? ''}`);
   };
   mat.customProgramCacheKey = () => 'mm-' + o.key;
   return mat;
