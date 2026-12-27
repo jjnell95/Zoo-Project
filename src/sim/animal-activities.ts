@@ -67,7 +67,7 @@ export function activitiesFor(s:Sim,a:Animal,withWater=false){
     if(id==='anglerfish'&&a.sex==='f'||id==='frogfish')list.push({key:'lure',label:id==='anglerfish'?'Glow and hover':'Wiggle lure'});
     if(schools.has(id)&&s.d.animalsIn(a.exhibit).filter(b=>b.species===id).length>=3)list.push({key:'shoal',label:'Swim in a school'});
     const food=reefMenu(s,a);
-    if(food)list.push({key:'forage',label:food});
+    if(food)list.push({key:id==='archerfish'?'spit':'forage',label:food});
     lagoonActions(a,list);
     if(id==='clownfish'&&hosts(s,a).length)list.push({key:'host',label:'Visit anemone'});
     return list;
@@ -138,7 +138,7 @@ export function planActivity(s:Sim,id:number,key:string,trial=false):string|(()=
 
   if(aquarium){
     const e=s.d.byId.exhibit(a.exhibit)!;
-    if(key==='forage')return reefVisit(s,a,s.d.animalsIn(e.id))??'Leave room for another animal to approach the plants.';
+    if(key==='forage'||key==='spit')return reefVisit(s,a,s.d.animalsIn(e.id))??'Leave room for another animal to approach the plants.';
     if(key==='shoal')return inviteSchool(s,a);
     if(key==='walkBed'||key==='fins'||key==='breach')return lagoonRoute(s,e,a,key);
     if(key==='surface')return ()=>{

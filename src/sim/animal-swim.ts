@@ -1,5 +1,5 @@
 import { reefVisit, visitPlant } from './reef-life.ts';
-import { foragers } from '../core/reef-life.ts';
+import { dietFor } from '../core/reef-life.ts';
 import { inStep, turnSchool, type Schools } from './school.ts';
 import { ALOFT, GAMES, boundAt } from '../core/breach.ts';
 // Life in a tank: smooth paths in three dimensions, each species in its own band of the water column.
@@ -246,7 +246,7 @@ function aim(s: Sim, a: Animal, sp: SpeciesDef, st: Style, r: Region, peers: rea
     to('enrich', b.x + 0.5, b.y + 0.5, b.def === 'float_toy' ? TANK_DEPTH - 0.2 : 0.8, 110);
     return;
   }
-  if(foragers[sp.id]&&a.plan!=='forage'&&!a.sick&&chance(g,.38)){
+  if(dietFor(a)&&a.plan!=='forage'&&!a.sick&&chance(g,.38)){
     const trip=reefVisit(s,a,peers);
     if(trip){trip();return;}
   }

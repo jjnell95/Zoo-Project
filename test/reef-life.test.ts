@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { foragers, foragesOn, reefMotion } from '../src/core/reef-life.ts';
-import { type SpeciesId } from '../src/core/types.ts';
+import { foragers, foragesOn, hunt, reefMotion } from '../src/core/reef-life.ts';
+import { type SpeciesId, TANK_DEPTH } from '../src/core/types.ts';
 import { bodyFor } from '../src/sim/animal-mind.ts';
 import { newEnclosure, habitatPrint } from '../src/sim/habitat-print.ts';
 import { tryExhibit } from '../src/sim/exhibit-trial.ts';
@@ -82,4 +82,32 @@ test('a keeper feeding takes priority over an underwater foraging visit',()=>{
   assert.notEqual(a.plan,'forage');
   for(let i=0;i<430&&a.hunger<68;i++)demo.step();
   assert.ok(a.hunger>=68);
+});
+
+test('archerfish rise under a planted margin, aim above the surface, then catch the fallen insect',()=>{
+  for(const n of [0,6,13,23]){
+    const demo=garden('archerfish',n),s=demo.sim,a=s.state.animals[0];
+    const fore=bodyFor(s,a).fore;
+    assert.equal(demo.perform(a.id,'spit'),'');
+    for(let i=0;i<300&&a.act!=='enrich';i++)demo.step();
+    assert.equal(a.act,'enrich');
+    for(let i=0;i<62;i++){
+      const shot=hunt(a,s.state.tick)!;
+      assert.equal(shot.t,i);
+      assert.ok(a.z<TANK_DEPTH);
+      if(i===25){
+        assert.ok(shot.insect>.38);
+        assert.ok(shot.angle>.52);
+        assert.ok(Math.abs(a.z+fore*Math.sin(shot.angle)-TANK_DEPTH)<.047);
+        assert.ok(Math.abs(Math.hypot(a.tx-a.x,a.ty-a.y)-.807)<.03);
+      }
+      if(i===37){
+        assert.ok(shot.insect<.03);
+        assert.ok(Math.abs(Math.hypot(a.tx-a.x,a.ty-a.y)-fore)<.021);
+        assert.ok(a.z>TANK_DEPTH-.1);
+      }
+      demo.step();
+    }
+    assert.equal(hunt(a,s.state.tick),undefined);
+  }
 });

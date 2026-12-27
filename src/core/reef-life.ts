@@ -4,6 +4,7 @@ import { clamp } from './grid.ts';
 // These are optional visits to living plants and reef communities.
 // Only the aquarium staff can provide the animals' full daily ration.
 const foods={
+  insects:['tiger_lotus','vallisneria','amazon_sword','java_fern','fanwort','red_rotala','sunken_root','hairgrass'],
   grass:['manatee_grass','seagrass','turtle_grass','shoal_grass','surfgrass'],
   algae:['gracilaria','sea_lettuce','sea_grapes','feather_caulerpa','dulse','sea_palm','bladderwrack'],
   sponge:['sponge','blue_sponge','barrel_sponge','glass_sponge','vase_sponge'],
@@ -30,6 +31,8 @@ export const foragers:Partial<Record<SpeciesId,Visit>>={
   parrotfish:{...nip,action:'Scrape the reef',activity:'Scraping algae off the reef',foods:['rubble'],bites:4},
   mandarinfish:probe,copperband:probe,wrasse:probe,
 };
+const insects:Visit={action:'Shoot a water jet',activity:'Hunting insects above the water',foods:['insects'],angle:.589,ticks:62,bites:1};
+export const dietFor=(a:Animal)=>a.species==='archerfish'?insects:foragers[a.species];
 export function foragesOn(visit:Visit,id:PropId){
   return visit.foods.some(k=>(foods[k] as readonly PropId[]).includes(id));
 }
@@ -44,4 +47,21 @@ export function reefMotion(a:Animal,tick:number){
   const jaw=engage*(.5+.5*Math.cos(bite+.93));
   return {engage,reach,jaw,angle:v.angle*(.64+.36*reach)*engage};
 }
+// The fish sights along its upturned mouth, spits from just below
+// the surface and races to the place where the insect will land.
+// Both flight and interception run on simulation time, even in a replay.
+export const sightLine=.807;
+export function hunt(a:Animal,tick:number){
+  if(a.species!=='archerfish'||a.plan!=='forage'||a.act!=='enrich')return;
+  const t=insects.ticks+tick-a.actUntil;
+  const ramp=(at:number,n:number)=>{
+    const u=clamp((t-at)/n,0,1);
+    return u*u*(3-2*u);
+  };
+  const lift=ramp(0,13)-ramp(28,5);
+  const lunge=ramp(29,8),back=ramp(39,19);
+  return {t,lunge,angle:insects.angle*lift+.194*(lunge-back)-.274*Math.sin(Math.PI*back),
+    insect:.39*(1-ramp(27,5)**1.74)+.017,catching:lunge-back};
+}
+export type Hunt=NonNullable<ReturnType<typeof hunt>>;
 export type ReefMotion=NonNullable<ReturnType<typeof reefMotion>>;

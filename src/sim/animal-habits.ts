@@ -1,4 +1,4 @@
-import { foragers } from '../core/reef-life.ts';
+import { dietFor } from '../core/reef-life.ts';
 // What three animals are known for, beyond what everybody does: a macaque soaks in a hot spring, a Pallas's cat keeps watch from behind a stone,
 // and a porcupine turns its back on whoever comes too close and rattles. The gerenuk's trick, eating on its hind legs, is in animal-browse.ts and Rig.aim.
 import type { Animal, Building, Sim, SpeciesDef, SpeciesId } from '../core/types.ts';
@@ -37,7 +37,7 @@ export function soak(s: Sim, a: Animal, b: Building): void {
 /** What to call it when an animal is at one of these, or undefined for anything else. */
 export function habitWord(s: Sim, a: Animal): string | undefined {
   if(a.species==='nessie'&&a.act==='sit')return 'Surfacing to look around';
-  if(a.plan==='forage')return a.act==='enrich'?foragers[a.species]?.activity:'Approaching a feeding patch';
+  if(a.plan==='forage')return a.act==='enrich'?dietFor(a)?.activity:a.species==='archerfish'?'Rising under an insect':'Approaching a feeding patch';
   if(a.plan==='shoal')return 'Swimming in formation';
   if(a.plan==='breach')return a.species==='spinner_dolphin'?'Spinning leap':'Breach at the surface';
   if(a.species==='epaulette'&&a.act==='walk')return 'Walking on paired fins';

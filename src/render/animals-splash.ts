@@ -1,7 +1,8 @@
+import type { Hunt } from '../core/reef-life.ts';
 // Water thrown up by animals: a handful of drops and a ring of foam wherever one goes in or comes out. All of it in two draw calls, and none when nothing is wet.
 import * as THREE from 'three';
 
-const DROPS = 160, RINGS = 42, PULL = 5.2;
+const SPARKS=192, DROPS = 160, RINGS = 42, PULL = 5.2;
 // The advancing and trailing crests travel outward together. Flash a
 // breaking wave on re-entry, leave a bow wave open behind a swimmer,
 // and break up the edge where the sun misses the troughs.
@@ -43,7 +44,7 @@ export class Splashes {
   constructor(private scene: THREE.Object3D) {
     const make = (g: THREE.BufferGeometry, material: THREE.Material, n: number) => { const o = new THREE.InstancedMesh(g, material, n); o.count = 0; o.visible = false; o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 4; return o; };
     this.bead = make(new THREE.OctahedronGeometry(1, 1),
-      new THREE.MeshBasicMaterial({color:'#F2FBFC',transparent:true,opacity:.92,depthWrite:false}), DROPS);
+      new THREE.MeshBasicMaterial({color:'#F2FBFC',transparent:true,opacity:.92,depthWrite:false}), DROPS+SPARKS);
     this.foam = make(new THREE.RingGeometry(.46,1,32).rotateX(-Math.PI/2),
       new THREE.ShaderMaterial({vertexShader,fragmentShader,transparent:true,depthWrite:false}), RINGS);
     this.foam.name = 'Surface ripples';
@@ -149,8 +150,56 @@ export class Splashes {
     if (this.rings.length >= RINGS-10) return;
     this.rings.push({x,y:y+(wading ? .006 : .027),z,size,t:0,life:wading ? .96 : 1.18,form:wading ? .5 : 0,heading});
   }
+  private shots=0;
+  private surfaceMarks:Ring[]=[];
+  /** A hoverfly with two beating wings, then a short jet. The arcing
+   * spray shares the drop mesh and can be sampled on a paused frame. */
+  archer(shot:Hunt,x:number,y:number,z:number,tx:number,surface:number,tz:number){
+    const {t,insect}=shot;
+    const mark=(x:number,z:number,n:number,size:number)=>{
+      if(n>0&&n<1&&this.surfaceMarks.length<6)this.surfaceMarks.push({x,y:surface+.007,z,size,t:n,life:1,form:1,heading:0});
+    };
+    mark(x,z,(t-18)/15,.287);
+    mark(tx,tz,(t-31)/16,.442);
+    if(t>37||this.shots>SPARKS-64)return;
+    const bead=(x:number,y:number,z:number,w:number,h:number,d:number,tint:number,rz=0)=>{
+      const i=DROPS+this.shots++;
+      this.m.makeRotationZ(rz);
+      const e=this.m.elements;
+      e[0]*=w;e[1]*=w;e[4]*=h;e[5]*=h;e[10]*=d;
+      this.m.setPosition(x,y,z);
+      this.bead.setMatrixAt(i,this.m);
+      this.bead.setColorAt(i,phase.setHex(tint));
+    };
+    const flutter=Math.max(0,1-t/22);
+    const px=tx+.133*Math.sin(t*.448)*flutter,py=surface+insect+.038*Math.cos(t*.62)*flutter;
+    const pz=tz+.11*Math.cos(t*.319)*flutter;
+    bead(px,py,pz,.037,.015,.015,0x3D2C22);
+    bead(px-.013,py,pz,.011,.016,.016,0xFFBE1B);
+    bead(px+.009,py,pz,.008,.016,.016,0xFFCE3D);
+    for(const s of [-1,1]){
+      const f=t<27?Math.cos(t*4.35):-.276;
+      bead(px-.012,py+.015+f*.011,pz+s*.021,.024,.006,.013,0xCEE7F5,-.54-.44*f);
+    }
+    for(let n=0;n<42;n++){
+      // The faster tail catches up with the leading drops on impact.
+      const tail=n/42,u=(t-23-2.8*tail)/(4-1.37*tail);
+      if(u<0||u>1)continue;
+      const r=.008+.003*Math.sin(n*43)+.006*u*u;
+      const h=y+u*(surface+.4-y)+.184*u*(1-u);
+      bead(x+(tx-x)*u,h,z+(tz-z)*u,r,r,r,n%4===0?0xB4E7FF:0xF4FDFF);
+    }
+    if(t>=27&&t<31.2){
+      const u=(t-27)*.238;
+      for(let i=0;i<12;i++){
+        const r=.011*(1-.69*u);
+        bead(tx+.13*u*Math.cos(i*2.4),surface+.4+(.1+.084*Math.cos(i))*u-.331*u*u,
+          tz+.155*u*Math.sin(i*2.4),r,r,r,0xD3F3FF);
+      }
+    }
+  }
   step(dt: number): void {
-    if (!this.drops.length && !this.rings.length) { if (this.bead.parent) { this.scene.remove(this.bead, this.foam); } return; }
+    if (!this.shots && !this.drops.length && !this.rings.length && !this.surfaceMarks.length) { if (this.bead.parent) { this.scene.remove(this.bead, this.foam); } return; }
     if (!this.bead.parent) this.scene.add(this.bead, this.foam); const e = this.m.elements, put = (o: THREE.InstancedMesh, i: number, x: number, y: number, z: number, s: number) => { this.m.identity(); e[0] = e[5] = e[10] = s; e[12] = x; e[13] = y; e[14] = z; o.setMatrixAt(i, this.m); };
     for (let i = this.drops.length - 1; i >= 0; i--) { const d = this.drops[i]; d.t += dt; d.vy -= PULL * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; if (d.t > d.life || (d.vy < 0 && d.y < d.floor)) this.drops.splice(i, 1); }
     for (let i = this.rings.length - 1; i >= 0; i--) if ((this.rings[i].t += dt) > this.rings[i].life) this.rings.splice(i, 1);
@@ -159,6 +208,9 @@ export class Splashes {
       this.bead.setColorAt(i,phase.setHex(d.tint??0xffffff));
     });
     if(this.bead.instanceColor)this.bead.instanceColor.needsUpdate=true;
+    const count=this.rings.length;
+    for(const mark of this.surfaceMarks)if(this.rings.length<RINGS)this.rings.push(mark);
+    this.surfaceMarks.length=0;
     this.rings.forEach((r,i) => {
       const u=r.t/r.life, size=r.size*(.16+.84*Math.sqrt(u));
       const a = Math.cos(r.heading)*size, b = Math.sin(r.heading)*size;
@@ -168,7 +220,12 @@ export class Splashes {
       this.foam.setColorAt(i,phase.setRGB(u,r.form,r.x*2+r.z*3));
     });
     if (this.foam.instanceColor) this.foam.instanceColor.needsUpdate = true;
-    this.bead.count = this.drops.length; this.foam.count = this.rings.length; this.bead.visible = this.bead.count > 0; this.foam.visible = this.foam.count > 0; this.bead.instanceMatrix.needsUpdate = this.foam.instanceMatrix.needsUpdate = true;
+    // Pack the temporary beads right after the live drops.
+    if(this.shots){
+      this.bead.instanceMatrix.array.copyWithin(this.drops.length*16,DROPS*16,(DROPS+this.shots)*16);
+      this.bead.instanceColor!.array.copyWithin(this.drops.length*3,DROPS*3,(DROPS+this.shots)*3);
+    }
+    this.bead.count=this.drops.length+this.shots;this.shots=0; this.foam.count = this.rings.length; this.rings.length=count; this.bead.visible = this.bead.count > 0; this.foam.visible = this.foam.count > 0; this.bead.instanceMatrix.needsUpdate = this.foam.instanceMatrix.needsUpdate = true;
   }
   dispose(): void { this.scene.remove(this.bead, this.foam); for (const o of [this.bead, this.foam]) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); o.dispose(); } }
 }

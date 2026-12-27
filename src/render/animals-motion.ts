@@ -1,4 +1,4 @@
-import type { ReefMotion } from '../core/reef-life.ts';
+import type { Hunt, ReefMotion } from '../core/reef-life.ts';
 // The animator: turns what an animal is doing into joint angles. Nothing here is keyframed.
 // Two layers. Posture is a handful of numbers (how low, how pitched, where the neck points) that ease from act to act.
 // On top run the cycles: footfalls, breathing, ears, tail. Feet are placed on the ground and the legs solved to meet
@@ -165,6 +165,7 @@ export interface Cue {
   observing?:number;                       // progress through a short species display
   wallow?:Wallow;
   reefBite?:ReefMotion;
+  hunt?:Hunt;
   dig?:boolean;                              // digging in the soil
   displayTime?:number;                       // seconds since both birds arrived
   waterDrop?: number;                         // pond surface below the feet
@@ -1134,6 +1135,11 @@ export function animate(r: Rig, c: Cue): Joints {
   if (L.swimmer) swimmer(r, c, J);
   if (L.walk === 'sprawl') { const y = 0.11 * c.mv * Math.sin(H); J.ry[0] += y; for (const n of r.neck) J.ry[n] -= y / N; if (!N && r.head >= 0) J.ry[r.head] -= y; for (let i = 0; i < T; i++) J.ry[r.tail[i]] += c.mv * 0.2 * Math.sin(H - 1.1 - i * 0.9) + p.limp * 0.32 * Math.sin(t * 2.6 - i * 0.9); }
   if (L.pose) L.pose(J, c);
+  if(c.hunt){
+    J.rz[0]=c.hunt.angle;
+    J.rx[0]*=.06;
+    J.oy[0]*=.1;
+  }
   if(c.reefBite){
     const {angle,engage,reach,jaw}=c.reefBite;
     J.rz[0]=mix(J.rz[0],0,engage)-angle;

@@ -1,4 +1,4 @@
-import { reefMotion } from '../core/reef-life.ts';
+import { hunt, reefMotion } from '../core/reef-life.ts';
 import { spinnerRoll } from '../core/breach.ts';
 import { Lanterns } from './animals-lantern.ts';
 import { pinniped } from '../sim/coastal.ts';
@@ -484,6 +484,13 @@ export class AnimalRenderer {
       }
       if (k.wake > 0 && !held) this.wake(k,w,star);
       if (!held && !star && c.act === 'drink' && a.plan === 'drink' && dots > 32) this.sip(k,w,J);
+      if(c.hunt&&dots>22){
+        const M=this.sole.elements;
+        writeMatrix(M,0,J,0);
+        const [mx,my]=k.rig.muzzle;
+        this.splashes.archer(c.hunt,M[12]+M[0]*mx+M[4]*my,M[13]+M[1]*mx+M[5]*my,M[14]+M[2]*mx+M[6]*my,
+          a.tx,groundY(w,a.tx,a.ty)+TANK_DEPTH,a.ty);
+      }
       if(c.bite&&dots>46&&k.rig.head>=0){
         // Follow the actual head joint as the neck bends. Keep the leaves
         // at the muzzle and part only the ones in front of the face.
@@ -796,6 +803,7 @@ export class AnimalRenderer {
       c.branchRadius=.065/.44*a.z/k.scale;
     }else c.branch=c.branchRadius=undefined;
     c.observing=act==='enrich'&&a.plan==='observe'?Math.max(0,Math.min(1,1+(sim.state.tick-1+alpha-a.actUntil)/WATCH_TICKS)):undefined;
+    c.hunt=hunt(a,sim.state.tick-1+alpha);
     c.reefBite=reefMotion(a,sim.state.tick-1+alpha);
     const lastRub=c.wallow?.splash;
     c.wallow=act==='roll' && (a.plan==='wallow'||home?.def==='mud_wallow') ?

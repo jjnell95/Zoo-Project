@@ -1,6 +1,6 @@
 import { PROPS, SPECIES } from '../content/index.ts';
 import { TANK_DEPTH, type Animal, type Prop, type Sim } from '../core/types.ts';
-import { foragers, foragesOn, reefMotion } from '../core/reef-life.ts';
+import { dietFor, foragesOn, reefMotion, hunt, sightLine } from '../core/reef-life.ts';
 import { angDiff, clamp } from '../core/grid.ts';
 import { hash2 } from '../core/rng.ts';
 import { advance, keepIn, nudge, straight, tileAt, type Body, type Gait } from './animal-nav.ts';
@@ -26,14 +26,14 @@ function garden(s:Sim,exhibit:number){
 }
 
 export function reefMenu(s:Sim,a:Animal){
-  const v=foragers[a.species];
+  const v=dietFor(a);
   return v&&garden(s,a.exhibit).some(b=>foragesOn(v,b.def))?v.action:null;
 }
 /** The coordinates pick an individual clump, even when several plants
  * share a tile. Removing a plant, building a wall or moving the animal
  * immediately ends a visit. */
 function foodAt(s:Sim,a:Animal){
-  const t=tileAt(s,a.tx,a.ty),v=foragers[a.species];
+  const t=tileAt(s,a.tx,a.ty),v=dietFor(a);
   if(!v||s.d.exhibitAt[t]!==a.exhibit)return;
   return s.d.propsAt.get(t)?.find(p=>p.x===a.tx&&p.y===a.ty&&foragesOn(v,p.def));
 }
@@ -44,19 +44,19 @@ const reach=(body:Body,p:Prop,angle:number)=>Math.cos(angle)*body.fore+lip(p);
 /** Never force a visit through a glass corner. Check both the way in
  * and the room left for the tail when the nose touches the food. */
 export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
-  const v=foragers[a.species];
+  const v=dietFor(a);
   if(!v)return;
-  const body=bodyFor(s,a);
+  const body=bodyFor(s,a),huntFlying=a.species==='archerfish';
   let goal:Prop|undefined,best=-Infinity,heading=0;
   for(const p of garden(s,a.exhibit)){
-    if(!foragesOn(v,p.def)||high(p)+body.fore*Math.sin(v.angle)>TANK_DEPTH-.234)continue;
+    if(!foragesOn(v,p.def)||!huntFlying&&high(p)+body.fore*Math.sin(v.angle)>TANK_DEPTH-.234)continue;
     if(peers.some(b=>b!==a&&b.plan==='forage'&&b.tx===p.x&&b.ty===p.y))continue;
     const dx=p.x-a.x,dy=p.y-a.y,d=Math.hypot(dx,dy);
-    const bearing=Math.atan2(dy,dx),r=reach(body,p,v.angle);
+    const bearing=Math.atan2(dy,dx),r=huntFlying?sightLine:reach(body,p,v.angle);
     const score=1.39*hash2(p.id,a.id,Math.floor(s.state.tick/113))-.184*d-.23*Math.abs(angDiff(a.heading,bearing));
     if(score<best)continue;
     if(!straight(s,a.x,a.y,p.x,p.y,0,0))continue;
-    const z=high(p)+body.fore*Math.sin(v.angle)+.038;
+    const z=huntFlying?TANK_DEPTH-.18:high(p)+body.fore*Math.sin(v.angle)+.038;
     // A tall sponge next to this patch might block the direct
     // approach. Test the entire body from alternating directions.
     for(let i=0;i<16;i++){
@@ -76,16 +76,17 @@ export function reefVisit(s:Sim,a:Animal,peers:readonly Animal[]){
   if(!goal)return;
   const p=goal;
   return ()=>{
-    a.tx=p.x;a.ty=p.y;a.tz=high(p);a.biteHeading=heading;
+    a.tx=p.x;a.ty=p.y;a.tz=huntFlying?TANK_DEPTH:high(p);a.biteHeading=heading;
     a.plan='forage';a.act='swim';
     a.actUntil=s.state.tick+91+Math.ceil(Math.hypot(a.x-p.x,a.y-p.y)*27/SPECIES[a.species].speed);
   };
 }
 
 export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
-  const p=foodAt(s,a),v=foragers[a.species];
+  const p=foodAt(s,a),v=dietFor(a);
   if(!p||!v||(a.act!=='swim'&&a.act!=='enrich')||!straight(s,a.x,a.y,p.x,p.y,0,0))return false;
-  const body=bodyFor(s,a),range=reach(body,p,v.angle);
+  const jump=hunt(a,s.state.tick),insect=a.species==='archerfish';
+  const body=bodyFor(s,a),range=insect?sightLine-(jump?.lunge??0)*(sightLine-body.fore):reach(body,p,v.angle);
   const angle=a.biteHeading??Math.atan2(p.y-a.y,p.x-a.x);
   if(!Number.isFinite(angle))return false;
   const c=Math.cos(angle),h=Math.sin(angle);
@@ -97,18 +98,18 @@ export function visitPlant(s:Sim,a:Animal,peers:readonly Animal[],was:number){
   const pose=reefMotion(a,s.state.tick);
   const near=d<.293;
   const bed=tankBed(s,a,body,near?0:speed,p);
-  const target=high(p)+body.fore*Math.sin(v.angle)+.038;
+  const target=insect?TANK_DEPTH-.181+(jump?.catching??0)*.097:high(p)+body.fore*Math.sin(v.angle)+.038;
   const move=pose?(1-pose.reach)*.082*pose.engage:0;
-  const z=clamp(Math.max(target+move,bed.ahead+.116),.062,TANK_DEPTH-.23);
+  const z=clamp(Math.max(target+move,bed.ahead+.116),.062,TANK_DEPTH-(insect?.059:.23));
   a.pz=a.z;
-  a.z+=clamp((z-a.z)*.25,-.049,.061);
+  a.z+=clamp((z-a.z)*(jump?.69:.25),-.049,.061);
   if(!near){
     if(feeding)return false;
     const result=advance(s,a,x,y,g,was,peers,b=>bodyFor(s,b));
     return result!=='lost';
   }
   a.heading+=clamp(angDiff(a.heading,angle),-.172,.172);
-  const step=clamp(d*.446,.009,.033);
+  const step=jump?clamp(d,.009,.114):clamp(d*.446,.009,.033);
   nudge(s,a,clamp(x-c*move-a.x,-step,step),clamp(y-h*move-a.y,-step,step),g,0);
   keepIn(s,a,g);
   const facing=Math.abs(angDiff(a.heading,angle))<.18;

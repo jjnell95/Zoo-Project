@@ -233,6 +233,12 @@ export class Stage {
           length=f.length+Math.min(reach,Math.max(1.77,2.47*Math.sqrt(spread/mass)));
           height=Math.max(f.height,.223*length);
           rig.activity('school',watched.heading,1.338,length,height);
+        }else if(watched.plan==='forage'&&watched.species==='archerfish'&&watched.act==='enrich'&&rig.automaticFrame){
+          const dx=watched.tx-at.x,dy=watched.ty-at.z;
+          spot.up=groundY(sim.state.world,at.x,at.z)+TANK_DEPTH+.035;
+          spot.x+=dx*.365;spot.y+=dy*.365;
+          length=1.385;height=.913;
+          rig.activity('hunt',Math.atan2(dy,dx),1.46,length,height);
         }else if(watched.plan==='forage'&&watched.act==='enrich'&&rig.automaticFrame){
           const dx=watched.tx-at.x,dy=watched.ty-at.z;
           spot.x+=dx*.194;spot.y+=dy*.194;
