@@ -1,3 +1,4 @@
+import { validateDivision, type DivideOrder } from './division.ts';
 import { current } from '../core/currents.ts';
 import { doorTile, connected } from './paths.ts';
 import { serves } from './guest-services.ts';
@@ -38,7 +39,7 @@ import { breedingPlan } from './breeding.ts';
 import { colorsFor } from '../core/animal-colors.ts';
 import { spoken } from './animal-names.ts';
 import { program } from './feedings.ts';
-import { canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, plannedSpecies, setPlan, validGroup } from './adoption.ts';
+import { adultGroup, canAdoptFamily, arrivalSex, dependents, familyOrder, groupSize, member, plannedSpecies, setPlan, validGroup } from './adoption.ts';
 import { habitatFor, starterGroup } from './habitats.ts';
 import { placeFor, placeResearch, reach } from './places.ts';
 import { hireStaff, WAGES } from './staff.ts';
@@ -345,6 +346,22 @@ function planBarrier(c: SimCore, cmd: Extract<Command, { type: 'barrier' }>): Pl
       setByte(ed, w.barrier, e, code); setByte(ed, w.barrierCond, e, def ? 100 : 0);
     }
   } };
+}
+
+function planDivider(c:SimCore,cmd:DivideOrder):Plan{
+  const split=validateDivision(c,cmd);
+  if(typeof split==='string')return no(split);
+  const fence=planBarrier(c,{type:'barrier',edges:split.fence,barrier:cmd.barrier});
+  if(!fence.ok)return fence;
+  if(fence.bad?.length)return no(fence.reason??'Leave a clear route for the divider.');
+  return {...fence,build:ed=>{
+    ed.touched.preserve={exhibit:cmd.exhibit,tile:split.keep[0]};
+    fence.build!(ed);
+  },after:()=>{
+    if(!cmd.species||!cmd.adults)return;
+    const newRoom=c.d.byId.exhibit(c.d.exhibitAt[split.spare[0]])!;
+    setPlan(newRoom,{intended:cmd.species,groups:adultGroup(cmd.species,cmd.adults)});
+  }};
 }
 
 /** Move both sides at once. Refit worn panels at the normal repair
@@ -1144,6 +1161,7 @@ function draft(c: SimCore, cmd: Command): Plan {
     case 'terrain': return planTerrain(c, cmd);
     case 'sculpt': return planSculpt(c, cmd);
     case 'path': return planPath(c, cmd);
+    case 'divideExhibit': return planDivider(c,cmd);
     case 'resizeExhibit': return planResize(c,cmd);
     case 'exhibitFence': return planExhibitFence(c,cmd);
     case 'barrier': return planBarrier(c, cmd);
@@ -1222,6 +1240,7 @@ function affected(c: SimCore, cmd: Command, p:Plan): Set<number> {
     case 'guestFacilities': return sites(c,cmd.spots.flatMap(p=>buildingTiles(w,{...p,def:cmd.def})));
     case 'building': return sites(c, buildingTiles(w, cmd));
     case 'removeBuilding': { const b = c.d.byId.building(cmd.id); return b ? sites(c, buildingTiles(w, b)) : new Set(); }
+    case 'divideExhibit':return sites(c,cmd.spare,cmd.spare.flatMap(t=>tileEdges(w,t%w.w,Math.floor(t/w.w))));
     case 'resizeExhibit':{
       const w=c.state.world,tiles=[...cmd.take,...cmd.give];
       return sites(c,tiles,tiles.flatMap(t=>tileEdges(w,t%w.w,Math.floor(t/w.w))));

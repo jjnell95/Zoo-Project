@@ -34,6 +34,10 @@ try {
       a.name='Acacia Hollow';b.name='Orchid Meadow';
       a.intended='zebra';b.intended='peafowl';
       a.groups={zebra:{females:11,males:1,youngMales:0,youngFemales:0}};
+      if(${process.argv.includes('--divide')}){
+        a.groups.zebra.females=2;
+        herd(s,'zebra',12,18,3);
+      }
       herd(s,'peafowl',27,19,3);
       pave(s,9,12,22,1);pave(s,8,12,1,13);
       pave(s,9,24,22,1);pave(s,s.state.entrance.x,25,1,s.state.entrance.y-24);
@@ -61,6 +65,36 @@ try {
   await frames();
   const control=name=>open.getByRole('button',{name,exact:true});
   await shot('wall');
+  if(process.argv.includes('--divide')){
+    await control('Divide').click();
+    await frames();await shot('divide');
+    assert.match(await open.locator('.sz-meters').innerText(),/50 tiles/);
+    await control('Clear').click();
+    assert.ok(await control('Build divider').isDisabled());
+    await control('Undo divider stroke').click();
+    await control('Corner').click();
+    await frames();await shot('corner');
+    assert.ok(await control('Build divider').isEnabled());
+    await control('South').click();
+    await frames();await shot('south');
+    await control('East').click();
+    await control('Narrow new side').click();
+    assert.match(await open.locator('.sz-meters').innerText(),/40 tiles/);
+    await control('Widen new side').click();
+    await label('Plan new residents').selectOption('peafowl');
+    await label('Planned adults').selectOption('3');
+    await label('Divider material').selectOption('steel_mesh');
+    await frames();await shot('preview');
+    await control('Build divider').click();
+    await frames();await shot('new');
+    assert.deepEqual((await sizes()).sort((a,b)=>a-b),[50,50,100]);
+    assert.equal(await page.evaluate(()=>window.menagerie.sim.state.animals.some(a=>a.escaped)),false);
+    assert.equal(await page.evaluate(()=>window.menagerie.sim.state.exhibits.at(-1).groups.peafowl.females),2);
+    await page.keyboard.press('Control+z');await frames();
+    assert.deepEqual(await sizes(),[100,100]);
+    assert.deepEqual(errors,[]);
+    console.log('Previewed a split, switched sides and panels, built and undid a new exhibit.');
+  }else{
   await control('Extend east side').click();
   assert.match(await open.locator('.sz-meters').innerText(),/110/);
   await shot('extend');
@@ -97,6 +131,7 @@ try {
   await shot('after');
   assert.deepEqual(errors,[]);
   console.log('Balanced room, used keyboard and undo, filled 21 gap tiles and traded a strip of 10 tiles.');
+  }
 } catch (e) {
   console.error(errors);
   await shot('problem').catch(() => {});

@@ -327,7 +327,7 @@ function viewOf(s: Sim, exhibit: number): View {
   // Something was built. Working the spots out again is slow, so do it only where the change can be seen from.
   const sign = surroundings(s, c, exhibit);
   if (hit && hit.sign === sign) { hit.stamp = stamp; return hit; }
-  const view = { stamp, sign, ...findSpots(s, exhibit) };
+  const view = { stamp, sign, ...findSpots(s, s.d.byId.exhibit(exhibit)) };
   c.views.set(exhibit, view);
   return view;
 }
@@ -349,8 +349,8 @@ function surroundings(s: Sim, c: Cache, exhibit: number): number {
   return h;
 }
 
-function findSpots(s: Sim, exhibit: number): Pick<View, 'spots' | 'all'> {
-  const e = s.d.byId.exhibit(exhibit);
+/** Uncached sightlines for a proposed floor and its new walls. */
+export function findSpots(s: Sim, e: Pick<Exhibit,'tiles'>|undefined): Pick<View, 'spots' | 'all'> {
   if (!e || !e.tiles.length) return { spots: [], all: [] };
   const w = s.state.world, mine = new Set(e.tiles);
   // A blind or deck lends its position to the path tile at its door, while it is open.

@@ -3,8 +3,8 @@ import { idx,tx,ty } from '../core/grid.ts';
 import { inRange } from './exhibits.ts';
 import { roomTiles } from './blueprint.ts';
 import type { Neighbor } from './neighbor-sites.ts';
-import type { AnimalGroup, Sim, SpeciesId } from '../core/types.ts';
-import { arrivalSex, starterGroup } from './adoption.ts';
+import type { Sim, SpeciesId } from '../core/types.ts';
+import { adultGroup, starterGroup } from './adoption.ts';
 import { pinniped } from './coastal.ts';
 import { gridFor, newEnclosure, spaceForGroup, type Enclosure } from './habitat-print.ts';
 import { measureSite, type SiteMark } from './park-footprint.ts';
@@ -22,13 +22,7 @@ export interface GapChoice {
   present:boolean;
 }
 
-export function adultGroup(id:SpeciesId,count:number){
-  const g:AnimalGroup={males:0,females:0,youngMales:0,youngFemales:0};
-  for(let i=0;i<count;i++){
-    if(arrivalSex(i,count,'f',false,id)==='m')g.males++;else g.females++;
-  }
-  return {[id]:g};
-}
+export { adultGroup };
 
 export function gapCapacity(id:SpeciesId,area:number){
   const sp=SPECIES[id],min=Math.max(1,sp.groupMin);

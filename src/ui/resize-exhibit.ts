@@ -1,3 +1,4 @@
+import { dividePanel } from './divider.ts';
 import { SPECIES } from '../content/index.ts';
 import type { Exhibit } from '../core/types.ts';
 import { idx, tx, ty } from '../core/grid.ts';
@@ -47,7 +48,13 @@ export function resizeExhibit(app:App,id:number,close:()=>void){
     if(q.size)replace(q);
     else message('No spare tiles to trade for adult space.');
   },{icon:'move',title:'Share extra space after allowing for both groups as adults'});
-  const actions=h('div',{class:'sz-auto'},automatic,balance,enough);
+  const divide=btn('Divide',()=>{
+    const before=[...sheet.childNodes];
+    const leave=()=>{sheet.replaceChildren(...before);divide.focus({preventScroll:true});};
+    fill(sheet,dividePanel(app,land.home,leave,close));
+  },{title:'Make a second exhibit inside this one'});
+  divide.disabled=land.home.tiles.length<8;
+  const actions=h('div',{class:'sz-auto'},automatic,balance,enough,divide);
   const before=new Map([home,...options.map(v=>v.room)].map(e=>[e.id,roomReview(s,e)]));
   let keyboard=false,views:number[]=[];
   const map=areaMap(s,frameRooms(w,[home]),{

@@ -64,6 +64,14 @@ export function plannedNumber(id:SpeciesId,groups?:GroupPlans){
   const g=groups?.[id];
   return g?groupSize(g):starterGroup(SPECIES[id]);
 }
+export function adultGroup(id:SpeciesId,count:number){
+  const g:AnimalGroup={males:0,females:0,youngMales:0,youngFemales:0};
+  for(let i=0;i<count;i++){
+    if(arrivalSex(i,count,'f',false,id)==='m')g.males++;else g.females++;
+  }
+  return {[id]:g};
+}
+
 export function suggestedGroup(id:SpeciesId,family=false):AnimalGroup {
   const n=starterGroup(SPECIES[id]),include=family&&canAdoptFamily(id);
   const g:AnimalGroup={females:0,males:0,youngFemales:+include,youngMales:0};

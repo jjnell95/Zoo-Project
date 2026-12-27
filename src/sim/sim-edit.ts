@@ -59,7 +59,7 @@ export function settle(c: SimCore, t: Touched, ed: Edit | null, known?: Set<numb
   for (const b of t.buildingsIn) for (const i of buildingTiles(state.world, b)) { d.buildingAt[i] = b.id; t.tiles.add(i); }
   syncProps(c, t, t.propsOut, t.propsIn);
   for (const i of t.paths) t.tiles.add(i);
-  const changed = known ?? (t.edges.size || t.paths.size ? reconcile(c, ed) : new Set<number>());
+  const changed = known ?? (t.edges.size || t.paths.size ? reconcile(c, ed,t.preserve) : new Set<number>());
   if (!known && (t.edges.size || t.paths.size || built)) for (const id of settleGates(c)) changed.add(id);
   for (const id of t.gates) changed.add(id);
   if (ed && !known && t.edges.size) {
@@ -116,6 +116,11 @@ export function undo(c: SimCore): Outcome {
   if (!ed) return no('Nothing to undo.');
   if (ed.moved > 0 && !state.freeBuild && state.money < ed.moved) return no(`That would mean returning a refund. You need ${dollars(Math.ceil(ed.moved - state.money))} more.`);
   const photo = snapshot(c, ed), clean = c.rev === ed.revAfter, before = ask(c, sites(c, ground(c, ed.touched), ed.touched.edges));
+  if(!clean&&ed.cmd?.type==='divideExhibit'){
+    const extra=d.exhibitAt[ed.cmd.spare[0]];
+    if(extra&&extra!==ed.cmd.exhibit&&d.animalsIn(extra).length)
+      return no('Move the animals out of the new exhibit before removing this divider.');
+  }
   if(!clean&&ed.cmd?.type==='resizeExhibit'){
     // A resident may now occupy the traded strip. Undoing an ordinary
     // fence would silently hand that animal to the exhibit next door.
@@ -127,7 +132,7 @@ export function undo(c: SimCore): Outcome {
   restore();
   if (!clean && (ed.touched.edges.size || ed.touched.paths.size) && opens(c)) { ed.bytes.reverse(); restore(); ed.bytes.reverse(); return no(ed.touched.edges.size ? 'Animals live behind that fence now. Move them first.' : 'Animals live where that path ran. Move them first.'); }
   for (let k = ed.log.length - 1; k >= 0; k--) ed.log[k]();
-  const t = ed.touched, back: Touched = { ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
+  const t = ed.touched, back: Touched = { preserve:t.preserve, ground: t.ground, paths: t.paths, edges: t.edges, tiles: new Set(), gates: t.gates, propsIn: t.propsOut, propsOut: t.propsIn, buildingsIn: t.buildingsOut, buildingsOut: t.buildingsIn };
   let known: Set<number> | undefined;
   if (clean) {
     known = new Set();

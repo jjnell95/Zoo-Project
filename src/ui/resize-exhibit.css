@@ -38,3 +38,17 @@
 .sz-meter .sz-preview small {cursor:help;}
 .sz-meter .sz-preview small+small {color:#26513b;}
 .sz-meter .sz-preview small.drop {color:#943d19;}
+
+.dv-main .dv-meter {border-left:.4rem solid #2a8f73;}
+.dv-main .dv-meter+.dv-meter {border-left-color:#d99320;}
+.dv-main .sz-legend .dv-new:before {background:#ffcd67;border:2px solid #17352c;border-radius:.15rem;width:.61rem;height:.61rem;}
+.mm .dv-main .sz-tools {display:flex;flex-wrap:wrap;gap:.3rem;}
+.mm .dv-main .sz-tools .btn,.mm .sz-auto .btn {min-height:2.2rem;font-size:.9rem;padding:.26rem .43rem;}
+.mm .dv-main .sz-pick select {min-width:0;width:100%;}
+.mm .dv-main .sz-meter {padding:.38rem .48rem;}
+.dv-line:not([hidden]),.dv-group {display:flex;align-items:center;gap:.38rem;}
+.dv-line output {flex:1;text-align:center;color:#28553f;font-weight:bold;}
+.mm .dv-main .dv-group select:first-child {flex:1;}
+.mm .dv-main .dv-group select:last-child {width:6.4rem;}
+.dv-main .sz-pick {gap:.12rem;font-size:.88rem;}
+.dv-main .pz-right {gap:.36rem;}

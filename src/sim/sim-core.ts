@@ -82,7 +82,7 @@ export interface Edit {
 /** Something that was taken back. `photo` puts the zoo as it was in the moment before, and holds only while nothing at all has happened since: `rev`. */
 export interface Undone { ed: Edit; rev: number; photo: () => void }
 /** What needs refreshing after a change. */
-export interface Touched { ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
+export interface Touched { preserve?:{exhibit:number;tile:number}; ground: Set<number>; paths: Set<number>; edges: Set<number>; tiles: Set<number>; gates: Set<number>; propsIn: Prop[]; propsOut: Prop[]; buildingsIn: Building[]; buildingsOut: Building[] }
 export const nothingTouched = (): Touched => ({ ground: new Set(), paths: new Set(), edges: new Set(), tiles: new Set(), gates: new Set(), propsIn: [], propsOut: [], buildingsIn: [], buildingsOut: [] });
 
 type Handler = (e: never) => void;

@@ -222,7 +222,7 @@ const same = (a: number[], b: number[]) => { if (a.length !== b.length) return f
 /** Match the enclosures on the ground with the ones on the books. Each keeps its identity through the region that holds most
  *  of its old tiles; merged ones hand over their stores, split ones share them. Residents follow the ground under their feet.
  *  Returns the ids of exhibits that were created, changed or closed. */
-export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
+export function reconcile(c: SimCore, ed: Edit | null, preserve?:Touched['preserve']): Set<number> {
   const { state, d } = c, w = state.world, { label, regions } = scanRegions(w), changed = new Set<number>(), list = state.exhibits;
   const pairs: { ex: Exhibit; r: number; n: number }[] = [], size = new Map(list.map(e => [e.id, Math.max(1, e.tiles.length)]));
   for (const ex of list) {
@@ -231,6 +231,12 @@ export function reconcile(c: SimCore, ed: Edit | null): Set<number> {
     for (const [r, n] of hits) pairs.push({ ex, r, n });
   }
   pairs.sort((a, b) => b.n - a.n || a.ex.id - b.ex.id || a.r - b.r);
+  // An explicit divide keeps the home on the side the player marked,
+  // even when it is smaller. The same selection applies on a later undo.
+  if(preserve){
+    const choice=pairs.findIndex(p=>p.ex.id===preserve.exhibit&&p.r===label[preserve.tile]);
+    if(choice>0)pairs.unshift(...pairs.splice(choice,1));
+  }
   const holder: (Exhibit | undefined)[] = regions.map(() => undefined), kept = new Set<Exhibit>();
   for (const p of pairs) if (!holder[p.r] && !kept.has(p.ex)) { holder[p.r] = p.ex; kept.add(p.ex); }
 

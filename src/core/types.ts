@@ -404,6 +404,7 @@ export type Command =
   | { type: 'sculpt'; tiles: number[]; op: 'raise' | 'lower' | 'level' | 'smooth'; level?: number }
   | { type: 'path'; tiles: number[]; path: PathId | null; edging?: EdgingId | null; borderOnly?: boolean }   // without edging, what runs along a path already stays
   | { type: 'barrier'; edges: number[]; barrier: BarrierId | null }
+  | { type:'divideExhibit'; exhibit:number; spare:number[]; barrier:BarrierId; species?:SpeciesId; adults?:number }
   /** Move a boundary in one edit. A tile in the neighbouring exhibit
    * identifies the other side even if redo has assigned a new ID. */
   | { type:'resizeExhibit'; exhibit:number; next?:number; take:number[]; give:number[] }

@@ -18,7 +18,11 @@ export function cells(w:World,a:Area){
 
 const green='#74ffe0',amber='#ffcd67',ink='#15382e';
 
-export function showBoundary(s:Sim,g:CanvasRenderingContext2D,k:number,plan:BoundaryPlan,
+export type BoundarySketch=Pick<BoundaryPlan,'home'|'other'|'paint'|'block'|'locks'|'tiles'>&{
+  dividing?:boolean;
+};
+
+export function showBoundary(s:Sim,g:CanvasRenderingContext2D,k:number,plan:BoundarySketch,
   trade:Trade,views:readonly number[],select:Area|undefined,to:number|null,hover?:number){
   const w=s.state.world,at=s.d.exhibitAt;
   const brush=select?cells(w,select):[];
@@ -54,7 +58,7 @@ export function showBoundary(s:Sim,g:CanvasRenderingContext2D,k:number,plan:Boun
     if(!i)for(const edge of edges){
       const {x,y,horizontal}=edgeInfo(w,edge);
       const t=y*w.w+x,u=t-(horizontal?w.w:1);
-      if(owner(t)&&owner(u))shared.push(edge);
+      if(plan.dividing?view.has(t)||view.has(u):owner(t)&&owner(u))shared.push(edge);
     }
     const rim=line(edges);
     stroke(rim,ink,9);stroke(rim,i?amber:green,4.5);
@@ -68,7 +72,7 @@ export function showBoundary(s:Sim,g:CanvasRenderingContext2D,k:number,plan:Boun
   }));
   g.setLineDash([11/k,8/k]);stroke(cut,'#803b2d',7);stroke(cut,'#ffb6a2',3);g.setLineDash([]);
 
-  for(const [t,id] of view){
+  if(!plan.dividing)for(const [t,id] of view){
     const x=tx(w,t),y=ty(w,t),plus=id===plan.home.id;
     g.fillStyle=plus?'#30ffca99':'#ffc540ba';
     g.fillRect(x+.06,y+.06,.88,.88);
