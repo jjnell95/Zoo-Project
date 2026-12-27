@@ -257,22 +257,34 @@ export function holdfast(out: Tris, id: number, x: number, y: number, z: number,
 }
 
 
-/** At tank scale, an eelgrass ribbon curves in the current. Keep its
- * breadth above the root, only tapering over the final third of the blade. */
-export function waterBlade(out: Tris, id: number, x:number,y:number,z:number,h:number,w:number,a:number,lean:number,tone:number,tag:number) {
-  const dx=Math.cos(a),dz=Math.sin(a);
-  let r=w*.48,lx=x-r*dz,lz=z+r*dx,rx=x+r*dz,rz=z-r*dx,py=y,dye=38;
-  for(let i=1;i<=3;i++) {
-    const t=i/3;
-    r=w*(i===1?.94:i===2?.86:tag===ALGAE?.37:.17);
-    const bend=t*t*h, sweep=bend*(.12+.19*t);
-    const cx=x+dx*lean*bend+sweep,cz=z+dz*lean*bend-sweep*.4,cy=y+h*t*(1-.14*t*lean);
-    const turn=a+(.14+.63*lean)*t*t, wx=Math.sin(turn)*r,wz=Math.cos(turn)*r;
-    const left=cx-wx, back=cz+wz, right=cx+wx, front=cz-wz;
-    const bright=Math.floor(tone*(.36+t*.99));
-    out.tri(lx,py,lz,rx,py,rz,right,cy,front,MODE.blade,id,dye,dye,bright,tag+i-1,tag+i-1,tag+i);
-    out.tri(lx,py,lz,right,cy,front,left,cy,back,MODE.blade,id,dye,bright,bright,tag+i-1,tag+i,tag+i);
-    lx=left;lz=back;rx=right;rz=front;py=cy;dye=bright;
+/** The long leaves curve in the current, with a soft roll across
+ * each rounded tip. The wildlife patch has seven heights in its shader
+ * tag. Coarse beds retain three spans even in a very large aquarium. */
+export function waterBlade(out:Tris,id:number,x:number,y:number,z:number,h:number,w:number,
+  a:number,lean:number,tone:number,tag:number,form?:'ribbon'|'paddle'|'fan'){
+  const dx=Math.cos(a),dz=Math.sin(a),long=form==='ribbon'||!form&&tag!==ALGAE;
+  const n=form?7:3,blade=long?.54:.28;
+  const twist=Math.sin(3.2*a+2.041*x+z),sweep=.15+.13*twist;
+  const force=lean*(long?.935:.816);
+  let lx=x-w*blade*dz,lz=z+w*blade*dx,rx=x+w*blade*dz,rz=z-w*blade*dx;
+  let ly=y,ry=y,light=42,dark=37;
+  for(let i=1;i<=n;i++){
+    const u=i/n,t=1-(1-u)**1.31;
+    const bow=t*t*h,arc=bow*(force+.06*Math.sin(5*t+twist));
+    const cx=x+dx*arc+bow*sweep,cz=z+dz*arc-bow*.117;
+    const cy=y+h*t*(1-(.214+.226*t)*force*t);
+    const width=long?.835+.173*Math.sin(t*3.1):
+      form==='fan'?.19+Math.sin(t*2.37)*(.95+.265*Math.cos(5.2*Math.PI*u+twist)):
+      .238+Math.sin(t*2.171)*.79;
+    const r=w*width*(i===n?(long?.158:.127):i+1===n&&form?.813:1);
+    const turn=a+twist*t*(.59+.54*t)+.21*Math.sin(t*4.4+a),wx=Math.sin(turn)*r,wz=Math.cos(turn)*r;
+    const edge=(i===n?0:r*(.25*twist+.59*Math.sin(6.62*t+a)));
+    const left=cx-wx,back=cz+wz,right=cx+wx,front=cz-wz;
+    const up=cy+edge,down=cy-edge;
+    const bright=Math.min(245,tone*(.43+.97*t)),shadow=bright*(.726+.13*Math.sin(a+4*t));
+    out.tri(lx,ly,lz,rx,ry,rz,right,down,front,MODE.blade,id,light,dark,shadow,tag+i-1,tag+i-1,tag+i);
+    out.tri(lx,ly,lz,right,down,front,left,up,back,MODE.blade,id,light,shadow,bright,tag+i-1,tag+i,tag+i);
+    lx=left;lz=back;rx=right;rz=front;ly=up;ry=down;light=bright;dark=shadow;
   }
 }
 
@@ -284,7 +296,7 @@ function tuft(out:Tris,id:number,x:number,y:number,z:number,u:number,v:number,an
     const a=angle+i*2.39996;
     const spread=(.012+.016*hash2(u,v+i,1006))*scale;
     const lean=(red?.38:.14)+hash2(u+i,v,304)*(red?.69:.64);
-    const l=h*(.34+.78*hash2(u,v+i,303)),w=scale*(.6+.44*hash2(u+i,v,162))*(red?.0185:.0117);
+    const l=h*(.34+.78*hash2(u,v+i,303)),w=scale*(.6+.44*hash2(u+i,v,162))*(red?.0152:.0094);
     const tone=86+Math.floor(57*hash2(u,v+i,317));
     waterBlade(out,id,x+Math.cos(a)*spread,y-.017,z+Math.sin(a)*spread,l+.017,w,a,lean,tone,tag);
   }
@@ -342,7 +354,7 @@ function understory(r:Relief,x:number,z:number,id:number,mask:number,salt:boolea
     if(!(mask&(1<<q)))continue;
     const ox=x+(q&1)*.5,oz=z+(q>>1)*.5;
     const u=x*2+(q&1), v=z*2+(q>>1);
-    const red=salt && (mask&16) && hash2(u,v,212)>.41;
+    const red=salt && (mask&16) && hash2(u,v,212)>.713;
     const count=mask&32?5:3;
     for(let j=0;j<count;j++){
       const angle=j*2.4+hash2(u,v,815)*6.283;
@@ -366,10 +378,10 @@ function rockPool(r: Relief, x: number, z: number, id: number, out: Tris) {
     const drift = noiseAt(px*.78+11,pz*.78+8,2);
     if (drift + hash2(u,v,124)*.29 < (rock ? .69 : .89)) continue;
     const scale = (.47+.93*hash2(u,v,219))*(rock ? 1.12 : .89);
-    const tag = rock && noiseAt(px*.97,pz*.97,0) > .5 ? ALGAE : EELGRASS;
+    const tag = rock && noiseAt(px*.97,pz*.97,0) > .557 ? ALGAE : EELGRASS;
     const y = groundY(r.world,px,pz);
     holdfast(out,id,px,y,pz,.129*scale,BED_SHADE);
-    tuft(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.22*scale,tag,5);
+    tuft(out,id,px,y,pz,u,v,hash2(u,v,193)*6.28,scale,.175*scale,tag,5);
   }
 }
 export function fringes(r: Relief, flow: Flow | null, x: number, y: number, out: Tris, textured = true) {

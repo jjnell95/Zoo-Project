@@ -210,18 +210,19 @@ function seaBed(r: Relief, x: number, z: number, id: number, out: Tris) {
     const px = (u+.14+hash2(u,v,1201)*.72)/cells, pz=(v+.14+hash2(u,v,1202)*.72)/cells;
     const a=hash2(u,v,1210)*TAU;
     const kind = hash2(u>>1,v>>1,1232);
-    const tag = rich && kind<.35 ? (kind<.24?DULSE:AMBER) : (kind>.67?KELP:EEL);
+    const tag=rich&&kind<.38?(kind<.187?DULSE:AMBER):kind>.68?KELP:EEL;
     const red=tag===AMBER||tag===DULSE;
     const length = (live?.215:rich?.154:.102)*(.3+.7*hash2(u,v,1205))*(.74+.49*patch);
-    const wide = red?.0078:tag===EEL?.0032:.005;
+    const wide=(red?.01135:tag===EEL?.00372:.0084)*(.631+hash2(u,v,1212)*.744);
+    const form=red?'fan':tag===EEL?'ribbon':'paddle';
     const floor=groundY(r.world,px,pz);
     holdfast(out,id,px,floor,pz,Math.min(.083,.016+.58*length),ROOT_SHADE);
-    const tone = 83+Math.floor(hash2(u,v,1228)*49);
-    for(let k=0;k<(red?9:6);k++){
+    const tone=98+Math.floor(hash2(u,v,1228)*51);
+    for(let k=0;k<(red?6:tag===KELP?5:6);k++){
       const dir=a+k*2.4;
       const len=length*(.61+.5*hash2(u,v,k+1216));
-      const lean=(red?.35:.14)+hash2(u,v,1241+k)*(red?.57:.54);
-      waterBlade(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag);
+      const lean=(red?.27:.185)+hash2(u,v,1241+k)*(red?.61:.67);
+      waterBlade(out,id,px+.006*Math.cos(dir),floor-.004,pz+.006*Math.sin(dir),len,wide,dir,lean,tone+(k%4)*8,tag,form);
     }
   }
 }
@@ -294,6 +295,7 @@ export class GroundCover {
   readonly focus = new THREE.Vector3();
   private readonly data = new Tris();
   private readonly mesh: THREE.Mesh;
+  private readonly spans:{x:number;z:number;start:number;count:number}[]=[];
   private x = NaN;
   private z = NaN;
   constructor(group: THREE.Object3D, material: THREE.Material) {
@@ -305,6 +307,38 @@ export class GroundCover {
   }
   invalidate() {
     this.x = NaN;
+    this.spans.length=0;
+  }
+
+  /** Keep overlapping tiles in the original buffer. Copy each old
+   * span only toward the start so no unread tile can be overwritten.
+   * A step along one axis now grows eight tiles instead of 64. */
+  private grow(r:Relief,u:number,v:number){
+    const t=this.data,w=r.world;
+    const x0=Math.max(0,u-4),x1=Math.min(w.w,u+4);
+    const z0=Math.max(0,v-4),z1=Math.min(w.h,v+4);
+    let keep=0;
+    t.n=0;
+    for(const tile of this.spans){
+      const {x,z,start,count}=tile;
+      if(x<x0||x>=x1||z<z0||z>=z1)continue;
+      if(start!==t.n&&count){
+        t.pos.copyWithin(3*t.n,3*start,3*(start+count));
+        t.nor.copyWithin(4*t.n,4*start,4*(start+count));
+        t.mat.copyWithin(4*t.n,4*start,4*(start+count));
+      }
+      tile.start=t.n;
+      t.n+=count;
+      this.spans[keep++]=tile;
+    }
+    this.spans.length=keep;
+    for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++){
+      if(x>=this.x-4&&x<this.x+4&&z>=this.z-4&&z<this.z+4)continue;
+      const start=t.n;
+      groundCoverTile(r,x,z,t);
+      this.spans.push({x,z,start,count:t.n-start});
+    }
+    this.x=u;this.z=v;
   }
   update(relief: Relief, x: number, z: number, pixels: number) {
     const m = this.mesh;
@@ -317,13 +351,8 @@ export class GroundCover {
     const u = Math.round(x),
       v = Math.round(z);
     if (u !== this.x || v !== this.z) {
-      this.x = u;
-      this.z = v;
-      const w = relief.world,
-        t = this.data;
-      t.n = 0;
-      for (let j = Math.max(0, v - 4); j < Math.min(w.h, v + 4); j++)
-        for (let i = Math.max(0, u - 4); i < Math.min(w.w, u + 4); i++) groundCoverTile(relief, i, j, t);
+      this.grow(relief,u,v);
+      const t=this.data;
       if (t.n && m.geometry.attributes.position?.array !== t.pos) {
         m.geometry.dispose();
         const g = (m.geometry = new THREE.BufferGeometry());
@@ -376,12 +405,15 @@ export const COVER_VERTEX = /* glsl */ `
     transformed = position;
     vSpray = vec2(-3.,t*show);
   } else if (materialId >= ${EEL}) {
-    t *= 2./3.;
-    vec3 weed = materialId == ${EEL} ? vec3(.077,.244,.126) :
-      materialId == ${KELP} ? vec3(.185,.247,.058) :
-      materialId == ${DULSE} ? vec3(.395,.045,.117) : vec3(.494,.211,.049);
+    t *= 2./7.;
+    vec3 weed = materialId == ${EEL} ? vec3(.092,.31,.133) :
+      materialId == ${KELP} ? vec3(.234,.355,.069) :
+      materialId == ${DULSE} ? vec3(.504,.066,.126) : vec3(.506,.258,.056);
     c = weed*TONE*mix(vec3(.61,.76,.78),vec3(1.18,1.04,.74),t);
-    transformed.xz = p + t*t*(vec2(.009,.004)*sway + vec2(.021,.007)*sin(p.y*1.19+uTime*.96)*uWind);
+    float flow=.73+.27*uWind;
+    float wave=sin(p.y*1.19+uTime*.96-t*.83)*flow;
+    transformed.xz=p+t*t*(vec2(.006,.003)*sway+vec2(.018,.006)*wave);
+    transformed.y+=t*t*.006*wave;
     vSpray = vec2(-2.,t);
   } else if (materialId >= ${WHITE}) {
     vec3 tint = materialId == ${WHITE} ? vec3(.96,.88,.63) :

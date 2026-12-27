@@ -184,3 +184,45 @@ test('wide outcrops sink into a slope while tree roots stay in the middle', () =
   r.tank.fill(SALT_TANK);
   assert.equal(seat(1),tree());
 });
+
+test('a moving groundcover patch has the same triangles as a fresh patch at edges and after gardening',()=>{
+  const r=meadow(),w=r.world,n=w.w*w.h;
+  r.beds=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    w.terrain[i]=TERRAIN_IDS.indexOf(i%6===0?'reef':i%5===0?'meadow':'snow');
+    if(i%6===0){r.tank[i]=SALT_TANK;r.beds[i]=63;}
+  }
+  const stage=new THREE.Group(),mat=new THREE.MeshBasicMaterial();
+  const cover=new GroundCover(stage,mat);
+  const mesh=stage.children[0] as THREE.Mesh;
+  // Reused tiles precede new ones in the single draw. Check all their
+  // points, colours, normals and bend weights independent of tile order.
+  function rows(p:Float32Array,m:Uint8Array,n:Int8Array,count:number){
+    const bits=new Uint32Array(p.buffer,p.byteOffset,p.length);
+    const out=new Uint32Array(count/3);
+    for(let i=0;i<count;i+=3){
+      let h=0;
+      for(let j=3*i;j<3*(i+3);j++)h=Math.imul(h^bits[j],16777619);
+      for(let j=4*i;j<4*(i+3);j++)h=Math.imul(h^((n[j]<<8)|m[j]),16777619);
+      out[i/3]=h;
+    }
+    return out.sort();
+  }
+  let i=0;
+  for(const [x,z] of [[3,4],[4,4],[5,5],[4,6],[4,6],[2,5],[1,1],[18,7],[w.w-1,w.h-1],[0,0]]){
+    if(++i===5){
+      r.beds.fill(0);
+      r.built[4+6*w.w]=32;
+      cover.invalidate();
+    }
+    cover.update(r,x,z,245);
+    const fresh=new Tris();
+    for(let j=Math.max(0,z-4);j<Math.min(w.h,z+4);j++)
+      for(let k=Math.max(0,x-4);k<Math.min(w.w,x+4);k++)groundCoverTile(r,k,j,fresh);
+    const g=mesh.geometry,a=g.attributes;
+    assert.equal(g.drawRange.count,fresh.n);
+    assert.deepEqual(rows(a.position.array as Float32Array,a.aMat.array as Uint8Array,a.normal.array as Int8Array,fresh.n),
+      rows(fresh.pos,fresh.mat,fresh.nor,fresh.n));
+  }
+  cover.dispose();mat.dispose();
+});

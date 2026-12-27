@@ -547,9 +547,9 @@ if (KIND.x == 1 || KIND.x == 4) {
       if(t>0. && uTouchCount>0)transformed+=t*vec3(.147,.098,.147)*brushPast(position);
       c = mix(vec3(.072,.145,.031),vec3(.232,.353,.058),t)*TONE;
       if (tag >= ${EELGRASS}) {
-        c = (tag >= ${ALGAE} ? vec3(.347,.051,.099) : tag >= ${RIVER_GRASS} ? vec3(.167,.345,.057) : vec3(.116,.279,.084))*TONE;
+        c = (tag >= ${ALGAE} ? vec3(.374,.064,.103) : tag >= ${RIVER_GRASS} ? vec3(.16,.368,.067) : vec3(.104,.31,.12))*TONE;
         c *= mix(vec3(.53,.69,.68),vec3(1.33,1.16,.88),t);
-        transformed.xz += t*t*vec2(.026,.008)*sin(p.y*2.3+uTime*1.4)*uWind;
+        transformed.xz += t*t*vec2(.023,.008)*sin(p.y*1.19+uTime*.96-t*.83)*(.73+.27*uWind);
         vSpray = vec2(-2.,t);
       } else {
         float meadow = .5+.5*sin(dot(p,vec2(.93,1.73))+sin(p.x*3.7));
