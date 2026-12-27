@@ -15,11 +15,13 @@ interface Options{
   // Editing an existing border starts with one cell. Finding a site
   // starts with the full footprint and repositions it on every click.
   cell?:boolean;
+  survey?:number; // start from the whole zoo and cap the longest side of a new drawing
   hover?(p:Point):void;
 }
 
 export function areaMap(s:Sim,start:Area,options:Options){
-  const {paint,choose,cell}=options;
+  const {paint,choose,cell,survey}=options;
+  const limit=survey??PRINT_SIDE;
   const w=s.state.world,base=districtMap(s);
   const canvas=h('canvas',{width:W,height:H,tabindex:0,role:'application',
     'aria-label':options.label});
@@ -89,8 +91,8 @@ export function areaMap(s:Sim,start:Area,options:Options){
     if(a.pan){x=a.from.x+(a.mouse.x-p.x)/k;y=a.from.y+(a.mouse.y-p.y)/k;}
     else{
       const u=a.origin.x,v=a.origin.y;
-      const width=Math.min(PRINT_SIDE,1+Math.abs(u-b.x)),height=Math.min(PRINT_SIDE,1+Math.abs(v-b.y));
-      box=!cell&&width===1&&height===1?center(b,initial):
+      const width=Math.min(limit,1+Math.abs(u-b.x)),height=Math.min(limit,1+Math.abs(v-b.y));
+      box=!cell&&!survey&&width===1&&height===1?center(b,initial):
         {x:b.x<u?u-width+1:u,y:b.y<v?v-height+1:v,w:width,h:height};
     }
     draw();
@@ -109,8 +111,8 @@ export function areaMap(s:Sim,start:Area,options:Options){
     if(d){
       e.preventDefault();
       const [dx,dy]=d;
-      box=e.shiftKey?{...box,w:clamp(box.w+dx,1,Math.min(PRINT_SIDE,w.w-box.x)),
-        h:clamp(box.h+dy,1,Math.min(PRINT_SIDE,w.h-box.y))}:
+      box=e.shiftKey?{...box,w:clamp(box.w+dx,1,Math.min(limit,w.w-box.x)),
+        h:clamp(box.h+dy,1,Math.min(limit,w.h-box.y))}:
         {...box,x:clamp(box.x+dx,0,w.w-box.w),y:clamp(box.y+dy,0,w.h-box.h)};
       initial=box;
       if(cell){options.hover?.(box);draw();}else choose(box);
@@ -118,10 +120,12 @@ export function areaMap(s:Sim,start:Area,options:Options){
       e.preventDefault();choose(box);
     }else if(['+','=','-'].includes(e.key)){e.preventDefault();zoom(e.key==='-'?.75:4/3);}
   };
-  focus();
-  function refocus(area:Area){
+  if(survey)draw();else focus();
+  function refocus(area:Area,keepScale=false){
     start=area;box=initial=cell?cursor():start;
-    focus();
+    if(keepScale){
+      x=area.x+area.w/2;y=area.y+area.h/2;draw();
+    }else focus();
   }
   return {canvas,buttons,draw,refocus};
 }

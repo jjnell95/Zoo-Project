@@ -48,6 +48,52 @@ try {
   await frames();
   const before=await page.evaluate(()=>window.menagerie.view.project(14.5,18.5));
   await page.mouse.click(before.x,before.y);await frames();
+  if(process.argv.includes('--choose')){
+    await button('Fill a gap').click();
+    const grid=label('Park footprint');
+    await grid.waitFor();await frames();
+    await shot('choices');
+    assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles/);
+    await button('Zoo map').click();
+    await open.locator('.gs-option').first().click();
+    await frames();await shot('map');
+    await button('Use this area').click();
+    assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles/);
+    await button('Box').click();
+    const aim=async(x,y)=>{
+      const rect=await grid.boundingBox();
+      const base=await grid.evaluate(c=>({x:+c.dataset.x,y:+c.dataset.y}));
+      await page.mouse.move(rect.x+rect.width*(x-base.x+.5)/28,rect.y+rect.height*(y-base.y+.5)/28);
+    };
+    await aim(20,15);await page.mouse.down();await aim(26,23);await page.mouse.up();await frames();
+    assert.match(await open.locator('.pz-footer').innerText(),/63 habitat tiles/);
+    await aim(20,14);await page.mouse.down();await aim(26,23);await page.mouse.up();await frames();
+    assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles/);
+    await label('Find an animal for this gap').fill('zebra');
+    await shot('shortlist');
+    await open.getByRole('button',{name:/Preview .*zebra.*for 3 adults/i}).first().click();
+    await label('Adults in this habitat').fill('7');
+    await label('Adults in this habitat').press('Tab');
+    await frames();await shot('seven');
+    assert.match(await open.locator('.fg-details').innerText(),/20 kept/);
+    assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles.*66 needed/);
+    await button('Customize').click();
+    await label('Habitat name').fill('Striped Meadow');
+    await label('Preview animals and select group after building').uncheck();
+    await button('Review site').click();await frames();
+    assert.match(await open.locator('.pz-footer').innerText(),/70 habitat tiles.*66 needed/);
+    await button('Build here').click();await frames();await shot('placed');
+    const placed=await page.evaluate(()=>window.menagerie.sim.state.exhibits.find(e=>e.name==='Striped Meadow'));
+    assert.equal(placed.tiles.length,70);
+    const group=placed.groups.zebra;
+    assert.equal(group.females+group.males,7);
+    await page.keyboard.press('Control+z');await frames();
+    assert.equal(await page.evaluate(()=>window.menagerie.sim.state.exhibits.length),2);
+    await page.keyboard.press('Shift+b');
+    await label('Find an animal for this gap').waitFor();
+    assert.deepEqual(errors,[]);
+    console.log('Selected seven zebras to fit a boxed-in site, customized, confirmed and undid it.');
+  }else{
   await button('Build next door').click();
   await label('Habitat species').selectOption('zebra');
   await label('Habitat name').fill('West Meadow');
@@ -88,6 +134,7 @@ try {
   assert.equal((await room()).length,2);
   assert.deepEqual(errors,[]);
   console.log('Filled a 70-tile gap, shared 20 panels and 7 viewing tiles. Shaped, revised, built and undid a 67-tile exhibit.');
+  }
 } catch (e) {
   console.error(errors);
   await shot('problem').catch(() => {});

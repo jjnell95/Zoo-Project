@@ -1,17 +1,16 @@
-import { PROPS } from '../content/index.ts';
+import { availableLand } from './available-land.ts';
 // A footprint on the existing park. Tiles are local to the drawing until
 // the very last step. Neither measuring a site nor growing an outline is
 // allowed to move a plant, alter a fence or use the game's random stream.
 import type { Enclosure } from './habitat-print.ts';
 import { gridFor, habitatPrint, spaceForGroup } from './habitat-print.ts';
-import { clamp, DIRS, idx, inside, tileEdges, tx, ty } from '../core/grid.ts';
+import { clamp, DIRS, idx, inside, tx, ty } from '../core/grid.ts';
 import type { Rot, Sim } from '../core/types.ts';
 import { coverOf, roomTiles, soundPrint, turnPrint } from './blueprint.ts';
 import { inspectDrawing, trimDrawing, type Drawing } from './footprint.ts';
 import { homeSpecies } from './coastal.ts';
 import { connected } from './paths.ts';
 import { siteAt } from './neighbor-sites.ts';
-import { waterAt } from './world.ts';
 
 export const GRID_SIDE=28;
 export type SiteMark={x:number;y:number;turn:Rot;flip?:boolean;clear:boolean};
@@ -48,7 +47,7 @@ export function siteCenter(s:Sim,near:number|undefined,point:{x:number;y:number}
   return {x:x/e.tiles.length,y:y/e.tiles.length};
 }
 
-export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:number,drawing?:Drawing){
+export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:number,drawing?:Drawing,anyHome=false){
   const w=s.state.world,side=Math.min(GRID_SIDE,w.w,w.h);
   const d:Drawing=drawing??{w:side,h:side,tiles:new Uint8Array(side**2)};
   const x=clamp(Math.round(center.x-side/2),0,w.w-side);
@@ -59,28 +58,41 @@ export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:numb
   const contact=new Uint8Array(side**2),glass=new Uint8Array(side**2),linked=new Uint8Array(side**2);
   const free=new Uint8Array(side**2),plants=new Uint8Array(side**2);
   const edges:number[][]=[];
-  const isPath=(t:number)=>!!w.path[t];
+  const homes=new Uint8Array(free.length);
   for(let i=0;i<free.length;i++){
-    const a=x+i%side,b=y+ty(d,i),t=at(i);
+    const a=x+i%side,b=y+ty(d,i);
     edges.push([]);
-    if(!w.owned[t]||s.d.exhibitAt[t]||isPath(t)||s.d.buildingAt[t]||waterAt(w,t))continue;
-    const props=s.d.propsAt.get(t);
-    if(props?.some(o=>PROPS[o.def].relic))continue;
-    plants[i]=props?.length??0;
+    const tile=availableLand(s,a,b,near);
+    if(!tile)continue;
+    const {home,walk}=tile;
+    homes[i]=home;
+    plants[i]=tile.plants;
+    if(home===3||!anyHome&&home&&home!==(tank?2:1))continue;
     free[i]=1;
-    const wall=tileEdges(w,a,b);
+    glass[i]=walk;contact[i]=tile.contact;
     for(const [k,[dx,dy]] of DIRS.entries()){
-      if(!inside(w,a+dx,b+dy))continue;
-      const q=idx(w,a+dx,b+dy),e=s.d.byId.exhibit(s.d.exhibitAt[q]);
-      if(e){
-        if(tank!==e.tank||e.gateManual&&e.gate===wall[k])free[i]=0;
-        contact[i]+=e.id===near?2:1;
-      }else if(isPath(q)){
-        glass[i]|=1<<k;
-        if(connected(s,q))linked[i]|=1<<k;
-      }
-      if(!w.barrier[wall[k]]&&inside(d,a-x+dx,b-y+dy))edges[i].push(index(q));
+      const q=idx(w,a+dx,b+dy);
+      if((walk&(1<<k))&&connected(s,q))linked[i]|=1<<k;
+      if(!w.barrier[tile.edges[k]]&&inside(d,a-x+dx,b-y+dy))edges[i].push(index(q));
     }
+  }
+  function neighbors(){
+    const bits=d.tiles.reduce((v,n,i)=>n?v|homes[i]:v,0);
+    return bits===3?'mixed':bits===2?'tank':bits===1?'land':'either';
+  }
+  /** Drag in any direction. Existing paths, structures and exhibits
+   * cut holes out of the box. Normal drawing checks still apply. */
+  function box(from:number,to:number,clear:boolean){
+    const tiles=new Uint8Array(d.tiles.length);
+    if(from<0||to<0||from>=tiles.length||to>=tiles.length)return tiles;
+    const a=tx(d,from),b=ty(d,from),c=tx(d,to),r=ty(d,to);
+    for(let j=Math.min(b,r);j<=Math.max(b,r);j++){
+      for(let k=Math.min(a,c);k<=Math.max(a,c);k++){
+        const i=idx(d,k,j);
+        if(free[i]&&(clear||!plants[i]))tiles[i]=1;
+      }
+    }
+    return tiles;
   }
   function usable(clear:boolean){
     return free.map((v,i)=>v&&(clear||!plants[i])?1:0);
@@ -216,7 +228,7 @@ export function parkGrid(s:Sim,p:Enclosure,center:{x:number;y:number},near?:numb
     }
     return {plan,mark,same:!!same};
   }
-  return {x,y,d,tank,free,plants,contact,glass,linked,at,index,fit,direction,design,usable,start};
+  return {x,y,d,tank,free,plants,contact,glass,linked,at,index,fit,direction,design,box,usable,start,neighbors};
 }
 
 export function measureSite(s:Sim,p:Enclosure,mark:SiteMark){

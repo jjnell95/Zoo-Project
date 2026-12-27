@@ -48,7 +48,7 @@ const names=[...SPECIES_IDS].sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b
 let serial=0;
 const keys=<T extends object>(obj:T)=>Object.keys(obj) as (keyof T)[];
 
-export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget,editing?:RowEdit):HTMLElement {
+export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget,editing?:RowEdit,findSpace=false):HTMLElement {
   const sim=app.sim(), available=names.filter(id=>sim.canBuy(id).ok);
   const key=editing??(target?.nextTo?target:sim);
   const previous=editing?.draft??drafts.get(key),comparison=target&&comparing.get(target);
@@ -455,7 +455,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   const sidebar=h('div',{class:'pz-right'},animal,h('div',{class:'pz-tabs',role:'group','aria-label':'Habitat options'},pages),controls,hint);
   adopt.onchange=()=>update();
   const main=h('div',{class:'pz-body'},view,sidebar);
-  const gap=btn('Fit a gap',fitOnMap,{icon:'map',title:'Fit an enclosure between the existing fences and paths'});
+  const gap=btn('Fit a gap',()=>fitOnMap(),{icon:'map',title:'Fit an enclosure between the existing fences and paths'});
   const foot=h('div',{class:'pz-footer'},h('div',null,status,h('div',{class:'hp-dimensions'},dim,area)),notice,
     editing?btn('Back to walk',()=>editing.finish(),{icon:'left'}):
       [!target&&btn('Exhibit walk',walk,{icon:'path',title:'Plan several habitats along a single path'}),
@@ -528,7 +528,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     }));
     if(panel)panel.scrollTop=0;
   }
-  function fitOnMap(){
+  function fitOnMap(startWithList=false){
     const panel=sheet.closest('.modal-body');
     fill(sheet,fitGap(app,p,adopt.checked,target?.nextTo,sites.get(p),turn,flip,selection=>{
       fill(sheet,main,foot);
@@ -539,7 +539,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         gap.focus({preventScroll:true});
       }else{render();gap.focus({preventScroll:true});}
       if(panel)panel.scrollTop=0;
-    },close));
+    },close,startWithList));
     if(panel)panel.scrollTop=0;
   }
   function sketch(){
@@ -555,5 +555,6 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     if(panel)panel.scrollTop=0;
   }
   showAnimal();render();
+  if(findSpace)fitOnMap(true);
   return sheet;
 }

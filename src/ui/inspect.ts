@@ -154,6 +154,7 @@ export class Inspector {
         btn('Feeding spot',()=>app.feedingSpot(id),{icon:'food'}),
         btn('Resize exhibit',()=>app.resizeExhibit(id),{icon:'expand',title:'Claim unused ground or move a shared wall'}),
         btn('Build next door',()=>app.neighbor(id),{icon:'plus',title:'Compare sites along this fence or across a viewing path'}),
+        btn('Fill a gap',()=>app.neighbor(id,true),{icon:'map',title:'Draw on spare land and compare groups that fit (Shift + B)'}),
         e.tank&&bb.swap(h('div',{class:'dive-action'}),()=>{
           const diver=sim.state.staff.find(p=>divingAt(p,id));
           return diver?String(diver.id)+Boolean(diver.dive):diveIssue(sim,E())||

@@ -75,9 +75,9 @@ export function showPark(canvas:HTMLCanvasElement,s:Sim,grid:Grid,clear:boolean,
   for(const e of s.state.exhibits)if(e.gate>=0&&barriers.has(e.gate)){
     fence(e.gate,'#fff5cb',.23);fence(e.gate,e.gateManual?'#a33828':'#97692f',.114);
   }
-  const reuse=new Set(site?.reuse),change=new Set(site?.change);
+  const reuse=site?new Set(site.reuse):barriers,change=new Set(site?.change);
   for(const edge of outline)fence(edge,'#12402e',.268);
-  for(const edge of outline)fence(edge,change.has(edge)?'#ffb442':reuse.has(edge)?'#3df1c4':'#ffffc2',.143);
+  for(const edge of outline)fence(edge,change.has(edge)?'#ffb442':reuse.has(edge)?'#3df1c4':'#ffffc2',reuse.has(edge)||change.has(edge)?.24:.143);
   if(tip>=0){
     c.lineWidth=.145;c.strokeStyle=erase?'#762914':'#174532';
     c.strokeRect(tx(d,tip)-radius+.02,ty(d,tip)-radius+.02,2*radius+.96,2*radius+.96);

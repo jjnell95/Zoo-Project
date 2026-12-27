@@ -35,8 +35,8 @@ export interface App {
   plantMix(id: PropId): void;
   transport(id?: number): void;
   plaza(station?: number): void;
-  habitat(species?:SpeciesId,target?:HabitatTarget):void;
-  neighbor(exhibit:number):void;
+  habitat(species?:SpeciesId,target?:HabitatTarget,findSpace?:boolean):void;
+  neighbor(exhibit:number,findSpace?:boolean):void;
   arrivals(exhibit:number,otherExhibits?:number[],review?:boolean):void;
   editTerrain(exhibit:number):void;
   resizeExhibit(exhibit:number):void;

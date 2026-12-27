@@ -165,7 +165,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     plantExhibit(id){app.sfx('open');dialogs.show('Plant exhibit',close=>plantExhibit(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
     resizeExhibit(id){app.sfx('open');dialogs.show('Resize exhibit',close=>resizeExhibit(app,id,close),{cls:'plaza habitat-designer edit-size'});},
     editTerrain(id){app.sfx('open');dialogs.show('Edit exhibit terrain',close=>editTerrain(app,id,close),{cls:'plaza habitat-designer edit-terrain'});},
-    neighbor(id){
+    neighbor(id,findSpace){
       const e=app.sim().d.byId.exhibit(id);
       if(!e)return;
       const target:HabitatTarget={name:e.name,nextTo:id,preview(draft,adopt){
@@ -179,10 +179,10 @@ export function createUi(root: HTMLElement, game: Game): Ui {
           if(!stay&&app.playing())game.view.focus(start.x,start.y,start.zoom);
         }});
       }};
-      app.habitat(undefined,target);
+      app.habitat(undefined,target,findSpace);
     },
     arrivals(id,ids,review){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close,ids,review),{cls:'group-plan'});},
-    habitat(species,target) { app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target),{cls:'plaza habitat-designer'}); },
+    habitat(species,target,findSpace) { app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target,undefined,findSpace),{cls:'plaza habitat-designer'}); },
     chooseGroup(id){
       const T=app.tools;
       let composition=T.opts.composition??suggestedGroup(id,T.opts.family);
@@ -410,6 +410,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
     else if (e.code === 'KeyH' && e.shiftKey) app.workshop();
     else if (e.code === 'KeyJ' && e.shiftKey) app.plaza();
     else if (e.code === 'KeyL' && e.shiftKey) app.habitat();
+    else if (e.code === 'KeyB' && e.shiftKey) app.habitat(undefined,undefined,true);
     else if (SHORTCUTS[e.code]) { const cat = SHORTCUTS[e.code]; app.dock(dock.category() === cat ? null : cat); app.sfx('click'); }
     else if (e.code === 'KeyP') app.postcard();
     else if (e.code === 'KeyQ' || e.key === ',') { v.rotate(-1); app.tools.nudge(); } else if (e.code === 'KeyE' || e.key === '.') { v.rotate(1); app.tools.nudge(); }
