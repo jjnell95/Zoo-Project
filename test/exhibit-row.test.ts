@@ -202,3 +202,56 @@ test('a walk upgrades just the panels a tiger touches and protects manual gates 
   assert.ok(match.change.every(edge=>w.barrier[edge]!==kept[0]));
   assert.equal(e.gate,hEdge(w,x+4,y-8));
 });
+
+test('a planting bed, lookout or bench fits the open corners on both sides without touching the four habitats',()=>{
+  const zoo=field({freeBuild:true}),row=plan(zoo,'mallard','wood_duck','hawksbill','yellow_tang');
+  row.straight=false;
+  row.wide=true;
+  for(const [i,p] of row.plots.entries()){
+    p.side=i>1?1:0;
+    p.design.shape=i%2?'oval':'soft';
+    p.design.width=p.design.depth=10;
+    p.design.benches=false;
+  }
+  const base=layout(zoo,row).print;
+  const interior=new Set(base.rooms.flatMap(r=>roomTiles(base,r)));
+  for(const mode of ['shore','meadow','marsh','wood','view','seats'] as const){
+    const {print:p,corners}=layout(zoo,{...row,corners:mode});
+    assert.ok(corners>0);
+    for(const key of ['w','h','fence','rooms','rise'] as const)assert.deepEqual(p[key],base[key],key);
+    const added=p.path.flatMap((q,t)=>p.soil[t]!==base.soil[t]||q!==base.path[t]?[t]:[]);
+    assert.equal(added.length,corners);
+    assert.ok(added.every(i=>!interior.has(i)&&!base.path[i]&&!base.soil[i]));
+    if(mode==='view'||mode==='seats'){
+      assert.ok(added.every(t=>p.path[t]===row.surface&&p.edging?.[t]===row.edging));
+      if(mode==='seats')assert.ok(p.stands.filter(b=>b.def==='bench').length>=2);
+    }else{
+      assert.ok(p.plants.length>=base.plants.length+corners*2);
+      for(const q of p.plants.slice(base.plants.length))assert.ok(added.includes(idx(p,Math.floor(q.x),Math.floor(q.y))));
+    }
+    const q=readPrintCode(printCode(turnPrint(p,3,true)));
+    if(typeof q==='string')throw Error(q);
+    const s=field({freeBuild:true});
+    const existing=s.state.props.length;
+    const cmd={type:'stamp',x:6,y:5,rot:1,print:q} as const;
+    const cost=s.preview(cmd);
+    assert.ok(cost.ok,cost.reason);
+    assert.equal(must(s,cmd).cost,cost.cost);
+    assert.equal(s.state.exhibits.length,4);
+    assert.equal(s.state.exhibits.reduce((n,e)=>n+e.tiles.length,0),interior.size);
+    assert.equal(s.state.props.length-existing,p.plants.length);
+  }
+});
+
+test('corner planting leaves the unused end of a short exhibit walk available for construction',()=>{
+  const s=field({freeBuild:true}),row=plan(s,'zebra','gazelle','giraffe');
+  row.plots[2].side=1;
+  row.align=0;
+  const q=layout(s,{...row,corners:'wood'});
+  assert.equal(q.corners,0);
+  const last=q.homes[2];
+  for(let y=last.y+1;y<q.print.h;y++)for(let x=last.print.w;x<q.print.w;x++){
+    const t=idx(q.print,x,y);
+    assert.ok(!q.print.soil[t]&&!q.print.path[t]);
+  }
+});

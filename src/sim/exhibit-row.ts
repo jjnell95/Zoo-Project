@@ -1,3 +1,4 @@
+import { fillCorners, type Corner } from './walk-corners.ts';
 // A walk between two rows of habitats. Assemble the player's single-room
 // drawings as a regular blueprint so copy, rotation, pricing and undo all
 // use the same rules as a hand-built district.
@@ -22,6 +23,7 @@ export interface ExhibitRow {
   plots:Plot[];
   name:string;
   wide:boolean;
+  corners?:Corner;
   straight:boolean;
   align:0|1|2;
   surface:PathId;
@@ -86,6 +88,7 @@ export interface RowLayout {
   sharedWalk:number;
   joins:number;
   omitted:number;
+  corners:number;
   homes:{x:number;y:number;area:number;need:number;print:Blueprint}[];
 }
 
@@ -192,6 +195,7 @@ export function layoutRow(s:Sim,row:ExhibitRow):RowLayout|string{
     taken.add(best+w*stand.y);
     print.stands.push({...stand,x:best});
   }
+  const corners=fillCorners(s,print,homes,row.corners);
   if(!soundPrint(print))return 'Check the fence and path furniture against each habitat.';
-  return {print,panels,sharedWalk,joins,omitted,homes};
+  return {print,panels,sharedWalk,joins,omitted,homes,corners};
 }

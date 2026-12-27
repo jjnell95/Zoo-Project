@@ -4,7 +4,9 @@
   border-radius:.55rem;padding:.32rem .55rem;border:1px solid #775632;font-size:.89rem;}
 .rw-main .kit-board {min-height:19rem;}
 .rw-details,.rw-add,.rw-card {display:grid;gap:.38rem;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;}
-.rw-details {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.95fr);}
+.rw-details {grid-template-columns:repeat(4,minmax(0,1fr));}
+.pz-body .rw-details select {min-width:0;font-size:.89rem;padding-inline:.32rem 1.24rem;text-overflow:ellipsis;}
+@media(max-width:960px){.rw-details {grid-template-columns:repeat(2,minmax(0,1fr));}}
 .rw-main select {padding:.32rem;min-width:0;font-size:.94rem;}
 .rw-balance,.rw-actions,.rw-side,.rw-ticks,.rw-ticks label {display:flex;align-items:center;gap:.37rem;}
 .rw-ticks {flex-wrap:wrap;justify-content:space-between;gap:.24rem;font-size:.86rem;color:#254a33;font-weight:700;}

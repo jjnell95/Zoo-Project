@@ -1,3 +1,4 @@
+import { CORNERS, type Corner } from '../sim/walk-corners.ts';
 import { walkBoard } from './walk-board.ts';
 import { EDGINGS, EDGING_IDS, PATHS, PATH_IDS, SPECIES, SPECIES_IDS } from '../content/index.ts';
 import type { Blueprint } from '../core/blueprint.ts';
@@ -110,6 +111,9 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
     PATH_IDS.filter(k=>s.unlocked(PATHS[k])).map(k=>h('option',{value:k},PATHS[k].name)));
   const edge=h('select',{'aria-label':'Walk border',onchange:()=>change(()=>row.edging=(edge.value||null) as ExhibitRow['edging'])},
     h('option',{value:''},'No border'),EDGING_IDS.map(k=>h('option',{value:k},EDGINGS[k].name)));
+  const corner=h('select',{'aria-label':'Walk corners',title:'Fill corners beside the path without taking space from the animals',
+    onchange:()=>change(()=>row.corners=corner.value as Corner)},
+    Object.entries(CORNERS).map(([value,label])=>h('option',{value},label)));
   const align=h('select',{'aria-label':'Align shorter side',onchange:()=>change(()=>row.align=+align.value as ExhibitRow['align'])},
     ['Align left','Center','Align right'].map((label,i)=>h('option',{value:i},label)));
   const save=btn('Save blueprint',()=>{
@@ -125,7 +129,7 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
     app.toast('Connect the shared walk to a path. R rotates the whole design, F mirrors it.');
   },{icon:'check',kind:'main'});
   const left=h('div',{class:'pz-view'},h('div',{class:'hp-title'},title,undo,reset),table.el,stats,
-    h('div',{class:'rw-details'},path,edge,align),
+    h('div',{class:'rw-details'},path,edge,align,corner),
     h('div',{class:'rw-ticks'},h('label',null,wide,'Double width'),
       h('label',{title:'Straighten preset shapes. Custom outlines, paint and arrangements stay as drawn.'},straight,'Straight sides'),
       h('label',null,adopt,'Review groups after building')));
@@ -218,6 +222,7 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
   }
   function render(){
     title.value=row.name;undo.disabled=!history.length;
+    corner.value=row.corners??'open';
     wide.checked=row.wide;straight.checked=row.straight;
     path.value=row.surface;edge.value=row.edging??'';align.value=String(row.align);
     use.disabled=add.disabled=row.plots.length>=ROW_LIMIT;
@@ -238,6 +243,10 @@ export function exhibitRow(app:App,first:Enclosure,back:()=>void,close:()=>void,
     if(missing?.length)lines.push('Allow more space for '+missing.map(q=>q.print.name).join(', ')+'.');
     if(layout.omitted)lines.push('No space for '+plural(layout.omitted,'piece')+' of path furniture. Try double width.');
     if(layout.joins)lines.push('A short path separates each tank from its land neighbor.');
+    if(row.corners&&row.corners!=='open'){
+      lines.push(layout.corners?CORNERS[row.corners]+' · '+plural(layout.corners,'corner tile')+'.':
+        'No open corners. Try rounded exhibits with Straight sides off.');
+    }
     if(mapping)lines.push('Drag one exhibit onto another to swap them. Turquoise lines mark shared walls.');
     if(!lines.length)lines.push(row.plots.length===1?'Add an animal to start a second exhibit on the same path.':'Select an exhibit to change its order. The pencil opens its habitat designer.');
     note.textContent=lines.join(' ');

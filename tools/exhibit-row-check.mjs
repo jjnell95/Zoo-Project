@@ -74,6 +74,16 @@ try {
   await label('Double width').check();
   assert.match(await stats.innerText(),/0\s*Shared path tiles/);
   await button('Undo walk edit').click();
+  await label('Straight sides').uncheck();
+  await label('Walk corners').selectOption('marsh');
+  assert.match(await row.innerText(),/Wet meadow · \d+ corner/);
+  await frames();await shot('wet-corners');
+  await label('Walk corners').selectOption('seats');
+  assert.match(await row.innerText(),/Bench bays · \d+ corner/);
+  await frames();await shot('benches');
+  await button('Undo walk edit').click();
+  assert.equal(await label('Walk corners').inputValue(),'marsh');
+  await label('Straight sides').check();
   await button('Select Plains zebra').click();
   await button('Move Plains zebra right').click();
   await button('Mirror Plains zebra').click();
