@@ -8,7 +8,8 @@ import { mapColors } from './map-colors.ts';
 /** A north-up base for guest maps. The lighter walkways, roofs and
  * fence strokes follow the actual footprints. Draw just once so a
  * filter, pan or zoom only has to change the overlay. */
-export function districtMap(s:Sim){
+type Pool={tank:boolean;salinity?:'fresh'|'salt';tiles:number[]};
+export function districtMap(s:Sim,pools:readonly Pool[]=s.state.exhibits){
   const w=s.state.world,u=Math.min(22,Math.floor(2048/Math.max(w.w,w.h)));
   const paper=h('canvas',{width:u*w.w,height:u*w.h}),g=paper.getContext('2d')!;
   g.scale(u,u);
@@ -51,7 +52,7 @@ export function districtMap(s:Sim){
     g.lineTo(x+a-.29,y+l*.48);g.lineTo(x+.29,y+l*.48);g.fill();
   }
   // Aquarium terrain is the bed. Show the water column above it.
-  for(const e of s.state.exhibits)if(e.tank){
+  for(const e of pools)if(e.tank){
     const pool=new Path2D(),glints=new Path2D();
     for(const t of e.tiles){
       const x=t%w.w,y=Math.floor(t/w.w);

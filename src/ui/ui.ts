@@ -9,6 +9,7 @@ import './paint-shop.css';
 import './blueprints.css';
 import './workshop.css';
 import './plaza.css';
+import './exhibit-row.css';
 import './exhibit-trial.css';
 import './marine-show.css';
 import { showEditor, watchShow } from './marine-show.ts';
@@ -178,7 +179,7 @@ export function createUi(root: HTMLElement, game: Game): Ui {
       }};
       app.habitat(undefined,target);
     },
-    arrivals(id){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close),{cls:'group-plan'});},
+    arrivals(id,ids){app.sfx('open');dialogs.show('Group plan',close=>arrivals(app,id,close,ids),{cls:'group-plan'});},
     habitat(species,target) { app.sfx('open'); dialogs.show('Habitat designer',close=>habitatDesigner(app,close,species,target),{cls:'plaza habitat-designer'}); },
     chooseGroup(id){
       const T=app.tools;

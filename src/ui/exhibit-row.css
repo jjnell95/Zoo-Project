@@ -1,0 +1,57 @@
+/* Habitat designer · walk assembly */
+.rw-main {grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);}
+.rw-main .kit-turn label {display:flex;align-items:center;gap:.28rem;background:#fff3d4ed;color:#17472e;font-weight:700;
+  border-radius:.55rem;padding:.32rem .55rem;border:1px solid #775632;font-size:.89rem;}
+.rw-main .kit-board {min-height:19rem;}
+.rw-details,.rw-add,.rw-card {display:grid;gap:.38rem;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;}
+.rw-details {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.95fr);}
+.rw-main select {padding:.32rem;min-width:0;font-size:.94rem;}
+.rw-balance,.rw-actions,.rw-side,.rw-ticks,.rw-ticks label {display:flex;align-items:center;gap:.37rem;}
+.rw-ticks {flex-wrap:wrap;justify-content:space-between;gap:.24rem;font-size:.86rem;color:#254a33;font-weight:700;}
+.rw-ticks label {gap:.18rem;}
+.rw-ticks input,.rw-main .kit-turn input {accent-color:#146249;}
+.rw-add {grid-template-columns:4.1rem minmax(0,1fr) auto;}
+.rw-add .hp-browse {height:4rem;padding:0;overflow:hidden;border:1px solid #92723a;border-radius:.55rem;background:linear-gradient(#caedf2,#c8d8a0);}
+.rw-add .hp-browse .portrait {height:calc(100% - 1.22rem);width:100%;}
+.rw-balance .btn {font-size:.87rem;flex:1 1 auto;white-space:nowrap;padding-inline:.3rem;}
+.rw-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;color:#64451e;text-align:center;}
+.rw-stats span {display:grid;gap:.05rem;font-size:.85rem;}
+.rw-stats span+span {border-left:1px solid #b79a58;}
+.rw-stats b {font-size:1.28rem;color:#195337;}
+.rw-list {display:flex;flex-direction:column;overflow:auto;gap:.24rem;padding:0 .23rem .22rem;
+  flex:1 1 auto;height:clamp(16rem,39vh,24rem);min-height:0;background:#d8ba7830;border-block:1px solid #b79658;}
+.rw-side {justify-content:space-between;font-weight:800;color:#195337;font-size:.96rem;padding:.24rem .28rem .12rem;}
+.rw-side small {font-weight:600;font-size:.83rem;color:#74532e;}
+.rw-card {background:#fff3d4;border:1px solid #bf9e60;border-radius:.56rem;padding:.19rem .38rem .19rem .14rem;}
+.rw-card:has(.rw-actions) {background:#f8ffdf;border-color:#3d7d52;box-shadow:inset 0 0 0 1px #3d7d52;}
+.rw-item {display:flex;min-width:0;gap:.52rem;align-items:center;padding:0 .23rem 0 0;text-align:left;background:none;border:0;cursor:pointer;}
+.rw-item .portrait {width:3rem;height:2.72rem;flex:none;}
+.rw-item>span:last-child {display:flex;flex-direction:column;align-items:stretch;min-width:0;}
+.rw-item b {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#1a4a32;font-size:.95rem;}
+.rw-item small {font-size:.86rem;color:#63421f;}
+.rw-item small.warn,.rw-note.warn {color:#92391e;}
+.rw-actions {grid-column:1/-1;padding:0 0 .12rem .37rem;justify-content:flex-end;}
+.rw-actions button:nth-last-child(2) {margin-right:auto;}
+.rw-note {font-size:.91rem;line-height:1.24;}
+.rw-sheet .pz-footer .pz-notice:empty,.hp-sheet .pz-footer .pz-notice:empty {display:none;}
+.rw-sheet .pz-footer,.hp-sheet .pz-footer {flex-wrap:wrap;}
+@media (min-width:851px) and (max-height:760px) {
+  .rw-main .kit-board {min-height:14.5rem;}
+  .rw-main .pz-view,.rw-main .pz-right {gap:.47rem;}
+  .rw-list {height:clamp(12rem,35vh,17.5rem);}
+}
+@media (max-width:850px) {
+  .rw-main {grid-template-columns:minmax(0,1fr);}
+  .rw-list {height:20rem;}
+  .rw-balance {flex-wrap:wrap;}
+}
+.rw-arrivals>div:first-of-type {display:flex;gap:.46rem;align-items:center;margin:.4rem 0 .65rem;}
+.rw-arrivals>div:first-of-type select {flex:1;min-width:0;padding:.36rem;}
+.rw-switch {position:absolute;z-index:1;top:.39rem;right:3.3rem;font-size:.89rem;}
+.rw-main .rw-mapping {background:radial-gradient(#3d7060,#163d37)!important;}
+.rw-mapping :is(.kit-light,.kit-hills,.kit-turn label) {display:none;}
+.rw-map {position:absolute;top:2.8rem;left:.45rem;width:calc(100% - .9rem);height:calc(100% - 5.74rem);
+  object-fit:contain;cursor:grab;touch-action:none;filter:drop-shadow(0 .26rem .33rem #071f16ab);}
+.rw-map:active {cursor:grabbing;}
+.rw-item .rw-num {border-radius:50%;min-width:1.46rem;text-align:center;background:#143d35;color:#ffefc6;margin-left:.34rem;line-height:1.46rem;}
+.rw-item[aria-pressed=true] .rw-num {color:#143d35;background:#ffd786;}

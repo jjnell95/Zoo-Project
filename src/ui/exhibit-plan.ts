@@ -107,8 +107,32 @@ export function careBreakdown(app:App,fits:Map<SpeciesId,Suitability>,tank:boole
   show(ids[0]);return [h('div',{class:'hp-care-tabs'},switches),body];
 }
 
-export function arrivals(app:App,id:number,close:()=>void){
+export function arrivals(app:App,id:number,close:()=>void,ids?:number[],notify?:()=>void):HTMLElement{
   const s=app.sim(),sheet=h('div',{class:'arrivals'});
+  if(ids&&ids.length>1){
+    const body=h('div'),title=h('b'),menu=h('select',{'aria-label':'Choose exhibit to populate'});
+    let i=ids.indexOf(id);
+    function report(){
+      let waiting=0;
+      const options=ids!.map((id,k)=>{
+        const e=s.d.byId.exhibit(id)!;
+        const present=s.d.animalsIn(id);
+        const done=plannedSpecies(e).every(q=>present.some(a=>a.species===q));
+        if(!done)waiting++;
+        return h('option',{value:k,selected:i===k},(done?'✓ ':'')+e.name);
+      });
+      fill(menu,options);
+      title.textContent=waiting?plural(waiting,'exhibit')+' awaiting animals':'All groups have arrived';
+    }
+    function pick(n:number){
+      i=(n+ids!.length)%ids!.length;
+      fill(body,arrivals(app,ids![i],close,undefined,report));
+    }
+    menu.onchange=()=>pick(+menu.value);
+    pick(i);
+    return h('div',{class:'rw-arrivals'},title,
+      h('div',null,iconBtn('left','Previous exhibit',()=>pick(i-1)),menu,iconBtn('right','Next exhibit',()=>pick(i+1))),body);
+  }
   const ex=s.d.byId.exhibit(id);
   const planned=ex?plannedSpecies(ex):[];
   if(!ex||!planned.length)return h('p',null,'This exhibit has no group plan.');
@@ -122,6 +146,7 @@ export function arrivals(app:App,id:number,close:()=>void){
   const done=btn('View exhibit',()=>{close();app.show({type:'exhibit',id});},{kind:'main',icon:'check'});
   const name=btn('Name arrivals',()=>{app.nameAnimals(latest);},{icon:'pencil'});
   function show(){
+    notify?.();
     const e=s.d.byId.exhibit(id)!;
     const fits=groupForecast(s,e);
     const rows=planned.map(species=>{

@@ -776,8 +776,8 @@ export class Tools {
     else { if (last.ok) this.rest = built ? null : this.at; this.changed(); }
     if (this.touch) { this.at = null; this.clearGhost(); }
     if (last.ok && t.kind==='stamp' && !t.move && this.hand?.adopt) {
-      const e=sim.state.exhibits.find(v=>!yards.has(v.id) && v.intended && !sim.d.animalsIn(v.id).length);
-      if(e?.community||e?.groups){this.app.dock(null);this.app.arrivals(e.id);}
+      const made=sim.state.exhibits.filter(v=>!yards.has(v.id)&&v.intended&&!sim.d.animalsIn(v.id).length),e=made[0];
+      if(made.length>1||e?.community||e?.groups){this.app.dock(null);this.app.arrivals(e.id,made.map(v=>v.id));}
       else if(e?.intended)this.adoptGroup(e.intended,e.family);
     }
     return last.ok;

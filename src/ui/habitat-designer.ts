@@ -1,3 +1,4 @@
+import { exhibitRow, type RowEdit } from './exhibit-row.ts';
 import { forageMenus } from '../core/foraging.ts';
 import { fitGap } from './fit-gap.ts';
 import type { SiteMark } from '../sim/park-footprint.ts';
@@ -39,18 +40,18 @@ import { keepPrint } from './blueprints.ts';
 import { h, fill, type Child } from './dom.ts';
 import { BIOME, money, plural } from './text.ts';
 
-const drafts=new WeakMap<Sim|HabitatTarget,Enclosure>();
+const drafts=new WeakMap<Sim|HabitatTarget|RowEdit,Enclosure>();
 const sites=new WeakMap<Enclosure,SiteMark>();
 const comparing=new WeakMap<HabitatTarget,{turn:Rot;flip:boolean;adopt:boolean}>();
-const replaced=new WeakMap<Sim|HabitatTarget,{plan:Enclosure;turn:Rot;flip:boolean}>();
+const replaced=new WeakMap<Sim|HabitatTarget|RowEdit,{plan:Enclosure;turn:Rot;flip:boolean}>();
 const names=[...SPECIES_IDS].sort((a,b)=>SPECIES[a].name.localeCompare(SPECIES[b].name));
 let serial=0;
 const keys=<T extends object>(obj:T)=>Object.keys(obj) as (keyof T)[];
 
-export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget) {
+export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:HabitatTarget,editing?:RowEdit):HTMLElement {
   const sim=app.sim(), available=names.filter(id=>sim.canBuy(id).ok);
-  const key=target?.nextTo?target:sim;
-  const previous=drafts.get(key),comparison=target&&comparing.get(target);
+  const key=editing??(target?.nextTo?target:sim);
+  const previous=editing?.draft??drafts.get(key),comparison=target&&comparing.get(target);
   const tank=target?.nextTo&&sim.d.byId.exhibit(target.nextTo)?.tank;
   const goals=sim.state.design?.wishlist??[];
   const population=new Map<SpeciesId,number>();
@@ -62,7 +63,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   drafts.set(key,p);
   const layers:Layer[]=['canopy','undergrowth','stone'];
   const tabs=['Animals','Enclosure','Terrain','Enrichment','Paths'] as const;
-  let draft:Blueprint|undefined, tab:typeof tabs[number]|'Suitability'|'Planting'='Animals', turn:Rot=comparison?.turn??0, flip=comparison?.flip??false;
+  let draft:Blueprint|undefined, tab:typeof tabs[number]|'Suitability'|'Planting'='Animals', turn:Rot=comparison?.turn??0, flip=editing?.flip??comparison?.flip??false;
   const art=h('img',{alt:'Habitat model',draggable:'false'});
   let activeGroup:SpeciesId|undefined;
   const controls=h('div',{class:'pz-controls'});
@@ -79,8 +80,9 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     if(typeof r==='string'){notice.textContent=r;app.sfx('deny');return;}
     save.disabled=true;notice.textContent='Saved in Blueprints';app.sfx('good');
   },{icon:'save'});
-  const place=btn(target?.nextTo?'Compare sites':target?'Find sites':'Place habitat',()=>{
+  const place=btn(editing?'Use in walk':target?.nextTo?'Compare sites':target?'Find sites':'Place habitat',()=>{
     if(!draft)return;
+    if(editing){editing.finish(p,flip);return;}
     if(target){
       if(target.nextTo)comparing.set(target,{turn,flip,adopt:adopt.checked});
       close();target.preview(draft,adopt.checked);return;
@@ -143,6 +145,7 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
   function update(redraw=true) {
     notice.textContent='';
     gap.querySelector('span')!.textContent=sites.has(p)?'Review site':'Fit a gap';
+    if(editing)Object.assign(p,{walk:'front',wide:false,surface:editing.draft.surface,edging:editing.draft.edging});
     const layout=habitatPrint(sim,p);
     draft=layout?turnPrint(layout.print,turn,flip):undefined;
     const valid=draft && soundPrint(draft);
@@ -388,12 +391,12 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
         tank&&sim.unlocked(BUILDINGS.filtration_plant)&&check('Water filter','filter')),
       h('div',{class:'hp-sizes hp-plant-top'},arrangeButton(),btn('Shuffle landscape',()=>{p.variation++;update();})));
     else if(tab==='Paths')fill(controls,
-      btn('Compact layout',()=>{p.walk='front';p.wide=false;render();},{icon:'wall',title:'One path across the front. Keep both sides free to meet another exhibit.'}),
-      choose('Viewing path',keys(WALKS),p.walk,k=>WALKS[k],k=>{p.walk=k;render();}),
+      !editing&&btn('Compact layout',()=>{p.walk='front';p.wide=false;render();},{icon:'wall',title:'One path across the front. Keep both sides free to meet another exhibit.'}),
+      editing?h('b',null,'Paving and width apply to the entire walk.'):choose('Viewing path',keys(WALKS),p.walk,k=>WALKS[k],k=>{p.walk=k;render();}),
       p.walk!=='none'&&[
-        choose('Paving',PATH_IDS.filter(k=>sim.unlocked(PATHS[k])),p.surface,id=>PATHS[id].name,id=>p.surface=id,id=>app.portrait('path',id)),
-        choose('Path border',[null,...EDGING_IDS],p.edging,id=>id?EDGINGS[id].name:'None',id=>p.edging=id,id=>edgeArt(id??'none')),
-        h('div',{class:'pz-furniture'},check('Double width','wide'),check('Name sign','sign'),check('Bench and bin','benches'),check('Lamp posts','lamps')),
+        !editing&&choose('Paving',PATH_IDS.filter(k=>sim.unlocked(PATHS[k])),p.surface,id=>PATHS[id].name,id=>p.surface=id,id=>app.portrait('path',id)),
+        !editing&&choose('Path border',[null,...EDGING_IDS],p.edging,id=>id?EDGINGS[id].name:'None',id=>p.edging=id,id=>edgeArt(id??'none')),
+        h('div',{class:'pz-furniture'},!editing&&check('Double width','wide'),check('Name sign','sign'),check('Bench and bin','benches'),check('Lamp posts','lamps')),
         h('small',null,'Connect this walk to the entrance path. The name above the model appears on the exhibit sign.'),
       ]);
     update();
@@ -448,14 +451,24 @@ export function habitatDesigner(app:App,close:()=>void,pick?:SpeciesId,target?:H
     showAnimal();render();
     plans.focus({preventScroll:true});
   }
-  const view=h('div',{class:'pz-view'},h('div',{class:'hp-title'},name,restore,plans),table.el,h('div',{class:'hp-preview-line'},h('label',{class:'hp-adopt'},adopt,'Preview animals and select group after building'),rating));
+  const view=h('div',{class:'pz-view'},h('div',{class:'hp-title'},name,restore,plans),table.el,h('div',{class:'hp-preview-line'},h('label',{class:'hp-adopt'},adopt,editing?'Preview animals':'Preview animals and select group after building'),rating));
   const sidebar=h('div',{class:'pz-right'},animal,h('div',{class:'pz-tabs',role:'group','aria-label':'Habitat options'},pages),controls,hint);
   adopt.onchange=()=>update();
   const main=h('div',{class:'pz-body'},view,sidebar);
   const gap=btn('Fit a gap',fitOnMap,{icon:'map',title:'Fit an enclosure between the existing fences and paths'});
   const foot=h('div',{class:'pz-footer'},h('div',null,status,h('div',{class:'hp-dimensions'},dim,area)),notice,
-    (!target||target.nextTo)&&gap,save,place);
+    editing?btn('Back to walk',()=>editing.finish(),{icon:'left'}):
+      [!target&&btn('Exhibit walk',walk,{icon:'path',title:'Plan several habitats along a single path'}),
+        (!target||target.nextTo)&&gap],save,place);
   const sheet=h('div',{class:'hp-sheet'},main,foot);
+  function walk(){
+    const panel=sheet.closest('.modal-body');
+    fill(sheet,exhibitRow(app,p,()=>{
+      fill(sheet,main,foot);render();
+      if(panel)panel.scrollTop=0;
+    },close,q=>habitatDesigner(app,close,undefined,undefined,q)));
+    if(panel)panel.scrollTop=0;
+  }
   function course(){
     const panel=sheet.closest('.modal-body'),scroll=panel?.scrollTop;
     fill(sheet,sketchCourse(app,p,turn,flip,adopt.checked,d=>{

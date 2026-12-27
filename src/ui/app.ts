@@ -37,7 +37,7 @@ export interface App {
   plaza(station?: number): void;
   habitat(species?:SpeciesId,target?:HabitatTarget):void;
   neighbor(exhibit:number):void;
-  arrivals(exhibit:number):void;
+  arrivals(exhibit:number,otherExhibits?:number[]):void;
   editTerrain(exhibit:number):void;
   plantExhibit(exhibit:number):void;
   editFence(exhibit:number):void;
